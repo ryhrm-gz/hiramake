@@ -1,0 +1,27 @@
+import type { Effect } from "effect"
+import type { ApprovalNotFound, Decision, ProviderKind, ThreadNotFound, TurnInProgress } from "@ade/protocol"
+
+export interface StartSessionInput {
+  readonly threadId: string
+  readonly cwd: string
+  readonly model?: string | undefined
+}
+
+/**
+ * One implementation per agent (Claude, Codex, ACP, ...). It owns the agent's
+ * process and turns the agent's own stream into AppEvents via EventStore.
+ * Nothing outside an adapter knows which agent is underneath.
+ */
+export interface ProviderAdapter {
+  readonly kind: ProviderKind
+  startSession(input: StartSessionInput): Effect.Effect<void>
+  sendTurn(threadId: string, text: string): Effect.Effect<{ turnId: string }, ThreadNotFound | TurnInProgress>
+  interrupt(threadId: string): Effect.Effect<void, ThreadNotFound>
+  respondToApproval(
+    threadId: string,
+    requestId: string,
+    decision: Decision,
+    message?: string,
+  ): Effect.Effect<void, ThreadNotFound | ApprovalNotFound>
+  stopSession(threadId: string): Effect.Effect<void, ThreadNotFound>
+}
