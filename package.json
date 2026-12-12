@@ -1,0 +1,16 @@
+{
+  "name": "ade",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "bun run --filter '@ade/server' --filter '@ade/desktop' dev",
+    "build": "bun run --filter '@ade/desktop' build",
+    "typecheck": "bun run --filter '*' typecheck",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}
