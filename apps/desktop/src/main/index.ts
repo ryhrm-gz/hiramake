@@ -3,10 +3,10 @@ import { pathToFileURL } from "node:url"
 import { app, BrowserWindow, ipcMain, net, protocol } from "electron"
 import type { AdeConfig } from "../preload/api"
 
-const SCHEME = "ade"
+const SCHEME = "ryhrm-gz-ade"
 const serverUrl = process.env.ADE_SERVER_URL ?? "http://127.0.0.1:4100"
 
-// In production the renderer is served from ade://app/ (a real origin, unlike file://).
+// In production the renderer is served from ryhrm-gz-ade://app/ (a real origin, unlike file://).
 protocol.registerSchemesAsPrivileged([
   { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ])
