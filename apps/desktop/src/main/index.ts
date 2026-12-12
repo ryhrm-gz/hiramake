@@ -1,0 +1,47 @@
+import { join, normalize, sep } from "node:path"
+import { pathToFileURL } from "node:url"
+import { app, BrowserWindow, ipcMain, net, protocol } from "electron"
+import type { AdeConfig } from "../preload/api"
+
+const SCHEME = "ade"
+const serverUrl = process.env.ADE_SERVER_URL ?? "http://127.0.0.1:4100"
+
+// In production the renderer is served from ade://app/ (a real origin, unlike file://).
+protocol.registerSchemesAsPrivileged([
+  { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+])
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    webPreferences: {
+      preload: join(app.getAppPath(), "dist/preload/index.cjs"),
+      contextIsolation: true,
+      sandbox: true,
+    },
+  })
+  // ADE_RENDERER_URL is set by the Rsbuild dev plugin; otherwise load the built files.
+  void win.loadURL(process.env.ADE_RENDERER_URL ?? `${SCHEME}://app/`)
+}
+
+app.whenReady().then(() => {
+  const rendererDir = join(app.getAppPath(), "dist/renderer")
+  protocol.handle(SCHEME, (request) => {
+    const { pathname } = new URL(request.url)
+    const file = normalize(join(rendererDir, pathname === "/" ? "index.html" : decodeURIComponent(pathname)))
+    if (!file.startsWith(rendererDir + sep)) return new Response("Not found", { status: 404 })
+    return net.fetch(pathToFileURL(file).toString())
+  })
+
+  ipcMain.handle("ade:config", (): AdeConfig => ({ serverUrl }))
+
+  createWindow()
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit()
+})

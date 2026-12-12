@@ -1,0 +1,21 @@
+{
+  "name": "@ade/desktop",
+  "private": true,
+  "type": "module",
+  "main": "dist/main/index.cjs",
+  "scripts": {
+    "dev": "rsbuild dev",
+    "build": "rsbuild build",
+    "start": "electron .",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@ade/protocol": "workspace:*",
+    "effect": "4.2.1"
+  },
+  "devDependencies": {
+    "@rsbuild/core": "2.3.10",
+    "@types/node": "24.19.5",
+    "electron": "45.7.0"
+  }
+}
