@@ -244,7 +244,7 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
     params: ThreadParams,
     payload: Schema.Struct({ text: Schema.NonEmptyString }),
     success: Schema.Struct({ turnId: Schema.String }),
-    error: [ThreadNotFound, TurnInProgress],
+    error: [ThreadNotFound, TurnInProgress, ProviderUnavailable],
   }),
   HttpApiEndpoint.post("interrupt", "/threads/:threadId/interrupt", {
     params: ThreadParams,

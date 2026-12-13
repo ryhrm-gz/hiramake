@@ -32,6 +32,8 @@ export class EventStore extends Context.Service<EventStore, {
   since(afterSeq: number, threadId?: string): Effect.Effect<ReadonlyArray<StoredEvent>>
   /** Backlog after `afterSeq`, then live events, with no gap and no duplicates. */
   stream(afterSeq: number, threadId?: string): Stream.Stream<StoredEvent>
+  /** Only events appended after the stream starts; no backlog. */
+  readonly live: Stream.Stream<StoredEvent>
   threadRecord(threadId: string): Effect.Effect<ThreadRecord | undefined>
   openThreads(): Effect.Effect<ReadonlyArray<ThreadRecord>>
   projects(): Effect.Effect<ReadonlyArray<ProjectRecord>>
@@ -103,6 +105,8 @@ export class EventStore extends Context.Service<EventStore, {
             }),
           )
 
+        const live = Stream.unwrap(Effect.map(PubSub.subscribe(pubsub), Stream.fromSubscription))
+
         const threadRecord = (threadId: string) =>
           Effect.sync(() => foldThreadRecords(selectThreadLifecycle.all(threadId), decode).get(threadId))
 
@@ -114,7 +118,7 @@ export class EventStore extends Context.Service<EventStore, {
         const projects = () =>
           Effect.sync(() => Array.from(foldProjectRecords(selectAllProjects.all(), decode).values()))
 
-        return EventStore.of({ append, since, stream, threadRecord, openThreads, projects })
+        return EventStore.of({ append, since, stream, live, threadRecord, openThreads, projects })
       }),
     )
 }
