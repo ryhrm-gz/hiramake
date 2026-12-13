@@ -2,6 +2,7 @@ import { Effect, Schedule, Stream } from "effect"
 import { Query } from "effect/ui"
 import { AdeEvents, type EventStreamItem } from "./AdeEvents"
 import { WorktreeGitDiff, WorktreeGitStatus } from "./GitQueries"
+import { WorktreeTerminals } from "./TerminalQueries"
 import { applyStoredEvent, emptyWorkspace, WorkspaceState } from "./WorkspaceState"
 
 /** Live projected workspace state backed by the server's /events SSE stream. */
@@ -13,6 +14,7 @@ export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("ade/des
       const events = yield* AdeEvents
       return () => {
         let lastSeq = 0
+        let hasConnected = false
         return Stream.suspend(() => events.stream(lastSeq)).pipe(
           Stream.tap((item) =>
             Effect.sync(() => {
@@ -36,6 +38,13 @@ export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("ade/des
             },
           ),
           Stream.tap(({ state, item }) => {
+            if (item !== null && item._tag === "Connected") {
+              if (hasConnected) {
+                return WorktreeTerminals.invalidate()
+              }
+              hasConnected = true
+              return Effect.void
+            }
             if (
               item !== null &&
               item._tag === "Event" &&

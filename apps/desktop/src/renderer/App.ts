@@ -23,6 +23,13 @@ import { LiveWorkspace } from "./LiveWorkspace"
 import { NewThreadPanel } from "./NewThreadPanel"
 import { SettingsPanel } from "./SettingsPanel"
 import { badgeToneStyle, sharedStyles } from "./sharedStyles"
+import {
+  DEFAULT_TERMINAL_HEIGHT,
+  MAX_TERMINAL_HEIGHT,
+  MIN_TERMINAL_HEIGHT,
+  TerminalPanelNoDeps,
+} from "./TerminalPanel"
+import { CloseTerminal, CreateTerminal, RefreshWorktreeTerminals, WorktreeTerminals } from "./TerminalQueries"
 import { ThreadPanel } from "./ThreadPanel"
 import { colors, fonts } from "./tokens.stylex"
 import { WorktreeGitBadgeNoDeps } from "./WorktreeGitBadge"
@@ -560,6 +567,7 @@ const styles = stylex.create({
     minHeight: 0,
     display: "flex",
     flexDirection: "column",
+    overflow: "hidden",
   },
   emptyState: {
     flex: 1,
@@ -734,6 +742,10 @@ export const AppMessage = UiSchema.TaggedEnum({
   StartedNewThread: { tabId: Schema.String, threadId: Schema.String },
   ClickedSettings: {},
   ClosedSettings: {},
+  ToggledTerminal: {},
+  ClosedTerminalDrawer: {},
+  ResizedTerminalDrawer: { height: Schema.Int },
+  SelectedTerminal: { path: Schema.String, terminalId: Schema.NullOr(Schema.String) },
   DismissedSidebarError: {},
   FocusedWindow: {},
 })
@@ -768,6 +780,9 @@ export const AppNoDeps = Html.component({
     removingWorktrees: Schema.Array(Schema.String),
     collapsedProjects: Schema.Array(Schema.String),
     copiedPath: Schema.NullOr(Schema.String),
+    terminalOpen: Schema.Boolean,
+    terminalHeight: Schema.Int,
+    activeTerminals: Schema.Record(Schema.String, Schema.String),
     error: Schema.NullOr(Schema.String),
   }),
   message: AppMessage,
@@ -874,13 +889,25 @@ export const AppNoDeps = Html.component({
     removingWorktrees: [],
     collapsedProjects: [],
     copiedPath: null,
+    terminalOpen: false,
+    terminalHeight: DEFAULT_TERMINAL_HEIGHT,
+    activeTerminals: {},
     error: null,
   }),
-  subscriptions: ({ queries }) => [
-    AsyncResult.isSuccess(queries.workspace) &&
-      !queries.workspace.waiting &&
-      HtmlSubscription.onWindow("focus", AppMessage.FocusedWindow()),
-  ],
+  subscriptions: ({ model, queries }) => {
+    const workspace = AsyncResult.isSuccess(queries.workspace) ? queries.workspace.value : null
+    const inWorktree = workspace !== null && resolveMain(model, workspace)._tag === "Worktree"
+    return [
+      AsyncResult.isSuccess(queries.workspace) &&
+        !queries.workspace.waiting &&
+        HtmlSubscription.onWindow("focus", AppMessage.FocusedWindow()),
+      inWorktree &&
+        HtmlSubscription.shortcuts([
+          { key: "`", ctrl: true, whileTyping: true, message: AppMessage.ToggledTerminal() },
+          { key: "j", meta: true, shift: false, whileTyping: true, message: AppMessage.ToggledTerminal() },
+        ]),
+    ]
+  },
   update: {
     ClickedAddProject: ($) => {
       const workspaceResult = $.queries.workspace
@@ -942,6 +969,7 @@ export const AppNoDeps = Html.component({
       return $.evolve({
         collapsedProjects: (list) => list.filter((item) => item !== normalized),
         tabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([path]) => !belongsToProject(path))),
+        activeTerminals: (map) => Object.fromEntries(Object.entries(map).filter(([path]) => !belongsToProject(path))),
         selectedWorktree: selected !== null && belongsToProject(selected) ? null : selected,
         pendingSeq: null,
         historyOpen: false,
@@ -1039,6 +1067,7 @@ export const AppNoDeps = Html.component({
         removingWorktrees: (list) => list.filter((item) => item !== path),
         // Its tabs go with it; if it was shown, its project folder is shown instead.
         tabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([tabPath]) => tabPath !== path)),
+        activeTerminals: (map) => Object.fromEntries(Object.entries(map).filter(([termPath]) => termPath !== path)),
         selectedWorktree: (selected) => current === path || selected === path ? projectCwd : selected,
         pendingSeq: null,
         historyOpen: (open) => current === path ? false : open,
@@ -1188,6 +1217,33 @@ export const AppNoDeps = Html.component({
       }),
     ClickedSettings: ($) => $.evolve({ showSettings: true, historyOpen: false, copiedPath: null }),
     ClosedSettings: ($) => $.evolve({ showSettings: false }),
+    ToggledTerminal: ($) => {
+      const workspaceResult = $.queries.workspace
+      if (!AsyncResult.isSuccess(workspaceResult)) return $.model
+      if (resolveMain($.model, workspaceResult.value)._tag !== "Worktree") {
+        return $.model.terminalOpen ? $.evolve({ terminalOpen: false }) : $.model
+      }
+      return $.evolve({
+        terminalOpen: (open) => !open,
+        historyOpen: false,
+      })
+    },
+    ClosedTerminalDrawer: ($) => $.evolve({ terminalOpen: false }),
+    ResizedTerminalDrawer: ($, { height }) =>
+      $.evolve({
+        terminalHeight: Math.round(Math.min(MAX_TERMINAL_HEIGHT, Math.max(MIN_TERMINAL_HEIGHT, height))),
+      }),
+    SelectedTerminal: ($, { path, terminalId }) =>
+      $.evolve({
+        activeTerminals: (map) => {
+          if (terminalId === null) {
+            if (!(path in map)) return map
+            const { [path]: _removed, ...rest } = map
+            return rest
+          }
+          return { ...map, [path]: terminalId }
+        },
+      }),
     DismissedSidebarError: ($) => $.evolve({ error: null }),
     FocusedWindow: ($) =>
       AsyncResult.isSuccess($.queries.workspace) && !$.queries.workspace.waiting
@@ -1331,6 +1387,14 @@ export const AppNoDeps = Html.component({
                   props: { path: entry.path, connected, variant: "tabAction" },
                 }),
               ),
+            h.button
+              .attr("type", "button")
+              .attr("aria-label", "Toggle terminal")
+              .attr("aria-expanded", model.terminalOpen ? "true" : "false")
+              .attr("title", "Toggle terminal (Ctrl+` / Cmd+J)")
+              .attrs(stylex.attrs(styles.tabActionBtn, model.terminalOpen && styles.iconBtnActive))
+              .on("click", AppMessage.ToggledTerminal())
+              .children("Terminal"),
             h.span.attr("aria-hidden", "true").attrs(stylex.attrs(styles.tabActionDivider)),
             h.button
               .attr("type", "button")
@@ -1342,10 +1406,10 @@ export const AppNoDeps = Html.component({
             h.button
               .attr("type", "button")
               .attr("aria-label", "Open in terminal")
-              .attr("title", `Open terminal at ${entry.path}`)
+              .attr("title", `Open external terminal at ${entry.path}`)
               .attrs(stylex.attrs(styles.tabActionBtn))
               .on("click", AppMessage.ClickedOpenInTerminal({ path: entry.path }))
-              .children("Terminal"),
+              .children("Terminal ↗"),
             h.button
               .attr("type", "button")
               .attr("aria-label", "Copy worktree path")
@@ -1397,6 +1461,24 @@ export const AppNoDeps = Html.component({
         h.div.key(`content:${entry.path}`).attr("role", "tabpanel").attrs(stylex.attrs(styles.tabContent)).children(
           renderActive(),
         ),
+        model.terminalOpen &&
+          TerminalPanelNoDeps(h, {
+            key: `terminal:${entry.path}`,
+            props: {
+              cwd: entry.path,
+              title: `${basenameOf(entry.projectCwd)} · ${worktreeLabel(entry)}`,
+              connected,
+              height: model.terminalHeight,
+              preferredTerminalId: model.activeTerminals[entry.path] ?? null,
+            },
+            onEmit: {
+              Closed: () => AppMessage.ClosedTerminalDrawer(),
+              Resized: ({ height }) => AppMessage.ResizedTerminalDrawer({ height }),
+              SelectedTerminal: ({ terminalId }) =>
+                AppMessage.SelectedTerminal({ path: entry.path, terminalId }),
+            },
+            fallback: () => renderEmptyState(h, "Panel error", "Could not render terminal.", true),
+          }),
       ]
     }
 
@@ -1604,6 +1686,10 @@ const AppDomainLive = Layer.mergeAll(
   WorktreeGitDiff.layer.pipe(Layer.provide(AdeClient.layer)),
   RefreshWorktreeGit.layer,
   RefreshAllWorktreeGit.layer,
+  WorktreeTerminals.layer.pipe(Layer.provide(AdeClient.layer)),
+  CreateTerminal.layer.pipe(Layer.provide(AdeClient.layer)),
+  CloseTerminal.layer.pipe(Layer.provide(AdeClient.layer)),
+  RefreshWorktreeTerminals.layer,
   AddProject.layer.pipe(Layer.provide(AdeClient.layer)),
   RemoveProject.layer.pipe(Layer.provide(AdeClient.layer)),
   CreateWorktree.layer.pipe(Layer.provide(AdeClient.layer)),

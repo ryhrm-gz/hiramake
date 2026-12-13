@@ -44,6 +44,10 @@ export const formatApiError = (err: unknown): string => {
         return `Invalid git file path: ${"file" in err ? String(err.file) : ""}`
       case "GitCommandFailed":
         return "message" in err ? String(err.message) : "Git command failed"
+      case "TerminalNotFound":
+        return `Terminal not found (${"terminalId" in err ? String(err.terminalId) : ""})`
+      case "TerminalCreationFailed":
+        return `Could not start terminal: ${"message" in err ? String(err.message) : ""}`
     }
   }
   if (err instanceof Error && err.message) return err.message

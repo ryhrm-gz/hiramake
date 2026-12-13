@@ -4,6 +4,7 @@ import { BrowserHost } from "effect/ui/html"
 import { App } from "./App"
 import { DesktopBridge } from "./DesktopBridge"
 import "./global.css"
+import "@xterm/xterm/css/xterm.css"
 
 const start = Effect.gen(function*() {
   const config = typeof window !== "undefined" && window.ade
