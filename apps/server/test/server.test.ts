@@ -8,7 +8,7 @@ import { Effect, Layer } from "effect"
 import { Sse } from "effect/encoding"
 import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
-import { Api, type AppEvent, type StoredEvent } from "@ade/protocol"
+import { Api, type AppEvent, type PermissionMode, type StoredEvent } from "@ade/protocol"
 import { EventStore } from "../src/EventStore"
 import { HttpLive } from "../src/Http"
 import { ProviderService } from "../src/ProviderService"
@@ -17,6 +17,9 @@ import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
 interface QuerySpyCall {
   readonly cwd?: string | undefined
   readonly model?: string | undefined
+  readonly permissionMode?: string | undefined
+  readonly allowDangerouslySkipPermissions?: boolean | undefined
+  readonly forwardSubagentText?: boolean | undefined
   readonly sessionId?: string | undefined
   readonly resume?: string | undefined
 }
@@ -24,7 +27,9 @@ interface QuerySpyCall {
 const makeFakeQuery = (hooks?: {
   readonly onCall?: (call: QuerySpyCall) => void
   readonly onInterrupt?: () => void
+  readonly onSetPermissionMode?: (mode: PermissionMode) => void
   readonly failOnTurn?: (callIndex: number, turnIndex: number) => Error | undefined
+  readonly extraMessages?: (turnIndex: number) => ReadonlyArray<unknown>
 }) => {
   let callIndex = 0
   return (({ prompt, options }: any) => {
@@ -32,6 +37,9 @@ const makeFakeQuery = (hooks?: {
     hooks?.onCall?.({
       cwd: options.cwd,
       model: options.model,
+      permissionMode: options.permissionMode,
+      allowDangerouslySkipPermissions: options.allowDangerouslySkipPermissions,
+      forwardSubagentText: options.forwardSubagentText,
       sessionId: options.sessionId,
       resume: options.resume,
     })
@@ -46,11 +54,17 @@ const makeFakeQuery = (hooks?: {
             type: "system",
             subtype: "init",
             model: options.model ?? "fake-model",
+            permissionMode: options.permissionMode ?? "default",
             session_id: options.resume ?? options.sessionId,
           }
         }
         const err = hooks?.failOnTurn?.(currentCall, turnIndex)
         if (err) throw err
+        if (hooks?.extraMessages) {
+          for (const extra of hooks.extraMessages(turnIndex)) {
+            yield extra
+          }
+        }
         for (const text of ["Let me ", "check."]) {
           yield {
             type: "stream_event",
@@ -91,6 +105,9 @@ const makeFakeQuery = (hooks?: {
     return Object.assign(gen, {
       interrupt: async () => {
         hooks?.onInterrupt?.()
+      },
+      setPermissionMode: async (mode: PermissionMode) => {
+        hooks?.onSetPermissionMode?.(mode)
       },
       close: () => void gen.return(undefined),
     })
@@ -321,6 +338,9 @@ test("resumeThread validates errors, starts fresh if uninitialized, and resumes 
     expect(calls[1]).toEqual({
       cwd: "/tmp/proj",
       model: "claude-sonnet-4-5",
+      permissionMode: undefined,
+      allowDangerouslySkipPermissions: true,
+      forwardSubagentText: true,
       sessionId: threadId,
       resume: undefined,
     })
@@ -346,6 +366,9 @@ test("resumeThread validates errors, starts fresh if uninitialized, and resumes 
     expect(calls[2]).toEqual({
       cwd: "/tmp/proj",
       model: "claude-sonnet-4-5",
+      permissionMode: "default",
+      allowDangerouslySkipPermissions: true,
+      forwardSubagentText: true,
       sessionId: undefined,
       resume: threadId,
     })
@@ -428,6 +451,9 @@ test("crash recovery closes stale threads on startup and allows resuming from SQ
       expect(calls[0]).toEqual({
         cwd: "/tmp/recover",
         model: "claude-opus-4-5",
+        permissionMode: undefined,
+        allowDangerouslySkipPermissions: true,
+        forwardSubagentText: true,
         sessionId: undefined,
         resume: "ps-crash",
       })
@@ -493,6 +519,139 @@ test("unexpected SDK stream failure stops the thread cleanly and can be resumed"
     })
     const completed = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", resumeStart))
     expect(completed._tag === "TurnCompleted" && completed.status).toBe("completed")
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery))))
+})
+
+test("permissionMode can be set at start, updated mid-session, and preserved across resume", async () => {
+  const calls: Array<QuerySpyCall> = []
+  const modeUpdates: Array<PermissionMode> = []
+  const spyQuery = makeFakeQuery({
+    onCall: (call) => calls.push(call),
+    onSetPermissionMode: (mode) => modeUpdates.push(mode),
+  })
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+
+    const { threadId } = yield* client.startThread({
+      payload: { provider: "claude", cwd: "/tmp/perm", permissionMode: "auto" },
+    })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+
+    expect(calls[0]?.permissionMode).toBe("auto")
+    expect(calls[0]?.allowDangerouslySkipPermissions).toBe(true)
+
+    yield* client.setPermissionMode({
+      params: { threadId },
+      payload: { permissionMode: "bypassPermissions" },
+    })
+    const changed = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "PermissionModeChanged"))
+    expect(changed).toEqual({
+      _tag: "PermissionModeChanged",
+      threadId,
+      permissionMode: "bypassPermissions",
+    })
+    expect(modeUpdates).toEqual(["bypassPermissions"])
+
+    const stopStart = sse.events.length
+    yield* client.stopThread({ params: { threadId } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped", stopStart))
+
+    const resumeStart = sse.events.length
+    yield* client.resumeThread({ params: { threadId } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resumeStart))
+    expect(calls[1]?.permissionMode).toBe("bypassPermissions")
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery))))
+})
+
+test("forwards thinking deltas/blocks and subagent messages with parentToolUseId", async () => {
+  const spyQuery = makeFakeQuery({
+    extraMessages: () => [
+      {
+        type: "stream_event",
+        parent_tool_use_id: null,
+        event: { type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: "Step 1. " } },
+      },
+      {
+        type: "assistant",
+        parent_tool_use_id: null,
+        message: { content: [{ type: "thinking", thinking: "Step 1. Done.", signature: "sig" }] },
+      },
+      {
+        type: "stream_event",
+        parent_tool_use_id: "tu-agent",
+        event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Sub " } },
+      },
+      {
+        type: "assistant",
+        parent_tool_use_id: "tu-agent",
+        message: {
+          content: [
+            { type: "text", text: "Sub reply" },
+            { type: "tool_use", id: "tu-sub-1", name: "Read", input: { file_path: "a.ts" } },
+          ],
+        },
+      },
+      {
+        type: "user",
+        parent_tool_use_id: "tu-agent",
+        message: {
+          role: "user",
+          content: [{ type: "tool_result", tool_use_id: "tu-sub-1", content: "const a = 1", is_error: false }],
+        },
+      },
+    ],
+  })
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+
+    const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "analyze" } })
+    const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"))
+    if (approval._tag !== "ApprovalRequested") throw new Error("unreachable")
+    yield* client.respondToApproval({ params: { threadId, requestId: approval.requestId }, payload: { decision: "allow" } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"))
+
+    const events = sse.events.map((s) => s.event)
+    expect(events.find((e) => e._tag === "ThinkingDelta")).toMatchObject({
+      _tag: "ThinkingDelta",
+      text: "Step 1. ",
+    })
+    expect(events.find((e) => e._tag === "ThinkingCompleted")).toMatchObject({
+      _tag: "ThinkingCompleted",
+      text: "Step 1. Done.",
+    })
+    expect(events.find((e) => e._tag === "MessageDelta" && e.parentToolUseId === "tu-agent")).toMatchObject({
+      _tag: "MessageDelta",
+      text: "Sub ",
+      parentToolUseId: "tu-agent",
+    })
+    expect(events.find((e) => e._tag === "MessageCompleted" && e.parentToolUseId === "tu-agent")).toMatchObject({
+      _tag: "MessageCompleted",
+      text: "Sub reply",
+      parentToolUseId: "tu-agent",
+    })
+    expect(events.find((e) => e._tag === "ToolStarted" && e.parentToolUseId === "tu-agent")).toMatchObject({
+      _tag: "ToolStarted",
+      toolUseId: "tu-sub-1",
+      name: "Read",
+      parentToolUseId: "tu-agent",
+    })
+    expect(events.find((e) => e._tag === "ToolCompleted" && e.parentToolUseId === "tu-agent")).toMatchObject({
+      _tag: "ToolCompleted",
+      toolUseId: "tu-sub-1",
+      output: "const a = 1",
+      parentToolUseId: "tu-agent",
+    })
   })
 
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery))))
