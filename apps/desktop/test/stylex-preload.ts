@@ -9,7 +9,7 @@ const desktopRoot = path.resolve(import.meta.dirname, "..")
 plugin({
   name: "ade-stylex-test-transform",
   setup(build) {
-    build.onLoad({ filter: /apps\/desktop\/src\/renderer\/.*\.ts$/ }, async (args) => {
+    build.onLoad({ filter: /apps\/desktop\/src\/(renderer|workbench)\/.*\.ts$/ }, async (args) => {
       const source = await Bun.file(args.path).text()
       if (!source.includes("@stylexjs/stylex")) {
         return { contents: source, loader: "ts" }
