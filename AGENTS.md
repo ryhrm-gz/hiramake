@@ -25,3 +25,13 @@ This repository uses StyleX (`@stylexjs/stylex`) compiled via `@stylexjs/unplugi
 - `bun test` compiles StyleX files through the `bunfig.toml` preload (`apps/desktop/test/stylex-preload.ts`).
 - Because `@stylexjs/unplugin` parses `.ts` files with Babel's `isTSX: true`, avoid bare `<T>(...) =>` generic arrow functions in files importing `@stylexjs/stylex` (use `function foo<T>(...)` or `<T,>(...) =>`).
 - Keep `treeshakeCompensation: true` on `@stylexjs/unplugin/rspack` in `apps/desktop/rsbuild.config.ts` so SWC's TypeScript import elision does not strip `tokens.stylex.ts` and drop `:root` CSS variables.
+
+# UI workbench (component cases)
+
+`bun run workbench` opens a browser page (http://localhost:4210) that shows `@ade/desktop` renderer components with mock data, without Electron or the server.
+
+- Put a component's states in `<Component>.cases.ts` next to it, built with `Case.make(<Component>NoDeps, { ... })` from `effect/ui/testing`. The workbench (`apps/desktop/src/workbench/`) and `apps/desktop/test/cases.test.ts` find every `*.cases.ts` on their own.
+- Every case must bring all the Layers it needs: fake Commands and Queries from `apps/desktop/src/renderer/fixtures/`, never `AdeClient`. Build data with the fixture builders (`makeThread`, `toolCall`, `makeGitStatus`, ...) and add new builders there rather than in a case file.
+- Whole-app cases (`App.cases.ts`) feed the workspace through `fixtures/live.ts` (`liveWorkspaceLayer`, `liveWorkspaceReplayLayer` for a turn that plays out over time) and answer the child panels' `AdeClient` requests with `fakeServerLayer`. Terminals draw scripted output through `terminalSocketLayer` (it replaces `TerminalSocket`, the Reference the terminal mount opens its WebSocket with).
+- Use `messages` to reach a state through the real `update` (for example, a draft that is being sent with a Command that never finishes), and `model` only for states no message reaches.
+- URLs: `?case=ThreadPanel/streaming` shows one case, `?component=ThreadPanel` shows all of them stacked, and `&w=480|720|960|1280` sets the frame width.
