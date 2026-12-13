@@ -10,6 +10,7 @@ import { HttpApiClient } from "effect/http-api"
 import { Api, type AppEvent, type StoredEvent } from "@ade/protocol"
 import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
+import { GitService } from "../src/GitService"
 import { HttpLive } from "../src/Http"
 import { ProjectService } from "../src/ProjectService"
 import { ProviderService } from "../src/ProviderService"
@@ -339,6 +340,7 @@ const makeTestLive = (factory: AcpTransportFactory) =>
       Layer.mergeAll(
         ProjectService.layer,
         WorktreeService.layer({ defaultRoot: join(tmpdir(), "ade-antigravity-test-worktrees") }),
+        GitService.layer,
       ).pipe(
         Layer.provideMerge(ProviderService.layer),
         Layer.provideMerge(ClaudeAdapter.layerWith(makeFakeClaudeQuery())),

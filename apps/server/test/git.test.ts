@@ -1,0 +1,414 @@
+import { expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import type { query } from "@anthropic-ai/claude-agent-sdk"
+import { BunHttpServer, BunServices } from "@effect/platform-bun"
+import { Effect, Layer } from "effect"
+import { HttpRouter } from "effect/http"
+import { HttpApiClient } from "effect/http-api"
+import { Api } from "@ade/protocol"
+import { EventStore } from "../src/EventStore"
+import { Git, parseNumstatZ, parsePorcelainV2Status, truncatePatch } from "../src/Git"
+import { GitService } from "../src/GitService"
+import { HttpLive } from "../src/Http"
+import { ProjectService } from "../src/ProjectService"
+import { ProviderService } from "../src/ProviderService"
+import { AcpError } from "../src/providers/AcpClient"
+import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
+import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
+import { BranchNameGenerator, WorktreeService } from "../src/WorktreeService"
+
+const unusedQuery = (() => {
+  throw new Error("Claude query unused in git tests")
+}) as unknown as typeof query
+
+const unusedAntigravityLayer = AntigravityAdapter.layerWith(() =>
+  Effect.fail(new AcpError({ message: "Antigravity unused in git tests" }))
+)
+
+const makeTestLive = (worktreeRoot: string, branchNames?: typeof BranchNameGenerator.Service) =>
+  HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        ProjectService.layer,
+        WorktreeService.layer({ defaultRoot: worktreeRoot }),
+        GitService.layer,
+      ).pipe(
+        Layer.provide(branchNames === undefined ? Layer.empty : Layer.succeed(BranchNameGenerator, branchNames)),
+        Layer.provideMerge(ProviderService.layer),
+        Layer.provideMerge(ClaudeAdapter.layerWith(unusedQuery)),
+        Layer.provideMerge(unusedAntigravityLayer),
+        Layer.provideMerge(EventStore.layer(":memory:")),
+        Layer.provideMerge(Git.layer),
+        Layer.provideMerge(BunServices.layer),
+      ),
+    ),
+    Layer.provideMerge(BunHttpServer.layerTest),
+  )
+
+const runGit = (cwd: string, ...args: ReadonlyArray<string>) => {
+  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" })
+  if (result.exitCode !== 0) {
+    throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`)
+  }
+  return result.stdout.toString().trim()
+}
+
+const makeRepo = (path: string) => {
+  mkdirSync(path, { recursive: true })
+  runGit(path, "init", "-q", "-b", "main")
+  runGit(path, "config", "user.email", "test@example.com")
+  runGit(path, "config", "user.name", "Test")
+  writeFileSync(join(path, "tracked.txt"), "line1\nline2\n")
+  writeFileSync(join(path, "delete-me.txt"), "bye\n")
+  writeFileSync(join(path, "rename-src.txt"), "keep\n")
+  runGit(path, "add", ".")
+  runGit(path, "commit", "-q", "-m", "init")
+  return path
+}
+
+test("parsePorcelainV2Status parses branch metadata, spaces, renames, conflicts, untracked, and detached/unborn states", () => {
+  const stdout = [
+    "# branch.oid 0123456789abcdef0123456789abcdef01234567",
+    "# branch.head feat/my branch",
+    "# branch.upstream origin/feat/my branch",
+    "# branch.ab +3 -2",
+    "1 MM N... 100644 100644 100644 abc def dir/file with spaces.ts",
+    "2 R. N... 100644 100644 100644 abc def R100 new name.ts",
+    "old name.ts",
+    "u UU N... 100644 100644 100644 100644 a b c conflict file.ts",
+    "? untracked with spaces.txt",
+    "",
+  ].join("\0")
+
+  const parsed = parsePorcelainV2Status(stdout)
+  expect(parsed).toEqual({
+    branch: "feat/my branch",
+    headOid: "0123456789abcdef0123456789abcdef01234567",
+    detached: false,
+    upstream: "origin/feat/my branch",
+    ahead: 3,
+    behind: 2,
+    files: [
+      {
+        path: "dir/file with spaces.ts",
+        origPath: null,
+        staged: "modified",
+        unstaged: "modified",
+        stagedAdditions: null,
+        stagedDeletions: null,
+        unstagedAdditions: null,
+        unstagedDeletions: null,
+        binary: false,
+      },
+      {
+        path: "new name.ts",
+        origPath: "old name.ts",
+        staged: "renamed",
+        unstaged: null,
+        stagedAdditions: null,
+        stagedDeletions: null,
+        unstagedAdditions: null,
+        unstagedDeletions: null,
+        binary: false,
+      },
+      {
+        path: "conflict file.ts",
+        origPath: null,
+        staged: null,
+        unstaged: "conflicted",
+        stagedAdditions: null,
+        stagedDeletions: null,
+        unstagedAdditions: null,
+        unstagedDeletions: null,
+        binary: false,
+      },
+      {
+        path: "untracked with spaces.txt",
+        origPath: null,
+        staged: null,
+        unstaged: "untracked",
+        stagedAdditions: null,
+        stagedDeletions: null,
+        unstagedAdditions: null,
+        unstagedDeletions: null,
+        binary: false,
+      },
+    ],
+  })
+
+  const detachedAndUnborn = parsePorcelainV2Status("# branch.oid (initial)\0# branch.head (detached)\0")
+  expect(detachedAndUnborn).toEqual({
+    branch: null,
+    headOid: null,
+    detached: true,
+    upstream: null,
+    ahead: 0,
+    behind: 0,
+    files: [],
+  })
+})
+
+test("parseNumstatZ parses normal, -z rename, and binary entries", () => {
+  const out = [
+    "12\t3\tsrc/app.ts",
+    "0\t0\t",
+    "old path.ts",
+    "new path.ts",
+    "-\t-\tassets/logo.png",
+    "",
+  ].join("\0")
+
+  const stats = parseNumstatZ(out)
+  expect(stats.get("src/app.ts")).toEqual({ additions: 12, deletions: 3, binary: false })
+  expect(stats.get("new path.ts")).toEqual({ additions: 0, deletions: 0, binary: false })
+  expect(stats.get("assets/logo.png")).toEqual({ additions: null, deletions: null, binary: true })
+  expect(stats.size).toBe(3)
+})
+
+test("truncatePatch preserves UTF-8 boundaries and full lines", () => {
+  const small = "line1\nline2\n"
+  expect(truncatePatch(small, 1024)).toEqual({ patch: small, truncated: false })
+
+  // Each "あ" is 3 bytes in UTF-8. Total: "a\n" (2) + "ああああ\n" (13) = 15 bytes.
+  const multi = "a\nああああ\nbbbb\n"
+  const cut = truncatePatch(multi, 9)
+  expect(cut.truncated).toBe(true)
+  expect(cut.patch).toBe("a\n")
+  expect(cut.patch.includes("\uFFFD")).toBe(false)
+
+  // Single long line with multi-byte UTF-8 chars and no trailing newline before limit
+  const singleLine = "あいうえお"
+  const cutLine = truncatePatch(singleLine, 7)
+  expect(cutLine.truncated).toBe(true)
+  expect(cutLine.patch).toBe("あい")
+  expect(cutLine.patch.includes("\uFFFD")).toBe(false)
+})
+
+test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, delete, untracked, binary, worktree ahead, upstream, and security checks", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ade-git-http-"))
+  const worktreeRoot = join(dir, "worktrees")
+  const remoteDir = join(dir, "remote.git")
+  const repo = makeRepo(join(dir, "repo"))
+  const outsideFile = join(dir, "secret.txt")
+  writeFileSync(outsideFile, "top-secret\n")
+
+  const names = ["wt-feature", "wt-removed"]
+  const branchNames = { generate: () => Effect.sync(() => names.shift() ?? "fallback") }
+
+  try {
+    // Configure bare remote so upstream ahead/behind is real
+    runGit(dir, "init", "--bare", "-q", remoteDir)
+    runGit(repo, "remote", "add", "origin", remoteDir)
+    runGit(repo, "push", "-q", "-u", "origin", "main")
+
+    await Effect.gen(function*() {
+      const client = yield* HttpApiClient.make(Api)
+
+      // Unregistered path -> 404 WorktreeNotFound
+      const notFound = yield* Effect.flip(client.getGitStatus({ query: { path: repo } }))
+      expect(notFound._tag).toBe("WorktreeNotFound")
+
+      yield* client.addProject({ payload: { cwd: repo } })
+
+      // Clean project status
+      const clean = yield* client.getGitStatus({ query: { path: repo } })
+      expect(clean).toEqual({
+        path: repo,
+        branch: "main",
+        headOid: expect.stringMatching(/^[0-9a-f]{40}$/),
+        detached: false,
+        upstream: "origin/main",
+        ahead: 0,
+        behind: 0,
+        baseBranch: null,
+        commitsAheadOfBase: 0,
+        files: [],
+      })
+
+      // Create worktree and advance it by 2 commits vs main
+      const wt = yield* client.createWorktree({ payload: { projectCwd: repo } })
+      const wtRemoved = yield* client.createWorktree({ payload: { projectCwd: repo } })
+      yield* client.removeWorktree({ query: { path: wtRemoved.path } })
+
+      // Removed worktree -> 404 WorktreeNotFound
+      const removedStatus = yield* Effect.flip(client.getGitStatus({ query: { path: wtRemoved.path } }))
+      expect(removedStatus._tag).toBe("WorktreeNotFound")
+
+      writeFileSync(join(wt.path, "c1.txt"), "one\n")
+      runGit(wt.path, "add", "c1.txt")
+      runGit(wt.path, "commit", "-q", "-m", "commit 1")
+      writeFileSync(join(wt.path, "c2.txt"), "two\n")
+      runGit(wt.path, "add", "c2.txt")
+      runGit(wt.path, "commit", "-q", "-m", "commit 2")
+
+      const wtAheadStatus = yield* client.getGitStatus({ query: { path: wt.path } })
+      expect(wtAheadStatus.branch).toBe("wt-feature")
+      expect(wtAheadStatus.baseBranch).toBe("main")
+      expect(wtAheadStatus.commitsAheadOfBase).toBe(2)
+
+      // Make dirty changes in wt:
+      // 1) Staged addition
+      writeFileSync(join(wt.path, "staged-new.txt"), "hello\nworld\n")
+      runGit(wt.path, "add", "staged-new.txt")
+      // 2) MM: staged + unstaged modification on tracked.txt
+      writeFileSync(join(wt.path, "tracked.txt"), "line1\nstaged-edit\n")
+      runGit(wt.path, "add", "tracked.txt")
+      writeFileSync(join(wt.path, "tracked.txt"), "line1\nstaged-edit\nunstaged-edit\n")
+      // 3) Staged rename
+      runGit(wt.path, "mv", "rename-src.txt", "rename-dst.txt")
+      // 4) Unstaged deletion
+      rmSync(join(wt.path, "delete-me.txt"))
+      // 5) Untracked text file
+      writeFileSync(join(wt.path, "note.md"), "# Untracked\nline\n")
+      // 6) Untracked binary file with NUL bytes
+      writeFileSync(join(wt.path, "blob.bin"), Buffer.from([0x00, 0x01, 0x02, 0xff]))
+      // 7) Untracked symlink escaping worktree
+      symlinkSync(outsideFile, join(wt.path, "escape-link.txt"))
+
+      const dirtyStatus = yield* client.getGitStatus({ query: { path: wt.path } })
+      const byPath = new Map(dirtyStatus.files.map((f) => [f.path, f]))
+
+      expect(byPath.get("staged-new.txt")).toEqual({
+        path: "staged-new.txt",
+        origPath: null,
+        staged: "added",
+        unstaged: null,
+        stagedAdditions: 2,
+        stagedDeletions: 0,
+        unstagedAdditions: null,
+        unstagedDeletions: null,
+        binary: false,
+      })
+      expect(byPath.get("tracked.txt")).toEqual({
+        path: "tracked.txt",
+        origPath: null,
+        staged: "modified",
+        unstaged: "modified",
+        stagedAdditions: 1,
+        stagedDeletions: 1,
+        unstagedAdditions: 1,
+        unstagedDeletions: 0,
+        binary: false,
+      })
+      expect(byPath.get("rename-dst.txt")).toEqual({
+        path: "rename-dst.txt",
+        origPath: "rename-src.txt",
+        staged: "renamed",
+        unstaged: null,
+        stagedAdditions: 0,
+        stagedDeletions: 0,
+        unstagedAdditions: null,
+        unstagedDeletions: null,
+        binary: false,
+      })
+      expect(byPath.get("delete-me.txt")).toEqual({
+        path: "delete-me.txt",
+        origPath: null,
+        staged: null,
+        unstaged: "deleted",
+        stagedAdditions: null,
+        stagedDeletions: null,
+        unstagedAdditions: 0,
+        unstagedDeletions: 1,
+        binary: false,
+      })
+      expect(byPath.get("note.md")).toEqual({
+        path: "note.md",
+        origPath: null,
+        staged: null,
+        unstaged: "untracked",
+        stagedAdditions: null,
+        stagedDeletions: null,
+        unstagedAdditions: null,
+        unstagedDeletions: null,
+        binary: false,
+      })
+      expect(byPath.get("blob.bin")).toEqual({
+        path: "blob.bin",
+        origPath: null,
+        staged: null,
+        unstaged: "untracked",
+        stagedAdditions: null,
+        stagedDeletions: null,
+        unstagedAdditions: null,
+        unstagedDeletions: null,
+        binary: false,
+      })
+
+      // Diffs across staged, unstaged, untracked, and binary
+      const stagedDiff = yield* client.getGitDiff({
+        query: { path: wt.path, file: "tracked.txt", scope: "staged" },
+      })
+      expect(stagedDiff.binary).toBe(false)
+      expect(stagedDiff.truncated).toBe(false)
+      expect(stagedDiff.patch).toContain("+staged-edit")
+      expect(stagedDiff.patch).not.toContain("+unstaged-edit")
+
+      const unstagedDiff = yield* client.getGitDiff({
+        query: { path: wt.path, file: "tracked.txt", scope: "unstaged" },
+      })
+      expect(unstagedDiff.patch).toContain("+unstaged-edit")
+
+      const untrackedDiff = yield* client.getGitDiff({
+        query: { path: wt.path, file: "note.md", scope: "untracked" },
+      })
+      expect(untrackedDiff.binary).toBe(false)
+      expect(untrackedDiff.patch).toContain("+# Untracked")
+
+      const binaryDiff = yield* client.getGitDiff({
+        query: { path: wt.path, file: "blob.bin", scope: "untracked" },
+      })
+      expect(binaryDiff.binary).toBe(true)
+      expect(binaryDiff.patch).toContain("Binary files")
+
+      // Disappeared untracked file returns empty diff cleanly instead of crashing
+      const missingUntracked = yield* client.getGitDiff({
+        query: { path: wt.path, file: "vanished.txt", scope: "untracked" },
+      })
+      expect(missingUntracked.patch).toBe("")
+
+      // Path traversal / absolute path / escaping symlink -> 400 InvalidGitFilePath
+      const traversal = yield* Effect.flip(
+        client.getGitDiff({ query: { path: wt.path, file: "../secret.txt", scope: "untracked" } }),
+      )
+      expect(traversal._tag).toBe("InvalidGitFilePath")
+
+      const absPath = yield* Effect.flip(
+        client.getGitDiff({ query: { path: wt.path, file: outsideFile, scope: "untracked" } }),
+      )
+      expect(absPath._tag).toBe("InvalidGitFilePath")
+
+      const escapedSymlink = yield* Effect.flip(
+        client.getGitDiff({ query: { path: wt.path, file: "escape-link.txt", scope: "untracked" } }),
+      )
+      expect(escapedSymlink._tag).toBe("InvalidGitFilePath")
+
+      // Upstream ahead/behind on project root: push one commit from another clone, commit locally
+      const peerClone = join(dir, "peer")
+      runGit(dir, "clone", "-q", remoteDir, peerClone)
+      runGit(peerClone, "config", "user.email", "peer@example.com")
+      runGit(peerClone, "config", "user.name", "Peer")
+      writeFileSync(join(peerClone, "peer.txt"), "peer\n")
+      runGit(peerClone, "add", "peer.txt")
+      runGit(peerClone, "commit", "-q", "-m", "peer commit")
+      runGit(peerClone, "push", "-q", "origin", "main")
+      runGit(repo, "fetch", "-q", "origin")
+
+      writeFileSync(join(repo, "local1.txt"), "1\n")
+      runGit(repo, "add", "local1.txt")
+      runGit(repo, "commit", "-q", "-m", "local 1")
+      writeFileSync(join(repo, "local2.txt"), "2\n")
+      runGit(repo, "add", "local2.txt")
+      runGit(repo, "commit", "-q", "-m", "local 2")
+
+      const rootAb = yield* client.getGitStatus({ query: { path: repo } })
+      expect(rootAb.upstream).toBe("origin/main")
+      expect(rootAb.ahead).toBe(2)
+      expect(rootAb.behind).toBe(1)
+    }).pipe(Effect.scoped, Effect.provide(makeTestLive(worktreeRoot, branchNames)), Effect.runPromise)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
