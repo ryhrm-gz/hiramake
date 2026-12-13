@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
 import { BunHttpServer } from "@effect/platform-bun"
 import { Effect, Layer } from "effect"
@@ -11,42 +14,90 @@ import { HttpLive } from "../src/Http"
 import { ProviderService } from "../src/ProviderService"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
 
-const fakeQuery = (({ prompt, options }: any) => {
-  const gen = (async function*() {
-    let first = true
-    for await (const _msg of prompt as AsyncIterable<SDKUserMessage>) {
-      if (first) {
-        first = false
-        yield { type: "system", subtype: "init", model: "fake-model", session_id: options.sessionId }
-      }
-      for (const text of ["Let me ", "check."]) {
-        yield {
-          type: "stream_event",
-          parent_tool_use_id: null,
-          event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } },
+interface QuerySpyCall {
+  readonly cwd?: string | undefined
+  readonly model?: string | undefined
+  readonly sessionId?: string | undefined
+  readonly resume?: string | undefined
+}
+
+const makeFakeQuery = (hooks?: {
+  readonly onCall?: (call: QuerySpyCall) => void
+  readonly onInterrupt?: () => void
+  readonly failOnTurn?: (callIndex: number, turnIndex: number) => Error | undefined
+}) => {
+  let callIndex = 0
+  return (({ prompt, options }: any) => {
+    const currentCall = ++callIndex
+    hooks?.onCall?.({
+      cwd: options.cwd,
+      model: options.model,
+      sessionId: options.sessionId,
+      resume: options.resume,
+    })
+    const gen = (async function*() {
+      let first = true
+      let turnIndex = 0
+      for await (const _msg of prompt as AsyncIterable<SDKUserMessage>) {
+        turnIndex++
+        if (first) {
+          first = false
+          yield {
+            type: "system",
+            subtype: "init",
+            model: options.model ?? "fake-model",
+            session_id: options.resume ?? options.sessionId,
+          }
         }
+        const err = hooks?.failOnTurn?.(currentCall, turnIndex)
+        if (err) throw err
+        for (const text of ["Let me ", "check."]) {
+          yield {
+            type: "stream_event",
+            parent_tool_use_id: null,
+            event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } },
+          }
+        }
+        yield {
+          type: "assistant",
+          parent_tool_use_id: null,
+          message: { content: [{ type: "text", text: "Let me check." }] },
+        }
+        yield {
+          type: "assistant",
+          parent_tool_use_id: null,
+          message: { content: [{ type: "tool_use", id: `tu-${turnIndex}`, name: "Bash", input: { command: "ls" } }] },
+        }
+        const decision = await options.canUseTool("Bash", { command: "ls" }, { signal: new AbortController().signal })
+        const allowed = decision.behavior === "allow"
+        yield {
+          type: "user",
+          parent_tool_use_id: null,
+          message: {
+            role: "user",
+            content: [
+              {
+                type: "tool_result",
+                tool_use_id: `tu-${turnIndex}`,
+                content: allowed ? "a.txt\nb.txt" : decision.message,
+                is_error: !allowed,
+              },
+            ],
+          },
+        }
+        yield { type: "result", subtype: "success", is_error: false, total_cost_usd: 0.01, duration_ms: 1200 }
       }
-      yield { type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "text", text: "Let me check." }] } }
-      yield {
-        type: "assistant",
-        parent_tool_use_id: null,
-        message: { content: [{ type: "tool_use", id: "tu1", name: "Bash", input: { command: "ls" } }] },
-      }
-      const decision = await options.canUseTool("Bash", { command: "ls" }, { signal: new AbortController().signal })
-      const allowed = decision.behavior === "allow"
-      yield {
-        type: "user",
-        parent_tool_use_id: null,
-        message: {
-          role: "user",
-          content: [{ type: "tool_result", tool_use_id: "tu1", content: allowed ? "a.txt\nb.txt" : decision.message, is_error: !allowed }],
-        },
-      }
-      yield { type: "result", subtype: "success", is_error: false, total_cost_usd: 0.01, duration_ms: 1200 }
-    }
-  })()
-  return Object.assign(gen, { interrupt: async () => {}, close: () => void gen.return(undefined) })
-}) as unknown as typeof query
+    })()
+    return Object.assign(gen, {
+      interrupt: async () => {
+        hooks?.onInterrupt?.()
+      },
+      close: () => void gen.return(undefined),
+    })
+  }) as unknown as typeof query
+}
+
+const fakeQuery = makeFakeQuery()
 
 /** Minimal SSE client on top of fetch, using Effect's SSE parser. */
 const openEvents = (url: string, headers: Record<string, string> = {}) =>
@@ -65,10 +116,12 @@ const openEvents = (url: string, headers: Record<string, string> = {}) =>
       ;(async () => {
         for await (const chunk of res.body!.pipeThrough(new TextDecoderStream())) parser.feed(chunk)
       })().catch(() => {})
-      const waitFor = async (pred: (e: AppEvent) => boolean) => {
+      const waitFor = async (pred: (e: AppEvent) => boolean, fromIndex = 0) => {
         for (;;) {
-          const hit = events.find((s) => pred(s.event))
-          if (hit) return hit.event
+          for (let i = fromIndex; i < events.length; i++) {
+            const hit = events[i]
+            if (hit && pred(hit.event)) return hit.event
+          }
           await new Promise<void>((r) => (wake = r))
         }
       }
@@ -77,15 +130,16 @@ const openEvents = (url: string, headers: Record<string, string> = {}) =>
     (sse) => Effect.sync(sse.close),
   )
 
-const TestLive = HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
-  Layer.provide(
-    ProviderService.layer.pipe(
-      Layer.provideMerge(ClaudeAdapter.layerWith(fakeQuery)),
-      Layer.provideMerge(EventStore.layer(":memory:")),
+const makeTestLive = (queryFn: typeof query, dbPath = ":memory:") =>
+  HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
+    Layer.provide(
+      ProviderService.layer.pipe(
+        Layer.provideMerge(ClaudeAdapter.layerWith(queryFn)),
+        Layer.provideMerge(EventStore.layer(dbPath)),
+      ),
     ),
-  ),
-  Layer.provideMerge(BunHttpServer.layerTest),
-)
+    Layer.provideMerge(BunHttpServer.layerTest),
+  )
 
 test("thread round trip over HTTP + SSE", async () => {
   const program = Effect.gen(function*() {
@@ -138,5 +192,308 @@ test("thread round trip over HTTP + SSE", async () => {
     yield* Effect.promise(() => resumed.waitFor((e) => e._tag === "ThreadStopped"))
   })
 
-  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(TestLive)))
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(fakeQuery))))
+})
+
+test("approval deny propagates reason and unknown/resolved approvals return 404", async () => {
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+
+    const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+
+    const missing = yield* Effect.flip(
+      client.respondToApproval({
+        params: { threadId, requestId: "missing" },
+        payload: { decision: "allow" },
+      }),
+    )
+    expect(missing._tag).toBe("ApprovalNotFound")
+
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "run bash" } })
+    const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"))
+    if (approval._tag !== "ApprovalRequested") throw new Error("unreachable")
+
+    yield* client.respondToApproval({
+      params: { threadId, requestId: approval.requestId },
+      payload: { decision: "deny", message: "No shell" },
+    })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"))
+
+    const resolved = sse.events.find((s) => s.event._tag === "ApprovalResolved")?.event
+    expect(resolved).toEqual({
+      _tag: "ApprovalResolved",
+      threadId,
+      requestId: approval.requestId,
+      decision: "deny",
+    })
+
+    const toolDone = sse.events.find((s) => s.event._tag === "ToolCompleted")?.event
+    expect(toolDone).toEqual({
+      _tag: "ToolCompleted",
+      threadId,
+      turnId: expect.any(String),
+      toolUseId: "tu-1",
+      isError: true,
+      output: "No shell",
+    })
+
+    const alreadyResolved = yield* Effect.flip(
+      client.respondToApproval({
+        params: { threadId, requestId: approval.requestId },
+        payload: { decision: "allow" },
+      }),
+    )
+    expect(alreadyResolved._tag).toBe("ApprovalNotFound")
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(fakeQuery))))
+})
+
+test("interrupt denies pending approvals, interrupts query, and permits follow-up turns", async () => {
+  let interruptCalls = 0
+  const spyQuery = makeFakeQuery({
+    onInterrupt: () => {
+      interruptCalls++
+    },
+  })
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+
+    const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "first turn" } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"))
+
+    yield* client.interrupt({ params: { threadId } })
+    const interrupted = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"))
+    expect(interrupted._tag === "TurnCompleted" && interrupted.status).toBe("interrupted")
+    expect(interruptCalls).toBe(1)
+
+    const resolved = sse.events.find((s) => s.event._tag === "ApprovalResolved")?.event
+    expect(resolved?._tag === "ApprovalResolved" && resolved.decision).toBe("deny")
+
+    const turn2Start = sse.events.length
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "second turn" } })
+    const approval2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested", turn2Start))
+    if (approval2._tag !== "ApprovalRequested") throw new Error("unreachable")
+    yield* client.respondToApproval({
+      params: { threadId, requestId: approval2.requestId },
+      payload: { decision: "allow" },
+    })
+    const completed2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", turn2Start))
+    expect(completed2._tag === "TurnCompleted" && completed2.status).toBe("completed")
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery))))
+})
+
+test("resumeThread validates errors, starts fresh if uninitialized, and resumes existing session", async () => {
+  const calls: Array<QuerySpyCall> = []
+  const spyQuery = makeFakeQuery({ onCall: (call) => calls.push(call) })
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+
+    const notFound = yield* Effect.flip(client.resumeThread({ params: { threadId: "missing" } }))
+    expect(notFound._tag).toBe("ThreadNotFound")
+
+    const { threadId } = yield* client.startThread({
+      payload: { provider: "claude", cwd: "/tmp/proj", model: "claude-sonnet-4-5" },
+    })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+
+    const active = yield* Effect.flip(client.resumeThread({ params: { threadId } }))
+    expect(active._tag).toBe("ThreadAlreadyActive")
+
+    // Stopped before any turn (no SessionReady yet) -> resume starts with sessionId, not resume
+    yield* client.stopThread({ params: { threadId } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped"))
+
+    const afterUninitStop = sse.events.length
+    yield* client.resumeThread({ params: { threadId } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", afterUninitStop))
+    expect(calls[1]).toEqual({
+      cwd: "/tmp/proj",
+      model: "claude-sonnet-4-5",
+      sessionId: threadId,
+      resume: undefined,
+    })
+
+    // Run turn 1 so SessionReady stores providerSessionId, then stop and resume
+    const turn1Start = sse.events.length
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "turn 1" } })
+    const approval1 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested", turn1Start))
+    if (approval1._tag !== "ApprovalRequested") throw new Error("unreachable")
+    yield* client.respondToApproval({
+      params: { threadId, requestId: approval1.requestId },
+      payload: { decision: "allow" },
+    })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", turn1Start))
+
+    const stop2Start = sse.events.length
+    yield* client.stopThread({ params: { threadId } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped", stop2Start))
+
+    const resume2Start = sse.events.length
+    yield* client.resumeThread({ params: { threadId } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resume2Start))
+    expect(calls[2]).toEqual({
+      cwd: "/tmp/proj",
+      model: "claude-sonnet-4-5",
+      sessionId: undefined,
+      resume: threadId,
+    })
+
+    const turn2Start = sse.events.length
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "turn 2" } })
+    const approval2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested", turn2Start))
+    if (approval2._tag !== "ApprovalRequested") throw new Error("unreachable")
+    yield* client.respondToApproval({
+      params: { threadId, requestId: approval2.requestId },
+      payload: { decision: "allow" },
+    })
+    const completed2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", turn2Start))
+    expect(completed2._tag === "TurnCompleted" && completed2.status).toBe("completed")
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery))))
+})
+
+test("crash recovery closes stale threads on startup and allows resuming from SQLite", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ade-server-test-"))
+  const dbPath = join(dir, "state.sqlite")
+  const crashedThreadId = "crashed-thread-1"
+  const calls: Array<QuerySpyCall> = []
+  const spyQuery = makeFakeQuery({ onCall: (call) => calls.push(call) })
+
+  try {
+    // Phase 1: write an incomplete mid-turn log directly to SQLite (simulating SIGKILL)
+    await Effect.gen(function*() {
+      const store = yield* EventStore
+      yield* store.append({
+        _tag: "ThreadStarted",
+        threadId: crashedThreadId,
+        provider: "claude",
+        cwd: "/tmp/recover",
+        model: "claude-opus-4-5",
+      })
+      yield* store.append({
+        _tag: "SessionReady",
+        threadId: crashedThreadId,
+        model: "claude-opus-4-5",
+        providerSessionId: "ps-crash",
+      })
+      yield* store.append({
+        _tag: "TurnStarted",
+        threadId: crashedThreadId,
+        turnId: "turn-crash",
+        text: "halfway",
+      })
+      yield* store.append({
+        _tag: "ApprovalRequested",
+        threadId: crashedThreadId,
+        requestId: "req-crash",
+        toolName: "Bash",
+        input: { command: "ls" },
+      })
+    }).pipe(Effect.scoped, Effect.provide(EventStore.layer(dbPath)), Effect.runPromise)
+
+    // Phase 2: boot server against the same SQLite file and verify recovery + resume
+    await Effect.gen(function*() {
+      const client = yield* HttpApiClient.make(Api)
+      const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+      const sse = yield* openEvents(`${base}/events?threadId=${crashedThreadId}`)
+
+      const stopped = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped"))
+      expect(stopped._tag).toBe("ThreadStopped")
+
+      const recoveredTurn = sse.events.find((s) => s.event._tag === "TurnCompleted")?.event
+      expect(recoveredTurn).toEqual({
+        _tag: "TurnCompleted",
+        threadId: crashedThreadId,
+        turnId: "turn-crash",
+        status: "interrupted",
+        error: "Server restarted",
+      })
+
+      const resumeStart = sse.events.length
+      yield* client.resumeThread({ params: { threadId: crashedThreadId } })
+      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resumeStart))
+      expect(calls[0]).toEqual({
+        cwd: "/tmp/recover",
+        model: "claude-opus-4-5",
+        sessionId: undefined,
+        resume: "ps-crash",
+      })
+
+      const turnStart = sse.events.length
+      yield* client.sendTurn({ params: { threadId: crashedThreadId }, payload: { text: "after restart" } })
+      const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested", turnStart))
+      if (approval._tag !== "ApprovalRequested") throw new Error("unreachable")
+      yield* client.respondToApproval({
+        params: { threadId: crashedThreadId, requestId: approval.requestId },
+        payload: { decision: "allow" },
+      })
+      const done = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", turnStart))
+      expect(done._tag === "TurnCompleted" && done.status).toBe("completed")
+    }).pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery, dbPath)), Effect.runPromise)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("unexpected SDK stream failure stops the thread cleanly and can be resumed", async () => {
+  const spyQuery = makeFakeQuery({
+    failOnTurn: (callIndex) => (callIndex === 1 ? new Error("boom") : undefined),
+  })
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+
+    const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "crash please" } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped"))
+
+    const postCrashTags = sse.events.map((s) => s.event._tag)
+    expect(postCrashTags).toEqual([
+      "ThreadStarted",
+      "TurnStarted",
+      "SessionReady",
+      "ProviderError",
+      "TurnCompleted",
+      "ThreadStopped",
+    ])
+    const turnErr = sse.events.find((s) => s.event._tag === "TurnCompleted")?.event
+    expect(turnErr?._tag === "TurnCompleted" && turnErr.status).toBe("error")
+
+    // Crashed thread is no longer active
+    const inactive = yield* Effect.flip(client.sendTurn({ params: { threadId }, payload: { text: "nope" } }))
+    expect(inactive._tag).toBe("ThreadNotFound")
+
+    // Resume starts a fresh SDK session with saved providerSessionId and completes turn
+    const resumeStart = sse.events.length
+    yield* client.resumeThread({ params: { threadId } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resumeStart))
+
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "try again" } })
+    const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested", resumeStart))
+    if (approval._tag !== "ApprovalRequested") throw new Error("unreachable")
+    yield* client.respondToApproval({
+      params: { threadId, requestId: approval.requestId },
+      payload: { decision: "allow" },
+    })
+    const completed = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", resumeStart))
+    expect(completed._tag === "TurnCompleted" && completed.status).toBe("completed")
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery))))
 })
