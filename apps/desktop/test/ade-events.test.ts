@@ -4,9 +4,9 @@ import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { Query } from "effect/ui"
 import type { StoredEvent } from "@ade/protocol"
-import { AdeEvents, EventsDisconnected, type EventStreamItem } from "../src/renderer/AdeEvents"
-import { DesktopBridge } from "../src/renderer/DesktopBridge"
-import { LiveWorkspace } from "../src/renderer/LiveWorkspace"
+import { AdeEvents, EventsDisconnected, type EventStreamItem } from "../src/renderer/services/AdeEvents"
+import { DesktopBridge } from "../src/renderer/services/DesktopBridge"
+import { LiveWorkspace } from "../src/renderer/state/LiveWorkspace"
 
 const stored1: StoredEvent = {
   seq: 1,

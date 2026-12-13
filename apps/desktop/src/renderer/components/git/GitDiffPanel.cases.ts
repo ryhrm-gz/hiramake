@@ -11,8 +11,8 @@ import {
   renamedFile,
   stagedFile,
   untrackedFile,
-} from "./fixtures/git"
-import { FIXTURE_CWD } from "./fixtures/workspace"
+} from "../../fixtures/git"
+import { FIXTURE_CWD } from "../../fixtures/workspace"
 import { GitDiffPanelMessage, GitDiffPanelNoDeps } from "./GitDiffPanel"
 
 const props = { path: FIXTURE_CWD, title: "ade · main", connected: true, active: true }

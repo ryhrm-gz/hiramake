@@ -7,8 +7,8 @@ import {
   ProviderCatalogEntry,
   ProviderKind,
 } from "@ade/protocol"
-import { AdeClient } from "./AdeClient"
-import { StartThread } from "./Commands"
+import { AdeClient } from "../../services/AdeClient"
+import { StartThread } from "../../services/Commands"
 import "./NewThreadPanel.css"
 import {
   catalogForProvider,
@@ -18,7 +18,7 @@ import {
   resolveNewThreadEffort,
   resolveNewThreadModel,
   visibleModelsForProvider,
-} from "./WorkspaceState"
+} from "../../state/WorkspaceState"
 
 export const NewThreadPanelMessage = UiSchema.TaggedEnum({
   UpdatedProvider: { provider: ProviderKind },

@@ -4,10 +4,10 @@
  */
 import type { TerminalInfo } from "@ade/protocol"
 import { Effect, Layer } from "effect"
-import { CommandError } from "../Commands"
-import { DesktopBridge } from "../DesktopBridge"
-import { TerminalSocket, type TerminalSocketConnection } from "../TerminalPanel"
-import { CloseTerminal, CreateTerminal, RefreshWorktreeTerminals, WorktreeTerminals } from "../TerminalQueries"
+import { CommandError } from "../services/Commands"
+import { DesktopBridge } from "../services/DesktopBridge"
+import { TerminalSocket, type TerminalSocketConnection } from "../components/terminal/TerminalPanel"
+import { CloseTerminal, CreateTerminal, RefreshWorktreeTerminals, WorktreeTerminals } from "../services/TerminalQueries"
 import { at, FIXTURE_CWD } from "./workspace"
 
 export const makeTerminalInfo = (terminalId: string, overrides: Partial<TerminalInfo> = {}): TerminalInfo => ({

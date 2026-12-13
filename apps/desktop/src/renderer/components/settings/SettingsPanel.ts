@@ -9,9 +9,9 @@ import {
   ProviderKinds,
   Settings,
 } from "@ade/protocol"
-import { AdeClient } from "./AdeClient"
-import { UpdateSettings } from "./Commands"
-import { RefreshProviderModels } from "./ProviderQueries"
+import { AdeClient } from "../../services/AdeClient"
+import { UpdateSettings } from "../../services/Commands"
+import { RefreshProviderModels } from "../../services/ProviderQueries"
 import "./SettingsPanel.css"
 import {
   catalogForProvider,
@@ -21,7 +21,7 @@ import {
   permissionModeOptionsFor,
   providerLabel,
   visibleModelsForProvider,
-} from "./WorkspaceState"
+} from "../../state/WorkspaceState"
 
 /** Shown when no folder is set; the server owns the actual default. */
 export const defaultWorktreeRootLabel = "~/ryhrm-gz-ade"

@@ -25,7 +25,7 @@ import {
   type WorkspaceState,
   worktreeLabel,
   worktreesForProject,
-} from "../src/renderer/WorkspaceState"
+} from "../src/renderer/state/WorkspaceState"
 
 const ev = (seq: number, event: AppEvent, at = `2026-12-13T10:00:${String(seq).padStart(2, "0")}.000Z`): StoredEvent => ({
   seq,

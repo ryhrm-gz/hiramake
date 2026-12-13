@@ -1,11 +1,11 @@
 import type { Html } from "effect/ui/html"
-import { type DiffLineKind, parseUnifiedDiff } from "./DiffParser"
+import { type DiffLineKind, parseUnifiedDiff } from "../../parsers/DiffParser"
 import {
   formatToolPath,
   type ParsedToolInput,
   parseToolInput,
   type TextDiffRow,
-} from "./ToolCallParser"
+} from "../../parsers/ToolCallParser"
 import "./ToolCallView.css"
 
 const MAX_WRITE_PREVIEW_LINES = 400

@@ -1,6 +1,6 @@
 import { Case } from "effect/ui/testing"
-import { gitLayer, makeGitStatus, modifiedFile } from "./fixtures/git"
-import { FIXTURE_CWD } from "./fixtures/workspace"
+import { gitLayer, makeGitStatus, modifiedFile } from "../../fixtures/git"
+import { FIXTURE_CWD } from "../../fixtures/workspace"
 import { WorktreeGitBadgeNoDeps } from "./WorktreeGitBadge"
 
 const files = (n: number) => Array.from({ length: n }, (_, i) => modifiedFile(`src/file-${i}.ts`, 1, 1))

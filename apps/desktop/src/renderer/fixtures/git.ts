@@ -3,8 +3,8 @@
  */
 import type { GitFileStatus, GitStatus } from "@ade/protocol"
 import { Duration, Effect, Layer } from "effect"
-import { CommandError, CopyText } from "../Commands"
-import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../GitQueries"
+import { CommandError, CopyText } from "../services/Commands"
+import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
 
 export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitStatus => {
   const files = overrides.files ?? []

@@ -9,16 +9,16 @@ import {
   TerminalInfo,
   TerminalServerMessage,
 } from "@ade/protocol"
-import { AdeClient } from "./AdeClient"
-import { CommandError } from "./Commands"
-import { DesktopBridge } from "./DesktopBridge"
+import { AdeClient } from "../../services/AdeClient"
+import { CommandError } from "../../services/Commands"
+import { DesktopBridge } from "../../services/DesktopBridge"
 import "./TerminalPanel.css"
 import {
   CloseTerminal,
   CreateTerminal,
   RefreshWorktreeTerminals,
   WorktreeTerminals,
-} from "./TerminalQueries"
+} from "../../services/TerminalQueries"
 
 export const MIN_TERMINAL_HEIGHT = 140
 export const MAX_TERMINAL_HEIGHT = 720

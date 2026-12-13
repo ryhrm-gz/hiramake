@@ -2,8 +2,8 @@ import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Component, View } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { AdeClient } from "./AdeClient"
-import { WorktreeGitStatus } from "./GitQueries"
+import { AdeClient } from "../../services/AdeClient"
+import { WorktreeGitStatus } from "../../services/GitQueries"
 import "./WorktreeGitBadge.css"
 
 export const WorktreeGitBadgeNoDeps = Html.component({

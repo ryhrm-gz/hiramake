@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { parseUnifiedDiff } from "../src/renderer/DiffParser"
+import { parseUnifiedDiff } from "../src/renderer/parsers/DiffParser"
 
 test("parseUnifiedDiff handles empty patches", () => {
   expect(parseUnifiedDiff("")).toEqual({

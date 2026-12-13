@@ -1,7 +1,7 @@
 import { defaultSettings } from "@ade/protocol"
 import { Case } from "effect/ui/testing"
-import { startThreadFailingLayer, startThreadLayer, startThreadPendingLayer } from "./fixtures/commands"
-import { FEAT_WORKTREE, FIXTURE_CWD, sampleProviderCatalog } from "./fixtures/workspace"
+import { startThreadFailingLayer, startThreadLayer, startThreadPendingLayer } from "../../fixtures/commands"
+import { FEAT_WORKTREE, FIXTURE_CWD, sampleProviderCatalog } from "../../fixtures/workspace"
 import { NewThreadPanelMessage, NewThreadPanelNoDeps } from "./NewThreadPanel"
 
 const props = {

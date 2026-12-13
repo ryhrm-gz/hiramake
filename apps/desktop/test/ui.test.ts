@@ -11,8 +11,8 @@ import { HttpClient, HttpClientResponse } from "effect/http"
 import { Component } from "effect/ui"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { AdeClient } from "../src/renderer/AdeClient"
-import { AppNoDeps, DIFF_TAB_KEY } from "../src/renderer/App"
+import { AdeClient } from "../src/renderer/services/AdeClient"
+import { AppNoDeps, DIFF_TAB_KEY } from "../src/renderer/components/app/App"
 import {
   AddProject,
   CommandError,
@@ -31,15 +31,15 @@ import {
   SetModel,
   StartThread,
   UpdateSettings,
-} from "../src/renderer/Commands"
-import { DesktopBridge } from "../src/renderer/DesktopBridge"
+} from "../src/renderer/services/Commands"
+import { DesktopBridge } from "../src/renderer/services/DesktopBridge"
 import { sampleProviderCatalog } from "../src/renderer/fixtures/workspace"
-import { GitDiffPanelNoDeps } from "../src/renderer/GitDiffPanel"
-import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/GitQueries"
-import { LiveWorkspace } from "../src/renderer/LiveWorkspace"
-import { NewThreadPanel, NewThreadPanelEvents, NewThreadPanelNoDeps } from "../src/renderer/NewThreadPanel"
-import { ProviderModels, RefreshProviderModels } from "../src/renderer/ProviderQueries"
-import { SettingsPanel, SettingsPanelEvents, SettingsPanelNoDeps } from "../src/renderer/SettingsPanel"
+import { GitDiffPanelNoDeps } from "../src/renderer/components/git/GitDiffPanel"
+import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
+import { LiveWorkspace } from "../src/renderer/state/LiveWorkspace"
+import { NewThreadPanel, NewThreadPanelEvents, NewThreadPanelNoDeps } from "../src/renderer/components/thread/NewThreadPanel"
+import { ProviderModels, RefreshProviderModels } from "../src/renderer/services/ProviderQueries"
+import { SettingsPanel, SettingsPanelEvents, SettingsPanelNoDeps } from "../src/renderer/components/settings/SettingsPanel"
 import {
   AttachTerminal,
   AttachTerminalResize,
@@ -47,22 +47,22 @@ import {
   MIN_TERMINAL_HEIGHT,
   TerminalPanelEvents,
   TerminalPanelNoDeps,
-} from "../src/renderer/TerminalPanel"
+} from "../src/renderer/components/terminal/TerminalPanel"
 import {
   CloseTerminal,
   CreateTerminal,
   RefreshWorktreeTerminals,
   WorktreeTerminals,
-} from "../src/renderer/TerminalQueries"
-import { ThreadPanelNoDeps } from "../src/renderer/ThreadPanel"
-import { WorktreeGitBadgeNoDeps } from "../src/renderer/WorktreeGitBadge"
+} from "../src/renderer/services/TerminalQueries"
+import { ThreadPanelNoDeps } from "../src/renderer/components/thread/ThreadPanel"
+import { WorktreeGitBadgeNoDeps } from "../src/renderer/components/git/WorktreeGitBadge"
 import {
   emptyWorkspace,
   type ProjectState,
   type ThreadState,
   type WorkspaceState,
   type WorktreeState,
-} from "../src/renderer/WorkspaceState"
+} from "../src/renderer/state/WorkspaceState"
 
 const nth = (locator: Locator.Locator, index: number): Locator.Locator =>
   Locator.make(`${locator.description}[${index}]`, (root) => {

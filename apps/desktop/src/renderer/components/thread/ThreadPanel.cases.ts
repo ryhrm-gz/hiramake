@@ -1,6 +1,6 @@
 import { defaultSettings } from "@ade/protocol"
 import { Case } from "effect/ui/testing"
-import { threadCommandsFailingLayer, threadCommandsLayer, threadCommandsPendingLayer } from "./fixtures/commands"
+import { threadCommandsFailingLayer, threadCommandsLayer, threadCommandsPendingLayer } from "../../fixtures/commands"
 import {
   approval,
   assistantMessage,
@@ -13,7 +13,7 @@ import {
   turnSummary,
   typicalTurn,
   userMessage,
-} from "./fixtures/workspace"
+} from "../../fixtures/workspace"
 import { ThreadPanelMessage, ThreadPanelNoDeps } from "./ThreadPanel"
 
 const file = (rel: string) => `${FIXTURE_CWD}/${rel}`

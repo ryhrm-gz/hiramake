@@ -1,16 +1,16 @@
 import { Layer } from "effect"
 import { Case } from "effect/ui/testing"
 import { AppNoDeps, autoTabId, DIFF_TAB_KEY } from "./App"
-import { appCommandsLayer, appCommandsPendingLayer, providerModelsLayer } from "./fixtures/commands"
-import { gitLayer, makeGitStatus, modifiedFile, stagedFile, untrackedFile } from "./fixtures/git"
+import { appCommandsLayer, appCommandsPendingLayer, providerModelsLayer } from "../../fixtures/commands"
+import { gitLayer, makeGitStatus, modifiedFile, stagedFile, untrackedFile } from "../../fixtures/git"
 import {
   fakeServerLayer,
   liveWorkspaceConnectingLayer,
   liveWorkspaceLayer,
   liveWorkspaceReconnectingLayer,
   liveWorkspaceReplayLayer,
-} from "./fixtures/live"
-import { makeTerminalInfo, terminalsLayer, terminalSocketLayer } from "./fixtures/terminal"
+} from "../../fixtures/live"
+import { makeTerminalInfo, terminalsLayer, terminalSocketLayer } from "../../fixtures/terminal"
 import {
   FEAT_WORKTREE,
   FIX_WORKTREE,
@@ -21,8 +21,8 @@ import {
   replayFrames,
   sampleProviderCatalog,
   sampleWorkspace,
-} from "./fixtures/workspace"
-import { DEFAULT_TERMINAL_HEIGHT } from "./TerminalPanel"
+} from "../../fixtures/workspace"
+import { DEFAULT_TERMINAL_HEIGHT } from "../terminal/TerminalPanel"
 
 /** Git status per folder of `sampleWorkspace`. */
 const gitByPath = (path: string) => {

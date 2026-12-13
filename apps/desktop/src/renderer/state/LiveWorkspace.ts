@@ -1,9 +1,9 @@
 import { Effect, Schedule, Stream } from "effect"
 import { Query } from "effect/ui"
-import { AdeEvents, type EventStreamItem } from "./AdeEvents"
-import { WorktreeGitDiff, WorktreeGitStatus } from "./GitQueries"
-import { ProviderModels } from "./ProviderQueries"
-import { WorktreeTerminals } from "./TerminalQueries"
+import { AdeEvents, type EventStreamItem } from "../services/AdeEvents"
+import { WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
+import { ProviderModels } from "../services/ProviderQueries"
+import { WorktreeTerminals } from "../services/TerminalQueries"
 import { applyStoredEvent, emptyWorkspace, WorkspaceState } from "./WorkspaceState"
 
 /** Live projected workspace state backed by the server's /events SSE stream. */

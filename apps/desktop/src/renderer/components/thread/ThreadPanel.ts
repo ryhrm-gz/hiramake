@@ -8,11 +8,11 @@ import {
   ProviderCatalogEntry,
   type ProviderKind,
 } from "@ade/protocol"
-import { AdeClient } from "./AdeClient"
-import { InterruptThread, RespondToApproval, SendTurn, SetEffort, SetModel } from "./Commands"
+import { AdeClient } from "../../services/AdeClient"
+import { InterruptThread, RespondToApproval, SendTurn, SetEffort, SetModel } from "../../services/Commands"
 import { renderMarkdown } from "./MarkdownView"
 import "./ThreadPanel.css"
-import { parseToolInput, type QuestionItem, summarizeToolInput } from "./ToolCallParser"
+import { parseToolInput, type QuestionItem, summarizeToolInput } from "../../parsers/ToolCallParser"
 import { renderToolInput } from "./ToolCallView"
 import {
   basenameOf,
@@ -26,7 +26,7 @@ import {
   ThreadState,
   type TimelineItem,
   visibleModelsForProvider,
-} from "./WorkspaceState"
+} from "../../state/WorkspaceState"
 
 const badgeToneClass = (status: "running" | "completed" | "idle" | "error") => `badge-${status}`
 

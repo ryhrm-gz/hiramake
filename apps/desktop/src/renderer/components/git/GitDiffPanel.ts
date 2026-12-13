@@ -7,11 +7,11 @@ import {
   type GitFileChangeKind,
   type GitStatus,
 } from "@ade/protocol"
-import { AdeClient } from "./AdeClient"
-import { CommandError, CopyText } from "./Commands"
-import { type DiffLineKind, parseUnifiedDiff } from "./DiffParser"
+import { AdeClient } from "../../services/AdeClient"
+import { CommandError, CopyText } from "../../services/Commands"
+import { type DiffLineKind, parseUnifiedDiff } from "../../parsers/DiffParser"
 import "./GitDiffPanel.css"
-import { RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "./GitQueries"
+import { RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
 
 export const SelectedDiffFile = Schema.Struct({
   file: Schema.String,

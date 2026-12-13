@@ -6,8 +6,8 @@ import {
   updateSettingsFailingLayer,
   updateSettingsLayer,
   updateSettingsPendingLayer,
-} from "./fixtures/commands"
-import { sampleProviderCatalog } from "./fixtures/workspace"
+} from "../../fixtures/commands"
+import { sampleProviderCatalog } from "../../fixtures/workspace"
 import { SettingsPanelMessage, SettingsPanelNoDeps } from "./SettingsPanel"
 
 const custom: Settings = {

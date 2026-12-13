@@ -3,8 +3,8 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { normalizeCwd } from "@ade/protocol"
-import { AdeClient } from "./AdeClient"
-import { AdeEvents } from "./AdeEvents"
+import { AdeClient } from "../../services/AdeClient"
+import { AdeEvents } from "../../services/AdeEvents"
 import "./App.css"
 import {
   AddProject,
@@ -17,22 +17,22 @@ import {
   PickDirectory,
   RemoveProject,
   RemoveWorktree,
-} from "./Commands"
-import { GitDiffPanelNoDeps } from "./GitDiffPanel"
-import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "./GitQueries"
-import { LiveWorkspace } from "./LiveWorkspace"
-import { NewThreadPanel } from "./NewThreadPanel"
-import { ProviderModels } from "./ProviderQueries"
-import { SettingsPanel } from "./SettingsPanel"
+} from "../../services/Commands"
+import { GitDiffPanelNoDeps } from "../git/GitDiffPanel"
+import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
+import { LiveWorkspace } from "../../state/LiveWorkspace"
+import { NewThreadPanel } from "../thread/NewThreadPanel"
+import { ProviderModels } from "../../services/ProviderQueries"
+import { SettingsPanel } from "../settings/SettingsPanel"
 import {
   DEFAULT_TERMINAL_HEIGHT,
   MAX_TERMINAL_HEIGHT,
   MIN_TERMINAL_HEIGHT,
   TerminalPanelNoDeps,
-} from "./TerminalPanel"
-import { CloseTerminal, CreateTerminal, RefreshWorktreeTerminals, WorktreeTerminals } from "./TerminalQueries"
-import { ThreadPanel } from "./ThreadPanel"
-import { WorktreeGitBadgeNoDeps } from "./WorktreeGitBadge"
+} from "../terminal/TerminalPanel"
+import { CloseTerminal, CreateTerminal, RefreshWorktreeTerminals, WorktreeTerminals } from "../../services/TerminalQueries"
+import { ThreadPanel } from "../thread/ThreadPanel"
+import { WorktreeGitBadgeNoDeps } from "../git/WorktreeGitBadge"
 import {
   archivedWorktreeOf,
   basenameOf,
@@ -53,7 +53,7 @@ import {
   type WorktreeEntry,
   worktreeLabel,
   worktreesForProject,
-} from "./WorkspaceState"
+} from "../../state/WorkspaceState"
 
 const connToneClasses = {
   connected: "app-conn-connected",

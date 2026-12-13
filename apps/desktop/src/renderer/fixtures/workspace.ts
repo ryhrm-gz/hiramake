@@ -17,7 +17,7 @@ import type {
   UserMessageItem,
   WorkspaceState,
   WorktreeState,
-} from "../WorkspaceState"
+} from "../state/WorkspaceState"
 
 export const FIXTURE_CWD = "/Users/me/src/ade"
 

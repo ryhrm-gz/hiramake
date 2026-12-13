@@ -6,9 +6,9 @@ import { applySettingsUpdate, defaultSettings, type SettingsPatch } from "@ade/p
 import { Duration, Effect, Layer, Schedule, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { Query } from "effect/ui"
-import { DesktopBridge } from "../DesktopBridge"
-import { LiveWorkspace } from "../LiveWorkspace"
-import type { WorkspaceState } from "../WorkspaceState"
+import { DesktopBridge } from "../services/DesktopBridge"
+import { LiveWorkspace } from "../state/LiveWorkspace"
+import type { WorkspaceState } from "../state/WorkspaceState"
 import { FIXTURE_CWD, sampleProviderCatalog } from "./workspace"
 
 /** The workspace arrives once and the stream stays open: "Connected". */

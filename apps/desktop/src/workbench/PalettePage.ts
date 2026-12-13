@@ -301,7 +301,7 @@ export const PalettePage = Html.component({
         h.h1.class("palette-h1").children("Palette"),
         h.p.class("palette-note").children(
           "Every color in ",
-          h.code.class("palette-code").children("src/renderer/tokens.css"),
+          h.code.class("palette-code").children("src/renderer/styles/tokens.css"),
           ", painted with the live variables. Edit the file and this page reloads.",
         ),
       ),

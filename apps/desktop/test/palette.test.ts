@@ -96,7 +96,7 @@ test("picks opaque backgrounds and text colors for the contrast table", () => {
 })
 
 test("reads every color token from tokens.css", async () => {
-  const css = await Bun.file(new URL("../src/renderer/tokens.css", import.meta.url)).text()
+  const css = await Bun.file(new URL("../src/renderer/styles/tokens.css", import.meta.url)).text()
   const tokens = parseColorTokens(css)
   expect(tokens.map((t) => t.name)).toEqual(expect.arrayContaining([
     "--color-bg-app",

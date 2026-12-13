@@ -4,7 +4,7 @@ import {
   formatToolPath,
   parseToolInput,
   summarizeToolInput,
-} from "../src/renderer/ToolCallParser"
+} from "../src/renderer/parsers/ToolCallParser"
 
 test("formatToolPath relativizes paths inside cwd and preserves outside paths", () => {
   expect(formatToolPath("/Users/me/ade/src/index.ts", "/Users/me/ade")).toBe("src/index.ts")

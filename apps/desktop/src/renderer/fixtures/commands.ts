@@ -21,8 +21,8 @@ import {
   SetModel,
   StartThread,
   UpdateSettings,
-} from "../Commands"
-import { ProviderModels, RefreshProviderModels } from "../ProviderQueries"
+} from "../services/Commands"
+import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries"
 
 /** Thread Commands that succeed after a short delay, so the busy labels flash. */
 export const threadCommandsLayer = Layer.mergeAll(

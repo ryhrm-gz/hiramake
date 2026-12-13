@@ -1,5 +1,5 @@
 import { Context, Effect, Layer } from "effect"
-import type { AdeConfig, ConfirmOptions, ExternalActionResult } from "../preload/api"
+import type { AdeConfig, ConfirmOptions, ExternalActionResult } from "../../preload/api"
 
 /** Platform bridge wrapping Electron preload config and native dialogs. */
 export class DesktopBridge extends Context.Service<DesktopBridge, {
