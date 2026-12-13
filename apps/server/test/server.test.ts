@@ -1069,3 +1069,187 @@ test("startThread with initialMessage atomically emits ThreadStarted + TurnStart
 
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(fakeQuery))))
 })
+
+test("claude suggestions emit ApprovalRequested.options and return updatedPermissions when allow_always is selected", async () => {
+  const permissionResults: Array<unknown> = []
+  const suggestions = [
+    {
+      type: "addRules",
+      rules: [{ toolName: "Bash", ruleContent: "git:*" }],
+      behavior: "allow",
+      destination: "session",
+    },
+  ]
+
+  const queryWithSuggestions = (({ prompt, options }: any) => {
+    const gen = (async function*() {
+      let first = true
+      for await (const _msg of prompt as AsyncIterable<SDKUserMessage>) {
+        if (first) {
+          first = false
+          yield {
+            type: "system",
+            subtype: "init",
+            model: "fake-model",
+            permissionMode: "default",
+            session_id: options.sessionId,
+          }
+        }
+        yield {
+          type: "assistant",
+          parent_tool_use_id: null,
+          message: { content: [{ type: "tool_use", id: "tu-git", name: "Bash", input: { command: "git status" } }] },
+        }
+        const decision = await options.canUseTool(
+          "Bash",
+          { command: "git status" },
+          { signal: new AbortController().signal, suggestions },
+        )
+        permissionResults.push(decision)
+        yield {
+          type: "user",
+          parent_tool_use_id: null,
+          message: {
+            role: "user",
+            content: [{ type: "tool_result", tool_use_id: "tu-git", content: "clean", is_error: false }],
+          },
+        }
+        yield { type: "result", subtype: "success", is_error: false, total_cost_usd: 0.005, duration_ms: 100 }
+      }
+    })()
+    return Object.assign(gen, {
+      interrupt: async () => {},
+      setPermissionMode: async () => {},
+      close: () => void gen.return(undefined),
+    })
+  }) as unknown as typeof query
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+
+    const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "check git" } })
+    const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"))
+    if (approval._tag !== "ApprovalRequested") throw new Error("unreachable")
+    expect(approval.options).toEqual([
+      { id: "allow_once", label: "Allow once", kind: "allow_once" },
+      {
+        id: "allow_always",
+        label: "Allow for session",
+        kind: "allow_always",
+        description: "Bash(git:*)",
+      },
+      { id: "deny", label: "Deny", kind: "reject_once" },
+    ])
+
+    yield* client.respondToApproval({
+      params: { threadId, requestId: approval.requestId },
+      payload: { decision: "allow", optionId: "allow_always" },
+    })
+
+    const resolved = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalResolved"))
+    expect(resolved).toEqual({
+      _tag: "ApprovalResolved",
+      threadId,
+      requestId: approval.requestId,
+      decision: "allow",
+      optionId: "allow_always",
+    })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"))
+    expect(permissionResults).toEqual([{ behavior: "allow", updatedPermissions: suggestions }])
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(queryWithSuggestions))))
+})
+
+test("claude AskUserQuestion forwards answers via updatedInput on approval response", async () => {
+  const permissionResults: Array<unknown> = []
+  const questionInput = {
+    questions: [
+      {
+        question: "Which framework?",
+        header: "Framework",
+        options: [
+          { label: "Effect", description: "Typed functional TS" },
+          { label: "Plain TS", description: "No runtime deps" },
+        ],
+        multiSelect: false,
+      },
+    ],
+  }
+
+  const queryWithQuestion = (({ prompt, options }: any) => {
+    const gen = (async function*() {
+      let first = true
+      for await (const _msg of prompt as AsyncIterable<SDKUserMessage>) {
+        if (first) {
+          first = false
+          yield {
+            type: "system",
+            subtype: "init",
+            model: "fake-model",
+            permissionMode: "default",
+            session_id: options.sessionId,
+          }
+        }
+        yield {
+          type: "assistant",
+          parent_tool_use_id: null,
+          message: { content: [{ type: "tool_use", id: "tu-q", name: "AskUserQuestion", input: questionInput }] },
+        }
+        const decision = await options.canUseTool(
+          "AskUserQuestion",
+          questionInput,
+          { signal: new AbortController().signal },
+        )
+        permissionResults.push(decision)
+        yield {
+          type: "user",
+          parent_tool_use_id: null,
+          message: {
+            role: "user",
+            content: [{ type: "tool_result", tool_use_id: "tu-q", content: "Answered", is_error: false }],
+          },
+        }
+        yield { type: "result", subtype: "success", is_error: false, total_cost_usd: 0.005, duration_ms: 100 }
+      }
+    })()
+    return Object.assign(gen, {
+      interrupt: async () => {},
+      setPermissionMode: async () => {},
+      close: () => void gen.return(undefined),
+    })
+  }) as unknown as typeof query
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+
+    const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "ask me" } })
+    const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"))
+    if (approval._tag !== "ApprovalRequested") throw new Error("unreachable")
+    expect(approval.toolName).toBe("AskUserQuestion")
+    expect(approval.options).toBeUndefined()
+
+    yield* client.respondToApproval({
+      params: { threadId, requestId: approval.requestId },
+      payload: { decision: "allow", answers: { "Which framework?": "Effect" } },
+    })
+
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"))
+    expect(permissionResults).toEqual([
+      {
+        behavior: "allow",
+        updatedInput: { ...questionInput, answers: { "Which framework?": "Effect" } },
+      },
+    ])
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(queryWithQuestion))))
+})

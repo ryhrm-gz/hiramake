@@ -1045,3 +1045,69 @@ test("antigravity toggling bypassPermissions while a turn is running emits Provi
 
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(factory))))
 })
+
+test("antigravity preserves all ACP permission options and forwards selected optionId (allow_always and reject_always)", async () => {
+  const outcomes: Array<unknown> = []
+  const { factory } = makeFakeAcpTransportFactory({
+    onPrompt: async ({ turnIndex, requestPermission }) => {
+      const outcome = await requestPermission(
+        {
+          toolCallId: `call-opt-${turnIndex}`,
+          name: "run_command",
+          rawInput: { CommandLine: turnIndex === 1 ? "git status" : "curl example.com" },
+        },
+        [
+          { optionId: "opt-allow-once", name: "Allow once", kind: "allow_once" },
+          { optionId: "opt-allow-always", name: "Always allow", kind: "allow_always" },
+          { optionId: "opt-reject-once", name: "Reject once", kind: "reject_once" },
+          { optionId: "opt-reject-always", name: "Reject always", kind: "reject_always" },
+        ],
+      )
+      outcomes.push(outcome)
+      return { stopReason: "end_turn" }
+    },
+  })
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+
+    const { threadId } = yield* client.startThread({ payload: { provider: "antigravity", cwd: "/tmp" } })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady"))
+
+    // Turn 1: choose allow_always
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "turn 1" } })
+    const req1 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"))
+    if (req1._tag !== "ApprovalRequested") throw new Error("unreachable")
+    expect(req1.options).toEqual([
+      { id: "opt-allow-once", label: "Allow once", kind: "allow_once" },
+      { id: "opt-allow-always", label: "Always allow", kind: "allow_always" },
+      { id: "opt-reject-once", label: "Reject once", kind: "reject_once" },
+      { id: "opt-reject-always", label: "Reject always", kind: "reject_always" },
+    ])
+    yield* client.respondToApproval({
+      params: { threadId, requestId: req1.requestId },
+      payload: { decision: "allow", optionId: "opt-allow-always" },
+    })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"))
+
+    // Turn 2: choose reject_always
+    const turn2Idx = sse.events.length
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "turn 2" } })
+    const req2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested", turn2Idx))
+    if (req2._tag !== "ApprovalRequested") throw new Error("unreachable")
+    yield* client.respondToApproval({
+      params: { threadId, requestId: req2.requestId },
+      payload: { decision: "deny", optionId: "opt-reject-always" },
+    })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", turn2Idx))
+
+    expect(outcomes).toEqual([
+      { outcome: { outcome: "selected", optionId: "opt-allow-always" } },
+      { outcome: { outcome: "selected", optionId: "opt-reject-always" } },
+    ])
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(factory))))
+})
