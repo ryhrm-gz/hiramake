@@ -15,6 +15,7 @@ import {
 import { EventStore } from "./EventStore"
 import { Git } from "./Git"
 import { ProviderService } from "./ProviderService"
+import { TerminalService } from "./TerminalService"
 
 const randomBranchName = (): string => {
   const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
@@ -74,6 +75,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
         const store = yield* EventStore
         const git = yield* Git
         const providers = yield* ProviderService
+        const terminals = yield* TerminalService
         const fs = yield* FileSystem.FileSystem
         const path = yield* Path.Path
         const branchNames = yield* BranchNameGenerator
@@ -136,11 +138,12 @@ export class WorktreeService extends Context.Service<WorktreeService, {
           const removalFailed = (cause: { readonly message: string }) =>
             new WorktreeRemovalFailed({ path: worktreePath, message: cause.message })
 
-          // Agents must not keep running in a folder that is about to disappear.
+          // Agents and terminals must not keep running in a folder that is about to disappear.
           const threadIds = (yield* store.threadRecords())
             .filter((thread) => normalizeCwd(thread.cwd) === worktreePath)
             .map((thread) => thread.threadId)
           yield* Effect.forEach(threadIds, providers.stopIfActive, { discard: true })
+          yield* terminals.closeByCwd(worktreePath)
 
           if (yield* fs.exists(worktreePath).pipe(Effect.orElseSucceed(() => true))) {
             yield* git.removeWorktree({ repoCwd: worktree.projectCwd, path: worktreePath }).pipe(

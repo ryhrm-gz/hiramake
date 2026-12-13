@@ -2,16 +2,17 @@ import { mkdirSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
-import { Layer } from "effect"
+import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { EventStore } from "./EventStore"
 import { Git } from "./Git"
 import { GitService } from "./GitService"
-import { HttpLive } from "./Http"
+import { AllowedWsOrigins, HttpLive } from "./Http"
 import { ProjectService } from "./ProjectService"
 import { ProviderService } from "./ProviderService"
 import { AntigravityAdapter } from "./providers/AntigravityAdapter"
 import { ClaudeAdapter } from "./providers/ClaudeAdapter"
+import { TerminalService } from "./TerminalService"
 import { WorktreeService } from "./WorktreeService"
 
 const port = Number(process.env.ADE_PORT ?? 4100)
@@ -30,6 +31,7 @@ const ServicesLive = Layer.mergeAll(
   WorktreeService.layer({ defaultRoot: worktreeRoot }),
   GitService.layer,
 ).pipe(
+  Layer.provideMerge(TerminalService.layer),
   Layer.provideMerge(ProviderService.layer),
   Layer.provideMerge(Git.layer),
   Layer.provideMerge(ClaudeAdapter.layer),
@@ -39,6 +41,13 @@ const ServicesLive = Layer.mergeAll(
 )
 
 const ServerLive = HttpRouter.serve(Layer.mergeAll(HttpLive, HttpRouter.cors({ allowedOrigins }))).pipe(
+  Layer.tap(() =>
+    Effect.gen(function*() {
+      const terminals = yield* TerminalService
+      yield* Effect.addFinalizer(() => terminals.closeAllSockets)
+    })
+  ),
+  Layer.provide(Layer.succeed(AllowedWsOrigins, allowedOrigins)),
   Layer.provide(ServicesLive),
   Layer.provide(BunHttpServer.layer({ port, hostname })),
 )

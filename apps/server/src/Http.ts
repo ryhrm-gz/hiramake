@@ -1,4 +1,4 @@
-import { Effect, Layer, Schedule, Schema, Stream } from "effect"
+import { Context, Effect, Layer, Schedule, Schema, Stream } from "effect"
 import { Sse } from "effect/encoding"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
@@ -7,7 +7,14 @@ import { EventStore } from "./EventStore"
 import { GitService } from "./GitService"
 import { ProjectService } from "./ProjectService"
 import { ProviderService } from "./ProviderService"
+import { TerminalService } from "./TerminalService"
 import { WorktreeService } from "./WorktreeService"
+
+/** Optional origin allow-list for terminal WebSocket upgrades; undefined skips origin checking (tests). */
+export const AllowedWsOrigins = Context.Reference<ReadonlyArray<string> | undefined>(
+  "ade/server/AllowedWsOrigins",
+  { defaultValue: () => undefined },
+)
 
 /** Commands: every endpoint of the shared HttpApi, mapped onto ProviderService. */
 const ThreadsHandlers = HttpApiBuilder.group(
@@ -68,6 +75,20 @@ const GitHandlers = HttpApiBuilder.group(
   }),
 )
 
+const TerminalsHandlers = HttpApiBuilder.group(
+  Api,
+  "terminals",
+  Effect.fn(function*(handlers) {
+    const terminals = yield* TerminalService
+    return handlers.handleAll({
+      listTerminals: ({ query }) =>
+        terminals.list(query.cwd).pipe(Effect.map((list) => ({ terminals: list }))),
+      createTerminal: ({ payload }) => terminals.create(payload),
+      closeTerminal: ({ params }) => terminals.close(params.terminalId),
+    })
+  }),
+)
+
 const EventsQuery = Schema.Struct({
   after: Schema.optional(Schema.NumberFromString),
   threadId: Schema.optional(Schema.String),
@@ -113,9 +134,39 @@ const EventsRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
   )
 }))
 
+const TerminalWsRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
+  const terminals = yield* TerminalService
+  const allowedOrigins = yield* AllowedWsOrigins
+
+  yield* router.add(
+    "GET",
+    "/terminals/:terminalId/ws",
+    Effect.gen(function*() {
+      const request = yield* HttpServerRequest.HttpServerRequest
+      const origin = request.headers["origin"]
+      if (allowedOrigins !== undefined && origin !== undefined && !allowedOrigins.includes(origin)) {
+        return HttpServerResponse.text("Forbidden origin", { status: 403 })
+      }
+      const params = yield* HttpRouter.params
+      const terminalId = params.terminalId
+      if (!terminalId || !(yield* terminals.has(terminalId))) {
+        return HttpServerResponse.text("Terminal not found", { status: 404 })
+      }
+      const socket = yield* request.upgrade
+      yield* terminals.attach(terminalId, socket).pipe(Effect.catchTag("TerminalNotFound", () => Effect.void))
+      return HttpServerResponse.empty()
+    }).pipe(
+      Effect.catchTag("HttpServerError", () =>
+        Effect.succeed(HttpServerResponse.text("WebSocket upgrade failed", { status: 400 }))
+      ),
+    ),
+  )
+}))
+
 export const HttpLive = Layer.mergeAll(
   HttpApiBuilder.layer(Api, { openapiPath: "/openapi.json" }).pipe(
-    Layer.provide(Layer.mergeAll(ThreadsHandlers, ProjectsHandlers, SettingsHandlers, GitHandlers)),
+    Layer.provide(Layer.mergeAll(ThreadsHandlers, ProjectsHandlers, SettingsHandlers, GitHandlers, TerminalsHandlers)),
   ),
   EventsRoute,
+  TerminalWsRoute,
 )

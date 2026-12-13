@@ -2,6 +2,7 @@ import { Context, Effect, FileSystem, Layer, Path, Semaphore } from "effect"
 import { InvalidProjectPath, normalizeCwd, NotAGitRepository, ProjectNotFound } from "@ade/protocol"
 import { EventStore } from "./EventStore"
 import { Git } from "./Git"
+import { TerminalService } from "./TerminalService"
 
 /** Manages persisted workspace project folders in the shared event log. A project is a git repository root. */
 export class ProjectService extends Context.Service<ProjectService, {
@@ -13,6 +14,7 @@ export class ProjectService extends Context.Service<ProjectService, {
     Effect.gen(function*() {
       const store = yield* EventStore
       const git = yield* Git
+      const terminals = yield* TerminalService
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const lock = yield* Semaphore.make(1)
@@ -49,6 +51,9 @@ export class ProjectService extends Context.Service<ProjectService, {
         if (!existing) {
           return yield* new ProjectNotFound({ cwd })
         }
+        const worktrees = (yield* store.worktrees()).filter((wt) => wt.projectCwd === cwd)
+        yield* terminals.closeByCwd(cwd)
+        yield* Effect.forEach(worktrees, (wt) => terminals.closeByCwd(wt.path), { discard: true })
         yield* store.append({ _tag: "ProjectRemoved", cwd })
       }, Semaphore.withPermits(lock, 1))
 
