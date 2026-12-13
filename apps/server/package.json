@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "ADE_HOME=$HOME/.ade-dev ADE_PORT=4101 bun --watch src/main.ts",
+    "dev": "ADE_HOME=$HOME/.ryhrm-gz-ade-dev ADE_PORT=4101 bun --watch src/main.ts",
     "typecheck": "tsc -p ."
   },
   "dependencies": {

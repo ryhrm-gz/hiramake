@@ -14,7 +14,7 @@ import { ClaudeAdapter } from "./providers/ClaudeAdapter"
 const port = Number(process.env.ADE_PORT ?? 4100)
 // Localhost only: there is no auth yet, and a thread can run commands on this machine.
 const hostname = process.env.ADE_HOST ?? "127.0.0.1"
-const stateDir = process.env.ADE_HOME ?? join(homedir(), ".ade")
+const stateDir = process.env.ADE_HOME ?? join(homedir(), ".ryhrm-gz-ade")
 const agyBin = process.env.ADE_AGY_BIN ?? "agy"
 // Origins allowed to call the API from a browser context: the Rsbuild dev server and the packaged app.
 const allowedOrigins = (process.env.ADE_ALLOWED_ORIGINS ?? "http://localhost:3000,ryhrm-gz-ade://app").split(",")
