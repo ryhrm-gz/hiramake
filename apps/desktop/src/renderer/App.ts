@@ -57,7 +57,7 @@ import {
 const styles = stylex.create({
   shell: {
     display: "flex",
-    height: "100vh",
+    height: "100%",
     overflow: "hidden",
     backgroundColor: colors.bgApp,
     color: colors.textPrimary,
