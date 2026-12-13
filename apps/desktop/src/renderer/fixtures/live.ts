@@ -9,7 +9,7 @@ import { Query } from "effect/ui"
 import { DesktopBridge } from "../DesktopBridge"
 import { LiveWorkspace } from "../LiveWorkspace"
 import type { WorkspaceState } from "../WorkspaceState"
-import { FIXTURE_CWD } from "./workspace"
+import { FIXTURE_CWD, sampleProviderCatalog } from "./workspace"
 
 /** The workspace arrives once and the stream stays open: "Connected". */
 export const liveWorkspaceLayer = (workspace: WorkspaceState) =>
@@ -67,6 +67,9 @@ export const fakeServerLayer = Layer.mergeAll(
         ? json(request, { turnId: "turn-fake" })
         : request.method === "PUT" && path === "/settings"
         ? json(request, { settings: applySettingsUpdate(defaultSettings, body as SettingsPatch), seq: 1000 })
+        : (request.method === "GET" && path === "/providers/models") ||
+            (request.method === "POST" && path === "/providers/models/refresh")
+        ? json(request, { providers: sampleProviderCatalog })
         : HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }))
       return Effect.succeed(response).pipe(Effect.delay(Duration.millis(600)))
     }),

@@ -2,9 +2,15 @@ import * as stylex from "@stylexjs/stylex"
 import { Layer, Schema } from "effect"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
-import { Decision, PermissionMode, type ProviderKind } from "@ade/protocol"
+import {
+  AgentSettings,
+  Decision,
+  defaultAgentSettings,
+  ProviderCatalogEntry,
+  type ProviderKind,
+} from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
-import { InterruptThread, RespondToApproval, SendTurn, SetPermissionMode } from "./Commands"
+import { InterruptThread, RespondToApproval, SendTurn, SetEffort, SetModel } from "./Commands"
 import { renderMarkdown } from "./MarkdownView"
 import { badgeToneStyle, sharedStyles } from "./sharedStyles"
 import { colors, fonts } from "./tokens.stylex"
@@ -12,11 +18,16 @@ import { parseToolInput, type QuestionItem, summarizeToolInput } from "./ToolCal
 import { renderToolInput } from "./ToolCallView"
 import {
   basenameOf,
-  parsePermissionMode,
-  permissionModeOptionsFor,
+  effortLabel,
+  modelDisplayName,
+  parseEffortLevel,
   providerLabel,
+  resolveEffortSelect,
+  resolveThreadModelSelect,
+  supportedEffortsForModel,
   ThreadState,
   type TimelineItem,
+  visibleModelsForProvider,
 } from "./WorkspaceState"
 
 const styles = stylex.create({
@@ -61,12 +72,6 @@ const styles = stylex.create({
     alignItems: "center",
     gap: 10,
     flexShrink: 0,
-  },
-  threadModeSelect: {
-    width: "auto",
-    paddingBlock: 5,
-    paddingInline: 8,
-    fontSize: 12,
   },
   timeline: {
     flex: 1,
@@ -460,6 +465,38 @@ const styles = stylex.create({
     maxHeight: 220,
     lineHeight: 1.45,
   },
+  composerFooter: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  composerControls: {
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 12,
+    minWidth: 0,
+  },
+  composerModelGroup: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    minWidth: 0,
+  },
+  composerModelLabel: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    flexShrink: 0,
+  },
+  composerModelSelect: {
+    width: "auto",
+    maxWidth: 260,
+    paddingBlock: 5,
+    paddingInline: 8,
+    fontSize: 12,
+  },
   composerActions: {
     display: "flex",
     justifyContent: "flex-end",
@@ -551,9 +588,12 @@ export const ThreadPanelMessage = UiSchema.TaggedEnum({
   },
   SucceededApproval: { requestId: Schema.String },
   FailedApproval: { requestId: Schema.String, message: Schema.String },
-  ChangedPermissionMode: { permissionMode: PermissionMode },
-  SucceededSetPermissionMode: {},
-  FailedSetPermissionMode: { message: Schema.String },
+  ChangedModel: { model: Schema.String },
+  SucceededSetModel: {},
+  FailedSetModel: { message: Schema.String },
+  ChangedEffort: { effort: Schema.String },
+  SucceededSetEffort: {},
+  FailedSetEffort: { message: Schema.String },
   DismissedError: {},
   AppendedTimeline: {},
 })
@@ -713,6 +753,9 @@ export const ThreadPanelNoDeps = Html.component({
     connected: Schema.Boolean,
     /** Its worktree was deleted: the history stays readable, but it takes no more messages. */
     archived: Schema.optional(Schema.Boolean),
+    agentSettings: Schema.optional(AgentSettings),
+    providerCatalog: Schema.optional(Schema.NullOr(ProviderCatalogEntry)),
+    modelsLoading: Schema.optional(Schema.Boolean),
   }),
   model: Schema.Struct({
     draft: Schema.String,
@@ -854,33 +897,74 @@ export const ThreadPanelNoDeps = Html.component({
         error: message,
         resolvingApprovals: (prev) => prev.filter((id) => id !== requestId),
       }),
-    ChangedPermissionMode: ($, { permissionMode }) => {
-      if (!$.props.connected || $.props.archived === true) return $.model
+    ChangedModel: ($, { model }) => {
+      if (
+        !$.props.connected ||
+        $.props.archived === true ||
+        $.props.thread.status === "running" ||
+        model === ""
+      ) {
+        return $.model
+      }
       return $.evolve({ error: null }).run(
-        SetPermissionMode.make({
+        SetModel.make({
           threadId: $.props.thread.threadId,
-          permissionMode,
+          model,
         }).pipe(
           Command.match({
-            onSuccess: () => ThreadPanelMessage.SucceededSetPermissionMode(),
-            onFailure: (err) => ThreadPanelMessage.FailedSetPermissionMode({ message: err.message }),
+            onSuccess: () => ThreadPanelMessage.SucceededSetModel(),
+            onFailure: (err) => ThreadPanelMessage.FailedSetModel({ message: err.message }),
           }),
         ),
       )
     },
-    SucceededSetPermissionMode: ($) => $.model,
-    FailedSetPermissionMode: ($, { message }) => $.evolve({ error: message }),
+    SucceededSetModel: ($) => $.model,
+    FailedSetModel: ($, { message }) => $.evolve({ error: message }),
+    ChangedEffort: ($, { effort }) => {
+      if (
+        !$.props.connected ||
+        $.props.archived === true ||
+        $.props.thread.status === "running"
+      ) {
+        return $.model
+      }
+      const parsed = parseEffortLevel(effort)
+      if (parsed === null || parsed === $.props.thread.effort) {
+        return $.model
+      }
+      return $.evolve({ error: null }).run(
+        SetEffort.make({
+          threadId: $.props.thread.threadId,
+          effort: parsed,
+        }).pipe(
+          Command.match({
+            onSuccess: () => ThreadPanelMessage.SucceededSetEffort(),
+            onFailure: (err) => ThreadPanelMessage.FailedSetEffort({ message: err.message }),
+          }),
+        ),
+      )
+    },
+    SucceededSetEffort: ($) => $.model,
+    FailedSetEffort: ($, { message }) => $.evolve({ error: message }),
     DismissedError: ($) => $.evolve({ error: null }),
     AppendedTimeline: ($) =>
       $.run(Command.asNoop(HtmlCommand.ScrollIntoView.make({ ref: TimelineEnd, options: { block: "end" } }))),
   },
   view: (h, model) => {
-    const { thread, connected } = h.props
+    const { thread, connected, providerCatalog, modelsLoading } = h.props
     const archived = h.props.archived === true
     const sending = h.isRunning(SendTurn)
     const interrupting = h.isRunning(InterruptThread)
-    const changingMode = h.isRunning(SetPermissionMode)
+    const changingModel = h.isRunning(SetModel)
+    const changingEffort = h.isRunning(SetEffort)
     const canSend = connected && thread.status === "idle" && model.draft.trim() !== "" && !sending
+    const agentSettings = h.props.agentSettings ?? defaultAgentSettings
+    const visibleModels = visibleModelsForProvider(providerCatalog, agentSettings)
+    const modelSelect = resolveThreadModelSelect(thread.model, visibleModels, providerCatalog)
+    const modelSelectId = `thread-model-${thread.threadId}`
+    const supportedEfforts = supportedEffortsForModel(thread.model, providerCatalog)
+    const effortSelect = resolveEffortSelect(thread.effort, supportedEfforts)
+    const effortSelectId = `thread-effort-${thread.threadId}`
 
     return h.section.attrs(stylex.attrs(styles.threadPanel)).children(
       h.header.attrs(stylex.attrs(styles.threadHeader)).children(
@@ -891,23 +975,12 @@ export const ThreadPanelNoDeps = Html.component({
             h.span("·"),
             h.span.attr("data-testid", "thread-provider").children(providerLabel(thread.provider)),
             h.span("·"),
-            h.span(thread.model ?? "initializing…"),
+            h.span(modelDisplayName(thread.model, providerCatalog) ?? "initializing…"),
+            thread.effort !== null && h.span("·"),
+            thread.effort !== null && h.span(effortLabel(thread.effort)),
           ),
         ),
         h.div.attrs(stylex.attrs(styles.threadHeaderActions)).children(
-          h.select
-            .attr("aria-label", "Permission mode")
-            .attrs(stylex.attrs(sharedStyles.select, styles.threadModeSelect))
-            .value(thread.permissionMode)
-            .disabled(!connected || changingMode || archived)
-            .on("change", ({ value }) =>
-              ThreadPanelMessage.ChangedPermissionMode({ permissionMode: parsePermissionMode(value) })
-            )
-            .children(
-              permissionModeOptionsFor(thread.provider).map((opt) =>
-                h.option.key(opt.value).attr("value", opt.value).children(opt.label)
-              ),
-            ),
           h.span.attrs(stylex.attrs(sharedStyles.badge, badgeToneStyle(thread.status))).children(thread.status),
         ),
       ),
@@ -1207,19 +1280,66 @@ export const ThreadPanelNoDeps = Html.component({
               key === "Enter" && !shift && !composing ? ThreadPanelMessage.SubmittedTurn() : undefined,
             { preventDefault: true },
           ),
-        h.div.attrs(stylex.attrs(styles.composerActions)).children(
-          thread.status === "running" &&
+        h.div.attrs(stylex.attrs(styles.composerFooter)).children(
+          h.div.attrs(stylex.attrs(styles.composerControls)).children(
+            h.div.attrs(stylex.attrs(styles.composerModelGroup)).children(
+              h.label.attr("for", modelSelectId).attrs(stylex.attrs(styles.composerModelLabel)).children("Model"),
+              h.select
+                .attr("id", modelSelectId)
+                .attrs(stylex.attrs(sharedStyles.select, styles.composerModelSelect))
+                .value(modelSelect.value)
+                .disabled(
+                  !connected ||
+                    changingModel ||
+                    changingEffort ||
+                    thread.status === "running" ||
+                    (modelsLoading === true && visibleModels.length === 0),
+                )
+                .on("change", ({ value }) => ThreadPanelMessage.ChangedModel({ model: value }))
+                .children(
+                  modelSelect.options.map((opt) =>
+                    h.option.key(opt.id === "" ? "__default__" : opt.id).attr("value", opt.id).children(opt.name)
+                  ),
+                ),
+            ),
+            effortSelect.options.length > 0 &&
+              h.div.attrs(stylex.attrs(styles.composerModelGroup)).children(
+                h.label.attr("for", effortSelectId).attrs(stylex.attrs(styles.composerModelLabel)).children("Effort"),
+                h.select
+                  .attr("id", effortSelectId)
+                  .attrs(stylex.attrs(sharedStyles.select, styles.composerModelSelect))
+                  .value(effortSelect.value)
+                  .disabled(
+                    !connected ||
+                      changingEffort ||
+                      changingModel ||
+                      thread.status === "running" ||
+                      (modelsLoading === true && supportedEfforts.length === 0 && thread.effort === null),
+                  )
+                  .on("change", ({ value }) => ThreadPanelMessage.ChangedEffort({ effort: value }))
+                  .children(
+                    effortSelect.value === "" &&
+                      h.option.key("__default__").attr("value", "").children("Default"),
+                    effortSelect.options.map((level) =>
+                      h.option.key(level).attr("value", level).children(effortLabel(level))
+                    ),
+                  ),
+              ),
+          ),
+          h.div.attrs(stylex.attrs(styles.composerActions)).children(
+            thread.status === "running" &&
+              h.button
+                .attr("type", "button")
+                .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnSecondary))
+                .disabled(!connected || interrupting)
+                .on("click", ThreadPanelMessage.ClickedInterrupt())
+                .children(interrupting ? "Interrupting…" : "Interrupt"),
             h.button
-              .attr("type", "button")
-              .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnSecondary))
-              .disabled(!connected || interrupting)
-              .on("click", ThreadPanelMessage.ClickedInterrupt())
-              .children(interrupting ? "Interrupting…" : "Interrupt"),
-          h.button
-            .attr("type", "submit")
-            .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnPrimary))
-            .disabled(!canSend)
-            .children(sending ? "Sending…" : "Send"),
+              .attr("type", "submit")
+              .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnPrimary))
+              .disabled(!canSend)
+              .children(sending ? "Sending…" : "Send"),
+          ),
         ),
       ),
     )
@@ -1232,7 +1352,8 @@ export const ThreadPanel = ThreadPanelNoDeps.pipe(
       SendTurn.layer,
       InterruptThread.layer,
       RespondToApproval.layer,
-      SetPermissionMode.layer,
+      SetModel.layer,
+      SetEffort.layer,
     ).pipe(Layer.provide(AdeClient.layer)),
   ),
 )

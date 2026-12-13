@@ -1,17 +1,49 @@
-import { defaultSettings } from "@ade/protocol"
+import { defaultSettings, type Settings } from "@ade/protocol"
+import { Layer } from "effect"
 import { Case } from "effect/ui/testing"
-import { updateSettingsFailingLayer, updateSettingsLayer, updateSettingsPendingLayer } from "./fixtures/commands"
+import {
+  refreshProviderModelsLayer,
+  updateSettingsFailingLayer,
+  updateSettingsLayer,
+  updateSettingsPendingLayer,
+} from "./fixtures/commands"
+import { sampleProviderCatalog } from "./fixtures/workspace"
 import { SettingsPanelMessage, SettingsPanelNoDeps } from "./SettingsPanel"
 
-const custom = {
+const custom: Settings = {
   worktreeRoot: "/Volumes/Work/worktrees",
   deleteThreadsWithWorktree: false,
   deleteBranchWithWorktree: false,
+  agents: {
+    claude: {
+      permissionMode: "acceptEdits",
+      defaultModel: "sonnet",
+      defaultEffort: "high",
+      visibleModels: ["default", "sonnet"],
+    },
+    antigravity: {
+      permissionMode: "auto",
+      defaultModel: "gemini-4-neon",
+      defaultEffort: "xhigh",
+      visibleModels: ["gemini-4-neon", "gemini-pro-orchestrator-neon"],
+    },
+  },
 }
 
+const okLayer = Layer.mergeAll(updateSettingsLayer, refreshProviderModelsLayer(sampleProviderCatalog))
+const pendingLayer = Layer.mergeAll(updateSettingsPendingLayer, refreshProviderModelsLayer(sampleProviderCatalog))
+const failingLayer = (message: string) =>
+  Layer.mergeAll(updateSettingsFailingLayer(message), refreshProviderModelsLayer(sampleProviderCatalog))
+
 export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
-  defaults: { props: { settings: defaultSettings, connected: true }, layer: updateSettingsLayer },
-  custom: { props: { settings: custom, connected: true }, layer: updateSettingsLayer },
+  defaults: {
+    props: { settings: defaultSettings, connected: true, providerCatalog: sampleProviderCatalog },
+    layer: okLayer,
+  },
+  custom: {
+    props: { settings: custom, connected: true, providerCatalog: sampleProviderCatalog },
+    layer: okLayer,
+  },
   longPath: {
     props: {
       settings: {
@@ -19,29 +51,54 @@ export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
         worktreeRoot: "/Users/me/Library/Mobile Documents/com~apple~CloudDocs/Development/very/deep/worktrees",
       },
       connected: true,
+      providerCatalog: sampleProviderCatalog,
     },
-    layer: updateSettingsLayer,
+    layer: okLayer,
+  },
+  loadingModels: {
+    props: { settings: defaultSettings, connected: true, modelsLoading: true },
+    layer: okLayer,
+  },
+  modelsError: {
+    props: {
+      settings: defaultSettings,
+      connected: true,
+      providerCatalog: [
+        sampleProviderCatalog[0]!,
+        {
+          provider: "antigravity",
+          models: [],
+          defaultModelId: null,
+          defaultEffort: null,
+          error: "agy: command not found",
+        },
+      ],
+    },
+    layer: okLayer,
   },
   saving: {
-    props: { settings: defaultSettings, connected: true },
+    props: { settings: defaultSettings, connected: true, providerCatalog: sampleProviderCatalog },
     messages: [
       SettingsPanelMessage.UpdatedDraft({ value: "/tmp/worktrees" }),
       SettingsPanelMessage.SubmittedSettings(),
     ],
-    layer: updateSettingsPendingLayer,
+    layer: pendingLayer,
   },
   saved: {
-    props: { settings: custom, connected: true },
-    model: { draft: custom.worktreeRoot, error: null, saved: true },
-    layer: updateSettingsLayer,
+    props: { settings: custom, connected: true, providerCatalog: sampleProviderCatalog },
+    model: { draft: custom.worktreeRoot ?? "", error: null, saved: true },
+    layer: okLayer,
   },
   failed: {
-    props: { settings: defaultSettings, connected: true },
+    props: { settings: defaultSettings, connected: true, providerCatalog: sampleProviderCatalog },
     messages: [
       SettingsPanelMessage.UpdatedDraft({ value: "relative/path" }),
       SettingsPanelMessage.SubmittedSettings(),
     ],
-    layer: updateSettingsFailingLayer("worktreeRoot must be an absolute path"),
+    layer: failingLayer("worktreeRoot must be an absolute path"),
   },
-  disconnected: { props: { settings: custom, connected: false }, layer: updateSettingsLayer },
+  disconnected: {
+    props: { settings: custom, connected: false, providerCatalog: sampleProviderCatalog },
+    layer: okLayer,
+  },
 })

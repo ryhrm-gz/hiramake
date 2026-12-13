@@ -1,7 +1,7 @@
 import { Layer } from "effect"
 import { Case } from "effect/ui/testing"
 import { AppNoDeps, autoTabId, DIFF_TAB_KEY } from "./App"
-import { appCommandsLayer, appCommandsPendingLayer } from "./fixtures/commands"
+import { appCommandsLayer, appCommandsPendingLayer, providerModelsLayer } from "./fixtures/commands"
 import { gitLayer, makeGitStatus, modifiedFile, stagedFile, untrackedFile } from "./fixtures/git"
 import {
   fakeServerLayer,
@@ -19,6 +19,7 @@ import {
   makeWorkspace,
   makeWorktree,
   replayFrames,
+  sampleProviderCatalog,
   sampleWorkspace,
 } from "./fixtures/workspace"
 import { DEFAULT_TERMINAL_HEIGHT } from "./TerminalPanel"
@@ -55,6 +56,7 @@ const platform = Layer.mergeAll(
   gitLayer({ status: gitByPath }),
   terminalsLayer([makeTerminalInfo("term-1"), makeTerminalInfo("term-2", { title: "bun run dev" })]),
   terminalSocketLayer(),
+  providerModelsLayer(sampleProviderCatalog),
   appCommandsLayer({ pickedDirectory: "/Users/me/src/new-project", confirmRemove: true }),
   fakeServerLayer,
 )

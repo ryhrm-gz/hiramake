@@ -2,7 +2,7 @@
  * Fake Command Layers. Each comes in a few behaviours, so a case can show
  * the panel while a Command is in flight, after it succeeds or after it fails.
  */
-import { applySettingsUpdate, defaultSettings } from "@ade/protocol"
+import { applySettingsUpdate, defaultSettings, type ProviderCatalogEntry } from "@ade/protocol"
 import { Effect, Layer } from "effect"
 import {
   AddProject,
@@ -17,19 +17,20 @@ import {
   RemoveWorktree,
   RespondToApproval,
   SendTurn,
-  SetPermissionMode,
+  SetEffort,
+  SetModel,
   StartThread,
   UpdateSettings,
 } from "../Commands"
+import { ProviderModels, RefreshProviderModels } from "../ProviderQueries"
 
 /** Thread Commands that succeed after a short delay, so the busy labels flash. */
 export const threadCommandsLayer = Layer.mergeAll(
   SendTurn.toLayer(() => Effect.succeed({ turnId: "turn-fake" }).pipe(Effect.delay("700 millis"))),
   InterruptThread.toLayer(({ threadId }) => Effect.succeed({ threadId }).pipe(Effect.delay("700 millis"))),
   RespondToApproval.toLayer(({ requestId }) => Effect.succeed({ requestId }).pipe(Effect.delay("700 millis"))),
-  SetPermissionMode.toLayer(({ permissionMode }) =>
-    Effect.succeed({ permissionMode }).pipe(Effect.delay("400 millis"))
-  ),
+  SetModel.toLayer(({ model }) => Effect.succeed({ model }).pipe(Effect.delay("400 millis"))),
+  SetEffort.toLayer(({ effort }) => Effect.succeed({ effort }).pipe(Effect.delay("400 millis"))),
 )
 
 /** Thread Commands that never finish: the panel stays in its busy state. */
@@ -37,7 +38,8 @@ export const threadCommandsPendingLayer = Layer.mergeAll(
   SendTurn.toLayer(() => Effect.never),
   InterruptThread.toLayer(() => Effect.never),
   RespondToApproval.toLayer(() => Effect.never),
-  SetPermissionMode.toLayer(() => Effect.never),
+  SetModel.toLayer(() => Effect.never),
+  SetEffort.toLayer(() => Effect.never),
 )
 
 /** Thread Commands that all fail with `message`. */
@@ -46,7 +48,8 @@ export const threadCommandsFailingLayer = (message: string) =>
     SendTurn.toLayer(() => Effect.fail(new CommandError({ message }))),
     InterruptThread.toLayer(() => Effect.fail(new CommandError({ message }))),
     RespondToApproval.toLayer(() => Effect.fail(new CommandError({ message }))),
-    SetPermissionMode.toLayer(() => Effect.fail(new CommandError({ message }))),
+    SetModel.toLayer(() => Effect.fail(new CommandError({ message }))),
+    SetEffort.toLayer(() => Effect.fail(new CommandError({ message }))),
   )
 
 // --- NewThreadPanel --------------------------------------------------------
@@ -68,6 +71,18 @@ export const updateSettingsLayer = UpdateSettings.toLayer((update) =>
 export const updateSettingsPendingLayer = UpdateSettings.toLayer(() => Effect.never)
 export const updateSettingsFailingLayer = (message: string) =>
   UpdateSettings.toLayer(() => Effect.fail(new CommandError({ message })))
+
+export const providerModelsLayer = (providers: ReadonlyArray<ProviderCatalogEntry>) =>
+  ProviderModels.toLayer(() => Effect.succeed({ providers }))
+export const providerModelsPendingLayer = ProviderModels.toLayer(() => Effect.never)
+export const providerModelsFailingLayer = (message: string) =>
+  ProviderModels.toLayer(() => Effect.fail(new CommandError({ message })))
+
+export const refreshProviderModelsLayer = (providers: ReadonlyArray<ProviderCatalogEntry>) =>
+  RefreshProviderModels.toLayer(() => Effect.succeed({ providers }).pipe(Effect.delay("500 millis")))
+export const refreshProviderModelsPendingLayer = RefreshProviderModels.toLayer(() => Effect.never)
+export const refreshProviderModelsFailingLayer = (message: string) =>
+  RefreshProviderModels.toLayer(() => Effect.fail(new CommandError({ message })))
 
 // --- App -------------------------------------------------------------------
 

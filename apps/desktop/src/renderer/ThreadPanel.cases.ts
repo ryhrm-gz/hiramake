@@ -1,3 +1,4 @@
+import { defaultSettings } from "@ade/protocol"
 import { Case } from "effect/ui/testing"
 import { threadCommandsFailingLayer, threadCommandsLayer, threadCommandsPendingLayer } from "./fixtures/commands"
 import {
@@ -6,6 +7,7 @@ import {
   errorNotice,
   FIXTURE_CWD,
   makeThread,
+  sampleProviderCatalog,
   thinking,
   toolCall,
   turnSummary,
@@ -15,6 +17,13 @@ import {
 import { ThreadPanelMessage, ThreadPanelNoDeps } from "./ThreadPanel"
 
 const file = (rel: string) => `${FIXTURE_CWD}/${rel}`
+const claudeCatalog = sampleProviderCatalog.find((e) => e.provider === "claude") ?? null
+const antigravityCatalog = sampleProviderCatalog.find((e) => e.provider === "antigravity") ?? null
+const claudeProps = { agentSettings: defaultSettings.agents.claude, providerCatalog: claudeCatalog }
+const antigravityProps = {
+  agentSettings: defaultSettings.agents.antigravity,
+  providerCatalog: antigravityCatalog,
+}
 
 const longMarkdown = [
   "## 変更内容のまとめ",
@@ -90,11 +99,15 @@ const toolGallery = [
 
 export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
   empty: {
-    props: { thread: makeThread(), connected: true },
+    props: { thread: makeThread({ model: "claude-opus-5-5" }), connected: true, ...claudeProps },
     layer: threadCommandsLayer,
   },
   typical: {
-    props: { thread: makeThread({ items: typicalTurn() }), connected: true },
+    props: {
+      thread: makeThread({ model: "claude-opus-5-5", effort: "high", items: typicalTurn() }),
+      connected: true,
+      ...claudeProps,
+    },
     layer: threadCommandsLayer,
   },
   streaming: {
@@ -110,11 +123,12 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
         ],
       }),
       connected: true,
+      ...claudeProps,
     },
     layer: threadCommandsLayer,
   },
   toolGallery: {
-    props: { thread: makeThread({ items: toolGallery }), connected: true },
+    props: { thread: makeThread({ items: toolGallery }), connected: true, ...claudeProps },
     layer: threadCommandsLayer,
   },
   longContent: {
@@ -134,6 +148,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
         ],
       }),
       connected: true,
+      ...claudeProps,
     },
     layer: threadCommandsLayer,
   },
@@ -150,6 +165,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
         ],
       }),
       connected: true,
+      ...claudeProps,
     },
     layer: threadCommandsLayer,
   },
@@ -168,6 +184,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
         ],
       }),
       connected: true,
+      ...claudeProps,
     },
     layer: threadCommandsLayer,
   },
@@ -190,6 +207,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
         ],
       }),
       connected: true,
+      ...antigravityProps,
     },
     layer: threadCommandsLayer,
   },
@@ -222,6 +240,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
         ],
       }),
       connected: true,
+      ...claudeProps,
     },
     layer: threadCommandsLayer,
   },
@@ -234,6 +253,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
         pendingApprovals: [approval("Bash", { command: "bun update" }, { requestId: "req-resolving" })],
       }),
       connected: true,
+      ...claudeProps,
     },
     messages: [ThreadPanelMessage.ClickedApproval({ requestId: "req-resolving", decision: "allow" })],
     layer: threadCommandsPendingLayer,
@@ -249,6 +269,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
         ],
       }),
       connected: true,
+      ...claudeProps,
     },
     layer: threadCommandsLayer,
   },
@@ -258,25 +279,40 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
         items: [userMessage("全ファイルをリファクタして"), turnSummary({ status: "interrupted", durationMs: 4_200 })],
       }),
       connected: true,
+      ...claudeProps,
     },
     layer: threadCommandsLayer,
   },
   sending: {
-    props: { thread: makeThread({ items: typicalTurn() }), connected: true },
+    props: { thread: makeThread({ items: typicalTurn() }), connected: true, ...claudeProps },
     messages: [ThreadPanelMessage.UpdatedDraft({ value: "次はダークテーマも対応して" }), ThreadPanelMessage.SubmittedTurn()],
     layer: threadCommandsPendingLayer,
   },
   sendFailed: {
-    props: { thread: makeThread({ items: typicalTurn() }), connected: true },
+    props: { thread: makeThread({ items: typicalTurn() }), connected: true, ...claudeProps },
     messages: [ThreadPanelMessage.UpdatedDraft({ value: "次はダークテーマも対応して" }), ThreadPanelMessage.SubmittedTurn()],
     layer: threadCommandsFailingLayer("Thread t1 is busy"),
   },
   disconnected: {
-    props: { thread: makeThread({ items: typicalTurn() }), connected: false },
+    props: { thread: makeThread({ items: typicalTurn() }), connected: false, ...claudeProps },
     layer: threadCommandsLayer,
   },
   archived: {
-    props: { thread: makeThread({ items: typicalTurn() }), connected: true, archived: true },
+    props: { thread: makeThread({ items: typicalTurn() }), connected: true, archived: true, ...claudeProps },
+    layer: threadCommandsLayer,
+  },
+  hiddenModel: {
+    props: {
+      thread: makeThread({ model: "claude-opus-5-5", items: typicalTurn() }),
+      connected: true,
+      agentSettings: {
+        permissionMode: "default",
+        defaultModel: null,
+        defaultEffort: null,
+        visibleModels: ["sonnet", "haiku"],
+      },
+      providerCatalog: claudeCatalog,
+    },
     layer: threadCommandsLayer,
   },
   antigravity: {
@@ -287,6 +323,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
         items: [userMessage("こんにちは"), assistantMessage("Hello from Antigravity")],
       }),
       connected: true,
+      ...antigravityProps,
     },
     layer: threadCommandsLayer,
   },

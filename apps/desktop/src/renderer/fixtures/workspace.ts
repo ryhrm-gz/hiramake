@@ -3,6 +3,7 @@
  * workbench) and tests. Every builder takes overrides, so a fixture states
  * only what makes it different.
  */
+import { defaultSettings, type ProviderCatalogEntry } from "@ade/protocol"
 import type {
   AssistantMessageItem,
   ErrorNoticeItem,
@@ -57,15 +58,74 @@ export const makeWorkspace = (overrides: Partial<WorkspaceState> = {}): Workspac
   projects: new Map(),
   worktrees: new Map(),
   threads: new Map(),
-  settings: { worktreeRoot: null, deleteThreadsWithWorktree: true, deleteBranchWithWorktree: true },
+  settings: defaultSettings,
   ...overrides,
 })
+
+export const sampleProviderCatalog: ReadonlyArray<ProviderCatalogEntry> = [
+  {
+    provider: "claude",
+    defaultModelId: "default",
+    defaultEffort: null,
+    error: null,
+    models: [
+      {
+        id: "default",
+        name: "Default (recommended)",
+        description: "Opus 5.5 · For complex work and everyday tasks",
+        resolvedModel: "claude-opus-5-5",
+        supportedEfforts: ["low", "medium", "high", "xhigh", "max"],
+      },
+      {
+        id: "opus",
+        name: "Opus 5.5",
+        description: "For complex work and everyday tasks",
+        resolvedModel: "claude-opus-5-5",
+        supportedEfforts: ["low", "medium", "high", "xhigh", "max"],
+      },
+      {
+        id: "sonnet",
+        name: "Sonnet 5.5",
+        description: "Most efficient for simpler tasks",
+        resolvedModel: "claude-sonnet-5-5",
+        supportedEfforts: ["low", "medium", "high"],
+      },
+      {
+        id: "haiku",
+        name: "Haiku 5.5",
+        description: "Fastest for quick answers",
+        resolvedModel: "claude-haiku-5-5",
+      },
+    ],
+  },
+  {
+    provider: "antigravity",
+    defaultModelId: "gemini-4-neon",
+    defaultEffort: "high",
+    error: null,
+    models: [
+      {
+        id: "gemini-4-neon",
+        name: "Gemini 4 Neon",
+        supportedEfforts: ["low", "medium", "high", "xhigh"],
+      },
+      {
+        id: "gemini-4-carbon",
+        name: "Gemini 4 Carbon",
+        supportedEfforts: ["low", "medium", "high"],
+      },
+      { id: "gemini-pro-orchestrator-neon", name: "Orchestrator (Neon)" },
+      { id: "claude-opus-5-5", name: "Claude Opus 5.5" },
+    ],
+  },
+]
 
 export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
   threadId: "t1",
   provider: "claude",
   cwd: FIXTURE_CWD,
   model: "claude-sonnet-4-5",
+  effort: null,
   permissionMode: "default",
   providerSessionId: "ps-1",
   status: "idle",
@@ -250,7 +310,8 @@ export const sampleWorkspace = (overrides: Partial<WorkspaceState> = {}): Worksp
           cwd: FIX_WORKTREE,
           createdSeq: 7,
           provider: "antigravity",
-          model: "gemini-4-neon-high",
+          model: "gemini-4-neon",
+          effort: "high",
           items: [
             userMessage("WebGL のコンテキストが失われたときのちらつきを直して"),
             turnSummary({ status: "error", error: "Provider process exited with code 1", costUsd: null }),

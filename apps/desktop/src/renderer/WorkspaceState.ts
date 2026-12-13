@@ -1,13 +1,19 @@
 import { Schema } from "effect"
 import {
+  type AgentSettings,
   applySettingsUpdate,
   ApprovalOption,
   defaultSettings,
+  EffortLevel,
+  EffortLevels,
   normalizeCwd,
   PermissionMode,
   ProjectAdded,
   ProjectRemoved,
+  type ProviderCatalogEntry,
+  ProviderEffortLevels,
   ProviderKind,
+  type ProviderModel,
   ProviderPermissionModes,
   Settings,
   SettingsUpdated,
@@ -105,6 +111,7 @@ export const ThreadState = Schema.Struct({
   provider: ProviderKind,
   cwd: Schema.String,
   model: Schema.NullOr(Schema.String),
+  effort: Schema.NullOr(EffortLevel),
   permissionMode: PermissionMode,
   providerSessionId: Schema.NullOr(Schema.String),
   status: ThreadStatus,
@@ -336,6 +343,210 @@ export const parsePermissionMode = (value: string): PermissionMode => {
   }
 }
 
+export const effortLabel = (effort: EffortLevel): string => {
+  switch (effort) {
+    case "low":
+      return "Low"
+    case "medium":
+      return "Medium"
+    case "high":
+      return "High"
+    case "xhigh":
+      return "Extra High"
+    case "max":
+      return "Max"
+  }
+}
+
+export const effortOptionsForProvider = (
+  provider: ProviderKind,
+): ReadonlyArray<{ readonly value: EffortLevel; readonly label: string }> =>
+  ProviderEffortLevels[provider].map((value) => ({ value, label: effortLabel(value) }))
+
+export const parseEffortLevel = (value: string): EffortLevel | null => {
+  switch (value) {
+    case "low":
+    case "medium":
+    case "high":
+    case "xhigh":
+    case "max":
+      return value
+    default:
+      return null
+  }
+}
+
+export const catalogForProvider = (
+  catalog: ReadonlyArray<ProviderCatalogEntry> | undefined,
+  provider: ProviderKind,
+): ProviderCatalogEntry | undefined => catalog?.find((entry) => entry.provider === provider)
+
+export const visibleModelsForProvider = (
+  catalog: ProviderCatalogEntry | null | undefined,
+  agentSettings: AgentSettings,
+): ReadonlyArray<ProviderModel> => {
+  if (catalog !== undefined && catalog !== null && catalog.models.length > 0) {
+    if (agentSettings.visibleModels === null) return catalog.models
+    const allowed = new Set(agentSettings.visibleModels)
+    return catalog.models.filter((model) => allowed.has(model.id))
+  }
+  if (agentSettings.visibleModels !== null && agentSettings.visibleModels.length > 0) {
+    return agentSettings.visibleModels.map((id) => ({ id, name: id }))
+  }
+  return []
+}
+
+export const defaultModelForVisible = (
+  visible: ReadonlyArray<ProviderModel>,
+  catalog: ProviderCatalogEntry | null | undefined,
+  agentDefaultModel?: string | null,
+): string => {
+  if (agentDefaultModel != null && visible.some((model) => model.id === agentDefaultModel)) {
+    return agentDefaultModel
+  }
+  const defaultId = catalog?.defaultModelId
+  if (defaultId != null && visible.some((model) => model.id === defaultId)) {
+    return defaultId
+  }
+  return visible[0]?.id ?? ""
+}
+
+export const resolveNewThreadModel = (
+  selected: string,
+  visible: ReadonlyArray<ProviderModel>,
+  catalog: ProviderCatalogEntry | null | undefined,
+  agentDefaultModel?: string | null,
+): string => {
+  if (selected !== "" && visible.some((model) => model.id === selected)) {
+    return selected
+  }
+  return defaultModelForVisible(visible, catalog, agentDefaultModel)
+}
+
+const findModelMatch = (
+  modelId: string,
+  models: ReadonlyArray<ProviderModel>,
+): ProviderModel | undefined => {
+  const exact = models.find((model) => model.id === modelId)
+  if (exact !== undefined) return exact
+  const nonDefaultResolved = models.find((model) => model.id !== "default" && model.resolvedModel === modelId)
+  if (nonDefaultResolved !== undefined) return nonDefaultResolved
+  return models.find((model) => model.resolvedModel === modelId)
+}
+
+export const resolveThreadModelSelect = (
+  threadModel: string | null,
+  visible: ReadonlyArray<ProviderModel>,
+  catalog: ProviderCatalogEntry | null | undefined,
+): { readonly value: string; readonly options: ReadonlyArray<ProviderModel> } => {
+  if (threadModel === null) {
+    return {
+      value: "",
+      options: [{ id: "", name: "Default" }, ...visible],
+    }
+  }
+  const match = findModelMatch(threadModel, visible)
+  if (match !== undefined) {
+    return { value: match.id, options: visible }
+  }
+  const knownName = catalog !== undefined && catalog !== null
+    ? findModelMatch(threadModel, catalog.models)?.name
+    : undefined
+  return {
+    value: threadModel,
+    options: [{ id: threadModel, name: knownName ?? threadModel }, ...visible],
+  }
+}
+
+export const modelDisplayName = (
+  modelId: string | null,
+  catalog: ProviderCatalogEntry | null | undefined,
+): string | null => {
+  if (modelId === null) return null
+  if (catalog === undefined || catalog === null) return modelId
+  return findModelMatch(modelId, catalog.models)?.name ?? modelId
+}
+
+export const supportedEffortsForModel = (
+  modelId: string | null,
+  catalog: ProviderCatalogEntry | null | undefined,
+): ReadonlyArray<EffortLevel> => {
+  if (catalog === undefined || catalog === null || catalog.models.length === 0) return []
+  const targetId = modelId !== null && modelId !== ""
+    ? modelId
+    : (catalog.defaultModelId ?? catalog.models[0]?.id ?? null)
+  if (targetId === null) return []
+  return findModelMatch(targetId, catalog.models)?.supportedEfforts ?? []
+}
+
+export const clampEffortToSupported = (
+  effort: EffortLevel,
+  supported: ReadonlyArray<EffortLevel>,
+): EffortLevel | null => {
+  if (supported.length === 0) return null
+  if (supported.includes(effort)) return effort
+  const idx = EffortLevels.indexOf(effort)
+  for (let i = idx - 1; i >= 0; i--) {
+    const candidate = EffortLevels[i]!
+    if (supported.includes(candidate)) return candidate
+  }
+  return supported[0] ?? null
+}
+
+export const resolveNewThreadEffort = (
+  selected: string,
+  modelId: string,
+  catalog: ProviderCatalogEntry | null | undefined,
+  agentDefaultEffort: EffortLevel | null,
+): { readonly value: EffortLevel | ""; readonly options: ReadonlyArray<EffortLevel> } => {
+  const supported = supportedEffortsForModel(modelId === "" ? null : modelId, catalog)
+  if (supported.length === 0) {
+    return { value: "", options: [] }
+  }
+  const parsed = parseEffortLevel(selected)
+  if (parsed !== null) {
+    const clamped = clampEffortToSupported(parsed, supported)
+    if (clamped !== null) {
+      return { value: clamped, options: supported }
+    }
+  }
+  if (agentDefaultEffort !== null) {
+    const clampedDefault = clampEffortToSupported(agentDefaultEffort, supported)
+    if (clampedDefault !== null) {
+      return { value: clampedDefault, options: supported }
+    }
+  }
+  if (catalog?.defaultEffort != null) {
+    const clampedCatalog = clampEffortToSupported(catalog.defaultEffort, supported)
+    if (clampedCatalog !== null) {
+      return { value: clampedCatalog, options: supported }
+    }
+  }
+  return { value: "", options: supported }
+}
+
+export const resolveEffortSelect = (
+  threadEffort: EffortLevel | null,
+  supported: ReadonlyArray<EffortLevel>,
+): { readonly value: string; readonly options: ReadonlyArray<EffortLevel> } => {
+  if (supported.length === 0) {
+    if (threadEffort !== null) {
+      return { value: threadEffort, options: [threadEffort] }
+    }
+    return { value: "", options: [] }
+  }
+  if (threadEffort === null) {
+    return { value: "", options: supported }
+  }
+  if (supported.includes(threadEffort)) {
+    return { value: threadEffort, options: supported }
+  }
+  return {
+    value: threadEffort,
+    options: EffortLevels.filter((level) => level === threadEffort || supported.includes(level)),
+  }
+}
+
 const closeStreamingItems = (
   items: ReadonlyArray<TimelineItem>,
   scope?: {
@@ -399,6 +610,7 @@ const applyToThread = (
       return {
         ...thread,
         model: event.model,
+        effort: event.effort ?? thread.effort,
         permissionMode: event.permissionMode ?? thread.permissionMode,
         providerSessionId: event.providerSessionId,
         updatedAt: at,
@@ -408,6 +620,20 @@ const applyToThread = (
       return {
         ...thread,
         permissionMode: event.permissionMode,
+        updatedAt: at,
+        lastSeq: seq,
+      }
+    case "ModelChanged":
+      return {
+        ...thread,
+        model: event.model,
+        updatedAt: at,
+        lastSeq: seq,
+      }
+    case "EffortChanged":
+      return {
+        ...thread,
+        effort: event.effort,
         updatedAt: at,
         lastSeq: seq,
       }
@@ -802,6 +1028,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       provider: event.provider,
       cwd,
       model: event.model ?? null,
+      effort: event.effort ?? null,
       permissionMode: event.permissionMode ?? "default",
       providerSessionId: null,
       status: "idle",

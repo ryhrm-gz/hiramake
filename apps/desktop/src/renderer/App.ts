@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
-import { Layer, Schema } from "effect"
+import { Cause, Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
@@ -8,6 +8,7 @@ import { AdeClient } from "./AdeClient"
 import { AdeEvents } from "./AdeEvents"
 import {
   AddProject,
+  CommandError,
   ConfirmRemoveWorktree,
   CopyText,
   CreateWorktree,
@@ -21,6 +22,7 @@ import { GitDiffPanelNoDeps } from "./GitDiffPanel"
 import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "./GitQueries"
 import { LiveWorkspace } from "./LiveWorkspace"
 import { NewThreadPanel } from "./NewThreadPanel"
+import { ProviderModels } from "./ProviderQueries"
 import { SettingsPanel } from "./SettingsPanel"
 import { badgeToneStyle, sharedStyles } from "./sharedStyles"
 import {
@@ -36,6 +38,7 @@ import { WorktreeGitBadgeNoDeps } from "./WorktreeGitBadge"
 import {
   archivedWorktreeOf,
   basenameOf,
+  catalogForProvider,
   findWorktree,
   historyForWorktree,
   isThreadArchived,
@@ -766,6 +769,12 @@ const renderEmptyState = (
 
 const approvalsLabel = (count: number) => `${count} approval${count > 1 ? "s" : ""}`
 
+const failureMessage = (cause: Cause.Cause<CommandError>): string =>
+  Option.match(Cause.findErrorOption(cause), {
+    onSome: (err) => err.message,
+    onNone: () => Cause.pretty(cause),
+  })
+
 export const AppNoDeps = Html.component({
   name: "App",
   model: Schema.Struct({
@@ -786,7 +795,10 @@ export const AppNoDeps = Html.component({
     error: Schema.NullOr(Schema.String),
   }),
   message: AppMessage,
-  queries: { workspace: { query: LiveWorkspace, args: () => ({}) } },
+  queries: {
+    workspace: { query: LiveWorkspace, args: () => ({}) },
+    providerModels: { query: ProviderModels, args: () => ({}) },
+  },
   // Every open tab of every worktree stays bound, so drafts and running turns survive switching.
   children: ($) => {
     const workspaceResult = $.queries.workspace
@@ -814,6 +826,11 @@ export const AppNoDeps = Html.component({
     }
     const workspace = workspaceResult.value
     const connected = !workspaceResult.waiting
+    const providerModelsResult = $.queries.providerModels
+    const providerCatalog = AsyncResult.isSuccess(providerModelsResult)
+      ? providerModelsResult.value.providers
+      : undefined
+    const modelsLoading = AsyncResult.isInitial(providerModelsResult) || providerModelsResult.waiting
     const current = resolveWorktree($.model, workspace)
     const tabsByPath: Record<string, WorktreeTabs> = { ...$.model.tabs }
     if (current !== null && current !== "loading") {
@@ -846,7 +863,14 @@ export const AppNoDeps = Html.component({
         keys: threadKeys,
         props: (id) => {
           const thread = workspace.threads.get(id)!
-          return { thread, connected, archived: isThreadArchived(workspace, thread) }
+          return {
+            thread,
+            connected,
+            archived: isThreadArchived(workspace, thread),
+            agentSettings: workspace.settings.agents[thread.provider],
+            providerCatalog: catalogForProvider(providerCatalog, thread.provider) ?? null,
+            modelsLoading,
+          }
         },
       }),
       newThreads: Component.childMany(NewThreadPanel, {
@@ -857,6 +881,9 @@ export const AppNoDeps = Html.component({
             cwd: entry.path,
             title: `${basenameOf(entry.projectCwd)} · ${worktreeLabel(entry)}`,
             connected,
+            agentsSettings: workspace.settings.agents,
+            ...(providerCatalog !== undefined ? { providerCatalog } : {}),
+            modelsLoading,
           }
         },
         onEmit: {
@@ -1649,12 +1676,27 @@ export const AppNoDeps = Html.component({
             renderEmptyState(h, "Server unreachable", "Server is not reachable. Run `bun run dev`.", true),
           onSuccess: ({ value }) => {
             switch (resolvedMain._tag) {
-              case "Settings":
+              case "Settings": {
+                const providerModelsResult = h.queries.providerModels
+                const providerCatalog = AsyncResult.isSuccess(providerModelsResult)
+                  ? providerModelsResult.value.providers
+                  : undefined
+                const modelsLoading = AsyncResult.isInitial(providerModelsResult) || providerModelsResult.waiting
+                const modelsError = AsyncResult.isFailure(providerModelsResult)
+                  ? failureMessage(providerModelsResult.cause)
+                  : null
                 return SettingsPanel(h, {
-                  props: { settings: value.settings, connected },
+                  props: {
+                    settings: value.settings,
+                    connected,
+                    ...(providerCatalog !== undefined ? { providerCatalog } : {}),
+                    modelsLoading,
+                    modelsError,
+                  },
                   onEmit: { Closed: () => AppMessage.ClosedSettings() },
                   fallback: () => renderEmptyState(h, "Panel error", "Could not render settings.", true),
                 })
+              }
               case "Worktree":
                 return renderWorktreeView(resolvedMain.entry)
               case "Loading":
@@ -1682,6 +1724,7 @@ export const AppNoDeps = Html.component({
 
 const AppDomainLive = Layer.mergeAll(
   LiveWorkspace.layer.pipe(Layer.provide(AdeEvents.layer)),
+  ProviderModels.layer.pipe(Layer.provide(AdeClient.layer)),
   WorktreeGitStatus.layer.pipe(Layer.provide(AdeClient.layer)),
   WorktreeGitDiff.layer.pipe(Layer.provide(AdeClient.layer)),
   RefreshWorktreeGit.layer,

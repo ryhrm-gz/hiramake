@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
-import { Decision, PermissionMode, ProviderKind, Settings } from "@ade/protocol"
+import { AgentsSettingsPatch, Decision, EffortLevel, PermissionMode, ProviderKind, Settings } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { DesktopBridge } from "./DesktopBridge"
 
@@ -189,6 +189,7 @@ export class UpdateSettings extends Command.Service<UpdateSettings>()("ade/deskt
     worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
     deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
     deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
+    agents: Schema.optional(AgentsSettingsPatch),
   },
   success: Schema.Struct({ settings: Settings, seq: Schema.Int }),
   error: CommandError,
@@ -209,7 +210,8 @@ export class StartThread extends Command.Service<StartThread>()("ade/desktop/Sta
     provider: ProviderKind,
     cwd: Schema.String,
     model: Schema.NullOr(Schema.String),
-    permissionMode: PermissionMode,
+    effort: Schema.optional(Schema.NullOr(EffortLevel)),
+    permissionMode: Schema.optional(PermissionMode),
     initialMessage: Schema.NullOr(Schema.String),
   },
   success: Schema.Struct({ threadId: Schema.String }),
@@ -218,13 +220,14 @@ export class StartThread extends Command.Service<StartThread>()("ade/desktop/Sta
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
       const client = yield* AdeClient
-      return ({ provider, cwd, model, permissionMode, initialMessage }) =>
+      return ({ provider, cwd, model, effort, permissionMode, initialMessage }) =>
         client.startThread({
           payload: {
             provider,
             cwd,
             ...(model !== null && model !== "" ? { model } : {}),
-            permissionMode,
+            ...(effort !== undefined && effort !== null ? { effort } : {}),
+            ...(permissionMode !== undefined ? { permissionMode } : {}),
             ...(initialMessage !== null && initialMessage !== "" ? { initialMessage } : {}),
           },
         }).pipe(
@@ -308,23 +311,46 @@ export class RespondToApproval extends Command.Service<RespondToApproval>()("ade
   )
 }
 
-export class SetPermissionMode extends Command.Service<SetPermissionMode>()("ade/desktop/SetPermissionMode", {
+export class SetModel extends Command.Service<SetModel>()("ade/desktop/SetModel", {
   args: {
     threadId: Schema.String,
-    permissionMode: PermissionMode,
+    model: Schema.String,
   },
-  success: Schema.Struct({ permissionMode: PermissionMode }),
+  success: Schema.Struct({ model: Schema.String }),
   error: CommandError,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
       const client = yield* AdeClient
-      return ({ threadId, permissionMode }) =>
-        client.setPermissionMode({
+      return ({ threadId, model }) =>
+        client.setModel({
           params: { threadId },
-          payload: { permissionMode },
+          payload: { model },
         }).pipe(
-          Effect.as({ permissionMode }),
+          Effect.as({ model }),
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+export class SetEffort extends Command.Service<SetEffort>()("ade/desktop/SetEffort", {
+  args: {
+    threadId: Schema.String,
+    effort: EffortLevel,
+  },
+  success: Schema.Struct({ effort: EffortLevel }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ threadId, effort }) =>
+        client.setEffort({
+          params: { threadId },
+          payload: { effort },
+        }).pipe(
+          Effect.as({ effort }),
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
         )
     }),

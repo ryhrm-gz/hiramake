@@ -2,6 +2,7 @@ import { Effect, Schedule, Stream } from "effect"
 import { Query } from "effect/ui"
 import { AdeEvents, type EventStreamItem } from "./AdeEvents"
 import { WorktreeGitDiff, WorktreeGitStatus } from "./GitQueries"
+import { ProviderModels } from "./ProviderQueries"
 import { WorktreeTerminals } from "./TerminalQueries"
 import { applyStoredEvent, emptyWorkspace, WorkspaceState } from "./WorkspaceState"
 
@@ -15,6 +16,7 @@ export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("ade/des
       return () => {
         let lastSeq = 0
         let hasConnected = false
+        let hadErrorBeforeConnect = false
         return Stream.suspend(() => events.stream(lastSeq)).pipe(
           Stream.tap((item) =>
             Effect.sync(() => {
@@ -23,7 +25,11 @@ export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("ade/des
               }
             })
           ),
-          Stream.tapError(() => Query.reconnecting),
+          Stream.tapError(() =>
+            Effect.sync(() => {
+              hadErrorBeforeConnect = true
+            }).pipe(Effect.andThen(Query.reconnecting))
+          ),
           Stream.retry(Schedule.min([Schedule.exponential("500 millis"), Schedule.spaced("10 seconds")])),
           Stream.orDie,
           Stream.mapAccum(
@@ -40,9 +46,13 @@ export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("ade/des
           Stream.tap(({ state, item }) => {
             if (item !== null && item._tag === "Connected") {
               if (hasConnected) {
-                return WorktreeTerminals.invalidate()
+                return Effect.all([WorktreeTerminals.invalidate(), ProviderModels.invalidate()], { discard: true })
               }
               hasConnected = true
+              if (hadErrorBeforeConnect) {
+                hadErrorBeforeConnect = false
+                return ProviderModels.invalidate()
+              }
               return Effect.void
             }
             if (

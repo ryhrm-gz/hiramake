@@ -2,16 +2,24 @@ import * as stylex from "@stylexjs/stylex"
 import { Layer, Schema } from "effect"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { PermissionMode, ProviderKind, ProviderPermissionModes } from "@ade/protocol"
+import {
+  AgentSettingsMap,
+  defaultSettings,
+  ProviderCatalogEntry,
+  ProviderKind,
+} from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { StartThread } from "./Commands"
 import { sharedStyles } from "./sharedStyles"
 import { colors, fonts } from "./tokens.stylex"
 import {
-  parsePermissionMode,
+  catalogForProvider,
+  effortLabel,
   parseProviderKind,
-  permissionModeOptionsFor,
   providerOptions,
+  resolveNewThreadEffort,
+  resolveNewThreadModel,
+  visibleModelsForProvider,
 } from "./WorkspaceState"
 
 const styles = stylex.create({
@@ -157,7 +165,7 @@ const styles = stylex.create({
 export const NewThreadPanelMessage = UiSchema.TaggedEnum({
   UpdatedProvider: { provider: ProviderKind },
   UpdatedModel: { value: Schema.String },
-  UpdatedPermissionMode: { permissionMode: PermissionMode },
+  UpdatedEffort: { value: Schema.String },
   UpdatedDraft: { value: Schema.String },
   DismissedError: {},
   SubmittedNewThread: {},
@@ -176,11 +184,15 @@ export const NewThreadPanelNoDeps = Html.component({
     cwd: Schema.String,
     title: Schema.String,
     connected: Schema.Boolean,
+    agentsSettings: Schema.optional(AgentSettingsMap),
+    providerCatalog: Schema.optional(Schema.Array(ProviderCatalogEntry)),
+    modelsLoading: Schema.optional(Schema.Boolean),
   }),
   model: Schema.Struct({
     provider: ProviderKind,
     model: Schema.String,
-    permissionMode: PermissionMode,
+    effort: Schema.String,
+    effortTouched: Schema.Boolean,
     draft: Schema.String,
     error: Schema.NullOr(Schema.String),
   }),
@@ -190,19 +202,15 @@ export const NewThreadPanelNoDeps = Html.component({
   init: () => ({
     provider: "claude" as const,
     model: "",
-    permissionMode: "default" as const,
+    effort: "",
+    effortTouched: false,
     draft: "",
     error: null,
   }),
   update: {
-    UpdatedProvider: ($, { provider }) =>
-      $.evolve({
-        provider,
-        permissionMode: (current) =>
-          ProviderPermissionModes[provider].includes(current) ? current : "default",
-      }),
+    UpdatedProvider: ($, { provider }) => $.evolve({ provider, model: "", effort: "", effortTouched: false }),
     UpdatedModel: ($, { value }) => $.evolve({ model: value }),
-    UpdatedPermissionMode: ($, { permissionMode }) => $.evolve({ permissionMode }),
+    UpdatedEffort: ($, { value }) => $.evolve({ effort: value, effortTouched: true }),
     UpdatedDraft: ($, { value }) => $.evolve({ draft: value }),
     DismissedError: ($) => $.evolve({ error: null }),
     SubmittedNewThread: ($) => {
@@ -210,13 +218,27 @@ export const NewThreadPanelNoDeps = Html.component({
       if (text === "" || !$.props.connected) {
         return $.model
       }
-      const modelValue = $.model.model.trim()
+      const provider = $.model.provider
+      const agentSettings = ($.props.agentsSettings ?? defaultSettings.agents)[provider]
+      const catalog = catalogForProvider($.props.providerCatalog, provider)
+      const visible = visibleModelsForProvider(catalog, agentSettings)
+      const effectiveModel = resolveNewThreadModel($.model.model, visible, catalog, agentSettings.defaultModel)
+      const effectiveEffort = resolveNewThreadEffort(
+        $.model.effort,
+        effectiveModel,
+        catalog,
+        agentSettings.defaultEffort,
+      )
+      const explicitEffort =
+        effectiveEffort.value !== "" && ($.model.effortTouched || agentSettings.defaultEffort !== null)
+          ? effectiveEffort.value
+          : null
       return $.evolve({ error: null }).run(
         StartThread.make({
-          provider: $.model.provider,
+          provider,
           cwd: $.props.cwd,
-          model: modelValue === "" ? null : modelValue,
-          permissionMode: $.model.permissionMode,
+          model: effectiveModel === "" ? null : effectiveModel,
+          effort: explicitEffort,
           initialMessage: text,
         }).pipe(
           Command.match({
@@ -231,9 +253,14 @@ export const NewThreadPanelNoDeps = Html.component({
     FailedStartThread: ($, { message }) => $.evolve({ error: message }),
   },
   view: (h, model) => {
-    const { cwd, title, connected } = h.props
+    const { cwd, title, connected, agentsSettings, providerCatalog, modelsLoading } = h.props
     const starting = h.isRunning(StartThread)
     const canSend = connected && model.draft.trim() !== "" && !starting
+    const agentSettings = (agentsSettings ?? defaultSettings.agents)[model.provider]
+    const catalog = catalogForProvider(providerCatalog, model.provider)
+    const visibleModels = visibleModelsForProvider(catalog, agentSettings)
+    const selectedModel = resolveNewThreadModel(model.model, visibleModels, catalog, agentSettings.defaultModel)
+    const effortSelect = resolveNewThreadEffort(model.effort, selectedModel, catalog, agentSettings.defaultEffort)
 
     return h.section.attrs(stylex.attrs(styles.panel)).children(
       h.header.attrs(stylex.attrs(styles.header)).children(
@@ -282,33 +309,40 @@ export const NewThreadPanelNoDeps = Html.component({
               ),
           ),
           h.div.attrs(stylex.attrs(styles.configField)).children(
-            h.label
-              .attr("for", "new-thread-permission-mode")
-              .attrs(stylex.attrs(styles.fieldLabel))
-              .children("Permission mode"),
+            h.label.attr("for", "new-thread-model").attrs(stylex.attrs(styles.fieldLabel)).children("Model"),
             h.select
-              .attr("id", "new-thread-permission-mode")
+              .attr("id", "new-thread-model")
               .attrs(stylex.attrs(sharedStyles.select))
-              .value(model.permissionMode)
-              .disabled(starting)
-              .on("change", ({ value }) =>
-                NewThreadPanelMessage.UpdatedPermissionMode({ permissionMode: parsePermissionMode(value) })
-              )
+              .value(selectedModel)
+              .disabled(starting || (modelsLoading === true && visibleModels.length === 0))
+              .on("change", ({ value }) => NewThreadPanelMessage.UpdatedModel({ value }))
               .children(
-                permissionModeOptionsFor(model.provider).map((opt) =>
-                  h.option.key(opt.value).attr("value", opt.value).children(opt.label)
-                ),
+                visibleModels.length === 0
+                  ? h.option.key("__default__").attr("value", "").children(
+                    modelsLoading === true ? "Loading models…" : "Default",
+                  )
+                  : visibleModels.map((opt) =>
+                    h.option.key(opt.id).attr("value", opt.id).children(opt.name)
+                  ),
               ),
           ),
-          h.div.attrs(stylex.attrs(styles.configField)).children(
-            h.label.attr("for", "new-thread-model").attrs(stylex.attrs(styles.fieldLabel)).children("Model (optional)"),
-            h.input
-              .attrs({ id: "new-thread-model", type: "text", placeholder: "default" })
-              .attrs(stylex.attrs(sharedStyles.input))
-              .value(model.model)
-              .disabled(starting)
-              .on("input", ({ value }) => NewThreadPanelMessage.UpdatedModel({ value })),
-          ),
+          effortSelect.options.length > 0 &&
+            h.div.attrs(stylex.attrs(styles.configField)).children(
+              h.label.attr("for", "new-thread-effort").attrs(stylex.attrs(styles.fieldLabel)).children("Effort"),
+              h.select
+                .attr("id", "new-thread-effort")
+                .attrs(stylex.attrs(sharedStyles.select))
+                .value(effortSelect.value)
+                .disabled(starting)
+                .on("change", ({ value }) => NewThreadPanelMessage.UpdatedEffort({ value }))
+                .children(
+                  agentSettings.defaultEffort === null && catalog?.defaultEffort == null &&
+                    h.option.key("__default__").attr("value", "").children("Default"),
+                  effortSelect.options.map((level) =>
+                    h.option.key(level).attr("value", level).children(effortLabel(level))
+                  ),
+                ),
+            ),
         ),
         h.textarea
           .attrs({
