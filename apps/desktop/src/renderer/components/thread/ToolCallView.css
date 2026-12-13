@@ -142,7 +142,6 @@
   }
 
   .tool-bash-command {
-    margin: 0;
     font-family: inherit;
     color: var(--color-text-primary);
     white-space: pre-wrap;
@@ -234,7 +233,6 @@
   }
 
   .tool-diff-code {
-    margin: 0;
     padding-block: 0;
     padding-inline: 8px;
     font-family: inherit;
@@ -297,7 +295,6 @@
   }
 
   .tool-prompt-pre {
-    margin: 0;
     font-family: inherit;
     font-size: 12px;
     line-height: 1.45;
@@ -309,7 +306,6 @@
   }
 
   .tool-todo-list {
-    margin: 0;
     padding-block: 6px;
     padding-inline: 10px;
     list-style: none;

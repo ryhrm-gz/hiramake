@@ -1,26 +1,84 @@
 @layer reset, tokens, vendor, shared, components;
 
 @layer reset {
-  :root {
-    color-scheme: dark;
-  }
-
   *,
   *::before,
   *::after {
     box-sizing: border-box;
   }
 
+  * {
+    margin: 0;
+  }
+
+  :root {
+    color-scheme: dark;
+    -webkit-text-size-adjust: none;
+    text-size-adjust: none;
+    interpolate-size: allow-keywords;
+  }
+
   html,
   body,
   #root {
-    margin: 0;
-    padding: 0;
-    height: 100%;
+    block-size: 100%;
+  }
+
+  body {
     background-color: var(--color-bg-app);
     color: var(--color-text-primary);
     font-family: var(--font-sans);
     font-size: 14px;
     line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  #root {
+    isolation: isolate;
+  }
+
+  img,
+  picture,
+  video,
+  canvas {
+    display: block;
+    max-inline-size: 100%;
+  }
+
+  input,
+  button,
+  textarea,
+  select {
+    font: inherit;
+    letter-spacing: inherit;
+    word-spacing: inherit;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  p {
+    overflow-wrap: break-word;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  [hidden]:where(:not([hidden="until-found"])) {
+    display: none !important;
   }
 }

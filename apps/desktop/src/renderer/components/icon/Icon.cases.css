@@ -10,14 +10,12 @@
   }
 
   .icon-cases-title {
-    margin: 0;
     font-size: 14px;
     font-weight: 600;
     color: var(--color-text-primary);
   }
 
   .icon-cases-subtitle {
-    margin: 0;
     font-size: 12px;
     color: var(--color-text-secondary);
   }
@@ -61,7 +59,6 @@
   }
 
   .icon-cases-section-heading {
-    margin: 0;
     font-size: 12px;
     font-weight: 600;
     color: var(--color-text-secondary);

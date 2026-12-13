@@ -22,7 +22,6 @@
   }
 
   .thread-title {
-    margin: 0;
     font-size: 15px;
     font-weight: 600;
   }
@@ -223,8 +222,6 @@
 
   .thread-error-notice {
     margin-top: 6px;
-    margin-inline: 0;
-    margin-bottom: 0;
     padding-block: 8px;
     padding-inline: 12px;
     border-radius: 6px;
@@ -308,7 +305,6 @@
     border-radius: 6px;
     padding-block: 8px;
     padding-inline: 10px;
-    margin: 0;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -360,7 +356,6 @@
   }
 
   .thread-question-option-input {
-    margin: 0;
     cursor: pointer;
     accent-color: var(--color-accent);
   }
@@ -405,7 +400,6 @@
   }
 
   .thread-panel-alert {
-    margin-top: 0;
     margin-inline: 20px;
     margin-bottom: 8px;
     padding-block: 8px;

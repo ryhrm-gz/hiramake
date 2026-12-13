@@ -22,7 +22,6 @@
   }
 
   .new-thread-title {
-    margin: 0;
     font-size: 15px;
     font-weight: 600;
   }
@@ -51,16 +50,12 @@
   }
 
   .new-thread-hero-heading {
-    margin-top: 0;
-    margin-inline: 0;
     margin-bottom: 8px;
     font-size: 18px;
     color: var(--color-text-primary);
   }
 
   .new-thread-hero-path {
-    margin-top: 0;
-    margin-inline: 0;
     margin-bottom: 8px;
     font-family: var(--font-mono);
     font-size: 12px;
@@ -70,14 +65,12 @@
   }
 
   .new-thread-hero-hint {
-    margin: 0;
     max-width: 420px;
     font-size: 13px;
     color: var(--color-text-muted);
   }
 
   .new-thread-panel-alert {
-    margin-top: 0;
     margin-inline: 20px;
     margin-bottom: 8px;
     padding-block: 8px;

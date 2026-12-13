@@ -7,7 +7,6 @@
     border-radius: 6px;
     padding-block: 7px;
     padding-inline: 10px;
-    font-family: inherit;
     font-size: 13px;
   }
 
@@ -24,7 +23,6 @@
     border-radius: 6px;
     padding-block: 7px;
     padding-inline: 10px;
-    font-family: inherit;
     font-size: 13px;
   }
 
@@ -49,7 +47,6 @@
     border: 1px solid var(--color-border);
     background-color: var(--color-bg-elevated);
     color: var(--color-text-primary);
-    font-family: inherit;
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
@@ -157,7 +154,6 @@
   }
 
   .code-block {
-    margin: 0;
     padding-block: 8px;
     padding-inline: 10px;
     background-color: var(--color-bg-input);

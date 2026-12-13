@@ -39,7 +39,14 @@ export function renderMarkdown<Msg>(h: Html.H<Msg>, text: string) {
           .class("md-list-item")
           .children(
             Option.isSome(checked)
-              ? [h.input.attr("type", "checkbox").disabled(true).checked(checked.value), ...blocks]
+              ? [
+                h.input
+                  .attr("type", "checkbox")
+                  .class("md-task-checkbox")
+                  .disabled(true)
+                  .checked(checked.value),
+                ...blocks,
+              ]
               : blocks,
           ),
       Blockquote: (h, _blockquote, blocks) => h.blockquote.class("md-blockquote").children(blocks),

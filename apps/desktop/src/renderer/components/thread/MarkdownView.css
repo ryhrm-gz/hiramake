@@ -66,6 +66,11 @@
     margin-top: 0;
   }
 
+  .md-task-checkbox {
+    margin-inline-end: 0.4em;
+    accent-color: var(--color-accent);
+  }
+
   .md-blockquote {
     margin-top: 0.6em;
     margin-bottom: 0.6em;

@@ -20,13 +20,11 @@
   }
 
   .palette-h1 {
-    margin: 0;
     font-size: 18px;
     font-weight: 600;
   }
 
   .palette-h2 {
-    margin: 0;
     margin-bottom: 12px;
     font-size: 12px;
     font-weight: 600;
@@ -36,7 +34,6 @@
   }
 
   .palette-h3 {
-    margin: 0;
     margin-bottom: 8px;
     font-size: 12px;
     font-weight: 600;
@@ -44,7 +41,6 @@
   }
 
   .palette-note {
-    margin: 0;
     color: var(--color-text-secondary);
   }
 
@@ -294,7 +290,6 @@
   }
 
   .palette-diff {
-    margin: 0;
     overflow: hidden;
     border-radius: 6px;
     border: 1px solid var(--color-border);
