@@ -12,6 +12,8 @@ import { Api, type AppEvent, type PermissionMode, type StoredEvent } from "@ade/
 import { EventStore } from "../src/EventStore"
 import { HttpLive } from "../src/Http"
 import { ProviderService } from "../src/ProviderService"
+import { AcpError } from "../src/providers/AcpClient"
+import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
 
 interface QuerySpyCall {
@@ -147,11 +149,16 @@ const openEvents = (url: string, headers: Record<string, string> = {}) =>
     (sse) => Effect.sync(sse.close),
   )
 
+const unusedAntigravityLayer = AntigravityAdapter.layerWith(() =>
+  Effect.fail(new AcpError({ message: "Antigravity transport not configured in Claude tests" }))
+)
+
 const makeTestLive = (queryFn: typeof query, dbPath = ":memory:") =>
   HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
     Layer.provide(
       ProviderService.layer.pipe(
         Layer.provideMerge(ClaudeAdapter.layerWith(queryFn)),
+        Layer.provideMerge(unusedAntigravityLayer),
         Layer.provideMerge(EventStore.layer(dbPath)),
       ),
     ),
