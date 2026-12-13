@@ -11,6 +11,7 @@ import { HttpApiClient } from "effect/http-api"
 import { Api, type AppEvent, type PermissionMode, type StoredEvent } from "@ade/protocol"
 import { EventStore } from "../src/EventStore"
 import { HttpLive } from "../src/Http"
+import { ProjectService } from "../src/ProjectService"
 import { ProviderService } from "../src/ProviderService"
 import { AcpError } from "../src/providers/AcpClient"
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
@@ -156,7 +157,7 @@ const unusedAntigravityLayer = AntigravityAdapter.layerWith(() =>
 const makeTestLive = (queryFn: typeof query, dbPath = ":memory:") =>
   HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
     Layer.provide(
-      ProviderService.layer.pipe(
+      Layer.mergeAll(ProviderService.layer, ProjectService.layer).pipe(
         Layer.provideMerge(ClaudeAdapter.layerWith(queryFn)),
         Layer.provideMerge(unusedAntigravityLayer),
         Layer.provideMerge(EventStore.layer(dbPath)),
@@ -662,4 +663,117 @@ test("forwards thinking deltas/blocks and subagent messages with parentToolUseId
   })
 
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery))))
+})
+
+test("projects endpoints manage normalized folders, SSE emission, thread-filtered SSE exclusion, and SQLite persistence", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ade-project-test-"))
+  const dbPath = join(dir, "state.sqlite")
+
+  try {
+    // Phase 1: add, idempotently re-add, validate errors, filter SSE, and remove
+    await Effect.gen(function*() {
+      const client = yield* HttpApiClient.make(Api)
+      const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+      const globalSse = yield* openEvents(`${base}/events`)
+
+      const invalidAdd = yield* Effect.flip(client.addProject({ payload: { cwd: "   " } }))
+      expect(invalidAdd._tag).toBe("InvalidProjectPath")
+
+      const added1 = yield* client.addProject({ payload: { cwd: "/tmp/proj-a/" } })
+      expect(added1).toEqual({ cwd: "/tmp/proj-a", seq: 1 })
+      const addedEv = yield* Effect.promise(() => globalSse.waitFor((e) => e._tag === "ProjectAdded"))
+      expect(addedEv).toEqual({ _tag: "ProjectAdded", cwd: "/tmp/proj-a" })
+
+      // Idempotent add returns existing seq and does not append a duplicate event
+      const addedDup = yield* client.addProject({ payload: { cwd: "/tmp/proj-a" } })
+      expect(addedDup).toEqual({ cwd: "/tmp/proj-a", seq: 1 })
+
+      // Thread-filtered SSE excludes ProjectAdded/ProjectRemoved
+      const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp/proj-b/" } })
+      const threadSse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+      yield* Effect.promise(() => threadSse.waitFor((e) => e._tag === "ThreadStarted"))
+
+      const projC = yield* client.addProject({ payload: { cwd: "/tmp/proj-c" } })
+      expect(projC.cwd).toBe("/tmp/proj-c")
+      yield* Effect.promise(() =>
+        globalSse.waitFor((e) => e._tag === "ProjectAdded" && e.cwd === "/tmp/proj-c")
+      )
+
+      // Legacy/API-created thread cwd (/tmp/proj-b) is also recognized as a project and can be removed
+      yield* client.removeProject({ query: { cwd: "/tmp/proj-b" } })
+      yield* Effect.promise(() =>
+        globalSse.waitFor((e) => e._tag === "ProjectRemoved" && e.cwd === "/tmp/proj-b")
+      )
+
+      // Missing / invalid remove errors
+      const missingRemove = yield* Effect.flip(client.removeProject({ query: { cwd: "/tmp/proj-b" } }))
+      expect(missingRemove._tag).toBe("ProjectNotFound")
+      const invalidRemove = yield* Effect.flip(client.removeProject({ query: { cwd: "  " } }))
+      expect(invalidRemove._tag).toBe("InvalidProjectPath")
+
+      // Thread-filtered SSE saw only ThreadStarted, never ProjectAdded/ProjectRemoved
+      expect(threadSse.events.map((s) => s.event._tag)).toEqual(["ThreadStarted"])
+      expect(globalSse.events.filter((s) => s.event._tag === "ProjectAdded")).toHaveLength(2)
+    }).pipe(Effect.scoped, Effect.provide(makeTestLive(fakeQuery, dbPath)), Effect.runPromise)
+
+    // Phase 2: restart against same SQLite file and verify persisted projects
+    await Effect.gen(function*() {
+      const client = yield* HttpApiClient.make(Api)
+
+      // proj-a survived restart with its original seq=1
+      const persisted = yield* client.addProject({ payload: { cwd: "/tmp/proj-a" } })
+      expect(persisted).toEqual({ cwd: "/tmp/proj-a", seq: 1 })
+
+      // proj-b was removed before restart so removing it again fails with 404
+      const removedBeforeRestart = yield* Effect.flip(client.removeProject({ query: { cwd: "/tmp/proj-b" } }))
+      expect(removedBeforeRestart._tag).toBe("ProjectNotFound")
+
+      // proj-c survived restart and can now be removed
+      yield* client.removeProject({ query: { cwd: "/tmp/proj-c" } })
+    }).pipe(Effect.scoped, Effect.provide(makeTestLive(fakeQuery, dbPath)), Effect.runPromise)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("startThread with initialMessage atomically emits ThreadStarted + TurnStarted and runs the first turn", async () => {
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+
+    const { threadId } = yield* client.startThread({
+      payload: {
+        provider: "claude",
+        cwd: "/tmp/init-msg/",
+        initialMessage: "hello first turn",
+      },
+    })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+
+    const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"))
+    if (approval._tag !== "ApprovalRequested") throw new Error("unreachable")
+    yield* client.respondToApproval({
+      params: { threadId, requestId: approval.requestId },
+      payload: { decision: "allow" },
+    })
+
+    const done = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"))
+    expect(done._tag === "TurnCompleted" && done.status).toBe("completed")
+
+    const started = sse.events.find((s) => s.event._tag === "ThreadStarted")?.event
+    expect(started).toEqual({
+      _tag: "ThreadStarted",
+      threadId,
+      provider: "claude",
+      cwd: "/tmp/init-msg",
+    })
+    const turnStarted = sse.events.find((s) => s.event._tag === "TurnStarted")?.event
+    expect(turnStarted).toMatchObject({
+      _tag: "TurnStarted",
+      threadId,
+      text: "hello first turn",
+    })
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(fakeQuery))))
 })

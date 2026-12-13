@@ -8,6 +8,7 @@ import { HttpApiClient } from "effect/http-api"
 import { Api, type AppEvent, type StoredEvent } from "@ade/protocol"
 import { EventStore } from "../src/EventStore"
 import { HttpLive } from "../src/Http"
+import { ProjectService } from "../src/ProjectService"
 import { ProviderService } from "../src/ProviderService"
 import { AcpError, type AcpTransport, type AcpTransportFactory } from "../src/providers/AcpClient"
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
@@ -331,7 +332,7 @@ const openEvents = (url: string) =>
 const makeTestLive = (factory: AcpTransportFactory) =>
   HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
     Layer.provide(
-      ProviderService.layer.pipe(
+      Layer.mergeAll(ProviderService.layer, ProjectService.layer).pipe(
         Layer.provideMerge(ClaudeAdapter.layerWith(makeFakeClaudeQuery())),
         Layer.provideMerge(AntigravityAdapter.layerWith(factory)),
         Layer.provideMerge(EventStore.layer(":memory:")),
