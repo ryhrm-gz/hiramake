@@ -1,0 +1,157 @@
+import { Effect, Schema } from "effect"
+import { Command } from "effect/ui"
+import { Decision } from "@ade/protocol"
+import { AdeClient } from "./AdeClient"
+import { DesktopBridge } from "./DesktopBridge"
+
+export class CommandError extends Schema.TaggedError<CommandError>()("CommandError", {
+  message: Schema.String,
+}) {}
+
+const hasTag = (err: unknown): err is { readonly _tag: string } =>
+  typeof err === "object" && err !== null && "_tag" in err && typeof err._tag === "string"
+
+export const formatApiError = (err: unknown): string => {
+  if (hasTag(err)) {
+    switch (err._tag) {
+      case "ThreadNotFound":
+        return `Thread not found (${"threadId" in err ? String(err.threadId) : ""})`
+      case "TurnInProgress":
+        return "A turn is already running in this thread"
+      case "ApprovalNotFound":
+        return "Approval request is no longer pending"
+      case "ProviderUnavailable":
+        return `Provider unavailable: ${"provider" in err ? String(err.provider) : ""}`
+    }
+  }
+  if (err instanceof Error && err.message) return err.message
+  if (typeof err === "object" && err !== null && "message" in err && typeof err.message === "string") {
+    return err.message
+  }
+  return String(err)
+}
+
+export class PickDirectory extends Command.Service<PickDirectory>()("ade/desktop/PickDirectory", {
+  success: Schema.NullOr(Schema.String),
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const bridge = yield* DesktopBridge
+      return () => bridge.pickDirectory
+    }),
+  )
+}
+
+export class StartThread extends Command.Service<StartThread>()("ade/desktop/StartThread", {
+  args: {
+    cwd: Schema.String,
+    model: Schema.NullOr(Schema.String),
+  },
+  success: Schema.Struct({ threadId: Schema.String }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ cwd, model }) =>
+        client.startThread({
+          payload: {
+            provider: "claude",
+            cwd,
+            ...(model !== null && model !== "" ? { model } : {}),
+          },
+        }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+export class SendTurn extends Command.Service<SendTurn>()("ade/desktop/SendTurn", {
+  args: {
+    threadId: Schema.String,
+    text: Schema.String,
+  },
+  success: Schema.Struct({ turnId: Schema.String }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ threadId, text }) =>
+        client.sendTurn({
+          params: { threadId },
+          payload: { text },
+        }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+export class InterruptThread extends Command.Service<InterruptThread>()("ade/desktop/InterruptThread", {
+  args: {
+    threadId: Schema.String,
+  },
+  success: Schema.Struct({ threadId: Schema.String }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ threadId }) =>
+        client.interrupt({ params: { threadId } }).pipe(
+          Effect.as({ threadId }),
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+export class RespondToApproval extends Command.Service<RespondToApproval>()("ade/desktop/RespondToApproval", {
+  args: {
+    threadId: Schema.String,
+    requestId: Schema.String,
+    decision: Decision,
+    message: Schema.NullOr(Schema.String),
+  },
+  mode: "concurrent",
+  success: Schema.Struct({ requestId: Schema.String }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ threadId, requestId, decision, message }) =>
+        client.respondToApproval({
+          params: { threadId, requestId },
+          payload: {
+            decision,
+            ...(message !== null && message !== "" ? { message } : {}),
+          },
+        }).pipe(
+          Effect.as({ requestId }),
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+export class StopThread extends Command.Service<StopThread>()("ade/desktop/StopThread", {
+  args: {
+    threadId: Schema.String,
+  },
+  success: Schema.Struct({ threadId: Schema.String }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ threadId }) =>
+        client.stopThread({ params: { threadId } }).pipe(
+          Effect.as({ threadId }),
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}

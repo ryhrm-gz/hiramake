@@ -2,10 +2,24 @@ import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { BrowserHost } from "effect/ui/html"
 import { App } from "./App"
+import { DesktopBridge } from "./DesktopBridge"
+import "./styles.css"
 
-// The entry provides only platform Layers; App provides its own domain Layers.
-BrowserHost.mount(App, {}, document.getElementById("root")!).pipe(
-  Layer.provide(FetchHttpClient.layer),
-  Layer.launch,
-  Effect.runFork,
-)
+const start = Effect.gen(function*() {
+  const config = typeof window !== "undefined" && window.ade
+    ? yield* Effect.promise(() => window.ade.getConfig())
+    : { serverUrl: "http://127.0.0.1:4100", defaultCwd: "/" }
+
+  const PlatformLive = Layer.mergeAll(
+    FetchHttpClient.layer,
+    DesktopBridge.layer(config),
+  )
+
+  yield* BrowserHost.mount(
+    App,
+    { initialCwd: config.defaultCwd },
+    document.getElementById("root")!,
+  ).pipe(Layer.provide(PlatformLive), Layer.launch)
+})
+
+Effect.runFork(start)
