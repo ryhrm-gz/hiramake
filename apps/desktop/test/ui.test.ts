@@ -27,7 +27,7 @@ import {
 } from "../src/renderer/Commands"
 import { DesktopBridge } from "../src/renderer/DesktopBridge"
 import { GitDiffPanelNoDeps } from "../src/renderer/GitDiffPanel"
-import { RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/GitQueries"
+import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/GitQueries"
 import { LiveWorkspace } from "../src/renderer/LiveWorkspace"
 import { NewThreadPanel, NewThreadPanelEvents, NewThreadPanelNoDeps } from "../src/renderer/NewThreadPanel"
 import { SettingsPanel, SettingsPanelEvents, SettingsPanelNoDeps } from "../src/renderer/SettingsPanel"
@@ -99,19 +99,24 @@ const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
   ...overrides,
 })
 
-const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitStatus => ({
-  path,
-  branch: "main",
-  headOid: "0123456789abcdef0123456789abcdef01234567",
-  detached: false,
-  upstream: null,
-  ahead: 0,
-  behind: 0,
-  baseBranch: null,
-  commitsAheadOfBase: 0,
-  files: [],
-  ...overrides,
-})
+const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitStatus => {
+  const files = overrides.files ?? []
+  return {
+    path,
+    branch: "main",
+    headOid: "0123456789abcdef0123456789abcdef01234567",
+    detached: false,
+    upstream: null,
+    ahead: 0,
+    behind: 0,
+    baseBranch: null,
+    commitsAheadOfBase: 0,
+    files,
+    totalFiles: overrides.totalFiles ?? files.length,
+    filesTruncated: overrides.filesTruncated ?? false,
+    ...overrides,
+  }
+}
 
 const unusedGitLayers = Layer.mergeAll(
   WorktreeGitStatus.toLayer(({ path }) => Effect.succeed(makeGitStatus(path))),
@@ -119,6 +124,7 @@ const unusedGitLayers = Layer.mergeAll(
     Effect.succeed({ path, file, scope, patch: "", binary: false, truncated: false })
   ),
   RefreshWorktreeGit.toLayer(() => Effect.void),
+  RefreshAllWorktreeGit.toLayer(() => Effect.void),
   OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
   OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
   CopyText.toLayer(({ text }) => Effect.succeed({ text })),
@@ -1133,6 +1139,15 @@ test("WorktreeGitBadgeNoDeps renders clean vs dirty change count and upstream ah
       .expect(Locator.testId("tab-git-changes-badge")).toBeAbsent()
       .loaded("status", dirty)
       .expect(Locator.testId("tab-git-changes-badge")).toHaveText("2")
+      .loaded(
+        "status",
+        makeGitStatus("/Users/me/ade", {
+          files: dirty.files,
+          totalFiles: 750,
+          filesTruncated: true,
+        }),
+      )
+      .expect(Locator.testId("tab-git-changes-badge")).toHaveText("750")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -1294,6 +1309,21 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, parsed diffs, binary/
       .expect(HtmlLocator.role("button", { name: /staged\.ts/ })).toBeAbsent()
       .type(filterBox, "nonexistent")
       .expect(Locator.text("No matching files")).toExist()
+
+    // Truncated file list banner shows true total count
+    s.loaded(
+      "status",
+      makeGitStatus(wtPath, {
+        files: dirty.files,
+        totalFiles: 750,
+        filesTruncated: true,
+      }),
+    )
+      .expect(
+        Locator.text("Showing first 3 of 750 changed files. Check .gitignore or open the worktree in an editor."),
+      )
+      .toExist()
+      .expect(Locator.text("750 files")).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -1357,6 +1387,11 @@ test("App opens, refocuses, and closes the Diff tab and triggers external editor
     s.click(HtmlLocator.role("button", { name: "Close tab Changes" }))
       .expect(HtmlLocator.role("tab", { name: /Changes/ })).toBeAbsent()
       .expectBound({ newThreads: [`auto:${wtPath}`] })
+
+    // Window focus refreshes watched git queries
+    s.fireWindow("focus")
+      .expectExact(RefreshAllWorktreeGit)
+      .resolve(RefreshAllWorktreeGit, Component.noop)
     expect(DIFF_TAB_KEY).toBe("diff")
   }).pipe(Effect.scoped, Effect.runSync)
 })
@@ -1412,6 +1447,7 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
         WorktreeGitStatus.layer.pipe(Layer.provide(AdeClient.layer)),
         WorktreeGitDiff.layer.pipe(Layer.provide(AdeClient.layer)),
         RefreshWorktreeGit.layer,
+        RefreshAllWorktreeGit.layer,
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
         CreateWorktree.toLayer(() => Effect.die("unused")),
