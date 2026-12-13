@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { ProviderKind, type StoredEvent } from "@ade/protocol"
+import { PermissionMode, ProviderKind, type StoredEvent } from "@ade/protocol"
 
 export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   id: Schema.String,
@@ -9,11 +9,22 @@ export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
 })
 export type UserMessageItem = typeof UserMessageItem.Type
 
+export const ThinkingItem = Schema.TaggedStruct("Thinking", {
+  id: Schema.String,
+  turnId: Schema.String,
+  text: Schema.String,
+  streaming: Schema.Boolean,
+  parentToolUseId: Schema.NullOr(Schema.String),
+  at: Schema.String,
+})
+export type ThinkingItem = typeof ThinkingItem.Type
+
 export const AssistantMessageItem = Schema.TaggedStruct("AssistantMessage", {
   id: Schema.String,
   turnId: Schema.String,
   text: Schema.String,
   streaming: Schema.Boolean,
+  parentToolUseId: Schema.NullOr(Schema.String),
   at: Schema.String,
 })
 export type AssistantMessageItem = typeof AssistantMessageItem.Type
@@ -26,6 +37,7 @@ export const ToolCallItem = Schema.TaggedStruct("ToolCall", {
   inputJson: Schema.String,
   status: Schema.Literals(["running", "completed", "error"]),
   output: Schema.NullOr(Schema.String),
+  parentToolUseId: Schema.NullOr(Schema.String),
   at: Schema.String,
 })
 export type ToolCallItem = typeof ToolCallItem.Type
@@ -50,6 +62,7 @@ export type ErrorNoticeItem = typeof ErrorNoticeItem.Type
 
 export const TimelineItem = Schema.Union([
   UserMessageItem,
+  ThinkingItem,
   AssistantMessageItem,
   ToolCallItem,
   TurnSummaryItem,
@@ -74,6 +87,7 @@ export const ThreadState = Schema.Struct({
   provider: ProviderKind,
   cwd: Schema.String,
   model: Schema.NullOr(Schema.String),
+  permissionMode: PermissionMode,
   providerSessionId: Schema.NullOr(Schema.String),
   status: ThreadStatus,
   activeTurnId: Schema.NullOr(Schema.String),
@@ -116,10 +130,47 @@ export const basenameOf = (cwd: string): string => {
 export const orderedThreads = (workspace: WorkspaceState): ReadonlyArray<ThreadState> =>
   Array.from(workspace.threads.values()).sort((a, b) => b.createdSeq - a.createdSeq)
 
-const closeStreamingItems = (items: ReadonlyArray<TimelineItem>): ReadonlyArray<TimelineItem> => {
+export const permissionModeOptions: ReadonlyArray<{ readonly value: PermissionMode; readonly label: string }> = [
+  { value: "default", label: "default — Ask before tools" },
+  { value: "acceptEdits", label: "acceptEdits — Auto-accept edits" },
+  { value: "auto", label: "auto — Model classifier" },
+  { value: "plan", label: "plan — Plan only" },
+  { value: "dontAsk", label: "dontAsk — Deny unapproved" },
+  { value: "bypassPermissions", label: "bypassPermissions — Bypass all" },
+]
+
+export const parsePermissionMode = (value: string): PermissionMode => {
+  switch (value) {
+    case "acceptEdits":
+    case "bypassPermissions":
+    case "plan":
+    case "dontAsk":
+    case "auto":
+      return value
+    default:
+      return "default"
+  }
+}
+
+const closeStreamingItems = (
+  items: ReadonlyArray<TimelineItem>,
+  scope?: {
+    readonly turnId: string
+    readonly parentToolUseId: string | null
+    readonly tag?: "AssistantMessage" | "Thinking"
+  },
+): ReadonlyArray<TimelineItem> => {
   let changed = false
   const next = items.map((item) => {
-    if (item._tag === "AssistantMessage" && item.streaming) {
+    if ((item._tag === "AssistantMessage" || item._tag === "Thinking") && item.streaming) {
+      if (
+        scope &&
+        (item.turnId !== scope.turnId ||
+          item.parentToolUseId !== scope.parentToolUseId ||
+          (scope.tag !== undefined && item._tag !== scope.tag))
+      ) {
+        return item
+      }
       changed = true
       return { ...item, streaming: false }
     }
@@ -151,7 +202,15 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
       return {
         ...thread,
         model: event.model,
+        permissionMode: event.permissionMode ?? thread.permissionMode,
         providerSessionId: event.providerSessionId,
+        updatedAt: at,
+        lastSeq: seq,
+      }
+    case "PermissionModeChanged":
+      return {
+        ...thread,
+        permissionMode: event.permissionMode,
         updatedAt: at,
         lastSeq: seq,
       }
@@ -167,10 +226,17 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
           { _tag: "UserMessage", id: `seq-${seq}`, turnId: event.turnId, text: event.text, at },
         ],
       }
-    case "MessageDelta": {
+    case "ThinkingDelta": {
+      const parentId = event.parentToolUseId ?? null
       const lastIndex = thread.items.length - 1
       const last = lastIndex >= 0 ? thread.items[lastIndex] : undefined
-      if (last && last._tag === "AssistantMessage" && last.turnId === event.turnId && last.streaming) {
+      if (
+        last &&
+        last._tag === "Thinking" &&
+        last.turnId === event.turnId &&
+        last.parentToolUseId === parentId &&
+        last.streaming
+      ) {
         return {
           ...thread,
           updatedAt: at,
@@ -189,32 +255,121 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         items: [
           ...thread.items,
           {
+            _tag: "Thinking",
+            id: `seq-${seq}`,
+            turnId: event.turnId,
+            text: event.text,
+            streaming: true,
+            parentToolUseId: parentId,
+            at,
+          },
+        ],
+      }
+    }
+    case "ThinkingCompleted": {
+      const parentId = event.parentToolUseId ?? null
+      const idx = findLastIndex(
+        thread.items,
+        (item) =>
+          item._tag === "Thinking" &&
+          item.turnId === event.turnId &&
+          item.parentToolUseId === parentId &&
+          item.streaming,
+      )
+      const existing = idx >= 0 ? thread.items[idx] : undefined
+      const nextItems = existing && existing._tag === "Thinking"
+        ? replaceAt(thread.items, idx, { ...existing, text: event.text, streaming: false, at })
+        : [
+          ...thread.items,
+          {
+            _tag: "Thinking" as const,
+            id: `seq-${seq}`,
+            turnId: event.turnId,
+            text: event.text,
+            streaming: false,
+            parentToolUseId: parentId,
+            at,
+          },
+        ]
+      return {
+        ...thread,
+        updatedAt: at,
+        lastSeq: seq,
+        items: nextItems,
+      }
+    }
+    case "MessageDelta": {
+      const parentId = event.parentToolUseId ?? null
+      const items = closeStreamingItems(thread.items, {
+        turnId: event.turnId,
+        parentToolUseId: parentId,
+        tag: "Thinking",
+      })
+      const lastIndex = items.length - 1
+      const last = lastIndex >= 0 ? items[lastIndex] : undefined
+      if (
+        last &&
+        last._tag === "AssistantMessage" &&
+        last.turnId === event.turnId &&
+        last.parentToolUseId === parentId &&
+        last.streaming
+      ) {
+        return {
+          ...thread,
+          updatedAt: at,
+          lastSeq: seq,
+          items: replaceAt(items, lastIndex, {
+            ...last,
+            text: last.text + event.text,
+            at,
+          }),
+        }
+      }
+      return {
+        ...thread,
+        updatedAt: at,
+        lastSeq: seq,
+        items: [
+          ...items,
+          {
             _tag: "AssistantMessage",
             id: `seq-${seq}`,
             turnId: event.turnId,
             text: event.text,
             streaming: true,
+            parentToolUseId: parentId,
             at,
           },
         ],
       }
     }
     case "MessageCompleted": {
+      const parentId = event.parentToolUseId ?? null
+      const items = closeStreamingItems(thread.items, {
+        turnId: event.turnId,
+        parentToolUseId: parentId,
+        tag: "Thinking",
+      })
       const idx = findLastIndex(
-        thread.items,
-        (item) => item._tag === "AssistantMessage" && item.turnId === event.turnId && item.streaming,
+        items,
+        (item) =>
+          item._tag === "AssistantMessage" &&
+          item.turnId === event.turnId &&
+          item.parentToolUseId === parentId &&
+          item.streaming,
       )
-      const existing = idx >= 0 ? thread.items[idx] : undefined
+      const existing = idx >= 0 ? items[idx] : undefined
       const nextItems = existing && existing._tag === "AssistantMessage"
-        ? replaceAt(thread.items, idx, { ...existing, text: event.text, streaming: false, at })
+        ? replaceAt(items, idx, { ...existing, text: event.text, streaming: false, at })
         : [
-          ...thread.items,
+          ...items,
           {
             _tag: "AssistantMessage" as const,
             id: `seq-${seq}`,
             turnId: event.turnId,
             text: event.text,
             streaming: false,
+            parentToolUseId: parentId,
             at,
           },
         ]
@@ -226,7 +381,8 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
       }
     }
     case "ToolStarted": {
-      const items = closeStreamingItems(thread.items)
+      const parentId = event.parentToolUseId ?? null
+      const items = closeStreamingItems(thread.items, { turnId: event.turnId, parentToolUseId: parentId })
       return {
         ...thread,
         updatedAt: at,
@@ -242,12 +398,14 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
             inputJson: formatJson(event.input),
             status: "running",
             output: null,
+            parentToolUseId: parentId,
             at,
           },
         ],
       }
     }
     case "ToolCompleted": {
+      const parentId = event.parentToolUseId ?? null
       const idx = findLastIndex(
         thread.items,
         (item) => item._tag === "ToolCall" && item.toolUseId === event.toolUseId,
@@ -267,6 +425,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
             inputJson: "{}",
             status,
             output: event.output,
+            parentToolUseId: parentId,
             at,
           },
         ]
@@ -372,6 +531,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       provider: event.provider,
       cwd: event.cwd,
       model: event.model ?? null,
+      permissionMode: event.permissionMode ?? "default",
       providerSessionId: null,
       status: "idle",
       activeTurnId: null,

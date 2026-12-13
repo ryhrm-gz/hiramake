@@ -1,6 +1,6 @@
 import { join, normalize, sep } from "node:path"
 import { pathToFileURL } from "node:url"
-import { app, BrowserWindow, dialog, ipcMain, net, protocol } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from "electron"
 import type { AdeConfig } from "../preload/api"
 
 const SCHEME = "ryhrm-gz-ade"
@@ -20,6 +20,12 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
     },
+  })
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith("https:") || url.startsWith("http:")) {
+      void shell.openExternal(url)
+    }
+    return { action: "deny" }
   })
   // ADE_RENDERER_URL is set by the Rsbuild dev plugin; otherwise load the built files.
   void win.loadURL(process.env.ADE_RENDERER_URL ?? `${SCHEME}://app/`)

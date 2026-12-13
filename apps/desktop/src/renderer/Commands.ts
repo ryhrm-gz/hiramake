@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
-import { Decision } from "@ade/protocol"
+import { Decision, PermissionMode } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { DesktopBridge } from "./DesktopBridge"
 
@@ -48,6 +48,7 @@ export class StartThread extends Command.Service<StartThread>()("ade/desktop/Sta
   args: {
     cwd: Schema.String,
     model: Schema.NullOr(Schema.String),
+    permissionMode: PermissionMode,
   },
   success: Schema.Struct({ threadId: Schema.String }),
   error: CommandError,
@@ -55,12 +56,13 @@ export class StartThread extends Command.Service<StartThread>()("ade/desktop/Sta
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
       const client = yield* AdeClient
-      return ({ cwd, model }) =>
+      return ({ cwd, model, permissionMode }) =>
         client.startThread({
           payload: {
             provider: "claude",
             cwd,
             ...(model !== null && model !== "" ? { model } : {}),
+            permissionMode,
           },
         }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
@@ -171,6 +173,29 @@ export class ResumeThread extends Command.Service<ResumeThread>()("ade/desktop/R
       return ({ threadId }) =>
         client.resumeThread({ params: { threadId } }).pipe(
           Effect.as({ threadId }),
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+export class SetPermissionMode extends Command.Service<SetPermissionMode>()("ade/desktop/SetPermissionMode", {
+  args: {
+    threadId: Schema.String,
+    permissionMode: PermissionMode,
+  },
+  success: Schema.Struct({ permissionMode: PermissionMode }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ threadId, permissionMode }) =>
+        client.setPermissionMode({
+          params: { threadId },
+          payload: { permissionMode },
+        }).pipe(
+          Effect.as({ permissionMode }),
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
         )
     }),

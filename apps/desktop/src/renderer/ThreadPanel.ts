@@ -1,10 +1,24 @@
 import { Layer, Schema } from "effect"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
-import { Decision } from "@ade/protocol"
+import { Decision, PermissionMode } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
-import { InterruptThread, RespondToApproval, ResumeThread, SendTurn, StopThread } from "./Commands"
-import { basenameOf, ThreadState, type TimelineItem } from "./WorkspaceState"
+import {
+  InterruptThread,
+  RespondToApproval,
+  ResumeThread,
+  SendTurn,
+  SetPermissionMode,
+  StopThread,
+} from "./Commands"
+import { renderMarkdown } from "./MarkdownView"
+import {
+  basenameOf,
+  parsePermissionMode,
+  permissionModeOptions,
+  ThreadState,
+  type TimelineItem,
+} from "./WorkspaceState"
 
 export const ThreadPanelMessage = UiSchema.TaggedEnum({
   UpdatedDraft: { value: Schema.String },
@@ -24,6 +38,9 @@ export const ThreadPanelMessage = UiSchema.TaggedEnum({
   ClickedResumeThread: {},
   SucceededResumeThread: {},
   FailedResumeThread: { message: Schema.String },
+  ChangedPermissionMode: { permissionMode: PermissionMode },
+  SucceededSetPermissionMode: {},
+  FailedSetPermissionMode: { message: Schema.String },
   DismissedError: {},
   AppendedTimeline: {},
 })
@@ -45,32 +62,54 @@ const renderTimelineItem = (h: Html.H<typeof ThreadPanelMessage.Type>, item: Tim
         h.header.class("msg-header").children(h.span.class("msg-role").children("You")),
         h.div.class("msg-body").children(item.text),
       )
-    case "AssistantMessage":
-      return h.article.key(item.id).class("timeline-item", "msg-assistant").children(
-        h.header.class("msg-header").children(
-          h.span.class("msg-role").children("Claude"),
+    case "Thinking": {
+      const isSubagent = item.parentToolUseId !== null
+      return h.details.key(item.id).class("timeline-item", "thinking-card", isSubagent && "is-subagent").children(
+        h.summary.class("thinking-summary").children(
+          h.span.class("thinking-title").children(isSubagent ? "Subagent thinking" : "Thinking"),
           item.streaming && h.span.class("badge", "badge-running").children("streaming"),
         ),
-        h.div.class("msg-body").children(item.text || (item.streaming ? "…" : "")),
+        h.div.class("thinking-body").children(item.text || "…"),
       )
-    case "ToolCall":
-      return h.details.key(item.id).class("timeline-item", "tool-card", `tool-${item.status}`).children(
-        h.summary.class("tool-summary").children(
-          h.span.class("tool-name").children(item.name),
-          h.span.class("badge", `badge-${item.status}`).children(
-            item.status === "completed" ? "done" : item.status,
-          ),
+    }
+    case "AssistantMessage": {
+      const isSubagent = item.parentToolUseId !== null
+      return h.article.key(item.id).class("timeline-item", "msg-assistant", isSubagent && "is-subagent").children(
+        h.header.class("msg-header").children(
+          h.span.class("msg-role").children(isSubagent ? "Subagent" : "Claude"),
+          item.streaming && h.span.class("badge", "badge-running").children("streaming"),
         ),
-        h.div.class("tool-body").children(
-          h.div.class("tool-section-label").children("Input"),
-          h.pre.class("code-block").children(h.code(item.inputJson)),
-          item.output !== null &&
-            h.div.class("tool-output-wrap").children(
-              h.div.class("tool-section-label").children(item.status === "error" ? "Error output" : "Output"),
-              h.pre.class("code-block").children(h.code(item.output)),
+        item.text !== ""
+          ? renderMarkdown(h, item.text)
+          : h.div.class("msg-body").children(item.streaming ? "…" : ""),
+      )
+    }
+    case "ToolCall": {
+      const isSubagent = item.parentToolUseId !== null
+      return h.details
+        .key(item.id)
+        .class("timeline-item", "tool-card", `tool-${item.status}`, isSubagent && "is-subagent")
+        .children(
+          h.summary.class("tool-summary").children(
+            h.span.class("tool-summary-left").children(
+              isSubagent && h.span.class("badge", "badge-subagent").children("subagent"),
+              h.span.class("tool-name").children(item.name),
             ),
-        ),
-      )
+            h.span.class("badge", `badge-${item.status}`).children(
+              item.status === "completed" ? "done" : item.status,
+            ),
+          ),
+          h.div.class("tool-body").children(
+            h.div.class("tool-section-label").children("Input"),
+            h.pre.class("code-block").children(h.code(item.inputJson)),
+            item.output !== null &&
+              h.div.class("tool-output-wrap").children(
+                h.div.class("tool-section-label").children(item.status === "error" ? "Error output" : "Output"),
+                h.pre.class("code-block").children(h.code(item.output)),
+              ),
+          ),
+        )
+    }
     case "TurnSummary": {
       const parts: Array<string> = [item.status]
       if (item.durationMs !== null) parts.push(`${(item.durationMs / 1000).toFixed(1)}s`)
@@ -202,6 +241,22 @@ export const ThreadPanelNoDeps = Html.component({
     },
     SucceededResumeThread: ($) => $.model,
     FailedResumeThread: ($, { message }) => $.evolve({ error: message }),
+    ChangedPermissionMode: ($, { permissionMode }) => {
+      if ($.props.thread.status === "stopped" || !$.props.connected) return $.model
+      return $.evolve({ error: null }).run(
+        SetPermissionMode.make({
+          threadId: $.props.thread.threadId,
+          permissionMode,
+        }).pipe(
+          Command.match({
+            onSuccess: () => ThreadPanelMessage.SucceededSetPermissionMode(),
+            onFailure: (err) => ThreadPanelMessage.FailedSetPermissionMode({ message: err.message }),
+          }),
+        ),
+      )
+    },
+    SucceededSetPermissionMode: ($) => $.model,
+    FailedSetPermissionMode: ($, { message }) => $.evolve({ error: message }),
     DismissedError: ($) => $.evolve({ error: null }),
     AppendedTimeline: ($) =>
       $.run(Command.asNoop(HtmlCommand.ScrollIntoView.make({ ref: TimelineEnd, options: { block: "end" } }))),
@@ -212,6 +267,7 @@ export const ThreadPanelNoDeps = Html.component({
     const interrupting = h.isRunning(InterruptThread)
     const stopping = h.isRunning(StopThread)
     const resuming = h.isRunning(ResumeThread)
+    const changingMode = h.isRunning(SetPermissionMode)
     const canSend = connected && thread.status === "idle" && model.draft.trim() !== "" && !sending
 
     return h.section.class("thread-panel").children(
@@ -227,6 +283,19 @@ export const ThreadPanelNoDeps = Html.component({
           ),
         ),
         h.div.class("thread-header-actions").children(
+          h.select
+            .attr("aria-label", "Permission mode")
+            .class("select", "thread-mode-select")
+            .value(thread.permissionMode)
+            .disabled(!connected || thread.status === "stopped" || changingMode)
+            .on("change", ({ value }) =>
+              ThreadPanelMessage.ChangedPermissionMode({ permissionMode: parsePermissionMode(value) })
+            )
+            .children(
+              permissionModeOptions.map((opt) =>
+                h.option.key(opt.value).attr("value", opt.value).children(opt.label)
+              ),
+            ),
           h.span.class("badge", `badge-${thread.status}`).children(thread.status),
           thread.status === "stopped"
             ? h.button
@@ -356,6 +425,7 @@ export const ThreadPanel = ThreadPanelNoDeps.pipe(
       RespondToApproval.layer,
       StopThread.layer,
       ResumeThread.layer,
+      SetPermissionMode.layer,
     ).pipe(Layer.provide(AdeClient.layer)),
   ),
 )

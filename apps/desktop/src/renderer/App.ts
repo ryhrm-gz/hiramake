@@ -2,16 +2,24 @@ import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { PermissionMode } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { AdeEvents } from "./AdeEvents"
 import { PickDirectory, StartThread } from "./Commands"
 import { LiveWorkspace } from "./LiveWorkspace"
 import { ThreadPanel } from "./ThreadPanel"
-import { basenameOf, orderedThreads } from "./WorkspaceState"
+import {
+  basenameOf,
+  orderedThreads,
+  parsePermissionMode,
+  permissionModeOptions,
+  type WorkspaceState,
+} from "./WorkspaceState"
 
 export const AppMessage = UiSchema.TaggedEnum({
   UpdatedCwd: { value: Schema.String },
   UpdatedModel: { value: Schema.String },
+  UpdatedPermissionMode: { permissionMode: PermissionMode },
   ClickedBrowse: {},
   SucceededPickDirectory: { path: Schema.NullOr(Schema.String) },
   SubmittedNewThread: {},
@@ -20,27 +28,80 @@ export const AppMessage = UiSchema.TaggedEnum({
   SelectedThread: { threadId: Schema.String },
 })
 
+const activeThreadId = (
+  selectedThreadId: string | null,
+  workspaceResult: AsyncResult.AsyncResult<WorkspaceState, never>,
+): string | null => {
+  if (selectedThreadId !== null) return selectedThreadId
+  if (!AsyncResult.isSuccess(workspaceResult)) return null
+  return orderedThreads(workspaceResult.value)[0]?.threadId ?? null
+}
+
+const rememberThreads = (
+  visited: ReadonlyArray<string>,
+  ...ids: ReadonlyArray<string | null>
+): ReadonlyArray<string> => {
+  const next = [...visited]
+  for (const id of ids) {
+    if (id !== null && !next.includes(id)) {
+      next.push(id)
+    }
+  }
+  return next
+}
+
 export const AppNoDeps = Html.component({
   name: "App",
   props: Schema.Struct({ initialCwd: Schema.String }),
   model: Schema.Struct({
     cwd: Schema.String,
     model: Schema.String,
+    permissionMode: PermissionMode,
     selectedThreadId: Schema.NullOr(Schema.String),
+    visitedThreadIds: Schema.Array(Schema.String),
     error: Schema.NullOr(Schema.String),
   }),
   message: AppMessage,
   queries: { workspace: { query: LiveWorkspace, args: () => ({}) } },
+  children: ($) => {
+    const workspaceResult = $.queries.workspace
+    if (!AsyncResult.isSuccess(workspaceResult)) {
+      return {
+        panels: Component.childMany(ThreadPanel, {
+          keys: [],
+          props: () => {
+            throw new Error("unreachable")
+          },
+        }),
+      }
+    }
+    const workspace = workspaceResult.value
+    const connected = !workspaceResult.waiting
+    const currentId = activeThreadId($.model.selectedThreadId, workspaceResult)
+    const keys = rememberThreads($.model.visitedThreadIds, currentId).filter((id) => workspace.threads.has(id))
+    return {
+      panels: Component.childMany(ThreadPanel, {
+        keys,
+        props: (id) => ({
+          thread: workspace.threads.get(id)!,
+          connected,
+        }),
+      }),
+    }
+  },
 }).make({
   init: ($) => ({
     cwd: $.props.initialCwd,
     model: "",
+    permissionMode: "default" as const,
     selectedThreadId: null,
+    visitedThreadIds: [],
     error: null,
   }),
   update: {
     UpdatedCwd: ($, { value }) => $.evolve({ cwd: value }),
     UpdatedModel: ($, { value }) => $.evolve({ model: value }),
+    UpdatedPermissionMode: ($, { permissionMode }) => $.evolve({ permissionMode }),
     ClickedBrowse: ($) =>
       $.run(Command.map(PickDirectory.make(), (path) => AppMessage.SucceededPickDirectory({ path }))),
     SucceededPickDirectory: ($, { path }) => path !== null ? $.evolve({ cwd: path, error: null }) : $.model,
@@ -51,7 +112,11 @@ export const AppNoDeps = Html.component({
       }
       const modelValue = $.model.model.trim()
       return $.evolve({ error: null }).run(
-        StartThread.make({ cwd, model: modelValue === "" ? null : modelValue }).pipe(
+        StartThread.make({
+          cwd,
+          model: modelValue === "" ? null : modelValue,
+          permissionMode: $.model.permissionMode,
+        }).pipe(
           Command.match({
             onSuccess: ({ threadId }) => AppMessage.SucceededStartThread({ threadId }),
             onFailure: (err) => AppMessage.FailedStartThread({ message: err.message }),
@@ -59,9 +124,22 @@ export const AppNoDeps = Html.component({
         ),
       )
     },
-    SucceededStartThread: ($, { threadId }) => $.evolve({ selectedThreadId: threadId, error: null }),
+    SucceededStartThread: ($, { threadId }) => {
+      const prevId = activeThreadId($.model.selectedThreadId, $.queries.workspace)
+      return $.evolve({
+        selectedThreadId: threadId,
+        visitedThreadIds: (visited) => rememberThreads(visited, prevId, threadId),
+        error: null,
+      })
+    },
     FailedStartThread: ($, { message }) => $.evolve({ error: message }),
-    SelectedThread: ($, { threadId }) => $.evolve({ selectedThreadId: threadId }),
+    SelectedThread: ($, { threadId }) => {
+      const prevId = activeThreadId($.model.selectedThreadId, $.queries.workspace)
+      return $.evolve({
+        selectedThreadId: threadId,
+        visitedThreadIds: (visited) => rememberThreads(visited, prevId, threadId),
+      })
+    },
   },
   view: (h, model) => {
     const workspaceResult = h.queries.workspace
@@ -84,7 +162,7 @@ export const AppNoDeps = Html.component({
     const threads = AsyncResult.isSuccess(workspaceResult)
       ? orderedThreads(workspaceResult.value)
       : []
-    const activeId = model.selectedThreadId ?? threads[0]?.threadId ?? null
+    const activeId = activeThreadId(model.selectedThreadId, workspaceResult)
     const browsing = h.isRunning(PickDirectory)
     const starting = h.isRunning(StartThread)
 
@@ -118,6 +196,21 @@ export const AppNoDeps = Html.component({
               .class("input")
               .value(model.model)
               .on("input", ({ value }) => AppMessage.UpdatedModel({ value })),
+          ),
+          h.div.class("field").children(
+            h.label.attr("for", "permission-mode-input").class("field-label").children("Permission mode"),
+            h.select
+              .attr("id", "permission-mode-input")
+              .class("select")
+              .value(model.permissionMode)
+              .on("change", ({ value }) =>
+                AppMessage.UpdatedPermissionMode({ permissionMode: parsePermissionMode(value) })
+              )
+              .children(
+                permissionModeOptions.map((opt) =>
+                  h.option.key(opt.value).attr("value", opt.value).children(opt.label)
+                ),
+              ),
           ),
           h.button
             .attr("type", "submit")
@@ -169,9 +262,12 @@ export const AppNoDeps = Html.component({
           onSuccess: ({ value: workspace }) => {
             const activeThread = activeId !== null ? workspace.threads.get(activeId) : undefined
             if (activeThread !== undefined) {
-              return ThreadPanel(h, {
-                key: activeThread.threadId,
-                props: { thread: activeThread, connected },
+              return h.children.panels(activeThread.threadId, {
+                fallback: () =>
+                  h.div.attr("role", "alert").class("empty-state").children(
+                    h.h2("Panel error"),
+                    h.p("Could not render this thread."),
+                  ),
               })
             }
             if (activeId !== null) {
