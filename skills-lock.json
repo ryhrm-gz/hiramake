@@ -6,6 +6,20 @@
       "skillPath": "skills/effect-ts/SKILL.md",
       "source": "Effect-TS/skills",
       "sourceType": "github"
+    },
+    "stylex-authoring": {
+      "commit": "f989f974cfbb2914d6f7402bd0c33df73084fe12",
+      "computedHash": "327a446c759249a47220284f98cee95979ca78f15cbf8d4be24863cca0df247e",
+      "skillPath": "stylex/stylex-authoring/SKILL.md",
+      "source": "amogharajsandur/skills",
+      "sourceType": "github"
+    },
+    "stylex-installation": {
+      "commit": "f989f974cfbb2914d6f7402bd0c33df73084fe12",
+      "computedHash": "a19d78fc7a5d9e6da9ed003ace3ce9743e7e9f24b85e3485e6830d4a3a66b055",
+      "skillPath": "stylex/stylex-installation/SKILL.md",
+      "source": "amogharajsandur/skills",
+      "sourceType": "github"
     }
   },
   "version": 2

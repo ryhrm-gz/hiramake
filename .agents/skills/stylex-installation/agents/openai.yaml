@@ -1,0 +1,4 @@
+interface:
+  display_name: "StyleX Installation"
+  short_description: "Install and configure StyleX builds"
+  default_prompt: "Use $stylex-installation to set up StyleX in this project."
