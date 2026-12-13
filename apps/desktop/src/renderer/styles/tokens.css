@@ -1,7 +1,7 @@
 @layer tokens {
   :root {
-    --color-bg-app: #0f1115;
-    --color-bg-sidebar: #151820;
+    --color-bg-app: #100F0F;
+    --color-bg-sidebar: #100F0F;
     --color-bg-surface: #1b1f29;
     --color-bg-elevated: #232836;
     --color-bg-input: #101319;
