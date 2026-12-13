@@ -202,6 +202,62 @@ export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): 
   deleteBranchWithWorktree: update.deleteBranchWithWorktree ?? settings.deleteBranchWithWorktree,
 })
 
+// ---------------------------------------------------------------------------
+// Git status & diff
+// ---------------------------------------------------------------------------
+
+export const GitFileChangeKind = Schema.Literals([
+  "modified",
+  "added",
+  "deleted",
+  "renamed",
+  "copied",
+  "typechange",
+  "untracked",
+  "conflicted",
+])
+export type GitFileChangeKind = typeof GitFileChangeKind.Type
+
+export const GitDiffScope = Schema.Literals(["unstaged", "staged", "untracked"])
+export type GitDiffScope = typeof GitDiffScope.Type
+
+export const GitFileStatus = Schema.Struct({
+  path: Schema.String,
+  origPath: Schema.NullOr(Schema.String),
+  staged: Schema.NullOr(GitFileChangeKind),
+  unstaged: Schema.NullOr(GitFileChangeKind),
+  stagedAdditions: Schema.NullOr(Schema.Int),
+  stagedDeletions: Schema.NullOr(Schema.Int),
+  unstagedAdditions: Schema.NullOr(Schema.Int),
+  unstagedDeletions: Schema.NullOr(Schema.Int),
+  binary: Schema.Boolean,
+})
+export type GitFileStatus = typeof GitFileStatus.Type
+
+export const GitStatus = Schema.Struct({
+  path: Schema.String,
+  branch: Schema.NullOr(Schema.String),
+  headOid: Schema.NullOr(Schema.String),
+  detached: Schema.Boolean,
+  upstream: Schema.NullOr(Schema.String),
+  ahead: Schema.Int,
+  behind: Schema.Int,
+  baseBranch: Schema.NullOr(Schema.String),
+  commitsAheadOfBase: Schema.Int,
+  files: Schema.Array(GitFileStatus),
+})
+export type GitStatus = typeof GitStatus.Type
+
+export const GitFileDiff = Schema.Struct({
+  path: Schema.String,
+  file: Schema.String,
+  scope: GitDiffScope,
+  patch: Schema.String,
+  binary: Schema.Boolean,
+  truncated: Schema.Boolean,
+})
+export type GitFileDiff = typeof GitFileDiff.Type
+
 export const AppEvent = Schema.Union([
   ThreadStarted,
   SessionReady,
@@ -319,6 +375,18 @@ export class InvalidSettings extends Schema.TaggedError<InvalidSettings>()(
   { httpApiStatus: 400 },
 ) {}
 
+export class InvalidGitFilePath extends Schema.TaggedError<InvalidGitFilePath>()(
+  "InvalidGitFilePath",
+  { path: Schema.String, file: Schema.String },
+  { httpApiStatus: 400 },
+) {}
+
+export class GitCommandFailed extends Schema.TaggedError<GitCommandFailed>()(
+  "GitCommandFailed",
+  { path: Schema.String, message: Schema.String },
+  { httpApiStatus: 500 },
+) {}
+
 // ---------------------------------------------------------------------------
 // HTTP API (commands)
 // ---------------------------------------------------------------------------
@@ -417,4 +485,17 @@ export class SettingsApi extends HttpApiGroup.make("settings", { topLevel: true 
   }),
 ) {}
 
-export class Api extends HttpApi.make("ade").add(ThreadsApi, ProjectsApi, SettingsApi) {}
+export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
+  HttpApiEndpoint.get("getGitStatus", "/git/status", {
+    query: { path: Schema.NonEmptyString },
+    success: GitStatus,
+    error: [WorktreeNotFound, NotAGitRepository, GitCommandFailed],
+  }),
+  HttpApiEndpoint.get("getGitDiff", "/git/diff", {
+    query: { path: Schema.NonEmptyString, file: Schema.NonEmptyString, scope: GitDiffScope },
+    success: GitFileDiff,
+    error: [WorktreeNotFound, NotAGitRepository, InvalidGitFilePath, GitCommandFailed],
+  }),
+) {}
+
+export class Api extends HttpApi.make("ade").add(ThreadsApi, ProjectsApi, SettingsApi, GitApi) {}
