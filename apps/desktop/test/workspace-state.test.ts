@@ -1,0 +1,174 @@
+import { expect, test } from "bun:test"
+import type { AppEvent, StoredEvent } from "@ade/protocol"
+import {
+  applyStoredEvent,
+  basenameOf,
+  emptyWorkspace,
+  orderedThreads,
+  type WorkspaceState,
+} from "../src/renderer/WorkspaceState"
+
+const ev = (seq: number, event: AppEvent, at = `2026-12-13T10:00:${String(seq).padStart(2, "0")}.000Z`): StoredEvent => ({
+  seq,
+  at,
+  event,
+})
+
+const reduceAll = (events: ReadonlyArray<StoredEvent>, initial: WorkspaceState = emptyWorkspace): WorkspaceState =>
+  events.reduce(applyStoredEvent, initial)
+
+test("projects a full thread round trip including deltas, tool call, approval, and stop", () => {
+  const state = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/Users/me/repo" }),
+    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "list files" }),
+    ev(3, { _tag: "SessionReady", threadId: "t1", model: "claude-sonnet-4-5", providerSessionId: "ps-1" }),
+    ev(4, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "Let me " }),
+    ev(5, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "check." }),
+    ev(6, { _tag: "MessageCompleted", threadId: "t1", turnId: "turn-1", text: "Let me check." }),
+    ev(7, {
+      _tag: "ToolStarted",
+      threadId: "t1",
+      turnId: "turn-1",
+      toolUseId: "tu-1",
+      name: "Bash",
+      input: { command: "ls" },
+    }),
+    ev(8, {
+      _tag: "ApprovalRequested",
+      threadId: "t1",
+      requestId: "req-1",
+      toolName: "Bash",
+      input: { command: "ls" },
+      reason: "Needs shell access",
+    }),
+    ev(9, { _tag: "ApprovalResolved", threadId: "t1", requestId: "req-1", decision: "allow" }),
+    ev(10, {
+      _tag: "ToolCompleted",
+      threadId: "t1",
+      turnId: "turn-1",
+      toolUseId: "tu-1",
+      isError: false,
+      output: "a.txt\nb.txt",
+    }),
+    ev(11, {
+      _tag: "TurnCompleted",
+      threadId: "t1",
+      turnId: "turn-1",
+      status: "completed",
+      costUsd: 0.01,
+      durationMs: 1200,
+    }),
+    ev(12, { _tag: "ThreadStopped", threadId: "t1" }),
+  ])
+
+  expect(state.lastSeq).toBe(12)
+  const thread = state.threads.get("t1")
+  expect(thread).toBeDefined()
+  if (!thread) return
+
+  expect(thread.status).toBe("stopped")
+  expect(thread.model).toBe("claude-sonnet-4-5")
+  expect(thread.providerSessionId).toBe("ps-1")
+  expect(thread.activeTurnId).toBeNull()
+  expect(thread.pendingApprovals).toEqual([])
+  expect(thread.items).toEqual([
+    {
+      _tag: "UserMessage",
+      id: "seq-2",
+      turnId: "turn-1",
+      text: "list files",
+      at: "2026-12-13T10:00:02.000Z",
+    },
+    {
+      _tag: "AssistantMessage",
+      id: "seq-4",
+      turnId: "turn-1",
+      text: "Let me check.",
+      streaming: false,
+      at: "2026-12-13T10:00:06.000Z",
+    },
+    {
+      _tag: "ToolCall",
+      id: "seq-7",
+      turnId: "turn-1",
+      toolUseId: "tu-1",
+      name: "Bash",
+      inputJson: '{\n  "command": "ls"\n}',
+      status: "completed",
+      output: "a.txt\nb.txt",
+      at: "2026-12-13T10:00:10.000Z",
+    },
+    {
+      _tag: "TurnSummary",
+      id: "seq-11",
+      turnId: "turn-1",
+      status: "completed",
+      error: null,
+      costUsd: 0.01,
+      durationMs: 1200,
+      at: "2026-12-13T10:00:11.000Z",
+    },
+  ])
+})
+
+test("splits assistant text blocks separated by a tool call within the same turn", () => {
+  const state = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp" }),
+    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "go" }),
+    ev(3, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "Running tool…" }),
+    ev(4, { _tag: "ToolStarted", threadId: "t1", turnId: "turn-1", toolUseId: "tu-1", name: "Read", input: {} }),
+    ev(5, { _tag: "ToolCompleted", threadId: "t1", turnId: "turn-1", toolUseId: "tu-1", isError: true, output: "ENOENT" }),
+    ev(6, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "File was missing." }),
+    ev(7, { _tag: "MessageCompleted", threadId: "t1", turnId: "turn-1", text: "File was missing." }),
+  ])
+
+  const thread = state.threads.get("t1")!
+  expect(thread.items.map((item) => item._tag)).toEqual([
+    "UserMessage",
+    "AssistantMessage",
+    "ToolCall",
+    "AssistantMessage",
+  ])
+  const firstAssistant = thread.items[1]
+  const toolCall = thread.items[2]
+  const secondAssistant = thread.items[3]
+  expect(firstAssistant?._tag === "AssistantMessage" && firstAssistant.streaming).toBe(false)
+  expect(toolCall?._tag === "ToolCall" && toolCall.status).toBe("error")
+  expect(secondAssistant?._tag === "AssistantMessage" && secondAssistant.text).toBe("File was missing.")
+})
+
+test("closes streaming text and clears pending approvals on interrupted turn and provider error", () => {
+  const state = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp" }),
+    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "run" }),
+    ev(3, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "Partial" }),
+    ev(4, { _tag: "ApprovalRequested", threadId: "t1", requestId: "req-1", toolName: "Bash", input: { command: "rm" } }),
+    ev(5, { _tag: "ProviderError", threadId: "t1", message: "Stream crashed" }),
+    ev(6, { _tag: "TurnCompleted", threadId: "t1", turnId: "turn-1", status: "interrupted", error: "Aborted" }),
+  ])
+
+  const thread = state.threads.get("t1")!
+  expect(thread.status).toBe("idle")
+  expect(thread.pendingApprovals).toEqual([])
+  expect(thread.items[1]).toMatchObject({ _tag: "AssistantMessage", streaming: false, text: "Partial" })
+  expect(thread.items[2]).toMatchObject({ _tag: "ErrorNotice", message: "Stream crashed" })
+  expect(thread.items[3]).toMatchObject({ _tag: "TurnSummary", status: "interrupted", error: "Aborted" })
+})
+
+test("ignores duplicate or older seq numbers and preserves untouched thread references", () => {
+  const s1 = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/repo-one" }),
+    ev(2, { _tag: "ThreadStarted", threadId: "t2", provider: "claude", cwd: "/repo-two/" }),
+  ])
+
+  const dup = applyStoredEvent(s1, ev(2, { _tag: "ProviderError", threadId: "t1", message: "ignored" }))
+  expect(dup).toBe(s1)
+
+  const s2 = applyStoredEvent(s1, ev(3, { _tag: "TurnStarted", threadId: "t2", turnId: "turn-1", text: "hi" }))
+  expect(s2.threads.get("t1")).toBe(s1.threads.get("t1"))
+  expect(s2.threads.get("t2")?.status).toBe("running")
+
+  expect(orderedThreads(s2).map((t) => t.threadId)).toEqual(["t2", "t1"])
+  expect(basenameOf("/repo-two/")).toBe("repo-two")
+  expect(basenameOf("/")).toBe("/")
+})
