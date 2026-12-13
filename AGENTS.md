@@ -21,18 +21,16 @@ Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
   guide doesn't cover, search through the source code in `node_modules/effect/src`
   (and `node_modules/effect/src/ui` for Effect UI).
 
-# Styling with StyleX
+# Styling with pure CSS
 
-This repository uses StyleX (`@stylexjs/stylex`) compiled via `@stylexjs/unplugin/rspack` for `@ade/desktop` renderer styling.
+`@ade/desktop` renderer and workbench styles use plain CSS files with CSS Cascade Layers (`@layer`) and `:root` custom properties.
 
-- スタイリングの記述・変更・ビルド設定は `stylex-authoring` および `stylex-installation` スキルに従う。
-- Because `apps/desktop` uses `effect/ui/html` (not React), apply StyleX styles with `h.<tag>.attrs(stylex.attrs(...))`, **NOT** `stylex.props(...)`. Never combine `.class(...)` and `.attrs(stylex.attrs(...))` on the same element (`.attrs()` replaces the `class` attribute).
-- Put design tokens (`stylex.defineVars` / `stylex.defineConsts`) in `apps/desktop/src/renderer/tokens.stylex.ts` with named exports only.
-- Keep minimal document-level resets in `apps/desktop/src/renderer/global.css` (imported in `apps/desktop/src/renderer/index.ts`; do **not** put `@stylex;` in it because `@stylexjs/unplugin/rspack` appends compiled CSS directly to the extracted `.css` asset).
-- Keep `@stylexjs/stylex`, `@stylexjs/unplugin`, and `@stylexjs/babel-plugin` pinned to the exact same version (`0.19.2`, no `^`).
-- `bun test` compiles StyleX files through the `bunfig.toml` preload (`apps/desktop/test/stylex-preload.ts`).
-- Because `@stylexjs/unplugin` parses `.ts` files with Babel's `isTSX: true`, avoid bare `<T>(...) =>` generic arrow functions in files importing `@stylexjs/stylex` (use `function foo<T>(...)` or `<T,>(...) =>`).
-- Keep `treeshakeCompensation: true` on `@stylexjs/unplugin/rspack` in `apps/desktop/rsbuild.config.ts` so SWC's TypeScript import elision does not strip `tokens.stylex.ts` and drop `:root` CSS variables.
+- `apps/desktop/src/renderer/global.css` declares the cascade layer order `@layer reset, tokens, shared, components;` and contains document-level resets inside `@layer reset`.
+- `apps/desktop/src/renderer/tokens.css` defines color (`--color-*`) and font (`--font-*`) custom properties on `:root` inside `@layer tokens`.
+- `apps/desktop/src/renderer/shared.css` defines shared UI primitives (`.input`, `.select`, `.btn`, `.badge`, `.code-block` and their modifier classes) inside `@layer shared`.
+- Put component-specific rules in a co-located `<Component>.css` inside `@layer components` with a component prefix (for example `.app-*`, `.thread-*`, `.diff-*`), imported directly by `<Component>.ts`.
+- Entrypoints (`apps/desktop/src/renderer/index.ts` and `apps/desktop/src/workbench/index.ts`) import `global.css`, `tokens.css`, `shared.css`, and `@xterm/xterm/css/xterm.css` before components so layer precedence is always established first.
+- Apply classes with `h.<tag>.class(...)` and dynamic inline values with `h.<tag>.style({ ... })` (remembering explicit CSS units such as `px`).
 
 # UI workbench (component cases)
 
@@ -43,4 +41,4 @@ This repository uses StyleX (`@stylexjs/stylex`) compiled via `@stylexjs/unplugi
 - Whole-app cases (`App.cases.ts`) feed the workspace through `fixtures/live.ts` (`liveWorkspaceLayer`, `liveWorkspaceReplayLayer` for a turn that plays out over time) and answer the child panels' `AdeClient` requests with `fakeServerLayer`. Terminals draw scripted output through `terminalSocketLayer` (it replaces `TerminalSocket`, the Reference the terminal mount opens its WebSocket with).
 - Use `messages` to reach a state through the real `update` (for example, a draft that is being sent with a Command that never finishes), and `model` only for states no message reaches.
 - URLs: `?case=ThreadPanel/streaming` shows one case, `?component=ThreadPanel` shows all of them stacked, and `&w=480|720|960|1280` sets the frame width.
-- `?page=palette` (the sidebar's "Palette" link) shows every color token from `tokens.stylex.ts` as swatches, a WCAG contrast table of text colors on the backgrounds, the tinted pairs in use, the `sharedStyles` specimens, and a few real cases (`PALETTE_CASES` in `src/workbench/registry.ts`). Use it when tuning the palette; add a pair to `PAIRS` in `src/workbench/palette.ts` when a new tinted badge or notice appears.
+- `?page=palette` (the sidebar's "Palette" link) shows every color token from `tokens.css` as swatches, a WCAG contrast table of text colors on the backgrounds, the tinted pairs in use, the `shared.css` specimens, and a few real cases (`PALETTE_CASES` in `src/workbench/registry.ts`). Use it when tuning the palette; add a pair to `PAIRS` in `src/workbench/palette.ts` when a new tinted badge or notice appears.
