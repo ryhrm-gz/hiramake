@@ -21,15 +21,27 @@ Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
   guide doesn't cover, search through the source code in `node_modules/effect/src`
   (and `node_modules/effect/src/ui` for Effect UI).
 
+# Renderer layout
+
+`apps/desktop/src/renderer/` is organized by layer and feature:
+
+- `index.ts` and `global.d.ts`: renderer entrypoint and ambient window types.
+- `styles/`: base CSS cascade layers (`global.css`, `tokens.css`, `shared.css`).
+- `services/`: Effect services (`DesktopBridge`, `AdeClient`, `AdeEvents`, `Commands`, `*Queries`).
+- `state/`: client workspace domain model (`WorkspaceState`) and live SSE projection (`LiveWorkspace`).
+- `parsers/`: pure text/payload parsers (`DiffParser`, `ToolCallParser`).
+- `components/`: UI components grouped by feature (`app/`, `thread/`, `git/`, `terminal/`, `settings/`), with co-located `.css` and `.cases.ts`.
+- `fixtures/`: fake Command/Query Layers and state builders for workbench cases and tests.
+
 # Styling with pure CSS
 
 `@ade/desktop` renderer and workbench styles use plain CSS files with CSS Cascade Layers (`@layer`) and `:root` custom properties.
 
-- `apps/desktop/src/renderer/global.css` declares the cascade layer order `@layer reset, tokens, shared, components;` and contains document-level resets inside `@layer reset`.
-- `apps/desktop/src/renderer/tokens.css` defines color (`--color-*`) and font (`--font-*`) custom properties on `:root` inside `@layer tokens`.
-- `apps/desktop/src/renderer/shared.css` defines shared UI primitives (`.input`, `.select`, `.btn`, `.badge`, `.code-block` and their modifier classes) inside `@layer shared`.
+- `apps/desktop/src/renderer/styles/global.css` declares the cascade layer order `@layer reset, tokens, shared, components;` and contains document-level resets inside `@layer reset`.
+- `apps/desktop/src/renderer/styles/tokens.css` defines color (`--color-*`) and font (`--font-*`) custom properties on `:root` inside `@layer tokens`.
+- `apps/desktop/src/renderer/styles/shared.css` defines shared UI primitives (`.input`, `.select`, `.btn`, `.badge`, `.code-block` and their modifier classes) inside `@layer shared`.
 - Put component-specific rules in a co-located `<Component>.css` inside `@layer components` with a component prefix (for example `.app-*`, `.thread-*`, `.diff-*`), imported directly by `<Component>.ts`.
-- Entrypoints (`apps/desktop/src/renderer/index.ts` and `apps/desktop/src/workbench/index.ts`) import `global.css`, `tokens.css`, `shared.css`, and `@xterm/xterm/css/xterm.css` before components so layer precedence is always established first.
+- Entrypoints (`apps/desktop/src/renderer/index.ts` and `apps/desktop/src/workbench/index.ts`) import `styles/global.css`, `styles/tokens.css`, `styles/shared.css`, and `@xterm/xterm/css/xterm.css` before components so layer precedence is always established first.
 - Apply classes with `h.<tag>.class(...)` and dynamic inline values with `h.<tag>.style({ ... })` (remembering explicit CSS units such as `px`).
 
 # UI workbench (component cases)
