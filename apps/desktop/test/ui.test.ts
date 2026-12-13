@@ -12,11 +12,9 @@ import {
   PickDirectory,
   RemoveProject,
   RespondToApproval,
-  ResumeThread,
   SendTurn,
   SetPermissionMode,
   StartThread,
-  StopThread,
 } from "../src/renderer/Commands"
 import { DesktopBridge } from "../src/renderer/DesktopBridge"
 import { LiveWorkspace } from "../src/renderer/LiveWorkspace"
@@ -307,7 +305,7 @@ test("ThreadPanel sends on Enter, ignores Shift+Enter, and clears draft on succe
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("ThreadPanel supports interrupt, approval allow/deny with reason, and stop", () => {
+test("ThreadPanel supports interrupt and approval allow/deny with reason, with no session controls", () => {
   const runningThread = makeThread({
     status: "running",
     activeTurnId: "turn-1",
@@ -364,27 +362,8 @@ test("ThreadPanel supports interrupt, approval allow/deny with reason, and stop"
       .expectExact(InterruptThread)
     expect(s.pending[0]?.command.args).toEqual({ threadId: "t1" })
     s.resolve(InterruptThread, { threadId: "t1" })
-      .click(HtmlLocator.role("button", { name: "Stop Thread" }))
-      .expectExact(StopThread)
-    expect(s.pending[0]?.command.args).toEqual({ threadId: "t1" })
-    s.resolve(StopThread, { threadId: "t1" })
-  }).pipe(Effect.scoped, Effect.runSync)
-})
-
-test("ThreadPanel disables composer and allows resuming when thread is stopped", () => {
-  Effect.gen(function*() {
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, {
-      thread: makeThread({ status: "stopped" }),
-      connected: true,
-    })
-    s.expect(HtmlLocator.role("textbox", { name: "Message" })).toBeDisabled()
-      .expect(HtmlLocator.role("button", { name: "Send" })).toBeDisabled()
       .expect(HtmlLocator.role("button", { name: "Stop Thread" })).toBeAbsent()
-      .expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeDisabled()
-      .click(HtmlLocator.role("button", { name: "Resume Thread" }))
-      .expectExact(ResumeThread)
-    expect(s.pending[0]?.command.args).toEqual({ threadId: "t1" })
-    s.resolve(ResumeThread, { threadId: "t1" })
+      .expect(HtmlLocator.role("button", { name: "Resume Thread" })).toBeAbsent()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 

@@ -72,7 +72,7 @@ test("projects a full thread round trip including deltas, tool call, approval, a
   expect(thread).toBeDefined()
   if (!thread) return
 
-  expect(thread.status).toBe("stopped")
+  expect(thread.status).toBe("idle")
   expect(thread.model).toBe("claude-sonnet-4-5")
   expect(thread.providerSessionId).toBe("ps-1")
   expect(thread.activeTurnId).toBeNull()
@@ -201,6 +201,26 @@ test("projects ThreadStarted.model and ThreadStopped -> ThreadResumed -> TurnSta
   expect(thread.activeTurnId).toBe("turn-2")
   expect(thread.items).toHaveLength(1)
   expect(thread.items[0]).toMatchObject({ _tag: "UserMessage", text: "continue" })
+})
+
+test("ThreadStopped mid-turn leaves the thread idle and usable", () => {
+  const state = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp/repo" }),
+    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "go" }),
+    ev(3, {
+      _tag: "ApprovalRequested",
+      threadId: "t1",
+      requestId: "req-1",
+      toolName: "Bash",
+      input: { command: "ls" },
+    }),
+    ev(4, { _tag: "ThreadStopped", threadId: "t1" }),
+  ])
+
+  const thread = state.threads.get("t1")!
+  expect(thread.status).toBe("idle")
+  expect(thread.activeTurnId).toBeNull()
+  expect(thread.pendingApprovals).toEqual([])
 })
 
 test("projects thinking, subagent streams, and permissionMode transitions independently", () => {
