@@ -4,7 +4,7 @@
   "type": "module",
   "main": "dist/main/index.cjs",
   "scripts": {
-    "dev": "rsbuild dev",
+    "dev": "ADE_SERVER_URL=http://127.0.0.1:4101 rsbuild dev",
     "build": "rsbuild build",
     "start": "electron .",
     "typecheck": "tsc -p ."
