@@ -1,17 +1,21 @@
 import { expect, test } from "bun:test"
-import type { Settings } from "@ade/protocol"
+import type { GitFileDiff, GitStatus, Settings } from "@ade/protocol"
 import { Effect, Layer, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { Component } from "effect/ui"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { AppNoDeps } from "../src/renderer/App"
+import { AdeClient } from "../src/renderer/AdeClient"
+import { AppNoDeps, DIFF_TAB_KEY } from "../src/renderer/App"
 import {
   AddProject,
   CommandError,
   ConfirmRemoveWorktree,
+  CopyText,
   CreateWorktree,
   InterruptThread,
+  OpenInEditor,
+  OpenInTerminal,
   PickDirectory,
   RemoveProject,
   RemoveWorktree,
@@ -22,10 +26,13 @@ import {
   UpdateSettings,
 } from "../src/renderer/Commands"
 import { DesktopBridge } from "../src/renderer/DesktopBridge"
+import { GitDiffPanelNoDeps } from "../src/renderer/GitDiffPanel"
+import { RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/GitQueries"
 import { LiveWorkspace } from "../src/renderer/LiveWorkspace"
 import { NewThreadPanel, NewThreadPanelEvents, NewThreadPanelNoDeps } from "../src/renderer/NewThreadPanel"
 import { SettingsPanel, SettingsPanelEvents, SettingsPanelNoDeps } from "../src/renderer/SettingsPanel"
 import { ThreadPanelNoDeps } from "../src/renderer/ThreadPanel"
+import { WorktreeGitBadgeNoDeps } from "../src/renderer/WorktreeGitBadge"
 import {
   emptyWorkspace,
   type ProjectState,
@@ -91,6 +98,31 @@ const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
   pendingApprovals: [],
   ...overrides,
 })
+
+const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitStatus => ({
+  path,
+  branch: "main",
+  headOid: "0123456789abcdef0123456789abcdef01234567",
+  detached: false,
+  upstream: null,
+  ahead: 0,
+  behind: 0,
+  baseBranch: null,
+  commitsAheadOfBase: 0,
+  files: [],
+  ...overrides,
+})
+
+const unusedGitLayers = Layer.mergeAll(
+  WorktreeGitStatus.toLayer(({ path }) => Effect.succeed(makeGitStatus(path))),
+  WorktreeGitDiff.toLayer(({ path, file, scope }) =>
+    Effect.succeed({ path, file, scope, patch: "", binary: false, truncated: false })
+  ),
+  RefreshWorktreeGit.toLayer(() => Effect.void),
+  OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
+  OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
+  CopyText.toLayer(({ text }) => Effect.succeed({ text })),
+)
 
 test("App shows initial connecting state before workspace loads", () => {
   Effect.gen(function*() {
@@ -844,6 +876,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
         RemoveWorktree.toLayer(() => Effect.die("unused")),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         PickDirectory.toLayer(() => Effect.succeed(null)),
+        unusedGitLayers,
       ),
     ),
   )
@@ -901,6 +934,7 @@ test("App submits NewThreadPanel through AdeClient POST /threads with initialMes
         RemoveWorktree.toLayer(() => Effect.die("unused")),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         PickDirectory.toLayer(() => Effect.succeed(null)),
+        unusedGitLayers,
       ),
     ),
   )
@@ -1043,4 +1077,394 @@ test("ThreadPanel for a thread kept from a deleted worktree is read-only", () =>
       .expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeDisabled()
       .expect(Locator.text("Old work")).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("WorktreeGitBadgeNoDeps renders clean vs dirty change count and upstream ahead/behind", () => {
+  const clean = makeGitStatus("/Users/me/ade")
+  const dirty = makeGitStatus("/Users/me/ade", {
+    upstream: "origin/main",
+    ahead: 2,
+    behind: 1,
+    files: [
+      {
+        path: "src/a.ts",
+        origPath: null,
+        staged: "modified",
+        unstaged: null,
+        stagedAdditions: 3,
+        stagedDeletions: 1,
+        unstagedAdditions: null,
+        unstagedDeletions: null,
+        binary: false,
+      },
+      {
+        path: "src/b.ts",
+        origPath: null,
+        staged: null,
+        unstaged: "untracked",
+        stagedAdditions: null,
+        stagedDeletions: null,
+        unstagedAdditions: null,
+        unstagedDeletions: null,
+        binary: false,
+      },
+    ],
+  })
+
+  Effect.gen(function*() {
+    const sidebar = yield* HtmlScene.make(WorktreeGitBadgeNoDeps, {
+      path: "/Users/me/ade",
+      connected: true,
+      variant: "sidebar",
+    })
+    sidebar.loaded("status", clean)
+      .expect(Locator.testId("git-changes-badge")).toBeAbsent()
+      .expect(Locator.testId("git-ahead-behind")).toBeAbsent()
+      .loaded("status", dirty)
+      .expect(Locator.testId("git-changes-badge")).toHaveText("2")
+      .expect(Locator.testId("git-ahead-behind")).toHaveText("↑2 ↓1")
+
+    const tabAction = yield* HtmlScene.make(WorktreeGitBadgeNoDeps, {
+      path: "/Users/me/ade",
+      connected: true,
+      variant: "tabAction",
+    })
+    tabAction.loaded("status", clean)
+      .expect(Locator.testId("tab-git-changes-badge")).toBeAbsent()
+      .loaded("status", dirty)
+      .expect(Locator.testId("tab-git-changes-badge")).toHaveText("2")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("GitDiffPanelNoDeps shows clean state, grouped files, parsed diffs, binary/truncated banners, filters, refresh, copy, and errors", () => {
+  const wtPath = "/Users/me/wt/feat"
+  const clean = makeGitStatus(wtPath, {
+    branch: "feat",
+    baseBranch: "main",
+    commitsAheadOfBase: 3,
+    files: [],
+  })
+  const dirty = makeGitStatus(wtPath, {
+    branch: "feat",
+    upstream: "origin/feat",
+    ahead: 1,
+    behind: 0,
+    baseBranch: "main",
+    commitsAheadOfBase: 2,
+    files: [
+      {
+        path: "src/staged.ts",
+        origPath: null,
+        staged: "modified",
+        unstaged: null,
+        stagedAdditions: 2,
+        stagedDeletions: 1,
+        unstagedAdditions: null,
+        unstagedDeletions: null,
+        binary: false,
+      },
+      {
+        path: "docs/notes.md",
+        origPath: null,
+        staged: null,
+        unstaged: "untracked",
+        stagedAdditions: null,
+        stagedDeletions: null,
+        unstagedAdditions: null,
+        unstagedDeletions: null,
+        binary: false,
+      },
+      {
+        path: "assets/logo.png",
+        origPath: null,
+        staged: null,
+        unstaged: "modified",
+        stagedAdditions: null,
+        stagedDeletions: null,
+        unstagedAdditions: null,
+        unstagedDeletions: null,
+        binary: true,
+      },
+    ],
+  })
+
+  const stagedDiff: GitFileDiff = {
+    path: wtPath,
+    file: "src/staged.ts",
+    scope: "staged",
+    patch: [
+      "diff --git a/src/staged.ts b/src/staged.ts",
+      "--- a/src/staged.ts",
+      "+++ b/src/staged.ts",
+      "@@ -1,2 +1,3 @@",
+      " const keep = true",
+      "-const oldVal = 1",
+      "+const newVal = 2",
+      "+const extra = 3",
+      "",
+    ].join("\n"),
+    binary: false,
+    truncated: true,
+  }
+
+  const notesDiff: GitFileDiff = {
+    path: wtPath,
+    file: "docs/notes.md",
+    scope: "untracked",
+    patch: [
+      "diff --git a/docs/notes.md b/docs/notes.md",
+      "new file mode 100644",
+      "--- /dev/null",
+      "+++ b/docs/notes.md",
+      "@@ -0,0 +1,1 @@",
+      "+hello world",
+      "",
+    ].join("\n"),
+    binary: false,
+    truncated: false,
+  }
+
+  const binDiff: GitFileDiff = {
+    path: wtPath,
+    file: "assets/logo.png",
+    scope: "unstaged",
+    patch: "Binary files a/assets/logo.png and b/assets/logo.png differ\n",
+    binary: true,
+    truncated: false,
+  }
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(GitDiffPanelNoDeps, {
+      path: wtPath,
+      title: "ade · feat",
+      connected: true,
+      active: true,
+    })
+
+    // Initial loading, then clean state
+    s.keepPending("status")
+      .expect(Locator.text("Loading git status…")).toExist()
+      .loaded("status", clean)
+      .expect(HtmlLocator.role("heading", { name: "Working tree is clean" })).toExist()
+      .expect(Locator.text("3 commits ahead of main with no uncommitted changes.")).toExist()
+
+    // Error state
+    s.loadFailed("status", new CommandError({ message: "git failed" }))
+      .expect(HtmlLocator.role("alert")).toHaveText(/git failed/)
+      .click(HtmlLocator.role("button", { name: "Retry" }))
+      .expectExact(RefreshWorktreeGit)
+    expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
+    s.resolve(RefreshWorktreeGit, Component.noop)
+
+    // Dirty state: auto-selects first staged file and shows truncated diff with StyleX classes
+    s.loaded("status", dirty)
+      .keepPending("diff")
+      .expect(Locator.text("Loading diff…")).toExist()
+      .expect(HtmlLocator.role("button", { name: /staged\.ts/ })).toHaveAttribute("aria-current", "true")
+      .loaded("diff", stagedDiff)
+      .expect(Locator.text("Diff truncated to 256 KB. Open the file in an editor to inspect the full change.")).toExist()
+      .expect(Locator.testId("diff-lines")).toHaveAttribute("class", /\S/)
+      .expect(Locator.text("const newVal = 2")).toExist()
+
+    // Switch to untracked file and test Copy path (success + error)
+    s.click(HtmlLocator.role("button", { name: /notes\.md/ }))
+      .keepPending("diff")
+      .expect(HtmlLocator.role("button", { name: /notes\.md/ })).toHaveAttribute("aria-current", "true")
+      .loaded("diff", notesDiff)
+      .expect(Locator.text("hello world")).toExist()
+      .click(HtmlLocator.role("button", { name: "Copy file path" }))
+      .expectExact(CopyText)
+    expect(s.pending[0]?.command.args).toEqual({ text: "docs/notes.md" })
+    s.resolve(CopyText, { text: "docs/notes.md" })
+      .expect(HtmlLocator.role("button", { name: "Copy file path" })).toHaveText("Copied")
+
+    s.click(HtmlLocator.role("button", { name: "Copy file path" }))
+      .fail(CopyText, new CommandError({ message: "Clipboard unavailable" }))
+      .expect(HtmlLocator.role("alert")).toHaveText("Clipboard unavailable")
+
+    // Switch to binary file
+    s.click(HtmlLocator.role("button", { name: /logo\.png/ }))
+      .loaded("diff", binDiff)
+      .expect(HtmlLocator.role("heading", { name: "Binary file changed" })).toExist()
+
+    // Filter changed files
+    const filterBox = HtmlLocator.role("searchbox", { name: "Filter changed files" })
+    s.type(filterBox, "notes")
+      .expect(HtmlLocator.role("button", { name: /notes\.md/ })).toExist()
+      .expect(HtmlLocator.role("button", { name: /staged\.ts/ })).toBeAbsent()
+      .type(filterBox, "nonexistent")
+      .expect(Locator.text("No matching files")).toExist()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App opens, refocuses, and closes the Diff tab and triggers external editor, terminal, and copy path actions", () => {
+  const repoPath = "/Users/me/ade"
+  const wtPath = "/Users/me/wt/feat"
+  const workspace = makeWorkspace({
+    lastSeq: 2,
+    projects: new Map([[repoPath, makeProject(repoPath, { addedSeq: 1 })]]),
+    worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat", 2)]]),
+    threads: new Map([
+      ["t1", makeThread({ threadId: "t1", cwd: wtPath, createdSeq: 2, items: [userMessage("Check git diff")] })],
+    ]),
+  })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    const changesBtn = HtmlLocator.role("button", { name: "Git changes" })
+    const editorBtn = HtmlLocator.role("button", { name: "Open in editor" })
+    const terminalBtn = HtmlLocator.role("button", { name: "Open in terminal" })
+    const copyBtn = HtmlLocator.role("button", { name: "Copy worktree path" })
+
+    s.loaded("workspace", workspace)
+      .expect(HtmlLocator.role("button", { name: /^feat/ })).toHaveAttribute("aria-current", "true")
+      .expectBound({ newThreads: [`auto:${wtPath}`] })
+      .click(changesBtn)
+      .expect(HtmlLocator.role("tab", { name: /Changes/ })).toHaveAttribute("aria-selected", "true")
+      .expectBound({ newThreads: [`auto:${wtPath}`], diffs: [wtPath] })
+
+    // Switching to New thread tab and clicking Changes again focuses existing Diff tab without duplicating
+    s.click(HtmlLocator.role("tab", { name: "New thread" }))
+      .expect(HtmlLocator.role("tab", { name: /Changes/ })).toHaveAttribute("aria-selected", "false")
+      .click(changesBtn)
+      .expect(HtmlLocator.role("tab", { name: /Changes/ })).toHaveAttribute("aria-selected", "true")
+    expect(s.all(HtmlLocator.role("tab"))).toHaveLength(2)
+
+    // External actions
+    s.click(editorBtn)
+      .expectExact(OpenInEditor)
+    expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
+    s.resolve(OpenInEditor, { path: wtPath })
+
+    s.click(editorBtn)
+      .fail(OpenInEditor, new CommandError({ message: "Editor failed to launch" }))
+      .expect(HtmlLocator.role("alert")).toHaveText(/Editor failed to launch/)
+      .click(HtmlLocator.role("button", { name: "Dismiss sidebar error" }))
+      .expect(HtmlLocator.role("alert")).toBeAbsent()
+
+    s.click(terminalBtn)
+      .expectExact(OpenInTerminal)
+    expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
+    s.resolve(OpenInTerminal, { path: wtPath })
+
+    s.click(copyBtn)
+      .expectExact(CopyText)
+    expect(s.pending[0]?.command.args).toEqual({ text: wtPath })
+    s.resolve(CopyText, { text: wtPath })
+      .expect(copyBtn).toHaveText("Copied")
+
+    // Closing Diff tab unbinds GitDiffPanel
+    s.click(HtmlLocator.role("button", { name: "Close tab Changes" }))
+      .expect(HtmlLocator.role("tab", { name: /Changes/ })).toBeAbsent()
+      .expectBound({ newThreads: [`auto:${wtPath}`] })
+    expect(DIFF_TAB_KEY).toBe("diff")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App Play integrates AdeClient /git/status sidebar badges and /git/diff view", async () => {
+  const repoPath = "/tmp/git-app"
+  const fakeWorkspace = makeWorkspace({
+    lastSeq: 1,
+    projects: new Map([[repoPath, makeProject(repoPath, { addedSeq: 1 })]]),
+  })
+
+  const liveStatus = makeGitStatus(repoPath, {
+    branch: "main",
+    upstream: "origin/main",
+    ahead: 2,
+    behind: 0,
+    files: [
+      {
+        path: "src/index.ts",
+        origPath: null,
+        staged: null,
+        unstaged: "modified",
+        stagedAdditions: null,
+        stagedDeletions: null,
+        unstagedAdditions: 1,
+        unstagedDeletions: 1,
+        binary: false,
+      },
+    ],
+  })
+
+  const liveDiff: GitFileDiff = {
+    path: repoPath,
+    file: "src/index.ts",
+    scope: "unstaged",
+    patch: [
+      "diff --git a/src/index.ts b/src/index.ts",
+      "--- a/src/index.ts",
+      "+++ b/src/index.ts",
+      "@@ -1 +1 @@",
+      "-const v = 1",
+      "+const v = 2",
+      "",
+    ].join("\n"),
+    binary: false,
+    truncated: false,
+  }
+
+  const AppLiveGit = AppNoDeps.pipe(
+    Component.provide(
+      Layer.mergeAll(
+        LiveWorkspace.toLayer(() => Stream.concat(Stream.succeed(fakeWorkspace), Stream.never)),
+        WorktreeGitStatus.layer.pipe(Layer.provide(AdeClient.layer)),
+        WorktreeGitDiff.layer.pipe(Layer.provide(AdeClient.layer)),
+        RefreshWorktreeGit.layer,
+        AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
+        RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
+        CreateWorktree.toLayer(() => Effect.die("unused")),
+        RemoveWorktree.toLayer(() => Effect.die("unused")),
+        ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
+        PickDirectory.toLayer(() => Effect.succeed(null)),
+        OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
+        OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
+        CopyText.toLayer(({ text }) => Effect.succeed({ text })),
+      ),
+    ),
+  )
+
+  const PlatformTest = Layer.mergeAll(
+    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp" }),
+    Layer.succeed(
+      HttpClient.HttpClient,
+      HttpClient.make((req, url) => {
+        if (req.method === "GET" && url.pathname === "/git/status") {
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              req,
+              new Response(JSON.stringify(liveStatus), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              }),
+            ),
+          )
+        }
+        if (req.method === "GET" && url.pathname === "/git/diff") {
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              req,
+              new Response(JSON.stringify(liveDiff), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              }),
+            ),
+          )
+        }
+        return Effect.succeed(HttpClientResponse.fromWeb(req, new Response("", { status: 204 })))
+      }),
+    ),
+  ).pipe(Layer.provideMerge(TestHost.layer()))
+
+  await Effect.gen(function*() {
+    const play = yield* HtmlPlay.make(AppLiveGit, {})
+    yield* play.expect(Locator.testId("git-changes-badge")).toHaveText("1")
+    yield* play.expect(Locator.testId("git-ahead-behind")).toHaveText("↑2")
+    yield* play.expect(Locator.testId("tab-git-changes-badge")).toHaveText("1")
+
+    yield* play.click(HtmlLocator.role("button", { name: /Git changes/ }))
+    yield* play.expect(HtmlLocator.role("tab", { name: /Changes/ })).toHaveAttribute("aria-selected", "true")
+    yield* play.expect(Locator.text("const v = 2")).toExist()
+  }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
 })
