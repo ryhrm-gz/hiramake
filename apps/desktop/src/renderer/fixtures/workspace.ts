@@ -1,0 +1,316 @@
+/**
+ * Builders for workspace and thread state, shared by `*.cases.ts` (the
+ * workbench) and tests. Every builder takes overrides, so a fixture states
+ * only what makes it different.
+ */
+import type {
+  AssistantMessageItem,
+  ErrorNoticeItem,
+  PendingApproval,
+  ProjectState,
+  ThinkingItem,
+  ThreadState,
+  TimelineItem,
+  ToolCallItem,
+  TurnSummaryItem,
+  UserMessageItem,
+  WorkspaceState,
+  WorktreeState,
+} from "../WorkspaceState"
+
+export const FIXTURE_CWD = "/Users/me/src/ade"
+
+/** A fixed clock: `at(3)` is three seconds past the fixture epoch. */
+export const at = (seconds: number): string => {
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `2026-12-13T10:${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}.000Z`
+}
+
+let nextId = 0
+const id = (prefix: string): string => `${prefix}-${++nextId}`
+
+export const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}): ProjectState => ({
+  cwd,
+  branch: "main",
+  addedSeq: 1,
+  addedAt: at(0),
+  ...overrides,
+})
+
+export const makeWorktree = (
+  path: string,
+  projectCwd: string,
+  branch: string,
+  overrides: Partial<WorktreeState> = {},
+): WorktreeState => ({
+  path,
+  projectCwd,
+  branch,
+  createdSeq: 2,
+  createdAt: at(2),
+  removed: false,
+  ...overrides,
+})
+
+export const makeWorkspace = (overrides: Partial<WorkspaceState> = {}): WorkspaceState => ({
+  lastSeq: 0,
+  projects: new Map(),
+  worktrees: new Map(),
+  threads: new Map(),
+  settings: { worktreeRoot: null, deleteThreadsWithWorktree: true, deleteBranchWithWorktree: true },
+  ...overrides,
+})
+
+export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
+  threadId: "t1",
+  provider: "claude",
+  cwd: FIXTURE_CWD,
+  model: "claude-sonnet-4-5",
+  permissionMode: "default",
+  providerSessionId: "ps-1",
+  status: "idle",
+  activeTurnId: null,
+  createdSeq: 1,
+  startedAt: at(1),
+  updatedAt: at(1),
+  lastSeq: 1,
+  items: [],
+  pendingApprovals: [],
+  ...overrides,
+})
+
+// --- Timeline items --------------------------------------------------------
+
+export const userMessage = (text: string, overrides: Partial<UserMessageItem> = {}): UserMessageItem => ({
+  _tag: "UserMessage",
+  id: id("user"),
+  turnId: "turn-1",
+  text,
+  at: at(3),
+  ...overrides,
+})
+
+export const thinking = (text: string, overrides: Partial<ThinkingItem> = {}): ThinkingItem => ({
+  _tag: "Thinking",
+  id: id("thinking"),
+  turnId: "turn-1",
+  text,
+  streaming: false,
+  parentToolUseId: null,
+  at: at(4),
+  ...overrides,
+})
+
+export const assistantMessage = (
+  text: string,
+  overrides: Partial<AssistantMessageItem> = {},
+): AssistantMessageItem => ({
+  _tag: "AssistantMessage",
+  id: id("assistant"),
+  turnId: "turn-1",
+  text,
+  streaming: false,
+  parentToolUseId: null,
+  at: at(5),
+  ...overrides,
+})
+
+/** A tool call; `input` is serialized to `inputJson` as the provider sends it. */
+export const toolCall = (
+  name: string,
+  input: unknown,
+  overrides: Partial<Omit<ToolCallItem, "inputJson">> = {},
+): ToolCallItem => {
+  const toolUseId = overrides.toolUseId ?? id("toolu")
+  return {
+    _tag: "ToolCall",
+    id: id("tool"),
+    turnId: "turn-1",
+    toolUseId,
+    name,
+    inputJson: JSON.stringify(input),
+    status: "completed",
+    output: null,
+    parentToolUseId: null,
+    at: at(6),
+    ...overrides,
+  }
+}
+
+export const turnSummary = (overrides: Partial<TurnSummaryItem> = {}): TurnSummaryItem => ({
+  _tag: "TurnSummary",
+  id: id("summary"),
+  turnId: "turn-1",
+  status: "completed",
+  error: null,
+  costUsd: 0.0421,
+  durationMs: 18_400,
+  at: at(30),
+  ...overrides,
+})
+
+export const errorNotice = (message: string, overrides: Partial<ErrorNoticeItem> = {}): ErrorNoticeItem => ({
+  _tag: "ErrorNotice",
+  id: id("error"),
+  message,
+  at: at(31),
+  ...overrides,
+})
+
+export const approval = (
+  toolName: string,
+  input: unknown,
+  overrides: Partial<Omit<PendingApproval, "inputJson">> = {},
+): PendingApproval => ({
+  requestId: overrides.requestId ?? id("req"),
+  toolName,
+  inputJson: JSON.stringify(input),
+  reason: null,
+  at: at(20),
+  ...overrides,
+})
+
+// --- Ready-made conversations ---------------------------------------------
+
+/** One finished turn that reads, edits and tests: the common shape of a thread. */
+export const typicalTurn = (): ReadonlyArray<TimelineItem> => [
+  userMessage("サイドバーのプロジェクト名が長いと折り返してしまうので、省略表示にしてください。"),
+  thinking(
+    "The sidebar project label probably lacks `overflow: hidden` and `text-overflow: ellipsis`. Let me look at App.ts first.",
+  ),
+  toolCall("Read", { file_path: `${FIXTURE_CWD}/apps/desktop/src/renderer/App.ts`, offset: 60, limit: 40 }, {
+    output: "    60\tconst styles = stylex.create({\n    61\t  shell: {\n    62\t    display: \"flex\",\n…",
+  }),
+  toolCall("Grep", { pattern: "projectLabel", path: `${FIXTURE_CWD}/apps/desktop/src` }, {
+    output: "apps/desktop/src/renderer/App.ts:212:  projectLabel: {\napps/desktop/src/renderer/App.ts:1180:      .attrs(stylex.attrs(styles.projectLabel))",
+  }),
+  toolCall("Edit", {
+    file_path: `${FIXTURE_CWD}/apps/desktop/src/renderer/App.ts`,
+    old_string: "  projectLabel: {\n    fontWeight: 600,\n  },",
+    new_string:
+      "  projectLabel: {\n    fontWeight: 600,\n    overflow: \"hidden\",\n    textOverflow: \"ellipsis\",\n    whiteSpace: \"nowrap\",\n  },",
+  }, { output: "The file has been updated." }),
+  toolCall("Bash", { command: "bun test apps/desktop", description: "Run desktop tests" }, {
+    output: " 142 pass\n 0 fail\nRan 142 tests across 6 files. [2.31s]",
+  }),
+  assistantMessage(
+    "`projectLabel` に省略表示のスタイルを追加しました。\n\n- `overflow: hidden`\n- `text-overflow: ellipsis`\n- `white-space: nowrap`\n\nテストはすべて通っています。",
+  ),
+  turnSummary(),
+]
+
+// --- A whole workspace ------------------------------------------------------
+
+export const WORKTREE_ROOT = "/Users/me/.ade/worktrees"
+export const FEAT_WORKTREE = `${WORKTREE_ROOT}/ade/k3j9x2`
+export const FIX_WORKTREE = `${WORKTREE_ROOT}/ade/p7m2q8`
+export const LONG_PROJECT = "/Users/me/src/an-unusually-long-repository-name-that-overflows-the-sidebar"
+
+/**
+ * Two projects: `ade` with two worktrees (one running thread that waits on an
+ * approval, one idle with a failed turn), and a project with a long name.
+ */
+export const sampleWorkspace = (overrides: Partial<WorkspaceState> = {}): WorkspaceState =>
+  makeWorkspace({
+    lastSeq: 40,
+    projects: new Map([
+      [FIXTURE_CWD, makeProject(FIXTURE_CWD, { addedSeq: 1 })],
+      [LONG_PROJECT, makeProject(LONG_PROJECT, { addedSeq: 2, branch: "develop" })],
+    ]),
+    worktrees: new Map([
+      [FEAT_WORKTREE, makeWorktree(FEAT_WORKTREE, FIXTURE_CWD, "feat/sidebar-ellipsis", { createdSeq: 3 })],
+      [
+        FIX_WORKTREE,
+        makeWorktree(FIX_WORKTREE, FIXTURE_CWD, "fix/terminal-resize-flicker-after-webgl-context-loss", {
+          createdSeq: 4,
+        }),
+      ],
+    ]),
+    threads: new Map([
+      ["t-main", makeThread({ threadId: "t-main", cwd: FIXTURE_CWD, createdSeq: 5, items: typicalTurn() })],
+      [
+        "t-feat",
+        makeThread({
+          threadId: "t-feat",
+          cwd: FEAT_WORKTREE,
+          createdSeq: 6,
+          status: "running",
+          activeTurnId: "turn-1",
+          items: [
+            userMessage("サイドバーの長いブランチ名を省略表示にして"),
+            toolCall("Read", { file_path: `${FEAT_WORKTREE}/apps/desktop/src/renderer/App.ts` }, { output: "…" }),
+          ],
+          pendingApprovals: [approval("Bash", { command: "bun test apps/desktop" }, { requestId: "req-feat" })],
+        }),
+      ],
+      [
+        "t-fix",
+        makeThread({
+          threadId: "t-fix",
+          cwd: FIX_WORKTREE,
+          createdSeq: 7,
+          provider: "antigravity",
+          model: "gemini-4-neon-high",
+          items: [
+            userMessage("WebGL のコンテキストが失われたときのちらつきを直して"),
+            turnSummary({ status: "error", error: "Provider process exited with code 1", costUsd: null }),
+          ],
+        }),
+      ],
+      [
+        "t-long",
+        makeThread({
+          threadId: "t-long",
+          cwd: LONG_PROJECT,
+          createdSeq: 8,
+          items: [userMessage("README を整理して"), assistantMessage("整理しました。"), turnSummary()],
+        }),
+      ],
+    ]),
+    ...overrides,
+  })
+
+/**
+ * The frames of one turn in `FIXTURE_CWD`'s thread, as the event stream
+ * builds it: the message, thinking, a running tool, an approval, the answer.
+ */
+export const replayFrames = (): ReadonlyArray<WorkspaceState> => {
+  const base = sampleWorkspace()
+  // The earlier turn keeps its item ids across frames, as the real stream does.
+  const history = base.threads.get("t-main")?.items ?? []
+  const user = userMessage("テストを実行して結果を教えて", { turnId: "turn-r" })
+  const think = thinking("I'll run the desktop test suite.", { turnId: "turn-r" })
+  const runningTool = toolCall("Bash", { command: "bun test apps/desktop" }, {
+    turnId: "turn-r",
+    toolUseId: "toolu-replay",
+    status: "running",
+  })
+  const doneTool = { ...runningTool, status: "completed" as const, output: " 142 pass\n 0 fail" }
+  const ask = approval("Bash", { command: "bun test apps/desktop" }, { requestId: "req-replay" })
+  const answer = "142 件すべて成功しました。失敗しているテストはありません。"
+  const thread = (status: "idle" | "running", items: ReadonlyArray<TimelineItem>, asking = false): ThreadState =>
+    makeThread({
+      threadId: "t-main",
+      cwd: FIXTURE_CWD,
+      createdSeq: 5,
+      status,
+      activeTurnId: status === "running" ? "turn-r" : null,
+      items: [...history, ...items],
+      pendingApprovals: asking ? [ask] : [],
+    })
+  const frames: Array<ThreadState> = [
+    thread("running", [user]),
+    thread("running", [user, { ...think, streaming: true }]),
+    thread("running", [user, think], true),
+    thread("running", [user, think, runningTool]),
+    thread("running", [user, think, doneTool]),
+    thread("running", [user, think, doneTool, assistantMessage(answer.slice(0, 12), { turnId: "turn-r", streaming: true })]),
+    thread("running", [user, think, doneTool, assistantMessage(answer, { turnId: "turn-r", streaming: true })]),
+    thread("idle", [user, think, doneTool, assistantMessage(answer, { turnId: "turn-r" }), turnSummary({ turnId: "turn-r" })]),
+  ]
+  return frames.map((t, i) => ({
+    ...base,
+    lastSeq: base.lastSeq + i + 1,
+    threads: new Map([...base.threads, ["t-main", t]]),
+  }))
+}

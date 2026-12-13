@@ -1,0 +1,106 @@
+/**
+ * Fake Command Layers. Each comes in a few behaviours, so a case can show
+ * the panel while a Command is in flight, after it succeeds or after it fails.
+ */
+import { applySettingsUpdate, defaultSettings } from "@ade/protocol"
+import { Effect, Layer } from "effect"
+import {
+  AddProject,
+  CommandError,
+  ConfirmRemoveWorktree,
+  CreateWorktree,
+  InterruptThread,
+  OpenInEditor,
+  OpenInTerminal,
+  PickDirectory,
+  RemoveProject,
+  RemoveWorktree,
+  RespondToApproval,
+  SendTurn,
+  SetPermissionMode,
+  StartThread,
+  UpdateSettings,
+} from "../Commands"
+
+/** Thread Commands that succeed after a short delay, so the busy labels flash. */
+export const threadCommandsLayer = Layer.mergeAll(
+  SendTurn.toLayer(() => Effect.succeed({ turnId: "turn-fake" }).pipe(Effect.delay("700 millis"))),
+  InterruptThread.toLayer(({ threadId }) => Effect.succeed({ threadId }).pipe(Effect.delay("700 millis"))),
+  RespondToApproval.toLayer(({ requestId }) => Effect.succeed({ requestId }).pipe(Effect.delay("700 millis"))),
+  SetPermissionMode.toLayer(({ permissionMode }) =>
+    Effect.succeed({ permissionMode }).pipe(Effect.delay("400 millis"))
+  ),
+)
+
+/** Thread Commands that never finish: the panel stays in its busy state. */
+export const threadCommandsPendingLayer = Layer.mergeAll(
+  SendTurn.toLayer(() => Effect.never),
+  InterruptThread.toLayer(() => Effect.never),
+  RespondToApproval.toLayer(() => Effect.never),
+  SetPermissionMode.toLayer(() => Effect.never),
+)
+
+/** Thread Commands that all fail with `message`. */
+export const threadCommandsFailingLayer = (message: string) =>
+  Layer.mergeAll(
+    SendTurn.toLayer(() => Effect.fail(new CommandError({ message }))),
+    InterruptThread.toLayer(() => Effect.fail(new CommandError({ message }))),
+    RespondToApproval.toLayer(() => Effect.fail(new CommandError({ message }))),
+    SetPermissionMode.toLayer(() => Effect.fail(new CommandError({ message }))),
+  )
+
+// --- NewThreadPanel --------------------------------------------------------
+
+export const startThreadLayer = StartThread.toLayer(() =>
+  Effect.succeed({ threadId: "t-started" }).pipe(Effect.delay("900 millis"))
+)
+export const startThreadPendingLayer = StartThread.toLayer(() => Effect.never)
+export const startThreadFailingLayer = (message: string) =>
+  StartThread.toLayer(() => Effect.fail(new CommandError({ message })))
+
+// --- SettingsPanel ---------------------------------------------------------
+
+export const updateSettingsLayer = UpdateSettings.toLayer((update) =>
+  Effect.succeed({ settings: applySettingsUpdate(defaultSettings, update), seq: 99 }).pipe(
+    Effect.delay("500 millis"),
+  )
+)
+export const updateSettingsPendingLayer = UpdateSettings.toLayer(() => Effect.never)
+export const updateSettingsFailingLayer = (message: string) =>
+  UpdateSettings.toLayer(() => Effect.fail(new CommandError({ message })))
+
+// --- App -------------------------------------------------------------------
+
+/**
+ * The App's own Commands. Picking a folder answers `pickedDirectory`, and the
+ * worktree removal dialog answers `confirmRemove`.
+ */
+export const appCommandsLayer = (
+  options: { readonly pickedDirectory?: string | null; readonly confirmRemove?: boolean } = {},
+) =>
+  Layer.mergeAll(
+    PickDirectory.toLayer(() => Effect.succeed(options.pickedDirectory ?? null).pipe(Effect.delay("300 millis"))),
+    AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1000 }).pipe(Effect.delay("500 millis"))),
+    RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
+    CreateWorktree.toLayer(({ projectCwd }) =>
+      Effect.succeed({ path: `${projectCwd}-wt/new`, branch: "new", seq: 1000 }).pipe(Effect.delay("800 millis"))
+    ),
+    RemoveWorktree.toLayer(() =>
+      Effect.succeed({ deletedThreadIds: [], branchDeleted: true, seq: 1000 }).pipe(Effect.delay("800 millis"))
+    ),
+    ConfirmRemoveWorktree.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
+    OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
+    OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
+  )
+
+/** App Commands that never finish, to hold the sidebar's busy states. */
+export const appCommandsPendingLayer = Layer.mergeAll(
+  PickDirectory.toLayer(() => Effect.never),
+  AddProject.toLayer(() => Effect.never),
+  RemoveProject.toLayer(() => Effect.never),
+  CreateWorktree.toLayer(() => Effect.never),
+  RemoveWorktree.toLayer(() => Effect.never),
+  ConfirmRemoveWorktree.toLayer(() => Effect.succeed(true)),
+  OpenInEditor.toLayer(() => Effect.never),
+  OpenInTerminal.toLayer(() => Effect.never),
+)

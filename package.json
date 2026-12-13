@@ -5,6 +5,7 @@
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
     "dev": "bun run --filter '@ade/server' --filter '@ade/desktop' dev",
+    "workbench": "bun run --filter '@ade/desktop' workbench",
     "build": "bun run --filter '@ade/desktop' build",
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun test"

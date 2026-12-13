@@ -1,0 +1,293 @@
+import { Case } from "effect/ui/testing"
+import { threadCommandsFailingLayer, threadCommandsLayer, threadCommandsPendingLayer } from "./fixtures/commands"
+import {
+  approval,
+  assistantMessage,
+  errorNotice,
+  FIXTURE_CWD,
+  makeThread,
+  thinking,
+  toolCall,
+  turnSummary,
+  typicalTurn,
+  userMessage,
+} from "./fixtures/workspace"
+import { ThreadPanelMessage, ThreadPanelNoDeps } from "./ThreadPanel"
+
+const file = (rel: string) => `${FIXTURE_CWD}/${rel}`
+
+const longMarkdown = [
+  "## 変更内容のまとめ",
+  "",
+  "サイドバーの描画を見直し、長いプロジェクト名・ブランチ名・スレッドタイトルがすべて省略表示されるようにしました。",
+  "",
+  "### 主な変更",
+  "",
+  "1. `projectLabel` と `worktreeLabel` に `text-overflow: ellipsis` を追加",
+  "2. ホバー時に `title` 属性でフルパスを表示",
+  "3. 未承認の数を示すバッジが押し出されないよう `flexShrink: 0` を指定",
+  "",
+  "```ts",
+  "projectLabel: {",
+  "  overflow: \"hidden\",",
+  "  textOverflow: \"ellipsis\",",
+  "  whiteSpace: \"nowrap\",",
+  "},",
+  "```",
+  "",
+  "> 注意: Windows のパス区切りでは `basenameOf` の結果が変わるため、別途確認が必要です。",
+  "",
+  "詳しくは [StyleX のドキュメント](https://stylexjs.com) を参照してください。",
+].join("\n")
+
+/** Every tool the timeline draws specially, once each. */
+const toolGallery = [
+  userMessage("いろいろなツールを使ってみて"),
+  toolCall("Read", { file_path: file("README.md") }, { output: "# ade\n\nAgentic dev environment." }),
+  toolCall("Write", { file_path: file("docs/notes.md"), content: "# Notes\n\n- one\n- two\n" }, {
+    output: "File created successfully",
+  }),
+  toolCall("MultiEdit", {
+    file_path: file("apps/desktop/src/renderer/App.ts"),
+    edits: [
+      { old_string: "gap: 8,", new_string: "gap: 12," },
+      { old_string: "fontSize: 13,", new_string: "fontSize: 14," },
+    ],
+  }, { output: "Applied 2 edits" }),
+  toolCall("Bash", { command: "bun run typecheck", description: "Type-check all packages" }, {
+    status: "error",
+    output: "apps/desktop/src/renderer/App.ts(212,5): error TS2322: Type 'number' is not assignable to type 'string'.",
+  }),
+  toolCall("Grep", { pattern: "TODO", path: FIXTURE_CWD, output_mode: "files_with_matches" }, {
+    output: "apps/server/src/index.ts\napps/desktop/src/renderer/App.ts",
+  }),
+  toolCall("Glob", { pattern: "**/*.cases.ts" }, { output: "apps/desktop/src/renderer/ThreadPanel.cases.ts" }),
+  toolCall("WebFetch", { url: "https://stylexjs.com/docs/learn/", prompt: "How do I define variables?" }, {
+    output: "Use stylex.defineVars in a .stylex.ts file…",
+  }),
+  toolCall("WebSearch", { query: "xterm webgl addon resize flicker" }, { output: "1. github.com/xtermjs/xterm.js/issues/…" }),
+  toolCall("TodoWrite", {
+    todos: [
+      { content: "Read the sidebar styles", status: "completed" },
+      { content: "Add ellipsis to labels", status: "in_progress" },
+      { content: "Run the tests", status: "pending" },
+    ],
+  }),
+  toolCall("Task", {
+    description: "Find every place that renders a branch name",
+    subagent_type: "Explore",
+    prompt: "Search apps/desktop for branch labels.",
+  }, { toolUseId: "toolu-task", output: "Found 3 places: App.ts, WorktreeGitBadge.ts, GitDiffPanel.ts" }),
+  assistantMessage("ブランチ名を描画している箇所を探します。", { parentToolUseId: "toolu-task" }),
+  toolCall("Grep", { pattern: "branch", path: file("apps/desktop/src") }, {
+    parentToolUseId: "toolu-task",
+    output: "App.ts\nWorktreeGitBadge.ts\nGitDiffPanel.ts",
+  }),
+  toolCall("NotebookEdit", { notebook_path: file("analysis.ipynb"), cell_id: "c3", new_source: "df.describe()" }),
+  toolCall("mcp__linear__get_issue", { id: "ADE-42" }, { output: "{\"title\":\"Sidebar labels overflow\"}" }),
+  turnSummary(),
+]
+
+export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
+  empty: {
+    props: { thread: makeThread(), connected: true },
+    layer: threadCommandsLayer,
+  },
+  typical: {
+    props: { thread: makeThread({ items: typicalTurn() }), connected: true },
+    layer: threadCommandsLayer,
+  },
+  streaming: {
+    props: {
+      thread: makeThread({
+        status: "running",
+        activeTurnId: "turn-1",
+        items: [
+          userMessage("テストが落ちている原因を調べて"),
+          thinking("Let me run the failing test first to see the error message.", { streaming: false }),
+          toolCall("Bash", { command: "bun test apps/desktop/test/ui.test.ts" }, { status: "running" }),
+          assistantMessage("テストを実行して失敗の内容を確認しています。原因は", { streaming: true }),
+        ],
+      }),
+      connected: true,
+    },
+    layer: threadCommandsLayer,
+  },
+  toolGallery: {
+    props: { thread: makeThread({ items: toolGallery }), connected: true },
+    layer: threadCommandsLayer,
+  },
+  longContent: {
+    props: {
+      thread: makeThread({
+        items: [
+          userMessage(
+            "とても長いメッセージ。".repeat(40) +
+              "\n\n改行も含みます。\nそして非常に長い単語: " + "a".repeat(200),
+          ),
+          toolCall("Bash", { command: "git log --oneline -n 200" }, {
+            output: Array.from({ length: 200 }, (_, i) => `${(0xabcdef0 + i).toString(16)} commit message number ${i}`)
+              .join("\n"),
+          }),
+          assistantMessage(longMarkdown),
+          turnSummary({ costUsd: 1.2345, durationMs: 312_000 }),
+        ],
+      }),
+      connected: true,
+    },
+    layer: threadCommandsLayer,
+  },
+  approvalBash: {
+    props: {
+      thread: makeThread({
+        status: "running",
+        activeTurnId: "turn-1",
+        items: [userMessage("依存関係を更新して"), thinking("I need to run bun update.")],
+        pendingApprovals: [
+          approval("Bash", { command: "bun update --latest", description: "Update all dependencies" }, {
+            reason: "This command modifies bun.lock",
+          }),
+        ],
+      }),
+      connected: true,
+    },
+    layer: threadCommandsLayer,
+  },
+  approvalEdit: {
+    props: {
+      thread: makeThread({
+        status: "running",
+        activeTurnId: "turn-1",
+        items: [userMessage("ボタンの色を変えて")],
+        pendingApprovals: [
+          approval("Edit", {
+            file_path: file("apps/desktop/src/renderer/sharedStyles.ts"),
+            old_string: "backgroundColor: colors.accent,",
+            new_string: "backgroundColor: colors.success,",
+          }),
+        ],
+      }),
+      connected: true,
+    },
+    layer: threadCommandsLayer,
+  },
+  approvalOptions: {
+    props: {
+      thread: makeThread({
+        provider: "antigravity",
+        model: "gemini-4-neon-high",
+        status: "running",
+        activeTurnId: "turn-1",
+        items: [userMessage("ビルドして")],
+        pendingApprovals: [
+          approval("run_command", { CommandLine: "bun run build", Cwd: FIXTURE_CWD }, {
+            options: [
+              { id: "once", label: "Allow once", kind: "allow_once" },
+              { id: "always", label: "Always allow `bun run`", kind: "allow_always", description: "For this session" },
+              { id: "reject", label: "Reject", kind: "reject_once" },
+            ],
+          }),
+        ],
+      }),
+      connected: true,
+    },
+    layer: threadCommandsLayer,
+  },
+  askQuestion: {
+    props: {
+      thread: makeThread({
+        status: "running",
+        activeTurnId: "turn-1",
+        items: [userMessage("設定画面を作って")],
+        pendingApprovals: [
+          approval("AskUserQuestion", {
+            questions: [
+              {
+                question: "設定はどこに保存しますか？",
+                header: "保存先",
+                multiSelect: false,
+                options: [
+                  { label: "サーバー", description: "全デバイスで共有されます" },
+                  { label: "ローカル", description: "この端末だけに保存されます", preview: "~/.ade/settings.json" },
+                ],
+              },
+              {
+                question: "どの項目を含めますか？",
+                header: "項目",
+                multiSelect: true,
+                options: [{ label: "テーマ" }, { label: "フォントサイズ" }, { label: "ショートカット" }],
+              },
+            ],
+          }),
+        ],
+      }),
+      connected: true,
+    },
+    layer: threadCommandsLayer,
+  },
+  resolvingApproval: {
+    props: {
+      thread: makeThread({
+        status: "running",
+        activeTurnId: "turn-1",
+        items: [userMessage("依存関係を更新して")],
+        pendingApprovals: [approval("Bash", { command: "bun update" }, { requestId: "req-resolving" })],
+      }),
+      connected: true,
+    },
+    messages: [ThreadPanelMessage.ClickedApproval({ requestId: "req-resolving", decision: "allow" })],
+    layer: threadCommandsPendingLayer,
+  },
+  turnFailed: {
+    props: {
+      thread: makeThread({
+        items: [
+          userMessage("デプロイして"),
+          toolCall("Bash", { command: "wrangler deploy" }, { status: "error", output: "✘ [ERROR] Not logged in." }),
+          turnSummary({ status: "error", error: "Provider process exited with code 1", costUsd: null }),
+          errorNotice("Connection to the provider was lost. Retrying in 5s…"),
+        ],
+      }),
+      connected: true,
+    },
+    layer: threadCommandsLayer,
+  },
+  interrupted: {
+    props: {
+      thread: makeThread({
+        items: [userMessage("全ファイルをリファクタして"), turnSummary({ status: "interrupted", durationMs: 4_200 })],
+      }),
+      connected: true,
+    },
+    layer: threadCommandsLayer,
+  },
+  sending: {
+    props: { thread: makeThread({ items: typicalTurn() }), connected: true },
+    messages: [ThreadPanelMessage.UpdatedDraft({ value: "次はダークテーマも対応して" }), ThreadPanelMessage.SubmittedTurn()],
+    layer: threadCommandsPendingLayer,
+  },
+  sendFailed: {
+    props: { thread: makeThread({ items: typicalTurn() }), connected: true },
+    messages: [ThreadPanelMessage.UpdatedDraft({ value: "次はダークテーマも対応して" }), ThreadPanelMessage.SubmittedTurn()],
+    layer: threadCommandsFailingLayer("Thread t1 is busy"),
+  },
+  disconnected: {
+    props: { thread: makeThread({ items: typicalTurn() }), connected: false },
+    layer: threadCommandsLayer,
+  },
+  archived: {
+    props: { thread: makeThread({ items: typicalTurn() }), connected: true, archived: true },
+    layer: threadCommandsLayer,
+  },
+  antigravity: {
+    props: {
+      thread: makeThread({
+        provider: "antigravity",
+        model: null,
+        items: [userMessage("こんにちは"), assistantMessage("Hello from Antigravity")],
+      }),
+      connected: true,
+    },
+    layer: threadCommandsLayer,
+  },
+})
