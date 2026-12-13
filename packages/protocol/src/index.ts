@@ -11,7 +11,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/ht
 // Basics
 // ---------------------------------------------------------------------------
 
-export const ProviderKind = Schema.Literals(["claude"])
+export const ProviderKind = Schema.Literals(["claude", "antigravity"])
 export type ProviderKind = typeof ProviderKind.Type
 
 export const Decision = Schema.Literals(["allow", "deny"])
@@ -26,6 +26,11 @@ export const PermissionMode = Schema.Literals([
   "auto",
 ])
 export type PermissionMode = typeof PermissionMode.Type
+
+export const ProviderPermissionModes: Record<ProviderKind, ReadonlyArray<PermissionMode>> = {
+  claude: ["default", "acceptEdits", "auto", "plan", "dontAsk", "bypassPermissions"],
+  antigravity: ["default", "acceptEdits", "auto", "plan", "bypassPermissions"],
+}
 
 // ---------------------------------------------------------------------------
 // Normalized events (provider-independent)
