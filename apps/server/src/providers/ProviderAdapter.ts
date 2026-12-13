@@ -1,5 +1,26 @@
-import type { Effect } from "effect"
-import type { ApprovalNotFound, Decision, PermissionMode, ProviderKind, ThreadNotFound, TurnInProgress } from "@ade/protocol"
+import { type Effect, Schema } from "effect"
+import {
+  ApprovalNotFound,
+  type ApprovalOption,
+  type Decision,
+  type EffortLevel,
+  type PermissionMode,
+  type ProviderKind,
+  type ProviderModel,
+  ThreadNotFound,
+  TurnInProgress,
+} from "@ade/protocol"
+
+export class ProviderModelsFetchError extends Schema.TaggedError<ProviderModelsFetchError>()(
+  "ProviderModelsFetchError",
+  { message: Schema.String },
+) {}
+
+export interface ProviderModelCatalog {
+  readonly models: ReadonlyArray<ProviderModel>
+  readonly defaultModelId: string | null
+  readonly defaultEffort: EffortLevel | null
+}
 
 export interface ApprovalResponseInput {
   readonly decision: Decision
@@ -12,6 +33,7 @@ export interface StartSessionInput {
   readonly threadId: string
   readonly cwd: string
   readonly model?: string | undefined
+  readonly effort?: EffortLevel | undefined
   readonly permissionMode?: PermissionMode | undefined
   readonly resumeSessionId?: string | undefined
   readonly onUnexpectedExit?: (() => Effect.Effect<void>) | undefined
@@ -34,4 +56,7 @@ export interface ProviderAdapter {
   ): Effect.Effect<void, ThreadNotFound | ApprovalNotFound>
   stopSession(threadId: string): Effect.Effect<void, ThreadNotFound>
   setPermissionMode(threadId: string, permissionMode: PermissionMode): Effect.Effect<void, ThreadNotFound>
+  setModel(threadId: string, model: string): Effect.Effect<void, ThreadNotFound | TurnInProgress>
+  setEffort(threadId: string, effort: EffortLevel): Effect.Effect<void, ThreadNotFound | TurnInProgress>
+  listModels(): Effect.Effect<ProviderModelCatalog, ProviderModelsFetchError>
 }

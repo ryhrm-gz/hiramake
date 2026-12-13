@@ -1,11 +1,16 @@
 import { homedir } from "node:os"
 import { Context, Effect, FileSystem, Layer, Path, Semaphore } from "effect"
 import {
+  type EffortLevel,
   InvalidProjectPath,
   InvalidSettings,
   normalizeCwd,
   NotAGitRepository,
+  type PermissionMode,
   ProjectNotFound,
+  ProviderEffortLevels,
+  ProviderKinds,
+  ProviderPermissionModes,
   type Settings,
   type SettingsPatch,
   WorktreeCreationFailed,
@@ -188,6 +193,85 @@ export class WorktreeService extends Context.Service<WorktreeService, {
               worktreeRoot = normalizeCwd(path.normalize(expanded))
             }
           }
+
+          type ValidatedAgentPatch = {
+            permissionMode?: PermissionMode
+            defaultModel?: string | null
+            defaultEffort?: EffortLevel | null
+            visibleModels?: ReadonlyArray<string> | null
+          }
+          let agentsPatch: {
+            claude?: ValidatedAgentPatch
+            antigravity?: ValidatedAgentPatch
+          } | undefined = undefined
+
+          if (input.agents !== undefined) {
+            const nextAgents: {
+              claude?: ValidatedAgentPatch
+              antigravity?: ValidatedAgentPatch
+            } = {}
+            for (const provider of ProviderKinds) {
+              const patch = input.agents[provider]
+              if (patch === undefined) continue
+              const nextPatch: ValidatedAgentPatch = {}
+              if (patch.permissionMode !== undefined) {
+                if (!ProviderPermissionModes[provider].includes(patch.permissionMode)) {
+                  return yield* new InvalidSettings({
+                    message: `Permission mode "${patch.permissionMode}" is not supported by ${provider}`,
+                  })
+                }
+                nextPatch.permissionMode = patch.permissionMode
+              }
+              if (patch.defaultModel !== undefined) {
+                if (patch.defaultModel === null) {
+                  nextPatch.defaultModel = null
+                } else {
+                  const trimmed = patch.defaultModel.trim()
+                  nextPatch.defaultModel = trimmed === "" ? null : trimmed
+                }
+              }
+              if (patch.defaultEffort !== undefined) {
+                if (patch.defaultEffort === null) {
+                  nextPatch.defaultEffort = null
+                } else {
+                  if (!ProviderEffortLevels[provider].includes(patch.defaultEffort)) {
+                    return yield* new InvalidSettings({
+                      message: `Reasoning effort "${patch.defaultEffort}" is not supported by ${provider}`,
+                    })
+                  }
+                  nextPatch.defaultEffort = patch.defaultEffort
+                }
+              }
+              if (patch.visibleModels !== undefined) {
+                if (patch.visibleModels === null) {
+                  nextPatch.visibleModels = null
+                } else {
+                  const seen = new Set<string>()
+                  const cleaned: Array<string> = []
+                  for (const rawModel of patch.visibleModels) {
+                    const trimmed = rawModel.trim()
+                    if (trimmed !== "" && !seen.has(trimmed)) {
+                      seen.add(trimmed)
+                      cleaned.push(trimmed)
+                    }
+                  }
+                  nextPatch.visibleModels = cleaned
+                }
+              }
+              if (
+                nextPatch.permissionMode !== undefined ||
+                nextPatch.defaultModel !== undefined ||
+                nextPatch.defaultEffort !== undefined ||
+                nextPatch.visibleModels !== undefined
+              ) {
+                nextAgents[provider] = nextPatch
+              }
+            }
+            if (nextAgents.claude !== undefined || nextAgents.antigravity !== undefined) {
+              agentsPatch = nextAgents
+            }
+          }
+
           const stored = yield* store.append({
             _tag: "SettingsUpdated",
             ...(worktreeRoot !== undefined ? { worktreeRoot } : {}),
@@ -197,7 +281,18 @@ export class WorktreeService extends Context.Service<WorktreeService, {
             ...(input.deleteBranchWithWorktree !== undefined
               ? { deleteBranchWithWorktree: input.deleteBranchWithWorktree }
               : {}),
+            ...(agentsPatch !== undefined ? { agents: agentsPatch } : {}),
           })
+
+          if (agentsPatch !== undefined) {
+            for (const provider of ProviderKinds) {
+              const mode = agentsPatch[provider]?.permissionMode
+              if (mode !== undefined) {
+                yield* providers.applyAgentPermissionMode(provider, mode)
+              }
+            }
+          }
+
           return { settings: yield* store.settings(), seq: stored.seq }
         }, Semaphore.withPermits(lock, 1))
 

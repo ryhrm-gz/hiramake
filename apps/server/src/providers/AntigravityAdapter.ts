@@ -4,11 +4,14 @@ import {
   ApprovalNotFound,
   type ApprovalOption,
   type ApprovalOptionKind,
+  type EffortLevel,
+  EffortLevels,
   ThreadNotFound,
   TurnInProgress,
   type AppEvent,
   type Decision,
   type PermissionMode,
+  type ProviderModel,
 } from "@ade/protocol"
 import { EventStore } from "../EventStore"
 import {
@@ -18,7 +21,13 @@ import {
   connectAcp,
   makeChildProcessTransport,
 } from "./AcpClient"
-import type { ApprovalResponseInput, ProviderAdapter, StartSessionInput } from "./ProviderAdapter"
+import {
+  type ApprovalResponseInput,
+  type ProviderAdapter,
+  type ProviderModelCatalog,
+  ProviderModelsFetchError,
+  type StartSessionInput,
+} from "./ProviderAdapter"
 
 interface ApprovalAnswer {
   readonly decision: Decision
@@ -43,6 +52,9 @@ interface Session {
   acpSessionId: string | undefined
   generation: number
   activeModel: string | undefined
+  activeEffort: EffortLevel | undefined
+  supportsConfigOptions: boolean
+  supportedEffortsForActiveModel: ReadonlyArray<EffortLevel> | undefined
   bypassPermissions: boolean
   turnId: string | null
   interruptRequested: boolean
@@ -303,6 +315,28 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               }
               return
             }
+            case "config_option_update": {
+              const next = parseAcpConfigState(update.configOptions)
+              if (next.hasModelConfig) {
+                s.supportsConfigOptions = true
+                if (next.modelId !== undefined && next.modelId !== s.activeModel) {
+                  s.activeModel = next.modelId
+                  if (s.initialized) {
+                    yield* emit({ _tag: "ModelChanged", threadId: s.threadId, model: next.modelId })
+                  }
+                }
+              }
+              s.supportedEffortsForActiveModel = next.hasEffortConfig ? next.effortOptions : undefined
+              if (next.hasEffortConfig && next.effort !== undefined && next.effort !== s.activeEffort) {
+                s.activeEffort = next.effort
+                if (s.initialized) {
+                  yield* emit({ _tag: "EffortChanged", threadId: s.threadId, effort: next.effort })
+                }
+              } else if (!next.hasEffortConfig) {
+                s.activeEffort = undefined
+              }
+              return
+            }
           }
         })
 
@@ -375,6 +409,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           opts: {
             readonly resumeSessionId?: string | undefined
             readonly requestedModel?: string | undefined
+            readonly requestedEffort?: EffortLevel | undefined
             readonly requestedMode?: PermissionMode | undefined
             readonly bypass: boolean
           },
@@ -382,6 +417,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           readonly conn: AcpConnection
           readonly sessionId: string
           readonly activeModel: string
+          readonly activeEffort: EffortLevel | undefined
           readonly permissionMode: PermissionMode
         } | null, AcpError> {
           const gen = ++s.generation
@@ -442,16 +478,94 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             }
             const sessionId = sessionResult.sessionId
 
-            let activeModel =
-              Predicate.isObject(sessionResult.models) && Predicate.isString(sessionResult.models.currentModelId)
+            const initialConfig = parseAcpConfigState(sessionResult.configOptions)
+            const supportsModelConfig = initialConfig.hasModelConfig
+            let supportsEffortConfig = initialConfig.hasEffortConfig
+            let supportedEfforts = initialConfig.hasEffortConfig ? initialConfig.effortOptions : undefined
+
+            let activeModel = supportsModelConfig
+              ? (initialConfig.modelId ?? opts.requestedModel ?? "antigravity")
+              : (Predicate.isObject(sessionResult.models) && Predicate.isString(sessionResult.models.currentModelId)
                 ? sessionResult.models.currentModelId
-                : (opts.requestedModel ?? "antigravity")
+                : (opts.requestedModel ?? "antigravity"))
+            let activeEffort: EffortLevel | undefined = initialConfig.effort
 
             const serverMode = Predicate.isObject(sessionResult.modes)
               ? fromAcpModeId(sessionResult.modes.currentModeId)
               : undefined
 
-            if (opts.requestedModel && opts.requestedModel !== activeModel) {
+            if (supportsModelConfig) {
+              let targetModel = opts.requestedModel
+              let derivedEffortFromModel: EffortLevel | undefined = undefined
+              if (targetModel !== undefined && !initialConfig.models.some((m) => m.id === targetModel)) {
+                const split = splitLegacyCompoundModel(targetModel)
+                if (split && initialConfig.models.some((m) => m.id === split.baseModelId)) {
+                  targetModel = split.baseModelId
+                  derivedEffortFromModel = split.effort
+                }
+              }
+
+              if (targetModel && targetModel !== activeModel) {
+                yield* conn.request("session/set_config_option", {
+                  sessionId,
+                  configId: "model",
+                  value: targetModel,
+                }).pipe(
+                  Effect.matchEffect({
+                    onSuccess: (res) =>
+                      Effect.sync(() => {
+                        const updated = Predicate.isObject(res) ? parseAcpConfigState(res.configOptions) : undefined
+                        activeModel = updated?.modelId ?? targetModel
+                        if (updated) {
+                          supportsEffortConfig = updated.hasEffortConfig
+                          supportedEfforts = updated.hasEffortConfig ? updated.effortOptions : undefined
+                          activeEffort = updated.hasEffortConfig ? updated.effort : undefined
+                        }
+                      }),
+                    onFailure: (err) =>
+                      emit({
+                        _tag: "ProviderError",
+                        threadId: s.threadId,
+                        message: `Failed to set model "${targetModel}": ${err.message}`,
+                      }),
+                  }),
+                )
+              }
+
+              const desiredEffort = opts.requestedEffort ?? derivedEffortFromModel
+              if (desiredEffort !== undefined && supportsEffortConfig) {
+                const targetEffort =
+                  supportedEfforts && supportedEfforts.length > 0 && !supportedEfforts.includes(desiredEffort)
+                    ? clampEffortToSupported(desiredEffort, supportedEfforts)
+                    : desiredEffort
+                if (targetEffort !== undefined && targetEffort !== activeEffort) {
+                  yield* conn.request("session/set_config_option", {
+                    sessionId,
+                    configId: "thought_level",
+                    value: targetEffort,
+                  }).pipe(
+                    Effect.matchEffect({
+                      onSuccess: (res) =>
+                        Effect.sync(() => {
+                          const updated = Predicate.isObject(res) ? parseAcpConfigState(res.configOptions) : undefined
+                          if (updated?.hasEffortConfig) {
+                            supportedEfforts = updated.effortOptions
+                            activeEffort = updated.effort ?? targetEffort
+                          } else {
+                            activeEffort = targetEffort
+                          }
+                        }),
+                      onFailure: (err) =>
+                        emit({
+                          _tag: "ProviderError",
+                          threadId: s.threadId,
+                          message: `Failed to set reasoning effort "${targetEffort}": ${err.message}`,
+                        }),
+                    }),
+                  )
+                }
+              }
+            } else if (opts.requestedModel && opts.requestedModel !== activeModel) {
               yield* conn.request("session/set_model", { sessionId, modelId: opts.requestedModel }).pipe(
                 Effect.matchEffect({
                   onSuccess: () =>
@@ -510,11 +624,14 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
 
             s.acpSessionId = sessionId
             s.activeModel = activeModel
+            s.activeEffort = activeEffort
+            s.supportsConfigOptions = supportsModelConfig
+            s.supportedEffortsForActiveModel = supportedEfforts
             s.bypassPermissions = opts.bypass
             s.currentPermissionMode = effectiveMode
             s.initialized = true
 
-            return { conn, sessionId, activeModel, permissionMode: effectiveMode }
+            return { conn, sessionId, activeModel, activeEffort, permissionMode: effectiveMode }
           }).pipe(
             Effect.onError(() =>
               Effect.gen(function*() {
@@ -574,6 +691,9 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             acpSessionId: undefined,
             generation: 0,
             activeModel: input.model,
+            activeEffort: input.effort,
+            supportsConfigOptions: false,
+            supportedEffortsForActiveModel: undefined,
             bypassPermissions: bypass,
             turnId: null,
             interruptRequested: false,
@@ -591,6 +711,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           const startup = openConnection(s, {
             resumeSessionId: input.resumeSessionId,
             requestedModel: input.model,
+            requestedEffort: input.effort,
             requestedMode: input.permissionMode,
             bypass,
           }).pipe(
@@ -603,6 +724,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                       threadId: s.threadId,
                       model: opened.activeModel,
                       providerSessionId: opened.sessionId,
+                      ...(opened.activeEffort !== undefined ? { effort: opened.activeEffort } : {}),
                       permissionMode: opened.permissionMode,
                     })
                     yield* Deferred.succeed(s.ready, { conn: opened.conn, sessionId: opened.sessionId })
@@ -784,9 +906,11 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                 return
               }
 
+              const prevEffort = s.activeEffort
               yield* openConnection(s, {
                 resumeSessionId: ready.sessionId,
                 requestedModel: s.activeModel,
+                requestedEffort: prevEffort,
                 requestedMode: permissionMode,
                 bypass: wantBypass,
               }).pipe(
@@ -799,6 +923,13 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                           threadId,
                           permissionMode: opened.permissionMode,
                         })
+                        if (opened.activeEffort !== undefined && opened.activeEffort !== prevEffort) {
+                          yield* emit({
+                            _tag: "EffortChanged",
+                            threadId,
+                            effort: opened.activeEffort,
+                          })
+                        }
                         yield* Deferred.succeed(nextReady, { conn: opened.conn, sessionId: opened.sessionId })
                       })
                       : Effect.asVoid(Deferred.fail(nextReady, new AcpError({ message: "Session stopped" }))),
@@ -813,6 +944,200 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           )
         })
 
+        const setModel = Effect.fn("AntigravityAdapter.setModel")(function*(threadId: string, model: string) {
+          const s = yield* get(threadId)
+
+          yield* Semaphore.withPermits(s.modeLock, 1)(
+            Effect.gen(function*() {
+              if (s.closed) return
+              if (s.turnId !== null) return yield* new TurnInProgress({ threadId })
+
+              const ready = yield* Deferred.await(s.ready).pipe(
+                Effect.matchEffect({
+                  onSuccess: (r) => Effect.succeed(r),
+                  onFailure: (err) =>
+                    emit({
+                      _tag: "ProviderError",
+                      threadId,
+                      message: `Failed to set model: ${err.message}`,
+                    }).pipe(Effect.as(null)),
+                }),
+              )
+              if (!ready || s.closed) return
+              if (s.activeModel === model) return
+
+              if (s.supportsConfigOptions) {
+                yield* ready.conn.request("session/set_config_option", {
+                  sessionId: ready.sessionId,
+                  configId: "model",
+                  value: model,
+                }).pipe(
+                  Effect.matchEffect({
+                    onSuccess: (res) =>
+                      Effect.gen(function*() {
+                        const config = Predicate.isObject(res) ? parseAcpConfigState(res.configOptions) : undefined
+                        const resolvedModel = config?.modelId ?? model
+                        if (resolvedModel !== s.activeModel) {
+                          s.activeModel = resolvedModel
+                          yield* emit({ _tag: "ModelChanged", threadId, model: resolvedModel })
+                        }
+                        if (config?.hasEffortConfig) {
+                          s.supportedEffortsForActiveModel = config.effortOptions
+                          if (config.effort !== undefined && config.effort !== s.activeEffort) {
+                            s.activeEffort = config.effort
+                            yield* emit({ _tag: "EffortChanged", threadId, effort: config.effort })
+                          }
+                        } else if (config !== undefined) {
+                          s.supportedEffortsForActiveModel = undefined
+                          s.activeEffort = undefined
+                        }
+                      }),
+                    onFailure: (err) =>
+                      emit({
+                        _tag: "ProviderError",
+                        threadId,
+                        message: `Failed to set model: ${err.message}`,
+                      }),
+                  }),
+                )
+                return
+              }
+
+              yield* ready.conn.request("session/set_model", { sessionId: ready.sessionId, modelId: model }).pipe(
+                Effect.matchEffect({
+                  onSuccess: () =>
+                    Effect.gen(function*() {
+                      s.activeModel = model
+                      yield* emit({ _tag: "ModelChanged", threadId, model })
+                    }),
+                  onFailure: (err) =>
+                    emit({
+                      _tag: "ProviderError",
+                      threadId,
+                      message: `Failed to set model: ${err.message}`,
+                    }),
+                }),
+              )
+            }),
+          )
+        })
+
+        const setEffort = Effect.fn("AntigravityAdapter.setEffort")(function*(threadId: string, effort: EffortLevel) {
+          const s = yield* get(threadId)
+
+          yield* Semaphore.withPermits(s.modeLock, 1)(
+            Effect.gen(function*() {
+              if (s.closed) return
+              if (s.turnId !== null) return yield* new TurnInProgress({ threadId })
+
+              const ready = yield* Deferred.await(s.ready).pipe(
+                Effect.matchEffect({
+                  onSuccess: (r) => Effect.succeed(r),
+                  onFailure: (err) =>
+                    emit({
+                      _tag: "ProviderError",
+                      threadId,
+                      message: `Failed to set reasoning effort: ${err.message}`,
+                    }).pipe(Effect.as(null)),
+                }),
+              )
+              if (!ready || s.closed) return
+              if (!s.supportsConfigOptions) {
+                yield* emit({
+                  _tag: "ProviderError",
+                  threadId,
+                  message: "Antigravity ACP server does not support changing reasoning effort via configOptions",
+                })
+                return
+              }
+              if (s.activeEffort === effort) return
+
+              yield* ready.conn.request("session/set_config_option", {
+                sessionId: ready.sessionId,
+                configId: "thought_level",
+                value: effort,
+              }).pipe(
+                Effect.matchEffect({
+                  onSuccess: (res) =>
+                    Effect.gen(function*() {
+                      const config = Predicate.isObject(res) ? parseAcpConfigState(res.configOptions) : undefined
+                      const resolvedEffort = config?.effort ?? effort
+                      if (config?.hasEffortConfig) {
+                        s.supportedEffortsForActiveModel = config.effortOptions
+                      }
+                      if (resolvedEffort !== s.activeEffort) {
+                        s.activeEffort = resolvedEffort
+                        yield* emit({ _tag: "EffortChanged", threadId, effort: resolvedEffort })
+                      }
+                    }),
+                  onFailure: (err) =>
+                    emit({
+                      _tag: "ProviderError",
+                      threadId,
+                      message: `Failed to set reasoning effort: ${err.message}`,
+                    }),
+                }),
+              )
+            }),
+          )
+        })
+
+        const listModels = Effect.fn("AntigravityAdapter.listModels")(function*() {
+          return yield* Effect.scoped(
+            Effect.gen(function*() {
+              let connAttached = false
+              const transport = yield* transportFactory({
+                command,
+                args,
+                cwd: process.cwd(),
+              }).pipe(
+                Effect.tap((t) =>
+                  Effect.addFinalizer(() => Effect.suspend(() => (connAttached ? Effect.void : Effect.ignore(t.close))))
+                ),
+              )
+
+              const conn = yield* connectAcp({
+                transport,
+                onNotification: () => Effect.void,
+                onRequest: () => Effect.fail(new AcpError({ code: -32601, message: "Unsupported during model discovery" })),
+                onClosed: () => Effect.void,
+              })
+              connAttached = true
+
+              yield* conn.request("initialize", {
+                protocolVersion: 1,
+                clientCapabilities: {},
+                clientInfo: { name: "ade", version: "0.0.1" },
+              })
+
+              const sessionResult = yield* conn.request("session/new", {
+                cwd: process.cwd(),
+                mcpServers: [],
+              })
+
+              if (!Predicate.isObject(sessionResult) || !Predicate.isString(sessionResult.sessionId)) {
+                return yield* new AcpError({ message: "ACP session response missing sessionId" })
+              }
+
+              const catalog = parseAcpCatalog(sessionResult)
+
+              yield* conn.request("session/close", { sessionId: sessionResult.sessionId }).pipe(
+                Effect.timeoutOption("500 millis"),
+                Effect.ignore,
+              )
+
+              return catalog
+            }),
+          ).pipe(
+            Effect.mapError((err) => new ProviderModelsFetchError({ message: err.message })),
+            Effect.timeoutOrElse({
+              duration: "20 seconds",
+              orElse: () =>
+                Effect.fail(new ProviderModelsFetchError({ message: "Timed out fetching Antigravity models" })),
+            }),
+          )
+        })
+
         return AntigravityAdapter.of({
           kind: "antigravity",
           startSession,
@@ -821,6 +1146,9 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           respondToApproval,
           stopSession,
           setPermissionMode,
+          setModel,
+          setEffort,
+          listModels,
         })
       }),
     )
@@ -832,6 +1160,185 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
         return AntigravityAdapter.layerWith(makeChildProcessTransport(spawner), options)
       }),
     )
+}
+
+function toEffortLevel(value: unknown): EffortLevel | undefined {
+  switch (value) {
+    case "low":
+    case "medium":
+    case "high":
+    case "xhigh":
+    case "max":
+      return value
+    default:
+      return undefined
+  }
+}
+
+function clampEffortToSupported(
+  desired: EffortLevel,
+  supported: ReadonlyArray<EffortLevel>,
+): EffortLevel | undefined {
+  if (supported.length === 0) return undefined
+  if (supported.includes(desired)) return desired
+  const desiredIdx = EffortLevels.indexOf(desired)
+  for (let i = desiredIdx - 1; i >= 0; i--) {
+    const candidate = EffortLevels[i]!
+    if (supported.includes(candidate)) return candidate
+  }
+  return supported[0]
+}
+
+function splitLegacyCompoundModel(modelId: string): {
+  readonly baseModelId: string
+  readonly effort: EffortLevel
+} | undefined {
+  const match = /^(.*)-(low|medium|high|xhigh|max)$/.exec(modelId)
+  if (!match || !match[1] || !match[2]) return undefined
+  const effort = toEffortLevel(match[2])
+  if (effort === undefined) return undefined
+  return { baseModelId: match[1], effort }
+}
+
+function flattenConfigSelectOptions(raw: unknown): ReadonlyArray<{ readonly [key: string]: unknown }> {
+  if (!Array.isArray(raw)) return []
+  const items: Array<{ readonly [key: string]: unknown }> = []
+  for (const entry of raw) {
+    if (!Predicate.isObject(entry)) continue
+    if (Array.isArray(entry.options)) {
+      for (const sub of entry.options) {
+        if (Predicate.isObject(sub)) items.push(sub)
+      }
+    } else {
+      items.push(entry)
+    }
+  }
+  return items
+}
+
+interface AcpConfigState {
+  readonly hasModelConfig: boolean
+  readonly modelId: string | undefined
+  readonly models: ReadonlyArray<ProviderModel>
+  readonly hasEffortConfig: boolean
+  readonly effort: EffortLevel | undefined
+  readonly effortOptions: ReadonlyArray<EffortLevel>
+}
+
+function parseAcpConfigState(configOptions: unknown): AcpConfigState {
+  if (!Array.isArray(configOptions)) {
+    return {
+      hasModelConfig: false,
+      modelId: undefined,
+      models: [],
+      hasEffortConfig: false,
+      effort: undefined,
+      effortOptions: [],
+    }
+  }
+
+  let hasModelConfig = false
+  let modelId: string | undefined
+  const models: Array<ProviderModel> = []
+
+  let hasEffortConfig = false
+  let effort: EffortLevel | undefined
+  const effortOptions: Array<EffortLevel> = []
+
+  for (const entry of configOptions) {
+    if (!Predicate.isObject(entry) || !Predicate.isString(entry.id)) continue
+    if (entry.id === "model") {
+      hasModelConfig = true
+      if (Predicate.isString(entry.currentValue)) {
+        modelId = entry.currentValue
+      }
+      for (const opt of flattenConfigSelectOptions(entry.options)) {
+        if (!Predicate.isString(opt.value)) continue
+        const name = Predicate.isString(opt.name) && opt.name.trim() !== "" ? opt.name : opt.value
+        const description = Predicate.isString(opt.description) && opt.description.trim() !== ""
+          ? opt.description
+          : undefined
+        models.push({
+          id: opt.value,
+          name,
+          ...(description !== undefined ? { description } : {}),
+        })
+      }
+    } else if (entry.id === "thought_level") {
+      hasEffortConfig = true
+      effort = toEffortLevel(entry.currentValue)
+      for (const opt of flattenConfigSelectOptions(entry.options)) {
+        const level = toEffortLevel(opt.value)
+        if (level !== undefined && !effortOptions.includes(level)) {
+          effortOptions.push(level)
+        }
+      }
+    }
+  }
+
+  return { hasModelConfig, modelId, models, hasEffortConfig, effort, effortOptions }
+}
+
+function parseAcpCatalog(sessionResult: { readonly [key: string]: unknown }): ProviderModelCatalog {
+  const config = parseAcpConfigState(sessionResult.configOptions)
+  const legacy = parseAcpModels(sessionResult.models)
+  if (config.hasModelConfig && config.models.length > 0) {
+    const effortsByBase = new Map<string, Set<EffortLevel>>()
+    for (const m of legacy.models) {
+      const split = splitLegacyCompoundModel(m.id)
+      if (!split) continue
+      let set = effortsByBase.get(split.baseModelId)
+      if (!set) {
+        set = new Set<EffortLevel>()
+        effortsByBase.set(split.baseModelId, set)
+      }
+      set.add(split.effort)
+    }
+
+    const models: Array<ProviderModel> = config.models.map((m) => {
+      const fromLegacy = effortsByBase.get(m.id)
+      const derivedEfforts = fromLegacy && fromLegacy.size > 0
+        ? EffortLevels.filter((level) => fromLegacy.has(level))
+        : (m.id === config.modelId && config.hasEffortConfig && config.effortOptions.length > 0
+          ? config.effortOptions
+          : undefined)
+      return {
+        ...m,
+        ...(derivedEfforts && derivedEfforts.length > 0 ? { supportedEfforts: derivedEfforts } : {}),
+      }
+    })
+    return {
+      models,
+      defaultModelId: config.modelId ?? models[0]?.id ?? null,
+      defaultEffort: config.effort ?? null,
+    }
+  }
+  return legacy
+}
+
+function parseAcpModels(modelsObj: unknown): ProviderModelCatalog {
+  if (!Predicate.isObject(modelsObj)) {
+    return { models: [], defaultModelId: null, defaultEffort: null }
+  }
+  const defaultModelId = Predicate.isString(modelsObj.currentModelId) ? modelsObj.currentModelId : null
+  const rawAvailable = Array.isArray(modelsObj.availableModels) ? modelsObj.availableModels : []
+  const models: Array<ProviderModel> = []
+  for (const item of rawAvailable) {
+    if (!Predicate.isObject(item) || !Predicate.isString(item.modelId)) continue
+    const name = Predicate.isString(item.name) && item.name.trim() !== "" ? item.name : item.modelId
+    const description = Predicate.isString(item.description) && item.description.trim() !== ""
+      ? item.description
+      : undefined
+    models.push({
+      id: item.modelId,
+      name,
+      ...(description !== undefined ? { description } : {}),
+    })
+  }
+  if (models.length === 0 && defaultModelId !== null) {
+    models.push({ id: defaultModelId, name: defaultModelId })
+  }
+  return { models, defaultModelId, defaultEffort: null }
 }
 
 function toAcpModeId(mode: PermissionMode): string | undefined {

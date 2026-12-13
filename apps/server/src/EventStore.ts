@@ -4,6 +4,7 @@ import {
   AppEvent,
   applySettingsUpdate,
   defaultSettings,
+  type EffortLevel,
   normalizeCwd,
   type PermissionMode,
   type ProviderKind,
@@ -16,7 +17,9 @@ export interface ThreadRecord {
   readonly provider: ProviderKind
   readonly cwd: string
   readonly model: string | undefined
+  readonly effort: EffortLevel | undefined
   readonly permissionMode: PermissionMode | undefined
+  readonly permissionModeSeq: number
   readonly providerSessionId: string | undefined
   readonly activeTurnId: string | undefined
   readonly stopped: boolean
@@ -36,7 +39,7 @@ export interface ProjectRecord {
 }
 
 const lifecycleTypes =
-  "('ThreadStarted', 'SessionReady', 'TurnStarted', 'TurnCompleted', 'ThreadResumed', 'ThreadStopped', 'PermissionModeChanged', 'ThreadDeleted')"
+  "('ThreadStarted', 'SessionReady', 'TurnStarted', 'TurnCompleted', 'ThreadResumed', 'ThreadStopped', 'PermissionModeChanged', 'ModelChanged', 'EffortChanged', 'ThreadDeleted')"
 const projectLifecycleTypes = "('ProjectAdded', 'ProjectRemoved', 'ThreadStarted', 'WorktreeCreated')"
 
 /**
@@ -59,6 +62,11 @@ export class EventStore extends Context.Service<EventStore, {
   worktrees(): Effect.Effect<ReadonlyArray<WorktreeRecord>>
   /** Current settings; `worktreeRoot: null` means the server default. */
   settings(): Effect.Effect<Settings>
+  /** Current settings together with the last seq that updated each provider's permissionMode. */
+  settingsState(): Effect.Effect<{
+    readonly settings: Settings
+    readonly agentPermissionModeSeq: Record<ProviderKind, number>
+  }>
   /** Drops a deleted thread's events, keeping its ThreadDeleted so clients replaying the log still drop it. */
   purgeThread(threadId: string): Effect.Effect<void>
 }>()("ade/server/EventStore") {
@@ -151,13 +159,28 @@ export class EventStore extends Context.Service<EventStore, {
         const projects = () =>
           Effect.sync(() => Array.from(foldProjectRecords(selectAllProjects.all(), decode).values()))
 
-        const settings = () =>
-          Effect.sync(() =>
-            selectSettings.all().reduce((current, row) => {
+        const settingsState = () =>
+          Effect.sync(() => {
+            let current = defaultSettings
+            const agentPermissionModeSeq: Record<ProviderKind, number> = {
+              claude: 0,
+              antigravity: 0,
+            }
+            for (const row of selectSettings.all()) {
               const event = decode(JSON.parse(row.payload))
-              return event._tag === "SettingsUpdated" ? applySettingsUpdate(current, event) : current
-            }, defaultSettings)
-          )
+              if (event._tag !== "SettingsUpdated") continue
+              current = applySettingsUpdate(current, event)
+              if (event.agents?.claude?.permissionMode !== undefined) {
+                agentPermissionModeSeq.claude = row.seq
+              }
+              if (event.agents?.antigravity?.permissionMode !== undefined) {
+                agentPermissionModeSeq.antigravity = row.seq
+              }
+            }
+            return { settings: current, agentPermissionModeSeq }
+          })
+
+        const settings = () => Effect.map(settingsState(), (s) => s.settings)
 
         const worktrees = () =>
           Effect.sync(() => {
@@ -190,6 +213,7 @@ export class EventStore extends Context.Service<EventStore, {
           projects,
           worktrees,
           settings,
+          settingsState,
           purgeThread,
         })
       }),
@@ -216,7 +240,9 @@ function foldThreadRecords(
           provider: event.provider,
           cwd: event.cwd,
           model: event.model,
+          effort: event.effort,
           permissionMode: event.permissionMode,
+          permissionModeSeq: row.seq,
           providerSessionId: undefined,
           activeTurnId: undefined,
           stopped: false,
@@ -229,6 +255,7 @@ function foldThreadRecords(
             ...prev,
             providerSessionId: event.providerSessionId,
             model: event.model,
+            effort: event.effort ?? prev.effort,
             permissionMode: event.permissionMode ?? prev.permissionMode,
           })
         }
@@ -265,7 +292,21 @@ function foldThreadRecords(
       case "PermissionModeChanged": {
         const prev = records.get(event.threadId)
         if (prev) {
-          records.set(event.threadId, { ...prev, permissionMode: event.permissionMode })
+          records.set(event.threadId, { ...prev, permissionMode: event.permissionMode, permissionModeSeq: row.seq })
+        }
+        break
+      }
+      case "ModelChanged": {
+        const prev = records.get(event.threadId)
+        if (prev) {
+          records.set(event.threadId, { ...prev, model: event.model })
+        }
+        break
+      }
+      case "EffortChanged": {
+        const prev = records.get(event.threadId)
+        if (prev) {
+          records.set(event.threadId, { ...prev, effort: event.effort })
         }
         break
       }

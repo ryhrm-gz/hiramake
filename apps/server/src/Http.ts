@@ -32,6 +32,8 @@ const ThreadsHandlers = HttpApiBuilder.group(
       resumeThread: ({ params }) => threads.resumeThread(params.threadId),
       setPermissionMode: ({ params, payload }) =>
         threads.setPermissionMode(params.threadId, payload.permissionMode),
+      setModel: ({ params, payload }) => threads.setModel(params.threadId, payload.model),
+      setEffort: ({ params, payload }) => threads.setEffort(params.threadId, payload.effort),
       health: () => Effect.void,
     })
   }),
@@ -59,6 +61,18 @@ const SettingsHandlers = HttpApiBuilder.group(
     const worktrees = yield* WorktreeService
     return handlers.handleAll({
       updateSettings: ({ payload }) => worktrees.updateSettings(payload),
+    })
+  }),
+)
+
+const ProvidersHandlers = HttpApiBuilder.group(
+  Api,
+  "providers",
+  Effect.fn(function*(handlers) {
+    const providers = yield* ProviderService
+    return handlers.handleAll({
+      listProviderModels: () => providers.listProviderModels(),
+      refreshProviderModels: () => providers.listProviderModels({ refresh: true }),
     })
   }),
 )
@@ -165,7 +179,16 @@ const TerminalWsRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
 
 export const HttpLive = Layer.mergeAll(
   HttpApiBuilder.layer(Api, { openapiPath: "/openapi.json" }).pipe(
-    Layer.provide(Layer.mergeAll(ThreadsHandlers, ProjectsHandlers, SettingsHandlers, GitHandlers, TerminalsHandlers)),
+    Layer.provide(
+      Layer.mergeAll(
+        ThreadsHandlers,
+        ProjectsHandlers,
+        SettingsHandlers,
+        ProvidersHandlers,
+        GitHandlers,
+        TerminalsHandlers,
+      ),
+    ),
   ),
   EventsRoute,
   TerminalWsRoute,

@@ -1,13 +1,17 @@
 import { Context, Duration, Effect, FiberMap, Layer, Semaphore, Stream } from "effect"
 import {
+  type EffortLevel,
   normalizeCwd,
+  type ProviderCatalogEntry,
+  ProviderKinds,
+  type ProviderModelsResponse,
   ProviderUnavailable,
   ThreadAlreadyActive,
   ThreadArchived,
   ThreadNotFound,
+  TurnInProgress,
   type PermissionMode,
   type ProviderKind,
-  type TurnInProgress,
 } from "@ade/protocol"
 import { EventStore } from "./EventStore"
 import { AntigravityAdapter } from "./providers/AntigravityAdapter"
@@ -31,6 +35,7 @@ export class ProviderService extends Context.Service<ProviderService, {
     readonly provider: ProviderKind
     readonly cwd: string
     readonly model?: string | undefined
+    readonly effort?: EffortLevel | undefined
     readonly permissionMode?: PermissionMode | undefined
     readonly initialMessage?: string | undefined
   }): Effect.Effect<{ threadId: string }, ProviderUnavailable>
@@ -45,6 +50,10 @@ export class ProviderService extends Context.Service<ProviderService, {
     threadId: string,
   ): Effect.Effect<void, ThreadNotFound | ThreadAlreadyActive | ProviderUnavailable | ThreadArchived>
   setPermissionMode: ProviderAdapter["setPermissionMode"]
+  setModel(threadId: string, model: string): Effect.Effect<void, ThreadNotFound | TurnInProgress | ThreadArchived>
+  setEffort(threadId: string, effort: EffortLevel): Effect.Effect<void, ThreadNotFound | TurnInProgress | ThreadArchived>
+  applyAgentPermissionMode(provider: ProviderKind, permissionMode: PermissionMode): Effect.Effect<void>
+  listProviderModels(options?: { readonly refresh?: boolean | undefined }): Effect.Effect<ProviderModelsResponse>
   /** Stops the thread's agent session if one is running; a stopped thread is left as is. */
   stopIfActive(threadId: string): Effect.Effect<void>
   /** Stops the thread if needed, records ThreadDeleted and drops its events. */
@@ -61,6 +70,11 @@ export class ProviderService extends Context.Service<ProviderService, {
       ])
       const threads = new Map<string, ProviderAdapter>()
       const idleStops = yield* FiberMap.make<string>()
+      const modelCache = new Map<ProviderKind, ProviderCatalogEntry>()
+      const modelLocks = new Map<ProviderKind, Semaphore.Semaphore>([
+        ["claude", Semaphore.makeUnsafe(1)],
+        ["antigravity", Semaphore.makeUnsafe(1)],
+      ])
 
       // Starting, stopping and sending to one thread never interleave.
       const locks = new Map<string, Semaphore.Semaphore>()
@@ -102,12 +116,19 @@ export class ProviderService extends Context.Service<ProviderService, {
         readonly provider: ProviderKind
         readonly cwd: string
         readonly model?: string | undefined
+        readonly effort?: EffortLevel | undefined
         readonly permissionMode?: PermissionMode | undefined
         readonly initialMessage?: string | undefined
       }) {
         const adapter = adapters.get(input.provider)
         if (!adapter) return yield* new ProviderUnavailable({ provider: input.provider })
         const cwd = normalizeCwd(input.cwd) || input.cwd
+        const settings = yield* store.settings()
+        const agentSettings = settings.agents[input.provider]
+        const configuredMode = agentSettings.permissionMode
+        const permissionMode = input.permissionMode ?? (configuredMode !== "default" ? configuredMode : undefined)
+        const model = input.model ?? (agentSettings.defaultModel || undefined)
+        const effort = input.effort ?? agentSettings.defaultEffort ?? undefined
         const threadId = crypto.randomUUID()
         threads.set(threadId, adapter)
         yield* store.append({
@@ -115,14 +136,16 @@ export class ProviderService extends Context.Service<ProviderService, {
           threadId,
           provider: input.provider,
           cwd,
-          ...(input.model !== undefined ? { model: input.model } : {}),
-          ...(input.permissionMode !== undefined ? { permissionMode: input.permissionMode } : {}),
+          ...(model !== undefined ? { model } : {}),
+          ...(effort !== undefined ? { effort } : {}),
+          ...(permissionMode !== undefined ? { permissionMode } : {}),
         })
         yield* adapter.startSession({
           threadId,
           cwd,
-          model: input.model,
-          permissionMode: input.permissionMode,
+          model,
+          effort,
+          permissionMode,
           onUnexpectedExit: () => handleUnexpectedExit(threadId),
         })
         yield* scheduleIdleStop(threadId)
@@ -151,13 +174,20 @@ export class ProviderService extends Context.Service<ProviderService, {
         }
         const adapter = adapters.get(record.provider)
         if (!adapter) return yield* new ProviderUnavailable({ provider: record.provider })
+        const { settings, agentPermissionModeSeq } = yield* store.settingsState()
+        const useAgentSetting = agentPermissionModeSeq[record.provider] > record.permissionModeSeq
+        const permissionMode = useAgentSetting ? settings.agents[record.provider].permissionMode : record.permissionMode
         threads.set(threadId, adapter)
         yield* store.append({ _tag: "ThreadResumed", threadId })
+        if (useAgentSetting && permissionMode !== undefined && permissionMode !== record.permissionMode) {
+          yield* store.append({ _tag: "PermissionModeChanged", threadId, permissionMode })
+        }
         yield* adapter.startSession({
           threadId,
           cwd: record.cwd,
           model: record.model,
-          permissionMode: record.permissionMode,
+          effort: record.effort,
+          permissionMode,
           resumeSessionId: record.providerSessionId,
           onUnexpectedExit: () => handleUnexpectedExit(threadId),
         })
@@ -194,7 +224,22 @@ export class ProviderService extends Context.Service<ProviderService, {
       )
 
       const sendTurn = Effect.fn("ProviderService.sendTurn")(function*(threadId: string, text: string) {
-        const adapter = threads.get(threadId) ?? (yield* resumeSession(threadId))
+        const existing = threads.get(threadId)
+        if (existing) {
+          const record = yield* store.threadRecord(threadId)
+          const { settings, agentPermissionModeSeq } = yield* store.settingsState()
+          if (
+            record &&
+            agentPermissionModeSeq[record.provider] > record.permissionModeSeq &&
+            (record.permissionMode ?? "default") !== settings.agents[record.provider].permissionMode
+          ) {
+            yield* existing.setPermissionMode(threadId, settings.agents[record.provider].permissionMode).pipe(
+              Effect.ignore,
+            )
+          }
+          return yield* existing.sendTurn(threadId, text)
+        }
+        const adapter = yield* resumeSession(threadId)
         return yield* adapter.sendTurn(threadId, text)
       })
 
@@ -214,6 +259,111 @@ export class ProviderService extends Context.Service<ProviderService, {
         // Stopped: record the mode so the next resume starts with it.
         if (!(yield* store.threadRecord(threadId))) return yield* new ThreadNotFound({ threadId })
         yield* store.append({ _tag: "PermissionModeChanged", threadId, permissionMode })
+      })
+
+      const setModel = Effect.fn("ProviderService.setModel")(function*(threadId: string, model: string) {
+        const record = yield* store.threadRecord(threadId)
+        if (!record) return yield* new ThreadNotFound({ threadId })
+        const cwd = normalizeCwd(record.cwd)
+        if ((yield* store.worktrees()).some((wt) => wt.removed && wt.path === cwd)) {
+          return yield* new ThreadArchived({ threadId })
+        }
+        if (record.activeTurnId !== undefined) return yield* new TurnInProgress({ threadId })
+        const adapter = threads.get(threadId)
+        if (adapter) {
+          yield* adapter.setModel(threadId, model)
+          return
+        }
+        yield* store.append({ _tag: "ModelChanged", threadId, model })
+      })
+
+      const setEffort = Effect.fn("ProviderService.setEffort")(function*(threadId: string, effort: EffortLevel) {
+        const record = yield* store.threadRecord(threadId)
+        if (!record) return yield* new ThreadNotFound({ threadId })
+        const cwd = normalizeCwd(record.cwd)
+        if ((yield* store.worktrees()).some((wt) => wt.removed && wt.path === cwd)) {
+          return yield* new ThreadArchived({ threadId })
+        }
+        if (record.activeTurnId !== undefined) return yield* new TurnInProgress({ threadId })
+        const adapter = threads.get(threadId)
+        if (adapter) {
+          yield* adapter.setEffort(threadId, effort)
+          return
+        }
+        yield* store.append({ _tag: "EffortChanged", threadId, effort })
+      })
+
+      const applyAgentPermissionMode = Effect.fn("ProviderService.applyAgentPermissionMode")(function*(
+        provider: ProviderKind,
+        permissionMode: PermissionMode,
+      ) {
+        for (const [threadId, adapter] of [...threads.entries()]) {
+          if (adapter.kind !== provider) continue
+          yield* Effect.gen(function*() {
+            if (threads.get(threadId) !== adapter) return
+            const record = yield* store.threadRecord(threadId)
+            if (
+              provider === "antigravity" &&
+              record?.activeTurnId !== undefined &&
+              (permissionMode === "bypassPermissions" || record.permissionMode === "bypassPermissions")
+            ) {
+              return
+            }
+            yield* adapter.setPermissionMode(threadId, permissionMode).pipe(Effect.ignore)
+          }).pipe(withThreadLock(threadId))
+        }
+      })
+
+      const fetchProviderCatalog = (provider: ProviderKind, refresh: boolean): Effect.Effect<ProviderCatalogEntry> => {
+        const adapter = adapters.get(provider)
+        if (!adapter) {
+          return Effect.succeed({
+            provider,
+            models: [],
+            defaultModelId: null,
+            defaultEffort: null,
+            error: `Provider ${provider} unavailable`,
+          })
+        }
+        const lock = modelLocks.get(provider)!
+        return Semaphore.withPermits(lock, 1)(
+          Effect.gen(function*() {
+            const cached = modelCache.get(provider)
+            if (!refresh && cached && cached.error === null) {
+              return cached
+            }
+            const entry = yield* adapter.listModels().pipe(
+              Effect.match({
+                onSuccess: (catalog): ProviderCatalogEntry => ({
+                  provider,
+                  models: catalog.models,
+                  defaultModelId: catalog.defaultModelId,
+                  defaultEffort: catalog.defaultEffort,
+                  error: null,
+                }),
+                onFailure: (err): ProviderCatalogEntry => ({
+                  provider,
+                  models: [],
+                  defaultModelId: null,
+                  defaultEffort: null,
+                  error: err.message,
+                }),
+              }),
+            )
+            modelCache.set(provider, entry)
+            return entry
+          }),
+        )
+      }
+
+      const listProviderModels = Effect.fn("ProviderService.listProviderModels")(function*(options?: {
+        readonly refresh?: boolean | undefined
+      }) {
+        const refresh = options?.refresh === true
+        const providers = yield* Effect.forEach(ProviderKinds, (p) => fetchProviderCatalog(p, refresh), {
+          concurrency: "unbounded",
+        })
+        return { providers }
       })
 
       const stopThread = Effect.fn("ProviderService.stopThread")(function*(threadId: string) {
@@ -260,6 +410,10 @@ export class ProviderService extends Context.Service<ProviderService, {
         resumeThread: (threadId) => withThreadLock(threadId)(resumeThread(threadId)),
         setPermissionMode: (threadId, permissionMode) =>
           withThreadLock(threadId)(setPermissionMode(threadId, permissionMode)),
+        setModel: (threadId, model) => withThreadLock(threadId)(setModel(threadId, model)),
+        setEffort: (threadId, effort) => withThreadLock(threadId)(setEffort(threadId, effort)),
+        applyAgentPermissionMode,
+        listProviderModels,
         stopIfActive,
         deleteThread,
       })

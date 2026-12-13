@@ -1,5 +1,6 @@
 import {
   query as sdkQuery,
+  type ModelInfo,
   type PermissionResult,
   type PermissionUpdate,
   type Query,
@@ -14,11 +15,19 @@ import {
   TurnInProgress,
   type AppEvent,
   type Decision,
+  type EffortLevel,
   type PermissionMode,
+  type ProviderModel,
 } from "@ade/protocol"
 import { AsyncQueue } from "../AsyncQueue"
 import { EventStore } from "../EventStore"
-import type { ApprovalResponseInput, ProviderAdapter, StartSessionInput } from "./ProviderAdapter"
+import {
+  type ApprovalResponseInput,
+  type ProviderAdapter,
+  type ProviderModelCatalog,
+  ProviderModelsFetchError,
+  type StartSessionInput,
+} from "./ProviderAdapter"
 
 class ClaudeStreamError extends Schema.TaggedError<ClaudeStreamError>()("ClaudeStreamError", {
   message: Schema.String,
@@ -293,7 +302,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
         yield* Effect.addFinalizer(() => Effect.sync(() => sessions.forEach(close)))
 
         const startSession = Effect.fn("ClaudeAdapter.startSession")(function*(
-          { threadId, cwd, model, permissionMode, resumeSessionId, onUnexpectedExit }: StartSessionInput,
+          { threadId, cwd, model, effort, permissionMode, resumeSessionId, onUnexpectedExit }: StartSessionInput,
         ) {
           const s: Session = {
             threadId,
@@ -309,6 +318,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             options: {
               cwd,
               ...(model ? { model } : {}),
+              ...(effort ? { effort } : {}),
               ...(permissionMode ? { permissionMode } : {}),
               allowDangerouslySkipPermissions: true,
               // Claude rejects setting both `resume` and `sessionId` (without `forkSession`).
@@ -382,6 +392,86 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           )
         })
 
+        const setModel = Effect.fn("ClaudeAdapter.setModel")(function*(threadId: string, model: string) {
+          const s = yield* get(threadId)
+          if (s.turnId !== null) return yield* new TurnInProgress({ threadId })
+          yield* Effect.tryPromise(() => s.query.setModel(model)).pipe(
+            Effect.matchEffect({
+              onSuccess: () => emit({ _tag: "ModelChanged", threadId, model }),
+              onFailure: (cause) =>
+                emit({ _tag: "ProviderError", threadId, message: `Failed to set model: ${String(cause)}` }),
+            }),
+          )
+        })
+
+        const setEffort = Effect.fn("ClaudeAdapter.setEffort")(function*(threadId: string, effort: EffortLevel) {
+          const s = yield* get(threadId)
+          if (s.turnId !== null) return yield* new TurnInProgress({ threadId })
+          if (typeof s.query.applyFlagSettings !== "function") {
+            yield* emit({
+              _tag: "ProviderError",
+              threadId,
+              message: "Claude SDK does not support changing reasoning effort mid-session",
+            })
+            return
+          }
+          yield* Effect.tryPromise(() => s.query.applyFlagSettings({ effortLevel: effort })).pipe(
+            Effect.matchEffect({
+              onSuccess: () => emit({ _tag: "EffortChanged", threadId, effort }),
+              onFailure: (cause) =>
+                emit({
+                  _tag: "ProviderError",
+                  threadId,
+                  message: `Failed to set reasoning effort: ${String(cause)}`,
+                }),
+            }),
+          )
+        })
+
+        const listModels = Effect.fn("ClaudeAdapter.listModels")(function*() {
+          for (const s of sessions.values()) {
+            if (s.closed || typeof s.query.supportedModels !== "function") continue
+            const existing = yield* Effect.tryPromise({
+              try: () => s.query.supportedModels(),
+              catch: (err) => new ProviderModelsFetchError({ message: String(err) }),
+            }).pipe(Effect.option)
+            if (existing._tag === "Some") {
+              return mapClaudeModels(existing.value)
+            }
+          }
+
+          const raw = yield* Effect.acquireUseRelease(
+            Effect.sync(() => {
+              const input = new AsyncQueue<SDKUserMessage>()
+              const query = queryFn({
+                prompt: input,
+                options: { cwd: process.cwd(), persistSession: false },
+              })
+              return { input, query }
+            }),
+            ({ query }) =>
+              typeof query.supportedModels !== "function"
+                ? Effect.fail(new ProviderModelsFetchError({ message: "Claude SDK does not expose supportedModels()" }))
+                : Effect.tryPromise({
+                  try: () => query.supportedModels(),
+                  catch: (err) =>
+                    new ProviderModelsFetchError({ message: `Failed to fetch Claude models: ${String(err)}` }),
+                }),
+            ({ input, query }) =>
+              Effect.sync(() => {
+                input.end()
+                query.close()
+              }),
+          ).pipe(
+            Effect.timeoutOrElse({
+              duration: "15 seconds",
+              orElse: () => Effect.fail(new ProviderModelsFetchError({ message: "Timed out fetching Claude models" })),
+            }),
+          )
+
+          return mapClaudeModels(raw)
+        })
+
         return ClaudeAdapter.of({
           kind: "claude",
           startSession,
@@ -390,11 +480,45 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           respondToApproval,
           stopSession,
           setPermissionMode,
+          setModel,
+          setEffort,
+          listModels,
         })
       }),
     )
 
   static readonly layer = ClaudeAdapter.layerWith(sdkQuery)
+}
+
+function toEffortLevel(value: unknown): EffortLevel | undefined {
+  switch (value) {
+    case "low":
+    case "medium":
+    case "high":
+    case "xhigh":
+    case "max":
+      return value
+    default:
+      return undefined
+  }
+}
+
+function mapClaudeModels(raw: ReadonlyArray<ModelInfo>): ProviderModelCatalog {
+  const models: Array<ProviderModel> = raw.map((m) => {
+    const supportedEfforts =
+      m.supportsEffort === true && Array.isArray(m.supportedEffortLevels)
+        ? m.supportedEffortLevels.map(toEffortLevel).filter((e): e is EffortLevel => e !== undefined)
+        : undefined
+    return {
+      id: m.value,
+      name: m.displayName,
+      ...(m.description ? { description: m.description } : {}),
+      ...(m.resolvedModel ? { resolvedModel: m.resolvedModel } : {}),
+      ...(supportedEfforts && supportedEfforts.length > 0 ? { supportedEfforts } : {}),
+    }
+  })
+  const defaultModelId = models.find((m) => m.id === "default")?.id ?? models[0]?.id ?? null
+  return { models, defaultModelId, defaultEffort: null }
 }
 
 function toPermissionMode(mode: unknown): PermissionMode | undefined {
