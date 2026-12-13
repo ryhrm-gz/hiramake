@@ -8,6 +8,7 @@ import {
   type ProviderKind,
 } from "@ade/protocol"
 import { EventStore } from "./EventStore"
+import { AntigravityAdapter } from "./providers/AntigravityAdapter"
 import { ClaudeAdapter } from "./providers/ClaudeAdapter"
 import type { ProviderAdapter } from "./providers/ProviderAdapter"
 
@@ -32,7 +33,7 @@ export class ProviderService extends Context.Service<ProviderService, {
       const store = yield* EventStore
       const adapters = new Map<ProviderKind, ProviderAdapter>([
         ["claude", yield* ClaudeAdapter],
-        // ["codex", yield* CodexAdapter], ...
+        ["antigravity", yield* AntigravityAdapter],
       ])
       const threads = new Map<string, ProviderAdapter>()
 

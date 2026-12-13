@@ -1,25 +1,29 @@
 import { mkdirSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
-import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
+import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import { Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { EventStore } from "./EventStore"
 import { HttpLive } from "./Http"
 import { ProviderService } from "./ProviderService"
+import { AntigravityAdapter } from "./providers/AntigravityAdapter"
 import { ClaudeAdapter } from "./providers/ClaudeAdapter"
 
 const port = Number(process.env.ADE_PORT ?? 4100)
 // Localhost only: there is no auth yet, and a thread can run commands on this machine.
 const hostname = process.env.ADE_HOST ?? "127.0.0.1"
 const stateDir = process.env.ADE_HOME ?? join(homedir(), ".ade")
+const agyBin = process.env.ADE_AGY_BIN ?? "agy"
 // Origins allowed to call the API from a browser context: the Rsbuild dev server and the packaged app.
 const allowedOrigins = (process.env.ADE_ALLOWED_ORIGINS ?? "http://localhost:3000,ryhrm-gz-ade://app").split(",")
 mkdirSync(stateDir, { recursive: true })
 
 const ServicesLive = ProviderService.layer.pipe(
   Layer.provideMerge(ClaudeAdapter.layer),
+  Layer.provideMerge(AntigravityAdapter.layer({ command: agyBin })),
   Layer.provideMerge(EventStore.layer(join(stateDir, "state.sqlite"))),
+  Layer.provide(BunServices.layer),
 )
 
 const ServerLive = HttpRouter.serve(Layer.mergeAll(HttpLive, HttpRouter.cors({ allowedOrigins }))).pipe(
