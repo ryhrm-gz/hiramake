@@ -40,6 +40,10 @@ export const formatApiError = (err: unknown): string => {
         return "This thread's worktree was removed; it can no longer take messages"
       case "InvalidSettings":
         return "message" in err ? String(err.message) : "Invalid settings"
+      case "InvalidGitFilePath":
+        return `Invalid git file path: ${"file" in err ? String(err.file) : ""}`
+      case "GitCommandFailed":
+        return "message" in err ? String(err.message) : "Git command failed"
     }
   }
   if (err instanceof Error && err.message) return err.message
@@ -314,6 +318,66 @@ export class SetPermissionMode extends Command.Service<SetPermissionMode>()("ade
         }).pipe(
           Effect.as({ permissionMode }),
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+export class OpenInEditor extends Command.Service<OpenInEditor>()("ade/desktop/OpenInEditor", {
+  args: { path: Schema.String },
+  success: Schema.Struct({ path: Schema.String }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const bridge = yield* DesktopBridge
+      return ({ path }) =>
+        bridge.openInEditor(path).pipe(
+          Effect.flatMap((result) =>
+            result.ok
+              ? Effect.succeed({ path })
+              : Effect.fail(new CommandError({ message: result.error ?? "Could not open in editor" }))
+          ),
+        )
+    }),
+  )
+}
+
+export class OpenInTerminal extends Command.Service<OpenInTerminal>()("ade/desktop/OpenInTerminal", {
+  args: { path: Schema.String },
+  success: Schema.Struct({ path: Schema.String }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const bridge = yield* DesktopBridge
+      return ({ path }) =>
+        bridge.openInTerminal(path).pipe(
+          Effect.flatMap((result) =>
+            result.ok
+              ? Effect.succeed({ path })
+              : Effect.fail(new CommandError({ message: result.error ?? "Could not open terminal" }))
+          ),
+        )
+    }),
+  )
+}
+
+export class CopyText extends Command.Service<CopyText>()("ade/desktop/CopyText", {
+  args: { text: Schema.String },
+  success: Schema.Struct({ text: Schema.String }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const bridge = yield* DesktopBridge
+      return ({ text }) =>
+        bridge.copyText(text).pipe(
+          Effect.flatMap((result) =>
+            result.ok
+              ? Effect.succeed({ text })
+              : Effect.fail(new CommandError({ message: result.error ?? "Could not copy text" }))
+          ),
         )
     }),
   )

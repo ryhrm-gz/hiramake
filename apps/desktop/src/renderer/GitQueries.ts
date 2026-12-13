@@ -1,0 +1,53 @@
+import { Effect, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Command, Query } from "effect/ui"
+import { GitDiffScope, GitFileDiff, GitStatus } from "@ade/protocol"
+import { AdeClient } from "./AdeClient"
+import { CommandError, formatApiError } from "./Commands"
+
+export class WorktreeGitStatus extends Query.Service<WorktreeGitStatus>()("ade/desktop/WorktreeGitStatus", {
+  args: { path: Schema.String },
+  success: GitStatus,
+  error: CommandError,
+  staleTime: "3 seconds",
+  refetchInterval: (result) => AsyncResult.isFailure(result) ? "15 seconds" : "5 seconds",
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ path }) =>
+        client.getGitStatus({ query: { path } }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("ade/desktop/WorktreeGitDiff", {
+  args: {
+    path: Schema.String,
+    file: Schema.String,
+    scope: GitDiffScope,
+  },
+  success: GitFileDiff,
+  error: CommandError,
+  staleTime: "3 seconds",
+  refetchInterval: (result) => AsyncResult.isFailure(result) ? "15 seconds" : "5 seconds",
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ path, file, scope }) =>
+        client.getGitDiff({ query: { path, file, scope } }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+export class RefreshWorktreeGit extends Command.Service<RefreshWorktreeGit>()("ade/desktop/RefreshWorktreeGit", {
+  args: { path: Schema.String },
+  invalidates: ({ path }) => [WorktreeGitStatus.entry({ path }), WorktreeGitDiff],
+}) {
+  static readonly layer = this.toLayer(() => Effect.void)
+}

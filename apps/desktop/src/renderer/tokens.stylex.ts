@@ -43,6 +43,14 @@ export const colors = stylex.defineVars({
   subagentBorder: "rgba(163, 113, 247, 0.55)",
   subagentText: "#d2b4ff",
   thinkingBg: "rgba(255, 255, 255, 0.02)",
+  diffAddBg: "rgba(63, 185, 80, 0.14)",
+  diffAddGutterBg: "rgba(63, 185, 80, 0.22)",
+  diffAddText: "#a7f3b5",
+  diffDelBg: "rgba(248, 81, 73, 0.14)",
+  diffDelGutterBg: "rgba(248, 81, 73, 0.22)",
+  diffDelText: "#ffb4b0",
+  diffHunkBg: "rgba(76, 130, 251, 0.12)",
+  diffHunkText: "#9ec0ff",
 })
 
 export const fonts = stylex.defineVars({

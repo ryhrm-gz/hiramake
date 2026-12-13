@@ -1,7 +1,8 @@
 import { join, normalize, sep } from "node:path"
 import { pathToFileURL } from "node:url"
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from "electron"
+import { app, BrowserWindow, clipboard, dialog, ipcMain, net, protocol, shell } from "electron"
 import type { AdeConfig, ConfirmOptions } from "../preload/api"
+import { openInEditor, openInTerminal } from "./externalApps"
 
 const SCHEME = "ryhrm-gz-ade"
 const serverUrl = process.env.ADE_SERVER_URL ?? "http://127.0.0.1:4100"
@@ -68,6 +69,14 @@ app.whenReady().then(() => {
       ? await dialog.showMessageBox(win, dialogOptions)
       : await dialog.showMessageBox(dialogOptions)
     return result.response === 0
+  })
+
+  ipcMain.handle("ade:open-in-editor", (_event, targetPath: string) =>
+    openInEditor(String(targetPath), { openPath: (p) => shell.openPath(p) })
+  )
+  ipcMain.handle("ade:open-in-terminal", (_event, targetPath: string) => openInTerminal(String(targetPath)))
+  ipcMain.handle("ade:copy-text", (_event, text: string) => {
+    clipboard.writeText(String(text))
   })
 
   createWindow()

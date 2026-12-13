@@ -1,6 +1,7 @@
 import { Effect, Schedule, Stream } from "effect"
 import { Query } from "effect/ui"
-import { AdeEvents } from "./AdeEvents"
+import { AdeEvents, type EventStreamItem } from "./AdeEvents"
+import { WorktreeGitDiff, WorktreeGitStatus } from "./GitQueries"
 import { applyStoredEvent, emptyWorkspace, WorkspaceState } from "./WorkspaceState"
 
 /** Live projected workspace state backed by the server's /events SSE stream. */
@@ -24,12 +25,33 @@ export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("ade/des
           Stream.retry(Schedule.min([Schedule.exponential("500 millis"), Schedule.spaced("10 seconds")])),
           Stream.orDie,
           Stream.mapAccum(
-            (): WorkspaceState => emptyWorkspace,
-            (state, item) => {
+            (): { readonly state: WorkspaceState; readonly item: EventStreamItem | null } => ({
+              state: emptyWorkspace,
+              item: null,
+            }),
+            ({ state }, item) => {
               const next = item._tag === "Connected" ? state : applyStoredEvent(state, item.stored)
-              return [next, [next]] as const
+              const acc = { state: next, item }
+              return [acc, [acc]] as const
             },
           ),
+          Stream.tap(({ state, item }) => {
+            if (
+              item !== null &&
+              item._tag === "Event" &&
+              (item.stored.event._tag === "ToolCompleted" || item.stored.event._tag === "TurnCompleted")
+            ) {
+              const thread = state.threads.get(item.stored.event.threadId)
+              if (thread !== undefined) {
+                return Effect.all(
+                  [WorktreeGitStatus.invalidate({ path: thread.cwd }), WorktreeGitDiff.invalidate()],
+                  { discard: true },
+                )
+              }
+            }
+            return Effect.void
+          }),
+          Stream.map(({ state }) => state),
         )
       }
     }),

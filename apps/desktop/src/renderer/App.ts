@@ -9,17 +9,23 @@ import { AdeEvents } from "./AdeEvents"
 import {
   AddProject,
   ConfirmRemoveWorktree,
+  CopyText,
   CreateWorktree,
+  OpenInEditor,
+  OpenInTerminal,
   PickDirectory,
   RemoveProject,
   RemoveWorktree,
 } from "./Commands"
+import { GitDiffPanelNoDeps } from "./GitDiffPanel"
+import { RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "./GitQueries"
 import { LiveWorkspace } from "./LiveWorkspace"
 import { NewThreadPanel } from "./NewThreadPanel"
 import { SettingsPanel } from "./SettingsPanel"
 import { badgeToneStyle, sharedStyles } from "./sharedStyles"
 import { ThreadPanel } from "./ThreadPanel"
 import { colors, fonts } from "./tokens.stylex"
+import { WorktreeGitBadgeNoDeps } from "./WorktreeGitBadge"
 import {
   archivedWorktreeOf,
   basenameOf,
@@ -454,6 +460,37 @@ const styles = stylex.create({
     gap: 4,
     paddingLeft: 6,
   },
+  tabActionBtn: {
+    height: 24,
+    paddingBlock: 0,
+    paddingInline: 8,
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "transparent",
+    backgroundColor: { default: "transparent", ":hover:enabled": colors.bgSurface },
+    color: colors.textSecondary,
+    fontFamily: "inherit",
+    fontSize: 12,
+    fontWeight: 500,
+    lineHeight: 1,
+    cursor: { default: "pointer", ":disabled": "not-allowed" },
+    opacity: { default: null, ":disabled": 0.45 },
+    outlineWidth: { default: null, ":focus-visible": 2 },
+    outlineStyle: { default: null, ":focus-visible": "solid" },
+    outlineColor: { default: null, ":focus-visible": colors.borderFocus },
+    outlineOffset: { default: null, ":focus-visible": 1 },
+  },
+  tabActionDivider: {
+    width: 1,
+    height: 16,
+    backgroundColor: colors.border,
+    marginInline: 2,
+  },
   historyMenu: {
     position: "absolute",
     top: "100%",
@@ -557,10 +594,13 @@ const connToneStyles = {
   offline: styles.connOffline,
 } as const
 
-/** A tab in a worktree: an open thread, or a composer that starts one. */
+export const DIFF_TAB_KEY = "diff"
+
+/** A tab in a worktree: an open thread, a composer that starts one, or the git diff view. */
 const Tab = Schema.Union([
   Schema.TaggedStruct("Thread", { threadId: Schema.String }),
   Schema.TaggedStruct("NewThread", { id: Schema.String }),
+  Schema.TaggedStruct("Diff", {}),
 ])
 type Tab = typeof Tab.Type
 
@@ -572,7 +612,16 @@ type WorktreeTabs = typeof WorktreeTabs.Type
 
 type TabsByWorktree = { readonly [path: string]: WorktreeTabs }
 
-export const tabKey = (tab: Tab): string => tab._tag === "Thread" ? tab.threadId : tab.id
+export const tabKey = (tab: Tab): string => {
+  switch (tab._tag) {
+    case "Thread":
+      return tab.threadId
+    case "NewThread":
+      return tab.id
+    case "Diff":
+      return DIFF_TAB_KEY
+  }
+}
 
 /** The composer a worktree shows before any tab is opened in it. */
 export const autoTabId = (path: string): string => `auto:${path}`
@@ -670,6 +719,16 @@ export const AppMessage = UiSchema.TaggedEnum({
   SelectedTab: { key: Schema.String },
   ClosedTab: { key: Schema.String },
   ClickedNewTab: {},
+  ClickedOpenDiff: {},
+  ClickedOpenInEditor: { path: Schema.String },
+  SucceededOpenInEditor: {},
+  FailedOpenInEditor: { message: Schema.String },
+  ClickedOpenInTerminal: { path: Schema.String },
+  SucceededOpenInTerminal: {},
+  FailedOpenInTerminal: { message: Schema.String },
+  ClickedCopyWorktreePath: { path: Schema.String },
+  SucceededCopyWorktreePath: { path: Schema.String },
+  FailedCopyWorktreePath: { message: Schema.String },
   ToggledHistory: {},
   OpenedHistoryThread: { threadId: Schema.String },
   StartedNewThread: { tabId: Schema.String, threadId: Schema.String },
@@ -707,6 +766,7 @@ export const AppNoDeps = Html.component({
     creatingWorktrees: Schema.Array(Schema.String),
     removingWorktrees: Schema.Array(Schema.String),
     collapsedProjects: Schema.Array(Schema.String),
+    copiedPath: Schema.NullOr(Schema.String),
     error: Schema.NullOr(Schema.String),
   }),
   message: AppMessage,
@@ -728,6 +788,12 @@ export const AppNoDeps = Html.component({
             throw new Error("unreachable")
           },
         }),
+        diffs: Component.childMany(GitDiffPanelNoDeps, {
+          keys: [],
+          props: () => {
+            throw new Error("unreachable")
+          },
+        }),
       }
     }
     const workspace = workspaceResult.value
@@ -739,15 +805,23 @@ export const AppNoDeps = Html.component({
     }
     const threadKeys: Array<string> = []
     const composers = new Map<string, WorktreeEntry>()
+    const diffPanels = new Map<string, { readonly entry: WorktreeEntry; readonly active: boolean }>()
     for (const [path, worktreeTabs] of Object.entries(tabsByPath)) {
       const entry = findWorktree(workspace, path)
       if (entry === undefined) continue
+      const isCurrentWorktree = current !== null && current !== "loading" && current.path === entry.path
+      const activeTab = activeTabOf(worktreeTabs)
       for (const tab of worktreeTabs.items) {
         if (tab._tag === "Thread") {
           const thread = workspace.threads.get(tab.threadId)
           if (thread !== undefined && isThreadVisible(workspace, thread)) threadKeys.push(tab.threadId)
-        } else {
+        } else if (tab._tag === "NewThread") {
           composers.set(tab.id, entry)
+        } else {
+          diffPanels.set(entry.path, {
+            entry,
+            active: !$.model.showSettings && isCurrentWorktree && activeTab?._tag === "Diff",
+          })
         }
       }
     }
@@ -773,6 +847,18 @@ export const AppNoDeps = Html.component({
           Started: ({ threadId }, tabId) => AppMessage.StartedNewThread({ tabId, threadId }),
         },
       }),
+      diffs: Component.childMany(GitDiffPanelNoDeps, {
+        keys: Array.from(diffPanels.keys()),
+        props: (path) => {
+          const info = diffPanels.get(path)!
+          return {
+            path: info.entry.path,
+            title: `${basenameOf(info.entry.projectCwd)} · ${worktreeLabel(info.entry)}`,
+            connected,
+            active: info.active,
+          }
+        },
+      }),
     }
   },
 }).make({
@@ -786,6 +872,7 @@ export const AppNoDeps = Html.component({
     creatingWorktrees: [],
     removingWorktrees: [],
     collapsedProjects: [],
+    copiedPath: null,
     error: null,
   }),
   update: {
@@ -949,6 +1036,7 @@ export const AppNoDeps = Html.component({
         selectedWorktree: (selected) => current === path || selected === path ? projectCwd : selected,
         pendingSeq: null,
         historyOpen: (open) => current === path ? false : open,
+        copiedPath: (copied) => copied === path ? null : copied,
         error: branchError === null ? null : `Worktree deleted, but its branch could not be deleted: ${branchError}`,
       })
     },
@@ -965,6 +1053,7 @@ export const AppNoDeps = Html.component({
         pendingSeq: null,
         showSettings: false,
         historyOpen: false,
+        copiedPath: null,
       })
     },
     SelectedTab: ($, { key }) => {
@@ -1007,6 +1096,54 @@ export const AppNoDeps = Html.component({
         historyOpen: false,
       })
     },
+    ClickedOpenDiff: ($) => {
+      const current = currentWorktreePath($.model, $.queries.workspace)
+      if (current === null) return $.model
+      return $.evolve({
+        tabs: (tabs) => {
+          const before = effectiveTabs(tabs, current)
+          const hasDiff = before.items.some((tab) => tab._tag === "Diff")
+          return setTabs(tabs, current, {
+            items: hasDiff ? before.items : [...before.items, { _tag: "Diff" }],
+            active: DIFF_TAB_KEY,
+          })
+        },
+        historyOpen: false,
+      })
+    },
+    ClickedOpenInEditor: ($, { path }) =>
+      $.evolve({ error: null }).run(
+        OpenInEditor.make({ path }).pipe(
+          Command.match({
+            onSuccess: () => AppMessage.SucceededOpenInEditor(),
+            onFailure: (err) => AppMessage.FailedOpenInEditor({ message: err.message }),
+          }),
+        ),
+      ),
+    SucceededOpenInEditor: ($) => $.model,
+    FailedOpenInEditor: ($, { message }) => $.evolve({ error: message }),
+    ClickedOpenInTerminal: ($, { path }) =>
+      $.evolve({ error: null }).run(
+        OpenInTerminal.make({ path }).pipe(
+          Command.match({
+            onSuccess: () => AppMessage.SucceededOpenInTerminal(),
+            onFailure: (err) => AppMessage.FailedOpenInTerminal({ message: err.message }),
+          }),
+        ),
+      ),
+    SucceededOpenInTerminal: ($) => $.model,
+    FailedOpenInTerminal: ($, { message }) => $.evolve({ error: message }),
+    ClickedCopyWorktreePath: ($, { path }) =>
+      $.evolve({ copiedPath: null, error: null }).run(
+        CopyText.make({ text: path }).pipe(
+          Command.match({
+            onSuccess: ({ text }) => AppMessage.SucceededCopyWorktreePath({ path: text }),
+            onFailure: (err) => AppMessage.FailedCopyWorktreePath({ message: err.message }),
+          }),
+        ),
+      ),
+    SucceededCopyWorktreePath: ($, { path }) => $.evolve({ copiedPath: path, error: null }),
+    FailedCopyWorktreePath: ($, { message }) => $.evolve({ copiedPath: null, error: message }),
     ToggledHistory: ($) => $.evolve({ historyOpen: (open) => !open }),
     OpenedHistoryThread: ($, { threadId }) => {
       const current = currentWorktreePath($.model, $.queries.workspace)
@@ -1043,7 +1180,7 @@ export const AppNoDeps = Html.component({
           })
         },
       }),
-    ClickedSettings: ($) => $.evolve({ showSettings: true, historyOpen: false }),
+    ClickedSettings: ($) => $.evolve({ showSettings: true, historyOpen: false, copiedPath: null }),
     ClosedSettings: ($) => $.evolve({ showSettings: false }),
     DismissedSidebarError: ($) => $.evolve({ error: null }),
   },
@@ -1084,6 +1221,7 @@ export const AppNoDeps = Html.component({
       const history = historyForWorktree(ws, entry)
 
       const tabLabel = (tab: Tab) => {
+        if (tab._tag === "Diff") return { title: "Changes", provider: "Git", running: false, approvals: 0 }
         if (tab._tag === "NewThread") return { title: "New thread", provider: null, running: false, approvals: 0 }
         const thread = ws.threads.get(tab.threadId)
         if (thread === undefined) return { title: "Starting…", provider: null, running: true, approvals: 0 }
@@ -1097,6 +1235,11 @@ export const AppNoDeps = Html.component({
 
       const renderActive = () => {
         if (active === undefined) return null
+        if (active._tag === "Diff") {
+          return h.children.diffs(entry.path, {
+            fallback: () => renderEmptyState(h, "Panel error", "Could not render git diff view.", true),
+          })
+        }
         if (active._tag === "NewThread") {
           return h.children.newThreads(active.id, {
             fallback: () => renderEmptyState(h, "Panel error", "Could not render new thread view.", true),
@@ -1165,6 +1308,41 @@ export const AppNoDeps = Html.component({
               .attrs(stylex.attrs(styles.iconBtn, model.historyOpen && styles.iconBtnActive))
               .on("click", AppMessage.ToggledHistory())
               .children("◷"),
+            h.button
+              .attr("type", "button")
+              .attr("aria-label", "Git changes")
+              .attr("title", "Git status & diff")
+              .attrs(stylex.attrs(styles.tabActionBtn, active?._tag === "Diff" && styles.iconBtnActive))
+              .on("click", AppMessage.ClickedOpenDiff())
+              .children(
+                "Changes",
+                WorktreeGitBadgeNoDeps(h, {
+                  key: `tab-git:${entry.path}`,
+                  props: { path: entry.path, connected, variant: "tabAction" },
+                }),
+              ),
+            h.span.attr("aria-hidden", "true").attrs(stylex.attrs(styles.tabActionDivider)),
+            h.button
+              .attr("type", "button")
+              .attr("aria-label", "Open in editor")
+              .attr("title", `Open ${entry.path} in editor`)
+              .attrs(stylex.attrs(styles.tabActionBtn))
+              .on("click", AppMessage.ClickedOpenInEditor({ path: entry.path }))
+              .children("Editor"),
+            h.button
+              .attr("type", "button")
+              .attr("aria-label", "Open in terminal")
+              .attr("title", `Open terminal at ${entry.path}`)
+              .attrs(stylex.attrs(styles.tabActionBtn))
+              .on("click", AppMessage.ClickedOpenInTerminal({ path: entry.path }))
+              .children("Terminal"),
+            h.button
+              .attr("type", "button")
+              .attr("aria-label", "Copy worktree path")
+              .attr("title", `Copy path ${entry.path}`)
+              .attrs(stylex.attrs(styles.tabActionBtn))
+              .on("click", AppMessage.ClickedCopyWorktreePath({ path: entry.path }))
+              .children(model.copiedPath === entry.path ? "Copied" : "Copy path"),
           ),
           model.historyOpen &&
             h.div
@@ -1325,6 +1503,10 @@ export const AppNoDeps = Html.component({
                               .attrs(stylex.attrs(styles.worktreeStar))
                               .children("★"),
                           h.span.attrs(stylex.attrs(styles.worktreeMeta)).children(
+                            WorktreeGitBadgeNoDeps(h, {
+                              key: `sidebar-git:${entry.path}`,
+                              props: { path: entry.path, connected, variant: "sidebar" },
+                            }),
                             approvals > 0 &&
                               h.span
                                 .attrs(stylex.attrs(sharedStyles.badge, sharedStyles.badgeApproval))
@@ -1408,12 +1590,18 @@ export const AppNoDeps = Html.component({
 
 const AppDomainLive = Layer.mergeAll(
   LiveWorkspace.layer.pipe(Layer.provide(AdeEvents.layer)),
+  WorktreeGitStatus.layer.pipe(Layer.provide(AdeClient.layer)),
+  WorktreeGitDiff.layer.pipe(Layer.provide(AdeClient.layer)),
+  RefreshWorktreeGit.layer,
   AddProject.layer.pipe(Layer.provide(AdeClient.layer)),
   RemoveProject.layer.pipe(Layer.provide(AdeClient.layer)),
   CreateWorktree.layer.pipe(Layer.provide(AdeClient.layer)),
   RemoveWorktree.layer.pipe(Layer.provide(AdeClient.layer)),
   ConfirmRemoveWorktree.layer,
   PickDirectory.layer,
+  OpenInEditor.layer,
+  OpenInTerminal.layer,
+  CopyText.layer,
 )
 
 export const App = AppNoDeps.pipe(Component.provide(AppDomainLive))
