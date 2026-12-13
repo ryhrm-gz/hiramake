@@ -7,6 +7,7 @@ import {
   InterruptThread,
   PickDirectory,
   RespondToApproval,
+  ResumeThread,
   SendTurn,
   StartThread,
   StopThread,
@@ -185,7 +186,7 @@ test("ThreadPanel supports interrupt, approval allow/deny with reason, and stop"
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("ThreadPanel disables composer when thread is stopped", () => {
+test("ThreadPanel disables composer and allows resuming when thread is stopped", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(ThreadPanelNoDeps, {
       thread: makeThread({ status: "stopped" }),
@@ -194,5 +195,9 @@ test("ThreadPanel disables composer when thread is stopped", () => {
     s.expect(HtmlLocator.role("textbox", { name: "Message" })).toBeDisabled()
       .expect(HtmlLocator.role("button", { name: "Send" })).toBeDisabled()
       .expect(HtmlLocator.role("button", { name: "Stop Thread" })).toBeAbsent()
+      .click(HtmlLocator.role("button", { name: "Resume Thread" }))
+      .expectExact(ResumeThread)
+    expect(s.pending[0]?.command.args).toEqual({ threadId: "t1" })
+    s.resolve(ResumeThread, { threadId: "t1" })
   }).pipe(Effect.scoped, Effect.runSync)
 })

@@ -172,3 +172,25 @@ test("ignores duplicate or older seq numbers and preserves untouched thread refe
   expect(basenameOf("/repo-two/")).toBe("repo-two")
   expect(basenameOf("/")).toBe("/")
 })
+
+test("projects ThreadStarted.model and ThreadStopped -> ThreadResumed -> TurnStarted", () => {
+  const state = reduceAll([
+    ev(1, {
+      _tag: "ThreadStarted",
+      threadId: "t1",
+      provider: "claude",
+      cwd: "/tmp/repo",
+      model: "claude-opus-4-5",
+    }),
+    ev(2, { _tag: "ThreadStopped", threadId: "t1" }),
+    ev(3, { _tag: "ThreadResumed", threadId: "t1" }),
+    ev(4, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-2", text: "continue" }),
+  ])
+
+  const thread = state.threads.get("t1")!
+  expect(thread.model).toBe("claude-opus-4-5")
+  expect(thread.status).toBe("running")
+  expect(thread.activeTurnId).toBe("turn-2")
+  expect(thread.items).toHaveLength(1)
+  expect(thread.items[0]).toMatchObject({ _tag: "UserMessage", text: "continue" })
+})
