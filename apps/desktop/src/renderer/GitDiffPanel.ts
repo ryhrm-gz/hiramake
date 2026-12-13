@@ -1,4 +1,3 @@
-import * as stylex from "@stylexjs/stylex"
 import { Cause, Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, UiSchema } from "effect/ui"
@@ -11,9 +10,8 @@ import {
 import { AdeClient } from "./AdeClient"
 import { CommandError, CopyText } from "./Commands"
 import { type DiffLineKind, parseUnifiedDiff } from "./DiffParser"
+import "./GitDiffPanel.css"
 import { RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "./GitQueries"
-import { sharedStyles } from "./sharedStyles"
-import { colors, fonts } from "./tokens.stylex"
 
 export const SelectedDiffFile = Schema.Struct({
   file: Schema.String,
@@ -121,448 +119,44 @@ const failureMessage = (cause: Cause.Cause<CommandError>): string =>
     onNone: () => Cause.pretty(cause),
   })
 
-const styles = stylex.create({
-  panel: {
-    flex: 1,
-    minHeight: 0,
-    display: "flex",
-    flexDirection: "column",
-    overflow: "hidden",
-  },
-  header: {
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    paddingBlock: 10,
-    paddingInline: 16,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.border,
-    backgroundColor: colors.bgSidebar,
-  },
-  headerLeft: {
-    minWidth: 0,
-    display: "flex",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  headerTitle: {
-    margin: 0,
-    fontSize: 14,
-    fontWeight: 600,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  headerRight: {
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: 10,
-  },
-  branchPill: {
-    fontFamily: fonts.mono,
-    fontSize: 11,
-    fontWeight: 600,
-    paddingBlock: 2,
-    paddingInline: 7,
-    borderRadius: 6,
-    backgroundColor: colors.bgElevated,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: colors.border,
-    color: colors.textPrimary,
-  },
-  infoPill: {
-    fontFamily: fonts.mono,
-    fontSize: 11,
-    paddingBlock: 2,
-    paddingInline: 7,
-    borderRadius: 999,
-    backgroundColor: colors.bgSurface,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: colors.border,
-    color: colors.textSecondary,
-  },
-  summaryStats: {
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    fontFamily: fonts.mono,
-    fontSize: 12,
-    color: colors.textSecondary,
-  },
-  statAdd: {
-    color: colors.successText,
-  },
-  statDel: {
-    color: colors.dangerText,
-  },
-  refreshBtn: {
-    paddingBlock: 4,
-    paddingInline: 10,
-    fontSize: 12,
-  },
-  centerState: {
-    flex: 1,
-    minHeight: 0,
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    padding: 24,
-    textAlign: "center",
-    color: colors.textSecondary,
-  },
-  centerHeading: {
-    margin: 0,
-    fontSize: 15,
-    fontWeight: 600,
-    color: colors.textPrimary,
-  },
-  centerText: {
-    margin: 0,
-    fontSize: 13,
-    maxWidth: 460,
-  },
-  split: {
-    flex: 1,
-    minHeight: 0,
-    display: "flex",
-    overflow: "hidden",
-  },
-  fileSidebar: {
-    width: 280,
-    flexShrink: 0,
-    display: "flex",
-    flexDirection: "column",
-    borderRightWidth: 1,
-    borderRightStyle: "solid",
-    borderRightColor: colors.border,
-    backgroundColor: colors.bgSidebar,
-    overflow: "hidden",
-  },
-  filterBox: {
-    padding: 8,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.border,
-  },
-  filterInput: {
-    paddingBlock: 5,
-    paddingInline: 8,
-    fontSize: 12,
-  },
-  fileListScroll: {
-    flex: 1,
-    minHeight: 0,
-    overflowY: "auto",
-    padding: 6,
-    display: "flex",
-    flexDirection: "column",
-    gap: 10,
-  },
-  groupSection: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 2,
-  },
-  groupHeading: {
-    marginBlock: 2,
-    marginInline: 6,
-    fontSize: 11,
-    fontWeight: 700,
-    textTransform: "uppercase",
-    letterSpacing: "0.05em",
-    color: colors.textMuted,
-  },
-  fileItem: {
-    width: "100%",
-    textAlign: "left",
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    paddingBlock: 6,
-    paddingInline: 8,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: "transparent",
-    backgroundColor: { default: "transparent", ":hover": colors.bgSurface },
-    color: colors.textPrimary,
-    fontFamily: "inherit",
-    fontSize: 12,
-    cursor: "pointer",
-    outlineWidth: { default: null, ":focus-visible": 2 },
-    outlineStyle: { default: null, ":focus-visible": "solid" },
-    outlineColor: { default: null, ":focus-visible": colors.borderFocus },
-  },
-  fileItemActive: {
-    backgroundColor: colors.bgSurface,
-    borderColor: colors.borderFocus,
-  },
-  kindBadge: {
-    flexShrink: 0,
-    width: 18,
-    height: 18,
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 4,
-    fontFamily: fonts.mono,
-    fontSize: 11,
-    fontWeight: 700,
-  },
-  kindModified: {
-    backgroundColor: colors.warningBg,
-    color: colors.warningText,
-  },
-  kindAdded: {
-    backgroundColor: colors.successBgSoft,
-    color: colors.successText,
-  },
-  kindDeleted: {
-    backgroundColor: colors.dangerBgSoft,
-    color: colors.dangerText,
-  },
-  kindRenamed: {
-    backgroundColor: colors.runningBg,
-    color: colors.runningText,
-  },
-  kindUntracked: {
-    backgroundColor: colors.bgElevated,
-    color: colors.textSecondary,
-  },
-  kindConflicted: {
-    backgroundColor: colors.dangerBgStrong,
-    color: colors.dangerText,
-  },
-  fileLabelCol: {
-    flex: 1,
-    minWidth: 0,
-    display: "flex",
-    flexDirection: "column",
-  },
-  fileName: {
-    fontWeight: 500,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  fileDir: {
-    fontSize: 10,
-    color: colors.textMuted,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  fileStats: {
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: 4,
-    fontFamily: fonts.mono,
-    fontSize: 11,
-  },
-  emptyFilter: {
-    margin: 8,
-    fontSize: 12,
-    color: colors.textMuted,
-  },
-  diffPane: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 0,
-    display: "flex",
-    flexDirection: "column",
-    backgroundColor: colors.bgApp,
-    overflow: "hidden",
-  },
-  diffHeader: {
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    paddingBlock: 8,
-    paddingInline: 14,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.border,
-    backgroundColor: colors.bgSurface,
-  },
-  diffFileMeta: {
-    minWidth: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-  },
-  diffFilePath: {
-    fontFamily: fonts.mono,
-    fontSize: 12,
-    fontWeight: 600,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  diffHeaderActions: {
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-  },
-  copyBtn: {
-    paddingBlock: 3,
-    paddingInline: 8,
-    fontSize: 11,
-  },
-  bannerWarning: {
-    flexShrink: 0,
-    paddingBlock: 7,
-    paddingInline: 14,
-    backgroundColor: colors.warningBg,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.warningBorder,
-    color: colors.warningText,
-    fontSize: 12,
-  },
-  bannerError: {
-    flexShrink: 0,
-    paddingBlock: 7,
-    paddingInline: 14,
-    backgroundColor: colors.dangerBgSoft,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.dangerBorderStrong,
-    color: colors.dangerText,
-    fontSize: 12,
-  },
-  diffBodyScroll: {
-    flex: 1,
-    minHeight: 0,
-    overflow: "auto",
-  },
-  diffTable: {
-    minWidth: "100%",
-    width: "max-content",
-    fontFamily: fonts.mono,
-    fontSize: 12,
-    lineHeight: 1.5,
-  },
-  hunkHeader: {
-    paddingBlock: 4,
-    paddingInline: 12,
-    backgroundColor: colors.diffHunkBg,
-    color: colors.diffHunkText,
-    borderTopWidth: 1,
-    borderTopStyle: "solid",
-    borderTopColor: colors.border,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.border,
-    whiteSpace: "pre",
-  },
-  diffRow: {
-    display: "flex",
-    alignItems: "stretch",
-  },
-  diffRowAdd: {
-    backgroundColor: colors.diffAddBg,
-    color: colors.diffAddText,
-  },
-  diffRowDelete: {
-    backgroundColor: colors.diffDelBg,
-    color: colors.diffDelText,
-  },
-  diffRowMeta: {
-    color: colors.textMuted,
-    fontStyle: "italic",
-  },
-  diffGutter: {
-    flexShrink: 0,
-    width: 48,
-    paddingBlock: 0,
-    paddingInline: 8,
-    textAlign: "right",
-    color: colors.textMuted,
-    userSelect: "none",
-    borderRightWidth: 1,
-    borderRightStyle: "solid",
-    borderRightColor: colors.border,
-  },
-  diffGutterAdd: {
-    backgroundColor: colors.diffAddGutterBg,
-  },
-  diffGutterDelete: {
-    backgroundColor: colors.diffDelGutterBg,
-  },
-  diffSign: {
-    flexShrink: 0,
-    width: 20,
-    textAlign: "center",
-    userSelect: "none",
-  },
-  diffCode: {
-    margin: 0,
-    paddingRight: 16,
-    fontFamily: "inherit",
-    whiteSpace: "pre",
-  },
-  metaHeadersList: {
-    margin: 0,
-    paddingBlock: 12,
-    paddingInline: 14,
-    fontFamily: fonts.mono,
-    fontSize: 12,
-    color: colors.textSecondary,
-    whiteSpace: "pre-wrap",
-  },
-})
-
-const kindStyle = (kind: GitFileChangeKind) => {
+const kindClass = (kind: GitFileChangeKind) => {
   switch (kind) {
     case "modified":
     case "typechange":
-      return styles.kindModified
+      return "diff-kind-modified"
     case "added":
-      return styles.kindAdded
+      return "diff-kind-added"
     case "deleted":
-      return styles.kindDeleted
+      return "diff-kind-deleted"
     case "renamed":
     case "copied":
-      return styles.kindRenamed
+      return "diff-kind-renamed"
     case "untracked":
-      return styles.kindUntracked
+      return "diff-kind-untracked"
     case "conflicted":
-      return styles.kindConflicted
+      return "diff-kind-conflicted"
   }
 }
 
-const rowToneStyle = (kind: DiffLineKind) => {
+const rowToneClass = (kind: DiffLineKind) => {
   switch (kind) {
     case "add":
-      return styles.diffRowAdd
+      return "diff-row-add"
     case "delete":
-      return styles.diffRowDelete
+      return "diff-row-delete"
     case "meta":
-      return styles.diffRowMeta
+      return "diff-row-meta"
     case "context":
       return false
   }
 }
 
-const gutterToneStyle = (kind: DiffLineKind) => {
+const gutterToneClass = (kind: DiffLineKind) => {
   switch (kind) {
     case "add":
-      return styles.diffGutterAdd
+      return "diff-gutter-add"
     case "delete":
-      return styles.diffGutterDelete
+      return "diff-gutter-delete"
     default:
       return false
   }
@@ -674,16 +268,16 @@ export const GitDiffPanelNoDeps = Html.component({
 
       const fileCount = statusValue?.totalFiles ?? 0
 
-      return h.header.attrs(stylex.attrs(styles.header)).children(
-        h.div.attrs(stylex.attrs(styles.headerLeft)).children(
-          h.h2.attrs(stylex.attrs(styles.headerTitle)).children(h.props.title),
-          branchLabel !== null && h.span.attrs(stylex.attrs(styles.branchPill)).children(branchLabel),
+      return h.header.class("diff-header").children(
+        h.div.class("diff-header-left").children(
+          h.h2.class("diff-header-title").children(h.props.title),
+          branchLabel !== null && h.span.class("diff-branch-pill").children(branchLabel),
           statusValue !== null &&
             statusValue.upstream !== null &&
             (statusValue.ahead > 0 || statusValue.behind > 0) &&
             h.span
               .attr("title", `Upstream ${statusValue.upstream}`)
-              .attrs(stylex.attrs(styles.infoPill))
+              .class("diff-info-pill")
               .children(
                 [
                   statusValue.ahead > 0 ? `↑${statusValue.ahead}` : "",
@@ -693,21 +287,21 @@ export const GitDiffPanelNoDeps = Html.component({
           statusValue !== null &&
             statusValue.baseBranch !== null &&
             statusValue.commitsAheadOfBase > 0 &&
-            h.span.attrs(stylex.attrs(styles.infoPill)).children(
+            h.span.class("diff-info-pill").children(
               `+${statusValue.commitsAheadOfBase} commit${statusValue.commitsAheadOfBase === 1 ? "" : "s"} vs ${statusValue.baseBranch}`,
             ),
         ),
-        h.div.attrs(stylex.attrs(styles.headerRight)).children(
+        h.div.class("diff-header-right").children(
           statusValue !== null &&
-            h.div.attrs(stylex.attrs(styles.summaryStats)).children(
+            h.div.class("diff-summary-stats").children(
               h.span(`${fileCount} file${fileCount === 1 ? "" : "s"}`),
-              totalAdd > 0 && h.span.attrs(stylex.attrs(styles.statAdd)).children(`+${totalAdd}`),
-              totalDel > 0 && h.span.attrs(stylex.attrs(styles.statDel)).children(`-${totalDel}`),
+              totalAdd > 0 && h.span.class("diff-stat-add").children(`+${totalAdd}`),
+              totalDel > 0 && h.span.class("diff-stat-del").children(`-${totalDel}`),
             ),
           h.button
             .attr("type", "button")
             .attr("aria-label", "Refresh git status")
-            .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnSecondary, styles.refreshBtn))
+            .class("btn", "btn-secondary", "diff-refresh-btn")
             .disabled(!h.props.connected || refreshing)
             .on("click", GitDiffPanelMessage.ClickedRefresh())
             .children(refreshing ? "Refreshing…" : "Refresh"),
@@ -728,22 +322,22 @@ export const GitDiffPanelNoDeps = Html.component({
         .attr("type", "button")
         .attr("title", fullLabel)
         .attr("aria-current", isSelected ? "true" : undefined)
-        .attrs(stylex.attrs(styles.fileItem, isSelected && styles.fileItemActive))
+        .class("diff-file-item", isSelected && "diff-file-item-active")
         .on("click", GitDiffPanelMessage.SelectedFile({ file: entry.file, scope: entry.scope }))
         .children(
-          h.span.attrs(stylex.attrs(styles.kindBadge, kindStyle(entry.kind))).children(changeKindCode(entry.kind)),
-          h.span.attrs(stylex.attrs(styles.fileLabelCol)).children(
-            h.span.attrs(stylex.attrs(styles.fileName)).children(parts.name),
-            dirLabel !== null && dirLabel !== "" && h.span.attrs(stylex.attrs(styles.fileDir)).children(dirLabel),
+          h.span.class("diff-kind-badge", kindClass(entry.kind)).children(changeKindCode(entry.kind)),
+          h.span.class("diff-file-label-col").children(
+            h.span.class("diff-file-name").children(parts.name),
+            dirLabel !== null && dirLabel !== "" && h.span.class("diff-file-dir").children(dirLabel),
           ),
-          h.span.attrs(stylex.attrs(styles.fileStats)).children(
+          h.span.class("diff-file-stats").children(
             entry.binary
               ? h.span("bin")
               : [
                 entry.additions !== null && entry.additions > 0 &&
-                  h.span.attrs(stylex.attrs(styles.statAdd)).children(`+${entry.additions}`),
+                  h.span.class("diff-stat-add").children(`+${entry.additions}`),
                 entry.deletions !== null && entry.deletions > 0 &&
-                  h.span.attrs(stylex.attrs(styles.statDel)).children(`-${entry.deletions}`),
+                  h.span.class("diff-stat-del").children(`-${entry.deletions}`),
               ],
           ),
         )
@@ -751,8 +345,8 @@ export const GitDiffPanelNoDeps = Html.component({
 
     const renderDiffContent = (activeEntry: DiffFileEntry | undefined) => {
       if (activeEntry === undefined) {
-        return h.div.attrs(stylex.attrs(styles.centerState)).children(
-          h.p.attrs(stylex.attrs(styles.centerText)).children("Select a file to inspect its diff."),
+        return h.div.class("diff-center-state").children(
+          h.p.class("diff-center-text").children("Select a file to inspect its diff."),
         )
       }
 
@@ -760,78 +354,78 @@ export const GitDiffPanelNoDeps = Html.component({
         ? `${activeEntry.origPath} → ${activeEntry.file}`
         : activeEntry.file
 
-      return h.div.attrs(stylex.attrs(styles.diffPane)).children(
-        h.div.attrs(stylex.attrs(styles.diffHeader)).children(
-          h.div.attrs(stylex.attrs(styles.diffFileMeta)).children(
-            h.span.attr("title", displayPath).attrs(stylex.attrs(styles.diffFilePath)).children(displayPath),
-            h.span.attrs(stylex.attrs(sharedStyles.badge)).children(activeEntry.scope),
+      return h.div.class("diff-pane").children(
+        h.div.class("diff-pane-header").children(
+          h.div.class("diff-file-meta").children(
+            h.span.attr("title", displayPath).class("diff-file-path").children(displayPath),
+            h.span.class("badge").children(activeEntry.scope),
           ),
-          h.div.attrs(stylex.attrs(styles.diffHeaderActions)).children(
+          h.div.class("diff-header-actions").children(
             !activeEntry.binary && activeEntry.additions !== null && activeEntry.additions > 0 &&
-              h.span.attrs(stylex.attrs(styles.statAdd, styles.fileStats)).children(`+${activeEntry.additions}`),
+              h.span.class("diff-stat-add", "diff-file-stats").children(`+${activeEntry.additions}`),
             !activeEntry.binary && activeEntry.deletions !== null && activeEntry.deletions > 0 &&
-              h.span.attrs(stylex.attrs(styles.statDel, styles.fileStats)).children(`-${activeEntry.deletions}`),
+              h.span.class("diff-stat-del", "diff-file-stats").children(`-${activeEntry.deletions}`),
             h.button
               .attr("type", "button")
               .attr("aria-label", "Copy file path")
-              .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnSecondary, styles.copyBtn))
+              .class("btn", "btn-secondary", "diff-copy-btn")
               .on("click", GitDiffPanelMessage.ClickedCopyFilePath({ file: activeEntry.file }))
               .children(model.copiedFile === activeEntry.file ? "Copied" : "Copy path"),
           ),
         ),
         model.copyError !== null &&
-          h.div.attr("role", "alert").attrs(stylex.attrs(styles.bannerError)).children(model.copyError),
+          h.div.attr("role", "alert").class("diff-banner-error").children(model.copyError),
         AsyncResult.match(h.queries.diff, {
           onInitial: () =>
-            h.div.attrs(stylex.attrs(styles.centerState)).children(
-              h.p.attrs(stylex.attrs(styles.centerText)).children("Loading diff…"),
+            h.div.class("diff-center-state").children(
+              h.p.class("diff-center-text").children("Loading diff…"),
             ),
           onFailure: ({ cause }) =>
-            h.div.attr("role", "alert").attrs(stylex.attrs(styles.centerState)).children(
-              h.h3.attrs(stylex.attrs(styles.centerHeading)).children("Could not load diff"),
-              h.p.attrs(stylex.attrs(styles.centerText)).children(failureMessage(cause)),
+            h.div.attr("role", "alert").class("diff-center-state").children(
+              h.h3.class("diff-center-heading").children("Could not load diff"),
+              h.p.class("diff-center-text").children(failureMessage(cause)),
             ),
           onSuccess: ({ value }) => {
             const parsed = parseUnifiedDiff(value.patch)
             const isBinary = value.binary || parsed.isBinary
             return [
               value.truncated &&
-                h.div.attrs(stylex.attrs(styles.bannerWarning)).children(
+                h.div.class("diff-banner-warning").children(
                   "Diff truncated to 256 KB. Open the file in an editor to inspect the full change.",
                 ),
               isBinary
-                ? h.div.attrs(stylex.attrs(styles.centerState)).children(
-                  h.h3.attrs(stylex.attrs(styles.centerHeading)).children("Binary file changed"),
-                  h.p.attrs(stylex.attrs(styles.centerText)).children("Text diff preview is unavailable for binary files."),
+                ? h.div.class("diff-center-state").children(
+                  h.h3.class("diff-center-heading").children("Binary file changed"),
+                  h.p.class("diff-center-text").children("Text diff preview is unavailable for binary files."),
                 )
                 : parsed.hunks.length === 0
-                ? h.div.attrs(stylex.attrs(styles.diffBodyScroll)).children(
+                ? h.div.class("diff-body-scroll").children(
                   parsed.headers.length > 0 &&
-                    h.pre.attrs(stylex.attrs(styles.metaHeadersList)).children(parsed.headers.join("\n")),
-                  h.div.attrs(stylex.attrs(styles.centerState)).children(
-                    h.p.attrs(stylex.attrs(styles.centerText)).children(
+                    h.pre.class("diff-meta-headers-list").children(parsed.headers.join("\n")),
+                  h.div.class("diff-center-state").children(
+                    h.p.class("diff-center-text").children(
                       parsed.headers.length > 0 ? "No text line changes." : "No diff available.",
                     ),
                   ),
                 )
-                : h.div.attrs(stylex.attrs(styles.diffBodyScroll)).children(
-                  h.div.attr("data-testid", "diff-lines").attrs(stylex.attrs(styles.diffTable)).children(
+                : h.div.class("diff-body-scroll").children(
+                  h.div.attr("data-testid", "diff-lines").class("diff-table").children(
                     parsed.hunks.map((hunk, hunkIndex) =>
                       h.div.key(`hunk-${hunkIndex}`).children(
-                        h.div.attrs(stylex.attrs(styles.hunkHeader)).children(hunk.header),
+                        h.div.class("diff-hunk-header").children(hunk.header),
                         hunk.lines.map((line, lineIndex) =>
                           h.div
                             .key(`line-${hunkIndex}-${lineIndex}`)
-                            .attrs(stylex.attrs(styles.diffRow, rowToneStyle(line.kind)))
+                            .class("diff-row", rowToneClass(line.kind))
                             .children(
                               h.span
-                                .attrs(stylex.attrs(styles.diffGutter, gutterToneStyle(line.kind)))
+                                .class("diff-gutter", gutterToneClass(line.kind))
                                 .children(line.oldLine !== null ? String(line.oldLine) : ""),
                               h.span
-                                .attrs(stylex.attrs(styles.diffGutter, gutterToneStyle(line.kind)))
+                                .class("diff-gutter", gutterToneClass(line.kind))
                                 .children(line.newLine !== null ? String(line.newLine) : ""),
-                              h.span.attrs(stylex.attrs(styles.diffSign)).children(hunk.combined ? "" : lineSign(line.kind)),
-                              h.pre.attrs(stylex.attrs(styles.diffCode)).children(line.text),
+                              h.span.class("diff-sign").children(hunk.combined ? "" : lineSign(line.kind)),
+                              h.pre.class("diff-code").children(line.text),
                             )
                         ),
                       )
@@ -844,22 +438,22 @@ export const GitDiffPanelNoDeps = Html.component({
       )
     }
 
-    return h.section.attrs(stylex.attrs(styles.panel)).children(
+    return h.section.class("diff-panel").children(
       renderSummaryHeader(),
       AsyncResult.match(statusResult, {
         onInitial: () =>
-          h.div.attrs(stylex.attrs(styles.centerState)).children(
-            h.p.attrs(stylex.attrs(styles.centerText)).children(
+          h.div.class("diff-center-state").children(
+            h.p.class("diff-center-text").children(
               h.props.connected ? "Loading git status…" : "Waiting for server connection…",
             ),
           ),
         onFailure: ({ cause }) =>
-          h.div.attr("role", "alert").attrs(stylex.attrs(styles.centerState)).children(
-            h.h3.attrs(stylex.attrs(styles.centerHeading)).children("Could not load git status"),
-            h.p.attrs(stylex.attrs(styles.centerText)).children(failureMessage(cause)),
+          h.div.attr("role", "alert").class("diff-center-state").children(
+            h.h3.class("diff-center-heading").children("Could not load git status"),
+            h.p.class("diff-center-text").children(failureMessage(cause)),
             h.button
               .attr("type", "button")
-              .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnSecondary))
+              .class("btn", "btn-secondary")
               .disabled(!h.props.connected)
               .on("click", GitDiffPanelMessage.ClickedRefresh())
               .children("Retry"),
@@ -867,9 +461,9 @@ export const GitDiffPanelNoDeps = Html.component({
         onSuccess: ({ value }) => {
           const grouped = buildDiffEntries(value)
           if (grouped.all.length === 0) {
-            return h.div.attrs(stylex.attrs(styles.centerState)).children(
-              h.h3.attrs(stylex.attrs(styles.centerHeading)).children("Working tree is clean"),
-              h.p.attrs(stylex.attrs(styles.centerText)).children(
+            return h.div.class("diff-center-state").children(
+              h.h3.class("diff-center-heading").children("Working tree is clean"),
+              h.p.class("diff-center-text").children(
                 value.commitsAheadOfBase > 0 && value.baseBranch !== null
                   ? `${value.commitsAheadOfBase} commit${value.commitsAheadOfBase === 1 ? "" : "s"} ahead of ${value.baseBranch} with no uncommitted changes.`
                   : "No staged, modified, or untracked changes in this worktree.",
@@ -888,12 +482,12 @@ export const GitDiffPanelNoDeps = Html.component({
 
           return [
             value.filesTruncated &&
-              h.div.key("files-truncated").attrs(stylex.attrs(styles.bannerWarning)).children(
+              h.div.key("files-truncated").class("diff-banner-warning").children(
                 `Showing first ${value.files.length} of ${value.totalFiles} changed files. Check .gitignore or open the worktree in an editor.`,
               ),
-            h.div.key("split").attrs(stylex.attrs(styles.split)).children(
-              h.aside.attr("aria-label", "Changed files").attrs(stylex.attrs(styles.fileSidebar)).children(
-                h.div.attrs(stylex.attrs(styles.filterBox)).children(
+            h.div.key("split").class("diff-split").children(
+              h.aside.attr("aria-label", "Changed files").class("diff-file-sidebar").children(
+                h.div.class("diff-filter-box").children(
                   h.input
                     .attrs({
                       type: "search",
@@ -901,22 +495,22 @@ export const GitDiffPanelNoDeps = Html.component({
                       placeholder: "Filter files…",
                       spellcheck: "false",
                     })
-                    .attrs(stylex.attrs(sharedStyles.input, styles.filterInput))
+                    .class("input", "diff-filter-input")
                     .value(model.filter)
                     .on("input", ({ value }) => GitDiffPanelMessage.UpdatedFilter({ filter: value })),
                 ),
-                h.div.attrs(stylex.attrs(styles.fileListScroll)).children(
+                h.div.class("diff-file-list-scroll").children(
                   stagedFiltered.length === 0 && unstagedFiltered.length === 0
-                    ? h.p.attrs(stylex.attrs(styles.emptyFilter)).children("No matching files")
+                    ? h.p.class("diff-empty-filter").children("No matching files")
                     : [
                       stagedFiltered.length > 0 &&
-                        h.div.key("staged-group").attrs(stylex.attrs(styles.groupSection)).children(
-                          h.div.attrs(stylex.attrs(styles.groupHeading)).children(`Staged (${stagedFiltered.length})`),
+                        h.div.key("staged-group").class("diff-group-section").children(
+                          h.div.class("diff-group-heading").children(`Staged (${stagedFiltered.length})`),
                           stagedFiltered.map((entry) => renderFileEntry(entry, activeEntry)),
                         ),
                       unstagedFiltered.length > 0 &&
-                        h.div.key("unstaged-group").attrs(stylex.attrs(styles.groupSection)).children(
-                          h.div.attrs(stylex.attrs(styles.groupHeading)).children(`Changes (${unstagedFiltered.length})`),
+                        h.div.key("unstaged-group").class("diff-group-section").children(
+                          h.div.class("diff-group-heading").children(`Changes (${unstagedFiltered.length})`),
                           unstagedFiltered.map((entry) => renderFileEntry(entry, activeEntry)),
                         ),
                     ],

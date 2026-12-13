@@ -1,4 +1,3 @@
-import * as stylex from "@stylexjs/stylex"
 import { Cause, Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, UiSchema } from "effect/ui"
@@ -6,6 +5,7 @@ import { Html, HtmlSubscription } from "effect/ui/html"
 import { normalizeCwd } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { AdeEvents } from "./AdeEvents"
+import "./App.css"
 import {
   AddProject,
   CommandError,
@@ -24,7 +24,6 @@ import { LiveWorkspace } from "./LiveWorkspace"
 import { NewThreadPanel } from "./NewThreadPanel"
 import { ProviderModels } from "./ProviderQueries"
 import { SettingsPanel } from "./SettingsPanel"
-import { badgeToneStyle, sharedStyles } from "./sharedStyles"
 import {
   DEFAULT_TERMINAL_HEIGHT,
   MAX_TERMINAL_HEIGHT,
@@ -33,7 +32,6 @@ import {
 } from "./TerminalPanel"
 import { CloseTerminal, CreateTerminal, RefreshWorktreeTerminals, WorktreeTerminals } from "./TerminalQueries"
 import { ThreadPanel } from "./ThreadPanel"
-import { colors, fonts } from "./tokens.stylex"
 import { WorktreeGitBadgeNoDeps } from "./WorktreeGitBadge"
 import {
   archivedWorktreeOf,
@@ -57,553 +55,14 @@ import {
   worktreesForProject,
 } from "./WorkspaceState"
 
-const styles = stylex.create({
-  shell: {
-    display: "flex",
-    height: "100%",
-    overflow: "hidden",
-    backgroundColor: colors.bgApp,
-    color: colors.textPrimary,
-    fontFamily: fonts.sans,
-    fontSize: 14,
-    lineHeight: 1.5,
-  },
-  sidebar: {
-    width: 290,
-    flexShrink: 0,
-    display: "flex",
-    flexDirection: "column",
-    backgroundColor: colors.bgSidebar,
-    borderRightWidth: 1,
-    borderRightStyle: "solid",
-    borderRightColor: colors.border,
-    overflow: "hidden",
-  },
-  sidebarHeader: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingBlock: 14,
-    paddingInline: 16,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.border,
-  },
-  brand: {
-    margin: 0,
-    fontSize: 16,
-    fontWeight: 700,
-    letterSpacing: "0.02em",
-  },
-  connBadge: {
-    fontSize: 11,
-    fontWeight: 600,
-    paddingBlock: 2,
-    paddingInline: 8,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: "transparent",
-  },
-  connConnected: {
-    color: colors.success,
-    backgroundColor: colors.successBg,
-    borderColor: colors.successBorder,
-  },
-  connConnecting: {
-    color: colors.warning,
-    backgroundColor: colors.warningBg,
-    borderColor: colors.warningBorder,
-  },
-  connOffline: {
-    color: colors.danger,
-    backgroundColor: colors.dangerBg,
-    borderColor: colors.dangerBorder,
-  },
-  projectsBar: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    paddingBlock: 10,
-    paddingInline: 14,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.border,
-  },
-  projectsTitle: {
-    fontSize: 11,
-    fontWeight: 700,
-    textTransform: "uppercase",
-    letterSpacing: "0.05em",
-    color: colors.textSecondary,
-  },
-  addProjectBtn: {
-    paddingBlock: 4,
-    paddingInline: 10,
-    fontSize: 12,
-  },
-  sidebarAlert: {
-    marginTop: 8,
-    marginInline: 8,
-    marginBottom: 0,
-    paddingBlock: 6,
-    paddingInline: 10,
-    borderRadius: 6,
-    backgroundColor: colors.dangerBgSoft,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: colors.dangerBorderStrong,
-    color: colors.dangerText,
-    fontSize: 12,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  btnClose: {
-    backgroundColor: "transparent",
-    borderWidth: 0,
-    borderStyle: "none",
-    color: "inherit",
-    fontSize: 14,
-    lineHeight: 1,
-    cursor: "pointer",
-    paddingBlock: 0,
-    paddingInline: 4,
-  },
-  projectTree: {
-    flex: 1,
-    overflowY: "auto",
-    padding: 8,
-    display: "flex",
-    flexDirection: "column",
-    gap: 8,
-  },
-  treeEmpty: {
-    marginBlock: 12,
-    marginInline: 8,
-    fontSize: 12,
-    color: colors.textMuted,
-  },
-  projectGroup: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 2,
-  },
-  projectRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: 4,
-  },
-  projectToggleBtn: {
-    flex: 1,
-    minWidth: 0,
-    textAlign: "left",
-    backgroundColor: { default: "transparent", ":hover": colors.bgSurface },
-    color: colors.textPrimary,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: "transparent",
-    borderRadius: 6,
-    paddingBlock: 6,
-    paddingInline: 8,
-    cursor: "pointer",
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    outlineWidth: { default: null, ":focus-visible": 2 },
-    outlineStyle: { default: null, ":focus-visible": "solid" },
-    outlineColor: { default: null, ":focus-visible": colors.borderFocus },
-    outlineOffset: { default: null, ":focus-visible": 1 },
-  },
-  projectChevron: {
-    flexShrink: 0,
-    width: 12,
-    fontSize: 11,
-    color: colors.textMuted,
-  },
-  projectLabelGroup: {
-    flex: 1,
-    minWidth: 0,
-    display: "flex",
-    flexDirection: "column",
-  },
-  projectName: {
-    fontWeight: 600,
-    fontSize: 13,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  projectPathHint: {
-    fontSize: 10,
-    color: colors.textMuted,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  projectActions: {
-    display: "flex",
-    alignItems: "center",
-    gap: 2,
-    flexShrink: 0,
-  },
-  iconBtn: {
-    width: 24,
-    height: 24,
-    padding: 0,
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 6,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: "transparent",
-    backgroundColor: { default: "transparent", ":hover:enabled": colors.bgSurface },
-    color: colors.textSecondary,
-    fontFamily: "inherit",
-    fontSize: 14,
-    lineHeight: 1,
-    cursor: { default: "pointer", ":disabled": "not-allowed" },
-    opacity: { default: null, ":disabled": 0.45 },
-    outlineWidth: { default: null, ":focus-visible": 2 },
-    outlineStyle: { default: null, ":focus-visible": "solid" },
-    outlineColor: { default: null, ":focus-visible": colors.borderFocus },
-    outlineOffset: { default: null, ":focus-visible": 1 },
-  },
-  iconBtnActive: {
-    backgroundColor: colors.bgSurface,
-    borderColor: colors.borderFocus,
-    color: colors.textPrimary,
-  },
-  worktreeList: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 2,
-    paddingLeft: 18,
-  },
-  worktreeRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: 2,
-  },
-  worktreeDeleteBtn: {
-    flexShrink: 0,
-    opacity: {
-      default: 0,
-      [stylex.when.ancestor(":hover")]: 1,
-      ":focus-visible": 1,
-      ":disabled": 0.45,
-    },
-  },
-  worktreeItem: {
-    flex: 1,
-    minWidth: 0,
-    textAlign: "left",
-    backgroundColor: { default: "transparent", ":hover": colors.bgSurface },
-    color: colors.textPrimary,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: "transparent",
-    borderRadius: 8,
-    paddingBlock: 6,
-    paddingInline: 9,
-    cursor: "pointer",
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    fontFamily: "inherit",
-    fontSize: 13,
-    outlineWidth: { default: null, ":focus-visible": 2 },
-    outlineStyle: { default: null, ":focus-visible": "solid" },
-    outlineColor: { default: null, ":focus-visible": colors.borderFocus },
-    outlineOffset: { default: null, ":focus-visible": 1 },
-  },
-  worktreeItemActive: {
-    backgroundColor: colors.bgSurface,
-    borderColor: colors.borderFocus,
-  },
-  worktreeName: {
-    minWidth: 0,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  worktreeStar: {
-    flexShrink: 0,
-    fontSize: 11,
-    color: colors.textMuted,
-  },
-  worktreeMeta: {
-    marginLeft: "auto",
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: 4,
-  },
-  sidebarFooter: {
-    paddingBlock: 8,
-    paddingInline: 8,
-    borderTopWidth: 1,
-    borderTopStyle: "solid",
-    borderTopColor: colors.border,
-  },
-  footerBtn: {
-    width: "100%",
-    textAlign: "left",
-    backgroundColor: { default: "transparent", ":hover": colors.bgSurface },
-    color: colors.textSecondary,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: "transparent",
-    borderRadius: 6,
-    paddingBlock: 6,
-    paddingInline: 8,
-    cursor: "pointer",
-    fontFamily: "inherit",
-    fontSize: 13,
-  },
-  footerBtnActive: {
-    backgroundColor: colors.bgSurface,
-    borderColor: colors.borderFocus,
-    color: colors.textPrimary,
-  },
-  mainPane: {
-    flex: 1,
-    minWidth: 0,
-    display: "flex",
-    flexDirection: "column",
-    overflow: "hidden",
-  },
-  tabBar: {
-    position: "relative",
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "stretch",
-    gap: 2,
-    paddingInline: 8,
-    backgroundColor: colors.bgSidebar,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.border,
-  },
-  tabList: {
-    flex: 1,
-    minWidth: 0,
-    display: "flex",
-    alignItems: "stretch",
-    gap: 2,
-    overflowX: "auto",
-  },
-  tab: {
-    flexShrink: 0,
-    maxWidth: 240,
-    display: "flex",
-    alignItems: "center",
-    gap: 2,
-    borderBottomWidth: 2,
-    borderBottomStyle: "solid",
-    borderBottomColor: "transparent",
-  },
-  tabActive: {
-    borderBottomColor: colors.textPrimary,
-  },
-  tabBtn: {
-    minWidth: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    paddingBlock: 9,
-    paddingLeft: 10,
-    paddingRight: 2,
-    backgroundColor: "transparent",
-    borderWidth: 0,
-    borderStyle: "none",
-    color: { default: colors.textSecondary, ":hover": colors.textPrimary },
-    fontFamily: "inherit",
-    fontSize: 13,
-    cursor: "pointer",
-    outlineWidth: { default: null, ":focus-visible": 2 },
-    outlineStyle: { default: null, ":focus-visible": "solid" },
-    outlineColor: { default: null, ":focus-visible": colors.borderFocus },
-  },
-  tabBtnActive: {
-    color: colors.textPrimary,
-  },
-  tabTitle: {
-    minWidth: 0,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  tabProvider: {
-    flexShrink: 0,
-    fontSize: 10,
-    fontWeight: 700,
-    color: colors.textMuted,
-  },
-  tabRunningDot: {
-    flexShrink: 0,
-    width: 7,
-    height: 7,
-    borderRadius: 999,
-    backgroundColor: colors.runningText,
-  },
-  tabApprovalDot: {
-    flexShrink: 0,
-    width: 7,
-    height: 7,
-    borderRadius: 999,
-    backgroundColor: colors.warning,
-  },
-  tabClose: {
-    width: 20,
-    height: 20,
-    fontSize: 13,
-    color: colors.textMuted,
-  },
-  tabBarActions: {
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: 4,
-    paddingLeft: 6,
-  },
-  tabActionBtn: {
-    height: 24,
-    paddingBlock: 0,
-    paddingInline: 8,
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: "transparent",
-    backgroundColor: { default: "transparent", ":hover:enabled": colors.bgSurface },
-    color: colors.textSecondary,
-    fontFamily: "inherit",
-    fontSize: 12,
-    fontWeight: 500,
-    lineHeight: 1,
-    cursor: { default: "pointer", ":disabled": "not-allowed" },
-    opacity: { default: null, ":disabled": 0.45 },
-    outlineWidth: { default: null, ":focus-visible": 2 },
-    outlineStyle: { default: null, ":focus-visible": "solid" },
-    outlineColor: { default: null, ":focus-visible": colors.borderFocus },
-    outlineOffset: { default: null, ":focus-visible": 1 },
-  },
-  tabActionDivider: {
-    width: 1,
-    height: 16,
-    backgroundColor: colors.border,
-    marginInline: 2,
-  },
-  historyMenu: {
-    position: "absolute",
-    top: "100%",
-    right: 8,
-    zIndex: 10,
-    width: 380,
-    maxHeight: 420,
-    overflowY: "auto",
-    marginTop: 4,
-    padding: 6,
-    display: "flex",
-    flexDirection: "column",
-    gap: 2,
-    backgroundColor: colors.bgElevated,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: colors.border,
-    borderRadius: 10,
-    boxShadow: "0 12px 32px rgba(0, 0, 0, 0.45)",
-  },
-  historyHeading: {
-    marginBlock: 4,
-    marginInline: 8,
-    fontSize: 11,
-    fontWeight: 700,
-    textTransform: "uppercase",
-    letterSpacing: "0.05em",
-    color: colors.textMuted,
-  },
-  historyItem: {
-    width: "100%",
-    textAlign: "left",
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    paddingBlock: 7,
-    paddingInline: 8,
-    backgroundColor: { default: "transparent", ":hover": colors.bgSurface },
-    color: colors.textPrimary,
-    borderWidth: 0,
-    borderStyle: "none",
-    borderRadius: 6,
-    fontFamily: "inherit",
-    fontSize: 13,
-    cursor: "pointer",
-  },
-  historyTitle: {
-    flex: 1,
-    minWidth: 0,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  historyNote: {
-    flexShrink: 0,
-    fontSize: 11,
-    color: colors.textMuted,
-  },
-  historyEmpty: {
-    marginBlock: 8,
-    marginInline: 8,
-    fontSize: 12,
-    color: colors.textMuted,
-  },
-  tabContent: {
-    flex: 1,
-    minHeight: 0,
-    display: "flex",
-    flexDirection: "column",
-    overflow: "hidden",
-  },
-  emptyState: {
-    flex: 1,
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 32,
-    textAlign: "center",
-    color: colors.textSecondary,
-  },
-  emptyStateHeading: {
-    marginTop: 0,
-    marginInline: 0,
-    marginBottom: 8,
-    fontSize: 18,
-    color: colors.textPrimary,
-  },
-  emptyStateText: {
-    margin: 0,
-    maxWidth: 420,
-  },
-  emptyStateAction: {
-    marginTop: 16,
-  },
-})
-
-const connToneStyles = {
-  connected: styles.connConnected,
-  connecting: styles.connConnecting,
-  reconnecting: styles.connConnecting,
-  offline: styles.connOffline,
+const connToneClasses = {
+  connected: "app-conn-connected",
+  connecting: "app-conn-connecting",
+  reconnecting: "app-conn-connecting",
+  offline: "app-conn-offline",
 } as const
+
+const badgeToneClass = (status: "running" | "completed" | "idle" | "error") => `badge-${status}`
 
 export const DIFF_TAB_KEY = "diff"
 
@@ -761,10 +220,10 @@ const renderEmptyState = (
 ) =>
   h.div
     .attr("role", isAlert ? "alert" : undefined)
-    .attrs(stylex.attrs(styles.emptyState))
+    .class("app-empty-state")
     .children(
-      h.h2.attrs(stylex.attrs(styles.emptyStateHeading)).children(heading),
-      h.p.attrs(stylex.attrs(styles.emptyStateText)).children(description),
+      h.h2.class("app-empty-state-heading").children(heading),
+      h.p.class("app-empty-state-text").children(description),
     )
 
 const approvalsLabel = (count: number) => `${count} approval${count > 1 ? "s" : ""}`
@@ -1348,49 +807,47 @@ export const AppNoDeps = Html.component({
       }
 
       return [
-        h.div.key(`tabbar:${entry.path}`).attrs(stylex.attrs(styles.tabBar)).children(
-          h.div.attr("role", "tablist").attr("aria-label", `Tabs in ${worktreeLabel(entry)}`).attrs(
-            stylex.attrs(styles.tabList),
-          ).children(
+        h.div.key(`tabbar:${entry.path}`).class("app-tab-bar").children(
+          h.div.attr("role", "tablist").attr("aria-label", `Tabs in ${worktreeLabel(entry)}`).class("app-tab-list").children(
             worktreeTabs.items.map((tab) => {
               const key = tabKey(tab)
               const isActive = active !== undefined && tabKey(active) === key
               const label = tabLabel(tab)
-              return h.div.key(key).attrs(stylex.attrs(styles.tab, isActive && styles.tabActive)).children(
+              return h.div.key(key).class("app-tab", isActive && "app-tab-active").children(
                 h.button
                   .attr("type", "button")
                   .attr("role", "tab")
                   .attr("aria-selected", isActive ? "true" : "false")
                   .attr("title", label.title)
-                  .attrs(stylex.attrs(styles.tabBtn, isActive && styles.tabBtnActive))
+                  .class("app-tab-btn", isActive && "app-tab-btn-active")
                   .on("click", AppMessage.SelectedTab({ key }))
                   .children(
                     label.provider !== null &&
-                      h.span.attrs(stylex.attrs(styles.tabProvider)).children(label.provider),
-                    h.span.attrs(stylex.attrs(styles.tabTitle)).children(label.title),
+                      h.span.class("app-tab-provider").children(label.provider),
+                    h.span.class("app-tab-title").children(label.title),
                     label.approvals > 0
                       ? h.span
                         .attr("aria-label", approvalsLabel(label.approvals))
-                        .attrs(stylex.attrs(styles.tabApprovalDot))
+                        .class("app-tab-approval-dot")
                       : label.running &&
-                        h.span.attr("aria-label", "running").attrs(stylex.attrs(styles.tabRunningDot)),
+                        h.span.attr("aria-label", "running").class("app-tab-running-dot"),
                   ),
                 h.button
                   .attr("type", "button")
                   .attr("aria-label", `Close tab ${label.title}`)
                   .attr("title", "Close tab")
-                  .attrs(stylex.attrs(styles.iconBtn, styles.tabClose))
+                  .class("app-icon-btn", "app-tab-close")
                   .on("click", AppMessage.ClosedTab({ key }))
                   .children("×"),
               )
             }),
           ),
-          h.div.attrs(stylex.attrs(styles.tabBarActions)).children(
+          h.div.class("app-tab-bar-actions").children(
             h.button
               .attr("type", "button")
               .attr("aria-label", "New tab")
               .attr("title", "New tab")
-              .attrs(stylex.attrs(styles.iconBtn))
+              .class("app-icon-btn")
               .on("click", AppMessage.ClickedNewTab())
               .children("+"),
             h.button
@@ -1398,14 +855,14 @@ export const AppNoDeps = Html.component({
               .attr("aria-label", "Thread history")
               .attr("aria-expanded", model.historyOpen ? "true" : "false")
               .attr("title", "Thread history")
-              .attrs(stylex.attrs(styles.iconBtn, model.historyOpen && styles.iconBtnActive))
+              .class("app-icon-btn", model.historyOpen && "app-icon-btn-active")
               .on("click", AppMessage.ToggledHistory())
               .children("◷"),
             h.button
               .attr("type", "button")
               .attr("aria-label", "Git changes")
               .attr("title", "Git status & diff")
-              .attrs(stylex.attrs(styles.tabActionBtn, active?._tag === "Diff" && styles.iconBtnActive))
+              .class("app-tab-action-btn", active?._tag === "Diff" && "app-icon-btn-active")
               .on("click", AppMessage.ClickedOpenDiff())
               .children(
                 "Changes",
@@ -1419,29 +876,29 @@ export const AppNoDeps = Html.component({
               .attr("aria-label", "Toggle terminal")
               .attr("aria-expanded", model.terminalOpen ? "true" : "false")
               .attr("title", "Toggle terminal (Ctrl+` / Cmd+J)")
-              .attrs(stylex.attrs(styles.tabActionBtn, model.terminalOpen && styles.iconBtnActive))
+              .class("app-tab-action-btn", model.terminalOpen && "app-icon-btn-active")
               .on("click", AppMessage.ToggledTerminal())
               .children("Terminal"),
-            h.span.attr("aria-hidden", "true").attrs(stylex.attrs(styles.tabActionDivider)),
+            h.span.attr("aria-hidden", "true").class("app-tab-action-divider"),
             h.button
               .attr("type", "button")
               .attr("aria-label", "Open in editor")
               .attr("title", `Open ${entry.path} in editor`)
-              .attrs(stylex.attrs(styles.tabActionBtn))
+              .class("app-tab-action-btn")
               .on("click", AppMessage.ClickedOpenInEditor({ path: entry.path }))
               .children("Editor"),
             h.button
               .attr("type", "button")
               .attr("aria-label", "Open in terminal")
               .attr("title", `Open external terminal at ${entry.path}`)
-              .attrs(stylex.attrs(styles.tabActionBtn))
+              .class("app-tab-action-btn")
               .on("click", AppMessage.ClickedOpenInTerminal({ path: entry.path }))
               .children("Terminal ↗"),
             h.button
               .attr("type", "button")
               .attr("aria-label", "Copy worktree path")
               .attr("title", `Copy path ${entry.path}`)
-              .attrs(stylex.attrs(styles.tabActionBtn))
+              .class("app-tab-action-btn")
               .on("click", AppMessage.ClickedCopyWorktreePath({ path: entry.path }))
               .children(model.copiedPath === entry.path ? "Copied" : "Copy path"),
           ),
@@ -1449,43 +906,43 @@ export const AppNoDeps = Html.component({
             h.div
               .attr("role", "menu")
               .attr("aria-label", `Threads in ${worktreeLabel(entry)}`)
-              .attrs(stylex.attrs(styles.historyMenu))
+              .class("app-history-menu")
               .children(
-                h.p.attrs(stylex.attrs(styles.historyHeading)).children(`Threads · ${worktreeLabel(entry)}`),
+                h.p.class("app-history-heading").children(`Threads · ${worktreeLabel(entry)}`),
                 history.length === 0
-                  ? h.p.attrs(stylex.attrs(styles.historyEmpty)).children("No threads in this worktree yet")
+                  ? h.p.class("app-history-empty").children("No threads in this worktree yet")
                   : history.map((thread) =>
                     h.button
                       .key(thread.threadId)
                       .attr("type", "button")
                       .attr("role", "menuitem")
-                      .attrs(stylex.attrs(styles.historyItem))
+                      .class("app-history-item")
                       .on("click", AppMessage.OpenedHistoryThread({ threadId: thread.threadId }))
                       .children(
                         h.span
-                          .attrs(stylex.attrs(sharedStyles.badge, sharedStyles.badgeProvider))
+                          .class("badge", "badge-provider")
                           .children(providerLabel(thread.provider)),
-                        h.span.attrs(stylex.attrs(styles.historyTitle)).children(threadTitle(thread)),
+                        h.span.class("app-history-title").children(threadTitle(thread)),
                         (() => {
                           const removedFrom = archivedWorktreeOf(ws, thread)
                           return removedFrom !== undefined &&
                             h.span
                               .attr("title", "Kept from a deleted worktree; read-only")
-                              .attrs(stylex.attrs(styles.historyNote))
+                              .class("app-history-note")
                               .children(`deleted worktree ${removedFrom.branch}`)
                         })(),
                         thread.pendingApprovals.length > 0 &&
                           h.span
-                            .attrs(stylex.attrs(sharedStyles.badge, sharedStyles.badgeApproval))
+                            .class("badge", "badge-approval")
                             .children(approvalsLabel(thread.pendingApprovals.length)),
                         h.span
-                          .attrs(stylex.attrs(sharedStyles.badge, badgeToneStyle(thread.status)))
+                          .class("badge", badgeToneClass(thread.status))
                           .children(thread.status),
                       )
                   ),
               ),
         ),
-        h.div.key(`content:${entry.path}`).attr("role", "tabpanel").attrs(stylex.attrs(styles.tabContent)).children(
+        h.div.key(`content:${entry.path}`).attr("role", "tabpanel").class("app-tab-content").children(
           renderActive(),
         ),
         model.terminalOpen &&
@@ -1509,37 +966,37 @@ export const AppNoDeps = Html.component({
       ]
     }
 
-    return h.div.attrs(stylex.attrs(styles.shell)).children(
-      h.aside.attrs(stylex.attrs(styles.sidebar)).children(
-        h.header.attrs(stylex.attrs(styles.sidebarHeader)).children(
-          h.h1.attrs(stylex.attrs(styles.brand)).children("ade"),
+    return h.div.class("app-shell").children(
+      h.aside.class("app-sidebar").children(
+        h.header.class("app-sidebar-header").children(
+          h.h1.class("app-brand").children("ade"),
           h.span
             .attr("role", "status")
-            .attrs(stylex.attrs(styles.connBadge, connToneStyles[statusTone]))
+            .class("app-conn-badge", connToneClasses[statusTone])
             .children(statusLabel),
         ),
-        h.div.attrs(stylex.attrs(styles.projectsBar)).children(
-          h.span.attrs(stylex.attrs(styles.projectsTitle)).children("Projects"),
+        h.div.class("app-projects-bar").children(
+          h.span.class("app-projects-title").children("Projects"),
           h.button
             .attr("type", "button")
-            .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnSecondary, styles.addProjectBtn))
+            .class("btn", "btn-secondary", "app-add-project-btn")
             .disabled(!connected || picking || adding)
             .on("click", AppMessage.ClickedAddProject())
             .children(picking || adding ? "Adding…" : "Add project"),
         ),
         model.error !== null &&
-          h.div.attr("role", "alert").attrs(stylex.attrs(styles.sidebarAlert)).children(
+          h.div.attr("role", "alert").class("app-sidebar-alert").children(
             h.span(model.error),
             h.button
               .attr("type", "button")
-              .attrs(stylex.attrs(styles.btnClose))
+              .class("app-btn-close")
               .attr("aria-label", "Dismiss sidebar error")
               .on("click", AppMessage.DismissedSidebarError())
               .children("×"),
           ),
-        h.nav.attr("aria-label", "Projects").attrs(stylex.attrs(styles.projectTree)).children(
+        h.nav.attr("aria-label", "Projects").class("app-project-tree").children(
           projects.length === 0 || workspace === null
-            ? h.p.attrs(stylex.attrs(styles.treeEmpty)).children(
+            ? h.p.class("app-tree-empty").children(
               connected ? "No projects yet. Select a git repository folder to add one." : "Waiting for server…",
             )
             : projects.map((project) => {
@@ -1550,37 +1007,37 @@ export const AppNoDeps = Html.component({
               const projectName = basenameOf(project.cwd)
               const creating = model.creatingWorktrees.includes(project.cwd)
 
-              return h.section.key(project.cwd).attrs(stylex.attrs(styles.projectGroup)).children(
-                h.div.attrs(stylex.attrs(styles.projectRow)).children(
+              return h.section.key(project.cwd).class("app-project-group").children(
+                h.div.class("app-project-row").children(
                   h.button
                     .attr("type", "button")
                     .attr("aria-expanded", collapsed ? "false" : "true")
                     .attr("title", project.cwd)
-                    .attrs(stylex.attrs(styles.projectToggleBtn))
+                    .class("app-project-toggle-btn")
                     .on("click", AppMessage.ToggledProject({ cwd: project.cwd }))
                     .children(
                       h.span
                         .attr("aria-hidden", "true")
-                        .attrs(stylex.attrs(styles.projectChevron))
+                        .class("app-project-chevron")
                         .children(collapsed ? "▸" : "▾"),
-                      h.span.attrs(stylex.attrs(styles.projectLabelGroup)).children(
-                        h.span.attrs(stylex.attrs(styles.projectName)).children(projectName),
+                      h.span.class("app-project-label-group").children(
+                        h.span.class("app-project-name").children(projectName),
                         disambiguator !== null &&
-                          h.span.attrs(stylex.attrs(styles.projectPathHint)).children(disambiguator),
+                          h.span.class("app-project-path-hint").children(disambiguator),
                       ),
                       collapsed &&
                         approvalCount > 0 &&
                         h.span
-                          .attrs(stylex.attrs(sharedStyles.badge, sharedStyles.badgeApproval))
+                          .class("badge", "badge-approval")
                           .children(approvalsLabel(approvalCount)),
                     ),
-                  h.div.attrs(stylex.attrs(styles.projectActions)).children(
+                  h.div.class("app-project-actions").children(
                     h.button
                       .attr("type", "button")
                       .attr("aria-label", `New worktree in ${projectName}`)
                       .attr("title", creating ? "Creating worktree…" : "New worktree")
                       .attr("aria-busy", creating ? "true" : undefined)
-                      .attrs(stylex.attrs(styles.iconBtn))
+                      .class("app-icon-btn")
                       .disabled(!connected || creating)
                       .on("click", AppMessage.ClickedCreateWorktree({ projectCwd: project.cwd }))
                       .children(creating ? "…" : "+"),
@@ -1588,14 +1045,14 @@ export const AppNoDeps = Html.component({
                       .attr("type", "button")
                       .attr("aria-label", `Remove project ${projectName}`)
                       .attr("title", "Remove project")
-                      .attrs(stylex.attrs(styles.iconBtn))
+                      .class("app-icon-btn")
                       .disabled(!connected || removing)
                       .on("click", AppMessage.ClickedRemoveProject({ cwd: project.cwd }))
                       .children("×"),
                   ),
                 ),
                 !collapsed &&
-                  h.div.attrs(stylex.attrs(styles.worktreeList)).children(
+                  h.div.class("app-worktree-list").children(
                     worktrees.map((entry) => {
                       const threads = threadsForWorktree(workspace, entry.path)
                       const running = threads.filter((thread) => thread.status === "running").length
@@ -1605,38 +1062,38 @@ export const AppNoDeps = Html.component({
                       const label = worktreeLabel(entry)
                       return h.div
                         .key(entry.path)
-                        .attrs(stylex.attrs(stylex.defaultMarker(), styles.worktreeRow))
+                        .class("app-worktree-row")
                         .children(
                           h.button
                             .attr("type", "button")
                             .attr("title", entry.path)
                             .attr("aria-current", isActive ? "true" : undefined)
                             .attr("aria-busy", deleting ? "true" : undefined)
-                            .attrs(stylex.attrs(styles.worktreeItem, isActive && styles.worktreeItemActive))
+                            .class("app-worktree-item", isActive && "app-worktree-item-active")
                             .on("click", AppMessage.SelectedWorktree({ path: entry.path }))
                             .children(
-                          h.span.attrs(stylex.attrs(styles.worktreeName)).children(worktreeLabel(entry)),
+                          h.span.class("app-worktree-name").children(worktreeLabel(entry)),
                           entry.isRoot &&
                             h.span
                               .attr("aria-label", "project folder")
-                              .attrs(stylex.attrs(styles.worktreeStar))
+                              .class("app-worktree-star")
                               .children("★"),
-                          h.span.attrs(stylex.attrs(styles.worktreeMeta)).children(
+                          h.span.class("app-worktree-meta").children(
                             WorktreeGitBadgeNoDeps(h, {
                               key: `sidebar-git:${entry.path}`,
                               props: { path: entry.path, connected, variant: "sidebar" },
                             }),
                             approvals > 0 &&
                               h.span
-                                .attrs(stylex.attrs(sharedStyles.badge, sharedStyles.badgeApproval))
+                                .class("badge", "badge-approval")
                                 .children(approvalsLabel(approvals)),
                             running > 0 &&
                               h.span
-                                .attrs(stylex.attrs(sharedStyles.badge, badgeToneStyle("running")))
+                                .class("badge", badgeToneClass("running"))
                                 .children("running"),
                             deleting &&
                               h.span
-                                .attrs(stylex.attrs(sharedStyles.badge, badgeToneStyle("idle")))
+                                .class("badge", badgeToneClass("idle"))
                                 .children("deleting…"),
                           ),
                         ),
@@ -1645,7 +1102,7 @@ export const AppNoDeps = Html.component({
                               .attr("type", "button")
                               .attr("aria-label", `Delete worktree ${label}`)
                               .attr("title", "Delete worktree")
-                              .attrs(stylex.attrs(styles.iconBtn, styles.worktreeDeleteBtn))
+                              .class("app-icon-btn", "app-worktree-delete-btn")
                               .disabled(!connected || deleting || confirming)
                               .on("click", AppMessage.ClickedRemoveWorktree({ path: entry.path }))
                               .children("×"),
@@ -1655,16 +1112,16 @@ export const AppNoDeps = Html.component({
               )
             }),
         ),
-        h.div.attrs(stylex.attrs(styles.sidebarFooter)).children(
+        h.div.class("app-sidebar-footer").children(
           h.button
             .attr("type", "button")
             .attr("aria-current", model.showSettings ? "page" : undefined)
-            .attrs(stylex.attrs(styles.footerBtn, model.showSettings && styles.footerBtnActive))
+            .class("app-footer-btn", model.showSettings && "app-footer-btn-active")
             .on("click", AppMessage.ClickedSettings())
             .children("⚙︎ Settings"),
         ),
       ),
-      h.main.attrs(stylex.attrs(styles.mainPane)).children(
+      h.main.class("app-main-pane").children(
         AsyncResult.match(workspaceResult, {
           onInitial: () =>
             renderEmptyState(
@@ -1709,7 +1166,7 @@ export const AppNoDeps = Html.component({
                 ).children(
                   h.button
                     .attr("type", "button")
-                    .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnPrimary, styles.emptyStateAction))
+                    .class("btn", "btn-primary", "app-empty-state-action")
                     .disabled(!connected || picking || adding)
                     .on("click", AppMessage.ClickedAddProject())
                     .children(picking || adding ? "Adding…" : "Select folder…"),

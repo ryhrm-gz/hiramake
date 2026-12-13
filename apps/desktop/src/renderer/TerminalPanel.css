@@ -1,0 +1,206 @@
+@layer components {
+  .term-drawer {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--color-bg-app);
+    border-top: 1px solid var(--color-border);
+    overflow: hidden;
+  }
+
+  .term-resize-handle {
+    height: 5px;
+    flex-shrink: 0;
+    cursor: ns-resize;
+    background-color: transparent;
+  }
+
+  .term-resize-handle:hover {
+    background-color: var(--color-border-focus);
+  }
+
+  .term-header {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-block: 4px;
+    padding-inline: 8px;
+    background-color: var(--color-bg-sidebar);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .term-tab-group {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .term-tab-list {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    overflow-x: auto;
+  }
+
+  .term-session-tab {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background-color: transparent;
+  }
+
+  .term-session-tab-active {
+    background-color: var(--color-bg-surface);
+    border-color: var(--color-border);
+  }
+
+  .term-session-tab-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-block: 4px;
+    padding-left: 8px;
+    padding-right: 2px;
+    background-color: transparent;
+    border: none;
+    color: var(--color-text-secondary);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .term-session-tab-btn:hover {
+    color: var(--color-text-primary);
+  }
+
+  .term-session-tab-btn:focus-visible {
+    outline: 2px solid var(--color-border-focus);
+  }
+
+  .term-session-tab-btn-active {
+    color: var(--color-text-primary);
+  }
+
+  .term-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+
+  .term-dot-running {
+    background-color: var(--color-success);
+  }
+
+  .term-dot-exited {
+    background-color: var(--color-text-muted);
+  }
+
+  .term-dot-disconnected {
+    background-color: var(--color-warning);
+  }
+
+  .term-icon-btn {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    background-color: transparent;
+    color: var(--color-text-secondary);
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .term-icon-btn:hover:enabled {
+    background-color: var(--color-bg-surface);
+  }
+
+  .term-icon-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  .term-icon-btn:focus-visible {
+    outline: 2px solid var(--color-border-focus);
+  }
+
+  .term-header-right {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .term-cwd-label {
+    font-size: 11px;
+    color: var(--color-text-muted);
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .term-action-btn {
+    height: 22px;
+    padding-block: 0;
+    padding-inline: 8px;
+    font-size: 11px;
+  }
+
+  .term-alert {
+    flex-shrink: 0;
+    padding-block: 6px;
+    padding-inline: 12px;
+    background-color: var(--color-danger-bg-soft);
+    border-bottom: 1px solid var(--color-danger-border-strong);
+    color: var(--color-danger-text);
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .term-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-block: 4px;
+    padding-inline: 8px;
+  }
+
+  .term-xterm-host {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .term-center-state {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: var(--color-text-secondary);
+    font-size: 12px;
+  }
+}

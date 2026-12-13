@@ -1,4 +1,3 @@
-import * as stylex from "@stylexjs/stylex"
 import { Layer, Schema } from "effect"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -13,8 +12,7 @@ import {
 import { AdeClient } from "./AdeClient"
 import { UpdateSettings } from "./Commands"
 import { RefreshProviderModels } from "./ProviderQueries"
-import { sharedStyles } from "./sharedStyles"
-import { colors, fonts } from "./tokens.stylex"
+import "./SettingsPanel.css"
 import {
   catalogForProvider,
   effortOptionsForProvider,
@@ -27,214 +25,6 @@ import {
 
 /** Shown when no folder is set; the server owns the actual default. */
 export const defaultWorktreeRootLabel = "~/ryhrm-gz-ade"
-
-const styles = stylex.create({
-  panel: {
-    flex: 1,
-    minHeight: 0,
-    overflowY: "auto",
-    display: "flex",
-    flexDirection: "column",
-  },
-  header: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 16,
-    paddingBlock: 12,
-    paddingInline: 20,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.border,
-    backgroundColor: colors.bgSidebar,
-  },
-  title: {
-    margin: 0,
-    fontSize: 15,
-    fontWeight: 600,
-  },
-  body: {
-    paddingBlock: 20,
-    paddingInline: 20,
-    maxWidth: 640,
-    display: "flex",
-    flexDirection: "column",
-    gap: 12,
-  },
-  sectionTitle: {
-    margin: 0,
-    fontSize: 13,
-    fontWeight: 600,
-  },
-  hint: {
-    margin: 0,
-    fontSize: 12,
-    color: colors.textSecondary,
-  },
-  code: {
-    fontFamily: fonts.mono,
-    fontSize: 12,
-  },
-  form: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 8,
-  },
-  actions: {
-    display: "flex",
-    gap: 8,
-  },
-  alert: {
-    paddingBlock: 8,
-    paddingInline: 12,
-    borderRadius: 6,
-    backgroundColor: colors.dangerBgSoft,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: colors.dangerBorderStrong,
-    color: colors.dangerText,
-    fontSize: 12,
-  },
-  status: {
-    fontSize: 12,
-    color: colors.success,
-  },
-  divider: {
-    marginBlock: 8,
-    height: 1,
-    borderWidth: 0,
-    backgroundColor: colors.border,
-  },
-  checkboxRow: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 8,
-    fontSize: 13,
-    cursor: "pointer",
-  },
-  checkbox: {
-    marginTop: 3,
-    accentColor: colors.accent,
-  },
-  sectionHeaderRow: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    flexWrap: "wrap",
-  },
-  smallBtn: {
-    paddingBlock: 4,
-    paddingInline: 10,
-    fontSize: 12,
-  },
-  agentList: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 12,
-  },
-  agentCard: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 10,
-    padding: 14,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: colors.border,
-    backgroundColor: colors.bgSurface,
-  },
-  agentCardTitle: {
-    margin: 0,
-    fontSize: 14,
-    fontWeight: 600,
-  },
-  field: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 4,
-  },
-  fieldLabel: {
-    fontSize: 12,
-    color: colors.textSecondary,
-  },
-  modelsHeaderRow: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    flexWrap: "wrap",
-  },
-  modelsTitleGroup: {
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    flexWrap: "wrap",
-  },
-  modelsCount: {
-    fontSize: 11,
-    color: colors.textMuted,
-  },
-  modelsBulkActions: {
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-  },
-  textLinkBtn: {
-    backgroundColor: "transparent",
-    borderWidth: 0,
-    borderStyle: "none",
-    paddingBlock: 2,
-    paddingInline: 4,
-    fontFamily: "inherit",
-    fontSize: 12,
-    color: { default: colors.link, ":hover:enabled": colors.linkHover },
-    cursor: { default: "pointer", ":disabled": "not-allowed" },
-    opacity: { default: null, ":disabled": 0.45 },
-  },
-  modelChecklist: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 6,
-    maxHeight: 240,
-    overflowY: "auto",
-    paddingBlock: 8,
-    paddingInline: 10,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: colors.border,
-    backgroundColor: colors.bgInput,
-  },
-  modelOptionRow: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 8,
-    fontSize: 13,
-    cursor: "pointer",
-  },
-  modelOptionText: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 1,
-    minWidth: 0,
-  },
-  modelOptionTitleRow: {
-    display: "flex",
-    alignItems: "baseline",
-    gap: 6,
-    flexWrap: "wrap",
-  },
-  modelOptionId: {
-    fontFamily: fonts.mono,
-    fontSize: 11,
-    color: colors.textMuted,
-  },
-  modelOptionDesc: {
-    fontSize: 11,
-    color: colors.textSecondary,
-  },
-})
 
 export const SettingsPanelMessage = UiSchema.TaggedEnum({
   UpdatedDraft: { value: Schema.String },
@@ -453,25 +243,25 @@ export const SettingsPanelNoDeps = Html.component({
     const refreshing = h.isRunning(RefreshProviderModels)
     const unchanged = model.draft.trim() === (worktreeRoot ?? "")
 
-    return h.section.attrs(stylex.attrs(styles.panel)).children(
-      h.header.attrs(stylex.attrs(styles.header)).children(
-        h.h2.attrs(stylex.attrs(styles.title)).children("Settings"),
+    return h.section.class("settings-panel").children(
+      h.header.class("settings-header").children(
+        h.h2.class("settings-title").children("Settings"),
         h.button
           .attr("type", "button")
-          .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnSecondary))
+          .class("btn", "btn-secondary")
           .on("click", SettingsPanelMessage.ClickedClose())
           .children("Close"),
       ),
-      h.div.attrs(stylex.attrs(styles.body)).children(
-        h.h3.attrs(stylex.attrs(styles.sectionTitle)).children("Worktree folder"),
-        h.p.attrs(stylex.attrs(styles.hint)).children(
+      h.div.class("settings-body").children(
+        h.h3.class("settings-section-title").children("Worktree folder"),
+        h.p.class("settings-hint").children(
           "New worktrees are created as ",
-          h.span.attrs(stylex.attrs(styles.code)).children("<folder>/<project>/<branch>"),
+          h.span.class("settings-code").children("<folder>/<project>/<branch>"),
           ". Projects with the same folder name get their own folder. Leave empty to use the default (",
-          h.span.attrs(stylex.attrs(styles.code)).children(defaultWorktreeRootLabel),
+          h.span.class("settings-code").children(defaultWorktreeRootLabel),
           "). Existing worktrees stay where they are.",
         ),
-        h.form.attrs(stylex.attrs(styles.form)).on("submit", SettingsPanelMessage.SubmittedSettings()).children(
+        h.form.class("settings-form").on("submit", SettingsPanelMessage.SubmittedSettings()).children(
           h.input
             .attrs({
               type: "text",
@@ -479,66 +269,66 @@ export const SettingsPanelNoDeps = Html.component({
               placeholder: defaultWorktreeRootLabel,
               spellcheck: "false",
             })
-            .attrs(stylex.attrs(sharedStyles.input))
+            .class("input")
             .value(model.draft)
             .disabled(saving)
             .on("input", ({ value }) => SettingsPanelMessage.UpdatedDraft({ value })),
-          h.div.attrs(stylex.attrs(styles.actions)).children(
+          h.div.class("settings-actions").children(
             h.button
               .attr("type", "submit")
-              .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnPrimary))
+              .class("btn", "btn-primary")
               .disabled(!connected || saving || unchanged)
               .children(saving ? "Saving…" : "Save"),
             h.button
               .attr("type", "button")
-              .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnSecondary))
+              .class("btn", "btn-secondary")
               .disabled(!connected || saving || worktreeRoot === null)
               .on("click", SettingsPanelMessage.ClickedUseDefault())
               .children("Use default"),
           ),
         ),
-        h.hr.attrs(stylex.attrs(styles.divider)),
-        h.h3.attrs(stylex.attrs(styles.sectionTitle)).children("Deleting worktrees"),
-        h.label.attrs(stylex.attrs(styles.checkboxRow)).children(
+        h.hr.class("settings-divider"),
+        h.h3.class("settings-section-title").children("Deleting worktrees"),
+        h.label.class("settings-checkbox-row").children(
           h.input
             .attrs({ type: "checkbox" })
-            .attrs(stylex.attrs(styles.checkbox))
+            .class("settings-checkbox")
             .checked(settings.deleteThreadsWithWorktree)
             .disabled(!connected || saving)
             .on("change", ({ checked }) => SettingsPanelMessage.ToggledDeleteThreads({ checked })),
           h.span("Also delete the worktree's threads"),
         ),
-        h.p.attrs(stylex.attrs(styles.hint)).children(
+        h.p.class("settings-hint").children(
           "When off, a deleted worktree's threads stay in the project folder's history as read-only.",
         ),
-        h.label.attrs(stylex.attrs(styles.checkboxRow)).children(
+        h.label.class("settings-checkbox-row").children(
           h.input
             .attrs({ type: "checkbox" })
-            .attrs(stylex.attrs(styles.checkbox))
+            .class("settings-checkbox")
             .checked(settings.deleteBranchWithWorktree)
             .disabled(!connected || saving)
             .on("change", ({ checked }) => SettingsPanelMessage.ToggledDeleteBranch({ checked })),
           h.span("Also delete the worktree's local branch"),
         ),
-        h.p.attrs(stylex.attrs(styles.hint)).children(
+        h.p.class("settings-hint").children(
           "The branch is force-deleted, including commits not merged or pushed elsewhere.",
         ),
-        h.hr.attrs(stylex.attrs(styles.divider)),
-        h.div.attrs(stylex.attrs(styles.sectionHeaderRow)).children(
-          h.h3.attrs(stylex.attrs(styles.sectionTitle)).children("Agents"),
+        h.hr.class("settings-divider"),
+        h.div.class("settings-section-header-row").children(
+          h.h3.class("settings-section-title").children("Agents"),
           h.button
             .attr("type", "button")
-            .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnSecondary, styles.smallBtn))
+            .class("btn", "btn-secondary", "settings-small-btn")
             .disabled(!connected || refreshing || modelsLoading === true)
             .on("click", SettingsPanelMessage.ClickedRefreshModels())
             .children(refreshing ? "Refreshing…" : "Refresh models"),
         ),
-        h.p.attrs(stylex.attrs(styles.hint)).children(
+        h.p.class("settings-hint").children(
           "Configure each agent's permission mode, default model and effort, and which models appear in the prompt input.",
         ),
         modelsError != null &&
-          h.div.attr("role", "alert").attrs(stylex.attrs(styles.alert)).children(modelsError),
-        h.div.attrs(stylex.attrs(styles.agentList)).children(
+          h.div.attr("role", "alert").class("settings-alert").children(modelsError),
+        h.div.class("settings-agent-list").children(
           ProviderKinds.map((provider) => {
             const label = providerLabel(provider)
             const agentSettings = settings.agents[provider]
@@ -560,14 +350,14 @@ export const SettingsPanelNoDeps = Html.component({
             return h.section
               .key(provider)
               .attr("aria-label", label)
-              .attrs(stylex.attrs(styles.agentCard))
+              .class("settings-agent-card")
               .children(
-                h.h4.attrs(stylex.attrs(styles.agentCardTitle)).children(label),
-                h.div.attrs(stylex.attrs(styles.field)).children(
-                  h.label.attr("for", permSelectId).attrs(stylex.attrs(styles.fieldLabel)).children("Permission mode"),
+                h.h4.class("settings-agent-card-title").children(label),
+                h.div.class("settings-field").children(
+                  h.label.attr("for", permSelectId).class("settings-field-label").children("Permission mode"),
                   h.select
                     .attr("id", permSelectId)
-                    .attrs(stylex.attrs(sharedStyles.select))
+                    .class("select")
                     .value(agentSettings.permissionMode)
                     .disabled(!connected || saving)
                     .on("change", ({ value }) =>
@@ -582,13 +372,13 @@ export const SettingsPanelNoDeps = Html.component({
                       ),
                     ),
                 ),
-                h.div.attrs(stylex.attrs(styles.field)).children(
-                  h.label.attr("for", defaultModelSelectId).attrs(stylex.attrs(styles.fieldLabel)).children(
+                h.div.class("settings-field").children(
+                  h.label.attr("for", defaultModelSelectId).class("settings-field-label").children(
                     "Default model",
                   ),
                   h.select
                     .attr("id", defaultModelSelectId)
-                    .attrs(stylex.attrs(sharedStyles.select))
+                    .class("select")
                     .value(agentSettings.defaultModel ?? "")
                     .disabled(!connected || saving || (modelsLoading === true && defaultModelOptions.length === 0))
                     .on("change", ({ value }) =>
@@ -604,13 +394,13 @@ export const SettingsPanelNoDeps = Html.component({
                       ),
                     ),
                 ),
-                h.div.attrs(stylex.attrs(styles.field)).children(
-                  h.label.attr("for", defaultEffortSelectId).attrs(stylex.attrs(styles.fieldLabel)).children(
+                h.div.class("settings-field").children(
+                  h.label.attr("for", defaultEffortSelectId).class("settings-field-label").children(
                     "Default effort",
                   ),
                   h.select
                     .attr("id", defaultEffortSelectId)
-                    .attrs(stylex.attrs(sharedStyles.select))
+                    .class("select")
                     .value(agentSettings.defaultEffort ?? "")
                     .disabled(!connected || saving)
                     .on("change", ({ value }) =>
@@ -626,26 +416,26 @@ export const SettingsPanelNoDeps = Html.component({
                       ),
                     ),
                 ),
-                h.div.attrs(stylex.attrs(styles.field)).children(
-                  h.div.attrs(stylex.attrs(styles.modelsHeaderRow)).children(
-                    h.div.attrs(stylex.attrs(styles.modelsTitleGroup)).children(
-                      h.span.attrs(stylex.attrs(styles.fieldLabel)).children("Models in prompt input"),
+                h.div.class("settings-field").children(
+                  h.div.class("settings-models-header-row").children(
+                    h.div.class("settings-models-title-group").children(
+                      h.span.class("settings-field-label").children("Models in prompt input"),
                       catalogModels.length > 0 &&
-                        h.span.attrs(stylex.attrs(styles.modelsCount)).children(
+                        h.span.class("settings-models-count").children(
                           `${selectedCount} / ${catalogModels.length} shown`,
                         ),
                     ),
                     catalogModels.length > 0 &&
-                      h.div.attrs(stylex.attrs(styles.modelsBulkActions)).children(
+                      h.div.class("settings-models-bulk-actions").children(
                         h.button
                           .attr("type", "button")
-                          .attrs(stylex.attrs(styles.textLinkBtn))
+                          .class("settings-text-link-btn")
                           .disabled(!connected || saving || agentSettings.visibleModels === null)
                           .on("click", SettingsPanelMessage.ClickedSelectAllAgentModels({ provider }))
                           .children("Select all"),
                         h.button
                           .attr("type", "button")
-                          .attrs(stylex.attrs(styles.textLinkBtn))
+                          .class("settings-text-link-btn")
                           .disabled(
                             !connected ||
                               saving ||
@@ -656,18 +446,18 @@ export const SettingsPanelNoDeps = Html.component({
                       ),
                   ),
                   entry?.error != null
-                    ? h.div.attr("role", "alert").attrs(stylex.attrs(styles.alert)).children(entry.error)
+                    ? h.div.attr("role", "alert").class("settings-alert").children(entry.error)
                     : catalogModels.length === 0
-                    ? h.p.attrs(stylex.attrs(styles.hint)).children(
+                    ? h.p.class("settings-hint").children(
                       modelsLoading === true ? "Loading available models…" : "No models reported.",
                     )
-                    : h.div.attrs(stylex.attrs(styles.modelChecklist)).children(
+                    : h.div.class("settings-model-checklist").children(
                       catalogModels.map((opt) => {
                         const checked = visibleSet === null || visibleSet.has(opt.id)
-                        return h.label.key(opt.id).attrs(stylex.attrs(styles.modelOptionRow)).children(
+                        return h.label.key(opt.id).class("settings-model-option-row").children(
                           h.input
                             .attrs({ type: "checkbox" })
-                            .attrs(stylex.attrs(styles.checkbox))
+                            .class("settings-checkbox")
                             .checked(checked)
                             .disabled(!connected || saving)
                             .on("change", ({ checked: nextChecked }) =>
@@ -677,31 +467,31 @@ export const SettingsPanelNoDeps = Html.component({
                                 checked: nextChecked,
                               })
                             ),
-                          h.span.attrs(stylex.attrs(styles.modelOptionText)).children(
-                            h.span.attrs(stylex.attrs(styles.modelOptionTitleRow)).children(
+                          h.span.class("settings-model-option-text").children(
+                            h.span.class("settings-model-option-title-row").children(
                               h.span(opt.name),
                               opt.name !== opt.id &&
-                                h.span.attrs(stylex.attrs(styles.modelOptionId)).children(opt.id),
+                                h.span.class("settings-model-option-id").children(opt.id),
                             ),
                             opt.description !== undefined &&
                               opt.description !== "" &&
-                              h.span.attrs(stylex.attrs(styles.modelOptionDesc)).children(opt.description),
+                              h.span.class("settings-model-option-desc").children(opt.description),
                           ),
                         )
                       }),
                     ),
                   catalogModels.length > 0 &&
                     selectedCount === 0 &&
-                    h.p.attrs(stylex.attrs(styles.hint)).children(
+                    h.p.class("settings-hint").children(
                       "No models selected — the prompt input will fall back to the agent default.",
                     ),
                 ),
               )
           }),
         ),
-        model.error !== null && h.div.attr("role", "alert").attrs(stylex.attrs(styles.alert)).children(model.error),
+        model.error !== null && h.div.attr("role", "alert").class("settings-alert").children(model.error),
         model.saved && model.error === null &&
-          h.p.attr("role", "status").attrs(stylex.attrs(styles.status)).children("Saved"),
+          h.p.attr("role", "status").class("settings-status").children("Saved"),
       ),
     )
   },

@@ -1,0 +1,148 @@
+@layer components {
+  .new-thread-panel {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .new-thread-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 12px;
+    padding-inline: 20px;
+    border-bottom: 1px solid var(--color-border);
+    background-color: var(--color-bg-sidebar);
+  }
+
+  .new-thread-title-group {
+    min-width: 0;
+  }
+
+  .new-thread-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .new-thread-subtitle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--color-text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .new-thread-hero {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+    text-align: center;
+    color: var(--color-text-secondary);
+  }
+
+  .new-thread-hero-heading {
+    margin-top: 0;
+    margin-inline: 0;
+    margin-bottom: 8px;
+    font-size: 18px;
+    color: var(--color-text-primary);
+  }
+
+  .new-thread-hero-path {
+    margin-top: 0;
+    margin-inline: 0;
+    margin-bottom: 8px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--color-text-secondary);
+    overflow-wrap: anywhere;
+    max-width: 520px;
+  }
+
+  .new-thread-hero-hint {
+    margin: 0;
+    max-width: 420px;
+    font-size: 13px;
+    color: var(--color-text-muted);
+  }
+
+  .new-thread-panel-alert {
+    margin-top: 0;
+    margin-inline: 20px;
+    margin-bottom: 8px;
+    padding-block: 8px;
+    padding-inline: 12px;
+    border-radius: 6px;
+    background-color: var(--color-danger-bg-soft);
+    border: 1px solid var(--color-danger-border-strong);
+    color: var(--color-danger-text);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .new-thread-btn-close {
+    background-color: transparent;
+    border: none;
+    color: inherit;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    padding-block: 0;
+    padding-inline: 4px;
+  }
+
+  .new-thread-composer {
+    padding-top: 12px;
+    padding-inline: 20px;
+    padding-bottom: 16px;
+    border-top: 1px solid var(--color-border);
+    background-color: var(--color-bg-sidebar);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .new-thread-config-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .new-thread-config-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1;
+    min-width: 150px;
+  }
+
+  .new-thread-field-label {
+    font-size: 12px;
+    color: var(--color-text-secondary);
+  }
+
+  .new-thread-composer-input {
+    resize: vertical;
+    min-height: 68px;
+    max-height: 220px;
+    line-height: 1.45;
+  }
+
+  .new-thread-composer-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+}

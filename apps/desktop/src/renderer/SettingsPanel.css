@@ -1,0 +1,237 @@
+@layer components {
+  .settings-panel {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .settings-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 12px;
+    padding-inline: 20px;
+    border-bottom: 1px solid var(--color-border);
+    background-color: var(--color-bg-sidebar);
+  }
+
+  .settings-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .settings-body {
+    padding-block: 20px;
+    padding-inline: 20px;
+    max-width: 640px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .settings-section-title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .settings-hint {
+    margin: 0;
+    font-size: 12px;
+    color: var(--color-text-secondary);
+  }
+
+  .settings-code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  .settings-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .settings-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .settings-alert {
+    padding-block: 8px;
+    padding-inline: 12px;
+    border-radius: 6px;
+    background-color: var(--color-danger-bg-soft);
+    border: 1px solid var(--color-danger-border-strong);
+    color: var(--color-danger-text);
+    font-size: 12px;
+  }
+
+  .settings-status {
+    font-size: 12px;
+    color: var(--color-success);
+  }
+
+  .settings-divider {
+    margin-block: 8px;
+    height: 1px;
+    border: 0;
+    background-color: var(--color-border);
+  }
+
+  .settings-checkbox-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .settings-checkbox {
+    margin-top: 3px;
+    accent-color: var(--color-accent);
+  }
+
+  .settings-section-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .settings-small-btn {
+    padding-block: 4px;
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+
+  .settings-agent-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .settings-agent-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    border-radius: 8px;
+    border: 1px solid var(--color-border);
+    background-color: var(--color-bg-surface);
+  }
+
+  .settings-agent-card-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .settings-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .settings-field-label {
+    font-size: 12px;
+    color: var(--color-text-secondary);
+  }
+
+  .settings-models-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .settings-models-title-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .settings-models-count {
+    font-size: 11px;
+    color: var(--color-text-muted);
+  }
+
+  .settings-models-bulk-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .settings-text-link-btn {
+    background-color: transparent;
+    border: none;
+    padding-block: 2px;
+    padding-inline: 4px;
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--color-link);
+    cursor: pointer;
+  }
+
+  .settings-text-link-btn:hover:enabled {
+    color: var(--color-link-hover);
+  }
+
+  .settings-text-link-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  .settings-model-checklist {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 240px;
+    overflow-y: auto;
+    padding-block: 8px;
+    padding-inline: 10px;
+    border-radius: 6px;
+    border: 1px solid var(--color-border);
+    background-color: var(--color-bg-input);
+  }
+
+  .settings-model-option-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .settings-model-option-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .settings-model-option-title-row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .settings-model-option-id {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--color-text-muted);
+  }
+
+  .settings-model-option-desc {
+    font-size: 11px;
+    color: var(--color-text-secondary);
+  }
+}

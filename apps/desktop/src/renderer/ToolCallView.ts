@@ -1,404 +1,14 @@
-import * as stylex from "@stylexjs/stylex"
 import type { Html } from "effect/ui/html"
 import { type DiffLineKind, parseUnifiedDiff } from "./DiffParser"
-import { sharedStyles } from "./sharedStyles"
-import { colors, fonts } from "./tokens.stylex"
 import {
   formatToolPath,
   type ParsedToolInput,
   parseToolInput,
   type TextDiffRow,
 } from "./ToolCallParser"
+import "./ToolCallView.css"
 
 const MAX_WRITE_PREVIEW_LINES = 400
-
-const styles = stylex.create({
-  root: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 6,
-  },
-  frame: {
-    backgroundColor: colors.bgInput,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: colors.border,
-    borderRadius: 6,
-    overflow: "hidden",
-  },
-  frameHeader: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    paddingBlock: 5,
-    paddingInline: 10,
-    backgroundColor: colors.bgElevated,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.border,
-  },
-  headerLeft: {
-    minWidth: 0,
-    display: "flex",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 6,
-  },
-  headerRight: {
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-  },
-  filePath: {
-    fontFamily: fonts.mono,
-    fontSize: 12,
-    fontWeight: 600,
-    color: colors.textPrimary,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  pillsRow: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: 6,
-  },
-  compactCard: {
-    backgroundColor: colors.bgInput,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: colors.border,
-    borderRadius: 6,
-    paddingBlock: 7,
-    paddingInline: 10,
-    display: "flex",
-    flexDirection: "column",
-    gap: 6,
-  },
-  compactRow: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: 6,
-    minWidth: 0,
-  },
-  pill: {
-    fontFamily: fonts.mono,
-    fontSize: 11,
-    paddingBlock: 1,
-    paddingInline: 6,
-    borderRadius: 4,
-    backgroundColor: colors.bgElevated,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: colors.border,
-    color: colors.textSecondary,
-    whiteSpace: "nowrap",
-  },
-  pillWarning: {
-    backgroundColor: colors.warningBg,
-    borderColor: colors.warningBorder,
-    color: colors.warningText,
-  },
-  pillDanger: {
-    backgroundColor: colors.dangerBgSoft,
-    borderColor: colors.dangerBorderStrong,
-    color: colors.dangerText,
-  },
-  statAdd: {
-    fontFamily: fonts.mono,
-    fontSize: 11,
-    fontWeight: 600,
-    color: colors.successText,
-  },
-  statDel: {
-    fontFamily: fonts.mono,
-    fontSize: 11,
-    fontWeight: 600,
-    color: colors.dangerText,
-  },
-  description: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    overflowWrap: "anywhere",
-  },
-  bashBox: {
-    backgroundColor: colors.bgInput,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: colors.border,
-    borderRadius: 6,
-    paddingBlock: 8,
-    paddingInline: 10,
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 8,
-    fontFamily: fonts.mono,
-    fontSize: 12,
-    lineHeight: 1.45,
-    maxHeight: 260,
-    overflowY: "auto",
-  },
-  bashPrompt: {
-    color: colors.accent,
-    fontWeight: 700,
-    userSelect: "none",
-    flexShrink: 0,
-  },
-  bashCommand: {
-    margin: 0,
-    fontFamily: "inherit",
-    color: colors.textPrimary,
-    whiteSpace: "pre-wrap",
-    overflowWrap: "anywhere",
-    minWidth: 0,
-    flex: 1,
-  },
-  diffScroll: {
-    maxHeight: 280,
-    overflow: "auto",
-  },
-  diffTable: {
-    minWidth: "100%",
-    width: "max-content",
-    fontFamily: fonts.mono,
-    fontSize: 12,
-    lineHeight: 1.45,
-  },
-  diffSubheader: {
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    paddingBlock: 3,
-    paddingInline: 10,
-    fontFamily: fonts.mono,
-    fontSize: 11,
-    color: colors.textSecondary,
-    backgroundColor: colors.bgSurface,
-    borderTopWidth: 1,
-    borderTopStyle: "solid",
-    borderTopColor: colors.border,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.border,
-  },
-  diffHunkHeader: {
-    paddingBlock: 3,
-    paddingInline: 10,
-    backgroundColor: colors.diffHunkBg,
-    color: colors.diffHunkText,
-    fontSize: 11,
-    borderTopWidth: 1,
-    borderTopStyle: "solid",
-    borderTopColor: colors.border,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.border,
-    whiteSpace: "pre",
-  },
-  diffRow: {
-    display: "flex",
-    alignItems: "stretch",
-  },
-  diffRowAdd: {
-    backgroundColor: colors.diffAddBg,
-    color: colors.diffAddText,
-  },
-  diffRowDelete: {
-    backgroundColor: colors.diffDelBg,
-    color: colors.diffDelText,
-  },
-  diffRowContext: {
-    color: colors.textSecondary,
-  },
-  diffRowMeta: {
-    color: colors.textMuted,
-    fontStyle: "italic",
-  },
-  diffSign: {
-    flexShrink: 0,
-    width: 22,
-    textAlign: "center",
-    whiteSpace: "pre",
-    userSelect: "none",
-    color: colors.textMuted,
-    borderRightWidth: 1,
-    borderRightStyle: "solid",
-    borderRightColor: colors.border,
-  },
-  diffSignAdd: {
-    backgroundColor: colors.diffAddGutterBg,
-    color: colors.diffAddText,
-  },
-  diffSignDelete: {
-    backgroundColor: colors.diffDelGutterBg,
-    color: colors.diffDelText,
-  },
-  diffCode: {
-    margin: 0,
-    paddingBlock: 0,
-    paddingInline: 8,
-    fontFamily: "inherit",
-    whiteSpace: "pre",
-  },
-  diffInlineAdd: {
-    backgroundColor: colors.diffAddInlineBg,
-    borderRadius: 2,
-  },
-  diffInlineDel: {
-    backgroundColor: colors.diffDelInlineBg,
-    borderRadius: 2,
-  },
-  diffCollapsed: {
-    paddingBlock: 2,
-    paddingInline: 10,
-    fontSize: 11,
-    color: colors.textMuted,
-    backgroundColor: colors.bgSurface,
-    borderTopWidth: 1,
-    borderTopStyle: "solid",
-    borderTopColor: colors.border,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.border,
-    userSelect: "none",
-  },
-  embeddedCodeBlock: {
-    borderWidth: 0,
-    borderStyle: "none",
-    borderRadius: 0,
-    maxHeight: 260,
-  },
-  truncatedNote: {
-    paddingBlock: 5,
-    paddingInline: 10,
-    fontSize: 11,
-    color: colors.textMuted,
-    borderTopWidth: 1,
-    borderTopStyle: "solid",
-    borderTopColor: colors.border,
-    backgroundColor: colors.bgSurface,
-  },
-  inlineCode: {
-    fontFamily: fonts.mono,
-    fontSize: 12,
-    backgroundColor: colors.bgElevated,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: colors.border,
-    borderRadius: 4,
-    paddingBlock: 1,
-    paddingInline: 6,
-    overflowWrap: "anywhere",
-  },
-  bodySection: {
-    paddingBlock: 8,
-    paddingInline: 10,
-    display: "flex",
-    flexDirection: "column",
-    gap: 6,
-  },
-  promptPre: {
-    margin: 0,
-    fontFamily: "inherit",
-    fontSize: 12,
-    lineHeight: 1.45,
-    color: colors.textSecondary,
-    whiteSpace: "pre-wrap",
-    overflowWrap: "anywhere",
-    maxHeight: 180,
-    overflowY: "auto",
-  },
-  todoList: {
-    margin: 0,
-    paddingBlock: 6,
-    paddingInline: 10,
-    listStyle: "none",
-    display: "flex",
-    flexDirection: "column",
-    gap: 4,
-  },
-  todoItem: {
-    display: "flex",
-    alignItems: "baseline",
-    gap: 8,
-    fontSize: 12,
-    lineHeight: 1.4,
-  },
-  todoMarker: {
-    flexShrink: 0,
-    width: 14,
-    textAlign: "center",
-    fontFamily: fonts.mono,
-    fontWeight: 700,
-  },
-  todoDone: {
-    color: colors.successText,
-  },
-  todoActive: {
-    color: colors.runningText,
-  },
-  todoFailed: {
-    color: colors.dangerText,
-  },
-  todoMuted: {
-    color: colors.textMuted,
-  },
-  questionList: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 10,
-    paddingBlock: 8,
-    paddingInline: 10,
-  },
-  questionBlock: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 6,
-  },
-  questionTitleRow: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: 6,
-  },
-  questionTitle: {
-    fontSize: 12,
-    fontWeight: 600,
-    color: colors.textPrimary,
-  },
-  questionOptions: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 4,
-    paddingLeft: 4,
-  },
-  questionOptionRow: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "baseline",
-    gap: 6,
-    fontSize: 12,
-  },
-  questionOptionChosen: {
-    color: colors.successText,
-    fontWeight: 600,
-  },
-  rawDetails: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 4,
-  },
-  rawSummary: {
-    fontSize: 11,
-    color: colors.textMuted,
-    cursor: "pointer",
-    userSelect: "none",
-  },
-})
 
 const formatTimeout = (ms: number): string => {
   if (ms >= 1000) {
@@ -411,22 +21,22 @@ const formatTimeout = (ms: number): string => {
 const patchRowTone = (kind: DiffLineKind) => {
   switch (kind) {
     case "add":
-      return styles.diffRowAdd
+      return "tool-diff-row-add"
     case "delete":
-      return styles.diffRowDelete
+      return "tool-diff-row-delete"
     case "meta":
-      return styles.diffRowMeta
+      return "tool-diff-row-meta"
     case "context":
-      return styles.diffRowContext
+      return "tool-diff-row-context"
   }
 }
 
 const patchSignTone = (kind: DiffLineKind) => {
   switch (kind) {
     case "add":
-      return styles.diffSignAdd
+      return "tool-diff-sign-add"
     case "delete":
-      return styles.diffSignDelete
+      return "tool-diff-sign-delete"
     default:
       return false
   }
@@ -449,15 +59,15 @@ const todoMarkerInfo = (status: string) => {
   switch (status) {
     case "completed":
     case "done":
-      return { symbol: "✓", tone: styles.todoDone }
+      return { symbol: "✓", tone: "tool-todo-done" }
     case "in_progress":
-      return { symbol: "●", tone: styles.todoActive }
+      return { symbol: "●", tone: "tool-todo-active" }
     case "failed":
-      return { symbol: "✕", tone: styles.todoFailed }
+      return { symbol: "✕", tone: "tool-todo-failed" }
     case "skipped":
-      return { symbol: "–", tone: styles.todoMuted }
+      return { symbol: "–", tone: "tool-todo-muted" }
     default:
-      return { symbol: "○", tone: styles.todoMuted }
+      return { symbol: "○", tone: "tool-todo-muted" }
   }
 }
 
@@ -469,38 +79,38 @@ function renderTextDiffRow<Msg>(
   if (row._tag === "Collapsed") {
     return h.div
       .key(key)
-      .attrs(stylex.attrs(styles.diffCollapsed))
+      .class("tool-diff-collapsed")
       .children(`⋯ ${row.count} unchanged line${row.count === 1 ? "" : "s"}`)
   }
 
   const rowTone = row.kind === "add"
-    ? styles.diffRowAdd
+    ? "tool-diff-row-add"
     : row.kind === "delete"
-    ? styles.diffRowDelete
-    : styles.diffRowContext
+    ? "tool-diff-row-delete"
+    : "tool-diff-row-context"
   const signTone = row.kind === "add"
-    ? styles.diffSignAdd
+    ? "tool-diff-sign-add"
     : row.kind === "delete"
-    ? styles.diffSignDelete
+    ? "tool-diff-sign-delete"
     : false
   const inlineTone = row.kind === "add"
-    ? styles.diffInlineAdd
+    ? "tool-diff-inline-add"
     : row.kind === "delete"
-    ? styles.diffInlineDel
+    ? "tool-diff-inline-del"
     : false
   const sign = row.kind === "add" ? "+" : row.kind === "delete" ? "-" : " "
 
   return h.div
     .key(key)
     .attr("data-diff-kind", row.kind)
-    .attrs(stylex.attrs(styles.diffRow, rowTone))
+    .class("tool-diff-row", rowTone)
     .children(
-      h.span.attrs(stylex.attrs(styles.diffSign, signTone)).children(sign),
-      h.pre.attrs(stylex.attrs(styles.diffCode)).children(
+      h.span.class("tool-diff-sign", signTone).children(sign),
+      h.pre.class("tool-diff-code").children(
         row.segments !== undefined
           ? row.segments.map((seg, segIdx) =>
             seg.changed
-              ? h.span.key(`seg-${segIdx}`).attrs(stylex.attrs(inlineTone)).children(seg.text)
+              ? h.span.key(`seg-${segIdx}`).class(inlineTone).children(seg.text)
               : seg.text
           )
           : row.text,
@@ -522,7 +132,7 @@ export function renderToolInput<Msg>(
   const { cwd } = options
 
   if (parsed._tag === "Raw") {
-    return h.pre.attrs(stylex.attrs(sharedStyles.codeBlock)).children(h.code(parsed.inputJson))
+    return h.pre.class("code-block").children(h.code(parsed.inputJson))
   }
 
   let primaryView
@@ -535,26 +145,26 @@ export function renderToolInput<Msg>(
         parsed.cwd !== null ||
         parsed.allowedDomains.length > 0
 
-      primaryView = h.div.attrs(stylex.attrs(styles.root)).children(
+      primaryView = h.div.class("tool-root").children(
         parsed.description !== null &&
-          h.div.attrs(stylex.attrs(styles.description)).children(parsed.description),
+          h.div.class("tool-description").children(parsed.description),
         hasPills &&
-          h.div.attrs(stylex.attrs(styles.pillsRow)).children(
+          h.div.class("tool-pills-row").children(
             parsed.dangerouslyDisableSandbox &&
-              h.span.attrs(stylex.attrs(styles.pill, styles.pillDanger)).children("no sandbox"),
-            parsed.background && h.span.attrs(stylex.attrs(styles.pill)).children("background"),
+              h.span.class("tool-pill", "tool-pill-danger").children("no sandbox"),
+            parsed.background && h.span.class("tool-pill").children("background"),
             parsed.timeoutMs !== null &&
-              h.span.attrs(stylex.attrs(styles.pill)).children(`timeout ${formatTimeout(parsed.timeoutMs)}`),
+              h.span.class("tool-pill").children(`timeout ${formatTimeout(parsed.timeoutMs)}`),
             parsed.cwd !== null &&
-              h.span.attr("title", parsed.cwd).attrs(stylex.attrs(styles.pill)).children(
+              h.span.attr("title", parsed.cwd).class("tool-pill").children(
                 `cwd: ${formatToolPath(parsed.cwd, cwd)}`,
               ),
             parsed.allowedDomains.length > 0 &&
-              h.span.attrs(stylex.attrs(styles.pill)).children(`domains: ${parsed.allowedDomains.join(", ")}`),
+              h.span.class("tool-pill").children(`domains: ${parsed.allowedDomains.join(", ")}`),
           ),
-        h.div.attr("data-testid", "tool-bash-command").attrs(stylex.attrs(styles.bashBox)).children(
-          h.span.attr("aria-hidden", "true").attrs(stylex.attrs(styles.bashPrompt)).children("$"),
-          h.pre.attrs(stylex.attrs(styles.bashCommand)).children(h.code(parsed.command)),
+        h.div.attr("data-testid", "tool-bash-command").class("tool-bash-box").children(
+          h.span.attr("aria-hidden", "true").class("tool-bash-prompt").children("$"),
+          h.pre.class("tool-bash-command").children(h.code(parsed.command)),
         ),
       )
       break
@@ -569,39 +179,39 @@ export function renderToolInput<Msg>(
         parsed.totalAdditions > 0 ||
         parsed.totalDeletions > 0
 
-      primaryView = h.div.attr("data-testid", "tool-edit-diff").attrs(stylex.attrs(styles.frame)).children(
+      primaryView = h.div.attr("data-testid", "tool-edit-diff").class("tool-frame").children(
         showHeader &&
-          h.div.attrs(stylex.attrs(styles.frameHeader)).children(
-            h.div.attrs(stylex.attrs(styles.headerLeft)).children(
+          h.div.class("tool-frame-header").children(
+            h.div.class("tool-header-left").children(
               displayPath !== null &&
                 h.span
                   .attr("title", parsed.filePath!)
-                  .attrs(stylex.attrs(styles.filePath))
+                  .class("tool-file-path")
                   .children(displayPath),
               singleReplaceAll &&
-                h.span.attrs(stylex.attrs(styles.pill, styles.pillWarning)).children("replace all"),
+                h.span.class("tool-pill", "tool-pill-warning").children("replace all"),
               parsed.edits.length > 1 &&
-                h.span.attrs(stylex.attrs(styles.pill)).children(`${parsed.edits.length} edits`),
+                h.span.class("tool-pill").children(`${parsed.edits.length} edits`),
             ),
-            h.div.attrs(stylex.attrs(styles.headerRight)).children(
+            h.div.class("tool-header-right").children(
               parsed.totalAdditions > 0 &&
-                h.span.attrs(stylex.attrs(styles.statAdd)).children(`+${parsed.totalAdditions}`),
+                h.span.class("tool-stat-add").children(`+${parsed.totalAdditions}`),
               parsed.totalDeletions > 0 &&
-                h.span.attrs(stylex.attrs(styles.statDel)).children(`-${parsed.totalDeletions}`),
+                h.span.class("tool-stat-del").children(`-${parsed.totalDeletions}`),
             ),
           ),
-        h.div.attrs(stylex.attrs(styles.diffScroll)).children(
+        h.div.class("tool-diff-scroll").children(
           parsed.edits.map((edit, editIndex) =>
             h.div.key(`edit-${editIndex}`).children(
               parsed.edits.length > 1 &&
-                h.div.attrs(stylex.attrs(styles.diffSubheader)).children(
+                h.div.class("tool-diff-subheader").children(
                   h.span(`Edit ${editIndex + 1} of ${parsed.edits.length}`),
                   edit.replaceAll &&
-                    h.span.attrs(stylex.attrs(styles.pill, styles.pillWarning)).children("replace all"),
+                    h.span.class("tool-pill", "tool-pill-warning").children("replace all"),
                 ),
-              h.div.attrs(stylex.attrs(styles.diffTable)).children(
+              h.div.class("tool-diff-table").children(
                 edit.diff.rows.length === 0
-                  ? h.div.attrs(stylex.attrs(styles.diffCollapsed)).children("(empty edit)")
+                  ? h.div.class("tool-diff-collapsed").children("(empty edit)")
                   : edit.diff.rows.map((row, rowIndex) =>
                     renderTextDiffRow(h, row, `row-${editIndex}-${rowIndex}`)
                   ),
@@ -617,33 +227,33 @@ export function renderToolInput<Msg>(
       const unified = parseUnifiedDiff(parsed.patch)
       const displayPath = parsed.filePath !== null ? formatToolPath(parsed.filePath, cwd) : null
 
-      primaryView = h.div.attr("data-testid", "tool-patch-diff").attrs(stylex.attrs(styles.frame)).children(
+      primaryView = h.div.attr("data-testid", "tool-patch-diff").class("tool-frame").children(
         displayPath !== null &&
-          h.div.attrs(stylex.attrs(styles.frameHeader)).children(
-            h.span.attr("title", parsed.filePath!).attrs(stylex.attrs(styles.filePath)).children(displayPath),
+          h.div.class("tool-frame-header").children(
+            h.span.attr("title", parsed.filePath!).class("tool-file-path").children(displayPath),
           ),
         unified.hunks.length > 0
-          ? h.div.attrs(stylex.attrs(styles.diffScroll)).children(
-            h.div.attrs(stylex.attrs(styles.diffTable)).children(
+          ? h.div.class("tool-diff-scroll").children(
+            h.div.class("tool-diff-table").children(
               unified.hunks.map((hunk, hunkIndex) =>
                 h.div.key(`hunk-${hunkIndex}`).children(
-                  h.div.attrs(stylex.attrs(styles.diffHunkHeader)).children(hunk.header),
+                  h.div.class("tool-diff-hunk-header").children(hunk.header),
                   hunk.lines.map((line, lineIndex) =>
                     h.div
                       .key(`line-${hunkIndex}-${lineIndex}`)
-                      .attrs(stylex.attrs(styles.diffRow, patchRowTone(line.kind)))
+                      .class("tool-diff-row", patchRowTone(line.kind))
                       .children(
                         h.span
-                          .attrs(stylex.attrs(styles.diffSign, patchSignTone(line.kind)))
+                          .class("tool-diff-sign", patchSignTone(line.kind))
                           .children(hunk.combined ? "" : patchLineSign(line.kind)),
-                        h.pre.attrs(stylex.attrs(styles.diffCode)).children(line.text),
+                        h.pre.class("tool-diff-code").children(line.text),
                       )
                   ),
                 )
               ),
             ),
           )
-          : h.pre.attrs(stylex.attrs(sharedStyles.codeBlock, styles.embeddedCodeBlock)).children(h.code(parsed.patch)),
+          : h.pre.class("code-block", "tool-embedded-code-block").children(h.code(parsed.patch)),
       )
       break
     }
@@ -662,24 +272,24 @@ export function renderToolInput<Msg>(
         }
       }
 
-      primaryView = h.div.attr("data-testid", "tool-write-preview").attrs(stylex.attrs(styles.frame)).children(
-        h.div.attrs(stylex.attrs(styles.frameHeader)).children(
-          h.div.attrs(stylex.attrs(styles.headerLeft)).children(
-            h.span.attr("title", parsed.filePath).attrs(stylex.attrs(styles.filePath)).children(displayPath),
+      primaryView = h.div.attr("data-testid", "tool-write-preview").class("tool-frame").children(
+        h.div.class("tool-frame-header").children(
+          h.div.class("tool-header-left").children(
+            h.span.attr("title", parsed.filePath).class("tool-file-path").children(displayPath),
           ),
-          h.div.attrs(stylex.attrs(styles.headerRight)).children(
-            parsed.append && h.span.attrs(stylex.attrs(styles.pill, styles.pillWarning)).children("append"),
-            parsed.overwrite && h.span.attrs(stylex.attrs(styles.pill, styles.pillWarning)).children("overwrite"),
+          h.div.class("tool-header-right").children(
+            parsed.append && h.span.class("tool-pill", "tool-pill-warning").children("append"),
+            parsed.overwrite && h.span.class("tool-pill", "tool-pill-warning").children("overwrite"),
             parsed.lineCount !== null &&
-              h.span.attrs(stylex.attrs(styles.pill)).children(
+              h.span.class("tool-pill").children(
                 `${parsed.lineCount} line${parsed.lineCount === 1 ? "" : "s"}`,
               ),
           ),
         ),
         previewText !== null &&
-          h.pre.attrs(stylex.attrs(sharedStyles.codeBlock, styles.embeddedCodeBlock)).children(h.code(previewText)),
+          h.pre.class("code-block", "tool-embedded-code-block").children(h.code(previewText)),
         truncatedCount > 0 &&
-          h.div.attrs(stylex.attrs(styles.truncatedNote)).children(
+          h.div.class("tool-truncated-note").children(
             `… ${truncatedCount} more line${truncatedCount === 1 ? "" : "s"}`,
           ),
       )
@@ -692,13 +302,13 @@ export function renderToolInput<Msg>(
         ? `L${parsed.startLine ?? 1}${parsed.endLine !== null ? `-${parsed.endLine}` : "+"}`
         : null
 
-      primaryView = h.div.attr("data-testid", "tool-read-ref").attrs(stylex.attrs(styles.compactCard)).children(
-        h.div.attrs(stylex.attrs(styles.compactRow)).children(
-          h.span.attr("title", parsed.filePath).attrs(stylex.attrs(styles.inlineCode)).children(displayPath),
-          rangeLabel !== null && h.span.attrs(stylex.attrs(styles.pill)).children(rangeLabel),
-          parsed.offset !== null && h.span.attrs(stylex.attrs(styles.pill)).children(`offset ${parsed.offset}`),
-          parsed.limit !== null && h.span.attrs(stylex.attrs(styles.pill)).children(`limit ${parsed.limit}`),
-          parsed.pages !== null && h.span.attrs(stylex.attrs(styles.pill)).children(`pages ${parsed.pages}`),
+      primaryView = h.div.attr("data-testid", "tool-read-ref").class("tool-compact-card").children(
+        h.div.class("tool-compact-row").children(
+          h.span.attr("title", parsed.filePath).class("tool-inline-code").children(displayPath),
+          rangeLabel !== null && h.span.class("tool-pill").children(rangeLabel),
+          parsed.offset !== null && h.span.class("tool-pill").children(`offset ${parsed.offset}`),
+          parsed.limit !== null && h.span.class("tool-pill").children(`limit ${parsed.limit}`),
+          parsed.pages !== null && h.span.class("tool-pill").children(`pages ${parsed.pages}`),
         ),
       )
       break
@@ -711,35 +321,35 @@ export function renderToolInput<Msg>(
         parsed.multiline ||
         parsed.outputMode !== null
 
-      primaryView = h.div.attr("data-testid", "tool-grep").attrs(stylex.attrs(styles.compactCard)).children(
-        h.div.attrs(stylex.attrs(styles.compactRow)).children(
-          h.code.attrs(stylex.attrs(styles.inlineCode)).children(parsed.pattern),
+      primaryView = h.div.attr("data-testid", "tool-grep").class("tool-compact-card").children(
+        h.div.class("tool-compact-row").children(
+          h.code.class("tool-inline-code").children(parsed.pattern),
           parsed.path !== null &&
             h.span
               .attr("title", parsed.path)
-              .attrs(stylex.attrs(styles.description))
+              .class("tool-description")
               .children(`in ${formatToolPath(parsed.path, cwd)}`),
         ),
         hasPills &&
-          h.div.attrs(stylex.attrs(styles.pillsRow)).children(
-            parsed.glob !== null && h.span.attrs(stylex.attrs(styles.pill)).children(`glob: ${parsed.glob}`),
-            parsed.fileType !== null && h.span.attrs(stylex.attrs(styles.pill)).children(`type: ${parsed.fileType}`),
-            parsed.caseInsensitive && h.span.attrs(stylex.attrs(styles.pill)).children("ignore case"),
-            parsed.multiline && h.span.attrs(stylex.attrs(styles.pill)).children("multiline"),
-            parsed.outputMode !== null && h.span.attrs(stylex.attrs(styles.pill)).children(parsed.outputMode),
+          h.div.class("tool-pills-row").children(
+            parsed.glob !== null && h.span.class("tool-pill").children(`glob: ${parsed.glob}`),
+            parsed.fileType !== null && h.span.class("tool-pill").children(`type: ${parsed.fileType}`),
+            parsed.caseInsensitive && h.span.class("tool-pill").children("ignore case"),
+            parsed.multiline && h.span.class("tool-pill").children("multiline"),
+            parsed.outputMode !== null && h.span.class("tool-pill").children(parsed.outputMode),
           ),
       )
       break
     }
 
     case "Glob":
-      primaryView = h.div.attr("data-testid", "tool-glob").attrs(stylex.attrs(styles.compactCard)).children(
-        h.div.attrs(stylex.attrs(styles.compactRow)).children(
-          parsed.pattern !== null && h.code.attrs(stylex.attrs(styles.inlineCode)).children(parsed.pattern),
+      primaryView = h.div.attr("data-testid", "tool-glob").class("tool-compact-card").children(
+        h.div.class("tool-compact-row").children(
+          parsed.pattern !== null && h.code.class("tool-inline-code").children(parsed.pattern),
           parsed.path !== null &&
             h.span
               .attr("title", parsed.path)
-              .attrs(stylex.attrs(styles.description))
+              .class("tool-description")
               .children(
                 parsed.pattern !== null
                   ? `in ${formatToolPath(parsed.path, cwd)}`
@@ -750,29 +360,29 @@ export function renderToolInput<Msg>(
       break
 
     case "WebFetch":
-      primaryView = h.div.attr("data-testid", "tool-webfetch").attrs(stylex.attrs(styles.frame)).children(
-        h.div.attrs(stylex.attrs(styles.frameHeader)).children(
-          h.span.attr("title", parsed.url).attrs(stylex.attrs(styles.filePath)).children(parsed.url),
+      primaryView = h.div.attr("data-testid", "tool-webfetch").class("tool-frame").children(
+        h.div.class("tool-frame-header").children(
+          h.span.attr("title", parsed.url).class("tool-file-path").children(parsed.url),
         ),
         parsed.prompt !== null &&
-          h.div.attrs(stylex.attrs(styles.bodySection)).children(
-            h.pre.attrs(stylex.attrs(styles.promptPre)).children(parsed.prompt),
+          h.div.class("tool-body-section").children(
+            h.pre.class("tool-prompt-pre").children(parsed.prompt),
           ),
       )
       break
 
     case "WebSearch": {
       const hasDomains = parsed.allowedDomains.length > 0 || parsed.blockedDomains.length > 0
-      primaryView = h.div.attr("data-testid", "tool-websearch").attrs(stylex.attrs(styles.compactCard)).children(
-        h.div.attrs(stylex.attrs(styles.compactRow)).children(
-          h.code.attrs(stylex.attrs(styles.inlineCode)).children(parsed.query),
+      primaryView = h.div.attr("data-testid", "tool-websearch").class("tool-compact-card").children(
+        h.div.class("tool-compact-row").children(
+          h.code.class("tool-inline-code").children(parsed.query),
         ),
         hasDomains &&
-          h.div.attrs(stylex.attrs(styles.pillsRow)).children(
+          h.div.class("tool-pills-row").children(
             parsed.allowedDomains.length > 0 &&
-              h.span.attrs(stylex.attrs(styles.pill)).children(`allow: ${parsed.allowedDomains.join(", ")}`),
+              h.span.class("tool-pill").children(`allow: ${parsed.allowedDomains.join(", ")}`),
             parsed.blockedDomains.length > 0 &&
-              h.span.attrs(stylex.attrs(styles.pill)).children(`block: ${parsed.blockedDomains.join(", ")}`),
+              h.span.class("tool-pill").children(`block: ${parsed.blockedDomains.join(", ")}`),
           ),
       )
       break
@@ -785,22 +395,22 @@ export function renderToolInput<Msg>(
         parsed.isolation !== null ||
         parsed.background
 
-      primaryView = h.div.attr("data-testid", "tool-agent").attrs(stylex.attrs(styles.frame)).children(
+      primaryView = h.div.attr("data-testid", "tool-agent").class("tool-frame").children(
         hasHeaderPills &&
-          h.div.attrs(stylex.attrs(styles.frameHeader)).children(
-            h.div.attrs(stylex.attrs(styles.headerLeft)).children(
+          h.div.class("tool-frame-header").children(
+            h.div.class("tool-header-left").children(
               parsed.subagentType !== null &&
-                h.span.attrs(stylex.attrs(styles.pill)).children(parsed.subagentType),
-              parsed.name !== null && h.span.attrs(stylex.attrs(styles.pill)).children(parsed.name),
-              parsed.model !== null && h.span.attrs(stylex.attrs(styles.pill)).children(parsed.model),
-              parsed.isolation !== null && h.span.attrs(stylex.attrs(styles.pill)).children(parsed.isolation),
-              parsed.background && h.span.attrs(stylex.attrs(styles.pill)).children("background"),
+                h.span.class("tool-pill").children(parsed.subagentType),
+              parsed.name !== null && h.span.class("tool-pill").children(parsed.name),
+              parsed.model !== null && h.span.class("tool-pill").children(parsed.model),
+              parsed.isolation !== null && h.span.class("tool-pill").children(parsed.isolation),
+              parsed.background && h.span.class("tool-pill").children("background"),
             ),
           ),
-        h.div.attrs(stylex.attrs(styles.bodySection)).children(
+        h.div.class("tool-body-section").children(
           parsed.description !== null &&
-            h.div.attrs(stylex.attrs(styles.description)).children(parsed.description),
-          parsed.prompt !== null && h.pre.attrs(stylex.attrs(styles.promptPre)).children(parsed.prompt),
+            h.div.class("tool-description").children(parsed.description),
+          parsed.prompt !== null && h.pre.class("tool-prompt-pre").children(parsed.prompt),
         ),
       )
       break
@@ -808,19 +418,19 @@ export function renderToolInput<Msg>(
 
     case "NotebookEdit": {
       const displayPath = formatToolPath(parsed.notebookPath, cwd)
-      primaryView = h.div.attr("data-testid", "tool-notebook-edit").attrs(stylex.attrs(styles.frame)).children(
-        h.div.attrs(stylex.attrs(styles.frameHeader)).children(
-          h.div.attrs(stylex.attrs(styles.headerLeft)).children(
-            h.span.attr("title", parsed.notebookPath).attrs(stylex.attrs(styles.filePath)).children(displayPath),
+      primaryView = h.div.attr("data-testid", "tool-notebook-edit").class("tool-frame").children(
+        h.div.class("tool-frame-header").children(
+          h.div.class("tool-header-left").children(
+            h.span.attr("title", parsed.notebookPath).class("tool-file-path").children(displayPath),
           ),
-          h.div.attrs(stylex.attrs(styles.headerRight)).children(
-            parsed.editMode !== null && h.span.attrs(stylex.attrs(styles.pill)).children(parsed.editMode),
-            parsed.cellType !== null && h.span.attrs(stylex.attrs(styles.pill)).children(parsed.cellType),
-            parsed.cellId !== null && h.span.attrs(stylex.attrs(styles.pill)).children(`#${parsed.cellId}`),
+          h.div.class("tool-header-right").children(
+            parsed.editMode !== null && h.span.class("tool-pill").children(parsed.editMode),
+            parsed.cellType !== null && h.span.class("tool-pill").children(parsed.cellType),
+            parsed.cellId !== null && h.span.class("tool-pill").children(`#${parsed.cellId}`),
           ),
         ),
         parsed.newSource !== null &&
-          h.pre.attrs(stylex.attrs(sharedStyles.codeBlock, styles.embeddedCodeBlock)).children(
+          h.pre.class("code-block", "tool-embedded-code-block").children(
             h.code(parsed.newSource),
           ),
       )
@@ -828,12 +438,12 @@ export function renderToolInput<Msg>(
     }
 
     case "Todo":
-      primaryView = h.div.attr("data-testid", "tool-todo-list").attrs(stylex.attrs(styles.frame)).children(
-        h.ul.attrs(stylex.attrs(styles.todoList)).children(
+      primaryView = h.div.attr("data-testid", "tool-todo-list").class("tool-frame").children(
+        h.ul.class("tool-todo-list").children(
           parsed.items.map((item, idx) => {
             const marker = todoMarkerInfo(item.status)
-            return h.li.key(`todo-${idx}`).attrs(stylex.attrs(styles.todoItem)).children(
-              h.span.attrs(stylex.attrs(styles.todoMarker, marker.tone)).children(marker.symbol),
+            return h.li.key(`todo-${idx}`).class("tool-todo-item").children(
+              h.span.class("tool-todo-marker", marker.tone).children(marker.symbol),
               h.span(item.label),
             )
           }),
@@ -842,35 +452,35 @@ export function renderToolInput<Msg>(
       break
 
     case "AskQuestion":
-      primaryView = h.div.attr("data-testid", "tool-ask-question").attrs(stylex.attrs(styles.frame)).children(
-        h.div.attrs(stylex.attrs(styles.questionList)).children(
+      primaryView = h.div.attr("data-testid", "tool-ask-question").class("tool-frame").children(
+        h.div.class("tool-question-list").children(
           parsed.questions.map((q, qIdx) => {
             const answerText = parsed.answers?.[q.question]
             const answerList = answerText !== undefined
               ? (q.multiSelect ? answerText.split(", ") : [answerText])
               : []
-            return h.div.key(`q-${qIdx}`).attrs(stylex.attrs(styles.questionBlock)).children(
-              h.div.attrs(stylex.attrs(styles.questionTitleRow)).children(
-                q.header !== null && h.span.attrs(stylex.attrs(styles.pill)).children(q.header),
-                h.span.attrs(stylex.attrs(styles.questionTitle)).children(q.question),
-                q.multiSelect && h.span.attrs(stylex.attrs(styles.pill)).children("multi-select"),
+            return h.div.key(`q-${qIdx}`).class("tool-question-block").children(
+              h.div.class("tool-question-title-row").children(
+                q.header !== null && h.span.class("tool-pill").children(q.header),
+                h.span.class("tool-question-title").children(q.question),
+                q.multiSelect && h.span.class("tool-pill").children("multi-select"),
               ),
-              h.div.attrs(stylex.attrs(styles.questionOptions)).children(
+              h.div.class("tool-question-options").children(
                 q.options.map((opt, optIdx) => {
                   const chosen = answerList.includes(opt.label)
-                  return h.div.key(`opt-${qIdx}-${optIdx}`).attrs(stylex.attrs(styles.questionOptionRow)).children(
-                    h.span.attrs(stylex.attrs(chosen && styles.questionOptionChosen)).children(
+                  return h.div.key(`opt-${qIdx}-${optIdx}`).class("tool-question-option-row").children(
+                    h.span.class(chosen && "tool-question-option-chosen").children(
                       chosen ? `✓ ${opt.label}` : `○ ${opt.label}`,
                     ),
                     opt.description !== null &&
-                      h.span.attrs(stylex.attrs(styles.description)).children(`— ${opt.description}`),
+                      h.span.class("tool-description").children(`— ${opt.description}`),
                   )
                 }),
                 answerText !== undefined &&
                   answerText !== "" &&
                   !q.options.some((o) => answerList.includes(o.label)) &&
-                  h.div.attrs(stylex.attrs(styles.questionOptionRow)).children(
-                    h.span.attrs(stylex.attrs(styles.questionOptionChosen)).children(`✓ ${answerText}`),
+                  h.div.class("tool-question-option-row").children(
+                    h.span.class("tool-question-option-chosen").children(`✓ ${answerText}`),
                   ),
               ),
             )
@@ -880,11 +490,11 @@ export function renderToolInput<Msg>(
       break
   }
 
-  return h.div.attrs(stylex.attrs(styles.root)).children(
+  return h.div.class("tool-root").children(
     primaryView,
-    h.details.attrs(stylex.attrs(styles.rawDetails)).children(
-      h.summary.attrs(stylex.attrs(styles.rawSummary)).children("Raw JSON"),
-      h.pre.attrs(stylex.attrs(sharedStyles.codeBlock)).children(h.code(options.inputJson)),
+    h.details.class("tool-raw-details").children(
+      h.summary.class("tool-raw-summary").children("Raw JSON"),
+      h.pre.class("code-block").children(h.code(options.inputJson)),
     ),
   )
 }

@@ -1,4 +1,3 @@
-import * as stylex from "@stylexjs/stylex"
 import type { WebglAddon as WebglAddonType } from "@xterm/addon-webgl"
 import type { IDisposable, Terminal as XTerm } from "@xterm/xterm"
 import { Cause, Context, Effect, Layer, Option, Queue, Schema, Stream } from "effect"
@@ -13,14 +12,13 @@ import {
 import { AdeClient } from "./AdeClient"
 import { CommandError } from "./Commands"
 import { DesktopBridge } from "./DesktopBridge"
-import { sharedStyles } from "./sharedStyles"
+import "./TerminalPanel.css"
 import {
   CloseTerminal,
   CreateTerminal,
   RefreshWorktreeTerminals,
   WorktreeTerminals,
 } from "./TerminalQueries"
-import { colors, fonts } from "./tokens.stylex"
 
 export const MIN_TERMINAL_HEIGHT = 140
 export const MAX_TERMINAL_HEIGHT = 720
@@ -355,187 +353,6 @@ export const AttachTerminal = Mount.makeStream(
     ),
 )
 
-const styles = stylex.create({
-  drawer: {
-    flexShrink: 0,
-    display: "flex",
-    flexDirection: "column",
-    backgroundColor: colors.bgApp,
-    borderTopWidth: 1,
-    borderTopStyle: "solid",
-    borderTopColor: colors.border,
-    overflow: "hidden",
-  },
-  drawerHeight: (height: number) => ({ height }),
-  resizeHandle: {
-    height: 5,
-    flexShrink: 0,
-    cursor: "ns-resize",
-    backgroundColor: { default: "transparent", ":hover": colors.borderFocus },
-  },
-  header: {
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    paddingBlock: 4,
-    paddingInline: 8,
-    backgroundColor: colors.bgSidebar,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.border,
-  },
-  tabGroup: {
-    flex: 1,
-    minWidth: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: 4,
-  },
-  tabList: {
-    minWidth: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: 2,
-    overflowX: "auto",
-  },
-  sessionTab: {
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: 2,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: "transparent",
-    backgroundColor: "transparent",
-  },
-  sessionTabActive: {
-    backgroundColor: colors.bgSurface,
-    borderColor: colors.border,
-  },
-  sessionTabBtn: {
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    paddingBlock: 4,
-    paddingLeft: 8,
-    paddingRight: 2,
-    backgroundColor: "transparent",
-    borderWidth: 0,
-    borderStyle: "none",
-    color: { default: colors.textSecondary, ":hover": colors.textPrimary },
-    fontFamily: fonts.mono,
-    fontSize: 12,
-    cursor: "pointer",
-    outlineWidth: { default: null, ":focus-visible": 2 },
-    outlineStyle: { default: null, ":focus-visible": "solid" },
-    outlineColor: { default: null, ":focus-visible": colors.borderFocus },
-  },
-  sessionTabBtnActive: {
-    color: colors.textPrimary,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 999,
-    flexShrink: 0,
-  },
-  dotRunning: {
-    backgroundColor: colors.success,
-  },
-  dotExited: {
-    backgroundColor: colors.textMuted,
-  },
-  dotDisconnected: {
-    backgroundColor: colors.warning,
-  },
-  iconBtn: {
-    width: 22,
-    height: 22,
-    padding: 0,
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 5,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: "transparent",
-    backgroundColor: { default: "transparent", ":hover:enabled": colors.bgSurface },
-    color: colors.textSecondary,
-    fontFamily: "inherit",
-    fontSize: 13,
-    lineHeight: 1,
-    cursor: { default: "pointer", ":disabled": "not-allowed" },
-    opacity: { default: null, ":disabled": 0.45 },
-    outlineWidth: { default: null, ":focus-visible": 2 },
-    outlineStyle: { default: null, ":focus-visible": "solid" },
-    outlineColor: { default: null, ":focus-visible": colors.borderFocus },
-  },
-  headerRight: {
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-  },
-  cwdLabel: {
-    fontSize: 11,
-    color: colors.textMuted,
-    maxWidth: 200,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  actionBtn: {
-    height: 22,
-    paddingBlock: 0,
-    paddingInline: 8,
-    fontSize: 11,
-  },
-  alert: {
-    flexShrink: 0,
-    paddingBlock: 6,
-    paddingInline: 12,
-    backgroundColor: colors.dangerBgSoft,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.dangerBorderStrong,
-    color: colors.dangerText,
-    fontSize: 12,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  body: {
-    flex: 1,
-    minHeight: 0,
-    display: "flex",
-    flexDirection: "column",
-    overflow: "hidden",
-    paddingBlock: 4,
-    paddingInline: 8,
-  },
-  xtermHost: {
-    flex: 1,
-    minHeight: 0,
-    width: "100%",
-    height: "100%",
-    overflow: "hidden",
-  },
-  centerState: {
-    flex: 1,
-    minHeight: 0,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    color: colors.textSecondary,
-    fontSize: 12,
-  },
-})
-
 const failureMessage = (cause: Cause.Cause<CommandError>): string =>
   Option.match(Cause.findErrorOption(cause), {
     onSome: (err) => err.message,
@@ -811,10 +628,10 @@ export const TerminalPanelNoDeps = Html.component({
       if (activeExited) {
         const text = activeExitCode === null ? "exited" : `exited (${activeExitCode})`
         return [
-          h.span.attrs(stylex.attrs(sharedStyles.badge)).children(text),
+          h.span.class("badge").children(text),
           h.button
             .attr("type", "button")
-            .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnSecondary, styles.actionBtn))
+            .class("btn", "btn-secondary", "term-action-btn")
             .disabled(!h.props.connected || creating)
             .on("click", TerminalPanelMessage.ClickedRestartTerminal({ terminalId: active.terminalId }))
             .children("Restart"),
@@ -822,38 +639,38 @@ export const TerminalPanelNoDeps = Html.component({
       }
       if (activeDisconnected) {
         return [
-          h.span.attrs(stylex.attrs(sharedStyles.badge, sharedStyles.badgeApproval)).children("disconnected"),
+          h.span.class("badge", "badge-approval").children("disconnected"),
           h.button
             .attr("type", "button")
-            .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnSecondary, styles.actionBtn))
+            .class("btn", "btn-secondary", "term-action-btn")
             .disabled(!h.props.connected)
             .on("click", TerminalPanelMessage.ClickedReconnect())
             .children("Reconnect"),
         ]
       }
       if (model.connection === "connected") {
-        return h.span.attrs(stylex.attrs(sharedStyles.badge, sharedStyles.badgeIdle)).children("running")
+        return h.span.class("badge", "badge-idle").children("running")
       }
-      return h.span.attrs(stylex.attrs(sharedStyles.badge, sharedStyles.badgeRunning)).children("connecting")
+      return h.span.class("badge", "badge-running").children("connecting")
     }
 
     const renderBody = () => {
       if (!h.props.connected && AsyncResult.isInitial(terminalsResult)) {
-        return h.div.attrs(stylex.attrs(styles.centerState)).children("Waiting for server connection…")
+        return h.div.class("term-center-state").children("Waiting for server connection…")
       }
       return AsyncResult.match(terminalsResult, {
-        onInitial: () => h.div.attrs(stylex.attrs(styles.centerState)).children("Starting terminal…"),
+        onInitial: () => h.div.class("term-center-state").children("Starting terminal…"),
         onFailure: ({ cause }) =>
-          h.div.attr("role", "alert").attrs(stylex.attrs(styles.centerState)).children(failureMessage(cause)),
+          h.div.attr("role", "alert").class("term-center-state").children(failureMessage(cause)),
         onSuccess: () => {
           if (active === undefined) {
-            return h.div.attrs(stylex.attrs(styles.centerState)).children(
+            return h.div.class("term-center-state").children(
               creating ? "Starting terminal…" : "No active terminal.",
             )
           }
           return h.div
             .key(`xterm:${active.terminalId}:${model.reconnectNonce}`)
-            .attrs(stylex.attrs(styles.xtermHost))
+            .class("term-xterm-host")
             .onMount(
               AttachTerminal({
                 terminalId: active.terminalId,
@@ -870,13 +687,14 @@ export const TerminalPanelNoDeps = Html.component({
 
     return h.section
       .attr("aria-label", "Terminal")
-      .attrs(stylex.attrs(styles.drawer, styles.drawerHeight(h.props.height)))
+      .class("term-drawer")
+      .style({ height: `${h.props.height}px` })
       .children(
         h.div
           .attr("role", "separator")
           .attr("aria-orientation", "horizontal")
           .attr("aria-label", "Resize terminal")
-          .attrs(stylex.attrs(styles.resizeHandle))
+          .class("term-resize-handle")
           .onMount(
             AttachTerminalResize({
               minHeight: MIN_TERMINAL_HEIGHT,
@@ -885,41 +703,41 @@ export const TerminalPanelNoDeps = Html.component({
               Mount.map((height) => TerminalPanelMessage.DraggedResize({ height })),
             ),
           ),
-        h.header.attrs(stylex.attrs(styles.header)).children(
-          h.div.attrs(stylex.attrs(styles.tabGroup)).children(
-            h.div.attr("role", "tablist").attr("aria-label", "Terminals").attrs(stylex.attrs(styles.tabList)).children(
+        h.header.class("term-header").children(
+          h.div.class("term-tab-group").children(
+            h.div.attr("role", "tablist").attr("aria-label", "Terminals").class("term-tab-list").children(
               terminals.map((term) => {
                 const isActive = active?.terminalId === term.terminalId
                 const label = tabLabels.get(term.terminalId) ?? term.title
                 const isExited = term.status === "exited" ||
                   (isActive && model.connection === "exited")
                 const isDisconnected = !isExited && isActive && model.connection === "disconnected"
-                const dotStyle = isExited
-                  ? styles.dotExited
+                const dotClass = isExited
+                  ? "term-dot-exited"
                   : isDisconnected
-                  ? styles.dotDisconnected
-                  : styles.dotRunning
+                  ? "term-dot-disconnected"
+                  : "term-dot-running"
                 const closing = model.closingIds.includes(term.terminalId)
 
                 return h.div
                   .key(term.terminalId)
-                  .attrs(stylex.attrs(styles.sessionTab, isActive && styles.sessionTabActive))
+                  .class("term-session-tab", isActive && "term-session-tab-active")
                   .children(
                     h.button
                       .attr("type", "button")
                       .attr("role", "tab")
                       .attr("aria-selected", isActive ? "true" : "false")
-                      .attrs(stylex.attrs(styles.sessionTabBtn, isActive && styles.sessionTabBtnActive))
+                      .class("term-session-tab-btn", isActive && "term-session-tab-btn-active")
                       .on("click", TerminalPanelMessage.SelectedTab({ terminalId: term.terminalId }))
                       .children(
-                        h.span.attr("aria-hidden", "true").attrs(stylex.attrs(styles.statusDot, dotStyle)),
+                        h.span.attr("aria-hidden", "true").class("term-status-dot", dotClass),
                         h.span(label),
                       ),
                     h.button
                       .attr("type", "button")
                       .attr("aria-label", `Kill terminal ${label}`)
                       .attr("title", `Kill ${label}`)
-                      .attrs(stylex.attrs(styles.iconBtn))
+                      .class("term-icon-btn")
                       .disabled(!h.props.connected || closing)
                       .on("click", TerminalPanelMessage.ClickedCloseTerminal({ terminalId: term.terminalId }))
                       .children("×"),
@@ -930,19 +748,19 @@ export const TerminalPanelNoDeps = Html.component({
               .attr("type", "button")
               .attr("aria-label", "New terminal")
               .attr("title", "New terminal")
-              .attrs(stylex.attrs(styles.iconBtn))
+              .class("term-icon-btn")
               .disabled(!h.props.connected || creating)
               .on("click", TerminalPanelMessage.ClickedNewTerminal())
               .children("+"),
           ),
-          h.div.attrs(stylex.attrs(styles.headerRight)).children(
-            h.span.attr("title", h.props.cwd).attrs(stylex.attrs(styles.cwdLabel)).children(h.props.title),
+          h.div.class("term-header-right").children(
+            h.span.attr("title", h.props.cwd).class("term-cwd-label").children(h.props.title),
             statusBadge(),
             h.button
               .attr("type", "button")
               .attr("aria-label", "Clear terminal")
               .attr("title", "Clear terminal (Cmd+K)")
-              .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnSecondary, styles.actionBtn))
+              .class("btn", "btn-secondary", "term-action-btn")
               .disabled(active === undefined)
               .on("click", TerminalPanelMessage.ClickedClear())
               .children("Clear"),
@@ -950,22 +768,22 @@ export const TerminalPanelNoDeps = Html.component({
               .attr("type", "button")
               .attr("aria-label", "Hide terminal")
               .attr("title", "Hide terminal (Ctrl+` / Cmd+J)")
-              .attrs(stylex.attrs(styles.iconBtn))
+              .class("term-icon-btn")
               .on("click", TerminalPanelMessage.ClickedHideDrawer())
               .children("⌄"),
           ),
         ),
         model.error !== null &&
-          h.div.attr("role", "alert").attrs(stylex.attrs(styles.alert)).children(
+          h.div.attr("role", "alert").class("term-alert").children(
             h.span(model.error),
             h.button
               .attr("type", "button")
               .attr("aria-label", "Dismiss terminal error")
-              .attrs(stylex.attrs(styles.iconBtn))
+              .class("term-icon-btn")
               .on("click", TerminalPanelMessage.DismissedError())
               .children("×"),
           ),
-        h.div.attrs(stylex.attrs(styles.body)).children(renderBody()),
+        h.div.class("term-body").children(renderBody()),
       )
   },
 })
