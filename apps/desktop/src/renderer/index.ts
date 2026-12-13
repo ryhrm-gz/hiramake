@@ -1,7 +1,7 @@
 import "./styles/global.css"
 import "./styles/tokens.css"
+import "./styles/vendor.css"
 import "./styles/shared.css"
-import "@xterm/xterm/css/xterm.css"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { BrowserHost } from "effect/ui/html"

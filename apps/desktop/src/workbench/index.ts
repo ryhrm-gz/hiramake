@@ -1,7 +1,7 @@
 import "../renderer/styles/global.css"
 import "../renderer/styles/tokens.css"
+import "../renderer/styles/vendor.css"
 import "../renderer/styles/shared.css"
-import "@xterm/xterm/css/xterm.css"
 import "./workbench.css"
 import { Cause, Effect } from "effect"
 import { BrowserHost } from "effect/ui/html"

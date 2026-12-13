@@ -1,4 +1,4 @@
-@layer reset, tokens, shared, components;
+@layer reset, tokens, vendor, shared, components;
 
 @layer reset {
   :root {
