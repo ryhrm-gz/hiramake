@@ -3,6 +3,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import type { GitDiffScope, GitFileChangeKind, GitFileDiff, GitFileStatus, GitStatus } from "@ade/protocol"
 
 export const MAX_DIFF_BYTES = 256 * 1024
+export const MAX_STATUS_FILES = 500
 
 export interface GitNumstatEntry {
   readonly additions: number | null
@@ -247,9 +248,13 @@ export interface GitResult {
   readonly stderr: string
 }
 
+export interface GitRunOptions {
+  readonly readOnly?: boolean | undefined
+}
+
 /** Runs the `git` CLI. A non-zero exit is a result, not a failure; only a spawn failure is a GitError. */
 export class Git extends Context.Service<Git, {
-  run(cwd: string, args: ReadonlyArray<string>): Effect.Effect<GitResult, GitError>
+  run(cwd: string, args: ReadonlyArray<string>, options?: GitRunOptions): Effect.Effect<GitResult, GitError>
   /** Branch checked out in `cwd`, or undefined when HEAD is detached or `cwd` isn't a repository. */
   currentBranch(cwd: string): Effect.Effect<string | undefined>
   branchExists(cwd: string, branch: string): Effect.Effect<boolean, GitError>
@@ -264,7 +269,10 @@ export class Git extends Context.Service<Git, {
   deleteBranch(repoCwd: string, branch: string): Effect.Effect<void, GitError>
   /** Forgets worktrees whose folders no longer exist. */
   pruneWorktrees(repoCwd: string): Effect.Effect<void, GitError>
-  status(cwd: string, options?: { readonly baseBranch?: string | undefined }): Effect.Effect<GitStatus, GitError>
+  status(
+    cwd: string,
+    options?: { readonly baseBranch?: string | undefined; readonly maxFiles?: number | undefined },
+  ): Effect.Effect<GitStatus, GitError>
   diff(input: {
     readonly cwd: string
     readonly file: string
@@ -276,10 +284,21 @@ export class Git extends Context.Service<Git, {
     Effect.gen(function*() {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
 
-      const run = Effect.fn("Git.run")(function*(cwd: string, args: ReadonlyArray<string>) {
+      const run = Effect.fn("Git.run")(function*(
+        cwd: string,
+        args: ReadonlyArray<string>,
+        options?: GitRunOptions,
+      ) {
         return yield* Effect.scoped(
           Effect.gen(function*() {
-            const handle = yield* spawner.spawn(ChildProcess.make("git", [...args], { cwd }))
+            const command = options?.readOnly === true
+              ? ChildProcess.make("git", [...args], {
+                cwd,
+                env: { GIT_OPTIONAL_LOCKS: "0" },
+                extendEnv: true,
+              })
+              : ChildProcess.make("git", [...args], { cwd })
+            const handle = yield* spawner.spawn(command)
             const [stdout, stderr, exitCode] = yield* Effect.all([
               Stream.mkString(Stream.decodeText(handle.stdout)),
               Stream.mkString(Stream.decodeText(handle.stderr)),
@@ -291,13 +310,13 @@ export class Git extends Context.Service<Git, {
       })
 
       const currentBranch = (cwd: string) =>
-        run(cwd, ["symbolic-ref", "--short", "-q", "HEAD"]).pipe(
+        run(cwd, ["symbolic-ref", "--short", "-q", "HEAD"], { readOnly: true }).pipe(
           Effect.map((r) => (r.exitCode === 0 && r.stdout.trim() !== "" ? r.stdout.trim() : undefined)),
           Effect.orElseSucceed(() => undefined),
         )
 
       const branchExists = (cwd: string, branch: string) =>
-        run(cwd, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]).pipe(
+        run(cwd, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`], { readOnly: true }).pipe(
           Effect.map((r) => r.exitCode === 0),
         )
 
@@ -342,7 +361,7 @@ export class Git extends Context.Service<Git, {
           "-z",
           "--no-ext-diff",
         ]
-        const result = yield* run(cwd, args)
+        const result = yield* run(cwd, args, { readOnly: true })
         if (result.exitCode !== 0) {
           const detail = result.stderr.trim() || result.stdout.trim() || `git ${args.join(" ")}: exit code ${result.exitCode}`
           return yield* new GitError({ message: detail })
@@ -352,18 +371,23 @@ export class Git extends Context.Service<Git, {
 
       const status = Effect.fn("Git.status")(function*(
         cwd: string,
-        options?: { readonly baseBranch?: string | undefined },
+        options?: { readonly baseBranch?: string | undefined; readonly maxFiles?: number | undefined },
       ) {
         const statusArgs = ["-c", "core.quotepath=false", "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"]
-        const statusRes = yield* run(cwd, statusArgs)
+        const statusRes = yield* run(cwd, statusArgs, { readOnly: true })
         if (statusRes.exitCode !== 0) {
           const detail = statusRes.stderr.trim() || statusRes.stdout.trim() || `git status: exit code ${statusRes.exitCode}`
           return yield* new GitError({ message: detail })
         }
 
         const parsed = parsePorcelainV2Status(statusRes.stdout)
-        const hasUnstagedTracked = parsed.files.some((f) => f.unstaged !== null && f.unstaged !== "untracked")
-        const hasStaged = parsed.files.some((f) => f.staged !== null)
+        const limit = Math.max(1, options?.maxFiles ?? MAX_STATUS_FILES)
+        const totalFiles = parsed.files.length
+        const filesTruncated = totalFiles > limit
+        const visibleFiles = filesTruncated ? parsed.files.slice(0, limit) : parsed.files
+
+        const hasUnstagedTracked = visibleFiles.some((f) => f.unstaged !== null && f.unstaged !== "untracked")
+        const hasStaged = visibleFiles.some((f) => f.staged !== null)
         const baseCandidate = options?.baseBranch
         const wantBaseCount = baseCandidate !== undefined &&
           baseCandidate !== "" &&
@@ -374,7 +398,7 @@ export class Git extends Context.Service<Git, {
           hasUnstagedTracked ? numstat(cwd, false) : Effect.succeed(new Map<string, GitNumstatEntry>()),
           hasStaged ? numstat(cwd, true) : Effect.succeed(new Map<string, GitNumstatEntry>()),
           wantBaseCount
-            ? run(cwd, ["rev-list", "--count", `${baseCandidate}..HEAD`, "--"]).pipe(
+            ? run(cwd, ["rev-list", "--count", `${baseCandidate}..HEAD`, "--"], { readOnly: true }).pipe(
               Effect.map((r) => {
                 if (r.exitCode !== 0) return null
                 const count = Number.parseInt(r.stdout.trim(), 10)
@@ -384,7 +408,7 @@ export class Git extends Context.Service<Git, {
             : Effect.succeed(null),
         ], { concurrency: "unbounded" })
 
-        const files: ReadonlyArray<GitFileStatus> = parsed.files.map((file) => {
+        const files: ReadonlyArray<GitFileStatus> = visibleFiles.map((file) => {
           const stagedStat = stagedStats.get(file.path)
           const unstagedStat = unstagedStats.get(file.path)
           return {
@@ -408,6 +432,8 @@ export class Git extends Context.Service<Git, {
           baseBranch: baseAhead !== null ? baseCandidate! : null,
           commitsAheadOfBase: baseAhead ?? 0,
           files,
+          totalFiles,
+          filesTruncated,
         } satisfies GitStatus
       })
 
@@ -444,7 +470,7 @@ export class Git extends Context.Service<Git, {
             input.file,
           ]
 
-        const result = yield* run(input.cwd, args)
+        const result = yield* run(input.cwd, args, { readOnly: true })
         // `git diff --no-index` returns exit code 1 when differences exist.
         const ok = input.scope === "untracked"
           ? result.exitCode === 0 || result.exitCode === 1

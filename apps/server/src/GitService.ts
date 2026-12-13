@@ -1,4 +1,4 @@
-import { Context, Effect, FileSystem, Layer, Path } from "effect"
+import { Context, Effect, FileSystem, Layer, Path, Semaphore } from "effect"
 import {
   GitCommandFailed,
   type GitDiffScope,
@@ -11,6 +11,11 @@ import {
 } from "@ade/protocol"
 import { EventStore } from "./EventStore"
 import { Git } from "./Git"
+
+/** Maximum concurrent git status scans across worktrees. */
+export const GitConcurrencyLimit = Context.Reference<number>("ade/server/GitConcurrencyLimit", {
+  defaultValue: () => 4,
+})
 
 export type GitStatusError = WorktreeNotFound | NotAGitRepository | GitCommandFailed
 export type GitDiffError = WorktreeNotFound | NotAGitRepository | InvalidGitFilePath | GitCommandFailed
@@ -31,6 +36,9 @@ export class GitService extends Context.Service<GitService, {
       const git = yield* Git
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
+      const statusLimit = Math.max(1, yield* GitConcurrencyLimit)
+      const statusSemaphore = yield* Semaphore.make(statusLimit)
+      const diffSemaphore = yield* Semaphore.make(2)
 
       const resolveTarget = Effect.fnUntraced(function*(rawPath: string) {
         const cwd = normalizeCwd(rawPath)
@@ -66,7 +74,7 @@ export class GitService extends Context.Service<GitService, {
         return yield* git.status(target.cwd, { baseBranch }).pipe(
           Effect.mapError((err) => new GitCommandFailed({ path: target.cwd, message: err.message })),
         )
-      })
+      }, Semaphore.withPermits(statusSemaphore, 1))
 
       const isInsideRoot = (root: string, candidate: string): boolean => {
         const prefix = root.endsWith(path.sep) ? root : root + path.sep
@@ -115,7 +123,7 @@ export class GitService extends Context.Service<GitService, {
         return yield* git.diff({ cwd: target.cwd, file, scope }).pipe(
           Effect.mapError((err) => new GitCommandFailed({ path: target.cwd, message: err.message })),
         )
-      })
+      }, Semaphore.withPermits(diffSemaphore, 1))
 
       return GitService.of({ getStatus, getDiff })
     }),
