@@ -6,7 +6,14 @@ import {
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk"
 import { Context, Deferred, Effect, FiberMap, Layer, Schema, Stream } from "effect"
-import { ApprovalNotFound, ThreadNotFound, TurnInProgress, type AppEvent, type Decision } from "@ade/protocol"
+import {
+  ApprovalNotFound,
+  ThreadNotFound,
+  TurnInProgress,
+  type AppEvent,
+  type Decision,
+  type PermissionMode,
+} from "@ade/protocol"
 import { AsyncQueue } from "../AsyncQueue"
 import { EventStore } from "../EventStore"
 import type { ProviderAdapter, StartSessionInput } from "./ProviderAdapter"
@@ -118,20 +125,39 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
         /** Everything Claude-specific about the event shapes lives here. */
         const handle = Effect.fnUntraced(function*(s: Session, msg: SDKMessage) {
           const { threadId } = s
-          // Subagent traffic (parent_tool_use_id set) is skipped for now.
-          if ("parent_tool_use_id" in msg && msg.parent_tool_use_id) return
+          const parentToolUseId =
+            "parent_tool_use_id" in msg && typeof msg.parent_tool_use_id === "string"
+              ? msg.parent_tool_use_id
+              : undefined
+          const parentField = parentToolUseId !== undefined ? { parentToolUseId } : {}
 
           switch (msg.type) {
             case "system": {
               if (msg.subtype === "init") {
-                yield* emit({ _tag: "SessionReady", threadId, model: msg.model, providerSessionId: msg.session_id })
+                const pm = toPermissionMode(msg.permissionMode)
+                yield* emit({
+                  _tag: "SessionReady",
+                  threadId,
+                  model: msg.model,
+                  providerSessionId: msg.session_id,
+                  ...(pm !== undefined ? { permissionMode: pm } : {}),
+                })
               }
               return
             }
             case "stream_event": {
               const ev = msg.event
-              if (s.turnId && ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
-                yield* emit({ _tag: "MessageDelta", threadId, turnId: s.turnId, text: ev.delta.text })
+              if (!s.turnId || ev.type !== "content_block_delta") return
+              if (ev.delta.type === "text_delta") {
+                yield* emit({ _tag: "MessageDelta", threadId, turnId: s.turnId, text: ev.delta.text, ...parentField })
+              } else if (ev.delta.type === "thinking_delta") {
+                yield* emit({
+                  _tag: "ThinkingDelta",
+                  threadId,
+                  turnId: s.turnId,
+                  text: ev.delta.thinking,
+                  ...parentField,
+                })
               }
               return
             }
@@ -139,7 +165,15 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               if (!s.turnId) return
               for (const block of msg.message.content) {
                 if (block.type === "text") {
-                  yield* emit({ _tag: "MessageCompleted", threadId, turnId: s.turnId, text: block.text })
+                  yield* emit({ _tag: "MessageCompleted", threadId, turnId: s.turnId, text: block.text, ...parentField })
+                } else if (block.type === "thinking") {
+                  yield* emit({
+                    _tag: "ThinkingCompleted",
+                    threadId,
+                    turnId: s.turnId,
+                    text: block.thinking,
+                    ...parentField,
+                  })
                 } else if (block.type === "tool_use") {
                   yield* emit({
                     _tag: "ToolStarted",
@@ -148,6 +182,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                     toolUseId: block.id,
                     name: block.name,
                     input: block.input,
+                    ...parentField,
                   })
                 }
               }
@@ -165,6 +200,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                   toolUseId: block.tool_use_id,
                   isError: block.is_error ?? false,
                   output: toolResultText(block.content),
+                  ...parentField,
                 })
               }
               return
@@ -224,7 +260,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
         yield* Effect.addFinalizer(() => Effect.sync(() => sessions.forEach(close)))
 
         const startSession = Effect.fn("ClaudeAdapter.startSession")(function*(
-          { threadId, cwd, model, resumeSessionId, onUnexpectedExit }: StartSessionInput,
+          { threadId, cwd, model, permissionMode, resumeSessionId, onUnexpectedExit }: StartSessionInput,
         ) {
           const s: Session = {
             threadId,
@@ -240,9 +276,12 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             options: {
               cwd,
               ...(model ? { model } : {}),
+              ...(permissionMode ? { permissionMode } : {}),
+              allowDangerouslySkipPermissions: true,
               // Claude rejects setting both `resume` and `sessionId` (without `forkSession`).
               ...(resumeSessionId ? { resume: resumeSessionId } : { sessionId: threadId }),
               includePartialMessages: true,
+              forwardSubagentText: true,
               canUseTool: (toolName, toolInput, { signal, decisionReason }) =>
                 runPromise(requestApproval(s, toolName, toolInput, signal, decisionReason)) as Promise<
                   PermissionResult
@@ -292,6 +331,20 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           sessions.delete(threadId)
         })
 
+        const setPermissionMode = Effect.fn("ClaudeAdapter.setPermissionMode")(function*(
+          threadId: string,
+          permissionMode: PermissionMode,
+        ) {
+          const s = yield* get(threadId)
+          yield* Effect.tryPromise(() => s.query.setPermissionMode(permissionMode)).pipe(
+            Effect.matchEffect({
+              onSuccess: () => emit({ _tag: "PermissionModeChanged", threadId, permissionMode }),
+              onFailure: (cause) =>
+                emit({ _tag: "ProviderError", threadId, message: `Failed to set permission mode: ${String(cause)}` }),
+            }),
+          )
+        })
+
         return ClaudeAdapter.of({
           kind: "claude",
           startSession,
@@ -299,11 +352,26 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           interrupt,
           respondToApproval,
           stopSession,
+          setPermissionMode,
         })
       }),
     )
 
   static readonly layer = ClaudeAdapter.layerWith(sdkQuery)
+}
+
+function toPermissionMode(mode: unknown): PermissionMode | undefined {
+  switch (mode) {
+    case "default":
+    case "acceptEdits":
+    case "bypassPermissions":
+    case "plan":
+    case "dontAsk":
+    case "auto":
+      return mode
+    default:
+      return undefined
+  }
 }
 
 function toolResultText(content: unknown): string {

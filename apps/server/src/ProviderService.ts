@@ -4,6 +4,7 @@ import {
   ThreadAlreadyActive,
   ThreadNotFound,
   type Decision,
+  type PermissionMode,
   type ProviderKind,
 } from "@ade/protocol"
 import { EventStore } from "./EventStore"
@@ -16,12 +17,14 @@ export class ProviderService extends Context.Service<ProviderService, {
     readonly provider: ProviderKind
     readonly cwd: string
     readonly model?: string | undefined
+    readonly permissionMode?: PermissionMode | undefined
   }): Effect.Effect<{ threadId: string }, ProviderUnavailable>
   sendTurn: ProviderAdapter["sendTurn"]
   interrupt: ProviderAdapter["interrupt"]
   respondToApproval: ProviderAdapter["respondToApproval"]
   stopThread: ProviderAdapter["stopSession"]
   resumeThread(threadId: string): Effect.Effect<void, ThreadNotFound | ThreadAlreadyActive | ProviderUnavailable>
+  setPermissionMode: ProviderAdapter["setPermissionMode"]
 }>()("ade/server/ProviderService") {
   static readonly layer = Layer.effect(
     ProviderService,
@@ -62,6 +65,7 @@ export class ProviderService extends Context.Service<ProviderService, {
         readonly provider: ProviderKind
         readonly cwd: string
         readonly model?: string | undefined
+        readonly permissionMode?: PermissionMode | undefined
       }) {
         const adapter = adapters.get(input.provider)
         if (!adapter) return yield* new ProviderUnavailable({ provider: input.provider })
@@ -73,11 +77,13 @@ export class ProviderService extends Context.Service<ProviderService, {
           provider: input.provider,
           cwd: input.cwd,
           ...(input.model !== undefined ? { model: input.model } : {}),
+          ...(input.permissionMode !== undefined ? { permissionMode: input.permissionMode } : {}),
         })
         yield* adapter.startSession({
           threadId,
           cwd: input.cwd,
           model: input.model,
+          permissionMode: input.permissionMode,
           onUnexpectedExit: () => handleUnexpectedExit(threadId),
         })
         return { threadId }
@@ -102,6 +108,7 @@ export class ProviderService extends Context.Service<ProviderService, {
           threadId,
           cwd: record.cwd,
           model: record.model,
+          permissionMode: record.permissionMode,
           resumeSessionId: record.providerSessionId,
           onUnexpectedExit: () => handleUnexpectedExit(threadId),
         })
@@ -120,6 +127,8 @@ export class ProviderService extends Context.Service<ProviderService, {
           Effect.flatMap(adapterFor(threadId), (a) => a.respondToApproval(threadId, requestId, decision, message)),
         stopThread,
         resumeThread,
+        setPermissionMode: (threadId, permissionMode) =>
+          Effect.flatMap(adapterFor(threadId), (a) => a.setPermissionMode(threadId, permissionMode)),
       })
     }),
   )

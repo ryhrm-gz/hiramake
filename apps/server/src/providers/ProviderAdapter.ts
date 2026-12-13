@@ -1,10 +1,11 @@
 import type { Effect } from "effect"
-import type { ApprovalNotFound, Decision, ProviderKind, ThreadNotFound, TurnInProgress } from "@ade/protocol"
+import type { ApprovalNotFound, Decision, PermissionMode, ProviderKind, ThreadNotFound, TurnInProgress } from "@ade/protocol"
 
 export interface StartSessionInput {
   readonly threadId: string
   readonly cwd: string
   readonly model?: string | undefined
+  readonly permissionMode?: PermissionMode | undefined
   readonly resumeSessionId?: string | undefined
   readonly onUnexpectedExit?: (() => Effect.Effect<void>) | undefined
 }
@@ -26,4 +27,5 @@ export interface ProviderAdapter {
     message?: string,
   ): Effect.Effect<void, ThreadNotFound | ApprovalNotFound>
   stopSession(threadId: string): Effect.Effect<void, ThreadNotFound>
+  setPermissionMode(threadId: string, permissionMode: PermissionMode): Effect.Effect<void, ThreadNotFound>
 }

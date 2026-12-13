@@ -1,18 +1,20 @@
 import { Database } from "bun:sqlite"
 import { Context, DateTime, Effect, Layer, PubSub, Schema, Semaphore, Stream } from "effect"
-import { AppEvent, type ProviderKind, type StoredEvent } from "@ade/protocol"
+import { AppEvent, type PermissionMode, type ProviderKind, type StoredEvent } from "@ade/protocol"
 
 export interface ThreadRecord {
   readonly threadId: string
   readonly provider: ProviderKind
   readonly cwd: string
   readonly model: string | undefined
+  readonly permissionMode: PermissionMode | undefined
   readonly providerSessionId: string | undefined
   readonly activeTurnId: string | undefined
   readonly stopped: boolean
 }
 
-const lifecycleTypes = "('ThreadStarted', 'SessionReady', 'TurnStarted', 'TurnCompleted', 'ThreadResumed', 'ThreadStopped')"
+const lifecycleTypes =
+  "('ThreadStarted', 'SessionReady', 'TurnStarted', 'TurnCompleted', 'ThreadResumed', 'ThreadStopped', 'PermissionModeChanged')"
 
 /**
  * Append-only event log in SQLite + a PubSub for live subscribers.
@@ -119,6 +121,7 @@ function foldThreadRecords(
           provider: event.provider,
           cwd: event.cwd,
           model: event.model,
+          permissionMode: event.permissionMode,
           providerSessionId: undefined,
           activeTurnId: undefined,
           stopped: false,
@@ -131,6 +134,7 @@ function foldThreadRecords(
             ...prev,
             providerSessionId: event.providerSessionId,
             model: event.model,
+            permissionMode: event.permissionMode ?? prev.permissionMode,
           })
         }
         break
@@ -160,6 +164,13 @@ function foldThreadRecords(
         const prev = records.get(event.threadId)
         if (prev) {
           records.set(event.threadId, { ...prev, stopped: true, activeTurnId: undefined })
+        }
+        break
+      }
+      case "PermissionModeChanged": {
+        const prev = records.get(event.threadId)
+        if (prev) {
+          records.set(event.threadId, { ...prev, permissionMode: event.permissionMode })
         }
         break
       }
