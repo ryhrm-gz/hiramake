@@ -17,6 +17,22 @@ export type ProviderKind = typeof ProviderKind.Type
 export const Decision = Schema.Literals(["allow", "deny"])
 export type Decision = typeof Decision.Type
 
+export const ApprovalOptionKind = Schema.Literals([
+  "allow_once",
+  "allow_always",
+  "reject_once",
+  "reject_always",
+])
+export type ApprovalOptionKind = typeof ApprovalOptionKind.Type
+
+export const ApprovalOption = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  kind: ApprovalOptionKind,
+  description: Schema.optional(Schema.String),
+})
+export type ApprovalOption = typeof ApprovalOption.Type
+
 export const PermissionMode = Schema.Literals([
   "default",
   "acceptEdits",
@@ -111,11 +127,13 @@ export const ApprovalRequested = Schema.TaggedStruct("ApprovalRequested", {
   toolName: Schema.String,
   input: Schema.Unknown,
   reason: Schema.optional(Schema.String),
+  options: Schema.optional(Schema.Array(ApprovalOption)),
 })
 export const ApprovalResolved = Schema.TaggedStruct("ApprovalResolved", {
   threadId: Schema.String,
   requestId: Schema.String,
   decision: Decision,
+  optionId: Schema.optional(Schema.String),
 })
 export const TurnCompleted = Schema.TaggedStruct("TurnCompleted", {
   threadId: Schema.String,
@@ -420,7 +438,12 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
   }),
   HttpApiEndpoint.post("respondToApproval", "/threads/:threadId/approvals/:requestId", {
     params: { threadId: Schema.String, requestId: Schema.String },
-    payload: Schema.Struct({ decision: Decision, message: Schema.optional(Schema.String) }),
+    payload: Schema.Struct({
+      decision: Decision,
+      message: Schema.optional(Schema.String),
+      optionId: Schema.optional(Schema.String),
+      answers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+    }),
     success: HttpApiSchema.NoContent,
     error: [ThreadNotFound, ApprovalNotFound],
   }),
