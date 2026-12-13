@@ -6,6 +6,7 @@ import { Api, StoredEvent } from "@ade/protocol"
 import { EventStore } from "./EventStore"
 import { ProjectService } from "./ProjectService"
 import { ProviderService } from "./ProviderService"
+import { WorktreeService } from "./WorktreeService"
 
 /** Commands: every endpoint of the shared HttpApi, mapped onto ProviderService. */
 const ThreadsHandlers = HttpApiBuilder.group(
@@ -33,9 +34,23 @@ const ProjectsHandlers = HttpApiBuilder.group(
   "projects",
   Effect.fn(function*(handlers) {
     const projects = yield* ProjectService
+    const worktrees = yield* WorktreeService
     return handlers.handleAll({
       addProject: ({ payload }) => projects.addProject(payload.cwd),
       removeProject: ({ query }) => projects.removeProject(query.cwd),
+      createWorktree: ({ payload }) => worktrees.createWorktree(payload.projectCwd),
+      removeWorktree: ({ query }) => worktrees.removeWorktree(query.path),
+    })
+  }),
+)
+
+const SettingsHandlers = HttpApiBuilder.group(
+  Api,
+  "settings",
+  Effect.fn(function*(handlers) {
+    const worktrees = yield* WorktreeService
+    return handlers.handleAll({
+      updateSettings: ({ payload }) => worktrees.updateSettings(payload),
     })
   }),
 )
@@ -87,7 +102,7 @@ const EventsRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
 
 export const HttpLive = Layer.mergeAll(
   HttpApiBuilder.layer(Api, { openapiPath: "/openapi.json" }).pipe(
-    Layer.provide(Layer.mergeAll(ThreadsHandlers, ProjectsHandlers)),
+    Layer.provide(Layer.mergeAll(ThreadsHandlers, ProjectsHandlers, SettingsHandlers)),
   ),
   EventsRoute,
 )

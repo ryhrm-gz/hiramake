@@ -1,16 +1,20 @@
-import { Context, Effect, Layer, Semaphore } from "effect"
-import { InvalidProjectPath, normalizeCwd, ProjectNotFound } from "@ade/protocol"
+import { Context, Effect, FileSystem, Layer, Path, Semaphore } from "effect"
+import { InvalidProjectPath, normalizeCwd, NotAGitRepository, ProjectNotFound } from "@ade/protocol"
 import { EventStore } from "./EventStore"
+import { Git } from "./Git"
 
-/** Manages persisted workspace project folders in the shared event log. */
+/** Manages persisted workspace project folders in the shared event log. A project is a git repository root. */
 export class ProjectService extends Context.Service<ProjectService, {
-  addProject(cwd: string): Effect.Effect<{ cwd: string; seq: number }, InvalidProjectPath>
+  addProject(cwd: string): Effect.Effect<{ cwd: string; seq: number }, InvalidProjectPath | NotAGitRepository>
   removeProject(cwd: string): Effect.Effect<void, ProjectNotFound | InvalidProjectPath>
 }>()("ade/server/ProjectService") {
   static readonly layer = Layer.effect(
     ProjectService,
     Effect.gen(function*() {
       const store = yield* EventStore
+      const git = yield* Git
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
       const lock = yield* Semaphore.make(1)
 
       const addProject = Effect.fn("ProjectService.addProject")(function*(rawCwd: string) {
@@ -22,7 +26,17 @@ export class ProjectService extends Context.Service<ProjectService, {
         if (existing) {
           return { cwd: existing.cwd, seq: existing.addedSeq }
         }
-        const stored = yield* store.append({ _tag: "ProjectAdded", cwd })
+        // `.git` is a directory in a normal clone and a file in a worktree or submodule.
+        const isRepository = yield* fs.exists(path.join(cwd, ".git")).pipe(Effect.orElseSucceed(() => false))
+        if (!isRepository) {
+          return yield* new NotAGitRepository({ cwd })
+        }
+        const branch = yield* git.currentBranch(cwd)
+        const stored = yield* store.append({
+          _tag: "ProjectAdded",
+          cwd,
+          ...(branch !== undefined ? { branch } : {}),
+        })
         return { cwd, seq: stored.seq }
       }, Semaphore.withPermits(lock, 1))
 

@@ -1,6 +1,15 @@
 import { Database } from "bun:sqlite"
 import { Context, DateTime, Effect, Layer, PubSub, Schema, Semaphore, Stream } from "effect"
-import { AppEvent, normalizeCwd, type PermissionMode, type ProviderKind, type StoredEvent } from "@ade/protocol"
+import {
+  AppEvent,
+  applySettingsUpdate,
+  defaultSettings,
+  normalizeCwd,
+  type PermissionMode,
+  type ProviderKind,
+  type Settings,
+  type StoredEvent,
+} from "@ade/protocol"
 
 export interface ThreadRecord {
   readonly threadId: string
@@ -13,6 +22,13 @@ export interface ThreadRecord {
   readonly stopped: boolean
 }
 
+export interface WorktreeRecord {
+  readonly path: string
+  readonly projectCwd: string
+  readonly branch: string
+  readonly removed: boolean
+}
+
 export interface ProjectRecord {
   readonly cwd: string
   readonly addedSeq: number
@@ -20,8 +36,8 @@ export interface ProjectRecord {
 }
 
 const lifecycleTypes =
-  "('ThreadStarted', 'SessionReady', 'TurnStarted', 'TurnCompleted', 'ThreadResumed', 'ThreadStopped', 'PermissionModeChanged')"
-const projectLifecycleTypes = "('ProjectAdded', 'ProjectRemoved', 'ThreadStarted')"
+  "('ThreadStarted', 'SessionReady', 'TurnStarted', 'TurnCompleted', 'ThreadResumed', 'ThreadStopped', 'PermissionModeChanged', 'ThreadDeleted')"
+const projectLifecycleTypes = "('ProjectAdded', 'ProjectRemoved', 'ThreadStarted', 'WorktreeCreated')"
 
 /**
  * Append-only event log in SQLite + a PubSub for live subscribers.
@@ -36,7 +52,15 @@ export class EventStore extends Context.Service<EventStore, {
   readonly live: Stream.Stream<StoredEvent>
   threadRecord(threadId: string): Effect.Effect<ThreadRecord | undefined>
   openThreads(): Effect.Effect<ReadonlyArray<ThreadRecord>>
+  /** Every thread that hasn't been deleted, stopped ones included. */
+  threadRecords(): Effect.Effect<ReadonlyArray<ThreadRecord>>
   projects(): Effect.Effect<ReadonlyArray<ProjectRecord>>
+  /** Every worktree ever created, removed ones included. */
+  worktrees(): Effect.Effect<ReadonlyArray<WorktreeRecord>>
+  /** Current settings; `worktreeRoot: null` means the server default. */
+  settings(): Effect.Effect<Settings>
+  /** Drops a deleted thread's events, keeping its ThreadDeleted so clients replaying the log still drop it. */
+  purgeThread(threadId: string): Effect.Effect<void>
 }>()("ade/server/EventStore") {
   static readonly layer = (filename: string) =>
     Layer.effect(
@@ -67,6 +91,15 @@ export class EventStore extends Context.Service<EventStore, {
         )
         const selectAllProjects = db.query<Row, []>(
           `SELECT seq, at, payload FROM events WHERE type IN ${projectLifecycleTypes} ORDER BY seq`,
+        )
+        const selectSettings = db.query<Row, []>(
+          "SELECT seq, at, payload FROM events WHERE type = 'SettingsUpdated' ORDER BY seq",
+        )
+        const selectWorktrees = db.query<Row, []>(
+          "SELECT seq, at, payload FROM events WHERE type IN ('WorktreeCreated', 'WorktreeRemoved') ORDER BY seq",
+        )
+        const deleteThreadEvents = db.query<unknown, [string]>(
+          "DELETE FROM events WHERE thread_id = ? AND type != 'ThreadDeleted'",
         )
         const encode = Schema.encodeSync(AppEvent)
         const decode = Schema.decodeUnknownSync(AppEvent)
@@ -110,15 +143,55 @@ export class EventStore extends Context.Service<EventStore, {
         const threadRecord = (threadId: string) =>
           Effect.sync(() => foldThreadRecords(selectThreadLifecycle.all(threadId), decode).get(threadId))
 
-        const openThreads = () =>
-          Effect.sync(() =>
-            Array.from(foldThreadRecords(selectAllLifecycle.all(), decode).values()).filter((r) => !r.stopped)
-          )
+        const threadRecords = () =>
+          Effect.sync(() => Array.from(foldThreadRecords(selectAllLifecycle.all(), decode).values()))
+
+        const openThreads = () => Effect.map(threadRecords(), (records) => records.filter((r) => !r.stopped))
 
         const projects = () =>
           Effect.sync(() => Array.from(foldProjectRecords(selectAllProjects.all(), decode).values()))
 
-        return EventStore.of({ append, since, stream, live, threadRecord, openThreads, projects })
+        const settings = () =>
+          Effect.sync(() =>
+            selectSettings.all().reduce((current, row) => {
+              const event = decode(JSON.parse(row.payload))
+              return event._tag === "SettingsUpdated" ? applySettingsUpdate(current, event) : current
+            }, defaultSettings)
+          )
+
+        const worktrees = () =>
+          Effect.sync(() => {
+            const records = new Map<string, WorktreeRecord>()
+            for (const row of selectWorktrees.all()) {
+              const event = decode(JSON.parse(row.payload))
+              if (event._tag === "WorktreeCreated") {
+                const path = normalizeCwd(event.path)
+                records.set(path, { path, projectCwd: normalizeCwd(event.projectCwd), branch: event.branch, removed: false })
+              } else if (event._tag === "WorktreeRemoved") {
+                const prev = records.get(normalizeCwd(event.path))
+                if (prev) records.set(prev.path, { ...prev, removed: true })
+              }
+            }
+            return Array.from(records.values())
+          })
+
+        // Under the append lock, so a concurrent stream never reads half of a purge.
+        const purgeThread = (threadId: string) =>
+          Effect.sync(() => void deleteThreadEvents.run(threadId)).pipe(Semaphore.withPermits(lock, 1))
+
+        return EventStore.of({
+          append,
+          since,
+          stream,
+          live,
+          threadRecord,
+          openThreads,
+          threadRecords,
+          projects,
+          worktrees,
+          settings,
+          purgeThread,
+        })
       }),
     )
 }
@@ -196,6 +269,10 @@ function foldThreadRecords(
         }
         break
       }
+      case "ThreadDeleted": {
+        records.delete(event.threadId)
+        break
+      }
     }
   }
   return records
@@ -206,6 +283,8 @@ function foldProjectRecords(
   decode: (u: unknown) => AppEvent,
 ): Map<string, ProjectRecord> {
   const projects = new Map<string, ProjectRecord>()
+  // A thread started in a worktree belongs to that worktree's project, not to a project of its own.
+  const worktreePaths = new Set<string>()
   for (const row of rows) {
     const event = decode(JSON.parse(row.payload))
     switch (event._tag) {
@@ -220,9 +299,13 @@ function foldProjectRecords(
         projects.delete(normalizeCwd(event.cwd))
         break
       }
+      case "WorktreeCreated": {
+        worktreePaths.add(normalizeCwd(event.path))
+        break
+      }
       case "ThreadStarted": {
         const cwd = normalizeCwd(event.cwd)
-        if (cwd !== "" && !projects.has(cwd)) {
+        if (cwd !== "" && !projects.has(cwd) && !worktreePaths.has(cwd)) {
           projects.set(cwd, { cwd, addedSeq: row.seq, addedAt: row.at })
         }
         break

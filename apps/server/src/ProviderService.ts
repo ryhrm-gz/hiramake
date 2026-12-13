@@ -3,6 +3,7 @@ import {
   normalizeCwd,
   ProviderUnavailable,
   ThreadAlreadyActive,
+  ThreadArchived,
   ThreadNotFound,
   type Decision,
   type PermissionMode,
@@ -37,12 +38,18 @@ export class ProviderService extends Context.Service<ProviderService, {
   sendTurn(
     threadId: string,
     text: string,
-  ): Effect.Effect<{ turnId: string }, ThreadNotFound | TurnInProgress | ProviderUnavailable>
+  ): Effect.Effect<{ turnId: string }, ThreadNotFound | TurnInProgress | ProviderUnavailable | ThreadArchived>
   interrupt: ProviderAdapter["interrupt"]
   respondToApproval: ProviderAdapter["respondToApproval"]
   stopThread: ProviderAdapter["stopSession"]
-  resumeThread(threadId: string): Effect.Effect<void, ThreadNotFound | ThreadAlreadyActive | ProviderUnavailable>
+  resumeThread(
+    threadId: string,
+  ): Effect.Effect<void, ThreadNotFound | ThreadAlreadyActive | ProviderUnavailable | ThreadArchived>
   setPermissionMode: ProviderAdapter["setPermissionMode"]
+  /** Stops the thread's agent session if one is running; a stopped thread is left as is. */
+  stopIfActive(threadId: string): Effect.Effect<void>
+  /** Stops the thread if needed, records ThreadDeleted and drops its events. */
+  deleteThread(threadId: string): Effect.Effect<void>
 }>()("ade/server/ProviderService") {
   static readonly layer = Layer.effect(
     ProviderService,
@@ -139,6 +146,10 @@ export class ProviderService extends Context.Service<ProviderService, {
       const resumeSession = Effect.fnUntraced(function*(threadId: string) {
         const record = yield* store.threadRecord(threadId)
         if (!record) return yield* new ThreadNotFound({ threadId })
+        const cwd = normalizeCwd(record.cwd)
+        if ((yield* store.worktrees()).some((wt) => wt.removed && wt.path === cwd)) {
+          return yield* new ThreadArchived({ threadId })
+        }
         const adapter = adapters.get(record.provider)
         if (!adapter) return yield* new ProviderUnavailable({ provider: record.provider })
         threads.set(threadId, adapter)
@@ -216,6 +227,23 @@ export class ProviderService extends Context.Service<ProviderService, {
         yield* resumeSession(threadId)
       })
 
+      const stopIfActive = Effect.fn("ProviderService.stopIfActive")(function*(threadId: string) {
+        if (threads.has(threadId)) {
+          yield* stopSession(threadId).pipe(Effect.ignore, withThreadLock(threadId))
+        }
+        yield* FiberMap.remove(idleStops, threadId)
+      })
+
+      const deleteThread = Effect.fn("ProviderService.deleteThread")(function*(threadId: string) {
+        yield* stopIfActive(threadId)
+        yield* Effect.gen(function*() {
+          if (!(yield* store.threadRecord(threadId))) return
+          yield* store.append({ _tag: "ThreadDeleted", threadId })
+          yield* store.purgeThread(threadId)
+        }).pipe(withThreadLock(threadId))
+        locks.delete(threadId)
+      })
+
       // On shutdown, stop every thread so the log ends with ThreadStopped.
       yield* Effect.addFinalizer(() =>
         Effect.forEach([...threads.keys()], (id) => Effect.ignore(withThreadLock(id)(stopSession(id))), {
@@ -233,6 +261,8 @@ export class ProviderService extends Context.Service<ProviderService, {
         resumeThread: (threadId) => withThreadLock(threadId)(resumeThread(threadId)),
         setPermissionMode: (threadId, permissionMode) =>
           withThreadLock(threadId)(setPermissionMode(threadId, permissionMode)),
+        stopIfActive,
+        deleteThread,
       })
     }),
   )
