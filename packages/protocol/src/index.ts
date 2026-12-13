@@ -245,6 +245,8 @@ export const GitStatus = Schema.Struct({
   baseBranch: Schema.NullOr(Schema.String),
   commitsAheadOfBase: Schema.Int,
   files: Schema.Array(GitFileStatus),
+  totalFiles: Schema.Int,
+  filesTruncated: Schema.Boolean,
 })
 export type GitStatus = typeof GitStatus.Type
 
