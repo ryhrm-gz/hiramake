@@ -18,6 +18,7 @@ import { AcpError } from "../src/providers/AcpClient"
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
 import { BranchNameGenerator, WorktreeService } from "../src/WorktreeService"
+import { TerminalService } from "../src/TerminalService"
 
 const unusedQuery = (() => {
   throw new Error("Claude query unused in git tests")
@@ -51,6 +52,7 @@ const makeTestLive = (
           options.branchNames === undefined ? Layer.empty : Layer.succeed(BranchNameGenerator, options.branchNames),
         ),
         Layer.provideMerge(ProviderService.layer),
+        Layer.provideMerge(TerminalService.layer),
         Layer.provideMerge(ClaudeAdapter.layerWith(unusedQuery)),
         Layer.provideMerge(unusedAntigravityLayer),
         Layer.provideMerge(EventStore.layer(":memory:")),

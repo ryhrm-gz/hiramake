@@ -18,6 +18,7 @@ import { AcpError, type AcpTransport, type AcpTransportFactory } from "../src/pr
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
 import { WorktreeService } from "../src/WorktreeService"
+import { TerminalService } from "../src/TerminalService"
 
 interface FakeAcpHooks {
   readonly onSessionNew?: (callIndex: number, params: unknown) => void | Promise<void>
@@ -343,6 +344,7 @@ const makeTestLive = (factory: AcpTransportFactory) =>
         GitService.layer,
       ).pipe(
         Layer.provideMerge(ProviderService.layer),
+        Layer.provideMerge(TerminalService.layer),
         Layer.provideMerge(ClaudeAdapter.layerWith(makeFakeClaudeQuery())),
         Layer.provideMerge(AntigravityAdapter.layerWith(factory)),
         Layer.provideMerge(EventStore.layer(":memory:")),

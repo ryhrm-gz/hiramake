@@ -19,6 +19,7 @@ import { AcpError } from "../src/providers/AcpClient"
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
 import { BranchNameGenerator, projectMarkerFile, WorktreeService } from "../src/WorktreeService"
+import { TerminalService } from "../src/TerminalService"
 
 interface QuerySpyCall {
   readonly cwd?: string | undefined
@@ -183,6 +184,7 @@ const makeTestLive = (
             ),
           ),
         ),
+        Layer.provideMerge(TerminalService.layer),
         Layer.provideMerge(ClaudeAdapter.layerWith(queryFn)),
         Layer.provideMerge(unusedAntigravityLayer),
         Layer.provideMerge(EventStore.layer(dbPath)),
