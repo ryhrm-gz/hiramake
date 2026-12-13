@@ -5,6 +5,8 @@ export interface StartSessionInput {
   readonly threadId: string
   readonly cwd: string
   readonly model?: string | undefined
+  readonly resumeSessionId?: string | undefined
+  readonly onUnexpectedExit?: (() => Effect.Effect<void>) | undefined
 }
 
 /**

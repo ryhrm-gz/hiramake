@@ -1,6 +1,18 @@
 import { Database } from "bun:sqlite"
 import { Context, DateTime, Effect, Layer, PubSub, Schema, Semaphore, Stream } from "effect"
-import { AppEvent, type StoredEvent } from "@ade/protocol"
+import { AppEvent, type ProviderKind, type StoredEvent } from "@ade/protocol"
+
+export interface ThreadRecord {
+  readonly threadId: string
+  readonly provider: ProviderKind
+  readonly cwd: string
+  readonly model: string | undefined
+  readonly providerSessionId: string | undefined
+  readonly activeTurnId: string | undefined
+  readonly stopped: boolean
+}
+
+const lifecycleTypes = "('ThreadStarted', 'SessionReady', 'TurnStarted', 'TurnCompleted', 'ThreadResumed', 'ThreadStopped')"
 
 /**
  * Append-only event log in SQLite + a PubSub for live subscribers.
@@ -11,6 +23,8 @@ export class EventStore extends Context.Service<EventStore, {
   since(afterSeq: number, threadId?: string): Effect.Effect<ReadonlyArray<StoredEvent>>
   /** Backlog after `afterSeq`, then live events, with no gap and no duplicates. */
   stream(afterSeq: number, threadId?: string): Stream.Stream<StoredEvent>
+  threadRecord(threadId: string): Effect.Effect<ThreadRecord | undefined>
+  openThreads(): Effect.Effect<ReadonlyArray<ThreadRecord>>
 }>()("ade/server/EventStore") {
   static readonly layer = (filename: string) =>
     Layer.effect(
@@ -32,6 +46,12 @@ export class EventStore extends Context.Service<EventStore, {
         )
         const selectThread = db.query<Row, [number, string]>(
           "SELECT seq, at, payload FROM events WHERE seq > ? AND thread_id = ? ORDER BY seq",
+        )
+        const selectThreadLifecycle = db.query<Row, [string]>(
+          `SELECT seq, at, payload FROM events WHERE thread_id = ? AND type IN ${lifecycleTypes} ORDER BY seq`,
+        )
+        const selectAllLifecycle = db.query<Row, []>(
+          `SELECT seq, at, payload FROM events WHERE type IN ${lifecycleTypes} ORDER BY seq`,
         )
         const encode = Schema.encodeSync(AppEvent)
         const decode = Schema.decodeUnknownSync(AppEvent)
@@ -66,7 +86,15 @@ export class EventStore extends Context.Service<EventStore, {
             }),
           )
 
-        return EventStore.of({ append, since, stream })
+        const threadRecord = (threadId: string) =>
+          Effect.sync(() => foldThreadRecords(selectThreadLifecycle.all(threadId), decode).get(threadId))
+
+        const openThreads = () =>
+          Effect.sync(() =>
+            Array.from(foldThreadRecords(selectAllLifecycle.all(), decode).values()).filter((r) => !r.stopped)
+          )
+
+        return EventStore.of({ append, since, stream, threadRecord, openThreads })
       }),
     )
 }
@@ -75,6 +103,69 @@ interface Row {
   seq: number
   at: string
   payload: string
+}
+
+function foldThreadRecords(
+  rows: ReadonlyArray<Row>,
+  decode: (u: unknown) => AppEvent,
+): Map<string, ThreadRecord> {
+  const records = new Map<string, ThreadRecord>()
+  for (const row of rows) {
+    const event = decode(JSON.parse(row.payload))
+    switch (event._tag) {
+      case "ThreadStarted":
+        records.set(event.threadId, {
+          threadId: event.threadId,
+          provider: event.provider,
+          cwd: event.cwd,
+          model: event.model,
+          providerSessionId: undefined,
+          activeTurnId: undefined,
+          stopped: false,
+        })
+        break
+      case "SessionReady": {
+        const prev = records.get(event.threadId)
+        if (prev) {
+          records.set(event.threadId, {
+            ...prev,
+            providerSessionId: event.providerSessionId,
+            model: event.model,
+          })
+        }
+        break
+      }
+      case "TurnStarted": {
+        const prev = records.get(event.threadId)
+        if (prev) {
+          records.set(event.threadId, { ...prev, activeTurnId: event.turnId })
+        }
+        break
+      }
+      case "TurnCompleted": {
+        const prev = records.get(event.threadId)
+        if (prev) {
+          records.set(event.threadId, { ...prev, activeTurnId: undefined })
+        }
+        break
+      }
+      case "ThreadResumed": {
+        const prev = records.get(event.threadId)
+        if (prev) {
+          records.set(event.threadId, { ...prev, stopped: false, activeTurnId: undefined })
+        }
+        break
+      }
+      case "ThreadStopped": {
+        const prev = records.get(event.threadId)
+        if (prev) {
+          records.set(event.threadId, { ...prev, stopped: true, activeTurnId: undefined })
+        }
+        break
+      }
+    }
+  }
+  return records
 }
 
 function open(filename: string): Database {

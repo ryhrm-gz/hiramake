@@ -19,6 +19,7 @@ const ThreadsHandlers = HttpApiBuilder.group(
       respondToApproval: ({ params, payload }) =>
         threads.respondToApproval(params.threadId, params.requestId, payload.decision, payload.message),
       stopThread: ({ params }) => threads.stopThread(params.threadId),
+      resumeThread: ({ params }) => threads.resumeThread(params.threadId),
       health: () => Effect.void,
     })
   }),

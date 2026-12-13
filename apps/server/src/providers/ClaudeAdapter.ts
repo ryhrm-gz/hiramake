@@ -185,17 +185,30 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           }
         })
 
-        const consume = (s: Session) =>
+        const consume = (s: Session, onUnexpectedExit: (() => Effect.Effect<void>) | undefined) =>
           Stream.fromAsyncIterable(s.query, (e) => new ClaudeStreamError({ message: String(e) })).pipe(
             Stream.runForEach((msg) => handle(s, msg)),
-            Effect.catch((err) =>
-              s.closed
-                ? Effect.void
-                : Effect.andThen(
-                  emit({ _tag: "ProviderError", threadId: s.threadId, message: err.message }),
-                  finishTurn(s, "error", { error: err.message }),
-                )
-            ),
+            Effect.matchEffect({
+              onSuccess: () =>
+                s.closed
+                  ? Effect.void
+                  : Effect.gen(function*() {
+                    yield* finishTurn(s, "error", { error: "Session exited unexpectedly" })
+                    close(s)
+                    sessions.delete(s.threadId)
+                    if (onUnexpectedExit) yield* onUnexpectedExit()
+                  }),
+              onFailure: (err) =>
+                s.closed
+                  ? Effect.void
+                  : Effect.gen(function*() {
+                    yield* emit({ _tag: "ProviderError", threadId: s.threadId, message: err.message })
+                    yield* finishTurn(s, "error", { error: err.message })
+                    close(s)
+                    sessions.delete(s.threadId)
+                    if (onUnexpectedExit) yield* onUnexpectedExit()
+                  }),
+            }),
           )
 
         // -------------------------------------------------------------------
@@ -211,7 +224,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
         yield* Effect.addFinalizer(() => Effect.sync(() => sessions.forEach(close)))
 
         const startSession = Effect.fn("ClaudeAdapter.startSession")(function*(
-          { threadId, cwd, model }: StartSessionInput,
+          { threadId, cwd, model, resumeSessionId, onUnexpectedExit }: StartSessionInput,
         ) {
           const s: Session = {
             threadId,
@@ -227,8 +240,8 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             options: {
               cwd,
               ...(model ? { model } : {}),
-              // Claude's session id = our thread id, so resume is a 1:1 lookup.
-              sessionId: threadId,
+              // Claude rejects setting both `resume` and `sessionId` (without `forkSession`).
+              ...(resumeSessionId ? { resume: resumeSessionId } : { sessionId: threadId }),
               includePartialMessages: true,
               canUseTool: (toolName, toolInput, { signal, decisionReason }) =>
                 runPromise(requestApproval(s, toolName, toolInput, signal, decisionReason)) as Promise<
@@ -237,7 +250,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             },
           })
           sessions.set(threadId, s)
-          yield* FiberMap.run(fibers, threadId)(consume(s))
+          yield* FiberMap.run(fibers, threadId)(consume(s, onUnexpectedExit))
         })
 
         const sendTurn = Effect.fn("ClaudeAdapter.sendTurn")(function*(threadId: string, text: string) {

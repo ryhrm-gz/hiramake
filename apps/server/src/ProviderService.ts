@@ -1,5 +1,11 @@
 import { Context, Effect, Layer } from "effect"
-import { ProviderUnavailable, ThreadNotFound, type Decision, type ProviderKind } from "@ade/protocol"
+import {
+  ProviderUnavailable,
+  ThreadAlreadyActive,
+  ThreadNotFound,
+  type Decision,
+  type ProviderKind,
+} from "@ade/protocol"
 import { EventStore } from "./EventStore"
 import { ClaudeAdapter } from "./providers/ClaudeAdapter"
 import type { ProviderAdapter } from "./providers/ProviderAdapter"
@@ -15,6 +21,7 @@ export class ProviderService extends Context.Service<ProviderService, {
   interrupt: ProviderAdapter["interrupt"]
   respondToApproval: ProviderAdapter["respondToApproval"]
   stopThread: ProviderAdapter["stopSession"]
+  resumeThread(threadId: string): Effect.Effect<void, ThreadNotFound | ThreadAlreadyActive | ProviderUnavailable>
 }>()("ade/server/ProviderService") {
   static readonly layer = Layer.effect(
     ProviderService,
@@ -31,6 +38,26 @@ export class ProviderService extends Context.Service<ProviderService, {
         return adapter ? Effect.succeed(adapter) : Effect.fail(new ThreadNotFound({ threadId }))
       }
 
+      // Close any threads left open by an ungraceful previous shutdown so clients and resume work cleanly.
+      const stale = yield* store.openThreads()
+      for (const record of stale) {
+        if (record.activeTurnId !== undefined) {
+          yield* store.append({
+            _tag: "TurnCompleted",
+            threadId: record.threadId,
+            turnId: record.activeTurnId,
+            status: "interrupted",
+            error: "Server restarted",
+          })
+        }
+        yield* store.append({ _tag: "ThreadStopped", threadId: record.threadId })
+      }
+
+      const handleUnexpectedExit = Effect.fn("ProviderService.handleUnexpectedExit")(function*(threadId: string) {
+        if (!threads.delete(threadId)) return
+        yield* store.append({ _tag: "ThreadStopped", threadId })
+      })
+
       const startThread = Effect.fn("ProviderService.startThread")(function*(input: {
         readonly provider: ProviderKind
         readonly cwd: string
@@ -40,16 +67,44 @@ export class ProviderService extends Context.Service<ProviderService, {
         if (!adapter) return yield* new ProviderUnavailable({ provider: input.provider })
         const threadId = crypto.randomUUID()
         threads.set(threadId, adapter)
-        yield* store.append({ _tag: "ThreadStarted", threadId, provider: input.provider, cwd: input.cwd })
-        yield* adapter.startSession({ threadId, cwd: input.cwd, model: input.model })
+        yield* store.append({
+          _tag: "ThreadStarted",
+          threadId,
+          provider: input.provider,
+          cwd: input.cwd,
+          ...(input.model !== undefined ? { model: input.model } : {}),
+        })
+        yield* adapter.startSession({
+          threadId,
+          cwd: input.cwd,
+          model: input.model,
+          onUnexpectedExit: () => handleUnexpectedExit(threadId),
+        })
         return { threadId }
       })
 
       const stopThread = Effect.fn("ProviderService.stopThread")(function*(threadId: string) {
         const adapter = yield* adapterFor(threadId)
-        yield* adapter.stopSession(threadId)
         threads.delete(threadId)
+        yield* adapter.stopSession(threadId)
         yield* store.append({ _tag: "ThreadStopped", threadId })
+      })
+
+      const resumeThread = Effect.fn("ProviderService.resumeThread")(function*(threadId: string) {
+        if (threads.has(threadId)) return yield* new ThreadAlreadyActive({ threadId })
+        const record = yield* store.threadRecord(threadId)
+        if (!record) return yield* new ThreadNotFound({ threadId })
+        const adapter = adapters.get(record.provider)
+        if (!adapter) return yield* new ProviderUnavailable({ provider: record.provider })
+        threads.set(threadId, adapter)
+        yield* store.append({ _tag: "ThreadResumed", threadId })
+        yield* adapter.startSession({
+          threadId,
+          cwd: record.cwd,
+          model: record.model,
+          resumeSessionId: record.providerSessionId,
+          onUnexpectedExit: () => handleUnexpectedExit(threadId),
+        })
       })
 
       // On shutdown, stop every thread so the log ends with ThreadStopped.
@@ -64,6 +119,7 @@ export class ProviderService extends Context.Service<ProviderService, {
         respondToApproval: (threadId, requestId, decision: Decision, message) =>
           Effect.flatMap(adapterFor(threadId), (a) => a.respondToApproval(threadId, requestId, decision, message)),
         stopThread,
+        resumeThread,
       })
     }),
   )
