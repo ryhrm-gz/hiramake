@@ -108,7 +108,7 @@ const GROUPS: ReadonlyArray<readonly [title: string, test: (name: string) => boo
   ["Surfaces", (n) => bare(n).startsWith("bg-")],
   ["Borders", (n) => bare(n).startsWith("border")],
   ["Text", (n) => bare(n).startsWith("text-")],
-  ["Accent & links", (n) => /^(accent|link|white)/.test(bare(n))],
+  ["Accent & links", (n) => /^(accent|link)/.test(bare(n))],
   ["Running", (n) => bare(n).startsWith("running-")],
   ["Success", (n) => bare(n).startsWith("success")],
   ["Warning", (n) => bare(n).startsWith("warning")],
@@ -146,7 +146,7 @@ export const isInk = (token: Token): boolean => {
  * lines), by token name. A pair naming a token that is gone is skipped.
  */
 export const PAIRS: ReadonlyArray<{ readonly label: string; readonly fg: string; readonly bg: string }> = [
-  { label: "primary button", fg: "--color-white", bg: "--color-accent" },
+  { label: "primary button", fg: "--color-text-on-accent", bg: "--color-accent" },
   { label: "button", fg: "--color-text-primary", bg: "--color-bg-elevated" },
   { label: "running badge", fg: "--color-running-text", bg: "--color-running-bg" },
   { label: "success badge", fg: "--color-success-text", bg: "--color-success-bg-soft" },

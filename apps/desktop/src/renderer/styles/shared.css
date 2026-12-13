@@ -77,7 +77,7 @@
   .btn-primary {
     background-color: var(--color-accent);
     border-color: var(--color-accent);
-    color: var(--color-white);
+    color: var(--color-text-on-accent);
   }
 
   .btn-secondary {

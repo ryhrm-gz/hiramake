@@ -10,12 +10,12 @@
     --color-text-primary: #eceff4;
     --color-text-secondary: #a1abbf;
     --color-text-muted: #6f788c;
+    --color-text-on-accent: #ffffff;
     --color-accent: #4c82fb;
     --color-accent-hover: #6393fc;
     --color-success: #3fb950;
     --color-warning: #d29922;
     --color-danger: #f85149;
-    --color-white: #ffffff;
     --color-link: #7aa8ff;
     --color-link-hover: #a1c2ff;
     --color-running-bg: rgba(76, 130, 251, 0.16);
