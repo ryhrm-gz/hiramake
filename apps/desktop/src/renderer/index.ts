@@ -3,7 +3,7 @@ import { FetchHttpClient } from "effect/http"
 import { BrowserHost } from "effect/ui/html"
 import { App } from "./App"
 import { DesktopBridge } from "./DesktopBridge"
-import "./styles.css"
+import "./global.css"
 
 const start = Effect.gen(function*() {
   const config = typeof window !== "undefined" && window.ade
