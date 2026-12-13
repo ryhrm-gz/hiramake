@@ -79,6 +79,11 @@ export const sharedStyles = stylex.create({
     borderColor: colors.successBorderStrong,
     color: colors.successText,
   },
+  btnAllowAlways: {
+    backgroundColor: colors.runningBg,
+    borderColor: colors.borderFocus,
+    color: colors.runningText,
+  },
   btnDeny: {
     backgroundColor: colors.dangerBgSoft,
     borderColor: colors.dangerBorderStrong,

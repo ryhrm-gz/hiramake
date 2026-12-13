@@ -8,6 +8,8 @@ import { InterruptThread, RespondToApproval, SendTurn, SetPermissionMode } from 
 import { renderMarkdown } from "./MarkdownView"
 import { badgeToneStyle, sharedStyles } from "./sharedStyles"
 import { colors, fonts } from "./tokens.stylex"
+import { parseToolInput, type QuestionItem, summarizeToolInput } from "./ToolCallParser"
+import { renderToolInput } from "./ToolCallView"
 import {
   basenameOf,
   parsePermissionMode,
@@ -171,6 +173,35 @@ const styles = stylex.create({
     alignItems: "center",
     gap: 8,
     minWidth: 0,
+    flex: 1,
+  },
+  toolName: {
+    fontWeight: 600,
+    flexShrink: 0,
+  },
+  toolPreview: {
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    color: colors.textSecondary,
+    fontWeight: 400,
+  },
+  toolSummaryRight: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 0,
+  },
+  toolStatAdd: {
+    color: colors.successText,
+    fontSize: 11,
+    fontWeight: 600,
+  },
+  toolStatDel: {
+    color: colors.dangerText,
+    fontSize: 11,
+    fontWeight: 600,
   },
   toolBody: {
     marginTop: 8,
@@ -182,6 +213,10 @@ const styles = stylex.create({
     fontSize: 11,
     color: colors.textMuted,
     marginBottom: 2,
+  },
+  toolErrorCodeBlock: {
+    borderColor: colors.dangerBorderStrong,
+    color: colors.dangerText,
   },
   isSubagent: {
     marginLeft: 20,
@@ -219,7 +254,7 @@ const styles = stylex.create({
     display: "flex",
     flexDirection: "column",
     gap: 10,
-    maxHeight: "40vh",
+    maxHeight: "55vh",
     overflowY: "auto",
   },
   approvalCard: {
@@ -233,6 +268,9 @@ const styles = stylex.create({
     flexDirection: "column",
     gap: 8,
   },
+  questionApprovalCard: {
+    borderColor: colors.borderFocus,
+  },
   approvalHeader: {
     display: "flex",
     flexWrap: "wrap",
@@ -244,17 +282,127 @@ const styles = stylex.create({
     fontWeight: 600,
     color: colors.warningText,
   },
+  questionApprovalTitle: {
+    fontWeight: 600,
+    color: colors.runningText,
+  },
   approvalReason: {
     fontSize: 12,
     color: colors.textSecondary,
   },
+  approvalHints: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: 6,
+    fontSize: 11,
+    color: colors.textSecondary,
+  },
   approvalActions: {
     display: "flex",
+    flexWrap: "wrap",
     alignItems: "center",
     gap: 8,
   },
   approvalDenyInput: {
     flex: 1,
+    minWidth: 160,
+  },
+  questionFieldset: {
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: colors.border,
+    borderRadius: 6,
+    paddingBlock: 8,
+    paddingInline: 10,
+    margin: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
+    backgroundColor: colors.bgInput,
+  },
+  questionLegend: {
+    paddingInline: 6,
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
+    fontSize: 13,
+    fontWeight: 600,
+    color: colors.textPrimary,
+  },
+  questionPill: {
+    fontFamily: fonts.mono,
+    fontSize: 11,
+    fontWeight: 500,
+    paddingBlock: 1,
+    paddingInline: 6,
+    borderRadius: 4,
+    backgroundColor: colors.bgElevated,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: colors.border,
+    color: colors.textSecondary,
+  },
+  questionOptionCard: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 4,
+    paddingBlock: 6,
+    paddingInline: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: colors.border,
+    backgroundColor: colors.bgSurface,
+  },
+  questionOptionCardSelected: {
+    borderColor: colors.borderFocus,
+    backgroundColor: colors.runningBg,
+  },
+  questionOptionLabel: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    cursor: "pointer",
+    fontSize: 13,
+    fontWeight: 500,
+    color: colors.textPrimary,
+  },
+  questionOptionInput: {
+    margin: 0,
+    cursor: "pointer",
+    accentColor: colors.accent,
+  },
+  questionOptionDetails: {
+    paddingLeft: 22,
+    display: "flex",
+    flexDirection: "column",
+    gap: 4,
+  },
+  questionOptionDesc: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    overflowWrap: "anywhere",
+  },
+  questionOptionPreview: {
+    maxHeight: 160,
+  },
+  questionOtherRow: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+    paddingBlock: 6,
+    paddingInline: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: colors.border,
+    backgroundColor: colors.bgSurface,
+  },
+  questionOtherInput: {
+    flex: 1,
+    minWidth: 180,
   },
   panelAlert: {
     marginTop: 0,
@@ -319,6 +467,51 @@ const styles = stylex.create({
   },
 })
 
+export const QuestionAnswerDraft = Schema.Struct({
+  selected: Schema.Array(Schema.String),
+  useOther: Schema.Boolean,
+  otherText: Schema.String,
+})
+export type QuestionAnswerDraft = typeof QuestionAnswerDraft.Type
+
+const emptyQuestionDraft: QuestionAnswerDraft = {
+  selected: [],
+  useOther: false,
+  otherText: "",
+}
+
+/** Resolves UI draft selections into `answers` keyed by question text and reports whether all questions have answers. */
+export function buildQuestionAnswers(
+  questions: ReadonlyArray<QuestionItem>,
+  drafts: Readonly<Record<string, QuestionAnswerDraft>> | undefined,
+): { readonly answers: Record<string, string>; readonly allAnswered: boolean } {
+  const answers: Record<string, string> = {}
+  let allAnswered = questions.length > 0
+
+  for (let i = 0; i < questions.length; i++) {
+    const q = questions[i]!
+    const draft = drafts?.[String(i)] ?? emptyQuestionDraft
+    let answer = ""
+    if (q.multiSelect) {
+      const picked = q.options.map((o) => o.label).filter((lbl) => draft.selected.includes(lbl))
+      if (draft.useOther) {
+        const trimmed = draft.otherText.trim()
+        if (trimmed !== "") picked.push(trimmed)
+      }
+      answer = picked.join(", ")
+    } else {
+      answer = draft.useOther ? draft.otherText.trim() : (draft.selected[0] ?? "")
+    }
+    if (answer === "") {
+      allAnswered = false
+    } else {
+      answers[q.question] = answer
+    }
+  }
+
+  return { answers, allAnswered }
+}
+
 export const ThreadPanelMessage = UiSchema.TaggedEnum({
   UpdatedDraft: { value: Schema.String },
   SubmittedTurn: {},
@@ -328,7 +521,34 @@ export const ThreadPanelMessage = UiSchema.TaggedEnum({
   SucceededInterrupt: {},
   FailedInterrupt: { message: Schema.String },
   UpdatedDenyReason: { requestId: Schema.String, value: Schema.String },
-  ClickedApproval: { requestId: Schema.String, decision: Decision },
+  ClickedApproval: {
+    requestId: Schema.String,
+    decision: Decision,
+    optionId: Schema.optional(Schema.String),
+  },
+  SelectedQuestionOption: {
+    requestId: Schema.String,
+    questionIndex: Schema.Int,
+    label: Schema.String,
+    multiSelect: Schema.Boolean,
+    checked: Schema.Boolean,
+  },
+  ToggledQuestionOther: {
+    requestId: Schema.String,
+    questionIndex: Schema.Int,
+    multiSelect: Schema.Boolean,
+    checked: Schema.Boolean,
+  },
+  UpdatedQuestionOtherText: {
+    requestId: Schema.String,
+    questionIndex: Schema.Int,
+    multiSelect: Schema.Boolean,
+    value: Schema.String,
+  },
+  SubmittedQuestionAnswers: {
+    requestId: Schema.String,
+    answers: Schema.Record(Schema.String, Schema.String),
+  },
   SucceededApproval: { requestId: Schema.String },
   FailedApproval: { requestId: Schema.String, message: Schema.String },
   ChangedPermissionMode: { permissionMode: PermissionMode },
@@ -340,18 +560,37 @@ export const ThreadPanelMessage = UiSchema.TaggedEnum({
 
 const TimelineEnd = Html.ref("TimelineEnd", "div")
 
-const omitKey = (record: Record<string, string>, key: string): Record<string, string> => {
-  const next: Record<string, string> = {}
+function omitKey<V>(record: Record<string, V>, key: string): Record<string, V> {
+  const next: Record<string, V> = {}
   for (const [k, v] of Object.entries(record)) {
     if (k !== key) next[k] = v
   }
   return next
 }
 
+function updateQuestionDraft(
+  prevAll: Record<string, Record<string, QuestionAnswerDraft>>,
+  requestId: string,
+  questionIndex: number,
+  updater: (current: QuestionAnswerDraft) => QuestionAnswerDraft,
+): Record<string, Record<string, QuestionAnswerDraft>> {
+  const prevReq = prevAll[requestId] ?? {}
+  const key = String(questionIndex)
+  const current = prevReq[key] ?? emptyQuestionDraft
+  return {
+    ...prevAll,
+    [requestId]: {
+      ...prevReq,
+      [key]: updater(current),
+    },
+  }
+}
+
 const renderTimelineItem = (
   h: Html.H<typeof ThreadPanelMessage.Type>,
   item: TimelineItem,
   provider: ProviderKind,
+  cwd: string,
 ) => {
   switch (item._tag) {
     case "UserMessage":
@@ -396,6 +635,8 @@ const renderTimelineItem = (
     }
     case "ToolCall": {
       const isSubagent = item.parentToolUseId !== null
+      const parsed = parseToolInput(item.name, item.inputJson)
+      const summary = summarizeToolInput(parsed, cwd)
       return h.details
         .key(item.id)
         .attrs(stylex.attrs(styles.toolCard, isSubagent && styles.isSubagent))
@@ -407,21 +648,42 @@ const renderTimelineItem = (
                   .attr("data-testid", "badge-subagent")
                   .attrs(stylex.attrs(sharedStyles.badge, sharedStyles.badgeSubagent))
                   .children("subagent"),
-              h.span(item.name),
+              h.span.attrs(stylex.attrs(styles.toolName)).children(item.name),
+              summary.subtitle !== null &&
+                h.span
+                  .attr("data-testid", "tool-summary-preview")
+                  .attr("title", summary.subtitle)
+                  .attrs(stylex.attrs(styles.toolPreview))
+                  .children(summary.subtitle),
             ),
-            h.span
-              .attrs(stylex.attrs(sharedStyles.badge, badgeToneStyle(item.status)))
-              .children(item.status === "completed" ? "done" : item.status),
+            h.span.attrs(stylex.attrs(styles.toolSummaryRight)).children(
+              summary.additions !== null &&
+                summary.additions > 0 &&
+                h.span.attrs(stylex.attrs(styles.toolStatAdd)).children(`+${summary.additions}`),
+              summary.deletions !== null &&
+                summary.deletions > 0 &&
+                h.span.attrs(stylex.attrs(styles.toolStatDel)).children(`-${summary.deletions}`),
+              h.span
+                .attrs(stylex.attrs(sharedStyles.badge, badgeToneStyle(item.status)))
+                .children(item.status === "completed" ? "done" : item.status),
+            ),
           ),
           h.div.attrs(stylex.attrs(styles.toolBody)).children(
-            h.div.attrs(stylex.attrs(styles.toolSectionLabel)).children("Input"),
-            h.pre.attrs(stylex.attrs(sharedStyles.codeBlock)).children(h.code(item.inputJson)),
+            parsed._tag === "Raw" && h.div.attrs(stylex.attrs(styles.toolSectionLabel)).children("Input"),
+            renderToolInput(h, {
+              toolName: item.name,
+              inputJson: item.inputJson,
+              cwd,
+              parsed,
+            }),
             item.output !== null &&
               h.div.children(
                 h.div
                   .attrs(stylex.attrs(styles.toolSectionLabel))
                   .children(item.status === "error" ? "Error output" : "Output"),
-                h.pre.attrs(stylex.attrs(sharedStyles.codeBlock)).children(h.code(item.output)),
+                h.pre
+                  .attrs(stylex.attrs(sharedStyles.codeBlock, item.status === "error" && styles.toolErrorCodeBlock))
+                  .children(h.code(item.output)),
               ),
           ),
         )
@@ -455,6 +717,7 @@ export const ThreadPanelNoDeps = Html.component({
   model: Schema.Struct({
     draft: Schema.String,
     denyReasons: Schema.Record(Schema.String, Schema.String),
+    questionDrafts: Schema.Record(Schema.String, Schema.Record(Schema.String, QuestionAnswerDraft)),
     resolvingApprovals: Schema.Array(Schema.String),
     error: Schema.NullOr(Schema.String),
   }),
@@ -463,6 +726,7 @@ export const ThreadPanelNoDeps = Html.component({
   init: () => ({
     draft: "",
     denyReasons: {},
+    questionDrafts: {},
     resolvingApprovals: [],
     error: null,
   }),
@@ -504,7 +768,7 @@ export const ThreadPanelNoDeps = Html.component({
     FailedInterrupt: ($, { message }) => $.evolve({ error: message }),
     UpdatedDenyReason: ($, { requestId, value }) =>
       $.evolve({ denyReasons: (prev) => ({ ...prev, [requestId]: value }) }),
-    ClickedApproval: ($, { requestId, decision }) => {
+    ClickedApproval: ($, { requestId, decision, optionId }) => {
       if (!$.props.connected || $.model.resolvingApprovals.includes(requestId)) {
         return $.model
       }
@@ -519,6 +783,58 @@ export const ThreadPanelNoDeps = Html.component({
           requestId,
           decision,
           message,
+          ...(optionId !== undefined ? { optionId } : {}),
+        }).pipe(
+          Command.match({
+            onSuccess: () => ThreadPanelMessage.SucceededApproval({ requestId }),
+            onFailure: (err) => ThreadPanelMessage.FailedApproval({ requestId, message: err.message }),
+          }),
+        ),
+      )
+    },
+    SelectedQuestionOption: ($, { requestId, questionIndex, label, multiSelect, checked }) =>
+      $.evolve({
+        questionDrafts: (prev) =>
+          updateQuestionDraft(prev, requestId, questionIndex, (cur) =>
+            multiSelect
+              ? {
+                ...cur,
+                selected: checked
+                  ? (cur.selected.includes(label) ? cur.selected : [...cur.selected, label])
+                  : cur.selected.filter((l) => l !== label),
+              }
+              : { ...cur, selected: [label], useOther: false }),
+      }),
+    ToggledQuestionOther: ($, { requestId, questionIndex, multiSelect, checked }) =>
+      $.evolve({
+        questionDrafts: (prev) =>
+          updateQuestionDraft(prev, requestId, questionIndex, (cur) =>
+            multiSelect
+              ? { ...cur, useOther: checked }
+              : { ...cur, selected: [], useOther: true }),
+      }),
+    UpdatedQuestionOtherText: ($, { requestId, questionIndex, multiSelect, value }) =>
+      $.evolve({
+        questionDrafts: (prev) =>
+          updateQuestionDraft(prev, requestId, questionIndex, (cur) =>
+            multiSelect
+              ? { ...cur, otherText: value, useOther: value.trim() !== "" ? true : cur.useOther }
+              : { ...cur, selected: [], useOther: true, otherText: value }),
+      }),
+    SubmittedQuestionAnswers: ($, { requestId, answers }) => {
+      if (!$.props.connected || $.model.resolvingApprovals.includes(requestId)) {
+        return $.model
+      }
+      return $.evolve({
+        error: null,
+        resolvingApprovals: (prev) => [...prev, requestId],
+      }).run(
+        RespondToApproval.make({
+          threadId: $.props.thread.threadId,
+          requestId,
+          decision: "allow",
+          message: null,
+          answers,
         }).pipe(
           Command.match({
             onSuccess: () => ThreadPanelMessage.SucceededApproval({ requestId }),
@@ -531,6 +847,7 @@ export const ThreadPanelNoDeps = Html.component({
       $.evolve({
         resolvingApprovals: (prev) => prev.filter((id) => id !== requestId),
         denyReasons: (prev) => omitKey(prev, requestId),
+        questionDrafts: (prev) => omitKey(prev, requestId),
       }),
     FailedApproval: ($, { requestId, message }) =>
       $.evolve({
@@ -599,7 +916,7 @@ export const ThreadPanelNoDeps = Html.component({
           ? h.div.attrs(stylex.attrs(styles.timelineEmpty)).children(
             "Send a message below to start working in this directory.",
           )
-          : thread.items.map((item) => renderTimelineItem(h, item, thread.provider)),
+          : thread.items.map((item) => renderTimelineItem(h, item, thread.provider, thread.cwd)),
         h.div.ref(TimelineEnd).attrs(stylex.attrs(styles.timelineEnd)),
       ),
       thread.pendingApprovals.length > 0 &&
@@ -611,13 +928,187 @@ export const ThreadPanelNoDeps = Html.component({
               const resolving = model.resolvingApprovals.includes(approval.requestId)
               const reasonDraft = model.denyReasons[approval.requestId] ?? ""
               const disabled = resolving || !connected
+              const parsed = parseToolInput(approval.toolName, approval.inputJson)
+
+              if (parsed._tag === "AskQuestion") {
+                const reqDrafts = model.questionDrafts[approval.requestId]
+                const { answers, allAnswered } = buildQuestionAnswers(parsed.questions, reqDrafts)
+                const submitLabel = resolving
+                  ? "Sending…"
+                  : parsed.questions.length === 1
+                  ? "Submit answer"
+                  : "Submit answers"
+
+                return h.div
+                  .key(approval.requestId)
+                  .attr("data-testid", "approval-question-card")
+                  .attrs(stylex.attrs(styles.approvalCard, styles.questionApprovalCard))
+                  .children(
+                    h.header.attrs(stylex.attrs(styles.approvalHeader)).children(
+                      h.span.attrs(stylex.attrs(styles.questionApprovalTitle)).children(
+                        parsed.questions.length === 1 ? "Question" : `Questions (${parsed.questions.length})`,
+                      ),
+                      approval.reason !== null &&
+                        h.span.attrs(stylex.attrs(styles.approvalReason)).children(approval.reason),
+                    ),
+                    parsed.questions.map((q, qIndex) => {
+                      const draft = reqDrafts?.[String(qIndex)] ?? emptyQuestionDraft
+                      const inputType = q.multiSelect ? "checkbox" : "radio"
+                      const groupName = `q-${approval.requestId}-${qIndex}`
+
+                      return h.fieldset
+                        .key(groupName)
+                        .attrs(stylex.attrs(styles.questionFieldset))
+                        .children(
+                          h.legend.attrs(stylex.attrs(styles.questionLegend)).children(
+                            q.header !== null && h.span.attrs(stylex.attrs(styles.questionPill)).children(q.header),
+                            h.span(q.question),
+                            q.multiSelect && h.span.attrs(stylex.attrs(styles.questionPill)).children("multi-select"),
+                          ),
+                          q.options.map((opt, optIdx) => {
+                            const isSelected = draft.selected.includes(opt.label) && (q.multiSelect || !draft.useOther)
+                            return h.div
+                              .key(`opt-${qIndex}-${optIdx}`)
+                              .attrs(stylex.attrs(styles.questionOptionCard, isSelected && styles.questionOptionCardSelected))
+                              .children(
+                                h.label.attrs(stylex.attrs(styles.questionOptionLabel)).children(
+                                  h.input
+                                    .attrs({
+                                      type: inputType,
+                                      ...(q.multiSelect ? {} : { name: groupName }),
+                                    })
+                                    .attrs(stylex.attrs(styles.questionOptionInput))
+                                    .checked(isSelected)
+                                    .disabled(disabled)
+                                    .on("change", ({ checked }) =>
+                                      ThreadPanelMessage.SelectedQuestionOption({
+                                        requestId: approval.requestId,
+                                        questionIndex: qIndex,
+                                        label: opt.label,
+                                        multiSelect: q.multiSelect,
+                                        checked,
+                                      })
+                                    ),
+                                  h.span(opt.label),
+                                ),
+                                (opt.description !== null || opt.preview !== null) &&
+                                  h.div.attrs(stylex.attrs(styles.questionOptionDetails)).children(
+                                    opt.description !== null &&
+                                      h.div.attrs(stylex.attrs(styles.questionOptionDesc)).children(opt.description),
+                                    opt.preview !== null &&
+                                      h.pre
+                                        .attrs(stylex.attrs(sharedStyles.codeBlock, styles.questionOptionPreview))
+                                        .children(h.code(opt.preview)),
+                                  ),
+                              )
+                          }),
+                          h.div
+                            .attrs(
+                              stylex.attrs(
+                                styles.questionOtherRow,
+                                draft.useOther && styles.questionOptionCardSelected,
+                              ),
+                            )
+                            .children(
+                              h.label.attrs(stylex.attrs(styles.questionOptionLabel)).children(
+                                h.input
+                                  .attrs({
+                                    type: inputType,
+                                    ...(q.multiSelect ? {} : { name: groupName }),
+                                  })
+                                  .attrs(stylex.attrs(styles.questionOptionInput))
+                                  .checked(draft.useOther)
+                                  .disabled(disabled)
+                                  .on("change", ({ checked }) =>
+                                    ThreadPanelMessage.ToggledQuestionOther({
+                                      requestId: approval.requestId,
+                                      questionIndex: qIndex,
+                                      multiSelect: q.multiSelect,
+                                      checked,
+                                    })
+                                  ),
+                                h.span("Other"),
+                              ),
+                              h.input
+                                .attrs({
+                                  type: "text",
+                                  "aria-label": `Other answer for ${q.question}`,
+                                  placeholder: "Type a custom answer…",
+                                })
+                                .attrs(stylex.attrs(sharedStyles.input, styles.questionOtherInput))
+                                .value(draft.otherText)
+                                .disabled(disabled)
+                                .on("input", ({ value }) =>
+                                  ThreadPanelMessage.UpdatedQuestionOtherText({
+                                    requestId: approval.requestId,
+                                    questionIndex: qIndex,
+                                    multiSelect: q.multiSelect,
+                                    value,
+                                  })
+                                ),
+                            ),
+                        )
+                    }),
+                    h.div.attrs(stylex.attrs(styles.approvalActions)).children(
+                      h.input
+                        .attrs({
+                          type: "text",
+                          "aria-label": `Deny reason for ${approval.toolName}`,
+                          placeholder: "Or decline with a note…",
+                        })
+                        .attrs(stylex.attrs(sharedStyles.input, styles.approvalDenyInput))
+                        .value(reasonDraft)
+                        .disabled(disabled)
+                        .on("input", ({ value }) =>
+                          ThreadPanelMessage.UpdatedDenyReason({ requestId: approval.requestId, value })
+                        ),
+                      h.button
+                        .attr("type", "button")
+                        .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnPrimary))
+                        .disabled(disabled || !allAnswered)
+                        .on(
+                          "click",
+                          ThreadPanelMessage.SubmittedQuestionAnswers({
+                            requestId: approval.requestId,
+                            answers,
+                          }),
+                        )
+                        .children(submitLabel),
+                      h.button
+                        .attr("type", "button")
+                        .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnDeny))
+                        .disabled(disabled)
+                        .on(
+                          "click",
+                          ThreadPanelMessage.ClickedApproval({ requestId: approval.requestId, decision: "deny" }),
+                        )
+                        .children(resolving ? "Sending…" : "Decline"),
+                    ),
+                  )
+              }
+
+              const optionsWithDescriptions = (approval.options ?? []).filter(
+                (opt) => opt.description !== undefined && opt.description !== "",
+              )
+
               return h.div.key(approval.requestId).attrs(stylex.attrs(styles.approvalCard)).children(
                 h.header.attrs(stylex.attrs(styles.approvalHeader)).children(
                   h.span.attrs(stylex.attrs(styles.approvalTitle)).children(`Approval required: ${approval.toolName}`),
                   approval.reason !== null &&
                     h.span.attrs(stylex.attrs(styles.approvalReason)).children(approval.reason),
                 ),
-                h.pre.attrs(stylex.attrs(sharedStyles.codeBlock)).children(h.code(approval.inputJson)),
+                renderToolInput(h, {
+                  toolName: approval.toolName,
+                  inputJson: approval.inputJson,
+                  cwd: thread.cwd,
+                  parsed,
+                }),
+                optionsWithDescriptions.length > 0 &&
+                  h.div.attr("data-testid", "approval-option-hints").attrs(stylex.attrs(styles.approvalHints)).children(
+                    optionsWithDescriptions.map((opt) =>
+                      h.span.key(`hint-${opt.id}`).children(`${opt.label}: ${opt.description}`)
+                    ),
+                  ),
                 h.div.attrs(stylex.attrs(styles.approvalActions)).children(
                   h.input
                     .attrs({
@@ -631,24 +1122,54 @@ export const ThreadPanelNoDeps = Html.component({
                     .on("input", ({ value }) =>
                       ThreadPanelMessage.UpdatedDenyReason({ requestId: approval.requestId, value })
                     ),
-                  h.button
-                    .attr("type", "button")
-                    .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnAllow))
-                    .disabled(disabled)
-                    .on(
-                      "click",
-                      ThreadPanelMessage.ClickedApproval({ requestId: approval.requestId, decision: "allow" }),
-                    )
-                    .children(resolving ? "Sending…" : "Allow"),
-                  h.button
-                    .attr("type", "button")
-                    .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnDeny))
-                    .disabled(disabled)
-                    .on(
-                      "click",
-                      ThreadPanelMessage.ClickedApproval({ requestId: approval.requestId, decision: "deny" }),
-                    )
-                    .children(resolving ? "Sending…" : "Deny"),
+                  approval.options !== undefined && approval.options.length > 0
+                    ? approval.options.map((opt) => {
+                      const decision: Decision = opt.kind === "reject_once" || opt.kind === "reject_always"
+                        ? "deny"
+                        : "allow"
+                      const btnTone = opt.kind === "allow_once"
+                        ? sharedStyles.btnAllow
+                        : opt.kind === "allow_always"
+                        ? sharedStyles.btnAllowAlways
+                        : sharedStyles.btnDeny
+                      return h.button
+                        .key(opt.id)
+                        .attr("type", "button")
+                        .attr("title", opt.description)
+                        .attrs(stylex.attrs(sharedStyles.btn, btnTone))
+                        .disabled(disabled)
+                        .on(
+                          "click",
+                          ThreadPanelMessage.ClickedApproval({
+                            requestId: approval.requestId,
+                            decision,
+                            optionId: opt.id,
+                          }),
+                        )
+                        .children(resolving ? "Sending…" : opt.label)
+                    })
+                    : [
+                      h.button
+                        .key("allow")
+                        .attr("type", "button")
+                        .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnAllow))
+                        .disabled(disabled)
+                        .on(
+                          "click",
+                          ThreadPanelMessage.ClickedApproval({ requestId: approval.requestId, decision: "allow" }),
+                        )
+                        .children(resolving ? "Sending…" : "Allow"),
+                      h.button
+                        .key("deny")
+                        .attr("type", "button")
+                        .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnDeny))
+                        .disabled(disabled)
+                        .on(
+                          "click",
+                          ThreadPanelMessage.ClickedApproval({ requestId: approval.requestId, decision: "deny" }),
+                        )
+                        .children(resolving ? "Sending…" : "Deny"),
+                    ],
                 ),
               )
             }),

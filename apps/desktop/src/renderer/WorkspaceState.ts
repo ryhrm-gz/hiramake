@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import {
   applySettingsUpdate,
+  ApprovalOption,
   defaultSettings,
   normalizeCwd,
   PermissionMode,
@@ -91,6 +92,7 @@ export const PendingApproval = Schema.Struct({
   toolName: Schema.String,
   inputJson: Schema.String,
   reason: Schema.NullOr(Schema.String),
+  options: Schema.optional(Schema.Array(ApprovalOption)),
   at: Schema.String,
 })
 export type PendingApproval = typeof PendingApproval.Type
@@ -652,6 +654,7 @@ const applyToThread = (
             toolName: event.toolName,
             inputJson: formatJson(event.input),
             reason: event.reason ?? null,
+            ...(event.options !== undefined && event.options.length > 0 ? { options: event.options } : {}),
             at,
           },
         ]

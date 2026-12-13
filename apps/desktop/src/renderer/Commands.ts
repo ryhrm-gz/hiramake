@@ -277,6 +277,8 @@ export class RespondToApproval extends Command.Service<RespondToApproval>()("ade
     requestId: Schema.String,
     decision: Decision,
     message: Schema.NullOr(Schema.String),
+    optionId: Schema.optional(Schema.String),
+    answers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   },
   mode: "concurrent",
   success: Schema.Struct({ requestId: Schema.String }),
@@ -285,12 +287,14 @@ export class RespondToApproval extends Command.Service<RespondToApproval>()("ade
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
       const client = yield* AdeClient
-      return ({ threadId, requestId, decision, message }) =>
+      return ({ threadId, requestId, decision, message, optionId, answers }) =>
         client.respondToApproval({
           params: { threadId, requestId },
           payload: {
             decision,
             ...(message !== null && message !== "" ? { message } : {}),
+            ...(optionId !== undefined ? { optionId } : {}),
+            ...(answers !== undefined ? { answers } : {}),
           },
         }).pipe(
           Effect.as({ requestId }),

@@ -51,6 +51,8 @@ export const colors = stylex.defineVars({
   diffDelText: "#ffb4b0",
   diffHunkBg: "rgba(76, 130, 251, 0.12)",
   diffHunkText: "#9ec0ff",
+  diffAddInlineBg: "rgba(63, 185, 80, 0.34)",
+  diffDelInlineBg: "rgba(248, 81, 73, 0.34)",
 })
 
 export const fonts = stylex.defineVars({
