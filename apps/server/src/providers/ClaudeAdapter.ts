@@ -1,6 +1,7 @@
 import {
   query as sdkQuery,
   type PermissionResult,
+  type PermissionUpdate,
   type Query,
   type SDKMessage,
   type SDKUserMessage,
@@ -8,6 +9,7 @@ import {
 import { Context, Deferred, Effect, FiberMap, Layer, Schema, Stream } from "effect"
 import {
   ApprovalNotFound,
+  type ApprovalOption,
   ThreadNotFound,
   TurnInProgress,
   type AppEvent,
@@ -16,7 +18,7 @@ import {
 } from "@ade/protocol"
 import { AsyncQueue } from "../AsyncQueue"
 import { EventStore } from "../EventStore"
-import type { ProviderAdapter, StartSessionInput } from "./ProviderAdapter"
+import type { ApprovalResponseInput, ProviderAdapter, StartSessionInput } from "./ProviderAdapter"
 
 class ClaudeStreamError extends Schema.TaggedError<ClaudeStreamError>()("ClaudeStreamError", {
   message: Schema.String,
@@ -25,6 +27,8 @@ class ClaudeStreamError extends Schema.TaggedError<ClaudeStreamError>()("ClaudeS
 interface Answer {
   readonly decision: Decision
   readonly message?: string | undefined
+  readonly optionId?: string | undefined
+  readonly answers?: Readonly<Record<string, string>> | undefined
 }
 
 interface Session {
@@ -72,7 +76,13 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           const deferred = s.approvals.get(requestId)
           if (!deferred) return false
           s.approvals.delete(requestId)
-          yield* emit({ _tag: "ApprovalResolved", threadId: s.threadId, requestId, decision: answer.decision })
+          yield* emit({
+            _tag: "ApprovalResolved",
+            threadId: s.threadId,
+            requestId,
+            decision: answer.decision,
+            ...(answer.optionId !== undefined ? { optionId: answer.optionId } : {}),
+          })
           yield* Deferred.succeed(deferred, answer)
           return true
         })
@@ -89,6 +99,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           input: Record<string, unknown>,
           signal: AbortSignal,
           reason: string | undefined,
+          suggestions: ReadonlyArray<PermissionUpdate> | undefined,
         ) {
           const requestId = crypto.randomUUID()
           const deferred = yield* Deferred.make<Answer>()
@@ -98,11 +109,33 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             () => runFork(settle(s, requestId, { decision: "deny", message: "Aborted" })),
             { once: true },
           )
-          yield* emit({ _tag: "ApprovalRequested", threadId: s.threadId, requestId, toolName, input, reason })
+          const options = buildClaudeApprovalOptions(suggestions, toolName)
+          yield* emit({
+            _tag: "ApprovalRequested",
+            threadId: s.threadId,
+            requestId,
+            toolName,
+            input,
+            reason,
+            ...(options !== undefined ? { options } : {}),
+          })
           const answer = yield* Deferred.await(deferred)
-          return answer.decision === "allow"
-            ? { behavior: "allow" }
-            : { behavior: "deny", message: answer.message ?? "The user denied this tool call." }
+          if (answer.decision === "allow") {
+            const result: PermissionResult = {
+              behavior: "allow",
+              ...(toolName === "AskUserQuestion" && answer.answers !== undefined
+                ? { updatedInput: { ...input, answers: answer.answers } }
+                : {}),
+              ...(answer.optionId === "allow_always" && suggestions && suggestions.length > 0
+                ? { updatedPermissions: [...suggestions] }
+                : {}),
+            }
+            return result
+          }
+          return {
+            behavior: "deny",
+            message: answer.message ?? "The user denied this tool call.",
+          } satisfies PermissionResult
         })
 
         // -------------------------------------------------------------------
@@ -282,8 +315,8 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               ...(resumeSessionId ? { resume: resumeSessionId } : { sessionId: threadId }),
               includePartialMessages: true,
               forwardSubagentText: true,
-              canUseTool: (toolName, toolInput, { signal, decisionReason }) =>
-                runPromise(requestApproval(s, toolName, toolInput, signal, decisionReason)) as Promise<
+              canUseTool: (toolName, toolInput, { signal, decisionReason, suggestions }) =>
+                runPromise(requestApproval(s, toolName, toolInput, signal, decisionReason, suggestions)) as Promise<
                   PermissionResult
                 >,
             },
@@ -314,11 +347,15 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
         const respondToApproval = Effect.fn("ClaudeAdapter.respondToApproval")(function*(
           threadId: string,
           requestId: string,
-          decision: Decision,
-          message?: string,
+          response: ApprovalResponseInput,
         ) {
           const s = yield* get(threadId)
-          const found = yield* settle(s, requestId, { decision, message })
+          const found = yield* settle(s, requestId, {
+            decision: response.decision,
+            message: response.message,
+            optionId: response.optionId,
+            answers: response.answers,
+          })
           if (!found) return yield* new ApprovalNotFound({ requestId })
         })
 
@@ -386,4 +423,46 @@ function toolResultText(content: unknown): string {
       .join("\n")
   }
   return content == null ? "" : JSON.stringify(content)
+}
+
+function buildClaudeApprovalOptions(
+  suggestions: ReadonlyArray<PermissionUpdate> | undefined,
+  toolName: string,
+): ReadonlyArray<ApprovalOption> | undefined {
+  if (toolName === "AskUserQuestion" || !suggestions || suggestions.length === 0) {
+    return undefined
+  }
+
+  let allowAlwaysLabel = "Always allow"
+  if (suggestions.every((u) => u.destination === "session")) {
+    allowAlwaysLabel = "Allow for session"
+  } else if (suggestions.length === 1 && suggestions[0]?.type === "setMode") {
+    allowAlwaysLabel = `Allow (${suggestions[0].mode})`
+  }
+
+  const parts: Array<string> = []
+  for (const u of suggestions) {
+    if (u.type === "addRules" || u.type === "replaceRules") {
+      const rules = u.rules
+        .map((r) => (r.ruleContent !== undefined && r.ruleContent !== "" ? `${r.toolName}(${r.ruleContent})` : r.toolName))
+        .join(", ")
+      if (rules !== "") parts.push(rules)
+    } else if (u.type === "setMode") {
+      parts.push(`Switch mode to ${u.mode}`)
+    } else if (u.type === "addDirectories" && u.directories.length > 0) {
+      parts.push(`Add directory ${u.directories.join(", ")}`)
+    }
+  }
+  const description = parts.length > 0 ? parts.join("; ") : undefined
+
+  return [
+    { id: "allow_once", label: "Allow once", kind: "allow_once" },
+    {
+      id: "allow_always",
+      label: allowAlwaysLabel,
+      kind: "allow_always",
+      ...(description !== undefined ? { description } : {}),
+    },
+    { id: "deny", label: "Deny", kind: "reject_once" },
+  ]
 }

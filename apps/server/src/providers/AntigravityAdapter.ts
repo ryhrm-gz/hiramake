@@ -2,6 +2,8 @@ import { Clock, Context, Deferred, Effect, Exit, FiberMap, Layer, Predicate, Sco
 import { ChildProcessSpawner } from "effect/process"
 import {
   ApprovalNotFound,
+  type ApprovalOption,
+  type ApprovalOptionKind,
   ThreadNotFound,
   TurnInProgress,
   type AppEvent,
@@ -16,10 +18,11 @@ import {
   connectAcp,
   makeChildProcessTransport,
 } from "./AcpClient"
-import type { ProviderAdapter, StartSessionInput } from "./ProviderAdapter"
+import type { ApprovalResponseInput, ProviderAdapter, StartSessionInput } from "./ProviderAdapter"
 
 interface ApprovalAnswer {
   readonly decision: Decision
+  readonly optionId?: string | undefined
   readonly cancelled: boolean
 }
 
@@ -102,7 +105,13 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           const deferred = s.approvals.get(requestId)
           if (!deferred) return false
           s.approvals.delete(requestId)
-          yield* emit({ _tag: "ApprovalResolved", threadId: s.threadId, requestId, decision: answer.decision })
+          yield* emit({
+            _tag: "ApprovalResolved",
+            threadId: s.threadId,
+            requestId,
+            decision: answer.decision,
+            ...(answer.optionId !== undefined ? { optionId: answer.optionId } : {}),
+          })
           yield* Deferred.succeed(deferred, answer)
           return true
         })
@@ -312,14 +321,17 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           const parsedOptions = parsePermissionOptions(rawOptions)
 
           const allowOptionId =
-            parsedOptions.find((o) => o.kind === "allow_once" || o.kind === "allow_always")?.optionId ??
+            parsedOptions.find((o) => o.kind === "allow_once")?.optionId ??
+            parsedOptions.find((o) => o.kind === "allow_always")?.optionId ??
             parsedOptions.find((o) => /allow/i.test(o.optionId))?.optionId ??
             parsedOptions[0]?.optionId
           const denyOptionId =
-            parsedOptions.find((o) => o.kind === "reject_once" || o.kind === "reject_always")?.optionId ??
+            parsedOptions.find((o) => o.kind === "reject_once")?.optionId ??
+            parsedOptions.find((o) => o.kind === "reject_always")?.optionId ??
             parsedOptions.find((o) => /deny|reject/i.test(o.optionId))?.optionId ??
             parsedOptions.at(-1)?.optionId
 
+          const approvalOptions = toApprovalOptions(parsedOptions)
           const toolName = toolDisplayName(toolCall)
           const input = toolInputValue(toolCall)
           const reason = Predicate.isString(toolCall.title) && toolCall.title !== toolName ? toolCall.title : undefined
@@ -335,11 +347,15 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             toolName,
             input,
             ...(reason !== undefined ? { reason } : {}),
+            ...(approvalOptions.length > 0 ? { options: approvalOptions } : {}),
           })
 
           const answer = yield* Deferred.await(deferred)
           if (answer.cancelled) {
             return { outcome: { outcome: "cancelled" } }
+          }
+          if (answer.optionId !== undefined && parsedOptions.some((o) => o.optionId === answer.optionId)) {
+            return { outcome: { outcome: "selected", optionId: answer.optionId } }
           }
           if (answer.decision === "allow" && allowOptionId !== undefined) {
             return { outcome: { outcome: "selected", optionId: allowOptionId } }
@@ -678,11 +694,14 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
         const respondToApproval = Effect.fn("AntigravityAdapter.respondToApproval")(function*(
           threadId: string,
           requestId: string,
-          decision: Decision,
-          _message?: string,
+          response: ApprovalResponseInput,
         ) {
           const s = yield* get(threadId)
-          const found = yield* settleApproval(s, requestId, { decision, cancelled: false })
+          const found = yield* settleApproval(s, requestId, {
+            decision: response.decision,
+            optionId: response.optionId,
+            cancelled: false,
+          })
           if (!found) return yield* new ApprovalNotFound({ requestId })
         })
 
@@ -879,6 +898,54 @@ function parsePermissionOptions(
     })
   }
   return result
+}
+
+function normalizeAcpOptionKind(option: {
+  readonly optionId: string
+  readonly name?: string
+  readonly kind?: string
+}): ApprovalOptionKind {
+  switch (option.kind) {
+    case "allow_once":
+    case "allow_always":
+    case "reject_once":
+    case "reject_always":
+      return option.kind
+    default: {
+      const text = `${option.optionId} ${option.name ?? ""}`
+      if (/(deny|reject)/i.test(text)) {
+        return /always/i.test(text) ? "reject_always" : "reject_once"
+      }
+      return /always/i.test(text) ? "allow_always" : "allow_once"
+    }
+  }
+}
+
+function defaultAcpOptionLabel(kind: ApprovalOptionKind): string {
+  switch (kind) {
+    case "allow_once":
+      return "Allow once"
+    case "allow_always":
+      return "Always allow"
+    case "reject_once":
+      return "Deny"
+    case "reject_always":
+      return "Always deny"
+  }
+}
+
+function toApprovalOptions(
+  parsedOptions: ReadonlyArray<{ readonly optionId: string; readonly name?: string; readonly kind?: string }>,
+): ReadonlyArray<ApprovalOption> {
+  return parsedOptions.map((o) => {
+    const kind = normalizeAcpOptionKind(o)
+    const label = o.name !== undefined && o.name.trim() !== "" ? o.name : defaultAcpOptionLabel(kind)
+    return {
+      id: o.optionId,
+      label,
+      kind,
+    }
+  })
 }
 
 function extractToolOutput(rawOutput: unknown, content: unknown): string {

@@ -5,7 +5,6 @@ import {
   ThreadAlreadyActive,
   ThreadArchived,
   ThreadNotFound,
-  type Decision,
   type PermissionMode,
   type ProviderKind,
   type TurnInProgress,
@@ -255,8 +254,8 @@ export class ProviderService extends Context.Service<ProviderService, {
         startThread,
         sendTurn: (threadId, text) => withThreadLock(threadId)(sendTurn(threadId, text)),
         interrupt,
-        respondToApproval: (threadId, requestId, decision: Decision, message) =>
-          Effect.flatMap(adapterFor(threadId), (a) => a.respondToApproval(threadId, requestId, decision, message)),
+        respondToApproval: (threadId, requestId, response) =>
+          Effect.flatMap(adapterFor(threadId), (a) => a.respondToApproval(threadId, requestId, response)),
         stopThread,
         resumeThread: (threadId) => withThreadLock(threadId)(resumeThread(threadId)),
         setPermissionMode: (threadId, permissionMode) =>

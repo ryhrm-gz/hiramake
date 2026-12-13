@@ -1,6 +1,13 @@
 import type { Effect } from "effect"
 import type { ApprovalNotFound, Decision, PermissionMode, ProviderKind, ThreadNotFound, TurnInProgress } from "@ade/protocol"
 
+export interface ApprovalResponseInput {
+  readonly decision: Decision
+  readonly message?: string | undefined
+  readonly optionId?: string | undefined
+  readonly answers?: Readonly<Record<string, string>> | undefined
+}
+
 export interface StartSessionInput {
   readonly threadId: string
   readonly cwd: string
@@ -23,8 +30,7 @@ export interface ProviderAdapter {
   respondToApproval(
     threadId: string,
     requestId: string,
-    decision: Decision,
-    message?: string,
+    response: ApprovalResponseInput,
   ): Effect.Effect<void, ThreadNotFound | ApprovalNotFound>
   stopSession(threadId: string): Effect.Effect<void, ThreadNotFound>
   setPermissionMode(threadId: string, permissionMode: PermissionMode): Effect.Effect<void, ThreadNotFound>
