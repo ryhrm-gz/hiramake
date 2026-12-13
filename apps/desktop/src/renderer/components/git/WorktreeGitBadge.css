@@ -1,4 +1,14 @@
 @layer components {
+  /* Part colors: tune here, not in the rules below. Each points at a token in tokens.css. */
+  :root {
+    --git-badge-ahead-behind-text: var(--color-text-secondary);
+    --git-badge-sidebar-count-bg: var(--color-bg-elevated);
+    --git-badge-sidebar-count-border: var(--color-border);
+    --git-badge-sidebar-count-text: var(--color-text-primary);
+    --git-badge-tab-count-bg: var(--color-running-bg);
+    --git-badge-tab-count-text: var(--color-running-text);
+  }
+
   .git-badge-sidebar-wrap {
     display: inline-flex;
     align-items: center;
@@ -10,7 +20,7 @@
     font-family: var(--font-mono);
     font-size: 10px;
     font-weight: 600;
-    color: var(--color-text-secondary);
+    color: var(--git-badge-ahead-behind-text);
     letter-spacing: -0.02em;
   }
 
@@ -21,9 +31,9 @@
     padding-block: 1px;
     padding-inline: 5px;
     border-radius: 999px;
-    background-color: var(--color-bg-elevated);
-    border: 1px solid var(--color-border);
-    color: var(--color-text-primary);
+    background-color: var(--git-badge-sidebar-count-bg);
+    border: 1px solid var(--git-badge-sidebar-count-border);
+    color: var(--git-badge-sidebar-count-text);
     line-height: 1.3;
   }
 
@@ -34,8 +44,8 @@
     padding-block: 1px;
     padding-inline: 5px;
     border-radius: 999px;
-    background-color: var(--color-running-bg);
-    color: var(--color-running-text);
+    background-color: var(--git-badge-tab-count-bg);
+    color: var(--git-badge-tab-count-text);
     line-height: 1.3;
   }
 }

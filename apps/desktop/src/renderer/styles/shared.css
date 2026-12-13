@@ -1,9 +1,58 @@
 @layer shared {
+  /* Part colors: tune here, not in the rules below. Each points at a token in tokens.css. */
+  :root {
+    --input-bg: var(--color-bg-input);
+    --input-text: var(--color-text-primary);
+    --input-border: var(--color-border);
+    --input-focus-outline: var(--color-border-focus);
+    --select-bg: var(--color-bg-input);
+    --select-text: var(--color-text-primary);
+    --select-border: var(--color-border);
+    --select-focus-outline: var(--color-border-focus);
+    --btn-border: var(--color-border);
+    --btn-bg: var(--color-bg-elevated);
+    --btn-text: var(--color-text-primary);
+    --btn-focus-outline: var(--color-border-focus);
+    --btn-primary-bg: var(--color-accent);
+    --btn-primary-border: var(--color-accent);
+    --btn-primary-text: var(--color-text-on-accent);
+    --btn-secondary-bg: var(--color-bg-elevated);
+    --btn-allow-bg: var(--color-success-bg-strong);
+    --btn-allow-border: var(--color-success-border-strong);
+    --btn-allow-text: var(--color-success-text);
+    --btn-allow-always-bg: var(--color-running-bg);
+    --btn-allow-always-border: var(--color-border-focus);
+    --btn-allow-always-text: var(--color-running-text);
+    --btn-deny-bg: var(--color-danger-bg-soft);
+    --btn-deny-border: var(--color-danger-border-strong);
+    --btn-deny-text: var(--color-danger-text);
+    --btn-danger-ghost-bg: var(--color-danger-bg-soft);
+    --btn-danger-ghost-border: var(--color-danger-border-strong);
+    --btn-danger-ghost-text: var(--color-danger-text);
+    --badge-bg: var(--color-bg-elevated);
+    --badge-text: var(--color-text-secondary);
+    --badge-running-bg: var(--color-running-bg);
+    --badge-running-text: var(--color-running-text);
+    --badge-completed-bg: var(--color-success-bg-soft);
+    --badge-completed-text: var(--color-success-text);
+    --badge-idle-bg: var(--color-success-bg-soft);
+    --badge-idle-text: var(--color-success-text);
+    --badge-error-bg: var(--color-danger-bg-strong);
+    --badge-error-text: var(--color-danger-text);
+    --badge-approval-bg: var(--color-warning-bg-strong);
+    --badge-approval-text: var(--color-warning-text);
+    --badge-provider-text: var(--color-text-secondary);
+    --badge-subagent-bg: var(--color-subagent-bg);
+    --badge-subagent-text: var(--color-subagent-text);
+    --code-block-bg: var(--color-bg-input);
+    --code-block-border: var(--color-border);
+  }
+
   .input {
     width: 100%;
-    background-color: var(--color-bg-input);
-    color: var(--color-text-primary);
-    border: 1px solid var(--color-border);
+    background-color: var(--input-bg);
+    color: var(--input-text);
+    border: 1px solid var(--input-border);
     border-radius: 6px;
     padding-block: 7px;
     padding-inline: 10px;
@@ -11,15 +60,15 @@
   }
 
   .input:focus {
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px solid var(--input-focus-outline);
     outline-offset: 1px;
   }
 
   .select {
     width: 100%;
-    background-color: var(--color-bg-input);
-    color: var(--color-text-primary);
-    border: 1px solid var(--color-border);
+    background-color: var(--select-bg);
+    color: var(--select-text);
+    border: 1px solid var(--select-border);
     border-radius: 6px;
     padding-block: 7px;
     padding-inline: 10px;
@@ -27,7 +76,7 @@
   }
 
   .select:focus {
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px solid var(--select-focus-outline);
     outline-offset: 1px;
   }
 
@@ -44,9 +93,9 @@
     padding-block: 7px;
     padding-inline: 12px;
     border-radius: 6px;
-    border: 1px solid var(--color-border);
-    background-color: var(--color-bg-elevated);
-    color: var(--color-text-primary);
+    border: 1px solid var(--btn-border);
+    background-color: var(--btn-bg);
+    color: var(--btn-text);
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
@@ -54,7 +103,7 @@
   }
 
   .btn:focus-visible {
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px solid var(--btn-focus-outline);
     outline-offset: 1px;
   }
 
@@ -72,37 +121,37 @@
   }
 
   .btn-primary {
-    background-color: var(--color-accent);
-    border-color: var(--color-accent);
-    color: var(--color-text-on-accent);
+    background-color: var(--btn-primary-bg);
+    border-color: var(--btn-primary-border);
+    color: var(--btn-primary-text);
   }
 
   .btn-secondary {
-    background-color: var(--color-bg-elevated);
+    background-color: var(--btn-secondary-bg);
   }
 
   .btn-allow {
-    background-color: var(--color-success-bg-strong);
-    border-color: var(--color-success-border-strong);
-    color: var(--color-success-text);
+    background-color: var(--btn-allow-bg);
+    border-color: var(--btn-allow-border);
+    color: var(--btn-allow-text);
   }
 
   .btn-allow-always {
-    background-color: var(--color-running-bg);
-    border-color: var(--color-border-focus);
-    color: var(--color-running-text);
+    background-color: var(--btn-allow-always-bg);
+    border-color: var(--btn-allow-always-border);
+    color: var(--btn-allow-always-text);
   }
 
   .btn-deny {
-    background-color: var(--color-danger-bg-soft);
-    border-color: var(--color-danger-border-strong);
-    color: var(--color-danger-text);
+    background-color: var(--btn-deny-bg);
+    border-color: var(--btn-deny-border);
+    color: var(--btn-deny-text);
   }
 
   .btn-danger-ghost {
-    background-color: var(--color-danger-bg-soft);
-    border-color: var(--color-danger-border-strong);
-    color: var(--color-danger-text);
+    background-color: var(--btn-danger-ghost-bg);
+    border-color: var(--btn-danger-ghost-border);
+    color: var(--btn-danger-ghost-text);
   }
 
   .badge {
@@ -111,53 +160,53 @@
     padding-block: 2px;
     padding-inline: 7px;
     border-radius: 999px;
-    background-color: var(--color-bg-elevated);
-    color: var(--color-text-secondary);
+    background-color: var(--badge-bg);
+    color: var(--badge-text);
     text-transform: lowercase;
   }
 
   .badge-running {
-    background-color: var(--color-running-bg);
-    color: var(--color-running-text);
+    background-color: var(--badge-running-bg);
+    color: var(--badge-running-text);
   }
 
   .badge-completed {
-    background-color: var(--color-success-bg-soft);
-    color: var(--color-success-text);
+    background-color: var(--badge-completed-bg);
+    color: var(--badge-completed-text);
   }
 
   .badge-idle {
-    background-color: var(--color-success-bg-soft);
-    color: var(--color-success-text);
+    background-color: var(--badge-idle-bg);
+    color: var(--badge-idle-text);
   }
 
   .badge-error {
-    background-color: var(--color-danger-bg-strong);
-    color: var(--color-danger-text);
+    background-color: var(--badge-error-bg);
+    color: var(--badge-error-text);
   }
 
   .badge-approval {
-    background-color: var(--color-warning-bg-strong);
-    color: var(--color-warning-text);
+    background-color: var(--badge-approval-bg);
+    color: var(--badge-approval-text);
   }
 
   .badge-provider {
     text-transform: none;
     flex-shrink: 0;
     font-weight: 500;
-    color: var(--color-text-secondary);
+    color: var(--badge-provider-text);
   }
 
   .badge-subagent {
-    background-color: var(--color-subagent-bg);
-    color: var(--color-subagent-text);
+    background-color: var(--badge-subagent-bg);
+    color: var(--badge-subagent-text);
   }
 
   .code-block {
     padding-block: 8px;
     padding-inline: 10px;
-    background-color: var(--color-bg-input);
-    border: 1px solid var(--color-border);
+    background-color: var(--code-block-bg);
+    border: 1px solid var(--code-block-border);
     border-radius: 6px;
     font-family: var(--font-mono);
     font-size: 12px;

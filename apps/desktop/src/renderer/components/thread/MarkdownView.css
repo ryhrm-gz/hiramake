@@ -1,4 +1,23 @@
 @layer components {
+  /* Part colors: tune here, not in the rules below. Each points at a token in tokens.css. */
+  :root {
+    --md-task-checkbox-accent: var(--color-accent);
+    --md-blockquote-border: var(--color-border-focus);
+    --md-blockquote-text: var(--color-text-secondary);
+    --md-hr-border: var(--color-border);
+    --md-table-cell-border: var(--color-border);
+    --md-table-header-cell-bg: var(--color-bg-elevated);
+    --md-inline-code-bg: var(--color-bg-input);
+    --md-inline-code-border: var(--color-border);
+    --md-code-wrap-border: var(--color-border);
+    --md-code-wrap-bg: var(--color-bg-input);
+    --md-code-header-text: var(--color-text-muted);
+    --md-code-header-bg: var(--color-bg-elevated);
+    --md-code-header-border: var(--color-border);
+    --md-link-text: var(--color-link);
+    --md-link-hover-text: var(--color-link-hover);
+  }
+
   .md-body {
     overflow-wrap: anywhere;
     line-height: 1.55;
@@ -68,7 +87,7 @@
 
   .md-task-checkbox {
     margin-inline-end: 0.4em;
-    accent-color: var(--color-accent);
+    accent-color: var(--md-task-checkbox-accent);
   }
 
   .md-blockquote {
@@ -76,8 +95,8 @@
     margin-bottom: 0.6em;
     padding-block: 2px;
     padding-inline: 12px;
-    border-left: 3px solid var(--color-border-focus);
-    color: var(--color-text-secondary);
+    border-left: 3px solid var(--md-blockquote-border);
+    color: var(--md-blockquote-text);
   }
 
   .md-blockquote:first-child {
@@ -90,7 +109,7 @@
 
   .md-hr {
     border: none;
-    border-top: 1px solid var(--color-border);
+    border-top: 1px solid var(--md-hr-border);
     margin-top: 0.9em;
     margin-bottom: 0.9em;
   }
@@ -120,13 +139,13 @@
   }
 
   .md-table-cell {
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--md-table-cell-border);
     padding-block: 6px;
     padding-inline: 10px;
   }
 
   .md-table-header-cell {
-    background-color: var(--color-bg-elevated);
+    background-color: var(--md-table-header-cell-bg);
     font-weight: 600;
   }
 
@@ -145,8 +164,8 @@
   .md-inline-code {
     font-family: var(--font-mono);
     font-size: 0.9em;
-    background-color: var(--color-bg-input);
-    border: 1px solid var(--color-border);
+    background-color: var(--md-inline-code-bg);
+    border: 1px solid var(--md-inline-code-border);
     border-radius: 4px;
     padding-block: 1px;
     padding-inline: 5px;
@@ -155,10 +174,10 @@
   .md-code-wrap {
     margin-top: 0.6em;
     margin-bottom: 0.6em;
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--md-code-wrap-border);
     border-radius: 6px;
     overflow: hidden;
-    background-color: var(--color-bg-input);
+    background-color: var(--md-code-wrap-bg);
   }
 
   .md-code-wrap:first-child {
@@ -174,9 +193,9 @@
     padding-inline: 10px;
     font-family: var(--font-mono);
     font-size: 11px;
-    color: var(--color-text-muted);
-    background-color: var(--color-bg-elevated);
-    border-bottom: 1px solid var(--color-border);
+    color: var(--md-code-header-text);
+    background-color: var(--md-code-header-bg);
+    border-bottom: 1px solid var(--md-code-header-border);
   }
 
   .md-embedded-code-block {
@@ -185,12 +204,12 @@
   }
 
   .md-link {
-    color: var(--color-link);
+    color: var(--md-link-text);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
 
   .md-link:hover {
-    color: var(--color-link-hover);
+    color: var(--md-link-hover-text);
   }
 }

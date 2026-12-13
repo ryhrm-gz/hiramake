@@ -1,10 +1,36 @@
 @layer components {
+  /* Part colors: tune here, not in the rules below. Each points at a token in tokens.css. */
+  :root {
+    --term-drawer-bg: var(--color-bg-app);
+    --term-drawer-border: var(--color-border);
+    --term-resize-handle-hover-bg: var(--color-border-focus);
+    --term-header-bg: var(--color-bg-sidebar);
+    --term-header-border: var(--color-border);
+    --term-session-tab-active-bg: var(--color-bg-surface);
+    --term-session-tab-active-border: var(--color-border);
+    --term-session-tab-btn-text: var(--color-text-secondary);
+    --term-session-tab-btn-hover-text: var(--color-text-primary);
+    --term-session-tab-btn-focus-outline: var(--color-border-focus);
+    --term-session-tab-btn-active-text: var(--color-text-primary);
+    --term-dot-running-bg: var(--color-success);
+    --term-dot-exited-bg: var(--color-text-muted);
+    --term-dot-disconnected-bg: var(--color-warning);
+    --term-icon-btn-text: var(--color-text-secondary);
+    --term-icon-btn-hover-bg: var(--color-bg-surface);
+    --term-icon-btn-focus-outline: var(--color-border-focus);
+    --term-cwd-label-text: var(--color-text-muted);
+    --term-alert-bg: var(--color-danger-bg-soft);
+    --term-alert-border: var(--color-danger-border-strong);
+    --term-alert-text: var(--color-danger-text);
+    --term-center-state-text: var(--color-text-secondary);
+  }
+
   .term-drawer {
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    background-color: var(--color-bg-app);
-    border-top: 1px solid var(--color-border);
+    background-color: var(--term-drawer-bg);
+    border-top: 1px solid var(--term-drawer-border);
     overflow: hidden;
   }
 
@@ -16,7 +42,7 @@
   }
 
   .term-resize-handle:hover {
-    background-color: var(--color-border-focus);
+    background-color: var(--term-resize-handle-hover-bg);
   }
 
   .term-header {
@@ -27,8 +53,8 @@
     gap: 8px;
     padding-block: 4px;
     padding-inline: 8px;
-    background-color: var(--color-bg-sidebar);
-    border-bottom: 1px solid var(--color-border);
+    background-color: var(--term-header-bg);
+    border-bottom: 1px solid var(--term-header-border);
   }
 
   .term-tab-group {
@@ -58,8 +84,8 @@
   }
 
   .term-session-tab-active {
-    background-color: var(--color-bg-surface);
-    border-color: var(--color-border);
+    background-color: var(--term-session-tab-active-bg);
+    border-color: var(--term-session-tab-active-border);
   }
 
   .term-session-tab-btn {
@@ -71,22 +97,22 @@
     padding-right: 2px;
     background-color: transparent;
     border: none;
-    color: var(--color-text-secondary);
+    color: var(--term-session-tab-btn-text);
     font-family: var(--font-mono);
     font-size: 12px;
     cursor: pointer;
   }
 
   .term-session-tab-btn:hover {
-    color: var(--color-text-primary);
+    color: var(--term-session-tab-btn-hover-text);
   }
 
   .term-session-tab-btn:focus-visible {
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px solid var(--term-session-tab-btn-focus-outline);
   }
 
   .term-session-tab-btn-active {
-    color: var(--color-text-primary);
+    color: var(--term-session-tab-btn-active-text);
   }
 
   .term-status-dot {
@@ -97,15 +123,15 @@
   }
 
   .term-dot-running {
-    background-color: var(--color-success);
+    background-color: var(--term-dot-running-bg);
   }
 
   .term-dot-exited {
-    background-color: var(--color-text-muted);
+    background-color: var(--term-dot-exited-bg);
   }
 
   .term-dot-disconnected {
-    background-color: var(--color-warning);
+    background-color: var(--term-dot-disconnected-bg);
   }
 
   .term-icon-btn {
@@ -118,14 +144,14 @@
     border-radius: 5px;
     border: 1px solid transparent;
     background-color: transparent;
-    color: var(--color-text-secondary);
+    color: var(--term-icon-btn-text);
     font-size: 13px;
     line-height: 1;
     cursor: pointer;
   }
 
   .term-icon-btn:hover:enabled {
-    background-color: var(--color-bg-surface);
+    background-color: var(--term-icon-btn-hover-bg);
   }
 
   .term-icon-btn:disabled {
@@ -134,7 +160,7 @@
   }
 
   .term-icon-btn:focus-visible {
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px solid var(--term-icon-btn-focus-outline);
   }
 
   .term-header-right {
@@ -146,7 +172,7 @@
 
   .term-cwd-label {
     font-size: 11px;
-    color: var(--color-text-muted);
+    color: var(--term-cwd-label-text);
     max-width: 200px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -164,9 +190,9 @@
     flex-shrink: 0;
     padding-block: 6px;
     padding-inline: 12px;
-    background-color: var(--color-danger-bg-soft);
-    border-bottom: 1px solid var(--color-danger-border-strong);
-    color: var(--color-danger-text);
+    background-color: var(--term-alert-bg);
+    border-bottom: 1px solid var(--term-alert-border);
+    color: var(--term-alert-text);
     font-size: 12px;
     display: flex;
     align-items: center;
@@ -199,7 +225,7 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
-    color: var(--color-text-secondary);
+    color: var(--term-center-state-text);
     font-size: 12px;
   }
 }

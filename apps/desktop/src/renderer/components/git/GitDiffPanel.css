@@ -1,4 +1,66 @@
 @layer components {
+  /* Part colors: tune here, not in the rules below. Each points at a token in tokens.css. */
+  :root {
+    --diff-header-border: var(--color-border);
+    --diff-header-bg: var(--color-bg-sidebar);
+    --diff-branch-pill-bg: var(--color-bg-elevated);
+    --diff-branch-pill-border: var(--color-border);
+    --diff-branch-pill-text: var(--color-text-primary);
+    --diff-info-pill-bg: var(--color-bg-surface);
+    --diff-info-pill-border: var(--color-border);
+    --diff-info-pill-text: var(--color-text-secondary);
+    --diff-summary-stats-text: var(--color-text-secondary);
+    --diff-stat-add-text: var(--color-success-text);
+    --diff-stat-del-text: var(--color-danger-text);
+    --diff-center-state-text: var(--color-text-secondary);
+    --diff-center-heading-text: var(--color-text-primary);
+    --diff-file-sidebar-border: var(--color-border);
+    --diff-file-sidebar-bg: var(--color-bg-sidebar);
+    --diff-filter-box-border: var(--color-border);
+    --diff-group-heading-text: var(--color-text-muted);
+    --diff-file-item-text: var(--color-text-primary);
+    --diff-file-item-hover-bg: var(--color-bg-surface);
+    --diff-file-item-focus-outline: var(--color-border-focus);
+    --diff-file-item-active-bg: var(--color-bg-surface);
+    --diff-file-item-active-border: var(--color-border-focus);
+    --diff-kind-modified-bg: var(--color-warning-bg);
+    --diff-kind-modified-text: var(--color-warning-text);
+    --diff-kind-added-bg: var(--color-success-bg-soft);
+    --diff-kind-added-text: var(--color-success-text);
+    --diff-kind-deleted-bg: var(--color-danger-bg-soft);
+    --diff-kind-deleted-text: var(--color-danger-text);
+    --diff-kind-renamed-bg: var(--color-running-bg);
+    --diff-kind-renamed-text: var(--color-running-text);
+    --diff-kind-untracked-bg: var(--color-bg-elevated);
+    --diff-kind-untracked-text: var(--color-text-secondary);
+    --diff-kind-conflicted-bg: var(--color-danger-bg-strong);
+    --diff-kind-conflicted-text: var(--color-danger-text);
+    --diff-file-dir-text: var(--color-text-muted);
+    --diff-empty-filter-text: var(--color-text-muted);
+    --diff-pane-bg: var(--color-bg-app);
+    --diff-pane-header-border: var(--color-border);
+    --diff-pane-header-bg: var(--color-bg-surface);
+    --diff-banner-warning-bg: var(--color-warning-bg);
+    --diff-banner-warning-border: var(--color-warning-border);
+    --diff-banner-warning-text: var(--color-warning-text);
+    --diff-banner-error-bg: var(--color-danger-bg-soft);
+    --diff-banner-error-border: var(--color-danger-border-strong);
+    --diff-banner-error-text: var(--color-danger-text);
+    --diff-hunk-header-bg: var(--color-diff-hunk-bg);
+    --diff-hunk-header-text: var(--color-diff-hunk-text);
+    --diff-hunk-header-border: var(--color-border);
+    --diff-row-add-bg: var(--color-diff-add-bg);
+    --diff-row-add-text: var(--color-diff-add-text);
+    --diff-row-delete-bg: var(--color-diff-del-bg);
+    --diff-row-delete-text: var(--color-diff-del-text);
+    --diff-row-meta-text: var(--color-text-muted);
+    --diff-gutter-text: var(--color-text-muted);
+    --diff-gutter-border: var(--color-border);
+    --diff-gutter-add-bg: var(--color-diff-add-gutter-bg);
+    --diff-gutter-delete-bg: var(--color-diff-del-gutter-bg);
+    --diff-meta-headers-list-text: var(--color-text-secondary);
+  }
+
   .diff-panel {
     flex: 1;
     min-height: 0;
@@ -15,8 +77,8 @@
     gap: 12px;
     padding-block: 10px;
     padding-inline: 16px;
-    border-bottom: 1px solid var(--color-border);
-    background-color: var(--color-bg-sidebar);
+    border-bottom: 1px solid var(--diff-header-border);
+    background-color: var(--diff-header-bg);
   }
 
   .diff-header-left {
@@ -49,9 +111,9 @@
     padding-block: 2px;
     padding-inline: 7px;
     border-radius: 6px;
-    background-color: var(--color-bg-elevated);
-    border: 1px solid var(--color-border);
-    color: var(--color-text-primary);
+    background-color: var(--diff-branch-pill-bg);
+    border: 1px solid var(--diff-branch-pill-border);
+    color: var(--diff-branch-pill-text);
   }
 
   .diff-info-pill {
@@ -60,9 +122,9 @@
     padding-block: 2px;
     padding-inline: 7px;
     border-radius: 999px;
-    background-color: var(--color-bg-surface);
-    border: 1px solid var(--color-border);
-    color: var(--color-text-secondary);
+    background-color: var(--diff-info-pill-bg);
+    border: 1px solid var(--diff-info-pill-border);
+    color: var(--diff-info-pill-text);
   }
 
   .diff-summary-stats {
@@ -71,15 +133,15 @@
     gap: 6px;
     font-family: var(--font-mono);
     font-size: 12px;
-    color: var(--color-text-secondary);
+    color: var(--diff-summary-stats-text);
   }
 
   .diff-stat-add {
-    color: var(--color-success-text);
+    color: var(--diff-stat-add-text);
   }
 
   .diff-stat-del {
-    color: var(--color-danger-text);
+    color: var(--diff-stat-del-text);
   }
 
   .diff-refresh-btn {
@@ -98,13 +160,13 @@
     gap: 8px;
     padding: 24px;
     text-align: center;
-    color: var(--color-text-secondary);
+    color: var(--diff-center-state-text);
   }
 
   .diff-center-heading {
     font-size: 15px;
     font-weight: 600;
-    color: var(--color-text-primary);
+    color: var(--diff-center-heading-text);
   }
 
   .diff-center-text {
@@ -124,14 +186,14 @@
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    border-right: 1px solid var(--color-border);
-    background-color: var(--color-bg-sidebar);
+    border-right: 1px solid var(--diff-file-sidebar-border);
+    background-color: var(--diff-file-sidebar-bg);
     overflow: hidden;
   }
 
   .diff-filter-box {
     padding: 8px;
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--diff-filter-box-border);
   }
 
   .diff-filter-input {
@@ -163,7 +225,7 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: var(--color-text-muted);
+    color: var(--diff-group-heading-text);
   }
 
   .diff-file-item {
@@ -177,22 +239,22 @@
     border-radius: 6px;
     border: 1px solid transparent;
     background-color: transparent;
-    color: var(--color-text-primary);
+    color: var(--diff-file-item-text);
     font-size: 12px;
     cursor: pointer;
   }
 
   .diff-file-item:hover {
-    background-color: var(--color-bg-surface);
+    background-color: var(--diff-file-item-hover-bg);
   }
 
   .diff-file-item:focus-visible {
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px solid var(--diff-file-item-focus-outline);
   }
 
   .diff-file-item-active {
-    background-color: var(--color-bg-surface);
-    border-color: var(--color-border-focus);
+    background-color: var(--diff-file-item-active-bg);
+    border-color: var(--diff-file-item-active-border);
   }
 
   .diff-kind-badge {
@@ -209,33 +271,33 @@
   }
 
   .diff-kind-modified {
-    background-color: var(--color-warning-bg);
-    color: var(--color-warning-text);
+    background-color: var(--diff-kind-modified-bg);
+    color: var(--diff-kind-modified-text);
   }
 
   .diff-kind-added {
-    background-color: var(--color-success-bg-soft);
-    color: var(--color-success-text);
+    background-color: var(--diff-kind-added-bg);
+    color: var(--diff-kind-added-text);
   }
 
   .diff-kind-deleted {
-    background-color: var(--color-danger-bg-soft);
-    color: var(--color-danger-text);
+    background-color: var(--diff-kind-deleted-bg);
+    color: var(--diff-kind-deleted-text);
   }
 
   .diff-kind-renamed {
-    background-color: var(--color-running-bg);
-    color: var(--color-running-text);
+    background-color: var(--diff-kind-renamed-bg);
+    color: var(--diff-kind-renamed-text);
   }
 
   .diff-kind-untracked {
-    background-color: var(--color-bg-elevated);
-    color: var(--color-text-secondary);
+    background-color: var(--diff-kind-untracked-bg);
+    color: var(--diff-kind-untracked-text);
   }
 
   .diff-kind-conflicted {
-    background-color: var(--color-danger-bg-strong);
-    color: var(--color-danger-text);
+    background-color: var(--diff-kind-conflicted-bg);
+    color: var(--diff-kind-conflicted-text);
   }
 
   .diff-file-label-col {
@@ -254,7 +316,7 @@
 
   .diff-file-dir {
     font-size: 10px;
-    color: var(--color-text-muted);
+    color: var(--diff-file-dir-text);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -272,7 +334,7 @@
   .diff-empty-filter {
     margin: 8px;
     font-size: 12px;
-    color: var(--color-text-muted);
+    color: var(--diff-empty-filter-text);
   }
 
   .diff-pane {
@@ -281,7 +343,7 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    background-color: var(--color-bg-app);
+    background-color: var(--diff-pane-bg);
     overflow: hidden;
   }
 
@@ -293,8 +355,8 @@
     gap: 12px;
     padding-block: 8px;
     padding-inline: 14px;
-    border-bottom: 1px solid var(--color-border);
-    background-color: var(--color-bg-surface);
+    border-bottom: 1px solid var(--diff-pane-header-border);
+    background-color: var(--diff-pane-header-bg);
   }
 
   .diff-file-meta {
@@ -330,9 +392,9 @@
     flex-shrink: 0;
     padding-block: 7px;
     padding-inline: 14px;
-    background-color: var(--color-warning-bg);
-    border-bottom: 1px solid var(--color-warning-border);
-    color: var(--color-warning-text);
+    background-color: var(--diff-banner-warning-bg);
+    border-bottom: 1px solid var(--diff-banner-warning-border);
+    color: var(--diff-banner-warning-text);
     font-size: 12px;
   }
 
@@ -340,9 +402,9 @@
     flex-shrink: 0;
     padding-block: 7px;
     padding-inline: 14px;
-    background-color: var(--color-danger-bg-soft);
-    border-bottom: 1px solid var(--color-danger-border-strong);
-    color: var(--color-danger-text);
+    background-color: var(--diff-banner-error-bg);
+    border-bottom: 1px solid var(--diff-banner-error-border);
+    color: var(--diff-banner-error-text);
     font-size: 12px;
   }
 
@@ -363,10 +425,10 @@
   .diff-hunk-header {
     padding-block: 4px;
     padding-inline: 12px;
-    background-color: var(--color-diff-hunk-bg);
-    color: var(--color-diff-hunk-text);
-    border-top: 1px solid var(--color-border);
-    border-bottom: 1px solid var(--color-border);
+    background-color: var(--diff-hunk-header-bg);
+    color: var(--diff-hunk-header-text);
+    border-top: 1px solid var(--diff-hunk-header-border);
+    border-bottom: 1px solid var(--diff-hunk-header-border);
     white-space: pre;
   }
 
@@ -376,17 +438,17 @@
   }
 
   .diff-row-add {
-    background-color: var(--color-diff-add-bg);
-    color: var(--color-diff-add-text);
+    background-color: var(--diff-row-add-bg);
+    color: var(--diff-row-add-text);
   }
 
   .diff-row-delete {
-    background-color: var(--color-diff-del-bg);
-    color: var(--color-diff-del-text);
+    background-color: var(--diff-row-delete-bg);
+    color: var(--diff-row-delete-text);
   }
 
   .diff-row-meta {
-    color: var(--color-text-muted);
+    color: var(--diff-row-meta-text);
     font-style: italic;
   }
 
@@ -396,17 +458,17 @@
     padding-block: 0;
     padding-inline: 8px;
     text-align: right;
-    color: var(--color-text-muted);
+    color: var(--diff-gutter-text);
     user-select: none;
-    border-right: 1px solid var(--color-border);
+    border-right: 1px solid var(--diff-gutter-border);
   }
 
   .diff-gutter-add {
-    background-color: var(--color-diff-add-gutter-bg);
+    background-color: var(--diff-gutter-add-bg);
   }
 
   .diff-gutter-delete {
-    background-color: var(--color-diff-del-gutter-bg);
+    background-color: var(--diff-gutter-delete-bg);
   }
 
   .diff-sign {
@@ -427,7 +489,7 @@
     padding-inline: 14px;
     font-family: var(--font-mono);
     font-size: 12px;
-    color: var(--color-text-secondary);
+    color: var(--diff-meta-headers-list-text);
     white-space: pre-wrap;
   }
 }

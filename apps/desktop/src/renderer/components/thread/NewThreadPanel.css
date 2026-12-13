@@ -1,4 +1,21 @@
 @layer components {
+  /* Part colors: tune here, not in the rules below. Each points at a token in tokens.css. */
+  :root {
+    --new-thread-header-border: var(--color-border);
+    --new-thread-header-bg: var(--color-bg-sidebar);
+    --new-thread-subtitle-text: var(--color-text-secondary);
+    --new-thread-hero-text: var(--color-text-secondary);
+    --new-thread-hero-heading-text: var(--color-text-primary);
+    --new-thread-hero-path-text: var(--color-text-secondary);
+    --new-thread-hero-hint-text: var(--color-text-muted);
+    --new-thread-panel-alert-bg: var(--color-danger-bg-soft);
+    --new-thread-panel-alert-border: var(--color-danger-border-strong);
+    --new-thread-panel-alert-text: var(--color-danger-text);
+    --new-thread-composer-border: var(--color-border);
+    --new-thread-composer-bg: var(--color-bg-sidebar);
+    --new-thread-field-label-text: var(--color-text-secondary);
+  }
+
   .new-thread-panel {
     flex: 1;
     min-height: 0;
@@ -13,8 +30,8 @@
     gap: 16px;
     padding-block: 12px;
     padding-inline: 20px;
-    border-bottom: 1px solid var(--color-border);
-    background-color: var(--color-bg-sidebar);
+    border-bottom: 1px solid var(--new-thread-header-border);
+    background-color: var(--new-thread-header-bg);
   }
 
   .new-thread-title-group {
@@ -31,7 +48,7 @@
     align-items: center;
     gap: 6px;
     font-size: 12px;
-    color: var(--color-text-secondary);
+    color: var(--new-thread-subtitle-text);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -46,20 +63,20 @@
     justify-content: center;
     padding: 32px;
     text-align: center;
-    color: var(--color-text-secondary);
+    color: var(--new-thread-hero-text);
   }
 
   .new-thread-hero-heading {
     margin-bottom: 8px;
     font-size: 18px;
-    color: var(--color-text-primary);
+    color: var(--new-thread-hero-heading-text);
   }
 
   .new-thread-hero-path {
     margin-bottom: 8px;
     font-family: var(--font-mono);
     font-size: 12px;
-    color: var(--color-text-secondary);
+    color: var(--new-thread-hero-path-text);
     overflow-wrap: anywhere;
     max-width: 520px;
   }
@@ -67,7 +84,7 @@
   .new-thread-hero-hint {
     max-width: 420px;
     font-size: 13px;
-    color: var(--color-text-muted);
+    color: var(--new-thread-hero-hint-text);
   }
 
   .new-thread-panel-alert {
@@ -76,9 +93,9 @@
     padding-block: 8px;
     padding-inline: 12px;
     border-radius: 6px;
-    background-color: var(--color-danger-bg-soft);
-    border: 1px solid var(--color-danger-border-strong);
-    color: var(--color-danger-text);
+    background-color: var(--new-thread-panel-alert-bg);
+    border: 1px solid var(--new-thread-panel-alert-border);
+    color: var(--new-thread-panel-alert-text);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -100,8 +117,8 @@
     padding-top: 12px;
     padding-inline: 20px;
     padding-bottom: 16px;
-    border-top: 1px solid var(--color-border);
-    background-color: var(--color-bg-sidebar);
+    border-top: 1px solid var(--new-thread-composer-border);
+    background-color: var(--new-thread-composer-bg);
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -123,7 +140,7 @@
 
   .new-thread-field-label {
     font-size: 12px;
-    color: var(--color-text-secondary);
+    color: var(--new-thread-field-label-text);
   }
 
   .new-thread-composer-input {

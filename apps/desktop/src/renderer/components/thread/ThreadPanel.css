@@ -1,4 +1,67 @@
 @layer components {
+  /* Part colors: tune here, not in the rules below. Each points at a token in tokens.css. */
+  :root {
+    --thread-header-border: var(--color-border);
+    --thread-header-bg: var(--color-bg-sidebar);
+    --thread-subtitle-text: var(--color-text-secondary);
+    --thread-timeline-empty-text: var(--color-text-muted);
+    --thread-msg-user-border: var(--color-border);
+    --thread-msg-user-bg: var(--color-bg-elevated);
+    --thread-msg-assistant-border: var(--color-border);
+    --thread-msg-assistant-bg: var(--color-bg-surface);
+    --thread-msg-role-text: var(--color-text-secondary);
+    --thread-thinking-card-bg: var(--color-thinking-bg);
+    --thread-thinking-card-border: var(--color-border);
+    --thread-thinking-summary-text: var(--color-text-secondary);
+    --thread-thinking-body-text: var(--color-text-secondary);
+    --thread-tool-card-bg: var(--color-bg-surface);
+    --thread-tool-card-border: var(--color-border);
+    --thread-tool-preview-text: var(--color-text-secondary);
+    --thread-tool-stat-add-text: var(--color-success-text);
+    --thread-tool-stat-del-text: var(--color-danger-text);
+    --thread-tool-section-label-text: var(--color-text-muted);
+    --thread-tool-error-code-block-border: var(--color-danger-border-strong);
+    --thread-tool-error-code-block-text: var(--color-danger-text);
+    --thread-subagent-border: var(--color-subagent-border);
+    --thread-turn-summary-text: var(--color-text-muted);
+    --thread-error-notice-bg: var(--color-danger-bg-soft);
+    --thread-error-notice-border: var(--color-danger-border-strong);
+    --thread-error-notice-text: var(--color-danger-text);
+    --thread-approvals-panel-border: var(--color-border);
+    --thread-approvals-panel-bg: var(--color-warning-bg-subtle);
+    --thread-approval-card-border: var(--color-warning-border-strong);
+    --thread-approval-card-bg: var(--color-bg-surface);
+    --thread-question-approval-card-border: var(--color-border-focus);
+    --thread-approval-title-text: var(--color-warning-text);
+    --thread-question-approval-title-text: var(--color-running-text);
+    --thread-approval-reason-text: var(--color-text-secondary);
+    --thread-approval-hints-text: var(--color-text-secondary);
+    --thread-question-fieldset-border: var(--color-border);
+    --thread-question-fieldset-bg: var(--color-bg-input);
+    --thread-question-legend-text: var(--color-text-primary);
+    --thread-question-pill-bg: var(--color-bg-elevated);
+    --thread-question-pill-border: var(--color-border);
+    --thread-question-pill-text: var(--color-text-secondary);
+    --thread-question-option-card-border: var(--color-border);
+    --thread-question-option-card-bg: var(--color-bg-surface);
+    --thread-question-option-label-text: var(--color-text-primary);
+    --thread-question-option-input-accent: var(--color-accent);
+    --thread-question-option-desc-text: var(--color-text-secondary);
+    --thread-question-other-row-border: var(--color-border);
+    --thread-question-other-row-bg: var(--color-bg-surface);
+    --thread-question-option-card-selected-border: var(--color-border-focus);
+    --thread-question-option-card-selected-bg: var(--color-running-bg);
+    --thread-panel-alert-bg: var(--color-danger-bg-soft);
+    --thread-panel-alert-border: var(--color-danger-border-strong);
+    --thread-panel-alert-text: var(--color-danger-text);
+    --thread-archived-notice-border: var(--color-border);
+    --thread-archived-notice-bg: var(--color-bg-sidebar);
+    --thread-archived-notice-text: var(--color-text-secondary);
+    --thread-composer-border: var(--color-border);
+    --thread-composer-bg: var(--color-bg-sidebar);
+    --thread-composer-model-label-text: var(--color-text-secondary);
+  }
+
   .thread-panel {
     flex: 1;
     min-height: 0;
@@ -13,8 +76,8 @@
     gap: 16px;
     padding-block: 12px;
     padding-inline: 20px;
-    border-bottom: 1px solid var(--color-border);
-    background-color: var(--color-bg-sidebar);
+    border-bottom: 1px solid var(--thread-header-border);
+    background-color: var(--thread-header-bg);
   }
 
   .thread-title-group {
@@ -31,7 +94,7 @@
     align-items: center;
     gap: 6px;
     font-size: 12px;
-    color: var(--color-text-secondary);
+    color: var(--thread-subtitle-text);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -56,7 +119,7 @@
   }
 
   .thread-timeline-empty {
-    color: var(--color-text-muted);
+    color: var(--thread-timeline-empty-text);
     padding-block: 24px;
     padding-inline: 0;
   }
@@ -70,8 +133,8 @@
     border-radius: 10px;
     padding-block: 10px;
     padding-inline: 14px;
-    border: 1px solid var(--color-border);
-    background-color: var(--color-bg-elevated);
+    border: 1px solid var(--thread-msg-user-border);
+    background-color: var(--thread-msg-user-bg);
     align-self: flex-end;
     max-width: 82%;
   }
@@ -80,8 +143,8 @@
     border-radius: 10px;
     padding-block: 10px;
     padding-inline: 14px;
-    border: 1px solid var(--color-border);
-    background-color: var(--color-bg-surface);
+    border: 1px solid var(--thread-msg-assistant-border);
+    background-color: var(--thread-msg-assistant-bg);
     max-width: 92%;
   }
 
@@ -97,7 +160,7 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--color-text-secondary);
+    color: var(--thread-msg-role-text);
   }
 
   .thread-msg-body {
@@ -106,8 +169,8 @@
   }
 
   .thread-thinking-card {
-    background-color: var(--color-thinking-bg);
-    border: 1px dashed var(--color-border);
+    background-color: var(--thread-thinking-card-bg);
+    border: 1px dashed var(--thread-thinking-card-border);
     border-radius: 8px;
     padding-block: 8px;
     padding-inline: 12px;
@@ -120,20 +183,20 @@
     gap: 8px;
     cursor: pointer;
     font-size: 12px;
-    color: var(--color-text-secondary);
+    color: var(--thread-thinking-summary-text);
   }
 
   .thread-thinking-body {
     margin-top: 8px;
     font-size: 13px;
-    color: var(--color-text-secondary);
+    color: var(--thread-thinking-body-text);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
   .thread-tool-card {
-    background-color: var(--color-bg-surface);
-    border: 1px solid var(--color-border);
+    background-color: var(--thread-tool-card-bg);
+    border: 1px solid var(--thread-tool-card-border);
     border-radius: 8px;
     padding-block: 8px;
     padding-inline: 12px;
@@ -167,7 +230,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--color-text-secondary);
+    color: var(--thread-tool-preview-text);
     font-weight: 400;
   }
 
@@ -179,13 +242,13 @@
   }
 
   .thread-tool-stat-add {
-    color: var(--color-success-text);
+    color: var(--thread-tool-stat-add-text);
     font-size: 11px;
     font-weight: 600;
   }
 
   .thread-tool-stat-del {
-    color: var(--color-danger-text);
+    color: var(--thread-tool-stat-del-text);
     font-size: 11px;
     font-weight: 600;
   }
@@ -199,23 +262,23 @@
 
   .thread-tool-section-label {
     font-size: 11px;
-    color: var(--color-text-muted);
+    color: var(--thread-tool-section-label-text);
     margin-bottom: 2px;
   }
 
   .thread-tool-error-code-block {
-    border-color: var(--color-danger-border-strong);
-    color: var(--color-danger-text);
+    border-color: var(--thread-tool-error-code-block-border);
+    color: var(--thread-tool-error-code-block-text);
   }
 
   .thread-is-subagent {
     margin-left: 20px;
-    border-left: 3px solid var(--color-subagent-border);
+    border-left: 3px solid var(--thread-subagent-border);
   }
 
   .thread-turn-summary {
     font-size: 12px;
-    color: var(--color-text-muted);
+    color: var(--thread-turn-summary-text);
     padding-block: 2px;
     padding-inline: 4px;
   }
@@ -225,17 +288,17 @@
     padding-block: 8px;
     padding-inline: 12px;
     border-radius: 6px;
-    background-color: var(--color-danger-bg-soft);
-    border: 1px solid var(--color-danger-border-strong);
-    color: var(--color-danger-text);
+    background-color: var(--thread-error-notice-bg);
+    border: 1px solid var(--thread-error-notice-border);
+    color: var(--thread-error-notice-text);
     font-size: 13px;
   }
 
   .thread-approvals-panel {
     padding-block: 10px;
     padding-inline: 20px;
-    border-top: 1px solid var(--color-border);
-    background-color: var(--color-warning-bg-subtle);
+    border-top: 1px solid var(--thread-approvals-panel-border);
+    background-color: var(--thread-approvals-panel-bg);
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -244,8 +307,8 @@
   }
 
   .thread-approval-card {
-    border: 1px solid var(--color-warning-border-strong);
-    background-color: var(--color-bg-surface);
+    border: 1px solid var(--thread-approval-card-border);
+    background-color: var(--thread-approval-card-bg);
     border-radius: 8px;
     padding: 12px;
     display: flex;
@@ -254,7 +317,7 @@
   }
 
   .thread-question-approval-card {
-    border-color: var(--color-border-focus);
+    border-color: var(--thread-question-approval-card-border);
   }
 
   .thread-approval-header {
@@ -267,17 +330,17 @@
 
   .thread-approval-title {
     font-weight: 600;
-    color: var(--color-warning-text);
+    color: var(--thread-approval-title-text);
   }
 
   .thread-question-approval-title {
     font-weight: 600;
-    color: var(--color-running-text);
+    color: var(--thread-question-approval-title-text);
   }
 
   .thread-approval-reason {
     font-size: 12px;
-    color: var(--color-text-secondary);
+    color: var(--thread-approval-reason-text);
   }
 
   .thread-approval-hints {
@@ -285,7 +348,7 @@
     flex-wrap: wrap;
     gap: 6px;
     font-size: 11px;
-    color: var(--color-text-secondary);
+    color: var(--thread-approval-hints-text);
   }
 
   .thread-approval-actions {
@@ -301,14 +364,14 @@
   }
 
   .thread-question-fieldset {
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--thread-question-fieldset-border);
     border-radius: 6px;
     padding-block: 8px;
     padding-inline: 10px;
     display: flex;
     flex-direction: column;
     gap: 6px;
-    background-color: var(--color-bg-input);
+    background-color: var(--thread-question-fieldset-bg);
   }
 
   .thread-question-legend {
@@ -319,7 +382,7 @@
     gap: 6px;
     font-size: 13px;
     font-weight: 600;
-    color: var(--color-text-primary);
+    color: var(--thread-question-legend-text);
   }
 
   .thread-question-pill {
@@ -329,9 +392,9 @@
     padding-block: 1px;
     padding-inline: 6px;
     border-radius: 4px;
-    background-color: var(--color-bg-elevated);
-    border: 1px solid var(--color-border);
-    color: var(--color-text-secondary);
+    background-color: var(--thread-question-pill-bg);
+    border: 1px solid var(--thread-question-pill-border);
+    color: var(--thread-question-pill-text);
   }
 
   .thread-question-option-card {
@@ -341,8 +404,8 @@
     padding-block: 6px;
     padding-inline: 8px;
     border-radius: 6px;
-    border: 1px solid var(--color-border);
-    background-color: var(--color-bg-surface);
+    border: 1px solid var(--thread-question-option-card-border);
+    background-color: var(--thread-question-option-card-bg);
   }
 
   .thread-question-option-label {
@@ -352,12 +415,12 @@
     cursor: pointer;
     font-size: 13px;
     font-weight: 500;
-    color: var(--color-text-primary);
+    color: var(--thread-question-option-label-text);
   }
 
   .thread-question-option-input {
     cursor: pointer;
-    accent-color: var(--color-accent);
+    accent-color: var(--thread-question-option-input-accent);
   }
 
   .thread-question-option-details {
@@ -369,7 +432,7 @@
 
   .thread-question-option-desc {
     font-size: 12px;
-    color: var(--color-text-secondary);
+    color: var(--thread-question-option-desc-text);
     overflow-wrap: anywhere;
   }
 
@@ -385,13 +448,13 @@
     padding-block: 6px;
     padding-inline: 8px;
     border-radius: 6px;
-    border: 1px solid var(--color-border);
-    background-color: var(--color-bg-surface);
+    border: 1px solid var(--thread-question-other-row-border);
+    background-color: var(--thread-question-other-row-bg);
   }
 
   .thread-question-option-card-selected {
-    border-color: var(--color-border-focus);
-    background-color: var(--color-running-bg);
+    border-color: var(--thread-question-option-card-selected-border);
+    background-color: var(--thread-question-option-card-selected-bg);
   }
 
   .thread-question-other-input {
@@ -405,9 +468,9 @@
     padding-block: 8px;
     padding-inline: 12px;
     border-radius: 6px;
-    background-color: var(--color-danger-bg-soft);
-    border: 1px solid var(--color-danger-border-strong);
-    color: var(--color-danger-text);
+    background-color: var(--thread-panel-alert-bg);
+    border: 1px solid var(--thread-panel-alert-border);
+    color: var(--thread-panel-alert-text);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -428,9 +491,9 @@
   .thread-archived-notice {
     padding-block: 14px;
     padding-inline: 20px;
-    border-top: 1px solid var(--color-border);
-    background-color: var(--color-bg-sidebar);
-    color: var(--color-text-secondary);
+    border-top: 1px solid var(--thread-archived-notice-border);
+    background-color: var(--thread-archived-notice-bg);
+    color: var(--thread-archived-notice-text);
     font-size: 13px;
   }
 
@@ -438,8 +501,8 @@
     padding-top: 12px;
     padding-inline: 20px;
     padding-bottom: 16px;
-    border-top: 1px solid var(--color-border);
-    background-color: var(--color-bg-sidebar);
+    border-top: 1px solid var(--thread-composer-border);
+    background-color: var(--thread-composer-bg);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -477,7 +540,7 @@
 
   .thread-composer-model-label {
     font-size: 12px;
-    color: var(--color-text-secondary);
+    color: var(--thread-composer-model-label-text);
     flex-shrink: 0;
   }
 

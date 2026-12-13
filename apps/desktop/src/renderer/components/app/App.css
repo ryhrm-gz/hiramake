@@ -1,4 +1,74 @@
 @layer components {
+  /* Part colors: tune here, not in the rules below. Each points at a token in tokens.css. */
+  :root {
+    --app-titlebar-bg: var(--color-bg-sidebar);
+    --app-titlebar-border: var(--color-border);
+    --app-shell-bg: var(--color-bg-app);
+    --app-shell-text: var(--color-text-primary);
+    --app-sidebar-bg: var(--color-bg-sidebar);
+    --app-sidebar-border: var(--color-border);
+    --app-conn-connected-text: var(--color-success);
+    --app-conn-connected-bg: var(--color-success-bg);
+    --app-conn-connected-border: var(--color-success-border);
+    --app-conn-connecting-text: var(--color-warning);
+    --app-conn-connecting-bg: var(--color-warning-bg);
+    --app-conn-connecting-border: var(--color-warning-border);
+    --app-conn-offline-text: var(--color-danger);
+    --app-conn-offline-bg: var(--color-danger-bg);
+    --app-conn-offline-border: var(--color-danger-border);
+    --app-projects-bar-border: var(--color-border);
+    --app-projects-title-text: var(--color-text-secondary);
+    --app-sidebar-alert-bg: var(--color-danger-bg-soft);
+    --app-sidebar-alert-border: var(--color-danger-border-strong);
+    --app-sidebar-alert-text: var(--color-danger-text);
+    --app-tree-empty-text: var(--color-text-muted);
+    --app-project-toggle-btn-text: var(--color-text-primary);
+    --app-project-toggle-btn-hover-bg: var(--color-bg-surface);
+    --app-project-toggle-btn-focus-outline: var(--color-border-focus);
+    --app-project-chevron-text: var(--color-text-muted);
+    --app-project-path-hint-text: var(--color-text-muted);
+    --app-icon-btn-text: var(--color-text-secondary);
+    --app-icon-btn-hover-bg: var(--color-bg-surface);
+    --app-icon-btn-focus-outline: var(--color-border-focus);
+    --app-worktree-item-text: var(--color-text-primary);
+    --app-worktree-item-hover-bg: var(--color-bg-surface);
+    --app-worktree-item-focus-outline: var(--color-border-focus);
+    --app-worktree-item-active-bg: var(--color-bg-surface);
+    --app-worktree-item-active-border: var(--color-border-focus);
+    --app-worktree-star-text: var(--color-text-muted);
+    --app-sidebar-footer-border: var(--color-border);
+    --app-footer-btn-text: var(--color-text-secondary);
+    --app-footer-btn-hover-bg: var(--color-bg-surface);
+    --app-footer-btn-active-bg: var(--color-bg-surface);
+    --app-footer-btn-active-border: var(--color-border-focus);
+    --app-footer-btn-active-text: var(--color-text-primary);
+    --app-tab-active-border: var(--color-text-primary);
+    --app-tab-btn-text: var(--color-text-secondary);
+    --app-tab-btn-hover-text: var(--color-text-primary);
+    --app-tab-btn-focus-outline: var(--color-border-focus);
+    --app-tab-btn-active-text: var(--color-text-primary);
+    --app-tab-provider-text: var(--color-text-muted);
+    --app-tab-running-dot-bg: var(--color-running-text);
+    --app-tab-approval-dot-bg: var(--color-warning);
+    --app-tab-close-text: var(--color-text-muted);
+    --app-tab-action-btn-text: var(--color-text-secondary);
+    --app-tab-action-btn-hover-bg: var(--color-bg-surface);
+    --app-tab-action-btn-focus-outline: var(--color-border-focus);
+    --app-icon-btn-active-bg: var(--color-bg-surface);
+    --app-icon-btn-active-border: var(--color-border-focus);
+    --app-icon-btn-active-text: var(--color-text-primary);
+    --app-tab-action-divider-bg: var(--color-border);
+    --app-history-menu-bg: var(--color-bg-elevated);
+    --app-history-menu-border: var(--color-border);
+    --app-history-heading-text: var(--color-text-muted);
+    --app-history-item-text: var(--color-text-primary);
+    --app-history-item-hover-bg: var(--color-bg-surface);
+    --app-history-note-text: var(--color-text-muted);
+    --app-history-empty-text: var(--color-text-muted);
+    --app-empty-state-text: var(--color-text-secondary);
+    --app-empty-state-heading-text: var(--color-text-primary);
+  }
+
   /* The window has no OS title bar: the sidebar header and the main pane's top row (the tab bar,
      or an empty strip) form one title bar row that drags the window. The insets leave room for the
      macOS traffic lights (left) and the Windows/Linux window controls overlay (right). */
@@ -15,8 +85,8 @@
   .app-titlebar {
     flex-shrink: 0;
     height: var(--app-titlebar-height);
-    background-color: var(--color-bg-sidebar);
-    border-bottom: 1px solid var(--color-border);
+    background-color: var(--app-titlebar-bg);
+    border-bottom: 1px solid var(--app-titlebar-border);
     -webkit-app-region: drag;
     user-select: none;
   }
@@ -29,8 +99,8 @@
     display: flex;
     height: 100%;
     overflow: hidden;
-    background-color: var(--color-bg-app);
-    color: var(--color-text-primary);
+    background-color: var(--app-shell-bg);
+    color: var(--app-shell-text);
     font-family: var(--font-sans);
     font-size: 14px;
     line-height: 1.5;
@@ -41,8 +111,8 @@
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    background-color: var(--color-bg-sidebar);
-    border-right: 1px solid var(--color-border);
+    background-color: var(--app-sidebar-bg);
+    border-right: 1px solid var(--app-sidebar-border);
     overflow: hidden;
   }
 
@@ -70,21 +140,21 @@
   }
 
   .app-conn-connected {
-    color: var(--color-success);
-    background-color: var(--color-success-bg);
-    border-color: var(--color-success-border);
+    color: var(--app-conn-connected-text);
+    background-color: var(--app-conn-connected-bg);
+    border-color: var(--app-conn-connected-border);
   }
 
   .app-conn-connecting {
-    color: var(--color-warning);
-    background-color: var(--color-warning-bg);
-    border-color: var(--color-warning-border);
+    color: var(--app-conn-connecting-text);
+    background-color: var(--app-conn-connecting-bg);
+    border-color: var(--app-conn-connecting-border);
   }
 
   .app-conn-offline {
-    color: var(--color-danger);
-    background-color: var(--color-danger-bg);
-    border-color: var(--color-danger-border);
+    color: var(--app-conn-offline-text);
+    background-color: var(--app-conn-offline-bg);
+    border-color: var(--app-conn-offline-border);
   }
 
   .app-projects-bar {
@@ -94,7 +164,7 @@
     gap: 8px;
     padding-block: 10px;
     padding-inline: 14px;
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--app-projects-bar-border);
   }
 
   .app-projects-title {
@@ -102,7 +172,7 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: var(--color-text-secondary);
+    color: var(--app-projects-title-text);
   }
 
   .app-add-project-btn {
@@ -117,9 +187,9 @@
     padding-block: 6px;
     padding-inline: 10px;
     border-radius: 6px;
-    background-color: var(--color-danger-bg-soft);
-    border: 1px solid var(--color-danger-border-strong);
-    color: var(--color-danger-text);
+    background-color: var(--app-sidebar-alert-bg);
+    border: 1px solid var(--app-sidebar-alert-border);
+    color: var(--app-sidebar-alert-text);
     font-size: 12px;
     display: flex;
     align-items: center;
@@ -151,7 +221,7 @@
     margin-block: 12px;
     margin-inline: 8px;
     font-size: 12px;
-    color: var(--color-text-muted);
+    color: var(--app-tree-empty-text);
   }
 
   .app-project-group {
@@ -171,7 +241,7 @@
     min-width: 0;
     text-align: left;
     background-color: transparent;
-    color: var(--color-text-primary);
+    color: var(--app-project-toggle-btn-text);
     border: 1px solid transparent;
     border-radius: 6px;
     padding-block: 6px;
@@ -183,11 +253,11 @@
   }
 
   .app-project-toggle-btn:hover {
-    background-color: var(--color-bg-surface);
+    background-color: var(--app-project-toggle-btn-hover-bg);
   }
 
   .app-project-toggle-btn:focus-visible {
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px solid var(--app-project-toggle-btn-focus-outline);
     outline-offset: 1px;
   }
 
@@ -195,7 +265,7 @@
     flex-shrink: 0;
     width: 12px;
     font-size: 11px;
-    color: var(--color-text-muted);
+    color: var(--app-project-chevron-text);
   }
 
   .app-project-label-group {
@@ -215,7 +285,7 @@
 
   .app-project-path-hint {
     font-size: 10px;
-    color: var(--color-text-muted);
+    color: var(--app-project-path-hint-text);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -238,14 +308,14 @@
     border-radius: 6px;
     border: 1px solid transparent;
     background-color: transparent;
-    color: var(--color-text-secondary);
+    color: var(--app-icon-btn-text);
     font-size: 14px;
     line-height: 1;
     cursor: pointer;
   }
 
   .app-icon-btn:hover:enabled {
-    background-color: var(--color-bg-surface);
+    background-color: var(--app-icon-btn-hover-bg);
   }
 
   .app-icon-btn:disabled {
@@ -254,7 +324,7 @@
   }
 
   .app-icon-btn:focus-visible {
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px solid var(--app-icon-btn-focus-outline);
     outline-offset: 1px;
   }
 
@@ -290,7 +360,7 @@
     min-width: 0;
     text-align: left;
     background-color: transparent;
-    color: var(--color-text-primary);
+    color: var(--app-worktree-item-text);
     border: 1px solid transparent;
     border-radius: 8px;
     padding-block: 6px;
@@ -303,17 +373,17 @@
   }
 
   .app-worktree-item:hover {
-    background-color: var(--color-bg-surface);
+    background-color: var(--app-worktree-item-hover-bg);
   }
 
   .app-worktree-item:focus-visible {
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px solid var(--app-worktree-item-focus-outline);
     outline-offset: 1px;
   }
 
   .app-worktree-item-active {
-    background-color: var(--color-bg-surface);
-    border-color: var(--color-border-focus);
+    background-color: var(--app-worktree-item-active-bg);
+    border-color: var(--app-worktree-item-active-border);
   }
 
   .app-worktree-name {
@@ -326,7 +396,7 @@
   .app-worktree-star {
     flex-shrink: 0;
     font-size: 11px;
-    color: var(--color-text-muted);
+    color: var(--app-worktree-star-text);
   }
 
   .app-worktree-meta {
@@ -340,14 +410,14 @@
   .app-sidebar-footer {
     padding-block: 8px;
     padding-inline: 8px;
-    border-top: 1px solid var(--color-border);
+    border-top: 1px solid var(--app-sidebar-footer-border);
   }
 
   .app-footer-btn {
     width: 100%;
     text-align: left;
     background-color: transparent;
-    color: var(--color-text-secondary);
+    color: var(--app-footer-btn-text);
     border: 1px solid transparent;
     border-radius: 6px;
     padding-block: 6px;
@@ -357,13 +427,13 @@
   }
 
   .app-footer-btn:hover {
-    background-color: var(--color-bg-surface);
+    background-color: var(--app-footer-btn-hover-bg);
   }
 
   .app-footer-btn-active {
-    background-color: var(--color-bg-surface);
-    border-color: var(--color-border-focus);
-    color: var(--color-text-primary);
+    background-color: var(--app-footer-btn-active-bg);
+    border-color: var(--app-footer-btn-active-border);
+    color: var(--app-footer-btn-active-text);
   }
 
   .app-main-pane {
@@ -402,7 +472,7 @@
   }
 
   .app-tab-active {
-    border-bottom-color: var(--color-text-primary);
+    border-bottom-color: var(--app-tab-active-border);
   }
 
   .app-tab-btn {
@@ -416,21 +486,21 @@
     padding-right: 2px;
     background-color: transparent;
     border: none;
-    color: var(--color-text-secondary);
+    color: var(--app-tab-btn-text);
     font-size: 13px;
     cursor: pointer;
   }
 
   .app-tab-btn:hover {
-    color: var(--color-text-primary);
+    color: var(--app-tab-btn-hover-text);
   }
 
   .app-tab-btn:focus-visible {
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px solid var(--app-tab-btn-focus-outline);
   }
 
   .app-tab-btn-active {
-    color: var(--color-text-primary);
+    color: var(--app-tab-btn-active-text);
   }
 
   .app-tab-title {
@@ -444,7 +514,7 @@
     flex-shrink: 0;
     font-size: 10px;
     font-weight: 700;
-    color: var(--color-text-muted);
+    color: var(--app-tab-provider-text);
   }
 
   .app-tab-running-dot {
@@ -452,7 +522,7 @@
     width: 7px;
     height: 7px;
     border-radius: 999px;
-    background-color: var(--color-running-text);
+    background-color: var(--app-tab-running-dot-bg);
   }
 
   .app-tab-approval-dot {
@@ -460,14 +530,14 @@
     width: 7px;
     height: 7px;
     border-radius: 999px;
-    background-color: var(--color-warning);
+    background-color: var(--app-tab-approval-dot-bg);
   }
 
   .app-tab-close {
     width: 20px;
     height: 20px;
     font-size: 13px;
-    color: var(--color-text-muted);
+    color: var(--app-tab-close-text);
   }
 
   .app-tab-bar-actions {
@@ -489,7 +559,7 @@
     border-radius: 6px;
     border: 1px solid transparent;
     background-color: transparent;
-    color: var(--color-text-secondary);
+    color: var(--app-tab-action-btn-text);
     font-size: 12px;
     font-weight: 500;
     line-height: 1;
@@ -497,7 +567,7 @@
   }
 
   .app-tab-action-btn:hover:enabled {
-    background-color: var(--color-bg-surface);
+    background-color: var(--app-tab-action-btn-hover-bg);
   }
 
   .app-tab-action-btn:disabled {
@@ -506,20 +576,20 @@
   }
 
   .app-tab-action-btn:focus-visible {
-    outline: 2px solid var(--color-border-focus);
+    outline: 2px solid var(--app-tab-action-btn-focus-outline);
     outline-offset: 1px;
   }
 
   .app-icon-btn-active {
-    background-color: var(--color-bg-surface);
-    border-color: var(--color-border-focus);
-    color: var(--color-text-primary);
+    background-color: var(--app-icon-btn-active-bg);
+    border-color: var(--app-icon-btn-active-border);
+    color: var(--app-icon-btn-active-text);
   }
 
   .app-tab-action-divider {
     width: 1px;
     height: 16px;
-    background-color: var(--color-border);
+    background-color: var(--app-tab-action-divider-bg);
     margin-inline: 2px;
   }
 
@@ -536,8 +606,8 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    background-color: var(--color-bg-elevated);
-    border: 1px solid var(--color-border);
+    background-color: var(--app-history-menu-bg);
+    border: 1px solid var(--app-history-menu-border);
     border-radius: 10px;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   }
@@ -549,7 +619,7 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: var(--color-text-muted);
+    color: var(--app-history-heading-text);
   }
 
   .app-history-item {
@@ -561,7 +631,7 @@
     padding-block: 7px;
     padding-inline: 8px;
     background-color: transparent;
-    color: var(--color-text-primary);
+    color: var(--app-history-item-text);
     border: none;
     border-radius: 6px;
     font-size: 13px;
@@ -569,7 +639,7 @@
   }
 
   .app-history-item:hover {
-    background-color: var(--color-bg-surface);
+    background-color: var(--app-history-item-hover-bg);
   }
 
   .app-history-title {
@@ -583,14 +653,14 @@
   .app-history-note {
     flex-shrink: 0;
     font-size: 11px;
-    color: var(--color-text-muted);
+    color: var(--app-history-note-text);
   }
 
   .app-history-empty {
     margin-block: 8px;
     margin-inline: 8px;
     font-size: 12px;
-    color: var(--color-text-muted);
+    color: var(--app-history-empty-text);
   }
 
   .app-tab-content {
@@ -609,13 +679,13 @@
     justify-content: center;
     padding: 32px;
     text-align: center;
-    color: var(--color-text-secondary);
+    color: var(--app-empty-state-text);
   }
 
   .app-empty-state-heading {
     margin-bottom: 8px;
     font-size: 18px;
-    color: var(--color-text-primary);
+    color: var(--app-empty-state-heading-text);
   }
 
   .app-empty-state-text {

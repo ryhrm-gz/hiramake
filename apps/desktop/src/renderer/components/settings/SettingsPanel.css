@@ -1,4 +1,27 @@
 @layer components {
+  /* Part colors: tune here, not in the rules below. Each points at a token in tokens.css. */
+  :root {
+    --settings-header-border: var(--color-border);
+    --settings-header-bg: var(--color-bg-sidebar);
+    --settings-hint-text: var(--color-text-secondary);
+    --settings-alert-bg: var(--color-danger-bg-soft);
+    --settings-alert-border: var(--color-danger-border-strong);
+    --settings-alert-text: var(--color-danger-text);
+    --settings-status-text: var(--color-success);
+    --settings-divider-bg: var(--color-border);
+    --settings-checkbox-accent: var(--color-accent);
+    --settings-agent-card-border: var(--color-border);
+    --settings-agent-card-bg: var(--color-bg-surface);
+    --settings-field-label-text: var(--color-text-secondary);
+    --settings-models-count-text: var(--color-text-muted);
+    --settings-text-link-btn-text: var(--color-link);
+    --settings-text-link-btn-hover-text: var(--color-link-hover);
+    --settings-model-checklist-border: var(--color-border);
+    --settings-model-checklist-bg: var(--color-bg-input);
+    --settings-model-option-id-text: var(--color-text-muted);
+    --settings-model-option-desc-text: var(--color-text-secondary);
+  }
+
   .settings-panel {
     flex: 1;
     min-height: 0;
@@ -14,8 +37,8 @@
     gap: 16px;
     padding-block: 12px;
     padding-inline: 20px;
-    border-bottom: 1px solid var(--color-border);
-    background-color: var(--color-bg-sidebar);
+    border-bottom: 1px solid var(--settings-header-border);
+    background-color: var(--settings-header-bg);
   }
 
   .settings-title {
@@ -39,7 +62,7 @@
 
   .settings-hint {
     font-size: 12px;
-    color: var(--color-text-secondary);
+    color: var(--settings-hint-text);
   }
 
   .settings-code {
@@ -62,22 +85,22 @@
     padding-block: 8px;
     padding-inline: 12px;
     border-radius: 6px;
-    background-color: var(--color-danger-bg-soft);
-    border: 1px solid var(--color-danger-border-strong);
-    color: var(--color-danger-text);
+    background-color: var(--settings-alert-bg);
+    border: 1px solid var(--settings-alert-border);
+    color: var(--settings-alert-text);
     font-size: 12px;
   }
 
   .settings-status {
     font-size: 12px;
-    color: var(--color-success);
+    color: var(--settings-status-text);
   }
 
   .settings-divider {
     margin-block: 8px;
     height: 1px;
     border: 0;
-    background-color: var(--color-border);
+    background-color: var(--settings-divider-bg);
   }
 
   .settings-checkbox-row {
@@ -90,7 +113,7 @@
 
   .settings-checkbox {
     margin-top: 3px;
-    accent-color: var(--color-accent);
+    accent-color: var(--settings-checkbox-accent);
   }
 
   .settings-section-header-row {
@@ -119,8 +142,8 @@
     gap: 10px;
     padding: 14px;
     border-radius: 8px;
-    border: 1px solid var(--color-border);
-    background-color: var(--color-bg-surface);
+    border: 1px solid var(--settings-agent-card-border);
+    background-color: var(--settings-agent-card-bg);
   }
 
   .settings-agent-card-title {
@@ -136,7 +159,7 @@
 
   .settings-field-label {
     font-size: 12px;
-    color: var(--color-text-secondary);
+    color: var(--settings-field-label-text);
   }
 
   .settings-models-header-row {
@@ -156,7 +179,7 @@
 
   .settings-models-count {
     font-size: 11px;
-    color: var(--color-text-muted);
+    color: var(--settings-models-count-text);
   }
 
   .settings-models-bulk-actions {
@@ -171,12 +194,12 @@
     padding-block: 2px;
     padding-inline: 4px;
     font-size: 12px;
-    color: var(--color-link);
+    color: var(--settings-text-link-btn-text);
     cursor: pointer;
   }
 
   .settings-text-link-btn:hover:enabled {
-    color: var(--color-link-hover);
+    color: var(--settings-text-link-btn-hover-text);
   }
 
   .settings-text-link-btn:disabled {
@@ -193,8 +216,8 @@
     padding-block: 8px;
     padding-inline: 10px;
     border-radius: 6px;
-    border: 1px solid var(--color-border);
-    background-color: var(--color-bg-input);
+    border: 1px solid var(--settings-model-checklist-border);
+    background-color: var(--settings-model-checklist-bg);
   }
 
   .settings-model-option-row {
@@ -222,11 +245,11 @@
   .settings-model-option-id {
     font-family: var(--font-mono);
     font-size: 11px;
-    color: var(--color-text-muted);
+    color: var(--settings-model-option-id-text);
   }
 
   .settings-model-option-desc {
     font-size: 11px;
-    color: var(--color-text-secondary);
+    color: var(--settings-model-option-desc-text);
   }
 }
