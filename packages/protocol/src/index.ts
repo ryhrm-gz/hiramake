@@ -141,9 +141,65 @@ export const PermissionModeChanged = Schema.TaggedStruct("PermissionModeChanged"
 })
 export const ProjectAdded = Schema.TaggedStruct("ProjectAdded", {
   cwd: Schema.String,
+  /** Branch checked out in the project folder when it was added. */
+  branch: Schema.optional(Schema.String),
 })
 export const ProjectRemoved = Schema.TaggedStruct("ProjectRemoved", {
   cwd: Schema.String,
+})
+
+/** A git worktree created for a project. Threads whose cwd is `path` belong to it. */
+export const WorktreeCreated = Schema.TaggedStruct("WorktreeCreated", {
+  projectCwd: Schema.String,
+  path: Schema.String,
+  branch: Schema.String,
+})
+/**
+ * A worktree's folder was removed. Its threads are removed too (ThreadDeleted)
+ * unless the `deleteThreadsWithWorktree` setting is off; kept threads are read-only.
+ */
+export const WorktreeRemoved = Schema.TaggedStruct("WorktreeRemoved", {
+  projectCwd: Schema.String,
+  path: Schema.String,
+})
+/** The thread is gone; the server also drops its earlier events from the log. */
+export const ThreadDeleted = Schema.TaggedStruct("ThreadDeleted", {
+  threadId: Schema.String,
+})
+/**
+ * A change to app settings: only the fields present change.
+ * `worktreeRoot: null` means the server default.
+ */
+export const SettingsUpdated = Schema.TaggedStruct("SettingsUpdated", {
+  worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
+  deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
+  deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
+})
+
+export const Settings = Schema.Struct({
+  worktreeRoot: Schema.NullOr(Schema.String),
+  deleteThreadsWithWorktree: Schema.Boolean,
+  /** Force-deletes the worktree's local branch, unmerged commits included. */
+  deleteBranchWithWorktree: Schema.Boolean,
+})
+export type Settings = typeof Settings.Type
+
+export const defaultSettings: Settings = {
+  worktreeRoot: null,
+  deleteThreadsWithWorktree: true,
+  deleteBranchWithWorktree: true,
+}
+
+export interface SettingsPatch {
+  readonly worktreeRoot?: string | null | undefined
+  readonly deleteThreadsWithWorktree?: boolean | undefined
+  readonly deleteBranchWithWorktree?: boolean | undefined
+}
+
+export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): Settings => ({
+  worktreeRoot: update.worktreeRoot !== undefined ? update.worktreeRoot : settings.worktreeRoot,
+  deleteThreadsWithWorktree: update.deleteThreadsWithWorktree ?? settings.deleteThreadsWithWorktree,
+  deleteBranchWithWorktree: update.deleteBranchWithWorktree ?? settings.deleteBranchWithWorktree,
 })
 
 export const AppEvent = Schema.Union([
@@ -165,6 +221,10 @@ export const AppEvent = Schema.Union([
   PermissionModeChanged,
   ProjectAdded,
   ProjectRemoved,
+  WorktreeCreated,
+  WorktreeRemoved,
+  ThreadDeleted,
+  SettingsUpdated,
 ])
 export type AppEvent = typeof AppEvent.Type
 
@@ -222,6 +282,43 @@ export class InvalidProjectPath extends Schema.TaggedError<InvalidProjectPath>()
   { httpApiStatus: 400 },
 ) {}
 
+export class NotAGitRepository extends Schema.TaggedError<NotAGitRepository>()(
+  "NotAGitRepository",
+  { cwd: Schema.String },
+  { httpApiStatus: 422 },
+) {}
+
+export class WorktreeCreationFailed extends Schema.TaggedError<WorktreeCreationFailed>()(
+  "WorktreeCreationFailed",
+  { projectCwd: Schema.String, message: Schema.String },
+  { httpApiStatus: 500 },
+) {}
+
+export class WorktreeNotFound extends Schema.TaggedError<WorktreeNotFound>()(
+  "WorktreeNotFound",
+  { path: Schema.String },
+  { httpApiStatus: 404 },
+) {}
+
+export class WorktreeRemovalFailed extends Schema.TaggedError<WorktreeRemovalFailed>()(
+  "WorktreeRemovalFailed",
+  { path: Schema.String, message: Schema.String },
+  { httpApiStatus: 500 },
+) {}
+
+/** The thread's worktree was removed; its history stays readable but it takes no more turns. */
+export class ThreadArchived extends Schema.TaggedError<ThreadArchived>()(
+  "ThreadArchived",
+  { threadId: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
+export class InvalidSettings extends Schema.TaggedError<InvalidSettings>()(
+  "InvalidSettings",
+  { message: Schema.String },
+  { httpApiStatus: 400 },
+) {}
+
 // ---------------------------------------------------------------------------
 // HTTP API (commands)
 // ---------------------------------------------------------------------------
@@ -244,7 +341,7 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
     params: ThreadParams,
     payload: Schema.Struct({ text: Schema.NonEmptyString }),
     success: Schema.Struct({ turnId: Schema.String }),
-    error: [ThreadNotFound, TurnInProgress, ProviderUnavailable],
+    error: [ThreadNotFound, TurnInProgress, ProviderUnavailable, ThreadArchived],
   }),
   HttpApiEndpoint.post("interrupt", "/threads/:threadId/interrupt", {
     params: ThreadParams,
@@ -265,7 +362,7 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
   HttpApiEndpoint.post("resumeThread", "/threads/:threadId/resume", {
     params: ThreadParams,
     success: HttpApiSchema.NoContent,
-    error: [ThreadNotFound, ThreadAlreadyActive, ProviderUnavailable],
+    error: [ThreadNotFound, ThreadAlreadyActive, ProviderUnavailable, ThreadArchived],
   }),
   HttpApiEndpoint.post("setPermissionMode", "/threads/:threadId/permission-mode", {
     params: ThreadParams,
@@ -282,13 +379,42 @@ export class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true 
   HttpApiEndpoint.post("addProject", "/projects", {
     payload: Schema.Struct({ cwd: Schema.NonEmptyString }),
     success: Schema.Struct({ cwd: Schema.String, seq: Schema.Int }),
-    error: InvalidProjectPath,
+    error: [InvalidProjectPath, NotAGitRepository],
   }),
   HttpApiEndpoint.delete("removeProject", "/projects", {
     query: { cwd: Schema.NonEmptyString },
     success: HttpApiSchema.NoContent,
     error: [ProjectNotFound, InvalidProjectPath],
   }),
+  HttpApiEndpoint.post("createWorktree", "/projects/worktrees", {
+    payload: Schema.Struct({ projectCwd: Schema.NonEmptyString }),
+    success: Schema.Struct({ path: Schema.String, branch: Schema.String, seq: Schema.Int }),
+    error: [ProjectNotFound, InvalidProjectPath, NotAGitRepository, WorktreeCreationFailed],
+  }),
+  HttpApiEndpoint.delete("removeWorktree", "/projects/worktrees", {
+    query: { path: Schema.NonEmptyString },
+    success: Schema.Struct({
+      deletedThreadIds: Schema.Array(Schema.String),
+      /** Whether the local branch was deleted. */
+      branchDeleted: Schema.Boolean,
+      /** Why deleting the branch failed; the worktree itself is removed either way. */
+      branchError: Schema.optional(Schema.String),
+      seq: Schema.Int,
+    }),
+    error: [WorktreeNotFound, WorktreeRemovalFailed],
+  }),
 ) {}
 
-export class Api extends HttpApi.make("ade").add(ThreadsApi, ProjectsApi) {}
+export class SettingsApi extends HttpApiGroup.make("settings", { topLevel: true }).add(
+  HttpApiEndpoint.put("updateSettings", "/settings", {
+    payload: Schema.Struct({
+      worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
+      deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
+      deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
+    }),
+    success: Schema.Struct({ settings: Settings, seq: Schema.Int }),
+    error: InvalidSettings,
+  }),
+) {}
+
+export class Api extends HttpApi.make("ade").add(ThreadsApi, ProjectsApi, SettingsApi) {}
