@@ -672,7 +672,7 @@ export const GitDiffPanelNoDeps = Html.component({
         }
       }
 
-      const fileCount = statusValue?.files.length ?? 0
+      const fileCount = statusValue?.totalFiles ?? 0
 
       return h.header.attrs(stylex.attrs(styles.header)).children(
         h.div.attrs(stylex.attrs(styles.headerLeft)).children(
@@ -886,39 +886,45 @@ export const GitDiffPanelNoDeps = Html.component({
           const unstagedFiltered = grouped.unstaged.filter(matchesFilter)
           const activeEntry = resolveSelectedEntry(model.selected, grouped.all)
 
-          return h.div.attrs(stylex.attrs(styles.split)).children(
-            h.aside.attr("aria-label", "Changed files").attrs(stylex.attrs(styles.fileSidebar)).children(
-              h.div.attrs(stylex.attrs(styles.filterBox)).children(
-                h.input
-                  .attrs({
-                    type: "search",
-                    "aria-label": "Filter changed files",
-                    placeholder: "Filter files…",
-                    spellcheck: "false",
-                  })
-                  .attrs(stylex.attrs(sharedStyles.input, styles.filterInput))
-                  .value(model.filter)
-                  .on("input", ({ value }) => GitDiffPanelMessage.UpdatedFilter({ filter: value })),
+          return [
+            value.filesTruncated &&
+              h.div.key("files-truncated").attrs(stylex.attrs(styles.bannerWarning)).children(
+                `Showing first ${value.files.length} of ${value.totalFiles} changed files. Check .gitignore or open the worktree in an editor.`,
               ),
-              h.div.attrs(stylex.attrs(styles.fileListScroll)).children(
-                stagedFiltered.length === 0 && unstagedFiltered.length === 0
-                  ? h.p.attrs(stylex.attrs(styles.emptyFilter)).children("No matching files")
-                  : [
-                    stagedFiltered.length > 0 &&
-                      h.div.key("staged-group").attrs(stylex.attrs(styles.groupSection)).children(
-                        h.div.attrs(stylex.attrs(styles.groupHeading)).children(`Staged (${stagedFiltered.length})`),
-                        stagedFiltered.map((entry) => renderFileEntry(entry, activeEntry)),
-                      ),
-                    unstagedFiltered.length > 0 &&
-                      h.div.key("unstaged-group").attrs(stylex.attrs(styles.groupSection)).children(
-                        h.div.attrs(stylex.attrs(styles.groupHeading)).children(`Changes (${unstagedFiltered.length})`),
-                        unstagedFiltered.map((entry) => renderFileEntry(entry, activeEntry)),
-                      ),
-                  ],
+            h.div.key("split").attrs(stylex.attrs(styles.split)).children(
+              h.aside.attr("aria-label", "Changed files").attrs(stylex.attrs(styles.fileSidebar)).children(
+                h.div.attrs(stylex.attrs(styles.filterBox)).children(
+                  h.input
+                    .attrs({
+                      type: "search",
+                      "aria-label": "Filter changed files",
+                      placeholder: "Filter files…",
+                      spellcheck: "false",
+                    })
+                    .attrs(stylex.attrs(sharedStyles.input, styles.filterInput))
+                    .value(model.filter)
+                    .on("input", ({ value }) => GitDiffPanelMessage.UpdatedFilter({ filter: value })),
+                ),
+                h.div.attrs(stylex.attrs(styles.fileListScroll)).children(
+                  stagedFiltered.length === 0 && unstagedFiltered.length === 0
+                    ? h.p.attrs(stylex.attrs(styles.emptyFilter)).children("No matching files")
+                    : [
+                      stagedFiltered.length > 0 &&
+                        h.div.key("staged-group").attrs(stylex.attrs(styles.groupSection)).children(
+                          h.div.attrs(stylex.attrs(styles.groupHeading)).children(`Staged (${stagedFiltered.length})`),
+                          stagedFiltered.map((entry) => renderFileEntry(entry, activeEntry)),
+                        ),
+                      unstagedFiltered.length > 0 &&
+                        h.div.key("unstaged-group").attrs(stylex.attrs(styles.groupSection)).children(
+                          h.div.attrs(stylex.attrs(styles.groupHeading)).children(`Changes (${unstagedFiltered.length})`),
+                          unstagedFiltered.map((entry) => renderFileEntry(entry, activeEntry)),
+                        ),
+                    ],
+                ),
               ),
+              renderDiffContent(activeEntry),
             ),
-            renderDiffContent(activeEntry),
-          )
+          ]
         },
       }),
     )

@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlSubscription } from "effect/ui/html"
 import { normalizeCwd } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { AdeEvents } from "./AdeEvents"
@@ -18,7 +18,7 @@ import {
   RemoveWorktree,
 } from "./Commands"
 import { GitDiffPanelNoDeps } from "./GitDiffPanel"
-import { RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "./GitQueries"
+import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "./GitQueries"
 import { LiveWorkspace } from "./LiveWorkspace"
 import { NewThreadPanel } from "./NewThreadPanel"
 import { SettingsPanel } from "./SettingsPanel"
@@ -735,6 +735,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedSettings: {},
   ClosedSettings: {},
   DismissedSidebarError: {},
+  FocusedWindow: {},
 })
 
 const renderEmptyState = (
@@ -875,6 +876,11 @@ export const AppNoDeps = Html.component({
     copiedPath: null,
     error: null,
   }),
+  subscriptions: ({ queries }) => [
+    AsyncResult.isSuccess(queries.workspace) &&
+      !queries.workspace.waiting &&
+      HtmlSubscription.onWindow("focus", AppMessage.FocusedWindow()),
+  ],
   update: {
     ClickedAddProject: ($) => {
       const workspaceResult = $.queries.workspace
@@ -1183,6 +1189,10 @@ export const AppNoDeps = Html.component({
     ClickedSettings: ($) => $.evolve({ showSettings: true, historyOpen: false, copiedPath: null }),
     ClosedSettings: ($) => $.evolve({ showSettings: false }),
     DismissedSidebarError: ($) => $.evolve({ error: null }),
+    FocusedWindow: ($) =>
+      AsyncResult.isSuccess($.queries.workspace) && !$.queries.workspace.waiting
+        ? $.run(RefreshAllWorktreeGit.make())
+        : $.model,
   },
   view: (h, model) => {
     const workspaceResult = h.queries.workspace
@@ -1593,6 +1603,7 @@ const AppDomainLive = Layer.mergeAll(
   WorktreeGitStatus.layer.pipe(Layer.provide(AdeClient.layer)),
   WorktreeGitDiff.layer.pipe(Layer.provide(AdeClient.layer)),
   RefreshWorktreeGit.layer,
+  RefreshAllWorktreeGit.layer,
   AddProject.layer.pipe(Layer.provide(AdeClient.layer)),
   RemoveProject.layer.pipe(Layer.provide(AdeClient.layer)),
   CreateWorktree.layer.pipe(Layer.provide(AdeClient.layer)),

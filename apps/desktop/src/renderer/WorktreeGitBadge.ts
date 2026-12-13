@@ -69,8 +69,8 @@ export const WorktreeGitBadgeNoDeps = Html.component({
   view: (h) => {
     const result = h.queries.status
     if (!AsyncResult.isSuccess(result)) return View.text("")
-    const { files, ahead, behind, upstream } = result.value
-    const count = files.length
+    const { totalFiles, ahead, behind, upstream } = result.value
+    const count = totalFiles
 
     if (h.props.variant === "tabAction") {
       if (count === 0) return View.text("")

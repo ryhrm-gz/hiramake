@@ -1,5 +1,4 @@
 import { Effect, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
 import { Command, Query } from "effect/ui"
 import { GitDiffScope, GitFileDiff, GitStatus } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
@@ -10,7 +9,6 @@ export class WorktreeGitStatus extends Query.Service<WorktreeGitStatus>()("ade/d
   success: GitStatus,
   error: CommandError,
   staleTime: "3 seconds",
-  refetchInterval: (result) => AsyncResult.isFailure(result) ? "15 seconds" : "5 seconds",
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
@@ -32,7 +30,6 @@ export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("ade/deskt
   success: GitFileDiff,
   error: CommandError,
   staleTime: "3 seconds",
-  refetchInterval: (result) => AsyncResult.isFailure(result) ? "15 seconds" : "5 seconds",
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
@@ -49,5 +46,14 @@ export class RefreshWorktreeGit extends Command.Service<RefreshWorktreeGit>()("a
   args: { path: Schema.String },
   invalidates: ({ path }) => [WorktreeGitStatus.entry({ path }), WorktreeGitDiff],
 }) {
+  static readonly layer = this.toLayer(() => Effect.void)
+}
+
+export class RefreshAllWorktreeGit extends Command.Service<RefreshAllWorktreeGit>()(
+  "ade/desktop/RefreshAllWorktreeGit",
+  {
+    invalidates: () => [WorktreeGitStatus, WorktreeGitDiff],
+  },
+) {
   static readonly layer = this.toLayer(() => Effect.void)
 }
