@@ -1,7 +1,7 @@
 import { join, normalize, sep } from "node:path"
 import { pathToFileURL } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from "electron"
-import type { AdeConfig } from "../preload/api"
+import type { AdeConfig, ConfirmOptions } from "../preload/api"
 
 const SCHEME = "ryhrm-gz-ade"
 const serverUrl = process.env.ADE_SERVER_URL ?? "http://127.0.0.1:4100"
@@ -52,6 +52,22 @@ app.whenReady().then(() => {
       ? await dialog.showOpenDialog(win, options)
       : await dialog.showOpenDialog(options)
     return result.canceled ? null : (result.filePaths[0] ?? null)
+  })
+
+  ipcMain.handle("ade:confirm", async (event, options: ConfirmOptions): Promise<boolean> => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const dialogOptions: Electron.MessageBoxOptions = {
+      type: "warning",
+      message: String(options.message),
+      detail: String(options.detail),
+      buttons: [String(options.confirmLabel), "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+    }
+    const result = win
+      ? await dialog.showMessageBox(win, dialogOptions)
+      : await dialog.showMessageBox(dialogOptions)
+    return result.response === 0
   })
 
   createWindow()

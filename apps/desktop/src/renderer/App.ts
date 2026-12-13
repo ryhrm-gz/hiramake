@@ -6,22 +6,39 @@ import { Html } from "effect/ui/html"
 import { normalizeCwd } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { AdeEvents } from "./AdeEvents"
-import { AddProject, PickDirectory, RemoveProject } from "./Commands"
+import {
+  AddProject,
+  ConfirmRemoveWorktree,
+  CreateWorktree,
+  PickDirectory,
+  RemoveProject,
+  RemoveWorktree,
+} from "./Commands"
 import { LiveWorkspace } from "./LiveWorkspace"
 import { NewThreadPanel } from "./NewThreadPanel"
+import { SettingsPanel } from "./SettingsPanel"
 import { badgeToneStyle, sharedStyles } from "./sharedStyles"
 import { ThreadPanel } from "./ThreadPanel"
 import { colors, fonts } from "./tokens.stylex"
 import {
+  archivedWorktreeOf,
   basenameOf,
+  findWorktree,
+  historyForWorktree,
+  isThreadArchived,
+  isThreadVisible,
   orderedProjects,
   orderedVisibleThreads,
   projectDisambiguator,
   projectPendingApprovalCount,
   providerLabel,
   threadsForProject,
+  threadsForWorktree,
   threadTitle,
   type WorkspaceState,
+  type WorktreeEntry,
+  worktreeLabel,
+  worktreesForProject,
 } from "./WorkspaceState"
 
 const styles = stylex.create({
@@ -156,7 +173,7 @@ const styles = stylex.create({
   projectGroup: {
     display: "flex",
     flexDirection: "column",
-    gap: 4,
+    gap: 2,
   },
   projectRow: {
     display: "flex",
@@ -216,7 +233,7 @@ const styles = stylex.create({
     gap: 2,
     flexShrink: 0,
   },
-  projectActionBtn: {
+  iconBtn: {
     width: 24,
     height: 24,
     padding: 0,
@@ -239,25 +256,34 @@ const styles = stylex.create({
     outlineColor: { default: null, ":focus-visible": colors.borderFocus },
     outlineOffset: { default: null, ":focus-visible": 1 },
   },
-  projectActionBtnActive: {
+  iconBtnActive: {
     backgroundColor: colors.bgSurface,
     borderColor: colors.borderFocus,
     color: colors.textPrimary,
   },
-  projectThreads: {
+  worktreeList: {
     display: "flex",
     flexDirection: "column",
-    gap: 4,
-    paddingLeft: 14,
+    gap: 2,
+    paddingLeft: 18,
   },
-  projectEmpty: {
-    marginBlock: 2,
-    marginInline: 8,
-    fontSize: 11,
-    color: colors.textMuted,
+  worktreeRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: 2,
   },
-  threadItem: {
-    width: "100%",
+  worktreeDeleteBtn: {
+    flexShrink: 0,
+    opacity: {
+      default: 0,
+      [stylex.when.ancestor(":hover")]: 1,
+      ":focus-visible": 1,
+      ":disabled": 0.45,
+    },
+  },
+  worktreeItem: {
+    flex: 1,
+    minWidth: 0,
     textAlign: "left",
     backgroundColor: { default: "transparent", ":hover": colors.bgSurface },
     color: colors.textPrimary,
@@ -265,40 +291,67 @@ const styles = stylex.create({
     borderStyle: "solid",
     borderColor: "transparent",
     borderRadius: 8,
-    paddingBlock: 7,
+    paddingBlock: 6,
     paddingInline: 9,
     cursor: "pointer",
     display: "flex",
-    flexDirection: "column",
-    gap: 4,
+    alignItems: "center",
+    gap: 6,
+    fontFamily: "inherit",
+    fontSize: 13,
     outlineWidth: { default: null, ":focus-visible": 2 },
     outlineStyle: { default: null, ":focus-visible": "solid" },
     outlineColor: { default: null, ":focus-visible": colors.borderFocus },
     outlineOffset: { default: null, ":focus-visible": 1 },
   },
-  threadItemActive: {
+  worktreeItemActive: {
     backgroundColor: colors.bgSurface,
     borderColor: colors.borderFocus,
   },
-  threadItemRow: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  threadItemTitle: {
-    flex: 1,
+  worktreeName: {
     minWidth: 0,
-    fontSize: 13,
-    fontWeight: 500,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
-  threadItemMeta: {
+  worktreeStar: {
+    flexShrink: 0,
+    fontSize: 11,
+    color: colors.textMuted,
+  },
+  worktreeMeta: {
+    marginLeft: "auto",
+    flexShrink: 0,
     display: "flex",
     alignItems: "center",
-    gap: 6,
+    gap: 4,
+  },
+  sidebarFooter: {
+    paddingBlock: 8,
+    paddingInline: 8,
+    borderTopWidth: 1,
+    borderTopStyle: "solid",
+    borderTopColor: colors.border,
+  },
+  footerBtn: {
+    width: "100%",
+    textAlign: "left",
+    backgroundColor: { default: "transparent", ":hover": colors.bgSurface },
+    color: colors.textSecondary,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "transparent",
+    borderRadius: 6,
+    paddingBlock: 6,
+    paddingInline: 8,
+    cursor: "pointer",
+    fontFamily: "inherit",
+    fontSize: 13,
+  },
+  footerBtnActive: {
+    backgroundColor: colors.bgSurface,
+    borderColor: colors.borderFocus,
+    color: colors.textPrimary,
   },
   mainPane: {
     flex: 1,
@@ -306,6 +359,170 @@ const styles = stylex.create({
     display: "flex",
     flexDirection: "column",
     overflow: "hidden",
+  },
+  tabBar: {
+    position: "relative",
+    flexShrink: 0,
+    display: "flex",
+    alignItems: "stretch",
+    gap: 2,
+    paddingInline: 8,
+    backgroundColor: colors.bgSidebar,
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: colors.border,
+  },
+  tabList: {
+    flex: 1,
+    minWidth: 0,
+    display: "flex",
+    alignItems: "stretch",
+    gap: 2,
+    overflowX: "auto",
+  },
+  tab: {
+    flexShrink: 0,
+    maxWidth: 240,
+    display: "flex",
+    alignItems: "center",
+    gap: 2,
+    borderBottomWidth: 2,
+    borderBottomStyle: "solid",
+    borderBottomColor: "transparent",
+  },
+  tabActive: {
+    borderBottomColor: colors.textPrimary,
+  },
+  tabBtn: {
+    minWidth: 0,
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    paddingBlock: 9,
+    paddingLeft: 10,
+    paddingRight: 2,
+    backgroundColor: "transparent",
+    borderWidth: 0,
+    borderStyle: "none",
+    color: { default: colors.textSecondary, ":hover": colors.textPrimary },
+    fontFamily: "inherit",
+    fontSize: 13,
+    cursor: "pointer",
+    outlineWidth: { default: null, ":focus-visible": 2 },
+    outlineStyle: { default: null, ":focus-visible": "solid" },
+    outlineColor: { default: null, ":focus-visible": colors.borderFocus },
+  },
+  tabBtnActive: {
+    color: colors.textPrimary,
+  },
+  tabTitle: {
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  tabProvider: {
+    flexShrink: 0,
+    fontSize: 10,
+    fontWeight: 700,
+    color: colors.textMuted,
+  },
+  tabRunningDot: {
+    flexShrink: 0,
+    width: 7,
+    height: 7,
+    borderRadius: 999,
+    backgroundColor: colors.runningText,
+  },
+  tabApprovalDot: {
+    flexShrink: 0,
+    width: 7,
+    height: 7,
+    borderRadius: 999,
+    backgroundColor: colors.warning,
+  },
+  tabClose: {
+    width: 20,
+    height: 20,
+    fontSize: 13,
+    color: colors.textMuted,
+  },
+  tabBarActions: {
+    flexShrink: 0,
+    display: "flex",
+    alignItems: "center",
+    gap: 4,
+    paddingLeft: 6,
+  },
+  historyMenu: {
+    position: "absolute",
+    top: "100%",
+    right: 8,
+    zIndex: 10,
+    width: 380,
+    maxHeight: 420,
+    overflowY: "auto",
+    marginTop: 4,
+    padding: 6,
+    display: "flex",
+    flexDirection: "column",
+    gap: 2,
+    backgroundColor: colors.bgElevated,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: colors.border,
+    borderRadius: 10,
+    boxShadow: "0 12px 32px rgba(0, 0, 0, 0.45)",
+  },
+  historyHeading: {
+    marginBlock: 4,
+    marginInline: 8,
+    fontSize: 11,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.05em",
+    color: colors.textMuted,
+  },
+  historyItem: {
+    width: "100%",
+    textAlign: "left",
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    paddingBlock: 7,
+    paddingInline: 8,
+    backgroundColor: { default: "transparent", ":hover": colors.bgSurface },
+    color: colors.textPrimary,
+    borderWidth: 0,
+    borderStyle: "none",
+    borderRadius: 6,
+    fontFamily: "inherit",
+    fontSize: 13,
+    cursor: "pointer",
+  },
+  historyTitle: {
+    flex: 1,
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  historyNote: {
+    flexShrink: 0,
+    fontSize: 11,
+    color: colors.textMuted,
+  },
+  historyEmpty: {
+    marginBlock: 8,
+    marginInline: 8,
+    fontSize: 12,
+    color: colors.textMuted,
+  },
+  tabContent: {
+    flex: 1,
+    minHeight: 0,
+    display: "flex",
+    flexDirection: "column",
   },
   emptyState: {
     flex: 1,
@@ -340,25 +557,98 @@ const connToneStyles = {
   offline: styles.connOffline,
 } as const
 
-const MainView = Schema.Union([
-  Schema.TaggedStruct("Auto", {}),
+/** A tab in a worktree: an open thread, or a composer that starts one. */
+const Tab = Schema.Union([
   Schema.TaggedStruct("Thread", { threadId: Schema.String }),
-  Schema.TaggedStruct("NewThread", { projectCwd: Schema.String }),
+  Schema.TaggedStruct("NewThread", { id: Schema.String }),
 ])
-type MainView = typeof MainView.Type
+type Tab = typeof Tab.Type
 
-const PendingProject = Schema.Struct({
-  cwd: Schema.String,
-  seq: Schema.Int,
+const WorktreeTabs = Schema.Struct({
+  items: Schema.Array(Tab),
+  active: Schema.NullOr(Schema.String),
 })
-type PendingProject = typeof PendingProject.Type
+type WorktreeTabs = typeof WorktreeTabs.Type
 
-type ResolvedMainView =
-  | { readonly _tag: "Thread"; readonly threadId: string }
-  | { readonly _tag: "StartingThread"; readonly threadId: string }
-  | { readonly _tag: "NewThread"; readonly projectCwd: string }
-  | { readonly _tag: "AddingProject"; readonly projectCwd: string }
+type TabsByWorktree = { readonly [path: string]: WorktreeTabs }
+
+export const tabKey = (tab: Tab): string => tab._tag === "Thread" ? tab.threadId : tab.id
+
+/** The composer a worktree shows before any tab is opened in it. */
+export const autoTabId = (path: string): string => `auto:${path}`
+
+/** A worktree with no tabs shows one new-thread tab, so every worktree opens to something. */
+export const effectiveTabs = (tabs: TabsByWorktree, path: string): WorktreeTabs => {
+  const stored = tabs[path]
+  if (stored !== undefined && stored.items.length > 0) return stored
+  return { items: [{ _tag: "NewThread", id: autoTabId(path) }], active: autoTabId(path) }
+}
+
+const activeTabOf = (tabs: WorktreeTabs): Tab | undefined =>
+  tabs.items.find((tab) => tabKey(tab) === tabs.active) ?? tabs.items[0]
+
+const setTabs = (tabs: TabsByWorktree, path: string, next: WorktreeTabs): TabsByWorktree => ({
+  ...tabs,
+  [path]: next,
+})
+
+type ResolvedMain =
+  | { readonly _tag: "Worktree"; readonly entry: WorktreeEntry }
+  | { readonly _tag: "Settings" }
+  | { readonly _tag: "Loading" }
   | { readonly _tag: "Empty" }
+
+interface SelectionModel {
+  readonly selectedWorktree: string | null
+  readonly pendingSeq: number | null
+}
+
+/**
+ * The selected worktree, or — before the user picks one — the worktree of the most
+ * recent thread, then the first project. While a just-created project or worktree
+ * hasn't arrived over the event stream yet, it is Loading rather than a fallback.
+ */
+const resolveWorktree = (
+  model: SelectionModel,
+  workspace: WorkspaceState,
+): WorktreeEntry | "loading" | null => {
+  if (model.selectedWorktree !== null) {
+    const selected = findWorktree(workspace, model.selectedWorktree)
+    if (selected !== undefined) return selected
+    if (model.pendingSeq !== null && workspace.lastSeq < model.pendingSeq) return "loading"
+  }
+  const recent = orderedVisibleThreads(workspace)[0]
+  if (recent !== undefined) {
+    const entry = findWorktree(workspace, recent.cwd)
+    if (entry !== undefined) return entry
+  }
+  const first = orderedProjects(workspace)[0]
+  return first === undefined ? null : (worktreesForProject(workspace, first.cwd)[0] ?? null)
+}
+
+const resolveMain = (
+  model: SelectionModel & { readonly showSettings: boolean },
+  workspace: WorkspaceState,
+): ResolvedMain => {
+  if (model.showSettings) return { _tag: "Settings" }
+  const entry = resolveWorktree(model, workspace)
+  if (entry === "loading") return { _tag: "Loading" }
+  if (entry === null) return { _tag: "Empty" }
+  return { _tag: "Worktree", entry }
+}
+
+const currentWorktreePath = (
+  model: SelectionModel,
+  workspaceResult: AsyncResult.AsyncResult<WorkspaceState, never>,
+): string | null => {
+  if (!AsyncResult.isSuccess(workspaceResult)) return model.selectedWorktree
+  const entry = resolveWorktree(model, workspaceResult.value)
+  return entry === "loading" || entry === null ? model.selectedWorktree : entry.path
+}
+
+/** Stores the shown worktree's tabs, so a composer's draft outlives switching away from it. */
+const materialize = (tabs: TabsByWorktree, path: string | null): TabsByWorktree =>
+  path === null || (tabs[path]?.items.length ?? 0) > 0 ? tabs : setTabs(tabs, path, effectiveTabs(tabs, path))
 
 export const AppMessage = UiSchema.TaggedEnum({
   ClickedAddProject: {},
@@ -369,81 +659,24 @@ export const AppMessage = UiSchema.TaggedEnum({
   SucceededRemoveProject: { cwd: Schema.String },
   FailedRemoveProject: { message: Schema.String },
   ToggledProject: { cwd: Schema.String },
-  ClickedNewThread: { cwd: Schema.String },
-  SelectedThread: { threadId: Schema.String },
-  StartedNewThread: { threadId: Schema.String },
+  ClickedCreateWorktree: { projectCwd: Schema.String },
+  SucceededCreateWorktree: { projectCwd: Schema.String, path: Schema.String, seq: Schema.Int },
+  FailedCreateWorktree: { projectCwd: Schema.String, message: Schema.String },
+  ClickedRemoveWorktree: { path: Schema.String },
+  CompletedConfirmRemoveWorktree: { path: Schema.String, confirmed: Schema.Boolean },
+  SucceededRemoveWorktree: { path: Schema.String, branchError: Schema.NullOr(Schema.String) },
+  FailedRemoveWorktree: { path: Schema.String, message: Schema.String },
+  SelectedWorktree: { path: Schema.String },
+  SelectedTab: { key: Schema.String },
+  ClosedTab: { key: Schema.String },
+  ClickedNewTab: {},
+  ToggledHistory: {},
+  OpenedHistoryThread: { threadId: Schema.String },
+  StartedNewThread: { tabId: Schema.String, threadId: Schema.String },
+  ClickedSettings: {},
+  ClosedSettings: {},
   DismissedSidebarError: {},
 })
-
-const resolveAutoView = (workspace: WorkspaceState): ResolvedMainView => {
-  const firstThread = orderedVisibleThreads(workspace)[0]
-  if (firstThread !== undefined) {
-    return { _tag: "Thread", threadId: firstThread.threadId }
-  }
-  const firstProject = orderedProjects(workspace)[0]
-  if (firstProject !== undefined) {
-    return { _tag: "NewThread", projectCwd: firstProject.cwd }
-  }
-  return { _tag: "Empty" }
-}
-
-const resolveMainView = (
-  mainView: MainView,
-  pendingProject: PendingProject | null,
-  workspace: WorkspaceState,
-): ResolvedMainView => {
-  switch (mainView._tag) {
-    case "Auto":
-      return resolveAutoView(workspace)
-    case "Thread": {
-      const thread = workspace.threads.get(mainView.threadId)
-      if (thread === undefined) {
-        return { _tag: "StartingThread", threadId: mainView.threadId }
-      }
-      if (workspace.projects.has(normalizeCwd(thread.cwd))) {
-        return { _tag: "Thread", threadId: thread.threadId }
-      }
-      return resolveAutoView(workspace)
-    }
-    case "NewThread": {
-      const key = normalizeCwd(mainView.projectCwd)
-      if (workspace.projects.has(key)) {
-        return { _tag: "NewThread", projectCwd: key }
-      }
-      if (
-        pendingProject !== null &&
-        normalizeCwd(pendingProject.cwd) === key &&
-        workspace.lastSeq < pendingProject.seq
-      ) {
-        return { _tag: "AddingProject", projectCwd: key }
-      }
-      return resolveAutoView(workspace)
-    }
-  }
-}
-
-const currentActiveThreadId = (
-  mainView: MainView,
-  pendingProject: PendingProject | null,
-  workspaceResult: AsyncResult.AsyncResult<WorkspaceState, never>,
-): string | null => {
-  if (!AsyncResult.isSuccess(workspaceResult)) return null
-  const resolved = resolveMainView(mainView, pendingProject, workspaceResult.value)
-  return resolved._tag === "Thread" ? resolved.threadId : null
-}
-
-const rememberThreads = (
-  visited: ReadonlyArray<string>,
-  ...ids: ReadonlyArray<string | null>
-): ReadonlyArray<string> => {
-  const next = [...visited]
-  for (const id of ids) {
-    if (id !== null && !next.includes(id)) {
-      next.push(id)
-    }
-  }
-  return next
-}
 
 const renderEmptyState = (
   h: Html.H<typeof AppMessage.Type>,
@@ -459,17 +692,26 @@ const renderEmptyState = (
       h.p.attrs(stylex.attrs(styles.emptyStateText)).children(description),
     )
 
+const approvalsLabel = (count: number) => `${count} approval${count > 1 ? "s" : ""}`
+
 export const AppNoDeps = Html.component({
   name: "App",
   model: Schema.Struct({
-    mainView: MainView,
-    pendingProject: Schema.NullOr(PendingProject),
+    selectedWorktree: Schema.NullOr(Schema.String),
+    /** Workspace seq a just-created project or worktree arrives at. */
+    pendingSeq: Schema.NullOr(Schema.Int),
+    showSettings: Schema.Boolean,
+    tabs: Schema.Record(Schema.String, WorktreeTabs),
+    nextTabId: Schema.Int,
+    historyOpen: Schema.Boolean,
+    creatingWorktrees: Schema.Array(Schema.String),
+    removingWorktrees: Schema.Array(Schema.String),
     collapsedProjects: Schema.Array(Schema.String),
-    visitedThreadIds: Schema.Array(Schema.String),
     error: Schema.NullOr(Schema.String),
   }),
   message: AppMessage,
   queries: { workspace: { query: LiveWorkspace, args: () => ({}) } },
+  // Every open tab of every worktree stays bound, so drafts and running turns survive switching.
   children: ($) => {
     const workspaceResult = $.queries.workspace
     if (!AsyncResult.isSuccess(workspaceResult)) {
@@ -490,39 +732,60 @@ export const AppNoDeps = Html.component({
     }
     const workspace = workspaceResult.value
     const connected = !workspaceResult.waiting
-    const resolved = resolveMainView($.model.mainView, $.model.pendingProject, workspace)
-    const currentId = resolved._tag === "Thread" ? resolved.threadId : null
-    const panelKeys = rememberThreads($.model.visitedThreadIds, currentId).filter((id) => {
-      const thread = workspace.threads.get(id)
-      return thread !== undefined && workspace.projects.has(normalizeCwd(thread.cwd))
-    })
-    const projectKeys = Array.from(workspace.projects.keys())
+    const current = resolveWorktree($.model, workspace)
+    const tabsByPath: Record<string, WorktreeTabs> = { ...$.model.tabs }
+    if (current !== null && current !== "loading") {
+      tabsByPath[current.path] = effectiveTabs($.model.tabs, current.path)
+    }
+    const threadKeys: Array<string> = []
+    const composers = new Map<string, WorktreeEntry>()
+    for (const [path, worktreeTabs] of Object.entries(tabsByPath)) {
+      const entry = findWorktree(workspace, path)
+      if (entry === undefined) continue
+      for (const tab of worktreeTabs.items) {
+        if (tab._tag === "Thread") {
+          const thread = workspace.threads.get(tab.threadId)
+          if (thread !== undefined && isThreadVisible(workspace, thread)) threadKeys.push(tab.threadId)
+        } else {
+          composers.set(tab.id, entry)
+        }
+      }
+    }
     return {
       panels: Component.childMany(ThreadPanel, {
-        keys: panelKeys,
-        props: (id) => ({
-          thread: workspace.threads.get(id)!,
-          connected,
-        }),
+        keys: threadKeys,
+        props: (id) => {
+          const thread = workspace.threads.get(id)!
+          return { thread, connected, archived: isThreadArchived(workspace, thread) }
+        },
       }),
       newThreads: Component.childMany(NewThreadPanel, {
-        keys: projectKeys,
-        props: (cwd) => ({
-          projectCwd: cwd,
-          connected,
-        }),
+        keys: Array.from(composers.keys()),
+        props: (id) => {
+          const entry = composers.get(id)!
+          return {
+            cwd: entry.path,
+            title: `${basenameOf(entry.projectCwd)} · ${worktreeLabel(entry)}`,
+            connected,
+          }
+        },
         onEmit: {
-          Started: ({ threadId }) => AppMessage.StartedNewThread({ threadId }),
+          Started: ({ threadId }, tabId) => AppMessage.StartedNewThread({ tabId, threadId }),
         },
       }),
     }
   },
 }).make({
   init: () => ({
-    mainView: { _tag: "Auto" as const },
-    pendingProject: null,
+    selectedWorktree: null,
+    pendingSeq: null,
+    showSettings: false,
+    tabs: {},
+    nextTabId: 1,
+    historyOpen: false,
+    creatingWorktrees: [],
+    removingWorktrees: [],
     collapsedProjects: [],
-    visitedThreadIds: [],
     error: null,
   }),
   update: {
@@ -548,12 +811,14 @@ export const AppNoDeps = Html.component({
     },
     SucceededAddProject: ($, { cwd, seq }) => {
       const normalized = normalizeCwd(cwd) || cwd
-      const prevId = currentActiveThreadId($.model.mainView, $.model.pendingProject, $.queries.workspace)
+      const current = currentWorktreePath($.model, $.queries.workspace)
       return $.evolve({
-        mainView: { _tag: "NewThread" as const, projectCwd: normalized },
-        pendingProject: { cwd: normalized, seq },
+        tabs: (tabs) => materialize(tabs, current),
+        selectedWorktree: normalized,
+        pendingSeq: seq,
+        showSettings: false,
+        historyOpen: false,
         collapsedProjects: (list) => list.filter((item) => item !== normalized),
-        visitedThreadIds: (visited) => rememberThreads(visited, prevId),
         error: null,
       })
     },
@@ -575,21 +840,18 @@ export const AppNoDeps = Html.component({
     SucceededRemoveProject: ($, { cwd }) => {
       const normalized = normalizeCwd(cwd) || cwd
       const workspaceResult = $.queries.workspace
-      const currentMain = $.model.mainView
-      let resetMain = false
-      if (currentMain._tag === "NewThread" && normalizeCwd(currentMain.projectCwd) === normalized) {
-        resetMain = true
-      } else if (currentMain._tag === "Thread" && AsyncResult.isSuccess(workspaceResult)) {
-        const thread = workspaceResult.value.threads.get(currentMain.threadId)
-        if (thread === undefined || normalizeCwd(thread.cwd) === normalized) {
-          resetMain = true
-        }
+      const belongsToProject = (path: string) => {
+        if (normalizeCwd(path) === normalized) return true
+        return AsyncResult.isSuccess(workspaceResult) &&
+          workspaceResult.value.worktrees.get(normalizeCwd(path))?.projectCwd === normalized
       }
+      const selected = $.model.selectedWorktree
       return $.evolve({
         collapsedProjects: (list) => list.filter((item) => item !== normalized),
-        pendingProject: (pending) =>
-          pending !== null && normalizeCwd(pending.cwd) === normalized ? null : pending,
-        mainView: resetMain ? { _tag: "Auto" as const } : $.model.mainView,
+        tabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([path]) => !belongsToProject(path))),
+        selectedWorktree: selected !== null && belongsToProject(selected) ? null : selected,
+        pendingSeq: null,
+        historyOpen: false,
         error: null,
       })
     },
@@ -601,33 +863,188 @@ export const AppNoDeps = Html.component({
           list.includes(normalized) ? list.filter((item) => item !== normalized) : [...list, normalized],
       })
     },
-    ClickedNewThread: ($, { cwd }) => {
-      const normalized = normalizeCwd(cwd) || cwd
-      const prevId = currentActiveThreadId($.model.mainView, $.model.pendingProject, $.queries.workspace)
+    ClickedCreateWorktree: ($, { projectCwd }) => {
+      const workspaceResult = $.queries.workspace
+      if (
+        !AsyncResult.isSuccess(workspaceResult) || workspaceResult.waiting ||
+        $.model.creatingWorktrees.includes(projectCwd)
+      ) {
+        return $.model
+      }
       return $.evolve({
-        mainView: { _tag: "NewThread" as const, projectCwd: normalized },
-        pendingProject: null,
-        collapsedProjects: (list) => list.filter((item) => item !== normalized),
-        visitedThreadIds: (visited) => rememberThreads(visited, prevId),
+        creatingWorktrees: (list) => [...list, projectCwd],
         error: null,
-      })
+      }).run(
+        CreateWorktree.make({ projectCwd }).pipe(
+          Command.match({
+            onSuccess: ({ path, seq }) => AppMessage.SucceededCreateWorktree({ projectCwd, path, seq }),
+            onFailure: (err) => AppMessage.FailedCreateWorktree({ projectCwd, message: err.message }),
+          }),
+        ),
+      )
     },
-    SelectedThread: ($, { threadId }) => {
-      const prevId = currentActiveThreadId($.model.mainView, $.model.pendingProject, $.queries.workspace)
+    SucceededCreateWorktree: ($, { projectCwd, path, seq }) => {
+      const normalized = normalizeCwd(path) || path
+      const current = currentWorktreePath($.model, $.queries.workspace)
       return $.evolve({
-        mainView: { _tag: "Thread" as const, threadId },
-        pendingProject: null,
-        visitedThreadIds: (visited) => rememberThreads(visited, prevId, threadId),
+        creatingWorktrees: (list) => list.filter((item) => item !== projectCwd),
+        tabs: (tabs) => materialize(tabs, current),
+        selectedWorktree: normalized,
+        pendingSeq: seq,
+        showSettings: false,
+        historyOpen: false,
+        collapsedProjects: (list) => list.filter((item) => item !== projectCwd),
       })
     },
-    StartedNewThread: ($, { threadId }) => {
-      const prevId = currentActiveThreadId($.model.mainView, $.model.pendingProject, $.queries.workspace)
+    FailedCreateWorktree: ($, { projectCwd, message }) =>
+      $.evolve({
+        creatingWorktrees: (list) => list.filter((item) => item !== projectCwd),
+        error: message,
+      }),
+    ClickedRemoveWorktree: ($, { path }) => {
+      const workspaceResult = $.queries.workspace
+      if (
+        !AsyncResult.isSuccess(workspaceResult) || workspaceResult.waiting ||
+        $.model.removingWorktrees.includes(path)
+      ) {
+        return $.model
+      }
+      const workspace = workspaceResult.value
+      const entry = findWorktree(workspace, path)
+      if (entry === undefined || entry.isRoot) return $.model
+      return $.evolve({ error: null }).run(
+        Command.map(
+          ConfirmRemoveWorktree.make({
+            branch: worktreeLabel(entry),
+            threadCount: threadsForWorktree(workspace, path).length,
+            deleteThreads: workspace.settings.deleteThreadsWithWorktree,
+            deleteBranch: workspace.settings.deleteBranchWithWorktree,
+          }),
+          (confirmed) => AppMessage.CompletedConfirmRemoveWorktree({ path, confirmed }),
+        ),
+      )
+    },
+    CompletedConfirmRemoveWorktree: ($, { path, confirmed }) => {
+      if (!confirmed || $.model.removingWorktrees.includes(path)) return $.model
+      return $.evolve({ removingWorktrees: (list) => [...list, path], error: null }).run(
+        RemoveWorktree.make({ path }).pipe(
+          Command.match({
+            onSuccess: ({ branchError }) =>
+              AppMessage.SucceededRemoveWorktree({ path, branchError: branchError ?? null }),
+            onFailure: (err) => AppMessage.FailedRemoveWorktree({ path, message: err.message }),
+          }),
+        ),
+      )
+    },
+    SucceededRemoveWorktree: ($, { path, branchError }) => {
+      const workspaceResult = $.queries.workspace
+      const projectCwd = AsyncResult.isSuccess(workspaceResult)
+        ? workspaceResult.value.worktrees.get(normalizeCwd(path))?.projectCwd ?? null
+        : null
+      const current = currentWorktreePath($.model, $.queries.workspace)
       return $.evolve({
-        mainView: { _tag: "Thread" as const, threadId },
-        pendingProject: null,
-        visitedThreadIds: (visited) => rememberThreads(visited, prevId, threadId),
+        removingWorktrees: (list) => list.filter((item) => item !== path),
+        // Its tabs go with it; if it was shown, its project folder is shown instead.
+        tabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([tabPath]) => tabPath !== path)),
+        selectedWorktree: (selected) => current === path || selected === path ? projectCwd : selected,
+        pendingSeq: null,
+        historyOpen: (open) => current === path ? false : open,
+        error: branchError === null ? null : `Worktree deleted, but its branch could not be deleted: ${branchError}`,
       })
     },
+    FailedRemoveWorktree: ($, { path, message }) =>
+      $.evolve({
+        removingWorktrees: (list) => list.filter((item) => item !== path),
+        error: message,
+      }),
+    SelectedWorktree: ($, { path }) => {
+      const current = currentWorktreePath($.model, $.queries.workspace)
+      return $.evolve({
+        tabs: (tabs) => materialize(tabs, current),
+        selectedWorktree: path,
+        pendingSeq: null,
+        showSettings: false,
+        historyOpen: false,
+      })
+    },
+    SelectedTab: ($, { key }) => {
+      const current = currentWorktreePath($.model, $.queries.workspace)
+      if (current === null) return $.model
+      return $.evolve({
+        tabs: (tabs) => setTabs(tabs, current, { ...effectiveTabs(tabs, current), active: key }),
+        historyOpen: false,
+      })
+    },
+    ClosedTab: ($, { key }) => {
+      const current = currentWorktreePath($.model, $.queries.workspace)
+      if (current === null) return $.model
+      const before = effectiveTabs($.model.tabs, current)
+      const index = before.items.findIndex((tab) => tabKey(tab) === key)
+      if (index < 0) return $.model
+      const items = before.items.filter((tab) => tabKey(tab) !== key)
+      // Closing the last tab leaves a fresh composer, not the closed one's draft.
+      if (items.length === 0) {
+        const id = `new-${$.model.nextTabId}`
+        return $.evolve({
+          tabs: (tabs) => setTabs(tabs, current, { items: [{ _tag: "NewThread", id }], active: id }),
+          nextTabId: (n) => n + 1,
+        })
+      }
+      const neighbor = items[Math.min(index, items.length - 1)]!
+      const active = before.active === key || before.active === null ? tabKey(neighbor) : before.active
+      return $.evolve({ tabs: (tabs) => setTabs(tabs, current, { items, active }) })
+    },
+    ClickedNewTab: ($) => {
+      const current = currentWorktreePath($.model, $.queries.workspace)
+      if (current === null) return $.model
+      const id = `new-${$.model.nextTabId}`
+      return $.evolve({
+        tabs: (tabs) => {
+          const before = effectiveTabs(tabs, current)
+          return setTabs(tabs, current, { items: [...before.items, { _tag: "NewThread", id }], active: id })
+        },
+        nextTabId: (n) => n + 1,
+        historyOpen: false,
+      })
+    },
+    ToggledHistory: ($) => $.evolve({ historyOpen: (open) => !open }),
+    OpenedHistoryThread: ($, { threadId }) => {
+      const current = currentWorktreePath($.model, $.queries.workspace)
+      if (current === null) return $.model.historyOpen ? $.evolve({ historyOpen: false }) : $.model
+      return $.evolve({
+        tabs: (tabs) => {
+          const stored = tabs[current]
+          // A worktree that only shows its untouched starting composer swaps it for the thread.
+          if (stored === undefined || stored.items.length === 0) {
+            return setTabs(tabs, current, { items: [{ _tag: "Thread", threadId }], active: threadId })
+          }
+          const open = stored.items.some((tab) => tabKey(tab) === threadId)
+          return setTabs(tabs, current, {
+            items: open ? stored.items : [...stored.items, { _tag: "Thread", threadId }],
+            active: threadId,
+          })
+        },
+        historyOpen: false,
+      })
+    },
+    StartedNewThread: ($, { tabId, threadId }) =>
+      $.evolve({
+        tabs: (tabs) => {
+          const current = currentWorktreePath($.model, $.queries.workspace)
+          const all = current === null ? tabs : materialize(tabs, current)
+          const entry = Object.entries(all).find(([, wt]) => wt.items.some((tab) => tabKey(tab) === tabId))
+          if (entry === undefined) return tabs
+          const [path, worktreeTabs] = entry
+          return setTabs(all, path, {
+            items: worktreeTabs.items.map((tab): Tab =>
+              tabKey(tab) === tabId ? { _tag: "Thread", threadId } : tab
+            ),
+            active: worktreeTabs.active === tabId ? threadId : worktreeTabs.active,
+          })
+        },
+      }),
+    ClickedSettings: ($) => $.evolve({ showSettings: true, historyOpen: false }),
+    ClosedSettings: ($) => $.evolve({ showSettings: false }),
     DismissedSidebarError: ($) => $.evolve({ error: null }),
   },
   view: (h, model) => {
@@ -648,16 +1065,152 @@ export const AppNoDeps = Html.component({
       ? "reconnecting"
       : "connected"
 
-    const projects = AsyncResult.isSuccess(workspaceResult)
-      ? orderedProjects(workspaceResult.value)
-      : []
-    const resolvedMain: ResolvedMainView = AsyncResult.isSuccess(workspaceResult)
-      ? resolveMainView(model.mainView, model.pendingProject, workspaceResult.value)
-      : { _tag: "Empty" }
-    const activeThreadId = resolvedMain._tag === "Thread" ? resolvedMain.threadId : null
+    const workspace = AsyncResult.isSuccess(workspaceResult) ? workspaceResult.value : null
+    const projects = workspace !== null ? orderedProjects(workspace) : []
+    const resolvedMain: ResolvedMain = workspace !== null ? resolveMain(model, workspace) : { _tag: "Empty" }
+    const shownWorktree = workspace !== null ? resolveWorktree(model, workspace) : null
+    const activePath = shownWorktree !== null && shownWorktree !== "loading" && !model.showSettings
+      ? shownWorktree.path
+      : null
     const picking = h.isRunning(PickDirectory)
     const adding = h.isRunning(AddProject)
     const removing = h.isRunning(RemoveProject)
+    const confirming = h.isRunning(ConfirmRemoveWorktree)
+
+    const renderWorktreeView = (entry: WorktreeEntry) => {
+      const ws = workspace!
+      const worktreeTabs = effectiveTabs(model.tabs, entry.path)
+      const active = activeTabOf(worktreeTabs)
+      const history = historyForWorktree(ws, entry)
+
+      const tabLabel = (tab: Tab) => {
+        if (tab._tag === "NewThread") return { title: "New thread", provider: null, running: false, approvals: 0 }
+        const thread = ws.threads.get(tab.threadId)
+        if (thread === undefined) return { title: "Starting…", provider: null, running: true, approvals: 0 }
+        return {
+          title: threadTitle(thread),
+          provider: providerLabel(thread.provider),
+          running: thread.status === "running",
+          approvals: thread.pendingApprovals.length,
+        }
+      }
+
+      const renderActive = () => {
+        if (active === undefined) return null
+        if (active._tag === "NewThread") {
+          return h.children.newThreads(active.id, {
+            fallback: () => renderEmptyState(h, "Panel error", "Could not render new thread view.", true),
+          })
+        }
+        const thread = ws.threads.get(active.threadId)
+        if (thread === undefined) {
+          return renderEmptyState(h, "Starting thread…", "Waiting for session initialization.")
+        }
+        return h.children.panels(active.threadId, {
+          fallback: () => renderEmptyState(h, "Panel error", "Could not render this thread.", true),
+        })
+      }
+
+      return [
+        h.div.key(`tabbar:${entry.path}`).attrs(stylex.attrs(styles.tabBar)).children(
+          h.div.attr("role", "tablist").attr("aria-label", `Tabs in ${worktreeLabel(entry)}`).attrs(
+            stylex.attrs(styles.tabList),
+          ).children(
+            worktreeTabs.items.map((tab) => {
+              const key = tabKey(tab)
+              const isActive = active !== undefined && tabKey(active) === key
+              const label = tabLabel(tab)
+              return h.div.key(key).attrs(stylex.attrs(styles.tab, isActive && styles.tabActive)).children(
+                h.button
+                  .attr("type", "button")
+                  .attr("role", "tab")
+                  .attr("aria-selected", isActive ? "true" : "false")
+                  .attr("title", label.title)
+                  .attrs(stylex.attrs(styles.tabBtn, isActive && styles.tabBtnActive))
+                  .on("click", AppMessage.SelectedTab({ key }))
+                  .children(
+                    label.provider !== null &&
+                      h.span.attrs(stylex.attrs(styles.tabProvider)).children(label.provider),
+                    h.span.attrs(stylex.attrs(styles.tabTitle)).children(label.title),
+                    label.approvals > 0
+                      ? h.span
+                        .attr("aria-label", approvalsLabel(label.approvals))
+                        .attrs(stylex.attrs(styles.tabApprovalDot))
+                      : label.running &&
+                        h.span.attr("aria-label", "running").attrs(stylex.attrs(styles.tabRunningDot)),
+                  ),
+                h.button
+                  .attr("type", "button")
+                  .attr("aria-label", `Close tab ${label.title}`)
+                  .attr("title", "Close tab")
+                  .attrs(stylex.attrs(styles.iconBtn, styles.tabClose))
+                  .on("click", AppMessage.ClosedTab({ key }))
+                  .children("×"),
+              )
+            }),
+          ),
+          h.div.attrs(stylex.attrs(styles.tabBarActions)).children(
+            h.button
+              .attr("type", "button")
+              .attr("aria-label", "New tab")
+              .attr("title", "New tab")
+              .attrs(stylex.attrs(styles.iconBtn))
+              .on("click", AppMessage.ClickedNewTab())
+              .children("+"),
+            h.button
+              .attr("type", "button")
+              .attr("aria-label", "Thread history")
+              .attr("aria-expanded", model.historyOpen ? "true" : "false")
+              .attr("title", "Thread history")
+              .attrs(stylex.attrs(styles.iconBtn, model.historyOpen && styles.iconBtnActive))
+              .on("click", AppMessage.ToggledHistory())
+              .children("◷"),
+          ),
+          model.historyOpen &&
+            h.div
+              .attr("role", "menu")
+              .attr("aria-label", `Threads in ${worktreeLabel(entry)}`)
+              .attrs(stylex.attrs(styles.historyMenu))
+              .children(
+                h.p.attrs(stylex.attrs(styles.historyHeading)).children(`Threads · ${worktreeLabel(entry)}`),
+                history.length === 0
+                  ? h.p.attrs(stylex.attrs(styles.historyEmpty)).children("No threads in this worktree yet")
+                  : history.map((thread) =>
+                    h.button
+                      .key(thread.threadId)
+                      .attr("type", "button")
+                      .attr("role", "menuitem")
+                      .attrs(stylex.attrs(styles.historyItem))
+                      .on("click", AppMessage.OpenedHistoryThread({ threadId: thread.threadId }))
+                      .children(
+                        h.span
+                          .attrs(stylex.attrs(sharedStyles.badge, sharedStyles.badgeProvider))
+                          .children(providerLabel(thread.provider)),
+                        h.span.attrs(stylex.attrs(styles.historyTitle)).children(threadTitle(thread)),
+                        (() => {
+                          const removedFrom = archivedWorktreeOf(ws, thread)
+                          return removedFrom !== undefined &&
+                            h.span
+                              .attr("title", "Kept from a deleted worktree; read-only")
+                              .attrs(stylex.attrs(styles.historyNote))
+                              .children(`deleted worktree ${removedFrom.branch}`)
+                        })(),
+                        thread.pendingApprovals.length > 0 &&
+                          h.span
+                            .attrs(stylex.attrs(sharedStyles.badge, sharedStyles.badgeApproval))
+                            .children(approvalsLabel(thread.pendingApprovals.length)),
+                        h.span
+                          .attrs(stylex.attrs(sharedStyles.badge, badgeToneStyle(thread.status)))
+                          .children(thread.status),
+                      )
+                  ),
+              ),
+        ),
+        h.div.key(`content:${entry.path}`).attr("role", "tabpanel").attrs(stylex.attrs(styles.tabContent)).children(
+          renderActive(),
+        ),
+      ]
+    }
 
     return h.div.attrs(stylex.attrs(styles.shell)).children(
       h.aside.attrs(stylex.attrs(styles.sidebar)).children(
@@ -688,20 +1241,17 @@ export const AppNoDeps = Html.component({
               .children("×"),
           ),
         h.nav.attr("aria-label", "Projects").attrs(stylex.attrs(styles.projectTree)).children(
-          projects.length === 0
+          projects.length === 0 || workspace === null
             ? h.p.attrs(stylex.attrs(styles.treeEmpty)).children(
-              connected ? "No projects yet. Select a folder to add one." : "Waiting for server…",
+              connected ? "No projects yet. Select a git repository folder to add one." : "Waiting for server…",
             )
             : projects.map((project) => {
               const collapsed = model.collapsedProjects.includes(project.cwd)
-              const projectThreads = AsyncResult.isSuccess(workspaceResult)
-                ? threadsForProject(workspaceResult.value, project.cwd)
-                : []
+              const worktrees = worktreesForProject(workspace, project.cwd)
               const disambiguator = projectDisambiguator(project, projects)
-              const approvalCount = projectPendingApprovalCount(projectThreads)
+              const approvalCount = projectPendingApprovalCount(threadsForProject(workspace, project.cwd))
               const projectName = basenameOf(project.cwd)
-              const isNewThreadActive =
-                resolvedMain._tag === "NewThread" && resolvedMain.projectCwd === project.cwd
+              const creating = model.creatingWorktrees.includes(project.cwd)
 
               return h.section.key(project.cwd).attrs(stylex.attrs(styles.projectGroup)).children(
                 h.div.attrs(stylex.attrs(styles.projectRow)).children(
@@ -725,73 +1275,92 @@ export const AppNoDeps = Html.component({
                         approvalCount > 0 &&
                         h.span
                           .attrs(stylex.attrs(sharedStyles.badge, sharedStyles.badgeApproval))
-                          .children(`${approvalCount} approval${approvalCount > 1 ? "s" : ""}`),
+                          .children(approvalsLabel(approvalCount)),
                     ),
                   h.div.attrs(stylex.attrs(styles.projectActions)).children(
                     h.button
                       .attr("type", "button")
-                      .attr("aria-label", `New thread in ${projectName}`)
-                      .attr("title", "New thread")
-                      .attr("aria-current", isNewThreadActive ? "page" : undefined)
-                      .attrs(
-                        stylex.attrs(
-                          styles.projectActionBtn,
-                          isNewThreadActive && styles.projectActionBtnActive,
-                        ),
-                      )
-                      .on("click", AppMessage.ClickedNewThread({ cwd: project.cwd }))
-                      .children("+"),
+                      .attr("aria-label", `New worktree in ${projectName}`)
+                      .attr("title", creating ? "Creating worktree…" : "New worktree")
+                      .attr("aria-busy", creating ? "true" : undefined)
+                      .attrs(stylex.attrs(styles.iconBtn))
+                      .disabled(!connected || creating)
+                      .on("click", AppMessage.ClickedCreateWorktree({ projectCwd: project.cwd }))
+                      .children(creating ? "…" : "+"),
                     h.button
                       .attr("type", "button")
                       .attr("aria-label", `Remove project ${projectName}`)
                       .attr("title", "Remove project")
-                      .attrs(stylex.attrs(styles.projectActionBtn))
+                      .attrs(stylex.attrs(styles.iconBtn))
                       .disabled(!connected || removing)
                       .on("click", AppMessage.ClickedRemoveProject({ cwd: project.cwd }))
                       .children("×"),
                   ),
                 ),
                 !collapsed &&
-                  h.div.attrs(stylex.attrs(styles.projectThreads)).children(
-                    projectThreads.length === 0
-                      ? h.p.attrs(stylex.attrs(styles.projectEmpty)).children("No threads yet")
-                      : projectThreads.map((thread) =>
-                        h.button
-                          .key(thread.threadId)
-                          .attr("type", "button")
-                          .attr("aria-current", activeThreadId === thread.threadId ? "true" : undefined)
-                          .attrs(
-                            stylex.attrs(
-                              styles.threadItem,
-                              activeThreadId === thread.threadId && styles.threadItemActive,
-                            ),
-                          )
-                          .on("click", AppMessage.SelectedThread({ threadId: thread.threadId }))
-                          .children(
-                            h.div.attrs(stylex.attrs(styles.threadItemRow)).children(
-                              h.span.attrs(stylex.attrs(styles.threadItemTitle)).children(threadTitle(thread)),
+                  h.div.attrs(stylex.attrs(styles.worktreeList)).children(
+                    worktrees.map((entry) => {
+                      const threads = threadsForWorktree(workspace, entry.path)
+                      const running = threads.filter((thread) => thread.status === "running").length
+                      const approvals = projectPendingApprovalCount(threads)
+                      const isActive = activePath === entry.path
+                      const deleting = model.removingWorktrees.includes(entry.path)
+                      const label = worktreeLabel(entry)
+                      return h.div
+                        .key(entry.path)
+                        .attrs(stylex.attrs(stylex.defaultMarker(), styles.worktreeRow))
+                        .children(
+                          h.button
+                            .attr("type", "button")
+                            .attr("title", entry.path)
+                            .attr("aria-current", isActive ? "true" : undefined)
+                            .attr("aria-busy", deleting ? "true" : undefined)
+                            .attrs(stylex.attrs(styles.worktreeItem, isActive && styles.worktreeItemActive))
+                            .on("click", AppMessage.SelectedWorktree({ path: entry.path }))
+                            .children(
+                          h.span.attrs(stylex.attrs(styles.worktreeName)).children(worktreeLabel(entry)),
+                          entry.isRoot &&
+                            h.span
+                              .attr("aria-label", "project folder")
+                              .attrs(stylex.attrs(styles.worktreeStar))
+                              .children("★"),
+                          h.span.attrs(stylex.attrs(styles.worktreeMeta)).children(
+                            approvals > 0 &&
                               h.span
-                                .attrs(stylex.attrs(sharedStyles.badge, badgeToneStyle(thread.status)))
-                                .children(thread.status),
-                            ),
-                            h.div.attrs(stylex.attrs(styles.threadItemMeta)).children(
+                                .attrs(stylex.attrs(sharedStyles.badge, sharedStyles.badgeApproval))
+                                .children(approvalsLabel(approvals)),
+                            running > 0 &&
                               h.span
-                                .attrs(stylex.attrs(sharedStyles.badge, sharedStyles.badgeProvider))
-                                .children(providerLabel(thread.provider)),
-                              thread.pendingApprovals.length > 0 &&
-                                h.span
-                                  .attrs(stylex.attrs(sharedStyles.badge, sharedStyles.badgeApproval))
-                                  .children(
-                                    `${thread.pendingApprovals.length} approval${
-                                      thread.pendingApprovals.length > 1 ? "s" : ""
-                                    }`,
-                                  ),
-                            ),
-                          )
-                      ),
+                                .attrs(stylex.attrs(sharedStyles.badge, badgeToneStyle("running")))
+                                .children("running"),
+                            deleting &&
+                              h.span
+                                .attrs(stylex.attrs(sharedStyles.badge, badgeToneStyle("idle")))
+                                .children("deleting…"),
+                          ),
+                        ),
+                          !entry.isRoot &&
+                            h.button
+                              .attr("type", "button")
+                              .attr("aria-label", `Delete worktree ${label}`)
+                              .attr("title", "Delete worktree")
+                              .attrs(stylex.attrs(styles.iconBtn, styles.worktreeDeleteBtn))
+                              .disabled(!connected || deleting || confirming)
+                              .on("click", AppMessage.ClickedRemoveWorktree({ path: entry.path }))
+                              .children("×"),
+                        )
+                    }),
                   ),
               )
             }),
+        ),
+        h.div.attrs(stylex.attrs(styles.sidebarFooter)).children(
+          h.button
+            .attr("type", "button")
+            .attr("aria-current", model.showSettings ? "page" : undefined)
+            .attrs(stylex.attrs(styles.footerBtn, model.showSettings && styles.footerBtnActive))
+            .on("click", AppMessage.ClickedSettings())
+            .children("⚙︎ Settings"),
         ),
       ),
       h.main.attrs(stylex.attrs(styles.mainPane)).children(
@@ -804,26 +1373,23 @@ export const AppNoDeps = Html.component({
             ),
           onFailure: () =>
             renderEmptyState(h, "Server unreachable", "Server is not reachable. Run `bun run dev`.", true),
-          onSuccess: () => {
+          onSuccess: ({ value }) => {
             switch (resolvedMain._tag) {
-              case "Thread":
-                return h.children.panels(resolvedMain.threadId, {
-                  fallback: () => renderEmptyState(h, "Panel error", "Could not render this thread.", true),
+              case "Settings":
+                return SettingsPanel(h, {
+                  props: { settings: value.settings, connected },
+                  onEmit: { Closed: () => AppMessage.ClosedSettings() },
+                  fallback: () => renderEmptyState(h, "Panel error", "Could not render settings.", true),
                 })
-              case "StartingThread":
-                return renderEmptyState(h, "Starting thread…", "Waiting for session initialization.")
-              case "NewThread":
-                return h.children.newThreads(resolvedMain.projectCwd, {
-                  fallback: () =>
-                    renderEmptyState(h, "Panel error", "Could not render new thread view.", true),
-                })
-              case "AddingProject":
-                return renderEmptyState(h, "Adding project…", "Waiting for project registration.")
+              case "Worktree":
+                return renderWorktreeView(resolvedMain.entry)
+              case "Loading":
+                return renderEmptyState(h, "Loading…", "Waiting for the server to finish setting up.")
               case "Empty":
                 return renderEmptyState(
                   h,
                   "No projects yet",
-                  "Select a project folder to start working with threads.",
+                  "Select a git repository folder to start working with threads.",
                 ).children(
                   h.button
                     .attr("type", "button")
@@ -844,6 +1410,9 @@ const AppDomainLive = Layer.mergeAll(
   LiveWorkspace.layer.pipe(Layer.provide(AdeEvents.layer)),
   AddProject.layer.pipe(Layer.provide(AdeClient.layer)),
   RemoveProject.layer.pipe(Layer.provide(AdeClient.layer)),
+  CreateWorktree.layer.pipe(Layer.provide(AdeClient.layer)),
+  RemoveWorktree.layer.pipe(Layer.provide(AdeClient.layer)),
+  ConfirmRemoveWorktree.layer,
   PickDirectory.layer,
 )
 

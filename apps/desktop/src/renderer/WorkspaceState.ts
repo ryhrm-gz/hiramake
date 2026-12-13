@@ -1,11 +1,18 @@
 import { Schema } from "effect"
 import {
+  applySettingsUpdate,
+  defaultSettings,
   normalizeCwd,
   PermissionMode,
   ProjectAdded,
   ProjectRemoved,
   ProviderKind,
   ProviderPermissionModes,
+  Settings,
+  SettingsUpdated,
+  ThreadDeleted,
+  WorktreeCreated,
+  WorktreeRemoved,
   type AppEvent,
   type StoredEvent,
 } from "@ade/protocol"
@@ -111,22 +118,51 @@ export type ThreadState = typeof ThreadState.Type
 
 export const ProjectState = Schema.Struct({
   cwd: Schema.String,
+  /** Branch checked out in the project folder when it was added; null for older projects. */
+  branch: Schema.NullOr(Schema.String),
   addedSeq: Schema.Int,
   addedAt: Schema.String,
 })
 export type ProjectState = typeof ProjectState.Type
 
+/** A git worktree created for a project, keyed by its normalized path. */
+export const WorktreeState = Schema.Struct({
+  path: Schema.String,
+  projectCwd: Schema.String,
+  branch: Schema.String,
+  createdSeq: Schema.Int,
+  createdAt: Schema.String,
+  /** The folder was removed; threads kept from it are read-only. */
+  removed: Schema.Boolean,
+})
+export type WorktreeState = typeof WorktreeState.Type
+
 export const WorkspaceState = Schema.Struct({
   lastSeq: Schema.Int,
   projects: Schema.ReadonlyMap(Schema.String, ProjectState),
+  worktrees: Schema.ReadonlyMap(Schema.String, WorktreeState),
   threads: Schema.ReadonlyMap(Schema.String, ThreadState),
+  settings: Settings,
 })
 export type WorkspaceState = typeof WorkspaceState.Type
 
 export const emptyWorkspace: WorkspaceState = {
   lastSeq: 0,
   projects: new Map(),
+  worktrees: new Map(),
   threads: new Map(),
+  settings: defaultSettings,
+}
+
+/**
+ * One row under a project in the sidebar: the project folder itself (`isRoot`)
+ * or a worktree created for it. Threads belong to the entry whose path is their cwd.
+ */
+export interface WorktreeEntry {
+  readonly path: string
+  readonly projectCwd: string
+  readonly branch: string | null
+  readonly isRoot: boolean
 }
 
 export const formatJson = (value: unknown): string => {
@@ -148,19 +184,90 @@ export const basenameOf = (cwd: string): string => {
 export const orderedThreads = (workspace: WorkspaceState): ReadonlyArray<ThreadState> =>
   Array.from(workspace.threads.values()).sort((a, b) => b.createdSeq - a.createdSeq)
 
+const rootEntry = (project: ProjectState): WorktreeEntry => ({
+  path: project.cwd,
+  projectCwd: project.cwd,
+  branch: project.branch,
+  isRoot: true,
+})
+
+/** The project folder first, then its worktrees that still exist, newest first. */
+export const worktreesForProject = (
+  workspace: WorkspaceState,
+  projectCwd: string,
+): ReadonlyArray<WorktreeEntry> => {
+  const project = workspace.projects.get(normalizeCwd(projectCwd))
+  if (project === undefined) return []
+  const created = Array.from(workspace.worktrees.values())
+    .filter((wt) => wt.projectCwd === project.cwd && !wt.removed)
+    .sort((a, b) => b.createdSeq - a.createdSeq)
+    .map((wt): WorktreeEntry => ({ path: wt.path, projectCwd: wt.projectCwd, branch: wt.branch, isRoot: false }))
+  return [rootEntry(project), ...created]
+}
+
+/** The entry at `path`, if it is a project folder or a worktree of a project that is still added. */
+export const findWorktree = (workspace: WorkspaceState, path: string): WorktreeEntry | undefined => {
+  const key = normalizeCwd(path)
+  const project = workspace.projects.get(key)
+  if (project !== undefined) return rootEntry(project)
+  const worktree = workspace.worktrees.get(key)
+  if (worktree === undefined || worktree.removed || !workspace.projects.has(worktree.projectCwd)) return undefined
+  return { path: worktree.path, projectCwd: worktree.projectCwd, branch: worktree.branch, isRoot: false }
+}
+
+export const worktreeLabel = (entry: WorktreeEntry): string => entry.branch ?? basenameOf(entry.path)
+
+export const threadsForWorktree = (
+  workspace: WorkspaceState,
+  path: string,
+): ReadonlyArray<ThreadState> => {
+  const key = normalizeCwd(path)
+  return orderedThreads(workspace).filter((thread) => normalizeCwd(thread.cwd) === key)
+}
+
+/** The removed worktree a thread was kept from, if its project is still added. */
+export const archivedWorktreeOf = (workspace: WorkspaceState, thread: ThreadState): WorktreeState | undefined => {
+  const worktree = workspace.worktrees.get(normalizeCwd(thread.cwd))
+  return worktree !== undefined && worktree.removed && workspace.projects.has(worktree.projectCwd)
+    ? worktree
+    : undefined
+}
+
+export const isThreadArchived = (workspace: WorkspaceState, thread: ThreadState): boolean =>
+  archivedWorktreeOf(workspace, thread) !== undefined
+
+export const isThreadVisible = (workspace: WorkspaceState, thread: ThreadState): boolean =>
+  findWorktree(workspace, thread.cwd) !== undefined || isThreadArchived(workspace, thread)
+
+/**
+ * The threads a worktree's history lists: its own, and for the project folder
+ * also those kept from the project's removed worktrees.
+ */
+export const historyForWorktree = (
+  workspace: WorkspaceState,
+  entry: WorktreeEntry,
+): ReadonlyArray<ThreadState> => {
+  const key = normalizeCwd(entry.path)
+  return orderedThreads(workspace).filter((thread) => {
+    if (normalizeCwd(thread.cwd) === key) return true
+    return entry.isRoot && archivedWorktreeOf(workspace, thread)?.projectCwd === entry.projectCwd
+  })
+}
+
 export const orderedProjects = (workspace: WorkspaceState): ReadonlyArray<ProjectState> =>
   Array.from(workspace.projects.values()).sort((a, b) => a.addedSeq - b.addedSeq)
 
+/** Threads in the project folder and in every worktree of the project. */
 export const threadsForProject = (
   workspace: WorkspaceState,
   projectCwd: string,
 ): ReadonlyArray<ThreadState> => {
-  const key = normalizeCwd(projectCwd)
-  return orderedThreads(workspace).filter((thread) => normalizeCwd(thread.cwd) === key)
+  const paths = new Set(worktreesForProject(workspace, projectCwd).map((entry) => entry.path))
+  return orderedThreads(workspace).filter((thread) => paths.has(normalizeCwd(thread.cwd)))
 }
 
 export const orderedVisibleThreads = (workspace: WorkspaceState): ReadonlyArray<ThreadState> =>
-  orderedThreads(workspace).filter((thread) => workspace.projects.has(normalizeCwd(thread.cwd)))
+  orderedThreads(workspace).filter((thread) => isThreadVisible(workspace, thread))
 
 export const threadTitle = (thread: ThreadState): string => {
   const firstUser = thread.items.find((item) => item._tag === "UserMessage")
@@ -268,7 +375,15 @@ const findLastIndex = <A>(items: ReadonlyArray<A>, pred: (item: A) => boolean): 
   return -1
 }
 
-type ThreadEvent = Exclude<AppEvent, typeof ProjectAdded.Type | typeof ProjectRemoved.Type>
+type ThreadEvent = Exclude<
+  AppEvent,
+  | typeof ProjectAdded.Type
+  | typeof ProjectRemoved.Type
+  | typeof WorktreeCreated.Type
+  | typeof WorktreeRemoved.Type
+  | typeof ThreadDeleted.Type
+  | typeof SettingsUpdated.Type
+>
 
 const applyToThread = (
   thread: ThreadState,
@@ -622,8 +737,8 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       return { ...state, lastSeq: seq }
     }
     const projects = new Map(state.projects)
-    projects.set(cwd, { cwd, addedSeq: seq, addedAt: at })
-    return { lastSeq: seq, projects, threads: state.threads }
+    projects.set(cwd, { cwd, branch: event.branch ?? null, addedSeq: seq, addedAt: at })
+    return { ...state, lastSeq: seq, projects }
   }
 
   if (event._tag === "ProjectRemoved") {
@@ -633,7 +748,48 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
     }
     const projects = new Map(state.projects)
     projects.delete(cwd)
-    return { lastSeq: seq, projects, threads: state.threads }
+    return { ...state, lastSeq: seq, projects }
+  }
+
+  if (event._tag === "WorktreeCreated") {
+    const path = normalizeCwd(event.path)
+    if (path === "" || state.worktrees.has(path)) {
+      return { ...state, lastSeq: seq }
+    }
+    const worktrees = new Map(state.worktrees)
+    worktrees.set(path, {
+      path,
+      projectCwd: normalizeCwd(event.projectCwd),
+      branch: event.branch,
+      createdSeq: seq,
+      createdAt: at,
+      removed: false,
+    })
+    return { ...state, lastSeq: seq, worktrees }
+  }
+
+  if (event._tag === "WorktreeRemoved") {
+    const path = normalizeCwd(event.path)
+    const existing = state.worktrees.get(path)
+    if (existing === undefined || existing.removed) {
+      return { ...state, lastSeq: seq }
+    }
+    const worktrees = new Map(state.worktrees)
+    worktrees.set(path, { ...existing, removed: true })
+    return { ...state, lastSeq: seq, worktrees }
+  }
+
+  if (event._tag === "ThreadDeleted") {
+    if (!state.threads.has(event.threadId)) {
+      return { ...state, lastSeq: seq }
+    }
+    const threads = new Map(state.threads)
+    threads.delete(event.threadId)
+    return { ...state, lastSeq: seq, threads }
+  }
+
+  if (event._tag === "SettingsUpdated") {
+    return { ...state, lastSeq: seq, settings: applySettingsUpdate(state.settings, event) }
   }
 
   if (event._tag === "ThreadStarted") {
@@ -656,13 +812,14 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
     }
     const threads = new Map(state.threads)
     threads.set(event.threadId, nextThread)
+    // Threads from before projects existed add their folder as a project; worktree threads don't.
     const projectKey = normalizeCwd(cwd)
-    if (projectKey !== "" && !state.projects.has(projectKey)) {
+    if (projectKey !== "" && !state.projects.has(projectKey) && !state.worktrees.has(projectKey)) {
       const projects = new Map(state.projects)
-      projects.set(projectKey, { cwd: projectKey, addedSeq: seq, addedAt: at })
-      return { lastSeq: seq, projects, threads }
+      projects.set(projectKey, { cwd: projectKey, branch: null, addedSeq: seq, addedAt: at })
+      return { ...state, lastSeq: seq, projects, threads }
     }
-    return { lastSeq: seq, projects: state.projects, threads }
+    return { ...state, lastSeq: seq, threads }
   }
 
   const existing = state.threads.get(event.threadId)
@@ -673,5 +830,5 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
   const nextThread = applyToThread(existing, { seq, at, event })
   const threads = new Map(state.threads)
   threads.set(event.threadId, nextThread)
-  return { lastSeq: seq, projects: state.projects, threads }
+  return { ...state, lastSeq: seq, threads }
 }

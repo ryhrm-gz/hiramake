@@ -8,7 +8,6 @@ import { StartThread } from "./Commands"
 import { sharedStyles } from "./sharedStyles"
 import { colors, fonts } from "./tokens.stylex"
 import {
-  basenameOf,
   parsePermissionMode,
   parseProviderKind,
   permissionModeOptionsFor,
@@ -173,7 +172,9 @@ export const NewThreadPanelEvents = UiSchema.TaggedEnum({
 export const NewThreadPanelNoDeps = Html.component({
   name: "NewThreadPanel",
   props: Schema.Struct({
-    projectCwd: Schema.String,
+    /** Folder the thread runs in: a project folder or one of its worktrees. */
+    cwd: Schema.String,
+    title: Schema.String,
     connected: Schema.Boolean,
   }),
   model: Schema.Struct({
@@ -213,7 +214,7 @@ export const NewThreadPanelNoDeps = Html.component({
       return $.evolve({ error: null }).run(
         StartThread.make({
           provider: $.model.provider,
-          cwd: $.props.projectCwd,
+          cwd: $.props.cwd,
           model: modelValue === "" ? null : modelValue,
           permissionMode: $.model.permissionMode,
           initialMessage: text,
@@ -230,16 +231,16 @@ export const NewThreadPanelNoDeps = Html.component({
     FailedStartThread: ($, { message }) => $.evolve({ error: message }),
   },
   view: (h, model) => {
-    const { projectCwd, connected } = h.props
+    const { cwd, title, connected } = h.props
     const starting = h.isRunning(StartThread)
     const canSend = connected && model.draft.trim() !== "" && !starting
 
     return h.section.attrs(stylex.attrs(styles.panel)).children(
       h.header.attrs(stylex.attrs(styles.header)).children(
         h.div.attrs(stylex.attrs(styles.titleGroup)).children(
-          h.h2.attrs(stylex.attrs(styles.title)).children(basenameOf(projectCwd)),
+          h.h2.attrs(stylex.attrs(styles.title)).children(title),
           h.div.attrs(stylex.attrs(styles.subtitle)).children(
-            h.span(projectCwd),
+            h.span(cwd),
             h.span("·"),
             h.span("New thread"),
           ),
@@ -247,7 +248,7 @@ export const NewThreadPanelNoDeps = Html.component({
       ),
       h.div.attrs(stylex.attrs(styles.hero)).children(
         h.h3.attrs(stylex.attrs(styles.heroHeading)).children("Start a new thread"),
-        h.p.attrs(stylex.attrs(styles.heroPath)).children(projectCwd),
+        h.p.attrs(stylex.attrs(styles.heroPath)).children(cwd),
         h.p.attrs(stylex.attrs(styles.heroHint)).children(
           "Choose a provider and send a prompt below to create and start this thread.",
         ),

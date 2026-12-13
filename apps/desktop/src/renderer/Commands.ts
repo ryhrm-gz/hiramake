@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
-import { Decision, PermissionMode, ProviderKind } from "@ade/protocol"
+import { Decision, PermissionMode, ProviderKind, Settings } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { DesktopBridge } from "./DesktopBridge"
 
@@ -28,6 +28,18 @@ export const formatApiError = (err: unknown): string => {
         return `Project not found (${"cwd" in err ? String(err.cwd) : ""})`
       case "InvalidProjectPath":
         return `Invalid project folder (${"cwd" in err ? String(err.cwd) : ""})`
+      case "NotAGitRepository":
+        return `Not a git repository — run \`git init\` first (${"cwd" in err ? String(err.cwd) : ""})`
+      case "WorktreeCreationFailed":
+        return `Could not create worktree: ${"message" in err ? String(err.message) : ""}`
+      case "WorktreeNotFound":
+        return `Worktree not found (${"path" in err ? String(err.path) : ""})`
+      case "WorktreeRemovalFailed":
+        return `Could not remove worktree: ${"message" in err ? String(err.message) : ""}`
+      case "ThreadArchived":
+        return "This thread's worktree was removed; it can no longer take messages"
+      case "InvalidSettings":
+        return "message" in err ? String(err.message) : "Invalid settings"
     }
   }
   if (err instanceof Error && err.message) return err.message
@@ -79,6 +91,105 @@ export class RemoveProject extends Command.Service<RemoveProject>()("ade/desktop
       return ({ cwd }) =>
         client.removeProject({ query: { cwd } }).pipe(
           Effect.as({ cwd }),
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+export class CreateWorktree extends Command.Service<CreateWorktree>()("ade/desktop/CreateWorktree", {
+  args: {
+    projectCwd: Schema.String,
+  },
+  mode: "concurrent",
+  success: Schema.Struct({ path: Schema.String, branch: Schema.String, seq: Schema.Int }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ projectCwd }) =>
+        client.createWorktree({ payload: { projectCwd } }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+export class ConfirmRemoveWorktree extends Command.Service<ConfirmRemoveWorktree>()(
+  "ade/desktop/ConfirmRemoveWorktree",
+  {
+    args: {
+      branch: Schema.String,
+      threadCount: Schema.Int,
+      deleteThreads: Schema.Boolean,
+      deleteBranch: Schema.Boolean,
+    },
+    success: Schema.Boolean,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const bridge = yield* DesktopBridge
+      return ({ branch, threadCount, deleteThreads, deleteBranch }) => {
+        const threads = threadCount === 1 ? "1 thread" : `${threadCount} threads`
+        const threadNote = threadCount === 0
+          ? ""
+          : deleteThreads
+          ? ` Its ${threads} will be deleted.`
+          : ` Its ${threads} will be kept as read-only history in the project folder.`
+        const branchNote = deleteBranch
+          ? ` The local branch "${branch}" is deleted too, including commits not merged elsewhere.`
+          : ` The branch "${branch}" is kept.`
+        return bridge.confirm({
+          message: `Delete worktree "${branch}"?`,
+          detail: `The worktree folder is removed, including uncommitted changes.${branchNote}${threadNote}`,
+          confirmLabel: "Delete",
+        })
+      }
+    }),
+  )
+}
+
+export class RemoveWorktree extends Command.Service<RemoveWorktree>()("ade/desktop/RemoveWorktree", {
+  args: {
+    path: Schema.String,
+  },
+  mode: "concurrent",
+  success: Schema.Struct({
+    deletedThreadIds: Schema.Array(Schema.String),
+    branchDeleted: Schema.Boolean,
+    branchError: Schema.optional(Schema.String),
+    seq: Schema.Int,
+  }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ path }) =>
+        client.removeWorktree({ query: { path } }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+/** Changes only the settings given. */
+export class UpdateSettings extends Command.Service<UpdateSettings>()("ade/desktop/UpdateSettings", {
+  args: {
+    worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
+    deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
+    deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
+  },
+  success: Schema.Struct({ settings: Settings, seq: Schema.Int }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return (patch) =>
+        client.updateSettings({ payload: patch }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
         )
     }),

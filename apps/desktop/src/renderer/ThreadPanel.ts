@@ -284,6 +284,16 @@ const styles = stylex.create({
     paddingBlock: 0,
     paddingInline: 4,
   },
+  archivedNotice: {
+    paddingBlock: 14,
+    paddingInline: 20,
+    borderTopWidth: 1,
+    borderTopStyle: "solid",
+    borderTopColor: colors.border,
+    backgroundColor: colors.bgSidebar,
+    color: colors.textSecondary,
+    fontSize: 13,
+  },
   composer: {
     paddingTop: 12,
     paddingInline: 20,
@@ -439,6 +449,8 @@ export const ThreadPanelNoDeps = Html.component({
   props: Schema.Struct({
     thread: ThreadState,
     connected: Schema.Boolean,
+    /** Its worktree was deleted: the history stays readable, but it takes no more messages. */
+    archived: Schema.optional(Schema.Boolean),
   }),
   model: Schema.Struct({
     draft: Schema.String,
@@ -463,7 +475,7 @@ export const ThreadPanelNoDeps = Html.component({
     UpdatedDraft: ($, { value }) => $.evolve({ draft: value }),
     SubmittedTurn: ($) => {
       const text = $.model.draft.trim()
-      if (text === "" || $.props.thread.status !== "idle" || !$.props.connected) {
+      if (text === "" || $.props.thread.status !== "idle" || !$.props.connected || $.props.archived === true) {
         return $.model
       }
       return $.evolve({ error: null }).run(
@@ -526,7 +538,7 @@ export const ThreadPanelNoDeps = Html.component({
         resolvingApprovals: (prev) => prev.filter((id) => id !== requestId),
       }),
     ChangedPermissionMode: ($, { permissionMode }) => {
-      if (!$.props.connected) return $.model
+      if (!$.props.connected || $.props.archived === true) return $.model
       return $.evolve({ error: null }).run(
         SetPermissionMode.make({
           threadId: $.props.thread.threadId,
@@ -547,6 +559,7 @@ export const ThreadPanelNoDeps = Html.component({
   },
   view: (h, model) => {
     const { thread, connected } = h.props
+    const archived = h.props.archived === true
     const sending = h.isRunning(SendTurn)
     const interrupting = h.isRunning(InterruptThread)
     const changingMode = h.isRunning(SetPermissionMode)
@@ -569,7 +582,7 @@ export const ThreadPanelNoDeps = Html.component({
             .attr("aria-label", "Permission mode")
             .attrs(stylex.attrs(sharedStyles.select, styles.threadModeSelect))
             .value(thread.permissionMode)
-            .disabled(!connected || changingMode)
+            .disabled(!connected || changingMode || archived)
             .on("change", ({ value }) =>
               ThreadPanelMessage.ChangedPermissionMode({ permissionMode: parsePermissionMode(value) })
             )
@@ -650,7 +663,11 @@ export const ThreadPanelNoDeps = Html.component({
             .on("click", ThreadPanelMessage.DismissedError())
             .children("×"),
         ),
-      h.form.attrs(stylex.attrs(styles.composer)).on("submit", ThreadPanelMessage.SubmittedTurn()).children(
+      archived
+        ? h.p.attr("role", "note").attrs(stylex.attrs(styles.archivedNotice)).children(
+          "This thread's worktree was deleted. Its history is read-only.",
+        )
+        : h.form.attrs(stylex.attrs(styles.composer)).on("submit", ThreadPanelMessage.SubmittedTurn()).children(
         h.textarea
           .attrs({
             "aria-label": "Message",
