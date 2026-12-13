@@ -8,7 +8,14 @@ import { Duration, Effect, Layer } from "effect"
 import { Sse } from "effect/encoding"
 import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
-import { Api, type AppEvent, type PermissionMode, type StoredEvent } from "@ade/protocol"
+import {
+  Api,
+  type AppEvent,
+  defaultSettings,
+  type EffortLevel,
+  type PermissionMode,
+  type StoredEvent,
+} from "@ade/protocol"
 import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
 import { GitService } from "../src/GitService"
@@ -24,6 +31,7 @@ import { TerminalService } from "../src/TerminalService"
 interface QuerySpyCall {
   readonly cwd?: string | undefined
   readonly model?: string | undefined
+  readonly effort?: EffortLevel | undefined
   readonly permissionMode?: string | undefined
   readonly allowDangerouslySkipPermissions?: boolean | undefined
   readonly forwardSubagentText?: boolean | undefined
@@ -35,6 +43,16 @@ const makeFakeQuery = (hooks?: {
   readonly onCall?: (call: QuerySpyCall) => void
   readonly onInterrupt?: () => void
   readonly onSetPermissionMode?: (mode: PermissionMode) => void
+  readonly onSetModel?: (model: string | undefined) => void
+  readonly onApplyFlagSettings?: (settings: Record<string, unknown>) => void
+  readonly supportedModels?: () => Promise<ReadonlyArray<{
+    readonly value: string
+    readonly displayName: string
+    readonly description: string
+    readonly resolvedModel?: string
+    readonly supportsEffort?: boolean
+    readonly supportedEffortLevels?: ReadonlyArray<EffortLevel>
+  }>>
   readonly failOnTurn?: (callIndex: number, turnIndex: number) => Error | undefined
   readonly extraMessages?: (turnIndex: number) => ReadonlyArray<unknown>
 }) => {
@@ -44,6 +62,7 @@ const makeFakeQuery = (hooks?: {
     hooks?.onCall?.({
       cwd: options.cwd,
       model: options.model,
+      ...(options.effort !== undefined ? { effort: options.effort } : {}),
       permissionMode: options.permissionMode,
       allowDangerouslySkipPermissions: options.allowDangerouslySkipPermissions,
       forwardSubagentText: options.forwardSubagentText,
@@ -116,6 +135,29 @@ const makeFakeQuery = (hooks?: {
       setPermissionMode: async (mode: PermissionMode) => {
         hooks?.onSetPermissionMode?.(mode)
       },
+      setModel: async (model?: string) => {
+        hooks?.onSetModel?.(model)
+      },
+      applyFlagSettings: async (settings: Record<string, unknown>) => {
+        hooks?.onApplyFlagSettings?.(settings)
+      },
+      supportedModels: async () =>
+        hooks?.supportedModels
+          ? await hooks.supportedModels()
+          : [
+            {
+              value: "default",
+              resolvedModel: "claude-opus-5-5",
+              displayName: "Default (recommended)",
+              description: "Opus 5.5",
+            },
+            {
+              value: "sonnet",
+              resolvedModel: "claude-sonnet-5-5",
+              displayName: "Sonnet 5.5",
+              description: "Most efficient for simpler tasks",
+            },
+          ],
       close: () => void gen.return(undefined),
     })
   }) as unknown as typeof query
@@ -904,9 +946,8 @@ test("createWorktree lays out <root>/<project>/<branch>, separates same-named pr
       const otherRoot = join(dir, "other-root")
       const updated = yield* client.updateSettings({ payload: { worktreeRoot: otherRoot } })
       expect(updated.settings).toEqual({
+        ...defaultSettings,
         worktreeRoot: otherRoot,
-        deleteThreadsWithWorktree: true,
-        deleteBranchWithWorktree: true,
       })
       const settingsEv = yield* Effect.promise(() =>
         sse.waitFor((e) => e._tag === "SettingsUpdated" && e.worktreeRoot === otherRoot)
@@ -992,7 +1033,7 @@ test("removeWorktree deletes its threads and branch by default, keeps them when 
         payload: { deleteThreadsWithWorktree: false, deleteBranchWithWorktree: false },
       })
       expect(updated.settings).toEqual({
-        worktreeRoot: null,
+        ...defaultSettings,
         deleteThreadsWithWorktree: false,
         deleteBranchWithWorktree: false,
       })
@@ -1254,4 +1295,371 @@ test("claude AskUserQuestion forwards answers via updatedInput on approval respo
   })
 
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(queryWithQuestion))))
+})
+
+test("provider models endpoint caches successful fetches and refreshProviderModels re-fetches", async () => {
+  let fetchCount = 0
+  const spyQuery = makeFakeQuery({
+    supportedModels: async () => {
+      fetchCount++
+      return [
+        {
+          value: "default",
+          resolvedModel: "claude-opus-5-5",
+          displayName: "Default (recommended)",
+          description: `Fetch #${fetchCount}`,
+          supportsEffort: true,
+          supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"],
+        },
+        {
+          value: "sonnet",
+          resolvedModel: "claude-sonnet-5-5",
+          displayName: "Sonnet 5.5",
+          description: "Fast",
+        },
+      ]
+    },
+  })
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+
+    const first = yield* client.listProviderModels({})
+    expect(fetchCount).toBe(1)
+    const claude1 = first.providers.find((p) => p.provider === "claude")
+    expect(claude1).toEqual({
+      provider: "claude",
+      defaultModelId: "default",
+      defaultEffort: null,
+      error: null,
+      models: [
+        {
+          id: "default",
+          name: "Default (recommended)",
+          description: `Fetch #1`,
+          resolvedModel: "claude-opus-5-5",
+          supportedEfforts: ["low", "medium", "high", "xhigh", "max"],
+        },
+        {
+          id: "sonnet",
+          name: "Sonnet 5.5",
+          description: "Fast",
+          resolvedModel: "claude-sonnet-5-5",
+        },
+      ],
+    })
+    const agy1 = first.providers.find((p) => p.provider === "antigravity")
+    expect(agy1?.models).toEqual([])
+    expect(agy1?.error).toContain("Antigravity transport not configured")
+
+    // Cached Claude result is reused; failed Antigravity retries.
+    const second = yield* client.listProviderModels({})
+    expect(fetchCount).toBe(1)
+    expect(second.providers.find((p) => p.provider === "claude")?.models[0]?.description).toBe("Fetch #1")
+
+    // Explicit refresh re-fetches Claude too.
+    const refreshed = yield* client.refreshProviderModels({})
+    expect(fetchCount).toBe(2)
+    expect(refreshed.providers.find((p) => p.provider === "claude")?.models[0]?.description).toBe("Fetch #2")
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery))))
+})
+
+test("setModel updates active thread, rejects running turn and archived thread, and persists across stopped resume", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ade-model-test-"))
+  const root = join(dir, "worktrees")
+  const repo = makeRepo(join(dir, "app"))
+  const branchNames = { generate: () => Effect.succeed("wt-model") }
+  const calls: Array<QuerySpyCall> = []
+  const modelCalls: Array<string | undefined> = []
+  const spyQuery = makeFakeQuery({
+    onCall: (call) => calls.push(call),
+    onSetModel: (model) => modelCalls.push(model),
+  })
+
+  try {
+    const program = Effect.gen(function*() {
+      const client = yield* HttpApiClient.make(Api)
+      const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+
+      const missing = yield* Effect.flip(
+        client.setModel({ params: { threadId: "missing" }, payload: { model: "sonnet" } }),
+      )
+      expect(missing._tag).toBe("ThreadNotFound")
+
+      const { threadId } = yield* client.startThread({
+        payload: { provider: "claude", cwd: repo, model: "opus" },
+      })
+      const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+
+      yield* client.setModel({ params: { threadId }, payload: { model: "sonnet" } })
+      const changed = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ModelChanged"))
+      expect(changed).toEqual({ _tag: "ModelChanged", threadId, model: "sonnet" })
+      expect(modelCalls).toEqual(["sonnet"])
+
+      // Mid-turn setModel fails with TurnInProgress
+      yield* client.sendTurn({ params: { threadId }, payload: { text: "running turn" } })
+      const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"))
+      if (approval._tag !== "ApprovalRequested") throw new Error("unreachable")
+      const busy = yield* Effect.flip(
+        client.setModel({ params: { threadId }, payload: { model: "haiku" } }),
+      )
+      expect(busy._tag).toBe("TurnInProgress")
+      yield* client.respondToApproval({
+        params: { threadId, requestId: approval.requestId },
+        payload: { decision: "allow" },
+      })
+      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"))
+
+      // Stopped thread records ModelChanged and resumes with it
+      const stopIdx = sse.events.length
+      yield* client.stopThread({ params: { threadId } })
+      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped", stopIdx))
+
+      yield* client.setModel({ params: { threadId }, payload: { model: "haiku" } })
+      const stoppedChanged = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ModelChanged", stopIdx))
+      expect(stoppedChanged).toEqual({ _tag: "ModelChanged", threadId, model: "haiku" })
+
+      const resumeIdx = sse.events.length
+      yield* client.resumeThread({ params: { threadId } })
+      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resumeIdx))
+      expect(calls[1]?.model).toBe("haiku")
+
+      // Archived thread rejects setModel
+      yield* client.addProject({ payload: { cwd: repo } })
+      const wt = yield* client.createWorktree({ payload: { projectCwd: repo } })
+      yield* client.updateSettings({ payload: { deleteThreadsWithWorktree: false } })
+      const { threadId: wtThread } = yield* client.startThread({ payload: { provider: "claude", cwd: wt.path } })
+      yield* client.removeWorktree({ query: { path: wt.path } })
+      const archived = yield* Effect.flip(
+        client.setModel({ params: { threadId: wtThread }, payload: { model: "sonnet" } }),
+      )
+      expect(archived._tag).toBe("ThreadArchived")
+    })
+
+    await Effect.runPromise(
+      program.pipe(
+        Effect.scoped,
+        Effect.provide(makeTestLive(spyQuery, ":memory:", undefined, { worktreeRoot: root, branchNames })),
+      ),
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("per-agent settings validate modes, trim visibleModels, apply to new/active/stopped threads, and respect newer thread overrides", async () => {
+  const calls: Array<QuerySpyCall> = []
+  const modeUpdates: Array<PermissionMode> = []
+  const spyQuery = makeFakeQuery({
+    onCall: (call) => calls.push(call),
+    onSetPermissionMode: (mode) => modeUpdates.push(mode),
+  })
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+
+    // Antigravity does not support dontAsk
+    const invalid = yield* Effect.flip(
+      client.updateSettings({
+        payload: { agents: { antigravity: { permissionMode: "dontAsk" } } },
+      }),
+    )
+    expect(invalid._tag).toBe("InvalidSettings")
+
+    // visibleModels trims whitespace and deduplicates
+    const updated = yield* client.updateSettings({
+      payload: {
+        agents: {
+          claude: {
+            permissionMode: "acceptEdits",
+            visibleModels: ["  sonnet ", "", "opus", "sonnet"],
+          },
+        },
+      },
+    })
+    expect(updated.settings.agents.claude).toEqual({
+      permissionMode: "acceptEdits",
+      defaultModel: null,
+      defaultEffort: null,
+      visibleModels: ["sonnet", "opus"],
+    })
+    expect(updated.settings.agents.antigravity).toEqual(defaultSettings.agents.antigravity)
+
+    // New thread without explicit permissionMode inherits agent setting
+    const { threadId: t1 } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp/a" } })
+    const { threadId: t2 } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp/b" } })
+    expect(calls[0]?.permissionMode).toBe("acceptEdits")
+    expect(calls[1]?.permissionMode).toBe("acceptEdits")
+
+    const sse1 = yield* openEvents(`${base}/events?threadId=${t1}`)
+    const sse2 = yield* openEvents(`${base}/events?threadId=${t2}`)
+
+    // Stop t2 before updating agent settings; keep t1 active
+    yield* client.stopThread({ params: { threadId: t2 } })
+    yield* Effect.promise(() => sse2.waitFor((e) => e._tag === "ThreadStopped"))
+
+    // Explicit per-thread mode on t2 before the next settings update
+    yield* client.setPermissionMode({ params: { threadId: t2 }, payload: { permissionMode: "plan" } })
+
+    // Updating agent permissionMode updates active t1 immediately
+    const beforeSettingsIdx1 = sse1.events.length
+    yield* client.updateSettings({
+      payload: { agents: { claude: { permissionMode: "auto" } } },
+    })
+    const modeChanged1 = yield* Effect.promise(() =>
+      sse1.waitFor((e) => e._tag === "PermissionModeChanged", beforeSettingsIdx1)
+    )
+    expect(modeChanged1).toEqual({ _tag: "PermissionModeChanged", threadId: t1, permissionMode: "auto" })
+    expect(modeUpdates).toEqual(["auto"])
+
+    // Stopped t2 picks up "auto" when resumed (settings update seq > t2's permissionModeSeq)
+    const resumeIdx2 = sse2.events.length
+    yield* client.resumeThread({ params: { threadId: t2 } })
+    yield* Effect.promise(() => sse2.waitFor((e) => e._tag === "ThreadResumed", resumeIdx2))
+    expect(calls[2]?.permissionMode).toBe("auto")
+
+    // Newer per-thread override on t2 is preserved across resume when no newer agent setting happened
+    yield* client.setPermissionMode({ params: { threadId: t2 }, payload: { permissionMode: "dontAsk" } })
+    const stopIdx2 = sse2.events.length
+    yield* client.stopThread({ params: { threadId: t2 } })
+    yield* Effect.promise(() => sse2.waitFor((e) => e._tag === "ThreadStopped", stopIdx2))
+    const resumeIdx2b = sse2.events.length
+    yield* client.resumeThread({ params: { threadId: t2 } })
+    yield* Effect.promise(() => sse2.waitFor((e) => e._tag === "ThreadResumed", resumeIdx2b))
+    expect(calls[3]?.permissionMode).toBe("dontAsk")
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery))))
+})
+
+test("setEffort updates active thread, rejects running turn and archived thread, and persists across stopped resume", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ade-effort-test-"))
+  const root = join(dir, "worktrees")
+  const repo = makeRepo(join(dir, "app"))
+  const branchNames = { generate: () => Effect.succeed("wt-effort") }
+  const calls: Array<QuerySpyCall> = []
+  const flagUpdates: Array<Record<string, unknown>> = []
+  const spyQuery = makeFakeQuery({
+    onCall: (call) => calls.push(call),
+    onApplyFlagSettings: (settings) => flagUpdates.push(settings),
+  })
+
+  try {
+    const program = Effect.gen(function*() {
+      const client = yield* HttpApiClient.make(Api)
+      const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+
+      const missing = yield* Effect.flip(
+        client.setEffort({ params: { threadId: "missing" }, payload: { effort: "high" } }),
+      )
+      expect(missing._tag).toBe("ThreadNotFound")
+
+      const { threadId } = yield* client.startThread({
+        payload: { provider: "claude", cwd: repo, model: "opus", effort: "medium" },
+      })
+      expect(calls[0]?.effort).toBe("medium")
+      const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+
+      yield* client.setEffort({ params: { threadId }, payload: { effort: "xhigh" } })
+      const changed = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "EffortChanged"))
+      expect(changed).toEqual({ _tag: "EffortChanged", threadId, effort: "xhigh" })
+      expect(flagUpdates).toEqual([{ effortLevel: "xhigh" }])
+
+      // Mid-turn setEffort fails with TurnInProgress
+      yield* client.sendTurn({ params: { threadId }, payload: { text: "running turn" } })
+      const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"))
+      if (approval._tag !== "ApprovalRequested") throw new Error("unreachable")
+      const busy = yield* Effect.flip(
+        client.setEffort({ params: { threadId }, payload: { effort: "low" } }),
+      )
+      expect(busy._tag).toBe("TurnInProgress")
+      yield* client.respondToApproval({
+        params: { threadId, requestId: approval.requestId },
+        payload: { decision: "allow" },
+      })
+      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"))
+
+      // Stopped thread records EffortChanged and resumes with it
+      const stopIdx = sse.events.length
+      yield* client.stopThread({ params: { threadId } })
+      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped", stopIdx))
+
+      yield* client.setEffort({ params: { threadId }, payload: { effort: "max" } })
+      const stoppedChanged = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "EffortChanged", stopIdx))
+      expect(stoppedChanged).toEqual({ _tag: "EffortChanged", threadId, effort: "max" })
+
+      const resumeIdx = sse.events.length
+      yield* client.resumeThread({ params: { threadId } })
+      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resumeIdx))
+      expect(calls[1]?.effort).toBe("max")
+
+      // Archived thread rejects setEffort
+      yield* client.addProject({ payload: { cwd: repo } })
+      const wt = yield* client.createWorktree({ payload: { projectCwd: repo } })
+      yield* client.updateSettings({ payload: { deleteThreadsWithWorktree: false } })
+      const { threadId: wtThread } = yield* client.startThread({ payload: { provider: "claude", cwd: wt.path } })
+      yield* client.removeWorktree({ query: { path: wt.path } })
+      const archived = yield* Effect.flip(
+        client.setEffort({ params: { threadId: wtThread }, payload: { effort: "low" } }),
+      )
+      expect(archived._tag).toBe("ThreadArchived")
+    })
+
+    await Effect.runPromise(
+      program.pipe(
+        Effect.scoped,
+        Effect.provide(makeTestLive(spyQuery, ":memory:", undefined, { worktreeRoot: root, branchNames })),
+      ),
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("per-agent settings validate defaultEffort, normalize defaultModel, and apply defaults to startThread", async () => {
+  const calls: Array<QuerySpyCall> = []
+  const spyQuery = makeFakeQuery({ onCall: (call) => calls.push(call) })
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+
+    const badEffort = yield* Effect.flip(
+      client.updateSettings({
+        payload: { agents: { antigravity: { defaultEffort: "max" } } },
+      }),
+    )
+    expect(badEffort._tag).toBe("InvalidSettings")
+
+    const updated = yield* client.updateSettings({
+      payload: {
+        agents: {
+          claude: {
+            defaultModel: "  sonnet  ",
+            defaultEffort: "high",
+          },
+        },
+      },
+    })
+    expect(updated.settings.agents.claude).toEqual({
+      permissionMode: "default",
+      defaultModel: "sonnet",
+      defaultEffort: "high",
+      visibleModels: null,
+    })
+
+    // startThread without model/effort inherits configured defaults
+    yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp/defaults-a" } })
+    expect(calls[0]).toMatchObject({ model: "sonnet", effort: "high" })
+
+    // Explicit values in startThread override agent defaults
+    yield* client.startThread({
+      payload: { provider: "claude", cwd: "/tmp/defaults-b", model: "opus", effort: "low" },
+    })
+    expect(calls[1]).toMatchObject({ model: "opus", effort: "low" })
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery))))
 })

@@ -21,9 +21,19 @@ import { WorktreeService } from "../src/WorktreeService"
 import { TerminalService } from "../src/TerminalService"
 
 interface FakeAcpHooks {
+  readonly availableModels?: ReadonlyArray<{
+    readonly modelId: string
+    readonly name: string
+    readonly description?: string
+  }>
+  readonly configOptions?: ReadonlyArray<Record<string, unknown>>
   readonly onSessionNew?: (callIndex: number, params: unknown) => void | Promise<void>
   readonly onSessionResume?: (callIndex: number, params: unknown) => void
   readonly onSetModel?: (callIndex: number, params: unknown) => void
+  readonly onSetConfigOption?: (
+    callIndex: number,
+    params: unknown,
+  ) => { readonly configOptions?: ReadonlyArray<Record<string, unknown>> } | void
   readonly onSetMode?: (callIndex: number, modeId: string) => void
   readonly onCancel?: (callIndex: number) => void
   readonly onClose?: (callIndex: number) => void
@@ -168,8 +178,14 @@ const makeFakeAcpTransportFactory = (hooks: FakeAcpHooks = {}) => {
               await hooks.onSessionNew?.(currentCall, params)
               reply({
                 sessionId: `acp-sess-${currentCall}`,
-                models: { currentModelId: "gemini-4-neon-high" },
+                models: {
+                  availableModels: hooks.availableModels ?? [
+                    { modelId: "gemini-4-neon-high", name: "Gemini 4 Neon (High)" },
+                  ],
+                  currentModelId: "gemini-4-neon-high",
+                },
                 modes: { currentModeId: "default" },
+                ...(hooks.configOptions !== undefined ? { configOptions: hooks.configOptions } : {}),
               })
               return
             }
@@ -180,14 +196,25 @@ const makeFakeAcpTransportFactory = (hooks: FakeAcpHooks = {}) => {
                 : `acp-sess-${currentCall}`
               reply({
                 sessionId: resumedId,
-                models: { currentModelId: "gemini-4-neon-high" },
+                models: {
+                  availableModels: hooks.availableModels ?? [
+                    { modelId: "gemini-4-neon-high", name: "Gemini 4 Neon (High)" },
+                  ],
+                  currentModelId: "gemini-4-neon-high",
+                },
                 modes: { currentModeId: "default" },
+                ...(hooks.configOptions !== undefined ? { configOptions: hooks.configOptions } : {}),
               })
               return
             }
             case "session/set_model": {
               hooks.onSetModel?.(currentCall, params)
               reply({})
+              return
+            }
+            case "session/set_config_option": {
+              const res = hooks.onSetConfigOption?.(currentCall, params)
+              reply({ configOptions: res?.configOptions ?? hooks.configOptions ?? [] })
               return
             }
             case "session/set_mode": {
@@ -301,6 +328,9 @@ const makeFakeClaudeQuery = () =>
     return Object.assign(gen, {
       interrupt: async () => {},
       setPermissionMode: async () => {},
+      setModel: async () => {},
+      applyFlagSettings: async () => {},
+      supportedModels: async () => [],
       close: () => void gen.return(undefined),
     })
   }) as unknown as typeof query
@@ -1108,6 +1138,255 @@ test("antigravity preserves all ACP permission options and forwards selected opt
     expect(outcomes).toEqual([
       { outcome: { outcome: "selected", optionId: "opt-allow-always" } },
       { outcome: { outcome: "selected", optionId: "opt-reject-always" } },
+    ])
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(factory))))
+})
+
+test("antigravity listProviderModels parses availableModels/currentModelId and closes session", async () => {
+  const closedCalls: Array<number> = []
+  const { factory } = makeFakeAcpTransportFactory({
+    availableModels: [
+      { modelId: "gemini-4-neon-high", name: "Gemini 4 Neon (High)" },
+      { modelId: "gemini-pro-orchestrator-neon", name: "Orchestrator (Neon)", description: "Reasoning" },
+    ],
+    onClose: (call) => closedCalls.push(call),
+  })
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const res = yield* client.listProviderModels({})
+    const agy = res.providers.find((p) => p.provider === "antigravity")
+    expect(agy).toEqual({
+      provider: "antigravity",
+      defaultModelId: "gemini-4-neon-high",
+      defaultEffort: null,
+      error: null,
+      models: [
+        { id: "gemini-4-neon-high", name: "Gemini 4 Neon (High)" },
+        { id: "gemini-pro-orchestrator-neon", name: "Orchestrator (Neon)", description: "Reasoning" },
+      ],
+    })
+    expect(closedCalls).toEqual([1])
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(factory))))
+})
+
+test("antigravity mid-session setModel emits ModelChanged, blocks while running, and persists across resume and bypass restart", async () => {
+  let releaseTurn!: () => void
+  const turnGate = new Promise<void>((resolve) => {
+    releaseTurn = resolve
+  })
+  const modelCalls: Array<{ call: number; params: unknown }> = []
+  const { factory } = makeFakeAcpTransportFactory({
+    onSetModel: (call, params) => modelCalls.push({ call, params }),
+    onPrompt: async ({ turnIndex }) => {
+      if (turnIndex === 1) {
+        await turnGate
+      }
+      return { stopReason: "end_turn" }
+    },
+  })
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+
+    const { threadId } = yield* client.startThread({ payload: { provider: "antigravity", cwd: "/tmp/m" } })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady"))
+
+    yield* client.setModel({ params: { threadId }, payload: { model: "gemini-pro-orchestrator-neon" } })
+    const changed = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ModelChanged"))
+    expect(changed).toEqual({ _tag: "ModelChanged", threadId, model: "gemini-pro-orchestrator-neon" })
+
+    // Running turn rejects setModel with TurnInProgress
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "turn 1" } })
+    const busy = yield* Effect.flip(
+      client.setModel({ params: { threadId }, payload: { model: "gemini-4-carbon-medium" } }),
+    )
+    expect(busy._tag).toBe("TurnInProgress")
+    releaseTurn()
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"))
+
+    // Restarting via bypassPermissions preserves the switched model
+    const beforeBypass = sse.events.length
+    yield* client.setPermissionMode({ params: { threadId }, payload: { permissionMode: "bypassPermissions" } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "PermissionModeChanged", beforeBypass))
+
+    // Stop and resume preserves the switched model
+    const stopIdx = sse.events.length
+    yield* client.stopThread({ params: { threadId } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped", stopIdx))
+    const resumeIdx = sse.events.length
+    yield* client.resumeThread({ params: { threadId } })
+    const ready2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady", resumeIdx))
+    expect(ready2).toMatchObject({ _tag: "SessionReady", model: "gemini-pro-orchestrator-neon" })
+
+    expect(modelCalls).toEqual([
+      { call: 1, params: { sessionId: "acp-sess-1", modelId: "gemini-pro-orchestrator-neon" } },
+      { call: 2, params: { sessionId: "acp-sess-1", modelId: "gemini-pro-orchestrator-neon" } },
+      { call: 3, params: { sessionId: "acp-sess-1", modelId: "gemini-pro-orchestrator-neon" } },
+    ])
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(factory))))
+})
+
+test("antigravity configOptions separates base models and thought_level, clamps effort on model switch, and persists across resume", async () => {
+  let releaseTurn!: () => void
+  const turnGate = new Promise<void>((resolve) => {
+    releaseTurn = resolve
+  })
+  const stateByCall = new Map<number, { model: string; effort: string }>()
+  const buildConfig = (model: string, effort: string): Array<Record<string, unknown>> => {
+    const modelOption = {
+      id: "model",
+      type: "select",
+      currentValue: model,
+      options: [
+        { value: "gemini-4-neon", name: "Gemini 4 Neon" },
+        { value: "gemini-4-carbon", name: "Gemini 4 Carbon" },
+        { value: "gemini-pro-orchestrator-neon", name: "Orchestrator (Neon)" },
+      ],
+    }
+    if (model === "gemini-pro-orchestrator-neon") return [modelOption]
+    const effortOptions = model === "gemini-4-carbon"
+      ? [
+        { value: "low", name: "Low" },
+        { value: "medium", name: "Medium" },
+        { value: "high", name: "High" },
+      ]
+      : [
+        { value: "low", name: "Low" },
+        { value: "medium", name: "Medium" },
+        { value: "high", name: "High" },
+        { value: "xhigh", name: "Extra High" },
+      ]
+    const clampedEffort = model === "gemini-4-carbon" && effort === "xhigh" ? "high" : effort
+    return [
+      modelOption,
+      {
+        id: "thought_level",
+        type: "select",
+        currentValue: clampedEffort,
+        options: effortOptions,
+      },
+    ]
+  }
+  const configCalls: Array<{ call: number; configId: string; value: string }> = []
+  const { factory, recordedSessions } = makeFakeAcpTransportFactory({
+    availableModels: [
+      { modelId: "gemini-4-neon-low", name: "Gemini 4 Neon (Low)" },
+      { modelId: "gemini-4-neon-medium", name: "Gemini 4 Neon (Medium)" },
+      { modelId: "gemini-4-neon-high", name: "Gemini 4 Neon (High)" },
+      { modelId: "gemini-4-neon-xhigh", name: "Gemini 4 Neon (Extra High)" },
+      { modelId: "gemini-4-carbon-low", name: "Gemini 4 Carbon (Low)" },
+      { modelId: "gemini-4-carbon-high", name: "Gemini 4 Carbon (High)" },
+      { modelId: "gemini-pro-orchestrator-neon", name: "Orchestrator (Neon)" },
+    ],
+    configOptions: buildConfig("gemini-4-neon", "high"),
+    onSessionNew: (call) => {
+      stateByCall.set(call, { model: "gemini-4-neon", effort: "high" })
+    },
+    onSessionResume: (call) => {
+      stateByCall.set(call, { model: "gemini-4-neon", effort: "high" })
+    },
+    onSetConfigOption: (call, params) => {
+      const p = Predicate.isObject(params) ? params : {}
+      const configId = Predicate.isString(p.configId) ? p.configId : ""
+      const value = Predicate.isString(p.value) ? p.value : ""
+      configCalls.push({ call, configId, value })
+      const cur = stateByCall.get(call) ?? { model: "gemini-4-neon", effort: "high" }
+      if (configId === "model") {
+        cur.model = value
+        if (cur.model === "gemini-4-carbon" && cur.effort === "xhigh") {
+          cur.effort = "high"
+        }
+      } else if (configId === "thought_level") {
+        cur.effort = value
+      }
+      stateByCall.set(call, cur)
+      const configOptions = buildConfig(cur.model, cur.effort)
+      recordedSessions[call - 1]?.emitNotification("session/update", {
+        sessionId: `acp-sess-${call}`,
+        update: { sessionUpdate: "config_option_update", configOptions },
+      })
+      return { configOptions }
+    },
+    onPrompt: async ({ turnIndex }) => {
+      if (turnIndex === 1) {
+        await turnGate
+      }
+      return { stopReason: "end_turn" }
+    },
+  })
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+
+    const catalogRes = yield* client.listProviderModels({})
+    const agy = catalogRes.providers.find((p) => p.provider === "antigravity")
+    expect(agy).toEqual({
+      provider: "antigravity",
+      defaultModelId: "gemini-4-neon",
+      defaultEffort: "high",
+      error: null,
+      models: [
+        { id: "gemini-4-neon", name: "Gemini 4 Neon", supportedEfforts: ["low", "medium", "high", "xhigh"] },
+        { id: "gemini-4-carbon", name: "Gemini 4 Carbon", supportedEfforts: ["low", "high"] },
+        { id: "gemini-pro-orchestrator-neon", name: "Orchestrator (Neon)" },
+      ],
+    })
+
+    const { threadId } = yield* client.startThread({
+      payload: { provider: "antigravity", cwd: "/tmp/cfg", model: "gemini-4-neon", effort: "xhigh" },
+    })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+    const ready1 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady"))
+    expect(ready1).toMatchObject({ _tag: "SessionReady", model: "gemini-4-neon", effort: "xhigh" })
+
+    // Switching to gemini-4-carbon clamps thought_level from xhigh -> high without duplicate EffortChanged events
+    const beforeSwitch = sse.events.length
+    yield* client.setModel({ params: { threadId }, payload: { model: "gemini-4-carbon" } })
+    const modelChanged = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ModelChanged", beforeSwitch))
+    const effortClamped = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "EffortChanged", beforeSwitch))
+    expect(modelChanged).toEqual({ _tag: "ModelChanged", threadId, model: "gemini-4-carbon" })
+    expect(effortClamped).toEqual({ _tag: "EffortChanged", threadId, effort: "high" })
+
+    // Direct setEffort updates thought_level
+    const beforeEffort = sse.events.length
+    yield* client.setEffort({ params: { threadId }, payload: { effort: "low" } })
+    const effortLow = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "EffortChanged", beforeEffort))
+    expect(effortLow).toEqual({ _tag: "EffortChanged", threadId, effort: "low" })
+
+    // Mid-turn setEffort rejects with TurnInProgress
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "turn 1" } })
+    const busy = yield* Effect.flip(
+      client.setEffort({ params: { threadId }, payload: { effort: "high" } }),
+    )
+    expect(busy._tag).toBe("TurnInProgress")
+    releaseTurn()
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"))
+
+    // Stop and resume restores both switched model and effort via session/set_config_option
+    const stopIdx = sse.events.length
+    yield* client.stopThread({ params: { threadId } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped", stopIdx))
+    const resumeIdx = sse.events.length
+    yield* client.resumeThread({ params: { threadId } })
+    const ready2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady", resumeIdx))
+    expect(ready2).toMatchObject({ _tag: "SessionReady", model: "gemini-4-carbon", effort: "low" })
+
+    expect(configCalls).toEqual([
+      { call: 2, configId: "thought_level", value: "xhigh" },
+      { call: 2, configId: "model", value: "gemini-4-carbon" },
+      { call: 2, configId: "thought_level", value: "low" },
+      { call: 3, configId: "model", value: "gemini-4-carbon" },
+      { call: 3, configId: "thought_level", value: "low" },
     ])
   })
 
