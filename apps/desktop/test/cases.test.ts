@@ -14,6 +14,7 @@ test("the workbench finds the renderer's cases", () => {
   expect(groups.map((g) => g.component)).toEqual(expect.arrayContaining([
     "App",
     "GitDiffPanel",
+    "Icon",
     "NewThreadPanel",
     "SettingsPanel",
     "TerminalPanel",
