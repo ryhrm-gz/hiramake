@@ -4,6 +4,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { Api, StoredEvent } from "@ade/protocol"
 import { EventStore } from "./EventStore"
+import { ProjectService } from "./ProjectService"
 import { ProviderService } from "./ProviderService"
 
 /** Commands: every endpoint of the shared HttpApi, mapped onto ProviderService. */
@@ -23,6 +24,18 @@ const ThreadsHandlers = HttpApiBuilder.group(
       setPermissionMode: ({ params, payload }) =>
         threads.setPermissionMode(params.threadId, payload.permissionMode),
       health: () => Effect.void,
+    })
+  }),
+)
+
+const ProjectsHandlers = HttpApiBuilder.group(
+  Api,
+  "projects",
+  Effect.fn(function*(handlers) {
+    const projects = yield* ProjectService
+    return handlers.handleAll({
+      addProject: ({ payload }) => projects.addProject(payload.cwd),
+      removeProject: ({ query }) => projects.removeProject(query.cwd),
     })
   }),
 )
@@ -73,6 +86,8 @@ const EventsRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
 }))
 
 export const HttpLive = Layer.mergeAll(
-  HttpApiBuilder.layer(Api, { openapiPath: "/openapi.json" }).pipe(Layer.provide(ThreadsHandlers)),
+  HttpApiBuilder.layer(Api, { openapiPath: "/openapi.json" }).pipe(
+    Layer.provide(Layer.mergeAll(ThreadsHandlers, ProjectsHandlers)),
+  ),
   EventsRoute,
 )

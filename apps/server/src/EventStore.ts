@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite"
 import { Context, DateTime, Effect, Layer, PubSub, Schema, Semaphore, Stream } from "effect"
-import { AppEvent, type PermissionMode, type ProviderKind, type StoredEvent } from "@ade/protocol"
+import { AppEvent, normalizeCwd, type PermissionMode, type ProviderKind, type StoredEvent } from "@ade/protocol"
 
 export interface ThreadRecord {
   readonly threadId: string
@@ -13,8 +13,15 @@ export interface ThreadRecord {
   readonly stopped: boolean
 }
 
+export interface ProjectRecord {
+  readonly cwd: string
+  readonly addedSeq: number
+  readonly addedAt: string
+}
+
 const lifecycleTypes =
   "('ThreadStarted', 'SessionReady', 'TurnStarted', 'TurnCompleted', 'ThreadResumed', 'ThreadStopped', 'PermissionModeChanged')"
+const projectLifecycleTypes = "('ProjectAdded', 'ProjectRemoved', 'ThreadStarted')"
 
 /**
  * Append-only event log in SQLite + a PubSub for live subscribers.
@@ -27,6 +34,7 @@ export class EventStore extends Context.Service<EventStore, {
   stream(afterSeq: number, threadId?: string): Stream.Stream<StoredEvent>
   threadRecord(threadId: string): Effect.Effect<ThreadRecord | undefined>
   openThreads(): Effect.Effect<ReadonlyArray<ThreadRecord>>
+  projects(): Effect.Effect<ReadonlyArray<ProjectRecord>>
 }>()("ade/server/EventStore") {
   static readonly layer = (filename: string) =>
     Layer.effect(
@@ -55,12 +63,16 @@ export class EventStore extends Context.Service<EventStore, {
         const selectAllLifecycle = db.query<Row, []>(
           `SELECT seq, at, payload FROM events WHERE type IN ${lifecycleTypes} ORDER BY seq`,
         )
+        const selectAllProjects = db.query<Row, []>(
+          `SELECT seq, at, payload FROM events WHERE type IN ${projectLifecycleTypes} ORDER BY seq`,
+        )
         const encode = Schema.encodeSync(AppEvent)
         const decode = Schema.decodeUnknownSync(AppEvent)
 
         const append = Effect.fn("EventStore.append")(function*(event: AppEvent) {
           const at = DateTime.formatIso(yield* DateTime.now)
-          const row = insert.get(event.threadId, event._tag, at, JSON.stringify(encode(event)))!
+          const eventThreadId = "threadId" in event ? event.threadId : ""
+          const row = insert.get(eventThreadId, event._tag, at, JSON.stringify(encode(event)))!
           const stored: StoredEvent = { seq: row.seq, at, event }
           yield* PubSub.publish(pubsub, stored)
           return stored
@@ -82,7 +94,10 @@ export class EventStore extends Context.Service<EventStore, {
               const backlog = yield* since(afterSeq, threadId)
               const last = backlog.at(-1)?.seq ?? afterSeq
               const live = Stream.fromSubscription(subscription).pipe(
-                Stream.filter((e) => e.seq > last && (threadId === undefined || e.event.threadId === threadId)),
+                Stream.filter((e) =>
+                  e.seq > last &&
+                  (threadId === undefined || ("threadId" in e.event && e.event.threadId === threadId))
+                ),
               )
               return Stream.concat(Stream.fromIterable(backlog), live)
             }),
@@ -96,7 +111,10 @@ export class EventStore extends Context.Service<EventStore, {
             Array.from(foldThreadRecords(selectAllLifecycle.all(), decode).values()).filter((r) => !r.stopped)
           )
 
-        return EventStore.of({ append, since, stream, threadRecord, openThreads })
+        const projects = () =>
+          Effect.sync(() => Array.from(foldProjectRecords(selectAllProjects.all(), decode).values()))
+
+        return EventStore.of({ append, since, stream, threadRecord, openThreads, projects })
       }),
     )
 }
@@ -177,6 +195,37 @@ function foldThreadRecords(
     }
   }
   return records
+}
+
+function foldProjectRecords(
+  rows: ReadonlyArray<Row>,
+  decode: (u: unknown) => AppEvent,
+): Map<string, ProjectRecord> {
+  const projects = new Map<string, ProjectRecord>()
+  for (const row of rows) {
+    const event = decode(JSON.parse(row.payload))
+    switch (event._tag) {
+      case "ProjectAdded": {
+        const cwd = normalizeCwd(event.cwd)
+        if (cwd !== "" && !projects.has(cwd)) {
+          projects.set(cwd, { cwd, addedSeq: row.seq, addedAt: row.at })
+        }
+        break
+      }
+      case "ProjectRemoved": {
+        projects.delete(normalizeCwd(event.cwd))
+        break
+      }
+      case "ThreadStarted": {
+        const cwd = normalizeCwd(event.cwd)
+        if (cwd !== "" && !projects.has(cwd)) {
+          projects.set(cwd, { cwd, addedSeq: row.seq, addedAt: row.at })
+        }
+        break
+      }
+    }
+  }
+  return projects
 }
 
 function open(filename: string): Database {

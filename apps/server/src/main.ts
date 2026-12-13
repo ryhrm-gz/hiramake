@@ -6,6 +6,7 @@ import { Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { EventStore } from "./EventStore"
 import { HttpLive } from "./Http"
+import { ProjectService } from "./ProjectService"
 import { ProviderService } from "./ProviderService"
 import { AntigravityAdapter } from "./providers/AntigravityAdapter"
 import { ClaudeAdapter } from "./providers/ClaudeAdapter"
@@ -19,7 +20,7 @@ const agyBin = process.env.ADE_AGY_BIN ?? "agy"
 const allowedOrigins = (process.env.ADE_ALLOWED_ORIGINS ?? "http://localhost:3000,ryhrm-gz-ade://app").split(",")
 mkdirSync(stateDir, { recursive: true })
 
-const ServicesLive = ProviderService.layer.pipe(
+const ServicesLive = Layer.mergeAll(ProviderService.layer, ProjectService.layer).pipe(
   Layer.provideMerge(ClaudeAdapter.layer),
   Layer.provideMerge(AntigravityAdapter.layer({ command: agyBin })),
   Layer.provideMerge(EventStore.layer(join(stateDir, "state.sqlite"))),

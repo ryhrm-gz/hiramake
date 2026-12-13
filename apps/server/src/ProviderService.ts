@@ -1,5 +1,6 @@
 import { Context, Effect, Layer } from "effect"
 import {
+  normalizeCwd,
   ProviderUnavailable,
   ThreadAlreadyActive,
   ThreadNotFound,
@@ -19,6 +20,7 @@ export class ProviderService extends Context.Service<ProviderService, {
     readonly cwd: string
     readonly model?: string | undefined
     readonly permissionMode?: PermissionMode | undefined
+    readonly initialMessage?: string | undefined
   }): Effect.Effect<{ threadId: string }, ProviderUnavailable>
   sendTurn: ProviderAdapter["sendTurn"]
   interrupt: ProviderAdapter["interrupt"]
@@ -67,26 +69,34 @@ export class ProviderService extends Context.Service<ProviderService, {
         readonly cwd: string
         readonly model?: string | undefined
         readonly permissionMode?: PermissionMode | undefined
+        readonly initialMessage?: string | undefined
       }) {
         const adapter = adapters.get(input.provider)
         if (!adapter) return yield* new ProviderUnavailable({ provider: input.provider })
+        const cwd = normalizeCwd(input.cwd) || input.cwd
         const threadId = crypto.randomUUID()
         threads.set(threadId, adapter)
         yield* store.append({
           _tag: "ThreadStarted",
           threadId,
           provider: input.provider,
-          cwd: input.cwd,
+          cwd,
           ...(input.model !== undefined ? { model: input.model } : {}),
           ...(input.permissionMode !== undefined ? { permissionMode: input.permissionMode } : {}),
         })
         yield* adapter.startSession({
           threadId,
-          cwd: input.cwd,
+          cwd,
           model: input.model,
           permissionMode: input.permissionMode,
           onUnexpectedExit: () => handleUnexpectedExit(threadId),
         })
+        if (input.initialMessage !== undefined) {
+          const initialText = input.initialMessage.trim()
+          if (initialText !== "") {
+            yield* adapter.sendTurn(threadId, initialText).pipe(Effect.orDie)
+          }
+        }
         return { threadId }
       })
 

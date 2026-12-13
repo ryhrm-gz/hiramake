@@ -32,6 +32,17 @@ export const ProviderPermissionModes: Record<ProviderKind, ReadonlyArray<Permiss
   antigravity: ["default", "acceptEdits", "auto", "plan", "bypassPermissions"],
 }
 
+export const normalizeCwd = (cwd: string): string => {
+  const trimmed = cwd.trim()
+  if (trimmed === "") return ""
+  if (/^[A-Za-z]:[\\/]+$/.test(trimmed)) {
+    return `${trimmed.slice(0, 2)}${trimmed[2]}`
+  }
+  const stripped = trimmed.replace(/[\\/]+$/, "")
+  if (stripped === "" && trimmed.startsWith("/")) return "/"
+  return stripped
+}
+
 // ---------------------------------------------------------------------------
 // Normalized events (provider-independent)
 // ---------------------------------------------------------------------------
@@ -128,6 +139,12 @@ export const PermissionModeChanged = Schema.TaggedStruct("PermissionModeChanged"
   threadId: Schema.String,
   permissionMode: PermissionMode,
 })
+export const ProjectAdded = Schema.TaggedStruct("ProjectAdded", {
+  cwd: Schema.String,
+})
+export const ProjectRemoved = Schema.TaggedStruct("ProjectRemoved", {
+  cwd: Schema.String,
+})
 
 export const AppEvent = Schema.Union([
   ThreadStarted,
@@ -146,6 +163,8 @@ export const AppEvent = Schema.Union([
   ThreadStopped,
   ThreadResumed,
   PermissionModeChanged,
+  ProjectAdded,
+  ProjectRemoved,
 ])
 export type AppEvent = typeof AppEvent.Type
 
@@ -191,6 +210,18 @@ export class ThreadAlreadyActive extends Schema.TaggedError<ThreadAlreadyActive>
   { httpApiStatus: 409 },
 ) {}
 
+export class ProjectNotFound extends Schema.TaggedError<ProjectNotFound>()(
+  "ProjectNotFound",
+  { cwd: Schema.String },
+  { httpApiStatus: 404 },
+) {}
+
+export class InvalidProjectPath extends Schema.TaggedError<InvalidProjectPath>()(
+  "InvalidProjectPath",
+  { cwd: Schema.String },
+  { httpApiStatus: 400 },
+) {}
+
 // ---------------------------------------------------------------------------
 // HTTP API (commands)
 // ---------------------------------------------------------------------------
@@ -204,6 +235,7 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
       cwd: Schema.NonEmptyString,
       model: Schema.optional(Schema.String),
       permissionMode: Schema.optional(PermissionMode),
+      initialMessage: Schema.optional(Schema.NonEmptyString),
     }),
     success: Schema.Struct({ threadId: Schema.String }),
     error: ProviderUnavailable,
@@ -246,4 +278,17 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
   }),
 ) {}
 
-export class Api extends HttpApi.make("ade").add(ThreadsApi) {}
+export class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true }).add(
+  HttpApiEndpoint.post("addProject", "/projects", {
+    payload: Schema.Struct({ cwd: Schema.NonEmptyString }),
+    success: Schema.Struct({ cwd: Schema.String, seq: Schema.Int }),
+    error: InvalidProjectPath,
+  }),
+  HttpApiEndpoint.delete("removeProject", "/projects", {
+    query: { cwd: Schema.NonEmptyString },
+    success: HttpApiSchema.NoContent,
+    error: [ProjectNotFound, InvalidProjectPath],
+  }),
+) {}
+
+export class Api extends HttpApi.make("ade").add(ThreadsApi, ProjectsApi) {}
