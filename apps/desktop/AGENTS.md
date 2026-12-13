@@ -19,6 +19,7 @@
 - `apps/desktop/src/renderer/styles/vendor.css` wraps third-party stylesheets (such as `@xterm/xterm/css/xterm.css`) into `@layer vendor` via `@import ... layer(vendor);`.
 - `apps/desktop/src/renderer/styles/shared.css` defines shared UI primitives (`.input`, `.select`, `.btn`, `.badge`, `.code-block` and their modifier classes) inside `@layer shared`.
 - Put component-specific rules in a co-located `<Component>.css` inside `@layer components` with a component prefix (for example `.app-*`, `.thread-*`, `.diff-*`), imported directly by `<Component>.ts`.
+- Never use a `--color-*` token directly in a rule. Each `<Component>.css` (and `shared.css`) opens its layer with a `:root` block of part colors named `--<prefix>-<part>[-<state>]-<bg|text|border|outline|accent>` (for example `--app-titlebar-bg`, `--btn-primary-text`, `--diff-file-item-hover-bg`), each set to a token (`--app-titlebar-bg: var(--color-bg-sidebar);`), and rules read only those part variables. To tune one part's color, change its part variable; change a token only to shift every part that uses it.
 - Entrypoints (`apps/desktop/src/renderer/index.ts` and `apps/desktop/src/workbench/index.ts`) import `styles/global.css`, `styles/tokens.css`, `styles/vendor.css`, and `styles/shared.css` before components so layer precedence is always established first.
 - Apply classes with `h.<tag>.class(...)` and dynamic inline values with `h.<tag>.style({ ... })` (remembering explicit CSS units such as `px`).
 
