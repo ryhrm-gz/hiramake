@@ -22,6 +22,8 @@ export const formatApiError = (err: unknown): string => {
         return "Approval request is no longer pending"
       case "ProviderUnavailable":
         return `Provider unavailable: ${"provider" in err ? String(err.provider) : ""}`
+      case "ThreadAlreadyActive":
+        return "Thread is already active"
     }
   }
   if (err instanceof Error && err.message) return err.message
@@ -149,6 +151,25 @@ export class StopThread extends Command.Service<StopThread>()("ade/desktop/StopT
       const client = yield* AdeClient
       return ({ threadId }) =>
         client.stopThread({ params: { threadId } }).pipe(
+          Effect.as({ threadId }),
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+export class ResumeThread extends Command.Service<ResumeThread>()("ade/desktop/ResumeThread", {
+  args: {
+    threadId: Schema.String,
+  },
+  success: Schema.Struct({ threadId: Schema.String }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ threadId }) =>
+        client.resumeThread({ params: { threadId } }).pipe(
           Effect.as({ threadId }),
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
         )

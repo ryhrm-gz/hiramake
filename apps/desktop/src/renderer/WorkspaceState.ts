@@ -347,6 +347,14 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         pendingApprovals: [],
         items: closeStreamingItems(thread.items),
       }
+    case "ThreadResumed":
+      return {
+        ...thread,
+        status: "idle",
+        activeTurnId: null,
+        updatedAt: at,
+        lastSeq: seq,
+      }
     default: {
       const _exhaustive: never = event
       return _exhaustive
@@ -363,7 +371,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       threadId: event.threadId,
       provider: event.provider,
       cwd: event.cwd,
-      model: null,
+      model: event.model ?? null,
       providerSessionId: null,
       status: "idle",
       activeTurnId: null,

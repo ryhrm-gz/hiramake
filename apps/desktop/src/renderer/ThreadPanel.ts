@@ -3,7 +3,7 @@ import { Command, Component, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { Decision } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
-import { InterruptThread, RespondToApproval, SendTurn, StopThread } from "./Commands"
+import { InterruptThread, RespondToApproval, ResumeThread, SendTurn, StopThread } from "./Commands"
 import { basenameOf, ThreadState, type TimelineItem } from "./WorkspaceState"
 
 export const ThreadPanelMessage = UiSchema.TaggedEnum({
@@ -21,6 +21,9 @@ export const ThreadPanelMessage = UiSchema.TaggedEnum({
   ClickedStopThread: {},
   SucceededStopThread: {},
   FailedStopThread: { message: Schema.String },
+  ClickedResumeThread: {},
+  SucceededResumeThread: {},
+  FailedResumeThread: { message: Schema.String },
   DismissedError: {},
   AppendedTimeline: {},
 })
@@ -186,6 +189,19 @@ export const ThreadPanelNoDeps = Html.component({
     },
     SucceededStopThread: ($) => $.model,
     FailedStopThread: ($, { message }) => $.evolve({ error: message }),
+    ClickedResumeThread: ($) => {
+      if ($.props.thread.status !== "stopped" || !$.props.connected) return $.model
+      return $.evolve({ error: null }).run(
+        ResumeThread.make({ threadId: $.props.thread.threadId }).pipe(
+          Command.match({
+            onSuccess: () => ThreadPanelMessage.SucceededResumeThread(),
+            onFailure: (err) => ThreadPanelMessage.FailedResumeThread({ message: err.message }),
+          }),
+        ),
+      )
+    },
+    SucceededResumeThread: ($) => $.model,
+    FailedResumeThread: ($, { message }) => $.evolve({ error: message }),
     DismissedError: ($) => $.evolve({ error: null }),
     AppendedTimeline: ($) =>
       $.run(Command.asNoop(HtmlCommand.ScrollIntoView.make({ ref: TimelineEnd, options: { block: "end" } }))),
@@ -195,6 +211,7 @@ export const ThreadPanelNoDeps = Html.component({
     const sending = h.isRunning(SendTurn)
     const interrupting = h.isRunning(InterruptThread)
     const stopping = h.isRunning(StopThread)
+    const resuming = h.isRunning(ResumeThread)
     const canSend = connected && thread.status === "idle" && model.draft.trim() !== "" && !sending
 
     return h.section.class("thread-panel").children(
@@ -211,8 +228,14 @@ export const ThreadPanelNoDeps = Html.component({
         ),
         h.div.class("thread-header-actions").children(
           h.span.class("badge", `badge-${thread.status}`).children(thread.status),
-          thread.status !== "stopped" &&
-            h.button
+          thread.status === "stopped"
+            ? h.button
+              .attr("type", "button")
+              .class("btn", "btn-primary")
+              .disabled(!connected || resuming)
+              .on("click", ThreadPanelMessage.ClickedResumeThread())
+              .children(resuming ? "Resuming…" : "Resume Thread")
+            : h.button
               .attr("type", "button")
               .class("btn", "btn-danger-ghost")
               .disabled(!connected || stopping)
@@ -291,7 +314,7 @@ export const ThreadPanelNoDeps = Html.component({
             "aria-label": "Message",
             rows: "3",
             placeholder: thread.status === "stopped"
-              ? "Thread stopped"
+              ? "Thread stopped — click Resume Thread to continue"
               : thread.status === "running"
               ? "Waiting for current turn to finish…"
               : "Ask Claude to inspect, edit, or run commands… (Enter to send, Shift+Enter for newline)",
@@ -332,6 +355,7 @@ export const ThreadPanel = ThreadPanelNoDeps.pipe(
       InterruptThread.layer,
       RespondToApproval.layer,
       StopThread.layer,
+      ResumeThread.layer,
     ).pipe(Layer.provide(AdeClient.layer)),
   ),
 )
