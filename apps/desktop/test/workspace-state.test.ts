@@ -271,3 +271,41 @@ test("projects thinking, subagent streams, and permissionMode transitions indepe
     parentToolUseId: "tu-agent",
   })
 })
+
+test("projects antigravity thread and closes streaming assistant message on ThinkingDelta", () => {
+  const state = reduceAll([
+    ev(1, {
+      _tag: "ThreadStarted",
+      threadId: "t-agy",
+      provider: "antigravity",
+      cwd: "/tmp/agy",
+      permissionMode: "acceptEdits",
+    }),
+    ev(2, {
+      _tag: "SessionReady",
+      threadId: "t-agy",
+      model: "gemini-4-neon-high",
+      providerSessionId: "acp-1",
+      permissionMode: "acceptEdits",
+    }),
+    ev(3, { _tag: "TurnStarted", threadId: "t-agy", turnId: "turn-1", text: "hello" }),
+    ev(4, { _tag: "MessageDelta", threadId: "t-agy", turnId: "turn-1", text: "Part 1" }),
+    ev(5, { _tag: "ThinkingDelta", threadId: "t-agy", turnId: "turn-1", text: "Re-evaluating" }),
+  ])
+
+  const thread = state.threads.get("t-agy")!
+  expect(thread.provider).toBe("antigravity")
+  expect(thread.model).toBe("gemini-4-neon-high")
+  expect(thread.permissionMode).toBe("acceptEdits")
+  expect(thread.items.map((i) => i._tag)).toEqual(["UserMessage", "AssistantMessage", "Thinking"])
+  expect(thread.items[1]).toMatchObject({
+    _tag: "AssistantMessage",
+    text: "Part 1",
+    streaming: false,
+  })
+  expect(thread.items[2]).toMatchObject({
+    _tag: "Thinking",
+    text: "Re-evaluating",
+    streaming: true,
+  })
+})

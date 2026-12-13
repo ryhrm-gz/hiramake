@@ -77,6 +77,7 @@ test("App browses directory, selects permission mode, and starts a thread when c
       .click(startBtn)
       .expectExact(StartThread)
     expect(s.pending[0]?.command.args).toEqual({
+      provider: "claude",
       cwd: "/Users/me/project",
       model: "claude-opus-4-5",
       permissionMode: "auto",
@@ -365,4 +366,80 @@ test("App preserves per-thread drafts across thread switches via bound ThreadPan
     yield* play.click(HtmlLocator.role("button", { name: /repo-one/ }))
     yield* play.expect(messageBox).toHaveValue("Draft for repo-one")
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
+})
+
+test("App switches provider to Antigravity, narrows permission modes, and resets unsupported mode", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, { initialCwd: "/workspace" })
+    const providerSelect = HtmlLocator.label("Provider")
+    const modeSelect = HtmlLocator.label("Permission mode")
+    const startBtn = HtmlLocator.role("button", { name: "Start Thread" })
+
+    s.loaded("workspace", emptyWorkspace)
+      .change(modeSelect, "dontAsk")
+      .expect(modeSelect).toHaveValue("dontAsk")
+      .change(providerSelect, "antigravity")
+      .expect(providerSelect).toHaveValue("antigravity")
+      .expect(modeSelect).toHaveValue("default")
+
+    const modeOptions = s.all(HtmlLocator.role("option").pipe(Locator.inside(modeSelect)))
+    expect(modeOptions.map((o) => o.attrs?.["value"])).toEqual([
+      "default",
+      "acceptEdits",
+      "auto",
+      "plan",
+      "bypassPermissions",
+    ])
+
+    s.change(modeSelect, "bypassPermissions")
+      .click(startBtn)
+      .expectExact(StartThread)
+    expect(s.pending[0]?.command.args).toEqual({
+      provider: "antigravity",
+      cwd: "/workspace",
+      model: null,
+      permissionMode: "bypassPermissions",
+    })
+    s.resolve(StartThread, { threadId: "t-agy" })
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ThreadPanel renders Antigravity role label, placeholder, and supported permission modes", () => {
+  const thread = makeThread({
+    provider: "antigravity",
+    model: "gemini-4-neon-high",
+    items: [
+      {
+        _tag: "AssistantMessage",
+        id: "seq-2",
+        turnId: "turn-1",
+        text: "Hello from Antigravity",
+        streaming: false,
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:02.000Z",
+      },
+    ],
+  })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true })
+    const modeSelect = HtmlLocator.role("combobox", { name: "Permission mode" })
+    const messageBox = HtmlLocator.role("textbox", { name: "Message" })
+
+    const modeOptions = s.all(HtmlLocator.role("option").pipe(Locator.inside(modeSelect)))
+    expect(modeOptions.map((o) => o.attrs?.["value"])).toEqual([
+      "default",
+      "acceptEdits",
+      "auto",
+      "plan",
+      "bypassPermissions",
+    ])
+
+    s.expect(Locator.className("thread-provider")).toHaveText("Antigravity")
+      .expect(Locator.className("msg-role")).toHaveText("Antigravity")
+      .expect(messageBox).toHaveAttribute(
+        "placeholder",
+        "Ask Antigravity to inspect, edit, or run commands… (Enter to send, Shift+Enter for newline)",
+      )
+  }).pipe(Effect.scoped, Effect.runSync)
 })
