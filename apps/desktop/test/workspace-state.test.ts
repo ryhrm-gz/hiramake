@@ -85,6 +85,7 @@ test("projects a full thread round trip including deltas, tool call, approval, a
       turnId: "turn-1",
       text: "Let me check.",
       streaming: false,
+      parentToolUseId: null,
       at: "2026-12-13T10:00:06.000Z",
     },
     {
@@ -96,6 +97,7 @@ test("projects a full thread round trip including deltas, tool call, approval, a
       inputJson: '{\n  "command": "ls"\n}',
       status: "completed",
       output: "a.txt\nb.txt",
+      parentToolUseId: null,
       at: "2026-12-13T10:00:10.000Z",
     },
     {
@@ -193,4 +195,79 @@ test("projects ThreadStarted.model and ThreadStopped -> ThreadResumed -> TurnSta
   expect(thread.activeTurnId).toBe("turn-2")
   expect(thread.items).toHaveLength(1)
   expect(thread.items[0]).toMatchObject({ _tag: "UserMessage", text: "continue" })
+})
+
+test("projects thinking, subagent streams, and permissionMode transitions independently", () => {
+  const state = reduceAll([
+    ev(1, {
+      _tag: "ThreadStarted",
+      threadId: "t1",
+      provider: "claude",
+      cwd: "/tmp/repo",
+      permissionMode: "plan",
+    }),
+    ev(2, {
+      _tag: "SessionReady",
+      threadId: "t1",
+      model: "claude-sonnet-4-5",
+      providerSessionId: "ps-1",
+      permissionMode: "plan",
+    }),
+    ev(3, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "go" }),
+    ev(4, { _tag: "ThinkingDelta", threadId: "t1", turnId: "turn-1", text: "Hmm " }),
+    ev(5, { _tag: "ThinkingDelta", threadId: "t1", turnId: "turn-1", text: "ok" }),
+    ev(6, { _tag: "ThinkingCompleted", threadId: "t1", turnId: "turn-1", text: "Hmm ok" }),
+    ev(7, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "Main " }),
+    ev(8, {
+      _tag: "MessageDelta",
+      threadId: "t1",
+      turnId: "turn-1",
+      text: "Sub ",
+      parentToolUseId: "tu-agent",
+    }),
+    ev(9, {
+      _tag: "ThinkingDelta",
+      threadId: "t1",
+      turnId: "turn-1",
+      text: "Sub thinking",
+      parentToolUseId: "tu-agent",
+    }),
+    ev(10, { _tag: "PermissionModeChanged", threadId: "t1", permissionMode: "acceptEdits" }),
+    ev(11, { _tag: "TurnCompleted", threadId: "t1", turnId: "turn-1", status: "interrupted" }),
+  ])
+
+  const thread = state.threads.get("t1")!
+  expect(thread.permissionMode).toBe("acceptEdits")
+  expect(thread.items.map((i) => i._tag)).toEqual([
+    "UserMessage",
+    "Thinking",
+    "AssistantMessage",
+    "AssistantMessage",
+    "Thinking",
+    "TurnSummary",
+  ])
+  expect(thread.items[1]).toMatchObject({
+    _tag: "Thinking",
+    text: "Hmm ok",
+    streaming: false,
+    parentToolUseId: null,
+  })
+  expect(thread.items[2]).toMatchObject({
+    _tag: "AssistantMessage",
+    text: "Main ",
+    streaming: false,
+    parentToolUseId: null,
+  })
+  expect(thread.items[3]).toMatchObject({
+    _tag: "AssistantMessage",
+    text: "Sub ",
+    streaming: false,
+    parentToolUseId: "tu-agent",
+  })
+  expect(thread.items[4]).toMatchObject({
+    _tag: "Thinking",
+    text: "Sub thinking",
+    streaming: false,
+    parentToolUseId: "tu-agent",
+  })
 })

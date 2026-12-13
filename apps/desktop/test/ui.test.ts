@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test"
-import { Effect } from "effect"
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Effect, Layer, Stream } from "effect"
+import { HttpClient, HttpClientResponse } from "effect/http"
+import { Component } from "effect/ui"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { AppNoDeps } from "../src/renderer/App"
 import {
   InterruptThread,
@@ -9,9 +11,12 @@ import {
   RespondToApproval,
   ResumeThread,
   SendTurn,
+  SetPermissionMode,
   StartThread,
   StopThread,
 } from "../src/renderer/Commands"
+import { DesktopBridge } from "../src/renderer/DesktopBridge"
+import { LiveWorkspace } from "../src/renderer/LiveWorkspace"
 import { ThreadPanelNoDeps } from "../src/renderer/ThreadPanel"
 import { emptyWorkspace, type ThreadState, type WorkspaceState } from "../src/renderer/WorkspaceState"
 
@@ -26,6 +31,7 @@ const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
   provider: "claude",
   cwd: "/Users/me/ade",
   model: "claude-sonnet-4-5",
+  permissionMode: "default",
   providerSessionId: "ps-1",
   status: "idle",
   activeTurnId: null,
@@ -48,11 +54,12 @@ test("App shows initial connecting state before workspace loads", () => {
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("App browses directory and starts a thread when connected", () => {
+test("App browses directory, selects permission mode, and starts a thread when connected", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, { initialCwd: "/workspace" })
     const cwdInput = HtmlLocator.label("Working directory")
     const modelInput = HtmlLocator.label("Model (optional)")
+    const modeSelect = HtmlLocator.label("Permission mode")
     const browseBtn = HtmlLocator.role("button", { name: "Browse" })
     const startBtn = HtmlLocator.role("button", { name: "Start Thread" })
 
@@ -65,9 +72,15 @@ test("App browses directory and starts a thread when connected", () => {
       .resolve(PickDirectory, "/Users/me/project")
       .expect(cwdInput).toHaveValue("/Users/me/project")
       .type(modelInput, "claude-opus-4-5")
+      .change(modeSelect, "auto")
+      .expect(modeSelect).toHaveValue("auto")
       .click(startBtn)
       .expectExact(StartThread)
-    expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/project", model: "claude-opus-4-5" })
+    expect(s.pending[0]?.command.args).toEqual({
+      cwd: "/Users/me/project",
+      model: "claude-opus-4-5",
+      permissionMode: "auto",
+    })
     s.resolve(StartThread, { threadId: "t-new" })
       .expect(HtmlLocator.role("heading", { name: "Starting thread…" })).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
@@ -195,9 +208,161 @@ test("ThreadPanel disables composer and allows resuming when thread is stopped",
     s.expect(HtmlLocator.role("textbox", { name: "Message" })).toBeDisabled()
       .expect(HtmlLocator.role("button", { name: "Send" })).toBeDisabled()
       .expect(HtmlLocator.role("button", { name: "Stop Thread" })).toBeAbsent()
+      .expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeDisabled()
       .click(HtmlLocator.role("button", { name: "Resume Thread" }))
       .expectExact(ResumeThread)
     expect(s.pending[0]?.command.args).toEqual({ threadId: "t1" })
     s.resolve(ResumeThread, { threadId: "t1" })
   }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ThreadPanel renders Markdown, thinking cards, subagent badges, and switches permission mode", () => {
+  const thread = makeThread({
+    items: [
+      {
+        _tag: "Thinking",
+        id: "seq-2",
+        turnId: "turn-1",
+        text: "Inspecting workspace first",
+        streaming: false,
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:02.000Z",
+      },
+      {
+        _tag: "AssistantMessage",
+        id: "seq-3",
+        turnId: "turn-1",
+        text: "# Summary\n\n- Check [docs](https://example.com)\n\n```ts\nconst x = 1\n```\n\n<div>raw</div>",
+        streaming: false,
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:03.000Z",
+      },
+      {
+        _tag: "AssistantMessage",
+        id: "seq-4",
+        turnId: "turn-1",
+        text: "Subagent **result**",
+        streaming: false,
+        parentToolUseId: "tu-agent",
+        at: "2026-12-13T10:00:04.000Z",
+      },
+      {
+        _tag: "ToolCall",
+        id: "seq-5",
+        turnId: "turn-1",
+        toolUseId: "tu-sub-1",
+        name: "Read",
+        inputJson: "{}",
+        status: "completed",
+        output: "ok",
+        parentToolUseId: "tu-agent",
+        at: "2026-12-13T10:00:05.000Z",
+      },
+    ],
+  })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true })
+    const modeSelect = HtmlLocator.role("combobox", { name: "Permission mode" })
+
+    const modeOptions = s.all(HtmlLocator.role("option").pipe(Locator.inside(modeSelect)))
+    expect(modeOptions.map((o) => o.attrs?.["value"])).toEqual([
+      "default",
+      "acceptEdits",
+      "auto",
+      "plan",
+      "dontAsk",
+      "bypassPermissions",
+    ])
+
+    s.expect(Locator.text("Thinking")).toExist()
+      .expect(Locator.text("Inspecting workspace first")).toExist()
+      .expect(HtmlLocator.role("heading", { name: "Summary" })).toExist()
+      .expect(Locator.className("md-code-header")).toHaveText("ts")
+      .expect(HtmlLocator.role("link", { name: "docs" })).toHaveAttributes({
+        href: "https://example.com",
+        target: "_blank",
+        rel: "noopener noreferrer",
+      })
+      .expect(Locator.text("Subagent")).toExist()
+      .expect(Locator.className("badge-subagent")).toHaveText("subagent")
+      .change(modeSelect, "bypassPermissions")
+      .expectExact(SetPermissionMode)
+    expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", permissionMode: "bypassPermissions" })
+    s.resolve(SetPermissionMode, { permissionMode: "bypassPermissions" })
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ThreadPanel safely renders incomplete Markdown code fences during streaming", () => {
+  const thread = makeThread({
+    status: "running",
+    items: [
+      {
+        _tag: "AssistantMessage",
+        id: "seq-2",
+        turnId: "turn-1",
+        text: "Here is partial code:\n```ts\nconst partial = 42",
+        streaming: true,
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:02.000Z",
+      },
+    ],
+  })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true })
+    s.expect(Locator.text("const partial = 42")).toExist()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App preserves per-thread drafts across thread switches via bound ThreadPanel children", async () => {
+  const fakeWorkspace: WorkspaceState = {
+    lastSeq: 2,
+    threads: new Map([
+      ["t1", makeThread({ threadId: "t1", cwd: "/tmp/repo-one", createdSeq: 1 })],
+      ["t2", makeThread({ threadId: "t2", cwd: "/tmp/repo-two", createdSeq: 2 })],
+    ]),
+  }
+
+  const AppTest = AppNoDeps.pipe(
+    Component.provide(
+      Layer.mergeAll(
+        LiveWorkspace.toLayer(() => Stream.concat(Stream.succeed(fakeWorkspace), Stream.never)),
+        StartThread.toLayer(() => Effect.succeed({ threadId: "t-new" })),
+        PickDirectory.toLayer(() => Effect.succeed(null)),
+      ),
+    ),
+  )
+
+  const PlatformTest = Layer.mergeAll(
+    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp" }),
+    Layer.succeed(
+      HttpClient.HttpClient,
+      HttpClient.make((req) => Effect.succeed(HttpClientResponse.fromWeb(req, new Response("", { status: 204 })))),
+    ),
+  ).pipe(Layer.provideMerge(TestHost.layer()))
+
+  await Effect.gen(function*() {
+    const play = yield* HtmlPlay.make(AppTest, { initialCwd: "/tmp" })
+    const messageBox = HtmlLocator.role("textbox", { name: "Message" })
+
+    // t2 has createdSeq: 2 so it is active initially
+    yield* play.expect(HtmlLocator.role("heading", { name: "repo-two" })).toExist()
+    yield* play.type(messageBox, "Draft for repo-two")
+
+    // Switch to repo-one -> clean draft, type a separate draft
+    yield* play.click(HtmlLocator.role("button", { name: /repo-one/ }))
+    yield* play.expect(HtmlLocator.role("heading", { name: "repo-one" })).toExist()
+    yield* play.expect(messageBox).toHaveValue("")
+    yield* play.type(messageBox, "Draft for repo-one")
+
+    // Switch back to repo-two -> its draft is still intact
+    yield* play.click(HtmlLocator.role("button", { name: /repo-two/ }))
+    yield* play.expect(HtmlLocator.role("heading", { name: "repo-two" })).toExist()
+    yield* play.expect(messageBox).toHaveValue("Draft for repo-two")
+
+    // Switch back to repo-one -> its draft is still intact too
+    yield* play.click(HtmlLocator.role("button", { name: /repo-one/ }))
+    yield* play.expect(messageBox).toHaveValue("Draft for repo-one")
+  }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
 })
