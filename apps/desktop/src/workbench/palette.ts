@@ -184,20 +184,22 @@ export const parseColorTokens = (css: string): ReadonlyArray<ParsedColorToken> =
 const collectFromRules = (rules: CSSRuleList, seen: Set<string>, out: Array<string>): void => {
   for (let i = 0; i < rules.length; i++) {
     const rule = rules[i]!
-    if ("cssRules" in rule && rule.cssRules) {
-      collectFromRules(rule.cssRules as CSSRuleList, seen, out)
-      continue
-    }
+    // With CSS nesting a style rule has `cssRules` too, so read its own
+    // declarations before walking its children.
     if ("style" in rule && "selectorText" in rule) {
       const styleRule = rule as CSSStyleRule
-      if (!/(?:^|,)\s*:root\s*(?:,|$)/.test(styleRule.selectorText)) continue
-      for (let j = 0; j < styleRule.style.length; j++) {
-        const prop = styleRule.style.item(j)
-        if (prop.startsWith("--color-") && !seen.has(prop)) {
-          seen.add(prop)
-          out.push(prop)
+      if (/(?:^|,)\s*:root\s*(?:,|$)/.test(styleRule.selectorText)) {
+        for (let j = 0; j < styleRule.style.length; j++) {
+          const prop = styleRule.style.item(j)
+          if (prop.startsWith("--color-") && !seen.has(prop)) {
+            seen.add(prop)
+            out.push(prop)
+          }
         }
       }
+    }
+    if ("cssRules" in rule && rule.cssRules) {
+      collectFromRules(rule.cssRules as CSSRuleList, seen, out)
     }
   }
 }

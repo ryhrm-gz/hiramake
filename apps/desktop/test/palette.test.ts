@@ -3,6 +3,7 @@ import { Effect, type Scope } from "effect"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { Case, TestHost } from "effect/ui/testing"
 import {
+  collectColorProperties,
   composite,
   contrast,
   grade,
@@ -130,4 +131,19 @@ test("the palette page mounts with every token", async () => {
   const cases = Case.make(PalettePage, { tokens: { props: { tokens } } })
   const mount = HtmlPlay.fromCase(cases.tokens) as Effect.Effect<unknown, unknown, Scope.Scope | TestHost.TestHost>
   await mount.pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
+})
+
+test("collectColorProperties reads :root rules that also carry cssRules (CSS nesting)", () => {
+  const ruleList = (rules: ReadonlyArray<object>) => Object.assign([...rules], { item: (i: number) => rules[i] })
+  const styleRule = (selectorText: string, props: ReadonlyArray<string>, children: ReadonlyArray<object> = []) => ({
+    selectorText,
+    style: { length: props.length, item: (i: number) => props[i]! },
+    cssRules: ruleList(children),
+  })
+  const layer = { cssRules: ruleList([
+    styleRule(":root", ["--color-bg-app", "--font-sans", "--color-text-primary"]),
+    styleRule(".btn", ["--color-ignored"]),
+  ]) }
+  const sheet = { cssRules: ruleList([layer]) } as unknown as CSSStyleSheet
+  expect(collectColorProperties([sheet])).toEqual(["--color-bg-app", "--color-text-primary"])
 })
