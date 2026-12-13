@@ -43,13 +43,13 @@
     border-color: var(--color-border-focus);
   }
 
-  .wb-sidebar-widths {
+  .wb-sidebar-options {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
   }
 
-  .wb-sidebar-width-link {
+  .wb-sidebar-option-link {
     padding-block: 2px;
     padding-inline: 6px;
     border-radius: 4px;
@@ -60,12 +60,12 @@
     background-color: var(--color-bg-surface);
   }
 
-  .wb-sidebar-width-link:hover {
+  .wb-sidebar-option-link:hover {
     color: var(--color-text-primary);
   }
 
-  .wb-sidebar-width-link-active,
-  .wb-sidebar-width-link-active:hover {
+  .wb-sidebar-option-link-active,
+  .wb-sidebar-option-link-active:hover {
     color: var(--color-white);
     background-color: var(--color-accent);
   }

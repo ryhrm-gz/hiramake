@@ -16,7 +16,9 @@ import {
   hrefFor,
   isPalettePage,
   PALETTE_CASES,
+  parseOs,
   parseWidth,
+  platformOf,
   select,
 } from "./registry"
 import { Sidebar } from "./Sidebar"
@@ -38,6 +40,9 @@ const groups = collectCases(context.keys().map((key) => context(key)))
 
 const search = new URLSearchParams(location.search)
 const width = parseWidth(search)
+const os = parseOs(search)
+const platform = platformOf(os)
+const view = { width, os }
 const palette = isPalettePage(search)
 const selection = select(groups, search)
 const cssWidth = width === "full" ? "100%" : `${width}px`
@@ -54,7 +59,7 @@ const figureFor = (c: AnyCase, fill: boolean, showLink: boolean): HTMLElement =>
   const caption = el("figcaption", "wb-caption")
   if (showLink) {
     const link = el("a", "wb-caption-link")
-    link.href = hrefFor({ case: c.name }, width)
+    link.href = hrefFor({ case: c.name }, view)
     link.textContent = c.name
     caption.append(link)
   } else {
@@ -64,6 +69,7 @@ const figureFor = (c: AnyCase, fill: boolean, showLink: boolean): HTMLElement =>
   frame.style.width = cssWidth
   frame.style.height = fill ? "100%" : "640px"
   frame.dataset["case"] = c.name
+  if (platform !== null) frame.dataset["platform"] = platform
   figure.append(caption, frame)
   stage.append(figure)
   return frame
@@ -142,6 +148,7 @@ Effect.gen(function*() {
       selected,
       palette,
       width,
+      os,
     },
     sidebarHost,
   )

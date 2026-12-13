@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { Effect, type Scope } from "effect"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
-import { type AnyCase, collectCases, hrefFor, parseWidth, select } from "../src/workbench/registry"
+import { type AnyCase, collectCases, hrefFor, parseOs, parseWidth, select } from "../src/workbench/registry"
 
 const rendererDir = new URL("../src/renderer/", import.meta.url).pathname
 const files = [...new Bun.Glob("**/*.cases.ts").scanSync(rendererDir)].sort()
@@ -54,7 +54,15 @@ describe("workbench selection", () => {
   test("keeps only known widths and drops the default from links", () => {
     expect(parseWidth(new URLSearchParams("w=480"))).toBe("480")
     expect(parseWidth(new URLSearchParams("w=123"))).toBe("full")
-    expect(hrefFor({ case: "ThreadPanel/empty" }, "full")).toBe("?case=ThreadPanel%2Fempty")
-    expect(hrefFor({ component: "ThreadPanel" }, "720")).toBe("?component=ThreadPanel&w=720")
+    expect(hrefFor({ case: "ThreadPanel/empty" }, { width: "full", os: "mac" })).toBe("?case=ThreadPanel%2Fempty")
+    expect(hrefFor({ component: "ThreadPanel" }, { width: "720", os: "mac" })).toBe("?component=ThreadPanel&w=720")
+  })
+
+  test("keeps only known OSes and drops the default from links", () => {
+    expect(parseOs(new URLSearchParams("os=windows"))).toBe("windows")
+    expect(parseOs(new URLSearchParams("os=beos"))).toBe("mac")
+    expect(parseOs(new URLSearchParams(""))).toBe("mac")
+    expect(hrefFor({ case: "App/empty" }, { width: "960", os: "windows" })).toBe("?case=App%2Fempty&w=960&os=windows")
+    expect(hrefFor({ case: "App/empty" }, { width: "full", os: "browser" })).toBe("?case=App%2Fempty&os=browser")
   })
 })

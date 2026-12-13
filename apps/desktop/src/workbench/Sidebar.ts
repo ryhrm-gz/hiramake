@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { hrefFor, type Target, WIDTHS } from "./registry"
+import { hrefFor, OSES, type Target, WIDTHS } from "./registry"
 import "./Sidebar.css"
 
 const SidebarMessage = UiSchema.TaggedEnum({
@@ -18,6 +18,7 @@ export const Sidebar = Html.component({
     /** The palette page is showing instead of cases. */
     palette: Schema.Boolean,
     width: Schema.String,
+    os: Schema.Literals(OSES),
   }),
   model: Schema.Struct({ filter: Schema.String }),
   message: SidebarMessage,
@@ -27,7 +28,22 @@ export const Sidebar = Html.component({
     UpdatedFilter: ($, { filter }) => $.evolve({ filter }),
   },
   view: (h, model) => {
-    const { groups, selected, palette, width } = h.props
+    const { groups, selected, palette, width, os } = h.props
+    const view = { width, os }
+    const current: Target | null = palette
+      ? { page: "palette" }
+      : selected === null
+      ? null
+      : selected.includes("/")
+      ? { case: selected }
+      : { component: selected }
+    const optionLink = (key: string, href: string, active: boolean, label: string) =>
+      h.a
+        .key(key)
+        .attr("href", href)
+        .attr("aria-current", active ? "true" : undefined)
+        .class("wb-sidebar-option-link", active && "wb-sidebar-option-link-active")
+        .children(label)
     const needle = model.filter.trim().toLowerCase()
     const visible = groups
       .map((g) => ({
@@ -48,28 +64,26 @@ export const Sidebar = Html.component({
           .class("wb-sidebar-filter")
           .value(model.filter)
           .on("input", ({ value }) => SidebarMessage.UpdatedFilter({ filter: value })),
-        h.nav.attr("aria-label", "Stage width").class("wb-sidebar-widths").children(
-          WIDTHS.map((w) => {
-            const target: Target | null = palette
-              ? { page: "palette" }
-              : selected === null
-              ? null
-              : selected.includes("/")
-              ? { case: selected }
-              : { component: selected }
-            return h.a
-              .key(w)
-              .attr("href", target === null ? "?" : hrefFor(target, w))
-              .attr("aria-current", w === width ? "true" : undefined)
-              .class("wb-sidebar-width-link", w === width && "wb-sidebar-width-link-active")
-              .children(w === "full" ? "full" : `${w}px`)
-          }),
+        h.nav.attr("aria-label", "Stage width").class("wb-sidebar-options").children(
+          WIDTHS.map((w) =>
+            optionLink(
+              w,
+              current === null ? "?" : hrefFor(current, { ...view, width: w }),
+              w === width,
+              w === "full" ? "full" : `${w}px`,
+            )
+          ),
+        ),
+        h.nav.attr("aria-label", "Window OS").class("wb-sidebar-options").children(
+          OSES.map((o) =>
+            optionLink(o, current === null ? "?" : hrefFor(current, { ...view, os: o }), o === os, o)
+          ),
         ),
       ),
       h.nav.attr("aria-label", "Cases").class("wb-sidebar-nav").children(
         h.div.class("wb-sidebar-group").children(
           h.a
-            .attr("href", hrefFor({ page: "palette" }, width))
+            .attr("href", hrefFor({ page: "palette" }, view))
             .attr("title", "Every color token, its contrast, and the shared styles")
             .attr("aria-current", palette ? "page" : undefined)
             .class("wb-sidebar-group-link", palette && "wb-sidebar-active")
@@ -80,7 +94,7 @@ export const Sidebar = Html.component({
           : visible.map((g) =>
             h.div.key(g.component).class("wb-sidebar-group").children(
               h.a
-                .attr("href", hrefFor({ component: g.component }, width))
+                .attr("href", hrefFor({ component: g.component }, view))
                 .attr("title", `All ${g.component} cases`)
                 .attr("aria-current", selected === g.component ? "page" : undefined)
                 .class("wb-sidebar-group-link", selected === g.component && "wb-sidebar-active")
@@ -89,7 +103,7 @@ export const Sidebar = Html.component({
                 const name = `${g.component}/${key}`
                 return h.a
                   .key(name)
-                  .attr("href", hrefFor({ case: name }, width))
+                  .attr("href", hrefFor({ case: name }, view))
                   .attr("aria-current", selected === name ? "true" : undefined)
                   .class("wb-sidebar-case-link", selected === name && "wb-sidebar-active")
                   .children(key)
