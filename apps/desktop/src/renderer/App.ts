@@ -2,7 +2,7 @@ import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { PermissionMode } from "@ade/protocol"
+import { PermissionMode, ProviderKind, ProviderPermissionModes } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { AdeEvents } from "./AdeEvents"
 import { PickDirectory, StartThread } from "./Commands"
@@ -12,11 +12,15 @@ import {
   basenameOf,
   orderedThreads,
   parsePermissionMode,
-  permissionModeOptions,
+  parseProviderKind,
+  permissionModeOptionsFor,
+  providerLabel,
+  providerOptions,
   type WorkspaceState,
 } from "./WorkspaceState"
 
 export const AppMessage = UiSchema.TaggedEnum({
+  UpdatedProvider: { provider: ProviderKind },
   UpdatedCwd: { value: Schema.String },
   UpdatedModel: { value: Schema.String },
   UpdatedPermissionMode: { permissionMode: PermissionMode },
@@ -54,6 +58,7 @@ export const AppNoDeps = Html.component({
   name: "App",
   props: Schema.Struct({ initialCwd: Schema.String }),
   model: Schema.Struct({
+    provider: ProviderKind,
     cwd: Schema.String,
     model: Schema.String,
     permissionMode: PermissionMode,
@@ -91,6 +96,7 @@ export const AppNoDeps = Html.component({
   },
 }).make({
   init: ($) => ({
+    provider: "claude" as const,
     cwd: $.props.initialCwd,
     model: "",
     permissionMode: "default" as const,
@@ -99,6 +105,12 @@ export const AppNoDeps = Html.component({
     error: null,
   }),
   update: {
+    UpdatedProvider: ($, { provider }) =>
+      $.evolve({
+        provider,
+        permissionMode: (current) =>
+          ProviderPermissionModes[provider].includes(current) ? current : "default",
+      }),
     UpdatedCwd: ($, { value }) => $.evolve({ cwd: value }),
     UpdatedModel: ($, { value }) => $.evolve({ model: value }),
     UpdatedPermissionMode: ($, { permissionMode }) => $.evolve({ permissionMode }),
@@ -113,6 +125,7 @@ export const AppNoDeps = Html.component({
       const modelValue = $.model.model.trim()
       return $.evolve({ error: null }).run(
         StartThread.make({
+          provider: $.model.provider,
           cwd,
           model: modelValue === "" ? null : modelValue,
           permissionMode: $.model.permissionMode,
@@ -190,6 +203,19 @@ export const AppNoDeps = Html.component({
             ),
           ),
           h.div.class("field").children(
+            h.label.attr("for", "provider-input").class("field-label").children("Provider"),
+            h.select
+              .attr("id", "provider-input")
+              .class("select")
+              .value(model.provider)
+              .on("change", ({ value }) => AppMessage.UpdatedProvider({ provider: parseProviderKind(value) }))
+              .children(
+                providerOptions.map((opt) =>
+                  h.option.key(opt.value).attr("value", opt.value).children(opt.label)
+                ),
+              ),
+          ),
+          h.div.class("field").children(
             h.label.attr("for", "model-input").class("field-label").children("Model (optional)"),
             h.input
               .attrs({ id: "model-input", type: "text", placeholder: "default" })
@@ -207,7 +233,7 @@ export const AppNoDeps = Html.component({
                 AppMessage.UpdatedPermissionMode({ permissionMode: parsePermissionMode(value) })
               )
               .children(
-                permissionModeOptions.map((opt) =>
+                permissionModeOptionsFor(model.provider).map((opt) =>
                   h.option.key(opt.value).attr("value", opt.value).children(opt.label)
                 ),
               ),
@@ -238,6 +264,7 @@ export const AppNoDeps = Html.component({
                   ),
                   h.div.class("thread-item-bottom").children(
                     h.span.class("thread-item-cwd").children(thread.cwd),
+                    h.span.class("badge", "badge-provider").children(providerLabel(thread.provider)),
                     thread.pendingApprovals.length > 0 &&
                       h.span.class("badge", "badge-approval").children(
                         `${thread.pendingApprovals.length} approval${thread.pendingApprovals.length > 1 ? "s" : ""}`,

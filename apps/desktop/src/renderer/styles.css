@@ -271,6 +271,8 @@ body,
 }
 
 .thread-item-cwd {
+  flex: 1;
+  min-width: 0;
   font-size: 11px;
   color: var(--text-muted);
   overflow: hidden;
@@ -387,6 +389,13 @@ body,
 .badge-approval {
   background: rgba(210, 153, 34, 0.2);
   color: #ffd479;
+}
+
+.badge-provider {
+  text-transform: none;
+  flex-shrink: 0;
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
 .timeline {

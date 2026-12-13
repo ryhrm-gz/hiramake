@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
-import { Decision, PermissionMode } from "@ade/protocol"
+import { Decision, PermissionMode, ProviderKind } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { DesktopBridge } from "./DesktopBridge"
 
@@ -46,6 +46,7 @@ export class PickDirectory extends Command.Service<PickDirectory>()("ade/desktop
 
 export class StartThread extends Command.Service<StartThread>()("ade/desktop/StartThread", {
   args: {
+    provider: ProviderKind,
     cwd: Schema.String,
     model: Schema.NullOr(Schema.String),
     permissionMode: PermissionMode,
@@ -56,10 +57,10 @@ export class StartThread extends Command.Service<StartThread>()("ade/desktop/Sta
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
       const client = yield* AdeClient
-      return ({ cwd, model, permissionMode }) =>
+      return ({ provider, cwd, model, permissionMode }) =>
         client.startThread({
           payload: {
-            provider: "claude",
+            provider,
             cwd,
             ...(model !== null && model !== "" ? { model } : {}),
             permissionMode,

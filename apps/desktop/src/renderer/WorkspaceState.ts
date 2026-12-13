@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { PermissionMode, ProviderKind, type StoredEvent } from "@ade/protocol"
+import { PermissionMode, ProviderKind, ProviderPermissionModes, type StoredEvent } from "@ade/protocol"
 
 export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   id: Schema.String,
@@ -130,6 +130,23 @@ export const basenameOf = (cwd: string): string => {
 export const orderedThreads = (workspace: WorkspaceState): ReadonlyArray<ThreadState> =>
   Array.from(workspace.threads.values()).sort((a, b) => b.createdSeq - a.createdSeq)
 
+export const providerOptions: ReadonlyArray<{ readonly value: ProviderKind; readonly label: string }> = [
+  { value: "claude", label: "Claude" },
+  { value: "antigravity", label: "Antigravity" },
+]
+
+export const parseProviderKind = (value: string): ProviderKind =>
+  value === "antigravity" ? "antigravity" : "claude"
+
+export const providerLabel = (provider: ProviderKind): string => {
+  switch (provider) {
+    case "claude":
+      return "Claude"
+    case "antigravity":
+      return "Antigravity"
+  }
+}
+
 export const permissionModeOptions: ReadonlyArray<{ readonly value: PermissionMode; readonly label: string }> = [
   { value: "default", label: "default — Ask before tools" },
   { value: "acceptEdits", label: "acceptEdits — Auto-accept edits" },
@@ -138,6 +155,13 @@ export const permissionModeOptions: ReadonlyArray<{ readonly value: PermissionMo
   { value: "dontAsk", label: "dontAsk — Deny unapproved" },
   { value: "bypassPermissions", label: "bypassPermissions — Bypass all" },
 ]
+
+export const permissionModeOptionsFor = (
+  provider: ProviderKind,
+): ReadonlyArray<{ readonly value: PermissionMode; readonly label: string }> => {
+  const allowed = ProviderPermissionModes[provider]
+  return permissionModeOptions.filter((opt) => allowed.includes(opt.value))
+}
 
 export const parsePermissionMode = (value: string): PermissionMode => {
   switch (value) {
@@ -228,8 +252,13 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
       }
     case "ThinkingDelta": {
       const parentId = event.parentToolUseId ?? null
-      const lastIndex = thread.items.length - 1
-      const last = lastIndex >= 0 ? thread.items[lastIndex] : undefined
+      const items = closeStreamingItems(thread.items, {
+        turnId: event.turnId,
+        parentToolUseId: parentId,
+        tag: "AssistantMessage",
+      })
+      const lastIndex = items.length - 1
+      const last = lastIndex >= 0 ? items[lastIndex] : undefined
       if (
         last &&
         last._tag === "Thinking" &&
@@ -241,7 +270,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
           ...thread,
           updatedAt: at,
           lastSeq: seq,
-          items: replaceAt(thread.items, lastIndex, {
+          items: replaceAt(items, lastIndex, {
             ...last,
             text: last.text + event.text,
             at,
@@ -253,7 +282,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         updatedAt: at,
         lastSeq: seq,
         items: [
-          ...thread.items,
+          ...items,
           {
             _tag: "Thinking",
             id: `seq-${seq}`,
@@ -268,19 +297,24 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
     }
     case "ThinkingCompleted": {
       const parentId = event.parentToolUseId ?? null
+      const items = closeStreamingItems(thread.items, {
+        turnId: event.turnId,
+        parentToolUseId: parentId,
+        tag: "AssistantMessage",
+      })
       const idx = findLastIndex(
-        thread.items,
+        items,
         (item) =>
           item._tag === "Thinking" &&
           item.turnId === event.turnId &&
           item.parentToolUseId === parentId &&
           item.streaming,
       )
-      const existing = idx >= 0 ? thread.items[idx] : undefined
+      const existing = idx >= 0 ? items[idx] : undefined
       const nextItems = existing && existing._tag === "Thinking"
-        ? replaceAt(thread.items, idx, { ...existing, text: event.text, streaming: false, at })
+        ? replaceAt(items, idx, { ...existing, text: event.text, streaming: false, at })
         : [
-          ...thread.items,
+          ...items,
           {
             _tag: "Thinking" as const,
             id: `seq-${seq}`,

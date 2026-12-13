@@ -1,7 +1,7 @@
 import { Layer, Schema } from "effect"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
-import { Decision, PermissionMode } from "@ade/protocol"
+import { Decision, PermissionMode, type ProviderKind } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import {
   InterruptThread,
@@ -15,7 +15,8 @@ import { renderMarkdown } from "./MarkdownView"
 import {
   basenameOf,
   parsePermissionMode,
-  permissionModeOptions,
+  permissionModeOptionsFor,
+  providerLabel,
   ThreadState,
   type TimelineItem,
 } from "./WorkspaceState"
@@ -55,7 +56,11 @@ const omitKey = (record: Record<string, string>, key: string): Record<string, st
   return next
 }
 
-const renderTimelineItem = (h: Html.H<typeof ThreadPanelMessage.Type>, item: TimelineItem) => {
+const renderTimelineItem = (
+  h: Html.H<typeof ThreadPanelMessage.Type>,
+  item: TimelineItem,
+  provider: ProviderKind,
+) => {
   switch (item._tag) {
     case "UserMessage":
       return h.article.key(item.id).class("timeline-item", "msg-user").children(
@@ -76,7 +81,7 @@ const renderTimelineItem = (h: Html.H<typeof ThreadPanelMessage.Type>, item: Tim
       const isSubagent = item.parentToolUseId !== null
       return h.article.key(item.id).class("timeline-item", "msg-assistant", isSubagent && "is-subagent").children(
         h.header.class("msg-header").children(
-          h.span.class("msg-role").children(isSubagent ? "Subagent" : "Claude"),
+          h.span.class("msg-role").children(isSubagent ? "Subagent" : providerLabel(provider)),
           item.streaming && h.span.class("badge", "badge-running").children("streaming"),
         ),
         item.text !== ""
@@ -277,7 +282,7 @@ export const ThreadPanelNoDeps = Html.component({
           h.div.class("thread-subtitle").children(
             h.span.class("thread-cwd").children(thread.cwd),
             h.span.class("thread-meta-sep").children("·"),
-            h.span.class("thread-provider").children(thread.provider),
+            h.span.class("thread-provider").children(providerLabel(thread.provider)),
             h.span.class("thread-meta-sep").children("·"),
             h.span.class("thread-model").children(thread.model ?? "initializing…"),
           ),
@@ -292,7 +297,7 @@ export const ThreadPanelNoDeps = Html.component({
               ThreadPanelMessage.ChangedPermissionMode({ permissionMode: parsePermissionMode(value) })
             )
             .children(
-              permissionModeOptions.map((opt) =>
+              permissionModeOptionsFor(thread.provider).map((opt) =>
                 h.option.key(opt.value).attr("value", opt.value).children(opt.label)
               ),
             ),
@@ -317,7 +322,7 @@ export const ThreadPanelNoDeps = Html.component({
           ? h.div.class("timeline-empty").children(
             "Send a message below to start working in this directory.",
           )
-          : thread.items.map((item) => renderTimelineItem(h, item)),
+          : thread.items.map((item) => renderTimelineItem(h, item, thread.provider)),
         h.div.ref(TimelineEnd).class("timeline-end"),
       ),
       thread.pendingApprovals.length > 0 &&
@@ -386,7 +391,7 @@ export const ThreadPanelNoDeps = Html.component({
               ? "Thread stopped — click Resume Thread to continue"
               : thread.status === "running"
               ? "Waiting for current turn to finish…"
-              : "Ask Claude to inspect, edit, or run commands… (Enter to send, Shift+Enter for newline)",
+              : `Ask ${providerLabel(thread.provider)} to inspect, edit, or run commands… (Enter to send, Shift+Enter for newline)`,
           })
           .class("composer-input")
           .value(model.draft)
