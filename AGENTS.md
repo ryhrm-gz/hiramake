@@ -1,3 +1,11 @@
+# Backward compatibility
+
+このプロジェクトはまだ本番運用も公開もしていない。後方互換を考えた実装は不要。
+
+- プロトコル・スキーマ・設定・保存データの形式は、古い形式への互換レイヤー、マイグレーション、フォールバック、非推奨エイリアスを作らずに直接変えてよい。
+- 名前や API を変えるときは、古い名前を残さずすべての呼び出し元を書き換える。
+- 使われなくなったコード・フィールド・オプションは残さず削除する。
+
 # Learning more about Effect
 
 This repository uses the Effect TypeScript library (including `effect/ui`).
