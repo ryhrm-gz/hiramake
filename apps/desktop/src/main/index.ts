@@ -1,6 +1,6 @@
 import { join, normalize, sep } from "node:path"
 import { pathToFileURL } from "node:url"
-import { app, BrowserWindow, ipcMain, net, protocol } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, net, protocol } from "electron"
 import type { AdeConfig } from "../preload/api"
 
 const SCHEME = "ryhrm-gz-ade"
@@ -34,7 +34,15 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(file).toString())
   })
 
-  ipcMain.handle("ade:config", (): AdeConfig => ({ serverUrl }))
+  const defaultCwd = process.env.ADE_DEFAULT_CWD ?? app.getPath("home")
+  ipcMain.handle("ade:config", (): AdeConfig => ({ serverUrl, defaultCwd }))
+  ipcMain.handle("ade:pick-directory", async (event): Promise<string | null> => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const result = win
+      ? await dialog.showOpenDialog(win, { properties: ["openDirectory"] })
+      : await dialog.showOpenDialog({ properties: ["openDirectory"] })
+    return result.canceled ? null : (result.filePaths[0] ?? null)
+  })
 
   createWindow()
   app.on("activate", () => {
