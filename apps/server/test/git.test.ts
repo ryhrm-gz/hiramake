@@ -10,7 +10,7 @@ import { HttpApiClient } from "effect/http-api"
 import { Api } from "@ade/protocol"
 import { EventStore } from "../src/EventStore"
 import { Git, parseNumstatZ, parsePorcelainV2Status, truncatePatch } from "../src/Git"
-import { GitService } from "../src/GitService"
+import { GitConcurrencyLimit, GitService } from "../src/GitService"
 import { HttpLive } from "../src/Http"
 import { ProjectService } from "../src/ProjectService"
 import { ProviderService } from "../src/ProviderService"
@@ -27,15 +27,29 @@ const unusedAntigravityLayer = AntigravityAdapter.layerWith(() =>
   Effect.fail(new AcpError({ message: "Antigravity unused in git tests" }))
 )
 
-const makeTestLive = (worktreeRoot: string, branchNames?: typeof BranchNameGenerator.Service) =>
+const makeTestLive = (
+  worktreeRoot: string,
+  options: {
+    readonly branchNames?: typeof BranchNameGenerator.Service
+    readonly gitConcurrencyLimit?: number
+  } = {},
+) =>
   HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
     Layer.provide(
       Layer.mergeAll(
         ProjectService.layer,
         WorktreeService.layer({ defaultRoot: worktreeRoot }),
-        GitService.layer,
+        GitService.layer.pipe(
+          Layer.provide(
+            options.gitConcurrencyLimit === undefined
+              ? Layer.empty
+              : Layer.succeed(GitConcurrencyLimit, options.gitConcurrencyLimit),
+          ),
+        ),
       ).pipe(
-        Layer.provide(branchNames === undefined ? Layer.empty : Layer.succeed(BranchNameGenerator, branchNames)),
+        Layer.provide(
+          options.branchNames === undefined ? Layer.empty : Layer.succeed(BranchNameGenerator, options.branchNames),
+        ),
         Layer.provideMerge(ProviderService.layer),
         Layer.provideMerge(ClaudeAdapter.layerWith(unusedQuery)),
         Layer.provideMerge(unusedAntigravityLayer),
@@ -225,6 +239,8 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
         baseBranch: null,
         commitsAheadOfBase: 0,
         files: [],
+        totalFiles: 0,
+        filesTruncated: false,
       })
 
       // Create worktree and advance it by 2 commits vs main
@@ -407,7 +423,61 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
       expect(rootAb.upstream).toBe("origin/main")
       expect(rootAb.ahead).toBe(2)
       expect(rootAb.behind).toBe(1)
-    }).pipe(Effect.scoped, Effect.provide(makeTestLive(worktreeRoot, branchNames)), Effect.runPromise)
+
+      // GIT_OPTIONAL_LOCKS=0: read-only status and diff succeed even when .git/index.lock exists
+      writeFileSync(join(repo, "tracked.txt"), "line1\nlock-test\n")
+      const indexLock = join(repo, ".git", "index.lock")
+      writeFileSync(indexLock, "locked")
+      try {
+        const lockedStatus = yield* client.getGitStatus({ query: { path: repo } })
+        expect(lockedStatus.files.map((f) => f.path)).toContain("tracked.txt")
+        const lockedDiff = yield* client.getGitDiff({
+          query: { path: repo, file: "tracked.txt", scope: "unstaged" },
+        })
+        expect(lockedDiff.patch).toContain("+lock-test")
+      } finally {
+        rmSync(indexLock, { force: true })
+      }
+    }).pipe(Effect.scoped, Effect.provide(makeTestLive(worktreeRoot, { branchNames })), Effect.runPromise)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("Git.status truncates file entries when exceeding maxFiles and GitService bounds concurrency", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ade-git-limit-"))
+  const worktreeRoot = join(dir, "worktrees")
+  const repo = makeRepo(join(dir, "repo"))
+  writeFileSync(join(repo, "u1.txt"), "1\n")
+  writeFileSync(join(repo, "u2.txt"), "2\n")
+  writeFileSync(join(repo, "u3.txt"), "3\n")
+  writeFileSync(join(repo, "tracked.txt"), "changed\n")
+
+  try {
+    await Effect.gen(function*() {
+      const git = yield* Git
+      const truncated = yield* git.status(repo, { maxFiles: 2 })
+      expect(truncated.files).toHaveLength(2)
+      expect(truncated.totalFiles).toBe(4)
+      expect(truncated.filesTruncated).toBe(true)
+    }).pipe(Effect.provide(Git.layer.pipe(Layer.provide(BunServices.layer))), Effect.runPromise)
+
+    await Effect.gen(function*() {
+      const client = yield* HttpApiClient.make(Api)
+      yield* client.addProject({ payload: { cwd: repo } })
+      const [s1, s2, d1] = yield* Effect.all([
+        client.getGitStatus({ query: { path: repo } }),
+        client.getGitStatus({ query: { path: repo } }),
+        client.getGitDiff({ query: { path: repo, file: "tracked.txt", scope: "unstaged" } }),
+      ], { concurrency: "unbounded" })
+      expect(s1.totalFiles).toBe(4)
+      expect(s2.totalFiles).toBe(4)
+      expect(d1.patch).toContain("+changed")
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(makeTestLive(worktreeRoot, { gitConcurrencyLimit: 1 })),
+      Effect.runPromise,
+    )
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
