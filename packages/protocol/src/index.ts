@@ -11,8 +11,41 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/ht
 // Basics
 // ---------------------------------------------------------------------------
 
-export const ProviderKind = Schema.Literals(["claude", "antigravity"])
+export const ProviderKinds = ["claude", "antigravity"] as const
+export const ProviderKind = Schema.Literals(ProviderKinds)
 export type ProviderKind = typeof ProviderKind.Type
+
+export const EffortLevels = ["low", "medium", "high", "xhigh", "max"] as const
+export const EffortLevel = Schema.Literals(EffortLevels)
+export type EffortLevel = typeof EffortLevel.Type
+
+export const ProviderEffortLevels: Record<ProviderKind, ReadonlyArray<EffortLevel>> = {
+  claude: ["low", "medium", "high", "xhigh", "max"],
+  antigravity: ["low", "medium", "high", "xhigh"],
+}
+
+export const ProviderModel = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  description: Schema.optional(Schema.String),
+  resolvedModel: Schema.optional(Schema.String),
+  supportedEfforts: Schema.optional(Schema.Array(EffortLevel)),
+})
+export type ProviderModel = typeof ProviderModel.Type
+
+export const ProviderCatalogEntry = Schema.Struct({
+  provider: ProviderKind,
+  models: Schema.Array(ProviderModel),
+  defaultModelId: Schema.NullOr(Schema.String),
+  defaultEffort: Schema.NullOr(EffortLevel),
+  error: Schema.NullOr(Schema.String),
+})
+export type ProviderCatalogEntry = typeof ProviderCatalogEntry.Type
+
+export const ProviderModelsResponse = Schema.Struct({
+  providers: Schema.Array(ProviderCatalogEntry),
+})
+export type ProviderModelsResponse = typeof ProviderModelsResponse.Type
 
 export const Decision = Schema.Literals(["allow", "deny"])
 export type Decision = typeof Decision.Type
@@ -68,12 +101,14 @@ export const ThreadStarted = Schema.TaggedStruct("ThreadStarted", {
   provider: ProviderKind,
   cwd: Schema.String,
   model: Schema.optional(Schema.String),
+  effort: Schema.optional(EffortLevel),
   permissionMode: Schema.optional(PermissionMode),
 })
 export const SessionReady = Schema.TaggedStruct("SessionReady", {
   threadId: Schema.String,
   model: Schema.String,
   providerSessionId: Schema.String,
+  effort: Schema.optional(EffortLevel),
   permissionMode: Schema.optional(PermissionMode),
 })
 export const TurnStarted = Schema.TaggedStruct("TurnStarted", {
@@ -157,6 +192,14 @@ export const PermissionModeChanged = Schema.TaggedStruct("PermissionModeChanged"
   threadId: Schema.String,
   permissionMode: PermissionMode,
 })
+export const ModelChanged = Schema.TaggedStruct("ModelChanged", {
+  threadId: Schema.String,
+  model: Schema.String,
+})
+export const EffortChanged = Schema.TaggedStruct("EffortChanged", {
+  threadId: Schema.String,
+  effort: EffortLevel,
+})
 export const ProjectAdded = Schema.TaggedStruct("ProjectAdded", {
   cwd: Schema.String,
   /** Branch checked out in the project folder when it was added. */
@@ -184,6 +227,41 @@ export const WorktreeRemoved = Schema.TaggedStruct("WorktreeRemoved", {
 export const ThreadDeleted = Schema.TaggedStruct("ThreadDeleted", {
   threadId: Schema.String,
 })
+export const AgentSettings = Schema.Struct({
+  permissionMode: PermissionMode,
+  defaultModel: Schema.NullOr(Schema.String),
+  defaultEffort: Schema.NullOr(EffortLevel),
+  visibleModels: Schema.NullOr(Schema.Array(Schema.String)),
+})
+export type AgentSettings = typeof AgentSettings.Type
+
+export const defaultAgentSettings: AgentSettings = {
+  permissionMode: "default",
+  defaultModel: null,
+  defaultEffort: null,
+  visibleModels: null,
+}
+
+export const AgentSettingsMap = Schema.Struct({
+  claude: AgentSettings,
+  antigravity: AgentSettings,
+})
+export type AgentSettingsMap = typeof AgentSettingsMap.Type
+
+export const AgentSettingsPatch = Schema.Struct({
+  permissionMode: Schema.optional(PermissionMode),
+  defaultModel: Schema.optional(Schema.NullOr(Schema.String)),
+  defaultEffort: Schema.optional(Schema.NullOr(EffortLevel)),
+  visibleModels: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+})
+export type AgentSettingsPatch = typeof AgentSettingsPatch.Type
+
+export const AgentsSettingsPatch = Schema.Struct({
+  claude: Schema.optional(AgentSettingsPatch),
+  antigravity: Schema.optional(AgentSettingsPatch),
+})
+export type AgentsSettingsPatch = typeof AgentsSettingsPatch.Type
+
 /**
  * A change to app settings: only the fields present change.
  * `worktreeRoot: null` means the server default.
@@ -192,6 +270,7 @@ export const SettingsUpdated = Schema.TaggedStruct("SettingsUpdated", {
   worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
   deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
   deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
+  agents: Schema.optional(AgentsSettingsPatch),
 })
 
 export const Settings = Schema.Struct({
@@ -199,6 +278,7 @@ export const Settings = Schema.Struct({
   deleteThreadsWithWorktree: Schema.Boolean,
   /** Force-deletes the worktree's local branch, unmerged commits included. */
   deleteBranchWithWorktree: Schema.Boolean,
+  agents: AgentSettingsMap,
 })
 export type Settings = typeof Settings.Type
 
@@ -206,18 +286,50 @@ export const defaultSettings: Settings = {
   worktreeRoot: null,
   deleteThreadsWithWorktree: true,
   deleteBranchWithWorktree: true,
+  agents: {
+    claude: defaultAgentSettings,
+    antigravity: defaultAgentSettings,
+  },
+}
+
+export interface AgentSettingsPatchInput {
+  readonly permissionMode?: PermissionMode | undefined
+  readonly defaultModel?: string | null | undefined
+  readonly defaultEffort?: EffortLevel | null | undefined
+  readonly visibleModels?: ReadonlyArray<string> | null | undefined
 }
 
 export interface SettingsPatch {
   readonly worktreeRoot?: string | null | undefined
   readonly deleteThreadsWithWorktree?: boolean | undefined
   readonly deleteBranchWithWorktree?: boolean | undefined
+  readonly agents?: {
+    readonly claude?: AgentSettingsPatchInput | undefined
+    readonly antigravity?: AgentSettingsPatchInput | undefined
+  } | undefined
 }
+
+const applyAgentSettingsUpdate = (
+  settings: AgentSettings,
+  update: AgentSettingsPatchInput | undefined,
+): AgentSettings =>
+  update === undefined
+    ? settings
+    : {
+      permissionMode: update.permissionMode ?? settings.permissionMode,
+      defaultModel: update.defaultModel !== undefined ? update.defaultModel : settings.defaultModel,
+      defaultEffort: update.defaultEffort !== undefined ? update.defaultEffort : settings.defaultEffort,
+      visibleModels: update.visibleModels !== undefined ? update.visibleModels : settings.visibleModels,
+    }
 
 export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): Settings => ({
   worktreeRoot: update.worktreeRoot !== undefined ? update.worktreeRoot : settings.worktreeRoot,
   deleteThreadsWithWorktree: update.deleteThreadsWithWorktree ?? settings.deleteThreadsWithWorktree,
   deleteBranchWithWorktree: update.deleteBranchWithWorktree ?? settings.deleteBranchWithWorktree,
+  agents: {
+    claude: applyAgentSettingsUpdate(settings.agents.claude, update.agents?.claude),
+    antigravity: applyAgentSettingsUpdate(settings.agents.antigravity, update.agents?.antigravity),
+  },
 })
 
 // ---------------------------------------------------------------------------
@@ -295,6 +407,8 @@ export const AppEvent = Schema.Union([
   ThreadStopped,
   ThreadResumed,
   PermissionModeChanged,
+  ModelChanged,
+  EffortChanged,
   ProjectAdded,
   ProjectRemoved,
   WorktreeCreated,
@@ -472,6 +586,7 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
       provider: ProviderKind,
       cwd: Schema.NonEmptyString,
       model: Schema.optional(Schema.String),
+      effort: Schema.optional(EffortLevel),
       permissionMode: Schema.optional(PermissionMode),
       initialMessage: Schema.optional(Schema.NonEmptyString),
     }),
@@ -516,6 +631,18 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
     success: HttpApiSchema.NoContent,
     error: ThreadNotFound,
   }),
+  HttpApiEndpoint.post("setModel", "/threads/:threadId/model", {
+    params: ThreadParams,
+    payload: Schema.Struct({ model: Schema.NonEmptyString }),
+    success: HttpApiSchema.NoContent,
+    error: [ThreadNotFound, TurnInProgress, ThreadArchived],
+  }),
+  HttpApiEndpoint.post("setEffort", "/threads/:threadId/effort", {
+    params: ThreadParams,
+    payload: Schema.Struct({ effort: EffortLevel }),
+    success: HttpApiSchema.NoContent,
+    error: [ThreadNotFound, TurnInProgress, ThreadArchived],
+  }),
   HttpApiEndpoint.get("health", "/health", {
     success: HttpApiSchema.NoContent,
   }),
@@ -557,9 +684,19 @@ export class SettingsApi extends HttpApiGroup.make("settings", { topLevel: true 
       worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
       deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
       deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
+      agents: Schema.optional(AgentsSettingsPatch),
     }),
     success: Schema.Struct({ settings: Settings, seq: Schema.Int }),
     error: InvalidSettings,
+  }),
+) {}
+
+export class ProvidersApi extends HttpApiGroup.make("providers", { topLevel: true }).add(
+  HttpApiEndpoint.get("listProviderModels", "/providers/models", {
+    success: ProviderModelsResponse,
+  }),
+  HttpApiEndpoint.post("refreshProviderModels", "/providers/models/refresh", {
+    success: ProviderModelsResponse,
   }),
 ) {}
 
@@ -597,4 +734,11 @@ export class TerminalsApi extends HttpApiGroup.make("terminals", { topLevel: tru
   }),
 ) {}
 
-export class Api extends HttpApi.make("ade").add(ThreadsApi, ProjectsApi, SettingsApi, GitApi, TerminalsApi) {}
+export class Api extends HttpApi.make("ade").add(
+  ThreadsApi,
+  ProjectsApi,
+  SettingsApi,
+  ProvidersApi,
+  GitApi,
+  TerminalsApi,
+) {}
