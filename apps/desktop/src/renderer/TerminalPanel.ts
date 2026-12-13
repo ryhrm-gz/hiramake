@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
 import type { WebglAddon as WebglAddonType } from "@xterm/addon-webgl"
 import type { IDisposable, Terminal as XTerm } from "@xterm/xterm"
-import { Cause, Effect, Layer, Option, Queue, Schema, Stream } from "effect"
+import { Cause, Context, Effect, Layer, Option, Queue, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Mount, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -65,6 +65,21 @@ const isNativeClipboardShortcut = (ev: KeyboardEvent, term: XTerm): boolean => {
   if (key === "c" && term.hasSelection()) return true
   return false
 }
+
+/** The part of a WebSocket the terminal mount uses. */
+export type TerminalSocketConnection = Pick<
+  WebSocket,
+  "binaryType" | "readyState" | "send" | "close" | "onopen" | "onmessage" | "onclose" | "onerror"
+>
+
+/**
+ * Opens the PTY WebSocket for a terminal. A Reference, so the app needs no
+ * Layer for it; the workbench swaps in a scripted fake.
+ */
+export const TerminalSocket = Context.Reference<{ readonly open: (url: string) => TerminalSocketConnection }>(
+  "ade/desktop/TerminalSocket",
+  { defaultValue: () => ({ open: (url) => new WebSocket(url) }) },
+)
 
 export const AttachTerminalResize = Mount.makeStream(
   "AttachTerminalResize",
@@ -142,6 +157,7 @@ export const AttachTerminal = Mount.makeStream(
     Stream.callback<TerminalMountEvent, never, DesktopBridge>(
       Effect.fnUntraced(function*(queue) {
         const bridge = yield* DesktopBridge
+        const sockets = yield* TerminalSocket
         const [{ Terminal }, { FitAddon }, { WebLinksAddon }, { WebglAddon }] = yield* Effect.promise(() =>
           Promise.all([
             import("@xterm/xterm"),
@@ -217,7 +233,7 @@ export const AttachTerminal = Mount.makeStream(
           return true
         })
 
-        const ws = new WebSocket(toWsUrl(bridge.config.serverUrl, args.terminalId))
+        const ws = sockets.open(toWsUrl(bridge.config.serverUrl, args.terminalId))
         ws.binaryType = "arraybuffer"
 
         const sendResize = () => {
