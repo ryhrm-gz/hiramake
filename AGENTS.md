@@ -26,7 +26,7 @@ Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
 `apps/desktop/src/renderer/` is organized by layer and feature:
 
 - `index.ts` and `global.d.ts`: renderer entrypoint and ambient window types.
-- `styles/`: base CSS cascade layers (`global.css`, `tokens.css`, `shared.css`).
+- `styles/`: base CSS cascade layers (`global.css`, `tokens.css`, `vendor.css`, `shared.css`).
 - `services/`: Effect services (`DesktopBridge`, `AdeClient`, `AdeEvents`, `Commands`, `*Queries`).
 - `state/`: client workspace domain model (`WorkspaceState`) and live SSE projection (`LiveWorkspace`).
 - `parsers/`: pure text/payload parsers (`DiffParser`, `ToolCallParser`).
@@ -37,11 +37,12 @@ Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
 
 `@ade/desktop` renderer and workbench styles use plain CSS files with CSS Cascade Layers (`@layer`) and `:root` custom properties.
 
-- `apps/desktop/src/renderer/styles/global.css` declares the cascade layer order `@layer reset, tokens, shared, components;` and contains document-level resets inside `@layer reset`.
+- `apps/desktop/src/renderer/styles/global.css` declares the cascade layer order `@layer reset, tokens, vendor, shared, components;` and contains document-level resets inside `@layer reset`.
 - `apps/desktop/src/renderer/styles/tokens.css` defines color (`--color-*`) and font (`--font-*`) custom properties on `:root` inside `@layer tokens`.
+- `apps/desktop/src/renderer/styles/vendor.css` wraps third-party stylesheets (such as `@xterm/xterm/css/xterm.css`) into `@layer vendor` via `@import ... layer(vendor);`.
 - `apps/desktop/src/renderer/styles/shared.css` defines shared UI primitives (`.input`, `.select`, `.btn`, `.badge`, `.code-block` and their modifier classes) inside `@layer shared`.
 - Put component-specific rules in a co-located `<Component>.css` inside `@layer components` with a component prefix (for example `.app-*`, `.thread-*`, `.diff-*`), imported directly by `<Component>.ts`.
-- Entrypoints (`apps/desktop/src/renderer/index.ts` and `apps/desktop/src/workbench/index.ts`) import `styles/global.css`, `styles/tokens.css`, `styles/shared.css`, and `@xterm/xterm/css/xterm.css` before components so layer precedence is always established first.
+- Entrypoints (`apps/desktop/src/renderer/index.ts` and `apps/desktop/src/workbench/index.ts`) import `styles/global.css`, `styles/tokens.css`, `styles/vendor.css`, and `styles/shared.css` before components so layer precedence is always established first.
 - Apply classes with `h.<tag>.class(...)` and dynamic inline values with `h.<tag>.style({ ... })` (remembering explicit CSS units such as `px`).
 
 # UI workbench (component cases)
