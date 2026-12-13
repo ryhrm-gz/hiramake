@@ -46,10 +46,8 @@ export type Selection =
 export const select = (groups: ReadonlyArray<CaseGroup>, search: URLSearchParams): Selection | null => {
   const caseName = search.get("case")
   if (caseName !== null) {
-    for (const group of groups) {
-      const hit = group.cases.find((c) => c.name === caseName)
-      if (hit !== undefined) return { _tag: "Case", case: hit }
-    }
+    const hit = findCase(groups, caseName)
+    if (hit !== undefined) return { _tag: "Case", case: hit }
   }
   const component = search.get("component")
   if (component !== null) {
@@ -67,11 +65,42 @@ export const parseWidth = (search: URLSearchParams): string => {
   return w !== null && (WIDTHS as ReadonlyArray<string>).includes(w) ? w : "full"
 }
 
+export type Target =
+  | { readonly case: string }
+  | { readonly component: string }
+  | { readonly page: "palette" }
+
+/** `?page=palette`: every color token and the shared styles, instead of cases. */
+export const isPalettePage = (search: URLSearchParams): boolean => search.get("page") === "palette"
+
+/**
+ * Cases the palette page mounts under its specimens, so a token change shows
+ * on real screens too. A name that is gone is skipped.
+ */
+export const PALETTE_CASES: ReadonlyArray<string> = [
+  "App/approvalWaiting",
+  "ThreadPanel/toolGallery",
+  "GitDiffPanel/mixed",
+  "NewThreadPanel/drafted",
+  "SettingsPanel/custom",
+  "TerminalPanel/running",
+  "WorktreeGitBadge/both",
+]
+
+export const findCase = (groups: ReadonlyArray<CaseGroup>, name: string): AnyCase | undefined => {
+  for (const group of groups) {
+    const hit = group.cases.find((c) => c.name === name)
+    if (hit !== undefined) return hit
+  }
+  return undefined
+}
+
 /** A workbench URL that keeps the current width. */
-export const hrefFor = (target: { readonly case: string } | { readonly component: string }, width: string): string => {
+export const hrefFor = (target: Target, width: string): string => {
   const params = new URLSearchParams()
   if ("case" in target) params.set("case", target.case)
-  else params.set("component", target.component)
+  else if ("component" in target) params.set("component", target.component)
+  else params.set("page", target.page)
   if (width !== "full") params.set("w", width)
   return `?${params.toString()}`
 }

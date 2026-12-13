@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { colors, fonts } from "../renderer/tokens.stylex"
-import { hrefFor, WIDTHS } from "./registry"
+import { hrefFor, type Target, WIDTHS } from "./registry"
 
 const styles = stylex.create({
   sidebar: {
@@ -124,6 +124,8 @@ export const Sidebar = Html.component({
     groups: Schema.Array(Schema.Struct({ component: Schema.String, keys: Schema.Array(Schema.String) })),
     /** `ThreadPanel/empty` for one case, `ThreadPanel` for all of a component's. */
     selected: Schema.NullOr(Schema.String),
+    /** The palette page is showing instead of cases. */
+    palette: Schema.Boolean,
     width: Schema.String,
   }),
   model: Schema.Struct({ filter: Schema.String }),
@@ -134,7 +136,7 @@ export const Sidebar = Html.component({
     UpdatedFilter: ($, { filter }) => $.evolve({ filter }),
   },
   view: (h, model) => {
-    const { groups, selected, width } = h.props
+    const { groups, selected, palette, width } = h.props
     const needle = model.filter.trim().toLowerCase()
     const visible = groups
       .map((g) => ({
@@ -157,7 +159,9 @@ export const Sidebar = Html.component({
           .on("input", ({ value }) => SidebarMessage.UpdatedFilter({ filter: value })),
         h.nav.attr("aria-label", "Stage width").attrs(stylex.attrs(styles.widths)).children(
           WIDTHS.map((w) => {
-            const target = selected === null
+            const target: Target | null = palette
+              ? { page: "palette" }
+              : selected === null
               ? null
               : selected.includes("/")
               ? { case: selected }
@@ -172,6 +176,14 @@ export const Sidebar = Html.component({
         ),
       ),
       h.nav.attr("aria-label", "Cases").attrs(stylex.attrs(styles.nav)).children(
+        h.div.attrs(stylex.attrs(styles.group)).children(
+          h.a
+            .attr("href", hrefFor({ page: "palette" }, width))
+            .attr("title", "Every color token, its contrast, and the shared styles")
+            .attr("aria-current", palette ? "page" : undefined)
+            .attrs(stylex.attrs(styles.groupLink, palette && styles.active))
+            .children("Palette"),
+        ),
         visible.length === 0
           ? h.p.attrs(stylex.attrs(styles.empty)).children("No cases match.")
           : visible.map((g) =>
