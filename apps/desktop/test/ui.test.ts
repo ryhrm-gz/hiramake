@@ -49,6 +49,7 @@ test("App shows initial connecting state before workspace loads", () => {
     const s = yield* HtmlScene.make(AppNoDeps, { initialCwd: "/workspace" })
     s.keepPending("workspace")
       .expect(HtmlLocator.role("status")).toHaveText("Connecting…")
+      .expect(HtmlLocator.role("status")).toHaveAttribute("class", /\S/)
       .expect(HtmlLocator.role("button", { name: "Start Thread" })).toBeDisabled()
       .expect(HtmlLocator.role("heading", { name: "Connecting to server" })).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
@@ -279,14 +280,15 @@ test("ThreadPanel renders Markdown, thinking cards, subagent badges, and switche
     s.expect(Locator.text("Thinking")).toExist()
       .expect(Locator.text("Inspecting workspace first")).toExist()
       .expect(HtmlLocator.role("heading", { name: "Summary" })).toExist()
-      .expect(Locator.className("md-code-header")).toHaveText("ts")
+      .expect(HtmlLocator.role("heading", { name: "Summary" })).toHaveAttribute("class", /\S/)
+      .expect(Locator.testId("md-code-header")).toHaveText("ts")
       .expect(HtmlLocator.role("link", { name: "docs" })).toHaveAttributes({
         href: "https://example.com",
         target: "_blank",
         rel: "noopener noreferrer",
       })
       .expect(Locator.text("Subagent")).toExist()
-      .expect(Locator.className("badge-subagent")).toHaveText("subagent")
+      .expect(Locator.testId("badge-subagent")).toHaveText("subagent")
       .change(modeSelect, "bypassPermissions")
       .expectExact(SetPermissionMode)
     expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", permissionMode: "bypassPermissions" })
@@ -435,11 +437,45 @@ test("ThreadPanel renders Antigravity role label, placeholder, and supported per
       "bypassPermissions",
     ])
 
-    s.expect(Locator.className("thread-provider")).toHaveText("Antigravity")
-      .expect(Locator.className("msg-role")).toHaveText("Antigravity")
+    s.expect(Locator.testId("thread-provider")).toHaveText("Antigravity")
+      .expect(Locator.testId("msg-role")).toHaveText("Antigravity")
       .expect(messageBox).toHaveAttribute(
         "placeholder",
         "Ask Antigravity to inspect, edit, or run commands… (Enter to send, Shift+Enter for newline)",
       )
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ThreadPanel renders Markdown tables, lists, and blockquotes with StyleX classes", () => {
+  const thread = makeThread({
+    items: [
+      {
+        _tag: "AssistantMessage",
+        id: "seq-2",
+        turnId: "turn-1",
+        text: [
+          "> Important note",
+          "",
+          "- First item",
+          "- Second item",
+          "",
+          "| Name | Status |",
+          "| :--- | ---: |",
+          "| build | ok |",
+        ].join("\n"),
+        streaming: false,
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:02.000Z",
+      },
+    ],
+  })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true })
+    s.expect(HtmlLocator.role("blockquote")).toHaveAttribute("class", /\S/)
+      .expect(HtmlLocator.role("list")).toHaveAttribute("class", /\S/)
+      .expect(HtmlLocator.role("table")).toHaveAttribute("class", /\S/)
+      .expect(HtmlLocator.role("columnheader", { name: "Name" })).toHaveAttribute("class", /\S/)
+      .expect(HtmlLocator.role("cell", { name: "ok" })).toHaveAttribute("class", /\S/)
   }).pipe(Effect.scoped, Effect.runSync)
 })
