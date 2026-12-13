@@ -1,7 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process"
 import { createRequire } from "node:module"
 import { defineConfig, type RsbuildPlugin } from "@rsbuild/core"
-import { stylexPlugin } from "./rsbuild.shared"
 
 const require = createRequire(import.meta.url)
 
@@ -84,12 +83,6 @@ export default defineConfig({
         distPath: { root: "dist/renderer" },
       },
       html: { title: "ade" },
-      tools: {
-        rspack: (config, { isDev }) => {
-          config.plugins ??= []
-          config.plugins.push(stylexPlugin(isDev))
-        },
-      },
     },
   },
 })
