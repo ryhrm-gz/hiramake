@@ -1504,3 +1504,457 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
     yield* play.expect(Locator.text("const v = 2")).toExist()
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
 })
+
+test("ThreadPanel renders rich Edit diffs and Bash commands in ToolCall cards and PendingApproval cards", () => {
+  const thread = makeThread({
+    cwd: "/Users/me/ade",
+    status: "running",
+    activeTurnId: "turn-1",
+    items: [
+      {
+        _tag: "ToolCall",
+        id: "seq-1",
+        turnId: "turn-1",
+        toolUseId: "tu-edit",
+        name: "Edit",
+        inputJson: JSON.stringify({
+          file_path: "/Users/me/ade/src/app.ts",
+          old_string: "const count = 1",
+          new_string: "const count = 2\nconst ready = true",
+          replace_all: true,
+        }),
+        status: "completed",
+        output: "Updated /Users/me/ade/src/app.ts",
+        parentToolUseId: "tu-agent",
+        at: "2026-12-13T10:00:01.000Z",
+      },
+      {
+        _tag: "ToolCall",
+        id: "seq-2",
+        turnId: "turn-1",
+        toolUseId: "tu-bash",
+        name: "Bash",
+        inputJson: JSON.stringify({
+          command: "bun test",
+          description: "Run desktop tests",
+          dangerouslyDisableSandbox: true,
+        }),
+        status: "error",
+        output: "1 test failed",
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:02.000Z",
+      },
+    ],
+    pendingApprovals: [
+      {
+        requestId: "req-edit",
+        toolName: "Edit",
+        inputJson: JSON.stringify({
+          file_path: "/Users/me/ade/src/config.ts",
+          old_string: "export const debug = false",
+          new_string: "export const debug = true",
+        }),
+        reason: "Modify config",
+        at: "2026-12-13T10:00:03.000Z",
+      },
+      {
+        requestId: "req-bash",
+        toolName: "Bash",
+        inputJson: JSON.stringify({
+          command: "rm -rf dist",
+          description: "Clean build output",
+          dangerouslyDisableSandbox: true,
+        }),
+        reason: null,
+        at: "2026-12-13T10:00:04.000Z",
+      },
+    ],
+  })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true })
+
+    // Summary previews & subagent badge in ToolCall timeline cards
+    const previews = s.all(Locator.testId("tool-summary-preview")).map((node) => Locator.textOf(node))
+    expect(previews).toEqual(["src/app.ts", "$ bun test"])
+    s.expect(Locator.testId("badge-subagent")).toHaveText("subagent")
+
+    // Rich Edit diff cards (both timeline + approval)
+    const editDiffs = s.all(Locator.testId("tool-edit-diff"))
+    expect(editDiffs).toHaveLength(2)
+    s.expect(nth(Locator.testId("tool-edit-diff"), 0)).toHaveAttribute("class", /\S/)
+      .expect(Locator.text("src/app.ts")).toExist()
+      .expect(Locator.text("replace all")).toExist()
+      .expect(Locator.text("const ready = true")).toExist()
+      .expect(Locator.text("src/config.ts")).toExist()
+      .expect(Locator.text("export const debug = true")).toExist()
+
+    // Rich Bash command cards (both timeline + approval)
+    const bashCards = s.all(Locator.testId("tool-bash-command"))
+    expect(bashCards).toHaveLength(2)
+    s.expect(nth(Locator.testId("tool-bash-command"), 0)).toHaveAttribute("class", /\S/)
+      .expect(Locator.text("Run desktop tests")).toExist()
+      .expect(Locator.text("Clean build output")).toExist()
+      .expect(Locator.text("rm -rf dist")).toExist()
+    expect(s.all(Locator.text("no sandbox"))).toHaveLength(2)
+
+    // Raw JSON disclosures are available for all 4 rich cards, while approval buttons remain intact
+    expect(s.all(Locator.text("Raw JSON"))).toHaveLength(4)
+    expect(s.all(HtmlLocator.role("button", { name: "Allow" }))).toHaveLength(2)
+    expect(s.all(HtmlLocator.role("button", { name: "Deny" }))).toHaveLength(2)
+    s.expect(HtmlLocator.label("Deny reason for Edit")).toExist()
+      .expect(HtmlLocator.label("Deny reason for Bash")).toExist()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ThreadPanel renders Antigravity, search, and todo tools richly and falls back to raw JSON safely", () => {
+  const thread = makeThread({
+    cwd: "/Users/me/ade",
+    items: [
+      {
+        _tag: "ToolCall",
+        id: "seq-1",
+        turnId: "turn-1",
+        toolUseId: "tu-agy-run",
+        name: "run_command",
+        inputJson: JSON.stringify({ CommandLine: "git status", toolSummary: "Check git status" }),
+        status: "completed",
+        output: "clean",
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:01.000Z",
+      },
+      {
+        _tag: "ToolCall",
+        id: "seq-2",
+        turnId: "turn-1",
+        toolUseId: "tu-agy-edit",
+        name: "edit_file",
+        inputJson: JSON.stringify({
+          Path: "/Users/me/ade/a.ts",
+          Edits: [
+            { Target: "one", Replacement: "two" },
+            { Target: "three", Replacement: "four" },
+          ],
+        }),
+        status: "completed",
+        output: "ok",
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:02.000Z",
+      },
+      {
+        _tag: "ToolCall",
+        id: "seq-3",
+        turnId: "turn-1",
+        toolUseId: "tu-agy-write",
+        name: "write_file",
+        inputJson: JSON.stringify({
+          Path: "/Users/me/ade/new.ts",
+          Content: "export const n = 1",
+          Overwrite: true,
+        }),
+        status: "completed",
+        output: "ok",
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:03.000Z",
+      },
+      {
+        _tag: "ToolCall",
+        id: "seq-4",
+        turnId: "turn-1",
+        toolUseId: "tu-agy-read",
+        name: "read_file",
+        inputJson: JSON.stringify({ Path: "/Users/me/ade/b.ts", StartLine: 10, EndLine: 20 }),
+        status: "completed",
+        output: "ok",
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:04.000Z",
+      },
+      {
+        _tag: "ToolCall",
+        id: "seq-5",
+        turnId: "turn-1",
+        toolUseId: "tu-grep",
+        name: "Grep",
+        inputJson: JSON.stringify({ pattern: "ThreadPanel", path: "/Users/me/ade/apps", glob: "*.ts" }),
+        status: "completed",
+        output: "matches",
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:05.000Z",
+      },
+      {
+        _tag: "ToolCall",
+        id: "seq-6",
+        turnId: "turn-1",
+        toolUseId: "tu-glob",
+        name: "Glob",
+        inputJson: JSON.stringify({ pattern: "**/*.test.ts", path: "/Users/me/ade/apps" }),
+        status: "completed",
+        output: "files",
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:06.000Z",
+      },
+      {
+        _tag: "ToolCall",
+        id: "seq-7",
+        turnId: "turn-1",
+        toolUseId: "tu-todo",
+        name: "TodoWrite",
+        inputJson: JSON.stringify({
+          todos: [
+            { content: "Implement parser", status: "completed", activeForm: "Implementing parser" },
+            { content: "Run build", status: "in_progress", activeForm: "Running build" },
+          ],
+        }),
+        status: "completed",
+        output: "ok",
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:07.000Z",
+      },
+      {
+        _tag: "ToolCall",
+        id: "seq-8",
+        turnId: "turn-1",
+        toolUseId: "tu-mcp",
+        name: "mcp__custom__ping",
+        inputJson: '{"command":"not-a-bash-card"}',
+        status: "completed",
+        output: "pong",
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:08.000Z",
+      },
+      {
+        _tag: "ToolCall",
+        id: "seq-9",
+        turnId: "turn-1",
+        toolUseId: "tu-invalid",
+        name: "Edit",
+        inputJson: "{broken-json",
+        status: "error",
+        output: "parse error",
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:09.000Z",
+      },
+    ],
+  })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true })
+
+    s.expect(Locator.testId("tool-bash-command")).toExist()
+      .expect(Locator.text("Check git status")).toExist()
+      .expect(Locator.testId("tool-edit-diff")).toExist()
+      .expect(Locator.text("Edit 1 of 2")).toExist()
+      .expect(Locator.text("Edit 2 of 2")).toExist()
+      .expect(Locator.testId("tool-write-preview")).toExist()
+      .expect(Locator.text("overwrite")).toExist()
+      .expect(Locator.text("export const n = 1")).toExist()
+      .expect(Locator.testId("tool-read-ref")).toExist()
+      .expect(Locator.text("L10-20")).toExist()
+      .expect(Locator.testId("tool-grep")).toExist()
+      .expect(Locator.text("glob: *.ts")).toExist()
+      .expect(Locator.testId("tool-glob")).toExist()
+      .expect(Locator.text("**/*.test.ts")).toExist()
+      .expect(Locator.testId("tool-todo-list")).toExist()
+      .expect(Locator.text("Implement parser")).toExist()
+      .expect(Locator.text("Run build")).toExist()
+      // Unknown MCP and invalid JSON fall back cleanly
+      .expect(Locator.text('{"command":"not-a-bash-card"}')).toExist()
+      .expect(Locator.text("{broken-json")).toExist()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ThreadPanel renders choice-based permission option buttons and dispatches selected optionId", () => {
+  const thread = makeThread({
+    status: "running",
+    activeTurnId: "turn-1",
+    pendingApprovals: [
+      {
+        requestId: "req-opts-1",
+        toolName: "Bash",
+        inputJson: JSON.stringify({ command: "git status" }),
+        reason: "Run git command",
+        options: [
+          { id: "allow_once", label: "Allow once", kind: "allow_once" },
+          {
+            id: "allow_always",
+            label: "Allow for session",
+            kind: "allow_always",
+            description: "Bash(git:*)",
+          },
+          { id: "deny", label: "Deny", kind: "reject_once" },
+        ],
+        at: "2026-12-13T10:00:01.000Z",
+      },
+      {
+        requestId: "req-opts-2",
+        toolName: "run_command",
+        inputJson: JSON.stringify({ CommandLine: "curl https://example.com" }),
+        reason: null,
+        options: [
+          { id: "acp-allow", label: "Allow once", kind: "allow_once" },
+          { id: "acp-reject-always", label: "Reject always", kind: "reject_always" },
+        ],
+        at: "2026-12-13T10:00:02.000Z",
+      },
+    ],
+  })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true })
+
+    s.expect(Locator.testId("approval-option-hints")).toHaveText(/Allow for session: Bash\(git:\*\)/)
+      .expect(HtmlLocator.role("button", { name: "Allow once" })).toExist()
+      .click(HtmlLocator.role("button", { name: "Allow for session" }))
+      .expectExact(RespondToApproval)
+    expect(s.pending[0]?.command.args).toEqual({
+      threadId: "t1",
+      requestId: "req-opts-1",
+      decision: "allow",
+      message: null,
+      optionId: "allow_always",
+    })
+    s.resolve(RespondToApproval, { requestId: "req-opts-1" })
+
+    s.type(HtmlLocator.label("Deny reason for run_command"), "Block external curl")
+      .click(HtmlLocator.role("button", { name: "Reject always" }))
+      .expectExact(RespondToApproval)
+    expect(s.pending[0]?.command.args).toEqual({
+      threadId: "t1",
+      requestId: "req-opts-2",
+      decision: "deny",
+      message: "Block external curl",
+      optionId: "acp-reject-always",
+    })
+    s.resolve(RespondToApproval, { requestId: "req-opts-2" })
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ThreadPanel renders interactive AskUserQuestion approval cards and read-only AskUserQuestion timeline cards", () => {
+  const questionInput = {
+    questions: [
+      {
+        question: "Which state store?",
+        header: "State",
+        options: [
+          { label: "Option A", description: "Lightweight store", preview: "const store = create()" },
+          { label: "Option B", description: "Full ORM" },
+        ],
+        multiSelect: false,
+      },
+      {
+        question: "Which features?",
+        header: "Features",
+        options: [
+          { label: "Feat 1", description: "Fast diff" },
+          { label: "Feat 2", description: "Dark mode" },
+          { label: "Feat 3", description: "Shortcuts" },
+        ],
+        multiSelect: true,
+      },
+    ],
+  }
+
+  const thread = makeThread({
+    status: "running",
+    activeTurnId: "turn-1",
+    items: [
+      {
+        _tag: "ToolCall",
+        id: "seq-q-done",
+        turnId: "turn-1",
+        toolUseId: "tu-q-done",
+        name: "AskUserQuestion",
+        inputJson: JSON.stringify({
+          ...questionInput,
+          answers: { "Which state store?": "Option A", "Which features?": "Feat 1, Feat 2" },
+        }),
+        status: "completed",
+        output: "Answered",
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:00.000Z",
+      },
+    ],
+    pendingApprovals: [
+      {
+        requestId: "req-q-1",
+        toolName: "AskUserQuestion",
+        inputJson: JSON.stringify(questionInput),
+        reason: null,
+        at: "2026-12-13T10:00:01.000Z",
+      },
+    ],
+  })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true })
+
+    // Timeline read-only AskUserQuestion card
+    s.expect(Locator.testId("tool-ask-question")).toExist()
+      .expect(Locator.text("✓ Option A")).toExist()
+      .expect(Locator.text("✓ Feat 1")).toExist()
+      .expect(Locator.text("✓ Feat 2")).toExist()
+
+    // Interactive AskUserQuestion approval card
+    const card = Locator.testId("approval-question-card")
+    const submitBtn = HtmlLocator.role("button", { name: "Submit answers" })
+    s.expect(card).toExist()
+      .expect(Locator.text("Questions (2)")).toExist()
+      .expect(Locator.text("const store = create()")).toExist()
+      .expect(submitBtn).toBeDisabled()
+
+    // Answer Q1 (single-select radio) and Q2 (multi-select checkboxes out of order -> canonical order on submit)
+    s.click(HtmlLocator.role("radio", { name: "Option A" }).pipe(Locator.inside(card)))
+      .expect(submitBtn).toBeDisabled()
+      .click(HtmlLocator.role("checkbox", { name: "Feat 2" }).pipe(Locator.inside(card)))
+      .click(HtmlLocator.role("checkbox", { name: "Feat 1" }).pipe(Locator.inside(card)))
+      .expect(submitBtn).toBeDisabled(false)
+      .click(submitBtn)
+      .expectExact(RespondToApproval)
+
+    expect(s.pending[0]?.command.args).toEqual({
+      threadId: "t1",
+      requestId: "req-q-1",
+      decision: "allow",
+      message: null,
+      answers: {
+        "Which state store?": "Option A",
+        "Which features?": "Feat 1, Feat 2",
+      },
+    })
+    // SucceededApproval clears questionDrafts, disabling submit until re-answered
+    s.resolve(RespondToApproval, { requestId: "req-q-1" })
+      .expect(submitBtn).toBeDisabled()
+
+    // Typing into "Other" auto-selects it and submits the custom text; Decline sends deny with note
+    const customInput = HtmlLocator.label("Other answer for Which state store?")
+    s.type(customInput, "Custom SQLite")
+      .expect(nth(HtmlLocator.role("radio", { name: "Other" }).pipe(Locator.inside(card)), 0)).toBeChecked()
+      .click(HtmlLocator.role("checkbox", { name: "Feat 1" }).pipe(Locator.inside(card)))
+      .click(HtmlLocator.role("checkbox", { name: "Feat 2" }).pipe(Locator.inside(card)))
+      .click(HtmlLocator.role("checkbox", { name: "Feat 1" }).pipe(Locator.inside(card)))
+      .click(submitBtn)
+      .expectExact(RespondToApproval)
+    expect(s.pending[0]?.command.args).toEqual({
+      threadId: "t1",
+      requestId: "req-q-1",
+      decision: "allow",
+      message: null,
+      answers: {
+        "Which state store?": "Custom SQLite",
+        "Which features?": "Feat 2",
+      },
+    })
+    s.resolve(RespondToApproval, { requestId: "req-q-1" })
+
+    s.type(HtmlLocator.label("Deny reason for AskUserQuestion"), "Skip questions")
+      .click(HtmlLocator.role("button", { name: "Decline" }))
+      .expectExact(RespondToApproval)
+    expect(s.pending[0]?.command.args).toEqual({
+      threadId: "t1",
+      requestId: "req-q-1",
+      decision: "deny",
+      message: "Skip questions",
+    })
+    s.resolve(RespondToApproval, { requestId: "req-q-1" })
+  }).pipe(Effect.scoped, Effect.runSync)
+})

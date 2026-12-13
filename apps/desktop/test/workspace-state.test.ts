@@ -477,3 +477,35 @@ test("projects worktree removal: deleted threads vanish, kept threads are archiv
   const s2 = applyStoredEvent(s1, ev(11, { _tag: "ThreadStarted", threadId: "t-late", provider: "claude", cwd: "/wt/ade/b" }))
   expect(orderedProjects(s2).map((p) => p.cwd)).toEqual(["/Users/me/ade"])
 })
+
+test("projects ApprovalRequested.options onto pendingApprovals", () => {
+  const options = [
+    { id: "allow_once", label: "Allow once", kind: "allow_once" as const },
+    { id: "allow_always", label: "Allow for session", kind: "allow_always" as const, description: "Bash(ls:*)" },
+    { id: "deny", label: "Deny", kind: "reject_once" as const },
+  ]
+  const state = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp/repo" }),
+    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "ls" }),
+    ev(3, {
+      _tag: "ApprovalRequested",
+      threadId: "t1",
+      requestId: "req-1",
+      toolName: "Bash",
+      input: { command: "ls" },
+      options,
+    }),
+  ])
+
+  const pending = state.threads.get("t1")?.pendingApprovals
+  expect(pending).toEqual([
+    {
+      requestId: "req-1",
+      toolName: "Bash",
+      inputJson: '{\n  "command": "ls"\n}',
+      reason: null,
+      options,
+      at: "2026-12-13T10:00:03.000Z",
+    },
+  ])
+})
