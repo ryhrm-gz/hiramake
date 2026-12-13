@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
 import { BunHttpServer } from "@effect/platform-bun"
-import { Effect, Layer } from "effect"
+import { Duration, Effect, Layer } from "effect"
 import { Sse } from "effect/encoding"
 import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
@@ -12,7 +12,7 @@ import { Api, type AppEvent, type PermissionMode, type StoredEvent } from "@ade/
 import { EventStore } from "../src/EventStore"
 import { HttpLive } from "../src/Http"
 import { ProjectService } from "../src/ProjectService"
-import { ProviderService } from "../src/ProviderService"
+import { ProviderService, ThreadIdleTimeout } from "../src/ProviderService"
 import { AcpError } from "../src/providers/AcpClient"
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
@@ -154,10 +154,11 @@ const unusedAntigravityLayer = AntigravityAdapter.layerWith(() =>
   Effect.fail(new AcpError({ message: "Antigravity transport not configured in Claude tests" }))
 )
 
-const makeTestLive = (queryFn: typeof query, dbPath = ":memory:") =>
+const makeTestLive = (queryFn: typeof query, dbPath = ":memory:", idleTimeout?: Duration.Input) =>
   HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
     Layer.provide(
       Layer.mergeAll(ProviderService.layer, ProjectService.layer).pipe(
+        Layer.provide(idleTimeout === undefined ? Layer.empty : Layer.succeed(ThreadIdleTimeout, idleTimeout)),
         Layer.provideMerge(ClaudeAdapter.layerWith(queryFn)),
         Layer.provideMerge(unusedAntigravityLayer),
         Layer.provideMerge(EventStore.layer(dbPath)),
@@ -482,7 +483,7 @@ test("crash recovery closes stale threads on startup and allows resuming from SQ
   }
 })
 
-test("unexpected SDK stream failure stops the thread cleanly and can be resumed", async () => {
+test("unexpected SDK stream failure stops the thread cleanly and the next turn resumes it", async () => {
   const spyQuery = makeFakeQuery({
     failOnTurn: (callIndex) => (callIndex === 1 ? new Error("boom") : undefined),
   })
@@ -509,16 +510,15 @@ test("unexpected SDK stream failure stops the thread cleanly and can be resumed"
     const turnErr = sse.events.find((s) => s.event._tag === "TurnCompleted")?.event
     expect(turnErr?._tag === "TurnCompleted" && turnErr.status).toBe("error")
 
-    // Crashed thread is no longer active
-    const inactive = yield* Effect.flip(client.sendTurn({ params: { threadId }, payload: { text: "nope" } }))
-    expect(inactive._tag).toBe("ThreadNotFound")
-
-    // Resume starts a fresh SDK session with saved providerSessionId and completes turn
+    // Sending to the crashed thread resumes a fresh SDK session first, then runs the turn
     const resumeStart = sse.events.length
-    yield* client.resumeThread({ params: { threadId } })
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resumeStart))
-
     yield* client.sendTurn({ params: { threadId }, payload: { text: "try again" } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnStarted", resumeStart))
+    expect(sse.events.slice(resumeStart, resumeStart + 2).map((s) => s.event._tag)).toEqual([
+      "ThreadResumed",
+      "TurnStarted",
+    ])
+
     const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested", resumeStart))
     if (approval._tag !== "ApprovalRequested") throw new Error("unreachable")
     yield* client.respondToApproval({
@@ -530,6 +530,65 @@ test("unexpected SDK stream failure stops the thread cleanly and can be resumed"
   })
 
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery))))
+})
+
+test("an idle thread stops after ThreadIdleTimeout, never mid-turn, and the next turn resumes it", async () => {
+  const calls: Array<QuerySpyCall> = []
+  const spyQuery = makeFakeQuery({ onCall: (call) => calls.push(call) })
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+
+    const { threadId } = yield* client.startThread({
+      payload: { provider: "claude", cwd: "/tmp/idle", initialMessage: "turn 1" },
+    })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+
+    // A turn waiting on an approval outlives the timeout without being stopped.
+    const approval1 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"))
+    if (approval1._tag !== "ApprovalRequested") throw new Error("unreachable")
+    yield* Effect.sleep("600 millis")
+    expect(sse.events.some((s) => s.event._tag === "ThreadStopped")).toBe(false)
+    yield* client.respondToApproval({
+      params: { threadId, requestId: approval1.requestId },
+      payload: { decision: "allow" },
+    })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"))
+
+    // Once the turn is over, the idle timer stops the session.
+    const stopped = sse.events.length
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped", stopped))
+
+    // A stopped thread still takes a permission mode (applied on resume) and ignores interrupts.
+    yield* client.setPermissionMode({ params: { threadId }, payload: { permissionMode: "acceptEdits" } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "PermissionModeChanged", stopped))
+    yield* client.interrupt({ params: { threadId } })
+    expect(calls).toHaveLength(1)
+
+    const resumeStart = sse.events.length
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "turn 2" } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnStarted", resumeStart))
+    expect(sse.events.slice(resumeStart, resumeStart + 2).map((s) => s.event._tag)).toEqual([
+      "ThreadResumed",
+      "TurnStarted",
+    ])
+    expect(calls[1]).toMatchObject({ cwd: "/tmp/idle", permissionMode: "acceptEdits", resume: threadId })
+
+    const approval2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested", resumeStart))
+    if (approval2._tag !== "ApprovalRequested") throw new Error("unreachable")
+    yield* client.respondToApproval({
+      params: { threadId, requestId: approval2.requestId },
+      payload: { decision: "allow" },
+    })
+    const completed = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", resumeStart))
+    expect(completed._tag === "TurnCompleted" && completed.status).toBe("completed")
+
+    const missing = yield* Effect.flip(client.sendTurn({ params: { threadId: "missing" }, payload: { text: "hi" } }))
+    expect(missing._tag).toBe("ThreadNotFound")
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery, ":memory:", "300 millis"))))
 })
 
 test("permissionMode can be set at start, updated mid-session, and preserved across resume", async () => {

@@ -753,7 +753,7 @@ test("antigravity resumeThread before SessionReady starts fresh via session/new"
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(factory))))
 })
 
-test("antigravity unexpected ACP stream failure stops the thread cleanly and can be resumed", async () => {
+test("antigravity unexpected ACP stream failure stops the thread cleanly and the next turn resumes it", async () => {
   const { factory } = makeFakeAcpTransportFactory({
     onPrompt: async ({ callIndex, emitNotification, failStream }) => {
       if (callIndex === 1) {
@@ -790,14 +790,9 @@ test("antigravity unexpected ACP stream failure stops the thread cleanly and can
     const turnErr = sse.events.find((s) => s.event._tag === "TurnCompleted")?.event
     expect(turnErr?._tag === "TurnCompleted" && turnErr.status).toBe("error")
 
-    const inactive = yield* Effect.flip(client.sendTurn({ params: { threadId }, payload: { text: "nope" } }))
-    expect(inactive._tag).toBe("ThreadNotFound")
-
     const resumeIdx = sse.events.length
-    yield* client.resumeThread({ params: { threadId } })
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resumeIdx))
-
     yield* client.sendTurn({ params: { threadId }, payload: { text: "retry" } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resumeIdx))
     const done = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", resumeIdx))
     expect(done._tag === "TurnCompleted" && done.status).toBe("completed")
   })
