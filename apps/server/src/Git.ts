@@ -1,5 +1,241 @@
 import { Context, Effect, Layer, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import type { GitDiffScope, GitFileChangeKind, GitFileDiff, GitFileStatus, GitStatus } from "@ade/protocol"
+
+export const MAX_DIFF_BYTES = 256 * 1024
+
+export interface GitNumstatEntry {
+  readonly additions: number | null
+  readonly deletions: number | null
+  readonly binary: boolean
+}
+
+export interface ParsedPorcelainV2 {
+  readonly branch: string | null
+  readonly headOid: string | null
+  readonly detached: boolean
+  readonly upstream: string | null
+  readonly ahead: number
+  readonly behind: number
+  readonly files: ReadonlyArray<GitFileStatus>
+}
+
+const mapChangeChar = (ch: string): GitFileChangeKind | null => {
+  switch (ch) {
+    case "M":
+      return "modified"
+    case "A":
+      return "added"
+    case "D":
+      return "deleted"
+    case "R":
+      return "renamed"
+    case "C":
+      return "copied"
+    case "T":
+      return "typechange"
+    default:
+      return null
+  }
+}
+
+const splitFieldPrefix = (
+  line: string,
+  spaceCount: number,
+): { readonly prefix: ReadonlyArray<string>; readonly rest: string } | null => {
+  const prefix: Array<string> = []
+  let start = 0
+  for (let i = 0; i < spaceCount; i++) {
+    const idx = line.indexOf(" ", start)
+    if (idx < 0) return null
+    prefix.push(line.slice(start, idx))
+    start = idx + 1
+  }
+  return { prefix, rest: line.slice(start) }
+}
+
+/** Parses `git -c core.quotepath=false status --porcelain=v2 --branch -z --untracked-files=all`. */
+export function parsePorcelainV2Status(stdout: string): ParsedPorcelainV2 {
+  let branch: string | null = null
+  let headOid: string | null = null
+  let detached = false
+  let upstream: string | null = null
+  let ahead = 0
+  let behind = 0
+  const files: Array<GitFileStatus> = []
+
+  const tokens = stdout.split("\0")
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    if (token === undefined || token === "") continue
+
+    if (token.startsWith("# branch.oid ")) {
+      const value = token.slice("# branch.oid ".length).trim()
+      headOid = value === "(initial)" || value === "" ? null : value
+      continue
+    }
+    if (token.startsWith("# branch.head ")) {
+      const value = token.slice("# branch.head ".length)
+      if (value === "(detached)") {
+        detached = true
+        branch = null
+      } else {
+        detached = false
+        branch = value === "" ? null : value
+      }
+      continue
+    }
+    if (token.startsWith("# branch.upstream ")) {
+      const value = token.slice("# branch.upstream ".length).trim()
+      upstream = value === "" ? null : value
+      continue
+    }
+    if (token.startsWith("# branch.ab ")) {
+      const match = /^# branch\.ab \+(\d+) -(\d+)$/.exec(token)
+      if (match) {
+        ahead = Number.parseInt(match[1]!, 10)
+        behind = Number.parseInt(match[2]!, 10)
+      }
+      continue
+    }
+
+    if (token.startsWith("1 ")) {
+      const parsed = splitFieldPrefix(token, 8)
+      if (!parsed) continue
+      const xy = parsed.prefix[1] ?? ".."
+      files.push({
+        path: parsed.rest,
+        origPath: null,
+        staged: mapChangeChar(xy[0] ?? "."),
+        unstaged: mapChangeChar(xy[1] ?? "."),
+        stagedAdditions: null,
+        stagedDeletions: null,
+        unstagedAdditions: null,
+        unstagedDeletions: null,
+        binary: false,
+      })
+      continue
+    }
+
+    if (token.startsWith("2 ")) {
+      const parsed = splitFieldPrefix(token, 9)
+      if (!parsed) continue
+      const xy = parsed.prefix[1] ?? ".."
+      const origPath = i + 1 < tokens.length ? (tokens[++i] ?? null) : null
+      files.push({
+        path: parsed.rest,
+        origPath: origPath === "" ? null : origPath,
+        staged: mapChangeChar(xy[0] ?? "."),
+        unstaged: mapChangeChar(xy[1] ?? "."),
+        stagedAdditions: null,
+        stagedDeletions: null,
+        unstagedAdditions: null,
+        unstagedDeletions: null,
+        binary: false,
+      })
+      continue
+    }
+
+    if (token.startsWith("u ")) {
+      const parsed = splitFieldPrefix(token, 10)
+      if (!parsed) continue
+      files.push({
+        path: parsed.rest,
+        origPath: null,
+        staged: null,
+        unstaged: "conflicted",
+        stagedAdditions: null,
+        stagedDeletions: null,
+        unstagedAdditions: null,
+        unstagedDeletions: null,
+        binary: false,
+      })
+      continue
+    }
+
+    if (token.startsWith("? ")) {
+      files.push({
+        path: token.slice(2),
+        origPath: null,
+        staged: null,
+        unstaged: "untracked",
+        stagedAdditions: null,
+        stagedDeletions: null,
+        unstagedAdditions: null,
+        unstagedDeletions: null,
+        binary: false,
+      })
+    }
+  }
+
+  return { branch, headOid, detached, upstream, ahead, behind, files }
+}
+
+const parseNumstatField = (raw: string): number | null => {
+  if (raw === "-") return null
+  const n = Number.parseInt(raw, 10)
+  return Number.isInteger(n) ? n : null
+}
+
+/** Parses `git -c core.quotepath=false diff --numstat -z --no-ext-diff` output. */
+export function parseNumstatZ(stdout: string): Map<string, GitNumstatEntry> {
+  const stats = new Map<string, GitNumstatEntry>()
+  const tokens = stdout.split("\0")
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    if (token === undefined || token === "") continue
+    const firstTab = token.indexOf("\t")
+    if (firstTab < 0) continue
+    const secondTab = token.indexOf("\t", firstTab + 1)
+    if (secondTab < 0) continue
+
+    const addStr = token.slice(0, firstTab)
+    const delStr = token.slice(firstTab + 1, secondTab)
+    const restPath = token.slice(secondTab + 1)
+    const additions = parseNumstatField(addStr)
+    const deletions = parseNumstatField(delStr)
+    const binary = addStr === "-" || delStr === "-"
+
+    let filePath = restPath
+    // Under `-z`, renames/copies emit `<add>\t<del>\t\0<origPath>\0<newPath>\0`.
+    if (restPath === "") {
+      if (i + 2 < tokens.length) {
+        i++ // skip origPath
+        filePath = tokens[++i] ?? ""
+      } else {
+        continue
+      }
+    }
+    if (filePath !== "") {
+      stats.set(filePath, { additions, deletions, binary })
+    }
+  }
+  return stats
+}
+
+/** Truncates `patch` to at most `maxBytes` UTF-8 bytes without splitting multi-byte characters or lines. */
+export function truncatePatch(
+  patch: string,
+  maxBytes = MAX_DIFF_BYTES,
+): { readonly patch: string; readonly truncated: boolean } {
+  const buf = Buffer.from(patch, "utf8")
+  if (buf.byteLength <= maxBytes) {
+    return { patch, truncated: false }
+  }
+  let end = maxBytes
+  while (end > 0 && (buf[end]! & 0xc0) === 0x80) {
+    end--
+  }
+  let sliced = buf.subarray(0, end).toString("utf8")
+  const lastNewline = sliced.lastIndexOf("\n")
+  if (lastNewline > 0) {
+    sliced = sliced.slice(0, lastNewline + 1)
+  }
+  return { patch: sliced, truncated: true }
+}
+
+const isBinaryDiffOutput = (raw: string): boolean =>
+  /^Binary files .* differ$/m.test(raw) || /^GIT binary patch$/m.test(raw)
 
 export class GitError extends Schema.TaggedError<GitError>()("GitError", {
   message: Schema.String,
@@ -28,6 +264,12 @@ export class Git extends Context.Service<Git, {
   deleteBranch(repoCwd: string, branch: string): Effect.Effect<void, GitError>
   /** Forgets worktrees whose folders no longer exist. */
   pruneWorktrees(repoCwd: string): Effect.Effect<void, GitError>
+  status(cwd: string, options?: { readonly baseBranch?: string | undefined }): Effect.Effect<GitStatus, GitError>
+  diff(input: {
+    readonly cwd: string
+    readonly file: string
+    readonly scope: GitDiffScope
+  }): Effect.Effect<GitFileDiff, GitError>
 }>()("ade/server/Git") {
   static readonly layer = Layer.effect(
     Git,
@@ -90,7 +332,152 @@ export class Git extends Context.Service<Git, {
 
       const deleteBranch = (repoCwd: string, branch: string) => runChecked(repoCwd, ["branch", "-D", "--", branch])
 
-      return Git.of({ run, currentBranch, branchExists, addWorktree, removeWorktree, deleteBranch, pruneWorktrees })
+      const numstat = Effect.fnUntraced(function*(cwd: string, cached: boolean) {
+        const args = [
+          "-c",
+          "core.quotepath=false",
+          "diff",
+          ...(cached ? ["--cached"] : []),
+          "--numstat",
+          "-z",
+          "--no-ext-diff",
+        ]
+        const result = yield* run(cwd, args)
+        if (result.exitCode !== 0) {
+          const detail = result.stderr.trim() || result.stdout.trim() || `git ${args.join(" ")}: exit code ${result.exitCode}`
+          return yield* new GitError({ message: detail })
+        }
+        return parseNumstatZ(result.stdout)
+      })
+
+      const status = Effect.fn("Git.status")(function*(
+        cwd: string,
+        options?: { readonly baseBranch?: string | undefined },
+      ) {
+        const statusArgs = ["-c", "core.quotepath=false", "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"]
+        const statusRes = yield* run(cwd, statusArgs)
+        if (statusRes.exitCode !== 0) {
+          const detail = statusRes.stderr.trim() || statusRes.stdout.trim() || `git status: exit code ${statusRes.exitCode}`
+          return yield* new GitError({ message: detail })
+        }
+
+        const parsed = parsePorcelainV2Status(statusRes.stdout)
+        const hasUnstagedTracked = parsed.files.some((f) => f.unstaged !== null && f.unstaged !== "untracked")
+        const hasStaged = parsed.files.some((f) => f.staged !== null)
+        const baseCandidate = options?.baseBranch
+        const wantBaseCount = baseCandidate !== undefined &&
+          baseCandidate !== "" &&
+          baseCandidate !== parsed.branch &&
+          parsed.headOid !== null
+
+        const [unstagedStats, stagedStats, baseAhead] = yield* Effect.all([
+          hasUnstagedTracked ? numstat(cwd, false) : Effect.succeed(new Map<string, GitNumstatEntry>()),
+          hasStaged ? numstat(cwd, true) : Effect.succeed(new Map<string, GitNumstatEntry>()),
+          wantBaseCount
+            ? run(cwd, ["rev-list", "--count", `${baseCandidate}..HEAD`, "--"]).pipe(
+              Effect.map((r) => {
+                if (r.exitCode !== 0) return null
+                const count = Number.parseInt(r.stdout.trim(), 10)
+                return Number.isInteger(count) && count >= 0 ? count : null
+              }),
+            )
+            : Effect.succeed(null),
+        ], { concurrency: "unbounded" })
+
+        const files: ReadonlyArray<GitFileStatus> = parsed.files.map((file) => {
+          const stagedStat = stagedStats.get(file.path)
+          const unstagedStat = unstagedStats.get(file.path)
+          return {
+            ...file,
+            stagedAdditions: stagedStat?.additions ?? null,
+            stagedDeletions: stagedStat?.deletions ?? null,
+            unstagedAdditions: unstagedStat?.additions ?? null,
+            unstagedDeletions: unstagedStat?.deletions ?? null,
+            binary: (stagedStat?.binary ?? false) || (unstagedStat?.binary ?? false),
+          }
+        })
+
+        return {
+          path: cwd,
+          branch: parsed.branch,
+          headOid: parsed.headOid,
+          detached: parsed.detached,
+          upstream: parsed.upstream,
+          ahead: parsed.ahead,
+          behind: parsed.behind,
+          baseBranch: baseAhead !== null ? baseCandidate! : null,
+          commitsAheadOfBase: baseAhead ?? 0,
+          files,
+        } satisfies GitStatus
+      })
+
+      const diff = Effect.fn("Git.diff")(function*(input: {
+        readonly cwd: string
+        readonly file: string
+        readonly scope: GitDiffScope
+      }) {
+        const nullDevice = process.platform === "win32" ? "NUL" : "/dev/null"
+        const args = input.scope === "untracked"
+          ? [
+            "-c",
+            "core.quotepath=false",
+            "diff",
+            "--no-index",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--",
+            nullDevice,
+            input.file,
+          ]
+          : [
+            "-c",
+            "core.quotepath=false",
+            "diff",
+            ...(input.scope === "staged" ? ["--cached"] : []),
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            "--",
+            input.file,
+          ]
+
+        const result = yield* run(input.cwd, args)
+        // `git diff --no-index` returns exit code 1 when differences exist.
+        const ok = input.scope === "untracked"
+          ? result.exitCode === 0 || result.exitCode === 1
+          : result.exitCode === 0
+        if (!ok) {
+          const detail = result.stderr.trim() || result.stdout.trim() || `git diff: exit code ${result.exitCode}`
+          return yield* new GitError({ message: detail })
+        }
+
+        const raw = result.stdout
+        const binary = isBinaryDiffOutput(raw)
+        const { patch, truncated } = truncatePatch(raw, MAX_DIFF_BYTES)
+        return {
+          path: input.cwd,
+          file: input.file,
+          scope: input.scope,
+          patch,
+          binary,
+          truncated,
+        } satisfies GitFileDiff
+      })
+
+      return Git.of({
+        run,
+        currentBranch,
+        branchExists,
+        addWorktree,
+        removeWorktree,
+        deleteBranch,
+        pruneWorktrees,
+        status,
+        diff,
+      })
     }),
   )
 }

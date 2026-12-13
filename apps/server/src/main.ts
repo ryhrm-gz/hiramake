@@ -6,6 +6,7 @@ import { Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { EventStore } from "./EventStore"
 import { Git } from "./Git"
+import { GitService } from "./GitService"
 import { HttpLive } from "./Http"
 import { ProjectService } from "./ProjectService"
 import { ProviderService } from "./ProviderService"
@@ -27,6 +28,7 @@ mkdirSync(stateDir, { recursive: true })
 const ServicesLive = Layer.mergeAll(
   ProjectService.layer,
   WorktreeService.layer({ defaultRoot: worktreeRoot }),
+  GitService.layer,
 ).pipe(
   Layer.provideMerge(ProviderService.layer),
   Layer.provideMerge(Git.layer),

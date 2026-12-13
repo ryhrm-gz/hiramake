@@ -4,6 +4,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { Api, StoredEvent } from "@ade/protocol"
 import { EventStore } from "./EventStore"
+import { GitService } from "./GitService"
 import { ProjectService } from "./ProjectService"
 import { ProviderService } from "./ProviderService"
 import { WorktreeService } from "./WorktreeService"
@@ -55,6 +56,18 @@ const SettingsHandlers = HttpApiBuilder.group(
   }),
 )
 
+const GitHandlers = HttpApiBuilder.group(
+  Api,
+  "git",
+  Effect.fn(function*(handlers) {
+    const git = yield* GitService
+    return handlers.handleAll({
+      getGitStatus: ({ query }) => git.getStatus(query.path),
+      getGitDiff: ({ query }) => git.getDiff({ path: query.path, file: query.file, scope: query.scope }),
+    })
+  }),
+)
+
 const EventsQuery = Schema.Struct({
   after: Schema.optional(Schema.NumberFromString),
   threadId: Schema.optional(Schema.String),
@@ -102,7 +115,7 @@ const EventsRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
 
 export const HttpLive = Layer.mergeAll(
   HttpApiBuilder.layer(Api, { openapiPath: "/openapi.json" }).pipe(
-    Layer.provide(Layer.mergeAll(ThreadsHandlers, ProjectsHandlers, SettingsHandlers)),
+    Layer.provide(Layer.mergeAll(ThreadsHandlers, ProjectsHandlers, SettingsHandlers, GitHandlers)),
   ),
   EventsRoute,
 )
