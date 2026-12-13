@@ -25,6 +25,7 @@ export const ThreadStarted = Schema.TaggedStruct("ThreadStarted", {
   threadId: Schema.String,
   provider: ProviderKind,
   cwd: Schema.String,
+  model: Schema.optional(Schema.String),
 })
 export const SessionReady = Schema.TaggedStruct("SessionReady", {
   threadId: Schema.String,
@@ -87,6 +88,9 @@ export const ProviderError = Schema.TaggedStruct("ProviderError", {
 export const ThreadStopped = Schema.TaggedStruct("ThreadStopped", {
   threadId: Schema.String,
 })
+export const ThreadResumed = Schema.TaggedStruct("ThreadResumed", {
+  threadId: Schema.String,
+})
 
 export const AppEvent = Schema.Union([
   ThreadStarted,
@@ -101,6 +105,7 @@ export const AppEvent = Schema.Union([
   TurnCompleted,
   ProviderError,
   ThreadStopped,
+  ThreadResumed,
 ])
 export type AppEvent = typeof AppEvent.Type
 
@@ -140,6 +145,12 @@ export class ProviderUnavailable extends Schema.TaggedError<ProviderUnavailable>
   { httpApiStatus: 422 },
 ) {}
 
+export class ThreadAlreadyActive extends Schema.TaggedError<ThreadAlreadyActive>()(
+  "ThreadAlreadyActive",
+  { threadId: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
 // ---------------------------------------------------------------------------
 // HTTP API (commands)
 // ---------------------------------------------------------------------------
@@ -177,6 +188,11 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
     params: ThreadParams,
     success: HttpApiSchema.NoContent,
     error: ThreadNotFound,
+  }),
+  HttpApiEndpoint.post("resumeThread", "/threads/:threadId/resume", {
+    params: ThreadParams,
+    success: HttpApiSchema.NoContent,
+    error: [ThreadNotFound, ThreadAlreadyActive, ProviderUnavailable],
   }),
   HttpApiEndpoint.get("health", "/health", {
     success: HttpApiSchema.NoContent,
