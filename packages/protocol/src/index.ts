@@ -407,6 +407,59 @@ export class GitCommandFailed extends Schema.TaggedError<GitCommandFailed>()(
   { httpApiStatus: 500 },
 ) {}
 
+export class TerminalNotFound extends Schema.TaggedError<TerminalNotFound>()(
+  "TerminalNotFound",
+  { terminalId: Schema.String },
+  { httpApiStatus: 404 },
+) {}
+
+export class TerminalCreationFailed extends Schema.TaggedError<TerminalCreationFailed>()(
+  "TerminalCreationFailed",
+  { cwd: Schema.String, message: Schema.String },
+  { httpApiStatus: 500 },
+) {}
+
+// ---------------------------------------------------------------------------
+// Terminal
+// ---------------------------------------------------------------------------
+
+export const TerminalStatus = Schema.Literals(["running", "exited"])
+export type TerminalStatus = typeof TerminalStatus.Type
+
+export const TerminalInfo = Schema.Struct({
+  terminalId: Schema.String,
+  cwd: Schema.String,
+  shell: Schema.String,
+  title: Schema.String,
+  cols: Schema.Int,
+  rows: Schema.Int,
+  status: TerminalStatus,
+  exitCode: Schema.NullOr(Schema.Int),
+  createdAt: Schema.String,
+})
+export type TerminalInfo = typeof TerminalInfo.Type
+
+export const TerminalClientMessage = Schema.Union([
+  Schema.TaggedStruct("Input", { data: Schema.String }),
+  Schema.TaggedStruct("Resize", { cols: Schema.Int, rows: Schema.Int }),
+])
+export type TerminalClientMessage = typeof TerminalClientMessage.Type
+
+export const TerminalServerMessage = Schema.Union([
+  Schema.TaggedStruct("Ready", {
+    terminalId: Schema.String,
+    status: TerminalStatus,
+    exitCode: Schema.NullOr(Schema.Int),
+    cols: Schema.Int,
+    rows: Schema.Int,
+  }),
+  Schema.TaggedStruct("Exited", {
+    exitCode: Schema.NullOr(Schema.Int),
+    signal: Schema.NullOr(Schema.String),
+  }),
+])
+export type TerminalServerMessage = typeof TerminalServerMessage.Type
+
 // ---------------------------------------------------------------------------
 // HTTP API (commands)
 // ---------------------------------------------------------------------------
@@ -523,4 +576,25 @@ export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
   }),
 ) {}
 
-export class Api extends HttpApi.make("ade").add(ThreadsApi, ProjectsApi, SettingsApi, GitApi) {}
+export class TerminalsApi extends HttpApiGroup.make("terminals", { topLevel: true }).add(
+  HttpApiEndpoint.get("listTerminals", "/terminals", {
+    query: { cwd: Schema.optional(Schema.NonEmptyString) },
+    success: Schema.Struct({ terminals: Schema.Array(TerminalInfo) }),
+  }),
+  HttpApiEndpoint.post("createTerminal", "/terminals", {
+    payload: Schema.Struct({
+      cwd: Schema.NonEmptyString,
+      cols: Schema.optional(Schema.Int),
+      rows: Schema.optional(Schema.Int),
+    }),
+    success: TerminalInfo,
+    error: [WorktreeNotFound, TerminalCreationFailed],
+  }),
+  HttpApiEndpoint.delete("closeTerminal", "/terminals/:terminalId", {
+    params: { terminalId: Schema.String },
+    success: HttpApiSchema.NoContent,
+    error: TerminalNotFound,
+  }),
+) {}
+
+export class Api extends HttpApi.make("ade").add(ThreadsApi, ProjectsApi, SettingsApi, GitApi, TerminalsApi) {}
