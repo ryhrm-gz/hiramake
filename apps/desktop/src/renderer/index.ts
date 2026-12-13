@@ -17,7 +17,7 @@ const start = Effect.gen(function*() {
 
   yield* BrowserHost.mount(
     App,
-    { initialCwd: config.defaultCwd },
+    {},
     document.getElementById("root")!,
   ).pipe(Layer.provide(PlatformLive), Layer.launch)
 })

@@ -24,6 +24,10 @@ export const formatApiError = (err: unknown): string => {
         return `Provider unavailable: ${"provider" in err ? String(err.provider) : ""}`
       case "ThreadAlreadyActive":
         return "Thread is already active"
+      case "ProjectNotFound":
+        return `Project not found (${"cwd" in err ? String(err.cwd) : ""})`
+      case "InvalidProjectPath":
+        return `Invalid project folder (${"cwd" in err ? String(err.cwd) : ""})`
     }
   }
   if (err instanceof Error && err.message) return err.message
@@ -44,12 +48,50 @@ export class PickDirectory extends Command.Service<PickDirectory>()("ade/desktop
   )
 }
 
+export class AddProject extends Command.Service<AddProject>()("ade/desktop/AddProject", {
+  args: {
+    cwd: Schema.String,
+  },
+  success: Schema.Struct({ cwd: Schema.String, seq: Schema.Int }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ cwd }) =>
+        client.addProject({ payload: { cwd } }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+export class RemoveProject extends Command.Service<RemoveProject>()("ade/desktop/RemoveProject", {
+  args: {
+    cwd: Schema.String,
+  },
+  success: Schema.Struct({ cwd: Schema.String }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ cwd }) =>
+        client.removeProject({ query: { cwd } }).pipe(
+          Effect.as({ cwd }),
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
 export class StartThread extends Command.Service<StartThread>()("ade/desktop/StartThread", {
   args: {
     provider: ProviderKind,
     cwd: Schema.String,
     model: Schema.NullOr(Schema.String),
     permissionMode: PermissionMode,
+    initialMessage: Schema.NullOr(Schema.String),
   },
   success: Schema.Struct({ threadId: Schema.String }),
   error: CommandError,
@@ -57,13 +99,14 @@ export class StartThread extends Command.Service<StartThread>()("ade/desktop/Sta
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
       const client = yield* AdeClient
-      return ({ provider, cwd, model, permissionMode }) =>
+      return ({ provider, cwd, model, permissionMode, initialMessage }) =>
         client.startThread({
           payload: {
             provider,
             cwd,
             ...(model !== null && model !== "" ? { model } : {}),
             permissionMode,
+            ...(initialMessage !== null && initialMessage !== "" ? { initialMessage } : {}),
           },
         }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),

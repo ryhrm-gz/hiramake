@@ -1,5 +1,14 @@
 import { Schema } from "effect"
-import { PermissionMode, ProviderKind, ProviderPermissionModes, type StoredEvent } from "@ade/protocol"
+import {
+  normalizeCwd,
+  PermissionMode,
+  ProjectAdded,
+  ProjectRemoved,
+  ProviderKind,
+  ProviderPermissionModes,
+  type AppEvent,
+  type StoredEvent,
+} from "@ade/protocol"
 
 export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   id: Schema.String,
@@ -100,14 +109,23 @@ export const ThreadState = Schema.Struct({
 })
 export type ThreadState = typeof ThreadState.Type
 
+export const ProjectState = Schema.Struct({
+  cwd: Schema.String,
+  addedSeq: Schema.Int,
+  addedAt: Schema.String,
+})
+export type ProjectState = typeof ProjectState.Type
+
 export const WorkspaceState = Schema.Struct({
   lastSeq: Schema.Int,
+  projects: Schema.ReadonlyMap(Schema.String, ProjectState),
   threads: Schema.ReadonlyMap(Schema.String, ThreadState),
 })
 export type WorkspaceState = typeof WorkspaceState.Type
 
 export const emptyWorkspace: WorkspaceState = {
   lastSeq: 0,
+  projects: new Map(),
   threads: new Map(),
 }
 
@@ -129,6 +147,39 @@ export const basenameOf = (cwd: string): string => {
 
 export const orderedThreads = (workspace: WorkspaceState): ReadonlyArray<ThreadState> =>
   Array.from(workspace.threads.values()).sort((a, b) => b.createdSeq - a.createdSeq)
+
+export const orderedProjects = (workspace: WorkspaceState): ReadonlyArray<ProjectState> =>
+  Array.from(workspace.projects.values()).sort((a, b) => a.addedSeq - b.addedSeq)
+
+export const threadsForProject = (
+  workspace: WorkspaceState,
+  projectCwd: string,
+): ReadonlyArray<ThreadState> => {
+  const key = normalizeCwd(projectCwd)
+  return orderedThreads(workspace).filter((thread) => normalizeCwd(thread.cwd) === key)
+}
+
+export const orderedVisibleThreads = (workspace: WorkspaceState): ReadonlyArray<ThreadState> =>
+  orderedThreads(workspace).filter((thread) => workspace.projects.has(normalizeCwd(thread.cwd)))
+
+export const threadTitle = (thread: ThreadState): string => {
+  const firstUser = thread.items.find((item) => item._tag === "UserMessage")
+  if (!firstUser || firstUser._tag !== "UserMessage") return "New thread"
+  const compact = firstUser.text.trim().replace(/\s+/g, " ")
+  return compact === "" ? "New thread" : compact
+}
+
+export const projectDisambiguator = (
+  project: ProjectState,
+  allProjects: ReadonlyArray<ProjectState>,
+): string | null => {
+  const name = basenameOf(project.cwd)
+  const hasDuplicate = allProjects.some((other) => other.cwd !== project.cwd && basenameOf(other.cwd) === name)
+  return hasDuplicate ? project.cwd : null
+}
+
+export const projectPendingApprovalCount = (threads: ReadonlyArray<ThreadState>): number =>
+  threads.reduce((total, thread) => total + thread.pendingApprovals.length, 0)
 
 export const providerOptions: ReadonlyArray<{ readonly value: ProviderKind; readonly label: string }> = [
   { value: "claude", label: "Claude" },
@@ -217,7 +268,12 @@ const findLastIndex = <A>(items: ReadonlyArray<A>, pred: (item: A) => boolean): 
   return -1
 }
 
-const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState => {
+type ThreadEvent = Exclude<AppEvent, typeof ProjectAdded.Type | typeof ProjectRemoved.Type>
+
+const applyToThread = (
+  thread: ThreadState,
+  stored: { readonly seq: number; readonly at: string; readonly event: ThreadEvent },
+): ThreadState => {
   const { event, seq, at } = stored
   switch (event._tag) {
     case "ThreadStarted":
@@ -559,11 +615,32 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
   if (stored.seq <= state.lastSeq) return state
 
   const { event, seq, at } = stored
+  if (event._tag === "ProjectAdded") {
+    const cwd = normalizeCwd(event.cwd)
+    if (cwd === "" || state.projects.has(cwd)) {
+      return { ...state, lastSeq: seq }
+    }
+    const projects = new Map(state.projects)
+    projects.set(cwd, { cwd, addedSeq: seq, addedAt: at })
+    return { lastSeq: seq, projects, threads: state.threads }
+  }
+
+  if (event._tag === "ProjectRemoved") {
+    const cwd = normalizeCwd(event.cwd)
+    if (!state.projects.has(cwd)) {
+      return { ...state, lastSeq: seq }
+    }
+    const projects = new Map(state.projects)
+    projects.delete(cwd)
+    return { lastSeq: seq, projects, threads: state.threads }
+  }
+
   if (event._tag === "ThreadStarted") {
+    const cwd = normalizeCwd(event.cwd) || event.cwd
     const nextThread: ThreadState = {
       threadId: event.threadId,
       provider: event.provider,
-      cwd: event.cwd,
+      cwd,
       model: event.model ?? null,
       permissionMode: event.permissionMode ?? "default",
       providerSessionId: null,
@@ -578,7 +655,13 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
     }
     const threads = new Map(state.threads)
     threads.set(event.threadId, nextThread)
-    return { lastSeq: seq, threads }
+    const projectKey = normalizeCwd(cwd)
+    if (projectKey !== "" && !state.projects.has(projectKey)) {
+      const projects = new Map(state.projects)
+      projects.set(projectKey, { cwd: projectKey, addedSeq: seq, addedAt: at })
+      return { lastSeq: seq, projects, threads }
+    }
+    return { lastSeq: seq, projects: state.projects, threads }
   }
 
   const existing = state.threads.get(event.threadId)
@@ -586,8 +669,8 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
     return { ...state, lastSeq: seq }
   }
 
-  const nextThread = applyToThread(existing, stored)
+  const nextThread = applyToThread(existing, { seq, at, event })
   const threads = new Map(state.threads)
   threads.set(event.threadId, nextThread)
-  return { lastSeq: seq, threads }
+  return { lastSeq: seq, projects: state.projects, threads }
 }

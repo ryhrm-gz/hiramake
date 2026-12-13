@@ -44,9 +44,13 @@ app.whenReady().then(() => {
   ipcMain.handle("ade:config", (): AdeConfig => ({ serverUrl, defaultCwd }))
   ipcMain.handle("ade:pick-directory", async (event): Promise<string | null> => {
     const win = BrowserWindow.fromWebContents(event.sender)
+    const options: Electron.OpenDialogOptions = {
+      defaultPath: defaultCwd,
+      properties: ["openDirectory"],
+    }
     const result = win
-      ? await dialog.showOpenDialog(win, { properties: ["openDirectory"] })
-      : await dialog.showOpenDialog({ properties: ["openDirectory"] })
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options)
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
 
