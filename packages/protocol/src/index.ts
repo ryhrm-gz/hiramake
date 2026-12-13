@@ -17,6 +17,16 @@ export type ProviderKind = typeof ProviderKind.Type
 export const Decision = Schema.Literals(["allow", "deny"])
 export type Decision = typeof Decision.Type
 
+export const PermissionMode = Schema.Literals([
+  "default",
+  "acceptEdits",
+  "bypassPermissions",
+  "plan",
+  "dontAsk",
+  "auto",
+])
+export type PermissionMode = typeof PermissionMode.Type
+
 // ---------------------------------------------------------------------------
 // Normalized events (provider-independent)
 // ---------------------------------------------------------------------------
@@ -26,26 +36,42 @@ export const ThreadStarted = Schema.TaggedStruct("ThreadStarted", {
   provider: ProviderKind,
   cwd: Schema.String,
   model: Schema.optional(Schema.String),
+  permissionMode: Schema.optional(PermissionMode),
 })
 export const SessionReady = Schema.TaggedStruct("SessionReady", {
   threadId: Schema.String,
   model: Schema.String,
   providerSessionId: Schema.String,
+  permissionMode: Schema.optional(PermissionMode),
 })
 export const TurnStarted = Schema.TaggedStruct("TurnStarted", {
   threadId: Schema.String,
   turnId: Schema.String,
   text: Schema.String,
 })
+export const ThinkingDelta = Schema.TaggedStruct("ThinkingDelta", {
+  threadId: Schema.String,
+  turnId: Schema.String,
+  text: Schema.String,
+  parentToolUseId: Schema.optional(Schema.String),
+})
+export const ThinkingCompleted = Schema.TaggedStruct("ThinkingCompleted", {
+  threadId: Schema.String,
+  turnId: Schema.String,
+  text: Schema.String,
+  parentToolUseId: Schema.optional(Schema.String),
+})
 export const MessageDelta = Schema.TaggedStruct("MessageDelta", {
   threadId: Schema.String,
   turnId: Schema.String,
   text: Schema.String,
+  parentToolUseId: Schema.optional(Schema.String),
 })
 export const MessageCompleted = Schema.TaggedStruct("MessageCompleted", {
   threadId: Schema.String,
   turnId: Schema.String,
   text: Schema.String,
+  parentToolUseId: Schema.optional(Schema.String),
 })
 export const ToolStarted = Schema.TaggedStruct("ToolStarted", {
   threadId: Schema.String,
@@ -53,6 +79,7 @@ export const ToolStarted = Schema.TaggedStruct("ToolStarted", {
   toolUseId: Schema.String,
   name: Schema.String,
   input: Schema.Unknown,
+  parentToolUseId: Schema.optional(Schema.String),
 })
 export const ToolCompleted = Schema.TaggedStruct("ToolCompleted", {
   threadId: Schema.String,
@@ -60,6 +87,7 @@ export const ToolCompleted = Schema.TaggedStruct("ToolCompleted", {
   toolUseId: Schema.String,
   isError: Schema.Boolean,
   output: Schema.String,
+  parentToolUseId: Schema.optional(Schema.String),
 })
 export const ApprovalRequested = Schema.TaggedStruct("ApprovalRequested", {
   threadId: Schema.String,
@@ -91,11 +119,17 @@ export const ThreadStopped = Schema.TaggedStruct("ThreadStopped", {
 export const ThreadResumed = Schema.TaggedStruct("ThreadResumed", {
   threadId: Schema.String,
 })
+export const PermissionModeChanged = Schema.TaggedStruct("PermissionModeChanged", {
+  threadId: Schema.String,
+  permissionMode: PermissionMode,
+})
 
 export const AppEvent = Schema.Union([
   ThreadStarted,
   SessionReady,
   TurnStarted,
+  ThinkingDelta,
+  ThinkingCompleted,
   MessageDelta,
   MessageCompleted,
   ToolStarted,
@@ -106,6 +140,7 @@ export const AppEvent = Schema.Union([
   ProviderError,
   ThreadStopped,
   ThreadResumed,
+  PermissionModeChanged,
 ])
 export type AppEvent = typeof AppEvent.Type
 
@@ -163,6 +198,7 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
       provider: ProviderKind,
       cwd: Schema.NonEmptyString,
       model: Schema.optional(Schema.String),
+      permissionMode: Schema.optional(PermissionMode),
     }),
     success: Schema.Struct({ threadId: Schema.String }),
     error: ProviderUnavailable,
@@ -193,6 +229,12 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
     params: ThreadParams,
     success: HttpApiSchema.NoContent,
     error: [ThreadNotFound, ThreadAlreadyActive, ProviderUnavailable],
+  }),
+  HttpApiEndpoint.post("setPermissionMode", "/threads/:threadId/permission-mode", {
+    params: ThreadParams,
+    payload: Schema.Struct({ permissionMode: PermissionMode }),
+    success: HttpApiSchema.NoContent,
+    error: ThreadNotFound,
   }),
   HttpApiEndpoint.get("health", "/health", {
     success: HttpApiSchema.NoContent,
