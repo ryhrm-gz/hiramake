@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test"
 import { Effect, type Scope } from "effect"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { Case, TestHost } from "effect/ui/testing"
-import { colors } from "../src/renderer/tokens.stylex"
 import {
   composite,
   contrast,
@@ -11,15 +10,15 @@ import {
   isGround,
   isInk,
   parseColor,
+  parseColorTokens,
   type Token,
-  tokenRefs,
 } from "../src/workbench/palette"
 import { PalettePage } from "../src/workbench/PalettePage"
 import { hrefFor, isPalettePage } from "../src/workbench/registry"
 
 const token = (name: string, value: string): Token => ({
   name,
-  ref: `var(--${name})`,
+  ref: `var(${name})`,
   value,
   rgba: parseColor(value),
 })
@@ -65,33 +64,51 @@ describe("contrast", () => {
 
 test("groups tokens by role and keeps unknown names", () => {
   const groups = groupTokens([
-    token("bgApp", "#000"),
-    token("textPrimary", "#fff"),
-    token("bgSurface", "#111"),
-    token("brandPink", "#f0f"),
+    token("--color-bg-app", "#000"),
+    token("--color-text-primary", "#fff"),
+    token("--color-bg-surface", "#111"),
+    token("--color-brand-pink", "#f0f"),
   ])
   expect(groups.map((g) => [g.title, g.tokens.map((t) => t.name)])).toEqual([
-    ["Surfaces", ["bgApp", "bgSurface"]],
-    ["Text", ["textPrimary"]],
-    ["Other", ["brandPink"]],
+    ["Surfaces", ["--color-bg-app", "--color-bg-surface"]],
+    ["Text", ["--color-text-primary"]],
+    ["Other", ["--color-brand-pink"]],
   ])
 })
 
 test("picks opaque backgrounds and text colors for the contrast table", () => {
-  expect(isGround(token("bgApp", "#000"))).toBe(true)
-  expect(isGround(token("bgTint", "rgba(0, 0, 0, 0.5)"))).toBe(false)
-  expect(["textMuted", "dangerText", "link", "accent", "dangerBg"].filter((n) => isInk(token(n, "#fff")))).toEqual([
-    "textMuted",
-    "dangerText",
-    "link",
-    "accent",
+  expect(isGround(token("--color-bg-app", "#000"))).toBe(true)
+  expect(isGround(token("--color-bg-tint", "rgba(0, 0, 0, 0.5)"))).toBe(false)
+  expect(
+    [
+      "--color-text-muted",
+      "--color-danger-text",
+      "--color-link",
+      "--color-accent",
+      "--color-danger-bg",
+    ].filter((n) => isInk(token(n, "#fff"))),
+  ).toEqual([
+    "--color-text-muted",
+    "--color-danger-text",
+    "--color-link",
+    "--color-accent",
   ])
 })
 
-test("reads every color token from the defineVars object", () => {
-  const refs = tokenRefs(colors as unknown as Readonly<Record<string, unknown>>)
-  expect(refs.map((r) => r.name)).toEqual(expect.arrayContaining(["bgApp", "textPrimary", "accent", "diffAddBg"]))
-  for (const r of refs) expect(r.ref).toStartWith(`var(${r.property}`)
+test("reads every color token from tokens.css", async () => {
+  const css = await Bun.file(new URL("../src/renderer/tokens.css", import.meta.url)).text()
+  const tokens = parseColorTokens(css)
+  expect(tokens.map((t) => t.name)).toEqual(expect.arrayContaining([
+    "--color-bg-app",
+    "--color-text-primary",
+    "--color-accent",
+    "--color-diff-add-bg",
+  ]))
+  for (const t of tokens) {
+    expect(t.ref).toBe(`var(${t.property})`)
+    expect(t.value.length).toBeGreaterThan(0)
+    expect(parseColor(t.value)).not.toBeNull()
+  }
 })
 
 test("links to the palette page", () => {
@@ -103,12 +120,12 @@ test("links to the palette page", () => {
 
 test("the palette page mounts with every token", async () => {
   const tokens = [
-    token("bgApp", "rgb(16, 15, 15)"),
-    token("bgSurface", "rgb(28, 27, 26)"),
-    token("textPrimary", "rgb(206, 205, 195)"),
-    token("runningBg", "rgba(76, 130, 251, 0.16)"),
-    token("runningText", "#8cb4ff"),
-    { ...token("accent", "oklch(0.7 0.1 200)"), rgba: null },
+    token("--color-bg-app", "rgb(16, 15, 15)"),
+    token("--color-bg-surface", "rgb(28, 27, 26)"),
+    token("--color-text-primary", "rgb(206, 205, 195)"),
+    token("--color-running-bg", "rgba(76, 130, 251, 0.16)"),
+    token("--color-running-text", "#8cb4ff"),
+    { ...token("--color-accent", "oklch(0.7 0.1 200)"), rgba: null },
   ]
   const cases = Case.make(PalettePage, { tokens: { props: { tokens } } })
   const mount = HtmlPlay.fromCase(cases.tokens) as Effect.Effect<unknown, unknown, Scope.Scope | TestHost.TestHost>

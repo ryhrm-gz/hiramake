@@ -1,5 +1,3 @@
-import { Predicate } from "effect"
-
 /**
  * Pure helpers for the workbench's palette page: reading color tokens,
  * grouping them, and WCAG contrast between them.
@@ -14,10 +12,11 @@ export interface Rgba {
 }
 
 export interface Token {
+  /** CSS custom property name (for example `--color-bg-app`). */
   readonly name: string
-  /** `var(--x…)`, as `stylex.defineVars` hands it out: use it to paint with the live value. */
+  /** `var(--color-…)`: use it to paint with the live value. */
   readonly ref: string
-  /** The value as `tokens.stylex.ts` writes it. */
+  /** The value from `:root` in `tokens.css` (or live computed style). */
   readonly value: string
   /** The value as the browser resolved it; null when it could not be read as sRGB. */
   readonly rgba: Rgba | null
@@ -103,17 +102,19 @@ export interface TokenGroup {
   readonly tokens: ReadonlyArray<Token>
 }
 
+const bare = (name: string) => name.replace(/^--color-/, "")
+
 const GROUPS: ReadonlyArray<readonly [title: string, test: (name: string) => boolean]> = [
-  ["Surfaces", (n) => n.startsWith("bg")],
-  ["Borders", (n) => n.startsWith("border")],
-  ["Text", (n) => n.startsWith("text")],
-  ["Accent & links", (n) => /^(accent|link|white)/.test(n)],
-  ["Running", (n) => n.startsWith("running")],
-  ["Success", (n) => n.startsWith("success")],
-  ["Warning", (n) => n.startsWith("warning")],
-  ["Danger", (n) => n.startsWith("danger")],
-  ["Subagent & thinking", (n) => /^(subagent|thinking)/.test(n)],
-  ["Diff", (n) => n.startsWith("diff")],
+  ["Surfaces", (n) => bare(n).startsWith("bg-")],
+  ["Borders", (n) => bare(n).startsWith("border")],
+  ["Text", (n) => bare(n).startsWith("text-")],
+  ["Accent & links", (n) => /^(accent|link|white)/.test(bare(n))],
+  ["Running", (n) => bare(n).startsWith("running-")],
+  ["Success", (n) => bare(n).startsWith("success")],
+  ["Warning", (n) => bare(n).startsWith("warning")],
+  ["Danger", (n) => bare(n).startsWith("danger")],
+  ["Subagent & thinking", (n) => /^(subagent|thinking)-/.test(bare(n))],
+  ["Diff", (n) => bare(n).startsWith("diff-")],
 ]
 
 /** Tokens by role, in the order they are written; a name no group claims lands in "Other". */
@@ -131,44 +132,89 @@ export const groupTokens = (tokens: ReadonlyArray<Token>): ReadonlyArray<TokenGr
 }
 
 /** Opaque backgrounds that text sits on directly. */
-export const isGround = (token: Token): boolean => token.name.startsWith("bg") && token.rgba?.a === 1
+export const isGround = (token: Token): boolean => bare(token.name).startsWith("bg-") && token.rgba?.a === 1
 
 /** Colors used for text or icons: the rows of the contrast table. */
-export const isInk = (token: Token): boolean =>
-  token.name.startsWith("text") || /^(accent|link|success|warning|danger)$/.test(token.name) ||
-  /^(link\w+|\w+Text)$/.test(token.name)
+export const isInk = (token: Token): boolean => {
+  const name = bare(token.name)
+  return name.startsWith("text-") || /^(accent|link|success|warning|danger)$/.test(name) ||
+    /^(link-|.*-text$)/.test(name)
+}
 
 /**
  * Foreground/background pairs the UI paints together (badges, buttons, diff
  * lines), by token name. A pair naming a token that is gone is skipped.
  */
 export const PAIRS: ReadonlyArray<{ readonly label: string; readonly fg: string; readonly bg: string }> = [
-  { label: "primary button", fg: "white", bg: "accent" },
-  { label: "button", fg: "textPrimary", bg: "bgElevated" },
-  { label: "running badge", fg: "runningText", bg: "runningBg" },
-  { label: "success badge", fg: "successText", bg: "successBgSoft" },
-  { label: "allow button", fg: "successText", bg: "successBgStrong" },
-  { label: "warning badge", fg: "warningText", bg: "warningBgStrong" },
-  { label: "warning notice", fg: "warningText", bg: "warningBg" },
-  { label: "error badge", fg: "dangerText", bg: "dangerBgStrong" },
-  { label: "deny button", fg: "dangerText", bg: "dangerBgSoft" },
-  { label: "subagent badge", fg: "subagentText", bg: "subagentBg" },
-  { label: "diff added", fg: "diffAddText", bg: "diffAddBg" },
-  { label: "diff deleted", fg: "diffDelText", bg: "diffDelBg" },
-  { label: "diff hunk", fg: "diffHunkText", bg: "diffHunkBg" },
+  { label: "primary button", fg: "--color-white", bg: "--color-accent" },
+  { label: "button", fg: "--color-text-primary", bg: "--color-bg-elevated" },
+  { label: "running badge", fg: "--color-running-text", bg: "--color-running-bg" },
+  { label: "success badge", fg: "--color-success-text", bg: "--color-success-bg-soft" },
+  { label: "allow button", fg: "--color-success-text", bg: "--color-success-bg-strong" },
+  { label: "warning badge", fg: "--color-warning-text", bg: "--color-warning-bg-strong" },
+  { label: "warning notice", fg: "--color-warning-text", bg: "--color-warning-bg" },
+  { label: "error badge", fg: "--color-danger-text", bg: "--color-danger-bg-strong" },
+  { label: "deny button", fg: "--color-danger-text", bg: "--color-danger-bg-soft" },
+  { label: "subagent badge", fg: "--color-subagent-text", bg: "--color-subagent-bg" },
+  { label: "diff added", fg: "--color-diff-add-text", bg: "--color-diff-add-bg" },
+  { label: "diff deleted", fg: "--color-diff-del-text", bg: "--color-diff-del-bg" },
+  { label: "diff hunk", fg: "--color-diff-hunk-text", bg: "--color-diff-hunk-bg" },
 ]
 
-/**
- * The color tokens of a `stylex.defineVars` object: every entry whose value is
- * a `var(--…)` reference, with the custom property it names.
- */
-export const tokenRefs = (vars: Readonly<Record<string, unknown>>): ReadonlyArray<{
+export interface ParsedColorToken {
   readonly name: string
   readonly ref: string
   readonly property: string
-}> =>
-  Object.entries(vars).flatMap(([name, ref]) => {
-    if (!Predicate.isString(ref)) return []
-    const match = /^var\((--[\w-]+)/.exec(ref)
-    return match === null ? [] : [{ name, ref, property: match[1]! }]
-  })
+  readonly value: string
+}
+
+/** Extracts `--color-*` declarations from CSS source in declaration order. */
+export const parseColorTokens = (css: string): ReadonlyArray<ParsedColorToken> => {
+  const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "")
+  const byProperty = new Map<string, ParsedColorToken>()
+  const re = /(--color-[\w-]+)\s*:\s*([^;{}]+)/g
+  for (let match = re.exec(stripped); match !== null; match = re.exec(stripped)) {
+    const property = match[1]!
+    const value = match[2]!.trim()
+    byProperty.set(property, { name: property, ref: `var(${property})`, property, value })
+  }
+  return [...byProperty.values()]
+}
+
+const collectFromRules = (rules: CSSRuleList, seen: Set<string>, out: Array<string>): void => {
+  for (let i = 0; i < rules.length; i++) {
+    const rule = rules[i]!
+    if ("cssRules" in rule && rule.cssRules) {
+      collectFromRules(rule.cssRules as CSSRuleList, seen, out)
+      continue
+    }
+    if ("style" in rule && "selectorText" in rule) {
+      const styleRule = rule as CSSStyleRule
+      if (!/(?:^|,)\s*:root\s*(?:,|$)/.test(styleRule.selectorText)) continue
+      for (let j = 0; j < styleRule.style.length; j++) {
+        const prop = styleRule.style.item(j)
+        if (prop.startsWith("--color-") && !seen.has(prop)) {
+          seen.add(prop)
+          out.push(prop)
+        }
+      }
+    }
+  }
+}
+
+/** Walks loaded stylesheets (including `@layer` blocks) for `:root` `--color-*` custom properties. */
+export const collectColorProperties = (sheets: ArrayLike<CSSStyleSheet>): ReadonlyArray<string> => {
+  const seen = new Set<string>()
+  const out: Array<string> = []
+  for (let i = 0; i < sheets.length; i++) {
+    const sheet = sheets[i]!
+    let rules: CSSRuleList
+    try {
+      rules = sheet.cssRules
+    } catch {
+      continue
+    }
+    collectFromRules(rules, seen, out)
+  }
+  return out
+}

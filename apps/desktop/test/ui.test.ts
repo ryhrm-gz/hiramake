@@ -1358,7 +1358,7 @@ test("ThreadPanel renders Antigravity role label, placeholder, model, and effort
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("ThreadPanel renders Markdown tables, lists, and blockquotes with StyleX classes", () => {
+test("ThreadPanel renders Markdown tables, lists, and blockquotes with CSS classes", () => {
   const thread = makeThread({
     items: [
       {
@@ -1593,7 +1593,7 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, parsed diffs, binary/
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
     s.resolve(RefreshWorktreeGit, Component.noop)
 
-    // Dirty state: auto-selects first staged file and shows truncated diff with StyleX classes
+    // Dirty state: auto-selects first staged file and shows truncated diff with CSS classes
     s.loaded("status", dirty)
       .keepPending("diff")
       .expect(Locator.text("Loading diff…")).toExist()

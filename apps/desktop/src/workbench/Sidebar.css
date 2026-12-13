@@ -1,0 +1,131 @@
+@layer components {
+  .wb-sidebar {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--color-bg-sidebar);
+    border-right: 1px solid var(--color-border);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    color: var(--color-text-secondary);
+  }
+
+  .wb-sidebar-header {
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .wb-sidebar-title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-primary);
+  }
+
+  .wb-sidebar-filter {
+    width: 100%;
+    padding-block: 6px;
+    padding-inline: 8px;
+    border-radius: 6px;
+    border: 1px solid var(--color-border);
+    outline: none;
+    background-color: var(--color-bg-input);
+    color: var(--color-text-primary);
+    font-size: 13px;
+  }
+
+  .wb-sidebar-filter:focus {
+    border-color: var(--color-border-focus);
+  }
+
+  .wb-sidebar-widths {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .wb-sidebar-width-link {
+    padding-block: 2px;
+    padding-inline: 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    text-decoration: none;
+    color: var(--color-text-muted);
+    background-color: var(--color-bg-surface);
+  }
+
+  .wb-sidebar-width-link:hover {
+    color: var(--color-text-primary);
+  }
+
+  .wb-sidebar-width-link-active,
+  .wb-sidebar-width-link-active:hover {
+    color: var(--color-white);
+    background-color: var(--color-accent);
+  }
+
+  .wb-sidebar-nav {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-block: 8px;
+  }
+
+  .wb-sidebar-group {
+    margin-bottom: 8px;
+  }
+
+  .wb-sidebar-group-link {
+    display: block;
+    padding-block: 4px;
+    padding-inline: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--color-text-primary);
+    background-color: transparent;
+  }
+
+  .wb-sidebar-group-link:hover {
+    background-color: var(--color-bg-elevated);
+  }
+
+  .wb-sidebar-case-link {
+    display: block;
+    padding-block: 3px;
+    padding-inline-start: 24px;
+    padding-inline-end: 12px;
+    text-decoration: none;
+    color: var(--color-text-secondary);
+    background-color: transparent;
+  }
+
+  .wb-sidebar-case-link:hover {
+    color: var(--color-text-primary);
+    background-color: var(--color-bg-elevated);
+  }
+
+  .wb-sidebar-active,
+  .wb-sidebar-active:hover {
+    color: var(--color-white);
+    background-color: var(--color-running-bg);
+    box-shadow: inset 2px 0 0 var(--color-accent);
+  }
+
+  .wb-sidebar-empty {
+    padding-inline: 12px;
+    color: var(--color-text-muted);
+  }
+
+  .wb-sidebar-footer {
+    padding: 12px;
+    font-size: 11px;
+    color: var(--color-text-muted);
+    border-top: 1px solid var(--color-border);
+  }
+}
