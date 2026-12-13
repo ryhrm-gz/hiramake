@@ -16,6 +16,8 @@ export interface ExternalActionResult {
 }
 
 export interface AdeBridge {
+  /** `process.platform` of the app, so the renderer can leave room for the window controls. */
+  readonly platform: string
   getConfig(): Promise<AdeConfig>
   pickDirectory(): Promise<string | null>
   /** A native warning dialog; resolves true when the user picks `confirmLabel`. */

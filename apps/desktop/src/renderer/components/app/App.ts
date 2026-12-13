@@ -807,7 +807,7 @@ export const AppNoDeps = Html.component({
       }
 
       return [
-        h.div.key(`tabbar:${entry.path}`).class("app-tab-bar").children(
+        h.div.key(`tabbar:${entry.path}`).class("app-titlebar", "app-tab-bar").children(
           h.div.attr("role", "tablist").attr("aria-label", `Tabs in ${worktreeLabel(entry)}`).class("app-tab-list").children(
             worktreeTabs.items.map((tab) => {
               const key = tabKey(tab)
@@ -968,7 +968,7 @@ export const AppNoDeps = Html.component({
 
     return h.div.class("app-shell").children(
       h.aside.class("app-sidebar").children(
-        h.header.class("app-sidebar-header").children(
+        h.header.class("app-titlebar", "app-sidebar-header").children(
           h.h1.class("app-brand").children("ade"),
           h.span
             .attr("role", "status")
@@ -1122,6 +1122,7 @@ export const AppNoDeps = Html.component({
         ),
       ),
       h.main.class("app-main-pane").children(
+        resolvedMain._tag !== "Worktree" && h.div.key("titlebar").class("app-titlebar"),
         AsyncResult.match(workspaceResult, {
           onInitial: () =>
             renderEmptyState(

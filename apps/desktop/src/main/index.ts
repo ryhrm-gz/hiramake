@@ -5,6 +5,9 @@ import type { AdeConfig, ConfirmOptions } from "../preload/api"
 import { openInEditor, openInTerminal } from "./externalApps"
 
 const SCHEME = "ryhrm-gz-ade"
+/** Height of the renderer's title bar row; keep in step with `--app-titlebar-height` in App.css; the overlay colors
+ * match `--color-bg-sidebar` and `--color-text-secondary` in tokens.css. */
+const TITLEBAR_HEIGHT = 40
 const serverUrl = process.env.ADE_SERVER_URL ?? "http://127.0.0.1:4100"
 
 // In production the renderer is served from ryhrm-gz-ade://app/ (a real origin, unlike file://).
@@ -16,6 +19,11 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1200,
     height: 800,
+    // The renderer draws its own title bar: the sidebar header and the tab bar share the top row.
+    titleBarStyle: "hidden",
+    ...(process.platform === "darwin"
+      ? { trafficLightPosition: { x: 14, y: 13 } }
+      : { titleBarOverlay: { color: "#151820", symbolColor: "#a1abbf", height: TITLEBAR_HEIGHT } }),
     webPreferences: {
       preload: join(app.getAppPath(), "dist/preload/index.cjs"),
       contextIsolation: true,

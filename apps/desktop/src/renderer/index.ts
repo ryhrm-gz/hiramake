@@ -9,6 +9,9 @@ import { App } from "./components/app/App"
 import { DesktopBridge } from "./services/DesktopBridge"
 
 const start = Effect.gen(function*() {
+  if (typeof window !== "undefined" && window.ade) {
+    document.documentElement.dataset.platform = window.ade.platform
+  }
   const config = typeof window !== "undefined" && window.ade
     ? yield* Effect.promise(() => window.ade.getConfig())
     : { serverUrl: "http://127.0.0.1:4100", defaultCwd: "/" }

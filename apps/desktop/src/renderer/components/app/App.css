@@ -1,4 +1,30 @@
 @layer components {
+  /* The window has no OS title bar: the sidebar header and the main pane's top row (the tab bar,
+     or an empty strip) form one title bar row that drags the window. The insets leave room for the
+     macOS traffic lights (left) and the Windows/Linux window controls overlay (right). */
+  .app-shell {
+    --app-titlebar-height: 40px;
+    --app-titlebar-inset-start: 0px;
+    --app-titlebar-inset-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+  }
+
+  [data-platform="darwin"] .app-shell {
+    --app-titlebar-inset-start: 76px;
+  }
+
+  .app-titlebar {
+    flex-shrink: 0;
+    height: var(--app-titlebar-height);
+    background-color: var(--color-bg-sidebar);
+    border-bottom: 1px solid var(--color-border);
+    -webkit-app-region: drag;
+    user-select: none;
+  }
+
+  .app-titlebar :is(button, input, select, a, [role="tab"], [role="menu"]) {
+    -webkit-app-region: no-drag;
+  }
+
   .app-shell {
     display: flex;
     height: 100%;
@@ -24,9 +50,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-block: 14px;
-    padding-inline: 16px;
-    border-bottom: 1px solid var(--color-border);
+    padding-left: max(16px, var(--app-titlebar-inset-start));
+    padding-right: 16px;
   }
 
   .app-brand {
@@ -356,13 +381,11 @@
 
   .app-tab-bar {
     position: relative;
-    flex-shrink: 0;
     display: flex;
     align-items: stretch;
     gap: 2px;
-    padding-inline: 8px;
-    background-color: var(--color-bg-sidebar);
-    border-bottom: 1px solid var(--color-border);
+    padding-left: 8px;
+    padding-right: calc(8px + var(--app-titlebar-inset-end));
   }
 
   .app-tab-list {
@@ -389,10 +412,11 @@
 
   .app-tab-btn {
     min-width: 0;
+    align-self: stretch;
     display: flex;
     align-items: center;
     gap: 6px;
-    padding-block: 9px;
+    padding-block: 0;
     padding-left: 10px;
     padding-right: 2px;
     background-color: transparent;
