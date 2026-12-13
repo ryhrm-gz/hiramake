@@ -88,7 +88,7 @@ export const PendingApproval = Schema.Struct({
 })
 export type PendingApproval = typeof PendingApproval.Type
 
-export const ThreadStatus = Schema.Literals(["idle", "running", "stopped"])
+export const ThreadStatus = Schema.Literals(["idle", "running"])
 export type ThreadStatus = typeof ThreadStatus.Type
 
 export const ThreadState = Schema.Struct({
@@ -557,7 +557,7 @@ const applyToThread = (
     case "TurnCompleted":
       return {
         ...thread,
-        status: thread.status === "stopped" ? "stopped" : "idle",
+        status: "idle",
         activeTurnId: null,
         updatedAt: at,
         lastSeq: seq,
@@ -586,10 +586,11 @@ const applyToThread = (
           { _tag: "ErrorNotice", id: `seq-${seq}`, message: event.message, at },
         ],
       }
+    // The server stops and resumes agent sessions on its own; the thread stays usable either way.
     case "ThreadStopped":
       return {
         ...thread,
-        status: "stopped",
+        status: "idle",
         activeTurnId: null,
         updatedAt: at,
         lastSeq: seq,

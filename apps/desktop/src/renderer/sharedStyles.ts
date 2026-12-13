@@ -115,10 +115,6 @@ export const sharedStyles = stylex.create({
     backgroundColor: colors.dangerBgStrong,
     color: colors.dangerText,
   },
-  badgeStopped: {
-    backgroundColor: colors.stoppedBg,
-    color: colors.textSecondary,
-  },
   badgeApproval: {
     backgroundColor: colors.warningBgStrong,
     color: colors.warningText,
@@ -157,7 +153,6 @@ const badgeTones = {
   completed: sharedStyles.badgeCompleted,
   idle: sharedStyles.badgeIdle,
   error: sharedStyles.badgeError,
-  stopped: sharedStyles.badgeStopped,
 } as const
 
 export const badgeToneStyle = (status: keyof typeof badgeTones) => badgeTones[status]

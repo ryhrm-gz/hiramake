@@ -39,7 +39,6 @@ export const colors = stylex.defineVars({
   dangerBorder: "rgba(248, 81, 73, 0.35)",
   dangerBorderStrong: "rgba(248, 81, 73, 0.4)",
   dangerText: "#ffa8a8",
-  stoppedBg: "rgba(111, 120, 140, 0.2)",
   subagentBg: "rgba(163, 113, 247, 0.16)",
   subagentBorder: "rgba(163, 113, 247, 0.55)",
   subagentText: "#d2b4ff",

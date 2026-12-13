@@ -4,14 +4,7 @@ import { Command, Component, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { Decision, PermissionMode, type ProviderKind } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
-import {
-  InterruptThread,
-  RespondToApproval,
-  ResumeThread,
-  SendTurn,
-  SetPermissionMode,
-  StopThread,
-} from "./Commands"
+import { InterruptThread, RespondToApproval, SendTurn, SetPermissionMode } from "./Commands"
 import { renderMarkdown } from "./MarkdownView"
 import { badgeToneStyle, sharedStyles } from "./sharedStyles"
 import { colors, fonts } from "./tokens.stylex"
@@ -328,12 +321,6 @@ export const ThreadPanelMessage = UiSchema.TaggedEnum({
   ClickedApproval: { requestId: Schema.String, decision: Decision },
   SucceededApproval: { requestId: Schema.String },
   FailedApproval: { requestId: Schema.String, message: Schema.String },
-  ClickedStopThread: {},
-  SucceededStopThread: {},
-  FailedStopThread: { message: Schema.String },
-  ClickedResumeThread: {},
-  SucceededResumeThread: {},
-  FailedResumeThread: { message: Schema.String },
   ChangedPermissionMode: { permissionMode: PermissionMode },
   SucceededSetPermissionMode: {},
   FailedSetPermissionMode: { message: Schema.String },
@@ -538,34 +525,8 @@ export const ThreadPanelNoDeps = Html.component({
         error: message,
         resolvingApprovals: (prev) => prev.filter((id) => id !== requestId),
       }),
-    ClickedStopThread: ($) => {
-      if ($.props.thread.status === "stopped" || !$.props.connected) return $.model
-      return $.evolve({ error: null }).run(
-        StopThread.make({ threadId: $.props.thread.threadId }).pipe(
-          Command.match({
-            onSuccess: () => ThreadPanelMessage.SucceededStopThread(),
-            onFailure: (err) => ThreadPanelMessage.FailedStopThread({ message: err.message }),
-          }),
-        ),
-      )
-    },
-    SucceededStopThread: ($) => $.model,
-    FailedStopThread: ($, { message }) => $.evolve({ error: message }),
-    ClickedResumeThread: ($) => {
-      if ($.props.thread.status !== "stopped" || !$.props.connected) return $.model
-      return $.evolve({ error: null }).run(
-        ResumeThread.make({ threadId: $.props.thread.threadId }).pipe(
-          Command.match({
-            onSuccess: () => ThreadPanelMessage.SucceededResumeThread(),
-            onFailure: (err) => ThreadPanelMessage.FailedResumeThread({ message: err.message }),
-          }),
-        ),
-      )
-    },
-    SucceededResumeThread: ($) => $.model,
-    FailedResumeThread: ($, { message }) => $.evolve({ error: message }),
     ChangedPermissionMode: ($, { permissionMode }) => {
-      if ($.props.thread.status === "stopped" || !$.props.connected) return $.model
+      if (!$.props.connected) return $.model
       return $.evolve({ error: null }).run(
         SetPermissionMode.make({
           threadId: $.props.thread.threadId,
@@ -588,8 +549,6 @@ export const ThreadPanelNoDeps = Html.component({
     const { thread, connected } = h.props
     const sending = h.isRunning(SendTurn)
     const interrupting = h.isRunning(InterruptThread)
-    const stopping = h.isRunning(StopThread)
-    const resuming = h.isRunning(ResumeThread)
     const changingMode = h.isRunning(SetPermissionMode)
     const canSend = connected && thread.status === "idle" && model.draft.trim() !== "" && !sending
 
@@ -610,7 +569,7 @@ export const ThreadPanelNoDeps = Html.component({
             .attr("aria-label", "Permission mode")
             .attrs(stylex.attrs(sharedStyles.select, styles.threadModeSelect))
             .value(thread.permissionMode)
-            .disabled(!connected || thread.status === "stopped" || changingMode)
+            .disabled(!connected || changingMode)
             .on("change", ({ value }) =>
               ThreadPanelMessage.ChangedPermissionMode({ permissionMode: parsePermissionMode(value) })
             )
@@ -620,19 +579,6 @@ export const ThreadPanelNoDeps = Html.component({
               ),
             ),
           h.span.attrs(stylex.attrs(sharedStyles.badge, badgeToneStyle(thread.status))).children(thread.status),
-          thread.status === "stopped"
-            ? h.button
-              .attr("type", "button")
-              .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnPrimary))
-              .disabled(!connected || resuming)
-              .on("click", ThreadPanelMessage.ClickedResumeThread())
-              .children(resuming ? "Resuming…" : "Resume Thread")
-            : h.button
-              .attr("type", "button")
-              .attrs(stylex.attrs(sharedStyles.btn, sharedStyles.btnDangerGhost))
-              .disabled(!connected || stopping)
-              .on("click", ThreadPanelMessage.ClickedStopThread())
-              .children(stopping ? "Stopping…" : "Stop Thread"),
         ),
       ),
       h.div.attrs(stylex.attrs(styles.timeline)).children(
@@ -709,15 +655,13 @@ export const ThreadPanelNoDeps = Html.component({
           .attrs({
             "aria-label": "Message",
             rows: "3",
-            placeholder: thread.status === "stopped"
-              ? "Thread stopped — click Resume Thread to continue"
-              : thread.status === "running"
+            placeholder: thread.status === "running"
               ? "Waiting for current turn to finish…"
               : `Ask ${providerLabel(thread.provider)} to inspect, edit, or run commands… (Enter to send, Shift+Enter for newline)`,
           })
           .attrs(stylex.attrs(sharedStyles.input, styles.composerInput))
           .value(model.draft)
-          .disabled(thread.status === "stopped" || sending)
+          .disabled(sending)
           .on("input", ({ value }) => ThreadPanelMessage.UpdatedDraft({ value }))
           .on(
             "keydown",
@@ -750,8 +694,6 @@ export const ThreadPanel = ThreadPanelNoDeps.pipe(
       SendTurn.layer,
       InterruptThread.layer,
       RespondToApproval.layer,
-      StopThread.layer,
-      ResumeThread.layer,
       SetPermissionMode.layer,
     ).pipe(Layer.provide(AdeClient.layer)),
   ),

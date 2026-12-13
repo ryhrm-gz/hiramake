@@ -185,44 +185,6 @@ export class RespondToApproval extends Command.Service<RespondToApproval>()("ade
   )
 }
 
-export class StopThread extends Command.Service<StopThread>()("ade/desktop/StopThread", {
-  args: {
-    threadId: Schema.String,
-  },
-  success: Schema.Struct({ threadId: Schema.String }),
-  error: CommandError,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function*() {
-      const client = yield* AdeClient
-      return ({ threadId }) =>
-        client.stopThread({ params: { threadId } }).pipe(
-          Effect.as({ threadId }),
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        )
-    }),
-  )
-}
-
-export class ResumeThread extends Command.Service<ResumeThread>()("ade/desktop/ResumeThread", {
-  args: {
-    threadId: Schema.String,
-  },
-  success: Schema.Struct({ threadId: Schema.String }),
-  error: CommandError,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function*() {
-      const client = yield* AdeClient
-      return ({ threadId }) =>
-        client.resumeThread({ params: { threadId } }).pipe(
-          Effect.as({ threadId }),
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        )
-    }),
-  )
-}
-
 export class SetPermissionMode extends Command.Service<SetPermissionMode>()("ade/desktop/SetPermissionMode", {
   args: {
     threadId: Schema.String,
