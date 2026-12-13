@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { GitFileDiff, GitStatus, Settings } from "@ade/protocol"
+import type { GitFileDiff, GitStatus, Settings, TerminalInfo } from "@ade/protocol"
 import { Effect, Layer, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { Component } from "effect/ui"
@@ -31,6 +31,20 @@ import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGit
 import { LiveWorkspace } from "../src/renderer/LiveWorkspace"
 import { NewThreadPanel, NewThreadPanelEvents, NewThreadPanelNoDeps } from "../src/renderer/NewThreadPanel"
 import { SettingsPanel, SettingsPanelEvents, SettingsPanelNoDeps } from "../src/renderer/SettingsPanel"
+import {
+  AttachTerminal,
+  AttachTerminalResize,
+  MAX_TERMINAL_HEIGHT,
+  MIN_TERMINAL_HEIGHT,
+  TerminalPanelEvents,
+  TerminalPanelNoDeps,
+} from "../src/renderer/TerminalPanel"
+import {
+  CloseTerminal,
+  CreateTerminal,
+  RefreshWorktreeTerminals,
+  WorktreeTerminals,
+} from "../src/renderer/TerminalQueries"
 import { ThreadPanelNoDeps } from "../src/renderer/ThreadPanel"
 import { WorktreeGitBadgeNoDeps } from "../src/renderer/WorktreeGitBadge"
 import {
@@ -129,6 +143,26 @@ const unusedGitLayers = Layer.mergeAll(
   OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
   CopyText.toLayer(({ text }) => Effect.succeed({ text })),
 )
+
+const unusedTerminalLayers = Layer.mergeAll(
+  WorktreeTerminals.toLayer(() => Effect.succeed([])),
+  CreateTerminal.toLayer(() => Effect.die("unused")),
+  CloseTerminal.toLayer(() => Effect.die("unused")),
+  RefreshWorktreeTerminals.toLayer(() => Effect.void),
+)
+
+const makeTerminalInfo = (terminalId: string, overrides: Partial<TerminalInfo> = {}): TerminalInfo => ({
+  terminalId,
+  cwd: "/tmp/repo",
+  shell: "/bin/zsh",
+  title: "zsh",
+  cols: 80,
+  rows: 24,
+  status: "running",
+  exitCode: null,
+  createdAt: "2026-12-13T10:00:00.000Z",
+  ...overrides,
+})
 
 test("App shows initial connecting state before workspace loads", () => {
   Effect.gen(function*() {
@@ -883,6 +917,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         PickDirectory.toLayer(() => Effect.succeed(null)),
         unusedGitLayers,
+        unusedTerminalLayers,
       ),
     ),
   )
@@ -941,6 +976,7 @@ test("App submits NewThreadPanel through AdeClient POST /threads with initialMes
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         PickDirectory.toLayer(() => Effect.succeed(null)),
         unusedGitLayers,
+        unusedTerminalLayers,
       ),
     ),
   )
@@ -1457,6 +1493,7 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
         OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
         OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
         CopyText.toLayer(({ text }) => Effect.succeed({ text })),
+        unusedTerminalLayers,
       ),
     ),
   )
@@ -1957,4 +1994,335 @@ test("ThreadPanel renders interactive AskUserQuestion approval cards and read-on
     })
     s.resolve(RespondToApproval, { requestId: "req-q-1" })
   }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App toggles bottom terminal drawer via button and shortcuts without adding a tab, and keeps external Terminal button", () => {
+  const repoPath = "/Users/me/ade"
+  const wtPath = "/Users/me/wt/feat"
+  const workspace = makeWorkspace({
+    lastSeq: 2,
+    projects: new Map([[repoPath, makeProject(repoPath)]]),
+    worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat")]]),
+    threads: new Map([["t1", makeThread({ cwd: wtPath })]]),
+  })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    const toggleBtn = HtmlLocator.role("button", { name: "Toggle terminal" })
+    const externalBtn = HtmlLocator.role("button", { name: "Open in terminal" })
+
+    s.loaded("workspace", workspace)
+      .expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
+      .expect(externalBtn).toHaveText("Terminal ↗")
+      .click(toggleBtn)
+      .expect(toggleBtn).toHaveAttribute("aria-expanded", "true")
+
+    // Bottom terminal is NOT added as a tab in the worktree tab bar
+    expect(s.all(HtmlLocator.role("tab"))).toHaveLength(1)
+
+    // Child emits resize, selected terminal, and close events for the current worktree
+    s.childEmit(TerminalPanelNoDeps, `terminal:${wtPath}`, TerminalPanelEvents.Resized({ height: 360 }))
+      .childEmit(
+        TerminalPanelNoDeps,
+        `terminal:${wtPath}`,
+        TerminalPanelEvents.SelectedTerminal({ terminalId: "term-1" }),
+      )
+      .childEmit(TerminalPanelNoDeps, `terminal:${wtPath}`, TerminalPanelEvents.Closed())
+      .expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
+
+    // Ctrl+` and Cmd+J toggle the drawer even while typing inside an editable field
+    s.fireDocument("keydown", { key: "`", ctrl: true })
+      .expectDefaultPrevented()
+      .expect(toggleBtn).toHaveAttribute("aria-expanded", "true")
+      .fireDocument("keydown", { key: "j", meta: true, editable: true })
+      .expectDefaultPrevented()
+      .expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
+
+    // Clicking the button opens and closes cleanly
+    s.click(toggleBtn)
+      .expect(toggleBtn).toHaveAttribute("aria-expanded", "true")
+      .click(toggleBtn)
+      .expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
+
+    // External terminal launcher remains intact
+    s.click(externalBtn)
+      .expectExact(OpenInTerminal)
+    expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
+    s.resolve(OpenInTerminal, { path: wtPath })
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App switches terminal drawer cwd across worktrees and hides drawer while viewing Settings", () => {
+  const repoPath = "/Users/me/ade"
+  const wtPath = "/Users/me/wt/feat"
+  const workspace = makeWorkspace({
+    lastSeq: 2,
+    projects: new Map([[repoPath, makeProject(repoPath)]]),
+    worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat")]]),
+    threads: new Map([["t1", makeThread({ cwd: wtPath })]]),
+  })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    const toggleBtn = HtmlLocator.role("button", { name: "Toggle terminal" })
+
+    s.loaded("workspace", workspace)
+      .click(toggleBtn)
+      .expect(toggleBtn).toHaveAttribute("aria-expanded", "true")
+      .childEmit(
+        TerminalPanelNoDeps,
+        `terminal:${wtPath}`,
+        TerminalPanelEvents.SelectedTerminal({ terminalId: "term-feat" }),
+      )
+
+    // Switch to project root worktree -> terminal drawer switches to terminal:/Users/me/ade
+    s.click(HtmlLocator.role("button", { name: /^main/ }))
+      .expect(toggleBtn).toHaveAttribute("aria-expanded", "true")
+      .childEmit(
+        TerminalPanelNoDeps,
+        `terminal:${repoPath}`,
+        TerminalPanelEvents.SelectedTerminal({ terminalId: "term-main" }),
+      )
+
+    // Opening Settings hides the drawer; closing Settings restores it
+    s.click(HtmlLocator.role("button", { name: /Settings/ }))
+      .expect(toggleBtn).toBeAbsent()
+      .childEmit(SettingsPanel, SettingsPanelEvents.Closed())
+      .expect(toggleBtn).toHaveAttribute("aria-expanded", "true")
+      .childEmit(TerminalPanelNoDeps, `terminal:${repoPath}`, TerminalPanelEvents.Closed())
+      .expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("TerminalPanel auto-spawns when empty, handles mount events, Clear, Resize, Reconnect, and Restart", () => {
+  const t1 = makeTerminalInfo("term-1")
+  const t2 = makeTerminalInfo("term-2")
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(TerminalPanelNoDeps, {
+      cwd: "/tmp/repo",
+      title: "repo · main",
+      connected: true,
+      height: 280,
+      preferredTerminalId: null,
+    })
+
+    s.expectMount(AttachTerminalResize({ minHeight: MIN_TERMINAL_HEIGHT, maxHeight: MAX_TERMINAL_HEIGHT }))
+      .loaded("terminals", [])
+      .expectExact(CreateTerminal)
+      .resolve(CreateTerminal, t1)
+      .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-1" }))
+      .loaded("terminals", [t1])
+      .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 0 }))
+      .mounted(AttachTerminal, { _tag: "Connected" })
+      .expect(Locator.text("running")).toExist()
+
+    // Clear bumps clearNonce without reconnecting
+    s.click(HtmlLocator.role("button", { name: "Clear terminal" }))
+      .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 1 }))
+
+    // Dragging the resize handle emits Resized
+    s.mounted(AttachTerminalResize, 340)
+      .emitted(TerminalPanelEvents.Resized({ height: 340 }))
+
+    // Disconnecting shows Reconnect button and remounts on click
+    s.mounted(AttachTerminal, { _tag: "Disconnected" })
+      .expect(Locator.text("disconnected")).toExist()
+      .click(HtmlLocator.role("button", { name: "Reconnect" }))
+      .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 1 }))
+      .expect(Locator.text("connecting")).toExist()
+
+    // Exited shows exit code + Restart, which closes exited session and creates a new one
+    s.mounted(AttachTerminal, { _tag: "Exited", exitCode: 130 })
+      .expectExact(RefreshWorktreeTerminals)
+      .resolve(RefreshWorktreeTerminals, Component.noop)
+      .expect(Locator.text("exited (130)")).toExist()
+      .click(HtmlLocator.role("button", { name: "Restart" }))
+      .expectExact(CloseTerminal)
+      .resolve(CloseTerminal, { terminalId: "term-1" })
+      .expectExact(CreateTerminal)
+      .resolve(CreateTerminal, t2)
+      .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-2" }))
+      .loaded("terminals", [t2])
+      .expectMount(AttachTerminal({ terminalId: "term-2", clearNonce: 1 }))
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("TerminalPanel supports multiple terminals, tab switching, neighbor kill, closing last without respawn, and Hide", () => {
+  const t1 = makeTerminalInfo("term-1")
+  const t2 = makeTerminalInfo("term-2")
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(TerminalPanelNoDeps, {
+      cwd: "/tmp/repo",
+      title: "repo · main",
+      connected: true,
+      height: 280,
+      preferredTerminalId: null,
+    })
+
+    // Existing terminal -> does NOT auto-spawn
+    s.expectMount(AttachTerminalResize({ minHeight: MIN_TERMINAL_HEIGHT, maxHeight: MAX_TERMINAL_HEIGHT }))
+      .loaded("terminals", [t1])
+      .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 0 }))
+      .mounted(AttachTerminal, { _tag: "Connected" })
+      .expect(Locator.text("running")).toExist()
+
+    // Clicking already-active first tab when activeTerminalId === null is a no-op
+    s.click(HtmlLocator.role("tab", { name: "zsh" }))
+      .expectHandled()
+      .expect(Locator.text("running")).toExist()
+
+    // '+' spawns a second terminal
+    s.click(HtmlLocator.role("button", { name: "New terminal" }))
+      .expectExact(CreateTerminal)
+      .resolve(CreateTerminal, t2)
+      .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-2" }))
+      .loaded("terminals", [t1, t2])
+      .expectMount(AttachTerminal({ terminalId: "term-2", clearNonce: 0 }))
+      .expect(HtmlLocator.role("tab", { name: "zsh 2" })).toHaveAttribute("aria-selected", "true")
+
+    // Switch back to first tab
+    s.click(HtmlLocator.role("tab", { name: "zsh" }))
+      .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-1" }))
+      .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 0 }))
+
+    // Hide closes drawer without calling CloseTerminal
+    s.click(HtmlLocator.role("button", { name: "Hide terminal" }))
+      .emitted(TerminalPanelEvents.Closed())
+
+    // Kill first terminal -> switches to neighbor t2
+    s.click(HtmlLocator.role("button", { name: "Kill terminal zsh" }))
+      .expectExact(CloseTerminal)
+      .resolve(CloseTerminal, { terminalId: "term-1" })
+      .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-2" }))
+      .loaded("terminals", [t2])
+      .expectMount(AttachTerminal({ terminalId: "term-2", clearNonce: 0 }))
+
+    // Kill last terminal -> emits SelectedTerminal(null) + Closed and does NOT re-auto-spawn on empty []
+    s.click(HtmlLocator.role("button", { name: "Kill terminal zsh" }))
+      .expectExact(CloseTerminal)
+      .resolve(CloseTerminal, { terminalId: "term-2" })
+      .emitted(
+        TerminalPanelEvents.SelectedTerminal({ terminalId: null }),
+        TerminalPanelEvents.Closed(),
+      )
+      .loaded("terminals", [])
+      .expectNone()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App Play integrates bottom terminal drawer with /terminals API (auto-create, add tab, hide, reopen reuse, kill last)", async () => {
+  const repoPath = "/tmp/term-app"
+  const fakeWorkspace = makeWorkspace({
+    lastSeq: 1,
+    projects: new Map([[repoPath, makeProject(repoPath, { addedSeq: 1 })]]),
+  })
+
+  let nextId = 1
+  let serverTerminals: Array<TerminalInfo> = []
+  const requests: Array<{ method: string; path: string }> = []
+
+  const AppLiveTerm = AppNoDeps.pipe(
+    Component.provide(
+      Layer.mergeAll(
+        LiveWorkspace.toLayer(() => Stream.concat(Stream.succeed(fakeWorkspace), Stream.never)),
+        WorktreeTerminals.layer.pipe(Layer.provide(AdeClient.layer)),
+        CreateTerminal.layer.pipe(Layer.provide(AdeClient.layer)),
+        CloseTerminal.layer.pipe(Layer.provide(AdeClient.layer)),
+        RefreshWorktreeTerminals.layer,
+        unusedGitLayers,
+        AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
+        RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
+        CreateWorktree.toLayer(() => Effect.die("unused")),
+        RemoveWorktree.toLayer(() => Effect.die("unused")),
+        ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
+        PickDirectory.toLayer(() => Effect.succeed(null)),
+      ),
+    ),
+  )
+
+  const PlatformTest = Layer.mergeAll(
+    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp" }),
+    Layer.succeed(
+      HttpClient.HttpClient,
+      HttpClient.make((req, url) => {
+        requests.push({ method: req.method, path: url.pathname })
+        if (req.method === "GET" && url.pathname === "/terminals") {
+          const cwd = url.searchParams.get("cwd")
+          const filtered = cwd ? serverTerminals.filter((t) => t.cwd === cwd) : serverTerminals
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              req,
+              new Response(JSON.stringify({ terminals: filtered }), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              }),
+            ),
+          )
+        }
+        if (req.method === "POST" && url.pathname === "/terminals") {
+          const body = req.body._tag === "Uint8Array"
+            ? JSON.parse(req.body.text ?? new TextDecoder().decode(req.body.body)) as { cwd: string }
+            : { cwd: repoPath }
+          const created = makeTerminalInfo(`term-${nextId++}`, { cwd: body.cwd })
+          serverTerminals = [...serverTerminals, created]
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              req,
+              new Response(JSON.stringify(created), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              }),
+            ),
+          )
+        }
+        if (req.method === "DELETE" && url.pathname.startsWith("/terminals/")) {
+          const id = decodeURIComponent(url.pathname.slice("/terminals/".length))
+          serverTerminals = serverTerminals.filter((t) => t.terminalId !== id)
+          return Effect.succeed(HttpClientResponse.fromWeb(req, new Response("", { status: 204 })))
+        }
+        return Effect.succeed(HttpClientResponse.fromWeb(req, new Response("", { status: 204 })))
+      }),
+    ),
+  ).pipe(Layer.provideMerge(TestHost.layer()))
+
+  await Effect.gen(function*() {
+    const play = yield* HtmlPlay.make(AppLiveTerm, {})
+    const toggleBtn = HtmlLocator.role("button", { name: "Toggle terminal" })
+
+    // Open drawer -> auto-creates term-1
+    yield* play.click(toggleBtn)
+    yield* play.expect(toggleBtn).toHaveAttribute("aria-expanded", "true")
+    yield* play.expect(HtmlLocator.role("tab", { name: "zsh" })).toHaveAttribute("aria-selected", "true")
+    expect(serverTerminals.map((t) => t.terminalId)).toEqual(["term-1"])
+
+    // Add second terminal via '+'
+    yield* play.click(HtmlLocator.role("button", { name: "New terminal" }))
+    yield* play.expect(HtmlLocator.role("tab", { name: "zsh 2" })).toHaveAttribute("aria-selected", "true")
+    expect(serverTerminals.map((t) => t.terminalId)).toEqual(["term-1", "term-2"])
+
+    // Hide drawer -> keeps both shells alive on server
+    yield* play.click(HtmlLocator.role("button", { name: "Hide terminal" }))
+    yield* play.expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
+    yield* play.expect(HtmlLocator.role("region", { name: "Terminal" })).toBeAbsent()
+    expect(serverTerminals).toHaveLength(2)
+
+    // Reopen drawer -> reuses existing terminals and preserves active tab term-2 without POST /terminals
+    const postsBeforeReopen = requests.filter((r) => r.method === "POST").length
+    yield* play.click(toggleBtn)
+    yield* play.expect(HtmlLocator.role("tab", { name: "zsh 2" })).toHaveAttribute("aria-selected", "true")
+    expect(requests.filter((r) => r.method === "POST").length).toBe(postsBeforeReopen)
+
+    // Kill zsh 2 -> switches to zsh
+    yield* play.click(HtmlLocator.role("button", { name: "Kill terminal zsh 2" }))
+    yield* play.expect(HtmlLocator.role("tab", { name: "zsh" })).toHaveAttribute("aria-selected", "true")
+    expect(serverTerminals.map((t) => t.terminalId)).toEqual(["term-1"])
+
+    // Kill last zsh -> closes drawer automatically
+    yield* play.click(HtmlLocator.role("button", { name: "Kill terminal zsh" }))
+    yield* play.expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
+    yield* play.expect(HtmlLocator.role("tablist", { name: "Terminals" })).toBeAbsent()
+    expect(serverTerminals).toEqual([])
+  }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
 })
