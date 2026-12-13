@@ -6,6 +6,7 @@
       "name": "ade",
       "devDependencies": {
         "@types/bun": "1.4.5",
+        "effect": "4.2.1",
         "typescript": "7.0.2",
       },
     },
