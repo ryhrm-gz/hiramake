@@ -1,21 +1,23 @@
 import { expect, test } from "bun:test"
-import { mkdtempSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
-import { BunHttpServer } from "@effect/platform-bun"
+import { BunHttpServer, BunServices } from "@effect/platform-bun"
 import { Duration, Effect, Layer } from "effect"
 import { Sse } from "effect/encoding"
 import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { Api, type AppEvent, type PermissionMode, type StoredEvent } from "@ade/protocol"
 import { EventStore } from "../src/EventStore"
+import { Git } from "../src/Git"
 import { HttpLive } from "../src/Http"
 import { ProjectService } from "../src/ProjectService"
 import { ProviderService, ThreadIdleTimeout } from "../src/ProviderService"
 import { AcpError } from "../src/providers/AcpClient"
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
+import { BranchNameGenerator, projectMarkerFile, WorktreeService } from "../src/WorktreeService"
 
 interface QuerySpyCall {
   readonly cwd?: string | undefined
@@ -154,14 +156,36 @@ const unusedAntigravityLayer = AntigravityAdapter.layerWith(() =>
   Effect.fail(new AcpError({ message: "Antigravity transport not configured in Claude tests" }))
 )
 
-const makeTestLive = (queryFn: typeof query, dbPath = ":memory:", idleTimeout?: Duration.Input) =>
+const makeTestLive = (
+  queryFn: typeof query,
+  dbPath = ":memory:",
+  idleTimeout?: Duration.Input,
+  options: {
+    readonly worktreeRoot?: string
+    readonly branchNames?: typeof BranchNameGenerator.Service
+  } = {},
+) =>
   HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
     Layer.provide(
-      Layer.mergeAll(ProviderService.layer, ProjectService.layer).pipe(
-        Layer.provide(idleTimeout === undefined ? Layer.empty : Layer.succeed(ThreadIdleTimeout, idleTimeout)),
+      Layer.mergeAll(
+        ProjectService.layer,
+        WorktreeService.layer({ defaultRoot: options.worktreeRoot ?? join(tmpdir(), "ade-test-worktrees") }),
+      ).pipe(
+        Layer.provide(
+          options.branchNames === undefined ? Layer.empty : Layer.succeed(BranchNameGenerator, options.branchNames),
+        ),
+        Layer.provideMerge(
+          ProviderService.layer.pipe(
+            Layer.provide(
+              idleTimeout === undefined ? Layer.empty : Layer.succeed(ThreadIdleTimeout, idleTimeout),
+            ),
+          ),
+        ),
         Layer.provideMerge(ClaudeAdapter.layerWith(queryFn)),
         Layer.provideMerge(unusedAntigravityLayer),
         Layer.provideMerge(EventStore.layer(dbPath)),
+        Layer.provideMerge(Git.layer),
+        Layer.provideMerge(BunServices.layer),
       ),
     ),
     Layer.provideMerge(BunHttpServer.layerTest),
@@ -724,9 +748,28 @@ test("forwards thinking deltas/blocks and subagent messages with parentToolUseId
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery))))
 })
 
+const git = (cwd: string, ...args: ReadonlyArray<string>) => {
+  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" })
+  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`)
+  return result.stdout.toString().trim()
+}
+
+/** A git repository with one commit on `main`, so worktrees can branch from it. */
+const makeRepo = (path: string) => {
+  mkdirSync(path, { recursive: true })
+  git(path, "init", "-q", "-b", "main")
+  git(path, "-c", "user.email=test@example.com", "-c", "user.name=test", "commit", "-q", "--allow-empty", "-m", "init")
+  return path
+}
+
 test("projects endpoints manage normalized folders, SSE emission, thread-filtered SSE exclusion, and SQLite persistence", async () => {
   const dir = mkdtempSync(join(tmpdir(), "ade-project-test-"))
   const dbPath = join(dir, "state.sqlite")
+  const projA = makeRepo(join(dir, "proj-a"))
+  const projB = join(dir, "proj-b")
+  const projC = makeRepo(join(dir, "proj-c"))
+  const plain = join(dir, "plain")
+  mkdirSync(plain)
 
   try {
     // Phase 1: add, idempotently re-add, validate errors, filter SSE, and remove
@@ -738,34 +781,37 @@ test("projects endpoints manage normalized folders, SSE emission, thread-filtere
       const invalidAdd = yield* Effect.flip(client.addProject({ payload: { cwd: "   " } }))
       expect(invalidAdd._tag).toBe("InvalidProjectPath")
 
-      const added1 = yield* client.addProject({ payload: { cwd: "/tmp/proj-a/" } })
-      expect(added1).toEqual({ cwd: "/tmp/proj-a", seq: 1 })
+      // A folder without .git can't be a project
+      const notGit = yield* Effect.flip(client.addProject({ payload: { cwd: plain } }))
+      expect(notGit._tag).toBe("NotAGitRepository")
+      const missing = yield* Effect.flip(client.addProject({ payload: { cwd: join(dir, "missing") } }))
+      expect(missing._tag).toBe("NotAGitRepository")
+
+      const added1 = yield* client.addProject({ payload: { cwd: `${projA}/` } })
+      expect(added1).toEqual({ cwd: projA, seq: 1 })
       const addedEv = yield* Effect.promise(() => globalSse.waitFor((e) => e._tag === "ProjectAdded"))
-      expect(addedEv).toEqual({ _tag: "ProjectAdded", cwd: "/tmp/proj-a" })
+      // The checked-out branch travels with the event
+      expect(addedEv).toEqual({ _tag: "ProjectAdded", cwd: projA, branch: "main" })
 
       // Idempotent add returns existing seq and does not append a duplicate event
-      const addedDup = yield* client.addProject({ payload: { cwd: "/tmp/proj-a" } })
-      expect(addedDup).toEqual({ cwd: "/tmp/proj-a", seq: 1 })
+      const addedDup = yield* client.addProject({ payload: { cwd: projA } })
+      expect(addedDup).toEqual({ cwd: projA, seq: 1 })
 
       // Thread-filtered SSE excludes ProjectAdded/ProjectRemoved
-      const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp/proj-b/" } })
+      const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: `${projB}/` } })
       const threadSse = yield* openEvents(`${base}/events?threadId=${threadId}`)
       yield* Effect.promise(() => threadSse.waitFor((e) => e._tag === "ThreadStarted"))
 
-      const projC = yield* client.addProject({ payload: { cwd: "/tmp/proj-c" } })
-      expect(projC.cwd).toBe("/tmp/proj-c")
-      yield* Effect.promise(() =>
-        globalSse.waitFor((e) => e._tag === "ProjectAdded" && e.cwd === "/tmp/proj-c")
-      )
+      const addedC = yield* client.addProject({ payload: { cwd: projC } })
+      expect(addedC.cwd).toBe(projC)
+      yield* Effect.promise(() => globalSse.waitFor((e) => e._tag === "ProjectAdded" && e.cwd === projC))
 
-      // Legacy/API-created thread cwd (/tmp/proj-b) is also recognized as a project and can be removed
-      yield* client.removeProject({ query: { cwd: "/tmp/proj-b" } })
-      yield* Effect.promise(() =>
-        globalSse.waitFor((e) => e._tag === "ProjectRemoved" && e.cwd === "/tmp/proj-b")
-      )
+      // Legacy/API-created thread cwd (proj-b) is also recognized as a project and can be removed
+      yield* client.removeProject({ query: { cwd: projB } })
+      yield* Effect.promise(() => globalSse.waitFor((e) => e._tag === "ProjectRemoved" && e.cwd === projB))
 
       // Missing / invalid remove errors
-      const missingRemove = yield* Effect.flip(client.removeProject({ query: { cwd: "/tmp/proj-b" } }))
+      const missingRemove = yield* Effect.flip(client.removeProject({ query: { cwd: projB } }))
       expect(missingRemove._tag).toBe("ProjectNotFound")
       const invalidRemove = yield* Effect.flip(client.removeProject({ query: { cwd: "  " } }))
       expect(invalidRemove._tag).toBe("InvalidProjectPath")
@@ -780,16 +826,201 @@ test("projects endpoints manage normalized folders, SSE emission, thread-filtere
       const client = yield* HttpApiClient.make(Api)
 
       // proj-a survived restart with its original seq=1
-      const persisted = yield* client.addProject({ payload: { cwd: "/tmp/proj-a" } })
-      expect(persisted).toEqual({ cwd: "/tmp/proj-a", seq: 1 })
+      const persisted = yield* client.addProject({ payload: { cwd: projA } })
+      expect(persisted).toEqual({ cwd: projA, seq: 1 })
 
       // proj-b was removed before restart so removing it again fails with 404
-      const removedBeforeRestart = yield* Effect.flip(client.removeProject({ query: { cwd: "/tmp/proj-b" } }))
+      const removedBeforeRestart = yield* Effect.flip(client.removeProject({ query: { cwd: projB } }))
       expect(removedBeforeRestart._tag).toBe("ProjectNotFound")
 
       // proj-c survived restart and can now be removed
-      yield* client.removeProject({ query: { cwd: "/tmp/proj-c" } })
+      yield* client.removeProject({ query: { cwd: projC } })
     }).pipe(Effect.scoped, Effect.provide(makeTestLive(fakeQuery, dbPath)), Effect.runPromise)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("createWorktree lays out <root>/<project>/<branch>, separates same-named projects, and follows the worktree root setting", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ade-worktree-test-"))
+  const root = join(dir, "worktrees")
+  const repoA = makeRepo(join(dir, "work", "app"))
+  const repoB = makeRepo(join(dir, "personal", "app"))
+  // "taken" already exists as a branch in repoA, so the generator's first name is skipped
+  git(repoA, "branch", "taken")
+  const names = ["taken", "wt-1", "wt-2", "wt-3", "feature/x"]
+  const branchNames = {
+    generate: () => Effect.sync(() => names.shift() ?? "exhausted"),
+  }
+
+  try {
+    await Effect.gen(function*() {
+      const client = yield* HttpApiClient.make(Api)
+      const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+      const sse = yield* openEvents(`${base}/events`)
+
+      const notAdded = yield* Effect.flip(client.createWorktree({ payload: { projectCwd: repoA } }))
+      expect(notAdded._tag).toBe("ProjectNotFound")
+
+      yield* client.addProject({ payload: { cwd: repoA } })
+      yield* client.addProject({ payload: { cwd: repoB } })
+
+      const wt1 = yield* client.createWorktree({ payload: { projectCwd: repoA } })
+      expect(wt1.branch).toBe("wt-1")
+      expect(wt1.path).toBe(join(root, "app", "wt-1"))
+      expect(existsSync(join(wt1.path, ".git"))).toBe(true)
+      expect(git(wt1.path, "symbolic-ref", "--short", "HEAD")).toBe("wt-1")
+      expect(readFileSync(join(root, "app", projectMarkerFile), "utf8").trim()).toBe(repoA)
+
+      // A second project with the same folder name gets its own folder
+      const wt2 = yield* client.createWorktree({ payload: { projectCwd: repoB } })
+      expect(wt2.path).toBe(join(root, "app-2", "wt-2"))
+      expect(readFileSync(join(root, "app-2", projectMarkerFile), "utf8").trim()).toBe(repoB)
+
+      // The first project keeps using its folder
+      const wt3 = yield* client.createWorktree({ payload: { projectCwd: repoA } })
+      expect(wt3.path).toBe(join(root, "app", "wt-3"))
+
+      const created = yield* Effect.promise(() =>
+        sse.waitFor((e) => e._tag === "WorktreeCreated" && e.branch === "wt-3")
+      )
+      expect(created).toEqual({ _tag: "WorktreeCreated", projectCwd: repoA, path: wt3.path, branch: "wt-3" })
+
+      // A thread in a worktree belongs to the worktree's project, not to a project of its own
+      yield* client.startThread({ payload: { provider: "claude", cwd: wt1.path } })
+      const notProject = yield* Effect.flip(client.removeProject({ query: { cwd: wt1.path } }))
+      expect(notProject._tag).toBe("ProjectNotFound")
+
+      // Settings: relative paths are rejected, `~` expands, a new root takes effect for the next worktree
+      const invalid = yield* Effect.flip(client.updateSettings({ payload: { worktreeRoot: "relative/dir" } }))
+      expect(invalid._tag).toBe("InvalidSettings")
+      const tilde = yield* client.updateSettings({ payload: { worktreeRoot: "~/somewhere/" } })
+      expect(tilde.settings.worktreeRoot).toBe(join(homedir(), "somewhere"))
+
+      const otherRoot = join(dir, "other-root")
+      const updated = yield* client.updateSettings({ payload: { worktreeRoot: otherRoot } })
+      expect(updated.settings).toEqual({
+        worktreeRoot: otherRoot,
+        deleteThreadsWithWorktree: true,
+        deleteBranchWithWorktree: true,
+      })
+      const settingsEv = yield* Effect.promise(() =>
+        sse.waitFor((e) => e._tag === "SettingsUpdated" && e.worktreeRoot === otherRoot)
+      )
+      expect(settingsEv._tag).toBe("SettingsUpdated")
+
+      // Branch names with slashes become a single folder name
+      const wt4 = yield* client.createWorktree({ payload: { projectCwd: repoA } })
+      expect(wt4).toMatchObject({ branch: "feature/x", path: join(otherRoot, "app", "feature-x") })
+
+      // An empty value goes back to the default root
+      const reset = yield* client.updateSettings({ payload: { worktreeRoot: "  " } })
+      expect(reset.settings.worktreeRoot).toBeNull()
+
+      const worktreeList = git(repoA, "worktree", "list", "--porcelain")
+      expect(worktreeList).toContain(wt1.path)
+      expect(worktreeList).toContain(wt4.path)
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(makeTestLive(fakeQuery, ":memory:", undefined, { worktreeRoot: root, branchNames })),
+      Effect.runPromise,
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("removeWorktree deletes its threads and branch by default, keeps them when the settings are off, and tolerates a folder removed by hand", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ade-worktree-remove-test-"))
+  const root = join(dir, "worktrees")
+  const repo = makeRepo(join(dir, "app"))
+  const names = ["wt-a", "wt-b", "wt-c"]
+  const branchNames = { generate: () => Effect.sync(() => names.shift() ?? "exhausted") }
+
+  try {
+    await Effect.gen(function*() {
+      const client = yield* HttpApiClient.make(Api)
+      const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+      const sse = yield* openEvents(`${base}/events`)
+
+      yield* client.addProject({ payload: { cwd: repo } })
+      const wtA = yield* client.createWorktree({ payload: { projectCwd: repo } })
+      const wtB = yield* client.createWorktree({ payload: { projectCwd: repo } })
+      const wtC = yield* client.createWorktree({ payload: { projectCwd: repo } })
+
+      // A running session in wt-a, uncommitted work in it, and a thread in the project folder
+      const { threadId: threadA } = yield* client.startThread({ payload: { provider: "claude", cwd: wtA.path } })
+      const { threadId: threadRoot } = yield* client.startThread({ payload: { provider: "claude", cwd: repo } })
+      writeFileSync(join(wtA.path, "dirty.txt"), "uncommitted")
+
+      // The project folder itself is not a removable worktree
+      const rootRemove = yield* Effect.flip(client.removeWorktree({ query: { path: repo } }))
+      expect(rootRemove._tag).toBe("WorktreeNotFound")
+
+      // A commit only on wt-a: the branch is force-deleted anyway
+      git(wtA.path, "-c", "user.email=test@example.com", "-c", "user.name=test", "commit", "-q", "--allow-empty", "-m", "wip")
+      const removedA = yield* client.removeWorktree({ query: { path: `${wtA.path}/` } })
+      expect(removedA).toEqual({ deletedThreadIds: [threadA], branchDeleted: true, seq: expect.any(Number) })
+      expect(existsSync(wtA.path)).toBe(false)
+      expect(git(repo, "worktree", "list", "--porcelain")).not.toContain(wtA.path)
+      expect(git(repo, "branch", "--list", "wt-a")).toBe("")
+
+      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "WorktreeRemoved" && e.path === wtA.path))
+      const tagsForA = sse.events
+        .filter((s) => "threadId" in s.event && s.event.threadId === threadA)
+        .map((s) => s.event._tag)
+      expect(tagsForA).toEqual(["ThreadStarted", "ThreadStopped", "ThreadDeleted"])
+      const idx = (tag: string) => sse.events.findIndex((s) => s.event._tag === tag)
+      expect(idx("ThreadDeleted")).toBeLessThan(idx("WorktreeRemoved"))
+
+      // The deleted thread's history is gone from the log; only its tombstone is left
+      const replayA = yield* openEvents(`${base}/events?threadId=${threadA}`)
+      yield* Effect.promise(() => replayA.waitFor((e) => e._tag === "ThreadDeleted"))
+      expect(replayA.events.map((s) => s.event._tag)).toEqual(["ThreadDeleted"])
+      const gone = yield* Effect.flip(client.sendTurn({ params: { threadId: threadA }, payload: { text: "hi" } }))
+      expect(gone._tag).toBe("ThreadNotFound")
+
+      const again = yield* Effect.flip(client.removeWorktree({ query: { path: wtA.path } }))
+      expect(again._tag).toBe("WorktreeNotFound")
+
+      // With the settings off, threads stay (stopped and read-only) and so does the branch
+      const updated = yield* client.updateSettings({
+        payload: { deleteThreadsWithWorktree: false, deleteBranchWithWorktree: false },
+      })
+      expect(updated.settings).toEqual({
+        worktreeRoot: null,
+        deleteThreadsWithWorktree: false,
+        deleteBranchWithWorktree: false,
+      })
+      const { threadId: threadB } = yield* client.startThread({ payload: { provider: "claude", cwd: wtB.path } })
+      const removedB = yield* client.removeWorktree({ query: { path: wtB.path } })
+      expect(removedB).toEqual({ deletedThreadIds: [], branchDeleted: false, seq: expect.any(Number) })
+      expect(existsSync(wtB.path)).toBe(false)
+      expect(git(repo, "branch", "--list", "wt-b")).toContain("wt-b")
+      const archived = yield* Effect.flip(client.sendTurn({ params: { threadId: threadB }, payload: { text: "hi" } }))
+      expect(archived._tag).toBe("ThreadArchived")
+      const archivedResume = yield* Effect.flip(client.resumeThread({ params: { threadId: threadB } }))
+      expect(archivedResume._tag).toBe("ThreadArchived")
+
+      // A folder deleted outside the app is still removed cleanly. Its branch, now checked out
+      // in the project folder, can't be deleted: that is reported, and the worktree is gone anyway.
+      yield* client.updateSettings({ payload: { deleteBranchWithWorktree: true } })
+      rmSync(wtC.path, { recursive: true, force: true })
+      git(repo, "worktree", "prune")
+      git(repo, "switch", "-q", "wt-c")
+      const removedC = yield* client.removeWorktree({ query: { path: wtC.path } })
+      expect(removedC.branchDeleted).toBe(false)
+      expect(removedC.branchError).toContain("wt-c")
+      expect(git(repo, "worktree", "list", "--porcelain")).not.toContain(wtC.path)
+      git(repo, "switch", "-q", "main")
+
+      // Threads elsewhere are untouched
+      yield* client.sendTurn({ params: { threadId: threadRoot }, payload: { text: "still here" } })
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(makeTestLive(fakeQuery, ":memory:", undefined, { worktreeRoot: root, branchNames })),
+      Effect.runPromise,
+    )
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

@@ -1,18 +1,22 @@
 import { expect, test } from "bun:test"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
-import { BunHttpServer } from "@effect/platform-bun"
+import { BunHttpServer, BunServices } from "@effect/platform-bun"
 import { Cause, Effect, Layer, Predicate, Queue, Stream } from "effect"
 import { Sse } from "effect/encoding"
 import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { Api, type AppEvent, type StoredEvent } from "@ade/protocol"
 import { EventStore } from "../src/EventStore"
+import { Git } from "../src/Git"
 import { HttpLive } from "../src/Http"
 import { ProjectService } from "../src/ProjectService"
 import { ProviderService } from "../src/ProviderService"
 import { AcpError, type AcpTransport, type AcpTransportFactory } from "../src/providers/AcpClient"
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
+import { WorktreeService } from "../src/WorktreeService"
 
 interface FakeAcpHooks {
   readonly onSessionNew?: (callIndex: number, params: unknown) => void | Promise<void>
@@ -332,10 +336,16 @@ const openEvents = (url: string) =>
 const makeTestLive = (factory: AcpTransportFactory) =>
   HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
     Layer.provide(
-      Layer.mergeAll(ProviderService.layer, ProjectService.layer).pipe(
+      Layer.mergeAll(
+        ProjectService.layer,
+        WorktreeService.layer({ defaultRoot: join(tmpdir(), "ade-antigravity-test-worktrees") }),
+      ).pipe(
+        Layer.provideMerge(ProviderService.layer),
         Layer.provideMerge(ClaudeAdapter.layerWith(makeFakeClaudeQuery())),
         Layer.provideMerge(AntigravityAdapter.layerWith(factory)),
         Layer.provideMerge(EventStore.layer(":memory:")),
+        Layer.provideMerge(Git.layer),
+        Layer.provideMerge(BunServices.layer),
       ),
     ),
     Layer.provideMerge(BunHttpServer.layerTest),
