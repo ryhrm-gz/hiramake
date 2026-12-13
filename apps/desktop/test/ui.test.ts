@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test"
-import type { GitFileDiff, GitStatus, Settings, TerminalInfo } from "@ade/protocol"
+import {
+  defaultSettings,
+  type GitFileDiff,
+  type GitStatus,
+  type Settings,
+  type TerminalInfo,
+} from "@ade/protocol"
 import { Effect, Layer, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { Component } from "effect/ui"
@@ -21,15 +27,18 @@ import {
   RemoveWorktree,
   RespondToApproval,
   SendTurn,
-  SetPermissionMode,
+  SetEffort,
+  SetModel,
   StartThread,
   UpdateSettings,
 } from "../src/renderer/Commands"
 import { DesktopBridge } from "../src/renderer/DesktopBridge"
+import { sampleProviderCatalog } from "../src/renderer/fixtures/workspace"
 import { GitDiffPanelNoDeps } from "../src/renderer/GitDiffPanel"
 import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/GitQueries"
 import { LiveWorkspace } from "../src/renderer/LiveWorkspace"
 import { NewThreadPanel, NewThreadPanelEvents, NewThreadPanelNoDeps } from "../src/renderer/NewThreadPanel"
+import { ProviderModels, RefreshProviderModels } from "../src/renderer/ProviderQueries"
 import { SettingsPanel, SettingsPanelEvents, SettingsPanelNoDeps } from "../src/renderer/SettingsPanel"
 import {
   AttachTerminal,
@@ -74,7 +83,7 @@ const makeWorkspace = (overrides: Partial<WorkspaceState> = {}): WorkspaceState 
   projects: new Map(),
   worktrees: new Map(),
   threads: new Map(),
-  settings: { worktreeRoot: null, deleteThreadsWithWorktree: true, deleteBranchWithWorktree: true },
+  settings: defaultSettings,
   ...overrides,
 })
 
@@ -100,6 +109,7 @@ const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
   provider: "claude",
   cwd: "/Users/me/ade",
   model: "claude-sonnet-4-5",
+  effort: null,
   permissionMode: "default",
   providerSessionId: "ps-1",
   status: "idle",
@@ -168,6 +178,7 @@ test("App shows initial connecting state before workspace loads", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.keepPending("workspace")
+      .keepPending("providerModels")
       .expect(HtmlLocator.role("status")).toHaveText("Connecting…")
       .expect(HtmlLocator.role("status")).toHaveAttribute("class", /\S/)
       .expect(HtmlLocator.role("button", { name: "Add project" })).toBeDisabled()
@@ -182,6 +193,7 @@ test("App shows empty state when connected with no projects, and adds a project 
     const selectFolderBtn = HtmlLocator.role("button", { name: "Select folder…" })
 
     s.loaded("workspace", emptyWorkspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
       .expect(HtmlLocator.role("status")).toHaveText("Connected")
       .expect(HtmlLocator.role("heading", { name: "No projects yet" })).toExist()
       .expect(addProjectBtn).toBeDisabled(false)
@@ -216,6 +228,7 @@ test("App shows a git error when the picked folder is not a repository", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", emptyWorkspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
       .click(HtmlLocator.role("button", { name: "Add project" }))
       .resolve(PickDirectory, "/Users/me/plain")
       .fail(AddProject, new CommandError({ message: "Not a git repository — run `git init` first (/Users/me/plain)" }))
@@ -261,6 +274,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
 
     // The worktree with the most recent thread is shown first; threads aren't listed in the sidebar
     s.loaded("workspace", workspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
       .expect(worktreeRow).toHaveAttribute("aria-current", "true")
       .expect(HtmlLocator.role("button", { name: /^develop/ })).toExist()
       .expect(Locator.text("1 approval")).toExist()
@@ -314,6 +328,7 @@ test("App shows a worktree creation failure in the sidebar", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", workspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
       .click(HtmlLocator.role("button", { name: "New worktree in ade" }))
       .fail(CreateWorktree, new CommandError({ message: "Could not create worktree: fatal: invalid reference: HEAD" }))
       .expect(HtmlLocator.role("alert")).toHaveText(/invalid reference/)
@@ -344,6 +359,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     const menuItems = HtmlLocator.role("menuitem")
 
     s.loaded("workspace", workspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
       .expect(HtmlLocator.role("button", { name: /^feat/ })).toHaveAttribute("aria-current", "true")
       .expect(HtmlLocator.role("tab", { name: "New thread" })).toHaveAttribute("aria-selected", "true")
       .click(historyBtn)
@@ -406,11 +422,12 @@ test("App opens settings from the sidebar and closes them", () => {
   const workspace = makeWorkspace({
     lastSeq: 2,
     projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
-    settings: { worktreeRoot: "/Volumes/dev/wt", deleteThreadsWithWorktree: true, deleteBranchWithWorktree: true },
+    settings: { ...defaultSettings, worktreeRoot: "/Volumes/dev/wt" },
   })
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", workspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
       .click(HtmlLocator.role("button", { name: /Settings/ }))
       .expect(HtmlLocator.role("button", { name: /Settings/ })).toHaveAttribute("aria-current", "page")
       .expect(HtmlLocator.role("tablist")).toBeAbsent()
@@ -427,9 +444,7 @@ test("App opens settings from the sidebar and closes them", () => {
 
 test("SettingsPanel saves a worktree folder, resets to the default, and follows server changes", () => {
   const settings = (overrides: Partial<Settings> = {}): Settings => ({
-    worktreeRoot: null,
-    deleteThreadsWithWorktree: true,
-    deleteBranchWithWorktree: true,
+    ...defaultSettings,
     ...overrides,
   })
   Effect.gen(function*() {
@@ -468,7 +483,7 @@ test("SettingsPanel saves a worktree folder, resets to the default, and follows 
 test("SettingsPanel toggles whether deleting a worktree deletes its threads", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(SettingsPanelNoDeps, {
-      settings: { worktreeRoot: "/Volumes/wt", deleteThreadsWithWorktree: true, deleteBranchWithWorktree: true },
+      settings: { ...defaultSettings, worktreeRoot: "/Volumes/wt" },
       connected: true,
     })
     const checkbox = HtmlLocator.role("checkbox", { name: "Also delete the worktree's threads" })
@@ -478,8 +493,14 @@ test("SettingsPanel toggles whether deleting a worktree deletes its threads", ()
       .expectExact(UpdateSettings)
     // Only the changed setting is sent; the folder draft is left alone
     expect(s.pending[0]?.command.args).toEqual({ deleteThreadsWithWorktree: false })
-    s.resolve(UpdateSettings, { settings: { worktreeRoot: "/Volumes/wt", deleteThreadsWithWorktree: false, deleteBranchWithWorktree: true }, seq: 5 })
-      .props({ settings: { worktreeRoot: "/Volumes/wt", deleteThreadsWithWorktree: false, deleteBranchWithWorktree: true }, connected: true })
+    s.resolve(UpdateSettings, {
+      settings: { ...defaultSettings, worktreeRoot: "/Volumes/wt", deleteThreadsWithWorktree: false },
+      seq: 5,
+    })
+      .props({
+        settings: { ...defaultSettings, worktreeRoot: "/Volumes/wt", deleteThreadsWithWorktree: false },
+        connected: true,
+      })
       .expect(checkbox).toBeChecked(false)
       .expect(HtmlLocator.label("Worktree folder")).toHaveValue("/Volumes/wt")
   }).pipe(Effect.scoped, Effect.runSync)
@@ -499,6 +520,7 @@ test("App deletes a worktree after confirmation and falls back to the project fo
     const deleteBtn = HtmlLocator.role("button", { name: "Delete worktree feat" })
 
     s.loaded("workspace", workspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
       .expect(HtmlLocator.role("button", { name: /^feat/ })).toHaveAttribute("aria-current", "true")
       // The project folder itself can't be deleted
       .expect(HtmlLocator.role("button", { name: /^Delete worktree main/ })).toBeAbsent()
@@ -548,6 +570,7 @@ test("App shows a worktree deletion failure and keeps the worktree", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", workspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
       .click(HtmlLocator.role("button", { name: "Delete worktree feat" }))
     expect(s.pending[0]?.command.args).toEqual({
       branch: "feat",
@@ -567,11 +590,12 @@ test("App reports a branch that could not be deleted after removing its worktree
     lastSeq: 2,
     projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
     worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat")]]),
-    settings: { worktreeRoot: null, deleteThreadsWithWorktree: true, deleteBranchWithWorktree: false },
+    settings: { ...defaultSettings, deleteBranchWithWorktree: false },
   })
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", workspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
       .click(HtmlLocator.role("button", { name: "Delete worktree feat" }))
     expect(s.pending[0]?.command.args).toMatchObject({ deleteBranch: false })
     s.resolve(ConfirmRemoveWorktree, true)
@@ -588,7 +612,7 @@ test("App reports a branch that could not be deleted after removing its worktree
 test("SettingsPanel toggles whether deleting a worktree deletes its local branch", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(SettingsPanelNoDeps, {
-      settings: { worktreeRoot: null, deleteThreadsWithWorktree: true, deleteBranchWithWorktree: true },
+      settings: defaultSettings,
       connected: true,
     })
     const checkbox = HtmlLocator.role("checkbox", { name: "Also delete the worktree's local branch" })
@@ -597,15 +621,159 @@ test("SettingsPanel toggles whether deleting a worktree deletes its local branch
       .expectExact(UpdateSettings)
     expect(s.pending[0]?.command.args).toEqual({ deleteBranchWithWorktree: false })
     s.resolve(UpdateSettings, {
-      settings: { worktreeRoot: null, deleteThreadsWithWorktree: true, deleteBranchWithWorktree: false },
+      settings: { ...defaultSettings, deleteBranchWithWorktree: false },
       seq: 6,
     })
       .props({
-        settings: { worktreeRoot: null, deleteThreadsWithWorktree: true, deleteBranchWithWorktree: false },
+        settings: { ...defaultSettings, deleteBranchWithWorktree: false },
         connected: true,
       })
       .expect(checkbox).toBeChecked(false)
       .expect(HtmlLocator.role("checkbox", { name: "Also delete the worktree's threads" })).toBeChecked()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("SettingsPanel configures per-agent permission mode, default model/effort, visible models, and refreshes models", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(SettingsPanelNoDeps, {
+      settings: defaultSettings,
+      connected: true,
+      providerCatalog: sampleProviderCatalog,
+    })
+
+    const claudeRegion = HtmlLocator.role("region", { name: "Claude" })
+    const agyRegion = HtmlLocator.role("region", { name: "Antigravity" })
+    const claudePermSelect = HtmlLocator.label("Permission mode").pipe(Locator.inside(claudeRegion))
+    const agyPermSelect = HtmlLocator.label("Permission mode").pipe(Locator.inside(agyRegion))
+    const claudeDefaultModel = HtmlLocator.label("Default model").pipe(Locator.inside(claudeRegion))
+    const claudeDefaultEffort = HtmlLocator.label("Default effort").pipe(Locator.inside(claudeRegion))
+    const agyDefaultEffort = HtmlLocator.label("Default effort").pipe(Locator.inside(agyRegion))
+
+    // Antigravity omits dontAsk permission mode and max effort
+    expect(
+      s.all(HtmlLocator.role("option").pipe(Locator.inside(agyPermSelect))).map((o) => o.attrs?.["value"]),
+    ).toEqual(["default", "acceptEdits", "auto", "plan", "bypassPermissions"])
+    expect(
+      s.all(HtmlLocator.role("option").pipe(Locator.inside(claudePermSelect))).map((o) => o.attrs?.["value"]),
+    ).toEqual(["default", "acceptEdits", "auto", "plan", "dontAsk", "bypassPermissions"])
+    expect(
+      s.all(HtmlLocator.role("option").pipe(Locator.inside(agyDefaultEffort))).map((o) => o.attrs?.["value"]),
+    ).toEqual(["", "low", "medium", "high", "xhigh"])
+    expect(
+      s.all(HtmlLocator.role("option").pipe(Locator.inside(claudeDefaultEffort))).map((o) => o.attrs?.["value"]),
+    ).toEqual(["", "low", "medium", "high", "xhigh", "max"])
+
+    // Change Antigravity permission mode
+    s.change(agyPermSelect, "auto").expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({ agents: { antigravity: { permissionMode: "auto" } } })
+    const afterMode: Settings = {
+      ...defaultSettings,
+      agents: {
+        ...defaultSettings.agents,
+        antigravity: { permissionMode: "auto", defaultModel: null, defaultEffort: null, visibleModels: null },
+      },
+    }
+    s.resolve(UpdateSettings, { settings: afterMode, seq: 7 })
+      .props({ settings: afterMode, connected: true, providerCatalog: sampleProviderCatalog })
+      .expect(agyPermSelect).toHaveValue("auto")
+
+    // Configure Claude default model and default effort
+    s.change(claudeDefaultModel, "opus").expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({ agents: { claude: { defaultModel: "opus" } } })
+    const afterDefaultModel: Settings = {
+      ...afterMode,
+      agents: {
+        ...afterMode.agents,
+        claude: { permissionMode: "default", defaultModel: "opus", defaultEffort: null, visibleModels: null },
+      },
+    }
+    s.resolve(UpdateSettings, { settings: afterDefaultModel, seq: 8 })
+      .props({ settings: afterDefaultModel, connected: true, providerCatalog: sampleProviderCatalog })
+      .expect(claudeDefaultModel).toHaveValue("opus")
+      .change(claudeDefaultEffort, "high").expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({ agents: { claude: { defaultEffort: "high" } } })
+    const afterDefaultEffort: Settings = {
+      ...afterDefaultModel,
+      agents: {
+        ...afterDefaultModel.agents,
+        claude: { permissionMode: "default", defaultModel: "opus", defaultEffort: "high", visibleModels: null },
+      },
+    }
+    s.resolve(UpdateSettings, { settings: afterDefaultEffort, seq: 9 })
+      .props({ settings: afterDefaultEffort, connected: true, providerCatalog: sampleProviderCatalog })
+      .expect(claudeDefaultEffort).toHaveValue("high")
+
+    // Unchecking the active defaultModel sends both visibleModels and defaultModel: null
+    const opusCheckbox = HtmlLocator.role("checkbox", { name: /^Opus 5\.5/ }).pipe(Locator.inside(claudeRegion))
+    s.expect(opusCheckbox).toBeChecked()
+      .fire(opusCheckbox, "change", { checked: false })
+      .expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({
+      agents: { claude: { visibleModels: ["default", "sonnet", "haiku"], defaultModel: null } },
+    })
+    const afterUncheck: Settings = {
+      ...afterDefaultEffort,
+      agents: {
+        ...afterDefaultEffort.agents,
+        claude: {
+          permissionMode: "default",
+          defaultModel: null,
+          defaultEffort: "high",
+          visibleModels: ["default", "sonnet", "haiku"],
+        },
+      },
+    }
+    s.resolve(UpdateSettings, { settings: afterUncheck, seq: 10 })
+      .props({ settings: afterUncheck, connected: true, providerCatalog: sampleProviderCatalog })
+      .expect(opusCheckbox).toBeChecked(false)
+
+    // Re-checking the last missing model normalizes visibleModels back to null
+    s.fire(opusCheckbox, "change", { checked: true }).expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({
+      agents: { claude: { visibleModels: null } },
+    })
+    s.resolve(UpdateSettings, { settings: afterDefaultEffort, seq: 11 })
+      .props({ settings: afterDefaultEffort, connected: true, providerCatalog: sampleProviderCatalog })
+
+    // Clear resets visibleModels: [] and clears defaultModel if one is active; Select all resets to null
+    const clearClaude = nth(HtmlLocator.role("button", { name: "Clear" }), 0)
+    const selectAllClaude = nth(HtmlLocator.role("button", { name: "Select all" }), 0)
+    s.click(clearClaude).expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({
+      agents: { claude: { visibleModels: [], defaultModel: null } },
+    })
+    const afterClear: Settings = {
+      ...afterMode,
+      agents: {
+        ...afterMode.agents,
+        claude: { permissionMode: "default", defaultModel: null, defaultEffort: "high", visibleModels: [] },
+      },
+    }
+    s.resolve(UpdateSettings, { settings: afterClear, seq: 12 })
+      .props({ settings: afterClear, connected: true, providerCatalog: sampleProviderCatalog })
+      .expect(Locator.text("No models selected — the prompt input will fall back to the agent default.")).toExist()
+      .click(selectAllClaude).expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({ agents: { claude: { visibleModels: null } } })
+    s.resolve(UpdateSettings, { settings: afterMode, seq: 13 })
+
+    // Refresh models triggers RefreshProviderModels
+    s.click(HtmlLocator.role("button", { name: "Refresh models" }))
+      .expectExact(RefreshProviderModels)
+      .resolve(RefreshProviderModels, { providers: sampleProviderCatalog })
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("SettingsPanel shows loading and error states for provider models", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(SettingsPanelNoDeps, {
+      settings: defaultSettings,
+      connected: true,
+      modelsLoading: true,
+      modelsError: "Failed to fetch models",
+    })
+    s.expect(HtmlLocator.role("alert")).toHaveText("Failed to fetch models")
+      .expect(HtmlLocator.role("button", { name: "Refresh models" })).toBeDisabled()
+      .expect(nth(Locator.text("Loading available models…"), 0)).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -618,53 +786,97 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
       ["/Users/me/wt/old", { ...makeWorktree("/Users/me/wt/old", "/Users/me/ade", "old"), removed: true }],
     ]),
     threads: new Map([[kept.threadId, kept]]),
-    settings: { worktreeRoot: null, deleteThreadsWithWorktree: false, deleteBranchWithWorktree: true },
+    settings: { ...defaultSettings, deleteThreadsWithWorktree: false },
   })
 
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", workspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
       .expect(HtmlLocator.role("button", { name: /^old/ })).toBeAbsent()
       .expect(HtmlLocator.role("button", { name: /^main/ })).toHaveAttribute("aria-current", "true")
       .click(HtmlLocator.role("button", { name: "Thread history" }))
       .expect(HtmlLocator.role("menuitem", { name: /Kept task/ })).toHaveText(/deleted worktree old/)
       .click(HtmlLocator.role("menuitem", { name: /Kept task/ }))
       .expect(HtmlLocator.role("tab", { name: /Kept task/ })).toHaveAttribute("aria-selected", "true")
-      .expectBound({ panels: [{ key: "t-kept", props: { thread: kept, connected: true, archived: true } }] })
+      .expectBound({
+        panels: [
+          {
+            key: "t-kept",
+            props: {
+              thread: kept,
+              connected: true,
+              archived: true,
+              agentSettings: defaultSettings.agents.claude,
+              providerCatalog: sampleProviderCatalog[0]!,
+              modelsLoading: false,
+            },
+          },
+        ],
+      })
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("NewThreadPanel switches provider to Antigravity, narrows permission modes, sends on Enter, and emits Started", () => {
+test("NewThreadPanel switches provider, updates model and effort selects from settings and catalog, sends on Enter without permissionMode, and emits Started", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(NewThreadPanelNoDeps, {
       cwd: "/workspace",
       title: "workspace · main",
       connected: true,
+      agentsSettings: {
+        claude: {
+          permissionMode: "acceptEdits",
+          defaultModel: "opus",
+          defaultEffort: "xhigh",
+          visibleModels: ["opus", "sonnet", "haiku"],
+        },
+        antigravity: {
+          permissionMode: "auto",
+          defaultModel: null,
+          defaultEffort: null,
+          visibleModels: ["gemini-4-neon", "gemini-4-carbon", "gemini-pro-orchestrator-neon"],
+        },
+      },
+      providerCatalog: sampleProviderCatalog,
     })
     const providerSelect = HtmlLocator.label("Provider")
-    const modeSelect = HtmlLocator.label("Permission mode")
-    const modelInput = HtmlLocator.label("Model (optional)")
+    const modelSelect = HtmlLocator.label("Model")
+    const effortSelect = HtmlLocator.label("Effort")
     const messageBox = HtmlLocator.role("textbox", { name: "Message" })
     const sendBtn = HtmlLocator.role("button", { name: "Send" })
 
-    s.expect(sendBtn).toBeDisabled()
-      .change(modeSelect, "dontAsk")
-      .expect(modeSelect).toHaveValue("dontAsk")
-      .change(providerSelect, "antigravity")
-      .expect(providerSelect).toHaveValue("antigravity")
-      .expect(modeSelect).toHaveValue("default")
+    // Permission mode select is removed from NewThreadPanel
+    s.expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeAbsent()
+      .expect(sendBtn).toBeDisabled()
 
-    const modeOptions = s.all(HtmlLocator.role("option").pipe(Locator.inside(modeSelect)))
-    expect(modeOptions.map((o) => o.attrs?.["value"])).toEqual([
-      "default",
-      "acceptEdits",
-      "auto",
-      "plan",
-      "bypassPermissions",
+    expect(s.all(HtmlLocator.role("option").pipe(Locator.inside(modelSelect))).map((o) => o.attrs?.["value"])).toEqual([
+      "opus",
+      "sonnet",
+      "haiku",
     ])
+    s.expect(modelSelect).toHaveValue("opus")
+      .expect(effortSelect).toHaveValue("xhigh")
 
-    s.type(modelInput, "gemini-4-neon-high")
-      .change(modeSelect, "bypassPermissions")
+    // Switching to sonnet clamps xhigh -> high; switching to haiku hides effort select
+    s.change(modelSelect, "sonnet")
+      .expect(effortSelect).toHaveValue("high")
+      .change(modelSelect, "haiku")
+      .expect(HtmlLocator.role("combobox", { name: "Effort" })).toBeAbsent()
+
+    s.change(providerSelect, "antigravity")
+      .expect(providerSelect).toHaveValue("antigravity")
+    expect(s.all(HtmlLocator.role("option").pipe(Locator.inside(modelSelect))).map((o) => o.attrs?.["value"])).toEqual([
+      "gemini-4-neon",
+      "gemini-4-carbon",
+      "gemini-pro-orchestrator-neon",
+    ])
+    s.expect(effortSelect).toHaveValue("high")
+
+    s.change(effortSelect, "xhigh")
+      .expect(effortSelect).toHaveValue("xhigh")
+      .change(modelSelect, "gemini-4-carbon")
+      .expect(modelSelect).toHaveValue("gemini-4-carbon")
+      .expect(effortSelect).toHaveValue("high")
       .type(messageBox, "Inspect repo")
       .expect(sendBtn).toBeDisabled(false)
       .keydown(messageBox, "Enter")
@@ -673,13 +885,30 @@ test("NewThreadPanel switches provider to Antigravity, narrows permission modes,
     expect(s.pending[0]?.command.args).toEqual({
       provider: "antigravity",
       cwd: "/workspace",
-      model: "gemini-4-neon-high",
-      permissionMode: "bypassPermissions",
+      model: "gemini-4-carbon",
+      effort: "high",
       initialMessage: "Inspect repo",
     })
     s.resolve(StartThread, { threadId: "t-agy" })
       .emitted(NewThreadPanelEvents.Started({ threadId: "t-agy" }))
       .expect(messageBox).toHaveValue("")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("NewThreadPanel shows loading/default option when catalog is unavailable", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(NewThreadPanelNoDeps, {
+      cwd: "/workspace",
+      title: "workspace · main",
+      connected: true,
+      modelsLoading: true,
+    })
+    const modelSelect = HtmlLocator.label("Model")
+    s.expect(modelSelect).toBeDisabled()
+      .expect(HtmlLocator.role("option", { name: "Loading models…" })).toExist()
+      .props({ cwd: "/workspace", title: "workspace · main", connected: true, modelsLoading: false })
+      .expect(modelSelect).toBeDisabled(false)
+      .expect(HtmlLocator.role("option", { name: "Default" })).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -792,8 +1021,9 @@ test("ThreadPanel supports interrupt and approval allow/deny with reason, with n
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("ThreadPanel renders Markdown, thinking cards, subagent badges, and switches permission mode", () => {
+test("ThreadPanel renders Markdown, thinking cards, subagent badges, and switches model via composer select", () => {
   const thread = makeThread({
+    model: "claude-opus-5-5",
     items: [
       {
         _tag: "Thinking",
@@ -838,18 +1068,20 @@ test("ThreadPanel renders Markdown, thinking cards, subagent badges, and switche
   })
 
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true })
-    const modeSelect = HtmlLocator.role("combobox", { name: "Permission mode" })
+    const claudeCatalog = sampleProviderCatalog.find((p) => p.provider === "claude")!
+    const s = yield* HtmlScene.make(ThreadPanelNoDeps, {
+      thread,
+      connected: true,
+      agentSettings: defaultSettings.agents.claude,
+      providerCatalog: claudeCatalog,
+    })
+    const modelSelect = HtmlLocator.role("combobox", { name: "Model" })
 
-    const modeOptions = s.all(HtmlLocator.role("option").pipe(Locator.inside(modeSelect)))
-    expect(modeOptions.map((o) => o.attrs?.["value"])).toEqual([
-      "default",
-      "acceptEdits",
-      "auto",
-      "plan",
-      "dontAsk",
-      "bypassPermissions",
-    ])
+    s.expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeAbsent()
+      .expect(modelSelect).toHaveValue("opus")
+
+    const modelOptions = s.all(HtmlLocator.role("option").pipe(Locator.inside(modelSelect)))
+    expect(modelOptions.map((o) => o.attrs?.["value"])).toEqual(["default", "opus", "sonnet", "haiku"])
 
     s.expect(Locator.text("Thinking")).toExist()
       .expect(Locator.text("Inspecting workspace first")).toExist()
@@ -863,10 +1095,45 @@ test("ThreadPanel renders Markdown, thinking cards, subagent badges, and switche
       })
       .expect(Locator.text("Subagent")).toExist()
       .expect(Locator.testId("badge-subagent")).toHaveText("subagent")
-      .change(modeSelect, "bypassPermissions")
-      .expectExact(SetPermissionMode)
-    expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", permissionMode: "bypassPermissions" })
-    s.resolve(SetPermissionMode, { permissionMode: "bypassPermissions" })
+      .change(modelSelect, "sonnet")
+      .expectExact(SetModel)
+    expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", model: "sonnet" })
+    s.resolve(SetModel, { model: "sonnet" })
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ThreadPanel keeps hidden current model selectable and disables model/effort selects while running", () => {
+  const claudeCatalog = sampleProviderCatalog.find((p) => p.provider === "claude")!
+  Effect.gen(function*() {
+    const idleThread = makeThread({ model: "claude-opus-5-5", effort: "high" })
+    const s = yield* HtmlScene.make(ThreadPanelNoDeps, {
+      thread: idleThread,
+      connected: true,
+      agentSettings: { permissionMode: "default", defaultModel: null, defaultEffort: null, visibleModels: ["sonnet"] },
+      providerCatalog: claudeCatalog,
+    })
+    const modelSelect = HtmlLocator.role("combobox", { name: "Model" })
+    const effortSelect = HtmlLocator.role("combobox", { name: "Effort" })
+    expect(s.all(HtmlLocator.role("option").pipe(Locator.inside(modelSelect))).map((o) => o.attrs?.["value"])).toEqual([
+      "claude-opus-5-5",
+      "sonnet",
+    ])
+    s.expect(modelSelect).toHaveValue("claude-opus-5-5")
+      .expect(effortSelect).toHaveValue("high")
+      .expect(modelSelect).toBeDisabled(false)
+      .expect(effortSelect).toBeDisabled(false)
+      .change(effortSelect, "xhigh")
+      .expectExact(SetEffort)
+    expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", effort: "xhigh" })
+    s.resolve(SetEffort, { effort: "xhigh" })
+      .props({
+        thread: { ...idleThread, status: "running", activeTurnId: "turn-1" },
+        connected: true,
+        agentSettings: { permissionMode: "default", defaultModel: null, defaultEffort: null, visibleModels: ["sonnet"] },
+        providerCatalog: claudeCatalog,
+      })
+      .expect(modelSelect).toBeDisabled()
+      .expect(effortSelect).toBeDisabled()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -910,6 +1177,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     Component.provide(
       Layer.mergeAll(
         LiveWorkspace.toLayer(() => Stream.concat(Stream.succeed(fakeWorkspace), Stream.never)),
+        ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 10 })),
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
         CreateWorktree.toLayer(() => Effect.die("unused")),
@@ -969,6 +1237,7 @@ test("App submits NewThreadPanel through AdeClient POST /threads with initialMes
     Component.provide(
       Layer.mergeAll(
         LiveWorkspace.toLayer(() => Stream.concat(Stream.succeed(fakeWorkspace), Stream.never)),
+        ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
         CreateWorktree.toLayer(() => Effect.die("unused")),
@@ -1008,12 +1277,12 @@ test("App submits NewThreadPanel through AdeClient POST /threads with initialMes
 
   await Effect.gen(function*() {
     const play = yield* HtmlPlay.make(AppTest, {})
-    const modeSelect = HtmlLocator.label("Permission mode")
+    const modelSelect = HtmlLocator.label("Model")
     const messageBox = HtmlLocator.role("textbox", { name: "Message" })
     const sendBtn = HtmlLocator.role("button", { name: "Send" })
 
     yield* play.expect(HtmlLocator.role("heading", { name: "Start a new thread" })).toExist()
-    yield* play.change(modeSelect, "auto")
+    yield* play.change(modelSelect, "sonnet")
     yield* play.type(messageBox, "Build sidebar")
     yield* play.click(sendBtn)
     yield* play.expect(HtmlLocator.role("heading", { name: "Starting thread…" })).toExist()
@@ -1025,7 +1294,7 @@ test("App submits NewThreadPanel through AdeClient POST /threads with initialMes
         body: {
           provider: "claude",
           cwd: "/tmp/my-app",
-          permissionMode: "auto",
+          model: "sonnet",
           initialMessage: "Build sidebar",
         },
       },
@@ -1033,10 +1302,12 @@ test("App submits NewThreadPanel through AdeClient POST /threads with initialMes
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
 })
 
-test("ThreadPanel renders Antigravity role label, placeholder, and supported permission modes", () => {
+test("ThreadPanel renders Antigravity role label, placeholder, model, and effort options", () => {
+  const antigravityCatalog = sampleProviderCatalog.find((p) => p.provider === "antigravity")!
   const thread = makeThread({
     provider: "antigravity",
-    model: "gemini-4-neon-high",
+    model: "gemini-4-neon",
+    effort: "high",
     items: [
       {
         _tag: "AssistantMessage",
@@ -1051,20 +1322,34 @@ test("ThreadPanel renders Antigravity role label, placeholder, and supported per
   })
 
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true })
-    const modeSelect = HtmlLocator.role("combobox", { name: "Permission mode" })
+    const s = yield* HtmlScene.make(ThreadPanelNoDeps, {
+      thread,
+      connected: true,
+      agentSettings: defaultSettings.agents.antigravity,
+      providerCatalog: antigravityCatalog,
+    })
+    const modelSelect = HtmlLocator.role("combobox", { name: "Model" })
+    const effortSelect = HtmlLocator.role("combobox", { name: "Effort" })
     const messageBox = HtmlLocator.role("textbox", { name: "Message" })
 
-    const modeOptions = s.all(HtmlLocator.role("option").pipe(Locator.inside(modeSelect)))
-    expect(modeOptions.map((o) => o.attrs?.["value"])).toEqual([
-      "default",
-      "acceptEdits",
-      "auto",
-      "plan",
-      "bypassPermissions",
+    const modelOptions = s.all(HtmlLocator.role("option").pipe(Locator.inside(modelSelect)))
+    expect(modelOptions.map((o) => o.attrs?.["value"])).toEqual([
+      "gemini-4-neon",
+      "gemini-4-carbon",
+      "gemini-pro-orchestrator-neon",
+      "claude-opus-5-5",
+    ])
+    const effortOptions = s.all(HtmlLocator.role("option").pipe(Locator.inside(effortSelect)))
+    expect(effortOptions.map((o) => o.attrs?.["value"])).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
     ])
 
-    s.expect(Locator.testId("thread-provider")).toHaveText("Antigravity")
+    s.expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeAbsent()
+      .expect(effortSelect).toHaveValue("high")
+      .expect(Locator.testId("thread-provider")).toHaveText("Antigravity")
       .expect(Locator.testId("msg-role")).toHaveText("Antigravity")
       .expect(messageBox).toHaveAttribute(
         "placeholder",
@@ -1116,7 +1401,8 @@ test("ThreadPanel for a thread kept from a deleted worktree is read-only", () =>
     })
     s.expect(HtmlLocator.role("note")).toHaveText(/worktree was deleted/)
       .expect(HtmlLocator.role("textbox", { name: "Message" })).toBeAbsent()
-      .expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeDisabled()
+      .expect(HtmlLocator.role("combobox", { name: "Model" })).toBeAbsent()
+      .expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeAbsent()
       .expect(Locator.text("Old work")).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
@@ -1383,6 +1669,7 @@ test("App opens, refocuses, and closes the Diff tab and triggers external editor
     const copyBtn = HtmlLocator.role("button", { name: "Copy worktree path" })
 
     s.loaded("workspace", workspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
       .expect(HtmlLocator.role("button", { name: /^feat/ })).toHaveAttribute("aria-current", "true")
       .expectBound({ newThreads: [`auto:${wtPath}`] })
       .click(changesBtn)
@@ -1480,6 +1767,7 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
     Component.provide(
       Layer.mergeAll(
         LiveWorkspace.toLayer(() => Stream.concat(Stream.succeed(fakeWorkspace), Stream.never)),
+        ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
         WorktreeGitStatus.layer.pipe(Layer.provide(AdeClient.layer)),
         WorktreeGitDiff.layer.pipe(Layer.provide(AdeClient.layer)),
         RefreshWorktreeGit.layer,
@@ -2012,6 +2300,7 @@ test("App toggles bottom terminal drawer via button and shortcuts without adding
     const externalBtn = HtmlLocator.role("button", { name: "Open in terminal" })
 
     s.loaded("workspace", workspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
       .expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
       .expect(externalBtn).toHaveText("Terminal ↗")
       .click(toggleBtn)
@@ -2067,6 +2356,7 @@ test("App switches terminal drawer cwd across worktrees and hides drawer while v
     const toggleBtn = HtmlLocator.role("button", { name: "Toggle terminal" })
 
     s.loaded("workspace", workspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
       .click(toggleBtn)
       .expect(toggleBtn).toHaveAttribute("aria-expanded", "true")
       .childEmit(
@@ -2227,6 +2517,7 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
     Component.provide(
       Layer.mergeAll(
         LiveWorkspace.toLayer(() => Stream.concat(Stream.succeed(fakeWorkspace), Stream.never)),
+        ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
         WorktreeTerminals.layer.pipe(Layer.provide(AdeClient.layer)),
         CreateTerminal.layer.pipe(Layer.provide(AdeClient.layer)),
         CloseTerminal.layer.pipe(Layer.provide(AdeClient.layer)),

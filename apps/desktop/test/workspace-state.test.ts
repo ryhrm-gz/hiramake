@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { AppEvent, StoredEvent } from "@ade/protocol"
+import { type AppEvent, defaultSettings, type ProviderCatalogEntry, type StoredEvent } from "@ade/protocol"
 import {
   applyStoredEvent,
   basenameOf,
@@ -8,14 +8,20 @@ import {
   historyForWorktree,
   isThreadArchived,
   isThreadVisible,
+  modelDisplayName,
   orderedProjects,
   orderedThreads,
   orderedVisibleThreads,
   projectDisambiguator,
   projectPendingApprovalCount,
+  resolveEffortSelect,
+  resolveNewThreadEffort,
+  resolveNewThreadModel,
+  resolveThreadModelSelect,
   threadsForProject,
   threadsForWorktree,
   threadTitle,
+  visibleModelsForProvider,
   type WorkspaceState,
   worktreeLabel,
   worktreesForProject,
@@ -410,9 +416,8 @@ test("projects worktrees under their project, assigns threads by cwd, and tracks
 
   expect(orderedProjects(s1).map((p) => [p.cwd, p.branch])).toEqual([["/Users/me/ade", "main"]])
   expect(s1.settings).toEqual({
+    ...defaultSettings,
     worktreeRoot: "/Volumes/dev/worktrees",
-    deleteThreadsWithWorktree: true,
-    deleteBranchWithWorktree: true,
   })
 
   const entries = worktreesForProject(s1, "/Users/me/ade")
@@ -462,7 +467,10 @@ test("projects worktree removal: deleted threads vanish, kept threads are archiv
   ])
 
   expect(s1.threads.has("t-a")).toBe(false)
-  expect(s1.settings).toEqual({ worktreeRoot: null, deleteThreadsWithWorktree: false, deleteBranchWithWorktree: true })
+  expect(s1.settings).toEqual({
+    ...defaultSettings,
+    deleteThreadsWithWorktree: false,
+  })
   expect(worktreesForProject(s1, "/Users/me/ade").map(worktreeLabel)).toEqual(["main"])
   expect(findWorktree(s1, "/wt/ade/b")).toBeUndefined()
 
@@ -508,4 +516,166 @@ test("projects ApprovalRequested.options onto pendingApprovals", () => {
       at: "2026-12-13T10:00:03.000Z",
     },
   ])
+})
+
+test("projects ModelChanged, EffortChanged, and SettingsUpdated.agents onto workspace state", () => {
+  const s1 = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp/repo", model: "default", effort: "medium" }),
+    ev(2, { _tag: "ModelChanged", threadId: "t1", model: "sonnet" }),
+    ev(3, { _tag: "EffortChanged", threadId: "t1", effort: "high" }),
+    ev(4, {
+      _tag: "SettingsUpdated",
+      agents: {
+        claude: { permissionMode: "acceptEdits", defaultModel: "sonnet", defaultEffort: "high", visibleModels: ["sonnet"] },
+      },
+    }),
+  ])
+
+  expect(s1.threads.get("t1")?.model).toBe("sonnet")
+  expect(s1.threads.get("t1")?.effort).toBe("high")
+  expect(s1.settings.agents).toEqual({
+    claude: { permissionMode: "acceptEdits", defaultModel: "sonnet", defaultEffort: "high", visibleModels: ["sonnet"] },
+    antigravity: defaultSettings.agents.antigravity,
+  })
+})
+
+test("pure model and effort helpers handle filtering, defaults, clamping, alias preference, and display names", () => {
+  const claudeEntry: ProviderCatalogEntry = {
+    provider: "claude",
+    defaultModelId: "default",
+    defaultEffort: null,
+    error: null,
+    models: [
+      {
+        id: "default",
+        name: "Default (recommended)",
+        resolvedModel: "claude-opus-5-5",
+        supportedEfforts: ["low", "medium", "high", "xhigh", "max"],
+      },
+      {
+        id: "opus",
+        name: "Opus 5.5",
+        resolvedModel: "claude-opus-5-5",
+        supportedEfforts: ["low", "medium", "high", "xhigh", "max"],
+      },
+      {
+        id: "sonnet",
+        name: "Sonnet 5.5",
+        resolvedModel: "claude-sonnet-5-5",
+        supportedEfforts: ["low", "medium", "high"],
+      },
+      { id: "haiku", name: "Haiku 5.5", resolvedModel: "claude-haiku-5-5" },
+    ],
+  }
+
+  expect(
+    visibleModelsForProvider(claudeEntry, {
+      permissionMode: "default",
+      defaultModel: null,
+      defaultEffort: null,
+      visibleModels: null,
+    }).map((m) => m.id),
+  ).toEqual(["default", "opus", "sonnet", "haiku"])
+  expect(
+    visibleModelsForProvider(claudeEntry, {
+      permissionMode: "default",
+      defaultModel: null,
+      defaultEffort: null,
+      visibleModels: ["sonnet"],
+    }).map((m) => m.id),
+  ).toEqual(["sonnet"])
+  expect(
+    visibleModelsForProvider(claudeEntry, {
+      permissionMode: "default",
+      defaultModel: null,
+      defaultEffort: null,
+      visibleModels: [],
+    }),
+  ).toEqual([])
+  expect(
+    visibleModelsForProvider(undefined, {
+      permissionMode: "default",
+      defaultModel: null,
+      defaultEffort: null,
+      visibleModels: ["opus"],
+    }),
+  ).toEqual([
+    { id: "opus", name: "opus" },
+  ])
+
+  const filtered = visibleModelsForProvider(claudeEntry, {
+    permissionMode: "default",
+    defaultModel: null,
+    defaultEffort: null,
+    visibleModels: ["sonnet"],
+  })
+  expect(resolveNewThreadModel("", claudeEntry.models, claudeEntry)).toBe("default")
+  expect(resolveNewThreadModel("", claudeEntry.models, claudeEntry, "opus")).toBe("opus")
+  expect(resolveNewThreadModel("", filtered, claudeEntry, "opus")).toBe("sonnet")
+  expect(resolveNewThreadModel("opus", filtered, claudeEntry)).toBe("sonnet")
+
+  // Prefers non-"default" alias when matching resolvedModel
+  expect(resolveThreadModelSelect("claude-opus-5-5", claudeEntry.models, claudeEntry)).toMatchObject({
+    value: "opus",
+  })
+  // Exact match on "default" stays "default"
+  expect(resolveThreadModelSelect("default", claudeEntry.models, claudeEntry)).toMatchObject({
+    value: "default",
+  })
+  // Hidden current model is prepended with known display name
+  expect(resolveThreadModelSelect("claude-opus-5-5", filtered, claudeEntry)).toEqual({
+    value: "claude-opus-5-5",
+    options: [
+      { id: "claude-opus-5-5", name: "Opus 5.5" },
+      {
+        id: "sonnet",
+        name: "Sonnet 5.5",
+        resolvedModel: "claude-sonnet-5-5",
+        supportedEfforts: ["low", "medium", "high"],
+      },
+    ],
+  })
+  // Null model falls back to Default option
+  expect(resolveThreadModelSelect(null, filtered, claudeEntry)).toEqual({
+    value: "",
+    options: [
+      { id: "", name: "Default" },
+      {
+        id: "sonnet",
+        name: "Sonnet 5.5",
+        resolvedModel: "claude-sonnet-5-5",
+        supportedEfforts: ["low", "medium", "high"],
+      },
+    ],
+  })
+
+  expect(modelDisplayName("claude-opus-5-5", claudeEntry)).toBe("Opus 5.5")
+  expect(modelDisplayName("custom-id", claudeEntry)).toBe("custom-id")
+  expect(modelDisplayName(null, claudeEntry)).toBeNull()
+
+  // Effort resolution and clamping
+  expect(resolveNewThreadEffort("", "opus", claudeEntry, null)).toEqual({
+    value: "",
+    options: ["low", "medium", "high", "xhigh", "max"],
+  })
+  expect(resolveNewThreadEffort("", "sonnet", claudeEntry, "xhigh")).toEqual({
+    value: "high",
+    options: ["low", "medium", "high"],
+  })
+  expect(resolveNewThreadEffort("", "haiku", claudeEntry, "high")).toEqual({
+    value: "",
+    options: [],
+  })
+  expect(resolveEffortSelect(null, ["low", "medium", "high"])).toEqual({
+    value: "",
+    options: ["low", "medium", "high"],
+  })
+  expect(resolveEffortSelect("xhigh", ["low", "medium", "high"])).toEqual({
+    value: "xhigh",
+    options: ["low", "medium", "high", "xhigh"],
+  })
+  expect(resolveEffortSelect("high", [])).toEqual({
+    value: "high",
+    options: ["high"],
+  })
 })
