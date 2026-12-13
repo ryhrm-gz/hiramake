@@ -6,8 +6,11 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { AppNoDeps } from "../src/renderer/App"
 import {
+  AddProject,
+  CommandError,
   InterruptThread,
   PickDirectory,
+  RemoveProject,
   RespondToApproval,
   ResumeThread,
   SendTurn,
@@ -17,14 +20,34 @@ import {
 } from "../src/renderer/Commands"
 import { DesktopBridge } from "../src/renderer/DesktopBridge"
 import { LiveWorkspace } from "../src/renderer/LiveWorkspace"
+import { NewThreadPanel, NewThreadPanelEvents, NewThreadPanelNoDeps } from "../src/renderer/NewThreadPanel"
 import { ThreadPanelNoDeps } from "../src/renderer/ThreadPanel"
-import { emptyWorkspace, type ThreadState, type WorkspaceState } from "../src/renderer/WorkspaceState"
+import {
+  emptyWorkspace,
+  type ProjectState,
+  type ThreadState,
+  type WorkspaceState,
+} from "../src/renderer/WorkspaceState"
 
 const nth = (locator: Locator.Locator, index: number): Locator.Locator =>
   Locator.make(`${locator.description}[${index}]`, (root) => {
     const hit = locator.all(root)[index]
     return hit ? [hit] : []
   })
+
+const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}): ProjectState => ({
+  cwd,
+  addedSeq: 1,
+  addedAt: "2026-12-13T10:00:00.000Z",
+  ...overrides,
+})
+
+const makeWorkspace = (overrides: Partial<WorkspaceState> = {}): WorkspaceState => ({
+  lastSeq: 0,
+  projects: new Map(),
+  threads: new Map(),
+  ...overrides,
+})
 
 const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
   threadId: "t1",
@@ -46,51 +69,65 @@ const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
 
 test("App shows initial connecting state before workspace loads", () => {
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(AppNoDeps, { initialCwd: "/workspace" })
+    const s = yield* HtmlScene.make(AppNoDeps, {})
     s.keepPending("workspace")
       .expect(HtmlLocator.role("status")).toHaveText("Connecting…")
       .expect(HtmlLocator.role("status")).toHaveAttribute("class", /\S/)
-      .expect(HtmlLocator.role("button", { name: "Start Thread" })).toBeDisabled()
+      .expect(HtmlLocator.role("button", { name: "Add project" })).toBeDisabled()
       .expect(HtmlLocator.role("heading", { name: "Connecting to server" })).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("App browses directory, selects permission mode, and starts a thread when connected", () => {
+test("App shows empty state when connected with no projects, and adds a project via folder picker", () => {
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(AppNoDeps, { initialCwd: "/workspace" })
-    const cwdInput = HtmlLocator.label("Working directory")
-    const modelInput = HtmlLocator.label("Model (optional)")
-    const modeSelect = HtmlLocator.label("Permission mode")
-    const browseBtn = HtmlLocator.role("button", { name: "Browse" })
-    const startBtn = HtmlLocator.role("button", { name: "Start Thread" })
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    const addProjectBtn = HtmlLocator.role("button", { name: "Add project" })
+    const selectFolderBtn = HtmlLocator.role("button", { name: "Select folder…" })
 
     s.loaded("workspace", emptyWorkspace)
       .expect(HtmlLocator.role("status")).toHaveText("Connected")
-      .expect(cwdInput).toHaveValue("/workspace")
-      .expect(startBtn).toBeDisabled(false)
-      .click(browseBtn)
+      .expect(HtmlLocator.role("heading", { name: "No projects yet" })).toExist()
+      .expect(addProjectBtn).toBeDisabled(false)
+      .expect(selectFolderBtn).toBeDisabled(false)
+      .click(selectFolderBtn)
+      .expectExact(PickDirectory)
+      .resolve(PickDirectory, null)
+      .expectNone()
+      .click(addProjectBtn)
       .expectExact(PickDirectory)
       .resolve(PickDirectory, "/Users/me/project")
-      .expect(cwdInput).toHaveValue("/Users/me/project")
-      .type(modelInput, "claude-opus-4-5")
-      .change(modeSelect, "auto")
-      .expect(modeSelect).toHaveValue("auto")
-      .click(startBtn)
-      .expectExact(StartThread)
-    expect(s.pending[0]?.command.args).toEqual({
-      provider: "claude",
-      cwd: "/Users/me/project",
-      model: "claude-opus-4-5",
-      permissionMode: "auto",
+      .expectExact(AddProject)
+    expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/project" })
+
+    s.resolve(AddProject, { cwd: "/Users/me/project", seq: 1 })
+      .expect(HtmlLocator.role("heading", { name: "Adding project…" })).toExist()
+
+    const updatedWorkspace = makeWorkspace({
+      lastSeq: 1,
+      projects: new Map([["/Users/me/project", makeProject("/Users/me/project", { addedSeq: 1 })]]),
     })
-    s.resolve(StartThread, { threadId: "t-new" })
-      .expect(HtmlLocator.role("heading", { name: "Starting thread…" })).toExist()
+    s.loaded("workspace", updatedWorkspace)
+      .expect(HtmlLocator.role("button", { name: /^project/ })).toHaveAttribute("aria-expanded", "true")
+      .expect(Locator.text("No threads yet")).toExist()
+      .expect(HtmlLocator.role("button", { name: "New thread in project" })).toHaveAttribute("aria-current", "page")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("App renders threads with status and approval count badge", () => {
-  const thread = makeThread({
+test("App renders projects with nested threads, titles, approval badges, collapse toggle, and project removal", () => {
+  const t1 = makeThread({
+    threadId: "t1",
+    cwd: "/Users/me/ade",
     status: "running",
+    createdSeq: 2,
+    items: [
+      {
+        _tag: "UserMessage",
+        id: "seq-3",
+        turnId: "turn-1",
+        text: "Fix   sidebar\n  bug",
+        at: "2026-12-13T10:00:03.000Z",
+      },
+    ],
     pendingApprovals: [
       {
         requestId: "req-1",
@@ -101,16 +138,149 @@ test("App renders threads with status and approval count badge", () => {
       },
     ],
   })
-  const workspace: WorkspaceState = {
+  const t2 = makeThread({
+    threadId: "t2",
+    cwd: "/Users/me/ade",
+    status: "idle",
+    createdSeq: 4,
+    items: [],
+  })
+  const workspace = makeWorkspace({
     lastSeq: 5,
-    threads: new Map([[thread.threadId, thread]]),
-  }
+    projects: new Map([
+      ["/Users/me/ade", makeProject("/Users/me/ade", { addedSeq: 1 })],
+      ["/Users/me/other", makeProject("/Users/me/other", { addedSeq: 5 })],
+    ]),
+    threads: new Map([
+      [t1.threadId, t1],
+      [t2.threadId, t2],
+    ]),
+  })
 
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(AppNoDeps, { initialCwd: "/workspace" })
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    const adeToggle = HtmlLocator.role("button", { name: /^ade/ })
+
     s.loaded("workspace", workspace)
+      .expect(Locator.text("Fix sidebar bug")).toExist()
+      .expect(Locator.text("New thread")).toExist()
       .expect(Locator.text("1 approval")).toExist()
-      .expect(HtmlLocator.role("button", { name: /ade/ })).toHaveAttribute("aria-current", "true")
+      .expect(HtmlLocator.role("button", { name: /^New thread(?! in )/ })).toHaveAttribute("aria-current", "true")
+      .click(adeToggle)
+      .expect(adeToggle).toHaveAttribute("aria-expanded", "false")
+      .expect(Locator.text("Fix sidebar bug")).toBeAbsent()
+      .expect(Locator.text("1 approval")).toExist()
+      .click(adeToggle)
+      .expect(adeToggle).toHaveAttribute("aria-expanded", "true")
+      .expect(Locator.text("Fix sidebar bug")).toExist()
+      .click(HtmlLocator.role("button", { name: "Remove project ade" }))
+      .expectExact(RemoveProject)
+    expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/ade" })
+    s.resolve(RemoveProject, { cwd: "/Users/me/ade" })
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App switches to NewThread view via '+' button and navigates when child emits Started", () => {
+  const t1 = makeThread({
+    threadId: "t1",
+    cwd: "/Users/me/project",
+    createdSeq: 2,
+    items: [
+      {
+        _tag: "UserMessage",
+        id: "seq-3",
+        turnId: "turn-1",
+        text: "Initial thread",
+        at: "2026-12-13T10:00:03.000Z",
+      },
+    ],
+  })
+  const workspace = makeWorkspace({
+    lastSeq: 3,
+    projects: new Map([["/Users/me/project", makeProject("/Users/me/project", { addedSeq: 1 })]]),
+    threads: new Map([[t1.threadId, t1]]),
+  })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    const newThreadBtn = HtmlLocator.role("button", { name: "New thread in project" })
+
+    s.loaded("workspace", workspace)
+      .click(newThreadBtn)
+      .expect(newThreadBtn).toHaveAttribute("aria-current", "page")
+      .childEmit(NewThreadPanel, "/Users/me/project", NewThreadPanelEvents.Started({ threadId: "t-new" }))
+      .expect(HtmlLocator.role("heading", { name: "Starting thread…" })).toExist()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("NewThreadPanel switches provider to Antigravity, narrows permission modes, sends on Enter, and emits Started", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(NewThreadPanelNoDeps, {
+      projectCwd: "/workspace",
+      connected: true,
+    })
+    const providerSelect = HtmlLocator.label("Provider")
+    const modeSelect = HtmlLocator.label("Permission mode")
+    const modelInput = HtmlLocator.label("Model (optional)")
+    const messageBox = HtmlLocator.role("textbox", { name: "Message" })
+    const sendBtn = HtmlLocator.role("button", { name: "Send" })
+
+    s.expect(sendBtn).toBeDisabled()
+      .change(modeSelect, "dontAsk")
+      .expect(modeSelect).toHaveValue("dontAsk")
+      .change(providerSelect, "antigravity")
+      .expect(providerSelect).toHaveValue("antigravity")
+      .expect(modeSelect).toHaveValue("default")
+
+    const modeOptions = s.all(HtmlLocator.role("option").pipe(Locator.inside(modeSelect)))
+    expect(modeOptions.map((o) => o.attrs?.["value"])).toEqual([
+      "default",
+      "acceptEdits",
+      "auto",
+      "plan",
+      "bypassPermissions",
+    ])
+
+    s.type(modelInput, "gemini-4-neon-high")
+      .change(modeSelect, "bypassPermissions")
+      .type(messageBox, "Inspect repo")
+      .expect(sendBtn).toBeDisabled(false)
+      .keydown(messageBox, "Enter")
+    expect(s.defaultPrevented).toBe(true)
+    s.expectExact(StartThread)
+    expect(s.pending[0]?.command.args).toEqual({
+      provider: "antigravity",
+      cwd: "/workspace",
+      model: "gemini-4-neon-high",
+      permissionMode: "bypassPermissions",
+      initialMessage: "Inspect repo",
+    })
+    s.resolve(StartThread, { threadId: "t-agy" })
+      .emitted(NewThreadPanelEvents.Started({ threadId: "t-agy" }))
+      .expect(messageBox).toHaveValue("")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("NewThreadPanel ignores Shift+Enter and preserves draft on StartThread failure", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(NewThreadPanelNoDeps, {
+      projectCwd: "/workspace",
+      connected: true,
+    })
+    const messageBox = HtmlLocator.role("textbox", { name: "Message" })
+    const sendBtn = HtmlLocator.role("button", { name: "Send" })
+
+    s.type(messageBox, "First line")
+      .keydown(messageBox, "Enter", { shift: true })
+      .expectIgnored()
+      .expectNone()
+      .click(sendBtn)
+      .expectExact(StartThread)
+      .fail(StartThread, new CommandError({ message: "Provider down" }))
+      .expect(HtmlLocator.role("alert")).toHaveText(/Provider down/)
+      .expect(messageBox).toHaveValue("First line")
+      .click(HtmlLocator.role("button", { name: "Dismiss error" }))
+      .expect(HtmlLocator.role("alert")).toBeAbsent()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -319,19 +489,56 @@ test("ThreadPanel safely renders incomplete Markdown code fences during streamin
 })
 
 test("App preserves per-thread drafts across thread switches via bound ThreadPanel children", async () => {
-  const fakeWorkspace: WorkspaceState = {
-    lastSeq: 2,
-    threads: new Map([
-      ["t1", makeThread({ threadId: "t1", cwd: "/tmp/repo-one", createdSeq: 1 })],
-      ["t2", makeThread({ threadId: "t2", cwd: "/tmp/repo-two", createdSeq: 2 })],
+  const fakeWorkspace = makeWorkspace({
+    lastSeq: 4,
+    projects: new Map([
+      ["/tmp/repo-one", makeProject("/tmp/repo-one", { addedSeq: 1 })],
+      ["/tmp/repo-two", makeProject("/tmp/repo-two", { addedSeq: 2 })],
     ]),
-  }
+    threads: new Map([
+      [
+        "t1",
+        makeThread({
+          threadId: "t1",
+          cwd: "/tmp/repo-one",
+          createdSeq: 3,
+          items: [
+            {
+              _tag: "UserMessage",
+              id: "seq-3",
+              turnId: "turn-1",
+              text: "Work on repo-one",
+              at: "2026-12-13T10:00:03.000Z",
+            },
+          ],
+        }),
+      ],
+      [
+        "t2",
+        makeThread({
+          threadId: "t2",
+          cwd: "/tmp/repo-two",
+          createdSeq: 4,
+          items: [
+            {
+              _tag: "UserMessage",
+              id: "seq-4",
+              turnId: "turn-1",
+              text: "Work on repo-two",
+              at: "2026-12-13T10:00:04.000Z",
+            },
+          ],
+        }),
+      ],
+    ]),
+  })
 
   const AppTest = AppNoDeps.pipe(
     Component.provide(
       Layer.mergeAll(
         LiveWorkspace.toLayer(() => Stream.concat(Stream.succeed(fakeWorkspace), Stream.never)),
-        StartThread.toLayer(() => Effect.succeed({ threadId: "t-new" })),
+        AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 10 })),
+        RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
         PickDirectory.toLayer(() => Effect.succeed(null)),
       ),
     ),
@@ -346,64 +553,98 @@ test("App preserves per-thread drafts across thread switches via bound ThreadPan
   ).pipe(Layer.provideMerge(TestHost.layer()))
 
   await Effect.gen(function*() {
-    const play = yield* HtmlPlay.make(AppTest, { initialCwd: "/tmp" })
+    const play = yield* HtmlPlay.make(AppTest, {})
     const messageBox = HtmlLocator.role("textbox", { name: "Message" })
 
-    // t2 has createdSeq: 2 so it is active initially
+    // t2 has createdSeq: 4 so it is active initially
     yield* play.expect(HtmlLocator.role("heading", { name: "repo-two" })).toExist()
     yield* play.type(messageBox, "Draft for repo-two")
 
     // Switch to repo-one -> clean draft, type a separate draft
-    yield* play.click(HtmlLocator.role("button", { name: /repo-one/ }))
+    yield* play.click(HtmlLocator.role("button", { name: /Work on repo-one/ }))
     yield* play.expect(HtmlLocator.role("heading", { name: "repo-one" })).toExist()
     yield* play.expect(messageBox).toHaveValue("")
     yield* play.type(messageBox, "Draft for repo-one")
 
     // Switch back to repo-two -> its draft is still intact
-    yield* play.click(HtmlLocator.role("button", { name: /repo-two/ }))
+    yield* play.click(HtmlLocator.role("button", { name: /Work on repo-two/ }))
     yield* play.expect(HtmlLocator.role("heading", { name: "repo-two" })).toExist()
     yield* play.expect(messageBox).toHaveValue("Draft for repo-two")
 
     // Switch back to repo-one -> its draft is still intact too
-    yield* play.click(HtmlLocator.role("button", { name: /repo-one/ }))
+    yield* play.click(HtmlLocator.role("button", { name: /Work on repo-one/ }))
     yield* play.expect(messageBox).toHaveValue("Draft for repo-one")
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
 })
 
-test("App switches provider to Antigravity, narrows permission modes, and resets unsupported mode", () => {
-  Effect.gen(function*() {
-    const s = yield* HtmlScene.make(AppNoDeps, { initialCwd: "/workspace" })
-    const providerSelect = HtmlLocator.label("Provider")
+test("App submits NewThreadPanel through AdeClient POST /threads with initialMessage", async () => {
+  const requests: Array<{ method: string; url: string; body: unknown }> = []
+  const fakeWorkspace = makeWorkspace({
+    lastSeq: 1,
+    projects: new Map([["/tmp/my-app", makeProject("/tmp/my-app", { addedSeq: 1 })]]),
+  })
+
+  const AppTest = AppNoDeps.pipe(
+    Component.provide(
+      Layer.mergeAll(
+        LiveWorkspace.toLayer(() => Stream.concat(Stream.succeed(fakeWorkspace), Stream.never)),
+        AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
+        RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
+        PickDirectory.toLayer(() => Effect.succeed(null)),
+      ),
+    ),
+  )
+
+  const PlatformTest = Layer.mergeAll(
+    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp" }),
+    Layer.succeed(
+      HttpClient.HttpClient,
+      HttpClient.make((req, url) => {
+        const body = req.body._tag === "Uint8Array"
+          ? JSON.parse(req.body.text ?? new TextDecoder().decode(req.body.body))
+          : undefined
+        requests.push({ method: req.method, url: url.toString(), body })
+        if (req.method === "POST" && url.pathname === "/threads") {
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              req,
+              new Response(JSON.stringify({ threadId: "t-created" }), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              }),
+            ),
+          )
+        }
+        return Effect.succeed(HttpClientResponse.fromWeb(req, new Response("", { status: 204 })))
+      }),
+    ),
+  ).pipe(Layer.provideMerge(TestHost.layer()))
+
+  await Effect.gen(function*() {
+    const play = yield* HtmlPlay.make(AppTest, {})
     const modeSelect = HtmlLocator.label("Permission mode")
-    const startBtn = HtmlLocator.role("button", { name: "Start Thread" })
+    const messageBox = HtmlLocator.role("textbox", { name: "Message" })
+    const sendBtn = HtmlLocator.role("button", { name: "Send" })
 
-    s.loaded("workspace", emptyWorkspace)
-      .change(modeSelect, "dontAsk")
-      .expect(modeSelect).toHaveValue("dontAsk")
-      .change(providerSelect, "antigravity")
-      .expect(providerSelect).toHaveValue("antigravity")
-      .expect(modeSelect).toHaveValue("default")
+    yield* play.expect(HtmlLocator.role("heading", { name: "Start a new thread" })).toExist()
+    yield* play.change(modeSelect, "auto")
+    yield* play.type(messageBox, "Build sidebar")
+    yield* play.click(sendBtn)
+    yield* play.expect(HtmlLocator.role("heading", { name: "Starting thread…" })).toExist()
 
-    const modeOptions = s.all(HtmlLocator.role("option").pipe(Locator.inside(modeSelect)))
-    expect(modeOptions.map((o) => o.attrs?.["value"])).toEqual([
-      "default",
-      "acceptEdits",
-      "auto",
-      "plan",
-      "bypassPermissions",
+    expect(requests).toEqual([
+      {
+        method: "POST",
+        url: "http://127.0.0.1:4100/threads",
+        body: {
+          provider: "claude",
+          cwd: "/tmp/my-app",
+          permissionMode: "auto",
+          initialMessage: "Build sidebar",
+        },
+      },
     ])
-
-    s.change(modeSelect, "bypassPermissions")
-      .click(startBtn)
-      .expectExact(StartThread)
-    expect(s.pending[0]?.command.args).toEqual({
-      provider: "antigravity",
-      cwd: "/workspace",
-      model: null,
-      permissionMode: "bypassPermissions",
-    })
-    s.resolve(StartThread, { threadId: "t-agy" })
-  }).pipe(Effect.scoped, Effect.runSync)
+  }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
 })
 
 test("ThreadPanel renders Antigravity role label, placeholder, and supported permission modes", () => {

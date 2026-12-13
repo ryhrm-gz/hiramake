@@ -4,7 +4,13 @@ import {
   applyStoredEvent,
   basenameOf,
   emptyWorkspace,
+  orderedProjects,
   orderedThreads,
+  orderedVisibleThreads,
+  projectDisambiguator,
+  projectPendingApprovalCount,
+  threadsForProject,
+  threadTitle,
   type WorkspaceState,
 } from "../src/renderer/WorkspaceState"
 
@@ -308,4 +314,58 @@ test("projects antigravity thread and closes streaming assistant message on Thin
     text: "Re-evaluating",
     streaming: true,
   })
+})
+
+test("projects ProjectAdded/ProjectRemoved with normalization, idempotency, auto-registration, and thread preservation", () => {
+  const s1 = reduceAll([
+    ev(1, { _tag: "ProjectAdded", cwd: "/Users/me/alpha/" }),
+    ev(2, { _tag: "ProjectAdded", cwd: "/Users/me/alpha" }),
+    ev(3, { _tag: "ProjectAdded", cwd: "   " }),
+    ev(4, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/Users/me/alpha/" }),
+    ev(5, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "Fix   build\n\nerror" }),
+    ev(6, { _tag: "ThreadStarted", threadId: "t2", provider: "claude", cwd: "/Users/me/beta/" }),
+    ev(7, {
+      _tag: "ApprovalRequested",
+      threadId: "t1",
+      requestId: "req-1",
+      toolName: "Bash",
+      input: { command: "bun test" },
+    }),
+  ])
+
+  expect(orderedProjects(s1).map((p) => [p.cwd, p.addedSeq])).toEqual([
+    ["/Users/me/alpha", 1],
+    ["/Users/me/beta", 6],
+  ])
+  expect(threadsForProject(s1, "/Users/me/alpha/").map((t) => t.threadId)).toEqual(["t1"])
+  expect(orderedVisibleThreads(s1).map((t) => t.threadId)).toEqual(["t2", "t1"])
+  expect(threadTitle(s1.threads.get("t1")!)).toBe("Fix build error")
+  expect(threadTitle(s1.threads.get("t2")!)).toBe("New thread")
+  expect(projectPendingApprovalCount(threadsForProject(s1, "/Users/me/alpha"))).toBe(1)
+
+  // Removing a project hides its threads from visible lists without deleting thread history
+  const s2 = applyStoredEvent(s1, ev(8, { _tag: "ProjectRemoved", cwd: "/Users/me/alpha/" }))
+  expect(orderedProjects(s2).map((p) => p.cwd)).toEqual(["/Users/me/beta"])
+  expect(s2.threads.has("t1")).toBe(true)
+  expect(orderedVisibleThreads(s2).map((t) => t.threadId)).toEqual(["t2"])
+
+  // Re-adding restores the existing threads under the project
+  const s3 = applyStoredEvent(s2, ev(9, { _tag: "ProjectAdded", cwd: "/Users/me/alpha" }))
+  expect(orderedProjects(s3).map((p) => [p.cwd, p.addedSeq])).toEqual([
+    ["/Users/me/beta", 6],
+    ["/Users/me/alpha", 9],
+  ])
+  expect(orderedVisibleThreads(s3).map((t) => t.threadId)).toEqual(["t2", "t1"])
+})
+
+test("projectDisambiguator returns full cwd only when multiple projects share basename", () => {
+  const state = reduceAll([
+    ev(1, { _tag: "ProjectAdded", cwd: "/Users/me/work/api" }),
+    ev(2, { _tag: "ProjectAdded", cwd: "/Users/me/personal/api" }),
+    ev(3, { _tag: "ProjectAdded", cwd: "/Users/me/work/web" }),
+  ])
+  const all = orderedProjects(state)
+  expect(projectDisambiguator(all[0]!, all)).toBe("/Users/me/work/api")
+  expect(projectDisambiguator(all[1]!, all)).toBe("/Users/me/personal/api")
+  expect(projectDisambiguator(all[2]!, all)).toBeNull()
 })

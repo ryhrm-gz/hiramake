@@ -176,3 +176,44 @@ test("LiveWorkspace reconnects from lastSeq and accumulates state across disconn
   expect(states[3]?.threads.get("t1")?.status).toBe("running")
   expect(Schema.is(Schema.Int)(states[3]?.lastSeq)).toBe(true)
 })
+
+test("LiveWorkspace projects ProjectAdded and ProjectRemoved events from AdeEvents stream", async () => {
+  const projectAdded: StoredEvent = {
+    seq: 1,
+    at: "2026-12-13T10:00:01.000Z",
+    event: { _tag: "ProjectAdded", cwd: "/tmp/proj-one" },
+  }
+  const projectRemoved: StoredEvent = {
+    seq: 2,
+    at: "2026-12-13T10:00:02.000Z",
+    event: { _tag: "ProjectRemoved", cwd: "/tmp/proj-one" },
+  }
+
+  const fakeEvents = Layer.succeed(
+    AdeEvents,
+    AdeEvents.of({
+      stream: () =>
+        Stream.concat(
+          Stream.fromArray<EventStreamItem>([
+            { _tag: "Connected" },
+            { _tag: "Event", stored: projectAdded },
+            { _tag: "Event", stored: projectRemoved },
+          ]),
+          Stream.never,
+        ),
+    }),
+  )
+
+  const TestLayer = LiveWorkspace.layer.pipe(
+    Layer.provide(fakeEvents),
+    Layer.merge(Query.layer()),
+  )
+
+  const states = await Effect.gen(function*() {
+    const live = yield* LiveWorkspace
+    return yield* live({}).pipe(Stream.take(3), Stream.runCollect)
+  }).pipe(Effect.provide(TestLayer), Effect.runPromise)
+
+  expect(states[1]?.projects.has("/tmp/proj-one")).toBe(true)
+  expect(states[2]?.projects.has("/tmp/proj-one")).toBe(false)
+})
