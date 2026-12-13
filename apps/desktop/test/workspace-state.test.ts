@@ -4,14 +4,21 @@ import {
   applyStoredEvent,
   basenameOf,
   emptyWorkspace,
+  findWorktree,
+  historyForWorktree,
+  isThreadArchived,
+  isThreadVisible,
   orderedProjects,
   orderedThreads,
   orderedVisibleThreads,
   projectDisambiguator,
   projectPendingApprovalCount,
   threadsForProject,
+  threadsForWorktree,
   threadTitle,
   type WorkspaceState,
+  worktreeLabel,
+  worktreesForProject,
 } from "../src/renderer/WorkspaceState"
 
 const ev = (seq: number, event: AppEvent, at = `2026-12-13T10:00:${String(seq).padStart(2, "0")}.000Z`): StoredEvent => ({
@@ -388,4 +395,85 @@ test("projectDisambiguator returns full cwd only when multiple projects share ba
   expect(projectDisambiguator(all[0]!, all)).toBe("/Users/me/work/api")
   expect(projectDisambiguator(all[1]!, all)).toBe("/Users/me/personal/api")
   expect(projectDisambiguator(all[2]!, all)).toBeNull()
+})
+
+test("projects worktrees under their project, assigns threads by cwd, and tracks settings", () => {
+  const s1 = reduceAll([
+    ev(1, { _tag: "ProjectAdded", cwd: "/Users/me/ade", branch: "main" }),
+    ev(2, { _tag: "WorktreeCreated", projectCwd: "/Users/me/ade", path: "/Users/me/ryhrm-gz-ade/ade/k3j9x2/", branch: "k3j9x2" }),
+    ev(3, { _tag: "WorktreeCreated", projectCwd: "/Users/me/ade", path: "/Users/me/ryhrm-gz-ade/ade/p0q1r2", branch: "p0q1r2" }),
+    ev(4, { _tag: "ThreadStarted", threadId: "t-root", provider: "claude", cwd: "/Users/me/ade" }),
+    // A thread started in a worktree doesn't register the worktree as a project
+    ev(5, { _tag: "ThreadStarted", threadId: "t-wt", provider: "claude", cwd: "/Users/me/ryhrm-gz-ade/ade/k3j9x2" }),
+    ev(6, { _tag: "SettingsUpdated", worktreeRoot: "/Volumes/dev/worktrees" }),
+  ])
+
+  expect(orderedProjects(s1).map((p) => [p.cwd, p.branch])).toEqual([["/Users/me/ade", "main"]])
+  expect(s1.settings).toEqual({
+    worktreeRoot: "/Volumes/dev/worktrees",
+    deleteThreadsWithWorktree: true,
+    deleteBranchWithWorktree: true,
+  })
+
+  const entries = worktreesForProject(s1, "/Users/me/ade")
+  expect(entries.map((e) => [worktreeLabel(e), e.isRoot])).toEqual([
+    ["main", true],
+    ["p0q1r2", false],
+    ["k3j9x2", false],
+  ])
+  expect(threadsForWorktree(s1, "/Users/me/ade").map((t) => t.threadId)).toEqual(["t-root"])
+  expect(threadsForWorktree(s1, "/Users/me/ryhrm-gz-ade/ade/k3j9x2/").map((t) => t.threadId)).toEqual(["t-wt"])
+  expect(threadsForProject(s1, "/Users/me/ade").map((t) => t.threadId)).toEqual(["t-wt", "t-root"])
+  expect(findWorktree(s1, "/Users/me/ryhrm-gz-ade/ade/k3j9x2")).toEqual({
+    path: "/Users/me/ryhrm-gz-ade/ade/k3j9x2",
+    projectCwd: "/Users/me/ade",
+    branch: "k3j9x2",
+    isRoot: false,
+  })
+
+  // Removing the project hides its worktrees and their threads; re-adding brings them back
+  const s2 = applyStoredEvent(s1, ev(7, { _tag: "ProjectRemoved", cwd: "/Users/me/ade" }))
+  expect(findWorktree(s2, "/Users/me/ryhrm-gz-ade/ade/k3j9x2")).toBeUndefined()
+  expect(isThreadVisible(s2, s2.threads.get("t-wt")!)).toBe(false)
+  expect(orderedVisibleThreads(s2)).toEqual([])
+  const s3 = applyStoredEvent(s2, ev(8, { _tag: "ProjectAdded", cwd: "/Users/me/ade" }))
+  expect(orderedVisibleThreads(s3).map((t) => t.threadId)).toEqual(["t-wt", "t-root"])
+  // Older projects have no recorded branch and fall back to the folder name
+  expect(worktreeLabel(worktreesForProject(s3, "/Users/me/ade")[0]!)).toBe("ade")
+
+  const s4 = applyStoredEvent(s3, ev(9, { _tag: "SettingsUpdated", worktreeRoot: null }))
+  expect(s4.settings.worktreeRoot).toBeNull()
+})
+
+test("projects worktree removal: deleted threads vanish, kept threads are archived into the project folder's history", () => {
+  const s1 = reduceAll([
+    ev(1, { _tag: "ProjectAdded", cwd: "/Users/me/ade", branch: "main" }),
+    ev(2, { _tag: "WorktreeCreated", projectCwd: "/Users/me/ade", path: "/wt/ade/a", branch: "a" }),
+    ev(3, { _tag: "WorktreeCreated", projectCwd: "/Users/me/ade", path: "/wt/ade/b", branch: "b" }),
+    ev(4, { _tag: "ThreadStarted", threadId: "t-a", provider: "claude", cwd: "/wt/ade/a" }),
+    ev(5, { _tag: "ThreadStarted", threadId: "t-b", provider: "claude", cwd: "/wt/ade/b" }),
+    ev(6, { _tag: "ThreadStarted", threadId: "t-root", provider: "claude", cwd: "/Users/me/ade" }),
+    // Worktree a: threads deleted (the default)
+    ev(7, { _tag: "ThreadDeleted", threadId: "t-a" }),
+    ev(8, { _tag: "WorktreeRemoved", projectCwd: "/Users/me/ade", path: "/wt/ade/a/" }),
+    // Worktree b: threads kept
+    ev(9, { _tag: "SettingsUpdated", deleteThreadsWithWorktree: false }),
+    ev(10, { _tag: "WorktreeRemoved", projectCwd: "/Users/me/ade", path: "/wt/ade/b" }),
+  ])
+
+  expect(s1.threads.has("t-a")).toBe(false)
+  expect(s1.settings).toEqual({ worktreeRoot: null, deleteThreadsWithWorktree: false, deleteBranchWithWorktree: true })
+  expect(worktreesForProject(s1, "/Users/me/ade").map(worktreeLabel)).toEqual(["main"])
+  expect(findWorktree(s1, "/wt/ade/b")).toBeUndefined()
+
+  const kept = s1.threads.get("t-b")!
+  expect(isThreadArchived(s1, kept)).toBe(true)
+  expect(isThreadVisible(s1, kept)).toBe(true)
+  const root = worktreesForProject(s1, "/Users/me/ade")[0]!
+  expect(historyForWorktree(s1, root).map((t) => t.threadId)).toEqual(["t-root", "t-b"])
+  expect(threadsForWorktree(s1, "/Users/me/ade").map((t) => t.threadId)).toEqual(["t-root"])
+
+  // A later ThreadStarted for a removed worktree's path still doesn't make it a project
+  const s2 = applyStoredEvent(s1, ev(11, { _tag: "ThreadStarted", threadId: "t-late", provider: "claude", cwd: "/wt/ade/b" }))
+  expect(orderedProjects(s2).map((p) => p.cwd)).toEqual(["/Users/me/ade"])
 })

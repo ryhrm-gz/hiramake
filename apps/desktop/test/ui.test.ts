@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import type { Settings } from "@ade/protocol"
 import { Effect, Layer, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { Component } from "effect/ui"
@@ -8,23 +9,29 @@ import { AppNoDeps } from "../src/renderer/App"
 import {
   AddProject,
   CommandError,
+  ConfirmRemoveWorktree,
+  CreateWorktree,
   InterruptThread,
   PickDirectory,
   RemoveProject,
+  RemoveWorktree,
   RespondToApproval,
   SendTurn,
   SetPermissionMode,
   StartThread,
+  UpdateSettings,
 } from "../src/renderer/Commands"
 import { DesktopBridge } from "../src/renderer/DesktopBridge"
 import { LiveWorkspace } from "../src/renderer/LiveWorkspace"
 import { NewThreadPanel, NewThreadPanelEvents, NewThreadPanelNoDeps } from "../src/renderer/NewThreadPanel"
+import { SettingsPanel, SettingsPanelEvents, SettingsPanelNoDeps } from "../src/renderer/SettingsPanel"
 import { ThreadPanelNoDeps } from "../src/renderer/ThreadPanel"
 import {
   emptyWorkspace,
   type ProjectState,
   type ThreadState,
   type WorkspaceState,
+  type WorktreeState,
 } from "../src/renderer/WorkspaceState"
 
 const nth = (locator: Locator.Locator, index: number): Locator.Locator =>
@@ -35,6 +42,7 @@ const nth = (locator: Locator.Locator, index: number): Locator.Locator =>
 
 const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}): ProjectState => ({
   cwd,
+  branch: "main",
   addedSeq: 1,
   addedAt: "2026-12-13T10:00:00.000Z",
   ...overrides,
@@ -43,8 +51,27 @@ const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}): Projec
 const makeWorkspace = (overrides: Partial<WorkspaceState> = {}): WorkspaceState => ({
   lastSeq: 0,
   projects: new Map(),
+  worktrees: new Map(),
   threads: new Map(),
+  settings: { worktreeRoot: null, deleteThreadsWithWorktree: true, deleteBranchWithWorktree: true },
   ...overrides,
+})
+
+const makeWorktree = (path: string, projectCwd: string, branch: string, createdSeq = 2): WorktreeState => ({
+  path,
+  projectCwd,
+  branch,
+  createdSeq,
+  createdAt: "2026-12-13T10:00:02.000Z",
+  removed: false,
+})
+
+const userMessage = (text: string) => ({
+  _tag: "UserMessage" as const,
+  id: `msg-${text}`,
+  turnId: "turn-1",
+  text,
+  at: "2026-12-13T10:00:03.000Z",
 })
 
 const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
@@ -98,34 +125,41 @@ test("App shows empty state when connected with no projects, and adds a project 
     expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/project" })
 
     s.resolve(AddProject, { cwd: "/Users/me/project", seq: 1 })
-      .expect(HtmlLocator.role("heading", { name: "Adding project…" })).toExist()
+      .expect(HtmlLocator.role("heading", { name: "Loading…" })).toExist()
 
     const updatedWorkspace = makeWorkspace({
       lastSeq: 1,
       projects: new Map([["/Users/me/project", makeProject("/Users/me/project", { addedSeq: 1 })]]),
     })
+    // The new project's folder is selected and opens to a new-thread tab
     s.loaded("workspace", updatedWorkspace)
       .expect(HtmlLocator.role("button", { name: /^project/ })).toHaveAttribute("aria-expanded", "true")
-      .expect(Locator.text("No threads yet")).toExist()
-      .expect(HtmlLocator.role("button", { name: "New thread in project" })).toHaveAttribute("aria-current", "page")
+      .expect(HtmlLocator.role("button", { name: /^main/ })).toHaveAttribute("aria-current", "true")
+      .expect(HtmlLocator.role("tab", { name: "New thread" })).toHaveAttribute("aria-selected", "true")
+      .expectBound({ newThreads: ["auto:/Users/me/project"] })
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("App renders projects with nested threads, titles, approval badges, collapse toggle, and project removal", () => {
+test("App shows a git error when the picked folder is not a repository", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    s.loaded("workspace", emptyWorkspace)
+      .click(HtmlLocator.role("button", { name: "Add project" }))
+      .resolve(PickDirectory, "/Users/me/plain")
+      .fail(AddProject, new CommandError({ message: "Not a git repository — run `git init` first (/Users/me/plain)" }))
+      .expect(HtmlLocator.role("alert")).toHaveText(/Not a git repository/)
+      .click(HtmlLocator.role("button", { name: "Dismiss sidebar error" }))
+      .expect(HtmlLocator.role("alert")).toBeAbsent()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App lists worktrees under projects, creates one with '+', collapses, and removes the project", () => {
   const t1 = makeThread({
     threadId: "t1",
-    cwd: "/Users/me/ade",
+    cwd: "/Users/me/ryhrm-gz-ade/ade/k3j9x2",
     status: "running",
-    createdSeq: 2,
-    items: [
-      {
-        _tag: "UserMessage",
-        id: "seq-3",
-        turnId: "turn-1",
-        text: "Fix   sidebar\n  bug",
-        at: "2026-12-13T10:00:03.000Z",
-      },
-    ],
+    createdSeq: 3,
+    items: [userMessage("Fix   sidebar\n  bug")],
     pendingApprovals: [
       {
         requestId: "req-1",
@@ -136,85 +170,403 @@ test("App renders projects with nested threads, titles, approval badges, collaps
       },
     ],
   })
-  const t2 = makeThread({
-    threadId: "t2",
-    cwd: "/Users/me/ade",
-    status: "idle",
-    createdSeq: 4,
-    items: [],
-  })
   const workspace = makeWorkspace({
     lastSeq: 5,
     projects: new Map([
       ["/Users/me/ade", makeProject("/Users/me/ade", { addedSeq: 1 })],
-      ["/Users/me/other", makeProject("/Users/me/other", { addedSeq: 5 })],
+      ["/Users/me/other", makeProject("/Users/me/other", { addedSeq: 4, branch: "develop" })],
     ]),
-    threads: new Map([
-      [t1.threadId, t1],
-      [t2.threadId, t2],
+    worktrees: new Map([
+      ["/Users/me/ryhrm-gz-ade/ade/k3j9x2", makeWorktree("/Users/me/ryhrm-gz-ade/ade/k3j9x2", "/Users/me/ade", "k3j9x2")],
     ]),
+    threads: new Map([[t1.threadId, t1]]),
   })
 
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     const adeToggle = HtmlLocator.role("button", { name: /^ade/ })
+    const worktreeRow = HtmlLocator.role("button", { name: /^k3j9x2/ })
 
+    // The worktree with the most recent thread is shown first; threads aren't listed in the sidebar
     s.loaded("workspace", workspace)
-      .expect(Locator.text("Fix sidebar bug")).toExist()
-      .expect(Locator.text("New thread")).toExist()
+      .expect(worktreeRow).toHaveAttribute("aria-current", "true")
+      .expect(HtmlLocator.role("button", { name: /^develop/ })).toExist()
       .expect(Locator.text("1 approval")).toExist()
-      .expect(HtmlLocator.role("button", { name: /^New thread(?! in )/ })).toHaveAttribute("aria-current", "true")
+      .expect(Locator.text("running")).toExist()
+      .expect(Locator.text("Fix sidebar bug")).toBeAbsent()
       .click(adeToggle)
       .expect(adeToggle).toHaveAttribute("aria-expanded", "false")
-      .expect(Locator.text("Fix sidebar bug")).toBeAbsent()
+      .expect(worktreeRow).toBeAbsent()
       .expect(Locator.text("1 approval")).toExist()
       .click(adeToggle)
-      .expect(adeToggle).toHaveAttribute("aria-expanded", "true")
-      .expect(Locator.text("Fix sidebar bug")).toExist()
-      .click(HtmlLocator.role("button", { name: "Remove project ade" }))
+      .expect(worktreeRow).toExist()
+
+    // '+' creates a worktree; it is selected once the event stream catches up
+    s.click(HtmlLocator.role("button", { name: "New worktree in ade" }))
+      .expectExact(CreateWorktree)
+    expect(s.pending[0]?.command.args).toEqual({ projectCwd: "/Users/me/ade" })
+    s.expect(HtmlLocator.role("button", { name: "New worktree in ade" })).toBeDisabled()
+      .resolve(CreateWorktree, { path: "/Users/me/ryhrm-gz-ade/ade/new1", branch: "new1", seq: 6 })
+      .expect(HtmlLocator.role("heading", { name: "Loading…" })).toExist()
+      .loaded(
+        "workspace",
+        makeWorkspace({
+          ...workspace,
+          lastSeq: 6,
+          worktrees: new Map([
+            ...workspace.worktrees,
+            ["/Users/me/ryhrm-gz-ade/ade/new1", makeWorktree("/Users/me/ryhrm-gz-ade/ade/new1", "/Users/me/ade", "new1", 6)],
+          ]),
+        }),
+      )
+      .expect(HtmlLocator.role("button", { name: /^new1/ })).toHaveAttribute("aria-current", "true")
+      .expect(HtmlLocator.role("tab", { name: "New thread" })).toHaveAttribute("aria-selected", "true")
+      // The worktree shown before keeps its composer bound, so its draft survives
+      .expectBound({
+        newThreads: ["auto:/Users/me/ryhrm-gz-ade/ade/k3j9x2", "auto:/Users/me/ryhrm-gz-ade/ade/new1"],
+      })
+      .expect(HtmlLocator.role("button", { name: "New worktree in ade" })).toBeDisabled(false)
+
+    s.click(HtmlLocator.role("button", { name: "Remove project ade" }))
       .expectExact(RemoveProject)
     expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/ade" })
     s.resolve(RemoveProject, { cwd: "/Users/me/ade" })
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("App switches to NewThread view via '+' button and navigates when child emits Started", () => {
-  const t1 = makeThread({
-    threadId: "t1",
-    cwd: "/Users/me/project",
-    createdSeq: 2,
-    items: [
-      {
-        _tag: "UserMessage",
-        id: "seq-3",
-        turnId: "turn-1",
-        text: "Initial thread",
-        at: "2026-12-13T10:00:03.000Z",
-      },
-    ],
+test("App shows a worktree creation failure in the sidebar", () => {
+  const workspace = makeWorkspace({
+    lastSeq: 1,
+    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
+  })
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    s.loaded("workspace", workspace)
+      .click(HtmlLocator.role("button", { name: "New worktree in ade" }))
+      .fail(CreateWorktree, new CommandError({ message: "Could not create worktree: fatal: invalid reference: HEAD" }))
+      .expect(HtmlLocator.role("alert")).toHaveText(/invalid reference/)
+      .expect(HtmlLocator.role("button", { name: /^main/ })).toHaveAttribute("aria-current", "true")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App opens past threads from the worktree history as tabs, adds and closes tabs, and swaps a started composer for its thread", () => {
+  const rootThread = makeThread({ threadId: "t-root", cwd: "/Users/me/ade", createdSeq: 3, items: [userMessage("Root work")] })
+  const old = makeThread({ threadId: "t-old", cwd: "/Users/me/wt/feat", createdSeq: 4, items: [userMessage("Earlier task")] })
+  const recent = makeThread({
+    threadId: "t-recent",
+    cwd: "/Users/me/wt/feat",
+    createdSeq: 5,
+    provider: "antigravity",
+    items: [userMessage("Latest task")],
   })
   const workspace = makeWorkspace({
-    lastSeq: 3,
-    projects: new Map([["/Users/me/project", makeProject("/Users/me/project", { addedSeq: 1 })]]),
-    threads: new Map([[t1.threadId, t1]]),
+    lastSeq: 5,
+    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
+    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat")]]),
+    threads: new Map([[rootThread.threadId, rootThread], [old.threadId, old], [recent.threadId, recent]]),
   })
 
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
-    const newThreadBtn = HtmlLocator.role("button", { name: "New thread in project" })
+    const historyBtn = HtmlLocator.role("button", { name: "Thread history" })
+    const menuItems = HtmlLocator.role("menuitem")
 
     s.loaded("workspace", workspace)
-      .click(newThreadBtn)
-      .expect(newThreadBtn).toHaveAttribute("aria-current", "page")
-      .childEmit(NewThreadPanel, "/Users/me/project", NewThreadPanelEvents.Started({ threadId: "t-new" }))
+      .expect(HtmlLocator.role("button", { name: /^feat/ })).toHaveAttribute("aria-current", "true")
+      .expect(HtmlLocator.role("tab", { name: "New thread" })).toHaveAttribute("aria-selected", "true")
+      .click(historyBtn)
+      .expect(historyBtn).toHaveAttribute("aria-expanded", "true")
+
+    // Only this worktree's threads, newest first
+    expect(s.all(menuItems).map((item) => Locator.textOf(item))).toEqual([
+      expect.stringContaining("Latest task"),
+      expect.stringContaining("Earlier task"),
+    ])
+
+    // Opening a thread replaces the untouched starting composer
+    s.click(HtmlLocator.role("menuitem", { name: /Earlier task/ }))
+      .expect(HtmlLocator.role("menu")).toBeAbsent()
+      .expect(HtmlLocator.role("tab", { name: /Earlier task/ })).toHaveAttribute("aria-selected", "true")
+      .expect(HtmlLocator.role("tab", { name: "New thread" })).toBeAbsent()
+      .click(historyBtn)
+      .click(HtmlLocator.role("menuitem", { name: /Latest task/ }))
+      .expect(HtmlLocator.role("tab", { name: /Latest task/ })).toHaveAttribute("aria-selected", "true")
+      .expect(HtmlLocator.role("tab", { name: /Earlier task/ })).toHaveAttribute("aria-selected", "false")
+    expect(s.all(HtmlLocator.role("tab"))).toHaveLength(2)
+
+    // Re-opening an open thread just activates its tab
+    s.click(historyBtn)
+      .click(HtmlLocator.role("menuitem", { name: /Earlier task/ }))
+      .expect(HtmlLocator.role("tab", { name: /Earlier task/ })).toHaveAttribute("aria-selected", "true")
+    expect(s.all(HtmlLocator.role("tab"))).toHaveLength(2)
+
+    // A new tab is a composer; when it starts a thread the tab becomes that thread
+    s.click(HtmlLocator.role("button", { name: "New tab" }))
+      .expect(HtmlLocator.role("tab", { name: "New thread" })).toHaveAttribute("aria-selected", "true")
+      .expectBound({ panels: ["t-old", "t-recent"], newThreads: ["new-1"] })
+      .childEmit(NewThreadPanel, "new-1", NewThreadPanelEvents.Started({ threadId: "t-new" }))
+      .expect(HtmlLocator.role("tab", { name: /Starting…/ })).toHaveAttribute("aria-selected", "true")
       .expect(HtmlLocator.role("heading", { name: "Starting thread…" })).toExist()
+
+    // Closing the active tab moves to its neighbour
+    s.click(HtmlLocator.role("button", { name: "Close tab Starting…" }))
+      .expect(HtmlLocator.role("tab", { name: /Latest task/ })).toHaveAttribute("aria-selected", "true")
+    expect(s.all(HtmlLocator.role("tab"))).toHaveLength(2)
+
+    // Each worktree keeps its own tabs
+    s.click(HtmlLocator.role("button", { name: /^main/ }))
+      .expect(HtmlLocator.role("tab", { name: "New thread" })).toHaveAttribute("aria-selected", "true")
+    expect(s.all(HtmlLocator.role("tab"))).toHaveLength(1)
+    s.click(historyBtn)
+    expect(s.all(menuItems).map((item) => Locator.textOf(item))).toEqual([expect.stringContaining("Root work")])
+    s.click(historyBtn)
+      .click(HtmlLocator.role("button", { name: /^feat/ }))
+    expect(s.all(HtmlLocator.role("tab"))).toHaveLength(2)
+
+    // Closing the last tab leaves a fresh composer
+    s.click(HtmlLocator.role("button", { name: "Close tab Earlier task" }))
+      .click(HtmlLocator.role("button", { name: "Close tab Latest task" }))
+      .expect(HtmlLocator.role("tab", { name: "New thread" })).toHaveAttribute("aria-selected", "true")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App opens settings from the sidebar and closes them", () => {
+  const workspace = makeWorkspace({
+    lastSeq: 2,
+    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
+    settings: { worktreeRoot: "/Volumes/dev/wt", deleteThreadsWithWorktree: true, deleteBranchWithWorktree: true },
+  })
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    s.loaded("workspace", workspace)
+      .click(HtmlLocator.role("button", { name: /Settings/ }))
+      .expect(HtmlLocator.role("button", { name: /Settings/ })).toHaveAttribute("aria-current", "page")
+      .expect(HtmlLocator.role("tablist")).toBeAbsent()
+      .expect(HtmlLocator.role("button", { name: /^main/ })).toHaveAttribute("aria-current", false)
+      .childEmit(SettingsPanel, SettingsPanelEvents.Closed())
+      .expect(HtmlLocator.role("button", { name: /Settings/ })).toHaveAttribute("aria-current", false)
+      .expect(HtmlLocator.role("tab", { name: "New thread" })).toExist()
+      // Picking a worktree also leaves settings
+      .click(HtmlLocator.role("button", { name: /Settings/ }))
+      .click(HtmlLocator.role("button", { name: /^main/ }))
+      .expect(HtmlLocator.role("tab", { name: "New thread" })).toExist()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("SettingsPanel saves a worktree folder, resets to the default, and follows server changes", () => {
+  const settings = (overrides: Partial<Settings> = {}): Settings => ({
+    worktreeRoot: null,
+    deleteThreadsWithWorktree: true,
+    deleteBranchWithWorktree: true,
+    ...overrides,
+  })
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(SettingsPanelNoDeps, { settings: settings(), connected: true })
+    const input = HtmlLocator.label("Worktree folder")
+    const save = HtmlLocator.role("button", { name: "Save" })
+    const useDefault = HtmlLocator.role("button", { name: "Use default" })
+
+    s.expect(input).toHaveValue("")
+      .expect(input).toHaveAttribute("placeholder", "~/ryhrm-gz-ade")
+      .expect(save).toBeDisabled()
+      .expect(useDefault).toBeDisabled()
+      .type(input, "relative")
+      .click(save)
+      .expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({ worktreeRoot: "relative" })
+    s.fail(UpdateSettings, new CommandError({ message: "Worktree folder must be an absolute path: relative" }))
+      .expect(HtmlLocator.role("alert")).toHaveText(/absolute path/)
+      .type(input, "~/code/worktrees")
+      .click(save)
+      .expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({ worktreeRoot: "~/code/worktrees" })
+    s.resolve(UpdateSettings, { settings: settings({ worktreeRoot: "/Users/me/code/worktrees" }), seq: 3 })
+      .expect(HtmlLocator.role("status")).toHaveText("Saved")
+      .props({ settings: settings({ worktreeRoot: "/Users/me/code/worktrees" }), connected: true })
+      .expect(input).toHaveValue("/Users/me/code/worktrees")
+      .click(useDefault)
+      .expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({ worktreeRoot: null })
+    s.resolve(UpdateSettings, { settings: settings(), seq: 4 })
+      .props({ settings: settings(), connected: true })
+      .expect(input).toHaveValue("")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("SettingsPanel toggles whether deleting a worktree deletes its threads", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(SettingsPanelNoDeps, {
+      settings: { worktreeRoot: "/Volumes/wt", deleteThreadsWithWorktree: true, deleteBranchWithWorktree: true },
+      connected: true,
+    })
+    const checkbox = HtmlLocator.role("checkbox", { name: "Also delete the worktree's threads" })
+
+    s.expect(checkbox).toBeChecked()
+      .fire(checkbox, "change", { checked: false })
+      .expectExact(UpdateSettings)
+    // Only the changed setting is sent; the folder draft is left alone
+    expect(s.pending[0]?.command.args).toEqual({ deleteThreadsWithWorktree: false })
+    s.resolve(UpdateSettings, { settings: { worktreeRoot: "/Volumes/wt", deleteThreadsWithWorktree: false, deleteBranchWithWorktree: true }, seq: 5 })
+      .props({ settings: { worktreeRoot: "/Volumes/wt", deleteThreadsWithWorktree: false, deleteBranchWithWorktree: true }, connected: true })
+      .expect(checkbox).toBeChecked(false)
+      .expect(HtmlLocator.label("Worktree folder")).toHaveValue("/Volumes/wt")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App deletes a worktree after confirmation and falls back to the project folder", () => {
+  const thread = makeThread({ threadId: "t1", cwd: "/Users/me/wt/feat", createdSeq: 3, items: [userMessage("Feat work")] })
+  const workspace = makeWorkspace({
+    lastSeq: 3,
+    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
+    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat")]]),
+    threads: new Map([[thread.threadId, thread]]),
+  })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    const deleteBtn = HtmlLocator.role("button", { name: "Delete worktree feat" })
+
+    s.loaded("workspace", workspace)
+      .expect(HtmlLocator.role("button", { name: /^feat/ })).toHaveAttribute("aria-current", "true")
+      // The project folder itself can't be deleted
+      .expect(HtmlLocator.role("button", { name: /^Delete worktree main/ })).toBeAbsent()
+      .click(deleteBtn)
+      .expectExact(ConfirmRemoveWorktree)
+    expect(s.pending[0]?.command.args).toEqual({
+      branch: "feat",
+      threadCount: 1,
+      deleteThreads: true,
+      deleteBranch: true,
+    })
+
+    // Cancelling does nothing
+    s.resolve(ConfirmRemoveWorktree, false)
+      .expectNone()
+      .click(deleteBtn)
+      .resolve(ConfirmRemoveWorktree, true)
+      .expectExact(RemoveWorktree)
+    expect(s.pending[0]?.command.args).toEqual({ path: "/Users/me/wt/feat" })
+    s.expect(deleteBtn).toBeDisabled()
+      .expect(Locator.text("deleting…")).toExist()
+      .resolve(RemoveWorktree, { deletedThreadIds: ["t1"], branchDeleted: true, seq: 6 })
+      .expect(HtmlLocator.role("alert")).toBeAbsent()
+      .loaded(
+        "workspace",
+        makeWorkspace({
+          ...workspace,
+          lastSeq: 6,
+          worktrees: new Map([
+            ["/Users/me/wt/feat", { ...makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat"), removed: true }],
+          ]),
+          threads: new Map(),
+        }),
+      )
+      .expect(HtmlLocator.role("button", { name: /^feat/ })).toBeAbsent()
+      .expect(HtmlLocator.role("button", { name: /^main/ })).toHaveAttribute("aria-current", "true")
+      .expect(HtmlLocator.role("tab", { name: "New thread" })).toHaveAttribute("aria-selected", "true")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App shows a worktree deletion failure and keeps the worktree", () => {
+  const workspace = makeWorkspace({
+    lastSeq: 2,
+    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
+    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat")]]),
+  })
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    s.loaded("workspace", workspace)
+      .click(HtmlLocator.role("button", { name: "Delete worktree feat" }))
+    expect(s.pending[0]?.command.args).toEqual({
+      branch: "feat",
+      threadCount: 0,
+      deleteThreads: true,
+      deleteBranch: true,
+    })
+    s.resolve(ConfirmRemoveWorktree, true)
+      .fail(RemoveWorktree, new CommandError({ message: "Could not remove worktree: fatal: not a working tree" }))
+      .expect(HtmlLocator.role("alert")).toHaveText(/not a working tree/)
+      .expect(HtmlLocator.role("button", { name: "Delete worktree feat" })).toBeDisabled(false)
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App reports a branch that could not be deleted after removing its worktree", () => {
+  const workspace = makeWorkspace({
+    lastSeq: 2,
+    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
+    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat")]]),
+    settings: { worktreeRoot: null, deleteThreadsWithWorktree: true, deleteBranchWithWorktree: false },
+  })
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    s.loaded("workspace", workspace)
+      .click(HtmlLocator.role("button", { name: "Delete worktree feat" }))
+    expect(s.pending[0]?.command.args).toMatchObject({ deleteBranch: false })
+    s.resolve(ConfirmRemoveWorktree, true)
+      .resolve(RemoveWorktree, {
+        deletedThreadIds: [],
+        branchDeleted: false,
+        branchError: "error: cannot delete branch 'feat' used by worktree at '/Users/me/ade'",
+        seq: 3,
+      })
+      .expect(HtmlLocator.role("alert")).toHaveText(/Worktree deleted, but its branch could not be deleted: .*cannot delete branch 'feat'/)
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("SettingsPanel toggles whether deleting a worktree deletes its local branch", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(SettingsPanelNoDeps, {
+      settings: { worktreeRoot: null, deleteThreadsWithWorktree: true, deleteBranchWithWorktree: true },
+      connected: true,
+    })
+    const checkbox = HtmlLocator.role("checkbox", { name: "Also delete the worktree's local branch" })
+    s.expect(checkbox).toBeChecked()
+      .fire(checkbox, "change", { checked: false })
+      .expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({ deleteBranchWithWorktree: false })
+    s.resolve(UpdateSettings, {
+      settings: { worktreeRoot: null, deleteThreadsWithWorktree: true, deleteBranchWithWorktree: false },
+      seq: 6,
+    })
+      .props({
+        settings: { worktreeRoot: null, deleteThreadsWithWorktree: true, deleteBranchWithWorktree: false },
+        connected: true,
+      })
+      .expect(checkbox).toBeChecked(false)
+      .expect(HtmlLocator.role("checkbox", { name: "Also delete the worktree's threads" })).toBeChecked()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App lists threads kept from deleted worktrees in the project folder's history, read-only", () => {
+  const kept = makeThread({ threadId: "t-kept", cwd: "/Users/me/wt/old", createdSeq: 3, items: [userMessage("Kept task")] })
+  const workspace = makeWorkspace({
+    lastSeq: 4,
+    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
+    worktrees: new Map([
+      ["/Users/me/wt/old", { ...makeWorktree("/Users/me/wt/old", "/Users/me/ade", "old"), removed: true }],
+    ]),
+    threads: new Map([[kept.threadId, kept]]),
+    settings: { worktreeRoot: null, deleteThreadsWithWorktree: false, deleteBranchWithWorktree: true },
+  })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    s.loaded("workspace", workspace)
+      .expect(HtmlLocator.role("button", { name: /^old/ })).toBeAbsent()
+      .expect(HtmlLocator.role("button", { name: /^main/ })).toHaveAttribute("aria-current", "true")
+      .click(HtmlLocator.role("button", { name: "Thread history" }))
+      .expect(HtmlLocator.role("menuitem", { name: /Kept task/ })).toHaveText(/deleted worktree old/)
+      .click(HtmlLocator.role("menuitem", { name: /Kept task/ }))
+      .expect(HtmlLocator.role("tab", { name: /Kept task/ })).toHaveAttribute("aria-selected", "true")
+      .expectBound({ panels: [{ key: "t-kept", props: { thread: kept, connected: true, archived: true } }] })
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
 test("NewThreadPanel switches provider to Antigravity, narrows permission modes, sends on Enter, and emits Started", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(NewThreadPanelNoDeps, {
-      projectCwd: "/workspace",
+      cwd: "/workspace",
+      title: "workspace · main",
       connected: true,
     })
     const providerSelect = HtmlLocator.label("Provider")
@@ -262,7 +614,8 @@ test("NewThreadPanel switches provider to Antigravity, narrows permission modes,
 test("NewThreadPanel ignores Shift+Enter and preserves draft on StartThread failure", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(NewThreadPanelNoDeps, {
-      projectCwd: "/workspace",
+      cwd: "/workspace",
+      title: "workspace · main",
       connected: true,
     })
     const messageBox = HtmlLocator.role("textbox", { name: "Message" })
@@ -467,48 +820,17 @@ test("ThreadPanel safely renders incomplete Markdown code fences during streamin
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("App preserves per-thread drafts across thread switches via bound ThreadPanel children", async () => {
+test("App keeps each worktree's tabs and drafts across worktree switches via bound children", async () => {
   const fakeWorkspace = makeWorkspace({
-    lastSeq: 4,
+    lastSeq: 5,
     projects: new Map([
       ["/tmp/repo-one", makeProject("/tmp/repo-one", { addedSeq: 1 })],
-      ["/tmp/repo-two", makeProject("/tmp/repo-two", { addedSeq: 2 })],
+      ["/tmp/repo-two", makeProject("/tmp/repo-two", { addedSeq: 2, branch: "trunk" })],
     ]),
+    worktrees: new Map([["/tmp/wt/repo-one/feat", makeWorktree("/tmp/wt/repo-one/feat", "/tmp/repo-one", "feat", 3)]]),
     threads: new Map([
-      [
-        "t1",
-        makeThread({
-          threadId: "t1",
-          cwd: "/tmp/repo-one",
-          createdSeq: 3,
-          items: [
-            {
-              _tag: "UserMessage",
-              id: "seq-3",
-              turnId: "turn-1",
-              text: "Work on repo-one",
-              at: "2026-12-13T10:00:03.000Z",
-            },
-          ],
-        }),
-      ],
-      [
-        "t2",
-        makeThread({
-          threadId: "t2",
-          cwd: "/tmp/repo-two",
-          createdSeq: 4,
-          items: [
-            {
-              _tag: "UserMessage",
-              id: "seq-4",
-              turnId: "turn-1",
-              text: "Work on repo-two",
-              at: "2026-12-13T10:00:04.000Z",
-            },
-          ],
-        }),
-      ],
+      ["t1", makeThread({ threadId: "t1", cwd: "/tmp/wt/repo-one/feat", createdSeq: 4, items: [userMessage("Work on feat")] })],
+      ["t2", makeThread({ threadId: "t2", cwd: "/tmp/repo-two", createdSeq: 5, items: [userMessage("Work on repo-two")] })],
     ]),
   })
 
@@ -518,6 +840,9 @@ test("App preserves per-thread drafts across thread switches via bound ThreadPan
         LiveWorkspace.toLayer(() => Stream.concat(Stream.succeed(fakeWorkspace), Stream.never)),
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 10 })),
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
+        CreateWorktree.toLayer(() => Effect.die("unused")),
+        RemoveWorktree.toLayer(() => Effect.die("unused")),
+        ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         PickDirectory.toLayer(() => Effect.succeed(null)),
       ),
     ),
@@ -534,25 +859,28 @@ test("App preserves per-thread drafts across thread switches via bound ThreadPan
   await Effect.gen(function*() {
     const play = yield* HtmlPlay.make(AppTest, {})
     const messageBox = HtmlLocator.role("textbox", { name: "Message" })
+    const history = HtmlLocator.role("button", { name: "Thread history" })
 
-    // t2 has createdSeq: 4 so it is active initially
-    yield* play.expect(HtmlLocator.role("heading", { name: "repo-two" })).toExist()
-    yield* play.type(messageBox, "Draft for repo-two")
+    // repo-two has the most recent thread, so its folder opens first, on a new-thread composer
+    yield* play.expect(HtmlLocator.role("heading", { name: "repo-two · trunk" })).toExist()
+    yield* play.type(messageBox, "Composer draft in repo-two")
 
-    // Switch to repo-one -> clean draft, type a separate draft
-    yield* play.click(HtmlLocator.role("button", { name: /Work on repo-one/ }))
-    yield* play.expect(HtmlLocator.role("heading", { name: "repo-one" })).toExist()
+    // Open the feat worktree's thread from its history and type a draft into it
+    yield* play.click(HtmlLocator.role("button", { name: /^feat/ }))
     yield* play.expect(messageBox).toHaveValue("")
-    yield* play.type(messageBox, "Draft for repo-one")
+    yield* play.click(history)
+    yield* play.click(HtmlLocator.role("menuitem", { name: /Work on feat/ }))
+    yield* play.expect(HtmlLocator.role("tab", { name: /Work on feat/ })).toHaveAttribute("aria-selected", "true")
+    yield* play.type(messageBox, "Reply draft in feat")
 
-    // Switch back to repo-two -> its draft is still intact
-    yield* play.click(HtmlLocator.role("button", { name: /Work on repo-two/ }))
-    yield* play.expect(HtmlLocator.role("heading", { name: "repo-two" })).toExist()
-    yield* play.expect(messageBox).toHaveValue("Draft for repo-two")
+    // Back to repo-two: its composer draft is intact
+    yield* play.click(HtmlLocator.role("button", { name: /^trunk/ }))
+    yield* play.expect(messageBox).toHaveValue("Composer draft in repo-two")
 
-    // Switch back to repo-one -> its draft is still intact too
-    yield* play.click(HtmlLocator.role("button", { name: /Work on repo-one/ }))
-    yield* play.expect(messageBox).toHaveValue("Draft for repo-one")
+    // And feat still has its thread tab and reply draft
+    yield* play.click(HtmlLocator.role("button", { name: /^feat/ }))
+    yield* play.expect(HtmlLocator.role("tab", { name: /Work on feat/ })).toHaveAttribute("aria-selected", "true")
+    yield* play.expect(messageBox).toHaveValue("Reply draft in feat")
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
 })
 
@@ -569,6 +897,9 @@ test("App submits NewThreadPanel through AdeClient POST /threads with initialMes
         LiveWorkspace.toLayer(() => Stream.concat(Stream.succeed(fakeWorkspace), Stream.never)),
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
+        CreateWorktree.toLayer(() => Effect.die("unused")),
+        RemoveWorktree.toLayer(() => Effect.die("unused")),
+        ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         PickDirectory.toLayer(() => Effect.succeed(null)),
       ),
     ),
@@ -697,5 +1028,19 @@ test("ThreadPanel renders Markdown tables, lists, and blockquotes with StyleX cl
       .expect(HtmlLocator.role("table")).toHaveAttribute("class", /\S/)
       .expect(HtmlLocator.role("columnheader", { name: "Name" })).toHaveAttribute("class", /\S/)
       .expect(HtmlLocator.role("cell", { name: "ok" })).toHaveAttribute("class", /\S/)
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ThreadPanel for a thread kept from a deleted worktree is read-only", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ThreadPanelNoDeps, {
+      thread: makeThread({ items: [userMessage("Old work")] }),
+      connected: true,
+      archived: true,
+    })
+    s.expect(HtmlLocator.role("note")).toHaveText(/worktree was deleted/)
+      .expect(HtmlLocator.role("textbox", { name: "Message" })).toBeAbsent()
+      .expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeDisabled()
+      .expect(Locator.text("Old work")).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
