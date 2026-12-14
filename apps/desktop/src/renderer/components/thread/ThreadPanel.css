@@ -45,7 +45,6 @@
     --thread-question-option-card-border: var(--color-border);
     --thread-question-option-card-bg: var(--color-bg-surface);
     --thread-question-option-label-text: var(--color-text-primary);
-    --thread-question-option-input-accent: var(--color-accent);
     --thread-question-option-desc-text: var(--color-text-secondary);
     --thread-question-other-row-border: var(--color-border);
     --thread-question-other-row-bg: var(--color-bg-surface);
@@ -418,9 +417,11 @@
     color: var(--thread-question-option-label-text);
   }
 
-  .thread-question-option-input {
-    cursor: pointer;
-    accent-color: var(--thread-question-option-input-accent);
+  /* The radio group, or the checkboxes, of one question's options. */
+  .thread-question-options {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
 
   .thread-question-option-details {

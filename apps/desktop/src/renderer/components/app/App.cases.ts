@@ -75,7 +75,6 @@ const model = (overrides: Partial<Case.Case<typeof AppNoDeps>["model"] & object>
   creatingWorktrees: [],
   removingWorktrees: [],
   collapsedProjects: [],
-  copiedPath: null,
   terminalOpen: false,
   terminalHeight: DEFAULT_TERMINAL_HEIGHT,
   activeTerminals: {},

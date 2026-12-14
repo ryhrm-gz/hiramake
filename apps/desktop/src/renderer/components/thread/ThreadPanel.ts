@@ -1,6 +1,7 @@
 import { Layer, Schema } from "effect"
-import { Command, Component, UiSchema } from "effect/ui"
+import { Command, Component, UiSchema, type View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
+import { Button, Input, RadioGroup } from "effect/ui/kit"
 import {
   AgentSettings,
   Decision,
@@ -11,6 +12,9 @@ import {
 import { AdeClient } from "../../services/AdeClient"
 import { InterruptThread, RespondToApproval, SendTurn, SetEffort, SetModel } from "../../services/Commands"
 import { renderMarkdown } from "./MarkdownView"
+import { checkbox } from "../kit/Check"
+import { selectMenu } from "../kit/SelectMenu"
+import { withTip } from "../kit/Tip"
 import "./ThreadPanel.css"
 import { parseToolInput, type QuestionItem, summarizeToolInput } from "../../parsers/ToolCallParser"
 import { renderToolInput } from "./ToolCallView"
@@ -36,6 +40,9 @@ export const QuestionAnswerDraft = Schema.Struct({
   otherText: Schema.String,
 })
 export type QuestionAnswerDraft = typeof QuestionAnswerDraft.Type
+
+/** The radio or checkbox of a question's free-text "Other" answer. */
+const OTHER_OPTION = "__other__"
 
 const emptyQuestionDraft: QuestionAnswerDraft = {
   selected: [],
@@ -487,10 +494,8 @@ export const ThreadPanelNoDeps = Html.component({
     const agentSettings = h.props.agentSettings ?? defaultAgentSettings
     const visibleModels = visibleModelsForProvider(providerCatalog, agentSettings)
     const modelSelect = resolveThreadModelSelect(thread.model, visibleModels, providerCatalog)
-    const modelSelectId = `thread-model-${thread.threadId}`
     const supportedEfforts = supportedEffortsForModel(thread.model, providerCatalog)
     const effortSelect = resolveEffortSelect(thread.effort, supportedEfforts)
-    const effortSelectId = `thread-effort-${thread.threadId}`
 
     return h.section.class("thread-panel").children(
       h.header.class("thread-header").children(
@@ -552,8 +557,81 @@ export const ThreadPanelNoDeps = Html.component({
                     ),
                     parsed.questions.map((q, qIndex) => {
                       const draft = reqDrafts?.[String(qIndex)] ?? emptyQuestionDraft
-                      const inputType = q.multiSelect ? "checkbox" : "radio"
                       const groupName = `q-${approval.requestId}-${qIndex}`
+                      const selectOption = (label: string, checked: boolean) =>
+                        ThreadPanelMessage.SelectedQuestionOption({
+                          requestId: approval.requestId,
+                          questionIndex: qIndex,
+                          label,
+                          multiSelect: q.multiSelect,
+                          checked,
+                        })
+                      const toggleOther = (checked: boolean) =>
+                        ThreadPanelMessage.ToggledQuestionOther({
+                          requestId: approval.requestId,
+                          questionIndex: qIndex,
+                          multiSelect: q.multiSelect,
+                          checked,
+                        })
+
+                      // `control` draws an option's radio or checkbox; the cards around it are shared.
+                      const optionCards = (
+                        control: (
+                          value: string,
+                          checked: boolean,
+                          key: string,
+                        ) => View.Input<typeof ThreadPanelMessage.Type>,
+                      ) => [
+                        ...q.options.map((opt, optIdx) => {
+                          const isSelected = draft.selected.includes(opt.label) && (q.multiSelect || !draft.useOther)
+                          return h.div
+                            .key(`opt-${qIndex}-${optIdx}`)
+                            .class("thread-question-option-card", isSelected && "thread-question-option-card-selected")
+                            .children(
+                              h.label.class("thread-question-option-label").children(
+                                control(opt.label, isSelected, `${groupName}:${optIdx}`),
+                                h.span(opt.label),
+                              ),
+                              (opt.description !== null || opt.preview !== null) &&
+                                h.div.class("thread-question-option-details").children(
+                                  opt.description !== null &&
+                                    h.div.class("thread-question-option-desc").children(opt.description),
+                                  opt.preview !== null &&
+                                    h.pre
+                                      .class("code-block", "thread-question-option-preview")
+                                      .children(h.code(opt.preview)),
+                                ),
+                            )
+                        }),
+                        h.div
+                          .key(`other-${qIndex}`)
+                          .class(
+                            "thread-question-other-row",
+                            draft.useOther && "thread-question-option-card-selected",
+                          )
+                          .children(
+                            h.label.class("thread-question-option-label").children(
+                              control(OTHER_OPTION, draft.useOther, `${groupName}:other`),
+                              h.span("Other"),
+                            ),
+                            Input(h, {
+                              props: { value: draft.otherText, disabled },
+                              onUpdate: ({ value }) =>
+                                ThreadPanelMessage.UpdatedQuestionOtherText({
+                                  requestId: approval.requestId,
+                                  questionIndex: qIndex,
+                                  multiSelect: q.multiSelect,
+                                  value,
+                                }),
+                            })
+                              .attrs({
+                                type: "text",
+                                "aria-label": `Other answer for ${q.question}`,
+                                placeholder: "Type a custom answer…",
+                              })
+                              .class("input", "thread-question-other-input"),
+                          ),
+                      ]
 
                       return h.fieldset
                         .key(groupName)
@@ -564,121 +642,66 @@ export const ThreadPanelNoDeps = Html.component({
                             h.span(q.question),
                             q.multiSelect && h.span.class("thread-question-pill").children("multi-select"),
                           ),
-                          q.options.map((opt, optIdx) => {
-                            const isSelected = draft.selected.includes(opt.label) && (q.multiSelect || !draft.useOther)
-                            return h.div
-                              .key(`opt-${qIndex}-${optIdx}`)
-                              .class("thread-question-option-card", isSelected && "thread-question-option-card-selected")
-                              .children(
-                                h.label.class("thread-question-option-label").children(
-                                  h.input
-                                    .attrs({
-                                      type: inputType,
-                                      ...(q.multiSelect ? {} : { name: groupName }),
-                                    })
-                                    .class("thread-question-option-input")
-                                    .checked(isSelected)
-                                    .disabled(disabled)
-                                    .on("change", ({ checked }) =>
-                                      ThreadPanelMessage.SelectedQuestionOption({
-                                        requestId: approval.requestId,
-                                        questionIndex: qIndex,
-                                        label: opt.label,
-                                        multiSelect: q.multiSelect,
-                                        checked,
-                                      })
-                                    ),
-                                  h.span(opt.label),
-                                ),
-                                (opt.description !== null || opt.preview !== null) &&
-                                  h.div.class("thread-question-option-details").children(
-                                    opt.description !== null &&
-                                      h.div.class("thread-question-option-desc").children(opt.description),
-                                    opt.preview !== null &&
-                                      h.pre
-                                        .class("code-block", "thread-question-option-preview")
-                                        .children(h.code(opt.preview)),
-                                  ),
-                              )
-                          }),
-                          h.div
-                            .class(
-                              "thread-question-other-row",
-                              draft.useOther && "thread-question-option-card-selected",
-                            )
-                            .children(
-                              h.label.class("thread-question-option-label").children(
-                                h.input
-                                  .attrs({
-                                    type: inputType,
-                                    ...(q.multiSelect ? {} : { name: groupName }),
-                                  })
-                                  .class("thread-question-option-input")
-                                  .checked(draft.useOther)
-                                  .disabled(disabled)
-                                  .on("change", ({ checked }) =>
-                                    ThreadPanelMessage.ToggledQuestionOther({
-                                      requestId: approval.requestId,
-                                      questionIndex: qIndex,
-                                      multiSelect: q.multiSelect,
-                                      checked,
-                                    })
-                                  ),
-                                h.span("Other"),
-                              ),
-                              h.input
-                                .attrs({
-                                  type: "text",
-                                  "aria-label": `Other answer for ${q.question}`,
-                                  placeholder: "Type a custom answer…",
+                          q.multiSelect
+                            ? h.div.class("thread-question-options").children(
+                              optionCards((value, checked, key) =>
+                                checkbox(h, {
+                                  key,
+                                  checked,
+                                  disabled,
+                                  onToggle: (next) =>
+                                    value === OTHER_OPTION ? toggleOther(next) : selectOption(value, next),
                                 })
-                                .class("input", "thread-question-other-input")
-                                .value(draft.otherText)
-                                .disabled(disabled)
-                                .on("input", ({ value }) =>
-                                  ThreadPanelMessage.UpdatedQuestionOtherText({
-                                    requestId: approval.requestId,
-                                    questionIndex: qIndex,
-                                    multiSelect: q.multiSelect,
-                                    value,
-                                  })
-                                ),
-                            ),
+                              ),
+                            )
+                            : RadioGroup(h, {
+                              key: groupName,
+                              props: {
+                                value: draft.useOther ? OTHER_OPTION : (draft.selected[0] ?? null),
+                                items: [...q.options.map((opt) => ({ value: opt.label })), { value: OTHER_OPTION }],
+                                disabled,
+                              },
+                              onEmit: {
+                                Picked: ({ value }) => value === OTHER_OPTION ? toggleOther(true) : selectOption(value, true),
+                              },
+                              view: (radios) =>
+                                radios.root(h.div.attr("aria-label", q.question).class("thread-question-options"))
+                                  .children(
+                                    optionCards((value) =>
+                                      radios.radio({ element: h.button.class("radio"), value }).children(
+                                        radios.indicator({ element: h.span.class("radio-indicator"), value }),
+                                      )
+                                    ),
+                                  ),
+                            }),
                         )
                     }),
                     h.div.class("thread-approval-actions").children(
-                      h.input
+                      Input(h, {
+                        props: { value: reasonDraft, disabled },
+                        onUpdate: ({ value }) =>
+                          ThreadPanelMessage.UpdatedDenyReason({ requestId: approval.requestId, value }),
+                      })
                         .attrs({
                           type: "text",
                           "aria-label": `Deny reason for ${approval.toolName}`,
                           placeholder: "Or decline with a note…",
                         })
-                        .class("input", "thread-approval-deny-input")
-                        .value(reasonDraft)
-                        .disabled(disabled)
-                        .on("input", ({ value }) =>
-                          ThreadPanelMessage.UpdatedDenyReason({ requestId: approval.requestId, value })
-                        ),
-                      h.button
-                        .attr("type", "button")
+                        .class("input", "thread-approval-deny-input"),
+                      Button(h, {
+                        props: { disabled: disabled || !allAnswered },
+                        onPress: ThreadPanelMessage.SubmittedQuestionAnswers({
+                          requestId: approval.requestId,
+                          answers,
+                        }),
+                      })
                         .class("btn", "btn-primary")
-                        .disabled(disabled || !allAnswered)
-                        .on(
-                          "click",
-                          ThreadPanelMessage.SubmittedQuestionAnswers({
-                            requestId: approval.requestId,
-                            answers,
-                          }),
-                        )
                         .children(submitLabel),
-                      h.button
-                        .attr("type", "button")
+                      Button(h, {
+                        props: { disabled },
+                        onPress: ThreadPanelMessage.ClickedApproval({ requestId: approval.requestId, decision: "deny" }),
+                      })
                         .class("btn", "btn-deny")
-                        .disabled(disabled)
-                        .on(
-                          "click",
-                          ThreadPanelMessage.ClickedApproval({ requestId: approval.requestId, decision: "deny" }),
-                        )
                         .children(resolving ? "Sending…" : "Decline"),
                     ),
                   )
@@ -707,18 +730,17 @@ export const ThreadPanelNoDeps = Html.component({
                     ),
                   ),
                 h.div.class("thread-approval-actions").children(
-                  h.input
+                  Input(h, {
+                    props: { value: reasonDraft, disabled },
+                    onUpdate: ({ value }) =>
+                      ThreadPanelMessage.UpdatedDenyReason({ requestId: approval.requestId, value }),
+                  })
                     .attrs({
                       type: "text",
                       "aria-label": `Deny reason for ${approval.toolName}`,
                       placeholder: "Optional deny reason…",
                     })
-                    .class("input", "thread-approval-deny-input")
-                    .value(reasonDraft)
-                    .disabled(disabled)
-                    .on("input", ({ value }) =>
-                      ThreadPanelMessage.UpdatedDenyReason({ requestId: approval.requestId, value })
-                    ),
+                    .class("input", "thread-approval-deny-input"),
                   approval.options !== undefined && approval.options.length > 0
                     ? approval.options.map((opt) => {
                       const decision: Decision = opt.kind === "reject_once" || opt.kind === "reject_always"
@@ -729,42 +751,40 @@ export const ThreadPanelNoDeps = Html.component({
                         : opt.kind === "allow_always"
                         ? "btn-allow-always"
                         : "btn-deny"
-                      return h.button
-                        .key(opt.id)
-                        .attr("type", "button")
-                        .attr("title", opt.description)
+                      const button = Button(h, {
+                        props: { disabled },
+                        onPress: ThreadPanelMessage.ClickedApproval({
+                          requestId: approval.requestId,
+                          decision,
+                          optionId: opt.id,
+                        }),
+                      })
                         .class("btn", btnTone)
-                        .disabled(disabled)
-                        .on(
-                          "click",
-                          ThreadPanelMessage.ClickedApproval({
-                            requestId: approval.requestId,
-                            decision,
-                            optionId: opt.id,
-                          }),
-                        )
                         .children(resolving ? "Sending…" : opt.label)
+                      return opt.description === undefined || opt.description === ""
+                        ? button.key(opt.id)
+                        : withTip(h, {
+                          key: `option:${approval.requestId}:${opt.id}`,
+                          label: opt.description,
+                          side: "top",
+                          describesTrigger: true,
+                          trigger: button,
+                        })
                     })
                     : [
-                      h.button
+                      Button(h, {
+                        props: { disabled },
+                        onPress: ThreadPanelMessage.ClickedApproval({ requestId: approval.requestId, decision: "allow" }),
+                      })
                         .key("allow")
-                        .attr("type", "button")
                         .class("btn", "btn-allow")
-                        .disabled(disabled)
-                        .on(
-                          "click",
-                          ThreadPanelMessage.ClickedApproval({ requestId: approval.requestId, decision: "allow" }),
-                        )
                         .children(resolving ? "Sending…" : "Allow"),
-                      h.button
+                      Button(h, {
+                        props: { disabled },
+                        onPress: ThreadPanelMessage.ClickedApproval({ requestId: approval.requestId, decision: "deny" }),
+                      })
                         .key("deny")
-                        .attr("type", "button")
                         .class("btn", "btn-deny")
-                        .disabled(disabled)
-                        .on(
-                          "click",
-                          ThreadPanelMessage.ClickedApproval({ requestId: approval.requestId, decision: "deny" }),
-                        )
                         .children(resolving ? "Sending…" : "Deny"),
                     ],
                 ),
@@ -774,11 +794,9 @@ export const ThreadPanelNoDeps = Html.component({
       model.error !== null &&
         h.div.attr("role", "alert").class("thread-panel-alert").children(
           h.span(model.error),
-          h.button
-            .attr("type", "button")
+          Button(h, { onPress: ThreadPanelMessage.DismissedError() })
             .class("thread-btn-close")
             .attr("aria-label", "Dismiss error")
-            .on("click", ThreadPanelMessage.DismissedError())
             .children("×"),
         ),
       archived
@@ -806,62 +824,48 @@ export const ThreadPanelNoDeps = Html.component({
           ),
         h.div.class("thread-composer-footer").children(
           h.div.class("thread-composer-controls").children(
-            h.div.class("thread-composer-model-group").children(
-              h.label.attr("for", modelSelectId).class("thread-composer-model-label").children("Model"),
-              h.select
-                .attr("id", modelSelectId)
-                .class("select", "thread-composer-model-select")
-                .value(modelSelect.value)
-                .disabled(
-                  !connected ||
-                    changingModel ||
-                    changingEffort ||
-                    thread.status === "running" ||
-                    (modelsLoading === true && visibleModels.length === 0),
-                )
-                .on("change", ({ value }) => ThreadPanelMessage.ChangedModel({ model: value }))
-                .children(
-                  modelSelect.options.map((opt) =>
-                    h.option.key(opt.id === "" ? "__default__" : opt.id).attr("value", opt.id).children(opt.name)
-                  ),
-                ),
-            ),
+            selectMenu(h, {
+              key: "model",
+              label: "Model",
+              fieldClass: "thread-composer-model-group",
+              labelClass: "thread-composer-model-label",
+              triggerClass: "thread-composer-model-select",
+              value: modelSelect.value,
+              options: modelSelect.options.map((opt) => ({ value: opt.id, label: opt.name })),
+              disabled: !connected ||
+                changingModel ||
+                changingEffort ||
+                thread.status === "running" ||
+                (modelsLoading === true && visibleModels.length === 0),
+              onPick: (value) => ThreadPanelMessage.ChangedModel({ model: value }),
+            }),
             effortSelect.options.length > 0 &&
-              h.div.class("thread-composer-model-group").children(
-                h.label.attr("for", effortSelectId).class("thread-composer-model-label").children("Effort"),
-                h.select
-                  .attr("id", effortSelectId)
-                  .class("select", "thread-composer-model-select")
-                  .value(effortSelect.value)
-                  .disabled(
-                    !connected ||
-                      changingEffort ||
-                      changingModel ||
-                      thread.status === "running" ||
-                      (modelsLoading === true && supportedEfforts.length === 0 && thread.effort === null),
-                  )
-                  .on("change", ({ value }) => ThreadPanelMessage.ChangedEffort({ effort: value }))
-                  .children(
-                    effortSelect.value === "" &&
-                      h.option.key("__default__").attr("value", "").children("Default"),
-                    effortSelect.options.map((level) =>
-                      h.option.key(level).attr("value", level).children(effortLabel(level))
-                    ),
-                  ),
-              ),
+              selectMenu(h, {
+                key: "effort",
+                label: "Effort",
+                fieldClass: "thread-composer-model-group",
+                labelClass: "thread-composer-model-label",
+                triggerClass: "thread-composer-model-select",
+                value: effortSelect.value,
+                options: [
+                  ...(effortSelect.value === "" ? [{ value: "", label: "Default" }] : []),
+                  ...effortSelect.options.map((level) => ({ value: level, label: effortLabel(level) })),
+                ],
+                disabled: !connected ||
+                  changingEffort ||
+                  changingModel ||
+                  thread.status === "running" ||
+                  (modelsLoading === true && supportedEfforts.length === 0 && thread.effort === null),
+                onPick: (value) => ThreadPanelMessage.ChangedEffort({ effort: value }),
+              }),
           ),
           h.div.class("thread-composer-actions").children(
             thread.status === "running" &&
-              h.button
-                .attr("type", "button")
+              Button(h, { props: { disabled: !connected || interrupting }, onPress: ThreadPanelMessage.ClickedInterrupt() })
                 .class("btn", "btn-secondary")
-                .disabled(!connected || interrupting)
-                .on("click", ThreadPanelMessage.ClickedInterrupt())
                 .children(interrupting ? "Interrupting…" : "Interrupt"),
-            h.button
-              .attr("type", "submit")
+            Button(h, { props: { type: "submit", disabled: !canSend } })
               .class("btn", "btn-primary")
-              .disabled(!canSend)
               .children(sending ? "Sending…" : "Send"),
           ),
         ),

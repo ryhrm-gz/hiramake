@@ -9,7 +9,6 @@
     --settings-alert-text: var(--color-danger-text);
     --settings-status-text: var(--color-success);
     --settings-divider-bg: var(--color-border);
-    --settings-checkbox-accent: var(--color-accent);
     --settings-agent-card-border: var(--color-border);
     --settings-agent-card-bg: var(--color-bg-surface);
     --settings-field-label-text: var(--color-text-secondary);
@@ -109,11 +108,6 @@
     gap: 8px;
     font-size: 13px;
     cursor: pointer;
-  }
-
-  .settings-checkbox {
-    margin-top: 3px;
-    accent-color: var(--settings-checkbox-accent);
   }
 
   .settings-section-header-row {

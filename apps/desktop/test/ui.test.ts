@@ -9,6 +9,18 @@ import {
 import { Effect, Layer, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { Component } from "effect/ui"
+import {
+  Checkbox,
+  CheckboxEvents,
+  Collapsible,
+  CollapsibleEvents,
+  Menu,
+  MenuEvents,
+  RadioGroup,
+  RadioGroupEvents,
+  Tabs,
+  TabsEvents,
+} from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { AdeClient } from "../src/renderer/services/AdeClient"
@@ -29,6 +41,7 @@ import {
   SendTurn,
   SetEffort,
   SetModel,
+  ShowToast,
   StartThread,
   UpdateSettings,
 } from "../src/renderer/services/Commands"
@@ -38,6 +51,7 @@ import { GitDiffPanelNoDeps } from "../src/renderer/components/git/GitDiffPanel"
 import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
 import { LiveWorkspace } from "../src/renderer/state/LiveWorkspace"
 import { NewThreadPanel, NewThreadPanelEvents, NewThreadPanelNoDeps } from "../src/renderer/components/thread/NewThreadPanel"
+import { SelectMenu, SelectMenuEvents } from "../src/renderer/components/kit/SelectMenu"
 import { ProviderModels, RefreshProviderModels } from "../src/renderer/services/ProviderQueries"
 import { SettingsPanel, SettingsPanelEvents, SettingsPanelNoDeps } from "../src/renderer/components/settings/SettingsPanel"
 import {
@@ -69,6 +83,43 @@ const nth = (locator: Locator.Locator, index: number): Locator.Locator =>
     const hit = locator.all(root)[index]
     return hit ? [hit] : []
   })
+
+interface SceneOfSelects {
+  givenChild(child: typeof SelectMenu, key: string, model: unknown): unknown
+  all(locator: Locator.Locator): ReadonlyArray<Locator.Node>
+}
+
+/** The values a kit select offers, read by opening it for one render. */
+const selectValues = (s: SceneOfSelects, key: string, name: string): ReadonlyArray<string> => {
+  s.givenChild(SelectMenu, key, { open: true })
+  const values = s.all(HtmlLocator.role("option").pipe(Locator.inside(HtmlLocator.role("listbox", { name }))))
+    .map((node) => String(node.attrs?.["data-value"]))
+  s.givenChild(SelectMenu, key, { open: false })
+  return values
+}
+
+/** The value of the option a kit select has selected. */
+const selectedValue = (s: SceneOfSelects, key: string, name: string): string | undefined => {
+  s.givenChild(SelectMenu, key, { open: true })
+  const selected = s.all(
+    HtmlLocator.role("option").pipe(Locator.inside(HtmlLocator.role("listbox", { name }))),
+  ).find((node) => node.attrs?.["aria-selected"] === "true")
+  s.givenChild(SelectMenu, key, { open: false })
+  return selected === undefined ? undefined : String(selected.attrs?.["data-value"])
+}
+
+/** A kit select's trigger shows the picked option's label, then its chevron. */
+const showing = (label: string) => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`)
+
+const pick = (value: string) => SelectMenuEvents.Picked({ value })
+
+const toggled = (checked: boolean) => CheckboxEvents.Toggled({ checked })
+
+const openMenu = MenuEvents.RequestedOpen({ reason: "trigger-press", triggerId: null })
+const closeMenu = MenuEvents.RequestedClose({ reason: "trigger-press" })
+const pickItem = (value: string) => MenuEvents.Picked({ value })
+const selectTab = (value: string) => TabsEvents.Selected({ value, activationDirection: "none" })
+const toggleOpen = (open: boolean) => CollapsibleEvents.Toggled({ open, reason: "trigger-press" })
 
 const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}): ProjectState => ({
   cwd,
@@ -280,11 +331,11 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
       .expect(Locator.text("1 approval")).toExist()
       .expect(Locator.text("running")).toExist()
       .expect(Locator.text("Fix sidebar bug")).toBeAbsent()
-      .click(adeToggle)
+      .childEmit(Collapsible, "/Users/me/ade", toggleOpen(false))
       .expect(adeToggle).toHaveAttribute("aria-expanded", "false")
       .expect(worktreeRow).toBeAbsent()
       .expect(Locator.text("1 approval")).toExist()
-      .click(adeToggle)
+      .childEmit(Collapsible, "/Users/me/ade", toggleOpen(true))
       .expect(worktreeRow).toExist()
 
     // '+' creates a worktree; it is selected once the event stream catches up
@@ -357,12 +408,14 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     const s = yield* HtmlScene.make(AppNoDeps, {})
     const historyBtn = HtmlLocator.role("button", { name: "Thread history" })
     const menuItems = HtmlLocator.role("menuitem")
+    const featHistory = "history:/Users/me/wt/feat"
+    const rootHistory = "history:/Users/me/ade"
 
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
       .expect(HtmlLocator.role("button", { name: /^feat/ })).toHaveAttribute("aria-current", "true")
       .expect(HtmlLocator.role("tab", { name: "New thread" })).toHaveAttribute("aria-selected", "true")
-      .click(historyBtn)
+      .childEmit(Menu, featHistory, openMenu)
       .expect(historyBtn).toHaveAttribute("aria-expanded", "true")
 
     // Only this worktree's threads, newest first
@@ -372,19 +425,19 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     ])
 
     // Opening a thread replaces the untouched starting composer
-    s.click(HtmlLocator.role("menuitem", { name: /Earlier task/ }))
-      .expect(HtmlLocator.role("menu")).toBeAbsent()
+    s.childEmit(Menu, featHistory, pickItem("t-old"))
+      .expect(menuItems).toBeAbsent()
       .expect(HtmlLocator.role("tab", { name: /Earlier task/ })).toHaveAttribute("aria-selected", "true")
       .expect(HtmlLocator.role("tab", { name: "New thread" })).toBeAbsent()
-      .click(historyBtn)
-      .click(HtmlLocator.role("menuitem", { name: /Latest task/ }))
+      .childEmit(Menu, featHistory, openMenu)
+      .childEmit(Menu, featHistory, pickItem("t-recent"))
       .expect(HtmlLocator.role("tab", { name: /Latest task/ })).toHaveAttribute("aria-selected", "true")
       .expect(HtmlLocator.role("tab", { name: /Earlier task/ })).toHaveAttribute("aria-selected", "false")
     expect(s.all(HtmlLocator.role("tab"))).toHaveLength(2)
 
     // Re-opening an open thread just activates its tab
-    s.click(historyBtn)
-      .click(HtmlLocator.role("menuitem", { name: /Earlier task/ }))
+    s.childEmit(Menu, featHistory, openMenu)
+      .childEmit(Menu, featHistory, pickItem("t-old"))
       .expect(HtmlLocator.role("tab", { name: /Earlier task/ })).toHaveAttribute("aria-selected", "true")
     expect(s.all(HtmlLocator.role("tab"))).toHaveLength(2)
 
@@ -405,9 +458,9 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     s.click(HtmlLocator.role("button", { name: /^main/ }))
       .expect(HtmlLocator.role("tab", { name: "New thread" })).toHaveAttribute("aria-selected", "true")
     expect(s.all(HtmlLocator.role("tab"))).toHaveLength(1)
-    s.click(historyBtn)
+    s.childEmit(Menu, rootHistory, openMenu)
     expect(s.all(menuItems).map((item) => Locator.textOf(item))).toEqual([expect.stringContaining("Root work")])
-    s.click(historyBtn)
+    s.childEmit(Menu, rootHistory, closeMenu)
       .click(HtmlLocator.role("button", { name: /^feat/ }))
     expect(s.all(HtmlLocator.role("tab"))).toHaveLength(2)
 
@@ -489,7 +542,7 @@ test("SettingsPanel toggles whether deleting a worktree deletes its threads", ()
     const checkbox = HtmlLocator.role("checkbox", { name: "Also delete the worktree's threads" })
 
     s.expect(checkbox).toBeChecked()
-      .fire(checkbox, "change", { checked: false })
+      .childEmit(Checkbox, "delete-threads", toggled(false))
       .expectExact(UpdateSettings)
     // Only the changed setting is sent; the folder draft is left alone
     expect(s.pending[0]?.command.args).toEqual({ deleteThreadsWithWorktree: false })
@@ -617,7 +670,7 @@ test("SettingsPanel toggles whether deleting a worktree deletes its local branch
     })
     const checkbox = HtmlLocator.role("checkbox", { name: "Also delete the worktree's local branch" })
     s.expect(checkbox).toBeChecked()
-      .fire(checkbox, "change", { checked: false })
+      .childEmit(Checkbox, "delete-branch", toggled(false))
       .expectExact(UpdateSettings)
     expect(s.pending[0]?.command.args).toEqual({ deleteBranchWithWorktree: false })
     s.resolve(UpdateSettings, {
@@ -643,28 +696,24 @@ test("SettingsPanel configures per-agent permission mode, default model/effort, 
 
     const claudeRegion = HtmlLocator.role("region", { name: "Claude" })
     const agyRegion = HtmlLocator.role("region", { name: "Antigravity" })
-    const claudePermSelect = HtmlLocator.label("Permission mode").pipe(Locator.inside(claudeRegion))
-    const agyPermSelect = HtmlLocator.label("Permission mode").pipe(Locator.inside(agyRegion))
-    const claudeDefaultModel = HtmlLocator.label("Default model").pipe(Locator.inside(claudeRegion))
-    const claudeDefaultEffort = HtmlLocator.label("Default effort").pipe(Locator.inside(claudeRegion))
-    const agyDefaultEffort = HtmlLocator.label("Default effort").pipe(Locator.inside(agyRegion))
+    const agyPermSelect = HtmlLocator.role("combobox", { name: "Permission mode" }).pipe(Locator.inside(agyRegion))
+    const claudeDefaultModel = HtmlLocator.role("combobox", { name: "Default model" }).pipe(Locator.inside(claudeRegion))
+    const claudeDefaultEffort = HtmlLocator.role("combobox", { name: "Default effort" }).pipe(
+      Locator.inside(claudeRegion),
+    )
 
     // Antigravity omits dontAsk permission mode and max effort
-    expect(
-      s.all(HtmlLocator.role("option").pipe(Locator.inside(agyPermSelect))).map((o) => o.attrs?.["value"]),
-    ).toEqual(["default", "acceptEdits", "auto", "plan", "bypassPermissions"])
-    expect(
-      s.all(HtmlLocator.role("option").pipe(Locator.inside(claudePermSelect))).map((o) => o.attrs?.["value"]),
-    ).toEqual(["default", "acceptEdits", "auto", "plan", "dontAsk", "bypassPermissions"])
-    expect(
-      s.all(HtmlLocator.role("option").pipe(Locator.inside(agyDefaultEffort))).map((o) => o.attrs?.["value"]),
-    ).toEqual(["", "low", "medium", "high", "xhigh"])
-    expect(
-      s.all(HtmlLocator.role("option").pipe(Locator.inside(claudeDefaultEffort))).map((o) => o.attrs?.["value"]),
-    ).toEqual(["", "low", "medium", "high", "xhigh", "max"])
+    expect(selectValues(s, "antigravity:permission", "Permission mode"))
+      .toEqual(["default", "acceptEdits", "auto", "plan", "bypassPermissions"])
+    expect(selectValues(s, "claude:permission", "Permission mode"))
+      .toEqual(["default", "acceptEdits", "auto", "plan", "dontAsk", "bypassPermissions"])
+    expect(selectValues(s, "antigravity:default-effort", "Default effort"))
+      .toEqual(["", "low", "medium", "high", "xhigh"])
+    expect(selectValues(s, "claude:default-effort", "Default effort"))
+      .toEqual(["", "low", "medium", "high", "xhigh", "max"])
 
     // Change Antigravity permission mode
-    s.change(agyPermSelect, "auto").expectExact(UpdateSettings)
+    s.childEmit(SelectMenu, "antigravity:permission", pick("auto")).expectExact(UpdateSettings)
     expect(s.pending[0]?.command.args).toEqual({ agents: { antigravity: { permissionMode: "auto" } } })
     const afterMode: Settings = {
       ...defaultSettings,
@@ -675,10 +724,10 @@ test("SettingsPanel configures per-agent permission mode, default model/effort, 
     }
     s.resolve(UpdateSettings, { settings: afterMode, seq: 7 })
       .props({ settings: afterMode, connected: true, providerCatalog: sampleProviderCatalog })
-      .expect(agyPermSelect).toHaveValue("auto")
+      .expect(agyPermSelect).toHaveText(showing("auto — Model classifier"))
 
     // Configure Claude default model and default effort
-    s.change(claudeDefaultModel, "opus").expectExact(UpdateSettings)
+    s.childEmit(SelectMenu, "claude:default-model", pick("opus")).expectExact(UpdateSettings)
     expect(s.pending[0]?.command.args).toEqual({ agents: { claude: { defaultModel: "opus" } } })
     const afterDefaultModel: Settings = {
       ...afterMode,
@@ -689,8 +738,8 @@ test("SettingsPanel configures per-agent permission mode, default model/effort, 
     }
     s.resolve(UpdateSettings, { settings: afterDefaultModel, seq: 8 })
       .props({ settings: afterDefaultModel, connected: true, providerCatalog: sampleProviderCatalog })
-      .expect(claudeDefaultModel).toHaveValue("opus")
-      .change(claudeDefaultEffort, "high").expectExact(UpdateSettings)
+      .expect(claudeDefaultModel).toHaveText(showing("Opus 5.5"))
+      .childEmit(SelectMenu, "claude:default-effort", pick("high")).expectExact(UpdateSettings)
     expect(s.pending[0]?.command.args).toEqual({ agents: { claude: { defaultEffort: "high" } } })
     const afterDefaultEffort: Settings = {
       ...afterDefaultModel,
@@ -701,12 +750,12 @@ test("SettingsPanel configures per-agent permission mode, default model/effort, 
     }
     s.resolve(UpdateSettings, { settings: afterDefaultEffort, seq: 9 })
       .props({ settings: afterDefaultEffort, connected: true, providerCatalog: sampleProviderCatalog })
-      .expect(claudeDefaultEffort).toHaveValue("high")
+      .expect(claudeDefaultEffort).toHaveText(showing("High"))
 
     // Unchecking the active defaultModel sends both visibleModels and defaultModel: null
     const opusCheckbox = HtmlLocator.role("checkbox", { name: /^Opus 5\.5/ }).pipe(Locator.inside(claudeRegion))
     s.expect(opusCheckbox).toBeChecked()
-      .fire(opusCheckbox, "change", { checked: false })
+      .childEmit(Checkbox, "claude:model:opus", toggled(false))
       .expectExact(UpdateSettings)
     expect(s.pending[0]?.command.args).toEqual({
       agents: { claude: { visibleModels: ["default", "sonnet", "haiku"], defaultModel: null } },
@@ -728,7 +777,7 @@ test("SettingsPanel configures per-agent permission mode, default model/effort, 
       .expect(opusCheckbox).toBeChecked(false)
 
     // Re-checking the last missing model normalizes visibleModels back to null
-    s.fire(opusCheckbox, "change", { checked: true }).expectExact(UpdateSettings)
+    s.childEmit(Checkbox, "claude:model:opus", toggled(true)).expectExact(UpdateSettings)
     expect(s.pending[0]?.command.args).toEqual({
       agents: { claude: { visibleModels: null } },
     })
@@ -795,9 +844,9 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
       .loaded("providerModels", { providers: sampleProviderCatalog })
       .expect(HtmlLocator.role("button", { name: /^old/ })).toBeAbsent()
       .expect(HtmlLocator.role("button", { name: /^main/ })).toHaveAttribute("aria-current", "true")
-      .click(HtmlLocator.role("button", { name: "Thread history" }))
+      .childEmit(Menu, "history:/Users/me/ade", openMenu)
       .expect(HtmlLocator.role("menuitem", { name: /Kept task/ })).toHaveText(/deleted worktree old/)
-      .click(HtmlLocator.role("menuitem", { name: /Kept task/ }))
+      .childEmit(Menu, "history:/Users/me/ade", pickItem("t-kept"))
       .expect(HtmlLocator.role("tab", { name: /Kept task/ })).toHaveAttribute("aria-selected", "true")
       .expectBound({
         panels: [
@@ -839,9 +888,9 @@ test("NewThreadPanel switches provider, updates model and effort selects from se
       },
       providerCatalog: sampleProviderCatalog,
     })
-    const providerSelect = HtmlLocator.label("Provider")
-    const modelSelect = HtmlLocator.label("Model")
-    const effortSelect = HtmlLocator.label("Effort")
+    const providerSelect = HtmlLocator.role("combobox", { name: "Provider" })
+    const modelSelect = HtmlLocator.role("combobox", { name: "Model" })
+    const effortSelect = HtmlLocator.role("combobox", { name: "Effort" })
     const messageBox = HtmlLocator.role("textbox", { name: "Message" })
     const sendBtn = HtmlLocator.role("button", { name: "Send" })
 
@@ -849,34 +898,30 @@ test("NewThreadPanel switches provider, updates model and effort selects from se
     s.expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeAbsent()
       .expect(sendBtn).toBeDisabled()
 
-    expect(s.all(HtmlLocator.role("option").pipe(Locator.inside(modelSelect))).map((o) => o.attrs?.["value"])).toEqual([
-      "opus",
-      "sonnet",
-      "haiku",
-    ])
-    s.expect(modelSelect).toHaveValue("opus")
-      .expect(effortSelect).toHaveValue("xhigh")
+    expect(selectValues(s, "model", "Model")).toEqual(["opus", "sonnet", "haiku"])
+    s.expect(modelSelect).toHaveText(showing("Opus 5.5"))
+      .expect(effortSelect).toHaveText(showing("Extra High"))
 
     // Switching to sonnet clamps xhigh -> high; switching to haiku hides effort select
-    s.change(modelSelect, "sonnet")
-      .expect(effortSelect).toHaveValue("high")
-      .change(modelSelect, "haiku")
-      .expect(HtmlLocator.role("combobox", { name: "Effort" })).toBeAbsent()
+    s.childEmit(SelectMenu, "model", pick("sonnet"))
+      .expect(effortSelect).toHaveText(showing("High"))
+      .childEmit(SelectMenu, "model", pick("haiku"))
+      .expect(effortSelect).toBeAbsent()
 
-    s.change(providerSelect, "antigravity")
-      .expect(providerSelect).toHaveValue("antigravity")
-    expect(s.all(HtmlLocator.role("option").pipe(Locator.inside(modelSelect))).map((o) => o.attrs?.["value"])).toEqual([
+    s.childEmit(SelectMenu, "provider", pick("antigravity"))
+      .expect(providerSelect).toHaveText(showing("Antigravity"))
+    expect(selectValues(s, "model", "Model")).toEqual([
       "gemini-4-neon",
       "gemini-4-carbon",
       "gemini-pro-orchestrator-neon",
     ])
-    s.expect(effortSelect).toHaveValue("high")
+    s.expect(effortSelect).toHaveText(showing("High"))
 
-    s.change(effortSelect, "xhigh")
-      .expect(effortSelect).toHaveValue("xhigh")
-      .change(modelSelect, "gemini-4-carbon")
-      .expect(modelSelect).toHaveValue("gemini-4-carbon")
-      .expect(effortSelect).toHaveValue("high")
+    s.childEmit(SelectMenu, "effort", pick("xhigh"))
+      .expect(effortSelect).toHaveText(showing("Extra High"))
+      .childEmit(SelectMenu, "model", pick("gemini-4-carbon"))
+      .expect(modelSelect).toHaveText(showing("Gemini 4 Carbon"))
+      .expect(effortSelect).toHaveText(showing("High"))
       .type(messageBox, "Inspect repo")
       .expect(sendBtn).toBeDisabled(false)
       .keydown(messageBox, "Enter")
@@ -903,12 +948,12 @@ test("NewThreadPanel shows loading/default option when catalog is unavailable", 
       connected: true,
       modelsLoading: true,
     })
-    const modelSelect = HtmlLocator.label("Model")
+    const modelSelect = HtmlLocator.role("combobox", { name: "Model" })
     s.expect(modelSelect).toBeDisabled()
-      .expect(HtmlLocator.role("option", { name: "Loading models…" })).toExist()
+      .expect(modelSelect).toHaveText(showing("Loading models…"))
       .props({ cwd: "/workspace", title: "workspace · main", connected: true, modelsLoading: false })
       .expect(modelSelect).toBeDisabled(false)
-      .expect(HtmlLocator.role("option", { name: "Default" })).toExist()
+      .expect(modelSelect).toHaveText(showing("Default"))
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -1078,10 +1123,9 @@ test("ThreadPanel renders Markdown, thinking cards, subagent badges, and switche
     const modelSelect = HtmlLocator.role("combobox", { name: "Model" })
 
     s.expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeAbsent()
-      .expect(modelSelect).toHaveValue("opus")
-
-    const modelOptions = s.all(HtmlLocator.role("option").pipe(Locator.inside(modelSelect)))
-    expect(modelOptions.map((o) => o.attrs?.["value"])).toEqual(["default", "opus", "sonnet", "haiku"])
+      .expect(modelSelect).toExist()
+    expect(selectedValue(s, "model", "Model")).toBe("opus")
+    expect(selectValues(s, "model", "Model")).toEqual(["default", "opus", "sonnet", "haiku"])
 
     s.expect(Locator.text("Thinking")).toExist()
       .expect(Locator.text("Inspecting workspace first")).toExist()
@@ -1095,7 +1139,7 @@ test("ThreadPanel renders Markdown, thinking cards, subagent badges, and switche
       })
       .expect(Locator.text("Subagent")).toExist()
       .expect(Locator.testId("badge-subagent")).toHaveText("subagent")
-      .change(modelSelect, "sonnet")
+      .childEmit(SelectMenu, "model", pick("sonnet"))
       .expectExact(SetModel)
     expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", model: "sonnet" })
     s.resolve(SetModel, { model: "sonnet" })
@@ -1114,15 +1158,12 @@ test("ThreadPanel keeps hidden current model selectable and disables model/effor
     })
     const modelSelect = HtmlLocator.role("combobox", { name: "Model" })
     const effortSelect = HtmlLocator.role("combobox", { name: "Effort" })
-    expect(s.all(HtmlLocator.role("option").pipe(Locator.inside(modelSelect))).map((o) => o.attrs?.["value"])).toEqual([
-      "claude-opus-5-5",
-      "sonnet",
-    ])
-    s.expect(modelSelect).toHaveValue("claude-opus-5-5")
-      .expect(effortSelect).toHaveValue("high")
-      .expect(modelSelect).toBeDisabled(false)
+    expect(selectValues(s, "model", "Model")).toEqual(["claude-opus-5-5", "sonnet"])
+    expect(selectedValue(s, "model", "Model")).toBe("claude-opus-5-5")
+    expect(selectedValue(s, "effort", "Effort")).toBe("high")
+    s.expect(modelSelect).toBeDisabled(false)
       .expect(effortSelect).toBeDisabled(false)
-      .change(effortSelect, "xhigh")
+      .childEmit(SelectMenu, "effort", pick("xhigh"))
       .expectExact(SetEffort)
     expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", effort: "xhigh" })
     s.resolve(SetEffort, { effort: "xhigh" })
@@ -1277,12 +1318,14 @@ test("App submits NewThreadPanel through AdeClient POST /threads with initialMes
 
   await Effect.gen(function*() {
     const play = yield* HtmlPlay.make(AppTest, {})
-    const modelSelect = HtmlLocator.label("Model")
+    const modelSelect = HtmlLocator.role("combobox", { name: "Model" })
     const messageBox = HtmlLocator.role("textbox", { name: "Message" })
     const sendBtn = HtmlLocator.role("button", { name: "Send" })
 
     yield* play.expect(HtmlLocator.role("heading", { name: "Start a new thread" })).toExist()
-    yield* play.change(modelSelect, "sonnet")
+    yield* play.click(modelSelect)
+    yield* play.click(HtmlLocator.role("option", { name: "Sonnet 5.5" }))
+    yield* play.expect(modelSelect).toHaveText(showing("Sonnet 5.5"))
     yield* play.type(messageBox, "Build sidebar")
     yield* play.click(sendBtn)
     yield* play.expect(HtmlLocator.role("heading", { name: "Starting thread…" })).toExist()
@@ -1332,23 +1375,17 @@ test("ThreadPanel renders Antigravity role label, placeholder, model, and effort
     const effortSelect = HtmlLocator.role("combobox", { name: "Effort" })
     const messageBox = HtmlLocator.role("textbox", { name: "Message" })
 
-    const modelOptions = s.all(HtmlLocator.role("option").pipe(Locator.inside(modelSelect)))
-    expect(modelOptions.map((o) => o.attrs?.["value"])).toEqual([
+    s.expect(modelSelect).toExist()
+    expect(selectValues(s, "model", "Model")).toEqual([
       "gemini-4-neon",
       "gemini-4-carbon",
       "gemini-pro-orchestrator-neon",
       "claude-opus-5-5",
     ])
-    const effortOptions = s.all(HtmlLocator.role("option").pipe(Locator.inside(effortSelect)))
-    expect(effortOptions.map((o) => o.attrs?.["value"])).toEqual([
-      "low",
-      "medium",
-      "high",
-      "xhigh",
-    ])
+    expect(selectValues(s, "effort", "Effort")).toEqual(["low", "medium", "high", "xhigh"])
+    expect(selectedValue(s, "effort", "Effort")).toBe("high")
 
     s.expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeAbsent()
-      .expect(effortSelect).toHaveValue("high")
       .expect(Locator.testId("thread-provider")).toHaveText("Antigravity")
       .expect(Locator.testId("msg-role")).toHaveText("Antigravity")
       .expect(messageBox).toHaveAttribute(
@@ -1613,7 +1650,9 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, parsed diffs, binary/
       .expectExact(CopyText)
     expect(s.pending[0]?.command.args).toEqual({ text: "docs/notes.md" })
     s.resolve(CopyText, { text: "docs/notes.md" })
-      .expect(HtmlLocator.role("button", { name: "Copy file path" })).toHaveText("Copied")
+      .expectExact(ShowToast)
+    expect(s.pending[0]?.command.args).toEqual({ id: "copied-path", title: "Copied path", description: "docs/notes.md" })
+    s.resolve(ShowToast, Component.noop)
 
     s.click(HtmlLocator.role("button", { name: "Copy file path" }))
       .fail(CopyText, new CommandError({ message: "Clipboard unavailable" }))
@@ -1677,7 +1716,7 @@ test("App opens, refocuses, and closes the Diff tab and triggers external editor
       .expectBound({ newThreads: [`auto:${wtPath}`], diffs: [wtPath] })
 
     // Switching to New thread tab and clicking Changes again focuses existing Diff tab without duplicating
-    s.click(HtmlLocator.role("tab", { name: "New thread" }))
+    s.childEmit(Tabs, `tabs:${wtPath}`, selectTab(`auto:${wtPath}`))
       .expect(HtmlLocator.role("tab", { name: /Changes/ })).toHaveAttribute("aria-selected", "false")
       .click(changesBtn)
       .expect(HtmlLocator.role("tab", { name: /Changes/ })).toHaveAttribute("aria-selected", "true")
@@ -1704,7 +1743,9 @@ test("App opens, refocuses, and closes the Diff tab and triggers external editor
       .expectExact(CopyText)
     expect(s.pending[0]?.command.args).toEqual({ text: wtPath })
     s.resolve(CopyText, { text: wtPath })
-      .expect(copyBtn).toHaveText("Copied")
+      .expectExact(ShowToast)
+    expect(s.pending[0]?.command.args).toEqual({ id: "copied-path", title: "Copied path", description: wtPath })
+    s.resolve(ShowToast, Component.noop)
 
     // Closing Diff tab unbinds GitDiffPanel
     s.click(HtmlLocator.role("button", { name: "Close tab Changes" }))
@@ -2228,10 +2269,16 @@ test("ThreadPanel renders interactive AskUserQuestion approval cards and read-on
       .expect(submitBtn).toBeDisabled()
 
     // Answer Q1 (single-select radio) and Q2 (multi-select checkboxes out of order -> canonical order on submit)
-    s.click(HtmlLocator.role("radio", { name: "Option A" }).pipe(Locator.inside(card)))
+    const storeGroup = "q-req-q-1-0"
+    const feat = (index: number) => `q-req-q-1-1:${index}`
+    s.expect(HtmlLocator.role("radiogroup", { name: "Which state store?" })).toExist()
+      .expect(HtmlLocator.role("radio", { name: "Option A" }).pipe(Locator.inside(card))).toBeChecked(false)
+      .childEmit(RadioGroup, storeGroup, RadioGroupEvents.Picked({ value: "Option A" }))
+      .expect(HtmlLocator.role("radio", { name: "Option A" }).pipe(Locator.inside(card))).toBeChecked()
       .expect(submitBtn).toBeDisabled()
-      .click(HtmlLocator.role("checkbox", { name: "Feat 2" }).pipe(Locator.inside(card)))
-      .click(HtmlLocator.role("checkbox", { name: "Feat 1" }).pipe(Locator.inside(card)))
+      .childEmit(Checkbox, feat(1), toggled(true))
+      .childEmit(Checkbox, feat(0), toggled(true))
+      .expect(HtmlLocator.role("checkbox", { name: "Feat 1" }).pipe(Locator.inside(card))).toBeChecked()
       .expect(submitBtn).toBeDisabled(false)
       .click(submitBtn)
       .expectExact(RespondToApproval)
@@ -2254,9 +2301,9 @@ test("ThreadPanel renders interactive AskUserQuestion approval cards and read-on
     const customInput = HtmlLocator.label("Other answer for Which state store?")
     s.type(customInput, "Custom SQLite")
       .expect(nth(HtmlLocator.role("radio", { name: "Other" }).pipe(Locator.inside(card)), 0)).toBeChecked()
-      .click(HtmlLocator.role("checkbox", { name: "Feat 1" }).pipe(Locator.inside(card)))
-      .click(HtmlLocator.role("checkbox", { name: "Feat 2" }).pipe(Locator.inside(card)))
-      .click(HtmlLocator.role("checkbox", { name: "Feat 1" }).pipe(Locator.inside(card)))
+      .childEmit(Checkbox, feat(0), toggled(true))
+      .childEmit(Checkbox, feat(1), toggled(true))
+      .childEmit(Checkbox, feat(0), toggled(false))
       .click(submitBtn)
       .expectExact(RespondToApproval)
     expect(s.pending[0]?.command.args).toEqual({
@@ -2458,10 +2505,8 @@ test("TerminalPanel supports multiple terminals, tab switching, neighbor kill, c
       .mounted(AttachTerminal, { _tag: "Connected" })
       .expect(Locator.text("running")).toExist()
 
-    // Clicking already-active first tab when activeTerminalId === null is a no-op
-    s.click(HtmlLocator.role("tab", { name: "zsh" }))
-      .expectHandled()
-      .expect(Locator.text("running")).toExist()
+    // The first terminal shows as the active tab before any is picked
+    s.expect(HtmlLocator.role("tab", { name: "zsh" })).toHaveAttribute("aria-selected", "true")
 
     // '+' spawns a second terminal
     s.click(HtmlLocator.role("button", { name: "New terminal" }))
@@ -2473,7 +2518,7 @@ test("TerminalPanel supports multiple terminals, tab switching, neighbor kill, c
       .expect(HtmlLocator.role("tab", { name: "zsh 2" })).toHaveAttribute("aria-selected", "true")
 
     // Switch back to first tab
-    s.click(HtmlLocator.role("tab", { name: "zsh" }))
+    s.childEmit(Tabs, selectTab("term-1"))
       .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-1" }))
       .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 0 }))
 

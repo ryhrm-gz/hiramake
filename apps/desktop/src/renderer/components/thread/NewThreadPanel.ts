@@ -1,6 +1,7 @@
 import { Layer, Schema } from "effect"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { Button } from "effect/ui/kit"
 import {
   AgentSettingsMap,
   defaultSettings,
@@ -9,6 +10,7 @@ import {
 } from "@ade/protocol"
 import { AdeClient } from "../../services/AdeClient"
 import { StartThread } from "../../services/Commands"
+import { selectMenu } from "../kit/SelectMenu"
 import "./NewThreadPanel.css"
 import {
   catalogForProvider,
@@ -141,66 +143,51 @@ export const NewThreadPanelNoDeps = Html.component({
       model.error !== null &&
         h.div.attr("role", "alert").class("new-thread-panel-alert").children(
           h.span(model.error),
-          h.button
-            .attr("type", "button")
+          Button(h, { onPress: NewThreadPanelMessage.DismissedError() })
             .class("new-thread-btn-close")
             .attr("aria-label", "Dismiss error")
-            .on("click", NewThreadPanelMessage.DismissedError())
             .children("×"),
         ),
       h.form.class("new-thread-composer").on("submit", NewThreadPanelMessage.SubmittedNewThread()).children(
         h.div.class("new-thread-config-row").children(
-          h.div.class("new-thread-config-field").children(
-            h.label.attr("for", "new-thread-provider").class("new-thread-field-label").children("Provider"),
-            h.select
-              .attr("id", "new-thread-provider")
-              .class("select")
-              .value(model.provider)
-              .disabled(starting)
-              .on("change", ({ value }) =>
-                NewThreadPanelMessage.UpdatedProvider({ provider: parseProviderKind(value) })
-              )
-              .children(
-                providerOptions.map((opt) =>
-                  h.option.key(opt.value).attr("value", opt.value).children(opt.label)
-                ),
-              ),
-          ),
-          h.div.class("new-thread-config-field").children(
-            h.label.attr("for", "new-thread-model").class("new-thread-field-label").children("Model"),
-            h.select
-              .attr("id", "new-thread-model")
-              .class("select")
-              .value(selectedModel)
-              .disabled(starting || (modelsLoading === true && visibleModels.length === 0))
-              .on("change", ({ value }) => NewThreadPanelMessage.UpdatedModel({ value }))
-              .children(
-                visibleModels.length === 0
-                  ? h.option.key("__default__").attr("value", "").children(
-                    modelsLoading === true ? "Loading models…" : "Default",
-                  )
-                  : visibleModels.map((opt) =>
-                    h.option.key(opt.id).attr("value", opt.id).children(opt.name)
-                  ),
-              ),
-          ),
+          selectMenu(h, {
+            key: "provider",
+            label: "Provider",
+            fieldClass: "new-thread-config-field",
+            labelClass: "new-thread-field-label",
+            value: model.provider,
+            options: providerOptions,
+            disabled: starting,
+            onPick: (value) => NewThreadPanelMessage.UpdatedProvider({ provider: parseProviderKind(value) }),
+          }),
+          selectMenu(h, {
+            key: "model",
+            label: "Model",
+            fieldClass: "new-thread-config-field",
+            labelClass: "new-thread-field-label",
+            value: selectedModel,
+            options: visibleModels.length === 0
+              ? [{ value: "", label: modelsLoading === true ? "Loading models…" : "Default" }]
+              : visibleModels.map((opt) => ({ value: opt.id, label: opt.name })),
+            disabled: starting || (modelsLoading === true && visibleModels.length === 0),
+            onPick: (value) => NewThreadPanelMessage.UpdatedModel({ value }),
+          }),
           effortSelect.options.length > 0 &&
-            h.div.class("new-thread-config-field").children(
-              h.label.attr("for", "new-thread-effort").class("new-thread-field-label").children("Effort"),
-              h.select
-                .attr("id", "new-thread-effort")
-                .class("select")
-                .value(effortSelect.value)
-                .disabled(starting)
-                .on("change", ({ value }) => NewThreadPanelMessage.UpdatedEffort({ value }))
-                .children(
-                  agentSettings.defaultEffort === null && catalog?.defaultEffort == null &&
-                    h.option.key("__default__").attr("value", "").children("Default"),
-                  effortSelect.options.map((level) =>
-                    h.option.key(level).attr("value", level).children(effortLabel(level))
-                  ),
-                ),
-            ),
+            selectMenu(h, {
+              key: "effort",
+              label: "Effort",
+              fieldClass: "new-thread-config-field",
+              labelClass: "new-thread-field-label",
+              value: effortSelect.value,
+              options: [
+                ...(agentSettings.defaultEffort === null && catalog?.defaultEffort == null
+                  ? [{ value: "", label: "Default" }]
+                  : []),
+                ...effortSelect.options.map((level) => ({ value: level, label: effortLabel(level) })),
+              ],
+              disabled: starting,
+              onPick: (value) => NewThreadPanelMessage.UpdatedEffort({ value }),
+            }),
         ),
         h.textarea
           .attrs({
@@ -219,10 +206,8 @@ export const NewThreadPanelNoDeps = Html.component({
             { preventDefault: true },
           ),
         h.div.class("new-thread-composer-actions").children(
-          h.button
-            .attr("type", "submit")
+          Button(h, { props: { type: "submit", disabled: !canSend } })
             .class("btn", "btn-primary")
-            .disabled(!canSend)
             .children(starting ? "Starting…" : "Send"),
         ),
       ),

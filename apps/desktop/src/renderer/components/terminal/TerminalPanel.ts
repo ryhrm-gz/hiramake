@@ -4,6 +4,7 @@ import { Cause, Context, Effect, Layer, Option, Queue, Schema, Stream } from "ef
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Mount, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { Button, Tabs } from "effect/ui/kit"
 import {
   TerminalClientMessage,
   TerminalInfo,
@@ -12,6 +13,7 @@ import {
 import { AdeClient } from "../../services/AdeClient"
 import { CommandError } from "../../services/Commands"
 import { DesktopBridge } from "../../services/DesktopBridge"
+import { withTip } from "../kit/Tip"
 import "./TerminalPanel.css"
 import {
   CloseTerminal,
@@ -629,22 +631,19 @@ export const TerminalPanelNoDeps = Html.component({
         const text = activeExitCode === null ? "exited" : `exited (${activeExitCode})`
         return [
           h.span.class("badge").children(text),
-          h.button
-            .attr("type", "button")
+          Button(h, {
+            props: { disabled: !h.props.connected || creating },
+            onPress: TerminalPanelMessage.ClickedRestartTerminal({ terminalId: active.terminalId }),
+          })
             .class("btn", "btn-secondary", "term-action-btn")
-            .disabled(!h.props.connected || creating)
-            .on("click", TerminalPanelMessage.ClickedRestartTerminal({ terminalId: active.terminalId }))
             .children("Restart"),
         ]
       }
       if (activeDisconnected) {
         return [
           h.span.class("badge", "badge-approval").children("disconnected"),
-          h.button
-            .attr("type", "button")
+          Button(h, { props: { disabled: !h.props.connected }, onPress: TerminalPanelMessage.ClickedReconnect() })
             .class("btn", "btn-secondary", "term-action-btn")
-            .disabled(!h.props.connected)
-            .on("click", TerminalPanelMessage.ClickedReconnect())
             .children("Reconnect"),
         ]
       }
@@ -685,106 +684,125 @@ export const TerminalPanelNoDeps = Html.component({
       })
     }
 
-    return h.section
-      .attr("aria-label", "Terminal")
-      .class("term-drawer")
-      .style({ height: `${h.props.height}px` })
-      .children(
-        h.div
-          .attr("role", "separator")
-          .attr("aria-orientation", "horizontal")
-          .attr("aria-label", "Resize terminal")
-          .class("term-resize-handle")
-          .onMount(
-            AttachTerminalResize({
-              minHeight: MIN_TERMINAL_HEIGHT,
-              maxHeight: MAX_TERMINAL_HEIGHT,
-            }).pipe(
-              Mount.map((height) => TerminalPanelMessage.DraggedResize({ height })),
-            ),
-          ),
-        h.header.class("term-header").children(
-          h.div.class("term-tab-group").children(
-            h.div.attr("role", "tablist").attr("aria-label", "Terminals").class("term-tab-list").children(
-              terminals.map((term) => {
-                const isActive = active?.terminalId === term.terminalId
-                const label = tabLabels.get(term.terminalId) ?? term.title
-                const isExited = term.status === "exited" ||
-                  (isActive && model.connection === "exited")
-                const isDisconnected = !isExited && isActive && model.connection === "disconnected"
-                const dotClass = isExited
-                  ? "term-dot-exited"
-                  : isDisconnected
-                  ? "term-dot-disconnected"
-                  : "term-dot-running"
-                const closing = model.closingIds.includes(term.terminalId)
+    return Tabs(h, {
+      props: {
+        value: active?.terminalId ?? "",
+        tabs: terminals.map((term) => ({ value: term.terminalId })),
+      },
+      onEmit: { Selected: ({ value }) => TerminalPanelMessage.SelectedTab({ terminalId: value }) },
+      view: (tabs) =>
+        tabs.root(h.section.attr("aria-label", "Terminal").class("term-drawer"))
+          .style({ height: `${h.props.height}px` })
+          .children(
+            h.div
+              .attr("role", "separator")
+              .attr("aria-orientation", "horizontal")
+              .attr("aria-label", "Resize terminal")
+              .class("term-resize-handle")
+              .onMount(
+                AttachTerminalResize({
+                  minHeight: MIN_TERMINAL_HEIGHT,
+                  maxHeight: MAX_TERMINAL_HEIGHT,
+                }).pipe(
+                  Mount.map((height) => TerminalPanelMessage.DraggedResize({ height })),
+                ),
+              ),
+            h.header.class("term-header").children(
+              h.div.class("term-tab-group").children(
+                tabs.list(h.div.attr("aria-label", "Terminals").class("term-tab-list")).children(
+                  terminals.map((term) => {
+                    const isActive = active?.terminalId === term.terminalId
+                    const label = tabLabels.get(term.terminalId) ?? term.title
+                    const isExited = term.status === "exited" ||
+                      (isActive && model.connection === "exited")
+                    const isDisconnected = !isExited && isActive && model.connection === "disconnected"
+                    const dotClass = isExited
+                      ? "term-dot-exited"
+                      : isDisconnected
+                      ? "term-dot-disconnected"
+                      : "term-dot-running"
+                    const closing = model.closingIds.includes(term.terminalId)
 
-                return h.div
-                  .key(term.terminalId)
-                  .class("term-session-tab", isActive && "term-session-tab-active")
-                  .children(
-                    h.button
-                      .attr("type", "button")
-                      .attr("role", "tab")
-                      .attr("aria-selected", isActive ? "true" : "false")
-                      .class("term-session-tab-btn", isActive && "term-session-tab-btn-active")
-                      .on("click", TerminalPanelMessage.SelectedTab({ terminalId: term.terminalId }))
+                    return h.div
+                      .key(term.terminalId)
+                      .class("term-session-tab", isActive && "term-session-tab-active")
                       .children(
-                        h.span.attr("aria-hidden", "true").class("term-status-dot", dotClass),
-                        h.span(label),
-                      ),
-                    h.button
-                      .attr("type", "button")
-                      .attr("aria-label", `Kill terminal ${label}`)
-                      .attr("title", `Kill ${label}`)
-                      .class("term-icon-btn")
-                      .disabled(!h.props.connected || closing)
-                      .on("click", TerminalPanelMessage.ClickedCloseTerminal({ terminalId: term.terminalId }))
-                      .children("×"),
-                  )
-              }),
+                        tabs.tab({
+                          element: h.button.class("term-session-tab-btn", isActive && "term-session-tab-btn-active"),
+                          value: term.terminalId,
+                        }).children(
+                          h.span.attr("aria-hidden", "true").class("term-status-dot", dotClass),
+                          h.span(label),
+                        ),
+                        withTip(h, {
+                          key: `kill:${term.terminalId}`,
+                          label: `Kill ${label}`,
+                          side: "top",
+                          trigger: Button(h, {
+                            props: { disabled: !h.props.connected || closing },
+                            onPress: TerminalPanelMessage.ClickedCloseTerminal({ terminalId: term.terminalId }),
+                          })
+                            .attr("aria-label", `Kill terminal ${label}`)
+                            .class("term-icon-btn")
+                            .children("×"),
+                        }),
+                      )
+                  }),
+                ),
+                withTip(h, {
+                  key: "new",
+                  label: "New terminal",
+                  side: "top",
+                  trigger: Button(h, {
+                    props: { disabled: !h.props.connected || creating },
+                    onPress: TerminalPanelMessage.ClickedNewTerminal(),
+                  })
+                    .attr("aria-label", "New terminal")
+                    .class("term-icon-btn")
+                    .children("+"),
+                }),
+              ),
+              h.div.class("term-header-right").children(
+                h.span.attr("title", h.props.cwd).class("term-cwd-label").children(h.props.title),
+                statusBadge(),
+                withTip(h, {
+                  key: "clear",
+                  label: "Clear terminal (Cmd+K)",
+                  side: "top",
+                  describesTrigger: true,
+                  trigger: Button(h, {
+                    props: { disabled: active === undefined },
+                    onPress: TerminalPanelMessage.ClickedClear(),
+                  })
+                    .attr("aria-label", "Clear terminal")
+                    .class("btn", "btn-secondary", "term-action-btn")
+                    .children("Clear"),
+                }),
+                withTip(h, {
+                  key: "hide",
+                  label: "Hide terminal (Ctrl+` / Cmd+J)",
+                  side: "top",
+                  describesTrigger: true,
+                  trigger: Button(h, { onPress: TerminalPanelMessage.ClickedHideDrawer() })
+                    .attr("aria-label", "Hide terminal")
+                    .class("term-icon-btn")
+                    .children("⌄"),
+                }),
+              ),
             ),
-            h.button
-              .attr("type", "button")
-              .attr("aria-label", "New terminal")
-              .attr("title", "New terminal")
-              .class("term-icon-btn")
-              .disabled(!h.props.connected || creating)
-              .on("click", TerminalPanelMessage.ClickedNewTerminal())
-              .children("+"),
+            model.error !== null &&
+              h.div.attr("role", "alert").class("term-alert").children(
+                h.span(model.error),
+                Button(h, { onPress: TerminalPanelMessage.DismissedError() })
+                  .attr("aria-label", "Dismiss terminal error")
+                  .class("term-icon-btn")
+                  .children("×"),
+              ),
+            active === undefined
+              ? h.div.class("term-body").children(renderBody())
+              : tabs.panel({ element: h.div.class("term-body"), value: active.terminalId })?.children(renderBody()),
           ),
-          h.div.class("term-header-right").children(
-            h.span.attr("title", h.props.cwd).class("term-cwd-label").children(h.props.title),
-            statusBadge(),
-            h.button
-              .attr("type", "button")
-              .attr("aria-label", "Clear terminal")
-              .attr("title", "Clear terminal (Cmd+K)")
-              .class("btn", "btn-secondary", "term-action-btn")
-              .disabled(active === undefined)
-              .on("click", TerminalPanelMessage.ClickedClear())
-              .children("Clear"),
-            h.button
-              .attr("type", "button")
-              .attr("aria-label", "Hide terminal")
-              .attr("title", "Hide terminal (Ctrl+` / Cmd+J)")
-              .class("term-icon-btn")
-              .on("click", TerminalPanelMessage.ClickedHideDrawer())
-              .children("⌄"),
-          ),
-        ),
-        model.error !== null &&
-          h.div.attr("role", "alert").class("term-alert").children(
-            h.span(model.error),
-            h.button
-              .attr("type", "button")
-              .attr("aria-label", "Dismiss terminal error")
-              .class("term-icon-btn")
-              .on("click", TerminalPanelMessage.DismissedError())
-              .children("×"),
-          ),
-        h.div.class("term-body").children(renderBody()),
-      )
+    })
   },
 })
 

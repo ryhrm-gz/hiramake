@@ -2,6 +2,7 @@ import { Cause, Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
+import { Button, Collapsible, Menu, Tabs, Toaster, Toolbar, TooltipProvider } from "effect/ui/kit"
 import { normalizeCwd } from "@ade/protocol"
 import { AdeClient } from "../../services/AdeClient"
 import { AdeEvents } from "../../services/AdeEvents"
@@ -17,6 +18,7 @@ import {
   PickDirectory,
   RemoveProject,
   RemoveWorktree,
+  ShowToast,
 } from "../../services/Commands"
 import { GitDiffPanelNoDeps } from "../git/GitDiffPanel"
 import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
@@ -33,6 +35,8 @@ import {
 import { CloseTerminal, CreateTerminal, RefreshWorktreeTerminals, WorktreeTerminals } from "../../services/TerminalQueries"
 import { ThreadPanel } from "../thread/ThreadPanel"
 import { WorktreeGitBadgeNoDeps } from "../git/WorktreeGitBadge"
+import { withTip } from "../kit/Tip"
+import { withToasts } from "../kit/Toasts"
 import {
   archivedWorktreeOf,
   basenameOf,
@@ -177,7 +181,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedRemoveProject: { cwd: Schema.String },
   SucceededRemoveProject: { cwd: Schema.String },
   FailedRemoveProject: { message: Schema.String },
-  ToggledProject: { cwd: Schema.String },
+  ToggledProject: { cwd: Schema.String, open: Schema.Boolean },
   ClickedCreateWorktree: { projectCwd: Schema.String },
   SucceededCreateWorktree: { projectCwd: Schema.String, path: Schema.String, seq: Schema.Int },
   FailedCreateWorktree: { projectCwd: Schema.String, message: Schema.String },
@@ -199,7 +203,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedCopyWorktreePath: { path: Schema.String },
   SucceededCopyWorktreePath: { path: Schema.String },
   FailedCopyWorktreePath: { message: Schema.String },
-  ToggledHistory: {},
+  RequestedHistoryMenu: { open: Schema.Boolean },
   OpenedHistoryThread: { threadId: Schema.String },
   StartedNewThread: { tabId: Schema.String, threadId: Schema.String },
   ClickedSettings: {},
@@ -247,7 +251,6 @@ export const AppNoDeps = Html.component({
     creatingWorktrees: Schema.Array(Schema.String),
     removingWorktrees: Schema.Array(Schema.String),
     collapsedProjects: Schema.Array(Schema.String),
-    copiedPath: Schema.NullOr(Schema.String),
     terminalOpen: Schema.Boolean,
     terminalHeight: Schema.Int,
     activeTerminals: Schema.Record(Schema.String, Schema.String),
@@ -374,7 +377,6 @@ export const AppNoDeps = Html.component({
     creatingWorktrees: [],
     removingWorktrees: [],
     collapsedProjects: [],
-    copiedPath: null,
     terminalOpen: false,
     terminalHeight: DEFAULT_TERMINAL_HEIGHT,
     activeTerminals: {},
@@ -463,11 +465,11 @@ export const AppNoDeps = Html.component({
       })
     },
     FailedRemoveProject: ($, { message }) => $.evolve({ error: message }),
-    ToggledProject: ($, { cwd }) => {
+    ToggledProject: ($, { cwd, open }) => {
       const normalized = normalizeCwd(cwd) || cwd
       return $.evolve({
         collapsedProjects: (list) =>
-          list.includes(normalized) ? list.filter((item) => item !== normalized) : [...list, normalized],
+          open ? list.filter((item) => item !== normalized) : [...list.filter((item) => item !== normalized), normalized],
       })
     },
     ClickedCreateWorktree: ($, { projectCwd }) => {
@@ -557,7 +559,6 @@ export const AppNoDeps = Html.component({
         selectedWorktree: (selected) => current === path || selected === path ? projectCwd : selected,
         pendingSeq: null,
         historyOpen: (open) => current === path ? false : open,
-        copiedPath: (copied) => copied === path ? null : copied,
         error: branchError === null ? null : `Worktree deleted, but its branch could not be deleted: ${branchError}`,
       })
     },
@@ -574,7 +575,6 @@ export const AppNoDeps = Html.component({
         pendingSeq: null,
         showSettings: false,
         historyOpen: false,
-        copiedPath: null,
       })
     },
     SelectedTab: ($, { key }) => {
@@ -655,7 +655,7 @@ export const AppNoDeps = Html.component({
     SucceededOpenInTerminal: ($) => $.model,
     FailedOpenInTerminal: ($, { message }) => $.evolve({ error: message }),
     ClickedCopyWorktreePath: ($, { path }) =>
-      $.evolve({ copiedPath: null, error: null }).run(
+      $.evolve({ error: null }).run(
         CopyText.make({ text: path }).pipe(
           Command.match({
             onSuccess: ({ text }) => AppMessage.SucceededCopyWorktreePath({ path: text }),
@@ -663,9 +663,10 @@ export const AppNoDeps = Html.component({
           }),
         ),
       ),
-    SucceededCopyWorktreePath: ($, { path }) => $.evolve({ copiedPath: path, error: null }),
-    FailedCopyWorktreePath: ($, { message }) => $.evolve({ copiedPath: null, error: message }),
-    ToggledHistory: ($) => $.evolve({ historyOpen: (open) => !open }),
+    SucceededCopyWorktreePath: ($, { path }) =>
+      $.evolve({ error: null }).run(ShowToast.make({ id: "copied-path", title: "Copied path", description: path })),
+    FailedCopyWorktreePath: ($, { message }) => $.evolve({ error: message }),
+    RequestedHistoryMenu: ($, { open }) => $.evolve({ historyOpen: open }),
     OpenedHistoryThread: ($, { threadId }) => {
       const current = currentWorktreePath($.model, $.queries.workspace)
       if (current === null) return $.model.historyOpen ? $.evolve({ historyOpen: false }) : $.model
@@ -701,7 +702,7 @@ export const AppNoDeps = Html.component({
           })
         },
       }),
-    ClickedSettings: ($) => $.evolve({ showSettings: true, historyOpen: false, copiedPath: null }),
+    ClickedSettings: ($) => $.evolve({ showSettings: true, historyOpen: false }),
     ClosedSettings: ($) => $.evolve({ showSettings: false }),
     ToggledTerminal: ($) => {
       const workspaceResult = $.queries.workspace
@@ -806,145 +807,203 @@ export const AppNoDeps = Html.component({
         })
       }
 
-      return [
-        h.div.key(`tabbar:${entry.path}`).class("app-titlebar", "app-tab-bar").children(
-          h.div.attr("role", "tablist").attr("aria-label", `Tabs in ${worktreeLabel(entry)}`).class("app-tab-list").children(
-            worktreeTabs.items.map((tab) => {
-              const key = tabKey(tab)
-              const isActive = active !== undefined && tabKey(active) === key
-              const label = tabLabel(tab)
-              return h.div.key(key).class("app-tab", isActive && "app-tab-active").children(
-                h.button
-                  .attr("type", "button")
-                  .attr("role", "tab")
-                  .attr("aria-selected", isActive ? "true" : "false")
-                  .attr("title", label.title)
-                  .class("app-tab-btn", isActive && "app-tab-btn-active")
-                  .on("click", AppMessage.SelectedTab({ key }))
-                  .children(
-                    label.provider !== null &&
-                      h.span.class("app-tab-provider").children(label.provider),
-                    h.span.class("app-tab-title").children(label.title),
-                    label.approvals > 0
-                      ? h.span
-                        .attr("aria-label", approvalsLabel(label.approvals))
-                        .class("app-tab-approval-dot")
-                      : label.running &&
-                        h.span.attr("aria-label", "running").class("app-tab-running-dot"),
-                  ),
-                h.button
-                  .attr("type", "button")
-                  .attr("aria-label", `Close tab ${label.title}`)
-                  .attr("title", "Close tab")
-                  .class("app-icon-btn", "app-tab-close")
-                  .on("click", AppMessage.ClosedTab({ key }))
-                  .children("×"),
-              )
-            }),
-          ),
-          h.div.class("app-tab-bar-actions").children(
-            h.button
-              .attr("type", "button")
-              .attr("aria-label", "New tab")
-              .attr("title", "New tab")
-              .class("app-icon-btn")
-              .on("click", AppMessage.ClickedNewTab())
-              .children("+"),
-            h.button
-              .attr("type", "button")
-              .attr("aria-label", "Thread history")
-              .attr("aria-expanded", model.historyOpen ? "true" : "false")
-              .attr("title", "Thread history")
-              .class("app-icon-btn", model.historyOpen && "app-icon-btn-active")
-              .on("click", AppMessage.ToggledHistory())
-              .children("◷"),
-            h.button
-              .attr("type", "button")
-              .attr("aria-label", "Git changes")
-              .attr("title", "Git status & diff")
-              .class("app-tab-action-btn", active?._tag === "Diff" && "app-icon-btn-active")
-              .on("click", AppMessage.ClickedOpenDiff())
-              .children(
-                "Changes",
-                WorktreeGitBadgeNoDeps(h, {
-                  key: `tab-git:${entry.path}`,
-                  props: { path: entry.path, connected, variant: "tabAction" },
+      const activeKey = active === undefined ? null : tabKey(active)
+      const historyItems = history.map((thread) => ({ value: thread.threadId, label: threadTitle(thread) }))
+      const toolbarItems = ["new-tab", "history", "changes", "terminal", "editor", "external-terminal", "copy-path"]
+        .map((value) => ({ value }))
+
+      return Tabs(h, {
+        key: `tabs:${entry.path}`,
+        props: {
+          value: activeKey ?? "",
+          tabs: worktreeTabs.items.map((tab) => ({ value: tabKey(tab) })),
+        },
+        onEmit: { Selected: ({ value }) => AppMessage.SelectedTab({ key: value }) },
+        view: (tabs) =>
+          tabs.root(h.div.class("app-worktree-view")).children(
+            h.div.key(`tabbar:${entry.path}`).class("app-titlebar", "app-tab-bar").children(
+              tabs.list(h.div.attr("aria-label", `Tabs in ${worktreeLabel(entry)}`).class("app-tab-list")).children(
+                worktreeTabs.items.map((tab) => {
+                  const key = tabKey(tab)
+                  const isActive = key === activeKey
+                  const label = tabLabel(tab)
+                  return h.div.key(key).class("app-tab", isActive && "app-tab-active").children(
+                    withTip(h, {
+                      key: `tab:${key}`,
+                      label: label.title,
+                      trigger: tabs.tab({ element: h.button.class("app-tab-btn", isActive && "app-tab-btn-active"), value: key })
+                        .children(
+                          label.provider !== null &&
+                            h.span.class("app-tab-provider").children(label.provider),
+                          h.span.class("app-tab-title").children(label.title),
+                          label.approvals > 0
+                            ? h.span
+                              .attr("aria-label", approvalsLabel(label.approvals))
+                              .class("app-tab-approval-dot")
+                            : label.running &&
+                              h.span.attr("aria-label", "running").class("app-tab-running-dot"),
+                        ),
+                    }),
+                    withTip(h, {
+                      key: `close:${key}`,
+                      label: "Close tab",
+                      trigger: Button(h, { onPress: AppMessage.ClosedTab({ key }) })
+                        .attr("aria-label", `Close tab ${label.title}`)
+                        .class("app-icon-btn", "app-tab-close")
+                        .children("×"),
+                    }),
+                  )
                 }),
               ),
-            h.button
-              .attr("type", "button")
-              .attr("aria-label", "Toggle terminal")
-              .attr("aria-expanded", model.terminalOpen ? "true" : "false")
-              .attr("title", "Toggle terminal (Ctrl+` / Cmd+J)")
-              .class("app-tab-action-btn", model.terminalOpen && "app-icon-btn-active")
-              .on("click", AppMessage.ToggledTerminal())
-              .children("Terminal"),
-            h.span.attr("aria-hidden", "true").class("app-tab-action-divider"),
-            h.button
-              .attr("type", "button")
-              .attr("aria-label", "Open in editor")
-              .attr("title", `Open ${entry.path} in editor`)
-              .class("app-tab-action-btn")
-              .on("click", AppMessage.ClickedOpenInEditor({ path: entry.path }))
-              .children("Editor"),
-            h.button
-              .attr("type", "button")
-              .attr("aria-label", "Open in terminal")
-              .attr("title", `Open external terminal at ${entry.path}`)
-              .class("app-tab-action-btn")
-              .on("click", AppMessage.ClickedOpenInTerminal({ path: entry.path }))
-              .children("Terminal ↗"),
-            h.button
-              .attr("type", "button")
-              .attr("aria-label", "Copy worktree path")
-              .attr("title", `Copy path ${entry.path}`)
-              .class("app-tab-action-btn")
-              .on("click", AppMessage.ClickedCopyWorktreePath({ path: entry.path }))
-              .children(model.copiedPath === entry.path ? "Copied" : "Copy path"),
-          ),
-          model.historyOpen &&
-            h.div
-              .attr("role", "menu")
-              .attr("aria-label", `Threads in ${worktreeLabel(entry)}`)
-              .class("app-history-menu")
-              .children(
-                h.p.class("app-history-heading").children(`Threads · ${worktreeLabel(entry)}`),
-                history.length === 0
-                  ? h.p.class("app-history-empty").children("No threads in this worktree yet")
-                  : history.map((thread) =>
-                    h.button
-                      .key(thread.threadId)
-                      .attr("type", "button")
-                      .attr("role", "menuitem")
-                      .class("app-history-item")
-                      .on("click", AppMessage.OpenedHistoryThread({ threadId: thread.threadId }))
-                      .children(
-                        h.span
-                          .class("badge", "badge-provider")
-                          .children(providerLabel(thread.provider)),
-                        h.span.class("app-history-title").children(threadTitle(thread)),
-                        (() => {
-                          const removedFrom = archivedWorktreeOf(ws, thread)
-                          return removedFrom !== undefined &&
-                            h.span
-                              .attr("title", "Kept from a deleted worktree; read-only")
-                              .class("app-history-note")
-                              .children(`deleted worktree ${removedFrom.branch}`)
-                        })(),
-                        thread.pendingApprovals.length > 0 &&
-                          h.span
-                            .class("badge", "badge-approval")
-                            .children(approvalsLabel(thread.pendingApprovals.length)),
-                        h.span
-                          .class("badge", badgeToneClass(thread.status))
-                          .children(thread.status),
-                      )
+              Toolbar(h, {
+                key: `actions:${entry.path}`,
+                props: { items: toolbarItems },
+                view: (toolbar) =>
+                  toolbar.root(h.div.attr("aria-label", "Worktree actions").class("app-tab-bar-actions")).children(
+                    withTip(h, {
+                      key: "new-tab",
+                      label: "New tab",
+                      trigger: Button(h, {
+                        element: toolbar.button({ element: h.button, value: "new-tab" }),
+                        onPress: AppMessage.ClickedNewTab(),
+                      })
+                        .attr("aria-label", "New tab")
+                        .class("app-icon-btn")
+                        .children("+"),
+                    }),
+                    Menu(h, {
+                      key: `history:${entry.path}`,
+                      props: { open: model.historyOpen, items: historyItems, side: "bottom", align: "end", sideOffset: 6 },
+                      onEmit: {
+                        RequestedOpen: () => AppMessage.RequestedHistoryMenu({ open: true }),
+                        RequestedClose: () => AppMessage.RequestedHistoryMenu({ open: false }),
+                        Picked: ({ value }) => AppMessage.OpenedHistoryThread({ threadId: value }),
+                        Highlighted: () => undefined,
+                        RequestedQuery: () => undefined,
+                        Settled: () => undefined,
+                      },
+                      view: (menu) =>
+                        h.span.class("app-menu-anchor").children(
+                          withTip(h, {
+                            key: "history",
+                            label: "Thread history",
+                            trigger: Button(h, {
+                              element: toolbar.button({ element: menu.trigger({ element: h.button }), value: "history" }),
+                            })
+                              .attr("aria-label", "Thread history")
+                              .class("app-icon-btn", model.historyOpen && "app-icon-btn-active")
+                              .children("◷"),
+                          }),
+                          menu.positioner(h.div.class("app-menu-positioner")).children(
+                            menu.popup(h.div.attr("aria-label", `Threads in ${worktreeLabel(entry)}`).class("app-history-menu"))
+                              .children(
+                                h.p.class("app-history-heading").children(`Threads · ${worktreeLabel(entry)}`),
+                                // Items are drawn only while the menu is open, so closed it adds no text to the page.
+                                !model.historyOpen
+                                  ? null
+                                  : history.length === 0
+                                  ? h.p.class("app-history-empty").children("No threads in this worktree yet")
+                                  : history.map((thread) =>
+                                    menu.item({ element: h.div.class("app-history-item"), value: thread.threadId }).children(
+                                      h.span
+                                        .class("badge", "badge-provider")
+                                        .children(providerLabel(thread.provider)),
+                                      h.span.class("app-history-title").children(threadTitle(thread)),
+                                      (() => {
+                                        const removedFrom = archivedWorktreeOf(ws, thread)
+                                        return removedFrom !== undefined &&
+                                          h.span
+                                            .attr("title", "Kept from a deleted worktree; read-only")
+                                            .class("app-history-note")
+                                            .children(`deleted worktree ${removedFrom.branch}`)
+                                      })(),
+                                      thread.pendingApprovals.length > 0 &&
+                                        h.span
+                                          .class("badge", "badge-approval")
+                                          .children(approvalsLabel(thread.pendingApprovals.length)),
+                                      h.span
+                                        .class("badge", badgeToneClass(thread.status))
+                                        .children(thread.status),
+                                    )
+                                  ),
+                              ),
+                          ),
+                        ),
+                    }),
+                    withTip(h, {
+                      key: "changes",
+                      label: "Git status & diff",
+                      describesTrigger: true,
+                      trigger: Button(h, {
+                        element: toolbar.button({ element: h.button, value: "changes" }),
+                        onPress: AppMessage.ClickedOpenDiff(),
+                      })
+                        .attr("aria-label", "Git changes")
+                        .class("app-tab-action-btn", active?._tag === "Diff" && "app-icon-btn-active")
+                        .children(
+                          "Changes",
+                          WorktreeGitBadgeNoDeps(h, {
+                            key: `tab-git:${entry.path}`,
+                            props: { path: entry.path, connected, variant: "tabAction" },
+                          }),
+                        ),
+                    }),
+                    withTip(h, {
+                      key: "terminal",
+                      label: "Toggle terminal (Ctrl+` / Cmd+J)",
+                      describesTrigger: true,
+                      trigger: Button(h, {
+                        element: toolbar.button({ element: h.button, value: "terminal" }),
+                        onPress: AppMessage.ToggledTerminal(),
+                      })
+                        .attr("aria-label", "Toggle terminal")
+                        .attr("aria-expanded", model.terminalOpen ? "true" : "false")
+                        .class("app-tab-action-btn", model.terminalOpen && "app-icon-btn-active")
+                        .children("Terminal"),
+                    }),
+                    toolbar.separator(h.div.class("app-tab-action-divider")),
+                    withTip(h, {
+                      key: "editor",
+                      label: `Open ${entry.path} in editor`,
+                      describesTrigger: true,
+                      trigger: Button(h, {
+                        element: toolbar.button({ element: h.button, value: "editor" }),
+                        onPress: AppMessage.ClickedOpenInEditor({ path: entry.path }),
+                      })
+                        .attr("aria-label", "Open in editor")
+                        .class("app-tab-action-btn")
+                        .children("Editor"),
+                    }),
+                    withTip(h, {
+                      key: "external-terminal",
+                      label: `Open external terminal at ${entry.path}`,
+                      describesTrigger: true,
+                      trigger: Button(h, {
+                        element: toolbar.button({ element: h.button, value: "external-terminal" }),
+                        onPress: AppMessage.ClickedOpenInTerminal({ path: entry.path }),
+                      })
+                        .attr("aria-label", "Open in terminal")
+                        .class("app-tab-action-btn")
+                        .children("Terminal ↗"),
+                    }),
+                    withTip(h, {
+                      key: "copy-path",
+                      label: `Copy path ${entry.path}`,
+                      describesTrigger: true,
+                      trigger: Button(h, {
+                        element: toolbar.button({ element: h.button, value: "copy-path" }),
+                        onPress: AppMessage.ClickedCopyWorktreePath({ path: entry.path }),
+                      })
+                        .attr("aria-label", "Copy worktree path")
+                        .class("app-tab-action-btn")
+                        .children("Copy path"),
+                    }),
                   ),
-              ),
-        ),
-        h.div.key(`content:${entry.path}`).attr("role", "tabpanel").class("app-tab-content").children(
-          renderActive(),
-        ),
+              }),
+            ),
+            activeKey !== null &&
+              tabs.panel({ element: h.div.key(`content:${entry.path}`).class("app-tab-content"), value: activeKey })
+                ?.children(renderActive()),
         model.terminalOpen &&
           TerminalPanelNoDeps(h, {
             key: `terminal:${entry.path}`,
@@ -963,10 +1022,15 @@ export const AppNoDeps = Html.component({
             },
             fallback: () => renderEmptyState(h, "Panel error", "Could not render terminal.", true),
           }),
-      ]
+          ),
+      })
     }
 
-    return h.div.class("app-shell").children(
+    return withToasts(
+      h,
+      TooltipProvider(h, {
+        props: {},
+        view: () => h.div.class("app-shell").children(
       h.aside.class("app-sidebar").children(
         h.header.class("app-titlebar", "app-sidebar-header").children(
           h.h1.class("app-brand").children("ade"),
@@ -977,21 +1041,19 @@ export const AppNoDeps = Html.component({
         ),
         h.div.class("app-projects-bar").children(
           h.span.class("app-projects-title").children("Projects"),
-          h.button
-            .attr("type", "button")
+          Button(h, {
+            props: { disabled: !connected || picking || adding },
+            onPress: AppMessage.ClickedAddProject(),
+          })
             .class("btn", "btn-secondary", "app-add-project-btn")
-            .disabled(!connected || picking || adding)
-            .on("click", AppMessage.ClickedAddProject())
             .children(picking || adding ? "Adding…" : "Add project"),
         ),
         model.error !== null &&
           h.div.attr("role", "alert").class("app-sidebar-alert").children(
             h.span(model.error),
-            h.button
-              .attr("type", "button")
+            Button(h, { onPress: AppMessage.DismissedSidebarError() })
               .class("app-btn-close")
               .attr("aria-label", "Dismiss sidebar error")
-              .on("click", AppMessage.DismissedSidebarError())
               .children("×"),
           ),
         h.nav.attr("aria-label", "Projects").class("app-project-tree").children(
@@ -1007,117 +1069,132 @@ export const AppNoDeps = Html.component({
               const projectName = basenameOf(project.cwd)
               const creating = model.creatingWorktrees.includes(project.cwd)
 
-              return h.section.key(project.cwd).class("app-project-group").children(
-                h.div.class("app-project-row").children(
-                  h.button
-                    .attr("type", "button")
-                    .attr("aria-expanded", collapsed ? "false" : "true")
-                    .attr("title", project.cwd)
-                    .class("app-project-toggle-btn")
-                    .on("click", AppMessage.ToggledProject({ cwd: project.cwd }))
-                    .children(
-                      h.span
-                        .attr("aria-hidden", "true")
-                        .class("app-project-chevron")
-                        .children(collapsed ? "▸" : "▾"),
-                      h.span.class("app-project-label-group").children(
-                        h.span.class("app-project-name").children(projectName),
-                        disambiguator !== null &&
-                          h.span.class("app-project-path-hint").children(disambiguator),
-                      ),
-                      collapsed &&
-                        approvalCount > 0 &&
-                        h.span
-                          .class("badge", "badge-approval")
-                          .children(approvalsLabel(approvalCount)),
-                    ),
-                  h.div.class("app-project-actions").children(
-                    h.button
-                      .attr("type", "button")
-                      .attr("aria-label", `New worktree in ${projectName}`)
-                      .attr("title", creating ? "Creating worktree…" : "New worktree")
-                      .attr("aria-busy", creating ? "true" : undefined)
-                      .class("app-icon-btn")
-                      .disabled(!connected || creating)
-                      .on("click", AppMessage.ClickedCreateWorktree({ projectCwd: project.cwd }))
-                      .children(creating ? "…" : "+"),
-                    h.button
-                      .attr("type", "button")
-                      .attr("aria-label", `Remove project ${projectName}`)
-                      .attr("title", "Remove project")
-                      .class("app-icon-btn")
-                      .disabled(!connected || removing)
-                      .on("click", AppMessage.ClickedRemoveProject({ cwd: project.cwd }))
-                      .children("×"),
-                  ),
-                ),
-                !collapsed &&
-                  h.div.class("app-worktree-list").children(
-                    worktrees.map((entry) => {
-                      const threads = threadsForWorktree(workspace, entry.path)
-                      const running = threads.filter((thread) => thread.status === "running").length
-                      const approvals = projectPendingApprovalCount(threads)
-                      const isActive = activePath === entry.path
-                      const deleting = model.removingWorktrees.includes(entry.path)
-                      const label = worktreeLabel(entry)
-                      return h.div
-                        .key(entry.path)
-                        .class("app-worktree-row")
-                        .children(
-                          h.button
-                            .attr("type", "button")
-                            .attr("title", entry.path)
-                            .attr("aria-current", isActive ? "true" : undefined)
-                            .attr("aria-busy", deleting ? "true" : undefined)
-                            .class("app-worktree-item", isActive && "app-worktree-item-active")
-                            .on("click", AppMessage.SelectedWorktree({ path: entry.path }))
-                            .children(
-                          h.span.class("app-worktree-name").children(worktreeLabel(entry)),
-                          entry.isRoot &&
-                            h.span
-                              .attr("aria-label", "project folder")
-                              .class("app-worktree-star")
-                              .children("★"),
-                          h.span.class("app-worktree-meta").children(
-                            WorktreeGitBadgeNoDeps(h, {
-                              key: `sidebar-git:${entry.path}`,
-                              props: { path: entry.path, connected, variant: "sidebar" },
-                            }),
-                            approvals > 0 &&
-                              h.span
-                                .class("badge", "badge-approval")
-                                .children(approvalsLabel(approvals)),
-                            running > 0 &&
-                              h.span
-                                .class("badge", badgeToneClass("running"))
-                                .children("running"),
-                            deleting &&
-                              h.span
-                                .class("badge", badgeToneClass("idle"))
-                                .children("deleting…"),
+              return Collapsible(h, {
+                key: project.cwd,
+                props: { open: !collapsed },
+                onEmit: {
+                  Toggled: ({ open }) => AppMessage.ToggledProject({ cwd: project.cwd, open }),
+                  Settled: () => undefined,
+                },
+                view: (collapsible) =>
+                  collapsible.root(h.section.class("app-project-group")).children(
+                    h.div.class("app-project-row").children(
+                      withTip(h, {
+                        key: "toggle",
+                        label: project.cwd,
+                        trigger: collapsible.trigger(h.button.class("app-project-toggle-btn")).children(
+                          h.span
+                            .attr("aria-hidden", "true")
+                            .class("app-project-chevron")
+                            .children(collapsed ? "▸" : "▾"),
+                          h.span.class("app-project-label-group").children(
+                            h.span.class("app-project-name").children(projectName),
+                            disambiguator !== null &&
+                              h.span.class("app-project-path-hint").children(disambiguator),
                           ),
+                          collapsed &&
+                            approvalCount > 0 &&
+                            h.span
+                              .class("badge", "badge-approval")
+                              .children(approvalsLabel(approvalCount)),
                         ),
-                          !entry.isRoot &&
-                            h.button
-                              .attr("type", "button")
-                              .attr("aria-label", `Delete worktree ${label}`)
-                              .attr("title", "Delete worktree")
-                              .class("app-icon-btn", "app-worktree-delete-btn")
-                              .disabled(!connected || deleting || confirming)
-                              .on("click", AppMessage.ClickedRemoveWorktree({ path: entry.path }))
-                              .children("×"),
-                        )
-                    }),
+                      }),
+                      h.div.class("app-project-actions").children(
+                        withTip(h, {
+                          key: "new-worktree",
+                          label: creating ? "Creating worktree…" : "New worktree",
+                          trigger: Button(h, {
+                            props: { disabled: !connected || creating },
+                            onPress: AppMessage.ClickedCreateWorktree({ projectCwd: project.cwd }),
+                          })
+                            .attr("aria-label", `New worktree in ${projectName}`)
+                            .attr("aria-busy", creating ? "true" : undefined)
+                            .class("app-icon-btn")
+                            .children(creating ? "…" : "+"),
+                        }),
+                        withTip(h, {
+                          key: "remove-project",
+                          label: "Remove project",
+                          trigger: Button(h, {
+                            props: { disabled: !connected || removing },
+                            onPress: AppMessage.ClickedRemoveProject({ cwd: project.cwd }),
+                          })
+                            .attr("aria-label", `Remove project ${projectName}`)
+                            .class("app-icon-btn")
+                            .children("×"),
+                        }),
+                      ),
+                    ),
+                    collapsible.panel(h.div.class("app-worktree-list"))?.children(
+                      worktrees.map((entry) => {
+                        const threads = threadsForWorktree(workspace, entry.path)
+                        const running = threads.filter((thread) => thread.status === "running").length
+                        const approvals = projectPendingApprovalCount(threads)
+                        const isActive = activePath === entry.path
+                        const deleting = model.removingWorktrees.includes(entry.path)
+                        const label = worktreeLabel(entry)
+                        return h.div
+                          .key(entry.path)
+                          .class("app-worktree-row")
+                          .children(
+                            withTip(h, {
+                              key: `select:${entry.path}`,
+                              label: entry.path,
+                              side: "right",
+                              trigger: Button(h, { onPress: AppMessage.SelectedWorktree({ path: entry.path }) })
+                                .attr("aria-current", isActive ? "true" : undefined)
+                                .attr("aria-busy", deleting ? "true" : undefined)
+                                .class("app-worktree-item", isActive && "app-worktree-item-active")
+                                .children(
+                                  h.span.class("app-worktree-name").children(label),
+                                  entry.isRoot &&
+                                    h.span
+                                      .attr("aria-label", "project folder")
+                                      .class("app-worktree-star")
+                                      .children("★"),
+                                  h.span.class("app-worktree-meta").children(
+                                    WorktreeGitBadgeNoDeps(h, {
+                                      key: `sidebar-git:${entry.path}`,
+                                      props: { path: entry.path, connected, variant: "sidebar" },
+                                    }),
+                                    approvals > 0 &&
+                                      h.span
+                                        .class("badge", "badge-approval")
+                                        .children(approvalsLabel(approvals)),
+                                    running > 0 &&
+                                      h.span
+                                        .class("badge", badgeToneClass("running"))
+                                        .children("running"),
+                                    deleting &&
+                                      h.span
+                                        .class("badge", badgeToneClass("idle"))
+                                        .children("deleting…"),
+                                  ),
+                                ),
+                            }),
+                            !entry.isRoot &&
+                              withTip(h, {
+                                key: `delete:${entry.path}`,
+                                label: "Delete worktree",
+                                trigger: Button(h, {
+                                  props: { disabled: !connected || deleting || confirming },
+                                  onPress: AppMessage.ClickedRemoveWorktree({ path: entry.path }),
+                                })
+                                  .attr("aria-label", `Delete worktree ${label}`)
+                                  .class("app-icon-btn", "app-worktree-delete-btn")
+                                  .children("×"),
+                              }),
+                          )
+                      }),
+                    ),
                   ),
-              )
+              })
             }),
         ),
         h.div.class("app-sidebar-footer").children(
-          h.button
-            .attr("type", "button")
+          Button(h, { onPress: AppMessage.ClickedSettings() })
             .attr("aria-current", model.showSettings ? "page" : undefined)
             .class("app-footer-btn", model.showSettings && "app-footer-btn-active")
-            .on("click", AppMessage.ClickedSettings())
             .children("⚙︎ Settings"),
         ),
       ),
@@ -1165,20 +1242,25 @@ export const AppNoDeps = Html.component({
                   "No projects yet",
                   "Select a git repository folder to start working with threads.",
                 ).children(
-                  h.button
-                    .attr("type", "button")
+                  Button(h, {
+                    props: { disabled: !connected || picking || adding },
+                    onPress: AppMessage.ClickedAddProject(),
+                  })
                     .class("btn", "btn-primary", "app-empty-state-action")
-                    .disabled(!connected || picking || adding)
-                    .on("click", AppMessage.ClickedAddProject())
                     .children(picking || adding ? "Adding…" : "Select folder…"),
                 )
             }
           },
         }),
       ),
+    ),
+      }),
     )
   },
-})
+}).pipe(
+  // The toast stack is the app's own UI, not a domain service: every mount of the app gets it.
+  Component.provide(Layer.provideMerge(ShowToast.layer, Toaster.layer)),
+)
 
 const AppDomainLive = Layer.mergeAll(
   LiveWorkspace.layer.pipe(Layer.provide(AdeEvents.layer)),

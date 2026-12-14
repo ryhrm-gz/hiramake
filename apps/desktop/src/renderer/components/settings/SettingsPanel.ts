@@ -1,6 +1,7 @@
 import { Layer, Schema } from "effect"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { Button, Input } from "effect/ui/kit"
 import {
   EffortLevel,
   PermissionMode,
@@ -12,6 +13,8 @@ import {
 import { AdeClient } from "../../services/AdeClient"
 import { UpdateSettings } from "../../services/Commands"
 import { RefreshProviderModels } from "../../services/ProviderQueries"
+import { checkbox } from "../kit/Check"
+import { selectMenu } from "../kit/SelectMenu"
 import "./SettingsPanel.css"
 import {
   catalogForProvider,
@@ -246,10 +249,8 @@ export const SettingsPanelNoDeps = Html.component({
     return h.section.class("settings-panel").children(
       h.header.class("settings-header").children(
         h.h2.class("settings-title").children("Settings"),
-        h.button
-          .attr("type", "button")
+        Button(h, { onPress: SettingsPanelMessage.ClickedClose() })
           .class("btn", "btn-secondary")
-          .on("click", SettingsPanelMessage.ClickedClose())
           .children("Close"),
       ),
       h.div.class("settings-body").children(
@@ -262,52 +263,50 @@ export const SettingsPanelNoDeps = Html.component({
           "). Existing worktrees stay where they are.",
         ),
         h.form.class("settings-form").on("submit", SettingsPanelMessage.SubmittedSettings()).children(
-          h.input
+          Input(h, {
+            props: { value: model.draft, disabled: saving },
+            onUpdate: ({ value }) => SettingsPanelMessage.UpdatedDraft({ value }),
+          })
             .attrs({
               type: "text",
               "aria-label": "Worktree folder",
               placeholder: defaultWorktreeRootLabel,
               spellcheck: "false",
             })
-            .class("input")
-            .value(model.draft)
-            .disabled(saving)
-            .on("input", ({ value }) => SettingsPanelMessage.UpdatedDraft({ value })),
+            .class("input"),
           h.div.class("settings-actions").children(
-            h.button
-              .attr("type", "submit")
+            Button(h, { props: { type: "submit", disabled: !connected || saving || unchanged } })
               .class("btn", "btn-primary")
-              .disabled(!connected || saving || unchanged)
               .children(saving ? "Saving…" : "Save"),
-            h.button
-              .attr("type", "button")
+            Button(h, {
+              props: { disabled: !connected || saving || worktreeRoot === null },
+              onPress: SettingsPanelMessage.ClickedUseDefault(),
+            })
               .class("btn", "btn-secondary")
-              .disabled(!connected || saving || worktreeRoot === null)
-              .on("click", SettingsPanelMessage.ClickedUseDefault())
               .children("Use default"),
           ),
         ),
         h.hr.class("settings-divider"),
         h.h3.class("settings-section-title").children("Deleting worktrees"),
         h.label.class("settings-checkbox-row").children(
-          h.input
-            .attrs({ type: "checkbox" })
-            .class("settings-checkbox")
-            .checked(settings.deleteThreadsWithWorktree)
-            .disabled(!connected || saving)
-            .on("change", ({ checked }) => SettingsPanelMessage.ToggledDeleteThreads({ checked })),
+          checkbox(h, {
+            key: "delete-threads",
+            checked: settings.deleteThreadsWithWorktree,
+            disabled: !connected || saving,
+            onToggle: (checked) => SettingsPanelMessage.ToggledDeleteThreads({ checked }),
+          }),
           h.span("Also delete the worktree's threads"),
         ),
         h.p.class("settings-hint").children(
           "When off, a deleted worktree's threads stay in the project folder's history as read-only.",
         ),
         h.label.class("settings-checkbox-row").children(
-          h.input
-            .attrs({ type: "checkbox" })
-            .class("settings-checkbox")
-            .checked(settings.deleteBranchWithWorktree)
-            .disabled(!connected || saving)
-            .on("change", ({ checked }) => SettingsPanelMessage.ToggledDeleteBranch({ checked })),
+          checkbox(h, {
+            key: "delete-branch",
+            checked: settings.deleteBranchWithWorktree,
+            disabled: !connected || saving,
+            onToggle: (checked) => SettingsPanelMessage.ToggledDeleteBranch({ checked }),
+          }),
           h.span("Also delete the worktree's local branch"),
         ),
         h.p.class("settings-hint").children(
@@ -316,11 +315,11 @@ export const SettingsPanelNoDeps = Html.component({
         h.hr.class("settings-divider"),
         h.div.class("settings-section-header-row").children(
           h.h3.class("settings-section-title").children("Agents"),
-          h.button
-            .attr("type", "button")
+          Button(h, {
+            props: { disabled: !connected || refreshing || modelsLoading === true },
+            onPress: SettingsPanelMessage.ClickedRefreshModels(),
+          })
             .class("btn", "btn-secondary", "settings-small-btn")
-            .disabled(!connected || refreshing || modelsLoading === true)
-            .on("click", SettingsPanelMessage.ClickedRefreshModels())
             .children(refreshing ? "Refreshing…" : "Refresh models"),
         ),
         h.p.class("settings-hint").children(
@@ -343,9 +342,6 @@ export const SettingsPanelNoDeps = Html.component({
             const selectedCount = visibleSet === null
               ? catalogModels.length
               : catalogModels.filter((m) => visibleSet.has(m.id)).length
-            const permSelectId = `agent-permission-${provider}`
-            const defaultModelSelectId = `agent-default-model-${provider}`
-            const defaultEffortSelectId = `agent-default-effort-${provider}`
 
             return h.section
               .key(provider)
@@ -353,69 +349,51 @@ export const SettingsPanelNoDeps = Html.component({
               .class("settings-agent-card")
               .children(
                 h.h4.class("settings-agent-card-title").children(label),
-                h.div.class("settings-field").children(
-                  h.label.attr("for", permSelectId).class("settings-field-label").children("Permission mode"),
-                  h.select
-                    .attr("id", permSelectId)
-                    .class("select")
-                    .value(agentSettings.permissionMode)
-                    .disabled(!connected || saving)
-                    .on("change", ({ value }) =>
-                      SettingsPanelMessage.ChangedAgentPermissionMode({
-                        provider,
-                        permissionMode: parsePermissionMode(value),
-                      })
-                    )
-                    .children(
-                      permissionModeOptionsFor(provider).map((opt) =>
-                        h.option.key(opt.value).attr("value", opt.value).children(opt.label)
-                      ),
-                    ),
-                ),
-                h.div.class("settings-field").children(
-                  h.label.attr("for", defaultModelSelectId).class("settings-field-label").children(
-                    "Default model",
-                  ),
-                  h.select
-                    .attr("id", defaultModelSelectId)
-                    .class("select")
-                    .value(agentSettings.defaultModel ?? "")
-                    .disabled(!connected || saving || (modelsLoading === true && defaultModelOptions.length === 0))
-                    .on("change", ({ value }) =>
-                      SettingsPanelMessage.ChangedAgentDefaultModel({
-                        provider,
-                        model: value === "" ? null : value,
-                      })
-                    )
-                    .children(
-                      h.option.key("__agent_default__").attr("value", "").children("Agent default"),
-                      defaultModelOptions.map((opt) =>
-                        h.option.key(opt.id).attr("value", opt.id).children(opt.name)
-                      ),
-                    ),
-                ),
-                h.div.class("settings-field").children(
-                  h.label.attr("for", defaultEffortSelectId).class("settings-field-label").children(
-                    "Default effort",
-                  ),
-                  h.select
-                    .attr("id", defaultEffortSelectId)
-                    .class("select")
-                    .value(agentSettings.defaultEffort ?? "")
-                    .disabled(!connected || saving)
-                    .on("change", ({ value }) =>
-                      SettingsPanelMessage.ChangedAgentDefaultEffort({
-                        provider,
-                        effort: parseEffortLevel(value),
-                      })
-                    )
-                    .children(
-                      h.option.key("__agent_default__").attr("value", "").children("Agent default"),
-                      effortOptionsForProvider(provider).map((opt) =>
-                        h.option.key(opt.value).attr("value", opt.value).children(opt.label)
-                      ),
-                    ),
-                ),
+                selectMenu(h, {
+                  key: `${provider}:permission`,
+                  label: "Permission mode",
+                  fieldClass: "settings-field",
+                  labelClass: "settings-field-label",
+                  value: agentSettings.permissionMode,
+                  options: permissionModeOptionsFor(provider),
+                  disabled: !connected || saving,
+                  onPick: (value) =>
+                    SettingsPanelMessage.ChangedAgentPermissionMode({
+                      provider,
+                      permissionMode: parsePermissionMode(value),
+                    }),
+                }),
+                selectMenu(h, {
+                  key: `${provider}:default-model`,
+                  label: "Default model",
+                  fieldClass: "settings-field",
+                  labelClass: "settings-field-label",
+                  value: agentSettings.defaultModel ?? "",
+                  options: [
+                    { value: "", label: "Agent default" },
+                    ...defaultModelOptions.map((opt) => ({ value: opt.id, label: opt.name })),
+                  ],
+                  disabled: !connected || saving || (modelsLoading === true && defaultModelOptions.length === 0),
+                  onPick: (value) =>
+                    SettingsPanelMessage.ChangedAgentDefaultModel({
+                      provider,
+                      model: value === "" ? null : value,
+                    }),
+                }),
+                selectMenu(h, {
+                  key: `${provider}:default-effort`,
+                  label: "Default effort",
+                  fieldClass: "settings-field",
+                  labelClass: "settings-field-label",
+                  value: agentSettings.defaultEffort ?? "",
+                  options: [{ value: "", label: "Agent default" }, ...effortOptionsForProvider(provider)],
+                  disabled: !connected || saving,
+                  onPick: (value) =>
+                    SettingsPanelMessage.ChangedAgentDefaultEffort({
+                      provider,
+                      effort: parseEffortLevel(value),
+                    }),
+                }),
                 h.div.class("settings-field").children(
                   h.div.class("settings-models-header-row").children(
                     h.div.class("settings-models-title-group").children(
@@ -427,21 +405,21 @@ export const SettingsPanelNoDeps = Html.component({
                     ),
                     catalogModels.length > 0 &&
                       h.div.class("settings-models-bulk-actions").children(
-                        h.button
-                          .attr("type", "button")
+                        Button(h, {
+                          props: { disabled: !connected || saving || agentSettings.visibleModels === null },
+                          onPress: SettingsPanelMessage.ClickedSelectAllAgentModels({ provider }),
+                        })
                           .class("settings-text-link-btn")
-                          .disabled(!connected || saving || agentSettings.visibleModels === null)
-                          .on("click", SettingsPanelMessage.ClickedSelectAllAgentModels({ provider }))
                           .children("Select all"),
-                        h.button
-                          .attr("type", "button")
-                          .class("settings-text-link-btn")
-                          .disabled(
-                            !connected ||
+                        Button(h, {
+                          props: {
+                            disabled: !connected ||
                               saving ||
                               (agentSettings.visibleModels !== null && agentSettings.visibleModels.length === 0),
-                          )
-                          .on("click", SettingsPanelMessage.ClickedClearAgentModels({ provider }))
+                          },
+                          onPress: SettingsPanelMessage.ClickedClearAgentModels({ provider }),
+                        })
+                          .class("settings-text-link-btn")
                           .children("Clear"),
                       ),
                   ),
@@ -455,18 +433,17 @@ export const SettingsPanelNoDeps = Html.component({
                       catalogModels.map((opt) => {
                         const checked = visibleSet === null || visibleSet.has(opt.id)
                         return h.label.key(opt.id).class("settings-model-option-row").children(
-                          h.input
-                            .attrs({ type: "checkbox" })
-                            .class("settings-checkbox")
-                            .checked(checked)
-                            .disabled(!connected || saving)
-                            .on("change", ({ checked: nextChecked }) =>
+                          checkbox(h, {
+                            key: `${provider}:model:${opt.id}`,
+                            checked,
+                            disabled: !connected || saving,
+                            onToggle: (nextChecked) =>
                               SettingsPanelMessage.ToggledAgentModel({
                                 provider,
                                 modelId: opt.id,
                                 checked: nextChecked,
-                              })
-                            ),
+                              }),
+                          }),
                           h.span.class("settings-model-option-text").children(
                             h.span.class("settings-model-option-title-row").children(
                               h.span(opt.name),

@@ -593,15 +593,26 @@
     margin-inline: 2px;
   }
 
+  /* The Tabs root and the history menu's wrapper leave the layout to their children. */
+  .app-worktree-view,
+  .app-menu-anchor {
+    display: contents;
+  }
+
+  /* The menu's positioner is a manual popover: drop the browser's popover box and style the popup. */
+  .app-menu-positioner {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+    z-index: 50;
+  }
+
   .app-history-menu {
-    position: absolute;
-    top: 100%;
-    right: 8px;
-    z-index: 10;
     width: 380px;
-    max-height: 420px;
+    max-height: min(420px, var(--available-height));
     overflow-y: auto;
-    margin-top: 4px;
     padding: 6px;
     display: flex;
     flex-direction: column;
@@ -636,9 +647,10 @@
     border-radius: 6px;
     font-size: 13px;
     cursor: pointer;
+    outline: none;
   }
 
-  .app-history-item:hover {
+  .app-history-item[data-highlighted] {
     background-color: var(--app-history-item-hover-bg);
   }
 

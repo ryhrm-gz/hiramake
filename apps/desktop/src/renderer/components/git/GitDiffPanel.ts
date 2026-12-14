@@ -1,15 +1,16 @@
-import { Cause, Layer, Option, Schema } from "effect"
+import { Cause, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, UiSchema } from "effect/ui"
+import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { Button, Input } from "effect/ui/kit"
 import {
   GitDiffScope,
   type GitFileChangeKind,
   type GitStatus,
 } from "@ade/protocol"
-import { AdeClient } from "../../services/AdeClient"
-import { CommandError, CopyText } from "../../services/Commands"
+import { CommandError, CopyText, ShowToast } from "../../services/Commands"
 import { type DiffLineKind, parseUnifiedDiff } from "../../parsers/DiffParser"
+import { withTip } from "../kit/Tip"
 import "./GitDiffPanel.css"
 import { RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
 
@@ -195,7 +196,6 @@ export const GitDiffPanelNoDeps = Html.component({
   model: Schema.Struct({
     selected: Schema.NullOr(SelectedDiffFile),
     filter: Schema.String,
-    copiedFile: Schema.NullOr(Schema.String),
     copyError: Schema.NullOr(Schema.String),
   }),
   message: GitDiffPanelMessage,
@@ -222,18 +222,17 @@ export const GitDiffPanelNoDeps = Html.component({
   init: () => ({
     selected: null,
     filter: "",
-    copiedFile: null,
     copyError: null,
   }),
   update: {
-    SelectedFile: ($, { file, scope }) => $.evolve({ selected: { file, scope }, copiedFile: null, copyError: null }),
+    SelectedFile: ($, { file, scope }) => $.evolve({ selected: { file, scope }, copyError: null }),
     UpdatedFilter: ($, { filter }) => $.evolve({ filter }),
     ClickedRefresh: ($) =>
       $.props.connected
         ? $.evolve({ copyError: null }).run(RefreshWorktreeGit.make({ path: $.props.path }))
         : $.model,
     ClickedCopyFilePath: ($, { file }) =>
-      $.evolve({ copiedFile: null, copyError: null }).run(
+      $.evolve({ copyError: null }).run(
         CopyText.make({ text: file }).pipe(
           Command.match({
             onSuccess: ({ text }) => GitDiffPanelMessage.SucceededCopyFilePath({ file: text }),
@@ -241,7 +240,8 @@ export const GitDiffPanelNoDeps = Html.component({
           }),
         ),
       ),
-    SucceededCopyFilePath: ($, { file }) => $.evolve({ copiedFile: file, copyError: null }),
+    SucceededCopyFilePath: ($, { file }) =>
+      $.evolve({ copyError: null }).run(ShowToast.make({ id: "copied-path", title: "Copied path", description: file })),
     FailedCopyFilePath: ($, { message }) => $.evolve({ copyError: message }),
   },
   view: (h, model) => {
@@ -298,12 +298,12 @@ export const GitDiffPanelNoDeps = Html.component({
               totalAdd > 0 && h.span.class("diff-stat-add").children(`+${totalAdd}`),
               totalDel > 0 && h.span.class("diff-stat-del").children(`-${totalDel}`),
             ),
-          h.button
-            .attr("type", "button")
+          Button(h, {
+            props: { disabled: !h.props.connected || refreshing },
+            onPress: GitDiffPanelMessage.ClickedRefresh(),
+          })
             .attr("aria-label", "Refresh git status")
             .class("btn", "btn-secondary", "diff-refresh-btn")
-            .disabled(!h.props.connected || refreshing)
-            .on("click", GitDiffPanelMessage.ClickedRefresh())
             .children(refreshing ? "Refreshing…" : "Refresh"),
         ),
       )
@@ -317,30 +317,31 @@ export const GitDiffPanelNoDeps = Html.component({
         : parts.dir
       const fullLabel = entry.origPath !== null ? `${entry.origPath} → ${entry.file}` : entry.file
 
-      return h.button
-        .key(entry.id)
-        .attr("type", "button")
-        .attr("title", fullLabel)
-        .attr("aria-current", isSelected ? "true" : undefined)
-        .class("diff-file-item", isSelected && "diff-file-item-active")
-        .on("click", GitDiffPanelMessage.SelectedFile({ file: entry.file, scope: entry.scope }))
-        .children(
-          h.span.class("diff-kind-badge", kindClass(entry.kind)).children(changeKindCode(entry.kind)),
-          h.span.class("diff-file-label-col").children(
-            h.span.class("diff-file-name").children(parts.name),
-            dirLabel !== null && dirLabel !== "" && h.span.class("diff-file-dir").children(dirLabel),
+      return withTip(h, {
+        key: entry.id,
+        label: fullLabel,
+        side: "right",
+        trigger: Button(h, { onPress: GitDiffPanelMessage.SelectedFile({ file: entry.file, scope: entry.scope }) })
+          .attr("aria-current", isSelected ? "true" : undefined)
+          .class("diff-file-item", isSelected && "diff-file-item-active")
+          .children(
+            h.span.class("diff-kind-badge", kindClass(entry.kind)).children(changeKindCode(entry.kind)),
+            h.span.class("diff-file-label-col").children(
+              h.span.class("diff-file-name").children(parts.name),
+              dirLabel !== null && dirLabel !== "" && h.span.class("diff-file-dir").children(dirLabel),
+            ),
+            h.span.class("diff-file-stats").children(
+              entry.binary
+                ? h.span("bin")
+                : [
+                  entry.additions !== null && entry.additions > 0 &&
+                    h.span.class("diff-stat-add").children(`+${entry.additions}`),
+                  entry.deletions !== null && entry.deletions > 0 &&
+                    h.span.class("diff-stat-del").children(`-${entry.deletions}`),
+                ],
+            ),
           ),
-          h.span.class("diff-file-stats").children(
-            entry.binary
-              ? h.span("bin")
-              : [
-                entry.additions !== null && entry.additions > 0 &&
-                  h.span.class("diff-stat-add").children(`+${entry.additions}`),
-                entry.deletions !== null && entry.deletions > 0 &&
-                  h.span.class("diff-stat-del").children(`-${entry.deletions}`),
-              ],
-          ),
-        )
+      })
     }
 
     const renderDiffContent = (activeEntry: DiffFileEntry | undefined) => {
@@ -365,12 +366,10 @@ export const GitDiffPanelNoDeps = Html.component({
               h.span.class("diff-stat-add", "diff-file-stats").children(`+${activeEntry.additions}`),
             !activeEntry.binary && activeEntry.deletions !== null && activeEntry.deletions > 0 &&
               h.span.class("diff-stat-del", "diff-file-stats").children(`-${activeEntry.deletions}`),
-            h.button
-              .attr("type", "button")
+            Button(h, { onPress: GitDiffPanelMessage.ClickedCopyFilePath({ file: activeEntry.file }) })
               .attr("aria-label", "Copy file path")
               .class("btn", "btn-secondary", "diff-copy-btn")
-              .on("click", GitDiffPanelMessage.ClickedCopyFilePath({ file: activeEntry.file }))
-              .children(model.copiedFile === activeEntry.file ? "Copied" : "Copy path"),
+              .children("Copy path"),
           ),
         ),
         model.copyError !== null &&
@@ -451,11 +450,8 @@ export const GitDiffPanelNoDeps = Html.component({
           h.div.attr("role", "alert").class("diff-center-state").children(
             h.h3.class("diff-center-heading").children("Could not load git status"),
             h.p.class("diff-center-text").children(failureMessage(cause)),
-            h.button
-              .attr("type", "button")
+            Button(h, { props: { disabled: !h.props.connected }, onPress: GitDiffPanelMessage.ClickedRefresh() })
               .class("btn", "btn-secondary")
-              .disabled(!h.props.connected)
-              .on("click", GitDiffPanelMessage.ClickedRefresh())
               .children("Retry"),
           ),
         onSuccess: ({ value }) => {
@@ -488,16 +484,17 @@ export const GitDiffPanelNoDeps = Html.component({
             h.div.key("split").class("diff-split").children(
               h.aside.attr("aria-label", "Changed files").class("diff-file-sidebar").children(
                 h.div.class("diff-filter-box").children(
-                  h.input
+                  Input(h, {
+                    props: { value: model.filter },
+                    onUpdate: ({ value }) => GitDiffPanelMessage.UpdatedFilter({ filter: value }),
+                  })
                     .attrs({
                       type: "search",
                       "aria-label": "Filter changed files",
                       placeholder: "Filter files…",
                       spellcheck: "false",
                     })
-                    .class("input", "diff-filter-input")
-                    .value(model.filter)
-                    .on("input", ({ value }) => GitDiffPanelMessage.UpdatedFilter({ filter: value })),
+                    .class("input", "diff-filter-input"),
                 ),
                 h.div.class("diff-file-list-scroll").children(
                   stagedFiltered.length === 0 && unstagedFiltered.length === 0
@@ -524,14 +521,3 @@ export const GitDiffPanelNoDeps = Html.component({
     )
   },
 })
-
-export const GitDiffPanel = GitDiffPanelNoDeps.pipe(
-  Component.provide(
-    Layer.mergeAll(
-      WorktreeGitStatus.layer,
-      WorktreeGitDiff.layer,
-      RefreshWorktreeGit.layer,
-      CopyText.layer,
-    ).pipe(Layer.provide(AdeClient.layer)),
-  ),
-)
