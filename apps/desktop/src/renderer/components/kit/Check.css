@@ -1,0 +1,88 @@
+@layer components {
+  :root {
+    --checkbox-bg: var(--color-bg-input);
+    --checkbox-border: var(--color-border);
+    --checkbox-checked-bg: var(--color-accent);
+    --checkbox-checked-border: var(--color-accent);
+    --checkbox-checked-text: var(--color-text-on-accent);
+    --checkbox-focus-outline: var(--color-border-focus);
+    --radio-bg: var(--color-bg-input);
+    --radio-border: var(--color-border);
+    --radio-checked-border: var(--color-accent);
+    --radio-checked-dot: var(--color-accent);
+    --radio-focus-outline: var(--color-border-focus);
+  }
+
+  .checkbox {
+    flex-shrink: 0;
+    display: inline-grid;
+    place-items: center;
+    inline-size: 15px;
+    block-size: 15px;
+    margin-top: 2px;
+    padding: 0;
+    border: 1px solid var(--checkbox-border);
+    border-radius: 4px;
+    background-color: var(--checkbox-bg);
+    cursor: pointer;
+  }
+
+  .checkbox[data-checked] {
+    background-color: var(--checkbox-checked-bg);
+    border-color: var(--checkbox-checked-border);
+  }
+
+  .checkbox:focus-visible {
+    outline: 2px solid var(--checkbox-focus-outline);
+    outline-offset: 1px;
+  }
+
+  .checkbox[data-disabled] {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  .checkbox-indicator {
+    display: inline-flex;
+    color: var(--checkbox-checked-text);
+  }
+
+  .checkbox-indicator[data-unchecked] {
+    visibility: hidden;
+  }
+
+  /* A kit RadioGroup's radio: a round button with a dot while picked. */
+  .radio {
+    flex-shrink: 0;
+    display: inline-grid;
+    place-items: center;
+    inline-size: 15px;
+    block-size: 15px;
+    padding: 0;
+    border: 1px solid var(--radio-border);
+    border-radius: 50%;
+    background-color: var(--radio-bg);
+    cursor: pointer;
+  }
+
+  .radio[data-checked] {
+    border-color: var(--radio-checked-border);
+  }
+
+  .radio:focus-visible {
+    outline: 2px solid var(--radio-focus-outline);
+    outline-offset: 1px;
+  }
+
+  .radio[data-disabled] {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  .radio-indicator {
+    inline-size: 7px;
+    block-size: 7px;
+    border-radius: 50%;
+    background-color: var(--radio-checked-dot);
+  }
+}

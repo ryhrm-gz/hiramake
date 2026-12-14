@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
+import { Toaster } from "effect/ui/kit"
 import { AgentsSettingsPatch, Decision, EffortLevel, PermissionMode, ProviderKind, Settings } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { DesktopBridge } from "./DesktopBridge"
@@ -413,6 +414,22 @@ export class CopyText extends Command.Service<CopyText>()("ade/desktop/CopyText"
               : Effect.fail(new CommandError({ message: result.error ?? "Could not copy text" }))
           ),
         )
+    }),
+  )
+}
+
+/** Shows a short notice in the app's toast stack, such as "Copied path". */
+export class ShowToast extends Command.Service<ShowToast>()("ade/desktop/ShowToast", {
+  args: {
+    id: Schema.String,
+    title: Schema.String,
+    description: Schema.optional(Schema.String),
+  },
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const toaster = yield* Toaster
+      return (toast) => toaster.add(toast)
     }),
   )
 }
