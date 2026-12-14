@@ -7,7 +7,7 @@
 - `services/`: Effect services (`DesktopBridge`, `AdeClient`, `AdeEvents`, `Commands`, `*Queries`).
 - `state/`: client workspace domain model (`WorkspaceState`) and live SSE projection (`LiveWorkspace`).
 - `parsers/`: pure text/payload parsers (`DiffParser`, `ToolCallParser`, `SvgParser`).
-- `components/`: UI components grouped by feature (`app/`, `thread/`, `git/`, `terminal/`, `settings/`, `icon/`), with co-located `.css` and `.cases.ts`.
+- `components/`: UI components grouped by feature (`app/`, `thread/`, `git/`, `terminal/`, `settings/`, `icon/`, `kit/`), with co-located `.css` and `.cases.ts`. `kit/` holds the app's styled wrappers around `effect/ui/kit`.
 - `fixtures/`: fake Command/Query Layers and state builders for workbench cases and tests.
 
 # Styling with pure CSS
@@ -22,6 +22,17 @@
 - Never use a `--color-*` token directly in a rule. Each `<Component>.css` (and `shared.css`) opens its layer with a `:root` block of part colors named `--<prefix>-<part>[-<state>]-<bg|text|border|outline|accent>` (for example `--app-titlebar-bg`, `--btn-primary-text`, `--diff-file-item-hover-bg`), each set to a token (`--app-titlebar-bg: var(--color-bg-sidebar);`), and rules read only those part variables. To tune one part's color, change its part variable; change a token only to shift every part that uses it.
 - Entrypoints (`apps/desktop/src/renderer/index.ts` and `apps/desktop/src/workbench/index.ts`) import `styles/global.css`, `styles/tokens.css`, `styles/vendor.css`, and `styles/shared.css` before components so layer precedence is always established first.
 - Apply classes with `h.<tag>.class(...)` and dynamic inline values with `h.<tag>.style({ ... })` (remembering explicit CSS units such as `px`).
+
+# UI kit (`effect/ui/kit`)
+
+Build interactive controls with `effect/ui/kit` rather than raw elements with handlers.
+
+- Buttons: `Button(h, { onPress, props: { disabled, type } })`. Text fields: `Input(h, { onUpdate, props: { value } })`. Keep `<textarea>`, `<details>` and `<hr>` native (the kit has no textarea).
+- Tabs, toolbars, menus, collapsibles and radio groups: use the kit's `Tabs`, `Toolbar`, `Menu`, `Collapsible` and `RadioGroup` directly. They are controlled: store their open or selected state in the Model and update it from `onEmit` (`RequestedOpen`/`RequestedClose`, `Selected`, `Picked`, `Toggled`).
+- Use the wrappers in `components/kit/` for the common styled cases: `withTip` (a tooltip on a button, replacing `title`), `selectMenu` (a labeled select), `checkbox`, and `withToasts` (the toast viewport the App wraps itself in).
+- Show transient notices (such as "Copied path") with the `ShowToast` Command, not a Model flag. `AppNoDeps` provides `ShowToast.layer` and `Toaster.layer` itself.
+- Kit popups (`.tip-positioner`, `.select-positioner`, `.app-menu-positioner`, `.toasts-viewport`) are popovers: reset the UA popover box (`inset`, `margin`, `border`, `padding`, `background`) in their CSS. Render tooltip and menu contents only while open, so closed popups add no text to the DOM.
+- In `HtmlScene` tests, kit children are leaves, so you cannot click their parts: drive them with `s.childEmit(Kit, key, Event)` (or `s.givenChild(SelectMenu, key, { open: true })` to render an open select). `HtmlPlay` runs them for real.
 
 # Icons (Iconoir)
 
