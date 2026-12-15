@@ -21,7 +21,7 @@ export const ProviderLogo = <M>(
 ) =>
   h.img
     .attrs({ src: providerLogos[provider], alt: options.label ?? "" })
-    .class("provider-logo")
+    .class("provider-logo", `provider-logo-${provider}`)
     .style({ width: options.size, height: options.size })
 
 /** `span.provider-name`: the logo, sized to the text, and the provider's name. */
