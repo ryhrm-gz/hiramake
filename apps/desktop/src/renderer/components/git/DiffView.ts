@@ -1,5 +1,7 @@
+import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import type { Html } from "effect/ui/html"
+import type { Html as HtmlNS } from "effect/ui/html"
+import { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
 import type { GitFileDiff } from "@ade/protocol"
 import { type DiffHunk, type DiffLine, type DiffLineKind, type ParsedDiff, parseUnifiedDiff } from "../../parsers/DiffParser"
@@ -8,7 +10,7 @@ import { type DiffFileEntry, entryDisplayPath } from "./lib/diffEntries"
 import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel"
 import "./DiffView.css"
 
-type H = Html.H<GitDiffPanelMessage>
+type H = HtmlNS.H<GitDiffPanelMessage>
 
 const rowToneClass = (kind: DiffLineKind) => {
   switch (kind) {
@@ -48,7 +50,10 @@ const lineSign = (kind: DiffLineKind): string => {
 }
 
 /** `div.diff-center-state` with a heading and text, centered in the pane. */
-export const CenterState = (h: H, options: { readonly heading?: string; readonly text: string; readonly alert?: boolean }) =>
+export const CenterState = <M>(
+  h: HtmlNS.H<M>,
+  options: { readonly heading?: string; readonly text: string; readonly alert?: boolean },
+) =>
   h.div.attr("role", options.alert === true ? "alert" : undefined).class("diff-center-state").children(
     options.heading !== undefined && h.h3.class("diff-center-heading").children(options.heading),
     h.p.class("diff-center-text").children(options.text),
@@ -98,32 +103,51 @@ const DiffPaneHeader = (h: H, entry: DiffFileEntry) => {
   )
 }
 
-/** The loaded diff: a truncation warning, then the lines, a binary notice, or no changes. */
+/** Memoized diff parser and table view so copy errors or filter changes do not re-parse or re-diff. */
+export const DiffBodyView = Html.component({
+  name: "DiffBodyView",
+  props: Schema.Struct({
+    patch: Schema.String,
+    binary: Schema.Boolean,
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => {
+    const parsed = parseUnifiedDiff(h.props.patch)
+    if (h.props.binary || parsed.isBinary) {
+      return CenterState(h, {
+        heading: "Binary file changed",
+        text: "Text diff preview is unavailable for binary files.",
+      })
+    }
+    return parsed.hunks.length === 0
+      ? NoLineChanges(h, parsed)
+      : h.div.class("diff-body-scroll").children(DiffTable(h, parsed))
+  },
+})
+
+/** The loaded diff: a truncation warning, then the parsed diff body. */
 const DiffBody = (h: H, diff: AsyncResult.AsyncResult<GitFileDiff, CommandError>) =>
   AsyncResult.match(diff, {
     onInitial: () => CenterState(h, { text: "Loading diff…" }),
     onFailure: ({ cause }) => CenterState(h, { heading: "Could not load diff", text: failureMessage(cause), alert: true }),
-    onSuccess: ({ value }) => {
-      const parsed = parseUnifiedDiff(value.patch)
-      return [
-        value.truncated &&
-          h.div.class("diff-banner-warning").children(
-            "Diff truncated to 256 KB. Open the file in an editor to inspect the full change.",
-          ),
-        value.binary || parsed.isBinary
-          ? CenterState(h, {
-            heading: "Binary file changed",
-            text: "Text diff preview is unavailable for binary files.",
-          })
-          : parsed.hunks.length === 0
-          ? NoLineChanges(h, parsed)
-          : h.div.class("diff-body-scroll").children(DiffTable(h, parsed)),
-      ]
-    },
+    onSuccess: ({ value }) => [
+      value.truncated &&
+        h.div.class("diff-banner-warning").children(
+          "Diff truncated to 256 KB. Open the file in an editor to inspect the full change.",
+        ),
+      DiffBodyView(h, {
+        key: `${value.scope}:${value.file}`,
+        props: { patch: value.patch, binary: value.binary },
+      }),
+    ],
   })
 
 /** A diff with headers (such as a mode change) but no hunks. */
-const NoLineChanges = (h: H, parsed: ParsedDiff) =>
+const NoLineChanges = <M>(h: HtmlNS.H<M>, parsed: ParsedDiff) =>
   h.div.class("diff-body-scroll").children(
     parsed.headers.length > 0 &&
       h.pre.class("diff-meta-headers-list").children(parsed.headers.join("\n")),
@@ -138,7 +162,7 @@ const NoLineChanges = (h: H, parsed: ParsedDiff) =>
  *    └─ DiffRow (one per line)
  * ```
  */
-const DiffTable = (h: H, parsed: ParsedDiff) =>
+const DiffTable = <M>(h: HtmlNS.H<M>, parsed: ParsedDiff) =>
   h.div.attr("data-testid", "diff-lines").class("diff-table").children(
     parsed.hunks.map((hunk, hunkIndex) =>
       h.div.key(`hunk-${hunkIndex}`).children(
@@ -149,7 +173,7 @@ const DiffTable = (h: H, parsed: ParsedDiff) =>
   )
 
 /** Old and new line numbers, the +/- sign, and the code. */
-const DiffRow = (h: H, hunk: DiffHunk, line: DiffLine, key: string) =>
+const DiffRow = <M>(h: HtmlNS.H<M>, hunk: DiffHunk, line: DiffLine, key: string) =>
   h.div
     .key(key)
     .class("diff-row", rowToneClass(line.kind))

@@ -13,6 +13,7 @@ import {
   untrackedFile,
 } from "../../fixtures/git"
 import { FIXTURE_CWD } from "../../fixtures/workspace"
+import { DiffFileList, DiffFileListMessage } from "./DiffFileList"
 import { GitDiffPanelNoDeps } from "./GitDiffPanel"
 import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel"
 
@@ -103,9 +104,15 @@ export const GitDiffPanelCases = Case.make(GitDiffPanelNoDeps, {
       }),
     }),
   },
+})
+
+export const DiffFileListCases = Case.make(DiffFileList, {
   filtered: {
-    props,
-    messages: [GitDiffPanelMessage.UpdatedFilter({ filter: "renderer" })],
-    layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { files: mixedFiles }) }),
+    props: {
+      files: mixedFiles,
+      selectedFile: "apps/desktop/src/renderer/App.ts",
+      selectedScope: "unstaged",
+    },
+    messages: [DiffFileListMessage.UpdatedFilter({ filter: "renderer" })],
   },
 })

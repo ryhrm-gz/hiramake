@@ -118,6 +118,12 @@
     flex-wrap: wrap;
   }
 
+  .settings-agents-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
   .settings-small-btn {
     padding-block: 4px;
     padding-inline: 10px;

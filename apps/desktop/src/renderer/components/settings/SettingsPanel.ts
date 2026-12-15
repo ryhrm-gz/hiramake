@@ -222,11 +222,26 @@ export const SettingsPanelNoDeps = Html.component({
         h.hr.class("settings-divider"),
         DeletingWorktreesSection(h, state),
         h.hr.class("settings-divider"),
-        AgentsSection(
-          h,
-          { ...state, providerCatalog: h.props.providerCatalog, modelsLoading: h.props.modelsLoading === true },
-          { refreshing: h.isRunning(RefreshProviderModels), modelsError: h.props.modelsError },
-        ),
+        AgentsSection(h, {
+          props: {
+            agents: h.props.settings.agents,
+            connected: h.props.connected,
+            saving: state.saving,
+            refreshing: h.isRunning(RefreshProviderModels),
+            ...(h.props.providerCatalog !== undefined ? { providerCatalog: h.props.providerCatalog } : {}),
+            modelsLoading: h.props.modelsLoading === true,
+            ...(h.props.modelsError !== undefined ? { modelsError: h.props.modelsError } : {}),
+          },
+          onEmit: {
+            ClickedRefreshModels: () => SettingsPanelMessage.ClickedRefreshModels(),
+            ChangedAgentPermissionMode: (payload) => SettingsPanelMessage.ChangedAgentPermissionMode(payload),
+            ChangedAgentDefaultModel: (payload) => SettingsPanelMessage.ChangedAgentDefaultModel(payload),
+            ChangedAgentDefaultEffort: (payload) => SettingsPanelMessage.ChangedAgentDefaultEffort(payload),
+            ToggledAgentModel: (payload) => SettingsPanelMessage.ToggledAgentModel(payload),
+            ClickedSelectAllAgentModels: (payload) => SettingsPanelMessage.ClickedSelectAllAgentModels(payload),
+            ClickedClearAgentModels: (payload) => SettingsPanelMessage.ClickedClearAgentModels(payload),
+          },
+        }),
         model.error !== null && h.div.attr("role", "alert").class("settings-alert").children(model.error),
         model.saved && model.error === null &&
           h.p.attr("role", "status").class("settings-status").children("Saved"),

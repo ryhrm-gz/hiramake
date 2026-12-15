@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command } from "effect/ui"
+import { Command, Component } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
 import type { GitFileDiff, GitStatus } from "@ade/protocol"
@@ -15,14 +15,7 @@ import { GitDiffPanelMessage, GitDiffPanelModel } from "./lib/GitDiffPanelModel"
 
 type H = Html.H<GitDiffPanelMessage>
 
-/**
- * ```
- * section.diff-panel
- * ├─ DiffHeader
- * └─ CenterState (loading, failed, clean) | ChangedFiles
- * ```
- */
-export const GitDiffPanelNoDeps = Html.component({
+const GitDiffPanelDef = Html.component({
   name: "GitDiffPanel",
   props: Schema.Struct({
     path: Schema.String,
@@ -51,15 +44,41 @@ export const GitDiffPanelNoDeps = Html.component({
       },
     },
   },
-}).make({
+  children: ($) => {
+    const status = AsyncResult.isSuccess($.queries.status) ? $.queries.status.value : undefined
+    const active = status !== undefined ? resolveSelectedEntry($.model.selected, buildDiffEntries(status).all) : undefined
+    return {
+      // Bound so the file filter survives tab/worktree switches while GitDiffPanel is unplaced.
+      fileList: status !== undefined && active !== undefined &&
+        Component.child<typeof DiffFileList, GitDiffPanelMessage>(DiffFileList, {
+          key: "file-list",
+          props: {
+            files: status.files,
+            selectedFile: active.file,
+            selectedScope: active.scope,
+          },
+          onEmit: {
+            SelectedFile: ({ file, scope }) => GitDiffPanelMessage.SelectedFile({ file, scope }),
+          },
+        }),
+    }
+  },
+})
+
+/**
+ * ```
+ * section.diff-panel
+ * ├─ DiffHeader
+ * └─ CenterState (loading, failed, clean) | changedFiles
+ * ```
+ */
+export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
   init: () => ({
     selected: null,
-    filter: "",
     copyError: null,
   }),
   update: {
     SelectedFile: ($, { file, scope }) => $.evolve({ selected: { file, scope }, copyError: null }),
-    UpdatedFilter: ($, { filter }) => $.evolve({ filter }),
     ClickedRefresh: ($) =>
       $.props.connected
         ? $.evolve({ copyError: null }).run(RefreshWorktreeGit.make({ path: $.props.path }))
@@ -99,7 +118,7 @@ export const GitDiffPanelNoDeps = Html.component({
           const grouped = buildDiffEntries(value)
           return grouped.all.length === 0
             ? CleanTree(h, value)
-            : ChangedFiles(h, { status: value, grouped, model, diff: h.queries.diff })
+            : changedFiles(h, { status: value, grouped, model, diff: h.queries.diff })
         },
       }),
     )
@@ -119,11 +138,11 @@ const CleanTree = (h: H, status: GitStatus) =>
  * ```
  * div.diff-banner-warning (too many files to list)
  * div.diff-split
- * ├─ DiffFileList
+ * ├─ h.children.fileList()
  * └─ DiffPane
  * ```
  */
-const ChangedFiles = (h: H, options: {
+const changedFiles = GitDiffPanelDef.fragment((h, options: {
   readonly status: GitStatus
   readonly grouped: GroupedDiffEntries
   readonly model: GitDiffPanelModel
@@ -137,8 +156,8 @@ const ChangedFiles = (h: H, options: {
         `Showing first ${status.files.length} of ${status.totalFiles} changed files. Check .gitignore or open the worktree in an editor.`,
       ),
     h.div.key("split").class("diff-split").children(
-      DiffFileList(h, { grouped, filter: model.filter, active }),
+      h.children.fileList(),
       DiffPane(h, { active, copyError: model.copyError, diff: options.diff }),
     ),
   ]
-}
+})

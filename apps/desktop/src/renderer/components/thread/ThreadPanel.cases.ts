@@ -14,8 +14,9 @@ import {
   typicalTurn,
   userMessage,
 } from "../../fixtures/workspace"
+import { ApprovalCardMessage, ApprovalCardNoDeps } from "./ApprovalCard"
+import { ThreadComposerMessage, ThreadComposerNoDeps } from "./Composer"
 import { ThreadPanelNoDeps } from "./ThreadPanel"
-import { ThreadPanelMessage } from "./lib/ThreadPanelModel"
 
 const file = (rel: string) => `${FIXTURE_CWD}/${rel}`
 const claudeCatalog = sampleProviderCatalog.find((e) => e.provider === "claude") ?? null
@@ -245,20 +246,6 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
     },
     layer: threadCommandsLayer,
   },
-  resolvingApproval: {
-    props: {
-      thread: makeThread({
-        status: "running",
-        activeTurnId: "turn-1",
-        items: [userMessage("依存関係を更新して")],
-        pendingApprovals: [approval("Bash", { command: "bun update" }, { requestId: "req-resolving" })],
-      }),
-      connected: true,
-      ...claudeProps,
-    },
-    messages: [ThreadPanelMessage.ClickedApproval({ requestId: "req-resolving", decision: "allow" })],
-    layer: threadCommandsPendingLayer,
-  },
   turnFailed: {
     props: {
       thread: makeThread({
@@ -284,14 +271,9 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
     },
     layer: threadCommandsLayer,
   },
-  sending: {
-    props: { thread: makeThread({ items: typicalTurn() }), connected: true, ...claudeProps },
-    messages: [ThreadPanelMessage.UpdatedDraft({ value: "次はダークテーマも対応して" }), ThreadPanelMessage.SubmittedTurn()],
-    layer: threadCommandsPendingLayer,
-  },
   sendFailed: {
     props: { thread: makeThread({ items: typicalTurn() }), connected: true, ...claudeProps },
-    messages: [ThreadPanelMessage.UpdatedDraft({ value: "次はダークテーマも対応して" }), ThreadPanelMessage.SubmittedTurn()],
+    model: { error: "Thread t1 is busy" },
     layer: threadCommandsFailingLayer("Thread t1 is busy"),
   },
   disconnected: {
@@ -327,5 +309,37 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       ...antigravityProps,
     },
     layer: threadCommandsLayer,
+  },
+})
+
+export const ThreadComposerCases = Case.make(ThreadComposerNoDeps, {
+  sending: {
+    props: {
+      threadId: "t1",
+      provider: "claude",
+      status: "idle",
+      model: null,
+      effort: null,
+      connected: true,
+      ...claudeProps,
+    },
+    messages: [
+      ThreadComposerMessage.UpdatedDraft({ value: "次はダークテーマも対応して" }),
+      ThreadComposerMessage.SubmittedTurn(),
+    ],
+    layer: threadCommandsPendingLayer,
+  },
+})
+
+export const ApprovalCardCases = Case.make(ApprovalCardNoDeps, {
+  resolving: {
+    props: {
+      threadId: "t1",
+      cwd: FIXTURE_CWD,
+      approval: approval("Bash", { command: "bun update" }, { requestId: "req-resolving" }),
+      connected: true,
+    },
+    messages: [ApprovalCardMessage.ClickedApproval({ decision: "allow" })],
+    layer: threadCommandsPendingLayer,
   },
 })

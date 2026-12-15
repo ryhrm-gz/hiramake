@@ -1,12 +1,25 @@
-import type { Html } from "effect/ui/html"
+import { Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import type { Html as HtmlNS } from "effect/ui/html"
+import { Html } from "effect/ui/html"
 import { Button, Input } from "effect/ui/kit"
-import type { GitFileChangeKind } from "@ade/protocol"
+import { GitDiffScope, type GitFileChangeKind, GitFileStatus } from "@ade/protocol"
 import { withTip } from "../kit/Tip"
-import { type DiffFileEntry, entryDisplayPath, filterEntries, type GroupedDiffEntries } from "./lib/diffEntries"
-import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel"
+import { buildDiffEntriesFromFiles, type DiffFileEntry, entryDisplayPath, filterEntries } from "./lib/diffEntries"
 import "./DiffFileList.css"
 
-type H = Html.H<GitDiffPanelMessage>
+export const DiffFileListMessage = UiSchema.TaggedEnum({
+  UpdatedFilter: { filter: Schema.String },
+  ClickedFile: { file: Schema.String, scope: GitDiffScope },
+})
+export type DiffFileListMessage = typeof DiffFileListMessage.Type
+
+export const DiffFileListEvents = UiSchema.TaggedEnum({
+  SelectedFile: { file: Schema.String, scope: GitDiffScope },
+})
+export type DiffFileListEvents = typeof DiffFileListEvents.Type
+
+type H = HtmlNS.H<DiffFileListMessage>
 
 const changeKindCode = (kind: GitFileChangeKind): string => {
   switch (kind) {
@@ -55,6 +68,9 @@ const splitDisplayPath = (filePath: string): { readonly name: string; readonly d
 }
 
 /**
+ * Isolated file list and search filter so typing in the filter does not re-render
+ * the diff body, and copy errors in GitDiffPanel do not re-render the list.
+ *
  * ```
  * aside.diff-file-sidebar
  * ├─ div.diff-filter-box  filter input
@@ -63,49 +79,67 @@ const splitDisplayPath = (filePath: string): { readonly name: string; readonly d
  *    └─ DiffFileGroup "Changes"
  * ```
  */
-export const DiffFileList = (h: H, options: {
-  readonly grouped: GroupedDiffEntries
-  readonly filter: string
-  readonly active: DiffFileEntry | undefined
-}) => {
-  const staged = filterEntries(options.grouped.staged, options.filter)
-  const unstaged = filterEntries(options.grouped.unstaged, options.filter)
-  return h.aside.attr("aria-label", "Changed files").class("diff-file-sidebar").children(
-    h.div.class("diff-filter-box").children(
-      Input(h, {
-        props: { value: options.filter },
-        onUpdate: ({ value }) => GitDiffPanelMessage.UpdatedFilter({ filter: value }),
-      })
-        .attrs({
-          type: "search",
-          "aria-label": "Filter changed files",
-          placeholder: "Filter files…",
-          spellcheck: "false",
+export const DiffFileList = Html.component({
+  name: "DiffFileList",
+  props: Schema.Struct({
+    files: Schema.Array(GitFileStatus),
+    selectedFile: Schema.NullOr(Schema.String),
+    selectedScope: Schema.NullOr(GitDiffScope),
+  }),
+  model: Schema.Struct({
+    filter: Schema.String,
+  }),
+  message: DiffFileListMessage,
+  events: DiffFileListEvents,
+}).make({
+  init: () => ({ filter: "" }),
+  update: {
+    UpdatedFilter: ($, { filter }) => $.evolve({ filter }),
+    ClickedFile: ($, { file, scope }) => $.emit(DiffFileListEvents.SelectedFile({ file, scope })),
+  },
+  view: (h, model) => {
+    const grouped = buildDiffEntriesFromFiles(h.props.files)
+    const staged = filterEntries(grouped.staged, model.filter)
+    const unstaged = filterEntries(grouped.unstaged, model.filter)
+    return h.aside.attr("aria-label", "Changed files").class("diff-file-sidebar").children(
+      h.div.class("diff-filter-box").children(
+        Input(h, {
+          props: { value: model.filter },
+          onUpdate: ({ value }) => DiffFileListMessage.UpdatedFilter({ filter: value }),
         })
-        .class("input", "diff-filter-input"),
-    ),
-    h.div.class("diff-file-list-scroll").children(
-      staged.length === 0 && unstaged.length === 0
-        ? h.p.class("diff-empty-filter").children("No matching files")
-        : [
-          staged.length > 0 && DiffFileGroup(h, "staged-group", `Staged (${staged.length})`, staged, options.active),
-          unstaged.length > 0 &&
-          DiffFileGroup(h, "unstaged-group", `Changes (${unstaged.length})`, unstaged, options.active),
-        ],
-    ),
-  )
-}
+          .attrs({
+            type: "search",
+            "aria-label": "Filter changed files",
+            placeholder: "Filter files…",
+            spellcheck: "false",
+          })
+          .class("input", "diff-filter-input"),
+      ),
+      h.div.class("diff-file-list-scroll").children(
+        staged.length === 0 && unstaged.length === 0
+          ? h.p.class("diff-empty-filter").children("No matching files")
+          : [
+            staged.length > 0 &&
+            DiffFileGroup(h, "staged-group", `Staged (${staged.length})`, staged, h.props.selectedFile, h.props.selectedScope),
+            unstaged.length > 0 &&
+            DiffFileGroup(h, "unstaged-group", `Changes (${unstaged.length})`, unstaged, h.props.selectedFile, h.props.selectedScope),
+          ],
+      ),
+    )
+  },
+})
 
 const DiffFileGroup = (
   h: H,
   key: string,
   heading: string,
   entries: ReadonlyArray<DiffFileEntry>,
-  active: DiffFileEntry | undefined,
+  selectedFile: string | null,
+  selectedScope: GitDiffScope | null,
 ) =>
   h.div.key(key).class("diff-group-section").children(
     h.div.class("diff-group-heading").children(heading),
-    entries.map((entry) => DiffFileItem(h, entry, active)),
+    entries.map((entry) => DiffFileItem(h, entry, selectedFile, selectedScope)),
   )
 
 /**
@@ -116,15 +150,20 @@ const DiffFileGroup = (
  * └─ span.diff-file-stats      +n -n, or "bin"
  * ```
  */
-const DiffFileItem = (h: H, entry: DiffFileEntry, active: DiffFileEntry | undefined) => {
-  const isSelected = active !== undefined && active.file === entry.file && active.scope === entry.scope
+const DiffFileItem = (
+  h: H,
+  entry: DiffFileEntry,
+  selectedFile: string | null,
+  selectedScope: GitDiffScope | null,
+) => {
+  const isSelected = selectedFile === entry.file && selectedScope === entry.scope
   const parts = splitDisplayPath(entry.file)
   const dirLabel = entry.origPath !== null ? `${entry.origPath} → ${parts.dir ?? ""}` : parts.dir
   return withTip(h, {
     key: entry.id,
     label: entryDisplayPath(entry),
     side: "right",
-    trigger: Button(h, { onPress: GitDiffPanelMessage.SelectedFile({ file: entry.file, scope: entry.scope }) })
+    trigger: Button(h, { onPress: DiffFileListMessage.ClickedFile({ file: entry.file, scope: entry.scope }) })
       .attr("aria-current", isSelected ? "true" : undefined)
       .class("diff-file-item", isSelected && "diff-file-item-active")
       .children(

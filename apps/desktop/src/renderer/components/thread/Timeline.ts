@@ -1,13 +1,14 @@
-import { Html } from "effect/ui/html"
-import type { ProviderKind } from "@ade/protocol"
+import { Schema } from "effect"
+import { Command, UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
+import { ProviderKind } from "@ade/protocol"
 import { parseToolInput, summarizeToolInput } from "../../parsers/ToolCallParser"
 import {
   type AssistantMessageItem,
   type ErrorNoticeItem,
   providerLabel,
   type ThinkingItem,
-  type ThreadState,
-  type TimelineItem,
+  TimelineItem,
   type ToolCallItem,
   type TurnSummaryItem,
   type UserMessageItem,
@@ -21,22 +22,69 @@ const badgeToneClass = (status: "running" | "completed" | "idle" | "error") => `
 /** The end of the timeline, scrolled into view when an item or approval arrives. */
 export const TimelineEnd = Html.ref("TimelineEnd", "div")
 
+/** Memoized row for a single timeline item so streaming or editing other items does not re-render it. */
+export const TimelineItemView = Html.component({
+  name: "TimelineItemView",
+  props: Schema.Struct({
+    item: TimelineItem,
+    provider: ProviderKind,
+    cwd: Schema.String,
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => TimelineEntry(h, h.props.item, h.props.provider, h.props.cwd),
+})
+
+export const ThreadTimelineMessage = UiSchema.TaggedEnum({
+  AppendedTimeline: {},
+})
+
 /**
  * ```
  * div.thread-timeline
- * ├─ TimelineEntry (one per item) | div.thread-timeline-empty
+ * ├─ TimelineItemView (one per item) | div.thread-timeline-empty
  * └─ div.thread-timeline-end  TimelineEnd
  * ```
  */
-export const Timeline = <M>(h: Html.H<M>, thread: ThreadState) =>
-  h.div.class("thread-timeline").children(
-    thread.items.length === 0
-      ? h.div.class("thread-timeline-empty").children(
-        "Send a message below to start working in this directory.",
-      )
-      : thread.items.map((item) => TimelineEntry(h, item, thread.provider, thread.cwd)),
-    h.div.ref(TimelineEnd).class("thread-timeline-end"),
-  )
+export const ThreadTimeline = Html.component({
+  name: "ThreadTimeline",
+  props: Schema.Struct({
+    items: Schema.Array(TimelineItem),
+    provider: ProviderKind,
+    cwd: Schema.String,
+    pendingApprovalsCount: Schema.Int,
+  }),
+  model: Schema.Null,
+  message: ThreadTimelineMessage,
+}).make({
+  init: () => null,
+  onPropsChange: (props, prev) =>
+    props.items.length > prev.items.length ||
+      props.pendingApprovalsCount > prev.pendingApprovalsCount
+      ? ThreadTimelineMessage.AppendedTimeline()
+      : undefined,
+  update: {
+    AppendedTimeline: ($) =>
+      $.run(Command.asNoop(HtmlCommand.ScrollIntoView.make({ ref: TimelineEnd, options: { block: "end" } }))),
+  },
+  view: (h) =>
+    h.div.class("thread-timeline").children(
+      h.props.items.length === 0
+        ? h.div.class("thread-timeline-empty").children(
+          "Send a message below to start working in this directory.",
+        )
+        : h.props.items.map((item) =>
+          TimelineItemView(h, {
+            key: item.id,
+            props: { item, provider: h.props.provider, cwd: h.props.cwd },
+          })
+        ),
+      h.div.ref(TimelineEnd).class("thread-timeline-end"),
+    ),
+})
 
 const TimelineEntry = <M>(h: Html.H<M>, item: TimelineItem, provider: ProviderKind, cwd: string) => {
   switch (item._tag) {
@@ -57,7 +105,7 @@ const TimelineEntry = <M>(h: Html.H<M>, item: TimelineItem, provider: ProviderKi
 
 /** `article.thread-msg-user`: "You" and the text. */
 const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem) =>
-  h.article.key(item.id).class("thread-msg-user").children(
+  h.article.class("thread-msg-user").children(
     h.header.class("thread-msg-header").children(
       h.span.attr("data-testid", "msg-role").class("thread-msg-role").children("You"),
     ),
@@ -68,7 +116,6 @@ const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem) =>
 const ThinkingCard = <M>(h: Html.H<M>, item: ThinkingItem) => {
   const isSubagent = item.parentToolUseId !== null
   return h.details
-    .key(item.id)
     .class("thread-thinking-card", isSubagent && "thread-is-subagent")
     .children(
       h.summary.class("thread-thinking-summary").children(
@@ -84,7 +131,6 @@ const ThinkingCard = <M>(h: Html.H<M>, item: ThinkingItem) => {
 const AssistantMessage = <M>(h: Html.H<M>, item: AssistantMessageItem, provider: ProviderKind) => {
   const isSubagent = item.parentToolUseId !== null
   return h.article
-    .key(item.id)
     .class("thread-msg-assistant", isSubagent && "thread-is-subagent")
     .children(
       h.header.class("thread-msg-header").children(
@@ -114,7 +160,6 @@ const ToolCallCard = <M>(h: Html.H<M>, item: ToolCallItem, cwd: string) => {
   const isSubagent = item.parentToolUseId !== null
   const parsed = parseToolInput(item.name, item.inputJson)
   return h.details
-    .key(item.id)
     .class("thread-tool-card", isSubagent && "thread-is-subagent")
     .children(
       ToolCallSummary(h, item, summarizeToolInput(parsed, cwd), isSubagent),
@@ -181,7 +226,7 @@ const TurnSummary = <M>(h: Html.H<M>, item: TurnSummaryItem) => {
   const parts: Array<string> = [item.status]
   if (item.durationMs !== null) parts.push(`${(item.durationMs / 1000).toFixed(1)}s`)
   if (item.costUsd !== null) parts.push(`$${item.costUsd.toFixed(4)}`)
-  return h.div.key(item.id).class("thread-turn-summary").children(
+  return h.div.class("thread-turn-summary").children(
     h.span(parts.join(" · ")),
     item.error !== null && h.p.attr("role", "alert").class("thread-error-notice").children(item.error),
   )
@@ -189,7 +234,6 @@ const TurnSummary = <M>(h: Html.H<M>, item: TurnSummaryItem) => {
 
 const ErrorNotice = <M>(h: Html.H<M>, item: ErrorNoticeItem) =>
   h.div
-    .key(item.id)
     .attr("role", "alert")
     .class("thread-error-notice")
     .children(item.message)

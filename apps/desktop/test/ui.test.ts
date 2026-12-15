@@ -8,7 +8,7 @@ import {
 } from "@ade/protocol"
 import { Effect, Layer, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
-import { Component } from "effect/ui"
+import { Component, type View } from "effect/ui"
 import {
   Checkbox,
   CheckboxEvents,
@@ -21,11 +21,14 @@ import {
   Tabs,
   TabsEvents,
 } from "effect/ui/kit"
+import { HtmlCommand } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { AdeClient } from "../src/renderer/services/AdeClient"
 import { AppNoDeps } from "../src/renderer/components/app/App"
 import { DIFF_TAB_KEY } from "../src/renderer/components/app/lib/tabs"
+import { SidebarEvents, SidebarNoDeps } from "../src/renderer/components/app/Sidebar"
+import { WorktreeViewEvents, WorktreeViewNoDeps } from "../src/renderer/components/app/WorktreeView"
 import {
   AddProject,
   CommandError,
@@ -48,12 +51,21 @@ import {
 } from "../src/renderer/services/Commands"
 import { DesktopBridge } from "../src/renderer/services/DesktopBridge"
 import { sampleProviderCatalog } from "../src/renderer/fixtures/workspace"
+import { DiffFileList, DiffFileListEvents } from "../src/renderer/components/git/DiffFileList"
+import { DiffBodyView } from "../src/renderer/components/git/DiffView"
 import { GitDiffPanelNoDeps } from "../src/renderer/components/git/GitDiffPanel"
 import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
 import { LiveWorkspace } from "../src/renderer/state/LiveWorkspace"
-import { NewThreadPanel, NewThreadPanelEvents, NewThreadPanelNoDeps } from "../src/renderer/components/thread/NewThreadPanel"
+import {
+  NewThreadConfigRow,
+  NewThreadConfigRowEvents,
+  NewThreadPanel,
+  NewThreadPanelEvents,
+  NewThreadPanelNoDeps,
+} from "../src/renderer/components/thread/NewThreadPanel"
 import { SelectMenu, SelectMenuEvents } from "../src/renderer/components/kit/SelectMenu"
 import { ProviderModels, RefreshProviderModels } from "../src/renderer/services/ProviderQueries"
+import { AgentsSection, AgentsSectionEvents } from "../src/renderer/components/settings/AgentsSection"
 import { SettingsPanel, SettingsPanelNoDeps } from "../src/renderer/components/settings/SettingsPanel"
 import { SettingsPanelEvents } from "../src/renderer/components/settings/lib/SettingsPanelModel"
 import {
@@ -70,7 +82,10 @@ import {
   RefreshWorktreeTerminals,
   WorktreeTerminals,
 } from "../src/renderer/services/TerminalQueries"
+import { ApprovalCardEvents, ApprovalCardNoDeps } from "../src/renderer/components/thread/ApprovalCard"
+import { ThreadComposerEvents, ThreadComposerNoDeps } from "../src/renderer/components/thread/Composer"
 import { ThreadPanelNoDeps } from "../src/renderer/components/thread/ThreadPanel"
+import { ThreadTimeline, TimelineItemView } from "../src/renderer/components/thread/Timeline"
 import { WorktreeGitBadgeNoDeps } from "../src/renderer/components/git/WorktreeGitBadge"
 import {
   emptyWorkspace,
@@ -85,6 +100,48 @@ const nth = (locator: Locator.Locator, index: number): Locator.Locator =>
     const hit = locator.all(root)[index]
     return hit ? [hit] : []
   })
+
+const findChildNode = (
+  node: View.Node<any, any>,
+  component: unknown,
+  key?: string,
+): View.Child<any, any> | undefined => {
+  if (node._tag === "Child") {
+    if (node.component === component && (key === undefined || node.key === key)) return node
+    if (node.slots !== undefined) {
+      for (const slot of Object.values(node.slots)) {
+        if (!Array.isArray(slot)) continue
+        for (const child of slot) {
+          const hit = findChildNode(child as View.Node<any, any>, component, key)
+          if (hit !== undefined) return hit
+        }
+      }
+    }
+    return undefined
+  }
+  if (node._tag === "Element") {
+    for (const child of node.children) {
+      const hit = findChildNode(child, component, key)
+      if (hit !== undefined) return hit
+    }
+  }
+  return undefined
+}
+
+const childProps = <C>(
+  s: { readonly view: View.Node<any, any> },
+  component: C,
+  key?: string,
+): Component.Props<C> => {
+  const hit = findChildNode(s.view, component, key)
+  if (hit === undefined) {
+    throw new Error(`Expected child ${String(key ?? "")} to exist in view`)
+  }
+  return hit.props as Component.Props<C>
+}
+
+const hasChild = (s: { readonly view: View.Node<any, any> }, component: unknown, key?: string): boolean =>
+  findChildNode(s.view, component, key) !== undefined
 
 interface SceneOfSelects {
   givenChild(child: typeof SelectMenu, key: string, model: unknown): unknown
@@ -118,7 +175,6 @@ const pick = (value: string) => SelectMenuEvents.Picked({ value })
 const toggled = (checked: boolean) => CheckboxEvents.Toggled({ checked })
 
 const openMenu = MenuEvents.RequestedOpen({ reason: "trigger-press", triggerId: null })
-const closeMenu = MenuEvents.RequestedClose({ reason: "trigger-press" })
 const pickItem = (value: string) => MenuEvents.Picked({ value })
 const selectTab = (value: string) => TabsEvents.Selected({ value, activationDirection: "none" })
 const toggleOpen = (open: boolean) => CollapsibleEvents.Toggled({ open, reason: "trigger-press" })
@@ -232,30 +288,159 @@ test("App shows initial connecting state before workspace loads", () => {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.keepPending("workspace")
       .keepPending("providerModels")
-      .expect(HtmlLocator.role("status")).toHaveText("Connecting…")
+      .expect(HtmlLocator.role("heading", { name: "Connecting to server" })).toExist()
+    expect(childProps(s, SidebarNoDeps)).toMatchObject({
+      connectionStatus: "connecting",
+      connected: false,
+      addingProject: false,
+      projects: [],
+    })
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("SidebarNoDeps renders connection statuses, project tree, badges, errors, and emits actions", () => {
+  const baseProps: Component.Props<typeof SidebarNoDeps> = {
+    connectionStatus: "connected",
+    connected: true,
+    projects: [
+      {
+        cwd: "/Users/me/ade",
+        name: "ade",
+        disambiguator: null,
+        collapsed: false,
+        creating: false,
+        approvalCount: 1,
+        worktrees: [
+          {
+            path: "/Users/me/ade",
+            label: "main",
+            isRoot: true,
+            runningCount: 0,
+            approvalCount: 0,
+            deleting: false,
+          },
+          {
+            path: "/Users/me/ryhrm-gz-ade/ade/k3j9x2",
+            label: "k3j9x2",
+            isRoot: false,
+            runningCount: 1,
+            approvalCount: 1,
+            deleting: false,
+          },
+        ],
+      },
+      {
+        cwd: "/Users/me/other",
+        name: "other",
+        disambiguator: null,
+        collapsed: false,
+        creating: false,
+        approvalCount: 0,
+        worktrees: [
+          {
+            path: "/Users/me/other",
+            label: "develop",
+            isRoot: true,
+            runningCount: 0,
+            approvalCount: 0,
+            deleting: false,
+          },
+        ],
+      },
+    ],
+    activePath: "/Users/me/ryhrm-gz-ade/ade/k3j9x2",
+    showSettings: false,
+    error: null,
+    addingProject: false,
+    removingProject: false,
+    confirmingRemoval: false,
+  }
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(SidebarNoDeps, {
+      ...baseProps,
+      connectionStatus: "connecting",
+      connected: false,
+      projects: [],
+    })
+    s.expect(HtmlLocator.role("status")).toHaveText("Connecting…")
       .expect(HtmlLocator.role("status")).toHaveAttribute("class", /\S/)
       .expect(HtmlLocator.role("button", { name: "Add project" })).toBeDisabled()
-      .expect(HtmlLocator.role("heading", { name: "Connecting to server" })).toExist()
+
+    const adeToggle = HtmlLocator.role("button", { name: /^ade/ })
+    const worktreeRow = HtmlLocator.role("button", { name: /^k3j9x2/ })
+
+    s.props(baseProps)
+      .expect(HtmlLocator.role("status")).toHaveText("Connected")
+      .expect(HtmlLocator.role("button", { name: "Add project" })).toBeDisabled(false)
+      .expect(adeToggle).toHaveAttribute("aria-expanded", "true")
+      .expect(worktreeRow).toHaveAttribute("aria-current", "true")
+      .expect(HtmlLocator.role("button", { name: /^develop/ })).toExist()
+      .expect(HtmlLocator.role("button", { name: /^Delete worktree main/ })).toBeAbsent()
+      .expect(Locator.text("1 approval")).toExist()
+      .expect(Locator.text("running")).toExist()
+      .click(HtmlLocator.role("button", { name: "Add project" }))
+      .emitted(SidebarEvents.ClickedAddProject())
+      .childEmit(Collapsible, "/Users/me/ade", toggleOpen(false))
+      .emitted(SidebarEvents.ToggledProject({ cwd: "/Users/me/ade", open: false }))
+
+    // Collapsed project hides worktree rows and keeps the project-level approval badge
+    s.props({
+      ...baseProps,
+      projects: [
+        { ...baseProps.projects[0]!, collapsed: true, creating: true },
+        baseProps.projects[1]!,
+      ],
+      error: "Not a git repository — run `git init` first (/Users/me/plain)",
+      showSettings: true,
+      activePath: null,
+    })
+      .expect(adeToggle).toHaveAttribute("aria-expanded", "false")
+      .expect(worktreeRow).toBeAbsent()
+      .expect(Locator.text("1 approval")).toExist()
+      .expect(HtmlLocator.role("button", { name: "New worktree in ade" })).toBeDisabled()
+      .expect(HtmlLocator.role("alert")).toHaveText(/Not a git repository/)
+      .click(HtmlLocator.role("button", { name: "Dismiss sidebar error" }))
+      .emitted(SidebarEvents.DismissedError())
+      .expect(HtmlLocator.role("button", { name: /Settings/ })).toHaveAttribute("aria-current", "page")
+      .click(HtmlLocator.role("button", { name: /Settings/ }))
+      .emitted(SidebarEvents.ClickedSettings())
+      .click(HtmlLocator.role("button", { name: "Remove project ade" }))
+      .emitted(SidebarEvents.ClickedRemoveProject({ cwd: "/Users/me/ade" }))
+
+    // Deleting worktree disables delete button and displays deleting badge
+    s.props({
+      ...baseProps,
+      projects: [
+        {
+          ...baseProps.projects[0]!,
+          worktrees: [
+            baseProps.projects[0]!.worktrees[0]!,
+            { ...baseProps.projects[0]!.worktrees[1]!, deleting: true },
+          ],
+        },
+        baseProps.projects[1]!,
+      ],
+    })
+      .expect(HtmlLocator.role("button", { name: "Delete worktree k3j9x2" })).toBeDisabled()
+      .expect(Locator.text("deleting…")).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
 test("App shows empty state when connected with no projects, and adds a project via folder picker", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
-    const addProjectBtn = HtmlLocator.role("button", { name: "Add project" })
     const selectFolderBtn = HtmlLocator.role("button", { name: "Select folder…" })
 
     s.loaded("workspace", emptyWorkspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .expect(HtmlLocator.role("status")).toHaveText("Connected")
       .expect(HtmlLocator.role("heading", { name: "No projects yet" })).toExist()
-      .expect(addProjectBtn).toBeDisabled(false)
       .expect(selectFolderBtn).toBeDisabled(false)
       .click(selectFolderBtn)
       .expectExact(PickDirectory)
       .resolve(PickDirectory, null)
       .expectNone()
-      .click(addProjectBtn)
+      .childEmit(SidebarNoDeps, SidebarEvents.ClickedAddProject())
       .expectExact(PickDirectory)
       .resolve(PickDirectory, "/Users/me/project")
       .expectExact(AddProject)
@@ -270,10 +455,15 @@ test("App shows empty state when connected with no projects, and adds a project 
     })
     // The new project's folder is selected and opens to a new-thread tab
     s.loaded("workspace", updatedWorkspace)
-      .expect(HtmlLocator.role("button", { name: /^project/ })).toHaveAttribute("aria-expanded", "true")
-      .expect(HtmlLocator.role("button", { name: /^main/ })).toHaveAttribute("aria-current", "true")
-      .expect(HtmlLocator.role("tab", { name: "New thread" })).toHaveAttribute("aria-selected", "true")
       .expectBound({ newThreads: ["auto:/Users/me/project"] })
+    expect(childProps(s, SidebarNoDeps)).toMatchObject({
+      connectionStatus: "connected",
+      activePath: "/Users/me/project",
+    })
+    expect(childProps(s, WorktreeViewNoDeps, "worktree:/Users/me/project")).toMatchObject({
+      activeKey: "auto:/Users/me/project",
+      tabs: [{ key: "auto:/Users/me/project", title: "New thread" }],
+    })
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -282,12 +472,12 @@ test("App shows a git error when the picked folder is not a repository", () => {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", emptyWorkspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .click(HtmlLocator.role("button", { name: "Add project" }))
+      .childEmit(SidebarNoDeps, SidebarEvents.ClickedAddProject())
       .resolve(PickDirectory, "/Users/me/plain")
       .fail(AddProject, new CommandError({ message: "Not a git repository — run `git init` first (/Users/me/plain)" }))
-      .expect(HtmlLocator.role("alert")).toHaveText(/Not a git repository/)
-      .click(HtmlLocator.role("button", { name: "Dismiss sidebar error" }))
-      .expect(HtmlLocator.role("alert")).toBeAbsent()
+    expect(childProps(s, SidebarNoDeps).error).toMatch(/Not a git repository/)
+    s.childEmit(SidebarNoDeps, SidebarEvents.DismissedError())
+    expect(childProps(s, SidebarNoDeps).error).toBeNull()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -322,30 +512,38 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
 
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
-    const adeToggle = HtmlLocator.role("button", { name: /^ade/ })
-    const worktreeRow = HtmlLocator.role("button", { name: /^k3j9x2/ })
 
-    // The worktree with the most recent thread is shown first; threads aren't listed in the sidebar
+    // The worktree with the most recent thread is shown first
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .expect(worktreeRow).toHaveAttribute("aria-current", "true")
-      .expect(HtmlLocator.role("button", { name: /^develop/ })).toExist()
-      .expect(Locator.text("1 approval")).toExist()
-      .expect(Locator.text("running")).toExist()
-      .expect(Locator.text("Fix sidebar bug")).toBeAbsent()
-      .childEmit(Collapsible, "/Users/me/ade", toggleOpen(false))
-      .expect(adeToggle).toHaveAttribute("aria-expanded", "false")
-      .expect(worktreeRow).toBeAbsent()
-      .expect(Locator.text("1 approval")).toExist()
-      .childEmit(Collapsible, "/Users/me/ade", toggleOpen(true))
-      .expect(worktreeRow).toExist()
+    expect(childProps(s, SidebarNoDeps)).toMatchObject({
+      activePath: "/Users/me/ryhrm-gz-ade/ade/k3j9x2",
+      projects: [
+        {
+          cwd: "/Users/me/ade",
+          collapsed: false,
+          approvalCount: 1,
+          worktrees: [
+            { path: "/Users/me/ade", label: "main", isRoot: true },
+            { path: "/Users/me/ryhrm-gz-ade/ade/k3j9x2", label: "k3j9x2", runningCount: 1, approvalCount: 1 },
+          ],
+        },
+        { cwd: "/Users/me/other", worktrees: [{ label: "develop" }] },
+      ],
+    })
+
+    s.childEmit(SidebarNoDeps, SidebarEvents.ToggledProject({ cwd: "/Users/me/ade", open: false }))
+    expect(childProps(s, SidebarNoDeps).projects[0]?.collapsed).toBe(true)
+    s.childEmit(SidebarNoDeps, SidebarEvents.ToggledProject({ cwd: "/Users/me/ade", open: true }))
+    expect(childProps(s, SidebarNoDeps).projects[0]?.collapsed).toBe(false)
 
     // '+' creates a worktree; it is selected once the event stream catches up
-    s.click(HtmlLocator.role("button", { name: "New worktree in ade" }))
+    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedCreateWorktree({ projectCwd: "/Users/me/ade" }))
       .expectExact(CreateWorktree)
     expect(s.pending[0]?.command.args).toEqual({ projectCwd: "/Users/me/ade" })
-    s.expect(HtmlLocator.role("button", { name: "New worktree in ade" })).toBeDisabled()
-      .resolve(CreateWorktree, { path: "/Users/me/ryhrm-gz-ade/ade/new1", branch: "new1", seq: 6 })
+    expect(childProps(s, SidebarNoDeps).projects[0]?.creating).toBe(true)
+
+    s.resolve(CreateWorktree, { path: "/Users/me/ryhrm-gz-ade/ade/new1", branch: "new1", seq: 6 })
       .expect(HtmlLocator.role("heading", { name: "Loading…" })).toExist()
       .loaded(
         "workspace",
@@ -358,15 +556,17 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
           ]),
         }),
       )
-      .expect(HtmlLocator.role("button", { name: /^new1/ })).toHaveAttribute("aria-current", "true")
-      .expect(HtmlLocator.role("tab", { name: "New thread" })).toHaveAttribute("aria-selected", "true")
       // The worktree shown before keeps its composer bound, so its draft survives
       .expectBound({
         newThreads: ["auto:/Users/me/ryhrm-gz-ade/ade/k3j9x2", "auto:/Users/me/ryhrm-gz-ade/ade/new1"],
       })
-      .expect(HtmlLocator.role("button", { name: "New worktree in ade" })).toBeDisabled(false)
+    expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/ryhrm-gz-ade/ade/new1")
+    expect(childProps(s, SidebarNoDeps).projects[0]?.creating).toBe(false)
+    expect(childProps(s, WorktreeViewNoDeps, "worktree:/Users/me/ryhrm-gz-ade/ade/new1")).toMatchObject({
+      activeKey: "auto:/Users/me/ryhrm-gz-ade/ade/new1",
+    })
 
-    s.click(HtmlLocator.role("button", { name: "Remove project ade" }))
+    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveProject({ cwd: "/Users/me/ade" }))
       .expectExact(RemoveProject)
     expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/ade" })
     s.resolve(RemoveProject, { cwd: "/Users/me/ade" })
@@ -382,10 +582,76 @@ test("App shows a worktree creation failure in the sidebar", () => {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .click(HtmlLocator.role("button", { name: "New worktree in ade" }))
+      .childEmit(SidebarNoDeps, SidebarEvents.ClickedCreateWorktree({ projectCwd: "/Users/me/ade" }))
       .fail(CreateWorktree, new CommandError({ message: "Could not create worktree: fatal: invalid reference: HEAD" }))
-      .expect(HtmlLocator.role("alert")).toHaveText(/invalid reference/)
-      .expect(HtmlLocator.role("button", { name: /^main/ })).toHaveAttribute("aria-current", "true")
+    expect(childProps(s, SidebarNoDeps).error).toMatch(/invalid reference/)
+    expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/ade")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and slot content", () => {
+  const props: Component.Props<typeof WorktreeViewNoDeps> = {
+    entryPath: "/Users/me/ade",
+    entryLabel: "main",
+    activeKey: "t-old",
+    tabs: [
+      { key: "t-old", title: "Earlier task", provider: "Claude", running: false, approvals: 0 },
+      { key: "t-recent", title: "Latest task", provider: "Antigravity", running: true, approvals: 1 },
+    ],
+    connected: true,
+    diffActive: false,
+    terminalOpen: false,
+    historyOpen: false,
+    historyItems: [
+      { threadId: "t-recent", provider: "antigravity", title: "Latest task", removedBranch: null, approvalCount: 0, status: "idle" },
+      { threadId: "t-kept", provider: "claude", title: "Kept task", removedBranch: "old", approvalCount: 0, status: "idle" },
+    ],
+  }
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(WorktreeViewNoDeps, props, {
+      slots: (h) => ({ content: h.div.attr("data-testid", "slot-panel").children("Active panel") }),
+    })
+    const historyBtn = HtmlLocator.role("button", { name: "Thread history" })
+    const toggleTermBtn = HtmlLocator.role("button", { name: "Toggle terminal" })
+    const externalTermBtn = HtmlLocator.role("button", { name: "Open in terminal" })
+    const menuItems = HtmlLocator.role("menuitem")
+
+    s.expect(HtmlLocator.role("tab", { name: /Earlier task/ })).toHaveAttribute("aria-selected", "true")
+      .expect(HtmlLocator.role("tab", { name: /Latest task/ })).toHaveAttribute("aria-selected", "false")
+      .expect(Locator.testId("slot-panel")).toHaveText("Active panel")
+      .expect(toggleTermBtn).toHaveAttribute("aria-expanded", "false")
+      .expect(externalTermBtn).toHaveText("Terminal ↗")
+      .expect(menuItems).toBeAbsent()
+      .childEmit(Menu, "history:/Users/me/ade", openMenu)
+      .emitted(WorktreeViewEvents.RequestedHistoryMenu({ open: true }))
+      .props({ ...props, historyOpen: true })
+      .expect(historyBtn).toHaveAttribute("aria-expanded", "true")
+      .expect(HtmlLocator.role("menuitem", { name: /Kept task/ })).toHaveText(/deleted worktree old/)
+
+    expect(s.all(menuItems).map((item) => Locator.textOf(item))).toEqual([
+      expect.stringContaining("Latest task"),
+      expect.stringContaining("Kept task"),
+    ])
+
+    s.childEmit(Menu, "history:/Users/me/ade", pickItem("t-kept"))
+      .emitted(WorktreeViewEvents.OpenedHistoryThread({ threadId: "t-kept" }))
+      .click(HtmlLocator.role("button", { name: "New tab" }))
+      .emitted(WorktreeViewEvents.ClickedNewTab())
+      .click(HtmlLocator.role("button", { name: "Close tab Earlier task" }))
+      .emitted(WorktreeViewEvents.ClosedTab({ key: "t-old" }))
+      .click(HtmlLocator.role("button", { name: "Git changes" }))
+      .emitted(WorktreeViewEvents.ClickedOpenDiff())
+      .click(toggleTermBtn)
+      .emitted(WorktreeViewEvents.ToggledTerminal())
+      .click(HtmlLocator.role("button", { name: "Open in editor" }))
+      .emitted(WorktreeViewEvents.ClickedOpenInEditor({ path: "/Users/me/ade" }))
+      .click(externalTermBtn)
+      .emitted(WorktreeViewEvents.ClickedOpenInTerminal({ path: "/Users/me/ade" }))
+      .click(HtmlLocator.role("button", { name: "Copy worktree path" }))
+      .emitted(WorktreeViewEvents.ClickedCopyWorktreePath({ path: "/Users/me/ade" }))
+      .props({ ...props, terminalOpen: true, diffActive: true })
+      .expect(toggleTermBtn).toHaveAttribute("aria-expanded", "true")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -408,68 +674,85 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
 
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
-    const historyBtn = HtmlLocator.role("button", { name: "Thread history" })
-    const menuItems = HtmlLocator.role("menuitem")
-    const featHistory = "history:/Users/me/wt/feat"
-    const rootHistory = "history:/Users/me/ade"
+    const featView = "worktree:/Users/me/wt/feat"
+    const rootView = "worktree:/Users/me/ade"
 
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .expect(HtmlLocator.role("button", { name: /^feat/ })).toHaveAttribute("aria-current", "true")
-      .expect(HtmlLocator.role("tab", { name: "New thread" })).toHaveAttribute("aria-selected", "true")
-      .childEmit(Menu, featHistory, openMenu)
-      .expect(historyBtn).toHaveAttribute("aria-expanded", "true")
+    expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/wt/feat")
+    expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
+      activeKey: "auto:/Users/me/wt/feat",
+      historyOpen: false,
+      historyItems: [
+        { threadId: "t-recent", title: "Latest task" },
+        { threadId: "t-old", title: "Earlier task" },
+      ],
+    })
 
-    // Only this worktree's threads, newest first
-    expect(s.all(menuItems).map((item) => Locator.textOf(item))).toEqual([
-      expect.stringContaining("Latest task"),
-      expect.stringContaining("Earlier task"),
-    ])
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.RequestedHistoryMenu({ open: true }))
+    expect(childProps(s, WorktreeViewNoDeps, featView).historyOpen).toBe(true)
 
     // Opening a thread replaces the untouched starting composer
-    s.childEmit(Menu, featHistory, pickItem("t-old"))
-      .expect(menuItems).toBeAbsent()
-      .expect(HtmlLocator.role("tab", { name: /Earlier task/ })).toHaveAttribute("aria-selected", "true")
-      .expect(HtmlLocator.role("tab", { name: "New thread" })).toBeAbsent()
-      .childEmit(Menu, featHistory, openMenu)
-      .childEmit(Menu, featHistory, pickItem("t-recent"))
-      .expect(HtmlLocator.role("tab", { name: /Latest task/ })).toHaveAttribute("aria-selected", "true")
-      .expect(HtmlLocator.role("tab", { name: /Earlier task/ })).toHaveAttribute("aria-selected", "false")
-    expect(s.all(HtmlLocator.role("tab"))).toHaveLength(2)
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.OpenedHistoryThread({ threadId: "t-old" }))
+    expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
+      historyOpen: false,
+      activeKey: "t-old",
+      tabs: [{ key: "t-old", title: "Earlier task" }],
+    })
+
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.RequestedHistoryMenu({ open: true }))
+      .childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.OpenedHistoryThread({ threadId: "t-recent" }))
+    expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
+      activeKey: "t-recent",
+      tabs: [{ key: "t-old" }, { key: "t-recent" }],
+    })
 
     // Re-opening an open thread just activates its tab
-    s.childEmit(Menu, featHistory, openMenu)
-      .childEmit(Menu, featHistory, pickItem("t-old"))
-      .expect(HtmlLocator.role("tab", { name: /Earlier task/ })).toHaveAttribute("aria-selected", "true")
-    expect(s.all(HtmlLocator.role("tab"))).toHaveLength(2)
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.RequestedHistoryMenu({ open: true }))
+      .childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.OpenedHistoryThread({ threadId: "t-old" }))
+    expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
+      activeKey: "t-old",
+      tabs: [{ key: "t-old" }, { key: "t-recent" }],
+    })
 
     // A new tab is a composer; when it starts a thread the tab becomes that thread
-    s.click(HtmlLocator.role("button", { name: "New tab" }))
-      .expect(HtmlLocator.role("tab", { name: "New thread" })).toHaveAttribute("aria-selected", "true")
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedNewTab())
       .expectBound({ panels: ["t-old", "t-recent"], newThreads: ["new-1"] })
-      .childEmit(NewThreadPanel, "new-1", NewThreadPanelEvents.Started({ threadId: "t-new" }))
-      .expect(HtmlLocator.role("tab", { name: /Starting…/ })).toHaveAttribute("aria-selected", "true")
-      .expect(HtmlLocator.role("heading", { name: "Starting thread…" })).toExist()
+    expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
+      activeKey: "new-1",
+      tabs: [{ key: "t-old" }, { key: "t-recent" }, { key: "new-1", title: "New thread" }],
+    })
+
+    s.childEmit(NewThreadPanel, "new-1", NewThreadPanelEvents.Started({ threadId: "t-new" }))
+    expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
+      activeKey: "t-new",
+      tabs: [{ key: "t-old" }, { key: "t-recent" }, { key: "t-new", title: "Starting…" }],
+    })
 
     // Closing the active tab moves to its neighbour
-    s.click(HtmlLocator.role("button", { name: "Close tab Starting…" }))
-      .expect(HtmlLocator.role("tab", { name: /Latest task/ })).toHaveAttribute("aria-selected", "true")
-    expect(s.all(HtmlLocator.role("tab"))).toHaveLength(2)
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClosedTab({ key: "t-new" }))
+    expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
+      activeKey: "t-recent",
+      tabs: [{ key: "t-old" }, { key: "t-recent" }],
+    })
 
     // Each worktree keeps its own tabs
-    s.click(HtmlLocator.role("button", { name: /^main/ }))
-      .expect(HtmlLocator.role("tab", { name: "New thread" })).toHaveAttribute("aria-selected", "true")
-    expect(s.all(HtmlLocator.role("tab"))).toHaveLength(1)
-    s.childEmit(Menu, rootHistory, openMenu)
-    expect(s.all(menuItems).map((item) => Locator.textOf(item))).toEqual([expect.stringContaining("Root work")])
-    s.childEmit(Menu, rootHistory, closeMenu)
-      .click(HtmlLocator.role("button", { name: /^feat/ }))
-    expect(s.all(HtmlLocator.role("tab"))).toHaveLength(2)
+    s.childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: "/Users/me/ade" }))
+    expect(childProps(s, WorktreeViewNoDeps, rootView)).toMatchObject({
+      activeKey: "auto:/Users/me/ade",
+      tabs: [{ key: "auto:/Users/me/ade", title: "New thread" }],
+      historyItems: [{ threadId: "t-root", title: "Root work" }],
+    })
+    s.childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: "/Users/me/wt/feat" }))
+    expect(childProps(s, WorktreeViewNoDeps, featView).tabs).toHaveLength(2)
 
     // Closing the last tab leaves a fresh composer
-    s.click(HtmlLocator.role("button", { name: "Close tab Earlier task" }))
-      .click(HtmlLocator.role("button", { name: "Close tab Latest task" }))
-      .expect(HtmlLocator.role("tab", { name: "New thread" })).toHaveAttribute("aria-selected", "true")
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClosedTab({ key: "t-old" }))
+      .childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClosedTab({ key: "t-recent" }))
+    expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
+      activeKey: "new-2",
+      tabs: [{ key: "new-2", title: "New thread" }],
+    })
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -483,17 +766,20 @@ test("App opens settings from the sidebar and closes them", () => {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .click(HtmlLocator.role("button", { name: /Settings/ }))
-      .expect(HtmlLocator.role("button", { name: /Settings/ })).toHaveAttribute("aria-current", "page")
-      .expect(HtmlLocator.role("tablist")).toBeAbsent()
-      .expect(HtmlLocator.role("button", { name: /^main/ })).toHaveAttribute("aria-current", false)
-      .childEmit(SettingsPanel, SettingsPanelEvents.Closed())
-      .expect(HtmlLocator.role("button", { name: /Settings/ })).toHaveAttribute("aria-current", false)
-      .expect(HtmlLocator.role("tab", { name: "New thread" })).toExist()
-      // Picking a worktree also leaves settings
-      .click(HtmlLocator.role("button", { name: /Settings/ }))
-      .click(HtmlLocator.role("button", { name: /^main/ }))
-      .expect(HtmlLocator.role("tab", { name: "New thread" })).toExist()
+      .childEmit(SidebarNoDeps, SidebarEvents.ClickedSettings())
+    expect(childProps(s, SidebarNoDeps)).toMatchObject({ showSettings: true, activePath: null })
+    expect(hasChild(s, WorktreeViewNoDeps)).toBe(false)
+    expect(hasChild(s, SettingsPanel)).toBe(true)
+
+    s.childEmit(SettingsPanel, SettingsPanelEvents.Closed())
+    expect(childProps(s, SidebarNoDeps)).toMatchObject({ showSettings: false, activePath: "/Users/me/ade" })
+    expect(hasChild(s, WorktreeViewNoDeps)).toBe(true)
+
+    // Picking a worktree also leaves settings
+    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedSettings())
+      .childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: "/Users/me/ade" }))
+    expect(childProps(s, SidebarNoDeps).showSettings).toBe(false)
+    expect(hasChild(s, WorktreeViewNoDeps)).toBe(true)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -572,14 +858,12 @@ test("App deletes a worktree after confirmation and falls back to the project fo
 
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
-    const deleteBtn = HtmlLocator.role("button", { name: "Delete worktree feat" })
 
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .expect(HtmlLocator.role("button", { name: /^feat/ })).toHaveAttribute("aria-current", "true")
-      // The project folder itself can't be deleted
-      .expect(HtmlLocator.role("button", { name: /^Delete worktree main/ })).toBeAbsent()
-      .click(deleteBtn)
+    expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/wt/feat")
+
+    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }))
       .expectExact(ConfirmRemoveWorktree)
     expect(s.pending[0]?.command.args).toEqual({
       branch: "feat",
@@ -591,28 +875,32 @@ test("App deletes a worktree after confirmation and falls back to the project fo
     // Cancelling does nothing
     s.resolve(ConfirmRemoveWorktree, false)
       .expectNone()
-      .click(deleteBtn)
+      .childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }))
       .resolve(ConfirmRemoveWorktree, true)
       .expectExact(RemoveWorktree)
     expect(s.pending[0]?.command.args).toEqual({ path: "/Users/me/wt/feat" })
-    s.expect(deleteBtn).toBeDisabled()
-      .expect(Locator.text("deleting…")).toExist()
-      .resolve(RemoveWorktree, { deletedThreadIds: ["t1"], branchDeleted: true, seq: 6 })
-      .expect(HtmlLocator.role("alert")).toBeAbsent()
-      .loaded(
-        "workspace",
-        makeWorkspace({
-          ...workspace,
-          lastSeq: 6,
-          worktrees: new Map([
-            ["/Users/me/wt/feat", { ...makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat"), removed: true }],
-          ]),
-          threads: new Map(),
-        }),
-      )
-      .expect(HtmlLocator.role("button", { name: /^feat/ })).toBeAbsent()
-      .expect(HtmlLocator.role("button", { name: /^main/ })).toHaveAttribute("aria-current", "true")
-      .expect(HtmlLocator.role("tab", { name: "New thread" })).toHaveAttribute("aria-selected", "true")
+    expect(childProps(s, SidebarNoDeps).projects[0]?.worktrees.find((w) => w.path === "/Users/me/wt/feat")?.deleting).toBe(true)
+
+    s.resolve(RemoveWorktree, { deletedThreadIds: ["t1"], branchDeleted: true, seq: 6 })
+    expect(childProps(s, SidebarNoDeps).error).toBeNull()
+    s.loaded(
+      "workspace",
+      makeWorkspace({
+        ...workspace,
+        lastSeq: 6,
+        worktrees: new Map([
+          ["/Users/me/wt/feat", { ...makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat"), removed: true }],
+        ]),
+        threads: new Map(),
+      }),
+    )
+    expect(childProps(s, SidebarNoDeps)).toMatchObject({
+      activePath: "/Users/me/ade",
+      projects: [{ worktrees: [{ path: "/Users/me/ade", label: "main" }] }],
+    })
+    expect(childProps(s, WorktreeViewNoDeps, "worktree:/Users/me/ade")).toMatchObject({
+      activeKey: "auto:/Users/me/ade",
+    })
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -626,7 +914,7 @@ test("App shows a worktree deletion failure and keeps the worktree", () => {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .click(HtmlLocator.role("button", { name: "Delete worktree feat" }))
+      .childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }))
     expect(s.pending[0]?.command.args).toEqual({
       branch: "feat",
       threadCount: 0,
@@ -635,8 +923,8 @@ test("App shows a worktree deletion failure and keeps the worktree", () => {
     })
     s.resolve(ConfirmRemoveWorktree, true)
       .fail(RemoveWorktree, new CommandError({ message: "Could not remove worktree: fatal: not a working tree" }))
-      .expect(HtmlLocator.role("alert")).toHaveText(/not a working tree/)
-      .expect(HtmlLocator.role("button", { name: "Delete worktree feat" })).toBeDisabled(false)
+    expect(childProps(s, SidebarNoDeps).error).toMatch(/not a working tree/)
+    expect(childProps(s, SidebarNoDeps).projects[0]?.worktrees.find((w) => w.path === "/Users/me/wt/feat")?.deleting).toBe(false)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -651,7 +939,7 @@ test("App reports a branch that could not be deleted after removing its worktree
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .click(HtmlLocator.role("button", { name: "Delete worktree feat" }))
+      .childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }))
     expect(s.pending[0]?.command.args).toMatchObject({ deleteBranch: false })
     s.resolve(ConfirmRemoveWorktree, true)
       .resolve(RemoveWorktree, {
@@ -660,7 +948,9 @@ test("App reports a branch that could not be deleted after removing its worktree
         branchError: "error: cannot delete branch 'feat' used by worktree at '/Users/me/ade'",
         seq: 3,
       })
-      .expect(HtmlLocator.role("alert")).toHaveText(/Worktree deleted, but its branch could not be deleted: .*cannot delete branch 'feat'/)
+    expect(childProps(s, SidebarNoDeps).error).toMatch(
+      /Worktree deleted, but its branch could not be deleted: .*cannot delete branch 'feat'/,
+    )
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -696,6 +986,120 @@ test("SettingsPanel configures per-agent permission mode, default model/effort, 
       providerCatalog: sampleProviderCatalog,
     })
 
+    // Change Antigravity permission mode
+    s.childEmit(
+      AgentsSection,
+      AgentsSectionEvents.ChangedAgentPermissionMode({ provider: "antigravity", permissionMode: "auto" }),
+    ).expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({ agents: { antigravity: { permissionMode: "auto" } } })
+    const afterMode: Settings = {
+      ...defaultSettings,
+      agents: {
+        ...defaultSettings.agents,
+        antigravity: { permissionMode: "auto", defaultModel: null, defaultEffort: null, visibleModels: null },
+      },
+    }
+    s.resolve(UpdateSettings, { settings: afterMode, seq: 7 })
+      .props({ settings: afterMode, connected: true, providerCatalog: sampleProviderCatalog })
+    expect(childProps(s, AgentsSection).agents.antigravity.permissionMode).toBe("auto")
+
+    // Configure Claude default model and default effort
+    s.childEmit(
+      AgentsSection,
+      AgentsSectionEvents.ChangedAgentDefaultModel({ provider: "claude", model: "opus" }),
+    ).expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({ agents: { claude: { defaultModel: "opus" } } })
+    const afterDefaultModel: Settings = {
+      ...afterMode,
+      agents: {
+        ...afterMode.agents,
+        claude: { permissionMode: "default", defaultModel: "opus", defaultEffort: null, visibleModels: null },
+      },
+    }
+    s.resolve(UpdateSettings, { settings: afterDefaultModel, seq: 8 })
+      .props({ settings: afterDefaultModel, connected: true, providerCatalog: sampleProviderCatalog })
+    expect(childProps(s, AgentsSection).agents.claude.defaultModel).toBe("opus")
+
+    s.childEmit(
+      AgentsSection,
+      AgentsSectionEvents.ChangedAgentDefaultEffort({ provider: "claude", effort: "high" }),
+    ).expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({ agents: { claude: { defaultEffort: "high" } } })
+    const afterDefaultEffort: Settings = {
+      ...afterDefaultModel,
+      agents: {
+        ...afterDefaultModel.agents,
+        claude: { permissionMode: "default", defaultModel: "opus", defaultEffort: "high", visibleModels: null },
+      },
+    }
+    s.resolve(UpdateSettings, { settings: afterDefaultEffort, seq: 9 })
+      .props({ settings: afterDefaultEffort, connected: true, providerCatalog: sampleProviderCatalog })
+    expect(childProps(s, AgentsSection).agents.claude.defaultEffort).toBe("high")
+
+    // Unchecking the active defaultModel sends both visibleModels and defaultModel: null
+    s.childEmit(
+      AgentsSection,
+      AgentsSectionEvents.ToggledAgentModel({ provider: "claude", modelId: "opus", checked: false }),
+    ).expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({
+      agents: { claude: { visibleModels: ["default", "sonnet", "haiku"], defaultModel: null } },
+    })
+    const afterUncheck: Settings = {
+      ...afterDefaultEffort,
+      agents: {
+        ...afterDefaultEffort.agents,
+        claude: {
+          permissionMode: "default",
+          defaultModel: null,
+          defaultEffort: "high",
+          visibleModels: ["default", "sonnet", "haiku"],
+        },
+      },
+    }
+    s.resolve(UpdateSettings, { settings: afterUncheck, seq: 10 })
+      .props({ settings: afterUncheck, connected: true, providerCatalog: sampleProviderCatalog })
+
+    // Re-checking the last missing model normalizes visibleModels back to null
+    s.childEmit(
+      AgentsSection,
+      AgentsSectionEvents.ToggledAgentModel({ provider: "claude", modelId: "opus", checked: true }),
+    ).expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({
+      agents: { claude: { visibleModels: null } },
+    })
+    s.resolve(UpdateSettings, { settings: afterDefaultEffort, seq: 11 })
+      .props({ settings: afterDefaultEffort, connected: true, providerCatalog: sampleProviderCatalog })
+
+    // Clear resets visibleModels: [] and clears defaultModel if one is active; Select all resets to null
+    s.childEmit(AgentsSection, AgentsSectionEvents.ClickedClearAgentModels({ provider: "claude" }))
+      .expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({
+      agents: { claude: { visibleModels: [], defaultModel: null } },
+    })
+    s.resolve(UpdateSettings, { settings: afterMode, seq: 12 })
+      .childEmit(AgentsSection, AgentsSectionEvents.ClickedSelectAllAgentModels({ provider: "claude" }))
+      .expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({ agents: { claude: { visibleModels: null } } })
+    s.resolve(UpdateSettings, { settings: afterMode, seq: 13 })
+
+    // Refresh models triggers RefreshProviderModels
+    s.childEmit(AgentsSection, AgentsSectionEvents.ClickedRefreshModels())
+      .expectExact(RefreshProviderModels)
+      .resolve(RefreshProviderModels, { providers: sampleProviderCatalog })
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("AgentsSection renders per-agent selects, visible model checkboxes, loading, and error states", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AgentsSection, {
+      agents: defaultSettings.agents,
+      connected: true,
+      saving: false,
+      refreshing: false,
+      providerCatalog: sampleProviderCatalog,
+      modelsLoading: false,
+    })
+
     const claudeRegion = HtmlLocator.role("region", { name: "Claude" })
     const agyRegion = HtmlLocator.role("region", { name: "Antigravity" })
     const agyPermSelect = HtmlLocator.role("combobox", { name: "Permission mode" }).pipe(Locator.inside(agyRegion))
@@ -714,103 +1118,57 @@ test("SettingsPanel configures per-agent permission mode, default model/effort, 
     expect(selectValues(s, "claude:default-effort", "Default effort"))
       .toEqual(["", "low", "medium", "high", "xhigh", "max"])
 
-    // Change Antigravity permission mode
-    s.childEmit(SelectMenu, "antigravity:permission", pick("auto")).expectExact(UpdateSettings)
-    expect(s.pending[0]?.command.args).toEqual({ agents: { antigravity: { permissionMode: "auto" } } })
-    const afterMode: Settings = {
-      ...defaultSettings,
-      agents: {
-        ...defaultSettings.agents,
-        antigravity: { permissionMode: "auto", defaultModel: null, defaultEffort: null, visibleModels: null },
-      },
-    }
-    s.resolve(UpdateSettings, { settings: afterMode, seq: 7 })
-      .props({ settings: afterMode, connected: true, providerCatalog: sampleProviderCatalog })
+    s.childEmit(SelectMenu, "antigravity:permission", pick("auto"))
+      .emitted(AgentsSectionEvents.ChangedAgentPermissionMode({ provider: "antigravity", permissionMode: "auto" }))
+      .props({
+        agents: {
+          ...defaultSettings.agents,
+          antigravity: { permissionMode: "auto", defaultModel: null, defaultEffort: null, visibleModels: null },
+          claude: { permissionMode: "default", defaultModel: "opus", defaultEffort: "high", visibleModels: null },
+        },
+        connected: true,
+        saving: false,
+        refreshing: false,
+        providerCatalog: sampleProviderCatalog,
+        modelsLoading: false,
+      })
       .expect(agyPermSelect).toHaveText(showing("auto — Model classifier"))
-
-    // Configure Claude default model and default effort
-    s.childEmit(SelectMenu, "claude:default-model", pick("opus")).expectExact(UpdateSettings)
-    expect(s.pending[0]?.command.args).toEqual({ agents: { claude: { defaultModel: "opus" } } })
-    const afterDefaultModel: Settings = {
-      ...afterMode,
-      agents: {
-        ...afterMode.agents,
-        claude: { permissionMode: "default", defaultModel: "opus", defaultEffort: null, visibleModels: null },
-      },
-    }
-    s.resolve(UpdateSettings, { settings: afterDefaultModel, seq: 8 })
-      .props({ settings: afterDefaultModel, connected: true, providerCatalog: sampleProviderCatalog })
       .expect(claudeDefaultModel).toHaveText(showing("Opus 5.5"))
-      .childEmit(SelectMenu, "claude:default-effort", pick("high")).expectExact(UpdateSettings)
-    expect(s.pending[0]?.command.args).toEqual({ agents: { claude: { defaultEffort: "high" } } })
-    const afterDefaultEffort: Settings = {
-      ...afterDefaultModel,
-      agents: {
-        ...afterDefaultModel.agents,
-        claude: { permissionMode: "default", defaultModel: "opus", defaultEffort: "high", visibleModels: null },
-      },
-    }
-    s.resolve(UpdateSettings, { settings: afterDefaultEffort, seq: 9 })
-      .props({ settings: afterDefaultEffort, connected: true, providerCatalog: sampleProviderCatalog })
       .expect(claudeDefaultEffort).toHaveText(showing("High"))
 
-    // Unchecking the active defaultModel sends both visibleModels and defaultModel: null
     const opusCheckbox = HtmlLocator.role("checkbox", { name: /^Opus 5\.5/ }).pipe(Locator.inside(claudeRegion))
     s.expect(opusCheckbox).toBeChecked()
       .childEmit(Checkbox, "claude:model:opus", toggled(false))
-      .expectExact(UpdateSettings)
-    expect(s.pending[0]?.command.args).toEqual({
-      agents: { claude: { visibleModels: ["default", "sonnet", "haiku"], defaultModel: null } },
-    })
-    const afterUncheck: Settings = {
-      ...afterDefaultEffort,
-      agents: {
-        ...afterDefaultEffort.agents,
-        claude: {
-          permissionMode: "default",
-          defaultModel: null,
-          defaultEffort: "high",
-          visibleModels: ["default", "sonnet", "haiku"],
+      .emitted(AgentsSectionEvents.ToggledAgentModel({ provider: "claude", modelId: "opus", checked: false }))
+      .props({
+        agents: {
+          ...defaultSettings.agents,
+          claude: { permissionMode: "default", defaultModel: null, defaultEffort: "high", visibleModels: [] },
         },
-      },
-    }
-    s.resolve(UpdateSettings, { settings: afterUncheck, seq: 10 })
-      .props({ settings: afterUncheck, connected: true, providerCatalog: sampleProviderCatalog })
+        connected: true,
+        saving: false,
+        refreshing: false,
+        providerCatalog: sampleProviderCatalog,
+        modelsLoading: false,
+      })
       .expect(opusCheckbox).toBeChecked(false)
-
-    // Re-checking the last missing model normalizes visibleModels back to null
-    s.childEmit(Checkbox, "claude:model:opus", toggled(true)).expectExact(UpdateSettings)
-    expect(s.pending[0]?.command.args).toEqual({
-      agents: { claude: { visibleModels: null } },
-    })
-    s.resolve(UpdateSettings, { settings: afterDefaultEffort, seq: 11 })
-      .props({ settings: afterDefaultEffort, connected: true, providerCatalog: sampleProviderCatalog })
-
-    // Clear resets visibleModels: [] and clears defaultModel if one is active; Select all resets to null
-    const clearClaude = nth(HtmlLocator.role("button", { name: "Clear" }), 0)
-    const selectAllClaude = nth(HtmlLocator.role("button", { name: "Select all" }), 0)
-    s.click(clearClaude).expectExact(UpdateSettings)
-    expect(s.pending[0]?.command.args).toEqual({
-      agents: { claude: { visibleModels: [], defaultModel: null } },
-    })
-    const afterClear: Settings = {
-      ...afterMode,
-      agents: {
-        ...afterMode.agents,
-        claude: { permissionMode: "default", defaultModel: null, defaultEffort: "high", visibleModels: [] },
-      },
-    }
-    s.resolve(UpdateSettings, { settings: afterClear, seq: 12 })
-      .props({ settings: afterClear, connected: true, providerCatalog: sampleProviderCatalog })
       .expect(Locator.text("No models selected — the prompt input will fall back to the agent default.")).toExist()
-      .click(selectAllClaude).expectExact(UpdateSettings)
-    expect(s.pending[0]?.command.args).toEqual({ agents: { claude: { visibleModels: null } } })
-    s.resolve(UpdateSettings, { settings: afterMode, seq: 13 })
+      .click(nth(HtmlLocator.role("button", { name: "Select all" }), 0))
+      .emitted(AgentsSectionEvents.ClickedSelectAllAgentModels({ provider: "claude" }))
+      .click(HtmlLocator.role("button", { name: "Refresh models" }))
+      .emitted(AgentsSectionEvents.ClickedRefreshModels())
 
-    // Refresh models triggers RefreshProviderModels
-    s.click(HtmlLocator.role("button", { name: "Refresh models" }))
-      .expectExact(RefreshProviderModels)
-      .resolve(RefreshProviderModels, { providers: sampleProviderCatalog })
+    s.props({
+      agents: defaultSettings.agents,
+      connected: true,
+      saving: false,
+      refreshing: false,
+      modelsLoading: true,
+      modelsError: "Failed to fetch models",
+    })
+      .expect(HtmlLocator.role("alert")).toHaveText("Failed to fetch models")
+      .expect(HtmlLocator.role("button", { name: "Refresh models" })).toBeDisabled()
+      .expect(nth(Locator.text("Loading available models…"), 0)).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -822,9 +1180,10 @@ test("SettingsPanel shows loading and error states for provider models", () => {
       modelsLoading: true,
       modelsError: "Failed to fetch models",
     })
-    s.expect(HtmlLocator.role("alert")).toHaveText("Failed to fetch models")
-      .expect(HtmlLocator.role("button", { name: "Refresh models" })).toBeDisabled()
-      .expect(nth(Locator.text("Loading available models…"), 0)).toExist()
+    expect(childProps(s, AgentsSection)).toMatchObject({
+      modelsLoading: true,
+      modelsError: "Failed to fetch models",
+    })
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -842,14 +1201,18 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
 
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
+    const rootView = "worktree:/Users/me/ade"
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .expect(HtmlLocator.role("button", { name: /^old/ })).toBeAbsent()
-      .expect(HtmlLocator.role("button", { name: /^main/ })).toHaveAttribute("aria-current", "true")
-      .childEmit(Menu, "history:/Users/me/ade", openMenu)
-      .expect(HtmlLocator.role("menuitem", { name: /Kept task/ })).toHaveText(/deleted worktree old/)
-      .childEmit(Menu, "history:/Users/me/ade", pickItem("t-kept"))
-      .expect(HtmlLocator.role("tab", { name: /Kept task/ })).toHaveAttribute("aria-selected", "true")
+    expect(childProps(s, SidebarNoDeps)).toMatchObject({
+      activePath: "/Users/me/ade",
+      projects: [{ worktrees: [{ path: "/Users/me/ade", label: "main" }] }],
+    })
+    expect(childProps(s, WorktreeViewNoDeps, rootView).historyItems).toMatchObject([
+      { threadId: "t-kept", title: "Kept task", removedBranch: "old" },
+    ])
+
+    s.childEmit(WorktreeViewNoDeps, rootView, WorktreeViewEvents.OpenedHistoryThread({ threadId: "t-kept" }))
       .expectBound({
         panels: [
           {
@@ -865,6 +1228,114 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
           },
         ],
       })
+    expect(childProps(s, WorktreeViewNoDeps, rootView)).toMatchObject({
+      activeKey: "t-kept",
+      tabs: [{ key: "t-kept", title: "Kept task" }],
+    })
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("NewThreadConfigRow renders provider, model, effort selects and loading/default states", () => {
+  const agentsSettings: Settings["agents"] = {
+    claude: {
+      permissionMode: "acceptEdits",
+      defaultModel: "opus",
+      defaultEffort: "xhigh",
+      visibleModels: ["opus", "sonnet", "haiku"],
+    },
+    antigravity: {
+      permissionMode: "auto",
+      defaultModel: null,
+      defaultEffort: null,
+      visibleModels: ["gemini-4-neon", "gemini-4-carbon", "gemini-pro-orchestrator-neon"],
+    },
+  }
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(NewThreadConfigRow, {
+      provider: "claude",
+      model: "",
+      effort: "",
+      starting: false,
+      agentsSettings,
+      providerCatalog: sampleProviderCatalog,
+      modelsLoading: false,
+    })
+
+    const providerSelect = HtmlLocator.role("combobox", { name: "Provider" })
+    const modelSelect = HtmlLocator.role("combobox", { name: "Model" })
+    const effortSelect = HtmlLocator.role("combobox", { name: "Effort" })
+
+    // Permission mode select is removed from NewThreadPanel
+    s.expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeAbsent()
+    expect(selectValues(s, "model", "Model")).toEqual(["opus", "sonnet", "haiku"])
+    s.expect(modelSelect).toHaveText(showing("Opus 5.5"))
+      .expect(effortSelect).toHaveText(showing("Extra High"))
+
+    // Switching to sonnet clamps xhigh -> high; switching to haiku hides effort select
+    s.childEmit(SelectMenu, "model", pick("sonnet"))
+      .emitted(NewThreadConfigRowEvents.ChangedModel({ value: "sonnet" }))
+      .props({
+        provider: "claude",
+        model: "sonnet",
+        effort: "",
+        starting: false,
+        agentsSettings,
+        providerCatalog: sampleProviderCatalog,
+        modelsLoading: false,
+      })
+      .expect(effortSelect).toHaveText(showing("High"))
+      .props({
+        provider: "claude",
+        model: "haiku",
+        effort: "",
+        starting: false,
+        agentsSettings,
+        providerCatalog: sampleProviderCatalog,
+        modelsLoading: false,
+      })
+      .expect(effortSelect).toBeAbsent()
+
+    s.childEmit(SelectMenu, "provider", pick("antigravity"))
+      .emitted(NewThreadConfigRowEvents.ChangedProvider({ provider: "antigravity" }))
+      .props({
+        provider: "antigravity",
+        model: "",
+        effort: "",
+        starting: false,
+        agentsSettings,
+        providerCatalog: sampleProviderCatalog,
+        modelsLoading: false,
+      })
+      .expect(providerSelect).toHaveText(showing("Antigravity"))
+    expect(selectValues(s, "model", "Model")).toEqual([
+      "gemini-4-neon",
+      "gemini-4-carbon",
+      "gemini-pro-orchestrator-neon",
+    ])
+    s.expect(effortSelect).toHaveText(showing("High"))
+
+    // Loading / unavailable catalog fallback
+    s.props({
+      provider: "claude",
+      model: "",
+      effort: "",
+      starting: false,
+      agentsSettings: defaultSettings.agents,
+      modelsLoading: true,
+    })
+      .expect(modelSelect).toBeDisabled()
+      .expect(modelSelect).toHaveText(showing("Loading models…"))
+      .props({
+        provider: "claude",
+        model: "",
+        effort: "",
+        starting: false,
+        agentsSettings: defaultSettings.agents,
+        modelsLoading: false,
+      })
+      .expect(modelSelect).toBeDisabled(false)
+      .expect(modelSelect).toHaveText(showing("Default"))
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -890,41 +1361,20 @@ test("NewThreadPanel switches provider, updates model and effort selects from se
       },
       providerCatalog: sampleProviderCatalog,
     })
-    const providerSelect = HtmlLocator.role("combobox", { name: "Provider" })
-    const modelSelect = HtmlLocator.role("combobox", { name: "Model" })
-    const effortSelect = HtmlLocator.role("combobox", { name: "Effort" })
     const messageBox = HtmlLocator.role("textbox", { name: "Message" })
     const sendBtn = HtmlLocator.role("button", { name: "Send" })
 
-    // Permission mode select is removed from NewThreadPanel
-    s.expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeAbsent()
-      .expect(sendBtn).toBeDisabled()
+    s.expect(sendBtn).toBeDisabled()
+      .childEmit(NewThreadConfigRow, NewThreadConfigRowEvents.ChangedProvider({ provider: "antigravity" }))
+      .childEmit(NewThreadConfigRow, NewThreadConfigRowEvents.ChangedEffort({ value: "xhigh" }))
+      .childEmit(NewThreadConfigRow, NewThreadConfigRowEvents.ChangedModel({ value: "gemini-4-carbon" }))
+    expect(childProps(s, NewThreadConfigRow)).toMatchObject({
+      provider: "antigravity",
+      model: "gemini-4-carbon",
+      effort: "xhigh",
+    })
 
-    expect(selectValues(s, "model", "Model")).toEqual(["opus", "sonnet", "haiku"])
-    s.expect(modelSelect).toHaveText(showing("Opus 5.5"))
-      .expect(effortSelect).toHaveText(showing("Extra High"))
-
-    // Switching to sonnet clamps xhigh -> high; switching to haiku hides effort select
-    s.childEmit(SelectMenu, "model", pick("sonnet"))
-      .expect(effortSelect).toHaveText(showing("High"))
-      .childEmit(SelectMenu, "model", pick("haiku"))
-      .expect(effortSelect).toBeAbsent()
-
-    s.childEmit(SelectMenu, "provider", pick("antigravity"))
-      .expect(providerSelect).toHaveText(showing("Antigravity"))
-    expect(selectValues(s, "model", "Model")).toEqual([
-      "gemini-4-neon",
-      "gemini-4-carbon",
-      "gemini-pro-orchestrator-neon",
-    ])
-    s.expect(effortSelect).toHaveText(showing("High"))
-
-    s.childEmit(SelectMenu, "effort", pick("xhigh"))
-      .expect(effortSelect).toHaveText(showing("Extra High"))
-      .childEmit(SelectMenu, "model", pick("gemini-4-carbon"))
-      .expect(modelSelect).toHaveText(showing("Gemini 4 Carbon"))
-      .expect(effortSelect).toHaveText(showing("High"))
-      .type(messageBox, "Inspect repo")
+    s.type(messageBox, "Inspect repo")
       .expect(sendBtn).toBeDisabled(false)
       .keydown(messageBox, "Enter")
     expect(s.defaultPrevented).toBe(true)
@@ -950,12 +1400,9 @@ test("NewThreadPanel shows loading/default option when catalog is unavailable", 
       connected: true,
       modelsLoading: true,
     })
-    const modelSelect = HtmlLocator.role("combobox", { name: "Model" })
-    s.expect(modelSelect).toBeDisabled()
-      .expect(modelSelect).toHaveText(showing("Loading models…"))
-      .props({ cwd: "/workspace", title: "workspace · main", connected: true, modelsLoading: false })
-      .expect(modelSelect).toBeDisabled(false)
-      .expect(modelSelect).toHaveText(showing("Default"))
+    expect(childProps(s, NewThreadConfigRow).modelsLoading).toBe(true)
+    s.props({ cwd: "/workspace", title: "workspace · main", connected: true, modelsLoading: false })
+    expect(childProps(s, NewThreadConfigRow).modelsLoading).toBe(false)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -983,10 +1430,14 @@ test("NewThreadPanel ignores Shift+Enter and preserves draft on StartThread fail
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("ThreadPanel sends on Enter, ignores Shift+Enter, and clears draft on success", () => {
+test("ThreadComposer sends on Enter, ignores Shift+Enter, emits Failed/ClearedError, and clears draft on success", () => {
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, {
-      thread: makeThread(),
+    const s = yield* HtmlScene.make(ThreadComposerNoDeps, {
+      threadId: "t1",
+      provider: "claude",
+      status: "idle",
+      model: "default",
+      effort: "high",
       connected: true,
     })
     const messageBox = HtmlLocator.role("textbox", { name: "Message" })
@@ -1000,16 +1451,26 @@ test("ThreadPanel sends on Enter, ignores Shift+Enter, and clears draft on succe
       .expectNone()
       .keydown(messageBox, "Enter")
       .expectExact(SendTurn)
+      .emitted(ThreadComposerEvents.ClearedError())
     expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", text: "Inspect src/index.ts" })
     s.resolve(SendTurn, { turnId: "turn-1" })
       .expect(messageBox).toHaveValue("")
+
+    s.type(messageBox, "Keep on failure")
+      .keydown(messageBox, "Enter")
+      .expectExact(SendTurn)
+      .emitted(ThreadComposerEvents.ClearedError())
+      .fail(SendTurn, new CommandError({ message: "send failed" }))
+      .emitted(ThreadComposerEvents.Failed({ message: "send failed" }))
+      .expect(messageBox).toHaveValue("Keep on failure")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("ThreadPanel supports interrupt and approval allow/deny with reason, with no session controls", () => {
-  const runningThread = makeThread({
+test("ThreadPanel binds composer and approvals, routes failed/cleared error events, and renders ThreadTimeline", () => {
+  const thread = makeThread({
     status: "running",
     activeTurnId: "turn-1",
+    items: [userMessage("Inspect workspace")],
     pendingApprovals: [
       {
         requestId: "req-1",
@@ -1030,37 +1491,54 @@ test("ThreadPanel supports interrupt and approval allow/deny with reason, with n
 
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(ThreadPanelNoDeps, {
-      thread: runningThread,
+      thread,
       connected: true,
     })
 
-    const denyInput = HtmlLocator.label("Deny reason for Bash")
-    const denyButtons = s.all(HtmlLocator.role("button", { name: "Deny" }))
-    const allowButtons = s.all(HtmlLocator.role("button", { name: "Allow" }))
-    expect(denyButtons).toHaveLength(2)
-    expect(allowButtons).toHaveLength(2)
+    s.expectBound({
+      composer: { key: "composer" },
+      approvals: ["req-1", "req-2"],
+    })
+    expect(childProps(s, ThreadTimeline)).toEqual({
+      items: thread.items,
+      provider: thread.provider,
+      cwd: thread.cwd,
+      pendingApprovalsCount: 2,
+    })
+    expect(childProps(s, ThreadComposerNoDeps, "composer")).toEqual({
+      threadId: "t1",
+      provider: "claude",
+      status: "running",
+      model: thread.model,
+      effort: thread.effort,
+      connected: true,
+    })
 
-    s.type(denyInput, "Too risky")
-      .click(nth(HtmlLocator.role("button", { name: "Deny" }), 0))
-      .expectExact(RespondToApproval)
-    expect(s.pending[0]?.command.args).toEqual({
+    s.childEmit(ThreadComposerNoDeps, "composer", ThreadComposerEvents.Failed({ message: "Turn failed" }))
+      .expect(HtmlLocator.role("alert")).toHaveText(/Turn failed/)
+      .childEmit(ThreadComposerNoDeps, "composer", ThreadComposerEvents.ClearedError())
+      .expect(HtmlLocator.role("alert")).toBeAbsent()
+
+    s.childEmit(ApprovalCardNoDeps, "req-1", ApprovalCardEvents.Failed({ message: "Approval failed" }))
+      .expect(HtmlLocator.role("alert")).toHaveText(/Approval failed/)
+      .click(HtmlLocator.role("button", { name: "Dismiss error" }))
+      .expect(HtmlLocator.role("alert")).toBeAbsent()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ThreadComposer supports interrupt with no session controls", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ThreadComposerNoDeps, {
       threadId: "t1",
-      requestId: "req-1",
-      decision: "deny",
-      message: "Too risky",
+      provider: "claude",
+      status: "running",
+      model: "default",
+      effort: "high",
+      connected: true,
     })
-    s.resolve(RespondToApproval, { requestId: "req-1" })
-      .click(nth(HtmlLocator.role("button", { name: "Allow" }), 1))
-      .expectExact(RespondToApproval)
-    expect(s.pending[0]?.command.args).toEqual({
-      threadId: "t1",
-      requestId: "req-2",
-      decision: "allow",
-      message: null,
-    })
-    s.resolve(RespondToApproval, { requestId: "req-2" })
-      .click(HtmlLocator.role("button", { name: "Interrupt" }))
+    s.click(HtmlLocator.role("button", { name: "Interrupt" }))
       .expectExact(InterruptThread)
+      .emitted(ThreadComposerEvents.ClearedError())
     expect(s.pending[0]?.command.args).toEqual({ threadId: "t1" })
     s.resolve(InterruptThread, { threadId: "t1" })
       .expect(HtmlLocator.role("button", { name: "Stop Thread" })).toBeAbsent()
@@ -1068,56 +1546,186 @@ test("ThreadPanel supports interrupt and approval allow/deny with reason, with n
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("ThreadPanel renders Markdown, thinking cards, subagent badges, and switches model via composer select", () => {
-  const thread = makeThread({
-    model: "claude-opus-5-5",
-    items: [
-      {
-        _tag: "Thinking",
-        id: "seq-2",
-        turnId: "turn-1",
-        text: "Inspecting workspace first",
-        streaming: false,
-        parentToolUseId: null,
-        at: "2026-12-13T10:00:02.000Z",
-      },
-      {
-        _tag: "AssistantMessage",
-        id: "seq-3",
-        turnId: "turn-1",
-        text: "# Summary\n\n- Check [docs](https://example.com)\n\n```ts\nconst x = 1\n```\n\n<div>raw</div>",
-        streaming: false,
-        parentToolUseId: null,
-        at: "2026-12-13T10:00:03.000Z",
-      },
-      {
-        _tag: "AssistantMessage",
-        id: "seq-4",
-        turnId: "turn-1",
-        text: "Subagent **result**",
-        streaming: false,
-        parentToolUseId: "tu-agent",
-        at: "2026-12-13T10:00:04.000Z",
-      },
-      {
-        _tag: "ToolCall",
-        id: "seq-5",
-        turnId: "turn-1",
-        toolUseId: "tu-sub-1",
-        name: "Read",
-        inputJson: "{}",
-        status: "completed",
-        output: "ok",
-        parentToolUseId: "tu-agent",
-        at: "2026-12-13T10:00:05.000Z",
-      },
-    ],
-  })
+test("ApprovalCard supports allow/deny with reason and emits Failed/ClearedError", () => {
+  const bashApproval = {
+    requestId: "req-1",
+    toolName: "Bash",
+    inputJson: '{\n  "command": "rm -rf tmp"\n}',
+    reason: "Needs shell permission",
+    at: "2026-12-13T10:00:02.000Z",
+  }
+  const writeApproval = {
+    requestId: "req-2",
+    toolName: "Write",
+    inputJson: '{\n  "path": "a.txt"\n}',
+    reason: null,
+    at: "2026-12-13T10:00:03.000Z",
+  }
 
   Effect.gen(function*() {
+    const denyScene = yield* HtmlScene.make(ApprovalCardNoDeps, {
+      threadId: "t1",
+      cwd: "/repo",
+      approval: bashApproval,
+      connected: true,
+    })
+    const denyInput = HtmlLocator.label("Deny reason for Bash")
+    denyScene.type(denyInput, "Too risky")
+      .click(HtmlLocator.role("button", { name: "Deny" }))
+      .expectExact(RespondToApproval)
+      .emitted(ApprovalCardEvents.ClearedError())
+    expect(denyScene.pending[0]?.command.args).toEqual({
+      threadId: "t1",
+      requestId: "req-1",
+      decision: "deny",
+      message: "Too risky",
+    })
+    denyScene.resolve(RespondToApproval, { requestId: "req-1" })
+
+    const allowScene = yield* HtmlScene.make(ApprovalCardNoDeps, {
+      threadId: "t1",
+      cwd: "/repo",
+      approval: writeApproval,
+      connected: true,
+    })
+    allowScene.click(HtmlLocator.role("button", { name: "Allow" }))
+      .expectExact(RespondToApproval)
+      .emitted(ApprovalCardEvents.ClearedError())
+    expect(allowScene.pending[0]?.command.args).toEqual({
+      threadId: "t1",
+      requestId: "req-2",
+      decision: "allow",
+      message: null,
+    })
+    allowScene.fail(RespondToApproval, new CommandError({ message: "deny error" }))
+      .emitted(ApprovalCardEvents.Failed({ message: "deny error" }))
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ThreadTimeline shows empty state and scrolls to bottom when items or pending approvals increase", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ThreadTimeline, {
+      items: [],
+      provider: "claude",
+      cwd: "/repo",
+      pendingApprovalsCount: 0,
+    })
+    s.expect(Locator.text("Send a message below to start working")).toExist()
+      .expectNone()
+
+    const first = userMessage("First prompt")
+    s.props({
+      items: [first],
+      provider: "claude",
+      cwd: "/repo",
+      pendingApprovalsCount: 0,
+    })
+      .expectExact(HtmlCommand.ScrollIntoView)
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
+    expect(hasChild(s, TimelineItemView, first.id)).toBe(true)
+
+    s.props({
+      items: [first],
+      provider: "claude",
+      cwd: "/repo",
+      pendingApprovalsCount: 1,
+    })
+      .expectExact(HtmlCommand.ScrollIntoView)
+      .resolve(HtmlCommand.ScrollIntoView, { found: true })
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("TimelineItemView renders Markdown, thinking cards, and subagent badges", () => {
+  const items = [
+    {
+      _tag: "Thinking",
+      id: "seq-2",
+      turnId: "turn-1",
+      text: "Inspecting workspace first",
+      streaming: false,
+      parentToolUseId: null,
+      at: "2026-12-13T10:00:02.000Z",
+    },
+    {
+      _tag: "AssistantMessage",
+      id: "seq-3",
+      turnId: "turn-1",
+      text: "# Summary\n\n- Check [docs](https://example.com)\n\n```ts\nconst x = 1\n```\n\n<div>raw</div>",
+      streaming: false,
+      parentToolUseId: null,
+      at: "2026-12-13T10:00:03.000Z",
+    },
+    {
+      _tag: "AssistantMessage",
+      id: "seq-4",
+      turnId: "turn-1",
+      text: "Subagent **result**",
+      streaming: false,
+      parentToolUseId: "tu-agent",
+      at: "2026-12-13T10:00:04.000Z",
+    },
+    {
+      _tag: "ToolCall",
+      id: "seq-5",
+      turnId: "turn-1",
+      toolUseId: "tu-sub-1",
+      name: "Read",
+      inputJson: "{}",
+      status: "completed",
+      output: "ok",
+      parentToolUseId: "tu-agent",
+      at: "2026-12-13T10:00:05.000Z",
+    },
+  ] as const
+
+  Effect.gen(function*() {
+    const thinkingScene = yield* HtmlScene.make(TimelineItemView, {
+      item: items[0],
+      provider: "claude",
+      cwd: "/repo",
+    })
+    thinkingScene.expect(Locator.text("Thinking")).toExist()
+      .expect(Locator.text("Inspecting workspace first")).toExist()
+
+    const assistantScene = yield* HtmlScene.make(TimelineItemView, {
+      item: items[1],
+      provider: "claude",
+      cwd: "/repo",
+    })
+    assistantScene.expect(HtmlLocator.role("heading", { name: "Summary" })).toExist()
+      .expect(HtmlLocator.role("heading", { name: "Summary" })).toHaveAttribute("class", /\S/)
+      .expect(Locator.testId("md-code-header")).toHaveText("ts")
+      .expect(HtmlLocator.role("link", { name: "docs" })).toHaveAttributes({
+        href: "https://example.com",
+        target: "_blank",
+        rel: "noopener noreferrer",
+      })
+
+    const subagentMsgScene = yield* HtmlScene.make(TimelineItemView, {
+      item: items[2],
+      provider: "claude",
+      cwd: "/repo",
+    })
+    subagentMsgScene.expect(Locator.text("Subagent")).toExist()
+
+    const subagentToolScene = yield* HtmlScene.make(TimelineItemView, {
+      item: items[3],
+      provider: "claude",
+      cwd: "/repo",
+    })
+    subagentToolScene.expect(Locator.testId("badge-subagent")).toHaveText("subagent")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ThreadComposer switches model via composer select without Permission mode", () => {
+  Effect.gen(function*() {
     const claudeCatalog = sampleProviderCatalog.find((p) => p.provider === "claude")!
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, {
-      thread,
+    const s = yield* HtmlScene.make(ThreadComposerNoDeps, {
+      threadId: "t1",
+      provider: "claude",
+      status: "idle",
+      model: "claude-opus-5-5",
+      effort: "high",
       connected: true,
       agentSettings: defaultSettings.agents.claude,
       providerCatalog: claudeCatalog,
@@ -1129,31 +1737,23 @@ test("ThreadPanel renders Markdown, thinking cards, subagent badges, and switche
     expect(selectedValue(s, "model", "Model")).toBe("opus")
     expect(selectValues(s, "model", "Model")).toEqual(["default", "opus", "sonnet", "haiku"])
 
-    s.expect(Locator.text("Thinking")).toExist()
-      .expect(Locator.text("Inspecting workspace first")).toExist()
-      .expect(HtmlLocator.role("heading", { name: "Summary" })).toExist()
-      .expect(HtmlLocator.role("heading", { name: "Summary" })).toHaveAttribute("class", /\S/)
-      .expect(Locator.testId("md-code-header")).toHaveText("ts")
-      .expect(HtmlLocator.role("link", { name: "docs" })).toHaveAttributes({
-        href: "https://example.com",
-        target: "_blank",
-        rel: "noopener noreferrer",
-      })
-      .expect(Locator.text("Subagent")).toExist()
-      .expect(Locator.testId("badge-subagent")).toHaveText("subagent")
-      .childEmit(SelectMenu, "model", pick("sonnet"))
+    s.childEmit(SelectMenu, "model", pick("sonnet"))
       .expectExact(SetModel)
+      .emitted(ThreadComposerEvents.ClearedError())
     expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", model: "sonnet" })
     s.resolve(SetModel, { model: "sonnet" })
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("ThreadPanel keeps hidden current model selectable and disables model/effort selects while running", () => {
+test("ThreadComposer keeps hidden current model selectable and disables model/effort selects while running", () => {
   const claudeCatalog = sampleProviderCatalog.find((p) => p.provider === "claude")!
   Effect.gen(function*() {
-    const idleThread = makeThread({ model: "claude-opus-5-5", effort: "high" })
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, {
-      thread: idleThread,
+    const s = yield* HtmlScene.make(ThreadComposerNoDeps, {
+      threadId: "t1",
+      provider: "claude",
+      status: "idle",
+      model: "claude-opus-5-5",
+      effort: "high",
       connected: true,
       agentSettings: { permissionMode: "default", defaultModel: null, defaultEffort: null, visibleModels: ["sonnet"] },
       providerCatalog: claudeCatalog,
@@ -1167,10 +1767,15 @@ test("ThreadPanel keeps hidden current model selectable and disables model/effor
       .expect(effortSelect).toBeDisabled(false)
       .childEmit(SelectMenu, "effort", pick("xhigh"))
       .expectExact(SetEffort)
+      .emitted(ThreadComposerEvents.ClearedError())
     expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", effort: "xhigh" })
     s.resolve(SetEffort, { effort: "xhigh" })
       .props({
-        thread: { ...idleThread, status: "running", activeTurnId: "turn-1" },
+        threadId: "t1",
+        provider: "claude",
+        status: "running",
+        model: "claude-opus-5-5",
+        effort: "xhigh",
         connected: true,
         agentSettings: { permissionMode: "default", defaultModel: null, defaultEffort: null, visibleModels: ["sonnet"] },
         providerCatalog: claudeCatalog,
@@ -1180,11 +1785,10 @@ test("ThreadPanel keeps hidden current model selectable and disables model/effor
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("ThreadPanel safely renders incomplete Markdown code fences during streaming", () => {
-  const thread = makeThread({
-    status: "running",
-    items: [
-      {
+test("TimelineItemView safely renders incomplete Markdown code fences during streaming", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(TimelineItemView, {
+      item: {
         _tag: "AssistantMessage",
         id: "seq-2",
         turnId: "turn-1",
@@ -1193,11 +1797,9 @@ test("ThreadPanel safely renders incomplete Markdown code fences during streamin
         parentToolUseId: null,
         at: "2026-12-13T10:00:02.000Z",
       },
-    ],
-  })
-
-  Effect.gen(function*() {
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true })
+      provider: "claude",
+      cwd: "/repo",
+    })
     s.expect(Locator.text("const partial = 42")).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
@@ -1347,7 +1949,7 @@ test("App submits NewThreadPanel through AdeClient POST /threads with initialMes
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
 })
 
-test("ThreadPanel renders Antigravity role label, placeholder, model, and effort options", () => {
+test("ThreadComposer, TimelineItemView, and ThreadPanel render Antigravity role label, placeholder, model, and effort options", () => {
   const antigravityCatalog = sampleProviderCatalog.find((p) => p.provider === "antigravity")!
   const thread = makeThread({
     provider: "antigravity",
@@ -1367,40 +1969,55 @@ test("ThreadPanel renders Antigravity role label, placeholder, model, and effort
   })
 
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, {
-      thread,
+    const composerScene = yield* HtmlScene.make(ThreadComposerNoDeps, {
+      threadId: thread.threadId,
+      provider: "antigravity",
+      status: "idle",
+      model: "gemini-4-neon",
+      effort: "high",
       connected: true,
       agentSettings: defaultSettings.agents.antigravity,
       providerCatalog: antigravityCatalog,
     })
     const modelSelect = HtmlLocator.role("combobox", { name: "Model" })
-    const effortSelect = HtmlLocator.role("combobox", { name: "Effort" })
     const messageBox = HtmlLocator.role("textbox", { name: "Message" })
 
-    s.expect(modelSelect).toExist()
-    expect(selectValues(s, "model", "Model")).toEqual([
+    composerScene.expect(modelSelect).toExist()
+    expect(selectValues(composerScene, "model", "Model")).toEqual([
       "gemini-4-neon",
       "gemini-4-carbon",
       "gemini-pro-orchestrator-neon",
       "claude-opus-5-5",
     ])
-    expect(selectValues(s, "effort", "Effort")).toEqual(["low", "medium", "high", "xhigh"])
-    expect(selectedValue(s, "effort", "Effort")).toBe("high")
-
-    s.expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeAbsent()
-      .expect(Locator.testId("thread-provider")).toHaveText("Antigravity")
-      .expect(Locator.testId("msg-role")).toHaveText("Antigravity")
+    expect(selectValues(composerScene, "effort", "Effort")).toEqual(["low", "medium", "high", "xhigh"])
+    expect(selectedValue(composerScene, "effort", "Effort")).toBe("high")
+    composerScene.expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeAbsent()
       .expect(messageBox).toHaveAttribute(
         "placeholder",
         "Ask Antigravity to inspect, edit, or run commands… (Enter to send, Shift+Enter for newline)",
       )
+
+    const panelScene = yield* HtmlScene.make(ThreadPanelNoDeps, {
+      thread,
+      connected: true,
+      agentSettings: defaultSettings.agents.antigravity,
+      providerCatalog: antigravityCatalog,
+    })
+    panelScene.expect(Locator.testId("thread-provider")).toHaveText("Antigravity")
+
+    const itemScene = yield* HtmlScene.make(TimelineItemView, {
+      item: thread.items[0]!,
+      provider: "antigravity",
+      cwd: thread.cwd,
+    })
+    itemScene.expect(Locator.testId("msg-role")).toHaveText("Antigravity")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("ThreadPanel renders Markdown tables, lists, and blockquotes with CSS classes", () => {
-  const thread = makeThread({
-    items: [
-      {
+test("TimelineItemView renders Markdown tables, lists, and blockquotes with CSS classes", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(TimelineItemView, {
+      item: {
         _tag: "AssistantMessage",
         id: "seq-2",
         turnId: "turn-1",
@@ -1418,11 +2035,9 @@ test("ThreadPanel renders Markdown tables, lists, and blockquotes with CSS class
         parentToolUseId: null,
         at: "2026-12-13T10:00:02.000Z",
       },
-    ],
-  })
-
-  Effect.gen(function*() {
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true })
+      provider: "claude",
+      cwd: "/repo",
+    })
     s.expect(HtmlLocator.role("blockquote")).toHaveAttribute("class", /\S/)
       .expect(HtmlLocator.role("list")).toHaveAttribute("class", /\S/)
       .expect(HtmlLocator.role("table")).toHaveAttribute("class", /\S/)
@@ -1432,17 +2047,16 @@ test("ThreadPanel renders Markdown tables, lists, and blockquotes with CSS class
 })
 
 test("ThreadPanel for a thread kept from a deleted worktree is read-only", () => {
+  const archivedThread = makeThread({ items: [userMessage("Old work")] })
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(ThreadPanelNoDeps, {
-      thread: makeThread({ items: [userMessage("Old work")] }),
+      thread: archivedThread,
       connected: true,
       archived: true,
     })
     s.expect(HtmlLocator.role("note")).toHaveText(/worktree was deleted/)
-      .expect(HtmlLocator.role("textbox", { name: "Message" })).toBeAbsent()
-      .expect(HtmlLocator.role("combobox", { name: "Model" })).toBeAbsent()
-      .expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeAbsent()
-      .expect(Locator.text("Old work")).toExist()
+    expect(hasChild(s, ThreadComposerNoDeps, "composer")).toBe(false)
+    expect(childProps(s, ThreadTimeline)?.items).toEqual(archivedThread.items)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -1512,7 +2126,91 @@ test("WorktreeGitBadgeNoDeps renders clean vs dirty change count and upstream ah
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("GitDiffPanelNoDeps shows clean state, grouped files, parsed diffs, binary/truncated banners, filters, refresh, copy, and errors", () => {
+test("DiffFileList renders Staged/Changes groups, aria-current, emits SelectedFile on click, and filters files", () => {
+  const files = [
+    {
+      path: "src/staged.ts",
+      origPath: null,
+      staged: "modified",
+      unstaged: null,
+      stagedAdditions: 2,
+      stagedDeletions: 1,
+      unstagedAdditions: null,
+      unstagedDeletions: null,
+      binary: false,
+    },
+    {
+      path: "docs/notes.md",
+      origPath: null,
+      staged: null,
+      unstaged: "untracked",
+      stagedAdditions: null,
+      stagedDeletions: null,
+      unstagedAdditions: null,
+      unstagedDeletions: null,
+      binary: false,
+    },
+  ] as const
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(DiffFileList, {
+      files,
+      selectedFile: "src/staged.ts",
+      selectedScope: "staged",
+    })
+    s.expect(Locator.text("Staged")).toExist()
+      .expect(Locator.text("Changes")).toExist()
+      .expect(HtmlLocator.role("button", { name: /staged\.ts/ })).toHaveAttribute("aria-current", "true")
+      .click(HtmlLocator.role("button", { name: /notes\.md/ }))
+      .emitted(DiffFileListEvents.SelectedFile({ file: "docs/notes.md", scope: "untracked" }))
+
+    const filterBox = HtmlLocator.role("searchbox", { name: "Filter changed files" })
+    s.type(filterBox, "notes")
+      .expect(HtmlLocator.role("button", { name: /notes\.md/ })).toExist()
+      .expect(HtmlLocator.role("button", { name: /staged\.ts/ })).toBeAbsent()
+      .type(filterBox, "nonexistent")
+      .expect(Locator.text("No matching files")).toExist()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("DiffBodyView renders parsed diff lines with CSS class, binary state, and zero-hunk headers", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(DiffBodyView, {
+      patch: [
+        "diff --git a/src/staged.ts b/src/staged.ts",
+        "--- a/src/staged.ts",
+        "+++ b/src/staged.ts",
+        "@@ -1,2 +1,3 @@",
+        " const keep = true",
+        "-const oldVal = 1",
+        "+const newVal = 2",
+        "+const extra = 3",
+        "",
+      ].join("\n"),
+      binary: false,
+    })
+    s.expect(Locator.testId("diff-lines")).toHaveAttribute("class", /\S/)
+      .expect(Locator.text("const newVal = 2")).toExist()
+      .props({
+        patch: "Binary files a/assets/logo.png and b/assets/logo.png differ\n",
+        binary: true,
+      })
+      .expect(HtmlLocator.role("heading", { name: "Binary file changed" })).toExist()
+      .props({
+        patch: [
+          "diff --git a/script.sh b/script.sh",
+          "old mode 100644",
+          "new mode 100755",
+          "",
+        ].join("\n"),
+        binary: false,
+      })
+      .expect(Locator.text("old mode 100644")).toExist()
+      .expect(Locator.text("new mode 100755")).toExist()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFileList and DiffBodyView, refresh, copy, and errors", () => {
   const wtPath = "/Users/me/wt/feat"
   const clean = makeGitStatus(wtPath, {
     branch: "feat",
@@ -1632,23 +2330,27 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, parsed diffs, binary/
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
     s.resolve(RefreshWorktreeGit, Component.noop)
 
-    // Dirty state: auto-selects first staged file and shows truncated diff with CSS classes
+    // Dirty state: auto-selects first staged file, binds DiffFileList, and passes patch to DiffBodyView
     s.loaded("status", dirty)
       .keepPending("diff")
       .expect(Locator.text("Loading diff…")).toExist()
-      .expect(HtmlLocator.role("button", { name: /staged\.ts/ })).toHaveAttribute("aria-current", "true")
-      .loaded("diff", stagedDiff)
+      .expectBound({ fileList: { key: "file-list" } })
+    expect(childProps(s, DiffFileList, "file-list")).toEqual({
+      files: dirty.files,
+      selectedFile: "src/staged.ts",
+      selectedScope: "staged",
+    })
+    s.loaded("diff", stagedDiff)
       .expect(Locator.text("Diff truncated to 256 KB. Open the file in an editor to inspect the full change.")).toExist()
-      .expect(Locator.testId("diff-lines")).toHaveAttribute("class", /\S/)
-      .expect(Locator.text("const newVal = 2")).toExist()
+    expect(childProps(s, DiffBodyView)).toEqual({ patch: stagedDiff.patch, binary: false })
 
     // Switch to untracked file and test Copy path (success + error)
-    s.click(HtmlLocator.role("button", { name: /notes\.md/ }))
+    s.childEmit(DiffFileList, "file-list", DiffFileListEvents.SelectedFile({ file: "docs/notes.md", scope: "untracked" }))
       .keepPending("diff")
-      .expect(HtmlLocator.role("button", { name: /notes\.md/ })).toHaveAttribute("aria-current", "true")
-      .loaded("diff", notesDiff)
-      .expect(Locator.text("hello world")).toExist()
-      .click(HtmlLocator.role("button", { name: "Copy file path" }))
+    expect(childProps(s, DiffFileList, "file-list")?.selectedFile).toBe("docs/notes.md")
+    s.loaded("diff", notesDiff)
+    expect(childProps(s, DiffBodyView)).toEqual({ patch: notesDiff.patch, binary: false })
+    s.click(HtmlLocator.role("button", { name: "Copy file path" }))
       .expectExact(CopyText)
     expect(s.pending[0]?.command.args).toEqual({ text: "docs/notes.md" })
     s.resolve(CopyText, { text: "docs/notes.md" })
@@ -1661,17 +2363,9 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, parsed diffs, binary/
       .expect(HtmlLocator.role("alert")).toHaveText("Clipboard unavailable")
 
     // Switch to binary file
-    s.click(HtmlLocator.role("button", { name: /logo\.png/ }))
+    s.childEmit(DiffFileList, "file-list", DiffFileListEvents.SelectedFile({ file: "assets/logo.png", scope: "unstaged" }))
       .loaded("diff", binDiff)
-      .expect(HtmlLocator.role("heading", { name: "Binary file changed" })).toExist()
-
-    // Filter changed files
-    const filterBox = HtmlLocator.role("searchbox", { name: "Filter changed files" })
-    s.type(filterBox, "notes")
-      .expect(HtmlLocator.role("button", { name: /notes\.md/ })).toExist()
-      .expect(HtmlLocator.role("button", { name: /staged\.ts/ })).toBeAbsent()
-      .type(filterBox, "nonexistent")
-      .expect(Locator.text("No matching files")).toExist()
+    expect(childProps(s, DiffBodyView)).toEqual({ patch: binDiff.patch, binary: true })
 
     // Truncated file list banner shows true total count
     s.loaded(
@@ -1693,6 +2387,7 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, parsed diffs, binary/
 test("App opens, refocuses, and closes the Diff tab and triggers external editor, terminal, and copy path actions", () => {
   const repoPath = "/Users/me/ade"
   const wtPath = "/Users/me/wt/feat"
+  const featView = `worktree:${wtPath}`
   const workspace = makeWorkspace({
     lastSeq: 2,
     projects: new Map([[repoPath, makeProject(repoPath, { addedSeq: 1 })]]),
@@ -1704,44 +2399,41 @@ test("App opens, refocuses, and closes the Diff tab and triggers external editor
 
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
-    const changesBtn = HtmlLocator.role("button", { name: "Git changes" })
-    const editorBtn = HtmlLocator.role("button", { name: "Open in editor" })
-    const terminalBtn = HtmlLocator.role("button", { name: "Open in terminal" })
-    const copyBtn = HtmlLocator.role("button", { name: "Copy worktree path" })
 
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .expect(HtmlLocator.role("button", { name: /^feat/ })).toHaveAttribute("aria-current", "true")
       .expectBound({ newThreads: [`auto:${wtPath}`] })
-      .click(changesBtn)
-      .expect(HtmlLocator.role("tab", { name: /Changes/ })).toHaveAttribute("aria-selected", "true")
+    expect(childProps(s, SidebarNoDeps)?.activePath).toBe(wtPath)
+
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedOpenDiff())
       .expectBound({ newThreads: [`auto:${wtPath}`], diffs: [wtPath] })
+    expect(childProps(s, WorktreeViewNoDeps, featView)?.activeKey).toBe(DIFF_TAB_KEY)
 
     // Switching to New thread tab and clicking Changes again focuses existing Diff tab without duplicating
-    s.childEmit(Tabs, `tabs:${wtPath}`, selectTab(`auto:${wtPath}`))
-      .expect(HtmlLocator.role("tab", { name: /Changes/ })).toHaveAttribute("aria-selected", "false")
-      .click(changesBtn)
-      .expect(HtmlLocator.role("tab", { name: /Changes/ })).toHaveAttribute("aria-selected", "true")
-    expect(s.all(HtmlLocator.role("tab"))).toHaveLength(2)
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.SelectedTab({ key: `auto:${wtPath}` }))
+    expect(childProps(s, WorktreeViewNoDeps, featView)?.activeKey).toBe(`auto:${wtPath}`)
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedOpenDiff())
+    expect(childProps(s, WorktreeViewNoDeps, featView)?.activeKey).toBe(DIFF_TAB_KEY)
+    expect(childProps(s, WorktreeViewNoDeps, featView)?.tabs).toHaveLength(2)
 
     // External actions
-    s.click(editorBtn)
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedOpenInEditor({ path: wtPath }))
       .expectExact(OpenInEditor)
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
     s.resolve(OpenInEditor, { path: wtPath })
 
-    s.click(editorBtn)
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedOpenInEditor({ path: wtPath }))
       .fail(OpenInEditor, new CommandError({ message: "Editor failed to launch" }))
-      .expect(HtmlLocator.role("alert")).toHaveText(/Editor failed to launch/)
-      .click(HtmlLocator.role("button", { name: "Dismiss sidebar error" }))
-      .expect(HtmlLocator.role("alert")).toBeAbsent()
+    expect(childProps(s, SidebarNoDeps)?.error).toMatch(/Editor failed to launch/)
+    s.childEmit(SidebarNoDeps, SidebarEvents.DismissedError())
+    expect(childProps(s, SidebarNoDeps)?.error).toBeNull()
 
-    s.click(terminalBtn)
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedOpenInTerminal({ path: wtPath }))
       .expectExact(OpenInTerminal)
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
     s.resolve(OpenInTerminal, { path: wtPath })
 
-    s.click(copyBtn)
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedCopyWorktreePath({ path: wtPath }))
       .expectExact(CopyText)
     expect(s.pending[0]?.command.args).toEqual({ text: wtPath })
     s.resolve(CopyText, { text: wtPath })
@@ -1750,9 +2442,9 @@ test("App opens, refocuses, and closes the Diff tab and triggers external editor
     s.resolve(ShowToast, Component.noop)
 
     // Closing Diff tab unbinds GitDiffPanel
-    s.click(HtmlLocator.role("button", { name: "Close tab Changes" }))
-      .expect(HtmlLocator.role("tab", { name: /Changes/ })).toBeAbsent()
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClosedTab({ key: DIFF_TAB_KEY }))
       .expectBound({ newThreads: [`auto:${wtPath}`] })
+    expect(childProps(s, WorktreeViewNoDeps, featView)?.tabs).toHaveLength(1)
 
     // Window focus refreshes watched git queries
     s.fireWindow("focus")
@@ -1873,331 +2565,361 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
 })
 
-test("ThreadPanel renders rich Edit diffs and Bash commands in ToolCall cards and PendingApproval cards", () => {
-  const thread = makeThread({
-    cwd: "/Users/me/ade",
-    status: "running",
-    activeTurnId: "turn-1",
-    items: [
-      {
-        _tag: "ToolCall",
-        id: "seq-1",
-        turnId: "turn-1",
-        toolUseId: "tu-edit",
-        name: "Edit",
-        inputJson: JSON.stringify({
-          file_path: "/Users/me/ade/src/app.ts",
-          old_string: "const count = 1",
-          new_string: "const count = 2\nconst ready = true",
-          replace_all: true,
-        }),
-        status: "completed",
-        output: "Updated /Users/me/ade/src/app.ts",
-        parentToolUseId: "tu-agent",
-        at: "2026-12-13T10:00:01.000Z",
-      },
-      {
-        _tag: "ToolCall",
-        id: "seq-2",
-        turnId: "turn-1",
-        toolUseId: "tu-bash",
-        name: "Bash",
-        inputJson: JSON.stringify({
-          command: "bun test",
-          description: "Run desktop tests",
-          dangerouslyDisableSandbox: true,
-        }),
-        status: "error",
-        output: "1 test failed",
-        parentToolUseId: null,
-        at: "2026-12-13T10:00:02.000Z",
-      },
-    ],
-    pendingApprovals: [
-      {
-        requestId: "req-edit",
-        toolName: "Edit",
-        inputJson: JSON.stringify({
-          file_path: "/Users/me/ade/src/config.ts",
-          old_string: "export const debug = false",
-          new_string: "export const debug = true",
-        }),
-        reason: "Modify config",
-        at: "2026-12-13T10:00:03.000Z",
-      },
-      {
-        requestId: "req-bash",
-        toolName: "Bash",
-        inputJson: JSON.stringify({
-          command: "rm -rf dist",
-          description: "Clean build output",
-          dangerouslyDisableSandbox: true,
-        }),
-        reason: null,
-        at: "2026-12-13T10:00:04.000Z",
-      },
-    ],
-  })
+test("TimelineItemView and ApprovalCard render rich Edit diffs and Bash commands", () => {
+  const editItem = {
+    _tag: "ToolCall",
+    id: "seq-1",
+    turnId: "turn-1",
+    toolUseId: "tu-edit",
+    name: "Edit",
+    inputJson: JSON.stringify({
+      file_path: "/Users/me/ade/src/app.ts",
+      old_string: "const count = 1",
+      new_string: "const count = 2\nconst ready = true",
+      replace_all: true,
+    }),
+    status: "completed",
+    output: "Updated /Users/me/ade/src/app.ts",
+    parentToolUseId: "tu-agent",
+    at: "2026-12-13T10:00:01.000Z",
+  } as const
+  const bashItem = {
+    _tag: "ToolCall",
+    id: "seq-2",
+    turnId: "turn-1",
+    toolUseId: "tu-bash",
+    name: "Bash",
+    inputJson: JSON.stringify({
+      command: "bun test",
+      description: "Run desktop tests",
+      dangerouslyDisableSandbox: true,
+    }),
+    status: "error",
+    output: "1 test failed",
+    parentToolUseId: null,
+    at: "2026-12-13T10:00:02.000Z",
+  } as const
+  const editApproval = {
+    requestId: "req-edit",
+    toolName: "Edit",
+    inputJson: JSON.stringify({
+      file_path: "/Users/me/ade/src/config.ts",
+      old_string: "export const debug = false",
+      new_string: "export const debug = true",
+    }),
+    reason: "Modify config",
+    at: "2026-12-13T10:00:03.000Z",
+  } as const
+  const bashApproval = {
+    requestId: "req-bash",
+    toolName: "Bash",
+    inputJson: JSON.stringify({
+      command: "rm -rf dist",
+      description: "Clean build output",
+      dangerouslyDisableSandbox: true,
+    }),
+    reason: null,
+    at: "2026-12-13T10:00:04.000Z",
+  } as const
 
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true })
-
-    // Summary previews & subagent badge in ToolCall timeline cards
-    const previews = s.all(Locator.testId("tool-summary-preview")).map((node) => Locator.textOf(node))
-    expect(previews).toEqual(["src/app.ts", "$ bun test"])
-    s.expect(Locator.testId("badge-subagent")).toHaveText("subagent")
-
-    // Rich Edit diff cards (both timeline + approval)
-    const editDiffs = s.all(Locator.testId("tool-edit-diff"))
-    expect(editDiffs).toHaveLength(2)
-    s.expect(nth(Locator.testId("tool-edit-diff"), 0)).toHaveAttribute("class", /\S/)
+    const editItemScene = yield* HtmlScene.make(TimelineItemView, {
+      item: editItem,
+      provider: "claude",
+      cwd: "/Users/me/ade",
+    })
+    editItemScene.expect(Locator.testId("tool-summary-preview")).toHaveText("src/app.ts")
+      .expect(Locator.testId("badge-subagent")).toHaveText("subagent")
+      .expect(Locator.testId("tool-edit-diff")).toHaveAttribute("class", /\S/)
       .expect(Locator.text("src/app.ts")).toExist()
       .expect(Locator.text("replace all")).toExist()
       .expect(Locator.text("const ready = true")).toExist()
+      .expect(Locator.text("Raw JSON")).toExist()
+
+    const bashItemScene = yield* HtmlScene.make(TimelineItemView, {
+      item: bashItem,
+      provider: "claude",
+      cwd: "/Users/me/ade",
+    })
+    bashItemScene.expect(Locator.testId("tool-summary-preview")).toHaveText("$ bun test")
+      .expect(Locator.testId("tool-bash-command")).toHaveAttribute("class", /\S/)
+      .expect(Locator.text("Run desktop tests")).toExist()
+      .expect(Locator.text("no sandbox")).toExist()
+      .expect(Locator.text("Raw JSON")).toExist()
+
+    const editApprovalScene = yield* HtmlScene.make(ApprovalCardNoDeps, {
+      threadId: "t1",
+      cwd: "/Users/me/ade",
+      approval: editApproval,
+      connected: true,
+    })
+    editApprovalScene.expect(Locator.testId("tool-edit-diff")).toExist()
       .expect(Locator.text("src/config.ts")).toExist()
       .expect(Locator.text("export const debug = true")).toExist()
+      .expect(Locator.text("Raw JSON")).toExist()
+      .expect(HtmlLocator.role("button", { name: "Allow" })).toExist()
+      .expect(HtmlLocator.role("button", { name: "Deny" })).toExist()
+      .expect(HtmlLocator.label("Deny reason for Edit")).toExist()
 
-    // Rich Bash command cards (both timeline + approval)
-    const bashCards = s.all(Locator.testId("tool-bash-command"))
-    expect(bashCards).toHaveLength(2)
-    s.expect(nth(Locator.testId("tool-bash-command"), 0)).toHaveAttribute("class", /\S/)
-      .expect(Locator.text("Run desktop tests")).toExist()
+    const bashApprovalScene = yield* HtmlScene.make(ApprovalCardNoDeps, {
+      threadId: "t1",
+      cwd: "/Users/me/ade",
+      approval: bashApproval,
+      connected: true,
+    })
+    bashApprovalScene.expect(Locator.testId("tool-bash-command")).toExist()
       .expect(Locator.text("Clean build output")).toExist()
       .expect(Locator.text("rm -rf dist")).toExist()
-    expect(s.all(Locator.text("no sandbox"))).toHaveLength(2)
-
-    // Raw JSON disclosures are available for all 4 rich cards, while approval buttons remain intact
-    expect(s.all(Locator.text("Raw JSON"))).toHaveLength(4)
-    expect(s.all(HtmlLocator.role("button", { name: "Allow" }))).toHaveLength(2)
-    expect(s.all(HtmlLocator.role("button", { name: "Deny" }))).toHaveLength(2)
-    s.expect(HtmlLocator.label("Deny reason for Edit")).toExist()
+      .expect(Locator.text("no sandbox")).toExist()
+      .expect(Locator.text("Raw JSON")).toExist()
+      .expect(HtmlLocator.role("button", { name: "Allow" })).toExist()
+      .expect(HtmlLocator.role("button", { name: "Deny" })).toExist()
       .expect(HtmlLocator.label("Deny reason for Bash")).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("ThreadPanel renders Antigravity, search, and todo tools richly and falls back to raw JSON safely", () => {
-  const thread = makeThread({
-    cwd: "/Users/me/ade",
-    items: [
-      {
-        _tag: "ToolCall",
-        id: "seq-1",
-        turnId: "turn-1",
-        toolUseId: "tu-agy-run",
-        name: "run_command",
-        inputJson: JSON.stringify({ CommandLine: "git status", toolSummary: "Check git status" }),
-        status: "completed",
-        output: "clean",
-        parentToolUseId: null,
-        at: "2026-12-13T10:00:01.000Z",
-      },
-      {
-        _tag: "ToolCall",
-        id: "seq-2",
-        turnId: "turn-1",
-        toolUseId: "tu-agy-edit",
-        name: "edit_file",
-        inputJson: JSON.stringify({
-          Path: "/Users/me/ade/a.ts",
-          Edits: [
-            { Target: "one", Replacement: "two" },
-            { Target: "three", Replacement: "four" },
-          ],
-        }),
-        status: "completed",
-        output: "ok",
-        parentToolUseId: null,
-        at: "2026-12-13T10:00:02.000Z",
-      },
-      {
-        _tag: "ToolCall",
-        id: "seq-3",
-        turnId: "turn-1",
-        toolUseId: "tu-agy-write",
-        name: "write_file",
-        inputJson: JSON.stringify({
-          Path: "/Users/me/ade/new.ts",
-          Content: "export const n = 1",
-          Overwrite: true,
-        }),
-        status: "completed",
-        output: "ok",
-        parentToolUseId: null,
-        at: "2026-12-13T10:00:03.000Z",
-      },
-      {
-        _tag: "ToolCall",
-        id: "seq-4",
-        turnId: "turn-1",
-        toolUseId: "tu-agy-read",
-        name: "read_file",
-        inputJson: JSON.stringify({ Path: "/Users/me/ade/b.ts", StartLine: 10, EndLine: 20 }),
-        status: "completed",
-        output: "ok",
-        parentToolUseId: null,
-        at: "2026-12-13T10:00:04.000Z",
-      },
-      {
-        _tag: "ToolCall",
-        id: "seq-5",
-        turnId: "turn-1",
-        toolUseId: "tu-grep",
-        name: "Grep",
-        inputJson: JSON.stringify({ pattern: "ThreadPanel", path: "/Users/me/ade/apps", glob: "*.ts" }),
-        status: "completed",
-        output: "matches",
-        parentToolUseId: null,
-        at: "2026-12-13T10:00:05.000Z",
-      },
-      {
-        _tag: "ToolCall",
-        id: "seq-6",
-        turnId: "turn-1",
-        toolUseId: "tu-glob",
-        name: "Glob",
-        inputJson: JSON.stringify({ pattern: "**/*.test.ts", path: "/Users/me/ade/apps" }),
-        status: "completed",
-        output: "files",
-        parentToolUseId: null,
-        at: "2026-12-13T10:00:06.000Z",
-      },
-      {
-        _tag: "ToolCall",
-        id: "seq-7",
-        turnId: "turn-1",
-        toolUseId: "tu-todo",
-        name: "TodoWrite",
-        inputJson: JSON.stringify({
-          todos: [
-            { content: "Implement parser", status: "completed", activeForm: "Implementing parser" },
-            { content: "Run build", status: "in_progress", activeForm: "Running build" },
-          ],
-        }),
-        status: "completed",
-        output: "ok",
-        parentToolUseId: null,
-        at: "2026-12-13T10:00:07.000Z",
-      },
-      {
-        _tag: "ToolCall",
-        id: "seq-8",
-        turnId: "turn-1",
-        toolUseId: "tu-mcp",
-        name: "mcp__custom__ping",
-        inputJson: '{"command":"not-a-bash-card"}',
-        status: "completed",
-        output: "pong",
-        parentToolUseId: null,
-        at: "2026-12-13T10:00:08.000Z",
-      },
-      {
-        _tag: "ToolCall",
-        id: "seq-9",
-        turnId: "turn-1",
-        toolUseId: "tu-invalid",
-        name: "Edit",
-        inputJson: "{broken-json",
-        status: "error",
-        output: "parse error",
-        parentToolUseId: null,
-        at: "2026-12-13T10:00:09.000Z",
-      },
-    ],
-  })
+test("TimelineItemView renders Antigravity, search, and todo tools richly and falls back to raw JSON safely", () => {
+  const items = [
+    {
+      _tag: "ToolCall",
+      id: "seq-1",
+      turnId: "turn-1",
+      toolUseId: "tu-agy-run",
+      name: "run_command",
+      inputJson: JSON.stringify({ CommandLine: "git status", toolSummary: "Check git status" }),
+      status: "completed",
+      output: "clean",
+      parentToolUseId: null,
+      at: "2026-12-13T10:00:01.000Z",
+    },
+    {
+      _tag: "ToolCall",
+      id: "seq-2",
+      turnId: "turn-1",
+      toolUseId: "tu-agy-edit",
+      name: "edit_file",
+      inputJson: JSON.stringify({
+        Path: "/Users/me/ade/a.ts",
+        Edits: [
+          { Target: "one", Replacement: "two" },
+          { Target: "three", Replacement: "four" },
+        ],
+      }),
+      status: "completed",
+      output: "ok",
+      parentToolUseId: null,
+      at: "2026-12-13T10:00:02.000Z",
+    },
+    {
+      _tag: "ToolCall",
+      id: "seq-3",
+      turnId: "turn-1",
+      toolUseId: "tu-agy-write",
+      name: "write_file",
+      inputJson: JSON.stringify({
+        Path: "/Users/me/ade/new.ts",
+        Content: "export const n = 1",
+        Overwrite: true,
+      }),
+      status: "completed",
+      output: "ok",
+      parentToolUseId: null,
+      at: "2026-12-13T10:00:03.000Z",
+    },
+    {
+      _tag: "ToolCall",
+      id: "seq-4",
+      turnId: "turn-1",
+      toolUseId: "tu-agy-read",
+      name: "read_file",
+      inputJson: JSON.stringify({ Path: "/Users/me/ade/b.ts", StartLine: 10, EndLine: 20 }),
+      status: "completed",
+      output: "ok",
+      parentToolUseId: null,
+      at: "2026-12-13T10:00:04.000Z",
+    },
+    {
+      _tag: "ToolCall",
+      id: "seq-5",
+      turnId: "turn-1",
+      toolUseId: "tu-grep",
+      name: "Grep",
+      inputJson: JSON.stringify({ pattern: "ThreadPanel", path: "/Users/me/ade/apps", glob: "*.ts" }),
+      status: "completed",
+      output: "matches",
+      parentToolUseId: null,
+      at: "2026-12-13T10:00:05.000Z",
+    },
+    {
+      _tag: "ToolCall",
+      id: "seq-6",
+      turnId: "turn-1",
+      toolUseId: "tu-glob",
+      name: "Glob",
+      inputJson: JSON.stringify({ pattern: "**/*.test.ts", path: "/Users/me/ade/apps" }),
+      status: "completed",
+      output: "files",
+      parentToolUseId: null,
+      at: "2026-12-13T10:00:06.000Z",
+    },
+    {
+      _tag: "ToolCall",
+      id: "seq-7",
+      turnId: "turn-1",
+      toolUseId: "tu-todo",
+      name: "TodoWrite",
+      inputJson: JSON.stringify({
+        todos: [
+          { content: "Implement parser", status: "completed", activeForm: "Implementing parser" },
+          { content: "Run build", status: "in_progress", activeForm: "Running build" },
+        ],
+      }),
+      status: "completed",
+      output: "ok",
+      parentToolUseId: null,
+      at: "2026-12-13T10:00:07.000Z",
+    },
+    {
+      _tag: "ToolCall",
+      id: "seq-8",
+      turnId: "turn-1",
+      toolUseId: "tu-mcp",
+      name: "mcp__custom__ping",
+      inputJson: '{"command":"not-a-bash-card"}',
+      status: "completed",
+      output: "pong",
+      parentToolUseId: null,
+      at: "2026-12-13T10:00:08.000Z",
+    },
+    {
+      _tag: "ToolCall",
+      id: "seq-9",
+      turnId: "turn-1",
+      toolUseId: "tu-invalid",
+      name: "Edit",
+      inputJson: "{broken-json",
+      status: "error",
+      output: "parse error",
+      parentToolUseId: null,
+      at: "2026-12-13T10:00:09.000Z",
+    },
+  ] as const
 
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true })
-
-    s.expect(Locator.testId("tool-bash-command")).toExist()
+    const runCmd = yield* HtmlScene.make(TimelineItemView, { item: items[0], provider: "claude", cwd: "/Users/me/ade" })
+    runCmd.expect(Locator.testId("tool-bash-command")).toExist()
       .expect(Locator.text("Check git status")).toExist()
-      .expect(Locator.testId("tool-edit-diff")).toExist()
+
+    const editMulti = yield* HtmlScene.make(TimelineItemView, { item: items[1], provider: "claude", cwd: "/Users/me/ade" })
+    editMulti.expect(Locator.testId("tool-edit-diff")).toExist()
       .expect(Locator.text("Edit 1 of 2")).toExist()
       .expect(Locator.text("Edit 2 of 2")).toExist()
-      .expect(Locator.testId("tool-write-preview")).toExist()
+
+    const writePreview = yield* HtmlScene.make(TimelineItemView, { item: items[2], provider: "claude", cwd: "/Users/me/ade" })
+    writePreview.expect(Locator.testId("tool-write-preview")).toExist()
       .expect(Locator.text("overwrite")).toExist()
       .expect(Locator.text("export const n = 1")).toExist()
-      .expect(Locator.testId("tool-read-ref")).toExist()
+
+    const readRef = yield* HtmlScene.make(TimelineItemView, { item: items[3], provider: "claude", cwd: "/Users/me/ade" })
+    readRef.expect(Locator.testId("tool-read-ref")).toExist()
       .expect(Locator.text("L10-20")).toExist()
-      .expect(Locator.testId("tool-grep")).toExist()
+
+    const grepCard = yield* HtmlScene.make(TimelineItemView, { item: items[4], provider: "claude", cwd: "/Users/me/ade" })
+    grepCard.expect(Locator.testId("tool-grep")).toExist()
       .expect(Locator.text("glob: *.ts")).toExist()
-      .expect(Locator.testId("tool-glob")).toExist()
+
+    const globCard = yield* HtmlScene.make(TimelineItemView, { item: items[5], provider: "claude", cwd: "/Users/me/ade" })
+    globCard.expect(Locator.testId("tool-glob")).toExist()
       .expect(Locator.text("**/*.test.ts")).toExist()
-      .expect(Locator.testId("tool-todo-list")).toExist()
+
+    const todoCard = yield* HtmlScene.make(TimelineItemView, { item: items[6], provider: "claude", cwd: "/Users/me/ade" })
+    todoCard.expect(Locator.testId("tool-todo-list")).toExist()
       .expect(Locator.text("Implement parser")).toExist()
       .expect(Locator.text("Run build")).toExist()
-      // Unknown MCP and invalid JSON fall back cleanly
-      .expect(Locator.text('{"command":"not-a-bash-card"}')).toExist()
-      .expect(Locator.text("{broken-json")).toExist()
+
+    const mcpCard = yield* HtmlScene.make(TimelineItemView, { item: items[7], provider: "claude", cwd: "/Users/me/ade" })
+    mcpCard.expect(Locator.text('{"command":"not-a-bash-card"}')).toExist()
+
+    const invalidCard = yield* HtmlScene.make(TimelineItemView, { item: items[8], provider: "claude", cwd: "/Users/me/ade" })
+    invalidCard.expect(Locator.text("{broken-json")).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("ThreadPanel renders choice-based permission option buttons and dispatches selected optionId", () => {
-  const thread = makeThread({
-    status: "running",
-    activeTurnId: "turn-1",
-    pendingApprovals: [
+test("ApprovalCard renders choice-based permission option buttons and dispatches selected optionId", () => {
+  const approvalOne = {
+    requestId: "req-opts-1",
+    toolName: "Bash",
+    inputJson: JSON.stringify({ command: "git status" }),
+    reason: "Run git command",
+    options: [
+      { id: "allow_once", label: "Allow once", kind: "allow_once" },
       {
-        requestId: "req-opts-1",
-        toolName: "Bash",
-        inputJson: JSON.stringify({ command: "git status" }),
-        reason: "Run git command",
-        options: [
-          { id: "allow_once", label: "Allow once", kind: "allow_once" },
-          {
-            id: "allow_always",
-            label: "Allow for session",
-            kind: "allow_always",
-            description: "Bash(git:*)",
-          },
-          { id: "deny", label: "Deny", kind: "reject_once" },
-        ],
-        at: "2026-12-13T10:00:01.000Z",
+        id: "allow_always",
+        label: "Allow for session",
+        kind: "allow_always",
+        description: "Bash(git:*)",
       },
-      {
-        requestId: "req-opts-2",
-        toolName: "run_command",
-        inputJson: JSON.stringify({ CommandLine: "curl https://example.com" }),
-        reason: null,
-        options: [
-          { id: "acp-allow", label: "Allow once", kind: "allow_once" },
-          { id: "acp-reject-always", label: "Reject always", kind: "reject_always" },
-        ],
-        at: "2026-12-13T10:00:02.000Z",
-      },
+      { id: "deny", label: "Deny", kind: "reject_once" },
     ],
-  })
+    at: "2026-12-13T10:00:01.000Z",
+  } as const
+  const approvalTwo = {
+    requestId: "req-opts-2",
+    toolName: "run_command",
+    inputJson: JSON.stringify({ CommandLine: "curl https://example.com" }),
+    reason: null,
+    options: [
+      { id: "acp-allow", label: "Allow once", kind: "allow_once" },
+      { id: "acp-reject-always", label: "Reject always", kind: "reject_always" },
+    ],
+    at: "2026-12-13T10:00:02.000Z",
+  } as const
 
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true })
+    const s1 = yield* HtmlScene.make(ApprovalCardNoDeps, {
+      threadId: "t1",
+      cwd: "/repo",
+      approval: approvalOne,
+      connected: true,
+    })
 
-    s.expect(Locator.testId("approval-option-hints")).toHaveText(/Allow for session: Bash\(git:\*\)/)
+    s1.expect(Locator.testId("approval-option-hints")).toHaveText(/Allow for session: Bash\(git:\*\)/)
       .expect(HtmlLocator.role("button", { name: "Allow once" })).toExist()
       .click(HtmlLocator.role("button", { name: "Allow for session" }))
       .expectExact(RespondToApproval)
-    expect(s.pending[0]?.command.args).toEqual({
+      .emitted(ApprovalCardEvents.ClearedError())
+    expect(s1.pending[0]?.command.args).toEqual({
       threadId: "t1",
       requestId: "req-opts-1",
       decision: "allow",
       message: null,
       optionId: "allow_always",
     })
-    s.resolve(RespondToApproval, { requestId: "req-opts-1" })
+    s1.resolve(RespondToApproval, { requestId: "req-opts-1" })
 
-    s.type(HtmlLocator.label("Deny reason for run_command"), "Block external curl")
+    const s2 = yield* HtmlScene.make(ApprovalCardNoDeps, {
+      threadId: "t1",
+      cwd: "/repo",
+      approval: approvalTwo,
+      connected: true,
+    })
+
+    s2.type(HtmlLocator.label("Deny reason for run_command"), "Block external curl")
       .click(HtmlLocator.role("button", { name: "Reject always" }))
       .expectExact(RespondToApproval)
-    expect(s.pending[0]?.command.args).toEqual({
+      .emitted(ApprovalCardEvents.ClearedError())
+    expect(s2.pending[0]?.command.args).toEqual({
       threadId: "t1",
       requestId: "req-opts-2",
       decision: "deny",
       message: "Block external curl",
       optionId: "acp-reject-always",
     })
-    s.resolve(RespondToApproval, { requestId: "req-opts-2" })
+    s2.resolve(RespondToApproval, { requestId: "req-opts-2" })
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("ThreadPanel renders interactive AskUserQuestion approval cards and read-only AskUserQuestion timeline cards", () => {
+test("TimelineItemView and ApprovalCard render AskUserQuestion read-only and interactive cards", () => {
   const questionInput = {
     questions: [
       {
@@ -2222,47 +2944,48 @@ test("ThreadPanel renders interactive AskUserQuestion approval cards and read-on
     ],
   }
 
-  const thread = makeThread({
-    status: "running",
-    activeTurnId: "turn-1",
-    items: [
-      {
-        _tag: "ToolCall",
-        id: "seq-q-done",
-        turnId: "turn-1",
-        toolUseId: "tu-q-done",
-        name: "AskUserQuestion",
-        inputJson: JSON.stringify({
-          ...questionInput,
-          answers: { "Which state store?": "Option A", "Which features?": "Feat 1, Feat 2" },
-        }),
-        status: "completed",
-        output: "Answered",
-        parentToolUseId: null,
-        at: "2026-12-13T10:00:00.000Z",
-      },
-    ],
-    pendingApprovals: [
-      {
-        requestId: "req-q-1",
-        toolName: "AskUserQuestion",
-        inputJson: JSON.stringify(questionInput),
-        reason: null,
-        at: "2026-12-13T10:00:01.000Z",
-      },
-    ],
-  })
+  const timelineItem = {
+    _tag: "ToolCall",
+    id: "seq-q-done",
+    turnId: "turn-1",
+    toolUseId: "tu-q-done",
+    name: "AskUserQuestion",
+    inputJson: JSON.stringify({
+      ...questionInput,
+      answers: { "Which state store?": "Option A", "Which features?": "Feat 1, Feat 2" },
+    }),
+    status: "completed",
+    output: "Answered",
+    parentToolUseId: null,
+    at: "2026-12-13T10:00:00.000Z",
+  } as const
+
+  const pendingApproval = {
+    requestId: "req-q-1",
+    toolName: "AskUserQuestion",
+    inputJson: JSON.stringify(questionInput),
+    reason: null,
+    at: "2026-12-13T10:00:01.000Z",
+  } as const
 
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true })
-
-    // Timeline read-only AskUserQuestion card
-    s.expect(Locator.testId("tool-ask-question")).toExist()
+    const timelineItemScene = yield* HtmlScene.make(TimelineItemView, {
+      item: timelineItem,
+      provider: "claude",
+      cwd: "/repo",
+    })
+    timelineItemScene.expect(Locator.testId("tool-ask-question")).toExist()
       .expect(Locator.text("✓ Option A")).toExist()
       .expect(Locator.text("✓ Feat 1")).toExist()
       .expect(Locator.text("✓ Feat 2")).toExist()
 
-    // Interactive AskUserQuestion approval card
+    const s = yield* HtmlScene.make(ApprovalCardNoDeps, {
+      threadId: "t1",
+      cwd: "/repo",
+      approval: pendingApproval,
+      connected: true,
+    })
+
     const card = Locator.testId("approval-question-card")
     const submitBtn = HtmlLocator.role("button", { name: "Submit answers" })
     s.expect(card).toExist()
@@ -2270,7 +2993,6 @@ test("ThreadPanel renders interactive AskUserQuestion approval cards and read-on
       .expect(Locator.text("const store = create()")).toExist()
       .expect(submitBtn).toBeDisabled()
 
-    // Answer Q1 (single-select radio) and Q2 (multi-select checkboxes out of order -> canonical order on submit)
     const storeGroup = "q-req-q-1-0"
     const feat = (index: number) => `q-req-q-1-1:${index}`
     s.expect(HtmlLocator.role("radiogroup", { name: "Which state store?" })).toExist()
@@ -2284,6 +3006,7 @@ test("ThreadPanel renders interactive AskUserQuestion approval cards and read-on
       .expect(submitBtn).toBeDisabled(false)
       .click(submitBtn)
       .expectExact(RespondToApproval)
+      .emitted(ApprovalCardEvents.ClearedError())
 
     expect(s.pending[0]?.command.args).toEqual({
       threadId: "t1",
@@ -2295,7 +3018,7 @@ test("ThreadPanel renders interactive AskUserQuestion approval cards and read-on
         "Which features?": "Feat 1, Feat 2",
       },
     })
-    // SucceededApproval clears questionDrafts, disabling submit until re-answered
+    // Resolving RespondToApproval clears questionDrafts, disabling submit until re-answered
     s.resolve(RespondToApproval, { requestId: "req-q-1" })
       .expect(submitBtn).toBeDisabled()
 
@@ -2308,6 +3031,7 @@ test("ThreadPanel renders interactive AskUserQuestion approval cards and read-on
       .childEmit(Checkbox, feat(0), toggled(false))
       .click(submitBtn)
       .expectExact(RespondToApproval)
+      .emitted(ApprovalCardEvents.ClearedError())
     expect(s.pending[0]?.command.args).toEqual({
       threadId: "t1",
       requestId: "req-q-1",
@@ -2323,6 +3047,7 @@ test("ThreadPanel renders interactive AskUserQuestion approval cards and read-on
     s.type(HtmlLocator.label("Deny reason for AskUserQuestion"), "Skip questions")
       .click(HtmlLocator.role("button", { name: "Decline" }))
       .expectExact(RespondToApproval)
+      .emitted(ApprovalCardEvents.ClearedError())
     expect(s.pending[0]?.command.args).toEqual({
       threadId: "t1",
       requestId: "req-q-1",
@@ -2333,9 +3058,10 @@ test("ThreadPanel renders interactive AskUserQuestion approval cards and read-on
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("App toggles bottom terminal drawer via button and shortcuts without adding a tab, and keeps external Terminal button", () => {
+test("App toggles bottom terminal drawer via WorktreeView events and shortcuts without adding a tab", () => {
   const repoPath = "/Users/me/ade"
   const wtPath = "/Users/me/wt/feat"
+  const featView = `worktree:${wtPath}`
   const workspace = makeWorkspace({
     lastSeq: 2,
     projects: new Map([[repoPath, makeProject(repoPath)]]),
@@ -2345,18 +3071,16 @@ test("App toggles bottom terminal drawer via button and shortcuts without adding
 
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
-    const toggleBtn = HtmlLocator.role("button", { name: "Toggle terminal" })
-    const externalBtn = HtmlLocator.role("button", { name: "Open in terminal" })
 
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
-      .expect(externalBtn).toHaveText("Terminal ↗")
-      .click(toggleBtn)
-      .expect(toggleBtn).toHaveAttribute("aria-expanded", "true")
+    expect(childProps(s, WorktreeViewNoDeps, featView)?.terminalOpen).toBe(false)
+    expect(hasChild(s, TerminalPanelNoDeps, `terminal:${wtPath}`)).toBe(false)
 
-    // Bottom terminal is NOT added as a tab in the worktree tab bar
-    expect(s.all(HtmlLocator.role("tab"))).toHaveLength(1)
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ToggledTerminal())
+    expect(childProps(s, WorktreeViewNoDeps, featView)?.terminalOpen).toBe(true)
+    expect(childProps(s, WorktreeViewNoDeps, featView)?.tabs).toHaveLength(1)
+    expect(hasChild(s, TerminalPanelNoDeps, `terminal:${wtPath}`)).toBe(true)
 
     // Child emits resize, selected terminal, and close events for the current worktree
     s.childEmit(TerminalPanelNoDeps, `terminal:${wtPath}`, TerminalPanelEvents.Resized({ height: 360 }))
@@ -2366,24 +3090,24 @@ test("App toggles bottom terminal drawer via button and shortcuts without adding
         TerminalPanelEvents.SelectedTerminal({ terminalId: "term-1" }),
       )
       .childEmit(TerminalPanelNoDeps, `terminal:${wtPath}`, TerminalPanelEvents.Closed())
-      .expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
+    expect(childProps(s, WorktreeViewNoDeps, featView)?.terminalOpen).toBe(false)
 
     // Ctrl+` and Cmd+J toggle the drawer even while typing inside an editable field
     s.fireDocument("keydown", { key: "`", ctrl: true })
       .expectDefaultPrevented()
-      .expect(toggleBtn).toHaveAttribute("aria-expanded", "true")
-      .fireDocument("keydown", { key: "j", meta: true, editable: true })
+    expect(childProps(s, WorktreeViewNoDeps, featView)?.terminalOpen).toBe(true)
+    s.fireDocument("keydown", { key: "j", meta: true, editable: true })
       .expectDefaultPrevented()
-      .expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
+    expect(childProps(s, WorktreeViewNoDeps, featView)?.terminalOpen).toBe(false)
 
     // Clicking the button opens and closes cleanly
-    s.click(toggleBtn)
-      .expect(toggleBtn).toHaveAttribute("aria-expanded", "true")
-      .click(toggleBtn)
-      .expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ToggledTerminal())
+    expect(childProps(s, WorktreeViewNoDeps, featView)?.terminalOpen).toBe(true)
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ToggledTerminal())
+    expect(childProps(s, WorktreeViewNoDeps, featView)?.terminalOpen).toBe(false)
 
     // External terminal launcher remains intact
-    s.click(externalBtn)
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedOpenInTerminal({ path: wtPath }))
       .expectExact(OpenInTerminal)
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
     s.resolve(OpenInTerminal, { path: wtPath })
@@ -2393,6 +3117,8 @@ test("App toggles bottom terminal drawer via button and shortcuts without adding
 test("App switches terminal drawer cwd across worktrees and hides drawer while viewing Settings", () => {
   const repoPath = "/Users/me/ade"
   const wtPath = "/Users/me/wt/feat"
+  const featView = `worktree:${wtPath}`
+  const rootView = `worktree:${repoPath}`
   const workspace = makeWorkspace({
     lastSeq: 2,
     projects: new Map([[repoPath, makeProject(repoPath)]]),
@@ -2402,34 +3128,36 @@ test("App switches terminal drawer cwd across worktrees and hides drawer while v
 
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
-    const toggleBtn = HtmlLocator.role("button", { name: "Toggle terminal" })
 
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .click(toggleBtn)
-      .expect(toggleBtn).toHaveAttribute("aria-expanded", "true")
-      .childEmit(
-        TerminalPanelNoDeps,
-        `terminal:${wtPath}`,
-        TerminalPanelEvents.SelectedTerminal({ terminalId: "term-feat" }),
-      )
+      .childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ToggledTerminal())
+    expect(childProps(s, WorktreeViewNoDeps, featView)?.terminalOpen).toBe(true)
+    s.childEmit(
+      TerminalPanelNoDeps,
+      `terminal:${wtPath}`,
+      TerminalPanelEvents.SelectedTerminal({ terminalId: "term-feat" }),
+    )
 
     // Switch to project root worktree -> terminal drawer switches to terminal:/Users/me/ade
-    s.click(HtmlLocator.role("button", { name: /^main/ }))
-      .expect(toggleBtn).toHaveAttribute("aria-expanded", "true")
-      .childEmit(
-        TerminalPanelNoDeps,
-        `terminal:${repoPath}`,
-        TerminalPanelEvents.SelectedTerminal({ terminalId: "term-main" }),
-      )
+    s.childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: repoPath }))
+    expect(childProps(s, WorktreeViewNoDeps, rootView)?.terminalOpen).toBe(true)
+    expect(hasChild(s, TerminalPanelNoDeps, `terminal:${repoPath}`)).toBe(true)
+    s.childEmit(
+      TerminalPanelNoDeps,
+      `terminal:${repoPath}`,
+      TerminalPanelEvents.SelectedTerminal({ terminalId: "term-main" }),
+    )
 
     // Opening Settings hides the drawer; closing Settings restores it
-    s.click(HtmlLocator.role("button", { name: /Settings/ }))
-      .expect(toggleBtn).toBeAbsent()
-      .childEmit(SettingsPanel, SettingsPanelEvents.Closed())
-      .expect(toggleBtn).toHaveAttribute("aria-expanded", "true")
-      .childEmit(TerminalPanelNoDeps, `terminal:${repoPath}`, TerminalPanelEvents.Closed())
-      .expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
+    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedSettings())
+    expect(hasChild(s, WorktreeViewNoDeps, rootView)).toBe(false)
+    expect(hasChild(s, TerminalPanelNoDeps, `terminal:${repoPath}`)).toBe(false)
+    s.childEmit(SettingsPanel, SettingsPanelEvents.Closed())
+    expect(childProps(s, WorktreeViewNoDeps, rootView)?.terminalOpen).toBe(true)
+    expect(hasChild(s, TerminalPanelNoDeps, `terminal:${repoPath}`)).toBe(true)
+    s.childEmit(TerminalPanelNoDeps, `terminal:${repoPath}`, TerminalPanelEvents.Closed())
+    expect(childProps(s, WorktreeViewNoDeps, rootView)?.terminalOpen).toBe(false)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 

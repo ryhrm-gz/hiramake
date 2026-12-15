@@ -4,11 +4,11 @@ import { Button, Input, RadioGroup } from "effect/ui/kit"
 import type { QuestionItem } from "../../parsers/ToolCallParser"
 import { checkbox } from "../kit/Check"
 import { type ApprovalCardState, DenyReasonInput } from "./ApprovalCard"
+import { ApprovalCardMessage } from "./lib/ApprovalCardModel"
 import { buildQuestionAnswers, emptyQuestionDraft, OTHER_OPTION, type QuestionAnswerDraft } from "./lib/questionDrafts"
-import { ThreadPanelMessage } from "./lib/ThreadPanelModel"
 import "./QuestionCard.css"
 
-type H = Html.H<ThreadPanelMessage>
+type H = Html.H<ApprovalCardMessage>
 
 /**
  * ```
@@ -23,10 +23,9 @@ type H = Html.H<ThreadPanelMessage>
  */
 export const QuestionCard = (h: H, state: ApprovalCardState, questions: ReadonlyArray<QuestionItem>) => {
   const { approval, resolving, disabled } = state
-  const drafts = state.model.questionDrafts[approval.requestId]
+  const drafts = state.model.questionDrafts
   const { answers, allAnswered } = buildQuestionAnswers(questions, drafts)
   return h.div
-    .key(approval.requestId)
     .attr("data-testid", "approval-question-card")
     .class("thread-approval-card", "thread-question-approval-card")
     .children(
@@ -42,7 +41,7 @@ export const QuestionCard = (h: H, state: ApprovalCardState, questions: Readonly
           card: state,
           question,
           index,
-          draft: drafts?.[String(index)] ?? emptyQuestionDraft,
+          draft: drafts[String(index)] ?? emptyQuestionDraft,
           groupName: `q-${approval.requestId}-${index}`,
         })
       ),
@@ -50,13 +49,13 @@ export const QuestionCard = (h: H, state: ApprovalCardState, questions: Readonly
         DenyReasonInput(h, state, "Or decline with a note…"),
         Button(h, {
           props: { disabled: disabled || !allAnswered },
-          onPress: ThreadPanelMessage.SubmittedQuestionAnswers({ requestId: approval.requestId, answers }),
+          onPress: ApprovalCardMessage.SubmittedQuestionAnswers({ answers }),
         })
           .class("btn", "btn-primary")
           .children(resolving ? "Sending…" : questions.length === 1 ? "Submit answer" : "Submit answers"),
         Button(h, {
           props: { disabled },
-          onPress: ThreadPanelMessage.ClickedApproval({ requestId: approval.requestId, decision: "deny" }),
+          onPress: ApprovalCardMessage.ClickedApproval({ decision: "deny" }),
         })
           .class("btn", "btn-deny")
           .children(resolving ? "Sending…" : "Decline"),
@@ -75,8 +74,7 @@ interface QuestionState {
 }
 
 const selectedOption = (q: QuestionState, label: string, checked: boolean) =>
-  ThreadPanelMessage.SelectedQuestionOption({
-    requestId: q.card.approval.requestId,
+  ApprovalCardMessage.SelectedQuestionOption({
     questionIndex: q.index,
     label,
     multiSelect: q.question.multiSelect,
@@ -84,8 +82,7 @@ const selectedOption = (q: QuestionState, label: string, checked: boolean) =>
   })
 
 const toggledOther = (q: QuestionState, checked: boolean) =>
-  ThreadPanelMessage.ToggledQuestionOther({
-    requestId: q.card.approval.requestId,
+  ApprovalCardMessage.ToggledQuestionOther({
     questionIndex: q.index,
     multiSelect: q.question.multiSelect,
     checked,
@@ -146,7 +143,7 @@ const RadioOptions = (h: H, q: QuestionState) =>
   })
 
 /** Draws an option's radio or checkbox; the cards around it are shared. */
-type OptionControl = (value: string, checked: boolean, key: string) => View.Input<ThreadPanelMessage>
+type OptionControl = (value: string, checked: boolean, key: string) => View.Input<ApprovalCardMessage>
 
 /** A card per option, then the "Other" row. */
 const QuestionOptions = (h: H, q: QuestionState, control: OptionControl) => [
@@ -187,8 +184,7 @@ const OtherAnswerRow = (h: H, q: QuestionState, control: OptionControl) =>
       Input(h, {
         props: { value: q.draft.otherText, disabled: q.card.disabled },
         onUpdate: ({ value }) =>
-          ThreadPanelMessage.UpdatedQuestionOtherText({
-            requestId: q.card.approval.requestId,
+          ApprovalCardMessage.UpdatedQuestionOtherText({
             questionIndex: q.index,
             multiSelect: q.question.multiSelect,
             value,

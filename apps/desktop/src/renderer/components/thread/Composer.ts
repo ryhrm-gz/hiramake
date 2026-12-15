@@ -1,28 +1,71 @@
-import type { Html } from "effect/ui/html"
+import { Schema } from "effect"
+import { Command, UiSchema } from "effect/ui"
+import type { Html as HtmlNS } from "effect/ui/html"
+import { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
-import type { AgentSettings, ProviderCatalogEntry } from "@ade/protocol"
+import {
+  AgentSettings,
+  defaultAgentSettings,
+  EffortLevel,
+  ProviderCatalogEntry,
+  ProviderKind,
+} from "@ade/protocol"
+import { InterruptThread, SendTurn, SetEffort, SetModel } from "../../services/Commands"
 import {
   effortLabel,
+  parseEffortLevel,
   providerLabel,
   resolveEffortSelect,
   resolveThreadModelSelect,
   supportedEffortsForModel,
-  type ThreadState,
+  ThreadStatus,
   visibleModelsForProvider,
 } from "../../state/WorkspaceState"
 import { selectMenu } from "../kit/SelectMenu"
-import { ThreadPanelMessage } from "./lib/ThreadPanelModel"
 import "./Composer.css"
 
-type H = Html.H<ThreadPanelMessage>
+export const ThreadComposerModel = Schema.Struct({
+  draft: Schema.String,
+})
+export type ThreadComposerModel = typeof ThreadComposerModel.Type
 
-export interface ComposerState {
-  readonly thread: ThreadState
+export const ThreadComposerMessage = UiSchema.TaggedEnum({
+  UpdatedDraft: { value: Schema.String },
+  SubmittedTurn: {},
+  SucceededSendTurn: {},
+  FailedSendTurn: { message: Schema.String },
+  ClickedInterrupt: {},
+  SucceededInterrupt: {},
+  FailedInterrupt: { message: Schema.String },
+  ChangedModel: { model: Schema.String },
+  SucceededSetModel: {},
+  FailedSetModel: { message: Schema.String },
+  ChangedEffort: { effort: Schema.String },
+  SucceededSetEffort: {},
+  FailedSetEffort: { message: Schema.String },
+})
+export type ThreadComposerMessage = typeof ThreadComposerMessage.Type
+
+export const ThreadComposerEvents = UiSchema.TaggedEnum({
+  Failed: { message: Schema.String },
+  ClearedError: {},
+})
+export type ThreadComposerEvents = typeof ThreadComposerEvents.Type
+
+type H = HtmlNS.H<ThreadComposerMessage>
+
+interface ComposerViewState {
+  readonly props: {
+    readonly provider: ProviderKind
+    readonly status: ThreadStatus
+    readonly model: string | null
+    readonly effort: EffortLevel | null
+    readonly connected: boolean
+    readonly agentSettings?: AgentSettings | undefined
+    readonly providerCatalog?: ProviderCatalogEntry | null | undefined
+    readonly modelsLoading?: boolean | undefined
+  }
   readonly draft: string
-  readonly connected: boolean
-  readonly agentSettings: AgentSettings
-  readonly providerCatalog: ProviderCatalogEntry | null | undefined
-  readonly modelsLoading: boolean
   readonly sending: boolean
   readonly interrupting: boolean
   readonly changingModel: boolean
@@ -30,6 +73,8 @@ export interface ComposerState {
 }
 
 /**
+ * Isolated composer component so typing a draft does not re-render the timeline or approval cards.
+ *
  * ```
  * form.thread-composer
  * ├─ textarea.thread-composer-input  ComposerInput
@@ -38,43 +83,139 @@ export interface ComposerState {
  *    └─ ComposerActions   Interrupt, Send
  * ```
  */
-export const Composer = (h: H, state: ComposerState) =>
-  h.form.class("thread-composer").on("submit", ThreadPanelMessage.SubmittedTurn()).children(
-    ComposerInput(h, state),
-    h.div.class("thread-composer-footer").children(
-      ComposerControls(h, state),
-      ComposerActions(h, state),
-    ),
-  )
+export const ThreadComposerNoDeps = Html.component({
+  name: "ThreadComposer",
+  props: Schema.Struct({
+    threadId: Schema.String,
+    provider: ProviderKind,
+    status: ThreadStatus,
+    model: Schema.NullOr(Schema.String),
+    effort: Schema.NullOr(EffortLevel),
+    connected: Schema.Boolean,
+    agentSettings: Schema.optional(AgentSettings),
+    providerCatalog: Schema.optional(Schema.NullOr(ProviderCatalogEntry)),
+    modelsLoading: Schema.optional(Schema.Boolean),
+  }),
+  model: ThreadComposerModel,
+  message: ThreadComposerMessage,
+  events: ThreadComposerEvents,
+}).make({
+  init: () => ({ draft: "" }),
+  update: {
+    UpdatedDraft: ($, { value }) => $.evolve({ draft: value }),
+    SubmittedTurn: ($) => {
+      const text = $.model.draft.trim()
+      if (text === "" || $.props.status !== "idle" || !$.props.connected) {
+        return $.model
+      }
+      return $.emit(ThreadComposerEvents.ClearedError()).run(
+        SendTurn.make({ threadId: $.props.threadId, text }).pipe(
+          Command.match({
+            onSuccess: () => ThreadComposerMessage.SucceededSendTurn(),
+            onFailure: (err) => ThreadComposerMessage.FailedSendTurn({ message: err.message }),
+          }),
+        ),
+      )
+    },
+    SucceededSendTurn: ($) => $.evolve({ draft: "" }),
+    FailedSendTurn: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
+    ClickedInterrupt: ($) => {
+      if ($.props.status !== "running" || !$.props.connected) return $.model
+      return $.emit(ThreadComposerEvents.ClearedError()).run(
+        InterruptThread.make({ threadId: $.props.threadId }).pipe(
+          Command.match({
+            onSuccess: () => ThreadComposerMessage.SucceededInterrupt(),
+            onFailure: (err) => ThreadComposerMessage.FailedInterrupt({ message: err.message }),
+          }),
+        ),
+      )
+    },
+    SucceededInterrupt: ($) => $.model,
+    FailedInterrupt: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
+    ChangedModel: ($, { model }) => {
+      if (!$.props.connected || $.props.status === "running" || model === "") {
+        return $.model
+      }
+      return $.emit(ThreadComposerEvents.ClearedError()).run(
+        SetModel.make({ threadId: $.props.threadId, model }).pipe(
+          Command.match({
+            onSuccess: () => ThreadComposerMessage.SucceededSetModel(),
+            onFailure: (err) => ThreadComposerMessage.FailedSetModel({ message: err.message }),
+          }),
+        ),
+      )
+    },
+    SucceededSetModel: ($) => $.model,
+    FailedSetModel: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
+    ChangedEffort: ($, { effort }) => {
+      if (!$.props.connected || $.props.status === "running") {
+        return $.model
+      }
+      const parsed = parseEffortLevel(effort)
+      if (parsed === null || parsed === $.props.effort) {
+        return $.model
+      }
+      return $.emit(ThreadComposerEvents.ClearedError()).run(
+        SetEffort.make({ threadId: $.props.threadId, effort: parsed }).pipe(
+          Command.match({
+            onSuccess: () => ThreadComposerMessage.SucceededSetEffort(),
+            onFailure: (err) => ThreadComposerMessage.FailedSetEffort({ message: err.message }),
+          }),
+        ),
+      )
+    },
+    SucceededSetEffort: ($) => $.model,
+    FailedSetEffort: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
+  },
+  view: (h, model) => {
+    const state: ComposerViewState = {
+      props: h.props,
+      draft: model.draft,
+      sending: h.isRunning(SendTurn),
+      interrupting: h.isRunning(InterruptThread),
+      changingModel: h.isRunning(SetModel),
+      changingEffort: h.isRunning(SetEffort),
+    }
+    return h.form.class("thread-composer").on("submit", ThreadComposerMessage.SubmittedTurn()).children(
+      ComposerInput(h, state),
+      h.div.class("thread-composer-footer").children(
+        ComposerControls(h, state),
+        ComposerActions(h, state),
+      ),
+    )
+  },
+})
 
 /** The message draft: Enter sends, Shift+Enter breaks the line. */
-const ComposerInput = (h: H, { thread, draft, sending }: ComposerState) =>
+const ComposerInput = (h: H, { props, draft, sending }: ComposerViewState) =>
   h.textarea
     .attrs({
       "aria-label": "Message",
       rows: "3",
-      placeholder: thread.status === "running"
+      placeholder: props.status === "running"
         ? "Waiting for current turn to finish…"
-        : `Ask ${providerLabel(thread.provider)} to inspect, edit, or run commands… (Enter to send, Shift+Enter for newline)`,
+        : `Ask ${providerLabel(props.provider)} to inspect, edit, or run commands… (Enter to send, Shift+Enter for newline)`,
     })
     .class("input", "thread-composer-input")
     .value(draft)
     .disabled(sending)
-    .on("input", ({ value }) => ThreadPanelMessage.UpdatedDraft({ value }))
+    .on("input", ({ value }) => ThreadComposerMessage.UpdatedDraft({ value }))
     .on(
       "keydown",
       ({ key, shift, composing }) =>
-        key === "Enter" && !shift && !composing ? ThreadPanelMessage.SubmittedTurn() : undefined,
+        key === "Enter" && !shift && !composing ? ThreadComposerMessage.SubmittedTurn() : undefined,
       { preventDefault: true },
     )
 
 /** `div.thread-composer-controls`: the thread's model and, when it has levels, its effort. */
-const ComposerControls = (h: H, state: ComposerState) => {
-  const { thread, providerCatalog, connected, changingModel, changingEffort } = state
-  const visibleModels = visibleModelsForProvider(providerCatalog, state.agentSettings)
-  const modelSelect = resolveThreadModelSelect(thread.model, visibleModels, providerCatalog)
-  const supportedEfforts = supportedEffortsForModel(thread.model, providerCatalog)
-  const effortSelect = resolveEffortSelect(thread.effort, supportedEfforts)
+const ComposerControls = (h: H, state: ComposerViewState) => {
+  const { props, changingModel, changingEffort } = state
+  const agentSettings = props.agentSettings ?? defaultAgentSettings
+  const modelsLoading = props.modelsLoading === true
+  const visibleModels = visibleModelsForProvider(props.providerCatalog, agentSettings)
+  const modelSelect = resolveThreadModelSelect(props.model, visibleModels, props.providerCatalog)
+  const supportedEfforts = supportedEffortsForModel(props.model, props.providerCatalog)
+  const effortSelect = resolveEffortSelect(props.effort, supportedEfforts)
   return h.div.class("thread-composer-controls").children(
     selectMenu(h, {
       key: "model",
@@ -84,12 +225,12 @@ const ComposerControls = (h: H, state: ComposerState) => {
       triggerClass: "thread-composer-model-select",
       value: modelSelect.value,
       options: modelSelect.options.map((opt) => ({ value: opt.id, label: opt.name })),
-      disabled: !connected ||
+      disabled: !props.connected ||
         changingModel ||
         changingEffort ||
-        thread.status === "running" ||
-        (state.modelsLoading && visibleModels.length === 0),
-      onPick: (value) => ThreadPanelMessage.ChangedModel({ model: value }),
+        props.status === "running" ||
+        (modelsLoading && visibleModels.length === 0),
+      onPick: (value) => ThreadComposerMessage.ChangedModel({ model: value }),
     }),
     effortSelect.options.length > 0 &&
       selectMenu(h, {
@@ -103,22 +244,22 @@ const ComposerControls = (h: H, state: ComposerState) => {
           ...(effortSelect.value === "" ? [{ value: "", label: "Default" }] : []),
           ...effortSelect.options.map((level) => ({ value: level, label: effortLabel(level) })),
         ],
-        disabled: !connected ||
+        disabled: !props.connected ||
           changingEffort ||
           changingModel ||
-          thread.status === "running" ||
-          (state.modelsLoading && supportedEfforts.length === 0 && thread.effort === null),
-        onPick: (value) => ThreadPanelMessage.ChangedEffort({ effort: value }),
+          props.status === "running" ||
+          (modelsLoading && supportedEfforts.length === 0 && props.effort === null),
+        onPick: (value) => ThreadComposerMessage.ChangedEffort({ effort: value }),
       }),
   )
 }
 
 /** `div.thread-composer-actions`: Interrupt while a turn runs, and Send. */
-const ComposerActions = (h: H, { thread, draft, connected, sending, interrupting }: ComposerState) => {
-  const canSend = connected && thread.status === "idle" && draft.trim() !== "" && !sending
+const ComposerActions = (h: H, { props, draft, sending, interrupting }: ComposerViewState) => {
+  const canSend = props.connected && props.status === "idle" && draft.trim() !== "" && !sending
   return h.div.class("thread-composer-actions").children(
-    thread.status === "running" &&
-      Button(h, { props: { disabled: !connected || interrupting }, onPress: ThreadPanelMessage.ClickedInterrupt() })
+    props.status === "running" &&
+      Button(h, { props: { disabled: !props.connected || interrupting }, onPress: ThreadComposerMessage.ClickedInterrupt() })
         .class("btn", "btn-secondary")
         .children(interrupting ? "Interrupting…" : "Interrupt"),
     Button(h, { props: { type: "submit", disabled: !canSend } })

@@ -1,8 +1,8 @@
 import { Layer, Schema } from "effect"
-import { Command, Component } from "effect/ui"
-import { Html, HtmlCommand } from "effect/ui/html"
+import { Component } from "effect/ui"
+import { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
-import { AgentSettings, defaultAgentSettings, ProviderCatalogEntry } from "@ade/protocol"
+import { AgentSettings, ProviderCatalogEntry } from "@ade/protocol"
 import { AdeClient } from "../../services/AdeClient"
 import { InterruptThread, RespondToApproval, SendTurn, SetEffort, SetModel } from "../../services/Commands"
 import "./ThreadPanel.css"
@@ -10,39 +10,19 @@ import {
   basenameOf,
   effortLabel,
   modelDisplayName,
-  parseEffortLevel,
   providerLabel,
   ThreadState,
 } from "../../state/WorkspaceState"
-import { ApprovalsPanel } from "./Approvals"
-import { Composer } from "./Composer"
-import { updateQuestionDraft } from "./lib/questionDrafts"
+import { ApprovalCardNoDeps } from "./ApprovalCard"
+import { ThreadComposerNoDeps } from "./Composer"
 import { ThreadPanelMessage, ThreadPanelModel } from "./lib/ThreadPanelModel"
-import { Timeline, TimelineEnd } from "./Timeline"
+import { ThreadTimeline } from "./Timeline"
 
 type H = Html.H<ThreadPanelMessage>
 
 const badgeToneClass = (status: "running" | "completed" | "idle" | "error") => `badge-${status}`
 
-function omitKey<V>(record: Record<string, V>, key: string): Record<string, V> {
-  const next: Record<string, V> = {}
-  for (const [k, v] of Object.entries(record)) {
-    if (k !== key) next[k] = v
-  }
-  return next
-}
-
-/**
- * ```
- * section.thread-panel
- * ├─ ThreadHeader
- * ├─ Timeline
- * ├─ ApprovalsPanel (while approvals are pending)
- * ├─ ThreadAlert (while there is an error)
- * └─ Composer | ArchivedNotice
- * ```
- */
-export const ThreadPanelNoDeps = Html.component({
+const ThreadPanelDef = Html.component({
   name: "ThreadPanel",
   props: Schema.Struct({
     thread: ThreadState,
@@ -55,212 +35,78 @@ export const ThreadPanelNoDeps = Html.component({
   }),
   model: ThreadPanelModel,
   message: ThreadPanelMessage,
-}).make({
-  init: () => ({
-    draft: "",
-    denyReasons: {},
-    questionDrafts: {},
-    resolvingApprovals: [],
-    error: null,
+  children: ($) => ({
+    // Bound so drafts, question answers, and in-flight Commands survive tab/worktree switches.
+    composer: $.props.archived !== true &&
+      Component.child<typeof ThreadComposerNoDeps, ThreadPanelMessage>(ThreadComposerNoDeps, {
+        key: "composer",
+        props: {
+          threadId: $.props.thread.threadId,
+          provider: $.props.thread.provider,
+          status: $.props.thread.status,
+          model: $.props.thread.model,
+          effort: $.props.thread.effort,
+          connected: $.props.connected,
+          ...($.props.agentSettings !== undefined ? { agentSettings: $.props.agentSettings } : {}),
+          ...($.props.providerCatalog !== undefined ? { providerCatalog: $.props.providerCatalog } : {}),
+          ...($.props.modelsLoading !== undefined ? { modelsLoading: $.props.modelsLoading } : {}),
+        },
+        onEmit: {
+          Failed: ({ message }) => ThreadPanelMessage.FailedAction({ message }),
+          ClearedError: () => ThreadPanelMessage.DismissedError(),
+        },
+      }),
+    approvals: Component.childMany<typeof ApprovalCardNoDeps, ThreadPanelMessage>(ApprovalCardNoDeps, {
+      keys: $.props.thread.pendingApprovals.map((a) => a.requestId),
+      props: (requestId) => ({
+        threadId: $.props.thread.threadId,
+        cwd: $.props.thread.cwd,
+        approval: $.props.thread.pendingApprovals.find((a) => a.requestId === requestId)!,
+        connected: $.props.connected,
+      }),
+      onEmit: {
+        Failed: ({ message }) => ThreadPanelMessage.FailedAction({ message }),
+        ClearedError: () => ThreadPanelMessage.DismissedError(),
+      },
+    }),
   }),
-  onPropsChange: (props, prev) =>
-    props.thread.items.length > prev.thread.items.length ||
-      props.thread.pendingApprovals.length > prev.thread.pendingApprovals.length
-      ? ThreadPanelMessage.AppendedTimeline()
-      : undefined,
+})
+
+/**
+ * ```
+ * section.thread-panel
+ * ├─ ThreadHeader
+ * ├─ ThreadTimeline
+ * ├─ section.thread-approvals-panel  h.children.approvals(...) (while approvals are pending)
+ * ├─ ThreadAlert (while there is an error)
+ * └─ h.children.composer() | ArchivedNotice
+ * ```
+ */
+export const ThreadPanelNoDeps = ThreadPanelDef.make({
+  init: () => ({ error: null }),
   update: {
-    UpdatedDraft: ($, { value }) => $.evolve({ draft: value }),
-    SubmittedTurn: ($) => {
-      const text = $.model.draft.trim()
-      if (text === "" || $.props.thread.status !== "idle" || !$.props.connected || $.props.archived === true) {
-        return $.model
-      }
-      return $.evolve({ error: null }).run(
-        SendTurn.make({ threadId: $.props.thread.threadId, text }).pipe(
-          Command.match({
-            onSuccess: () => ThreadPanelMessage.SucceededSendTurn(),
-            onFailure: (err) => ThreadPanelMessage.FailedSendTurn({ message: err.message }),
-          }),
-        ),
-      )
-    },
-    SucceededSendTurn: ($) => $.evolve({ draft: "" }),
-    FailedSendTurn: ($, { message }) => $.evolve({ error: message }),
-    ClickedInterrupt: ($) => {
-      if ($.props.thread.status !== "running" || !$.props.connected) return $.model
-      return $.evolve({ error: null }).run(
-        InterruptThread.make({ threadId: $.props.thread.threadId }).pipe(
-          Command.match({
-            onSuccess: () => ThreadPanelMessage.SucceededInterrupt(),
-            onFailure: (err) => ThreadPanelMessage.FailedInterrupt({ message: err.message }),
-          }),
-        ),
-      )
-    },
-    SucceededInterrupt: ($) => $.model,
-    FailedInterrupt: ($, { message }) => $.evolve({ error: message }),
-    UpdatedDenyReason: ($, { requestId, value }) =>
-      $.evolve({ denyReasons: (prev) => ({ ...prev, [requestId]: value }) }),
-    ClickedApproval: ($, { requestId, decision, optionId }) => {
-      if (!$.props.connected || $.model.resolvingApprovals.includes(requestId)) {
-        return $.model
-      }
-      const rawReason = decision === "deny" ? ($.model.denyReasons[requestId] ?? "").trim() : ""
-      const message = rawReason === "" ? null : rawReason
-      return $.evolve({
-        error: null,
-        resolvingApprovals: (prev) => [...prev, requestId],
-      }).run(
-        RespondToApproval.make({
-          threadId: $.props.thread.threadId,
-          requestId,
-          decision,
-          message,
-          ...(optionId !== undefined ? { optionId } : {}),
-        }).pipe(
-          Command.match({
-            onSuccess: () => ThreadPanelMessage.SucceededApproval({ requestId }),
-            onFailure: (err) => ThreadPanelMessage.FailedApproval({ requestId, message: err.message }),
-          }),
-        ),
-      )
-    },
-    SelectedQuestionOption: ($, { requestId, questionIndex, label, multiSelect, checked }) =>
-      $.evolve({
-        questionDrafts: (prev) =>
-          updateQuestionDraft(prev, requestId, questionIndex, (cur) =>
-            multiSelect
-              ? {
-                ...cur,
-                selected: checked
-                  ? (cur.selected.includes(label) ? cur.selected : [...cur.selected, label])
-                  : cur.selected.filter((l) => l !== label),
-              }
-              : { ...cur, selected: [label], useOther: false }),
-      }),
-    ToggledQuestionOther: ($, { requestId, questionIndex, multiSelect, checked }) =>
-      $.evolve({
-        questionDrafts: (prev) =>
-          updateQuestionDraft(prev, requestId, questionIndex, (cur) =>
-            multiSelect
-              ? { ...cur, useOther: checked }
-              : { ...cur, selected: [], useOther: true }),
-      }),
-    UpdatedQuestionOtherText: ($, { requestId, questionIndex, multiSelect, value }) =>
-      $.evolve({
-        questionDrafts: (prev) =>
-          updateQuestionDraft(prev, requestId, questionIndex, (cur) =>
-            multiSelect
-              ? { ...cur, otherText: value, useOther: value.trim() !== "" ? true : cur.useOther }
-              : { ...cur, selected: [], useOther: true, otherText: value }),
-      }),
-    SubmittedQuestionAnswers: ($, { requestId, answers }) => {
-      if (!$.props.connected || $.model.resolvingApprovals.includes(requestId)) {
-        return $.model
-      }
-      return $.evolve({
-        error: null,
-        resolvingApprovals: (prev) => [...prev, requestId],
-      }).run(
-        RespondToApproval.make({
-          threadId: $.props.thread.threadId,
-          requestId,
-          decision: "allow",
-          message: null,
-          answers,
-        }).pipe(
-          Command.match({
-            onSuccess: () => ThreadPanelMessage.SucceededApproval({ requestId }),
-            onFailure: (err) => ThreadPanelMessage.FailedApproval({ requestId, message: err.message }),
-          }),
-        ),
-      )
-    },
-    SucceededApproval: ($, { requestId }) =>
-      $.evolve({
-        resolvingApprovals: (prev) => prev.filter((id) => id !== requestId),
-        denyReasons: (prev) => omitKey(prev, requestId),
-        questionDrafts: (prev) => omitKey(prev, requestId),
-      }),
-    FailedApproval: ($, { requestId, message }) =>
-      $.evolve({
-        error: message,
-        resolvingApprovals: (prev) => prev.filter((id) => id !== requestId),
-      }),
-    ChangedModel: ($, { model }) => {
-      if (
-        !$.props.connected ||
-        $.props.archived === true ||
-        $.props.thread.status === "running" ||
-        model === ""
-      ) {
-        return $.model
-      }
-      return $.evolve({ error: null }).run(
-        SetModel.make({
-          threadId: $.props.thread.threadId,
-          model,
-        }).pipe(
-          Command.match({
-            onSuccess: () => ThreadPanelMessage.SucceededSetModel(),
-            onFailure: (err) => ThreadPanelMessage.FailedSetModel({ message: err.message }),
-          }),
-        ),
-      )
-    },
-    SucceededSetModel: ($) => $.model,
-    FailedSetModel: ($, { message }) => $.evolve({ error: message }),
-    ChangedEffort: ($, { effort }) => {
-      if (
-        !$.props.connected ||
-        $.props.archived === true ||
-        $.props.thread.status === "running"
-      ) {
-        return $.model
-      }
-      const parsed = parseEffortLevel(effort)
-      if (parsed === null || parsed === $.props.thread.effort) {
-        return $.model
-      }
-      return $.evolve({ error: null }).run(
-        SetEffort.make({
-          threadId: $.props.thread.threadId,
-          effort: parsed,
-        }).pipe(
-          Command.match({
-            onSuccess: () => ThreadPanelMessage.SucceededSetEffort(),
-            onFailure: (err) => ThreadPanelMessage.FailedSetEffort({ message: err.message }),
-          }),
-        ),
-      )
-    },
-    SucceededSetEffort: ($) => $.model,
-    FailedSetEffort: ($, { message }) => $.evolve({ error: message }),
-    DismissedError: ($) => $.evolve({ error: null }),
-    AppendedTimeline: ($) =>
-      $.run(Command.asNoop(HtmlCommand.ScrollIntoView.make({ ref: TimelineEnd, options: { block: "end" } }))),
+    FailedAction: ($, { message }) => $.evolve({ error: message }),
+    DismissedError: ($) => $.model.error === null ? $.model : $.evolve({ error: null }),
   },
   view: (h, model) => {
-    const { thread, connected } = h.props
+    const { thread } = h.props
     return h.section.class("thread-panel").children(
       ThreadHeader(h, h.props),
-      Timeline(h, thread),
-      thread.pendingApprovals.length > 0 && ApprovalsPanel(h, { thread, model, connected }),
+      ThreadTimeline(h, {
+        props: {
+          items: thread.items,
+          provider: thread.provider,
+          cwd: thread.cwd,
+          pendingApprovalsCount: thread.pendingApprovals.length,
+        },
+      }),
+      thread.pendingApprovals.length > 0 &&
+        h.section
+          .attr("aria-label", "Pending approvals")
+          .class("thread-approvals-panel")
+          .children(thread.pendingApprovals.map((a) => h.children.approvals(a.requestId))),
       model.error !== null && ThreadAlert(h, model.error),
-      h.props.archived === true
-        ? ArchivedNotice(h)
-        : Composer(h, {
-          thread,
-          draft: model.draft,
-          connected,
-          agentSettings: h.props.agentSettings ?? defaultAgentSettings,
-          providerCatalog: h.props.providerCatalog,
-          modelsLoading: h.props.modelsLoading === true,
-          sending: h.isRunning(SendTurn),
-          interrupting: h.isRunning(InterruptThread),
-          changingModel: h.isRunning(SetModel),
-          changingEffort: h.isRunning(SetEffort),
-        }),
+      h.props.archived === true ? ArchivedNotice(h) : h.children.composer(),
     )
   },
 })

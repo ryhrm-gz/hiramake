@@ -1,6 +1,16 @@
-import type { Html } from "effect/ui/html"
+import { Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import type { Html as HtmlNS } from "effect/ui/html"
+import { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
-import { type ProviderCatalogEntry, type ProviderKind, ProviderKinds } from "@ade/protocol"
+import {
+  AgentSettingsMap,
+  EffortLevel,
+  PermissionMode,
+  ProviderCatalogEntry,
+  ProviderKind,
+  ProviderKinds,
+} from "@ade/protocol"
 import {
   catalogForProvider,
   effortOptionsForProvider,
@@ -12,13 +22,35 @@ import {
 } from "../../state/WorkspaceState"
 import { checkbox } from "../kit/Check"
 import { selectMenu } from "../kit/SelectMenu"
-import { SettingsPanelMessage } from "./lib/SettingsPanelModel"
-import type { SettingsSectionState } from "./WorktreeSections"
 
-type H = Html.H<SettingsPanelMessage>
+export const AgentsSectionMessage = UiSchema.TaggedEnum({
+  ClickedRefreshModels: {},
+  ChangedAgentPermissionMode: { provider: ProviderKind, permissionMode: PermissionMode },
+  ChangedAgentDefaultModel: { provider: ProviderKind, model: Schema.NullOr(Schema.String) },
+  ChangedAgentDefaultEffort: { provider: ProviderKind, effort: Schema.NullOr(EffortLevel) },
+  ToggledAgentModel: { provider: ProviderKind, modelId: Schema.String, checked: Schema.Boolean },
+  ClickedSelectAllAgentModels: { provider: ProviderKind },
+  ClickedClearAgentModels: { provider: ProviderKind },
+})
+export type AgentsSectionMessage = typeof AgentsSectionMessage.Type
 
-/** The settings sections' state, plus the models each agent reports. */
-export interface AgentsSectionState extends SettingsSectionState {
+export const AgentsSectionEvents = UiSchema.TaggedEnum({
+  ClickedRefreshModels: {},
+  ChangedAgentPermissionMode: { provider: ProviderKind, permissionMode: PermissionMode },
+  ChangedAgentDefaultModel: { provider: ProviderKind, model: Schema.NullOr(Schema.String) },
+  ChangedAgentDefaultEffort: { provider: ProviderKind, effort: Schema.NullOr(EffortLevel) },
+  ToggledAgentModel: { provider: ProviderKind, modelId: Schema.String, checked: Schema.Boolean },
+  ClickedSelectAllAgentModels: { provider: ProviderKind },
+  ClickedClearAgentModels: { provider: ProviderKind },
+})
+export type AgentsSectionEvents = typeof AgentsSectionEvents.Type
+
+type H = HtmlNS.H<AgentsSectionMessage>
+
+interface AgentsViewState {
+  readonly agents: AgentSettingsMap
+  readonly connected: boolean
+  readonly saving: boolean
   readonly providerCatalog: ReadonlyArray<ProviderCatalogEntry> | undefined
   readonly modelsLoading: boolean
 }
@@ -26,36 +58,72 @@ export interface AgentsSectionState extends SettingsSectionState {
 type CatalogModel = ProviderCatalogEntry["models"][number]
 
 /**
+ * Isolated agents configuration section so typing in the worktree folder field
+ * does not re-render every provider card and model checklist.
+ *
  * ```
- * div.settings-section-header-row  h3 "Agents", Refresh models
- * p.settings-hint
- * div.settings-alert (the catalog failed to load)
- * div.settings-agent-list
- * └─ AgentCard (one per provider)
+ * div.settings-agents-section
+ * ├─ div.settings-section-header-row  h3 "Agents", Refresh models
+ * ├─ p.settings-hint
+ * ├─ div.settings-alert (the catalog failed to load)
+ * └─ div.settings-agent-list
+ *    └─ AgentCard (one per provider)
  * ```
  */
-export const AgentsSection = (h: H, state: AgentsSectionState, options: {
-  readonly refreshing: boolean
-  readonly modelsError: string | null | undefined
-}) => [
-  h.div.class("settings-section-header-row").children(
-    h.h3.class("settings-section-title").children("Agents"),
-    Button(h, {
-      props: { disabled: !state.connected || options.refreshing || state.modelsLoading },
-      onPress: SettingsPanelMessage.ClickedRefreshModels(),
-    })
-      .class("btn", "btn-secondary", "settings-small-btn")
-      .children(options.refreshing ? "Refreshing…" : "Refresh models"),
-  ),
-  h.p.class("settings-hint").children(
-    "Configure each agent's permission mode, default model and effort, and which models appear in the prompt input.",
-  ),
-  options.modelsError != null &&
-    h.div.attr("role", "alert").class("settings-alert").children(options.modelsError),
-  h.div.class("settings-agent-list").children(
-    ProviderKinds.map((provider) => AgentCard(h, state, provider)),
-  ),
-]
+export const AgentsSection = Html.component({
+  name: "AgentsSection",
+  props: Schema.Struct({
+    agents: AgentSettingsMap,
+    connected: Schema.Boolean,
+    saving: Schema.Boolean,
+    refreshing: Schema.Boolean,
+    providerCatalog: Schema.optional(Schema.Array(ProviderCatalogEntry)),
+    modelsLoading: Schema.Boolean,
+    modelsError: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
+  model: Schema.Null,
+  message: AgentsSectionMessage,
+  events: AgentsSectionEvents,
+}).make({
+  init: () => null,
+  update: {
+    ClickedRefreshModels: ($) => $.emit(AgentsSectionEvents.ClickedRefreshModels()),
+    ChangedAgentPermissionMode: ($, payload) => $.emit(AgentsSectionEvents.ChangedAgentPermissionMode(payload)),
+    ChangedAgentDefaultModel: ($, payload) => $.emit(AgentsSectionEvents.ChangedAgentDefaultModel(payload)),
+    ChangedAgentDefaultEffort: ($, payload) => $.emit(AgentsSectionEvents.ChangedAgentDefaultEffort(payload)),
+    ToggledAgentModel: ($, payload) => $.emit(AgentsSectionEvents.ToggledAgentModel(payload)),
+    ClickedSelectAllAgentModels: ($, payload) => $.emit(AgentsSectionEvents.ClickedSelectAllAgentModels(payload)),
+    ClickedClearAgentModels: ($, payload) => $.emit(AgentsSectionEvents.ClickedClearAgentModels(payload)),
+  },
+  view: (h) => {
+    const state: AgentsViewState = {
+      agents: h.props.agents,
+      connected: h.props.connected,
+      saving: h.props.saving,
+      providerCatalog: h.props.providerCatalog,
+      modelsLoading: h.props.modelsLoading,
+    }
+    return h.div.class("settings-agents-section").children(
+      h.div.class("settings-section-header-row").children(
+        h.h3.class("settings-section-title").children("Agents"),
+        Button(h, {
+          props: { disabled: !state.connected || h.props.refreshing || state.modelsLoading },
+          onPress: AgentsSectionMessage.ClickedRefreshModels(),
+        })
+          .class("btn", "btn-secondary", "settings-small-btn")
+          .children(h.props.refreshing ? "Refreshing…" : "Refresh models"),
+      ),
+      h.p.class("settings-hint").children(
+        "Configure each agent's permission mode, default model and effort, and which models appear in the prompt input.",
+      ),
+      h.props.modelsError != null &&
+        h.div.attr("role", "alert").class("settings-alert").children(h.props.modelsError),
+      h.div.class("settings-agent-list").children(
+        ProviderKinds.map((provider) => AgentCard(h, state, provider)),
+      ),
+    )
+  },
+})
 
 /**
  * ```
@@ -67,10 +135,10 @@ export const AgentsSection = (h: H, state: AgentsSectionState, options: {
  * └─ ModelsField
  * ```
  */
-const AgentCard = (h: H, state: AgentsSectionState, provider: ProviderKind) => {
+const AgentCard = (h: H, state: AgentsViewState, provider: ProviderKind) => {
   const { connected, saving } = state
   const label = providerLabel(provider)
-  const agentSettings = state.settings.agents[provider]
+  const agentSettings = state.agents[provider]
   const visibleModels = visibleModelsForProvider(catalogForProvider(state.providerCatalog, provider), agentSettings)
   const defaultModelOptions =
     agentSettings.defaultModel !== null && !visibleModels.some((m) => m.id === agentSettings.defaultModel)
@@ -91,7 +159,7 @@ const AgentCard = (h: H, state: AgentsSectionState, provider: ProviderKind) => {
         options: permissionModeOptionsFor(provider),
         disabled: !connected || saving,
         onPick: (value) =>
-          SettingsPanelMessage.ChangedAgentPermissionMode({
+          AgentsSectionMessage.ChangedAgentPermissionMode({
             provider,
             permissionMode: parsePermissionMode(value),
           }),
@@ -108,7 +176,7 @@ const AgentCard = (h: H, state: AgentsSectionState, provider: ProviderKind) => {
         ],
         disabled: !connected || saving || (state.modelsLoading && defaultModelOptions.length === 0),
         onPick: (value) =>
-          SettingsPanelMessage.ChangedAgentDefaultModel({
+          AgentsSectionMessage.ChangedAgentDefaultModel({
             provider,
             model: value === "" ? null : value,
           }),
@@ -122,7 +190,7 @@ const AgentCard = (h: H, state: AgentsSectionState, provider: ProviderKind) => {
         options: [{ value: "", label: "Agent default" }, ...effortOptionsForProvider(provider)],
         disabled: !connected || saving,
         onPick: (value) =>
-          SettingsPanelMessage.ChangedAgentDefaultEffort({
+          AgentsSectionMessage.ChangedAgentDefaultEffort({
             provider,
             effort: parseEffortLevel(value),
           }),
@@ -139,9 +207,9 @@ const AgentCard = (h: H, state: AgentsSectionState, provider: ProviderKind) => {
  * └─ p.settings-hint                 (none selected)
  * ```
  */
-const ModelsField = (h: H, state: AgentsSectionState, provider: ProviderKind) => {
+const ModelsField = (h: H, state: AgentsViewState, provider: ProviderKind) => {
   const { connected, saving } = state
-  const agentSettings = state.settings.agents[provider]
+  const agentSettings = state.agents[provider]
   const entry = catalogForProvider(state.providerCatalog, provider)
   const catalogModels = entry?.models ?? []
   const visibleSet = agentSettings.visibleModels === null ? null : new Set(agentSettings.visibleModels)
@@ -161,7 +229,7 @@ const ModelsField = (h: H, state: AgentsSectionState, provider: ProviderKind) =>
         h.div.class("settings-models-bulk-actions").children(
           Button(h, {
             props: { disabled: !connected || saving || agentSettings.visibleModels === null },
-            onPress: SettingsPanelMessage.ClickedSelectAllAgentModels({ provider }),
+            onPress: AgentsSectionMessage.ClickedSelectAllAgentModels({ provider }),
           })
             .class("settings-text-link-btn")
             .children("Select all"),
@@ -171,7 +239,7 @@ const ModelsField = (h: H, state: AgentsSectionState, provider: ProviderKind) =>
                 saving ||
                 (agentSettings.visibleModels !== null && agentSettings.visibleModels.length === 0),
             },
-            onPress: SettingsPanelMessage.ClickedClearAgentModels({ provider }),
+            onPress: AgentsSectionMessage.ClickedClearAgentModels({ provider }),
           })
             .class("settings-text-link-btn")
             .children("Clear"),
@@ -199,7 +267,7 @@ const ModelsField = (h: H, state: AgentsSectionState, provider: ProviderKind) =>
 /** A model's checkbox, name, id (when it differs) and description. */
 const ModelOption = (
   h: H,
-  state: AgentsSectionState,
+  state: AgentsViewState,
   provider: ProviderKind,
   model: CatalogModel,
   checked: boolean,
@@ -210,7 +278,7 @@ const ModelOption = (
       checked,
       disabled: !state.connected || state.saving,
       onToggle: (nextChecked) =>
-        SettingsPanelMessage.ToggledAgentModel({
+        AgentsSectionMessage.ToggledAgentModel({
           provider,
           modelId: model.id,
           checked: nextChecked,

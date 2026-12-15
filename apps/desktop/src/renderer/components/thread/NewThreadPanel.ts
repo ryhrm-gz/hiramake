@@ -22,6 +22,20 @@ import {
   visibleModelsForProvider,
 } from "../../state/WorkspaceState"
 
+export const NewThreadConfigRowMessage = UiSchema.TaggedEnum({
+  ChangedProvider: { provider: ProviderKind },
+  ChangedModel: { value: Schema.String },
+  ChangedEffort: { value: Schema.String },
+})
+export type NewThreadConfigRowMessage = typeof NewThreadConfigRowMessage.Type
+
+export const NewThreadConfigRowEvents = UiSchema.TaggedEnum({
+  ChangedProvider: { provider: ProviderKind },
+  ChangedModel: { value: Schema.String },
+  ChangedEffort: { value: Schema.String },
+})
+export type NewThreadConfigRowEvents = typeof NewThreadConfigRowEvents.Type
+
 export const NewThreadPanelMessage = UiSchema.TaggedEnum({
   UpdatedProvider: { provider: ProviderKind },
   UpdatedModel: { value: Schema.String },
@@ -197,7 +211,22 @@ const NewThreadComposer = (h: H, state: NewThreadComposerState) => {
   const { model, starting } = state
   const canSend = state.connected && model.draft.trim() !== "" && !starting
   return h.form.class("new-thread-composer").on("submit", NewThreadPanelMessage.SubmittedNewThread()).children(
-    NewThreadConfigRow(h, state),
+    NewThreadConfigRow(h, {
+      props: {
+        provider: model.provider,
+        model: model.model,
+        effort: model.effort,
+        starting,
+        agentsSettings: state.agentsSettings,
+        ...(state.providerCatalog !== undefined ? { providerCatalog: state.providerCatalog } : {}),
+        modelsLoading: state.modelsLoading,
+      },
+      onEmit: {
+        ChangedProvider: ({ provider }) => NewThreadPanelMessage.UpdatedProvider({ provider }),
+        ChangedModel: ({ value }) => NewThreadPanelMessage.UpdatedModel({ value }),
+        ChangedEffort: ({ value }) => NewThreadPanelMessage.UpdatedEffort({ value }),
+      },
+    }),
     h.textarea
       .attrs({
         "aria-label": "Message",
@@ -222,55 +251,82 @@ const NewThreadComposer = (h: H, state: NewThreadComposerState) => {
   )
 }
 
-/** `div.new-thread-config-row`: the provider, its model, and (when the model has levels) the effort. */
-const NewThreadConfigRow = (h: H, state: NewThreadComposerState) => {
-  const { model, starting, modelsLoading } = state
-  const agentSettings = state.agentsSettings[model.provider]
-  const catalog = catalogForProvider(state.providerCatalog, model.provider)
-  const visibleModels = visibleModelsForProvider(catalog, agentSettings)
-  const selectedModel = resolveNewThreadModel(model.model, visibleModels, catalog, agentSettings.defaultModel)
-  const effortSelect = resolveNewThreadEffort(model.effort, selectedModel, catalog, agentSettings.defaultEffort)
-  return h.div.class("new-thread-config-row").children(
-    selectMenu(h, {
-      key: "provider",
-      label: "Provider",
-      fieldClass: "new-thread-config-field",
-      labelClass: "new-thread-field-label",
-      value: model.provider,
-      options: providerOptions,
-      disabled: starting,
-      onPick: (value) => NewThreadPanelMessage.UpdatedProvider({ provider: parseProviderKind(value) }),
-    }),
-    selectMenu(h, {
-      key: "model",
-      label: "Model",
-      fieldClass: "new-thread-config-field",
-      labelClass: "new-thread-field-label",
-      value: selectedModel,
-      options: visibleModels.length === 0
-        ? [{ value: "", label: modelsLoading ? "Loading models…" : "Default" }]
-        : visibleModels.map((opt) => ({ value: opt.id, label: opt.name })),
-      disabled: starting || (modelsLoading && visibleModels.length === 0),
-      onPick: (value) => NewThreadPanelMessage.UpdatedModel({ value }),
-    }),
-    effortSelect.options.length > 0 &&
+/**
+ * Isolated provider/model/effort controls so typing a prompt draft does not
+ * re-render the three select menus.
+ *
+ * `div.new-thread-config-row`: the provider, its model, and (when the model has levels) the effort.
+ */
+export const NewThreadConfigRow = Html.component({
+  name: "NewThreadConfigRow",
+  props: Schema.Struct({
+    provider: ProviderKind,
+    model: Schema.String,
+    effort: Schema.String,
+    starting: Schema.Boolean,
+    agentsSettings: AgentSettingsMap,
+    providerCatalog: Schema.optional(Schema.Array(ProviderCatalogEntry)),
+    modelsLoading: Schema.Boolean,
+  }),
+  model: Schema.Null,
+  message: NewThreadConfigRowMessage,
+  events: NewThreadConfigRowEvents,
+}).make({
+  init: () => null,
+  update: {
+    ChangedProvider: ($, { provider }) => $.emit(NewThreadConfigRowEvents.ChangedProvider({ provider })),
+    ChangedModel: ($, { value }) => $.emit(NewThreadConfigRowEvents.ChangedModel({ value })),
+    ChangedEffort: ($, { value }) => $.emit(NewThreadConfigRowEvents.ChangedEffort({ value })),
+  },
+  view: (h) => {
+    const { provider, model, effort, starting, modelsLoading } = h.props
+    const agentSettings = h.props.agentsSettings[provider]
+    const catalog = catalogForProvider(h.props.providerCatalog, provider)
+    const visibleModels = visibleModelsForProvider(catalog, agentSettings)
+    const selectedModel = resolveNewThreadModel(model, visibleModels, catalog, agentSettings.defaultModel)
+    const effortSelect = resolveNewThreadEffort(effort, selectedModel, catalog, agentSettings.defaultEffort)
+    return h.div.class("new-thread-config-row").children(
       selectMenu(h, {
-        key: "effort",
-        label: "Effort",
+        key: "provider",
+        label: "Provider",
         fieldClass: "new-thread-config-field",
         labelClass: "new-thread-field-label",
-        value: effortSelect.value,
-        options: [
-          ...(agentSettings.defaultEffort === null && catalog?.defaultEffort == null
-            ? [{ value: "", label: "Default" }]
-            : []),
-          ...effortSelect.options.map((level) => ({ value: level, label: effortLabel(level) })),
-        ],
+        value: provider,
+        options: providerOptions,
         disabled: starting,
-        onPick: (value) => NewThreadPanelMessage.UpdatedEffort({ value }),
+        onPick: (value) => NewThreadConfigRowMessage.ChangedProvider({ provider: parseProviderKind(value) }),
       }),
-  )
-}
+      selectMenu(h, {
+        key: "model",
+        label: "Model",
+        fieldClass: "new-thread-config-field",
+        labelClass: "new-thread-field-label",
+        value: selectedModel,
+        options: visibleModels.length === 0
+          ? [{ value: "", label: modelsLoading ? "Loading models…" : "Default" }]
+          : visibleModels.map((opt) => ({ value: opt.id, label: opt.name })),
+        disabled: starting || (modelsLoading && visibleModels.length === 0),
+        onPick: (value) => NewThreadConfigRowMessage.ChangedModel({ value }),
+      }),
+      effortSelect.options.length > 0 &&
+        selectMenu(h, {
+          key: "effort",
+          label: "Effort",
+          fieldClass: "new-thread-config-field",
+          labelClass: "new-thread-field-label",
+          value: effortSelect.value,
+          options: [
+            ...(agentSettings.defaultEffort === null && catalog?.defaultEffort == null
+              ? [{ value: "", label: "Default" }]
+              : []),
+            ...effortSelect.options.map((level) => ({ value: level, label: effortLabel(level) })),
+          ],
+          disabled: starting,
+          onPick: (value) => NewThreadConfigRowMessage.ChangedEffort({ value }),
+        }),
+    )
+  },
+})
 
 export const NewThreadPanel = NewThreadPanelNoDeps.pipe(
   Component.provide(StartThread.layer.pipe(Layer.provide(AdeClient.layer))),

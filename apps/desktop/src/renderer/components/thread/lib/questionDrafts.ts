@@ -50,19 +50,14 @@ export function buildQuestionAnswers(
 }
 
 export function updateQuestionDraft(
-  prevAll: Record<string, Record<string, QuestionAnswerDraft>>,
-  requestId: string,
+  prev: Record<string, QuestionAnswerDraft>,
   questionIndex: number,
   updater: (current: QuestionAnswerDraft) => QuestionAnswerDraft,
-): Record<string, Record<string, QuestionAnswerDraft>> {
-  const prevReq = prevAll[requestId] ?? {}
+): Record<string, QuestionAnswerDraft> {
   const key = String(questionIndex)
-  const current = prevReq[key] ?? emptyQuestionDraft
+  const current = prev[key] ?? emptyQuestionDraft
   return {
-    ...prevAll,
-    [requestId]: {
-      ...prevReq,
-      [key]: updater(current),
-    },
+    ...prev,
+    [key]: updater(current),
   }
 }

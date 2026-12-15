@@ -28,6 +28,7 @@ import { ProviderModels } from "../../services/ProviderQueries"
 import { SettingsPanel } from "../settings/SettingsPanel"
 import { DEFAULT_TERMINAL_HEIGHT, MAX_TERMINAL_HEIGHT, MIN_TERMINAL_HEIGHT } from "../terminal/lib/TerminalMounts"
 import { CloseTerminal, CreateTerminal, RefreshWorktreeTerminals, WorktreeTerminals } from "../../services/TerminalQueries"
+import { TerminalPanelNoDeps } from "../terminal/TerminalPanel"
 import { ThreadPanel } from "../thread/ThreadPanel"
 import { withToasts } from "../kit/Toasts"
 import {
@@ -44,7 +45,7 @@ import { AppMessage, AppModel } from "./lib/AppModel"
 import { EmptyState, PanelError } from "./EmptyState"
 import { worktreeTitle } from "./lib/labels"
 import { currentWorktreePath, isConnected, type ResolvedMain, resolveMain, resolveWorktree } from "./lib/selection"
-import { Sidebar } from "./Sidebar"
+import { buildSidebarProps, SidebarNoDeps } from "./Sidebar"
 import {
   activeTabOf,
   DIFF_TAB_KEY,
@@ -55,7 +56,7 @@ import {
   tabKey,
   type WorktreeTabs,
 } from "./lib/tabs"
-import { WorktreeView } from "./WorktreeView"
+import { buildWorktreeViewProps, WorktreeViewNoDeps } from "./WorktreeView"
 
 const AppDef = Html.component({
   name: "App",
@@ -180,13 +181,25 @@ const AppDef = Html.component({
 const sidebar = AppDef.fragment((h, model: AppModel) => {
   const workspaceResult = h.queries.workspace
   const shown = AsyncResult.isSuccess(workspaceResult) ? resolveWorktree(model, workspaceResult.value) : null
-  return Sidebar(h, {
-    model,
-    workspaceResult,
-    activePath: shown !== null && shown !== "loading" && !model.showSettings ? shown.path : null,
-    addingProject: h.isRunning(PickDirectory) || h.isRunning(AddProject),
-    removingProject: h.isRunning(RemoveProject),
-    confirmingRemoval: h.isRunning(ConfirmRemoveWorktree),
+  return SidebarNoDeps(h, {
+    props: buildSidebarProps({
+      model,
+      workspaceResult,
+      activePath: shown !== null && shown !== "loading" && !model.showSettings ? shown.path : null,
+      addingProject: h.isRunning(PickDirectory) || h.isRunning(AddProject),
+      removingProject: h.isRunning(RemoveProject),
+      confirmingRemoval: h.isRunning(ConfirmRemoveWorktree),
+    }),
+    onEmit: {
+      ClickedAddProject: () => AppMessage.ClickedAddProject(),
+      DismissedError: () => AppMessage.DismissedSidebarError(),
+      ClickedSettings: () => AppMessage.ClickedSettings(),
+      ToggledProject: ({ cwd, open }) => AppMessage.ToggledProject({ cwd, open }),
+      ClickedCreateWorktree: ({ projectCwd }) => AppMessage.ClickedCreateWorktree({ projectCwd }),
+      ClickedRemoveProject: ({ cwd }) => AppMessage.ClickedRemoveProject({ cwd }),
+      SelectedWorktree: ({ path }) => AppMessage.SelectedWorktree({ path }),
+      ClickedRemoveWorktree: ({ path }) => AppMessage.ClickedRemoveWorktree({ path }),
+    },
   })
 })
 
@@ -236,16 +249,48 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
 const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, entry: WorktreeEntry) => {
   const tabs = effectiveTabs(model.tabs, entry.path)
   const active = activeTabOf(tabs)
-  return WorktreeView(h, {
-    entry,
-    workspace,
-    model,
-    connected: isConnected(h.queries.workspace),
-    tabs,
-    active,
-    content: [activePanel(h, workspace, entry, active)],
-  })
+  const connected = isConnected(h.queries.workspace)
+  return [
+    WorktreeViewNoDeps(h, {
+      key: `worktree:${entry.path}`,
+      props: buildWorktreeViewProps({ entry, workspace, model, connected, tabs, active }),
+      slots: { content: [activePanel(h, workspace, entry, active)] },
+      onEmit: {
+        SelectedTab: ({ key }) => AppMessage.SelectedTab({ key }),
+        ClosedTab: ({ key }) => AppMessage.ClosedTab({ key }),
+        ClickedNewTab: () => AppMessage.ClickedNewTab(),
+        RequestedHistoryMenu: ({ open }) => AppMessage.RequestedHistoryMenu({ open }),
+        OpenedHistoryThread: ({ threadId }) => AppMessage.OpenedHistoryThread({ threadId }),
+        ClickedOpenDiff: () => AppMessage.ClickedOpenDiff(),
+        ToggledTerminal: () => AppMessage.ToggledTerminal(),
+        ClickedOpenInEditor: ({ path }) => AppMessage.ClickedOpenInEditor({ path }),
+        ClickedOpenInTerminal: ({ path }) => AppMessage.ClickedOpenInTerminal({ path }),
+        ClickedCopyWorktreePath: ({ path }) => AppMessage.ClickedCopyWorktreePath({ path }),
+      },
+    }),
+    model.terminalOpen && terminalDrawer(h, model, entry, connected),
+  ]
 })
+
+/** The worktree's terminal panel, docked under its tabs. */
+const terminalDrawer = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry, connected: boolean) =>
+  TerminalPanelNoDeps(h, {
+    key: `terminal:${entry.path}`,
+    props: {
+      cwd: entry.path,
+      title: worktreeTitle(entry),
+      connected,
+      height: model.terminalHeight,
+      preferredTerminalId: model.activeTerminals[entry.path] ?? null,
+    },
+    onEmit: {
+      Closed: () => AppMessage.ClosedTerminalDrawer(),
+      Resized: ({ height }) => AppMessage.ResizedTerminalDrawer({ height }),
+      SelectedTerminal: ({ terminalId }) => AppMessage.SelectedTerminal({ path: entry.path, terminalId }),
+    },
+    fallback: () => PanelError(h, "terminal"),
+  })
+)
 
 /** The bound child panel of the active tab: a thread, a new-thread composer, or the diff. */
 const activePanel = AppDef.fragment((h, workspace: WorkspaceState, entry: WorktreeEntry, active: Tab | undefined) => {

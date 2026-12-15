@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { GitDiffScope, type GitFileChangeKind, type GitStatus } from "@ade/protocol"
+import { GitDiffScope, type GitFileChangeKind, type GitFileStatus, type GitStatus } from "@ade/protocol"
 
 
 export const SelectedDiffFile = Schema.Struct({
@@ -26,10 +26,14 @@ export interface GroupedDiffEntries {
 }
 
 export function buildDiffEntries(status: GitStatus): GroupedDiffEntries {
+  return buildDiffEntriesFromFiles(status.files)
+}
+
+export function buildDiffEntriesFromFiles(files: ReadonlyArray<GitFileStatus>): GroupedDiffEntries {
   const staged: Array<DiffFileEntry> = []
   const unstaged: Array<DiffFileEntry> = []
 
-  for (const file of status.files) {
+  for (const file of files) {
     if (file.staged !== null) {
       staged.push({
         id: `staged:${file.path}`,
