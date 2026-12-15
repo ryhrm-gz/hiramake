@@ -55,8 +55,8 @@ The only colors are [Flexoki](https://stephango.com/flexoki)'s: Tailwind's defau
 - `scrim`: what covers the app behind a modal.
 - `ui`, `ui-2`, `ui-3`: borders and control fills. An element filled with `ui` takes a `ui-2` border.
 - `tx`, `tx-2`, `tx-3`: primary, secondary and faint text. `tx-3` is too low in contrast to read, so keep it for marks such as chevrons and line numbers.
-- `re`, `or`, `ye`, `gr`, `cy`, `bl`, `pu`, `ma`: accents. Blue is for focus, links, checked controls and running, green for success, yellow for warnings and approvals, red for errors, purple for subagents. Text on an accent fill is `text-bg`.
-- `<accent>-bg`, `-bg-2`, `-ui`, `-tx` (red, yellow, green, blue and purple): a soft fill, a strong fill, a border and the text for tinted badges, notices and diff lines. Use them together, not an accent with an opacity.
+- `re`, `or`, `ye`, `gr`, `cy`, `bl`, `pu`, `ma`: accents. Blue is for focus, links, checked controls and running, green for success, yellow for warnings and approvals, red for errors, purple for subagents, orange for skills. Text on an accent fill is `text-bg`.
+- `<accent>-bg`, `-bg-2`, `-ui`, `-tx` (red, orange, yellow, green, blue and purple): a soft fill, a strong fill, a border and the text for tinted badges, notices and diff lines. Use them together, not an accent with an opacity.
 - Outside CSS, the terminal reads the palette in `terminal/lib/terminalTheme.ts`, and `src/main/index.ts` repeats `bg` and `tx-2` for the Windows title bar overlay.
 
 # UI kit (`effect/ui/kit`)
@@ -66,7 +66,8 @@ Build interactive controls with `effect/ui/kit` rather than raw elements with ha
 - Buttons: `Button(h, { onPress, props: { disabled, type } })`. Text fields: `Input(h, { onUpdate, props: { value } })`. Keep `<textarea>`, `<details>` and `<hr>` native (the kit has no textarea).
 - Tabs, toolbars, menus, collapsibles and radio groups: use the kit's `Tabs`, `Toolbar`, `Menu`, `Collapsible` and `RadioGroup` directly. They are controlled: store their open or selected state in the Model and update it from `onEmit` (`RequestedOpen`/`RequestedClose`, `Selected`, `Picked`, `Toggled`).
 - Use the wrappers in `components/kit/` for the common styled cases: `withTip` (a tooltip on a button, replacing `title`), `selectMenu` (a labeled select), `checkbox` (picking items of a list), `toggleSwitch` (turning a setting on or off), and `withToasts` (the toast viewport the App wraps itself in).
-- Write a message's text box with `PromptInput` (`thread/PromptInput.ts`), not a bare `<textarea>`: it brings the `@` file and `/` skill menus and the send key. The caller keeps the text, and provides `promptQueriesLayer` (`promptLayer` from `fixtures/prompt.ts` in cases and tests).
+- Write a message's text box with `PromptInput` (`thread/PromptInput.ts`), not a bare `<textarea>`: it brings the `@` file and `/` skill menus and the send key, and draws files and skills as chips. The caller keeps the text, where a chip is plain `@path` or `/skill`, and provides `promptQueriesLayer` (`promptLayer` from `fixtures/prompt.ts` in cases and tests).
+- The text box itself is a `contenteditable` element that the `EditPrompt` mount (`thread/lib/PromptEditor.ts`) edits; what it shows and where its caret is are pure functions in `thread/lib/promptText.ts`. `TestHost` never runs the mount, so tests type with `play.mounted(EditPrompt, typedPrompt("..."))` (`test/prompt-editor.ts`); check changes to the editor itself in the workbench, with an input method too.
 - Show transient notices (such as "Copied path") with the `ShowToast` Command, not a Model flag. `AppNoDeps` provides `ShowToast.layer` and `Toaster.layer` itself.
 - Kit popups (positioners and the toast viewport) are popovers, whose browser box `global.css` resets: give a positioner `z-50` and style the popup inside it. Render tooltip and menu contents only while open, so closed popups add no text to the DOM.
 - In `HtmlScene` tests, kit children are leaves, so you cannot click their parts: drive them with `s.childEmit(Kit, key, Event)` (or `s.givenChild(SelectMenu, key, { open: true })` to render an open select). `HtmlPlay` runs them for real.
