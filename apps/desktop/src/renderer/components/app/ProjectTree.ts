@@ -10,6 +10,10 @@ import {
   type SidebarWorktreeItem,
 } from "./lib/SidebarModel"
 import { badgeClass, iconButtonClass } from "../kit/lib/styles"
+import { Icon } from "../icon/Icon";
+
+import navArrowRightSvg from 'iconoir/icons/regular/nav-arrow-right.svg' with { type: 'text' }
+import plusSvg from 'iconoir/icons/regular/plus.svg' with { type: 'text' }
 
 type H = Html.H<SidebarMessage>
 
@@ -52,16 +56,39 @@ const ProjectGroup = (
       Settled: () => undefined,
     },
     view: (collapsible) =>
-      collapsible.root(h.section.class("flex flex-col gap-0.5")).children(
-        h.div.class("flex items-center gap-1").children(
-          withTip(h, {
-            key: "toggle",
-            label: project.cwd,
-            trigger: collapsible.trigger(h.button.class("flex-1 min-w-0 text-left text-tx border border-transparent rounded-md py-1.5 px-2 cursor-pointer flex items-center gap-1.5 hover:bg-bg-2 focus-visible:outline-2 focus-visible:outline-bl focus-visible:outline-offset-1")).children(
-              ProjectToggleLabel(h, project),
+      collapsible.root(h.section.class("flex flex-col")).children(
+        h.div.class("flex items-center gap-1 h-10").children(
+          collapsible.trigger(h.button.class("flex-1 group justify-between min-w-0 text-left text-tx border border-transparent rounded-md py-1.5 px-2 cursor-pointer flex items-center gap-1.5 hover:bg-bg-2 focus-visible:outline-2 focus-visible:outline-bl focus-visible:outline-offset-1")).children(
+            h.div(
+              h.span.class("flex-1 min-w-0 flex flex-col").children(
+              h.span.class("font-semibold text-sm truncate").children(project.name),
+              project.disambiguator !== null &&
+                h.span.class("text-3xs text-tx-2 truncate").children(project.disambiguator),
             ),
-          }),
-          ProjectActions(h, state, project),
+            h.span
+              .attr("aria-hidden", "true")
+              .class("shrink-0 w-3 text-tx-2 hidden group-hover:block ml-2 rotate-0 group-data-panel-open:rotate-90 transition-transform")
+              .children(Icon(h, navArrowRightSvg)),).class('grid grid-cols-[1fr_auto] items-center'),
+            project.collapsed &&
+            project.approvalCount > 0 &&
+            h.span
+              .class(badgeClass("approval"))
+              .children(approvalsLabel(project.approvalCount)),
+            // h.div(ProjectActions(h, state, project)),
+            withTip(h, {
+              key: "new-worktree",
+              side: 'top',
+              label: project.creating ? "Worktree を作成中…" : "新しい Worktree",
+              trigger: Button(h, {
+                props: { disabled: !state.connected || project.creating },
+                onPress: SidebarMessage.ClickedCreateWorktree({ projectCwd: project.cwd }),
+              })
+                .attr("aria-label", `${project.name} に新しい Worktree を作成`)
+                .attr("aria-busy", project.creating ? "true" : undefined)
+                .class(iconButtonClass())
+                .children(Icon(h, plusSvg)),
+            }),
+          ),
         ),
         collapsible.panel(h.div.class("flex flex-col gap-0.5 pl-4.5"))?.children(
           project.worktrees.map((entry) => WorktreeRow(h, state, entry)),
@@ -69,23 +96,9 @@ const ProjectGroup = (
       ),
   })
 
-/** Chevron, project name with its path hint, and (while collapsed) its pending approvals. */
-const ProjectToggleLabel = (h: H, project: SidebarProjectItem) => [
-  h.span
-    .attr("aria-hidden", "true")
-    .class("shrink-0 w-3 text-2xs text-tx-3")
-    .children(project.collapsed ? "▸" : "▾"),
-  h.span.class("flex-1 min-w-0 flex flex-col").children(
-    h.span.class("font-semibold text-sm truncate").children(project.name),
-    project.disambiguator !== null &&
-      h.span.class("text-3xs text-tx-2 truncate").children(project.disambiguator),
-  ),
-  project.collapsed &&
-    project.approvalCount > 0 &&
-    h.span
-      .class(badgeClass("approval"))
-      .children(approvalsLabel(project.approvalCount)),
-]
+  
+
+
 
 /** `div`: new worktree, remove project. */
 const ProjectActions = (h: H, state: SidebarProps, project: SidebarProjectItem) =>
