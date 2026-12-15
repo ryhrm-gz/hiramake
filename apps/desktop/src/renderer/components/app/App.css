@@ -1,15 +1,15 @@
 @layer components.base {
   /* Part colors: tune here, not in the rules below. Each points at a token in tokens.css. */
   :root {
-    --app-titlebar-bg: var(--color-bg-sidebar);
-    --app-titlebar-border: var(--color-border);
-    --app-shell-bg: var(--color-bg-app);
-    --app-shell-text: var(--color-text-primary);
-    --app-icon-btn-text: var(--color-text-secondary);
-    --app-icon-btn-hover-bg: var(--color-bg-surface);
-    --app-icon-btn-focus-outline: var(--color-border-focus);
-    --app-empty-state-text: var(--color-text-secondary);
-    --app-empty-state-heading-text: var(--color-text-primary);
+    --app-titlebar-bg: light-dark(var(--color-paper), var(--color-black));
+    --app-titlebar-border: light-dark(var(--color-base-50), var(--color-base-950));
+    --app-shell-bg: light-dark(var(--color-paper), var(--color-black));
+    --app-shell-text: light-dark(var(--color-black), var(--color-base-200));
+    --app-icon-btn-text: light-dark(var(--color-base-600), var(--color-base-500));
+    --app-icon-btn-hover-bg: light-dark(var(--color-base-50), var(--color-base-950));
+    --app-icon-btn-focus-outline: light-dark(var(--color-base-100), var(--color-base-900));
+    --app-empty-state-text: light-dark(var(--color-base-600), var(--color-base-500));
+    --app-empty-state-heading-text: light-dark(var(--color-black), var(--color-base-200));
   }
 
   /* The window has no OS title bar: the sidebar header and the main pane's top row (the tab bar,
@@ -18,7 +18,9 @@
   .app-shell {
     --app-titlebar-height: 40px;
     --app-titlebar-inset-start: 0px;
-    --app-titlebar-inset-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+    --app-titlebar-inset-end: calc(
+      100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)
+    );
   }
 
   [data-platform="darwin"] .app-shell {

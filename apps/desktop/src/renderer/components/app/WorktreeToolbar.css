@@ -1,17 +1,17 @@
 @layer components.parts {
   /* Part colors: tune here, not in the rules below. Each points at a token in tokens.css. */
   :root {
-    --app-tab-action-btn-text: var(--color-text-secondary);
-    --app-tab-action-btn-hover-bg: var(--color-bg-surface);
-    --app-tab-action-btn-focus-outline: var(--color-border-focus);
-    --app-icon-btn-active-bg: var(--color-bg-surface);
-    --app-icon-btn-active-border: var(--color-border-focus);
-    --app-icon-btn-active-text: var(--color-text-primary);
-    --app-tab-action-divider-bg: var(--color-border);
-    --app-history-menu-bg: var(--color-bg-elevated);
-    --app-history-menu-border: var(--color-border);
-    --app-history-heading-text: var(--color-text-muted);
-    --app-history-item-text: var(--color-text-primary);
+    --app-tab-action-btn-text: light-dark(var(--color-base-600), var(--color-base-500));
+    --app-tab-action-btn-hover-bg: light-dark(var(--color-base-50), var(--color-base-950));
+    --app-tab-action-btn-focus-outline: light-dark(var(--color-base-100), var(--color-base-900));
+    --app-icon-btn-active-bg: light-dark(var(--color-base-50), var(--color-base-950));
+    --app-icon-btn-active-border: light-dark(var(--color-base-100), var(--color-base-900));
+    --app-icon-btn-active-text: light-dark(var(--color-black), var(--color-base-200));
+    --app-tab-action-divider-bg: light-dark(var(--color-base-50), var(--color-base-950));
+    --app-history-menu-bg: light-dark(var(--color-base-50), var(--color-base-950));
+    --app-history-menu-border: light-dark(var(--color-base-100), var(--color-base-900));
+    --app-history-heading-text: light-dark(var(--color-base-300), var(--color-base-700));
+    --app-history-item-text: light-dark(var(--color-base-600), var(--color-base-500));
     --app-history-item-hover-bg: var(--color-bg-surface);
     --app-history-note-text: var(--color-text-muted);
     --app-history-empty-text: var(--color-text-muted);

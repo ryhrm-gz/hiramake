@@ -26,8 +26,6 @@
   }
 
   body {
-    background-color: var(--color-bg-app);
-    color: var(--color-text-primary);
     font-family: var(--font-sans);
     font-size: 14px;
     line-height: 1.5;
