@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { Html } from "effect/ui/html"
+import { ProviderName } from "../renderer/components/icon/ProviderLogo"
 import {
   contrast,
   type ContrastGrade,
@@ -211,7 +212,7 @@ export const PalettePage = Html.component({
             h.span.class("badge", "badge-approval").children("approval"),
             h.span.class("badge", "badge-error").children("error"),
             h.span.class("badge", "badge-subagent").children("subagent"),
-            h.span.class("badge", "badge-provider").children("Claude Code"),
+            h.span.class("badge", "badge-provider").children(ProviderName(h, "claude")),
           ),
           h.div.class("palette-row").children(
             h.span.class("palette-status").style({ color: ref("--color-success") }).children(

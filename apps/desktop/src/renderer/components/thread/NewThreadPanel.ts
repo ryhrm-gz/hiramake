@@ -10,6 +10,7 @@ import {
 } from "@ade/protocol"
 import { AdeClient } from "../../services/AdeClient"
 import { StartThread } from "../../services/Commands"
+import { ProviderLogo } from "../icon/ProviderLogo"
 import { selectMenu } from "../kit/SelectMenu"
 import "./NewThreadPanel.css"
 import {
@@ -293,6 +294,7 @@ export const NewThreadConfigRow = Html.component({
         labelClass: "new-thread-field-label",
         value: provider,
         options: providerOptions,
+        optionIcon: (value) => ProviderLogo(h, parseProviderKind(value), { size: "14px" }),
         disabled: starting,
         onPick: (value) => NewThreadConfigRowMessage.ChangedProvider({ provider: parseProviderKind(value) }),
       }),

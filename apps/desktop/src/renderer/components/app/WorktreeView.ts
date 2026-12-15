@@ -11,6 +11,7 @@ import {
   type WorktreeEntry,
   worktreeLabel,
 } from "../../state/WorkspaceState"
+import { ProviderLogo } from "../icon/ProviderLogo"
 import { withTip } from "../kit/Tip"
 import { type AppModel } from "./lib/AppModel"
 import { approvalsLabel } from "./lib/labels"
@@ -31,14 +32,14 @@ type H = HtmlNS.H<WorktreeViewMessage>
 
 const summarizeTab = (workspace: WorkspaceState, tab: Tab): WorktreeTabItem => {
   const key = tabKey(tab)
-  if (tab._tag === "Diff") return { key, title: "Changes", provider: "Git", running: false, approvals: 0 }
-  if (tab._tag === "NewThread") return { key, title: "New thread", provider: null, running: false, approvals: 0 }
+  if (tab._tag === "Diff") return { key, title: "Changes", source: "git", running: false, approvals: 0 }
+  if (tab._tag === "NewThread") return { key, title: "New thread", source: null, running: false, approvals: 0 }
   const thread = workspace.threads.get(tab.threadId)
-  if (thread === undefined) return { key, title: "Starting…", provider: null, running: true, approvals: 0 }
+  if (thread === undefined) return { key, title: "Starting…", source: null, running: true, approvals: 0 }
   return {
     key,
     title: threadTitle(thread),
-    provider: providerLabel(thread.provider),
+    source: thread.provider,
     running: thread.status === "running",
     approvals: thread.pendingApprovals.length,
   }
@@ -147,10 +148,14 @@ export const WorktreeViewNoDeps = Html.component({
   },
 })
 
-/** Provider, title, and an approval or running dot. */
+/** Provider logo (or "Git"), title, and an approval or running dot. */
 const TabLabel = (h: H, label: WorktreeTabItem) => [
-  label.provider !== null &&
-    h.span.class("app-tab-provider").children(label.provider),
+  label.source !== null &&
+    h.span.class("app-tab-source").children(
+      label.source === "git"
+        ? "Git"
+        : ProviderLogo(h, label.source, { size: "14px", label: providerLabel(label.source) }),
+    ),
   h.span.class("app-tab-title").children(label.title),
   label.approvals > 0
     ? h.span

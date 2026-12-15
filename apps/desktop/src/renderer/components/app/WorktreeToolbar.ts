@@ -1,7 +1,7 @@
 import type { Html } from "effect/ui/html"
 import { Button, Menu, Toolbar } from "effect/ui/kit"
-import { providerLabel } from "../../state/WorkspaceState"
 import { WorktreeGitBadgeNoDeps } from "../git/WorktreeGitBadge"
+import { ProviderName } from "../icon/ProviderLogo"
 import { withTip } from "../kit/Tip"
 import { approvalsLabel, badgeToneClass } from "./lib/labels"
 import { type HistoryThreadItem, WorktreeViewMessage, type WorktreeViewProps } from "./lib/WorktreeViewModel"
@@ -164,7 +164,7 @@ export const WorktreeToolbar = (h: H, props: WorktreeViewProps) => {
 const HistoryItemLabel = (h: H, item: HistoryThreadItem) => [
   h.span
     .class("badge", "badge-provider")
-    .children(providerLabel(item.provider)),
+    .children(ProviderName(h, item.provider)),
   h.span.class("app-history-title").children(item.title),
   item.removedBranch !== null &&
     h.span

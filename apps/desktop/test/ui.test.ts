@@ -595,8 +595,8 @@ test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and 
     entryLabel: "main",
     activeKey: "t-old",
     tabs: [
-      { key: "t-old", title: "Earlier task", provider: "Claude", running: false, approvals: 0 },
-      { key: "t-recent", title: "Latest task", provider: "Antigravity", running: true, approvals: 1 },
+      { key: "t-old", title: "Earlier task", source: "claude", running: false, approvals: 0 },
+      { key: "t-recent", title: "Latest task", source: "antigravity", running: true, approvals: 1 },
     ],
     connected: true,
     diffActive: false,
@@ -617,7 +617,9 @@ test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and 
     const externalTermBtn = HtmlLocator.role("button", { name: "Open in terminal" })
     const menuItems = HtmlLocator.role("menuitem")
 
-    s.expect(HtmlLocator.role("tab", { name: /Earlier task/ })).toHaveAttribute("aria-selected", "true")
+    s.expect(HtmlLocator.role("img", { name: "Claude" })).toExist()
+      .expect(HtmlLocator.role("img", { name: "Antigravity" })).toExist()
+      .expect(HtmlLocator.role("tab", { name: /Earlier task/ })).toHaveAttribute("aria-selected", "true")
       .expect(HtmlLocator.role("tab", { name: /Latest task/ })).toHaveAttribute("aria-selected", "false")
       .expect(Locator.testId("slot-panel")).toHaveText("Active panel")
       .expect(toggleTermBtn).toHaveAttribute("aria-expanded", "false")

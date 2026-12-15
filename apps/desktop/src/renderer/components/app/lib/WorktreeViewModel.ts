@@ -6,7 +6,8 @@ import { ThreadStatus } from "../../../state/WorkspaceState"
 export const WorktreeTabItem = Schema.Struct({
   key: Schema.String,
   title: Schema.String,
-  provider: Schema.NullOr(Schema.String),
+  /** What the tab shows before its title: a provider's logo, "Git" for the diff, or nothing. */
+  source: Schema.NullOr(Schema.Union([ProviderKind, Schema.Literal("git")])),
   running: Schema.Boolean,
   approvals: Schema.Int,
 })

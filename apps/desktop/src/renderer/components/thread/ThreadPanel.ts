@@ -10,9 +10,9 @@ import {
   basenameOf,
   effortLabel,
   modelDisplayName,
-  providerLabel,
   ThreadState,
 } from "../../state/WorkspaceState"
+import { ProviderName } from "../icon/ProviderLogo"
 import { ApprovalCardNoDeps } from "./ApprovalCard"
 import { ThreadComposerNoDeps } from "./Composer"
 import { ThreadPanelMessage, ThreadPanelModel } from "./lib/ThreadPanelModel"
@@ -120,7 +120,7 @@ const ThreadHeader = (h: H, props: { readonly thread: ThreadState; readonly prov
       h.div.class("thread-subtitle").children(
         h.span(thread.cwd),
         h.span("·"),
-        h.span.attr("data-testid", "thread-provider").children(providerLabel(thread.provider)),
+        h.span.attr("data-testid", "thread-provider").children(ProviderName(h, thread.provider)),
         h.span("·"),
         h.span(modelDisplayName(thread.model, props.providerCatalog) ?? "initializing…"),
         thread.effort !== null && h.span("·"),

@@ -20,6 +20,7 @@ import {
   providerLabel,
   visibleModelsForProvider,
 } from "../../state/WorkspaceState"
+import { ProviderName } from "../icon/ProviderLogo"
 import { checkbox } from "../kit/Check"
 import { selectMenu } from "../kit/SelectMenu"
 
@@ -149,7 +150,7 @@ const AgentCard = (h: H, state: AgentsViewState, provider: ProviderKind) => {
     .attr("aria-label", label)
     .class("settings-agent-card")
     .children(
-      h.h4.class("settings-agent-card-title").children(label),
+      h.h4.class("settings-agent-card-title").children(ProviderName(h, provider)),
       selectMenu(h, {
         key: `${provider}:permission`,
         label: "Permission mode",

@@ -6,7 +6,7 @@
     --app-tab-btn-hover-text: var(--color-text-primary);
     --app-tab-btn-focus-outline: var(--color-border-focus);
     --app-tab-btn-active-text: var(--color-text-primary);
-    --app-tab-provider-text: var(--color-text-muted);
+    --app-tab-source-text: var(--color-text-muted);
     --app-tab-running-dot-bg: var(--color-running-text);
     --app-tab-approval-dot-bg: var(--color-warning);
     --app-tab-close-text: var(--color-text-muted);
@@ -83,11 +83,12 @@
     white-space: nowrap;
   }
 
-  .app-tab-provider {
+  .app-tab-source {
     flex-shrink: 0;
+    display: inline-flex;
     font-size: 10px;
     font-weight: 700;
-    color: var(--app-tab-provider-text);
+    color: var(--app-tab-source-text);
   }
 
   .app-tab-running-dot {

@@ -6,13 +6,13 @@ import { parseToolInput, summarizeToolInput } from "../../parsers/ToolCallParser
 import {
   type AssistantMessageItem,
   type ErrorNoticeItem,
-  providerLabel,
   type ThinkingItem,
   TimelineItem,
   type ToolCallItem,
   type TurnSummaryItem,
   type UserMessageItem,
 } from "../../state/WorkspaceState"
+import { ProviderName } from "../icon/ProviderLogo"
 import { renderMarkdown } from "./MarkdownView"
 import { renderToolInput } from "./ToolCallView"
 import "./Timeline.css"
@@ -137,7 +137,7 @@ const AssistantMessage = <M>(h: Html.H<M>, item: AssistantMessageItem, provider:
         h.span
           .attr("data-testid", "msg-role")
           .class("thread-msg-role")
-          .children(isSubagent ? "Subagent" : providerLabel(provider)),
+          .children(isSubagent ? "Subagent" : ProviderName(h, provider)),
         item.streaming &&
           h.span.class("badge", "badge-running").children("streaming"),
       ),
