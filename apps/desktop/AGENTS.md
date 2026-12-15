@@ -7,8 +7,20 @@
 - `services/`: Effect services (`DesktopBridge`, `AdeClient`, `AdeEvents`, `Commands`, `*Queries`).
 - `state/`: client workspace domain model (`WorkspaceState`) and live SSE projection (`LiveWorkspace`).
 - `parsers/`: pure text/payload parsers (`DiffParser`, `ToolCallParser`, `SvgParser`).
-- `components/`: UI components grouped by feature (`app/`, `thread/`, `git/`, `terminal/`, `settings/`, `icon/`, `kit/`), with co-located `.css` and `.cases.ts`. `kit/` holds the app's styled wrappers around `effect/ui/kit`.
+- `components/`: UI components grouped by feature (`app/`, `thread/`, `git/`, `terminal/`, `settings/`, `icon/`, `kit/`), with co-located `.css` and `.cases.ts`. A feature's non-component files sit in its `lib/`. `kit/` holds the app's styled wrappers around `effect/ui/kit`.
 - `fixtures/`: fake Command/Query Layers and state builders for workbench cases and tests.
+
+# Splitting components
+
+Keep each `view` short and the DOM easy to follow: split it into small named pieces by DOM region.
+
+- A region is a view function in CapitalCase, `(h: Html.H<XxxMessage>, ...)` (or `<M>(h: Html.H<M>, ...)` when it sends no message), with a one-line JSDoc. A function that composes several regions starts with a tree comment of its DOM (`aside.app-sidebar ├─ SidebarHeader ...`).
+- Group a component's regions in files named after them (`app/Sidebar.ts`, `app/ProjectTree.ts`, `thread/Composer.ts`), next to the component.
+- Every file in a feature folder that is not a component or view function goes in its `lib/` subfolder: Model schemas, messages and events, pure logic, Mounts (`app/lib/tabs.ts`, `terminal/lib/TerminalMounts.ts`).
+- When regions in other files send the component's messages, put its Model schema, messages and events in `lib/<Component>Model.ts` (`app/lib/AppModel.ts`, `thread/lib/ThreadPanelModel.ts`), so the regions don't import the component file.
+- Use `XxxDef.fragment` (with an unexported `XxxDef = Html.component({...})`) only for a part that needs the component's own `h`: `h.children`, `h.queries` or `h.isRunning`. Otherwise compute those in `view` and pass them in.
+- Make a part its own child component only when it owns Model state or runs Commands. A child is a leaf in `HtmlScene` tests, so splitting one out also changes how the parent's tests drive it.
+- Put pure logic the view and `update` share in lowercase modules in `lib/` (`app/lib/tabs.ts`, `app/lib/selection.ts`, `git/lib/diffEntries.ts`).
 
 # Styling with pure CSS
 
