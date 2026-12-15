@@ -90,7 +90,7 @@ export const SelectMenu = Html.component({
 /**
  * A labelled select: `selectMenu(h, { key, label, value, options, onPick })`. `fieldClass`
  * and `labelClass` style the wrapper and the label the way the caller's form does. The trigger fills
- * the field, or is borderless and fits its value with `variant: "quiet"`. `optionIcon` draws an icon before each option's label, and before the
+ * the field, or fits its value with `variant: "inline"`, or without a border with `variant: "quiet"`. `optionIcon` draws an icon before each option's label, and before the
  * picked one in the trigger.
  */
 export const selectMenu = <M>(

@@ -44,6 +44,10 @@ export const iconButtonClass = (
   options: { readonly active?: boolean; readonly size?: keyof typeof ICON_BUTTON_SIZES } = {},
 ): string => `${quietButton(options.active === true)} ${ICON_BUTTON_SIZES[options.size ?? "md"]}`
 
+/** A round button with a border and one icon, over the content it closes. */
+export const roundQuietButtonClass =
+  `inline-flex items-center justify-center size-7 rounded-full border border-ui-2 bg-bg-2 text-tx-2 cursor-pointer hover:bg-ui hover:text-tx ${focusRing}`
+
 /** A quiet button as wide as its content, such as an icon with a count. */
 export const quietButtonClass = (active = false): string =>
   `${quietButton(active)} h-7 gap-1.25 px-1.5 text-xs font-medium whitespace-nowrap`
@@ -78,6 +82,8 @@ export const inputClass = (size: FieldSize = "md"): string => `w-full ${field(si
 const SELECT_TRIGGERS = {
   /** Fills a form's field. */
   field: `w-full gap-2 ${field("md")}`,
+  /** As wide as its value, at the end of a settings row. */
+  inline: `max-w-65 gap-1.5 ${field("md")}`,
   /** Borderless and as wide as its value, for the composer. */
   quiet: `h-7 min-w-0 max-w-65 gap-1 rounded-md px-2 text-xs text-tx-2 enabled:hover:bg-ui enabled:hover:text-tx ${focusRing}`,
 } as const
