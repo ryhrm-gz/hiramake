@@ -92,3 +92,52 @@
     -webkit-app-region: no-drag;
   }
 }
+
+/* A row of tabs that scrolls sideways without a scrollbar. An edge fades out while more tabs lie
+   beyond it: the scroll position drives each fade, and a row that fits has no scroll timeline, so it
+   has no fade. The scroll padding keeps a tab scrolled into view clear of the fades. */
+@utility tab-strip {
+  --tab-strip-fade: 32px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-padding-inline: var(--tab-strip-fade);
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--tab-strip-fade-start),
+    #000 calc(100% - var(--tab-strip-fade-end)),
+    transparent
+  );
+  animation-name: tab-strip-fade-start, tab-strip-fade-end;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  animation-timeline: scroll(self inline);
+  animation-range:
+    0 var(--tab-strip-fade),
+    calc(100% - var(--tab-strip-fade)) 100%;
+}
+
+/* Registered as lengths, so the keyframes interpolate them. */
+@property --tab-strip-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --tab-strip-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes tab-strip-fade-start {
+  to {
+    --tab-strip-fade-start: var(--tab-strip-fade);
+  }
+}
+
+@keyframes tab-strip-fade-end {
+  from {
+    --tab-strip-fade-end: var(--tab-strip-fade);
+  }
+}

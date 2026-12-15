@@ -24,8 +24,9 @@ import {
   WorktreeViewProps,
 } from "./lib/WorktreeViewModel"
 import { WorktreeToolbar } from "./WorktreeToolbar"
-import { CloseIcon } from "../icon/glyphs"
+import { CloseIcon, PlusIcon } from "../icon/glyphs"
 import { defineIcon } from "../icon/Icon"
+import { RevealSelected } from "../kit/lib/RevealSelected"
 import { iconButtonClass } from "../kit/lib/styles"
 import gitCompareSvg from "iconoir/icons/regular/git-compare.svg" with { type: "text" }
 
@@ -92,6 +93,7 @@ export function buildWorktreeViewProps(options: {
  * │  │  └─ div tab (one per tab)
  * │  │     ├─ button tab-btn  TabLabel
  * │  │     └─ TabCloseButton
+ * │  ├─ NewTabButton
  * │  └─ WorktreeToolbar
  * └─ div tab-content  h.slots.content (the active tab's panel)
  * ```
@@ -129,10 +131,12 @@ export const WorktreeViewNoDeps = Html.component({
       view: (tabs) =>
         tabs.root(h.div.class("contents")).children(
           h.div.key(`tabbar:${props.entryPath}`).class("titlebar relative flex items-center gap-0.5 pl-2 pr-[calc(8px+var(--titlebar-inset-end))]").children(
-            tabs.list(h.div.attr("aria-label", `${props.entryLabel} のタブ`).class("flex-1 min-w-0 flex items-center gap-1 overflow-x-auto")).children(
+            tabs.list(h.div.attr("aria-label", `${props.entryLabel} のタブ`).class("min-w-0 flex items-center gap-1 tab-strip")).children(
               props.tabs.map((tab) => {
                 const isActive = tab.key === props.activeKey
-                return h.div.key(tab.key).class("group/tab shrink-0 max-w-60 h-7 flex items-center pr-1 rounded-lg", isActive ? "bg-ui" : "hover:bg-bg-2").children(
+                return h.div.key(tab.key).class("group/tab shrink-0 max-w-60 h-7 flex items-center pr-1 rounded-lg", isActive ? "bg-ui" : "hover:bg-bg-2").onMount(
+                  RevealSelected({ selected: isActive, label: tab.title }),
+                ).children(
                   withTip(h, {
                     key: `tab:${tab.key}`,
                     label: tab.title,
@@ -143,6 +147,7 @@ export const WorktreeViewNoDeps = Html.component({
                 )
               }),
             ),
+            NewTabButton(h),
             WorktreeToolbar(h, props),
           ),
           props.activeKey !== null &&
@@ -179,4 +184,15 @@ const TabCloseButton = (h: H, { key, title }: WorktreeTabItem, isActive: boolean
       .attr("aria-label", `タブ「${title}」を閉じる`)
       .class(iconButtonClass({ size: "sm" }), "shrink-0", !isActive && "opacity-0 focus-visible:opacity-100 group-hover/tab:opacity-100")
       .children(CloseIcon(h)),
+  })
+
+/** Opens a new tab. It sits after the last tab, and stays in view when the tabs overflow and scroll. */
+const NewTabButton = (h: H) =>
+  withTip(h, {
+    key: "new-tab",
+    label: "新しいタブ",
+    trigger: Button(h, { onPress: WorktreeViewMessage.ClickedNewTab() })
+      .attr("aria-label", "新しいタブ")
+      .class(iconButtonClass(), "shrink-0")
+      .children(PlusIcon(h)),
   })

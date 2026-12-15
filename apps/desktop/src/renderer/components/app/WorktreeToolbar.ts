@@ -6,7 +6,6 @@ import { ProviderLogo } from "../icon/ProviderLogo"
 import { withTip } from "../kit/Tip"
 import { approvalsLabel } from "./lib/labels"
 import { type HistoryThreadItem, WorktreeViewMessage, type WorktreeViewProps } from "./lib/WorktreeViewModel"
-import { PlusIcon } from "../icon/glyphs"
 import { defineIcon } from "../icon/Icon"
 import { iconButtonClass, quietButtonClass } from "../kit/lib/styles"
 import historySvg from "iconoir/icons/regular/clock-rotate-right.svg" with { type: "text" }
@@ -25,13 +24,12 @@ const CopyIcon = defineIcon(copySvg)
 
 type H = Html.H<WorktreeViewMessage>
 
-const toolbarItems = ["new-tab", "history", "changes", "terminal", "editor", "external-terminal", "copy-path"]
+const toolbarItems = ["history", "changes", "terminal", "editor", "external-terminal", "copy-path"]
   .map((value) => ({ value }))
 
 /**
  * ```
  * div tab-bar-actions (Toolbar)
- * ├─ button  new tab
  * ├─ span menu-anchor  thread history (Menu)
  * │  ├─ button
  * │  └─ div history-menu
@@ -51,18 +49,7 @@ export const WorktreeToolbar = (h: H, props: WorktreeViewProps) => {
     key: `actions:${props.entryPath}`,
     props: { items: toolbarItems },
     view: (toolbar) =>
-      toolbar.root(h.div.attr("aria-label", "Worktree の操作").class("shrink-0 flex items-center gap-0.5 pl-1.5")).children(
-        withTip(h, {
-          key: "new-tab",
-          label: "新しいタブ",
-          trigger: Button(h, {
-            element: toolbar.button({ element: h.button, value: "new-tab" }),
-            onPress: WorktreeViewMessage.ClickedNewTab(),
-          })
-            .attr("aria-label", "新しいタブ")
-            .class(iconButtonClass())
-            .children(PlusIcon(h)),
-        }),
+      toolbar.root(h.div.attr("aria-label", "Worktree の操作").class("shrink-0 ml-auto flex items-center gap-0.5 pl-1.5")).children(
         Menu(h, {
           key: `history:${props.entryPath}`,
           props: { open: props.historyOpen, items: historyItems, side: "bottom", align: "end", sideOffset: 6 },

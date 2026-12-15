@@ -29,6 +29,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { AdeClient } from "../src/renderer/services/AdeClient"
 import { AppNoDeps } from "../src/renderer/components/app/App"
 import { DIFF_TAB_KEY } from "../src/renderer/components/app/lib/tabs"
+import { RevealSelected } from "../src/renderer/components/kit/lib/RevealSelected"
 import { SidebarEvents, SidebarNoDeps } from "../src/renderer/components/app/Sidebar"
 import { WorktreeViewEvents, WorktreeViewNoDeps } from "../src/renderer/components/app/WorktreeView"
 import {
@@ -623,7 +624,9 @@ test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and 
     const externalTermBtn = HtmlLocator.role("button", { name: "外部ターミナルで開く" })
     const menuItems = HtmlLocator.role("menuitem")
 
-    s.expect(HtmlLocator.role("img", { name: "Claude" })).toExist()
+    s.expectMount(RevealSelected({ selected: true, label: "Earlier task" }))
+      .expectMount(RevealSelected({ selected: false, label: "Latest task" }))
+      .expect(HtmlLocator.role("img", { name: "Claude" })).toExist()
       .expect(HtmlLocator.role("img", { name: "Antigravity" })).toExist()
       .expect(HtmlLocator.role("tab", { name: /Earlier task/ })).toHaveAttribute("aria-selected", "true")
       .expect(HtmlLocator.role("tab", { name: /Latest task/ })).toHaveAttribute("aria-selected", "false")
@@ -660,6 +663,10 @@ test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and 
       .emitted(WorktreeViewEvents.ClickedCopyWorktreePath({ path: "/Users/me/ade" }))
       .props({ ...props, terminalOpen: true, diffActive: true })
       .expect(toggleTermBtn).toHaveAttribute("aria-expanded", "true")
+      // The tab that becomes active is the one scrolled into view
+      .props({ ...props, activeKey: "t-recent" })
+      .expectMount(RevealSelected({ selected: false, label: "Earlier task" }))
+      .expectMount(RevealSelected({ selected: true, label: "Latest task" }))
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -3291,6 +3298,7 @@ test("TerminalPanel auto-spawns when empty, handles mount events, Clear, Resize,
       .resolve(CreateTerminal, t1)
       .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-1" }))
       .loaded("terminals", [t1])
+      .expectMount(RevealSelected({ selected: true, label: "zsh" }))
       .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 0 }))
       .mounted(AttachTerminal, { _tag: "Connected" })
       .expect(Locator.text("実行中")).toExist()
@@ -3322,6 +3330,7 @@ test("TerminalPanel auto-spawns when empty, handles mount events, Clear, Resize,
       .resolve(CreateTerminal, t2)
       .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-2" }))
       .loaded("terminals", [t2])
+      .expectMount(RevealSelected({ selected: true, label: "zsh" }))
       .expectMount(AttachTerminal({ terminalId: "term-2", clearNonce: 1 }))
   }).pipe(Effect.scoped, Effect.runSync)
 })
@@ -3342,6 +3351,7 @@ test("TerminalPanel supports multiple terminals, tab switching, neighbor kill, c
     // Existing terminal -> does NOT auto-spawn
     s.expectMount(AttachTerminalResize({ minHeight: MIN_TERMINAL_HEIGHT, maxHeight: MAX_TERMINAL_HEIGHT }))
       .loaded("terminals", [t1])
+      .expectMount(RevealSelected({ selected: true, label: "zsh" }))
       .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 0 }))
       .mounted(AttachTerminal, { _tag: "Connected" })
       .expect(Locator.text("実行中")).toExist()
@@ -3355,6 +3365,7 @@ test("TerminalPanel supports multiple terminals, tab switching, neighbor kill, c
       .resolve(CreateTerminal, t2)
       .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-2" }))
       .loaded("terminals", [t1, t2])
+      .expectMount(RevealSelected({ selected: true, label: "zsh 2" }))
       .expectMount(AttachTerminal({ terminalId: "term-2", clearNonce: 0 }))
       .expect(HtmlLocator.role("tab", { name: "zsh 2" })).toHaveAttribute("aria-selected", "true")
 

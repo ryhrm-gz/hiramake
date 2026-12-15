@@ -11,6 +11,7 @@ import {
   RefreshWorktreeTerminals,
   WorktreeTerminals,
 } from "../../services/TerminalQueries"
+import { RevealSelected } from "../kit/lib/RevealSelected"
 import { ResizeHandle, TerminalAlert, TerminalBody, type TerminalDrawerState } from "./TerminalBody"
 import {
   KillTerminalButton,
@@ -271,13 +272,14 @@ export const TerminalPanelNoDeps = Html.component({
             ResizeHandle(h),
             h.header.class("shrink-0 flex items-center justify-between gap-2 pb-1 px-2").children(
               h.div.class("flex-1 min-w-0 flex items-center gap-1").children(
-                tabs.list(h.div.attr("aria-label", "ターミナル一覧").class("min-w-0 flex items-center gap-0.5 overflow-x-auto")).children(
+                tabs.list(h.div.attr("aria-label", "ターミナル一覧").class("min-w-0 flex items-center gap-0.5 tab-strip")).children(
                   terminals.map((term) => {
                     const isActive = active?.terminalId === term.terminalId
                     const label = tabLabels.get(term.terminalId) ?? term.title
                     return h.div
                       .key(term.terminalId)
                       .class("shrink-0 h-7 flex items-center pr-0.5 rounded-lg", isActive ? "bg-ui" : "hover:bg-bg-2")
+                      .onMount(RevealSelected({ selected: isActive, label }))
                       .children(
                         tabs.tab({
                           element: h.button.class("flex items-center gap-1.5 h-full pl-2.5 pr-0.5 rounded-lg text-xs cursor-pointer focus-visible:outline-2 focus-visible:outline-bl", isActive ? "text-tx" : "text-tx-2 hover:text-tx"),
