@@ -1,8 +1,5 @@
-import { Schema } from "effect"
-import { UiSchema } from "effect/ui"
-
-export const ConnectionStatus = Schema.Literals(["connecting", "offline", "reconnecting", "connected"])
-export type ConnectionStatus = typeof ConnectionStatus.Type
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
 
 export const SidebarWorktreeItem = Schema.Struct({
   path: Schema.String,
@@ -11,8 +8,8 @@ export const SidebarWorktreeItem = Schema.Struct({
   runningCount: Schema.Int,
   approvalCount: Schema.Int,
   deleting: Schema.Boolean,
-})
-export type SidebarWorktreeItem = typeof SidebarWorktreeItem.Type
+});
+export type SidebarWorktreeItem = typeof SidebarWorktreeItem.Type;
 
 export const SidebarProjectItem = Schema.Struct({
   cwd: Schema.String,
@@ -22,11 +19,10 @@ export const SidebarProjectItem = Schema.Struct({
   creating: Schema.Boolean,
   approvalCount: Schema.Int,
   worktrees: Schema.Array(SidebarWorktreeItem),
-})
-export type SidebarProjectItem = typeof SidebarProjectItem.Type
+});
+export type SidebarProjectItem = typeof SidebarProjectItem.Type;
 
 export const SidebarProps = Schema.Struct({
-  connectionStatus: ConnectionStatus,
   connected: Schema.Boolean,
   projects: Schema.Array(SidebarProjectItem),
   activePath: Schema.NullOr(Schema.String),
@@ -35,8 +31,8 @@ export const SidebarProps = Schema.Struct({
   addingProject: Schema.Boolean,
   removingProject: Schema.Boolean,
   confirmingRemoval: Schema.Boolean,
-})
-export type SidebarProps = typeof SidebarProps.Type
+});
+export type SidebarProps = typeof SidebarProps.Type;
 
 export const SidebarMessage = UiSchema.TaggedEnum({
   ClickedAddProject: {},
@@ -47,8 +43,8 @@ export const SidebarMessage = UiSchema.TaggedEnum({
   ClickedRemoveProject: { cwd: Schema.String },
   SelectedWorktree: { path: Schema.String },
   ClickedRemoveWorktree: { path: Schema.String },
-})
-export type SidebarMessage = typeof SidebarMessage.Type
+});
+export type SidebarMessage = typeof SidebarMessage.Type;
 
 export const SidebarEvents = UiSchema.TaggedEnum({
   ClickedAddProject: {},
@@ -59,5 +55,5 @@ export const SidebarEvents = UiSchema.TaggedEnum({
   ClickedRemoveProject: { cwd: Schema.String },
   SelectedWorktree: { path: Schema.String },
   ClickedRemoveWorktree: { path: Schema.String },
-})
-export type SidebarEvents = typeof SidebarEvents.Type
+});
+export type SidebarEvents = typeof SidebarEvents.Type;

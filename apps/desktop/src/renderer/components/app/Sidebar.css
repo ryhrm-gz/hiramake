@@ -3,17 +3,6 @@
   :root {
     --app-sidebar-bg: var(--color-bg-sidebar);
     --app-sidebar-border: var(--color-border);
-    --app-conn-connected-text: var(--color-success);
-    --app-conn-connected-bg: var(--color-success-bg);
-    --app-conn-connected-border: var(--color-success-border);
-    --app-conn-connecting-text: var(--color-warning);
-    --app-conn-connecting-bg: var(--color-warning-bg);
-    --app-conn-connecting-border: var(--color-warning-border);
-    --app-conn-offline-text: var(--color-danger);
-    --app-conn-offline-bg: var(--color-danger-bg);
-    --app-conn-offline-border: var(--color-danger-border);
-    --app-projects-bar-border: var(--color-border);
-    --app-projects-title-text: var(--color-text-secondary);
     --app-sidebar-alert-bg: var(--color-danger-bg-soft);
     --app-sidebar-alert-border: var(--color-danger-border-strong);
     --app-sidebar-alert-text: var(--color-danger-text);
@@ -41,63 +30,6 @@
     justify-content: space-between;
     padding-left: max(16px, var(--app-titlebar-inset-start));
     padding-right: 16px;
-  }
-
-  .app-brand {
-    font-size: 16px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-  }
-
-  .app-conn-badge {
-    font-size: 11px;
-    font-weight: 600;
-    padding-block: 2px;
-    padding-inline: 8px;
-    border-radius: 999px;
-    border: 1px solid transparent;
-  }
-
-  .app-conn-connected {
-    color: var(--app-conn-connected-text);
-    background-color: var(--app-conn-connected-bg);
-    border-color: var(--app-conn-connected-border);
-  }
-
-  .app-conn-connecting {
-    color: var(--app-conn-connecting-text);
-    background-color: var(--app-conn-connecting-bg);
-    border-color: var(--app-conn-connecting-border);
-  }
-
-  .app-conn-offline {
-    color: var(--app-conn-offline-text);
-    background-color: var(--app-conn-offline-bg);
-    border-color: var(--app-conn-offline-border);
-  }
-
-  .app-projects-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding-block: 10px;
-    padding-inline: 14px;
-    border-bottom: 1px solid var(--app-projects-bar-border);
-  }
-
-  .app-projects-title {
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--app-projects-title-text);
-  }
-
-  .app-add-project-btn {
-    padding-block: 4px;
-    padding-inline: 10px;
-    font-size: 12px;
   }
 
   .app-sidebar-alert {

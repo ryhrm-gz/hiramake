@@ -290,7 +290,6 @@ test("App shows initial connecting state before workspace loads", () => {
       .keepPending("providerModels")
       .expect(HtmlLocator.role("heading", { name: "Connecting to server" })).toExist()
     expect(childProps(s, SidebarNoDeps)).toMatchObject({
-      connectionStatus: "connecting",
       connected: false,
       addingProject: false,
       projects: [],
@@ -298,9 +297,8 @@ test("App shows initial connecting state before workspace loads", () => {
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("SidebarNoDeps renders connection statuses, project tree, badges, errors, and emits actions", () => {
+test("SidebarNoDeps renders project tree, badges, errors, and emits actions", () => {
   const baseProps: Component.Props<typeof SidebarNoDeps> = {
-    connectionStatus: "connected",
     connected: true,
     projects: [
       {
@@ -359,19 +357,15 @@ test("SidebarNoDeps renders connection statuses, project tree, badges, errors, a
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(SidebarNoDeps, {
       ...baseProps,
-      connectionStatus: "connecting",
       connected: false,
       projects: [],
     })
-    s.expect(HtmlLocator.role("status")).toHaveText("Connecting…")
-      .expect(HtmlLocator.role("status")).toHaveAttribute("class", /\S/)
-      .expect(HtmlLocator.role("button", { name: "Add project" })).toBeDisabled()
+    s.expect(HtmlLocator.role("button", { name: "Add project" })).toBeDisabled()
 
     const adeToggle = HtmlLocator.role("button", { name: /^ade/ })
     const worktreeRow = HtmlLocator.role("button", { name: /^k3j9x2/ })
 
     s.props(baseProps)
-      .expect(HtmlLocator.role("status")).toHaveText("Connected")
       .expect(HtmlLocator.role("button", { name: "Add project" })).toBeDisabled(false)
       .expect(adeToggle).toHaveAttribute("aria-expanded", "true")
       .expect(worktreeRow).toHaveAttribute("aria-current", "true")
@@ -457,7 +451,7 @@ test("App shows empty state when connected with no projects, and adds a project 
     s.loaded("workspace", updatedWorkspace)
       .expectBound({ newThreads: ["auto:/Users/me/project"] })
     expect(childProps(s, SidebarNoDeps)).toMatchObject({
-      connectionStatus: "connected",
+      connected: true,
       activePath: "/Users/me/project",
     })
     expect(childProps(s, WorktreeViewNoDeps, "worktree:/Users/me/project")).toMatchObject({

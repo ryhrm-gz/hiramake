@@ -11,14 +11,14 @@ import { LiveWorkspace } from "../state/LiveWorkspace"
 import type { WorkspaceState } from "../state/WorkspaceState"
 import { FIXTURE_CWD, sampleProviderCatalog } from "./workspace"
 
-/** The workspace arrives once and the stream stays open: "Connected". */
+/** The workspace arrives once and the stream stays open (connected). */
 export const liveWorkspaceLayer = (workspace: WorkspaceState) =>
   LiveWorkspace.toLayer(() => Stream.concat(Stream.succeed(workspace), Stream.never))
 
-/** The stream never delivers: "Connecting…". */
+/** The stream never delivers (initial connecting state). */
 export const liveWorkspaceConnectingLayer = LiveWorkspace.toLayer(() => Stream.never)
 
-/** The workspace arrives, then the transport drops: "Reconnecting…". */
+/** The workspace arrives, then the transport drops (reconnecting). */
 export const liveWorkspaceReconnectingLayer = (workspace: WorkspaceState) =>
   LiveWorkspace.toLayer(() =>
     Stream.concat(
