@@ -23,5 +23,11 @@
     "@rsbuild/core": "2.3.10",
     "@types/node": "24.19.5",
     "electron": "45.7.0"
-  }
+  },
+  "browserslist": [
+    "chrome >= 123",
+    "edge >= 123",
+    "firefox >= 121",
+    "safari >= 17.5"
+  ]
 }
