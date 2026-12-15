@@ -5,7 +5,12 @@ import { withTip } from "../kit/Tip"
 import type { TerminalDrawerState } from "./TerminalBody"
 import { TerminalPanelMessage } from "./lib/TerminalPanelModel"
 import { badgeClass, buttonClass } from "../kit/lib/styles"
+import { CloseIcon, PlusIcon } from "../icon/glyphs"
+import { defineIcon } from "../icon/Icon"
 import { terminalIconButtonClass } from "./lib/styles"
+import navArrowDownSvg from "iconoir/icons/regular/nav-arrow-down.svg" with { type: "text" }
+
+const ChevronDownIcon = defineIcon(navArrowDownSvg)
 
 type H = Html.H<TerminalPanelMessage>
 
@@ -48,7 +53,7 @@ export const KillTerminalButton = (h: H, state: TerminalDrawerState, term: Termi
     })
       .attr("aria-label", `ターミナル ${label} を終了`)
       .class(terminalIconButtonClass)
-      .children("×"),
+      .children(CloseIcon(h)),
   })
 
 export const NewTerminalButton = (h: H, state: TerminalDrawerState) =>
@@ -62,7 +67,7 @@ export const NewTerminalButton = (h: H, state: TerminalDrawerState) =>
     })
       .attr("aria-label", "新しいターミナル")
       .class(terminalIconButtonClass)
-      .children("+"),
+      .children(PlusIcon(h)),
   })
 
 /**
@@ -71,7 +76,7 @@ export const NewTerminalButton = (h: H, state: TerminalDrawerState) =>
  * ├─ span cwd-label
  * ├─ StatusBadge
  * ├─ button "Clear"
- * └─ button "⌄"  hide the drawer
+ * └─ button  hide the drawer
  * ```
  */
 export const TerminalHeaderActions = (h: H, state: TerminalDrawerState, props: {
@@ -91,7 +96,7 @@ export const TerminalHeaderActions = (h: H, state: TerminalDrawerState, props: {
         onPress: TerminalPanelMessage.ClickedClear(),
       })
         .attr("aria-label", "ターミナルをクリア")
-        .class(buttonClass("secondary", "xs"), "h-5.5")
+        .class(buttonClass("secondary", "xs"), "h-6")
         .children("クリア"),
     }),
     withTip(h, {
@@ -102,7 +107,7 @@ export const TerminalHeaderActions = (h: H, state: TerminalDrawerState, props: {
       trigger: Button(h, { onPress: TerminalPanelMessage.ClickedHideDrawer() })
         .attr("aria-label", "ターミナルを隠す")
         .class(terminalIconButtonClass)
-        .children("⌄"),
+        .children(ChevronDownIcon(h)),
     }),
   )
 
@@ -119,7 +124,7 @@ const StatusBadge = (h: H, state: TerminalDrawerState) => {
         props: { disabled: !state.connected || state.creating },
         onPress: TerminalPanelMessage.ClickedRestartTerminal({ terminalId: active.terminalId }),
       })
-        .class(buttonClass("secondary", "xs"), "h-5.5")
+        .class(buttonClass("secondary", "xs"), "h-6")
         .children("再起動"),
     ]
   }
@@ -127,7 +132,7 @@ const StatusBadge = (h: H, state: TerminalDrawerState) => {
     return [
       h.span.class(badgeClass("approval")).children("切断"),
       Button(h, { props: { disabled: !state.connected }, onPress: TerminalPanelMessage.ClickedReconnect() })
-        .class(buttonClass("secondary", "xs"), "h-5.5")
+        .class(buttonClass("secondary", "xs"), "h-6")
         .children("再接続"),
     ]
   }

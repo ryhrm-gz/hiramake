@@ -6,6 +6,7 @@ import type { TerminalInfo } from "@ade/protocol"
 import { type CommandError, failureMessage } from "../../services/Commands"
 import { AttachTerminal, AttachTerminalResize, MAX_TERMINAL_HEIGHT, MIN_TERMINAL_HEIGHT } from "./lib/TerminalMounts"
 import { TerminalPanelMessage, type TerminalPanelModel } from "./lib/TerminalPanelModel"
+import { CloseIcon } from "../icon/glyphs"
 import { terminalIconButtonClass } from "./lib/styles"
 
 const centerStateClass = "flex-1 min-h-0 flex items-center justify-center gap-2.5 text-tx-2 text-xs"
@@ -47,7 +48,7 @@ export const TerminalAlert = (h: H, error: string) =>
     Button(h, { onPress: TerminalPanelMessage.DismissedError() })
       .attr("aria-label", "ターミナルのエラーを閉じる")
       .class(terminalIconButtonClass)
-      .children("×"),
+      .children(CloseIcon(h)),
   )
 
 /** The xterm of the active terminal, or a centered state while there is none to show. */

@@ -5,7 +5,7 @@ import { Select } from "effect/ui/kit"
 import checkSvg from "iconoir/icons/regular/check.svg" with { type: "text" }
 import navArrowDownSvg from "iconoir/icons/regular/nav-arrow-down.svg" with { type: "text" }
 import { defineIcon } from "../icon/Icon"
-import { selectTriggerClass, type FieldSize } from "./lib/styles"
+import { selectTriggerClass, type SelectTriggerVariant } from "./lib/styles"
 
 const ChevronIcon = defineIcon(navArrowDownSvg, { size: 14, strokeWidth: 2 })
 const CheckIcon = defineIcon(checkSvg, { size: 14, strokeWidth: 2 })
@@ -78,7 +78,7 @@ export const SelectMenu = Html.component({
         value: p.part(select.value, (b) => b.class("flex-1 min-w-0 truncate group-data-placeholder:opacity-70")),
         icon: p.part(select.icon, (b) => b.class("shrink-0 inline-flex text-tx-3")),
         positioner: p.part(select.positioner, (b) => b.class("z-50")),
-        popup: p.part(select.popup, (b) => b.class("min-w-(--anchor-width) max-h-[min(320px,var(--available-height))] overflow-y-auto p-1 border border-ui rounded-md bg-bg-2 shadow-popup text-sm")),
+        popup: p.part(select.popup, (b) => b.class("min-w-(--anchor-width) max-h-[min(320px,var(--available-height))] overflow-y-auto p-1 border border-ui-2 rounded-xl bg-bg-2 shadow-popup text-sm")),
         item: select.item,
         itemText: p.part(select.itemText, (b) => b.class("flex-1 min-w-0")),
         itemIndicator: select.itemIndicator,
@@ -90,7 +90,7 @@ export const SelectMenu = Html.component({
 /**
  * A labelled select: `selectMenu(h, { key, label, value, options, onPick })`. `fieldClass`
  * and `labelClass` style the wrapper and the label the way the caller's form does. The trigger fills
- * the field, or fits its value with `size: "sm"`. `optionIcon` draws an icon before each option's label, and before the
+ * the field, or is borderless and fits its value with `variant: "quiet"`. `optionIcon` draws an icon before each option's label, and before the
  * picked one in the trigger.
  */
 export const selectMenu = <M>(
@@ -103,7 +103,7 @@ export const selectMenu = <M>(
     readonly disabled?: boolean | undefined
     readonly fieldClass?: string | undefined
     readonly labelClass?: string | undefined
-    readonly size?: FieldSize | undefined
+    readonly variant?: SelectTriggerVariant | undefined
     readonly optionIcon?: ((value: string) => View.Input<M>) | undefined
     readonly onPick: (value: string) => M
   },
@@ -119,7 +119,7 @@ export const selectMenu = <M>(
     view: (select) =>
       h.div.class(options.fieldClass).children(
         select.label(h.div.class(options.labelClass)).children(options.label),
-        select.trigger(h.button.class(selectTriggerClass(options.size))).children(
+        select.trigger(h.button.class(selectTriggerClass(options.variant))).children(
           options.optionIcon?.(options.value),
           select.value(h.span),
           select.icon(h.span).attr("aria-hidden", "true").children(ChevronIcon(h)),
@@ -128,7 +128,7 @@ export const selectMenu = <M>(
           select.popup(h.div).children(
             select.options.map((option) =>
               select.item({
-                element: h.div.class("flex items-center gap-2 py-1.25 px-2 rounded-sm cursor-pointer outline-none data-highlighted:bg-bl-bg-2 data-disabled:opacity-50 data-disabled:cursor-not-allowed text-tx data-selected:text-bl-tx").attr("data-value", option.value),
+                element: h.div.class("flex items-center gap-2 py-1.5 px-2 rounded-lg cursor-pointer outline-none data-highlighted:bg-ui data-disabled:opacity-50 data-disabled:cursor-not-allowed text-tx").attr("data-value", option.value),
                 value: option.kitValue,
               }).children(
                 options.optionIcon?.(option.value),

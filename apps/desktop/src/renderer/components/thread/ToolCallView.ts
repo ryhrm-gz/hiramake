@@ -10,13 +10,13 @@ import { codeBlockClass } from "../kit/lib/styles"
 
 const diffCollapsedClass = "py-0.5 px-2.5 text-2xs text-tx-2 bg-bg-2 border-y border-ui select-none"
 const pillsRowClass = "flex flex-wrap items-center gap-1.5"
-const frameClass = "bg-bg border border-ui rounded-md overflow-hidden"
-const frameHeaderClass = "flex items-center justify-between gap-2 py-1.25 px-2.5 bg-ui border-b border-ui-2"
+const frameClass = "bg-bg border border-ui rounded-lg overflow-hidden"
+const frameHeaderClass = "flex items-center justify-between gap-2 py-1.25 px-2.5 bg-bg-2 border-b border-ui"
 const headerLeftClass = "min-w-0 flex items-center flex-wrap gap-1.5"
 const filePathClass = "font-mono text-xs font-semibold text-tx truncate"
 const headerRightClass = "shrink-0 flex items-center gap-1.5"
 const diffTableClass = "min-w-full w-max font-mono text-xs leading-[1.45]"
-const compactCardClass = "bg-bg border border-ui rounded-md py-1.75 px-2.5 flex flex-col gap-1.5"
+const compactCardClass = "bg-bg border border-ui rounded-lg py-1.75 px-2.5 flex flex-col gap-1.5"
 const compactRowClass = "flex flex-wrap items-center gap-1.5 min-w-0"
 const inlineCodeClass = "font-mono text-xs bg-ui border border-ui-2 rounded-sm py-px px-1.5 wrap-anywhere"
 const bodySectionClass = "py-2 px-2.5 flex flex-col gap-1.5"
@@ -239,8 +239,8 @@ const BashInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Bash">, cwd: string | un
         parsed.allowedDomains.length > 0 &&
           h.span.class(pillClass()).children(`domains: ${parsed.allowedDomains.join(", ")}`),
       ),
-    h.div.attr("data-testid", "tool-bash-command").class("bg-bg border border-ui rounded-md py-2 px-2.5 flex items-start gap-2 font-mono text-xs leading-[1.45] max-h-65 overflow-y-auto").children(
-      h.span.attr("aria-hidden", "true").class("text-bl font-bold select-none shrink-0").children("$"),
+    h.div.attr("data-testid", "tool-bash-command").class("bg-bg border border-ui rounded-lg py-2 px-2.5 flex items-start gap-2 font-mono text-xs leading-[1.45] max-h-65 overflow-y-auto").children(
+      h.span.attr("aria-hidden", "true").class("text-tx-2 select-none shrink-0").children("$"),
       h.pre.class("text-tx whitespace-pre-wrap wrap-anywhere min-w-0 flex-1").children(h.code(parsed.command)),
     ),
   )

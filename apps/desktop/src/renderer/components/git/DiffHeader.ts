@@ -4,7 +4,7 @@ import type { GitStatus } from "@ade/protocol"
 import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel"
 import { buttonClass } from "../kit/lib/styles"
 
-const infoPillClass = "font-mono text-2xs py-0.5 px-1.75 rounded-full bg-bg-2 border border-ui text-tx-2"
+const infoPillClass = "text-2xs tabular-nums py-0.5 px-1.75 rounded-full bg-ui text-tx-2"
 
 type H = Html.H<GitDiffPanelMessage>
 
@@ -21,9 +21,9 @@ export const DiffHeader = (h: H, options: {
   readonly connected: boolean
   readonly refreshing: boolean
 }) =>
-  h.header.class("shrink-0 flex items-center justify-between gap-3 py-2.5 px-4 border-b border-ui bg-bg").children(
-    h.div.class("min-w-0 flex items-center flex-wrap gap-2").children(
-      h.h2.class("text-base font-semibold truncate").children(options.title),
+  h.header.class("shrink-0 flex items-center justify-between gap-3 h-11 px-4 border-b border-ui bg-bg").children(
+    h.div.class("min-w-0 flex items-center gap-2").children(
+      h.h2.class("text-sm font-medium truncate").children(options.title),
       options.status !== null && BranchPills(h, options.status),
     ),
     h.div.class("shrink-0 flex items-center gap-2.5").children(
@@ -44,7 +44,7 @@ const BranchPills = (h: H, status: GitStatus) => {
     ? `HEAD ${status.headOid !== null ? status.headOid.slice(0, 7) : "(detached)"}`
     : (status.branch ?? "HEAD")
   return [
-    h.span.class("font-mono text-2xs font-semibold py-0.5 px-1.75 rounded-md bg-ui border border-ui-2 text-tx").children(branchLabel),
+    h.span.class("shrink-0 max-w-60 truncate font-mono text-2xs py-0.5 px-1.75 rounded-full bg-ui text-tx").children(branchLabel),
     status.upstream !== null &&
       (status.ahead > 0 || status.behind > 0) &&
       h.span

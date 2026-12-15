@@ -1,3 +1,4 @@
+import { CloseIcon } from "../icon/glyphs"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { ToasterRelay, ToastProvider } from "effect/ui/kit"
@@ -7,7 +8,7 @@ import { ToasterRelay, ToastProvider } from "effect/ui/kit"
  * The kit gives each toast its index, offset and swipe movement as CSS variables.
  */
 const toastClass = [
-  "absolute inset-x-0 bottom-0 flex items-start gap-2 py-2.5 px-3 border border-ui rounded-lg bg-bg-2 text-tx shadow-popup",
+  "absolute inset-x-0 bottom-0 flex items-start gap-2 py-2.5 px-3 border border-ui-2 rounded-xl bg-bg-2 text-tx shadow-popup",
   "[translate:var(--toast-swipe-movement-x,0px)_calc(var(--toast-index)*-6px)] [scale:calc(1-var(--toast-index)*0.04)]",
   "group-data-expanded/toasts:[translate:var(--toast-swipe-movement-x,0px)_calc(var(--toast-offset-y)*-1-var(--toast-index)*8px)] group-data-expanded/toasts:[scale:1]",
   "transition-[translate,scale,opacity] duration-200 data-starting-style:opacity-0 data-ending-style:opacity-0 data-limited:opacity-0",
@@ -32,8 +33,8 @@ export const withToasts = <M, R>(h: Html.H<M>, content: View.Node<M, R>) =>
                 toast.description !== undefined &&
                   toasts.description({ element: h.p.class("text-xs text-tx-2 wrap-anywhere"), toast }).children(toast.description),
               ),
-              toasts.close({ element: h.button.class("shrink-0 px-1.5 rounded-sm text-tx-2 text-lg leading-[1.2] cursor-pointer hover:bg-ui").attr("aria-label", "閉じる"), toast })
-                .children("×"),
+              toasts.close({ element: h.button.class("shrink-0 inline-flex p-1 rounded-md text-tx-2 cursor-pointer hover:bg-ui").attr("aria-label", "閉じる"), toast })
+                .children(CloseIcon(h)),
             )
           ),
         ),

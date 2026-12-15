@@ -21,9 +21,15 @@ import {
   resolveNewThreadModel,
   visibleModelsForProvider,
 } from "../../state/WorkspaceState"
-import { buttonClass, promptInputClass } from "../kit/lib/styles"
+import { CloseIcon } from "../icon/glyphs"
+import { defineIcon } from "../icon/Icon"
+import { roundButtonClass } from "../kit/lib/styles"
+import { composerCardClass, composerFooterClass, promptInputClass, threadAlertClass } from "./lib/styles"
+import arrowUpSvg from "iconoir/icons/regular/arrow-up.svg" with { type: "text" }
+import folderSvg from "iconoir/icons/regular/folder.svg" with { type: "text" }
 
-const configFieldClass = "flex flex-col gap-1 flex-1 min-w-37.5"
+const FolderIcon = defineIcon(folderSvg, { size: 14 })
+const SendIcon = defineIcon(arrowUpSvg, { size: 16, strokeWidth: 2 })
 
 export const NewThreadConfigRowMessage = UiSchema.TaggedEnum({
   ChangedProvider: { provider: ProviderKind },
@@ -69,10 +75,10 @@ type NewThreadPanelModel = typeof NewThreadPanelModel.Type
 /**
  * ```
  * section panel
- * ├─ NewThreadHeader
- * ├─ NewThreadHero
- * ├─ NewThreadAlert (while there is an error)
- * └─ NewThreadComposer
+ * └─ div column (centered in the pane)
+ *    ├─ NewThreadAlert (while there is an error)
+ *    ├─ NewThreadContext
+ *    └─ NewThreadComposer
  * ```
  */
 export const NewThreadPanelNoDeps = Html.component({
@@ -144,52 +150,38 @@ export const NewThreadPanelNoDeps = Html.component({
     FailedStartThread: ($, { message }) => $.evolve({ error: message }),
   },
   view: (h, model) =>
-    h.section.class("flex-1 min-h-0 flex flex-col").children(
-      NewThreadHeader(h, h.props),
-      NewThreadHero(h, h.props.cwd),
-      model.error !== null && NewThreadAlert(h, model.error),
-      NewThreadComposer(h, {
-        model,
-        connected: h.props.connected,
-        agentsSettings: h.props.agentsSettings ?? defaultSettings.agents,
-        providerCatalog: h.props.providerCatalog,
-        modelsLoading: h.props.modelsLoading === true,
-        starting: h.isRunning(StartThread),
-      }),
+    h.section.class("flex-1 min-h-0 overflow-y-auto flex flex-col bg-bg").children(
+      h.div.class("m-auto w-full max-w-170 px-5 py-6 flex flex-col gap-2").children(
+        model.error !== null && NewThreadAlert(h, model.error),
+        NewThreadContext(h, h.props),
+        NewThreadComposer(h, {
+          model,
+          connected: h.props.connected,
+          agentsSettings: h.props.agentsSettings ?? defaultSettings.agents,
+          providerCatalog: h.props.providerCatalog,
+          modelsLoading: h.props.modelsLoading === true,
+          starting: h.isRunning(StartThread),
+        }),
+      ),
     ),
 })
 
-/** `header`: the worktree's title and folder. */
-const NewThreadHeader = (h: H, props: { readonly title: string; readonly cwd: string }) =>
-  h.header.class("flex items-center justify-between gap-4 py-3 px-5 border-b border-ui bg-bg").children(
-    h.div.class("min-w-0").children(
-      h.h2.class("text-md font-semibold").children(props.title),
-      h.div.class("flex items-center gap-1.5 text-xs text-tx-2 truncate").children(
-        h.span(props.cwd),
-        h.span("·"),
-        h.span("新しいスレッド"),
-      ),
-    ),
-  )
-
-/** `div`: what this panel does. */
-const NewThreadHero = (h: H, cwd: string) =>
-  h.div.class("flex-1 min-h-0 flex flex-col items-center justify-center p-8 text-center text-tx-2").children(
-    h.h3.class("mb-2 text-xl font-bold text-tx").children("新しいスレッドを開始"),
-    h.p.class("mb-2 font-mono text-xs text-tx-2 wrap-anywhere max-w-130").children(cwd),
-    h.p.class("max-w-105 text-sm text-tx-2").children(
-      "Provider を選んでメッセージを送ると、新しいスレッドが開始されます。",
-    ),
+/** `div`: the worktree the thread will run in, and its folder. */
+const NewThreadContext = (h: H, props: { readonly title: string; readonly cwd: string }) =>
+  h.div.class("flex items-center gap-2 px-3 text-tx-2").children(
+    FolderIcon(h),
+    h.h2.class("min-w-0 truncate text-sm text-tx").children(props.title),
+    h.span.attr("title", props.cwd).class("min-w-0 shrink-2 truncate text-xs").children(props.cwd),
   )
 
 /** `div`: why the thread did not start, dismissable. */
 const NewThreadAlert = (h: H, error: string) =>
-  h.div.attr("role", "alert").class("mx-5 mb-2 py-2 px-3 rounded-md bg-re-bg border border-re-ui text-re-tx flex items-center justify-between gap-3").children(
-    h.span(error),
+  h.div.attr("role", "alert").class(threadAlertClass).children(
+    h.span.class("min-w-0 wrap-anywhere").children(error),
     Button(h, { onPress: NewThreadPanelMessage.DismissedError() })
-      .class("text-lg leading-none cursor-pointer px-1")
+      .class("shrink-0 inline-flex p-0.5 cursor-pointer")
       .attr("aria-label", "エラーを閉じる")
-      .children("×"),
+      .children(CloseIcon(h)),
   )
 
 interface NewThreadComposerState {
@@ -205,38 +197,23 @@ interface NewThreadComposerState {
 /**
  * ```
  * form composer
- * ├─ NewThreadConfigRow  provider, model, effort
- * ├─ textarea            the first message
- * └─ div composer-actions  Send
+ * ├─ textarea  the first message
+ * └─ div composer-footer
+ *    ├─ NewThreadConfigRow  provider, model, effort
+ *    └─ button  Send
  * ```
  */
 const NewThreadComposer = (h: H, state: NewThreadComposerState) => {
   const { model, starting } = state
   const canSend = state.connected && model.draft.trim() !== "" && !starting
-  return h.form.class("pt-3 px-5 pb-4 border-t border-ui bg-bg flex flex-col gap-2.5").on("submit", NewThreadPanelMessage.SubmittedNewThread()).children(
-    NewThreadConfigRow(h, {
-      props: {
-        provider: model.provider,
-        model: model.model,
-        effort: model.effort,
-        starting,
-        agentsSettings: state.agentsSettings,
-        ...(state.providerCatalog !== undefined ? { providerCatalog: state.providerCatalog } : {}),
-        modelsLoading: state.modelsLoading,
-      },
-      onEmit: {
-        ChangedProvider: ({ provider }) => NewThreadPanelMessage.UpdatedProvider({ provider }),
-        ChangedModel: ({ value }) => NewThreadPanelMessage.UpdatedModel({ value }),
-        ChangedEffort: ({ value }) => NewThreadPanelMessage.UpdatedEffort({ value }),
-      },
-    }),
+  return h.form.class(composerCardClass).on("submit", NewThreadPanelMessage.SubmittedNewThread()).children(
     h.textarea
       .attrs({
         "aria-label": "メッセージ",
-        rows: "3",
+        rows: "2",
         placeholder: "作業内容を入力… (Enter で送信、Shift+Enter で改行)",
       })
-      .class(promptInputClass)
+      .class(promptInputClass("start"))
       .value(model.draft)
       .disabled(starting)
       .on("input", ({ value }) => NewThreadPanelMessage.UpdatedDraft({ value }))
@@ -246,10 +223,27 @@ const NewThreadComposer = (h: H, state: NewThreadComposerState) => {
           key === "Enter" && !shift && !composing ? NewThreadPanelMessage.SubmittedNewThread() : undefined,
         { preventDefault: true },
       ),
-    h.div.class("flex justify-end gap-2").children(
+    h.div.class(composerFooterClass).children(
+      NewThreadConfigRow(h, {
+        props: {
+          provider: model.provider,
+          model: model.model,
+          effort: model.effort,
+          starting,
+          agentsSettings: state.agentsSettings,
+          ...(state.providerCatalog !== undefined ? { providerCatalog: state.providerCatalog } : {}),
+          modelsLoading: state.modelsLoading,
+        },
+        onEmit: {
+          ChangedProvider: ({ provider }) => NewThreadPanelMessage.UpdatedProvider({ provider }),
+          ChangedModel: ({ value }) => NewThreadPanelMessage.UpdatedModel({ value }),
+          ChangedEffort: ({ value }) => NewThreadPanelMessage.UpdatedEffort({ value }),
+        },
+      }),
       Button(h, { props: { type: "submit", disabled: !canSend } })
-        .class(buttonClass("primary"))
-        .children(starting ? "開始中…" : "送信"),
+        .attrs({ "aria-label": "送信", "aria-busy": starting ? "true" : undefined })
+        .class(roundButtonClass, starting && "motion-safe:animate-pulse")
+        .children(SendIcon(h)),
     ),
   )
 }
@@ -288,12 +282,13 @@ export const NewThreadConfigRow = Html.component({
     const visibleModels = visibleModelsForProvider(catalog, agentSettings)
     const selectedModel = resolveNewThreadModel(model, visibleModels, catalog, agentSettings.defaultModel)
     const effortSelect = resolveNewThreadEffort(effort, selectedModel, catalog, agentSettings.defaultEffort)
-    return h.div.class("flex flex-wrap gap-2.5").children(
+    return h.div.class("flex-1 min-w-0 flex items-center").children(
       selectMenu(h, {
         key: "provider",
         label: "Provider",
-        fieldClass: configFieldClass,
-        labelClass: "text-xs text-tx-2",
+        fieldClass: "shrink-0",
+        labelClass: "sr-only",
+        variant: "quiet",
         value: provider,
         options: providerOptions,
         optionIcon: (value) => ProviderLogo(h, parseProviderKind(value), { size: "14px" }),
@@ -303,8 +298,9 @@ export const NewThreadConfigRow = Html.component({
       selectMenu(h, {
         key: "model",
         label: "Model",
-        fieldClass: configFieldClass,
-        labelClass: "text-xs text-tx-2",
+        fieldClass: "ml-auto min-w-0",
+        labelClass: "sr-only",
+        variant: "quiet",
         value: selectedModel,
         options: visibleModels.length === 0
           ? [{ value: "", label: modelsLoading ? "読み込み中…" : "デフォルト" }]
@@ -316,8 +312,9 @@ export const NewThreadConfigRow = Html.component({
         selectMenu(h, {
           key: "effort",
           label: "Effort",
-          fieldClass: configFieldClass,
-          labelClass: "text-xs text-tx-2",
+          fieldClass: "shrink-0",
+          labelClass: "sr-only",
+          variant: "quiet",
           value: effortSelect.value,
           options: [
             ...(agentSettings.defaultEffort === null && catalog?.defaultEffort == null

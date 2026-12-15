@@ -84,7 +84,6 @@
 @utility titlebar {
   flex-shrink: 0;
   height: var(--titlebar-height);
-  background-color: var(--color-bg);
   user-select: none;
   -webkit-app-region: drag;
 

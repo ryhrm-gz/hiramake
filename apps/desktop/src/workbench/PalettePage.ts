@@ -1,6 +1,5 @@
 import { Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { ProviderName } from "../renderer/components/icon/ProviderLogo"
 import {
   contrast,
   type ContrastGrade,
@@ -19,7 +18,6 @@ import {
   buttonClass,
   codeBlockClass,
   inputClass,
-  providerBadgeClass,
   selectTriggerClass,
 } from "../renderer/components/kit/lib/styles"
 
@@ -199,8 +197,8 @@ export const PalettePage = Html.component({
             h.button.class(buttonClass("secondary")).disabled(true).children("Disabled"),
           ),
           h.div.class(rowClass).children(
-            h.button.class(buttonClass("allow")).children("Allow"),
-            h.button.class(buttonClass("allowAlways")).children("Always allow"),
+            h.button.class(buttonClass("primary")).children("Allow"),
+            h.button.class(buttonClass("secondary")).children("Always allow"),
             h.button.class(buttonClass("danger")).children("Deny"),
           ),
           h.div.class(rowClass).children(
@@ -217,7 +215,6 @@ export const PalettePage = Html.component({
             h.span.class(badgeClass("approval")).children("approval"),
             h.span.class(badgeClass("error")).children("error"),
             h.span.class(badgeClass("subagent")).children("subagent"),
-            h.span.class(providerBadgeClass).children(ProviderName(h, "claude")),
           ),
           h.div.class(rowClass).children(
             h.span.class(statusClass, "text-gr").children(

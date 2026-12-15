@@ -33,7 +33,7 @@ export const WorktreeGitBadgeNoDeps = Html.component({
       if (count === 0) return View.text("")
       return h.span
         .attr("data-testid", "tab-git-changes-badge")
-        .class("font-mono text-3xs font-bold py-px px-1.25 rounded-full bg-bl-bg-2 text-bl-tx leading-[1.3]")
+        .class("text-2xs tabular-nums")
         .children(String(count))
     }
 
@@ -47,14 +47,14 @@ export const WorktreeGitBadgeNoDeps = Html.component({
         h.span
           .attr("data-testid", "git-ahead-behind")
           .attr("title", upstream !== null ? `Upstream: ${upstream}` : "Upstream との差分")
-          .class("font-mono text-3xs font-semibold text-tx-2 tracking-[-0.02em]")
+          .class("text-2xs tabular-nums text-tx-2")
           .children(abText),
       count > 0 &&
         h.span
           .attr("data-testid", "git-changes-badge")
           .attr("aria-label", `変更ファイル ${count} 件`)
           .attr("title", `変更ファイル ${count} 件`)
-          .class("font-mono text-3xs font-semibold py-px px-1.25 rounded-full bg-ui border border-ui-2 text-tx leading-[1.3]")
+          .class("inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full border border-ui-3 text-3xs tabular-nums text-tx-2")
           .children(String(count)),
     )
   },

@@ -24,7 +24,12 @@ import {
   WorktreeViewProps,
 } from "./lib/WorktreeViewModel"
 import { WorktreeToolbar } from "./WorktreeToolbar"
+import { CloseIcon } from "../icon/glyphs"
+import { defineIcon } from "../icon/Icon"
 import { iconButtonClass } from "../kit/lib/styles"
+import gitCompareSvg from "iconoir/icons/regular/git-compare.svg" with { type: "text" }
+
+const ChangesIcon = defineIcon(gitCompareSvg, { size: 14 })
 
 export { WorktreeViewEvents, WorktreeViewMessage, WorktreeViewProps }
 
@@ -123,18 +128,18 @@ export const WorktreeViewNoDeps = Html.component({
       onEmit: { Selected: ({ value }) => WorktreeViewMessage.SelectedTab({ key: value }) },
       view: (tabs) =>
         tabs.root(h.div.class("contents")).children(
-          h.div.key(`tabbar:${props.entryPath}`).class("titlebar relative flex items-stretch gap-0.5 pl-2 pr-[calc(8px+var(--titlebar-inset-end))]").children(
-            tabs.list(h.div.attr("aria-label", `${props.entryLabel} のタブ`).class("flex-1 min-w-0 flex items-stretch gap-0.5 overflow-x-auto")).children(
+          h.div.key(`tabbar:${props.entryPath}`).class("titlebar relative flex items-center gap-0.5 pl-2 pr-[calc(8px+var(--titlebar-inset-end))]").children(
+            tabs.list(h.div.attr("aria-label", `${props.entryLabel} のタブ`).class("flex-1 min-w-0 flex items-center gap-1 overflow-x-auto")).children(
               props.tabs.map((tab) => {
                 const isActive = tab.key === props.activeKey
-                return h.div.key(tab.key).class("shrink-0 max-w-60 flex items-center gap-0.5 border-b-2", isActive ? "border-tx" : "border-transparent").children(
+                return h.div.key(tab.key).class("group/tab shrink-0 max-w-60 h-7 flex items-center pr-1 rounded-lg", isActive ? "bg-ui" : "hover:bg-bg-2").children(
                   withTip(h, {
                     key: `tab:${tab.key}`,
                     label: tab.title,
-                    trigger: tabs.tab({ element: h.button.class("min-w-0 self-stretch flex items-center gap-1.5 pl-2.5 pr-0.5 text-sm cursor-pointer focus-visible:outline-2 focus-visible:outline-bl", isActive ? "text-tx" : "text-tx-2 hover:text-tx"), value: tab.key })
+                    trigger: tabs.tab({ element: h.button.class("min-w-0 self-stretch flex items-center gap-1.5 pl-2.5 pr-1 rounded-lg text-sm cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-bl", isActive ? "text-tx" : "text-tx-2 hover:text-tx"), value: tab.key })
                       .children(TabLabel(h, tab)),
                   }),
-                  TabCloseButton(h, tab.key, tab.title),
+                  TabCloseButton(h, tab, isActive),
                 )
               }),
             ),
@@ -148,12 +153,12 @@ export const WorktreeViewNoDeps = Html.component({
   },
 })
 
-/** Provider logo (or "Git"), title, and an approval or running dot. */
+/** Provider logo (or the changes icon), title, and an approval or running dot. */
 const TabLabel = (h: H, label: WorktreeTabItem) => [
   label.source !== null &&
-    h.span.class("shrink-0 inline-flex text-3xs font-bold text-tx-2").children(
+    h.span.class("shrink-0 inline-flex").children(
       label.source === "git"
-        ? "Git"
+        ? ChangesIcon(h)
         : ProviderLogo(h, label.source, { size: "14px", label: providerLabel(label.source) }),
     ),
   h.span.class("min-w-0 truncate").children(label.title),
@@ -162,15 +167,16 @@ const TabLabel = (h: H, label: WorktreeTabItem) => [
       .attr("aria-label", approvalsLabel(label.approvals))
       .class("shrink-0 rounded-full bg-ye size-1.75")
     : label.running &&
-      h.span.attr("aria-label", "実行中").class("shrink-0 rounded-full bg-bl-tx size-1.75"),
+      h.span.attr("aria-label", "実行中").class("shrink-0 rounded-full bg-bl size-1.75 motion-safe:animate-pulse"),
 ]
 
-const TabCloseButton = (h: H, key: string, title: string) =>
+/** The tab's close button, shown on the active tab and while another is hovered. */
+const TabCloseButton = (h: H, { key, title }: WorktreeTabItem, isActive: boolean) =>
   withTip(h, {
     key: `close:${key}`,
     label: "タブを閉じる",
     trigger: Button(h, { onPress: WorktreeViewMessage.ClosedTab({ key }) })
       .attr("aria-label", `タブ「${title}」を閉じる`)
-      .class(iconButtonClass({ size: "sm" }))
-      .children("×"),
+      .class(iconButtonClass({ size: "sm" }), "shrink-0", !isActive && "opacity-0 focus-visible:opacity-100 group-hover/tab:opacity-100")
+      .children(CloseIcon(h)),
   })

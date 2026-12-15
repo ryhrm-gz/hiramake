@@ -33,10 +33,11 @@ export const QuestionCard = (h: H, state: ApprovalCardState, questions: Readonly
   const { answers, allAnswered } = buildQuestionAnswers(questions, drafts)
   return h.div
     .attr("data-testid", "approval-question-card")
-    .class("border border-bl bg-bg-2 rounded-lg p-3 flex flex-col gap-2")
+    .class("border border-ui-2 bg-bg-2 rounded-2xl p-3.5 flex flex-col gap-2.5")
     .children(
       h.header.class("flex flex-wrap items-baseline justify-between gap-2").children(
-        h.span.class("font-semibold text-bl-tx").children(
+        h.span.class("inline-flex items-center gap-2 text-sm font-medium").children(
+          h.span.attr("aria-hidden", "true").class("size-1.75 rounded-full bg-bl"),
           questions.length === 1 ? "質問" : `質問 (${questions.length})`,
         ),
         approval.reason !== null &&
@@ -104,7 +105,7 @@ const toggledOther = (q: QuestionState, checked: boolean) =>
 const QuestionFieldset = (h: H, q: QuestionState) =>
   h.fieldset
     .key(q.groupName)
-    .class("border border-ui rounded-md py-2 px-2.5 flex flex-col gap-1.5 bg-bg")
+    .class("border border-ui rounded-xl py-2 px-2.5 flex flex-col gap-1.5 bg-bg")
     .children(
       h.legend.class("px-1.5 flex flex-wrap items-center gap-1.5 text-sm font-semibold text-tx").children(
         q.question.header !== null && h.span.class(questionPillClass).children(q.question.header),
@@ -157,7 +158,7 @@ const QuestionOptions = (h: H, q: QuestionState, control: OptionControl) => [
     const isSelected = q.draft.selected.includes(opt.label) && (q.question.multiSelect || !q.draft.useOther)
     return h.div
       .key(`opt-${q.index}-${optIdx}`)
-      .class("flex flex-col gap-1 py-1.5 px-2 rounded-md border", isSelected ? "border-bl bg-bl-bg-2" : "border-ui bg-bg-2")
+      .class("flex flex-col gap-1 py-1.5 px-2 rounded-lg border", isSelected ? "border-bl bg-bl-bg-2" : "border-ui bg-bg-2")
       .children(
         h.label.class(questionOptionLabelClass).children(
           control(opt.label, isSelected, `${q.groupName}:${optIdx}`),
@@ -181,7 +182,7 @@ const QuestionOptions = (h: H, q: QuestionState, control: OptionControl) => [
 const OtherAnswerRow = (h: H, q: QuestionState, control: OptionControl) =>
   h.div
     .key(`other-${q.index}`)
-    .class("flex flex-wrap items-center gap-2 py-1.5 px-2 rounded-md border", q.draft.useOther ? "border-bl bg-bl-bg-2" : "border-ui bg-bg-2")
+    .class("flex flex-wrap items-center gap-2 py-1.5 px-2 rounded-lg border", q.draft.useOther ? "border-bl bg-bl-bg-2" : "border-ui bg-bg-2")
     .children(
       h.label.class(questionOptionLabelClass).children(
         control(OTHER_OPTION, q.draft.useOther, `${q.groupName}:other`),

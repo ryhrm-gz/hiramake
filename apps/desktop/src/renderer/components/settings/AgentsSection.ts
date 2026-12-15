@@ -24,8 +24,9 @@ import { ProviderName } from "../icon/ProviderLogo"
 import { checkbox } from "../kit/Check"
 import { selectMenu } from "../kit/SelectMenu"
 import { buttonClass } from "../kit/lib/styles"
+import { settingsCardClass } from "./lib/styles"
 
-const alertClass = "py-2 px-3 rounded-md bg-re-bg border border-re-ui text-re-tx text-xs"
+const alertClass = "py-2 px-3 rounded-lg bg-re-bg border border-re-ui text-re-tx text-xs"
 const textLinkBtnClass = "py-0.5 px-1 text-xs text-bl cursor-pointer enabled:hover:text-tx disabled:cursor-not-allowed disabled:opacity-45"
 
 export const AgentsSectionMessage = UiSchema.TaggedEnum({
@@ -108,7 +109,7 @@ export const AgentsSection = Html.component({
       providerCatalog: h.props.providerCatalog,
       modelsLoading: h.props.modelsLoading,
     }
-    return h.div.class("flex flex-col gap-3").children(
+    return h.div.class("flex flex-col gap-3 mt-2").children(
       h.div.class("flex items-center justify-between gap-3 flex-wrap").children(
         h.h3.class("text-sm font-semibold").children("エージェント"),
         Button(h, {
@@ -152,7 +153,7 @@ const AgentCard = (h: H, state: AgentsViewState, provider: ProviderKind) => {
   return h.section
     .key(provider)
     .attr("aria-label", label)
-    .class("flex flex-col gap-2.5 p-3.5 rounded-lg border border-ui bg-bg-2")
+    .class(settingsCardClass)
     .children(
       h.h4.class("text-base font-semibold").children(ProviderName(h, provider)),
       selectMenu(h, {
@@ -256,7 +257,7 @@ const ModelsField = (h: H, state: AgentsViewState, provider: ProviderKind) => {
       ? h.p.class("text-xs text-tx-2").children(
         state.modelsLoading ? "利用可能なモデルを読み込み中…" : "利用可能なモデルがありません。",
       )
-      : h.div.class("flex flex-col gap-1.5 max-h-60 overflow-y-auto py-2 px-2.5 rounded-md border border-ui bg-bg").children(
+      : h.div.class("flex flex-col gap-1.5 max-h-60 overflow-y-auto py-2 px-2.5 rounded-lg border border-ui bg-bg").children(
         catalogModels.map((model) =>
           ModelOption(h, state, provider, model, visibleSet === null || visibleSet.has(model.id))
         ),

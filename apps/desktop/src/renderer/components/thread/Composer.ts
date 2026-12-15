@@ -22,9 +22,13 @@ import {
   visibleModelsForProvider,
 } from "../../state/WorkspaceState"
 import { selectMenu } from "../kit/SelectMenu"
-import { buttonClass, promptInputClass } from "../kit/lib/styles"
+import { ProviderName } from "../icon/ProviderLogo"
+import { defineIcon } from "../icon/Icon"
+import { roundButtonClass } from "../kit/lib/styles"
+import { composerCardClass, composerFooterClass, promptInputClass, threadColumnClass } from "./lib/styles"
+import arrowUpSvg from "iconoir/icons/regular/arrow-up.svg" with { type: "text" }
 
-const composerModelGroupClass = "flex items-center gap-2 min-w-0"
+const SendIcon = defineIcon(arrowUpSvg, { size: 16, strokeWidth: 2 })
 
 export const ThreadComposerModel = Schema.Struct({
   draft: Schema.String,
@@ -79,10 +83,12 @@ interface ComposerViewState {
  *
  * ```
  * form composer
- * ├─ textarea composer-input  ComposerInput
- * └─ div composer-footer
- *    ├─ ComposerControls  model and effort selects
- *    └─ ComposerActions   Interrupt, Send
+ * └─ div composer-card
+ *    ├─ textarea composer-input  ComposerInput
+ *    └─ div composer-footer
+ *       ├─ span provider
+ *       ├─ ComposerControls  model and effort selects
+ *       └─ ComposerAction    Send, or Interrupt while a turn runs
  * ```
  */
 export const ThreadComposerNoDeps = Html.component({
@@ -178,11 +184,16 @@ export const ThreadComposerNoDeps = Html.component({
       changingModel: h.isRunning(SetModel),
       changingEffort: h.isRunning(SetEffort),
     }
-    return h.form.class("pt-3 px-5 pb-4 border-t border-ui bg-bg flex flex-col gap-2").on("submit", ThreadComposerMessage.SubmittedTurn()).children(
-      ComposerInput(h, state),
-      h.div.class("flex items-center justify-between flex-wrap gap-2").children(
-        ComposerControls(h, state),
-        ComposerActions(h, state),
+    return h.form.class("shrink-0", threadColumnClass).on("submit", ThreadComposerMessage.SubmittedTurn()).children(
+      h.div.class(composerCardClass).children(
+        ComposerInput(h, state),
+        h.div.class(composerFooterClass).children(
+          h.span.attr("data-testid", "thread-provider").class("shrink-0 px-2 text-xs text-tx-2").children(
+            ProviderName(h, state.props.provider),
+          ),
+          ComposerControls(h, state),
+          ComposerAction(h, state),
+        ),
       ),
     )
   },
@@ -193,12 +204,12 @@ const ComposerInput = (h: H, { props, draft, sending }: ComposerViewState) =>
   h.textarea
     .attrs({
       "aria-label": "メッセージ",
-      rows: "3",
+      rows: "1",
       placeholder: props.status === "running"
         ? "現在のターンが完了するまでお待ちください…"
         : `${providerLabel(props.provider)} に調査・編集・コマンド実行を依頼… (Enter で送信、Shift+Enter で改行)`,
     })
-    .class(promptInputClass)
+    .class(promptInputClass("reply"))
     .value(draft)
     .disabled(sending)
     .on("input", ({ value }) => ThreadComposerMessage.UpdatedDraft({ value }))
@@ -218,13 +229,13 @@ const ComposerControls = (h: H, state: ComposerViewState) => {
   const modelSelect = resolveThreadModelSelect(props.model, visibleModels, props.providerCatalog)
   const supportedEfforts = supportedEffortsForModel(props.model, props.providerCatalog)
   const effortSelect = resolveEffortSelect(props.effort, supportedEfforts)
-  return h.div.class("flex items-center flex-wrap gap-3 min-w-0").children(
+  return h.div.class("ml-auto flex items-center min-w-0").children(
     selectMenu(h, {
       key: "model",
       label: "Model",
-      fieldClass: composerModelGroupClass,
-      labelClass: "text-xs text-tx-2 shrink-0",
-      size: "sm",
+      fieldClass: "min-w-0",
+      labelClass: "sr-only",
+      variant: "quiet",
       value: modelSelect.value,
       options: modelSelect.options.map((opt) => ({ value: opt.id, label: opt.name })),
       disabled: !props.connected ||
@@ -238,9 +249,9 @@ const ComposerControls = (h: H, state: ComposerViewState) => {
       selectMenu(h, {
         key: "effort",
         label: "Effort",
-        fieldClass: composerModelGroupClass,
-        labelClass: "text-xs text-tx-2 shrink-0",
-        size: "sm",
+        fieldClass: "min-w-0",
+        labelClass: "sr-only",
+        variant: "quiet",
         value: effortSelect.value,
         options: [
           ...(effortSelect.value === "" ? [{ value: "", label: "デフォルト" }] : []),
@@ -256,16 +267,16 @@ const ComposerControls = (h: H, state: ComposerViewState) => {
   )
 }
 
-/** `div`: Interrupt while a turn runs, and Send. */
-const ComposerActions = (h: H, { props, draft, sending, interrupting }: ComposerViewState) => {
-  const canSend = props.connected && props.status === "idle" && draft.trim() !== "" && !sending
-  return h.div.class("flex justify-end gap-2").children(
-    props.status === "running" &&
-      Button(h, { props: { disabled: !props.connected || interrupting }, onPress: ThreadComposerMessage.ClickedInterrupt() })
-        .class(buttonClass("secondary"))
-        .children(interrupting ? "中断中…" : "中断"),
-    Button(h, { props: { type: "submit", disabled: !canSend } })
-      .class(buttonClass("primary"))
-      .children(sending ? "送信中…" : "送信"),
-  )
-}
+/** `button`: Interrupt while a turn runs, else Send. */
+const ComposerAction = (h: H, { props, draft, sending, interrupting }: ComposerViewState) =>
+  props.status === "running"
+    ? Button(h, { props: { disabled: !props.connected || interrupting }, onPress: ThreadComposerMessage.ClickedInterrupt() })
+      .key("interrupt")
+      .attrs({ "aria-label": "中断", "aria-busy": interrupting ? "true" : undefined })
+      .class(roundButtonClass, interrupting && "motion-safe:animate-pulse")
+      .children(h.span.attr("aria-hidden", "true").class("size-2.5 rounded-[2px] bg-current"))
+    : Button(h, { props: { type: "submit", disabled: !props.connected || draft.trim() === "" || sending } })
+      .key("send")
+      .attrs({ "aria-label": "送信", "aria-busy": sending ? "true" : undefined })
+      .class(roundButtonClass, sending && "motion-safe:animate-pulse")
+      .children(SendIcon(h))

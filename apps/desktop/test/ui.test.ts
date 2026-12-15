@@ -617,7 +617,7 @@ test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and 
       .expect(HtmlLocator.role("tab", { name: /Latest task/ })).toHaveAttribute("aria-selected", "false")
       .expect(Locator.testId("slot-panel")).toHaveText("Active panel")
       .expect(toggleTermBtn).toHaveAttribute("aria-expanded", "false")
-      .expect(externalTermBtn).toHaveText("ターミナル ↗")
+      .expect(externalTermBtn).toExist()
       .expect(menuItems).toBeAbsent()
       .childEmit(Menu, "history:/Users/me/ade", openMenu)
       .emitted(WorktreeViewEvents.RequestedHistoryMenu({ open: true }))
@@ -1922,7 +1922,7 @@ test("App submits NewThreadPanel through AdeClient POST /threads with initialMes
     const messageBox = HtmlLocator.role("textbox", { name: "メッセージ" })
     const sendBtn = HtmlLocator.role("button", { name: "送信" })
 
-    yield* play.expect(HtmlLocator.role("heading", { name: "新しいスレッドを開始" })).toExist()
+    yield* play.expect(HtmlLocator.role("heading", { name: "my-app · main" })).toExist()
     yield* play.click(modelSelect)
     yield* play.click(HtmlLocator.role("option", { name: "Sonnet 5.5" }))
     yield* play.expect(modelSelect).toHaveText(showing("Sonnet 5.5"))
@@ -1988,6 +1988,7 @@ test("ThreadComposer, TimelineItemView, and ThreadPanel render Antigravity role 
     expect(selectValues(composerScene, "effort", "Effort")).toEqual(["low", "medium", "high", "xhigh"])
     expect(selectedValue(composerScene, "effort", "Effort")).toBe("high")
     composerScene.expect(HtmlLocator.role("combobox", { name: "権限モード" })).toBeAbsent()
+      .expect(Locator.testId("thread-provider")).toHaveText("Antigravity")
       .expect(messageBox).toHaveAttribute(
         "placeholder",
         "Antigravity に調査・編集・コマンド実行を依頼… (Enter で送信、Shift+Enter で改行)",
@@ -1999,7 +2000,7 @@ test("ThreadComposer, TimelineItemView, and ThreadPanel render Antigravity role 
       agentSettings: defaultSettings.agents.antigravity,
       providerCatalog: antigravityCatalog,
     })
-    panelScene.expect(Locator.testId("thread-provider")).toHaveText("Antigravity")
+    panelScene.expect(Locator.text(thread.cwd)).toExist()
 
     const itemScene = yield* HtmlScene.make(TimelineItemView, {
       item: thread.items[0]!,

@@ -49,7 +49,7 @@ export function renderMarkdown<Msg>(h: Html.H<Msg>, text: string) {
               ]
               : blocks,
           ),
-      Blockquote: (h, _blockquote, blocks) => h.blockquote.class("my-[0.6em] py-0.5 px-3 border-l-3 border-bl text-tx-2 first:mt-0 last:mb-0").children(blocks),
+      Blockquote: (h, _blockquote, blocks) => h.blockquote.class("my-[0.6em] py-0.5 px-3 border-l-2 border-ui-3 text-tx-2 first:mt-0 last:mb-0").children(blocks),
       ThematicBreak: (h) => h.hr.class("border-t border-ui my-[0.9em] first:mt-0 last:mb-0"),
       Table: (h, _table, headerRow, bodyRows) =>
         h.table.class("my-[0.6em] text-sm w-full first:mt-0 last:mb-0").children(h.thead.children(headerRow), h.tbody.children(bodyRows)),
@@ -57,7 +57,7 @@ export function renderMarkdown<Msg>(h: Html.H<Msg>, text: string) {
         ((isHeader ? h.th : h.td) as typeof h.th)
           .class("border border-ui-2 py-1.5 px-2.5", isHeader && "bg-ui font-semibold", cellAlignClasses[alignment])
           .children(content),
-      InlineCode: (h, { value }) => h.code.class("font-mono text-[0.9em] bg-bg border border-ui rounded-sm py-px px-1.25").children(value),
+      InlineCode: (h, { value }) => h.code.class("font-mono text-[0.88em] bg-ui rounded-md py-0.5 px-1.25").children(value),
       Link: (h, { title, url }, content) =>
         Markdown.isAllowedUrl(url)
           ? h.a
@@ -72,10 +72,10 @@ export function renderMarkdown<Msg>(h: Html.H<Msg>, text: string) {
           : h.span.children(content),
       CodeBlock: (h, block) => {
         const lang = Option.getOrUndefined(block.language)
-        return h.div.class("my-[0.6em] border border-ui rounded-md overflow-hidden bg-bg first:mt-0 last:mb-0").children(
+        return h.div.class("my-[0.6em] border border-ui rounded-xl overflow-hidden bg-bg first:mt-0 last:mb-0").children(
           lang !== undefined &&
             lang !== "" &&
-            h.div.attr("data-testid", "md-code-header").class("py-1 px-2.5 font-mono text-2xs text-tx-2 bg-ui border-b border-ui-2").children(lang),
+            h.div.attr("data-testid", "md-code-header").class("py-1.5 px-2.5 font-mono text-2xs text-tx-2 bg-bg-2 border-b border-ui").children(lang),
           h.pre.class(codeBlockClass("embedded")).children(h.code.children(block.value)),
         )
       },

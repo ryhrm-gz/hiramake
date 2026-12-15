@@ -269,7 +269,7 @@ export const TerminalPanelNoDeps = Html.component({
           .style({ height: `${h.props.height}px` })
           .children(
             ResizeHandle(h),
-            h.header.class("shrink-0 flex items-center justify-between gap-2 py-1 px-2 bg-bg border-b border-ui").children(
+            h.header.class("shrink-0 flex items-center justify-between gap-2 pb-1 px-2").children(
               h.div.class("flex-1 min-w-0 flex items-center gap-1").children(
                 tabs.list(h.div.attr("aria-label", "ターミナル一覧").class("min-w-0 flex items-center gap-0.5 overflow-x-auto")).children(
                   terminals.map((term) => {
@@ -277,10 +277,10 @@ export const TerminalPanelNoDeps = Html.component({
                     const label = tabLabels.get(term.terminalId) ?? term.title
                     return h.div
                       .key(term.terminalId)
-                      .class("shrink-0 flex items-center gap-0.5 rounded-md border", isActive ? "bg-bg-2 border-ui" : "border-transparent")
+                      .class("shrink-0 h-7 flex items-center pr-0.5 rounded-lg", isActive ? "bg-ui" : "hover:bg-bg-2")
                       .children(
                         tabs.tab({
-                          element: h.button.class("flex items-center gap-1.5 py-1 pl-2 pr-0.5 font-mono text-xs cursor-pointer focus-visible:outline-2 focus-visible:outline-bl", isActive ? "text-tx" : "text-tx-2 hover:text-tx"),
+                          element: h.button.class("flex items-center gap-1.5 h-full pl-2.5 pr-0.5 rounded-lg text-xs cursor-pointer focus-visible:outline-2 focus-visible:outline-bl", isActive ? "text-tx" : "text-tx-2 hover:text-tx"),
                           value: term.terminalId,
                         }).children(TerminalTabLabel(h, state, term, label)),
                         KillTerminalButton(h, state, term, label),

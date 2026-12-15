@@ -85,9 +85,9 @@ export const DiffPane = (h: H, options: {
 /** The file's path, scope and line stats, and Copy path. */
 const DiffPaneHeader = (h: H, entry: DiffFileEntry) => {
   const displayPath = entryDisplayPath(entry)
-  return h.div.class("shrink-0 flex items-center justify-between gap-3 py-2 px-3.5 border-b border-ui bg-bg-2").children(
+  return h.div.class("shrink-0 flex items-center justify-between gap-3 h-10 px-3.5 border-b border-ui").children(
     h.div.class("min-w-0 flex items-center gap-2").children(
-      h.span.attr("title", displayPath).class("font-mono text-xs font-semibold truncate").children(displayPath),
+      h.span.attr("title", displayPath).class("font-mono text-xs truncate").children(displayPath),
       h.span.class(badgeClass()).children(entry.scope),
     ),
     h.div.class("shrink-0 flex items-center gap-2").children(

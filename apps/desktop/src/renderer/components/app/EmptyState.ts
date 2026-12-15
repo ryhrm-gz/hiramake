@@ -12,8 +12,8 @@ export const EmptyState = <M>(
     .attr("role", options.alert === true ? "alert" : undefined)
     .class("flex-1 flex flex-col items-center justify-center p-8 text-center text-tx-2")
     .children(
-      h.h2.class("mb-2 text-xl font-bold text-tx").children(options.heading),
-      h.p.class("max-w-105").children(options.description),
+      h.h2.class("mb-1.5 text-lg font-semibold text-tx").children(options.heading),
+      h.p.class("max-w-105 text-sm").children(options.description),
     )
 
 /** The fallback a child panel shows when it fails to render: `PanelError(h, "terminal")`. */

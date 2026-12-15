@@ -168,9 +168,12 @@ const ToolApprovalCard = (h: H, state: ApprovalCardState, parsed: ParsedToolInpu
   const { approval } = state
   const options = approval.options ?? []
   const optionsWithDescriptions = options.filter((opt) => opt.description !== undefined && opt.description !== "")
-  return h.div.class("border border-ye-ui bg-bg-2 rounded-lg p-3 flex flex-col gap-2").children(
+  return h.div.class("border border-ui-2 bg-bg-2 rounded-2xl p-3.5 flex flex-col gap-2.5").children(
     h.header.class("flex flex-wrap items-baseline justify-between gap-2").children(
-      h.span.class("font-semibold text-ye-tx").children(`承認が必要です: ${approval.toolName}`),
+      h.span.class("inline-flex items-center gap-2 text-sm font-medium").children(
+        h.span.attr("aria-hidden", "true").class("size-1.75 rounded-full bg-ye"),
+        `承認が必要です: ${approval.toolName}`,
+      ),
       approval.reason !== null &&
         h.span.class("text-xs text-tx-2").children(approval.reason),
     ),
@@ -199,9 +202,9 @@ const ApprovalOptionButtons = (h: H, state: ApprovalCardState) => {
   return (approval.options ?? []).map((opt) => {
     const decision: Decision = opt.kind === "reject_once" || opt.kind === "reject_always" ? "deny" : "allow"
     const tone = opt.kind === "allow_once"
-      ? "allow"
+      ? "primary"
       : opt.kind === "allow_always"
-      ? "allowAlways"
+      ? "secondary"
       : "danger"
     const button = Button(h, {
       props: { disabled },
@@ -233,7 +236,7 @@ const AllowDenyButtons = (h: H, state: ApprovalCardState) => {
       onPress: ApprovalCardMessage.ClickedApproval({ decision: "allow" }),
     })
       .key("allow")
-      .class(buttonClass("allow"))
+      .class(buttonClass("primary"))
       .children(resolving ? "送信中…" : "許可"),
     Button(h, {
       props: { disabled },

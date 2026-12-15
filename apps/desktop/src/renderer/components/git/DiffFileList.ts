@@ -101,8 +101,8 @@ export const DiffFileList = Html.component({
     const grouped = buildDiffEntriesFromFiles(h.props.files)
     const staged = filterEntries(grouped.staged, model.filter)
     const unstaged = filterEntries(grouped.unstaged, model.filter)
-    return h.aside.attr("aria-label", "変更されたファイル").class("w-70 shrink-0 flex flex-col border-r border-ui bg-bg overflow-hidden").children(
-      h.div.class("p-2 border-b border-ui").children(
+    return h.aside.attr("aria-label", "変更されたファイル").class("w-70 shrink-0 flex flex-col border-r border-ui overflow-hidden").children(
+      h.div.class("p-2 pb-1").children(
         Input(h, {
           props: { value: model.filter },
           onUpdate: ({ value }) => DiffFileListMessage.UpdatedFilter({ filter: value }),
@@ -138,7 +138,7 @@ const DiffFileGroup = (
   selectedScope: GitDiffScope | null,
 ) =>
   h.div.key(key).class("flex flex-col gap-0.5").children(
-    h.div.class("my-0.5 mx-1.5 text-2xs font-bold uppercase tracking-wider text-tx-3").children(heading),
+    h.div.class("my-1 mx-2 text-xs text-tx-2").children(heading),
     entries.map((entry) => DiffFileItem(h, entry, selectedFile, selectedScope)),
   )
 
@@ -165,7 +165,7 @@ const DiffFileItem = (
     side: "right",
     trigger: Button(h, { onPress: DiffFileListMessage.ClickedFile({ file: entry.file, scope: entry.scope }) })
       .attr("aria-current", isSelected ? "true" : undefined)
-      .class("w-full text-left flex items-center gap-2 py-1.5 px-2 rounded-md border text-tx text-xs cursor-pointer hover:bg-bg-2 focus-visible:outline-2 focus-visible:outline-bl", isSelected ? "bg-bg-2 border-bl" : "border-transparent")
+      .class("w-full text-left flex items-center gap-2 py-1.5 px-2 rounded-lg text-tx text-xs cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-bl", isSelected ? "bg-ui" : "hover:bg-bg-2")
       .children(
         h.span.class("shrink-0 inline-flex items-center justify-center rounded-sm font-mono text-2xs font-bold size-4.5", kindClass(entry.kind)).children(changeKindCode(entry.kind)),
         h.span.class("flex-1 min-w-0 flex flex-col").children(

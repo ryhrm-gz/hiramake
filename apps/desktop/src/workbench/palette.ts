@@ -108,6 +108,7 @@ const hueGroup = (hue: string) => [`${hue[0]!.toUpperCase()}${hue.slice(1)}`, (n
 
 const GROUPS: ReadonlyArray<readonly [title: string, test: (name: string) => boolean]> = [
   ["Background", (n) => /^bg(-2)?$/.test(bare(n))],
+  ["Sidebar", (n) => /^side(-[23])?$/.test(bare(n))],
   ["Interface", (n) => /^ui(-[23])?$/.test(bare(n))],
   ["Text", (n) => /^tx(-[23])?$/.test(bare(n))],
   ["Accents", (n) => /^(re|or|ye|gr|cy|bl|pu|ma)$/.test(bare(n))],
@@ -131,7 +132,7 @@ export const groupTokens = (tokens: ReadonlyArray<Token>): ReadonlyArray<TokenGr
 }
 
 /** The fills that text sits on directly. */
-export const isGround = (token: Token): boolean => /^(bg|bg-2|ui)$/.test(bare(token.name))
+export const isGround = (token: Token): boolean => /^(bg|bg-2|ui|side|side-3)$/.test(bare(token.name))
 
 /** Colors used for text or icons: the rows of the contrast table. */
 export const isInk = (token: Token): boolean => /^(tx|tx-2|tx-3|re|or|ye|gr|cy|bl|pu|ma)$/.test(bare(token.name))
@@ -141,7 +142,7 @@ export const isInk = (token: Token): boolean => /^(tx|tx-2|tx-3|re|or|ye|gr|cy|b
  * lines), by token name. A pair naming a token that is gone is skipped.
  */
 export const PAIRS: ReadonlyArray<{ readonly label: string; readonly fg: string; readonly bg: string }> = [
-  { label: "primary button", fg: "--color-bg", bg: "--color-bl" },
+  { label: "primary button", fg: "--color-bg", bg: "--color-tx" },
   { label: "button", fg: "--color-tx", bg: "--color-ui" },
   { label: "badge", fg: "--color-tx-2", bg: "--color-ui" },
   { label: "running badge", fg: "--color-bl-tx", bg: "--color-bl-bg-2" },
