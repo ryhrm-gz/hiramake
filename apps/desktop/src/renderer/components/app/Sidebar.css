@@ -1,0 +1,158 @@
+@layer components.parts {
+  /* Part colors: tune here, not in the rules below. Each points at a token in tokens.css. */
+  :root {
+    --app-sidebar-bg: var(--color-bg-sidebar);
+    --app-sidebar-border: var(--color-border);
+    --app-conn-connected-text: var(--color-success);
+    --app-conn-connected-bg: var(--color-success-bg);
+    --app-conn-connected-border: var(--color-success-border);
+    --app-conn-connecting-text: var(--color-warning);
+    --app-conn-connecting-bg: var(--color-warning-bg);
+    --app-conn-connecting-border: var(--color-warning-border);
+    --app-conn-offline-text: var(--color-danger);
+    --app-conn-offline-bg: var(--color-danger-bg);
+    --app-conn-offline-border: var(--color-danger-border);
+    --app-projects-bar-border: var(--color-border);
+    --app-projects-title-text: var(--color-text-secondary);
+    --app-sidebar-alert-bg: var(--color-danger-bg-soft);
+    --app-sidebar-alert-border: var(--color-danger-border-strong);
+    --app-sidebar-alert-text: var(--color-danger-text);
+    --app-sidebar-footer-border: var(--color-border);
+    --app-footer-btn-text: var(--color-text-secondary);
+    --app-footer-btn-hover-bg: var(--color-bg-surface);
+    --app-footer-btn-active-bg: var(--color-bg-surface);
+    --app-footer-btn-active-border: var(--color-border-focus);
+    --app-footer-btn-active-text: var(--color-text-primary);
+  }
+
+  .app-sidebar {
+    width: 290px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--app-sidebar-bg);
+    border-right: 1px solid var(--app-sidebar-border);
+    overflow: hidden;
+  }
+
+  .app-sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: max(16px, var(--app-titlebar-inset-start));
+    padding-right: 16px;
+  }
+
+  .app-brand {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  .app-conn-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding-block: 2px;
+    padding-inline: 8px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+  }
+
+  .app-conn-connected {
+    color: var(--app-conn-connected-text);
+    background-color: var(--app-conn-connected-bg);
+    border-color: var(--app-conn-connected-border);
+  }
+
+  .app-conn-connecting {
+    color: var(--app-conn-connecting-text);
+    background-color: var(--app-conn-connecting-bg);
+    border-color: var(--app-conn-connecting-border);
+  }
+
+  .app-conn-offline {
+    color: var(--app-conn-offline-text);
+    background-color: var(--app-conn-offline-bg);
+    border-color: var(--app-conn-offline-border);
+  }
+
+  .app-projects-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-block: 10px;
+    padding-inline: 14px;
+    border-bottom: 1px solid var(--app-projects-bar-border);
+  }
+
+  .app-projects-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--app-projects-title-text);
+  }
+
+  .app-add-project-btn {
+    padding-block: 4px;
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+
+  .app-sidebar-alert {
+    margin-top: 8px;
+    margin-inline: 8px;
+    padding-block: 6px;
+    padding-inline: 10px;
+    border-radius: 6px;
+    background-color: var(--app-sidebar-alert-bg);
+    border: 1px solid var(--app-sidebar-alert-border);
+    color: var(--app-sidebar-alert-text);
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .app-btn-close {
+    background-color: transparent;
+    border: none;
+    color: inherit;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    padding-block: 0;
+    padding-inline: 4px;
+  }
+
+  .app-sidebar-footer {
+    padding-block: 8px;
+    padding-inline: 8px;
+    border-top: 1px solid var(--app-sidebar-footer-border);
+  }
+
+  .app-footer-btn {
+    width: 100%;
+    text-align: left;
+    background-color: transparent;
+    color: var(--app-footer-btn-text);
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding-block: 6px;
+    padding-inline: 8px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+
+  .app-footer-btn:hover {
+    background-color: var(--app-footer-btn-hover-bg);
+  }
+
+  .app-footer-btn-active {
+    background-color: var(--app-footer-btn-active-bg);
+    border-color: var(--app-footer-btn-active-border);
+    color: var(--app-footer-btn-active-text);
+  }
+}

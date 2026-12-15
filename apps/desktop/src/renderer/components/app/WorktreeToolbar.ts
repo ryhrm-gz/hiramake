@@ -14,6 +14,7 @@ import {
 } from "../../state/WorkspaceState"
 import { AppMessage, type AppModel } from "./lib/AppModel"
 import { approvalsLabel, badgeToneClass } from "./lib/labels"
+import "./WorktreeToolbar.css"
 
 type H = Html.H<AppMessage>
 

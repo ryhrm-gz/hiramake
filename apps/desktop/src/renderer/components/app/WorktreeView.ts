@@ -15,6 +15,7 @@ import { PanelError } from "./EmptyState"
 import { approvalsLabel, worktreeTitle } from "./lib/labels"
 import { type Tab, tabKey, type WorktreeTabs } from "./lib/tabs"
 import { WorktreeToolbar } from "./WorktreeToolbar"
+import "./WorktreeView.css"
 
 type H = Html.H<AppMessage>
 

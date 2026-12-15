@@ -12,6 +12,7 @@ import {
 } from "../../state/WorkspaceState"
 import { selectMenu } from "../kit/SelectMenu"
 import { ThreadPanelMessage } from "./lib/ThreadPanelModel"
+import "./Composer.css"
 
 type H = Html.H<ThreadPanelMessage>
 

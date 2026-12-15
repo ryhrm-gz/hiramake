@@ -6,6 +6,7 @@ import { type DiffHunk, type DiffLine, type DiffLineKind, type ParsedDiff, parse
 import { type CommandError, failureMessage } from "../../services/Commands"
 import { type DiffFileEntry, entryDisplayPath } from "./lib/diffEntries"
 import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel"
+import "./DiffView.css"
 
 type H = Html.H<GitDiffPanelMessage>
 

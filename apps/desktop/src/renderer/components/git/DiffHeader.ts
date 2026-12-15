@@ -2,6 +2,7 @@ import type { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
 import type { GitStatus } from "@ade/protocol"
 import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel"
+import "./DiffHeader.css"
 
 type H = Html.H<GitDiffPanelMessage>
 

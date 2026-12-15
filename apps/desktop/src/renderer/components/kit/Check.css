@@ -1,4 +1,4 @@
-@layer components {
+@layer components.kit {
   :root {
     --checkbox-bg: var(--color-bg-input);
     --checkbox-border: var(--color-border);

@@ -1,4 +1,4 @@
-@layer components {
+@layer components.base {
   /* Part colors: tune here, not in the rules below. Each points at a token in tokens.css. */
   :root {
     --settings-header-border: var(--color-border);

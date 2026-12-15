@@ -1,4 +1,4 @@
-@layer components {
+@layer components.kit {
   :root {
     --tip-popup-bg: var(--color-bg-elevated);
     --tip-popup-text: var(--color-text-primary);

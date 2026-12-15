@@ -4,6 +4,7 @@ import type { GitFileChangeKind } from "@ade/protocol"
 import { withTip } from "../kit/Tip"
 import { type DiffFileEntry, entryDisplayPath, filterEntries, type GroupedDiffEntries } from "./lib/diffEntries"
 import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel"
+import "./DiffFileList.css"
 
 type H = Html.H<GitDiffPanelMessage>
 

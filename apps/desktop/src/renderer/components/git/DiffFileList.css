@@ -1,0 +1,175 @@
+@layer components.parts {
+  /* Part colors: tune here, not in the rules below. Each points at a token in tokens.css. */
+  :root {
+    --diff-file-sidebar-border: var(--color-border);
+    --diff-file-sidebar-bg: var(--color-bg-sidebar);
+    --diff-filter-box-border: var(--color-border);
+    --diff-group-heading-text: var(--color-text-muted);
+    --diff-file-item-text: var(--color-text-primary);
+    --diff-file-item-hover-bg: var(--color-bg-surface);
+    --diff-file-item-focus-outline: var(--color-border-focus);
+    --diff-file-item-active-bg: var(--color-bg-surface);
+    --diff-file-item-active-border: var(--color-border-focus);
+    --diff-kind-modified-bg: var(--color-warning-bg);
+    --diff-kind-modified-text: var(--color-warning-text);
+    --diff-kind-added-bg: var(--color-success-bg-soft);
+    --diff-kind-added-text: var(--color-success-text);
+    --diff-kind-deleted-bg: var(--color-danger-bg-soft);
+    --diff-kind-deleted-text: var(--color-danger-text);
+    --diff-kind-renamed-bg: var(--color-running-bg);
+    --diff-kind-renamed-text: var(--color-running-text);
+    --diff-kind-untracked-bg: var(--color-bg-elevated);
+    --diff-kind-untracked-text: var(--color-text-secondary);
+    --diff-kind-conflicted-bg: var(--color-danger-bg-strong);
+    --diff-kind-conflicted-text: var(--color-danger-text);
+    --diff-file-dir-text: var(--color-text-muted);
+    --diff-empty-filter-text: var(--color-text-muted);
+  }
+
+  .diff-file-sidebar {
+    width: 280px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--diff-file-sidebar-border);
+    background-color: var(--diff-file-sidebar-bg);
+    overflow: hidden;
+  }
+
+  .diff-filter-box {
+    padding: 8px;
+    border-bottom: 1px solid var(--diff-filter-box-border);
+  }
+
+  .diff-filter-input {
+    padding-block: 5px;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+
+  .diff-file-list-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .diff-group-section {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .diff-group-heading {
+    margin-block: 2px;
+    margin-inline: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--diff-group-heading-text);
+  }
+
+  .diff-file-item {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-block: 6px;
+    padding-inline: 8px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background-color: transparent;
+    color: var(--diff-file-item-text);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .diff-file-item:hover {
+    background-color: var(--diff-file-item-hover-bg);
+  }
+
+  .diff-file-item:focus-visible {
+    outline: 2px solid var(--diff-file-item-focus-outline);
+  }
+
+  .diff-file-item-active {
+    background-color: var(--diff-file-item-active-bg);
+    border-color: var(--diff-file-item-active-border);
+  }
+
+  .diff-kind-badge {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .diff-kind-modified {
+    background-color: var(--diff-kind-modified-bg);
+    color: var(--diff-kind-modified-text);
+  }
+
+  .diff-kind-added {
+    background-color: var(--diff-kind-added-bg);
+    color: var(--diff-kind-added-text);
+  }
+
+  .diff-kind-deleted {
+    background-color: var(--diff-kind-deleted-bg);
+    color: var(--diff-kind-deleted-text);
+  }
+
+  .diff-kind-renamed {
+    background-color: var(--diff-kind-renamed-bg);
+    color: var(--diff-kind-renamed-text);
+  }
+
+  .diff-kind-untracked {
+    background-color: var(--diff-kind-untracked-bg);
+    color: var(--diff-kind-untracked-text);
+  }
+
+  .diff-kind-conflicted {
+    background-color: var(--diff-kind-conflicted-bg);
+    color: var(--diff-kind-conflicted-text);
+  }
+
+  .diff-file-label-col {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .diff-file-name {
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .diff-file-dir {
+    font-size: 10px;
+    color: var(--diff-file-dir-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .diff-empty-filter {
+    margin: 8px;
+    font-size: 12px;
+    color: var(--diff-empty-filter-text);
+  }
+}

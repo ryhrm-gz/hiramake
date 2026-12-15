@@ -14,6 +14,7 @@ import {
 } from "../../state/WorkspaceState"
 import { renderMarkdown } from "./MarkdownView"
 import { renderToolInput } from "./ToolCallView"
+import "./Timeline.css"
 
 const badgeToneClass = (status: "running" | "completed" | "idle" | "error") => `badge-${status}`
 

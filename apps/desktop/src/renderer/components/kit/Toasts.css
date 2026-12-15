@@ -1,4 +1,4 @@
-@layer components {
+@layer components.kit {
   :root {
     --toast-bg: var(--color-bg-elevated);
     --toast-border: var(--color-border);

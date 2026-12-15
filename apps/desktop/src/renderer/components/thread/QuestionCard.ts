@@ -6,6 +6,7 @@ import { checkbox } from "../kit/Check"
 import { type ApprovalCardState, DenyReasonInput } from "./ApprovalCard"
 import { buildQuestionAnswers, emptyQuestionDraft, OTHER_OPTION, type QuestionAnswerDraft } from "./lib/questionDrafts"
 import { ThreadPanelMessage } from "./lib/ThreadPanelModel"
+import "./QuestionCard.css"
 
 type H = Html.H<ThreadPanelMessage>
 

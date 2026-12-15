@@ -4,6 +4,7 @@ import { Button } from "effect/ui/kit"
 import { AppMessage, type AppModel } from "./lib/AppModel"
 import { ProjectTree } from "./ProjectTree"
 import { isConnected, type WorkspaceResult } from "./lib/selection"
+import "./Sidebar.css"
 
 type H = Html.H<AppMessage>
 

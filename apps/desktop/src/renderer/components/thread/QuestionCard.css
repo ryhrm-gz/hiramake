@@ -1,0 +1,131 @@
+@layer components.parts {
+  /* Part colors: tune here, not in the rules below. Each points at a token in tokens.css. */
+  :root {
+    --thread-question-approval-card-border: var(--color-border-focus);
+    --thread-question-approval-title-text: var(--color-running-text);
+    --thread-question-fieldset-border: var(--color-border);
+    --thread-question-fieldset-bg: var(--color-bg-input);
+    --thread-question-legend-text: var(--color-text-primary);
+    --thread-question-pill-bg: var(--color-bg-elevated);
+    --thread-question-pill-border: var(--color-border);
+    --thread-question-pill-text: var(--color-text-secondary);
+    --thread-question-option-card-border: var(--color-border);
+    --thread-question-option-card-bg: var(--color-bg-surface);
+    --thread-question-option-label-text: var(--color-text-primary);
+    --thread-question-option-desc-text: var(--color-text-secondary);
+    --thread-question-other-row-border: var(--color-border);
+    --thread-question-other-row-bg: var(--color-bg-surface);
+    --thread-question-option-card-selected-border: var(--color-border-focus);
+    --thread-question-option-card-selected-bg: var(--color-running-bg);
+  }
+
+  .thread-question-approval-card {
+    border-color: var(--thread-question-approval-card-border);
+  }
+
+  .thread-question-approval-title {
+    font-weight: 600;
+    color: var(--thread-question-approval-title-text);
+  }
+
+  .thread-question-fieldset {
+    border: 1px solid var(--thread-question-fieldset-border);
+    border-radius: 6px;
+    padding-block: 8px;
+    padding-inline: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background-color: var(--thread-question-fieldset-bg);
+  }
+
+  .thread-question-legend {
+    padding-inline: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--thread-question-legend-text);
+  }
+
+  .thread-question-pill {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    padding-block: 1px;
+    padding-inline: 6px;
+    border-radius: 4px;
+    background-color: var(--thread-question-pill-bg);
+    border: 1px solid var(--thread-question-pill-border);
+    color: var(--thread-question-pill-text);
+  }
+
+  .thread-question-option-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-block: 6px;
+    padding-inline: 8px;
+    border-radius: 6px;
+    border: 1px solid var(--thread-question-option-card-border);
+    background-color: var(--thread-question-option-card-bg);
+  }
+
+  .thread-question-option-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--thread-question-option-label-text);
+  }
+
+  /* The radio group, or the checkboxes, of one question's options. */
+  .thread-question-options {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .thread-question-option-details {
+    padding-left: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .thread-question-option-desc {
+    font-size: 12px;
+    color: var(--thread-question-option-desc-text);
+    overflow-wrap: anywhere;
+  }
+
+  .thread-question-option-preview {
+    max-height: 160px;
+  }
+
+  .thread-question-other-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-block: 6px;
+    padding-inline: 8px;
+    border-radius: 6px;
+    border: 1px solid var(--thread-question-other-row-border);
+    background-color: var(--thread-question-other-row-bg);
+  }
+
+  .thread-question-option-card-selected {
+    border-color: var(--thread-question-option-card-selected-border);
+    background-color: var(--thread-question-option-card-selected-bg);
+  }
+
+  .thread-question-other-input {
+    flex: 1;
+    min-width: 180px;
+  }
+}
