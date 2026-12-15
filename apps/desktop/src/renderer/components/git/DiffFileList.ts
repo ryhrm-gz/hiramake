@@ -101,7 +101,7 @@ export const DiffFileList = Html.component({
     const grouped = buildDiffEntriesFromFiles(h.props.files)
     const staged = filterEntries(grouped.staged, model.filter)
     const unstaged = filterEntries(grouped.unstaged, model.filter)
-    return h.aside.attr("aria-label", "Changed files").class("w-70 shrink-0 flex flex-col border-r border-ui bg-bg overflow-hidden").children(
+    return h.aside.attr("aria-label", "変更されたファイル").class("w-70 shrink-0 flex flex-col border-r border-ui bg-bg overflow-hidden").children(
       h.div.class("p-2 border-b border-ui").children(
         Input(h, {
           props: { value: model.filter },
@@ -109,20 +109,20 @@ export const DiffFileList = Html.component({
         })
           .attrs({
             type: "search",
-            "aria-label": "Filter changed files",
-            placeholder: "Filter files…",
+            "aria-label": "変更ファイルを絞り込み",
+            placeholder: "ファイルを絞り込み…",
             spellcheck: "false",
           })
           .class(inputClass("sm")),
       ),
       h.div.class("flex-1 min-h-0 overflow-y-auto p-1.5 flex flex-col gap-2.5").children(
         staged.length === 0 && unstaged.length === 0
-          ? h.p.class("m-2 text-xs text-tx-2").children("No matching files")
+          ? h.p.class("m-2 text-xs text-tx-2").children("一致するファイルがありません")
           : [
             staged.length > 0 &&
             DiffFileGroup(h, "staged-group", `Staged (${staged.length})`, staged, h.props.selectedFile, h.props.selectedScope),
             unstaged.length > 0 &&
-            DiffFileGroup(h, "unstaged-group", `Changes (${unstaged.length})`, unstaged, h.props.selectedFile, h.props.selectedScope),
+            DiffFileGroup(h, "unstaged-group", `変更 (${unstaged.length})`, unstaged, h.props.selectedFile, h.props.selectedScope),
           ],
       ),
     )

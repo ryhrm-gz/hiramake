@@ -44,7 +44,7 @@ export const iconButtonClass = (
 
 /** A quiet button with a text label. */
 export const quietButtonClass = (active = false): string =>
-  `${quietButton(active)} h-6 gap-1.25 px-2 text-xs font-medium`
+  `${quietButton(active)} h-6 gap-1.25 px-2 text-xs font-medium whitespace-nowrap`
 
 const BADGE_TONES = {
   neutral: "bg-ui text-tx-2",
@@ -59,7 +59,7 @@ export type BadgeTone = keyof typeof BADGE_TONES
 
 /** A pill with a status word in it. */
 export const badgeClass = (tone: BadgeTone = "neutral"): string =>
-  `rounded-full px-1.75 py-0.5 text-2xs font-semibold lowercase ${BADGE_TONES[tone]}`
+  `rounded-full px-1.75 py-0.5 text-2xs font-semibold lowercase whitespace-nowrap ${BADGE_TONES[tone]}`
 
 /** A pill with a provider's logo and name, which keeps its capitals. */
 export const providerBadgeClass = "shrink-0 rounded-full bg-ui px-1.75 py-0.5 text-2xs font-medium text-tx-2"

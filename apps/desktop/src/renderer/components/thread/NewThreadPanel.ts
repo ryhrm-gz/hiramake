@@ -167,7 +167,7 @@ const NewThreadHeader = (h: H, props: { readonly title: string; readonly cwd: st
       h.div.class("flex items-center gap-1.5 text-xs text-tx-2 truncate").children(
         h.span(props.cwd),
         h.span("·"),
-        h.span("New thread"),
+        h.span("新しいスレッド"),
       ),
     ),
   )
@@ -175,10 +175,10 @@ const NewThreadHeader = (h: H, props: { readonly title: string; readonly cwd: st
 /** `div`: what this panel does. */
 const NewThreadHero = (h: H, cwd: string) =>
   h.div.class("flex-1 min-h-0 flex flex-col items-center justify-center p-8 text-center text-tx-2").children(
-    h.h3.class("mb-2 text-xl font-bold text-tx").children("Start a new thread"),
+    h.h3.class("mb-2 text-xl font-bold text-tx").children("新しいスレッドを開始"),
     h.p.class("mb-2 font-mono text-xs text-tx-2 wrap-anywhere max-w-130").children(cwd),
     h.p.class("max-w-105 text-sm text-tx-2").children(
-      "Choose a provider and send a prompt below to create and start this thread.",
+      "Provider を選んでメッセージを送ると、新しいスレッドが開始されます。",
     ),
   )
 
@@ -188,7 +188,7 @@ const NewThreadAlert = (h: H, error: string) =>
     h.span(error),
     Button(h, { onPress: NewThreadPanelMessage.DismissedError() })
       .class("text-lg leading-none cursor-pointer px-1")
-      .attr("aria-label", "Dismiss error")
+      .attr("aria-label", "エラーを閉じる")
       .children("×"),
   )
 
@@ -232,9 +232,9 @@ const NewThreadComposer = (h: H, state: NewThreadComposerState) => {
     }),
     h.textarea
       .attrs({
-        "aria-label": "Message",
+        "aria-label": "メッセージ",
         rows: "3",
-        placeholder: "Describe what you want to work on… (Enter to send, Shift+Enter for newline)",
+        placeholder: "作業内容を入力… (Enter で送信、Shift+Enter で改行)",
       })
       .class(promptInputClass)
       .value(model.draft)
@@ -249,7 +249,7 @@ const NewThreadComposer = (h: H, state: NewThreadComposerState) => {
     h.div.class("flex justify-end gap-2").children(
       Button(h, { props: { type: "submit", disabled: !canSend } })
         .class(buttonClass("primary"))
-        .children(starting ? "Starting…" : "Send"),
+        .children(starting ? "開始中…" : "送信"),
     ),
   )
 }
@@ -307,7 +307,7 @@ export const NewThreadConfigRow = Html.component({
         labelClass: "text-xs text-tx-2",
         value: selectedModel,
         options: visibleModels.length === 0
-          ? [{ value: "", label: modelsLoading ? "Loading models…" : "Default" }]
+          ? [{ value: "", label: modelsLoading ? "読み込み中…" : "デフォルト" }]
           : visibleModels.map((opt) => ({ value: opt.id, label: opt.name })),
         disabled: starting || (modelsLoading && visibleModels.length === 0),
         onPick: (value) => NewThreadConfigRowMessage.ChangedModel({ value }),
@@ -321,7 +321,7 @@ export const NewThreadConfigRow = Html.component({
           value: effortSelect.value,
           options: [
             ...(agentSettings.defaultEffort === null && catalog?.defaultEffort == null
-              ? [{ value: "", label: "Default" }]
+              ? [{ value: "", label: "デフォルト" }]
               : []),
             ...effortSelect.options.map((level) => ({ value: level, label: effortLabel(level) })),
           ],

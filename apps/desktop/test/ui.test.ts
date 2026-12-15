@@ -288,7 +288,7 @@ test("App shows initial connecting state before workspace loads", () => {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.keepPending("workspace")
       .keepPending("providerModels")
-      .expect(HtmlLocator.role("heading", { name: "Connecting to server" })).toExist()
+      .expect(HtmlLocator.role("heading", { name: "サーバーに接続中" })).toExist()
     expect(childProps(s, SidebarNoDeps)).toMatchObject({
       connected: false,
       addingProject: false,
@@ -360,20 +360,20 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
       connected: false,
       projects: [],
     })
-    s.expect(HtmlLocator.role("button", { name: "Add project" })).toBeDisabled()
+    s.expect(HtmlLocator.role("button", { name: "プロジェクトを追加" })).toBeDisabled()
 
-    const adeToggle = HtmlLocator.role("button", { name: /^ade/ })
+    const adeToggle = HtmlLocator.role("button", { name: /^ade(?:$|承認)/ })
     const worktreeRow = HtmlLocator.role("button", { name: /^k3j9x2/ })
 
     s.props(baseProps)
-      .expect(HtmlLocator.role("button", { name: "Add project" })).toBeDisabled(false)
+      .expect(HtmlLocator.role("button", { name: "プロジェクトを追加" })).toBeDisabled(false)
       .expect(adeToggle).toHaveAttribute("aria-expanded", "true")
       .expect(worktreeRow).toHaveAttribute("aria-current", "true")
       .expect(HtmlLocator.role("button", { name: /^develop/ })).toExist()
-      .expect(HtmlLocator.role("button", { name: /^Delete worktree main/ })).toBeAbsent()
-      .expect(Locator.text("1 approval")).toExist()
-      .expect(Locator.text("running")).toExist()
-      .click(HtmlLocator.role("button", { name: "Add project" }))
+      .expect(HtmlLocator.role("button", { name: /^Worktree main を削除/ })).toBeAbsent()
+      .expect(Locator.text("承認待ち 1")).toExist()
+      .expect(Locator.text("実行中")).toExist()
+      .click(HtmlLocator.role("button", { name: "プロジェクトを追加" }))
       .emitted(SidebarEvents.ClickedAddProject())
       .childEmit(Collapsible, "/Users/me/ade", toggleOpen(false))
       .emitted(SidebarEvents.ToggledProject({ cwd: "/Users/me/ade", open: false }))
@@ -385,21 +385,21 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
         { ...baseProps.projects[0]!, collapsed: true, creating: true },
         baseProps.projects[1]!,
       ],
-      error: "Not a git repository — run `git init` first (/Users/me/plain)",
+      error: "Git リポジトリではありません — 先に `git init` を実行してください (/Users/me/plain)",
       showSettings: true,
       activePath: null,
     })
       .expect(adeToggle).toHaveAttribute("aria-expanded", "false")
       .expect(worktreeRow).toBeAbsent()
-      .expect(Locator.text("1 approval")).toExist()
-      .expect(HtmlLocator.role("button", { name: "New worktree in ade" })).toBeDisabled()
-      .expect(HtmlLocator.role("alert")).toHaveText(/Not a git repository/)
-      .click(HtmlLocator.role("button", { name: "Dismiss sidebar error" }))
+      .expect(Locator.text("承認待ち 1")).toExist()
+      .expect(HtmlLocator.role("button", { name: "ade に新しい Worktree を作成" })).toBeDisabled()
+      .expect(HtmlLocator.role("alert")).toHaveText(/Git リポジトリではありません/)
+      .click(HtmlLocator.role("button", { name: "サイドバーのエラーを閉じる" }))
       .emitted(SidebarEvents.DismissedError())
-      .expect(HtmlLocator.role("button", { name: /Settings/ })).toHaveAttribute("aria-current", "page")
-      .click(HtmlLocator.role("button", { name: /Settings/ }))
+      .expect(HtmlLocator.role("button", { name: /設定/ })).toHaveAttribute("aria-current", "page")
+      .click(HtmlLocator.role("button", { name: /設定/ }))
       .emitted(SidebarEvents.ClickedSettings())
-      .click(HtmlLocator.role("button", { name: "Remove project ade" }))
+      .click(HtmlLocator.role("button", { name: "プロジェクト ade を削除" }))
       .emitted(SidebarEvents.ClickedRemoveProject({ cwd: "/Users/me/ade" }))
 
     // Deleting worktree disables delete button and displays deleting badge
@@ -416,19 +416,19 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
         baseProps.projects[1]!,
       ],
     })
-      .expect(HtmlLocator.role("button", { name: "Delete worktree k3j9x2" })).toBeDisabled()
-      .expect(Locator.text("deleting…")).toExist()
+      .expect(HtmlLocator.role("button", { name: "Worktree k3j9x2 を削除" })).toBeDisabled()
+      .expect(Locator.text("削除中…")).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
 test("App shows empty state when connected with no projects, and adds a project via folder picker", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
-    const selectFolderBtn = HtmlLocator.role("button", { name: "Select folder…" })
+    const selectFolderBtn = HtmlLocator.role("button", { name: "フォルダを選択…" })
 
     s.loaded("workspace", emptyWorkspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .expect(HtmlLocator.role("heading", { name: "No projects yet" })).toExist()
+      .expect(HtmlLocator.role("heading", { name: "プロジェクトがまだありません" })).toExist()
       .expect(selectFolderBtn).toBeDisabled(false)
       .click(selectFolderBtn)
       .expectExact(PickDirectory)
@@ -441,7 +441,7 @@ test("App shows empty state when connected with no projects, and adds a project 
     expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/project" })
 
     s.resolve(AddProject, { cwd: "/Users/me/project", seq: 1 })
-      .expect(HtmlLocator.role("heading", { name: "Loading…" })).toExist()
+      .expect(HtmlLocator.role("heading", { name: "読み込み中…" })).toExist()
 
     const updatedWorkspace = makeWorkspace({
       lastSeq: 1,
@@ -456,7 +456,7 @@ test("App shows empty state when connected with no projects, and adds a project 
     })
     expect(childProps(s, WorktreeViewNoDeps, "worktree:/Users/me/project")).toMatchObject({
       activeKey: "auto:/Users/me/project",
-      tabs: [{ key: "auto:/Users/me/project", title: "New thread" }],
+      tabs: [{ key: "auto:/Users/me/project", title: "新しいスレッド" }],
     })
   }).pipe(Effect.scoped, Effect.runSync)
 })
@@ -468,8 +468,8 @@ test("App shows a git error when the picked folder is not a repository", () => {
       .loaded("providerModels", { providers: sampleProviderCatalog })
       .childEmit(SidebarNoDeps, SidebarEvents.ClickedAddProject())
       .resolve(PickDirectory, "/Users/me/plain")
-      .fail(AddProject, new CommandError({ message: "Not a git repository — run `git init` first (/Users/me/plain)" }))
-    expect(childProps(s, SidebarNoDeps).error).toMatch(/Not a git repository/)
+      .fail(AddProject, new CommandError({ message: "Git リポジトリではありません — 先に `git init` を実行してください (/Users/me/plain)" }))
+    expect(childProps(s, SidebarNoDeps).error).toMatch(/Git リポジトリではありません/)
     s.childEmit(SidebarNoDeps, SidebarEvents.DismissedError())
     expect(childProps(s, SidebarNoDeps).error).toBeNull()
   }).pipe(Effect.scoped, Effect.runSync)
@@ -538,7 +538,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
     expect(childProps(s, SidebarNoDeps).projects[0]?.creating).toBe(true)
 
     s.resolve(CreateWorktree, { path: "/Users/me/ryhrm-gz-ade/ade/new1", branch: "new1", seq: 6 })
-      .expect(HtmlLocator.role("heading", { name: "Loading…" })).toExist()
+      .expect(HtmlLocator.role("heading", { name: "読み込み中…" })).toExist()
       .loaded(
         "workspace",
         makeWorkspace({
@@ -577,7 +577,7 @@ test("App shows a worktree creation failure in the sidebar", () => {
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
       .childEmit(SidebarNoDeps, SidebarEvents.ClickedCreateWorktree({ projectCwd: "/Users/me/ade" }))
-      .fail(CreateWorktree, new CommandError({ message: "Could not create worktree: fatal: invalid reference: HEAD" }))
+      .fail(CreateWorktree, new CommandError({ message: "Worktree を作成できませんでした: fatal: invalid reference: HEAD" }))
     expect(childProps(s, SidebarNoDeps).error).toMatch(/invalid reference/)
     expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/ade")
   }).pipe(Effect.scoped, Effect.runSync)
@@ -606,9 +606,9 @@ test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and 
     const s = yield* HtmlScene.make(WorktreeViewNoDeps, props, {
       slots: (h) => ({ content: h.div.attr("data-testid", "slot-panel").children("Active panel") }),
     })
-    const historyBtn = HtmlLocator.role("button", { name: "Thread history" })
-    const toggleTermBtn = HtmlLocator.role("button", { name: "Toggle terminal" })
-    const externalTermBtn = HtmlLocator.role("button", { name: "Open in terminal" })
+    const historyBtn = HtmlLocator.role("button", { name: "スレッド履歴" })
+    const toggleTermBtn = HtmlLocator.role("button", { name: "ターミナルを切り替え" })
+    const externalTermBtn = HtmlLocator.role("button", { name: "外部ターミナルで開く" })
     const menuItems = HtmlLocator.role("menuitem")
 
     s.expect(HtmlLocator.role("img", { name: "Claude" })).toExist()
@@ -617,13 +617,13 @@ test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and 
       .expect(HtmlLocator.role("tab", { name: /Latest task/ })).toHaveAttribute("aria-selected", "false")
       .expect(Locator.testId("slot-panel")).toHaveText("Active panel")
       .expect(toggleTermBtn).toHaveAttribute("aria-expanded", "false")
-      .expect(externalTermBtn).toHaveText("Terminal ↗")
+      .expect(externalTermBtn).toHaveText("ターミナル ↗")
       .expect(menuItems).toBeAbsent()
       .childEmit(Menu, "history:/Users/me/ade", openMenu)
       .emitted(WorktreeViewEvents.RequestedHistoryMenu({ open: true }))
       .props({ ...props, historyOpen: true })
       .expect(historyBtn).toHaveAttribute("aria-expanded", "true")
-      .expect(HtmlLocator.role("menuitem", { name: /Kept task/ })).toHaveText(/deleted worktree old/)
+      .expect(HtmlLocator.role("menuitem", { name: /Kept task/ })).toHaveText(/削除済み Worktree old/)
 
     expect(s.all(menuItems).map((item) => Locator.textOf(item))).toEqual([
       expect.stringContaining("Latest task"),
@@ -632,19 +632,19 @@ test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and 
 
     s.childEmit(Menu, "history:/Users/me/ade", pickItem("t-kept"))
       .emitted(WorktreeViewEvents.OpenedHistoryThread({ threadId: "t-kept" }))
-      .click(HtmlLocator.role("button", { name: "New tab" }))
+      .click(HtmlLocator.role("button", { name: "新しいタブ" }))
       .emitted(WorktreeViewEvents.ClickedNewTab())
-      .click(HtmlLocator.role("button", { name: "Close tab Earlier task" }))
+      .click(HtmlLocator.role("button", { name: "タブ「Earlier task」を閉じる" }))
       .emitted(WorktreeViewEvents.ClosedTab({ key: "t-old" }))
-      .click(HtmlLocator.role("button", { name: "Git changes" }))
+      .click(HtmlLocator.role("button", { name: "Git の変更" }))
       .emitted(WorktreeViewEvents.ClickedOpenDiff())
       .click(toggleTermBtn)
       .emitted(WorktreeViewEvents.ToggledTerminal())
-      .click(HtmlLocator.role("button", { name: "Open in editor" }))
+      .click(HtmlLocator.role("button", { name: "エディタで開く" }))
       .emitted(WorktreeViewEvents.ClickedOpenInEditor({ path: "/Users/me/ade" }))
       .click(externalTermBtn)
       .emitted(WorktreeViewEvents.ClickedOpenInTerminal({ path: "/Users/me/ade" }))
-      .click(HtmlLocator.role("button", { name: "Copy worktree path" }))
+      .click(HtmlLocator.role("button", { name: "Worktree のパスをコピー" }))
       .emitted(WorktreeViewEvents.ClickedCopyWorktreePath({ path: "/Users/me/ade" }))
       .props({ ...props, terminalOpen: true, diffActive: true })
       .expect(toggleTermBtn).toHaveAttribute("aria-expanded", "true")
@@ -716,13 +716,13 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
       .expectBound({ panels: ["t-old", "t-recent"], newThreads: ["new-1"] })
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
       activeKey: "new-1",
-      tabs: [{ key: "t-old" }, { key: "t-recent" }, { key: "new-1", title: "New thread" }],
+      tabs: [{ key: "t-old" }, { key: "t-recent" }, { key: "new-1", title: "新しいスレッド" }],
     })
 
     s.childEmit(NewThreadPanel, "new-1", NewThreadPanelEvents.Started({ threadId: "t-new" }))
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
       activeKey: "t-new",
-      tabs: [{ key: "t-old" }, { key: "t-recent" }, { key: "t-new", title: "Starting…" }],
+      tabs: [{ key: "t-old" }, { key: "t-recent" }, { key: "t-new", title: "開始中…" }],
     })
 
     // Closing the active tab moves to its neighbour
@@ -736,7 +736,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     s.childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: "/Users/me/ade" }))
     expect(childProps(s, WorktreeViewNoDeps, rootView)).toMatchObject({
       activeKey: "auto:/Users/me/ade",
-      tabs: [{ key: "auto:/Users/me/ade", title: "New thread" }],
+      tabs: [{ key: "auto:/Users/me/ade", title: "新しいスレッド" }],
       historyItems: [{ threadId: "t-root", title: "Root work" }],
     })
     s.childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: "/Users/me/wt/feat" }))
@@ -747,7 +747,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
       .childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClosedTab({ key: "t-recent" }))
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
       activeKey: "new-2",
-      tabs: [{ key: "new-2", title: "New thread" }],
+      tabs: [{ key: "new-2", title: "新しいスレッド" }],
     })
   }).pipe(Effect.scoped, Effect.runSync)
 })
@@ -786,9 +786,9 @@ test("SettingsPanel saves a worktree folder, resets to the default, and follows 
   })
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(SettingsPanelNoDeps, { settings: settings(), connected: true })
-    const input = HtmlLocator.label("Worktree folder")
-    const save = HtmlLocator.role("button", { name: "Save" })
-    const useDefault = HtmlLocator.role("button", { name: "Use default" })
+    const input = HtmlLocator.label("Worktree フォルダ")
+    const save = HtmlLocator.role("button", { name: "保存" })
+    const useDefault = HtmlLocator.role("button", { name: "デフォルトに戻す" })
 
     s.expect(input).toHaveValue("")
       .expect(input).toHaveAttribute("placeholder", "~/ryhrm-gz-ade")
@@ -798,14 +798,14 @@ test("SettingsPanel saves a worktree folder, resets to the default, and follows 
       .click(save)
       .expectExact(UpdateSettings)
     expect(s.pending[0]?.command.args).toEqual({ worktreeRoot: "relative" })
-    s.fail(UpdateSettings, new CommandError({ message: "Worktree folder must be an absolute path: relative" }))
-      .expect(HtmlLocator.role("alert")).toHaveText(/absolute path/)
+    s.fail(UpdateSettings, new CommandError({ message: "Worktree フォルダは絶対パスで指定してください: relative" }))
+      .expect(HtmlLocator.role("alert")).toHaveText(/絶対パス/)
       .type(input, "~/code/worktrees")
       .click(save)
       .expectExact(UpdateSettings)
     expect(s.pending[0]?.command.args).toEqual({ worktreeRoot: "~/code/worktrees" })
     s.resolve(UpdateSettings, { settings: settings({ worktreeRoot: "/Users/me/code/worktrees" }), seq: 3 })
-      .expect(HtmlLocator.role("status")).toHaveText("Saved")
+      .expect(HtmlLocator.role("status")).toHaveText("保存しました")
       .props({ settings: settings({ worktreeRoot: "/Users/me/code/worktrees" }), connected: true })
       .expect(input).toHaveValue("/Users/me/code/worktrees")
       .click(useDefault)
@@ -823,7 +823,7 @@ test("SettingsPanel toggles whether deleting a worktree deletes its threads", ()
       settings: { ...defaultSettings, worktreeRoot: "/Volumes/wt" },
       connected: true,
     })
-    const checkbox = HtmlLocator.role("checkbox", { name: "Also delete the worktree's threads" })
+    const checkbox = HtmlLocator.role("checkbox", { name: "Worktree のスレッドも削除する" })
 
     s.expect(checkbox).toBeChecked()
       .childEmit(Checkbox, "delete-threads", toggled(false))
@@ -839,7 +839,7 @@ test("SettingsPanel toggles whether deleting a worktree deletes its threads", ()
         connected: true,
       })
       .expect(checkbox).toBeChecked(false)
-      .expect(HtmlLocator.label("Worktree folder")).toHaveValue("/Volumes/wt")
+      .expect(HtmlLocator.label("Worktree フォルダ")).toHaveValue("/Volumes/wt")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -918,7 +918,7 @@ test("App shows a worktree deletion failure and keeps the worktree", () => {
       deleteBranch: true,
     })
     s.resolve(ConfirmRemoveWorktree, true)
-      .fail(RemoveWorktree, new CommandError({ message: "Could not remove worktree: fatal: not a working tree" }))
+      .fail(RemoveWorktree, new CommandError({ message: "Worktree を削除できませんでした: fatal: not a working tree" }))
     expect(childProps(s, SidebarNoDeps).error).toMatch(/not a working tree/)
     expect(childProps(s, SidebarNoDeps).projects[0]?.worktrees.find((w) => w.path === "/Users/me/wt/feat")?.deleting).toBe(false)
   }).pipe(Effect.scoped, Effect.runSync)
@@ -945,7 +945,7 @@ test("App reports a branch that could not be deleted after removing its worktree
         seq: 3,
       })
     expect(childProps(s, SidebarNoDeps).error).toMatch(
-      /Worktree deleted, but its branch could not be deleted: .*cannot delete branch 'feat'/,
+      /Worktree は削除されましたが、ブランチを削除できませんでした: .*cannot delete branch 'feat'/,
     )
   }).pipe(Effect.scoped, Effect.runSync)
 })
@@ -956,7 +956,7 @@ test("SettingsPanel toggles whether deleting a worktree deletes its local branch
       settings: defaultSettings,
       connected: true,
     })
-    const checkbox = HtmlLocator.role("checkbox", { name: "Also delete the worktree's local branch" })
+    const checkbox = HtmlLocator.role("checkbox", { name: "Worktree のローカルブランチも削除する" })
     s.expect(checkbox).toBeChecked()
       .childEmit(Checkbox, "delete-branch", toggled(false))
       .expectExact(UpdateSettings)
@@ -970,7 +970,7 @@ test("SettingsPanel toggles whether deleting a worktree deletes its local branch
         connected: true,
       })
       .expect(checkbox).toBeChecked(false)
-      .expect(HtmlLocator.role("checkbox", { name: "Also delete the worktree's threads" })).toBeChecked()
+      .expect(HtmlLocator.role("checkbox", { name: "Worktree のスレッドも削除する" })).toBeChecked()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -1098,20 +1098,20 @@ test("AgentsSection renders per-agent selects, visible model checkboxes, loading
 
     const claudeRegion = HtmlLocator.role("region", { name: "Claude" })
     const agyRegion = HtmlLocator.role("region", { name: "Antigravity" })
-    const agyPermSelect = HtmlLocator.role("combobox", { name: "Permission mode" }).pipe(Locator.inside(agyRegion))
-    const claudeDefaultModel = HtmlLocator.role("combobox", { name: "Default model" }).pipe(Locator.inside(claudeRegion))
-    const claudeDefaultEffort = HtmlLocator.role("combobox", { name: "Default effort" }).pipe(
+    const agyPermSelect = HtmlLocator.role("combobox", { name: "権限モード" }).pipe(Locator.inside(agyRegion))
+    const claudeDefaultModel = HtmlLocator.role("combobox", { name: "デフォルト Model" }).pipe(Locator.inside(claudeRegion))
+    const claudeDefaultEffort = HtmlLocator.role("combobox", { name: "デフォルト Effort" }).pipe(
       Locator.inside(claudeRegion),
     )
 
     // Antigravity omits dontAsk permission mode and max effort
-    expect(selectValues(s, "antigravity:permission", "Permission mode"))
+    expect(selectValues(s, "antigravity:permission", "権限モード"))
       .toEqual(["default", "acceptEdits", "auto", "plan", "bypassPermissions"])
-    expect(selectValues(s, "claude:permission", "Permission mode"))
+    expect(selectValues(s, "claude:permission", "権限モード"))
       .toEqual(["default", "acceptEdits", "auto", "plan", "dontAsk", "bypassPermissions"])
-    expect(selectValues(s, "antigravity:default-effort", "Default effort"))
+    expect(selectValues(s, "antigravity:default-effort", "デフォルト Effort"))
       .toEqual(["", "low", "medium", "high", "xhigh"])
-    expect(selectValues(s, "claude:default-effort", "Default effort"))
+    expect(selectValues(s, "claude:default-effort", "デフォルト Effort"))
       .toEqual(["", "low", "medium", "high", "xhigh", "max"])
 
     s.childEmit(SelectMenu, "antigravity:permission", pick("auto"))
@@ -1128,7 +1128,7 @@ test("AgentsSection renders per-agent selects, visible model checkboxes, loading
         providerCatalog: sampleProviderCatalog,
         modelsLoading: false,
       })
-      .expect(agyPermSelect).toHaveText(showing("auto — Model classifier"))
+      .expect(agyPermSelect).toHaveText(showing("auto — モデルが自動判定"))
       .expect(claudeDefaultModel).toHaveText(showing("Opus 5.5"))
       .expect(claudeDefaultEffort).toHaveText(showing("High"))
 
@@ -1148,10 +1148,10 @@ test("AgentsSection renders per-agent selects, visible model checkboxes, loading
         modelsLoading: false,
       })
       .expect(opusCheckbox).toBeChecked(false)
-      .expect(Locator.text("No models selected — the prompt input will fall back to the agent default.")).toExist()
-      .click(nth(HtmlLocator.role("button", { name: "Select all" }), 0))
+      .expect(Locator.text("モデルが選択されていません — 入力欄ではエージェントのデフォルトが使用されます。")).toExist()
+      .click(nth(HtmlLocator.role("button", { name: "すべて選択" }), 0))
       .emitted(AgentsSectionEvents.ClickedSelectAllAgentModels({ provider: "claude" }))
-      .click(HtmlLocator.role("button", { name: "Refresh models" }))
+      .click(HtmlLocator.role("button", { name: "モデル一覧を更新" }))
       .emitted(AgentsSectionEvents.ClickedRefreshModels())
 
     s.props({
@@ -1163,8 +1163,8 @@ test("AgentsSection renders per-agent selects, visible model checkboxes, loading
       modelsError: "Failed to fetch models",
     })
       .expect(HtmlLocator.role("alert")).toHaveText("Failed to fetch models")
-      .expect(HtmlLocator.role("button", { name: "Refresh models" })).toBeDisabled()
-      .expect(nth(Locator.text("Loading available models…"), 0)).toExist()
+      .expect(HtmlLocator.role("button", { name: "モデル一覧を更新" })).toBeDisabled()
+      .expect(nth(Locator.text("利用可能なモデルを読み込み中…"), 0)).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -1263,7 +1263,7 @@ test("NewThreadConfigRow renders provider, model, effort selects and loading/def
     const effortSelect = HtmlLocator.role("combobox", { name: "Effort" })
 
     // Permission mode select is removed from NewThreadPanel
-    s.expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeAbsent()
+    s.expect(HtmlLocator.role("combobox", { name: "権限モード" })).toBeAbsent()
     expect(selectValues(s, "model", "Model")).toEqual(["opus", "sonnet", "haiku"])
     s.expect(modelSelect).toHaveText(showing("Opus 5.5"))
       .expect(effortSelect).toHaveText(showing("Extra High"))
@@ -1321,7 +1321,7 @@ test("NewThreadConfigRow renders provider, model, effort selects and loading/def
       modelsLoading: true,
     })
       .expect(modelSelect).toBeDisabled()
-      .expect(modelSelect).toHaveText(showing("Loading models…"))
+      .expect(modelSelect).toHaveText(showing("読み込み中…"))
       .props({
         provider: "claude",
         model: "",
@@ -1331,7 +1331,7 @@ test("NewThreadConfigRow renders provider, model, effort selects and loading/def
         modelsLoading: false,
       })
       .expect(modelSelect).toBeDisabled(false)
-      .expect(modelSelect).toHaveText(showing("Default"))
+      .expect(modelSelect).toHaveText(showing("デフォルト"))
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -1357,8 +1357,8 @@ test("NewThreadPanel switches provider, updates model and effort selects from se
       },
       providerCatalog: sampleProviderCatalog,
     })
-    const messageBox = HtmlLocator.role("textbox", { name: "Message" })
-    const sendBtn = HtmlLocator.role("button", { name: "Send" })
+    const messageBox = HtmlLocator.role("textbox", { name: "メッセージ" })
+    const sendBtn = HtmlLocator.role("button", { name: "送信" })
 
     s.expect(sendBtn).toBeDisabled()
       .childEmit(NewThreadConfigRow, NewThreadConfigRowEvents.ChangedProvider({ provider: "antigravity" }))
@@ -1409,8 +1409,8 @@ test("NewThreadPanel ignores Shift+Enter and preserves draft on StartThread fail
       title: "workspace · main",
       connected: true,
     })
-    const messageBox = HtmlLocator.role("textbox", { name: "Message" })
-    const sendBtn = HtmlLocator.role("button", { name: "Send" })
+    const messageBox = HtmlLocator.role("textbox", { name: "メッセージ" })
+    const sendBtn = HtmlLocator.role("button", { name: "送信" })
 
     s.type(messageBox, "First line")
       .keydown(messageBox, "Enter", { shift: true })
@@ -1421,7 +1421,7 @@ test("NewThreadPanel ignores Shift+Enter and preserves draft on StartThread fail
       .fail(StartThread, new CommandError({ message: "Provider down" }))
       .expect(HtmlLocator.role("alert")).toHaveText(/Provider down/)
       .expect(messageBox).toHaveValue("First line")
-      .click(HtmlLocator.role("button", { name: "Dismiss error" }))
+      .click(HtmlLocator.role("button", { name: "エラーを閉じる" }))
       .expect(HtmlLocator.role("alert")).toBeAbsent()
   }).pipe(Effect.scoped, Effect.runSync)
 })
@@ -1436,8 +1436,8 @@ test("ThreadComposer sends on Enter, ignores Shift+Enter, emits Failed/ClearedEr
       effort: "high",
       connected: true,
     })
-    const messageBox = HtmlLocator.role("textbox", { name: "Message" })
-    const sendBtn = HtmlLocator.role("button", { name: "Send" })
+    const messageBox = HtmlLocator.role("textbox", { name: "メッセージ" })
+    const sendBtn = HtmlLocator.role("button", { name: "送信" })
 
     s.expect(sendBtn).toBeDisabled()
       .type(messageBox, "Inspect src/index.ts")
@@ -1517,7 +1517,7 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
 
     s.childEmit(ApprovalCardNoDeps, "req-1", ApprovalCardEvents.Failed({ message: "Approval failed" }))
       .expect(HtmlLocator.role("alert")).toHaveText(/Approval failed/)
-      .click(HtmlLocator.role("button", { name: "Dismiss error" }))
+      .click(HtmlLocator.role("button", { name: "エラーを閉じる" }))
       .expect(HtmlLocator.role("alert")).toBeAbsent()
   }).pipe(Effect.scoped, Effect.runSync)
 })
@@ -1532,7 +1532,7 @@ test("ThreadComposer supports interrupt with no session controls", () => {
       effort: "high",
       connected: true,
     })
-    s.click(HtmlLocator.role("button", { name: "Interrupt" }))
+    s.click(HtmlLocator.role("button", { name: "中断" }))
       .expectExact(InterruptThread)
       .emitted(ThreadComposerEvents.ClearedError())
     expect(s.pending[0]?.command.args).toEqual({ threadId: "t1" })
@@ -1565,9 +1565,9 @@ test("ApprovalCard supports allow/deny with reason and emits Failed/ClearedError
       approval: bashApproval,
       connected: true,
     })
-    const denyInput = HtmlLocator.label("Deny reason for Bash")
+    const denyInput = HtmlLocator.label("Bash の拒否理由")
     denyScene.type(denyInput, "Too risky")
-      .click(HtmlLocator.role("button", { name: "Deny" }))
+      .click(HtmlLocator.role("button", { name: "拒否" }))
       .expectExact(RespondToApproval)
       .emitted(ApprovalCardEvents.ClearedError())
     expect(denyScene.pending[0]?.command.args).toEqual({
@@ -1584,7 +1584,7 @@ test("ApprovalCard supports allow/deny with reason and emits Failed/ClearedError
       approval: writeApproval,
       connected: true,
     })
-    allowScene.click(HtmlLocator.role("button", { name: "Allow" }))
+    allowScene.click(HtmlLocator.role("button", { name: "許可" }))
       .expectExact(RespondToApproval)
       .emitted(ApprovalCardEvents.ClearedError())
     expect(allowScene.pending[0]?.command.args).toEqual({
@@ -1606,7 +1606,7 @@ test("ThreadTimeline shows empty state and scrolls to bottom when items or pendi
       cwd: "/repo",
       pendingApprovalsCount: 0,
     })
-    s.expect(Locator.text("Send a message below to start working")).toExist()
+    s.expect(Locator.text("下の入力欄からメッセージを送って作業を開始してください。")).toExist()
       .expectNone()
 
     const first = userMessage("First prompt")
@@ -1680,7 +1680,7 @@ test("TimelineItemView renders Markdown, thinking cards, and subagent badges", (
       provider: "claude",
       cwd: "/repo",
     })
-    thinkingScene.expect(Locator.text("Thinking")).toExist()
+    thinkingScene.expect(Locator.text("思考プロセス")).toExist()
       .expect(Locator.text("Inspecting workspace first")).toExist()
 
     const assistantScene = yield* HtmlScene.make(TimelineItemView, {
@@ -1728,7 +1728,7 @@ test("ThreadComposer switches model via composer select without Permission mode"
     })
     const modelSelect = HtmlLocator.role("combobox", { name: "Model" })
 
-    s.expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeAbsent()
+    s.expect(HtmlLocator.role("combobox", { name: "権限モード" })).toBeAbsent()
       .expect(modelSelect).toExist()
     expect(selectedValue(s, "model", "Model")).toBe("opus")
     expect(selectValues(s, "model", "Model")).toEqual(["default", "opus", "sonnet", "haiku"])
@@ -1841,8 +1841,8 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
 
   await Effect.gen(function*() {
     const play = yield* HtmlPlay.make(AppTest, {})
-    const messageBox = HtmlLocator.role("textbox", { name: "Message" })
-    const history = HtmlLocator.role("button", { name: "Thread history" })
+    const messageBox = HtmlLocator.role("textbox", { name: "メッセージ" })
+    const history = HtmlLocator.role("button", { name: "スレッド履歴" })
 
     // repo-two has the most recent thread, so its folder opens first, on a new-thread composer
     yield* play.expect(HtmlLocator.role("heading", { name: "repo-two · trunk" })).toExist()
@@ -1919,16 +1919,16 @@ test("App submits NewThreadPanel through AdeClient POST /threads with initialMes
   await Effect.gen(function*() {
     const play = yield* HtmlPlay.make(AppTest, {})
     const modelSelect = HtmlLocator.role("combobox", { name: "Model" })
-    const messageBox = HtmlLocator.role("textbox", { name: "Message" })
-    const sendBtn = HtmlLocator.role("button", { name: "Send" })
+    const messageBox = HtmlLocator.role("textbox", { name: "メッセージ" })
+    const sendBtn = HtmlLocator.role("button", { name: "送信" })
 
-    yield* play.expect(HtmlLocator.role("heading", { name: "Start a new thread" })).toExist()
+    yield* play.expect(HtmlLocator.role("heading", { name: "新しいスレッドを開始" })).toExist()
     yield* play.click(modelSelect)
     yield* play.click(HtmlLocator.role("option", { name: "Sonnet 5.5" }))
     yield* play.expect(modelSelect).toHaveText(showing("Sonnet 5.5"))
     yield* play.type(messageBox, "Build sidebar")
     yield* play.click(sendBtn)
-    yield* play.expect(HtmlLocator.role("heading", { name: "Starting thread…" })).toExist()
+    yield* play.expect(HtmlLocator.role("heading", { name: "スレッドを開始中…" })).toExist()
 
     expect(requests).toEqual([
       {
@@ -1976,7 +1976,7 @@ test("ThreadComposer, TimelineItemView, and ThreadPanel render Antigravity role 
       providerCatalog: antigravityCatalog,
     })
     const modelSelect = HtmlLocator.role("combobox", { name: "Model" })
-    const messageBox = HtmlLocator.role("textbox", { name: "Message" })
+    const messageBox = HtmlLocator.role("textbox", { name: "メッセージ" })
 
     composerScene.expect(modelSelect).toExist()
     expect(selectValues(composerScene, "model", "Model")).toEqual([
@@ -1987,10 +1987,10 @@ test("ThreadComposer, TimelineItemView, and ThreadPanel render Antigravity role 
     ])
     expect(selectValues(composerScene, "effort", "Effort")).toEqual(["low", "medium", "high", "xhigh"])
     expect(selectedValue(composerScene, "effort", "Effort")).toBe("high")
-    composerScene.expect(HtmlLocator.role("combobox", { name: "Permission mode" })).toBeAbsent()
+    composerScene.expect(HtmlLocator.role("combobox", { name: "権限モード" })).toBeAbsent()
       .expect(messageBox).toHaveAttribute(
         "placeholder",
-        "Ask Antigravity to inspect, edit, or run commands… (Enter to send, Shift+Enter for newline)",
+        "Antigravity に調査・編集・コマンド実行を依頼… (Enter で送信、Shift+Enter で改行)",
       )
 
     const panelScene = yield* HtmlScene.make(ThreadPanelNoDeps, {
@@ -2050,7 +2050,7 @@ test("ThreadPanel for a thread kept from a deleted worktree is read-only", () =>
       connected: true,
       archived: true,
     })
-    s.expect(HtmlLocator.role("note")).toHaveText(/worktree was deleted/)
+    s.expect(HtmlLocator.role("note")).toHaveText(/Worktree は削除されています/)
     expect(hasChild(s, ThreadComposerNoDeps, "composer")).toBe(false)
     expect(childProps(s, ThreadTimeline)?.items).toEqual(archivedThread.items)
   }).pipe(Effect.scoped, Effect.runSync)
@@ -2155,17 +2155,17 @@ test("DiffFileList renders Staged/Changes groups, aria-current, emits SelectedFi
       selectedScope: "staged",
     })
     s.expect(Locator.text("Staged")).toExist()
-      .expect(Locator.text("Changes")).toExist()
+      .expect(Locator.text("変更")).toExist()
       .expect(HtmlLocator.role("button", { name: /staged\.ts/ })).toHaveAttribute("aria-current", "true")
       .click(HtmlLocator.role("button", { name: /notes\.md/ }))
       .emitted(DiffFileListEvents.SelectedFile({ file: "docs/notes.md", scope: "untracked" }))
 
-    const filterBox = HtmlLocator.role("searchbox", { name: "Filter changed files" })
+    const filterBox = HtmlLocator.role("searchbox", { name: "変更ファイルを絞り込み" })
     s.type(filterBox, "notes")
       .expect(HtmlLocator.role("button", { name: /notes\.md/ })).toExist()
       .expect(HtmlLocator.role("button", { name: /staged\.ts/ })).toBeAbsent()
       .type(filterBox, "nonexistent")
-      .expect(Locator.text("No matching files")).toExist()
+      .expect(Locator.text("一致するファイルがありません")).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -2191,7 +2191,7 @@ test("DiffBodyView renders parsed diff lines with CSS class, binary state, and z
         patch: "Binary files a/assets/logo.png and b/assets/logo.png differ\n",
         binary: true,
       })
-      .expect(HtmlLocator.role("heading", { name: "Binary file changed" })).toExist()
+      .expect(HtmlLocator.role("heading", { name: "バイナリファイルが変更されています" })).toExist()
       .props({
         patch: [
           "diff --git a/script.sh b/script.sh",
@@ -2313,15 +2313,15 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
 
     // Initial loading, then clean state
     s.keepPending("status")
-      .expect(Locator.text("Loading git status…")).toExist()
+      .expect(Locator.text("Git ステータスを読み込み中…")).toExist()
       .loaded("status", clean)
-      .expect(HtmlLocator.role("heading", { name: "Working tree is clean" })).toExist()
-      .expect(Locator.text("3 commits ahead of main with no uncommitted changes.")).toExist()
+      .expect(HtmlLocator.role("heading", { name: "変更はありません" })).toExist()
+      .expect(Locator.text("main より 3 コミット進んでいます（未コミットの変更はありません）。")).toExist()
 
     // Error state
     s.loadFailed("status", new CommandError({ message: "git failed" }))
       .expect(HtmlLocator.role("alert")).toHaveText(/git failed/)
-      .click(HtmlLocator.role("button", { name: "Retry" }))
+      .click(HtmlLocator.role("button", { name: "再試行" }))
       .expectExact(RefreshWorktreeGit)
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
     s.resolve(RefreshWorktreeGit, Component.noop)
@@ -2329,7 +2329,7 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
     // Dirty state: auto-selects first staged file, binds DiffFileList, and passes patch to DiffBodyView
     s.loaded("status", dirty)
       .keepPending("diff")
-      .expect(Locator.text("Loading diff…")).toExist()
+      .expect(Locator.text("Diff を読み込み中…")).toExist()
       .expectBound({ fileList: { key: "file-list" } })
     expect(childProps(s, DiffFileList, "file-list")).toEqual({
       files: dirty.files,
@@ -2337,7 +2337,7 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
       selectedScope: "staged",
     })
     s.loaded("diff", stagedDiff)
-      .expect(Locator.text("Diff truncated to 256 KB. Open the file in an editor to inspect the full change.")).toExist()
+      .expect(Locator.text("Diff は 256 KB で省略されました。変更全体を確認するにはエディタで開いてください。")).toExist()
     expect(childProps(s, DiffBodyView)).toEqual({ patch: stagedDiff.patch, binary: false })
 
     // Switch to untracked file and test Copy path (success + error)
@@ -2346,15 +2346,15 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
     expect(childProps(s, DiffFileList, "file-list")?.selectedFile).toBe("docs/notes.md")
     s.loaded("diff", notesDiff)
     expect(childProps(s, DiffBodyView)).toEqual({ patch: notesDiff.patch, binary: false })
-    s.click(HtmlLocator.role("button", { name: "Copy file path" }))
+    s.click(HtmlLocator.role("button", { name: "ファイルパスをコピー" }))
       .expectExact(CopyText)
     expect(s.pending[0]?.command.args).toEqual({ text: "docs/notes.md" })
     s.resolve(CopyText, { text: "docs/notes.md" })
       .expectExact(ShowToast)
-    expect(s.pending[0]?.command.args).toEqual({ id: "copied-path", title: "Copied path", description: "docs/notes.md" })
+    expect(s.pending[0]?.command.args).toEqual({ id: "copied-path", title: "パスをコピーしました", description: "docs/notes.md" })
     s.resolve(ShowToast, Component.noop)
 
-    s.click(HtmlLocator.role("button", { name: "Copy file path" }))
+    s.click(HtmlLocator.role("button", { name: "ファイルパスをコピー" }))
       .fail(CopyText, new CommandError({ message: "Clipboard unavailable" }))
       .expect(HtmlLocator.role("alert")).toHaveText("Clipboard unavailable")
 
@@ -2373,10 +2373,10 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
       }),
     )
       .expect(
-        Locator.text("Showing first 3 of 750 changed files. Check .gitignore or open the worktree in an editor."),
+        Locator.text("変更ファイル 750 件のうち先頭 3 件を表示しています。.gitignore を確認するか、Worktree をエディタで開いてください。"),
       )
       .toExist()
-      .expect(Locator.text("750 files")).toExist()
+      .expect(Locator.text("750 ファイル")).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -2434,7 +2434,7 @@ test("App opens, refocuses, and closes the Diff tab and triggers external editor
     expect(s.pending[0]?.command.args).toEqual({ text: wtPath })
     s.resolve(CopyText, { text: wtPath })
       .expectExact(ShowToast)
-    expect(s.pending[0]?.command.args).toEqual({ id: "copied-path", title: "Copied path", description: wtPath })
+    expect(s.pending[0]?.command.args).toEqual({ id: "copied-path", title: "パスをコピーしました", description: wtPath })
     s.resolve(ShowToast, Component.noop)
 
     // Closing Diff tab unbinds GitDiffPanel
@@ -2555,8 +2555,8 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
     yield* play.expect(Locator.testId("git-ahead-behind")).toHaveText("↑2")
     yield* play.expect(Locator.testId("tab-git-changes-badge")).toHaveText("1")
 
-    yield* play.click(HtmlLocator.role("button", { name: /Git changes/ }))
-    yield* play.expect(HtmlLocator.role("tab", { name: /Changes/ })).toHaveAttribute("aria-selected", "true")
+    yield* play.click(HtmlLocator.role("button", { name: /Git の変更/ }))
+    yield* play.expect(HtmlLocator.role("tab", { name: /変更/ })).toHaveAttribute("aria-selected", "true")
     yield* play.expect(Locator.text("const v = 2")).toExist()
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
 })
@@ -2653,9 +2653,9 @@ test("TimelineItemView and ApprovalCard render rich Edit diffs and Bash commands
       .expect(Locator.text("src/config.ts")).toExist()
       .expect(Locator.text("export const debug = true")).toExist()
       .expect(Locator.text("Raw JSON")).toExist()
-      .expect(HtmlLocator.role("button", { name: "Allow" })).toExist()
-      .expect(HtmlLocator.role("button", { name: "Deny" })).toExist()
-      .expect(HtmlLocator.label("Deny reason for Edit")).toExist()
+      .expect(HtmlLocator.role("button", { name: "許可" })).toExist()
+      .expect(HtmlLocator.role("button", { name: "拒否" })).toExist()
+      .expect(HtmlLocator.label("Edit の拒否理由")).toExist()
 
     const bashApprovalScene = yield* HtmlScene.make(ApprovalCardNoDeps, {
       threadId: "t1",
@@ -2668,9 +2668,9 @@ test("TimelineItemView and ApprovalCard render rich Edit diffs and Bash commands
       .expect(Locator.text("rm -rf dist")).toExist()
       .expect(Locator.text("no sandbox")).toExist()
       .expect(Locator.text("Raw JSON")).toExist()
-      .expect(HtmlLocator.role("button", { name: "Allow" })).toExist()
-      .expect(HtmlLocator.role("button", { name: "Deny" })).toExist()
-      .expect(HtmlLocator.label("Deny reason for Bash")).toExist()
+      .expect(HtmlLocator.role("button", { name: "許可" })).toExist()
+      .expect(HtmlLocator.role("button", { name: "拒否" })).toExist()
+      .expect(HtmlLocator.label("Bash の拒否理由")).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -2808,8 +2808,8 @@ test("TimelineItemView renders Antigravity, search, and todo tools richly and fa
 
     const editMulti = yield* HtmlScene.make(TimelineItemView, { item: items[1], provider: "claude", cwd: "/Users/me/ade" })
     editMulti.expect(Locator.testId("tool-edit-diff")).toExist()
-      .expect(Locator.text("Edit 1 of 2")).toExist()
-      .expect(Locator.text("Edit 2 of 2")).toExist()
+      .expect(Locator.text("編集 1 / 2")).toExist()
+      .expect(Locator.text("編集 2 / 2")).toExist()
 
     const writePreview = yield* HtmlScene.make(TimelineItemView, { item: items[2], provider: "claude", cwd: "/Users/me/ade" })
     writePreview.expect(Locator.testId("tool-write-preview")).toExist()
@@ -2848,14 +2848,14 @@ test("ApprovalCard renders choice-based permission option buttons and dispatches
     inputJson: JSON.stringify({ command: "git status" }),
     reason: "Run git command",
     options: [
-      { id: "allow_once", label: "Allow once", kind: "allow_once" },
+      { id: "allow_once", label: "今回のみ許可", kind: "allow_once" },
       {
         id: "allow_always",
-        label: "Allow for session",
+        label: "このセッションで許可",
         kind: "allow_always",
         description: "Bash(git:*)",
       },
-      { id: "deny", label: "Deny", kind: "reject_once" },
+      { id: "deny", label: "拒否", kind: "reject_once" },
     ],
     at: "2026-12-13T10:00:01.000Z",
   } as const
@@ -2865,8 +2865,8 @@ test("ApprovalCard renders choice-based permission option buttons and dispatches
     inputJson: JSON.stringify({ CommandLine: "curl https://example.com" }),
     reason: null,
     options: [
-      { id: "acp-allow", label: "Allow once", kind: "allow_once" },
-      { id: "acp-reject-always", label: "Reject always", kind: "reject_always" },
+      { id: "acp-allow", label: "今回のみ許可", kind: "allow_once" },
+      { id: "acp-reject-always", label: "常に拒否", kind: "reject_always" },
     ],
     at: "2026-12-13T10:00:02.000Z",
   } as const
@@ -2879,9 +2879,9 @@ test("ApprovalCard renders choice-based permission option buttons and dispatches
       connected: true,
     })
 
-    s1.expect(Locator.testId("approval-option-hints")).toHaveText(/Allow for session: Bash\(git:\*\)/)
-      .expect(HtmlLocator.role("button", { name: "Allow once" })).toExist()
-      .click(HtmlLocator.role("button", { name: "Allow for session" }))
+    s1.expect(Locator.testId("approval-option-hints")).toHaveText(/このセッションで許可: Bash\(git:\*\)/)
+      .expect(HtmlLocator.role("button", { name: "今回のみ許可" })).toExist()
+      .click(HtmlLocator.role("button", { name: "このセッションで許可" }))
       .expectExact(RespondToApproval)
       .emitted(ApprovalCardEvents.ClearedError())
     expect(s1.pending[0]?.command.args).toEqual({
@@ -2900,8 +2900,8 @@ test("ApprovalCard renders choice-based permission option buttons and dispatches
       connected: true,
     })
 
-    s2.type(HtmlLocator.label("Deny reason for run_command"), "Block external curl")
-      .click(HtmlLocator.role("button", { name: "Reject always" }))
+    s2.type(HtmlLocator.label("run_command の拒否理由"), "Block external curl")
+      .click(HtmlLocator.role("button", { name: "常に拒否" }))
       .expectExact(RespondToApproval)
       .emitted(ApprovalCardEvents.ClearedError())
     expect(s2.pending[0]?.command.args).toEqual({
@@ -2983,9 +2983,9 @@ test("TimelineItemView and ApprovalCard render AskUserQuestion read-only and int
     })
 
     const card = Locator.testId("approval-question-card")
-    const submitBtn = HtmlLocator.role("button", { name: "Submit answers" })
+    const submitBtn = HtmlLocator.role("button", { name: "回答を送信" })
     s.expect(card).toExist()
-      .expect(Locator.text("Questions (2)")).toExist()
+      .expect(Locator.text("質問 (2)")).toExist()
       .expect(Locator.text("const store = create()")).toExist()
       .expect(submitBtn).toBeDisabled()
 
@@ -3019,9 +3019,9 @@ test("TimelineItemView and ApprovalCard render AskUserQuestion read-only and int
       .expect(submitBtn).toBeDisabled()
 
     // Typing into "Other" auto-selects it and submits the custom text; Decline sends deny with note
-    const customInput = HtmlLocator.label("Other answer for Which state store?")
+    const customInput = HtmlLocator.label("「Which state store?」のその他の回答")
     s.type(customInput, "Custom SQLite")
-      .expect(nth(HtmlLocator.role("radio", { name: "Other" }).pipe(Locator.inside(card)), 0)).toBeChecked()
+      .expect(nth(HtmlLocator.role("radio", { name: "その他" }).pipe(Locator.inside(card)), 0)).toBeChecked()
       .childEmit(Checkbox, feat(0), toggled(true))
       .childEmit(Checkbox, feat(1), toggled(true))
       .childEmit(Checkbox, feat(0), toggled(false))
@@ -3040,8 +3040,8 @@ test("TimelineItemView and ApprovalCard render AskUserQuestion read-only and int
     })
     s.resolve(RespondToApproval, { requestId: "req-q-1" })
 
-    s.type(HtmlLocator.label("Deny reason for AskUserQuestion"), "Skip questions")
-      .click(HtmlLocator.role("button", { name: "Decline" }))
+    s.type(HtmlLocator.label("AskUserQuestion の拒否理由"), "Skip questions")
+      .click(HtmlLocator.role("button", { name: "辞退" }))
       .expectExact(RespondToApproval)
       .emitted(ApprovalCardEvents.ClearedError())
     expect(s.pending[0]?.command.args).toEqual({
@@ -3178,10 +3178,10 @@ test("TerminalPanel auto-spawns when empty, handles mount events, Clear, Resize,
       .loaded("terminals", [t1])
       .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 0 }))
       .mounted(AttachTerminal, { _tag: "Connected" })
-      .expect(Locator.text("running")).toExist()
+      .expect(Locator.text("実行中")).toExist()
 
     // Clear bumps clearNonce without reconnecting
-    s.click(HtmlLocator.role("button", { name: "Clear terminal" }))
+    s.click(HtmlLocator.role("button", { name: "ターミナルをクリア" }))
       .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 1 }))
 
     // Dragging the resize handle emits Resized
@@ -3190,17 +3190,17 @@ test("TerminalPanel auto-spawns when empty, handles mount events, Clear, Resize,
 
     // Disconnecting shows Reconnect button and remounts on click
     s.mounted(AttachTerminal, { _tag: "Disconnected" })
-      .expect(Locator.text("disconnected")).toExist()
-      .click(HtmlLocator.role("button", { name: "Reconnect" }))
+      .expect(Locator.text("切断")).toExist()
+      .click(HtmlLocator.role("button", { name: "再接続" }))
       .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 1 }))
-      .expect(Locator.text("connecting")).toExist()
+      .expect(Locator.text("接続中")).toExist()
 
     // Exited shows exit code + Restart, which closes exited session and creates a new one
     s.mounted(AttachTerminal, { _tag: "Exited", exitCode: 130 })
       .expectExact(RefreshWorktreeTerminals)
       .resolve(RefreshWorktreeTerminals, Component.noop)
-      .expect(Locator.text("exited (130)")).toExist()
-      .click(HtmlLocator.role("button", { name: "Restart" }))
+      .expect(Locator.text("終了 (130)")).toExist()
+      .click(HtmlLocator.role("button", { name: "再起動" }))
       .expectExact(CloseTerminal)
       .resolve(CloseTerminal, { terminalId: "term-1" })
       .expectExact(CreateTerminal)
@@ -3229,13 +3229,13 @@ test("TerminalPanel supports multiple terminals, tab switching, neighbor kill, c
       .loaded("terminals", [t1])
       .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 0 }))
       .mounted(AttachTerminal, { _tag: "Connected" })
-      .expect(Locator.text("running")).toExist()
+      .expect(Locator.text("実行中")).toExist()
 
     // The first terminal shows as the active tab before any is picked
     s.expect(HtmlLocator.role("tab", { name: "zsh" })).toHaveAttribute("aria-selected", "true")
 
     // '+' spawns a second terminal
-    s.click(HtmlLocator.role("button", { name: "New terminal" }))
+    s.click(HtmlLocator.role("button", { name: "新しいターミナル" }))
       .expectExact(CreateTerminal)
       .resolve(CreateTerminal, t2)
       .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-2" }))
@@ -3249,11 +3249,11 @@ test("TerminalPanel supports multiple terminals, tab switching, neighbor kill, c
       .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 0 }))
 
     // Hide closes drawer without calling CloseTerminal
-    s.click(HtmlLocator.role("button", { name: "Hide terminal" }))
+    s.click(HtmlLocator.role("button", { name: "ターミナルを隠す" }))
       .emitted(TerminalPanelEvents.Closed())
 
     // Kill first terminal -> switches to neighbor t2
-    s.click(HtmlLocator.role("button", { name: "Kill terminal zsh" }))
+    s.click(HtmlLocator.role("button", { name: "ターミナル zsh を終了" }))
       .expectExact(CloseTerminal)
       .resolve(CloseTerminal, { terminalId: "term-1" })
       .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-2" }))
@@ -3261,7 +3261,7 @@ test("TerminalPanel supports multiple terminals, tab switching, neighbor kill, c
       .expectMount(AttachTerminal({ terminalId: "term-2", clearNonce: 0 }))
 
     // Kill last terminal -> emits SelectedTerminal(null) + Closed and does NOT re-auto-spawn on empty []
-    s.click(HtmlLocator.role("button", { name: "Kill terminal zsh" }))
+    s.click(HtmlLocator.role("button", { name: "ターミナル zsh を終了" }))
       .expectExact(CloseTerminal)
       .resolve(CloseTerminal, { terminalId: "term-2" })
       .emitted(
@@ -3351,7 +3351,7 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
 
   await Effect.gen(function*() {
     const play = yield* HtmlPlay.make(AppLiveTerm, {})
-    const toggleBtn = HtmlLocator.role("button", { name: "Toggle terminal" })
+    const toggleBtn = HtmlLocator.role("button", { name: "ターミナルを切り替え" })
 
     // Open drawer -> auto-creates term-1
     yield* play.click(toggleBtn)
@@ -3360,14 +3360,14 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
     expect(serverTerminals.map((t) => t.terminalId)).toEqual(["term-1"])
 
     // Add second terminal via '+'
-    yield* play.click(HtmlLocator.role("button", { name: "New terminal" }))
+    yield* play.click(HtmlLocator.role("button", { name: "新しいターミナル" }))
     yield* play.expect(HtmlLocator.role("tab", { name: "zsh 2" })).toHaveAttribute("aria-selected", "true")
     expect(serverTerminals.map((t) => t.terminalId)).toEqual(["term-1", "term-2"])
 
     // Hide drawer -> keeps both shells alive on server
-    yield* play.click(HtmlLocator.role("button", { name: "Hide terminal" }))
+    yield* play.click(HtmlLocator.role("button", { name: "ターミナルを隠す" }))
     yield* play.expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
-    yield* play.expect(HtmlLocator.role("region", { name: "Terminal" })).toBeAbsent()
+    yield* play.expect(HtmlLocator.role("region", { name: "ターミナル" })).toBeAbsent()
     expect(serverTerminals).toHaveLength(2)
 
     // Reopen drawer -> reuses existing terminals and preserves active tab term-2 without POST /terminals
@@ -3377,14 +3377,14 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
     expect(requests.filter((r) => r.method === "POST").length).toBe(postsBeforeReopen)
 
     // Kill zsh 2 -> switches to zsh
-    yield* play.click(HtmlLocator.role("button", { name: "Kill terminal zsh 2" }))
+    yield* play.click(HtmlLocator.role("button", { name: "ターミナル zsh 2 を終了" }))
     yield* play.expect(HtmlLocator.role("tab", { name: "zsh" })).toHaveAttribute("aria-selected", "true")
     expect(serverTerminals.map((t) => t.terminalId)).toEqual(["term-1"])
 
     // Kill last zsh -> closes drawer automatically
-    yield* play.click(HtmlLocator.role("button", { name: "Kill terminal zsh" }))
+    yield* play.click(HtmlLocator.role("button", { name: "ターミナル zsh を終了" }))
     yield* play.expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
-    yield* play.expect(HtmlLocator.role("tablist", { name: "Terminals" })).toBeAbsent()
+    yield* play.expect(HtmlLocator.role("tablist", { name: "ターミナル一覧" })).toBeAbsent()
     expect(serverTerminals).toEqual([])
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
 })

@@ -190,7 +190,7 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
   )
   expect(multiEditParsed._tag).toBe("Edit")
   expect(summarizeToolInput(multiEditParsed, cwd)).toEqual({
-    subtitle: "src/multi.ts (2 edits)",
+    subtitle: "src/multi.ts (2 件の編集)",
     additions: 2,
     deletions: 2,
   })
@@ -217,7 +217,7 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
     allowedDomains: ["registry.npmjs.org"],
   })
   expect(summarizeToolInput(bashParsed, cwd)).toEqual({
-    subtitle: "$ git status (+1 line)",
+    subtitle: "$ git status (+1 行)",
     additions: null,
     deletions: null,
   })
@@ -234,7 +234,7 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
     overwrite: false,
     append: false,
   })
-  expect(summarizeToolInput(writeWithContent, cwd).subtitle).toBe("new.ts (3 lines)")
+  expect(summarizeToolInput(writeWithContent, cwd).subtitle).toBe("new.ts (3 行)")
 
   const writePathOnly = parseToolInput("Write", JSON.stringify({ path: "a.txt" }))
   expect(writePathOnly).toEqual({
@@ -327,7 +327,7 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
       ],
     }),
   )
-  expect(summarizeToolInput(todoParsed, cwd).subtitle).toBe("1/2 done")
+  expect(summarizeToolInput(todoParsed, cwd).subtitle).toBe("1/2 完了")
 })
 
 test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, and fallbacks", () => {
@@ -366,7 +366,7 @@ test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, a
     }),
   )
   expect(editMulti._tag).toBe("Edit")
-  expect(summarizeToolInput(editMulti, cwd)).toEqual({ subtitle: "a.ts (2 edits)", additions: 2, deletions: 2 })
+  expect(summarizeToolInput(editMulti, cwd)).toEqual({ subtitle: "a.ts (2 件の編集)", additions: 2, deletions: 2 })
 
   const replaceContent = parseToolInput(
     "replace_file_content",
@@ -423,7 +423,7 @@ test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, a
       ],
     }),
   )
-  expect(summarizeToolInput(steps, cwd).subtitle).toBe("1/2 done")
+  expect(summarizeToolInput(steps, cwd).subtitle).toBe("1/2 完了")
 
   const patchExplicit = parseToolInput(
     "apply_patch",
@@ -501,7 +501,7 @@ test("parseToolInput and summarizeToolInput handle AskUserQuestion and ask_quest
     answers: { "Which auth approach?": "OAuth2" },
   })
   expect(summarizeToolInput(claudeQuestion)).toEqual({
-    subtitle: "2 questions",
+    subtitle: "2 件の質問",
     additions: null,
     deletions: null,
   })

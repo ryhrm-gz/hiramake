@@ -136,7 +136,7 @@ const SidebarAlert = (h: H, error: string) =>
       h.span(error),
       Button(h, { onPress: SidebarMessage.DismissedError() })
         .class("text-base leading-none cursor-pointer px-1")
-        .attr("aria-label", "Dismiss sidebar error")
+        .attr("aria-label", "サイドバーのエラーを閉じる")
         .children("×"),
     );
 
@@ -150,12 +150,12 @@ const SidebarFooter = (
     Button(h, { onPress: SidebarMessage.ClickedSettings() })
       .attr("aria-current", showSettings ? "page" : undefined)
       .class("w-full text-left border rounded-md py-1.5 px-2 cursor-pointer text-sm hover:bg-bg-2", showSettings ? "bg-bg-2 border-bl text-tx" : "border-transparent text-tx-2")
-      .children("⚙︎ Settings"),
+      .children("⚙︎ 設定"),
     Button(h, {
       props: { disabled: !options.connected || options.adding },
       onPress: SidebarMessage.ClickedAddProject(),
     })
-      .attr("aria-label", "Add project")
+      .attr("aria-label", "プロジェクトを追加")
       .class(buttonClass("secondary"))
-      .children(options.adding ? "Adding…" : Icon(h, folderPlusSvg)),
+      .children(options.adding ? "追加中…" : Icon(h, folderPlusSvg)),
   );

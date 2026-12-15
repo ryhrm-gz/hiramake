@@ -36,7 +36,7 @@ export const DenyReasonInput = (h: H, state: ApprovalCardState, placeholder: str
   })
     .attrs({
       type: "text",
-      "aria-label": `Deny reason for ${state.approval.toolName}`,
+      "aria-label": `${state.approval.toolName} の拒否理由`,
       placeholder,
     })
     .class(inputClass(), "flex-1 min-w-40")
@@ -170,7 +170,7 @@ const ToolApprovalCard = (h: H, state: ApprovalCardState, parsed: ParsedToolInpu
   const optionsWithDescriptions = options.filter((opt) => opt.description !== undefined && opt.description !== "")
   return h.div.class("border border-ye-ui bg-bg-2 rounded-lg p-3 flex flex-col gap-2").children(
     h.header.class("flex flex-wrap items-baseline justify-between gap-2").children(
-      h.span.class("font-semibold text-ye-tx").children(`Approval required: ${approval.toolName}`),
+      h.span.class("font-semibold text-ye-tx").children(`承認が必要です: ${approval.toolName}`),
       approval.reason !== null &&
         h.span.class("text-xs text-tx-2").children(approval.reason),
     ),
@@ -187,7 +187,7 @@ const ToolApprovalCard = (h: H, state: ApprovalCardState, parsed: ParsedToolInpu
         ),
       ),
     h.div.class("flex flex-wrap items-center gap-2").children(
-      DenyReasonInput(h, state, "Optional deny reason…"),
+      DenyReasonInput(h, state, "拒否理由（任意）…"),
       options.length > 0 ? ApprovalOptionButtons(h, state) : AllowDenyButtons(h, state),
     ),
   )
@@ -211,7 +211,7 @@ const ApprovalOptionButtons = (h: H, state: ApprovalCardState) => {
       }),
     })
       .class(buttonClass(tone))
-      .children(resolving ? "Sending…" : opt.label)
+      .children(resolving ? "送信中…" : opt.label)
     return opt.description === undefined || opt.description === ""
       ? button.key(opt.id)
       : withTip(h, {
@@ -234,13 +234,13 @@ const AllowDenyButtons = (h: H, state: ApprovalCardState) => {
     })
       .key("allow")
       .class(buttonClass("allow"))
-      .children(resolving ? "Sending…" : "Allow"),
+      .children(resolving ? "送信中…" : "許可"),
     Button(h, {
       props: { disabled },
       onPress: ApprovalCardMessage.ClickedApproval({ decision: "deny" }),
     })
       .key("deny")
       .class(buttonClass("danger"))
-      .children(resolving ? "Sending…" : "Deny"),
+      .children(resolving ? "送信中…" : "拒否"),
   ]
 }

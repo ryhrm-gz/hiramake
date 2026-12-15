@@ -160,7 +160,7 @@ export const AttachTerminal = Mount.makeStream(
 
         const term = new Terminal({
           cursorBlink: true,
-          fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Hiragino Sans", "BIZ UDGothic", "Yu Gothic UI", "Noto Sans Mono CJK JP", monospace',
           fontSize: 13,
           lineHeight: 1.35,
           scrollback: 5000,

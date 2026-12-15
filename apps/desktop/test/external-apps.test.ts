@@ -47,11 +47,11 @@ test("openInEditor and openInTerminal reject relative and missing paths", async 
 
   const relEditor = await openInEditor("relative/path", deps)
   expect(relEditor.ok).toBe(false)
-  expect(relEditor.error).toContain("absolute path")
+  expect(relEditor.error).toContain("絶対パス")
 
   const missingEditor = await openInEditor("/Users/me/missing", deps)
   expect(missingEditor.ok).toBe(false)
-  expect(missingEditor.error).toContain("does not exist")
+  expect(missingEditor.error).toContain("存在しません")
 
   const relTerm = await openInTerminal("relative/path", deps)
   expect(relTerm.ok).toBe(false)

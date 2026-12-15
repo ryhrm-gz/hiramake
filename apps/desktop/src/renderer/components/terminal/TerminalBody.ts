@@ -29,7 +29,7 @@ export const ResizeHandle = (h: H) =>
   h.div
     .attr("role", "separator")
     .attr("aria-orientation", "horizontal")
-    .attr("aria-label", "Resize terminal")
+    .attr("aria-label", "ターミナルの高さを調整")
     .class("h-1.25 shrink-0 cursor-ns-resize hover:bg-bl")
     .onMount(
       AttachTerminalResize({
@@ -45,7 +45,7 @@ export const TerminalAlert = (h: H, error: string) =>
   h.div.attr("role", "alert").class("shrink-0 py-1.5 px-3 bg-re-bg border-b border-re-ui text-re-tx text-xs flex items-center justify-between gap-2").children(
     h.span(error),
     Button(h, { onPress: TerminalPanelMessage.DismissedError() })
-      .attr("aria-label", "Dismiss terminal error")
+      .attr("aria-label", "ターミナルのエラーを閉じる")
       .class(terminalIconButtonClass)
       .children("×"),
   )
@@ -54,15 +54,15 @@ export const TerminalAlert = (h: H, error: string) =>
 export const TerminalBody = (h: H, state: TerminalDrawerState) => {
   const { terminalsResult, active, model } = state
   if (!state.connected && AsyncResult.isInitial(terminalsResult)) {
-    return h.div.class(centerStateClass).children("Waiting for server connection…")
+    return h.div.class(centerStateClass).children("サーバー接続を待機中…")
   }
   return AsyncResult.match(terminalsResult, {
-    onInitial: () => h.div.class(centerStateClass).children("Starting terminal…"),
+    onInitial: () => h.div.class(centerStateClass).children("ターミナルを起動中…"),
     onFailure: ({ cause }) => h.div.attr("role", "alert").class(centerStateClass).children(failureMessage(cause)),
     onSuccess: () => {
       if (active === undefined) {
         return h.div.class(centerStateClass).children(
-          state.creating ? "Starting terminal…" : "No active terminal.",
+          state.creating ? "ターミナルを起動中…" : "アクティブなターミナルがありません。",
         )
       }
       return h.div

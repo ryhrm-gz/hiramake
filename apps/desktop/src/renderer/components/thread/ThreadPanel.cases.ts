@@ -201,9 +201,9 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
         pendingApprovals: [
           approval("run_command", { CommandLine: "bun run build", Cwd: FIXTURE_CWD }, {
             options: [
-              { id: "once", label: "Allow once", kind: "allow_once" },
-              { id: "always", label: "Always allow `bun run`", kind: "allow_always", description: "For this session" },
-              { id: "reject", label: "Reject", kind: "reject_once" },
+              { id: "once", label: "今回のみ許可", kind: "allow_once" },
+              { id: "always", label: "`bun run` を常に許可", kind: "allow_always", description: "このセッション内" },
+              { id: "reject", label: "拒否", kind: "reject_once" },
             ],
           }),
         ],
@@ -273,8 +273,8 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
   },
   sendFailed: {
     props: { thread: makeThread({ items: typicalTurn() }), connected: true, ...claudeProps },
-    model: { error: "Thread t1 is busy" },
-    layer: threadCommandsFailingLayer("Thread t1 is busy"),
+    model: { error: "このスレッドではすでにターンが実行中です" },
+    layer: threadCommandsFailingLayer("このスレッドではすでにターンが実行中です"),
   },
   disconnected: {
     props: { thread: makeThread({ items: typicalTurn() }), connected: false, ...claudeProps },

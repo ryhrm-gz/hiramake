@@ -32,9 +32,9 @@ export const DiffHeader = (h: H, options: {
         props: { disabled: !options.connected || options.refreshing },
         onPress: GitDiffPanelMessage.ClickedRefresh(),
       })
-        .attr("aria-label", "Refresh git status")
+        .attr("aria-label", "Git ステータスを更新")
         .class(buttonClass("secondary", "sm"))
-        .children(options.refreshing ? "Refreshing…" : "Refresh"),
+        .children(options.refreshing ? "更新中…" : "更新"),
     ),
   )
 
@@ -48,7 +48,7 @@ const BranchPills = (h: H, status: GitStatus) => {
     status.upstream !== null &&
       (status.ahead > 0 || status.behind > 0) &&
       h.span
-        .attr("title", `Upstream ${status.upstream}`)
+        .attr("title", `Upstream: ${status.upstream}`)
         .class(infoPillClass)
         .children(
           [
@@ -59,7 +59,7 @@ const BranchPills = (h: H, status: GitStatus) => {
     status.baseBranch !== null &&
       status.commitsAheadOfBase > 0 &&
       h.span.class(infoPillClass).children(
-        `+${status.commitsAheadOfBase} commit${status.commitsAheadOfBase === 1 ? "" : "s"} vs ${status.baseBranch}`,
+        `${status.baseBranch} より +${status.commitsAheadOfBase} コミット`,
       ),
   ]
 }
@@ -74,7 +74,7 @@ const SummaryStats = (h: H, status: GitStatus) => {
   }
   const fileCount = status.totalFiles
   return h.div.class("flex items-center gap-1.5 font-mono text-xs text-tx-2").children(
-    h.span(`${fileCount} file${fileCount === 1 ? "" : "s"}`),
+    h.span(`${fileCount} ファイル`),
     totalAdd > 0 && h.span.class("text-gr-tx").children(`+${totalAdd}`),
     totalDel > 0 && h.span.class("text-re-tx").children(`-${totalDel}`),
   )

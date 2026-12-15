@@ -50,7 +50,7 @@ export class AdeEvents extends Context.Service<AdeEvents, {
               Stream.succeed<EventStreamItem>({ _tag: "Connected" }),
               Stream.concat(
                 events,
-                Stream.fail(new EventsDisconnected({ message: "Event stream closed" })),
+                Stream.fail(new EventsDisconnected({ message: "イベントストリームが切断されました" })),
               ),
             )
           }).pipe(Effect.mapError((err) => new EventsDisconnected({ message: errorMessage(err) }))),

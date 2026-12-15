@@ -265,13 +265,13 @@ export const TerminalPanelNoDeps = Html.component({
       },
       onEmit: { Selected: ({ value }) => TerminalPanelMessage.SelectedTab({ terminalId: value }) },
       view: (tabs) =>
-        tabs.root(h.section.attr("aria-label", "Terminal").class("shrink-0 flex flex-col bg-bg border-t border-ui overflow-hidden"))
+        tabs.root(h.section.attr("aria-label", "ターミナル").class("shrink-0 flex flex-col bg-bg border-t border-ui overflow-hidden"))
           .style({ height: `${h.props.height}px` })
           .children(
             ResizeHandle(h),
             h.header.class("shrink-0 flex items-center justify-between gap-2 py-1 px-2 bg-bg border-b border-ui").children(
               h.div.class("flex-1 min-w-0 flex items-center gap-1").children(
-                tabs.list(h.div.attr("aria-label", "Terminals").class("min-w-0 flex items-center gap-0.5 overflow-x-auto")).children(
+                tabs.list(h.div.attr("aria-label", "ターミナル一覧").class("min-w-0 flex items-center gap-0.5 overflow-x-auto")).children(
                   terminals.map((term) => {
                     const isActive = active?.terminalId === term.terminalId
                     const label = tabLabels.get(term.terminalId) ?? term.title

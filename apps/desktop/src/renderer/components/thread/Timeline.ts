@@ -9,7 +9,9 @@ import {
   type ThinkingItem,
   TimelineItem,
   type ToolCallItem,
+  toolCallStatusLabel,
   type TurnSummaryItem,
+  turnStatusLabel,
   type UserMessageItem,
 } from "../../state/WorkspaceState"
 import { ProviderName } from "../icon/ProviderLogo"
@@ -79,7 +81,7 @@ export const ThreadTimeline = Html.component({
     h.div.class("flex-1 min-h-0 overflow-y-auto py-4.5 px-5 flex flex-col gap-3").children(
       h.props.items.length === 0
         ? h.div.class("text-tx-2 py-6").children(
-          "Send a message below to start working in this directory.",
+          "下の入力欄からメッセージを送って作業を開始してください。",
         )
         : h.props.items.map((item) =>
           TimelineItemView(h, {
@@ -112,7 +114,7 @@ const TimelineEntry = <M>(h: Html.H<M>, item: TimelineItem, provider: ProviderKi
 const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem) =>
   h.article.class("rounded-[10px] py-2.5 px-3.5 border border-ui-2 bg-ui self-end max-w-[82%]").children(
     h.header.class(msgHeaderClass).children(
-      h.span.attr("data-testid", "msg-role").class(msgRoleClass).children("You"),
+      h.span.attr("data-testid", "msg-role").class(msgRoleClass).children("あなた"),
     ),
     h.div.class("whitespace-pre-wrap wrap-anywhere").children(item.text),
   )
@@ -124,9 +126,9 @@ const ThinkingCard = <M>(h: Html.H<M>, item: ThinkingItem) => {
     .class("border border-dashed border-ui rounded-lg py-2 px-3", isSubagent && subagentClass)
     .children(
       h.summary.class("flex items-center justify-between gap-2 cursor-pointer text-xs text-tx-2").children(
-        h.span(isSubagent ? "Subagent thinking" : "Thinking"),
+        h.span(isSubagent ? "Subagent の思考" : "思考プロセス"),
         item.streaming &&
-          h.span.class(badgeClass("running")).children("streaming"),
+          h.span.class(badgeClass("running")).children("出力中"),
       ),
       h.div.class("mt-2 text-sm text-tx-2 whitespace-pre-wrap wrap-anywhere").children(item.text || "…"),
     )
@@ -144,7 +146,7 @@ const AssistantMessage = <M>(h: Html.H<M>, item: AssistantMessageItem, provider:
           .class(msgRoleClass)
           .children(isSubagent ? "Subagent" : ProviderName(h, provider)),
         item.streaming &&
-          h.span.class(badgeClass("running")).children("streaming"),
+          h.span.class(badgeClass("running")).children("出力中"),
       ),
       item.text !== ""
         ? renderMarkdown(h, item.text)
@@ -169,7 +171,7 @@ const ToolCallCard = <M>(h: Html.H<M>, item: ToolCallItem, cwd: string) => {
     .children(
       ToolCallSummary(h, item, summarizeToolInput(parsed, cwd), isSubagent),
       h.div.class("mt-2 flex flex-col gap-2").children(
-        parsed._tag === "Raw" && h.div.class("text-2xs text-tx-2 mb-0.5").children("Input"),
+        parsed._tag === "Raw" && h.div.class("text-2xs text-tx-2 mb-0.5").children("入力"),
         renderToolInput(h, {
           toolName: item.name,
           inputJson: item.inputJson,
@@ -212,7 +214,7 @@ const ToolCallSummary = <M>(
         h.span.class("text-re-tx text-2xs font-semibold").children(`-${summary.deletions}`),
       h.span
         .class(badgeClass(item.status))
-        .children(item.status === "completed" ? "done" : item.status),
+        .children(toolCallStatusLabel(item.status)),
     ),
   )
 
@@ -220,7 +222,7 @@ const ToolCallOutput = <M>(h: Html.H<M>, output: string, isError: boolean) =>
   h.div.children(
     h.div
       .class("text-2xs text-tx-2 mb-0.5")
-      .children(isError ? "Error output" : "Output"),
+      .children(isError ? "エラー出力" : "出力"),
     h.pre
       .class(codeBlockClass(isError ? "error" : "card"))
       .children(h.code(output)),
@@ -228,7 +230,7 @@ const ToolCallOutput = <M>(h: Html.H<M>, output: string, isError: boolean) =>
 
 /** `div`: status · duration · cost, and the turn's error. */
 const TurnSummary = <M>(h: Html.H<M>, item: TurnSummaryItem) => {
-  const parts: Array<string> = [item.status]
+  const parts: Array<string> = [turnStatusLabel(item.status)]
   if (item.durationMs !== null) parts.push(`${(item.durationMs / 1000).toFixed(1)}s`)
   if (item.costUsd !== null) parts.push(`$${item.costUsd.toFixed(4)}`)
   return h.div.class("text-xs text-tx-2 py-0.5 px-1").children(

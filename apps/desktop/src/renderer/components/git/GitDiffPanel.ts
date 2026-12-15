@@ -93,7 +93,7 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
         ),
       ),
     SucceededCopyFilePath: ($, { file }) =>
-      $.evolve({ copyError: null }).run(ShowToast.make({ id: "copied-path", title: "Copied path", description: file })),
+      $.evolve({ copyError: null }).run(ShowToast.make({ id: "copied-path", title: "パスをコピーしました", description: file })),
     FailedCopyFilePath: ($, { message }) => $.evolve({ copyError: message }),
   },
   view: (h, model) => {
@@ -107,12 +107,12 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
       }),
       AsyncResult.match(statusResult, {
         onInitial: () =>
-          CenterState(h, { text: h.props.connected ? "Loading git status…" : "Waiting for server connection…" }),
+          CenterState(h, { text: h.props.connected ? "Git ステータスを読み込み中…" : "サーバー接続を待機中…" }),
         onFailure: ({ cause }) =>
-          CenterState(h, { heading: "Could not load git status", text: failureMessage(cause), alert: true }).children(
+          CenterState(h, { heading: "Git ステータスを読み込めませんでした", text: failureMessage(cause), alert: true }).children(
             Button(h, { props: { disabled: !h.props.connected }, onPress: GitDiffPanelMessage.ClickedRefresh() })
               .class(buttonClass("secondary"))
-              .children("Retry"),
+              .children("再試行"),
           ),
         onSuccess: ({ value }) => {
           const grouped = buildDiffEntries(value)
@@ -128,10 +128,10 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
 /** A worktree with nothing to commit. */
 const CleanTree = (h: H, status: GitStatus) =>
   CenterState(h, {
-    heading: "Working tree is clean",
+    heading: "変更はありません",
     text: status.commitsAheadOfBase > 0 && status.baseBranch !== null
-      ? `${status.commitsAheadOfBase} commit${status.commitsAheadOfBase === 1 ? "" : "s"} ahead of ${status.baseBranch} with no uncommitted changes.`
-      : "No staged, modified, or untracked changes in this worktree.",
+      ? `${status.baseBranch} より ${status.commitsAheadOfBase} コミット進んでいます（未コミットの変更はありません）。`
+      : "この Worktree にはステージ済み・変更・未追跡のファイルがありません。",
   })
 
 /**
@@ -153,7 +153,7 @@ const changedFiles = GitDiffPanelDef.fragment((h, options: {
   return [
     status.filesTruncated &&
       h.div.key("files-truncated").class("shrink-0 py-1.75 px-3.5 bg-ye-bg border-b border-ye-ui text-ye-tx text-xs").children(
-        `Showing first ${status.files.length} of ${status.totalFiles} changed files. Check .gitignore or open the worktree in an editor.`,
+        `変更ファイル ${status.totalFiles} 件のうち先頭 ${status.files.length} 件を表示しています。.gitignore を確認するか、Worktree をエディタで開いてください。`,
       ),
     h.div.key("split").class("flex-1 min-h-0 flex overflow-hidden").children(
       h.children.fileList(),

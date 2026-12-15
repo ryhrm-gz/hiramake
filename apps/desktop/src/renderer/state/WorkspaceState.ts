@@ -280,9 +280,40 @@ export const orderedVisibleThreads = (workspace: WorkspaceState): ReadonlyArray<
 
 export const threadTitle = (thread: ThreadState): string => {
   const firstUser = thread.items.find((item) => item._tag === "UserMessage")
-  if (!firstUser || firstUser._tag !== "UserMessage") return "New thread"
+  if (!firstUser || firstUser._tag !== "UserMessage") return "新しいスレッド"
   const compact = firstUser.text.trim().replace(/\s+/g, " ")
-  return compact === "" ? "New thread" : compact
+  return compact === "" ? "新しいスレッド" : compact
+}
+
+export const threadStatusLabel = (status: ThreadStatus): string => {
+  switch (status) {
+    case "running":
+      return "実行中"
+    case "idle":
+      return "待機中"
+  }
+}
+
+export const toolCallStatusLabel = (status: ToolCallItem["status"]): string => {
+  switch (status) {
+    case "running":
+      return "実行中"
+    case "completed":
+      return "完了"
+    case "error":
+      return "エラー"
+  }
+}
+
+export const turnStatusLabel = (status: TurnSummaryItem["status"]): string => {
+  switch (status) {
+    case "completed":
+      return "完了"
+    case "interrupted":
+      return "中断"
+    case "error":
+      return "エラー"
+  }
 }
 
 export const projectDisambiguator = (
@@ -315,12 +346,12 @@ export const providerLabel = (provider: ProviderKind): string => {
 }
 
 export const permissionModeOptions: ReadonlyArray<{ readonly value: PermissionMode; readonly label: string }> = [
-  { value: "default", label: "default — Ask before tools" },
-  { value: "acceptEdits", label: "acceptEdits — Auto-accept edits" },
-  { value: "auto", label: "auto — Model classifier" },
-  { value: "plan", label: "plan — Plan only" },
-  { value: "dontAsk", label: "dontAsk — Deny unapproved" },
-  { value: "bypassPermissions", label: "bypassPermissions — Bypass all" },
+  { value: "default", label: "default — ツール実行前に確認" },
+  { value: "acceptEdits", label: "acceptEdits — 編集を自動許可" },
+  { value: "auto", label: "auto — モデルが自動判定" },
+  { value: "plan", label: "plan — プランのみ" },
+  { value: "dontAsk", label: "dontAsk — 未許可ツールを拒否" },
+  { value: "bypassPermissions", label: "bypassPermissions — すべての確認をスキップ" },
 ]
 
 export const permissionModeOptionsFor = (
@@ -442,7 +473,7 @@ export const resolveThreadModelSelect = (
   if (threadModel === null) {
     return {
       value: "",
-      options: [{ id: "", name: "Default" }, ...visible],
+      options: [{ id: "", name: "デフォルト" }, ...visible],
     }
   }
   const match = findModelMatch(threadModel, visible)

@@ -32,7 +32,7 @@ export class DesktopBridge extends Context.Service<DesktopBridge, {
                 Effect.succeed({ ok: false, error: err instanceof Error ? err.message : String(err) })
               ),
             )
-            : Effect.succeed({ ok: false, error: "Opening an editor is only available in the desktop app" }),
+            : Effect.succeed({ ok: false, error: "エディタで開く機能はデスクトップアプリでのみ利用できます" }),
         openInTerminal: (path) =>
           typeof window !== "undefined" && window.ade
             ? Effect.tryPromise(() => window.ade.openInTerminal(path)).pipe(
@@ -40,7 +40,7 @@ export class DesktopBridge extends Context.Service<DesktopBridge, {
                 Effect.succeed({ ok: false, error: err instanceof Error ? err.message : String(err) })
               ),
             )
-            : Effect.succeed({ ok: false, error: "Opening a terminal is only available in the desktop app" }),
+            : Effect.succeed({ ok: false, error: "ターミナルで開く機能はデスクトップアプリでのみ利用できます" }),
         copyText: (text) =>
           typeof window !== "undefined" && window.ade
             ? Effect.tryPromise(() => window.ade.copyText(text)).pipe(
@@ -56,7 +56,7 @@ export class DesktopBridge extends Context.Service<DesktopBridge, {
                 Effect.succeed({ ok: false, error: err instanceof Error ? err.message : String(err) })
               ),
             )
-            : Effect.succeed({ ok: false, error: "Clipboard is unavailable" }),
+            : Effect.succeed({ ok: false, error: "クリップボードを利用できません" }),
       }),
     )
 }

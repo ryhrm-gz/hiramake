@@ -21,10 +21,10 @@ type H = Html.H<SidebarMessage>
  * ```
  */
 export const ProjectTree = (h: H, state: SidebarProps) =>
-  h.nav.attr("aria-label", "Projects").class("flex-1 overflow-y-auto p-2 flex flex-col gap-2").children(
+  h.nav.attr("aria-label", "プロジェクト").class("flex-1 overflow-y-auto p-2 flex flex-col gap-2").children(
     state.projects.length === 0
       ? h.p.class("my-3 mx-2 text-xs text-tx-2").children(
-        state.connected ? "No projects yet. Select a git repository folder to add one." : "Waiting for server…",
+        state.connected ? "プロジェクトがまだありません。Git リポジトリのフォルダを選択して追加してください。" : "サーバー接続を待機中…",
       )
       : state.projects.map((project) => ProjectGroup(h, state, project)),
   )
@@ -92,24 +92,24 @@ const ProjectActions = (h: H, state: SidebarProps, project: SidebarProjectItem) 
   h.div.class("flex items-center gap-0.5 shrink-0").children(
     withTip(h, {
       key: "new-worktree",
-      label: project.creating ? "Creating worktree…" : "New worktree",
+      label: project.creating ? "Worktree を作成中…" : "新しい Worktree",
       trigger: Button(h, {
         props: { disabled: !state.connected || project.creating },
         onPress: SidebarMessage.ClickedCreateWorktree({ projectCwd: project.cwd }),
       })
-        .attr("aria-label", `New worktree in ${project.name}`)
+        .attr("aria-label", `${project.name} に新しい Worktree を作成`)
         .attr("aria-busy", project.creating ? "true" : undefined)
         .class(iconButtonClass())
         .children(project.creating ? "…" : "+"),
     }),
     withTip(h, {
       key: "remove-project",
-      label: "Remove project",
+      label: "プロジェクトを削除",
       trigger: Button(h, {
         props: { disabled: !state.connected || state.removingProject },
         onPress: SidebarMessage.ClickedRemoveProject({ cwd: project.cwd }),
       })
-        .attr("aria-label", `Remove project ${project.name}`)
+        .attr("aria-label", `プロジェクト ${project.name} を削除`)
         .class(iconButtonClass())
         .children("×"),
     }),
@@ -141,12 +141,12 @@ const WorktreeRow = (h: H, state: SidebarProps, entry: SidebarWorktreeItem) => {
       !entry.isRoot &&
         withTip(h, {
           key: `delete:${entry.path}`,
-          label: "Delete worktree",
+          label: "Worktree を削除",
           trigger: Button(h, {
             props: { disabled: !state.connected || entry.deleting || state.confirmingRemoval },
             onPress: SidebarMessage.ClickedRemoveWorktree({ path: entry.path }),
           })
-            .attr("aria-label", `Delete worktree ${entry.label}`)
+            .attr("aria-label", `Worktree ${entry.label} を削除`)
             .class(iconButtonClass(), "shrink-0 opacity-0 focus-visible:opacity-100 group-hover:enabled:opacity-100")
             .children("×"),
         }),
@@ -158,7 +158,7 @@ const WorktreeRowLabel = (h: H, connected: boolean, entry: SidebarWorktreeItem) 
   h.span.class("min-w-0 truncate").children(entry.label),
   entry.isRoot &&
     h.span
-      .attr("aria-label", "project folder")
+      .attr("aria-label", "プロジェクトフォルダ")
       .class("shrink-0 text-2xs text-tx-3")
       .children("★"),
   h.span.class("ml-auto shrink-0 flex items-center gap-1").children(
@@ -173,10 +173,10 @@ const WorktreeRowLabel = (h: H, connected: boolean, entry: SidebarWorktreeItem) 
     entry.runningCount > 0 &&
       h.span
         .class(badgeClass("running"))
-        .children("running"),
+        .children("実行中"),
     entry.deleting &&
       h.span
         .class(badgeClass("idle"))
-        .children("deleting…"),
+        .children("削除中…"),
   ),
 ]

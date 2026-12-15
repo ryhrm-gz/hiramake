@@ -23,39 +23,39 @@ export const formatApiError = (err: unknown): string => {
   if (hasTag(err)) {
     switch (err._tag) {
       case "ThreadNotFound":
-        return `Thread not found (${"threadId" in err ? String(err.threadId) : ""})`
+        return `スレッドが見つかりません (${"threadId" in err ? String(err.threadId) : ""})`
       case "TurnInProgress":
-        return "A turn is already running in this thread"
+        return "このスレッドではすでにターンが実行中です"
       case "ApprovalNotFound":
-        return "Approval request is no longer pending"
+        return "承認リクエストはすでに処理されています"
       case "ProviderUnavailable":
-        return `Provider unavailable: ${"provider" in err ? String(err.provider) : ""}`
+        return `Provider を利用できません: ${"provider" in err ? String(err.provider) : ""}`
       case "ThreadAlreadyActive":
-        return "Thread is already active"
+        return "スレッドはすでにアクティブです"
       case "ProjectNotFound":
-        return `Project not found (${"cwd" in err ? String(err.cwd) : ""})`
+        return `プロジェクトが見つかりません (${"cwd" in err ? String(err.cwd) : ""})`
       case "InvalidProjectPath":
-        return `Invalid project folder (${"cwd" in err ? String(err.cwd) : ""})`
+        return `無効なプロジェクトフォルダです (${"cwd" in err ? String(err.cwd) : ""})`
       case "NotAGitRepository":
-        return `Not a git repository — run \`git init\` first (${"cwd" in err ? String(err.cwd) : ""})`
+        return `Git リポジトリではありません — 先に \`git init\` を実行してください (${"cwd" in err ? String(err.cwd) : ""})`
       case "WorktreeCreationFailed":
-        return `Could not create worktree: ${"message" in err ? String(err.message) : ""}`
+        return `Worktree を作成できませんでした: ${"message" in err ? String(err.message) : ""}`
       case "WorktreeNotFound":
-        return `Worktree not found (${"path" in err ? String(err.path) : ""})`
+        return `Worktree が見つかりません (${"path" in err ? String(err.path) : ""})`
       case "WorktreeRemovalFailed":
-        return `Could not remove worktree: ${"message" in err ? String(err.message) : ""}`
+        return `Worktree を削除できませんでした: ${"message" in err ? String(err.message) : ""}`
       case "ThreadArchived":
-        return "This thread's worktree was removed; it can no longer take messages"
+        return "このスレッドの Worktree は削除されているため、メッセージを送信できません"
       case "InvalidSettings":
-        return "message" in err ? String(err.message) : "Invalid settings"
+        return "message" in err ? String(err.message) : "設定内容が正しくありません"
       case "InvalidGitFilePath":
-        return `Invalid git file path: ${"file" in err ? String(err.file) : ""}`
+        return `無効な Git ファイルパスです: ${"file" in err ? String(err.file) : ""}`
       case "GitCommandFailed":
-        return "message" in err ? String(err.message) : "Git command failed"
+        return "message" in err ? String(err.message) : "Git コマンドの実行に失敗しました"
       case "TerminalNotFound":
-        return `Terminal not found (${"terminalId" in err ? String(err.terminalId) : ""})`
+        return `ターミナルが見つかりません (${"terminalId" in err ? String(err.terminalId) : ""})`
       case "TerminalCreationFailed":
-        return `Could not start terminal: ${"message" in err ? String(err.message) : ""}`
+        return `ターミナルを起動できませんでした: ${"message" in err ? String(err.message) : ""}`
     }
   }
   if (err instanceof Error && err.message) return err.message
@@ -148,19 +148,18 @@ export class ConfirmRemoveWorktree extends Command.Service<ConfirmRemoveWorktree
     Effect.gen(function*() {
       const bridge = yield* DesktopBridge
       return ({ branch, threadCount, deleteThreads, deleteBranch }) => {
-        const threads = threadCount === 1 ? "1 thread" : `${threadCount} threads`
         const threadNote = threadCount === 0
           ? ""
           : deleteThreads
-          ? ` Its ${threads} will be deleted.`
-          : ` Its ${threads} will be kept as read-only history in the project folder.`
+          ? `${threadCount} 件のスレッドも削除されます。`
+          : `${threadCount} 件のスレッドはプロジェクトフォルダの履歴に読み取り専用として残ります。`
         const branchNote = deleteBranch
-          ? ` The local branch "${branch}" is deleted too, including commits not merged elsewhere.`
-          : ` The branch "${branch}" is kept.`
+          ? `ローカルブランチ「${branch}」も削除されます（未マージのコミットも含まれます）。`
+          : `ブランチ「${branch}」は残ります。`
         return bridge.confirm({
-          message: `Delete worktree "${branch}"?`,
-          detail: `The worktree folder is removed, including uncommitted changes.${branchNote}${threadNote}`,
-          confirmLabel: "Delete",
+          message: `Worktree「${branch}」を削除しますか？`,
+          detail: `Worktree のフォルダは未コミットの変更を含めて削除されます。${branchNote}${threadNote}`,
+          confirmLabel: "削除",
         })
       }
     }),
@@ -378,7 +377,7 @@ export class OpenInEditor extends Command.Service<OpenInEditor>()("ade/desktop/O
           Effect.flatMap((result) =>
             result.ok
               ? Effect.succeed({ path })
-              : Effect.fail(new CommandError({ message: result.error ?? "Could not open in editor" }))
+              : Effect.fail(new CommandError({ message: result.error ?? "エディタで開けませんでした" }))
           ),
         )
     }),
@@ -398,7 +397,7 @@ export class OpenInTerminal extends Command.Service<OpenInTerminal>()("ade/deskt
           Effect.flatMap((result) =>
             result.ok
               ? Effect.succeed({ path })
-              : Effect.fail(new CommandError({ message: result.error ?? "Could not open terminal" }))
+              : Effect.fail(new CommandError({ message: result.error ?? "ターミナルを開けませんでした" }))
           ),
         )
     }),
@@ -418,7 +417,7 @@ export class CopyText extends Command.Service<CopyText>()("ade/desktop/CopyText"
           Effect.flatMap((result) =>
             result.ok
               ? Effect.succeed({ text })
-              : Effect.fail(new CommandError({ message: result.error ?? "Could not copy text" }))
+              : Effect.fail(new CommandError({ message: result.error ?? "テキストをコピーできませんでした" }))
           ),
         )
     }),

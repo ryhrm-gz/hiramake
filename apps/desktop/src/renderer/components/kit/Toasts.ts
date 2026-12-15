@@ -32,7 +32,7 @@ export const withToasts = <M, R>(h: Html.H<M>, content: View.Node<M, R>) =>
                 toast.description !== undefined &&
                   toasts.description({ element: h.p.class("text-xs text-tx-2 wrap-anywhere"), toast }).children(toast.description),
               ),
-              toasts.close({ element: h.button.class("shrink-0 px-1.5 rounded-sm text-tx-2 text-lg leading-[1.2] cursor-pointer hover:bg-ui").attr("aria-label", "Dismiss"), toast })
+              toasts.close({ element: h.button.class("shrink-0 px-1.5 rounded-sm text-tx-2 text-lg leading-[1.2] cursor-pointer hover:bg-ui").attr("aria-label", "閉じる"), toast })
                 .children("×"),
             )
           ),

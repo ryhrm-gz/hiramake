@@ -69,7 +69,7 @@ app.whenReady().then(() => {
       type: "warning",
       message: String(options.message),
       detail: String(options.detail),
-      buttons: [String(options.confirmLabel), "Cancel"],
+      buttons: [String(options.confirmLabel), "キャンセル"],
       defaultId: 1,
       cancelId: 1,
     }

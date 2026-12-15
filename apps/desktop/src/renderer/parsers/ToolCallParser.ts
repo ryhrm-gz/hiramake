@@ -1027,7 +1027,7 @@ export const summarizeToolInput = (parsed: ParsedToolInput, cwd?: string | undef
       const firstLine = compactLine(lines[0] ?? "")
       if (firstLine === "") return { subtitle: null, additions: null, deletions: null }
       const extra = lines.length - 1
-      const suffix = extra > 0 ? ` (+${extra} line${extra === 1 ? "" : "s"})` : ""
+      const suffix = extra > 0 ? ` (+${extra} 行)` : ""
       return { subtitle: `$ ${firstLine}${suffix}`, additions: null, deletions: null }
     }
     case "Edit": {
@@ -1035,10 +1035,10 @@ export const summarizeToolInput = (parsed: ParsedToolInput, cwd?: string | undef
       const editCount = parsed.edits.length
       const subtitle = pathLabel !== null
         ? editCount > 1
-          ? `${pathLabel} (${editCount} edits)`
+          ? `${pathLabel} (${editCount} 件の編集)`
           : pathLabel
         : editCount > 1
-        ? `${editCount} edits`
+        ? `${editCount} 件の編集`
         : null
       return {
         subtitle,
@@ -1055,7 +1055,7 @@ export const summarizeToolInput = (parsed: ParsedToolInput, cwd?: string | undef
     case "Write": {
       const rel = formatToolPath(parsed.filePath, cwd)
       const linesSuffix = parsed.lineCount !== null
-        ? ` (${parsed.lineCount} line${parsed.lineCount === 1 ? "" : "s"})`
+        ? ` (${parsed.lineCount} 行)`
         : ""
       return { subtitle: `${rel}${linesSuffix}`, additions: null, deletions: null }
     }
@@ -1107,12 +1107,12 @@ export const summarizeToolInput = (parsed: ParsedToolInput, cwd?: string | undef
     }
     case "Todo": {
       const doneCount = parsed.items.filter((i) => i.status === "completed" || i.status === "done").length
-      return { subtitle: `${doneCount}/${parsed.items.length} done`, additions: null, deletions: null }
+      return { subtitle: `${doneCount}/${parsed.items.length} 完了`, additions: null, deletions: null }
     }
     case "AskQuestion": {
       const subtitle = parsed.questions.length === 1
         ? parsed.questions[0]?.question ?? null
-        : `${parsed.questions.length} questions`
+        : `${parsed.questions.length} 件の質問`
       return { subtitle, additions: null, deletions: null }
     }
     case "Raw":

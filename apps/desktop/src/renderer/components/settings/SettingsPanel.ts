@@ -212,10 +212,10 @@ export const SettingsPanelNoDeps = Html.component({
     }
     return h.section.class("flex-1 min-h-0 overflow-y-auto flex flex-col").children(
       h.header.class("flex items-center justify-between gap-4 py-3 px-5 border-b border-ui bg-bg").children(
-        h.h2.class("text-md font-semibold").children("Settings"),
+        h.h2.class("text-md font-semibold").children("設定"),
         Button(h, { onPress: SettingsPanelMessage.ClickedClose() })
           .class(buttonClass("secondary"))
-          .children("Close"),
+          .children("閉じる"),
       ),
       h.div.class("max-w-160 flex flex-col gap-3 p-5").children(
         WorktreeFolderSection(h, state, model.draft),
@@ -244,7 +244,7 @@ export const SettingsPanelNoDeps = Html.component({
         }),
         model.error !== null && h.div.attr("role", "alert").class("py-2 px-3 rounded-md bg-re-bg border border-re-ui text-re-tx text-xs").children(model.error),
         model.saved && model.error === null &&
-          h.p.attr("role", "status").class("text-xs text-gr").children("Saved"),
+          h.p.attr("role", "status").class("text-xs text-gr").children("保存しました"),
       ),
     )
   },

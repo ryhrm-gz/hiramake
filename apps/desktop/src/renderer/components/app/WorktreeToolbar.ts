@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html"
 import { Button, Menu, Toolbar } from "effect/ui/kit"
+import { threadStatusLabel } from "../../state/WorkspaceState"
 import { WorktreeGitBadgeNoDeps } from "../git/WorktreeGitBadge"
 import { ProviderName } from "../icon/ProviderLogo"
 import { withTip } from "../kit/Tip"
@@ -35,15 +36,15 @@ export const WorktreeToolbar = (h: H, props: WorktreeViewProps) => {
     key: `actions:${props.entryPath}`,
     props: { items: toolbarItems },
     view: (toolbar) =>
-      toolbar.root(h.div.attr("aria-label", "Worktree actions").class("shrink-0 flex items-center gap-1 pl-1.5")).children(
+      toolbar.root(h.div.attr("aria-label", "Worktree の操作").class("shrink-0 flex items-center gap-1 pl-1.5")).children(
         withTip(h, {
           key: "new-tab",
-          label: "New tab",
+          label: "新しいタブ",
           trigger: Button(h, {
             element: toolbar.button({ element: h.button, value: "new-tab" }),
             onPress: WorktreeViewMessage.ClickedNewTab(),
           })
-            .attr("aria-label", "New tab")
+            .attr("aria-label", "新しいタブ")
             .class(iconButtonClass())
             .children("+"),
         }),
@@ -62,23 +63,23 @@ export const WorktreeToolbar = (h: H, props: WorktreeViewProps) => {
             h.span.class("contents").children(
               withTip(h, {
                 key: "history",
-                label: "Thread history",
+                label: "スレッド履歴",
                 trigger: Button(h, {
                   element: toolbar.button({ element: menu.trigger({ element: h.button }), value: "history" }),
                 })
-                  .attr("aria-label", "Thread history")
+                  .attr("aria-label", "スレッド履歴")
                   .class(iconButtonClass({ active: props.historyOpen }))
                   .children("◷"),
               }),
               menu.positioner(h.div.class("z-50")).children(
-                menu.popup(h.div.attr("aria-label", `Threads in ${props.entryLabel}`).class("w-95 max-h-[min(420px,var(--available-height))] overflow-y-auto p-1.5 flex flex-col gap-0.5 bg-bg-2 border border-ui rounded-[10px] shadow-menu"))
+                menu.popup(h.div.attr("aria-label", `${props.entryLabel} のスレッド`).class("w-95 max-h-[min(420px,var(--available-height))] overflow-y-auto p-1.5 flex flex-col gap-0.5 bg-bg-2 border border-ui rounded-[10px] shadow-menu"))
                   .children(
-                    h.p.class("my-1 mx-2 text-2xs font-bold uppercase tracking-wider text-tx-3").children(`Threads · ${props.entryLabel}`),
+                    h.p.class("my-1 mx-2 text-2xs font-bold uppercase tracking-wider text-tx-3").children(`スレッド · ${props.entryLabel}`),
                     // Items are drawn only while the menu is open, so closed it adds no text to the page.
                     !props.historyOpen
                       ? null
                       : props.historyItems.length === 0
-                      ? h.p.class("text-xs text-tx-2 m-2").children("No threads in this worktree yet")
+                      ? h.p.class("text-xs text-tx-2 m-2").children("この Worktree にはまだスレッドがありません")
                       : props.historyItems.map((item) =>
                         menu.item({ element: h.div.class("w-full text-left flex items-center gap-2 py-1.75 px-2 text-tx-2 rounded-md text-sm cursor-pointer outline-none data-highlighted:bg-ui"), value: item.threadId }).children(
                           HistoryItemLabel(h, item),
@@ -90,16 +91,16 @@ export const WorktreeToolbar = (h: H, props: WorktreeViewProps) => {
         }),
         withTip(h, {
           key: "changes",
-          label: "Git status & diff",
+          label: "Git ステータスと Diff",
           describesTrigger: true,
           trigger: Button(h, {
             element: toolbar.button({ element: h.button, value: "changes" }),
             onPress: WorktreeViewMessage.ClickedOpenDiff(),
           })
-            .attr("aria-label", "Git changes")
+            .attr("aria-label", "Git の変更")
             .class(quietButtonClass(props.diffActive))
             .children(
-              "Changes",
+              "変更",
               WorktreeGitBadgeNoDeps(h, {
                 key: `tab-git:${props.entryPath}`,
                 props: { path: props.entryPath, connected: props.connected, variant: "tabAction" },
@@ -108,53 +109,53 @@ export const WorktreeToolbar = (h: H, props: WorktreeViewProps) => {
         }),
         withTip(h, {
           key: "terminal",
-          label: "Toggle terminal (Ctrl+` / Cmd+J)",
+          label: "ターミナルの表示切替 (Ctrl+` / Cmd+J)",
           describesTrigger: true,
           trigger: Button(h, {
             element: toolbar.button({ element: h.button, value: "terminal" }),
             onPress: WorktreeViewMessage.ToggledTerminal(),
           })
-            .attr("aria-label", "Toggle terminal")
+            .attr("aria-label", "ターミナルを切り替え")
             .attr("aria-expanded", props.terminalOpen ? "true" : "false")
             .class(quietButtonClass(props.terminalOpen))
-            .children("Terminal"),
+            .children("ターミナル"),
         }),
         toolbar.separator(h.div.class("w-px h-4 bg-bg-2 mx-0.5")),
         withTip(h, {
           key: "editor",
-          label: `Open ${props.entryPath} in editor`,
+          label: `${props.entryPath} をエディタで開く`,
           describesTrigger: true,
           trigger: Button(h, {
             element: toolbar.button({ element: h.button, value: "editor" }),
             onPress: WorktreeViewMessage.ClickedOpenInEditor({ path: props.entryPath }),
           })
-            .attr("aria-label", "Open in editor")
+            .attr("aria-label", "エディタで開く")
             .class(quietButtonClass())
-            .children("Editor"),
+            .children("エディタ"),
         }),
         withTip(h, {
           key: "external-terminal",
-          label: `Open external terminal at ${props.entryPath}`,
+          label: `${props.entryPath} を外部ターミナルで開く`,
           describesTrigger: true,
           trigger: Button(h, {
             element: toolbar.button({ element: h.button, value: "external-terminal" }),
             onPress: WorktreeViewMessage.ClickedOpenInTerminal({ path: props.entryPath }),
           })
-            .attr("aria-label", "Open in terminal")
+            .attr("aria-label", "外部ターミナルで開く")
             .class(quietButtonClass())
-            .children("Terminal ↗"),
+            .children("ターミナル ↗"),
         }),
         withTip(h, {
           key: "copy-path",
-          label: `Copy path ${props.entryPath}`,
+          label: `パスをコピー: ${props.entryPath}`,
           describesTrigger: true,
           trigger: Button(h, {
             element: toolbar.button({ element: h.button, value: "copy-path" }),
             onPress: WorktreeViewMessage.ClickedCopyWorktreePath({ path: props.entryPath }),
           })
-            .attr("aria-label", "Copy worktree path")
+            .attr("aria-label", "Worktree のパスをコピー")
             .class(quietButtonClass())
-            .children("Copy path"),
+            .children("パスをコピー"),
         }),
       ),
   })
@@ -168,14 +169,14 @@ const HistoryItemLabel = (h: H, item: HistoryThreadItem) => [
   h.span.class("flex-1 min-w-0 truncate").children(item.title),
   item.removedBranch !== null &&
     h.span
-      .attr("title", "Kept from a deleted worktree; read-only")
+      .attr("title", "削除された Worktree の履歴（読み取り専用）")
       .class("shrink-0 text-2xs text-tx-2")
-      .children(`deleted worktree ${item.removedBranch}`),
+      .children(`削除済み Worktree ${item.removedBranch}`),
   item.approvalCount > 0 &&
     h.span
       .class(badgeClass("approval"))
       .children(approvalsLabel(item.approvalCount)),
   h.span
     .class(badgeClass(item.status))
-    .children(item.status),
+    .children(threadStatusLabel(item.status)),
 ]

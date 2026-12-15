@@ -129,7 +129,7 @@ const defaultRunCommand = (
           finish({ ok: true })
         } else {
           const detail = stderr.trim()
-          finish({ ok: false, error: detail !== "" ? detail : `${command} exited with code ${code ?? "unknown"}` })
+          finish({ ok: false, error: detail !== "" ? detail : `${command} が終了コード ${code ?? "不明"} で終了しました` })
         }
       })
     } else {
@@ -153,7 +153,7 @@ const defaultDeps = (overrides?: Partial<ExternalAppsDeps>): ExternalAppsDeps =>
     }
   }),
   runCommand: overrides?.runCommand ?? defaultRunCommand,
-  openPath: overrides?.openPath ?? (async () => "No file opener configured"),
+  openPath: overrides?.openPath ?? (async () => "ファイルを開くアプリが設定されていません"),
 })
 
 const hasMacApp = (appName: string, deps: ExternalAppsDeps): boolean => {
@@ -168,10 +168,10 @@ const hasMacApp = (appName: string, deps: ExternalAppsDeps): boolean => {
 const validateTargetPath = (rawPath: string, deps: ExternalAppsDeps): string | ExternalActionResult => {
   const targetPath = rawPath.trim()
   if (targetPath === "" || !isAbsolute(targetPath)) {
-    return { ok: false, error: `Path must be an absolute path: ${rawPath}` }
+    return { ok: false, error: `パスは絶対パスで指定してください: ${rawPath}` }
   }
   if (!deps.exists(targetPath)) {
-    return { ok: false, error: `Path does not exist: ${targetPath}` }
+    return { ok: false, error: `パスが存在しません: ${targetPath}` }
   }
   return targetPath
 }
@@ -299,5 +299,5 @@ export async function openInTerminal(
     const res = await deps.runCommand(bin, [], { cwd: dir })
     if (res.ok) return res
   }
-  return { ok: false, error: "No terminal application found. Set ADE_TERMINAL to specify one." }
+  return { ok: false, error: "ターミナルアプリが見つかりません。環境変数 ADE_TERMINAL で指定してください。" }
 }

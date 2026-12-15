@@ -110,16 +110,16 @@ export const AgentsSection = Html.component({
     }
     return h.div.class("flex flex-col gap-3").children(
       h.div.class("flex items-center justify-between gap-3 flex-wrap").children(
-        h.h3.class("text-sm font-semibold").children("Agents"),
+        h.h3.class("text-sm font-semibold").children("エージェント"),
         Button(h, {
           props: { disabled: !state.connected || h.props.refreshing || state.modelsLoading },
           onPress: AgentsSectionMessage.ClickedRefreshModels(),
         })
           .class(buttonClass("secondary", "sm"))
-          .children(h.props.refreshing ? "Refreshing…" : "Refresh models"),
+          .children(h.props.refreshing ? "更新中…" : "モデル一覧を更新"),
       ),
       h.p.class("text-xs text-tx-2").children(
-        "Configure each agent's permission mode, default model and effort, and which models appear in the prompt input.",
+        "各エージェントの権限モード、デフォルトの Model / Effort、入力欄に表示するモデルを設定します。",
       ),
       h.props.modelsError != null &&
         h.div.attr("role", "alert").class(alertClass).children(h.props.modelsError),
@@ -157,7 +157,7 @@ const AgentCard = (h: H, state: AgentsViewState, provider: ProviderKind) => {
       h.h4.class("text-base font-semibold").children(ProviderName(h, provider)),
       selectMenu(h, {
         key: `${provider}:permission`,
-        label: "Permission mode",
+        label: "権限モード",
         fieldClass: "flex flex-col gap-1",
         labelClass: "text-xs text-tx-2",
         value: agentSettings.permissionMode,
@@ -171,12 +171,12 @@ const AgentCard = (h: H, state: AgentsViewState, provider: ProviderKind) => {
       }),
       selectMenu(h, {
         key: `${provider}:default-model`,
-        label: "Default model",
+        label: "デフォルト Model",
         fieldClass: "flex flex-col gap-1",
         labelClass: "text-xs text-tx-2",
         value: agentSettings.defaultModel ?? "",
         options: [
-          { value: "", label: "Agent default" },
+          { value: "", label: "エージェントのデフォルト" },
           ...defaultModelOptions.map((opt) => ({ value: opt.id, label: opt.name })),
         ],
         disabled: !connected || saving || (state.modelsLoading && defaultModelOptions.length === 0),
@@ -188,11 +188,11 @@ const AgentCard = (h: H, state: AgentsViewState, provider: ProviderKind) => {
       }),
       selectMenu(h, {
         key: `${provider}:default-effort`,
-        label: "Default effort",
+        label: "デフォルト Effort",
         fieldClass: "flex flex-col gap-1",
         labelClass: "text-xs text-tx-2",
         value: agentSettings.defaultEffort ?? "",
-        options: [{ value: "", label: "Agent default" }, ...effortOptionsForProvider(provider)],
+        options: [{ value: "", label: "エージェントのデフォルト" }, ...effortOptionsForProvider(provider)],
         disabled: !connected || saving,
         onPick: (value) =>
           AgentsSectionMessage.ChangedAgentDefaultEffort({
@@ -224,10 +224,10 @@ const ModelsField = (h: H, state: AgentsViewState, provider: ProviderKind) => {
   return h.div.class("flex flex-col gap-1").children(
     h.div.class("flex items-center justify-between gap-2 flex-wrap").children(
       h.div.class("flex items-center gap-2 flex-wrap").children(
-        h.span.class("text-xs text-tx-2").children("Models in prompt input"),
+        h.span.class("text-xs text-tx-2").children("入力欄に表示するモデル"),
         catalogModels.length > 0 &&
           h.span.class("text-2xs text-tx-2").children(
-            `${selectedCount} / ${catalogModels.length} shown`,
+            `${selectedCount} / ${catalogModels.length} 件を表示`,
           ),
       ),
       catalogModels.length > 0 &&
@@ -237,7 +237,7 @@ const ModelsField = (h: H, state: AgentsViewState, provider: ProviderKind) => {
             onPress: AgentsSectionMessage.ClickedSelectAllAgentModels({ provider }),
           })
             .class(textLinkBtnClass)
-            .children("Select all"),
+            .children("すべて選択"),
           Button(h, {
             props: {
               disabled: !connected ||
@@ -247,14 +247,14 @@ const ModelsField = (h: H, state: AgentsViewState, provider: ProviderKind) => {
             onPress: AgentsSectionMessage.ClickedClearAgentModels({ provider }),
           })
             .class(textLinkBtnClass)
-            .children("Clear"),
+            .children("クリア"),
         ),
     ),
     entry?.error != null
       ? h.div.attr("role", "alert").class(alertClass).children(entry.error)
       : catalogModels.length === 0
       ? h.p.class("text-xs text-tx-2").children(
-        state.modelsLoading ? "Loading available models…" : "No models reported.",
+        state.modelsLoading ? "利用可能なモデルを読み込み中…" : "利用可能なモデルがありません。",
       )
       : h.div.class("flex flex-col gap-1.5 max-h-60 overflow-y-auto py-2 px-2.5 rounded-md border border-ui bg-bg").children(
         catalogModels.map((model) =>
@@ -264,7 +264,7 @@ const ModelsField = (h: H, state: AgentsViewState, provider: ProviderKind) => {
     catalogModels.length > 0 &&
       selectedCount === 0 &&
       h.p.class("text-xs text-tx-2").children(
-        "No models selected — the prompt input will fall back to the agent default.",
+        "モデルが選択されていません — 入力欄ではエージェントのデフォルトが使用されます。",
       ),
   )
 }

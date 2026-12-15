@@ -89,7 +89,7 @@ test("ThreadPanel: typing in ThreadComposer isolates ThreadPanel, ThreadTimeline
       pendingApprovals: [approval("Bash", { command: "ls" }, { requestId: "req-1" })],
     })
     const play = yield* HtmlPlay.make(ThreadPanelNoDeps, { thread, connected: true })
-    yield* play.expect(HtmlLocator.role("textbox", { name: "Message" })).toExist()
+    yield* play.expect(HtmlLocator.role("textbox", { name: "メッセージ" })).toExist()
 
     const initialLog = play.root.log()
     const panelPath = mountedPath(initialLog, "ThreadPanel")
@@ -100,7 +100,7 @@ test("ThreadPanel: typing in ThreadComposer isolates ThreadPanel, ThreadTimeline
     const approvalPath = mountedPath(initialLog, "ApprovalCard", "req-1")
     const since = initialLog.length
 
-    yield* play.type(HtmlLocator.role("textbox", { name: "Message" }), "hello")
+    yield* play.type(HtmlLocator.role("textbox", { name: "メッセージ" }), "hello")
 
     const afterLog = play.root.log()
     expect(activitySince(afterLog, since, composerPath).some((e) => e._tag === "Update")).toBe(true)
@@ -181,7 +181,7 @@ test("ThreadPanel: typing in ApprovalCard[req-1] isolates sibling ApprovalCard[r
       ],
     })
     const play = yield* HtmlPlay.make(ThreadPanelNoDeps, { thread, connected: true })
-    yield* play.expect(HtmlLocator.label("Deny reason for Bash")).toExist()
+    yield* play.expect(HtmlLocator.label("Bash の拒否理由")).toExist()
 
     const initialLog = play.root.log()
     const panelPath = mountedPath(initialLog, "ThreadPanel")
@@ -192,7 +192,7 @@ test("ThreadPanel: typing in ApprovalCard[req-1] isolates sibling ApprovalCard[r
     const card2Path = mountedPath(initialLog, "ApprovalCard", "req-2")
     const since = initialLog.length
 
-    yield* play.type(HtmlLocator.label("Deny reason for Bash"), "Too risky")
+    yield* play.type(HtmlLocator.label("Bash の拒否理由"), "Too risky")
 
     const afterLog = play.root.log()
     expect(activitySince(afterLog, since, card1Path).some((e) => e._tag === "Update")).toBe(true)
@@ -246,14 +246,14 @@ test("GitDiffPanel: filter typing and CopyText failure stay isolated between Dif
     const diffBodyPath = mountedPath(initialLog, "DiffBodyView")
 
     const since1 = initialLog.length
-    yield* play.type(HtmlLocator.role("searchbox", { name: "Filter changed files" }), "notes")
+    yield* play.type(HtmlLocator.role("searchbox", { name: "変更ファイルを絞り込み" }), "notes")
     const logAfterFilter = play.root.log()
     expect(activitySince(logAfterFilter, since1, fileListPath).some((e) => e._tag === "Update")).toBe(true)
     expect(activitySince(logAfterFilter, since1, panelPath)).toHaveLength(0)
     expect(activitySince(logAfterFilter, since1, diffBodyPath)).toHaveLength(0)
 
     const since2 = logAfterFilter.length
-    yield* play.click(HtmlLocator.role("button", { name: "Copy file path" }))
+    yield* play.click(HtmlLocator.role("button", { name: "ファイルパスをコピー" }))
     yield* play.expect(HtmlLocator.role("alert")).toHaveText(/Copy failed/)
     const logAfterCopyFail = play.root.log()
     expect(activitySince(logAfterCopyFail, since2, panelPath).some((e) => e._tag === "Update")).toBe(true)
@@ -305,7 +305,7 @@ test("App: live MessageDelta stream and ResizedTerminalDrawer isolate unrelated 
       play.root.send(AppMessage.OpenedHistoryThread({ threadId: "t1" }))
       play.root.send(AppMessage.ToggledTerminal())
       yield* play.expect(Locator.text("Hello")).toExist()
-      yield* play.expect(HtmlLocator.role("button", { name: "Hide terminal" })).toExist()
+      yield* play.expect(HtmlLocator.role("button", { name: "ターミナルを隠す" })).toExist()
 
       const settledLog = play.root.log()
       const sidebarPath = mountedPath(settledLog, "Sidebar")
@@ -338,7 +338,7 @@ test("App: live MessageDelta stream and ResizedTerminalDrawer isolate unrelated 
       // Part B: resize terminal drawer via AppMessage.ResizedTerminalDrawer
       const sinceResize = afterDeltaLog.length
       play.root.send(AppMessage.ResizedTerminalDrawer({ height: 360 }))
-      yield* play.expect(HtmlLocator.role("button", { name: "Hide terminal" })).toExist()
+      yield* play.expect(HtmlLocator.role("button", { name: "ターミナルを隠す" })).toExist()
 
       const afterResizeLog = play.root.log()
       expect(activitySince(afterResizeLog, sinceResize, terminalPath).some((e) => e._tag === "PropsChanged")).toBe(true)
@@ -364,13 +364,13 @@ test("SettingsPanel and NewThreadPanel: typing in parent input isolates AgentsSe
       modelsLoading: false,
       modelsError: null,
     })
-    yield* play.expect(HtmlLocator.label("Worktree folder")).toExist()
+    yield* play.expect(HtmlLocator.label("Worktree フォルダ")).toExist()
 
     const initialLog = play.root.log()
     const agentsSectionPath = mountedPath(initialLog, "AgentsSection")
     const since = initialLog.length
 
-    yield* play.type(HtmlLocator.label("Worktree folder"), "/tmp/worktrees")
+    yield* play.type(HtmlLocator.label("Worktree フォルダ"), "/tmp/worktrees")
 
     const afterLog = play.root.log()
     expect(activitySince(afterLog, since, agentsSectionPath)).toHaveLength(0)
@@ -387,13 +387,13 @@ test("SettingsPanel and NewThreadPanel: typing in parent input isolates AgentsSe
       providerCatalog: sampleProviderCatalog,
       modelsLoading: false,
     })
-    yield* play.expect(HtmlLocator.role("textbox", { name: "Message" })).toExist()
+    yield* play.expect(HtmlLocator.role("textbox", { name: "メッセージ" })).toExist()
 
     const initialLog = play.root.log()
     const configRowPath = mountedPath(initialLog, "NewThreadConfigRow")
     const since = initialLog.length
 
-    yield* play.type(HtmlLocator.role("textbox", { name: "Message" }), "Draft message")
+    yield* play.type(HtmlLocator.role("textbox", { name: "メッセージ" }), "Draft message")
 
     const afterLog = play.root.log()
     expect(activitySince(afterLog, since, configRowPath)).toHaveLength(0)

@@ -10,6 +10,7 @@ import {
   effortLabel,
   modelDisplayName,
   ThreadState,
+  threadStatusLabel,
 } from "../../state/WorkspaceState"
 import { ProviderName } from "../icon/ProviderLogo"
 import { ApprovalCardNoDeps } from "./ApprovalCard"
@@ -100,7 +101,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
       }),
       thread.pendingApprovals.length > 0 &&
         h.section
-          .attr("aria-label", "Pending approvals")
+          .attr("aria-label", "承認待ち")
           .class("py-2.5 px-5 border-t border-ui bg-ye-bg flex flex-col gap-2.5 max-h-[55vh] overflow-y-auto")
           .children(thread.pendingApprovals.map((a) => h.children.approvals(a.requestId))),
       model.error !== null && ThreadAlert(h, model.error),
@@ -120,13 +121,13 @@ const ThreadHeader = (h: H, props: { readonly thread: ThreadState; readonly prov
         h.span("·"),
         h.span.attr("data-testid", "thread-provider").children(ProviderName(h, thread.provider)),
         h.span("·"),
-        h.span(modelDisplayName(thread.model, props.providerCatalog) ?? "initializing…"),
+        h.span(modelDisplayName(thread.model, props.providerCatalog) ?? "初期化中…"),
         thread.effort !== null && h.span("·"),
         thread.effort !== null && h.span(effortLabel(thread.effort)),
       ),
     ),
     h.div.class("flex items-center gap-2.5 shrink-0").children(
-      h.span.class(badgeClass(thread.status)).children(thread.status),
+      h.span.class(badgeClass(thread.status)).children(threadStatusLabel(thread.status)),
     ),
   )
 }
@@ -137,14 +138,14 @@ const ThreadAlert = (h: H, error: string) =>
     h.span(error),
     Button(h, { onPress: ThreadPanelMessage.DismissedError() })
       .class("text-lg leading-none cursor-pointer px-1")
-      .attr("aria-label", "Dismiss error")
+      .attr("aria-label", "エラーを閉じる")
       .children("×"),
   )
 
 /** Takes the composer's place once the thread's worktree is deleted. */
 const ArchivedNotice = (h: H) =>
   h.p.attr("role", "note").class("py-3.5 px-5 border-t border-ui bg-bg text-tx-2 text-sm").children(
-    "This thread's worktree was deleted. Its history is read-only.",
+    "このスレッドの Worktree は削除されています。履歴は読み取り専用です。",
   )
 
 export const ThreadPanel = ThreadPanelNoDeps.pipe(

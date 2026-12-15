@@ -37,7 +37,7 @@ export const QuestionCard = (h: H, state: ApprovalCardState, questions: Readonly
     .children(
       h.header.class("flex flex-wrap items-baseline justify-between gap-2").children(
         h.span.class("font-semibold text-bl-tx").children(
-          questions.length === 1 ? "Question" : `Questions (${questions.length})`,
+          questions.length === 1 ? "質問" : `質問 (${questions.length})`,
         ),
         approval.reason !== null &&
           h.span.class("text-xs text-tx-2").children(approval.reason),
@@ -52,19 +52,19 @@ export const QuestionCard = (h: H, state: ApprovalCardState, questions: Readonly
         })
       ),
       h.div.class("flex flex-wrap items-center gap-2").children(
-        DenyReasonInput(h, state, "Or decline with a note…"),
+        DenyReasonInput(h, state, "または理由を添えて辞退…"),
         Button(h, {
           props: { disabled: disabled || !allAnswered },
           onPress: ApprovalCardMessage.SubmittedQuestionAnswers({ answers }),
         })
           .class(buttonClass("primary"))
-          .children(resolving ? "Sending…" : questions.length === 1 ? "Submit answer" : "Submit answers"),
+          .children(resolving ? "送信中…" : "回答を送信"),
         Button(h, {
           props: { disabled },
           onPress: ApprovalCardMessage.ClickedApproval({ decision: "deny" }),
         })
           .class(buttonClass("danger"))
-          .children(resolving ? "Sending…" : "Decline"),
+          .children(resolving ? "送信中…" : "辞退"),
       ),
     )
 }
@@ -109,7 +109,7 @@ const QuestionFieldset = (h: H, q: QuestionState) =>
       h.legend.class("px-1.5 flex flex-wrap items-center gap-1.5 text-sm font-semibold text-tx").children(
         q.question.header !== null && h.span.class(questionPillClass).children(q.question.header),
         h.span(q.question.question),
-        q.question.multiSelect && h.span.class(questionPillClass).children("multi-select"),
+        q.question.multiSelect && h.span.class(questionPillClass).children("複数選択可"),
       ),
       q.question.multiSelect ? CheckboxOptions(h, q) : RadioOptions(h, q),
     )
@@ -185,7 +185,7 @@ const OtherAnswerRow = (h: H, q: QuestionState, control: OptionControl) =>
     .children(
       h.label.class(questionOptionLabelClass).children(
         control(OTHER_OPTION, q.draft.useOther, `${q.groupName}:other`),
-        h.span("Other"),
+        h.span("その他"),
       ),
       Input(h, {
         props: { value: q.draft.otherText, disabled: q.card.disabled },
@@ -198,8 +198,8 @@ const OtherAnswerRow = (h: H, q: QuestionState, control: OptionControl) =>
       })
         .attrs({
           type: "text",
-          "aria-label": `Other answer for ${q.question.question}`,
-          placeholder: "Type a custom answer…",
+          "aria-label": `「${q.question.question}」のその他の回答`,
+          placeholder: "自由入力…",
         })
         .class(inputClass(), "flex-1 min-w-45"),
     )

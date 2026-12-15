@@ -46,14 +46,14 @@ export const WorktreeGitBadgeNoDeps = Html.component({
       abText !== "" &&
         h.span
           .attr("data-testid", "git-ahead-behind")
-          .attr("title", upstream !== null ? `Upstream ${upstream}` : "Upstream ahead/behind")
+          .attr("title", upstream !== null ? `Upstream: ${upstream}` : "Upstream との差分")
           .class("font-mono text-3xs font-semibold text-tx-2 tracking-[-0.02em]")
           .children(abText),
       count > 0 &&
         h.span
           .attr("data-testid", "git-changes-badge")
-          .attr("aria-label", `${count} changed file${count === 1 ? "" : "s"}`)
-          .attr("title", `${count} changed file${count === 1 ? "" : "s"}`)
+          .attr("aria-label", `変更ファイル ${count} 件`)
+          .attr("title", `変更ファイル ${count} 件`)
           .class("font-mono text-3xs font-semibold py-px px-1.25 rounded-full bg-ui border border-ui-2 text-tx leading-[1.3]")
           .children(String(count)),
     )

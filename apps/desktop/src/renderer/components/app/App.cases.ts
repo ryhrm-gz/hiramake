@@ -159,7 +159,7 @@ export const AppCases = Case.make(AppNoDeps, {
   sidebarError: {
     model: model({
       selectedWorktree: FIXTURE_CWD,
-      error: "Not a git repository — run `git init` first (/Users/me/Downloads)",
+      error: "Git リポジトリではありません — 先に `git init` を実行してください (/Users/me/Downloads)",
     }),
     layer: sample,
   },

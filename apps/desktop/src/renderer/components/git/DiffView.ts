@@ -73,7 +73,7 @@ export const DiffPane = (h: H, options: {
   readonly diff: AsyncResult.AsyncResult<GitFileDiff, CommandError>
 }) => {
   const { active } = options
-  if (active === undefined) return CenterState(h, { text: "Select a file to inspect its diff." })
+  if (active === undefined) return CenterState(h, { text: "ファイルを選択すると Diff を表示します。" })
   return h.div.class("flex-1 min-w-0 min-h-0 flex flex-col bg-bg overflow-hidden").children(
     DiffPaneHeader(h, active),
     options.copyError !== null &&
@@ -96,9 +96,9 @@ const DiffPaneHeader = (h: H, entry: DiffFileEntry) => {
       !entry.binary && entry.deletions !== null && entry.deletions > 0 &&
         h.span.class("text-re-tx", "shrink-0 flex items-center gap-1 font-mono text-2xs").children(`-${entry.deletions}`),
       Button(h, { onPress: GitDiffPanelMessage.ClickedCopyFilePath({ file: entry.file }) })
-        .attr("aria-label", "Copy file path")
+        .attr("aria-label", "ファイルパスをコピー")
         .class(buttonClass("secondary", "xs"))
-        .children("Copy path"),
+        .children("パスをコピー"),
     ),
   )
 }
@@ -119,8 +119,8 @@ export const DiffBodyView = Html.component({
     const parsed = parseUnifiedDiff(h.props.patch)
     if (h.props.binary || parsed.isBinary) {
       return CenterState(h, {
-        heading: "Binary file changed",
-        text: "Text diff preview is unavailable for binary files.",
+        heading: "バイナリファイルが変更されています",
+        text: "バイナリファイルのテキスト Diff は表示できません。",
       })
     }
     return parsed.hunks.length === 0
@@ -132,12 +132,12 @@ export const DiffBodyView = Html.component({
 /** The loaded diff: a truncation warning, then the parsed diff body. */
 const DiffBody = (h: H, diff: AsyncResult.AsyncResult<GitFileDiff, CommandError>) =>
   AsyncResult.match(diff, {
-    onInitial: () => CenterState(h, { text: "Loading diff…" }),
-    onFailure: ({ cause }) => CenterState(h, { heading: "Could not load diff", text: failureMessage(cause), alert: true }),
+    onInitial: () => CenterState(h, { text: "Diff を読み込み中…" }),
+    onFailure: ({ cause }) => CenterState(h, { heading: "Diff を読み込めませんでした", text: failureMessage(cause), alert: true }),
     onSuccess: ({ value }) => [
       value.truncated &&
         h.div.class("shrink-0 py-1.75 px-3.5 bg-ye-bg border-b border-ye-ui text-ye-tx text-xs").children(
-          "Diff truncated to 256 KB. Open the file in an editor to inspect the full change.",
+          "Diff は 256 KB で省略されました。変更全体を確認するにはエディタで開いてください。",
         ),
       DiffBodyView(h, {
         key: `${value.scope}:${value.file}`,
@@ -151,7 +151,7 @@ const NoLineChanges = <M>(h: HtmlNS.H<M>, parsed: ParsedDiff) =>
   h.div.class("flex-1 min-h-0 overflow-auto").children(
     parsed.headers.length > 0 &&
       h.pre.class("py-3 px-3.5 font-mono text-xs text-tx-2 whitespace-pre-wrap").children(parsed.headers.join("\n")),
-    CenterState(h, { text: parsed.headers.length > 0 ? "No text line changes." : "No diff available." }),
+    CenterState(h, { text: parsed.headers.length > 0 ? "テキスト行の変更はありません。" : "表示できる Diff がありません。" }),
   )
 
 /**

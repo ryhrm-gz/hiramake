@@ -34,13 +34,13 @@ export const WorktreeFolderSection = (h: H, state: SettingsSectionState, draft: 
   const worktreeRoot = state.settings.worktreeRoot
   const unchanged = draft.trim() === (worktreeRoot ?? "")
   return [
-    h.h3.class("text-sm font-semibold").children("Worktree folder"),
+    h.h3.class("text-sm font-semibold").children("Worktree フォルダ"),
     h.p.class("text-xs text-tx-2").children(
-      "New worktrees are created as ",
+      "新しい Worktree は ",
       h.span.class("font-mono text-xs").children("<folder>/<project>/<branch>"),
-      ". Projects with the same folder name get their own folder. Leave empty to use the default (",
+      " として作成されます。同名のプロジェクトがある場合は別フォルダが割り当てられます。空欄にするとデフォルト（",
       h.span.class("font-mono text-xs").children(defaultWorktreeRootLabel),
-      "). Existing worktrees stay where they are.",
+      "）が使われます。既存の Worktree は移動されません。",
     ),
     h.form.class("flex flex-col gap-2").on("submit", SettingsPanelMessage.SubmittedSettings()).children(
       Input(h, {
@@ -49,7 +49,7 @@ export const WorktreeFolderSection = (h: H, state: SettingsSectionState, draft: 
       })
         .attrs({
           type: "text",
-          "aria-label": "Worktree folder",
+          "aria-label": "Worktree フォルダ",
           placeholder: defaultWorktreeRootLabel,
           spellcheck: "false",
         })
@@ -57,13 +57,13 @@ export const WorktreeFolderSection = (h: H, state: SettingsSectionState, draft: 
       h.div.class("flex gap-2").children(
         Button(h, { props: { type: "submit", disabled: !connected || saving || unchanged } })
           .class(buttonClass("primary"))
-          .children(saving ? "Saving…" : "Save"),
+          .children(saving ? "保存中…" : "保存"),
         Button(h, {
           props: { disabled: !connected || saving || worktreeRoot === null },
           onPress: SettingsPanelMessage.ClickedUseDefault(),
         })
           .class(buttonClass("secondary"))
-          .children("Use default"),
+          .children("デフォルトに戻す"),
       ),
     ),
   ]
@@ -73,7 +73,7 @@ export const WorktreeFolderSection = (h: H, state: SettingsSectionState, draft: 
 export const DeletingWorktreesSection = (h: H, state: SettingsSectionState) => {
   const disabled = !state.connected || state.saving
   return [
-    h.h3.class("text-sm font-semibold").children("Deleting worktrees"),
+    h.h3.class("text-sm font-semibold").children("Worktree の削除"),
     h.label.class(checkboxRowClass).children(
       checkbox(h, {
         key: "delete-threads",
@@ -81,10 +81,10 @@ export const DeletingWorktreesSection = (h: H, state: SettingsSectionState) => {
         disabled,
         onToggle: (checked) => SettingsPanelMessage.ToggledDeleteThreads({ checked }),
       }),
-      h.span("Also delete the worktree's threads"),
+      h.span("Worktree のスレッドも削除する"),
     ),
     h.p.class("text-xs text-tx-2").children(
-      "When off, a deleted worktree's threads stay in the project folder's history as read-only.",
+      "オフにすると、削除した Worktree のスレッドはプロジェクトフォルダの履歴に読み取り専用として残ります。",
     ),
     h.label.class(checkboxRowClass).children(
       checkbox(h, {
@@ -93,10 +93,10 @@ export const DeletingWorktreesSection = (h: H, state: SettingsSectionState) => {
         disabled,
         onToggle: (checked) => SettingsPanelMessage.ToggledDeleteBranch({ checked }),
       }),
-      h.span("Also delete the worktree's local branch"),
+      h.span("Worktree のローカルブランチも削除する"),
     ),
     h.p.class("text-xs text-tx-2").children(
-      "The branch is force-deleted, including commits not merged or pushed elsewhere.",
+      "他のブランチにマージ・プッシュされていないコミットを含め、ブランチは強制削除されます。",
     ),
   ]
 }

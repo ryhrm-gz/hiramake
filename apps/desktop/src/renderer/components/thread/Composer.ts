@@ -192,11 +192,11 @@ export const ThreadComposerNoDeps = Html.component({
 const ComposerInput = (h: H, { props, draft, sending }: ComposerViewState) =>
   h.textarea
     .attrs({
-      "aria-label": "Message",
+      "aria-label": "メッセージ",
       rows: "3",
       placeholder: props.status === "running"
-        ? "Waiting for current turn to finish…"
-        : `Ask ${providerLabel(props.provider)} to inspect, edit, or run commands… (Enter to send, Shift+Enter for newline)`,
+        ? "現在のターンが完了するまでお待ちください…"
+        : `${providerLabel(props.provider)} に調査・編集・コマンド実行を依頼… (Enter で送信、Shift+Enter で改行)`,
     })
     .class(promptInputClass)
     .value(draft)
@@ -243,7 +243,7 @@ const ComposerControls = (h: H, state: ComposerViewState) => {
         size: "sm",
         value: effortSelect.value,
         options: [
-          ...(effortSelect.value === "" ? [{ value: "", label: "Default" }] : []),
+          ...(effortSelect.value === "" ? [{ value: "", label: "デフォルト" }] : []),
           ...effortSelect.options.map((level) => ({ value: level, label: effortLabel(level) })),
         ],
         disabled: !props.connected ||
@@ -263,9 +263,9 @@ const ComposerActions = (h: H, { props, draft, sending, interrupting }: Composer
     props.status === "running" &&
       Button(h, { props: { disabled: !props.connected || interrupting }, onPress: ThreadComposerMessage.ClickedInterrupt() })
         .class(buttonClass("secondary"))
-        .children(interrupting ? "Interrupting…" : "Interrupt"),
+        .children(interrupting ? "中断中…" : "中断"),
     Button(h, { props: { type: "submit", disabled: !canSend } })
       .class(buttonClass("primary"))
-      .children(sending ? "Sending…" : "Send"),
+      .children(sending ? "送信中…" : "送信"),
   )
 }

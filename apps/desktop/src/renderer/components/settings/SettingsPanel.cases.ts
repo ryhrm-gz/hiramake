@@ -96,7 +96,7 @@ export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
       SettingsPanelMessage.UpdatedDraft({ value: "relative/path" }),
       SettingsPanelMessage.SubmittedSettings(),
     ],
-    layer: failingLayer("worktreeRoot must be an absolute path"),
+    layer: failingLayer("Worktree フォルダは絶対パスで指定してください: relative/path"),
   },
   disconnected: {
     props: { settings: custom, connected: false, providerCatalog: sampleProviderCatalog },

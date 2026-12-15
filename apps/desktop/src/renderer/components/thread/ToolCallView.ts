@@ -109,7 +109,7 @@ function renderTextDiffRow<Msg>(
     return h.div
       .key(key)
       .class(diffCollapsedClass)
-      .children(`⋯ ${row.count} unchanged line${row.count === 1 ? "" : "s"}`)
+      .children(`⋯ 変更なし ${row.count} 行`)
   }
 
   const rowTone = row.kind === "add"
@@ -268,7 +268,7 @@ const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, cwd: string | un
           singleReplaceAll &&
             h.span.class(pillClass("warning")).children("replace all"),
           parsed.edits.length > 1 &&
-            h.span.class(pillClass()).children(`${parsed.edits.length} edits`),
+            h.span.class(pillClass()).children(`${parsed.edits.length} 件の編集`),
         ),
         h.div.class(headerRightClass).children(
           parsed.totalAdditions > 0 &&
@@ -282,13 +282,13 @@ const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, cwd: string | un
         h.div.key(`edit-${editIndex}`).children(
           parsed.edits.length > 1 &&
             h.div.class("flex items-center gap-1.5 py-0.75 px-2.5 font-mono text-2xs text-tx-2 bg-bg-2 border-y border-ui").children(
-              h.span(`Edit ${editIndex + 1} of ${parsed.edits.length}`),
+              h.span(`編集 ${editIndex + 1} / ${parsed.edits.length}`),
               edit.replaceAll &&
                 h.span.class(pillClass("warning")).children("replace all"),
             ),
           h.div.class(diffTableClass).children(
             edit.diff.rows.length === 0
-              ? h.div.class(diffCollapsedClass).children("(empty edit)")
+              ? h.div.class(diffCollapsedClass).children("(変更なし)")
               : edit.diff.rows.map((row, rowIndex) =>
                 renderTextDiffRow(h, row, `row-${editIndex}-${rowIndex}`)
               ),
@@ -359,7 +359,7 @@ const WriteInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Write">, cwd: string | 
         parsed.overwrite && h.span.class(pillClass("warning")).children("overwrite"),
         parsed.lineCount !== null &&
           h.span.class(pillClass()).children(
-            `${parsed.lineCount} line${parsed.lineCount === 1 ? "" : "s"}`,
+            `${parsed.lineCount} 行`,
           ),
       ),
     ),
@@ -367,7 +367,7 @@ const WriteInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Write">, cwd: string | 
       h.pre.class(codeBlockClass("embedded")).children(h.code(previewText)),
     truncatedCount > 0 &&
       h.div.class("py-1.25 px-2.5 text-2xs text-tx-2 border-t border-ui bg-bg-2").children(
-        `… ${truncatedCount} more line${truncatedCount === 1 ? "" : "s"}`,
+        `… 他 ${truncatedCount} 行`,
       ),
   )
 }
@@ -543,7 +543,7 @@ const AskQuestionInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"AskQuestion">) =>
           h.div.class("flex flex-wrap items-center gap-1.5").children(
             q.header !== null && h.span.class(pillClass()).children(q.header),
             h.span.class("text-xs font-semibold text-tx").children(q.question),
-            q.multiSelect && h.span.class(pillClass()).children("multi-select"),
+            q.multiSelect && h.span.class(pillClass()).children("複数選択可"),
           ),
           h.div.class("flex flex-col gap-1 pl-1").children(
             q.options.map((opt, optIdx) => {

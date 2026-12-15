@@ -373,7 +373,7 @@ test("projects ProjectAdded/ProjectRemoved with normalization, idempotency, auto
   expect(threadsForProject(s1, "/Users/me/alpha/").map((t) => t.threadId)).toEqual(["t1"])
   expect(orderedVisibleThreads(s1).map((t) => t.threadId)).toEqual(["t2", "t1"])
   expect(threadTitle(s1.threads.get("t1")!)).toBe("Fix build error")
-  expect(threadTitle(s1.threads.get("t2")!)).toBe("New thread")
+  expect(threadTitle(s1.threads.get("t2")!)).toBe("新しいスレッド")
   expect(projectPendingApprovalCount(threadsForProject(s1, "/Users/me/alpha"))).toBe(1)
 
   // Removing a project hides its threads from visible lists without deleting thread history
@@ -639,7 +639,7 @@ test("pure model and effort helpers handle filtering, defaults, clamping, alias 
   expect(resolveThreadModelSelect(null, filtered, claudeEntry)).toEqual({
     value: "",
     options: [
-      { id: "", name: "Default" },
+      { id: "", name: "デフォルト" },
       {
         id: "sonnet",
         name: "Sonnet 5.5",

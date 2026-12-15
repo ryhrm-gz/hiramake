@@ -32,10 +32,10 @@ type H = HtmlNS.H<WorktreeViewMessage>
 
 const summarizeTab = (workspace: WorkspaceState, tab: Tab): WorktreeTabItem => {
   const key = tabKey(tab)
-  if (tab._tag === "Diff") return { key, title: "Changes", source: "git", running: false, approvals: 0 }
-  if (tab._tag === "NewThread") return { key, title: "New thread", source: null, running: false, approvals: 0 }
+  if (tab._tag === "Diff") return { key, title: "変更", source: "git", running: false, approvals: 0 }
+  if (tab._tag === "NewThread") return { key, title: "新しいスレッド", source: null, running: false, approvals: 0 }
   const thread = workspace.threads.get(tab.threadId)
-  if (thread === undefined) return { key, title: "Starting…", source: null, running: true, approvals: 0 }
+  if (thread === undefined) return { key, title: "開始中…", source: null, running: true, approvals: 0 }
   return {
     key,
     title: threadTitle(thread),
@@ -124,7 +124,7 @@ export const WorktreeViewNoDeps = Html.component({
       view: (tabs) =>
         tabs.root(h.div.class("contents")).children(
           h.div.key(`tabbar:${props.entryPath}`).class("titlebar relative flex items-stretch gap-0.5 pl-2 pr-[calc(8px+var(--titlebar-inset-end))]").children(
-            tabs.list(h.div.attr("aria-label", `Tabs in ${props.entryLabel}`).class("flex-1 min-w-0 flex items-stretch gap-0.5 overflow-x-auto")).children(
+            tabs.list(h.div.attr("aria-label", `${props.entryLabel} のタブ`).class("flex-1 min-w-0 flex items-stretch gap-0.5 overflow-x-auto")).children(
               props.tabs.map((tab) => {
                 const isActive = tab.key === props.activeKey
                 return h.div.key(tab.key).class("shrink-0 max-w-60 flex items-center gap-0.5 border-b-2", isActive ? "border-tx" : "border-transparent").children(
@@ -162,15 +162,15 @@ const TabLabel = (h: H, label: WorktreeTabItem) => [
       .attr("aria-label", approvalsLabel(label.approvals))
       .class("shrink-0 rounded-full bg-ye size-1.75")
     : label.running &&
-      h.span.attr("aria-label", "running").class("shrink-0 rounded-full bg-bl-tx size-1.75"),
+      h.span.attr("aria-label", "実行中").class("shrink-0 rounded-full bg-bl-tx size-1.75"),
 ]
 
 const TabCloseButton = (h: H, key: string, title: string) =>
   withTip(h, {
     key: `close:${key}`,
-    label: "Close tab",
+    label: "タブを閉じる",
     trigger: Button(h, { onPress: WorktreeViewMessage.ClosedTab({ key }) })
-      .attr("aria-label", `Close tab ${title}`)
+      .attr("aria-label", `タブ「${title}」を閉じる`)
       .class(iconButtonClass({ size: "sm" }))
       .children("×"),
   })

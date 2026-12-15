@@ -40,13 +40,13 @@ export const TerminalTabLabel = (h: H, state: TerminalDrawerState, term: Termina
 export const KillTerminalButton = (h: H, state: TerminalDrawerState, term: TerminalInfo, label: string) =>
   withTip(h, {
     key: `kill:${term.terminalId}`,
-    label: `Kill ${label}`,
+    label: `${label} を終了`,
     side: "top",
     trigger: Button(h, {
       props: { disabled: !state.connected || state.model.closingIds.includes(term.terminalId) },
       onPress: TerminalPanelMessage.ClickedCloseTerminal({ terminalId: term.terminalId }),
     })
-      .attr("aria-label", `Kill terminal ${label}`)
+      .attr("aria-label", `ターミナル ${label} を終了`)
       .class(terminalIconButtonClass)
       .children("×"),
   })
@@ -54,13 +54,13 @@ export const KillTerminalButton = (h: H, state: TerminalDrawerState, term: Termi
 export const NewTerminalButton = (h: H, state: TerminalDrawerState) =>
   withTip(h, {
     key: "new",
-    label: "New terminal",
+    label: "新しいターミナル",
     side: "top",
     trigger: Button(h, {
       props: { disabled: !state.connected || state.creating },
       onPress: TerminalPanelMessage.ClickedNewTerminal(),
     })
-      .attr("aria-label", "New terminal")
+      .attr("aria-label", "新しいターミナル")
       .class(terminalIconButtonClass)
       .children("+"),
   })
@@ -83,24 +83,24 @@ export const TerminalHeaderActions = (h: H, state: TerminalDrawerState, props: {
     StatusBadge(h, state),
     withTip(h, {
       key: "clear",
-      label: "Clear terminal (Cmd+K)",
+      label: "ターミナルをクリア (Cmd+K)",
       side: "top",
       describesTrigger: true,
       trigger: Button(h, {
         props: { disabled: state.active === undefined },
         onPress: TerminalPanelMessage.ClickedClear(),
       })
-        .attr("aria-label", "Clear terminal")
+        .attr("aria-label", "ターミナルをクリア")
         .class(buttonClass("secondary", "xs"), "h-5.5")
-        .children("Clear"),
+        .children("クリア"),
     }),
     withTip(h, {
       key: "hide",
-      label: "Hide terminal (Ctrl+` / Cmd+J)",
+      label: "ターミナルを隠す (Ctrl+` / Cmd+J)",
       side: "top",
       describesTrigger: true,
       trigger: Button(h, { onPress: TerminalPanelMessage.ClickedHideDrawer() })
-        .attr("aria-label", "Hide terminal")
+        .attr("aria-label", "ターミナルを隠す")
         .class(terminalIconButtonClass)
         .children("⌄"),
     }),
@@ -114,25 +114,25 @@ const StatusBadge = (h: H, state: TerminalDrawerState) => {
   if (exited) {
     const exitCode = model.exitCodes[active.terminalId] ?? active.exitCode
     return [
-      h.span.class(badgeClass()).children(exitCode === null ? "exited" : `exited (${exitCode})`),
+      h.span.class(badgeClass()).children(exitCode === null ? "終了" : `終了 (${exitCode})`),
       Button(h, {
         props: { disabled: !state.connected || state.creating },
         onPress: TerminalPanelMessage.ClickedRestartTerminal({ terminalId: active.terminalId }),
       })
         .class(buttonClass("secondary", "xs"), "h-5.5")
-        .children("Restart"),
+        .children("再起動"),
     ]
   }
   if (model.connection === "disconnected") {
     return [
-      h.span.class(badgeClass("approval")).children("disconnected"),
+      h.span.class(badgeClass("approval")).children("切断"),
       Button(h, { props: { disabled: !state.connected }, onPress: TerminalPanelMessage.ClickedReconnect() })
         .class(buttonClass("secondary", "xs"), "h-5.5")
-        .children("Reconnect"),
+        .children("再接続"),
     ]
   }
   if (model.connection === "connected") {
-    return h.span.class(badgeClass("idle")).children("running")
+    return h.span.class(badgeClass("idle")).children("実行中")
   }
-  return h.span.class(badgeClass("running")).children("connecting")
+  return h.span.class(badgeClass("running")).children("接続中")
 }

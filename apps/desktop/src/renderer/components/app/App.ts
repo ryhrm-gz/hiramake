@@ -220,13 +220,13 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
     AsyncResult.match(workspaceResult, {
       onInitial: () =>
         EmptyState(h, {
-          heading: "Connecting to server",
-          description: "Connecting to the ADE server… Run `bun run dev` if it is not running.",
+          heading: "サーバーに接続中",
+          description: "ADE サーバーに接続しています… 起動していない場合は `bun run dev` を実行してください。",
         }),
       onFailure: () =>
         EmptyState(h, {
-          heading: "Server unreachable",
-          description: "Server is not reachable. Run `bun run dev`.",
+          heading: "サーバーに接続できません",
+          description: "サーバーに接続できません。`bun run dev` を実行してください。",
           alert: true,
         }),
       onSuccess: ({ value }) => {
@@ -236,7 +236,7 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
           case "Worktree":
             return worktreePane(h, model, value, main.entry)
           case "Loading":
-            return EmptyState(h, { heading: "Loading…", description: "Waiting for the server to finish setting up." })
+            return EmptyState(h, { heading: "読み込み中…", description: "サーバーの準備完了を待っています。" })
           case "Empty":
             return noProjects(h)
         }
@@ -288,7 +288,7 @@ const terminalDrawer = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry
       Resized: ({ height }) => AppMessage.ResizedTerminalDrawer({ height }),
       SelectedTerminal: ({ terminalId }) => AppMessage.SelectedTerminal({ path: entry.path, terminalId }),
     },
-    fallback: () => PanelError(h, "terminal"),
+    fallback: () => PanelError(h, "ターミナル"),
   })
 )
 
@@ -296,15 +296,15 @@ const terminalDrawer = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry
 const activePanel = AppDef.fragment((h, workspace: WorkspaceState, entry: WorktreeEntry, active: Tab | undefined) => {
   if (active === undefined) return null
   if (active._tag === "Diff") {
-    return h.children.diffs(entry.path, { fallback: () => PanelError(h, "git diff view") })
+    return h.children.diffs(entry.path, { fallback: () => PanelError(h, "Git Diff ビュー") })
   }
   if (active._tag === "NewThread") {
-    return h.children.newThreads(active.id, { fallback: () => PanelError(h, "new thread view") })
+    return h.children.newThreads(active.id, { fallback: () => PanelError(h, "新規スレッド画面") })
   }
   if (!workspace.threads.has(active.threadId)) {
-    return EmptyState(h, { heading: "Starting thread…", description: "Waiting for session initialization." })
+    return EmptyState(h, { heading: "スレッドを開始中…", description: "セッションの初期化を待っています。" })
   }
-  return h.children.panels(active.threadId, { fallback: () => PanelError(h, "this thread") })
+  return h.children.panels(active.threadId, { fallback: () => PanelError(h, "このスレッド") })
 })
 
 const settingsPane = AppDef.fragment((h, workspace: WorkspaceState) => {
@@ -321,7 +321,7 @@ const settingsPane = AppDef.fragment((h, workspace: WorkspaceState) => {
       modelsError: AsyncResult.isFailure(providerModelsResult) ? failureMessage(providerModelsResult.cause) : null,
     },
     onEmit: { Closed: () => AppMessage.ClosedSettings() },
-    fallback: () => PanelError(h, "settings"),
+    fallback: () => PanelError(h, "設定"),
   })
 })
 
@@ -329,15 +329,15 @@ const settingsPane = AppDef.fragment((h, workspace: WorkspaceState) => {
 const noProjects = AppDef.fragment((h) => {
   const adding = h.isRunning(PickDirectory) || h.isRunning(AddProject)
   return EmptyState(h, {
-    heading: "No projects yet",
-    description: "Select a git repository folder to start working with threads.",
+    heading: "プロジェクトがまだありません",
+    description: "Git リポジトリのフォルダを選択してスレッドを始めましょう。",
   }).children(
     Button(h, {
       props: { disabled: !isConnected(h.queries.workspace) || adding },
       onPress: AppMessage.ClickedAddProject(),
     })
       .class(buttonClass("primary"), "mt-4")
-      .children(adding ? "Adding…" : "Select folder…"),
+      .children(adding ? "追加中…" : "フォルダを選択…"),
   )
 })
 
@@ -534,7 +534,7 @@ export const AppNoDeps = AppDef.make({
         selectedWorktree: (selected) => current === path || selected === path ? projectCwd : selected,
         pendingSeq: null,
         historyOpen: (open) => current === path ? false : open,
-        error: branchError === null ? null : `Worktree deleted, but its branch could not be deleted: ${branchError}`,
+        error: branchError === null ? null : `Worktree は削除されましたが、ブランチを削除できませんでした: ${branchError}`,
       })
     },
     FailedRemoveWorktree: ($, { path, message }) =>
@@ -639,7 +639,7 @@ export const AppNoDeps = AppDef.make({
         ),
       ),
     SucceededCopyWorktreePath: ($, { path }) =>
-      $.evolve({ error: null }).run(ShowToast.make({ id: "copied-path", title: "Copied path", description: path })),
+      $.evolve({ error: null }).run(ShowToast.make({ id: "copied-path", title: "パスをコピーしました", description: path })),
     FailedCopyWorktreePath: ($, { message }) => $.evolve({ error: message }),
     RequestedHistoryMenu: ($, { open }) => $.evolve({ historyOpen: open }),
     OpenedHistoryThread: ($, { threadId }) => {
