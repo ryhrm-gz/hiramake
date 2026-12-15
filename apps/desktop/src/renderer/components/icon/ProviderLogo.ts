@@ -4,13 +4,12 @@ import { providerLabel } from "../../state/WorkspaceState"
 import antigravityLogo from "./antigravity.svg"
 import claudeLogo from "./claude.svg"
 
-const providerLogos: Readonly<Record<ProviderKind, string>> = {
-  claude: claudeLogo,
-  antigravity: antigravityLogo,
+/** Each provider's logo file, and the class its `<img>` needs. */
+export const providerLogos: Readonly<Record<ProviderKind, { readonly src: string; readonly class: string }>> = {
+  claude: { src: claudeLogo, class: "shrink-0" },
+  // The official file has a 12.5% margin around the mark and Claude's has none: show only the mark, so both look the same size.
+  antigravity: { src: antigravityLogo, class: "shrink-0 [object-view-box:inset(12.5%)]" },
 }
-
-/** The official file has a 12.5% margin around the mark and Claude's has none: show only the mark, so both look the same size. */
-const ANTIGRAVITY_CROP = "[object-view-box:inset(12.5%)]"
 
 /**
  * `img`: the provider's logo in its brand colors, sized by a CSS length.
@@ -22,8 +21,8 @@ export const ProviderLogo = <M>(
   options: { readonly size: string; readonly label?: string | undefined },
 ) =>
   h.img
-    .attrs({ src: providerLogos[provider], alt: options.label ?? "" })
-    .class("shrink-0", provider === "antigravity" && ANTIGRAVITY_CROP)
+    .attrs({ src: providerLogos[provider].src, alt: options.label ?? "" })
+    .class(providerLogos[provider].class)
     .style({ width: options.size, height: options.size })
 
 /** `span`: the logo, sized to the text, and the provider's name. */
