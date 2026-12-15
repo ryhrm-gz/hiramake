@@ -17,7 +17,9 @@ import trashSvg from "iconoir/icons/regular/trash.svg" with { type: "text" }
 import warningTriangleSvg from "iconoir/icons/regular/warning-triangle.svg" with { type: "text" }
 import xmarkSvg from "iconoir/icons/regular/xmark.svg" with { type: "text" }
 import starSolidSvg from "iconoir/icons/solid/star.svg" with { type: "text" }
+import { ProviderKinds } from "@ade/protocol"
 import { defineIcon, Icon, type IconView } from "./Icon"
+import { ProviderLogo, ProviderName } from "./ProviderLogo"
 import "./Icon.cases.css"
 
 const SettingsIcon = defineIcon(settingsSvg)
@@ -59,7 +61,7 @@ const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly icon: IconV
 const IconShowcase = Html.component({
   name: "Icon",
   props: Schema.Struct({
-    mode: Schema.Literals(["gallery", "sizesAndStrokes", "colorsAndButtons"]),
+    mode: Schema.Literals(["gallery", "sizesAndStrokes", "colorsAndButtons", "providerLogos"]),
   }),
   model: Schema.Struct({}),
   message: Schema.Never,
@@ -179,6 +181,22 @@ const IconShowcase = Html.component({
           ),
         )
       }
+
+      case "providerLogos":
+        return h.div.class("icon-cases-root").children(
+          h.h2.class("icon-cases-title").children("Provider logos"),
+          ProviderKinds.map((provider) =>
+            h.div.key(provider).class("icon-cases-row").children(
+              ([14, 16, 24, 32] as const).map((size) =>
+                h.div.key(`${provider}-${size}`).class("icon-cases-chip").children(
+                  ProviderLogo(h, provider, { size: `${size}px` }),
+                  h.span.class("icon-cases-label").children(`${size}px`),
+                )
+              ),
+              h.div.class("icon-cases-chip").children(ProviderName(h, provider)),
+            )
+          ),
+        )
     }
   },
 })
@@ -187,4 +205,5 @@ export const IconCases = Case.make(IconShowcase, {
   gallery: { props: { mode: "gallery" } },
   sizesAndStrokes: { props: { mode: "sizesAndStrokes" } },
   colorsAndButtons: { props: { mode: "colorsAndButtons" } },
+  providerLogos: { props: { mode: "providerLogos" } },
 })

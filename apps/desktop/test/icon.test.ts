@@ -1,3 +1,4 @@
+import { ProviderKinds } from "@ade/protocol"
 import { describe, expect, test } from "bun:test"
 import { Effect, Schema } from "effect"
 import type { View } from "effect/ui"
@@ -8,6 +9,7 @@ import gitSvg from "iconoir/icons/regular/git.svg" with { type: "text" }
 import settingsSvg from "iconoir/icons/regular/settings.svg" with { type: "text" }
 import starSolidSvg from "iconoir/icons/solid/star.svg" with { type: "text" }
 import { defineIcon, Icon, type IconOptions } from "../src/renderer/components/icon/Icon"
+import { ProviderLogo, ProviderName } from "../src/renderer/components/icon/ProviderLogo"
 
 const makeHost = (render: (h: Html.H<never>) => View.Input<never>) =>
   Html.component({
@@ -135,6 +137,29 @@ describe("Icon", () => {
         role: "img",
         "aria-label": "Settings",
       })
+    }).pipe(Effect.scoped, Effect.runSync)
+  })
+})
+
+describe("ProviderLogo", () => {
+  test("shows each provider's own image, named by its label", () => {
+    Effect.gen(function*() {
+      const Host = makeHost((h) =>
+        ProviderKinds.map((provider) => ProviderLogo(h, provider, { size: "14px", label: provider }))
+      )
+      const s = yield* HtmlScene.make(Host, {})
+      for (const provider of ProviderKinds) {
+        s.expect(HtmlLocator.role("img", { name: provider })).toHaveAttribute("src", new RegExp(`${provider}.*\\.svg`))
+      }
+    }).pipe(Effect.scoped, Effect.runSync)
+  })
+
+  test("ProviderName hides the logo from assistive tech and shows the name", () => {
+    Effect.gen(function*() {
+      const Host = makeHost((h) => ProviderName(h, "antigravity").attr("data-testid", "name"))
+      const s = yield* HtmlScene.make(Host, {})
+      s.expect(Locator.testId("name")).toHaveText("Antigravity")
+      s.expect(Locator.tag("img")).toHaveAttribute("alt", "")
     }).pipe(Effect.scoped, Effect.runSync)
   })
 })

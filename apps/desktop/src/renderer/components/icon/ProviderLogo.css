@@ -1,0 +1,14 @@
+@layer components.kit {
+  .provider-logo {
+    display: block;
+    flex-shrink: 0;
+  }
+
+  .provider-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    /* The box's baseline is the logo's bottom edge: align by the line instead, so the name stays level with the text around it. */
+    vertical-align: top;
+  }
+}
