@@ -174,6 +174,10 @@
   --color-re-bg-2: light-dark(var(--color-red-100), var(--color-red-900));
   --color-re-ui: light-dark(var(--color-red-200), var(--color-red-800));
   --color-re-tx: light-dark(var(--color-red-800), var(--color-red-200));
+  --color-or-bg: light-dark(var(--color-orange-50), var(--color-orange-950));
+  --color-or-bg-2: light-dark(var(--color-orange-100), var(--color-orange-900));
+  --color-or-ui: light-dark(var(--color-orange-200), var(--color-orange-800));
+  --color-or-tx: light-dark(var(--color-orange-800), var(--color-orange-200));
   --color-ye-bg: light-dark(var(--color-yellow-50), var(--color-yellow-950));
   --color-ye-bg-2: light-dark(var(--color-yellow-100), var(--color-yellow-900));
   --color-ye-ui: light-dark(var(--color-yellow-200), var(--color-yellow-800));

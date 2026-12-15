@@ -112,7 +112,7 @@ const GROUPS: ReadonlyArray<readonly [title: string, test: (name: string) => boo
   ["Interface", (n) => /^ui(-[23])?$/.test(bare(n))],
   ["Text", (n) => /^tx(-[23])?$/.test(bare(n))],
   ["Accents", (n) => /^(re|or|ye|gr|cy|bl|pu|ma)$/.test(bare(n))],
-  ["Tints", (n) => /^(re|ye|gr|bl|pu)-(bg|bg-2|ui|tx)$/.test(bare(n))],
+  ["Tints", (n) => /^(re|or|ye|gr|bl|pu)-(bg|bg-2|ui|tx)$/.test(bare(n))],
   ["Base", (n) => /^(paper|black|base-\d+)$/.test(bare(n))],
   ...["red", "orange", "yellow", "green", "cyan", "blue", "purple", "magenta"].map(hueGroup),
 ]
@@ -152,6 +152,7 @@ export const PAIRS: ReadonlyArray<{ readonly label: string; readonly fg: string;
   { label: "error badge", fg: "--color-re-tx", bg: "--color-re-bg-2" },
   { label: "error notice", fg: "--color-re-tx", bg: "--color-re-bg" },
   { label: "subagent badge", fg: "--color-pu-tx", bg: "--color-pu-bg-2" },
+  { label: "skill chip", fg: "--color-or-tx", bg: "--color-or-bg" },
   { label: "diff added", fg: "--color-gr-tx", bg: "--color-gr-bg" },
   { label: "diff added, inline", fg: "--color-gr-tx", bg: "--color-gr-ui" },
   { label: "diff deleted", fg: "--color-re-tx", bg: "--color-re-bg" },
