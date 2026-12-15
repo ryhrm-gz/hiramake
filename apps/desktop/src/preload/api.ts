@@ -15,6 +15,9 @@ export interface ExternalActionResult {
   readonly error?: string | undefined
 }
 
+/** Electron's `nativeTheme.themeSource`. */
+export type ThemeSource = "system" | "light" | "dark"
+
 export interface AdeBridge {
   /** `process.platform` of the app, so the renderer can leave room for the window controls. */
   readonly platform: string
@@ -25,4 +28,6 @@ export interface AdeBridge {
   openInEditor(path: string): Promise<ExternalActionResult>
   openInTerminal(path: string): Promise<ExternalActionResult>
   copyText(text: string): Promise<void>
+  /** Draws the window's native parts (title bar, dialogs) in `theme`. */
+  setTheme(theme: ThemeSource): Promise<void>
 }

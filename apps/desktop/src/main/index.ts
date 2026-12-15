@@ -1,13 +1,21 @@
 import { join, normalize, sep } from "node:path"
 import { pathToFileURL } from "node:url"
-import { app, BrowserWindow, clipboard, dialog, ipcMain, net, protocol, shell } from "electron"
-import type { AdeConfig, ConfirmOptions } from "../preload/api"
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, net, protocol, shell } from "electron"
+import type { AdeConfig, ConfirmOptions, ThemeSource } from "../preload/api"
 import { openInEditor, openInTerminal } from "./externalApps"
 
 const SCHEME = "ryhrm-gz-ade"
-/** Height of the renderer's title bar row; keep in step with `--titlebar-height` in global.css; the overlay colors
- * match the dark values of `--color-bg` and `--color-tx-2` in theme.css. */
+/** Height of the renderer's title bar row; keep in step with `--titlebar-height` in global.css. */
 const TITLEBAR_HEIGHT = 40
+const THEME_SOURCES: ReadonlyArray<ThemeSource> = ["system", "light", "dark"]
+
+/** The Windows/Linux window controls, in the values `--color-bg` and `--color-tx-2` have in theme.css. */
+const titleBarOverlay = (): Electron.TitleBarOverlayOptions => ({
+  ...(nativeTheme.shouldUseDarkColors
+    ? { color: "#100f0f", symbolColor: "#878580" }
+    : { color: "#fffcf0", symbolColor: "#6f6e69" }),
+  height: TITLEBAR_HEIGHT,
+})
 const serverUrl = process.env.ADE_SERVER_URL ?? "http://127.0.0.1:4100"
 
 // In production the renderer is served from ryhrm-gz-ade://app/ (a real origin, unlike file://).
@@ -23,7 +31,7 @@ function createWindow() {
     titleBarStyle: "hidden",
     ...(process.platform === "darwin"
       ? { trafficLightPosition: { x: 14, y: 13 } }
-      : { titleBarOverlay: { color: "#100f0f", symbolColor: "#878580", height: TITLEBAR_HEIGHT } }),
+      : { titleBarOverlay: titleBarOverlay() }),
     webPreferences: {
       preload: join(app.getAppPath(), "dist/preload/index.cjs"),
       contextIsolation: true,
@@ -86,6 +94,14 @@ app.whenReady().then(() => {
   ipcMain.handle("ade:copy-text", (_event, text: string) => {
     clipboard.writeText(String(text))
   })
+  ipcMain.handle("ade:set-theme", (_event, theme: ThemeSource) => {
+    if (THEME_SOURCES.includes(theme)) nativeTheme.themeSource = theme
+  })
+  if (process.platform !== "darwin") {
+    nativeTheme.on("updated", () => {
+      for (const win of BrowserWindow.getAllWindows()) win.setTitleBarOverlay(titleBarOverlay())
+    })
+  }
 
   createWindow()
   app.on("activate", () => {

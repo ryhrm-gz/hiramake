@@ -1,5 +1,5 @@
 import { Context, Effect, Layer } from "effect"
-import type { AdeConfig, ConfirmOptions, ExternalActionResult } from "../../preload/api"
+import type { AdeConfig, ConfirmOptions, ExternalActionResult, ThemeSource } from "../../preload/api"
 
 /** Platform bridge wrapping Electron preload config and native dialogs. */
 export class DesktopBridge extends Context.Service<DesktopBridge, {
@@ -9,6 +9,7 @@ export class DesktopBridge extends Context.Service<DesktopBridge, {
   openInEditor(path: string): Effect.Effect<ExternalActionResult>
   openInTerminal(path: string): Effect.Effect<ExternalActionResult>
   copyText(text: string): Effect.Effect<ExternalActionResult>
+  setTheme(theme: ThemeSource): Effect.Effect<void>
 }>()("ade/desktop/DesktopBridge") {
   static readonly layer = (config: AdeConfig) =>
     Layer.succeed(
@@ -57,6 +58,10 @@ export class DesktopBridge extends Context.Service<DesktopBridge, {
               ),
             )
             : Effect.succeed({ ok: false, error: "クリップボードを利用できません" }),
+        setTheme: (theme) =>
+          typeof window !== "undefined" && window.ade
+            ? Effect.promise(() => window.ade.setTheme(theme))
+            : Effect.void,
       }),
     )
 }

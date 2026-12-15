@@ -7,7 +7,8 @@
 
 @layer base {
   :root {
-    color-scheme: dark;
+    /* The theme preference narrows this to one of them (`applyTheme`). */
+    color-scheme: light dark;
     interpolate-size: allow-keywords;
 
     /* The window has no OS title bar: the sidebar header and the main pane's top row (the tab bar,

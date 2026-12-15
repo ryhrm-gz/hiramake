@@ -1,12 +1,31 @@
 import type { ITheme } from "@xterm/xterm"
 
+const LIGHT_QUERY = "(prefers-color-scheme: light)"
+
+/**
+ * Calls `listener` when the app's theme changes (`applyTheme` sets it on the root element) or, for
+ * the `system` theme, the OS's. Returns the function that stops it.
+ */
+export const onColorSchemeChange = (listener: () => void): () => void => {
+  const media = matchMedia(LIGHT_QUERY)
+  const root = new MutationObserver(listener)
+  media.addEventListener("change", listener)
+  root.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] })
+  return () => {
+    media.removeEventListener("change", listener)
+    root.disconnect()
+  }
+}
+
 /**
  * Flexoki's terminal theme for the color scheme `node` is drawn in. xterm paints on a canvas and
- * takes no CSS variables, so this reads the palette's values (`styles/theme.css`) when it opens.
+ * takes no CSS variables, so this reads the palette's values (`styles/theme.css`) when it opens and
+ * whenever {@link onColorSchemeChange} reports another scheme.
  */
 export const terminalTheme = (node: HTMLElement): ITheme => {
   const styles = getComputedStyle(node)
-  const light = styles.colorScheme === "light"
+  const light = styles.colorScheme === "light" ||
+    (styles.colorScheme !== "dark" && matchMedia(LIGHT_QUERY).matches)
   const color = (name: string) => styles.getPropertyValue(`--color-${name}`).trim()
   const background = color(light ? "paper" : "black")
   const foreground = color(light ? "black" : "base-200")

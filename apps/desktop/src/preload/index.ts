@@ -9,6 +9,7 @@ const bridge: AdeBridge = {
   openInEditor: (path) => ipcRenderer.invoke("ade:open-in-editor", path),
   openInTerminal: (path) => ipcRenderer.invoke("ade:open-in-terminal", path),
   copyText: (text) => ipcRenderer.invoke("ade:copy-text", text),
+  setTheme: (theme) => ipcRenderer.invoke("ade:set-theme", theme),
 }
 
 contextBridge.exposeInMainWorld("ade", bridge)

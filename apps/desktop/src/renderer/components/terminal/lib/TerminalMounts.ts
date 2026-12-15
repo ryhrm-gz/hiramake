@@ -4,7 +4,7 @@ import { Context, Effect, Option, Queue, Schema, Stream } from "effect"
 import { Mount } from "effect/ui"
 import { TerminalClientMessage, TerminalServerMessage } from "@ade/protocol"
 import { DesktopBridge } from "../../../services/DesktopBridge"
-import { terminalTheme } from "./terminalTheme"
+import { onColorSchemeChange, terminalTheme } from "./terminalTheme"
 
 export const MIN_TERMINAL_HEIGHT = 140
 export const MAX_TERMINAL_HEIGHT = 720
@@ -178,6 +178,10 @@ export const AttachTerminal = Mount.makeStream(
         term.loadAddon(webLinksAddon)
         term.open(node)
 
+        const stopFollowingColorScheme = onColorSchemeChange(() => {
+          term.options.theme = terminalTheme(node)
+        })
+
         let webglAddon: WebglAddonType | null = null
         let contextLossSub: IDisposable | null = null
         try {
@@ -309,6 +313,7 @@ export const AttachTerminal = Mount.makeStream(
               window.cancelAnimationFrame(rafId)
             }
             ro?.disconnect()
+            stopFollowingColorScheme()
             dataSub.dispose()
             resizeSub.dispose()
             ws.onopen = null
