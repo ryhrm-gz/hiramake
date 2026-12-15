@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { pathToFileURL } from "node:url"
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
 import { BunHttpServer, BunServices } from "@effect/platform-bun"
 import { Cause, Effect, Layer, Predicate, Queue, Stream } from "effect"
@@ -27,6 +29,8 @@ interface FakeAcpHooks {
     readonly description?: string
   }>
   readonly configOptions?: ReadonlyArray<Record<string, unknown>>
+  /** Reported in an `available_commands_update` once the session has started. */
+  readonly availableCommands?: ReadonlyArray<Record<string, unknown>>
   readonly onSessionNew?: (callIndex: number, params: unknown) => void | Promise<void>
   readonly onSessionResume?: (callIndex: number, params: unknown) => void
   readonly onSetModel?: (callIndex: number, params: unknown) => void
@@ -187,6 +191,12 @@ const makeFakeAcpTransportFactory = (hooks: FakeAcpHooks = {}) => {
                 modes: { currentModeId: "default" },
                 ...(hooks.configOptions !== undefined ? { configOptions: hooks.configOptions } : {}),
               })
+              if (hooks.availableCommands !== undefined) {
+                emitNotification("session/update", {
+                  sessionId: `acp-sess-${currentCall}`,
+                  update: { sessionUpdate: "available_commands_update", availableCommands: hooks.availableCommands },
+                })
+              }
               return
             }
             case "session/resume": {
@@ -1391,4 +1401,63 @@ test("antigravity configOptions separates base models and thought_level, clamps 
   })
 
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(factory))))
+})
+
+test("antigravity listProviderSkills reads the commands the agent reports in the given folder and closes the session", async () => {
+  const closedCalls: Array<number> = []
+  const cwds: Array<unknown> = []
+  const { factory } = makeFakeAcpTransportFactory({
+    availableCommands: [
+      { name: "deploy", description: "Ship it" },
+      { name: "deploy", description: "Again" },
+      { name: "plan" },
+    ],
+    onSessionNew: (_, params) => {
+      if (Predicate.isObject(params)) cwds.push(params.cwd)
+    },
+    onClose: (call) => closedCalls.push(call),
+  })
+
+  await Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const { skills } = yield* client.listProviderSkills({
+      params: { provider: "antigravity" },
+      query: { cwd: "/tmp/repo" },
+    })
+    expect(skills).toEqual([
+      { name: "deploy", description: "Ship it", builtin: false },
+      { name: "plan", description: "", builtin: false },
+    ])
+    expect(cwds).toEqual(["/tmp/repo"])
+    expect(closedCalls).toEqual([1])
+  }).pipe(Effect.scoped, Effect.provide(makeTestLive(factory)), Effect.runPromise)
+})
+
+test("antigravity links the files and folders a message mentions that exist", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ade-agy-mentions-"))
+  mkdirSync(join(dir, "src"))
+  writeFileSync(join(dir, "src/design notes.md"), "x")
+  const { factory, recordedSessions } = makeFakeAcpTransportFactory()
+  const text = "@src/ と @\"src/design notes.md\" を見て。 @missing.ts me@src/"
+
+  try {
+    await Effect.gen(function*() {
+      const server = yield* HttpServer.HttpServer
+      const base = HttpServer.formatAddress(server.address)
+      const client = yield* HttpApiClient.make(Api)
+      const { threadId } = yield* client.startThread({ payload: { provider: "antigravity", cwd: dir } })
+      const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+      yield* client.sendTurn({ params: { threadId }, payload: { text } })
+      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"))
+
+      const prompts = recordedSessions.flatMap((session) => session.sent).filter((m) => m.method === "session/prompt")
+      expect(prompts.map((m) => (m.params as { readonly prompt: unknown }).prompt)).toEqual([[
+        { type: "text", text },
+        { type: "resource_link", uri: `${pathToFileURL(join(dir, "src")).href}`, name: "src/" },
+        { type: "resource_link", uri: pathToFileURL(join(dir, "src/design notes.md")).href, name: "src/design notes.md" },
+      ]])
+    }).pipe(Effect.scoped, Effect.provide(makeTestLive(factory)), Effect.runPromise)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

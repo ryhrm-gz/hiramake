@@ -73,6 +73,8 @@ const ProvidersHandlers = HttpApiBuilder.group(
     return handlers.handleAll({
       listProviderModels: () => providers.listProviderModels(),
       refreshProviderModels: () => providers.listProviderModels({ refresh: true }),
+      listProviderSkills: ({ params, query }) =>
+        providers.listProviderSkills(params.provider, query.cwd).pipe(Effect.map((skills) => ({ skills }))),
     })
   }),
 )

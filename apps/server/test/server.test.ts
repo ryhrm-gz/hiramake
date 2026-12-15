@@ -53,6 +53,12 @@ const makeFakeQuery = (hooks?: {
     readonly supportsEffort?: boolean
     readonly supportedEffortLevels?: ReadonlyArray<EffortLevel>
   }>>
+  /** Every command a message can start with, and the skills, which include those only the agent may run. */
+  readonly commands?: {
+    readonly supported: ReadonlyArray<string>
+    readonly skills: ReadonlyArray<{ readonly name: string; readonly description: string; readonly builtin?: boolean }>
+  }
+  readonly onClose?: () => void
   readonly failOnTurn?: (callIndex: number, turnIndex: number) => Error | undefined
   readonly extraMessages?: (turnIndex: number) => ReadonlyArray<unknown>
 }) => {
@@ -158,7 +164,15 @@ const makeFakeQuery = (hooks?: {
               description: "Most efficient for simpler tasks",
             },
           ],
-      close: () => void gen.return(undefined),
+      supportedCommands: async () => {
+        if (hooks?.commands === undefined) throw new Error("no commands")
+        return hooks.commands.supported.map((name) => ({ name, description: "", argumentHint: "" }))
+      },
+      reloadSkills: async () => ({ skills: hooks?.commands?.skills ?? [] }),
+      close: () => {
+        hooks?.onClose?.()
+        void gen.return(undefined)
+      },
     })
   }) as unknown as typeof query
 }
@@ -1662,4 +1676,43 @@ test("per-agent settings validate defaultEffort, normalize defaultModel, and app
   })
 
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery))))
+})
+
+test("listProviderSkills offers the Claude skills a message can start with, read in the given folder", async () => {
+  const calls: Array<string | undefined> = []
+  let closed = 0
+  const spyQuery = makeFakeQuery({
+    onCall: (call) => calls.push(call.cwd),
+    onClose: () => closed++,
+    commands: {
+      supported: ["clear", "review", "deploy"],
+      skills: [
+        { name: "deploy", description: "Ship it (project)" },
+        { name: "deploy", description: "Ship it (user)" },
+        { name: "agent-only", description: "Not for people" },
+        { name: "review", description: "Review the diff", builtin: true },
+      ],
+    },
+  })
+
+  await Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const { skills } = yield* client.listProviderSkills({ params: { provider: "claude" }, query: { cwd: "/tmp/repo" } })
+    expect(skills).toEqual([
+      { name: "deploy", description: "Ship it (project)", builtin: false },
+      { name: "review", description: "Review the diff", builtin: true },
+    ])
+    expect(calls).toEqual(["/tmp/repo"])
+    expect(closed).toBe(1)
+  }).pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery)), Effect.runPromise)
+})
+
+test("listProviderSkills reports why the agent could not be asked", async () => {
+  await Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    for (const provider of ["claude", "antigravity"] as const) {
+      const error = yield* Effect.flip(client.listProviderSkills({ params: { provider }, query: { cwd: "/tmp" } }))
+      expect(error).toMatchObject({ _tag: "ProviderSkillsFailed", provider })
+    }
+  }).pipe(Effect.scoped, Effect.provide(makeTestLive(fakeQuery)), Effect.runPromise)
 })

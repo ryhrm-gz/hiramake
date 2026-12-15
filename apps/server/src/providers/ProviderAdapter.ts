@@ -7,6 +7,8 @@ import {
   type PermissionMode,
   type ProviderKind,
   type ProviderModel,
+  type ProviderSkill,
+  type ProviderSkillsFailed,
   ThreadNotFound,
   TurnInProgress,
 } from "@ade/protocol"
@@ -59,4 +61,6 @@ export interface ProviderAdapter {
   setModel(threadId: string, model: string): Effect.Effect<void, ThreadNotFound | TurnInProgress>
   setEffort(threadId: string, effort: EffortLevel): Effect.Effect<void, ThreadNotFound | TurnInProgress>
   listModels(): Effect.Effect<ProviderModelCatalog, ProviderModelsFetchError>
+  /** The skills a message in `cwd` can start with, in the agent's order. */
+  listSkills(cwd: string): Effect.Effect<ReadonlyArray<ProviderSkill>, ProviderSkillsFailed>
 }

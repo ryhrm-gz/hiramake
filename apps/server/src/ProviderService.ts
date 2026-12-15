@@ -5,6 +5,8 @@ import {
   type ProviderCatalogEntry,
   ProviderKinds,
   type ProviderModelsResponse,
+  type ProviderSkill,
+  ProviderSkillsFailed,
   ProviderUnavailable,
   ThreadAlreadyActive,
   ThreadArchived,
@@ -54,6 +56,10 @@ export class ProviderService extends Context.Service<ProviderService, {
   setEffort(threadId: string, effort: EffortLevel): Effect.Effect<void, ThreadNotFound | TurnInProgress | ThreadArchived>
   applyAgentPermissionMode(provider: ProviderKind, permissionMode: PermissionMode): Effect.Effect<void>
   listProviderModels(options?: { readonly refresh?: boolean | undefined }): Effect.Effect<ProviderModelsResponse>
+  listProviderSkills(
+    provider: ProviderKind,
+    cwd: string,
+  ): Effect.Effect<ReadonlyArray<ProviderSkill>, ProviderSkillsFailed>
   /** Stops the thread's agent session if one is running; a stopped thread is left as is. */
   stopIfActive(threadId: string): Effect.Effect<void>
   /** Stops the thread if needed, records ThreadDeleted and drops its events. */
@@ -366,6 +372,17 @@ export class ProviderService extends Context.Service<ProviderService, {
         return { providers }
       })
 
+      const listProviderSkills = Effect.fn("ProviderService.listProviderSkills")(function*(
+        provider: ProviderKind,
+        cwd: string,
+      ) {
+        const adapter = adapters.get(provider)
+        if (!adapter) {
+          return yield* new ProviderSkillsFailed({ provider, message: `Provider ${provider} を利用できません` })
+        }
+        return yield* adapter.listSkills(normalizeCwd(cwd) || cwd)
+      })
+
       const stopThread = Effect.fn("ProviderService.stopThread")(function*(threadId: string) {
         yield* stopSession(threadId).pipe(withThreadLock(threadId))
         yield* FiberMap.remove(idleStops, threadId)
@@ -414,6 +431,7 @@ export class ProviderService extends Context.Service<ProviderService, {
         setEffort: (threadId, effort) => withThreadLock(threadId)(setEffort(threadId, effort)),
         applyAgentPermissionMode,
         listProviderModels,
+        listProviderSkills,
         stopIfActive,
         deleteThread,
       })

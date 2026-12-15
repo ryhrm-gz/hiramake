@@ -1,4 +1,18 @@
-import { Clock, Context, Deferred, Effect, Exit, FiberMap, Layer, Predicate, Scope, Semaphore } from "effect"
+import { pathToFileURL } from "node:url"
+import {
+  Clock,
+  Context,
+  Deferred,
+  Effect,
+  Exit,
+  FiberMap,
+  FileSystem,
+  Layer,
+  Path,
+  Predicate,
+  Scope,
+  Semaphore,
+} from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import {
   ApprovalNotFound,
@@ -6,12 +20,15 @@ import {
   type ApprovalOptionKind,
   type EffortLevel,
   EffortLevels,
+  parseFileMentions,
+  ProviderSkillsFailed,
   ThreadNotFound,
   TurnInProgress,
   type AppEvent,
   type Decision,
   type PermissionMode,
   type ProviderModel,
+  type ProviderSkill,
 } from "@ade/protocol"
 import { EventStore } from "../EventStore"
 import {
@@ -95,6 +112,8 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
         const command = options?.command ?? "agy"
         const args = options?.args ?? ["acp"]
         const store = yield* EventStore
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
         const fibers = yield* FiberMap.make<string>()
         const sessions = new Map<string, Session>()
 
@@ -737,6 +756,20 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           yield* FiberMap.run(fibers, input.threadId)(startup)
         })
 
+        /** The message, and an ACP link to each file or folder it mentions that exists. */
+        const promptBlocks = Effect.fnUntraced(function*(cwd: string, text: string) {
+          const links = yield* Effect.forEach(parseFileMentions(text), (mention) => {
+            const target = path.resolve(cwd, mention)
+            return fs.exists(target).pipe(
+              Effect.orElseSucceed(() => false),
+              Effect.map((exists) =>
+                exists ? [{ type: "resource_link", uri: pathToFileURL(target).href, name: mention }] : []
+              ),
+            )
+          })
+          return [{ type: "text", text }, ...links.flat()]
+        })
+
         const sendTurn = Effect.fn("AntigravityAdapter.sendTurn")(function*(threadId: string, text: string) {
           const s = yield* get(threadId)
           if (s.turnId !== null) return yield* new TurnInProgress({ threadId })
@@ -767,7 +800,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
 
             yield* ready.conn.request("session/prompt", {
               sessionId: ready.sessionId,
-              prompt: [{ type: "text", text }],
+              prompt: yield* promptBlocks(s.cwd, text),
             }).pipe(
               Effect.matchEffect({
                 onSuccess: (result) =>
@@ -1082,15 +1115,16 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           )
         })
 
-        const listModels = Effect.fn("AntigravityAdapter.listModels")(function*() {
-          return yield* Effect.scoped(
+        /** Opens a session in `cwd` that gets no prompt, and closes it once `use` is done. */
+        const withProbe = <A>(
+          cwd: string,
+          onNotification: (method: string, params: unknown) => Effect.Effect<void>,
+          use: (sessionResult: { readonly [key: string]: unknown }) => Effect.Effect<A, AcpError>,
+        ) =>
+          Effect.scoped(
             Effect.gen(function*() {
               let connAttached = false
-              const transport = yield* transportFactory({
-                command,
-                args,
-                cwd: process.cwd(),
-              }).pipe(
+              const transport = yield* transportFactory({ command, args, cwd }).pipe(
                 Effect.tap((t) =>
                   Effect.addFinalizer(() => Effect.suspend(() => (connAttached ? Effect.void : Effect.ignore(t.close))))
                 ),
@@ -1098,8 +1132,8 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
 
               const conn = yield* connectAcp({
                 transport,
-                onNotification: () => Effect.void,
-                onRequest: () => Effect.fail(new AcpError({ code: -32601, message: "Unsupported during model discovery" })),
+                onNotification,
+                onRequest: () => Effect.fail(new AcpError({ code: -32601, message: "Unsupported during discovery" })),
                 onClosed: () => Effect.void,
               })
               connAttached = true
@@ -1110,30 +1144,54 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                 clientInfo: { name: "ade", version: "0.0.1" },
               })
 
-              const sessionResult = yield* conn.request("session/new", {
-                cwd: process.cwd(),
-                mcpServers: [],
-              })
+              const sessionResult = yield* conn.request("session/new", { cwd, mcpServers: [] })
 
               if (!Predicate.isObject(sessionResult) || !Predicate.isString(sessionResult.sessionId)) {
                 return yield* new AcpError({ message: "ACP session response missing sessionId" })
               }
 
-              const catalog = parseAcpCatalog(sessionResult)
+              const result = yield* use(sessionResult)
 
               yield* conn.request("session/close", { sessionId: sessionResult.sessionId }).pipe(
                 Effect.timeoutOption("500 millis"),
                 Effect.ignore,
               )
 
-              return catalog
+              return result
             }),
+          )
+
+        const listModels = Effect.fn("AntigravityAdapter.listModels")(function*() {
+          return yield* withProbe(
+            process.cwd(),
+            () => Effect.void,
+            (sessionResult) => Effect.succeed(parseAcpCatalog(sessionResult)),
           ).pipe(
             Effect.mapError((err) => new ProviderModelsFetchError({ message: err.message })),
             Effect.timeoutOrElse({
               duration: "20 seconds",
               orElse: () =>
                 Effect.fail(new ProviderModelsFetchError({ message: "Antigravity のモデル一覧取得がタイムアウトしました" })),
+            }),
+          )
+        })
+
+        const listSkills = Effect.fn("AntigravityAdapter.listSkills")(function*(cwd: string) {
+          const failed = (message: string) => new ProviderSkillsFailed({ provider: "antigravity", message })
+          // The agent reports its commands in a notification after `session/new`.
+          const commands = yield* Deferred.make<ReadonlyArray<ProviderSkill>>()
+          return yield* withProbe(
+            cwd,
+            (method, params) => {
+              const skills = method === "session/update" ? parseAvailableCommands(params) : undefined
+              return skills === undefined ? Effect.void : Effect.asVoid(Deferred.succeed(commands, skills))
+            },
+            () => Deferred.await(commands),
+          ).pipe(
+            Effect.mapError((err) => failed(err.message)),
+            Effect.timeoutOrElse({
+              duration: "20 seconds",
+              orElse: () => Effect.fail(failed("Antigravity のスキル一覧取得がタイムアウトしました")),
             }),
           )
         })
@@ -1149,6 +1207,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           setModel,
           setEffort,
           listModels,
+          listSkills,
         })
       }),
     )
@@ -1370,6 +1429,25 @@ function fromAcpModeId(modeId: unknown): PermissionMode | undefined {
     default:
       return undefined
   }
+}
+
+/** The commands an `available_commands_update` lists. ACP doesn't say where each comes from. */
+function parseAvailableCommands(params: unknown): ReadonlyArray<ProviderSkill> | undefined {
+  if (!Predicate.isObject(params) || !Predicate.isObject(params.update)) return undefined
+  const { update } = params
+  if (update.sessionUpdate !== "available_commands_update" || !Array.isArray(update.availableCommands)) {
+    return undefined
+  }
+  const skills = new Map<string, ProviderSkill>()
+  for (const item of update.availableCommands) {
+    if (!Predicate.isObject(item) || !Predicate.isString(item.name) || skills.has(item.name)) continue
+    skills.set(item.name, {
+      name: item.name,
+      description: Predicate.isString(item.description) ? item.description : "",
+      builtin: false,
+    })
+  }
+  return [...skills.values()]
 }
 
 function extractChunkText(content: unknown): string {

@@ -11,6 +11,7 @@ import { Context, Deferred, Effect, FiberMap, Layer, Schema, Stream } from "effe
 import {
   ApprovalNotFound,
   type ApprovalOption,
+  ProviderSkillsFailed,
   ThreadNotFound,
   TurnInProgress,
   type AppEvent,
@@ -18,6 +19,7 @@ import {
   type EffortLevel,
   type PermissionMode,
   type ProviderModel,
+  type ProviderSkill,
 } from "@ade/protocol"
 import { AsyncQueue } from "../AsyncQueue"
 import { EventStore } from "../EventStore"
@@ -428,6 +430,22 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           )
         })
 
+        /** Asks a Claude process that gets no prompt, so it saves no session and costs nothing. */
+        const withProbe = <A, E>(cwd: string, use: (query: Query) => Effect.Effect<A, E>) =>
+          Effect.acquireUseRelease(
+            Effect.sync(() => {
+              const input = new AsyncQueue<SDKUserMessage>()
+              const query = queryFn({ prompt: input, options: { cwd, persistSession: false } })
+              return { input, query }
+            }),
+            ({ query }) => use(query),
+            ({ input, query }) =>
+              Effect.sync(() => {
+                input.end()
+                query.close()
+              }),
+          )
+
         const listModels = Effect.fn("ClaudeAdapter.listModels")(function*() {
           for (const s of sessions.values()) {
             if (s.closed || typeof s.query.supportedModels !== "function") continue
@@ -440,29 +458,14 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             }
           }
 
-          const raw = yield* Effect.acquireUseRelease(
-            Effect.sync(() => {
-              const input = new AsyncQueue<SDKUserMessage>()
-              const query = queryFn({
-                prompt: input,
-                options: { cwd: process.cwd(), persistSession: false },
-              })
-              return { input, query }
-            }),
-            ({ query }) =>
-              typeof query.supportedModels !== "function"
-                ? Effect.fail(new ProviderModelsFetchError({ message: "Claude SDK が supportedModels() を提供していません" }))
-                : Effect.tryPromise({
-                  try: () => query.supportedModels(),
-                  catch: (err) =>
-                    new ProviderModelsFetchError({ message: `Claude のモデル一覧を取得できませんでした: ${String(err)}` }),
-                }),
-            ({ input, query }) =>
-              Effect.sync(() => {
-                input.end()
-                query.close()
-              }),
-          ).pipe(
+          const raw = yield* withProbe(process.cwd(), (query) =>
+            typeof query.supportedModels !== "function"
+              ? Effect.fail(new ProviderModelsFetchError({ message: "Claude SDK が supportedModels() を提供していません" }))
+              : Effect.tryPromise({
+                try: () => query.supportedModels(),
+                catch: (err) =>
+                  new ProviderModelsFetchError({ message: `Claude のモデル一覧を取得できませんでした: ${String(err)}` }),
+              })).pipe(
             Effect.timeoutOrElse({
               duration: "15 seconds",
               orElse: () => Effect.fail(new ProviderModelsFetchError({ message: "Claude のモデル一覧取得がタイムアウトしました" })),
@@ -470,6 +473,32 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           )
 
           return mapClaudeModels(raw)
+        })
+
+        const listSkills = Effect.fn("ClaudeAdapter.listSkills")(function*(cwd: string) {
+          const failed = (message: string) => new ProviderSkillsFailed({ provider: "claude", message })
+          // `reloadSkills` tells skills from commands such as /clear but includes those only Claude
+          // may run, which `supportedCommands` leaves out.
+          const { commands, skills } = yield* withProbe(cwd, (query) =>
+            Effect.tryPromise({
+              try: async () => ({
+                commands: await query.supportedCommands(),
+                skills: (await query.reloadSkills()).skills,
+              }),
+              catch: (err) => failed(`Claude のスキル一覧を取得できませんでした: ${String(err)}`),
+            })).pipe(
+              Effect.timeoutOrElse({
+                duration: "15 seconds",
+                orElse: () => Effect.fail(failed("Claude のスキル一覧取得がタイムアウトしました")),
+              }),
+            )
+          const runnable = new Set(commands.map((c) => c.name))
+          // `delete` also drops a later skill with the same name, which `/name` would not run.
+          return skills.filter((s) => runnable.delete(s.name)).map((s): ProviderSkill => ({
+            name: s.name,
+            description: s.description,
+            builtin: s.builtin === true,
+          }))
         })
 
         return ClaudeAdapter.of({
@@ -483,6 +512,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           setModel,
           setEffort,
           listModels,
+          listSkills,
         })
       }),
     )
