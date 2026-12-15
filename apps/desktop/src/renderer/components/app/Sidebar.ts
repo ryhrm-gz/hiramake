@@ -22,9 +22,14 @@ import {
   SidebarProps,
 } from "./lib/SidebarModel";
 import { ProjectTree } from "./ProjectTree";
-import { Icon } from "../icon/Icon";
-import folderPlusSvg from "iconoir/icons/regular/folder-plus.svg" with { type: "text" };
-import { buttonClass } from "../kit/lib/styles";
+import { CloseIcon } from "../icon/glyphs";
+import { defineIcon } from "../icon/Icon";
+import { sidebarIconClass, sidebarRowButtonClass, sidebarRowClass } from "./lib/styles";
+import editPencilSvg from "iconoir/icons/regular/edit-pencil.svg" with { type: "text" };
+import settingsSvg from "iconoir/icons/regular/settings.svg" with { type: "text" };
+
+const NewThreadIcon = defineIcon(editPencilSvg);
+const SettingsIcon = defineIcon(settingsSvg);
 
 export { SidebarEvents, SidebarMessage, SidebarProps };
 
@@ -38,6 +43,7 @@ export function buildSidebarProps(options: {
   readonly addingProject: boolean;
   readonly removingProject: boolean;
   readonly confirmingRemoval: boolean;
+  readonly canStartThread: boolean;
 }): SidebarProps {
   const { model, workspaceResult } = options;
   const connected = isConnected(workspaceResult);
@@ -75,6 +81,7 @@ export function buildSidebarProps(options: {
     addingProject: options.addingProject,
     removingProject: options.removingProject,
     confirmingRemoval: options.confirmingRemoval,
+    canStartThread: options.canStartThread,
   };
 }
 
@@ -84,6 +91,7 @@ export function buildSidebarProps(options: {
  * ```
  * aside sidebar
  * ├─ SidebarHeader
+ * ├─ NewThreadRow
  * ├─ SidebarAlert (while there is an error)
  * ├─ ProjectTree
  * └─ SidebarFooter
@@ -98,6 +106,7 @@ export const SidebarNoDeps = Html.component({
 }).make({
   init: () => null,
   update: {
+    ClickedNewThread: ($) => $.emit(SidebarEvents.ClickedNewThread()),
     ClickedAddProject: ($) => $.emit(SidebarEvents.ClickedAddProject()),
     DismissedError: ($) => $.emit(SidebarEvents.DismissedError()),
     ClickedSettings: ($) => $.emit(SidebarEvents.ClickedSettings()),
@@ -110,52 +119,49 @@ export const SidebarNoDeps = Html.component({
   },
   view: (h) => {
     const props = h.props;
-    return h.aside.class("w-72.5 shrink-0 flex flex-col bg-bg border-r border-ui overflow-hidden").children(
+    return h.aside.class("w-65 shrink-0 flex flex-col bg-side border-r border-ui overflow-hidden").children(
       SidebarHeader(h),
+      NewThreadRow(h, props.connected && props.canStartThread),
       props.error !== null && SidebarAlert(h, props.error),
       ProjectTree(h, props),
-      SidebarFooter(h, props.showSettings, {
-        connected: props.connected,
-        adding: props.addingProject,
-      }),
+      SidebarFooter(h, props.showSettings),
     );
   },
 });
 
 /** `header`: the sidebar's window-drag titlebar strip. */
-const SidebarHeader = (h: H) => {
-  return h.header.class("titlebar flex items-center justify-between pl-[max(16px,var(--titlebar-inset-start))] pr-4");
-};
+const SidebarHeader = (h: H) => h.header.class("titlebar");
+
+/** `div`: opens a new-thread composer in the selected worktree. */
+const NewThreadRow = (h: H, enabled: boolean) =>
+  h.div.class("shrink-0 px-2 pt-1 pb-2").children(
+    h.div.class(sidebarRowClass(false)).children(
+      Button(h, { props: { disabled: !enabled }, onPress: SidebarMessage.ClickedNewThread() })
+        .class(sidebarRowButtonClass)
+        .children(h.span.class(sidebarIconClass).children(NewThreadIcon(h)), "新しいスレッド"),
+    ),
+  );
 
 /** `div`: the last sidebar action's error, dismissable. */
 const SidebarAlert = (h: H, error: string) =>
   h.div
     .attr("role", "alert")
-    .class("mt-2 mx-2 py-1.5 px-2.5 rounded-md bg-re-bg border border-re-ui text-re-tx text-xs flex items-center justify-between gap-2")
+    .class("shrink-0 mb-2 mx-2 py-1.5 pl-2.5 pr-1.5 rounded-lg bg-re-bg border border-re-ui text-re-tx text-xs flex items-start justify-between gap-2")
     .children(
-      h.span(error),
+      h.span.class("min-w-0 wrap-anywhere").children(error),
       Button(h, { onPress: SidebarMessage.DismissedError() })
-        .class("text-base leading-none cursor-pointer px-1")
+        .class("shrink-0 inline-flex p-0.5 cursor-pointer")
         .attr("aria-label", "サイドバーのエラーを閉じる")
-        .children("×"),
+        .children(CloseIcon(h)),
     );
 
-/** `div`: the settings and add-project buttons. */
-const SidebarFooter = (
-  h: H,
-  showSettings: boolean,
-  options: { readonly connected: boolean; readonly adding: boolean },
-) =>
-  h.div.class("border-t border-ui p-2").children(
-    Button(h, { onPress: SidebarMessage.ClickedSettings() })
-      .attr("aria-current", showSettings ? "page" : undefined)
-      .class("w-full text-left border rounded-md py-1.5 px-2 cursor-pointer text-sm hover:bg-bg-2", showSettings ? "bg-bg-2 border-bl text-tx" : "border-transparent text-tx-2")
-      .children("⚙︎ 設定"),
-    Button(h, {
-      props: { disabled: !options.connected || options.adding },
-      onPress: SidebarMessage.ClickedAddProject(),
-    })
-      .attr("aria-label", "プロジェクトを追加")
-      .class(buttonClass("secondary"))
-      .children(options.adding ? "追加中…" : Icon(h, folderPlusSvg)),
+/** `div`: the settings row. */
+const SidebarFooter = (h: H, showSettings: boolean) =>
+  h.div.class("shrink-0 p-2").children(
+    h.div.class(sidebarRowClass(showSettings)).children(
+      Button(h, { onPress: SidebarMessage.ClickedSettings() })
+        .attr("aria-current", showSettings ? "page" : undefined)
+        .class(sidebarRowButtonClass)
+        .children(h.span.class(sidebarIconClass).children(SettingsIcon(h)), "設定"),
+    ),
   );

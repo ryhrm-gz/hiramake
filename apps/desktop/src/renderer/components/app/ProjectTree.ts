@@ -1,6 +1,9 @@
 import type { Html } from "effect/ui/html"
 import { Button, Collapsible } from "effect/ui/kit"
 import { WorktreeGitBadgeNoDeps } from "../git/WorktreeGitBadge"
+import { CloseIcon, PlusIcon } from "../icon/glyphs"
+import { defineIcon } from "../icon/Icon"
+import { badgeClass, iconButtonClass } from "../kit/lib/styles"
 import { withTip } from "../kit/Tip"
 import { approvalsLabel } from "./lib/labels"
 import {
@@ -9,45 +12,71 @@ import {
   type SidebarProps,
   type SidebarWorktreeItem,
 } from "./lib/SidebarModel"
-import { badgeClass, iconButtonClass } from "../kit/lib/styles"
-import { Icon } from "../icon/Icon";
+import { sidebarIconClass, sidebarRowButtonClass, sidebarRowClass } from "./lib/styles"
+import folderPlusSvg from "iconoir/icons/regular/folder-plus.svg" with { type: "text" }
+import folderSvg from "iconoir/icons/regular/folder.svg" with { type: "text" }
+import gitBranchSvg from "iconoir/icons/regular/git-branch.svg" with { type: "text" }
+import laptopSvg from "iconoir/icons/regular/laptop.svg" with { type: "text" }
+import navArrowRightSvg from "iconoir/icons/regular/nav-arrow-right.svg" with { type: "text" }
+import trashSvg from "iconoir/icons/regular/trash.svg" with { type: "text" }
 
-import navArrowRightSvg from 'iconoir/icons/regular/nav-arrow-right.svg' with { type: 'text' }
-import plusSvg from 'iconoir/icons/regular/plus.svg' with { type: 'text' }
+const FolderIcon = defineIcon(folderSvg)
+const FolderPlusIcon = defineIcon(folderPlusSvg)
+const ChevronIcon = defineIcon(navArrowRightSvg)
+const BranchIcon = defineIcon(gitBranchSvg, { size: 14 })
+const LocalIcon = defineIcon(laptopSvg, { size: 14 })
+const TrashIcon = defineIcon(trashSvg, { size: 14 })
 
 type H = Html.H<SidebarMessage>
 
 /**
  * ```
  * nav project-tree
- * ├─ ProjectGroup (one per project)
- * └─ p tree-empty (no projects)
+ * ├─ ProjectsHeading
+ * └─ ProjectGroup (one per project) | p tree-empty (no projects)
  * ```
  */
 export const ProjectTree = (h: H, state: SidebarProps) =>
-  h.nav.attr("aria-label", "プロジェクト").class("flex-1 overflow-y-auto p-2 flex flex-col gap-2").children(
+  h.nav.attr("aria-label", "プロジェクト").class("flex-1 min-h-0 overflow-y-auto px-2 pb-2 flex flex-col").children(
+    ProjectsHeading(h, state),
     state.projects.length === 0
-      ? h.p.class("my-3 mx-2 text-xs text-tx-2").children(
+      ? h.p.class("my-1 mx-2.5 text-xs text-tx-2").children(
         state.connected ? "プロジェクトがまだありません。Git リポジトリのフォルダを選択して追加してください。" : "サーバー接続を待機中…",
       )
-      : state.projects.map((project) => ProjectGroup(h, state, project)),
+      : h.div.class("flex flex-col gap-3").children(
+        state.projects.map((project) => ProjectGroup(h, state, project)),
+      ),
+  )
+
+/** `div`: the list's heading and the add-project button. */
+const ProjectsHeading = (h: H, state: SidebarProps) =>
+  h.div.class("shrink-0 flex items-center justify-between h-8 pl-2.5 pr-1 text-xs text-tx-2").children(
+    h.h2("プロジェクト"),
+    withTip(h, {
+      key: "add-project",
+      label: state.addingProject ? "プロジェクトを追加中…" : "プロジェクトを追加",
+      trigger: Button(h, {
+        props: { disabled: !state.connected || state.addingProject },
+        onPress: SidebarMessage.ClickedAddProject(),
+      })
+        .attr("aria-label", "プロジェクトを追加")
+        .attr("aria-busy", state.addingProject ? "true" : undefined)
+        .class(iconButtonClass())
+        .children(FolderPlusIcon(h)),
+    }),
   )
 
 /**
  * ```
  * section project-group (Collapsible)
  * ├─ div project-row
- * │  ├─ button project-toggle-btn  ProjectToggleLabel
+ * │  ├─ button project-toggle  ProjectToggleLabel
  * │  └─ ProjectActions
  * └─ div worktree-list
  *    └─ WorktreeRow (one per worktree)
  * ```
  */
-const ProjectGroup = (
-  h: H,
-  state: SidebarProps,
-  project: SidebarProjectItem,
-) =>
+const ProjectGroup = (h: H, state: SidebarProps, project: SidebarProjectItem) =>
   Collapsible(h, {
     key: project.cwd,
     props: { open: !project.collapsed },
@@ -56,90 +85,78 @@ const ProjectGroup = (
       Settled: () => undefined,
     },
     view: (collapsible) =>
-      collapsible.root(h.section.class("flex flex-col")).children(
-        h.div.class("flex items-center gap-1 h-10").children(
-          collapsible.trigger(h.button.class("flex-1 group justify-between min-w-0 text-left text-tx border border-transparent rounded-md py-1.5 px-2 cursor-pointer flex items-center gap-1.5 hover:bg-bg-2 focus-visible:outline-2 focus-visible:outline-bl focus-visible:outline-offset-1")).children(
-            h.div(
-              h.span.class("flex-1 min-w-0 flex flex-col").children(
-              h.span.class("font-semibold text-sm truncate").children(project.name),
-              project.disambiguator !== null &&
-                h.span.class("text-3xs text-tx-2 truncate").children(project.disambiguator),
-            ),
-            h.span
-              .attr("aria-hidden", "true")
-              .class("shrink-0 w-3 text-tx-2 hidden group-hover:block ml-2 rotate-0 group-data-panel-open:rotate-90 transition-transform")
-              .children(Icon(h, navArrowRightSvg)),).class('grid grid-cols-[1fr_auto] items-center'),
-            project.collapsed &&
-            project.approvalCount > 0 &&
-            h.span
-              .class(badgeClass("approval"))
-              .children(approvalsLabel(project.approvalCount)),
-            // h.div(ProjectActions(h, state, project)),
-            withTip(h, {
-              key: "new-worktree",
-              side: 'top',
-              label: project.creating ? "Worktree を作成中…" : "新しい Worktree",
-              trigger: Button(h, {
-                props: { disabled: !state.connected || project.creating },
-                onPress: SidebarMessage.ClickedCreateWorktree({ projectCwd: project.cwd }),
-              })
-                .attr("aria-label", `${project.name} に新しい Worktree を作成`)
-                .attr("aria-busy", project.creating ? "true" : undefined)
-                .class(iconButtonClass())
-                .children(Icon(h, plusSvg)),
-            }),
+      collapsible.root(h.section.class("flex flex-col gap-px")).children(
+        h.div.class("group/project", sidebarRowClass(false)).children(
+          collapsible.trigger(h.button.class("group/toggle", sidebarRowButtonClass)).children(
+            ProjectToggleLabel(h, project),
           ),
+          ProjectActions(h, state, project),
         ),
-        collapsible.panel(h.div.class("flex flex-col gap-0.5 pl-4.5"))?.children(
+        collapsible.panel(h.div.class("flex flex-col gap-px"))?.children(
           project.worktrees.map((entry) => WorktreeRow(h, state, entry)),
         ),
       ),
   })
 
-  
+/** A folder that turns into a chevron on hover, the project's name, and its approvals while it is collapsed. */
+const ProjectToggleLabel = (h: H, project: SidebarProjectItem) => [
+  h.span.attr("aria-hidden", "true").class(sidebarIconClass).children(
+    h.span.class("inline-flex group-hover/project:hidden").children(FolderIcon(h)),
+    h.span.class("hidden group-hover/project:inline-flex group-data-panel-open/toggle:rotate-90").children(ChevronIcon(h)),
+  ),
+  h.span.class("min-w-0 truncate").children(project.name),
+  project.disambiguator !== null &&
+    h.span.class("min-w-0 shrink-2 text-2xs text-tx-2 truncate").children(project.disambiguator),
+  project.collapsed &&
+    project.approvalCount > 0 &&
+    h.span.class("ml-auto", badgeClass("approval")).children(approvalsLabel(project.approvalCount)),
+]
 
-
-
-/** `div`: new worktree, remove project. */
+/** `div`: remove project and new worktree, shown while the row is hovered or focused. */
 const ProjectActions = (h: H, state: SidebarProps, project: SidebarProjectItem) =>
-  h.div.class("flex items-center gap-0.5 shrink-0").children(
-    withTip(h, {
-      key: "new-worktree",
-      label: project.creating ? "Worktree を作成中…" : "新しい Worktree",
-      trigger: Button(h, {
-        props: { disabled: !state.connected || project.creating },
-        onPress: SidebarMessage.ClickedCreateWorktree({ projectCwd: project.cwd }),
-      })
-        .attr("aria-label", `${project.name} に新しい Worktree を作成`)
-        .attr("aria-busy", project.creating ? "true" : undefined)
-        .class(iconButtonClass())
-        .children(project.creating ? "…" : "+"),
-    }),
-    withTip(h, {
-      key: "remove-project",
-      label: "プロジェクトを削除",
-      trigger: Button(h, {
-        props: { disabled: !state.connected || state.removingProject },
-        onPress: SidebarMessage.ClickedRemoveProject({ cwd: project.cwd }),
-      })
-        .attr("aria-label", `プロジェクト ${project.name} を削除`)
-        .class(iconButtonClass())
-        .children("×"),
-    }),
-  )
+  h.div
+    .class(
+      "shrink-0 flex items-center pr-1",
+      !project.creating && "opacity-0 group-hover/project:opacity-100 group-focus-within/project:opacity-100",
+    )
+    .children(
+      withTip(h, {
+        key: "remove-project",
+        label: "プロジェクトを削除",
+        trigger: Button(h, {
+          props: { disabled: !state.connected || state.removingProject },
+          onPress: SidebarMessage.ClickedRemoveProject({ cwd: project.cwd }),
+        })
+          .attr("aria-label", `プロジェクト ${project.name} を削除`)
+          .class(iconButtonClass())
+          .children(CloseIcon(h)),
+      }),
+      withTip(h, {
+        key: "new-worktree",
+        label: project.creating ? "Worktree を作成中…" : "新しい Worktree",
+        trigger: Button(h, {
+          props: { disabled: !state.connected || project.creating },
+          onPress: SidebarMessage.ClickedCreateWorktree({ projectCwd: project.cwd }),
+        })
+          .attr("aria-label", `${project.name} に新しい Worktree を作成`)
+          .attr("aria-busy", project.creating ? "true" : undefined)
+          .class(iconButtonClass(), project.creating && "motion-safe:animate-pulse")
+          .children(PlusIcon(h)),
+      }),
+    )
 
 /**
  * ```
  * div worktree-row
- * ├─ button worktree-item  WorktreeRowLabel
- * └─ button worktree-delete-btn (not on the project folder)
+ * ├─ button worktree-item  WorktreeMark, label, WorktreeRowMeta
+ * └─ button worktree-delete (not on the project folder), over the meta on hover
  * ```
  */
 const WorktreeRow = (h: H, state: SidebarProps, entry: SidebarWorktreeItem) => {
   const isActive = state.activePath === entry.path
   return h.div
     .key(entry.path)
-    .class("group flex items-center gap-0.5")
+    .class("group/worktree", sidebarRowClass(isActive))
     .children(
       withTip(h, {
         key: `select:${entry.path}`,
@@ -148,8 +165,12 @@ const WorktreeRow = (h: H, state: SidebarProps, entry: SidebarWorktreeItem) => {
         trigger: Button(h, { onPress: SidebarMessage.SelectedWorktree({ path: entry.path }) })
           .attr("aria-current", isActive ? "true" : undefined)
           .attr("aria-busy", entry.deleting ? "true" : undefined)
-          .class("flex-1 min-w-0 text-left text-tx border rounded-lg py-1.5 px-2.25 cursor-pointer flex items-center gap-1.5 text-sm hover:bg-bg-2 focus-visible:outline-2 focus-visible:outline-bl focus-visible:outline-offset-1", isActive ? "bg-bg-2 border-bl" : "border-transparent")
-          .children(WorktreeRowLabel(h, state.connected, entry)),
+          .class(sidebarRowButtonClass)
+          .children(
+            WorktreeMark(h, entry),
+            h.span.class("min-w-0 truncate").children(entry.label),
+            WorktreeRowMeta(h, state.connected, entry),
+          ),
       }),
       !entry.isRoot &&
         withTip(h, {
@@ -160,36 +181,41 @@ const WorktreeRow = (h: H, state: SidebarProps, entry: SidebarWorktreeItem) => {
             onPress: SidebarMessage.ClickedRemoveWorktree({ path: entry.path }),
           })
             .attr("aria-label", `Worktree ${entry.label} を削除`)
-            .class(iconButtonClass(), "shrink-0 opacity-0 focus-visible:opacity-100 group-hover:enabled:opacity-100")
-            .children("×"),
+            .class(
+              iconButtonClass(),
+              "absolute right-1 opacity-0 focus-visible:opacity-100 focus-visible:bg-side-3 group-hover/worktree:enabled:opacity-100",
+            )
+            .children(TrashIcon(h)),
         }),
     )
 }
 
-/** Branch name, project-folder star, and the git / approval / running / deleting badges. */
-const WorktreeRowLabel = (h: H, connected: boolean, entry: SidebarWorktreeItem) => [
-  h.span.class("min-w-0 truncate").children(entry.label),
-  entry.isRoot &&
-    h.span
-      .attr("aria-label", "プロジェクトフォルダ")
-      .class("shrink-0 text-2xs text-tx-3")
-      .children("★"),
-  h.span.class("ml-auto shrink-0 flex items-center gap-1").children(
-    WorktreeGitBadgeNoDeps(h, {
-      key: `sidebar-git:${entry.path}`,
-      props: { path: entry.path, connected, variant: "sidebar" },
-    }),
-    entry.approvalCount > 0 &&
-      h.span
-        .class(badgeClass("approval"))
-        .children(approvalsLabel(entry.approvalCount)),
-    entry.runningCount > 0 &&
-      h.span
-        .class(badgeClass("running"))
-        .children("実行中"),
-    entry.deleting &&
-      h.span
-        .class(badgeClass("idle"))
-        .children("削除中…"),
-  ),
-]
+/** The row's icon column: a dot while the worktree waits for an approval or runs, else what kind of folder it is. */
+const WorktreeMark = (h: H, entry: SidebarWorktreeItem) =>
+  h.span.attr("aria-hidden", "true").class(sidebarIconClass).children(
+    entry.approvalCount > 0
+      ? h.span.class("size-1.75 rounded-full bg-ye")
+      : entry.runningCount > 0
+      ? h.span.class("size-1.75 rounded-full bg-bl motion-safe:animate-pulse")
+      : entry.isRoot
+      ? LocalIcon(h)
+      : BranchIcon(h),
+  )
+
+/** `span`: the git state and what the worktree is doing, making way for the delete button on hover. */
+const WorktreeRowMeta = (h: H, connected: boolean, entry: SidebarWorktreeItem) =>
+  h.span
+    .class(
+      "ml-auto shrink-0 flex items-center gap-1.5 text-2xs text-tx-2",
+      !entry.isRoot && !entry.deleting && "group-hover/worktree:opacity-0",
+    )
+    .children(
+      entry.isRoot && h.span.class("sr-only").children("プロジェクトフォルダ"),
+      entry.runningCount > 0 && h.span.class("sr-only").children("実行中"),
+      entry.approvalCount > 0 && h.span.class("text-ye-tx").children(approvalsLabel(entry.approvalCount)),
+      entry.deleting && h.span("削除中…"),
+      WorktreeGitBadgeNoDeps(h, {
+        key: `sidebar-git:${entry.path}`,
+        props: { path: entry.path, connected, variant: "sidebar" },
+      }),
+    )

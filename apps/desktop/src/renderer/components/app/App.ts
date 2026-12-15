@@ -189,8 +189,10 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
       addingProject: h.isRunning(PickDirectory) || h.isRunning(AddProject),
       removingProject: h.isRunning(RemoveProject),
       confirmingRemoval: h.isRunning(ConfirmRemoveWorktree),
+      canStartThread: shown !== null && shown !== "loading",
     }),
     onEmit: {
+      ClickedNewThread: () => AppMessage.ClickedNewTab(),
       ClickedAddProject: () => AppMessage.ClickedAddProject(),
       DismissedError: () => AppMessage.DismissedSidebarError(),
       ClickedSettings: () => AppMessage.ClickedSettings(),
@@ -590,6 +592,7 @@ export const AppNoDeps = AppDef.make({
         },
         nextTabId: (n) => n + 1,
         historyOpen: false,
+        showSettings: false,
       })
     },
     ClickedOpenDiff: ($) => {

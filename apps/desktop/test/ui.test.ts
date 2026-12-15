@@ -352,6 +352,7 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
     addingProject: false,
     removingProject: false,
     confirmingRemoval: false,
+    canStartThread: true,
   }
 
   Effect.gen(function*() {
@@ -360,7 +361,13 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
       connected: false,
       projects: [],
     })
+    const newThread = HtmlLocator.role("button", { name: "新しいスレッド" })
     s.expect(HtmlLocator.role("button", { name: "プロジェクトを追加" })).toBeDisabled()
+      .expect(newThread).toBeDisabled()
+
+    // Connected, but with no worktree to run a thread in
+    s.props({ ...baseProps, projects: [], canStartThread: false })
+      .expect(newThread).toBeDisabled()
 
     const adeToggle = HtmlLocator.role("button", { name: /^ade(?:$|承認)/ })
     const worktreeRow = HtmlLocator.role("button", { name: /^k3j9x2/ })
@@ -375,6 +382,8 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
       .expect(Locator.text("実行中")).toExist()
       .click(HtmlLocator.role("button", { name: "プロジェクトを追加" }))
       .emitted(SidebarEvents.ClickedAddProject())
+      .click(newThread)
+      .emitted(SidebarEvents.ClickedNewThread())
       .childEmit(Collapsible, "/Users/me/ade", toggleOpen(false))
       .emitted(SidebarEvents.ToggledProject({ cwd: "/Users/me/ade", open: false }))
 
@@ -770,6 +779,15 @@ test("App opens settings from the sidebar and closes them", () => {
     s.childEmit(SettingsPanel, SettingsPanelEvents.Closed())
     expect(childProps(s, SidebarNoDeps)).toMatchObject({ showSettings: false, activePath: "/Users/me/ade" })
     expect(hasChild(s, WorktreeViewNoDeps)).toBe(true)
+
+    // A new thread from the sidebar leaves settings and opens its composer as another tab
+    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedSettings())
+      .childEmit(SidebarNoDeps, SidebarEvents.ClickedNewThread())
+    expect(childProps(s, SidebarNoDeps)).toMatchObject({ showSettings: false, canStartThread: true })
+    expect(childProps(s, WorktreeViewNoDeps)).toMatchObject({
+      activeKey: "new-1",
+      tabs: [{ title: "新しいスレッド" }, { key: "new-1", title: "新しいスレッド" }],
+    })
 
     // Picking a worktree also leaves settings
     s.childEmit(SidebarNoDeps, SidebarEvents.ClickedSettings())
