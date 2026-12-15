@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { hrefFor, OSES, type Target, WIDTHS } from "./registry"
+import { hrefFor, OSES, type Target, THEMES, WIDTHS } from "./registry"
 import "./Sidebar.css"
 
 const SidebarMessage = UiSchema.TaggedEnum({
@@ -19,6 +19,7 @@ export const Sidebar = Html.component({
     palette: Schema.Boolean,
     width: Schema.String,
     os: Schema.Literals(OSES),
+    theme: Schema.Literals(THEMES),
   }),
   model: Schema.Struct({ filter: Schema.String }),
   message: SidebarMessage,
@@ -28,8 +29,8 @@ export const Sidebar = Html.component({
     UpdatedFilter: ($, { filter }) => $.evolve({ filter }),
   },
   view: (h, model) => {
-    const { groups, selected, palette, width, os } = h.props
-    const view = { width, os }
+    const { groups, selected, palette, width, os, theme } = h.props
+    const view = { width, os, theme }
     const current: Target | null = palette
       ? { page: "palette" }
       : selected === null
@@ -77,6 +78,11 @@ export const Sidebar = Html.component({
         h.nav.attr("aria-label", "Window OS").class("wb-sidebar-options").children(
           OSES.map((o) =>
             optionLink(o, current === null ? "?" : hrefFor(current, { ...view, os: o }), o === os, o)
+          ),
+        ),
+        h.nav.attr("aria-label", "Theme").class("wb-sidebar-options").children(
+          THEMES.map((t) =>
+            optionLink(t, current === null ? "?" : hrefFor(current, { ...view, theme: t }), t === theme, t)
           ),
         ),
       ),

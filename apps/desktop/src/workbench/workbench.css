@@ -5,9 +5,6 @@
     /* One row as tall as the window: a long case list scrolls inside the sidebar. */
     grid-template-rows: minmax(0, 1fr);
     height: 100vh;
-    background-color: var(--color-bg-app);
-    color: var(--color-text-primary);
-    font-family: var(--font-sans);
   }
 
   .wb-sidebar-host {
@@ -23,12 +20,28 @@
     flex-direction: column;
     gap: 24px;
     /* A checkerboard behind the frames, so the panel's own edges show. */
-    background-color: #0b0d11;
+    --wb-stage-bg: light-dark(#ebe9e1, #0b0d11);
+    --wb-stage-checker: light-dark(#e0ddd3, #11141a);
+    background-color: var(--wb-stage-bg);
     background-image:
-      linear-gradient(45deg, #11141a 25%, transparent 25%, transparent 75%, #11141a 75%),
-      linear-gradient(45deg, #11141a 25%, transparent 25%, transparent 75%, #11141a 75%);
+      linear-gradient(
+        45deg,
+        var(--wb-stage-checker) 25%,
+        transparent 25%,
+        transparent 75%,
+        var(--wb-stage-checker) 75%
+      ),
+      linear-gradient(
+        45deg,
+        var(--wb-stage-checker) 25%,
+        transparent 25%,
+        transparent 75%,
+        var(--wb-stage-checker) 75%
+      );
     background-size: 16px 16px;
-    background-position: 0 0, 8px 8px;
+    background-position:
+      0 0,
+      8px 8px;
   }
 
   .wb-figure {
@@ -63,8 +76,6 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background-color: var(--color-bg-app);
-    border: 1px solid var(--color-border);
     border-radius: 6px;
     font-size: 14px;
     line-height: 1.5;

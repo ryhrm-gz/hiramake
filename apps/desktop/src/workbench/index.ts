@@ -17,6 +17,7 @@ import {
   isPalettePage,
   PALETTE_CASES,
   parseOs,
+  parseTheme,
   parseWidth,
   platformOf,
   select,
@@ -41,8 +42,10 @@ const groups = collectCases(context.keys().map((key) => context(key)))
 const search = new URLSearchParams(location.search)
 const width = parseWidth(search)
 const os = parseOs(search)
+const theme = parseTheme(search)
+document.documentElement.style.colorScheme = theme
 const platform = platformOf(os)
-const view = { width, os }
+const view = { width, os, theme }
 const palette = isPalettePage(search)
 const selection = select(groups, search)
 const cssWidth = width === "full" ? "100%" : `${width}px`
@@ -149,6 +152,7 @@ Effect.gen(function*() {
       palette,
       width,
       os,
+      theme,
     },
     sidebarHost,
   )

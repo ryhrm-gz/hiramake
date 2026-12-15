@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import { Effect, type Scope } from "effect"
-import { HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
-import { type AnyCase, collectCases, hrefFor, parseOs, parseWidth, select } from "../src/workbench/registry"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { type AnyCase, collectCases, hrefFor, parseOs, parseTheme, parseWidth, select } from "../src/workbench/registry"
+import { Sidebar } from "../src/workbench/Sidebar"
 
 const rendererDir = new URL("../src/renderer/", import.meta.url).pathname
 const files = [...new Bun.Glob("**/*.cases.ts").scanSync(rendererDir)].sort()
@@ -55,15 +56,73 @@ describe("workbench selection", () => {
   test("keeps only known widths and drops the default from links", () => {
     expect(parseWidth(new URLSearchParams("w=480"))).toBe("480")
     expect(parseWidth(new URLSearchParams("w=123"))).toBe("full")
-    expect(hrefFor({ case: "ThreadPanel/empty" }, { width: "full", os: "mac" })).toBe("?case=ThreadPanel%2Fempty")
-    expect(hrefFor({ component: "ThreadPanel" }, { width: "720", os: "mac" })).toBe("?component=ThreadPanel&w=720")
+    expect(hrefFor({ case: "ThreadPanel/empty" }, { width: "full", os: "mac", theme: "dark" })).toBe(
+      "?case=ThreadPanel%2Fempty",
+    )
+    expect(hrefFor({ component: "ThreadPanel" }, { width: "720", os: "mac", theme: "dark" })).toBe(
+      "?component=ThreadPanel&w=720",
+    )
   })
 
   test("keeps only known OSes and drops the default from links", () => {
     expect(parseOs(new URLSearchParams("os=windows"))).toBe("windows")
     expect(parseOs(new URLSearchParams("os=beos"))).toBe("mac")
     expect(parseOs(new URLSearchParams(""))).toBe("mac")
-    expect(hrefFor({ case: "App/empty" }, { width: "960", os: "windows" })).toBe("?case=App%2Fempty&w=960&os=windows")
-    expect(hrefFor({ case: "App/empty" }, { width: "full", os: "browser" })).toBe("?case=App%2Fempty&os=browser")
+    expect(hrefFor({ case: "App/empty" }, { width: "960", os: "windows", theme: "dark" })).toBe(
+      "?case=App%2Fempty&w=960&os=windows",
+    )
+    expect(hrefFor({ case: "App/empty" }, { width: "full", os: "browser", theme: "dark" })).toBe(
+      "?case=App%2Fempty&os=browser",
+    )
+  })
+
+  test("keeps only known themes and drops the default from links", () => {
+    expect(parseTheme(new URLSearchParams("theme=light"))).toBe("light")
+    expect(parseTheme(new URLSearchParams("theme=dark"))).toBe("dark")
+    expect(parseTheme(new URLSearchParams("theme=sepia"))).toBe("dark")
+    expect(parseTheme(new URLSearchParams(""))).toBe("dark")
+    expect(hrefFor({ case: "App/empty" }, { width: "full", os: "mac", theme: "dark" })).toBe("?case=App%2Fempty")
+    expect(hrefFor({ case: "App/empty" }, { width: "960", os: "windows", theme: "light" })).toBe(
+      "?case=App%2Fempty&w=960&os=windows&theme=light",
+    )
+  })
+})
+
+describe("workbench sidebar", () => {
+  test("renders Theme links, marks the active theme, and keeps theme in links", () => {
+    const themeNav = HtmlLocator.role("navigation", { name: "Theme" })
+    const lightLink = HtmlLocator.role("link", { name: "light" }).pipe(Locator.inside(themeNav))
+    const darkLink = HtmlLocator.role("link", { name: "dark" }).pipe(Locator.inside(themeNav))
+    const paletteLink = HtmlLocator.role("link", { name: "Palette" })
+
+    Effect.gen(function*() {
+      const darkScene = yield* HtmlScene.make(Sidebar, {
+        groups: [{ component: "App", keys: ["empty"] }],
+        selected: "App/empty",
+        palette: false,
+        width: "full",
+        os: "mac",
+        theme: "dark",
+      })
+      darkScene
+        .expect(darkLink).toHaveAttribute("aria-current", "true")
+        .expect(darkLink).toHaveAttribute("href", "?case=App%2Fempty")
+        .expect(lightLink).toHaveAttribute("href", "?case=App%2Fempty&theme=light")
+        .expect(paletteLink).toHaveAttribute("href", "?page=palette")
+
+      const lightScene = yield* HtmlScene.make(Sidebar, {
+        groups: [{ component: "App", keys: ["empty"] }],
+        selected: "App/empty",
+        palette: false,
+        width: "full",
+        os: "mac",
+        theme: "light",
+      })
+      lightScene
+        .expect(lightLink).toHaveAttribute("aria-current", "true")
+        .expect(darkLink).toHaveAttribute("href", "?case=App%2Fempty")
+        .expect(lightLink).toHaveAttribute("href", "?case=App%2Fempty&theme=light")
+        .expect(paletteLink).toHaveAttribute("href", "?page=palette&theme=light")
+    }).pipe(Effect.scoped, Effect.runSync)
   })
 })
