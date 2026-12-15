@@ -5,7 +5,7 @@
 - `index.ts` and `global.d.ts`: renderer entrypoint and ambient window types.
 - `styles/`: the Tailwind entry and base styles (`global.css`) and the theme (`theme.css`).
 - `services/`: Effect services (`DesktopBridge`, `AdeClient`, `AdeEvents`, `Commands`, `*Queries`).
-- `state/`: client workspace domain model (`WorkspaceState`) and live SSE projection (`LiveWorkspace`).
+- `state/`: client workspace domain model (`WorkspaceState`), live SSE projection (`LiveWorkspace`), and this app's own preferences (`Preferences`: theme and send key, kept in `localStorage` by `services/PreferencesStore.ts`; every other setting is the server's).
 - `parsers/`: pure text/payload parsers (`DiffParser`, `ToolCallParser`, `SvgParser`).
 - `components/`: UI components grouped by feature (`app/`, `thread/`, `git/`, `terminal/`, `settings/`, `icon/`, `kit/`), with co-located `.cases.ts`. A feature's non-component files sit in its `lib/`. `kit/` holds the app's styled wrappers around `effect/ui/kit`, and `kit/lib/styles.ts` the class strings features share.
 - `fixtures/`: fake Command/Query Layers and state builders for workbench cases and tests.
@@ -31,7 +31,7 @@ Keep each `view` short and the DOM easy to follow: split it into small named pie
 - Write whole class names: Tailwind finds them by scanning the source, so never build one from parts (`` `bg-${tone}` ``). Map a variant to a complete string instead.
 - Never put two utilities for one property on one element: the stylesheet's order picks the winner, not the order in `class(...)`. Choose between them (`isActive ? "border-ui bg-bg-2" : "border-transparent"`) rather than adding an override. The same goes for variants that can hold at once: make them exclusive (`group-not-data-expanded/toasts:data-behind:opacity-0`).
 - Use the functions in `components/kit/lib/styles.ts` for buttons, icon buttons, badges, inputs, select triggers and code blocks (`buttonClass("primary", "sm")`, `badgeClass("running")`); add a variant there when a caller needs a different look. Hoist a string used several times in one file to a `const xxxClass` in it, and one used by several files of a feature to its `lib/styles.ts`.
-- Feature-wide strings already exist for the recurring shapes: `app/lib/styles.ts` (sidebar rows), `thread/lib/styles.ts` (the centered column, the composer card and its textarea) and `settings/lib/styles.ts` (the column and its cards).
+- Feature-wide strings already exist for the recurring shapes: `app/lib/styles.ts` (sidebar rows), `thread/lib/styles.ts` (the centered column, the composer card and its textarea) and `settings/lib/styles.ts` (the column, its cards and the category rows). Build settings from `SettingsGroup` and `SettingsRow` (`settings/SettingsRow.ts`).
 - Use an arbitrary value (`max-h-[55vh]`) or property for a one-off, and an `@utility` in `global.css` only for what utilities cannot say clearly.
 - Use `h.<tag>.style({ ... })` only for values known at run time (remembering explicit CSS units such as `px`).
 
@@ -52,11 +52,12 @@ The only colors are [Flexoki](https://stephango.com/flexoki)'s: Tailwind's defau
 
 - `bg`, `bg-2`: the app's background, and a raised or hovered surface on it.
 - `side`, `side-2`, `side-3`: the sidebar's ground, a hovered row, and the selected row.
+- `scrim`: what covers the app behind a modal.
 - `ui`, `ui-2`, `ui-3`: borders and control fills. An element filled with `ui` takes a `ui-2` border.
 - `tx`, `tx-2`, `tx-3`: primary, secondary and faint text. `tx-3` is too low in contrast to read, so keep it for marks such as chevrons and line numbers.
 - `re`, `or`, `ye`, `gr`, `cy`, `bl`, `pu`, `ma`: accents. Blue is for focus, links, checked controls and running, green for success, yellow for warnings and approvals, red for errors, purple for subagents. Text on an accent fill is `text-bg`.
 - `<accent>-bg`, `-bg-2`, `-ui`, `-tx` (red, yellow, green, blue and purple): a soft fill, a strong fill, a border and the text for tinted badges, notices and diff lines. Use them together, not an accent with an opacity.
-- Outside CSS, the terminal reads the palette in `terminal/lib/terminalTheme.ts`, and `src/main/index.ts` repeats the dark `bg` and `tx-2` for the Windows title bar overlay.
+- Outside CSS, the terminal reads the palette in `terminal/lib/terminalTheme.ts`, and `src/main/index.ts` repeats `bg` and `tx-2` for the Windows title bar overlay.
 
 # UI kit (`effect/ui/kit`)
 
@@ -64,7 +65,7 @@ Build interactive controls with `effect/ui/kit` rather than raw elements with ha
 
 - Buttons: `Button(h, { onPress, props: { disabled, type } })`. Text fields: `Input(h, { onUpdate, props: { value } })`. Keep `<textarea>`, `<details>` and `<hr>` native (the kit has no textarea).
 - Tabs, toolbars, menus, collapsibles and radio groups: use the kit's `Tabs`, `Toolbar`, `Menu`, `Collapsible` and `RadioGroup` directly. They are controlled: store their open or selected state in the Model and update it from `onEmit` (`RequestedOpen`/`RequestedClose`, `Selected`, `Picked`, `Toggled`).
-- Use the wrappers in `components/kit/` for the common styled cases: `withTip` (a tooltip on a button, replacing `title`), `selectMenu` (a labeled select), `checkbox`, and `withToasts` (the toast viewport the App wraps itself in).
+- Use the wrappers in `components/kit/` for the common styled cases: `withTip` (a tooltip on a button, replacing `title`), `selectMenu` (a labeled select), `checkbox` (picking items of a list), `toggleSwitch` (turning a setting on or off), and `withToasts` (the toast viewport the App wraps itself in).
 - Show transient notices (such as "Copied path") with the `ShowToast` Command, not a Model flag. `AppNoDeps` provides `ShowToast.layer` and `Toaster.layer` itself.
 - Kit popups (positioners and the toast viewport) are popovers, whose browser box `global.css` resets: give a positioner `z-50` and style the popup inside it. Render tooltip and menu contents only while open, so closed popups add no text to the DOM.
 - In `HtmlScene` tests, kit children are leaves, so you cannot click their parts: drive them with `s.childEmit(Kit, key, Event)` (or `s.givenChild(SelectMenu, key, { open: true })` to render an open select). `HtmlPlay` runs them for real.
