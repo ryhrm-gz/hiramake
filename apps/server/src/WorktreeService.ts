@@ -133,7 +133,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
             const stored = yield* store.append({ _tag: "WorktreeCreated", projectCwd, path: worktreePath, branch })
             return { path: worktreePath, branch, seq: stored.seq }
           }
-          return yield* new WorktreeCreationFailed({ projectCwd, message: "Could not find an unused branch name" })
+          return yield* new WorktreeCreationFailed({ projectCwd, message: "未使用のブランチ名を生成できませんでした" })
         }, Semaphore.withPermits(lock, 1))
 
         const removeWorktree = Effect.fn("WorktreeService.removeWorktree")(function*(rawPath: string) {
@@ -188,7 +188,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
                 ? path.join(homedir(), raw.slice(2))
                 : raw
               if (!path.isAbsolute(expanded)) {
-                return yield* new InvalidSettings({ message: `Worktree folder must be an absolute path: ${raw}` })
+                return yield* new InvalidSettings({ message: `Worktree フォルダは絶対パスで指定してください: ${raw}` })
               }
               worktreeRoot = normalizeCwd(path.normalize(expanded))
             }
@@ -217,7 +217,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
               if (patch.permissionMode !== undefined) {
                 if (!ProviderPermissionModes[provider].includes(patch.permissionMode)) {
                   return yield* new InvalidSettings({
-                    message: `Permission mode "${patch.permissionMode}" is not supported by ${provider}`,
+                    message: `権限モード「${patch.permissionMode}」は ${provider} ではサポートされていません`,
                   })
                 }
                 nextPatch.permissionMode = patch.permissionMode
@@ -236,7 +236,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
                 } else {
                   if (!ProviderEffortLevels[provider].includes(patch.defaultEffort)) {
                     return yield* new InvalidSettings({
-                      message: `Reasoning effort "${patch.defaultEffort}" is not supported by ${provider}`,
+                      message: `Effort「${patch.defaultEffort}」は ${provider} ではサポートされていません`,
                     })
                   }
                   nextPatch.defaultEffort = patch.defaultEffort

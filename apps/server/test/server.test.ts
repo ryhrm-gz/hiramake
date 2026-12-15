@@ -521,7 +521,7 @@ test("crash recovery closes stale threads on startup and allows resuming from SQ
         threadId: crashedThreadId,
         turnId: "turn-crash",
         status: "interrupted",
-        error: "Server restarted",
+        error: "サーバーが再起動されました",
       })
 
       const resumeStart = sse.events.length
@@ -1178,14 +1178,14 @@ test("claude suggestions emit ApprovalRequested.options and return updatedPermis
     const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"))
     if (approval._tag !== "ApprovalRequested") throw new Error("unreachable")
     expect(approval.options).toEqual([
-      { id: "allow_once", label: "Allow once", kind: "allow_once" },
+      { id: "allow_once", label: "今回のみ許可", kind: "allow_once" },
       {
         id: "allow_always",
-        label: "Allow for session",
+        label: "このセッションで許可",
         kind: "allow_always",
         description: "Bash(git:*)",
       },
-      { id: "deny", label: "Deny", kind: "reject_once" },
+      { id: "deny", label: "拒否", kind: "reject_once" },
     ])
 
     yield* client.respondToApproval({

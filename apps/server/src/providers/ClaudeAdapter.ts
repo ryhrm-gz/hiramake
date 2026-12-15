@@ -271,7 +271,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                 s.closed
                   ? Effect.void
                   : Effect.gen(function*() {
-                    yield* finishTurn(s, "error", { error: "Session exited unexpectedly" })
+                    yield* finishTurn(s, "error", { error: "セッションが予期せず終了しました" })
                     close(s)
                     sessions.delete(s.threadId)
                     if (onUnexpectedExit) yield* onUnexpectedExit()
@@ -387,7 +387,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             Effect.matchEffect({
               onSuccess: () => emit({ _tag: "PermissionModeChanged", threadId, permissionMode }),
               onFailure: (cause) =>
-                emit({ _tag: "ProviderError", threadId, message: `Failed to set permission mode: ${String(cause)}` }),
+                emit({ _tag: "ProviderError", threadId, message: `権限モードの変更に失敗しました: ${String(cause)}` }),
             }),
           )
         })
@@ -399,7 +399,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             Effect.matchEffect({
               onSuccess: () => emit({ _tag: "ModelChanged", threadId, model }),
               onFailure: (cause) =>
-                emit({ _tag: "ProviderError", threadId, message: `Failed to set model: ${String(cause)}` }),
+                emit({ _tag: "ProviderError", threadId, message: `Model の変更に失敗しました: ${String(cause)}` }),
             }),
           )
         })
@@ -411,7 +411,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             yield* emit({
               _tag: "ProviderError",
               threadId,
-              message: "Claude SDK does not support changing reasoning effort mid-session",
+              message: "Claude SDK はセッション途中での Effort 変更に対応していません",
             })
             return
           }
@@ -422,7 +422,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                 emit({
                   _tag: "ProviderError",
                   threadId,
-                  message: `Failed to set reasoning effort: ${String(cause)}`,
+                  message: `Effort の変更に失敗しました: ${String(cause)}`,
                 }),
             }),
           )
@@ -451,11 +451,11 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             }),
             ({ query }) =>
               typeof query.supportedModels !== "function"
-                ? Effect.fail(new ProviderModelsFetchError({ message: "Claude SDK does not expose supportedModels()" }))
+                ? Effect.fail(new ProviderModelsFetchError({ message: "Claude SDK が supportedModels() を提供していません" }))
                 : Effect.tryPromise({
                   try: () => query.supportedModels(),
                   catch: (err) =>
-                    new ProviderModelsFetchError({ message: `Failed to fetch Claude models: ${String(err)}` }),
+                    new ProviderModelsFetchError({ message: `Claude のモデル一覧を取得できませんでした: ${String(err)}` }),
                 }),
             ({ input, query }) =>
               Effect.sync(() => {
@@ -465,7 +465,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           ).pipe(
             Effect.timeoutOrElse({
               duration: "15 seconds",
-              orElse: () => Effect.fail(new ProviderModelsFetchError({ message: "Timed out fetching Claude models" })),
+              orElse: () => Effect.fail(new ProviderModelsFetchError({ message: "Claude のモデル一覧取得がタイムアウトしました" })),
             }),
           )
 
@@ -557,11 +557,11 @@ function buildClaudeApprovalOptions(
     return undefined
   }
 
-  let allowAlwaysLabel = "Always allow"
+  let allowAlwaysLabel = "常に許可"
   if (suggestions.every((u) => u.destination === "session")) {
-    allowAlwaysLabel = "Allow for session"
+    allowAlwaysLabel = "このセッションで許可"
   } else if (suggestions.length === 1 && suggestions[0]?.type === "setMode") {
-    allowAlwaysLabel = `Allow (${suggestions[0].mode})`
+    allowAlwaysLabel = `許可 (${suggestions[0].mode})`
   }
 
   const parts: Array<string> = []
@@ -572,21 +572,21 @@ function buildClaudeApprovalOptions(
         .join(", ")
       if (rules !== "") parts.push(rules)
     } else if (u.type === "setMode") {
-      parts.push(`Switch mode to ${u.mode}`)
+      parts.push(`モードを ${u.mode} に切り替え`)
     } else if (u.type === "addDirectories" && u.directories.length > 0) {
-      parts.push(`Add directory ${u.directories.join(", ")}`)
+      parts.push(`ディレクトリを追加: ${u.directories.join(", ")}`)
     }
   }
   const description = parts.length > 0 ? parts.join("; ") : undefined
 
   return [
-    { id: "allow_once", label: "Allow once", kind: "allow_once" },
+    { id: "allow_once", label: "今回のみ許可", kind: "allow_once" },
     {
       id: "allow_always",
       label: allowAlwaysLabel,
       kind: "allow_always",
       ...(description !== undefined ? { description } : {}),
     },
-    { id: "deny", label: "Deny", kind: "reject_once" },
+    { id: "deny", label: "拒否", kind: "reject_once" },
   ]
 }

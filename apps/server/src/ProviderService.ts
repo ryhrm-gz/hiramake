@@ -101,7 +101,7 @@ export class ProviderService extends Context.Service<ProviderService, {
             threadId: record.threadId,
             turnId: record.activeTurnId,
             status: "interrupted",
-            error: "Server restarted",
+            error: "サーバーが再起動されました",
           })
         }
         yield* store.append({ _tag: "ThreadStopped", threadId: record.threadId })
@@ -322,7 +322,7 @@ export class ProviderService extends Context.Service<ProviderService, {
             models: [],
             defaultModelId: null,
             defaultEffort: null,
-            error: `Provider ${provider} unavailable`,
+            error: `Provider ${provider} を利用できません`,
           })
         }
         const lock = modelLocks.get(provider)!

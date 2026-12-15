@@ -1066,7 +1066,7 @@ test("antigravity toggling bypassPermissions while a turn is running emits Provi
 
     yield* client.setPermissionMode({ params: { threadId }, payload: { permissionMode: "bypassPermissions" } })
     const errEv = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ProviderError"))
-    expect(errEv._tag === "ProviderError" && errEv.message).toContain("turn is running")
+    expect(errEv._tag === "ProviderError" && errEv.message).toContain("ターン実行中")
     expect(spawnArgs).toEqual([["acp"]])
 
     releaseTurn()

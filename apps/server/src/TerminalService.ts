@@ -164,7 +164,7 @@ export class TerminalService extends Context.Service<TerminalService, {
 
         const stat = yield* fs.stat(cwd).pipe(Effect.option)
         if (Option.isNone(stat) || stat.value.type !== "Directory") {
-          return yield* new TerminalCreationFailed({ cwd, message: `Directory does not exist: ${cwd}` })
+          return yield* new TerminalCreationFailed({ cwd, message: `ディレクトリが存在しません: ${cwd}` })
         }
 
         return cwd
@@ -294,7 +294,7 @@ export class TerminalService extends Context.Service<TerminalService, {
         if (sessions.size >= limits.maxTotal) {
           return yield* new TerminalCreationFailed({
             cwd,
-            message: `Maximum total terminals (${limits.maxTotal}) reached`,
+            message: `ターミナルの最大数（合計 ${limits.maxTotal} 個）に達しました`,
           })
         }
         let cwdCount = 0
@@ -304,7 +304,7 @@ export class TerminalService extends Context.Service<TerminalService, {
         if (cwdCount >= limits.maxPerWorktree) {
           return yield* new TerminalCreationFailed({
             cwd,
-            message: `Maximum terminals per worktree (${limits.maxPerWorktree}) reached`,
+            message: `この Worktree のターミナル最大数（${limits.maxPerWorktree} 個）に達しました`,
           })
         }
 

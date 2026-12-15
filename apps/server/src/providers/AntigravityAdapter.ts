@@ -448,7 +448,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                   ? Effect.void
                   : handleUnexpectedClose(
                     s,
-                    err ?? new AcpError({ message: "ACP session closed unexpectedly" }),
+                    err ?? new AcpError({ message: "ACP セッションが予期せず終了しました" }),
                     s.onUnexpectedExit,
                   ),
             }).pipe(Scope.provide(connScope))
@@ -526,7 +526,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                       emit({
                         _tag: "ProviderError",
                         threadId: s.threadId,
-                        message: `Failed to set model "${targetModel}": ${err.message}`,
+                        message: `Model「${targetModel}」の設定に失敗しました: ${err.message}`,
                       }),
                   }),
                 )
@@ -559,7 +559,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                         emit({
                           _tag: "ProviderError",
                           threadId: s.threadId,
-                          message: `Failed to set reasoning effort "${targetEffort}": ${err.message}`,
+                          message: `Effort「${targetEffort}」の設定に失敗しました: ${err.message}`,
                         }),
                     }),
                   )
@@ -576,7 +576,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                     emit({
                       _tag: "ProviderError",
                       threadId: s.threadId,
-                      message: `Failed to set model "${opts.requestedModel}": ${err.message}`,
+                      message: `Model「${opts.requestedModel}」の設定に失敗しました: ${err.message}`,
                     }),
                 }),
               )
@@ -591,7 +591,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                 yield* emit({
                   _tag: "ProviderError",
                   threadId: s.threadId,
-                  message: `Permission mode "${opts.requestedMode}" is not supported by Antigravity`,
+                  message: `権限モード「${opts.requestedMode}」は Antigravity ではサポートされていません`,
                 })
               } else if (opts.requestedMode !== serverMode) {
                 yield* conn.request("session/set_mode", { sessionId, modeId }).pipe(
@@ -604,7 +604,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                       emit({
                         _tag: "ProviderError",
                         threadId: s.threadId,
-                        message: `Failed to set permission mode: ${err.message}`,
+                        message: `権限モードの変更に失敗しました: ${err.message}`,
                       }),
                   }),
                 )
@@ -782,7 +782,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                       : stopReason === "refusal"
                       ? ("error" as const)
                       : ("completed" as const)
-                    const error = status === "error" ? "Refused" : undefined
+                    const error = status === "error" ? "リクエストが拒否されました" : undefined
                     yield* finishTurn(s, status, { durationMs, ...(error !== undefined ? { error } : {}) })
                   }),
                 onFailure: (err) =>
@@ -843,7 +843,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                 yield* emit({
                   _tag: "ProviderError",
                   threadId,
-                  message: `Permission mode "${permissionMode}" is not supported by Antigravity`,
+                  message: `権限モード「${permissionMode}」は Antigravity ではサポートされていません`,
                 })
                 return
               }
@@ -855,7 +855,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                     emit({
                       _tag: "ProviderError",
                       threadId,
-                      message: `Failed to set permission mode: ${err.message}`,
+                      message: `権限モードの変更に失敗しました: ${err.message}`,
                     }).pipe(Effect.as(null)),
                 }),
               )
@@ -874,7 +874,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                       emit({
                         _tag: "ProviderError",
                         threadId,
-                        message: `Failed to set permission mode: ${err.message}`,
+                        message: `権限モードの変更に失敗しました: ${err.message}`,
                       }),
                   }),
                 )
@@ -885,7 +885,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                 yield* emit({
                   _tag: "ProviderError",
                   threadId,
-                  message: "Cannot switch to/from bypassPermissions while a turn is running",
+                  message: "ターン実行中は bypassPermissions の切り替えができません",
                 })
                 return
               }
@@ -959,7 +959,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                     emit({
                       _tag: "ProviderError",
                       threadId,
-                      message: `Failed to set model: ${err.message}`,
+                      message: `Model の変更に失敗しました: ${err.message}`,
                     }).pipe(Effect.as(null)),
                 }),
               )
@@ -996,7 +996,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                       emit({
                         _tag: "ProviderError",
                         threadId,
-                        message: `Failed to set model: ${err.message}`,
+                        message: `Model の変更に失敗しました: ${err.message}`,
                       }),
                   }),
                 )
@@ -1014,7 +1014,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                     emit({
                       _tag: "ProviderError",
                       threadId,
-                      message: `Failed to set model: ${err.message}`,
+                      message: `Model の変更に失敗しました: ${err.message}`,
                     }),
                 }),
               )
@@ -1037,7 +1037,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                     emit({
                       _tag: "ProviderError",
                       threadId,
-                      message: `Failed to set reasoning effort: ${err.message}`,
+                      message: `Effort の変更に失敗しました: ${err.message}`,
                     }).pipe(Effect.as(null)),
                 }),
               )
@@ -1046,7 +1046,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                 yield* emit({
                   _tag: "ProviderError",
                   threadId,
-                  message: "Antigravity ACP server does not support changing reasoning effort via configOptions",
+                  message: "Antigravity ACP サーバーは Effort の変更に対応していません",
                 })
                 return
               }
@@ -1074,7 +1074,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                     emit({
                       _tag: "ProviderError",
                       threadId,
-                      message: `Failed to set reasoning effort: ${err.message}`,
+                      message: `Effort の変更に失敗しました: ${err.message}`,
                     }),
                 }),
               )
@@ -1133,7 +1133,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             Effect.timeoutOrElse({
               duration: "20 seconds",
               orElse: () =>
-                Effect.fail(new ProviderModelsFetchError({ message: "Timed out fetching Antigravity models" })),
+                Effect.fail(new ProviderModelsFetchError({ message: "Antigravity のモデル一覧取得がタイムアウトしました" })),
             }),
           )
         })
@@ -1431,13 +1431,13 @@ function normalizeAcpOptionKind(option: {
 function defaultAcpOptionLabel(kind: ApprovalOptionKind): string {
   switch (kind) {
     case "allow_once":
-      return "Allow once"
+      return "今回のみ許可"
     case "allow_always":
-      return "Always allow"
+      return "常に許可"
     case "reject_once":
-      return "Deny"
+      return "拒否"
     case "reject_always":
-      return "Always deny"
+      return "常に拒否"
   }
 }
 
