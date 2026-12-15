@@ -91,7 +91,10 @@
     user-select: none;
   }
 
-  .app-titlebar :is(button, input, select, a, [role="tab"], [role="menu"]) {
+  /* Interactive titlebar controls and top-layer popovers (including kit positioners and their
+     full-viewport modal blockers) must opt out so Electron does not hijack clicks as window drags. */
+  .app-titlebar :is(button, input, select, a, [role="tab"], [role="menu"]),
+  [popover] {
     -webkit-app-region: no-drag;
   }
 
