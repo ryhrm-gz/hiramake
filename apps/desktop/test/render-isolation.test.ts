@@ -9,16 +9,13 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { AppNoDeps } from "../src/renderer/components/app/App"
 import { AppMessage } from "../src/renderer/components/app/lib/AppModel"
 import { GitDiffPanelNoDeps } from "../src/renderer/components/git/GitDiffPanel"
-import { SettingsPanelNoDeps } from "../src/renderer/components/settings/SettingsPanel"
 import { NewThreadPanelNoDeps } from "../src/renderer/components/thread/NewThreadPanel"
 import { ThreadPanelNoDeps } from "../src/renderer/components/thread/ThreadPanel"
 import {
   appCommandsLayer,
   providerModelsLayer,
-  refreshProviderModelsLayer,
   startThreadLayer,
   threadCommandsLayer,
-  updateSettingsLayer,
 } from "../src/renderer/fixtures/commands"
 import { gitLayer, makeGitStatus, modifiedFile, samplePatch, stagedFile } from "../src/renderer/fixtures/git"
 import { makeTerminalInfo, terminalsLayer, terminalSocketLayer } from "../src/renderer/fixtures/terminal"
@@ -349,33 +346,7 @@ test("App: live MessageDelta stream and ResizedTerminalDrawer isolate unrelated 
   }).pipe(Effect.runPromise)
 })
 
-test("SettingsPanel and NewThreadPanel: typing in parent input isolates AgentsSection and NewThreadConfigRow", async () => {
-  const settingsLayer = Layer.mergeAll(
-    updateSettingsLayer,
-    providerModelsLayer(sampleProviderCatalog),
-    refreshProviderModelsLayer(sampleProviderCatalog),
-  ).pipe(Layer.provideMerge(TestHost.layer()))
-
-  await Effect.gen(function*() {
-    const play = yield* HtmlPlay.make(SettingsPanelNoDeps, {
-      settings: defaultSettings,
-      connected: true,
-      providerCatalog: sampleProviderCatalog,
-      modelsLoading: false,
-      modelsError: null,
-    })
-    yield* play.expect(HtmlLocator.label("Worktree フォルダ")).toExist()
-
-    const initialLog = play.root.log()
-    const agentsSectionPath = mountedPath(initialLog, "AgentsSection")
-    const since = initialLog.length
-
-    yield* play.type(HtmlLocator.label("Worktree フォルダ"), "/tmp/worktrees")
-
-    const afterLog = play.root.log()
-    expect(activitySince(afterLog, since, agentsSectionPath)).toHaveLength(0)
-  }).pipe(Effect.scoped, Effect.provide(settingsLayer), Effect.runPromise)
-
+test("NewThreadPanel: typing the first message isolates NewThreadConfigRow", async () => {
   const newThreadLayer = startThreadLayer.pipe(Layer.provideMerge(TestHost.layer()))
 
   await Effect.gen(function*() {

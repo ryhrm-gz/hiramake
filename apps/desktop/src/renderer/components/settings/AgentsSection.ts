@@ -24,7 +24,7 @@ import { ProviderName } from "../icon/ProviderLogo"
 import { checkbox } from "../kit/Check"
 import { selectMenu } from "../kit/SelectMenu"
 import { buttonClass } from "../kit/lib/styles"
-import { settingsCardClass } from "./lib/styles"
+import { SettingsGroup, SettingsRow } from "./SettingsRow"
 
 const alertClass = "py-2 px-3 rounded-lg bg-re-bg border border-re-ui text-re-tx text-xs"
 const textLinkBtnClass = "py-0.5 px-1 text-xs text-bl cursor-pointer enabled:hover:text-tx disabled:cursor-not-allowed disabled:opacity-45"
@@ -64,16 +64,14 @@ interface AgentsViewState {
 type CatalogModel = ProviderCatalogEntry["models"][number]
 
 /**
- * Isolated agents configuration section so typing in the worktree folder field
- * does not re-render every provider card and model checklist.
+ * Isolated agents configuration section, so what else the settings panel shows does not re-render
+ * every provider card and model checklist.
  *
  * ```
  * div agents-section
- * ├─ div section-header-row  h3 "Agents", Refresh models
- * ├─ p hint
+ * ├─ div section-header-row  hint, Refresh models
  * ├─ div alert (the catalog failed to load)
- * └─ div agent-list
- *    └─ AgentCard (one per provider)
+ * └─ AgentCard (one per provider)
  * ```
  */
 export const AgentsSection = Html.component({
@@ -109,101 +107,100 @@ export const AgentsSection = Html.component({
       providerCatalog: h.props.providerCatalog,
       modelsLoading: h.props.modelsLoading,
     }
-    return h.div.class("flex flex-col gap-3 mt-2").children(
-      h.div.class("flex items-center justify-between gap-3 flex-wrap").children(
-        h.h3.class("text-sm font-semibold").children("エージェント"),
+    return h.div.class("flex flex-col gap-7").children(
+      h.div.class("flex items-start justify-between gap-6 px-2").children(
+        h.p.class("text-xs text-tx-2").children(
+          "各エージェントの権限モード、デフォルトの Model / Effort、入力欄に表示するモデルを設定します。",
+        ),
         Button(h, {
           props: { disabled: !state.connected || h.props.refreshing || state.modelsLoading },
           onPress: AgentsSectionMessage.ClickedRefreshModels(),
         })
-          .class(buttonClass("secondary", "sm"))
+          .class(buttonClass("secondary", "sm"), "shrink-0")
           .children(h.props.refreshing ? "更新中…" : "モデル一覧を更新"),
-      ),
-      h.p.class("text-xs text-tx-2").children(
-        "各エージェントの権限モード、デフォルトの Model / Effort、入力欄に表示するモデルを設定します。",
       ),
       h.props.modelsError != null &&
         h.div.attr("role", "alert").class(alertClass).children(h.props.modelsError),
-      h.div.class("flex flex-col gap-3").children(
-        ProviderKinds.map((provider) => AgentCard(h, state, provider)),
-      ),
+      ProviderKinds.map((provider) => AgentCard(h, state, provider)),
     )
   },
 })
 
 /**
  * ```
- * section agent-card
- * ├─ h4  the agent
- * ├─ select "Permission mode"
- * ├─ select "Default model"
- * ├─ select "Default effort"
- * └─ ModelsField
+ * section agent
+ * ├─ h3  the agent
+ * └─ div card
+ *    ├─ AgentSelectRow "Permission mode"
+ *    ├─ AgentSelectRow "Default model"
+ *    ├─ AgentSelectRow "Default effort"
+ *    └─ ModelsField
  * ```
  */
 const AgentCard = (h: H, state: AgentsViewState, provider: ProviderKind) => {
   const { connected, saving } = state
-  const label = providerLabel(provider)
   const agentSettings = state.agents[provider]
   const visibleModels = visibleModelsForProvider(catalogForProvider(state.providerCatalog, provider), agentSettings)
   const defaultModelOptions =
     agentSettings.defaultModel !== null && !visibleModels.some((m) => m.id === agentSettings.defaultModel)
       ? [{ id: agentSettings.defaultModel, name: agentSettings.defaultModel }, ...visibleModels]
       : visibleModels
-  return h.section
-    .key(provider)
-    .attr("aria-label", label)
-    .class(settingsCardClass)
-    .children(
-      h.h4.class("text-base font-semibold").children(ProviderName(h, provider)),
-      selectMenu(h, {
-        key: `${provider}:permission`,
-        label: "権限モード",
-        fieldClass: "flex flex-col gap-1",
-        labelClass: "text-xs text-tx-2",
-        value: agentSettings.permissionMode,
-        options: permissionModeOptionsFor(provider),
-        disabled: !connected || saving,
-        onPick: (value) =>
-          AgentsSectionMessage.ChangedAgentPermissionMode({
-            provider,
-            permissionMode: parsePermissionMode(value),
-          }),
-      }),
-      selectMenu(h, {
-        key: `${provider}:default-model`,
-        label: "デフォルト Model",
-        fieldClass: "flex flex-col gap-1",
-        labelClass: "text-xs text-tx-2",
-        value: agentSettings.defaultModel ?? "",
-        options: [
-          { value: "", label: "エージェントのデフォルト" },
-          ...defaultModelOptions.map((opt) => ({ value: opt.id, label: opt.name })),
-        ],
-        disabled: !connected || saving || (state.modelsLoading && defaultModelOptions.length === 0),
-        onPick: (value) =>
-          AgentsSectionMessage.ChangedAgentDefaultModel({
-            provider,
-            model: value === "" ? null : value,
-          }),
-      }),
-      selectMenu(h, {
-        key: `${provider}:default-effort`,
-        label: "デフォルト Effort",
-        fieldClass: "flex flex-col gap-1",
-        labelClass: "text-xs text-tx-2",
-        value: agentSettings.defaultEffort ?? "",
-        options: [{ value: "", label: "エージェントのデフォルト" }, ...effortOptionsForProvider(provider)],
-        disabled: !connected || saving,
-        onPick: (value) =>
-          AgentsSectionMessage.ChangedAgentDefaultEffort({
-            provider,
-            effort: parseEffortLevel(value),
-          }),
-      }),
-      ModelsField(h, state, provider),
-    )
+  return SettingsGroup(
+    h,
+    { label: providerLabel(provider), heading: ProviderName(h, provider) },
+    AgentSelectRow(h, {
+      key: `${provider}:permission`,
+      label: "権限モード",
+      value: agentSettings.permissionMode,
+      options: permissionModeOptionsFor(provider),
+      disabled: !connected || saving,
+      onPick: (value) =>
+        AgentsSectionMessage.ChangedAgentPermissionMode({
+          provider,
+          permissionMode: parsePermissionMode(value),
+        }),
+    }),
+    AgentSelectRow(h, {
+      key: `${provider}:default-model`,
+      label: "デフォルト Model",
+      value: agentSettings.defaultModel ?? "",
+      options: [
+        { value: "", label: "エージェントのデフォルト" },
+        ...defaultModelOptions.map((opt) => ({ value: opt.id, label: opt.name })),
+      ],
+      disabled: !connected || saving || (state.modelsLoading && defaultModelOptions.length === 0),
+      onPick: (value) =>
+        AgentsSectionMessage.ChangedAgentDefaultModel({
+          provider,
+          model: value === "" ? null : value,
+        }),
+    }),
+    AgentSelectRow(h, {
+      key: `${provider}:default-effort`,
+      label: "デフォルト Effort",
+      value: agentSettings.defaultEffort ?? "",
+      options: [{ value: "", label: "エージェントのデフォルト" }, ...effortOptionsForProvider(provider)],
+      disabled: !connected || saving,
+      onPick: (value) =>
+        AgentsSectionMessage.ChangedAgentDefaultEffort({
+          provider,
+          effort: parseEffortLevel(value),
+        }),
+    }),
+    ModelsField(h, state, provider),
+  ).key(provider)
 }
+
+/** A setting row ending in a select, which carries the row's title as its own name. */
+const AgentSelectRow = (
+  h: H,
+  options: Pick<Parameters<typeof selectMenu<AgentsSectionMessage>>[1], "key" | "label" | "value" | "options" | "disabled" | "onPick">,
+) =>
+  SettingsRow(
+    h,
+    { title: options.label },
+    selectMenu(h, { ...options, labelClass: "sr-only", fieldClass: "min-w-0", variant: "inline" }),
+  )
 
 /**
  * ```
@@ -222,10 +219,10 @@ const ModelsField = (h: H, state: AgentsViewState, provider: ProviderKind) => {
   const selectedCount = visibleSet === null
     ? catalogModels.length
     : catalogModels.filter((m) => visibleSet.has(m.id)).length
-  return h.div.class("flex flex-col gap-1").children(
+  return h.div.class("flex flex-col gap-2 py-3.5").children(
     h.div.class("flex items-center justify-between gap-2 flex-wrap").children(
       h.div.class("flex items-center gap-2 flex-wrap").children(
-        h.span.class("text-xs text-tx-2").children("入力欄に表示するモデル"),
+        h.span.class("text-sm").children("入力欄に表示するモデル"),
         catalogModels.length > 0 &&
           h.span.class("text-2xs text-tx-2").children(
             `${selectedCount} / ${catalogModels.length} 件を表示`,

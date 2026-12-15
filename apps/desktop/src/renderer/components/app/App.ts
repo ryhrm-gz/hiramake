@@ -1,9 +1,9 @@
-import { Layer } from "effect"
+import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { Button, Toaster, TooltipProvider } from "effect/ui/kit"
-import { normalizeCwd } from "@ade/protocol"
+import { defaultSettings, normalizeCwd } from "@ade/protocol"
 import { AdeClient } from "../../services/AdeClient"
 import { AdeEvents } from "../../services/AdeEvents"
 import {
@@ -24,6 +24,9 @@ import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGit
 import { LiveWorkspace } from "../../state/LiveWorkspace"
 import { NewThreadPanel } from "../thread/NewThreadPanel"
 import { ProviderModels } from "../../services/ProviderQueries"
+import { SavePreferences } from "../../services/PreferencesStore"
+import { defaultPreferences, Preferences } from "../../state/Preferences"
+import { SettingsDialog } from "../settings/SettingsDialog"
 import { SettingsPanel } from "../settings/SettingsPanel"
 import { DEFAULT_TERMINAL_HEIGHT, MAX_TERMINAL_HEIGHT, MIN_TERMINAL_HEIGHT } from "../terminal/lib/TerminalMounts"
 import { CloseTerminal, CreateTerminal, RefreshWorktreeTerminals, WorktreeTerminals } from "../../services/TerminalQueries"
@@ -60,6 +63,10 @@ import { buttonClass } from "../kit/lib/styles"
 
 const AppDef = Html.component({
   name: "App",
+  props: Schema.Struct({
+    /** What was saved when the app started; from then on the Model has them. */
+    preferences: Schema.optional(Preferences),
+  }),
   model: AppModel,
   message: AppMessage,
   queries: {
@@ -120,7 +127,7 @@ const AppDef = Html.component({
         } else {
           diffPanels.set(entry.path, {
             entry,
-            active: !$.model.showSettings && isCurrentWorktree && activeTab?._tag === "Diff",
+            active: isCurrentWorktree && activeTab?._tag === "Diff",
           })
         }
       }
@@ -134,6 +141,7 @@ const AppDef = Html.component({
             thread,
             connected,
             archived: isThreadArchived(workspace, thread),
+            sendKey: $.model.preferences.sendKey,
             agentSettings: workspace.settings.agents[thread.provider],
             providerCatalog: catalogForProvider(providerCatalog, thread.provider) ?? null,
             modelsLoading,
@@ -148,6 +156,7 @@ const AppDef = Html.component({
             cwd: entry.path,
             title: worktreeTitle(entry),
             connected,
+            sendKey: $.model.preferences.sendKey,
             agentsSettings: workspace.settings.agents,
             ...(providerCatalog !== undefined ? { providerCatalog } : {}),
             modelsLoading,
@@ -185,7 +194,7 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
     props: buildSidebarProps({
       model,
       workspaceResult,
-      activePath: shown !== null && shown !== "loading" && !model.showSettings ? shown.path : null,
+      activePath: shown !== null && shown !== "loading" ? shown.path : null,
       addingProject: h.isRunning(PickDirectory) || h.isRunning(AddProject),
       removingProject: h.isRunning(RemoveProject),
       confirmingRemoval: h.isRunning(ConfirmRemoveWorktree),
@@ -209,7 +218,7 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
  * ```
  * main main-pane
  * ├─ div titlebar (unless a worktree's tab bar is the title bar)
- * └─ worktreePane | settingsPane | EmptyState (connecting, offline, loading) | noProjects
+ * └─ worktreePane | EmptyState (connecting, offline, loading) | noProjects
  * ```
  */
 const mainPane = AppDef.fragment((h, model: AppModel) => {
@@ -233,8 +242,6 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
         }),
       onSuccess: ({ value }) => {
         switch (main._tag) {
-          case "Settings":
-            return settingsPane(h, value)
           case "Worktree":
             return worktreePane(h, model, value, main.entry)
           case "Loading":
@@ -309,21 +316,32 @@ const activePanel = AppDef.fragment((h, workspace: WorkspaceState, entry: Worktr
   return h.children.panels(active.threadId, { fallback: () => PanelError(h, "このスレッド") })
 })
 
-const settingsPane = AppDef.fragment((h, workspace: WorkspaceState) => {
+/**
+ * The settings, in a dialog over the app. They open before the server connects too, with its own
+ * settings disabled, so the theme and the send key can always be changed.
+ */
+const settingsDialog = AppDef.fragment((h, model: AppModel) => {
+  const workspaceResult = h.queries.workspace
   const providerModelsResult = h.queries.providerModels
   const providerCatalog = AsyncResult.isSuccess(providerModelsResult)
     ? providerModelsResult.value.providers
     : undefined
-  return SettingsPanel(h, {
-    props: {
-      settings: workspace.settings,
-      connected: isConnected(h.queries.workspace),
-      ...(providerCatalog !== undefined ? { providerCatalog } : {}),
-      modelsLoading: AsyncResult.isInitial(providerModelsResult) || providerModelsResult.waiting,
-      modelsError: AsyncResult.isFailure(providerModelsResult) ? failureMessage(providerModelsResult.cause) : null,
-    },
-    onEmit: { Closed: () => AppMessage.ClosedSettings() },
-    fallback: () => PanelError(h, "設定"),
+  return SettingsDialog(h, {
+    open: model.showSettings,
+    onClose: AppMessage.ClosedSettings(),
+    content: () =>
+      SettingsPanel(h, {
+        props: {
+          preferences: model.preferences,
+          settings: AsyncResult.isSuccess(workspaceResult) ? workspaceResult.value.settings : defaultSettings,
+          connected: isConnected(workspaceResult),
+          ...(providerCatalog !== undefined ? { providerCatalog } : {}),
+          modelsLoading: AsyncResult.isInitial(providerModelsResult) || providerModelsResult.waiting,
+          modelsError: AsyncResult.isFailure(providerModelsResult) ? failureMessage(providerModelsResult.cause) : null,
+        },
+        onEmit: { ChangedPreferences: ({ preferences }) => AppMessage.ChangedPreferences({ preferences }) },
+        fallback: () => PanelError(h, "設定"),
+      }),
   })
 })
 
@@ -344,9 +362,10 @@ const noProjects = AppDef.fragment((h) => {
 })
 
 export const AppNoDeps = AppDef.make({
-  init: () => ({
+  init: ($) => ({
     selectedWorktree: null,
     pendingSeq: null,
+    preferences: $.props.preferences ?? defaultPreferences,
     showSettings: false,
     tabs: {},
     nextTabId: 1,
@@ -366,7 +385,7 @@ export const AppNoDeps = AppDef.make({
       AsyncResult.isSuccess(queries.workspace) &&
         !queries.workspace.waiting &&
         HtmlSubscription.onWindow("focus", AppMessage.FocusedWindow()),
-      inWorktree &&
+      inWorktree && !model.showSettings &&
         HtmlSubscription.shortcuts([
           { key: "`", ctrl: true, whileTyping: true, message: AppMessage.ToggledTerminal() },
           { key: "j", meta: true, shift: false, whileTyping: true, message: AppMessage.ToggledTerminal() },
@@ -401,7 +420,6 @@ export const AppNoDeps = AppDef.make({
         tabs: (tabs) => materialize(tabs, current),
         selectedWorktree: normalized,
         pendingSeq: seq,
-        showSettings: false,
         historyOpen: false,
         collapsedProjects: (list) => list.filter((item) => item !== normalized),
         error: null,
@@ -477,7 +495,6 @@ export const AppNoDeps = AppDef.make({
         tabs: (tabs) => materialize(tabs, current),
         selectedWorktree: normalized,
         pendingSeq: seq,
-        showSettings: false,
         historyOpen: false,
         collapsedProjects: (list) => list.filter((item) => item !== projectCwd),
       })
@@ -550,7 +567,6 @@ export const AppNoDeps = AppDef.make({
         tabs: (tabs) => materialize(tabs, current),
         selectedWorktree: path,
         pendingSeq: null,
-        showSettings: false,
         historyOpen: false,
       })
     },
@@ -592,7 +608,6 @@ export const AppNoDeps = AppDef.make({
         },
         nextTabId: (n) => n + 1,
         historyOpen: false,
-        showSettings: false,
       })
     },
     ClickedOpenDiff: ($) => {
@@ -682,6 +697,8 @@ export const AppNoDeps = AppDef.make({
       }),
     ClickedSettings: ($) => $.evolve({ showSettings: true, historyOpen: false }),
     ClosedSettings: ($) => $.evolve({ showSettings: false }),
+    ChangedPreferences: ($, { preferences }) =>
+      $.evolve({ preferences }).run(SavePreferences.make({ preferences })),
     ToggledTerminal: ($) => {
       const workspaceResult = $.queries.workspace
       if (!AsyncResult.isSuccess(workspaceResult)) return $.model
@@ -720,7 +737,11 @@ export const AppNoDeps = AppDef.make({
       h,
       TooltipProvider(h, {
         props: {},
-        view: () => h.div.class("flex h-full overflow-hidden bg-bg").children(sidebar(h, model), mainPane(h, model)),
+        view: () => h.div.class("flex h-full overflow-hidden bg-bg").children(
+            sidebar(h, model),
+            mainPane(h, model),
+            settingsDialog(h, model),
+          ),
       }),
     ),
 }).pipe(
@@ -748,6 +769,7 @@ const AppDomainLive = Layer.mergeAll(
   OpenInEditor.layer,
   OpenInTerminal.layer,
   CopyText.layer,
+  SavePreferences.layer,
 )
 
 export const App = AppNoDeps.pipe(Component.provide(AppDomainLive))

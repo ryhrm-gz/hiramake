@@ -1,18 +1,17 @@
 import type { Html } from "effect/ui/html"
 import { Button, Input } from "effect/ui/kit"
 import type { Settings } from "@ade/protocol"
-import { checkbox } from "../kit/Check"
-import { SettingsPanelMessage } from "./lib/SettingsPanelModel"
+import { toggleSwitch } from "../kit/Toggle"
 import { buttonClass, inputClass } from "../kit/lib/styles"
-
-const checkboxRowClass = "flex items-start gap-2 text-sm cursor-pointer"
+import { SettingsPanelMessage } from "./lib/SettingsPanelModel"
+import { SettingsGroup, SettingsRow } from "./SettingsRow"
 
 type H = Html.H<SettingsPanelMessage>
 
 /** Shown when no folder is set; the server owns the actual default. */
 export const defaultWorktreeRootLabel = "~/ryhrm-gz-ade"
 
-/** What every settings section reads. */
+/** What every section of the server's settings reads. */
 export interface SettingsSectionState {
   readonly settings: Settings
   readonly connected: boolean
@@ -22,27 +21,21 @@ export interface SettingsSectionState {
 
 /**
  * ```
- * h3 "Worktree folder"
- * p hint
- * form
- * ├─ input  the folder
- * └─ div actions  Save, Use default
+ * section "Worktree フォルダ"
+ * └─ form
+ *    ├─ input  the folder
+ *    ├─ p hint
+ *    └─ div actions  Save, Use default
  * ```
  */
 export const WorktreeFolderSection = (h: H, state: SettingsSectionState, draft: string) => {
   const { connected, saving } = state
   const worktreeRoot = state.settings.worktreeRoot
   const unchanged = draft.trim() === (worktreeRoot ?? "")
-  return [
-    h.h3.class("text-sm font-semibold").children("Worktree フォルダ"),
-    h.p.class("text-xs text-tx-2").children(
-      "新しい Worktree は ",
-      h.span.class("font-mono text-xs").children("<folder>/<project>/<branch>"),
-      " として作成されます。同名のプロジェクトがある場合は別フォルダが割り当てられます。空欄にするとデフォルト（",
-      h.span.class("font-mono text-xs").children(defaultWorktreeRootLabel),
-      "）が使われます。既存の Worktree は移動されません。",
-    ),
-    h.form.class("flex flex-col gap-2").on("submit", SettingsPanelMessage.SubmittedSettings()).children(
+  return SettingsGroup(
+    h,
+    { heading: "Worktree フォルダ" },
+    h.form.class("flex flex-col gap-2.5 py-4").on("submit", SettingsPanelMessage.SubmittedSettings()).children(
       Input(h, {
         props: { value: draft, disabled: saving },
         onUpdate: ({ value }) => SettingsPanelMessage.UpdatedDraft({ value }),
@@ -54,6 +47,13 @@ export const WorktreeFolderSection = (h: H, state: SettingsSectionState, draft: 
           spellcheck: "false",
         })
         .class(inputClass()),
+      h.p.class("text-xs text-tx-2").children(
+        "新しい Worktree は ",
+        h.span.class("font-mono text-xs").children("<folder>/<project>/<branch>"),
+        " として作成されます。同名のプロジェクトがある場合は別フォルダが割り当てられます。空欄にするとデフォルト（",
+        h.span.class("font-mono text-xs").children(defaultWorktreeRootLabel),
+        "）が使われます。既存の Worktree は移動されません。",
+      ),
       h.div.class("flex gap-2").children(
         Button(h, { props: { type: "submit", disabled: !connected || saving || unchanged } })
           .class(buttonClass("primary"))
@@ -66,37 +66,40 @@ export const WorktreeFolderSection = (h: H, state: SettingsSectionState, draft: 
           .children("デフォルトに戻す"),
       ),
     ),
-  ]
+  )
 }
 
-/** `h3 "Deleting worktrees"` and its two checkboxes: delete threads, delete the branch. */
+/** `section "Worktree の削除"`: whether it deletes the threads, and the branch. */
 export const DeletingWorktreesSection = (h: H, state: SettingsSectionState) => {
   const disabled = !state.connected || state.saving
-  return [
-    h.h3.class("text-sm font-semibold").children("Worktree の削除"),
-    h.label.class(checkboxRowClass).children(
-      checkbox(h, {
-        key: "delete-threads",
+  return SettingsGroup(
+    h,
+    { heading: "Worktree の削除" },
+    SettingsRow(
+      h,
+      {
+        title: "Worktree のスレッドも削除する",
+        description: "オフにすると、削除した Worktree のスレッドはプロジェクトフォルダの履歴に読み取り専用として残ります。",
+        labelsControl: true,
+      },
+      toggleSwitch(h, {
         checked: state.settings.deleteThreadsWithWorktree,
         disabled,
         onToggle: (checked) => SettingsPanelMessage.ToggledDeleteThreads({ checked }),
       }),
-      h.span("Worktree のスレッドも削除する"),
     ),
-    h.p.class("text-xs text-tx-2").children(
-      "オフにすると、削除した Worktree のスレッドはプロジェクトフォルダの履歴に読み取り専用として残ります。",
-    ),
-    h.label.class(checkboxRowClass).children(
-      checkbox(h, {
-        key: "delete-branch",
+    SettingsRow(
+      h,
+      {
+        title: "Worktree のローカルブランチも削除する",
+        description: "他のブランチにマージ・プッシュされていないコミットを含め、ブランチは強制削除されます。",
+        labelsControl: true,
+      },
+      toggleSwitch(h, {
         checked: state.settings.deleteBranchWithWorktree,
         disabled,
         onToggle: (checked) => SettingsPanelMessage.ToggledDeleteBranch({ checked }),
       }),
-      h.span("Worktree のローカルブランチも削除する"),
     ),
-    h.p.class("text-xs text-tx-2").children(
-      "他のブランチにマージ・プッシュされていないコミットを含め、ブランチは強制削除されます。",
-    ),
-  ]
+  )
 }

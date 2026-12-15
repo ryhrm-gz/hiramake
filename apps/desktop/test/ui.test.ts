@@ -14,6 +14,8 @@ import {
   CheckboxEvents,
   Collapsible,
   CollapsibleEvents,
+  Dialog,
+  DialogEvents,
   Menu,
   MenuEvents,
   RadioGroup,
@@ -87,6 +89,8 @@ import { ThreadComposerEvents, ThreadComposerNoDeps } from "../src/renderer/comp
 import { ThreadPanelNoDeps } from "../src/renderer/components/thread/ThreadPanel"
 import { ThreadTimeline, TimelineItemView } from "../src/renderer/components/thread/Timeline"
 import { WorktreeGitBadgeNoDeps } from "../src/renderer/components/git/WorktreeGitBadge"
+import { SavePreferences } from "../src/renderer/services/PreferencesStore"
+import { defaultPreferences } from "../src/renderer/state/Preferences"
 import {
   emptyWorkspace,
   type ProjectState,
@@ -176,6 +180,7 @@ const toggled = (checked: boolean) => CheckboxEvents.Toggled({ checked })
 
 const openMenu = MenuEvents.RequestedOpen({ reason: "trigger-press", triggerId: null })
 const pickItem = (value: string) => MenuEvents.Picked({ value })
+const closeDialog = DialogEvents.RequestedClose({ reason: "close-press" })
 const selectTab = (value: string) => TabsEvents.Selected({ value, activationDirection: "none" })
 const toggleOpen = (open: boolean) => CollapsibleEvents.Toggled({ open, reason: "trigger-press" })
 
@@ -261,6 +266,7 @@ const unusedGitLayers = Layer.mergeAll(
   OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
   OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
   CopyText.toLayer(({ text }) => Effect.succeed({ text })),
+  SavePreferences.toLayer(() => Effect.void),
 )
 
 const unusedTerminalLayers = Layer.mergeAll(
@@ -347,7 +353,6 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
       },
     ],
     activePath: "/Users/me/ryhrm-gz-ade/ade/k3j9x2",
-    showSettings: false,
     error: null,
     addingProject: false,
     removingProject: false,
@@ -395,7 +400,6 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
         baseProps.projects[1]!,
       ],
       error: "Git リポジトリではありません — 先に `git init` を実行してください (/Users/me/plain)",
-      showSettings: true,
       activePath: null,
     })
       .expect(adeToggle).toHaveAttribute("aria-expanded", "false")
@@ -405,7 +409,6 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
       .expect(HtmlLocator.role("alert")).toHaveText(/Git リポジトリではありません/)
       .click(HtmlLocator.role("button", { name: "サイドバーのエラーを閉じる" }))
       .emitted(SidebarEvents.DismissedError())
-      .expect(HtmlLocator.role("button", { name: /設定/ })).toHaveAttribute("aria-current", "page")
       .click(HtmlLocator.role("button", { name: /設定/ }))
       .emitted(SidebarEvents.ClickedSettings())
       .click(HtmlLocator.role("button", { name: "プロジェクト ade を削除" }))
@@ -761,7 +764,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("App opens settings from the sidebar and closes them", () => {
+test("App opens settings in a dialog over the worktree and closes them", () => {
   const workspace = makeWorkspace({
     lastSeq: 2,
     projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
@@ -771,29 +774,84 @@ test("App opens settings from the sidebar and closes them", () => {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .childEmit(SidebarNoDeps, SidebarEvents.ClickedSettings())
-    expect(childProps(s, SidebarNoDeps)).toMatchObject({ showSettings: true, activePath: null })
-    expect(hasChild(s, WorktreeViewNoDeps)).toBe(false)
-    expect(hasChild(s, SettingsPanel)).toBe(true)
+    expect(hasChild(s, SettingsPanel)).toBe(false)
 
-    s.childEmit(SettingsPanel, SettingsPanelEvents.Closed())
-    expect(childProps(s, SidebarNoDeps)).toMatchObject({ showSettings: false, activePath: "/Users/me/ade" })
+    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedSettings())
+      .expect(HtmlLocator.role("dialog", { name: "設定" })).toExist()
+    expect(childProps(s, SettingsPanel)).toMatchObject({
+      preferences: defaultPreferences,
+      settings: { worktreeRoot: "/Volumes/dev/wt" },
+      connected: true,
+    })
+    // The worktree stays behind the dialog, and selected in the sidebar
+    expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/ade")
     expect(hasChild(s, WorktreeViewNoDeps)).toBe(true)
 
-    // A new thread from the sidebar leaves settings and opens its composer as another tab
-    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedSettings())
-      .childEmit(SidebarNoDeps, SidebarEvents.ClickedNewThread())
-    expect(childProps(s, SidebarNoDeps)).toMatchObject({ showSettings: false, canStartThread: true })
-    expect(childProps(s, WorktreeViewNoDeps)).toMatchObject({
-      activeKey: "new-1",
-      tabs: [{ title: "新しいスレッド" }, { key: "new-1", title: "新しいスレッド" }],
+    s.childEmit(Dialog, "settings", closeDialog)
+    expect(hasChild(s, SettingsPanel)).toBe(false)
+    expect(hasChild(s, WorktreeViewNoDeps)).toBe(true)
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App starts with the saved preferences, saves changed ones, and passes the send key to composers", () => {
+  const workspace = makeWorkspace({
+    lastSeq: 2,
+    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
+  })
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, { preferences: { theme: "dark", sendKey: "enter" } })
+    // They can be changed before the server connects
+    s.keepPending("workspace")
+      .keepPending("providerModels")
+      .childEmit(SidebarNoDeps, SidebarEvents.ClickedSettings())
+    expect(childProps(s, SettingsPanel)).toMatchObject({
+      preferences: { theme: "dark", sendKey: "enter" },
+      connected: false,
     })
 
-    // Picking a worktree also leaves settings
-    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedSettings())
-      .childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: "/Users/me/ade" }))
-    expect(childProps(s, SidebarNoDeps).showSettings).toBe(false)
-    expect(hasChild(s, WorktreeViewNoDeps)).toBe(true)
+    const preferences = { theme: "light", sendKey: "mod-enter" } as const
+    s.childEmit(SettingsPanel, SettingsPanelEvents.ChangedPreferences({ preferences }))
+      .expectExact(SavePreferences)
+    expect(s.pending[0]?.command.args).toEqual({ preferences })
+    s.resolve(SavePreferences, Component.noop)
+    expect(childProps(s, SettingsPanel).preferences).toEqual(preferences)
+
+    s.loaded("workspace", workspace)
+    const composerId = childProps(s, WorktreeViewNoDeps).activeKey!
+    expect(childProps(s, NewThreadPanel, composerId).sendKey).toBe("mod-enter")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("SettingsPanel changes the theme and the send key, with or without the server", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(SettingsPanelNoDeps, {
+      preferences: defaultPreferences,
+      settings: defaultSettings,
+      connected: false,
+    })
+    const sendKey = HtmlLocator.role("combobox", { name: "送信キー" })
+    const theme = HtmlLocator.role("combobox", { name: "テーマ" })
+
+    s.expect(HtmlLocator.role("heading", { name: "一般" })).toExist()
+      .expect(HtmlLocator.role("button", { name: "一般" })).toHaveAttribute("aria-current", "page")
+      .expect(sendKey).toHaveText(showing("Cmd/Ctrl+Enter"))
+      .expect(sendKey).toBeDisabled(false)
+    expect(selectValues(s, "send-key", "送信キー")).toEqual(["mod-enter", "enter"])
+    s.childEmit(SelectMenu, "send-key", pick("enter"))
+      .emitted(SettingsPanelEvents.ChangedPreferences({ preferences: { theme: "system", sendKey: "enter" } }))
+
+      .click(HtmlLocator.role("button", { name: "外観" }))
+      .expect(HtmlLocator.role("heading", { name: "外観" })).toExist()
+      .expect(sendKey).toBeAbsent()
+      .expect(theme).toHaveText(showing("システム"))
+    expect(selectValues(s, "theme", "テーマ")).toEqual(["system", "light", "dark"])
+    s.childEmit(SelectMenu, "theme", pick("light"))
+      .emitted(SettingsPanelEvents.ChangedPreferences({ preferences: { theme: "light", sendKey: "mod-enter" } }))
+
+      // The server's settings wait for it
+      .click(HtmlLocator.role("button", { name: "Worktree" }))
+      .expect(HtmlLocator.role("note")).toHaveText(/サーバーに接続していない/)
+      .expect(HtmlLocator.role("switch", { name: /^Worktree のスレッドも削除する/ })).toBeDisabled()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -803,12 +861,13 @@ test("SettingsPanel saves a worktree folder, resets to the default, and follows 
     ...overrides,
   })
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(SettingsPanelNoDeps, { settings: settings(), connected: true })
+    const s = yield* HtmlScene.make(SettingsPanelNoDeps, { preferences: defaultPreferences, settings: settings(), connected: true })
     const input = HtmlLocator.label("Worktree フォルダ")
     const save = HtmlLocator.role("button", { name: "保存" })
     const useDefault = HtmlLocator.role("button", { name: "デフォルトに戻す" })
 
-    s.expect(input).toHaveValue("")
+    s.click(HtmlLocator.role("button", { name: "Worktree" }))
+      .expect(input).toHaveValue("")
       .expect(input).toHaveAttribute("placeholder", "~/ryhrm-gz-ade")
       .expect(save).toBeDisabled()
       .expect(useDefault).toBeDisabled()
@@ -824,13 +883,13 @@ test("SettingsPanel saves a worktree folder, resets to the default, and follows 
     expect(s.pending[0]?.command.args).toEqual({ worktreeRoot: "~/code/worktrees" })
     s.resolve(UpdateSettings, { settings: settings({ worktreeRoot: "/Users/me/code/worktrees" }), seq: 3 })
       .expect(HtmlLocator.role("status")).toHaveText("保存しました")
-      .props({ settings: settings({ worktreeRoot: "/Users/me/code/worktrees" }), connected: true })
+      .props({ preferences: defaultPreferences, settings: settings({ worktreeRoot: "/Users/me/code/worktrees" }), connected: true })
       .expect(input).toHaveValue("/Users/me/code/worktrees")
       .click(useDefault)
       .expectExact(UpdateSettings)
     expect(s.pending[0]?.command.args).toEqual({ worktreeRoot: null })
     s.resolve(UpdateSettings, { settings: settings(), seq: 4 })
-      .props({ settings: settings(), connected: true })
+      .props({ preferences: defaultPreferences, settings: settings(), connected: true })
       .expect(input).toHaveValue("")
   }).pipe(Effect.scoped, Effect.runSync)
 })
@@ -838,13 +897,15 @@ test("SettingsPanel saves a worktree folder, resets to the default, and follows 
 test("SettingsPanel toggles whether deleting a worktree deletes its threads", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(SettingsPanelNoDeps, {
+      preferences: defaultPreferences,
       settings: { ...defaultSettings, worktreeRoot: "/Volumes/wt" },
       connected: true,
     })
-    const checkbox = HtmlLocator.role("checkbox", { name: "Worktree のスレッドも削除する" })
+    const toggle = HtmlLocator.role("switch", { name: /^Worktree のスレッドも削除する/ })
 
-    s.expect(checkbox).toBeChecked()
-      .childEmit(Checkbox, "delete-threads", toggled(false))
+    s.click(HtmlLocator.role("button", { name: "Worktree" }))
+      .expect(toggle).toBeChecked()
+      .click(toggle)
       .expectExact(UpdateSettings)
     // Only the changed setting is sent; the folder draft is left alone
     expect(s.pending[0]?.command.args).toEqual({ deleteThreadsWithWorktree: false })
@@ -853,10 +914,11 @@ test("SettingsPanel toggles whether deleting a worktree deletes its threads", ()
       seq: 5,
     })
       .props({
+        preferences: defaultPreferences,
         settings: { ...defaultSettings, worktreeRoot: "/Volumes/wt", deleteThreadsWithWorktree: false },
         connected: true,
       })
-      .expect(checkbox).toBeChecked(false)
+      .expect(toggle).toBeChecked(false)
       .expect(HtmlLocator.label("Worktree フォルダ")).toHaveValue("/Volumes/wt")
   }).pipe(Effect.scoped, Effect.runSync)
 })
@@ -971,12 +1033,14 @@ test("App reports a branch that could not be deleted after removing its worktree
 test("SettingsPanel toggles whether deleting a worktree deletes its local branch", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(SettingsPanelNoDeps, {
+      preferences: defaultPreferences,
       settings: defaultSettings,
       connected: true,
     })
-    const checkbox = HtmlLocator.role("checkbox", { name: "Worktree のローカルブランチも削除する" })
-    s.expect(checkbox).toBeChecked()
-      .childEmit(Checkbox, "delete-branch", toggled(false))
+    const toggle = HtmlLocator.role("switch", { name: /^Worktree のローカルブランチも削除する/ })
+    s.click(HtmlLocator.role("button", { name: "Worktree" }))
+      .expect(toggle).toBeChecked()
+      .click(toggle)
       .expectExact(UpdateSettings)
     expect(s.pending[0]?.command.args).toEqual({ deleteBranchWithWorktree: false })
     s.resolve(UpdateSettings, {
@@ -984,21 +1048,25 @@ test("SettingsPanel toggles whether deleting a worktree deletes its local branch
       seq: 6,
     })
       .props({
+        preferences: defaultPreferences,
         settings: { ...defaultSettings, deleteBranchWithWorktree: false },
         connected: true,
       })
-      .expect(checkbox).toBeChecked(false)
-      .expect(HtmlLocator.role("checkbox", { name: "Worktree のスレッドも削除する" })).toBeChecked()
+      .expect(toggle).toBeChecked(false)
+      .expect(HtmlLocator.role("switch", { name: /^Worktree のスレッドも削除する/ })).toBeChecked()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
 test("SettingsPanel configures per-agent permission mode, default model/effort, visible models, and refreshes models", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(SettingsPanelNoDeps, {
+      preferences: defaultPreferences,
       settings: defaultSettings,
       connected: true,
       providerCatalog: sampleProviderCatalog,
     })
+
+    s.click(HtmlLocator.role("button", { name: "エージェント" }))
 
     // Change Antigravity permission mode
     s.childEmit(
@@ -1014,7 +1082,7 @@ test("SettingsPanel configures per-agent permission mode, default model/effort, 
       },
     }
     s.resolve(UpdateSettings, { settings: afterMode, seq: 7 })
-      .props({ settings: afterMode, connected: true, providerCatalog: sampleProviderCatalog })
+      .props({ preferences: defaultPreferences, settings: afterMode, connected: true, providerCatalog: sampleProviderCatalog })
     expect(childProps(s, AgentsSection).agents.antigravity.permissionMode).toBe("auto")
 
     // Configure Claude default model and default effort
@@ -1031,7 +1099,7 @@ test("SettingsPanel configures per-agent permission mode, default model/effort, 
       },
     }
     s.resolve(UpdateSettings, { settings: afterDefaultModel, seq: 8 })
-      .props({ settings: afterDefaultModel, connected: true, providerCatalog: sampleProviderCatalog })
+      .props({ preferences: defaultPreferences, settings: afterDefaultModel, connected: true, providerCatalog: sampleProviderCatalog })
     expect(childProps(s, AgentsSection).agents.claude.defaultModel).toBe("opus")
 
     s.childEmit(
@@ -1047,7 +1115,7 @@ test("SettingsPanel configures per-agent permission mode, default model/effort, 
       },
     }
     s.resolve(UpdateSettings, { settings: afterDefaultEffort, seq: 9 })
-      .props({ settings: afterDefaultEffort, connected: true, providerCatalog: sampleProviderCatalog })
+      .props({ preferences: defaultPreferences, settings: afterDefaultEffort, connected: true, providerCatalog: sampleProviderCatalog })
     expect(childProps(s, AgentsSection).agents.claude.defaultEffort).toBe("high")
 
     // Unchecking the active defaultModel sends both visibleModels and defaultModel: null
@@ -1071,7 +1139,7 @@ test("SettingsPanel configures per-agent permission mode, default model/effort, 
       },
     }
     s.resolve(UpdateSettings, { settings: afterUncheck, seq: 10 })
-      .props({ settings: afterUncheck, connected: true, providerCatalog: sampleProviderCatalog })
+      .props({ preferences: defaultPreferences, settings: afterUncheck, connected: true, providerCatalog: sampleProviderCatalog })
 
     // Re-checking the last missing model normalizes visibleModels back to null
     s.childEmit(
@@ -1082,7 +1150,7 @@ test("SettingsPanel configures per-agent permission mode, default model/effort, 
       agents: { claude: { visibleModels: null } },
     })
     s.resolve(UpdateSettings, { settings: afterDefaultEffort, seq: 11 })
-      .props({ settings: afterDefaultEffort, connected: true, providerCatalog: sampleProviderCatalog })
+      .props({ preferences: defaultPreferences, settings: afterDefaultEffort, connected: true, providerCatalog: sampleProviderCatalog })
 
     // Clear resets visibleModels: [] and clears defaultModel if one is active; Select all resets to null
     s.childEmit(AgentsSection, AgentsSectionEvents.ClickedClearAgentModels({ provider: "claude" }))
@@ -1189,11 +1257,13 @@ test("AgentsSection renders per-agent selects, visible model checkboxes, loading
 test("SettingsPanel shows loading and error states for provider models", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(SettingsPanelNoDeps, {
+      preferences: defaultPreferences,
       settings: defaultSettings,
       connected: true,
       modelsLoading: true,
       modelsError: "Failed to fetch models",
     })
+    s.click(HtmlLocator.role("button", { name: "エージェント" }))
     expect(childProps(s, AgentsSection)).toMatchObject({
       modelsLoading: true,
       modelsError: "Failed to fetch models",
@@ -1235,6 +1305,7 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
               thread: kept,
               connected: true,
               archived: true,
+              sendKey: "mod-enter",
               agentSettings: defaultSettings.agents.claude,
               providerCatalog: sampleProviderCatalog[0]!,
               modelsLoading: false,
@@ -1353,7 +1424,7 @@ test("NewThreadConfigRow renders provider, model, effort selects and loading/def
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("NewThreadPanel switches provider, updates model and effort selects from settings and catalog, sends on Enter without permissionMode, and emits Started", () => {
+test("NewThreadPanel switches provider, updates model and effort selects from settings and catalog, sends on Cmd+Enter without permissionMode, and emits Started", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(NewThreadPanelNoDeps, {
       cwd: "/workspace",
@@ -1391,6 +1462,10 @@ test("NewThreadPanel switches provider, updates model and effort selects from se
     s.type(messageBox, "Inspect repo")
       .expect(sendBtn).toBeDisabled(false)
       .keydown(messageBox, "Enter")
+      .expectIgnored()
+      .expectNone()
+    expect(s.defaultPrevented).toBe(false)
+    s.keydown(messageBox, "Enter", { meta: true })
     expect(s.defaultPrevented).toBe(true)
     s.expectExact(StartThread)
     expect(s.pending[0]?.command.args).toEqual({
@@ -1420,12 +1495,13 @@ test("NewThreadPanel shows loading/default option when catalog is unavailable", 
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("NewThreadPanel ignores Shift+Enter and preserves draft on StartThread failure", () => {
+test("NewThreadPanel sends on Enter when it is the send key, ignores Shift+Enter, and preserves draft on StartThread failure", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(NewThreadPanelNoDeps, {
       cwd: "/workspace",
       title: "workspace · main",
       connected: true,
+      sendKey: "enter",
     })
     const messageBox = HtmlLocator.role("textbox", { name: "メッセージ" })
     const sendBtn = HtmlLocator.role("button", { name: "送信" })
@@ -1441,10 +1517,14 @@ test("NewThreadPanel ignores Shift+Enter and preserves draft on StartThread fail
       .expect(messageBox).toHaveValue("First line")
       .click(HtmlLocator.role("button", { name: "エラーを閉じる" }))
       .expect(HtmlLocator.role("alert")).toBeAbsent()
+      .keydown(messageBox, "Enter")
+      .expectExact(StartThread)
+      .resolve(StartThread, { threadId: "t1" })
+      .emitted(NewThreadPanelEvents.Started({ threadId: "t1" }))
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("ThreadComposer sends on Enter, ignores Shift+Enter, emits Failed/ClearedError, and clears draft on success", () => {
+test("ThreadComposer sends on Cmd/Ctrl+Enter, leaves Enter and IME to the textarea, emits Failed/ClearedError, and clears draft on success", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(ThreadComposerNoDeps, {
       threadId: "t1",
@@ -1460,10 +1540,13 @@ test("ThreadComposer sends on Enter, ignores Shift+Enter, emits Failed/ClearedEr
     s.expect(sendBtn).toBeDisabled()
       .type(messageBox, "Inspect src/index.ts")
       .expect(sendBtn).toBeDisabled(false)
-      .keydown(messageBox, "Enter", { shift: true })
+      .keydown(messageBox, "Enter")
       .expectIgnored()
       .expectNone()
-      .keydown(messageBox, "Enter")
+      .keydown(messageBox, "Enter", { meta: true, composing: true })
+      .expectIgnored()
+      .expectNone()
+      .keydown(messageBox, "Enter", { meta: true })
       .expectExact(SendTurn)
       .emitted(ThreadComposerEvents.ClearedError())
     expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", text: "Inspect src/index.ts" })
@@ -1471,7 +1554,7 @@ test("ThreadComposer sends on Enter, ignores Shift+Enter, emits Failed/ClearedEr
       .expect(messageBox).toHaveValue("")
 
     s.type(messageBox, "Keep on failure")
-      .keydown(messageBox, "Enter")
+      .keydown(messageBox, "Enter", { ctrl: true })
       .expectExact(SendTurn)
       .emitted(ThreadComposerEvents.ClearedError())
       .fail(SendTurn, new CommandError({ message: "send failed" }))
@@ -2009,6 +2092,19 @@ test("ThreadComposer, TimelineItemView, and ThreadPanel render Antigravity role 
       .expect(Locator.testId("thread-provider")).toHaveText("Antigravity")
       .expect(messageBox).toHaveAttribute(
         "placeholder",
+        "Antigravity に調査・編集・コマンド実行を依頼… (Cmd/Ctrl+Enter で送信、Enter で改行)",
+      )
+      .props({
+        threadId: thread.threadId,
+        provider: "antigravity",
+        status: "idle",
+        model: "gemini-4-neon",
+        effort: "high",
+        connected: true,
+        sendKey: "enter",
+      })
+      .expect(messageBox).toHaveAttribute(
+        "placeholder",
         "Antigravity に調査・編集・コマンド実行を依頼… (Enter で送信、Shift+Enter で改行)",
       )
 
@@ -2531,6 +2627,7 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
         OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
         OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
         CopyText.toLayer(({ text }) => Effect.succeed({ text })),
+        SavePreferences.toLayer(() => Effect.void),
         unusedTerminalLayers,
       ),
     ),
@@ -3129,7 +3226,7 @@ test("App toggles bottom terminal drawer via WorktreeView events and shortcuts w
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("App switches terminal drawer cwd across worktrees and hides drawer while viewing Settings", () => {
+test("App switches terminal drawer cwd across worktrees and keeps the drawer behind Settings", () => {
   const repoPath = "/Users/me/ade"
   const wtPath = "/Users/me/wt/feat"
   const featView = `worktree:${wtPath}`
@@ -3164,11 +3261,10 @@ test("App switches terminal drawer cwd across worktrees and hides drawer while v
       TerminalPanelEvents.SelectedTerminal({ terminalId: "term-main" }),
     )
 
-    // Opening Settings hides the drawer; closing Settings restores it
+    // Settings open over the drawer, which stays
     s.childEmit(SidebarNoDeps, SidebarEvents.ClickedSettings())
-    expect(hasChild(s, WorktreeViewNoDeps, rootView)).toBe(false)
-    expect(hasChild(s, TerminalPanelNoDeps, `terminal:${repoPath}`)).toBe(false)
-    s.childEmit(SettingsPanel, SettingsPanelEvents.Closed())
+    expect(hasChild(s, TerminalPanelNoDeps, `terminal:${repoPath}`)).toBe(true)
+    s.childEmit(Dialog, "settings", closeDialog)
     expect(childProps(s, WorktreeViewNoDeps, rootView)?.terminalOpen).toBe(true)
     expect(hasChild(s, TerminalPanelNoDeps, `terminal:${repoPath}`)).toBe(true)
     s.childEmit(TerminalPanelNoDeps, `terminal:${repoPath}`, TerminalPanelEvents.Closed())

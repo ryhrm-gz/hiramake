@@ -23,6 +23,7 @@ import {
   sampleProviderCatalog,
   sampleWorkspace,
 } from "../../fixtures/workspace"
+import { defaultPreferences } from "../../state/Preferences"
 import { DEFAULT_TERMINAL_HEIGHT } from "../terminal/lib/TerminalMounts"
 
 /** Git status per folder of `sampleWorkspace`. */
@@ -69,6 +70,7 @@ const sample = withWorkspace(liveWorkspaceLayer(sampleWorkspace()))
 const model = (overrides: Partial<Case.Case<typeof AppNoDeps>["model"] & object> = {}) => ({
   selectedWorktree: null,
   pendingSeq: null,
+  preferences: defaultPreferences,
   showSettings: false,
   tabs: {},
   nextTabId: 1,
@@ -143,6 +145,10 @@ export const AppCases = Case.make(AppNoDeps, {
   settings: {
     model: model({ selectedWorktree: FIXTURE_CWD, showSettings: true }),
     layer: sample,
+  },
+  settingsWhileConnecting: {
+    model: model({ showSettings: true }),
+    layer: withWorkspace(liveWorkspaceConnectingLayer),
   },
   collapsed: {
     model: model({ selectedWorktree: LONG_PROJECT, collapsedProjects: [FIXTURE_CWD] }),

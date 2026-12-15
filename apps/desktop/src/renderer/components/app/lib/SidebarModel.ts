@@ -26,7 +26,6 @@ export const SidebarProps = Schema.Struct({
   connected: Schema.Boolean,
   projects: Schema.Array(SidebarProjectItem),
   activePath: Schema.NullOr(Schema.String),
-  showSettings: Schema.Boolean,
   error: Schema.NullOr(Schema.String),
   addingProject: Schema.Boolean,
   removingProject: Schema.Boolean,

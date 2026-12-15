@@ -4,10 +4,16 @@ import { FetchHttpClient } from "effect/http"
 import { BrowserHost } from "effect/ui/html"
 import { App } from "./components/app/App"
 import { DesktopBridge } from "./services/DesktopBridge"
+import { applyTheme, loadPreferences } from "./services/PreferencesStore"
+
+// Before anything is drawn, so the window never shows the other theme first.
+const preferences = loadPreferences()
+applyTheme(preferences.theme)
 
 const start = Effect.gen(function*() {
   if (typeof window !== "undefined" && window.ade) {
     document.documentElement.dataset.platform = window.ade.platform
+    yield* Effect.promise(() => window.ade.setTheme(preferences.theme))
   }
   const config = typeof window !== "undefined" && window.ade
     ? yield* Effect.promise(() => window.ade.getConfig())
@@ -20,7 +26,7 @@ const start = Effect.gen(function*() {
 
   yield* BrowserHost.mount(
     App,
-    {},
+    { preferences },
     document.getElementById("root")!,
   ).pipe(Layer.provide(PlatformLive), Layer.launch)
 })

@@ -76,7 +76,6 @@ export function buildSidebarProps(options: {
     connected,
     projects,
     activePath: options.activePath,
-    showSettings: model.showSettings,
     error: model.error,
     addingProject: options.addingProject,
     removingProject: options.removingProject,
@@ -124,7 +123,7 @@ export const SidebarNoDeps = Html.component({
       NewThreadRow(h, props.connected && props.canStartThread),
       props.error !== null && SidebarAlert(h, props.error),
       ProjectTree(h, props),
-      SidebarFooter(h, props.showSettings),
+      SidebarFooter(h),
     );
   },
 });
@@ -155,12 +154,12 @@ const SidebarAlert = (h: H, error: string) =>
         .children(CloseIcon(h)),
     );
 
-/** `div`: the settings row. */
-const SidebarFooter = (h: H, showSettings: boolean) =>
+/** `div`: opens the settings. */
+const SidebarFooter = (h: H) =>
   h.div.class("shrink-0 p-2").children(
-    h.div.class(sidebarRowClass(showSettings)).children(
+    h.div.class(sidebarRowClass(false)).children(
       Button(h, { onPress: SidebarMessage.ClickedSettings() })
-        .attr("aria-current", showSettings ? "page" : undefined)
+        .attr("aria-haspopup", "dialog")
         .class(sidebarRowButtonClass)
         .children(h.span.class(sidebarIconClass).children(SettingsIcon(h)), "設定"),
     ),

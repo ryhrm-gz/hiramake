@@ -1,8 +1,14 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
+import { Preferences, SendKey, Theme } from "../../../state/Preferences"
 import { EffortLevel, PermissionMode, ProviderKind } from "@ade/protocol"
 
+/** The pages of the settings. */
+export const SettingsCategory = Schema.Literals(["general", "appearance", "agents", "worktree"])
+export type SettingsCategory = typeof SettingsCategory.Type
+
 export const SettingsPanelModel = Schema.Struct({
+  category: SettingsCategory,
   draft: Schema.String,
   error: Schema.NullOr(Schema.String),
   saved: Schema.Boolean,
@@ -10,6 +16,9 @@ export const SettingsPanelModel = Schema.Struct({
 export type SettingsPanelModel = typeof SettingsPanelModel.Type
 
 export const SettingsPanelMessage = UiSchema.TaggedEnum({
+  SelectedCategory: { category: SettingsCategory },
+  ChangedTheme: { theme: Theme },
+  ChangedSendKey: { sendKey: SendKey },
   UpdatedDraft: { value: Schema.String },
   SubmittedSettings: {},
   ClickedUseDefault: {},
@@ -27,10 +36,10 @@ export const SettingsPanelMessage = UiSchema.TaggedEnum({
   ClickedRefreshModels: {},
   SucceededRefreshModels: {},
   FailedRefreshModels: { message: Schema.String },
-  ClickedClose: {},
 })
 
 export const SettingsPanelEvents = UiSchema.TaggedEnum({
-  Closed: {},
+  /** The app keeps the preferences; the panel only says what they should be. */
+  ChangedPreferences: { preferences: Preferences },
 })
 export type SettingsPanelMessage = typeof SettingsPanelMessage.Type

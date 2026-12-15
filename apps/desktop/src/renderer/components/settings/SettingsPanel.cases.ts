@@ -8,6 +8,7 @@ import {
   updateSettingsPendingLayer,
 } from "../../fixtures/commands"
 import { sampleProviderCatalog } from "../../fixtures/workspace"
+import { defaultPreferences } from "../../state/Preferences"
 import { SettingsPanelNoDeps } from "./SettingsPanel"
 import { SettingsPanelMessage } from "./lib/SettingsPanelModel"
 
@@ -36,17 +37,32 @@ const pendingLayer = Layer.mergeAll(updateSettingsPendingLayer, refreshProviderM
 const failingLayer = (message: string) =>
   Layer.mergeAll(updateSettingsFailingLayer(message), refreshProviderModelsLayer(sampleProviderCatalog))
 
+const agents = SettingsPanelMessage.SelectedCategory({ category: "agents" })
+const worktree = SettingsPanelMessage.SelectedCategory({ category: "worktree" })
+
 export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
+  general: {
+    props: { preferences: defaultPreferences, settings: defaultSettings, connected: true },
+    layer: okLayer,
+  },
+  appearance: {
+    props: { preferences: { theme: "dark", sendKey: "enter" }, settings: defaultSettings, connected: true },
+    messages: [SettingsPanelMessage.SelectedCategory({ category: "appearance" })],
+    layer: okLayer,
+  },
   defaults: {
-    props: { settings: defaultSettings, connected: true, providerCatalog: sampleProviderCatalog },
+    props: { preferences: defaultPreferences, settings: defaultSettings, connected: true, providerCatalog: sampleProviderCatalog },
+    messages: [agents],
     layer: okLayer,
   },
   custom: {
-    props: { settings: custom, connected: true, providerCatalog: sampleProviderCatalog },
+    props: { preferences: defaultPreferences, settings: custom, connected: true, providerCatalog: sampleProviderCatalog },
+    messages: [agents],
     layer: okLayer,
   },
   longPath: {
     props: {
+      preferences: defaultPreferences,
       settings: {
         ...custom,
         worktreeRoot: "/Users/me/Library/Mobile Documents/com~apple~CloudDocs/Development/very/deep/worktrees",
@@ -54,14 +70,17 @@ export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
       connected: true,
       providerCatalog: sampleProviderCatalog,
     },
+    messages: [worktree],
     layer: okLayer,
   },
   loadingModels: {
-    props: { settings: defaultSettings, connected: true, modelsLoading: true },
+    props: { preferences: defaultPreferences, settings: defaultSettings, connected: true, modelsLoading: true },
+    messages: [agents],
     layer: okLayer,
   },
   modelsError: {
     props: {
+      preferences: defaultPreferences,
       settings: defaultSettings,
       connected: true,
       providerCatalog: [
@@ -75,31 +94,35 @@ export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
         },
       ],
     },
+    messages: [agents],
     layer: okLayer,
   },
   saving: {
-    props: { settings: defaultSettings, connected: true, providerCatalog: sampleProviderCatalog },
+    props: { preferences: defaultPreferences, settings: defaultSettings, connected: true, providerCatalog: sampleProviderCatalog },
     messages: [
+      worktree,
       SettingsPanelMessage.UpdatedDraft({ value: "/tmp/worktrees" }),
       SettingsPanelMessage.SubmittedSettings(),
     ],
     layer: pendingLayer,
   },
   saved: {
-    props: { settings: custom, connected: true, providerCatalog: sampleProviderCatalog },
-    model: { draft: custom.worktreeRoot ?? "", error: null, saved: true },
+    props: { preferences: defaultPreferences, settings: custom, connected: true, providerCatalog: sampleProviderCatalog },
+    model: { category: "worktree", draft: custom.worktreeRoot ?? "", error: null, saved: true },
     layer: okLayer,
   },
   failed: {
-    props: { settings: defaultSettings, connected: true, providerCatalog: sampleProviderCatalog },
+    props: { preferences: defaultPreferences, settings: defaultSettings, connected: true, providerCatalog: sampleProviderCatalog },
     messages: [
+      worktree,
       SettingsPanelMessage.UpdatedDraft({ value: "relative/path" }),
       SettingsPanelMessage.SubmittedSettings(),
     ],
     layer: failingLayer("Worktree フォルダは絶対パスで指定してください: relative/path"),
   },
   disconnected: {
-    props: { settings: custom, connected: false, providerCatalog: sampleProviderCatalog },
+    props: { preferences: defaultPreferences, settings: custom, connected: false, providerCatalog: sampleProviderCatalog },
+    messages: [worktree],
     layer: okLayer,
   },
 })

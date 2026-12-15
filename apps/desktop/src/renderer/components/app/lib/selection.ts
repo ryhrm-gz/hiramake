@@ -16,7 +16,6 @@ export const isConnected = (result: WorkspaceResult): boolean => AsyncResult.isS
 /** What the main pane shows. */
 export type ResolvedMain =
   | { readonly _tag: "Worktree"; readonly entry: WorktreeEntry }
-  | { readonly _tag: "Settings" }
   | { readonly _tag: "Loading" }
   | { readonly _tag: "Empty" }
 
@@ -49,10 +48,9 @@ export const resolveWorktree = (
 }
 
 export const resolveMain = (
-  model: SelectionModel & { readonly showSettings: boolean },
+  model: SelectionModel,
   workspace: WorkspaceState,
 ): ResolvedMain => {
-  if (model.showSettings) return { _tag: "Settings" }
   const entry = resolveWorktree(model, workspace)
   if (entry === "loading") return { _tag: "Loading" }
   if (entry === null) return { _tag: "Empty" }

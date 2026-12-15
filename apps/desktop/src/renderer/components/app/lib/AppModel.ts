@@ -1,11 +1,13 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
+import { Preferences } from "../../../state/Preferences"
 import { WorktreeTabs } from "./tabs"
 
 export const AppModel = Schema.Struct({
   selectedWorktree: Schema.NullOr(Schema.String),
   /** Workspace seq a just-created project or worktree arrives at. */
   pendingSeq: Schema.NullOr(Schema.Int),
+  preferences: Preferences,
   showSettings: Schema.Boolean,
   tabs: Schema.Record(Schema.String, WorktreeTabs),
   nextTabId: Schema.Int,
@@ -55,6 +57,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   StartedNewThread: { tabId: Schema.String, threadId: Schema.String },
   ClickedSettings: {},
   ClosedSettings: {},
+  ChangedPreferences: { preferences: Preferences },
   ToggledTerminal: {},
   ClosedTerminalDrawer: {},
   ResizedTerminalDrawer: { height: Schema.Int },
