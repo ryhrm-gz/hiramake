@@ -23,6 +23,10 @@ import {
 import { ProviderName } from "../icon/ProviderLogo"
 import { checkbox } from "../kit/Check"
 import { selectMenu } from "../kit/SelectMenu"
+import { buttonClass } from "../kit/lib/styles"
+
+const alertClass = "py-2 px-3 rounded-md bg-re-bg border border-re-ui text-re-tx text-xs"
+const textLinkBtnClass = "py-0.5 px-1 text-xs text-bl cursor-pointer enabled:hover:text-tx disabled:cursor-not-allowed disabled:opacity-45"
 
 export const AgentsSectionMessage = UiSchema.TaggedEnum({
   ClickedRefreshModels: {},
@@ -63,11 +67,11 @@ type CatalogModel = ProviderCatalogEntry["models"][number]
  * does not re-render every provider card and model checklist.
  *
  * ```
- * div.settings-agents-section
- * ├─ div.settings-section-header-row  h3 "Agents", Refresh models
- * ├─ p.settings-hint
- * ├─ div.settings-alert (the catalog failed to load)
- * └─ div.settings-agent-list
+ * div agents-section
+ * ├─ div section-header-row  h3 "Agents", Refresh models
+ * ├─ p hint
+ * ├─ div alert (the catalog failed to load)
+ * └─ div agent-list
  *    └─ AgentCard (one per provider)
  * ```
  */
@@ -104,22 +108,22 @@ export const AgentsSection = Html.component({
       providerCatalog: h.props.providerCatalog,
       modelsLoading: h.props.modelsLoading,
     }
-    return h.div.class("settings-agents-section").children(
-      h.div.class("settings-section-header-row").children(
-        h.h3.class("settings-section-title").children("Agents"),
+    return h.div.class("flex flex-col gap-3").children(
+      h.div.class("flex items-center justify-between gap-3 flex-wrap").children(
+        h.h3.class("text-sm font-semibold").children("Agents"),
         Button(h, {
           props: { disabled: !state.connected || h.props.refreshing || state.modelsLoading },
           onPress: AgentsSectionMessage.ClickedRefreshModels(),
         })
-          .class("btn", "btn-secondary", "settings-small-btn")
+          .class(buttonClass("secondary", "sm"))
           .children(h.props.refreshing ? "Refreshing…" : "Refresh models"),
       ),
-      h.p.class("settings-hint").children(
+      h.p.class("text-xs text-tx-2").children(
         "Configure each agent's permission mode, default model and effort, and which models appear in the prompt input.",
       ),
       h.props.modelsError != null &&
-        h.div.attr("role", "alert").class("settings-alert").children(h.props.modelsError),
-      h.div.class("settings-agent-list").children(
+        h.div.attr("role", "alert").class(alertClass).children(h.props.modelsError),
+      h.div.class("flex flex-col gap-3").children(
         ProviderKinds.map((provider) => AgentCard(h, state, provider)),
       ),
     )
@@ -128,7 +132,7 @@ export const AgentsSection = Html.component({
 
 /**
  * ```
- * section.settings-agent-card
+ * section agent-card
  * ├─ h4  the agent
  * ├─ select "Permission mode"
  * ├─ select "Default model"
@@ -148,14 +152,14 @@ const AgentCard = (h: H, state: AgentsViewState, provider: ProviderKind) => {
   return h.section
     .key(provider)
     .attr("aria-label", label)
-    .class("settings-agent-card")
+    .class("flex flex-col gap-2.5 p-3.5 rounded-lg border border-ui bg-bg-2")
     .children(
-      h.h4.class("settings-agent-card-title").children(ProviderName(h, provider)),
+      h.h4.class("text-base font-semibold").children(ProviderName(h, provider)),
       selectMenu(h, {
         key: `${provider}:permission`,
         label: "Permission mode",
-        fieldClass: "settings-field",
-        labelClass: "settings-field-label",
+        fieldClass: "flex flex-col gap-1",
+        labelClass: "text-xs text-tx-2",
         value: agentSettings.permissionMode,
         options: permissionModeOptionsFor(provider),
         disabled: !connected || saving,
@@ -168,8 +172,8 @@ const AgentCard = (h: H, state: AgentsViewState, provider: ProviderKind) => {
       selectMenu(h, {
         key: `${provider}:default-model`,
         label: "Default model",
-        fieldClass: "settings-field",
-        labelClass: "settings-field-label",
+        fieldClass: "flex flex-col gap-1",
+        labelClass: "text-xs text-tx-2",
         value: agentSettings.defaultModel ?? "",
         options: [
           { value: "", label: "Agent default" },
@@ -185,8 +189,8 @@ const AgentCard = (h: H, state: AgentsViewState, provider: ProviderKind) => {
       selectMenu(h, {
         key: `${provider}:default-effort`,
         label: "Default effort",
-        fieldClass: "settings-field",
-        labelClass: "settings-field-label",
+        fieldClass: "flex flex-col gap-1",
+        labelClass: "text-xs text-tx-2",
         value: agentSettings.defaultEffort ?? "",
         options: [{ value: "", label: "Agent default" }, ...effortOptionsForProvider(provider)],
         disabled: !connected || saving,
@@ -202,10 +206,10 @@ const AgentCard = (h: H, state: AgentsViewState, provider: ProviderKind) => {
 
 /**
  * ```
- * div.settings-field
- * ├─ div.settings-models-header-row  "Models in prompt input", n / m shown, Select all, Clear
- * ├─ div.settings-model-checklist    ModelOption (one per model) | hint | error
- * └─ p.settings-hint                 (none selected)
+ * div field
+ * ├─ div models-header-row  "Models in prompt input", n / m shown, Select all, Clear
+ * ├─ div model-checklist    ModelOption (one per model) | hint | error
+ * └─ p hint                 (none selected)
  * ```
  */
 const ModelsField = (h: H, state: AgentsViewState, provider: ProviderKind) => {
@@ -217,22 +221,22 @@ const ModelsField = (h: H, state: AgentsViewState, provider: ProviderKind) => {
   const selectedCount = visibleSet === null
     ? catalogModels.length
     : catalogModels.filter((m) => visibleSet.has(m.id)).length
-  return h.div.class("settings-field").children(
-    h.div.class("settings-models-header-row").children(
-      h.div.class("settings-models-title-group").children(
-        h.span.class("settings-field-label").children("Models in prompt input"),
+  return h.div.class("flex flex-col gap-1").children(
+    h.div.class("flex items-center justify-between gap-2 flex-wrap").children(
+      h.div.class("flex items-center gap-2 flex-wrap").children(
+        h.span.class("text-xs text-tx-2").children("Models in prompt input"),
         catalogModels.length > 0 &&
-          h.span.class("settings-models-count").children(
+          h.span.class("text-2xs text-tx-2").children(
             `${selectedCount} / ${catalogModels.length} shown`,
           ),
       ),
       catalogModels.length > 0 &&
-        h.div.class("settings-models-bulk-actions").children(
+        h.div.class("flex items-center gap-1.5").children(
           Button(h, {
             props: { disabled: !connected || saving || agentSettings.visibleModels === null },
             onPress: AgentsSectionMessage.ClickedSelectAllAgentModels({ provider }),
           })
-            .class("settings-text-link-btn")
+            .class(textLinkBtnClass)
             .children("Select all"),
           Button(h, {
             props: {
@@ -242,24 +246,24 @@ const ModelsField = (h: H, state: AgentsViewState, provider: ProviderKind) => {
             },
             onPress: AgentsSectionMessage.ClickedClearAgentModels({ provider }),
           })
-            .class("settings-text-link-btn")
+            .class(textLinkBtnClass)
             .children("Clear"),
         ),
     ),
     entry?.error != null
-      ? h.div.attr("role", "alert").class("settings-alert").children(entry.error)
+      ? h.div.attr("role", "alert").class(alertClass).children(entry.error)
       : catalogModels.length === 0
-      ? h.p.class("settings-hint").children(
+      ? h.p.class("text-xs text-tx-2").children(
         state.modelsLoading ? "Loading available models…" : "No models reported.",
       )
-      : h.div.class("settings-model-checklist").children(
+      : h.div.class("flex flex-col gap-1.5 max-h-60 overflow-y-auto py-2 px-2.5 rounded-md border border-ui bg-bg").children(
         catalogModels.map((model) =>
           ModelOption(h, state, provider, model, visibleSet === null || visibleSet.has(model.id))
         ),
       ),
     catalogModels.length > 0 &&
       selectedCount === 0 &&
-      h.p.class("settings-hint").children(
+      h.p.class("text-xs text-tx-2").children(
         "No models selected — the prompt input will fall back to the agent default.",
       ),
   )
@@ -273,7 +277,7 @@ const ModelOption = (
   model: CatalogModel,
   checked: boolean,
 ) =>
-  h.label.key(model.id).class("settings-model-option-row").children(
+  h.label.key(model.id).class("flex items-start gap-2 text-sm cursor-pointer").children(
     checkbox(h, {
       key: `${provider}:model:${model.id}`,
       checked,
@@ -285,14 +289,14 @@ const ModelOption = (
           checked: nextChecked,
         }),
     }),
-    h.span.class("settings-model-option-text").children(
-      h.span.class("settings-model-option-title-row").children(
+    h.span.class("flex flex-col gap-px min-w-0").children(
+      h.span.class("flex items-baseline gap-1.5 flex-wrap").children(
         h.span(model.name),
         model.name !== model.id &&
-          h.span.class("settings-model-option-id").children(model.id),
+          h.span.class("font-mono text-2xs text-tx-2").children(model.id),
       ),
       model.description !== undefined &&
         model.description !== "" &&
-        h.span.class("settings-model-option-desc").children(model.description),
+        h.span.class("text-2xs text-tx-2").children(model.description),
     ),
   )

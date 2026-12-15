@@ -4,7 +4,6 @@ import { Component, View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AdeClient } from "../../services/AdeClient"
 import { WorktreeGitStatus } from "../../services/GitQueries"
-import "./WorktreeGitBadge.css"
 
 export const WorktreeGitBadgeNoDeps = Html.component({
   name: "WorktreeGitBadge",
@@ -34,7 +33,7 @@ export const WorktreeGitBadgeNoDeps = Html.component({
       if (count === 0) return View.text("")
       return h.span
         .attr("data-testid", "tab-git-changes-badge")
-        .class("git-badge-tab-count")
+        .class("font-mono text-3xs font-bold py-px px-1.25 rounded-full bg-bl-bg-2 text-bl-tx leading-[1.3]")
         .children(String(count))
     }
 
@@ -43,19 +42,19 @@ export const WorktreeGitBadgeNoDeps = Html.component({
       .filter((part) => part !== "")
       .join(" ")
 
-    return h.span.class("git-badge-sidebar-wrap").children(
+    return h.span.class("inline-flex items-center gap-1 shrink-0").children(
       abText !== "" &&
         h.span
           .attr("data-testid", "git-ahead-behind")
           .attr("title", upstream !== null ? `Upstream ${upstream}` : "Upstream ahead/behind")
-          .class("git-badge-ahead-behind")
+          .class("font-mono text-3xs font-semibold text-tx-2 tracking-[-0.02em]")
           .children(abText),
       count > 0 &&
         h.span
           .attr("data-testid", "git-changes-badge")
           .attr("aria-label", `${count} changed file${count === 1 ? "" : "s"}`)
           .attr("title", `${count} changed file${count === 1 ? "" : "s"}`)
-          .class("git-badge-sidebar-count")
+          .class("font-mono text-3xs font-semibold py-px px-1.25 rounded-full bg-ui border border-ui-2 text-tx leading-[1.3]")
           .children(String(count)),
     )
   },

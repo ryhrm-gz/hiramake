@@ -14,18 +14,29 @@ import {
   toHex,
   type Token,
 } from "./palette"
-import "./PalettePage.css"
+import {
+  badgeClass,
+  buttonClass,
+  codeBlockClass,
+  inputClass,
+  providerBadgeClass,
+  selectTriggerClass,
+} from "../renderer/components/kit/lib/styles"
+
+const statusClass = "inline-flex items-center gap-1.5 text-xs"
+const rowClass = "flex flex-wrap items-center gap-2"
+const thClass = "py-1 px-1.5 font-medium font-mono text-2xs text-tx-2 text-left whitespace-nowrap"
 
 const RgbaSchema = Schema.Struct({ r: Schema.Number, g: Schema.Number, b: Schema.Number, a: Schema.Number })
 
 const gradeClass = (g: ContrastGrade) =>
   g === "AAA"
-    ? "palette-grade-aaa"
+    ? "text-gr-tx"
     : g === "AA"
-    ? "palette-grade-aa"
+    ? "text-gr-tx"
     : g === "AA large"
-    ? "palette-grade-large"
-    : "palette-grade-fail"
+    ? "text-ye-tx"
+    : "text-re-tx font-semibold"
 
 /** The value as written; a value that is not hex or `rgb()` (`hsl()`, a name, …) also gets the hex it resolves to. */
 const describe = (token: Token): string =>
@@ -33,7 +44,7 @@ const describe = (token: Token): string =>
 
 /**
  * Every color token with the components' shared styles painted in them, for
- * tuning `tokens.css`. Swatches and specimens paint with the live CSS
+ * tuning `theme.css`. Swatches and specimens paint with the live CSS
  * variables, so a change to the tokens shows here on the next reload.
  */
 export const PalettePage = Html.component({
@@ -54,9 +65,7 @@ export const PalettePage = Html.component({
   view: (h) => {
     const tokens = h.props.tokens
     const byName = new Map(tokens.map((t) => [t.name, t]))
-    const ref = (name: string, fallback = "transparent") => byName.get(name)?.ref ?? fallback
-    const base: Rgba | undefined = byName.get("--color-bg-surface")?.rgba ?? byName.get("--color-bg-app")?.rgba ??
-      undefined
+    const base: Rgba | undefined = byName.get("--color-bg-2")?.rgba ?? undefined
     const grounds = tokens.filter(isGround)
     const inks = tokens.filter(isInk)
 
@@ -64,29 +73,29 @@ export const PalettePage = Html.component({
       fg.rgba === null || bg.rgba === null ? null : contrast(fg.rgba, bg.rgba, base)
 
     const Ratio = (ratio: number | null) => {
-      if (ratio === null) return h.span.class("palette-ratio").children("—")
+      if (ratio === null) return h.span.class("font-mono text-2xs").children("—")
       const g = grade(ratio)
       return h.span
         .attr("title", g)
-        .class("palette-ratio", gradeClass(g))
+        .class("font-mono text-2xs", gradeClass(g))
         .children(`${ratio.toFixed(2)} ${g === "fail" ? "✕" : g}`)
     }
 
-    const Section = (title: string) => h.section.children(h.h2.class("palette-h2").children(title))
+    const Section = (title: string) => h.section.children(h.h2.class("mb-3 text-xs font-semibold tracking-[0.06em] uppercase text-tx-2").children(title))
 
     const surfaces = Section("Surfaces").children(
-      h.div.class("palette-surfaces").children(
-        tokens.filter((t) => t.name.startsWith("--color-bg-")).map((t) =>
-          h.div.key(t.name).class("palette-surface").style({ backgroundColor: t.ref }).children(
-            h.span.class("palette-surface-name").children(t.name),
-            h.span.class("palette-status").style({ color: ref("--color-text-primary") }).children("Primary text"),
-            h.span.class("palette-status").style({ color: ref("--color-text-secondary") }).children("Secondary text"),
-            h.span.class("palette-status").style({ color: ref("--color-text-muted") }).children("Muted text"),
-            h.div.class("palette-surface-rule"),
-            h.div.class("palette-row").children(
-              h.a.attr("href", "#").class("palette-link").children("link"),
-              h.span.class("badge", "badge-running").children("running"),
-              h.span.class("badge").children("idle"),
+      h.div.class("grid gap-3 grid-cols-[repeat(auto-fill,minmax(200px,1fr))]").children(
+        grounds.map((t) =>
+          h.div.key(t.name).class("flex flex-col gap-1.5 p-3.5 rounded-lg border border-ui").style({ backgroundColor: t.ref }).children(
+            h.span.class("font-mono text-2xs text-tx-2").children(t.name),
+            h.span.class(statusClass, "text-tx").children("Primary text"),
+            h.span.class(statusClass, "text-tx-2").children("Secondary text"),
+            h.span.class(statusClass, "text-tx-3").children("Faint text"),
+            h.div.class("h-0 border-t border-ui my-1"),
+            h.div.class(rowClass).children(
+              h.a.attr("href", "#").class("text-bl hover:text-tx").children("link"),
+              h.span.class(badgeClass("running")).children("running"),
+              h.span.class(badgeClass()).children("idle"),
             ),
           )
         ),
@@ -94,20 +103,20 @@ export const PalettePage = Html.component({
     )
 
     const swatches = Section("Tokens").children(
-      h.div.class("palette-groups").children(
+      h.div.class("flex flex-col gap-5").children(
         groupTokens(tokens).map((group) =>
           h.div.key(group.title).children(
-            h.h3.class("palette-h3").children(group.title),
-            h.div.class("palette-swatches").children(
+            h.h3.class("mb-2 text-xs font-semibold text-tx-2").children(group.title),
+            h.div.class("grid gap-2.5 grid-cols-[repeat(auto-fill,minmax(190px,1fr))]").children(
               group.tokens.map((t) =>
-                h.div.key(t.name).attr("title", t.ref).class("palette-swatch").children(
-                  h.div.class("palette-chips").children(
-                    h.div.class("palette-chip-on-app").style({ "--chip-color": t.ref }),
-                    h.div.class("palette-chip-on-checker").style({ "--chip-color": t.ref }),
+                h.div.key(t.name).attr("title", t.ref).class("flex flex-col overflow-hidden rounded-md border border-ui bg-bg-2").children(
+                  h.div.class("grid grid-cols-2 h-12").children(
+                    h.div.class("bg-(--chip-color)").style({ "--chip-color": t.ref }),
+                    h.div.class("palette-chip-checker").style({ "--chip-color": t.ref }),
                   ),
-                  h.div.class("palette-swatch-text").children(
-                    h.span.class("palette-swatch-name").children(t.name),
-                    h.span.class("palette-swatch-value").children(describe(t)),
+                  h.div.class("flex flex-col py-1.5 px-2 min-w-0").children(
+                    h.span.class("font-semibold text-xs truncate").children(t.name),
+                    h.span.class("font-mono text-2xs text-tx-2 truncate").children(describe(t)),
                   ),
                 )
               ),
@@ -118,27 +127,27 @@ export const PalettePage = Html.component({
     )
 
     const contrastTable = Section("Text contrast").children(
-      h.div.class("palette-legend").children(
-        h.span.children("WCAG 2: ", h.span.class("palette-grade-aaa").children("AAA ≥ 7")),
-        h.span.class("palette-grade-aa").children("AA ≥ 4.5 (body text)"),
-        h.span.class("palette-grade-large").children("AA large ≥ 3 (large text, icons, borders)"),
-        h.span.class("palette-grade-fail").children("✕ < 3"),
+      h.div.class("flex flex-wrap gap-4 mb-2 text-xs text-tx-2").children(
+        h.span.children("WCAG 2: ", h.span.class("text-gr-tx").children("AAA ≥ 7")),
+        h.span.class("text-gr-tx").children("AA ≥ 4.5 (body text)"),
+        h.span.class("text-ye-tx").children("AA large ≥ 3 (large text, icons, borders)"),
+        h.span.class("text-re-tx font-semibold").children("✕ < 3"),
       ),
-      h.div.class("palette-table-wrap").children(
-        h.table.class("palette-table").children(
+      h.div.class("overflow-x-auto").children(
+        h.table.class("border-separate border-spacing-1 text-xs").children(
           h.thead.children(
             h.tr.children(
-              h.th.class("palette-th"),
-              grounds.map((bg) => h.th.key(bg.name).class("palette-th").children(bg.name)),
+              h.th.class(thClass),
+              grounds.map((bg) => h.th.key(bg.name).class(thClass).children(bg.name)),
             ),
           ),
           h.tbody.children(
             inks.map((fg) =>
               h.tr.key(fg.name).children(
-                h.th.attr("scope", "row").class("palette-th").children(fg.name),
+                h.th.attr("scope", "row").class(thClass).children(fg.name),
                 grounds.map((bg) =>
-                  h.td.key(bg.name).class("palette-cell").style({ color: fg.ref, backgroundColor: bg.ref }).children(
-                    h.span.class("palette-sample").children("Aa"),
+                  h.td.key(bg.name).class("min-w-24 py-1.5 px-2 rounded-sm whitespace-nowrap").style({ color: fg.ref, backgroundColor: bg.ref }).children(
+                    h.span.class("font-medium me-2").children("Aa"),
                     Ratio(ratioOf(fg, bg)),
                   )
                 ),
@@ -150,20 +159,20 @@ export const PalettePage = Html.component({
     )
 
     const pairs = Section("Pairs in use").children(
-      h.p.class("palette-note").children(
+      h.p.class("text-tx-2").children(
         "Text on the tinted backgrounds it is drawn on; translucent backgrounds are measured over ",
-        h.code.class("palette-code").children("--color-bg-surface"),
+        h.code.class("font-mono text-xs text-tx").children("--color-bg-2"),
         ".",
       ),
-      h.div.class("palette-pairs").children(
+      h.div.class("grid gap-2 grid-cols-[repeat(auto-fill,minmax(230px,1fr))]").children(
         PAIRS.flatMap((pair) => {
           const fg = byName.get(pair.fg)
           const bg = byName.get(pair.bg)
           if (fg === undefined || bg === undefined) return []
           return [
-            h.div.key(pair.label).class("palette-pair").children(
-              h.span.class("palette-pair-chip").style({ color: fg.ref, backgroundColor: bg.ref }).children(pair.label),
-              h.span.class("palette-pair-meta").children(
+            h.div.key(pair.label).class("flex items-center justify-between gap-2 py-2 px-2.5 rounded-md bg-bg-2 border border-ui").children(
+              h.span.class("py-0.5 px-2 rounded-full text-xs font-semibold whitespace-nowrap").style({ color: fg.ref, backgroundColor: bg.ref }).children(pair.label),
+              h.span.class("flex flex-col items-end text-2xs text-tx-2").children(
                 Ratio(ratioOf(fg, bg)),
                 h.span.children(`${pair.fg} / ${pair.bg}`),
               ),
@@ -174,121 +183,117 @@ export const PalettePage = Html.component({
     )
 
     const Card = (title: string) =>
-      h.div.class("palette-card").children(
-        h.h3.class("palette-h3").children(title),
+      h.div.class("flex flex-col gap-2.5 p-3.5 rounded-lg bg-bg-2 border border-ui").children(
+        h.h3.class("mb-2 text-xs font-semibold text-tx-2").children(title),
       )
 
-    const tone = (name: string, bg: string, border: string, fg: string, text: string) =>
-      h.div
-        .key(name)
-        .class("palette-callout")
-        .style({ backgroundColor: ref(bg), borderColor: ref(border), color: ref(fg) })
-        .children(text)
+    const tone = (name: string, colors: string, text: string) =>
+      h.div.key(name).class("py-2 px-2.5 rounded-md border text-xs", colors).children(text)
 
     const specimens = Section("Shared styles").children(
-      h.div.class("palette-specimens").children(
+      h.div.class("grid gap-3 grid-cols-[repeat(auto-fill,minmax(320px,1fr))]").children(
         Card("Buttons").children(
-          h.div.class("palette-row").children(
-            h.button.class("btn", "btn-primary").children("Primary"),
-            h.button.class("btn", "btn-secondary").children("Secondary"),
-            h.button.class("btn").disabled(true).children("Disabled"),
+          h.div.class(rowClass).children(
+            h.button.class(buttonClass("primary")).children("Primary"),
+            h.button.class(buttonClass("secondary")).children("Secondary"),
+            h.button.class(buttonClass("secondary")).disabled(true).children("Disabled"),
           ),
-          h.div.class("palette-row").children(
-            h.button.class("btn", "btn-allow").children("Allow"),
-            h.button.class("btn", "btn-allow-always").children("Always allow"),
-            h.button.class("btn", "btn-deny").children("Deny"),
+          h.div.class(rowClass).children(
+            h.button.class(buttonClass("allow")).children("Allow"),
+            h.button.class(buttonClass("allowAlways")).children("Always allow"),
+            h.button.class(buttonClass("danger")).children("Deny"),
           ),
-          h.div.class("palette-row").children(
-            h.button.class("btn", "btn-danger-ghost").children("Delete"),
-            h.button.class("btn", "palette-focus-ring").children("Focused"),
+          h.div.class(rowClass).children(
+            h.button.class(buttonClass("danger")).children("Delete"),
+            h.button.class(buttonClass("secondary"), "outline-2 outline-bl outline-offset-1").children("Focused"),
           ),
         ),
         Card("Badges").children(
-          h.div.class("palette-row").children(
-            h.span.class("badge").children("default"),
-            h.span.class("badge", "badge-running").children("running"),
-            h.span.class("badge", "badge-completed").children("completed"),
-            h.span.class("badge", "badge-idle").children("idle"),
-            h.span.class("badge", "badge-approval").children("approval"),
-            h.span.class("badge", "badge-error").children("error"),
-            h.span.class("badge", "badge-subagent").children("subagent"),
-            h.span.class("badge", "badge-provider").children(ProviderName(h, "claude")),
+          h.div.class(rowClass).children(
+            h.span.class(badgeClass()).children("default"),
+            h.span.class(badgeClass("running")).children("running"),
+            h.span.class(badgeClass("completed")).children("completed"),
+            h.span.class(badgeClass("idle")).children("idle"),
+            h.span.class(badgeClass("approval")).children("approval"),
+            h.span.class(badgeClass("error")).children("error"),
+            h.span.class(badgeClass("subagent")).children("subagent"),
+            h.span.class(providerBadgeClass).children(ProviderName(h, "claude")),
           ),
-          h.div.class("palette-row").children(
-            h.span.class("palette-status").style({ color: ref("--color-success") }).children(
-              h.span.class("palette-dot").style({ backgroundColor: ref("--color-success") }),
+          h.div.class(rowClass).children(
+            h.span.class(statusClass, "text-gr").children(
+              h.span.class("rounded-full size-2", "bg-gr"),
               "success",
             ),
-            h.span.class("palette-status").style({ color: ref("--color-warning") }).children(
-              h.span.class("palette-dot").style({ backgroundColor: ref("--color-warning") }),
+            h.span.class(statusClass, "text-ye").children(
+              h.span.class("rounded-full size-2", "bg-ye"),
               "warning",
             ),
-            h.span.class("palette-status").style({ color: ref("--color-danger") }).children(
-              h.span.class("palette-dot").style({ backgroundColor: ref("--color-danger") }),
+            h.span.class(statusClass, "text-re").children(
+              h.span.class("rounded-full size-2", "bg-re"),
               "danger",
             ),
-            h.span.class("palette-status").style({ color: ref("--color-accent") }).children(
-              h.span.class("palette-dot").style({ backgroundColor: ref("--color-accent") }),
+            h.span.class(statusClass, "text-bl").children(
+              h.span.class("rounded-full size-2", "bg-bl"),
               "accent",
             ),
           ),
         ),
         Card("Inputs").children(
-          h.input.attr("placeholder", "Placeholder").class("input"),
-          h.input.value("Focused input").class("input", "palette-focus-ring"),
-          h.select.class("select").children(
+          h.input.attr("placeholder", "Placeholder").class(inputClass()),
+          h.input.value("Focused input").class(inputClass(), "outline-2 outline-bl outline-offset-1"),
+          h.select.class(selectTriggerClass()).children(
             h.option.children("Select"),
           ),
-          h.select.disabled(true).class("select").children(
+          h.select.disabled(true).class(selectTriggerClass()).children(
             h.option.children("Disabled select"),
           ),
         ),
         Card("Text & links").children(
-          h.p.class("palette-note").children(
-            h.span.class("palette-status").style({ color: ref("--color-text-primary") }).children("Primary"),
+          h.p.class("text-tx-2").children(
+            h.span.class(statusClass, "text-tx").children("Primary"),
             " · ",
-            h.span.class("palette-status").style({ color: ref("--color-text-secondary") }).children("Secondary"),
+            h.span.class(statusClass, "text-tx-2").children("Secondary"),
             " · ",
-            h.span.class("palette-status").style({ color: ref("--color-text-muted") }).children("Muted"),
+            h.span.class(statusClass, "text-tx-3").children("Faint"),
           ),
-          h.p.class("palette-note").children(
-            h.a.attr("href", "#").class("palette-link").children("A link"),
+          h.p.class("text-tx-2").children(
+            h.a.attr("href", "#").class("text-bl hover:text-tx").children("A link"),
             " · ",
-            h.a.attr("href", "#").class("palette-link-hover").children("hovered link"),
+            h.a.attr("href", "#").class("text-tx").children("hovered link"),
           ),
-          h.pre.class("code-block").children("$ bun run workbench\nready on :4210"),
+          h.pre.class(codeBlockClass()).children("$ bun run workbench\nready on :4210"),
         ),
         Card("Notices").children(
-          tone("running", "--color-running-bg", "--color-border-focus", "--color-running-text", "Running · waiting for the agent"),
-          tone("success", "--color-success-bg", "--color-success-border", "--color-success-text", "Saved settings"),
-          tone("warning", "--color-warning-bg", "--color-warning-border", "--color-warning-text", "Approval needed: run `rm -rf dist`"),
-          tone("danger", "--color-danger-bg", "--color-danger-border", "--color-danger-text", "Failed to start the thread"),
-          tone("subagent", "--color-subagent-bg", "--color-subagent-border", "--color-subagent-text", "Subagent · Explore"),
-          tone("thinking", "--color-thinking-bg", "--color-border", "--color-text-secondary", "Thinking…"),
+          tone("running", "border-bl bg-bl-bg-2 text-bl-tx", "Running · waiting for the agent"),
+          tone("success", "border-gr-ui bg-gr-bg text-gr-tx", "Saved settings"),
+          tone("warning", "border-ye-ui bg-ye-bg text-ye-tx", "Approval needed: run `rm -rf dist`"),
+          tone("danger", "border-re-ui bg-re-bg text-re-tx", "Failed to start the thread"),
+          tone("subagent", "border-pu bg-pu-bg-2 text-pu-tx", "Subagent · Explore"),
+          tone("thinking", "border-dashed border-ui text-tx-2", "Thinking…"),
         ),
         Card("Diff").children(
-          h.div.class("palette-diff").children(
-            h.div.class("palette-diff-line").style({ backgroundColor: ref("--color-diff-hunk-bg"), color: ref("--color-diff-hunk-text") }).children(
-              h.span.class("palette-diff-gutter").style({ backgroundColor: "transparent" }),
-              h.span.class("palette-diff-code").children("@@ -12,4 +12,4 @@ :root"),
+          h.div.class("overflow-hidden rounded-md border border-ui bg-bg font-mono text-xs").children(
+            h.div.class("grid grid-cols-[36px_1fr]", "bg-bl-bg", "text-bl-tx").children(
+              h.span.class("px-1.5 text-right text-tx-3"),
+              h.span.class("px-2 whitespace-pre").children("@@ -12,4 +12,4 @@ :root"),
             ),
-            h.div.class("palette-diff-line").style({ backgroundColor: "transparent", color: ref("--color-text-primary") }).children(
-              h.span.class("palette-diff-gutter").style({ backgroundColor: "transparent" }).children("12"),
-              h.span.class("palette-diff-code").children("  --color-bg-app: #0f1115;"),
+            h.div.class("grid grid-cols-[36px_1fr]", "text-tx").children(
+              h.span.class("px-1.5 text-right text-tx-3").children("12"),
+              h.span.class("px-2 whitespace-pre").children("  --color-bg: #100f0f;"),
             ),
-            h.div.class("palette-diff-line").style({ backgroundColor: ref("--color-diff-del-bg"), color: ref("--color-diff-del-text") }).children(
-              h.span.class("palette-diff-gutter").style({ backgroundColor: ref("--color-diff-del-gutter-bg") }).children("13"),
-              h.span.class("palette-diff-code").children(
-                "- --color-accent: ",
-                h.span.class("palette-inline").style({ backgroundColor: ref("--color-diff-del-inline-bg") }).children("#4c82fb"),
+            h.div.class("grid grid-cols-[36px_1fr]", "bg-re-bg", "text-re-tx").children(
+              h.span.class("px-1.5 text-right text-tx-3", "bg-re-bg-2").children("13"),
+              h.span.class("px-2 whitespace-pre").children(
+                "- --color-bl: ",
+                h.span.class("rounded-xs", "bg-re-ui").children("#4c82fb"),
                 ";",
               ),
             ),
-            h.div.class("palette-diff-line").style({ backgroundColor: ref("--color-diff-add-bg"), color: ref("--color-diff-add-text") }).children(
-              h.span.class("palette-diff-gutter").style({ backgroundColor: ref("--color-diff-add-gutter-bg") }).children("13"),
-              h.span.class("palette-diff-code").children(
-                "+ --color-accent: ",
-                h.span.class("palette-inline").style({ backgroundColor: ref("--color-diff-add-inline-bg") }).children("rgb(58, 169, 159)"),
+            h.div.class("grid grid-cols-[36px_1fr]", "bg-gr-bg", "text-gr-tx").children(
+              h.span.class("px-1.5 text-right text-tx-3", "bg-gr-bg-2").children("13"),
+              h.span.class("px-2 whitespace-pre").children(
+                "+ --color-bl: ",
+                h.span.class("rounded-xs", "bg-gr-ui").children("#4385be"),
                 ";",
               ),
             ),
@@ -297,12 +302,12 @@ export const PalettePage = Html.component({
       ),
     )
 
-    return h.div.class("palette-page").children(
-      h.header.class("palette-intro").children(
-        h.h1.class("palette-h1").children("Palette"),
-        h.p.class("palette-note").children(
+    return h.div.class("flex flex-col gap-8 p-5 bg-bg text-tx text-sm border border-ui rounded-md").children(
+      h.header.class("flex flex-col gap-1").children(
+        h.h1.class("text-xl font-semibold").children("Palette"),
+        h.p.class("text-tx-2").children(
           "Every color in ",
-          h.code.class("palette-code").children("src/renderer/styles/tokens.css"),
+          h.code.class("font-mono text-xs text-tx").children("src/renderer/styles/theme.css"),
           ", painted with the live variables. Edit the file and this page reloads.",
         ),
       ),

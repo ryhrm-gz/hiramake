@@ -15,9 +15,14 @@ import {
 import { ProviderName } from "../icon/ProviderLogo"
 import { renderMarkdown } from "./MarkdownView"
 import { renderToolInput } from "./ToolCallView"
-import "./Timeline.css"
+import { badgeClass, codeBlockClass } from "../kit/lib/styles"
 
-const badgeToneClass = (status: "running" | "completed" | "idle" | "error") => `badge-${status}`
+const msgHeaderClass = "flex items-center gap-2 mb-1"
+const msgRoleClass = "text-2xs font-bold uppercase tracking-[0.04em] text-tx-2"
+const errorNoticeClass = "mt-1.5 py-2 px-3 rounded-md bg-re-bg border border-re-ui text-re-tx text-sm"
+
+/** Indents what a subagent did, behind a purple bar. */
+const subagentClass = "ml-5 border-l-3 border-l-pu"
 
 /** The end of the timeline, scrolled into view when an item or approval arrives. */
 export const TimelineEnd = Html.ref("TimelineEnd", "div")
@@ -44,9 +49,9 @@ export const ThreadTimelineMessage = UiSchema.TaggedEnum({
 
 /**
  * ```
- * div.thread-timeline
- * ├─ TimelineItemView (one per item) | div.thread-timeline-empty
- * └─ div.thread-timeline-end  TimelineEnd
+ * div timeline
+ * ├─ TimelineItemView (one per item) | div timeline-empty
+ * └─ div timeline-end  TimelineEnd
  * ```
  */
 export const ThreadTimeline = Html.component({
@@ -71,9 +76,9 @@ export const ThreadTimeline = Html.component({
       $.run(Command.asNoop(HtmlCommand.ScrollIntoView.make({ ref: TimelineEnd, options: { block: "end" } }))),
   },
   view: (h) =>
-    h.div.class("thread-timeline").children(
+    h.div.class("flex-1 min-h-0 overflow-y-auto py-4.5 px-5 flex flex-col gap-3").children(
       h.props.items.length === 0
-        ? h.div.class("thread-timeline-empty").children(
+        ? h.div.class("text-tx-2 py-6").children(
           "Send a message below to start working in this directory.",
         )
         : h.props.items.map((item) =>
@@ -82,7 +87,7 @@ export const ThreadTimeline = Html.component({
             props: { item, provider: h.props.provider, cwd: h.props.cwd },
           })
         ),
-      h.div.ref(TimelineEnd).class("thread-timeline-end"),
+      h.div.ref(TimelineEnd).class("h-px shrink-0"),
     ),
 })
 
@@ -103,55 +108,55 @@ const TimelineEntry = <M>(h: Html.H<M>, item: TimelineItem, provider: ProviderKi
   }
 }
 
-/** `article.thread-msg-user`: "You" and the text. */
+/** `article`: "You" and the text. */
 const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem) =>
-  h.article.class("thread-msg-user").children(
-    h.header.class("thread-msg-header").children(
-      h.span.attr("data-testid", "msg-role").class("thread-msg-role").children("You"),
+  h.article.class("rounded-[10px] py-2.5 px-3.5 border border-ui-2 bg-ui self-end max-w-[82%]").children(
+    h.header.class(msgHeaderClass).children(
+      h.span.attr("data-testid", "msg-role").class(msgRoleClass).children("You"),
     ),
-    h.div.class("thread-msg-body").children(item.text),
+    h.div.class("whitespace-pre-wrap wrap-anywhere").children(item.text),
   )
 
-/** `details.thread-thinking-card`: collapsed reasoning, marked while it streams. */
+/** `details`: collapsed reasoning, marked while it streams. */
 const ThinkingCard = <M>(h: Html.H<M>, item: ThinkingItem) => {
   const isSubagent = item.parentToolUseId !== null
   return h.details
-    .class("thread-thinking-card", isSubagent && "thread-is-subagent")
+    .class("border border-dashed border-ui rounded-lg py-2 px-3", isSubagent && subagentClass)
     .children(
-      h.summary.class("thread-thinking-summary").children(
+      h.summary.class("flex items-center justify-between gap-2 cursor-pointer text-xs text-tx-2").children(
         h.span(isSubagent ? "Subagent thinking" : "Thinking"),
         item.streaming &&
-          h.span.class("badge", "badge-running").children("streaming"),
+          h.span.class(badgeClass("running")).children("streaming"),
       ),
-      h.div.class("thread-thinking-body").children(item.text || "…"),
+      h.div.class("mt-2 text-sm text-tx-2 whitespace-pre-wrap wrap-anywhere").children(item.text || "…"),
     )
 }
 
-/** `article.thread-msg-assistant`: the agent's (or a subagent's) reply as Markdown. */
+/** `article`: the agent's (or a subagent's) reply as Markdown. */
 const AssistantMessage = <M>(h: Html.H<M>, item: AssistantMessageItem, provider: ProviderKind) => {
   const isSubagent = item.parentToolUseId !== null
   return h.article
-    .class("thread-msg-assistant", isSubagent && "thread-is-subagent")
+    .class("rounded-[10px] py-2.5 px-3.5 border border-ui bg-bg-2 max-w-[92%]", isSubagent && subagentClass)
     .children(
-      h.header.class("thread-msg-header").children(
+      h.header.class(msgHeaderClass).children(
         h.span
           .attr("data-testid", "msg-role")
-          .class("thread-msg-role")
+          .class(msgRoleClass)
           .children(isSubagent ? "Subagent" : ProviderName(h, provider)),
         item.streaming &&
-          h.span.class("badge", "badge-running").children("streaming"),
+          h.span.class(badgeClass("running")).children("streaming"),
       ),
       item.text !== ""
         ? renderMarkdown(h, item.text)
-        : h.div.class("thread-msg-body").children(item.streaming ? "…" : ""),
+        : h.div.class("whitespace-pre-wrap wrap-anywhere").children(item.streaming ? "…" : ""),
     )
 }
 
 /**
  * ```
- * details.thread-tool-card
- * ├─ summary.thread-tool-summary  ToolCallSummary
- * └─ div.thread-tool-body
+ * details tool-card
+ * ├─ summary tool-summary  ToolCallSummary
+ * └─ div tool-body
  *    ├─ input (renderToolInput)
  *    └─ ToolCallOutput
  * ```
@@ -160,11 +165,11 @@ const ToolCallCard = <M>(h: Html.H<M>, item: ToolCallItem, cwd: string) => {
   const isSubagent = item.parentToolUseId !== null
   const parsed = parseToolInput(item.name, item.inputJson)
   return h.details
-    .class("thread-tool-card", isSubagent && "thread-is-subagent")
+    .class("bg-bg-2 border border-ui rounded-lg py-2 px-3", isSubagent && subagentClass)
     .children(
       ToolCallSummary(h, item, summarizeToolInput(parsed, cwd), isSubagent),
-      h.div.class("thread-tool-body").children(
-        parsed._tag === "Raw" && h.div.class("thread-tool-section-label").children("Input"),
+      h.div.class("mt-2 flex flex-col gap-2").children(
+        parsed._tag === "Raw" && h.div.class("text-2xs text-tx-2 mb-0.5").children("Input"),
         renderToolInput(h, {
           toolName: item.name,
           inputJson: item.inputJson,
@@ -183,30 +188,30 @@ const ToolCallSummary = <M>(
   summary: ReturnType<typeof summarizeToolInput>,
   isSubagent: boolean,
 ) =>
-  h.summary.class("thread-tool-summary").children(
-    h.span.class("thread-tool-summary-left").children(
+  h.summary.class("flex items-center justify-between gap-2 cursor-pointer font-mono text-xs").children(
+    h.span.class("flex items-center gap-2 min-w-0 flex-1").children(
       isSubagent &&
         h.span
           .attr("data-testid", "badge-subagent")
-          .class("badge", "badge-subagent")
+          .class(badgeClass("subagent"))
           .children("subagent"),
-      h.span.class("thread-tool-name").children(item.name),
+      h.span.class("font-semibold shrink-0").children(item.name),
       summary.subtitle !== null &&
         h.span
           .attr("data-testid", "tool-summary-preview")
           .attr("title", summary.subtitle)
-          .class("thread-tool-preview")
+          .class("min-w-0 text-tx-2 font-normal truncate")
           .children(summary.subtitle),
     ),
-    h.span.class("thread-tool-summary-right").children(
+    h.span.class("flex items-center gap-1.5 shrink-0").children(
       summary.additions !== null &&
         summary.additions > 0 &&
-        h.span.class("thread-tool-stat-add").children(`+${summary.additions}`),
+        h.span.class("text-gr-tx text-2xs font-semibold").children(`+${summary.additions}`),
       summary.deletions !== null &&
         summary.deletions > 0 &&
-        h.span.class("thread-tool-stat-del").children(`-${summary.deletions}`),
+        h.span.class("text-re-tx text-2xs font-semibold").children(`-${summary.deletions}`),
       h.span
-        .class("badge", badgeToneClass(item.status))
+        .class(badgeClass(item.status))
         .children(item.status === "completed" ? "done" : item.status),
     ),
   )
@@ -214,26 +219,26 @@ const ToolCallSummary = <M>(
 const ToolCallOutput = <M>(h: Html.H<M>, output: string, isError: boolean) =>
   h.div.children(
     h.div
-      .class("thread-tool-section-label")
+      .class("text-2xs text-tx-2 mb-0.5")
       .children(isError ? "Error output" : "Output"),
     h.pre
-      .class("code-block", isError && "thread-tool-error-code-block")
+      .class(codeBlockClass(isError ? "error" : "card"))
       .children(h.code(output)),
   )
 
-/** `div.thread-turn-summary`: status · duration · cost, and the turn's error. */
+/** `div`: status · duration · cost, and the turn's error. */
 const TurnSummary = <M>(h: Html.H<M>, item: TurnSummaryItem) => {
   const parts: Array<string> = [item.status]
   if (item.durationMs !== null) parts.push(`${(item.durationMs / 1000).toFixed(1)}s`)
   if (item.costUsd !== null) parts.push(`$${item.costUsd.toFixed(4)}`)
-  return h.div.class("thread-turn-summary").children(
+  return h.div.class("text-xs text-tx-2 py-0.5 px-1").children(
     h.span(parts.join(" · ")),
-    item.error !== null && h.p.attr("role", "alert").class("thread-error-notice").children(item.error),
+    item.error !== null && h.p.attr("role", "alert").class(errorNoticeClass).children(item.error),
   )
 }
 
 const ErrorNotice = <M>(h: Html.H<M>, item: ErrorNoticeItem) =>
   h.div
     .attr("role", "alert")
-    .class("thread-error-notice")
+    .class(errorNoticeClass)
     .children(item.message)

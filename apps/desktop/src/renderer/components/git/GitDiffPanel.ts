@@ -5,13 +5,13 @@ import { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
 import type { GitFileDiff, GitStatus } from "@ade/protocol"
 import { type CommandError, CopyText, failureMessage, ShowToast } from "../../services/Commands"
-import "./GitDiffPanel.css"
 import { RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
 import { buildDiffEntries, type GroupedDiffEntries, resolveSelectedEntry } from "./lib/diffEntries"
 import { DiffFileList } from "./DiffFileList"
 import { DiffHeader } from "./DiffHeader"
 import { CenterState, DiffPane } from "./DiffView"
 import { GitDiffPanelMessage, GitDiffPanelModel } from "./lib/GitDiffPanelModel"
+import { buttonClass } from "../kit/lib/styles"
 
 type H = Html.H<GitDiffPanelMessage>
 
@@ -67,7 +67,7 @@ const GitDiffPanelDef = Html.component({
 
 /**
  * ```
- * section.diff-panel
+ * section panel
  * ├─ DiffHeader
  * └─ CenterState (loading, failed, clean) | changedFiles
  * ```
@@ -98,7 +98,7 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
   },
   view: (h, model) => {
     const statusResult = h.queries.status
-    return h.section.class("diff-panel").children(
+    return h.section.class("flex-1 min-h-0 flex flex-col overflow-hidden").children(
       DiffHeader(h, {
         title: h.props.title,
         status: AsyncResult.isSuccess(statusResult) ? statusResult.value : null,
@@ -111,7 +111,7 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
         onFailure: ({ cause }) =>
           CenterState(h, { heading: "Could not load git status", text: failureMessage(cause), alert: true }).children(
             Button(h, { props: { disabled: !h.props.connected }, onPress: GitDiffPanelMessage.ClickedRefresh() })
-              .class("btn", "btn-secondary")
+              .class(buttonClass("secondary"))
               .children("Retry"),
           ),
         onSuccess: ({ value }) => {
@@ -136,8 +136,8 @@ const CleanTree = (h: H, status: GitStatus) =>
 
 /**
  * ```
- * div.diff-banner-warning (too many files to list)
- * div.diff-split
+ * div banner-warning (too many files to list)
+ * div split
  * ├─ h.children.fileList()
  * └─ DiffPane
  * ```
@@ -152,10 +152,10 @@ const changedFiles = GitDiffPanelDef.fragment((h, options: {
   const active = resolveSelectedEntry(model.selected, grouped.all)
   return [
     status.filesTruncated &&
-      h.div.key("files-truncated").class("diff-banner-warning").children(
+      h.div.key("files-truncated").class("shrink-0 py-1.75 px-3.5 bg-ye-bg border-b border-ye-ui text-ye-tx text-xs").children(
         `Showing first ${status.files.length} of ${status.totalFiles} changed files. Check .gitignore or open the worktree in an editor.`,
       ),
-    h.div.key("split").class("diff-split").children(
+    h.div.key("split").class("flex-1 min-h-0 flex overflow-hidden").children(
       h.children.fileList(),
       DiffPane(h, { active, copyError: model.copyError, diff: options.diff }),
     ),

@@ -12,11 +12,11 @@ export interface Rgba {
 }
 
 export interface Token {
-  /** CSS custom property name (for example `--color-bg-app`). */
+  /** CSS custom property name (for example `--color-bg`). */
   readonly name: string
   /** `var(--color-…)`: use it to paint with the live value. */
   readonly ref: string
-  /** The value from `:root` in `tokens.css` (or live computed style). */
+  /** The value from `:root` in `theme.css` (or live computed style). */
   readonly value: string
   /** The value as the browser resolved it; null when it could not be read as sRGB. */
   readonly rgba: Rgba | null
@@ -104,17 +104,16 @@ export interface TokenGroup {
 
 const bare = (name: string) => name.replace(/^--color-/, "")
 
+const hueGroup = (hue: string) => [`${hue[0]!.toUpperCase()}${hue.slice(1)}`, (n: string) => bare(n).startsWith(`${hue}-`)] as const
+
 const GROUPS: ReadonlyArray<readonly [title: string, test: (name: string) => boolean]> = [
-  ["Surfaces", (n) => bare(n).startsWith("bg-")],
-  ["Borders", (n) => bare(n).startsWith("border")],
-  ["Text", (n) => bare(n).startsWith("text-")],
-  ["Accent & links", (n) => /^(accent|link)/.test(bare(n))],
-  ["Running", (n) => bare(n).startsWith("running-")],
-  ["Success", (n) => bare(n).startsWith("success")],
-  ["Warning", (n) => bare(n).startsWith("warning")],
-  ["Danger", (n) => bare(n).startsWith("danger")],
-  ["Subagent & thinking", (n) => /^(subagent|thinking)-/.test(bare(n))],
-  ["Diff", (n) => bare(n).startsWith("diff-")],
+  ["Background", (n) => /^bg(-2)?$/.test(bare(n))],
+  ["Interface", (n) => /^ui(-[23])?$/.test(bare(n))],
+  ["Text", (n) => /^tx(-[23])?$/.test(bare(n))],
+  ["Accents", (n) => /^(re|or|ye|gr|cy|bl|pu|ma)$/.test(bare(n))],
+  ["Tints", (n) => /^(re|ye|gr|bl|pu)-(bg|bg-2|ui|tx)$/.test(bare(n))],
+  ["Base", (n) => /^(paper|black|base-\d+)$/.test(bare(n))],
+  ...["red", "orange", "yellow", "green", "cyan", "blue", "purple", "magenta"].map(hueGroup),
 ]
 
 /** Tokens by role, in the order they are written; a name no group claims lands in "Other". */
@@ -131,34 +130,32 @@ export const groupTokens = (tokens: ReadonlyArray<Token>): ReadonlyArray<TokenGr
     .map((title) => ({ title, tokens: buckets.get(title)! }))
 }
 
-/** Opaque backgrounds that text sits on directly. */
-export const isGround = (token: Token): boolean => bare(token.name).startsWith("bg-") && token.rgba?.a === 1
+/** The fills that text sits on directly. */
+export const isGround = (token: Token): boolean => /^(bg|bg-2|ui)$/.test(bare(token.name))
 
 /** Colors used for text or icons: the rows of the contrast table. */
-export const isInk = (token: Token): boolean => {
-  const name = bare(token.name)
-  return name.startsWith("text-") || /^(accent|link|success|warning|danger)$/.test(name) ||
-    /^(link-|.*-text$)/.test(name)
-}
+export const isInk = (token: Token): boolean => /^(tx|tx-2|tx-3|re|or|ye|gr|cy|bl|pu|ma)$/.test(bare(token.name))
 
 /**
  * Foreground/background pairs the UI paints together (badges, buttons, diff
  * lines), by token name. A pair naming a token that is gone is skipped.
  */
 export const PAIRS: ReadonlyArray<{ readonly label: string; readonly fg: string; readonly bg: string }> = [
-  { label: "primary button", fg: "--color-text-on-accent", bg: "--color-accent" },
-  { label: "button", fg: "--color-text-primary", bg: "--color-bg-elevated" },
-  { label: "running badge", fg: "--color-running-text", bg: "--color-running-bg" },
-  { label: "success badge", fg: "--color-success-text", bg: "--color-success-bg-soft" },
-  { label: "allow button", fg: "--color-success-text", bg: "--color-success-bg-strong" },
-  { label: "warning badge", fg: "--color-warning-text", bg: "--color-warning-bg-strong" },
-  { label: "warning notice", fg: "--color-warning-text", bg: "--color-warning-bg" },
-  { label: "error badge", fg: "--color-danger-text", bg: "--color-danger-bg-strong" },
-  { label: "deny button", fg: "--color-danger-text", bg: "--color-danger-bg-soft" },
-  { label: "subagent badge", fg: "--color-subagent-text", bg: "--color-subagent-bg" },
-  { label: "diff added", fg: "--color-diff-add-text", bg: "--color-diff-add-bg" },
-  { label: "diff deleted", fg: "--color-diff-del-text", bg: "--color-diff-del-bg" },
-  { label: "diff hunk", fg: "--color-diff-hunk-text", bg: "--color-diff-hunk-bg" },
+  { label: "primary button", fg: "--color-bg", bg: "--color-bl" },
+  { label: "button", fg: "--color-tx", bg: "--color-ui" },
+  { label: "badge", fg: "--color-tx-2", bg: "--color-ui" },
+  { label: "running badge", fg: "--color-bl-tx", bg: "--color-bl-bg-2" },
+  { label: "success badge", fg: "--color-gr-tx", bg: "--color-gr-bg-2" },
+  { label: "warning badge", fg: "--color-ye-tx", bg: "--color-ye-bg-2" },
+  { label: "warning notice", fg: "--color-ye-tx", bg: "--color-ye-bg" },
+  { label: "error badge", fg: "--color-re-tx", bg: "--color-re-bg-2" },
+  { label: "error notice", fg: "--color-re-tx", bg: "--color-re-bg" },
+  { label: "subagent badge", fg: "--color-pu-tx", bg: "--color-pu-bg-2" },
+  { label: "diff added", fg: "--color-gr-tx", bg: "--color-gr-bg" },
+  { label: "diff added, inline", fg: "--color-gr-tx", bg: "--color-gr-ui" },
+  { label: "diff deleted", fg: "--color-re-tx", bg: "--color-re-bg" },
+  { label: "diff deleted, inline", fg: "--color-re-tx", bg: "--color-re-ui" },
+  { label: "diff hunk", fg: "--color-bl-tx", bg: "--color-bl-bg" },
 ]
 
 export interface ParsedColorToken {

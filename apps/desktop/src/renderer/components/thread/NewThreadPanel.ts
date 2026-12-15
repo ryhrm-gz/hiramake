@@ -12,7 +12,6 @@ import { AdeClient } from "../../services/AdeClient"
 import { StartThread } from "../../services/Commands"
 import { ProviderLogo } from "../icon/ProviderLogo"
 import { selectMenu } from "../kit/SelectMenu"
-import "./NewThreadPanel.css"
 import {
   catalogForProvider,
   effortLabel,
@@ -22,6 +21,9 @@ import {
   resolveNewThreadModel,
   visibleModelsForProvider,
 } from "../../state/WorkspaceState"
+import { buttonClass, promptInputClass } from "../kit/lib/styles"
+
+const configFieldClass = "flex flex-col gap-1 flex-1 min-w-37.5"
 
 export const NewThreadConfigRowMessage = UiSchema.TaggedEnum({
   ChangedProvider: { provider: ProviderKind },
@@ -66,7 +68,7 @@ type NewThreadPanelModel = typeof NewThreadPanelModel.Type
 
 /**
  * ```
- * section.new-thread-panel
+ * section panel
  * ├─ NewThreadHeader
  * ├─ NewThreadHero
  * ├─ NewThreadAlert (while there is an error)
@@ -142,7 +144,7 @@ export const NewThreadPanelNoDeps = Html.component({
     FailedStartThread: ($, { message }) => $.evolve({ error: message }),
   },
   view: (h, model) =>
-    h.section.class("new-thread-panel").children(
+    h.section.class("flex-1 min-h-0 flex flex-col").children(
       NewThreadHeader(h, h.props),
       NewThreadHero(h, h.props.cwd),
       model.error !== null && NewThreadAlert(h, model.error),
@@ -157,12 +159,12 @@ export const NewThreadPanelNoDeps = Html.component({
     ),
 })
 
-/** `header.new-thread-header`: the worktree's title and folder. */
+/** `header`: the worktree's title and folder. */
 const NewThreadHeader = (h: H, props: { readonly title: string; readonly cwd: string }) =>
-  h.header.class("new-thread-header").children(
-    h.div.class("new-thread-title-group").children(
-      h.h2.class("new-thread-title").children(props.title),
-      h.div.class("new-thread-subtitle").children(
+  h.header.class("flex items-center justify-between gap-4 py-3 px-5 border-b border-ui bg-bg").children(
+    h.div.class("min-w-0").children(
+      h.h2.class("text-md font-semibold").children(props.title),
+      h.div.class("flex items-center gap-1.5 text-xs text-tx-2 truncate").children(
         h.span(props.cwd),
         h.span("·"),
         h.span("New thread"),
@@ -170,22 +172,22 @@ const NewThreadHeader = (h: H, props: { readonly title: string; readonly cwd: st
     ),
   )
 
-/** `div.new-thread-hero`: what this panel does. */
+/** `div`: what this panel does. */
 const NewThreadHero = (h: H, cwd: string) =>
-  h.div.class("new-thread-hero").children(
-    h.h3.class("new-thread-hero-heading").children("Start a new thread"),
-    h.p.class("new-thread-hero-path").children(cwd),
-    h.p.class("new-thread-hero-hint").children(
+  h.div.class("flex-1 min-h-0 flex flex-col items-center justify-center p-8 text-center text-tx-2").children(
+    h.h3.class("mb-2 text-xl font-bold text-tx").children("Start a new thread"),
+    h.p.class("mb-2 font-mono text-xs text-tx-2 wrap-anywhere max-w-130").children(cwd),
+    h.p.class("max-w-105 text-sm text-tx-2").children(
       "Choose a provider and send a prompt below to create and start this thread.",
     ),
   )
 
-/** `div.new-thread-panel-alert`: why the thread did not start, dismissable. */
+/** `div`: why the thread did not start, dismissable. */
 const NewThreadAlert = (h: H, error: string) =>
-  h.div.attr("role", "alert").class("new-thread-panel-alert").children(
+  h.div.attr("role", "alert").class("mx-5 mb-2 py-2 px-3 rounded-md bg-re-bg border border-re-ui text-re-tx flex items-center justify-between gap-3").children(
     h.span(error),
     Button(h, { onPress: NewThreadPanelMessage.DismissedError() })
-      .class("new-thread-btn-close")
+      .class("text-lg leading-none cursor-pointer px-1")
       .attr("aria-label", "Dismiss error")
       .children("×"),
   )
@@ -202,16 +204,16 @@ interface NewThreadComposerState {
 
 /**
  * ```
- * form.new-thread-composer
+ * form composer
  * ├─ NewThreadConfigRow  provider, model, effort
  * ├─ textarea            the first message
- * └─ div.new-thread-composer-actions  Send
+ * └─ div composer-actions  Send
  * ```
  */
 const NewThreadComposer = (h: H, state: NewThreadComposerState) => {
   const { model, starting } = state
   const canSend = state.connected && model.draft.trim() !== "" && !starting
-  return h.form.class("new-thread-composer").on("submit", NewThreadPanelMessage.SubmittedNewThread()).children(
+  return h.form.class("pt-3 px-5 pb-4 border-t border-ui bg-bg flex flex-col gap-2.5").on("submit", NewThreadPanelMessage.SubmittedNewThread()).children(
     NewThreadConfigRow(h, {
       props: {
         provider: model.provider,
@@ -234,7 +236,7 @@ const NewThreadComposer = (h: H, state: NewThreadComposerState) => {
         rows: "3",
         placeholder: "Describe what you want to work on… (Enter to send, Shift+Enter for newline)",
       })
-      .class("input", "new-thread-composer-input")
+      .class(promptInputClass)
       .value(model.draft)
       .disabled(starting)
       .on("input", ({ value }) => NewThreadPanelMessage.UpdatedDraft({ value }))
@@ -244,9 +246,9 @@ const NewThreadComposer = (h: H, state: NewThreadComposerState) => {
           key === "Enter" && !shift && !composing ? NewThreadPanelMessage.SubmittedNewThread() : undefined,
         { preventDefault: true },
       ),
-    h.div.class("new-thread-composer-actions").children(
+    h.div.class("flex justify-end gap-2").children(
       Button(h, { props: { type: "submit", disabled: !canSend } })
-        .class("btn", "btn-primary")
+        .class(buttonClass("primary"))
         .children(starting ? "Starting…" : "Send"),
     ),
   )
@@ -256,7 +258,7 @@ const NewThreadComposer = (h: H, state: NewThreadComposerState) => {
  * Isolated provider/model/effort controls so typing a prompt draft does not
  * re-render the three select menus.
  *
- * `div.new-thread-config-row`: the provider, its model, and (when the model has levels) the effort.
+ * `div`: the provider, its model, and (when the model has levels) the effort.
  */
 export const NewThreadConfigRow = Html.component({
   name: "NewThreadConfigRow",
@@ -286,12 +288,12 @@ export const NewThreadConfigRow = Html.component({
     const visibleModels = visibleModelsForProvider(catalog, agentSettings)
     const selectedModel = resolveNewThreadModel(model, visibleModels, catalog, agentSettings.defaultModel)
     const effortSelect = resolveNewThreadEffort(effort, selectedModel, catalog, agentSettings.defaultEffort)
-    return h.div.class("new-thread-config-row").children(
+    return h.div.class("flex flex-wrap gap-2.5").children(
       selectMenu(h, {
         key: "provider",
         label: "Provider",
-        fieldClass: "new-thread-config-field",
-        labelClass: "new-thread-field-label",
+        fieldClass: configFieldClass,
+        labelClass: "text-xs text-tx-2",
         value: provider,
         options: providerOptions,
         optionIcon: (value) => ProviderLogo(h, parseProviderKind(value), { size: "14px" }),
@@ -301,8 +303,8 @@ export const NewThreadConfigRow = Html.component({
       selectMenu(h, {
         key: "model",
         label: "Model",
-        fieldClass: "new-thread-config-field",
-        labelClass: "new-thread-field-label",
+        fieldClass: configFieldClass,
+        labelClass: "text-xs text-tx-2",
         value: selectedModel,
         options: visibleModels.length === 0
           ? [{ value: "", label: modelsLoading ? "Loading models…" : "Default" }]
@@ -314,8 +316,8 @@ export const NewThreadConfigRow = Html.component({
         selectMenu(h, {
           key: "effort",
           label: "Effort",
-          fieldClass: "new-thread-config-field",
-          labelClass: "new-thread-field-label",
+          fieldClass: configFieldClass,
+          labelClass: "text-xs text-tx-2",
           value: effortSelect.value,
           options: [
             ...(agentSettings.defaultEffort === null && catalog?.defaultEffort == null

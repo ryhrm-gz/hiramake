@@ -24,7 +24,7 @@ import {
   WorktreeViewProps,
 } from "./lib/WorktreeViewModel"
 import { WorktreeToolbar } from "./WorktreeToolbar"
-import "./WorktreeView.css"
+import { iconButtonClass } from "../kit/lib/styles"
 
 export { WorktreeViewEvents, WorktreeViewMessage, WorktreeViewProps }
 
@@ -81,14 +81,14 @@ export function buildWorktreeViewProps(options: {
  * the active panel or resizing the terminal drawer does not re-render tabs or toolbars.
  *
  * ```
- * div.app-worktree-view (Tabs)
- * ├─ div.app-tab-bar
- * │  ├─ div.app-tab-list
- * │  │  └─ div.app-tab (one per tab)
- * │  │     ├─ button.app-tab-btn  TabLabel
+ * div worktree-view (Tabs)
+ * ├─ div tab-bar
+ * │  ├─ div tab-list
+ * │  │  └─ div tab (one per tab)
+ * │  │     ├─ button tab-btn  TabLabel
  * │  │     └─ TabCloseButton
  * │  └─ WorktreeToolbar
- * └─ div.app-tab-content  h.slots.content (the active tab's panel)
+ * └─ div tab-content  h.slots.content (the active tab's panel)
  * ```
  */
 export const WorktreeViewNoDeps = Html.component({
@@ -122,16 +122,16 @@ export const WorktreeViewNoDeps = Html.component({
       },
       onEmit: { Selected: ({ value }) => WorktreeViewMessage.SelectedTab({ key: value }) },
       view: (tabs) =>
-        tabs.root(h.div.class("app-worktree-view")).children(
-          h.div.key(`tabbar:${props.entryPath}`).class("app-titlebar", "app-tab-bar").children(
-            tabs.list(h.div.attr("aria-label", `Tabs in ${props.entryLabel}`).class("app-tab-list")).children(
+        tabs.root(h.div.class("contents")).children(
+          h.div.key(`tabbar:${props.entryPath}`).class("titlebar relative flex items-stretch gap-0.5 pl-2 pr-[calc(8px+var(--titlebar-inset-end))]").children(
+            tabs.list(h.div.attr("aria-label", `Tabs in ${props.entryLabel}`).class("flex-1 min-w-0 flex items-stretch gap-0.5 overflow-x-auto")).children(
               props.tabs.map((tab) => {
                 const isActive = tab.key === props.activeKey
-                return h.div.key(tab.key).class("app-tab", isActive && "app-tab-active").children(
+                return h.div.key(tab.key).class("shrink-0 max-w-60 flex items-center gap-0.5 border-b-2", isActive ? "border-tx" : "border-transparent").children(
                   withTip(h, {
                     key: `tab:${tab.key}`,
                     label: tab.title,
-                    trigger: tabs.tab({ element: h.button.class("app-tab-btn", isActive && "app-tab-btn-active"), value: tab.key })
+                    trigger: tabs.tab({ element: h.button.class("min-w-0 self-stretch flex items-center gap-1.5 pl-2.5 pr-0.5 text-sm cursor-pointer focus-visible:outline-2 focus-visible:outline-bl", isActive ? "text-tx" : "text-tx-2 hover:text-tx"), value: tab.key })
                       .children(TabLabel(h, tab)),
                   }),
                   TabCloseButton(h, tab.key, tab.title),
@@ -141,7 +141,7 @@ export const WorktreeViewNoDeps = Html.component({
             WorktreeToolbar(h, props),
           ),
           props.activeKey !== null &&
-            tabs.panel({ element: h.div.key(`content:${props.entryPath}`).class("app-tab-content"), value: props.activeKey })
+            tabs.panel({ element: h.div.key(`content:${props.entryPath}`).class("flex-1 min-h-0 flex flex-col overflow-hidden"), value: props.activeKey })
               ?.children(h.slots.content),
         ),
     })
@@ -151,18 +151,18 @@ export const WorktreeViewNoDeps = Html.component({
 /** Provider logo (or "Git"), title, and an approval or running dot. */
 const TabLabel = (h: H, label: WorktreeTabItem) => [
   label.source !== null &&
-    h.span.class("app-tab-source").children(
+    h.span.class("shrink-0 inline-flex text-3xs font-bold text-tx-2").children(
       label.source === "git"
         ? "Git"
         : ProviderLogo(h, label.source, { size: "14px", label: providerLabel(label.source) }),
     ),
-  h.span.class("app-tab-title").children(label.title),
+  h.span.class("min-w-0 truncate").children(label.title),
   label.approvals > 0
     ? h.span
       .attr("aria-label", approvalsLabel(label.approvals))
-      .class("app-tab-approval-dot")
+      .class("shrink-0 rounded-full bg-ye size-1.75")
     : label.running &&
-      h.span.attr("aria-label", "running").class("app-tab-running-dot"),
+      h.span.attr("aria-label", "running").class("shrink-0 rounded-full bg-bl-tx size-1.75"),
 ]
 
 const TabCloseButton = (h: H, key: string, title: string) =>
@@ -171,6 +171,6 @@ const TabCloseButton = (h: H, key: string, title: string) =>
     label: "Close tab",
     trigger: Button(h, { onPress: WorktreeViewMessage.ClosedTab({ key }) })
       .attr("aria-label", `Close tab ${title}`)
-      .class("app-icon-btn", "app-tab-close")
+      .class(iconButtonClass({ size: "sm" }))
       .children("×"),
   })

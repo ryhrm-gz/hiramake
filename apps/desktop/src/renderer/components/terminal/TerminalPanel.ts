@@ -5,7 +5,6 @@ import { Html } from "effect/ui/html"
 import { Tabs } from "effect/ui/kit"
 import type { TerminalInfo } from "@ade/protocol"
 import { AdeClient } from "../../services/AdeClient"
-import "./TerminalPanel.css"
 import {
   CloseTerminal,
   CreateTerminal,
@@ -21,6 +20,8 @@ import {
   TerminalTabLabel,
 } from "./TerminalHeader"
 import { TerminalPanelEvents, TerminalPanelMessage, TerminalPanelModel } from "./lib/TerminalPanelModel"
+
+const bodyClass = "flex-1 min-h-0 flex flex-col overflow-hidden py-1 px-2"
 
 const resolveActiveTerminal = (
   terminals: ReadonlyArray<TerminalInfo>,
@@ -40,18 +41,18 @@ const resolveActiveTerminal = (
 
 /**
  * ```
- * section.term-drawer (Tabs)
+ * section drawer (Tabs)
  * ├─ ResizeHandle
- * ├─ header.term-header
- * │  ├─ div.term-tab-group
- * │  │  ├─ div.term-tab-list
- * │  │  │  └─ div.term-session-tab (one per terminal)
- * │  │  │     ├─ button.term-session-tab-btn  TerminalTabLabel
+ * ├─ header header
+ * │  ├─ div tab-group
+ * │  │  ├─ div tab-list
+ * │  │  │  └─ div session-tab (one per terminal)
+ * │  │  │     ├─ button session-tab-btn  TerminalTabLabel
  * │  │  │     └─ KillTerminalButton
  * │  │  └─ NewTerminalButton
  * │  └─ TerminalHeaderActions
  * ├─ TerminalAlert (while there is an error)
- * └─ div.term-body  TerminalBody
+ * └─ div body  TerminalBody
  * ```
  */
 export const TerminalPanelNoDeps = Html.component({
@@ -264,22 +265,22 @@ export const TerminalPanelNoDeps = Html.component({
       },
       onEmit: { Selected: ({ value }) => TerminalPanelMessage.SelectedTab({ terminalId: value }) },
       view: (tabs) =>
-        tabs.root(h.section.attr("aria-label", "Terminal").class("term-drawer"))
+        tabs.root(h.section.attr("aria-label", "Terminal").class("shrink-0 flex flex-col bg-bg border-t border-ui overflow-hidden"))
           .style({ height: `${h.props.height}px` })
           .children(
             ResizeHandle(h),
-            h.header.class("term-header").children(
-              h.div.class("term-tab-group").children(
-                tabs.list(h.div.attr("aria-label", "Terminals").class("term-tab-list")).children(
+            h.header.class("shrink-0 flex items-center justify-between gap-2 py-1 px-2 bg-bg border-b border-ui").children(
+              h.div.class("flex-1 min-w-0 flex items-center gap-1").children(
+                tabs.list(h.div.attr("aria-label", "Terminals").class("min-w-0 flex items-center gap-0.5 overflow-x-auto")).children(
                   terminals.map((term) => {
                     const isActive = active?.terminalId === term.terminalId
                     const label = tabLabels.get(term.terminalId) ?? term.title
                     return h.div
                       .key(term.terminalId)
-                      .class("term-session-tab", isActive && "term-session-tab-active")
+                      .class("shrink-0 flex items-center gap-0.5 rounded-md border", isActive ? "bg-bg-2 border-ui" : "border-transparent")
                       .children(
                         tabs.tab({
-                          element: h.button.class("term-session-tab-btn", isActive && "term-session-tab-btn-active"),
+                          element: h.button.class("flex items-center gap-1.5 py-1 pl-2 pr-0.5 font-mono text-xs cursor-pointer focus-visible:outline-2 focus-visible:outline-bl", isActive ? "text-tx" : "text-tx-2 hover:text-tx"),
                           value: term.terminalId,
                         }).children(TerminalTabLabel(h, state, term, label)),
                         KillTerminalButton(h, state, term, label),
@@ -292,8 +293,8 @@ export const TerminalPanelNoDeps = Html.component({
             ),
             model.error !== null && TerminalAlert(h, model.error),
             active === undefined
-              ? h.div.class("term-body").children(TerminalBody(h, state))
-              : tabs.panel({ element: h.div.class("term-body"), value: active.terminalId })?.children(
+              ? h.div.class(bodyClass).children(TerminalBody(h, state))
+              : tabs.panel({ element: h.div.class(bodyClass), value: active.terminalId })?.children(
                 TerminalBody(h, state),
               ),
           ),

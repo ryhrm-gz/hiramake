@@ -12,6 +12,7 @@ import { ApprovalCardEvents, ApprovalCardMessage, ApprovalCardModel } from "./li
 import { updateQuestionDraft } from "./lib/questionDrafts"
 import { QuestionCard } from "./QuestionCard"
 import { renderToolInput } from "./ToolCallView"
+import { buttonClass, inputClass } from "../kit/lib/styles"
 
 export { ApprovalCardEvents, ApprovalCardMessage, ApprovalCardModel }
 
@@ -38,7 +39,7 @@ export const DenyReasonInput = (h: H, state: ApprovalCardState, placeholder: str
       "aria-label": `Deny reason for ${state.approval.toolName}`,
       placeholder,
     })
-    .class("input", "thread-approval-deny-input")
+    .class(inputClass(), "flex-1 min-w-40")
 
 /**
  * Isolated component for a single pending approval so editing a deny reason or
@@ -154,11 +155,11 @@ export const ApprovalCardNoDeps = Html.component({
 
 /**
  * ```
- * div.thread-approval-card
- * ├─ header.thread-approval-header  tool name, reason
+ * div approval-card
+ * ├─ header approval-header  tool name, reason
  * ├─ input (renderToolInput)
- * ├─ div.thread-approval-hints      what each option means
- * └─ div.thread-approval-actions
+ * ├─ div approval-hints      what each option means
+ * └─ div approval-actions
  *    ├─ DenyReasonInput
  *    └─ ApprovalOptionButtons | AllowDenyButtons
  * ```
@@ -167,11 +168,11 @@ const ToolApprovalCard = (h: H, state: ApprovalCardState, parsed: ParsedToolInpu
   const { approval } = state
   const options = approval.options ?? []
   const optionsWithDescriptions = options.filter((opt) => opt.description !== undefined && opt.description !== "")
-  return h.div.class("thread-approval-card").children(
-    h.header.class("thread-approval-header").children(
-      h.span.class("thread-approval-title").children(`Approval required: ${approval.toolName}`),
+  return h.div.class("border border-ye-ui bg-bg-2 rounded-lg p-3 flex flex-col gap-2").children(
+    h.header.class("flex flex-wrap items-baseline justify-between gap-2").children(
+      h.span.class("font-semibold text-ye-tx").children(`Approval required: ${approval.toolName}`),
       approval.reason !== null &&
-        h.span.class("thread-approval-reason").children(approval.reason),
+        h.span.class("text-xs text-tx-2").children(approval.reason),
     ),
     renderToolInput(h, {
       toolName: approval.toolName,
@@ -180,12 +181,12 @@ const ToolApprovalCard = (h: H, state: ApprovalCardState, parsed: ParsedToolInpu
       parsed,
     }),
     optionsWithDescriptions.length > 0 &&
-      h.div.attr("data-testid", "approval-option-hints").class("thread-approval-hints").children(
+      h.div.attr("data-testid", "approval-option-hints").class("flex flex-wrap gap-1.5 text-2xs text-tx-2").children(
         optionsWithDescriptions.map((opt) =>
           h.span.key(`hint-${opt.id}`).children(`${opt.label}: ${opt.description}`)
         ),
       ),
-    h.div.class("thread-approval-actions").children(
+    h.div.class("flex flex-wrap items-center gap-2").children(
       DenyReasonInput(h, state, "Optional deny reason…"),
       options.length > 0 ? ApprovalOptionButtons(h, state) : AllowDenyButtons(h, state),
     ),
@@ -197,11 +198,11 @@ const ApprovalOptionButtons = (h: H, state: ApprovalCardState) => {
   const { approval, resolving, disabled } = state
   return (approval.options ?? []).map((opt) => {
     const decision: Decision = opt.kind === "reject_once" || opt.kind === "reject_always" ? "deny" : "allow"
-    const btnTone = opt.kind === "allow_once"
-      ? "btn-allow"
+    const tone = opt.kind === "allow_once"
+      ? "allow"
       : opt.kind === "allow_always"
-      ? "btn-allow-always"
-      : "btn-deny"
+      ? "allowAlways"
+      : "danger"
     const button = Button(h, {
       props: { disabled },
       onPress: ApprovalCardMessage.ClickedApproval({
@@ -209,7 +210,7 @@ const ApprovalOptionButtons = (h: H, state: ApprovalCardState) => {
         optionId: opt.id,
       }),
     })
-      .class("btn", btnTone)
+      .class(buttonClass(tone))
       .children(resolving ? "Sending…" : opt.label)
     return opt.description === undefined || opt.description === ""
       ? button.key(opt.id)
@@ -232,14 +233,14 @@ const AllowDenyButtons = (h: H, state: ApprovalCardState) => {
       onPress: ApprovalCardMessage.ClickedApproval({ decision: "allow" }),
     })
       .key("allow")
-      .class("btn", "btn-allow")
+      .class(buttonClass("allow"))
       .children(resolving ? "Sending…" : "Allow"),
     Button(h, {
       props: { disabled },
       onPress: ApprovalCardMessage.ClickedApproval({ decision: "deny" }),
     })
       .key("deny")
-      .class("btn", "btn-deny")
+      .class(buttonClass("danger"))
       .children(resolving ? "Sending…" : "Deny"),
   ]
 }

@@ -1,22 +1,25 @@
-@layer reset, tokens, vendor, shared, components;
-@layer components.kit, components.base, components.parts;
+@layer theme, base, vendor, components, utilities;
 
-@layer reset {
-  *,
-  *::before,
-  *::after {
-    box-sizing: border-box;
-  }
+/* Scan this renderer's own sources only (the workbench adds its folder in workbench.css). */
+@import "tailwindcss" source("..");
+@import "./theme.css";
+@import "@xterm/xterm/css/xterm.css" layer(vendor);
 
-  * {
-    margin: 0;
-  }
-
+@layer base {
   :root {
     color-scheme: dark;
-    -webkit-text-size-adjust: none;
-    text-size-adjust: none;
     interpolate-size: allow-keywords;
+
+    /* The window has no OS title bar: the sidebar header and the main pane's top row (the tab bar,
+       or an empty strip) form one title bar row that drags the window. The insets leave room for the
+       macOS traffic lights (left) and the Windows/Linux window controls overlay (right). */
+    --titlebar-height: 40px;
+    --titlebar-inset-start: 0px;
+    --titlebar-inset-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+  }
+
+  [data-platform="darwin"] {
+    --titlebar-inset-start: 76px;
   }
 
   html,
@@ -26,32 +29,15 @@
   }
 
   body {
-    font-family: var(--font-sans);
-    font-size: 14px;
-    line-height: 1.5;
+    background-color: var(--color-bg);
+    color: var(--color-tx);
+    font-size: var(--text-base);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   #root {
     isolation: isolate;
-  }
-
-  img,
-  picture,
-  video,
-  canvas {
-    display: block;
-    max-inline-size: 100%;
-  }
-
-  input,
-  button,
-  textarea,
-  select {
-    font: inherit;
-    letter-spacing: inherit;
-    word-spacing: inherit;
   }
 
   h1,
@@ -77,7 +63,32 @@
     text-wrap: pretty;
   }
 
-  [hidden]:where(:not([hidden="until-found"])) {
-    display: none !important;
+  /* Every popover is a kit positioner or the toast viewport: drop the browser's popover box (Preflight
+     already clears its margin, border and padding), and opt out of the title bar's window drag. */
+  [popover] {
+    background: transparent;
+    color: inherit;
+    overflow: visible;
+    -webkit-app-region: no-drag;
+  }
+
+  /* An open popover's backdrop covers the window and inherits no-drag. The toast viewport is always
+     open, so its backdrop would keep the title bar from ever dragging the window. */
+  [popover]::backdrop {
+    display: none;
+  }
+}
+
+/* A strip of the title bar row: it drags the window, and its controls opt out so Electron does not
+   hijack their clicks as window drags. */
+@utility titlebar {
+  flex-shrink: 0;
+  height: var(--titlebar-height);
+  background-color: var(--color-bg);
+  user-select: none;
+  -webkit-app-region: drag;
+
+  & :is(button, input, select, a, [role="tab"], [role="menu"]) {
+    -webkit-app-region: no-drag;
   }
 }

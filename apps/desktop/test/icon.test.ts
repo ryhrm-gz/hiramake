@@ -28,7 +28,6 @@ describe("Icon", () => {
       const Host = makeHost((h) => Icon(h, settingsSvg))
       const s = yield* HtmlScene.make(Host, {})
       s.expect(Locator.tag("svg")).toHaveAttributes({
-        class: "icon",
         viewBox: "0 0 24 24",
         width: "16",
         height: "16",
@@ -104,13 +103,13 @@ describe("Icon", () => {
       const Host = makeHost((h) =>
         Icon(h, settingsSvg)
           .class("custom-icon")
-          .style({ color: "var(--color-accent)" })
+          .style({ color: "var(--color-bl)" })
           .attr("data-testid", "settings-icon")
       )
       const s = yield* HtmlScene.make(Host, {})
       const el = Locator.testId("settings-icon")
-      s.expect(el).toHaveAttribute("class", "icon custom-icon")
-      s.expect(el).toHaveStyle({ color: "var(--color-accent)" })
+      s.expect(el).toHaveAttribute("class", /(^| )custom-icon$/)
+      s.expect(el).toHaveStyle({ color: "var(--color-bl)" })
     }).pipe(Effect.scoped, Effect.runSync)
   })
 

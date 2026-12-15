@@ -1,21 +1,21 @@
 import { Option } from "effect"
 import { type Html, Markdown, MarkdownParser } from "effect/ui/html"
-import "./MarkdownView.css"
+import { codeBlockClass } from "../kit/lib/styles"
 
 const headingSizeClasses = {
-  1: "md-h1",
-  2: "md-h2",
-  3: "md-h3",
-  4: false,
-  5: false,
-  6: false,
+  1: "text-[1.25em]",
+  2: "text-[1.12em]",
+  3: "text-[1.02em]",
+  4: "text-[1em]",
+  5: "text-[0.83em]",
+  6: "text-[0.67em]",
 } as const
 
 const cellAlignClasses = {
   None: false,
-  Left: "md-align-left",
-  Center: "md-align-center",
-  Right: "md-align-right",
+  Left: "text-left",
+  Center: "text-center",
+  Right: "text-right",
 } as const
 
 /** Renders assistant Markdown leniently so partial or raw-HTML output never throws. */
@@ -23,41 +23,41 @@ export function renderMarkdown<Msg>(h: Html.H<Msg>, text: string) {
   const { document } = MarkdownParser.parseMarkdownLenient(text)
   return Markdown.view(h, document, {
     views: {
-      Paragraph: (h, _paragraph, content) => h.p.class("md-paragraph").children(content),
+      Paragraph: (h, _paragraph, content) => h.p.class("my-[0.5em] first:mt-0 last:mb-0").children(content),
       Heading: (h, { level }, content) =>
         (h[`h${level}`] as typeof h.h1)
-          .class("md-heading", headingSizeClasses[level])
+          .class("mt-[0.8em] mb-[0.35em] leading-[1.3] font-semibold first:mt-0 last:mb-0", headingSizeClasses[level])
           .children(content),
       List: (h, { isOrdered, startNumber }, items) =>
         (isOrdered
-          ? h.ol.attr("start", Option.getOrUndefined(Option.map(startNumber, String)))
-          : h.ul)
-          .class("md-list")
+          ? h.ol.class("list-decimal").attr("start", Option.getOrUndefined(Option.map(startNumber, String)))
+          : h.ul.class("list-disc [ul_&]:list-[circle]"))
+          .class("my-[0.5em] pl-[1.4em] first:mt-0 last:mb-0")
           .children(items),
       ListItem: (h, { checked }, blocks) =>
         h.li
-          .class("md-list-item")
+          .class("mt-[0.2em] first:mt-0")
           .children(
             Option.isSome(checked)
               ? [
                 h.input
                   .attr("type", "checkbox")
-                  .class("md-task-checkbox")
+                  .class("me-[0.4em] accent-bl")
                   .disabled(true)
                   .checked(checked.value),
                 ...blocks,
               ]
               : blocks,
           ),
-      Blockquote: (h, _blockquote, blocks) => h.blockquote.class("md-blockquote").children(blocks),
-      ThematicBreak: (h) => h.hr.class("md-hr"),
+      Blockquote: (h, _blockquote, blocks) => h.blockquote.class("my-[0.6em] py-0.5 px-3 border-l-3 border-bl text-tx-2 first:mt-0 last:mb-0").children(blocks),
+      ThematicBreak: (h) => h.hr.class("border-t border-ui my-[0.9em] first:mt-0 last:mb-0"),
       Table: (h, _table, headerRow, bodyRows) =>
-        h.table.class("md-table").children(h.thead.children(headerRow), h.tbody.children(bodyRows)),
+        h.table.class("my-[0.6em] text-sm w-full first:mt-0 last:mb-0").children(h.thead.children(headerRow), h.tbody.children(bodyRows)),
       TableCell: (h, _tableCell, content, alignment, isHeader) =>
         ((isHeader ? h.th : h.td) as typeof h.th)
-          .class("md-table-cell", isHeader && "md-table-header-cell", cellAlignClasses[alignment])
+          .class("border border-ui-2 py-1.5 px-2.5", isHeader && "bg-ui font-semibold", cellAlignClasses[alignment])
           .children(content),
-      InlineCode: (h, { value }) => h.code.class("md-inline-code").children(value),
+      InlineCode: (h, { value }) => h.code.class("font-mono text-[0.9em] bg-bg border border-ui rounded-sm py-px px-1.25").children(value),
       Link: (h, { title, url }, content) =>
         Markdown.isAllowedUrl(url)
           ? h.a
@@ -67,18 +67,18 @@ export function renderMarkdown<Msg>(h: Html.H<Msg>, text: string) {
               target: "_blank",
               rel: "noopener noreferrer",
             })
-            .class("md-link")
+            .class("text-bl underline underline-offset-2 hover:text-tx")
             .children(content)
           : h.span.children(content),
       CodeBlock: (h, block) => {
         const lang = Option.getOrUndefined(block.language)
-        return h.div.class("md-code-wrap").children(
+        return h.div.class("my-[0.6em] border border-ui rounded-md overflow-hidden bg-bg first:mt-0 last:mb-0").children(
           lang !== undefined &&
             lang !== "" &&
-            h.div.attr("data-testid", "md-code-header").class("md-code-header").children(lang),
-          h.pre.class("code-block", "md-embedded-code-block").children(h.code.children(block.value)),
+            h.div.attr("data-testid", "md-code-header").class("py-1 px-2.5 font-mono text-2xs text-tx-2 bg-ui border-b border-ui-2").children(lang),
+          h.pre.class(codeBlockClass("embedded")).children(h.code.children(block.value)),
         )
       },
     },
-  }).class("md-body")
+  }).class("wrap-anywhere leading-[1.55]")
 }

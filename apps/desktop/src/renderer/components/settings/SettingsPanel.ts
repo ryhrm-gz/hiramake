@@ -6,17 +6,17 @@ import { ProviderCatalogEntry, Settings } from "@ade/protocol"
 import { AdeClient } from "../../services/AdeClient"
 import { UpdateSettings } from "../../services/Commands"
 import { RefreshProviderModels } from "../../services/ProviderQueries"
-import "./SettingsPanel.css"
 import { catalogForProvider } from "../../state/WorkspaceState"
 import { AgentsSection } from "./AgentsSection"
 import { SettingsPanelEvents, SettingsPanelMessage, SettingsPanelModel } from "./lib/SettingsPanelModel"
 import { DeletingWorktreesSection, type SettingsSectionState, WorktreeFolderSection } from "./WorktreeSections"
+import { buttonClass } from "../kit/lib/styles"
 
 /**
  * ```
- * section.settings-panel
- * ├─ header.settings-header  "Settings", Close
- * └─ div.settings-body
+ * section panel
+ * ├─ header header  "Settings", Close
+ * └─ div body
  *    ├─ WorktreeFolderSection
  *    ├─ DeletingWorktreesSection
  *    ├─ AgentsSection
@@ -210,18 +210,18 @@ export const SettingsPanelNoDeps = Html.component({
       connected: h.props.connected,
       saving: h.isRunning(UpdateSettings),
     }
-    return h.section.class("settings-panel").children(
-      h.header.class("settings-header").children(
-        h.h2.class("settings-title").children("Settings"),
+    return h.section.class("flex-1 min-h-0 overflow-y-auto flex flex-col").children(
+      h.header.class("flex items-center justify-between gap-4 py-3 px-5 border-b border-ui bg-bg").children(
+        h.h2.class("text-md font-semibold").children("Settings"),
         Button(h, { onPress: SettingsPanelMessage.ClickedClose() })
-          .class("btn", "btn-secondary")
+          .class(buttonClass("secondary"))
           .children("Close"),
       ),
-      h.div.class("settings-body").children(
+      h.div.class("max-w-160 flex flex-col gap-3 p-5").children(
         WorktreeFolderSection(h, state, model.draft),
-        h.hr.class("settings-divider"),
+        h.hr.class("my-2 border-ui"),
         DeletingWorktreesSection(h, state),
-        h.hr.class("settings-divider"),
+        h.hr.class("my-2 border-ui"),
         AgentsSection(h, {
           props: {
             agents: h.props.settings.agents,
@@ -242,9 +242,9 @@ export const SettingsPanelNoDeps = Html.component({
             ClickedClearAgentModels: (payload) => SettingsPanelMessage.ClickedClearAgentModels(payload),
           },
         }),
-        model.error !== null && h.div.attr("role", "alert").class("settings-alert").children(model.error),
+        model.error !== null && h.div.attr("role", "alert").class("py-2 px-3 rounded-md bg-re-bg border border-re-ui text-re-tx text-xs").children(model.error),
         model.saved && model.error === null &&
-          h.p.attr("role", "status").class("settings-status").children("Saved"),
+          h.p.attr("role", "status").class("text-xs text-gr").children("Saved"),
       ),
     )
   },

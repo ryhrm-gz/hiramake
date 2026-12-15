@@ -22,7 +22,9 @@ import {
   visibleModelsForProvider,
 } from "../../state/WorkspaceState"
 import { selectMenu } from "../kit/SelectMenu"
-import "./Composer.css"
+import { buttonClass, promptInputClass } from "../kit/lib/styles"
+
+const composerModelGroupClass = "flex items-center gap-2 min-w-0"
 
 export const ThreadComposerModel = Schema.Struct({
   draft: Schema.String,
@@ -76,9 +78,9 @@ interface ComposerViewState {
  * Isolated composer component so typing a draft does not re-render the timeline or approval cards.
  *
  * ```
- * form.thread-composer
- * ├─ textarea.thread-composer-input  ComposerInput
- * └─ div.thread-composer-footer
+ * form composer
+ * ├─ textarea composer-input  ComposerInput
+ * └─ div composer-footer
  *    ├─ ComposerControls  model and effort selects
  *    └─ ComposerActions   Interrupt, Send
  * ```
@@ -176,9 +178,9 @@ export const ThreadComposerNoDeps = Html.component({
       changingModel: h.isRunning(SetModel),
       changingEffort: h.isRunning(SetEffort),
     }
-    return h.form.class("thread-composer").on("submit", ThreadComposerMessage.SubmittedTurn()).children(
+    return h.form.class("pt-3 px-5 pb-4 border-t border-ui bg-bg flex flex-col gap-2").on("submit", ThreadComposerMessage.SubmittedTurn()).children(
       ComposerInput(h, state),
-      h.div.class("thread-composer-footer").children(
+      h.div.class("flex items-center justify-between flex-wrap gap-2").children(
         ComposerControls(h, state),
         ComposerActions(h, state),
       ),
@@ -196,7 +198,7 @@ const ComposerInput = (h: H, { props, draft, sending }: ComposerViewState) =>
         ? "Waiting for current turn to finish…"
         : `Ask ${providerLabel(props.provider)} to inspect, edit, or run commands… (Enter to send, Shift+Enter for newline)`,
     })
-    .class("input", "thread-composer-input")
+    .class(promptInputClass)
     .value(draft)
     .disabled(sending)
     .on("input", ({ value }) => ThreadComposerMessage.UpdatedDraft({ value }))
@@ -207,7 +209,7 @@ const ComposerInput = (h: H, { props, draft, sending }: ComposerViewState) =>
       { preventDefault: true },
     )
 
-/** `div.thread-composer-controls`: the thread's model and, when it has levels, its effort. */
+/** `div`: the thread's model and, when it has levels, its effort. */
 const ComposerControls = (h: H, state: ComposerViewState) => {
   const { props, changingModel, changingEffort } = state
   const agentSettings = props.agentSettings ?? defaultAgentSettings
@@ -216,13 +218,13 @@ const ComposerControls = (h: H, state: ComposerViewState) => {
   const modelSelect = resolveThreadModelSelect(props.model, visibleModels, props.providerCatalog)
   const supportedEfforts = supportedEffortsForModel(props.model, props.providerCatalog)
   const effortSelect = resolveEffortSelect(props.effort, supportedEfforts)
-  return h.div.class("thread-composer-controls").children(
+  return h.div.class("flex items-center flex-wrap gap-3 min-w-0").children(
     selectMenu(h, {
       key: "model",
       label: "Model",
-      fieldClass: "thread-composer-model-group",
-      labelClass: "thread-composer-model-label",
-      triggerClass: "thread-composer-model-select",
+      fieldClass: composerModelGroupClass,
+      labelClass: "text-xs text-tx-2 shrink-0",
+      size: "sm",
       value: modelSelect.value,
       options: modelSelect.options.map((opt) => ({ value: opt.id, label: opt.name })),
       disabled: !props.connected ||
@@ -236,9 +238,9 @@ const ComposerControls = (h: H, state: ComposerViewState) => {
       selectMenu(h, {
         key: "effort",
         label: "Effort",
-        fieldClass: "thread-composer-model-group",
-        labelClass: "thread-composer-model-label",
-        triggerClass: "thread-composer-model-select",
+        fieldClass: composerModelGroupClass,
+        labelClass: "text-xs text-tx-2 shrink-0",
+        size: "sm",
         value: effortSelect.value,
         options: [
           ...(effortSelect.value === "" ? [{ value: "", label: "Default" }] : []),
@@ -254,16 +256,16 @@ const ComposerControls = (h: H, state: ComposerViewState) => {
   )
 }
 
-/** `div.thread-composer-actions`: Interrupt while a turn runs, and Send. */
+/** `div`: Interrupt while a turn runs, and Send. */
 const ComposerActions = (h: H, { props, draft, sending, interrupting }: ComposerViewState) => {
   const canSend = props.connected && props.status === "idle" && draft.trim() !== "" && !sending
-  return h.div.class("thread-composer-actions").children(
+  return h.div.class("flex justify-end gap-2").children(
     props.status === "running" &&
       Button(h, { props: { disabled: !props.connected || interrupting }, onPress: ThreadComposerMessage.ClickedInterrupt() })
-        .class("btn", "btn-secondary")
+        .class(buttonClass("secondary"))
         .children(interrupting ? "Interrupting…" : "Interrupt"),
     Button(h, { props: { type: "submit", disabled: !canSend } })
-      .class("btn", "btn-primary")
+      .class(buttonClass("primary"))
       .children(sending ? "Sending…" : "Send"),
   )
 }

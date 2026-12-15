@@ -1,7 +1,3 @@
-import "../renderer/styles/global.css"
-import "../renderer/styles/tokens.css"
-import "../renderer/styles/vendor.css"
-import "../renderer/styles/shared.css"
 import "./workbench.css"
 import { Cause, Effect } from "effect"
 import { BrowserHost } from "effect/ui/html"
@@ -51,24 +47,26 @@ const selection = select(groups, search)
 const cssWidth = width === "full" ? "100%" : `${width}px`
 
 const root = document.getElementById("root")!
-root.className = "wb-layout"
-const sidebarHost = el("div", "wb-sidebar-host")
-const stage = el("main", "wb-stage")
+root.className = "grid h-screen grid-cols-[260px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]"
+const sidebarHost = el("div", "min-h-0 overflow-hidden")
+const stage = el("main", "wb-checkerboard min-w-0 overflow-auto p-4 flex flex-col gap-6")
 root.append(sidebarHost, stage)
 
 /** One case in a captioned frame; `fill` stretches it to the stage's height. */
 const figureFor = (c: AnyCase, fill: boolean, showLink: boolean): HTMLElement => {
-  const figure = el("figure", fill ? "wb-figure wb-figure-fill" : "wb-figure")
-  const caption = el("figcaption", "wb-caption")
+  const figure = el("figure", fill ? "flex flex-col gap-1.5 flex-1 min-h-0" : "flex flex-col gap-1.5 shrink-0")
+  const caption = el("figcaption", "text-xs font-mono text-tx-2")
   if (showLink) {
-    const link = el("a", "wb-caption-link")
+    const link = el("a", "text-tx-2 hover:text-bl")
     link.href = hrefFor({ case: c.name }, view)
     link.textContent = c.name
     caption.append(link)
   } else {
     caption.textContent = c.name
   }
-  const frame = el("div", "wb-frame")
+  const frame = el("div", `data-platform:relative max-w-full flex flex-col overflow-hidden rounded-md ${
+    c.component.definition.name === "App" ? "wb-window" : ""
+  }`)
   frame.style.width = cssWidth
   frame.style.height = fill ? "100%" : "640px"
   frame.dataset["case"] = c.name
@@ -82,7 +80,7 @@ const mountCase = (c: AnyCase, frame: HTMLElement) =>
   (BrowserCase.mount(c as Parameters<typeof BrowserCase.mount>[0], frame) as Effect.Effect<unknown>).pipe(
     Effect.catchCause((cause) =>
       Effect.sync(() => {
-        const pre = el("pre", "wb-failure")
+        const pre = el("pre", "p-4 overflow-auto whitespace-pre-wrap font-mono text-xs text-re-tx")
         pre.textContent = `${c.name} failed to mount\n\n${Cause.pretty(cause)}`
         frame.replaceChildren(pre)
       })
@@ -112,7 +110,7 @@ const readTokens = (): ReadonlyArray<Token> => {
 const paletteHost = palette ? el("div") : null
 if (paletteHost !== null) {
   stage.append(paletteHost)
-  const heading = el("h2", "wb-section-heading")
+  const heading = el("h2", "text-xs font-semibold tracking-[0.06em] uppercase text-tx-2")
   heading.textContent = "Components"
   stage.append(heading)
 }
@@ -126,7 +124,7 @@ const cases: ReadonlyArray<AnyCase> = palette
   : selection.group.cases
 
 if (!palette && selection === null) {
-  const p = el("p", "wb-empty")
+  const p = el("p", "text-tx-2")
   p.textContent = "No cases yet. Add a *.cases.ts file next to a component."
   stage.append(p)
 }

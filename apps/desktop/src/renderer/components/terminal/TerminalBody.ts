@@ -6,6 +6,9 @@ import type { TerminalInfo } from "@ade/protocol"
 import { type CommandError, failureMessage } from "../../services/Commands"
 import { AttachTerminal, AttachTerminalResize, MAX_TERMINAL_HEIGHT, MIN_TERMINAL_HEIGHT } from "./lib/TerminalMounts"
 import { TerminalPanelMessage, type TerminalPanelModel } from "./lib/TerminalPanelModel"
+import { terminalIconButtonClass } from "./lib/styles"
+
+const centerStateClass = "flex-1 min-h-0 flex items-center justify-center gap-2.5 text-tx-2 text-xs"
 
 type H = Html.H<TerminalPanelMessage>
 
@@ -27,7 +30,7 @@ export const ResizeHandle = (h: H) =>
     .attr("role", "separator")
     .attr("aria-orientation", "horizontal")
     .attr("aria-label", "Resize terminal")
-    .class("term-resize-handle")
+    .class("h-1.25 shrink-0 cursor-ns-resize hover:bg-bl")
     .onMount(
       AttachTerminalResize({
         minHeight: MIN_TERMINAL_HEIGHT,
@@ -37,13 +40,13 @@ export const ResizeHandle = (h: H) =>
       ),
     )
 
-/** `div.term-alert`: the last action's error, dismissable. */
+/** `div`: the last action's error, dismissable. */
 export const TerminalAlert = (h: H, error: string) =>
-  h.div.attr("role", "alert").class("term-alert").children(
+  h.div.attr("role", "alert").class("shrink-0 py-1.5 px-3 bg-re-bg border-b border-re-ui text-re-tx text-xs flex items-center justify-between gap-2").children(
     h.span(error),
     Button(h, { onPress: TerminalPanelMessage.DismissedError() })
       .attr("aria-label", "Dismiss terminal error")
-      .class("term-icon-btn")
+      .class(terminalIconButtonClass)
       .children("×"),
   )
 
@@ -51,20 +54,20 @@ export const TerminalAlert = (h: H, error: string) =>
 export const TerminalBody = (h: H, state: TerminalDrawerState) => {
   const { terminalsResult, active, model } = state
   if (!state.connected && AsyncResult.isInitial(terminalsResult)) {
-    return h.div.class("term-center-state").children("Waiting for server connection…")
+    return h.div.class(centerStateClass).children("Waiting for server connection…")
   }
   return AsyncResult.match(terminalsResult, {
-    onInitial: () => h.div.class("term-center-state").children("Starting terminal…"),
-    onFailure: ({ cause }) => h.div.attr("role", "alert").class("term-center-state").children(failureMessage(cause)),
+    onInitial: () => h.div.class(centerStateClass).children("Starting terminal…"),
+    onFailure: ({ cause }) => h.div.attr("role", "alert").class(centerStateClass).children(failureMessage(cause)),
     onSuccess: () => {
       if (active === undefined) {
-        return h.div.class("term-center-state").children(
+        return h.div.class(centerStateClass).children(
           state.creating ? "Starting terminal…" : "No active terminal.",
         )
       }
       return h.div
         .key(`xterm:${active.terminalId}:${model.reconnectNonce}`)
-        .class("term-xterm-host")
+        .class("flex-1 min-h-0 overflow-hidden size-full")
         .onMount(
           AttachTerminal({
             terminalId: active.terminalId,

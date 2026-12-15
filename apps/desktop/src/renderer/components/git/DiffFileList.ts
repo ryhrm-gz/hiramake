@@ -6,7 +6,7 @@ import { Button, Input } from "effect/ui/kit"
 import { GitDiffScope, type GitFileChangeKind, GitFileStatus } from "@ade/protocol"
 import { withTip } from "../kit/Tip"
 import { buildDiffEntriesFromFiles, type DiffFileEntry, entryDisplayPath, filterEntries } from "./lib/diffEntries"
-import "./DiffFileList.css"
+import { inputClass } from "../kit/lib/styles"
 
 export const DiffFileListMessage = UiSchema.TaggedEnum({
   UpdatedFilter: { filter: Schema.String },
@@ -46,18 +46,18 @@ const kindClass = (kind: GitFileChangeKind) => {
   switch (kind) {
     case "modified":
     case "typechange":
-      return "diff-kind-modified"
+      return "bg-ye-bg-2 text-ye-tx"
     case "added":
-      return "diff-kind-added"
+      return "bg-gr-bg-2 text-gr-tx"
     case "deleted":
-      return "diff-kind-deleted"
+      return "bg-re-bg-2 text-re-tx"
     case "renamed":
     case "copied":
-      return "diff-kind-renamed"
+      return "bg-bl-bg-2 text-bl-tx"
     case "untracked":
-      return "diff-kind-untracked"
+      return "bg-ui text-tx-2"
     case "conflicted":
-      return "diff-kind-conflicted"
+      return "bg-re-bg-2 text-re-tx"
   }
 }
 
@@ -72,9 +72,9 @@ const splitDisplayPath = (filePath: string): { readonly name: string; readonly d
  * the diff body, and copy errors in GitDiffPanel do not re-render the list.
  *
  * ```
- * aside.diff-file-sidebar
- * ├─ div.diff-filter-box  filter input
- * └─ div.diff-file-list-scroll
+ * aside file-sidebar
+ * ├─ div filter-box  filter input
+ * └─ div file-list-scroll
  *    ├─ DiffFileGroup "Staged"
  *    └─ DiffFileGroup "Changes"
  * ```
@@ -101,8 +101,8 @@ export const DiffFileList = Html.component({
     const grouped = buildDiffEntriesFromFiles(h.props.files)
     const staged = filterEntries(grouped.staged, model.filter)
     const unstaged = filterEntries(grouped.unstaged, model.filter)
-    return h.aside.attr("aria-label", "Changed files").class("diff-file-sidebar").children(
-      h.div.class("diff-filter-box").children(
+    return h.aside.attr("aria-label", "Changed files").class("w-70 shrink-0 flex flex-col border-r border-ui bg-bg overflow-hidden").children(
+      h.div.class("p-2 border-b border-ui").children(
         Input(h, {
           props: { value: model.filter },
           onUpdate: ({ value }) => DiffFileListMessage.UpdatedFilter({ filter: value }),
@@ -113,11 +113,11 @@ export const DiffFileList = Html.component({
             placeholder: "Filter files…",
             spellcheck: "false",
           })
-          .class("input", "diff-filter-input"),
+          .class(inputClass("sm")),
       ),
-      h.div.class("diff-file-list-scroll").children(
+      h.div.class("flex-1 min-h-0 overflow-y-auto p-1.5 flex flex-col gap-2.5").children(
         staged.length === 0 && unstaged.length === 0
-          ? h.p.class("diff-empty-filter").children("No matching files")
+          ? h.p.class("m-2 text-xs text-tx-2").children("No matching files")
           : [
             staged.length > 0 &&
             DiffFileGroup(h, "staged-group", `Staged (${staged.length})`, staged, h.props.selectedFile, h.props.selectedScope),
@@ -137,17 +137,17 @@ const DiffFileGroup = (
   selectedFile: string | null,
   selectedScope: GitDiffScope | null,
 ) =>
-  h.div.key(key).class("diff-group-section").children(
-    h.div.class("diff-group-heading").children(heading),
+  h.div.key(key).class("flex flex-col gap-0.5").children(
+    h.div.class("my-0.5 mx-1.5 text-2xs font-bold uppercase tracking-wider text-tx-3").children(heading),
     entries.map((entry) => DiffFileItem(h, entry, selectedFile, selectedScope)),
   )
 
 /**
  * ```
- * button.diff-file-item
- * ├─ span.diff-kind-badge      M / A / D / R / ...
- * ├─ span.diff-file-label-col  name, directory
- * └─ span.diff-file-stats      +n -n, or "bin"
+ * button file-item
+ * ├─ span kind-badge      M / A / D / R / ...
+ * ├─ span file-label-col  name, directory
+ * └─ span file-stats      +n -n, or "bin"
  * ```
  */
 const DiffFileItem = (
@@ -165,21 +165,21 @@ const DiffFileItem = (
     side: "right",
     trigger: Button(h, { onPress: DiffFileListMessage.ClickedFile({ file: entry.file, scope: entry.scope }) })
       .attr("aria-current", isSelected ? "true" : undefined)
-      .class("diff-file-item", isSelected && "diff-file-item-active")
+      .class("w-full text-left flex items-center gap-2 py-1.5 px-2 rounded-md border text-tx text-xs cursor-pointer hover:bg-bg-2 focus-visible:outline-2 focus-visible:outline-bl", isSelected ? "bg-bg-2 border-bl" : "border-transparent")
       .children(
-        h.span.class("diff-kind-badge", kindClass(entry.kind)).children(changeKindCode(entry.kind)),
-        h.span.class("diff-file-label-col").children(
-          h.span.class("diff-file-name").children(parts.name),
-          dirLabel !== null && dirLabel !== "" && h.span.class("diff-file-dir").children(dirLabel),
+        h.span.class("shrink-0 inline-flex items-center justify-center rounded-sm font-mono text-2xs font-bold size-4.5", kindClass(entry.kind)).children(changeKindCode(entry.kind)),
+        h.span.class("flex-1 min-w-0 flex flex-col").children(
+          h.span.class("font-medium truncate").children(parts.name),
+          dirLabel !== null && dirLabel !== "" && h.span.class("text-3xs text-tx-2 truncate").children(dirLabel),
         ),
-        h.span.class("diff-file-stats").children(
+        h.span.class("shrink-0 flex items-center gap-1 font-mono text-2xs").children(
           entry.binary
             ? h.span("bin")
             : [
               entry.additions !== null && entry.additions > 0 &&
-                h.span.class("diff-stat-add").children(`+${entry.additions}`),
+                h.span.class("text-gr-tx").children(`+${entry.additions}`),
               entry.deletions !== null && entry.deletions > 0 &&
-                h.span.class("diff-stat-del").children(`-${entry.deletions}`),
+                h.span.class("text-re-tx").children(`-${entry.deletions}`),
             ],
         ),
       ),

@@ -6,7 +6,6 @@ import { Button, Toaster, TooltipProvider } from "effect/ui/kit"
 import { normalizeCwd } from "@ade/protocol"
 import { AdeClient } from "../../services/AdeClient"
 import { AdeEvents } from "../../services/AdeEvents"
-import "./App.css"
 import {
   AddProject,
   ConfirmRemoveWorktree,
@@ -57,6 +56,7 @@ import {
   type WorktreeTabs,
 } from "./lib/tabs"
 import { buildWorktreeViewProps, WorktreeViewNoDeps } from "./WorktreeView"
+import { buttonClass } from "../kit/lib/styles"
 
 const AppDef = Html.component({
   name: "App",
@@ -175,7 +175,7 @@ const AppDef = Html.component({
 
 /**
  * ```
- * aside.app-sidebar  Sidebar
+ * aside sidebar  Sidebar
  * ```
  */
 const sidebar = AppDef.fragment((h, model: AppModel) => {
@@ -205,8 +205,8 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
 
 /**
  * ```
- * main.app-main-pane
- * ├─ div.app-titlebar (unless a worktree's tab bar is the title bar)
+ * main main-pane
+ * ├─ div titlebar (unless a worktree's tab bar is the title bar)
  * └─ worktreePane | settingsPane | EmptyState (connecting, offline, loading) | noProjects
  * ```
  */
@@ -215,8 +215,8 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
   const main: ResolvedMain = AsyncResult.isSuccess(workspaceResult)
     ? resolveMain(model, workspaceResult.value)
     : { _tag: "Empty" }
-  return h.main.class("app-main-pane").children(
-    main._tag !== "Worktree" && h.div.key("titlebar").class("app-titlebar"),
+  return h.main.class("flex-1 min-w-0 flex flex-col overflow-hidden").children(
+    main._tag !== "Worktree" && h.div.key("titlebar").class("titlebar"),
     AsyncResult.match(workspaceResult, {
       onInitial: () =>
         EmptyState(h, {
@@ -336,7 +336,7 @@ const noProjects = AppDef.fragment((h) => {
       props: { disabled: !isConnected(h.queries.workspace) || adding },
       onPress: AppMessage.ClickedAddProject(),
     })
-      .class("btn", "btn-primary", "app-empty-state-action")
+      .class(buttonClass("primary"), "mt-4")
       .children(adding ? "Adding…" : "Select folder…"),
   )
 })
@@ -717,7 +717,7 @@ export const AppNoDeps = AppDef.make({
       h,
       TooltipProvider(h, {
         props: {},
-        view: () => h.div.class("app-shell").children(sidebar(h, model), mainPane(h, model)),
+        view: () => h.div.class("flex h-full overflow-hidden bg-bg").children(sidebar(h, model), mainPane(h, model)),
       }),
     ),
 }).pipe(

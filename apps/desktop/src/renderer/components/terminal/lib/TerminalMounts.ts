@@ -4,6 +4,7 @@ import { Context, Effect, Option, Queue, Schema, Stream } from "effect"
 import { Mount } from "effect/ui"
 import { TerminalClientMessage, TerminalServerMessage } from "@ade/protocol"
 import { DesktopBridge } from "../../../services/DesktopBridge"
+import { terminalTheme } from "./terminalTheme"
 
 export const MIN_TERMINAL_HEIGHT = 140
 export const MAX_TERMINAL_HEIGHT = 720
@@ -163,13 +164,7 @@ export const AttachTerminal = Mount.makeStream(
           fontSize: 13,
           lineHeight: 1.35,
           scrollback: 5000,
-          theme: {
-            background: "#0f1115",
-            foreground: "#eceff4",
-            cursor: "#eceff4",
-            cursorAccent: "#0f1115",
-            selectionBackground: "rgba(91, 140, 255, 0.35)",
-          },
+          theme: terminalTheme(node),
         })
 
         const fitAddon = new FitAddon()

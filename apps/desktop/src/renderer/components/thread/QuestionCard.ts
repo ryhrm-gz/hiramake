@@ -6,16 +6,22 @@ import { checkbox } from "../kit/Check"
 import { type ApprovalCardState, DenyReasonInput } from "./ApprovalCard"
 import { ApprovalCardMessage } from "./lib/ApprovalCardModel"
 import { buildQuestionAnswers, emptyQuestionDraft, OTHER_OPTION, type QuestionAnswerDraft } from "./lib/questionDrafts"
-import "./QuestionCard.css"
+import { buttonClass, codeBlockClass, inputClass } from "../kit/lib/styles"
+
+const questionPillClass = "font-mono text-2xs font-medium py-px px-1.5 rounded-sm bg-ui border border-ui-2 text-tx-2"
+const questionOptionLabelClass = "flex items-center gap-2 cursor-pointer text-sm font-medium text-tx"
+
+/** A round button with a dot while picked, for the kit's `RadioGroup`. */
+const radioClass = "shrink-0 inline-grid place-items-center border border-ui rounded-full bg-bg cursor-pointer size-3.75 data-checked:border-bl focus-visible:outline-2 focus-visible:outline-bl focus-visible:outline-offset-1 data-disabled:cursor-not-allowed data-disabled:opacity-45"
 
 type H = Html.H<ApprovalCardMessage>
 
 /**
  * ```
- * div.thread-approval-card.thread-question-approval-card
- * ├─ header.thread-approval-header  "Question(s)", reason
+ * div question-card
+ * ├─ header approval-header  "Question(s)", reason
  * ├─ QuestionFieldset (one per question)
- * └─ div.thread-approval-actions
+ * └─ div approval-actions
  *    ├─ DenyReasonInput
  *    ├─ button "Submit answer(s)"
  *    └─ button "Decline"
@@ -27,14 +33,14 @@ export const QuestionCard = (h: H, state: ApprovalCardState, questions: Readonly
   const { answers, allAnswered } = buildQuestionAnswers(questions, drafts)
   return h.div
     .attr("data-testid", "approval-question-card")
-    .class("thread-approval-card", "thread-question-approval-card")
+    .class("border border-bl bg-bg-2 rounded-lg p-3 flex flex-col gap-2")
     .children(
-      h.header.class("thread-approval-header").children(
-        h.span.class("thread-question-approval-title").children(
+      h.header.class("flex flex-wrap items-baseline justify-between gap-2").children(
+        h.span.class("font-semibold text-bl-tx").children(
           questions.length === 1 ? "Question" : `Questions (${questions.length})`,
         ),
         approval.reason !== null &&
-          h.span.class("thread-approval-reason").children(approval.reason),
+          h.span.class("text-xs text-tx-2").children(approval.reason),
       ),
       questions.map((question, index) =>
         QuestionFieldset(h, {
@@ -45,19 +51,19 @@ export const QuestionCard = (h: H, state: ApprovalCardState, questions: Readonly
           groupName: `q-${approval.requestId}-${index}`,
         })
       ),
-      h.div.class("thread-approval-actions").children(
+      h.div.class("flex flex-wrap items-center gap-2").children(
         DenyReasonInput(h, state, "Or decline with a note…"),
         Button(h, {
           props: { disabled: disabled || !allAnswered },
           onPress: ApprovalCardMessage.SubmittedQuestionAnswers({ answers }),
         })
-          .class("btn", "btn-primary")
+          .class(buttonClass("primary"))
           .children(resolving ? "Sending…" : questions.length === 1 ? "Submit answer" : "Submit answers"),
         Button(h, {
           props: { disabled },
           onPress: ApprovalCardMessage.ClickedApproval({ decision: "deny" }),
         })
-          .class("btn", "btn-deny")
+          .class(buttonClass("danger"))
           .children(resolving ? "Sending…" : "Decline"),
       ),
     )
@@ -90,27 +96,27 @@ const toggledOther = (q: QuestionState, checked: boolean) =>
 
 /**
  * ```
- * fieldset.thread-question-fieldset
- * ├─ legend.thread-question-legend  header pill, question, "multi-select"
- * └─ div.thread-question-options    QuestionOptions (checkboxes or a RadioGroup)
+ * fieldset question-fieldset
+ * ├─ legend question-legend  header pill, question, "multi-select"
+ * └─ div question-options    QuestionOptions (checkboxes or a RadioGroup)
  * ```
  */
 const QuestionFieldset = (h: H, q: QuestionState) =>
   h.fieldset
     .key(q.groupName)
-    .class("thread-question-fieldset")
+    .class("border border-ui rounded-md py-2 px-2.5 flex flex-col gap-1.5 bg-bg")
     .children(
-      h.legend.class("thread-question-legend").children(
-        q.question.header !== null && h.span.class("thread-question-pill").children(q.question.header),
+      h.legend.class("px-1.5 flex flex-wrap items-center gap-1.5 text-sm font-semibold text-tx").children(
+        q.question.header !== null && h.span.class(questionPillClass).children(q.question.header),
         h.span(q.question.question),
-        q.question.multiSelect && h.span.class("thread-question-pill").children("multi-select"),
+        q.question.multiSelect && h.span.class(questionPillClass).children("multi-select"),
       ),
       q.question.multiSelect ? CheckboxOptions(h, q) : RadioOptions(h, q),
     )
 
 /** A multi-select question: a checkbox per option and one for "Other". */
 const CheckboxOptions = (h: H, q: QuestionState) =>
-  h.div.class("thread-question-options").children(
+  h.div.class("flex flex-col gap-1.5").children(
     QuestionOptions(h, q, (value, checked, key) =>
       checkbox(h, {
         key,
@@ -133,11 +139,11 @@ const RadioOptions = (h: H, q: QuestionState) =>
       Picked: ({ value }) => value === OTHER_OPTION ? toggledOther(q, true) : selectedOption(q, value, true),
     },
     view: (radios) =>
-      radios.root(h.div.attr("aria-label", q.question.question).class("thread-question-options"))
+      radios.root(h.div.attr("aria-label", q.question.question).class("flex flex-col gap-1.5"))
         .children(
           QuestionOptions(h, q, (value) =>
-            radios.radio({ element: h.button.class("radio"), value }).children(
-              radios.indicator({ element: h.span.class("radio-indicator"), value }),
+            radios.radio({ element: h.button.class(radioClass), value }).children(
+              radios.indicator({ element: h.span.class("rounded-full bg-bl size-1.75"), value }),
             )),
         ),
   })
@@ -151,19 +157,19 @@ const QuestionOptions = (h: H, q: QuestionState, control: OptionControl) => [
     const isSelected = q.draft.selected.includes(opt.label) && (q.question.multiSelect || !q.draft.useOther)
     return h.div
       .key(`opt-${q.index}-${optIdx}`)
-      .class("thread-question-option-card", isSelected && "thread-question-option-card-selected")
+      .class("flex flex-col gap-1 py-1.5 px-2 rounded-md border", isSelected ? "border-bl bg-bl-bg-2" : "border-ui bg-bg-2")
       .children(
-        h.label.class("thread-question-option-label").children(
+        h.label.class(questionOptionLabelClass).children(
           control(opt.label, isSelected, `${q.groupName}:${optIdx}`),
           h.span(opt.label),
         ),
         (opt.description !== null || opt.preview !== null) &&
-          h.div.class("thread-question-option-details").children(
+          h.div.class("pl-5.5 flex flex-col gap-1").children(
             opt.description !== null &&
-              h.div.class("thread-question-option-desc").children(opt.description),
+              h.div.class("text-xs text-tx-2 wrap-anywhere").children(opt.description),
             opt.preview !== null &&
               h.pre
-                .class("code-block", "thread-question-option-preview")
+                .class(codeBlockClass("preview"))
                 .children(h.code(opt.preview)),
           ),
       )
@@ -171,13 +177,13 @@ const QuestionOptions = (h: H, q: QuestionState, control: OptionControl) => [
   OtherAnswerRow(h, q, control),
 ]
 
-/** `div.thread-question-other-row`: the "Other" control and its free-text answer. */
+/** `div`: the "Other" control and its free-text answer. */
 const OtherAnswerRow = (h: H, q: QuestionState, control: OptionControl) =>
   h.div
     .key(`other-${q.index}`)
-    .class("thread-question-other-row", q.draft.useOther && "thread-question-option-card-selected")
+    .class("flex flex-wrap items-center gap-2 py-1.5 px-2 rounded-md border", q.draft.useOther ? "border-bl bg-bl-bg-2" : "border-ui bg-bg-2")
     .children(
-      h.label.class("thread-question-option-label").children(
+      h.label.class(questionOptionLabelClass).children(
         control(OTHER_OPTION, q.draft.useOther, `${q.groupName}:other`),
         h.span("Other"),
       ),
@@ -195,5 +201,5 @@ const OtherAnswerRow = (h: H, q: QuestionState, control: OptionControl) =>
           "aria-label": `Other answer for ${q.question.question}`,
           placeholder: "Type a custom answer…",
         })
-        .class("input", "thread-question-other-input"),
+        .class(inputClass(), "flex-1 min-w-45"),
     )

@@ -3,6 +3,9 @@ import { Button, Input } from "effect/ui/kit"
 import type { Settings } from "@ade/protocol"
 import { checkbox } from "../kit/Check"
 import { SettingsPanelMessage } from "./lib/SettingsPanelModel"
+import { buttonClass, inputClass } from "../kit/lib/styles"
+
+const checkboxRowClass = "flex items-start gap-2 text-sm cursor-pointer"
 
 type H = Html.H<SettingsPanelMessage>
 
@@ -20,10 +23,10 @@ export interface SettingsSectionState {
 /**
  * ```
  * h3 "Worktree folder"
- * p.settings-hint
- * form.settings-form
+ * p hint
+ * form
  * ├─ input  the folder
- * └─ div.settings-actions  Save, Use default
+ * └─ div actions  Save, Use default
  * ```
  */
 export const WorktreeFolderSection = (h: H, state: SettingsSectionState, draft: string) => {
@@ -31,15 +34,15 @@ export const WorktreeFolderSection = (h: H, state: SettingsSectionState, draft: 
   const worktreeRoot = state.settings.worktreeRoot
   const unchanged = draft.trim() === (worktreeRoot ?? "")
   return [
-    h.h3.class("settings-section-title").children("Worktree folder"),
-    h.p.class("settings-hint").children(
+    h.h3.class("text-sm font-semibold").children("Worktree folder"),
+    h.p.class("text-xs text-tx-2").children(
       "New worktrees are created as ",
-      h.span.class("settings-code").children("<folder>/<project>/<branch>"),
+      h.span.class("font-mono text-xs").children("<folder>/<project>/<branch>"),
       ". Projects with the same folder name get their own folder. Leave empty to use the default (",
-      h.span.class("settings-code").children(defaultWorktreeRootLabel),
+      h.span.class("font-mono text-xs").children(defaultWorktreeRootLabel),
       "). Existing worktrees stay where they are.",
     ),
-    h.form.class("settings-form").on("submit", SettingsPanelMessage.SubmittedSettings()).children(
+    h.form.class("flex flex-col gap-2").on("submit", SettingsPanelMessage.SubmittedSettings()).children(
       Input(h, {
         props: { value: draft, disabled: saving },
         onUpdate: ({ value }) => SettingsPanelMessage.UpdatedDraft({ value }),
@@ -50,16 +53,16 @@ export const WorktreeFolderSection = (h: H, state: SettingsSectionState, draft: 
           placeholder: defaultWorktreeRootLabel,
           spellcheck: "false",
         })
-        .class("input"),
-      h.div.class("settings-actions").children(
+        .class(inputClass()),
+      h.div.class("flex gap-2").children(
         Button(h, { props: { type: "submit", disabled: !connected || saving || unchanged } })
-          .class("btn", "btn-primary")
+          .class(buttonClass("primary"))
           .children(saving ? "Saving…" : "Save"),
         Button(h, {
           props: { disabled: !connected || saving || worktreeRoot === null },
           onPress: SettingsPanelMessage.ClickedUseDefault(),
         })
-          .class("btn", "btn-secondary")
+          .class(buttonClass("secondary"))
           .children("Use default"),
       ),
     ),
@@ -70,8 +73,8 @@ export const WorktreeFolderSection = (h: H, state: SettingsSectionState, draft: 
 export const DeletingWorktreesSection = (h: H, state: SettingsSectionState) => {
   const disabled = !state.connected || state.saving
   return [
-    h.h3.class("settings-section-title").children("Deleting worktrees"),
-    h.label.class("settings-checkbox-row").children(
+    h.h3.class("text-sm font-semibold").children("Deleting worktrees"),
+    h.label.class(checkboxRowClass).children(
       checkbox(h, {
         key: "delete-threads",
         checked: state.settings.deleteThreadsWithWorktree,
@@ -80,10 +83,10 @@ export const DeletingWorktreesSection = (h: H, state: SettingsSectionState) => {
       }),
       h.span("Also delete the worktree's threads"),
     ),
-    h.p.class("settings-hint").children(
+    h.p.class("text-xs text-tx-2").children(
       "When off, a deleted worktree's threads stay in the project folder's history as read-only.",
     ),
-    h.label.class("settings-checkbox-row").children(
+    h.label.class(checkboxRowClass).children(
       checkbox(h, {
         key: "delete-branch",
         checked: state.settings.deleteBranchWithWorktree,
@@ -92,7 +95,7 @@ export const DeletingWorktreesSection = (h: H, state: SettingsSectionState) => {
       }),
       h.span("Also delete the worktree's local branch"),
     ),
-    h.p.class("settings-hint").children(
+    h.p.class("text-xs text-tx-2").children(
       "The branch is force-deleted, including commits not merged or pushed elsewhere.",
     ),
   ]

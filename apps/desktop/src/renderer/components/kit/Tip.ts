@@ -2,7 +2,6 @@ import { Schema } from "effect"
 import { UiSchema, type View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Positioning, Tooltip } from "effect/ui/kit"
-import "./Tip.css"
 
 const TipMessage = UiSchema.TaggedEnum({
   RequestedOpenTip: {},
@@ -45,8 +44,8 @@ export const Tip = Html.component({
       parts: (tooltip) => ({
         open: model.open,
         trigger: tooltip.trigger,
-        positioner: p.part(tooltip.positioner, (b) => b.class("tip-positioner")),
-        popup: p.part(tooltip.popup, (b) => b.class("tip-popup")),
+        positioner: p.part(tooltip.positioner, (b) => b.class("z-50")),
+        popup: p.part(tooltip.popup, (b) => b.class("max-w-80 py-1 px-2 border border-ui rounded-[5px] bg-bg-2 text-tx text-xs leading-[1.4] wrap-anywhere pointer-events-none transition-opacity duration-120 data-instant:transition-none starting:data-open:opacity-0")),
       }),
     }),
 })
@@ -73,7 +72,7 @@ export const withTip = <M, B extends View.PartTarget<"button">>(
       ...(options.describesTrigger !== undefined ? { describesTrigger: options.describesTrigger } : {}),
     },
     view: (tip) =>
-      h.span.class("tip-anchor").children(
+      h.span.class("contents").children(
         tip.trigger(options.trigger),
         // The label is drawn only while the tip shows, so a closed tip adds no text to the page.
         tip.positioner(h.div).children(tip.open && tip.popup(h.div).children(options.label)),

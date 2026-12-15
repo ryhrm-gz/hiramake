@@ -8,18 +8,18 @@ import { type DiffHunk, type DiffLine, type DiffLineKind, type ParsedDiff, parse
 import { type CommandError, failureMessage } from "../../services/Commands"
 import { type DiffFileEntry, entryDisplayPath } from "./lib/diffEntries"
 import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel"
-import "./DiffView.css"
+import { badgeClass, buttonClass } from "../kit/lib/styles"
 
 type H = HtmlNS.H<GitDiffPanelMessage>
 
 const rowToneClass = (kind: DiffLineKind) => {
   switch (kind) {
     case "add":
-      return "diff-row-add"
+      return "bg-gr-bg text-gr-tx"
     case "delete":
-      return "diff-row-delete"
+      return "bg-re-bg text-re-tx"
     case "meta":
-      return "diff-row-meta"
+      return "text-tx-2 italic"
     case "context":
       return false
   }
@@ -28,9 +28,9 @@ const rowToneClass = (kind: DiffLineKind) => {
 const gutterToneClass = (kind: DiffLineKind) => {
   switch (kind) {
     case "add":
-      return "diff-gutter-add"
+      return "bg-gr-bg-2"
     case "delete":
-      return "diff-gutter-delete"
+      return "bg-re-bg-2"
     default:
       return false
   }
@@ -49,21 +49,21 @@ const lineSign = (kind: DiffLineKind): string => {
   }
 }
 
-/** `div.diff-center-state` with a heading and text, centered in the pane. */
+/** `div` with a heading and text, centered in the pane. */
 export const CenterState = <M>(
   h: HtmlNS.H<M>,
   options: { readonly heading?: string; readonly text: string; readonly alert?: boolean },
 ) =>
-  h.div.attr("role", options.alert === true ? "alert" : undefined).class("diff-center-state").children(
-    options.heading !== undefined && h.h3.class("diff-center-heading").children(options.heading),
-    h.p.class("diff-center-text").children(options.text),
+  h.div.attr("role", options.alert === true ? "alert" : undefined).class("flex-1 min-h-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-tx-2").children(
+    options.heading !== undefined && h.h3.class("text-md font-semibold text-tx").children(options.heading),
+    h.p.class("text-sm max-w-115").children(options.text),
   )
 
 /**
  * ```
- * div.diff-pane
+ * div pane
  * ├─ DiffPaneHeader
- * ├─ div.diff-banner-error (copy failed)
+ * ├─ div banner-error (copy failed)
  * └─ DiffBody
  * ```
  */
@@ -74,10 +74,10 @@ export const DiffPane = (h: H, options: {
 }) => {
   const { active } = options
   if (active === undefined) return CenterState(h, { text: "Select a file to inspect its diff." })
-  return h.div.class("diff-pane").children(
+  return h.div.class("flex-1 min-w-0 min-h-0 flex flex-col bg-bg overflow-hidden").children(
     DiffPaneHeader(h, active),
     options.copyError !== null &&
-      h.div.attr("role", "alert").class("diff-banner-error").children(options.copyError),
+      h.div.attr("role", "alert").class("shrink-0 py-1.75 px-3.5 bg-re-bg border-b border-re-ui text-re-tx text-xs").children(options.copyError),
     DiffBody(h, options.diff),
   )
 }
@@ -85,19 +85,19 @@ export const DiffPane = (h: H, options: {
 /** The file's path, scope and line stats, and Copy path. */
 const DiffPaneHeader = (h: H, entry: DiffFileEntry) => {
   const displayPath = entryDisplayPath(entry)
-  return h.div.class("diff-pane-header").children(
-    h.div.class("diff-file-meta").children(
-      h.span.attr("title", displayPath).class("diff-file-path").children(displayPath),
-      h.span.class("badge").children(entry.scope),
+  return h.div.class("shrink-0 flex items-center justify-between gap-3 py-2 px-3.5 border-b border-ui bg-bg-2").children(
+    h.div.class("min-w-0 flex items-center gap-2").children(
+      h.span.attr("title", displayPath).class("font-mono text-xs font-semibold truncate").children(displayPath),
+      h.span.class(badgeClass()).children(entry.scope),
     ),
-    h.div.class("diff-header-actions").children(
+    h.div.class("shrink-0 flex items-center gap-2").children(
       !entry.binary && entry.additions !== null && entry.additions > 0 &&
-        h.span.class("diff-stat-add", "diff-file-stats").children(`+${entry.additions}`),
+        h.span.class("text-gr-tx", "shrink-0 flex items-center gap-1 font-mono text-2xs").children(`+${entry.additions}`),
       !entry.binary && entry.deletions !== null && entry.deletions > 0 &&
-        h.span.class("diff-stat-del", "diff-file-stats").children(`-${entry.deletions}`),
+        h.span.class("text-re-tx", "shrink-0 flex items-center gap-1 font-mono text-2xs").children(`-${entry.deletions}`),
       Button(h, { onPress: GitDiffPanelMessage.ClickedCopyFilePath({ file: entry.file }) })
         .attr("aria-label", "Copy file path")
-        .class("btn", "btn-secondary", "diff-copy-btn")
+        .class(buttonClass("secondary", "xs"))
         .children("Copy path"),
     ),
   )
@@ -125,7 +125,7 @@ export const DiffBodyView = Html.component({
     }
     return parsed.hunks.length === 0
       ? NoLineChanges(h, parsed)
-      : h.div.class("diff-body-scroll").children(DiffTable(h, parsed))
+      : h.div.class("flex-1 min-h-0 overflow-auto").children(DiffTable(h, parsed))
   },
 })
 
@@ -136,7 +136,7 @@ const DiffBody = (h: H, diff: AsyncResult.AsyncResult<GitFileDiff, CommandError>
     onFailure: ({ cause }) => CenterState(h, { heading: "Could not load diff", text: failureMessage(cause), alert: true }),
     onSuccess: ({ value }) => [
       value.truncated &&
-        h.div.class("diff-banner-warning").children(
+        h.div.class("shrink-0 py-1.75 px-3.5 bg-ye-bg border-b border-ye-ui text-ye-tx text-xs").children(
           "Diff truncated to 256 KB. Open the file in an editor to inspect the full change.",
         ),
       DiffBodyView(h, {
@@ -148,25 +148,25 @@ const DiffBody = (h: H, diff: AsyncResult.AsyncResult<GitFileDiff, CommandError>
 
 /** A diff with headers (such as a mode change) but no hunks. */
 const NoLineChanges = <M>(h: HtmlNS.H<M>, parsed: ParsedDiff) =>
-  h.div.class("diff-body-scroll").children(
+  h.div.class("flex-1 min-h-0 overflow-auto").children(
     parsed.headers.length > 0 &&
-      h.pre.class("diff-meta-headers-list").children(parsed.headers.join("\n")),
+      h.pre.class("py-3 px-3.5 font-mono text-xs text-tx-2 whitespace-pre-wrap").children(parsed.headers.join("\n")),
     CenterState(h, { text: parsed.headers.length > 0 ? "No text line changes." : "No diff available." }),
   )
 
 /**
  * ```
- * div.diff-table
+ * div table
  * └─ div (one per hunk)
- *    ├─ div.diff-hunk-header
+ *    ├─ div hunk-header
  *    └─ DiffRow (one per line)
  * ```
  */
 const DiffTable = <M>(h: HtmlNS.H<M>, parsed: ParsedDiff) =>
-  h.div.attr("data-testid", "diff-lines").class("diff-table").children(
+  h.div.attr("data-testid", "diff-lines").class("min-w-full w-max font-mono text-xs leading-normal").children(
     parsed.hunks.map((hunk, hunkIndex) =>
       h.div.key(`hunk-${hunkIndex}`).children(
-        h.div.class("diff-hunk-header").children(hunk.header),
+        h.div.class("py-1 px-3 bg-bl-bg text-bl-tx border-y border-ui whitespace-pre").children(hunk.header),
         hunk.lines.map((line, lineIndex) => DiffRow(h, hunk, line, `line-${hunkIndex}-${lineIndex}`)),
       )
     ),
@@ -176,14 +176,14 @@ const DiffTable = <M>(h: HtmlNS.H<M>, parsed: ParsedDiff) =>
 const DiffRow = <M>(h: HtmlNS.H<M>, hunk: DiffHunk, line: DiffLine, key: string) =>
   h.div
     .key(key)
-    .class("diff-row", rowToneClass(line.kind))
+    .class("flex items-stretch", rowToneClass(line.kind))
     .children(
       h.span
-        .class("diff-gutter", gutterToneClass(line.kind))
+        .class("shrink-0 w-12 px-2 text-right text-tx-3 select-none border-r border-ui", gutterToneClass(line.kind))
         .children(line.oldLine !== null ? String(line.oldLine) : ""),
       h.span
-        .class("diff-gutter", gutterToneClass(line.kind))
+        .class("shrink-0 w-12 px-2 text-right text-tx-3 select-none border-r border-ui", gutterToneClass(line.kind))
         .children(line.newLine !== null ? String(line.newLine) : ""),
-      h.span.class("diff-sign").children(hunk.combined ? "" : lineSign(line.kind)),
-      h.pre.class("diff-code").children(line.text),
+      h.span.class("shrink-0 w-5 text-center select-none").children(hunk.combined ? "" : lineSign(line.kind)),
+      h.pre.class("pr-4 whitespace-pre").children(line.text),
     )

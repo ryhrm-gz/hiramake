@@ -10,6 +10,7 @@ import {
   groupTokens,
   isGround,
   isInk,
+  PAIRS,
   parseColor,
   parseColorTokens,
   type Token,
@@ -65,51 +66,61 @@ describe("contrast", () => {
 
 test("groups tokens by role and keeps unknown names", () => {
   const groups = groupTokens([
-    token("--color-bg-app", "#000"),
-    token("--color-text-primary", "#fff"),
-    token("--color-bg-surface", "#111"),
+    token("--color-red-50", "#ffe1d5"),
+    token("--color-bg", "#000"),
+    token("--color-tx", "#fff"),
+    token("--color-re-bg", "#200"),
+    token("--color-re", "#f00"),
+    token("--color-bg-2", "#111"),
     token("--color-brand-pink", "#f0f"),
   ])
   expect(groups.map((g) => [g.title, g.tokens.map((t) => t.name)])).toEqual([
-    ["Surfaces", ["--color-bg-app", "--color-bg-surface"]],
-    ["Text", ["--color-text-primary"]],
+    ["Background", ["--color-bg", "--color-bg-2"]],
+    ["Text", ["--color-tx"]],
+    ["Accents", ["--color-re"]],
+    ["Tints", ["--color-re-bg"]],
+    ["Red", ["--color-red-50"]],
     ["Other", ["--color-brand-pink"]],
   ])
 })
 
-test("picks opaque backgrounds and text colors for the contrast table", () => {
-  expect(isGround(token("--color-bg-app", "#000"))).toBe(true)
-  expect(isGround(token("--color-bg-tint", "rgba(0, 0, 0, 0.5)"))).toBe(false)
-  expect(
-    [
-      "--color-text-muted",
-      "--color-danger-text",
-      "--color-link",
-      "--color-accent",
-      "--color-danger-bg",
-    ].filter((n) => isInk(token(n, "#fff"))),
-  ).toEqual([
-    "--color-text-muted",
-    "--color-danger-text",
-    "--color-link",
-    "--color-accent",
-  ])
+test("picks fills and text colors for the contrast table", () => {
+  const names = ["--color-bg", "--color-ui", "--color-ui-2", "--color-re-bg", "--color-tx-2", "--color-bl", "--color-re-tx", "--color-blue-400"]
+  expect(names.filter((n) => isGround(token(n, "#000")))).toEqual(["--color-bg", "--color-ui"])
+  expect(names.filter((n) => isInk(token(n, "#fff")))).toEqual(["--color-tx-2", "--color-bl"])
 })
 
-test("reads every color token from tokens.css", async () => {
-  const css = await Bun.file(new URL("../src/renderer/styles/tokens.css", import.meta.url)).text()
-  const tokens = parseColorTokens(css)
-  expect(tokens.map((t) => t.name)).toEqual(expect.arrayContaining([
-    "--color-bg-app",
-    "--color-text-primary",
-    "--color-accent",
-    "--color-diff-add-bg",
-  ]))
-  for (const t of tokens) {
-    expect(t.ref).toBe(`var(${t.property})`)
-    expect(t.value.length).toBeGreaterThan(0)
-    expect(parseColor(t.value)).not.toBeNull()
+describe("theme.css", async () => {
+  const css = await Bun.file(new URL("../src/renderer/styles/theme.css", import.meta.url)).text()
+  const tokens = new Map(parseColorTokens(css).map((t) => [t.name, t.value]))
+  const semantic = /^light-dark\(var\((--color-[\w-]+)\), var\((--color-[\w-]+)\)\)$/
+
+  /** A token's color in a scheme, through the palette color it points at. */
+  const resolve = (name: string, scheme: "light" | "dark") => {
+    const value = tokens.get(name) ?? ""
+    const match = semantic.exec(value)
+    const color = parseColor(match === null ? value : tokens.get(match[scheme === "light" ? 1 : 2]!) ?? "")
+    if (color === null) throw new Error(`${name} has no ${scheme} color`)
+    return color
   }
+
+  test("every token is a palette color, or a light and a dark one", () => {
+    expect([...tokens.keys()]).toEqual(expect.arrayContaining(["--color-base-950", "--color-bg", "--color-tx", "--color-bl"]))
+    for (const name of tokens.keys()) {
+      expect(() => [resolve(name, "light"), resolve(name, "dark")]).not.toThrow()
+    }
+  })
+
+  test("text on a tint passes WCAG AA in both schemes", () => {
+    const tints = PAIRS.filter((pair) => pair.fg.endsWith("-tx"))
+    expect(tints.length).toBeGreaterThan(0)
+    for (const { label, fg, bg } of tints) {
+      for (const scheme of ["light", "dark"] as const) {
+        const ratio = contrast(resolve(fg, scheme), resolve(bg, scheme))
+        expect(ratio, `${label}, ${scheme}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
 })
 
 test("links to the palette page", () => {
@@ -122,12 +133,12 @@ test("links to the palette page", () => {
 
 test("the palette page mounts with every token", async () => {
   const tokens = [
-    token("--color-bg-app", "rgb(16, 15, 15)"),
-    token("--color-bg-surface", "rgb(28, 27, 26)"),
-    token("--color-text-primary", "rgb(206, 205, 195)"),
-    token("--color-running-bg", "rgba(76, 130, 251, 0.16)"),
-    token("--color-running-text", "#8cb4ff"),
-    { ...token("--color-accent", "oklch(0.7 0.1 200)"), rgba: null },
+    token("--color-bg", "rgb(16, 15, 15)"),
+    token("--color-bg-2", "rgb(28, 27, 26)"),
+    token("--color-tx", "rgb(206, 205, 195)"),
+    token("--color-bl-bg-2", "rgba(76, 130, 251, 0.16)"),
+    token("--color-bl-tx", "#8cb4ff"),
+    { ...token("--color-bl", "oklch(0.7 0.1 200)"), rgba: null },
   ]
   const cases = Case.make(PalettePage, { tokens: { props: { tokens } } })
   const mount = HtmlPlay.fromCase(cases.tokens) as Effect.Effect<unknown, unknown, Scope.Scope | TestHost.TestHost>
@@ -142,9 +153,9 @@ test("collectColorProperties reads :root rules that also carry cssRules (CSS nes
     cssRules: ruleList(children),
   })
   const layer = { cssRules: ruleList([
-    styleRule(":root", ["--color-bg-app", "--font-sans", "--color-text-primary"]),
+    styleRule(":root", ["--color-bg", "--font-sans", "--color-tx"]),
     styleRule(".btn", ["--color-ignored"]),
   ]) }
   const sheet = { cssRules: ruleList([layer]) } as unknown as CSSStyleSheet
-  expect(collectColorProperties([sheet])).toEqual(["--color-bg-app", "--color-text-primary"])
+  expect(collectColorProperties([sheet])).toEqual(["--color-bg", "--color-tx"])
 })

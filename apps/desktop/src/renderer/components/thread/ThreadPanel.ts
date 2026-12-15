@@ -5,7 +5,6 @@ import { Button } from "effect/ui/kit"
 import { AgentSettings, ProviderCatalogEntry } from "@ade/protocol"
 import { AdeClient } from "../../services/AdeClient"
 import { InterruptThread, RespondToApproval, SendTurn, SetEffort, SetModel } from "../../services/Commands"
-import "./ThreadPanel.css"
 import {
   basenameOf,
   effortLabel,
@@ -17,10 +16,9 @@ import { ApprovalCardNoDeps } from "./ApprovalCard"
 import { ThreadComposerNoDeps } from "./Composer"
 import { ThreadPanelMessage, ThreadPanelModel } from "./lib/ThreadPanelModel"
 import { ThreadTimeline } from "./Timeline"
+import { badgeClass } from "../kit/lib/styles"
 
 type H = Html.H<ThreadPanelMessage>
-
-const badgeToneClass = (status: "running" | "completed" | "idle" | "error") => `badge-${status}`
 
 const ThreadPanelDef = Html.component({
   name: "ThreadPanel",
@@ -74,10 +72,10 @@ const ThreadPanelDef = Html.component({
 
 /**
  * ```
- * section.thread-panel
+ * section panel
  * ├─ ThreadHeader
  * ├─ ThreadTimeline
- * ├─ section.thread-approvals-panel  h.children.approvals(...) (while approvals are pending)
+ * ├─ section approvals-panel  h.children.approvals(...) (while approvals are pending)
  * ├─ ThreadAlert (while there is an error)
  * └─ h.children.composer() | ArchivedNotice
  * ```
@@ -90,7 +88,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
   },
   view: (h, model) => {
     const { thread } = h.props
-    return h.section.class("thread-panel").children(
+    return h.section.class("flex-1 min-h-0 flex flex-col").children(
       ThreadHeader(h, h.props),
       ThreadTimeline(h, {
         props: {
@@ -103,7 +101,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
       thread.pendingApprovals.length > 0 &&
         h.section
           .attr("aria-label", "Pending approvals")
-          .class("thread-approvals-panel")
+          .class("py-2.5 px-5 border-t border-ui bg-ye-bg flex flex-col gap-2.5 max-h-[55vh] overflow-y-auto")
           .children(thread.pendingApprovals.map((a) => h.children.approvals(a.requestId))),
       model.error !== null && ThreadAlert(h, model.error),
       h.props.archived === true ? ArchivedNotice(h) : h.children.composer(),
@@ -111,13 +109,13 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
   },
 })
 
-/** `header.thread-header`: directory, provider · model · effort, and the status badge. */
+/** `header`: directory, provider · model · effort, and the status badge. */
 const ThreadHeader = (h: H, props: { readonly thread: ThreadState; readonly providerCatalog?: ProviderCatalogEntry | null | undefined }) => {
   const { thread } = props
-  return h.header.class("thread-header").children(
-    h.div.class("thread-title-group").children(
-      h.h2.class("thread-title").children(basenameOf(thread.cwd)),
-      h.div.class("thread-subtitle").children(
+  return h.header.class("flex items-center justify-between gap-4 py-3 px-5 border-b border-ui bg-bg").children(
+    h.div.class("min-w-0").children(
+      h.h2.class("text-md font-semibold").children(basenameOf(thread.cwd)),
+      h.div.class("flex items-center gap-1.5 text-xs text-tx-2 truncate").children(
         h.span(thread.cwd),
         h.span("·"),
         h.span.attr("data-testid", "thread-provider").children(ProviderName(h, thread.provider)),
@@ -127,25 +125,25 @@ const ThreadHeader = (h: H, props: { readonly thread: ThreadState; readonly prov
         thread.effort !== null && h.span(effortLabel(thread.effort)),
       ),
     ),
-    h.div.class("thread-header-actions").children(
-      h.span.class("badge", badgeToneClass(thread.status)).children(thread.status),
+    h.div.class("flex items-center gap-2.5 shrink-0").children(
+      h.span.class(badgeClass(thread.status)).children(thread.status),
     ),
   )
 }
 
-/** `div.thread-panel-alert`: the last action's error, dismissable. */
+/** `div`: the last action's error, dismissable. */
 const ThreadAlert = (h: H, error: string) =>
-  h.div.attr("role", "alert").class("thread-panel-alert").children(
+  h.div.attr("role", "alert").class("mx-5 mb-2 py-2 px-3 rounded-md bg-re-bg border border-re-ui text-re-tx flex items-center justify-between gap-3").children(
     h.span(error),
     Button(h, { onPress: ThreadPanelMessage.DismissedError() })
-      .class("thread-btn-close")
+      .class("text-lg leading-none cursor-pointer px-1")
       .attr("aria-label", "Dismiss error")
       .children("×"),
   )
 
 /** Takes the composer's place once the thread's worktree is deleted. */
 const ArchivedNotice = (h: H) =>
-  h.p.attr("role", "note").class("thread-archived-notice").children(
+  h.p.attr("role", "note").class("py-3.5 px-5 border-t border-ui bg-bg text-tx-2 text-sm").children(
     "This thread's worktree was deleted. Its history is read-only.",
   )
 

@@ -22,9 +22,9 @@ import {
   SidebarProps,
 } from "./lib/SidebarModel";
 import { ProjectTree } from "./ProjectTree";
-import "./Sidebar.css";
 import { Icon } from "../icon/Icon";
 import folderPlusSvg from "iconoir/icons/regular/folder-plus.svg" with { type: "text" };
+import { buttonClass } from "../kit/lib/styles";
 
 export { SidebarEvents, SidebarMessage, SidebarProps };
 
@@ -82,7 +82,7 @@ export function buildSidebarProps(options: {
  * Isolated sidebar component so streaming deltas, tab switches, or terminal resizes do not re-render it.
  *
  * ```
- * aside.app-sidebar
+ * aside sidebar
  * ├─ SidebarHeader
  * ├─ SidebarAlert (while there is an error)
  * ├─ ProjectTree
@@ -110,7 +110,7 @@ export const SidebarNoDeps = Html.component({
   },
   view: (h) => {
     const props = h.props;
-    return h.aside.class("app-sidebar").children(
+    return h.aside.class("w-72.5 shrink-0 flex flex-col bg-bg border-r border-ui overflow-hidden").children(
       SidebarHeader(h),
       props.error !== null && SidebarAlert(h, props.error),
       ProjectTree(h, props),
@@ -122,40 +122,40 @@ export const SidebarNoDeps = Html.component({
   },
 });
 
-/** `header.app-sidebar-header`: the sidebar's window-drag titlebar strip. */
+/** `header`: the sidebar's window-drag titlebar strip. */
 const SidebarHeader = (h: H) => {
-  return h.header.class("app-titlebar", "app-sidebar-header");
+  return h.header.class("titlebar flex items-center justify-between pl-[max(16px,var(--titlebar-inset-start))] pr-4");
 };
 
-/** `div.app-sidebar-alert`: the last sidebar action's error, dismissable. */
+/** `div`: the last sidebar action's error, dismissable. */
 const SidebarAlert = (h: H, error: string) =>
   h.div
     .attr("role", "alert")
-    .class("app-sidebar-alert")
+    .class("mt-2 mx-2 py-1.5 px-2.5 rounded-md bg-re-bg border border-re-ui text-re-tx text-xs flex items-center justify-between gap-2")
     .children(
       h.span(error),
       Button(h, { onPress: SidebarMessage.DismissedError() })
-        .class("app-btn-close")
+        .class("text-base leading-none cursor-pointer px-1")
         .attr("aria-label", "Dismiss sidebar error")
         .children("×"),
     );
 
-/** `div.app-sidebar-footer`: the settings and add-project buttons. */
+/** `div`: the settings and add-project buttons. */
 const SidebarFooter = (
   h: H,
   showSettings: boolean,
   options: { readonly connected: boolean; readonly adding: boolean },
 ) =>
-  h.div.class("app-sidebar-footer").children(
+  h.div.class("border-t border-ui p-2").children(
     Button(h, { onPress: SidebarMessage.ClickedSettings() })
       .attr("aria-current", showSettings ? "page" : undefined)
-      .class("app-footer-btn", showSettings && "app-footer-btn-active")
+      .class("w-full text-left border rounded-md py-1.5 px-2 cursor-pointer text-sm hover:bg-bg-2", showSettings ? "bg-bg-2 border-bl text-tx" : "border-transparent text-tx-2")
       .children("⚙︎ Settings"),
     Button(h, {
       props: { disabled: !options.connected || options.adding },
       onPress: SidebarMessage.ClickedAddProject(),
     })
       .attr("aria-label", "Add project")
-      .class("btn", "btn-secondary")
+      .class(buttonClass("secondary"))
       .children(options.adding ? "Adding…" : Icon(h, folderPlusSvg)),
   );

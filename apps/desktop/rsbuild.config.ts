@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process"
 import { createRequire } from "node:module"
 import { defineConfig, type RsbuildPlugin } from "@rsbuild/core"
+import { pluginTailwindcss } from "@rsbuild/plugin-tailwindcss"
 
 const require = createRequire(import.meta.url)
 
@@ -77,6 +78,7 @@ export default defineConfig({
       dev: { writeToDisk: true },
     },
     renderer: {
+      plugins: [pluginTailwindcss()],
       source: { entry: { index: "./src/renderer/index.ts" } },
       output: {
         target: "web",

@@ -4,6 +4,8 @@ import type { TerminalInfo } from "@ade/protocol"
 import { withTip } from "../kit/Tip"
 import type { TerminalDrawerState } from "./TerminalBody"
 import { TerminalPanelMessage } from "./lib/TerminalPanelModel"
+import { badgeClass, buttonClass } from "../kit/lib/styles"
+import { terminalIconButtonClass } from "./lib/styles"
 
 type H = Html.H<TerminalPanelMessage>
 
@@ -25,12 +27,12 @@ export const TerminalTabLabel = (h: H, state: TerminalDrawerState, term: Termina
   const isExited = term.status === "exited" || (isActive && state.model.connection === "exited")
   const isDisconnected = !isExited && isActive && state.model.connection === "disconnected"
   const dotClass = isExited
-    ? "term-dot-exited"
+    ? "bg-tx-3"
     : isDisconnected
-    ? "term-dot-disconnected"
-    : "term-dot-running"
+    ? "bg-ye"
+    : "bg-gr"
   return [
-    h.span.attr("aria-hidden", "true").class("term-status-dot", dotClass),
+    h.span.attr("aria-hidden", "true").class("size-1.5 rounded-full shrink-0", dotClass),
     h.span(label),
   ]
 }
@@ -45,7 +47,7 @@ export const KillTerminalButton = (h: H, state: TerminalDrawerState, term: Termi
       onPress: TerminalPanelMessage.ClickedCloseTerminal({ terminalId: term.terminalId }),
     })
       .attr("aria-label", `Kill terminal ${label}`)
-      .class("term-icon-btn")
+      .class(terminalIconButtonClass)
       .children("×"),
   })
 
@@ -59,14 +61,14 @@ export const NewTerminalButton = (h: H, state: TerminalDrawerState) =>
       onPress: TerminalPanelMessage.ClickedNewTerminal(),
     })
       .attr("aria-label", "New terminal")
-      .class("term-icon-btn")
+      .class(terminalIconButtonClass)
       .children("+"),
   })
 
 /**
  * ```
- * div.term-header-right
- * ├─ span.term-cwd-label
+ * div header-right
+ * ├─ span cwd-label
  * ├─ StatusBadge
  * ├─ button "Clear"
  * └─ button "⌄"  hide the drawer
@@ -76,8 +78,8 @@ export const TerminalHeaderActions = (h: H, state: TerminalDrawerState, props: {
   readonly cwd: string
   readonly title: string
 }) =>
-  h.div.class("term-header-right").children(
-    h.span.attr("title", props.cwd).class("term-cwd-label").children(props.title),
+  h.div.class("shrink-0 flex items-center gap-1.5").children(
+    h.span.attr("title", props.cwd).class("text-2xs text-tx-2 max-w-50 truncate").children(props.title),
     StatusBadge(h, state),
     withTip(h, {
       key: "clear",
@@ -89,7 +91,7 @@ export const TerminalHeaderActions = (h: H, state: TerminalDrawerState, props: {
         onPress: TerminalPanelMessage.ClickedClear(),
       })
         .attr("aria-label", "Clear terminal")
-        .class("btn", "btn-secondary", "term-action-btn")
+        .class(buttonClass("secondary", "xs"), "h-5.5")
         .children("Clear"),
     }),
     withTip(h, {
@@ -99,7 +101,7 @@ export const TerminalHeaderActions = (h: H, state: TerminalDrawerState, props: {
       describesTrigger: true,
       trigger: Button(h, { onPress: TerminalPanelMessage.ClickedHideDrawer() })
         .attr("aria-label", "Hide terminal")
-        .class("term-icon-btn")
+        .class(terminalIconButtonClass)
         .children("⌄"),
     }),
   )
@@ -112,25 +114,25 @@ const StatusBadge = (h: H, state: TerminalDrawerState) => {
   if (exited) {
     const exitCode = model.exitCodes[active.terminalId] ?? active.exitCode
     return [
-      h.span.class("badge").children(exitCode === null ? "exited" : `exited (${exitCode})`),
+      h.span.class(badgeClass()).children(exitCode === null ? "exited" : `exited (${exitCode})`),
       Button(h, {
         props: { disabled: !state.connected || state.creating },
         onPress: TerminalPanelMessage.ClickedRestartTerminal({ terminalId: active.terminalId }),
       })
-        .class("btn", "btn-secondary", "term-action-btn")
+        .class(buttonClass("secondary", "xs"), "h-5.5")
         .children("Restart"),
     ]
   }
   if (model.connection === "disconnected") {
     return [
-      h.span.class("badge", "badge-approval").children("disconnected"),
+      h.span.class(badgeClass("approval")).children("disconnected"),
       Button(h, { props: { disabled: !state.connected }, onPress: TerminalPanelMessage.ClickedReconnect() })
-        .class("btn", "btn-secondary", "term-action-btn")
+        .class(buttonClass("secondary", "xs"), "h-5.5")
         .children("Reconnect"),
     ]
   }
   if (model.connection === "connected") {
-    return h.span.class("badge", "badge-idle").children("running")
+    return h.span.class(badgeClass("idle")).children("running")
   }
-  return h.span.class("badge", "badge-running").children("connecting")
+  return h.span.class(badgeClass("running")).children("connecting")
 }

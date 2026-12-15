@@ -2,7 +2,6 @@ import { Predicate } from "effect"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { type ParsedSvg, parseSvg, type SvgChildNode } from "../../parsers/SvgParser"
-import "./Icon.css"
 
 export const DEFAULT_ICON_SIZE = 16
 
@@ -70,7 +69,7 @@ export function Icon<Msg>(
   const strokeWidth = overrideStrokeWidth ? String(options.strokeWidth) : parsed.strokeWidth
 
   const base = h.svg
-    .class("icon")
+    .class("inline-block shrink-0 align-middle overflow-hidden")
     .attrs({
       viewBox: parsed.viewBox,
       width: size,

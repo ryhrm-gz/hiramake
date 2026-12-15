@@ -20,7 +20,13 @@ import starSolidSvg from "iconoir/icons/solid/star.svg" with { type: "text" }
 import { ProviderKinds } from "@ade/protocol"
 import { defineIcon, Icon, type IconView } from "./Icon"
 import { ProviderLogo, ProviderName } from "./ProviderLogo"
-import "./Icon.cases.css"
+import { buttonClass } from "../kit/lib/styles"
+
+const rootClass = "p-5 flex flex-col gap-4 text-tx bg-bg min-h-full"
+const labelClass = "font-mono text-2xs text-tx-2 text-center break-words"
+const sectionClass = "flex flex-col gap-2.5 p-3.5 rounded-lg border border-ui bg-bg-2"
+const rowClass = "flex items-center flex-wrap gap-4"
+const chipClass = "inline-flex items-center gap-2 py-1.5 px-2.5 rounded-md border border-ui-2 bg-ui text-xs"
 
 const SettingsIcon = defineIcon(settingsSvg)
 const PlusIcon = defineIcon(plusSvg)
@@ -71,53 +77,53 @@ const IconShowcase = Html.component({
   view: (h) => {
     switch (h.props.mode) {
       case "gallery":
-        return h.div.class("icon-cases-root").children(
-          h.h2.class("icon-cases-title").children("Iconoir gallery"),
-          h.p.class("icon-cases-subtitle").children(
+        return h.div.class(rootClass).children(
+          h.h2.class("text-base font-semibold text-tx").children("Iconoir gallery"),
+          h.p.class("text-xs text-tx-2").children(
             "Regular, solid, and clipPath-nested SVG icons rendered via defineIcon & Icon.",
           ),
-          h.div.class("icon-cases-grid").children(
+          h.div.class("grid gap-2.5 grid-cols-[repeat(auto-fill,minmax(128px,1fr))]").children(
             GALLERY_ITEMS.map((item) =>
-              h.div.key(item.name).class("icon-cases-tile").children(
+              h.div.key(item.name).class("flex flex-col items-center justify-center gap-2 py-3.5 px-2.5 rounded-lg border border-ui bg-bg-2 text-tx").children(
                 item.icon(h, { size: 22 }),
-                h.span.class("icon-cases-label").children(item.name),
+                h.span.class(labelClass).children(item.name),
               )
             ),
           ),
         )
 
       case "sizesAndStrokes":
-        return h.div.class("icon-cases-root").children(
-          h.h2.class("icon-cases-title").children("Sizes & stroke widths"),
-          h.section.class("icon-cases-section").children(
-            h.h3.class("icon-cases-section-heading").children("Sizes (12px – 32px)"),
-            h.div.class("icon-cases-row").children(
+        return h.div.class(rootClass).children(
+          h.h2.class("text-base font-semibold text-tx").children("Sizes & stroke widths"),
+          h.section.class(sectionClass).children(
+            h.h3.class("text-xs font-semibold text-tx-2").children("Sizes (12px – 32px)"),
+            h.div.class(rowClass).children(
               ([12, 16, 20, 24, 32] as const).map((size) =>
-                h.div.key(`size-${size}`).class("icon-cases-chip").children(
+                h.div.key(`size-${size}`).class(chipClass).children(
                   Icon(h, settingsSvg, { size }),
-                  h.span.class("icon-cases-label").children(`${size}px`),
+                  h.span.class(labelClass).children(`${size}px`),
                 )
               ),
             ),
           ),
-          h.section.class("icon-cases-section").children(
-            h.h3.class("icon-cases-section-heading").children("Stroke widths on regular/settings (24px)"),
-            h.div.class("icon-cases-row").children(
+          h.section.class(sectionClass).children(
+            h.h3.class("text-xs font-semibold text-tx-2").children("Stroke widths on regular/settings (24px)"),
+            h.div.class(rowClass).children(
               ([1, 1.5, 2, 2.5] as const).map((strokeWidth) =>
-                h.div.key(`reg-sw-${strokeWidth}`).class("icon-cases-chip").children(
+                h.div.key(`reg-sw-${strokeWidth}`).class(chipClass).children(
                   SettingsIcon(h, { size: 24, strokeWidth }),
-                  h.span.class("icon-cases-label").children(`sw ${strokeWidth}`),
+                  h.span.class(labelClass).children(`sw ${strokeWidth}`),
                 )
               ),
             ),
           ),
-          h.section.class("icon-cases-section").children(
-            h.h3.class("icon-cases-section-heading").children("Stroke widths on solid/star (24px)"),
-            h.div.class("icon-cases-row").children(
+          h.section.class(sectionClass).children(
+            h.h3.class("text-xs font-semibold text-tx-2").children("Stroke widths on solid/star (24px)"),
+            h.div.class(rowClass).children(
               ([1, 1.5, 2, 2.5] as const).map((strokeWidth) =>
-                h.div.key(`solid-sw-${strokeWidth}`).class("icon-cases-chip").children(
+                h.div.key(`solid-sw-${strokeWidth}`).class(chipClass).children(
                   StarSolidIcon(h, { size: 24, strokeWidth }),
-                  h.span.class("icon-cases-label").children(`sw ${strokeWidth}`),
+                  h.span.class(labelClass).children(`sw ${strokeWidth}`),
                 )
               ),
             ),
@@ -126,25 +132,24 @@ const IconShowcase = Html.component({
 
       case "colorsAndButtons": {
         const tones = [
-          { label: "primary", color: "var(--color-text-primary)" },
-          { label: "secondary", color: "var(--color-text-secondary)" },
-          { label: "muted", color: "var(--color-text-muted)" },
-          { label: "accent", color: "var(--color-accent)" },
-          { label: "success", color: "var(--color-success)" },
-          { label: "warning", color: "var(--color-warning)" },
-          { label: "danger", color: "var(--color-danger)" },
+          { label: "primary", color: "text-tx" },
+          { label: "secondary", color: "text-tx-2" },
+          { label: "muted", color: "text-tx-3" },
+          { label: "accent", color: "text-bl" },
+          { label: "success", color: "text-gr" },
+          { label: "warning", color: "text-ye" },
+          { label: "danger", color: "text-re" },
         ] as const
 
-        return h.div.class("icon-cases-root").children(
-          h.h2.class("icon-cases-title").children("Colors, standalone labels & buttons"),
-          h.section.class("icon-cases-section").children(
-            h.h3.class("icon-cases-section-heading").children("currentColor inheritance & standalone role='img'"),
-            h.div.class("icon-cases-row").children(
+        return h.div.class(rootClass).children(
+          h.h2.class("text-base font-semibold text-tx").children("Colors, standalone labels & buttons"),
+          h.section.class(sectionClass).children(
+            h.h3.class("text-xs font-semibold text-tx-2").children("currentColor inheritance & standalone role='img'"),
+            h.div.class(rowClass).children(
               tones.map((tone) =>
                 h.div
                   .key(tone.label)
-                  .class("icon-cases-chip")
-                  .style({ color: tone.color })
+                  .class(chipClass, tone.color)
                   .children(
                     Icon(h, gitBranchSvg, { size: 18, label: `${tone.label} branch` }),
                     h.span(tone.label),
@@ -152,30 +157,30 @@ const IconShowcase = Html.component({
               ),
             ),
           ),
-          h.section.class("icon-cases-section").children(
-            h.h3.class("icon-cases-section-heading").children("Inside buttons"),
-            h.div.class("icon-cases-row").children(
-              h.button.attr("type", "button").class("btn", "btn-primary").children(
+          h.section.class(sectionClass).children(
+            h.h3.class("text-xs font-semibold text-tx-2").children("Inside buttons"),
+            h.div.class(rowClass).children(
+              h.button.attr("type", "button").class(buttonClass("primary")).children(
                 PlusIcon(h, { size: 15 }),
                 "New worktree",
               ),
-              h.button.attr("type", "button").class("btn", "btn-secondary").children(
+              h.button.attr("type", "button").class(buttonClass("secondary")).children(
                 RefreshIcon(h, { size: 15 }),
                 "Refresh",
               ),
-              h.button.attr("type", "button").class("btn", "btn-danger-ghost").children(
+              h.button.attr("type", "button").class(buttonClass("danger")).children(
                 TrashIcon(h, { size: 15 }),
                 "Delete",
               ),
               h.button
                 .attr("type", "button")
                 .attr("aria-label", "Settings")
-                .class("icon-cases-icon-btn")
+                .class("inline-flex items-center justify-center rounded-md border border-ui-2 bg-ui text-tx-2 cursor-pointer size-7 hover:text-tx hover:bg-bg-2")
                 .children(SettingsIcon(h, { size: 16 })),
               h.button
                 .attr("type", "button")
                 .attr("aria-label", "Close")
-                .class("icon-cases-icon-btn")
+                .class("inline-flex items-center justify-center rounded-md border border-ui-2 bg-ui text-tx-2 cursor-pointer size-7 hover:text-tx hover:bg-bg-2")
                 .children(XmarkIcon(h, { size: 16 })),
             ),
           ),
@@ -183,17 +188,17 @@ const IconShowcase = Html.component({
       }
 
       case "providerLogos":
-        return h.div.class("icon-cases-root").children(
-          h.h2.class("icon-cases-title").children("Provider logos"),
+        return h.div.class(rootClass).children(
+          h.h2.class("text-base font-semibold text-tx").children("Provider logos"),
           ProviderKinds.map((provider) =>
-            h.div.key(provider).class("icon-cases-row").children(
+            h.div.key(provider).class(rowClass).children(
               ([14, 16, 24, 32] as const).map((size) =>
-                h.div.key(`${provider}-${size}`).class("icon-cases-chip").children(
+                h.div.key(`${provider}-${size}`).class(chipClass).children(
                   ProviderLogo(h, provider, { size: `${size}px` }),
-                  h.span.class("icon-cases-label").children(`${size}px`),
+                  h.span.class(labelClass).children(`${size}px`),
                 )
               ),
-              h.div.class("icon-cases-chip").children(ProviderName(h, provider)),
+              h.div.class(chipClass).children(ProviderName(h, provider)),
             )
           ),
         )
