@@ -31,7 +31,7 @@ Keep each `view` short and the DOM easy to follow: split it into small named pie
 - `apps/desktop/src/renderer/styles/vendor.css` wraps third-party stylesheets (such as `@xterm/xterm/css/xterm.css`) into `@layer vendor` via `@import ... layer(vendor);`.
 - `apps/desktop/src/renderer/styles/shared.css` defines shared UI primitives (`.input`, `.select`, `.btn`, `.badge`, `.code-block` and their modifier classes) inside `@layer shared`.
 - Put component-specific rules in co-located CSS files using a component prefix (for example `.app-*`, `.thread-*`, `.diff-*`), organized into the `components.*` sublayers so JS import order never affects cascade precedence:
-  - `@layer components.kit`: `components/kit/*.css` and `components/icon/Icon.css`.
+  - `@layer components.kit`: `components/kit/*.css`, `components/icon/Icon.css` and `components/icon/ProviderLogo.css`.
   - `@layer components.base`: `<Component>.css` imported directly by `<Component>.ts` (the component shell, rules shared across multiple regions of the component, and small regions).
   - `@layer components.parts`: `<Region>.css` co-located with and imported directly by a split region `.ts` when that region has substantial styles of its own.
   - Because CSS Cascade Level 5 gives bare `@layer components` higher precedence than any `@layer components.*` sublayer, keep renderer component/region styles in one of the three sublayers and leave `apps/desktop/src/workbench/*.css` (and `Icon.cases.css`) directly in `@layer components`.
@@ -59,6 +59,7 @@ Use `Icon` and `defineIcon` from `apps/desktop/src/renderer/components/icon/Icon
 - Render inline with `Icon(h, settingsSvg, { size, strokeWidth, label })`, or pre-parse once at module scope with `const SettingsIcon = defineIcon(settingsSvg, defaults)` and call `SettingsIcon(h, options?)`.
 - `Icon` returns the `h.svg` builder directly, so chain `.class(...)` and `.style(...)` onto it. Icons inherit CSS `color` via `currentColor`.
 - Omit `label` for decorative icons (sets `aria-hidden="true"`), and pass `label` for standalone meaningful icons (sets `role="img"` and `aria-label`). Default `size` is `16` (accepts px numbers or CSS lengths such as `"1em"`).
+- Draw a provider with `ProviderName(h, provider)` (logo and name) or `ProviderLogo(h, provider, { size, label })` (logo alone) from `components/icon/ProviderLogo.ts`. These are not `Icon`s: they are brand-colored SVG files next to it, imported as URLs (no import attribute) and shown with `<img>`, so they do not follow `currentColor`. `claude.svg` is from Simple Icons and `antigravity.svg` from LobeHub icons.
 - Passing `strokeWidth` overrides root `stroke-width` and strips child `stroke-width` attributes so solid icons also respect the override.
 
 # UI workbench (component cases)
