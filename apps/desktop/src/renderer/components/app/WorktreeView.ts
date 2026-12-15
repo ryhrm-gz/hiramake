@@ -150,8 +150,9 @@ export const WorktreeViewNoDeps = Html.component({
             NewTabButton(h),
             WorktreeToolbar(h, props),
           ),
+          // The kit makes the panel focusable, so a click in it followed by any key would draw the browser's focus ring.
           props.activeKey !== null &&
-            tabs.panel({ element: h.div.key(`content:${props.entryPath}`).class("flex-1 min-h-0 flex flex-col overflow-hidden"), value: props.activeKey })
+            tabs.panel({ element: h.div.key(`content:${props.entryPath}`).class("flex-1 min-h-0 flex flex-col overflow-hidden outline-none"), value: props.activeKey })
               ?.children(h.slots.content),
         ),
     })

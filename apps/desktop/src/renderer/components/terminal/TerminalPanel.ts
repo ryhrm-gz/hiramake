@@ -22,7 +22,7 @@ import {
 } from "./TerminalHeader"
 import { TerminalPanelEvents, TerminalPanelMessage, TerminalPanelModel } from "./lib/TerminalPanelModel"
 
-const bodyClass = "flex-1 min-h-0 flex flex-col overflow-hidden py-1 px-2"
+const bodyClass = "flex-1 min-h-0 flex flex-col overflow-hidden py-1 px-2 outline-none"
 
 const resolveActiveTerminal = (
   terminals: ReadonlyArray<TerminalInfo>,
