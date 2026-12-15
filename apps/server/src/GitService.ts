@@ -1,5 +1,6 @@
-import { Context, Effect, FileSystem, Layer, Path, Semaphore } from "effect"
+import { Cache, Context, Duration, Effect, Exit, FileSystem, Layer, Path, Semaphore } from "effect"
 import {
+  type FileEntry,
   GitCommandFailed,
   type GitDiffScope,
   type GitFileDiff,
@@ -10,6 +11,7 @@ import {
   WorktreeNotFound,
 } from "@ade/protocol"
 import { EventStore } from "./EventStore"
+import { searchEntries, withDirectories } from "./fileSearch"
 import { Git } from "./Git"
 
 /** Maximum concurrent git status scans across worktrees. */
@@ -20,7 +22,7 @@ export const GitConcurrencyLimit = Context.Reference<number>("ade/server/GitConc
 export type GitStatusError = WorktreeNotFound | NotAGitRepository | GitCommandFailed
 export type GitDiffError = WorktreeNotFound | NotAGitRepository | InvalidGitFilePath | GitCommandFailed
 
-/** Provides git status and unified diffs for registered projects and active worktrees. */
+/** Provides git status, unified diffs and file search for registered projects and active worktrees. */
 export class GitService extends Context.Service<GitService, {
   getStatus(path: string): Effect.Effect<GitStatus, GitStatusError>
   getDiff(input: {
@@ -28,6 +30,8 @@ export class GitService extends Context.Service<GitService, {
     readonly file: string
     readonly scope: GitDiffScope
   }): Effect.Effect<GitFileDiff, GitDiffError>
+  /** Files and folders that match `query`, best first. */
+  searchFiles(path: string, query: string): Effect.Effect<ReadonlyArray<FileEntry>, GitStatusError>
 }>()("ade/server/GitService") {
   static readonly layer = Layer.effect(
     GitService,
@@ -125,7 +129,24 @@ export class GitService extends Context.Service<GitService, {
         )
       }, Semaphore.withPermits(diffSemaphore, 1))
 
-      return GitService.of({ getStatus, getDiff })
+      // One listing answers the searches sent as a name is typed.
+      const fileListings = yield* Cache.makeWith(
+        (cwd: string) => Effect.map(git.listFiles(cwd), withDirectories),
+        {
+          capacity: 8,
+          timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.seconds(5) : Duration.zero),
+        },
+      )
+
+      const searchFiles = Effect.fn("GitService.searchFiles")(function*(rawPath: string, query: string) {
+        const target = yield* resolveTarget(rawPath)
+        const entries = yield* Cache.get(fileListings, target.cwd).pipe(
+          Effect.mapError((err) => new GitCommandFailed({ path: target.cwd, message: err.message })),
+        )
+        return searchEntries(entries, query)
+      })
+
+      return GitService.of({ getStatus, getDiff, searchFiles })
     }),
   )
 }

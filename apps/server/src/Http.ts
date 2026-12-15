@@ -85,6 +85,8 @@ const GitHandlers = HttpApiBuilder.group(
     return handlers.handleAll({
       getGitStatus: ({ query }) => git.getStatus(query.path),
       getGitDiff: ({ query }) => git.getDiff({ path: query.path, file: query.file, scope: query.scope }),
+      searchFiles: ({ query }) =>
+        git.searchFiles(query.path, query.query).pipe(Effect.map((entries) => ({ entries }))),
     })
   }),
 )

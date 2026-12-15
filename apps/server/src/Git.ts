@@ -278,6 +278,8 @@ export class Git extends Context.Service<Git, {
     readonly file: string
     readonly scope: GitDiffScope
   }): Effect.Effect<GitFileDiff, GitError>
+  /** Files in `cwd`'s working tree, tracked or not, except ignored ones. */
+  listFiles(cwd: string): Effect.Effect<ReadonlyArray<string>, GitError>
 }>()("ade/server/Git") {
   static readonly layer = Layer.effect(
     Git,
@@ -493,6 +495,24 @@ export class Git extends Context.Service<Git, {
         } satisfies GitFileDiff
       })
 
+      const lsFiles = Effect.fnUntraced(function*(cwd: string, flags: ReadonlyArray<string>) {
+        const args = ["ls-files", "-z", ...flags]
+        const result = yield* run(cwd, args, { readOnly: true })
+        yield* check(args)(result)
+        return result.stdout.split("\0").filter((file) => file !== "")
+      })
+
+      const listFiles = Effect.fn("Git.listFiles")(function*(cwd: string) {
+        const [present, deleted] = yield* Effect.all([
+          lsFiles(cwd, ["--cached", "--others", "--exclude-standard"]),
+          lsFiles(cwd, ["--deleted"]),
+        ], { concurrency: "unbounded" })
+        // A conflicted file is in the index once per side.
+        const files = new Set(present)
+        for (const file of deleted) files.delete(file)
+        return [...files]
+      })
+
       return Git.of({
         run,
         currentBranch,
@@ -503,6 +523,7 @@ export class Git extends Context.Service<Git, {
         pruneWorktrees,
         status,
         diff,
+        listFiles,
       })
     }),
   )

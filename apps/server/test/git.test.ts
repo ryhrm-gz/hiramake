@@ -484,3 +484,43 @@ test("Git.status truncates file entries when exceeding maxFiles and GitService b
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("GET /git/files finds tracked and untracked files and their folders, without ignored or deleted ones", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ade-git-files-"))
+  const repo = makeRepo(join(dir, "repo"))
+  mkdirSync(join(repo, "src/deep"), { recursive: true })
+  writeFileSync(join(repo, "src/deep/design notes.md"), "x\n")
+  writeFileSync(join(repo, "src/日本語.ts"), "x\n")
+  writeFileSync(join(repo, ".gitignore"), "ignored.txt\n")
+  writeFileSync(join(repo, "ignored.txt"), "x\n")
+  rmSync(join(repo, "delete-me.txt"))
+
+  try {
+    await Effect.gen(function*() {
+      const client = yield* HttpApiClient.make(Api)
+      const search = (query: string) =>
+        client.searchFiles({ query: { path: repo, query } }).pipe(
+          Effect.map(({ entries }) => entries.map((entry) => `${entry.kind} ${entry.path}`)),
+        )
+      const notFound = yield* Effect.flip(search(""))
+      expect(notFound._tag).toBe("WorktreeNotFound")
+
+      yield* client.addProject({ payload: { cwd: repo } })
+      expect(yield* search("")).toEqual([
+        "directory src",
+        "file .gitignore",
+        "file rename-src.txt",
+        "file tracked.txt",
+        "directory src/deep",
+        "file src/日本語.ts",
+        "file src/deep/design notes.md",
+      ])
+      expect(yield* search("notes")).toEqual(["file src/deep/design notes.md"])
+      expect(yield* search("日本")).toEqual(["file src/日本語.ts"])
+      expect(yield* search("ignored.txt")).toEqual([])
+      expect(yield* search("delete-me")).toEqual([])
+    }).pipe(Effect.scoped, Effect.provide(makeTestLive(join(dir, "worktrees"))), Effect.runPromise)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
