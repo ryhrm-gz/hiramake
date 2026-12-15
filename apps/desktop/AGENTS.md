@@ -31,17 +31,30 @@ Keep each `view` short and the DOM easy to follow: split it into small named pie
 - Write whole class names: Tailwind finds them by scanning the source, so never build one from parts (`` `bg-${tone}` ``). Map a variant to a complete string instead.
 - Never put two utilities for one property on one element: the stylesheet's order picks the winner, not the order in `class(...)`. Choose between them (`isActive ? "border-ui bg-bg-2" : "border-transparent"`) rather than adding an override. The same goes for variants that can hold at once: make them exclusive (`group-not-data-expanded/toasts:data-behind:opacity-0`).
 - Use the functions in `components/kit/lib/styles.ts` for buttons, icon buttons, badges, inputs, select triggers and code blocks (`buttonClass("primary", "sm")`, `badgeClass("running")`); add a variant there when a caller needs a different look. Hoist a string used several times in one file to a `const xxxClass` in it, and one used by several files of a feature to its `lib/styles.ts`.
+- Feature-wide strings already exist for the recurring shapes: `app/lib/styles.ts` (sidebar rows), `thread/lib/styles.ts` (the centered column, the composer card and its textarea) and `settings/lib/styles.ts` (the column and its cards).
 - Use an arbitrary value (`max-h-[55vh]`) or property for a one-off, and an `@utility` in `global.css` only for what utilities cannot say clearly.
 - Use `h.<tag>.style({ ... })` only for values known at run time (remembering explicit CSS units such as `px`).
+
+## Look
+
+The app follows the Agents window of Cursor / Grok Build, drawn in Flexoki. Keep to these when adding UI:
+
+- Near-monochrome: one filled action per view, in `tx` on `bg` (`buttonClass("primary")`, `roundButtonClass`). Color marks state, not decoration.
+- Show the selected row or tab with a fill, never a colored border or an underline.
+- A thread is one centered column (`threadColumnClass`): the user's messages are cards, the agent's replies sit straight on the page, tool calls that only look around are a quiet line, and those that change something (`isFramedTool`) get a frame.
+- Say "finished" by showing nothing: mark only what runs (a pulsing blue dot), waits (a yellow dot) or failed (red text), and keep the words for screen readers with `sr-only`.
+- Toolbar and row actions are icons with a tooltip (`withTip`) and an `aria-label`; row actions appear on hover and on keyboard focus.
+- Corners: `rounded-2xl` for cards and the composer, `rounded-xl` for frames and popups, `rounded-lg` for rows, tabs, buttons and fields.
 
 ## Colors (Flexoki)
 
 The only colors are [Flexoki](https://stephango.com/flexoki)'s: Tailwind's default palette is removed. Views use the semantic colors, which follow `color-scheme` through `light-dark()`, so never write a `dark:` variant and reach for a palette step (`base-850`, `red-400`) only when defining a semantic color.
 
 - `bg`, `bg-2`: the app's background, and a raised or hovered surface on it.
+- `side`, `side-2`, `side-3`: the sidebar's ground, a hovered row, and the selected row.
 - `ui`, `ui-2`, `ui-3`: borders and control fills. An element filled with `ui` takes a `ui-2` border.
 - `tx`, `tx-2`, `tx-3`: primary, secondary and faint text. `tx-3` is too low in contrast to read, so keep it for marks such as chevrons and line numbers.
-- `re`, `or`, `ye`, `gr`, `cy`, `bl`, `pu`, `ma`: accents. Blue is for actions, focus and running, green for success, yellow for warnings and approvals, red for errors, purple for subagents. Text on an accent fill is `text-bg`.
+- `re`, `or`, `ye`, `gr`, `cy`, `bl`, `pu`, `ma`: accents. Blue is for focus, links, checked controls and running, green for success, yellow for warnings and approvals, red for errors, purple for subagents. Text on an accent fill is `text-bg`.
 - `<accent>-bg`, `-bg-2`, `-ui`, `-tx` (red, yellow, green, blue and purple): a soft fill, a strong fill, a border and the text for tinted badges, notices and diff lines. Use them together, not an accent with an opacity.
 - Outside CSS, the terminal reads the palette in `terminal/lib/terminalTheme.ts`, and `src/main/index.ts` repeats the dark `bg` and `tx-2` for the Windows title bar overlay.
 
@@ -65,6 +78,7 @@ Use `Icon` and `defineIcon` from `apps/desktop/src/renderer/components/icon/Icon
 - Render inline with `Icon(h, settingsSvg, { size, strokeWidth, label })`, or pre-parse once at module scope with `const SettingsIcon = defineIcon(settingsSvg, defaults)` and call `SettingsIcon(h, options?)`.
 - `Icon` returns the `h.svg` builder directly, so chain `.class(...)` and `.style(...)` onto it. Icons inherit CSS `color` via `currentColor`.
 - Omit `label` for decorative icons (sets `aria-hidden="true"`), and pass `label` for standalone meaningful icons (sets `role="img"` and `aria-label`). Default `size` is `16` (accepts px numbers or CSS lengths such as `"1em"`).
+- Use `CloseIcon` and `PlusIcon` from `icon/glyphs.ts` for buttons that close or add something, rather than "×" and "+" text.
 - Draw a provider with `ProviderName(h, provider)` (logo and name) or `ProviderLogo(h, provider, { size, label })` (logo alone) from `components/icon/ProviderLogo.ts`. These are not `Icon`s: they are brand-colored SVG files next to it, imported as URLs (no import attribute) and shown with `<img>`, so they do not follow `currentColor`. Both are the official files, byte for byte: `claude.svg` is "Claude Spark - Clay.svg" from the Anthropic press kit (https://www.anthropic.com/press-kit), and `antigravity.svg` is "Icon - full color" from https://antigravity.google/press. Do not edit, recolor, or minify them: both brands forbid altering their logos. Adjust how they sit in the UI with classes in `ProviderLogo.ts` instead (it crops the margin inside `antigravity.svg` with `object-view-box`).
 - Passing `strokeWidth` overrides root `stroke-width` and strips child `stroke-width` attributes so solid icons also respect the override.
 
