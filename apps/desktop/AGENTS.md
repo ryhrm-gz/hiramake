@@ -19,7 +19,7 @@ Keep each `view` short and the DOM easy to follow: split it into small named pie
 - Every file in a feature folder that is not a component or view function goes in its `lib/` subfolder: Model schemas, messages and events, pure logic, Mounts (`app/lib/tabs.ts`, `terminal/lib/TerminalMounts.ts`).
 - When regions in other files send the component's messages, put its Model schema, messages and events in `lib/<Component>Model.ts` (`app/lib/AppModel.ts`, `thread/lib/ThreadPanelModel.ts`), so the regions don't import the component file.
 - Use `XxxDef.fragment` (with an unexported `XxxDef = Html.component({...})`) only for a part that needs the component's own `h`: `h.children`, `h.queries` or `h.isRunning`. Otherwise compute those in `view` and pass them in.
-- Make a part its own child component only when it owns Model state or runs Commands. A child is a leaf in `HtmlScene` tests, so splitting one out also changes how the parent's tests drive it.
+- Make a part its own child component when it owns Model state, runs Commands, or isolates a heavy or frequently-updating subtree behind minimal props so `propsEqual` skips re-renders. When a stateful child lives inside a bound panel (such as `ThreadPanel` or `GitDiffPanel`), bind it with `Component.child` / `Component.childMany` so its state and running Commands survive tab/worktree switches. A child is a leaf in `HtmlScene` tests: test extracted children directly in their own `HtmlScene`, drive them from parent `HtmlScene` tests with `childEmit`, and test cross-component interactions with `HtmlPlay`.
 - Put pure logic the view and `update` share in lowercase modules in `lib/` (`app/lib/tabs.ts`, `app/lib/selection.ts`, `git/lib/diffEntries.ts`).
 
 # Styling with pure CSS
