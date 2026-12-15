@@ -3,19 +3,19 @@
     --color-black: #100f0f;
     --color-paper: #fffcf0;
 
-    --color-50: #f2f0e5;
-    --color-100: #e6e4d9;
-    --color-150: #dad8ce;
-    --color-200: #cecdc3;
-    --color-300: #b7b5ac;
-    --color-400: #9f9d96;
-    --color-500: #878580;
-    --color-600: #6f6e69;
-    --color-700: #575653;
-    --color-800: #403e3c;
-    --color-850: #343331;
-    --color-900: #282726;
-    --color-950: #1c1b1a;
+    --color-base-50: #f2f0e5;
+    --color-base-100: #e6e4d9;
+    --color-base-150: #dad8ce;
+    --color-base-200: #cecdc3;
+    --color-base-300: #b7b5ac;
+    --color-base-400: #9f9d96;
+    --color-base-500: #878580;
+    --color-base-600: #6f6e69;
+    --color-base-700: #575653;
+    --color-base-800: #403e3c;
+    --color-base-850: #343331;
+    --color-base-900: #282726;
+    --color-base-950: #1c1b1a;
 
     --color-red-50: #ffe1d5;
     --color-red-100: #ffcabb;
