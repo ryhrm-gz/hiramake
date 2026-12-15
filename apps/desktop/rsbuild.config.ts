@@ -84,7 +84,7 @@ export default defineConfig({
         target: "web",
         distPath: { root: "dist/renderer" },
       },
-      html: { title: "ade" },
+      html: { title: "ade", template: "./src/renderer/index.html" },
     },
   },
 })
