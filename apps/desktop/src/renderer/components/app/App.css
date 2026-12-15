@@ -2,7 +2,6 @@
   /* Part colors: tune here, not in the rules below. Each points at a token in tokens.css. */
   :root {
     --app-titlebar-bg: light-dark(var(--color-paper), var(--color-black));
-    --app-titlebar-border: light-dark(var(--color-base-50), var(--color-base-950));
     --app-shell-bg: light-dark(var(--color-paper), var(--color-black));
     --app-shell-text: light-dark(var(--color-black), var(--color-base-200));
     --app-icon-btn-text: light-dark(var(--color-base-600), var(--color-base-500));
@@ -31,7 +30,6 @@
     flex-shrink: 0;
     height: var(--app-titlebar-height);
     background-color: var(--app-titlebar-bg);
-    border-bottom: 1px solid var(--app-titlebar-border);
     -webkit-app-region: drag;
     user-select: none;
   }
@@ -41,6 +39,12 @@
   .app-titlebar :is(button, input, select, a, [role="tab"], [role="menu"]),
   [popover] {
     -webkit-app-region: no-drag;
+  }
+
+  /* An open popover's backdrop covers the window and inherits no-drag. The toast viewport is always
+     open, so its backdrop would keep the title bar from ever dragging the window. */
+  [popover]::backdrop {
+    display: none;
   }
 
   .app-shell {
