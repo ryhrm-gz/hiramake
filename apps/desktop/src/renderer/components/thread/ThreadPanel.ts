@@ -15,6 +15,7 @@ import { SendKey } from "../../state/Preferences"
 import { ProviderName } from "../icon/ProviderLogo"
 import { ApprovalCardNoDeps } from "./ApprovalCard"
 import { ThreadComposerNoDeps } from "./Composer"
+import { promptQueriesLayer } from "./PromptInput"
 import { ThreadPanelMessage, ThreadPanelModel } from "./lib/ThreadPanelModel"
 import { ThreadTimeline } from "./Timeline"
 import { CloseIcon } from "../icon/glyphs"
@@ -47,6 +48,7 @@ const ThreadPanelDef = Html.component({
         key: "composer",
         props: {
           threadId: $.props.thread.threadId,
+          cwd: $.props.thread.cwd,
           provider: $.props.thread.provider,
           status: $.props.thread.status,
           model: $.props.thread.model,
@@ -177,6 +179,7 @@ export const ThreadPanel = ThreadPanelNoDeps.pipe(
       RespondToApproval.layer,
       SetModel.layer,
       SetEffort.layer,
+      promptQueriesLayer,
     ).pipe(Layer.provide(AdeClient.layer)),
   ),
 )

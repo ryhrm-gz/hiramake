@@ -21,12 +21,13 @@ import {
   ThreadStatus,
   visibleModelsForProvider,
 } from "../../state/WorkspaceState"
-import { defaultPreferences, SendKey, sendKeyHint, sendsMessage } from "../../state/Preferences"
+import { defaultPreferences, SendKey, sendKeyHint } from "../../state/Preferences"
 import { selectMenu } from "../kit/SelectMenu"
 import { ProviderName } from "../icon/ProviderLogo"
 import { defineIcon } from "../icon/Icon"
 import { roundButtonClass } from "../kit/lib/styles"
-import { composerCardClass, composerFooterClass, promptInputClass, threadColumnClass } from "./lib/styles"
+import { PromptInput } from "./PromptInput"
+import { composerCardClass, composerFooterClass, threadColumnClass } from "./lib/styles"
 import arrowUpSvg from "iconoir/icons/regular/arrow-up.svg" with { type: "text" }
 
 const SendIcon = defineIcon(arrowUpSvg, { size: 16, strokeWidth: 2 })
@@ -63,6 +64,7 @@ type H = HtmlNS.H<ThreadComposerMessage>
 
 interface ComposerViewState {
   readonly props: {
+    readonly cwd: string
     readonly provider: ProviderKind
     readonly status: ThreadStatus
     readonly model: string | null
@@ -86,7 +88,7 @@ interface ComposerViewState {
  * ```
  * form composer
  * └─ div composer-card
- *    ├─ textarea composer-input  ComposerInput
+ *    ├─ ComposerInput  PromptInput
  *    └─ div composer-footer
  *       ├─ span provider
  *       ├─ ComposerControls  model and effort selects
@@ -97,6 +99,7 @@ export const ThreadComposerNoDeps = Html.component({
   name: "ThreadComposer",
   props: Schema.Struct({
     threadId: Schema.String,
+    cwd: Schema.String,
     provider: ProviderKind,
     status: ThreadStatus,
     model: Schema.NullOr(Schema.String),
@@ -188,7 +191,7 @@ export const ThreadComposerNoDeps = Html.component({
       changingEffort: h.isRunning(SetEffort),
     }
     return h.form.class("shrink-0", threadColumnClass).on("submit", ThreadComposerMessage.SubmittedTurn()).children(
-      h.div.class(composerCardClass).children(
+      h.div.id(cardId(h)).class(composerCardClass).children(
         ComposerInput(h, state),
         h.div.class(composerFooterClass).children(
           h.span.attr("data-testid", "thread-provider").class("shrink-0 px-2 text-xs text-tx-2").children(
@@ -202,26 +205,29 @@ export const ThreadComposerNoDeps = Html.component({
   },
 })
 
+const cardId = (h: H): string => h.id("card")
+
 /** The message draft, sent with the preferred key. */
 const ComposerInput = (h: H, { props, draft, sending }: ComposerViewState) => {
   const sendKey = props.sendKey ?? defaultPreferences.sendKey
-  return h.textarea
-    .attrs({
-      "aria-label": "メッセージ",
-      rows: "1",
+  return PromptInput(h, {
+    props: {
+      value: draft,
+      cwd: props.cwd,
+      provider: props.provider,
+      sendKey,
       placeholder: props.status === "running"
         ? "現在のターンが完了するまでお待ちください…"
         : `${providerLabel(props.provider)} に調査・編集・コマンド実行を依頼… (${sendKeyHint(sendKey)})`,
-    })
-    .class(promptInputClass("reply"))
-    .value(draft)
-    .disabled(sending)
-    .on("input", ({ value }) => ThreadComposerMessage.UpdatedDraft({ value }))
-    .on(
-      "keydown",
-      (press) => sendsMessage(sendKey, press) ? ThreadComposerMessage.SubmittedTurn() : undefined,
-      { preventDefault: true },
-    )
+      disabled: sending,
+      variant: "reply",
+      anchorId: cardId(h),
+    },
+    onEmit: {
+      Updated: ({ value }) => ThreadComposerMessage.UpdatedDraft({ value }),
+      Submitted: () => ThreadComposerMessage.SubmittedTurn(),
+    },
+  })
 }
 
 /** `div`: the thread's model and, when it has levels, its effort. */

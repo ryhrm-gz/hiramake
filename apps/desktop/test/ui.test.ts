@@ -86,6 +86,8 @@ import {
   WorktreeTerminals,
 } from "../src/renderer/services/TerminalQueries"
 import { ApprovalCardEvents, ApprovalCardNoDeps } from "../src/renderer/components/thread/ApprovalCard"
+import { PromptInput } from "../src/renderer/components/thread/PromptInput"
+import { PromptInputEvents } from "../src/renderer/components/thread/lib/PromptInputModel"
 import { ThreadComposerEvents, ThreadComposerNoDeps } from "../src/renderer/components/thread/Composer"
 import { ThreadPanelNoDeps } from "../src/renderer/components/thread/ThreadPanel"
 import { ThreadTimeline, TimelineItemView } from "../src/renderer/components/thread/Timeline"
@@ -1431,7 +1433,7 @@ test("NewThreadConfigRow renders provider, model, effort selects and loading/def
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("NewThreadPanel switches provider, updates model and effort selects from settings and catalog, sends on Cmd+Enter without permissionMode, and emits Started", () => {
+test("NewThreadPanel switches provider, updates model and effort selects from settings and catalog, sends without permissionMode, and emits Started", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(NewThreadPanelNoDeps, {
       cwd: "/workspace",
@@ -1453,7 +1455,6 @@ test("NewThreadPanel switches provider, updates model and effort selects from se
       },
       providerCatalog: sampleProviderCatalog,
     })
-    const messageBox = HtmlLocator.role("textbox", { name: "メッセージ" })
     const sendBtn = HtmlLocator.role("button", { name: "送信" })
 
     s.expect(sendBtn).toBeDisabled()
@@ -1466,15 +1467,17 @@ test("NewThreadPanel switches provider, updates model and effort selects from se
       effort: "xhigh",
     })
 
-    s.type(messageBox, "Inspect repo")
+    expect(childProps(s, PromptInput)).toMatchObject({
+      cwd: "/workspace",
+      provider: "antigravity",
+      sendKey: "mod-enter",
+      variant: "start",
+    })
+
+    s.childEmit(PromptInput, PromptInputEvents.Updated({ value: "Inspect repo" }))
       .expect(sendBtn).toBeDisabled(false)
-      .keydown(messageBox, "Enter")
-      .expectIgnored()
-      .expectNone()
-    expect(s.defaultPrevented).toBe(false)
-    s.keydown(messageBox, "Enter", { meta: true })
-    expect(s.defaultPrevented).toBe(true)
-    s.expectExact(StartThread)
+      .childEmit(PromptInput, PromptInputEvents.Submitted())
+      .expectExact(StartThread)
     expect(s.pending[0]?.command.args).toEqual({
       provider: "antigravity",
       cwd: "/workspace",
@@ -1484,7 +1487,7 @@ test("NewThreadPanel switches provider, updates model and effort selects from se
     })
     s.resolve(StartThread, { threadId: "t-agy" })
       .emitted(NewThreadPanelEvents.Started({ threadId: "t-agy" }))
-      .expect(messageBox).toHaveValue("")
+    expect(childProps(s, PromptInput).value).toBe("")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -1502,7 +1505,7 @@ test("NewThreadPanel shows loading/default option when catalog is unavailable", 
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("NewThreadPanel sends on Enter when it is the send key, ignores Shift+Enter, and preserves draft on StartThread failure", () => {
+test("NewThreadPanel preserves draft on StartThread failure", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(NewThreadPanelNoDeps, {
       cwd: "/workspace",
@@ -1510,63 +1513,55 @@ test("NewThreadPanel sends on Enter when it is the send key, ignores Shift+Enter
       connected: true,
       sendKey: "enter",
     })
-    const messageBox = HtmlLocator.role("textbox", { name: "メッセージ" })
-    const sendBtn = HtmlLocator.role("button", { name: "送信" })
+    expect(childProps(s, PromptInput).sendKey).toBe("enter")
 
-    s.type(messageBox, "First line")
-      .keydown(messageBox, "Enter", { shift: true })
-      .expectIgnored()
-      .expectNone()
-      .click(sendBtn)
+    s.childEmit(PromptInput, PromptInputEvents.Updated({ value: "First line" }))
+      .click(HtmlLocator.role("button", { name: "送信" }))
       .expectExact(StartThread)
       .fail(StartThread, new CommandError({ message: "Provider down" }))
       .expect(HtmlLocator.role("alert")).toHaveText(/Provider down/)
-      .expect(messageBox).toHaveValue("First line")
-      .click(HtmlLocator.role("button", { name: "エラーを閉じる" }))
+    expect(childProps(s, PromptInput).value).toBe("First line")
+    s.click(HtmlLocator.role("button", { name: "エラーを閉じる" }))
       .expect(HtmlLocator.role("alert")).toBeAbsent()
-      .keydown(messageBox, "Enter")
+      .childEmit(PromptInput, PromptInputEvents.Submitted())
       .expectExact(StartThread)
       .resolve(StartThread, { threadId: "t1" })
       .emitted(NewThreadPanelEvents.Started({ threadId: "t1" }))
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("ThreadComposer sends on Cmd/Ctrl+Enter, leaves Enter and IME to the textarea, emits Failed/ClearedError, and clears draft on success", () => {
+test("ThreadComposer sends the draft, emits Failed/ClearedError, and clears the draft on success", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(ThreadComposerNoDeps, {
       threadId: "t1",
+      cwd: "/repo",
       provider: "claude",
       status: "idle",
       model: "default",
       effort: "high",
       connected: true,
     })
-    const messageBox = HtmlLocator.role("textbox", { name: "メッセージ" })
     const sendBtn = HtmlLocator.role("button", { name: "送信" })
 
+    expect(childProps(s, PromptInput)).toMatchObject({ cwd: "/repo", provider: "claude", variant: "reply" })
     s.expect(sendBtn).toBeDisabled()
-      .type(messageBox, "Inspect src/index.ts")
+      .childEmit(PromptInput, PromptInputEvents.Updated({ value: "Inspect src/index.ts" }))
       .expect(sendBtn).toBeDisabled(false)
-      .keydown(messageBox, "Enter")
-      .expectIgnored()
-      .expectNone()
-      .keydown(messageBox, "Enter", { meta: true, composing: true })
-      .expectIgnored()
-      .expectNone()
-      .keydown(messageBox, "Enter", { meta: true })
+      .childEmit(PromptInput, PromptInputEvents.Submitted())
       .expectExact(SendTurn)
       .emitted(ThreadComposerEvents.ClearedError())
     expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", text: "Inspect src/index.ts" })
+    expect(childProps(s, PromptInput).disabled).toBe(true)
     s.resolve(SendTurn, { turnId: "turn-1" })
-      .expect(messageBox).toHaveValue("")
+    expect(childProps(s, PromptInput).value).toBe("")
 
-    s.type(messageBox, "Keep on failure")
-      .keydown(messageBox, "Enter", { ctrl: true })
+    s.childEmit(PromptInput, PromptInputEvents.Updated({ value: "Keep on failure" }))
+      .click(sendBtn)
       .expectExact(SendTurn)
       .emitted(ThreadComposerEvents.ClearedError())
       .fail(SendTurn, new CommandError({ message: "send failed" }))
       .emitted(ThreadComposerEvents.Failed({ message: "send failed" }))
-      .expect(messageBox).toHaveValue("Keep on failure")
+    expect(childProps(s, PromptInput).value).toBe("Keep on failure")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -1611,6 +1606,7 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
     })
     expect(childProps(s, ThreadComposerNoDeps, "composer")).toEqual({
       threadId: "t1",
+      cwd: thread.cwd,
       provider: "claude",
       status: "running",
       model: thread.model,
@@ -1634,6 +1630,7 @@ test("ThreadComposer supports interrupt with no session controls", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(ThreadComposerNoDeps, {
       threadId: "t1",
+      cwd: "/repo",
       provider: "claude",
       status: "running",
       model: "default",
@@ -1826,6 +1823,7 @@ test("ThreadComposer switches model via composer select without Permission mode"
     const claudeCatalog = sampleProviderCatalog.find((p) => p.provider === "claude")!
     const s = yield* HtmlScene.make(ThreadComposerNoDeps, {
       threadId: "t1",
+      cwd: "/repo",
       provider: "claude",
       status: "idle",
       model: "claude-opus-5-5",
@@ -1854,6 +1852,7 @@ test("ThreadComposer keeps hidden current model selectable and disables model/ef
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(ThreadComposerNoDeps, {
       threadId: "t1",
+      cwd: "/repo",
       provider: "claude",
       status: "idle",
       model: "claude-opus-5-5",
@@ -1876,6 +1875,7 @@ test("ThreadComposer keeps hidden current model selectable and disables model/ef
     s.resolve(SetEffort, { effort: "xhigh" })
       .props({
         threadId: "t1",
+        cwd: "/repo",
         provider: "claude",
         status: "running",
         model: "claude-opus-5-5",
@@ -2075,6 +2075,7 @@ test("ThreadComposer, TimelineItemView, and ThreadPanel render Antigravity role 
   Effect.gen(function*() {
     const composerScene = yield* HtmlScene.make(ThreadComposerNoDeps, {
       threadId: thread.threadId,
+      cwd: thread.cwd,
       provider: "antigravity",
       status: "idle",
       model: "gemini-4-neon",
@@ -2084,7 +2085,6 @@ test("ThreadComposer, TimelineItemView, and ThreadPanel render Antigravity role 
       providerCatalog: antigravityCatalog,
     })
     const modelSelect = HtmlLocator.role("combobox", { name: "Model" })
-    const messageBox = HtmlLocator.role("textbox", { name: "メッセージ" })
 
     composerScene.expect(modelSelect).toExist()
     expect(selectValues(composerScene, "model", "Model")).toEqual([
@@ -2097,12 +2097,12 @@ test("ThreadComposer, TimelineItemView, and ThreadPanel render Antigravity role 
     expect(selectedValue(composerScene, "effort", "Effort")).toBe("high")
     composerScene.expect(HtmlLocator.role("combobox", { name: "権限モード" })).toBeAbsent()
       .expect(Locator.testId("thread-provider")).toHaveText("Antigravity")
-      .expect(messageBox).toHaveAttribute(
-        "placeholder",
-        "Antigravity に調査・編集・コマンド実行を依頼… (Cmd/Ctrl+Enter で送信、Enter で改行)",
-      )
-      .props({
+    expect(childProps(composerScene, PromptInput).placeholder).toBe(
+      "Antigravity に調査・編集・コマンド実行を依頼… (Cmd/Ctrl+Enter で送信、Enter で改行)",
+    )
+    composerScene.props({
         threadId: thread.threadId,
+        cwd: thread.cwd,
         provider: "antigravity",
         status: "idle",
         model: "gemini-4-neon",
@@ -2110,10 +2110,10 @@ test("ThreadComposer, TimelineItemView, and ThreadPanel render Antigravity role 
         connected: true,
         sendKey: "enter",
       })
-      .expect(messageBox).toHaveAttribute(
-        "placeholder",
-        "Antigravity に調査・編集・コマンド実行を依頼… (Enter で送信、Shift+Enter で改行)",
-      )
+    expect(childProps(composerScene, PromptInput)).toMatchObject({
+      sendKey: "enter",
+      placeholder: "Antigravity に調査・編集・コマンド実行を依頼… (Enter で送信、Shift+Enter で改行)",
+    })
 
     const panelScene = yield* HtmlScene.make(ThreadPanelNoDeps, {
       thread,

@@ -316,6 +316,7 @@ export const ThreadComposerCases = Case.make(ThreadComposerNoDeps, {
   sending: {
     props: {
       threadId: "t1",
+      cwd: FIXTURE_CWD,
       provider: "claude",
       status: "idle",
       model: null,

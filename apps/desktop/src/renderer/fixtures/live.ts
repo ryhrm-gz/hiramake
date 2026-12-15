@@ -9,6 +9,7 @@ import { Query } from "effect/ui"
 import { DesktopBridge } from "../services/DesktopBridge"
 import { LiveWorkspace } from "../state/LiveWorkspace"
 import type { WorkspaceState } from "../state/WorkspaceState"
+import { matchSampleFiles, sampleSkills } from "./prompt"
 import { FIXTURE_CWD, sampleProviderCatalog } from "./workspace"
 
 /** The workspace arrives once and the stream stays open (connected). */
@@ -70,6 +71,10 @@ export const fakeServerLayer = Layer.mergeAll(
         : (request.method === "GET" && path === "/providers/models") ||
             (request.method === "POST" && path === "/providers/models/refresh")
         ? json(request, { providers: sampleProviderCatalog })
+        : request.method === "GET" && path === "/git/files"
+        ? json(request, { entries: matchSampleFiles(url.searchParams.get("query") ?? "") })
+        : request.method === "GET" && /^\/providers\/[^/]+\/skills$/.test(path)
+        ? json(request, { skills: sampleSkills })
         : HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }))
       return Effect.succeed(response).pipe(Effect.delay(Duration.millis(600)))
     }),

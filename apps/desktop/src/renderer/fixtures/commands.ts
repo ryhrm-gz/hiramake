@@ -24,6 +24,7 @@ import {
 } from "../services/Commands"
 import { SavePreferences } from "../services/PreferencesStore"
 import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries"
+import { promptLayer } from "./prompt"
 
 /** Thread Commands that succeed after a short delay, so the busy labels flash. */
 export const threadCommandsLayer = Layer.mergeAll(
@@ -32,6 +33,7 @@ export const threadCommandsLayer = Layer.mergeAll(
   RespondToApproval.toLayer(({ requestId }) => Effect.succeed({ requestId }).pipe(Effect.delay("700 millis"))),
   SetModel.toLayer(({ model }) => Effect.succeed({ model }).pipe(Effect.delay("400 millis"))),
   SetEffort.toLayer(({ effort }) => Effect.succeed({ effort }).pipe(Effect.delay("400 millis"))),
+  promptLayer,
 )
 
 /** Thread Commands that never finish: the panel stays in its busy state. */
@@ -41,6 +43,7 @@ export const threadCommandsPendingLayer = Layer.mergeAll(
   RespondToApproval.toLayer(() => Effect.never),
   SetModel.toLayer(() => Effect.never),
   SetEffort.toLayer(() => Effect.never),
+  promptLayer,
 )
 
 /** Thread Commands that all fail with `message`. */
@@ -51,16 +54,18 @@ export const threadCommandsFailingLayer = (message: string) =>
     RespondToApproval.toLayer(() => Effect.fail(new CommandError({ message }))),
     SetModel.toLayer(() => Effect.fail(new CommandError({ message }))),
     SetEffort.toLayer(() => Effect.fail(new CommandError({ message }))),
+    promptLayer,
   )
 
 // --- NewThreadPanel --------------------------------------------------------
 
-export const startThreadLayer = StartThread.toLayer(() =>
-  Effect.succeed({ threadId: "t-started" }).pipe(Effect.delay("900 millis"))
+export const startThreadLayer = Layer.mergeAll(
+  StartThread.toLayer(() => Effect.succeed({ threadId: "t-started" }).pipe(Effect.delay("900 millis"))),
+  promptLayer,
 )
-export const startThreadPendingLayer = StartThread.toLayer(() => Effect.never)
+export const startThreadPendingLayer = Layer.mergeAll(StartThread.toLayer(() => Effect.never), promptLayer)
 export const startThreadFailingLayer = (message: string) =>
-  StartThread.toLayer(() => Effect.fail(new CommandError({ message })))
+  Layer.mergeAll(StartThread.toLayer(() => Effect.fail(new CommandError({ message }))), promptLayer)
 
 // --- SettingsPanel ---------------------------------------------------------
 

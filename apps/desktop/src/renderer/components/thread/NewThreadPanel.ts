@@ -21,11 +21,12 @@ import {
   resolveNewThreadModel,
   visibleModelsForProvider,
 } from "../../state/WorkspaceState"
-import { defaultPreferences, SendKey, sendKeyHint, sendsMessage } from "../../state/Preferences"
+import { defaultPreferences, SendKey, sendKeyHint } from "../../state/Preferences"
 import { CloseIcon } from "../icon/glyphs"
 import { defineIcon } from "../icon/Icon"
 import { roundButtonClass } from "../kit/lib/styles"
-import { composerCardClass, composerFooterClass, promptInputClass, threadAlertClass } from "./lib/styles"
+import { PromptInput, promptQueriesLayer } from "./PromptInput"
+import { composerCardClass, composerFooterClass, threadAlertClass } from "./lib/styles"
 import arrowUpSvg from "iconoir/icons/regular/arrow-up.svg" with { type: "text" }
 import folderSvg from "iconoir/icons/regular/folder.svg" with { type: "text" }
 
@@ -158,6 +159,7 @@ export const NewThreadPanelNoDeps = Html.component({
         NewThreadContext(h, h.props),
         NewThreadComposer(h, {
           model,
+          cwd: h.props.cwd,
           connected: h.props.connected,
           sendKey: h.props.sendKey ?? defaultPreferences.sendKey,
           agentsSettings: h.props.agentsSettings ?? defaultSettings.agents,
@@ -188,6 +190,7 @@ const NewThreadAlert = (h: H, error: string) =>
   )
 
 interface NewThreadComposerState {
+  readonly cwd: string
   readonly model: NewThreadPanelModel
   readonly connected: boolean
   readonly sendKey: SendKey
@@ -201,7 +204,7 @@ interface NewThreadComposerState {
 /**
  * ```
  * form composer
- * ├─ textarea  the first message
+ * ├─ PromptInput  the first message
  * └─ div composer-footer
  *    ├─ NewThreadConfigRow  provider, model, effort
  *    └─ button  Send
@@ -210,22 +213,24 @@ interface NewThreadComposerState {
 const NewThreadComposer = (h: H, state: NewThreadComposerState) => {
   const { model, starting } = state
   const canSend = state.connected && model.draft.trim() !== "" && !starting
-  return h.form.class(composerCardClass).on("submit", NewThreadPanelMessage.SubmittedNewThread()).children(
-    h.textarea
-      .attrs({
-        "aria-label": "メッセージ",
-        rows: "2",
+  const cardId = h.id("card")
+  return h.form.id(cardId).class(composerCardClass).on("submit", NewThreadPanelMessage.SubmittedNewThread()).children(
+    PromptInput(h, {
+      props: {
+        value: model.draft,
+        cwd: state.cwd,
+        provider: model.provider,
+        sendKey: state.sendKey,
         placeholder: `作業内容を入力… (${sendKeyHint(state.sendKey)})`,
-      })
-      .class(promptInputClass("start"))
-      .value(model.draft)
-      .disabled(starting)
-      .on("input", ({ value }) => NewThreadPanelMessage.UpdatedDraft({ value }))
-      .on(
-        "keydown",
-        (press) => sendsMessage(state.sendKey, press) ? NewThreadPanelMessage.SubmittedNewThread() : undefined,
-        { preventDefault: true },
-      ),
+        disabled: starting,
+        variant: "start",
+        anchorId: cardId,
+      },
+      onEmit: {
+        Updated: ({ value }) => NewThreadPanelMessage.UpdatedDraft({ value }),
+        Submitted: () => NewThreadPanelMessage.SubmittedNewThread(),
+      },
+    }),
     h.div.class(composerFooterClass).children(
       NewThreadConfigRow(h, {
         props: {
@@ -333,5 +338,5 @@ export const NewThreadConfigRow = Html.component({
 })
 
 export const NewThreadPanel = NewThreadPanelNoDeps.pipe(
-  Component.provide(StartThread.layer.pipe(Layer.provide(AdeClient.layer))),
+  Component.provide(Layer.mergeAll(StartThread.layer, promptQueriesLayer).pipe(Layer.provide(AdeClient.layer))),
 )
