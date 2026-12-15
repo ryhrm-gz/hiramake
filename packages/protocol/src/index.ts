@@ -47,6 +47,15 @@ export const ProviderModelsResponse = Schema.Struct({
 })
 export type ProviderModelsResponse = typeof ProviderModelsResponse.Type
 
+/** A skill the agent runs when a message starts with `/name`. */
+export const ProviderSkill = Schema.Struct({
+  name: Schema.String,
+  description: Schema.String,
+  /** It comes with the agent, rather than from the user, the project or a plugin. */
+  builtin: Schema.Boolean,
+})
+export type ProviderSkill = typeof ProviderSkill.Type
+
 export const Decision = Schema.Literals(["allow", "deny"])
 export type Decision = typeof Decision.Type
 
@@ -90,6 +99,25 @@ export const normalizeCwd = (cwd: string): string => {
   const stripped = trimmed.replace(/[\\/]+$/, "")
   if (stripped === "" && trimmed.startsWith("/")) return "/"
   return stripped
+}
+
+// ---------------------------------------------------------------------------
+// File mentions
+// ---------------------------------------------------------------------------
+
+/**
+ * How a message attaches a file or folder: `@path`, relative to the thread's folder and quoted when
+ * the path has whitespace. A folder ends in `/`. Claude Code reads this form itself.
+ */
+export const formatFileMention = (path: string): string => /\s/.test(path) ? `@"${path}"` : `@${path}`
+
+/** The paths a message mentions, in order and once each. A mention starts the text or follows whitespace. */
+export const parseFileMentions = (text: string): ReadonlyArray<string> => {
+  const paths = new Set<string>()
+  for (const match of text.matchAll(/(?<=^|\s)@(?:"([^"\n]+)"|([^\s"]+))/g)) {
+    paths.add((match[1] ?? match[2])!)
+  }
+  return [...paths]
 }
 
 // ---------------------------------------------------------------------------
@@ -390,6 +418,17 @@ export const GitFileDiff = Schema.Struct({
 })
 export type GitFileDiff = typeof GitFileDiff.Type
 
+// ---------------------------------------------------------------------------
+// File search
+// ---------------------------------------------------------------------------
+
+export const FileEntry = Schema.Struct({
+  /** Relative to the worktree, with `/` between its parts. */
+  path: Schema.String,
+  kind: Schema.Literals(["file", "directory"]),
+})
+export type FileEntry = typeof FileEntry.Type
+
 export const AppEvent = Schema.Union([
   ThreadStarted,
   SessionReady,
@@ -452,6 +491,12 @@ export class ProviderUnavailable extends Schema.TaggedError<ProviderUnavailable>
   "ProviderUnavailable",
   { provider: Schema.String },
   { httpApiStatus: 422 },
+) {}
+
+export class ProviderSkillsFailed extends Schema.TaggedError<ProviderSkillsFailed>()(
+  "ProviderSkillsFailed",
+  { provider: ProviderKind, message: Schema.String },
+  { httpApiStatus: 500 },
 ) {}
 
 export class ThreadAlreadyActive extends Schema.TaggedError<ThreadAlreadyActive>()(
@@ -698,6 +743,13 @@ export class ProvidersApi extends HttpApiGroup.make("providers", { topLevel: tru
   HttpApiEndpoint.post("refreshProviderModels", "/providers/models/refresh", {
     success: ProviderModelsResponse,
   }),
+  HttpApiEndpoint.get("listProviderSkills", "/providers/:provider/skills", {
+    params: { provider: ProviderKind },
+    /** The folder the skills are read for: a project can bring its own. */
+    query: { cwd: Schema.NonEmptyString },
+    success: Schema.Struct({ skills: Schema.Array(ProviderSkill) }),
+    error: ProviderSkillsFailed,
+  }),
 ) {}
 
 export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
@@ -710,6 +762,11 @@ export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
     query: { path: Schema.NonEmptyString, file: Schema.NonEmptyString, scope: GitDiffScope },
     success: GitFileDiff,
     error: [WorktreeNotFound, NotAGitRepository, InvalidGitFilePath, GitCommandFailed],
+  }),
+  HttpApiEndpoint.get("searchFiles", "/git/files", {
+    query: { path: Schema.NonEmptyString, query: Schema.String },
+    success: Schema.Struct({ entries: Schema.Array(FileEntry) }),
+    error: [WorktreeNotFound, NotAGitRepository, GitCommandFailed],
   }),
 ) {}
 
