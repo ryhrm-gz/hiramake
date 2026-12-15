@@ -21,6 +21,7 @@ import {
   ThreadStatus,
   visibleModelsForProvider,
 } from "../../state/WorkspaceState"
+import { defaultPreferences, SendKey, sendKeyHint, sendsMessage } from "../../state/Preferences"
 import { selectMenu } from "../kit/SelectMenu"
 import { ProviderName } from "../icon/ProviderLogo"
 import { defineIcon } from "../icon/Icon"
@@ -67,6 +68,7 @@ interface ComposerViewState {
     readonly model: string | null
     readonly effort: EffortLevel | null
     readonly connected: boolean
+    readonly sendKey?: SendKey | undefined
     readonly agentSettings?: AgentSettings | undefined
     readonly providerCatalog?: ProviderCatalogEntry | null | undefined
     readonly modelsLoading?: boolean | undefined
@@ -100,6 +102,7 @@ export const ThreadComposerNoDeps = Html.component({
     model: Schema.NullOr(Schema.String),
     effort: Schema.NullOr(EffortLevel),
     connected: Schema.Boolean,
+    sendKey: Schema.optional(SendKey),
     agentSettings: Schema.optional(AgentSettings),
     providerCatalog: Schema.optional(Schema.NullOr(ProviderCatalogEntry)),
     modelsLoading: Schema.optional(Schema.Boolean),
@@ -199,15 +202,16 @@ export const ThreadComposerNoDeps = Html.component({
   },
 })
 
-/** The message draft: Enter sends, Shift+Enter breaks the line. */
-const ComposerInput = (h: H, { props, draft, sending }: ComposerViewState) =>
-  h.textarea
+/** The message draft, sent with the preferred key. */
+const ComposerInput = (h: H, { props, draft, sending }: ComposerViewState) => {
+  const sendKey = props.sendKey ?? defaultPreferences.sendKey
+  return h.textarea
     .attrs({
       "aria-label": "メッセージ",
       rows: "1",
       placeholder: props.status === "running"
         ? "現在のターンが完了するまでお待ちください…"
-        : `${providerLabel(props.provider)} に調査・編集・コマンド実行を依頼… (Enter で送信、Shift+Enter で改行)`,
+        : `${providerLabel(props.provider)} に調査・編集・コマンド実行を依頼… (${sendKeyHint(sendKey)})`,
     })
     .class(promptInputClass("reply"))
     .value(draft)
@@ -215,10 +219,10 @@ const ComposerInput = (h: H, { props, draft, sending }: ComposerViewState) =>
     .on("input", ({ value }) => ThreadComposerMessage.UpdatedDraft({ value }))
     .on(
       "keydown",
-      ({ key, shift, composing }) =>
-        key === "Enter" && !shift && !composing ? ThreadComposerMessage.SubmittedTurn() : undefined,
+      (press) => sendsMessage(sendKey, press) ? ThreadComposerMessage.SubmittedTurn() : undefined,
       { preventDefault: true },
     )
+}
 
 /** `div`: the thread's model and, when it has levels, its effort. */
 const ComposerControls = (h: H, state: ComposerViewState) => {

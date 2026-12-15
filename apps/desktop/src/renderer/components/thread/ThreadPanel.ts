@@ -11,6 +11,7 @@ import {
   ThreadState,
   threadStatusLabel,
 } from "../../state/WorkspaceState"
+import { SendKey } from "../../state/Preferences"
 import { ProviderName } from "../icon/ProviderLogo"
 import { ApprovalCardNoDeps } from "./ApprovalCard"
 import { ThreadComposerNoDeps } from "./Composer"
@@ -32,6 +33,7 @@ const ThreadPanelDef = Html.component({
     connected: Schema.Boolean,
     /** Its worktree was deleted: the history stays readable, but it takes no more messages. */
     archived: Schema.optional(Schema.Boolean),
+    sendKey: Schema.optional(SendKey),
     agentSettings: Schema.optional(AgentSettings),
     providerCatalog: Schema.optional(Schema.NullOr(ProviderCatalogEntry)),
     modelsLoading: Schema.optional(Schema.Boolean),
@@ -50,6 +52,7 @@ const ThreadPanelDef = Html.component({
           model: $.props.thread.model,
           effort: $.props.thread.effort,
           connected: $.props.connected,
+          ...($.props.sendKey !== undefined ? { sendKey: $.props.sendKey } : {}),
           ...($.props.agentSettings !== undefined ? { agentSettings: $.props.agentSettings } : {}),
           ...($.props.providerCatalog !== undefined ? { providerCatalog: $.props.providerCatalog } : {}),
           ...($.props.modelsLoading !== undefined ? { modelsLoading: $.props.modelsLoading } : {}),

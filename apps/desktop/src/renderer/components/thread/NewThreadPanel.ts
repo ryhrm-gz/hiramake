@@ -21,6 +21,7 @@ import {
   resolveNewThreadModel,
   visibleModelsForProvider,
 } from "../../state/WorkspaceState"
+import { defaultPreferences, SendKey, sendKeyHint, sendsMessage } from "../../state/Preferences"
 import { CloseIcon } from "../icon/glyphs"
 import { defineIcon } from "../icon/Icon"
 import { roundButtonClass } from "../kit/lib/styles"
@@ -88,6 +89,7 @@ export const NewThreadPanelNoDeps = Html.component({
     cwd: Schema.String,
     title: Schema.String,
     connected: Schema.Boolean,
+    sendKey: Schema.optional(SendKey),
     agentsSettings: Schema.optional(AgentSettingsMap),
     providerCatalog: Schema.optional(Schema.Array(ProviderCatalogEntry)),
     modelsLoading: Schema.optional(Schema.Boolean),
@@ -157,6 +159,7 @@ export const NewThreadPanelNoDeps = Html.component({
         NewThreadComposer(h, {
           model,
           connected: h.props.connected,
+          sendKey: h.props.sendKey ?? defaultPreferences.sendKey,
           agentsSettings: h.props.agentsSettings ?? defaultSettings.agents,
           providerCatalog: h.props.providerCatalog,
           modelsLoading: h.props.modelsLoading === true,
@@ -187,6 +190,7 @@ const NewThreadAlert = (h: H, error: string) =>
 interface NewThreadComposerState {
   readonly model: NewThreadPanelModel
   readonly connected: boolean
+  readonly sendKey: SendKey
   readonly agentsSettings: AgentSettingsMap
   readonly providerCatalog: ReadonlyArray<ProviderCatalogEntry> | undefined
   readonly modelsLoading: boolean
@@ -211,7 +215,7 @@ const NewThreadComposer = (h: H, state: NewThreadComposerState) => {
       .attrs({
         "aria-label": "メッセージ",
         rows: "2",
-        placeholder: "作業内容を入力… (Enter で送信、Shift+Enter で改行)",
+        placeholder: `作業内容を入力… (${sendKeyHint(state.sendKey)})`,
       })
       .class(promptInputClass("start"))
       .value(model.draft)
@@ -219,8 +223,7 @@ const NewThreadComposer = (h: H, state: NewThreadComposerState) => {
       .on("input", ({ value }) => NewThreadPanelMessage.UpdatedDraft({ value }))
       .on(
         "keydown",
-        ({ key, shift, composing }) =>
-          key === "Enter" && !shift && !composing ? NewThreadPanelMessage.SubmittedNewThread() : undefined,
+        (press) => sendsMessage(state.sendKey, press) ? NewThreadPanelMessage.SubmittedNewThread() : undefined,
         { preventDefault: true },
       ),
     h.div.class(composerFooterClass).children(

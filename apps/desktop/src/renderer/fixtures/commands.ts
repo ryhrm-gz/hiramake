@@ -22,6 +22,7 @@ import {
   StartThread,
   UpdateSettings,
 } from "../services/Commands"
+import { SavePreferences } from "../services/PreferencesStore"
 import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries"
 
 /** Thread Commands that succeed after a short delay, so the busy labels flash. */
@@ -84,6 +85,9 @@ export const refreshProviderModelsPendingLayer = RefreshProviderModels.toLayer((
 export const refreshProviderModelsFailingLayer = (message: string) =>
   RefreshProviderModels.toLayer(() => Effect.fail(new CommandError({ message })))
 
+/** Saves nothing, and leaves the page in the theme the workbench draws it in. */
+export const savePreferencesLayer = SavePreferences.toLayer(() => Effect.void)
+
 // --- App -------------------------------------------------------------------
 
 /**
@@ -106,6 +110,7 @@ export const appCommandsLayer = (
     ConfirmRemoveWorktree.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
     OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
     OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
+    savePreferencesLayer,
   )
 
 /** App Commands that never finish, to hold the sidebar's busy states. */
