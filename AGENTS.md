@@ -23,4 +23,4 @@ Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
 
 # Desktop UI (`@ade/desktop`)
 
-`apps/desktop/src/renderer/`・`apps/desktop/src/workbench/` や関連 UI テストを扱うときは、先に `apps/desktop/AGENTS.md` を読む（レイアウト・Pure CSS・Iconoir アイコン・UI workbench の規約）。
+`apps/desktop/src/renderer/`・`apps/desktop/src/workbench/` や関連 UI テストを扱うときは、先に `apps/desktop/AGENTS.md` を読む（レイアウト・Tailwind CSS と Flexoki カラー・Iconoir アイコン・UI workbench の規約）。
