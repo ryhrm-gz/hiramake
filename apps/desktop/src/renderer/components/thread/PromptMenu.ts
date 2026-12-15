@@ -20,6 +20,8 @@ type H = Html.H<PromptInputMessage>
 
 export interface PromptMenuState {
   readonly kind: "file" | "skill"
+  /** What the suggestions complete, such as `@src/a`. */
+  readonly typed: string
   readonly suggestions: ReadonlyArray<PromptSuggestion>
   /** The index the keys act on, or -1 while there is nothing to pick. */
   readonly highlighted: number

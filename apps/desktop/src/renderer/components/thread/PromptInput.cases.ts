@@ -15,11 +15,15 @@ const props = (value: string) => ({
 })
 const typed = (value: string) => ({
   props: props(value),
-  messages: [PromptInputMessage.UpdatedText({ value, caret: value.length })],
+  messages: [PromptInputMessage.UpdatedText({ value, caret: { at: value.length, typedFrom: 0 } })],
 })
 
 export const PromptInputCases = Case.make(PromptInput, {
   empty: { props: props(""), layer: promptLayer },
+  mentions: {
+    props: props("/effect-ui @apps/desktop/src/renderer/components/app/App.ts と @package.json を直して、\n@\"docs/design notes.md\" と @apps/server/ も見て"),
+    layer: promptLayer,
+  },
   files: { ...typed("@"), layer: promptLayer },
   skills: { ...typed("/"), layer: promptLayer },
   noMatch: { ...typed("@zzz"), layer: promptLayer },

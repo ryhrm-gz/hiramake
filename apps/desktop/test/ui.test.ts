@@ -87,6 +87,7 @@ import {
 } from "../src/renderer/services/TerminalQueries"
 import { ApprovalCardEvents, ApprovalCardNoDeps } from "../src/renderer/components/thread/ApprovalCard"
 import { PromptInput } from "../src/renderer/components/thread/PromptInput"
+import { EditPrompt } from "../src/renderer/components/thread/lib/PromptEditor"
 import { PromptInputEvents } from "../src/renderer/components/thread/lib/PromptInputModel"
 import { ThreadComposerEvents, ThreadComposerNoDeps } from "../src/renderer/components/thread/Composer"
 import { ThreadPanelNoDeps } from "../src/renderer/components/thread/ThreadPanel"
@@ -101,6 +102,7 @@ import {
   type WorkspaceState,
   type WorktreeState,
 } from "../src/renderer/state/WorkspaceState"
+import { shownPrompt, typedPrompt } from "./prompt-editor"
 
 const nth = (locator: Locator.Locator, index: number): Locator.Locator =>
   Locator.make(`${locator.description}[${index}]`, (root) => {
@@ -1949,29 +1951,28 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
 
   await Effect.gen(function*() {
     const play = yield* HtmlPlay.make(AppTest, {})
-    const messageBox = HtmlLocator.role("textbox", { name: "メッセージ" })
     const history = HtmlLocator.role("button", { name: "スレッド履歴" })
 
     // repo-two has the most recent thread, so its folder opens first, on a new-thread composer
     yield* play.expect(HtmlLocator.role("heading", { name: "repo-two · trunk" })).toExist()
-    yield* play.type(messageBox, "Composer draft in repo-two")
+    yield* play.mounted(EditPrompt, typedPrompt("Composer draft in repo-two"))
 
     // Open the feat worktree's thread from its history and type a draft into it
     yield* play.click(HtmlLocator.role("button", { name: /^feat/ }))
-    yield* play.expect(messageBox).toHaveValue("")
+    yield* play.expectMount(shownPrompt(""))
     yield* play.click(history)
     yield* play.click(HtmlLocator.role("menuitem", { name: /Work on feat/ }))
     yield* play.expect(HtmlLocator.role("tab", { name: /Work on feat/ })).toHaveAttribute("aria-selected", "true")
-    yield* play.type(messageBox, "Reply draft in feat")
+    yield* play.mounted(EditPrompt, typedPrompt("Reply draft in feat"))
 
     // Back to repo-two: its composer draft is intact
     yield* play.click(HtmlLocator.role("button", { name: /^trunk/ }))
-    yield* play.expect(messageBox).toHaveValue("Composer draft in repo-two")
+    yield* play.expectMount(shownPrompt("Composer draft in repo-two"))
 
     // And feat still has its thread tab and reply draft
     yield* play.click(HtmlLocator.role("button", { name: /^feat/ }))
     yield* play.expect(HtmlLocator.role("tab", { name: /Work on feat/ })).toHaveAttribute("aria-selected", "true")
-    yield* play.expect(messageBox).toHaveValue("Reply draft in feat")
+    yield* play.expectMount(shownPrompt("Reply draft in feat"))
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
 })
 
@@ -2027,14 +2028,13 @@ test("App submits NewThreadPanel through AdeClient POST /threads with initialMes
   await Effect.gen(function*() {
     const play = yield* HtmlPlay.make(AppTest, {})
     const modelSelect = HtmlLocator.role("combobox", { name: "Model" })
-    const messageBox = HtmlLocator.role("textbox", { name: "メッセージ" })
     const sendBtn = HtmlLocator.role("button", { name: "送信" })
 
     yield* play.expect(HtmlLocator.role("heading", { name: "my-app · main" })).toExist()
     yield* play.click(modelSelect)
     yield* play.click(HtmlLocator.role("option", { name: "Sonnet 5.5" }))
     yield* play.expect(modelSelect).toHaveText(showing("Sonnet 5.5"))
-    yield* play.type(messageBox, "Build sidebar")
+    yield* play.mounted(EditPrompt, typedPrompt("Build sidebar"))
     yield* play.click(sendBtn)
     yield* play.expect(HtmlLocator.role("heading", { name: "スレッドを開始中…" })).toExist()
 

@@ -5,7 +5,17 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { ThreadComposerNoDeps } from "../src/renderer/components/thread/Composer"
 import { PromptInput } from "../src/renderer/components/thread/PromptInput"
+import { EditPrompt } from "../src/renderer/components/thread/lib/PromptEditor"
 import { PromptInputEvents } from "../src/renderer/components/thread/lib/PromptInputModel"
+import {
+  caretAfter,
+  formatPrompt,
+  locateCaret,
+  mentionLabel,
+  parsePrompt,
+  type PromptPart,
+  tidyParts,
+} from "../src/renderer/components/thread/lib/promptText"
 import {
   completeTrigger,
   findTrigger,
@@ -14,13 +24,14 @@ import {
 } from "../src/renderer/components/thread/lib/promptTrigger"
 import { promptFailingLayer, promptLayer, sampleSkills } from "../src/renderer/fixtures/prompt"
 import { InterruptThread, SendTurn, SetEffort, SetModel } from "../src/renderer/services/Commands"
+import { shownPrompt, typedPrompt } from "./prompt-editor"
 
 const textBox = HtmlLocator.role("textbox", { name: "メッセージ" })
 const option = (name: string | RegExp) => HtmlLocator.role("option", { name })
 
 describe("findTrigger", () => {
-  const at = (value: string, caret = value.length) => {
-    const trigger = findTrigger(value, caret)
+  const at = (value: string, caret = value.length, typedFrom = 0) => {
+    const trigger = findTrigger(value, { at: caret, typedFrom })
     return trigger === null ? null : [trigger.kind, trigger.start, trigger.query]
   }
 
@@ -47,15 +58,87 @@ describe("findTrigger", () => {
     expect(at("/usr/bin")).toBeNull()
     expect(at("/review now")).toBeNull()
   })
+
+  test("ignores a mention before the caret, and finds what is typed after it", () => {
+    expect(at("@src/a", 6, 6)).toBeNull()
+    expect(at("/review", 7, 7)).toBeNull()
+    expect(at("@src/a @b", 9, 6)).toEqual(["file", 7, "b"])
+    expect(at("@src/a /b", 9, 6)).toBeNull()
+  })
 })
 
 test("completeTrigger keeps whitespace around what it writes and puts the caret after it", () => {
   const complete = (value: string, caret: number, text: string) =>
-    completeTrigger(value, findTrigger(value, caret)!, text)
+    completeTrigger(value, findTrigger(value, { at: caret, typedFrom: 0 })!, text)
   expect(complete("@ti", 3, "@a/Tip.ts")).toEqual({ value: "@a/Tip.ts ", caret: 10 })
   expect(complete("これ@ti", 5, "@Tip.ts")).toEqual({ value: "これ @Tip.ts ", caret: 11 })
   expect(complete("see @ti now", 7, "@Tip.ts")).toEqual({ value: "see @Tip.ts now", caret: 12 })
   expect(complete("@tiを直す", 3, "@Tip.ts")).toEqual({ value: "@Tip.ts を直す", caret: 8 })
+})
+
+const text = (value: string): PromptPart => ({ _tag: "Text", text: value })
+const mention = (kind: "file" | "directory" | "skill", value: string) =>
+  ({ _tag: "Mention", kind, text: value }) as const
+
+describe("parsePrompt", () => {
+  const parse = (value: string, ...picked: ReadonlyArray<string>) => parsePrompt(value, new Set(picked))
+
+  test("finds the leading skill, files and folders", () => {
+    expect(parse("/review @src/a.ts と @\"docs/a b.md\"\n@src/ を")).toEqual([
+      mention("skill", "/review"),
+      text(" "),
+      mention("file", "@src/a.ts"),
+      text(" と "),
+      mention("file", "@\"docs/a b.md\""),
+      text("\n"),
+      mention("directory", "@src/"),
+      text(" を"),
+    ])
+  })
+
+  test("leaves packages, addresses, paths and a later / as text, unless the file was picked", () => {
+    for (const value of ["@effect/ui を使う", "me@example.com", "/usr/bin を見て", "run /review", "これ@a.ts"]) {
+      expect(parse(value)).toEqual([text(value)])
+    }
+    expect(parse("@Makefile を", "@Makefile")).toEqual([mention("file", "@Makefile"), text(" を")])
+    expect(parse("")).toEqual([])
+  })
+})
+
+test("formatPrompt is parsePrompt's inverse, and keeps a mention apart from text that touches it", () => {
+  const value = "/review @src/a.ts と\n@src/ "
+  expect(formatPrompt(parsePrompt(value, new Set()))).toBe(value)
+  expect(formatPrompt([text("見て"), mention("file", "@a.ts"), mention("file", "@b.ts"), text("を")])).toBe(
+    "見て @a.ts @b.ts を",
+  )
+})
+
+test("tidyParts joins text and turns a skill that no longer starts the message into text", () => {
+  expect(tidyParts([text(" "), mention("skill", "/a"), text(""), text("b"), text("c")])).toEqual([
+    text(" "),
+    mention("skill", "/a"),
+    text("bc"),
+  ])
+  expect(tidyParts([text("x"), mention("skill", "/a"), text(" b")])).toEqual([text("x/a b")])
+  expect(tidyParts([mention("file", "@a.ts"), mention("skill", "/a")])).toEqual([mention("file", "@a.ts"), text("/a")])
+})
+
+test("a caret goes from parts to the message and back", () => {
+  const parts = [text("見て"), mention("file", "@a.ts"), text("を")]
+  expect(caretAfter([text("見")])).toEqual({ at: 1, typedFrom: 0 })
+  expect(caretAfter(parts.slice(0, 2))).toEqual({ at: 8, typedFrom: 8 })
+  expect(caretAfter(parts)).toEqual({ at: 10, typedFrom: 8 })
+  expect(locateCaret(parts, 1)).toEqual({ index: 0, offset: 1 })
+  expect(locateCaret(parts, 8)).toEqual({ index: 2, offset: 0 })
+  expect(locateCaret(parts, 10)).toEqual({ index: 2, offset: 1 })
+  expect(locateCaret(parts.slice(1, 2), 0)).toEqual({ index: 0, offset: 0 })
+  expect(locateCaret(parts.slice(1, 2), 5)).toBeNull()
+})
+
+test("mentionLabel shortens a path to its last part", () => {
+  expect(mentionLabel(mention("file", "@\"docs/a b.md\""))).toEqual({ name: "a b.md", title: "docs/a b.md" })
+  expect(mentionLabel(mention("directory", "@apps/server/"))).toEqual({ name: "server", title: "apps/server/" })
+  expect(mentionLabel(mention("skill", "/review"))).toEqual({ name: "review", title: "/review" })
 })
 
 test("matchSkills ranks the start of the name, then the name, then the description", () => {
@@ -86,6 +169,7 @@ const PromptInputTest = PromptInput.pipe(Component.provide(promptLayer))
 test("PromptInput submits on Cmd/Ctrl+Enter and leaves Enter and the input method's keys to the text box", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(PromptInputTest, props("mod-enter"))
+    s.expectMount(shownPrompt("hello"))
     s.keydown(textBox, "Enter").expectIgnored()
     expect(s.defaultPrevented).toBe(false)
     s.keydown(textBox, "Enter", { meta: true, composing: true }).expectIgnored()
@@ -98,6 +182,7 @@ test("PromptInput submits on Cmd/Ctrl+Enter and leaves Enter and the input metho
 test("PromptInput submits on Enter when that is the send key, but not on Shift+Enter or while composing", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(PromptInputTest, props("enter"))
+    s.expectMount(shownPrompt("hello"))
     s.keydown(textBox, "Enter", { shift: true }).expectIgnored()
     s.keydown(textBox, "Enter", { composing: true }).expectIgnored()
     s.keydown(textBox, "Enter").emitted(PromptInputEvents.Submitted())
@@ -131,7 +216,9 @@ const playComposer = Effect.fnUntraced(function*(queries: typeof promptLayer = p
     connected: true,
     sendKey: "enter",
   })
-  return { play, sent }
+  const draft = () => play.root.model()?.draft
+  const type = (value: string) => play.mounted(EditPrompt, typedPrompt(value))
+  return { play, sent, draft, type }
 })
 
 const run = <A, E>(effect: Effect.Effect<A, E, Scope.Scope | TestHost.TestHost>) =>
@@ -139,8 +226,8 @@ const run = <A, E>(effect: Effect.Effect<A, E, Scope.Scope | TestHost.TestHost>)
 
 test("the @ menu moves with the arrow keys, wraps, and writes the picked file with Enter or Tab", () =>
   run(Effect.gen(function*() {
-    const { play, sent } = yield* playComposer()
-    yield* play.type(textBox, "見て@apps/server")
+    const { play, sent, draft, type } = yield* playComposer()
+    yield* type("見て@apps/server")
     yield* play.expect(option(/^server/)).toHaveAttribute("aria-selected", "true")
     yield* play.keydown(textBox, "ArrowUp")
     yield* play.expect(option(/^Http.ts/)).toHaveAttribute("aria-selected", "true")
@@ -149,41 +236,68 @@ test("the @ menu moves with the arrow keys, wraps, and writes the picked file wi
 
     yield* play.keydown(textBox, "Enter", { composing: true })
     yield* play.expectIgnored()
-    yield* play.expect(textBox).toHaveValue("見て@apps/server")
+    expect(draft()).toBe("見て@apps/server")
     yield* play.keydown(textBox, "Enter")
-    yield* play.expect(textBox).toHaveValue("見て @apps/server/ ")
+    expect(draft()).toBe("見て @apps/server/ ")
     yield* play.expect(option(/^server/)).toBeAbsent()
     expect(sent).toEqual([])
 
-    yield* play.type(textBox, "見て @design")
+    yield* type("見て @design")
     yield* play.keydown(textBox, "Tab")
-    yield* play.expect(textBox).toHaveValue("見て @\"docs/design notes.md\" ")
+    expect(draft()).toBe("見て @\"docs/design notes.md\" ")
     yield* play.keydown(textBox, "Enter")
     expect(sent).toEqual(["見て @\"docs/design notes.md\""])
   })))
 
 test("the / menu picks a skill by click, and Escape closes it until another is typed", () =>
   run(Effect.gen(function*() {
-    const { play } = yield* playComposer()
-    yield* play.type(textBox, "/rev")
+    const { play, draft, type } = yield* playComposer()
+    yield* type("/rev")
     yield* play.click(option(/^security-review/))
-    yield* play.expect(textBox).toHaveValue("/security-review ")
+    expect(draft()).toBe("/security-review ")
 
-    yield* play.type(textBox, "/")
+    yield* type("/")
     yield* play.expect(option(/^simplify/)).toExist()
     yield* play.keydown(textBox, "Escape")
     yield* play.expect(option(/^simplify/)).toBeAbsent()
-    yield* play.type(textBox, "/s")
+    yield* type("/s")
     yield* play.expect(option(/^simplify/)).toBeAbsent()
-    yield* play.type(textBox, "")
-    yield* play.type(textBox, "/s")
+    yield* type("")
+    yield* type("/s")
     yield* play.expect(option(/^simplify/)).toExist()
+  })))
+
+test("a picked suggestion reaches the editor with its caret", () =>
+  run(Effect.gen(function*() {
+    const { play, type } = yield* playComposer()
+    yield* type("見て @design")
+    yield* play.keydown(textBox, "Enter")
+    const value = "見て @\"docs/design notes.md\" "
+    yield* play.expectMount(EditPrompt({
+      value,
+      pick: { id: 1, text: "@\"docs/design notes.md\"", value, caret: value.length },
+      provider: "claude",
+    }))
+  })))
+
+test("a space picks a file or skill typed in full, and otherwise stays the text box's", () =>
+  run(Effect.gen(function*() {
+    const { play, draft, type } = yield* playComposer()
+    yield* type("/simplif")
+    yield* play.keydown(textBox, " ")
+    yield* play.expectIgnored()
+    yield* type("/simplify")
+    yield* play.keydown(textBox, " ")
+    expect(draft()).toBe("/simplify ")
+    yield* type("見て @package.json")
+    yield* play.keydown(textBox, " ")
+    expect(draft()).toBe("見て @package.json ")
   })))
 
 test("a menu with nothing to pick says why and leaves Enter to the composer", () =>
   run(Effect.gen(function*() {
-    const { play, sent } = yield* playComposer()
-    yield* play.type(textBox, "@zzz")
+    const { play, sent, type } = yield* playComposer()
+    yield* type("@zzz")
     yield* play.expect(Locator.text("一致するファイルやフォルダはありません")).toExist()
     yield* play.keydown(textBox, "Enter")
     expect(sent).toEqual(["@zzz"])
@@ -191,7 +305,7 @@ test("a menu with nothing to pick says why and leaves Enter to the composer", ()
 
 test("the / menu shows why the skills could not be read", () =>
   run(Effect.gen(function*() {
-    const { play } = yield* playComposer(promptFailingLayer("claude not found"))
-    yield* play.type(textBox, "/")
+    const { play, type } = yield* playComposer(promptFailingLayer("claude not found"))
+    yield* type("/")
     yield* play.expect(Locator.text("claude not found")).toExist()
   })))

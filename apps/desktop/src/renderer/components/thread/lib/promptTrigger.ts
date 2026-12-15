@@ -12,23 +12,31 @@ export const PromptTrigger = Schema.Struct({
 })
 export type PromptTrigger = typeof PromptTrigger.Type
 
+/** Where the caret is in the message. */
+export const PromptCaret = Schema.Struct({
+  at: Schema.Int,
+  /** Where the text being typed starts: after the last mention before the caret. */
+  typedFrom: Schema.Int,
+})
+export type PromptCaret = typeof PromptCaret.Type
+
 // A Japanese input method types the full-width forms. A letter before the `@` makes it an address.
 const FILE_TRIGGER = /(?<![\w.+-])[@＠]([^\s@＠"]*)$/
 // Agents run a skill only at the start of the message. A second slash makes it a path.
 const SKILL_TRIGGER = /^\s*[/／]([^\s/／]*)$/
 
-/** The trigger that ends at `caret`, if any. */
-export const findTrigger = (value: string, caret: number): PromptTrigger | null => {
-  const before = value.slice(0, caret)
-  const skill = SKILL_TRIGGER.exec(before)
+/** The trigger that ends at the caret, if any. */
+export const findTrigger = (value: string, { at, typedFrom }: PromptCaret): PromptTrigger | null => {
+  const typed = value.slice(typedFrom, at)
+  const skill = typedFrom === 0 ? SKILL_TRIGGER.exec(typed) : null
   if (skill !== null) {
     const query = skill[1]!
-    return { kind: "skill", start: caret - query.length - 1, end: caret, query }
+    return { kind: "skill", start: at - query.length - 1, end: at, query }
   }
-  const file = FILE_TRIGGER.exec(before)
+  const file = FILE_TRIGGER.exec(typed)
   if (file !== null) {
     const query = file[1]!
-    return { kind: "file", start: caret - query.length - 1, end: caret, query }
+    return { kind: "file", start: at - query.length - 1, end: at, query }
   }
   return null
 }

@@ -10,6 +10,7 @@ import { AppNoDeps } from "../src/renderer/components/app/App"
 import { AppMessage } from "../src/renderer/components/app/lib/AppModel"
 import { GitDiffPanelNoDeps } from "../src/renderer/components/git/GitDiffPanel"
 import { NewThreadPanelNoDeps } from "../src/renderer/components/thread/NewThreadPanel"
+import { EditPrompt } from "../src/renderer/components/thread/lib/PromptEditor"
 import { ThreadPanelNoDeps } from "../src/renderer/components/thread/ThreadPanel"
 import {
   appCommandsLayer,
@@ -35,6 +36,7 @@ import { CommandError, CopyText, ShowToast } from "../src/renderer/services/Comm
 import { RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
 import { LiveWorkspace } from "../src/renderer/state/LiveWorkspace"
 import { applyStoredEvent, type WorkspaceState } from "../src/renderer/state/WorkspaceState"
+import { typedPrompt } from "./prompt-editor"
 
 /** Locates a Mounted instance path so zero-activity checks cannot pass vacuously. */
 const mountedPath = (
@@ -97,7 +99,7 @@ test("ThreadPanel: typing in ThreadComposer isolates ThreadPanel, ThreadTimeline
     const approvalPath = mountedPath(initialLog, "ApprovalCard", "req-1")
     const since = initialLog.length
 
-    yield* play.type(HtmlLocator.role("textbox", { name: "メッセージ" }), "hello")
+    yield* play.mounted(EditPrompt, typedPrompt("hello"))
 
     const afterLog = play.root.log()
     expect(activitySince(afterLog, since, composerPath).some((e) => e._tag === "Update")).toBe(true)
@@ -364,7 +366,7 @@ test("NewThreadPanel: typing the first message isolates NewThreadConfigRow", asy
     const configRowPath = mountedPath(initialLog, "NewThreadConfigRow")
     const since = initialLog.length
 
-    yield* play.type(HtmlLocator.role("textbox", { name: "メッセージ" }), "Draft message")
+    yield* play.mounted(EditPrompt, typedPrompt("Draft message"))
 
     const afterLog = play.root.log()
     expect(activitySince(afterLog, since, configRowPath)).toHaveLength(0)
