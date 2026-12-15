@@ -6,7 +6,7 @@ import type { TerminalInfo } from "@ade/protocol"
 import { Effect, Layer } from "effect"
 import { CommandError } from "../services/Commands"
 import { DesktopBridge } from "../services/DesktopBridge"
-import { TerminalSocket, type TerminalSocketConnection } from "../components/terminal/TerminalPanel"
+import { TerminalSocket, type TerminalSocketConnection } from "../components/terminal/lib/TerminalMounts"
 import { CloseTerminal, CreateTerminal, RefreshWorktreeTerminals, WorktreeTerminals } from "../services/TerminalQueries"
 import { at, FIXTURE_CWD } from "./workspace"
 

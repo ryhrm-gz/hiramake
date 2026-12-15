@@ -24,7 +24,8 @@ import {
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { AdeClient } from "../src/renderer/services/AdeClient"
-import { AppNoDeps, DIFF_TAB_KEY } from "../src/renderer/components/app/App"
+import { AppNoDeps } from "../src/renderer/components/app/App"
+import { DIFF_TAB_KEY } from "../src/renderer/components/app/lib/tabs"
 import {
   AddProject,
   CommandError,
@@ -53,15 +54,16 @@ import { LiveWorkspace } from "../src/renderer/state/LiveWorkspace"
 import { NewThreadPanel, NewThreadPanelEvents, NewThreadPanelNoDeps } from "../src/renderer/components/thread/NewThreadPanel"
 import { SelectMenu, SelectMenuEvents } from "../src/renderer/components/kit/SelectMenu"
 import { ProviderModels, RefreshProviderModels } from "../src/renderer/services/ProviderQueries"
-import { SettingsPanel, SettingsPanelEvents, SettingsPanelNoDeps } from "../src/renderer/components/settings/SettingsPanel"
+import { SettingsPanel, SettingsPanelNoDeps } from "../src/renderer/components/settings/SettingsPanel"
+import { SettingsPanelEvents } from "../src/renderer/components/settings/lib/SettingsPanelModel"
 import {
   AttachTerminal,
   AttachTerminalResize,
   MAX_TERMINAL_HEIGHT,
   MIN_TERMINAL_HEIGHT,
-  TerminalPanelEvents,
-  TerminalPanelNoDeps,
-} from "../src/renderer/components/terminal/TerminalPanel"
+} from "../src/renderer/components/terminal/lib/TerminalMounts"
+import { TerminalPanelNoDeps } from "../src/renderer/components/terminal/TerminalPanel"
+import { TerminalPanelEvents } from "../src/renderer/components/terminal/lib/TerminalPanelModel"
 import {
   CloseTerminal,
   CreateTerminal,

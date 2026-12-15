@@ -1,6 +1,7 @@
 import { Layer } from "effect"
 import { Case } from "effect/ui/testing"
-import { AppNoDeps, autoTabId, DIFF_TAB_KEY } from "./App"
+import { AppNoDeps } from "./App"
+import { autoTabId, DIFF_TAB_KEY } from "./lib/tabs"
 import { appCommandsLayer, appCommandsPendingLayer, providerModelsLayer } from "../../fixtures/commands"
 import { gitLayer, makeGitStatus, modifiedFile, stagedFile, untrackedFile } from "../../fixtures/git"
 import {
@@ -22,7 +23,7 @@ import {
   sampleProviderCatalog,
   sampleWorkspace,
 } from "../../fixtures/workspace"
-import { DEFAULT_TERMINAL_HEIGHT } from "../terminal/TerminalPanel"
+import { DEFAULT_TERMINAL_HEIGHT } from "../terminal/lib/TerminalMounts"
 
 /** Git status per folder of `sampleWorkspace`. */
 const gitByPath = (path: string) => {

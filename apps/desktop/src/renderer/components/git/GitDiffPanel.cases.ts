@@ -13,7 +13,8 @@ import {
   untrackedFile,
 } from "../../fixtures/git"
 import { FIXTURE_CWD } from "../../fixtures/workspace"
-import { GitDiffPanelMessage, GitDiffPanelNoDeps } from "./GitDiffPanel"
+import { GitDiffPanelNoDeps } from "./GitDiffPanel"
+import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel"
 
 const props = { path: FIXTURE_CWD, title: "ade · main", connected: true, active: true }
 

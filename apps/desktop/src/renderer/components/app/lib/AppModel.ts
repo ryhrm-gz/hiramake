@@ -1,0 +1,65 @@
+import { Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import { WorktreeTabs } from "./tabs"
+
+export const AppModel = Schema.Struct({
+  selectedWorktree: Schema.NullOr(Schema.String),
+  /** Workspace seq a just-created project or worktree arrives at. */
+  pendingSeq: Schema.NullOr(Schema.Int),
+  showSettings: Schema.Boolean,
+  tabs: Schema.Record(Schema.String, WorktreeTabs),
+  nextTabId: Schema.Int,
+  historyOpen: Schema.Boolean,
+  creatingWorktrees: Schema.Array(Schema.String),
+  removingWorktrees: Schema.Array(Schema.String),
+  collapsedProjects: Schema.Array(Schema.String),
+  terminalOpen: Schema.Boolean,
+  terminalHeight: Schema.Int,
+  activeTerminals: Schema.Record(Schema.String, Schema.String),
+  error: Schema.NullOr(Schema.String),
+})
+export type AppModel = typeof AppModel.Type
+
+export const AppMessage = UiSchema.TaggedEnum({
+  ClickedAddProject: {},
+  CompletedPickDirectory: { path: Schema.NullOr(Schema.String) },
+  SucceededAddProject: { cwd: Schema.String, seq: Schema.Int },
+  FailedAddProject: { message: Schema.String },
+  ClickedRemoveProject: { cwd: Schema.String },
+  SucceededRemoveProject: { cwd: Schema.String },
+  FailedRemoveProject: { message: Schema.String },
+  ToggledProject: { cwd: Schema.String, open: Schema.Boolean },
+  ClickedCreateWorktree: { projectCwd: Schema.String },
+  SucceededCreateWorktree: { projectCwd: Schema.String, path: Schema.String, seq: Schema.Int },
+  FailedCreateWorktree: { projectCwd: Schema.String, message: Schema.String },
+  ClickedRemoveWorktree: { path: Schema.String },
+  CompletedConfirmRemoveWorktree: { path: Schema.String, confirmed: Schema.Boolean },
+  SucceededRemoveWorktree: { path: Schema.String, branchError: Schema.NullOr(Schema.String) },
+  FailedRemoveWorktree: { path: Schema.String, message: Schema.String },
+  SelectedWorktree: { path: Schema.String },
+  SelectedTab: { key: Schema.String },
+  ClosedTab: { key: Schema.String },
+  ClickedNewTab: {},
+  ClickedOpenDiff: {},
+  ClickedOpenInEditor: { path: Schema.String },
+  SucceededOpenInEditor: {},
+  FailedOpenInEditor: { message: Schema.String },
+  ClickedOpenInTerminal: { path: Schema.String },
+  SucceededOpenInTerminal: {},
+  FailedOpenInTerminal: { message: Schema.String },
+  ClickedCopyWorktreePath: { path: Schema.String },
+  SucceededCopyWorktreePath: { path: Schema.String },
+  FailedCopyWorktreePath: { message: Schema.String },
+  RequestedHistoryMenu: { open: Schema.Boolean },
+  OpenedHistoryThread: { threadId: Schema.String },
+  StartedNewThread: { tabId: Schema.String, threadId: Schema.String },
+  ClickedSettings: {},
+  ClosedSettings: {},
+  ToggledTerminal: {},
+  ClosedTerminalDrawer: {},
+  ResizedTerminalDrawer: { height: Schema.Int },
+  SelectedTerminal: { path: Schema.String, terminalId: Schema.NullOr(Schema.String) },
+  DismissedSidebarError: {},
+  FocusedWindow: {},
+})
+export type AppMessage = typeof AppMessage.Type

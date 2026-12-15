@@ -37,6 +37,27 @@ export const NewThreadPanelEvents = UiSchema.TaggedEnum({
   Started: { threadId: Schema.String },
 })
 
+type H = Html.H<typeof NewThreadPanelMessage.Type>
+
+const NewThreadPanelModel = Schema.Struct({
+  provider: ProviderKind,
+  model: Schema.String,
+  effort: Schema.String,
+  effortTouched: Schema.Boolean,
+  draft: Schema.String,
+  error: Schema.NullOr(Schema.String),
+})
+type NewThreadPanelModel = typeof NewThreadPanelModel.Type
+
+/**
+ * ```
+ * section.new-thread-panel
+ * ├─ NewThreadHeader
+ * ├─ NewThreadHero
+ * ├─ NewThreadAlert (while there is an error)
+ * └─ NewThreadComposer
+ * ```
+ */
 export const NewThreadPanelNoDeps = Html.component({
   name: "NewThreadPanel",
   props: Schema.Struct({
@@ -48,14 +69,7 @@ export const NewThreadPanelNoDeps = Html.component({
     providerCatalog: Schema.optional(Schema.Array(ProviderCatalogEntry)),
     modelsLoading: Schema.optional(Schema.Boolean),
   }),
-  model: Schema.Struct({
-    provider: ProviderKind,
-    model: Schema.String,
-    effort: Schema.String,
-    effortTouched: Schema.Boolean,
-    draft: Schema.String,
-    error: Schema.NullOr(Schema.String),
-  }),
+  model: NewThreadPanelModel,
   message: NewThreadPanelMessage,
   events: NewThreadPanelEvents,
 }).make({
@@ -112,108 +126,151 @@ export const NewThreadPanelNoDeps = Html.component({
       $.evolve({ draft: "", error: null }).emit(NewThreadPanelEvents.Started({ threadId })),
     FailedStartThread: ($, { message }) => $.evolve({ error: message }),
   },
-  view: (h, model) => {
-    const { cwd, title, connected, agentsSettings, providerCatalog, modelsLoading } = h.props
-    const starting = h.isRunning(StartThread)
-    const canSend = connected && model.draft.trim() !== "" && !starting
-    const agentSettings = (agentsSettings ?? defaultSettings.agents)[model.provider]
-    const catalog = catalogForProvider(providerCatalog, model.provider)
-    const visibleModels = visibleModelsForProvider(catalog, agentSettings)
-    const selectedModel = resolveNewThreadModel(model.model, visibleModels, catalog, agentSettings.defaultModel)
-    const effortSelect = resolveNewThreadEffort(model.effort, selectedModel, catalog, agentSettings.defaultEffort)
-
-    return h.section.class("new-thread-panel").children(
-      h.header.class("new-thread-header").children(
-        h.div.class("new-thread-title-group").children(
-          h.h2.class("new-thread-title").children(title),
-          h.div.class("new-thread-subtitle").children(
-            h.span(cwd),
-            h.span("·"),
-            h.span("New thread"),
-          ),
-        ),
-      ),
-      h.div.class("new-thread-hero").children(
-        h.h3.class("new-thread-hero-heading").children("Start a new thread"),
-        h.p.class("new-thread-hero-path").children(cwd),
-        h.p.class("new-thread-hero-hint").children(
-          "Choose a provider and send a prompt below to create and start this thread.",
-        ),
-      ),
-      model.error !== null &&
-        h.div.attr("role", "alert").class("new-thread-panel-alert").children(
-          h.span(model.error),
-          Button(h, { onPress: NewThreadPanelMessage.DismissedError() })
-            .class("new-thread-btn-close")
-            .attr("aria-label", "Dismiss error")
-            .children("×"),
-        ),
-      h.form.class("new-thread-composer").on("submit", NewThreadPanelMessage.SubmittedNewThread()).children(
-        h.div.class("new-thread-config-row").children(
-          selectMenu(h, {
-            key: "provider",
-            label: "Provider",
-            fieldClass: "new-thread-config-field",
-            labelClass: "new-thread-field-label",
-            value: model.provider,
-            options: providerOptions,
-            disabled: starting,
-            onPick: (value) => NewThreadPanelMessage.UpdatedProvider({ provider: parseProviderKind(value) }),
-          }),
-          selectMenu(h, {
-            key: "model",
-            label: "Model",
-            fieldClass: "new-thread-config-field",
-            labelClass: "new-thread-field-label",
-            value: selectedModel,
-            options: visibleModels.length === 0
-              ? [{ value: "", label: modelsLoading === true ? "Loading models…" : "Default" }]
-              : visibleModels.map((opt) => ({ value: opt.id, label: opt.name })),
-            disabled: starting || (modelsLoading === true && visibleModels.length === 0),
-            onPick: (value) => NewThreadPanelMessage.UpdatedModel({ value }),
-          }),
-          effortSelect.options.length > 0 &&
-            selectMenu(h, {
-              key: "effort",
-              label: "Effort",
-              fieldClass: "new-thread-config-field",
-              labelClass: "new-thread-field-label",
-              value: effortSelect.value,
-              options: [
-                ...(agentSettings.defaultEffort === null && catalog?.defaultEffort == null
-                  ? [{ value: "", label: "Default" }]
-                  : []),
-                ...effortSelect.options.map((level) => ({ value: level, label: effortLabel(level) })),
-              ],
-              disabled: starting,
-              onPick: (value) => NewThreadPanelMessage.UpdatedEffort({ value }),
-            }),
-        ),
-        h.textarea
-          .attrs({
-            "aria-label": "Message",
-            rows: "3",
-            placeholder: "Describe what you want to work on… (Enter to send, Shift+Enter for newline)",
-          })
-          .class("input", "new-thread-composer-input")
-          .value(model.draft)
-          .disabled(starting)
-          .on("input", ({ value }) => NewThreadPanelMessage.UpdatedDraft({ value }))
-          .on(
-            "keydown",
-            ({ key, shift, composing }) =>
-              key === "Enter" && !shift && !composing ? NewThreadPanelMessage.SubmittedNewThread() : undefined,
-            { preventDefault: true },
-          ),
-        h.div.class("new-thread-composer-actions").children(
-          Button(h, { props: { type: "submit", disabled: !canSend } })
-            .class("btn", "btn-primary")
-            .children(starting ? "Starting…" : "Send"),
-        ),
-      ),
-    )
-  },
+  view: (h, model) =>
+    h.section.class("new-thread-panel").children(
+      NewThreadHeader(h, h.props),
+      NewThreadHero(h, h.props.cwd),
+      model.error !== null && NewThreadAlert(h, model.error),
+      NewThreadComposer(h, {
+        model,
+        connected: h.props.connected,
+        agentsSettings: h.props.agentsSettings ?? defaultSettings.agents,
+        providerCatalog: h.props.providerCatalog,
+        modelsLoading: h.props.modelsLoading === true,
+        starting: h.isRunning(StartThread),
+      }),
+    ),
 })
+
+/** `header.new-thread-header`: the worktree's title and folder. */
+const NewThreadHeader = (h: H, props: { readonly title: string; readonly cwd: string }) =>
+  h.header.class("new-thread-header").children(
+    h.div.class("new-thread-title-group").children(
+      h.h2.class("new-thread-title").children(props.title),
+      h.div.class("new-thread-subtitle").children(
+        h.span(props.cwd),
+        h.span("·"),
+        h.span("New thread"),
+      ),
+    ),
+  )
+
+/** `div.new-thread-hero`: what this panel does. */
+const NewThreadHero = (h: H, cwd: string) =>
+  h.div.class("new-thread-hero").children(
+    h.h3.class("new-thread-hero-heading").children("Start a new thread"),
+    h.p.class("new-thread-hero-path").children(cwd),
+    h.p.class("new-thread-hero-hint").children(
+      "Choose a provider and send a prompt below to create and start this thread.",
+    ),
+  )
+
+/** `div.new-thread-panel-alert`: why the thread did not start, dismissable. */
+const NewThreadAlert = (h: H, error: string) =>
+  h.div.attr("role", "alert").class("new-thread-panel-alert").children(
+    h.span(error),
+    Button(h, { onPress: NewThreadPanelMessage.DismissedError() })
+      .class("new-thread-btn-close")
+      .attr("aria-label", "Dismiss error")
+      .children("×"),
+  )
+
+interface NewThreadComposerState {
+  readonly model: NewThreadPanelModel
+  readonly connected: boolean
+  readonly agentsSettings: AgentSettingsMap
+  readonly providerCatalog: ReadonlyArray<ProviderCatalogEntry> | undefined
+  readonly modelsLoading: boolean
+  /** The thread is being started. */
+  readonly starting: boolean
+}
+
+/**
+ * ```
+ * form.new-thread-composer
+ * ├─ NewThreadConfigRow  provider, model, effort
+ * ├─ textarea            the first message
+ * └─ div.new-thread-composer-actions  Send
+ * ```
+ */
+const NewThreadComposer = (h: H, state: NewThreadComposerState) => {
+  const { model, starting } = state
+  const canSend = state.connected && model.draft.trim() !== "" && !starting
+  return h.form.class("new-thread-composer").on("submit", NewThreadPanelMessage.SubmittedNewThread()).children(
+    NewThreadConfigRow(h, state),
+    h.textarea
+      .attrs({
+        "aria-label": "Message",
+        rows: "3",
+        placeholder: "Describe what you want to work on… (Enter to send, Shift+Enter for newline)",
+      })
+      .class("input", "new-thread-composer-input")
+      .value(model.draft)
+      .disabled(starting)
+      .on("input", ({ value }) => NewThreadPanelMessage.UpdatedDraft({ value }))
+      .on(
+        "keydown",
+        ({ key, shift, composing }) =>
+          key === "Enter" && !shift && !composing ? NewThreadPanelMessage.SubmittedNewThread() : undefined,
+        { preventDefault: true },
+      ),
+    h.div.class("new-thread-composer-actions").children(
+      Button(h, { props: { type: "submit", disabled: !canSend } })
+        .class("btn", "btn-primary")
+        .children(starting ? "Starting…" : "Send"),
+    ),
+  )
+}
+
+/** `div.new-thread-config-row`: the provider, its model, and (when the model has levels) the effort. */
+const NewThreadConfigRow = (h: H, state: NewThreadComposerState) => {
+  const { model, starting, modelsLoading } = state
+  const agentSettings = state.agentsSettings[model.provider]
+  const catalog = catalogForProvider(state.providerCatalog, model.provider)
+  const visibleModels = visibleModelsForProvider(catalog, agentSettings)
+  const selectedModel = resolveNewThreadModel(model.model, visibleModels, catalog, agentSettings.defaultModel)
+  const effortSelect = resolveNewThreadEffort(model.effort, selectedModel, catalog, agentSettings.defaultEffort)
+  return h.div.class("new-thread-config-row").children(
+    selectMenu(h, {
+      key: "provider",
+      label: "Provider",
+      fieldClass: "new-thread-config-field",
+      labelClass: "new-thread-field-label",
+      value: model.provider,
+      options: providerOptions,
+      disabled: starting,
+      onPick: (value) => NewThreadPanelMessage.UpdatedProvider({ provider: parseProviderKind(value) }),
+    }),
+    selectMenu(h, {
+      key: "model",
+      label: "Model",
+      fieldClass: "new-thread-config-field",
+      labelClass: "new-thread-field-label",
+      value: selectedModel,
+      options: visibleModels.length === 0
+        ? [{ value: "", label: modelsLoading ? "Loading models…" : "Default" }]
+        : visibleModels.map((opt) => ({ value: opt.id, label: opt.name })),
+      disabled: starting || (modelsLoading && visibleModels.length === 0),
+      onPick: (value) => NewThreadPanelMessage.UpdatedModel({ value }),
+    }),
+    effortSelect.options.length > 0 &&
+      selectMenu(h, {
+        key: "effort",
+        label: "Effort",
+        fieldClass: "new-thread-config-field",
+        labelClass: "new-thread-field-label",
+        value: effortSelect.value,
+        options: [
+          ...(agentSettings.defaultEffort === null && catalog?.defaultEffort == null
+            ? [{ value: "", label: "Default" }]
+            : []),
+          ...effortSelect.options.map((level) => ({ value: level, label: effortLabel(level) })),
+        ],
+        disabled: starting,
+        onPick: (value) => NewThreadPanelMessage.UpdatedEffort({ value }),
+      }),
+  )
+}
 
 export const NewThreadPanel = NewThreadPanelNoDeps.pipe(
   Component.provide(StartThread.layer.pipe(Layer.provide(AdeClient.layer))),

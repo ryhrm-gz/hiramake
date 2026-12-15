@@ -14,7 +14,8 @@ import {
   typicalTurn,
   userMessage,
 } from "../../fixtures/workspace"
-import { ThreadPanelMessage, ThreadPanelNoDeps } from "./ThreadPanel"
+import { ThreadPanelNoDeps } from "./ThreadPanel"
+import { ThreadPanelMessage } from "./lib/ThreadPanelModel"
 
 const file = (rel: string) => `${FIXTURE_CWD}/${rel}`
 const claudeCatalog = sampleProviderCatalog.find((e) => e.provider === "claude") ?? null

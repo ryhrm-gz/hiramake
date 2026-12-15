@@ -8,7 +8,8 @@ import {
   updateSettingsPendingLayer,
 } from "../../fixtures/commands"
 import { sampleProviderCatalog } from "../../fixtures/workspace"
-import { SettingsPanelMessage, SettingsPanelNoDeps } from "./SettingsPanel"
+import { SettingsPanelNoDeps } from "./SettingsPanel"
+import { SettingsPanelMessage } from "./lib/SettingsPanelModel"
 
 const custom: Settings = {
   worktreeRoot: "/Volumes/Work/worktrees",

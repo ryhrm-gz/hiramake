@@ -9,7 +9,8 @@ import {
   terminalSocketLayer,
 } from "../../fixtures/terminal"
 import { FIXTURE_CWD } from "../../fixtures/workspace"
-import { DEFAULT_TERMINAL_HEIGHT, MAX_TERMINAL_HEIGHT, TerminalPanelNoDeps } from "./TerminalPanel"
+import { DEFAULT_TERMINAL_HEIGHT, MAX_TERMINAL_HEIGHT } from "./lib/TerminalMounts"
+import { TerminalPanelNoDeps } from "./TerminalPanel"
 
 const props = {
   cwd: FIXTURE_CWD,

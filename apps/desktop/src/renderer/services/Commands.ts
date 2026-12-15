@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Cause, Effect, Option, Schema } from "effect"
 import { Command } from "effect/ui"
 import { Toaster } from "effect/ui/kit"
 import { AgentsSettingsPatch, Decision, EffortLevel, PermissionMode, ProviderKind, Settings } from "@ade/protocol"
@@ -8,6 +8,13 @@ import { DesktopBridge } from "./DesktopBridge"
 export class CommandError extends Schema.TaggedError<CommandError>()("CommandError", {
   message: Schema.String,
 }) {}
+
+/** What a failed Command or query shows: its CommandError's message, or the cause of a defect. */
+export const failureMessage = (cause: Cause.Cause<CommandError>): string =>
+  Option.match(Cause.findErrorOption(cause), {
+    onSome: (err) => err.message,
+    onNone: () => Cause.pretty(cause),
+  })
 
 const hasTag = (err: unknown): err is { readonly _tag: string } =>
   typeof err === "object" && err !== null && "_tag" in err && typeof err._tag === "string"
