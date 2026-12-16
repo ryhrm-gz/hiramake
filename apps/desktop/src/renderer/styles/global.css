@@ -88,6 +88,11 @@
   user-select: none;
   -webkit-app-region: drag;
 
+  /* `-webkit-app-region` takes no `var()`, so the app turns the drag off with an attribute. */
+  [data-window-drag="off"] & {
+    -webkit-app-region: no-drag;
+  }
+
   & :is(button, input, select, a, [role="tab"], [role="menu"]) {
     -webkit-app-region: no-drag;
   }

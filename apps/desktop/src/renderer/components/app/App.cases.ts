@@ -84,6 +84,8 @@ const model = (overrides: Partial<Case.Case<typeof AppNoDeps>["model"] & object>
   terminalOpen: false,
   terminalHeight: DEFAULT_TERMINAL_HEIGHT,
   activeTerminals: {},
+  sidebarOpen: true,
+  sidebarPeeking: false,
   sidePanelOpen: false,
   sidePanelShown: false,
   sidePanelTab: "files" as const,
@@ -123,6 +125,24 @@ export const AppCases = Case.make(AppNoDeps, {
           active: "t-main",
         },
       },
+    }),
+    layer: sample,
+  },
+  sidebarClosed: {
+    model: model({
+      selectedWorktree: FIXTURE_CWD,
+      tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
+      sidebarOpen: false,
+    }),
+    layer: sample,
+  },
+  /** The closed sidebar, held out by the pointer at the window's left edge. */
+  sidebarFloating: {
+    model: model({
+      selectedWorktree: FIXTURE_CWD,
+      tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
+      sidebarOpen: false,
+      sidebarPeeking: true,
     }),
     layer: sample,
   },

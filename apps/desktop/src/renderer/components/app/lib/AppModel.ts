@@ -19,6 +19,9 @@ export const AppModel = Schema.Struct({
   terminalOpen: Schema.Boolean,
   terminalHeight: Schema.Int,
   activeTerminals: Schema.Record(Schema.String, Schema.String),
+  sidebarOpen: Schema.Boolean,
+  /** Whether the pointer holds the closed sidebar out over the main pane. It still does outside the window. */
+  sidebarPeeking: Schema.Boolean,
   sidePanelOpen: Schema.Boolean,
   /** Whether the side panel is on screen: it still is while it slides out. */
   sidePanelShown: Schema.Boolean,
@@ -67,6 +70,9 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClosedTerminalDrawer: {},
   ResizedTerminalDrawer: { height: Schema.Int },
   SelectedTerminal: { path: Schema.String, terminalId: Schema.NullOr(Schema.String) },
+  ToggledSidebar: {},
+  EnteredSidebarEdge: {},
+  LeftSidebar: {},
   ToggledSidePanel: {},
   SelectedSidePanelTab: { tab: SidePanelTab },
   ResizedSidePanel: { width: Schema.Int },

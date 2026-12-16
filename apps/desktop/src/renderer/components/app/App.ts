@@ -52,6 +52,7 @@ import { currentWorktreePath, isConnected, type ResolvedMain, resolveMain, resol
 import { buildSidebarProps, SidebarNoDeps } from "./Sidebar"
 import { DEFAULT_SIDE_PANEL_WIDTH, MIN_SIDE_PANEL_WIDTH } from "./lib/SidePanelModel"
 import { SidePanelNoDeps, SidePanelToggle } from "./SidePanel"
+import { SidebarDock } from "./SidebarDock"
 import {
   activeTabOf,
   effectiveTabs,
@@ -185,13 +186,14 @@ const AppDef = Html.component({
 
 /**
  * ```
- * aside sidebar  Sidebar
+ * SidebarDock
+ * └─ aside sidebar  Sidebar
  * ```
  */
 const sidebar = AppDef.fragment((h, model: AppModel) => {
   const workspaceResult = h.queries.workspace
   const shown = AsyncResult.isSuccess(workspaceResult) ? resolveWorktree(model, workspaceResult.value) : null
-  return SidebarNoDeps(h, {
+  const content = SidebarNoDeps(h, {
     props: buildSidebarProps({
       model,
       workspaceResult,
@@ -212,6 +214,13 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
       SelectedWorktree: ({ path }) => AppMessage.SelectedWorktree({ path }),
       ClickedRemoveWorktree: ({ path }) => AppMessage.ClickedRemoveWorktree({ path }),
     },
+  })
+  return SidebarDock(h, {
+    open: model.sidebarOpen,
+    peeking: model.sidebarPeeking,
+    // Errors are shown nowhere else, so one brings the sidebar out until it is dismissed.
+    floating: !model.sidebarOpen && (model.sidebarPeeking || model.error !== null),
+    sidebar: content,
   })
 })
 
@@ -403,6 +412,8 @@ export const AppNoDeps = AppDef.make({
     terminalOpen: false,
     terminalHeight: DEFAULT_TERMINAL_HEIGHT,
     activeTerminals: {},
+    sidebarOpen: true,
+    sidebarPeeking: false,
     sidePanelOpen: false,
     sidePanelShown: false,
     sidePanelTab: "files" as const,
@@ -416,6 +427,8 @@ export const AppNoDeps = AppDef.make({
       AsyncResult.isSuccess(queries.workspace) &&
         !queries.workspace.waiting &&
         HtmlSubscription.onWindow("focus", AppMessage.FocusedWindow()),
+      // The pointer may have left for another window, so it won't send the sidebar away itself.
+      model.sidebarPeeking && HtmlSubscription.onWindow("blur", AppMessage.LeftSidebar()),
       inWorktree && !model.showSettings &&
         HtmlSubscription.shortcuts([
           { key: "`", ctrl: true, whileTyping: true, message: AppMessage.ToggledTerminal() },
@@ -641,6 +654,9 @@ export const AppNoDeps = AppDef.make({
         historyOpen: false,
       })
     },
+    ToggledSidebar: ($) => $.evolve({ sidebarOpen: (open) => !open, sidebarPeeking: false }),
+    EnteredSidebarEdge: ($) => $.model.sidebarOpen ? $.model : $.evolve({ sidebarPeeking: true }),
+    LeftSidebar: ($) => $.evolve({ sidebarPeeking: false }),
     ToggledSidePanel: ($) =>
       $.model.sidePanelOpen
         ? $.evolve({ sidePanelOpen: false })
@@ -760,7 +776,11 @@ export const AppNoDeps = AppDef.make({
       h,
       TooltipProvider(h, {
         props: {},
-        view: () => h.div.class("relative @container flex h-full overflow-hidden bg-bg").children(
+        view: () => h.div
+          // A strip that drags the window takes the pointer from the page, which would send the sidebar away.
+          .attr("data-window-drag", model.sidebarPeeking ? "off" : undefined)
+          .class("relative @container flex h-full overflow-hidden bg-bg")
+          .children(
             sidebar(h, model),
             mainPane(h, model),
             ...sidePanel(h, model),

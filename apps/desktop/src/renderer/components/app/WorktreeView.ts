@@ -68,6 +68,7 @@ export function buildWorktreeViewProps(options: {
     entryLabel: worktreeLabel(entry),
     activeKey: options.active === undefined ? null : tabKey(options.active),
     tabs: options.tabs.items.map((tab) => summarizeTab(workspace, tab)),
+    sidebarOpen: model.sidebarOpen,
     sidePanelOpen: model.sidePanelOpen,
     terminalOpen: model.terminalOpen,
     historyOpen: model.historyOpen,
@@ -123,7 +124,9 @@ export const WorktreeViewNoDeps = Html.component({
       view: (tabs) =>
         tabs.root(h.div.class("contents")).children(
           h.div.key(`tabbar:${props.entryPath}`).class(
-            "titlebar relative flex items-center gap-0.5 pl-2 transition-[padding] duration-220 ease-panel motion-reduce:transition-none",
+            "titlebar relative flex items-center gap-0.5 pl-2 transition-[margin,padding] duration-220 ease-panel motion-reduce:transition-none",
+            // Closed, the sidebar leaves its toggle and the traffic lights left of this bar.
+            !props.sidebarOpen && "ml-[calc(36px+var(--titlebar-inset-start))]",
             // Closed, the side panel leaves its toggle and the window's controls over this bar.
             props.sidePanelOpen ? "pr-2" : "pr-[calc(40px+var(--titlebar-inset-end))]",
           ).children(

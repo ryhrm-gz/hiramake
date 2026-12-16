@@ -28,6 +28,7 @@ export const WorktreeViewProps = Schema.Struct({
   entryLabel: Schema.String,
   activeKey: Schema.NullOr(Schema.String),
   tabs: Schema.Array(WorktreeTabItem),
+  sidebarOpen: Schema.Boolean,
   sidePanelOpen: Schema.Boolean,
   terminalOpen: Schema.Boolean,
   historyOpen: Schema.Boolean,

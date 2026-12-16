@@ -1,0 +1,91 @@
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { Button } from "effect/ui/kit"
+import { LeftPanelIcon } from "../icon/glyphs"
+import { iconButtonClass } from "../kit/lib/styles"
+import { withTip } from "../kit/Tip"
+import { AppMessage } from "./lib/AppModel"
+
+type H = Html.H<AppMessage>
+
+/**
+ * The sidebar's place at the window's left edge. Docked, it takes its width from the main pane; closed, it
+ * waits outside the window, and floats over the main pane once the pointer is at the edge, until it is
+ * elsewhere in the window. The sidebar stays mounted throughout, so it keeps its scroll position.
+ *
+ * ```
+ * div sidebar-dock (the animated width)
+ * ├─ SidebarBackdrop (while the pointer holds it out)
+ * ├─ SidebarEdge (while it is not docked)
+ * ├─ div frame (the full width, slid in and out)
+ * │  └─ options.sidebar
+ * └─ SidebarToggle
+ * ```
+ */
+export const SidebarDock = <R>(
+  h: H,
+  options: {
+    readonly open: boolean
+    readonly peeking: boolean
+    readonly floating: boolean
+    readonly sidebar: View.Node<AppMessage, R>
+  },
+) => {
+  const { open, peeking, floating } = options
+  return h.div
+    .class(
+      "relative z-10 shrink-0 transition-[width] duration-220 ease-panel motion-reduce:transition-none",
+      open ? "w-65" : "w-0",
+    )
+    .children(
+      peeking && SidebarBackdrop(h),
+      !open && SidebarEdge(h, floating),
+      h.div
+        .key("frame")
+        .attr("data-testid", "sidebar-frame")
+        // Hidden once it has slid out, so nothing in it can take the focus.
+        .class(
+          "absolute inset-y-0 left-0 w-65 flex transition-[translate,visibility,box-shadow] duration-220 ease-panel motion-reduce:transition-none",
+          open ? "translate-x-0" : floating ? "translate-x-0 shadow-menu" : "-translate-x-full invisible",
+        )
+        .children(options.sidebar),
+      SidebarToggle(h, open),
+    )
+}
+
+/**
+ * Covers the rest of the app, unseen, and sends the sidebar away once the pointer is on it. The sidebar's own
+ * `pointerleave` would not do: it also fires when the pointer slips out of the window, where it should stay.
+ */
+const SidebarBackdrop = (h: H) =>
+  h.div
+    .key("backdrop")
+    .attr("data-testid", "sidebar-backdrop")
+    // The app's root is a size container, so `fixed` is as large as the app.
+    .class("fixed inset-0")
+    .on("pointerenter", AppMessage.LeftSidebar())
+
+/**
+ * The strip that brings the closed sidebar in. It grows to the sidebar's width at once, so a pointer faster
+ * than the slide is still on it. Until then it stays below the title bar, which drags the window.
+ */
+const SidebarEdge = (h: H, floating: boolean) =>
+  h.div
+    .key("edge")
+    .attr("data-testid", "sidebar-edge")
+    .class("absolute bottom-0 left-0", floating ? "top-0 w-65" : "top-(--titlebar-height) w-2")
+    .on("pointerenter", ({ pointerType }) => pointerType === "touch" ? undefined : AppMessage.EnteredSidebarEdge())
+
+/** Opens and closes the sidebar. It stays at the window's top left corner, right of the macOS traffic lights. */
+const SidebarToggle = (h: H, open: boolean) =>
+  h.div.key("toggle").class("titlebar absolute top-0 left-0 pl-[calc(8px+var(--titlebar-inset-start))] flex items-center").children(
+    withTip(h, {
+      key: "sidebar",
+      label: open ? "サイドバーを閉じる" : "サイドバーを開く",
+      trigger: Button(h, { onPress: AppMessage.ToggledSidebar() })
+        .attr("aria-label", "サイドバー")
+        .attr("aria-expanded", open ? "true" : "false")
+        .class(iconButtonClass())
+        .children(LeftPanelIcon(h)),
+    }),
+  )

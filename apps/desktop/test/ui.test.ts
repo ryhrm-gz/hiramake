@@ -621,6 +621,7 @@ test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and 
       { key: "t-old", title: "Earlier task", provider: "claude", running: false, approvals: 0 },
       { key: "t-recent", title: "Latest task", provider: "antigravity", running: true, approvals: 1 },
     ],
+    sidebarOpen: true,
     sidePanelOpen: false,
     terminalOpen: false,
     historyOpen: false,
@@ -2599,6 +2600,60 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     s.fireWindow("focus")
       .expectExact(RefreshAllWorktreeGit)
       .resolve(RefreshAllWorktreeGit, Component.noop)
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App closes the sidebar, floats it while the pointer is at the left edge, and docks it again", () => {
+  const path = "/Users/me/ade"
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    s.loaded("workspace", makeWorkspace({ lastSeq: 1, projects: new Map([[path, makeProject(path, { addedSeq: 1 })]]) }))
+      .loaded("providerModels", { providers: sampleProviderCatalog })
+      .expectBound({ newThreads: [`auto:${path}`], ...sidePanelChildren(path) })
+
+    const toggle = HtmlLocator.role("button", { name: "サイドバー" })
+    const edge = Locator.testId("sidebar-edge")
+    const frame = Locator.testId("sidebar-frame")
+    const backdrop = Locator.testId("sidebar-backdrop")
+    const sidebarOpen = () => childProps(s, WorktreeViewNoDeps, `worktree:${path}`).sidebarOpen
+    s.expect(toggle).toHaveAttribute("aria-expanded", "true")
+      .expect(edge).toBeAbsent()
+      .expect(frame).toHaveAttribute("class", /(^| )translate-x-0/)
+
+    // Closed, it makes room for the main pane but stays mounted
+    s.click(toggle)
+      .expect(toggle).toHaveAttribute("aria-expanded", "false")
+      .expect(frame).toHaveAttribute("class", /invisible/)
+    expect(sidebarOpen()).toBe(false)
+    expect(childProps(s, SidebarNoDeps).activePath).toBe(path)
+
+    // The pointer at the edge brings it out over the main pane, until it is elsewhere in the window
+    s.fire(edge, "pointerenter", { pointerType: "mouse" })
+      .expect(frame).toHaveAttribute("class", /(^| )translate-x-0/)
+    expect(sidebarOpen()).toBe(false)
+    s.fire(backdrop, "pointerenter", { pointerType: "mouse" })
+      .expect(frame).toHaveAttribute("class", /invisible/)
+      .expect(backdrop).toBeAbsent()
+
+    // So does leaving for another window
+    s.fire(edge, "pointerenter", { pointerType: "mouse" })
+      .expect(backdrop).toExist()
+      .fireWindow("blur")
+      .expect(frame).toHaveAttribute("class", /invisible/)
+
+    // An error, shown only in the sidebar, brings it out too
+    s.childEmit(WorktreeViewNoDeps, `worktree:${path}`, WorktreeViewEvents.ClickedOpenInEditor({ path }))
+      .fail(OpenInEditor, new CommandError({ message: "Editor failed to launch" }))
+      .expect(frame).toHaveAttribute("class", /(^| )translate-x-0/)
+      .childEmit(SidebarNoDeps, SidebarEvents.DismissedError())
+      .expect(frame).toHaveAttribute("class", /invisible/)
+
+    // The toggle docks the floating sidebar
+    s.fire(edge, "pointerenter", { pointerType: "mouse" })
+      .click(toggle)
+      .expect(toggle).toHaveAttribute("aria-expanded", "true")
+      .expect(edge).toBeAbsent()
+    expect(sidebarOpen()).toBe(true)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
