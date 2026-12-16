@@ -1,13 +1,13 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { GitDiffScope, GitFileStatus } from "@ade/protocol"
+import { GitDiffScope } from "@ade/protocol"
 import { buildTree, togglePath, type TreeRow, treeRows } from "../files/lib/fileTree"
 import { treePaneClass } from "../files/lib/styles"
 import { FileRow, FolderRow, TreeList } from "../files/TreeRows"
 import { searchField } from "../kit/SearchField"
 import { ChangeMark, LineStats } from "./ChangeMark"
-import { buildDiffEntriesFromFiles, type DiffFileEntry, entryDisplayPath, filterEntries } from "./lib/diffEntries"
+import { type DiffFileEntry, DiffGroup, entryDisplayPath, filterEntries } from "./lib/diffEntries"
 
 export const DiffFileListMessage = UiSchema.TaggedEnum({
   UpdatedFilter: { filter: Schema.String },
@@ -26,21 +26,22 @@ type H = Html.H<DiffFileListMessage>
 
 type Row = { readonly _tag: "Heading"; readonly text: string } | {
   readonly _tag: "Tree"
-  readonly group: "staged" | "unstaged"
+  readonly group: DiffGroup["name"]
   readonly row: TreeRow<DiffFileEntry>
 }
 
 const folderKey = (group: string, path: string) => `${group}:${path}`
 
+const headingOf = (group: DiffGroup["name"], count: number): string =>
+  group === "staged" ? `ステージ済み ${count} 件` : `${count} 件のファイルを変更`
+
 /** A group's heading and its tree, or nothing when it has no files. */
 const groupRows = (
-  group: "staged" | "unstaged",
-  heading: string,
-  entries: ReadonlyArray<DiffFileEntry>,
+  { name: group, entries }: DiffGroup,
   closed: ReadonlySet<string>,
 ): ReadonlyArray<Row> =>
   entries.length === 0 ? [] : [
-    { _tag: "Heading", text: heading },
+    { _tag: "Heading", text: headingOf(group, entries.length) },
     ...treeRows(buildTree(entries, (entry) => entry.file), (path) => !closed.has(folderKey(group, path)))
       .map((row): Row => ({ _tag: "Tree", group, row })),
   ]
@@ -58,7 +59,7 @@ const groupRows = (
 export const DiffFileList = Html.component({
   name: "DiffFileList",
   props: Schema.Struct({
-    files: Schema.Array(GitFileStatus),
+    groups: Schema.Array(DiffGroup),
     selectedFile: Schema.NullOr(Schema.String),
     selectedScope: Schema.NullOr(GitDiffScope),
   }),
@@ -77,15 +78,11 @@ export const DiffFileList = Html.component({
   },
   view: (h, model) => {
     const { selectedFile, selectedScope } = h.props
-    const grouped = buildDiffEntriesFromFiles(h.props.files)
-    const staged = filterEntries(grouped.staged, model.filter)
-    const unstaged = filterEntries(grouped.unstaged, model.filter)
     // A filter shows every match, whatever was closed before.
     const closed = new Set(model.filter.trim() === "" ? model.closedFolders : [])
-    const rows = [
-      ...groupRows("staged", `ステージ済み ${staged.length} 件`, staged, closed),
-      ...groupRows("unstaged", `${unstaged.length} 件のファイルを変更`, unstaged, closed),
-    ]
+    const rows = h.props.groups.flatMap(({ name, entries }) =>
+      groupRows({ name, entries: filterEntries(entries, model.filter) }, closed)
+    )
     return h.aside.attr("aria-label", "変更されたファイル").class(treePaneClass).children(
       h.div.class("shrink-0 p-2").children(
         searchField(h, {

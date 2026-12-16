@@ -66,7 +66,8 @@ import { sampleProviderCatalog } from "../src/renderer/fixtures/workspace"
 import { DiffFileList, DiffFileListEvents } from "../src/renderer/components/git/DiffFileList"
 import { DiffBodyView } from "../src/renderer/components/git/DiffView"
 import { GitDiffPanelNoDeps } from "../src/renderer/components/git/GitDiffPanel"
-import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
+import { branchGroups, uncommittedGroups } from "../src/renderer/components/git/lib/diffEntries"
+import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
 import { LiveWorkspace } from "../src/renderer/state/LiveWorkspace"
 import {
   NewThreadConfigRow,
@@ -280,6 +281,7 @@ const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitSta
 const unusedGitLayers = Layer.mergeAll(
   fileQueriesLayer({ contents: {} }),
   WorktreeGitStatus.toLayer(({ path }) => Effect.succeed(makeGitStatus(path))),
+  WorktreeGitBranchChanges.toLayer(() => Effect.die("unused")),
   WorktreeGitDiff.toLayer(({ path, file, scope }) =>
     Effect.succeed({ path, file, scope, patch: "", binary: false, truncated: false })
   ),
@@ -2537,7 +2539,7 @@ test("DiffFileList renders Staged/Changes groups, aria-current, emits SelectedFi
 
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(DiffFileList, {
-      files,
+      groups: uncommittedGroups(files),
       selectedFile: "src/staged.ts",
       selectedScope: "staged",
     })
@@ -2724,7 +2726,7 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
       .expect(Locator.text("Diff を読み込み中…")).toExist()
       .expectBound({ fileList: { key: "file-list" } })
     expect(childProps(s, DiffFileList, "file-list")).toEqual({
-      files: dirty.files,
+      groups: uncommittedGroups(dirty.files),
       selectedFile: "src/staged.ts",
       selectedScope: "staged",
     })
@@ -2773,6 +2775,56 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
     s.click(HtmlLocator.role("button", { name: "ファイルツリー" }))
     expect(hasChild(s, DiffFileList)).toBe(false)
     expect(hasChild(s, DiffBodyView)).toBe(true)
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("GitDiffPanelNoDeps switches between uncommitted changes and the whole branch's", () => {
+  const path = "/Users/me/wt/feat"
+  const clean = makeGitStatus(path, { branch: "feat", baseBranch: "main", commitsAheadOfBase: 3 })
+  const files = [
+    { path: "src/new.ts", origPath: "src/old.ts", kind: "renamed", additions: 2, deletions: 1, binary: false },
+    { path: "docs/notes.md", origPath: null, kind: "untracked", additions: 4, deletions: 0, binary: false },
+  ] as const
+  const changes = { path, baseBranch: "main", files, totalFiles: 2, filesTruncated: false }
+  const heading = HtmlLocator.role("heading", { name: "変更はありません" })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(GitDiffPanelNoDeps, { path, connected: true, active: true })
+    s.loaded("status", clean).expect(heading).toExist()
+    expect(selectValues(s, "view", "表示する変更")).toEqual(["uncommitted", "branch"])
+    expect(selectedValue(s, "view", "表示する変更")).toBe("uncommitted")
+
+    // What is committed is one press away from the clean state
+    s.click(HtmlLocator.role("button", { name: "main との差分を表示" }))
+      .keepPending("branchChanges")
+      .expect(Locator.text("main との差分を読み込み中…")).toExist()
+      .loadFailed("branchChanges", new CommandError({ message: "git failed" }))
+      .expect(HtmlLocator.role("alert")).toHaveText(/main との差分を読み込めませんでした.*git failed/)
+      .loaded("branchChanges", changes)
+      .keepPending("diff")
+      .expect(Locator.text("+6")).toExist()
+    expect(selectedValue(s, "view", "表示する変更")).toBe("branch")
+    expect(childProps(s, DiffFileList, "file-list")).toEqual({
+      groups: branchGroups(files),
+      selectedFile: "src/new.ts",
+      selectedScope: "branch",
+    })
+    expect(branchGroups(files)[0]?.entries.map(({ file, scope }) => `${scope} ${file}`)).toEqual([
+      "branch src/new.ts",
+      "untracked docs/notes.md",
+    ])
+    s.loaded("branchChanges", { ...changes, files: [], totalFiles: 0 })
+      .expect(Locator.text("main から分岐した後の変更はありません。")).toExist()
+
+    s.childEmit(SelectMenu, "view", pick("uncommitted"))
+      .expect(Locator.text("main より 3 コミット進んでいます（未コミットの変更はありません）。")).toExist()
+
+    // Without a base branch there is nothing to pick, whatever was picked before
+    s.childEmit(SelectMenu, "view", pick("branch"))
+      .loaded("status", makeGitStatus(path, { branch: "feat" }))
+      .expect(HtmlLocator.role("heading", { name: "未コミット" })).toExist()
+      .expect(heading).toExist()
+      .expect(HtmlLocator.role("combobox", { name: "表示する変更" })).toBeAbsent()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -3060,6 +3112,7 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
         LiveWorkspace.toLayer(() => Stream.concat(Stream.succeed(fakeWorkspace), Stream.never)),
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
         WorktreeGitStatus.layer.pipe(Layer.provide(AdeClient.layer)),
+        WorktreeGitBranchChanges.layer.pipe(Layer.provide(AdeClient.layer)),
         WorktreeGitDiff.layer.pipe(Layer.provide(AdeClient.layer)),
         fileQueriesLayer({ contents: {} }),
         RefreshWorktreeGit.layer,

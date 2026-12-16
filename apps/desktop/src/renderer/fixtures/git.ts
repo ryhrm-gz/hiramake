@@ -1,10 +1,10 @@
 /**
  * Git status and diff fixtures, and fake query Layers that answer from them.
  */
-import type { GitFileStatus, GitStatus } from "@ade/protocol"
+import type { GitBranchFile, GitFileStatus, GitStatus } from "@ade/protocol"
 import { Duration, Effect, Layer } from "effect"
 import { CommandError, CopyText } from "../services/Commands"
-import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
+import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
 
 export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitStatus => {
   const files = overrides.files ?? []
@@ -83,6 +83,15 @@ export const conflictedFile = (path: string): GitFileStatus => ({
   unstaged: "conflicted",
 })
 
+/** A file that differs from where the branch left its base branch. */
+export const branchFile = (
+  path: string,
+  kind: GitBranchFile["kind"],
+  additions: number,
+  deletions: number,
+  origPath: string | null = null,
+): GitBranchFile => ({ path, origPath, kind, additions, deletions, binary: false })
+
 /** A small unified diff of one hunk that changes a style block. */
 export const samplePatch = (file: string): string =>
   [
@@ -122,6 +131,8 @@ export const longPatch = (file: string, lines: number): string =>
 export interface GitFixture {
   /** One status for every path, or one per path (the App asks for each worktree). */
   readonly status: GitStatus | ((path: string) => GitStatus)
+  /** What every worktree with a base branch changed since it left that branch. */
+  readonly branchFiles?: ReadonlyArray<GitBranchFile>
   /** Patch text per file; files without one get `samplePatch`. */
   readonly patches?: Readonly<Record<string, string>>
   readonly truncated?: ReadonlyArray<string>
@@ -136,6 +147,16 @@ export const gitLayer = (fixture: GitFixture) => {
     typeof fixture.status === "function" ? fixture.status(path) : { ...fixture.status, path }
   return Layer.mergeAll(
     WorktreeGitStatus.toLayer(({ path }) => Effect.succeed(statusOf(path)).pipe(Effect.delay(delay))),
+    WorktreeGitBranchChanges.toLayer(({ path }) => {
+      const files = fixture.branchFiles ?? []
+      return Effect.succeed({
+        path,
+        baseBranch: statusOf(path).baseBranch ?? "main",
+        files,
+        totalFiles: files.length,
+        filesTruncated: false,
+      }).pipe(Effect.delay(delay))
+    }),
     WorktreeGitDiff.toLayer(({ path, file, scope }) => {
       const entry = statusOf(path).files.find((f) => f.path === file)
       return Effect.succeed({
@@ -156,6 +177,7 @@ export const gitLayer = (fixture: GitFixture) => {
 /** Git queries that never answer: the panel stays in its loading state. */
 export const gitLoadingLayer = Layer.mergeAll(
   WorktreeGitStatus.toLayer(() => Effect.never),
+  WorktreeGitBranchChanges.toLayer(() => Effect.never),
   WorktreeGitDiff.toLayer(() => Effect.never),
   RefreshWorktreeGit.toLayer(() => Effect.void),
   RefreshAllWorktreeGit.toLayer(() => Effect.void),
@@ -166,6 +188,7 @@ export const gitLoadingLayer = Layer.mergeAll(
 export const gitFailureLayer = (message: string) =>
   Layer.mergeAll(
     WorktreeGitStatus.toLayer(() => Effect.fail(new CommandError({ message }))),
+    WorktreeGitBranchChanges.toLayer(() => Effect.fail(new CommandError({ message }))),
     WorktreeGitDiff.toLayer(() => Effect.fail(new CommandError({ message }))),
     RefreshWorktreeGit.toLayer(() => Effect.void),
     RefreshAllWorktreeGit.toLayer(() => Effect.void),

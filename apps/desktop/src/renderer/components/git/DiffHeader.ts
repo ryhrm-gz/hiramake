@@ -4,7 +4,9 @@ import gitBranchSvg from "iconoir/icons/regular/git-branch.svg" with { type: "te
 import { paneHeaderClass } from "../files/lib/styles"
 import { RefreshButton, TreeToggle } from "../files/PaneActions"
 import { defineIcon } from "../icon/Icon"
+import { selectMenu } from "../kit/SelectMenu"
 import { LineStats } from "./ChangeMark"
+import { type DiffFileEntry, type DiffView, totalStats } from "./lib/diffEntries"
 import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel"
 
 const BranchIcon = defineIcon(gitBranchSvg, { size: 14 })
@@ -16,20 +18,23 @@ type H = Html.H<GitDiffPanelMessage>
 /**
  * ```
  * header
- * ├─ div summary  "未コミット", LineStats, Branch
+ * ├─ div summary  ViewPicker, LineStats, Branch
  * └─ div actions  RefreshButton, TreeToggle
  * ```
  */
 export const DiffHeader = (h: H, options: {
   readonly status: GitStatus | null
+  readonly view: DiffView
+  /** The files shown; null while they load. */
+  readonly entries: ReadonlyArray<DiffFileEntry> | null
   readonly connected: boolean
   readonly refreshing: boolean
   readonly treeOpen: boolean
 }) =>
   h.header.class(paneHeaderClass).children(
     h.div.class("min-w-0 flex items-center gap-2 text-xs").children(
-      h.h2.class("shrink-0").children("未コミット"),
-      options.status !== null && LineStats(h, totalStats(options.status)),
+      ViewPicker(h, options.view, options.status?.baseBranch ?? null),
+      options.entries !== null && LineStats(h, totalStats(options.entries)),
       options.status !== null && Branch(h, options.status),
     ),
     h.div.class("shrink-0 flex items-center gap-0.5").children(
@@ -42,15 +47,23 @@ export const DiffHeader = (h: H, options: {
     ),
   )
 
-const totalStats = (status: GitStatus) => {
-  let additions = 0
-  let deletions = 0
-  for (const file of status.files) {
-    additions += (file.stagedAdditions ?? 0) + (file.unstagedAdditions ?? 0)
-    deletions += (file.stagedDeletions ?? 0) + (file.unstagedDeletions ?? 0)
-  }
-  return { additions, deletions }
-}
+/** Picks which changes to show, or just names them when there is no base branch to compare with. */
+const ViewPicker = (h: H, view: DiffView, baseBranch: string | null) =>
+  baseBranch === null
+    ? h.h2.class("shrink-0").children("未コミット")
+    : selectMenu(h, {
+      key: "view",
+      label: "表示する変更",
+      labelClass: "sr-only",
+      fieldClass: "shrink-0 max-w-1/2 -ml-2 flex",
+      variant: "quiet",
+      value: view,
+      options: [
+        { value: "uncommitted", label: "未コミット" },
+        { value: "branch", label: `${baseBranch} との差分` },
+      ],
+      onPick: (value) => GitDiffPanelMessage.PickedView({ view: value === "branch" ? "branch" : "uncommitted" }),
+    })
 
 /** `span`: the branch (or detached HEAD), its distance from upstream, and its commits ahead of the base branch. */
 const Branch = (h: H, status: GitStatus) => {

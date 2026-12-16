@@ -1,6 +1,13 @@
 import { Schema } from "effect"
-import { GitDiffScope, type GitFileChangeKind, type GitFileStatus, type GitStatus } from "@ade/protocol"
+import { type GitBranchFile, GitDiffScope, GitFileChangeKind, type GitFileStatus, type GitStatus } from "@ade/protocol"
 
+/** Which changes the panel shows: those not committed yet, or all since the branch left its base branch. */
+export const DiffView = Schema.Literals(["uncommitted", "branch"])
+export type DiffView = typeof DiffView.Type
+
+/** The view to show: without a base branch to compare with, only what is uncommitted. */
+export const availableView = (view: DiffView, status: GitStatus): DiffView =>
+  status.baseBranch === null ? "uncommitted" : view
 
 export const SelectedDiffFile = Schema.Struct({
   file: Schema.String,
@@ -8,28 +15,27 @@ export const SelectedDiffFile = Schema.Struct({
 })
 export type SelectedDiffFile = typeof SelectedDiffFile.Type
 
-export interface DiffFileEntry {
-  readonly id: string
-  readonly file: string
-  readonly origPath: string | null
-  readonly scope: GitDiffScope
-  readonly kind: GitFileChangeKind
-  readonly additions: number | null
-  readonly deletions: number | null
-  readonly binary: boolean
-}
+export const DiffFileEntry = Schema.Struct({
+  id: Schema.String,
+  file: Schema.String,
+  origPath: Schema.NullOr(Schema.String),
+  scope: GitDiffScope,
+  kind: GitFileChangeKind,
+  additions: Schema.NullOr(Schema.Int),
+  deletions: Schema.NullOr(Schema.Int),
+  binary: Schema.Boolean,
+})
+export type DiffFileEntry = typeof DiffFileEntry.Type
 
-export interface GroupedDiffEntries {
-  readonly staged: ReadonlyArray<DiffFileEntry>
-  readonly unstaged: ReadonlyArray<DiffFileEntry>
-  readonly all: ReadonlyArray<DiffFileEntry>
-}
+/** Changed files listed together under one heading. */
+export const DiffGroup = Schema.Struct({
+  name: Schema.Literals(["staged", "unstaged", "branch"]),
+  entries: Schema.Array(DiffFileEntry),
+})
+export type DiffGroup = typeof DiffGroup.Type
 
-export function buildDiffEntries(status: GitStatus): GroupedDiffEntries {
-  return buildDiffEntriesFromFiles(status.files)
-}
-
-export function buildDiffEntriesFromFiles(files: ReadonlyArray<GitFileStatus>): GroupedDiffEntries {
+/** The uncommitted changes, staged ones apart. A group without files is left out. */
+export function uncommittedGroups(files: ReadonlyArray<GitFileStatus>): ReadonlyArray<DiffGroup> {
   const staged: Array<DiffFileEntry> = []
   const unstaged: Array<DiffFileEntry> = []
 
@@ -61,11 +67,33 @@ export function buildDiffEntriesFromFiles(files: ReadonlyArray<GitFileStatus>): 
     }
   }
 
-  return {
-    staged,
-    unstaged,
-    all: [...staged, ...unstaged],
+  const groups: ReadonlyArray<DiffGroup> = [{ name: "staged", entries: staged }, { name: "unstaged", entries: unstaged }]
+  return groups.filter(({ entries }) => entries.length > 0)
+}
+
+/** All changes since the branch left its base branch, in one group; none without files. */
+export const branchGroups = (files: ReadonlyArray<GitBranchFile>): ReadonlyArray<DiffGroup> =>
+  files.length === 0 ? [] : [{
+    name: "branch",
+    entries: files.map(({ path, ...file }) => {
+      // Git has no earlier version of an untracked file to compare with.
+      const scope: GitDiffScope = file.kind === "untracked" ? "untracked" : "branch"
+      return { ...file, id: `${scope}:${path}`, file: path, scope }
+    }),
+  }]
+
+export const entriesOf = (groups: ReadonlyArray<DiffGroup>): ReadonlyArray<DiffFileEntry> =>
+  groups.flatMap(({ entries }) => entries)
+
+/** Lines added and deleted in all of `entries`. */
+export const totalStats = (entries: ReadonlyArray<DiffFileEntry>) => {
+  let additions = 0
+  let deletions = 0
+  for (const entry of entries) {
+    additions += entry.additions ?? 0
+    deletions += entry.deletions ?? 0
   }
+  return { additions, deletions }
 }
 
 export function resolveSelectedEntry(

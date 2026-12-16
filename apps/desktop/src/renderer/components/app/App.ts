@@ -23,7 +23,7 @@ import {
 import { FilesPanelNoDeps } from "../files/FilesPanel"
 import { GitDiffPanelNoDeps } from "../git/GitDiffPanel"
 import { WorktreeFileContent, WorktreeFileList } from "../../services/FileQueries"
-import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
+import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
 import { LiveWorkspace } from "../../state/LiveWorkspace"
 import { NewThreadPanel } from "../thread/NewThreadPanel"
 import { ProviderModels } from "../../services/ProviderQueries"
@@ -851,6 +851,7 @@ const AppDomainLive = Layer.mergeAll(
   LiveWorkspace.layer.pipe(Layer.provide(AdeEvents.layer)),
   ProviderModels.layer.pipe(Layer.provide(AdeClient.layer)),
   WorktreeGitStatus.layer.pipe(Layer.provide(AdeClient.layer)),
+  WorktreeGitBranchChanges.layer.pipe(Layer.provide(AdeClient.layer)),
   WorktreeGitDiff.layer.pipe(Layer.provide(AdeClient.layer)),
   WorktreeFileList.layer.pipe(Layer.provide(AdeClient.layer)),
   WorktreeFileContent.layer.pipe(Layer.provide(AdeClient.layer)),

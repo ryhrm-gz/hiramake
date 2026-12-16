@@ -1,6 +1,7 @@
 import { Case } from "effect/ui/testing"
 import {
   binaryFile,
+  branchFile,
   conflictedFile,
   gitFailureLayer,
   gitLayer,
@@ -15,6 +16,7 @@ import {
 import { FIXTURE_CWD } from "../../fixtures/workspace"
 import { DiffFileList, DiffFileListMessage } from "./DiffFileList"
 import { GitDiffPanelNoDeps } from "./GitDiffPanel"
+import { uncommittedGroups } from "./lib/diffEntries"
 import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel"
 
 const props = { path: FIXTURE_CWD, connected: true, active: true }
@@ -27,6 +29,22 @@ const mixedFiles = [
   renamedFile("docs/setup.md", "docs/getting-started.md"),
   untrackedFile("apps/desktop/src/renderer/ThreadPanel.cases.ts", 240),
   binaryFile("apps/desktop/assets/icon.png"),
+]
+
+/** A worktree that committed some of its work. */
+const branchStatus = makeGitStatus(FIXTURE_CWD, {
+  branch: "feat/sidebar-ellipsis",
+  baseBranch: "main",
+  commitsAheadOfBase: 3,
+  files: [modifiedFile("apps/desktop/src/renderer/App.ts", 5, 2), untrackedFile("docs/notes.md", 12)],
+})
+
+const branchFiles = [
+  branchFile("apps/desktop/src/renderer/App.ts", "modified", 42, 18),
+  branchFile("apps/server/src/terminal.ts", "added", 184, 0),
+  branchFile("docs/getting-started.md", "renamed", 3, 1, "docs/setup.md"),
+  branchFile("packages/protocol/src/old-api.ts", "deleted", 0, 96),
+  branchFile("docs/notes.md", "untracked", 12, 0),
 ]
 
 export const GitDiffPanelCases = Case.make(GitDiffPanelNoDeps, {
@@ -47,6 +65,20 @@ export const GitDiffPanelCases = Case.make(GitDiffPanelNoDeps, {
   clean: {
     props,
     layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD) }),
+  },
+  committed: {
+    props,
+    layer: gitLayer({ status: { ...branchStatus, files: [], totalFiles: 0 }, branchFiles }),
+  },
+  branch: {
+    props,
+    messages: [GitDiffPanelMessage.PickedView({ view: "branch" })],
+    layer: gitLayer({ status: branchStatus, branchFiles }),
+  },
+  branchUnchanged: {
+    props,
+    messages: [GitDiffPanelMessage.PickedView({ view: "branch" })],
+    layer: gitLayer({ status: { ...branchStatus, commitsAheadOfBase: 0, files: [], totalFiles: 0 } }),
   },
   loading: {
     props,
@@ -109,7 +141,7 @@ export const GitDiffPanelCases = Case.make(GitDiffPanelNoDeps, {
 export const DiffFileListCases = Case.make(DiffFileList, {
   filtered: {
     props: {
-      files: mixedFiles,
+      groups: uncommittedGroups(mixedFiles),
       selectedFile: "apps/desktop/src/renderer/App.ts",
       selectedScope: "unstaged",
     },

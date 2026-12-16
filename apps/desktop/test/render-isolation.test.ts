@@ -34,7 +34,7 @@ import {
   userMessage,
 } from "../src/renderer/fixtures/workspace"
 import { CommandError, CopyText, ShowToast } from "../src/renderer/services/Commands"
-import { RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
+import { RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
 import { LiveWorkspace } from "../src/renderer/state/LiveWorkspace"
 import { applyStoredEvent, type WorkspaceState } from "../src/renderer/state/WorkspaceState"
 import { typedPrompt } from "./prompt-editor"
@@ -216,6 +216,7 @@ test("GitDiffPanel: filter typing and CopyText failure stay isolated between Dif
   })
   const diffTestLayer = Layer.mergeAll(
     WorktreeGitStatus.toLayer(() => Effect.succeed(status)),
+    WorktreeGitBranchChanges.toLayer(() => Effect.die("unused")),
     WorktreeGitDiff.toLayer(({ path, file, scope }) =>
       Effect.succeed({
         path,

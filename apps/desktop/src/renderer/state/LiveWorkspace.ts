@@ -1,7 +1,7 @@
 import { Effect, Schedule, Stream } from "effect"
 import { Query } from "effect/ui"
 import { AdeEvents, type EventStreamItem } from "../services/AdeEvents"
-import { WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
+import { WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
 import { ProviderModels } from "../services/ProviderQueries"
 import { WorktreeTerminals } from "../services/TerminalQueries"
 import { applyStoredEvent, emptyWorkspace, WorkspaceState } from "./WorkspaceState"
@@ -63,7 +63,11 @@ export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("ade/des
               const thread = state.threads.get(item.stored.event.threadId)
               if (thread !== undefined) {
                 return Effect.all(
-                  [WorktreeGitStatus.invalidate({ path: thread.cwd }), WorktreeGitDiff.invalidate()],
+                  [
+                    WorktreeGitStatus.invalidate({ path: thread.cwd }),
+                    WorktreeGitBranchChanges.invalidate({ path: thread.cwd }),
+                    WorktreeGitDiff.invalidate(),
+                  ],
                   { discard: true },
                 )
               }

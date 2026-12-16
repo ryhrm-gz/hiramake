@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { Command, Query } from "effect/ui"
-import { GitDiffScope, GitFileDiff, GitStatus } from "@ade/protocol"
+import { GitBranchChanges, GitDiffScope, GitFileDiff, GitStatus } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { CommandError, formatApiError } from "./Commands"
 import { WorktreeFileContent, WorktreeFileList } from "./FileQueries"
@@ -22,10 +22,32 @@ export class WorktreeGitStatus extends Query.Service<WorktreeGitStatus>()("ade/d
   )
 }
 
+/** What differs in a worktree from where its branch left its base branch. */
+export class WorktreeGitBranchChanges extends Query.Service<WorktreeGitBranchChanges>()(
+  "ade/desktop/WorktreeGitBranchChanges",
+  {
+    args: { path: Schema.String },
+    success: GitBranchChanges,
+    error: CommandError,
+    staleTime: "3 seconds",
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ path }) =>
+        client.getGitBranchChanges({ query: { path } }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
 export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("ade/desktop/WorktreeGitDiff", {
   args: {
     path: Schema.String,
     file: Schema.String,
+    origPath: Schema.NullOr(Schema.String),
     scope: GitDiffScope,
   },
   success: GitFileDiff,
@@ -35,8 +57,8 @@ export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("ade/deskt
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
       const client = yield* AdeClient
-      return ({ path, file, scope }) =>
-        client.getGitDiff({ query: { path, file, scope } }).pipe(
+      return ({ path, file, origPath, scope }) =>
+        client.getGitDiff({ query: { path, file, scope, ...(origPath !== null ? { origPath } : {}) } }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
         )
     }),
@@ -48,6 +70,7 @@ export class RefreshWorktreeGit extends Command.Service<RefreshWorktreeGit>()("a
   args: { path: Schema.String },
   invalidates: ({ path }) => [
     WorktreeGitStatus.entry({ path }),
+    WorktreeGitBranchChanges.entry({ path }),
     WorktreeGitDiff,
     WorktreeFileList.entry({ path }),
     WorktreeFileContent,
@@ -59,7 +82,13 @@ export class RefreshWorktreeGit extends Command.Service<RefreshWorktreeGit>()("a
 export class RefreshAllWorktreeGit extends Command.Service<RefreshAllWorktreeGit>()(
   "ade/desktop/RefreshAllWorktreeGit",
   {
-    invalidates: () => [WorktreeGitStatus, WorktreeGitDiff, WorktreeFileList, WorktreeFileContent],
+    invalidates: () => [
+      WorktreeGitStatus,
+      WorktreeGitBranchChanges,
+      WorktreeGitDiff,
+      WorktreeFileList,
+      WorktreeFileContent,
+    ],
   },
 ) {
   static readonly layer = this.toLayer(() => Effect.void)

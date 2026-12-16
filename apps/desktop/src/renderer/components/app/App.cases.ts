@@ -5,7 +5,7 @@ import { DEFAULT_SIDE_PANEL_WIDTH } from "./lib/SidePanelModel"
 import { autoTabId } from "./lib/tabs"
 import { appCommandsLayer, appCommandsPendingLayer, providerModelsLayer } from "../../fixtures/commands"
 import { fileQueriesLayer } from "../../fixtures/files"
-import { gitLayer, makeGitStatus, modifiedFile, stagedFile, untrackedFile } from "../../fixtures/git"
+import { branchFile, gitLayer, makeGitStatus, modifiedFile, stagedFile, untrackedFile } from "../../fixtures/git"
 import {
   fakeServerLayer,
   liveWorkspaceConnectingLayer,
@@ -58,7 +58,13 @@ const gitByPath = (path: string) => {
 
 /** Everything the App needs besides the workspace stream. */
 const platform = Layer.mergeAll(
-  gitLayer({ status: gitByPath }),
+  gitLayer({
+    status: gitByPath,
+    branchFiles: [
+      branchFile("apps/desktop/src/renderer/App.ts", "modified", 42, 18),
+      branchFile("apps/desktop/src/renderer/Sidebar.ts", "added", 64, 0),
+    ],
+  }),
   fileQueriesLayer(),
   terminalsLayer([makeTerminalInfo("term-1"), makeTerminalInfo("term-2", { title: "bun run dev" })]),
   terminalSocketLayer(),

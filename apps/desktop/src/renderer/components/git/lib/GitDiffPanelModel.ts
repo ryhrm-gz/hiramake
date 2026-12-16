@@ -1,9 +1,10 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { GitDiffScope } from "@ade/protocol"
-import { SelectedDiffFile } from "./diffEntries"
+import { DiffView, SelectedDiffFile } from "./diffEntries"
 
 export const GitDiffPanelModel = Schema.Struct({
+  view: DiffView,
   selected: Schema.NullOr(SelectedDiffFile),
   treeOpen: Schema.Boolean,
   copyError: Schema.NullOr(Schema.String),
@@ -11,6 +12,7 @@ export const GitDiffPanelModel = Schema.Struct({
 export type GitDiffPanelModel = typeof GitDiffPanelModel.Type
 
 export const GitDiffPanelMessage = UiSchema.TaggedEnum({
+  PickedView: { view: DiffView },
   SelectedFile: { file: Schema.String, scope: GitDiffScope },
   ToggledTree: {},
   ClickedRefresh: {},
