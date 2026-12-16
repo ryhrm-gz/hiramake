@@ -17,6 +17,7 @@ test("the workbench finds the renderer's cases", () => {
     "GitDiffPanel",
     "Icon",
     "NewThreadPanel",
+    "RunningTerminalBadge",
     "SettingsPanel",
     "TerminalPanel",
     "ThreadPanel",

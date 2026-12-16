@@ -87,7 +87,7 @@ const model = (overrides: Partial<Case.Case<typeof AppNoDeps>["model"] & object>
   creatingWorktrees: [],
   removingWorktrees: [],
   collapsedProjects: [],
-  terminalOpen: false,
+  terminalDrawers: [],
   terminalHeight: DEFAULT_TERMINAL_HEIGHT,
   activeTerminals: {},
   sidebarOpen: true,
@@ -189,7 +189,7 @@ export const AppCases = Case.make(AppNoDeps, {
     model: model({
       selectedWorktree: FIXTURE_CWD,
       tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
-      terminalOpen: true,
+      terminalDrawers: [FIXTURE_CWD],
     }),
     layer: sample,
   },

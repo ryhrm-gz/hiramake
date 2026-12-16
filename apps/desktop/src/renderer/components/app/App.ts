@@ -274,6 +274,7 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
 const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, entry: WorktreeEntry) => {
   const tabs = effectiveTabs(model.tabs, entry.path)
   const active = activeTabOf(tabs)
+  const terminalOpen = model.terminalDrawers.includes(entry.path)
   return [
     WorktreeViewNoDeps(h, {
       key: `worktree:${entry.path}`,
@@ -281,7 +282,14 @@ const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceSt
       slots: {
         content: [activePanel(h, workspace, active)],
         branch: [branchMenu(h, entry)],
-        rail: [SidePanelRail(h, { open: model.sidePanelOpen, terminalOpen: model.terminalOpen })],
+        rail: [
+          SidePanelRail(h, {
+            open: model.sidePanelOpen,
+            terminalOpen,
+            path: entry.path,
+            connected: isConnected(h.queries.workspace),
+          }),
+        ],
       },
       onEmit: {
         SelectedTab: ({ key }) => AppMessage.SelectedTab({ key }),
@@ -290,7 +298,7 @@ const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceSt
         ClickedNewTab: () => AppMessage.ClickedNewTab(),
       },
     }),
-    model.terminalOpen && terminalDrawer(h, model, entry),
+    terminalOpen && terminalDrawer(h, model, entry),
   ]
 })
 
@@ -305,7 +313,7 @@ const terminalDrawer = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry
       preferredTerminalId: model.activeTerminals[entry.path] ?? null,
     },
     onEmit: {
-      Closed: () => AppMessage.ClosedTerminalDrawer(),
+      Closed: () => AppMessage.ClosedTerminalDrawer({ path: entry.path }),
       Resized: ({ height }) => AppMessage.ResizedTerminalDrawer({ height }),
       SelectedTerminal: ({ terminalId }) => AppMessage.SelectedTerminal({ path: entry.path, terminalId }),
     },
@@ -461,7 +469,7 @@ export const AppNoDeps = AppDef.make({
     creatingWorktrees: [],
     removingWorktrees: [],
     collapsedProjects: [],
-    terminalOpen: false,
+    terminalDrawers: [],
     terminalHeight: DEFAULT_TERMINAL_HEIGHT,
     activeTerminals: {},
     sidebarOpen: true,
@@ -547,6 +555,7 @@ export const AppNoDeps = AppDef.make({
       const next = $.evolve({
         collapsedProjects: (list) => list.filter((item) => item !== normalized),
         tabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([path]) => !belongsToProject(path))),
+        terminalDrawers: (paths) => paths.filter((path) => !belongsToProject(path)),
         activeTerminals: (map) => Object.fromEntries(Object.entries(map).filter(([path]) => !belongsToProject(path))),
         selectedWorktree: selected !== null && belongsToProject(selected) ? null : selected,
         pendingSeq: null,
@@ -635,6 +644,7 @@ export const AppNoDeps = AppDef.make({
         removingWorktrees: (list) => list.filter((item) => item !== path),
         // Its tabs go with it; if it was shown, its project folder is shown instead.
         tabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([tabPath]) => tabPath !== path)),
+        terminalDrawers: (paths) => paths.filter((item) => item !== path),
         activeTerminals: (map) => Object.fromEntries(Object.entries(map).filter(([termPath]) => termPath !== path)),
         selectedWorktree: (selected) => current === path || selected === path ? projectCwd : selected,
         pendingSeq: null,
@@ -809,12 +819,15 @@ export const AppNoDeps = AppDef.make({
     ToggledTerminal: ($) => {
       const workspaceResult = $.queries.workspace
       if (!AsyncResult.isSuccess(workspaceResult)) return $.model
-      if (resolveMain($.model, workspaceResult.value)._tag !== "Worktree") {
-        return $.model.terminalOpen ? $.evolve({ terminalOpen: false }) : $.model
-      }
-      return $.evolve({ terminalOpen: (open) => !open })
+      const main = resolveMain($.model, workspaceResult.value)
+      if (main._tag !== "Worktree") return $.model
+      const { path } = main.entry
+      return $.evolve({
+        terminalDrawers: (paths) => paths.includes(path) ? paths.filter((item) => item !== path) : [...paths, path],
+      })
     },
-    ClosedTerminalDrawer: ($) => $.evolve({ terminalOpen: false }),
+    ClosedTerminalDrawer: ($, { path }) =>
+      $.evolve({ terminalDrawers: (paths) => paths.filter((item) => item !== path) }),
     ResizedTerminalDrawer: ($, { height }) =>
       $.evolve({
         terminalHeight: Math.round(Math.min(MAX_TERMINAL_HEIGHT, Math.max(MIN_TERMINAL_HEIGHT, height))),

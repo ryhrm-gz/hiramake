@@ -2899,6 +2899,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
       .click(toggle)
       .expect(toggle).toHaveAttribute("aria-expanded", "true")
       .expect(railButton("ファイル")).toBeAbsent()
+      .expect(railButton("ターミナル")).toExist()
     expect(childProps(s, SidePanelNoDeps)).toEqual({ open: true, tab: "files", width: DEFAULT_SIDE_PANEL_WIDTH })
     expect(childProps(s, FilesPanelNoDeps, wtPath)).toEqual({ path: wtPath, connected: true, active: true })
     expect(hasChild(s, GitDiffPanelNoDeps)).toBe(false)
@@ -3779,7 +3780,7 @@ test("App toggles bottom terminal drawer from its rail button and shortcuts with
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("App switches terminal drawer cwd across worktrees and keeps the drawer behind Settings", () => {
+test("App opens the terminal drawer in each worktree on its own and keeps it behind Settings", () => {
   const repoPath = "/Users/me/ade"
   const wtPath = "/Users/me/wt/feat"
   const workspace = makeWorkspace({
@@ -3802,8 +3803,13 @@ test("App switches terminal drawer cwd across worktrees and keeps the drawer beh
       TerminalPanelEvents.SelectedTerminal({ terminalId: "term-feat" }),
     )
 
-    // Switch to project root worktree -> terminal drawer switches to terminal:/Users/me/ade
+    // Another worktree's drawer stays closed, so no terminal starts there
     s.childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: repoPath }))
+    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false")
+    expect(hasChild(s, TerminalPanelNoDeps)).toBe(false)
+
+    // Opened there, it has that worktree's terminals
+    s.click(railButton("ターミナル"))
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true")
     expect(hasChild(s, TerminalPanelNoDeps, `terminal:${repoPath}`)).toBe(true)
     s.childEmit(
@@ -3820,6 +3826,11 @@ test("App switches terminal drawer cwd across worktrees and keeps the drawer beh
     expect(hasChild(s, TerminalPanelNoDeps, `terminal:${repoPath}`)).toBe(true)
     s.childEmit(TerminalPanelNoDeps, `terminal:${repoPath}`, TerminalPanelEvents.Closed())
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false")
+
+    // The first worktree's is still open, on the terminal picked there
+    s.childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: wtPath }))
+    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true")
+    expect(childProps(s, TerminalPanelNoDeps, `terminal:${wtPath}`).preferredTerminalId).toBe("term-feat")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -4050,12 +4061,15 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
   await Effect.gen(function*() {
     const play = yield* HtmlPlay.make(AppLiveTerm, {})
     const toggleBtn = railButton("ターミナル")
+    const runningBadge = HtmlLocator.role("img", { name: "実行中のターミナルあり" })
+    yield* play.expect(runningBadge).toBeAbsent()
 
     // Open drawer -> auto-creates term-1
     yield* play.click(toggleBtn)
     yield* play.expect(toggleBtn).toHaveAttribute("aria-expanded", "true")
     yield* play.expect(HtmlLocator.role("tab", { name: "zsh" })).toHaveAttribute("aria-selected", "true")
     expect(serverTerminals.map((t) => t.terminalId)).toEqual(["term-1"])
+    yield* play.expect(runningBadge).toExist()
 
     // Add second terminal via '+'
     yield* play.click(HtmlLocator.role("button", { name: "新しいターミナル" }))
@@ -4067,6 +4081,7 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
     yield* play.expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
     yield* play.expect(HtmlLocator.role("region", { name: "ターミナル" })).toBeAbsent()
     expect(serverTerminals).toHaveLength(2)
+    yield* play.expect(runningBadge).toExist()
 
     // Reopen drawer -> reuses existing terminals and preserves active tab term-2 without POST /terminals
     const postsBeforeReopen = requests.filter((r) => r.method === "POST").length
@@ -4083,6 +4098,7 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
     yield* play.click(HtmlLocator.role("button", { name: "ターミナル zsh を終了" }))
     yield* play.expect(toggleBtn).toHaveAttribute("aria-expanded", "false")
     yield* play.expect(HtmlLocator.role("tablist", { name: "ターミナル一覧" })).toBeAbsent()
+    yield* play.expect(runningBadge).toBeAbsent()
     expect(serverTerminals).toEqual([])
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
 })

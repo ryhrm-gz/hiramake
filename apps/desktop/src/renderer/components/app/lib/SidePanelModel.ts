@@ -20,8 +20,8 @@ export const sidePanelTabs: ReadonlyArray<{
 
 export const DEFAULT_SIDE_PANEL_WIDTH = 640
 export const MIN_SIDE_PANEL_WIDTH = 340
-/** What the sidebar (`w-65`) and the narrowest chat area take, which the panel never grows into. */
-export const RESERVED_WIDTH = 260 + 340
+/** What the sidebar (`w-65`), the narrowest chat area and the rail (`w-11`) take, which the panel never grows into. */
+export const RESERVED_WIDTH = 260 + 340 + 44
 
 /** The panel's width as CSS: the one asked for, as far as the window has room (`cqw` is the app's width). */
 export const sidePanelWidthCss = (width: number): string =>

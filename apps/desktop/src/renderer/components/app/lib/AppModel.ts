@@ -15,7 +15,8 @@ export const AppModel = Schema.Struct({
   creatingWorktrees: Schema.Array(Schema.String),
   removingWorktrees: Schema.Array(Schema.String),
   collapsedProjects: Schema.Array(Schema.String),
-  terminalOpen: Schema.Boolean,
+  /** The worktrees whose terminal drawer is open. */
+  terminalDrawers: Schema.Array(Schema.String),
   terminalHeight: Schema.Int,
   activeTerminals: Schema.Record(Schema.String, Schema.String),
   sidebarOpen: Schema.Boolean,
@@ -68,7 +69,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClosedSettings: {},
   ChangedPreferences: { preferences: Preferences },
   ToggledTerminal: {},
-  ClosedTerminalDrawer: {},
+  ClosedTerminalDrawer: { path: Schema.String },
   ResizedTerminalDrawer: { height: Schema.Int },
   SelectedTerminal: { path: Schema.String, terminalId: Schema.NullOr(Schema.String) },
   ToggledSidebar: {},
