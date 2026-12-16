@@ -11,7 +11,7 @@ import {
   WorktreeTerminals,
 } from "../../services/TerminalQueries"
 import { RevealSelected } from "../kit/lib/RevealSelected"
-import { ResizeHandle, TerminalAlert, TerminalBody, type TerminalDrawerState } from "./TerminalBody"
+import { TerminalAlert, TerminalBody, type TerminalPanelState } from "./TerminalBody"
 import {
   KillTerminalButton,
   NewTerminalButton,
@@ -77,8 +77,7 @@ const closingTab = (
 
 /**
  * ```
- * section drawer (Tabs)
- * ├─ ResizeHandle
+ * section terminal-panel (Tabs)
  * ├─ header header
  * │  ├─ div tab-group
  * │  │  ├─ div tab-list
@@ -96,7 +95,6 @@ export const TerminalPanelNoDeps = Html.component({
   props: Schema.Struct({
     cwd: Schema.String,
     connected: Schema.Boolean,
-    height: Schema.Int,
     preferredTerminalId: Schema.NullOr(Schema.String),
   }),
   model: TerminalPanelModel,
@@ -230,14 +228,13 @@ export const TerminalPanelNoDeps = Html.component({
         }
       }
     },
-    DraggedResize: ($, { height }) => $.emit(TerminalPanelEvents.Resized({ height })),
     DismissedError: ($) => $.evolve({ error: null }),
   },
   view: (h, model) => {
     const terminalsResult = h.queries.terminals
     const terminals = AsyncResult.isSuccess(terminalsResult) ? terminalsResult.value : []
     const active = resolveActiveTerminal(terminals, model.activeTerminalId, h.props.preferredTerminalId)
-    const state: TerminalDrawerState = {
+    const state: TerminalPanelState = {
       model,
       connected: h.props.connected,
       terminalsResult,
@@ -254,10 +251,8 @@ export const TerminalPanelNoDeps = Html.component({
       },
       onEmit: { Selected: ({ value }) => TerminalPanelMessage.SelectedTab({ terminalId: value }) },
       view: (tabs) =>
-        tabs.root(h.section.attr("aria-label", "ターミナル").class("shrink-0 flex flex-col bg-bg border-t border-ui overflow-hidden"))
-          .style({ height: `${h.props.height}px` })
+        tabs.root(h.section.attr("aria-label", "ターミナル").class("flex-1 min-h-0 flex flex-col bg-bg overflow-hidden"))
           .children(
-            ResizeHandle(h),
             h.header.class("shrink-0 flex items-center justify-between gap-2 pb-1 px-2").children(
               h.div.class("flex-1 min-w-0 flex items-center gap-1").children(
                 tabs.list(h.div.attr("aria-label", "ターミナル一覧").class("min-w-0 flex items-center gap-0.5 tab-strip")).children(

@@ -27,7 +27,7 @@ import {
   sampleWorkspace,
 } from "../../fixtures/workspace"
 import { defaultPreferences } from "../../state/Preferences"
-import { DEFAULT_TERMINAL_HEIGHT } from "../terminal/lib/TerminalMounts"
+import { DEFAULT_TERMINAL_HEIGHT } from "../terminal/lib/TerminalDrawerModel"
 
 /** Git status per folder of `sampleWorkspace`. */
 const gitByPath = (path: string) => {

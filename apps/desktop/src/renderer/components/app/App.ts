@@ -33,8 +33,9 @@ import { noOpenTabs, OpenTabs, type Tab, type WorktreeTabs } from "../../state/O
 import { defaultPreferences, Preferences } from "../../state/Preferences"
 import { SettingsDialog } from "../settings/SettingsDialog"
 import { SettingsPanel } from "../settings/SettingsPanel"
-import { DEFAULT_TERMINAL_HEIGHT, MAX_TERMINAL_HEIGHT, MIN_TERMINAL_HEIGHT } from "../terminal/lib/TerminalMounts"
+import { DEFAULT_TERMINAL_HEIGHT, MAX_TERMINAL_HEIGHT, MIN_TERMINAL_HEIGHT } from "../terminal/lib/TerminalDrawerModel"
 import { CloseTerminal, CreateTerminal, WorktreeTerminals } from "../../services/TerminalQueries"
+import { TerminalDrawer } from "../terminal/TerminalDrawer"
 import { TerminalPanelNoDeps } from "../terminal/TerminalPanel"
 import { ThreadPanel } from "../thread/ThreadPanel"
 import { withToasts } from "../kit/Toasts"
@@ -298,23 +299,26 @@ const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceSt
         ClickedNewTab: () => AppMessage.ClickedNewTab(),
       },
     }),
-    terminalOpen && terminalDrawer(h, model, entry),
+    TerminalDrawer(h, {
+      key: `terminal-drawer:${entry.path}`,
+      props: { open: terminalOpen, height: model.terminalHeight },
+      slots: { content: [terminalPanel(h, model, entry)] },
+      onEmit: { Resized: ({ height }) => AppMessage.ResizedTerminalDrawer({ height }) },
+    }),
   ]
 })
 
-/** The worktree's terminal panel, docked under its tabs. */
-const terminalDrawer = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry) =>
+/** The worktree's terminals, in the drawer. */
+const terminalPanel = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry) =>
   TerminalPanelNoDeps(h, {
     key: `terminal:${entry.path}`,
     props: {
       cwd: entry.path,
       connected: isConnected(h.queries.workspace),
-      height: model.terminalHeight,
       preferredTerminalId: model.activeTerminals[entry.path] ?? null,
     },
     onEmit: {
       Closed: () => AppMessage.ClosedTerminalDrawer({ path: entry.path }),
-      Resized: ({ height }) => AppMessage.ResizedTerminalDrawer({ height }),
       SelectedTerminal: ({ terminalId }) => AppMessage.SelectedTerminal({ path: entry.path, terminalId }),
     },
     fallback: () => PanelError(h, "ターミナル"),

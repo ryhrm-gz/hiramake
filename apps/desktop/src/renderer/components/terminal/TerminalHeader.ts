@@ -2,7 +2,7 @@ import type { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
 import type { TerminalInfo } from "@ade/protocol"
 import { withTip } from "../kit/Tip"
-import type { TerminalDrawerState } from "./TerminalBody"
+import type { TerminalPanelState } from "./TerminalBody"
 import { TerminalPanelMessage } from "./lib/TerminalPanelModel"
 import { badgeClass, buttonClass } from "../kit/lib/styles"
 import { CloseIcon, PlusIcon } from "../icon/glyphs"
@@ -27,7 +27,7 @@ export const terminalTabLabels = (terminals: ReadonlyArray<TerminalInfo>): Reado
 }
 
 /** A tab's status dot and label. */
-export const TerminalTabLabel = (h: H, state: TerminalDrawerState, term: TerminalInfo, label: string) => {
+export const TerminalTabLabel = (h: H, state: TerminalPanelState, term: TerminalInfo, label: string) => {
   const isActive = state.active?.terminalId === term.terminalId
   const isExited = term.status === "exited"
   const isDisconnected = !isExited && isActive && state.model.connection === "disconnected"
@@ -42,7 +42,7 @@ export const TerminalTabLabel = (h: H, state: TerminalDrawerState, term: Termina
   ]
 }
 
-export const KillTerminalButton = (h: H, state: TerminalDrawerState, term: TerminalInfo, label: string) =>
+export const KillTerminalButton = (h: H, state: TerminalPanelState, term: TerminalInfo, label: string) =>
   withTip(h, {
     key: `kill:${term.terminalId}`,
     label: `${label} を終了`,
@@ -56,7 +56,7 @@ export const KillTerminalButton = (h: H, state: TerminalDrawerState, term: Termi
       .children(CloseIcon(h)),
   })
 
-export const NewTerminalButton = (h: H, state: TerminalDrawerState) =>
+export const NewTerminalButton = (h: H, state: TerminalPanelState) =>
   withTip(h, {
     key: "new",
     label: "新しいターミナル",
@@ -77,7 +77,7 @@ export const NewTerminalButton = (h: H, state: TerminalDrawerState) =>
  * └─ button  hide the drawer
  * ```
  */
-export const TerminalHeaderActions = (h: H, state: TerminalDrawerState) =>
+export const TerminalHeaderActions = (h: H, state: TerminalPanelState) =>
   h.div.class("shrink-0 flex items-center gap-1.5").children(
     DisconnectedStatus(h, state),
     withTip(h, {
@@ -93,7 +93,7 @@ export const TerminalHeaderActions = (h: H, state: TerminalDrawerState) =>
   )
 
 /** The lost connection to the active terminal, and the button to connect again. */
-const DisconnectedStatus = (h: H, state: TerminalDrawerState) =>
+const DisconnectedStatus = (h: H, state: TerminalPanelState) =>
   state.active !== undefined && state.model.connection === "disconnected" && [
     h.span.class(badgeClass("approval")).children("切断"),
     Button(h, { props: { disabled: !state.connected }, onPress: TerminalPanelMessage.ClickedReconnect() })

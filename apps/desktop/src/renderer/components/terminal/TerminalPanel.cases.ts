@@ -9,13 +9,11 @@ import {
   terminalSocketLayer,
 } from "../../fixtures/terminal"
 import { FIXTURE_CWD } from "../../fixtures/workspace"
-import { DEFAULT_TERMINAL_HEIGHT, MAX_TERMINAL_HEIGHT } from "./lib/TerminalMounts"
 import { TerminalPanelNoDeps } from "./TerminalPanel"
 
 const props = {
   cwd: FIXTURE_CWD,
   connected: true,
-  height: DEFAULT_TERMINAL_HEIGHT,
   preferredTerminalId: null,
 }
 
@@ -34,10 +32,6 @@ export const TerminalPanelCases = Case.make(TerminalPanelNoDeps, {
       terminalsLayer([zsh, node, build]),
       terminalSocketLayer({ "term-3": { output: longSession } }),
     ),
-  },
-  tall: {
-    props: { ...props, height: MAX_TERMINAL_HEIGHT },
-    layer: Layer.mergeAll(terminalsLayer([zsh]), terminalSocketLayer({ "term-1": { output: longSession } })),
   },
   disconnectedSocket: {
     props,

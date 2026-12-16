@@ -312,6 +312,7 @@ test("App: live MessageDelta stream and ResizedTerminalDrawer isolate unrelated 
       const sidebarPath = mountedPath(settledLog, "Sidebar")
       const worktreeViewPath = mountedPath(settledLog, "WorktreeView", `worktree:${wtPath}`)
       const branchPath = mountedPath(settledLog, "BranchMenu", `branch:${wtPath}`)
+      const drawerPath = mountedPath(settledLog, "TerminalDrawer", `terminal-drawer:${wtPath}`)
       const terminalPath = mountedPath(settledLog, "TerminalPanel", `terminal:${wtPath}`)
       const threadPanelPath = mountedPath(settledLog, "ThreadPanel", "t1")
       const composerPath = mountedPath(settledLog, "ThreadComposer", "composer")
@@ -344,7 +345,8 @@ test("App: live MessageDelta stream and ResizedTerminalDrawer isolate unrelated 
       yield* play.expect(HtmlLocator.role("button", { name: "ターミナルを隠す" })).toExist()
 
       const afterResizeLog = play.root.log()
-      expect(activitySince(afterResizeLog, sinceResize, terminalPath).some((e) => e._tag === "PropsChanged")).toBe(true)
+      expect(activitySince(afterResizeLog, sinceResize, drawerPath).some((e) => e._tag === "PropsChanged")).toBe(true)
+      expect(activitySince(afterResizeLog, sinceResize, terminalPath)).toHaveLength(0)
       expect(activitySince(afterResizeLog, sinceResize, sidebarPath)).toHaveLength(0)
       expect(activitySince(afterResizeLog, sinceResize, worktreeViewPath)).toHaveLength(0)
       expect(activitySince(afterResizeLog, sinceResize, threadPanelPath)).toHaveLength(0)

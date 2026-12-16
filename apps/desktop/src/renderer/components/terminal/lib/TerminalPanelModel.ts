@@ -31,13 +31,11 @@ export const TerminalPanelMessage = UiSchema.TaggedEnum({
   ClickedHideDrawer: {},
   ClickedReconnect: {},
   TerminalMounted: { terminalId: Schema.String, event: TerminalMountEvent },
-  DraggedResize: { height: Schema.Int },
   DismissedError: {},
 })
 
 export const TerminalPanelEvents = UiSchema.TaggedEnum({
   Closed: {},
-  Resized: { height: Schema.Int },
   SelectedTerminal: { terminalId: Schema.NullOr(Schema.String) },
 })
 export type TerminalPanelMessage = typeof TerminalPanelMessage.Type

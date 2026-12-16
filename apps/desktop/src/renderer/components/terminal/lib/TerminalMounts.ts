@@ -6,10 +6,6 @@ import { TerminalClientMessage, TerminalServerMessage } from "@ade/protocol"
 import { DesktopBridge } from "../../../services/DesktopBridge"
 import { onColorSchemeChange, terminalTheme } from "./terminalTheme"
 
-export const MIN_TERMINAL_HEIGHT = 140
-export const MAX_TERMINAL_HEIGHT = 720
-export const DEFAULT_TERMINAL_HEIGHT = 280
-
 export const TerminalMountEvent = Schema.Union([
   Schema.TaggedStruct("Connected", {}),
   Schema.TaggedStruct("Disconnected", {}),
@@ -32,9 +28,6 @@ const toWsUrl = (serverUrl: string, terminalId: string): string => {
   url.hash = ""
   return url.toString()
 }
-
-export const clampTerminalHeight = (height: number, min = MIN_TERMINAL_HEIGHT, max = MAX_TERMINAL_HEIGHT): number =>
-  Math.round(Math.min(max, Math.max(min, height)))
 
 const isToggleShortcut = (ev: KeyboardEvent): boolean => {
   if (ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key === "`") return true
@@ -63,75 +56,6 @@ export type TerminalSocketConnection = Pick<
 export const TerminalSocket = Context.Reference<{ readonly open: (url: string) => TerminalSocketConnection }>(
   "ade/desktop/TerminalSocket",
   { defaultValue: () => ({ open: (url) => new WebSocket(url) }) },
-)
-
-export const AttachTerminalResize = Mount.makeStream(
-  "AttachTerminalResize",
-  { args: { minHeight: Schema.Int, maxHeight: Schema.Int } },
-  (node: HTMLElement, args, changes) =>
-    Stream.callback<number>(
-      Effect.fnUntraced(function*(queue) {
-        let bounds = args
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            bounds = next
-          })
-        ).pipe(Effect.forkScoped)
-
-        let dragging = false
-        let startY = 0
-        let startHeight = DEFAULT_TERMINAL_HEIGHT
-        let lastSent = -1
-
-        const onMove = (ev: PointerEvent) => {
-          if (!dragging) return
-          const viewportMax = typeof window !== "undefined"
-            ? Math.max(bounds.minHeight, Math.floor(window.innerHeight * 0.75))
-            : bounds.maxHeight
-          const upper = Math.min(bounds.maxHeight, viewportMax)
-          const next = clampTerminalHeight(startHeight + (startY - ev.clientY), bounds.minHeight, upper)
-          if (next !== lastSent) {
-            lastSent = next
-            Queue.offerUnsafe(queue, next)
-          }
-        }
-
-        const onUp = () => {
-          dragging = false
-        }
-
-        const onDown = (ev: PointerEvent) => {
-          if (ev.button !== 0) return
-          ev.preventDefault()
-          dragging = true
-          startY = ev.clientY
-          const measured = node.parentElement?.getBoundingClientRect().height
-          startHeight = measured !== undefined && measured > 0 ? measured : DEFAULT_TERMINAL_HEIGHT
-          lastSent = -1
-        }
-
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            node.addEventListener("pointerdown", onDown)
-            if (typeof window !== "undefined") {
-              window.addEventListener("pointermove", onMove)
-              window.addEventListener("pointerup", onUp)
-              window.addEventListener("pointercancel", onUp)
-            }
-          }),
-          () =>
-            Effect.sync(() => {
-              dragging = false
-              node.removeEventListener("pointerdown", onDown)
-              if (typeof window !== "undefined") {
-                window.removeEventListener("pointermove", onMove)
-                window.removeEventListener("pointerup", onUp)
-                window.removeEventListener("pointercancel", onUp)
-              }
-            }),
-        )
-      }),
-    ),
 )
 
 export const AttachTerminal = Mount.makeStream(

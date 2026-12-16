@@ -25,7 +25,7 @@ import {
   Tabs,
   TabsEvents,
 } from "effect/ui/kit"
-import { HtmlCommand } from "effect/ui/html"
+import { type Html, HtmlCommand } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { AdeClient } from "../src/renderer/services/AdeClient"
@@ -84,12 +84,10 @@ import { ProviderModels, RefreshProviderModels } from "../src/renderer/services/
 import { AgentsSection, AgentsSectionEvents } from "../src/renderer/components/settings/AgentsSection"
 import { SettingsPanel, SettingsPanelNoDeps } from "../src/renderer/components/settings/SettingsPanel"
 import { SettingsPanelEvents } from "../src/renderer/components/settings/lib/SettingsPanelModel"
-import {
-  AttachTerminal,
-  AttachTerminalResize,
-  MAX_TERMINAL_HEIGHT,
-  MIN_TERMINAL_HEIGHT,
-} from "../src/renderer/components/terminal/lib/TerminalMounts"
+import { DragDrawerEdge, DrawerEdgeDrag } from "../src/renderer/components/terminal/lib/DragDrawerEdge"
+import { TerminalDrawerEvents } from "../src/renderer/components/terminal/lib/TerminalDrawerModel"
+import { AttachTerminal } from "../src/renderer/components/terminal/lib/TerminalMounts"
+import { TerminalDrawer } from "../src/renderer/components/terminal/TerminalDrawer"
 import { TerminalPanelNoDeps } from "../src/renderer/components/terminal/TerminalPanel"
 import { TerminalPanelEvents } from "../src/renderer/components/terminal/lib/TerminalPanelModel"
 import {
@@ -165,6 +163,10 @@ const childProps = <C>(
 
 const hasChild = (s: { readonly view: View.Node<any, any> }, component: unknown, key?: string): boolean =>
   findChildNode(s.view, component, key) !== undefined
+
+/** Whether the App has the worktree's terminal drawer open. Closed, the drawer does not place the panel it is given. */
+const drawerOpen = (s: { readonly view: View.Node<any, any> }, path: string): boolean =>
+  childProps(s, TerminalDrawer, `terminal-drawer:${path}`).open
 
 /** What the App keeps bound for the side panel of each worktree visited. */
 const sidePanelChildren = (...paths: ReadonlyArray<string>) => ({ files: paths, changes: paths })
@@ -3741,16 +3743,17 @@ test("App toggles bottom terminal drawer from its rail button and shortcuts with
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false")
-    expect(hasChild(s, TerminalPanelNoDeps, `terminal:${wtPath}`)).toBe(false)
+    expect(drawerOpen(s, wtPath)).toBe(false)
 
     s.click(railButton("ターミナル"))
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true")
     expect(childProps(s, WorktreeViewNoDeps, featView)?.tabs).toHaveLength(1)
-    expect(hasChild(s, TerminalPanelNoDeps, `terminal:${wtPath}`)).toBe(true)
+    expect(drawerOpen(s, wtPath)).toBe(true)
 
-    // Child emits resize, selected terminal, and close events for the current worktree
-    s.childEmit(TerminalPanelNoDeps, `terminal:${wtPath}`, TerminalPanelEvents.Resized({ height: 360 }))
-      .childEmit(
+    // The drawer is resized, and its panel picks a terminal and closes it, for the current worktree
+    s.childEmit(TerminalDrawer, `terminal-drawer:${wtPath}`, TerminalDrawerEvents.Resized({ height: 360 }))
+    expect(childProps(s, TerminalDrawer, `terminal-drawer:${wtPath}`).height).toBe(360)
+    s.childEmit(
         TerminalPanelNoDeps,
         `terminal:${wtPath}`,
         TerminalPanelEvents.SelectedTerminal({ terminalId: "term-1" }),
@@ -3806,12 +3809,12 @@ test("App opens the terminal drawer in each worktree on its own and keeps it beh
     // Another worktree's drawer stays closed, so no terminal starts there
     s.childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: repoPath }))
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false")
-    expect(hasChild(s, TerminalPanelNoDeps)).toBe(false)
+    expect(drawerOpen(s, repoPath)).toBe(false)
 
     // Opened there, it has that worktree's terminals
     s.click(railButton("ターミナル"))
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true")
-    expect(hasChild(s, TerminalPanelNoDeps, `terminal:${repoPath}`)).toBe(true)
+    expect(drawerOpen(s, repoPath)).toBe(true)
     s.childEmit(
       TerminalPanelNoDeps,
       `terminal:${repoPath}`,
@@ -3820,10 +3823,10 @@ test("App opens the terminal drawer in each worktree on its own and keeps it beh
 
     // Settings open over the drawer, which stays
     s.childEmit(SidebarNoDeps, SidebarEvents.ClickedSettings())
-    expect(hasChild(s, TerminalPanelNoDeps, `terminal:${repoPath}`)).toBe(true)
+    expect(drawerOpen(s, repoPath)).toBe(true)
     s.childEmit(Dialog, "settings", closeDialog)
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true")
-    expect(hasChild(s, TerminalPanelNoDeps, `terminal:${repoPath}`)).toBe(true)
+    expect(drawerOpen(s, repoPath)).toBe(true)
     s.childEmit(TerminalPanelNoDeps, `terminal:${repoPath}`, TerminalPanelEvents.Closed())
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false")
 
@@ -3834,7 +3837,26 @@ test("App opens the terminal drawer in each worktree on its own and keeps it beh
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("TerminalPanel auto-spawns when empty, handles mount events, Resize, Reconnect, and replaces a shell that had ended", () => {
+test("TerminalDrawer holds its content while open, and reports the drag of its edge", () => {
+  Effect.gen(function*() {
+    const slots = (h: Html.H<never>) => ({ content: h.div.attr("data-testid", "slot").children("Content") })
+    const edge = HtmlLocator.role("separator", { name: "ターミナルの高さを調整" })
+    const s = yield* HtmlScene.make(TerminalDrawer, { open: true, height: 280 }, { slots })
+    s.expect(Locator.testId("slot")).toHaveText("Content")
+      .expectMount(DragDrawerEdge())
+      .mounted(DragDrawerEdge, DrawerEdgeDrag.Started())
+      .expect(edge).toHaveAttribute("class", /(^| )bg-bl/)
+      .mounted(DragDrawerEdge, DrawerEdgeDrag.Moved({ height: 340 }))
+      .emitted(TerminalDrawerEvents.Resized({ height: 340 }))
+      .mounted(DragDrawerEdge, DrawerEdgeDrag.Ended())
+      .expect(edge).toHaveAttribute("class", /hover:bg-bl/)
+
+    const closed = yield* HtmlScene.make(TerminalDrawer, { open: false, height: 280 }, { slots })
+    closed.expect(Locator.testId("slot")).toBeAbsent()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("TerminalPanel auto-spawns when empty, handles mount events, Reconnect, and replaces a shell that had ended", () => {
   const t1 = makeTerminalInfo("term-1")
   const t2 = makeTerminalInfo("term-2")
 
@@ -3842,12 +3864,10 @@ test("TerminalPanel auto-spawns when empty, handles mount events, Resize, Reconn
     const s = yield* HtmlScene.make(TerminalPanelNoDeps, {
       cwd: "/tmp/repo",
       connected: true,
-      height: 280,
       preferredTerminalId: null,
     })
 
-    s.expectMount(AttachTerminalResize({ minHeight: MIN_TERMINAL_HEIGHT, maxHeight: MAX_TERMINAL_HEIGHT }))
-      .loaded("terminals", [])
+    s.loaded("terminals", [])
       .expectExact(CreateTerminal)
       .resolve(CreateTerminal, t1)
       .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-1" }))
@@ -3855,10 +3875,6 @@ test("TerminalPanel auto-spawns when empty, handles mount events, Resize, Reconn
       .expectMount(RevealSelected({ selected: true, label: "zsh" }))
       .expectMount(AttachTerminal({ terminalId: "term-1" }))
       .mounted(AttachTerminal, { _tag: "Connected" })
-
-    // Dragging the resize handle emits Resized
-    s.mounted(AttachTerminalResize, 340)
-      .emitted(TerminalPanelEvents.Resized({ height: 340 }))
 
     // Disconnecting shows Reconnect button and remounts on click
     s.mounted(AttachTerminal, { _tag: "Disconnected" })
@@ -3888,12 +3904,10 @@ test("TerminalPanel closes the tab of a shell that ends, and the drawer with the
     const s = yield* HtmlScene.make(TerminalPanelNoDeps, {
       cwd: "/tmp/repo",
       connected: true,
-      height: 280,
       preferredTerminalId: null,
     })
 
-    s.expectMount(AttachTerminalResize({ minHeight: MIN_TERMINAL_HEIGHT, maxHeight: MAX_TERMINAL_HEIGHT }))
-      .loaded("terminals", [t1, t2])
+    s.loaded("terminals", [t1, t2])
       .expectMount(RevealSelected({ selected: true, label: "zsh" }))
       .expectMount(RevealSelected({ selected: false, label: "zsh 2" }))
       .mounted(AttachTerminal, { _tag: "Connected" })
@@ -3928,13 +3942,11 @@ test("TerminalPanel supports multiple terminals, tab switching, neighbor kill, c
     const s = yield* HtmlScene.make(TerminalPanelNoDeps, {
       cwd: "/tmp/repo",
       connected: true,
-      height: 280,
       preferredTerminalId: null,
     })
 
     // Existing terminal -> does NOT auto-spawn
-    s.expectMount(AttachTerminalResize({ minHeight: MIN_TERMINAL_HEIGHT, maxHeight: MAX_TERMINAL_HEIGHT }))
-      .loaded("terminals", [t1])
+    s.loaded("terminals", [t1])
       .expectMount(RevealSelected({ selected: true, label: "zsh" }))
       .expectMount(AttachTerminal({ terminalId: "term-1" }))
       .mounted(AttachTerminal, { _tag: "Connected" })
