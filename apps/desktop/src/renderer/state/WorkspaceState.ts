@@ -7,6 +7,7 @@ import {
   defaultSettings,
   EffortLevel,
   EffortLevels,
+  hasInitialBranch,
   normalizeCwd,
   PermissionMode,
   ProjectAdded,
@@ -19,6 +20,7 @@ import {
   Settings,
   SettingsUpdated,
   ThreadDeleted,
+  WorktreeBranchRenamed,
   WorktreeCreated,
   WorktreeRemoved,
   type AppEvent,
@@ -226,7 +228,12 @@ export const findWorktree = (workspace: WorkspaceState, path: string): WorktreeE
   return { path: worktree.path, projectCwd: worktree.projectCwd, branch: worktree.branch, isRoot: false }
 }
 
-export const worktreeLabel = (entry: WorktreeEntry): string => entry.branch ?? basenameOf(entry.path)
+/** Whether a worktree's branch still has the name it was created with, so the worktree has no name of its own. */
+export const isUnnamedWorktree = ({ path, branch, isRoot }: WorktreeEntry): boolean =>
+  !isRoot && branch !== null && hasInitialBranch({ path, branch })
+
+export const worktreeLabel = (entry: WorktreeEntry): string =>
+  isUnnamedWorktree(entry) ? "新しいワークツリー" : (entry.branch ?? basenameOf(entry.path))
 
 export const threadsForWorktree = (
   workspace: WorkspaceState,
@@ -626,6 +633,7 @@ type ThreadEvent = Exclude<
   | typeof ProjectAdded.Type
   | typeof ProjectRemoved.Type
   | typeof WorktreeCreated.Type
+  | typeof WorktreeBranchRenamed.Type
   | typeof WorktreeRemoved.Type
   | typeof ThreadDeleted.Type
   | typeof SettingsUpdated.Type
@@ -1034,6 +1042,15 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       createdAt: at,
       removed: false,
     })
+    return { ...state, lastSeq: seq, worktrees }
+  }
+
+  if (event._tag === "WorktreeBranchRenamed") {
+    const path = normalizeCwd(event.path)
+    const existing = state.worktrees.get(path)
+    if (existing === undefined) return { ...state, lastSeq: seq }
+    const worktrees = new Map(state.worktrees)
+    worktrees.set(path, { ...existing, branch: event.branch })
     return { ...state, lastSeq: seq, worktrees }
   }
 

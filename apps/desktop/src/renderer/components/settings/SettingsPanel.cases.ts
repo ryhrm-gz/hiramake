@@ -16,6 +16,7 @@ const custom: Settings = {
   worktreeRoot: "/Volumes/Work/worktrees",
   deleteThreadsWithWorktree: false,
   deleteBranchWithWorktree: false,
+  branchNaming: { provider: "claude", model: "sonnet", effort: "low" },
   agents: {
     claude: {
       permissionMode: "acceptEdits",
@@ -66,6 +67,31 @@ export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
       settings: {
         ...custom,
         worktreeRoot: "/Users/me/Library/Mobile Documents/com~apple~CloudDocs/Development/very/deep/worktrees",
+      },
+      connected: true,
+      providerCatalog: sampleProviderCatalog,
+    },
+    messages: [worktree],
+    layer: okLayer,
+  },
+  /** A model of another provider names the branches. */
+  branchNaming: {
+    props: { preferences: defaultPreferences, settings: custom, connected: true, providerCatalog: sampleProviderCatalog },
+    messages: [worktree],
+    layer: okLayer,
+  },
+  /** The thread's own model names the branches: the provider's select stays where it is. */
+  branchNamingByThread: {
+    props: { preferences: defaultPreferences, settings: defaultSettings, connected: true, providerCatalog: sampleProviderCatalog },
+    messages: [worktree],
+    layer: okLayer,
+  },
+  branchNamingLong: {
+    props: {
+      preferences: defaultPreferences,
+      settings: {
+        ...custom,
+        branchNaming: { provider: "antigravity", model: "gemini-pro-orchestrator-neon-experimental", effort: "xhigh" },
       },
       connected: true,
       providerCatalog: sampleProviderCatalog,

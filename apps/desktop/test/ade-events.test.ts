@@ -217,3 +217,36 @@ test("LiveWorkspace projects ProjectAdded and ProjectRemoved events from AdeEven
   expect(states[1]?.projects.has("/tmp/proj-one")).toBe(true)
   expect(states[2]?.projects.has("/tmp/proj-one")).toBe(false)
 })
+
+test("LiveWorkspace projects a worktree's renamed branch", async () => {
+  const path = "/wt/ade/brave-otter-x3k9q2"
+  const stored = (seq: number, event: StoredEvent["event"]): EventStreamItem => ({
+    _tag: "Event",
+    stored: { seq, at: "2026-12-13T10:00:01.000Z", event },
+  })
+  const fakeEvents = Layer.succeed(
+    AdeEvents,
+    AdeEvents.of({
+      stream: () =>
+        Stream.concat(
+          Stream.fromArray<EventStreamItem>([
+            { _tag: "Connected" },
+            stored(1, { _tag: "WorktreeCreated", projectCwd: "/ade", path, branch: "brave-otter-x3k9q2" }),
+            stored(2, { _tag: "WorktreeBranchRenamed", projectCwd: "/ade", path, branch: "feat/export-csv" }),
+          ]),
+          Stream.never,
+        ),
+    }),
+  )
+  const TestLayer = LiveWorkspace.layer.pipe(Layer.provide(fakeEvents), Layer.merge(Query.layer()))
+
+  const states = await Effect.gen(function*() {
+    const live = yield* LiveWorkspace
+    return yield* live({}).pipe(Stream.take(3), Stream.runCollect)
+  }).pipe(Effect.provide(TestLayer), Effect.runPromise)
+  expect(states.map(({ worktrees }) => worktrees.get(path)?.branch)).toEqual([
+    undefined,
+    "brave-otter-x3k9q2",
+    "feat/export-csv",
+  ])
+})

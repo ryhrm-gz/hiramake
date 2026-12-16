@@ -3,6 +3,7 @@ import {
   findWorktree,
   orderedProjects,
   orderedVisibleThreads,
+  threadsForWorktree,
   type WorkspaceState,
   type WorktreeEntry,
   worktreesForProject,
@@ -45,6 +46,13 @@ export const resolveWorktree = (
   }
   const first = orderedProjects(workspace)[0]
   return first === undefined ? null : (worktreesForProject(workspace, first.cwd)[0] ?? null)
+}
+
+/** Whether the worktree at `path` can go when its last tab closes: no message was ever sent in it. */
+export const isUnusedWorktree = (result: WorkspaceResult, path: string): boolean => {
+  if (!AsyncResult.isSuccess(result) || result.waiting) return false
+  const entry = findWorktree(result.value, path)
+  return entry !== undefined && !entry.isRoot && threadsForWorktree(result.value, path).length === 0
 }
 
 export const resolveMain = (

@@ -20,6 +20,7 @@ export const SettingsGroup = <M>(
 /**
  * A setting's name and what it does, with its control at the end of the line. A control that a
  * `<label>` can name (a switch) goes in a `label` row, so a press anywhere on the row reaches it.
+ * With `tallControl`, for a control of several lines, the text stays at the top.
  *
  * ```
  * div | label
@@ -33,10 +34,13 @@ export const SettingsRow = <M>(
     readonly title: string
     readonly description?: string
     readonly labelsControl?: boolean
+    readonly tallControl?: boolean
   },
   control: View.Input<M>,
 ) =>
-  (options.labelsControl === true ? h.label.class(`${rowClass} cursor-pointer`) : h.div.class(rowClass)).children(
+  (options.labelsControl === true
+    ? h.label.class(`${rowClass} cursor-pointer`)
+    : h.div.class(options.tallControl === true ? tallRowClass : rowClass)).children(
     h.span.class("flex flex-col gap-0.5 min-w-0").children(
       h.span.class("text-sm").children(options.title),
       options.description !== undefined && h.span.class("text-xs text-tx-2").children(options.description),
@@ -45,3 +49,4 @@ export const SettingsRow = <M>(
   )
 
 const rowClass = "flex items-center justify-between gap-6 min-h-12 py-2.5"
+const tallRowClass = "flex items-start justify-between gap-6 min-h-12 py-2.5"

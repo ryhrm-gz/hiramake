@@ -265,6 +265,8 @@ export const typicalTurn = (): ReadonlyArray<TimelineItem> => [
 export const WORKTREE_ROOT = "/Users/me/.ade/worktrees"
 export const FEAT_WORKTREE = `${WORKTREE_ROOT}/ade/k3j9x2`
 export const FIX_WORKTREE = `${WORKTREE_ROOT}/ade/p7m2q8`
+/** Not in `sampleWorkspace`: a worktree whose branch still has its folder's name. */
+export const NEW_WORKTREE = `${WORKTREE_ROOT}/ade/brave-otter-x3k9q2`
 export const LONG_PROJECT = "/Users/me/src/an-unusually-long-repository-name-that-overflows-the-sidebar"
 
 /**

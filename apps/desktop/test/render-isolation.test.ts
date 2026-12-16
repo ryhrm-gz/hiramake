@@ -278,7 +278,7 @@ test("App: live MessageDelta stream and ResizedTerminalDrawer isolate unrelated 
   const initialWorkspace = makeWorkspace({
     lastSeq: 2,
     projects: new Map([[repoPath, makeProject(repoPath, { addedSeq: 1 })]]),
-    worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat", { createdSeq: 2 })]]),
+    worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat/login", { createdSeq: 2 })]]),
     threads: new Map([["t1", initialThread]]),
   })
 

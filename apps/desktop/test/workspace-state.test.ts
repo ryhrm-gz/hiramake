@@ -8,6 +8,7 @@ import {
   historyForWorktree,
   isThreadArchived,
   isThreadVisible,
+  isUnnamedWorktree,
   modelDisplayName,
   orderedProjects,
   orderedThreads,
@@ -435,8 +436,8 @@ test("projects worktrees under their project, assigns threads by cwd, and tracks
   const entries = worktreesForProject(s1, "/Users/me/ade")
   expect(entries.map((e) => [worktreeLabel(e), e.isRoot])).toEqual([
     ["main", true],
-    ["p0q1r2", false],
-    ["k3j9x2", false],
+    ["新しいワークツリー", false],
+    ["新しいワークツリー", false],
   ])
   expect(threadsForWorktree(s1, "/Users/me/ade").map((t) => t.threadId)).toEqual(["t-root"])
   expect(threadsForWorktree(s1, "/Users/me/ryhrm-gz-ade/ade/k3j9x2/").map((t) => t.threadId)).toEqual(["t-wt"])
@@ -460,6 +461,28 @@ test("projects worktrees under their project, assigns threads by cwd, and tracks
 
   const s4 = applyStoredEvent(s3, ev(9, { _tag: "SettingsUpdated", worktreeRoot: null }))
   expect(s4.settings.worktreeRoot).toBeNull()
+})
+
+test("a worktree has no name until its branch is renamed", () => {
+  const path = "/wt/ade/brave-otter-x3k9q2"
+  const s1 = reduceAll([
+    ev(1, { _tag: "ProjectAdded", cwd: "/Users/me/ade", branch: "main" }),
+    ev(2, { _tag: "WorktreeCreated", projectCwd: "/Users/me/ade", path, branch: "brave-otter-x3k9q2" }),
+  ])
+  const created = findWorktree(s1, path)!
+  expect([worktreeLabel(created), isUnnamedWorktree(created)]).toEqual(["新しいワークツリー", true])
+
+  const s2 = applyStoredEvent(
+    s1,
+    ev(3, { _tag: "WorktreeBranchRenamed", projectCwd: "/Users/me/ade", path, branch: "feat/export-csv" }),
+  )
+  const renamed = findWorktree(s2, path)!
+  expect(renamed.path).toBe(path)
+  expect([worktreeLabel(renamed), isUnnamedWorktree(renamed)]).toEqual(["feat/export-csv", false])
+
+  // A project folder named like its branch is not a new worktree
+  const s3 = applyStoredEvent(s2, ev(4, { _tag: "ProjectAdded", cwd: "/Users/me/main", branch: "main" }))
+  expect(worktreeLabel(findWorktree(s3, "/Users/me/main")!)).toBe("main")
 })
 
 test("projects worktree removal: deleted threads vanish, kept threads are archived into the project folder's history", () => {

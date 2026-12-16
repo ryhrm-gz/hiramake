@@ -2,13 +2,14 @@
  * Fake Command Layers. Each comes in a few behaviours, so a case can show
  * the panel while a Command is in flight, after it succeeds or after it fails.
  */
-import { applySettingsUpdate, defaultSettings, type ProviderCatalogEntry } from "@ade/protocol"
+import { applySettingsUpdate, defaultSettings, type ProviderCatalogEntry, type WorktreeUse } from "@ade/protocol"
 import { Effect, Layer } from "effect"
 import {
   AddProject,
   CommandError,
   ConfirmRemoveWorktree,
   CreateWorktree,
+  DiscardWorktree,
   InterruptThread,
   OpenInEditor,
   OpenInTerminal,
@@ -117,10 +118,15 @@ export const saveOpenTabsLayer = SaveOpenTabs.toLayer(() => Effect.void)
 
 /**
  * The App's own Commands. Picking a folder answers `pickedDirectory`, and the
- * worktree removal dialog answers `confirmRemove`.
+ * worktree removal dialog answers `confirmRemove`. `keepWorktree` is why a worktree closed
+ * before its first message is kept.
  */
 export const appCommandsLayer = (
-  options: { readonly pickedDirectory?: string | null; readonly confirmRemove?: boolean } = {},
+  options: {
+    readonly pickedDirectory?: string | null
+    readonly confirmRemove?: boolean
+    readonly keepWorktree?: WorktreeUse
+  } = {},
 ) =>
   Layer.mergeAll(
     PickDirectory.toLayer(() => Effect.succeed(options.pickedDirectory ?? null).pipe(Effect.delay("300 millis"))),
@@ -131,6 +137,9 @@ export const appCommandsLayer = (
     ),
     RemoveWorktree.toLayer(() =>
       Effect.succeed({ deletedThreadIds: [], branchDeleted: true, seq: 1000 }).pipe(Effect.delay("800 millis"))
+    ),
+    DiscardWorktree.toLayer(() =>
+      Effect.succeed({ kept: options.keepWorktree ?? null, branchError: null }).pipe(Effect.delay("800 millis"))
     ),
     ConfirmRemoveWorktree.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
     OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
@@ -146,6 +155,7 @@ export const appCommandsPendingLayer = Layer.mergeAll(
   RemoveProject.toLayer(() => Effect.never),
   CreateWorktree.toLayer(() => Effect.never),
   RemoveWorktree.toLayer(() => Effect.never),
+  DiscardWorktree.toLayer(() => Effect.never),
   ConfirmRemoveWorktree.toLayer(() => Effect.succeed(true)),
   OpenInEditor.toLayer(() => Effect.never),
   OpenInTerminal.toLayer(() => Effect.never),

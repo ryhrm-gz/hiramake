@@ -5,6 +5,7 @@ import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import {
   basenameOf,
+  isUnnamedWorktree,
   orderedProjects,
   projectDisambiguator,
   projectPendingApprovalCount,
@@ -64,6 +65,7 @@ export function buildSidebarProps(options: {
             return {
               path: entry.path,
               label: worktreeLabel(entry),
+              unnamed: isUnnamedWorktree(entry),
               isRoot: entry.isRoot,
               runningCount: threads.filter((thread) => thread.status === "running").length,
               approvalCount: projectPendingApprovalCount(threads),

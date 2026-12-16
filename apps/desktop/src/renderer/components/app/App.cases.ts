@@ -21,6 +21,7 @@ import {
   LONG_PROJECT,
   makeWorkspace,
   makeWorktree,
+  NEW_WORKTREE,
   replayFrames,
   sampleProviderCatalog,
   sampleWorkspace,
@@ -114,6 +115,20 @@ export const AppCases = Case.make(AppNoDeps, {
       tabs: { [FEAT_WORKTREE]: { items: [threadTab("t-feat")], active: "t-feat" } },
     }),
     layer: sample,
+  },
+  /** A worktree as it is created: its branch has no name yet, and closing its only tab removes it. */
+  newWorktree: {
+    model: model({ selectedWorktree: NEW_WORKTREE }),
+    layer: withWorkspace(
+      liveWorkspaceLayer(
+        sampleWorkspace({
+          worktrees: new Map([
+            [NEW_WORKTREE, makeWorktree(NEW_WORKTREE, FIXTURE_CWD, "brave-otter-x3k9q2", { createdSeq: 5 })],
+            [FEAT_WORKTREE, makeWorktree(FEAT_WORKTREE, FIXTURE_CWD, "feat/sidebar-ellipsis", { createdSeq: 3 })],
+          ]),
+        }),
+      ),
+    ),
   },
   manyTabs: {
     model: model({

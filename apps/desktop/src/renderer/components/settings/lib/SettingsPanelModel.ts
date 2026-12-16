@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Preferences, SendKey, Theme } from "../../../state/Preferences"
-import { EffortLevel, PermissionMode, ProviderKind } from "@ade/protocol"
+import { BranchNamingModel, EffortLevel, PermissionMode, ProviderKind } from "@ade/protocol"
 
 /** The pages of the settings. */
 export const SettingsCategory = Schema.Literals(["general", "appearance", "agents", "worktree"])
@@ -27,6 +27,7 @@ export const SettingsPanelMessage = UiSchema.TaggedEnum({
   ChangedWorktreeRoot: { worktreeRoot: Schema.NullOr(Schema.String) },
   ToggledDeleteThreads: { checked: Schema.Boolean },
   ToggledDeleteBranch: { checked: Schema.Boolean },
+  ChangedBranchNaming: { branchNaming: Schema.NullOr(BranchNamingModel) },
   ChangedAgentPermissionMode: { provider: ProviderKind, permissionMode: PermissionMode },
   ChangedAgentDefaultModel: { provider: ProviderKind, model: Schema.NullOr(Schema.String) },
   ChangedAgentDefaultEffort: { provider: ProviderKind, effort: Schema.NullOr(EffortLevel) },

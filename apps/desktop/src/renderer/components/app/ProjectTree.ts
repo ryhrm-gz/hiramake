@@ -168,7 +168,7 @@ const WorktreeRow = (h: H, state: SidebarProps, entry: SidebarWorktreeItem) => {
           .class(sidebarRowButtonClass)
           .children(
             WorktreeMark(h, entry),
-            h.span.class("min-w-0 truncate").children(entry.label),
+            h.span.class("min-w-0 truncate", entry.unnamed && "text-tx-2").children(entry.label),
             WorktreeRowMeta(h, state.connected, entry),
           ),
       }),

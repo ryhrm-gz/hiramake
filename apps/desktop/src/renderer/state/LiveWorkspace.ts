@@ -68,6 +68,9 @@ export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("ade/des
                 )
               }
             }
+            if (item !== null && item._tag === "Event" && item.stored.event._tag === "WorktreeBranchRenamed") {
+              return WorktreeGitStatus.invalidate({ path: item.stored.event.path })
+            }
             return Effect.void
           }),
           Stream.map(({ state }) => state),

@@ -2,7 +2,7 @@ import { Layer, Schema } from "effect"
 import { Command, Component } from "effect/ui"
 import type { Html as HtmlNS } from "effect/ui/html"
 import { Html } from "effect/ui/html"
-import { type AgentsSettingsPatch, ProviderCatalogEntry, Settings } from "@ade/protocol"
+import { type AgentsSettingsPatch, type BranchNamingModel, ProviderCatalogEntry, Settings } from "@ade/protocol"
 import { AdeClient } from "../../services/AdeClient"
 import { UpdateSettings } from "../../services/Commands"
 import { RefreshProviderModels } from "../../services/ProviderQueries"
@@ -12,7 +12,12 @@ import { AgentsSection } from "./AgentsSection"
 import { SettingsPanelEvents, SettingsPanelMessage, SettingsPanelModel } from "./lib/SettingsPanelModel"
 import { AppearanceSection, GeneralSection } from "./PreferenceSections"
 import { categoryLabel, SettingsNav } from "./SettingsNav"
-import { DeletingWorktreesSection, type SettingsSectionState, WorktreeFolderSection } from "./WorktreeSections"
+import {
+  BranchNamingSection,
+  DeletingWorktreesSection,
+  type SettingsSectionState,
+  WorktreeFolderSection,
+} from "./WorktreeSections"
 import { settingsColumnClass } from "./lib/styles"
 
 /** Saves the settings given on the server. */
@@ -20,6 +25,7 @@ const updateSettings = (patch: {
   readonly worktreeRoot?: string | null
   readonly deleteThreadsWithWorktree?: boolean
   readonly deleteBranchWithWorktree?: boolean
+  readonly branchNaming?: BranchNamingModel | null
   readonly agents?: AgentsSettingsPatch
 }) =>
   UpdateSettings.make(patch).pipe(
@@ -84,7 +90,14 @@ const categorySections = SettingsPanelDef.fragment((h, model: SettingsPanelModel
     case "agents":
       return agentsSection(h, state.saving)
     case "worktree":
-      return [WorktreeFolderSection(h, state, model.draft), DeletingWorktreesSection(h, state)]
+      return [
+        WorktreeFolderSection(h, state, model.draft),
+        BranchNamingSection(h, state, {
+          catalog: h.props.providerCatalog,
+          loading: h.props.modelsLoading === true,
+        }),
+        DeletingWorktreesSection(h, state),
+      ]
   }
 })
 
@@ -132,6 +145,10 @@ export const SettingsPanelNoDeps = SettingsPanelDef.make({
     ToggledDeleteThreads: ($, { checked }) => {
       if (!$.props.connected) return $.model
       return $.evolve({ error: null, saved: false }).run(updateSettings({ deleteThreadsWithWorktree: checked }))
+    },
+    ChangedBranchNaming: ($, { branchNaming }) => {
+      if (!$.props.connected) return $.model
+      return $.evolve({ error: null, saved: false }).run(updateSettings({ branchNaming }))
     },
     ChangedAgentPermissionMode: ($, { provider, permissionMode }) => {
       if (!$.props.connected) return $.model

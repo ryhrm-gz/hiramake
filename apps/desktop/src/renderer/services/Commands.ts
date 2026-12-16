@@ -3,12 +3,14 @@ import { Command } from "effect/ui"
 import { Toaster } from "effect/ui/kit"
 import {
   AgentsSettingsPatch,
+  BranchNamingModel,
   Decision,
   EffortLevel,
   MessageInput,
   PermissionMode,
   ProviderKind,
   Settings,
+  WorktreeUse,
 } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { DesktopBridge } from "./DesktopBridge"
@@ -56,6 +58,8 @@ export const formatApiError = (err: unknown): string => {
         return `Worktree を作成できませんでした: ${"message" in err ? String(err.message) : ""}`
       case "WorktreeNotFound":
         return `Worktree が見つかりません (${"path" in err ? String(err.path) : ""})`
+      case "WorktreeInUse":
+        return "この Worktree は使用中のため、自動では削除されません"
       case "WorktreeRemovalFailed":
         return `Worktree を削除できませんでした: ${"message" in err ? String(err.message) : ""}`
       case "ThreadArchived":
@@ -208,12 +212,38 @@ export class RemoveWorktree extends Command.Service<RemoveWorktree>()("ade/deskt
   )
 }
 
+/** Removes a worktree nothing was done in. `kept` says what was, when the worktree is therefore still there. */
+export class DiscardWorktree extends Command.Service<DiscardWorktree>()("ade/desktop/DiscardWorktree", {
+  args: {
+    path: Schema.String,
+  },
+  mode: "concurrent",
+  success: Schema.Struct({
+    kept: Schema.NullOr(WorktreeUse),
+    branchError: Schema.NullOr(Schema.String),
+  }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ path }) =>
+        client.discardWorktree({ payload: { path } }).pipe(
+          Effect.map(({ branchError }) => ({ kept: null, branchError: branchError ?? null })),
+          Effect.catchTag("WorktreeInUse", ({ use }) => Effect.succeed({ kept: use, branchError: null })),
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
 /** Changes only the settings given. */
 export class UpdateSettings extends Command.Service<UpdateSettings>()("ade/desktop/UpdateSettings", {
   args: {
     worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
     deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
     deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
+    branchNaming: Schema.optional(Schema.NullOr(BranchNamingModel)),
     agents: Schema.optional(AgentsSettingsPatch),
   },
   success: Schema.Struct({ settings: Settings, seq: Schema.Int }),

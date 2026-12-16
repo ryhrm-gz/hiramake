@@ -11,6 +11,7 @@ import {
   ConfirmRemoveWorktree,
   CopyText,
   CreateWorktree,
+  DiscardWorktree,
   failureMessage,
   OpenInEditor,
   OpenInTerminal,
@@ -38,6 +39,7 @@ import { TerminalPanelNoDeps } from "../terminal/TerminalPanel"
 import { ThreadPanel } from "../thread/ThreadPanel"
 import { withToasts } from "../kit/Toasts"
 import {
+  basenameOf,
   catalogForProvider,
   findWorktree,
   isThreadArchived,
@@ -45,12 +47,11 @@ import {
   threadsForWorktree,
   type WorkspaceState,
   type WorktreeEntry,
-  worktreeLabel,
 } from "../../state/WorkspaceState"
 import { AppMessage, AppModel } from "./lib/AppModel"
 import { EmptyState, PanelError } from "./EmptyState"
 import { worktreeTitle } from "./lib/labels"
-import { currentWorktreePath, isConnected, type ResolvedMain, resolveMain, resolveWorktree } from "./lib/selection"
+import { currentWorktreePath, isConnected, isUnusedWorktree, type ResolvedMain, resolveMain, resolveWorktree } from "./lib/selection"
 import { buildSidebarProps, SidebarNoDeps } from "./Sidebar"
 import { DEFAULT_SIDE_PANEL_WIDTH, MIN_SIDE_PANEL_WIDTH } from "./lib/SidePanelModel"
 import { SidePanelNoDeps, SidePanelToggle } from "./SidePanel"
@@ -400,6 +401,30 @@ const noProjects = AppDef.fragment((h) => {
   )
 })
 
+/** Asks whether to remove a worktree and what goes with it. */
+const confirmRemoveWorktree = (workspace: WorkspaceState, { path, branch }: WorktreeEntry) =>
+  Command.map(
+    ConfirmRemoveWorktree.make({
+      branch: branch ?? basenameOf(path),
+      threadCount: threadsForWorktree(workspace, path).length,
+      deleteThreads: workspace.settings.deleteThreadsWithWorktree,
+      deleteBranch: workspace.settings.deleteBranchWithWorktree,
+    }),
+    (confirmed) => AppMessage.CompletedConfirmRemoveWorktree({ path, confirmed }),
+  )
+
+/** Removes a worktree that was closed before any message was sent in it, unless the server finds work in it. */
+const discardWorktree = (path: string) =>
+  DiscardWorktree.make({ path }).pipe(
+    Command.match({
+      onSuccess: ({ kept, branchError }) =>
+        kept === null
+          ? AppMessage.SucceededRemoveWorktree({ path, branchError })
+          : AppMessage.KeptWorktree({ path, use: kept }),
+      onFailure: (err) => AppMessage.FailedRemoveWorktree({ path, message: err.message }),
+    }),
+  )
+
 /** Keeps the Model's tabs for the next start. Run it wherever the user opens, closes, picks or moves one. */
 const saveOpenTabs = ({ tabs, nextTabId }: AppModel) => SaveOpenTabs.make({ openTabs: { tabs, nextTabId } })
 
@@ -566,15 +591,7 @@ export const AppNoDeps = AppDef.make({
       const entry = findWorktree(workspace, path)
       if (entry === undefined || entry.isRoot) return $.model
       return $.evolve({ error: null }).run(
-        Command.map(
-          ConfirmRemoveWorktree.make({
-            branch: worktreeLabel(entry),
-            threadCount: threadsForWorktree(workspace, path).length,
-            deleteThreads: workspace.settings.deleteThreadsWithWorktree,
-            deleteBranch: workspace.settings.deleteBranchWithWorktree,
-          }),
-          (confirmed) => AppMessage.CompletedConfirmRemoveWorktree({ path, confirmed }),
-        ),
+        confirmRemoveWorktree(workspace, entry),
       )
     },
     CompletedConfirmRemoveWorktree: ($, { path, confirmed }) => {
@@ -606,6 +623,14 @@ export const AppNoDeps = AppDef.make({
         error: branchError === null ? null : `Worktree は削除されましたが、ブランチを削除できませんでした: ${branchError}`,
       })
       return next.run(saveOpenTabs(next.model))
+    },
+    KeptWorktree: ($, { path, use }) => {
+      const next = $.evolve({ removingWorktrees: (list) => list.filter((item) => item !== path) })
+      const workspaceResult = $.queries.workspace
+      // A thread started meanwhile means the worktree is wanted. Changes may be left from work in a terminal.
+      if (use === "threads" || !AsyncResult.isSuccess(workspaceResult)) return next
+      const entry = findWorktree(workspaceResult.value, path)
+      return entry === undefined ? next : next.run(confirmRemoveWorktree(workspaceResult.value, entry))
     },
     FailedRemoveWorktree: ($, { path, message }) =>
       $.evolve({
@@ -655,7 +680,11 @@ export const AppNoDeps = AppDef.make({
           tabs: (tabs) => setTabs(tabs, current, { items: [{ _tag: "NewThread", id }], active: id }),
           nextTabId: (n) => n + 1,
         })
-        return next.run(saveOpenTabs(next.model))
+        if (!isUnusedWorktree($.queries.workspace, current) || $.model.removingWorktrees.includes(current)) {
+          return next.run(saveOpenTabs(next.model))
+        }
+        const removing = next.evolve({ removingWorktrees: (list) => [...list, current], error: null })
+        return removing.run(saveOpenTabs(removing.model), discardWorktree(current))
       }
       const neighbor = items[Math.min(index, items.length - 1)]!
       const active = before.active === key || before.active === null ? tabKey(neighbor) : before.active
@@ -835,6 +864,7 @@ const AppDomainLive = Layer.mergeAll(
   RemoveProject.layer.pipe(Layer.provide(AdeClient.layer)),
   CreateWorktree.layer.pipe(Layer.provide(AdeClient.layer)),
   RemoveWorktree.layer.pipe(Layer.provide(AdeClient.layer)),
+  DiscardWorktree.layer.pipe(Layer.provide(AdeClient.layer)),
   ConfirmRemoveWorktree.layer,
   PickDirectory.layer,
   OpenInEditor.layer,

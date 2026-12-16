@@ -42,6 +42,7 @@ import {
   ConfirmRemoveWorktree,
   CopyText,
   CreateWorktree,
+  DiscardWorktree,
   InterruptThread,
   OpenInEditor,
   OpenInTerminal,
@@ -74,6 +75,7 @@ import {
   NewThreadPanelEvents,
   NewThreadPanelNoDeps,
 } from "../src/renderer/components/thread/NewThreadPanel"
+import { providerLogos } from "../src/renderer/components/icon/ProviderLogo"
 import { SelectMenu, SelectMenuEvents } from "../src/renderer/components/kit/SelectMenu"
 import { ProviderModels, RefreshProviderModels } from "../src/renderer/services/ProviderQueries"
 import { AgentsSection, AgentsSectionEvents } from "../src/renderer/components/settings/AgentsSection"
@@ -339,6 +341,7 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
           {
             path: "/Users/me/ade",
             label: "main",
+            unnamed: false,
             isRoot: true,
             runningCount: 0,
             approvalCount: 0,
@@ -346,7 +349,8 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
           },
           {
             path: "/Users/me/ryhrm-gz-ade/ade/k3j9x2",
-            label: "k3j9x2",
+            label: "fix/sidebar",
+            unnamed: false,
             isRoot: false,
             runningCount: 1,
             approvalCount: 1,
@@ -365,6 +369,7 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
           {
             path: "/Users/me/other",
             label: "develop",
+            unnamed: false,
             isRoot: true,
             runningCount: 0,
             approvalCount: 0,
@@ -396,7 +401,7 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
       .expect(newThread).toBeDisabled()
 
     const adeToggle = HtmlLocator.role("button", { name: /^ade(?:$|承認)/ })
-    const worktreeRow = HtmlLocator.role("button", { name: /^k3j9x2/ })
+    const worktreeRow = HtmlLocator.role("button", { name: /^fix\/sidebar/ })
 
     s.props(baseProps)
       .expect(HtmlLocator.role("button", { name: "プロジェクトを追加" })).toBeDisabled(false)
@@ -435,6 +440,15 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
       .click(HtmlLocator.role("button", { name: "プロジェクト ade を削除" }))
       .emitted(SidebarEvents.ClickedRemoveProject({ cwd: "/Users/me/ade" }))
 
+    // A worktree whose branch has no name yet is dimmed
+    const named = baseProps.projects[0]!.worktrees[1]!
+    s.props({
+        ...baseProps,
+        projects: [{ ...baseProps.projects[0]!, worktrees: [named, { ...named, path: "/wt/new", label: "新しいワークツリー", unnamed: true }] }],
+      })
+      .expect(Locator.text("新しいワークツリー")).toHaveAttribute("class", "min-w-0 truncate text-tx-2")
+      .expect(Locator.text("fix/sidebar")).toHaveAttribute("class", "min-w-0 truncate")
+
     // Deleting worktree disables delete button and displays deleting badge
     s.props({
       ...baseProps,
@@ -449,7 +463,7 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
         baseProps.projects[1]!,
       ],
     })
-      .expect(HtmlLocator.role("button", { name: "Worktree k3j9x2 を削除" })).toBeDisabled()
+      .expect(HtmlLocator.role("button", { name: "Worktree fix/sidebar を削除" })).toBeDisabled()
       .expect(Locator.text("削除中…")).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
@@ -532,7 +546,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
       ["/Users/me/other", makeProject("/Users/me/other", { addedSeq: 4, branch: "develop" })],
     ]),
     worktrees: new Map([
-      ["/Users/me/ryhrm-gz-ade/ade/k3j9x2", makeWorktree("/Users/me/ryhrm-gz-ade/ade/k3j9x2", "/Users/me/ade", "k3j9x2")],
+      ["/Users/me/ryhrm-gz-ade/ade/k3j9x2", makeWorktree("/Users/me/ryhrm-gz-ade/ade/k3j9x2", "/Users/me/ade", "fix/sidebar")],
     ]),
     threads: new Map([[t1.threadId, t1]]),
   })
@@ -552,7 +566,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
           approvalCount: 1,
           worktrees: [
             { path: "/Users/me/ade", label: "main", isRoot: true },
-            { path: "/Users/me/ryhrm-gz-ade/ade/k3j9x2", label: "k3j9x2", runningCount: 1, approvalCount: 1 },
+            { path: "/Users/me/ryhrm-gz-ade/ade/k3j9x2", label: "fix/sidebar", unnamed: false, runningCount: 1, approvalCount: 1 },
           ],
         },
         { cwd: "/Users/me/other", worktrees: [{ label: "develop" }] },
@@ -590,6 +604,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
       })
     expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/ryhrm-gz-ade/ade/new1")
     expect(childProps(s, SidebarNoDeps).projects[0]?.creating).toBe(false)
+    expect(childProps(s, SidebarNoDeps).projects[0]?.worktrees[1]).toMatchObject({ label: "新しいワークツリー", unnamed: true })
     expect(childProps(s, WorktreeViewNoDeps, "worktree:/Users/me/ryhrm-gz-ade/ade/new1")).toMatchObject({
       activeKey: "auto:/Users/me/ryhrm-gz-ade/ade/new1",
     })
@@ -746,7 +761,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
   const workspace = makeWorkspace({
     lastSeq: 5,
     projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
-    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat")]]),
+    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat/login")]]),
     threads: new Map([[rootThread.threadId, rootThread], [old.threadId, old], [recent.threadId, recent]]),
   })
 
@@ -1078,7 +1093,7 @@ test("App deletes a worktree after confirmation and falls back to the project fo
   const workspace = makeWorkspace({
     lastSeq: 3,
     projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
-    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat")]]),
+    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat/login")]]),
     threads: new Map([[thread.threadId, thread]]),
   })
 
@@ -1092,7 +1107,7 @@ test("App deletes a worktree after confirmation and falls back to the project fo
     s.childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }))
       .expectExact(ConfirmRemoveWorktree)
     expect(s.pending[0]?.command.args).toEqual({
-      branch: "feat",
+      branch: "feat/login",
       threadCount: 1,
       deleteThreads: true,
       deleteBranch: true,
@@ -1116,7 +1131,7 @@ test("App deletes a worktree after confirmation and falls back to the project fo
         ...workspace,
         lastSeq: 6,
         worktrees: new Map([
-          ["/Users/me/wt/feat", { ...makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat"), removed: true }],
+          ["/Users/me/wt/feat", { ...makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat/login"), removed: true }],
         ]),
         threads: new Map(),
       }),
@@ -1135,7 +1150,7 @@ test("App shows a worktree deletion failure and keeps the worktree", () => {
   const workspace = makeWorkspace({
     lastSeq: 2,
     projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
-    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat")]]),
+    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat/login")]]),
   })
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
@@ -1143,7 +1158,7 @@ test("App shows a worktree deletion failure and keeps the worktree", () => {
       .loaded("providerModels", { providers: sampleProviderCatalog })
       .childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }))
     expect(s.pending[0]?.command.args).toEqual({
-      branch: "feat",
+      branch: "feat/login",
       threadCount: 0,
       deleteThreads: true,
       deleteBranch: true,
@@ -1159,7 +1174,7 @@ test("App reports a branch that could not be deleted after removing its worktree
   const workspace = makeWorkspace({
     lastSeq: 2,
     projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
-    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat")]]),
+    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat/login")]]),
     settings: { ...defaultSettings, deleteBranchWithWorktree: false },
   })
   Effect.gen(function*() {
@@ -1179,6 +1194,122 @@ test("App reports a branch that could not be deleted after removing its worktree
     expect(childProps(s, SidebarNoDeps).error).toMatch(
       /Worktree は削除されましたが、ブランチを削除できませんでした: .*cannot delete branch 'feat'/,
     )
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+const newWorktree = "/Users/me/wt/brave-otter-x3k9q2"
+const workspaceWithNewWorktree = (threads: ReadonlyArray<ThreadState> = []) =>
+  makeWorkspace({
+    lastSeq: 2,
+    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
+    worktrees: new Map([[newWorktree, makeWorktree(newWorktree, "/Users/me/ade", "brave-otter-x3k9q2")]]),
+    threads: new Map(threads.map((thread) => [thread.threadId, thread])),
+  })
+
+/** The App on `path`, whose last tab was just closed. */
+const closeLastTab = Effect.fnUntraced(function*(workspace: WorkspaceState, path: string) {
+  const s = yield* HtmlScene.make(AppNoDeps, {})
+  s.loaded("workspace", workspace)
+    .loaded("providerModels", { providers: sampleProviderCatalog })
+    .childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path }))
+    .childEmit(WorktreeViewNoDeps, `worktree:${path}`, WorktreeViewEvents.ClosedTab({ key: `auto:${path}` }))
+    .resolve(SaveOpenTabs, Component.noop)
+  const isDeleting = () => childProps(s, SidebarNoDeps).projects[0]?.worktrees.find((w) => w.path === path)?.deleting
+  return { s, isDeleting }
+})
+
+test("App removes a worktree whose last tab closes before any message was sent in it", () => {
+  Effect.gen(function*() {
+    const { s, isDeleting } = yield* closeLastTab(workspaceWithNewWorktree(), newWorktree)
+    s.expectExact(DiscardWorktree)
+    expect(s.pending[0]?.command.args).toEqual({ path: newWorktree })
+    expect(isDeleting()).toBe(true)
+
+    s.resolve(DiscardWorktree, { kept: null, branchError: null })
+      .resolve(SaveOpenTabs, Component.noop)
+      .expectNone()
+    expect(childProps(s, SidebarNoDeps)).toMatchObject({ activePath: "/Users/me/ade", error: null })
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App asks before removing a closed worktree that has changes, and keeps one a thread was started in", () => {
+  Effect.gen(function*() {
+    const changed = yield* closeLastTab(workspaceWithNewWorktree(), newWorktree)
+    changed.s.resolve(DiscardWorktree, { kept: "changes", branchError: null })
+      .expectExact(ConfirmRemoveWorktree)
+    expect(changed.s.pending[0]?.command.args).toMatchObject({ branch: "brave-otter-x3k9q2", threadCount: 0 })
+    expect(changed.isDeleting()).toBe(false)
+    changed.s.resolve(ConfirmRemoveWorktree, false).expectNone()
+
+    const started = yield* closeLastTab(workspaceWithNewWorktree(), newWorktree)
+    started.s.resolve(DiscardWorktree, { kept: "threads", branchError: null }).expectNone()
+    expect(started.isDeleting()).toBe(false)
+
+    const failed = yield* closeLastTab(workspaceWithNewWorktree(), newWorktree)
+    failed.s.fail(DiscardWorktree, new CommandError({ message: "fatal: locked" })).expectNone()
+    expect(failed.isDeleting()).toBe(false)
+    expect(childProps(failed.s, SidebarNoDeps).error).toBe("fatal: locked")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App keeps a worktree with a thread, and the project folder, when their last tab closes", () => {
+  const thread = makeThread({ threadId: "t1", cwd: newWorktree, createdSeq: 3, items: [userMessage("Work")] })
+  Effect.gen(function*() {
+    for (const path of [newWorktree, "/Users/me/ade"]) {
+      const { s, isDeleting } = yield* closeLastTab(workspaceWithNewWorktree([thread]), path)
+      s.expectNone()
+      expect(isDeleting()).toBe(false)
+      expect(childProps(s, WorktreeViewNoDeps, `worktree:${path}`).tabs).toMatchObject([{ title: "新しいスレッド" }])
+    }
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("SettingsPanel sets the provider, model and effort that name branches", () => {
+  const props = (branchNaming: Settings["branchNaming"], connected = true) => ({
+    preferences: defaultPreferences,
+    settings: { ...defaultSettings, branchNaming },
+    connected,
+    providerCatalog: sampleProviderCatalog,
+  })
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(SettingsPanelNoDeps, props(null))
+    const provider = "命名に使う Provider"
+    const model = "命名に使う Model"
+    const effort = "命名に使う Effort"
+    const change = (key: string, value: string, branchNaming: Settings["branchNaming"]) => {
+      s.childEmit(SelectMenu, key, pick(value)).expectExact(UpdateSettings)
+      expect(s.pending[0]?.command.args).toEqual({ branchNaming })
+      s.resolve(UpdateSettings, { settings: { ...defaultSettings, branchNaming }, seq: 5 }).props(props(branchNaming))
+    }
+    s.click(HtmlLocator.role("button", { name: "Worktree" }))
+      .expect(HtmlLocator.role("combobox", { name: provider })).toHaveText(showing("スレッドと同じ"))
+      .expect(HtmlLocator.role("combobox", { name: model })).toBeAbsent()
+      .expect(HtmlLocator.role("combobox", { name: effort })).toBeAbsent()
+    expect(selectValues(s, "branch-naming:provider", provider)).toEqual(["", "claude", "antigravity"])
+
+    const logo = Locator.tag("img").pipe(Locator.inside(HtmlLocator.role("combobox", { name: provider })))
+    s.expect(logo).toBeAbsent()
+    change("branch-naming:provider", "claude", { provider: "claude", model: null, effort: null })
+    s.expect(logo).toHaveAttribute("src", providerLogos.claude.src)
+    expect(selectValues(s, "branch-naming:model", model)).toEqual(["", "default", "opus", "sonnet", "haiku"])
+    // The default model's levels
+    expect(selectValues(s, "branch-naming:effort", effort)).toEqual(["", "low", "medium", "high", "xhigh", "max"])
+    change("branch-naming:effort", "max", { provider: "claude", model: null, effort: "max" })
+    // Another model keeps the effort as far as it has it
+    change("branch-naming:model", "sonnet", { provider: "claude", model: "sonnet", effort: "high" })
+    expect(selectValues(s, "branch-naming:effort", effort)).toEqual(["", "low", "medium", "high"])
+    change("branch-naming:model", "haiku", { provider: "claude", model: "haiku", effort: null })
+    s.expect(HtmlLocator.role("combobox", { name: effort })).toBeAbsent()
+    // Another provider has neither
+    change("branch-naming:provider", "antigravity", { provider: "antigravity", model: null, effort: null })
+
+    // A model that is no longer offered still shows, and so does its effort
+    s.props(props({ provider: "antigravity", model: "gone", effort: "low" }, false))
+      .expect(HtmlLocator.role("combobox", { name: model })).toHaveText(showing("gone"))
+      .expect(HtmlLocator.role("combobox", { name: model })).toBeDisabled()
+      .expect(HtmlLocator.role("combobox", { name: effort })).toHaveText(showing("Low"))
+      .props(props({ provider: "antigravity", model: null, effort: null }))
+    change("branch-naming:provider", "", null)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -2060,7 +2191,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
       ["/tmp/repo-one", makeProject("/tmp/repo-one", { addedSeq: 1 })],
       ["/tmp/repo-two", makeProject("/tmp/repo-two", { addedSeq: 2, branch: "trunk" })],
     ]),
-    worktrees: new Map([["/tmp/wt/repo-one/feat", makeWorktree("/tmp/wt/repo-one/feat", "/tmp/repo-one", "feat", 3)]]),
+    worktrees: new Map([["/tmp/wt/repo-one/feat", makeWorktree("/tmp/wt/repo-one/feat", "/tmp/repo-one", "feat/login", 3)]]),
     threads: new Map([
       ["t1", makeThread({ threadId: "t1", cwd: "/tmp/wt/repo-one/feat", createdSeq: 4, items: [userMessage("Work on feat")] })],
       ["t2", makeThread({ threadId: "t2", cwd: "/tmp/repo-two", createdSeq: 5, items: [userMessage("Work on repo-two")] })],
@@ -2076,6 +2207,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
         CreateWorktree.toLayer(() => Effect.die("unused")),
         RemoveWorktree.toLayer(() => Effect.die("unused")),
+        DiscardWorktree.toLayer(() => Effect.die("unused")),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         PickDirectory.toLayer(() => Effect.succeed(null)),
         unusedGitLayers,
@@ -2135,6 +2267,7 @@ test("App submits NewThreadPanel through AdeClient POST /threads with initialMes
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
         CreateWorktree.toLayer(() => Effect.die("unused")),
         RemoveWorktree.toLayer(() => Effect.die("unused")),
+        DiscardWorktree.toLayer(() => Effect.die("unused")),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         PickDirectory.toLayer(() => Effect.succeed(null)),
         unusedGitLayers,
@@ -2650,7 +2783,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
   const workspace = makeWorkspace({
     lastSeq: 2,
     projects: new Map([[repoPath, makeProject(repoPath, { addedSeq: 1 })]]),
-    worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat", 2)]]),
+    worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat/login", 2)]]),
     threads: new Map([
       ["t1", makeThread({ threadId: "t1", cwd: wtPath, createdSeq: 2, items: [userMessage("Check git diff")] })],
     ]),
@@ -2935,6 +3068,7 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
         CreateWorktree.toLayer(() => Effect.die("unused")),
         RemoveWorktree.toLayer(() => Effect.die("unused")),
+        DiscardWorktree.toLayer(() => Effect.die("unused")),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         PickDirectory.toLayer(() => Effect.succeed(null)),
         OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
@@ -3491,7 +3625,7 @@ test("App toggles bottom terminal drawer via WorktreeView events and shortcuts w
   const workspace = makeWorkspace({
     lastSeq: 2,
     projects: new Map([[repoPath, makeProject(repoPath)]]),
-    worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat")]]),
+    worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat/login")]]),
     threads: new Map([["t1", makeThread({ cwd: wtPath })]]),
   })
 
@@ -3548,7 +3682,7 @@ test("App switches terminal drawer cwd across worktrees and keeps the drawer beh
   const workspace = makeWorkspace({
     lastSeq: 2,
     projects: new Map([[repoPath, makeProject(repoPath)]]),
-    worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat")]]),
+    worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat/login")]]),
     threads: new Map([["t1", makeThread({ cwd: wtPath })]]),
   })
 
@@ -3731,6 +3865,7 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
         CreateWorktree.toLayer(() => Effect.die("unused")),
         RemoveWorktree.toLayer(() => Effect.die("unused")),
+        DiscardWorktree.toLayer(() => Effect.die("unused")),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         PickDirectory.toLayer(() => Effect.succeed(null)),
       ),

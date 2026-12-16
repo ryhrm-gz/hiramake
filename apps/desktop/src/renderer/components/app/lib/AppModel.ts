@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
+import { WorktreeUse } from "@ade/protocol"
 import { OpenTabs } from "../../../state/OpenTabs"
 import { Preferences } from "../../../state/Preferences"
 import { SidePanelTab } from "./SidePanelModel"
@@ -45,6 +46,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedRemoveWorktree: { path: Schema.String },
   CompletedConfirmRemoveWorktree: { path: Schema.String, confirmed: Schema.Boolean },
   SucceededRemoveWorktree: { path: Schema.String, branchError: Schema.NullOr(Schema.String) },
+  /** A worktree that was to go with its last tab is still there, because it has been used. */
+  KeptWorktree: { path: Schema.String, use: WorktreeUse },
   FailedRemoveWorktree: { path: Schema.String, message: Schema.String },
   SelectedWorktree: { path: Schema.String },
   SelectedTab: { key: Schema.String },
