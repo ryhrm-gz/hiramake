@@ -1,6 +1,8 @@
 import { Context, Duration, Effect, FiberMap, Layer, Semaphore, Stream } from "effect"
 import {
+  type AttachmentNotFound,
   type EffortLevel,
+  type MessageInput,
   normalizeCwd,
   type ProviderCatalogEntry,
   ProviderKinds,
@@ -15,6 +17,7 @@ import {
   type PermissionMode,
   type ProviderKind,
 } from "@ade/protocol"
+import { AttachmentStore } from "./AttachmentStore"
 import { EventStore } from "./EventStore"
 import { AntigravityAdapter } from "./providers/AntigravityAdapter"
 import { ClaudeAdapter } from "./providers/ClaudeAdapter"
@@ -39,12 +42,15 @@ export class ProviderService extends Context.Service<ProviderService, {
     readonly model?: string | undefined
     readonly effort?: EffortLevel | undefined
     readonly permissionMode?: PermissionMode | undefined
-    readonly initialMessage?: string | undefined
-  }): Effect.Effect<{ threadId: string }, ProviderUnavailable>
+    readonly initialMessage?: MessageInput | undefined
+  }): Effect.Effect<{ threadId: string }, ProviderUnavailable | AttachmentNotFound>
   sendTurn(
     threadId: string,
-    text: string,
-  ): Effect.Effect<{ turnId: string }, ThreadNotFound | TurnInProgress | ProviderUnavailable | ThreadArchived>
+    message: MessageInput,
+  ): Effect.Effect<
+    { turnId: string },
+    ThreadNotFound | TurnInProgress | ProviderUnavailable | ThreadArchived | AttachmentNotFound
+  >
   interrupt: ProviderAdapter["interrupt"]
   respondToApproval: ProviderAdapter["respondToApproval"]
   stopThread: ProviderAdapter["stopSession"]
@@ -62,13 +68,14 @@ export class ProviderService extends Context.Service<ProviderService, {
   ): Effect.Effect<ReadonlyArray<ProviderSkill>, ProviderSkillsFailed>
   /** Stops the thread's agent session if one is running; a stopped thread is left as is. */
   stopIfActive(threadId: string): Effect.Effect<void>
-  /** Stops the thread if needed, records ThreadDeleted and drops its events. */
+  /** Stops the thread if needed, records ThreadDeleted and drops its events and attachments. */
   deleteThread(threadId: string): Effect.Effect<void>
 }>()("ade/server/ProviderService") {
   static readonly layer = Layer.effect(
     ProviderService,
     Effect.gen(function*() {
       const store = yield* EventStore
+      const attachments = yield* AttachmentStore
       const idleTimeout = yield* ThreadIdleTimeout
       const adapters = new Map<ProviderKind, ProviderAdapter>([
         ["claude", yield* ClaudeAdapter],
@@ -113,6 +120,11 @@ export class ProviderService extends Context.Service<ProviderService, {
         yield* store.append({ _tag: "ThreadStopped", threadId: record.threadId })
       }
 
+      yield* attachments.removeAbandoned(yield* store.attachmentIds())
+
+      const openMessage = ({ text, attachmentIds }: MessageInput) =>
+        Effect.forEach(attachmentIds ?? [], attachments.open).pipe(Effect.map((files) => ({ text, files })))
+
       const handleUnexpectedExit = Effect.fn("ProviderService.handleUnexpectedExit")(function*(threadId: string) {
         if (!threads.delete(threadId)) return
         yield* store.append({ _tag: "ThreadStopped", threadId })
@@ -124,10 +136,12 @@ export class ProviderService extends Context.Service<ProviderService, {
         readonly model?: string | undefined
         readonly effort?: EffortLevel | undefined
         readonly permissionMode?: PermissionMode | undefined
-        readonly initialMessage?: string | undefined
+        readonly initialMessage?: MessageInput | undefined
       }) {
         const adapter = adapters.get(input.provider)
         if (!adapter) return yield* new ProviderUnavailable({ provider: input.provider })
+        // Before the thread exists, so a missing file leaves no empty thread behind.
+        const firstTurn = input.initialMessage === undefined ? null : yield* openMessage(input.initialMessage)
         const cwd = normalizeCwd(input.cwd) || input.cwd
         const settings = yield* store.settings()
         const agentSettings = settings.agents[input.provider]
@@ -152,13 +166,14 @@ export class ProviderService extends Context.Service<ProviderService, {
           model,
           effort,
           permissionMode,
+          attachmentsDirectory: attachments.directory,
           onUnexpectedExit: () => handleUnexpectedExit(threadId),
         })
         yield* scheduleIdleStop(threadId)
-        if (input.initialMessage !== undefined) {
-          const initialText = input.initialMessage.trim()
-          if (initialText !== "") {
-            yield* adapter.sendTurn(threadId, initialText).pipe(Effect.orDie)
+        if (firstTurn !== null) {
+          const text = firstTurn.text.trim()
+          if (text !== "" || firstTurn.files.length > 0) {
+            yield* adapter.sendTurn(threadId, { text, files: firstTurn.files }).pipe(Effect.orDie)
           }
         }
         return { threadId }
@@ -195,6 +210,7 @@ export class ProviderService extends Context.Service<ProviderService, {
           effort: record.effort,
           permissionMode,
           resumeSessionId: record.providerSessionId,
+          attachmentsDirectory: attachments.directory,
           onUnexpectedExit: () => handleUnexpectedExit(threadId),
         })
         yield* scheduleIdleStop(threadId)
@@ -229,7 +245,8 @@ export class ProviderService extends Context.Service<ProviderService, {
         Effect.forkScoped({ startImmediately: true }),
       )
 
-      const sendTurn = Effect.fn("ProviderService.sendTurn")(function*(threadId: string, text: string) {
+      const sendTurn = Effect.fn("ProviderService.sendTurn")(function*(threadId: string, message: MessageInput) {
+        const turn = yield* openMessage(message)
         const existing = threads.get(threadId)
         if (existing) {
           const record = yield* store.threadRecord(threadId)
@@ -243,10 +260,10 @@ export class ProviderService extends Context.Service<ProviderService, {
               Effect.ignore,
             )
           }
-          return yield* existing.sendTurn(threadId, text)
+          return yield* existing.sendTurn(threadId, turn)
         }
         const adapter = yield* resumeSession(threadId)
-        return yield* adapter.sendTurn(threadId, text)
+        return yield* adapter.sendTurn(threadId, turn)
       })
 
       const interrupt = Effect.fn("ProviderService.interrupt")(function*(threadId: string) {
@@ -404,6 +421,7 @@ export class ProviderService extends Context.Service<ProviderService, {
         yield* stopIfActive(threadId)
         yield* Effect.gen(function*() {
           if (!(yield* store.threadRecord(threadId))) return
+          yield* attachments.remove(yield* store.attachmentIds(threadId))
           yield* store.append({ _tag: "ThreadDeleted", threadId })
           yield* store.purgeThread(threadId)
         }).pipe(withThreadLock(threadId))
@@ -419,7 +437,7 @@ export class ProviderService extends Context.Service<ProviderService, {
 
       return ProviderService.of({
         startThread,
-        sendTurn: (threadId, text) => withThreadLock(threadId)(sendTurn(threadId, text)),
+        sendTurn: (threadId, message) => withThreadLock(threadId)(sendTurn(threadId, message)),
         interrupt,
         respondToApproval: (threadId, requestId, response) =>
           Effect.flatMap(adapterFor(threadId), (a) => a.respondToApproval(threadId, requestId, response)),

@@ -19,6 +19,7 @@ import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
 import { TerminalLimits, TerminalService, TerminalShellConfig } from "../src/TerminalService"
 import { WorktreeService } from "../src/WorktreeService"
+import { tempAttachmentsLayer } from "./attachments"
 
 const unusedQuery = (() => {
   throw new Error("Claude query unused in terminal tests")
@@ -79,6 +80,7 @@ const makeTestLive = (
     Layer.provideMerge(ClaudeAdapter.layerWith(unusedQuery)),
     Layer.provideMerge(unusedAntigravityLayer),
     Layer.provideMerge(EventStore.layer(":memory:")),
+    Layer.provideMerge(tempAttachmentsLayer),
     Layer.provideMerge(Git.layer),
     Layer.provideMerge(BunServices.layer),
   )

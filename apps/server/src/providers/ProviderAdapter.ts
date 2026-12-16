@@ -2,6 +2,7 @@ import { type Effect, Schema } from "effect"
 import {
   ApprovalNotFound,
   type ApprovalOption,
+  type Attachment,
   type Decision,
   type EffortLevel,
   type PermissionMode,
@@ -31,6 +32,29 @@ export interface ApprovalResponseInput {
   readonly answers?: Readonly<Record<string, string>> | undefined
 }
 
+/** A file sent with a message, as an adapter hands it to its agent. */
+export interface AttachedFile {
+  readonly attachment: Attachment
+  /** Absolute. */
+  readonly path: string
+  /** The bytes of an image in base64, or null for a file the agent opens itself. */
+  readonly imageData: string | null
+}
+
+export interface TurnInput {
+  readonly text: string
+  readonly files: ReadonlyArray<AttachedFile>
+}
+
+/** The `TurnStarted` event of a turn. */
+export const turnStarted = (threadId: string, turnId: string, { text, files }: TurnInput) => ({
+  _tag: "TurnStarted" as const,
+  threadId,
+  turnId,
+  text,
+  ...(files.length > 0 ? { attachments: files.map(({ attachment }) => attachment) } : {}),
+})
+
 export interface StartSessionInput {
   readonly threadId: string
   readonly cwd: string
@@ -38,6 +62,8 @@ export interface StartSessionInput {
   readonly effort?: EffortLevel | undefined
   readonly permissionMode?: PermissionMode | undefined
   readonly resumeSessionId?: string | undefined
+  /** Where the files sent with messages are, for an agent that asks before it reads outside `cwd`. */
+  readonly attachmentsDirectory: string
   readonly onUnexpectedExit?: (() => Effect.Effect<void>) | undefined
 }
 
@@ -49,7 +75,7 @@ export interface StartSessionInput {
 export interface ProviderAdapter {
   readonly kind: ProviderKind
   startSession(input: StartSessionInput): Effect.Effect<void>
-  sendTurn(threadId: string, text: string): Effect.Effect<{ turnId: string }, ThreadNotFound | TurnInProgress>
+  sendTurn(threadId: string, input: TurnInput): Effect.Effect<{ turnId: string }, ThreadNotFound | TurnInProgress>
   interrupt(threadId: string): Effect.Effect<void, ThreadNotFound>
   respondToApproval(
     threadId: string,

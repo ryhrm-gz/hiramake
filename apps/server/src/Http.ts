@@ -2,7 +2,8 @@ import { Context, Effect, Layer, Schedule, Schema, Stream } from "effect"
 import { Sse } from "effect/encoding"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
-import { Api, StoredEvent } from "@ade/protocol"
+import { Api, isImageAttachment, StoredEvent } from "@ade/protocol"
+import { AttachmentStore } from "./AttachmentStore"
 import { EventStore } from "./EventStore"
 import { GitService } from "./GitService"
 import { ProjectService } from "./ProjectService"
@@ -24,7 +25,7 @@ const ThreadsHandlers = HttpApiBuilder.group(
     const threads = yield* ProviderService
     return handlers.handleAll({
       startThread: ({ payload }) => threads.startThread(payload),
-      sendTurn: ({ params, payload }) => threads.sendTurn(params.threadId, payload.text),
+      sendTurn: ({ params, payload }) => threads.sendTurn(params.threadId, payload),
       interrupt: ({ params }) => threads.interrupt(params.threadId),
       respondToApproval: ({ params, payload }) =>
         threads.respondToApproval(params.threadId, params.requestId, payload),
@@ -35,6 +36,17 @@ const ThreadsHandlers = HttpApiBuilder.group(
       setModel: ({ params, payload }) => threads.setModel(params.threadId, payload.model),
       setEffort: ({ params, payload }) => threads.setEffort(params.threadId, payload.effort),
       health: () => Effect.void,
+    })
+  }),
+)
+
+const AttachmentsHandlers = HttpApiBuilder.group(
+  Api,
+  "attachments",
+  Effect.fn(function*(handlers) {
+    const attachments = yield* AttachmentStore
+    return handlers.handleAll({
+      uploadAttachment: ({ query, payload }) => attachments.save({ ...query, bytes: payload }),
     })
   }),
 )
@@ -108,6 +120,33 @@ const TerminalsHandlers = HttpApiBuilder.group(
     })
   }),
 )
+
+/**
+ * GET /attachments/:id — the file, for an `<img>`. Its type comes from whoever uploaded it, so a browser
+ * must neither guess another one nor run the file as a page.
+ */
+const AttachmentRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
+  const attachments = yield* AttachmentStore
+  yield* router.add(
+    "GET",
+    "/attachments/:id",
+    Effect.gen(function*() {
+      const { id } = yield* HttpRouter.params
+      const { attachment, bytes } = yield* attachments.read(id ?? "")
+      return HttpServerResponse.uint8Array(bytes, {
+        contentType: isImageAttachment(attachment) ? attachment.mimeType : "application/octet-stream",
+        headers: {
+          "cache-control": "private, max-age=31536000, immutable",
+          "content-security-policy": "sandbox",
+          "x-content-type-options": "nosniff",
+        },
+      })
+    }).pipe(
+      Effect.catchTag("AttachmentNotFound", () =>
+        Effect.succeed(HttpServerResponse.text("Attachment not found", { status: 404 }))),
+    ),
+  )
+}))
 
 const EventsQuery = Schema.Struct({
   after: Schema.optional(Schema.NumberFromString),
@@ -188,6 +227,7 @@ export const HttpLive = Layer.mergeAll(
     Layer.provide(
       Layer.mergeAll(
         ThreadsHandlers,
+        AttachmentsHandlers,
         ProjectsHandlers,
         SettingsHandlers,
         ProvidersHandlers,
@@ -196,6 +236,7 @@ export const HttpLive = Layer.mergeAll(
       ),
     ),
   ),
+  AttachmentRoute,
   EventsRoute,
   TerminalWsRoute,
 )

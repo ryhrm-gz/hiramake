@@ -44,6 +44,8 @@ import {
   type ProviderModelCatalog,
   ProviderModelsFetchError,
   type StartSessionInput,
+  type TurnInput,
+  turnStarted,
 } from "./ProviderAdapter"
 
 interface ApprovalAnswer {
@@ -60,6 +62,7 @@ interface ReadySession {
 interface Session {
   readonly threadId: string
   readonly cwd: string
+  readonly attachmentsDirectory: string
   readonly scope: Scope.Closeable
   readonly modeLock: Semaphore.Semaphore
   readonly onUnexpectedExit: (() => Effect.Effect<void>) | undefined
@@ -71,6 +74,8 @@ interface Session {
   activeModel: string | undefined
   activeEffort: EffortLevel | undefined
   supportsConfigOptions: boolean
+  /** The agent takes images in a prompt, rather than only links to them. */
+  supportsImages: boolean
   supportedEffortsForActiveModel: ReadonlyArray<EffortLevel> | undefined
   bypassPermissions: boolean
   turnId: string | null
@@ -83,6 +88,17 @@ interface Session {
   readonly startedTools: Set<string>
   readonly completedTools: Set<string>
   readonly approvals: Map<string, Deferred.Deferred<ApprovalAnswer>>
+}
+
+/** What the answer to `initialize` says the agent can take. */
+const parseCapabilities = (initialized: unknown) => {
+  const agent = Predicate.isObject(initialized) ? initialized.agentCapabilities : undefined
+  const prompt = Predicate.isObject(agent) ? agent.promptCapabilities : undefined
+  const session = Predicate.isObject(agent) ? agent.sessionCapabilities : undefined
+  return {
+    images: Predicate.isObject(prompt) && prompt.image === true,
+    additionalDirectories: Predicate.isObject(session) && Predicate.isObject(session.additionalDirectories),
+  }
 }
 
 const argsForBypass = (baseArgs: ReadonlyArray<string>, bypass: boolean): ReadonlyArray<string> =>
@@ -475,22 +491,25 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             connAttached = true
             s.conn = conn
 
-            yield* conn.request("initialize", {
+            const initialized = yield* conn.request("initialize", {
               protocolVersion: 1,
               clientCapabilities: {},
               clientInfo: { name: "ade", version: "0.0.1" },
             })
+            const capabilities = parseCapabilities(initialized)
+            s.supportsImages = capabilities.images
 
+            const sessionParams = {
+              cwd: s.cwd,
+              mcpServers: [],
+              // Lets the agent read attached files without asking.
+              ...(capabilities.additionalDirectories
+                ? { additionalDirectories: [s.attachmentsDirectory] }
+                : {}),
+            }
             const sessionResult = opts.resumeSessionId
-              ? yield* conn.request("session/resume", {
-                sessionId: opts.resumeSessionId,
-                cwd: s.cwd,
-                mcpServers: [],
-              })
-              : yield* conn.request("session/new", {
-                cwd: s.cwd,
-                mcpServers: [],
-              })
+              ? yield* conn.request("session/resume", { sessionId: opts.resumeSessionId, ...sessionParams })
+              : yield* conn.request("session/new", sessionParams)
 
             if (!Predicate.isObject(sessionResult) || !Predicate.isString(sessionResult.sessionId)) {
               return yield* new AcpError({ message: "ACP session response missing sessionId" })
@@ -701,6 +720,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           const s: Session = {
             threadId: input.threadId,
             cwd: input.cwd,
+            attachmentsDirectory: input.attachmentsDirectory,
             scope,
             modeLock,
             onUnexpectedExit: input.onUnexpectedExit,
@@ -712,6 +732,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             activeModel: input.model,
             activeEffort: input.effort,
             supportsConfigOptions: false,
+            supportsImages: false,
             supportedEffortsForActiveModel: undefined,
             bypassPermissions: bypass,
             turnId: null,
@@ -756,10 +777,10 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           yield* FiberMap.run(fibers, input.threadId)(startup)
         })
 
-        /** The message, and an ACP link to each file or folder it mentions that exists. */
-        const promptBlocks = Effect.fnUntraced(function*(cwd: string, text: string) {
+        /** The message, an ACP link to each file or folder it mentions that exists, and the files sent with it. */
+        const promptBlocks = Effect.fnUntraced(function*(s: Session, { text, files }: TurnInput) {
           const links = yield* Effect.forEach(parseFileMentions(text), (mention) => {
-            const target = path.resolve(cwd, mention)
+            const target = path.resolve(s.cwd, mention)
             return fs.exists(target).pipe(
               Effect.orElseSucceed(() => false),
               Effect.map((exists) =>
@@ -767,10 +788,16 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               ),
             )
           })
-          return [{ type: "text", text }, ...links.flat()]
+          const attached = files.map(({ attachment: { name, mimeType, size }, path, imageData }) => {
+            const uri = pathToFileURL(path).href
+            return imageData !== null && s.supportsImages
+              ? { type: "image", mimeType, data: imageData, uri }
+              : { type: "resource_link", uri, name, size, ...(mimeType !== "" ? { mimeType } : {}) }
+          })
+          return [...(text !== "" ? [{ type: "text", text }] : []), ...links.flat(), ...attached]
         })
 
-        const sendTurn = Effect.fn("AntigravityAdapter.sendTurn")(function*(threadId: string, text: string) {
+        const sendTurn = Effect.fn("AntigravityAdapter.sendTurn")(function*(threadId: string, input: TurnInput) {
           const s = yield* get(threadId)
           if (s.turnId !== null) return yield* new TurnInProgress({ threadId })
 
@@ -783,7 +810,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           s.completedTools.clear()
 
           const startedAt = yield* Clock.currentTimeMillis
-          yield* emit({ _tag: "TurnStarted", threadId, turnId, text })
+          yield* emit(turnStarted(threadId, turnId, input))
 
           const runTurn = Effect.gen(function*() {
             const ready = yield* Deferred.await(s.ready).pipe(
@@ -800,7 +827,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
 
             yield* ready.conn.request("session/prompt", {
               sessionId: ready.sessionId,
-              prompt: yield* promptBlocks(s.cwd, text),
+              prompt: yield* promptBlocks(s, input),
             }).pipe(
               Effect.matchEffect({
                 onSuccess: (result) =>

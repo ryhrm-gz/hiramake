@@ -21,6 +21,7 @@ import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
 import { WorktreeService } from "../src/WorktreeService"
 import { TerminalService } from "../src/TerminalService"
+import { tempAttachmentsLayer } from "./attachments"
 
 interface FakeAcpHooks {
   readonly availableModels?: ReadonlyArray<{
@@ -42,6 +43,7 @@ interface FakeAcpHooks {
   readonly onCancel?: (callIndex: number) => void
   readonly onClose?: (callIndex: number) => void
   readonly emitEchoedModeUpdate?: boolean
+  readonly acceptsAttachments?: boolean
   readonly onPrompt?: (ctx: {
     readonly callIndex: number
     readonly turnIndex: number
@@ -176,6 +178,14 @@ const makeFakeAcpTransportFactory = (hooks: FakeAcpHooks = {}) => {
               reply({
                 protocolVersion: 1,
                 agentInfo: { name: "Antigravity ACP Server", version: "1.5.30" },
+                ...(hooks.acceptsAttachments === true
+                  ? {
+                    agentCapabilities: {
+                      promptCapabilities: { image: true },
+                      sessionCapabilities: { additionalDirectories: {} },
+                    },
+                  }
+                  : {}),
               })
               return
             case "session/new": {
@@ -388,6 +398,7 @@ const makeTestLive = (factory: AcpTransportFactory) =>
         Layer.provideMerge(ClaudeAdapter.layerWith(makeFakeClaudeQuery())),
         Layer.provideMerge(AntigravityAdapter.layerWith(factory)),
         Layer.provideMerge(EventStore.layer(":memory:")),
+        Layer.provideMerge(tempAttachmentsLayer),
         Layer.provideMerge(Git.layer),
         Layer.provideMerge(BunServices.layer),
       ),
@@ -1460,4 +1471,38 @@ test("antigravity links the files and folders a message mentions that exist", as
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test.each([true, false])("antigravity gets the files sent with a message (agent says it takes them: %p)", async (acceptsAttachments) => {
+  const { factory, recordedSessions } = makeFakeAcpTransportFactory({ acceptsAttachments })
+  await Effect.gen(function*() {
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+    const client = yield* HttpApiClient.make(Api)
+    const image = yield* client.uploadAttachment({
+      query: { name: "a.png", mimeType: "image/png" },
+      payload: new Uint8Array([1, 2, 3]),
+    })
+    const notes = yield* client.uploadAttachment({ query: { name: "notes", mimeType: "" }, payload: new Uint8Array([4]) })
+    const { threadId } = yield* client.startThread({
+      payload: { provider: "antigravity", cwd: "/tmp", initialMessage: { text: "", attachmentIds: [image.id, notes.id] } },
+    })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"))
+
+    const prompts = recordedSessions.flatMap((session) => session.sent).filter((m) => m.method === "session/prompt")
+    const uri = ({ id, name }: typeof image) => expect.stringMatching(new RegExp(`^file:///.*/${id}/${name}$`))
+    expect(prompts.map((m) => (m.params as { readonly prompt: unknown }).prompt)).toEqual([[
+      acceptsAttachments
+        ? { type: "image", mimeType: "image/png", data: "AQID", uri: uri(image) }
+        : { type: "resource_link", uri: uri(image), name: "a.png", size: 3, mimeType: "image/png" },
+      { type: "resource_link", uri: uri(notes), name: "notes", size: 1 },
+    ]])
+
+    const created = recordedSessions.flatMap((session) => session.sent).filter((m) => m.method === "session/new")
+    expect(created.map((m) => m.params)).toEqual([{
+      cwd: "/tmp",
+      mcpServers: [],
+      ...(acceptsAttachments ? { additionalDirectories: [expect.stringMatching(/\/ade-attachments-/)] } : {}),
+    }])
+  }).pipe(Effect.scoped, Effect.provide(makeTestLive(factory)), Effect.runPromise)
 })

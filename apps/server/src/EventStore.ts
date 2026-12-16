@@ -57,6 +57,8 @@ export class EventStore extends Context.Service<EventStore, {
   openThreads(): Effect.Effect<ReadonlyArray<ThreadRecord>>
   /** Every thread that hasn't been deleted, stopped ones included. */
   threadRecords(): Effect.Effect<ReadonlyArray<ThreadRecord>>
+  /** The files sent with one thread's messages, or with every thread's. */
+  attachmentIds(threadId?: string): Effect.Effect<ReadonlySet<string>>
   projects(): Effect.Effect<ReadonlyArray<ProjectRecord>>
   /** Every worktree ever created, removed ones included. */
   worktrees(): Effect.Effect<ReadonlyArray<WorktreeRecord>>
@@ -105,6 +107,12 @@ export class EventStore extends Context.Service<EventStore, {
         )
         const selectWorktrees = db.query<Row, []>(
           "SELECT seq, at, payload FROM events WHERE type IN ('WorktreeCreated', 'WorktreeRemoved') ORDER BY seq",
+        )
+        const selectTurns = db.query<Row, []>(
+          "SELECT seq, at, payload FROM events WHERE type = 'TurnStarted' ORDER BY seq",
+        )
+        const selectThreadTurns = db.query<Row, [string]>(
+          "SELECT seq, at, payload FROM events WHERE type = 'TurnStarted' AND thread_id = ? ORDER BY seq",
         )
         const deleteThreadEvents = db.query<unknown, [string]>(
           "DELETE FROM events WHERE thread_id = ? AND type != 'ThreadDeleted'",
@@ -155,6 +163,15 @@ export class EventStore extends Context.Service<EventStore, {
           Effect.sync(() => Array.from(foldThreadRecords(selectAllLifecycle.all(), decode).values()))
 
         const openThreads = () => Effect.map(threadRecords(), (records) => records.filter((r) => !r.stopped))
+
+        const attachmentIds = (threadId?: string) =>
+          Effect.sync((): ReadonlySet<string> => {
+            const rows = threadId === undefined ? selectTurns.all() : selectThreadTurns.all(threadId)
+            return new Set(rows.flatMap((row) => {
+              const event = decode(JSON.parse(row.payload))
+              return event._tag === "TurnStarted" ? (event.attachments ?? []).map(({ id }) => id) : []
+            }))
+          })
 
         const projects = () =>
           Effect.sync(() => Array.from(foldProjectRecords(selectAllProjects.all(), decode).values()))
@@ -210,6 +227,7 @@ export class EventStore extends Context.Service<EventStore, {
           threadRecord,
           openThreads,
           threadRecords,
+          attachmentIds,
           projects,
           worktrees,
           settings,

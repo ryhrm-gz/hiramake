@@ -29,6 +29,8 @@ import {
   type ProviderModelCatalog,
   ProviderModelsFetchError,
   type StartSessionInput,
+  type TurnInput,
+  turnStarted,
 } from "./ProviderAdapter"
 
 class ClaudeStreamError extends Schema.TaggedError<ClaudeStreamError>()("ClaudeStreamError", {
@@ -304,7 +306,16 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
         yield* Effect.addFinalizer(() => Effect.sync(() => sessions.forEach(close)))
 
         const startSession = Effect.fn("ClaudeAdapter.startSession")(function*(
-          { threadId, cwd, model, effort, permissionMode, resumeSessionId, onUnexpectedExit }: StartSessionInput,
+          {
+            threadId,
+            cwd,
+            model,
+            effort,
+            permissionMode,
+            resumeSessionId,
+            attachmentsDirectory,
+            onUnexpectedExit,
+          }: StartSessionInput,
         ) {
           const s: Session = {
             threadId,
@@ -319,6 +330,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             prompt: s.input,
             options: {
               cwd,
+              additionalDirectories: [attachmentsDirectory],
               ...(model ? { model } : {}),
               ...(effort ? { effort } : {}),
               ...(permissionMode ? { permissionMode } : {}),
@@ -337,14 +349,18 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           yield* FiberMap.run(fibers, threadId)(consume(s, onUnexpectedExit))
         })
 
-        const sendTurn = Effect.fn("ClaudeAdapter.sendTurn")(function*(threadId: string, text: string) {
+        const sendTurn = Effect.fn("ClaudeAdapter.sendTurn")(function*(threadId: string, input: TurnInput) {
           const s = yield* get(threadId)
           if (s.turnId) return yield* new TurnInProgress({ threadId })
           const turnId = crypto.randomUUID()
           s.turnId = turnId
           s.interruptRequested = false
-          yield* emit({ _tag: "TurnStarted", threadId, turnId, text })
-          s.input.push({ type: "user", message: { role: "user", content: text }, parent_tool_use_id: null })
+          yield* emit(turnStarted(threadId, turnId, input))
+          s.input.push({
+            type: "user",
+            message: { role: "user", content: messageContent(input) },
+            parent_tool_use_id: null,
+          })
           return { turnId }
         })
 
@@ -549,6 +565,27 @@ function mapClaudeModels(raw: ReadonlyArray<ModelInfo>): ProviderModelCatalog {
   })
   const defaultModelId = models.find((m) => m.id === "default")?.id ?? models[0]?.id ?? null
   return { models, defaultModelId, defaultEffort: null }
+}
+
+/**
+ * A message with files. Claude Code attaches what `@"path"` names, except images too large to send; an
+ * image block it scales down. Its path goes along, so Claude can also copy the file or work on it.
+ * The text comes last: Claude Code looks for a skill at the start of the last block.
+ */
+function messageContent({ text, files }: TurnInput): SDKUserMessage["message"]["content"] {
+  if (files.length === 0) return text
+  const images = files.flatMap(({ attachment, imageData }) =>
+    imageData === null ? [] : [{
+      type: "image" as const,
+      source: {
+        type: "base64" as const,
+        media_type: attachment.mimeType as "image/png" | "image/jpeg" | "image/gif" | "image/webp",
+        data: imageData,
+      },
+    }]
+  )
+  const paths = files.map(({ path, imageData }) => imageData === null ? `@"${path}"` : `[Attached image: ${path}]`)
+  return [...images, { type: "text", text: [...(text === "" ? [] : [text, ""]), ...paths].join("\n") }]
 }
 
 function toPermissionMode(mode: unknown): PermissionMode | undefined {

@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
+import { AttachmentStore } from "./AttachmentStore"
 import { EventStore } from "./EventStore"
 import { Git } from "./Git"
 import { GitService } from "./GitService"
@@ -37,6 +38,7 @@ const ServicesLive = Layer.mergeAll(
   Layer.provideMerge(ClaudeAdapter.layer),
   Layer.provideMerge(AntigravityAdapter.layer({ command: agyBin })),
   Layer.provideMerge(EventStore.layer(join(stateDir, "state.sqlite"))),
+  Layer.provideMerge(AttachmentStore.layer(join(stateDir, "attachments"))),
   Layer.provide(BunServices.layer),
 )
 

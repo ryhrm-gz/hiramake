@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
@@ -13,9 +13,11 @@ import {
   type AppEvent,
   defaultSettings,
   type EffortLevel,
+  MAX_ATTACHMENT_BYTES,
   type PermissionMode,
   type StoredEvent,
 } from "@ade/protocol"
+import { AttachmentStore } from "../src/AttachmentStore"
 import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
 import { GitService } from "../src/GitService"
@@ -27,6 +29,7 @@ import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
 import { BranchNameGenerator, projectMarkerFile, WorktreeService } from "../src/WorktreeService"
 import { TerminalService } from "../src/TerminalService"
+import { tempAttachmentsLayer } from "./attachments"
 
 interface QuerySpyCall {
   readonly cwd?: string | undefined
@@ -37,10 +40,12 @@ interface QuerySpyCall {
   readonly forwardSubagentText?: boolean | undefined
   readonly sessionId?: string | undefined
   readonly resume?: string | undefined
+  readonly additionalDirectories?: ReadonlyArray<string> | undefined
 }
 
 const makeFakeQuery = (hooks?: {
   readonly onCall?: (call: QuerySpyCall) => void
+  readonly onMessage?: (message: SDKUserMessage) => void
   readonly onInterrupt?: () => void
   readonly onSetPermissionMode?: (mode: PermissionMode) => void
   readonly onSetModel?: (model: string | undefined) => void
@@ -74,12 +79,14 @@ const makeFakeQuery = (hooks?: {
       forwardSubagentText: options.forwardSubagentText,
       sessionId: options.sessionId,
       resume: options.resume,
+      ...(hooks.onMessage !== undefined ? { additionalDirectories: options.additionalDirectories } : {}),
     })
     const gen = (async function*() {
       let first = true
       let turnIndex = 0
-      for await (const _msg of prompt as AsyncIterable<SDKUserMessage>) {
+      for await (const msg of prompt as AsyncIterable<SDKUserMessage>) {
         turnIndex++
+        hooks?.onMessage?.(msg)
         if (first) {
           first = false
           yield {
@@ -244,6 +251,7 @@ const makeTestLive = (
         Layer.provideMerge(ClaudeAdapter.layerWith(queryFn)),
         Layer.provideMerge(unusedAntigravityLayer),
         Layer.provideMerge(EventStore.layer(dbPath)),
+        Layer.provideMerge(tempAttachmentsLayer),
         Layer.provideMerge(Git.layer),
         Layer.provideMerge(BunServices.layer),
       ),
@@ -625,7 +633,7 @@ test("an idle thread stops after ThreadIdleTimeout, never mid-turn, and the next
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
 
     const { threadId } = yield* client.startThread({
-      payload: { provider: "claude", cwd: "/tmp/idle", initialMessage: "turn 1" },
+      payload: { provider: "claude", cwd: "/tmp/idle", initialMessage: { text: "turn 1" } },
     })
     const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
 
@@ -1094,7 +1102,7 @@ test("startThread with initialMessage atomically emits ThreadStarted + TurnStart
       payload: {
         provider: "claude",
         cwd: "/tmp/init-msg/",
-        initialMessage: "hello first turn",
+        initialMessage: { text: "hello first turn" },
       },
     })
     const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
@@ -1715,4 +1723,140 @@ test("listProviderSkills reports why the agent could not be asked", async () => 
       expect(error).toMatchObject({ _tag: "ProviderSkillsFailed", provider })
     }
   }).pipe(Effect.scoped, Effect.provide(makeTestLive(fakeQuery)), Effect.runPromise)
+})
+
+test("files sent with a message reach Claude, show in the log, and go away with their thread", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ade-sent-files-"))
+  const repo = makeRepo(join(dir, "app"))
+  const calls: Array<QuerySpyCall> = []
+  const messages: Array<SDKUserMessage["message"]["content"]> = []
+  const query = makeFakeQuery({
+    onCall: (call) => calls.push(call),
+    onMessage: ({ message }) => messages.push(message.content),
+  })
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])
+  const notes = new TextEncoder().encode("hello")
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+    const image = yield* client.uploadAttachment({
+      query: { name: "画面 1.png", mimeType: "image/png" },
+      payload: png,
+    })
+    expect(image).toEqual({ id: expect.any(String), name: "画面 1.png", mimeType: "image/png", size: 7 })
+    const page = yield* client.uploadAttachment({
+      query: { name: "../a\"b.html", mimeType: "text/html; charset=utf-8" },
+      payload: notes,
+    })
+
+    const served = yield* Effect.promise(() => fetch(`${base}/attachments/${image.id}`))
+    expect(served.headers.get("content-type")).toBe("image/png")
+    expect(new Uint8Array(yield* Effect.promise(() => served.arrayBuffer()))).toEqual(png)
+    // Nothing but an image is served as what its uploader called it.
+    const servedPage = yield* Effect.promise(() => fetch(`${base}/attachments/${page.id}`))
+    expect(servedPage.headers.get("content-type")).toBe("application/octet-stream")
+    for (const id of ["nope", "..%2Fstate", crypto.randomUUID()]) {
+      const missing = yield* Effect.promise(() => fetch(`${base}/attachments/${id}`))
+      expect(missing.status).toBe(404)
+    }
+
+    yield* client.addProject({ payload: { cwd: repo } })
+    const { path: cwd } = yield* client.createWorktree({ payload: { projectCwd: repo } })
+    const { threadId } = yield* client.startThread({
+      payload: { provider: "claude", cwd, initialMessage: { text: "look", attachmentIds: [image.id, page.id] } },
+    })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+    const started = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnStarted"))
+    expect(started).toMatchObject({ text: "look", attachments: [image, page] })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"))
+
+    const directory = calls[0]!.additionalDirectories![0]!
+    const pagePath = join(directory, page.id, "_a_b.html")
+    expect(messages).toEqual([[
+      {
+        type: "image",
+        source: { type: "base64", media_type: "image/png", data: Buffer.from(png).toString("base64") },
+      },
+      {
+        type: "text",
+        text: `look\n\n[Attached image: ${join(directory, image.id, "画面 1.png")}]\n@"${pagePath}"`,
+      },
+    ]])
+    expect(readFileSync(pagePath, "utf8")).toBe("hello")
+
+    yield* client.removeWorktree({ query: { path: cwd } })
+    expect(existsSync(pagePath)).toBe(false)
+    const gone = yield* Effect.promise(() => fetch(`${base}/attachments/${image.id}`))
+    expect(gone.status).toBe(404)
+  })
+
+  try {
+    await program.pipe(
+      Effect.scoped,
+      Effect.provide(makeTestLive(query, ":memory:", undefined, { worktreeRoot: join(dir, "worktrees") })),
+      Effect.runPromise,
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("a message needs text or files, and a missing file stops it before its thread starts", async () => {
+  await Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+    const post = (path: string, body: unknown) =>
+      Effect.promise(() =>
+        fetch(`${base}${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        })
+      )
+    expect((yield* post("/threads/t1/turns", { text: "", attachmentIds: [] })).status).toBe(400)
+
+    const sse = yield* openEvents(`${base}/events`)
+    const missing = yield* Effect.flip(client.startThread({
+      payload: { provider: "claude", cwd: "/tmp", initialMessage: { text: "look", attachmentIds: ["nope"] } },
+    }))
+    expect(missing._tag).toBe("AttachmentNotFound")
+
+    const tooLarge = yield* Effect.flip(client.uploadAttachment({
+      query: { name: "big.bin", mimeType: "" },
+      payload: new Uint8Array(MAX_ATTACHMENT_BYTES + 1),
+    }))
+    expect(tooLarge._tag).toBe("AttachmentTooLarge")
+
+    const { id } = yield* client.uploadAttachment({
+      query: { name: "a.txt", mimeType: "text/plain" },
+      payload: new Uint8Array([97]),
+    })
+    const { threadId } = yield* client.startThread({
+      payload: { provider: "claude", cwd: "/tmp", initialMessage: { text: "", attachmentIds: [id] } },
+    })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnStarted" && e.threadId === threadId))
+    expect(sse.events[0]?.event).toMatchObject({ _tag: "ThreadStarted", threadId })
+  }).pipe(Effect.scoped, Effect.provide(makeTestLive(fakeQuery)), Effect.runPromise)
+})
+
+test("files uploaded a day ago for a message that was never sent are removed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ade-abandoned-"))
+  try {
+    await Effect.gen(function*() {
+      const store = yield* AttachmentStore
+      const upload = (name: string) =>
+        store.save({ name, mimeType: "", bytes: new Uint8Array([1]) }).pipe(Effect.map(({ id }) => id))
+      const sent = yield* upload("sent")
+      const abandoned = yield* upload("abandoned")
+      const draft = yield* upload("draft")
+      const twoDaysAgo = Date.now() / 1000 - 2 * 24 * 60 * 60
+      for (const id of [sent, abandoned]) utimesSync(join(dir, id), twoDaysAgo, twoDaysAgo)
+
+      yield* store.removeAbandoned(new Set([sent]))
+      expect(readdirSync(dir).sort()).toEqual([sent, `${sent}.json`, draft, `${draft}.json`].sort())
+    }).pipe(Effect.provide(AttachmentStore.layer(dir).pipe(Layer.provide(BunServices.layer))), Effect.runPromise)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
