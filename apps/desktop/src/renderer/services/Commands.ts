@@ -50,6 +50,10 @@ export const formatApiError = (err: unknown): string => {
         return "message" in err ? String(err.message) : "設定内容が正しくありません"
       case "InvalidGitFilePath":
         return `無効な Git ファイルパスです: ${"file" in err ? String(err.file) : ""}`
+      case "FileNotFound":
+        return `ファイルが見つかりません: ${"file" in err ? String(err.file) : ""}`
+      case "FileReadFailed":
+        return `ファイルを読み込めませんでした: ${"message" in err ? String(err.message) : ""}`
       case "GitCommandFailed":
         return "message" in err ? String(err.message) : "Git コマンドの実行に失敗しました"
       case "TerminalNotFound":

@@ -3,6 +3,7 @@ import { Command, Query } from "effect/ui"
 import { GitDiffScope, GitFileDiff, GitStatus } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { CommandError, formatApiError } from "./Commands"
+import { WorktreeFileContent, WorktreeFileList } from "./FileQueries"
 
 export class WorktreeGitStatus extends Query.Service<WorktreeGitStatus>()("ade/desktop/WorktreeGitStatus", {
   args: { path: Schema.String },
@@ -42,9 +43,15 @@ export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("ade/deskt
   )
 }
 
+/** Reads a worktree again: its git status, diffs and files. */
 export class RefreshWorktreeGit extends Command.Service<RefreshWorktreeGit>()("ade/desktop/RefreshWorktreeGit", {
   args: { path: Schema.String },
-  invalidates: ({ path }) => [WorktreeGitStatus.entry({ path }), WorktreeGitDiff],
+  invalidates: ({ path }) => [
+    WorktreeGitStatus.entry({ path }),
+    WorktreeGitDiff,
+    WorktreeFileList.entry({ path }),
+    WorktreeFileContent,
+  ],
 }) {
   static readonly layer = this.toLayer(() => Effect.void)
 }
@@ -52,7 +59,7 @@ export class RefreshWorktreeGit extends Command.Service<RefreshWorktreeGit>()("a
 export class RefreshAllWorktreeGit extends Command.Service<RefreshAllWorktreeGit>()(
   "ade/desktop/RefreshAllWorktreeGit",
   {
-    invalidates: () => [WorktreeGitStatus, WorktreeGitDiff],
+    invalidates: () => [WorktreeGitStatus, WorktreeGitDiff, WorktreeFileList, WorktreeFileContent],
   },
 ) {
   static readonly layer = this.toLayer(() => Effect.void)
