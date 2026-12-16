@@ -270,6 +270,10 @@ export class Git extends Context.Service<Git, {
   }): Effect.Effect<void, GitError>
   /** Removes the worktree's folder, uncommitted changes included. Its branch stays. */
   removeWorktree(input: { readonly repoCwd: string; readonly path: string }): Effect.Effect<void, GitError>
+  /** Renames a local branch, also where a worktree has it checked out. */
+  renameBranch(repoCwd: string, from: string, to: string): Effect.Effect<void, GitError>
+  /** Whether `cwd`'s HEAD or `branch` has commits that no other branch, remote branch or tag has. */
+  hasOwnCommits(cwd: string, branch: string): Effect.Effect<boolean, GitError>
   /** Force-deletes a local branch, unmerged commits included. */
   deleteBranch(repoCwd: string, branch: string): Effect.Effect<void, GitError>
   /** Forgets worktrees whose folders no longer exist. */
@@ -357,6 +361,17 @@ export class Git extends Context.Service<Git, {
       const pruneWorktrees = (repoCwd: string) => runChecked(repoCwd, ["worktree", "prune"])
 
       const deleteBranch = (repoCwd: string, branch: string) => runChecked(repoCwd, ["branch", "-D", "--", branch])
+
+      const renameBranch = (repoCwd: string, from: string, to: string) =>
+        runChecked(repoCwd, ["branch", "-m", "--", from, to])
+
+      const hasOwnCommits = Effect.fn("Git.hasOwnCommits")(function*(cwd: string, branch: string) {
+        const ref = `refs/heads/${branch}`
+        const args = ["rev-list", "-n", "1", "HEAD", ref, "--not", `--exclude=${branch}`, "--branches", "--remotes", "--tags"]
+        const result = yield* run(cwd, args, { readOnly: true })
+        yield* check(args)(result)
+        return result.stdout.trim() !== ""
+      })
 
       const numstat = Effect.fnUntraced(function*(cwd: string, cached: boolean) {
         const args = [
@@ -524,6 +539,8 @@ export class Git extends Context.Service<Git, {
         branchExists,
         addWorktree,
         removeWorktree,
+        renameBranch,
+        hasOwnCommits,
         deleteBranch,
         pruneWorktrees,
         status,

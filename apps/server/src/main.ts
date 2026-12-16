@@ -5,6 +5,7 @@ import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun"
 import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { AttachmentStore } from "./AttachmentStore"
+import { BranchNamingLive } from "./BranchNaming"
 import { EventStore } from "./EventStore"
 import { Git } from "./Git"
 import { GitService } from "./GitService"
@@ -20,18 +21,19 @@ const port = Number(process.env.ADE_PORT ?? 4100)
 // Localhost only: there is no auth yet, and a thread can run commands on this machine.
 const hostname = process.env.ADE_HOST ?? "127.0.0.1"
 const stateDir = process.env.ADE_HOME ?? join(homedir(), ".ryhrm-gz-ade")
-// Where new git worktrees go by default (`<root>/<project>/<branch>`); the app's settings can override it.
+// Where new git worktrees go by default (`<root>/<project>/<worktree>`); the app's settings can override it.
 const worktreeRoot = process.env.ADE_WORKTREE_ROOT ?? join(homedir(), "ryhrm-gz-ade")
 const agyBin = process.env.ADE_AGY_BIN ?? "agy"
 // Origins allowed to call the API from a browser context: the Rsbuild dev server and the packaged app.
 const allowedOrigins = (process.env.ADE_ALLOWED_ORIGINS ?? "http://localhost:3000,ryhrm-gz-ade://app").split(",")
 mkdirSync(stateDir, { recursive: true })
 
-const ServicesLive = Layer.mergeAll(
-  ProjectService.layer,
-  WorktreeService.layer({ defaultRoot: worktreeRoot }),
-  GitService.layer,
-).pipe(
+const ServicesLive = BranchNamingLive.pipe(
+  Layer.provideMerge(Layer.mergeAll(
+    ProjectService.layer,
+    WorktreeService.layer({ defaultRoot: worktreeRoot }),
+    GitService.layer,
+  )),
   Layer.provideMerge(TerminalService.layer),
   Layer.provideMerge(ProviderService.layer),
   Layer.provideMerge(Git.layer),

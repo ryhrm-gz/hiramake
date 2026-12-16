@@ -27,7 +27,7 @@ import { ProviderService, ThreadIdleTimeout } from "../src/ProviderService"
 import { AcpError } from "../src/providers/AcpClient"
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
-import { BranchNameGenerator, projectMarkerFile, WorktreeService } from "../src/WorktreeService"
+import { projectMarkerFile, WorktreeNameGenerator, WorktreeService } from "../src/WorktreeService"
 import { TerminalService } from "../src/TerminalService"
 import { tempAttachmentsLayer } from "./attachments"
 
@@ -227,7 +227,7 @@ const makeTestLive = (
   idleTimeout?: Duration.Input,
   options: {
     readonly worktreeRoot?: string
-    readonly branchNames?: typeof BranchNameGenerator.Service
+    readonly worktreeNames?: typeof WorktreeNameGenerator.Service
   } = {},
 ) =>
   HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
@@ -238,7 +238,7 @@ const makeTestLive = (
         GitService.layer,
       ).pipe(
         Layer.provide(
-          options.branchNames === undefined ? Layer.empty : Layer.succeed(BranchNameGenerator, options.branchNames),
+          options.worktreeNames === undefined ? Layer.empty : Layer.succeed(WorktreeNameGenerator, options.worktreeNames),
         ),
         Layer.provideMerge(
           ProviderService.layer.pipe(
@@ -909,17 +909,15 @@ test("projects endpoints manage normalized folders, SSE emission, thread-filtere
   }
 })
 
-test("createWorktree lays out <root>/<project>/<branch>, separates same-named projects, and follows the worktree root setting", async () => {
+test("createWorktree lays out <root>/<project>/<worktree>, separates same-named projects, and follows the worktree root setting", async () => {
   const dir = mkdtempSync(join(tmpdir(), "ade-worktree-test-"))
   const root = join(dir, "worktrees")
   const repoA = makeRepo(join(dir, "work", "app"))
   const repoB = makeRepo(join(dir, "personal", "app"))
   // "taken" already exists as a branch in repoA, so the generator's first name is skipped
   git(repoA, "branch", "taken")
-  const names = ["taken", "wt-1", "wt-2", "wt-3", "feature/x"]
-  const branchNames = {
-    generate: () => Effect.sync(() => names.shift() ?? "exhausted"),
-  }
+  const names = ["taken", "wt-1", "wt-2", "wt-3", "wt-4"]
+  const worktreeNames = { generate: Effect.sync(() => names.shift() ?? "exhausted") }
 
   try {
     await Effect.gen(function*() {
@@ -976,9 +974,8 @@ test("createWorktree lays out <root>/<project>/<branch>, separates same-named pr
       )
       expect(settingsEv._tag).toBe("SettingsUpdated")
 
-      // Branch names with slashes become a single folder name
       const wt4 = yield* client.createWorktree({ payload: { projectCwd: repoA } })
-      expect(wt4).toMatchObject({ branch: "feature/x", path: join(otherRoot, "app", "feature-x") })
+      expect(wt4).toMatchObject({ branch: "wt-4", path: join(otherRoot, "app", "wt-4") })
 
       // An empty value goes back to the default root
       const reset = yield* client.updateSettings({ payload: { worktreeRoot: "  " } })
@@ -989,7 +986,7 @@ test("createWorktree lays out <root>/<project>/<branch>, separates same-named pr
       expect(worktreeList).toContain(wt4.path)
     }).pipe(
       Effect.scoped,
-      Effect.provide(makeTestLive(fakeQuery, ":memory:", undefined, { worktreeRoot: root, branchNames })),
+      Effect.provide(makeTestLive(fakeQuery, ":memory:", undefined, { worktreeRoot: root, worktreeNames })),
       Effect.runPromise,
     )
   } finally {
@@ -1002,7 +999,7 @@ test("removeWorktree deletes its threads and branch by default, keeps them when 
   const root = join(dir, "worktrees")
   const repo = makeRepo(join(dir, "app"))
   const names = ["wt-a", "wt-b", "wt-c"]
-  const branchNames = { generate: () => Effect.sync(() => names.shift() ?? "exhausted") }
+  const worktreeNames = { generate: Effect.sync(() => names.shift() ?? "exhausted") }
 
   try {
     await Effect.gen(function*() {
@@ -1085,7 +1082,7 @@ test("removeWorktree deletes its threads and branch by default, keeps them when 
       yield* client.sendTurn({ params: { threadId: threadRoot }, payload: { text: "still here" } })
     }).pipe(
       Effect.scoped,
-      Effect.provide(makeTestLive(fakeQuery, ":memory:", undefined, { worktreeRoot: root, branchNames })),
+      Effect.provide(makeTestLive(fakeQuery, ":memory:", undefined, { worktreeRoot: root, worktreeNames })),
       Effect.runPromise,
     )
   } finally {
@@ -1392,7 +1389,7 @@ test("setModel updates active thread, rejects running turn and archived thread, 
   const dir = mkdtempSync(join(tmpdir(), "ade-model-test-"))
   const root = join(dir, "worktrees")
   const repo = makeRepo(join(dir, "app"))
-  const branchNames = { generate: () => Effect.succeed("wt-model") }
+  const worktreeNames = { generate: Effect.succeed("wt-model") }
   const calls: Array<QuerySpyCall> = []
   const modelCalls: Array<string | undefined> = []
   const spyQuery = makeFakeQuery({
@@ -1463,7 +1460,7 @@ test("setModel updates active thread, rejects running turn and archived thread, 
     await Effect.runPromise(
       program.pipe(
         Effect.scoped,
-        Effect.provide(makeTestLive(spyQuery, ":memory:", undefined, { worktreeRoot: root, branchNames })),
+        Effect.provide(makeTestLive(spyQuery, ":memory:", undefined, { worktreeRoot: root, worktreeNames })),
       ),
     )
   } finally {
@@ -1561,7 +1558,7 @@ test("setEffort updates active thread, rejects running turn and archived thread,
   const dir = mkdtempSync(join(tmpdir(), "ade-effort-test-"))
   const root = join(dir, "worktrees")
   const repo = makeRepo(join(dir, "app"))
-  const branchNames = { generate: () => Effect.succeed("wt-effort") }
+  const worktreeNames = { generate: Effect.succeed("wt-effort") }
   const calls: Array<QuerySpyCall> = []
   const flagUpdates: Array<Record<string, unknown>> = []
   const spyQuery = makeFakeQuery({
@@ -1633,7 +1630,7 @@ test("setEffort updates active thread, rejects running turn and archived thread,
     await Effect.runPromise(
       program.pipe(
         Effect.scoped,
-        Effect.provide(makeTestLive(spyQuery, ":memory:", undefined, { worktreeRoot: root, branchNames })),
+        Effect.provide(makeTestLive(spyQuery, ":memory:", undefined, { worktreeRoot: root, worktreeNames })),
       ),
     )
   } finally {

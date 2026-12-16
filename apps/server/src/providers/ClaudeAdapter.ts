@@ -25,10 +25,13 @@ import { AsyncQueue } from "../AsyncQueue"
 import { EventStore } from "../EventStore"
 import {
   type ApprovalResponseInput,
+  type GenerateTextInput,
   type ProviderAdapter,
   type ProviderModelCatalog,
   ProviderModelsFetchError,
   type StartSessionInput,
+  TextGenerationFailed,
+  textGenerationTimeout,
   type TurnInput,
   turnStarted,
 } from "./ProviderAdapter"
@@ -446,6 +449,47 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           )
         })
 
+        const generateText = Effect.fn("ClaudeAdapter.generateText")(
+          function*({ cwd, model, effort, prompt }: GenerateTextInput) {
+            return yield* Effect.acquireUseRelease(
+              Effect.sync(() =>
+                queryFn({
+                  prompt,
+                  options: {
+                    cwd,
+                    ...(model ? { model } : {}),
+                    ...(effort ? { effort } : {}),
+                    maxTurns: 1,
+                    persistSession: false,
+                    tools: [],
+                    strictMcpConfig: true,
+                    // The user's settings can hold how to sign in. Their hooks are for their own sessions.
+                    settingSources: ["user"],
+                    settings: { disableAllHooks: true },
+                  },
+                })
+              ),
+              (query) =>
+                Effect.tryPromise({
+                  try: async () => {
+                    for await (const msg of query) {
+                      if (msg.type !== "result") continue
+                      if (msg.subtype === "success" && !msg.is_error) return msg.result
+                      throw new Error(msg.subtype === "success" ? msg.result : msg.errors.join("\n") || msg.subtype)
+                    }
+                    throw new Error("Claude が応答せずに終了しました")
+                  },
+                  catch: (err) => new TextGenerationFailed({ message: String(err) }),
+                }),
+              (query) => Effect.sync(() => query.close()),
+            )
+          },
+          Effect.timeoutOrElse({
+            duration: textGenerationTimeout,
+            orElse: () => Effect.fail(new TextGenerationFailed({ message: "Claude の応答がタイムアウトしました" })),
+          }),
+        )
+
         /** Asks a Claude process that gets no prompt, so it saves no session and costs nothing. */
         const withProbe = <A, E>(cwd: string, use: (query: Query) => Effect.Effect<A, E>) =>
           Effect.acquireUseRelease(
@@ -527,6 +571,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           setPermissionMode,
           setModel,
           setEffort,
+          generateText,
           listModels,
           listSkills,
         })

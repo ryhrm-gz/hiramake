@@ -17,7 +17,7 @@ import { ProviderService } from "../src/ProviderService"
 import { AcpError } from "../src/providers/AcpClient"
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
-import { BranchNameGenerator, WorktreeService } from "../src/WorktreeService"
+import { WorktreeNameGenerator, WorktreeService } from "../src/WorktreeService"
 import { TerminalService } from "../src/TerminalService"
 import { tempAttachmentsLayer } from "./attachments"
 
@@ -32,7 +32,7 @@ const unusedAntigravityLayer = AntigravityAdapter.layerWith(() =>
 const makeTestLive = (
   worktreeRoot: string,
   options: {
-    readonly branchNames?: typeof BranchNameGenerator.Service
+    readonly worktreeNames?: typeof WorktreeNameGenerator.Service
     readonly gitConcurrencyLimit?: number
   } = {},
 ) =>
@@ -50,7 +50,7 @@ const makeTestLive = (
         ),
       ).pipe(
         Layer.provide(
-          options.branchNames === undefined ? Layer.empty : Layer.succeed(BranchNameGenerator, options.branchNames),
+          options.worktreeNames === undefined ? Layer.empty : Layer.succeed(WorktreeNameGenerator, options.worktreeNames),
         ),
         Layer.provideMerge(ProviderService.layer),
         Layer.provideMerge(TerminalService.layer),
@@ -213,7 +213,7 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
   writeFileSync(outsideFile, "top-secret\n")
 
   const names = ["wt-feature", "wt-removed"]
-  const branchNames = { generate: () => Effect.sync(() => names.shift() ?? "fallback") }
+  const worktreeNames = { generate: Effect.sync(() => names.shift() ?? "fallback") }
 
   try {
     // Configure bare remote so upstream ahead/behind is real
@@ -442,7 +442,7 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
       } finally {
         rmSync(indexLock, { force: true })
       }
-    }).pipe(Effect.scoped, Effect.provide(makeTestLive(worktreeRoot, { branchNames })), Effect.runPromise)
+    }).pipe(Effect.scoped, Effect.provide(makeTestLive(worktreeRoot, { worktreeNames })), Effect.runPromise)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

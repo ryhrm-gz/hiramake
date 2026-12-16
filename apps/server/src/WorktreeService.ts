@@ -1,7 +1,9 @@
 import { homedir } from "node:os"
 import { Context, Effect, FileSystem, Layer, Path, Semaphore } from "effect"
 import {
+  type BranchNamingModel,
   type EffortLevel,
+  hasInitialBranch,
   InvalidProjectPath,
   InvalidSettings,
   normalizeCwd,
@@ -9,47 +11,45 @@ import {
   type PermissionMode,
   ProjectNotFound,
   ProviderEffortLevels,
+  type ProviderKind,
   ProviderKinds,
   ProviderPermissionModes,
   type Settings,
   type SettingsPatch,
   WorktreeCreationFailed,
+  WorktreeInUse,
   WorktreeNotFound,
+  type WorktreeRemoval,
   WorktreeRemovalFailed,
 } from "@ade/protocol"
-import { EventStore } from "./EventStore"
-import { Git } from "./Git"
+import { EventStore, type WorktreeRecord } from "./EventStore"
+import { Git, type GitError } from "./Git"
 import { ProviderService } from "./ProviderService"
 import { TerminalService } from "./TerminalService"
+import { randomWorktreeName } from "./worktreeName"
 
-const randomBranchName = (): string => {
-  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
-  const bytes = crypto.getRandomValues(new Uint8Array(8))
-  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("")
-}
-
-/**
- * Picks the branch name for a new worktree. The default is a random string;
- * swap it (e.g. for an LLM-generated name) by providing another value.
- */
-export const BranchNameGenerator = Context.Reference<{
-  generate(input: { readonly projectCwd: string }): Effect.Effect<string>
-}>("ade/server/BranchNameGenerator", {
-  defaultValue: () => ({ generate: () => Effect.sync(randomBranchName) }),
+/** Picks the name a new worktree's folder and branch share. Tests provide their own names. */
+export const WorktreeNameGenerator = Context.Reference<{
+  readonly generate: Effect.Effect<string>
+}>("ade/server/WorktreeNameGenerator", {
+  defaultValue: () => ({ generate: Effect.sync(randomWorktreeName) }),
 })
 
 /** Marks a folder under the worktree root as belonging to one project, so same-named projects get separate folders. */
 export const projectMarkerFile = ".ryhrm-gz-ade-project"
 
-const toDirName = (name: string, fallback: string): string => {
+const toProjectDirName = (name: string): string => {
   const cleaned = name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|-+$/g, "")
-  return cleaned === "" ? fallback : cleaned
+  return cleaned === "" ? "project" : cleaned
 }
 
 const maxNameAttempts = 10
 
+const unsupportedEffort = (provider: ProviderKind, effort: EffortLevel) =>
+  new InvalidSettings({ message: `Effort「${effort}」は ${provider} ではサポートされていません` })
+
 /**
- * Creates git worktrees for projects, laid out as `<worktreeRoot>/<project>/<branch>`,
+ * Creates git worktrees for projects, laid out as `<worktreeRoot>/<project>/<worktree>`,
  * and owns the setting that chooses `worktreeRoot`.
  */
 export class WorktreeService extends Context.Service<WorktreeService, {
@@ -62,15 +62,16 @@ export class WorktreeService extends Context.Service<WorktreeService, {
    * Per the settings, also deletes its threads and force-deletes its local branch;
    * a branch that can't be deleted is reported, not a failure.
    */
-  removeWorktree(path: string): Effect.Effect<
-    {
-      deletedThreadIds: ReadonlyArray<string>
-      branchDeleted: boolean
-      branchError?: string
-      seq: number
-    },
-    WorktreeNotFound | WorktreeRemovalFailed
-  >
+  removeWorktree(path: string): Effect.Effect<WorktreeRemoval, WorktreeNotFound | WorktreeRemovalFailed>
+  /** Removes a worktree without threads, uncommitted changes or commits of its own, and refuses any other. */
+  discardWorktree(
+    path: string,
+  ): Effect.Effect<WorktreeRemoval, WorktreeNotFound | WorktreeInUse | WorktreeRemovalFailed>
+  /**
+   * Names the branch of a worktree that still has its initial one, with a number after `name` if it is
+   * taken. A branch the user or an agent renamed meanwhile keeps that name.
+   */
+  nameBranch(path: string, name: string): Effect.Effect<void, GitError>
   updateSettings(input: SettingsPatch): Effect.Effect<{ settings: Settings; seq: number }, InvalidSettings>
 }>()("ade/server/WorktreeService") {
   static readonly layer = (options: { readonly defaultRoot: string }) =>
@@ -83,7 +84,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
         const terminals = yield* TerminalService
         const fs = yield* FileSystem.FileSystem
         const path = yield* Path.Path
-        const branchNames = yield* BranchNameGenerator
+        const names = yield* WorktreeNameGenerator
         const lock = yield* Semaphore.make(1)
 
         const failed = (projectCwd: string) => (cause: { readonly message: string }) =>
@@ -91,7 +92,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
 
         // Reuse the folder whose marker names this project; otherwise take the first free `<name>`, `<name>-2`, …
         const projectDir = Effect.fnUntraced(function*(root: string, projectCwd: string) {
-          const base = toDirName(path.basename(projectCwd), "project")
+          const base = toProjectDirName(path.basename(projectCwd))
           for (let i = 1;; i++) {
             const dir = path.join(root, i === 1 ? base : `${base}-${i}`)
             const marker = path.join(dir, projectMarkerFile)
@@ -121,9 +122,8 @@ export class WorktreeService extends Context.Service<WorktreeService, {
           const dir = yield* projectDir(root, projectCwd).pipe(Effect.mapError(failed(projectCwd)))
 
           for (let attempt = 0; attempt < maxNameAttempts; attempt++) {
-            const branch = (yield* branchNames.generate({ projectCwd })).trim()
-            if (branch === "") continue
-            const worktreePath = path.join(dir, toDirName(branch, "worktree"))
+            const branch = yield* names.generate
+            const worktreePath = path.join(dir, branch)
             const taken = (yield* git.branchExists(projectCwd, branch).pipe(Effect.mapError(failed(projectCwd)))) ||
               (yield* fs.exists(worktreePath).pipe(Effect.mapError(failed(projectCwd))))
             if (taken) continue
@@ -133,20 +133,29 @@ export class WorktreeService extends Context.Service<WorktreeService, {
             const stored = yield* store.append({ _tag: "WorktreeCreated", projectCwd, path: worktreePath, branch })
             return { path: worktreePath, branch, seq: stored.seq }
           }
-          return yield* new WorktreeCreationFailed({ projectCwd, message: "未使用のブランチ名を生成できませんでした" })
+          return yield* new WorktreeCreationFailed({ projectCwd, message: "未使用の Worktree 名を生成できませんでした" })
         }, Semaphore.withPermits(lock, 1))
 
-        const removeWorktree = Effect.fn("WorktreeService.removeWorktree")(function*(rawPath: string) {
+        const findWorktree = Effect.fnUntraced(function*(rawPath: string) {
           const worktreePath = normalizeCwd(rawPath)
           const worktree = (yield* store.worktrees()).find((wt) => wt.path === worktreePath && !wt.removed)
-          if (worktree === undefined) return yield* new WorktreeNotFound({ path: rawPath })
+          return worktree ?? (yield* new WorktreeNotFound({ path: rawPath }))
+        })
+
+        const threadIdsIn = (worktreePath: string) =>
+          Effect.map(store.threadRecords(), (threads) =>
+            threads.filter((thread) => normalizeCwd(thread.cwd) === worktreePath).map((thread) => thread.threadId))
+
+        const remove = Effect.fnUntraced(function*(worktree: WorktreeRecord): Effect.fn.Return<
+          WorktreeRemoval,
+          WorktreeRemovalFailed
+        > {
+          const worktreePath = worktree.path
           const removalFailed = (cause: { readonly message: string }) =>
             new WorktreeRemovalFailed({ path: worktreePath, message: cause.message })
 
           // Agents and terminals must not keep running in a folder that is about to disappear.
-          const threadIds = (yield* store.threadRecords())
-            .filter((thread) => normalizeCwd(thread.cwd) === worktreePath)
-            .map((thread) => thread.threadId)
+          const threadIds = yield* threadIdsIn(worktreePath)
           yield* Effect.forEach(threadIds, providers.stopIfActive, { discard: true })
           yield* terminals.closeByCwd(worktreePath)
 
@@ -174,6 +183,47 @@ export class WorktreeService extends Context.Service<WorktreeService, {
           return branchResult._tag === "Success"
             ? { deletedThreadIds, branchDeleted: true, seq: stored.seq }
             : { deletedThreadIds, branchDeleted: false, branchError: branchResult.failure.message, seq: stored.seq }
+        })
+
+        const removeWorktree = Effect.fn("WorktreeService.removeWorktree")(function*(rawPath: string) {
+          return yield* remove(yield* findWorktree(rawPath))
+        }, Semaphore.withPermits(lock, 1))
+
+        const discardWorktree = Effect.fn("WorktreeService.discardWorktree")(function*(rawPath: string) {
+          const worktree = yield* findWorktree(rawPath)
+          if ((yield* threadIdsIn(worktree.path)).length > 0) {
+            return yield* new WorktreeInUse({ path: worktree.path, use: "threads" })
+          }
+          // What git can't tell counts as changes, so nothing is lost without a word.
+          const changed = yield* Effect.all([
+            git.status(worktree.path, { maxFiles: 1 }).pipe(Effect.map((status) => status.totalFiles > 0)),
+            git.hasOwnCommits(worktree.path, worktree.branch),
+          ]).pipe(Effect.map((found) => found.includes(true)), Effect.orElseSucceed(() => true))
+          if (changed) return yield* new WorktreeInUse({ path: worktree.path, use: "changes" })
+          return yield* remove(worktree)
+        }, Semaphore.withPermits(lock, 1))
+
+        const nameBranch = Effect.fn("WorktreeService.nameBranch")(function*(rawPath: string, name: string) {
+          const worktree = yield* findWorktree(rawPath).pipe(Effect.orElseSucceed(() => undefined))
+          if (worktree === undefined || !hasInitialBranch(worktree)) return
+          const { projectCwd, path: worktreePath, branch: initial } = worktree
+          const renamed = (branch: string) =>
+            store.append({ _tag: "WorktreeBranchRenamed", projectCwd, path: worktreePath, branch })
+
+          const current = yield* git.currentBranch(worktreePath)
+          if (current !== initial) {
+            // Renamed by hand, unless the worktree only switched to another branch, which isn't its own.
+            if (current !== undefined && !(yield* git.branchExists(projectCwd, initial))) yield* renamed(current)
+            return
+          }
+
+          // Git can't have both `docs` and `docs/readme`.
+          const [group = ""] = name.split("/")
+          const base = name.includes("/") && (yield* git.branchExists(projectCwd, group)) ? name.replaceAll("/", "-") : name
+          let branch = base
+          for (let i = 2; yield* git.branchExists(projectCwd, branch); i++) branch = `${base}-${i}`
+          yield* git.renameBranch(projectCwd, initial, branch)
+          yield* renamed(branch)
         }, Semaphore.withPermits(lock, 1))
 
         const updateSettings = Effect.fn("WorktreeService.updateSettings")(function*(input: SettingsPatch) {
@@ -192,6 +242,13 @@ export class WorktreeService extends Context.Service<WorktreeService, {
               }
               worktreeRoot = normalizeCwd(path.normalize(expanded))
             }
+          }
+
+          let branchNaming: BranchNamingModel | null | undefined = input.branchNaming
+          if (branchNaming) {
+            const { provider, model, effort } = branchNaming
+            if (effort !== null && !ProviderEffortLevels[provider].includes(effort)) return yield* unsupportedEffort(provider, effort)
+            branchNaming = { provider, model: model?.trim() || null, effort }
           }
 
           type ValidatedAgentPatch = {
@@ -235,9 +292,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
                   nextPatch.defaultEffort = null
                 } else {
                   if (!ProviderEffortLevels[provider].includes(patch.defaultEffort)) {
-                    return yield* new InvalidSettings({
-                      message: `Effort「${patch.defaultEffort}」は ${provider} ではサポートされていません`,
-                    })
+                    return yield* unsupportedEffort(provider, patch.defaultEffort)
                   }
                   nextPatch.defaultEffort = patch.defaultEffort
                 }
@@ -281,6 +336,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
             ...(input.deleteBranchWithWorktree !== undefined
               ? { deleteBranchWithWorktree: input.deleteBranchWithWorktree }
               : {}),
+            ...(branchNaming !== undefined ? { branchNaming } : {}),
             ...(agentsPatch !== undefined ? { agents: agentsPatch } : {}),
           })
 
@@ -296,7 +352,13 @@ export class WorktreeService extends Context.Service<WorktreeService, {
           return { settings: yield* store.settings(), seq: stored.seq }
         }, Semaphore.withPermits(lock, 1))
 
-        return WorktreeService.of({ createWorktree, removeWorktree, updateSettings })
+        return WorktreeService.of({
+          createWorktree,
+          removeWorktree,
+          discardWorktree,
+          nameBranch,
+          updateSettings,
+        })
       }),
     )
 }

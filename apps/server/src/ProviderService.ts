@@ -21,7 +21,7 @@ import { AttachmentStore } from "./AttachmentStore"
 import { EventStore } from "./EventStore"
 import { AntigravityAdapter } from "./providers/AntigravityAdapter"
 import { ClaudeAdapter } from "./providers/ClaudeAdapter"
-import type { ProviderAdapter } from "./providers/ProviderAdapter"
+import { type ProviderAdapter, TextGenerationFailed } from "./providers/ProviderAdapter"
 
 /** How long a thread may sit with no turn running before its agent process is stopped. */
 export const ThreadIdleTimeout = Context.Reference<Duration.Input>("ade/server/ThreadIdleTimeout", {
@@ -61,6 +61,17 @@ export class ProviderService extends Context.Service<ProviderService, {
   setModel(threadId: string, model: string): Effect.Effect<void, ThreadNotFound | TurnInProgress | ThreadArchived>
   setEffort(threadId: string, effort: EffortLevel): Effect.Effect<void, ThreadNotFound | TurnInProgress | ThreadArchived>
   applyAgentPermissionMode(provider: ProviderKind, permissionMode: PermissionMode): Effect.Effect<void>
+  /**
+   * Has an agent answer one prompt outside any thread. `model` and `effort` are null for the
+   * provider's defaults, as for a new thread.
+   */
+  generateText(input: {
+    readonly provider: ProviderKind
+    readonly model: string | null
+    readonly effort: EffortLevel | null
+    readonly cwd: string
+    readonly prompt: string
+  }): Effect.Effect<string, TextGenerationFailed>
   listProviderModels(options?: { readonly refresh?: boolean | undefined }): Effect.Effect<ProviderModelsResponse>
   listProviderSkills(
     provider: ProviderKind,
@@ -337,6 +348,24 @@ export class ProviderService extends Context.Service<ProviderService, {
         }
       })
 
+      const generateText = Effect.fn("ProviderService.generateText")(function*({ provider, model, effort, cwd, prompt }: {
+        readonly provider: ProviderKind
+        readonly model: string | null
+        readonly effort: EffortLevel | null
+        readonly cwd: string
+        readonly prompt: string
+      }) {
+        const adapter = adapters.get(provider)
+        if (!adapter) return yield* new TextGenerationFailed({ message: `Provider ${provider} を利用できません` })
+        const { agents } = yield* store.settings()
+        return yield* adapter.generateText({
+          cwd,
+          model: model ?? agents[provider].defaultModel ?? undefined,
+          effort: effort ?? agents[provider].defaultEffort ?? undefined,
+          prompt,
+        })
+      })
+
       const fetchProviderCatalog = (provider: ProviderKind, refresh: boolean): Effect.Effect<ProviderCatalogEntry> => {
         const adapter = adapters.get(provider)
         if (!adapter) {
@@ -448,6 +477,7 @@ export class ProviderService extends Context.Service<ProviderService, {
         setModel: (threadId, model) => withThreadLock(threadId)(setModel(threadId, model)),
         setEffort: (threadId, effort) => withThreadLock(threadId)(setEffort(threadId, effort)),
         applyAgentPermissionMode,
+        generateText,
         listProviderModels,
         listProviderSkills,
         stopIfActive,

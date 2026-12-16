@@ -106,7 +106,7 @@ export class EventStore extends Context.Service<EventStore, {
           "SELECT seq, at, payload FROM events WHERE type = 'SettingsUpdated' ORDER BY seq",
         )
         const selectWorktrees = db.query<Row, []>(
-          "SELECT seq, at, payload FROM events WHERE type IN ('WorktreeCreated', 'WorktreeRemoved') ORDER BY seq",
+          "SELECT seq, at, payload FROM events WHERE type IN ('WorktreeCreated', 'WorktreeBranchRenamed', 'WorktreeRemoved') ORDER BY seq",
         )
         const selectTurns = db.query<Row, []>(
           "SELECT seq, at, payload FROM events WHERE type = 'TurnStarted' ORDER BY seq",
@@ -207,6 +207,9 @@ export class EventStore extends Context.Service<EventStore, {
               if (event._tag === "WorktreeCreated") {
                 const path = normalizeCwd(event.path)
                 records.set(path, { path, projectCwd: normalizeCwd(event.projectCwd), branch: event.branch, removed: false })
+              } else if (event._tag === "WorktreeBranchRenamed") {
+                const prev = records.get(normalizeCwd(event.path))
+                if (prev) records.set(prev.path, { ...prev, branch: event.branch })
               } else if (event._tag === "WorktreeRemoved") {
                 const prev = records.get(normalizeCwd(event.path))
                 if (prev) records.set(prev.path, { ...prev, removed: true })

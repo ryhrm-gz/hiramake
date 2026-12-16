@@ -40,10 +40,13 @@ import {
 } from "./AcpClient"
 import {
   type ApprovalResponseInput,
+  type GenerateTextInput,
   type ProviderAdapter,
   type ProviderModelCatalog,
   ProviderModelsFetchError,
   type StartSessionInput,
+  TextGenerationFailed,
+  textGenerationTimeout,
   type TurnInput,
   turnStarted,
 } from "./ProviderAdapter"
@@ -1142,11 +1145,19 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           )
         })
 
-        /** Opens a session in `cwd` that gets no prompt, and closes it once `use` is done. */
+        /** Opens a session in `cwd` that belongs to no thread, and closes it once `use` is done. */
         const withProbe = <A>(
           cwd: string,
-          onNotification: (method: string, params: unknown) => Effect.Effect<void>,
-          use: (sessionResult: { readonly [key: string]: unknown }) => Effect.Effect<A, AcpError>,
+          handlers: {
+            readonly onNotification?: (method: string, params: unknown) => Effect.Effect<void>
+            readonly onRequest?: (method: string, params: unknown) => Effect.Effect<unknown, AcpError>
+          },
+          use: (session: {
+            readonly conn: AcpConnection
+            readonly sessionId: string
+            /** The answer to `session/new`. */
+            readonly opened: { readonly [key: string]: unknown }
+          }) => Effect.Effect<A, AcpError>,
         ) =>
           Effect.scoped(
             Effect.gen(function*() {
@@ -1159,8 +1170,9 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
 
               const conn = yield* connectAcp({
                 transport,
-                onNotification,
-                onRequest: () => Effect.fail(new AcpError({ code: -32601, message: "Unsupported during discovery" })),
+                onNotification: handlers.onNotification ?? (() => Effect.void),
+                onRequest: handlers.onRequest ??
+                  (() => Effect.fail(new AcpError({ code: -32601, message: "Unsupported outside a thread" }))),
                 onClosed: () => Effect.void,
               })
               connAttached = true
@@ -1177,9 +1189,10 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                 return yield* new AcpError({ message: "ACP session response missing sessionId" })
               }
 
-              const result = yield* use(sessionResult)
+              const { sessionId } = sessionResult
+              const result = yield* use({ conn, sessionId, opened: sessionResult })
 
-              yield* conn.request("session/close", { sessionId: sessionResult.sessionId }).pipe(
+              yield* conn.request("session/close", { sessionId }).pipe(
                 Effect.timeoutOption("500 millis"),
                 Effect.ignore,
               )
@@ -1188,11 +1201,67 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             }),
           )
 
+        const generateText = Effect.fn("AntigravityAdapter.generateText")(function*(
+          { cwd, model, effort, prompt }: GenerateTextInput,
+        ) {
+          let text = ""
+          return yield* withProbe(
+            cwd,
+            {
+              onNotification: (method, params) =>
+                Effect.sync(() => {
+                  if (method !== "session/update" || !Predicate.isObject(params) || !Predicate.isObject(params.update)) return
+                  if (params.update.sessionUpdate === "agent_message_chunk") text += extractChunkText(params.update.content)
+                }),
+              onRequest: (method, params) => {
+                const options = method === "session/request_permission" && Predicate.isObject(params) &&
+                    Array.isArray(params.options)
+                  ? parsePermissionOptions(params.options)
+                  : []
+                const reject = options.find((o) => o.kind === "reject_once" || o.kind === "reject_always")
+                return reject === undefined
+                  ? Effect.fail(new AcpError({ code: -32601, message: `Unsupported client method: ${method}` }))
+                  : Effect.succeed({ outcome: { outcome: "selected", optionId: reject.optionId } })
+              },
+            },
+            Effect.fnUntraced(function*({ conn, sessionId, opened }) {
+              // The mode that asks before it changes anything, whatever the user's own default is.
+              yield* conn.request("session/set_mode", { sessionId, modeId: toAcpModeId("default") })
+              let config = parseAcpConfigState(opened.configOptions)
+              if (model !== undefined) {
+                if (config.hasModelConfig) {
+                  const updated = yield* conn.request("session/set_config_option", { sessionId, configId: "model", value: model })
+                  // Each model has its own effort levels.
+                  if (Predicate.isObject(updated)) config = parseAcpConfigState(updated.configOptions)
+                } else {
+                  yield* conn.request("session/set_model", { sessionId, modelId: model })
+                }
+              }
+              const level = effort === undefined ? undefined : clampEffortToSupported(effort, config.effortOptions)
+              if (level !== undefined && level !== config.effort) {
+                yield* conn.request("session/set_config_option", { sessionId, configId: "thought_level", value: level })
+              }
+              const result = yield* conn.request("session/prompt", { sessionId, prompt: [{ type: "text", text: prompt }] })
+              const stopReason = Predicate.isObject(result) ? result.stopReason : undefined
+              if (stopReason !== "end_turn") {
+                return yield* new AcpError({ message: `Antigravity が応答を中断しました: ${String(stopReason)}` })
+              }
+              return text
+            }),
+          ).pipe(
+            Effect.mapError((err) => new TextGenerationFailed({ message: err.message })),
+            Effect.timeoutOrElse({
+              duration: textGenerationTimeout,
+              orElse: () => Effect.fail(new TextGenerationFailed({ message: "Antigravity の応答がタイムアウトしました" })),
+            }),
+          )
+        })
+
         const listModels = Effect.fn("AntigravityAdapter.listModels")(function*() {
           return yield* withProbe(
             process.cwd(),
-            () => Effect.void,
-            (sessionResult) => Effect.succeed(parseAcpCatalog(sessionResult)),
+            {},
+            ({ opened }) => Effect.succeed(parseAcpCatalog(opened)),
           ).pipe(
             Effect.mapError((err) => new ProviderModelsFetchError({ message: err.message })),
             Effect.timeoutOrElse({
@@ -1209,9 +1278,11 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           const commands = yield* Deferred.make<ReadonlyArray<ProviderSkill>>()
           return yield* withProbe(
             cwd,
-            (method, params) => {
-              const skills = method === "session/update" ? parseAvailableCommands(params) : undefined
-              return skills === undefined ? Effect.void : Effect.asVoid(Deferred.succeed(commands, skills))
+            {
+              onNotification: (method, params) => {
+                const skills = method === "session/update" ? parseAvailableCommands(params) : undefined
+                return skills === undefined ? Effect.void : Effect.asVoid(Deferred.succeed(commands, skills))
+              },
             },
             () => Deferred.await(commands),
           ).pipe(
@@ -1233,6 +1304,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           setPermissionMode,
           setModel,
           setEffort,
+          generateText,
           listModels,
           listSkills,
         })

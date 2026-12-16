@@ -19,6 +19,22 @@ export class ProviderModelsFetchError extends Schema.TaggedError<ProviderModelsF
   { message: Schema.String },
 ) {}
 
+export class TextGenerationFailed extends Schema.TaggedError<TextGenerationFailed>()(
+  "TextGenerationFailed",
+  { message: Schema.String },
+) {}
+
+/** How long `generateText` may take. */
+export const textGenerationTimeout = "60 seconds"
+
+export interface GenerateTextInput {
+  readonly cwd: string
+  /** Undefined means the agent's own default, as it does for `effort`. */
+  readonly model?: string | undefined
+  readonly effort?: EffortLevel | undefined
+  readonly prompt: string
+}
+
 export interface ProviderModelCatalog {
   readonly models: ReadonlyArray<ProviderModel>
   readonly defaultModelId: string | null
@@ -86,6 +102,8 @@ export interface ProviderAdapter {
   setPermissionMode(threadId: string, permissionMode: PermissionMode): Effect.Effect<void, ThreadNotFound>
   setModel(threadId: string, model: string): Effect.Effect<void, ThreadNotFound | TurnInProgress>
   setEffort(threadId: string, effort: EffortLevel): Effect.Effect<void, ThreadNotFound | TurnInProgress>
+  /** Answers one prompt outside any thread: no events, and the agent may change nothing. */
+  generateText(input: GenerateTextInput): Effect.Effect<string, TextGenerationFailed>
   listModels(): Effect.Effect<ProviderModelCatalog, ProviderModelsFetchError>
   /** The skills a message in `cwd` can start with, in the agent's order. */
   listSkills(cwd: string): Effect.Effect<ReadonlyArray<ProviderSkill>, ProviderSkillsFailed>

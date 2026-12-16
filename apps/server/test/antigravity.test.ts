@@ -1506,3 +1506,82 @@ test.each([true, false])("antigravity gets the files sent with a message (agent 
     }])
   }).pipe(Effect.scoped, Effect.provide(makeTestLive(factory)), Effect.runPromise)
 })
+
+test("antigravity answers a prompt outside any thread, and is refused every change", async () => {
+  const modes: Array<string> = []
+  const models: Array<unknown> = []
+  const closedCalls: Array<number> = []
+  let permission: unknown
+  const { factory } = makeFakeAcpTransportFactory({
+    onSetMode: (_, mode) => modes.push(mode),
+    onSetModel: (_, params) => models.push(params),
+    onClose: (call) => closedCalls.push(call),
+    onPrompt: async ({ text, emitNotification, requestPermission }) => {
+      permission = await requestPermission({ toolCallId: "t1", title: "rm" }, [
+        { optionId: "yes", kind: "allow_once", name: "Allow" },
+        { optionId: "no", kind: "reject_once", name: "Reject" },
+      ])
+      for (const part of ["feat/", text]) {
+        emitNotification("session/update", {
+          sessionId: "acp-sess-1",
+          update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: part } },
+        })
+      }
+      return { stopReason: "end_turn" }
+    },
+  })
+
+  await Effect.gen(function*() {
+    const antigravity = yield* AntigravityAdapter
+    const store = yield* EventStore
+    expect(yield* antigravity.generateText({ cwd: "/tmp", model: "gemini-x", prompt: "name" })).toBe("feat/name")
+    expect(permission).toEqual({ outcome: { outcome: "selected", optionId: "no" } })
+    expect(modes).toEqual(["default"])
+    expect(models).toEqual([{ sessionId: "acp-sess-1", modelId: "gemini-x" }])
+    expect(closedCalls).toEqual([1])
+    expect(yield* store.since(0)).toEqual([])
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      AntigravityAdapter.layerWith(factory).pipe(
+        Layer.provideMerge(EventStore.layer(":memory:")),
+        Layer.provideMerge(tempAttachmentsLayer),
+        Layer.provideMerge(BunServices.layer),
+      ),
+    ),
+    Effect.runPromise,
+  )
+})
+
+test("antigravity answers a prompt at the effort asked for, as far as the model has it", async () => {
+  const buildConfig = (model: string, levels: ReadonlyArray<string>) => [
+    { id: "model", currentValue: model, options: [{ value: "neon", name: "Neon" }, { value: "flash", name: "Flash" }] },
+    { id: "thought_level", currentValue: "medium", options: levels.map((value) => ({ value, name: value })) },
+  ]
+  const changes: Array<unknown> = []
+  const { factory } = makeFakeAcpTransportFactory({
+    configOptions: buildConfig("neon", ["low", "medium", "high", "xhigh"]),
+    onSetConfigOption: (_, params) => {
+      if (Predicate.isObject(params)) changes.push([params.configId, params.value])
+      return { configOptions: buildConfig("flash", ["medium", "high"]) }
+    },
+  })
+
+  await Effect.gen(function*() {
+    const antigravity = yield* AntigravityAdapter
+    yield* antigravity.generateText({ cwd: "/tmp", model: "flash", effort: "xhigh", prompt: "name" })
+    yield* antigravity.generateText({ cwd: "/tmp", effort: "low", prompt: "name" })
+    yield* antigravity.generateText({ cwd: "/tmp", effort: "medium", prompt: "name" })
+    expect(changes).toEqual([["model", "flash"], ["thought_level", "high"], ["thought_level", "low"]])
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      AntigravityAdapter.layerWith(factory).pipe(
+        Layer.provideMerge(EventStore.layer(":memory:")),
+        Layer.provideMerge(tempAttachmentsLayer),
+        Layer.provideMerge(BunServices.layer),
+      ),
+    ),
+    Effect.runPromise,
+  )
+})
