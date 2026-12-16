@@ -1,5 +1,5 @@
 import type { PromptCaret } from "./promptTrigger"
-import { splitPath } from "./promptTrigger"
+import { splitPath } from "../../files/lib/fileTree"
 
 /** A file, folder or skill the message names: `text` is what the agent reads, such as `@src/a.ts` or `/review`. */
 export interface PromptMention {

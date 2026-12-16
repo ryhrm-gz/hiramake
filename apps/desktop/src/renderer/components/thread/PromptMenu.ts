@@ -5,7 +5,8 @@ import type { FileEntry, ProviderSkill } from "@ade/protocol"
 import { defineIcon } from "../icon/Icon"
 import { RevealSelected } from "../kit/lib/RevealSelected"
 import { PromptInputMessage } from "./lib/PromptInputModel"
-import { pathLevels, type PromptSuggestion, splitPath, suggestionText } from "./lib/promptTrigger"
+import { splitPath } from "../files/lib/fileTree"
+import { pathLevels, type PromptSuggestion, suggestionText } from "./lib/promptTrigger"
 import cubeSvg from "iconoir/icons/regular/cube.svg" with { type: "text" }
 import flashSvg from "iconoir/icons/regular/flash.svg" with { type: "text" }
 import folderSvg from "iconoir/icons/regular/folder.svg" with { type: "text" }

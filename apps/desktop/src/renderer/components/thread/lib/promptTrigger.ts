@@ -94,9 +94,3 @@ export const pathLevels = (path: string): ReadonlyArray<string> => {
   const joined = Math.max(1, parts.length - MAX_TREE_ROWS + 1)
   return [parts.slice(0, joined).join("/"), ...parts.slice(joined)]
 }
-
-/** A path's last part, and the folder it is in. */
-export const splitPath = (path: string): { readonly name: string; readonly directory: string } => {
-  const slash = path.lastIndexOf("/")
-  return { name: path.slice(slash + 1), directory: slash < 0 ? "" : path.slice(0, slash) }
-}
