@@ -277,6 +277,15 @@ export const WorktreeCreated = Schema.TaggedStruct("WorktreeCreated", {
   path: Schema.String,
   branch: Schema.String,
 })
+/** A worktree's branch got another name. Its folder keeps the name it was created with. */
+export const WorktreeBranchRenamed = Schema.TaggedStruct("WorktreeBranchRenamed", {
+  projectCwd: Schema.String,
+  path: Schema.String,
+  branch: Schema.String,
+})
+/** Whether a worktree's branch is still the one it was created with, which has its folder's name. */
+export const hasInitialBranch = ({ path, branch }: { readonly path: string; readonly branch: string }): boolean =>
+  path.split(/[\\/]/).at(-1) === branch
 /**
  * A worktree's folder was removed. Its threads are removed too (ThreadDeleted)
  * unless the `deleteThreadsWithWorktree` setting is off; kept threads are read-only.
@@ -324,6 +333,14 @@ export const AgentsSettingsPatch = Schema.Struct({
 })
 export type AgentsSettingsPatch = typeof AgentsSettingsPatch.Type
 
+/** The model that names branches. `model` and `effort` are null for the provider's defaults, as for a new thread. */
+export const BranchNamingModel = Schema.Struct({
+  provider: ProviderKind,
+  model: Schema.NullOr(Schema.String),
+  effort: Schema.NullOr(EffortLevel),
+})
+export type BranchNamingModel = typeof BranchNamingModel.Type
+
 /**
  * A change to app settings: only the fields present change.
  * `worktreeRoot: null` means the server default.
@@ -332,6 +349,7 @@ export const SettingsUpdated = Schema.TaggedStruct("SettingsUpdated", {
   worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
   deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
   deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
+  branchNaming: Schema.optional(Schema.NullOr(BranchNamingModel)),
   agents: Schema.optional(AgentsSettingsPatch),
 })
 
@@ -340,6 +358,8 @@ export const Settings = Schema.Struct({
   deleteThreadsWithWorktree: Schema.Boolean,
   /** Force-deletes the worktree's local branch, unmerged commits included. */
   deleteBranchWithWorktree: Schema.Boolean,
+  /** Names a worktree's branch after the first prompt sent in it; null leaves it to that prompt's own model. */
+  branchNaming: Schema.NullOr(BranchNamingModel),
   agents: AgentSettingsMap,
 })
 export type Settings = typeof Settings.Type
@@ -348,6 +368,7 @@ export const defaultSettings: Settings = {
   worktreeRoot: null,
   deleteThreadsWithWorktree: true,
   deleteBranchWithWorktree: true,
+  branchNaming: null,
   agents: {
     claude: defaultAgentSettings,
     antigravity: defaultAgentSettings,
@@ -365,6 +386,7 @@ export interface SettingsPatch {
   readonly worktreeRoot?: string | null | undefined
   readonly deleteThreadsWithWorktree?: boolean | undefined
   readonly deleteBranchWithWorktree?: boolean | undefined
+  readonly branchNaming?: BranchNamingModel | null | undefined
   readonly agents?: {
     readonly claude?: AgentSettingsPatchInput | undefined
     readonly antigravity?: AgentSettingsPatchInput | undefined
@@ -388,6 +410,7 @@ export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): 
   worktreeRoot: update.worktreeRoot !== undefined ? update.worktreeRoot : settings.worktreeRoot,
   deleteThreadsWithWorktree: update.deleteThreadsWithWorktree ?? settings.deleteThreadsWithWorktree,
   deleteBranchWithWorktree: update.deleteBranchWithWorktree ?? settings.deleteBranchWithWorktree,
+  branchNaming: update.branchNaming !== undefined ? update.branchNaming : settings.branchNaming,
   agents: {
     claude: applyAgentSettingsUpdate(settings.agents.claude, update.agents?.claude),
     antigravity: applyAgentSettingsUpdate(settings.agents.antigravity, update.agents?.antigravity),
@@ -495,6 +518,7 @@ export const AppEvent = Schema.Union([
   ProjectAdded,
   ProjectRemoved,
   WorktreeCreated,
+  WorktreeBranchRenamed,
   WorktreeRemoved,
   ThreadDeleted,
   SettingsUpdated,
@@ -601,6 +625,16 @@ export class WorktreeRemovalFailed extends Schema.TaggedError<WorktreeRemovalFai
   "WorktreeRemovalFailed",
   { path: Schema.String, message: Schema.String },
   { httpApiStatus: 500 },
+) {}
+
+/** Why a worktree is not an unused one: it has threads, or uncommitted changes or commits of its own. */
+export const WorktreeUse = Schema.Literals(["threads", "changes"])
+export type WorktreeUse = typeof WorktreeUse.Type
+
+export class WorktreeInUse extends Schema.TaggedError<WorktreeInUse>()(
+  "WorktreeInUse",
+  { path: Schema.String, use: WorktreeUse },
+  { httpApiStatus: 409 },
 ) {}
 
 /** The thread's worktree was removed; its history stays readable but it takes no more turns. */
@@ -777,6 +811,16 @@ export class AttachmentsApi extends HttpApiGroup.make("attachments", { topLevel:
   }),
 ) {}
 
+export const WorktreeRemoval = Schema.Struct({
+  deletedThreadIds: Schema.Array(Schema.String),
+  /** Whether the local branch was deleted. */
+  branchDeleted: Schema.Boolean,
+  /** Why deleting the branch failed; the worktree itself is removed either way. */
+  branchError: Schema.optional(Schema.String),
+  seq: Schema.Int,
+})
+export type WorktreeRemoval = typeof WorktreeRemoval.Type
+
 export class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true }).add(
   HttpApiEndpoint.post("addProject", "/projects", {
     payload: Schema.Struct({ cwd: Schema.NonEmptyString }),
@@ -795,15 +839,14 @@ export class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true 
   }),
   HttpApiEndpoint.delete("removeWorktree", "/projects/worktrees", {
     query: { path: Schema.NonEmptyString },
-    success: Schema.Struct({
-      deletedThreadIds: Schema.Array(Schema.String),
-      /** Whether the local branch was deleted. */
-      branchDeleted: Schema.Boolean,
-      /** Why deleting the branch failed; the worktree itself is removed either way. */
-      branchError: Schema.optional(Schema.String),
-      seq: Schema.Int,
-    }),
+    success: WorktreeRemoval,
     error: [WorktreeNotFound, WorktreeRemovalFailed],
+  }),
+  /** Removes a worktree nothing was done in, and refuses any other. */
+  HttpApiEndpoint.post("discardWorktree", "/projects/worktrees/discard", {
+    payload: Schema.Struct({ path: Schema.NonEmptyString }),
+    success: WorktreeRemoval,
+    error: [WorktreeNotFound, WorktreeInUse, WorktreeRemovalFailed],
   }),
 ) {}
 
@@ -813,6 +856,7 @@ export class SettingsApi extends HttpApiGroup.make("settings", { topLevel: true 
       worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
       deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
       deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
+      branchNaming: Schema.optional(Schema.NullOr(BranchNamingModel)),
       agents: Schema.optional(AgentsSettingsPatch),
     }),
     success: Schema.Struct({ settings: Settings, seq: Schema.Int }),
