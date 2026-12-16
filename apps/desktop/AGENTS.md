@@ -10,6 +10,16 @@
 - `components/`: UI components grouped by feature (`app/`, `thread/`, `files/`, `git/`, `code/`, `terminal/`, `settings/`, `icon/`, `kit/`), with co-located `.cases.ts`. A feature's non-component files sit in its `lib/`. `kit/` holds the app's styled wrappers around `effect/ui/kit`, and `kit/lib/styles.ts` the class strings features share.
 - `fixtures/`: fake Command/Query Layers and state builders for workbench cases and tests.
 
+# Sidebar
+
+`app/SidebarDock.ts` places the sidebar (`app/Sidebar.ts`) at the window's left edge, with the button that opens and closes it.
+
+- `AppModel` holds its state: `sidebarOpen`, and `sidebarPeeking` while the pointer holds the closed sidebar out over the main pane. It comes out at the left edge (`SidebarEdge`) and goes away when the pointer is elsewhere in the window (`SidebarBackdrop`) or the window loses focus, but stays when the pointer slips out of the window.
+- It is always mounted, and `invisible` while it is away. It slides like the side panel (`ease-panel`, 220ms): the dock's width and the frame's `translate` move together.
+- Closed, the main pane's title bar starts right of the toggle (`sidebarOpen` in `WorktreeView`'s props).
+- `model.error` is drawn only in the sidebar, so an error floats the closed sidebar until it is dismissed.
+- A strip that drags the window takes the pointer from the page, so `data-window-drag="off"` on the app's root turns every `titlebar` to `no-drag` while the sidebar is held out.
+
 # Side panel
 
 The worktree's files (`files/FilesPanel.ts`) and changes (`git/GitDiffPanel.ts`) open in a panel right of the chat (`app/SidePanel.ts`), not in the chat's tabs.
