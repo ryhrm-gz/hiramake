@@ -2,7 +2,13 @@
   "name": "ade",
   "private": true,
   "type": "module",
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": {
+    "packages": ["apps/*", "packages/*"],
+    "catalog": {
+      "@effect/platform-bun": "4.2.1",
+      "effect": "4.2.1"
+    }
+  },
   "scripts": {
     "dev": "bun run --filter '@ade/server' --filter '@ade/desktop' dev",
     "workbench": "bun run --filter '@ade/desktop' workbench",
@@ -12,7 +18,7 @@
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
-    "effect": "4.2.1",
+    "effect": "catalog:",
     "typescript": "7.0.2"
   }
 }
