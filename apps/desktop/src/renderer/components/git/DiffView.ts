@@ -1,63 +1,44 @@
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import type { Html as HtmlNS } from "effect/ui/html"
 import { Html } from "effect/ui/html"
-import { Button } from "effect/ui/kit"
 import type { GitFileDiff } from "@ade/protocol"
-import { type DiffHunk, type DiffLine, type DiffLineKind, type ParsedDiff, parseUnifiedDiff } from "../../parsers/DiffParser"
+import { languageOf } from "../../parsers/CodeHighlighter"
+import { type DiffLineKind, type ParsedDiff, parseUnifiedDiff } from "../../parsers/DiffParser"
 import { type CommandError, failureMessage } from "../../services/Commands"
+import { type CodeRow, CodeRows } from "../code/CodeRows"
+import { paneErrorClass, paneHeaderClass, paneNoticeClass } from "../files/lib/styles"
+import { CopyPathButton } from "../files/PaneActions"
+import { PathLabel } from "../files/PathLabel"
+import { CenterState, LoadingState } from "../kit/CenterState"
+import { ChangeLabel, LineStats } from "./ChangeMark"
 import { type DiffFileEntry, entryDisplayPath } from "./lib/diffEntries"
+import { type DiffRow, diffRows } from "./lib/diffRows"
 import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel"
-import { badgeClass, buttonClass } from "../kit/lib/styles"
 
-type H = HtmlNS.H<GitDiffPanelMessage>
+type H = Html.H<GitDiffPanelMessage>
 
-const rowToneClass = (kind: DiffLineKind) => {
-  switch (kind) {
-    case "add":
-      return "bg-gr-bg text-gr-tx"
-    case "delete":
-      return "bg-re-bg text-re-tx"
-    case "meta":
-      return "text-tx-2 italic"
-    case "context":
-      return false
-  }
+/** A deleted line's bar is dashed, so it differs from an added one's by more than its color. */
+const LINE_LOOKS: Record<DiffLineKind, Pick<CodeRow, "rowClass" | "numberClass" | "barClass">> = {
+  add: { rowClass: "bg-gr-bg", numberClass: "text-gr", barClass: "bg-gr" },
+  delete: {
+    rowClass: "bg-re-bg",
+    numberClass: "text-re",
+    barClass: "bg-[repeating-linear-gradient(to_bottom,var(--color-re)_0_2px,transparent_2px_4px)]",
+  },
+  context: { rowClass: "bg-bg", numberClass: "text-tx-3", barClass: "" },
+  meta: { rowClass: "bg-bg text-tx-2 italic", numberClass: "text-tx-3", barClass: "" },
 }
 
-const gutterToneClass = (kind: DiffLineKind) => {
-  switch (kind) {
-    case "add":
-      return "bg-gr-bg-2"
-    case "delete":
-      return "bg-re-bg-2"
-    default:
-      return false
-  }
-}
-
-const lineSign = (kind: DiffLineKind): string => {
-  switch (kind) {
-    case "add":
-      return "+"
-    case "delete":
-      return "-"
-    case "meta":
-      return "\\"
-    case "context":
-      return " "
-  }
-}
-
-/** `div` with a heading and text, centered in the pane. */
-export const CenterState = <M>(
-  h: HtmlNS.H<M>,
-  options: { readonly heading?: string; readonly text: string; readonly alert?: boolean },
-) =>
-  h.div.attr("role", options.alert === true ? "alert" : undefined).class("flex-1 min-h-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-tx-2").children(
-    options.heading !== undefined && h.h3.class("text-md font-semibold text-tx").children(options.heading),
-    h.p.class("text-sm max-w-115").children(options.text),
-  )
+const codeRowOf = (row: DiffRow): CodeRow =>
+  row._tag === "Line"
+    ? { ...LINE_LOOKS[row.kind], number: row.number, code: row.code }
+    : {
+      rowClass: "bg-bg-2 text-tx-2",
+      numberClass: "",
+      barClass: "",
+      number: null,
+      code: [{ text: row.text, scope: null }],
+    }
 
 /**
  * ```
@@ -74,39 +55,31 @@ export const DiffPane = (h: H, options: {
 }) => {
   const { active } = options
   if (active === undefined) return CenterState(h, { text: "ファイルを選択すると Diff を表示します。" })
-  return h.div.class("flex-1 min-w-0 min-h-0 flex flex-col bg-bg overflow-hidden").children(
+  return h.div.class("flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden").children(
     DiffPaneHeader(h, active),
-    options.copyError !== null &&
-      h.div.attr("role", "alert").class("shrink-0 py-1.75 px-3.5 bg-re-bg border-b border-re-ui text-re-tx text-xs").children(options.copyError),
+    options.copyError !== null && h.div.attr("role", "alert").class(paneErrorClass).children(options.copyError),
     DiffBody(h, options.diff),
   )
 }
 
-/** The file's path, scope and line stats, and Copy path. */
-const DiffPaneHeader = (h: H, entry: DiffFileEntry) => {
-  const displayPath = entryDisplayPath(entry)
-  return h.div.class("shrink-0 flex items-center justify-between gap-3 h-10 px-3.5 border-b border-ui").children(
+/** The file's path and line stats, what happened to it, and Copy path. */
+const DiffPaneHeader = (h: H, entry: DiffFileEntry) =>
+  h.div.class(paneHeaderClass).children(
     h.div.class("min-w-0 flex items-center gap-2").children(
-      h.span.attr("title", displayPath).class("font-mono text-xs truncate").children(displayPath),
-      h.span.class(badgeClass()).children(entry.scope),
+      PathLabel(h, entry.file, entryDisplayPath(entry)),
+      !entry.binary && LineStats(h, entry),
     ),
-    h.div.class("shrink-0 flex items-center gap-2").children(
-      !entry.binary && entry.additions !== null && entry.additions > 0 &&
-        h.span.class("text-gr-tx", "shrink-0 flex items-center gap-1 font-mono text-2xs").children(`+${entry.additions}`),
-      !entry.binary && entry.deletions !== null && entry.deletions > 0 &&
-        h.span.class("text-re-tx", "shrink-0 flex items-center gap-1 font-mono text-2xs").children(`-${entry.deletions}`),
-      Button(h, { onPress: GitDiffPanelMessage.ClickedCopyFilePath({ file: entry.file }) })
-        .attr("aria-label", "ファイルパスをコピー")
-        .class(buttonClass("secondary", "xs"))
-        .children("パスをコピー"),
+    h.div.class("shrink-0 flex items-center gap-1.5").children(
+      entry.kind !== "modified" && ChangeLabel(h, entry.kind),
+      CopyPathButton(h, GitDiffPanelMessage.ClickedCopyFilePath({ file: entry.file })),
     ),
   )
-}
 
-/** Memoized diff parser and table view so copy errors or filter changes do not re-parse or re-diff. */
+/** The parsed and highlighted diff, kept apart so copy errors or filter changes do not work it out again. */
 export const DiffBodyView = Html.component({
   name: "DiffBodyView",
   props: Schema.Struct({
+    file: Schema.String,
     patch: Schema.String,
     binary: Schema.Boolean,
   }),
@@ -123,67 +96,36 @@ export const DiffBodyView = Html.component({
         text: "バイナリファイルのテキスト Diff は表示できません。",
       })
     }
-    return parsed.hunks.length === 0
-      ? NoLineChanges(h, parsed)
-      : h.div.class("flex-1 min-h-0 overflow-auto").children(DiffTable(h, parsed))
+    if (parsed.hunks.length === 0) return NoLineChanges(h, parsed)
+    return CodeRows(h, {
+      key: "lines",
+      testId: "diff-lines",
+      rows: diffRows(parsed, languageOf(h.props.file)).map(codeRowOf),
+    })
   },
 })
 
 /** The loaded diff: a truncation warning, then the parsed diff body. */
 const DiffBody = (h: H, diff: AsyncResult.AsyncResult<GitFileDiff, CommandError>) =>
   AsyncResult.match(diff, {
-    onInitial: () => CenterState(h, { text: "Diff を読み込み中…" }),
+    onInitial: () => LoadingState(h, "Diff を読み込み中…"),
     onFailure: ({ cause }) => CenterState(h, { heading: "Diff を読み込めませんでした", text: failureMessage(cause), alert: true }),
     onSuccess: ({ value }) => [
       value.truncated &&
-        h.div.class("shrink-0 py-1.75 px-3.5 bg-ye-bg border-b border-ye-ui text-ye-tx text-xs").children(
+        h.div.class(paneNoticeClass).children(
           "Diff は 256 KB で省略されました。変更全体を確認するにはエディタで開いてください。",
         ),
       DiffBodyView(h, {
         key: `${value.scope}:${value.file}`,
-        props: { patch: value.patch, binary: value.binary },
+        props: { file: value.file, patch: value.patch, binary: value.binary },
       }),
     ],
   })
 
 /** A diff with headers (such as a mode change) but no hunks. */
-const NoLineChanges = <M>(h: HtmlNS.H<M>, parsed: ParsedDiff) =>
-  h.div.class("flex-1 min-h-0 overflow-auto").children(
+const NoLineChanges = <M>(h: Html.H<M>, parsed: ParsedDiff) =>
+  h.div.class("flex-1 min-h-0 flex flex-col overflow-auto").children(
     parsed.headers.length > 0 &&
-      h.pre.class("py-3 px-3.5 font-mono text-xs text-tx-2 whitespace-pre-wrap").children(parsed.headers.join("\n")),
+      h.pre.class("py-3 px-3 font-mono text-xs text-tx-2 whitespace-pre-wrap").children(parsed.headers.join("\n")),
     CenterState(h, { text: parsed.headers.length > 0 ? "テキスト行の変更はありません。" : "表示できる Diff がありません。" }),
   )
-
-/**
- * ```
- * div table
- * └─ div (one per hunk)
- *    ├─ div hunk-header
- *    └─ DiffRow (one per line)
- * ```
- */
-const DiffTable = <M>(h: HtmlNS.H<M>, parsed: ParsedDiff) =>
-  h.div.attr("data-testid", "diff-lines").class("min-w-full w-max font-mono text-xs leading-normal").children(
-    parsed.hunks.map((hunk, hunkIndex) =>
-      h.div.key(`hunk-${hunkIndex}`).children(
-        h.div.class("py-1 px-3 bg-bl-bg text-bl-tx border-y border-ui whitespace-pre").children(hunk.header),
-        hunk.lines.map((line, lineIndex) => DiffRow(h, hunk, line, `line-${hunkIndex}-${lineIndex}`)),
-      )
-    ),
-  )
-
-/** Old and new line numbers, the +/- sign, and the code. */
-const DiffRow = <M>(h: HtmlNS.H<M>, hunk: DiffHunk, line: DiffLine, key: string) =>
-  h.div
-    .key(key)
-    .class("flex items-stretch", rowToneClass(line.kind))
-    .children(
-      h.span
-        .class("shrink-0 w-12 px-2 text-right text-tx-3 select-none border-r border-ui", gutterToneClass(line.kind))
-        .children(line.oldLine !== null ? String(line.oldLine) : ""),
-      h.span
-        .class("shrink-0 w-12 px-2 text-right text-tx-3 select-none border-r border-ui", gutterToneClass(line.kind))
-        .children(line.newLine !== null ? String(line.newLine) : ""),
-      h.span.class("shrink-0 w-5 text-center select-none").children(hunk.combined ? "" : lineSign(line.kind)),
-      h.pre.class("pr-4 whitespace-pre").children(line.text),
-    )

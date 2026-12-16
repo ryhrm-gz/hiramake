@@ -9,8 +9,10 @@ import { RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../../se
 import { buildDiffEntries, type GroupedDiffEntries, resolveSelectedEntry } from "./lib/diffEntries"
 import { DiffFileList } from "./DiffFileList"
 import { DiffHeader } from "./DiffHeader"
-import { CenterState, DiffPane } from "./DiffView"
+import { DiffPane } from "./DiffView"
 import { GitDiffPanelMessage, GitDiffPanelModel } from "./lib/GitDiffPanelModel"
+import { paneNoticeClass } from "../files/lib/styles"
+import { CenterState, LoadingState } from "../kit/CenterState"
 import { buttonClass } from "../kit/lib/styles"
 
 type H = Html.H<GitDiffPanelMessage>
@@ -19,8 +21,8 @@ const GitDiffPanelDef = Html.component({
   name: "GitDiffPanel",
   props: Schema.Struct({
     path: Schema.String,
-    title: Schema.String,
     connected: Schema.Boolean,
+    /** Whether the panel is on screen: it reads no diff while it is not. */
     active: Schema.Boolean,
   }),
   model: GitDiffPanelModel,
@@ -69,16 +71,18 @@ const GitDiffPanelDef = Html.component({
  * ```
  * section panel
  * ├─ DiffHeader
- * └─ CenterState (loading, failed, clean) | changedFiles
+ * └─ LoadingState | CenterState (failed, clean) | changedFiles
  * ```
  */
 export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
   init: () => ({
     selected: null,
+    treeOpen: true,
     copyError: null,
   }),
   update: {
     SelectedFile: ($, { file, scope }) => $.evolve({ selected: { file, scope }, copyError: null }),
+    ToggledTree: ($) => $.evolve({ treeOpen: (open) => !open }),
     ClickedRefresh: ($) =>
       $.props.connected
         ? $.evolve({ copyError: null }).run(RefreshWorktreeGit.make({ path: $.props.path }))
@@ -98,16 +102,18 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
   },
   view: (h, model) => {
     const statusResult = h.queries.status
-    return h.section.class("flex-1 min-h-0 flex flex-col overflow-hidden").children(
+    return h.section.attr("aria-label", "変更").class("flex-1 min-h-0 flex flex-col overflow-hidden").children(
       DiffHeader(h, {
-        title: h.props.title,
         status: AsyncResult.isSuccess(statusResult) ? statusResult.value : null,
         connected: h.props.connected,
         refreshing: h.isRunning(RefreshWorktreeGit) || (AsyncResult.isSuccess(statusResult) && statusResult.waiting),
+        treeOpen: model.treeOpen,
       }),
       AsyncResult.match(statusResult, {
         onInitial: () =>
-          CenterState(h, { text: h.props.connected ? "Git ステータスを読み込み中…" : "サーバー接続を待機中…" }),
+          h.props.connected
+            ? LoadingState(h, "Git ステータスを読み込み中…")
+            : CenterState(h, { text: "サーバー接続を待機中…" }),
         onFailure: ({ cause }) =>
           CenterState(h, { heading: "Git ステータスを読み込めませんでした", text: failureMessage(cause), alert: true }).children(
             Button(h, { props: { disabled: !h.props.connected }, onPress: GitDiffPanelMessage.ClickedRefresh() })
@@ -138,8 +144,8 @@ const CleanTree = (h: H, status: GitStatus) =>
  * ```
  * div banner-warning (too many files to list)
  * div split
- * ├─ h.children.fileList()
- * └─ DiffPane
+ * ├─ DiffPane
+ * └─ h.children.fileList()
  * ```
  */
 const changedFiles = GitDiffPanelDef.fragment((h, options: {
@@ -152,12 +158,12 @@ const changedFiles = GitDiffPanelDef.fragment((h, options: {
   const active = resolveSelectedEntry(model.selected, grouped.all)
   return [
     status.filesTruncated &&
-      h.div.key("files-truncated").class("shrink-0 py-1.75 px-3.5 bg-ye-bg border-b border-ye-ui text-ye-tx text-xs").children(
+      h.div.key("files-truncated").class(paneNoticeClass).children(
         `変更ファイル ${status.totalFiles} 件のうち先頭 ${status.files.length} 件を表示しています。.gitignore を確認するか、Worktree をエディタで開いてください。`,
       ),
     h.div.key("split").class("flex-1 min-h-0 flex overflow-hidden").children(
-      h.children.fileList(),
       DiffPane(h, { active, copyError: model.copyError, diff: options.diff }),
+      model.treeOpen && h.children.fileList(),
     ),
   ]
 })

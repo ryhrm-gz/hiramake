@@ -17,7 +17,7 @@ import { DiffFileList, DiffFileListMessage } from "./DiffFileList"
 import { GitDiffPanelNoDeps } from "./GitDiffPanel"
 import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel"
 
-const props = { path: FIXTURE_CWD, title: "ade · main", connected: true, active: true }
+const props = { path: FIXTURE_CWD, connected: true, active: true }
 
 const mixedFiles = [
   modifiedFile("apps/desktop/src/renderer/App.ts", 5, 2),

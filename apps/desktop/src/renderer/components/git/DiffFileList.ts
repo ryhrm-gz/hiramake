@@ -1,15 +1,18 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
-import type { Html as HtmlNS } from "effect/ui/html"
 import { Html } from "effect/ui/html"
-import { Button, Input } from "effect/ui/kit"
-import { GitDiffScope, type GitFileChangeKind, GitFileStatus } from "@ade/protocol"
-import { withTip } from "../kit/Tip"
+import { GitDiffScope, GitFileStatus } from "@ade/protocol"
+import { buildTree, togglePath, type TreeRow, treeRows } from "../files/lib/fileTree"
+import { treePaneClass } from "../files/lib/styles"
+import { FileRow, FolderRow, TreeList } from "../files/TreeRows"
+import { searchField } from "../kit/SearchField"
+import { ChangeMark, LineStats } from "./ChangeMark"
 import { buildDiffEntriesFromFiles, type DiffFileEntry, entryDisplayPath, filterEntries } from "./lib/diffEntries"
-import { inputClass } from "../kit/lib/styles"
 
 export const DiffFileListMessage = UiSchema.TaggedEnum({
   UpdatedFilter: { filter: Schema.String },
+  /** `folder` is the group's name and the folder's path: each group has its own folders. */
+  ToggledFolder: { folder: Schema.String },
   ClickedFile: { file: Schema.String, scope: GitDiffScope },
 })
 export type DiffFileListMessage = typeof DiffFileListMessage.Type
@@ -19,64 +22,37 @@ export const DiffFileListEvents = UiSchema.TaggedEnum({
 })
 export type DiffFileListEvents = typeof DiffFileListEvents.Type
 
-type H = HtmlNS.H<DiffFileListMessage>
+type H = Html.H<DiffFileListMessage>
 
-const changeKindCode = (kind: GitFileChangeKind): string => {
-  switch (kind) {
-    case "modified":
-      return "M"
-    case "added":
-      return "A"
-    case "deleted":
-      return "D"
-    case "renamed":
-      return "R"
-    case "copied":
-      return "C"
-    case "typechange":
-      return "T"
-    case "untracked":
-      return "?"
-    case "conflicted":
-      return "U"
-  }
+type Row = { readonly _tag: "Heading"; readonly text: string } | {
+  readonly _tag: "Tree"
+  readonly group: "staged" | "unstaged"
+  readonly row: TreeRow<DiffFileEntry>
 }
 
-const kindClass = (kind: GitFileChangeKind) => {
-  switch (kind) {
-    case "modified":
-    case "typechange":
-      return "bg-ye-bg-2 text-ye-tx"
-    case "added":
-      return "bg-gr-bg-2 text-gr-tx"
-    case "deleted":
-      return "bg-re-bg-2 text-re-tx"
-    case "renamed":
-    case "copied":
-      return "bg-bl-bg-2 text-bl-tx"
-    case "untracked":
-      return "bg-ui text-tx-2"
-    case "conflicted":
-      return "bg-re-bg-2 text-re-tx"
-  }
-}
+const folderKey = (group: string, path: string) => `${group}:${path}`
 
-const splitDisplayPath = (filePath: string): { readonly name: string; readonly dir: string | null } => {
-  const idx = filePath.lastIndexOf("/")
-  if (idx < 0) return { name: filePath, dir: null }
-  return { name: filePath.slice(idx + 1), dir: filePath.slice(0, idx) }
-}
+/** A group's heading and its tree, or nothing when it has no files. */
+const groupRows = (
+  group: "staged" | "unstaged",
+  heading: string,
+  entries: ReadonlyArray<DiffFileEntry>,
+  closed: ReadonlySet<string>,
+): ReadonlyArray<Row> =>
+  entries.length === 0 ? [] : [
+    { _tag: "Heading", text: heading },
+    ...treeRows(buildTree(entries, (entry) => entry.file), (path) => !closed.has(folderKey(group, path)))
+      .map((row): Row => ({ _tag: "Tree", group, row })),
+  ]
 
 /**
- * Isolated file list and search filter so typing in the filter does not re-render
- * the diff body, and copy errors in GitDiffPanel do not re-render the list.
+ * The changed files as a tree, staged ones apart. It is its own component so typing in the filter does
+ * not re-render the diff body, and copy errors in GitDiffPanel do not re-render the list.
  *
  * ```
  * aside file-sidebar
- * ├─ div filter-box  filter input
- * └─ div file-list-scroll
- *    ├─ DiffFileGroup "Staged"
- *    └─ DiffFileGroup "Changes"
+ * ├─ label filter
+ * └─ div rows  GroupHeading | FolderRow | ChangedFileRow
  * ```
  */
 export const DiffFileList = Html.component({
@@ -88,100 +64,83 @@ export const DiffFileList = Html.component({
   }),
   model: Schema.Struct({
     filter: Schema.String,
+    closedFolders: Schema.Array(Schema.String),
   }),
   message: DiffFileListMessage,
   events: DiffFileListEvents,
 }).make({
-  init: () => ({ filter: "" }),
+  init: () => ({ filter: "", closedFolders: [] }),
   update: {
     UpdatedFilter: ($, { filter }) => $.evolve({ filter }),
+    ToggledFolder: ($, { folder }) => $.evolve({ closedFolders: (folders) => togglePath(folders, folder) }),
     ClickedFile: ($, { file, scope }) => $.emit(DiffFileListEvents.SelectedFile({ file, scope })),
   },
   view: (h, model) => {
+    const { selectedFile, selectedScope } = h.props
     const grouped = buildDiffEntriesFromFiles(h.props.files)
     const staged = filterEntries(grouped.staged, model.filter)
     const unstaged = filterEntries(grouped.unstaged, model.filter)
-    return h.aside.attr("aria-label", "変更されたファイル").class("w-70 shrink-0 flex flex-col border-r border-ui overflow-hidden").children(
-      h.div.class("p-2 pb-1").children(
-        Input(h, {
-          props: { value: model.filter },
-          onUpdate: ({ value }) => DiffFileListMessage.UpdatedFilter({ filter: value }),
-        })
-          .attrs({
-            type: "search",
-            "aria-label": "変更ファイルを絞り込み",
-            placeholder: "ファイルを絞り込み…",
-            spellcheck: "false",
-          })
-          .class(inputClass("sm")),
+    // A filter shows every match, whatever was closed before.
+    const closed = new Set(model.filter.trim() === "" ? model.closedFolders : [])
+    const rows = [
+      ...groupRows("staged", `ステージ済み ${staged.length} 件`, staged, closed),
+      ...groupRows("unstaged", `${unstaged.length} 件のファイルを変更`, unstaged, closed),
+    ]
+    return h.aside.attr("aria-label", "変更されたファイル").class(treePaneClass).children(
+      h.div.class("shrink-0 p-2").children(
+        searchField(h, {
+          label: "変更ファイルを絞り込み",
+          placeholder: "ファイルを検索",
+          value: model.filter,
+          onUpdate: (filter) => DiffFileListMessage.UpdatedFilter({ filter }),
+        }),
       ),
-      h.div.class("flex-1 min-h-0 overflow-y-auto p-1.5 flex flex-col gap-2.5").children(
-        staged.length === 0 && unstaged.length === 0
-          ? h.p.class("m-2 text-xs text-tx-2").children("一致するファイルがありません")
-          : [
-            staged.length > 0 &&
-            DiffFileGroup(h, "staged-group", `Staged (${staged.length})`, staged, h.props.selectedFile, h.props.selectedScope),
-            unstaged.length > 0 &&
-            DiffFileGroup(h, "unstaged-group", `変更 (${unstaged.length})`, unstaged, h.props.selectedFile, h.props.selectedScope),
-          ],
-      ),
+      rows.length === 0
+        ? h.p.class("my-1 mx-3 text-xs text-tx-2").children("一致するファイルがありません")
+        : TreeList(h, {
+          label: "変更されたファイル",
+          count: rows.length,
+          row: (index) => {
+            const item = rows[index]!
+            if (item._tag === "Heading") return GroupHeading(h, item.text)
+            const { group, row } = item
+            if (row._tag === "File") {
+              return ChangedFileRow(h, row, row.path === selectedFile && row.item.scope === selectedScope)
+            }
+            const folder = folderKey(group, row.path)
+            return FolderRow(h, {
+              key: `folder:${folder}`,
+              row,
+              icon: false,
+              onPress: DiffFileListMessage.ToggledFolder({ folder }),
+            })
+          },
+        }),
     )
   },
 })
 
-const DiffFileGroup = (
-  h: H,
-  key: string,
-  heading: string,
-  entries: ReadonlyArray<DiffFileEntry>,
-  selectedFile: string | null,
-  selectedScope: GitDiffScope | null,
-) =>
-  h.div.key(key).class("flex flex-col gap-0.5").children(
-    h.div.class("my-1 mx-2 text-xs text-tx-2").children(heading),
-    entries.map((entry) => DiffFileItem(h, entry, selectedFile, selectedScope)),
-  )
+/** `div`: what the files under it are, and how many. */
+const GroupHeading = (h: H, text: string) =>
+  h.div.key(`heading:${text}`).class("flex items-center px-2 text-xs text-tx-2").children(text)
 
-/**
- * ```
- * button file-item
- * ├─ span kind-badge      M / A / D / R / ...
- * ├─ span file-label-col  name, directory
- * └─ span file-stats      +n -n, or "bin"
- * ```
- */
-const DiffFileItem = (
-  h: H,
-  entry: DiffFileEntry,
-  selectedFile: string | null,
-  selectedScope: GitDiffScope | null,
-) => {
-  const isSelected = selectedFile === entry.file && selectedScope === entry.scope
-  const parts = splitDisplayPath(entry.file)
-  const dirLabel = entry.origPath !== null ? `${entry.origPath} → ${parts.dir ?? ""}` : parts.dir
-  return withTip(h, {
+/** A changed file: its lines added and deleted (or that it is binary), and what happened to it. */
+const ChangedFileRow = (h: H, row: Extract<TreeRow<DiffFileEntry>, { readonly _tag: "File" }>, selected: boolean) => {
+  const entry = row.item
+  return FileRow(h, {
     key: entry.id,
-    label: entryDisplayPath(entry),
-    side: "right",
-    trigger: Button(h, { onPress: DiffFileListMessage.ClickedFile({ file: entry.file, scope: entry.scope }) })
-      .attr("aria-current", isSelected ? "true" : undefined)
-      .class("w-full text-left flex items-center gap-2 py-1.5 px-2 rounded-lg text-tx text-xs cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-bl", isSelected ? "bg-ui" : "hover:bg-bg-2")
-      .children(
-        h.span.class("shrink-0 inline-flex items-center justify-center rounded-sm font-mono text-2xs font-bold size-4.5", kindClass(entry.kind)).children(changeKindCode(entry.kind)),
-        h.span.class("flex-1 min-w-0 flex flex-col").children(
-          h.span.class("font-medium truncate").children(parts.name),
-          dirLabel !== null && dirLabel !== "" && h.span.class("text-3xs text-tx-2 truncate").children(dirLabel),
-        ),
-        h.span.class("shrink-0 flex items-center gap-1 font-mono text-2xs").children(
-          entry.binary
-            ? h.span("bin")
-            : [
-              entry.additions !== null && entry.additions > 0 &&
-                h.span.class("text-gr-tx").children(`+${entry.additions}`),
-              entry.deletions !== null && entry.deletions > 0 &&
-                h.span.class("text-re-tx").children(`-${entry.deletions}`),
-            ],
-        ),
+    name: row.name,
+    tip: entryDisplayPath(entry),
+    depth: row.depth,
+    underChevron: false,
+    selected,
+    trailing: [
+      // A narrow tree keeps its room for the name; the pane's header has the numbers too.
+      h.span.class("shrink-0 inline-flex @max-[220px]/tree:hidden").children(
+        entry.binary ? h.span.class("text-2xs text-tx-2").children("bin") : LineStats(h, entry),
       ),
+      ChangeMark(h, entry.kind),
+    ],
+    onPress: DiffFileListMessage.ClickedFile({ file: entry.file, scope: entry.scope }),
   })
 }

@@ -1,55 +1,72 @@
 import type { Html } from "effect/ui/html"
-import { Button } from "effect/ui/kit"
 import type { GitStatus } from "@ade/protocol"
+import gitBranchSvg from "iconoir/icons/regular/git-branch.svg" with { type: "text" }
+import { paneHeaderClass } from "../files/lib/styles"
+import { RefreshButton, TreeToggle } from "../files/PaneActions"
+import { defineIcon } from "../icon/Icon"
+import { LineStats } from "./ChangeMark"
 import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel"
-import { buttonClass } from "../kit/lib/styles"
 
-const infoPillClass = "text-2xs tabular-nums py-0.5 px-1.75 rounded-full bg-ui text-tx-2"
+const BranchIcon = defineIcon(gitBranchSvg, { size: 14 })
+
+const pillClass = "shrink-0 text-2xs tabular-nums text-tx-2"
 
 type H = Html.H<GitDiffPanelMessage>
 
 /**
  * ```
  * header
- * ├─ div header-left   title, BranchPills
- * └─ div header-right  SummaryStats, Refresh
+ * ├─ div summary  "未コミット", LineStats, Branch
+ * └─ div actions  RefreshButton, TreeToggle
  * ```
  */
 export const DiffHeader = (h: H, options: {
-  readonly title: string
   readonly status: GitStatus | null
   readonly connected: boolean
   readonly refreshing: boolean
+  readonly treeOpen: boolean
 }) =>
-  h.header.class("shrink-0 flex items-center justify-between gap-3 h-11 px-4 border-b border-ui bg-bg").children(
-    h.div.class("min-w-0 flex items-center gap-2").children(
-      h.h2.class("text-sm font-medium truncate").children(options.title),
-      options.status !== null && BranchPills(h, options.status),
+  h.header.class(paneHeaderClass).children(
+    h.div.class("min-w-0 flex items-center gap-2 text-xs").children(
+      h.h2.class("shrink-0").children("未コミット"),
+      options.status !== null && LineStats(h, totalStats(options.status)),
+      options.status !== null && Branch(h, options.status),
     ),
-    h.div.class("shrink-0 flex items-center gap-2.5").children(
-      options.status !== null && SummaryStats(h, options.status),
-      Button(h, {
-        props: { disabled: !options.connected || options.refreshing },
+    h.div.class("shrink-0 flex items-center gap-0.5").children(
+      RefreshButton(h, {
+        disabled: !options.connected || options.refreshing,
+        refreshing: options.refreshing,
         onPress: GitDiffPanelMessage.ClickedRefresh(),
-      })
-        .attr("aria-label", "Git ステータスを更新")
-        .class(buttonClass("secondary", "sm"))
-        .children(options.refreshing ? "更新中…" : "更新"),
+      }),
+      TreeToggle(h, { open: options.treeOpen, onPress: GitDiffPanelMessage.ToggledTree() }),
     ),
   )
 
-/** The branch (or detached HEAD), its distance from upstream, and its commits ahead of the base branch. */
-const BranchPills = (h: H, status: GitStatus) => {
-  const branchLabel = status.detached
+const totalStats = (status: GitStatus) => {
+  let additions = 0
+  let deletions = 0
+  for (const file of status.files) {
+    additions += (file.stagedAdditions ?? 0) + (file.unstagedAdditions ?? 0)
+    deletions += (file.stagedDeletions ?? 0) + (file.unstagedDeletions ?? 0)
+  }
+  return { additions, deletions }
+}
+
+/** `span`: the branch (or detached HEAD), its distance from upstream, and its commits ahead of the base branch. */
+const Branch = (h: H, status: GitStatus) => {
+  const label = status.detached
     ? `HEAD ${status.headOid !== null ? status.headOid.slice(0, 7) : "(detached)"}`
     : (status.branch ?? "HEAD")
-  return [
-    h.span.class("shrink-0 max-w-60 truncate font-mono text-2xs py-0.5 px-1.75 rounded-full bg-ui text-tx").children(branchLabel),
+  return h.span.class("min-w-0 flex items-center gap-2").children(
+    h.span.class("min-w-0 flex items-center gap-1 text-tx-2").children(
+      BranchIcon(h),
+      h.span.attr("title", label).class("min-w-0 truncate").children(label),
+    ),
     status.upstream !== null &&
       (status.ahead > 0 || status.behind > 0) &&
       h.span
         .attr("title", `Upstream: ${status.upstream}`)
-        .class(infoPillClass)
+        .class(pillClass)
         .children(
           [
             status.ahead > 0 ? `↑${status.ahead}` : "",
@@ -58,24 +75,9 @@ const BranchPills = (h: H, status: GitStatus) => {
         ),
     status.baseBranch !== null &&
       status.commitsAheadOfBase > 0 &&
-      h.span.class(infoPillClass).children(
-        `${status.baseBranch} より +${status.commitsAheadOfBase} コミット`,
-      ),
-  ]
-}
-
-/** `div`: file count and total lines added and deleted. */
-const SummaryStats = (h: H, status: GitStatus) => {
-  let totalAdd = 0
-  let totalDel = 0
-  for (const file of status.files) {
-    totalAdd += (file.stagedAdditions ?? 0) + (file.unstagedAdditions ?? 0)
-    totalDel += (file.stagedDeletions ?? 0) + (file.unstagedDeletions ?? 0)
-  }
-  const fileCount = status.totalFiles
-  return h.div.class("flex items-center gap-1.5 font-mono text-xs text-tx-2").children(
-    h.span(`${fileCount} ファイル`),
-    totalAdd > 0 && h.span.class("text-gr-tx").children(`+${totalAdd}`),
-    totalDel > 0 && h.span.class("text-re-tx").children(`-${totalDel}`),
+      h.span
+        .attr("title", `${status.baseBranch} より ${status.commitsAheadOfBase} コミット進んでいます`)
+        .class(pillClass)
+        .children(`${status.baseBranch} +${status.commitsAheadOfBase}`),
   )
 }
