@@ -99,7 +99,8 @@ const GitHandlers = HttpApiBuilder.group(
     const git = yield* GitService
     return handlers.handleAll({
       getGitStatus: ({ query }) => git.getStatus(query.path),
-      getGitDiff: ({ query }) => git.getDiff({ path: query.path, file: query.file, scope: query.scope }),
+      getGitDiff: ({ query }) => git.getDiff(query),
+      getGitBranchChanges: ({ query }) => git.getBranchChanges(query.path),
       searchFiles: ({ query }) =>
         git.searchFiles(query.path, query.query).pipe(Effect.map((entries) => ({ entries }))),
       listFiles: ({ query }) => git.listFiles(query.path).pipe(Effect.map((files) => ({ files }))),

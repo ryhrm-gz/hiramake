@@ -9,7 +9,7 @@ import { HttpRouter } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { Api } from "@ade/protocol"
 import { EventStore } from "../src/EventStore"
-import { Git, parseNumstatZ, parsePorcelainV2Status, truncatePatch } from "../src/Git"
+import { Git, parseNameStatusZ, parseNumstatZ, parsePorcelainV2Status, truncatePatch } from "../src/Git"
 import { GitConcurrencyLimit, GitService, MAX_FILE_BYTES } from "../src/GitService"
 import { HttpLive } from "../src/Http"
 import { ProjectService } from "../src/ProjectService"
@@ -183,6 +183,15 @@ test("parseNumstatZ parses normal, -z rename, and binary entries", () => {
   expect(stats.get("new path.ts")).toEqual({ additions: 0, deletions: 0, binary: false })
   expect(stats.get("assets/logo.png")).toEqual({ additions: null, deletions: null, binary: true })
   expect(stats.size).toBe(3)
+})
+
+test("parseNameStatusZ parses changes and renames", () => {
+  expect(parseNameStatusZ("")).toEqual([])
+  expect(parseNameStatusZ(["M", "src/a b.ts", "R087", "old.ts", "new.ts", "D", "gone.ts", ""].join("\0"))).toEqual([
+    { path: "src/a b.ts", origPath: null, kind: "modified" },
+    { path: "new.ts", origPath: "old.ts", kind: "renamed" },
+    { path: "gone.ts", origPath: null, kind: "deleted" },
+  ])
 })
 
 test("truncatePatch preserves UTF-8 boundaries and full lines", () => {
@@ -443,6 +452,95 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
         rmSync(indexLock, { force: true })
       }
     }).pipe(Effect.scoped, Effect.provide(makeTestLive(worktreeRoot, { worktreeNames })), Effect.runPromise)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("a worktree remembers its base branch, and /git/branch compares it with where it left that branch", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ade-git-branch-"))
+  const repo = makeRepo(join(dir, "repo"))
+  const lines = (last: string) => ["1", "2", "3", "4", "5", "6", last, ""].join("\n")
+  writeFileSync(join(repo, "rename-src.txt"), lines("7"))
+  runGit(repo, "commit", "-q", "-am", "lines")
+  runGit(repo, "switch", "-q", "-c", "develop")
+
+  try {
+    await Effect.gen(function*() {
+      const client = yield* HttpApiClient.make(Api)
+      yield* client.addProject({ payload: { cwd: repo } })
+      const { path, branch } = yield* client.createWorktree({ payload: { projectCwd: repo } })
+      const query = { path }
+      expect(runGit(repo, "config", "--get", `branch.${branch}.ade-base`)).toBe("develop")
+
+      // Neither what the project has checked out, nor commits made there since, changes the comparison.
+      writeFileSync(join(repo, "only-on-develop.txt"), "x\n")
+      runGit(repo, "add", ".")
+      runGit(repo, "commit", "-q", "-m", "develop moves on")
+      runGit(repo, "switch", "-q", "main")
+      // The record follows a rename of the branch.
+      runGit(path, "branch", "-m", "feat/renamed")
+
+      expect(yield* client.getGitBranchChanges({ query })).toEqual({
+        path,
+        baseBranch: "develop",
+        files: [],
+        totalFiles: 0,
+        filesTruncated: false,
+      })
+
+      writeFileSync(join(path, "tracked.txt"), "line1\ncommitted\n")
+      runGit(path, "mv", "rename-src.txt", "rename-dst.txt")
+      writeFileSync(join(path, "rename-dst.txt"), lines("seven"))
+      runGit(path, "add", ".")
+      runGit(path, "commit", "-q", "-m", "work")
+      writeFileSync(join(path, "tracked.txt"), "line1\ncommitted\nuncommitted\n")
+      rmSync(join(path, "delete-me.txt"))
+      writeFileSync(join(path, "note.md"), "a\nb\n")
+
+      const status = yield* client.getGitStatus({ query })
+      expect(status).toMatchObject({ branch: "feat/renamed", baseBranch: "develop", commitsAheadOfBase: 1 })
+
+      const changes = yield* client.getGitBranchChanges({ query })
+      const file = { origPath: null, binary: false }
+      expect([...changes.files].sort((a, b) => a.path.localeCompare(b.path))).toEqual([
+        { ...file, path: "delete-me.txt", kind: "deleted", additions: 0, deletions: 1 },
+        { ...file, path: "note.md", kind: "untracked", additions: 2, deletions: 0 },
+        { ...file, path: "rename-dst.txt", origPath: "rename-src.txt", kind: "renamed", additions: 1, deletions: 1 },
+        { ...file, path: "tracked.txt", kind: "modified", additions: 2, deletions: 1 },
+      ])
+
+      const tracked = yield* client.getGitDiff({ query: { path, file: "tracked.txt", scope: "branch" } })
+      expect(tracked.scope).toBe("branch")
+      expect(tracked.patch).toContain("+committed")
+      expect(tracked.patch).toContain("+uncommitted")
+      const renamed = yield* client.getGitDiff({
+        query: { path, file: "rename-dst.txt", origPath: "rename-src.txt", scope: "branch" },
+      })
+      expect(renamed.patch).toContain("rename from rename-src.txt")
+      expect(renamed.patch).toContain("-7\n+seven")
+      expect(renamed.patch).not.toContain("+1\n")
+      const outside = { path, file: "tracked.txt", origPath: "../secret.txt", scope: "branch" } as const
+      expect((yield* Effect.flip(client.getGitDiff({ query: outside })))._tag).toBe("InvalidGitFilePath")
+
+      // A branch made inside the worktree has no record of its own, so the worktree's counts.
+      runGit(path, "branch", "-m", "feat/renamed", branch)
+      runGit(path, "switch", "-q", "-c", "second")
+      expect((yield* client.getGitBranchChanges({ query })).baseBranch).toBe("develop")
+
+      // The base branch is gone: there is nothing to compare with.
+      runGit(repo, "branch", "-D", "develop")
+      expect((yield* client.getGitStatus({ query })).baseBranch).toBeNull()
+      expect((yield* Effect.flip(client.getGitBranchChanges({ query })))._tag).toBe("GitCommandFailed")
+
+      // Neither a project's own folder nor a worktree made from a detached HEAD has a base branch.
+      runGit(repo, "switch", "-q", "--detach")
+      const detached = yield* client.createWorktree({ payload: { projectCwd: repo } })
+      for (const cwd of [repo, detached.path]) {
+        expect((yield* client.getGitStatus({ query: { path: cwd } })).baseBranch).toBeNull()
+        expect((yield* Effect.flip(client.getGitBranchChanges({ query: { path: cwd } })))._tag).toBe("BaseBranchNotFound")
+      }
+    }).pipe(Effect.scoped, Effect.provide(makeTestLive(join(dir, "worktrees"))), Effect.runPromise)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

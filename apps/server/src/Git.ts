@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import type { GitDiffScope, GitFileChangeKind, GitFileDiff, GitFileStatus, GitStatus } from "@ade/protocol"
+import type { GitBranchFile, GitDiffScope, GitFileChangeKind, GitFileDiff, GitFileStatus, GitStatus } from "@ade/protocol"
 
 export const MAX_DIFF_BYTES = 256 * 1024
 export const MAX_STATUS_FILES = 500
@@ -214,6 +214,22 @@ export function parseNumstatZ(stdout: string): Map<string, GitNumstatEntry> {
   return stats
 }
 
+/** Parses `git -c core.quotepath=false diff --name-status -z` output. */
+export function parseNameStatusZ(
+  stdout: string,
+): ReadonlyArray<{ readonly path: string; readonly origPath: string | null; readonly kind: GitFileChangeKind }> {
+  const files: Array<{ path: string; origPath: string | null; kind: GitFileChangeKind }> = []
+  const tokens = stdout.split("\0")
+  for (let i = 0; i + 1 < tokens.length;) {
+    const kind = mapChangeChar(tokens[i++]![0] ?? "") ?? "modified"
+    // Renames/copies emit `R<score>\0<origPath>\0<newPath>\0`.
+    const origPath = kind === "renamed" || kind === "copied" ? (tokens[i++] ?? null) : null
+    const path = tokens[i++]
+    if (path !== undefined && path !== "") files.push({ path, origPath, kind })
+  }
+  return files
+}
+
 /** Decodes at most `maxBytes` of UTF-8 text without splitting multi-byte characters or lines. */
 export function decodeTruncated(
   buf: Buffer,
@@ -263,11 +279,17 @@ export class Git extends Context.Service<Git, {
   /** Branch checked out in `cwd`, or undefined when HEAD is detached or `cwd` isn't a repository. */
   currentBranch(cwd: string): Effect.Effect<string | undefined>
   branchExists(cwd: string, branch: string): Effect.Effect<boolean, GitError>
+  /** Adds a worktree on a new branch, and records `baseBranch` as the branch it came from. */
   addWorktree(input: {
     readonly repoCwd: string
     readonly path: string
     readonly branch: string
+    readonly baseBranch: string | undefined
   }): Effect.Effect<void, GitError>
+  /** The branch `branch` was created from, if `addWorktree` recorded one. It follows a rename of `branch`. */
+  baseBranch(cwd: string, branch: string): Effect.Effect<string | undefined, GitError>
+  /** The commit where `cwd`'s HEAD left the local branch `baseBranch`. */
+  mergeBase(cwd: string, baseBranch: string): Effect.Effect<string, GitError>
   /** Removes the worktree's folder, uncommitted changes included. Its branch stays. */
   removeWorktree(input: { readonly repoCwd: string; readonly path: string }): Effect.Effect<void, GitError>
   /** Renames a local branch, also where a worktree has it checked out. */
@@ -282,11 +304,15 @@ export class Git extends Context.Service<Git, {
     cwd: string,
     options?: { readonly baseBranch?: string | undefined; readonly maxFiles?: number | undefined },
   ): Effect.Effect<GitStatus, GitError>
+  /** Files of `cwd`'s working tree that differ from `commit`, then untracked ones, which have no line counts. */
+  changesSince(cwd: string, commit: string): Effect.Effect<ReadonlyArray<GitBranchFile>, GitError>
   diff(input: {
     readonly cwd: string
     readonly file: string
-    readonly scope: GitDiffScope
-  }): Effect.Effect<GitFileDiff, GitError>
+    /** A renamed file's earlier path. */
+    readonly origPath?: string | undefined
+    readonly scope: Exclude<GitDiffScope, "branch"> | { readonly since: string }
+  }): Effect.Effect<Omit<GitFileDiff, "scope">, GitError>
   /** Files in `cwd`'s working tree, tracked or not, except ignored ones. */
   listFiles(cwd: string): Effect.Effect<ReadonlyArray<string>, GitError>
 }>()("ade/server/Git") {
@@ -335,12 +361,18 @@ export class Git extends Context.Service<Git, {
         readonly repoCwd: string
         readonly path: string
         readonly branch: string
+        readonly baseBranch: string | undefined
       }) {
         const result = yield* run(input.repoCwd, ["worktree", "add", "-b", input.branch, input.path])
         if (result.exitCode !== 0) {
           const detail = result.stderr.trim() || result.stdout.trim() || `exit code ${result.exitCode}`
           return yield* new GitError({ message: detail })
         }
+        if (input.baseBranch === undefined) return
+        // The worktree is usable without it, so a config that can't be written doesn't fail its creation.
+        yield* runChecked(input.repoCwd, ["config", baseBranchKey(input.branch), input.baseBranch]).pipe(
+          Effect.catch((err) => Effect.logWarning(`Base branch of ${input.branch} not recorded: ${err.message}`)),
+        )
       })
 
       const check = (args: ReadonlyArray<string>) => (result: GitResult) =>
@@ -354,6 +386,23 @@ export class Git extends Context.Service<Git, {
           )
 
       const runChecked = (cwd: string, args: ReadonlyArray<string>) => Effect.flatMap(run(cwd, args), check(args))
+
+      // Git itself doesn't keep which branch another was created from. It moves and deletes this with the branch.
+      const baseBranchKey = (branch: string) => `branch.${branch}.ade-base`
+
+      const baseBranch = (cwd: string, branch: string) =>
+        run(cwd, ["config", "--get", baseBranchKey(branch)], { readOnly: true }).pipe(
+          Effect.map((r) => (r.exitCode === 0 && r.stdout.trim() !== "" ? r.stdout.trim() : undefined)),
+        )
+
+      const readChecked = Effect.fnUntraced(function*(cwd: string, args: ReadonlyArray<string>) {
+        const result = yield* run(cwd, args, { readOnly: true })
+        yield* check(args)(result)
+        return result.stdout
+      })
+
+      const mergeBase = (cwd: string, baseBranch: string) =>
+        Effect.map(readChecked(cwd, ["merge-base", `refs/heads/${baseBranch}`, "HEAD"]), (stdout) => stdout.trim())
 
       const removeWorktree = (input: { readonly repoCwd: string; readonly path: string }) =>
         runChecked(input.repoCwd, ["worktree", "remove", "--force", input.path])
@@ -373,23 +422,11 @@ export class Git extends Context.Service<Git, {
         return result.stdout.trim() !== ""
       })
 
-      const numstat = Effect.fnUntraced(function*(cwd: string, cached: boolean) {
-        const args = [
-          "-c",
-          "core.quotepath=false",
-          "diff",
-          ...(cached ? ["--cached"] : []),
-          "--numstat",
-          "-z",
-          "--no-ext-diff",
-        ]
-        const result = yield* run(cwd, args, { readOnly: true })
-        if (result.exitCode !== 0) {
-          const detail = result.stderr.trim() || result.stdout.trim() || `git ${args.join(" ")}: exit code ${result.exitCode}`
-          return yield* new GitError({ message: detail })
-        }
-        return parseNumstatZ(result.stdout)
-      })
+      const numstat = (cwd: string, flags: ReadonlyArray<string>) =>
+        Effect.map(
+          readChecked(cwd, ["-c", "core.quotepath=false", "diff", "--numstat", "-z", "--no-ext-diff", ...flags]),
+          parseNumstatZ,
+        )
 
       const status = Effect.fn("Git.status")(function*(
         cwd: string,
@@ -417,10 +454,10 @@ export class Git extends Context.Service<Git, {
           parsed.headOid !== null
 
         const [unstagedStats, stagedStats, baseAhead] = yield* Effect.all([
-          hasUnstagedTracked ? numstat(cwd, false) : Effect.succeed(new Map<string, GitNumstatEntry>()),
-          hasStaged ? numstat(cwd, true) : Effect.succeed(new Map<string, GitNumstatEntry>()),
+          hasUnstagedTracked ? numstat(cwd, []) : Effect.succeed(new Map<string, GitNumstatEntry>()),
+          hasStaged ? numstat(cwd, ["--cached"]) : Effect.succeed(new Map<string, GitNumstatEntry>()),
           wantBaseCount
-            ? run(cwd, ["rev-list", "--count", `${baseCandidate}..HEAD`, "--"], { readOnly: true }).pipe(
+            ? run(cwd, ["rev-list", "--count", `refs/heads/${baseCandidate}..HEAD`, "--"], { readOnly: true }).pipe(
               Effect.map((r) => {
                 if (r.exitCode !== 0) return null
                 const count = Number.parseInt(r.stdout.trim(), 10)
@@ -462,7 +499,8 @@ export class Git extends Context.Service<Git, {
       const diff = Effect.fn("Git.diff")(function*(input: {
         readonly cwd: string
         readonly file: string
-        readonly scope: GitDiffScope
+        readonly origPath?: string | undefined
+        readonly scope: Exclude<GitDiffScope, "branch"> | { readonly since: string }
       }) {
         const nullDevice = process.platform === "win32" ? "NUL" : "/dev/null"
         const args = input.scope === "untracked"
@@ -483,12 +521,15 @@ export class Git extends Context.Service<Git, {
             "core.quotepath=false",
             "diff",
             ...(input.scope === "staged" ? ["--cached"] : []),
+            "-M",
             "--no-color",
             "--no-ext-diff",
             "--no-textconv",
             "--src-prefix=a/",
             "--dst-prefix=b/",
+            ...(typeof input.scope === "object" ? [input.scope.since] : []),
             "--",
+            ...(input.origPath !== undefined ? [input.origPath] : []),
             input.file,
           ]
 
@@ -508,18 +549,53 @@ export class Git extends Context.Service<Git, {
         return {
           path: input.cwd,
           file: input.file,
-          scope: input.scope,
           patch,
           binary,
           truncated,
-        } satisfies GitFileDiff
+        }
       })
 
-      const lsFiles = Effect.fnUntraced(function*(cwd: string, flags: ReadonlyArray<string>) {
-        const args = ["ls-files", "-z", ...flags]
-        const result = yield* run(cwd, args, { readOnly: true })
-        yield* check(args)(result)
-        return result.stdout.split("\0").filter((file) => file !== "")
+      const lsFiles = (cwd: string, flags: ReadonlyArray<string>) =>
+        Effect.map(
+          readChecked(cwd, ["ls-files", "-z", ...flags]),
+          (stdout) => stdout.split("\0").filter((file) => file !== ""),
+        )
+
+      const changesSince = Effect.fn("Git.changesSince")(function*(cwd: string, commit: string) {
+        const [tracked, stats, untracked] = yield* Effect.all([
+          readChecked(cwd, [
+            "-c",
+            "core.quotepath=false",
+            "diff",
+            "--name-status",
+            "-z",
+            "--no-ext-diff",
+            "-M",
+            commit,
+            "--",
+          ]).pipe(Effect.map(parseNameStatusZ)),
+          numstat(cwd, ["-M", commit, "--"]),
+          lsFiles(cwd, ["--others", "--exclude-standard"]),
+        ], { concurrency: "unbounded" })
+        return [
+          ...tracked.map((file): GitBranchFile => {
+            const stat = stats.get(file.path)
+            return {
+              ...file,
+              additions: stat?.additions ?? null,
+              deletions: stat?.deletions ?? null,
+              binary: stat?.binary ?? false,
+            }
+          }),
+          ...untracked.map((path): GitBranchFile => ({
+            path,
+            origPath: null,
+            kind: "untracked",
+            additions: null,
+            deletions: null,
+            binary: false,
+          })),
+        ]
       })
 
       const listFiles = Effect.fn("Git.listFiles")(function*(cwd: string) {
@@ -538,12 +614,15 @@ export class Git extends Context.Service<Git, {
         currentBranch,
         branchExists,
         addWorktree,
+        baseBranch,
+        mergeBase,
         removeWorktree,
         renameBranch,
         hasOwnCommits,
         deleteBranch,
         pruneWorktrees,
         status,
+        changesSince,
         diff,
         listFiles,
       })

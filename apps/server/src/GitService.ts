@@ -1,9 +1,12 @@
 import { Cache, Context, Duration, Effect, Exit, FileSystem, Layer, Path, Semaphore, Stream } from "effect"
 import {
+  BaseBranchNotFound,
   type FileContent,
   type FileEntry,
   FileNotFound,
   FileReadFailed,
+  type GitBranchChanges,
+  type GitBranchFile,
   GitCommandFailed,
   type GitDiffScope,
   type GitFileDiff,
@@ -16,7 +19,7 @@ import {
 } from "@ade/protocol"
 import { EventStore } from "./EventStore"
 import { searchEntries, withDirectories } from "./fileSearch"
-import { decodeTruncated, Git } from "./Git"
+import { decodeTruncated, Git, MAX_STATUS_FILES } from "./Git"
 
 /** The most of a file `readFile` returns. */
 export const MAX_FILE_BYTES = 512 * 1024
@@ -37,15 +40,19 @@ export const GitConcurrencyLimit = Context.Reference<number>("ade/server/GitConc
 })
 
 export type GitStatusError = WorktreeNotFound | NotAGitRepository | GitCommandFailed
-export type GitDiffError = WorktreeNotFound | NotAGitRepository | InvalidGitFilePath | GitCommandFailed
+export type GitBranchChangesError = GitStatusError | BaseBranchNotFound
+export type GitDiffError = GitBranchChangesError | InvalidGitFilePath
 export type ReadFileError = WorktreeNotFound | NotAGitRepository | InvalidGitFilePath | FileNotFound | FileReadFailed
 
 /** Provides git status, unified diffs, and the files of registered projects and active worktrees. */
 export class GitService extends Context.Service<GitService, {
   getStatus(path: string): Effect.Effect<GitStatus, GitStatusError>
+  /** What differs in a worktree, uncommitted changes included, from where its branch left its base branch. */
+  getBranchChanges(path: string): Effect.Effect<GitBranchChanges, GitBranchChangesError>
   getDiff(input: {
     readonly path: string
     readonly file: string
+    readonly origPath?: string | undefined
     readonly scope: GitDiffScope
   }): Effect.Effect<GitFileDiff, GitDiffError>
   /** Files and folders that match `query`, best first. */
@@ -73,55 +80,121 @@ export class GitService extends Context.Service<GitService, {
           concurrency: "unbounded",
         })
 
-        let projectCwd: string | undefined
-        if (projects.some((p) => p.cwd === cwd)) {
-          projectCwd = undefined
-        } else {
+        let worktreeBranch: string | undefined
+        if (!projects.some((p) => p.cwd === cwd)) {
           const wt = worktrees.find((item) => item.path === cwd && !item.removed)
           if (wt === undefined || !projects.some((p) => p.cwd === wt.projectCwd)) {
             return yield* new WorktreeNotFound({ path: rawPath })
           }
-          projectCwd = wt.projectCwd
+          worktreeBranch = wt.branch
         }
 
         const isRepository = yield* fs.exists(path.join(cwd, ".git")).pipe(Effect.orElseSucceed(() => false))
         if (!isRepository) {
           return yield* new NotAGitRepository({ cwd })
         }
-        return { cwd, projectCwd } as const
+        return { cwd, worktreeBranch } as const
+      })
+
+      const commandFailed = (cwd: string) => (err: { readonly message: string }) =>
+        new GitCommandFailed({ path: cwd, message: err.message })
+
+      /** The branch a worktree was created from. One switched to another branch keeps the base of its own. */
+      const baseBranchOf = Effect.fnUntraced(function*(target: {
+        readonly cwd: string
+        readonly worktreeBranch: string | undefined
+      }) {
+        if (target.worktreeBranch === undefined) return undefined
+        const current = yield* git.currentBranch(target.cwd)
+        const base = current === undefined ? undefined : yield* git.baseBranch(target.cwd, current)
+        return base ?? (yield* git.baseBranch(target.cwd, target.worktreeBranch))
+      })
+
+      /** A worktree's base branch, and the commit where its branch left it. */
+      const forkPointOf = Effect.fnUntraced(function*(target: {
+        readonly cwd: string
+        readonly worktreeBranch: string | undefined
+      }) {
+        const baseBranch = yield* baseBranchOf(target).pipe(Effect.mapError(commandFailed(target.cwd)))
+        if (baseBranch === undefined) return yield* new BaseBranchNotFound({ path: target.cwd })
+        const commit = yield* git.mergeBase(target.cwd, baseBranch).pipe(Effect.mapError(commandFailed(target.cwd)))
+        return { baseBranch, commit } as const
       })
 
       /**
-       * Adds the lines of an untracked file, which git has no stats for. Left without any: a file over
+       * The lines of an untracked file, which git has no stats for. None for a file over
        * `MAX_FILE_BYTES`, one that is gone by now, and anything but a regular file, links included.
        */
-      const withUntrackedStats = Effect.fnUntraced(function*(cwd: string, realRoot: string, file: GitFileStatus) {
-        if (file.unstaged !== "untracked") return file
-        const realFile = yield* fs.realPath(path.join(cwd, file.path))
-        if (realFile !== path.join(realRoot, file.path)) return file
+      const untrackedStats = Effect.fnUntraced(function*(cwd: string, realRoot: string, file: string) {
+        const none = { binary: false, lines: null }
+        const realFile = yield* fs.realPath(path.join(cwd, file))
+        if (realFile !== path.join(realRoot, file)) return none
         const info = yield* fs.stat(realFile)
-        if (info.type !== "File" || Number(info.size) > MAX_FILE_BYTES) return file
+        if (info.type !== "File" || Number(info.size) > MAX_FILE_BYTES) return none
         const bytes = yield* fs.readFile(realFile)
-        return isBinary(bytes)
-          ? { ...file, binary: true }
-          : { ...file, unstagedAdditions: countLines(bytes), unstagedDeletions: 0 }
-      }, (effect, _cwd, _realRoot, file) => Effect.orElseSucceed(effect, () => file))
+        return isBinary(bytes) ? { binary: true, lines: null } : { binary: false, lines: countLines(bytes) }
+      }, Effect.orElseSucceed(() => ({ binary: false, lines: null })))
+
+      /** `files` with the untracked ones, which `isUntracked` picks, changed by `add` to carry their stats. */
+      const withUntrackedStats = Effect.fnUntraced(function*<F extends { readonly path: string }>(
+        cwd: string,
+        files: ReadonlyArray<F>,
+        isUntracked: (file: F) => boolean,
+        add: (file: F, stats: { readonly binary: boolean; readonly lines: number | null }) => F,
+      ) {
+        const realRoot = yield* fs.realPath(cwd).pipe(Effect.orElseSucceed(() => cwd))
+        return yield* Effect.forEach(
+          files,
+          (file) =>
+            isUntracked(file)
+              ? Effect.map(untrackedStats(cwd, realRoot, file.path), (stats) => add(file, stats))
+              : Effect.succeed(file),
+          { concurrency: 16 },
+        )
+      })
 
       const getStatus = Effect.fn("GitService.getStatus")(function*(rawPath: string) {
         const target = yield* resolveTarget(rawPath)
-        const baseBranch = target.projectCwd !== undefined
-          ? yield* git.currentBranch(target.projectCwd)
-          : undefined
-        const status = yield* git.status(target.cwd, { baseBranch }).pipe(
-          Effect.mapError((err) => new GitCommandFailed({ path: target.cwd, message: err.message })),
+        const status = yield* baseBranchOf(target).pipe(
+          Effect.flatMap((baseBranch) => git.status(target.cwd, { baseBranch })),
+          Effect.mapError(commandFailed(target.cwd)),
         )
-        const realRoot = yield* fs.realPath(target.cwd).pipe(Effect.orElseSucceed(() => target.cwd))
-        const files = yield* Effect.forEach(
+        const files = yield* withUntrackedStats(
+          target.cwd,
           status.files,
-          (file) => withUntrackedStats(target.cwd, realRoot, file),
-          { concurrency: 16 },
+          (file) => file.unstaged === "untracked",
+          (file, { binary, lines }): GitFileStatus => ({
+            ...file,
+            binary,
+            unstagedAdditions: lines,
+            unstagedDeletions: lines === null ? null : 0,
+          }),
         )
         return { ...status, files }
+      }, Semaphore.withPermits(statusSemaphore, 1))
+
+      const getBranchChanges = Effect.fn("GitService.getBranchChanges")(function*(rawPath: string) {
+        const target = yield* resolveTarget(rawPath)
+        const { baseBranch, commit } = yield* forkPointOf(target)
+        const all = yield* git.changesSince(target.cwd, commit).pipe(Effect.mapError(commandFailed(target.cwd)))
+        const files = yield* withUntrackedStats(
+          target.cwd,
+          all.slice(0, MAX_STATUS_FILES),
+          (file) => file.kind === "untracked",
+          (file, { binary, lines }): GitBranchFile => ({
+            ...file,
+            binary,
+            additions: lines,
+            deletions: lines === null ? null : 0,
+          }),
+        )
+        return {
+          path: target.cwd,
+          baseBranch,
+          files,
+          totalFiles: all.length,
+          filesTruncated: all.length > files.length,
+        } satisfies GitBranchChanges
       }, Semaphore.withPermits(statusSemaphore, 1))
 
       const isInsideRoot = (root: string, candidate: string): boolean => {
@@ -155,11 +228,13 @@ export class GitService extends Context.Service<GitService, {
       const getDiff = Effect.fn("GitService.getDiff")(function*(input: {
         readonly path: string
         readonly file: string
+        readonly origPath?: string | undefined
         readonly scope: GitDiffScope
       }) {
         const target = yield* resolveTarget(input.path)
-        const { file, scope } = input
+        const { file, origPath, scope } = input
         const resolved = yield* resolveFile(target.cwd, file)
+        if (origPath !== undefined) yield* resolveFile(target.cwd, origPath)
 
         if (scope === "untracked") {
           const exists = yield* fs.exists(resolved).pipe(Effect.orElseSucceed(() => false))
@@ -176,9 +251,13 @@ export class GitService extends Context.Service<GitService, {
           yield* realPathInside(target.cwd, file, resolved)
         }
 
-        return yield* git.diff({ cwd: target.cwd, file, scope }).pipe(
-          Effect.mapError((err) => new GitCommandFailed({ path: target.cwd, message: err.message })),
-        )
+        const diff = yield* git.diff({
+          cwd: target.cwd,
+          file,
+          origPath,
+          scope: scope === "branch" ? { since: (yield* forkPointOf(target)).commit } : scope,
+        }).pipe(Effect.mapError(commandFailed(target.cwd)))
+        return { ...diff, scope } satisfies GitFileDiff
       }, Semaphore.withPermits(diffSemaphore, 1))
 
       // One listing answers the searches sent as a name is typed.
@@ -193,7 +272,7 @@ export class GitService extends Context.Service<GitService, {
       const searchFiles = Effect.fn("GitService.searchFiles")(function*(rawPath: string, query: string) {
         const target = yield* resolveTarget(rawPath)
         const entries = yield* Cache.get(fileListings, target.cwd).pipe(
-          Effect.mapError((err) => new GitCommandFailed({ path: target.cwd, message: err.message })),
+          Effect.mapError(commandFailed(target.cwd)),
         )
         return searchEntries(entries, query)
       })
@@ -201,7 +280,7 @@ export class GitService extends Context.Service<GitService, {
       const listFiles = Effect.fn("GitService.listFiles")(function*(rawPath: string) {
         const target = yield* resolveTarget(rawPath)
         const files = yield* git.listFiles(target.cwd).pipe(
-          Effect.mapError((err) => new GitCommandFailed({ path: target.cwd, message: err.message })),
+          Effect.mapError(commandFailed(target.cwd)),
         )
         // An untracked repository inside this one is listed as a folder, `nested/`.
         return files.filter((file) => !file.endsWith("/"))
@@ -233,7 +312,7 @@ export class GitService extends Context.Service<GitService, {
         return { path: cwd, file, content: text, binary, truncated } satisfies FileContent
       })
 
-      return GitService.of({ getStatus, getDiff, searchFiles, listFiles, readFile })
+      return GitService.of({ getStatus, getBranchChanges, getDiff, searchFiles, listFiles, readFile })
     }),
   )
 }

@@ -121,13 +121,14 @@ export class WorktreeService extends Context.Service<WorktreeService, {
           const root = (yield* store.settings()).worktreeRoot ?? options.defaultRoot
           const dir = yield* projectDir(root, projectCwd).pipe(Effect.mapError(failed(projectCwd)))
 
+          const baseBranch = yield* git.currentBranch(projectCwd)
           for (let attempt = 0; attempt < maxNameAttempts; attempt++) {
             const branch = yield* names.generate
             const worktreePath = path.join(dir, branch)
             const taken = (yield* git.branchExists(projectCwd, branch).pipe(Effect.mapError(failed(projectCwd)))) ||
               (yield* fs.exists(worktreePath).pipe(Effect.mapError(failed(projectCwd))))
             if (taken) continue
-            yield* git.addWorktree({ repoCwd: projectCwd, path: worktreePath, branch }).pipe(
+            yield* git.addWorktree({ repoCwd: projectCwd, path: worktreePath, branch, baseBranch }).pipe(
               Effect.mapError(failed(projectCwd)),
             )
             const stored = yield* store.append({ _tag: "WorktreeCreated", projectCwd, path: worktreePath, branch })
