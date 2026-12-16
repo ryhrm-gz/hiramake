@@ -26,7 +26,9 @@ import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGit
 import { LiveWorkspace } from "../../state/LiveWorkspace"
 import { NewThreadPanel } from "../thread/NewThreadPanel"
 import { ProviderModels } from "../../services/ProviderQueries"
+import { SaveOpenTabs } from "../../services/OpenTabsStore"
 import { SavePreferences } from "../../services/PreferencesStore"
+import { noOpenTabs, OpenTabs, type Tab, type WorktreeTabs } from "../../state/OpenTabs"
 import { defaultPreferences, Preferences } from "../../state/Preferences"
 import { SettingsDialog } from "../settings/SettingsDialog"
 import { SettingsPanel } from "../settings/SettingsPanel"
@@ -57,10 +59,9 @@ import {
   activeTabOf,
   effectiveTabs,
   materialize,
+  moveItem,
   setTabs,
-  type Tab,
   tabKey,
-  type WorktreeTabs,
 } from "./lib/tabs"
 import { buildWorktreeViewProps, WorktreeViewNoDeps } from "./WorktreeView"
 import { buttonClass } from "../kit/lib/styles"
@@ -70,6 +71,7 @@ const AppDef = Html.component({
   props: Schema.Struct({
     /** What was saved when the app started; from then on the Model has them. */
     preferences: Schema.optional(Preferences),
+    openTabs: Schema.optional(OpenTabs),
   }),
   model: AppModel,
   message: AppMessage,
@@ -276,6 +278,7 @@ const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceSt
       slots: { content: [activePanel(h, workspace, active)] },
       onEmit: {
         SelectedTab: ({ key }) => AppMessage.SelectedTab({ key }),
+        MovedTab: ({ key, to }) => AppMessage.MovedTab({ key, to }),
         ClosedTab: ({ key }) => AppMessage.ClosedTab({ key }),
         ClickedNewTab: () => AppMessage.ClickedNewTab(),
         RequestedHistoryMenu: ({ open }) => AppMessage.RequestedHistoryMenu({ open }),
@@ -397,14 +400,16 @@ const noProjects = AppDef.fragment((h) => {
   )
 })
 
+/** Keeps the Model's tabs for the next start. Run it wherever the user opens, closes, picks or moves one. */
+const saveOpenTabs = ({ tabs, nextTabId }: AppModel) => SaveOpenTabs.make({ openTabs: { tabs, nextTabId } })
+
 export const AppNoDeps = AppDef.make({
   init: ($) => ({
     selectedWorktree: null,
     pendingSeq: null,
     preferences: $.props.preferences ?? defaultPreferences,
     showSettings: false,
-    tabs: {},
-    nextTabId: 1,
+    ...($.props.openTabs ?? noOpenTabs),
     historyOpen: false,
     creatingWorktrees: [],
     removingWorktrees: [],
@@ -493,7 +498,7 @@ export const AppNoDeps = AppDef.make({
           workspaceResult.value.worktrees.get(normalizeCwd(path))?.projectCwd === normalized
       }
       const selected = $.model.selectedWorktree
-      return $.evolve({
+      const next = $.evolve({
         collapsedProjects: (list) => list.filter((item) => item !== normalized),
         tabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([path]) => !belongsToProject(path))),
         activeTerminals: (map) => Object.fromEntries(Object.entries(map).filter(([path]) => !belongsToProject(path))),
@@ -502,6 +507,7 @@ export const AppNoDeps = AppDef.make({
         historyOpen: false,
         error: null,
       })
+      return next.run(saveOpenTabs(next.model))
     },
     FailedRemoveProject: ($, { message }) => $.evolve({ error: message }),
     ToggledProject: ($, { cwd, open }) => {
@@ -589,7 +595,7 @@ export const AppNoDeps = AppDef.make({
         ? workspaceResult.value.worktrees.get(normalizeCwd(path))?.projectCwd ?? null
         : null
       const current = currentWorktreePath($.model, $.queries.workspace)
-      return $.evolve({
+      const next = $.evolve({
         removingWorktrees: (list) => list.filter((item) => item !== path),
         // Its tabs go with it; if it was shown, its project folder is shown instead.
         tabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([tabPath]) => tabPath !== path)),
@@ -599,6 +605,7 @@ export const AppNoDeps = AppDef.make({
         historyOpen: (open) => current === path ? false : open,
         error: branchError === null ? null : `Worktree は削除されましたが、ブランチを削除できませんでした: ${branchError}`,
       })
+      return next.run(saveOpenTabs(next.model))
     },
     FailedRemoveWorktree: ($, { path, message }) =>
       $.evolve({
@@ -617,10 +624,22 @@ export const AppNoDeps = AppDef.make({
     SelectedTab: ($, { key }) => {
       const current = currentWorktreePath($.model, $.queries.workspace)
       if (current === null) return $.model
-      return $.evolve({
+      const next = $.evolve({
         tabs: (tabs) => setTabs(tabs, current, { ...effectiveTabs(tabs, current), active: key }),
         historyOpen: false,
       })
+      return next.run(saveOpenTabs(next.model))
+    },
+    MovedTab: ($, { key, to }) => {
+      const current = currentWorktreePath($.model, $.queries.workspace)
+      if (current === null) return $.model
+      const before = effectiveTabs($.model.tabs, current)
+      const from = before.items.findIndex((tab) => tabKey(tab) === key)
+      if (from < 0) return $.model
+      const next = $.evolve({
+        tabs: (tabs) => setTabs(tabs, current, { ...before, items: moveItem(before.items, from, to) }),
+      })
+      return next.run(saveOpenTabs(next.model))
     },
     ClosedTab: ($, { key }) => {
       const current = currentWorktreePath($.model, $.queries.workspace)
@@ -632,20 +651,22 @@ export const AppNoDeps = AppDef.make({
       // Closing the last tab leaves a fresh composer, not the closed one's draft.
       if (items.length === 0) {
         const id = `new-${$.model.nextTabId}`
-        return $.evolve({
+        const next = $.evolve({
           tabs: (tabs) => setTabs(tabs, current, { items: [{ _tag: "NewThread", id }], active: id }),
           nextTabId: (n) => n + 1,
         })
+        return next.run(saveOpenTabs(next.model))
       }
       const neighbor = items[Math.min(index, items.length - 1)]!
       const active = before.active === key || before.active === null ? tabKey(neighbor) : before.active
-      return $.evolve({ tabs: (tabs) => setTabs(tabs, current, { items, active }) })
+      const next = $.evolve({ tabs: (tabs) => setTabs(tabs, current, { items, active }) })
+      return next.run(saveOpenTabs(next.model))
     },
     ClickedNewTab: ($) => {
       const current = currentWorktreePath($.model, $.queries.workspace)
       if (current === null) return $.model
       const id = `new-${$.model.nextTabId}`
-      return $.evolve({
+      const next = $.evolve({
         tabs: (tabs) => {
           const before = effectiveTabs(tabs, current)
           return setTabs(tabs, current, { items: [...before.items, { _tag: "NewThread", id }], active: id })
@@ -653,6 +674,7 @@ export const AppNoDeps = AppDef.make({
         nextTabId: (n) => n + 1,
         historyOpen: false,
       })
+      return next.run(saveOpenTabs(next.model))
     },
     ToggledSidebar: ($) => $.evolve({ sidebarOpen: (open) => !open, sidebarPeeking: false }),
     EnteredSidebarEdge: ($) => $.model.sidebarOpen ? $.model : $.evolve({ sidebarPeeking: true }),
@@ -702,7 +724,7 @@ export const AppNoDeps = AppDef.make({
     OpenedHistoryThread: ($, { threadId }) => {
       const current = currentWorktreePath($.model, $.queries.workspace)
       if (current === null) return $.model.historyOpen ? $.evolve({ historyOpen: false }) : $.model
-      return $.evolve({
+      const next = $.evolve({
         tabs: (tabs) => {
           const stored = tabs[current]
           // A worktree that only shows its untouched starting composer swaps it for the thread.
@@ -717,9 +739,10 @@ export const AppNoDeps = AppDef.make({
         },
         historyOpen: false,
       })
+      return next.run(saveOpenTabs(next.model))
     },
-    StartedNewThread: ($, { tabId, threadId }) =>
-      $.evolve({
+    StartedNewThread: ($, { tabId, threadId }) => {
+      const next = $.evolve({
         tabs: (tabs) => {
           const current = currentWorktreePath($.model, $.queries.workspace)
           const all = current === null ? tabs : materialize(tabs, current)
@@ -733,7 +756,9 @@ export const AppNoDeps = AppDef.make({
             active: worktreeTabs.active === tabId ? threadId : worktreeTabs.active,
           })
         },
-      }),
+      })
+      return next.run(saveOpenTabs(next.model))
+    },
     ClickedSettings: ($) => $.evolve({ showSettings: true, historyOpen: false }),
     ClosedSettings: ($) => $.evolve({ showSettings: false }),
     ChangedPreferences: ($, { preferences }) =>
@@ -816,6 +841,7 @@ const AppDomainLive = Layer.mergeAll(
   OpenInTerminal.layer,
   CopyText.layer,
   SavePreferences.layer,
+  SaveOpenTabs.layer,
 )
 
 export const App = AppNoDeps.pipe(Component.provide(AppDomainLive))

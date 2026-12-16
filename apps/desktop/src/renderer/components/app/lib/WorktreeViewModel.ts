@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
+import { Sortable } from "effect/ui/kit"
 import { ProviderKind } from "@ade/protocol"
 import { ThreadStatus } from "../../../state/WorkspaceState"
 
@@ -36,8 +37,15 @@ export const WorktreeViewProps = Schema.Struct({
 })
 export type WorktreeViewProps = typeof WorktreeViewProps.Type
 
+export const WorktreeViewModel = Schema.Struct({
+  /** The tab being dragged and the index it would land at, which is null while the pointer is off the tab bar. */
+  drag: Schema.NullOr(Schema.Struct({ key: Schema.String, to: Schema.NullOr(Schema.Int) })),
+})
+export type WorktreeViewModel = typeof WorktreeViewModel.Type
+
 export const WorktreeViewMessage = UiSchema.TaggedEnum({
   SelectedTab: { key: Schema.String },
+  DraggedTab: { event: Sortable.Event },
   ClosedTab: { key: Schema.String },
   ClickedNewTab: {},
   RequestedHistoryMenu: { open: Schema.Boolean },
@@ -51,6 +59,8 @@ export type WorktreeViewMessage = typeof WorktreeViewMessage.Type
 
 export const WorktreeViewEvents = UiSchema.TaggedEnum({
   SelectedTab: { key: Schema.String },
+  /** `to` is the tab's index once it has moved. */
+  MovedTab: { key: Schema.String, to: Schema.Int },
   ClosedTab: { key: Schema.String },
   ClickedNewTab: {},
   RequestedHistoryMenu: { open: Schema.Boolean },

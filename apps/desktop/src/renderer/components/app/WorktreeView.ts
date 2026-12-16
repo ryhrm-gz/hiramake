@@ -1,7 +1,8 @@
-import { Schema } from "effect"
+import { Mount } from "effect/ui"
 import type { Html as HtmlNS } from "effect/ui/html"
 import { Html } from "effect/ui/html"
-import { Button, Tabs } from "effect/ui/kit"
+import { Button, Sortable, Tabs } from "effect/ui/kit"
+import type { Tab, WorktreeTabs } from "../../state/OpenTabs"
 import {
   archivedWorktreeOf,
   historyForWorktree,
@@ -15,12 +16,13 @@ import { ProviderLogo } from "../icon/ProviderLogo"
 import { withTip } from "../kit/Tip"
 import { type AppModel } from "./lib/AppModel"
 import { approvalsLabel } from "./lib/labels"
-import { type Tab, tabKey, type WorktreeTabs } from "./lib/tabs"
+import { moveItem, tabKey } from "./lib/tabs"
 import {
   type HistoryThreadItem,
   type WorktreeTabItem,
   WorktreeViewEvents,
   WorktreeViewMessage,
+  WorktreeViewModel,
   WorktreeViewProps,
 } from "./lib/WorktreeViewModel"
 import { WorktreeToolbar } from "./WorktreeToolbar"
@@ -82,7 +84,7 @@ export function buildWorktreeViewProps(options: {
  *
  * ```
  * div worktree-view (Tabs)
- * ├─ div tab-bar
+ * ├─ div tab-bar (drags and takes the drops of its tabs)
  * │  ├─ div tab-list
  * │  │  └─ div tab (one per tab)
  * │  │     ├─ button tab-btn  TabLabel
@@ -95,14 +97,28 @@ export function buildWorktreeViewProps(options: {
 export const WorktreeViewNoDeps = Html.component({
   name: "WorktreeView",
   props: WorktreeViewProps,
-  model: Schema.Null,
+  model: WorktreeViewModel,
   message: WorktreeViewMessage,
   events: WorktreeViewEvents,
   slots: ["content"],
 }).make({
-  init: () => null,
+  init: () => ({ drag: null }),
   update: {
     SelectedTab: ($, { key }) => $.emit(WorktreeViewEvents.SelectedTab({ key })),
+    DraggedTab: ($, { event }) => {
+      switch (event._tag) {
+        case "Started":
+          return { drag: { key: event.id, to: event.from.index } }
+        case "Over":
+          return { drag: { key: event.id, to: event.to.index } }
+        case "Out":
+          return { drag: { key: event.id, to: null } }
+        case "Dropped":
+          return $.evolve({ drag: null }).emit(WorktreeViewEvents.MovedTab({ key: event.id, to: event.to.index }))
+        case "Cancelled":
+          return { drag: null }
+      }
+    },
     ClosedTab: ($, { key }) => $.emit(WorktreeViewEvents.ClosedTab({ key })),
     ClickedNewTab: ($) => $.emit(WorktreeViewEvents.ClickedNewTab()),
     RequestedHistoryMenu: ($, { open }) => $.emit(WorktreeViewEvents.RequestedHistoryMenu({ open })),
@@ -112,8 +128,9 @@ export const WorktreeViewNoDeps = Html.component({
     ClickedOpenInTerminal: ($, { path }) => $.emit(WorktreeViewEvents.ClickedOpenInTerminal({ path })),
     ClickedCopyWorktreePath: ($, { path }) => $.emit(WorktreeViewEvents.ClickedCopyWorktreePath({ path })),
   },
-  view: (h) => {
+  view: (h, { drag }) => {
     const props = h.props
+    const shownKeys = shownOrder(props.tabs.map((tab) => tab.key), drag)
     return Tabs(h, {
       key: `tabs:${props.entryPath}`,
       props: {
@@ -129,17 +146,30 @@ export const WorktreeViewNoDeps = Html.component({
             !props.sidebarOpen && "ml-[calc(36px+var(--titlebar-inset-start))]",
             // Closed, the side panel leaves its toggle and the window's controls over this bar.
             props.sidePanelOpen ? "pr-2" : "pr-[calc(40px+var(--titlebar-inset-end))]",
-          ).children(
+          )
+            // The whole bar takes the drop, so a tab dragged past the last one still lands at the end.
+            .attr(Sortable.list, props.entryPath)
+            .onMount(
+              Sortable.TrackDrag({ orientation: "horizontal" }).pipe(
+                Mount.map((event) => WorktreeViewMessage.DraggedTab({ event })),
+              ),
+            ).children(
             tabs.list(h.div.attr("aria-label", `${props.entryLabel} のタブ`).class("min-w-0 flex items-center gap-1 tab-strip")).children(
               props.tabs.map((tab) => {
                 const isActive = tab.key === props.activeKey
-                return h.div.key(tab.key).class("group/tab shrink-0 max-w-60 h-7 flex items-center pr-1 rounded-lg", isActive ? "bg-ui" : "hover:bg-bg-2").onMount(
+                const isDragged = tab.key === drag?.key
+                return h.div.key(tab.key).attr(Sortable.item, tab.key).class(
+                  "group/tab shrink-0 max-w-60 h-7 flex items-center pr-1 rounded-lg",
+                  isActive ? "bg-ui" : isDragged ? "bg-bg-2" : "hover:bg-bg-2",
+                  isDragged && "cursor-grabbing",
+                ).style({ order: String(shownKeys.indexOf(tab.key)) }).onMount(
                   RevealSelected({ selected: isActive, label: tab.title }),
                 ).children(
                   withTip(h, {
                     key: `tab:${tab.key}`,
                     label: tab.title,
                     trigger: tabs.tab({ element: h.button.class("min-w-0 self-stretch flex items-center gap-1.5 pl-2.5 pr-1 rounded-lg text-sm cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-bl", isActive ? "text-tx" : "text-tx-2 hover:text-tx"), value: tab.key })
+                      .attr(Sortable.handle, "")
                       .children(TabLabel(h, tab)),
                   }),
                   TabCloseButton(h, tab, isActive),
@@ -157,6 +187,16 @@ export const WorktreeViewNoDeps = Html.component({
     })
   },
 })
+
+/**
+ * The tabs' keys in the order they are shown: a dragged tab sits where it would land. Only CSS `order`
+ * follows it, since `Sortable` drops a tab only while its element is still where the drag began.
+ */
+const shownOrder = (keys: ReadonlyArray<string>, drag: WorktreeViewModel["drag"]): ReadonlyArray<string> => {
+  if (drag === null || drag.to === null) return keys
+  const from = keys.indexOf(drag.key)
+  return from < 0 ? keys : moveItem(keys, from, drag.to)
+}
 
 /** Provider logo, title, and an approval or running dot. */
 const TabLabel = (h: H, label: WorktreeTabItem) => [

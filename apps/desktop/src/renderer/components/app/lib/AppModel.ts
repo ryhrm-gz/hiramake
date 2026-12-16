@@ -1,8 +1,8 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
+import { OpenTabs } from "../../../state/OpenTabs"
 import { Preferences } from "../../../state/Preferences"
 import { SidePanelTab } from "./SidePanelModel"
-import { WorktreeTabs } from "./tabs"
 
 export const AppModel = Schema.Struct({
   selectedWorktree: Schema.NullOr(Schema.String),
@@ -10,8 +10,7 @@ export const AppModel = Schema.Struct({
   pendingSeq: Schema.NullOr(Schema.Int),
   preferences: Preferences,
   showSettings: Schema.Boolean,
-  tabs: Schema.Record(Schema.String, WorktreeTabs),
-  nextTabId: Schema.Int,
+  ...OpenTabs.fields,
   historyOpen: Schema.Boolean,
   creatingWorktrees: Schema.Array(Schema.String),
   removingWorktrees: Schema.Array(Schema.String),
@@ -49,6 +48,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   FailedRemoveWorktree: { path: Schema.String, message: Schema.String },
   SelectedWorktree: { path: Schema.String },
   SelectedTab: { key: Schema.String },
+  MovedTab: { key: Schema.String, to: Schema.Int },
   ClosedTab: { key: Schema.String },
   ClickedNewTab: {},
   ClickedOpenInEditor: { path: Schema.String },

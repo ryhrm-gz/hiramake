@@ -1,17 +1,4 @@
-import { Schema } from "effect"
-
-/** A tab in a worktree: an open thread, or a composer that starts one. */
-export const Tab = Schema.Union([
-  Schema.TaggedStruct("Thread", { threadId: Schema.String }),
-  Schema.TaggedStruct("NewThread", { id: Schema.String }),
-])
-export type Tab = typeof Tab.Type
-
-export const WorktreeTabs = Schema.Struct({
-  items: Schema.Array(Tab),
-  active: Schema.NullOr(Schema.String),
-})
-export type WorktreeTabs = typeof WorktreeTabs.Type
+import type { Tab, WorktreeTabs } from "../../../state/OpenTabs"
 
 export type TabsByWorktree = { readonly [path: string]: WorktreeTabs }
 
@@ -34,6 +21,13 @@ export const setTabs = (tabs: TabsByWorktree, path: string, next: WorktreeTabs):
   ...tabs,
   [path]: next,
 })
+
+/** `items` with the one at `from` taken out and put back at `to`. */
+export const moveItem = <A>(items: ReadonlyArray<A>, from: number, to: number): ReadonlyArray<A> => {
+  const moved = [...items]
+  moved.splice(to, 0, ...moved.splice(from, 1))
+  return moved
+}
 
 /** Stores the shown worktree's tabs, so a composer's draft outlives switching away from it. */
 export const materialize = (tabs: TabsByWorktree, path: string | null): TabsByWorktree =>

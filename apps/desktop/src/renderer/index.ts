@@ -4,6 +4,7 @@ import { FetchHttpClient } from "effect/http"
 import { BrowserHost } from "effect/ui/html"
 import { App } from "./components/app/App"
 import { DesktopBridge } from "./services/DesktopBridge"
+import { loadOpenTabs } from "./services/OpenTabsStore"
 import { applyTheme, loadPreferences } from "./services/PreferencesStore"
 
 // Before anything is drawn, so the window never shows the other theme first.
@@ -26,7 +27,7 @@ const start = Effect.gen(function*() {
 
   yield* BrowserHost.mount(
     App,
-    { preferences },
+    { preferences, openTabs: loadOpenTabs() },
     document.getElementById("root")!,
   ).pipe(Layer.provide(PlatformLive), Layer.launch)
 })

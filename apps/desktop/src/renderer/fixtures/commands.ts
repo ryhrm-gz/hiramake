@@ -22,6 +22,7 @@ import {
   StartThread,
   UpdateSettings,
 } from "../services/Commands"
+import { SaveOpenTabs } from "../services/OpenTabsStore"
 import { SavePreferences } from "../services/PreferencesStore"
 import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries"
 import { promptLayer } from "./prompt"
@@ -93,6 +94,9 @@ export const refreshProviderModelsFailingLayer = (message: string) =>
 /** Saves nothing, and leaves the page in the theme the workbench draws it in. */
 export const savePreferencesLayer = SavePreferences.toLayer(() => Effect.void)
 
+/** Saves nothing, so every case opens on its own tabs. */
+export const saveOpenTabsLayer = SaveOpenTabs.toLayer(() => Effect.void)
+
 // --- App -------------------------------------------------------------------
 
 /**
@@ -116,6 +120,7 @@ export const appCommandsLayer = (
     OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
     OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
     savePreferencesLayer,
+    saveOpenTabsLayer,
   )
 
 /** App Commands that never finish, to hold the sidebar's busy states. */

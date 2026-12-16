@@ -21,6 +21,7 @@ import {
   MenuEvents,
   RadioGroup,
   RadioGroupEvents,
+  Sortable,
   Tabs,
   TabsEvents,
 } from "effect/ui/kit"
@@ -100,7 +101,9 @@ import { ThreadComposerEvents, ThreadComposerNoDeps } from "../src/renderer/comp
 import { ThreadPanelNoDeps } from "../src/renderer/components/thread/ThreadPanel"
 import { ThreadTimeline, TimelineItemView } from "../src/renderer/components/thread/Timeline"
 import { WorktreeGitBadgeNoDeps } from "../src/renderer/components/git/WorktreeGitBadge"
+import { loadOpenTabs, SaveOpenTabs } from "../src/renderer/services/OpenTabsStore"
 import { SavePreferences } from "../src/renderer/services/PreferencesStore"
+import { noOpenTabs } from "../src/renderer/state/OpenTabs"
 import { defaultPreferences } from "../src/renderer/state/Preferences"
 import {
   emptyWorkspace,
@@ -283,6 +286,7 @@ const unusedGitLayers = Layer.mergeAll(
   OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
   CopyText.toLayer(({ text }) => Effect.succeed({ text })),
   SavePreferences.toLayer(() => Effect.void),
+  SaveOpenTabs.toLayer(() => Effect.void),
 )
 
 const unusedTerminalLayers = Layer.mergeAll(
@@ -593,6 +597,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
       .expectExact(RemoveProject)
     expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/ade" })
     s.resolve(RemoveProject, { cwd: "/Users/me/ade" })
+      .resolve(SaveOpenTabs, Component.noop)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -640,7 +645,8 @@ test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and 
     const externalTermBtn = HtmlLocator.role("button", { name: "外部ターミナルで開く" })
     const menuItems = HtmlLocator.role("menuitem")
 
-    s.expectMount(RevealSelected({ selected: true, label: "Earlier task" }))
+    s.expectMount(Sortable.TrackDrag({ orientation: "horizontal" }))
+      .expectMount(RevealSelected({ selected: true, label: "Earlier task" }))
       .expectMount(RevealSelected({ selected: false, label: "Latest task" }))
       .expect(HtmlLocator.role("img", { name: "Claude" })).toExist()
       .expect(HtmlLocator.role("img", { name: "Antigravity" })).toExist()
@@ -684,6 +690,48 @@ test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and 
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
+test("WorktreeViewNoDeps shows a dragged tab where it would land and reports the move on drop", () => {
+  const entryPath = "/Users/me/ade"
+  const tab = (key: string) => ({ key, title: key, provider: null, running: false, approvals: 0 })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(WorktreeViewNoDeps, {
+      entryPath,
+      entryLabel: "main",
+      activeKey: "a",
+      tabs: [tab("a"), tab("b"), tab("c")],
+      sidebarOpen: true,
+      sidePanelOpen: false,
+      terminalOpen: false,
+      historyOpen: false,
+      historyItems: [],
+    }, { slots: () => ({ content: [] }) })
+    const from = { list: entryPath, index: 0 }
+    const expectOrder = (order: Record<string, string>) => {
+      for (const [key, value] of Object.entries(order)) {
+        s.expect(Locator.attr(Sortable.item, key)).toHaveStyle({ order: value })
+      }
+    }
+
+    for (const key of ["a", "b", "c"]) s.expectMount(RevealSelected({ selected: key === "a", label: key }))
+    s.mounted(Sortable.TrackDrag, { _tag: "Started", id: "a", from })
+    expectOrder({ a: "0", b: "1", c: "2" })
+    s.mounted(Sortable.TrackDrag, { _tag: "Over", id: "a", to: { list: entryPath, index: 2 } })
+    expectOrder({ a: "2", b: "0", c: "1" })
+
+    // Off the tab bar, and once cancelled, the tabs are back in their places
+    s.mounted(Sortable.TrackDrag, { _tag: "Out", id: "a" })
+    expectOrder({ a: "0", b: "1", c: "2" })
+    s.mounted(Sortable.TrackDrag, { _tag: "Over", id: "a", to: { list: entryPath, index: 1 } })
+      .mounted(Sortable.TrackDrag, { _tag: "Cancelled", id: "a" })
+    expectOrder({ a: "0", b: "1", c: "2" })
+
+    s.mounted(Sortable.TrackDrag, { _tag: "Started", id: "a", from })
+      .mounted(Sortable.TrackDrag, { _tag: "Dropped", id: "a", from, to: { list: entryPath, index: 2 } })
+      .emitted(WorktreeViewEvents.MovedTab({ key: "a", to: 2 }))
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
 test("App opens past threads from the worktree history as tabs, adds and closes tabs, and swaps a started composer for its thread", () => {
   const rootThread = makeThread({ threadId: "t-root", cwd: "/Users/me/ade", createdSeq: 3, items: [userMessage("Root work")] })
   const old = makeThread({ threadId: "t-old", cwd: "/Users/me/wt/feat", createdSeq: 4, items: [userMessage("Earlier task")] })
@@ -723,6 +771,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
 
     // Opening a thread replaces the untouched starting composer
     s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.OpenedHistoryThread({ threadId: "t-old" }))
+      .resolve(SaveOpenTabs, Component.noop)
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
       historyOpen: false,
       activeKey: "t-old",
@@ -731,6 +780,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
 
     s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.RequestedHistoryMenu({ open: true }))
       .childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.OpenedHistoryThread({ threadId: "t-recent" }))
+      .resolve(SaveOpenTabs, Component.noop)
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
       activeKey: "t-recent",
       tabs: [{ key: "t-old" }, { key: "t-recent" }],
@@ -739,6 +789,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     // Re-opening an open thread just activates its tab
     s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.RequestedHistoryMenu({ open: true }))
       .childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.OpenedHistoryThread({ threadId: "t-old" }))
+      .resolve(SaveOpenTabs, Component.noop)
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
       activeKey: "t-old",
       tabs: [{ key: "t-old" }, { key: "t-recent" }],
@@ -746,6 +797,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
 
     // A new tab is a composer; when it starts a thread the tab becomes that thread
     s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedNewTab())
+      .resolve(SaveOpenTabs, Component.noop)
       .expectBound({ panels: ["t-old", "t-recent"], newThreads: ["new-1"], ...sidePanelChildren("/Users/me/wt/feat") })
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
       activeKey: "new-1",
@@ -753,13 +805,26 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     })
 
     s.childEmit(NewThreadPanel, "new-1", NewThreadPanelEvents.Started({ threadId: "t-new" }))
+      .resolve(SaveOpenTabs, Component.noop)
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
       activeKey: "t-new",
       tabs: [{ key: "t-old" }, { key: "t-recent" }, { key: "t-new", title: "開始中…" }],
     })
 
+    // A dragged tab moves, and the active one stays active
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.MovedTab({ key: "t-old", to: 2 }))
+      .resolve(SaveOpenTabs, Component.noop)
+    expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
+      activeKey: "t-new",
+      tabs: [{ key: "t-recent" }, { key: "t-new" }, { key: "t-old" }],
+    })
+    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.MovedTab({ key: "t-old", to: 0 }))
+      .resolve(SaveOpenTabs, Component.noop)
+    expect(childProps(s, WorktreeViewNoDeps, featView).tabs.map((tab) => tab.key)).toEqual(["t-old", "t-recent", "t-new"])
+
     // Closing the active tab moves to its neighbour
     s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClosedTab({ key: "t-new" }))
+      .resolve(SaveOpenTabs, Component.noop)
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
       activeKey: "t-recent",
       tabs: [{ key: "t-old" }, { key: "t-recent" }],
@@ -777,12 +842,75 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
 
     // Closing the last tab leaves a fresh composer
     s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClosedTab({ key: "t-old" }))
+      .resolve(SaveOpenTabs, Component.noop)
       .childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClosedTab({ key: "t-recent" }))
+      .resolve(SaveOpenTabs, Component.noop)
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
       activeKey: "new-2",
       tabs: [{ key: "new-2", title: "新しいスレッド" }],
     })
   }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App opens the tabs that were open when it last ran, in their order, and saves them as they move", () => {
+  const path = "/Users/me/ade"
+  const threads = ["t1", "t2"].map((threadId, i) =>
+    makeThread({ threadId, cwd: path, createdSeq: i + 2, items: [userMessage(threadId)] })
+  )
+  const workspace = makeWorkspace({
+    lastSeq: 3,
+    projects: new Map([[path, makeProject(path)]]),
+    threads: new Map(threads.map((thread) => [thread.threadId, thread])),
+  })
+  const t1 = { _tag: "Thread", threadId: "t1" } as const
+  const t2 = { _tag: "Thread", threadId: "t2" } as const
+  const composer = { _tag: "NewThread", id: "new-3" } as const
+  const view = `worktree:${path}`
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {
+      openTabs: { tabs: { [path]: { items: [t2, composer, t1], active: "t1" } }, nextTabId: 4 },
+    })
+    s.loaded("workspace", workspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
+    expect(childProps(s, WorktreeViewNoDeps, view)).toMatchObject({
+      activeKey: "t1",
+      tabs: [{ key: "t2" }, { key: "new-3" }, { key: "t1" }],
+    })
+
+    s.childEmit(WorktreeViewNoDeps, view, WorktreeViewEvents.MovedTab({ key: "t1", to: 0 }))
+      .expectExact(SaveOpenTabs)
+    expect(s.pending[0]?.command.args).toEqual({
+      openTabs: { tabs: { [path]: { items: [t1, t2, composer], active: "t1" } }, nextTabId: 4 },
+    })
+
+    // A new composer doesn't take the id of a saved one
+    s.resolve(SaveOpenTabs, Component.noop)
+      .childEmit(WorktreeViewNoDeps, view, WorktreeViewEvents.ClickedNewTab())
+      .resolve(SaveOpenTabs, Component.noop)
+    expect(childProps(s, WorktreeViewNoDeps, view).tabs.map((tab) => tab.key)).toEqual(["t1", "t2", "new-3", "new-4"])
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("loadOpenTabs starts without tabs when none are saved or they don't parse", () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage")
+  const load = (saved: string | null) => {
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => saved } })
+    return loadOpenTabs()
+  }
+  try {
+    const openTabs = {
+      tabs: { "/repo": { items: [{ _tag: "Thread", threadId: "t1" }], active: "t1" } },
+      nextTabId: 2,
+    }
+    expect(load(JSON.stringify(openTabs))).toEqual(openTabs as ReturnType<typeof loadOpenTabs>)
+    expect(load(null)).toEqual(noOpenTabs)
+    expect(load("{")).toEqual(noOpenTabs)
+    expect(load(JSON.stringify({ tabs: [] }))).toEqual(noOpenTabs)
+  } finally {
+    if (original === undefined) Reflect.deleteProperty(globalThis, "localStorage")
+    else Object.defineProperty(globalThis, "localStorage", original)
+  }
 })
 
 test("App opens settings in a dialog over the worktree and closes them", () => {
@@ -979,6 +1107,7 @@ test("App deletes a worktree after confirmation and falls back to the project fo
     expect(childProps(s, SidebarNoDeps).projects[0]?.worktrees.find((w) => w.path === "/Users/me/wt/feat")?.deleting).toBe(true)
 
     s.resolve(RemoveWorktree, { deletedThreadIds: ["t1"], branchDeleted: true, seq: 6 })
+      .resolve(SaveOpenTabs, Component.noop)
     expect(childProps(s, SidebarNoDeps).error).toBeNull()
     s.loaded(
       "workspace",
@@ -1045,6 +1174,7 @@ test("App reports a branch that could not be deleted after removing its worktree
         branchError: "error: cannot delete branch 'feat' used by worktree at '/Users/me/ade'",
         seq: 3,
       })
+      .resolve(SaveOpenTabs, Component.noop)
     expect(childProps(s, SidebarNoDeps).error).toMatch(
       /Worktree は削除されましたが、ブランチを削除できませんでした: .*cannot delete branch 'feat'/,
     )
@@ -1318,6 +1448,7 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
     ])
 
     s.childEmit(WorktreeViewNoDeps, rootView, WorktreeViewEvents.OpenedHistoryThread({ threadId: "t-kept" }))
+      .resolve(SaveOpenTabs, Component.noop)
       .expectBound({
         ...sidePanelChildren("/Users/me/ade"),
         panels: [
@@ -2809,6 +2940,7 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
         OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
         CopyText.toLayer(({ text }) => Effect.succeed({ text })),
         SavePreferences.toLayer(() => Effect.void),
+        SaveOpenTabs.toLayer(() => Effect.void),
         unusedTerminalLayers,
       ),
     ),
