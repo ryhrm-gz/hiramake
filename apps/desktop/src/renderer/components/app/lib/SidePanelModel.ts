@@ -1,12 +1,21 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
+import historySvg from "iconoir/icons/regular/clock-rotate-right.svg" with { type: "text" }
+import folderSvg from "iconoir/icons/regular/folder.svg" with { type: "text" }
+import changesSvg from "iconoir/icons/regular/page-plus-in.svg" with { type: "text" }
+import { defineIcon } from "../../icon/Icon"
 
-export const SidePanelTab = Schema.Literals(["files", "changes"])
+export const SidePanelTab = Schema.Literals(["changes", "files", "history"])
 export type SidePanelTab = typeof SidePanelTab.Type
 
-export const sidePanelTabs: ReadonlyArray<{ readonly value: SidePanelTab; readonly label: string }> = [
-  { value: "files", label: "ファイル" },
-  { value: "changes", label: "変更" },
+export const sidePanelTabs: ReadonlyArray<{
+  readonly value: SidePanelTab
+  readonly label: string
+  readonly icon: ReturnType<typeof defineIcon>
+}> = [
+  { value: "changes", label: "変更", icon: defineIcon(changesSvg) },
+  { value: "files", label: "ファイル", icon: defineIcon(folderSvg) },
+  { value: "history", label: "履歴", icon: defineIcon(historySvg) },
 ]
 
 export const DEFAULT_SIDE_PANEL_WIDTH = 640

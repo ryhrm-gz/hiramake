@@ -2,7 +2,6 @@ import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Sortable } from "effect/ui/kit"
 import { ProviderKind } from "@ade/protocol"
-import { ThreadStatus } from "../../../state/WorkspaceState"
 
 export const WorktreeTabItem = Schema.Struct({
   key: Schema.String,
@@ -14,16 +13,6 @@ export const WorktreeTabItem = Schema.Struct({
 })
 export type WorktreeTabItem = typeof WorktreeTabItem.Type
 
-export const HistoryThreadItem = Schema.Struct({
-  threadId: Schema.String,
-  provider: ProviderKind,
-  title: Schema.String,
-  removedBranch: Schema.NullOr(Schema.String),
-  approvalCount: Schema.Int,
-  status: ThreadStatus,
-})
-export type HistoryThreadItem = typeof HistoryThreadItem.Type
-
 export const WorktreeViewProps = Schema.Struct({
   entryPath: Schema.String,
   entryLabel: Schema.String,
@@ -31,9 +20,6 @@ export const WorktreeViewProps = Schema.Struct({
   tabs: Schema.Array(WorktreeTabItem),
   sidebarOpen: Schema.Boolean,
   sidePanelOpen: Schema.Boolean,
-  terminalOpen: Schema.Boolean,
-  historyOpen: Schema.Boolean,
-  historyItems: Schema.Array(HistoryThreadItem),
 })
 export type WorktreeViewProps = typeof WorktreeViewProps.Type
 
@@ -48,12 +34,6 @@ export const WorktreeViewMessage = UiSchema.TaggedEnum({
   DraggedTab: { event: Sortable.Event },
   ClosedTab: { key: Schema.String },
   ClickedNewTab: {},
-  RequestedHistoryMenu: { open: Schema.Boolean },
-  OpenedHistoryThread: { threadId: Schema.String },
-  ToggledTerminal: {},
-  ClickedOpenInEditor: { path: Schema.String },
-  ClickedOpenInTerminal: { path: Schema.String },
-  ClickedCopyWorktreePath: { path: Schema.String },
 })
 export type WorktreeViewMessage = typeof WorktreeViewMessage.Type
 
@@ -63,11 +43,5 @@ export const WorktreeViewEvents = UiSchema.TaggedEnum({
   MovedTab: { key: Schema.String, to: Schema.Int },
   ClosedTab: { key: Schema.String },
   ClickedNewTab: {},
-  RequestedHistoryMenu: { open: Schema.Boolean },
-  OpenedHistoryThread: { threadId: Schema.String },
-  ToggledTerminal: {},
-  ClickedOpenInEditor: { path: Schema.String },
-  ClickedOpenInTerminal: { path: Schema.String },
-  ClickedCopyWorktreePath: { path: Schema.String },
 })
 export type WorktreeViewEvents = typeof WorktreeViewEvents.Type

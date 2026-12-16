@@ -3,6 +3,7 @@ import { Mount } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Button, Collapsible, Tabs } from "effect/ui/kit"
 import { RightPanelIcon } from "../icon/glyphs"
+import { RevealSelected } from "../kit/lib/RevealSelected"
 import { iconButtonClass } from "../kit/lib/styles"
 import { withTip } from "../kit/Tip"
 import { DragPanelEdge } from "./lib/DragPanelEdge"
@@ -24,7 +25,7 @@ const SidePanelDef = Html.component({
 })
 
 /**
- * The panel at the window's right edge: the worktree's files, or its changes. It slides by growing its
+ * The panel at the window's right edge: the worktree's changes, files or past threads. It slides by growing its
  * width, while what it holds keeps the width it will have, so only the chat area is laid out again.
  *
  * ```
@@ -58,7 +59,7 @@ export const SidePanelNoDeps = SidePanelDef.make({
             h.aside
               .attr("aria-label", "サイドパネル")
               .class(
-                "shrink-0 h-full overflow-hidden not-data-starting-style:not-data-ending-style:w-(--side-panel-width) data-starting-style:w-0 data-ending-style:w-0",
+                "shrink-0 h-full overflow-clip not-data-starting-style:not-data-ending-style:w-(--side-panel-width) data-starting-style:w-0 data-ending-style:w-0",
                 // The edge follows the pointer, not a transition behind it.
                 !dragging && "transition-[width] duration-220 ease-panel motion-reduce:transition-none",
               )
@@ -87,15 +88,15 @@ const panelTabs = SidePanelDef.fragment((h, active: SidePanelTab) =>
     view: (tabs) =>
       tabs.root(h.div.class("contents")).children(
         h.div.class("titlebar flex items-center pl-3 pr-[calc(44px+var(--titlebar-inset-end))]").children(
-          tabs.list(h.div.attr("aria-label", "サイドパネルのタブ").class("flex items-center gap-1")).children(
-            sidePanelTabs.map(({ value, label }) =>
+          tabs.list(h.div.attr("aria-label", "サイドパネルのタブ").class("min-w-0 flex items-center gap-1 tab-strip")).children(
+            sidePanelTabs.map(({ value, label, icon }) =>
               tabs.tab({
                 element: h.button.key(value).class(
-                  "h-6.5 px-3 rounded-full border text-xs cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bl",
+                  "shrink-0 h-6.5 flex items-center gap-1.5 px-2.5 rounded-full border text-xs cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-bl",
                   value === active ? "border-ui-3 bg-ui text-tx" : "border-transparent text-tx-2 hover:text-tx",
-                ),
+                ).onMount(RevealSelected({ selected: value === active, label })),
                 value,
-              }).children(label)
+              }).children(icon(h, { size: 14 }), label)
             ),
           ),
         ),

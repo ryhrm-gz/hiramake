@@ -4,8 +4,6 @@ import { Html } from "effect/ui/html"
 import { Button, Sortable, Tabs } from "effect/ui/kit"
 import type { Tab, WorktreeTabs } from "../../state/OpenTabs"
 import {
-  archivedWorktreeOf,
-  historyForWorktree,
   providerLabel,
   threadTitle,
   type WorkspaceState,
@@ -18,14 +16,12 @@ import { type AppModel } from "./lib/AppModel"
 import { approvalsLabel } from "./lib/labels"
 import { moveItem, tabKey } from "./lib/tabs"
 import {
-  type HistoryThreadItem,
   type WorktreeTabItem,
   WorktreeViewEvents,
   WorktreeViewMessage,
   WorktreeViewModel,
   WorktreeViewProps,
 } from "./lib/WorktreeViewModel"
-import { WorktreeToolbar } from "./WorktreeToolbar"
 import { CloseIcon, PlusIcon } from "../icon/glyphs"
 import { RevealSelected } from "../kit/lib/RevealSelected"
 import { iconButtonClass } from "../kit/lib/styles"
@@ -48,7 +44,7 @@ const summarizeTab = (workspace: WorkspaceState, tab: Tab): WorktreeTabItem => {
   }
 }
 
-/** Derives compact summary props so text streaming or terminal resize does not re-render WorktreeView. */
+/** Derives compact summary props so text streaming does not re-render WorktreeView. */
 export function buildWorktreeViewProps(options: {
   readonly entry: WorktreeEntry
   readonly workspace: WorkspaceState
@@ -57,14 +53,6 @@ export function buildWorktreeViewProps(options: {
   readonly active: Tab | undefined
 }): WorktreeViewProps {
   const { entry, workspace, model } = options
-  const historyItems: Array<HistoryThreadItem> = historyForWorktree(workspace, entry).map((thread) => ({
-    threadId: thread.threadId,
-    provider: thread.provider,
-    title: threadTitle(thread),
-    removedBranch: archivedWorktreeOf(workspace, thread)?.branch ?? null,
-    approvalCount: thread.pendingApprovals.length,
-    status: thread.status,
-  }))
   return {
     entryPath: entry.path,
     entryLabel: worktreeLabel(entry),
@@ -72,15 +60,12 @@ export function buildWorktreeViewProps(options: {
     tabs: options.tabs.items.map((tab) => summarizeTab(workspace, tab)),
     sidebarOpen: model.sidebarOpen,
     sidePanelOpen: model.sidePanelOpen,
-    terminalOpen: model.terminalOpen,
-    historyOpen: model.historyOpen,
-    historyItems,
   }
 }
 
 /**
- * Isolated worktree tab bar and toolbar shell with a `content` slot so updating
- * the active panel or resizing the terminal drawer does not re-render tabs or toolbars.
+ * Isolated worktree tab bar with a `content` slot, so updating the active panel does not re-render the tabs,
+ * a `branch` slot at the end of the bar, and a `rail` slot right of the panel.
  *
  * ```
  * div worktree-view (Tabs)
@@ -90,8 +75,10 @@ export function buildWorktreeViewProps(options: {
  * │  │     ├─ button tab-btn  TabLabel
  * │  │     └─ TabCloseButton
  * │  ├─ NewTabButton
- * │  └─ WorktreeToolbar
- * └─ div tab-content  h.slots.content (the active tab's panel)
+ * │  └─ div  h.slots.branch
+ * └─ div row
+ *    ├─ div tab-content  h.slots.content (the active tab's panel)
+ *    └─ h.slots.rail
  * ```
  */
 export const WorktreeViewNoDeps = Html.component({
@@ -100,7 +87,7 @@ export const WorktreeViewNoDeps = Html.component({
   model: WorktreeViewModel,
   message: WorktreeViewMessage,
   events: WorktreeViewEvents,
-  slots: ["content"],
+  slots: ["content", "branch", "rail"],
 }).make({
   init: () => ({ drag: null }),
   update: {
@@ -121,12 +108,6 @@ export const WorktreeViewNoDeps = Html.component({
     },
     ClosedTab: ($, { key }) => $.emit(WorktreeViewEvents.ClosedTab({ key })),
     ClickedNewTab: ($) => $.emit(WorktreeViewEvents.ClickedNewTab()),
-    RequestedHistoryMenu: ($, { open }) => $.emit(WorktreeViewEvents.RequestedHistoryMenu({ open })),
-    OpenedHistoryThread: ($, { threadId }) => $.emit(WorktreeViewEvents.OpenedHistoryThread({ threadId })),
-    ToggledTerminal: ($) => $.emit(WorktreeViewEvents.ToggledTerminal()),
-    ClickedOpenInEditor: ($, { path }) => $.emit(WorktreeViewEvents.ClickedOpenInEditor({ path })),
-    ClickedOpenInTerminal: ($, { path }) => $.emit(WorktreeViewEvents.ClickedOpenInTerminal({ path })),
-    ClickedCopyWorktreePath: ($, { path }) => $.emit(WorktreeViewEvents.ClickedCopyWorktreePath({ path })),
   },
   view: (h, { drag }) => {
     const props = h.props
@@ -145,7 +126,7 @@ export const WorktreeViewNoDeps = Html.component({
             // Closed, the sidebar leaves its toggle and the traffic lights left of this bar.
             !props.sidebarOpen && "ml-[calc(36px+var(--titlebar-inset-start))]",
             // Closed, the side panel leaves its toggle and the window's controls over this bar.
-            props.sidePanelOpen ? "pr-2" : "pr-[calc(40px+var(--titlebar-inset-end))]",
+            props.sidePanelOpen ? "pr-2" : "pr-[calc(44px+var(--titlebar-inset-end))]",
           )
             // The whole bar takes the drop, so a tab dragged past the last one still lands at the end.
             .attr(Sortable.list, props.entryPath)
@@ -177,12 +158,16 @@ export const WorktreeViewNoDeps = Html.component({
               }),
             ),
             NewTabButton(h),
-            WorktreeToolbar(h, props),
+            // The tabs scroll, so they give way first; a long branch is cut at half the bar.
+            h.div.class("shrink-0 max-w-1/2 ml-auto flex items-center pl-1.5").children(h.slots.branch),
           ),
-          // The kit makes the panel focusable, so a click in it followed by any key would draw the browser's focus ring.
-          props.activeKey !== null &&
-            tabs.panel({ element: h.div.key(`content:${props.entryPath}`).class("flex-1 min-h-0 flex flex-col overflow-hidden outline-none"), value: props.activeKey })
-              ?.children(h.slots.content),
+          h.div.class("flex-1 min-h-0 flex").children(
+            // The kit makes the panel focusable, so a click in it followed by any key would draw the browser's focus ring.
+            props.activeKey !== null &&
+              tabs.panel({ element: h.div.key(`content:${props.entryPath}`).class("flex-1 min-w-0 flex flex-col overflow-hidden outline-none"), value: props.activeKey })
+                ?.children(h.slots.content),
+            h.slots.rail,
+          ),
         ),
     })
   },

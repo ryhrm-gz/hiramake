@@ -8,6 +8,7 @@ import { selectMenu } from "../kit/SelectMenu"
 import { LineStats } from "./ChangeMark"
 import { type DiffFileEntry, type DiffView, totalStats } from "./lib/diffEntries"
 import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel"
+import { headLabel } from "./lib/headLabel"
 
 const BranchIcon = defineIcon(gitBranchSvg, { size: 14 })
 
@@ -67,9 +68,7 @@ const ViewPicker = (h: H, view: DiffView, baseBranch: string | null) =>
 
 /** `span`: the branch (or detached HEAD), its distance from upstream, and its commits ahead of the base branch. */
 const Branch = (h: H, status: GitStatus) => {
-  const label = status.detached
-    ? `HEAD ${status.headOid !== null ? status.headOid.slice(0, 7) : "(detached)"}`
-    : (status.branch ?? "HEAD")
+  const label = headLabel(status)
   return h.span.class("min-w-0 flex items-center gap-2").children(
     h.span.class("min-w-0 flex items-center gap-1 text-tx-2").children(
       BranchIcon(h),

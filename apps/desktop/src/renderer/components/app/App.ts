@@ -49,13 +49,16 @@ import {
   type WorktreeEntry,
 } from "../../state/WorkspaceState"
 import { AppMessage, AppModel } from "./lib/AppModel"
+import { BranchMenuNoDeps } from "./BranchMenu"
 import { EmptyState, PanelError } from "./EmptyState"
 import { worktreeTitle } from "./lib/labels"
 import { currentWorktreePath, isConnected, isUnusedWorktree, type ResolvedMain, resolveMain, resolveWorktree } from "./lib/selection"
 import { buildSidebarProps, SidebarNoDeps } from "./Sidebar"
 import { DEFAULT_SIDE_PANEL_WIDTH, MIN_SIDE_PANEL_WIDTH } from "./lib/SidePanelModel"
 import { SidePanelNoDeps, SidePanelToggle } from "./SidePanel"
+import { SidePanelRail } from "./SidePanelRail"
 import { SidebarDock } from "./SidebarDock"
+import { buildThreadHistoryProps, ThreadHistory } from "./ThreadHistory"
 import {
   activeTabOf,
   effectiveTabs,
@@ -267,41 +270,38 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
   )
 })
 
-/** The shown worktree: its tabs, the active tab's panel, and the terminal drawer. */
+/** The shown worktree: its tabs, its branch, the active tab's panel, and the terminal drawer. */
 const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, entry: WorktreeEntry) => {
   const tabs = effectiveTabs(model.tabs, entry.path)
   const active = activeTabOf(tabs)
-  const connected = isConnected(h.queries.workspace)
   return [
     WorktreeViewNoDeps(h, {
       key: `worktree:${entry.path}`,
       props: buildWorktreeViewProps({ entry, workspace, model, tabs, active }),
-      slots: { content: [activePanel(h, workspace, active)] },
+      slots: {
+        content: [activePanel(h, workspace, active)],
+        branch: [branchMenu(h, entry)],
+        rail: [SidePanelRail(h, { open: model.sidePanelOpen, terminalOpen: model.terminalOpen })],
+      },
       onEmit: {
         SelectedTab: ({ key }) => AppMessage.SelectedTab({ key }),
         MovedTab: ({ key, to }) => AppMessage.MovedTab({ key, to }),
         ClosedTab: ({ key }) => AppMessage.ClosedTab({ key }),
         ClickedNewTab: () => AppMessage.ClickedNewTab(),
-        RequestedHistoryMenu: ({ open }) => AppMessage.RequestedHistoryMenu({ open }),
-        OpenedHistoryThread: ({ threadId }) => AppMessage.OpenedHistoryThread({ threadId }),
-        ToggledTerminal: () => AppMessage.ToggledTerminal(),
-        ClickedOpenInEditor: ({ path }) => AppMessage.ClickedOpenInEditor({ path }),
-        ClickedOpenInTerminal: ({ path }) => AppMessage.ClickedOpenInTerminal({ path }),
-        ClickedCopyWorktreePath: ({ path }) => AppMessage.ClickedCopyWorktreePath({ path }),
       },
     }),
-    model.terminalOpen && terminalDrawer(h, model, entry, connected),
+    model.terminalOpen && terminalDrawer(h, model, entry),
   ]
 })
 
 /** The worktree's terminal panel, docked under its tabs. */
-const terminalDrawer = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry, connected: boolean) =>
+const terminalDrawer = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry) =>
   TerminalPanelNoDeps(h, {
     key: `terminal:${entry.path}`,
     props: {
       cwd: entry.path,
       title: worktreeTitle(entry),
-      connected,
+      connected: isConnected(h.queries.workspace),
       height: model.terminalHeight,
       preferredTerminalId: model.activeTerminals[entry.path] ?? null,
     },
@@ -314,26 +314,31 @@ const terminalDrawer = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry
   })
 )
 
-/**
- * The files or the changes of the shown worktree, right of the main pane, and the button that opens
- * them. With no worktree there is neither.
- */
+/** The worktree's branch, at the end of its tab bar, and what to do with the worktree. */
+const branchMenu = AppDef.fragment((h, { path, branch }: WorktreeEntry) =>
+  BranchMenuNoDeps(h, {
+    key: `branch:${path}`,
+    props: { path, branch, connected: isConnected(h.queries.workspace) },
+    onEmit: {
+      ClickedChanges: () => AppMessage.SelectedSidePanelTab({ tab: "changes" }),
+      ClickedOpenInEditor: () => AppMessage.ClickedOpenInEditor({ path }),
+      ClickedOpenInTerminal: () => AppMessage.ClickedOpenInTerminal({ path }),
+      ClickedCopyPath: () => AppMessage.ClickedCopyWorktreePath({ path }),
+    },
+  })
+)
+
+/** The side panel right of the main pane, and the button that opens it. With no worktree there is neither. */
 const sidePanel = AppDef.fragment((h, model: AppModel) => {
   const workspaceResult = h.queries.workspace
-  const main = AsyncResult.isSuccess(workspaceResult) ? resolveMain(model, workspaceResult.value) : null
-  if (main === null || main._tag !== "Worktree") return []
-  const { path } = main.entry
+  if (!AsyncResult.isSuccess(workspaceResult)) return []
+  const main = resolveMain(model, workspaceResult.value)
+  if (main._tag !== "Worktree") return []
   return [
     SidePanelNoDeps(h, {
       key: "side-panel",
       props: { open: model.sidePanelOpen, tab: model.sidePanelTab, width: model.sidePanelWidth },
-      slots: {
-        content: [
-          model.sidePanelTab === "files"
-            ? h.children.files(path, { fallback: () => PanelError(h, "ファイル") })
-            : h.children.changes(path, { fallback: () => PanelError(h, "変更") }),
-        ],
-      },
+      slots: { content: [sidePanelContent(h, model, workspaceResult.value, main.entry)] },
       onEmit: {
         SelectedTab: ({ tab }) => AppMessage.SelectedSidePanelTab({ tab }),
         Resized: ({ width }) => AppMessage.ResizedSidePanel({ width }),
@@ -342,6 +347,25 @@ const sidePanel = AppDef.fragment((h, model: AppModel) => {
     }),
     SidePanelToggle(h, { open: model.sidePanelOpen, onPress: AppMessage.ToggledSidePanel() }),
   ]
+})
+
+/** What the side panel's tab shows of the worktree. */
+const sidePanelContent = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, entry: WorktreeEntry) => {
+  const { path } = entry
+  switch (model.sidePanelTab) {
+    case "changes":
+      return h.children.changes(path, { fallback: () => PanelError(h, "変更") })
+    case "files":
+      return h.children.files(path, { fallback: () => PanelError(h, "ファイル") })
+    case "history": {
+      const active = activeTabOf(effectiveTabs(model.tabs, path))
+      return ThreadHistory(h, {
+        key: `history:${path}`,
+        props: buildThreadHistoryProps(workspace, entry, active?._tag === "Thread" ? active.threadId : null),
+        onEmit: { OpenedThread: ({ threadId }) => AppMessage.OpenedHistoryThread({ threadId }) },
+      })
+    }
+  }
 })
 
 /** The bound child panel of the active tab: a thread or a new-thread composer. */
@@ -435,7 +459,6 @@ export const AppNoDeps = AppDef.make({
     preferences: $.props.preferences ?? defaultPreferences,
     showSettings: false,
     ...($.props.openTabs ?? noOpenTabs),
-    historyOpen: false,
     creatingWorktrees: [],
     removingWorktrees: [],
     collapsedProjects: [],
@@ -494,7 +517,6 @@ export const AppNoDeps = AppDef.make({
         tabs: (tabs) => materialize(tabs, current),
         selectedWorktree: normalized,
         pendingSeq: seq,
-        historyOpen: false,
         collapsedProjects: (list) => list.filter((item) => item !== normalized),
         error: null,
       })
@@ -529,7 +551,6 @@ export const AppNoDeps = AppDef.make({
         activeTerminals: (map) => Object.fromEntries(Object.entries(map).filter(([path]) => !belongsToProject(path))),
         selectedWorktree: selected !== null && belongsToProject(selected) ? null : selected,
         pendingSeq: null,
-        historyOpen: false,
         error: null,
       })
       return next.run(saveOpenTabs(next.model))
@@ -570,7 +591,6 @@ export const AppNoDeps = AppDef.make({
         tabs: (tabs) => materialize(tabs, current),
         selectedWorktree: normalized,
         pendingSeq: seq,
-        historyOpen: false,
         collapsedProjects: (list) => list.filter((item) => item !== projectCwd),
       })
     },
@@ -619,7 +639,6 @@ export const AppNoDeps = AppDef.make({
         activeTerminals: (map) => Object.fromEntries(Object.entries(map).filter(([termPath]) => termPath !== path)),
         selectedWorktree: (selected) => current === path || selected === path ? projectCwd : selected,
         pendingSeq: null,
-        historyOpen: (open) => current === path ? false : open,
         error: branchError === null ? null : `Worktree は削除されましたが、ブランチを削除できませんでした: ${branchError}`,
       })
       return next.run(saveOpenTabs(next.model))
@@ -643,7 +662,6 @@ export const AppNoDeps = AppDef.make({
         tabs: (tabs) => materialize(tabs, current),
         selectedWorktree: path,
         pendingSeq: null,
-        historyOpen: false,
       })
     },
     SelectedTab: ($, { key }) => {
@@ -651,7 +669,6 @@ export const AppNoDeps = AppDef.make({
       if (current === null) return $.model
       const next = $.evolve({
         tabs: (tabs) => setTabs(tabs, current, { ...effectiveTabs(tabs, current), active: key }),
-        historyOpen: false,
       })
       return next.run(saveOpenTabs(next.model))
     },
@@ -701,7 +718,6 @@ export const AppNoDeps = AppDef.make({
           return setTabs(tabs, current, { items: [...before.items, { _tag: "NewThread", id }], active: id })
         },
         nextTabId: (n) => n + 1,
-        historyOpen: false,
       })
       return next.run(saveOpenTabs(next.model))
     },
@@ -712,7 +728,8 @@ export const AppNoDeps = AppDef.make({
       $.model.sidePanelOpen
         ? $.evolve({ sidePanelOpen: false })
         : $.evolve({ sidePanelOpen: true, sidePanelShown: true }),
-    SelectedSidePanelTab: ($, { tab }) => $.evolve({ sidePanelTab: tab }),
+    SelectedSidePanelTab: ($, { tab }) =>
+      $.evolve({ sidePanelOpen: true, sidePanelShown: true, sidePanelTab: tab }),
     ResizedSidePanel: ($, { width }) => $.evolve({ sidePanelWidth: Math.max(MIN_SIDE_PANEL_WIDTH, width) }),
     ClosedSidePanel: ($) => $.model.sidePanelOpen ? $.model : $.evolve({ sidePanelShown: false }),
     ClickedOpenInEditor: ($, { path }) =>
@@ -749,10 +766,9 @@ export const AppNoDeps = AppDef.make({
     SucceededCopyWorktreePath: ($, { path }) =>
       $.evolve({ error: null }).run(ShowToast.make({ id: "copied-path", title: "パスをコピーしました", description: path })),
     FailedCopyWorktreePath: ($, { message }) => $.evolve({ error: message }),
-    RequestedHistoryMenu: ($, { open }) => $.evolve({ historyOpen: open }),
     OpenedHistoryThread: ($, { threadId }) => {
       const current = currentWorktreePath($.model, $.queries.workspace)
-      if (current === null) return $.model.historyOpen ? $.evolve({ historyOpen: false }) : $.model
+      if (current === null) return $.model
       const next = $.evolve({
         tabs: (tabs) => {
           const stored = tabs[current]
@@ -766,7 +782,6 @@ export const AppNoDeps = AppDef.make({
             active: threadId,
           })
         },
-        historyOpen: false,
       })
       return next.run(saveOpenTabs(next.model))
     },
@@ -788,7 +803,7 @@ export const AppNoDeps = AppDef.make({
       })
       return next.run(saveOpenTabs(next.model))
     },
-    ClickedSettings: ($) => $.evolve({ showSettings: true, historyOpen: false }),
+    ClickedSettings: ($) => $.evolve({ showSettings: true }),
     ClosedSettings: ($) => $.evolve({ showSettings: false }),
     ChangedPreferences: ($, { preferences }) =>
       $.evolve({ preferences }).run(SavePreferences.make({ preferences })),
@@ -798,10 +813,7 @@ export const AppNoDeps = AppDef.make({
       if (resolveMain($.model, workspaceResult.value)._tag !== "Worktree") {
         return $.model.terminalOpen ? $.evolve({ terminalOpen: false }) : $.model
       }
-      return $.evolve({
-        terminalOpen: (open) => !open,
-        historyOpen: false,
-      })
+      return $.evolve({ terminalOpen: (open) => !open })
     },
     ClosedTerminalDrawer: ($) => $.evolve({ terminalOpen: false }),
     ResizedTerminalDrawer: ($, { height }) =>

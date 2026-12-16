@@ -12,7 +12,6 @@ export const AppModel = Schema.Struct({
   preferences: Preferences,
   showSettings: Schema.Boolean,
   ...OpenTabs.fields,
-  historyOpen: Schema.Boolean,
   creatingWorktrees: Schema.Array(Schema.String),
   removingWorktrees: Schema.Array(Schema.String),
   collapsedProjects: Schema.Array(Schema.String),
@@ -63,7 +62,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedCopyWorktreePath: { path: Schema.String },
   SucceededCopyWorktreePath: { path: Schema.String },
   FailedCopyWorktreePath: { message: Schema.String },
-  RequestedHistoryMenu: { open: Schema.Boolean },
   OpenedHistoryThread: { threadId: Schema.String },
   StartedNewThread: { tabId: Schema.String, threadId: Schema.String },
   ClickedSettings: {},
@@ -77,6 +75,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   EnteredSidebarEdge: {},
   LeftSidebar: {},
   ToggledSidePanel: {},
+  /** Opens the panel on the tab, if it is closed. */
   SelectedSidePanelTab: { tab: SidePanelTab },
   ResizedSidePanel: { width: Schema.Int },
   ClosedSidePanel: {},

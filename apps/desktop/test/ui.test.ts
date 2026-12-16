@@ -33,6 +33,8 @@ import { AppNoDeps } from "../src/renderer/components/app/App"
 import { DragPanelEdge, PanelEdgeDrag } from "../src/renderer/components/app/lib/DragPanelEdge"
 import { DEFAULT_SIDE_PANEL_WIDTH, MIN_SIDE_PANEL_WIDTH, SidePanelEvents } from "../src/renderer/components/app/lib/SidePanelModel"
 import { SidePanelNoDeps } from "../src/renderer/components/app/SidePanel"
+import { BranchMenuEvents, BranchMenuNoDeps } from "../src/renderer/components/app/BranchMenu"
+import { buildThreadHistoryProps, ThreadHistory, ThreadHistoryEvents } from "../src/renderer/components/app/ThreadHistory"
 import { RevealSelected } from "../src/renderer/components/kit/lib/RevealSelected"
 import { SidebarEvents, SidebarNoDeps } from "../src/renderer/components/app/Sidebar"
 import { WorktreeViewEvents, WorktreeViewNoDeps } from "../src/renderer/components/app/WorktreeView"
@@ -167,6 +169,10 @@ const hasChild = (s: { readonly view: View.Node<any, any> }, component: unknown,
 
 /** What the App keeps bound for the side panel of each worktree visited. */
 const sidePanelChildren = (...paths: ReadonlyArray<string>) => ({ files: paths, changes: paths })
+
+/** A button of the rail under the side panel's toggle, which is there while the panel is closed. */
+const railButton = (name: string) =>
+  HtmlLocator.role("button", { name }).pipe(Locator.inside(HtmlLocator.role("toolbar", { name: "Worktree のツール" })))
 
 interface SceneOfSelects {
   givenChild(child: typeof SelectMenu, key: string, model: unknown): unknown
@@ -635,7 +641,7 @@ test("App shows a worktree creation failure in the sidebar", () => {
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and slot content", () => {
+test("WorktreeViewNoDeps renders tabs and slot content", () => {
   const props: Component.Props<typeof WorktreeViewNoDeps> = {
     entryPath: "/Users/me/ade",
     entryLabel: "main",
@@ -646,22 +652,16 @@ test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and 
     ],
     sidebarOpen: true,
     sidePanelOpen: false,
-    terminalOpen: false,
-    historyOpen: false,
-    historyItems: [
-      { threadId: "t-recent", provider: "antigravity", title: "Latest task", removedBranch: null, approvalCount: 0, status: "idle" },
-      { threadId: "t-kept", provider: "claude", title: "Kept task", removedBranch: "old", approvalCount: 0, status: "idle" },
-    ],
   }
 
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(WorktreeViewNoDeps, props, {
-      slots: (h) => ({ content: h.div.attr("data-testid", "slot-panel").children("Active panel") }),
+      slots: (h) => ({
+        content: h.div.attr("data-testid", "slot-panel").children("Active panel"),
+        branch: h.div.attr("data-testid", "slot-branch").children("main"),
+        rail: h.div.attr("data-testid", "slot-rail").children("tools"),
+      }),
     })
-    const historyBtn = HtmlLocator.role("button", { name: "スレッド履歴" })
-    const toggleTermBtn = HtmlLocator.role("button", { name: "ターミナルを切り替え" })
-    const externalTermBtn = HtmlLocator.role("button", { name: "外部ターミナルで開く" })
-    const menuItems = HtmlLocator.role("menuitem")
 
     s.expectMount(Sortable.TrackDrag({ orientation: "horizontal" }))
       .expectMount(RevealSelected({ selected: true, label: "Earlier task" }))
@@ -671,40 +671,90 @@ test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and 
       .expect(HtmlLocator.role("tab", { name: /Earlier task/ })).toHaveAttribute("aria-selected", "true")
       .expect(HtmlLocator.role("tab", { name: /Latest task/ })).toHaveAttribute("aria-selected", "false")
       .expect(Locator.testId("slot-panel")).toHaveText("Active panel")
-      .expect(toggleTermBtn).toHaveAttribute("aria-expanded", "false")
-      .expect(externalTermBtn).toExist()
-      .expect(menuItems).toBeAbsent()
-      .childEmit(Menu, "history:/Users/me/ade", openMenu)
-      .emitted(WorktreeViewEvents.RequestedHistoryMenu({ open: true }))
-      .props({ ...props, historyOpen: true })
-      .expect(historyBtn).toHaveAttribute("aria-expanded", "true")
-      .expect(HtmlLocator.role("menuitem", { name: /Kept task/ })).toHaveText(/削除済み Worktree old/)
-
-    expect(s.all(menuItems).map((item) => Locator.textOf(item))).toEqual([
-      expect.stringContaining("Latest task"),
-      expect.stringContaining("Kept task"),
-    ])
-
-    s.childEmit(Menu, "history:/Users/me/ade", pickItem("t-kept"))
-      .emitted(WorktreeViewEvents.OpenedHistoryThread({ threadId: "t-kept" }))
+      .expect(Locator.testId("slot-branch")).toHaveText("main")
+      .expect(Locator.testId("slot-rail")).toHaveText("tools")
       .click(HtmlLocator.role("button", { name: "新しいタブ" }))
       .emitted(WorktreeViewEvents.ClickedNewTab())
       .click(HtmlLocator.role("button", { name: "タブ「Earlier task」を閉じる" }))
       .emitted(WorktreeViewEvents.ClosedTab({ key: "t-old" }))
-      .click(toggleTermBtn)
-      .emitted(WorktreeViewEvents.ToggledTerminal())
-      .click(HtmlLocator.role("button", { name: "エディタで開く" }))
-      .emitted(WorktreeViewEvents.ClickedOpenInEditor({ path: "/Users/me/ade" }))
-      .click(externalTermBtn)
-      .emitted(WorktreeViewEvents.ClickedOpenInTerminal({ path: "/Users/me/ade" }))
-      .click(HtmlLocator.role("button", { name: "Worktree のパスをコピー" }))
-      .emitted(WorktreeViewEvents.ClickedCopyWorktreePath({ path: "/Users/me/ade" }))
-      .props({ ...props, terminalOpen: true, sidePanelOpen: true })
-      .expect(toggleTermBtn).toHaveAttribute("aria-expanded", "true")
       // The tab that becomes active is the one scrolled into view
       .props({ ...props, activeKey: "t-recent" })
       .expectMount(RevealSelected({ selected: false, label: "Earlier task" }))
       .expectMount(RevealSelected({ selected: true, label: "Latest task" }))
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("BranchMenu shows the branch with its uncommitted lines, and what can be done with the worktree", () => {
+  const path = "/Users/me/ade"
+  const file = { origPath: null, staged: null, unstaged: "modified", stagedAdditions: null, stagedDeletions: null, binary: false } as const
+  const trigger = HtmlLocator.role("button")
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, branch: "feat/login", connected: true })
+    // Until git's status is read, the branch the server reported, and no counts
+    s.expect(trigger).toHaveText("feat/login")
+      .loaded("status", makeGitStatus(path, {
+        branch: "feat/renamed",
+        files: [
+          { ...file, path: "a.ts", unstagedAdditions: 5, unstagedDeletions: 1 },
+          { ...file, path: "b.ts", staged: "modified", stagedAdditions: 2, stagedDeletions: 0, unstagedAdditions: 3, unstagedDeletions: 0 },
+        ],
+      }))
+      .expect(trigger).toHaveText("feat/renamed+10-1")
+      .expect(HtmlLocator.role("menuitem")).toBeAbsent()
+      .childEmit(Menu, "menu", openMenu)
+    expect(s.all(HtmlLocator.role("menuitem")).map((item) => Locator.textOf(item))).toEqual([
+      "変更ファイル 2 個",
+      "エディターで開く",
+      "ターミナルで開く",
+      "パスをコピー",
+    ])
+    s.childEmit(Menu, "menu", pickItem("changes"))
+      .emitted(BranchMenuEvents.ClickedChanges())
+      .childEmit(Menu, "menu", pickItem("editor"))
+      .emitted(BranchMenuEvents.ClickedOpenInEditor())
+      .childEmit(Menu, "menu", pickItem("terminal"))
+      .emitted(BranchMenuEvents.ClickedOpenInTerminal())
+      .childEmit(Menu, "menu", pickItem("copy-path"))
+      .emitted(BranchMenuEvents.ClickedCopyPath())
+
+    // Without changes there are no counts, and a detached HEAD is named by its commit
+    s.loaded("status", makeGitStatus(path, { branch: null, detached: true }))
+      .expect(trigger).toHaveText("HEAD 0123456")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("BranchMenu names a folder without a branch after the folder", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path: "/Users/me/notes", branch: null, connected: true })
+    s.loadFailed("status", new CommandError({ message: "Git リポジトリではありません" }))
+      .expect(HtmlLocator.role("button")).toHaveText("notes")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ThreadHistory lists the worktree's threads, marks the one shown, and reports the one clicked", () => {
+  const latest = makeThread({ threadId: "t-recent", provider: "antigravity", createdSeq: 5, items: [userMessage("Latest task")] })
+  const kept = makeThread({ threadId: "t-kept", cwd: "/Users/me/wt/old", createdSeq: 3, items: [userMessage("Kept task")] })
+  const workspace = makeWorkspace({
+    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
+    worktrees: new Map([
+      ["/Users/me/wt/old", { ...makeWorktree("/Users/me/wt/old", "/Users/me/ade", "old"), removed: true }],
+    ]),
+    threads: new Map([[latest.threadId, latest], [kept.threadId, kept]]),
+    settings: { ...defaultSettings, deleteThreadsWithWorktree: false },
+  })
+  const entry = { path: "/Users/me/ade", projectCwd: "/Users/me/ade", branch: "main", isRoot: true }
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ThreadHistory, buildThreadHistoryProps(workspace, entry, "t-recent"))
+    s.expect(HtmlLocator.role("button", { name: /Latest task/ })).toHaveAttribute("aria-current", "true")
+      .expect(HtmlLocator.role("button", { name: /Kept task/ })).toHaveText(/削除済み Worktree old/)
+    expect(s.all(HtmlLocator.role("button")).map((item) => Locator.textOf(item))).toEqual([
+      expect.stringContaining("Latest task"),
+      expect.stringContaining("Kept task"),
+    ])
+    s.click(HtmlLocator.role("button", { name: /Kept task/ }))
+      .emitted(ThreadHistoryEvents.OpenedThread({ threadId: "t-kept" }))
+      .props(buildThreadHistoryProps(makeWorkspace(), entry, null))
+      .expect(Locator.text("この Worktree にはまだスレッドがありません")).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -720,10 +770,7 @@ test("WorktreeViewNoDeps shows a dragged tab where it would land and reports the
       tabs: [tab("a"), tab("b"), tab("c")],
       sidebarOpen: true,
       sidePanelOpen: false,
-      terminalOpen: false,
-      historyOpen: false,
-      historyItems: [],
-    }, { slots: () => ({ content: [] }) })
+    }, { slots: () => ({ content: [], branch: [], rail: [] }) })
     const from = { list: entryPath, index: 0 }
     const expectOrder = (order: Record<string, string>) => {
       for (const [key, value] of Object.entries(order)) {
@@ -777,27 +824,24 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/wt/feat")
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
       activeKey: "auto:/Users/me/wt/feat",
-      historyOpen: false,
-      historyItems: [
-        { threadId: "t-recent", title: "Latest task" },
-        { threadId: "t-old", title: "Earlier task" },
-      ],
     })
 
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.RequestedHistoryMenu({ open: true }))
-    expect(childProps(s, WorktreeViewNoDeps, featView).historyOpen).toBe(true)
+    s.click(railButton("履歴"))
+    expect(childProps(s, ThreadHistory)).toMatchObject({
+      items: [{ threadId: "t-recent", title: "Latest task" }, { threadId: "t-old", title: "Earlier task" }],
+      shownThreadId: null,
+    })
 
     // Opening a thread replaces the untouched starting composer
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.OpenedHistoryThread({ threadId: "t-old" }))
+    s.childEmit(ThreadHistory, "history:/Users/me/wt/feat", ThreadHistoryEvents.OpenedThread({ threadId: "t-old" }))
       .resolve(SaveOpenTabs, Component.noop)
+    expect(childProps(s, ThreadHistory).shownThreadId).toBe("t-old")
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
-      historyOpen: false,
       activeKey: "t-old",
       tabs: [{ key: "t-old", title: "Earlier task" }],
     })
 
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.RequestedHistoryMenu({ open: true }))
-      .childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.OpenedHistoryThread({ threadId: "t-recent" }))
+    s.childEmit(ThreadHistory, "history:/Users/me/wt/feat", ThreadHistoryEvents.OpenedThread({ threadId: "t-recent" }))
       .resolve(SaveOpenTabs, Component.noop)
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
       activeKey: "t-recent",
@@ -805,8 +849,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     })
 
     // Re-opening an open thread just activates its tab
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.RequestedHistoryMenu({ open: true }))
-      .childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.OpenedHistoryThread({ threadId: "t-old" }))
+    s.childEmit(ThreadHistory, "history:/Users/me/wt/feat", ThreadHistoryEvents.OpenedThread({ threadId: "t-old" }))
       .resolve(SaveOpenTabs, Component.noop)
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
       activeKey: "t-old",
@@ -853,8 +896,8 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     expect(childProps(s, WorktreeViewNoDeps, rootView)).toMatchObject({
       activeKey: "auto:/Users/me/ade",
       tabs: [{ key: "auto:/Users/me/ade", title: "新しいスレッド" }],
-      historyItems: [{ threadId: "t-root", title: "Root work" }],
     })
+    expect(childProps(s, ThreadHistory).items).toMatchObject([{ threadId: "t-root", title: "Root work" }])
     s.childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: "/Users/me/wt/feat" }))
     expect(childProps(s, WorktreeViewNoDeps, featView).tabs).toHaveLength(2)
 
@@ -1577,11 +1620,12 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
       activePath: "/Users/me/ade",
       projects: [{ worktrees: [{ path: "/Users/me/ade", label: "main" }] }],
     })
-    expect(childProps(s, WorktreeViewNoDeps, rootView).historyItems).toMatchObject([
+    s.click(railButton("履歴"))
+    expect(childProps(s, ThreadHistory).items).toMatchObject([
       { threadId: "t-kept", title: "Kept task", removedBranch: "old" },
     ])
 
-    s.childEmit(WorktreeViewNoDeps, rootView, WorktreeViewEvents.OpenedHistoryThread({ threadId: "t-kept" }))
+    s.childEmit(ThreadHistory, "history:/Users/me/ade", ThreadHistoryEvents.OpenedThread({ threadId: "t-kept" }))
       .resolve(SaveOpenTabs, Component.noop)
       .expectBound({
         ...sidePanelChildren("/Users/me/ade"),
@@ -2228,8 +2272,6 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
 
   await Effect.gen(function*() {
     const play = yield* HtmlPlay.make(AppTest, {})
-    const history = HtmlLocator.role("button", { name: "スレッド履歴" })
-
     // repo-two has the most recent thread, so its folder opens first, on a new-thread composer
     yield* play.expect(HtmlLocator.role("heading", { name: "repo-two · trunk" })).toExist()
     yield* play.mounted(EditPrompt, typedPrompt("Composer draft in repo-two"))
@@ -2237,8 +2279,8 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     // Open the feat worktree's thread from its history and type a draft into it
     yield* play.click(HtmlLocator.role("button", { name: /^feat/ }))
     yield* play.expectMount(shownPrompt(""))
-    yield* play.click(history)
-    yield* play.click(HtmlLocator.role("menuitem", { name: /Work on feat/ }))
+    yield* play.click(railButton("履歴"))
+    yield* play.click(HtmlLocator.role("button", { name: /^Claude.*Work on feat/ }))
     yield* play.expect(HtmlLocator.role("tab", { name: /Work on feat/ })).toHaveAttribute("aria-selected", "true")
     yield* play.mounted(EditPrompt, typedPrompt("Reply draft in feat"))
 
@@ -2851,12 +2893,14 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
 
     expect(childProps(s, SidePanelNoDeps).open).toBe(false)
     expect(childProps(s, FilesPanelNoDeps).active).toBe(false)
+    for (const name of ["ターミナル", "変更", "ファイル", "履歴"]) s.expect(railButton(name)).toExist()
 
     // The button at the top right opens it on the files
     const toggle = HtmlLocator.role("button", { name: "サイドパネル" })
     s.expect(toggle).toHaveAttribute("aria-expanded", "false")
       .click(toggle)
       .expect(toggle).toHaveAttribute("aria-expanded", "true")
+      .expect(railButton("ファイル")).toBeAbsent()
     expect(childProps(s, SidePanelNoDeps)).toEqual({ open: true, tab: "files", width: DEFAULT_SIDE_PANEL_WIDTH })
     expect(childProps(s, FilesPanelNoDeps, wtPath)).toEqual({ path: wtPath, connected: true, active: true })
     expect(hasChild(s, GitDiffPanelNoDeps)).toBe(false)
@@ -2888,24 +2932,31 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     s.click(toggle)
     expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tab: "changes" })
 
+    // So do the rail's buttons and the branch's menu, each on its own tab
+    s.click(toggle).click(railButton("ファイル"))
+    expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tab: "files" })
+    s.click(toggle).childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedChanges())
+    expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tab: "changes" })
+
     // External actions
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedOpenInEditor({ path: wtPath }))
+    expect(childProps(s, BranchMenuNoDeps)).toEqual({ path: wtPath, branch: "feat/login", connected: true })
+    s.childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedOpenInEditor())
       .expectExact(OpenInEditor)
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
     s.resolve(OpenInEditor, { path: wtPath })
 
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedOpenInEditor({ path: wtPath }))
+    s.childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedOpenInEditor())
       .fail(OpenInEditor, new CommandError({ message: "Editor failed to launch" }))
     expect(childProps(s, SidebarNoDeps)?.error).toMatch(/Editor failed to launch/)
     s.childEmit(SidebarNoDeps, SidebarEvents.DismissedError())
     expect(childProps(s, SidebarNoDeps)?.error).toBeNull()
 
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedOpenInTerminal({ path: wtPath }))
+    s.childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedOpenInTerminal())
       .expectExact(OpenInTerminal)
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
     s.resolve(OpenInTerminal, { path: wtPath })
 
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedCopyWorktreePath({ path: wtPath }))
+    s.childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedCopyPath())
       .expectExact(CopyText)
     expect(s.pending[0]?.command.args).toEqual({ text: wtPath })
     s.resolve(CopyText, { text: wtPath })
@@ -2959,7 +3010,7 @@ test("App closes the sidebar, floats it while the pointer is at the left edge, a
       .expect(frame).toHaveAttribute("class", /invisible/)
 
     // An error, shown only in the sidebar, brings it out too
-    s.childEmit(WorktreeViewNoDeps, `worktree:${path}`, WorktreeViewEvents.ClickedOpenInEditor({ path }))
+    s.childEmit(BranchMenuNoDeps, `branch:${path}`, BranchMenuEvents.ClickedOpenInEditor())
       .fail(OpenInEditor, new CommandError({ message: "Editor failed to launch" }))
       .expect(frame).toHaveAttribute("class", /(^| )translate-x-0/)
       .childEmit(SidebarNoDeps, SidebarEvents.DismissedError())
@@ -2983,6 +3034,9 @@ test("SidePanel reports its tabs, the drag of its edge, and the end of its slide
     s.expect(HtmlLocator.role("tab", { name: "ファイル" })).toHaveAttribute("aria-selected", "true")
       .expect(HtmlLocator.role("tab", { name: "変更" })).toHaveAttribute("aria-selected", "false")
       .expect(Locator.testId("slot")).toHaveText("Content")
+      .expectMount(RevealSelected({ selected: false, label: "変更" }))
+      .expectMount(RevealSelected({ selected: true, label: "ファイル" }))
+      .expectMount(RevealSelected({ selected: false, label: "履歴" }))
       .expectMount(DragPanelEdge())
       .childEmit(Tabs, selectTab("changes"))
       .emitted(SidePanelEvents.SelectedTab({ tab: "changes" }))
@@ -3671,7 +3725,7 @@ test("TimelineItemView and ApprovalCard render AskUserQuestion read-only and int
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("App toggles bottom terminal drawer via WorktreeView events and shortcuts without adding a tab", () => {
+test("App toggles bottom terminal drawer from its rail button and shortcuts without adding a tab", () => {
   const repoPath = "/Users/me/ade"
   const wtPath = "/Users/me/wt/feat"
   const featView = `worktree:${wtPath}`
@@ -3687,11 +3741,11 @@ test("App toggles bottom terminal drawer via WorktreeView events and shortcuts w
 
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-    expect(childProps(s, WorktreeViewNoDeps, featView)?.terminalOpen).toBe(false)
+    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false")
     expect(hasChild(s, TerminalPanelNoDeps, `terminal:${wtPath}`)).toBe(false)
 
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ToggledTerminal())
-    expect(childProps(s, WorktreeViewNoDeps, featView)?.terminalOpen).toBe(true)
+    s.click(railButton("ターミナル"))
+    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true")
     expect(childProps(s, WorktreeViewNoDeps, featView)?.tabs).toHaveLength(1)
     expect(hasChild(s, TerminalPanelNoDeps, `terminal:${wtPath}`)).toBe(true)
 
@@ -3703,24 +3757,24 @@ test("App toggles bottom terminal drawer via WorktreeView events and shortcuts w
         TerminalPanelEvents.SelectedTerminal({ terminalId: "term-1" }),
       )
       .childEmit(TerminalPanelNoDeps, `terminal:${wtPath}`, TerminalPanelEvents.Closed())
-    expect(childProps(s, WorktreeViewNoDeps, featView)?.terminalOpen).toBe(false)
+    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false")
 
     // Ctrl+` and Cmd+J toggle the drawer even while typing inside an editable field
     s.fireDocument("keydown", { key: "`", ctrl: true })
       .expectDefaultPrevented()
-    expect(childProps(s, WorktreeViewNoDeps, featView)?.terminalOpen).toBe(true)
+    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true")
     s.fireDocument("keydown", { key: "j", meta: true, editable: true })
       .expectDefaultPrevented()
-    expect(childProps(s, WorktreeViewNoDeps, featView)?.terminalOpen).toBe(false)
+    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false")
 
     // Clicking the button opens and closes cleanly
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ToggledTerminal())
-    expect(childProps(s, WorktreeViewNoDeps, featView)?.terminalOpen).toBe(true)
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ToggledTerminal())
-    expect(childProps(s, WorktreeViewNoDeps, featView)?.terminalOpen).toBe(false)
+    s.click(railButton("ターミナル"))
+    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true")
+    s.click(railButton("ターミナル"))
+    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false")
 
     // External terminal launcher remains intact
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedOpenInTerminal({ path: wtPath }))
+    s.childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedOpenInTerminal())
       .expectExact(OpenInTerminal)
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
     s.resolve(OpenInTerminal, { path: wtPath })
@@ -3730,8 +3784,6 @@ test("App toggles bottom terminal drawer via WorktreeView events and shortcuts w
 test("App switches terminal drawer cwd across worktrees and keeps the drawer behind Settings", () => {
   const repoPath = "/Users/me/ade"
   const wtPath = "/Users/me/wt/feat"
-  const featView = `worktree:${wtPath}`
-  const rootView = `worktree:${repoPath}`
   const workspace = makeWorkspace({
     lastSeq: 2,
     projects: new Map([[repoPath, makeProject(repoPath)]]),
@@ -3744,8 +3796,8 @@ test("App switches terminal drawer cwd across worktrees and keeps the drawer beh
 
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ToggledTerminal())
-    expect(childProps(s, WorktreeViewNoDeps, featView)?.terminalOpen).toBe(true)
+      .click(railButton("ターミナル"))
+    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true")
     s.childEmit(
       TerminalPanelNoDeps,
       `terminal:${wtPath}`,
@@ -3754,7 +3806,7 @@ test("App switches terminal drawer cwd across worktrees and keeps the drawer beh
 
     // Switch to project root worktree -> terminal drawer switches to terminal:/Users/me/ade
     s.childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: repoPath }))
-    expect(childProps(s, WorktreeViewNoDeps, rootView)?.terminalOpen).toBe(true)
+    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true")
     expect(hasChild(s, TerminalPanelNoDeps, `terminal:${repoPath}`)).toBe(true)
     s.childEmit(
       TerminalPanelNoDeps,
@@ -3766,10 +3818,10 @@ test("App switches terminal drawer cwd across worktrees and keeps the drawer beh
     s.childEmit(SidebarNoDeps, SidebarEvents.ClickedSettings())
     expect(hasChild(s, TerminalPanelNoDeps, `terminal:${repoPath}`)).toBe(true)
     s.childEmit(Dialog, "settings", closeDialog)
-    expect(childProps(s, WorktreeViewNoDeps, rootView)?.terminalOpen).toBe(true)
+    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true")
     expect(hasChild(s, TerminalPanelNoDeps, `terminal:${repoPath}`)).toBe(true)
     s.childEmit(TerminalPanelNoDeps, `terminal:${repoPath}`, TerminalPanelEvents.Closed())
-    expect(childProps(s, WorktreeViewNoDeps, rootView)?.terminalOpen).toBe(false)
+    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -3972,7 +4024,7 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
 
   await Effect.gen(function*() {
     const play = yield* HtmlPlay.make(AppLiveTerm, {})
-    const toggleBtn = HtmlLocator.role("button", { name: "ターミナルを切り替え" })
+    const toggleBtn = railButton("ターミナル")
 
     // Open drawer -> auto-creates term-1
     yield* play.click(toggleBtn)

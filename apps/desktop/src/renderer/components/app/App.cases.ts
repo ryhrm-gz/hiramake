@@ -84,7 +84,6 @@ const model = (overrides: Partial<Case.Case<typeof AppNoDeps>["model"] & object>
   showSettings: false,
   tabs: {},
   nextTabId: 1,
-  historyOpen: false,
   creatingWorktrees: [],
   removingWorktrees: [],
   collapsedProjects: [],
@@ -198,7 +197,9 @@ export const AppCases = Case.make(AppNoDeps, {
     model: model({
       selectedWorktree: FIXTURE_CWD,
       tabs: { [FIXTURE_CWD]: { items: [{ _tag: "NewThread", id: autoTabId(FIXTURE_CWD) }], active: null } },
-      historyOpen: true,
+      sidePanelOpen: true,
+      sidePanelShown: true,
+      sidePanelTab: "history",
     }),
     layer: sample,
   },
@@ -234,7 +235,9 @@ export const AppCases = Case.make(AppNoDeps, {
     model: model({
       selectedWorktree: FIXTURE_CWD,
       tabs: { [FIXTURE_CWD]: { items: [threadTab("t-fix")], active: "t-fix" } },
-      historyOpen: true,
+      sidePanelOpen: true,
+      sidePanelShown: true,
+      sidePanelTab: "history",
     }),
     layer: withWorkspace(
       liveWorkspaceLayer(
