@@ -34,7 +34,7 @@ import { defaultPreferences, Preferences } from "../../state/Preferences"
 import { SettingsDialog } from "../settings/SettingsDialog"
 import { SettingsPanel } from "../settings/SettingsPanel"
 import { DEFAULT_TERMINAL_HEIGHT, MAX_TERMINAL_HEIGHT, MIN_TERMINAL_HEIGHT } from "../terminal/lib/TerminalMounts"
-import { CloseTerminal, CreateTerminal, RefreshWorktreeTerminals, WorktreeTerminals } from "../../services/TerminalQueries"
+import { CloseTerminal, CreateTerminal, WorktreeTerminals } from "../../services/TerminalQueries"
 import { TerminalPanelNoDeps } from "../terminal/TerminalPanel"
 import { ThreadPanel } from "../thread/ThreadPanel"
 import { withToasts } from "../kit/Toasts"
@@ -300,7 +300,6 @@ const terminalDrawer = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry
     key: `terminal:${entry.path}`,
     props: {
       cwd: entry.path,
-      title: worktreeTitle(entry),
       connected: isConnected(h.queries.workspace),
       height: model.terminalHeight,
       preferredTerminalId: model.activeTerminals[entry.path] ?? null,
@@ -872,7 +871,6 @@ const AppDomainLive = Layer.mergeAll(
   WorktreeTerminals.layer.pipe(Layer.provide(AdeClient.layer)),
   CreateTerminal.layer.pipe(Layer.provide(AdeClient.layer)),
   CloseTerminal.layer.pipe(Layer.provide(AdeClient.layer)),
-  RefreshWorktreeTerminals.layer,
   AddProject.layer.pipe(Layer.provide(AdeClient.layer)),
   RemoveProject.layer.pipe(Layer.provide(AdeClient.layer)),
   CreateWorktree.layer.pipe(Layer.provide(AdeClient.layer)),

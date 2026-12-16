@@ -3,17 +3,16 @@ import { UiSchema } from "effect/ui"
 import { TerminalInfo } from "@ade/protocol"
 import { TerminalMountEvent } from "./TerminalMounts"
 
-const ConnectionStatus = Schema.Literals(["connecting", "connected", "disconnected", "exited"])
+const ConnectionStatus = Schema.Literals(["connecting", "connected", "disconnected"])
 
 export const TerminalPanelModel = Schema.Struct({
   activeTerminalId: Schema.NullOr(Schema.String),
   autoSpawned: Schema.Boolean,
   closingLast: Schema.Boolean,
   connection: ConnectionStatus,
-  exitCodes: Schema.Record(Schema.String, Schema.NullOr(Schema.Int)),
   closingIds: Schema.Array(Schema.String),
-  restarting: Schema.Boolean,
-  clearNonce: Schema.Int,
+  /** The only terminal had already ended when the drawer opened, and a new one takes its place. */
+  replacing: Schema.Boolean,
   reconnectNonce: Schema.Int,
   error: Schema.NullOr(Schema.String),
 })
@@ -28,10 +27,8 @@ export const TerminalPanelMessage = UiSchema.TaggedEnum({
   ClickedCloseTerminal: { terminalId: Schema.String },
   SucceededCloseTerminal: { terminalId: Schema.String },
   FailedCloseTerminal: { terminalId: Schema.String, message: Schema.String },
-  ClickedRestartTerminal: { terminalId: Schema.String },
-  CompletedRestartClose: { terminalId: Schema.String },
+  SucceededCloseReplaced: { terminalId: Schema.String },
   ClickedHideDrawer: {},
-  ClickedClear: {},
   ClickedReconnect: {},
   TerminalMounted: { terminalId: Schema.String, event: TerminalMountEvent },
   DraggedResize: { height: Schema.Int },

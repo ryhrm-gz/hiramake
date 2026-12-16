@@ -13,7 +13,10 @@ export const DEFAULT_TERMINAL_HEIGHT = 280
 export const TerminalMountEvent = Schema.Union([
   Schema.TaggedStruct("Connected", {}),
   Schema.TaggedStruct("Disconnected", {}),
-  Schema.TaggedStruct("Exited", { exitCode: Schema.NullOr(Schema.Int) }),
+  /** The shell ended while it was shown. */
+  Schema.TaggedStruct("Exited", {}),
+  /** The shell had already ended when the terminal was opened. */
+  Schema.TaggedStruct("FoundExited", {}),
 ])
 export type TerminalMountEvent = typeof TerminalMountEvent.Type
 
@@ -38,9 +41,6 @@ const isToggleShortcut = (ev: KeyboardEvent): boolean => {
   if (ev.metaKey && !ev.ctrlKey && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === "j") return true
   return false
 }
-
-const isClearShortcut = (ev: KeyboardEvent): boolean =>
-  ev.metaKey && !ev.ctrlKey && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === "k"
 
 const isNativeClipboardShortcut = (ev: KeyboardEvent, term: XTerm): boolean => {
   if (!ev.metaKey || ev.ctrlKey || ev.altKey || ev.shiftKey) return false
@@ -136,8 +136,8 @@ export const AttachTerminalResize = Mount.makeStream(
 
 export const AttachTerminal = Mount.makeStream(
   "AttachTerminal",
-  { args: { terminalId: Schema.String, clearNonce: Schema.Int } },
-  (node: HTMLElement, args, changes) =>
+  { args: { terminalId: Schema.String } },
+  (node: HTMLElement, args) =>
     Stream.callback<TerminalMountEvent, never, DesktopBridge>(
       Effect.fnUntraced(function*(queue) {
         const bridge = yield* DesktopBridge
@@ -156,7 +156,6 @@ export const AttachTerminal = Mount.makeStream(
         let lastCols = 0
         let lastRows = 0
         let rafId: number | null = null
-        let prevClearNonce = args.clearNonce
 
         const term = new Terminal({
           cursorBlink: true,
@@ -204,13 +203,6 @@ export const AttachTerminal = Mount.makeStream(
 
         term.attachCustomKeyEventHandler((ev) => {
           if (isToggleShortcut(ev)) return false
-          if (isClearShortcut(ev)) {
-            if (ev.type === "keydown") {
-              ev.preventDefault()
-              term.clear()
-            }
-            return false
-          }
           if (isNativeClipboardShortcut(ev, term)) return false
           return true
         })
@@ -280,13 +272,13 @@ export const AttachTerminal = Mount.makeStream(
             if (msg._tag === "Ready") {
               if (msg.status === "exited") {
                 exited = true
-                Queue.offerUnsafe(queue, { _tag: "Exited", exitCode: msg.exitCode })
+                Queue.offerUnsafe(queue, { _tag: "FoundExited" })
               } else {
                 Queue.offerUnsafe(queue, { _tag: "Connected" })
               }
             } else {
               exited = true
-              Queue.offerUnsafe(queue, { _tag: "Exited", exitCode: msg.exitCode })
+              Queue.offerUnsafe(queue, { _tag: "Exited" })
             }
           }
         }
@@ -296,15 +288,6 @@ export const AttachTerminal = Mount.makeStream(
             Queue.offerUnsafe(queue, { _tag: "Disconnected" })
           }
         }
-
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            if (next.clearNonce !== prevClearNonce) {
-              prevClearNonce = next.clearNonce
-              term.clear()
-            }
-          })
-        ).pipe(Effect.forkScoped)
 
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {

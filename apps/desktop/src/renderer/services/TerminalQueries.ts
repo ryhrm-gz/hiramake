@@ -75,13 +75,3 @@ export class CloseTerminal extends Command.Service<CloseTerminal>()("ade/desktop
     }),
   )
 }
-
-export class RefreshWorktreeTerminals extends Command.Service<RefreshWorktreeTerminals>()(
-  "ade/desktop/RefreshWorktreeTerminals",
-  {
-    args: { path: Schema.String },
-    invalidates: ({ path }) => [WorktreeTerminals.entry({ path })],
-  },
-) {
-  static readonly layer = this.toLayer(() => Effect.void)
-}

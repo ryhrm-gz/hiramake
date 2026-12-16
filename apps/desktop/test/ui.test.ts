@@ -95,7 +95,6 @@ import { TerminalPanelEvents } from "../src/renderer/components/terminal/lib/Ter
 import {
   CloseTerminal,
   CreateTerminal,
-  RefreshWorktreeTerminals,
   WorktreeTerminals,
 } from "../src/renderer/services/TerminalQueries"
 import { ApprovalCardEvents, ApprovalCardNoDeps } from "../src/renderer/components/thread/ApprovalCard"
@@ -304,7 +303,6 @@ const unusedTerminalLayers = Layer.mergeAll(
   WorktreeTerminals.toLayer(() => Effect.succeed([])),
   CreateTerminal.toLayer(() => Effect.die("unused")),
   CloseTerminal.toLayer(() => Effect.die("unused")),
-  RefreshWorktreeTerminals.toLayer(() => Effect.void),
 )
 
 const makeTerminalInfo = (terminalId: string, overrides: Partial<TerminalInfo> = {}): TerminalInfo => ({
@@ -3825,14 +3823,13 @@ test("App switches terminal drawer cwd across worktrees and keeps the drawer beh
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("TerminalPanel auto-spawns when empty, handles mount events, Clear, Resize, Reconnect, and Restart", () => {
+test("TerminalPanel auto-spawns when empty, handles mount events, Resize, Reconnect, and replaces a shell that had ended", () => {
   const t1 = makeTerminalInfo("term-1")
   const t2 = makeTerminalInfo("term-2")
 
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(TerminalPanelNoDeps, {
       cwd: "/tmp/repo",
-      title: "repo · main",
       connected: true,
       height: 280,
       preferredTerminalId: null,
@@ -3845,13 +3842,8 @@ test("TerminalPanel auto-spawns when empty, handles mount events, Clear, Resize,
       .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-1" }))
       .loaded("terminals", [t1])
       .expectMount(RevealSelected({ selected: true, label: "zsh" }))
-      .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 0 }))
+      .expectMount(AttachTerminal({ terminalId: "term-1" }))
       .mounted(AttachTerminal, { _tag: "Connected" })
-      .expect(Locator.text("実行中")).toExist()
-
-    // Clear bumps clearNonce without reconnecting
-    s.click(HtmlLocator.role("button", { name: "ターミナルをクリア" }))
-      .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 1 }))
 
     // Dragging the resize handle emits Resized
     s.mounted(AttachTerminalResize, 340)
@@ -3861,15 +3853,11 @@ test("TerminalPanel auto-spawns when empty, handles mount events, Clear, Resize,
     s.mounted(AttachTerminal, { _tag: "Disconnected" })
       .expect(Locator.text("切断")).toExist()
       .click(HtmlLocator.role("button", { name: "再接続" }))
-      .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 1 }))
-      .expect(Locator.text("接続中")).toExist()
+      .expectMount(AttachTerminal({ terminalId: "term-1" }))
+      .expect(Locator.text("切断")).toBeAbsent()
 
-    // Exited shows exit code + Restart, which closes exited session and creates a new one
-    s.mounted(AttachTerminal, { _tag: "Exited", exitCode: 130 })
-      .expectExact(RefreshWorktreeTerminals)
-      .resolve(RefreshWorktreeTerminals, Component.noop)
-      .expect(Locator.text("終了 (130)")).toExist()
-      .click(HtmlLocator.role("button", { name: "再起動" }))
+    // A shell that had already ended when it was opened gives its place to a new one, and the drawer stays
+    s.mounted(AttachTerminal, { _tag: "FoundExited" })
       .expectExact(CloseTerminal)
       .resolve(CloseTerminal, { terminalId: "term-1" })
       .expectExact(CreateTerminal)
@@ -3877,7 +3865,47 @@ test("TerminalPanel auto-spawns when empty, handles mount events, Clear, Resize,
       .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-2" }))
       .loaded("terminals", [t2])
       .expectMount(RevealSelected({ selected: true, label: "zsh" }))
-      .expectMount(AttachTerminal({ terminalId: "term-2", clearNonce: 1 }))
+      .expectMount(AttachTerminal({ terminalId: "term-2" }))
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("TerminalPanel closes the tab of a shell that ends, and the drawer with the last one", () => {
+  const t1 = makeTerminalInfo("term-1")
+  const t2 = makeTerminalInfo("term-2")
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(TerminalPanelNoDeps, {
+      cwd: "/tmp/repo",
+      connected: true,
+      height: 280,
+      preferredTerminalId: null,
+    })
+
+    s.expectMount(AttachTerminalResize({ minHeight: MIN_TERMINAL_HEIGHT, maxHeight: MAX_TERMINAL_HEIGHT }))
+      .loaded("terminals", [t1, t2])
+      .expectMount(RevealSelected({ selected: true, label: "zsh" }))
+      .expectMount(RevealSelected({ selected: false, label: "zsh 2" }))
+      .mounted(AttachTerminal, { _tag: "Connected" })
+
+    // Its neighbor is shown in its place
+    s.mounted(AttachTerminal, { _tag: "Exited" })
+      .expectExact(CloseTerminal)
+      .resolve(CloseTerminal, { terminalId: "term-1" })
+      .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-2" }))
+      .loaded("terminals", [t2])
+      .expectMount(AttachTerminal({ terminalId: "term-2" }))
+      .mounted(AttachTerminal, { _tag: "Connected" })
+
+    // The last one closes the drawer, and no new terminal starts
+    s.mounted(AttachTerminal, { _tag: "Exited" })
+      .expectExact(CloseTerminal)
+      .resolve(CloseTerminal, { terminalId: "term-2" })
+      .emitted(
+        TerminalPanelEvents.SelectedTerminal({ terminalId: null }),
+        TerminalPanelEvents.Closed(),
+      )
+      .loaded("terminals", [])
+      .expectNone()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -3888,7 +3916,6 @@ test("TerminalPanel supports multiple terminals, tab switching, neighbor kill, c
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(TerminalPanelNoDeps, {
       cwd: "/tmp/repo",
-      title: "repo · main",
       connected: true,
       height: 280,
       preferredTerminalId: null,
@@ -3898,9 +3925,8 @@ test("TerminalPanel supports multiple terminals, tab switching, neighbor kill, c
     s.expectMount(AttachTerminalResize({ minHeight: MIN_TERMINAL_HEIGHT, maxHeight: MAX_TERMINAL_HEIGHT }))
       .loaded("terminals", [t1])
       .expectMount(RevealSelected({ selected: true, label: "zsh" }))
-      .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 0 }))
+      .expectMount(AttachTerminal({ terminalId: "term-1" }))
       .mounted(AttachTerminal, { _tag: "Connected" })
-      .expect(Locator.text("実行中")).toExist()
 
     // The first terminal shows as the active tab before any is picked
     s.expect(HtmlLocator.role("tab", { name: "zsh" })).toHaveAttribute("aria-selected", "true")
@@ -3912,13 +3938,13 @@ test("TerminalPanel supports multiple terminals, tab switching, neighbor kill, c
       .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-2" }))
       .loaded("terminals", [t1, t2])
       .expectMount(RevealSelected({ selected: true, label: "zsh 2" }))
-      .expectMount(AttachTerminal({ terminalId: "term-2", clearNonce: 0 }))
+      .expectMount(AttachTerminal({ terminalId: "term-2" }))
       .expect(HtmlLocator.role("tab", { name: "zsh 2" })).toHaveAttribute("aria-selected", "true")
 
     // Switch back to first tab
     s.childEmit(Tabs, selectTab("term-1"))
       .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-1" }))
-      .expectMount(AttachTerminal({ terminalId: "term-1", clearNonce: 0 }))
+      .expectMount(AttachTerminal({ terminalId: "term-1" }))
 
     // Hide closes drawer without calling CloseTerminal
     s.click(HtmlLocator.role("button", { name: "ターミナルを隠す" }))
@@ -3930,7 +3956,7 @@ test("TerminalPanel supports multiple terminals, tab switching, neighbor kill, c
       .resolve(CloseTerminal, { terminalId: "term-1" })
       .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-2" }))
       .loaded("terminals", [t2])
-      .expectMount(AttachTerminal({ terminalId: "term-2", clearNonce: 0 }))
+      .expectMount(AttachTerminal({ terminalId: "term-2" }))
 
     // Kill last terminal -> emits SelectedTerminal(null) + Closed and does NOT re-auto-spawn on empty []
     s.click(HtmlLocator.role("button", { name: "ターミナル zsh を終了" }))
@@ -3964,7 +3990,6 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
         WorktreeTerminals.layer.pipe(Layer.provide(AdeClient.layer)),
         CreateTerminal.layer.pipe(Layer.provide(AdeClient.layer)),
         CloseTerminal.layer.pipe(Layer.provide(AdeClient.layer)),
-        RefreshWorktreeTerminals.layer,
         unusedGitLayers,
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),

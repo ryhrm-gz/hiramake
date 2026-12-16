@@ -8,7 +8,6 @@ import { AdeClient } from "../../services/AdeClient"
 import {
   CloseTerminal,
   CreateTerminal,
-  RefreshWorktreeTerminals,
   WorktreeTerminals,
 } from "../../services/TerminalQueries"
 import { RevealSelected } from "../kit/lib/RevealSelected"
@@ -40,6 +39,42 @@ const resolveActiveTerminal = (
   return terminals[0]
 }
 
+const createTerminal = (cwd: string) =>
+  CreateTerminal.make({ cwd }).pipe(
+    Command.match({
+      onSuccess: (terminal) => TerminalPanelMessage.SucceededCreateTerminal({ terminal }),
+      onFailure: (err) => TerminalPanelMessage.FailedCreateTerminal({ message: err.message }),
+    }),
+  )
+
+const closeTerminal = (cwd: string, terminalId: string) =>
+  CloseTerminal.make({ terminalId, cwd }).pipe(
+    Command.match({
+      onSuccess: () => TerminalPanelMessage.SucceededCloseTerminal({ terminalId }),
+      onFailure: (err) => TerminalPanelMessage.FailedCloseTerminal({ terminalId, message: err.message }),
+    }),
+  )
+
+/** The Model while a tab closes, because it was closed or its shell ended: its neighbor is shown in its place. */
+const closingTab = (
+  model: TerminalPanelModel,
+  terminals: ReadonlyArray<TerminalInfo>,
+  active: TerminalInfo | undefined,
+  terminalId: string,
+): Partial<TerminalPanelModel> => {
+  const remaining = terminals.filter((t) => t.terminalId !== terminalId)
+  const index = terminals.findIndex((t) => t.terminalId === terminalId)
+  const neighbor = remaining[Math.min(Math.max(0, index), Math.max(0, remaining.length - 1))]
+  const switchActive = active?.terminalId === terminalId
+  return {
+    closingIds: [...model.closingIds, terminalId],
+    closingLast: remaining.length === 0,
+    activeTerminalId: switchActive ? (neighbor?.terminalId ?? null) : model.activeTerminalId,
+    connection: switchActive ? "connecting" : model.connection,
+    error: null,
+  }
+}
+
 /**
  * ```
  * section drawer (Tabs)
@@ -60,7 +95,6 @@ export const TerminalPanelNoDeps = Html.component({
   name: "TerminalPanel",
   props: Schema.Struct({
     cwd: Schema.String,
-    title: Schema.String,
     connected: Schema.Boolean,
     height: Schema.Int,
     preferredTerminalId: Schema.NullOr(Schema.String),
@@ -85,49 +119,33 @@ export const TerminalPanelNoDeps = Html.component({
     autoSpawned: false,
     closingLast: false,
     connection: "connecting",
-    exitCodes: {},
     closingIds: [],
-    restarting: false,
-    clearNonce: 0,
+    replacing: false,
     reconnectNonce: 0,
     error: null,
   }),
   update: {
     LoadedEmptyTerminals: ($) => {
-      if ($.model.autoSpawned || $.model.closingLast || $.model.restarting || !$.props.connected) {
+      if ($.model.autoSpawned || $.model.closingLast || $.model.replacing || !$.props.connected) {
         return $.model
       }
-      return $.evolve({ autoSpawned: true, error: null }).run(
-        CreateTerminal.make({ cwd: $.props.cwd }).pipe(
-          Command.match({
-            onSuccess: (terminal) => TerminalPanelMessage.SucceededCreateTerminal({ terminal }),
-            onFailure: (err) => TerminalPanelMessage.FailedCreateTerminal({ message: err.message }),
-          }),
-        ),
-      )
+      return $.evolve({ autoSpawned: true, error: null }).run(createTerminal($.props.cwd))
     },
     ClickedNewTerminal: ($) => {
       if (!$.props.connected) return $.model
-      return $.evolve({ error: null, closingLast: false }).run(
-        CreateTerminal.make({ cwd: $.props.cwd }).pipe(
-          Command.match({
-            onSuccess: (terminal) => TerminalPanelMessage.SucceededCreateTerminal({ terminal }),
-            onFailure: (err) => TerminalPanelMessage.FailedCreateTerminal({ message: err.message }),
-          }),
-        ),
-      )
+      return $.evolve({ error: null, closingLast: false }).run(createTerminal($.props.cwd))
     },
     SucceededCreateTerminal: ($, { terminal }) =>
       $.evolve({
         activeTerminalId: terminal.terminalId,
         connection: "connecting",
-        restarting: false,
+        replacing: false,
         closingLast: false,
         error: null,
       }).emit(TerminalPanelEvents.SelectedTerminal({ terminalId: terminal.terminalId })),
     FailedCreateTerminal: ($, { message }) =>
       $.evolve({
-        restarting: false,
+        replacing: false,
         error: message,
       }),
     SelectedTab: ($, { terminalId }) => {
@@ -144,25 +162,7 @@ export const TerminalPanelNoDeps = Html.component({
       if (!$.props.connected || $.model.closingIds.includes(terminalId)) return $.model
       const terminals = AsyncResult.isSuccess($.queries.terminals) ? $.queries.terminals.value : []
       const active = resolveActiveTerminal(terminals, $.model.activeTerminalId, $.props.preferredTerminalId)
-      const remaining = terminals.filter((t) => t.terminalId !== terminalId)
-      const index = terminals.findIndex((t) => t.terminalId === terminalId)
-      const neighbor = remaining[Math.min(Math.max(0, index), Math.max(0, remaining.length - 1))]
-      const switchActive = active?.terminalId === terminalId
-
-      return $.evolve({
-        closingIds: (ids) => [...ids, terminalId],
-        closingLast: remaining.length === 0,
-        activeTerminalId: switchActive ? (neighbor?.terminalId ?? null) : $.model.activeTerminalId,
-        connection: switchActive ? "connecting" : $.model.connection,
-        error: null,
-      }).run(
-        CloseTerminal.make({ terminalId, cwd: $.props.cwd }).pipe(
-          Command.match({
-            onSuccess: () => TerminalPanelMessage.SucceededCloseTerminal({ terminalId }),
-            onFailure: (err) => TerminalPanelMessage.FailedCloseTerminal({ terminalId, message: err.message }),
-          }),
-        ),
-      )
+      return $.evolve(closingTab($.model, terminals, active, terminalId)).run(closeTerminal($.props.cwd, terminalId))
     },
     SucceededCloseTerminal: ($, { terminalId }) => {
       const terminals = AsyncResult.isSuccess($.queries.terminals) ? $.queries.terminals.value : []
@@ -187,39 +187,16 @@ export const TerminalPanelNoDeps = Html.component({
       $.evolve({
         closingIds: (ids) => ids.filter((id) => id !== terminalId),
         closingLast: false,
-        restarting: false,
+        replacing: false,
         error: message,
       }),
-    ClickedRestartTerminal: ($, { terminalId }) => {
-      if (!$.props.connected || $.model.restarting || $.model.closingIds.includes(terminalId)) return $.model
-      return $.evolve({
-        restarting: true,
-        closingIds: (ids) => [...ids, terminalId],
-        error: null,
-      }).run(
-        CloseTerminal.make({ terminalId, cwd: $.props.cwd }).pipe(
-          Command.match({
-            onSuccess: () => TerminalPanelMessage.CompletedRestartClose({ terminalId }),
-            onFailure: (err) => TerminalPanelMessage.FailedCloseTerminal({ terminalId, message: err.message }),
-          }),
-        ),
-      )
-    },
-    CompletedRestartClose: ($, { terminalId }) =>
+    SucceededCloseReplaced: ($, { terminalId }) =>
       $.evolve({
         closingIds: (ids) => ids.filter((id) => id !== terminalId),
         connection: "connecting",
         error: null,
-      }).run(
-        CreateTerminal.make({ cwd: $.props.cwd }).pipe(
-          Command.match({
-            onSuccess: (terminal) => TerminalPanelMessage.SucceededCreateTerminal({ terminal }),
-            onFailure: (err) => TerminalPanelMessage.FailedCreateTerminal({ message: err.message }),
-          }),
-        ),
-      ),
+      }).run(createTerminal($.props.cwd)),
     ClickedHideDrawer: ($) => $.emit(TerminalPanelEvents.Closed()),
-    ClickedClear: ($) => $.evolve({ clearNonce: (n) => n + 1 }),
     ClickedReconnect: ($) =>
       $.evolve({
         reconnectNonce: (n) => n + 1,
@@ -236,10 +213,21 @@ export const TerminalPanelNoDeps = Html.component({
         case "Disconnected":
           return $.evolve({ connection: "disconnected" })
         case "Exited":
-          return $.evolve({
-            connection: "exited",
-            exitCodes: (codes) => ({ ...codes, [terminalId]: event.exitCode }),
-          }).run(RefreshWorktreeTerminals.make({ path: $.props.cwd }))
+        case "FoundExited": {
+          if ($.model.closingIds.includes(terminalId)) return $.model
+          // Closing the drawer as it opens would leave no way to a terminal, so a new one takes the dead one's place.
+          if (event._tag === "FoundExited" && terminals.length === 1) {
+            return $.evolve({ replacing: true, closingIds: [terminalId], error: null }).run(
+              CloseTerminal.make({ terminalId, cwd: $.props.cwd }).pipe(
+                Command.match({
+                  onSuccess: () => TerminalPanelMessage.SucceededCloseReplaced({ terminalId }),
+                  onFailure: (err) => TerminalPanelMessage.FailedCloseTerminal({ terminalId, message: err.message }),
+                }),
+              ),
+            )
+          }
+          return $.evolve(closingTab($.model, terminals, active, terminalId)).run(closeTerminal($.props.cwd, terminalId))
+        }
       }
     },
     DraggedResize: ($, { height }) => $.emit(TerminalPanelEvents.Resized({ height })),
@@ -255,7 +243,7 @@ export const TerminalPanelNoDeps = Html.component({
       terminalsResult,
       terminals,
       active,
-      creating: h.isRunning(CreateTerminal) || model.restarting,
+      creating: h.isRunning(CreateTerminal) || model.replacing,
     }
     const tabLabels = terminalTabLabels(terminals)
 
@@ -291,7 +279,7 @@ export const TerminalPanelNoDeps = Html.component({
                 ),
                 NewTerminalButton(h, state),
               ),
-              TerminalHeaderActions(h, state, h.props),
+              TerminalHeaderActions(h, state),
             ),
             model.error !== null && TerminalAlert(h, model.error),
             active === undefined
@@ -310,7 +298,6 @@ export const TerminalPanel = TerminalPanelNoDeps.pipe(
       WorktreeTerminals.layer,
       CreateTerminal.layer,
       CloseTerminal.layer,
-      RefreshWorktreeTerminals.layer,
     ).pipe(Layer.provide(AdeClient.layer)),
   ),
 )

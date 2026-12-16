@@ -14,7 +14,6 @@ import { TerminalPanelNoDeps } from "./TerminalPanel"
 
 const props = {
   cwd: FIXTURE_CWD,
-  title: "ade · main",
   connected: true,
   height: DEFAULT_TERMINAL_HEIGHT,
   preferredTerminalId: null,
@@ -39,10 +38,6 @@ export const TerminalPanelCases = Case.make(TerminalPanelNoDeps, {
   tall: {
     props: { ...props, height: MAX_TERMINAL_HEIGHT },
     layer: Layer.mergeAll(terminalsLayer([zsh]), terminalSocketLayer({ "term-1": { output: longSession } })),
-  },
-  exited: {
-    props,
-    layer: Layer.mergeAll(terminalsLayer([zsh]), terminalSocketLayer({ "term-1": { output: "logout", exitCode: 130 } })),
   },
   disconnectedSocket: {
     props,

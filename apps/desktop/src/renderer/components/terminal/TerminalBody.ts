@@ -21,7 +21,7 @@ export interface TerminalDrawerState {
   readonly terminals: ReadonlyArray<TerminalInfo>
   /** The shown terminal: the one picked, the parent's preferred one, or the first. */
   readonly active: TerminalInfo | undefined
-  /** A terminal is being created or restarted. */
+  /** A terminal is being created, or takes the place of one that had ended. */
   readonly creating: boolean
 }
 
@@ -70,10 +70,7 @@ export const TerminalBody = (h: H, state: TerminalDrawerState) => {
         .key(`xterm:${active.terminalId}:${model.reconnectNonce}`)
         .class("flex-1 min-h-0 overflow-hidden size-full")
         .onMount(
-          AttachTerminal({
-            terminalId: active.terminalId,
-            clearNonce: model.clearNonce,
-          }).pipe(
+          AttachTerminal({ terminalId: active.terminalId }).pipe(
             Mount.map((event) => TerminalPanelMessage.TerminalMounted({ terminalId: active.terminalId, event })),
           ),
         )

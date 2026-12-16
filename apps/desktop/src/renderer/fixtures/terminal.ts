@@ -7,7 +7,7 @@ import { Effect, Layer } from "effect"
 import { CommandError } from "../services/Commands"
 import { DesktopBridge } from "../services/DesktopBridge"
 import { TerminalSocket, type TerminalSocketConnection } from "../components/terminal/lib/TerminalMounts"
-import { CloseTerminal, CreateTerminal, RefreshWorktreeTerminals, WorktreeTerminals } from "../services/TerminalQueries"
+import { CloseTerminal, CreateTerminal, WorktreeTerminals } from "../services/TerminalQueries"
 import { at, FIXTURE_CWD } from "./workspace"
 
 export const makeTerminalInfo = (terminalId: string, overrides: Partial<TerminalInfo> = {}): TerminalInfo => ({
@@ -34,12 +34,10 @@ const bold = (s: string) => `${ESC}1m${s}${ESC}0m`
 
 export const PROMPT = `${blue("~/src/ade")} ${dim("main")} ${green("❯")} `
 
-/** A shell session: what it printed so far, and how it ends. */
+/** A shell session: what it printed so far. Typing `exit` ends it. */
 export interface TerminalScript {
   /** Written once the socket opens, after `Ready`. Use `\r\n` for new lines. */
   readonly output?: string
-  /** Sends `Exited` after the output, as when the shell ends. */
-  readonly exitCode?: number | null
   /** Closes without opening, as when the server is gone: the panel shows "disconnected". */
   readonly refuse?: boolean
 }
@@ -98,10 +96,6 @@ class ScriptedConnection implements TerminalSocketConnection {
     this.onopen?.call(this.self, new Event("open"))
     this.text({ _tag: "Ready", terminalId: this.terminalId, status: "running", exitCode: null, cols: 80, rows: 24 })
     if (this.script.output !== undefined) this.write(this.script.output)
-    if (this.script.exitCode !== undefined) {
-      this.write("\r\n[process exited]\r\n")
-      this.text({ _tag: "Exited", exitCode: this.script.exitCode, signal: null })
-    }
   }
 
   private text(message: unknown) {
@@ -121,6 +115,10 @@ class ScriptedConnection implements TerminalSocketConnection {
       if (ch === "\r") {
         const command = this.line.trim()
         this.line = ""
+        if (command === "exit") {
+          this.text({ _tag: "Exited", exitCode: 0, signal: null })
+          return
+        }
         this.write(command === "" ? `\r\n${PROMPT}` : `\r\n${dim(`(workbench) ${command}: not a real shell`)}\r\n${PROMPT}`)
       } else if (ch === "\u007f") {
         if (this.line.length > 0) {
@@ -159,23 +157,33 @@ export const terminalSocketLayer = (scripts: Readonly<Record<string, TerminalScr
 
 let created = 0
 
-/** Terminal queries over a fixed list; new terminals get fresh ids. */
+/** Terminal queries over a list that starts as `terminals`; new terminals get fresh ids. */
 export const terminalsLayer = (terminals: ReadonlyArray<TerminalInfo>) =>
-  Layer.mergeAll(
-    WorktreeTerminals.toLayer(({ path }) => Effect.succeed(terminals.map((t) => ({ ...t, cwd: path })))),
-    CreateTerminal.toLayer(({ cwd }) =>
-      Effect.succeed(makeTerminalInfo(`term-new-${++created}`, { cwd })).pipe(Effect.delay("300 millis"))
-    ),
-    CloseTerminal.toLayer(({ terminalId }) => Effect.succeed({ terminalId })),
-    RefreshWorktreeTerminals.toLayer(() => Effect.void),
-  )
+  Layer.unwrap(Effect.sync(() => {
+    let open = terminals
+    return Layer.mergeAll(
+      WorktreeTerminals.toLayer(({ path }) => Effect.sync(() => open.map((t) => ({ ...t, cwd: path })))),
+      CreateTerminal.toLayer(({ cwd }) =>
+        Effect.sync(() => {
+          const terminal = makeTerminalInfo(`term-new-${++created}`, { cwd })
+          open = [...open, terminal]
+          return terminal
+        }).pipe(Effect.delay("300 millis"))
+      ),
+      CloseTerminal.toLayer(({ terminalId }) =>
+        Effect.sync(() => {
+          open = open.filter((t) => t.terminalId !== terminalId)
+          return { terminalId }
+        })
+      ),
+    )
+  }))
 
 /** The terminal list never loads. */
 export const terminalsLoadingLayer = Layer.mergeAll(
   WorktreeTerminals.toLayer(() => Effect.never),
   CreateTerminal.toLayer(() => Effect.never),
   CloseTerminal.toLayer(({ terminalId }) => Effect.succeed({ terminalId })),
-  RefreshWorktreeTerminals.toLayer(() => Effect.void),
 )
 
 /** No terminals yet, and creating one fails with `message`. */
@@ -184,5 +192,4 @@ export const terminalsCreateFailingLayer = (message: string) =>
     WorktreeTerminals.toLayer(() => Effect.succeed([])),
     CreateTerminal.toLayer(() => Effect.fail(new CommandError({ message }))),
     CloseTerminal.toLayer(({ terminalId }) => Effect.succeed({ terminalId })),
-    RefreshWorktreeTerminals.toLayer(() => Effect.void),
   )
