@@ -121,6 +121,39 @@ export const parseFileMentions = (text: string): ReadonlyArray<string> => {
 }
 
 // ---------------------------------------------------------------------------
+// Attachments
+// ---------------------------------------------------------------------------
+
+/** The largest file a message can carry. */
+export const MAX_ATTACHMENT_BYTES = 30 * 1024 * 1024
+
+/** A file sent with a message. The server keeps a copy, so the original can change or go away. */
+export const Attachment = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  /** Empty when the client couldn't tell. */
+  mimeType: Schema.String,
+  size: Schema.Int,
+})
+export type Attachment = typeof Attachment.Type
+
+const IMAGE_MIME_TYPES: ReadonlyArray<string> = ["image/png", "image/jpeg", "image/gif", "image/webp"]
+
+/** Whether agents see the file as an image, rather than open it as a file. */
+export const isImageAttachment = (attachment: Attachment): boolean => IMAGE_MIME_TYPES.includes(attachment.mimeType)
+
+/** What the user sends in one turn: text, files or both. */
+export const MessageInput = Schema.Struct({
+  text: Schema.String,
+  attachmentIds: Schema.optional(Schema.Array(Schema.String)),
+}).check(
+  Schema.makeFilter(({ text, attachmentIds }) =>
+    text !== "" || (attachmentIds !== undefined && attachmentIds.length > 0) || "Expected text or an attachment"
+  ),
+)
+export type MessageInput = typeof MessageInput.Type
+
+// ---------------------------------------------------------------------------
 // Normalized events (provider-independent)
 // ---------------------------------------------------------------------------
 
@@ -143,6 +176,7 @@ export const TurnStarted = Schema.TaggedStruct("TurnStarted", {
   threadId: Schema.String,
   turnId: Schema.String,
   text: Schema.String,
+  attachments: Schema.optional(Schema.Array(Attachment)),
 })
 export const ThinkingDelta = Schema.TaggedStruct("ThinkingDelta", {
   threadId: Schema.String,
@@ -509,6 +543,24 @@ export class ProviderSkillsFailed extends Schema.TaggedError<ProviderSkillsFaile
   { httpApiStatus: 500 },
 ) {}
 
+export class AttachmentNotFound extends Schema.TaggedError<AttachmentNotFound>()(
+  "AttachmentNotFound",
+  { id: Schema.String },
+  { httpApiStatus: 404 },
+) {}
+
+export class AttachmentTooLarge extends Schema.TaggedError<AttachmentTooLarge>()(
+  "AttachmentTooLarge",
+  { name: Schema.String },
+  { httpApiStatus: 413 },
+) {}
+
+export class AttachmentSaveFailed extends Schema.TaggedError<AttachmentSaveFailed>()(
+  "AttachmentSaveFailed",
+  { name: Schema.String, message: Schema.String },
+  { httpApiStatus: 500 },
+) {}
+
 export class ThreadAlreadyActive extends Schema.TaggedError<ThreadAlreadyActive>()(
   "ThreadAlreadyActive",
   { threadId: Schema.String },
@@ -655,16 +707,16 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
       model: Schema.optional(Schema.String),
       effort: Schema.optional(EffortLevel),
       permissionMode: Schema.optional(PermissionMode),
-      initialMessage: Schema.optional(Schema.NonEmptyString),
+      initialMessage: Schema.optional(MessageInput),
     }),
     success: Schema.Struct({ threadId: Schema.String }),
-    error: ProviderUnavailable,
+    error: [ProviderUnavailable, AttachmentNotFound],
   }),
   HttpApiEndpoint.post("sendTurn", "/threads/:threadId/turns", {
     params: ThreadParams,
-    payload: Schema.Struct({ text: Schema.NonEmptyString }),
+    payload: MessageInput,
     success: Schema.Struct({ turnId: Schema.String }),
-    error: [ThreadNotFound, TurnInProgress, ProviderUnavailable, ThreadArchived],
+    error: [ThreadNotFound, TurnInProgress, ProviderUnavailable, ThreadArchived, AttachmentNotFound],
   }),
   HttpApiEndpoint.post("interrupt", "/threads/:threadId/interrupt", {
     params: ThreadParams,
@@ -712,6 +764,16 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
   }),
   HttpApiEndpoint.get("health", "/health", {
     success: HttpApiSchema.NoContent,
+  }),
+) {}
+
+/** A client uploads a file first, then names it in a message. `GET /attachments/:id` answers with its bytes. */
+export class AttachmentsApi extends HttpApiGroup.make("attachments", { topLevel: true }).add(
+  HttpApiEndpoint.post("uploadAttachment", "/attachments", {
+    query: { name: Schema.NonEmptyString, mimeType: Schema.String },
+    payload: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
+    success: Attachment,
+    error: [AttachmentTooLarge, AttachmentSaveFailed],
   }),
 ) {}
 
@@ -826,6 +888,7 @@ export class TerminalsApi extends HttpApiGroup.make("terminals", { topLevel: tru
 
 export class Api extends HttpApi.make("ade").add(
   ThreadsApi,
+  AttachmentsApi,
   ProjectsApi,
   SettingsApi,
   ProvidersApi,
