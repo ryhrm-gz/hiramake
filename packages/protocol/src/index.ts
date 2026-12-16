@@ -419,7 +419,7 @@ export const GitFileDiff = Schema.Struct({
 export type GitFileDiff = typeof GitFileDiff.Type
 
 // ---------------------------------------------------------------------------
-// File search
+// Files
 // ---------------------------------------------------------------------------
 
 export const FileEntry = Schema.Struct({
@@ -428,6 +428,16 @@ export const FileEntry = Schema.Struct({
   kind: Schema.Literals(["file", "directory"]),
 })
 export type FileEntry = typeof FileEntry.Type
+
+/** A worktree file as text. `content` is empty for a binary file, and cut at a line end when `truncated`. */
+export const FileContent = Schema.Struct({
+  path: Schema.String,
+  file: Schema.String,
+  content: Schema.String,
+  binary: Schema.Boolean,
+  truncated: Schema.Boolean,
+})
+export type FileContent = typeof FileContent.Type
 
 export const AppEvent = Schema.Union([
   ThreadStarted,
@@ -558,6 +568,18 @@ export class InvalidGitFilePath extends Schema.TaggedError<InvalidGitFilePath>()
   "InvalidGitFilePath",
   { path: Schema.String, file: Schema.String },
   { httpApiStatus: 400 },
+) {}
+
+export class FileNotFound extends Schema.TaggedError<FileNotFound>()(
+  "FileNotFound",
+  { path: Schema.String, file: Schema.String },
+  { httpApiStatus: 404 },
+) {}
+
+export class FileReadFailed extends Schema.TaggedError<FileReadFailed>()(
+  "FileReadFailed",
+  { path: Schema.String, file: Schema.String, message: Schema.String },
+  { httpApiStatus: 500 },
 ) {}
 
 export class GitCommandFailed extends Schema.TaggedError<GitCommandFailed>()(
@@ -767,6 +789,17 @@ export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
     query: { path: Schema.NonEmptyString, query: Schema.String },
     success: Schema.Struct({ entries: Schema.Array(FileEntry) }),
     error: [WorktreeNotFound, NotAGitRepository, GitCommandFailed],
+  }),
+  /** Every file of the worktree, tracked or not, except ignored ones. */
+  HttpApiEndpoint.get("listFiles", "/git/tree", {
+    query: { path: Schema.NonEmptyString },
+    success: Schema.Struct({ files: Schema.Array(Schema.String) }),
+    error: [WorktreeNotFound, NotAGitRepository, GitCommandFailed],
+  }),
+  HttpApiEndpoint.get("readFile", "/git/file", {
+    query: { path: Schema.NonEmptyString, file: Schema.NonEmptyString },
+    success: FileContent,
+    error: [WorktreeNotFound, NotAGitRepository, InvalidGitFilePath, FileNotFound, FileReadFailed],
   }),
 ) {}
 
