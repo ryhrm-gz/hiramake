@@ -15,24 +15,27 @@
 `app/SidebarDock.ts` places the sidebar (`app/Sidebar.ts`) at the window's left edge, with the button that opens and closes it.
 
 - `AppModel` holds its state: `sidebarOpen`, and `sidebarPeeking` while the pointer holds the closed sidebar out over the main pane. It comes out at the left edge (`SidebarEdge`) and goes away when the pointer is elsewhere in the window (`SidebarBackdrop`) or the window loses focus, but stays when the pointer slips out of the window.
+- It floats as a rounded card, 8px off the window's side and bottom, under the title bar, so the tabs stay in reach. The title bar strip over it (`SidebarDock`) is there only while it is docked.
 - It is always mounted, and `invisible` while it is away. It slides like the side panel (`ease-panel`, 220ms): the dock's width and the frame's `translate` move together.
 - Closed, the main pane's title bar starts right of the toggle (`sidebarOpen` in `WorktreeView`'s props).
 - A worktree is created with one random name for its folder and its branch, and the server renames the branch after the first prompt sent in it. Until then (`isUnnamedWorktree`) `worktreeLabel` is 「新しいワークツリー」, dimmed in the sidebar. Where the branch itself matters, as in the removal dialog, use `entry.branch`.
 - `model.error` is drawn only in the sidebar, so an error floats the closed sidebar until it is dismissed.
-- A strip that drags the window takes the pointer from the page, so `data-window-drag="off"` on the app's root turns every `titlebar` to `no-drag` while the sidebar is held out.
+- A strip that drags the window takes the pointer from the page, so `data-window-drag="off"` on the app's root turns every `titlebar` to `no-drag` while the sidebar or the side panel is held out.
 
 # Side panel
 
-The worktree's changes (`git/GitDiffPanel.ts`), files (`files/FilesPanel.ts`) and past threads (`app/ThreadHistory.ts`) open in a panel right of the chat (`app/SidePanel.ts`), not in the chat's tabs.
+The worktree's changes (`git/GitDiffPanel.ts`), files (`files/FilesPanel.ts`) and past threads (`app/ThreadHistory.ts`) open in a panel right of the chat (`app/SidePanel.ts`), not in the chat's tabs. It sits under the title bar: the worktree's tab bar lies across both (`pane` in `App.ts`), so the branch menu is always next to the panel's toggle. While the panel is docked, its left border runs up through the title bar (`TitlebarDivider`) and the tabs end there (`--docked-panel-width`).
 
 - `sidePanelTabs` (`app/lib/SidePanelModel.ts`) lists its tabs. While it is closed, `SidePanelRail` draws them as a column of icon buttons under the panel's toggle, right of the chat but above the terminal drawer (the `rail` slot of `WorktreeView`), with the terminal's button at its bottom; open, its own tabs take their place and only the terminal's button stays on the rail. A new tab needs an icon there and its content in `sidePanelContent` (`App.ts`).
-- `SelectedSidePanelTab` opens the panel on a tab, from wherever it is sent.
-- `AppModel` holds its state: `sidePanelOpen`, `sidePanelTab`, `sidePanelWidth`, and `sidePanelShown`, which stays true while the panel slides out. A panel gets `active` only while it is shown on screen, and reads nothing otherwise.
+- `SelectedSidePanelTab` opens the panel on a tab, from wherever it is sent. While the panel floats it only switches the tab.
+- Closed, it floats over the main pane while the pointer holds it out at the window's right edge (`PanelEdge`, `PanelBackdrop`, `sidePanelPeeking`), by the same rules as the sidebar and as the same kind of card.
+- `AppModel` holds its state: `sidePanelOpen`, `sidePanelPeeking`, `sidePanelTab`, `sidePanelWidth`, and `sidePanelShown`, which stays true while the panel slides out. A panel gets `active` only while it is shown on screen, and reads nothing otherwise.
 - The files and changes are bound per worktree (`files`, `changes`), so the picked file, open folders and filters survive closing the panel and switching worktrees.
 - The changes panel shows what is uncommitted, or everything since the branch left its base branch (`DiffView` in `git/lib/diffEntries.ts`): commits, uncommitted changes and untracked files together. The server records the base branch in git's config (`branch.<name>.ade-base`) when it creates a worktree; without one (`status.baseBranch` is null) only the uncommitted view is there.
 - The terminal (`terminal/TerminalPanel.ts`) is not one of its tabs: it opens in a drawer under the chat, in each worktree on its own (`terminalDrawers`), from the rail or with Ctrl+` and Cmd+J. Its rail button has a green dot (`terminal/RunningTerminalBadge.ts`) while a terminal runs in the worktree, also with the drawer closed.
 - The drawer itself is `terminal/TerminalDrawer.ts`. It slides like the side panel, by its height, and owns its resize edge (`DragDrawerEdge`). The panel in it is mounted until the drawer has slid out, and not while it is closed.
-- It slides by growing the width of its outer element (`ease-panel`, 220ms) while its content keeps the final width, so only the chat is laid out again. Dragging its left edge (`DragPanelEdge`) turns the transition off. `sidePanelWidthCss` keeps room for the sidebar, the chat and the rail.
+- The app's root is `overflow-clip`, not `hidden`: `RevealSelected` would otherwise scroll the whole app towards a panel still outside the window.
+- It slides like the sidebar: the dock's width and the panel's `translate` move together (`ease-panel`, 220ms) while its content keeps the final width, so only the chat is laid out again. Floating, only the `translate` moves. Dragging its left edge (`DragPanelEdge`) turns the transition off. `sidePanelWidthCss` keeps room for the sidebar, the chat and the rail.
 - Its tabs are pills, so they don't read as more of the chat's tabs.
 - Build a pane of it from what both share: `paneHeaderClass` and the notices in `files/lib/styles.ts`, `PaneActions`, `PathLabel`, and a tree of `buildTree` / `treeRows` (`files/lib/fileTree.ts`) drawn with `TreeList`, `FolderRow` and `FileRow`.
 - Draw code with `CodeRows` (`code/CodeRows.ts`): numbered, highlighted lines of which only those in view are in the DOM. `code/lib/tokenClass.ts` gives a highlight scope its color.
