@@ -433,7 +433,8 @@ export const GitFileChangeKind = Schema.Literals([
 ])
 export type GitFileChangeKind = typeof GitFileChangeKind.Type
 
-export const GitDiffScope = Schema.Literals(["unstaged", "staged", "untracked"])
+/** `branch` compares the working tree with the commit where its branch left the base branch. */
+export const GitDiffScope = Schema.Literals(["unstaged", "staged", "untracked", "branch"])
 export type GitDiffScope = typeof GitDiffScope.Type
 
 export const GitFileStatus = Schema.Struct({
@@ -457,6 +458,7 @@ export const GitStatus = Schema.Struct({
   upstream: Schema.NullOr(Schema.String),
   ahead: Schema.Int,
   behind: Schema.Int,
+  /** The branch a worktree was created from; null when unknown or gone, and for a project's own folder. */
   baseBranch: Schema.NullOr(Schema.String),
   commitsAheadOfBase: Schema.Int,
   files: Schema.Array(GitFileStatus),
@@ -464,6 +466,27 @@ export const GitStatus = Schema.Struct({
   filesTruncated: Schema.Boolean,
 })
 export type GitStatus = typeof GitStatus.Type
+
+/** A file that differs from the commit where the branch left its base branch. */
+export const GitBranchFile = Schema.Struct({
+  path: Schema.String,
+  origPath: Schema.NullOr(Schema.String),
+  kind: GitFileChangeKind,
+  additions: Schema.NullOr(Schema.Int),
+  deletions: Schema.NullOr(Schema.Int),
+  binary: Schema.Boolean,
+})
+export type GitBranchFile = typeof GitBranchFile.Type
+
+/** Everything done in a worktree since its branch left `baseBranch`: committed, uncommitted and untracked. */
+export const GitBranchChanges = Schema.Struct({
+  path: Schema.String,
+  baseBranch: Schema.String,
+  files: Schema.Array(GitBranchFile),
+  totalFiles: Schema.Int,
+  filesTruncated: Schema.Boolean,
+})
+export type GitBranchChanges = typeof GitBranchChanges.Type
 
 export const GitFileDiff = Schema.Struct({
   path: Schema.String,
@@ -648,6 +671,13 @@ export class InvalidSettings extends Schema.TaggedError<InvalidSettings>()(
   "InvalidSettings",
   { message: Schema.String },
   { httpApiStatus: 400 },
+) {}
+
+/** The worktree's branch has no base branch to compare with. */
+export class BaseBranchNotFound extends Schema.TaggedError<BaseBranchNotFound>()(
+  "BaseBranchNotFound",
+  { path: Schema.String },
+  { httpApiStatus: 404 },
 ) {}
 
 export class InvalidGitFilePath extends Schema.TaggedError<InvalidGitFilePath>()(
@@ -887,9 +917,20 @@ export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
     error: [WorktreeNotFound, NotAGitRepository, GitCommandFailed],
   }),
   HttpApiEndpoint.get("getGitDiff", "/git/diff", {
-    query: { path: Schema.NonEmptyString, file: Schema.NonEmptyString, scope: GitDiffScope },
+    query: {
+      path: Schema.NonEmptyString,
+      file: Schema.NonEmptyString,
+      /** A renamed file's earlier path, so the diff is what changed in it rather than all of it. */
+      origPath: Schema.optional(Schema.NonEmptyString),
+      scope: GitDiffScope,
+    },
     success: GitFileDiff,
-    error: [WorktreeNotFound, NotAGitRepository, InvalidGitFilePath, GitCommandFailed],
+    error: [WorktreeNotFound, NotAGitRepository, BaseBranchNotFound, InvalidGitFilePath, GitCommandFailed],
+  }),
+  HttpApiEndpoint.get("getGitBranchChanges", "/git/branch", {
+    query: { path: Schema.NonEmptyString },
+    success: GitBranchChanges,
+    error: [WorktreeNotFound, NotAGitRepository, BaseBranchNotFound, GitCommandFailed],
   }),
   HttpApiEndpoint.get("searchFiles", "/git/files", {
     query: { path: Schema.NonEmptyString, query: Schema.String },
