@@ -5,7 +5,7 @@
 - `index.ts` and `global.d.ts`: renderer entrypoint and ambient window types.
 - `styles/`: the Tailwind entry and base styles (`global.css`) and the theme (`theme.css`).
 - `services/`: Effect services (`DesktopBridge`, `AdeClient`, `AdeEvents`, `Commands`, `*Queries`).
-- `state/`: client workspace domain model (`WorkspaceState`), live SSE projection (`LiveWorkspace`), and this app's own preferences (`Preferences`: theme and send key, kept in `localStorage` by `services/PreferencesStore.ts`; every other setting is the server's).
+- `state/`: client workspace domain model (`WorkspaceState`), live SSE projection (`LiveWorkspace`), and this app's own preferences (`Preferences`: theme and send key, kept in `localStorage` by `services/PreferencesStore.ts`; every other setting is the server's), and the tabs open in each worktree (`OpenTabs`, kept the same way by `services/OpenTabsStore.ts`).
 - `parsers/`: pure text/payload parsers (`DiffParser`, `ToolCallParser`, `SvgParser`, and `CodeHighlighter`, which turns code into lines of scoped tokens with `lowlight`).
 - `components/`: UI components grouped by feature (`app/`, `thread/`, `files/`, `git/`, `code/`, `terminal/`, `settings/`, `icon/`, `kit/`), with co-located `.cases.ts`. A feature's non-component files sit in its `lib/`. `kit/` holds the app's styled wrappers around `effect/ui/kit`, and `kit/lib/styles.ts` the class strings features share.
 - `fixtures/`: fake Command/Query Layers and state builders for workbench cases and tests.
@@ -30,6 +30,15 @@ The worktree's files (`files/FilesPanel.ts`) and changes (`git/GitDiffPanel.ts`)
 - Its tabs are pills, so they don't read as more of the chat's tabs.
 - Build a pane of it from what both share: `paneHeaderClass` and the notices in `files/lib/styles.ts`, `PaneActions`, `PathLabel`, and a tree of `buildTree` / `treeRows` (`files/lib/fileTree.ts`) drawn with `TreeList`, `FolderRow` and `FileRow`.
 - Draw code with `CodeRows` (`code/CodeRows.ts`): numbered, highlighted lines of which only those in view are in the DOM. `code/lib/tokenClass.ts` gives a highlight scope its color.
+
+# Reordering tabs
+
+The worktree's tabs (`app/WorktreeView.ts`) are reordered by dragging, with `Sortable.TrackDrag` from the kit on the tab bar.
+
+- A tab's button is the `Sortable.handle`: without it, a press on a button starts no drag.
+- `WorktreeView` holds the drag and shows the dragged tab where it would land with CSS `order`. Keep the DOM order until the drop (`MovedTab`, which `App` applies): `Sortable` cancels a drop whose element has moved.
+- The whole tab bar is the `Sortable.list`, not the strip that scrolls, so a tab can be dropped past the last one.
+- The tabs are there again, in their order, when the app next starts: a handler in `App` that changes `tabs` also runs `saveOpenTabs`. Drafts are not saved.
 
 # Splitting components
 
