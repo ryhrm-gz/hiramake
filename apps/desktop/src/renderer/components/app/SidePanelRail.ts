@@ -15,7 +15,7 @@ type H = Html.H<AppMessage>
 type ToolbarParts = Component.Headless.Parts<typeof Toolbar>
 
 interface RailOptions {
-  /** The side panel is open. */
+  /** The side panel is docked beside the rail. */
   readonly open: boolean
   readonly terminalOpen: boolean
   /** The shown worktree's folder. */

@@ -23,6 +23,8 @@ export const AppModel = Schema.Struct({
   /** Whether the pointer holds the closed sidebar out over the main pane. It still does outside the window. */
   sidebarPeeking: Schema.Boolean,
   sidePanelOpen: Schema.Boolean,
+  /** Whether the pointer holds the closed side panel out over the main pane, as `sidebarPeeking` does. */
+  sidePanelPeeking: Schema.Boolean,
   /** Whether the side panel is on screen: it still is while it slides out. */
   sidePanelShown: Schema.Boolean,
   sidePanelTab: SidePanelTab,
@@ -76,7 +78,9 @@ export const AppMessage = UiSchema.TaggedEnum({
   EnteredSidebarEdge: {},
   LeftSidebar: {},
   ToggledSidePanel: {},
-  /** Opens the panel on the tab, if it is closed. */
+  EnteredSidePanelEdge: {},
+  LeftSidePanel: {},
+  /** Opens the panel on the tab, if it is not out. */
   SelectedSidePanelTab: { tab: SidePanelTab },
   ResizedSidePanel: { width: Schema.Int },
   ClosedSidePanel: {},

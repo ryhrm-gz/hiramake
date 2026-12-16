@@ -32,6 +32,8 @@ export const SidePanelMessage = UiSchema.TaggedEnum({
   StartedDrag: {},
   DraggedEdge: { width: Schema.Int },
   EndedDrag: {},
+  EnteredEdge: {},
+  LeftPanel: {},
   FinishedClosing: {},
 })
 export type SidePanelMessage = typeof SidePanelMessage.Type
@@ -39,6 +41,10 @@ export type SidePanelMessage = typeof SidePanelMessage.Type
 export const SidePanelEvents = UiSchema.TaggedEnum({
   SelectedTab: { tab: SidePanelTab },
   Resized: { width: Schema.Int },
+  /** The pointer is at the window's right edge, where the closed panel waits. */
+  EnteredEdge: {},
+  /** The pointer held the closed panel out, and is now elsewhere in the window. */
+  Left: {},
   /** The panel has slid out, and what it showed is gone from the page. */
   Closed: {},
 })

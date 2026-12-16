@@ -59,13 +59,13 @@ export function buildWorktreeViewProps(options: {
     activeKey: options.active === undefined ? null : tabKey(options.active),
     tabs: options.tabs.items.map((tab) => summarizeTab(workspace, tab)),
     sidebarOpen: model.sidebarOpen,
-    sidePanelOpen: model.sidePanelOpen,
   }
 }
 
 /**
  * Isolated worktree tab bar with a `content` slot, so updating the active panel does not re-render the tabs,
- * a `branch` slot at the end of the bar, and a `rail` slot right of the panel.
+ * a `branch` slot at the end of the bar, and a `rail` slot right of the panel. The bar is the window's title bar:
+ * it lies over the top of `App`'s pane, across the side panel too, so the branch is always next to the panel's toggle.
  *
  * ```
  * div worktree-view (Tabs)
@@ -122,11 +122,9 @@ export const WorktreeViewNoDeps = Html.component({
       view: (tabs) =>
         tabs.root(h.div.class("contents")).children(
           h.div.key(`tabbar:${props.entryPath}`).class(
-            "titlebar relative flex items-center gap-0.5 pl-2 transition-[margin,padding] duration-220 ease-panel motion-reduce:transition-none",
+            "titlebar absolute inset-x-0 top-0 flex items-center gap-0.5 pl-2 pr-[calc(44px+var(--titlebar-inset-end))] transition-[margin] duration-220 ease-panel motion-reduce:transition-none",
             // Closed, the sidebar leaves its toggle and the traffic lights left of this bar.
             !props.sidebarOpen && "ml-[calc(36px+var(--titlebar-inset-start))]",
-            // Closed, the side panel leaves its toggle and the window's controls over this bar.
-            props.sidePanelOpen ? "pr-2" : "pr-[calc(44px+var(--titlebar-inset-end))]",
           )
             // The whole bar takes the drop, so a tab dragged past the last one still lands at the end.
             .attr(Sortable.list, props.entryPath)
@@ -158,8 +156,11 @@ export const WorktreeViewNoDeps = Html.component({
               }),
             ),
             NewTabButton(h),
-            // The tabs scroll, so they give way first; a long branch is cut at half the bar.
-            h.div.class("shrink-0 max-w-1/2 ml-auto flex items-center pl-1.5").children(h.slots.branch),
+            // The tabs scroll, so they give way first; a long branch is cut at half the bar. Over a docked side
+            // panel it takes all the room up to the panel's edge, so the tabs end there.
+            h.div.class(
+              "shrink-0 max-w-1/2 min-w-[calc(var(--docked-panel-width)-44px-var(--titlebar-inset-end))] ml-auto flex items-center justify-end pl-1.5 duration-220 ease-panel motion-reduce:transition-none group-not-has-data-resizing/pane:transition-[min-width] group-has-data-resizing/pane:transition-none",
+            ).children(h.slots.branch),
           ),
           h.div.class("flex-1 min-h-0 flex").children(
             // The kit makes the panel focusable, so a click in it followed by any key would draw the browser's focus ring.

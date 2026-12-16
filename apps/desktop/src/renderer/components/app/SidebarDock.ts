@@ -11,13 +11,15 @@ type H = Html.H<AppMessage>
 /**
  * The sidebar's place at the window's left edge. Docked, it takes its width from the main pane; closed, it
  * waits outside the window, and floats over the main pane once the pointer is at the edge, until it is
- * elsewhere in the window. The sidebar stays mounted throughout, so it keeps its scroll position.
+ * elsewhere in the window. It floats as a card under the title bar, so it never covers the tabs there. The
+ * sidebar stays mounted throughout, so it keeps its scroll position.
  *
  * ```
  * div sidebar-dock (the animated width)
  * ├─ SidebarBackdrop (while the pointer holds it out)
  * ├─ SidebarEdge (while it is not docked)
  * ├─ div frame (the full width, slid in and out)
+ * │  ├─ div titlebar (while it is docked)
  * │  └─ options.sidebar
  * └─ SidebarToggle
  * ```
@@ -45,10 +47,15 @@ export const SidebarDock = <R>(
         .attr("data-testid", "sidebar-frame")
         // Hidden once it has slid out, so nothing in it can take the focus.
         .class(
-          "absolute inset-y-0 left-0 w-65 flex transition-[translate,visibility,box-shadow] duration-220 ease-panel motion-reduce:transition-none",
-          open ? "translate-x-0" : floating ? "translate-x-0 shadow-menu" : "-translate-x-full invisible",
+          "absolute w-65 flex flex-col overflow-clip border-ui bg-side transition-[translate,left,bottom,border-radius,visibility,box-shadow] duration-220 ease-panel motion-reduce:transition-none",
+          // The card starts lower by the strip it loses, so the rows in the sidebar stay at their height.
+          open ? "top-0 bottom-0 left-0 border-r" : "top-[calc(var(--titlebar-height)-1px)] bottom-2 left-2 border rounded-xl",
+          open ? "translate-x-0" : floating ? "translate-x-0 shadow-menu" : "-translate-x-[calc(100%+8px)] invisible",
         )
-        .children(options.sidebar),
+        .children(
+          open && h.div.key("titlebar").class("titlebar"),
+          options.sidebar,
+        ),
       SidebarToggle(h, open),
     )
 }
@@ -66,14 +73,14 @@ const SidebarBackdrop = (h: H) =>
     .on("pointerenter", AppMessage.LeftSidebar())
 
 /**
- * The strip that brings the closed sidebar in. It grows to the sidebar's width at once, so a pointer faster
- * than the slide is still on it. Until then it stays below the title bar, which drags the window.
+ * The strip that brings the closed sidebar in, under the title bar. It grows over the sidebar's place at once, so
+ * a pointer faster than the slide, or in the gap around the card, is still on it.
  */
 const SidebarEdge = (h: H, floating: boolean) =>
   h.div
     .key("edge")
     .attr("data-testid", "sidebar-edge")
-    .class("absolute bottom-0 left-0", floating ? "top-0 w-65" : "top-(--titlebar-height) w-2")
+    .class("absolute top-(--titlebar-height) bottom-0 left-0", floating ? "w-67" : "w-2")
     .on("pointerenter", ({ pointerType }) => pointerType === "touch" ? undefined : AppMessage.EnteredSidebarEdge())
 
 /** Opens and closes the sidebar. It stays at the window's top left corner, right of the macOS traffic lights. */

@@ -91,7 +91,6 @@ export function buildSidebarProps(options: {
  *
  * ```
  * aside sidebar
- * ├─ SidebarHeader
  * ├─ NewThreadRow
  * ├─ SidebarAlert (while there is an error)
  * ├─ ProjectTree
@@ -120,8 +119,7 @@ export const SidebarNoDeps = Html.component({
   },
   view: (h) => {
     const props = h.props;
-    return h.aside.class("w-65 shrink-0 flex flex-col bg-side border-r border-ui overflow-hidden").children(
-      SidebarHeader(h),
+    return h.aside.class("flex-1 min-h-0 flex flex-col").children(
       NewThreadRow(h, props.connected && props.canStartThread),
       props.error !== null && SidebarAlert(h, props.error),
       ProjectTree(h, props),
@@ -129,9 +127,6 @@ export const SidebarNoDeps = Html.component({
     );
   },
 });
-
-/** `header`: the sidebar's window-drag titlebar strip. */
-const SidebarHeader = (h: H) => h.header.class("titlebar");
 
 /** `div`: opens a new-thread composer in the selected worktree. */
 const NewThreadRow = (h: H, enabled: boolean) =>

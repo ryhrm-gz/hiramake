@@ -55,7 +55,7 @@ import { EmptyState, PanelError } from "./EmptyState"
 import { worktreeTitle } from "./lib/labels"
 import { currentWorktreePath, isConnected, isUnusedWorktree, type ResolvedMain, resolveMain, resolveWorktree } from "./lib/selection"
 import { buildSidebarProps, SidebarNoDeps } from "./Sidebar"
-import { DEFAULT_SIDE_PANEL_WIDTH, MIN_SIDE_PANEL_WIDTH } from "./lib/SidePanelModel"
+import { DEFAULT_SIDE_PANEL_WIDTH, MIN_SIDE_PANEL_WIDTH, sidePanelWidthCss } from "./lib/SidePanelModel"
 import { SidePanelNoDeps, SidePanelToggle } from "./SidePanel"
 import { SidePanelRail } from "./SidePanelRail"
 import { SidebarDock } from "./SidebarDock"
@@ -232,8 +232,27 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
 })
 
 /**
+ * What is right of the sidebar. The title bar lies across its top, over the main pane and the side panel alike.
+ *
  * ```
- * main main-pane
+ * div pane
+ * ├─ mainPane
+ * └─ sidePanel
+ * ```
+ */
+const pane = AppDef.fragment((h, model: AppModel) =>
+  h.div
+    .key("pane")
+    // Over the sidebar while the side panel is held out, so its backdrop covers the sidebar too.
+    .class("group/pane relative flex-1 min-w-0 flex", model.sidePanelPeeking && "z-20")
+    // What the tab bar leaves to the docked side panel, whose edge runs up through it.
+    .style({ "--docked-panel-width": model.sidePanelOpen ? sidePanelWidthCss(model.sidePanelWidth) : "0px" })
+    .children(mainPane(h, model), ...sidePanel(h, model))
+)
+
+/**
+ * ```
+ * main main-pane (under the title bar)
  * ├─ div titlebar (unless a worktree's tab bar is the title bar)
  * └─ worktreePane | EmptyState (connecting, offline, loading) | noProjects
  * ```
@@ -243,8 +262,8 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
   const main: ResolvedMain = AsyncResult.isSuccess(workspaceResult)
     ? resolveMain(model, workspaceResult.value)
     : { _tag: "Empty" }
-  return h.main.class("flex-1 min-w-0 flex flex-col overflow-hidden").children(
-    main._tag !== "Worktree" && h.div.key("titlebar").class("titlebar"),
+  return h.main.class("flex-1 min-w-0 pt-(--titlebar-height) flex flex-col overflow-hidden").children(
+    main._tag !== "Worktree" && h.div.key("titlebar").class("titlebar absolute inset-x-0 top-0"),
     AsyncResult.match(workspaceResult, {
       onInitial: () =>
         EmptyState(h, {
@@ -348,11 +367,18 @@ const sidePanel = AppDef.fragment((h, model: AppModel) => {
   return [
     SidePanelNoDeps(h, {
       key: "side-panel",
-      props: { open: model.sidePanelOpen, tab: model.sidePanelTab, width: model.sidePanelWidth },
+      props: {
+        open: model.sidePanelOpen,
+        peeking: model.sidePanelPeeking,
+        tab: model.sidePanelTab,
+        width: model.sidePanelWidth,
+      },
       slots: { content: [sidePanelContent(h, model, workspaceResult.value, main.entry)] },
       onEmit: {
         SelectedTab: ({ tab }) => AppMessage.SelectedSidePanelTab({ tab }),
         Resized: ({ width }) => AppMessage.ResizedSidePanel({ width }),
+        EnteredEdge: () => AppMessage.EnteredSidePanelEdge(),
+        Left: () => AppMessage.LeftSidePanel(),
         Closed: () => AppMessage.ClosedSidePanel(),
       },
     }),
@@ -479,6 +505,7 @@ export const AppNoDeps = AppDef.make({
     sidebarOpen: true,
     sidebarPeeking: false,
     sidePanelOpen: false,
+    sidePanelPeeking: false,
     sidePanelShown: false,
     sidePanelTab: "files" as const,
     sidePanelWidth: DEFAULT_SIDE_PANEL_WIDTH,
@@ -491,8 +518,9 @@ export const AppNoDeps = AppDef.make({
       AsyncResult.isSuccess(queries.workspace) &&
         !queries.workspace.waiting &&
         HtmlSubscription.onWindow("focus", AppMessage.FocusedWindow()),
-      // The pointer may have left for another window, so it won't send the sidebar away itself.
+      // The pointer may have left for another window, so it won't send the sidebar or the side panel away itself.
       model.sidebarPeeking && HtmlSubscription.onWindow("blur", AppMessage.LeftSidebar()),
+      model.sidePanelPeeking && HtmlSubscription.onWindow("blur", AppMessage.LeftSidePanel()),
       inWorktree && !model.showSettings &&
         HtmlSubscription.shortcuts([
           { key: "`", ctrl: true, whileTyping: true, message: AppMessage.ToggledTerminal() },
@@ -740,11 +768,17 @@ export const AppNoDeps = AppDef.make({
     ToggledSidePanel: ($) =>
       $.model.sidePanelOpen
         ? $.evolve({ sidePanelOpen: false })
-        : $.evolve({ sidePanelOpen: true, sidePanelShown: true }),
+        : $.evolve({ sidePanelOpen: true, sidePanelPeeking: false, sidePanelShown: true }),
+    EnteredSidePanelEdge: ($) =>
+      $.model.sidePanelOpen ? $.model : $.evolve({ sidePanelPeeking: true, sidePanelShown: true }),
+    LeftSidePanel: ($) => $.evolve({ sidePanelPeeking: false }),
     SelectedSidePanelTab: ($, { tab }) =>
-      $.evolve({ sidePanelOpen: true, sidePanelShown: true, sidePanelTab: tab }),
+      $.model.sidePanelPeeking
+        ? $.evolve({ sidePanelTab: tab })
+        : $.evolve({ sidePanelOpen: true, sidePanelShown: true, sidePanelTab: tab }),
     ResizedSidePanel: ($, { width }) => $.evolve({ sidePanelWidth: Math.max(MIN_SIDE_PANEL_WIDTH, width) }),
-    ClosedSidePanel: ($) => $.model.sidePanelOpen ? $.model : $.evolve({ sidePanelShown: false }),
+    ClosedSidePanel: ($) =>
+      $.model.sidePanelOpen || $.model.sidePanelPeeking ? $.model : $.evolve({ sidePanelShown: false }),
     ClickedOpenInEditor: ($, { path }) =>
       $.evolve({ error: null }).run(
         OpenInEditor.make({ path }).pipe(
@@ -859,13 +893,13 @@ export const AppNoDeps = AppDef.make({
       TooltipProvider(h, {
         props: {},
         view: () => h.div
-          // A strip that drags the window takes the pointer from the page, which would send the sidebar away.
-          .attr("data-window-drag", model.sidebarPeeking ? "off" : undefined)
-          .class("relative @container flex h-full overflow-hidden bg-bg")
+          // A strip that drags the window takes the pointer from the page, which would send away what it holds out.
+          .attr("data-window-drag", model.sidebarPeeking || model.sidePanelPeeking ? "off" : undefined)
+          // `clip`, not `hidden`: scrolling to a tab of a panel that is still outside the window would scroll the app.
+          .class("relative @container flex h-full overflow-clip bg-bg")
           .children(
             sidebar(h, model),
-            mainPane(h, model),
-            ...sidePanel(h, model),
+            pane(h, model),
             settingsDialog(h, model),
           ),
       }),

@@ -651,7 +651,6 @@ test("WorktreeViewNoDeps renders tabs and slot content", () => {
       { key: "t-recent", title: "Latest task", provider: "antigravity", running: true, approvals: 1 },
     ],
     sidebarOpen: true,
-    sidePanelOpen: false,
   }
 
   Effect.gen(function*() {
@@ -769,7 +768,6 @@ test("WorktreeViewNoDeps shows a dragged tab where it would land and reports the
       activeKey: "a",
       tabs: [tab("a"), tab("b"), tab("c")],
       sidebarOpen: true,
-      sidePanelOpen: false,
     }, { slots: () => ({ content: [], branch: [], rail: [] }) })
     const from = { list: entryPath, index: 0 }
     const expectOrder = (order: Record<string, string>) => {
@@ -2902,7 +2900,12 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
       .expect(toggle).toHaveAttribute("aria-expanded", "true")
       .expect(railButton("ファイル")).toBeAbsent()
       .expect(railButton("ターミナル")).toExist()
-    expect(childProps(s, SidePanelNoDeps)).toEqual({ open: true, tab: "files", width: DEFAULT_SIDE_PANEL_WIDTH })
+    expect(childProps(s, SidePanelNoDeps)).toEqual({
+      open: true,
+      peeking: false,
+      tab: "files",
+      width: DEFAULT_SIDE_PANEL_WIDTH,
+    })
     expect(childProps(s, FilesPanelNoDeps, wtPath)).toEqual({ path: wtPath, connected: true, active: true })
     expect(hasChild(s, GitDiffPanelNoDeps)).toBe(false)
 
@@ -2913,7 +2916,6 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
       activeKey: `auto:${wtPath}`,
       tabs: [{ key: `auto:${wtPath}` }],
-      sidePanelOpen: true,
     })
 
     // Dragging its edge resizes it, down to its smallest width
@@ -2987,6 +2989,7 @@ test("App closes the sidebar, floats it while the pointer is at the left edge, a
     const sidebarOpen = () => childProps(s, WorktreeViewNoDeps, `worktree:${path}`).sidebarOpen
     s.expect(toggle).toHaveAttribute("aria-expanded", "true")
       .expect(edge).toBeAbsent()
+      .expect(frame).toHaveAttribute("class", /(^| )top-0/)
       .expect(frame).toHaveAttribute("class", /(^| )translate-x-0/)
 
     // Closed, it makes room for the main pane but stays mounted
@@ -2996,8 +2999,9 @@ test("App closes the sidebar, floats it while the pointer is at the left edge, a
     expect(sidebarOpen()).toBe(false)
     expect(childProps(s, SidebarNoDeps).activePath).toBe(path)
 
-    // The pointer at the edge brings it out over the main pane, until it is elsewhere in the window
+    // The pointer at the edge brings it out over the main pane, but not its tabs, until it is elsewhere in the window
     s.fire(edge, "pointerenter", { pointerType: "mouse" })
+      .expect(frame).toHaveAttribute("class", /(^| )top-\[calc\(var\(--titlebar-height\)-1px\)\]/)
       .expect(frame).toHaveAttribute("class", /(^| )translate-x-0/)
     expect(sidebarOpen()).toBe(false)
     s.fire(backdrop, "pointerenter", { pointerType: "mouse" })
@@ -3026,9 +3030,73 @@ test("App closes the sidebar, floats it while the pointer is at the left edge, a
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
+test("App floats the closed side panel while the pointer is at the right edge, and docks it", () => {
+  const path = "/Users/me/ade"
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    s.loaded("workspace", makeWorkspace({ lastSeq: 1, projects: new Map([[path, makeProject(path, { addedSeq: 1 })]]) }))
+      .loaded("providerModels", { providers: sampleProviderCatalog })
+      .expectBound({ newThreads: [`auto:${path}`], ...sidePanelChildren(path) })
+    const panel = () => childProps(s, SidePanelNoDeps)
+    const emit = (event: SidePanelEvents) => s.childEmit(SidePanelNoDeps, "side-panel", event)
+
+    // Held out, it shows its content but leaves the chat's width, and so the rail, alone
+    emit(SidePanelEvents.EnteredEdge())
+    expect(panel()).toMatchObject({ open: false, peeking: true })
+    expect(childProps(s, FilesPanelNoDeps).active).toBe(true)
+    s.expect(railButton("ファイル")).toExist()
+
+    // Its tabs switch what it shows without docking it
+    emit(SidePanelEvents.SelectedTab({ tab: "changes" }))
+    expect(panel()).toMatchObject({ open: false, peeking: true, tab: "changes" })
+
+    // The end of an earlier slide does not stop what it reads, and that of its own does
+    emit(SidePanelEvents.Closed())
+    expect(childProps(s, GitDiffPanelNoDeps).active).toBe(true)
+    emit(SidePanelEvents.Left())
+    expect(panel()).toMatchObject({ open: false, peeking: false })
+    expect(childProps(s, GitDiffPanelNoDeps).active).toBe(true)
+    emit(SidePanelEvents.Closed())
+    expect(childProps(s, GitDiffPanelNoDeps).active).toBe(false)
+
+    // Leaving for another window sends it away too
+    emit(SidePanelEvents.EnteredEdge())
+    s.fireWindow("blur")
+    expect(panel().peeking).toBe(false)
+
+    // The toggle docks the floating panel
+    emit(SidePanelEvents.EnteredEdge())
+    s.click(HtmlLocator.role("button", { name: "サイドパネル" }))
+    expect(panel()).toMatchObject({ open: true, peeking: false })
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("SidePanel reports the pointer at its edge while it is closed, and elsewhere while it is held out", () => {
+  const closed = { open: false, peeking: false, tab: "files", width: 520 } as const
+  const edge = Locator.testId("side-panel-edge")
+  const backdrop = Locator.testId("side-panel-backdrop")
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(SidePanelNoDeps, closed, { slots: () => ({ content: [] }) })
+    s.expect(backdrop).toBeAbsent()
+      .fire(edge, "pointerenter", { pointerType: "touch" })
+      .expectIgnored()
+      .fire(edge, "pointerenter", { pointerType: "mouse" })
+      .emitted(SidePanelEvents.EnteredEdge())
+  }).pipe(Effect.scoped, Effect.runSync)
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(SidePanelNoDeps, { ...closed, peeking: true }, { slots: () => ({ content: [] }) })
+    s.expectMount(RevealSelected({ selected: false, label: "変更" }))
+      .expectMount(RevealSelected({ selected: true, label: "ファイル" }))
+      .expectMount(RevealSelected({ selected: false, label: "履歴" }))
+      .expectMount(DragPanelEdge())
+      .fire(backdrop, "pointerenter", { pointerType: "mouse" })
+      .emitted(SidePanelEvents.Left())
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
 test("SidePanel reports its tabs, the drag of its edge, and the end of its slide", () => {
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(SidePanelNoDeps, { open: true, tab: "files", width: 520 }, {
+    const s = yield* HtmlScene.make(SidePanelNoDeps, { open: true, peeking: false, tab: "files", width: 520 }, {
       slots: (h) => ({ content: h.div.attr("data-testid", "slot").children("Content") }),
     })
     const edge = HtmlLocator.role("separator", { name: "サイドパネルの幅を調整" })

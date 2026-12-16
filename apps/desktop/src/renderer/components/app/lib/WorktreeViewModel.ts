@@ -19,7 +19,6 @@ export const WorktreeViewProps = Schema.Struct({
   activeKey: Schema.NullOr(Schema.String),
   tabs: Schema.Array(WorktreeTabItem),
   sidebarOpen: Schema.Boolean,
-  sidePanelOpen: Schema.Boolean,
 })
 export type WorktreeViewProps = typeof WorktreeViewProps.Type
 
