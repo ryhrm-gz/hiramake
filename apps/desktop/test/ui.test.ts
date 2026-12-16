@@ -703,7 +703,7 @@ test("BranchMenu shows the branch with its uncommitted lines, and what can be do
       .expect(HtmlLocator.role("menuitem")).toBeAbsent()
       .childEmit(Menu, "menu", openMenu)
     expect(s.all(HtmlLocator.role("menuitem")).map((item) => Locator.textOf(item))).toEqual([
-      "変更ファイル 2 個",
+      "変更2",
       "エディターで開く",
       "ターミナルで開く",
       "パスをコピー",

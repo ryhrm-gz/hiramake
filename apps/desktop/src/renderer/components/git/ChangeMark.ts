@@ -45,3 +45,13 @@ export const LineStats = <M>(
     (stats.additions ?? 0) > 0 && h.span.class("text-gr").children(`+${stats.additions}`),
     (stats.deletions ?? 0) > 0 && h.span.class("text-re").children(`-${stats.deletions}`),
   )
+
+/** How many files are changed, in a small outlined pill; nothing for zero. */
+export const ChangedFilesBadge = <M>(h: Html.H<M>, count: number) =>
+  count > 0 &&
+  h.span
+    .attr("data-testid", "git-changes-badge")
+    .attr("aria-label", `変更ファイル ${count} 件`)
+    .attr("title", `変更ファイル ${count} 件`)
+    .class("shrink-0 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full border border-ui-3 text-3xs tabular-nums text-tx-2")
+    .children(String(count))

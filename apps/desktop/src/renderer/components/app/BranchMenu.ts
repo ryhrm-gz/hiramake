@@ -10,7 +10,7 @@ import externalLinkSvg from "@tabler/icons/outline/external-link.svg" with { typ
 import changesSvg from "@tabler/icons/outline/file-diff.svg" with { type: "text" }
 import { WorktreeGitStatus } from "../../services/GitQueries"
 import { basenameOf } from "../../state/WorkspaceState"
-import { LineStats } from "../git/ChangeMark"
+import { ChangedFilesBadge, LineStats } from "../git/ChangeMark"
 import { entriesOf, totalStats, uncommittedGroups } from "../git/lib/diffEntries"
 import { headLabel } from "../git/lib/headLabel"
 import { defineIcon } from "../icon/Icon"
@@ -53,8 +53,7 @@ const items = [
  * span (Menu)
  * ├─ button  branch, LineStats
  * └─ div popup (while open)
- *    ├─ p branch
- *    ├─ div 変更  number of files
+ *    ├─ div 変更  ChangedFilesBadge
  *    ├─ separator
  *    └─ div エディターで開く, ターミナルで開く, パスをコピー
  * ```
@@ -127,11 +126,10 @@ export const BranchMenuNoDeps = Html.component({
             menu.popup(h.div.attr("aria-label", `${label} の操作`).class("w-65 p-1 flex flex-col gap-px bg-bg-2 border border-ui-2 rounded-xl shadow-menu"))
               // Items are drawn only while the menu is open, so closed it adds no text to the page.
               .children(open && [
-                h.p.key("branch").class("my-1.5 mx-2 text-xs text-tx-2 wrap-anywhere").children(label),
                 menu.item({ element: h.div.class(itemClass), value: "changes" }).children(
                   ChangesIcon(h).class(itemIconClass),
                   h.span.class("flex-1").children("変更"),
-                  status !== null && h.span.class("text-xs tabular-nums text-tx-2").children(`ファイル ${status.totalFiles} 個`),
+                  status !== null && ChangedFilesBadge(h, status.totalFiles),
                 ),
                 menu.separator(h.div.key("separator").class("h-px mx-2 my-1 bg-ui-2")),
                 menu.item({ element: h.div.class(itemClass), value: "editor" }).children(
