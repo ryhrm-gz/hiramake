@@ -114,19 +114,19 @@ Build interactive controls with `effect/ui/kit` rather than raw elements with ha
 - Kit popups (positioners and the toast viewport) are popovers, whose browser box `global.css` resets: give a positioner `z-50` and style the popup inside it. Render tooltip and menu contents only while open, so closed popups add no text to the DOM.
 - In `HtmlScene` tests, kit children are leaves, so you cannot click their parts: drive them with `s.childEmit(Kit, key, Event)` (or `s.givenChild(SelectMenu, key, { open: true })` to render an open select). `HtmlPlay` runs them for real.
 
-# Icons (Iconoir)
+# Icons (Tabler Icons)
 
-Use `Icon` and `defineIcon` from `apps/desktop/src/renderer/components/icon/Icon.ts` to render Iconoir SVG icons in `@ade/desktop` views.
+Use `Icon` and `defineIcon` from `apps/desktop/src/renderer/components/icon/Icon.ts` to render [Tabler](https://tablericons.com/) SVG icons in `@ade/desktop` views.
 
-- Import individual SVGs from `iconoir` with ES import attributes (`with { type: "text" }`) so only used icons are bundled across Rsbuild, Bun tests, and TypeScript—never use `?raw`:
-  `import settingsSvg from "iconoir/icons/regular/settings.svg" with { type: "text" }` (or `"iconoir/icons/solid/<name>.svg"` for solid variants). Raw `<svg>` strings copied from https://iconoir.com/ also work.
+- Import individual SVGs from `@tabler/icons` with ES import attributes (`with { type: "text" }`) so only used icons are bundled across Rsbuild, Bun tests, and TypeScript—never use `?raw`:
+  `import settingsSvg from "@tabler/icons/outline/settings.svg" with { type: "text" }` (or `"@tabler/icons/filled/<name>.svg"` for filled variants). Raw `<svg>` strings copied from https://tablericons.com/ also work.
 - Render inline with `Icon(h, settingsSvg, { size, strokeWidth, label })`, or pre-parse once at module scope with `const SettingsIcon = defineIcon(settingsSvg, defaults)` and call `SettingsIcon(h, options?)`.
 - `Icon` returns the `h.svg` builder directly, so chain `.class(...)` and `.style(...)` onto it. Icons inherit CSS `color` via `currentColor`.
 - Omit `label` for decorative icons (sets `aria-hidden="true"`), and pass `label` for standalone meaningful icons (sets `role="img"` and `aria-label`). Default `size` is `16` (accepts px numbers or CSS lengths such as `"1em"`).
 - Draw a file with `FileIcon(h, name)` (`icon/FileIcon.ts`), which picks the icon by the name.
 - Use `CloseIcon` and `PlusIcon` from `icon/glyphs.ts` for buttons that close or add something, rather than "×" and "+" text.
 - Draw a provider with `ProviderName(h, provider)` (logo and name) or `ProviderLogo(h, provider, { size, label })` (logo alone) from `components/icon/ProviderLogo.ts`. These are not `Icon`s: they are brand-colored SVG files next to it, imported as URLs (no import attribute) and shown with `<img>`, so they do not follow `currentColor`. Both are the official files, byte for byte: `claude.svg` is "Claude Spark - Clay.svg" from the Anthropic press kit (https://www.anthropic.com/press-kit), and `antigravity.svg` is "Icon - full color" from https://antigravity.google/press. Do not edit, recolor, or minify them: both brands forbid altering their logos. Adjust how they sit in the UI with classes in `ProviderLogo.ts` instead (it crops the margin inside `antigravity.svg` with `object-view-box`).
-- Passing `strokeWidth` overrides root `stroke-width` and strips child `stroke-width` attributes so solid icons also respect the override.
+- The default `strokeWidth` is `1.5` (`DEFAULT_ICON_STROKE_WIDTH`), not the 2 in Tabler's own files. Pass `strokeWidth` only to make an icon bolder or thinner than the rest; it does nothing on filled icons. Code that puts an SVG into the DOM without `Icon` (the chips of `thread/lib/PromptEditor.ts`) must set it by hand.
 
 # UI workbench (component cases)
 
