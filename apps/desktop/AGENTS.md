@@ -23,15 +23,22 @@
 
 # Side panel
 
-The worktree's files (`files/FilesPanel.ts`) and changes (`git/GitDiffPanel.ts`) open in a panel right of the chat (`app/SidePanel.ts`), not in the chat's tabs.
+The worktree's changes (`git/GitDiffPanel.ts`), files (`files/FilesPanel.ts`) and past threads (`app/ThreadHistory.ts`) open in a panel right of the chat (`app/SidePanel.ts`), not in the chat's tabs.
 
+- `sidePanelTabs` (`app/lib/SidePanelModel.ts`) lists its tabs. While it is closed, `SidePanelRail` draws them as a column of icon buttons under the panel's toggle, after the terminal's, right of the chat but above the terminal drawer (the `rail` slot of `WorktreeView`); open, its own tabs take their place. A new tab needs an icon there and its content in `sidePanelContent` (`App.ts`).
+- `SelectedSidePanelTab` opens the panel on a tab, from wherever it is sent.
 - `AppModel` holds its state: `sidePanelOpen`, `sidePanelTab`, `sidePanelWidth`, and `sidePanelShown`, which stays true while the panel slides out. A panel gets `active` only while it is shown on screen, and reads nothing otherwise.
-- Both panels are bound per worktree (`files`, `changes`), so the picked file, open folders and filters survive closing the panel and switching worktrees.
+- The files and changes are bound per worktree (`files`, `changes`), so the picked file, open folders and filters survive closing the panel and switching worktrees.
 - The changes panel shows what is uncommitted, or everything since the branch left its base branch (`DiffView` in `git/lib/diffEntries.ts`): commits, uncommitted changes and untracked files together. The server records the base branch in git's config (`branch.<name>.ade-base`) when it creates a worktree; without one (`status.baseBranch` is null) only the uncommitted view is there.
+- The terminal (`terminal/TerminalPanel.ts`) is not one of its tabs: it opens in a drawer under the chat (`terminalOpen`), from the rail or with Ctrl+` and Cmd+J.
 - It slides by growing the width of its outer element (`ease-panel`, 220ms) while its content keeps the final width, so only the chat is laid out again. Dragging its left edge (`DragPanelEdge`) turns the transition off. `sidePanelWidthCss` keeps room for the sidebar and the chat.
 - Its tabs are pills, so they don't read as more of the chat's tabs.
 - Build a pane of it from what both share: `paneHeaderClass` and the notices in `files/lib/styles.ts`, `PaneActions`, `PathLabel`, and a tree of `buildTree` / `treeRows` (`files/lib/fileTree.ts`) drawn with `TreeList`, `FolderRow` and `FileRow`.
 - Draw code with `CodeRows` (`code/CodeRows.ts`): numbered, highlighted lines of which only those in view are in the DOM. `code/lib/tokenClass.ts` gives a highlight scope its color.
+
+# Branch menu
+
+`app/BranchMenu.ts`, at the end of the worktree's tab bar (the `branch` slot of `WorktreeView`), shows the branch and the uncommitted lines of `WorktreeGitStatus`. What acts on the worktree as a whole goes in its menu: its changes, opening it in the editor or an external terminal, and copying its path.
 
 # Reordering tabs
 
