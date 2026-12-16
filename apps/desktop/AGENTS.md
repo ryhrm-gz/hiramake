@@ -17,6 +17,7 @@
 - `AppModel` holds its state: `sidebarOpen`, and `sidebarPeeking` while the pointer holds the closed sidebar out over the main pane. It comes out at the left edge (`SidebarEdge`) and goes away when the pointer is elsewhere in the window (`SidebarBackdrop`) or the window loses focus, but stays when the pointer slips out of the window.
 - It is always mounted, and `invisible` while it is away. It slides like the side panel (`ease-panel`, 220ms): the dock's width and the frame's `translate` move together.
 - Closed, the main pane's title bar starts right of the toggle (`sidebarOpen` in `WorktreeView`'s props).
+- A worktree is created with one random name for its folder and its branch, and the server renames the branch after the first prompt sent in it. Until then (`isUnnamedWorktree`) `worktreeLabel` is 「新しいワークツリー」, dimmed in the sidebar. Where the branch itself matters, as in the removal dialog, use `entry.branch`.
 - `model.error` is drawn only in the sidebar, so an error floats the closed sidebar until it is dismissed.
 - A strip that drags the window takes the pointer from the page, so `data-window-drag="off"` on the app's root turns every `titlebar` to `no-drag` while the sidebar is held out.
 
@@ -38,6 +39,7 @@ The worktree's tabs (`app/WorktreeView.ts`) are reordered by dragging, with `Sor
 - A tab's button is the `Sortable.handle`: without it, a press on a button starts no drag.
 - `WorktreeView` holds the drag and shows the dragged tab where it would land with CSS `order`. Keep the DOM order until the drop (`MovedTab`, which `App` applies): `Sortable` cancels a drop whose element has moved.
 - The whole tab bar is the `Sortable.list`, not the strip that scrolls, so a tab can be dropped past the last one.
+- Closing the last tab leaves a fresh composer, and in a worktree without threads (`isUnusedWorktree`) also runs `DiscardWorktree`, which removes the worktree. The server refuses if it finds a thread or changes in it (`KeptWorktree`); for changes the app then asks with the usual removal dialog.
 - The tabs are there again, in their order, when the app next starts: a handler in `App` that changes `tabs` also runs `saveOpenTabs`. Drafts are not saved.
 
 # Splitting components
