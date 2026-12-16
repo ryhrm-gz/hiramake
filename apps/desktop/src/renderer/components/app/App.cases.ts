@@ -1,8 +1,10 @@
 import { Layer } from "effect"
 import { Case } from "effect/ui/testing"
 import { AppNoDeps } from "./App"
-import { autoTabId, DIFF_TAB_KEY } from "./lib/tabs"
+import { DEFAULT_SIDE_PANEL_WIDTH } from "./lib/SidePanelModel"
+import { autoTabId } from "./lib/tabs"
 import { appCommandsLayer, appCommandsPendingLayer, providerModelsLayer } from "../../fixtures/commands"
+import { fileQueriesLayer } from "../../fixtures/files"
 import { gitLayer, makeGitStatus, modifiedFile, stagedFile, untrackedFile } from "../../fixtures/git"
 import {
   fakeServerLayer,
@@ -56,6 +58,7 @@ const gitByPath = (path: string) => {
 /** Everything the App needs besides the workspace stream. */
 const platform = Layer.mergeAll(
   gitLayer({ status: gitByPath }),
+  fileQueriesLayer(),
   terminalsLayer([makeTerminalInfo("term-1"), makeTerminalInfo("term-2", { title: "bun run dev" })]),
   terminalSocketLayer(),
   providerModelsLayer(sampleProviderCatalog),
@@ -81,6 +84,10 @@ const model = (overrides: Partial<Case.Case<typeof AppNoDeps>["model"] & object>
   terminalOpen: false,
   terminalHeight: DEFAULT_TERMINAL_HEIGHT,
   activeTerminals: {},
+  sidePanelOpen: false,
+  sidePanelShown: false,
+  sidePanelTab: "files" as const,
+  sidePanelWidth: DEFAULT_SIDE_PANEL_WIDTH,
   error: null,
   ...overrides,
 })
@@ -112,17 +119,29 @@ export const AppCases = Case.make(AppNoDeps, {
       nextTabId: 2,
       tabs: {
         [FIXTURE_CWD]: {
-          items: [threadTab("t-main"), threadTab("t-long"), { _tag: "NewThread", id: "new-1" }, { _tag: "Diff" }],
+          items: [threadTab("t-main"), threadTab("t-long"), { _tag: "NewThread", id: "new-1" }],
           active: "t-main",
         },
       },
     }),
     layer: sample,
   },
-  diff: {
+  files: {
     model: model({
       selectedWorktree: FIXTURE_CWD,
-      tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main"), { _tag: "Diff" }], active: DIFF_TAB_KEY } },
+      tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
+      sidePanelOpen: true,
+      sidePanelShown: true,
+    }),
+    layer: sample,
+  },
+  changes: {
+    model: model({
+      selectedWorktree: FIXTURE_CWD,
+      tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
+      sidePanelOpen: true,
+      sidePanelShown: true,
+      sidePanelTab: "changes",
     }),
     layer: sample,
   },

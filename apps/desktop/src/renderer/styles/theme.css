@@ -212,6 +212,9 @@
   --text-lg: 16px;
   --text-xl: 18px;
 
+  /* Fast at first, then settling: for a panel that slides in and out. */
+  --ease-panel: cubic-bezier(0.32, 0.72, 0, 1);
+
   --shadow-composer: 0 1px 3px rgb(0 0 0 / 0.06);
   --shadow-popup: 0 8px 24px rgb(0 0 0 / 0.24);
   --shadow-menu: 0 12px 32px rgb(0 0 0 / 0.28);

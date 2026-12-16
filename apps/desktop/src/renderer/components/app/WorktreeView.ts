@@ -25,12 +25,8 @@ import {
 } from "./lib/WorktreeViewModel"
 import { WorktreeToolbar } from "./WorktreeToolbar"
 import { CloseIcon, PlusIcon } from "../icon/glyphs"
-import { defineIcon } from "../icon/Icon"
 import { RevealSelected } from "../kit/lib/RevealSelected"
 import { iconButtonClass } from "../kit/lib/styles"
-import gitCompareSvg from "iconoir/icons/regular/git-compare.svg" with { type: "text" }
-
-const ChangesIcon = defineIcon(gitCompareSvg, { size: 14 })
 
 export { WorktreeViewEvents, WorktreeViewMessage, WorktreeViewProps }
 
@@ -38,14 +34,13 @@ type H = HtmlNS.H<WorktreeViewMessage>
 
 const summarizeTab = (workspace: WorkspaceState, tab: Tab): WorktreeTabItem => {
   const key = tabKey(tab)
-  if (tab._tag === "Diff") return { key, title: "変更", source: "git", running: false, approvals: 0 }
-  if (tab._tag === "NewThread") return { key, title: "新しいスレッド", source: null, running: false, approvals: 0 }
+  if (tab._tag === "NewThread") return { key, title: "新しいスレッド", provider: null, running: false, approvals: 0 }
   const thread = workspace.threads.get(tab.threadId)
-  if (thread === undefined) return { key, title: "開始中…", source: null, running: true, approvals: 0 }
+  if (thread === undefined) return { key, title: "開始中…", provider: null, running: true, approvals: 0 }
   return {
     key,
     title: threadTitle(thread),
-    source: thread.provider,
+    provider: thread.provider,
     running: thread.status === "running",
     approvals: thread.pendingApprovals.length,
   }
@@ -56,7 +51,6 @@ export function buildWorktreeViewProps(options: {
   readonly entry: WorktreeEntry
   readonly workspace: WorkspaceState
   readonly model: AppModel
-  readonly connected: boolean
   readonly tabs: WorktreeTabs
   readonly active: Tab | undefined
 }): WorktreeViewProps {
@@ -74,8 +68,7 @@ export function buildWorktreeViewProps(options: {
     entryLabel: worktreeLabel(entry),
     activeKey: options.active === undefined ? null : tabKey(options.active),
     tabs: options.tabs.items.map((tab) => summarizeTab(workspace, tab)),
-    connected: options.connected,
-    diffActive: options.active?._tag === "Diff",
+    sidePanelOpen: model.sidePanelOpen,
     terminalOpen: model.terminalOpen,
     historyOpen: model.historyOpen,
     historyItems,
@@ -113,7 +106,6 @@ export const WorktreeViewNoDeps = Html.component({
     ClickedNewTab: ($) => $.emit(WorktreeViewEvents.ClickedNewTab()),
     RequestedHistoryMenu: ($, { open }) => $.emit(WorktreeViewEvents.RequestedHistoryMenu({ open })),
     OpenedHistoryThread: ($, { threadId }) => $.emit(WorktreeViewEvents.OpenedHistoryThread({ threadId })),
-    ClickedOpenDiff: ($) => $.emit(WorktreeViewEvents.ClickedOpenDiff()),
     ToggledTerminal: ($) => $.emit(WorktreeViewEvents.ToggledTerminal()),
     ClickedOpenInEditor: ($, { path }) => $.emit(WorktreeViewEvents.ClickedOpenInEditor({ path })),
     ClickedOpenInTerminal: ($, { path }) => $.emit(WorktreeViewEvents.ClickedOpenInTerminal({ path })),
@@ -130,7 +122,11 @@ export const WorktreeViewNoDeps = Html.component({
       onEmit: { Selected: ({ value }) => WorktreeViewMessage.SelectedTab({ key: value }) },
       view: (tabs) =>
         tabs.root(h.div.class("contents")).children(
-          h.div.key(`tabbar:${props.entryPath}`).class("titlebar relative flex items-center gap-0.5 pl-2 pr-[calc(8px+var(--titlebar-inset-end))]").children(
+          h.div.key(`tabbar:${props.entryPath}`).class(
+            "titlebar relative flex items-center gap-0.5 pl-2 transition-[padding] duration-220 ease-panel motion-reduce:transition-none",
+            // Closed, the side panel leaves its toggle and the window's controls over this bar.
+            props.sidePanelOpen ? "pr-2" : "pr-[calc(40px+var(--titlebar-inset-end))]",
+          ).children(
             tabs.list(h.div.attr("aria-label", `${props.entryLabel} のタブ`).class("min-w-0 flex items-center gap-1 tab-strip")).children(
               props.tabs.map((tab) => {
                 const isActive = tab.key === props.activeKey
@@ -159,13 +155,11 @@ export const WorktreeViewNoDeps = Html.component({
   },
 })
 
-/** Provider logo (or the changes icon), title, and an approval or running dot. */
+/** Provider logo, title, and an approval or running dot. */
 const TabLabel = (h: H, label: WorktreeTabItem) => [
-  label.source !== null &&
+  label.provider !== null &&
     h.span.class("shrink-0 inline-flex").children(
-      label.source === "git"
-        ? ChangesIcon(h)
-        : ProviderLogo(h, label.source, { size: "14px", label: providerLabel(label.source) }),
+      ProviderLogo(h, label.provider, { size: "14px", label: providerLabel(label.provider) }),
     ),
   h.span.class("min-w-0 truncate").children(label.title),
   label.approvals > 0

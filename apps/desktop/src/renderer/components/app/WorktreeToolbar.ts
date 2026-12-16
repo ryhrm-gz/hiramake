@@ -1,22 +1,19 @@
 import type { Html } from "effect/ui/html"
 import { Button, Menu, Toolbar } from "effect/ui/kit"
 import { providerLabel, threadStatusLabel } from "../../state/WorkspaceState"
-import { WorktreeGitBadgeNoDeps } from "../git/WorktreeGitBadge"
 import { ProviderLogo } from "../icon/ProviderLogo"
 import { withTip } from "../kit/Tip"
 import { approvalsLabel } from "./lib/labels"
 import { type HistoryThreadItem, WorktreeViewMessage, type WorktreeViewProps } from "./lib/WorktreeViewModel"
 import { defineIcon } from "../icon/Icon"
-import { iconButtonClass, quietButtonClass } from "../kit/lib/styles"
+import { iconButtonClass } from "../kit/lib/styles"
 import historySvg from "iconoir/icons/regular/clock-rotate-right.svg" with { type: "text" }
 import codeSvg from "iconoir/icons/regular/code.svg" with { type: "text" }
 import copySvg from "iconoir/icons/regular/copy.svg" with { type: "text" }
-import gitCompareSvg from "iconoir/icons/regular/git-compare.svg" with { type: "text" }
 import openWindowSvg from "iconoir/icons/regular/open-new-window.svg" with { type: "text" }
 import terminalSvg from "iconoir/icons/regular/terminal.svg" with { type: "text" }
 
 const HistoryIcon = defineIcon(historySvg)
-const ChangesIcon = defineIcon(gitCompareSvg)
 const TerminalIcon = defineIcon(terminalSvg)
 const EditorIcon = defineIcon(codeSvg)
 const ExternalTerminalIcon = defineIcon(openWindowSvg)
@@ -24,7 +21,7 @@ const CopyIcon = defineIcon(copySvg)
 
 type H = Html.H<WorktreeViewMessage>
 
-const toolbarItems = ["history", "changes", "terminal", "editor", "external-terminal", "copy-path"]
+const toolbarItems = ["history", "terminal", "editor", "external-terminal", "copy-path"]
   .map((value) => ({ value }))
 
 /**
@@ -35,7 +32,6 @@ const toolbarItems = ["history", "changes", "terminal", "editor", "external-term
  * │  └─ div history-menu
  * │     ├─ p history-heading
  * │     └─ div history-item  HistoryItemLabel (one per thread)
- * ├─ button  changes, WorktreeGitBadge
  * ├─ button  terminal drawer
  * ├─ div tab-action-divider
  * ├─ button  open in the editor
@@ -89,24 +85,6 @@ export const WorktreeToolbar = (h: H, props: WorktreeViewProps) => {
                       ),
                   ),
               ),
-            ),
-        }),
-        withTip(h, {
-          key: "changes",
-          label: "Git ステータスと Diff",
-          describesTrigger: true,
-          trigger: Button(h, {
-            element: toolbar.button({ element: h.button, value: "changes" }),
-            onPress: WorktreeViewMessage.ClickedOpenDiff(),
-          })
-            .attr("aria-label", "Git の変更")
-            .class(quietButtonClass(props.diffActive))
-            .children(
-              ChangesIcon(h),
-              WorktreeGitBadgeNoDeps(h, {
-                key: `tab-git:${props.entryPath}`,
-                props: { path: props.entryPath, connected: props.connected, variant: "tabAction" },
-              }),
             ),
         }),
         withTip(h, {

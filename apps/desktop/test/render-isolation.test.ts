@@ -18,6 +18,7 @@ import {
   startThreadLayer,
   threadCommandsLayer,
 } from "../src/renderer/fixtures/commands"
+import { fileQueriesLayer } from "../src/renderer/fixtures/files"
 import { gitLayer, makeGitStatus, modifiedFile, samplePatch, stagedFile } from "../src/renderer/fixtures/git"
 import { makeTerminalInfo, terminalsLayer, terminalSocketLayer } from "../src/renderer/fixtures/terminal"
 import {
@@ -233,7 +234,6 @@ test("GitDiffPanel: filter typing and CopyText failure stay isolated between Dif
   await Effect.gen(function*() {
     const play = yield* HtmlPlay.make(GitDiffPanelNoDeps, {
       path: wtPath,
-      title: "ade · feat",
       connected: true,
       active: true,
     })
@@ -291,6 +291,7 @@ test("App: live MessageDelta stream and ResizedTerminalDrawer isolate unrelated 
       liveWorkspaceLayer,
       providerModelsLayer(sampleProviderCatalog),
       gitLayer({ status: makeGitStatus(wtPath) }),
+      fileQueriesLayer({ contents: {} }),
       terminalsLayer([makeTerminalInfo("term-1", { cwd: wtPath })]),
       terminalSocketLayer(),
       appCommandsLayer({}),

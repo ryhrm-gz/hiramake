@@ -216,6 +216,6 @@ const WorktreeRowMeta = (h: H, connected: boolean, entry: SidebarWorktreeItem) =
       entry.deleting && h.span("削除中…"),
       WorktreeGitBadgeNoDeps(h, {
         key: `sidebar-git:${entry.path}`,
-        props: { path: entry.path, connected, variant: "sidebar" },
+        props: { path: entry.path, connected },
       }),
     )

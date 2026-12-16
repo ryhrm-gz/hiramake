@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import {
   defaultSettings,
+  type FileContent,
   type GitFileDiff,
   type GitStatus,
   type Settings,
@@ -28,7 +29,9 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { AdeClient } from "../src/renderer/services/AdeClient"
 import { AppNoDeps } from "../src/renderer/components/app/App"
-import { DIFF_TAB_KEY } from "../src/renderer/components/app/lib/tabs"
+import { DragPanelEdge, PanelEdgeDrag } from "../src/renderer/components/app/lib/DragPanelEdge"
+import { DEFAULT_SIDE_PANEL_WIDTH, MIN_SIDE_PANEL_WIDTH, SidePanelEvents } from "../src/renderer/components/app/lib/SidePanelModel"
+import { SidePanelNoDeps } from "../src/renderer/components/app/SidePanel"
 import { RevealSelected } from "../src/renderer/components/kit/lib/RevealSelected"
 import { SidebarEvents, SidebarNoDeps } from "../src/renderer/components/app/Sidebar"
 import { WorktreeViewEvents, WorktreeViewNoDeps } from "../src/renderer/components/app/WorktreeView"
@@ -53,6 +56,10 @@ import {
   UpdateSettings,
 } from "../src/renderer/services/Commands"
 import { DesktopBridge } from "../src/renderer/services/DesktopBridge"
+import { FilesPanelNoDeps } from "../src/renderer/components/files/FilesPanel"
+import { FileTree, FileTreeEvents } from "../src/renderer/components/files/FileTree"
+import { FileLines } from "../src/renderer/components/files/FileView"
+import { fileQueriesLayer } from "../src/renderer/fixtures/files"
 import { sampleProviderCatalog } from "../src/renderer/fixtures/workspace"
 import { DiffFileList, DiffFileListEvents } from "../src/renderer/components/git/DiffFileList"
 import { DiffBodyView } from "../src/renderer/components/git/DiffView"
@@ -151,6 +158,9 @@ const childProps = <C>(
 
 const hasChild = (s: { readonly view: View.Node<any, any> }, component: unknown, key?: string): boolean =>
   findChildNode(s.view, component, key) !== undefined
+
+/** What the App keeps bound for the side panel of each worktree visited. */
+const sidePanelChildren = (...paths: ReadonlyArray<string>) => ({ files: paths, changes: paths })
 
 interface SceneOfSelects {
   givenChild(child: typeof SelectMenu, key: string, model: unknown): unknown
@@ -262,6 +272,7 @@ const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitSta
 }
 
 const unusedGitLayers = Layer.mergeAll(
+  fileQueriesLayer({ contents: {} }),
   WorktreeGitStatus.toLayer(({ path }) => Effect.succeed(makeGitStatus(path))),
   WorktreeGitDiff.toLayer(({ path, file, scope }) =>
     Effect.succeed({ path, file, scope, patch: "", binary: false, truncated: false })
@@ -466,7 +477,7 @@ test("App shows empty state when connected with no projects, and adds a project 
     })
     // The new project's folder is selected and opens to a new-thread tab
     s.loaded("workspace", updatedWorkspace)
-      .expectBound({ newThreads: ["auto:/Users/me/project"] })
+      .expectBound({ newThreads: ["auto:/Users/me/project"], ...sidePanelChildren("/Users/me/project") })
     expect(childProps(s, SidebarNoDeps)).toMatchObject({
       connected: true,
       activePath: "/Users/me/project",
@@ -570,6 +581,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
       // The worktree shown before keeps its composer bound, so its draft survives
       .expectBound({
         newThreads: ["auto:/Users/me/ryhrm-gz-ade/ade/k3j9x2", "auto:/Users/me/ryhrm-gz-ade/ade/new1"],
+        ...sidePanelChildren("/Users/me/ryhrm-gz-ade/ade/k3j9x2", "/Users/me/ryhrm-gz-ade/ade/new1"),
       })
     expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/ryhrm-gz-ade/ade/new1")
     expect(childProps(s, SidebarNoDeps).projects[0]?.creating).toBe(false)
@@ -606,11 +618,10 @@ test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and 
     entryLabel: "main",
     activeKey: "t-old",
     tabs: [
-      { key: "t-old", title: "Earlier task", source: "claude", running: false, approvals: 0 },
-      { key: "t-recent", title: "Latest task", source: "antigravity", running: true, approvals: 1 },
+      { key: "t-old", title: "Earlier task", provider: "claude", running: false, approvals: 0 },
+      { key: "t-recent", title: "Latest task", provider: "antigravity", running: true, approvals: 1 },
     ],
-    connected: true,
-    diffActive: false,
+    sidePanelOpen: false,
     terminalOpen: false,
     historyOpen: false,
     historyItems: [
@@ -655,8 +666,6 @@ test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and 
       .emitted(WorktreeViewEvents.ClickedNewTab())
       .click(HtmlLocator.role("button", { name: "タブ「Earlier task」を閉じる" }))
       .emitted(WorktreeViewEvents.ClosedTab({ key: "t-old" }))
-      .click(HtmlLocator.role("button", { name: "Git の変更" }))
-      .emitted(WorktreeViewEvents.ClickedOpenDiff())
       .click(toggleTermBtn)
       .emitted(WorktreeViewEvents.ToggledTerminal())
       .click(HtmlLocator.role("button", { name: "エディタで開く" }))
@@ -665,7 +674,7 @@ test("WorktreeViewNoDeps renders tabs, history menu items, toolbar buttons, and 
       .emitted(WorktreeViewEvents.ClickedOpenInTerminal({ path: "/Users/me/ade" }))
       .click(HtmlLocator.role("button", { name: "Worktree のパスをコピー" }))
       .emitted(WorktreeViewEvents.ClickedCopyWorktreePath({ path: "/Users/me/ade" }))
-      .props({ ...props, terminalOpen: true, diffActive: true })
+      .props({ ...props, terminalOpen: true, sidePanelOpen: true })
       .expect(toggleTermBtn).toHaveAttribute("aria-expanded", "true")
       // The tab that becomes active is the one scrolled into view
       .props({ ...props, activeKey: "t-recent" })
@@ -736,7 +745,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
 
     // A new tab is a composer; when it starts a thread the tab becomes that thread
     s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedNewTab())
-      .expectBound({ panels: ["t-old", "t-recent"], newThreads: ["new-1"] })
+      .expectBound({ panels: ["t-old", "t-recent"], newThreads: ["new-1"], ...sidePanelChildren("/Users/me/wt/feat") })
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
       activeKey: "new-1",
       tabs: [{ key: "t-old" }, { key: "t-recent" }, { key: "new-1", title: "新しいスレッド" }],
@@ -1309,6 +1318,7 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
 
     s.childEmit(WorktreeViewNoDeps, rootView, WorktreeViewEvents.OpenedHistoryThread({ threadId: "t-kept" }))
       .expectBound({
+        ...sidePanelChildren("/Users/me/ade"),
         panels: [
           {
             key: "t-kept",
@@ -2211,27 +2221,16 @@ test("WorktreeGitBadgeNoDeps renders clean vs dirty change count and upstream ah
   })
 
   Effect.gen(function*() {
-    const sidebar = yield* HtmlScene.make(WorktreeGitBadgeNoDeps, {
+    const s = yield* HtmlScene.make(WorktreeGitBadgeNoDeps, {
       path: "/Users/me/ade",
       connected: true,
-      variant: "sidebar",
     })
-    sidebar.loaded("status", clean)
+    s.loaded("status", clean)
       .expect(Locator.testId("git-changes-badge")).toBeAbsent()
       .expect(Locator.testId("git-ahead-behind")).toBeAbsent()
       .loaded("status", dirty)
       .expect(Locator.testId("git-changes-badge")).toHaveText("2")
       .expect(Locator.testId("git-ahead-behind")).toHaveText("↑2 ↓1")
-
-    const tabAction = yield* HtmlScene.make(WorktreeGitBadgeNoDeps, {
-      path: "/Users/me/ade",
-      connected: true,
-      variant: "tabAction",
-    })
-    tabAction.loaded("status", clean)
-      .expect(Locator.testId("tab-git-changes-badge")).toBeAbsent()
-      .loaded("status", dirty)
-      .expect(Locator.testId("tab-git-changes-badge")).toHaveText("2")
       .loaded(
         "status",
         makeGitStatus("/Users/me/ade", {
@@ -2240,7 +2239,7 @@ test("WorktreeGitBadgeNoDeps renders clean vs dirty change count and upstream ah
           filesTruncated: true,
         }),
       )
-      .expect(Locator.testId("tab-git-changes-badge")).toHaveText("750")
+      .expect(Locator.testId("git-changes-badge")).toHaveText("750")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -2276,11 +2275,14 @@ test("DiffFileList renders Staged/Changes groups, aria-current, emits SelectedFi
       selectedFile: "src/staged.ts",
       selectedScope: "staged",
     })
-    s.expect(Locator.text("Staged")).toExist()
-      .expect(Locator.text("変更")).toExist()
+    s.expect(Locator.text("ステージ済み 1 件")).toExist()
+      .expect(Locator.text("1 件のファイルを変更")).toExist()
       .expect(HtmlLocator.role("button", { name: /staged\.ts/ })).toHaveAttribute("aria-current", "true")
       .click(HtmlLocator.role("button", { name: /notes\.md/ }))
       .emitted(DiffFileListEvents.SelectedFile({ file: "docs/notes.md", scope: "untracked" }))
+      // A closed folder hides its files, until a filter looks for them
+      .click(HtmlLocator.role("button", { name: /^docs/ }))
+      .expect(HtmlLocator.role("button", { name: /notes\.md/ })).toBeAbsent()
 
     const filterBox = HtmlLocator.role("searchbox", { name: "変更ファイルを絞り込み" })
     s.type(filterBox, "notes")
@@ -2294,6 +2296,7 @@ test("DiffFileList renders Staged/Changes groups, aria-current, emits SelectedFi
 test("DiffBodyView renders parsed diff lines with CSS class, binary state, and zero-hunk headers", () => {
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(DiffBodyView, {
+      file: "src/staged.ts",
       patch: [
         "diff --git a/src/staged.ts b/src/staged.ts",
         "--- a/src/staged.ts",
@@ -2310,11 +2313,13 @@ test("DiffBodyView renders parsed diff lines with CSS class, binary state, and z
     s.expect(Locator.testId("diff-lines")).toHaveAttribute("class", /\S/)
       .expect(Locator.text("const newVal = 2")).toExist()
       .props({
+        file: "assets/logo.png",
         patch: "Binary files a/assets/logo.png and b/assets/logo.png differ\n",
         binary: true,
       })
       .expect(HtmlLocator.role("heading", { name: "バイナリファイルが変更されています" })).toExist()
       .props({
+        file: "script.sh",
         patch: [
           "diff --git a/script.sh b/script.sh",
           "old mode 100644",
@@ -2428,7 +2433,6 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(GitDiffPanelNoDeps, {
       path: wtPath,
-      title: "ade · feat",
       connected: true,
       active: true,
     })
@@ -2460,14 +2464,14 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
     })
     s.loaded("diff", stagedDiff)
       .expect(Locator.text("Diff は 256 KB で省略されました。変更全体を確認するにはエディタで開いてください。")).toExist()
-    expect(childProps(s, DiffBodyView)).toEqual({ patch: stagedDiff.patch, binary: false })
+    expect(childProps(s, DiffBodyView)).toEqual({ file: "src/staged.ts", patch: stagedDiff.patch, binary: false })
 
     // Switch to untracked file and test Copy path (success + error)
     s.childEmit(DiffFileList, "file-list", DiffFileListEvents.SelectedFile({ file: "docs/notes.md", scope: "untracked" }))
       .keepPending("diff")
     expect(childProps(s, DiffFileList, "file-list")?.selectedFile).toBe("docs/notes.md")
     s.loaded("diff", notesDiff)
-    expect(childProps(s, DiffBodyView)).toEqual({ patch: notesDiff.patch, binary: false })
+    expect(childProps(s, DiffBodyView)).toEqual({ file: "docs/notes.md", patch: notesDiff.patch, binary: false })
     s.click(HtmlLocator.role("button", { name: "ファイルパスをコピー" }))
       .expectExact(CopyText)
     expect(s.pending[0]?.command.args).toEqual({ text: "docs/notes.md" })
@@ -2483,7 +2487,7 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
     // Switch to binary file
     s.childEmit(DiffFileList, "file-list", DiffFileListEvents.SelectedFile({ file: "assets/logo.png", scope: "unstaged" }))
       .loaded("diff", binDiff)
-    expect(childProps(s, DiffBodyView)).toEqual({ patch: binDiff.patch, binary: true })
+    expect(childProps(s, DiffBodyView)).toEqual({ file: "assets/logo.png", patch: binDiff.patch, binary: true })
 
     // Truncated file list banner shows true total count
     s.loaded(
@@ -2498,11 +2502,15 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
         Locator.text("変更ファイル 750 件のうち先頭 3 件を表示しています。.gitignore を確認するか、Worktree をエディタで開いてください。"),
       )
       .toExist()
-      .expect(Locator.text("750 ファイル")).toExist()
+
+    // The list can be put away
+    s.click(HtmlLocator.role("button", { name: "ファイルツリー" }))
+    expect(hasChild(s, DiffFileList)).toBe(false)
+    expect(hasChild(s, DiffBodyView)).toBe(true)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("App opens, refocuses, and closes the Diff tab and triggers external editor, terminal, and copy path actions", () => {
+test("App opens the side panel beside the chat, resizes and closes it, and triggers external editor, terminal, and copy path actions", () => {
   const repoPath = "/Users/me/ade"
   const wtPath = "/Users/me/wt/feat"
   const featView = `worktree:${wtPath}`
@@ -2520,19 +2528,47 @@ test("App opens, refocuses, and closes the Diff tab and triggers external editor
 
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .expectBound({ newThreads: [`auto:${wtPath}`] })
+      .expectBound({ newThreads: [`auto:${wtPath}`], ...sidePanelChildren(wtPath) })
     expect(childProps(s, SidebarNoDeps)?.activePath).toBe(wtPath)
 
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedOpenDiff())
-      .expectBound({ newThreads: [`auto:${wtPath}`], diffs: [wtPath] })
-    expect(childProps(s, WorktreeViewNoDeps, featView)?.activeKey).toBe(DIFF_TAB_KEY)
+    expect(childProps(s, SidePanelNoDeps).open).toBe(false)
+    expect(childProps(s, FilesPanelNoDeps).active).toBe(false)
 
-    // Switching to New thread tab and clicking Changes again focuses existing Diff tab without duplicating
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.SelectedTab({ key: `auto:${wtPath}` }))
-    expect(childProps(s, WorktreeViewNoDeps, featView)?.activeKey).toBe(`auto:${wtPath}`)
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedOpenDiff())
-    expect(childProps(s, WorktreeViewNoDeps, featView)?.activeKey).toBe(DIFF_TAB_KEY)
-    expect(childProps(s, WorktreeViewNoDeps, featView)?.tabs).toHaveLength(2)
+    // The button at the top right opens it on the files
+    const toggle = HtmlLocator.role("button", { name: "サイドパネル" })
+    s.expect(toggle).toHaveAttribute("aria-expanded", "false")
+      .click(toggle)
+      .expect(toggle).toHaveAttribute("aria-expanded", "true")
+    expect(childProps(s, SidePanelNoDeps)).toEqual({ open: true, tab: "files", width: DEFAULT_SIDE_PANEL_WIDTH })
+    expect(childProps(s, FilesPanelNoDeps, wtPath)).toEqual({ path: wtPath, connected: true, active: true })
+    expect(hasChild(s, GitDiffPanelNoDeps)).toBe(false)
+
+    // Its tabs switch what it shows, and leave the chat's tabs alone
+    s.childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.SelectedTab({ tab: "changes" }))
+    expect(childProps(s, GitDiffPanelNoDeps, wtPath)).toEqual({ path: wtPath, connected: true, active: true })
+    expect(hasChild(s, FilesPanelNoDeps)).toBe(false)
+    expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
+      activeKey: `auto:${wtPath}`,
+      tabs: [{ key: `auto:${wtPath}` }],
+      sidePanelOpen: true,
+    })
+
+    // Dragging its edge resizes it, down to its smallest width
+    s.childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.Resized({ width: 700 }))
+    expect(childProps(s, SidePanelNoDeps).width).toBe(700)
+    s.childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.Resized({ width: 10 }))
+    expect(childProps(s, SidePanelNoDeps).width).toBe(MIN_SIDE_PANEL_WIDTH)
+
+    // It stays active while it slides out, and reads nothing once it is gone
+    s.click(toggle)
+    expect(childProps(s, SidePanelNoDeps).open).toBe(false)
+    expect(childProps(s, GitDiffPanelNoDeps).active).toBe(true)
+    s.childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.Closed())
+    expect(childProps(s, GitDiffPanelNoDeps).active).toBe(false)
+
+    // It opens again on the tab it was closed on
+    s.click(toggle)
+    expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tab: "changes" })
 
     // External actions
     s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedOpenInEditor({ path: wtPath }))
@@ -2559,16 +2595,98 @@ test("App opens, refocuses, and closes the Diff tab and triggers external editor
     expect(s.pending[0]?.command.args).toEqual({ id: "copied-path", title: "パスをコピーしました", description: wtPath })
     s.resolve(ShowToast, Component.noop)
 
-    // Closing Diff tab unbinds GitDiffPanel
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClosedTab({ key: DIFF_TAB_KEY }))
-      .expectBound({ newThreads: [`auto:${wtPath}`] })
-    expect(childProps(s, WorktreeViewNoDeps, featView)?.tabs).toHaveLength(1)
-
     // Window focus refreshes watched git queries
     s.fireWindow("focus")
       .expectExact(RefreshAllWorktreeGit)
       .resolve(RefreshAllWorktreeGit, Component.noop)
-    expect(DIFF_TAB_KEY).toBe("diff")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("SidePanel reports its tabs, the drag of its edge, and the end of its slide", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(SidePanelNoDeps, { open: true, tab: "files", width: 520 }, {
+      slots: (h) => ({ content: h.div.attr("data-testid", "slot").children("Content") }),
+    })
+    const edge = HtmlLocator.role("separator", { name: "サイドパネルの幅を調整" })
+    s.expect(HtmlLocator.role("tab", { name: "ファイル" })).toHaveAttribute("aria-selected", "true")
+      .expect(HtmlLocator.role("tab", { name: "変更" })).toHaveAttribute("aria-selected", "false")
+      .expect(Locator.testId("slot")).toHaveText("Content")
+      .expectMount(DragPanelEdge())
+      .childEmit(Tabs, selectTab("changes"))
+      .emitted(SidePanelEvents.SelectedTab({ tab: "changes" }))
+      .mounted(DragPanelEdge, PanelEdgeDrag.Started())
+      .expect(edge).toHaveAttribute("class", /(^| )border-bl/)
+      .mounted(DragPanelEdge, PanelEdgeDrag.Moved({ width: 480 }))
+      .emitted(SidePanelEvents.Resized({ width: 480 }))
+      .mounted(DragPanelEdge, PanelEdgeDrag.Ended())
+      .expect(edge).toHaveAttribute("class", /border-transparent/)
+      .childEmit(Collapsible, CollapsibleEvents.Settled({ open: true }))
+      .childEmit(Collapsible, CollapsibleEvents.Settled({ open: false }))
+      .emitted(SidePanelEvents.Closed())
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("FileTree opens folders, finds files by name, and reports the one picked", () => {
+  const files = ["README.md", "src/app/App.ts", "src/app/Sidebar.ts", "src/index.ts"]
+  const button = (name: RegExp) => HtmlLocator.role("button", { name })
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(FileTree, { files, selected: "README.md" })
+    s.expect(button(/README\.md/)).toHaveAttribute("aria-current", "true")
+      .expect(button(/index\.ts/)).toBeAbsent()
+      .click(button(/^src/))
+      .expect(button(/index\.ts/)).toExist()
+      .expect(button(/App\.ts/)).toBeAbsent()
+      .click(button(/^app/))
+      .click(button(/App\.ts/))
+      .emitted(FileTreeEvents.SelectedFile({ file: "src/app/App.ts" }))
+      .click(button(/^src/))
+      .expect(button(/App\.ts/)).toBeAbsent()
+
+    const filter = HtmlLocator.role("searchbox", { name: "ファイルを絞り込み" })
+    s.type(filter, "side")
+      .expect(button(/Sidebar\.ts/)).toExist()
+      .expect(button(/README\.md/)).toBeAbsent()
+      .type(filter, "nonexistent")
+      .expect(Locator.text("一致するファイルがありません")).toExist()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("FilesPanel lists a worktree's files and shows the picked one's content", () => {
+  const path = "/Users/me/wt/feat"
+  const content = (file: string, overrides: Partial<FileContent> = {}): FileContent => ({
+    path,
+    file,
+    content: "",
+    binary: false,
+    truncated: false,
+    ...overrides,
+  })
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(FilesPanelNoDeps, { path, connected: true, active: true })
+    s.loaded("files", ["README.md", "logo.png", "src/index.ts"])
+      .expect(Locator.text("ファイルを選択すると内容を表示します。")).toExist()
+      .childEmit(FileTree, "file-tree", FileTreeEvents.SelectedFile({ file: "src/index.ts" }))
+      .loaded("content", content("src/index.ts", { content: "const a = 1\nconst b = 2\n", truncated: true }))
+      .expect(Locator.text("大きなファイルのため、先頭の 512 KB だけを表示しています。")).toExist()
+    expect(childProps(s, FileLines)).toEqual({ file: "src/index.ts", content: "const a = 1\nconst b = 2\n" })
+    expect(childProps(s, FileTree).selected).toBe("src/index.ts")
+
+    s.childEmit(FileTree, "file-tree", FileTreeEvents.SelectedFile({ file: "logo.png" }))
+      .loaded("content", content("logo.png", { binary: true }))
+      .expect(Locator.text("バイナリファイルの内容は表示できません。")).toExist()
+      .loadFailed("content", new CommandError({ message: "ファイルが見つかりません: logo.png" }))
+      .expect(HtmlLocator.role("alert")).toHaveText(/logo\.png/)
+      .click(HtmlLocator.role("button", { name: "ファイルパスをコピー" }))
+      .expectExact(CopyText)
+    expect(s.pending[0]?.command.args).toEqual({ text: "logo.png" })
+    s.resolve(CopyText, { text: "logo.png" }).resolve(ShowToast, Component.noop)
+
+    s.click(HtmlLocator.role("button", { name: "ファイルツリー" }))
+    expect(hasChild(s, FileTree)).toBe(false)
+
+    // The tree stays bound while the panel is off screen, so its filter and open folders survive
+    s.props({ path, connected: true, active: false })
+      .expectBound({ tree: { key: "file-tree" } })
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -2623,6 +2741,7 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
         WorktreeGitStatus.layer.pipe(Layer.provide(AdeClient.layer)),
         WorktreeGitDiff.layer.pipe(Layer.provide(AdeClient.layer)),
+        fileQueriesLayer({ contents: {} }),
         RefreshWorktreeGit.layer,
         RefreshAllWorktreeGit.layer,
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
@@ -2676,9 +2795,9 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
     const play = yield* HtmlPlay.make(AppLiveGit, {})
     yield* play.expect(Locator.testId("git-changes-badge")).toHaveText("1")
     yield* play.expect(Locator.testId("git-ahead-behind")).toHaveText("↑2")
-    yield* play.expect(Locator.testId("tab-git-changes-badge")).toHaveText("1")
 
-    yield* play.click(HtmlLocator.role("button", { name: /Git の変更/ }))
+    yield* play.click(HtmlLocator.role("button", { name: "サイドパネル" }))
+    yield* play.click(HtmlLocator.role("tab", { name: "変更" }))
     yield* play.expect(HtmlLocator.role("tab", { name: /変更/ })).toHaveAttribute("aria-selected", "true")
     yield* play.expect(Locator.text("const v = 2")).toExist()
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)

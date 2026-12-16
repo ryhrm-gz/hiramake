@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Preferences } from "../../../state/Preferences"
+import { SidePanelTab } from "./SidePanelModel"
 import { WorktreeTabs } from "./tabs"
 
 export const AppModel = Schema.Struct({
@@ -18,6 +19,11 @@ export const AppModel = Schema.Struct({
   terminalOpen: Schema.Boolean,
   terminalHeight: Schema.Int,
   activeTerminals: Schema.Record(Schema.String, Schema.String),
+  sidePanelOpen: Schema.Boolean,
+  /** Whether the side panel is on screen: it still is while it slides out. */
+  sidePanelShown: Schema.Boolean,
+  sidePanelTab: SidePanelTab,
+  sidePanelWidth: Schema.Int,
   error: Schema.NullOr(Schema.String),
 })
 export type AppModel = typeof AppModel.Type
@@ -42,7 +48,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   SelectedTab: { key: Schema.String },
   ClosedTab: { key: Schema.String },
   ClickedNewTab: {},
-  ClickedOpenDiff: {},
   ClickedOpenInEditor: { path: Schema.String },
   SucceededOpenInEditor: {},
   FailedOpenInEditor: { message: Schema.String },
@@ -62,6 +67,10 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClosedTerminalDrawer: {},
   ResizedTerminalDrawer: { height: Schema.Int },
   SelectedTerminal: { path: Schema.String, terminalId: Schema.NullOr(Schema.String) },
+  ToggledSidePanel: {},
+  SelectedSidePanelTab: { tab: SidePanelTab },
+  ResizedSidePanel: { width: Schema.Int },
+  ClosedSidePanel: {},
   DismissedSidebarError: {},
   FocusedWindow: {},
 })

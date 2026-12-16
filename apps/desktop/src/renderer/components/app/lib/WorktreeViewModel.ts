@@ -6,8 +6,8 @@ import { ThreadStatus } from "../../../state/WorkspaceState"
 export const WorktreeTabItem = Schema.Struct({
   key: Schema.String,
   title: Schema.String,
-  /** What the tab shows before its title: a provider's logo, "Git" for the diff, or nothing. */
-  source: Schema.NullOr(Schema.Union([ProviderKind, Schema.Literal("git")])),
+  /** The provider whose logo the tab shows before its title. */
+  provider: Schema.NullOr(ProviderKind),
   running: Schema.Boolean,
   approvals: Schema.Int,
 })
@@ -28,8 +28,7 @@ export const WorktreeViewProps = Schema.Struct({
   entryLabel: Schema.String,
   activeKey: Schema.NullOr(Schema.String),
   tabs: Schema.Array(WorktreeTabItem),
-  connected: Schema.Boolean,
-  diffActive: Schema.Boolean,
+  sidePanelOpen: Schema.Boolean,
   terminalOpen: Schema.Boolean,
   historyOpen: Schema.Boolean,
   historyItems: Schema.Array(HistoryThreadItem),
@@ -42,7 +41,6 @@ export const WorktreeViewMessage = UiSchema.TaggedEnum({
   ClickedNewTab: {},
   RequestedHistoryMenu: { open: Schema.Boolean },
   OpenedHistoryThread: { threadId: Schema.String },
-  ClickedOpenDiff: {},
   ToggledTerminal: {},
   ClickedOpenInEditor: { path: Schema.String },
   ClickedOpenInTerminal: { path: Schema.String },
@@ -56,7 +54,6 @@ export const WorktreeViewEvents = UiSchema.TaggedEnum({
   ClickedNewTab: {},
   RequestedHistoryMenu: { open: Schema.Boolean },
   OpenedHistoryThread: { threadId: Schema.String },
-  ClickedOpenDiff: {},
   ToggledTerminal: {},
   ClickedOpenInEditor: { path: Schema.String },
   ClickedOpenInTerminal: { path: Schema.String },

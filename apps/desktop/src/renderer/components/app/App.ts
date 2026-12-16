@@ -19,7 +19,9 @@ import {
   RemoveWorktree,
   ShowToast,
 } from "../../services/Commands"
+import { FilesPanelNoDeps } from "../files/FilesPanel"
 import { GitDiffPanelNoDeps } from "../git/GitDiffPanel"
+import { WorktreeFileContent, WorktreeFileList } from "../../services/FileQueries"
 import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
 import { LiveWorkspace } from "../../state/LiveWorkspace"
 import { NewThreadPanel } from "../thread/NewThreadPanel"
@@ -48,9 +50,10 @@ import { EmptyState, PanelError } from "./EmptyState"
 import { worktreeTitle } from "./lib/labels"
 import { currentWorktreePath, isConnected, type ResolvedMain, resolveMain, resolveWorktree } from "./lib/selection"
 import { buildSidebarProps, SidebarNoDeps } from "./Sidebar"
+import { DEFAULT_SIDE_PANEL_WIDTH, MIN_SIDE_PANEL_WIDTH } from "./lib/SidePanelModel"
+import { SidePanelNoDeps, SidePanelToggle } from "./SidePanel"
 import {
   activeTabOf,
-  DIFF_TAB_KEY,
   effectiveTabs,
   materialize,
   setTabs,
@@ -73,7 +76,8 @@ const AppDef = Html.component({
     workspace: { query: LiveWorkspace, args: () => ({}) },
     providerModels: { query: ProviderModels, args: () => ({}) },
   },
-  // Every open tab of every worktree stays bound, so drafts and running turns survive switching.
+  // Every open tab of every worktree stays bound, so drafts and running turns survive switching, and so
+  // do its side panel's tabs, which keep what was picked in them.
   children: ($) => {
     const workspaceResult = $.queries.workspace
     if (!AsyncResult.isSuccess(workspaceResult)) {
@@ -90,7 +94,13 @@ const AppDef = Html.component({
             throw new Error("unreachable")
           },
         }),
-        diffs: Component.childMany(GitDiffPanelNoDeps, {
+        files: Component.childMany(FilesPanelNoDeps, {
+          keys: [],
+          props: () => {
+            throw new Error("unreachable")
+          },
+        }),
+        changes: Component.childMany(GitDiffPanelNoDeps, {
           keys: [],
           props: () => {
             throw new Error("unreachable")
@@ -112,26 +122,21 @@ const AppDef = Html.component({
     }
     const threadKeys: Array<string> = []
     const composers = new Map<string, WorktreeEntry>()
-    const diffPanels = new Map<string, { readonly entry: WorktreeEntry; readonly active: boolean }>()
+    const worktreePaths: Array<string> = []
     for (const [path, worktreeTabs] of Object.entries(tabsByPath)) {
       const entry = findWorktree(workspace, path)
       if (entry === undefined) continue
-      const isCurrentWorktree = current !== null && current !== "loading" && current.path === entry.path
-      const activeTab = activeTabOf(worktreeTabs)
+      worktreePaths.push(entry.path)
       for (const tab of worktreeTabs.items) {
         if (tab._tag === "Thread") {
           const thread = workspace.threads.get(tab.threadId)
           if (thread !== undefined && isThreadVisible(workspace, thread)) threadKeys.push(tab.threadId)
-        } else if (tab._tag === "NewThread") {
-          composers.set(tab.id, entry)
         } else {
-          diffPanels.set(entry.path, {
-            entry,
-            active: isCurrentWorktree && activeTab?._tag === "Diff",
-          })
+          composers.set(tab.id, entry)
         }
       }
     }
+    const shownPath = current !== null && current !== "loading" && $.model.sidePanelShown ? current.path : null
     return {
       panels: Component.childMany(ThreadPanel, {
         keys: threadKeys,
@@ -166,17 +171,13 @@ const AppDef = Html.component({
           Started: ({ threadId }, tabId) => AppMessage.StartedNewThread({ tabId, threadId }),
         },
       }),
-      diffs: Component.childMany(GitDiffPanelNoDeps, {
-        keys: Array.from(diffPanels.keys()),
-        props: (path) => {
-          const info = diffPanels.get(path)!
-          return {
-            path: info.entry.path,
-            title: worktreeTitle(info.entry),
-            connected,
-            active: info.active,
-          }
-        },
+      files: Component.childMany(FilesPanelNoDeps, {
+        keys: worktreePaths,
+        props: (path) => ({ path, connected, active: path === shownPath && $.model.sidePanelTab === "files" }),
+      }),
+      changes: Component.childMany(GitDiffPanelNoDeps, {
+        keys: worktreePaths,
+        props: (path) => ({ path, connected, active: path === shownPath && $.model.sidePanelTab === "changes" }),
       }),
     }
   },
@@ -262,15 +263,14 @@ const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceSt
   return [
     WorktreeViewNoDeps(h, {
       key: `worktree:${entry.path}`,
-      props: buildWorktreeViewProps({ entry, workspace, model, connected, tabs, active }),
-      slots: { content: [activePanel(h, workspace, entry, active)] },
+      props: buildWorktreeViewProps({ entry, workspace, model, tabs, active }),
+      slots: { content: [activePanel(h, workspace, active)] },
       onEmit: {
         SelectedTab: ({ key }) => AppMessage.SelectedTab({ key }),
         ClosedTab: ({ key }) => AppMessage.ClosedTab({ key }),
         ClickedNewTab: () => AppMessage.ClickedNewTab(),
         RequestedHistoryMenu: ({ open }) => AppMessage.RequestedHistoryMenu({ open }),
         OpenedHistoryThread: ({ threadId }) => AppMessage.OpenedHistoryThread({ threadId }),
-        ClickedOpenDiff: () => AppMessage.ClickedOpenDiff(),
         ToggledTerminal: () => AppMessage.ToggledTerminal(),
         ClickedOpenInEditor: ({ path }) => AppMessage.ClickedOpenInEditor({ path }),
         ClickedOpenInTerminal: ({ path }) => AppMessage.ClickedOpenInTerminal({ path }),
@@ -301,12 +301,39 @@ const terminalDrawer = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry
   })
 )
 
-/** The bound child panel of the active tab: a thread, a new-thread composer, or the diff. */
-const activePanel = AppDef.fragment((h, workspace: WorkspaceState, entry: WorktreeEntry, active: Tab | undefined) => {
+/**
+ * The files or the changes of the shown worktree, right of the main pane, and the button that opens
+ * them. With no worktree there is neither.
+ */
+const sidePanel = AppDef.fragment((h, model: AppModel) => {
+  const workspaceResult = h.queries.workspace
+  const main = AsyncResult.isSuccess(workspaceResult) ? resolveMain(model, workspaceResult.value) : null
+  if (main === null || main._tag !== "Worktree") return []
+  const { path } = main.entry
+  return [
+    SidePanelNoDeps(h, {
+      key: "side-panel",
+      props: { open: model.sidePanelOpen, tab: model.sidePanelTab, width: model.sidePanelWidth },
+      slots: {
+        content: [
+          model.sidePanelTab === "files"
+            ? h.children.files(path, { fallback: () => PanelError(h, "ファイル") })
+            : h.children.changes(path, { fallback: () => PanelError(h, "変更") }),
+        ],
+      },
+      onEmit: {
+        SelectedTab: ({ tab }) => AppMessage.SelectedSidePanelTab({ tab }),
+        Resized: ({ width }) => AppMessage.ResizedSidePanel({ width }),
+        Closed: () => AppMessage.ClosedSidePanel(),
+      },
+    }),
+    SidePanelToggle(h, { open: model.sidePanelOpen, onPress: AppMessage.ToggledSidePanel() }),
+  ]
+})
+
+/** The bound child panel of the active tab: a thread or a new-thread composer. */
+const activePanel = AppDef.fragment((h, workspace: WorkspaceState, active: Tab | undefined) => {
   if (active === undefined) return null
-  if (active._tag === "Diff") {
-    return h.children.diffs(entry.path, { fallback: () => PanelError(h, "Git Diff ビュー") })
-  }
   if (active._tag === "NewThread") {
     return h.children.newThreads(active.id, { fallback: () => PanelError(h, "新規スレッド画面") })
   }
@@ -376,6 +403,10 @@ export const AppNoDeps = AppDef.make({
     terminalOpen: false,
     terminalHeight: DEFAULT_TERMINAL_HEIGHT,
     activeTerminals: {},
+    sidePanelOpen: false,
+    sidePanelShown: false,
+    sidePanelTab: "files" as const,
+    sidePanelWidth: DEFAULT_SIDE_PANEL_WIDTH,
     error: null,
   }),
   subscriptions: ({ model, queries }) => {
@@ -610,21 +641,13 @@ export const AppNoDeps = AppDef.make({
         historyOpen: false,
       })
     },
-    ClickedOpenDiff: ($) => {
-      const current = currentWorktreePath($.model, $.queries.workspace)
-      if (current === null) return $.model
-      return $.evolve({
-        tabs: (tabs) => {
-          const before = effectiveTabs(tabs, current)
-          const hasDiff = before.items.some((tab) => tab._tag === "Diff")
-          return setTabs(tabs, current, {
-            items: hasDiff ? before.items : [...before.items, { _tag: "Diff" }],
-            active: DIFF_TAB_KEY,
-          })
-        },
-        historyOpen: false,
-      })
-    },
+    ToggledSidePanel: ($) =>
+      $.model.sidePanelOpen
+        ? $.evolve({ sidePanelOpen: false })
+        : $.evolve({ sidePanelOpen: true, sidePanelShown: true }),
+    SelectedSidePanelTab: ($, { tab }) => $.evolve({ sidePanelTab: tab }),
+    ResizedSidePanel: ($, { width }) => $.evolve({ sidePanelWidth: Math.max(MIN_SIDE_PANEL_WIDTH, width) }),
+    ClosedSidePanel: ($) => $.model.sidePanelOpen ? $.model : $.evolve({ sidePanelShown: false }),
     ClickedOpenInEditor: ($, { path }) =>
       $.evolve({ error: null }).run(
         OpenInEditor.make({ path }).pipe(
@@ -737,9 +760,10 @@ export const AppNoDeps = AppDef.make({
       h,
       TooltipProvider(h, {
         props: {},
-        view: () => h.div.class("flex h-full overflow-hidden bg-bg").children(
+        view: () => h.div.class("relative @container flex h-full overflow-hidden bg-bg").children(
             sidebar(h, model),
             mainPane(h, model),
+            ...sidePanel(h, model),
             settingsDialog(h, model),
           ),
       }),
@@ -754,6 +778,8 @@ const AppDomainLive = Layer.mergeAll(
   ProviderModels.layer.pipe(Layer.provide(AdeClient.layer)),
   WorktreeGitStatus.layer.pipe(Layer.provide(AdeClient.layer)),
   WorktreeGitDiff.layer.pipe(Layer.provide(AdeClient.layer)),
+  WorktreeFileList.layer.pipe(Layer.provide(AdeClient.layer)),
+  WorktreeFileContent.layer.pipe(Layer.provide(AdeClient.layer)),
   RefreshWorktreeGit.layer,
   RefreshAllWorktreeGit.layer,
   WorktreeTerminals.layer.pipe(Layer.provide(AdeClient.layer)),

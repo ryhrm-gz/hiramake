@@ -10,7 +10,6 @@ export const WorktreeGitBadgeNoDeps = Html.component({
   props: Schema.Struct({
     path: Schema.String,
     connected: Schema.Boolean,
-    variant: Schema.Literals(["sidebar", "tabAction"]),
   }),
   model: Schema.Struct({}),
   message: Schema.Never,
@@ -26,17 +25,7 @@ export const WorktreeGitBadgeNoDeps = Html.component({
   view: (h) => {
     const result = h.queries.status
     if (!AsyncResult.isSuccess(result)) return View.text("")
-    const { totalFiles, ahead, behind, upstream } = result.value
-    const count = totalFiles
-
-    if (h.props.variant === "tabAction") {
-      if (count === 0) return View.text("")
-      return h.span
-        .attr("data-testid", "tab-git-changes-badge")
-        .class("text-2xs tabular-nums")
-        .children(String(count))
-    }
-
+    const { totalFiles: count, ahead, behind, upstream } = result.value
     if (count === 0 && ahead === 0 && behind === 0) return View.text("")
     const abText = [ahead > 0 ? `↑${ahead}` : "", behind > 0 ? `↓${behind}` : ""]
       .filter((part) => part !== "")

@@ -48,10 +48,6 @@ export const iconButtonClass = (
 export const roundQuietButtonClass =
   `inline-flex items-center justify-center size-7 rounded-full border border-ui-2 bg-bg-2 text-tx-2 cursor-pointer hover:bg-ui hover:text-tx ${focusRing}`
 
-/** A quiet button as wide as its content, such as an icon with a count. */
-export const quietButtonClass = (active = false): string =>
-  `${quietButton(active)} h-7 gap-1.25 px-1.5 text-xs font-medium whitespace-nowrap`
-
 const BADGE_TONES = {
   neutral: "bg-ui text-tx-2",
   running: "bg-bl-bg-2 text-bl-tx",

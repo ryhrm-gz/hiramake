@@ -1,12 +1,9 @@
 import { Schema } from "effect"
 
-export const DIFF_TAB_KEY = "diff"
-
-/** A tab in a worktree: an open thread, a composer that starts one, or the git diff view. */
+/** A tab in a worktree: an open thread, or a composer that starts one. */
 export const Tab = Schema.Union([
   Schema.TaggedStruct("Thread", { threadId: Schema.String }),
   Schema.TaggedStruct("NewThread", { id: Schema.String }),
-  Schema.TaggedStruct("Diff", {}),
 ])
 export type Tab = typeof Tab.Type
 
@@ -18,16 +15,7 @@ export type WorktreeTabs = typeof WorktreeTabs.Type
 
 export type TabsByWorktree = { readonly [path: string]: WorktreeTabs }
 
-export const tabKey = (tab: Tab): string => {
-  switch (tab._tag) {
-    case "Thread":
-      return tab.threadId
-    case "NewThread":
-      return tab.id
-    case "Diff":
-      return DIFF_TAB_KEY
-  }
-}
+export const tabKey = (tab: Tab): string => (tab._tag === "Thread" ? tab.threadId : tab.id)
 
 /** The composer a worktree shows before any tab is opened in it. */
 export const autoTabId = (path: string): string => `auto:${path}`
