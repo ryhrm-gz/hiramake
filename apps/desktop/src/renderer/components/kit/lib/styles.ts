@@ -28,6 +28,10 @@ export const buttonClass = (tone: ButtonTone, size: ButtonSize = "md"): string =
 export const roundButtonClass =
   `inline-flex items-center justify-center shrink-0 size-7 rounded-full bg-tx text-bg cursor-pointer enabled:hover:opacity-85 disabled:cursor-not-allowed disabled:bg-ui-2 disabled:text-tx-2 ${focusRing}`
 
+/** A round button with a soft fill and one icon, such as the composer's "+". */
+export const roundFilledButtonClass =
+  `inline-flex items-center justify-center shrink-0 size-7 rounded-full bg-ui text-tx cursor-pointer enabled:hover:bg-ui-2 disabled:cursor-not-allowed disabled:opacity-45 ${focusRing}`
+
 /** A borderless button that fills on hover, for the title bar and the sidebar; `active` while what it toggles is on. */
 const quietButton = (active: boolean): string =>
   `inline-flex items-center justify-center rounded-md leading-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${focusRing} ${
@@ -100,3 +104,6 @@ const CODE_BLOCKS = {
 /** A `<pre>` of wrapped, scrolling code or output. */
 export const codeBlockClass = (variant: keyof typeof CODE_BLOCKS = "card"): string =>
   `overflow-y-auto bg-bg px-2.5 py-2 font-mono text-xs leading-[1.4] whitespace-pre-wrap wrap-anywhere ${CODE_BLOCKS[variant]}`
+
+/** Fades a part of a kit dialog in and out. */
+export const fadeClass = "transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0"

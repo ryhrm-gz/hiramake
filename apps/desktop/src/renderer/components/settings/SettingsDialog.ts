@@ -2,9 +2,7 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { Button, Dialog } from "effect/ui/kit"
 import { CloseIcon } from "../icon/glyphs"
-import { roundQuietButtonClass } from "../kit/lib/styles"
-
-const fadeClass = "transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0"
+import { fadeClass, roundQuietButtonClass } from "../kit/lib/styles"
 
 /**
  * The settings' modal window. Escape, a press outside and the close button ask to close it.
