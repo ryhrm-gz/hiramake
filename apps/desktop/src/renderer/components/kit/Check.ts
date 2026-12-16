@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html"
 import { Checkbox } from "effect/ui/kit"
-import checkSvg from "iconoir/icons/regular/check.svg" with { type: "text" }
+import checkSvg from "@tabler/icons/outline/check.svg" with { type: "text" }
 import { defineIcon } from "../icon/Icon"
 
 const CheckIcon = defineIcon(checkSvg, { size: 12, strokeWidth: 2.5 })

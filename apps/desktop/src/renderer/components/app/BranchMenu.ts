@@ -3,11 +3,11 @@ import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Button, Menu } from "effect/ui/kit"
-import codeSvg from "iconoir/icons/regular/code.svg" with { type: "text" }
-import copySvg from "iconoir/icons/regular/copy.svg" with { type: "text" }
-import gitBranchSvg from "iconoir/icons/regular/git-branch.svg" with { type: "text" }
-import openWindowSvg from "iconoir/icons/regular/open-new-window.svg" with { type: "text" }
-import changesSvg from "iconoir/icons/regular/page-plus-in.svg" with { type: "text" }
+import codeSvg from "@tabler/icons/outline/code.svg" with { type: "text" }
+import copySvg from "@tabler/icons/outline/copy.svg" with { type: "text" }
+import gitBranchSvg from "@tabler/icons/outline/git-branch.svg" with { type: "text" }
+import externalLinkSvg from "@tabler/icons/outline/external-link.svg" with { type: "text" }
+import changesSvg from "@tabler/icons/outline/file-diff.svg" with { type: "text" }
 import { WorktreeGitStatus } from "../../services/GitQueries"
 import { basenameOf } from "../../state/WorkspaceState"
 import { LineStats } from "../git/ChangeMark"
@@ -18,7 +18,7 @@ import { defineIcon } from "../icon/Icon"
 const BranchIcon = defineIcon(gitBranchSvg, { size: 14 })
 const ChangesIcon = defineIcon(changesSvg)
 const EditorIcon = defineIcon(codeSvg)
-const TerminalIcon = defineIcon(openWindowSvg)
+const TerminalIcon = defineIcon(externalLinkSvg)
 const CopyIcon = defineIcon(copySvg)
 
 const itemClass =

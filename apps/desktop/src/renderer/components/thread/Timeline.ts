@@ -21,27 +21,27 @@ import { renderToolInput } from "./ToolCallView"
 import { defineIcon, type IconView } from "../icon/Icon"
 import { badgeClass, codeBlockClass } from "../kit/lib/styles"
 import { threadColumnClass } from "./lib/styles"
-import questionSvg from "iconoir/icons/regular/chat-bubble-question.svg" with { type: "text" }
-import editSvg from "iconoir/icons/regular/edit-pencil.svg" with { type: "text" }
-import globeSvg from "iconoir/icons/regular/globe.svg" with { type: "text" }
-import navArrowRightSvg from "iconoir/icons/regular/nav-arrow-right.svg" with { type: "text" }
-import pageSvg from "iconoir/icons/regular/page.svg" with { type: "text" }
-import searchSvg from "iconoir/icons/regular/search.svg" with { type: "text" }
-import sparksSvg from "iconoir/icons/regular/sparks.svg" with { type: "text" }
-import taskListSvg from "iconoir/icons/regular/task-list.svg" with { type: "text" }
-import terminalSvg from "iconoir/icons/regular/terminal.svg" with { type: "text" }
-import wrenchSvg from "iconoir/icons/regular/wrench.svg" with { type: "text" }
+import questionSvg from "@tabler/icons/outline/message-question.svg" with { type: "text" }
+import pencilSvg from "@tabler/icons/outline/pencil.svg" with { type: "text" }
+import worldSvg from "@tabler/icons/outline/world.svg" with { type: "text" }
+import chevronRightSvg from "@tabler/icons/outline/chevron-right.svg" with { type: "text" }
+import fileSvg from "@tabler/icons/outline/file.svg" with { type: "text" }
+import searchSvg from "@tabler/icons/outline/search.svg" with { type: "text" }
+import sparklesSvg from "@tabler/icons/outline/sparkles.svg" with { type: "text" }
+import listCheckSvg from "@tabler/icons/outline/list-check.svg" with { type: "text" }
+import terminal2Svg from "@tabler/icons/outline/terminal-2.svg" with { type: "text" }
+import toolSvg from "@tabler/icons/outline/tool.svg" with { type: "text" }
 
-const ChevronIcon = defineIcon(navArrowRightSvg, { size: 12, strokeWidth: 2 })
-const CommandIcon = defineIcon(terminalSvg, { size: 14 })
-const EditIcon = defineIcon(editSvg, { size: 14 })
-const ReadIcon = defineIcon(pageSvg, { size: 14 })
+const ChevronIcon = defineIcon(chevronRightSvg, { size: 12, strokeWidth: 2 })
+const CommandIcon = defineIcon(terminal2Svg, { size: 14 })
+const EditIcon = defineIcon(pencilSvg, { size: 14 })
+const ReadIcon = defineIcon(fileSvg, { size: 14 })
 const SearchIcon = defineIcon(searchSvg, { size: 14 })
-const WebIcon = defineIcon(globeSvg, { size: 14 })
-const AgentIcon = defineIcon(sparksSvg, { size: 14 })
-const TodoIcon = defineIcon(taskListSvg, { size: 14 })
+const WebIcon = defineIcon(worldSvg, { size: 14 })
+const AgentIcon = defineIcon(sparklesSvg, { size: 14 })
+const TodoIcon = defineIcon(listCheckSvg, { size: 14 })
 const QuestionIcon = defineIcon(questionSvg, { size: 14 })
-const ToolIcon = defineIcon(wrenchSvg, { size: 14 })
+const ToolIcon = defineIcon(toolSvg, { size: 14 })
 
 const errorNoticeClass = "py-2 px-3 rounded-xl bg-re-bg border border-re-ui text-re-tx text-sm wrap-anywhere"
 

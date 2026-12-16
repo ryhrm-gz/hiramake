@@ -1,15 +1,15 @@
 import type { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
-import copySvg from "iconoir/icons/regular/copy.svg" with { type: "text" }
-import refreshSvg from "iconoir/icons/regular/refresh-double.svg" with { type: "text" }
-import sidebarExpandSvg from "iconoir/icons/regular/sidebar-expand.svg" with { type: "text" }
+import copySvg from "@tabler/icons/outline/copy.svg" with { type: "text" }
+import refreshSvg from "@tabler/icons/outline/refresh.svg" with { type: "text" }
+import layoutSidebarRightExpandSvg from "@tabler/icons/outline/layout-sidebar-right-expand.svg" with { type: "text" }
 import { defineIcon } from "../icon/Icon"
 import { iconButtonClass } from "../kit/lib/styles"
 import { withTip } from "../kit/Tip"
 
 const CopyIcon = defineIcon(copySvg, { size: 14 })
 const RefreshIcon = defineIcon(refreshSvg, { size: 14 })
-const TreeIcon = defineIcon(sidebarExpandSvg)
+const TreeIcon = defineIcon(layoutSidebarRightExpandSvg)
 
 /** Copies the shown file's path. */
 export const CopyPathButton = <M>(h: Html.H<M>, onPress: M) =>
@@ -47,5 +47,5 @@ export const TreeToggle = <M>(h: Html.H<M>, options: { readonly open: boolean; r
       .attr("aria-label", "ファイルツリー")
       .attr("aria-expanded", options.open ? "true" : "false")
       .class(iconButtonClass({ active: options.open }), "shrink-0")
-      .children(TreeIcon(h).class("-scale-x-100")),
+      .children(TreeIcon(h)),
   })

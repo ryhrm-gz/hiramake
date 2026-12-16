@@ -1,8 +1,8 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
-import folderSvg from "iconoir/icons/regular/folder.svg" with { type: "text" }
-import navArrowRightSvg from "iconoir/icons/regular/nav-arrow-right.svg" with { type: "text" }
+import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" }
+import chevronRightSvg from "@tabler/icons/outline/chevron-right.svg" with { type: "text" }
 import { FileIcon } from "../icon/FileIcon"
 import { defineIcon } from "../icon/Icon"
 import { withTip } from "../kit/Tip"
@@ -10,7 +10,7 @@ import { virtualRows } from "../kit/VirtualRows"
 import type { TreeRow } from "./lib/fileTree"
 
 const FolderIcon = defineIcon(folderSvg, { size: 14 })
-const ChevronIcon = defineIcon(navArrowRightSvg, { size: 14 })
+const ChevronIcon = defineIcon(chevronRightSvg, { size: 14 })
 
 const ROW_HEIGHT = 28
 

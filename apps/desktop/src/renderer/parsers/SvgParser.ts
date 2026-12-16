@@ -35,7 +35,9 @@ export interface SvgChildNode {
 export interface ParsedSvg {
   readonly viewBox: string
   readonly fill: string
-  readonly strokeWidth: string | undefined
+  readonly stroke: string | undefined
+  readonly strokeLinecap: string | undefined
+  readonly strokeLinejoin: string | undefined
   readonly children: ReadonlyArray<SvgChildNode>
 }
 
@@ -79,7 +81,9 @@ const svgCache = new Map<string, ParsedSvg>()
 const EMPTY_SVG: ParsedSvg = {
   viewBox: DEFAULT_VIEW_BOX,
   fill: "none",
-  strokeWidth: undefined,
+  stroke: undefined,
+  strokeLinecap: undefined,
+  strokeLinejoin: undefined,
   children: [],
 }
 
@@ -128,10 +132,7 @@ const normalizeUriForSchemeCheck = (value: string): string => {
   return out.toLowerCase()
 }
 
-const sanitizeChildAttrs = (
-  rawAttrs: Readonly<Record<string, string>>,
-  rootColor: string | undefined,
-): Record<string, string> => {
+const sanitizeChildAttrs = (rawAttrs: Readonly<Record<string, string>>): Record<string, string> => {
   const out: Record<string, string> = {}
   for (const [name, rawValue] of Object.entries(rawAttrs)) {
     const lower = name.toLowerCase()
@@ -147,18 +148,14 @@ const sanitizeChildAttrs = (
         continue
       }
     }
-    if (
-      rootColor !== undefined &&
-      (name === "stroke" || name === "fill") &&
-      rawValue.trim().toLowerCase() === rootColor
-    ) {
-      out[name] = "currentColor"
-      continue
-    }
     out[name] = rawValue
   }
   return out
 }
+
+/** The transparent 24×24 square Tabler puts first in every icon, which draws nothing. */
+const isSpacer = (attrs: Readonly<Record<string, string>>): boolean =>
+  attrs["stroke"] === "none" && attrs["fill"] === "none"
 
 const skipWs = (source: string, index: number): number => {
   let i = index
@@ -237,8 +234,9 @@ const parseUncached = (source: string): ParsedSvg => {
   let root: {
     readonly viewBox: string
     readonly fill: string
-    readonly strokeWidth: string | undefined
-    readonly rootColor: string | undefined
+    readonly stroke: string | undefined
+    readonly strokeLinecap: string | undefined
+    readonly strokeLinejoin: string | undefined
     readonly children: Array<SvgChildNode>
   } | null = null
   const stack: Array<StackFrame> = []
@@ -331,14 +329,12 @@ const parseUncached = (source: string): ParsedSvg => {
         const rawViewBox = parsedTag.attrs["viewBox"]?.trim()
         const viewBox = rawViewBox !== undefined && rawViewBox !== "" ? rawViewBox : DEFAULT_VIEW_BOX
         const fill = parsedTag.attrs["fill"] ?? "none"
-        const strokeWidth = parsedTag.attrs["stroke-width"]
-        const rawColor = parsedTag.attrs["color"]?.trim().toLowerCase()
-        const rootColor = rawColor !== undefined && rawColor !== "" ? rawColor : undefined
         root = {
           viewBox,
           fill,
-          strokeWidth,
-          rootColor,
+          stroke: parsedTag.attrs["stroke"],
+          strokeLinecap: parsedTag.attrs["stroke-linecap"],
+          strokeLinejoin: parsedTag.attrs["stroke-linejoin"],
           children: [],
         }
         if (parsedTag.selfClosing) break
@@ -350,12 +346,12 @@ const parseUncached = (source: string): ParsedSvg => {
     if (!skipping && isAllowedChildTag(tagName)) {
       const node: MutableSvgChildNode = {
         tag: tagName,
-        attrs: sanitizeChildAttrs(parsedTag.attrs, root.rootColor),
+        attrs: sanitizeChildAttrs(parsedTag.attrs),
         children: [],
       }
       const parent = stack[stack.length - 1]
       if (parent === undefined) {
-        root.children.push(node)
+        if (!isSpacer(node.attrs)) root.children.push(node)
       } else if (parent.kind === "node") {
         parent.node.children.push(node)
       }
@@ -371,12 +367,14 @@ const parseUncached = (source: string): ParsedSvg => {
   return {
     viewBox: root.viewBox,
     fill: root.fill,
-    strokeWidth: root.strokeWidth,
+    stroke: root.stroke,
+    strokeLinecap: root.strokeLinecap,
+    strokeLinejoin: root.strokeLinejoin,
     children: root.children,
   }
 }
 
-/** Parses an Iconoir or raw SVG string into sanitized root metadata and child nodes. */
+/** Parses a Tabler or raw SVG string into sanitized root metadata and child nodes. */
 export function parseSvg(source: string): ParsedSvg {
   const cached = svgCache.get(source)
   if (cached !== undefined) return cached

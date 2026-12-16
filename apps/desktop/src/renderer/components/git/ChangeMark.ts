@@ -1,21 +1,17 @@
 import type { Html } from "effect/ui/html"
 import type { GitFileChangeKind } from "@ade/protocol"
-import arrowRightSquareSvg from "iconoir/icons/regular/fast-arrow-right-square.svg" with { type: "text" }
-import minusSquareSvg from "iconoir/icons/regular/minus-square.svg" with { type: "text" }
-import plusSquareSvg from "iconoir/icons/regular/plus-square.svg" with { type: "text" }
-import squareSvg from "iconoir/icons/regular/square.svg" with { type: "text" }
-import warningSquareSvg from "iconoir/icons/regular/warning-square.svg" with { type: "text" }
+import squareArrowRightSvg from "@tabler/icons/outline/square-arrow-right.svg" with { type: "text" }
+import squareMinusSvg from "@tabler/icons/outline/square-minus.svg" with { type: "text" }
+import squarePlusSvg from "@tabler/icons/outline/square-plus.svg" with { type: "text" }
+import squareDotSvg from "@tabler/icons/outline/square-dot.svg" with { type: "text" }
+import alertSquareSvg from "@tabler/icons/outline/alert-square.svg" with { type: "text" }
 import { defineIcon } from "../icon/Icon"
 
-const AddedIcon = defineIcon(plusSquareSvg, { size: 14 })
-const DeletedIcon = defineIcon(minusSquareSvg, { size: 14 })
-const MovedIcon = defineIcon(arrowRightSquareSvg, { size: 14 })
-const ConflictIcon = defineIcon(warningSquareSvg, { size: 14 })
-// Iconoir has no square with a dot in it: its square, and the dot it draws in its other icons.
-const ModifiedIcon = defineIcon(
-  squareSvg.replace("</svg>", '<path d="M12 12.01L12.01 11.9989" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>'),
-  { size: 14 },
-)
+const AddedIcon = defineIcon(squarePlusSvg, { size: 14 })
+const DeletedIcon = defineIcon(squareMinusSvg, { size: 14 })
+const MovedIcon = defineIcon(squareArrowRightSvg, { size: 14 })
+const ConflictIcon = defineIcon(alertSquareSvg, { size: 14 })
+const ModifiedIcon = defineIcon(squareDotSvg, { size: 14 })
 
 const MARKS = {
   modified: { label: "変更", icon: ModifiedIcon, className: "text-ye" },

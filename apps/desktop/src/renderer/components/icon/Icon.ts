@@ -5,6 +5,9 @@ import { type ParsedSvg, parseSvg, type SvgChildNode } from "../../parsers/SvgPa
 
 export const DEFAULT_ICON_SIZE = 16
 
+/** Thinner than the 2 that Tabler's own files carry. */
+export const DEFAULT_ICON_STROKE_WIDTH = 1.5
+
 export type IconSource = string | ParsedSvg
 
 export interface IconOptions {
@@ -18,25 +21,13 @@ export type IconView = <Msg>(
   options?: IconOptions | undefined,
 ) => Html.SvgElement<Msg, never, SVGSVGElement, "svg">
 
-const stripStrokeWidth = (attrs: Readonly<Record<string, string>>): Record<string, string> => {
-  const { "stroke-width": _omitted, ...rest } = attrs
-  return rest
-}
-
-const renderSvgChild = <Msg>(
-  h: Html.H<Msg>,
-  node: SvgChildNode,
-  overrideStrokeWidth: boolean,
-): View.ContainerBuilder<Msg> => {
+const renderSvgChild = <Msg>(h: Html.H<Msg>, node: SvgChildNode): View.ContainerBuilder<Msg> => {
   let el = h.el(node.tag)
-  const attrs = overrideStrokeWidth && "stroke-width" in node.attrs
-    ? stripStrokeWidth(node.attrs)
-    : node.attrs
-  if (Object.keys(attrs).length > 0) {
-    el = el.attrs(attrs)
+  if (Object.keys(node.attrs).length > 0) {
+    el = el.attrs(node.attrs)
   }
   if (node.children.length > 0) {
-    el = el.children(node.children.map((child) => renderSvgChild(h, child, overrideStrokeWidth)))
+    el = el.children(node.children.map((child) => renderSvgChild(h, child)))
   }
   return el
 }
@@ -55,8 +46,9 @@ const mergeOptions = (
 }
 
 /**
- * Renders an Iconoir (or raw) SVG string/parsed tree as native `effect/ui` SVG elements.
- * Defaults to `size = 16` and `aria-hidden="true"` unless a non-empty `label` is provided.
+ * Renders a Tabler (or raw) SVG string/parsed tree as native `effect/ui` SVG elements.
+ * Defaults to `size = 16`, `strokeWidth = 1.5` (whatever the SVG's root says) and
+ * `aria-hidden="true"` unless a non-empty `label` is provided.
  */
 export function Icon<Msg>(
   h: Html.H<Msg>,
@@ -65,8 +57,6 @@ export function Icon<Msg>(
 ): Html.SvgElement<Msg, never, SVGSVGElement, "svg"> {
   const parsed = Predicate.isString(svg) ? parseSvg(svg) : svg
   const size = String(options?.size ?? DEFAULT_ICON_SIZE)
-  const overrideStrokeWidth = options?.strokeWidth !== undefined
-  const strokeWidth = overrideStrokeWidth ? String(options.strokeWidth) : parsed.strokeWidth
 
   const base = h.svg
     .class("inline-block shrink-0 align-middle overflow-hidden")
@@ -75,7 +65,10 @@ export function Icon<Msg>(
       width: size,
       height: size,
       fill: parsed.fill,
-      "stroke-width": strokeWidth,
+      stroke: parsed.stroke,
+      "stroke-width": String(options?.strokeWidth ?? DEFAULT_ICON_STROKE_WIDTH),
+      "stroke-linecap": parsed.strokeLinecap,
+      "stroke-linejoin": parsed.strokeLinejoin,
     })
 
   const root = options?.label !== undefined && options.label !== ""
@@ -83,12 +76,12 @@ export function Icon<Msg>(
     : base.attr("aria-hidden", "true")
 
   return parsed.children.length > 0
-    ? root.children(parsed.children.map((child) => renderSvgChild(h, child, overrideStrokeWidth)))
+    ? root.children(parsed.children.map((child) => renderSvgChild(h, child)))
     : root
 }
 
 /**
- * Pre-parses an Iconoir SVG once at module initialization and returns a reusable view helper.
+ * Pre-parses a Tabler SVG once at module initialization and returns a reusable view helper.
  */
 export function defineIcon(svg: IconSource, defaults?: IconOptions | undefined): IconView {
   const parsed = Predicate.isString(svg) ? parseSvg(svg) : svg

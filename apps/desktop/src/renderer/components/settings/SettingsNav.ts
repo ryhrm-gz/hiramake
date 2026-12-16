@@ -1,9 +1,9 @@
 import type { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
-import gitBranchSvg from "iconoir/icons/regular/git-branch.svg" with { type: "text" }
-import halfMoonSvg from "iconoir/icons/regular/half-moon.svg" with { type: "text" }
-import settingsSvg from "iconoir/icons/regular/settings.svg" with { type: "text" }
-import sparksSvg from "iconoir/icons/regular/sparks.svg" with { type: "text" }
+import gitBranchSvg from "@tabler/icons/outline/git-branch.svg" with { type: "text" }
+import moonSvg from "@tabler/icons/outline/moon.svg" with { type: "text" }
+import settingsSvg from "@tabler/icons/outline/settings.svg" with { type: "text" }
+import sparklesSvg from "@tabler/icons/outline/sparkles.svg" with { type: "text" }
 import { defineIcon } from "../icon/Icon"
 import { type SettingsCategory, SettingsPanelMessage } from "./lib/SettingsPanelModel"
 import { settingsNavRowClass } from "./lib/styles"
@@ -12,8 +12,8 @@ type H = Html.H<SettingsPanelMessage>
 
 const CATEGORIES = [
   { id: "general", label: "一般", icon: defineIcon(settingsSvg) },
-  { id: "appearance", label: "外観", icon: defineIcon(halfMoonSvg) },
-  { id: "agents", label: "エージェント", icon: defineIcon(sparksSvg) },
+  { id: "appearance", label: "外観", icon: defineIcon(moonSvg) },
+  { id: "agents", label: "エージェント", icon: defineIcon(sparklesSvg) },
   { id: "worktree", label: "Worktree", icon: defineIcon(gitBranchSvg) },
 ] as const satisfies ReadonlyArray<{ readonly id: SettingsCategory; readonly label: string; readonly icon: unknown }>
 

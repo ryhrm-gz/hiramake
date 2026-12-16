@@ -7,14 +7,14 @@ import { RevealSelected } from "../kit/lib/RevealSelected"
 import { PromptInputMessage } from "./lib/PromptInputModel"
 import { splitPath } from "../files/lib/fileTree"
 import { pathLevels, type PromptSuggestion, suggestionText } from "./lib/promptTrigger"
-import cubeSvg from "iconoir/icons/regular/cube.svg" with { type: "text" }
-import flashSvg from "iconoir/icons/regular/flash.svg" with { type: "text" }
-import folderSvg from "iconoir/icons/regular/folder.svg" with { type: "text" }
-import pageSvg from "iconoir/icons/regular/page.svg" with { type: "text" }
+import cubeSvg from "@tabler/icons/outline/cube.svg" with { type: "text" }
+import boltSvg from "@tabler/icons/outline/bolt.svg" with { type: "text" }
+import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" }
+import fileSvg from "@tabler/icons/outline/file.svg" with { type: "text" }
 
 const FolderIcon = defineIcon(folderSvg, { size: 14 })
-const FileIcon = defineIcon(pageSvg, { size: 14 })
-const SkillIcon = defineIcon(flashSvg, { size: 14 })
+const FileIcon = defineIcon(fileSvg, { size: 14 })
+const SkillIcon = defineIcon(boltSvg, { size: 14 })
 const BuiltinSkillIcon = defineIcon(cubeSvg, { size: 14 })
 
 type H = Html.H<PromptInputMessage>

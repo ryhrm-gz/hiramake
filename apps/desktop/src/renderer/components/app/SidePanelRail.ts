@@ -1,13 +1,13 @@
 import type { Html } from "effect/ui/html"
 import { Button, Toolbar } from "effect/ui/kit"
-import terminalSvg from "iconoir/icons/regular/terminal.svg" with { type: "text" }
+import terminal2Svg from "@tabler/icons/outline/terminal-2.svg" with { type: "text" }
 import { defineIcon } from "../icon/Icon"
 import { iconButtonClass } from "../kit/lib/styles"
 import { withTip } from "../kit/Tip"
 import { AppMessage } from "./lib/AppModel"
 import { sidePanelTabs } from "./lib/SidePanelModel"
 
-const TerminalIcon = defineIcon(terminalSvg)
+const TerminalIcon = defineIcon(terminal2Svg)
 
 type H = Html.H<AppMessage>
 

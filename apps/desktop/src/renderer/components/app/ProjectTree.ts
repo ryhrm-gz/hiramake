@@ -13,18 +13,18 @@ import {
   type SidebarWorktreeItem,
 } from "./lib/SidebarModel"
 import { sidebarIconClass, sidebarRowButtonClass, sidebarRowClass } from "./lib/styles"
-import folderPlusSvg from "iconoir/icons/regular/folder-plus.svg" with { type: "text" }
-import folderSvg from "iconoir/icons/regular/folder.svg" with { type: "text" }
-import gitBranchSvg from "iconoir/icons/regular/git-branch.svg" with { type: "text" }
-import laptopSvg from "iconoir/icons/regular/laptop.svg" with { type: "text" }
-import navArrowRightSvg from "iconoir/icons/regular/nav-arrow-right.svg" with { type: "text" }
-import trashSvg from "iconoir/icons/regular/trash.svg" with { type: "text" }
+import folderPlusSvg from "@tabler/icons/outline/folder-plus.svg" with { type: "text" }
+import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" }
+import gitBranchSvg from "@tabler/icons/outline/git-branch.svg" with { type: "text" }
+import deviceLaptopSvg from "@tabler/icons/outline/device-laptop.svg" with { type: "text" }
+import chevronRightSvg from "@tabler/icons/outline/chevron-right.svg" with { type: "text" }
+import trashSvg from "@tabler/icons/outline/trash.svg" with { type: "text" }
 
 const FolderIcon = defineIcon(folderSvg)
 const FolderPlusIcon = defineIcon(folderPlusSvg)
-const ChevronIcon = defineIcon(navArrowRightSvg)
+const ChevronIcon = defineIcon(chevronRightSvg)
 const BranchIcon = defineIcon(gitBranchSvg, { size: 14 })
-const LocalIcon = defineIcon(laptopSvg, { size: 14 })
+const LocalIcon = defineIcon(deviceLaptopSvg, { size: 14 })
 const TrashIcon = defineIcon(trashSvg, { size: 14 })
 
 type H = Html.H<SidebarMessage>

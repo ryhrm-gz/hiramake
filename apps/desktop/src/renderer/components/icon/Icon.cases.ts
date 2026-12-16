@@ -1,22 +1,22 @@
 import { Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { Case } from "effect/ui/testing"
-import checkSvg from "iconoir/icons/regular/check.svg" with { type: "text" }
-import clockSvg from "iconoir/icons/regular/clock.svg" with { type: "text" }
-import copySvg from "iconoir/icons/regular/copy.svg" with { type: "text" }
-import folderSvg from "iconoir/icons/regular/folder.svg" with { type: "text" }
-import gitBranchSvg from "iconoir/icons/regular/git-branch.svg" with { type: "text" }
-import gitSvg from "iconoir/icons/regular/git.svg" with { type: "text" }
-import openNewWindowSvg from "iconoir/icons/regular/open-new-window.svg" with { type: "text" }
-import plusSvg from "iconoir/icons/regular/plus.svg" with { type: "text" }
-import refreshSvg from "iconoir/icons/regular/refresh.svg" with { type: "text" }
-import settingsSvg from "iconoir/icons/regular/settings.svg" with { type: "text" }
-import starSvg from "iconoir/icons/regular/star.svg" with { type: "text" }
-import terminalSvg from "iconoir/icons/regular/terminal.svg" with { type: "text" }
-import trashSvg from "iconoir/icons/regular/trash.svg" with { type: "text" }
-import warningTriangleSvg from "iconoir/icons/regular/warning-triangle.svg" with { type: "text" }
-import xmarkSvg from "iconoir/icons/regular/xmark.svg" with { type: "text" }
-import starSolidSvg from "iconoir/icons/solid/star.svg" with { type: "text" }
+import checkSvg from "@tabler/icons/outline/check.svg" with { type: "text" }
+import clockSvg from "@tabler/icons/outline/clock.svg" with { type: "text" }
+import copySvg from "@tabler/icons/outline/copy.svg" with { type: "text" }
+import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" }
+import gitBranchSvg from "@tabler/icons/outline/git-branch.svg" with { type: "text" }
+import brandGitSvg from "@tabler/icons/outline/brand-git.svg" with { type: "text" }
+import externalLinkSvg from "@tabler/icons/outline/external-link.svg" with { type: "text" }
+import plusSvg from "@tabler/icons/outline/plus.svg" with { type: "text" }
+import refreshSvg from "@tabler/icons/outline/refresh.svg" with { type: "text" }
+import settingsSvg from "@tabler/icons/outline/settings.svg" with { type: "text" }
+import starSvg from "@tabler/icons/outline/star.svg" with { type: "text" }
+import terminal2Svg from "@tabler/icons/outline/terminal-2.svg" with { type: "text" }
+import trashSvg from "@tabler/icons/outline/trash.svg" with { type: "text" }
+import alertTriangleSvg from "@tabler/icons/outline/alert-triangle.svg" with { type: "text" }
+import xSvg from "@tabler/icons/outline/x.svg" with { type: "text" }
+import starFilledSvg from "@tabler/icons/filled/star.svg" with { type: "text" }
 import { ProviderKinds } from "@ade/protocol"
 import { defineIcon, Icon, type IconView } from "./Icon"
 import { ProviderLogo, ProviderName } from "./ProviderLogo"
@@ -30,38 +30,38 @@ const chipClass = "inline-flex items-center gap-2 py-1.5 px-2.5 rounded-md borde
 
 const SettingsIcon = defineIcon(settingsSvg)
 const PlusIcon = defineIcon(plusSvg)
-const XmarkIcon = defineIcon(xmarkSvg)
+const XIcon = defineIcon(xSvg)
 const GitBranchIcon = defineIcon(gitBranchSvg)
-const GitIcon = defineIcon(gitSvg)
-const TerminalIcon = defineIcon(terminalSvg)
+const BrandGitIcon = defineIcon(brandGitSvg)
+const TerminalIcon = defineIcon(terminal2Svg)
 const FolderIcon = defineIcon(folderSvg)
 const CopyIcon = defineIcon(copySvg)
 const ClockIcon = defineIcon(clockSvg)
-const OpenNewWindowIcon = defineIcon(openNewWindowSvg)
+const ExternalLinkIcon = defineIcon(externalLinkSvg)
 const StarIcon = defineIcon(starSvg)
-const StarSolidIcon = defineIcon(starSolidSvg)
+const StarFilledIcon = defineIcon(starFilledSvg)
 const CheckIcon = defineIcon(checkSvg)
-const WarningTriangleIcon = defineIcon(warningTriangleSvg)
+const AlertTriangleIcon = defineIcon(alertTriangleSvg)
 const TrashIcon = defineIcon(trashSvg)
 const RefreshIcon = defineIcon(refreshSvg)
 
 const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly icon: IconView }> = [
-  { name: "regular/settings", icon: SettingsIcon },
-  { name: "regular/plus", icon: PlusIcon },
-  { name: "regular/xmark", icon: XmarkIcon },
-  { name: "regular/git-branch", icon: GitBranchIcon },
-  { name: "regular/git", icon: GitIcon },
-  { name: "regular/terminal", icon: TerminalIcon },
-  { name: "regular/folder", icon: FolderIcon },
-  { name: "regular/copy", icon: CopyIcon },
-  { name: "regular/clock", icon: ClockIcon },
-  { name: "regular/open-new-window", icon: OpenNewWindowIcon },
-  { name: "regular/star", icon: StarIcon },
-  { name: "solid/star", icon: StarSolidIcon },
-  { name: "regular/check", icon: CheckIcon },
-  { name: "regular/warning-triangle", icon: WarningTriangleIcon },
-  { name: "regular/trash", icon: TrashIcon },
-  { name: "regular/refresh", icon: RefreshIcon },
+  { name: "outline/settings", icon: SettingsIcon },
+  { name: "outline/plus", icon: PlusIcon },
+  { name: "outline/x", icon: XIcon },
+  { name: "outline/git-branch", icon: GitBranchIcon },
+  { name: "outline/brand-git", icon: BrandGitIcon },
+  { name: "outline/terminal-2", icon: TerminalIcon },
+  { name: "outline/folder", icon: FolderIcon },
+  { name: "outline/copy", icon: CopyIcon },
+  { name: "outline/clock", icon: ClockIcon },
+  { name: "outline/external-link", icon: ExternalLinkIcon },
+  { name: "outline/star", icon: StarIcon },
+  { name: "filled/star", icon: StarFilledIcon },
+  { name: "outline/check", icon: CheckIcon },
+  { name: "outline/alert-triangle", icon: AlertTriangleIcon },
+  { name: "outline/trash", icon: TrashIcon },
+  { name: "outline/refresh", icon: RefreshIcon },
 ]
 
 const IconShowcase = Html.component({
@@ -78,9 +78,9 @@ const IconShowcase = Html.component({
     switch (h.props.mode) {
       case "gallery":
         return h.div.class(rootClass).children(
-          h.h2.class("text-base font-semibold text-tx").children("Iconoir gallery"),
+          h.h2.class("text-base font-semibold text-tx").children("Tabler Icons gallery"),
           h.p.class("text-xs text-tx-2").children(
-            "Regular, solid, and clipPath-nested SVG icons rendered via defineIcon & Icon.",
+            "Outline and filled SVG icons rendered via defineIcon & Icon.",
           ),
           h.div.class("grid gap-2.5 grid-cols-[repeat(auto-fill,minmax(128px,1fr))]").children(
             GALLERY_ITEMS.map((item) =>
@@ -107,22 +107,11 @@ const IconShowcase = Html.component({
             ),
           ),
           h.section.class(sectionClass).children(
-            h.h3.class("text-xs font-semibold text-tx-2").children("Stroke widths on regular/settings (24px)"),
+            h.h3.class("text-xs font-semibold text-tx-2").children("Stroke widths on outline/settings (24px)"),
             h.div.class(rowClass).children(
               ([1, 1.5, 2, 2.5] as const).map((strokeWidth) =>
-                h.div.key(`reg-sw-${strokeWidth}`).class(chipClass).children(
+                h.div.key(`sw-${strokeWidth}`).class(chipClass).children(
                   SettingsIcon(h, { size: 24, strokeWidth }),
-                  h.span.class(labelClass).children(`sw ${strokeWidth}`),
-                )
-              ),
-            ),
-          ),
-          h.section.class(sectionClass).children(
-            h.h3.class("text-xs font-semibold text-tx-2").children("Stroke widths on solid/star (24px)"),
-            h.div.class(rowClass).children(
-              ([1, 1.5, 2, 2.5] as const).map((strokeWidth) =>
-                h.div.key(`solid-sw-${strokeWidth}`).class(chipClass).children(
-                  StarSolidIcon(h, { size: 24, strokeWidth }),
                   h.span.class(labelClass).children(`sw ${strokeWidth}`),
                 )
               ),
@@ -181,7 +170,7 @@ const IconShowcase = Html.component({
                 .attr("type", "button")
                 .attr("aria-label", "Close")
                 .class("inline-flex items-center justify-center rounded-md border border-ui-2 bg-ui text-tx-2 cursor-pointer size-7 hover:text-tx hover:bg-bg-2")
-                .children(XmarkIcon(h, { size: 16 })),
+                .children(XIcon(h, { size: 16 })),
             ),
           ),
         )

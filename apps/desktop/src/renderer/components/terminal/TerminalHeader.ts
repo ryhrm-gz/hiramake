@@ -8,9 +8,9 @@ import { badgeClass, buttonClass } from "../kit/lib/styles"
 import { CloseIcon, PlusIcon } from "../icon/glyphs"
 import { defineIcon } from "../icon/Icon"
 import { terminalIconButtonClass } from "./lib/styles"
-import navArrowDownSvg from "iconoir/icons/regular/nav-arrow-down.svg" with { type: "text" }
+import chevronDownSvg from "@tabler/icons/outline/chevron-down.svg" with { type: "text" }
 
-const ChevronDownIcon = defineIcon(navArrowDownSvg)
+const ChevronDownIcon = defineIcon(chevronDownSvg)
 
 type H = Html.H<TerminalPanelMessage>
 

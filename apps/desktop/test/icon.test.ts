@@ -5,9 +5,8 @@ import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import gitSvg from "iconoir/icons/regular/git.svg" with { type: "text" }
-import settingsSvg from "iconoir/icons/regular/settings.svg" with { type: "text" }
-import starSolidSvg from "iconoir/icons/solid/star.svg" with { type: "text" }
+import settingsSvg from "@tabler/icons/outline/settings.svg" with { type: "text" }
+import starFilledSvg from "@tabler/icons/filled/star.svg" with { type: "text" }
 import { defineIcon, Icon, type IconOptions } from "../src/renderer/components/icon/Icon"
 import { ProviderLogo, ProviderName } from "../src/renderer/components/icon/ProviderLogo"
 
@@ -32,7 +31,10 @@ describe("Icon", () => {
         width: "16",
         height: "16",
         fill: "none",
+        stroke: "currentColor",
         "stroke-width": "1.5",
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round",
         "aria-hidden": "true",
       })
       s.expect(Locator.tag("svg")).toHaveAttribute("role", false)
@@ -66,35 +68,37 @@ describe("Icon", () => {
     }).pipe(Effect.scoped, Effect.runSync)
   })
 
-  test("strokeWidth overrides root stroke-width and strips child stroke-width only when provided", () => {
+  test("strokeWidth overrides the default of 1.5", () => {
     Effect.gen(function*() {
-      const Host = makeHost((h) => [
-        h.div.attr("data-testid", "star-default").children(Icon(h, starSolidSvg)),
-        h.div.attr("data-testid", "star-override").children(Icon(h, starSolidSvg, { strokeWidth: 2 })),
-      ])
+      const Host = makeHost((h) => Icon(h, settingsSvg, { strokeWidth: 2 }))
       const s = yield* HtmlScene.make(Host, {})
+      s.expect(Locator.tag("svg")).toHaveAttribute("stroke-width", "2")
+    }).pipe(Effect.scoped, Effect.runSync)
+  })
 
-      const defaultSvg = Locator.inside(Locator.testId("star-default"), Locator.tag("svg"))
-      const defaultPath = Locator.inside(Locator.testId("star-default"), Locator.tag("path"))
-      s.expect(defaultSvg).toHaveAttribute("stroke-width", false)
-      s.expect(defaultPath).toHaveAttribute("stroke-width", "1.5")
-
-      const overrideSvg = Locator.inside(Locator.testId("star-override"), Locator.tag("svg"))
-      const overridePath = Locator.inside(Locator.testId("star-override"), Locator.tag("path"))
-      s.expect(overrideSvg).toHaveAttribute("stroke-width", "2")
-      s.expect(overridePath).toHaveAttribute("stroke-width", false)
+  test("fills a filled icon without stroking it", () => {
+    Effect.gen(function*() {
+      const Host = makeHost((h) => Icon(h, starFilledSvg))
+      const s = yield* HtmlScene.make(Host, {})
+      s.expect(Locator.tag("svg")).toHaveAttribute("fill", "currentColor")
+      s.expect(Locator.tag("svg")).toHaveAttribute("stroke", false)
+      s.expect(Locator.tag("path")).toHaveCount(1)
     }).pipe(Effect.scoped, Effect.runSync)
   })
 
   test("renders nested SVG elements such as g, defs, clipPath, and rect", () => {
+    const nestedSvg = `<svg viewBox="0 0 24 24" fill="none">
+  <g clip-path="url(#a)"><path d="M0 0h24"/><path d="M0 12h24"/></g>
+  <defs><clipPath id="a"><rect width="24" height="24"/></clipPath></defs>
+</svg>`
     Effect.gen(function*() {
-      const Host = makeHost((h) => Icon(h, gitSvg))
+      const Host = makeHost((h) => Icon(h, nestedSvg))
       const s = yield* HtmlScene.make(Host, {})
       s.expect(Locator.tag("g")).toHaveCount(1)
       s.expect(Locator.tag("defs")).toHaveCount(1)
       s.expect(Locator.tag("clipPath")).toHaveCount(1)
       s.expect(Locator.tag("rect")).toHaveCount(1)
-      s.expect(Locator.inside(Locator.tag("g"), Locator.tag("path"))).toHaveCount(7)
+      s.expect(Locator.inside(Locator.tag("g"), Locator.tag("path"))).toHaveCount(2)
     }).pipe(Effect.scoped, Effect.runSync)
   })
 

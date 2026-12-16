@@ -1,18 +1,18 @@
 import type { Html } from "effect/ui/html"
-import codeBracketsSquareSvg from "iconoir/icons/regular/code-brackets-square.svg" with { type: "text" }
-import codeBracketsSvg from "iconoir/icons/regular/code-brackets.svg" with { type: "text" }
-import lockSvg from "iconoir/icons/regular/lock.svg" with { type: "text" }
-import mediaImageSvg from "iconoir/icons/regular/media-image.svg" with { type: "text" }
-import pageSvg from "iconoir/icons/regular/page.svg" with { type: "text" }
-import settingsSvg from "iconoir/icons/regular/settings.svg" with { type: "text" }
+import fileCodeSvg from "@tabler/icons/outline/file-code.svg" with { type: "text" }
+import bracesSvg from "@tabler/icons/outline/braces.svg" with { type: "text" }
+import lockSvg from "@tabler/icons/outline/lock.svg" with { type: "text" }
+import photoSvg from "@tabler/icons/outline/photo.svg" with { type: "text" }
+import fileSvg from "@tabler/icons/outline/file.svg" with { type: "text" }
+import settingsSvg from "@tabler/icons/outline/settings.svg" with { type: "text" }
 import { languageOf } from "../../parsers/CodeHighlighter"
 import { defineIcon } from "./Icon"
 
-const CodeIcon = defineIcon(codeBracketsSquareSvg, { size: 14 })
-const DataIcon = defineIcon(codeBracketsSvg, { size: 14 })
-const ImageIcon = defineIcon(mediaImageSvg, { size: 14 })
+const CodeIcon = defineIcon(fileCodeSvg, { size: 14 })
+const DataIcon = defineIcon(bracesSvg, { size: 14 })
+const ImageIcon = defineIcon(photoSvg, { size: 14 })
 const LockIcon = defineIcon(lockSvg, { size: 14 })
-const PageIcon = defineIcon(pageSvg, { size: 14 })
+const PageIcon = defineIcon(fileSvg, { size: 14 })
 const SettingsIcon = defineIcon(settingsSvg, { size: 14 })
 
 const IMAGE = /\.(?:png|jpe?g|gif|webp|avif|svg|ico|icns|bmp)$/i

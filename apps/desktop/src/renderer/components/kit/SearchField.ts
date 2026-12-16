@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html"
 import { Input } from "effect/ui/kit"
-import searchSvg from "iconoir/icons/regular/search.svg" with { type: "text" }
+import searchSvg from "@tabler/icons/outline/search.svg" with { type: "text" }
 import { defineIcon } from "../icon/Icon"
 
 const SearchIcon = defineIcon(searchSvg, { size: 14 })

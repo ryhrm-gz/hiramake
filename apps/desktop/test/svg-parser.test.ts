@@ -1,75 +1,68 @@
 import { describe, expect, test } from "bun:test"
-import gitSvg from "iconoir/icons/regular/git.svg" with { type: "text" }
-import settingsSvg from "iconoir/icons/regular/settings.svg" with { type: "text" }
-import starSolidSvg from "iconoir/icons/solid/star.svg" with { type: "text" }
+import settingsSvg from "@tabler/icons/outline/settings.svg" with { type: "text" }
+import starFilledSvg from "@tabler/icons/filled/star.svg" with { type: "text" }
 import { DEFAULT_VIEW_BOX, parseSvg } from "../src/renderer/parsers/SvgParser"
 
 describe("SvgParser", () => {
-  test("parses Iconoir regular/settings.svg", () => {
+  test("parses an outline icon, leaving out Tabler's transparent spacer path", () => {
     const parsed = parseSvg(settingsSvg)
     expect(parsed.viewBox).toBe("0 0 24 24")
     expect(parsed.fill).toBe("none")
-    expect(parsed.strokeWidth).toBe("1.5")
-    expect(parsed.children).toHaveLength(2)
-    expect(parsed.children[0]?.tag).toBe("path")
-    expect(parsed.children[0]?.attrs["stroke"]).toBe("currentColor")
-    expect(parsed.children[0]?.attrs["stroke-linecap"]).toBe("round")
-    expect(parsed.children[0]?.attrs["stroke-linejoin"]).toBe("round")
+    expect(parsed.stroke).toBe("currentColor")
+    expect(parsed.strokeLinecap).toBe("round")
+    expect(parsed.strokeLinejoin).toBe("round")
+    expect(parsed.children.map((c) => c.tag)).toEqual(["path", "path"])
+    expect(parsed.children.every((c) => c.attrs["stroke"] === undefined)).toBe(true)
     expect(parsed.children[0]?.attrs["d"]).toBeString()
-    expect(parsed.children[1]?.tag).toBe("path")
   })
 
-  test("parses Iconoir solid/star.svg preserving child stroke-width", () => {
-    const parsed = parseSvg(starSolidSvg)
+  test("parses a filled icon, which has no stroke", () => {
+    const parsed = parseSvg(starFilledSvg)
     expect(parsed.viewBox).toBe("0 0 24 24")
-    expect(parsed.fill).toBe("none")
-    expect(parsed.strokeWidth).toBeUndefined()
-    expect(parsed.children).toHaveLength(1)
-    expect(parsed.children[0]?.tag).toBe("path")
-    expect(parsed.children[0]?.attrs["fill"]).toBe("currentColor")
-    expect(parsed.children[0]?.attrs["stroke"]).toBe("currentColor")
-    expect(parsed.children[0]?.attrs["stroke-width"]).toBe("1.5")
+    expect(parsed.fill).toBe("currentColor")
+    expect(parsed.stroke).toBeUndefined()
+    expect(parsed.children.map((c) => c.tag)).toEqual(["path"])
   })
 
-  test("parses nested clipPath elements in Iconoir regular/git.svg", () => {
-    const parsed = parseSvg(gitSvg)
-    expect(parsed.viewBox).toBe("0 0 24 24")
-    expect(parsed.strokeWidth).toBe("1.5")
-    expect(parsed.children.map((c) => c.tag)).toEqual(["g", "defs"])
-
-    const group = parsed.children[0]!
-    expect(group.attrs["clip-path"]).toMatch(/^url\(#clip0_/)
-    expect(group.children.length).toBe(7)
-    expect(group.children.every((c) => c.tag === "path")).toBe(true)
-
-    const defs = parsed.children[1]!
-    expect(defs.children).toHaveLength(1)
-    const clipPath = defs.children[0]!
-    expect(clipPath.tag).toBe("clipPath")
-    expect(clipPath.attrs["id"]).toMatch(/^clip0_/)
-    expect(clipPath.children).toHaveLength(1)
-    expect(clipPath.children[0]?.tag).toBe("rect")
-    expect(clipPath.children[0]?.attrs["width"]).toBe("24")
-    expect(clipPath.children[0]?.attrs["height"]).toBe("24")
-    expect(clipPath.children[0]?.attrs["fill"]).toBe("white")
+  test("parses nested clipPath elements", () => {
+    const parsed = parseSvg(`<svg viewBox="0 0 24 24" fill="none">
+  <g clip-path="url(#clip0)"><path d="M0 0h24"/><path d="M0 12h24"></path></g>
+  <defs><clipPath id="clip0"><rect width="24" height="24" fill="white"/></clipPath></defs>
+</svg>`)
+    expect(parsed.children).toEqual([
+      {
+        tag: "g",
+        attrs: { "clip-path": "url(#clip0)" },
+        children: [
+          { tag: "path", attrs: { d: "M0 0h24" }, children: [] },
+          { tag: "path", attrs: { d: "M0 12h24" }, children: [] },
+        ],
+      },
+      {
+        tag: "defs",
+        attrs: {},
+        children: [
+          {
+            tag: "clipPath",
+            attrs: { id: "clip0" },
+            children: [{ tag: "rect", attrs: { width: "24", height: "24", fill: "white" }, children: [] }],
+          },
+        ],
+      },
+    ])
   })
 
-  test("parses raw SVG copied from iconoir.com and normalizes root color to currentColor", () => {
-    const rawFromSite = `<?xml version="1.0" encoding="UTF-8"?>
-<!-- copied from iconoir.com -->
-<svg width='24px' height='24px' viewBox="0 0 24 24" stroke-width="1.5" fill="none" xmlns="http://www.w3.org/2000/svg" color="#000000">
-  <path d="M6 12H18" stroke="#000000" stroke-linecap="round" stroke-linejoin="round" data-note="a &amp; b &lt; c &quot;d&quot;"/>
-  <path d="M12 6V18" fill="#000000" stroke="white"/>
-</svg>`
-
-    const parsed = parseSvg(rawFromSite)
+  test("parses raw SVG with an XML declaration, comments, single quotes, and entities", () => {
+    const parsed = parseSvg(`<?xml version="1.0" encoding="UTF-8"?>
+<!-- a <path> in a comment -->
+<svg width='24px' height='24px' viewBox='0 0 24 24' fill="none" stroke="currentColor" xmlns="http://www.w3.org/2000/svg">
+  <path d="M6 12H18" data-note="a &amp; b &lt; c &quot;d&quot;"/>
+  <path d="M12 6V18" stroke="white"/>
+</svg>`)
     expect(parsed.viewBox).toBe("0 0 24 24")
-    expect(parsed.fill).toBe("none")
-    expect(parsed.strokeWidth).toBe("1.5")
+    expect(parsed.stroke).toBe("currentColor")
     expect(parsed.children).toHaveLength(2)
-    expect(parsed.children[0]?.attrs["stroke"]).toBe("currentColor")
     expect(parsed.children[0]?.attrs["data-note"]).toBe('a & b < c "d"')
-    expect(parsed.children[1]?.attrs["fill"]).toBe("currentColor")
     expect(parsed.children[1]?.attrs["stroke"]).toBe("white")
   })
 
@@ -100,7 +93,7 @@ describe("SvgParser", () => {
       const parsed = parseSvg(bad)
       expect(parsed.viewBox).toBe(DEFAULT_VIEW_BOX)
       expect(parsed.fill).toBe("none")
-      expect(parsed.strokeWidth).toBeUndefined()
+      expect(parsed.stroke).toBeUndefined()
       expect(parsed.children).toEqual([])
     }
   })
@@ -111,10 +104,10 @@ describe("SvgParser", () => {
     expect(first).toBe(second)
   })
 
-  test("parses every SVG in the installed iconoir package", async () => {
-    const iconsDir = new URL("icons/", import.meta.resolve("iconoir/package.json")).pathname
+  test("parses every SVG in the installed @tabler/icons package", async () => {
+    const iconsDir = new URL("icons/", import.meta.resolve("@tabler/icons/package.json")).pathname
     const files = [...new Bun.Glob("**/*.svg").scanSync(iconsDir)].sort()
-    expect(files.length).toBeGreaterThan(1500)
+    expect(files.length).toBeGreaterThan(7000)
 
     for (const relPath of files) {
       const source = await Bun.file(`${iconsDir}${relPath}`).text()

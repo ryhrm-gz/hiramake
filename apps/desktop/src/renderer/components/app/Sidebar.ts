@@ -26,10 +26,10 @@ import { ProjectTree } from "./ProjectTree";
 import { CloseIcon } from "../icon/glyphs";
 import { defineIcon } from "../icon/Icon";
 import { sidebarIconClass, sidebarRowButtonClass, sidebarRowClass } from "./lib/styles";
-import editPencilSvg from "iconoir/icons/regular/edit-pencil.svg" with { type: "text" };
-import settingsSvg from "iconoir/icons/regular/settings.svg" with { type: "text" };
+import pencilSvg from "@tabler/icons/outline/pencil.svg" with { type: "text" };
+import settingsSvg from "@tabler/icons/outline/settings.svg" with { type: "text" };
 
-const NewThreadIcon = defineIcon(editPencilSvg);
+const NewThreadIcon = defineIcon(pencilSvg);
 const SettingsIcon = defineIcon(settingsSvg);
 
 export { SidebarEvents, SidebarMessage, SidebarProps };

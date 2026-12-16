@@ -1,8 +1,8 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
-import historySvg from "iconoir/icons/regular/clock-rotate-right.svg" with { type: "text" }
-import folderSvg from "iconoir/icons/regular/folder.svg" with { type: "text" }
-import changesSvg from "iconoir/icons/regular/page-plus-in.svg" with { type: "text" }
+import historySvg from "@tabler/icons/outline/history.svg" with { type: "text" }
+import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" }
+import changesSvg from "@tabler/icons/outline/file-diff.svg" with { type: "text" }
 import { defineIcon } from "../../icon/Icon"
 
 export const SidePanelTab = Schema.Literals(["changes", "files", "history"])

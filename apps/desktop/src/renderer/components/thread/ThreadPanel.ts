@@ -22,7 +22,7 @@ import { ThreadTimeline } from "./Timeline"
 import { CloseIcon } from "../icon/glyphs"
 import { defineIcon } from "../icon/Icon"
 import { threadAlertClass, threadColumnClass, threadPaneClass } from "./lib/styles"
-import folderSvg from "iconoir/icons/regular/folder.svg" with { type: "text" }
+import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" }
 
 const FolderIcon = defineIcon(folderSvg, { size: 12 })
 

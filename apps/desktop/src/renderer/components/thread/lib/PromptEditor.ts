@@ -1,6 +1,7 @@
 import { Effect, Queue, Schema, Stream } from "effect"
 import { Mount, UiSchema } from "effect/ui"
 import { ProviderKind } from "@ade/protocol"
+import { DEFAULT_ICON_STROKE_WIDTH } from "../../icon/Icon"
 import { providerLogos } from "../../icon/ProviderLogo"
 import {
   caretAfter,
@@ -14,8 +15,8 @@ import {
 } from "./promptText"
 import { PromptCaret } from "./promptTrigger"
 import { promptChipClasses } from "./styles"
-import folderSvg from "iconoir/icons/regular/folder.svg" with { type: "text" }
-import pageSvg from "iconoir/icons/regular/page.svg" with { type: "text" }
+import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" }
+import fileSvg from "@tabler/icons/outline/file.svg" with { type: "text" }
 
 /** A picked suggestion to write: the message with `text` in it, and the caret after it. */
 export const PromptPick = Schema.Struct({
@@ -336,9 +337,10 @@ const drawChipIcon = (kind: PromptMention["kind"], provider: ProviderKind): Elem
     logo.className = `size-3 ${providerLogos[provider].class}`
     return logo
   }
-  const svg = kind === "directory" ? folderSvg : pageSvg
+  const svg = kind === "directory" ? folderSvg : fileSvg
   const icon = document.importNode(new DOMParser().parseFromString(svg, "image/svg+xml").documentElement, true)
   icon.setAttribute("class", "shrink-0 size-3.5 text-tx-2")
+  icon.setAttribute("stroke-width", String(DEFAULT_ICON_STROKE_WIDTH))
   icon.setAttribute("aria-hidden", "true")
   return icon
 }

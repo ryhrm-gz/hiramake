@@ -40,7 +40,7 @@ import {
   setUploaded,
 } from "./lib/draftAttachments"
 import { threadColumnClass } from "./lib/styles"
-import arrowUpSvg from "iconoir/icons/regular/arrow-up.svg" with { type: "text" }
+import arrowUpSvg from "@tabler/icons/outline/arrow-up.svg" with { type: "text" }
 
 const SendIcon = defineIcon(arrowUpSvg, { size: 16, strokeWidth: 2 })
 

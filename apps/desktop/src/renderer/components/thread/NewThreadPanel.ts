@@ -39,8 +39,8 @@ import {
   setUploaded,
 } from "./lib/draftAttachments"
 import { threadAlertClass, threadPaneClass } from "./lib/styles"
-import arrowUpSvg from "iconoir/icons/regular/arrow-up.svg" with { type: "text" }
-import folderSvg from "iconoir/icons/regular/folder.svg" with { type: "text" }
+import arrowUpSvg from "@tabler/icons/outline/arrow-up.svg" with { type: "text" }
+import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" }
 
 const FolderIcon = defineIcon(folderSvg, { size: 14 })
 const SendIcon = defineIcon(arrowUpSvg, { size: 16, strokeWidth: 2 })
