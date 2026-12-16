@@ -100,7 +100,10 @@
 
 /* A row of tabs that scrolls sideways without a scrollbar. An edge fades out while more tabs lie
    beyond it: the scroll position drives each fade, and a row that fits has no scroll timeline, so it
-   has no fade. The scroll padding keeps a tab scrolled into view clear of the fades. */
+   has no fade. A finished animation keeps its last value even after its timeline is gone, so a row
+   scrolled past a fade and then made to fit would stay faded: `tab-strip-fade-limit` caps both fades,
+   and its range reaches past the scroll's ends so that it never finishes and is gone with the timeline.
+   The scroll padding keeps a tab scrolled into view clear of the fades. */
 @utility tab-strip {
   --tab-strip-fade: 32px;
   overflow-x: auto;
@@ -109,17 +112,18 @@
   mask-image: linear-gradient(
     to right,
     transparent,
-    #000 var(--tab-strip-fade-start),
-    #000 calc(100% - var(--tab-strip-fade-end)),
+    #000 min(var(--tab-strip-fade-start), var(--tab-strip-fade-limit)),
+    #000 calc(100% - min(var(--tab-strip-fade-end), var(--tab-strip-fade-limit))),
     transparent
   );
-  animation-name: tab-strip-fade-start, tab-strip-fade-end;
+  animation-name: tab-strip-fade-start, tab-strip-fade-end, tab-strip-fade-limit;
   animation-timing-function: linear;
   animation-fill-mode: both;
   animation-timeline: scroll(self inline);
   animation-range:
     0 var(--tab-strip-fade),
-    calc(100% - var(--tab-strip-fade)) 100%;
+    calc(100% - var(--tab-strip-fade)) 100%,
+    -100px calc(100% + 100px);
 }
 
 /* Registered as lengths, so the keyframes interpolate them. */
@@ -135,6 +139,12 @@
   initial-value: 0px;
 }
 
+@property --tab-strip-fade-limit {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 @keyframes tab-strip-fade-start {
   to {
     --tab-strip-fade-start: var(--tab-strip-fade);
@@ -144,5 +154,12 @@
 @keyframes tab-strip-fade-end {
   from {
     --tab-strip-fade-end: var(--tab-strip-fade);
+  }
+}
+
+@keyframes tab-strip-fade-limit {
+  from,
+  to {
+    --tab-strip-fade-limit: var(--tab-strip-fade);
   }
 }
