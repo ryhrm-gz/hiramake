@@ -214,25 +214,30 @@ export function parseNumstatZ(stdout: string): Map<string, GitNumstatEntry> {
   return stats
 }
 
-/** Truncates `patch` to at most `maxBytes` UTF-8 bytes without splitting multi-byte characters or lines. */
-export function truncatePatch(
-  patch: string,
-  maxBytes = MAX_DIFF_BYTES,
-): { readonly patch: string; readonly truncated: boolean } {
-  const buf = Buffer.from(patch, "utf8")
+/** Decodes at most `maxBytes` of UTF-8 text without splitting multi-byte characters or lines. */
+export function decodeTruncated(
+  buf: Buffer,
+  maxBytes: number,
+): { readonly text: string; readonly truncated: boolean } {
   if (buf.byteLength <= maxBytes) {
-    return { patch, truncated: false }
+    return { text: buf.toString("utf8"), truncated: false }
   }
   let end = maxBytes
   while (end > 0 && (buf[end]! & 0xc0) === 0x80) {
     end--
   }
-  let sliced = buf.subarray(0, end).toString("utf8")
-  const lastNewline = sliced.lastIndexOf("\n")
-  if (lastNewline > 0) {
-    sliced = sliced.slice(0, lastNewline + 1)
-  }
-  return { patch: sliced, truncated: true }
+  const text = buf.subarray(0, end).toString("utf8")
+  const lastNewline = text.lastIndexOf("\n")
+  return { text: lastNewline > 0 ? text.slice(0, lastNewline + 1) : text, truncated: true }
+}
+
+/** Truncates `patch` to at most `maxBytes` UTF-8 bytes without splitting multi-byte characters or lines. */
+export function truncatePatch(
+  patch: string,
+  maxBytes = MAX_DIFF_BYTES,
+): { readonly patch: string; readonly truncated: boolean } {
+  const { text, truncated } = decodeTruncated(Buffer.from(patch, "utf8"), maxBytes)
+  return { patch: text, truncated }
 }
 
 const isBinaryDiffOutput = (raw: string): boolean =>

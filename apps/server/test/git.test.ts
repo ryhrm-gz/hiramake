@@ -10,7 +10,7 @@ import { HttpApiClient } from "effect/http-api"
 import { Api } from "@ade/protocol"
 import { EventStore } from "../src/EventStore"
 import { Git, parseNumstatZ, parsePorcelainV2Status, truncatePatch } from "../src/Git"
-import { GitConcurrencyLimit, GitService } from "../src/GitService"
+import { GitConcurrencyLimit, GitService, MAX_FILE_BYTES } from "../src/GitService"
 import { HttpLive } from "../src/Http"
 import { ProjectService } from "../src/ProjectService"
 import { ProviderService } from "../src/ProviderService"
@@ -339,8 +339,8 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
         unstaged: "untracked",
         stagedAdditions: null,
         stagedDeletions: null,
-        unstagedAdditions: null,
-        unstagedDeletions: null,
+        unstagedAdditions: 2,
+        unstagedDeletions: 0,
         binary: false,
       })
       expect(byPath.get("blob.bin")).toEqual({
@@ -352,7 +352,7 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
         stagedDeletions: null,
         unstagedAdditions: null,
         unstagedDeletions: null,
-        binary: false,
+        binary: true,
       })
 
       // Diffs across staged, unstaged, untracked, and binary
@@ -519,6 +519,63 @@ test("GET /git/files finds tracked and untracked files and their folders, withou
       expect(yield* search("日本")).toEqual(["file src/日本語.ts"])
       expect(yield* search("ignored.txt")).toEqual([])
       expect(yield* search("delete-me")).toEqual([])
+    }).pipe(Effect.scoped, Effect.provide(makeTestLive(join(dir, "worktrees"))), Effect.runPromise)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("GET /git/tree lists the worktree's files, and /git/file reads one inside it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ade-git-read-"))
+  const repo = makeRepo(join(dir, "repo"))
+  writeFileSync(join(repo, ".gitignore"), "ignored.txt\n")
+  writeFileSync(join(repo, "ignored.txt"), "x\n")
+  rmSync(join(repo, "delete-me.txt"))
+  makeRepo(join(repo, "nested"))
+  writeFileSync(join(repo, "日本語.md"), "# 見出し\n")
+  writeFileSync(join(repo, "blob.bin"), Buffer.from([0x00, 0x01, 0xff]))
+  writeFileSync(join(repo, "big.txt"), "あいう\n".repeat(80_000))
+  writeFileSync(join(dir, "secret.txt"), "top-secret\n")
+  symlinkSync(join(dir, "secret.txt"), join(repo, "escape-link.txt"))
+
+  try {
+    await Effect.gen(function*() {
+      const client = yield* HttpApiClient.make(Api)
+      const read = (file: string) => client.readFile({ query: { path: repo, file } })
+      expect((yield* Effect.flip(client.listFiles({ query: { path: repo } })))._tag).toBe("WorktreeNotFound")
+      expect((yield* Effect.flip(read("tracked.txt")))._tag).toBe("WorktreeNotFound")
+
+      yield* client.addProject({ payload: { cwd: repo } })
+      const { files } = yield* client.listFiles({ query: { path: repo } })
+      expect([...files].sort()).toEqual([
+        ".gitignore",
+        "big.txt",
+        "blob.bin",
+        "escape-link.txt",
+        "rename-src.txt",
+        "tracked.txt",
+        "日本語.md",
+      ])
+
+      expect(yield* read("日本語.md")).toEqual({
+        path: repo,
+        file: "日本語.md",
+        content: "# 見出し\n",
+        binary: false,
+        truncated: false,
+      })
+      expect(yield* read("blob.bin")).toMatchObject({ content: "", binary: true, truncated: false })
+
+      const big = yield* read("big.txt")
+      expect(big.truncated).toBe(true)
+      expect(Buffer.byteLength(big.content)).toBeLessThanOrEqual(MAX_FILE_BYTES)
+      expect(big.content.endsWith("あいう\n")).toBe(true)
+
+      expect((yield* Effect.flip(read("delete-me.txt")))._tag).toBe("FileNotFound")
+      expect((yield* Effect.flip(read("nested")))._tag).toBe("FileReadFailed")
+      for (const file of ["../secret.txt", join(dir, "secret.txt"), "escape-link.txt"]) {
+        expect((yield* Effect.flip(read(file)))._tag).toBe("InvalidGitFilePath")
+      }
     }).pipe(Effect.scoped, Effect.provide(makeTestLive(join(dir, "worktrees"))), Effect.runPromise)
   } finally {
     rmSync(dir, { recursive: true, force: true })
