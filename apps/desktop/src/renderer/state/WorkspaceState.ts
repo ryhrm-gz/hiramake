@@ -3,6 +3,7 @@ import {
   type AgentSettings,
   applySettingsUpdate,
   ApprovalOption,
+  Attachment,
   defaultSettings,
   EffortLevel,
   EffortLevels,
@@ -28,6 +29,7 @@ export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   id: Schema.String,
   turnId: Schema.String,
   text: Schema.String,
+  attachments: Schema.Array(Attachment),
   at: Schema.String,
 })
 export type UserMessageItem = typeof UserMessageItem.Type
@@ -281,7 +283,7 @@ export const orderedVisibleThreads = (workspace: WorkspaceState): ReadonlyArray<
 export const threadTitle = (thread: ThreadState): string => {
   const firstUser = thread.items.find((item) => item._tag === "UserMessage")
   if (!firstUser || firstUser._tag !== "UserMessage") return "新しいスレッド"
-  const compact = firstUser.text.trim().replace(/\s+/g, " ")
+  const compact = firstUser.text.trim().replace(/\s+/g, " ") || firstUser.attachments.map(({ name }) => name).join(", ")
   return compact === "" ? "新しいスレッド" : compact
 }
 
@@ -677,7 +679,14 @@ const applyToThread = (
         lastSeq: seq,
         items: [
           ...thread.items,
-          { _tag: "UserMessage", id: `seq-${seq}`, turnId: event.turnId, text: event.text, at },
+          {
+            _tag: "UserMessage",
+            id: `seq-${seq}`,
+            turnId: event.turnId,
+            text: event.text,
+            attachments: event.attachments ?? [],
+            at,
+          },
         ],
       }
     case "ThinkingDelta": {

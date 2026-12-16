@@ -146,6 +146,7 @@ export const userMessage = (text: string, overrides: Partial<UserMessageItem> = 
   id: id("user"),
   turnId: "turn-1",
   text,
+  attachments: [],
   at: at(3),
   ...overrides,
 })

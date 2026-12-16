@@ -15,12 +15,13 @@ import { SendKey } from "../../state/Preferences"
 import { ProviderName } from "../icon/ProviderLogo"
 import { ApprovalCardNoDeps } from "./ApprovalCard"
 import { ThreadComposerNoDeps } from "./Composer"
+import { attachmentsLayer } from "./PromptCard"
 import { promptQueriesLayer } from "./PromptInput"
 import { ThreadPanelMessage, ThreadPanelModel } from "./lib/ThreadPanelModel"
 import { ThreadTimeline } from "./Timeline"
 import { CloseIcon } from "../icon/glyphs"
 import { defineIcon } from "../icon/Icon"
-import { threadAlertClass, threadColumnClass } from "./lib/styles"
+import { threadAlertClass, threadColumnClass, threadPaneClass } from "./lib/styles"
 import folderSvg from "iconoir/icons/regular/folder.svg" with { type: "text" }
 
 const FolderIcon = defineIcon(folderSvg, { size: 12 })
@@ -98,7 +99,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
   },
   view: (h, model) => {
     const { thread } = h.props
-    return h.section.class("flex-1 min-h-0 flex flex-col bg-bg").children(
+    return h.section.class("flex-1 min-h-0 flex flex-col bg-bg", threadPaneClass).children(
       ThreadTimeline(h, {
         props: {
           items: thread.items,
@@ -180,6 +181,7 @@ export const ThreadPanel = ThreadPanelNoDeps.pipe(
       SetModel.layer,
       SetEffort.layer,
       promptQueriesLayer,
+      attachmentsLayer,
     ).pipe(Layer.provide(AdeClient.layer)),
   ),
 )

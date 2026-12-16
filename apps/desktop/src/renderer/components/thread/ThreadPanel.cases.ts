@@ -1,5 +1,6 @@
 import { defaultSettings } from "@ade/protocol"
 import { Case } from "effect/ui/testing"
+import { sampleImage, sampleLog } from "../../fixtures/attachments"
 import { threadCommandsFailingLayer, threadCommandsLayer, threadCommandsPendingLayer } from "../../fixtures/commands"
 import {
   approval,
@@ -107,6 +108,21 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
   typical: {
     props: {
       thread: makeThread({ model: "claude-opus-5-5", effort: "high", items: typicalTurn() }),
+      connected: true,
+      ...claudeProps,
+    },
+    layer: threadCommandsLayer,
+  },
+  attachments: {
+    props: {
+      thread: makeThread({
+        model: "claude-opus-5-5",
+        items: [
+          userMessage("この画面とログを見て原因を調べて", { attachments: [sampleImage, sampleLog] }),
+          assistantMessage("ログを確認します。"),
+          userMessage("", { attachments: [sampleImage] }),
+        ],
+      }),
       connected: true,
       ...claudeProps,
     },

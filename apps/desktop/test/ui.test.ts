@@ -233,6 +233,7 @@ const userMessage = (text: string) => ({
   id: `msg-${text}`,
   turnId: "turn-1",
   text,
+  attachments: [],
   at: "2026-12-13T10:00:03.000Z",
 })
 
@@ -1627,7 +1628,7 @@ test("NewThreadPanel switches provider, updates model and effort selects from se
       cwd: "/workspace",
       model: "gemini-4-carbon",
       effort: "high",
-      initialMessage: "Inspect repo",
+      initialMessage: { text: "Inspect repo" },
     })
     s.resolve(StartThread, { threadId: "t-agy" })
       .emitted(NewThreadPanelEvents.Started({ threadId: "t-agy" }))
@@ -1694,7 +1695,7 @@ test("ThreadComposer sends the draft, emits Failed/ClearedError, and clears the 
       .childEmit(PromptInput, PromptInputEvents.Submitted())
       .expectExact(SendTurn)
       .emitted(ThreadComposerEvents.ClearedError())
-    expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", text: "Inspect src/index.ts" })
+    expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", message: { text: "Inspect src/index.ts" } })
     expect(childProps(s, PromptInput).disabled).toBe(true)
     s.resolve(SendTurn, { turnId: "turn-1" })
     expect(childProps(s, PromptInput).value).toBe("")
@@ -2188,7 +2189,7 @@ test("App submits NewThreadPanel through AdeClient POST /threads with initialMes
           provider: "claude",
           cwd: "/tmp/my-app",
           model: "sonnet",
-          initialMessage: "Build sidebar",
+          initialMessage: { text: "Build sidebar" },
         },
       },
     ])

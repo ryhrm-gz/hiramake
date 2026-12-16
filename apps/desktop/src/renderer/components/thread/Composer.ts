@@ -5,11 +5,13 @@ import { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
 import {
   AgentSettings,
+  Attachment,
   defaultAgentSettings,
   EffortLevel,
   ProviderCatalogEntry,
   ProviderKind,
 } from "@ade/protocol"
+import { UploadAttachment } from "../../services/Attachments"
 import { InterruptThread, SendTurn, SetEffort, SetModel } from "../../services/Commands"
 import {
   effortLabel,
@@ -26,19 +28,35 @@ import { selectMenu } from "../kit/SelectMenu"
 import { ProviderName } from "../icon/ProviderLogo"
 import { defineIcon } from "../icon/Icon"
 import { roundButtonClass } from "../kit/lib/styles"
+import { PromptCard } from "./PromptCard"
 import { PromptInput } from "./PromptInput"
-import { composerCardClass, composerFooterClass, threadColumnClass } from "./lib/styles"
+import {
+  addFiles,
+  clearItems,
+  DraftAttachments,
+  messageToSend,
+  noAttachments,
+  removeItem,
+  setUploaded,
+} from "./lib/draftAttachments"
+import { threadColumnClass } from "./lib/styles"
 import arrowUpSvg from "iconoir/icons/regular/arrow-up.svg" with { type: "text" }
 
 const SendIcon = defineIcon(arrowUpSvg, { size: 16, strokeWidth: 2 })
 
 export const ThreadComposerModel = Schema.Struct({
   draft: Schema.String,
+  attachments: DraftAttachments,
 })
 export type ThreadComposerModel = typeof ThreadComposerModel.Type
 
 export const ThreadComposerMessage = UiSchema.TaggedEnum({
   UpdatedDraft: { value: Schema.String },
+  AddedFiles: { files: Schema.Array(Schema.instanceOf(File)) },
+  RejectedFiles: { message: Schema.String },
+  UploadedFile: { key: Schema.Int, attachment: Attachment },
+  FailedUpload: { key: Schema.Int, message: Schema.String },
+  RemovedAttachment: { key: Schema.Int },
   SubmittedTurn: {},
   SucceededSendTurn: {},
   FailedSendTurn: { message: Schema.String },
@@ -76,6 +94,7 @@ interface ComposerViewState {
     readonly modelsLoading?: boolean | undefined
   }
   readonly draft: string
+  readonly attachments: DraftAttachments
   readonly sending: boolean
   readonly interrupting: boolean
   readonly changingModel: boolean
@@ -87,12 +106,10 @@ interface ComposerViewState {
  *
  * ```
  * form composer
- * └─ div composer-card
- *    ├─ ComposerInput  PromptInput
- *    └─ div composer-footer
- *       ├─ span provider
- *       ├─ ComposerControls  model and effort selects
- *       └─ ComposerAction    Send, or Interrupt while a turn runs
+ * └─ PromptCard
+ *    ├─ ComposerInput     PromptInput
+ *    ├─ ComposerControls  provider, model and effort
+ *    └─ ComposerAction    Send, or Interrupt while a turn runs
  * ```
  */
 export const ThreadComposerNoDeps = Html.component({
@@ -114,16 +131,35 @@ export const ThreadComposerNoDeps = Html.component({
   message: ThreadComposerMessage,
   events: ThreadComposerEvents,
 }).make({
-  init: () => ({ draft: "" }),
+  init: () => ({ draft: "", attachments: noAttachments }),
   update: {
     UpdatedDraft: ($, { value }) => $.evolve({ draft: value }),
+    AddedFiles: ($, { files }) => {
+      const { attachments, added } = addFiles($.model.attachments, files)
+      return $.evolve({ attachments }).emit(ThreadComposerEvents.ClearedError()).run(
+        ...added.map(({ key, file }) =>
+          UploadAttachment.make({ file }).pipe(
+            Command.match({
+              onSuccess: (attachment) => ThreadComposerMessage.UploadedFile({ key, attachment }),
+              onFailure: ({ message }) => ThreadComposerMessage.FailedUpload({ key, message }),
+            }),
+          )
+        ),
+      )
+    },
+    RejectedFiles: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
+    UploadedFile: ($, { key, attachment }) =>
+      $.evolve({ attachments: setUploaded($.model.attachments, key, attachment) }),
+    FailedUpload: ($, { key, message }) =>
+      $.evolve({ attachments: removeItem($.model.attachments, key) }).emit(ThreadComposerEvents.Failed({ message })),
+    RemovedAttachment: ($, { key }) => $.evolve({ attachments: removeItem($.model.attachments, key) }),
     SubmittedTurn: ($) => {
-      const text = $.model.draft.trim()
-      if (text === "" || $.props.status !== "idle" || !$.props.connected) {
+      const message = messageToSend($.model.draft, $.model.attachments)
+      if (message === null || $.props.status !== "idle" || !$.props.connected) {
         return $.model
       }
       return $.emit(ThreadComposerEvents.ClearedError()).run(
-        SendTurn.make({ threadId: $.props.threadId, text }).pipe(
+        SendTurn.make({ threadId: $.props.threadId, message }).pipe(
           Command.match({
             onSuccess: () => ThreadComposerMessage.SucceededSendTurn(),
             onFailure: (err) => ThreadComposerMessage.FailedSendTurn({ message: err.message }),
@@ -131,7 +167,7 @@ export const ThreadComposerNoDeps = Html.component({
         ),
       )
     },
-    SucceededSendTurn: ($) => $.evolve({ draft: "" }),
+    SucceededSendTurn: ($) => $.evolve({ draft: "", attachments: clearItems($.model.attachments) }),
     FailedSendTurn: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
     ClickedInterrupt: ($) => {
       if ($.props.status !== "running" || !$.props.connected) return $.model
@@ -185,22 +221,23 @@ export const ThreadComposerNoDeps = Html.component({
     const state: ComposerViewState = {
       props: h.props,
       draft: model.draft,
+      attachments: model.attachments,
       sending: h.isRunning(SendTurn),
       interrupting: h.isRunning(InterruptThread),
       changingModel: h.isRunning(SetModel),
       changingEffort: h.isRunning(SetEffort),
     }
     return h.form.class("shrink-0", threadColumnClass).on("submit", ThreadComposerMessage.SubmittedTurn()).children(
-      h.div.id(cardId(h)).class(composerCardClass).children(
-        ComposerInput(h, state),
-        h.div.class(composerFooterClass).children(
-          h.span.attr("data-testid", "thread-provider").class("shrink-0 px-2 text-xs text-tx-2").children(
-            ProviderName(h, state.props.provider),
-          ),
-          ComposerControls(h, state),
-          ComposerAction(h, state),
-        ),
-      ),
+      PromptCard(h, {
+        id: cardId(h),
+        attachments: state.attachments.items,
+        disabled: !state.props.connected || state.sending,
+        onAdded: (files) => ThreadComposerMessage.AddedFiles({ files }),
+        onRejected: (message) => ThreadComposerMessage.RejectedFiles({ message }),
+        onRemoved: (key) => ThreadComposerMessage.RemovedAttachment({ key }),
+        input: ComposerInput(h, state),
+        footer: [ComposerControls(h, state), ComposerAction(h, state)],
+      }),
     )
   },
 })
@@ -230,7 +267,7 @@ const ComposerInput = (h: H, { props, draft, sending }: ComposerViewState) => {
   })
 }
 
-/** `div`: the thread's model and, when it has levels, its effort. */
+/** `div`: the thread's provider, which is fixed, its model and, when it has levels, its effort. */
 const ComposerControls = (h: H, state: ComposerViewState) => {
   const { props, changingModel, changingEffort } = state
   const agentSettings = props.agentSettings ?? defaultAgentSettings
@@ -240,6 +277,9 @@ const ComposerControls = (h: H, state: ComposerViewState) => {
   const supportedEfforts = supportedEffortsForModel(props.model, props.providerCatalog)
   const effortSelect = resolveEffortSelect(props.effort, supportedEfforts)
   return h.div.class("ml-auto flex items-center min-w-0").children(
+    h.span.attr("data-testid", "thread-provider").class("shrink-0 px-2 text-xs text-tx-2").children(
+      ProviderName(h, props.provider),
+    ),
     selectMenu(h, {
       key: "model",
       label: "Model",
@@ -278,14 +318,14 @@ const ComposerControls = (h: H, state: ComposerViewState) => {
 }
 
 /** `button`: Interrupt while a turn runs, else Send. */
-const ComposerAction = (h: H, { props, draft, sending, interrupting }: ComposerViewState) =>
+const ComposerAction = (h: H, { props, draft, attachments, sending, interrupting }: ComposerViewState) =>
   props.status === "running"
     ? Button(h, { props: { disabled: !props.connected || interrupting }, onPress: ThreadComposerMessage.ClickedInterrupt() })
       .key("interrupt")
       .attrs({ "aria-label": "中断", "aria-busy": interrupting ? "true" : undefined })
       .class(roundButtonClass, interrupting && "motion-safe:animate-pulse")
       .children(h.span.attr("aria-hidden", "true").class("size-2.5 rounded-[2px] bg-current"))
-    : Button(h, { props: { type: "submit", disabled: !props.connected || draft.trim() === "" || sending } })
+    : Button(h, { props: { type: "submit", disabled: !props.connected || messageToSend(draft, attachments) === null || sending } })
       .key("send")
       .attrs({ "aria-label": "送信", "aria-busy": sending ? "true" : undefined })
       .class(roundButtonClass, sending && "motion-safe:animate-pulse")

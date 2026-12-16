@@ -1,9 +1,15 @@
 /** The centered column a thread's messages, approvals and composer share. */
 export const threadColumnClass = "mx-auto w-full max-w-190 px-5"
 
-/** The card a composer's text box and controls sit in; it takes the focus ring for the text box. */
+/** A thread's pane, which `overThreadPaneClass` covers. */
+export const threadPaneClass = "[anchor-name:--thread-pane] [anchor-scope:--thread-pane]"
+
+/** Covers the thread pane it is drawn in, from the top layer, where the pane cannot clip it; without one, the window. */
+export const overThreadPaneClass = "fixed [position-anchor:--thread-pane] [inset:anchor(inside,0px)]"
+
+/** The card a composer's text box and controls sit in; it takes the focus ring for the text box, and lights up under dragged files. */
 export const composerCardClass =
-  "flex flex-col rounded-2xl border border-ui-2 bg-bg-2 shadow-composer transition-colors focus-within:border-ui-3"
+  "flex flex-col rounded-2xl border border-ui-2 bg-bg-2 shadow-composer transition-colors not-data-drag-over:focus-within:border-ui-3 data-drag-over:border-bl"
 
 const PROMPT_INPUT_HEIGHTS = {
   /** A thread's follow-up message. */
@@ -29,7 +35,11 @@ export const promptChipClasses = {
   skill: `${chipClass} border-or-ui bg-or-bg text-or-tx`,
 } as const
 
-/** The composer card's bottom row: what the turn runs with, then the round button. */
+/** Takes a file out of a draft: at its corner, on hover and on keyboard focus. */
+export const removeAttachmentClass =
+  "absolute -top-1.5 -right-1.5 inline-flex items-center justify-center size-5 rounded-full border border-ui-2 bg-bg text-tx-2 cursor-pointer opacity-0 group-hover/attachment:opacity-100 focus-visible:opacity-100 enabled:hover:text-tx disabled:hidden focus-visible:outline-2 focus-visible:outline-bl"
+
+/** The composer card's bottom row: the attach button, what the turn runs with, then the round button. */
 export const composerFooterClass = "flex items-center gap-1 pl-2 pr-2 pb-2"
 
 /** An action's error, with a button that dismisses it. */

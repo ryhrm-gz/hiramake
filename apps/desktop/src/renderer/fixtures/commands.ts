@@ -25,6 +25,7 @@ import {
 import { SaveOpenTabs } from "../services/OpenTabsStore"
 import { SavePreferences } from "../services/PreferencesStore"
 import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries"
+import { attachmentsLayer, attachmentsPendingLayer } from "./attachments"
 import { promptLayer } from "./prompt"
 
 /** Thread Commands that succeed after a short delay, so the busy labels flash. */
@@ -35,6 +36,7 @@ export const threadCommandsLayer = Layer.mergeAll(
   SetModel.toLayer(({ model }) => Effect.succeed({ model }).pipe(Effect.delay("400 millis"))),
   SetEffort.toLayer(({ effort }) => Effect.succeed({ effort }).pipe(Effect.delay("400 millis"))),
   promptLayer,
+  attachmentsLayer,
 )
 
 /** Thread Commands that never finish: the panel stays in its busy state. */
@@ -45,6 +47,7 @@ export const threadCommandsPendingLayer = Layer.mergeAll(
   SetModel.toLayer(() => Effect.never),
   SetEffort.toLayer(() => Effect.never),
   promptLayer,
+  attachmentsLayer,
 )
 
 /** Thread Commands that all fail with `message`. */
@@ -56,6 +59,7 @@ export const threadCommandsFailingLayer = (message: string) =>
     SetModel.toLayer(() => Effect.fail(new CommandError({ message }))),
     SetEffort.toLayer(() => Effect.fail(new CommandError({ message }))),
     promptLayer,
+    attachmentsLayer,
   )
 
 // --- NewThreadPanel --------------------------------------------------------
@@ -63,10 +67,22 @@ export const threadCommandsFailingLayer = (message: string) =>
 export const startThreadLayer = Layer.mergeAll(
   StartThread.toLayer(() => Effect.succeed({ threadId: "t-started" }).pipe(Effect.delay("900 millis"))),
   promptLayer,
+  attachmentsLayer,
 )
-export const startThreadPendingLayer = Layer.mergeAll(StartThread.toLayer(() => Effect.never), promptLayer)
+export const startThreadPendingLayer = Layer.mergeAll(
+  StartThread.toLayer(() => Effect.never),
+  promptLayer,
+  attachmentsLayer,
+)
 export const startThreadFailingLayer = (message: string) =>
-  Layer.mergeAll(StartThread.toLayer(() => Effect.fail(new CommandError({ message }))), promptLayer)
+  Layer.mergeAll(StartThread.toLayer(() => Effect.fail(new CommandError({ message }))), promptLayer, attachmentsLayer)
+
+/** Files stay on their way to the server. */
+export const startThreadUploadingLayer = Layer.mergeAll(
+  StartThread.toLayer(() => Effect.never),
+  promptLayer,
+  attachmentsPendingLayer,
+)
 
 // --- SettingsPanel ---------------------------------------------------------
 

@@ -1,6 +1,12 @@
 import { defaultSettings } from "@ade/protocol"
 import { Case } from "effect/ui/testing"
-import { startThreadFailingLayer, startThreadLayer, startThreadPendingLayer } from "../../fixtures/commands"
+import { sampleAttachedFiles } from "../../fixtures/attachments"
+import {
+  startThreadFailingLayer,
+  startThreadLayer,
+  startThreadPendingLayer,
+  startThreadUploadingLayer,
+} from "../../fixtures/commands"
 import { FEAT_WORKTREE, FIXTURE_CWD, sampleProviderCatalog } from "../../fixtures/workspace"
 import { NewThreadPanelMessage, NewThreadPanelNoDeps } from "./NewThreadPanel"
 
@@ -26,6 +32,16 @@ export const NewThreadPanelCases = Case.make(NewThreadPanelNoDeps, {
       draft,
     ],
     layer: startThreadLayer,
+  },
+  attached: {
+    props,
+    messages: [draft, NewThreadPanelMessage.AddedFiles({ files: sampleAttachedFiles() })],
+    layer: startThreadLayer,
+  },
+  uploading: {
+    props,
+    messages: [draft, NewThreadPanelMessage.AddedFiles({ files: sampleAttachedFiles() })],
+    layer: startThreadUploadingLayer,
   },
   filteredModels: {
     props: {

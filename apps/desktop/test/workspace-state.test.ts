@@ -96,6 +96,7 @@ test("projects a full thread round trip including deltas, tool call, approval, a
       id: "seq-2",
       turnId: "turn-1",
       text: "list files",
+      attachments: [],
       at: "2026-12-13T10:00:02.000Z",
     },
     {
@@ -389,6 +390,17 @@ test("projects ProjectAdded/ProjectRemoved with normalization, idempotency, auto
     ["/Users/me/alpha", 9],
   ])
   expect(orderedVisibleThreads(s3).map((t) => t.threadId)).toEqual(["t2", "t1"])
+})
+
+test("a message keeps its attachments, whose names title a thread that starts without text", () => {
+  const image = { id: "a1", name: "shot.png", mimeType: "image/png", size: 3 }
+  const log = { id: "a2", name: "server.log", mimeType: "text/plain", size: 5 }
+  const thread = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/repo" }),
+    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "", attachments: [image, log] }),
+  ]).threads.get("t1")!
+  expect(thread.items).toMatchObject([{ _tag: "UserMessage", text: "", attachments: [image, log] }])
+  expect(threadTitle(thread)).toBe("shot.png, server.log")
 })
 
 test("projectDisambiguator returns full cwd only when multiple projects share basename", () => {

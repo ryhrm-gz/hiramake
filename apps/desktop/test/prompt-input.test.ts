@@ -22,6 +22,7 @@ import {
   matchSkills,
   pathLevels,
 } from "../src/renderer/components/thread/lib/promptTrigger"
+import { attachmentsLayer } from "../src/renderer/fixtures/attachments"
 import { promptFailingLayer, promptLayer, sampleSkills } from "../src/renderer/fixtures/prompt"
 import { InterruptThread, SendTurn, SetEffort, SetModel } from "../src/renderer/services/Commands"
 import { shownPrompt, typedPrompt } from "./prompt-editor"
@@ -194,9 +195,9 @@ const playComposer = Effect.fnUntraced(function*(queries: typeof promptLayer = p
   const sent: Array<string> = []
   const Composer = ThreadComposerNoDeps.pipe(
     Component.provide(Layer.mergeAll(
-      SendTurn.toLayer(({ text }) =>
+      SendTurn.toLayer(({ message }) =>
         Effect.sync(() => {
-          sent.push(text)
+          sent.push(message.text)
           return { turnId: "turn-1" }
         })
       ),
@@ -204,6 +205,7 @@ const playComposer = Effect.fnUntraced(function*(queries: typeof promptLayer = p
       SetModel.toLayer(() => Effect.die("unused")),
       SetEffort.toLayer(() => Effect.die("unused")),
       queries,
+      attachmentsLayer,
     )),
   )
   const play = yield* HtmlPlay.make(Composer, {

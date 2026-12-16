@@ -15,6 +15,7 @@ import {
   turnStatusLabel,
   type UserMessageItem,
 } from "../../state/WorkspaceState"
+import { AttachmentView } from "./AttachmentView"
 import { renderMarkdown } from "./MarkdownView"
 import { renderToolInput } from "./ToolCallView"
 import { defineIcon, type IconView } from "../icon/Icon"
@@ -146,11 +147,17 @@ const RunningMark = <M>(h: Html.H<M>, label: string) =>
     label,
   )
 
-/** `article`: the user's message, in a card as wide as the column. */
+/** `article`: the user's message and its files, in a card as wide as the column. */
 const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem) =>
   h.article.class("mt-4 first:mt-0 mb-1 rounded-2xl py-2.5 px-4 border border-ui bg-bg-2").children(
     h.span.attr("data-testid", "msg-role").class("sr-only").children("あなた"),
-    h.div.class("whitespace-pre-wrap wrap-anywhere leading-[1.55]").children(item.text),
+    item.attachments.length > 0 &&
+      h.ul.attr("aria-label", "添付ファイル").class("flex flex-wrap items-end gap-2 pt-1 pb-1.5").children(
+        item.attachments.map((attachment) =>
+          h.li.key(attachment.id).class("max-w-full").children(AttachmentView(h, attachment, "sent"))
+        ),
+      ),
+    item.text !== "" && h.div.class("whitespace-pre-wrap wrap-anywhere leading-[1.55]").children(item.text),
   )
 
 /** `details`: collapsed reasoning, marked while it streams. */

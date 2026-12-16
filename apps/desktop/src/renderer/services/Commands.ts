@@ -1,7 +1,15 @@
 import { Cause, Effect, Option, Schema } from "effect"
 import { Command } from "effect/ui"
 import { Toaster } from "effect/ui/kit"
-import { AgentsSettingsPatch, Decision, EffortLevel, PermissionMode, ProviderKind, Settings } from "@ade/protocol"
+import {
+  AgentsSettingsPatch,
+  Decision,
+  EffortLevel,
+  MessageInput,
+  PermissionMode,
+  ProviderKind,
+  Settings,
+} from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { DesktopBridge } from "./DesktopBridge"
 
@@ -30,6 +38,12 @@ export const formatApiError = (err: unknown): string => {
         return "承認リクエストはすでに処理されています"
       case "ProviderUnavailable":
         return `Provider を利用できません: ${"provider" in err ? String(err.provider) : ""}`
+      case "AttachmentNotFound":
+        return "添付ファイルが見つかりません。外してから添付し直してください"
+      case "AttachmentTooLarge":
+        return `添付ファイルが大きすぎます: ${"name" in err ? String(err.name) : ""}`
+      case "AttachmentSaveFailed":
+        return `添付ファイルを保存できませんでした: ${"message" in err ? String(err.message) : ""}`
       case "ThreadAlreadyActive":
         return "スレッドはすでにアクティブです"
       case "ProjectNotFound":
@@ -223,7 +237,7 @@ export class StartThread extends Command.Service<StartThread>()("ade/desktop/Sta
     model: Schema.NullOr(Schema.String),
     effort: Schema.optional(Schema.NullOr(EffortLevel)),
     permissionMode: Schema.optional(PermissionMode),
-    initialMessage: Schema.NullOr(Schema.String),
+    initialMessage: MessageInput,
   },
   success: Schema.Struct({ threadId: Schema.String }),
   error: CommandError,
@@ -239,7 +253,7 @@ export class StartThread extends Command.Service<StartThread>()("ade/desktop/Sta
             ...(model !== null && model !== "" ? { model } : {}),
             ...(effort !== undefined && effort !== null ? { effort } : {}),
             ...(permissionMode !== undefined ? { permissionMode } : {}),
-            ...(initialMessage !== null && initialMessage !== "" ? { initialMessage } : {}),
+            initialMessage,
           },
         }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
@@ -251,7 +265,7 @@ export class StartThread extends Command.Service<StartThread>()("ade/desktop/Sta
 export class SendTurn extends Command.Service<SendTurn>()("ade/desktop/SendTurn", {
   args: {
     threadId: Schema.String,
-    text: Schema.String,
+    message: MessageInput,
   },
   success: Schema.Struct({ turnId: Schema.String }),
   error: CommandError,
@@ -259,10 +273,10 @@ export class SendTurn extends Command.Service<SendTurn>()("ade/desktop/SendTurn"
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
       const client = yield* AdeClient
-      return ({ threadId, text }) =>
+      return ({ threadId, message }) =>
         client.sendTurn({
           params: { threadId },
-          payload: { text },
+          payload: message,
         }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
         )
