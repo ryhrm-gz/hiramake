@@ -1,0 +1,89 @@
+import { expect, test } from "bun:test"
+import { Database } from "bun:sqlite"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { Effect, Fiber, Stream } from "effect"
+import type { AppEvent, StoredEvent } from "@ade/protocol"
+import { EventStore } from "../src/EventStore"
+
+const run = <A>(body: Effect.Effect<A, never, EventStore>, filename = ":memory:") =>
+  body.pipe(Effect.provide(EventStore.layer(filename)), Effect.runPromise)
+
+const turn = { threadId: "t1", turnId: "turn-1" }
+
+test("a completed message or thought replaces its own deltas in the log, and no others", async () => {
+  await run(Effect.gen(function*() {
+    const store = yield* EventStore
+    const events: ReadonlyArray<AppEvent> = [
+      { _tag: "MessageDelta", ...turn, text: "Hel" },
+      { _tag: "MessageDelta", ...turn, text: "lo" },
+      { _tag: "ThinkingDelta", ...turn, text: "hm" },
+      { _tag: "MessageDelta", ...turn, text: "from a subagent", parentToolUseId: "tool-1" },
+      { _tag: "MessageDelta", threadId: "t2", turnId: "turn-1", text: "elsewhere" },
+      { _tag: "MessageDelta", threadId: "t1", turnId: "turn-0", text: "cut off" },
+      { _tag: "MessageCompleted", ...turn, text: "Hello" },
+    ]
+    yield* Effect.forEach(events, store.append)
+    expect((yield* store.since(0)).map(({ seq }) => seq)).toEqual([3, 4, 5, 6, 7])
+    yield* store.append({ _tag: "ThinkingCompleted", ...turn, text: "hmm" })
+    yield* store.append({ _tag: "MessageCompleted", ...turn, text: "done", parentToolUseId: "tool-1" })
+    expect((yield* store.since(0)).map(({ seq }) => seq)).toEqual([5, 6, 7, 8, 9])
+  }))
+})
+
+test("a stream sends the outline it missed, the mark that it has caught up, and then every event", async () => {
+  await run(Effect.gen(function*() {
+    const store = yield* EventStore
+    const approval = (requestId: string): AppEvent => ({
+      _tag: "ApprovalRequested",
+      threadId: "t1",
+      requestId,
+      toolName: "Bash",
+      input: {},
+    })
+    const events: ReadonlyArray<AppEvent> = [
+      { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp" },
+      { _tag: "TurnStarted", ...turn, text: "hi" },
+      { _tag: "MessageCompleted", ...turn, text: "Hello" },
+      approval("settled"),
+      { _tag: "TurnCompleted", ...turn, status: "completed" },
+      { _tag: "TurnStarted", threadId: "t1", turnId: "turn-2", text: "more" },
+      approval("waiting"),
+      { _tag: "ToolStarted", threadId: "t1", turnId: "turn-2", toolUseId: "tool", name: "Bash", input: {} },
+    ]
+    yield* Effect.forEach(events, store.append)
+    const collect = (take: number, after: number, threadId?: string) =>
+      store.stream(after, threadId).pipe(
+        Stream.map((message) => "seq" in message ? message.seq : message._tag),
+        Stream.take(take),
+        Stream.runCollect,
+        Effect.forkChild({ startImmediately: true }),
+      )
+
+    const outline = yield* collect(7, 0)
+    const thread = yield* collect(6, 5, "t1")
+    const upToDate = yield* collect(2, 8)
+    yield* Effect.yieldNow
+    yield* store.append({ _tag: "MessageDelta", threadId: "t1", turnId: "turn-2", text: "now" })
+    yield* store.append({ _tag: "ThreadStopped", threadId: "t1" })
+
+    expect(yield* Fiber.join(outline)).toEqual([1, 2, 5, 6, 7, "CaughtUp", 9])
+    expect(yield* Fiber.join(thread)).toEqual([6, 7, 8, "CaughtUp", 9, 10])
+    expect(yield* Fiber.join(upToDate)).toEqual(["CaughtUp", 9])
+  }).pipe(Effect.scoped))
+})
+
+test("events of one type are found by an index", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ade-event-store-"))
+  const filename = join(dir, "state.sqlite")
+  try {
+    await run(Effect.asVoid(EventStore), filename)
+    const db = new Database(filename, { readonly: true })
+    const plan = db.query("EXPLAIN QUERY PLAN SELECT payload FROM events WHERE type = 'SettingsUpdated' ORDER BY seq").all()
+    db.close()
+    expect(plan).toMatchObject([{ detail: "SEARCH events USING INDEX events_type (type=?)" }])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

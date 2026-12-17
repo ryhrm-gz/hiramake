@@ -11,6 +11,7 @@ import { HttpApiClient } from "effect/http-api"
 import {
   Api,
   type AppEvent,
+  type EventMessage,
   defaultSettings,
   type EffortLevel,
   MAX_ATTACHMENT_BYTES,
@@ -194,10 +195,11 @@ const openEvents = (url: string, headers: Record<string, string> = {}) =>
       const events: StoredEvent[] = []
       let wake = () => {}
       const parser = Sse.makeParser((e) => {
-        if (e._tag === "Event") {
-          events.push(JSON.parse(e.data))
-          wake()
-        }
+        if (e._tag !== "Event") return
+        const message: EventMessage = JSON.parse(e.data)
+        if ("_tag" in message) return
+        events.push(message)
+        wake()
       })
       const res = await fetch(url, { headers, signal: controller.signal })
       ;(async () => {
@@ -305,6 +307,12 @@ test("thread round trip over HTTP + SSE", async () => {
     const resumed = yield* openEvents(`${base}/events?threadId=${threadId}`, { "last-event-id": "9" })
     yield* Effect.promise(() => resumed.waitFor((e) => e._tag === "TurnCompleted"))
     expect(resumed.events.map((s) => s.seq)).toEqual([10, 11])
+
+    // What was said is read apart from the stream, without the deltas of finished messages
+    const said = yield* client.getThreadEvents({ params: { threadId }, query: { after: 0 } })
+    expect(said.events.map((s) => s.seq)).toEqual([1, 2, 3, 6, 7, 8, 9, 10, 11])
+    const rest = yield* client.getThreadEvents({ params: { threadId }, query: { after: 10 } })
+    expect(rest.events).toEqual(resumed.events.slice(1))
 
     yield* client.stopThread({ params: { threadId } })
     yield* Effect.promise(() => resumed.waitFor((e) => e._tag === "ThreadStopped"))

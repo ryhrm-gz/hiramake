@@ -2,7 +2,7 @@ import { Context, Effect, Layer, Schedule, Schema, Stream } from "effect"
 import { Sse } from "effect/encoding"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
-import { Api, isImageAttachment, StoredEvent } from "@ade/protocol"
+import { Api, EventMessage, isImageAttachment } from "@ade/protocol"
 import { AttachmentStore } from "./AttachmentStore"
 import { EventStore } from "./EventStore"
 import { GitService } from "./GitService"
@@ -17,13 +17,16 @@ export const AllowedWsOrigins = Context.Reference<ReadonlyArray<string> | undefi
   { defaultValue: () => undefined },
 )
 
-/** Commands: every endpoint of the shared HttpApi, mapped onto ProviderService. */
+/** Every endpoint of the shared HttpApi's threads, mapped onto ProviderService and the log. */
 const ThreadsHandlers = HttpApiBuilder.group(
   Api,
   "threads",
   Effect.fn(function*(handlers) {
     const threads = yield* ProviderService
+    const store = yield* EventStore
     return handlers.handleAll({
+      getThreadEvents: ({ params, query }) =>
+        store.since(query.after, params.threadId).pipe(Effect.map((events) => ({ events }))),
       startThread: ({ payload }) => threads.startThread(payload),
       sendTurn: ({ params, payload }) => threads.sendTurn(params.threadId, payload),
       interrupt: ({ params }) => threads.interrupt(params.threadId),
@@ -161,7 +164,7 @@ const EventsQuery = Schema.Struct({
  */
 const EventsRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
   const store = yield* EventStore
-  const encodeStored = Schema.encodeSync(StoredEvent)
+  const encode = Schema.encodeSync(EventMessage)
 
   yield* router.add(
     "GET",
@@ -176,9 +179,9 @@ const EventsRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
         Stream.map((e) =>
           Sse.encoder.write({
             _tag: "Event",
-            id: String(e.seq),
+            id: "seq" in e ? String(e.seq) : undefined,
             event: "message",
-            data: JSON.stringify(encodeStored(e)),
+            data: JSON.stringify(encode(e)),
           })
         ),
       )

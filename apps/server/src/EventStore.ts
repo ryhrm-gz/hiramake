@@ -5,6 +5,7 @@ import {
   applySettingsUpdate,
   defaultSettings,
   type EffortLevel,
+  type EventMessage,
   normalizeCwd,
   type PermissionMode,
   type ProviderKind,
@@ -40,6 +41,9 @@ export interface ProjectRecord {
 
 const lifecycleTypes =
   "('ThreadStarted', 'SessionReady', 'TurnStarted', 'TurnCompleted', 'ThreadResumed', 'ThreadStopped', 'PermissionModeChanged', 'ModelChanged', 'EffortChanged', 'ThreadDeleted')"
+/** What a client needs to list projects, worktrees and threads, without what was said and done in a thread. */
+const outlineTypes =
+  "('ProjectAdded', 'ProjectRemoved', 'WorktreeCreated', 'WorktreeBranchRenamed', 'WorktreeRemoved', 'SettingsUpdated', 'ThreadStarted', 'SessionReady', 'TurnStarted', 'TurnCompleted', 'ThreadResumed', 'ThreadStopped', 'PermissionModeChanged', 'ModelChanged', 'EffortChanged', 'ThreadDeleted', 'ApprovalRequested', 'ApprovalResolved')"
 const projectLifecycleTypes = "('ProjectAdded', 'ProjectRemoved', 'ThreadStarted', 'WorktreeCreated')"
 
 /**
@@ -47,10 +51,14 @@ const projectLifecycleTypes = "('ProjectAdded', 'ProjectRemoved', 'ThreadStarted
  * Every event reaches clients through here, in seq order.
  */
 export class EventStore extends Context.Service<EventStore, {
+  /** A completed message or thought also takes the place of the deltas it was streamed in. */
   append(event: AppEvent): Effect.Effect<StoredEvent>
   since(afterSeq: number, threadId?: string): Effect.Effect<ReadonlyArray<StoredEvent>>
-  /** Backlog after `afterSeq`, then live events, with no gap and no duplicates. */
-  stream(afterSeq: number, threadId?: string): Stream.Stream<StoredEvent>
+  /**
+   * Backlog after `afterSeq`, then `CaughtUp`, then live events, with no gap and no duplicates. The backlog is
+   * the thread's, or the outline of everything; the live events are all of the thread's, or all there are.
+   */
+  stream(afterSeq: number, threadId?: string): Stream.Stream<EventMessage>
   /** Only events appended after the stream starts; no backlog. */
   readonly live: Stream.Stream<StoredEvent>
   threadRecord(threadId: string): Effect.Effect<ThreadRecord | undefined>
@@ -90,8 +98,19 @@ export class EventStore extends Context.Service<EventStore, {
         const selectAll = db.query<Row, [number]>(
           "SELECT seq, at, payload FROM events WHERE seq > ? ORDER BY seq",
         )
+        const selectLastSeq = db.query<{ seq: number }, []>("SELECT COALESCE(MAX(seq), 0) AS seq FROM events")
         const selectThread = db.query<Row, [number, string]>(
           "SELECT seq, at, payload FROM events WHERE seq > ? AND thread_id = ? ORDER BY seq",
+        )
+        // Nobody waits for an approval any more once its turn or its session has ended.
+        const selectOutline = db.query<Row, [number]>(
+          `WITH settled AS (
+            SELECT thread_id, MAX(seq) AS seq FROM events WHERE type IN ('TurnCompleted', 'ThreadStopped') GROUP BY thread_id
+          )
+          SELECT e.seq, e.at, e.payload FROM events e LEFT JOIN settled s ON s.thread_id = e.thread_id
+          WHERE e.seq > ? AND e.type IN ${outlineTypes}
+            AND (e.type NOT IN ('ApprovalRequested', 'ApprovalResolved') OR e.seq > COALESCE(s.seq, 0))
+          ORDER BY e.seq`,
         )
         const selectThreadLifecycle = db.query<Row, [string]>(
           `SELECT seq, at, payload FROM events WHERE thread_id = ? AND type IN ${lifecycleTypes} ORDER BY seq`,
@@ -117,23 +136,35 @@ export class EventStore extends Context.Service<EventStore, {
         const deleteThreadEvents = db.query<unknown, [string]>(
           "DELETE FROM events WHERE thread_id = ? AND type != 'ThreadDeleted'",
         )
+        // Only deltas of what is still streaming are in the log, so going by type finds them at once.
+        const deleteDeltas = db.query<unknown, [string, string, string, string | null]>(
+          `DELETE FROM events INDEXED BY events_type WHERE type = ? AND thread_id = ?
+            AND payload ->> '$.turnId' = ? AND payload ->> '$.parentToolUseId' IS ?`,
+        )
         const encode = Schema.encodeSync(AppEvent)
         const decode = Schema.decodeUnknownSync(AppEvent)
 
+        const write = db.transaction((event: AppEvent, at: string): number => {
+          const threadId = "threadId" in event ? event.threadId : ""
+          if (event._tag === "MessageCompleted" || event._tag === "ThinkingCompleted") {
+            const deltas = event._tag === "MessageCompleted" ? "MessageDelta" : "ThinkingDelta"
+            deleteDeltas.run(deltas, threadId, event.turnId, event.parentToolUseId ?? null)
+          }
+          return insert.get(threadId, event._tag, at, JSON.stringify(encode(event)))!.seq
+        })
+
         const append = Effect.fn("EventStore.append")(function*(event: AppEvent) {
           const at = DateTime.formatIso(yield* DateTime.now)
-          const eventThreadId = "threadId" in event ? event.threadId : ""
-          const row = insert.get(eventThreadId, event._tag, at, JSON.stringify(encode(event)))!
-          const stored: StoredEvent = { seq: row.seq, at, event }
+          const stored: StoredEvent = { seq: write(event, at), at, event }
           yield* PubSub.publish(pubsub, stored)
           return stored
         }, Semaphore.withPermits(lock, 1))
 
+        const toStored = (row: Row): StoredEvent => ({ seq: row.seq, at: row.at, event: decode(JSON.parse(row.payload)) })
+
         const since = (afterSeq: number, threadId?: string) =>
           Effect.sync(() =>
-            (threadId === undefined ? selectAll.all(afterSeq) : selectThread.all(afterSeq, threadId)).map(
-              (r): StoredEvent => ({ seq: r.seq, at: r.at, event: decode(JSON.parse(r.payload)) }),
-            )
+            (threadId === undefined ? selectAll.all(afterSeq) : selectThread.all(afterSeq, threadId)).map(toStored)
           )
 
         const stream = (afterSeq: number, threadId?: string) =>
@@ -142,15 +173,21 @@ export class EventStore extends Context.Service<EventStore, {
               // Subscribe first, then read the backlog: anything appended in between
               // shows up in both, and the seq filter drops the duplicate.
               const subscription = yield* PubSub.subscribe(pubsub)
-              const backlog = yield* since(afterSeq, threadId)
-              const last = backlog.at(-1)?.seq ?? afterSeq
+              const { backlog, last } = yield* Effect.sync(() => ({
+                backlog: (threadId === undefined ? selectOutline.all(afterSeq) : selectThread.all(afterSeq, threadId))
+                  .map(toStored),
+                last: Math.max(afterSeq, selectLastSeq.get()!.seq),
+              }))
               const live = Stream.fromSubscription(subscription).pipe(
                 Stream.filter((e) =>
                   e.seq > last &&
                   (threadId === undefined || ("threadId" in e.event && e.event.threadId === threadId))
                 ),
               )
-              return Stream.concat(Stream.fromIterable(backlog), live)
+              return Stream.concat(
+                Stream.fromIterable<EventMessage>([...backlog, { _tag: "CaughtUp" }]),
+                live,
+              )
             }),
           )
 
@@ -388,5 +425,6 @@ function open(filename: string): Database {
     payload   TEXT NOT NULL
   )`)
   db.run("CREATE INDEX IF NOT EXISTS events_thread ON events (thread_id, seq)")
+  db.run("CREATE INDEX IF NOT EXISTS events_type ON events (type, seq)")
   return db
 }

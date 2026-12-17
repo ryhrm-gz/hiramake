@@ -9,7 +9,7 @@ import { Cause, Effect, Layer, Predicate, Queue, Stream } from "effect"
 import { Sse } from "effect/encoding"
 import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
-import { Api, type AppEvent, type StoredEvent } from "@ade/protocol"
+import { Api, type AppEvent, type EventMessage, type StoredEvent } from "@ade/protocol"
 import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
 import { GitService } from "../src/GitService"
@@ -362,10 +362,11 @@ const openEvents = (url: string) =>
       const events: StoredEvent[] = []
       let wake = () => {}
       const parser = Sse.makeParser((e) => {
-        if (e._tag === "Event") {
-          events.push(JSON.parse(e.data))
-          wake()
-        }
+        if (e._tag !== "Event") return
+        const message: EventMessage = JSON.parse(e.data)
+        if ("_tag" in message) return
+        events.push(message)
+        wake()
       })
       const res = await fetch(url, { signal: controller.signal })
       ;(async () => {

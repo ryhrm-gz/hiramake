@@ -99,7 +99,7 @@ const addWorktree = Effect.fnUntraced(function*(repo: string) {
 const branchRenamed = Effect.gen(function*() {
   const store = yield* EventStore
   return yield* store.stream(0).pipe(
-    Stream.map(({ event }) => event),
+    Stream.flatMap((message) => "event" in message ? Stream.succeed(message.event) : Stream.empty),
     Stream.filter((event) => event._tag === "WorktreeBranchRenamed"),
     Stream.runHead,
     Effect.flatMap(Effect.fromOption),
