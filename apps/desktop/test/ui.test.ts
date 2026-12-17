@@ -34,7 +34,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { AdeClient } from "../src/renderer/services/AdeClient"
 import { AppNoDeps } from "../src/renderer/components/app/App"
 import { DragPanelEdge, PanelEdgeDrag } from "../src/renderer/components/app/lib/DragPanelEdge"
-import { DEFAULT_SIDE_PANEL_WIDTH, MIN_SIDE_PANEL_WIDTH, SidePanelEvents } from "../src/renderer/components/app/lib/SidePanelModel"
+import { MIN_SIDE_PANEL_WIDTH, SidePanelEvents } from "../src/renderer/components/app/lib/SidePanelModel"
 import { SidePanelNoDeps } from "../src/renderer/components/app/SidePanel"
 import { BranchMenuEvents, BranchMenuNoDeps } from "../src/renderer/components/app/BranchMenu"
 import { buildThreadHistoryProps, ThreadHistory, ThreadHistoryEvents } from "../src/renderer/components/app/ThreadHistory"
@@ -111,9 +111,11 @@ import { ThreadComposerEvents, ThreadComposerNoDeps } from "../src/renderer/comp
 import { ThreadPanelNoDeps } from "../src/renderer/components/thread/ThreadPanel"
 import { ThreadTimeline, TimelineItemView, TimelineList } from "../src/renderer/components/thread/Timeline"
 import { WorktreeGitBadgeNoDeps } from "../src/renderer/components/git/WorktreeGitBadge"
+import { loadLayout, SaveLayout } from "../src/renderer/services/LayoutStore"
 import { loadOpenTabs, SaveOpenTabs } from "../src/renderer/services/OpenTabsStore"
 import { SavePreferences } from "../src/renderer/services/PreferencesStore"
-import { noOpenTabs } from "../src/renderer/state/OpenTabs"
+import { defaultLayout, type Layout } from "../src/renderer/state/Layout"
+import { noOpenTabs, type OpenTabs } from "../src/renderer/state/OpenTabs"
 import { defaultPreferences } from "../src/renderer/state/Preferences"
 import {
   emptyWorkspace,
@@ -312,6 +314,7 @@ const unusedGitLayers = Layer.mergeAll(
   CopyText.toLayer(({ text }) => Effect.succeed({ text })),
   SavePreferences.toLayer(() => Effect.void),
   SaveOpenTabs.toLayer(() => Effect.void),
+  SaveLayout.toLayer(() => Effect.void),
 )
 
 const unusedTerminalLayers = Layer.mergeAll(
@@ -509,6 +512,7 @@ test("App shows empty state when connected with no projects, and adds a project 
     expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/project" })
 
     s.resolve(AddProject, { cwd: "/Users/me/project", seq: 1 })
+      .resolve(SaveLayout, Component.noop)
       .expect(HtmlLocator.role("heading", { name: "読み込み中…" })).toExist()
 
     const updatedWorkspace = makeWorkspace({
@@ -595,8 +599,12 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
     })
 
     s.childEmit(SidebarNoDeps, SidebarEvents.ToggledProject({ cwd: "/Users/me/ade", open: false }))
+      .expectExact(SaveLayout)
+    expect(s.pending[0]?.command.args).toEqual({ layout: { ...defaultLayout, collapsedProjects: ["/Users/me/ade"] } })
+    s.resolve(SaveLayout, Component.noop)
     expect(childProps(s, SidebarNoDeps).projects[0]?.collapsed).toBe(true)
     s.childEmit(SidebarNoDeps, SidebarEvents.ToggledProject({ cwd: "/Users/me/ade", open: true }))
+      .resolve(SaveLayout, Component.noop)
     expect(childProps(s, SidebarNoDeps).projects[0]?.collapsed).toBe(false)
 
     // '+' creates a worktree; it is selected once the event stream catches up
@@ -606,6 +614,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
     expect(childProps(s, SidebarNoDeps).projects[0]?.creating).toBe(true)
 
     s.resolve(CreateWorktree, { path: "/Users/me/ryhrm-gz-ade/ade/new1", branch: "new1", seq: 6 })
+      .resolve(SaveLayout, Component.noop)
       .expect(HtmlLocator.role("heading", { name: "読み込み中…" })).toExist()
       .loaded(
         "workspace",
@@ -635,6 +644,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
     expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/ade" })
     s.resolve(RemoveProject, { cwd: "/Users/me/ade" })
       .resolve(SaveOpenTabs, Component.noop)
+      .resolve(SaveLayout, Component.noop)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -1000,7 +1010,7 @@ test("App deletes a thread from the history once confirmed, closing its tab firs
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .click(railButton("履歴"))
+      .click(railButton("履歴")).resolve(SaveLayout, Component.noop)
       .childEmit(ThreadHistory, history, ThreadHistoryEvents.OpenedThread({ threadId: "t-other" }))
       .resolve(SaveOpenTabs, Component.noop)
       .childEmit(ThreadHistory, history, ThreadHistoryEvents.OpenedThread({ threadId: "t-run" }))
@@ -1098,7 +1108,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
       activeKey: "auto:/Users/me/wt/feat",
     })
 
-    s.click(railButton("履歴"))
+    s.click(railButton("履歴")).resolve(SaveLayout, Component.noop)
     expect(childProps(s, ThreadHistory)).toMatchObject({
       items: [{ threadId: "t-recent", title: "Latest task" }, { threadId: "t-old", title: "Earlier task" }],
       shownThreadId: null,
@@ -1225,25 +1235,59 @@ test("App opens the tabs that were open when it last ran, in their order, and sa
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("loadOpenTabs starts without tabs when none are saved or they don't parse", () => {
+/** Runs `load` with `saved` as what `localStorage` has under every key. */
+const withSaved = <A>(saved: string | null, load: () => A): A => {
   const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage")
-  const load = (saved: string | null) => {
-    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => saved } })
-    return loadOpenTabs()
-  }
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => saved } })
   try {
-    const openTabs = {
-      tabs: { "/repo": { items: [{ _tag: "Thread", threadId: "t1" }], active: "t1" } },
-      nextTabId: 2,
-    }
-    expect(load(JSON.stringify(openTabs))).toEqual(openTabs as ReturnType<typeof loadOpenTabs>)
-    expect(load(null)).toEqual(noOpenTabs)
-    expect(load("{")).toEqual(noOpenTabs)
-    expect(load(JSON.stringify({ tabs: [] }))).toEqual(noOpenTabs)
+    return load()
   } finally {
     if (original === undefined) Reflect.deleteProperty(globalThis, "localStorage")
     else Object.defineProperty(globalThis, "localStorage", original)
   }
+}
+
+test("loadOpenTabs starts without tabs when none are saved or they don't parse", () => {
+  const openTabs: OpenTabs = {
+    tabs: { "/repo": { items: [{ _tag: "Thread", threadId: "t1" }], active: "t1" } },
+    nextTabId: 2,
+  }
+  expect(withSaved(JSON.stringify(openTabs), loadOpenTabs)).toEqual(openTabs)
+  expect(withSaved(null, loadOpenTabs)).toEqual(noOpenTabs)
+  expect(withSaved("{", loadOpenTabs)).toEqual(noOpenTabs)
+  expect(withSaved(JSON.stringify({ tabs: [] }), loadOpenTabs)).toEqual(noOpenTabs)
+})
+
+test("loadLayout starts with the default layout when none is saved or it doesn't parse", () => {
+  const layout: Layout = { ...defaultLayout, sidebarOpen: false, sidePanelOpen: true, terminalDrawers: ["/repo"] }
+  expect(withSaved(JSON.stringify(layout), loadLayout)).toEqual(layout)
+  expect(withSaved(null, loadLayout)).toEqual(defaultLayout)
+  expect(withSaved("{", loadLayout)).toEqual(defaultLayout)
+  expect(withSaved(JSON.stringify({ sidebarOpen: false }), loadLayout)).toEqual(defaultLayout)
+})
+
+test("App starts in the saved layout", () => {
+  const path = "/Users/me/ade"
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {
+      layout: {
+        sidebarOpen: false,
+        collapsedProjects: [path],
+        sidePanelOpen: true,
+        sidePanelTab: "changes",
+        sidePanelWidth: 500,
+        terminalDrawers: [path],
+        terminalHeight: 360,
+      },
+    })
+    s.loaded("workspace", makeWorkspace({ lastSeq: 1, projects: new Map([[path, makeProject(path, { addedSeq: 1 })]]) }))
+      .loaded("providerModels", { providers: sampleProviderCatalog })
+      .expect(HtmlLocator.role("button", { name: "サイドバー" })).toHaveAttribute("aria-expanded", "false")
+    expect(childProps(s, SidebarNoDeps).projects[0]?.collapsed).toBe(true)
+    expect(childProps(s, SidePanelNoDeps)).toEqual({ open: true, peeking: false, tab: "changes", width: 500 })
+    expect(childProps(s, GitDiffPanelNoDeps).active).toBe(true)
+    expect(childProps(s, TerminalDrawer, `terminal-drawer:${path}`)).toEqual({ open: true, height: 360 })
+  }).pipe(Effect.scoped, Effect.runSync)
 })
 
 test("App opens settings in a dialog over the worktree and closes them", () => {
@@ -1441,6 +1485,7 @@ test("App deletes a worktree after confirmation and falls back to the project fo
 
     s.resolve(RemoveWorktree, { deletedThreadIds: ["t1"], branchDeleted: true, seq: 6 })
       .resolve(SaveOpenTabs, Component.noop)
+      .resolve(SaveLayout, Component.noop)
     expect(childProps(s, SidebarNoDeps).error).toBeNull()
     s.loaded(
       "workspace",
@@ -1508,6 +1553,7 @@ test("App reports a branch that could not be deleted after removing its worktree
         seq: 3,
       })
       .resolve(SaveOpenTabs, Component.noop)
+      .resolve(SaveLayout, Component.noop)
     expect(childProps(s, SidebarNoDeps).error).toMatch(
       /Worktree は削除されましたが、ブランチを削除できませんでした: .*cannot delete branch 'feat'/,
     )
@@ -1544,6 +1590,7 @@ test("App removes a worktree whose last tab closes before any message was sent i
 
     s.resolve(DiscardWorktree, { kept: null, branchError: null })
       .resolve(SaveOpenTabs, Component.noop)
+      .resolve(SaveLayout, Component.noop)
       .expectNone()
     expect(childProps(s, SidebarNoDeps)).toMatchObject({ activePath: "/Users/me/ade", error: null })
   }).pipe(Effect.scoped, Effect.runSync)
@@ -1923,7 +1970,7 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
       activePath: "/Users/me/ade",
       projects: [{ worktrees: [{ path: "/Users/me/ade", label: "main" }] }],
     })
-    s.click(railButton("履歴"))
+    s.click(railButton("履歴")).resolve(SaveLayout, Component.noop)
     expect(childProps(s, ThreadHistory).items).toMatchObject([
       { threadId: "t-kept", title: "Kept task", removedBranch: "old" },
     ])
@@ -3237,7 +3284,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     // The button at the top right opens it on the files
     const toggle = HtmlLocator.role("button", { name: "サイドパネル" })
     s.expect(toggle).toHaveAttribute("aria-expanded", "false")
-      .click(toggle)
+      .click(toggle).resolve(SaveLayout, Component.noop)
       .expect(toggle).toHaveAttribute("aria-expanded", "true")
       .expect(railButton("ファイル")).toBeAbsent()
       .expect(railButton("ターミナル")).toExist()
@@ -3245,13 +3292,14 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
       open: true,
       peeking: false,
       tab: "files",
-      width: DEFAULT_SIDE_PANEL_WIDTH,
+      width: defaultLayout.sidePanelWidth,
     })
     expect(childProps(s, FilesPanelNoDeps, wtPath)).toEqual({ path: wtPath, connected: true, active: true })
     expect(hasChild(s, GitDiffPanelNoDeps)).toBe(false)
 
     // Its tabs switch what it shows, and leave the chat's tabs alone
     s.childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.SelectedTab({ tab: "changes" }))
+      .resolve(SaveLayout, Component.noop)
     expect(childProps(s, GitDiffPanelNoDeps, wtPath)).toEqual({ path: wtPath, connected: true, active: true })
     expect(hasChild(s, FilesPanelNoDeps)).toBe(false)
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
@@ -3265,21 +3313,31 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     s.childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.Resized({ width: 10 }))
     expect(childProps(s, SidePanelNoDeps).width).toBe(MIN_SIDE_PANEL_WIDTH)
 
+    // The width is saved once the edge is let go, not at each step
+    s.expectNone()
+      .childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.FinishedResizing())
+      .expectExact(SaveLayout)
+    expect(s.pending[0]?.command.args).toEqual({
+      layout: { ...defaultLayout, sidePanelOpen: true, sidePanelTab: "changes", sidePanelWidth: MIN_SIDE_PANEL_WIDTH },
+    })
+    s.resolve(SaveLayout, Component.noop)
+
     // It stays active while it slides out, and reads nothing once it is gone
-    s.click(toggle)
+    s.click(toggle).resolve(SaveLayout, Component.noop)
     expect(childProps(s, SidePanelNoDeps).open).toBe(false)
     expect(childProps(s, GitDiffPanelNoDeps).active).toBe(true)
     s.childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.Closed())
     expect(childProps(s, GitDiffPanelNoDeps).active).toBe(false)
 
     // It opens again on the tab it was closed on
-    s.click(toggle)
+    s.click(toggle).resolve(SaveLayout, Component.noop)
     expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tab: "changes" })
 
     // So do the rail's buttons and the branch's menu, each on its own tab
-    s.click(toggle).click(railButton("ファイル"))
+    s.click(toggle).resolve(SaveLayout, Component.noop).click(railButton("ファイル")).resolve(SaveLayout, Component.noop)
     expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tab: "files" })
-    s.click(toggle).childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedChanges())
+    s.click(toggle).resolve(SaveLayout, Component.noop).childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedChanges())
+      .resolve(SaveLayout, Component.noop)
     expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tab: "changes" })
 
     // External actions
@@ -3334,7 +3392,7 @@ test("App closes the sidebar, floats it while the pointer is at the left edge, a
       .expect(frame).toHaveAttribute("class", /(^| )translate-x-0/)
 
     // Closed, it makes room for the main pane but stays mounted
-    s.click(toggle)
+    s.click(toggle).resolve(SaveLayout, Component.noop)
       .expect(toggle).toHaveAttribute("aria-expanded", "false")
       .expect(frame).toHaveAttribute("class", /invisible/)
     expect(sidebarOpen()).toBe(false)
@@ -3364,7 +3422,7 @@ test("App closes the sidebar, floats it while the pointer is at the left edge, a
 
     // The toggle docks the floating sidebar
     s.fire(edge, "pointerenter", { pointerType: "mouse" })
-      .click(toggle)
+      .click(toggle).resolve(SaveLayout, Component.noop)
       .expect(toggle).toHaveAttribute("aria-expanded", "true")
       .expect(edge).toBeAbsent()
     expect(sidebarOpen()).toBe(true)
@@ -3388,7 +3446,7 @@ test("App floats the closed side panel while the pointer is at the right edge, a
     s.expect(railButton("ファイル")).toExist()
 
     // Its tabs switch what it shows without docking it
-    emit(SidePanelEvents.SelectedTab({ tab: "changes" }))
+    emit(SidePanelEvents.SelectedTab({ tab: "changes" })).resolve(SaveLayout, Component.noop)
     expect(panel()).toMatchObject({ open: false, peeking: true, tab: "changes" })
 
     // The end of an earlier slide does not stop what it reads, and that of its own does
@@ -3407,7 +3465,7 @@ test("App floats the closed side panel while the pointer is at the right edge, a
 
     // The toggle docks the floating panel
     emit(SidePanelEvents.EnteredEdge())
-    s.click(HtmlLocator.role("button", { name: "サイドパネル" }))
+    s.click(HtmlLocator.role("button", { name: "サイドパネル" })).resolve(SaveLayout, Component.noop)
     expect(panel()).toMatchObject({ open: true, peeking: false })
   }).pipe(Effect.scoped, Effect.runSync)
 })
@@ -3455,6 +3513,7 @@ test("SidePanel reports its tabs, the drag of its edge, and the end of its slide
       .mounted(DragPanelEdge, PanelEdgeDrag.Moved({ width: 480 }))
       .emitted(SidePanelEvents.Resized({ width: 480 }))
       .mounted(DragPanelEdge, PanelEdgeDrag.Ended())
+      .emitted(SidePanelEvents.FinishedResizing())
       .expect(edge).toHaveAttribute("class", /border-transparent/)
       .childEmit(Collapsible, CollapsibleEvents.Settled({ open: true }))
       .childEmit(Collapsible, CollapsibleEvents.Settled({ open: false }))
@@ -3599,6 +3658,7 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
         CopyText.toLayer(({ text }) => Effect.succeed({ text })),
         SavePreferences.toLayer(() => Effect.void),
         SaveOpenTabs.toLayer(() => Effect.void),
+        SaveLayout.toLayer(() => Effect.void),
         unusedTerminalLayers,
       ),
     ),
@@ -4160,7 +4220,7 @@ test("App toggles bottom terminal drawer from its rail button and shortcuts with
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false")
     expect(drawerOpen(s, wtPath)).toBe(false)
 
-    s.click(railButton("ターミナル"))
+    s.click(railButton("ターミナル")).resolve(SaveLayout, Component.noop)
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true")
     expect(childProps(s, WorktreeViewNoDeps, featView)?.tabs).toHaveLength(1)
     expect(drawerOpen(s, wtPath)).toBe(true)
@@ -4168,26 +4228,35 @@ test("App toggles bottom terminal drawer from its rail button and shortcuts with
     // The drawer is resized, and its panel picks a terminal and closes it, for the current worktree
     s.childEmit(TerminalDrawer, `terminal-drawer:${wtPath}`, TerminalDrawerEvents.Resized({ height: 360 }))
     expect(childProps(s, TerminalDrawer, `terminal-drawer:${wtPath}`).height).toBe(360)
+    s.expectNone()
+      .childEmit(TerminalDrawer, `terminal-drawer:${wtPath}`, TerminalDrawerEvents.FinishedResizing())
+      .expectExact(SaveLayout)
+    expect(s.pending[0]?.command.args).toEqual({
+      layout: { ...defaultLayout, terminalDrawers: [wtPath], terminalHeight: 360 },
+    })
+    s.resolve(SaveLayout, Component.noop)
     s.childEmit(
         TerminalPanelNoDeps,
         `terminal:${wtPath}`,
         TerminalPanelEvents.SelectedTerminal({ terminalId: "term-1" }),
       )
-      .childEmit(TerminalPanelNoDeps, `terminal:${wtPath}`, TerminalPanelEvents.Closed())
+      .childEmit(TerminalPanelNoDeps, `terminal:${wtPath}`, TerminalPanelEvents.Closed()).resolve(SaveLayout, Component.noop)
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false")
 
     // Ctrl+` and Cmd+J toggle the drawer even while typing inside an editable field
     s.fireDocument("keydown", { key: "`", ctrl: true })
       .expectDefaultPrevented()
+      .resolve(SaveLayout, Component.noop)
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true")
     s.fireDocument("keydown", { key: "j", meta: true, editable: true })
       .expectDefaultPrevented()
+      .resolve(SaveLayout, Component.noop)
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false")
 
     // Clicking the button opens and closes cleanly
-    s.click(railButton("ターミナル"))
+    s.click(railButton("ターミナル")).resolve(SaveLayout, Component.noop)
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true")
-    s.click(railButton("ターミナル"))
+    s.click(railButton("ターミナル")).resolve(SaveLayout, Component.noop)
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false")
 
     // External terminal launcher remains intact
@@ -4213,7 +4282,7 @@ test("App opens the terminal drawer in each worktree on its own and keeps it beh
 
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .click(railButton("ターミナル"))
+      .click(railButton("ターミナル")).resolve(SaveLayout, Component.noop)
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true")
     s.childEmit(
       TerminalPanelNoDeps,
@@ -4227,7 +4296,7 @@ test("App opens the terminal drawer in each worktree on its own and keeps it beh
     expect(drawerOpen(s, repoPath)).toBe(false)
 
     // Opened there, it has that worktree's terminals
-    s.click(railButton("ターミナル"))
+    s.click(railButton("ターミナル")).resolve(SaveLayout, Component.noop)
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true")
     expect(drawerOpen(s, repoPath)).toBe(true)
     s.childEmit(
@@ -4242,7 +4311,7 @@ test("App opens the terminal drawer in each worktree on its own and keeps it beh
     s.childEmit(Dialog, "settings", closeDialog)
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true")
     expect(drawerOpen(s, repoPath)).toBe(true)
-    s.childEmit(TerminalPanelNoDeps, `terminal:${repoPath}`, TerminalPanelEvents.Closed())
+    s.childEmit(TerminalPanelNoDeps, `terminal:${repoPath}`, TerminalPanelEvents.Closed()).resolve(SaveLayout, Component.noop)
     s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false")
 
     // The first worktree's is still open, on the terminal picked there
@@ -4264,6 +4333,7 @@ test("TerminalDrawer holds its content while open, and reports the drag of its e
       .mounted(DragDrawerEdge, DrawerEdgeDrag.Moved({ height: 340 }))
       .emitted(TerminalDrawerEvents.Resized({ height: 340 }))
       .mounted(DragDrawerEdge, DrawerEdgeDrag.Ended())
+      .emitted(TerminalDrawerEvents.FinishedResizing())
       .expect(edge).toHaveAttribute("class", /hover:bg-bl/)
 
     const closed = yield* HtmlScene.make(TerminalDrawer, { open: false, height: 280 }, { slots })

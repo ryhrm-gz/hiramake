@@ -1,4 +1,4 @@
-import { Layer, Schema } from "effect"
+import { Layer, Schema, Struct } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
@@ -33,13 +33,15 @@ import { LiveThread } from "../../state/LiveThread"
 import { LiveWorkspace } from "../../state/LiveWorkspace"
 import { NewThreadPanel } from "../thread/NewThreadPanel"
 import { ProviderModels } from "../../services/ProviderQueries"
+import { SaveLayout } from "../../services/LayoutStore"
 import { SaveOpenTabs } from "../../services/OpenTabsStore"
 import { SavePreferences } from "../../services/PreferencesStore"
+import { defaultLayout, Layout } from "../../state/Layout"
 import { noOpenTabs, OpenTabs, type Tab, type WorktreeTabs } from "../../state/OpenTabs"
 import { defaultPreferences, Preferences } from "../../state/Preferences"
 import { SettingsDialog } from "../settings/SettingsDialog"
 import { SettingsPanel } from "../settings/SettingsPanel"
-import { DEFAULT_TERMINAL_HEIGHT, MAX_TERMINAL_HEIGHT, MIN_TERMINAL_HEIGHT } from "../terminal/lib/TerminalDrawerModel"
+import { MAX_TERMINAL_HEIGHT, MIN_TERMINAL_HEIGHT } from "../terminal/lib/TerminalDrawerModel"
 import { CloseTerminal, CreateTerminal, WorktreeTerminals } from "../../services/TerminalQueries"
 import { TerminalDrawer } from "../terminal/TerminalDrawer"
 import { TerminalPanelNoDeps } from "../terminal/TerminalPanel"
@@ -63,7 +65,7 @@ import { EmptyState, PanelError } from "./EmptyState"
 import { worktreeTitle } from "./lib/labels"
 import { currentWorktreePath, isConnected, isUnusedWorktree, type ResolvedMain, resolveMain, resolveWorktree } from "./lib/selection"
 import { buildSidebarProps, SidebarNoDeps } from "./Sidebar"
-import { DEFAULT_SIDE_PANEL_WIDTH, MIN_SIDE_PANEL_WIDTH, sidePanelWidthCss } from "./lib/SidePanelModel"
+import { MIN_SIDE_PANEL_WIDTH, sidePanelWidthCss } from "./lib/SidePanelModel"
 import { SidePanelNoDeps, SidePanelToggle } from "./SidePanel"
 import { SidePanelRail } from "./SidePanelRail"
 import { SidebarDock } from "./SidebarDock"
@@ -87,6 +89,7 @@ const AppDef = Html.component({
     /** What was saved when the app started; from then on the Model has them. */
     preferences: Schema.optional(Preferences),
     openTabs: Schema.optional(OpenTabs),
+    layout: Schema.optional(Layout),
   }),
   model: AppModel,
   message: AppMessage,
@@ -332,7 +335,10 @@ const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceSt
       key: `terminal-drawer:${entry.path}`,
       props: { open: terminalOpen, height: model.terminalHeight },
       slots: { content: [terminalPanel(h, model, entry)] },
-      onEmit: { Resized: ({ height }) => AppMessage.ResizedTerminalDrawer({ height }) },
+      onEmit: {
+        Resized: ({ height }) => AppMessage.ResizedTerminalDrawer({ height }),
+        FinishedResizing: () => AppMessage.FinishedResizing(),
+      },
     }),
   ]
 })
@@ -393,6 +399,7 @@ const sidePanel = AppDef.fragment((h, model: AppModel) => {
       onEmit: {
         SelectedTab: ({ tab }) => AppMessage.SelectedSidePanelTab({ tab }),
         Resized: ({ width }) => AppMessage.ResizedSidePanel({ width }),
+        FinishedResizing: () => AppMessage.FinishedResizing(),
         EnteredEdge: () => AppMessage.EnteredSidePanelEdge(),
         Left: () => AppMessage.LeftSidePanel(),
         Closed: () => AppMessage.ClosedSidePanel(),
@@ -543,6 +550,9 @@ const withoutPath = <A>(map: Readonly<Record<string, A>>, path: string): Readonl
 /** Keeps the Model's tabs for the next start. Run it wherever the user opens, closes, picks or moves one. */
 const saveOpenTabs = ({ tabs, nextTabId }: AppModel) => SaveOpenTabs.make({ openTabs: { tabs, nextTabId } })
 
+/** Keeps the Model's layout for the next start. Run it wherever the user changes a field of `Layout`. */
+const saveLayout = (model: AppModel) => SaveLayout.make({ layout: Struct.pick(model, Struct.keys(Layout.fields)) })
+
 export const AppNoDeps = AppDef.make({
   init: ($) => ({
     selectedWorktree: null,
@@ -553,17 +563,11 @@ export const AppNoDeps = AppDef.make({
     creatingWorktrees: [],
     removingWorktrees: [],
     gitOperations: {},
-    collapsedProjects: [],
-    terminalDrawers: [],
-    terminalHeight: DEFAULT_TERMINAL_HEIGHT,
+    ...($.props.layout ?? defaultLayout),
     activeTerminals: {},
-    sidebarOpen: true,
     sidebarPeeking: false,
-    sidePanelOpen: false,
     sidePanelPeeking: false,
-    sidePanelShown: false,
-    sidePanelTab: "files" as const,
-    sidePanelWidth: DEFAULT_SIDE_PANEL_WIDTH,
+    sidePanelShown: ($.props.layout ?? defaultLayout).sidePanelOpen,
     error: null,
   }),
   subscriptions: ({ model, queries }) => {
@@ -607,13 +611,14 @@ export const AppNoDeps = AppDef.make({
     SucceededAddProject: ($, { cwd, seq }) => {
       const normalized = normalizeCwd(cwd) || cwd
       const current = currentWorktreePath($.model, $.queries.workspace)
-      return $.evolve({
+      const next = $.evolve({
         tabs: (tabs) => materialize(tabs, current),
         selectedWorktree: normalized,
         pendingSeq: seq,
         collapsedProjects: (list) => list.filter((item) => item !== normalized),
         error: null,
       })
+      return next.run(saveLayout(next.model))
     },
     FailedAddProject: ($, { message }) => $.evolve({ error: message }),
     ClickedRemoveProject: ($, { cwd }) => {
@@ -648,15 +653,16 @@ export const AppNoDeps = AppDef.make({
         pendingSeq: null,
         error: null,
       })
-      return next.run(saveOpenTabs(next.model))
+      return next.run(saveOpenTabs(next.model), saveLayout(next.model))
     },
     FailedRemoveProject: ($, { message }) => $.evolve({ error: message }),
     ToggledProject: ($, { cwd, open }) => {
       const normalized = normalizeCwd(cwd) || cwd
-      return $.evolve({
+      const next = $.evolve({
         collapsedProjects: (list) =>
           open ? list.filter((item) => item !== normalized) : [...list.filter((item) => item !== normalized), normalized],
       })
+      return next.run(saveLayout(next.model))
     },
     ClickedCreateWorktree: ($, { projectCwd }) => {
       const workspaceResult = $.queries.workspace
@@ -681,13 +687,14 @@ export const AppNoDeps = AppDef.make({
     SucceededCreateWorktree: ($, { projectCwd, path, seq }) => {
       const normalized = normalizeCwd(path) || path
       const current = currentWorktreePath($.model, $.queries.workspace)
-      return $.evolve({
+      const next = $.evolve({
         creatingWorktrees: (list) => list.filter((item) => item !== projectCwd),
         tabs: (tabs) => materialize(tabs, current),
         selectedWorktree: normalized,
         pendingSeq: seq,
         collapsedProjects: (list) => list.filter((item) => item !== projectCwd),
       })
+      return next.run(saveLayout(next.model))
     },
     FailedCreateWorktree: ($, { projectCwd, message }) =>
       $.evolve({
@@ -737,7 +744,7 @@ export const AppNoDeps = AppDef.make({
         pendingSeq: null,
         error: branchError === null ? null : `Worktree は削除されましたが、ブランチを削除できませんでした: ${branchError}`,
       })
-      return next.run(saveOpenTabs(next.model))
+      return next.run(saveOpenTabs(next.model), saveLayout(next.model))
     },
     KeptWorktree: ($, { path, use }) => {
       const next = $.evolve({ removingWorktrees: (list) => list.filter((item) => item !== path) })
@@ -814,21 +821,29 @@ export const AppNoDeps = AppDef.make({
       })
       return next.run(saveOpenTabs(next.model))
     },
-    ToggledSidebar: ($) => $.evolve({ sidebarOpen: (open) => !open, sidebarPeeking: false }),
+    ToggledSidebar: ($) => {
+      const next = $.evolve({ sidebarOpen: (open) => !open, sidebarPeeking: false })
+      return next.run(saveLayout(next.model))
+    },
     EnteredSidebarEdge: ($) => $.model.sidebarOpen ? $.model : $.evolve({ sidebarPeeking: true }),
     LeftSidebar: ($) => $.evolve({ sidebarPeeking: false }),
-    ToggledSidePanel: ($) =>
-      $.model.sidePanelOpen
+    ToggledSidePanel: ($) => {
+      const next = $.model.sidePanelOpen
         ? $.evolve({ sidePanelOpen: false })
-        : $.evolve({ sidePanelOpen: true, sidePanelPeeking: false, sidePanelShown: true }),
+        : $.evolve({ sidePanelOpen: true, sidePanelPeeking: false, sidePanelShown: true })
+      return next.run(saveLayout(next.model))
+    },
     EnteredSidePanelEdge: ($) =>
       $.model.sidePanelOpen ? $.model : $.evolve({ sidePanelPeeking: true, sidePanelShown: true }),
     LeftSidePanel: ($) => $.evolve({ sidePanelPeeking: false }),
-    SelectedSidePanelTab: ($, { tab }) =>
-      $.model.sidePanelPeeking
+    SelectedSidePanelTab: ($, { tab }) => {
+      const next = $.model.sidePanelPeeking
         ? $.evolve({ sidePanelTab: tab })
-        : $.evolve({ sidePanelOpen: true, sidePanelShown: true, sidePanelTab: tab }),
+        : $.evolve({ sidePanelOpen: true, sidePanelShown: true, sidePanelTab: tab })
+      return next.run(saveLayout(next.model))
+    },
     ResizedSidePanel: ($, { width }) => $.evolve({ sidePanelWidth: Math.max(MIN_SIDE_PANEL_WIDTH, width) }),
+    FinishedResizing: ($) => $.run(saveLayout($.model)),
     ClosedSidePanel: ($) =>
       $.model.sidePanelOpen || $.model.sidePanelPeeking ? $.model : $.evolve({ sidePanelShown: false }),
     ClickedOpenInEditor: ($, { path }) =>
@@ -961,12 +976,15 @@ export const AppNoDeps = AppDef.make({
       const main = resolveMain($.model, workspaceResult.value)
       if (main._tag !== "Worktree") return $.model
       const { path } = main.entry
-      return $.evolve({
+      const next = $.evolve({
         terminalDrawers: (paths) => paths.includes(path) ? paths.filter((item) => item !== path) : [...paths, path],
       })
+      return next.run(saveLayout(next.model))
     },
-    ClosedTerminalDrawer: ($, { path }) =>
-      $.evolve({ terminalDrawers: (paths) => paths.filter((item) => item !== path) }),
+    ClosedTerminalDrawer: ($, { path }) => {
+      const next = $.evolve({ terminalDrawers: (paths) => paths.filter((item) => item !== path) })
+      return next.run(saveLayout(next.model))
+    },
     ResizedTerminalDrawer: ($, { height }) =>
       $.evolve({
         terminalHeight: Math.round(Math.min(MAX_TERMINAL_HEIGHT, Math.max(MIN_TERMINAL_HEIGHT, height))),
@@ -1044,6 +1062,7 @@ const AppDomainLive = Layer.mergeAll(
   CopyText.layer,
   SavePreferences.layer,
   SaveOpenTabs.layer,
+  SaveLayout.layer,
 )
 
 export const App = AppNoDeps.pipe(Component.provide(AppDomainLive))

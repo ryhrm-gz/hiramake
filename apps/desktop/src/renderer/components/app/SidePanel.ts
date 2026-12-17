@@ -7,7 +7,8 @@ import { RevealSelected } from "../kit/lib/RevealSelected"
 import { iconButtonClass } from "../kit/lib/styles"
 import { withTip } from "../kit/Tip"
 import { DragPanelEdge } from "./lib/DragPanelEdge"
-import { SidePanelEvents, SidePanelMessage, SidePanelTab, sidePanelTabs, sidePanelWidthCss } from "./lib/SidePanelModel"
+import { SidePanelTab } from "../../state/Layout"
+import { SidePanelEvents, SidePanelMessage, sidePanelTabs, sidePanelWidthCss } from "./lib/SidePanelModel"
 
 type H = Html.H<SidePanelMessage>
 
@@ -49,7 +50,7 @@ export const SidePanelNoDeps = SidePanelDef.make({
     SelectedTab: ($, { tab }) => $.emit(SidePanelEvents.SelectedTab({ tab })),
     StartedDrag: ($) => $.evolve({ dragging: true }),
     DraggedEdge: ($, { width }) => $.emit(SidePanelEvents.Resized({ width })),
-    EndedDrag: ($) => $.evolve({ dragging: false }),
+    EndedDrag: ($) => $.evolve({ dragging: false }).emit(SidePanelEvents.FinishedResizing()),
     EnteredEdge: ($) => $.emit(SidePanelEvents.EnteredEdge()),
     LeftPanel: ($) => $.emit(SidePanelEvents.Left()),
     FinishedClosing: ($) => $.emit(SidePanelEvents.Closed()),

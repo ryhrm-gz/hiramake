@@ -4,6 +4,7 @@ import { FetchHttpClient } from "effect/http"
 import { BrowserHost } from "effect/ui/html"
 import { App } from "./components/app/App"
 import { DesktopBridge } from "./services/DesktopBridge"
+import { loadLayout } from "./services/LayoutStore"
 import { loadOpenTabs } from "./services/OpenTabsStore"
 import { applyTheme, loadPreferences } from "./services/PreferencesStore"
 
@@ -27,7 +28,7 @@ const start = Effect.gen(function*() {
 
   yield* BrowserHost.mount(
     App,
-    { preferences, openTabs: loadOpenTabs() },
+    { preferences, openTabs: loadOpenTabs(), layout: loadLayout() },
     document.getElementById("root")!,
   ).pipe(Layer.provide(PlatformLive), Layer.launch)
 })

@@ -26,6 +26,7 @@ import {
   StartThread,
   UpdateSettings,
 } from "../services/Commands"
+import { SaveLayout } from "../services/LayoutStore"
 import { SaveOpenTabs } from "../services/OpenTabsStore"
 import { SavePreferences } from "../services/PreferencesStore"
 import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries"
@@ -117,6 +118,9 @@ export const savePreferencesLayer = SavePreferences.toLayer(() => Effect.void)
 /** Saves nothing, so every case opens on its own tabs. */
 export const saveOpenTabsLayer = SaveOpenTabs.toLayer(() => Effect.void)
 
+/** Saves nothing, so every case opens in its own layout. */
+export const saveLayoutLayer = SaveLayout.toLayer(() => Effect.void)
+
 // --- App -------------------------------------------------------------------
 
 /**
@@ -152,6 +156,7 @@ export const appCommandsLayer = (
     OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
     savePreferencesLayer,
     saveOpenTabsLayer,
+    saveLayoutLayer,
   )
 
 /** App Commands that never finish, to hold the sidebar's busy states. */

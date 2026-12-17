@@ -34,7 +34,7 @@ export const TerminalDrawer = Html.component({
   update: {
     StartedDrag: ($) => $.evolve({ dragging: true }),
     DraggedEdge: ($, { height }) => $.emit(TerminalDrawerEvents.Resized({ height })),
-    EndedDrag: ($) => $.evolve({ dragging: false }),
+    EndedDrag: ($) => $.evolve({ dragging: false }).emit(TerminalDrawerEvents.FinishedResizing()),
   },
   view: (h, { dragging }) => {
     const { open, height } = h.props

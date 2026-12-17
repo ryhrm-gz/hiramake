@@ -1,7 +1,6 @@
 import { Layer } from "effect"
 import { Case } from "effect/ui/testing"
 import { AppNoDeps } from "./App"
-import { DEFAULT_SIDE_PANEL_WIDTH } from "./lib/SidePanelModel"
 import { autoTabId } from "./lib/tabs"
 import { appCommandsLayer, appCommandsPendingLayer, providerModelsLayer } from "../../fixtures/commands"
 import { fileQueriesLayer } from "../../fixtures/files"
@@ -28,7 +27,7 @@ import {
   sampleWorkspace,
 } from "../../fixtures/workspace"
 import { defaultPreferences } from "../../state/Preferences"
-import { DEFAULT_TERMINAL_HEIGHT } from "../terminal/lib/TerminalDrawerModel"
+import { defaultLayout } from "../../state/Layout"
 
 /** Git status per folder of `sampleWorkspace`. */
 const gitByPath = (path: string) => {
@@ -93,17 +92,11 @@ const model = (overrides: Partial<Case.Case<typeof AppNoDeps>["model"] & object>
   creatingWorktrees: [],
   removingWorktrees: [],
   gitOperations: {},
-  collapsedProjects: [],
-  terminalDrawers: [],
-  terminalHeight: DEFAULT_TERMINAL_HEIGHT,
+  ...defaultLayout,
   activeTerminals: {},
-  sidebarOpen: true,
   sidebarPeeking: false,
-  sidePanelOpen: false,
   sidePanelPeeking: false,
   sidePanelShown: false,
-  sidePanelTab: "files" as const,
-  sidePanelWidth: DEFAULT_SIDE_PANEL_WIDTH,
   error: null,
   ...overrides,
 })

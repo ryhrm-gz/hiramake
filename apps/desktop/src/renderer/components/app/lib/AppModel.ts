@@ -1,10 +1,10 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { WorktreeUse } from "@ade/protocol"
+import { Layout, SidePanelTab } from "../../../state/Layout"
 import { OpenTabs } from "../../../state/OpenTabs"
 import { Preferences } from "../../../state/Preferences"
 import { GitOperation } from "../../git/lib/gitOperations"
-import { SidePanelTab } from "./SidePanelModel"
 
 export const AppModel = Schema.Struct({
   selectedWorktree: Schema.NullOr(Schema.String),
@@ -13,6 +13,7 @@ export const AppModel = Schema.Struct({
   preferences: Preferences,
   showSettings: Schema.Boolean,
   ...OpenTabs.fields,
+  ...Layout.fields,
   creatingWorktrees: Schema.Array(Schema.String),
   removingWorktrees: Schema.Array(Schema.String),
   /**
@@ -20,21 +21,13 @@ export const AppModel = Schema.Struct({
    * thread is started. From then on the thread says it is at work.
    */
   gitOperations: Schema.Record(Schema.String, GitOperation),
-  collapsedProjects: Schema.Array(Schema.String),
-  /** The worktrees whose terminal drawer is open. */
-  terminalDrawers: Schema.Array(Schema.String),
-  terminalHeight: Schema.Int,
   activeTerminals: Schema.Record(Schema.String, Schema.String),
-  sidebarOpen: Schema.Boolean,
   /** Whether the pointer holds the closed sidebar out over the main pane. It still does outside the window. */
   sidebarPeeking: Schema.Boolean,
-  sidePanelOpen: Schema.Boolean,
   /** Whether the pointer holds the closed side panel out over the main pane, as `sidebarPeeking` does. */
   sidePanelPeeking: Schema.Boolean,
   /** Whether the side panel is on screen: it still is while it slides out. */
   sidePanelShown: Schema.Boolean,
-  sidePanelTab: SidePanelTab,
-  sidePanelWidth: Schema.Int,
   error: Schema.NullOr(Schema.String),
 })
 export type AppModel = typeof AppModel.Type
@@ -98,6 +91,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   /** Opens the panel on the tab, if it is not out. */
   SelectedSidePanelTab: { tab: SidePanelTab },
   ResizedSidePanel: { width: Schema.Int },
+  /** The edge of the side panel or the terminal drawer was let go. */
+  FinishedResizing: {},
   ClosedSidePanel: {},
   DismissedSidebarError: {},
   FocusedWindow: {},
