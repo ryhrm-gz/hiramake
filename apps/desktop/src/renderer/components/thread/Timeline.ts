@@ -56,7 +56,16 @@ const foldChevronClass =
 /** The end of the timeline, scrolled into view when an item or approval arrives. */
 export const TimelineEnd = Html.ref("TimelineEnd", "div")
 
-/** Memoized row for a single timeline item so streaming or editing other items does not re-render it. */
+export const TimelineItemMessage = UiSchema.TaggedEnum({
+  ToggledToolCall: { open: Schema.Boolean },
+})
+export type TimelineItemMessage = typeof TimelineItemMessage.Type
+
+/**
+ * Memoized row for a single timeline item so streaming or editing other items does not re-render it.
+ *
+ * A tool call's body is drawn only while it is open: a long thread has hundreds of calls, and most are never opened.
+ */
 export const TimelineItemView = Html.component({
   name: "TimelineItemView",
   props: Schema.Struct({
@@ -64,12 +73,14 @@ export const TimelineItemView = Html.component({
     provider: ProviderKind,
     cwd: Schema.String,
   }),
-  model: Schema.Null,
-  message: Schema.Never,
+  model: Schema.Struct({ toolCallOpen: Schema.Boolean }),
+  message: TimelineItemMessage,
 }).make({
-  init: () => null,
-  update: ($) => $.model,
-  view: (h) => TimelineEntry(h, h.props.item, h.props.provider, h.props.cwd),
+  init: () => ({ toolCallOpen: false }),
+  update: {
+    ToggledToolCall: ($, { open }) => $.evolve({ toolCallOpen: open }),
+  },
+  view: (h, { toolCallOpen }) => TimelineEntry(h, h.props.item, h.props.provider, h.props.cwd, toolCallOpen),
 })
 
 export const TimelineListMessage = UiSchema.TaggedEnum({
@@ -161,7 +172,13 @@ export const ThreadTimeline = Html.component({
     }),
 })
 
-const TimelineEntry = <M>(h: Html.H<M>, item: TimelineItem, provider: ProviderKind, cwd: string) => {
+const TimelineEntry = (
+  h: Html.H<TimelineItemMessage>,
+  item: TimelineItem,
+  provider: ProviderKind,
+  cwd: string,
+  toolCallOpen: boolean,
+) => {
   switch (item._tag) {
     case "UserMessage":
       return UserMessage(h, item)
@@ -170,7 +187,7 @@ const TimelineEntry = <M>(h: Html.H<M>, item: TimelineItem, provider: ProviderKi
     case "AssistantMessage":
       return SubagentIndent(h, item.parentToolUseId, AssistantMessage(h, item, provider))
     case "ToolCall":
-      return SubagentIndent(h, item.parentToolUseId, ToolCallFold(h, item, cwd))
+      return SubagentIndent(h, item.parentToolUseId, ToolCallFold(h, item, cwd, toolCallOpen))
     case "TurnSummary":
       return TurnSummary(h, item)
     case "ErrorNotice":
@@ -275,30 +292,46 @@ const isFramedTool = (tag: ParsedToolInput["_tag"]): boolean => {
  * ```
  * details tool-call
  * ├─ summary  ToolCallSummary
- * └─ div tool-body
- *    ├─ input (renderToolInput)
- *    └─ ToolCallOutput
+ * └─ ToolCallBody (while open)
  * ```
  */
-const ToolCallFold = <M>(h: Html.H<M>, item: ToolCallItem, cwd: string) => {
+const ToolCallFold = (h: Html.H<TimelineItemMessage>, item: ToolCallItem, cwd: string, open: boolean) => {
   const parsed = parseToolInput(item.name, item.inputJson)
   const framed = isFramedTool(parsed._tag)
   return h.details
+    .attr("data-testid", "tool-call")
     .class("group/fold", framed ? "rounded-xl border border-ui" : "px-2")
+    .open(open)
+    .on("toggle", ({ open }) => TimelineItemMessage.ToggledToolCall({ open }))
     .children(
       ToolCallSummary(h, item, parsed, { cwd, framed }),
-      h.div.class("flex flex-col gap-2", framed ? "px-2.5 pb-2.5" : "pt-1.5 pb-1 pl-5.5").children(
-        parsed._tag === "Raw" && h.div.class("text-2xs text-tx-2").children("入力"),
-        renderToolInput(h, {
-          toolName: item.name,
-          inputJson: item.inputJson,
-          cwd,
-          parsed,
-        }),
-        item.output !== null && ToolCallOutput(h, item.output, item),
-      ),
+      open && ToolCallBody(h, item, parsed, { cwd, framed }),
     )
 }
+
+/**
+ * ```
+ * div tool-body
+ * ├─ input (renderToolInput)
+ * └─ ToolCallOutput
+ * ```
+ */
+const ToolCallBody = <M>(
+  h: Html.H<M>,
+  item: ToolCallItem,
+  parsed: ParsedToolInput,
+  options: { readonly cwd: string; readonly framed: boolean },
+) =>
+  h.div.class("flex flex-col gap-2", options.framed ? "px-2.5 pb-2.5" : "pt-1.5 pb-1 pl-5.5").children(
+    parsed._tag === "Raw" && h.div.class("text-2xs text-tx-2").children("入力"),
+    renderToolInput(h, {
+      toolName: item.name,
+      inputJson: item.inputJson,
+      cwd: options.cwd,
+      parsed,
+    }),
+    item.output !== null && ToolCallOutput(h, item.output, item),
+  )
 
 /** Icon, tool name, preview and line counts, then the chevron; the status only while it runs or once it failed. */
 const ToolCallSummary = <M>(

@@ -9,6 +9,7 @@ import {
   type GitFileStatus,
   type GitStatus,
   type ProjectState,
+  type ProviderKind,
   type Settings,
   type TerminalInfo,
   type ThreadState,
@@ -116,6 +117,7 @@ import { PromptInputEvents } from "../src/renderer/components/thread/lib/PromptI
 import { ThreadComposerEvents, ThreadComposerNoDeps } from "../src/renderer/components/thread/Composer"
 import { ThreadPanelNoDeps } from "../src/renderer/components/thread/ThreadPanel"
 import { ThreadTimeline, TimelineItemView, TimelineList } from "../src/renderer/components/thread/Timeline"
+import type { ToolCallItem } from "../src/renderer/state/Timeline"
 import { WorktreeGitBadgeNoDeps } from "../src/renderer/components/git/WorktreeGitBadge"
 import { loadLayout, SaveLayout } from "../src/renderer/services/LayoutStore"
 import { loadOpenTabs, SaveOpenTabs } from "../src/renderer/services/OpenTabsStore"
@@ -184,6 +186,12 @@ const sidePanelChildren = (...paths: ReadonlyArray<string>) => ({ files: paths, 
 /** A button of the rail under the side panel's toggle, which is there while the panel is closed. */
 const railButton = (name: string) =>
   HtmlLocator.role("button", { name }).pipe(Locator.inside(HtmlLocator.role("toolbar", { name: "Worktree のツール" })))
+
+/** A timeline row with its tool call opened: only then is the call's body drawn. */
+const openedToolCall = (props: { readonly item: ToolCallItem; readonly provider: ProviderKind; readonly cwd: string }) =>
+  Effect.map(HtmlScene.make(TimelineItemView, props), (s) => s.fire(toolCallFold, "toggle", { open: true }))
+
+const toolCallFold = Locator.testId("tool-call")
 
 interface SceneOfSelects {
   givenChild(child: typeof SelectMenu, key: string, model: unknown): unknown
@@ -2538,6 +2546,33 @@ test("TimelineItemView renders Markdown, thinking cards, and subagent badges", (
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
+test("TimelineItemView draws a tool call's input and output only while its fold is open", () => {
+  const item = {
+    _tag: "ToolCall",
+    id: "seq-1",
+    turnId: "turn-1",
+    toolUseId: "tu-bash",
+    name: "Bash",
+    inputJson: JSON.stringify({ command: "bun test" }),
+    status: "completed",
+    output: "12 pass",
+    parentToolUseId: null,
+    at: "2026-12-13T10:00:01.000Z",
+  } as const
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(TimelineItemView, { item, provider: "claude", cwd: "/repo" })
+    s.expect(Locator.testId("tool-summary-preview")).toHaveText("$ bun test")
+      .expect(Locator.testId("tool-bash-command")).toBeAbsent()
+      .expect(Locator.text("12 pass")).toBeAbsent()
+      .fire(toolCallFold, "toggle", { open: true })
+      .expect(Locator.testId("tool-bash-command")).toExist()
+      .expect(Locator.text("12 pass")).toExist()
+      .fire(toolCallFold, "toggle", { open: false })
+      .expect(Locator.testId("tool-bash-command")).toBeAbsent()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
 test("ThreadComposer switches model via composer select without Permission mode", () => {
   Effect.gen(function*() {
     const claudeCatalog = sampleProviderCatalog.find((p) => p.provider === "claude")!
@@ -3782,7 +3817,7 @@ test("TimelineItemView and ApprovalCard render rich Edit diffs and Bash commands
   } as const
 
   Effect.gen(function*() {
-    const editItemScene = yield* HtmlScene.make(TimelineItemView, {
+    const editItemScene = yield* openedToolCall({
       item: editItem,
       provider: "claude",
       cwd: "/Users/me/hiramake",
@@ -3795,7 +3830,7 @@ test("TimelineItemView and ApprovalCard render rich Edit diffs and Bash commands
       .expect(Locator.text("const ready = true")).toExist()
       .expect(Locator.text("Raw JSON")).toExist()
 
-    const bashItemScene = yield* HtmlScene.make(TimelineItemView, {
+    const bashItemScene = yield* openedToolCall({
       item: bashItem,
       provider: "claude",
       cwd: "/Users/me/hiramake",
@@ -3965,41 +4000,41 @@ test("TimelineItemView renders Antigravity, search, and todo tools richly and fa
   ] as const
 
   Effect.gen(function*() {
-    const runCmd = yield* HtmlScene.make(TimelineItemView, { item: items[0], provider: "claude", cwd: "/Users/me/hiramake" })
+    const runCmd = yield* openedToolCall({ item: items[0], provider: "claude", cwd: "/Users/me/hiramake" })
     runCmd.expect(Locator.testId("tool-bash-command")).toExist()
       .expect(Locator.text("Check git status")).toExist()
 
-    const editMulti = yield* HtmlScene.make(TimelineItemView, { item: items[1], provider: "claude", cwd: "/Users/me/hiramake" })
+    const editMulti = yield* openedToolCall({ item: items[1], provider: "claude", cwd: "/Users/me/hiramake" })
     editMulti.expect(Locator.testId("tool-edit-diff")).toExist()
       .expect(Locator.text("編集 1 / 2")).toExist()
       .expect(Locator.text("編集 2 / 2")).toExist()
 
-    const writePreview = yield* HtmlScene.make(TimelineItemView, { item: items[2], provider: "claude", cwd: "/Users/me/hiramake" })
+    const writePreview = yield* openedToolCall({ item: items[2], provider: "claude", cwd: "/Users/me/hiramake" })
     writePreview.expect(Locator.testId("tool-write-preview")).toExist()
       .expect(Locator.text("overwrite")).toExist()
       .expect(Locator.text("export const n = 1")).toExist()
 
-    const readRef = yield* HtmlScene.make(TimelineItemView, { item: items[3], provider: "claude", cwd: "/Users/me/hiramake" })
+    const readRef = yield* openedToolCall({ item: items[3], provider: "claude", cwd: "/Users/me/hiramake" })
     readRef.expect(Locator.testId("tool-read-ref")).toExist()
       .expect(Locator.text("L10-20")).toExist()
 
-    const grepCard = yield* HtmlScene.make(TimelineItemView, { item: items[4], provider: "claude", cwd: "/Users/me/hiramake" })
+    const grepCard = yield* openedToolCall({ item: items[4], provider: "claude", cwd: "/Users/me/hiramake" })
     grepCard.expect(Locator.testId("tool-grep")).toExist()
       .expect(Locator.text("glob: *.ts")).toExist()
 
-    const globCard = yield* HtmlScene.make(TimelineItemView, { item: items[5], provider: "claude", cwd: "/Users/me/hiramake" })
+    const globCard = yield* openedToolCall({ item: items[5], provider: "claude", cwd: "/Users/me/hiramake" })
     globCard.expect(Locator.testId("tool-glob")).toExist()
       .expect(Locator.text("**/*.test.ts")).toExist()
 
-    const todoCard = yield* HtmlScene.make(TimelineItemView, { item: items[6], provider: "claude", cwd: "/Users/me/hiramake" })
+    const todoCard = yield* openedToolCall({ item: items[6], provider: "claude", cwd: "/Users/me/hiramake" })
     todoCard.expect(Locator.testId("tool-todo-list")).toExist()
       .expect(Locator.text("Implement parser")).toExist()
       .expect(Locator.text("Run build")).toExist()
 
-    const mcpCard = yield* HtmlScene.make(TimelineItemView, { item: items[7], provider: "claude", cwd: "/Users/me/hiramake" })
+    const mcpCard = yield* openedToolCall({ item: items[7], provider: "claude", cwd: "/Users/me/hiramake" })
     mcpCard.expect(Locator.text('{"command":"not-a-bash-card"}')).toExist()
 
-    const invalidCard = yield* HtmlScene.make(TimelineItemView, { item: items[8], provider: "claude", cwd: "/Users/me/hiramake" })
+    const invalidCard = yield* openedToolCall({ item: items[8], provider: "claude", cwd: "/Users/me/hiramake" })
     invalidCard.expect(Locator.text("{broken-json")).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
@@ -4128,7 +4163,7 @@ test("TimelineItemView and ApprovalCard render AskUserQuestion read-only and int
   } as const
 
   Effect.gen(function*() {
-    const timelineItemScene = yield* HtmlScene.make(TimelineItemView, {
+    const timelineItemScene = yield* openedToolCall({
       item: timelineItem,
       provider: "claude",
       cwd: "/repo",
