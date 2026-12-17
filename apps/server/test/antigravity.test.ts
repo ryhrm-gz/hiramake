@@ -10,6 +10,7 @@ import { Sse } from "effect/encoding"
 import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { Api, type AppEvent, type EventMessage, type StoredEvent } from "@ade/protocol"
+import { CommitService } from "../src/CommitService"
 import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
 import { GitService } from "../src/GitService"
@@ -402,7 +403,7 @@ const makeTestLive = (factory: AcpTransportFactory) =>
       Layer.mergeAll(
         ProjectService.layer,
         WorktreeService.layer({ defaultRoot: join(tmpdir(), "ade-antigravity-test-worktrees") }),
-        GitService.layer,
+        CommitService.layer.pipe(Layer.provideMerge(GitService.layer)),
       ).pipe(
         Layer.provideMerge(ProviderService.layer),
         Layer.provideMerge(TerminalService.layer),

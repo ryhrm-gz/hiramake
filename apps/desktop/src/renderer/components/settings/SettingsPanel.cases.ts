@@ -17,6 +17,7 @@ const custom: Settings = {
   deleteThreadsWithWorktree: false,
   deleteBranchWithWorktree: false,
   branchNaming: { provider: "claude", model: "sonnet", effort: "low" },
+  commitMessage: { provider: "claude", model: "haiku", effort: null },
   agents: {
     claude: {
       permissionMode: "acceptEdits",

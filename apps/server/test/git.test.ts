@@ -8,6 +8,7 @@ import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { Api } from "@ade/protocol"
+import { CommitService } from "../src/CommitService"
 import { EventStore } from "../src/EventStore"
 import { Git, parseNameStatusZ, parseNumstatZ, parsePorcelainV2Status, truncatePatch } from "../src/Git"
 import { GitConcurrencyLimit, GitService, MAX_FILE_BYTES } from "../src/GitService"
@@ -41,7 +42,8 @@ const makeTestLive = (
       Layer.mergeAll(
         ProjectService.layer,
         WorktreeService.layer({ defaultRoot: worktreeRoot }),
-        GitService.layer.pipe(
+        CommitService.layer.pipe(
+          Layer.provideMerge(GitService.layer),
           Layer.provide(
             options.gitConcurrencyLimit === undefined
               ? Layer.empty

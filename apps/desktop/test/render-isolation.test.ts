@@ -35,7 +35,7 @@ import {
   userMessage,
 } from "../src/renderer/fixtures/workspace"
 import { CommandError, CopyText, ShowToast } from "../src/renderer/services/Commands"
-import { RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
+import { CommitChanges, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
 import { LiveThread } from "../src/renderer/state/LiveThread"
 import { applyToTimeline, type TimelineItem } from "../src/renderer/state/Timeline"
 import { typedPrompt } from "./prompt-editor"
@@ -223,6 +223,7 @@ test("GitDiffPanel: filter typing and CopyText failure stay isolated between Dif
         truncated: false,
       }),
     ),
+    CommitChanges.toLayer(() => Effect.die("unused")),
     RefreshWorktreeGit.toLayer(() => Effect.void),
     CopyText.toLayer(() => Effect.fail(new CommandError({ message: "Copy failed" }))),
     Layer.provideMerge(ShowToast.layer, Toaster.layer),

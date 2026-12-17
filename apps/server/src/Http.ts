@@ -4,6 +4,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { Api, EventMessage, isImageAttachment } from "@ade/protocol"
 import { AttachmentStore } from "./AttachmentStore"
+import { CommitService } from "./CommitService"
 import { EventStore } from "./EventStore"
 import { GitService } from "./GitService"
 import { ProjectService } from "./ProjectService"
@@ -101,6 +102,7 @@ const GitHandlers = HttpApiBuilder.group(
   "git",
   Effect.fn(function*(handlers) {
     const git = yield* GitService
+    const commits = yield* CommitService
     return handlers.handleAll({
       getGitStatus: ({ query }) => git.getStatus(query.path),
       getGitDiff: ({ query }) => git.getDiff(query),
@@ -109,6 +111,7 @@ const GitHandlers = HttpApiBuilder.group(
         git.searchFiles(query.path, query.query).pipe(Effect.map((entries) => ({ entries }))),
       listFiles: ({ query }) => git.listFiles(query.path).pipe(Effect.map((files) => ({ files }))),
       readFile: ({ query }) => git.readFile(query.path, query.file),
+      commitChanges: ({ payload }) => commits.commitChanges(payload.path),
     })
   }),
 )

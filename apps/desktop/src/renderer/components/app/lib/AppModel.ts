@@ -14,6 +14,7 @@ export const AppModel = Schema.Struct({
   ...OpenTabs.fields,
   creatingWorktrees: Schema.Array(Schema.String),
   removingWorktrees: Schema.Array(Schema.String),
+  committingWorktrees: Schema.Array(Schema.String),
   collapsedProjects: Schema.Array(Schema.String),
   /** The worktrees whose terminal drawer is open. */
   terminalDrawers: Schema.Array(Schema.String),
@@ -65,6 +66,9 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedCopyWorktreePath: { path: Schema.String },
   SucceededCopyWorktreePath: { path: Schema.String },
   FailedCopyWorktreePath: { message: Schema.String },
+  ClickedCommit: { path: Schema.String },
+  SucceededCommit: { path: Schema.String, message: Schema.String },
+  FailedCommit: { path: Schema.String, message: Schema.String },
   OpenedHistoryThread: { threadId: Schema.String },
   ClickedDeleteThread: { threadId: Schema.String },
   CompletedConfirmDeleteThread: { threadId: Schema.String, confirmed: Schema.Boolean },

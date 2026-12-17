@@ -1,7 +1,7 @@
 import { homedir } from "node:os"
 import { Context, Effect, FileSystem, Layer, Path, Semaphore } from "effect"
 import {
-  type BranchNamingModel,
+  type TextGenerationModel,
   type EffortLevel,
   hasInitialBranch,
   InvalidProjectPath,
@@ -47,6 +47,11 @@ const maxNameAttempts = 10
 
 const unsupportedEffort = (provider: ProviderKind, effort: EffortLevel) =>
   new InvalidSettings({ message: `Effort「${effort}」は ${provider} ではサポートされていません` })
+
+const checkTextGenerationModel = ({ provider, model, effort }: TextGenerationModel) =>
+  effort !== null && !ProviderEffortLevels[provider].includes(effort)
+    ? Effect.fail(unsupportedEffort(provider, effort))
+    : Effect.succeed({ provider, model: model?.trim() || null, effort })
 
 /**
  * Creates git worktrees for projects, laid out as `<worktreeRoot>/<project>/<worktree>`,
@@ -245,12 +250,8 @@ export class WorktreeService extends Context.Service<WorktreeService, {
             }
           }
 
-          let branchNaming: BranchNamingModel | null | undefined = input.branchNaming
-          if (branchNaming) {
-            const { provider, model, effort } = branchNaming
-            if (effort !== null && !ProviderEffortLevels[provider].includes(effort)) return yield* unsupportedEffort(provider, effort)
-            branchNaming = { provider, model: model?.trim() || null, effort }
-          }
+          const branchNaming = input.branchNaming && (yield* checkTextGenerationModel(input.branchNaming))
+          const commitMessage = input.commitMessage && (yield* checkTextGenerationModel(input.commitMessage))
 
           type ValidatedAgentPatch = {
             permissionMode?: PermissionMode
@@ -338,6 +339,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
               ? { deleteBranchWithWorktree: input.deleteBranchWithWorktree }
               : {}),
             ...(branchNaming !== undefined ? { branchNaming } : {}),
+            ...(commitMessage !== undefined ? { commitMessage } : {}),
             ...(agentsPatch !== undefined ? { agents: agentsPatch } : {}),
           })
 

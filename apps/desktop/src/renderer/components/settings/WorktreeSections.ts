@@ -1,27 +1,11 @@
 import type { Html } from "effect/ui/html"
 import { Button, Input } from "effect/ui/kit"
-import {
-  type BranchNamingModel,
-  type EffortLevel,
-  type ProviderCatalogEntry,
-  ProviderKinds,
-  type ProviderModel,
-  type Settings,
-} from "@ade/protocol"
-import {
-  catalogForProvider,
-  clampEffortToSupported,
-  effortLabel,
-  parseEffortLevel,
-  providerOptions,
-  supportedEffortsForModel,
-} from "../../state/WorkspaceState"
-import { ProviderLogo } from "../icon/ProviderLogo"
-import { selectMenu } from "../kit/SelectMenu"
+import type { Settings } from "@ade/protocol"
 import { toggleSwitch } from "../kit/Toggle"
 import { buttonClass, inputClass } from "../kit/lib/styles"
 import { SettingsPanelMessage } from "./lib/SettingsPanelModel"
 import { SettingsGroup, SettingsRow } from "./SettingsRow"
+import { type TextModels, TextModelSelects } from "./TextModelSelects"
 
 type H = Html.H<SettingsPanelMessage>
 
@@ -86,14 +70,8 @@ export const WorktreeFolderSection = (h: H, state: SettingsSectionState, draft: 
   )
 }
 
-/** What the naming selects read besides the settings. */
-interface NamingModels {
-  readonly catalog: ReadonlyArray<ProviderCatalogEntry> | undefined
-  readonly loading: boolean
-}
-
 /** `section "ブランチ名の自動生成"`: the model that names branches, as one setting. */
-export const BranchNamingSection = (h: H, state: SettingsSectionState, models: NamingModels) =>
+export const BranchNamingSection = (h: H, state: SettingsSectionState, models: TextModels) =>
   SettingsGroup(
     h,
     { heading: "ブランチ名の自動生成" },
@@ -104,100 +82,37 @@ export const BranchNamingSection = (h: H, state: SettingsSectionState, models: N
         description: "最初に送ったプロンプトからブランチ名を付けます。",
         tallControl: true,
       },
-      BranchNamingSelects(h, state, models),
+      TextModelSelects(h, state, models, {
+        key: "branch-naming",
+        purpose: "命名に使う",
+        value: state.settings.branchNaming,
+        noneLabel: "スレッドと同じ",
+        onPick: (branchNaming) => SettingsPanelMessage.ChangedBranchNaming({ branchNaming }),
+      }),
     ),
   )
 
-/** The provider an option of the naming select stands for; undefined for the thread's own. */
-const namingProvider = (value: string) => ProviderKinds.find((kind) => kind === value)
-
-/**
- * `div`: the provider, then its model and (when the model has levels) the effort, unless the thread's
- * own are used. One under the other and equally wide, so none moves with what the others show.
- */
-const BranchNamingSelects = (h: H, state: SettingsSectionState, models: NamingModels) => {
-  const { branchNaming, agents } = state.settings
-  const disabled = !state.connected || state.saving
-  const catalog = branchNaming === null ? undefined : catalogForProvider(models.catalog, branchNaming.provider)
-  const effortsOf = (model: string | null) =>
-    branchNaming === null ? [] : supportedEffortsForModel(model ?? agents[branchNaming.provider].defaultModel, catalog)
-  return h.div.class("shrink-0 w-60 flex flex-col gap-1.5").children(
-    selectMenu(h, {
-      key: "branch-naming:provider",
-      label: "命名に使う Provider",
-      value: branchNaming?.provider ?? "",
-      options: [{ value: "", label: "スレッドと同じ" }, ...providerOptions],
-      disabled,
-      labelClass: "sr-only",
-      optionIcon: (value) => {
-        const provider = namingProvider(value)
-        return provider !== undefined && ProviderLogo(h, provider, { size: "14px" })
+/** `section "コミットメッセージの自動生成"`: the model that writes commit messages, as one setting. */
+export const CommitMessageSection = (h: H, state: SettingsSectionState, models: TextModels) =>
+  SettingsGroup(
+    h,
+    { heading: "コミットメッセージの自動生成" },
+    SettingsRow(
+      h,
+      {
+        title: "メッセージを書くモデル",
+        description: "ブランチのメニューからコミットするとき、変更内容からメッセージを書きます。",
+        tallControl: true,
       },
-      onPick: (value) => {
-        const provider = namingProvider(value)
-        return SettingsPanelMessage.ChangedBranchNaming({
-          branchNaming: provider === undefined ? null : { provider, model: null, effort: null },
-        })
-      },
-    }),
-    branchNaming !== null && NamingModelSelect(h, {
-      branchNaming,
-      available: catalog?.models ?? [],
-      disabled,
-      loading: models.loading,
-      effortsOf,
-    }),
-    branchNaming !== null && NamingEffortSelect(h, { branchNaming, supported: effortsOf(branchNaming.model), disabled }),
+      TextModelSelects(h, state, models, {
+        key: "commit-message",
+        purpose: "コミットメッセージに使う",
+        value: state.settings.commitMessage,
+        noneLabel: null,
+        onPick: (commitMessage) => SettingsPanelMessage.ChangedCommitMessage({ commitMessage }),
+      }),
+    ),
   )
-}
-
-/** The provider's models. A picked model keeps the effort as far as it has that level. */
-const NamingModelSelect = (h: H, { branchNaming, available, disabled, loading, effortsOf }: {
-  readonly branchNaming: BranchNamingModel
-  readonly available: ReadonlyArray<ProviderModel>
-  readonly disabled: boolean
-  readonly loading: boolean
-  readonly effortsOf: (model: string | null) => ReadonlyArray<EffortLevel>
-}) => {
-  const chosen = branchNaming.model
-  const options = chosen === null || available.some((model) => model.id === chosen)
-    ? available
-    : [{ id: chosen, name: chosen }, ...available]
-  return selectMenu(h, {
-    key: "branch-naming:model",
-    label: "命名に使う Model",
-    value: chosen ?? "",
-    options: [{ value: "", label: "デフォルト" }, ...options.map(({ id, name }) => ({ value: id, label: name }))],
-    disabled: disabled || (loading && options.length === 0),
-    labelClass: "sr-only",
-    onPick: (value) => {
-      const model = value === "" ? null : value
-      const effort = branchNaming.effort === null ? null : clampEffortToSupported(branchNaming.effort, effortsOf(model))
-      return SettingsPanelMessage.ChangedBranchNaming({ branchNaming: { ...branchNaming, model, effort } })
-    },
-  })
-}
-
-/** The model's effort levels, or nothing when it has none. */
-const NamingEffortSelect = (h: H, { branchNaming, supported, disabled }: {
-  readonly branchNaming: BranchNamingModel
-  readonly supported: ReadonlyArray<EffortLevel>
-  readonly disabled: boolean
-}) => {
-  const chosen = branchNaming.effort
-  const levels = chosen === null || supported.includes(chosen) ? supported : [chosen, ...supported]
-  return levels.length > 0 &&
-    selectMenu(h, {
-      key: "branch-naming:effort",
-      label: "命名に使う Effort",
-      value: chosen ?? "",
-      options: [{ value: "", label: "デフォルト" }, ...levels.map((level) => ({ value: level, label: effortLabel(level) }))],
-      disabled,
-      labelClass: "sr-only",
-      onPick: (value) =>
-        SettingsPanelMessage.ChangedBranchNaming({ branchNaming: { ...branchNaming, effort: parseEffortLevel(value) } }),
-    })
-}
 
 /** `section "Worktree の削除"`: whether it deletes the threads, and the branch. */
 export const DeletingWorktreesSection = (h: H, state: SettingsSectionState) => {

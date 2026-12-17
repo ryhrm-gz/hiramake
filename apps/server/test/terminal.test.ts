@@ -8,6 +8,7 @@ import { Context, Effect, Layer, Option, Schema } from "effect"
 import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { Api, TerminalClientMessage, TerminalServerMessage } from "@ade/protocol"
+import { CommitService } from "../src/CommitService"
 import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
 import { GitService } from "../src/GitService"
@@ -62,7 +63,7 @@ const makeTestLive = (
   const services = Layer.mergeAll(
     ProjectService.layer,
     WorktreeService.layer({ defaultRoot: worktreeRoot }),
-    GitService.layer,
+    CommitService.layer.pipe(Layer.provideMerge(GitService.layer)),
   ).pipe(
     Layer.provideMerge(ProviderService.layer),
     Layer.provideMerge(

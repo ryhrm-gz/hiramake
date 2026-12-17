@@ -46,6 +46,8 @@ export type ReadFileError = WorktreeNotFound | NotAGitRepository | InvalidGitFil
 
 /** Provides git status, unified diffs, and the files of registered projects and active worktrees. */
 export class GitService extends Context.Service<GitService, {
+  /** The folder to run git in for `path`, a registered project or an active worktree. */
+  resolveRepository(path: string): Effect.Effect<string, WorktreeNotFound | NotAGitRepository>
   getStatus(path: string): Effect.Effect<GitStatus, GitStatusError>
   /** What differs in a worktree, uncommitted changes included, from where its branch left its base branch. */
   getBranchChanges(path: string): Effect.Effect<GitBranchChanges, GitBranchChangesError>
@@ -95,6 +97,8 @@ export class GitService extends Context.Service<GitService, {
         }
         return { cwd, worktreeBranch } as const
       })
+
+      const resolveRepository = (rawPath: string) => Effect.map(resolveTarget(rawPath), ({ cwd }) => cwd)
 
       const commandFailed = (cwd: string) => (err: { readonly message: string }) =>
         new GitCommandFailed({ path: cwd, message: err.message })
@@ -312,7 +316,15 @@ export class GitService extends Context.Service<GitService, {
         return { path: cwd, file, content: text, binary, truncated } satisfies FileContent
       })
 
-      return GitService.of({ getStatus, getBranchChanges, getDiff, searchFiles, listFiles, readFile })
+      return GitService.of({
+        resolveRepository,
+        getStatus,
+        getBranchChanges,
+        getDiff,
+        searchFiles,
+        listFiles,
+        readFile,
+      })
     }),
   )
 }

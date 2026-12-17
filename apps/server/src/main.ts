@@ -6,6 +6,7 @@ import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { AttachmentStore } from "./AttachmentStore"
 import { BranchNamingLive } from "./BranchNaming"
+import { CommitService } from "./CommitService"
 import { EventStore } from "./EventStore"
 import { Git } from "./Git"
 import { GitService } from "./GitService"
@@ -28,7 +29,7 @@ const agyBin = process.env.ADE_AGY_BIN ?? "agy"
 const allowedOrigins = (process.env.ADE_ALLOWED_ORIGINS ?? "http://localhost:3000,ryhrm-gz-ade://app").split(",")
 mkdirSync(stateDir, { recursive: true })
 
-const ServicesLive = BranchNamingLive.pipe(
+const ServicesLive = Layer.mergeAll(BranchNamingLive, CommitService.layer).pipe(
   Layer.provideMerge(Layer.mergeAll(
     ProjectService.layer,
     WorktreeService.layer({ defaultRoot: worktreeRoot }),

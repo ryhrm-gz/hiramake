@@ -19,6 +19,7 @@ import {
   type StoredEvent,
 } from "@ade/protocol"
 import { AttachmentStore } from "../src/AttachmentStore"
+import { CommitService } from "../src/CommitService"
 import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
 import { GitService } from "../src/GitService"
@@ -238,7 +239,7 @@ const makeTestLive = (
       Layer.mergeAll(
         ProjectService.layer,
         WorktreeService.layer({ defaultRoot: options.worktreeRoot ?? join(tmpdir(), "ade-test-worktrees") }),
-        GitService.layer,
+        CommitService.layer.pipe(Layer.provideMerge(GitService.layer)),
       ).pipe(
         Layer.provide(
           options.worktreeNames === undefined ? Layer.empty : Layer.succeed(WorktreeNameGenerator, options.worktreeNames),

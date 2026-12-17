@@ -2,7 +2,7 @@ import { Layer, Schema } from "effect"
 import { Command, Component } from "effect/ui"
 import type { Html as HtmlNS } from "effect/ui/html"
 import { Html } from "effect/ui/html"
-import { type AgentsSettingsPatch, type BranchNamingModel, ProviderCatalogEntry, Settings } from "@ade/protocol"
+import { type AgentsSettingsPatch, ProviderCatalogEntry, Settings, type TextGenerationModel } from "@ade/protocol"
 import { AdeClient } from "../../services/AdeClient"
 import { UpdateSettings } from "../../services/Commands"
 import { RefreshProviderModels } from "../../services/ProviderQueries"
@@ -14,6 +14,7 @@ import { AppearanceSection, GeneralSection } from "./PreferenceSections"
 import { categoryLabel, SettingsNav } from "./SettingsNav"
 import {
   BranchNamingSection,
+  CommitMessageSection,
   DeletingWorktreesSection,
   type SettingsSectionState,
   WorktreeFolderSection,
@@ -25,7 +26,8 @@ const updateSettings = (patch: {
   readonly worktreeRoot?: string | null
   readonly deleteThreadsWithWorktree?: boolean
   readonly deleteBranchWithWorktree?: boolean
-  readonly branchNaming?: BranchNamingModel | null
+  readonly branchNaming?: TextGenerationModel | null
+  readonly commitMessage?: TextGenerationModel
   readonly agents?: AgentsSettingsPatch
 }) =>
   UpdateSettings.make(patch).pipe(
@@ -89,15 +91,15 @@ const categorySections = SettingsPanelDef.fragment((h, model: SettingsPanelModel
       return AppearanceSection(h, h.props.preferences)
     case "agents":
       return agentsSection(h, state.saving)
-    case "worktree":
+    case "worktree": {
+      const models = { catalog: h.props.providerCatalog, loading: h.props.modelsLoading === true }
       return [
         WorktreeFolderSection(h, state, model.draft),
-        BranchNamingSection(h, state, {
-          catalog: h.props.providerCatalog,
-          loading: h.props.modelsLoading === true,
-        }),
+        BranchNamingSection(h, state, models),
+        CommitMessageSection(h, state, models),
         DeletingWorktreesSection(h, state),
       ]
+    }
   }
 })
 
@@ -149,6 +151,10 @@ export const SettingsPanelNoDeps = SettingsPanelDef.make({
     ChangedBranchNaming: ($, { branchNaming }) => {
       if (!$.props.connected) return $.model
       return $.evolve({ error: null, saved: false }).run(updateSettings({ branchNaming }))
+    },
+    ChangedCommitMessage: ($, { commitMessage }) => {
+      if (!$.props.connected) return $.model
+      return $.evolve({ error: null, saved: false }).run(updateSettings({ commitMessage }))
     },
     ChangedAgentPermissionMode: ($, { provider, permissionMode }) => {
       if (!$.props.connected) return $.model

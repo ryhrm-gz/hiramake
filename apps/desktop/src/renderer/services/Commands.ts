@@ -3,13 +3,13 @@ import { Command } from "effect/ui"
 import { Toaster } from "effect/ui/kit"
 import {
   AgentsSettingsPatch,
-  BranchNamingModel,
   Decision,
   EffortLevel,
   MessageInput,
   PermissionMode,
   ProviderKind,
   Settings,
+  TextGenerationModel,
   WorktreeUse,
 } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
@@ -74,6 +74,12 @@ export const formatApiError = (err: unknown): string => {
         return `ファイルを読み込めませんでした: ${"message" in err ? String(err.message) : ""}`
       case "GitCommandFailed":
         return "message" in err ? String(err.message) : "Git コマンドの実行に失敗しました"
+      case "NothingToCommit":
+        return "コミットする変更がありません"
+      case "UnresolvedConflicts":
+        return "競合が残っているためコミットできません。解決してからコミットしてください"
+      case "CommitMessageFailed":
+        return `コミットメッセージを生成できませんでした: ${"message" in err ? String(err.message) : ""}`
       case "TerminalNotFound":
         return `ターミナルが見つかりません (${"terminalId" in err ? String(err.terminalId) : ""})`
       case "TerminalCreationFailed":
@@ -243,7 +249,8 @@ export class UpdateSettings extends Command.Service<UpdateSettings>()("ade/deskt
     worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
     deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
     deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
-    branchNaming: Schema.optional(Schema.NullOr(BranchNamingModel)),
+    branchNaming: Schema.optional(Schema.NullOr(TextGenerationModel)),
+    commitMessage: Schema.optional(TextGenerationModel),
     agents: Schema.optional(AgentsSettingsPatch),
   },
   success: Schema.Struct({ settings: Settings, seq: Schema.Int }),

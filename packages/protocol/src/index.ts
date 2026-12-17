@@ -344,13 +344,16 @@ export const AgentsSettingsPatch = Schema.Struct({
 })
 export type AgentsSettingsPatch = typeof AgentsSettingsPatch.Type
 
-/** The model that names branches. `model` and `effort` are null for the provider's defaults, as for a new thread. */
-export const BranchNamingModel = Schema.Struct({
+/**
+ * The model that writes a short text outside any thread, such as a branch's name. `model` and `effort` are null for
+ * the provider's defaults, as for a new thread.
+ */
+export const TextGenerationModel = Schema.Struct({
   provider: ProviderKind,
   model: Schema.NullOr(Schema.String),
   effort: Schema.NullOr(EffortLevel),
 })
-export type BranchNamingModel = typeof BranchNamingModel.Type
+export type TextGenerationModel = typeof TextGenerationModel.Type
 
 /**
  * A change to app settings: only the fields present change.
@@ -360,7 +363,8 @@ export const SettingsUpdated = Schema.TaggedStruct("SettingsUpdated", {
   worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
   deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
   deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
-  branchNaming: Schema.optional(Schema.NullOr(BranchNamingModel)),
+  branchNaming: Schema.optional(Schema.NullOr(TextGenerationModel)),
+  commitMessage: Schema.optional(TextGenerationModel),
   agents: Schema.optional(AgentsSettingsPatch),
 })
 
@@ -370,7 +374,9 @@ export const Settings = Schema.Struct({
   /** Force-deletes the worktree's local branch, unmerged commits included. */
   deleteBranchWithWorktree: Schema.Boolean,
   /** Names a worktree's branch after the first prompt sent in it; null leaves it to that prompt's own model. */
-  branchNaming: Schema.NullOr(BranchNamingModel),
+  branchNaming: Schema.NullOr(TextGenerationModel),
+  /** Writes the messages of the commits made from the app. */
+  commitMessage: TextGenerationModel,
   agents: AgentSettingsMap,
 })
 export type Settings = typeof Settings.Type
@@ -380,6 +386,7 @@ export const defaultSettings: Settings = {
   deleteThreadsWithWorktree: true,
   deleteBranchWithWorktree: true,
   branchNaming: null,
+  commitMessage: { provider: "claude", model: null, effort: null },
   agents: {
     claude: defaultAgentSettings,
     antigravity: defaultAgentSettings,
@@ -397,7 +404,8 @@ export interface SettingsPatch {
   readonly worktreeRoot?: string | null | undefined
   readonly deleteThreadsWithWorktree?: boolean | undefined
   readonly deleteBranchWithWorktree?: boolean | undefined
-  readonly branchNaming?: BranchNamingModel | null | undefined
+  readonly branchNaming?: TextGenerationModel | null | undefined
+  readonly commitMessage?: TextGenerationModel | undefined
   readonly agents?: {
     readonly claude?: AgentSettingsPatchInput | undefined
     readonly antigravity?: AgentSettingsPatchInput | undefined
@@ -422,6 +430,7 @@ export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): 
   deleteThreadsWithWorktree: update.deleteThreadsWithWorktree ?? settings.deleteThreadsWithWorktree,
   deleteBranchWithWorktree: update.deleteBranchWithWorktree ?? settings.deleteBranchWithWorktree,
   branchNaming: update.branchNaming !== undefined ? update.branchNaming : settings.branchNaming,
+  commitMessage: update.commitMessage ?? settings.commitMessage,
   agents: {
     claude: applyAgentSettingsUpdate(settings.agents.claude, update.agents?.claude),
     antigravity: applyAgentSettingsUpdate(settings.agents.antigravity, update.agents?.antigravity),
@@ -508,6 +517,12 @@ export const GitFileDiff = Schema.Struct({
   truncated: Schema.Boolean,
 })
 export type GitFileDiff = typeof GitFileDiff.Type
+
+export const GitCommit = Schema.Struct({
+  oid: Schema.String,
+  message: Schema.String,
+})
+export type GitCommit = typeof GitCommit.Type
 
 // ---------------------------------------------------------------------------
 // Files
@@ -723,6 +738,26 @@ export class GitCommandFailed extends Schema.TaggedError<GitCommandFailed>()(
   { httpApiStatus: 500 },
 ) {}
 
+/** A commit would be empty. */
+export class NothingToCommit extends Schema.TaggedError<NothingToCommit>()(
+  "NothingToCommit",
+  { path: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
+export class UnresolvedConflicts extends Schema.TaggedError<UnresolvedConflicts>()(
+  "UnresolvedConflicts",
+  { path: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
+/** The model wrote no commit message, so nothing was committed. */
+export class CommitMessageFailed extends Schema.TaggedError<CommitMessageFailed>()(
+  "CommitMessageFailed",
+  { path: Schema.String, message: Schema.String },
+  { httpApiStatus: 500 },
+) {}
+
 export class TerminalNotFound extends Schema.TaggedError<TerminalNotFound>()(
   "TerminalNotFound",
   { terminalId: Schema.String },
@@ -916,7 +951,8 @@ export class SettingsApi extends HttpApiGroup.make("settings", { topLevel: true 
       worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
       deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
       deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
-      branchNaming: Schema.optional(Schema.NullOr(BranchNamingModel)),
+      branchNaming: Schema.optional(Schema.NullOr(TextGenerationModel)),
+      commitMessage: Schema.optional(TextGenerationModel),
       agents: Schema.optional(AgentsSettingsPatch),
     }),
     success: Schema.Struct({ settings: Settings, seq: Schema.Int }),
@@ -961,6 +997,22 @@ export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
     query: { path: Schema.NonEmptyString },
     success: GitBranchChanges,
     error: [WorktreeNotFound, NotAGitRepository, BaseBranchNotFound, GitCommandFailed],
+  }),
+  /**
+   * Commits the staged changes, or every change when none is staged, with a message that the model of the
+   * `commitMessage` setting writes. When it fails, what is staged is what was before.
+   */
+  HttpApiEndpoint.post("commitChanges", "/git/commit", {
+    payload: Schema.Struct({ path: Schema.NonEmptyString }),
+    success: GitCommit,
+    error: [
+      WorktreeNotFound,
+      NotAGitRepository,
+      UnresolvedConflicts,
+      NothingToCommit,
+      CommitMessageFailed,
+      GitCommandFailed,
+    ],
   }),
   HttpApiEndpoint.get("searchFiles", "/git/files", {
     query: { path: Schema.NonEmptyString, query: Schema.String },

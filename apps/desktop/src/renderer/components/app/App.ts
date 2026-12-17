@@ -26,7 +26,7 @@ import {
 import { FilesPanelNoDeps } from "../files/FilesPanel"
 import { GitDiffPanelNoDeps } from "../git/GitDiffPanel"
 import { WorktreeFileContent, WorktreeFileList } from "../../services/FileQueries"
-import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
+import { CommitChanges, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
 import { LiveThread } from "../../state/LiveThread"
 import { LiveWorkspace } from "../../state/LiveWorkspace"
 import { NewThreadPanel } from "../thread/NewThreadPanel"
@@ -307,7 +307,7 @@ const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceSt
       props: buildWorktreeViewProps({ entry, workspace, model, tabs, active }),
       slots: {
         content: [activePanel(h, workspace, active)],
-        branch: [branchMenu(h, entry)],
+        branch: [branchMenu(h, model, entry)],
         rail: [
           SidePanelRail(h, {
             open: model.sidePanelOpen,
@@ -351,11 +351,17 @@ const terminalPanel = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry)
 )
 
 /** The worktree's branch, at the end of its tab bar, and what to do with the worktree. */
-const branchMenu = AppDef.fragment((h, { path, branch }: WorktreeEntry) =>
+const branchMenu = AppDef.fragment((h, model: AppModel, { path, branch }: WorktreeEntry) =>
   BranchMenuNoDeps(h, {
     key: `branch:${path}`,
-    props: { path, branch, connected: isConnected(h.queries.workspace) },
+    props: {
+      path,
+      branch,
+      connected: isConnected(h.queries.workspace),
+      committing: model.committingWorktrees.includes(path),
+    },
     onEmit: {
+      ClickedCommit: () => AppMessage.ClickedCommit({ path }),
       ClickedChanges: () => AppMessage.SelectedSidePanelTab({ tab: "changes" }),
       ClickedOpenInEditor: () => AppMessage.ClickedOpenInEditor({ path }),
       ClickedOpenInTerminal: () => AppMessage.ClickedOpenInTerminal({ path }),
@@ -510,6 +516,7 @@ export const AppNoDeps = AppDef.make({
     ...($.props.openTabs ?? noOpenTabs),
     creatingWorktrees: [],
     removingWorktrees: [],
+    committingWorktrees: [],
     collapsedProjects: [],
     terminalDrawers: [],
     terminalHeight: DEFAULT_TERMINAL_HEIGHT,
@@ -822,6 +829,31 @@ export const AppNoDeps = AppDef.make({
     SucceededCopyWorktreePath: ($, { path }) =>
       $.evolve({ error: null }).run(ShowToast.make({ id: "copied-path", title: "パスをコピーしました", description: path })),
     FailedCopyWorktreePath: ($, { message }) => $.evolve({ error: message }),
+    ClickedCommit: ($, { path }) => {
+      const workspaceResult = $.queries.workspace
+      if (
+        !AsyncResult.isSuccess(workspaceResult) || workspaceResult.waiting ||
+        $.model.committingWorktrees.includes(path)
+      ) {
+        return $.model
+      }
+      return $.evolve({ committingWorktrees: (list) => [...list, path], error: null }).run(
+        CommitChanges.make({ path }).pipe(
+          Command.match({
+            onSuccess: ({ message }) => AppMessage.SucceededCommit({ path, message }),
+            onFailure: (err) => AppMessage.FailedCommit({ path, message: err.message }),
+          }),
+          // Until git's status is read again, the changes would look as if they could be committed once more.
+          Command.afterRefetch("5 seconds"),
+        ),
+      )
+    },
+    SucceededCommit: ($, { path, message }) =>
+      $.evolve({ committingWorktrees: (list) => list.filter((item) => item !== path) }).run(
+        ShowToast.make({ id: `committed:${path}`, title: "コミットしました", description: message.split("\n")[0]! }),
+      ),
+    FailedCommit: ($, { path, message }) =>
+      $.evolve({ committingWorktrees: (list) => list.filter((item) => item !== path), error: message }),
     OpenedHistoryThread: ($, { threadId }) => {
       const current = currentWorktreePath($.model, $.queries.workspace)
       if (current === null) return $.model
@@ -961,6 +993,7 @@ const AppDomainLive = Layer.mergeAll(
   WorktreeGitDiff.layer.pipe(Layer.provide(AdeClient.layer)),
   WorktreeFileList.layer.pipe(Layer.provide(AdeClient.layer)),
   WorktreeFileContent.layer.pipe(Layer.provide(AdeClient.layer)),
+  CommitChanges.layer.pipe(Layer.provide(AdeClient.layer)),
   RefreshWorktreeGit.layer,
   RefreshAllWorktreeGit.layer,
   WorktreeTerminals.layer.pipe(Layer.provide(AdeClient.layer)),

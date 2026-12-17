@@ -3,6 +3,7 @@ import {
   defaultSettings,
   type FileContent,
   type GitFileDiff,
+  type GitFileStatus,
   type GitStatus,
   type Settings,
   type TerminalInfo,
@@ -66,13 +67,14 @@ import { FilesPanelNoDeps } from "../src/renderer/components/files/FilesPanel"
 import { FileTree, FileTreeEvents } from "../src/renderer/components/files/FileTree"
 import { FileLines } from "../src/renderer/components/files/FileView"
 import { fileQueriesLayer } from "../src/renderer/fixtures/files"
+import { conflictedFile, modifiedFile, untrackedFile } from "../src/renderer/fixtures/git"
 import { liveThreadsLayer, liveWorkspaceLayer } from "../src/renderer/fixtures/live"
 import { sampleProviderCatalog } from "../src/renderer/fixtures/workspace"
 import { DiffFileList, DiffFileListEvents } from "../src/renderer/components/git/DiffFileList"
 import { DiffBodyView } from "../src/renderer/components/git/DiffView"
 import { GitDiffPanelNoDeps } from "../src/renderer/components/git/GitDiffPanel"
 import { branchGroups, uncommittedGroups } from "../src/renderer/components/git/lib/diffEntries"
-import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
+import { CommitChanges, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
 import {
   NewThreadConfigRow,
   NewThreadConfigRowEvents,
@@ -294,6 +296,7 @@ const unusedGitLayers = Layer.mergeAll(
   WorktreeGitDiff.toLayer(({ path, file, scope }) =>
     Effect.succeed({ path, file, scope, patch: "", binary: false, truncated: false })
   ),
+  CommitChanges.toLayer(() => Effect.die("unused")),
   RefreshWorktreeGit.toLayer(() => Effect.void),
   RefreshAllWorktreeGit.toLayer(() => Effect.void),
   OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
@@ -690,7 +693,7 @@ test("BranchMenu shows the branch with its uncommitted lines, and what can be do
   const file = { origPath: null, staged: null, unstaged: "modified", stagedAdditions: null, stagedDeletions: null, binary: false } as const
   const trigger = HtmlLocator.role("button")
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, branch: "feat/login", connected: true })
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, branch: "feat/login", connected: true, committing: false })
     // Until git's status is read, the branch the server reported, and no counts
     s.expect(trigger).toHaveText("feat/login")
       .loaded("status", makeGitStatus(path, {
@@ -700,16 +703,19 @@ test("BranchMenu shows the branch with its uncommitted lines, and what can be do
           { ...file, path: "b.ts", staged: "modified", stagedAdditions: 2, stagedDeletions: 0, unstagedAdditions: 3, unstagedDeletions: 0 },
         ],
       }))
-      .expect(trigger).toHaveText("feat/renamed+10-1")
+      .expect(trigger).toHaveText("feat/renamed+10-1コミット可能")
       .expect(HtmlLocator.role("menuitem")).toBeAbsent()
       .childEmit(Menu, "menu", openMenu)
     expect(s.all(HtmlLocator.role("menuitem")).map((item) => Locator.textOf(item))).toEqual([
+      "コミットステージ済み 1 件",
       "変更2",
       "エディターで開く",
       "ターミナルで開く",
       "パスをコピー",
     ])
-    s.childEmit(Menu, "menu", pickItem("changes"))
+    s.childEmit(Menu, "menu", pickItem("commit"))
+      .emitted(BranchMenuEvents.ClickedCommit())
+      .childEmit(Menu, "menu", pickItem("changes"))
       .emitted(BranchMenuEvents.ClickedChanges())
       .childEmit(Menu, "menu", pickItem("editor"))
       .emitted(BranchMenuEvents.ClickedOpenInEditor())
@@ -724,9 +730,67 @@ test("BranchMenu shows the branch with its uncommitted lines, and what can be do
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
+test("BranchMenu marks changes that can be committed, and offers the commit only then", () => {
+  const path = "/Users/me/ade"
+  const props = { path, branch: "main", connected: true, committing: false }
+  const trigger = HtmlLocator.role("button")
+  const commit = HtmlLocator.role("menuitem", { name: /^コミット/ })
+  const status = (...files: ReadonlyArray<GitFileStatus>) => makeGitStatus(path, { files })
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, props)
+    const expectCommit = (label: string, text: string, enabled: boolean) => {
+      s.expect(trigger).toHaveText(label).expect(commit).toHaveText(text)
+      s.expect(commit).toHaveAttribute("aria-disabled", enabled ? false : "true")
+    }
+    s.loaded("status", status()).childEmit(Menu, "menu", openMenu)
+    expectCommit("main", "コミット", false)
+
+    const changed = status(modifiedFile("a.ts", 2, 0), untrackedFile("b.ts", 3))
+    s.loaded("status", changed)
+    expectCommit("main+5コミット可能", "コミット", true)
+    s.props({ ...props, connected: false })
+    expectCommit("main", "コミット", false)
+    s.props({ ...props, committing: true }).loaded("status", changed)
+    expectCommit("main+5コミット中…", "コミットコミット中…", false)
+
+    s.props(props).loaded("status", status(modifiedFile("a.ts", 2, 0), conflictedFile("c.ts")))
+    expectCommit("main+14-4", "コミット競合を解決してください", false)
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App commits a worktree's changes once at a time, and tells how it went", () => {
+  const cwd = "/Users/me/ade"
+  const menu = `branch:${cwd}`
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    s.loaded("workspace", makeWorkspace({ lastSeq: 1, projects: new Map([[cwd, makeProject(cwd, { addedSeq: 1 })]]) }))
+      .loaded("providerModels", { providers: sampleProviderCatalog })
+    const committing = () => childProps(s, BranchMenuNoDeps, menu).committing
+    const clickCommit = () => s.childEmit(BranchMenuNoDeps, menu, BranchMenuEvents.ClickedCommit())
+
+    clickCommit().expectExact(CommitChanges)
+    expect(s.pending[0]?.command.args).toEqual({ path: cwd })
+    expect(committing()).toBe(true)
+    s.keepPending(CommitChanges)
+    clickCommit().expectExact(CommitChanges)
+    s.resolve(CommitChanges, { oid: "abc", message: "feat: add b\n\nWhy." }).expectExact(ShowToast)
+    expect(s.pending[0]?.command.args).toEqual({
+      id: `committed:${cwd}`,
+      title: "コミットしました",
+      description: "feat: add b",
+    })
+    s.resolve(ShowToast, Component.noop)
+    expect(committing()).toBe(false)
+
+    clickCommit().fail(CommitChanges, new CommandError({ message: "lint failed" })).expectNone()
+    expect(committing()).toBe(false)
+    expect(childProps(s, SidebarNoDeps).error).toBe("lint failed")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
 test("BranchMenu names a folder without a branch after the folder", () => {
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path: "/Users/me/notes", branch: null, connected: true })
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path: "/Users/me/notes", branch: null, connected: true, committing: false })
     s.loadFailed("status", new CommandError({ message: "Git リポジトリではありません" }))
       .expect(HtmlLocator.role("button")).toHaveText("notes")
   }).pipe(Effect.scoped, Effect.runSync)
@@ -1407,6 +1471,29 @@ test("SettingsPanel sets the provider, model and effort that name branches", () 
       .expect(HtmlLocator.role("combobox", { name: effort })).toHaveText(showing("Low"))
       .props(props({ provider: "antigravity", model: null, effort: null }))
     change("branch-naming:provider", "", null)
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("SettingsPanel sets the provider, model and effort that write commit messages", () => {
+  const props = (commitMessage: Settings["commitMessage"]) => ({
+    preferences: defaultPreferences,
+    settings: { ...defaultSettings, commitMessage },
+    connected: true,
+    providerCatalog: sampleProviderCatalog,
+  })
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(SettingsPanelNoDeps, props(defaultSettings.commitMessage))
+    const change = (key: string, value: string, commitMessage: Settings["commitMessage"]) => {
+      s.childEmit(SelectMenu, key, pick(value)).expectExact(UpdateSettings)
+      expect(s.pending[0]?.command.args).toEqual({ commitMessage })
+      s.resolve(UpdateSettings, { settings: { ...defaultSettings, commitMessage }, seq: 5 }).props(props(commitMessage))
+    }
+    s.click(HtmlLocator.role("button", { name: "Worktree" }))
+    // No thread goes with a commit, so there is always a provider
+    expect(selectValues(s, "commit-message:provider", "コミットメッセージに使う Provider")).toEqual(["claude", "antigravity"])
+    change("commit-message:model", "sonnet", { provider: "claude", model: "sonnet", effort: null })
+    change("commit-message:effort", "low", { provider: "claude", model: "sonnet", effort: "low" })
+    change("commit-message:provider", "antigravity", { provider: "antigravity", model: null, effort: null })
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -3032,7 +3119,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tab: "changes" })
 
     // External actions
-    expect(childProps(s, BranchMenuNoDeps)).toEqual({ path: wtPath, branch: "feat/login", connected: true })
+    expect(childProps(s, BranchMenuNoDeps)).toEqual({ path: wtPath, branch: "feat/login", connected: true, committing: false })
     s.childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedOpenInEditor())
       .expectExact(OpenInEditor)
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
@@ -3331,6 +3418,7 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
         fileQueriesLayer({ contents: {} }),
         RefreshWorktreeGit.layer,
         RefreshAllWorktreeGit.layer,
+        CommitChanges.toLayer(() => Effect.die("unused")),
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
         CreateWorktree.toLayer(() => Effect.die("unused")),

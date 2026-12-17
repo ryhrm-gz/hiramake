@@ -315,6 +315,16 @@ export class Git extends Context.Service<Git, {
   }): Effect.Effect<Omit<GitFileDiff, "scope">, GitError>
   /** Files in `cwd`'s working tree, tracked or not, except ignored ones. */
   listFiles(cwd: string): Effect.Effect<ReadonlyArray<string>, GitError>
+  /** Stages every change in `cwd`, untracked files included. */
+  stageAll(cwd: string): Effect.Effect<void, GitError>
+  /** Takes everything out of the index that HEAD doesn't have. The working tree stays as it is. */
+  unstageAll(cwd: string): Effect.Effect<void, GitError>
+  /** The patch of what is staged; empty when nothing is. */
+  stagedPatch(cwd: string): Effect.Effect<string, GitError>
+  /** Commits what is staged and gives the commit's id. The repository's hooks run. */
+  commit(cwd: string, message: string): Effect.Effect<string, GitError>
+  /** The first lines of the last `count` commit messages, newest first; none before the first commit. */
+  recentSubjects(cwd: string, count: number): Effect.Effect<ReadonlyArray<string>, GitError>
 }>()("ade/server/Git") {
   static readonly layer = Layer.effect(
     Git,
@@ -609,6 +619,34 @@ export class Git extends Context.Service<Git, {
         return [...files]
       })
 
+      const stageAll = (cwd: string) => runChecked(cwd, ["add", "--all"])
+
+      // With a path, git leaves a merge in progress alone.
+      const unstageAll = (cwd: string) => runChecked(cwd, ["reset", "--quiet", "--", "."])
+
+      const stagedPatch = (cwd: string) =>
+        readChecked(cwd, [
+          "-c",
+          "core.quotepath=false",
+          "diff",
+          "--cached",
+          "-M",
+          "--no-color",
+          "--no-ext-diff",
+          "--no-textconv",
+        ])
+
+      const commit = Effect.fn("Git.commit")(function*(cwd: string, message: string) {
+        yield* runChecked(cwd, ["commit", "--quiet", "--message", message])
+        return (yield* readChecked(cwd, ["rev-parse", "HEAD"])).trim()
+      })
+
+      const recentSubjects = (cwd: string, count: number) =>
+        Effect.map(
+          run(cwd, ["log", `--max-count=${count}`, "--format=%s"], { readOnly: true }),
+          ({ exitCode, stdout }) => exitCode === 0 ? stdout.split("\n").filter((subject) => subject !== "") : [],
+        )
+
       return Git.of({
         run,
         currentBranch,
@@ -625,6 +663,11 @@ export class Git extends Context.Service<Git, {
         changesSince,
         diff,
         listFiles,
+        stageAll,
+        unstageAll,
+        stagedPatch,
+        commit,
+        recentSubjects,
       })
     }),
   )

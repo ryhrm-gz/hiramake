@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { Command, Query } from "effect/ui"
-import { GitBranchChanges, GitDiffScope, GitFileDiff, GitStatus } from "@ade/protocol"
+import { GitBranchChanges, GitCommit, GitDiffScope, GitFileDiff, GitStatus } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { CommandError, formatApiError } from "./Commands"
 import { WorktreeFileContent, WorktreeFileList } from "./FileQueries"
@@ -65,16 +65,38 @@ export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("ade/deskt
   )
 }
 
-/** Reads a worktree again: its git status, diffs and files. */
+/** Everything read of one worktree: its git status, diffs and files. */
+const worktreeReads = (path: string) => [
+  WorktreeGitStatus.entry({ path }),
+  WorktreeGitBranchChanges.entry({ path }),
+  WorktreeGitDiff,
+  WorktreeFileList.entry({ path }),
+  WorktreeFileContent,
+]
+
+/** Commits a worktree's changes with a message the server has a model write. The repository's hooks may change files. */
+export class CommitChanges extends Command.Service<CommitChanges>()("ade/desktop/CommitChanges", {
+  args: { path: Schema.String },
+  mode: "concurrent",
+  success: GitCommit,
+  error: CommandError,
+  invalidates: ({ path }) => worktreeReads(path),
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ path }) =>
+        client.commitChanges({ payload: { path } }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+/** Reads a worktree again. */
 export class RefreshWorktreeGit extends Command.Service<RefreshWorktreeGit>()("ade/desktop/RefreshWorktreeGit", {
   args: { path: Schema.String },
-  invalidates: ({ path }) => [
-    WorktreeGitStatus.entry({ path }),
-    WorktreeGitBranchChanges.entry({ path }),
-    WorktreeGitDiff,
-    WorktreeFileList.entry({ path }),
-    WorktreeFileContent,
-  ],
+  invalidates: ({ path }) => worktreeReads(path),
 }) {
   static readonly layer = this.toLayer(() => Effect.void)
 }

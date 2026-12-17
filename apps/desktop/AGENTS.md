@@ -48,7 +48,10 @@ The worktree's changes (`git/GitDiffPanel.ts`), files (`files/FilesPanel.ts`) an
 
 # Branch menu
 
-`app/BranchMenu.ts`, at the end of the worktree's tab bar (the `branch` slot of `WorktreeView`), shows the branch and the uncommitted lines of `WorktreeGitStatus`. What acts on the worktree as a whole goes in its menu: its changes, opening it in the editor or an external terminal, and copying its path.
+`app/BranchMenu.ts`, at the end of the worktree's tab bar (the `branch` slot of `WorktreeView`), shows the branch and the uncommitted lines of `WorktreeGitStatus`. What acts on the worktree as a whole goes in its menu: committing, its changes, opening it in the editor or an external terminal, and copying its path.
+
+- 「コミット可能」 in the button, and the menu's commit item, are there for what `commitScope` (`git/lib/commit.ts`) finds: the staged files, or every change when none is staged. A conflict leaves nothing to commit.
+- `App` runs `CommitChanges` and keeps the path in `committingWorktrees`, so a commit goes on when another worktree is shown. The server has the model of the `commitMessage` setting write the message, and takes the changes as they were when it began (`CommitService`).
 
 # Reordering tabs
 
@@ -81,7 +84,7 @@ Keep each `view` short and the DOM easy to follow: split it into small named pie
 - Write whole class names: Tailwind finds them by scanning the source, so never build one from parts (`` `bg-${tone}` ``). Map a variant to a complete string instead.
 - Never put two utilities for one property on one element: the stylesheet's order picks the winner, not the order in `class(...)`. Choose between them (`isActive ? "border-ui bg-bg-2" : "border-transparent"`) rather than adding an override. The same goes for variants that can hold at once: make them exclusive (`group-not-data-expanded/toasts:data-behind:opacity-0`).
 - Use the functions in `components/kit/lib/styles.ts` for buttons, icon buttons, badges, inputs, select triggers and code blocks (`buttonClass("primary", "sm")`, `badgeClass("running")`); add a variant there when a caller needs a different look. Hoist a string used several times in one file to a `const xxxClass` in it, and one used by several files of a feature to its `lib/styles.ts`.
-- Feature-wide strings already exist for the recurring shapes: `app/lib/styles.ts` (sidebar rows), `thread/lib/styles.ts` (the centered column, the composer card and its textarea) and `settings/lib/styles.ts` (the column, its cards and the category rows). Build settings from `SettingsGroup` and `SettingsRow` (`settings/SettingsRow.ts`).
+- Feature-wide strings already exist for the recurring shapes: `app/lib/styles.ts` (sidebar rows), `thread/lib/styles.ts` (the centered column, the composer card and its textarea) and `settings/lib/styles.ts` (the column, its cards and the category rows). Build settings from `SettingsGroup` and `SettingsRow` (`settings/SettingsRow.ts`). Pick a model that writes short texts (branch names, commit messages) with `TextModelSelects`.
 - Use an arbitrary value (`max-h-[55vh]`) or property for a one-off, and an `@utility` in `global.css` only for what utilities cannot say clearly.
 - Use `h.<tag>.style({ ... })` only for values known at run time (remembering explicit CSS units such as `px`).
 
