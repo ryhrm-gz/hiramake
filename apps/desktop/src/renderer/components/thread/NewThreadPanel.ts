@@ -39,7 +39,7 @@ import {
   removeItem,
   setUploaded,
 } from "./lib/draftAttachments"
-import { threadAlertClass, threadPaneClass } from "./lib/styles"
+import { newThreadColumnClass, threadAlertClass, threadPaneClass } from "./lib/styles"
 import arrowUpSvg from "@tabler/icons/outline/arrow-up.svg" with { type: "text" }
 import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" }
 
@@ -196,7 +196,7 @@ export const NewThreadPanelNoDeps = Html.component({
   },
   view: (h, model) =>
     h.section.class("flex-1 min-h-0 overflow-y-auto flex flex-col bg-bg", threadPaneClass).children(
-      h.div.class("m-auto w-full max-w-170 px-5 py-6 flex flex-col gap-2").children(
+      h.div.class(newThreadColumnClass, "py-6 flex flex-col gap-2").children(
         model.error !== null && NewThreadAlert(h, model.error),
         NewThreadContext(h, h.props),
         NewThreadComposer(h, {
