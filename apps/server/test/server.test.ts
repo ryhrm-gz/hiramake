@@ -230,6 +230,7 @@ const makeTestLive = (
   options: {
     readonly worktreeRoot?: string
     readonly worktreeNames?: typeof WorktreeNameGenerator.Service
+    readonly sessionExists?: (sessionId: string) => Promise<boolean>
   } = {},
 ) =>
   HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
@@ -250,7 +251,7 @@ const makeTestLive = (
           ),
         ),
         Layer.provideMerge(TerminalService.layer),
-        Layer.provideMerge(ClaudeAdapter.layerWith(queryFn)),
+        Layer.provideMerge(ClaudeAdapter.layerWith(queryFn, options.sessionExists)),
         Layer.provideMerge(unusedAntigravityLayer),
         Layer.provideMerge(EventStore.layer(dbPath)),
         Layer.provideMerge(tempAttachmentsLayer),
@@ -495,6 +496,57 @@ test("resumeThread validates errors, starts fresh if uninitialized, and resumes 
   })
 
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery))))
+})
+
+test("a thread whose Claude session is gone goes on in a new one that is told the conversation", async () => {
+  const calls: Array<QuerySpyCall> = []
+  const messages: Array<SDKUserMessage["message"]["content"]> = []
+  const existing = new Set<string>()
+  const queryFn = makeFakeQuery({ onCall: (call) => calls.push(call), onMessage: (m) => messages.push(m.message.content) })
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+    const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+    const runTurn = Effect.fnUntraced(function*(text: string) {
+      const from = sse.events.length
+      yield* client.sendTurn({ params: { threadId }, payload: { text } })
+      const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested", from))
+      if (approval._tag !== "ApprovalRequested") throw new Error("unreachable")
+      yield* client.respondToApproval({ params: { threadId, requestId: approval.requestId }, payload: { decision: "allow" } })
+      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", from))
+      return sse.events.slice(from).map((s) => s.event)
+    })
+
+    yield* runTurn("first question")
+    yield* client.stopThread({ params: { threadId } })
+    const rebuilt = yield* runTurn("second question")
+
+    // Not the id of the lost session, which Claude might still refuse to take again
+    expect(calls[1]?.resume).toBeUndefined()
+    const newSessionId = calls[1]?.sessionId
+    expect(newSessionId).not.toBe(threadId)
+    expect(rebuilt.map((e) => e._tag).slice(0, 4)).toEqual(["ThreadResumed", "TurnStarted", "SessionRebuilt", "SessionReady"])
+
+    const [history, text] = messages[1] as ReadonlyArray<{ readonly text: string }>
+    expect(history?.text).toContain("User: first question\n\nAssistant: Let me check.\n\n(used Bash: {\"command\":\"ls\"})")
+    expect(history?.text).not.toContain("second question")
+    expect(text).toEqual({ type: "text", text: "second question" } as never)
+
+    // The new session is the one resumed from then on, and needs no telling
+    existing.add(newSessionId!)
+    yield* client.stopThread({ params: { threadId } })
+    const resumed = yield* runTurn("third question")
+    expect(calls[2]?.resume).toBe(newSessionId)
+    expect(messages[2]).toBe("third question")
+    expect(resumed.some((e) => e._tag === "SessionRebuilt")).toBe(false)
+  })
+
+  await Effect.runPromise(program.pipe(
+    Effect.scoped,
+    Effect.provide(makeTestLive(queryFn, ":memory:", undefined, { sessionExists: async (id) => existing.has(id) })),
+  ))
 })
 
 test("crash recovery closes stale threads on startup and allows resuming from SQLite", async () => {

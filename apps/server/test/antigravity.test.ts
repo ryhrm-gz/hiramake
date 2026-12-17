@@ -33,6 +33,8 @@ interface FakeAcpHooks {
   /** Reported in an `available_commands_update` once the session has started. */
   readonly availableCommands?: ReadonlyArray<Record<string, unknown>>
   readonly onSessionNew?: (callIndex: number, params: unknown) => void | Promise<void>
+  /** No session can be resumed. */
+  readonly lostSessions?: boolean
   readonly onSessionResume?: (callIndex: number, params: unknown) => void
   readonly onSetModel?: (callIndex: number, params: unknown) => void
   readonly onSetConfigOption?: (
@@ -211,6 +213,14 @@ const makeFakeAcpTransportFactory = (hooks: FakeAcpHooks = {}) => {
             }
             case "session/resume": {
               hooks.onSessionResume?.(currentCall, params)
+              if (hooks.lostSessions === true) {
+                pushIncoming({
+                  jsonrpc: "2.0",
+                  id,
+                  error: { code: -32603, message: `Failed to read session ${params.sessionId}; retry, or load it with session/load` },
+                })
+                return
+              }
               const resumedId = Predicate.isString(params.sessionId)
                 ? params.sessionId
                 : `acp-sess-${currentCall}`
@@ -1585,4 +1595,42 @@ test("antigravity answers a prompt at the effort asked for, as far as the model 
     ),
     Effect.runPromise,
   )
+})
+
+test("antigravity goes on in a new session that is told the conversation when its own is gone", async () => {
+  const resumes: Array<number> = []
+  const { factory, recordedSessions } = makeFakeAcpTransportFactory({
+    lostSessions: true,
+    onSessionResume: (call) => resumes.push(call),
+  })
+  await Effect.gen(function*() {
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+    const client = yield* HttpApiClient.make(Api)
+    const { threadId } = yield* client.startThread({
+      payload: { provider: "antigravity", cwd: "/tmp", initialMessage: { text: "first question" } },
+    })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"))
+    yield* client.stopThread({ params: { threadId } })
+
+    const from = sse.events.length
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "second question" } })
+    const completed = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", from))
+    expect(completed).toMatchObject({ status: "completed" })
+    const tags = sse.events.slice(from).map((s) => s.event._tag)
+    expect(tags).toContain("SessionRebuilt")
+    expect(tags).not.toContain("ProviderError")
+    // One more try, as the agent asks for
+    expect(resumes).toEqual([2, 2])
+
+    const prompt = recordedSessions[1]!.sent.find((m) => m.method === "session/prompt")!.params as {
+      readonly prompt: ReadonlyArray<{ readonly text: string }>
+    }
+    expect(prompt.prompt).toHaveLength(2)
+    expect(prompt.prompt[0]?.text).toBe("second question")
+    expect(prompt.prompt[1]?.text).toContain("User: first question")
+    expect(prompt.prompt[1]?.text).not.toContain("second question")
+    const ready = sse.events.filter((s) => s.event._tag === "SessionReady").at(-1)?.event
+    expect(ready).toMatchObject({ providerSessionId: "acp-sess-2" })
+  }).pipe(Effect.scoped, Effect.provide(makeTestLive(factory)), Effect.runPromise)
 })

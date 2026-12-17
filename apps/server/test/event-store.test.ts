@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { Effect, Fiber, Stream } from "effect"
 import type { AppEvent, StoredEvent } from "@ade/protocol"
 import { EventStore } from "../src/EventStore"
+import { sessionHistory } from "../src/providers/sessionHistory"
 
 const run = <A>(body: Effect.Effect<A, never, EventStore>, filename = ":memory:") =>
   body.pipe(Effect.provide(EventStore.layer(filename)), Effect.runPromise)
@@ -86,4 +87,30 @@ test("events of one type are found by an index", async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+const stored = (events: ReadonlyArray<AppEvent>): ReadonlyArray<StoredEvent> =>
+  events.map((event, i) => ({ seq: i + 1, at: "2026-12-17T00:00:00.000Z", event }))
+
+test("sessionHistory has nothing to tell of a thread where nothing was said", () => {
+  expect(sessionHistory(stored([{ _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp" }]))).toBeNull()
+})
+
+test("sessionHistory keeps the newest messages of a long conversation, without what subagents said", () => {
+  const history = sessionHistory(stored([
+    { _tag: "TurnStarted", ...turn, text: "oldest" },
+    { _tag: "MessageCompleted", ...turn, text: "x".repeat(59_000) },
+    { _tag: "MessageCompleted", ...turn, text: "inner", parentToolUseId: "tool-1" },
+    {
+      _tag: "TurnStarted",
+      ...turn,
+      text: "y".repeat(2000),
+      attachments: [{ id: "a", name: "log.txt", mimeType: "text/plain", size: 1 }],
+    },
+  ]))!
+  expect(history).toContain("(earlier messages left out)")
+  expect(history).toContain("(attached: log.txt)")
+  expect(history).not.toContain("oldest")
+  expect(history).not.toContain("inner")
+  expect(history.length).toBeLessThan(61_000)
 })

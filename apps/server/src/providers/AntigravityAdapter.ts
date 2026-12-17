@@ -50,6 +50,7 @@ import {
   type TurnInput,
   turnStarted,
 } from "./ProviderAdapter"
+import { sessionHistory } from "./sessionHistory"
 
 interface ApprovalAnswer {
   readonly decision: Decision
@@ -86,6 +87,8 @@ interface Session {
   closed: boolean
   initialized: boolean
   currentPermissionMode: PermissionMode | undefined
+  /** What the next message tells a new session of the conversation, when the one to resume was gone. */
+  history: string | null
   pendingMessage: string
   pendingThinking: string
   readonly startedTools: Set<string>
@@ -510,9 +513,25 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                 ? { additionalDirectories: [s.attachmentsDirectory] }
                 : {}),
             }
+            const newSession = conn.request("session/new", sessionParams)
             const sessionResult = opts.resumeSessionId
-              ? yield* conn.request("session/resume", { sessionId: opts.resumeSessionId, ...sessionParams })
-              : yield* conn.request("session/new", sessionParams)
+              ? yield* conn.request("session/resume", { sessionId: opts.resumeSessionId, ...sessionParams }).pipe(
+                // The agent asks for another try when it can't read a session, and gives the same
+                // answer for one that is gone.
+                Effect.retry({ times: 1 }),
+                Effect.catch(() =>
+                  Effect.gen(function*() {
+                    const result = yield* newSession
+                    // The message that waits for this session is in the log already, and is sent itself.
+                    const earlier = (yield* store.since(0, s.threadId)).filter(({ event }) =>
+                      !("turnId" in event) || event.turnId !== s.turnId
+                    )
+                    s.history = sessionHistory(earlier)
+                    return result
+                  })
+                ),
+              )
+              : yield* newSession
 
             if (!Predicate.isObject(sessionResult) || !Predicate.isString(sessionResult.sessionId)) {
               return yield* new AcpError({ message: "ACP session response missing sessionId" })
@@ -743,6 +762,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             closed: false,
             initialized: false,
             currentPermissionMode: undefined,
+            history: null,
             pendingMessage: "",
             pendingThinking: "",
             startedTools: new Set(),
@@ -780,8 +800,11 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           yield* FiberMap.run(fibers, input.threadId)(startup)
         })
 
-        /** The message, an ACP link to each file or folder it mentions that exists, and the files sent with it. */
-        const promptBlocks = Effect.fnUntraced(function*(s: Session, { text, files }: TurnInput) {
+        /**
+         * The message, an ACP link to each file or folder it mentions that exists, the files sent with it, and
+         * the conversation before it if the session has to be told. The message stays first, where a skill is.
+         */
+        const promptBlocks = Effect.fnUntraced(function*(s: Session, { text, files }: TurnInput, history: string | null) {
           const links = yield* Effect.forEach(parseFileMentions(text), (mention) => {
             const target = path.resolve(s.cwd, mention)
             return fs.exists(target).pipe(
@@ -797,7 +820,12 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               ? { type: "image", mimeType, data: imageData, uri }
               : { type: "resource_link", uri, name, size, ...(mimeType !== "" ? { mimeType } : {}) }
           })
-          return [...(text !== "" ? [{ type: "text", text }] : []), ...links.flat(), ...attached]
+          return [
+            ...(text !== "" ? [{ type: "text", text }] : []),
+            ...links.flat(),
+            ...attached,
+            ...(history !== null ? [{ type: "text", text: history }] : []),
+          ]
         })
 
         const sendTurn = Effect.fn("AntigravityAdapter.sendTurn")(function*(threadId: string, input: TurnInput) {
@@ -828,9 +856,13 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               return
             }
 
+            const { history } = s
+            s.history = null
+            if (history !== null) yield* emit({ _tag: "SessionRebuilt", threadId: s.threadId })
+
             yield* ready.conn.request("session/prompt", {
               sessionId: ready.sessionId,
-              prompt: yield* promptBlocks(s, input),
+              prompt: yield* promptBlocks(s, input, history),
             }).pipe(
               Effect.matchEffect({
                 onSuccess: (result) =>
@@ -981,6 +1013,14 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                   onSuccess: (opened) =>
                     opened
                       ? Effect.gen(function*() {
+                        if (opened.sessionId !== ready.sessionId) {
+                          yield* emit({
+                            _tag: "SessionReady",
+                            threadId,
+                            model: opened.activeModel,
+                            providerSessionId: opened.sessionId,
+                          })
+                        }
                         yield* emit({
                           _tag: "PermissionModeChanged",
                           threadId,

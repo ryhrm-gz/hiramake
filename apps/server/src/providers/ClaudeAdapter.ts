@@ -1,4 +1,6 @@
 import {
+  getSessionInfo,
+  getSessionMessages,
   query as sdkQuery,
   type ModelInfo,
   type PermissionResult,
@@ -35,6 +37,7 @@ import {
   type TurnInput,
   turnStarted,
 } from "./ProviderAdapter"
+import { sessionHistory } from "./sessionHistory"
 
 class ClaudeStreamError extends Schema.TaggedError<ClaudeStreamError>()("ClaudeStreamError", {
   message: Schema.String,
@@ -54,6 +57,8 @@ interface Session {
   turnId: string | null
   interruptRequested: boolean
   closed: boolean
+  /** What the next message tells a new session of the conversation, when the one to resume was gone. */
+  history: string | null
   readonly approvals: Map<string, Deferred.Deferred<Answer>>
 }
 
@@ -64,8 +69,14 @@ interface Session {
 export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapter>()(
   "ade/server/providers/ClaudeAdapter",
 ) {
-  /** `queryFn` is swappable so tests can run without credentials. */
-  static readonly layerWith = (queryFn: typeof sdkQuery) =>
+  /**
+   * `queryFn` is swappable so tests can run without credentials, and `sessionExists` so they need no
+   * session files. Claude Code deletes a session `cleanupPeriodDays` (30 by default) after its last use.
+   */
+  static readonly layerWith = (
+    queryFn: typeof sdkQuery,
+    sessionExists: (sessionId: string) => Promise<boolean> = () => Promise.resolve(true),
+  ) =>
     Layer.effect(
       ClaudeAdapter,
       Effect.gen(function*() {
@@ -320,6 +331,9 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             onUnexpectedExit,
           }: StartSessionInput,
         ) {
+          // If that can't be told, resuming it says what is wrong.
+          const lost = resumeSessionId !== undefined &&
+            !(yield* Effect.tryPromise(() => sessionExists(resumeSessionId)).pipe(Effect.orElseSucceed(() => true)))
           const s: Session = {
             threadId,
             input: new AsyncQueue<SDKUserMessage>(),
@@ -327,6 +341,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             turnId: null,
             interruptRequested: false,
             closed: false,
+            history: lost ? sessionHistory(yield* store.since(0, threadId)) : null,
             approvals: new Map(),
           }
           s.query = queryFn({
@@ -339,7 +354,11 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               ...(permissionMode ? { permissionMode } : {}),
               allowDangerouslySkipPermissions: true,
               // Claude rejects setting both `resume` and `sessionId` (without `forkSession`).
-              ...(resumeSessionId ? { resume: resumeSessionId } : { sessionId: threadId }),
+              ...(lost
+                ? { sessionId: crypto.randomUUID() }
+                : resumeSessionId
+                ? { resume: resumeSessionId }
+                : { sessionId: threadId }),
               includePartialMessages: true,
               forwardSubagentText: true,
               canUseTool: (toolName, toolInput, { signal, decisionReason, suggestions }) =>
@@ -359,9 +378,12 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           s.turnId = turnId
           s.interruptRequested = false
           yield* emit(turnStarted(threadId, turnId, input))
+          const { history } = s
+          s.history = null
+          if (history !== null) yield* emit({ _tag: "SessionRebuilt", threadId })
           s.input.push({
             type: "user",
-            message: { role: "user", content: messageContent(input) },
+            message: { role: "user", content: messageContent(input, history) },
             parent_tool_use_id: null,
           })
           return { turnId }
@@ -578,7 +600,13 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
       }),
     )
 
-  static readonly layer = ClaudeAdapter.layerWith(sdkQuery)
+  static readonly layer = ClaudeAdapter.layerWith(sdkQuery, claudeSessionExists)
+}
+
+/** `getSessionInfo` also has nothing to say about a session it finds no summary in. */
+async function claudeSessionExists(sessionId: string): Promise<boolean> {
+  return (await getSessionInfo(sessionId)) !== undefined ||
+    (await getSessionMessages(sessionId, { limit: 1 })).length > 0
 }
 
 function toEffortLevel(value: unknown): EffortLevel | undefined {
@@ -617,8 +645,9 @@ function mapClaudeModels(raw: ReadonlyArray<ModelInfo>): ProviderModelCatalog {
  * image block it scales down. Its path goes along, so Claude can also copy the file or work on it.
  * The text comes last: Claude Code looks for a skill at the start of the last block.
  */
-function messageContent({ text, files }: TurnInput): SDKUserMessage["message"]["content"] {
-  if (files.length === 0) return text
+function messageContent({ text, files }: TurnInput, history: string | null): SDKUserMessage["message"]["content"] {
+  const earlier = history === null ? [] : [{ type: "text" as const, text: history }]
+  if (files.length === 0) return history === null ? text : [...earlier, { type: "text", text }]
   const images = files.flatMap(({ attachment, imageData }) =>
     imageData === null ? [] : [{
       type: "image" as const,
@@ -630,7 +659,7 @@ function messageContent({ text, files }: TurnInput): SDKUserMessage["message"]["
     }]
   )
   const paths = files.map(({ path, imageData }) => imageData === null ? `@"${path}"` : `[Attached image: ${path}]`)
-  return [...images, { type: "text", text: [...(text === "" ? [] : [text, ""]), ...paths].join("\n") }]
+  return [...earlier, ...images, { type: "text", text: [...(text === "" ? [] : [text, ""]), ...paths].join("\n") }]
 }
 
 function toPermissionMode(mode: unknown): PermissionMode | undefined {
