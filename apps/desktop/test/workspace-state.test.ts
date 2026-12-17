@@ -803,3 +803,20 @@ test("a path in the home folder is shown from ~", () => {
   expect(tildePath("/tmp/ade", "/")).toBe("/tmp/ade")
   expect(tildePath("/tmp/ade", null)).toBe("/tmp/ade")
 })
+
+test("an output the log has only a preview of is in the timeline with what the whole of it is asked for with", () => {
+  const cut = { tail: "the end", omittedChars: 5000 }
+  const items = applyToTimeline([], [
+    ev(1, { _tag: "ToolStarted", threadId: "t1", turnId: "turn-1", toolUseId: "tu-1", name: "Bash", input: {} }),
+    ev(2, {
+      _tag: "ToolCompleted",
+      threadId: "t1",
+      turnId: "turn-1",
+      toolUseId: "tu-1",
+      isError: false,
+      output: "the start",
+      cut,
+    }),
+  ])
+  expect(items).toMatchObject([{ _tag: "ToolCall", id: "seq-1", output: "the start", cut: { seq: 2, ...cut } }])
+})

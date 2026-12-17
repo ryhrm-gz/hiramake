@@ -310,3 +310,53 @@ test("sessionHistory keeps the newest messages of a long conversation, without w
   expect(history).not.toContain("inner")
   expect(history.length).toBeLessThan(61_000)
 })
+
+const toolCompleted = (output: string): AppEvent => ({
+  _tag: "ToolCompleted",
+  ...turn,
+  toolUseId: "tool-1",
+  isError: false,
+  output,
+})
+
+test("a long tool output is kept apart from the log, which has its start and end", async () => {
+  await run(Effect.gen(function*() {
+    const store = yield* EventStore
+    const lines = Array.from({ length: 5000 }, (_, i) => `line ${i} 🙂\n`)
+    const output = lines.join("")
+    yield* store.append(thread("t1"))
+    const short = yield* store.append(toolCompleted("ok"))
+    const live = yield* store.live.pipe(Stream.take(1), Stream.runCollect, Effect.forkChild({ startImmediately: true }))
+    const long = yield* store.append(toolCompleted(output))
+
+    const events = yield* store.threadEvents("t1", short)
+    expect(events).toEqual([...(yield* Fiber.join(live))])
+    const event = events[0]!.event
+    if (event._tag !== "ToolCompleted") throw new Error(event._tag)
+    expect(event.output.length + event.cut!.tail.length).toBeLessThanOrEqual(8 * 1024)
+    expect(event.output).toEndWith(" 🙂\n")
+    expect(event.cut!.tail).toStartWith("line ")
+    expect(output).toStartWith(event.output)
+    expect(output).toEndWith(event.cut!.tail)
+    expect(event.output.length + event.cut!.omittedChars + event.cut!.tail.length).toBe(output.length)
+
+    expect(yield* store.toolOutput(long)).toEqual({ output })
+    expect(yield* Effect.flip(store.toolOutput(short))).toMatchObject({ _tag: "ToolOutputNotFound", seq: short })
+    yield* store.append({ _tag: "ThreadDeleted", threadId: "t1" })
+    expect(yield* Effect.flip(store.toolOutput(long))).toMatchObject({ _tag: "ToolOutputNotFound" })
+  }).pipe(Effect.scoped))
+})
+
+test("a huge tool output is cut for good, and not inside a character", async () => {
+  await run(Effect.gen(function*() {
+    const store = yield* EventStore
+    yield* store.append(thread("t1"))
+    // One unit off, so that both cuts would fall inside a character.
+    const output = `x${"🙂".repeat(1024 * 1024)}y`
+    const { output: head, cut } = yield* store.toolOutput(yield* store.append(toolCompleted(output)))
+    expect(head.length + cut!.tail.length).toBeLessThanOrEqual(1024 * 1024)
+    expect(head.length + cut!.omittedChars + cut!.tail.length).toBe(output.length)
+    expect(head).not.toMatch(/\p{Surrogate}/u)
+    expect(cut!.tail).not.toMatch(/\p{Surrogate}/u)
+  }))
+})

@@ -81,6 +81,12 @@ const initial = Effect.gen(function*() {
   ) STRICT`
   yield* sql`CREATE INDEX events_thread ON events (thread_id, seq)`
   yield* sql`CREATE INDEX events_type ON events (type, seq)`
+
+  // Outputs too long for their ToolCompleted, which has only a preview.
+  yield* sql`CREATE TABLE tool_outputs (
+    seq  INTEGER PRIMARY KEY REFERENCES events (seq) ON DELETE CASCADE,
+    data BLOB NOT NULL -- JSON, compressed with zstd
+  ) STRICT`
 })
 
 const prepare = Effect.gen(function*() {

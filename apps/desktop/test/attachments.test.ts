@@ -158,7 +158,7 @@ test("a file over the limit is named in the error and not added", () => {
 
 test("a sent message shows its images and names its other files", () =>
   run(Effect.gen(function*() {
-    const Item = TimelineItemView.pipe(Component.provide(attachmentsLayer))
+    const Item = TimelineItemView.pipe(Component.provide(threadCommandsLayer))
     const play = yield* HtmlPlay.make(Item, {
       item: userMessage("", { attachments: [sampleImage, sampleLog] }),
       provider: "claude",

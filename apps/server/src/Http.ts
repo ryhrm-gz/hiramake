@@ -28,6 +28,7 @@ const ThreadsHandlers = HttpApiBuilder.group(
     return handlers.handleAll({
       getThreadEvents: ({ params, query }) =>
         store.threadEvents(params.threadId, query.after).pipe(Effect.map((events) => ({ events }))),
+      getToolOutput: ({ params }) => store.toolOutput(params.seq),
       startThread: ({ payload }) => threads.startThread(payload),
       sendTurn: ({ params, payload }) => threads.sendTurn(params.threadId, payload),
       interrupt: ({ params }) => threads.interrupt(params.threadId),

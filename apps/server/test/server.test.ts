@@ -910,6 +910,32 @@ test("forwards thinking deltas/blocks and subagent messages with parentToolUseId
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery))))
 })
 
+test("a long tool output reaches clients as a preview, and whole when asked for", async () => {
+  const output = Array.from({ length: 3000 }, (_, i) => `line ${i}`).join("\n")
+  const queryFn = makeFakeQuery({
+    extraMessages: () => [{
+      type: "user",
+      parent_tool_use_id: null,
+      message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tu-long", content: output, is_error: false }] },
+    }],
+  })
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+    const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "read" } })
+    const isLong = (event: AppEvent) => event._tag === "ToolCompleted" && event.toolUseId === "tu-long"
+    yield* Effect.promise(() => sse.waitFor(isLong))
+
+    const { seq, event } = sse.events.find(({ event }) => isLong(event))!
+    expect(event).toMatchObject({ output: expect.stringMatching(/^line 0\n/), cut: { tail: expect.stringMatching(/line 2999$/) } })
+    expect(yield* client.getToolOutput({ params: { seq } })).toEqual({ output })
+    expect(yield* Effect.flip(client.getToolOutput({ params: { seq: 1 } }))).toMatchObject({ _tag: "ToolOutputNotFound", seq: 1 })
+  })
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(queryFn))))
+})
+
 const git = (cwd: string, ...args: ReadonlyArray<string>) => {
   const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" })
   if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`)

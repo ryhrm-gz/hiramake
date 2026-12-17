@@ -19,10 +19,11 @@ import {
 import { providerLabel } from "../../state/WorkspaceState"
 import { AttachmentView } from "./AttachmentView"
 import { renderMarkdown } from "./MarkdownView"
+import { ToolCallOutput } from "./ToolCallOutput"
 import { renderToolInput } from "./ToolCallView"
 import { defineIcon, type IconView } from "../icon/Icon"
 import { CenterState, LoadingState } from "../kit/CenterState"
-import { badgeClass, codeBlockClass } from "../kit/lib/styles"
+import { badgeClass } from "../kit/lib/styles"
 import { threadColumnClass } from "./lib/styles"
 import questionSvg from "@tabler/icons/outline/message-question.svg" with { type: "text" }
 import pencilSvg from "@tabler/icons/outline/pencil.svg" with { type: "text" }
@@ -180,7 +181,7 @@ const TimelineEntry = <M>(h: Html.H<M>, item: TimelineItem, provider: ProviderKi
 }
 
 /** Indents what a subagent did behind a purple rule; the agent's own work stays as it is. */
-const SubagentIndent = <M, E extends View.Input<M>>(h: Html.H<M>, parentToolUseId: string | null, content: E) =>
+const SubagentIndent = <M, E extends View.Input<M, any>>(h: Html.H<M>, parentToolUseId: string | null, content: E) =>
   parentToolUseId === null ? content : h.div.class("ml-3.5 pl-2.5 border-l border-pu-ui").children(content)
 
 /** `span`: a pulsing dot and what is under way. */
@@ -294,7 +295,7 @@ const ToolCallFold = <M>(h: Html.H<M>, item: ToolCallItem, cwd: string) => {
           cwd,
           parsed,
         }),
-        item.output !== null && ToolCallOutput(h, item.output, item.status === "error"),
+        item.output !== null && ToolCallOutput(h, item.output, item),
       ),
     )
 }
@@ -349,16 +350,6 @@ const ToolCallStatus = <M>(h: Html.H<M>, status: ToolCallItem["status"]) => {
       return h.span.class("ml-auto shrink-0 text-xs text-re-tx").children(label)
   }
 }
-
-const ToolCallOutput = <M>(h: Html.H<M>, output: string, isError: boolean) =>
-  h.div.children(
-    h.div
-      .class("text-2xs text-tx-2 mb-0.5")
-      .children(isError ? "エラー出力" : "出力"),
-    h.pre
-      .class(codeBlockClass(isError ? "error" : "card"))
-      .children(h.code(output)),
-  )
 
 /** `div`: status · duration · cost, and the turn's error. */
 const TurnSummary = <M>(h: Html.H<M>, item: TurnSummaryItem) => {

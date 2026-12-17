@@ -32,6 +32,7 @@ import { SavePreferences } from "../services/PreferencesStore"
 import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries"
 import { attachmentsLayer, attachmentsPendingLayer } from "./attachments"
 import { promptLayer } from "./prompt"
+import { toolOutputFailingLayer, toolOutputLayer } from "./toolOutputs"
 
 /** Thread Commands that succeed after a short delay, so the busy labels flash. */
 export const threadCommandsLayer = Layer.mergeAll(
@@ -42,6 +43,7 @@ export const threadCommandsLayer = Layer.mergeAll(
   SetEffort.toLayer(({ effort }) => Effect.succeed({ effort }).pipe(Effect.delay("400 millis"))),
   promptLayer,
   attachmentsLayer,
+  toolOutputLayer(),
 )
 
 /** Thread Commands that never finish: the panel stays in its busy state. */
@@ -53,6 +55,7 @@ export const threadCommandsPendingLayer = Layer.mergeAll(
   SetEffort.toLayer(() => Effect.never),
   promptLayer,
   attachmentsLayer,
+  toolOutputLayer(),
 )
 
 /** Thread Commands that all fail with `message`. */
@@ -65,6 +68,7 @@ export const threadCommandsFailingLayer = (message: string) =>
     SetEffort.toLayer(() => Effect.fail(new CommandError({ message }))),
     promptLayer,
     attachmentsLayer,
+    toolOutputFailingLayer(message),
   )
 
 // --- NewThreadPanel --------------------------------------------------------

@@ -6,6 +6,7 @@ import { AgentSettings, ProviderCatalogEntry, ThreadState } from "@ade/protocol"
 import { AdeClient } from "../../services/AdeClient"
 import { InterruptThread, RespondToApproval, SendTurn, SetEffort, SetModel } from "../../services/Commands"
 import { effortLabel, modelDisplayName, threadStatusLabel, tildePath } from "../../state/WorkspaceState"
+import { FullToolOutput } from "../../services/ToolOutputs"
 import { SendKey } from "../../state/Preferences"
 import { WorktreeBranchNoDeps } from "../git/WorktreeBranch"
 import { ProviderName } from "../icon/ProviderLogo"
@@ -191,6 +192,7 @@ export const ThreadPanel = ThreadPanelNoDeps.pipe(
       RespondToApproval.layer,
       SetModel.layer,
       SetEffort.layer,
+      FullToolOutput.layer,
       promptQueriesLayer,
       attachmentsLayer,
     ).pipe(Layer.provide(AdeClient.layer)),

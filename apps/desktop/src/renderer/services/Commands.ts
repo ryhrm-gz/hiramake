@@ -48,6 +48,8 @@ export const formatApiError = (err: unknown): string => {
         return `添付ファイルが大きすぎます: ${"name" in err ? String(err.name) : ""}`
       case "AttachmentSaveFailed":
         return `添付ファイルを保存できませんでした: ${"message" in err ? String(err.message) : ""}`
+      case "ToolOutputNotFound":
+        return "出力は残っていません"
       case "ThreadAlreadyActive":
         return "スレッドはすでにアクティブです"
       case "ProjectNotFound":

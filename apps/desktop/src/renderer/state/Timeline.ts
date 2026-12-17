@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { Attachment, formatJson, type StoredEvent } from "@ade/protocol"
+import { Attachment, formatJson, OutputCut, type StoredEvent } from "@ade/protocol"
 
 export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   id: Schema.String,
@@ -30,6 +30,10 @@ export const AssistantMessageItem = Schema.TaggedStruct("AssistantMessage", {
 })
 export type AssistantMessageItem = typeof AssistantMessageItem.Type
 
+/** The rest of an output that is only a preview. `seq` is what the whole of it is asked for with. */
+export const PreviewCut = Schema.Struct({ seq: Schema.Int, ...OutputCut.fields })
+export type PreviewCut = typeof PreviewCut.Type
+
 export const ToolCallItem = Schema.TaggedStruct("ToolCall", {
   id: Schema.String,
   turnId: Schema.String,
@@ -38,6 +42,7 @@ export const ToolCallItem = Schema.TaggedStruct("ToolCall", {
   inputJson: Schema.String,
   status: Schema.Literals(["running", "completed", "error"]),
   output: Schema.NullOr(Schema.String),
+  cut: Schema.optional(PreviewCut),
   parentToolUseId: Schema.NullOr(Schema.String),
   at: Schema.String,
 })
@@ -232,10 +237,14 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
     }
     case "ToolCompleted": {
       const status = event.isError ? "error" : "completed"
+      const output = {
+        output: event.output,
+        ...(event.cut !== undefined ? { cut: { seq: stored.seq, ...event.cut } } : {}),
+      }
       const index = findLast(items, (item) => item._tag === "ToolCall" && item.toolUseId === event.toolUseId)
       const existing = items[index]
       if (existing?._tag === "ToolCall") {
-        items[index] = { ...existing, status, output: event.output, at }
+        items[index] = { ...existing, status, ...output, at }
       } else {
         items.push({
           _tag: "ToolCall",
@@ -245,7 +254,7 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
           name: "Tool",
           inputJson: "{}",
           status,
-          output: event.output,
+          ...output,
           at,
         })
       }

@@ -232,12 +232,24 @@ export const ToolStarted = Schema.TaggedStruct("ToolStarted", {
   input: Schema.Unknown,
   parentToolUseId: Schema.optional(Schema.String),
 })
+/** What comes after the start of a text whose middle was left out. */
+export const OutputCut = Schema.Struct({ tail: Schema.String, omittedChars: Schema.Int })
+export type OutputCut = typeof OutputCut.Type
+
+/** What a tool gave back; only the start of it when there is a `cut`. */
+export const ToolOutput = Schema.Struct({
+  output: Schema.String,
+  cut: Schema.optional(OutputCut),
+})
+export type ToolOutput = typeof ToolOutput.Type
+
+/** An agent's adapter reports the whole output. The log has a preview of a long one; the rest is at `getToolOutput`. */
 export const ToolCompleted = Schema.TaggedStruct("ToolCompleted", {
   threadId: Schema.String,
   turnId: Schema.String,
   toolUseId: Schema.String,
   isError: Schema.Boolean,
-  output: Schema.String,
+  ...ToolOutput.fields,
   parentToolUseId: Schema.optional(Schema.String),
 })
 export const ApprovalRequested = Schema.TaggedStruct("ApprovalRequested", {
@@ -1071,6 +1083,13 @@ export class ThreadNotFound extends Schema.TaggedError<ThreadNotFound>()(
   { httpApiStatus: 404 },
 ) {}
 
+/** The event was not of a tool whose output was cut, or its thread was deleted. */
+export class ToolOutputNotFound extends Schema.TaggedError<ToolOutputNotFound>()(
+  "ToolOutputNotFound",
+  { seq: Schema.Int },
+  { httpApiStatus: 404 },
+) {}
+
 export class TurnInProgress extends Schema.TaggedError<TurnInProgress>()(
   "TurnInProgress",
   { threadId: Schema.String },
@@ -1328,6 +1347,12 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
     params: ThreadParams,
     query: { after: Schema.NumberFromString },
     success: Schema.Struct({ events: Schema.Array(StoredEvent) }),
+  }),
+  /** All that is kept of an output of which the log has a preview. `seq` is that of its ToolCompleted. */
+  HttpApiEndpoint.get("getToolOutput", "/tool-outputs/:seq", {
+    params: { seq: Schema.NumberFromString },
+    success: ToolOutput,
+    error: ToolOutputNotFound,
   }),
   HttpApiEndpoint.post("interrupt", "/threads/:threadId/interrupt", {
     params: ThreadParams,

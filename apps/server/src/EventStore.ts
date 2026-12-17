@@ -12,10 +12,13 @@ import {
   Settings,
   type StoredEvent,
   ThreadState,
+  ToolOutput,
+  ToolOutputNotFound,
   toSnapshot,
   type WorkspaceState,
   WorktreeState,
 } from "@ade/protocol"
+import { cutOutput, MAX_KEPT_CHARS, MAX_PREVIEW_CHARS } from "./ToolOutput"
 
 /**
  * The event log and what it adds up to, in SQLite, and a PubSub for live subscribers. Every event reaches clients
@@ -30,6 +33,8 @@ export class EventStore extends Context.Service<EventStore, {
    * Gives the seq of the event. A completed message or thought also takes the place of the deltas it was streamed
    * in, and a ThreadDeleted that of everything in its thread. An event of a thread that is already gone, such as
    * the last words of an agent being stopped, is left out.
+   *
+   * A long tool output is put aside for `toolOutput`, and only a preview of it goes into the log and to clients.
    */
   append(event: AppEvent): Effect.Effect<number>
   /** Appends the events that `decide` finds called for in the workspace, which nothing else changes meanwhile. */
@@ -42,6 +47,8 @@ export class EventStore extends Context.Service<EventStore, {
   threadEvents(threadId: string, afterSeq: number): Effect.Effect<ReadonlyArray<StoredEvent>>
   /** `threadEvents`, then the thread's events as they happen, with no gap and no duplicates. */
   threadStream(threadId: string, afterSeq: number): Stream.Stream<StoredEvent>
+  /** An output that its ToolCompleted, the event `seq`, has only a preview of. */
+  toolOutput(seq: number): Effect.Effect<ToolOutput, ToolOutputNotFound>
   /** Only events appended after the stream starts; no backlog. */
   readonly live: Stream.Stream<StoredEvent>
 }>()("ade/server/EventStore") {
@@ -68,6 +75,10 @@ const SettingsRow = Schema.Struct({
   settings: Schema.fromJsonString(Settings),
   agentPermissionModeSeq: Schema.fromJsonString(AgentPermissionModeSeq),
 })
+
+const ToolOutputJson = Schema.fromJsonString(ToolOutput)
+const encodeToolOutput = Schema.encodeSync(ToolOutputJson)
+const decodeToolOutput = Schema.decodeUnknownEffect(ToolOutputJson)
 
 const encodeEvent = Schema.encodeSync(EventJson)
 const decodeEvent = Schema.decodeUnknownEffect(EventJson)
@@ -130,6 +141,11 @@ const make = Effect.gen(function*() {
       AND payload ->> '$.parentToolUseId' IS ${event.parentToolUseId ?? null}`
   }
 
+  const saveToolOutput = (seq: number, output: string) => {
+    const data = Bun.zstdCompressSync(encodeToolOutput(cutOutput(output, MAX_KEPT_CHARS)))
+    return sql`INSERT INTO tool_outputs ${sql.insert({ seq, data })}`
+  }
+
   /** Keeps the files of a message for as long as its thread is there. */
   const claimAttachments = (event: AppEvent) =>
     event._tag === "TurnStarted" && event.attachments !== undefined && event.attachments.length > 0
@@ -138,7 +154,8 @@ const make = Effect.gen(function*() {
       : Effect.void
 
   const appendUnlocked = Effect.fnUntraced(
-    function*(event: AppEvent) {
+    function*(reported: AppEvent) {
+      const event = withPreview(reported)
       const threadId = "threadId" in event ? event.threadId : null
       if (threadId !== null && event._tag !== "ThreadStarted" && !workspace.threads.has(threadId)) {
         return workspace.lastSeq
@@ -155,6 +172,7 @@ const make = Effect.gen(function*() {
           })
         } RETURNING seq`
         const stored: StoredEvent = { seq: inserted!.seq, at, event }
+        if (reported._tag === "ToolCompleted" && event !== reported) yield* saveToolOutput(stored.seq, reported.output)
         const next = { ...applyStoredEvent(workspace, stored), lastSeq: stored.seq }
         yield* saveChanges(next)
         yield* claimAttachments(event)
@@ -199,6 +217,13 @@ const make = Effect.gen(function*() {
       WHERE thread_id = ${threadId} AND seq > ${afterSeq} ORDER BY seq`
     return yield* decodeEvents(rows)
   }, Effect.orDie)
+
+  const toolOutput = Effect.fn("EventStore.toolOutput")(function*(seq: number) {
+    const [row] = yield* sql<{ readonly data: Uint8Array<ArrayBuffer> }>`SELECT data FROM tool_outputs
+      WHERE seq = ${seq}`.pipe(Effect.orDie)
+    if (row === undefined) return yield* new ToolOutputNotFound({ seq })
+    return yield* decodeToolOutput(Bun.zstdDecompressSync(row.data).toString()).pipe(Effect.orDie)
+  })
 
   // Both subscribe first and then read: an event in between is in both, and its seq drops the second.
   const stream = Stream.unwrap(Effect.gen(function*() {
@@ -253,6 +278,7 @@ const make = Effect.gen(function*() {
     stream,
     threadEvents,
     threadStream,
+    toolOutput,
     live,
   })
 })
@@ -280,6 +306,12 @@ const loadWorkspace = Effect.gen(function*() {
     agentPermissionModeSeq: settings.agentPermissionModeSeq,
   })
 })
+
+/** The event as it goes into the log: the same one, unless it has an output too long for it. */
+const withPreview = (event: AppEvent): AppEvent =>
+  event._tag === "ToolCompleted" && event.output.length > MAX_PREVIEW_CHARS
+    ? { ...event, ...cutOutput(event.output, MAX_PREVIEW_CHARS) }
+    : event
 
 const changes = <K, V>(before: ReadonlyMap<K, V>, after: ReadonlyMap<K, V>) => {
   if (before === after) return { saved: [], deleted: [] }

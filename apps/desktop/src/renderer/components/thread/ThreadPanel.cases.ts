@@ -5,6 +5,7 @@ import { sampleImage, sampleLog } from "../../fixtures/attachments"
 import { threadCommandsFailingLayer, threadCommandsLayer, threadCommandsPendingLayer } from "../../fixtures/commands"
 import { gitLayer, makeGitStatus } from "../../fixtures/git"
 import { liveThreadsLayer, liveThreadsLoadingLayer } from "../../fixtures/live"
+import { sampleOutputPreview } from "../../fixtures/toolOutputs"
 import {
   approval,
   assistantMessage,
@@ -162,10 +163,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
         "とても長いメッセージ。".repeat(40) +
           "\n\n改行も含みます。\nそして非常に長い単語: " + "a".repeat(200),
       ),
-      toolCall("Bash", { command: "git log --oneline -n 200" }, {
-        output: Array.from({ length: 200 }, (_, i) => `${(0xabcdef0 + i).toString(16)} commit message number ${i}`)
-          .join("\n"),
-      }),
+      toolCall("Bash", { command: "git log --oneline -n 2000" }, sampleOutputPreview),
       assistantMessage(longMarkdown),
       turnSummary({ costUsd: 1.2345, durationMs: 312_000 }),
     ]),
