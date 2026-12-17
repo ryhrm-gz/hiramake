@@ -48,7 +48,8 @@ const projectLifecycleTypes = "('ProjectAdded', 'ProjectRemoved', 'ThreadStarted
 
 /**
  * Append-only event log in SQLite + a PubSub for live subscribers.
- * Every event reaches clients through here, in seq order.
+ * Every event reaches clients through here, in seq order. A row that can't be read, such as one written before
+ * its event changed, is left out with a warning: the rest of the log is still good.
  */
 export class EventStore extends Context.Service<EventStore, {
   /** A completed message or thought also takes the place of the deltas it was streamed in. */
@@ -160,12 +161,26 @@ export class EventStore extends Context.Service<EventStore, {
           return stored
         }, Semaphore.withPermits(lock, 1))
 
-        const toStored = (row: Row): StoredEvent => ({ seq: row.seq, at: row.at, event: decode(JSON.parse(row.payload)) })
+        const reportedRows = new Set<number>()
+        const load = Effect.fnUntraced(function*(read: () => ReadonlyArray<Row>) {
+          const events: Array<StoredEvent> = []
+          const unreadable: Array<number> = []
+          for (const { seq, at, payload } of read()) {
+            try {
+              events.push({ seq, at, event: decode(JSON.parse(payload)) })
+            } catch {
+              if (!reportedRows.has(seq)) unreadable.push(seq)
+            }
+          }
+          if (unreadable.length > 0) {
+            unreadable.forEach((seq) => reportedRows.add(seq))
+            yield* Effect.logWarning(`Left out events that can't be read from ${filename}: seq ${unreadable.join(", ")}`)
+          }
+          return events
+        })
 
         const since = (afterSeq: number, threadId?: string) =>
-          Effect.sync(() =>
-            (threadId === undefined ? selectAll.all(afterSeq) : selectThread.all(afterSeq, threadId)).map(toStored)
-          )
+          load(() => threadId === undefined ? selectAll.all(afterSeq) : selectThread.all(afterSeq, threadId))
 
         const stream = (afterSeq: number, threadId?: string) =>
           Stream.unwrap(
@@ -173,11 +188,12 @@ export class EventStore extends Context.Service<EventStore, {
               // Subscribe first, then read the backlog: anything appended in between
               // shows up in both, and the seq filter drops the duplicate.
               const subscription = yield* PubSub.subscribe(pubsub)
-              const { backlog, last } = yield* Effect.sync(() => ({
-                backlog: (threadId === undefined ? selectOutline.all(afterSeq) : selectThread.all(afterSeq, threadId))
-                  .map(toStored),
+              // Both in one step, so no event is appended in between.
+              const { rows, last } = yield* Effect.sync(() => ({
+                rows: threadId === undefined ? selectOutline.all(afterSeq) : selectThread.all(afterSeq, threadId),
                 last: Math.max(afterSeq, selectLastSeq.get()!.seq),
               }))
+              const backlog = yield* load(() => rows)
               const live = Stream.fromSubscription(subscription).pipe(
                 Stream.filter((e) =>
                   e.seq > last &&
@@ -194,42 +210,37 @@ export class EventStore extends Context.Service<EventStore, {
         const live = Stream.unwrap(Effect.map(PubSub.subscribe(pubsub), Stream.fromSubscription))
 
         const threadRecord = (threadId: string) =>
-          Effect.sync(() => foldThreadRecords(selectThreadLifecycle.all(threadId), decode).get(threadId))
+          Effect.map(load(() => selectThreadLifecycle.all(threadId)), (events) => foldThreadRecords(events).get(threadId))
 
         const threadRecords = () =>
-          Effect.sync(() => Array.from(foldThreadRecords(selectAllLifecycle.all(), decode).values()))
+          Effect.map(load(() => selectAllLifecycle.all()), (events) => Array.from(foldThreadRecords(events).values()))
 
         const openThreads = () => Effect.map(threadRecords(), (records) => records.filter((r) => !r.stopped))
 
         const attachmentIds = (threadId?: string) =>
-          Effect.sync((): ReadonlySet<string> => {
-            const rows = threadId === undefined ? selectTurns.all() : selectThreadTurns.all(threadId)
-            return new Set(rows.flatMap((row) => {
-              const event = decode(JSON.parse(row.payload))
-              return event._tag === "TurnStarted" ? (event.attachments ?? []).map(({ id }) => id) : []
-            }))
-          })
+          Effect.map(
+            load(() => threadId === undefined ? selectTurns.all() : selectThreadTurns.all(threadId)),
+            (turns): ReadonlySet<string> =>
+              new Set(turns.flatMap(({ event }) =>
+                event._tag === "TurnStarted" ? (event.attachments ?? []).map(({ id }) => id) : []
+              )),
+          )
 
         const projects = () =>
-          Effect.sync(() => Array.from(foldProjectRecords(selectAllProjects.all(), decode).values()))
+          Effect.map(load(() => selectAllProjects.all()), (events) => Array.from(foldProjectRecords(events).values()))
 
         const settingsState = () =>
-          Effect.sync(() => {
+          Effect.map(load(() => selectSettings.all()), (events) => {
             let current = defaultSettings
             const agentPermissionModeSeq: Record<ProviderKind, number> = {
               claude: 0,
               antigravity: 0,
             }
-            for (const row of selectSettings.all()) {
-              const event = decode(JSON.parse(row.payload))
+            for (const { seq, event } of events) {
               if (event._tag !== "SettingsUpdated") continue
               current = applySettingsUpdate(current, event)
-              if (event.agents?.claude?.permissionMode !== undefined) {
-                agentPermissionModeSeq.claude = row.seq
-              }
-              if (event.agents?.antigravity?.permissionMode !== undefined) {
-                agentPermissionModeSeq.antigravity = row.seq
-              }
+              if (event.agents?.claude?.permissionMode !== undefined) agentPermissionModeSeq.claude = seq
+              if (event.agents?.antigravity?.permissionMode !== undefined) agentPermissionModeSeq.antigravity = seq
             }
             return { settings: current, agentPermissionModeSeq }
           })
@@ -237,10 +248,9 @@ export class EventStore extends Context.Service<EventStore, {
         const settings = () => Effect.map(settingsState(), (s) => s.settings)
 
         const worktrees = () =>
-          Effect.sync(() => {
+          Effect.map(load(() => selectWorktrees.all()), (events) => {
             const records = new Map<string, WorktreeRecord>()
-            for (const row of selectWorktrees.all()) {
-              const event = decode(JSON.parse(row.payload))
+            for (const { event } of events) {
               if (event._tag === "WorktreeCreated") {
                 const path = normalizeCwd(event.path)
                 records.set(path, { path, projectCwd: normalizeCwd(event.projectCwd), branch: event.branch, removed: false })
@@ -284,13 +294,9 @@ interface Row {
   payload: string
 }
 
-function foldThreadRecords(
-  rows: ReadonlyArray<Row>,
-  decode: (u: unknown) => AppEvent,
-): Map<string, ThreadRecord> {
+function foldThreadRecords(events: ReadonlyArray<StoredEvent>): Map<string, ThreadRecord> {
   const records = new Map<string, ThreadRecord>()
-  for (const row of rows) {
-    const event = decode(JSON.parse(row.payload))
+  for (const { seq, event } of events) {
     switch (event._tag) {
       case "ThreadStarted":
         records.set(event.threadId, {
@@ -300,7 +306,7 @@ function foldThreadRecords(
           model: event.model,
           effort: event.effort,
           permissionMode: event.permissionMode,
-          permissionModeSeq: row.seq,
+          permissionModeSeq: seq,
           providerSessionId: undefined,
           activeTurnId: undefined,
           stopped: false,
@@ -350,7 +356,7 @@ function foldThreadRecords(
       case "PermissionModeChanged": {
         const prev = records.get(event.threadId)
         if (prev) {
-          records.set(event.threadId, { ...prev, permissionMode: event.permissionMode, permissionModeSeq: row.seq })
+          records.set(event.threadId, { ...prev, permissionMode: event.permissionMode, permissionModeSeq: seq })
         }
         break
       }
@@ -377,20 +383,16 @@ function foldThreadRecords(
   return records
 }
 
-function foldProjectRecords(
-  rows: ReadonlyArray<Row>,
-  decode: (u: unknown) => AppEvent,
-): Map<string, ProjectRecord> {
+function foldProjectRecords(events: ReadonlyArray<StoredEvent>): Map<string, ProjectRecord> {
   const projects = new Map<string, ProjectRecord>()
   // A thread started in a worktree belongs to that worktree's project, not to a project of its own.
   const worktreePaths = new Set<string>()
-  for (const row of rows) {
-    const event = decode(JSON.parse(row.payload))
+  for (const { seq, at, event } of events) {
     switch (event._tag) {
       case "ProjectAdded": {
         const cwd = normalizeCwd(event.cwd)
         if (cwd !== "" && !projects.has(cwd)) {
-          projects.set(cwd, { cwd, addedSeq: row.seq, addedAt: row.at })
+          projects.set(cwd, { cwd, addedSeq: seq, addedAt: at })
         }
         break
       }
@@ -405,7 +407,7 @@ function foldProjectRecords(
       case "ThreadStarted": {
         const cwd = normalizeCwd(event.cwd)
         if (cwd !== "" && !projects.has(cwd) && !worktreePaths.has(cwd)) {
-          projects.set(cwd, { cwd, addedSeq: row.seq, addedAt: row.at })
+          projects.set(cwd, { cwd, addedSeq: seq, addedAt: at })
         }
         break
       }

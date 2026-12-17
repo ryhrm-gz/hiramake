@@ -75,19 +75,54 @@ test("a stream sends the outline it missed, the mark that it has caught up, and 
   }).pipe(Effect.scoped))
 })
 
-test("events of one type are found by an index", async () => {
+const withFile = async (body: (filename: string) => Promise<void>) => {
   const dir = mkdtempSync(join(tmpdir(), "ade-event-store-"))
-  const filename = join(dir, "state.sqlite")
   try {
+    await body(join(dir, "state.sqlite"))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+test("events of one type are found by an index", () =>
+  withFile(async (filename) => {
     await run(Effect.asVoid(EventStore), filename)
     const db = new Database(filename, { readonly: true })
     const plan = db.query("EXPLAIN QUERY PLAN SELECT payload FROM events WHERE type = 'SettingsUpdated' ORDER BY seq").all()
     db.close()
     expect(plan).toMatchObject([{ detail: "SEARCH events USING INDEX events_type (type=?)" }])
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
+  }))
+
+test("rows that can't be read are left out, and the rest of the log is read", () =>
+  withFile(async (filename) => {
+    await run(
+      Effect.flatMap(EventStore, (store) =>
+        Effect.forEach([
+          { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp" },
+          { _tag: "SettingsUpdated", deleteThreadsWithWorktree: true },
+          { _tag: "TurnStarted", ...turn, text: "hi" },
+        ] satisfies ReadonlyArray<AppEvent>, store.append, { discard: true })),
+      filename,
+    )
+    const db = new Database(filename)
+    const insert = db.query("INSERT INTO events (thread_id, type, at, payload) VALUES (?, ?, '2026-12-17', ?)")
+    insert.run("t1", "ModelChanged", '{"_tag":"ModelChanged","threadId":"t1"}')
+    insert.run("", "SettingsUpdated", "not json")
+    insert.run("", "WorktreeCreated", '{"_tag":"WorktreeCreated"}')
+    insert.run("t1", "TurnStarted", '{"_tag":"Gone"}')
+    db.close()
+
+    await run(Effect.gen(function*() {
+      const store = yield* EventStore
+      expect((yield* store.since(0)).map(({ seq }) => seq)).toEqual([1, 2, 3])
+      expect((yield* store.threadRecord("t1"))?.activeTurnId).toBe("turn-1")
+      expect((yield* store.settings()).deleteThreadsWithWorktree).toBe(true)
+      expect(yield* store.worktrees()).toEqual([])
+      expect((yield* store.attachmentIds()).size).toBe(0)
+      const outline = yield* store.stream(0).pipe(Stream.take(4), Stream.runCollect)
+      expect(outline.map((message) => "seq" in message ? message.seq : message._tag)).toEqual([1, 2, 3, "CaughtUp"])
+    }), filename)
+  }))
 
 const stored = (events: ReadonlyArray<AppEvent>): ReadonlyArray<StoredEvent> =>
   events.map((event, i) => ({ seq: i + 1, at: "2026-12-17T00:00:00.000Z", event }))
