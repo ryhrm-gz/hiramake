@@ -26,10 +26,8 @@ import { ProjectTree } from "./ProjectTree";
 import { CloseIcon } from "../icon/glyphs";
 import { defineIcon } from "../icon/Icon";
 import { sidebarIconClass, sidebarRowButtonClass, sidebarRowClass } from "./lib/styles";
-import pencilSvg from "@tabler/icons/outline/pencil.svg" with { type: "text" };
 import settingsSvg from "@tabler/icons/outline/settings.svg" with { type: "text" };
 
-const NewThreadIcon = defineIcon(pencilSvg);
 const SettingsIcon = defineIcon(settingsSvg);
 
 export { SidebarEvents, SidebarMessage, SidebarProps };
@@ -44,7 +42,6 @@ export function buildSidebarProps(options: {
   readonly addingProject: boolean;
   readonly removingProject: boolean;
   readonly confirmingRemoval: boolean;
-  readonly canStartThread: boolean;
 }): SidebarProps {
   const { model, workspaceResult } = options;
   const connected = isConnected(workspaceResult);
@@ -82,7 +79,6 @@ export function buildSidebarProps(options: {
     addingProject: options.addingProject,
     removingProject: options.removingProject,
     confirmingRemoval: options.confirmingRemoval,
-    canStartThread: options.canStartThread,
   };
 }
 
@@ -91,7 +87,6 @@ export function buildSidebarProps(options: {
  *
  * ```
  * aside sidebar
- * ├─ NewThreadRow
  * ├─ SidebarAlert (while there is an error)
  * ├─ ProjectTree
  * └─ SidebarFooter
@@ -106,7 +101,6 @@ export const SidebarNoDeps = Html.component({
 }).make({
   init: () => null,
   update: {
-    ClickedNewThread: ($) => $.emit(SidebarEvents.ClickedNewThread()),
     ClickedAddProject: ($) => $.emit(SidebarEvents.ClickedAddProject()),
     DismissedError: ($) => $.emit(SidebarEvents.DismissedError()),
     ClickedSettings: ($) => $.emit(SidebarEvents.ClickedSettings()),
@@ -119,24 +113,13 @@ export const SidebarNoDeps = Html.component({
   },
   view: (h) => {
     const props = h.props;
-    return h.aside.class("flex-1 min-h-0 flex flex-col").children(
-      NewThreadRow(h, props.connected && props.canStartThread),
+    return h.aside.class("flex-1 min-h-0 pt-1 flex flex-col").children(
       props.error !== null && SidebarAlert(h, props.error),
       ProjectTree(h, props),
       SidebarFooter(h),
     );
   },
 });
-
-/** `div`: opens a new-thread composer in the selected worktree. */
-const NewThreadRow = (h: H, enabled: boolean) =>
-  h.div.class("shrink-0 px-2 pt-1 pb-2").children(
-    h.div.class(sidebarRowClass(false)).children(
-      Button(h, { props: { disabled: !enabled }, onPress: SidebarMessage.ClickedNewThread() })
-        .class(sidebarRowButtonClass)
-        .children(h.span.class(sidebarIconClass).children(NewThreadIcon(h)), "新しいスレッド"),
-    ),
-  );
 
 /** `div`: the last sidebar action's error, dismissable. */
 const SidebarAlert = (h: H, error: string) =>

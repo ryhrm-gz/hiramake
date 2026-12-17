@@ -32,13 +32,10 @@ export const SidebarProps = Schema.Struct({
   addingProject: Schema.Boolean,
   removingProject: Schema.Boolean,
   confirmingRemoval: Schema.Boolean,
-  /** A worktree is selected, so a new thread has a folder to run in. */
-  canStartThread: Schema.Boolean,
 });
 export type SidebarProps = typeof SidebarProps.Type;
 
 export const SidebarMessage = UiSchema.TaggedEnum({
-  ClickedNewThread: {},
   ClickedAddProject: {},
   DismissedError: {},
   ClickedSettings: {},
@@ -51,7 +48,6 @@ export const SidebarMessage = UiSchema.TaggedEnum({
 export type SidebarMessage = typeof SidebarMessage.Type;
 
 export const SidebarEvents = UiSchema.TaggedEnum({
-  ClickedNewThread: {},
   ClickedAddProject: {},
   DismissedError: {},
   ClickedSettings: {},

@@ -407,7 +407,6 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
     addingProject: false,
     removingProject: false,
     confirmingRemoval: false,
-    canStartThread: true,
   }
 
   Effect.gen(function*() {
@@ -416,13 +415,7 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
       connected: false,
       projects: [],
     })
-    const newThread = HtmlLocator.role("button", { name: "新しいスレッド" })
     s.expect(HtmlLocator.role("button", { name: "プロジェクトを追加" })).toBeDisabled()
-      .expect(newThread).toBeDisabled()
-
-    // Connected, but with no worktree to run a thread in
-    s.props({ ...baseProps, projects: [], canStartThread: false })
-      .expect(newThread).toBeDisabled()
 
     const adeToggle = HtmlLocator.role("button", { name: /^ade(?:$|承認)/ })
     const worktreeRow = HtmlLocator.role("button", { name: /^fix\/sidebar/ })
@@ -437,8 +430,6 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
       .expect(Locator.text("実行中")).toExist()
       .click(HtmlLocator.role("button", { name: "プロジェクトを追加" }))
       .emitted(SidebarEvents.ClickedAddProject())
-      .click(newThread)
-      .emitted(SidebarEvents.ClickedNewThread())
       .childEmit(Collapsible, "/Users/me/ade", toggleOpen(false))
       .emitted(SidebarEvents.ToggledProject({ cwd: "/Users/me/ade", open: false }))
 
