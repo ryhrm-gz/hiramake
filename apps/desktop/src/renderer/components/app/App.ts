@@ -90,6 +90,8 @@ const AppDef = Html.component({
     preferences: Schema.optional(Preferences),
     openTabs: Schema.optional(OpenTabs),
     layout: Schema.optional(Layout),
+    /** The user's home folder, shown as `~` in paths. */
+    homeDir: Schema.optional(Schema.NullOr(Schema.String)),
   }),
   model: AppModel,
   message: AppMessage,
@@ -165,6 +167,8 @@ const AppDef = Html.component({
           const thread = workspace.threads.get(id)!
           return {
             thread,
+            branch: findWorktree(workspace, thread.cwd)?.branch ?? null,
+            homeDir: $.props.homeDir ?? null,
             connected,
             archived: isThreadArchived(workspace, thread),
             sendKey: $.model.preferences.sendKey,
@@ -180,6 +184,7 @@ const AppDef = Html.component({
           const entry = composers.get(id)!
           return {
             cwd: entry.path,
+            homeDir: $.props.homeDir ?? null,
             title: worktreeTitle(entry),
             connected,
             sendKey: $.model.preferences.sendKey,
@@ -301,7 +306,7 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
   )
 })
 
-/** The shown worktree: its tabs, its branch, the active tab's panel, and the terminal drawer. */
+/** The shown worktree: its tabs, its branch menu, the active tab's panel, and the terminal drawer. */
 const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, entry: WorktreeEntry) => {
   const tabs = effectiveTabs(model.tabs, entry.path)
   const active = activeTabOf(tabs)
@@ -358,13 +363,12 @@ const terminalPanel = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry)
   })
 )
 
-/** The worktree's branch, at the end of its tab bar, and what to do with the worktree. */
-const branchMenu = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, { path, branch }: WorktreeEntry) =>
+/** The worktree's uncommitted lines, at the end of its tab bar, and what to do with the worktree. */
+const branchMenu = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, { path }: WorktreeEntry) =>
   BranchMenuNoDeps(h, {
     key: `branch:${path}`,
     props: {
       path,
-      branch,
       connected: isConnected(h.queries.workspace),
       running: gitOperationIn(model, workspace, path),
     },

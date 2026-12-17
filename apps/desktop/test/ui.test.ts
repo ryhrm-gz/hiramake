@@ -77,6 +77,7 @@ import { DiffFileList, DiffFileListEvents } from "../src/renderer/components/git
 import { DiffBodyView } from "../src/renderer/components/git/DiffView"
 import { GitDiffPanelNoDeps } from "../src/renderer/components/git/GitDiffPanel"
 import { GIT_OPERATION_LABELS, type GitOperation } from "../src/renderer/components/git/lib/gitOperations"
+import { WorktreeBranchNoDeps } from "../src/renderer/components/git/WorktreeBranch"
 import { branchGroups, uncommittedGroups } from "../src/renderer/components/git/lib/diffEntries"
 import { MergeIntoBase, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
 import {
@@ -697,22 +698,21 @@ test("WorktreeViewNoDeps renders tabs and slot content", () => {
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("BranchMenu shows the branch with its uncommitted lines, and what can be done with the worktree", () => {
+test("BranchMenu shows the uncommitted lines, and what can be done with the worktree", () => {
   const path = "/Users/me/ade"
   const file = { origPath: null, staged: null, unstaged: "modified", stagedAdditions: null, stagedDeletions: null, binary: false } as const
   const trigger = HtmlLocator.role("button")
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, branch: "feat/login", connected: true, running: null })
-    // Until git's status is read, the branch the server reported, and no counts
-    s.expect(trigger).toHaveText("feat/login")
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, connected: true, running: null })
+    // Until git's status is read, there are no counts
+    s.expect(trigger).toHaveText("")
       .loaded("status", makeGitStatus(path, {
-        branch: "feat/renamed",
         files: [
           { ...file, path: "a.ts", unstagedAdditions: 5, unstagedDeletions: 1 },
           { ...file, path: "b.ts", staged: "modified", stagedAdditions: 2, stagedDeletions: 0, unstagedAdditions: 3, unstagedDeletions: 0 },
         ],
       }))
-      .expect(trigger).toHaveText("feat/renamed+10-1コミット可能")
+      .expect(trigger).toHaveText("未コミットの変更+10−1コミット可能")
       .expect(HtmlLocator.role("menuitem")).toBeAbsent()
       .childEmit(Menu, "menu", openMenu)
     expect(s.all(HtmlLocator.role("menuitem")).map((item) => Locator.textOf(item))).toEqual([
@@ -737,15 +737,13 @@ test("BranchMenu shows the branch with its uncommitted lines, and what can be do
       .childEmit(Menu, "menu", pickItem("copy-path"))
       .emitted(BranchMenuEvents.ClickedCopyPath())
 
-    // Without changes there are no counts, and a detached HEAD is named by its commit
-    s.loaded("status", makeGitStatus(path, { branch: null, detached: true }))
-      .expect(trigger).toHaveText("HEAD 0123456")
+    s.loaded("status", makeGitStatus(path)).expect(trigger).toHaveText("変更なし")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
 test("BranchMenu marks changes that can be committed, and offers the commit only then", () => {
   const path = "/Users/me/ade"
-  const props = { path, branch: "main", connected: true, running: null }
+  const props = { path, connected: true, running: null }
   const trigger = HtmlLocator.role("button")
   const commit = HtmlLocator.role("menuitem", { name: /^コミット(?!して)/ })
   const status = (...files: ReadonlyArray<GitFileStatus>) => makeGitStatus(path, { files })
@@ -756,24 +754,24 @@ test("BranchMenu marks changes that can be committed, and offers the commit only
       s.expect(commit).toHaveAttribute("aria-disabled", enabled ? false : "true")
     }
     s.loaded("status", status()).childEmit(Menu, "menu", openMenu)
-    expectCommit("main", "コミット", false)
+    expectCommit("変更なし", "コミット", false)
 
     const changed = status(modifiedFile("a.ts", 2, 0), untrackedFile("b.ts", 3))
     s.loaded("status", changed)
-    expectCommit("main+5コミット可能", "コミット", true)
+    expectCommit("未コミットの変更+5−0コミット可能", "コミット", true)
     s.props({ ...props, connected: false })
-    expectCommit("main", "コミット", false)
+    expectCommit("", "コミット", false)
     s.props({ ...props, running: "commit" }).loaded("status", changed)
-    expectCommit("main+5コミット中…", "コミット実行中…", false)
+    expectCommit("未コミットの変更+5−0コミット中…", "コミット実行中…", false)
 
     s.props(props).loaded("status", status(modifiedFile("a.ts", 2, 0), conflictedFile("c.ts")))
-    expectCommit("main+14-4競合あり", "コミット競合を解決してください", false)
+    expectCommit("未コミットの変更+14−4競合あり", "コミット競合を解決してください", false)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
 test("BranchMenu marks a branch with commits to push once there is nothing to commit", () => {
   const path = "/Users/me/ade"
-  const props = { path, branch: "main", connected: true, running: null }
+  const props = { path, connected: true, running: null }
   const trigger = HtmlLocator.role("button")
   const push = HtmlLocator.role("menuitem", { name: /^プッシュ/ })
   Effect.gen(function*() {
@@ -784,14 +782,14 @@ test("BranchMenu marks a branch with commits to push once there is nothing to co
         .expect(push).toHaveText(text)
         .expect(push).toHaveAttribute("aria-disabled", enabled ? false : "true")
     s.loaded("status", makeGitStatus(path)).childEmit(Menu, "menu", openMenu)
-    expectPush({}, "main", "プッシュ", false)
-    expectPush({ push: { remote: "origin", ahead: 0, behind: 0 } }, "main", "プッシュ", false)
-    expectPush({ push: { remote: "origin", ahead: 1, behind: 2 } }, "main", "プッシュリモートが 2 件先行", false)
+    expectPush({}, "変更なし", "プッシュ", false)
+    expectPush({ push: { remote: "origin", ahead: 0, behind: 0 } }, "変更なし", "プッシュ", false)
+    expectPush({ push: { remote: "origin", ahead: 1, behind: 2 } }, "変更なし", "プッシュリモートが 2 件先行", false)
     const ahead = { push: { remote: "origin", ahead: 3, behind: 0 } }
-    expectPush(ahead, "mainプッシュ可能", "プッシュ↑3", true)
-    expectPush({ ...ahead, files: [modifiedFile("a.ts", 2, 0)] }, "main+2↑3コミット可能", "プッシュ↑3", true)
+    expectPush(ahead, "変更なしプッシュ可能", "プッシュ↑3", true)
+    expectPush({ ...ahead, files: [modifiedFile("a.ts", 2, 0)] }, "未コミットの変更+2−0↑3コミット可能", "プッシュ↑3", true)
     s.props({ ...props, running: "push" })
-    expectPush(ahead, "mainプッシュ中…", "プッシュ実行中…", false)
+    expectPush(ahead, "変更なしプッシュ中…", "プッシュ実行中…", false)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -800,24 +798,24 @@ test("BranchMenu offers the merge into the base branch, and marks it once there 
   const trigger = HtmlLocator.role("button")
   const merge = HtmlLocator.role("menuitem", { name: /にマージ/ })
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, branch: "feat", connected: true, running: null })
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, connected: true, running: null })
     const load = (overrides: Partial<GitStatus>) => s.loaded("status", makeGitStatus(path, { branch: "feat", ...overrides }))
     // A project's own folder has no base branch
     load({}).childEmit(Menu, "menu", openMenu).expect(merge).toBeAbsent()
     load({ baseBranch: "main" })
-      .expect(trigger).toHaveText("feat")
+      .expect(trigger).toHaveText("変更なし")
       .expect(merge).toHaveText("main にマージ")
       .expect(merge).toHaveAttribute("aria-disabled", "true")
     const ahead = { baseBranch: "main", commitsAheadOfBase: 2 }
     load({ ...ahead, push: { remote: "origin", ahead: 2, behind: 0 } })
-      .expect(trigger).toHaveText("featプッシュ可能")
+      .expect(trigger).toHaveText("変更なしプッシュ可能")
       .expect(merge).toHaveText("main にマージ2 コミット")
       .expect(merge).toHaveAttribute("aria-disabled", false)
-    load(ahead).expect(trigger).toHaveText("featマージ可能")
+    load(ahead).expect(trigger).toHaveText("変更なしマージ可能")
       .childEmit(Menu, "menu", pickItem("mergeIntoBase"))
       .emitted(BranchMenuEvents.PickedGitOperation({ operation: "mergeIntoBase" }))
-    s.props({ path, branch: "feat", connected: true, running: "mergeIntoBase" })
-    load(ahead).expect(trigger).toHaveText("featマージ中…")
+    s.props({ path, connected: true, running: "mergeIntoBase" })
+    load(ahead).expect(trigger).toHaveText("変更なしマージ中…")
       .expect(merge).toHaveAttribute("aria-disabled", "true")
   }).pipe(Effect.scoped, Effect.runSync)
 })
@@ -829,7 +827,7 @@ test("BranchMenu offers a pull request, a commit that is pushed at once and a re
   const pullRequest = item("PR を作成")
   const resolve = item(/^競合を解決/)
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, branch: "feat", connected: true, running: null })
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, connected: true, running: null })
     const load = (overrides: Partial<GitStatus>) => s.loaded("status", makeGitStatus(path, { branch: "feat", ...overrides }))
     const disabled = (value: boolean) => ["aria-disabled", value ? "true" : false] as const
     const push = { remote: "origin", ahead: 0, behind: 0 }
@@ -849,7 +847,7 @@ test("BranchMenu offers a pull request, a commit that is pushed at once and a re
     load(ahead).expect(pullRequest).toHaveAttribute(...disabled(true))
       .expect(resolve).toHaveText("競合を解決")
       .expect(resolve).toHaveAttribute(...disabled(false))
-      .expect(HtmlLocator.role("button")).toHaveText("featマージ可能")
+      .expect(HtmlLocator.role("button")).toHaveText("変更なしマージ可能")
     load({ ...ahead, push }).expect(pullRequest).toHaveAttribute(...disabled(false))
       .childEmit(Menu, "menu", pickItem("createPullRequest"))
       .emitted(BranchMenuEvents.PickedGitOperation({ operation: "createPullRequest" }))
@@ -945,11 +943,33 @@ test("App pushes and merges without an agent, one git operation at a time, and t
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("BranchMenu names a folder without a branch after the folder", () => {
+test("WorktreeBranch shows what is checked out, and nothing for a folder without a branch", () => {
+  const path = "/Users/me/ade"
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path: "/Users/me/notes", branch: null, connected: true, running: null })
-    s.loadFailed("status", new CommandError({ message: "Git リポジトリではありません" }))
-      .expect(HtmlLocator.role("button")).toHaveText("notes")
+    const s = yield* HtmlScene.make(WorktreeBranchNoDeps, { path, branch: "feat/login", connected: true })
+    // Until git's status is read, the branch the server reported
+    s.expect(Locator.text("feat/login")).toExist()
+      .loaded("status", makeGitStatus(path, { branch: "feat/renamed" }))
+      .expect(Locator.text("feat/renamed")).toExist()
+      .loaded("status", makeGitStatus(path, { branch: null, detached: true }))
+      .expect(Locator.text("HEAD 0123456")).toExist()
+
+    const folder = yield* HtmlScene.make(WorktreeBranchNoDeps, { path, branch: null, connected: true })
+    folder.loadFailed("status", new CommandError({ message: "Git リポジトリではありません" }))
+      .expect(HtmlLocator.role("img", { name: "ブランチ" })).toBeAbsent()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ThreadPanel shows its folder from the home folder, next to its branch", () => {
+  const thread = makeThread()
+  const props = { thread, branch: "feat", homeDir: "/Users/me", connected: true }
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ThreadPanelNoDeps, props)
+    s.expect(Locator.text("~/ade")).toExist()
+    expect(childProps(s, WorktreeBranchNoDeps, "branch")).toEqual({ path: thread.cwd, branch: "feat", connected: true })
+    // A deleted worktree has no branch
+    s.props({ ...props, archived: true })
+    expect(hasChild(s, WorktreeBranchNoDeps, "branch")).toBe(false)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -1975,6 +1995,8 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
             key: "t-kept",
             props: {
               thread: kept,
+              branch: null,
+              homeDir: null,
               connected: true,
               archived: true,
               sendKey: "mod-enter",
@@ -2639,7 +2661,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
   )
 
   const PlatformTest = Layer.mergeAll(
-    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp" }),
+    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp", homeDir: null }),
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req) => Effect.succeed(HttpClientResponse.fromWeb(req, new Response("", { status: 204 })))),
@@ -2700,7 +2722,7 @@ test("App submits NewThreadPanel through AdeClient POST /threads with initialMes
   )
 
   const PlatformTest = Layer.mergeAll(
-    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp" }),
+    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp", homeDir: null }),
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req, url) => {
@@ -3332,7 +3354,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tab: "changes" })
 
     // External actions
-    expect(childProps(s, BranchMenuNoDeps)).toEqual({ path: wtPath, branch: "feat/login", connected: true, running: null })
+    expect(childProps(s, BranchMenuNoDeps)).toEqual({ path: wtPath, connected: true, running: null })
     s.childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedOpenInEditor())
       .expectExact(OpenInEditor)
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
@@ -3656,7 +3678,7 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
   )
 
   const PlatformTest = Layer.mergeAll(
-    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp" }),
+    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp", homeDir: null }),
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req, url) => {
@@ -4505,7 +4527,7 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
   )
 
   const PlatformTest = Layer.mergeAll(
-    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp" }),
+    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp", homeDir: null }),
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req, url) => {

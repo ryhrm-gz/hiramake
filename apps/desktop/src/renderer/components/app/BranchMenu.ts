@@ -4,22 +4,20 @@ import { UiSchema } from "effect/ui"
 import type { Html as HtmlNS } from "effect/ui/html"
 import { Html } from "effect/ui/html"
 import { Button, Menu } from "effect/ui/kit"
+import chevronDownSvg from "@tabler/icons/outline/chevron-down.svg" with { type: "text" }
 import codeSvg from "@tabler/icons/outline/code.svg" with { type: "text" }
 import copySvg from "@tabler/icons/outline/copy.svg" with { type: "text" }
-import gitBranchSvg from "@tabler/icons/outline/git-branch.svg" with { type: "text" }
 import externalLinkSvg from "@tabler/icons/outline/external-link.svg" with { type: "text" }
 import changesSvg from "@tabler/icons/outline/file-diff.svg" with { type: "text" }
 import { type GitStatus, hasConflicts } from "@ade/protocol"
 import { WorktreeGitStatus } from "../../services/GitQueries"
-import { basenameOf } from "../../state/WorkspaceState"
-import { ChangedFilesBadge, LineStats } from "../git/ChangeMark"
+import { ChangedFilesBadge } from "../git/ChangeMark"
 import { GitOperationIcons } from "../git/GitOperationIcon"
 import { canRunGitOperation, conflictedFiles, GIT_OPERATION_LABELS, GitOperation, gitOperationsFor } from "../git/lib/gitOperations"
 import { entriesOf, totalStats, uncommittedGroups } from "../git/lib/diffEntries"
-import { headLabel } from "../git/lib/headLabel"
 import { defineIcon } from "../icon/Icon"
 
-const BranchIcon = defineIcon(gitBranchSvg, { size: 14 })
+const ChevronIcon = defineIcon(chevronDownSvg, { size: 14, strokeWidth: 2 })
 const ChangesIcon = defineIcon(changesSvg)
 const EditorIcon = defineIcon(codeSvg)
 const TerminalIcon = defineIcon(externalLinkSvg)
@@ -53,12 +51,12 @@ const otherItems = [
 ]
 
 /**
- * The shown worktree's branch, how many lines are uncommitted in it and the next git operation there is something to do
- * for, which opens a menu of what to do with the worktree.
+ * How many lines are uncommitted in the shown worktree and the next git operation there is something to do for, which
+ * opens a menu of what to do with the worktree.
  *
  * ```
  * span (Menu)
- * ├─ button  branch, LineStats, NextMark
+ * ├─ button  UncommittedLines, NextMark, chevron
  * └─ div popup (while open)
  *    ├─ div <git operation>  OperationLabel, OperationNote (one per operation of gitOperationsFor)
  *    ├─ separator
@@ -70,8 +68,6 @@ export const BranchMenuNoDeps = Html.component({
   name: "BranchMenu",
   props: Schema.Struct({
     path: Schema.String,
-    /** The branch the server last reported, shown until git's status is read. */
-    branch: Schema.NullOr(Schema.String),
     connected: Schema.Boolean,
     /** The git operation on its way. */
     running: Schema.NullOr(GitOperation),
@@ -108,9 +104,8 @@ export const BranchMenuNoDeps = Html.component({
     },
   },
   view: (h, { open }) => {
-    const { path, branch, connected, running } = h.props
+    const { connected, running } = h.props
     const status = AsyncResult.isSuccess(h.queries.status) ? h.queries.status.value : null
-    const label = status === null ? (branch ?? basenameOf(path)) : headLabel(status)
     const can = (operation: GitOperation) =>
       connected && running === null && status !== null && canRunGitOperation(status, operation)
     const operations = gitOperationsFor(status)
@@ -134,17 +129,16 @@ export const BranchMenuNoDeps = Html.component({
         h.span.class("contents").children(
           Button(h, { element: menu.trigger({ element: h.button }) })
             .class(
-              "min-w-0 max-w-96 h-7 flex items-center gap-1.5 px-2.5 rounded-lg font-mono text-xs text-tx cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-bl",
+              "shrink-0 h-7 flex items-center gap-1.5 px-2.5 rounded-lg font-mono text-xs text-tx cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-bl",
               open ? "bg-ui" : "hover:bg-ui",
             )
             .children(
-              BranchIcon(h).class("shrink-0 text-tx-2"),
-              h.span.class("min-w-0 truncate").children(label),
-              status !== null && LineStats(h, totalStats(entriesOf(uncommittedGroups(status.files)))),
+              UncommittedLines(h, status),
               running !== null ? RunningMark(h, running) : status !== null && NextMark(h, status, can),
+              ChevronIcon(h).class("shrink-0 text-tx-2"),
             ),
           menu.positioner(h.div.class("z-50")).children(
-            menu.popup(h.div.attr("aria-label", `${label} の操作`).class("w-70 p-1 flex flex-col gap-px bg-bg-2 border border-ui-2 rounded-xl shadow-menu"))
+            menu.popup(h.div.attr("aria-label", "ワークツリーの操作").class("w-70 p-1 flex flex-col gap-px bg-bg-2 border border-ui-2 rounded-xl shadow-menu"))
               // Items are drawn only while the menu is open, so closed it adds no text to the page.
               .children(open && [
                 ...operations.map((operation) =>
@@ -180,6 +174,21 @@ export const BranchMenuNoDeps = Html.component({
 })
 
 type H = HtmlNS.H<BranchMenuMessage>
+
+/**
+ * The lines added and deleted, both also when one is zero, or that nothing is changed. Until git's status is read, or
+ * when it can't be, an icon holds their place.
+ */
+const UncommittedLines = (h: H, status: GitStatus | null) => {
+  if (status === null) return ChangesIcon(h, { size: 14, label: "ワークツリーの操作" }).class("shrink-0 text-tx-2")
+  if (status.totalFiles === 0) return h.span.class("shrink-0 font-sans text-tx-2").children("変更なし")
+  const { additions, deletions } = totalStats(entriesOf(uncommittedGroups(status.files)))
+  return h.span.class("shrink-0 inline-flex items-center gap-1.5 tabular-nums").children(
+    h.span.class("sr-only").children("未コミットの変更"),
+    h.span.class(additions > 0 ? "text-gr" : "text-tx-2").children(`+${additions}`),
+    h.span.class(deletions > 0 ? "text-re" : "text-tx-2").children(`−${deletions}`),
+  )
+}
 
 const RUNNING_LABELS = {
   commit: "コミット中…",

@@ -21,6 +21,7 @@ import {
   providerOptions,
   resolveNewThreadEffort,
   resolveNewThreadModel,
+  tildePath,
   visibleModelsForProvider,
 } from "../../state/WorkspaceState"
 import { defaultPreferences, SendKey, sendKeyHint } from "../../state/Preferences"
@@ -106,6 +107,8 @@ export const NewThreadPanelNoDeps = Html.component({
   props: Schema.Struct({
     /** Folder the thread runs in: a project folder or one of its worktrees. */
     cwd: Schema.String,
+    /** The user's home folder, shown as `~`. */
+    homeDir: Schema.optional(Schema.NullOr(Schema.String)),
     title: Schema.String,
     connected: Schema.Boolean,
     sendKey: Schema.optional(SendKey),
@@ -211,11 +214,16 @@ export const NewThreadPanelNoDeps = Html.component({
 })
 
 /** `div`: the worktree the thread will run in, and its folder. */
-const NewThreadContext = (h: H, props: { readonly title: string; readonly cwd: string }) =>
+const NewThreadContext = (
+  h: H,
+  props: { readonly title: string; readonly cwd: string; readonly homeDir?: string | null | undefined },
+) =>
   h.div.class("flex items-center gap-2 px-3 text-tx-2").children(
     FolderIcon(h),
     h.h2.class("min-w-0 truncate text-sm text-tx").children(props.title),
-    h.span.attr("title", props.cwd).class("min-w-0 shrink-2 truncate text-xs").children(props.cwd),
+    h.span.attr("title", props.cwd).class("min-w-0 shrink-2 truncate text-xs").children(
+      tildePath(props.cwd, props.homeDir ?? null),
+    ),
   )
 
 /** `div`: why the thread did not start, dismissable. */

@@ -12,7 +12,7 @@ import { LiveWorkspace } from "../state/LiveWorkspace"
 import type { TimelineItem } from "../state/Timeline"
 import type { WorkspaceState } from "../state/WorkspaceState"
 import { matchSampleFiles, sampleSkills } from "./prompt"
-import { FIXTURE_CWD, type ReplayFrame, sampleProviderCatalog, sampleTimelines } from "./workspace"
+import { FIXTURE_CWD, FIXTURE_HOME, type ReplayFrame, sampleProviderCatalog, sampleTimelines } from "./workspace"
 
 /** The workspace arrives once and the stream stays open (connected). */
 export const liveWorkspaceLayer = (workspace: WorkspaceState) =>
@@ -81,7 +81,7 @@ const json = (request: Parameters<typeof HttpClientResponse.fromWeb>[0], body: u
  * show. Everything else succeeds with no content.
  */
 export const fakeServerLayer = Layer.mergeAll(
-  DesktopBridge.layer({ serverUrl: "http://workbench.invalid", defaultCwd: FIXTURE_CWD }),
+  DesktopBridge.layer({ serverUrl: "http://workbench.invalid", defaultCwd: FIXTURE_CWD, homeDir: FIXTURE_HOME }),
   Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make((request, url) => {

@@ -60,8 +60,9 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(file).toString())
   })
 
-  const defaultCwd = process.env.ADE_DEFAULT_CWD ?? app.getPath("home")
-  ipcMain.handle("ade:config", (): AdeConfig => ({ serverUrl, defaultCwd }))
+  const homeDir = app.getPath("home")
+  const defaultCwd = process.env.ADE_DEFAULT_CWD ?? homeDir
+  ipcMain.handle("ade:config", (): AdeConfig => ({ serverUrl, defaultCwd, homeDir }))
   ipcMain.handle("ade:pick-directory", async (event): Promise<string | null> => {
     const win = BrowserWindow.fromWebContents(event.sender)
     const options: Electron.OpenDialogOptions = {

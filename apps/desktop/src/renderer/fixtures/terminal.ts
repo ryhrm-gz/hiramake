@@ -8,7 +8,7 @@ import { CommandError } from "../services/Commands"
 import { DesktopBridge } from "../services/DesktopBridge"
 import { TerminalSocket, type TerminalSocketConnection } from "../components/terminal/lib/TerminalMounts"
 import { CloseTerminal, CreateTerminal, WorktreeTerminals } from "../services/TerminalQueries"
-import { at, FIXTURE_CWD } from "./workspace"
+import { at, FIXTURE_CWD, FIXTURE_HOME } from "./workspace"
 
 export const makeTerminalInfo = (terminalId: string, overrides: Partial<TerminalInfo> = {}): TerminalInfo => ({
   terminalId,
@@ -150,7 +150,7 @@ export const terminalSocketLayer = (scripts: Readonly<Record<string, TerminalScr
         return new ScriptedConnection(id, scripts[id] ?? { output: sampleSession })
       },
     }),
-    DesktopBridge.layer({ serverUrl: "http://workbench.invalid", defaultCwd: FIXTURE_CWD }),
+    DesktopBridge.layer({ serverUrl: "http://workbench.invalid", defaultCwd: FIXTURE_CWD, homeDir: FIXTURE_HOME }),
   )
 
 // --- Terminal queries -----------------------------------------------------

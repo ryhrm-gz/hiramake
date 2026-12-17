@@ -53,7 +53,7 @@ The worktree's changes (`git/GitDiffPanel.ts`), files (`files/FilesPanel.ts`) an
 
 # Branch menu
 
-`app/BranchMenu.ts`, at the end of the worktree's tab bar (the `branch` slot of `WorktreeView`), shows the branch and the uncommitted lines of `WorktreeGitStatus`. What acts on the worktree as a whole goes in its menu: the git actions, its changes, opening it in the editor or an external terminal, and copying its path.
+`app/BranchMenu.ts`, at the end of the worktree's tab bar (the `branch` slot of `WorktreeView`), shows the uncommitted lines of `WorktreeGitStatus` (`+1 −33`, or 「変更なし」) with a chevron. What acts on the worktree as a whole goes in its menu: the git actions, its changes, opening it in the editor or an external terminal, and copying its path. The branch itself is under the chat, next to the thread's folder (`git/WorktreeBranch.ts` in `ThreadFooter`). A thread's folder is shown with the home folder as `~` (`tildePath`), which `App` gets from Electron (`homeDir` in `AdeConfig`).
 
 - Its git operations (`GitOperation` in `git/lib/gitOperations.ts`) are of two kinds. A push and a merge run git as it is, through the server's `pushBranch` and `mergeIntoBase`. The others take judgement, a message to write or a conflict to settle, so they are for an agent.
 - What an agent does is a git action (`GitAction` in `@ade/protocol`): a thread with a fixed prompt (`gitActionPrompts.ts` on the server), run by the model that the `gitActions` setting has for it. It follows the provider's permission mode, so the agent may ask for approval.

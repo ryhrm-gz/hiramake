@@ -23,6 +23,7 @@ import {
   runningGitAction,
   threadsForProject,
   threadsForWorktree,
+  tildePath,
   threadTitle,
   visibleModelsForProvider,
   type WorkspaceState,
@@ -777,4 +778,13 @@ test("a thread for a git action is called what its prompt's heading says", () =>
   const turn = ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "a", text: "# コミット\n\n## 目的\nコミットする。" })
   expect(threadTitle(reduceAll([started("commit"), turn]).threads.get("t1")!)).toBe("コミット")
   expect(threadTitle(reduceAll([started(), turn]).threads.get("t1")!)).toBe("# コミット ## 目的 コミットする。")
+})
+
+test("a path in the home folder is shown from ~", () => {
+  expect(tildePath("/Users/me/src/ade", "/Users/me")).toBe("~/src/ade")
+  expect(tildePath("/Users/me", "/Users/me/")).toBe("~")
+  expect(tildePath("C:\\Users\\me\\ade", "C:\\Users\\me")).toBe("~\\ade")
+  expect(tildePath("/Users/me2/ade", "/Users/me")).toBe("/Users/me2/ade")
+  expect(tildePath("/tmp/ade", "/")).toBe("/tmp/ade")
+  expect(tildePath("/tmp/ade", null)).toBe("/tmp/ade")
 })

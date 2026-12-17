@@ -18,6 +18,7 @@ import {
   FEAT_WORKTREE,
   FIX_WORKTREE,
   FIXTURE_CWD,
+  FIXTURE_HOME,
   LONG_PROJECT,
   makeWorkspace,
   makeWorktree,
@@ -103,12 +104,15 @@ const model = (overrides: Partial<Case.Case<typeof AppNoDeps>["model"] & object>
 
 const threadTab = (threadId: string) => ({ _tag: "Thread" as const, threadId })
 
+const props = { homeDir: FIXTURE_HOME }
+
 export const AppCases = Case.make(AppNoDeps, {
-  connecting: { layer: withWorkspace(liveWorkspaceConnectingLayer) },
-  empty: { layer: withWorkspace(liveWorkspaceLayer(makeWorkspace())) },
+  connecting: { props, layer: withWorkspace(liveWorkspaceConnectingLayer) },
+  empty: { props, layer: withWorkspace(liveWorkspaceLayer(makeWorkspace())) },
   /** As the app opens: the most recent thread's folder, on a new-thread composer. */
-  opened: { layer: sample },
+  opened: { props, layer: sample },
   thread: {
+    props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
       tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
@@ -116,6 +120,7 @@ export const AppCases = Case.make(AppNoDeps, {
     layer: sample,
   },
   approvalWaiting: {
+    props,
     model: model({
       selectedWorktree: FEAT_WORKTREE,
       tabs: { [FEAT_WORKTREE]: { items: [threadTab("t-feat")], active: "t-feat" } },
@@ -124,6 +129,7 @@ export const AppCases = Case.make(AppNoDeps, {
   },
   /** A worktree as it is created: its branch has no name yet, and closing its only tab removes it. */
   newWorktree: {
+    props,
     model: model({ selectedWorktree: NEW_WORKTREE }),
     layer: withWorkspace(
       liveWorkspaceLayer(
@@ -137,6 +143,7 @@ export const AppCases = Case.make(AppNoDeps, {
     ),
   },
   manyTabs: {
+    props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
       nextTabId: 2,
@@ -150,6 +157,7 @@ export const AppCases = Case.make(AppNoDeps, {
     layer: sample,
   },
   sidebarClosed: {
+    props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
       tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
@@ -159,6 +167,7 @@ export const AppCases = Case.make(AppNoDeps, {
   },
   /** The closed sidebar, held out by the pointer at the window's left edge. */
   sidebarFloating: {
+    props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
       tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
@@ -168,6 +177,7 @@ export const AppCases = Case.make(AppNoDeps, {
     layer: sample,
   },
   files: {
+    props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
       tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
@@ -178,6 +188,7 @@ export const AppCases = Case.make(AppNoDeps, {
   },
   /** The closed side panel, held out by the pointer at the window's right edge. */
   sidePanelFloating: {
+    props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
       tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
@@ -187,6 +198,7 @@ export const AppCases = Case.make(AppNoDeps, {
     layer: sample,
   },
   changes: {
+    props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
       tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
@@ -197,6 +209,7 @@ export const AppCases = Case.make(AppNoDeps, {
     layer: sample,
   },
   terminal: {
+    props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
       tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
@@ -205,6 +218,7 @@ export const AppCases = Case.make(AppNoDeps, {
     layer: sample,
   },
   history: {
+    props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
       tabs: { [FIXTURE_CWD]: { items: [{ _tag: "NewThread", id: autoTabId(FIXTURE_CWD) }], active: null } },
@@ -215,18 +229,22 @@ export const AppCases = Case.make(AppNoDeps, {
     layer: sample,
   },
   settings: {
+    props,
     model: model({ selectedWorktree: FIXTURE_CWD, showSettings: true }),
     layer: sample,
   },
   settingsWhileConnecting: {
+    props,
     model: model({ showSettings: true }),
     layer: withWorkspace(liveWorkspaceConnectingLayer),
   },
   collapsed: {
+    props,
     model: model({ selectedWorktree: LONG_PROJECT, collapsedProjects: [FIXTURE_CWD] }),
     layer: sample,
   },
   busySidebar: {
+    props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
       creatingWorktrees: [FIXTURE_CWD],
@@ -235,6 +253,7 @@ export const AppCases = Case.make(AppNoDeps, {
     layer: Layer.mergeAll(liveWorkspaceLayer(sampleWorkspace()), sampleThreadsLayer, appCommandsPendingLayer, platform),
   },
   sidebarError: {
+    props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
       error: "Git リポジトリではありません — 先に `git init` を実行してください (/Users/me/Downloads)",
@@ -243,6 +262,7 @@ export const AppCases = Case.make(AppNoDeps, {
   },
   /** A thread kept from a deleted worktree: listed in the project's history, read-only. */
   archivedThread: {
+    props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
       tabs: { [FIXTURE_CWD]: { items: [threadTab("t-fix")], active: "t-fix" } },
@@ -268,6 +288,7 @@ export const AppCases = Case.make(AppNoDeps, {
     ),
   },
   reconnecting: {
+    props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
       tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
@@ -276,6 +297,7 @@ export const AppCases = Case.make(AppNoDeps, {
   },
   /** A turn plays out through the live streams, one frame every 1.2s. */
   replay: {
+    props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
       tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },

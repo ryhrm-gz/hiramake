@@ -19,7 +19,7 @@ const start = Effect.gen(function*() {
   }
   const config = typeof window !== "undefined" && window.ade
     ? yield* Effect.promise(() => window.ade.getConfig())
-    : { serverUrl: "http://127.0.0.1:4100", defaultCwd: "/" }
+    : { serverUrl: "http://127.0.0.1:4100", defaultCwd: "/", homeDir: null }
 
   const PlatformLive = Layer.mergeAll(
     FetchHttpClient.layer,
@@ -28,7 +28,7 @@ const start = Effect.gen(function*() {
 
   yield* BrowserHost.mount(
     App,
-    { preferences, openTabs: loadOpenTabs(), layout: loadLayout() },
+    { preferences, openTabs: loadOpenTabs(), layout: loadLayout(), homeDir: config.homeDir },
     document.getElementById("root")!,
   ).pipe(Layer.provide(PlatformLive), Layer.launch)
 })

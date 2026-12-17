@@ -65,7 +65,7 @@ export function buildWorktreeViewProps(options: {
 /**
  * Isolated worktree tab bar with a `content` slot, so updating the active panel does not re-render the tabs,
  * a `branch` slot at the end of the bar, and a `rail` slot right of the panel. The bar is the window's title bar:
- * it lies over the top of `App`'s pane, across the side panel too, so the branch is always next to the panel's toggle.
+ * it lies over the top of `App`'s pane, across the side panel too, so the branch menu is always next to the panel's toggle.
  *
  * ```
  * div worktree-view (Tabs)
@@ -156,10 +156,10 @@ export const WorktreeViewNoDeps = Html.component({
               }),
             ),
             NewTabButton(h),
-            // The tabs scroll, so they give way first; a long branch is cut at half the bar. Over a docked side
-            // panel it takes all the room up to the panel's edge, so the tabs end there.
+            // The tabs scroll, so they give way. Over a docked side panel it takes all the room up to the panel's
+            // edge, so the tabs end there.
             h.div.class(
-              "shrink-0 max-w-1/2 min-w-[calc(var(--docked-panel-width)-44px-var(--titlebar-inset-end))] ml-auto flex items-center justify-end pl-1.5 duration-220 ease-panel motion-reduce:transition-none group-not-has-data-resizing/pane:transition-[min-width] group-has-data-resizing/pane:transition-none",
+              "shrink-0 min-w-[calc(var(--docked-panel-width)-44px-var(--titlebar-inset-end))] ml-auto flex items-center justify-end pl-1.5 duration-220 ease-panel motion-reduce:transition-none group-not-has-data-resizing/pane:transition-[min-width] group-has-data-resizing/pane:transition-none",
             ).children(h.slots.branch),
           ),
           h.div.class("flex-1 min-h-0 flex").children(

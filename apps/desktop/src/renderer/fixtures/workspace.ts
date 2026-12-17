@@ -16,7 +16,8 @@ import type {
 } from "../state/Timeline"
 import type { PendingApproval, ProjectState, ThreadState, WorkspaceState, WorktreeState } from "../state/WorkspaceState"
 
-export const FIXTURE_CWD = "/Users/me/src/ade"
+export const FIXTURE_HOME = "/Users/me"
+export const FIXTURE_CWD = `${FIXTURE_HOME}/src/ade`
 
 /** A fixed clock: `at(3)` is three seconds past the fixture epoch. */
 export const at = (seconds: number): string => {

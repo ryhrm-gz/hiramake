@@ -36,7 +36,7 @@ const sseBody = (chunks: ReadonlyArray<string>): ReadableStream<Uint8Array> => {
   })
 }
 
-const BridgeTest = DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp" })
+const BridgeTest = DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp", homeDir: null })
 
 const stored3: StoredEvent = {
   seq: 3,

@@ -112,6 +112,14 @@ export const basenameOf = (cwd: string): string => {
   return parts[parts.length - 1] ?? trimmed
 }
 
+/** `path` as it is shown, with the user's home folder as `~`. */
+export const tildePath = (path: string, homeDir: string | null): string => {
+  const home = homeDir === null ? "" : normalizeCwd(homeDir)
+  if (home === "" || !path.startsWith(home)) return path
+  const rest = path.slice(home.length)
+  return rest === "" || /^[\\/]/.test(rest) ? `~${rest}` : path
+}
+
 export const orderedThreads = (workspace: WorkspaceState): ReadonlyArray<ThreadState> =>
   Array.from(workspace.threads.values()).sort((a, b) => b.createdSeq - a.createdSeq)
 

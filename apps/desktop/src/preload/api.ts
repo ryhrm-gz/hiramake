@@ -2,6 +2,8 @@
 export interface AdeConfig {
   readonly serverUrl: string
   readonly defaultCwd: string
+  /** The user's home folder, or null where it isn't known, as in a browser. */
+  readonly homeDir: string | null
 }
 
 export interface ConfirmOptions {

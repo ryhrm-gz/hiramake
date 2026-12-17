@@ -3,6 +3,7 @@ import { Layer } from "effect"
 import { Case } from "effect/ui/testing"
 import { sampleImage, sampleLog } from "../../fixtures/attachments"
 import { threadCommandsFailingLayer, threadCommandsLayer, threadCommandsPendingLayer } from "../../fixtures/commands"
+import { gitLayer, makeGitStatus } from "../../fixtures/git"
 import { liveThreadsLayer, liveThreadsLoadingLayer } from "../../fixtures/live"
 import {
   approval,
@@ -104,11 +105,13 @@ const toolGallery = [
   turnSummary(),
 ]
 
-/** A timeline with `items`, and the thread's Commands. */
+const git = gitLayer({ status: makeGitStatus(FIXTURE_CWD) })
+
+/** A timeline with `items`, the thread's Commands and its folder's git status. */
 const withItems = (
   items: ReadonlyArray<TimelineItem>,
   commands: typeof threadCommandsLayer = threadCommandsLayer,
-) => Layer.merge(commands, liveThreadsLayer(() => items))
+) => Layer.mergeAll(commands, liveThreadsLayer(() => items), git)
 
 export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
   empty: {
@@ -117,7 +120,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
   },
   loading: {
     props: { thread: makeThread({ model: "claude-opus-5-5" }), connected: true, ...claudeProps },
-    layer: Layer.merge(threadCommandsLayer, liveThreadsLoadingLayer),
+    layer: Layer.mergeAll(threadCommandsLayer, liveThreadsLoadingLayer, git),
   },
   typical: {
     props: {

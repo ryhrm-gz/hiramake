@@ -3,7 +3,7 @@ import { conflictedFile, gitFailureLayer, gitLayer, makeGitStatus, modifiedFile,
 import { FIXTURE_CWD } from "../../fixtures/workspace"
 import { BranchMenuNoDeps } from "./BranchMenu"
 
-const props = { path: FIXTURE_CWD, branch: "main", connected: true, running: null }
+const props = { path: FIXTURE_CWD, connected: true, running: null }
 
 export const BranchMenuCases = Case.make(BranchMenuNoDeps, {
   clean: { props, layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD) }) },
@@ -99,15 +99,15 @@ export const BranchMenuCases = Case.make(BranchMenuNoDeps, {
       }),
     }),
   },
-  longBranch: {
+  manyLines: {
     props,
     layer: gitLayer({
       status: makeGitStatus(FIXTURE_CWD, {
-        branch: "fix/terminal-resize-flicker-after-webgl-context-loss",
         files: [modifiedFile("src/a.ts", 1240, 310)],
       }),
     }),
   },
-  detached: { props, layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { branch: null, detached: true }) }) },
-  notRepository: { props: { ...props, branch: null }, layer: gitFailureLayer("Git リポジトリではありません") },
+  /** Only lines added, so the zero is faint. */
+  added: { props, layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { files: [modifiedFile("src/a.ts", 5, 0)] }) }) },
+  notRepository: { props, layer: gitFailureLayer("Git リポジトリではありません") },
 })

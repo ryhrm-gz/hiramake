@@ -79,7 +79,7 @@ const emptyHttpClientLayer = Layer.succeed(
 )
 
 const panelLayer = (timelines: ReturnType<typeof liveThreadsLayer>) =>
-  Layer.merge(threadCommandsLayer, timelines).pipe(Layer.provideMerge(TestHost.layer()))
+  Layer.mergeAll(threadCommandsLayer, timelines, gitLayer({ status: makeGitStatus(FIXTURE_CWD) })).pipe(Layer.provideMerge(TestHost.layer()))
 
 /** A thread's timeline that starts with `items`, and which `push` changes by one event. */
 const pushedTimeline = (items: ReadonlyArray<TimelineItem>) =>
