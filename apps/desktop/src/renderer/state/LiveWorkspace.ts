@@ -1,4 +1,4 @@
-import { Effect, Stream } from "effect"
+import { Effect, Queue, Stream } from "effect"
 import { Query } from "effect/ui"
 import { applyStoredEvent, emptyWorkspace, type StoredEvent, WorkspaceState } from "@hiramake/protocol"
 import { HiramakeEvents, type EventStreamItem, reconnectSchedule } from "../services/HiramakeEvents"
@@ -6,37 +6,73 @@ import { EventFeed } from "../services/EventFeed"
 import { WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
 import { ProviderModels } from "../services/ProviderQueries"
 import { WorktreeTerminals } from "../services/TerminalQueries"
+import { isReadOnlyTool } from "../parsers/ToolCallParser"
 
 const invalidateAllGit = Effect.all(
   [WorktreeGitStatus.invalidate(), WorktreeGitBranchChanges.invalidate(), WorktreeGitDiff.invalidate()],
   { discard: true },
 )
 
-/** The git state an event may have changed. */
-const invalidateGit = (workspace: WorkspaceState, { event }: StoredEvent): Effect.Effect<void, never, Query.Cache> => {
+/** Where git may have changed: in one folder, or in any. */
+export type GitChange = { readonly path: string } | "anywhere"
+
+/**
+ * How long git changes are gathered before the worktrees are read again. An agent can finish several tools in a
+ * moment, and each new read cancels the one still running.
+ */
+export const GIT_REFRESH_WINDOW = "300 millis"
+
+/** The tools that run now, by thread and tool use id, with their names. */
+export type RunningTools = Map<string, string>
+
+/**
+ * Where an event may have changed git, if it may have. Keeps `running` up to date: a ToolCompleted has no name of its
+ * own, and only one of a tool that does more than read changes anything.
+ */
+export const gitChangeOf = (
+  workspace: WorkspaceState,
+  { event }: StoredEvent,
+  running: RunningTools,
+): GitChange | null => {
   switch (event._tag) {
     // What the agent did may have reached other worktrees, as a push does.
     case "TurnCompleted":
-      return invalidateAllGit
+      return "anywhere"
+    case "ToolStarted":
+      running.set(`${event.threadId}:${event.toolUseId}`, event.name)
+      return null
     case "ToolCompleted": {
+      const key = `${event.threadId}:${event.toolUseId}`
+      const name = running.get(key)
+      running.delete(key)
+      // One that started before this connection is not known, and may have changed something.
+      if (name !== undefined && isReadOnlyTool(name)) return null
       const thread = workspace.threads.get(event.threadId)
-      if (thread === undefined) return Effect.void
-      return Effect.all(
-        [
-          WorktreeGitStatus.invalidate({ path: thread.cwd }),
-          WorktreeGitBranchChanges.invalidate({ path: thread.cwd }),
-          WorktreeGitDiff.invalidate(),
-        ],
-        { discard: true },
-      )
+      return thread === undefined ? null : { path: thread.cwd }
     }
     case "WorktreeBranchRenamed": {
       const worktree = workspace.worktrees.get(event.worktreeId)
-      return worktree === undefined ? Effect.void : WorktreeGitStatus.invalidate({ path: worktree.path })
+      return worktree === undefined ? null : { path: worktree.path }
     }
     default:
-      return Effect.void
+      return null
   }
+}
+
+/** Reads again what `changes` may have changed, each worktree once. */
+const invalidateGit = (changes: ReadonlyArray<GitChange>): Effect.Effect<void, never, Query.Cache> => {
+  if (changes.includes("anywhere")) return invalidateAllGit
+  const paths = new Set(changes.flatMap((change) => change === "anywhere" ? [] : [change.path]))
+  return Effect.all(
+    [
+      ...[...paths].flatMap((path) => [
+        WorktreeGitStatus.invalidate({ path }),
+        WorktreeGitBranchChanges.invalidate({ path }),
+      ]),
+      WorktreeGitDiff.invalidate(),
+    ],
+    { discard: true },
+  )
 }
 
 /** Everything that may have changed on the server while there was no connection to it. */
@@ -60,38 +96,50 @@ export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("hiramak
     Effect.gen(function*() {
       const events = yield* HiramakeEvents
       const feed = yield* EventFeed
-      return () => {
-        let workspace = emptyWorkspace
-        let hasConnected = false
-        let hadErrorBeforeConnect = false
+      return () =>
+        Stream.unwrap(Effect.gen(function*() {
+          let workspace = emptyWorkspace
+          let hasConnected = false
+          let hadErrorBeforeConnect = false
+          const running: RunningTools = new Map()
+          const gitChanges = yield* Queue.unbounded<GitChange>()
 
-        const receive = (item: EventStreamItem): Effect.Effect<void, never, Query.Cache> => {
-          if (item._tag === "Event") {
-            workspace = applyStoredEvent(workspace, item.stored)
-            return invalidateGit(workspace, item.stored)
+          const receive = (item: EventStreamItem): Effect.Effect<void, never, Query.Cache> => {
+            if (item._tag === "Event") {
+              workspace = applyStoredEvent(workspace, item.stored)
+              const change = gitChangeOf(workspace, item.stored, running)
+              return change === null ? Effect.void : Queue.offer(gitChanges, change)
+            }
+            workspace = item.workspace
+            // Their ToolCompleted, if it comes, reads git again anyway.
+            running.clear()
+            const stale = hasConnected ? invalidateAll : hadErrorBeforeConnect ? ProviderModels.invalidate() : Effect.void
+            hasConnected = true
+            return stale
           }
-          workspace = item.workspace
-          const stale = hasConnected ? invalidateAll : hadErrorBeforeConnect ? ProviderModels.invalidate() : Effect.void
-          hasConnected = true
-          return stale
-        }
 
-        return events.stream.pipe(
-          Stream.tapError(() =>
-            Effect.sync(() => {
-              hadErrorBeforeConnect = true
-            }).pipe(Effect.andThen(Query.reconnecting))
-          ),
-          Stream.retry(reconnectSchedule),
-          Stream.orDie,
-          Stream.mapEffect((item) =>
-            Effect.suspend(() => receive(item)).pipe(
-              Effect.andThen(feed.publish(item)),
-              Effect.andThen(Effect.sync(() => workspace)),
-            )
-          ),
-        )
-      }
+          const workspaces = events.stream.pipe(
+            Stream.tapError(() =>
+              Effect.sync(() => {
+                hadErrorBeforeConnect = true
+              }).pipe(Effect.andThen(Query.reconnecting))
+            ),
+            Stream.retry(reconnectSchedule),
+            Stream.orDie,
+            Stream.mapEffect((item) =>
+              Effect.suspend(() => receive(item)).pipe(
+                Effect.andThen(feed.publish(item)),
+                Effect.andThen(Effect.sync(() => workspace)),
+              )
+            ),
+          )
+          const gitRefreshes = Stream.fromQueue(gitChanges).pipe(
+            Stream.groupedWithin(Number.POSITIVE_INFINITY, GIT_REFRESH_WINDOW),
+            Stream.mapEffect(invalidateGit),
+            Stream.drain,
+          )
+          return Stream.merge(workspaces, gitRefreshes, { haltStrategy: "left" })
+        }))
     }),
   )
 }

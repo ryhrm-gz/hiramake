@@ -15,7 +15,9 @@ import { HiramakeEvents, EventsDisconnected, type EventStreamItem } from "../src
 import { DesktopBridge } from "../src/renderer/services/DesktopBridge"
 import { EventFeed } from "../src/renderer/services/EventFeed"
 import { LiveThread } from "../src/renderer/state/LiveThread"
-import { LiveWorkspace } from "../src/renderer/state/LiveWorkspace"
+import { gitChangeOf, LiveWorkspace, type RunningTools } from "../src/renderer/state/LiveWorkspace"
+import { WorktreeGitStatus } from "../src/renderer/services/GitQueries"
+import { makeGitStatus } from "../src/renderer/fixtures/git"
 import type { TimelineItem } from "../src/renderer/state/Timeline"
 
 const stored1: StoredEvent = {
@@ -173,7 +175,8 @@ const takeStates = (count: number) =>
   Effect.gen(function*() {
     const workspace = yield* LiveWorkspace
     const fiber = yield* workspace({}).pipe(Stream.take(count), Stream.runCollect, Effect.forkChild)
-    yield* TestClock.adjust("1 second")
+    // In steps, so that the stream has begun to wait before the next connection by the time the clock gets there.
+    yield* Effect.repeat(TestClock.adjust("100 millis"), { times: 9 })
     return yield* Fiber.join(fiber)
   })
 
@@ -299,4 +302,74 @@ test("LiveThread keeps trying until the server answers", async () => {
   const seen = await followThread(layer, () => Effect.sleep("700 millis"))
   expect(requests).toHaveLength(2)
   expect(seen).toEqual([["hello"]])
+})
+
+// --- Git reads after what an agent did -------------------------------------
+
+const toolStarted = (seq: number, toolUseId: string, name: string, threadId = "t1"): StoredEvent => ({
+  seq,
+  at: "2026-12-13T10:00:04.000Z",
+  event: { _tag: "ToolStarted", threadId, turnId: "turn-1", toolUseId, name, input: {} },
+})
+
+const toolCompleted = (seq: number, toolUseId: string, threadId = "t1"): StoredEvent => ({
+  seq,
+  at: "2026-12-13T10:00:05.000Z",
+  event: { _tag: "ToolCompleted", threadId, turnId: "turn-1", toolUseId, isError: false, output: "" },
+})
+
+test("gitChangeOf finds git changed by a tool that may write, and not by one that only reads", () => {
+  const workspace = workspaceAfter(stored1, stored2)
+  const running: RunningTools = new Map()
+  const changeOf = (stored: StoredEvent) => gitChangeOf(workspace, stored, running)
+
+  expect(changeOf(toolStarted(3, "tu-read", "Read"))).toBeNull()
+  expect(changeOf(toolCompleted(4, "tu-read"))).toBeNull()
+  expect(changeOf(toolStarted(5, "tu-bash", "Bash"))).toBeNull()
+  expect(changeOf(toolCompleted(6, "tu-bash"))).toEqual({ path: "/tmp/repo" })
+  // Started before this connection: what it was is not known.
+  expect(changeOf(toolCompleted(7, "tu-earlier"))).toEqual({ path: "/tmp/repo" })
+  // The same id in another thread is another call.
+  expect(changeOf(toolStarted(8, "tu-1", "Read", "t2"))).toBeNull()
+  expect(changeOf(toolCompleted(9, "tu-1"))).toEqual({ path: "/tmp/repo" })
+  expect(changeOf({ seq: 10, at: "2026-12-13T10:00:06.000Z", event: { _tag: "TurnCompleted", threadId: "t1", turnId: "turn-1", status: "completed" } }))
+    .toBe("anywhere")
+  expect(running.size).toBe(1)
+})
+
+test("LiveWorkspace reads a worktree's git status once for tools that finish together, and not for reads", async () => {
+  const path = "/tmp/repo"
+  let fetches = 0
+  const { layer } = connections([
+    snapshot(stored1, stored2),
+    live(toolStarted(3, "tu-read", "Read")),
+    live(toolCompleted(4, "tu-read")),
+    live(toolStarted(5, "tu-edit", "Edit")),
+    live(toolStarted(6, "tu-bash", "Bash")),
+    live(toolCompleted(7, "tu-edit")),
+    live(toolCompleted(8, "tu-bash")),
+  ])
+  const status = WorktreeGitStatus.toLayer(({ path }) =>
+    Effect.sync(() => {
+      fetches++
+      return makeGitStatus(path)
+    })
+  )
+
+  await Effect.gen(function*() {
+    yield* WorktreeGitStatus.changes({ path }).pipe(Stream.runDrain, Effect.forkChild)
+    yield* WorktreeGitStatus.get({ path })
+    expect(fetches).toBe(1)
+
+    const workspace = yield* LiveWorkspace
+    yield* workspace({}).pipe(Stream.runDrain, Effect.forkChild)
+    yield* Effect.repeat(TestClock.adjust("50 millis"), { times: 4 })
+    expect(fetches).toBe(1)
+    yield* Effect.repeat(TestClock.adjust("50 millis"), { times: 4 })
+    expect(fetches).toBe(2)
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(Layer.merge(workspaceLayer(layer), status)),
+    Effect.runPromise,
+  )
 })

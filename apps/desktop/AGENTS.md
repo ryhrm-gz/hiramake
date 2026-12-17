@@ -17,6 +17,7 @@
 - `LiveThread` is one thread's timeline. `ThreadTimeline` queries it, so it is loaded (`GET /threads/:threadId/events`) when the thread is first shown and dropped a few minutes after it is last shown. New events reach it from `LiveWorkspace` through `EventFeed`.
 - A tool output over 8,192 characters is only a preview in the timeline: `ToolCallItem.output` is its start and `cut` the rest. `CutToolOutput` loads what the server kept of it (`GET /tool-outputs/:seq`, at most about a million characters) through `FullToolOutput` when the user asks for it.
 - A tool call in the timeline draws its input and output only while its fold is open (`toolCallOpen` in `TimelineItemView`'s Model): a long thread has hundreds of calls, and most are never opened.
+- `LiveWorkspace` reads git again after what may have changed it (`gitChangeOf`): a tool that may write, in its thread's worktree, and the end of a turn, everywhere. A tool that only reads (`isReadOnlyTool`) changes nothing. What comes within `GIT_REFRESH_WINDOW` is read once, as each new read cancels the one still running.
 - A new event type goes into `applyStoredEvent` if it changes what is listed or a thread's state, which the server runs too: a new field of the state also needs a column in `Database.ts`. If it shows in the timeline it goes into `applyToTimeline`.
 
 # Layout kept for the next start

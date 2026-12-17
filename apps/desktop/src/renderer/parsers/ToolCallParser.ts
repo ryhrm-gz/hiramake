@@ -918,6 +918,32 @@ const tryParseAskQuestion = (raw: Record<string, unknown>): ParsedToolInput | nu
 }
 
 /** Parses tool input JSON into a structured representation for rich rendering, falling back to `Raw`. */
+/** The tools, of either provider, that only read: a call of one changes no file. */
+const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
+  "read",
+  "read_file",
+  "view_file",
+  "grep",
+  "grep_search",
+  "search_files",
+  "ripgrep",
+  "rg",
+  "glob",
+  "find_by_name",
+  "list_dir",
+  "webfetch",
+  "read_url_content",
+  "websearch",
+  "search_web",
+  "todowrite",
+  "update_steps",
+  "askuserquestion",
+  "ask_question",
+])
+
+/** Whether a call of `toolName` surely changes no file. An unknown tool may. */
+export const isReadOnlyTool = (toolName: string): boolean => READ_ONLY_TOOLS.has(toolName.trim().toLowerCase())
+
 export const parseToolInput = (toolName: string, inputJson: string): ParsedToolInput => {
   const recordOpt = decodeJsonRecord(inputJson)
   if (Option.isNone(recordOpt)) {
