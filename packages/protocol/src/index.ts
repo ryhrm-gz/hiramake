@@ -2,7 +2,11 @@
  * ADE wire protocol, shared by the server and every client.
  *
  *   Commands: HTTP (HttpApi, schema-validated, typed client + OpenAPI)
- *   Events:   GET /events (SSE). id = seq, data = StoredEvent JSON
+ *   Events:   GET /events (SSE). id = seq, data = EventMessage JSON
+ *
+ * `/events` first sends what a client missed since `after`, then `CaughtUp`, then every event as it happens.
+ * What it missed is only the outline: projects, worktrees, settings, and which threads there are and what state
+ * they are in. What was said and done in one thread is at `GET /threads/:threadId/events`.
  */
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
@@ -548,13 +552,20 @@ export const AppEvent = Schema.Union([
 ])
 export type AppEvent = typeof AppEvent.Type
 
-/** What the event log stores and what each SSE message carries. */
+/** What the event log stores. */
 export const StoredEvent = Schema.Struct({
   seq: Schema.Int,
   at: Schema.String,
   event: AppEvent,
 })
 export type StoredEvent = typeof StoredEvent.Type
+
+/** Everything the client missed was sent, and from here on it gets events as they happen. */
+export const CaughtUp = Schema.TaggedStruct("CaughtUp", {})
+
+/** What each SSE message of `/events` carries. */
+export const EventMessage = Schema.Union([StoredEvent, CaughtUp])
+export type EventMessage = typeof EventMessage.Type
 
 // ---------------------------------------------------------------------------
 // Errors (the status code travels with the error)
@@ -781,6 +792,12 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
     payload: MessageInput,
     success: Schema.Struct({ turnId: Schema.String }),
     error: [ThreadNotFound, TurnInProgress, ProviderUnavailable, ThreadArchived, AttachmentNotFound],
+  }),
+  /** Everything in the log about one thread after `after`, oldest first. */
+  HttpApiEndpoint.get("getThreadEvents", "/threads/:threadId/events", {
+    params: ThreadParams,
+    query: { after: Schema.NumberFromString },
+    success: Schema.Struct({ events: Schema.Array(StoredEvent) }),
   }),
   HttpApiEndpoint.post("interrupt", "/threads/:threadId/interrupt", {
     params: ThreadParams,
