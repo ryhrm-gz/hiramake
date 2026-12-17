@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, rmSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Effect, Fiber, Stream } from "effect"
@@ -93,6 +93,22 @@ test("events of one type are found by an index", () =>
     expect(plan).toMatchObject([{ detail: "SEARCH events USING INDEX events_type (type=?)" }])
   }))
 
+test("of a deleted thread only its ThreadDeleted stays in the log", async () => {
+  await run(Effect.gen(function*() {
+    const store = yield* EventStore
+    yield* Effect.forEach([
+      { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp" },
+      { _tag: "ThreadStarted", threadId: "t2", provider: "claude", cwd: "/tmp" },
+      { _tag: "TurnStarted", ...turn, text: "hi" },
+      { _tag: "ThreadDeleted", threadId: "t1" },
+    ] satisfies ReadonlyArray<AppEvent>, store.append)
+    expect((yield* store.since(0)).map(({ seq, event }) => [seq, event._tag])).toEqual([
+      [2, "ThreadStarted"],
+      [4, "ThreadDeleted"],
+    ])
+  }))
+})
+
 test("rows that can't be read are left out, and the rest of the log is read", () =>
   withFile(async (filename) => {
     await run(
@@ -122,6 +138,35 @@ test("rows that can't be read are left out, and the rest of the log is read", ()
       const outline = yield* store.stream(0).pipe(Stream.take(4), Stream.runCollect)
       expect(outline.map((message) => "seq" in message ? message.seq : message._tag)).toEqual([1, 2, 3, "CaughtUp"])
     }), filename)
+  }))
+
+test("the space of deleted events goes back to the disk at the next start", () =>
+  withFile(async (filename) => {
+    const write = (threadId: string, megabytes: number) =>
+      Effect.flatMap(EventStore, (store) =>
+        Effect.forEach(
+          Array.from({ length: megabytes }),
+          () => store.append({ _tag: "MessageCompleted", threadId, turnId: "turn-1", text: "x".repeat(1024 * 1024) }),
+          { discard: true },
+        ))
+    await run(write("big", 24).pipe(Effect.andThen(write("kept", 1))), filename)
+    await run(
+      Effect.flatMap(EventStore, (store) => Effect.asVoid(store.append({ _tag: "ThreadDeleted", threadId: "big" }))),
+      filename,
+    )
+    expect(statSync(filename).size).toBeGreaterThan(24_000_000)
+    const { next, kept } = await run(
+      Effect.gen(function*() {
+        const store = yield* EventStore
+        const kept = (yield* store.since(0)).map(({ seq }) => seq)
+        const next = yield* store.append({ _tag: "ThreadStopped", threadId: "kept" })
+        return { next, kept }
+      }),
+      filename,
+    )
+    expect(statSync(filename).size).toBeLessThan(3_000_000)
+    expect(kept).toEqual([25, 26])
+    expect(next.seq).toBe(27)
   }))
 
 const stored = (events: ReadonlyArray<AppEvent>): ReadonlyArray<StoredEvent> =>

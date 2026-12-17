@@ -33,6 +33,7 @@ const ThreadsHandlers = HttpApiBuilder.group(
       respondToApproval: ({ params, payload }) =>
         threads.respondToApproval(params.threadId, params.requestId, payload),
       stopThread: ({ params }) => threads.stopThread(params.threadId),
+      deleteThread: ({ params }) => threads.deleteThread(params.threadId),
       resumeThread: ({ params }) => threads.resumeThread(params.threadId),
       setPermissionMode: ({ params, payload }) =>
         threads.setPermissionMode(params.threadId, payload.permissionMode),

@@ -322,6 +322,32 @@ test("thread round trip over HTTP + SSE", async () => {
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(fakeQuery))))
 })
 
+test("deleting a thread stops its turn and leaves nothing of it, and does nothing the second time", async () => {
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+    const { threadId } = yield* client.startThread({
+      payload: { provider: "claude", cwd: "/tmp", initialMessage: { text: "list files" } },
+    })
+    const other = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } })
+    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`)
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"))
+
+    yield* client.deleteThread({ params: { threadId } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadDeleted"))
+    yield* client.deleteThread({ params: { threadId } })
+
+    const left = yield* client.getThreadEvents({ params: { threadId }, query: { after: 0 } })
+    expect(left.events.map(({ event }) => event._tag)).toEqual(["ThreadDeleted"])
+    const gone = yield* Effect.flip(client.sendTurn({ params: { threadId }, payload: { text: "still there?" } }))
+    expect(gone._tag).toBe("ThreadNotFound")
+    const kept = yield* client.getThreadEvents({ params: other, query: { after: 0 } })
+    expect(kept.events.map(({ event }) => event._tag)).toEqual(["ThreadStarted"])
+  })
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(fakeQuery))))
+})
+
 test("approval deny propagates reason and unknown/resolved approvals return 404", async () => {
   const program = Effect.gen(function*() {
     const client = yield* HttpApiClient.make(Api)

@@ -79,7 +79,7 @@ export class ProviderService extends Context.Service<ProviderService, {
   ): Effect.Effect<ReadonlyArray<ProviderSkill>, ProviderSkillsFailed>
   /** Stops the thread's agent session if one is running; a stopped thread is left as is. */
   stopIfActive(threadId: string): Effect.Effect<void>
-  /** Stops the thread if needed, records ThreadDeleted and drops its events and attachments. */
+  /** Stops the thread if needed and drops its events and attachments. Nothing happens if there is no such thread. */
   deleteThread(threadId: string): Effect.Effect<void>
 }>()("ade/server/ProviderService") {
   static readonly layer = Layer.effect(
@@ -452,7 +452,6 @@ export class ProviderService extends Context.Service<ProviderService, {
           if (!(yield* store.threadRecord(threadId))) return
           yield* attachments.remove(yield* store.attachmentIds(threadId))
           yield* store.append({ _tag: "ThreadDeleted", threadId })
-          yield* store.purgeThread(threadId)
         }).pipe(withThreadLock(threadId))
         locks.delete(threadId)
       })

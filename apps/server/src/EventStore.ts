@@ -52,7 +52,10 @@ const projectLifecycleTypes = "('ProjectAdded', 'ProjectRemoved', 'ThreadStarted
  * its event changed, is left out with a warning: the rest of the log is still good.
  */
 export class EventStore extends Context.Service<EventStore, {
-  /** A completed message or thought also takes the place of the deltas it was streamed in. */
+  /**
+   * A completed message or thought also takes the place of the deltas it was streamed in, and a ThreadDeleted
+   * that of everything in its thread: it alone stays, so clients that reconnect drop the thread too.
+   */
   append(event: AppEvent): Effect.Effect<StoredEvent>
   since(afterSeq: number, threadId?: string): Effect.Effect<ReadonlyArray<StoredEvent>>
   /**
@@ -78,8 +81,6 @@ export class EventStore extends Context.Service<EventStore, {
     readonly settings: Settings
     readonly agentPermissionModeSeq: Record<ProviderKind, number>
   }>
-  /** Drops a deleted thread's events, keeping its ThreadDeleted so clients replaying the log still drop it. */
-  purgeThread(threadId: string): Effect.Effect<void>
 }>()("ade/server/EventStore") {
   static readonly layer = (filename: string) =>
     Layer.effect(
@@ -88,6 +89,10 @@ export class EventStore extends Context.Service<EventStore, {
         const db = yield* Effect.acquireRelease(
           Effect.sync(() => open(filename)),
           (db) => Effect.sync(() => db.close()),
+        )
+        // Not worth failing to start over, such as when the disk is too full for the copy it makes.
+        yield* Effect.try(() => compact(db)).pipe(
+          Effect.catch((err) => Effect.logWarning(`Could not compact ${filename}: ${String(err.cause)}`)),
         )
         const pubsub = yield* Effect.acquireRelease(PubSub.unbounded<StoredEvent>(), PubSub.shutdown)
         // insert + publish must not interleave, or subscribers could see seq out of order
@@ -135,7 +140,7 @@ export class EventStore extends Context.Service<EventStore, {
           "SELECT seq, at, payload FROM events WHERE type = 'TurnStarted' AND thread_id = ? ORDER BY seq",
         )
         const deleteThreadEvents = db.query<unknown, [string]>(
-          "DELETE FROM events WHERE thread_id = ? AND type != 'ThreadDeleted'",
+          "DELETE FROM events WHERE thread_id = ?",
         )
         // Only deltas of what is still streaming are in the log, so going by type finds them at once.
         const deleteDeltas = db.query<unknown, [string, string, string, string | null]>(
@@ -151,6 +156,7 @@ export class EventStore extends Context.Service<EventStore, {
             const deltas = event._tag === "MessageCompleted" ? "MessageDelta" : "ThinkingDelta"
             deleteDeltas.run(deltas, threadId, event.turnId, event.parentToolUseId ?? null)
           }
+          if (event._tag === "ThreadDeleted") deleteThreadEvents.run(threadId)
           return insert.get(threadId, event._tag, at, JSON.stringify(encode(event)))!.seq
         })
 
@@ -265,10 +271,6 @@ export class EventStore extends Context.Service<EventStore, {
             return Array.from(records.values())
           })
 
-        // Under the append lock, so a concurrent stream never reads half of a purge.
-        const purgeThread = (threadId: string) =>
-          Effect.sync(() => void deleteThreadEvents.run(threadId)).pipe(Semaphore.withPermits(lock, 1))
-
         return EventStore.of({
           append,
           since,
@@ -282,7 +284,6 @@ export class EventStore extends Context.Service<EventStore, {
           worktrees,
           settings,
           settingsState,
-          purgeThread,
         })
       }),
     )
@@ -429,4 +430,19 @@ function open(filename: string): Database {
   db.run("CREATE INDEX IF NOT EXISTS events_thread ON events (thread_id, seq)")
   db.run("CREATE INDEX IF NOT EXISTS events_type ON events (type, seq)")
   return db
+}
+
+/** Less free space than this in the file is left for new events to fill. */
+const COMPACT_FROM_BYTES = 16 * 1024 * 1024
+
+/**
+ * Gives the space of deleted events back to the disk, once it is a quarter of the file. SQLite keeps it in the file
+ * otherwise. This writes the whole file anew, so it is for startup, before anyone waits for an answer.
+ */
+function compact(db: Database): void {
+  const pragma = (name: string) => Object.values(db.query<Record<string, number>, []>(`PRAGMA ${name}`).get()!)[0]!
+  const free = pragma("freelist_count")
+  if (free * pragma("page_size") < COMPACT_FROM_BYTES || free < pragma("page_count") / 4) return
+  db.run("VACUUM")
+  db.run("PRAGMA wal_checkpoint(TRUNCATE)")
 }
