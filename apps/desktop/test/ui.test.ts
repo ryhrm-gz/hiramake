@@ -64,13 +64,13 @@ import { FilesPanelNoDeps } from "../src/renderer/components/files/FilesPanel"
 import { FileTree, FileTreeEvents } from "../src/renderer/components/files/FileTree"
 import { FileLines } from "../src/renderer/components/files/FileView"
 import { fileQueriesLayer } from "../src/renderer/fixtures/files"
+import { liveThreadsLayer, liveWorkspaceLayer } from "../src/renderer/fixtures/live"
 import { sampleProviderCatalog } from "../src/renderer/fixtures/workspace"
 import { DiffFileList, DiffFileListEvents } from "../src/renderer/components/git/DiffFileList"
 import { DiffBodyView } from "../src/renderer/components/git/DiffView"
 import { GitDiffPanelNoDeps } from "../src/renderer/components/git/GitDiffPanel"
 import { branchGroups, uncommittedGroups } from "../src/renderer/components/git/lib/diffEntries"
 import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
-import { LiveWorkspace } from "../src/renderer/state/LiveWorkspace"
 import {
   NewThreadConfigRow,
   NewThreadConfigRowEvents,
@@ -101,7 +101,7 @@ import { EditPrompt } from "../src/renderer/components/thread/lib/PromptEditor"
 import { PromptInputEvents } from "../src/renderer/components/thread/lib/PromptInputModel"
 import { ThreadComposerEvents, ThreadComposerNoDeps } from "../src/renderer/components/thread/Composer"
 import { ThreadPanelNoDeps } from "../src/renderer/components/thread/ThreadPanel"
-import { ThreadTimeline, TimelineItemView } from "../src/renderer/components/thread/Timeline"
+import { ThreadTimeline, TimelineItemView, TimelineList } from "../src/renderer/components/thread/Timeline"
 import { WorktreeGitBadgeNoDeps } from "../src/renderer/components/git/WorktreeGitBadge"
 import { loadOpenTabs, SaveOpenTabs } from "../src/renderer/services/OpenTabsStore"
 import { SavePreferences } from "../src/renderer/services/PreferencesStore"
@@ -249,6 +249,7 @@ const userMessage = (text: string) => ({
 
 const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
   threadId: "t1",
+  title: null,
   provider: "claude",
   cwd: "/Users/me/ade",
   model: "claude-sonnet-4-5",
@@ -261,7 +262,6 @@ const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
   startedAt: "2026-12-13T10:00:01.000Z",
   updatedAt: "2026-12-13T10:00:01.000Z",
   lastSeq: 1,
-  items: [],
   pendingApprovals: [],
   ...overrides,
 })
@@ -536,7 +536,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
     cwd: "/Users/me/ryhrm-gz-ade/ade/k3j9x2",
     status: "running",
     createdSeq: 3,
-    items: [userMessage("Fix   sidebar\n  bug")],
+    title: "Fix sidebar bug",
     pendingApprovals: [
       {
         requestId: "req-1",
@@ -731,8 +731,8 @@ test("BranchMenu names a folder without a branch after the folder", () => {
 })
 
 test("ThreadHistory lists the worktree's threads, marks the one shown, and reports the one clicked", () => {
-  const latest = makeThread({ threadId: "t-recent", provider: "antigravity", createdSeq: 5, items: [userMessage("Latest task")] })
-  const kept = makeThread({ threadId: "t-kept", cwd: "/Users/me/wt/old", createdSeq: 3, items: [userMessage("Kept task")] })
+  const latest = makeThread({ threadId: "t-recent", provider: "antigravity", createdSeq: 5, title: "Latest task" })
+  const kept = makeThread({ threadId: "t-kept", cwd: "/Users/me/wt/old", createdSeq: 3, title: "Kept task" })
   const workspace = makeWorkspace({
     projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
     worktrees: new Map([
@@ -796,14 +796,14 @@ test("WorktreeViewNoDeps shows a dragged tab where it would land and reports the
 })
 
 test("App opens past threads from the worktree history as tabs, adds and closes tabs, and swaps a started composer for its thread", () => {
-  const rootThread = makeThread({ threadId: "t-root", cwd: "/Users/me/ade", createdSeq: 3, items: [userMessage("Root work")] })
-  const old = makeThread({ threadId: "t-old", cwd: "/Users/me/wt/feat", createdSeq: 4, items: [userMessage("Earlier task")] })
+  const rootThread = makeThread({ threadId: "t-root", cwd: "/Users/me/ade", createdSeq: 3, title: "Root work" })
+  const old = makeThread({ threadId: "t-old", cwd: "/Users/me/wt/feat", createdSeq: 4, title: "Earlier task" })
   const recent = makeThread({
     threadId: "t-recent",
     cwd: "/Users/me/wt/feat",
     createdSeq: 5,
     provider: "antigravity",
-    items: [userMessage("Latest task")],
+    title: "Latest task",
   })
   const workspace = makeWorkspace({
     lastSeq: 5,
@@ -914,7 +914,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
 test("App opens the tabs that were open when it last ran, in their order, and saves them as they move", () => {
   const path = "/Users/me/ade"
   const threads = ["t1", "t2"].map((threadId, i) =>
-    makeThread({ threadId, cwd: path, createdSeq: i + 2, items: [userMessage(threadId)] })
+    makeThread({ threadId, cwd: path, createdSeq: i + 2, title: threadId })
   )
   const workspace = makeWorkspace({
     lastSeq: 3,
@@ -1132,7 +1132,7 @@ test("SettingsPanel toggles whether deleting a worktree deletes its threads", ()
 })
 
 test("App deletes a worktree after confirmation and falls back to the project folder", () => {
-  const thread = makeThread({ threadId: "t1", cwd: "/Users/me/wt/feat", createdSeq: 3, items: [userMessage("Feat work")] })
+  const thread = makeThread({ threadId: "t1", cwd: "/Users/me/wt/feat", createdSeq: 3, title: "Feat work" })
   const workspace = makeWorkspace({
     lastSeq: 3,
     projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
@@ -1296,7 +1296,7 @@ test("App asks before removing a closed worktree that has changes, and keeps one
 })
 
 test("App keeps a worktree with a thread, and the project folder, when their last tab closes", () => {
-  const thread = makeThread({ threadId: "t1", cwd: newWorktree, createdSeq: 3, items: [userMessage("Work")] })
+  const thread = makeThread({ threadId: "t1", cwd: newWorktree, createdSeq: 3, title: "Work" })
   Effect.gen(function*() {
     for (const path of [newWorktree, "/Users/me/ade"]) {
       const { s, isDeleting } = yield* closeLastTab(workspaceWithNewWorktree([thread]), path)
@@ -1598,7 +1598,7 @@ test("SettingsPanel shows loading and error states for provider models", () => {
 })
 
 test("App lists threads kept from deleted worktrees in the project folder's history, read-only", () => {
-  const kept = makeThread({ threadId: "t-kept", cwd: "/Users/me/wt/old", createdSeq: 3, items: [userMessage("Kept task")] })
+  const kept = makeThread({ threadId: "t-kept", cwd: "/Users/me/wt/old", createdSeq: 3, title: "Kept task" })
   const workspace = makeWorkspace({
     lastSeq: 4,
     projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
@@ -1889,7 +1889,7 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
   const thread = makeThread({
     status: "running",
     activeTurnId: "turn-1",
-    items: [userMessage("Inspect workspace")],
+    title: "Inspect workspace",
     pendingApprovals: [
       {
         requestId: "req-1",
@@ -1919,7 +1919,7 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
       approvals: ["req-1", "req-2"],
     })
     expect(childProps(s, ThreadTimeline)).toEqual({
-      items: thread.items,
+      threadId: thread.threadId,
       provider: thread.provider,
       cwd: thread.cwd,
       pendingApprovalsCount: 2,
@@ -2023,9 +2023,9 @@ test("ApprovalCard supports allow/deny with reason and emits Failed/ClearedError
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("ThreadTimeline shows empty state and scrolls to bottom when items or pending approvals increase", () => {
+test("TimelineList shows empty state and scrolls to bottom when items or pending approvals increase", () => {
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(ThreadTimeline, {
+    const s = yield* HtmlScene.make(TimelineList, {
       items: [],
       provider: "claude",
       cwd: "/repo",
@@ -2053,6 +2053,38 @@ test("ThreadTimeline shows empty state and scrolls to bottom when items or pendi
     })
       .expectExact(HtmlCommand.ScrollIntoView)
       .resolve(HtmlCommand.ScrollIntoView, { found: true })
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("TimelineList opens at its last item", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(TimelineList, {
+      items: [userMessage("First prompt")],
+      provider: "claude",
+      cwd: "/repo",
+      pendingApprovalsCount: 0,
+    })
+    s.expectExact(HtmlCommand.ScrollIntoView).resolve(HtmlCommand.ScrollIntoView, { found: true })
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ThreadTimeline loads the thread's items, and draws the list once they are here", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ThreadTimeline, {
+      threadId: "t1",
+      provider: "claude",
+      cwd: "/repo",
+      pendingApprovalsCount: 2,
+    })
+    s.expect(HtmlLocator.role("status")).toHaveText("会話を読み込み中…")
+    const items = [userMessage("First prompt")]
+    s.loaded("items", items).expect(HtmlLocator.role("status")).toBeAbsent()
+    expect(childProps(s, TimelineList)).toEqual({
+      items,
+      provider: "claude",
+      cwd: "/repo",
+      pendingApprovalsCount: 2,
+    })
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -2237,15 +2269,16 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     ]),
     worktrees: new Map([["/tmp/wt/repo-one/feat", makeWorktree("/tmp/wt/repo-one/feat", "/tmp/repo-one", "feat/login", 3)]]),
     threads: new Map([
-      ["t1", makeThread({ threadId: "t1", cwd: "/tmp/wt/repo-one/feat", createdSeq: 4, items: [userMessage("Work on feat")] })],
-      ["t2", makeThread({ threadId: "t2", cwd: "/tmp/repo-two", createdSeq: 5, items: [userMessage("Work on repo-two")] })],
+      ["t1", makeThread({ threadId: "t1", cwd: "/tmp/wt/repo-one/feat", createdSeq: 4, title: "Work on feat" })],
+      ["t2", makeThread({ threadId: "t2", cwd: "/tmp/repo-two", createdSeq: 5, title: "Work on repo-two" })],
     ]),
   })
 
   const AppTest = AppNoDeps.pipe(
     Component.provide(
       Layer.mergeAll(
-        LiveWorkspace.toLayer(() => Stream.concat(Stream.succeed(fakeWorkspace), Stream.never)),
+        liveWorkspaceLayer(fakeWorkspace),
+        liveThreadsLayer(() => []),
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 10 })),
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
@@ -2303,7 +2336,8 @@ test("App submits NewThreadPanel through AdeClient POST /threads with initialMes
   const AppTest = AppNoDeps.pipe(
     Component.provide(
       Layer.mergeAll(
-        LiveWorkspace.toLayer(() => Stream.concat(Stream.succeed(fakeWorkspace), Stream.never)),
+        liveWorkspaceLayer(fakeWorkspace),
+        liveThreadsLayer(() => []),
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
@@ -2377,18 +2411,16 @@ test("ThreadComposer, TimelineItemView, and ThreadPanel render Antigravity role 
     provider: "antigravity",
     model: "gemini-4-neon",
     effort: "high",
-    items: [
-      {
-        _tag: "AssistantMessage",
-        id: "seq-2",
-        turnId: "turn-1",
-        text: "Hello from Antigravity",
-        streaming: false,
-        parentToolUseId: null,
-        at: "2026-12-13T10:00:02.000Z",
-      },
-    ],
   })
+  const reply = {
+    _tag: "AssistantMessage",
+    id: "seq-2",
+    turnId: "turn-1",
+    text: "Hello from Antigravity",
+    streaming: false,
+    parentToolUseId: null,
+    at: "2026-12-13T10:00:02.000Z",
+  } as const
 
   Effect.gen(function*() {
     const composerScene = yield* HtmlScene.make(ThreadComposerNoDeps, {
@@ -2442,7 +2474,7 @@ test("ThreadComposer, TimelineItemView, and ThreadPanel render Antigravity role 
     panelScene.expect(Locator.text(thread.cwd)).toExist()
 
     const itemScene = yield* HtmlScene.make(TimelineItemView, {
-      item: thread.items[0]!,
+      item: reply,
       provider: "antigravity",
       cwd: thread.cwd,
     })
@@ -2483,7 +2515,7 @@ test("TimelineItemView renders Markdown tables, lists, and blockquotes with CSS 
 })
 
 test("ThreadPanel for a thread kept from a deleted worktree is read-only", () => {
-  const archivedThread = makeThread({ items: [userMessage("Old work")] })
+  const archivedThread = makeThread()
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(ThreadPanelNoDeps, {
       thread: archivedThread,
@@ -2492,7 +2524,7 @@ test("ThreadPanel for a thread kept from a deleted worktree is read-only", () =>
     })
     s.expect(HtmlLocator.role("note")).toHaveText(/Worktree は削除されています/)
     expect(hasChild(s, ThreadComposerNoDeps, "composer")).toBe(false)
-    expect(childProps(s, ThreadTimeline)?.items).toEqual(archivedThread.items)
+    expect(childProps(s, ThreadTimeline).threadId).toBe(archivedThread.threadId)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -2877,7 +2909,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     projects: new Map([[repoPath, makeProject(repoPath, { addedSeq: 1 })]]),
     worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat/login", 2)]]),
     threads: new Map([
-      ["t1", makeThread({ threadId: "t1", cwd: wtPath, createdSeq: 2, items: [userMessage("Check git diff")] })],
+      ["t1", makeThread({ threadId: "t1", cwd: wtPath, createdSeq: 2, title: "Check git diff" })],
     ]),
   })
 
@@ -3232,7 +3264,8 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
   const AppLiveGit = AppNoDeps.pipe(
     Component.provide(
       Layer.mergeAll(
-        LiveWorkspace.toLayer(() => Stream.concat(Stream.succeed(fakeWorkspace), Stream.never)),
+        liveWorkspaceLayer(fakeWorkspace),
+        liveThreadsLayer(() => []),
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
         WorktreeGitStatus.layer.pipe(Layer.provide(AdeClient.layer)),
         WorktreeGitBranchChanges.layer.pipe(Layer.provide(AdeClient.layer)),
@@ -4076,7 +4109,8 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
   const AppLiveTerm = AppNoDeps.pipe(
     Component.provide(
       Layer.mergeAll(
-        LiveWorkspace.toLayer(() => Stream.concat(Stream.succeed(fakeWorkspace), Stream.never)),
+        liveWorkspaceLayer(fakeWorkspace),
+        liveThreadsLayer(() => []),
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
         WorktreeTerminals.layer.pipe(Layer.provide(AdeClient.layer)),
         CreateTerminal.layer.pipe(Layer.provide(AdeClient.layer)),

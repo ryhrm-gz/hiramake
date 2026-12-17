@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { defaultSettings } from "@ade/protocol"
+import { type AppEvent, defaultSettings } from "@ade/protocol"
 import { Effect, Layer, Queue, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import type { MessageLog } from "effect/ui"
@@ -20,6 +20,7 @@ import {
 } from "../src/renderer/fixtures/commands"
 import { fileQueriesLayer } from "../src/renderer/fixtures/files"
 import { gitLayer, makeGitStatus, modifiedFile, samplePatch, stagedFile } from "../src/renderer/fixtures/git"
+import { liveThreadsLayer, liveWorkspaceLayer } from "../src/renderer/fixtures/live"
 import { makeTerminalInfo, terminalsLayer, terminalSocketLayer } from "../src/renderer/fixtures/terminal"
 import {
   approval,
@@ -35,8 +36,8 @@ import {
 } from "../src/renderer/fixtures/workspace"
 import { CommandError, CopyText, ShowToast } from "../src/renderer/services/Commands"
 import { RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
-import { LiveWorkspace } from "../src/renderer/state/LiveWorkspace"
-import { applyStoredEvent, type WorkspaceState } from "../src/renderer/state/WorkspaceState"
+import { LiveThread } from "../src/renderer/state/LiveThread"
+import { applyToTimeline, type TimelineItem } from "../src/renderer/state/Timeline"
 import { typedPrompt } from "./prompt-editor"
 
 /** Locates a Mounted instance path so zero-activity checks cannot pass vacuously. */
@@ -77,15 +78,25 @@ const emptyHttpClientLayer = Layer.succeed(
   HttpClient.make((request) => Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 204 })))),
 )
 
+const panelLayer = (timelines: ReturnType<typeof liveThreadsLayer>) =>
+  Layer.merge(threadCommandsLayer, timelines).pipe(Layer.provideMerge(TestHost.layer()))
+
+/** A thread's timeline that starts with `items`, and which `push` changes by one event. */
+const pushedTimeline = (items: ReadonlyArray<TimelineItem>) =>
+  Effect.map(Queue.unbounded<ReadonlyArray<TimelineItem>>(), (queue) => ({
+    layer: LiveThread.toLayer(() => Stream.concat(Stream.succeed(items), Stream.fromQueue(queue))),
+    push: (event: AppEvent) => Queue.offer(queue, applyToTimeline(items, [{ seq: 10, at: at(10), event }])),
+  }))
+
 test("ThreadPanel: typing in ThreadComposer isolates ThreadPanel, ThreadTimeline, TimelineItemView, and ApprovalCard", async () => {
+  const items = [
+    userMessage("Inspect workspace", { id: "seq-1" }),
+    assistantMessage("Working on it", { id: "seq-2", turnId: "turn-1", streaming: true }),
+  ]
   await Effect.gen(function*() {
     const thread = makeThread({
       status: "running",
       activeTurnId: "turn-1",
-      items: [
-        userMessage("Inspect workspace", { id: "seq-1" }),
-        assistantMessage("Working on it", { id: "seq-2", turnId: "turn-1", streaming: true }),
-      ],
       pendingApprovals: [approval("Bash", { command: "ls" }, { requestId: "req-1" })],
     })
     const play = yield* HtmlPlay.make(ThreadPanelNoDeps, { thread, connected: true })
@@ -111,70 +122,55 @@ test("ThreadPanel: typing in ThreadComposer isolates ThreadPanel, ThreadTimeline
     expect(activitySince(afterLog, since, approvalPath)).toHaveLength(0)
   }).pipe(
     Effect.scoped,
-    Effect.provide(threadCommandsLayer.pipe(Layer.provideMerge(TestHost.layer()))),
+    Effect.provide(panelLayer(liveThreadsLayer(() => items))),
     Effect.runPromise,
   )
 })
 
-test("ThreadPanel: streaming MessageDelta via setProps updates only the target TimelineItemView", async () => {
+test("ThreadPanel: a streamed MessageDelta updates only the target TimelineItemView", async () => {
   await Effect.gen(function*() {
-    const repoPath = FIXTURE_CWD
-    const initialThread = makeThread({
-      threadId: "t1",
-      cwd: repoPath,
+    const timeline = yield* pushedTimeline([
+      userMessage("Explain", { id: "seq-1" }),
+      assistantMessage("Hello", { id: "seq-2", turnId: "turn-1", streaming: true }),
+    ])
+    const thread = makeThread({
       status: "running",
       activeTurnId: "turn-1",
-      items: [
-        userMessage("Explain", { id: "seq-1" }),
-        assistantMessage("Hello", { id: "seq-2", turnId: "turn-1", streaming: true }),
-      ],
       pendingApprovals: [approval("Bash", { command: "ls" }, { requestId: "req-1" })],
     })
-    const initialWorkspace = makeWorkspace({
-      lastSeq: 2,
-      projects: new Map([[repoPath, makeProject(repoPath)]]),
-      worktrees: new Map(),
-      threads: new Map([["t1", initialThread]]),
-    })
 
-    const play = yield* HtmlPlay.make(ThreadPanelNoDeps, { thread: initialThread, connected: true })
-    yield* play.expect(Locator.text("Hello")).toExist()
+    yield* Effect.gen(function*() {
+      const play = yield* HtmlPlay.make(ThreadPanelNoDeps, { thread, connected: true })
+      yield* play.expect(Locator.text("Hello")).toExist()
 
-    const initialLog = play.root.log()
-    const item1Path = mountedPath(initialLog, "TimelineItemView", "seq-1")
-    const item2Path = mountedPath(initialLog, "TimelineItemView", "seq-2")
-    const composerPath = mountedPath(initialLog, "ThreadComposer", "composer")
-    const approvalPath = mountedPath(initialLog, "ApprovalCard", "req-1")
-    const since = initialLog.length
+      const initialLog = play.root.log()
+      const panelPath = mountedPath(initialLog, "ThreadPanel")
+      const item1Path = mountedPath(initialLog, "TimelineItemView", "seq-1")
+      const item2Path = mountedPath(initialLog, "TimelineItemView", "seq-2")
+      const composerPath = mountedPath(initialLog, "ThreadComposer", "composer")
+      const approvalPath = mountedPath(initialLog, "ApprovalCard", "req-1")
+      const since = initialLog.length
 
-    const nextWorkspace = applyStoredEvent(initialWorkspace, {
-      seq: 3,
-      at: at(10),
-      event: { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: " world" },
-    })
-    const nextThread = nextWorkspace.threads.get("t1")!
+      yield* timeline.push({ _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: " world" })
+      yield* Effect.yieldNow
+      yield* play.expect(Locator.text("Hello world")).toExist()
 
-    play.root.setProps({ thread: nextThread, connected: true })
-    yield* play.expect(Locator.text("Hello world")).toExist()
-
-    const afterLog = play.root.log()
-    expect(activitySince(afterLog, since, item2Path).some((e) => e._tag === "PropsChanged")).toBe(true)
-    expect(activitySince(afterLog, since, item1Path)).toHaveLength(0)
-    expect(activitySince(afterLog, since, composerPath)).toHaveLength(0)
-    expect(activitySince(afterLog, since, approvalPath)).toHaveLength(0)
-  }).pipe(
-    Effect.scoped,
-    Effect.provide(threadCommandsLayer.pipe(Layer.provideMerge(TestHost.layer()))),
-    Effect.runPromise,
-  )
+      const afterLog = play.root.log()
+      expect(activitySince(afterLog, since, item2Path).some((e) => e._tag === "PropsChanged")).toBe(true)
+      expect(activitySince(afterLog, since, panelPath)).toHaveLength(0)
+      expect(activitySince(afterLog, since, item1Path)).toHaveLength(0)
+      expect(activitySince(afterLog, since, composerPath)).toHaveLength(0)
+      expect(activitySince(afterLog, since, approvalPath)).toHaveLength(0)
+    }).pipe(Effect.scoped, Effect.provide(panelLayer(timeline.layer)))
+  }).pipe(Effect.runPromise)
 })
 
 test("ThreadPanel: typing in ApprovalCard[req-1] isolates sibling ApprovalCard[req-2] and ThreadPanel subtrees", async () => {
+  const items = [userMessage("Check permissions", { id: "seq-1" })]
   await Effect.gen(function*() {
     const thread = makeThread({
       status: "running",
       activeTurnId: "turn-1",
-      items: [userMessage("Check permissions", { id: "seq-1" })],
       pendingApprovals: [
         approval("Bash", { command: "rm -rf tmp" }, { requestId: "req-1" }),
         approval("Write", { path: "a.txt" }, { requestId: "req-2" }),
@@ -203,7 +199,7 @@ test("ThreadPanel: typing in ApprovalCard[req-1] isolates sibling ApprovalCard[r
     expect(activitySince(afterLog, since, composerPath)).toHaveLength(0)
   }).pipe(
     Effect.scoped,
-    Effect.provide(threadCommandsLayer.pipe(Layer.provideMerge(TestHost.layer()))),
+    Effect.provide(panelLayer(liveThreadsLayer(() => items))),
     Effect.runPromise,
   )
 })
@@ -271,10 +267,6 @@ test("App: live MessageDelta stream and ResizedTerminalDrawer isolate unrelated 
     status: "running",
     activeTurnId: "turn-1",
     createdSeq: 2,
-    items: [
-      userMessage("Inspect workspace", { id: "seq-1" }),
-      assistantMessage("Hello", { id: "seq-2", turnId: "turn-1", streaming: true }),
-    ],
   })
   const initialWorkspace = makeWorkspace({
     lastSeq: 2,
@@ -284,12 +276,13 @@ test("App: live MessageDelta stream and ResizedTerminalDrawer isolate unrelated 
   })
 
   await Effect.gen(function*() {
-    const workspaceQueue = yield* Queue.unbounded<WorkspaceState>()
-    const liveWorkspaceLayer = LiveWorkspace.toLayer(() =>
-      Stream.concat(Stream.succeed(initialWorkspace), Stream.fromQueue(workspaceQueue)),
-    )
+    const timeline = yield* pushedTimeline([
+      userMessage("Inspect workspace", { id: "seq-1" }),
+      assistantMessage("Hello", { id: "seq-2", turnId: "turn-1", streaming: true }),
+    ])
     const appTestLayer = Layer.mergeAll(
-      liveWorkspaceLayer,
+      liveWorkspaceLayer(initialWorkspace),
+      timeline.layer,
       providerModelsLayer(sampleProviderCatalog),
       gitLayer({ status: makeGitStatus(wtPath) }),
       fileQueriesLayer({ contents: {} }),
@@ -319,14 +312,9 @@ test("App: live MessageDelta stream and ResizedTerminalDrawer isolate unrelated 
       const item1Path = mountedPath(settledLog, "TimelineItemView", "seq-1")
       const item2Path = mountedPath(settledLog, "TimelineItemView", "seq-2")
 
-      // Part A: push MessageDelta over LiveWorkspace stream
+      // Part A: push MessageDelta over the thread's stream
       const sinceDelta = settledLog.length
-      const nextWorkspace = applyStoredEvent(initialWorkspace, {
-        seq: 10,
-        at: at(10),
-        event: { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: " world" },
-      })
-      yield* Queue.offer(workspaceQueue, nextWorkspace)
+      yield* timeline.push({ _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: " world" })
       yield* Effect.yieldNow
       yield* play.expect(Locator.text("Hello world")).toExist()
 
@@ -336,6 +324,7 @@ test("App: live MessageDelta stream and ResizedTerminalDrawer isolate unrelated 
       expect(activitySince(afterDeltaLog, sinceDelta, worktreeViewPath)).toHaveLength(0)
       expect(activitySince(afterDeltaLog, sinceDelta, branchPath)).toHaveLength(0)
       expect(activitySince(afterDeltaLog, sinceDelta, terminalPath)).toHaveLength(0)
+      expect(activitySince(afterDeltaLog, sinceDelta, threadPanelPath)).toHaveLength(0)
       expect(activitySince(afterDeltaLog, sinceDelta, composerPath)).toHaveLength(0)
       expect(activitySince(afterDeltaLog, sinceDelta, item1Path)).toHaveLength(0)
 

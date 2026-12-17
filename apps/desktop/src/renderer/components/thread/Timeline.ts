@@ -1,24 +1,27 @@
 import { Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema, type View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { ProviderKind } from "@ade/protocol"
 import { type ParsedToolInput, parseToolInput, summarizeToolInput } from "../../parsers/ToolCallParser"
+import { LiveThread } from "../../state/LiveThread"
 import {
   type AssistantMessageItem,
   type ErrorNoticeItem,
   type ThinkingItem,
   TimelineItem,
   type ToolCallItem,
-  providerLabel,
   toolCallStatusLabel,
   type TurnSummaryItem,
   turnStatusLabel,
   type UserMessageItem,
-} from "../../state/WorkspaceState"
+} from "../../state/Timeline"
+import { providerLabel } from "../../state/WorkspaceState"
 import { AttachmentView } from "./AttachmentView"
 import { renderMarkdown } from "./MarkdownView"
 import { renderToolInput } from "./ToolCallView"
 import { defineIcon, type IconView } from "../icon/Icon"
+import { CenterState, LoadingState } from "../kit/CenterState"
 import { badgeClass, codeBlockClass } from "../kit/lib/styles"
 import { threadColumnClass } from "./lib/styles"
 import questionSvg from "@tabler/icons/outline/message-question.svg" with { type: "text" }
@@ -68,11 +71,17 @@ export const TimelineItemView = Html.component({
   view: (h) => TimelineEntry(h, h.props.item, h.props.provider, h.props.cwd),
 })
 
-export const ThreadTimelineMessage = UiSchema.TaggedEnum({
+export const TimelineListMessage = UiSchema.TaggedEnum({
   AppendedTimeline: {},
 })
 
+const scrollToEnd = Command.asNoop(
+  HtmlCommand.ScrollIntoView.make({ ref: TimelineEnd, options: { block: "end" } }),
+)
+
 /**
+ * The thread's items, opened at the last one and kept there as more come.
+ *
  * ```
  * div timeline
  * └─ div column
@@ -80,8 +89,8 @@ export const ThreadTimelineMessage = UiSchema.TaggedEnum({
  *    └─ div timeline-end  TimelineEnd
  * ```
  */
-export const ThreadTimeline = Html.component({
-  name: "ThreadTimeline",
+export const TimelineList = Html.component({
+  name: "TimelineList",
   props: Schema.Struct({
     items: Schema.Array(TimelineItem),
     provider: ProviderKind,
@@ -89,17 +98,16 @@ export const ThreadTimeline = Html.component({
     pendingApprovalsCount: Schema.Int,
   }),
   model: Schema.Null,
-  message: ThreadTimelineMessage,
+  message: TimelineListMessage,
 }).make({
-  init: () => null,
+  init: ($) => $.props.items.length === 0 ? null : $.set(null).run(scrollToEnd),
   onPropsChange: (props, prev) =>
     props.items.length > prev.items.length ||
       props.pendingApprovalsCount > prev.pendingApprovalsCount
-      ? ThreadTimelineMessage.AppendedTimeline()
+      ? TimelineListMessage.AppendedTimeline()
       : undefined,
   update: {
-    AppendedTimeline: ($) =>
-      $.run(Command.asNoop(HtmlCommand.ScrollIntoView.make({ ref: TimelineEnd, options: { block: "end" } }))),
+    AppendedTimeline: ($) => $.run(scrollToEnd),
   },
   view: (h) =>
     h.div.class("flex-1 min-h-0 overflow-y-auto mask-b-from-[calc(100%-20px)]").children(
@@ -119,6 +127,39 @@ export const ThreadTimeline = Html.component({
     ),
 })
 
+/** Follows the thread while it is on screen: `TimelineList` once its items are loaded. */
+export const ThreadTimeline = Html.component({
+  name: "ThreadTimeline",
+  props: Schema.Struct({
+    threadId: Schema.String,
+    provider: ProviderKind,
+    cwd: Schema.String,
+    pendingApprovalsCount: Schema.Int,
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+  queries: {
+    items: { query: LiveThread, args: ({ props }) => ({ threadId: props.threadId }) },
+  },
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) =>
+    AsyncResult.match(h.queries.items, {
+      onInitial: () => LoadingState(h, "会話を読み込み中…"),
+      onFailure: () => CenterState(h, { text: "会話を読み込めませんでした。", alert: true }),
+      onSuccess: ({ value: items }) =>
+        TimelineList(h, {
+          props: {
+            items,
+            provider: h.props.provider,
+            cwd: h.props.cwd,
+            pendingApprovalsCount: h.props.pendingApprovalsCount,
+          },
+        }),
+    }),
+})
+
 const TimelineEntry = <M>(h: Html.H<M>, item: TimelineItem, provider: ProviderKind, cwd: string) => {
   switch (item._tag) {
     case "UserMessage":
@@ -133,6 +174,8 @@ const TimelineEntry = <M>(h: Html.H<M>, item: TimelineItem, provider: ProviderKi
       return TurnSummary(h, item)
     case "ErrorNotice":
       return ErrorNotice(h, item)
+    case "SessionRebuilt":
+      return SessionRebuiltNotice(h)
   }
 }
 
@@ -333,3 +376,9 @@ const ErrorNotice = <M>(h: Html.H<M>, item: ErrorNoticeItem) =>
     .attr("role", "alert")
     .class(errorNoticeClass)
     .children(item.message)
+
+/** `div`: the agent was given the conversation again, so it may have lost some of the details. */
+const SessionRebuiltNotice = <M>(h: Html.H<M>) =>
+  h.div.class("px-2 text-sm text-tx-2").children(
+    "エージェント側に会話の記録が残っていなかったため、保存済みの履歴を渡して再開しました。",
+  )

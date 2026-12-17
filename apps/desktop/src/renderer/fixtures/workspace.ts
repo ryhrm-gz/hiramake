@@ -7,17 +7,14 @@ import { defaultSettings, type ProviderCatalogEntry } from "@ade/protocol"
 import type {
   AssistantMessageItem,
   ErrorNoticeItem,
-  PendingApproval,
-  ProjectState,
+  SessionRebuiltItem,
   ThinkingItem,
-  ThreadState,
   TimelineItem,
   ToolCallItem,
   TurnSummaryItem,
   UserMessageItem,
-  WorkspaceState,
-  WorktreeState,
-} from "../state/WorkspaceState"
+} from "../state/Timeline"
+import type { PendingApproval, ProjectState, ThreadState, WorkspaceState, WorktreeState } from "../state/WorkspaceState"
 
 export const FIXTURE_CWD = "/Users/me/src/ade"
 
@@ -122,6 +119,7 @@ export const sampleProviderCatalog: ReadonlyArray<ProviderCatalogEntry> = [
 
 export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
   threadId: "t1",
+  title: null,
   provider: "claude",
   cwd: FIXTURE_CWD,
   model: "claude-sonnet-4-5",
@@ -134,7 +132,6 @@ export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState =>
   startedAt: at(1),
   updatedAt: at(1),
   lastSeq: 1,
-  items: [],
   pendingApprovals: [],
   ...overrides,
 })
@@ -218,6 +215,13 @@ export const errorNotice = (message: string, overrides: Partial<ErrorNoticeItem>
   ...overrides,
 })
 
+export const sessionRebuilt = (overrides: Partial<SessionRebuiltItem> = {}): SessionRebuiltItem => ({
+  _tag: "SessionRebuilt",
+  id: id("rebuilt"),
+  at: at(4),
+  ...overrides,
+})
+
 export const approval = (
   toolName: string,
   input: unknown,
@@ -233,9 +237,11 @@ export const approval = (
 
 // --- Ready-made conversations ---------------------------------------------
 
+const TYPICAL_REQUEST = "サイドバーのプロジェクト名が長いと折り返してしまうので、省略表示にしてください。"
+
 /** One finished turn that reads, edits and tests: the common shape of a thread. */
 export const typicalTurn = (): ReadonlyArray<TimelineItem> => [
-  userMessage("サイドバーのプロジェクト名が長いと折り返してしまうので、省略表示にしてください。"),
+  userMessage(TYPICAL_REQUEST),
   thinking(
     "The sidebar project label probably lacks `overflow: hidden` and `text-overflow: ellipsis`. Let me look at App.ts first.",
   ),
@@ -290,7 +296,7 @@ export const sampleWorkspace = (overrides: Partial<WorkspaceState> = {}): Worksp
       ],
     ]),
     threads: new Map([
-      ["t-main", makeThread({ threadId: "t-main", cwd: FIXTURE_CWD, createdSeq: 5, items: typicalTurn() })],
+      ["t-main", makeThread({ threadId: "t-main", cwd: FIXTURE_CWD, createdSeq: 5, title: TYPICAL_REQUEST })],
       [
         "t-feat",
         makeThread({
@@ -299,10 +305,7 @@ export const sampleWorkspace = (overrides: Partial<WorkspaceState> = {}): Worksp
           createdSeq: 6,
           status: "running",
           activeTurnId: "turn-1",
-          items: [
-            userMessage("サイドバーの長いブランチ名を省略表示にして"),
-            toolCall("Read", { file_path: `${FEAT_WORKTREE}/apps/desktop/src/renderer/App.ts` }, { output: "…" }),
-          ],
+          title: "サイドバーの長いブランチ名を省略表示にして",
           pendingApprovals: [approval("Bash", { command: "bun test apps/desktop" }, { requestId: "req-feat" })],
         }),
       ],
@@ -315,10 +318,7 @@ export const sampleWorkspace = (overrides: Partial<WorkspaceState> = {}): Worksp
           provider: "antigravity",
           model: "gemini-4-neon",
           effort: "high",
-          items: [
-            userMessage("WebGL のコンテキストが失われたときのちらつきを直して"),
-            turnSummary({ status: "error", error: "Provider process exited with code 1", costUsd: null }),
-          ],
+          title: "WebGL のコンテキストが失われたときのちらつきを直して",
         }),
       ],
       [
@@ -327,21 +327,42 @@ export const sampleWorkspace = (overrides: Partial<WorkspaceState> = {}): Worksp
           threadId: "t-long",
           cwd: LONG_PROJECT,
           createdSeq: 8,
-          items: [userMessage("README を整理して"), assistantMessage("整理しました。"), turnSummary()],
+          title: "README を整理して",
         }),
       ],
     ]),
     ...overrides,
   })
 
+/** What was said and done in each thread of `sampleWorkspace`. */
+export const sampleTimelines: Readonly<Record<string, ReadonlyArray<TimelineItem>>> = {
+  "t-main": typicalTurn(),
+  "t-feat": [
+    userMessage("サイドバーの長いブランチ名を省略表示にして"),
+    toolCall("Read", { file_path: `${FEAT_WORKTREE}/apps/desktop/src/renderer/App.ts` }, { output: "…" }),
+  ],
+  "t-fix": [
+    userMessage("WebGL のコンテキストが失われたときのちらつきを直して"),
+    turnSummary({ status: "error", error: "Provider process exited with code 1", costUsd: null }),
+  ],
+  "t-long": [userMessage("README を整理して"), assistantMessage("整理しました。"), turnSummary()],
+}
+
+/** A moment of `replayFrames`: the workspace, and the timeline of the thread that runs. */
+export interface ReplayFrame {
+  readonly workspace: WorkspaceState
+  readonly threadId: string
+  readonly items: ReadonlyArray<TimelineItem>
+}
+
 /**
  * The frames of one turn in `FIXTURE_CWD`'s thread, as the event stream
  * builds it: the message, thinking, a running tool, an approval, the answer.
  */
-export const replayFrames = (): ReadonlyArray<WorkspaceState> => {
+export const replayFrames = (): ReadonlyArray<ReplayFrame> => {
   const base = sampleWorkspace()
-  // The earlier turn keeps its item ids across frames, as the real stream does.
-  const history = base.threads.get("t-main")?.items ?? []
+  const threadId = "t-main"
+  const history = sampleTimelines[threadId] ?? []
   const user = userMessage("テストを実行して結果を教えて", { turnId: "turn-r" })
   const think = thinking("I'll run the desktop test suite.", { turnId: "turn-r" })
   const runningTool = toolCall("Bash", { command: "bun test apps/desktop" }, {
@@ -352,29 +373,31 @@ export const replayFrames = (): ReadonlyArray<WorkspaceState> => {
   const doneTool = { ...runningTool, status: "completed" as const, output: " 142 pass\n 0 fail" }
   const ask = approval("Bash", { command: "bun test apps/desktop" }, { requestId: "req-replay" })
   const answer = "142 件すべて成功しました。失敗しているテストはありません。"
-  const thread = (status: "idle" | "running", items: ReadonlyArray<TimelineItem>, asking = false): ThreadState =>
-    makeThread({
-      threadId: "t-main",
+  const frame = (status: "idle" | "running", items: ReadonlyArray<TimelineItem>, asking = false) => ({
+    thread: makeThread({
+      threadId,
       cwd: FIXTURE_CWD,
       createdSeq: 5,
+      title: TYPICAL_REQUEST,
       status,
       activeTurnId: status === "running" ? "turn-r" : null,
-      items: [...history, ...items],
       pendingApprovals: asking ? [ask] : [],
-    })
-  const frames: Array<ThreadState> = [
-    thread("running", [user]),
-    thread("running", [user, { ...think, streaming: true }]),
-    thread("running", [user, think], true),
-    thread("running", [user, think, runningTool]),
-    thread("running", [user, think, doneTool]),
-    thread("running", [user, think, doneTool, assistantMessage(answer.slice(0, 12), { turnId: "turn-r", streaming: true })]),
-    thread("running", [user, think, doneTool, assistantMessage(answer, { turnId: "turn-r", streaming: true })]),
-    thread("idle", [user, think, doneTool, assistantMessage(answer, { turnId: "turn-r" }), turnSummary({ turnId: "turn-r" })]),
+    }),
+    items: [...history, ...items],
+  })
+  const frames = [
+    frame("running", [user]),
+    frame("running", [user, { ...think, streaming: true }]),
+    frame("running", [user, think], true),
+    frame("running", [user, think, runningTool]),
+    frame("running", [user, think, doneTool]),
+    frame("running", [user, think, doneTool, assistantMessage(answer.slice(0, 12), { turnId: "turn-r", streaming: true })]),
+    frame("running", [user, think, doneTool, assistantMessage(answer, { turnId: "turn-r", streaming: true })]),
+    frame("idle", [user, think, doneTool, assistantMessage(answer, { turnId: "turn-r" }), turnSummary({ turnId: "turn-r" })]),
   ]
-  return frames.map((t, i) => ({
-    ...base,
-    lastSeq: base.lastSeq + i + 1,
-    threads: new Map([...base.threads, ["t-main", t]]),
+  return frames.map(({ thread, items }, i) => ({
+    workspace: { ...base, lastSeq: base.lastSeq + i + 1, threads: new Map([...base.threads, [threadId, thread]]) },
+    threadId,
+    items,
   }))
 }

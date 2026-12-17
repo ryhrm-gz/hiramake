@@ -1,16 +1,18 @@
 /**
- * Stand-ins for the server: the live workspace stream, and an HttpClient for
+ * Stand-ins for the server: the live workspace and thread streams, and an HttpClient for
  * the App's child panels, which reach the server through `AdeClient`.
  */
 import { applySettingsUpdate, defaultSettings, type SettingsPatch } from "@ade/protocol"
-import { Duration, Effect, Layer, Schedule, Stream } from "effect"
+import { Duration, Effect, Layer, Schedule, Stream, SubscriptionRef } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { Query } from "effect/ui"
 import { DesktopBridge } from "../services/DesktopBridge"
+import { LiveThread } from "../state/LiveThread"
 import { LiveWorkspace } from "../state/LiveWorkspace"
+import type { TimelineItem } from "../state/Timeline"
 import type { WorkspaceState } from "../state/WorkspaceState"
 import { matchSampleFiles, sampleSkills } from "./prompt"
-import { FIXTURE_CWD, sampleProviderCatalog } from "./workspace"
+import { FIXTURE_CWD, type ReplayFrame, sampleProviderCatalog, sampleTimelines } from "./workspace"
 
 /** The workspace arrives once and the stream stays open (connected). */
 export const liveWorkspaceLayer = (workspace: WorkspaceState) =>
@@ -28,16 +30,41 @@ export const liveWorkspaceReconnectingLayer = (workspace: WorkspaceState) =>
     )
   )
 
+/** Each thread's timeline arrives once and the stream stays open. */
+export const liveThreadsLayer = (itemsOf: (threadId: string) => ReadonlyArray<TimelineItem>) =>
+  LiveThread.toLayer(({ threadId }) => Stream.concat(Stream.sync(() => itemsOf(threadId)), Stream.never))
+
+/** No timeline ever arrives. */
+export const liveThreadsLoadingLayer = LiveThread.toLayer(() => Stream.never)
+
+/** The timelines of `sampleWorkspace`'s threads. */
+export const sampleThreadsLayer = liveThreadsLayer((threadId) => sampleTimelines[threadId] ?? [])
+
 /**
  * Plays `frames` one after another, `every` apart, then holds the last one:
  * a thread that runs, asks for approval and finishes, through the real App.
  */
-export const liveWorkspaceReplayLayer = (frames: ReadonlyArray<WorkspaceState>, every: Duration.Input) =>
-  LiveWorkspace.toLayer(() =>
-    Stream.concat(
-      Stream.fromIterable(frames).pipe(Stream.schedule(Schedule.spaced(every))),
-      Stream.never,
-    )
+export const liveReplayLayer = (frames: ReadonlyArray<ReplayFrame>, every: Duration.Input) =>
+  Layer.unwrap(
+    Effect.gen(function*() {
+      const shown = yield* SubscriptionRef.make<ReplayFrame | null>(null)
+      return Layer.mergeAll(
+        LiveWorkspace.toLayer(() =>
+          Stream.fromIterable(frames).pipe(
+            Stream.schedule(Schedule.spaced(every)),
+            Stream.tap((frame) => SubscriptionRef.set(shown, frame)),
+            Stream.map(({ workspace }) => workspace),
+            Stream.concat(Stream.never),
+          )
+        ),
+        LiveThread.toLayer(({ threadId }) =>
+          Stream.map(
+            SubscriptionRef.changes(shown),
+            (frame) => frame?.threadId === threadId ? frame.items : sampleTimelines[threadId] ?? [],
+          )
+        ),
+      )
+    }),
   )
 
 // --- HttpClient for AdeClient ----------------------------------------------

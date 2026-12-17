@@ -8,10 +8,11 @@ import { fileQueriesLayer } from "../../fixtures/files"
 import { branchFile, gitLayer, makeGitStatus, modifiedFile, stagedFile, untrackedFile } from "../../fixtures/git"
 import {
   fakeServerLayer,
+  liveReplayLayer,
   liveWorkspaceConnectingLayer,
   liveWorkspaceLayer,
   liveWorkspaceReconnectingLayer,
-  liveWorkspaceReplayLayer,
+  sampleThreadsLayer,
 } from "../../fixtures/live"
 import { makeTerminalInfo, terminalsLayer, terminalSocketLayer } from "../../fixtures/terminal"
 import {
@@ -56,7 +57,7 @@ const gitByPath = (path: string) => {
   }
 }
 
-/** Everything the App needs besides the workspace stream. */
+/** Everything the App needs besides the workspace and thread streams. */
 const platform = Layer.mergeAll(
   gitLayer({
     status: gitByPath,
@@ -73,7 +74,7 @@ const platform = Layer.mergeAll(
   fakeServerLayer,
 )
 
-const withWorkspace = (layer: Layer.Layer<any, never, any>) => Layer.mergeAll(layer, platform)
+const withWorkspace = (layer: Layer.Layer<any, never, any>) => Layer.mergeAll(layer, sampleThreadsLayer, platform)
 const sample = withWorkspace(liveWorkspaceLayer(sampleWorkspace()))
 
 /** The App's Model: what `init` starts from, with `overrides`. */
@@ -232,7 +233,7 @@ export const AppCases = Case.make(AppNoDeps, {
       creatingWorktrees: [FIXTURE_CWD],
       removingWorktrees: [FIX_WORKTREE],
     }),
-    layer: Layer.mergeAll(liveWorkspaceLayer(sampleWorkspace()), appCommandsPendingLayer, platform),
+    layer: Layer.mergeAll(liveWorkspaceLayer(sampleWorkspace()), sampleThreadsLayer, appCommandsPendingLayer, platform),
   },
   sidebarError: {
     model: model({
@@ -274,12 +275,12 @@ export const AppCases = Case.make(AppNoDeps, {
     }),
     layer: withWorkspace(liveWorkspaceReconnectingLayer(sampleWorkspace())),
   },
-  /** A turn plays out through the live stream, one frame every 1.2s. */
+  /** A turn plays out through the live streams, one frame every 1.2s. */
   replay: {
     model: model({
       selectedWorktree: FIXTURE_CWD,
       tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
     }),
-    layer: withWorkspace(liveWorkspaceReplayLayer(replayFrames(), "1200 millis")),
+    layer: Layer.mergeAll(liveReplayLayer(replayFrames(), "1200 millis"), platform),
   },
 })

@@ -3,99 +3,22 @@ import {
   type AgentSettings,
   applySettingsUpdate,
   ApprovalOption,
-  Attachment,
   defaultSettings,
   EffortLevel,
   EffortLevels,
   hasInitialBranch,
   normalizeCwd,
   PermissionMode,
-  ProjectAdded,
-  ProjectRemoved,
   type ProviderCatalogEntry,
   ProviderEffortLevels,
   ProviderKind,
   type ProviderModel,
   ProviderPermissionModes,
   Settings,
-  SettingsUpdated,
-  ThreadDeleted,
-  WorktreeBranchRenamed,
-  WorktreeCreated,
-  WorktreeRemoved,
-  type AppEvent,
   type StoredEvent,
+  type TurnStarted,
 } from "@ade/protocol"
-
-export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
-  id: Schema.String,
-  turnId: Schema.String,
-  text: Schema.String,
-  attachments: Schema.Array(Attachment),
-  at: Schema.String,
-})
-export type UserMessageItem = typeof UserMessageItem.Type
-
-export const ThinkingItem = Schema.TaggedStruct("Thinking", {
-  id: Schema.String,
-  turnId: Schema.String,
-  text: Schema.String,
-  streaming: Schema.Boolean,
-  parentToolUseId: Schema.NullOr(Schema.String),
-  at: Schema.String,
-})
-export type ThinkingItem = typeof ThinkingItem.Type
-
-export const AssistantMessageItem = Schema.TaggedStruct("AssistantMessage", {
-  id: Schema.String,
-  turnId: Schema.String,
-  text: Schema.String,
-  streaming: Schema.Boolean,
-  parentToolUseId: Schema.NullOr(Schema.String),
-  at: Schema.String,
-})
-export type AssistantMessageItem = typeof AssistantMessageItem.Type
-
-export const ToolCallItem = Schema.TaggedStruct("ToolCall", {
-  id: Schema.String,
-  turnId: Schema.String,
-  toolUseId: Schema.String,
-  name: Schema.String,
-  inputJson: Schema.String,
-  status: Schema.Literals(["running", "completed", "error"]),
-  output: Schema.NullOr(Schema.String),
-  parentToolUseId: Schema.NullOr(Schema.String),
-  at: Schema.String,
-})
-export type ToolCallItem = typeof ToolCallItem.Type
-
-export const TurnSummaryItem = Schema.TaggedStruct("TurnSummary", {
-  id: Schema.String,
-  turnId: Schema.String,
-  status: Schema.Literals(["completed", "interrupted", "error"]),
-  error: Schema.NullOr(Schema.String),
-  costUsd: Schema.NullOr(Schema.Number),
-  durationMs: Schema.NullOr(Schema.Number),
-  at: Schema.String,
-})
-export type TurnSummaryItem = typeof TurnSummaryItem.Type
-
-export const ErrorNoticeItem = Schema.TaggedStruct("ErrorNotice", {
-  id: Schema.String,
-  message: Schema.String,
-  at: Schema.String,
-})
-export type ErrorNoticeItem = typeof ErrorNoticeItem.Type
-
-export const TimelineItem = Schema.Union([
-  UserMessageItem,
-  ThinkingItem,
-  AssistantMessageItem,
-  ToolCallItem,
-  TurnSummaryItem,
-  ErrorNoticeItem,
-])
-export type TimelineItem = typeof TimelineItem.Type
+import { formatJson } from "./Timeline"
 
 export const PendingApproval = Schema.Struct({
   requestId: Schema.String,
@@ -112,6 +35,8 @@ export type ThreadStatus = typeof ThreadStatus.Type
 
 export const ThreadState = Schema.Struct({
   threadId: Schema.String,
+  /** What its first message says, or the names of the files sent with it; null until there is one. */
+  title: Schema.NullOr(Schema.String),
   provider: ProviderKind,
   cwd: Schema.String,
   model: Schema.NullOr(Schema.String),
@@ -124,7 +49,6 @@ export const ThreadState = Schema.Struct({
   startedAt: Schema.String,
   updatedAt: Schema.String,
   lastSeq: Schema.Int,
-  items: Schema.Array(TimelineItem),
   pendingApprovals: Schema.Array(PendingApproval),
 })
 export type ThreadState = typeof ThreadState.Type
@@ -176,15 +100,6 @@ export interface WorktreeEntry {
   readonly projectCwd: string
   readonly branch: string | null
   readonly isRoot: boolean
-}
-
-export const formatJson = (value: unknown): string => {
-  if (value === undefined) return "undefined"
-  try {
-    return JSON.stringify(value, null, 2) ?? String(value)
-  } catch {
-    return String(value)
-  }
 }
 
 export const basenameOf = (cwd: string): string => {
@@ -287,12 +202,7 @@ export const threadsForProject = (
 export const orderedVisibleThreads = (workspace: WorkspaceState): ReadonlyArray<ThreadState> =>
   orderedThreads(workspace).filter((thread) => isThreadVisible(workspace, thread))
 
-export const threadTitle = (thread: ThreadState): string => {
-  const firstUser = thread.items.find((item) => item._tag === "UserMessage")
-  if (!firstUser || firstUser._tag !== "UserMessage") return "新しいスレッド"
-  const compact = firstUser.text.trim().replace(/\s+/g, " ") || firstUser.attachments.map(({ name }) => name).join(", ")
-  return compact === "" ? "新しいスレッド" : compact
-}
+export const threadTitle = (thread: ThreadState): string => thread.title ?? "新しいスレッド"
 
 export const threadStatusLabel = (status: ThreadStatus): string => {
   switch (status) {
@@ -300,28 +210,6 @@ export const threadStatusLabel = (status: ThreadStatus): string => {
       return "実行中"
     case "idle":
       return "待機中"
-  }
-}
-
-export const toolCallStatusLabel = (status: ToolCallItem["status"]): string => {
-  switch (status) {
-    case "running":
-      return "実行中"
-    case "completed":
-      return "完了"
-    case "error":
-      return "エラー"
-  }
-}
-
-export const turnStatusLabel = (status: TurnSummaryItem["status"]): string => {
-  switch (status) {
-    case "completed":
-      return "完了"
-    case "interrupted":
-      return "中断"
-    case "error":
-      return "エラー"
   }
 }
 
@@ -587,66 +475,13 @@ export const resolveEffortSelect = (
   }
 }
 
-const closeStreamingItems = (
-  items: ReadonlyArray<TimelineItem>,
-  scope?: {
-    readonly turnId: string
-    readonly parentToolUseId: string | null
-    readonly tag?: "AssistantMessage" | "Thinking"
-  },
-): ReadonlyArray<TimelineItem> => {
-  let changed = false
-  const next = items.map((item) => {
-    if ((item._tag === "AssistantMessage" || item._tag === "Thinking") && item.streaming) {
-      if (
-        scope &&
-        (item.turnId !== scope.turnId ||
-          item.parentToolUseId !== scope.parentToolUseId ||
-          (scope.tag !== undefined && item._tag !== scope.tag))
-      ) {
-        return item
-      }
-      changed = true
-      return { ...item, streaming: false }
-    }
-    return item
-  })
-  return changed ? next : items
-}
+const messageTitle = ({ text, attachments }: typeof TurnStarted.Type): string | null =>
+  text.trim().replace(/\s+/g, " ") || attachments?.map(({ name }) => name).join(", ") || null
 
-const replaceAt = <A>(items: ReadonlyArray<A>, index: number, value: A): ReadonlyArray<A> => [
-  ...items.slice(0, index),
-  value,
-  ...items.slice(index + 1),
-]
-
-const findLastIndex = <A>(items: ReadonlyArray<A>, pred: (item: A) => boolean): number => {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const item = items[i]
-    if (item !== undefined && pred(item)) return i
-  }
-  return -1
-}
-
-type ThreadEvent = Exclude<
-  AppEvent,
-  | typeof ProjectAdded.Type
-  | typeof ProjectRemoved.Type
-  | typeof WorktreeCreated.Type
-  | typeof WorktreeBranchRenamed.Type
-  | typeof WorktreeRemoved.Type
-  | typeof ThreadDeleted.Type
-  | typeof SettingsUpdated.Type
->
-
-const applyToThread = (
-  thread: ThreadState,
-  stored: { readonly seq: number; readonly at: string; readonly event: ThreadEvent },
-): ThreadState => {
+/** What was said and done in a thread leaves it as it is here; `Timeline.ts` has that. */
+const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState => {
   const { event, seq, at } = stored
   switch (event._tag) {
-    case "ThreadStarted":
-      return thread
     case "SessionReady":
       return {
         ...thread,
@@ -685,238 +520,8 @@ const applyToThread = (
         activeTurnId: event.turnId,
         updatedAt: at,
         lastSeq: seq,
-        items: [
-          ...thread.items,
-          {
-            _tag: "UserMessage",
-            id: `seq-${seq}`,
-            turnId: event.turnId,
-            text: event.text,
-            attachments: event.attachments ?? [],
-            at,
-          },
-        ],
+        title: thread.title ?? messageTitle(event),
       }
-    case "ThinkingDelta": {
-      const parentId = event.parentToolUseId ?? null
-      const items = closeStreamingItems(thread.items, {
-        turnId: event.turnId,
-        parentToolUseId: parentId,
-        tag: "AssistantMessage",
-      })
-      const lastIndex = items.length - 1
-      const last = lastIndex >= 0 ? items[lastIndex] : undefined
-      if (
-        last &&
-        last._tag === "Thinking" &&
-        last.turnId === event.turnId &&
-        last.parentToolUseId === parentId &&
-        last.streaming
-      ) {
-        return {
-          ...thread,
-          updatedAt: at,
-          lastSeq: seq,
-          items: replaceAt(items, lastIndex, {
-            ...last,
-            text: last.text + event.text,
-            at,
-          }),
-        }
-      }
-      return {
-        ...thread,
-        updatedAt: at,
-        lastSeq: seq,
-        items: [
-          ...items,
-          {
-            _tag: "Thinking",
-            id: `seq-${seq}`,
-            turnId: event.turnId,
-            text: event.text,
-            streaming: true,
-            parentToolUseId: parentId,
-            at,
-          },
-        ],
-      }
-    }
-    case "ThinkingCompleted": {
-      const parentId = event.parentToolUseId ?? null
-      const items = closeStreamingItems(thread.items, {
-        turnId: event.turnId,
-        parentToolUseId: parentId,
-        tag: "AssistantMessage",
-      })
-      const idx = findLastIndex(
-        items,
-        (item) =>
-          item._tag === "Thinking" &&
-          item.turnId === event.turnId &&
-          item.parentToolUseId === parentId &&
-          item.streaming,
-      )
-      const existing = idx >= 0 ? items[idx] : undefined
-      const nextItems = existing && existing._tag === "Thinking"
-        ? replaceAt(items, idx, { ...existing, text: event.text, streaming: false, at })
-        : [
-          ...items,
-          {
-            _tag: "Thinking" as const,
-            id: `seq-${seq}`,
-            turnId: event.turnId,
-            text: event.text,
-            streaming: false,
-            parentToolUseId: parentId,
-            at,
-          },
-        ]
-      return {
-        ...thread,
-        updatedAt: at,
-        lastSeq: seq,
-        items: nextItems,
-      }
-    }
-    case "MessageDelta": {
-      const parentId = event.parentToolUseId ?? null
-      const items = closeStreamingItems(thread.items, {
-        turnId: event.turnId,
-        parentToolUseId: parentId,
-        tag: "Thinking",
-      })
-      const lastIndex = items.length - 1
-      const last = lastIndex >= 0 ? items[lastIndex] : undefined
-      if (
-        last &&
-        last._tag === "AssistantMessage" &&
-        last.turnId === event.turnId &&
-        last.parentToolUseId === parentId &&
-        last.streaming
-      ) {
-        return {
-          ...thread,
-          updatedAt: at,
-          lastSeq: seq,
-          items: replaceAt(items, lastIndex, {
-            ...last,
-            text: last.text + event.text,
-            at,
-          }),
-        }
-      }
-      return {
-        ...thread,
-        updatedAt: at,
-        lastSeq: seq,
-        items: [
-          ...items,
-          {
-            _tag: "AssistantMessage",
-            id: `seq-${seq}`,
-            turnId: event.turnId,
-            text: event.text,
-            streaming: true,
-            parentToolUseId: parentId,
-            at,
-          },
-        ],
-      }
-    }
-    case "MessageCompleted": {
-      const parentId = event.parentToolUseId ?? null
-      const items = closeStreamingItems(thread.items, {
-        turnId: event.turnId,
-        parentToolUseId: parentId,
-        tag: "Thinking",
-      })
-      const idx = findLastIndex(
-        items,
-        (item) =>
-          item._tag === "AssistantMessage" &&
-          item.turnId === event.turnId &&
-          item.parentToolUseId === parentId &&
-          item.streaming,
-      )
-      const existing = idx >= 0 ? items[idx] : undefined
-      const nextItems = existing && existing._tag === "AssistantMessage"
-        ? replaceAt(items, idx, { ...existing, text: event.text, streaming: false, at })
-        : [
-          ...items,
-          {
-            _tag: "AssistantMessage" as const,
-            id: `seq-${seq}`,
-            turnId: event.turnId,
-            text: event.text,
-            streaming: false,
-            parentToolUseId: parentId,
-            at,
-          },
-        ]
-      return {
-        ...thread,
-        updatedAt: at,
-        lastSeq: seq,
-        items: nextItems,
-      }
-    }
-    case "ToolStarted": {
-      const parentId = event.parentToolUseId ?? null
-      const items = closeStreamingItems(thread.items, { turnId: event.turnId, parentToolUseId: parentId })
-      return {
-        ...thread,
-        updatedAt: at,
-        lastSeq: seq,
-        items: [
-          ...items,
-          {
-            _tag: "ToolCall",
-            id: `seq-${seq}`,
-            turnId: event.turnId,
-            toolUseId: event.toolUseId,
-            name: event.name,
-            inputJson: formatJson(event.input),
-            status: "running",
-            output: null,
-            parentToolUseId: parentId,
-            at,
-          },
-        ],
-      }
-    }
-    case "ToolCompleted": {
-      const parentId = event.parentToolUseId ?? null
-      const idx = findLastIndex(
-        thread.items,
-        (item) => item._tag === "ToolCall" && item.toolUseId === event.toolUseId,
-      )
-      const existing = idx >= 0 ? thread.items[idx] : undefined
-      const status = event.isError ? ("error" as const) : ("completed" as const)
-      const nextItems = existing && existing._tag === "ToolCall"
-        ? replaceAt(thread.items, idx, { ...existing, status, output: event.output, at })
-        : [
-          ...thread.items,
-          {
-            _tag: "ToolCall" as const,
-            id: `seq-${seq}`,
-            turnId: event.turnId,
-            toolUseId: event.toolUseId,
-            name: "Tool",
-            inputJson: "{}",
-            status,
-            output: event.output,
-            parentToolUseId: parentId,
-            at,
-          },
-        ]
-      return {
-        ...thread,
-        updatedAt: at,
-        lastSeq: seq,
-        items: nextItems,
-      }
-    }
     case "ApprovalRequested": {
       const exists = thread.pendingApprovals.some((a) => a.requestId === event.requestId)
       const nextApprovals = exists
@@ -954,29 +559,6 @@ const applyToThread = (
         updatedAt: at,
         lastSeq: seq,
         pendingApprovals: [],
-        items: [
-          ...closeStreamingItems(thread.items),
-          {
-            _tag: "TurnSummary",
-            id: `seq-${seq}`,
-            turnId: event.turnId,
-            status: event.status,
-            error: event.error ?? null,
-            costUsd: event.costUsd ?? null,
-            durationMs: event.durationMs ?? null,
-            at,
-          },
-        ],
-      }
-    case "ProviderError":
-      return {
-        ...thread,
-        updatedAt: at,
-        lastSeq: seq,
-        items: [
-          ...thread.items,
-          { _tag: "ErrorNotice", id: `seq-${seq}`, message: event.message, at },
-        ],
       }
     // The server stops and resumes agent sessions on its own; the thread stays usable either way.
     case "ThreadStopped":
@@ -987,7 +569,6 @@ const applyToThread = (
         updatedAt: at,
         lastSeq: seq,
         pendingApprovals: [],
-        items: closeStreamingItems(thread.items),
       }
     case "ThreadResumed":
       return {
@@ -997,10 +578,8 @@ const applyToThread = (
         updatedAt: at,
         lastSeq: seq,
       }
-    default: {
-      const _exhaustive: never = event
-      return _exhaustive
-    }
+    default:
+      return thread
   }
 }
 
@@ -1082,6 +661,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
     const cwd = normalizeCwd(event.cwd) || event.cwd
     const nextThread: ThreadState = {
       threadId: event.threadId,
+      title: null,
       provider: event.provider,
       cwd,
       model: event.model ?? null,
@@ -1094,7 +674,6 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       startedAt: at,
       updatedAt: at,
       lastSeq: seq,
-      items: [],
       pendingApprovals: [],
     }
     const threads = new Map(state.threads)
@@ -1110,11 +689,11 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
   }
 
   const existing = state.threads.get(event.threadId)
-  if (!existing) {
-    return { ...state, lastSeq: seq }
-  }
+  if (!existing) return state
 
-  const nextThread = applyToThread(existing, { seq, at, event })
+  const nextThread = applyToThread(existing, stored)
+  // The same state, so nothing that shows the workspace draws again for each word an agent writes.
+  if (nextThread === existing) return state
   const threads = new Map(state.threads)
   threads.set(event.threadId, nextThread)
   return { ...state, lastSeq: seq, threads }

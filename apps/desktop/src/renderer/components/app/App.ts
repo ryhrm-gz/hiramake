@@ -6,6 +6,7 @@ import { Button, Toaster, TooltipProvider } from "effect/ui/kit"
 import { defaultSettings, normalizeCwd } from "@ade/protocol"
 import { AdeClient } from "../../services/AdeClient"
 import { AdeEvents } from "../../services/AdeEvents"
+import { EventFeed } from "../../services/EventFeed"
 import {
   AddProject,
   ConfirmRemoveWorktree,
@@ -24,6 +25,7 @@ import { FilesPanelNoDeps } from "../files/FilesPanel"
 import { GitDiffPanelNoDeps } from "../git/GitDiffPanel"
 import { WorktreeFileContent, WorktreeFileList } from "../../services/FileQueries"
 import { RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
+import { LiveThread } from "../../state/LiveThread"
 import { LiveWorkspace } from "../../state/LiveWorkspace"
 import { NewThreadPanel } from "../thread/NewThreadPanel"
 import { ProviderModels } from "../../services/ProviderQueries"
@@ -910,7 +912,11 @@ export const AppNoDeps = AppDef.make({
 )
 
 const AppDomainLive = Layer.mergeAll(
-  LiveWorkspace.layer.pipe(Layer.provide(AdeEvents.layer)),
+  // One feed for both, so every thread on screen follows the workspace's connection.
+  Layer.mergeAll(
+    LiveWorkspace.layer.pipe(Layer.provide(AdeEvents.layer)),
+    LiveThread.layer.pipe(Layer.provide(AdeClient.layer)),
+  ).pipe(Layer.provide(EventFeed.layer)),
   ProviderModels.layer.pipe(Layer.provide(AdeClient.layer)),
   WorktreeGitStatus.layer.pipe(Layer.provide(AdeClient.layer)),
   WorktreeGitBranchChanges.layer.pipe(Layer.provide(AdeClient.layer)),

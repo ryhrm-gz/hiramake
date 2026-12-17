@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { type AppEvent, defaultSettings, type ProviderCatalogEntry, type StoredEvent } from "@ade/protocol"
+import { applyToTimeline } from "../src/renderer/state/Timeline"
 import {
   applyStoredEvent,
   basenameOf,
@@ -38,7 +39,7 @@ const reduceAll = (events: ReadonlyArray<StoredEvent>, initial: WorkspaceState =
   events.reduce(applyStoredEvent, initial)
 
 test("projects a full thread round trip including deltas, tool call, approval, and stop", () => {
-  const state = reduceAll([
+  const events = [
     ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/Users/me/repo" }),
     ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "list files" }),
     ev(3, { _tag: "SessionReady", threadId: "t1", model: "claude-sonnet-4-5", providerSessionId: "ps-1" }),
@@ -79,7 +80,9 @@ test("projects a full thread round trip including deltas, tool call, approval, a
       durationMs: 1200,
     }),
     ev(12, { _tag: "ThreadStopped", threadId: "t1" }),
-  ])
+  ]
+  const state = reduceAll(events)
+  const items = applyToTimeline([], events)
 
   expect(state.lastSeq).toBe(12)
   const thread = state.threads.get("t1")
@@ -91,7 +94,7 @@ test("projects a full thread round trip including deltas, tool call, approval, a
   expect(thread.providerSessionId).toBe("ps-1")
   expect(thread.activeTurnId).toBeNull()
   expect(thread.pendingApprovals).toEqual([])
-  expect(thread.items).toEqual([
+  expect(items).toEqual([
     {
       _tag: "UserMessage",
       id: "seq-2",
@@ -135,7 +138,7 @@ test("projects a full thread round trip including deltas, tool call, approval, a
 })
 
 test("splits assistant text blocks separated by a tool call within the same turn", () => {
-  const state = reduceAll([
+  const events = [
     ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp" }),
     ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "go" }),
     ev(3, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "Running tool…" }),
@@ -143,39 +146,43 @@ test("splits assistant text blocks separated by a tool call within the same turn
     ev(5, { _tag: "ToolCompleted", threadId: "t1", turnId: "turn-1", toolUseId: "tu-1", isError: true, output: "ENOENT" }),
     ev(6, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "File was missing." }),
     ev(7, { _tag: "MessageCompleted", threadId: "t1", turnId: "turn-1", text: "File was missing." }),
-  ])
+  ]
+  const state = reduceAll(events)
+  const items = applyToTimeline([], events)
 
   const thread = state.threads.get("t1")!
-  expect(thread.items.map((item) => item._tag)).toEqual([
+  expect(items.map((item) => item._tag)).toEqual([
     "UserMessage",
     "AssistantMessage",
     "ToolCall",
     "AssistantMessage",
   ])
-  const firstAssistant = thread.items[1]
-  const toolCall = thread.items[2]
-  const secondAssistant = thread.items[3]
+  const firstAssistant = items[1]
+  const toolCall = items[2]
+  const secondAssistant = items[3]
   expect(firstAssistant?._tag === "AssistantMessage" && firstAssistant.streaming).toBe(false)
   expect(toolCall?._tag === "ToolCall" && toolCall.status).toBe("error")
   expect(secondAssistant?._tag === "AssistantMessage" && secondAssistant.text).toBe("File was missing.")
 })
 
 test("closes streaming text and clears pending approvals on interrupted turn and provider error", () => {
-  const state = reduceAll([
+  const events = [
     ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp" }),
     ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "run" }),
     ev(3, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "Partial" }),
     ev(4, { _tag: "ApprovalRequested", threadId: "t1", requestId: "req-1", toolName: "Bash", input: { command: "rm" } }),
     ev(5, { _tag: "ProviderError", threadId: "t1", message: "Stream crashed" }),
     ev(6, { _tag: "TurnCompleted", threadId: "t1", turnId: "turn-1", status: "interrupted", error: "Aborted" }),
-  ])
+  ]
+  const state = reduceAll(events)
+  const items = applyToTimeline([], events)
 
   const thread = state.threads.get("t1")!
   expect(thread.status).toBe("idle")
   expect(thread.pendingApprovals).toEqual([])
-  expect(thread.items[1]).toMatchObject({ _tag: "AssistantMessage", streaming: false, text: "Partial" })
-  expect(thread.items[2]).toMatchObject({ _tag: "ErrorNotice", message: "Stream crashed" })
-  expect(thread.items[3]).toMatchObject({ _tag: "TurnSummary", status: "interrupted", error: "Aborted" })
+  expect(items[1]).toMatchObject({ _tag: "AssistantMessage", streaming: false, text: "Partial" })
+  expect(items[2]).toMatchObject({ _tag: "ErrorNotice", message: "Stream crashed" })
+  expect(items[3]).toMatchObject({ _tag: "TurnSummary", status: "interrupted", error: "Aborted" })
 })
 
 test("ignores duplicate or older seq numbers and preserves untouched thread references", () => {
@@ -196,8 +203,34 @@ test("ignores duplicate or older seq numbers and preserves untouched thread refe
   expect(basenameOf("/")).toBe("/")
 })
 
+test("what an agent says and does in a thread leaves the workspace as it was", () => {
+  const before = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/repo" }),
+    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "go" }),
+  ])
+  const turn = { threadId: "t1", turnId: "turn-1" }
+  const after = reduceAll([
+    ev(3, { _tag: "ThinkingDelta", ...turn, text: "Hm" }),
+    ev(4, { _tag: "MessageDelta", ...turn, text: "Hi" }),
+    ev(5, { _tag: "ToolStarted", ...turn, toolUseId: "tu-1", name: "Read", input: {} }),
+    ev(6, { _tag: "ToolCompleted", ...turn, toolUseId: "tu-1", isError: false, output: "" }),
+    ev(7, { _tag: "ProviderError", threadId: "t1", message: "oops" }),
+    ev(8, { _tag: "SessionRebuilt", threadId: "t1" }),
+  ], before)
+  expect(after).toBe(before)
+})
+
+test("a thread is titled by its first message that says something", () => {
+  const started = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/repo" }),
+    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "First" }),
+    ev(3, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-2", text: "Second" }),
+  ])
+  expect(threadTitle(started.threads.get("t1")!)).toBe("First")
+})
+
 test("projects ThreadStarted.model and ThreadStopped -> ThreadResumed -> TurnStarted", () => {
-  const state = reduceAll([
+  const events = [
     ev(1, {
       _tag: "ThreadStarted",
       threadId: "t1",
@@ -208,14 +241,16 @@ test("projects ThreadStarted.model and ThreadStopped -> ThreadResumed -> TurnSta
     ev(2, { _tag: "ThreadStopped", threadId: "t1" }),
     ev(3, { _tag: "ThreadResumed", threadId: "t1" }),
     ev(4, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-2", text: "continue" }),
-  ])
+  ]
+  const state = reduceAll(events)
+  const items = applyToTimeline([], events)
 
   const thread = state.threads.get("t1")!
   expect(thread.model).toBe("claude-opus-4-5")
   expect(thread.status).toBe("running")
   expect(thread.activeTurnId).toBe("turn-2")
-  expect(thread.items).toHaveLength(1)
-  expect(thread.items[0]).toMatchObject({ _tag: "UserMessage", text: "continue" })
+  expect(items).toHaveLength(1)
+  expect(items[0]).toMatchObject({ _tag: "UserMessage", text: "continue" })
 })
 
 test("ThreadStopped mid-turn leaves the thread idle and usable", () => {
@@ -239,7 +274,7 @@ test("ThreadStopped mid-turn leaves the thread idle and usable", () => {
 })
 
 test("projects thinking, subagent streams, and permissionMode transitions independently", () => {
-  const state = reduceAll([
+  const events = [
     ev(1, {
       _tag: "ThreadStarted",
       threadId: "t1",
@@ -275,11 +310,13 @@ test("projects thinking, subagent streams, and permissionMode transitions indepe
     }),
     ev(10, { _tag: "PermissionModeChanged", threadId: "t1", permissionMode: "acceptEdits" }),
     ev(11, { _tag: "TurnCompleted", threadId: "t1", turnId: "turn-1", status: "interrupted" }),
-  ])
+  ]
+  const state = reduceAll(events)
+  const items = applyToTimeline([], events)
 
   const thread = state.threads.get("t1")!
   expect(thread.permissionMode).toBe("acceptEdits")
-  expect(thread.items.map((i) => i._tag)).toEqual([
+  expect(items.map((i) => i._tag)).toEqual([
     "UserMessage",
     "Thinking",
     "AssistantMessage",
@@ -287,25 +324,25 @@ test("projects thinking, subagent streams, and permissionMode transitions indepe
     "Thinking",
     "TurnSummary",
   ])
-  expect(thread.items[1]).toMatchObject({
+  expect(items[1]).toMatchObject({
     _tag: "Thinking",
     text: "Hmm ok",
     streaming: false,
     parentToolUseId: null,
   })
-  expect(thread.items[2]).toMatchObject({
+  expect(items[2]).toMatchObject({
     _tag: "AssistantMessage",
     text: "Main ",
     streaming: false,
     parentToolUseId: null,
   })
-  expect(thread.items[3]).toMatchObject({
+  expect(items[3]).toMatchObject({
     _tag: "AssistantMessage",
     text: "Sub ",
     streaming: false,
     parentToolUseId: "tu-agent",
   })
-  expect(thread.items[4]).toMatchObject({
+  expect(items[4]).toMatchObject({
     _tag: "Thinking",
     text: "Sub thinking",
     streaming: false,
@@ -314,7 +351,7 @@ test("projects thinking, subagent streams, and permissionMode transitions indepe
 })
 
 test("projects antigravity thread and closes streaming assistant message on ThinkingDelta", () => {
-  const state = reduceAll([
+  const events = [
     ev(1, {
       _tag: "ThreadStarted",
       threadId: "t-agy",
@@ -332,19 +369,21 @@ test("projects antigravity thread and closes streaming assistant message on Thin
     ev(3, { _tag: "TurnStarted", threadId: "t-agy", turnId: "turn-1", text: "hello" }),
     ev(4, { _tag: "MessageDelta", threadId: "t-agy", turnId: "turn-1", text: "Part 1" }),
     ev(5, { _tag: "ThinkingDelta", threadId: "t-agy", turnId: "turn-1", text: "Re-evaluating" }),
-  ])
+  ]
+  const state = reduceAll(events)
+  const items = applyToTimeline([], events)
 
   const thread = state.threads.get("t-agy")!
   expect(thread.provider).toBe("antigravity")
   expect(thread.model).toBe("gemini-4-neon-high")
   expect(thread.permissionMode).toBe("acceptEdits")
-  expect(thread.items.map((i) => i._tag)).toEqual(["UserMessage", "AssistantMessage", "Thinking"])
-  expect(thread.items[1]).toMatchObject({
+  expect(items.map((i) => i._tag)).toEqual(["UserMessage", "AssistantMessage", "Thinking"])
+  expect(items[1]).toMatchObject({
     _tag: "AssistantMessage",
     text: "Part 1",
     streaming: false,
   })
-  expect(thread.items[2]).toMatchObject({
+  expect(items[2]).toMatchObject({
     _tag: "Thinking",
     text: "Re-evaluating",
     streaming: true,
@@ -396,11 +435,12 @@ test("projects ProjectAdded/ProjectRemoved with normalization, idempotency, auto
 test("a message keeps its attachments, whose names title a thread that starts without text", () => {
   const image = { id: "a1", name: "shot.png", mimeType: "image/png", size: 3 }
   const log = { id: "a2", name: "server.log", mimeType: "text/plain", size: 5 }
-  const thread = reduceAll([
+  const events = [
     ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/repo" }),
     ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "", attachments: [image, log] }),
-  ]).threads.get("t1")!
-  expect(thread.items).toMatchObject([{ _tag: "UserMessage", text: "", attachments: [image, log] }])
+  ]
+  const thread = reduceAll(events).threads.get("t1")!
+  expect(applyToTimeline([], events)).toMatchObject([{ _tag: "UserMessage", text: "", attachments: [image, log] }])
   expect(threadTitle(thread)).toBe("shot.png, server.log")
 })
 

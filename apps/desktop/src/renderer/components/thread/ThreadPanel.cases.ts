@@ -1,7 +1,9 @@
 import { defaultSettings } from "@ade/protocol"
+import { Layer } from "effect"
 import { Case } from "effect/ui/testing"
 import { sampleImage, sampleLog } from "../../fixtures/attachments"
 import { threadCommandsFailingLayer, threadCommandsLayer, threadCommandsPendingLayer } from "../../fixtures/commands"
+import { liveThreadsLayer, liveThreadsLoadingLayer } from "../../fixtures/live"
 import {
   approval,
   assistantMessage,
@@ -9,12 +11,14 @@ import {
   FIXTURE_CWD,
   makeThread,
   sampleProviderCatalog,
+  sessionRebuilt,
   thinking,
   toolCall,
   turnSummary,
   typicalTurn,
   userMessage,
 } from "../../fixtures/workspace"
+import type { TimelineItem } from "../../state/Timeline"
 import { ApprovalCardMessage, ApprovalCardNoDeps } from "./ApprovalCard"
 import { ThreadComposerMessage, ThreadComposerNoDeps } from "./Composer"
 import { ThreadPanelNoDeps } from "./ThreadPanel"
@@ -100,82 +104,74 @@ const toolGallery = [
   turnSummary(),
 ]
 
+/** A timeline with `items`, and the thread's Commands. */
+const withItems = (
+  items: ReadonlyArray<TimelineItem>,
+  commands: typeof threadCommandsLayer = threadCommandsLayer,
+) => Layer.merge(commands, liveThreadsLayer(() => items))
+
 export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
   empty: {
     props: { thread: makeThread({ model: "claude-opus-5-5" }), connected: true, ...claudeProps },
-    layer: threadCommandsLayer,
+    layer: withItems([]),
+  },
+  loading: {
+    props: { thread: makeThread({ model: "claude-opus-5-5" }), connected: true, ...claudeProps },
+    layer: Layer.merge(threadCommandsLayer, liveThreadsLoadingLayer),
   },
   typical: {
     props: {
-      thread: makeThread({ model: "claude-opus-5-5", effort: "high", items: typicalTurn() }),
+      thread: makeThread({ model: "claude-opus-5-5", effort: "high" }),
       connected: true,
       ...claudeProps,
     },
-    layer: threadCommandsLayer,
+    layer: withItems(typicalTurn()),
   },
   attachments: {
-    props: {
-      thread: makeThread({
-        model: "claude-opus-5-5",
-        items: [
-          userMessage("この画面とログを見て原因を調べて", { attachments: [sampleImage, sampleLog] }),
-          assistantMessage("ログを確認します。"),
-          userMessage("", { attachments: [sampleImage] }),
-        ],
-      }),
-      connected: true,
-      ...claudeProps,
-    },
-    layer: threadCommandsLayer,
+    props: { thread: makeThread({ model: "claude-opus-5-5" }), connected: true, ...claudeProps },
+    layer: withItems([
+      userMessage("この画面とログを見て原因を調べて", { attachments: [sampleImage, sampleLog] }),
+      assistantMessage("ログを確認します。"),
+      userMessage("", { attachments: [sampleImage] }),
+    ]),
   },
   streaming: {
     props: {
-      thread: makeThread({
-        status: "running",
-        activeTurnId: "turn-1",
-        items: [
-          userMessage("テストが落ちている原因を調べて"),
-          thinking("Let me run the failing test first to see the error message.", { streaming: false }),
-          toolCall("Bash", { command: "bun test apps/desktop/test/ui.test.ts" }, { status: "running" }),
-          assistantMessage("テストを実行して失敗の内容を確認しています。原因は", { streaming: true }),
-        ],
-      }),
+      thread: makeThread({ status: "running", activeTurnId: "turn-1" }),
       connected: true,
       ...claudeProps,
     },
-    layer: threadCommandsLayer,
+    layer: withItems([
+      userMessage("テストが落ちている原因を調べて"),
+      thinking("Let me run the failing test first to see the error message.", { streaming: false }),
+      toolCall("Bash", { command: "bun test apps/desktop/test/ui.test.ts" }, { status: "running" }),
+      assistantMessage("テストを実行して失敗の内容を確認しています。原因は", { streaming: true }),
+    ]),
   },
   toolGallery: {
-    props: { thread: makeThread({ items: toolGallery }), connected: true, ...claudeProps },
-    layer: threadCommandsLayer,
+    props: { thread: makeThread(), connected: true, ...claudeProps },
+    layer: withItems(toolGallery),
   },
   longContent: {
-    props: {
-      thread: makeThread({
-        items: [
-          userMessage(
-            "とても長いメッセージ。".repeat(40) +
-              "\n\n改行も含みます。\nそして非常に長い単語: " + "a".repeat(200),
-          ),
-          toolCall("Bash", { command: "git log --oneline -n 200" }, {
-            output: Array.from({ length: 200 }, (_, i) => `${(0xabcdef0 + i).toString(16)} commit message number ${i}`)
-              .join("\n"),
-          }),
-          assistantMessage(longMarkdown),
-          turnSummary({ costUsd: 1.2345, durationMs: 312_000 }),
-        ],
+    props: { thread: makeThread(), connected: true, ...claudeProps },
+    layer: withItems([
+      userMessage(
+        "とても長いメッセージ。".repeat(40) +
+          "\n\n改行も含みます。\nそして非常に長い単語: " + "a".repeat(200),
+      ),
+      toolCall("Bash", { command: "git log --oneline -n 200" }, {
+        output: Array.from({ length: 200 }, (_, i) => `${(0xabcdef0 + i).toString(16)} commit message number ${i}`)
+          .join("\n"),
       }),
-      connected: true,
-      ...claudeProps,
-    },
-    layer: threadCommandsLayer,
+      assistantMessage(longMarkdown),
+      turnSummary({ costUsd: 1.2345, durationMs: 312_000 }),
+    ]),
   },
   approvalBash: {
     props: {
       thread: makeThread({
         status: "running",
         activeTurnId: "turn-1",
-        items: [userMessage("依存関係を更新して"), thinking("I need to run bun update.")],
         pendingApprovals: [
           approval("Bash", { command: "bun update --latest", description: "Update all dependencies" }, {
             reason: "This command modifies bun.lock",
@@ -185,14 +181,13 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       connected: true,
       ...claudeProps,
     },
-    layer: threadCommandsLayer,
+    layer: withItems([userMessage("依存関係を更新して"), thinking("I need to run bun update.")]),
   },
   approvalEdit: {
     props: {
       thread: makeThread({
         status: "running",
         activeTurnId: "turn-1",
-        items: [userMessage("ボタンの色を変えて")],
         pendingApprovals: [
           approval("Edit", {
             file_path: file("apps/desktop/src/renderer/sharedStyles.ts"),
@@ -204,7 +199,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       connected: true,
       ...claudeProps,
     },
-    layer: threadCommandsLayer,
+    layer: withItems([userMessage("ボタンの色を変えて")]),
   },
   approvalOptions: {
     props: {
@@ -213,7 +208,6 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
         model: "gemini-4-neon-high",
         status: "running",
         activeTurnId: "turn-1",
-        items: [userMessage("ビルドして")],
         pendingApprovals: [
           approval("run_command", { CommandLine: "bun run build", Cwd: FIXTURE_CWD }, {
             options: [
@@ -227,14 +221,13 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       connected: true,
       ...antigravityProps,
     },
-    layer: threadCommandsLayer,
+    layer: withItems([userMessage("ビルドして")]),
   },
   askQuestion: {
     props: {
       thread: makeThread({
         status: "running",
         activeTurnId: "turn-1",
-        items: [userMessage("設定画面を作って")],
         pendingApprovals: [
           approval("AskUserQuestion", {
             questions: [
@@ -260,49 +253,41 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       connected: true,
       ...claudeProps,
     },
-    layer: threadCommandsLayer,
+    layer: withItems([userMessage("設定画面を作って")]),
   },
   turnFailed: {
-    props: {
-      thread: makeThread({
-        items: [
-          userMessage("デプロイして"),
-          toolCall("Bash", { command: "wrangler deploy" }, { status: "error", output: "✘ [ERROR] Not logged in." }),
-          turnSummary({ status: "error", error: "Provider process exited with code 1", costUsd: null }),
-          errorNotice("Connection to the provider was lost. Retrying in 5s…"),
-        ],
-      }),
-      connected: true,
-      ...claudeProps,
-    },
-    layer: threadCommandsLayer,
+    props: { thread: makeThread(), connected: true, ...claudeProps },
+    layer: withItems([
+      userMessage("デプロイして"),
+      toolCall("Bash", { command: "wrangler deploy" }, { status: "error", output: "✘ [ERROR] Not logged in." }),
+      turnSummary({ status: "error", error: "Provider process exited with code 1", costUsd: null }),
+      errorNotice("Connection to the provider was lost. Retrying in 5s…"),
+    ]),
   },
   interrupted: {
-    props: {
-      thread: makeThread({
-        items: [userMessage("全ファイルをリファクタして"), turnSummary({ status: "interrupted", durationMs: 4_200 })],
-      }),
-      connected: true,
-      ...claudeProps,
-    },
-    layer: threadCommandsLayer,
+    props: { thread: makeThread(), connected: true, ...claudeProps },
+    layer: withItems([userMessage("全ファイルをリファクタして"), turnSummary({ status: "interrupted", durationMs: 4_200 })]),
+  },
+  sessionRebuilt: {
+    props: { thread: makeThread(), connected: true, ...claudeProps },
+    layer: withItems([...typicalTurn(), userMessage("続きをお願い"), sessionRebuilt(), assistantMessage("続けます。")]),
   },
   sendFailed: {
-    props: { thread: makeThread({ items: typicalTurn() }), connected: true, ...claudeProps },
+    props: { thread: makeThread(), connected: true, ...claudeProps },
     model: { error: "このスレッドではすでにターンが実行中です" },
-    layer: threadCommandsFailingLayer("このスレッドではすでにターンが実行中です"),
+    layer: withItems(typicalTurn(), threadCommandsFailingLayer("このスレッドではすでにターンが実行中です")),
   },
   disconnected: {
-    props: { thread: makeThread({ items: typicalTurn() }), connected: false, ...claudeProps },
-    layer: threadCommandsLayer,
+    props: { thread: makeThread(), connected: false, ...claudeProps },
+    layer: withItems(typicalTurn()),
   },
   archived: {
-    props: { thread: makeThread({ items: typicalTurn() }), connected: true, archived: true, ...claudeProps },
-    layer: threadCommandsLayer,
+    props: { thread: makeThread(), connected: true, archived: true, ...claudeProps },
+    layer: withItems(typicalTurn()),
   },
   hiddenModel: {
     props: {
-      thread: makeThread({ model: "claude-opus-5-5", items: typicalTurn() }),
+      thread: makeThread({ model: "claude-opus-5-5" }),
       connected: true,
       agentSettings: {
         permissionMode: "default",
@@ -312,19 +297,15 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       },
       providerCatalog: claudeCatalog,
     },
-    layer: threadCommandsLayer,
+    layer: withItems(typicalTurn()),
   },
   antigravity: {
     props: {
-      thread: makeThread({
-        provider: "antigravity",
-        model: null,
-        items: [userMessage("こんにちは"), assistantMessage("Hello from Antigravity")],
-      }),
+      thread: makeThread({ provider: "antigravity", model: null }),
       connected: true,
       ...antigravityProps,
     },
-    layer: threadCommandsLayer,
+    layer: withItems([userMessage("こんにちは"), assistantMessage("Hello from Antigravity")]),
   },
 })
 

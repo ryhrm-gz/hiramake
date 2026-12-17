@@ -102,7 +102,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
     return h.section.class("flex-1 min-h-0 flex flex-col bg-bg", threadPaneClass).children(
       ThreadTimeline(h, {
         props: {
-          items: thread.items,
+          threadId: thread.threadId,
           provider: thread.provider,
           cwd: thread.cwd,
           pendingApprovalsCount: thread.pendingApprovals.length,
