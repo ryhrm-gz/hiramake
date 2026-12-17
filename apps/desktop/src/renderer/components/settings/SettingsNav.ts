@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
 import gitBranchSvg from "@tabler/icons/outline/git-branch.svg" with { type: "text" }
+import gitCommitSvg from "@tabler/icons/outline/git-commit.svg" with { type: "text" }
 import moonSvg from "@tabler/icons/outline/moon.svg" with { type: "text" }
 import settingsSvg from "@tabler/icons/outline/settings.svg" with { type: "text" }
 import sparklesSvg from "@tabler/icons/outline/sparkles.svg" with { type: "text" }
@@ -14,6 +15,7 @@ const CATEGORIES = [
   { id: "general", label: "一般", icon: defineIcon(settingsSvg) },
   { id: "appearance", label: "外観", icon: defineIcon(moonSvg) },
   { id: "agents", label: "エージェント", icon: defineIcon(sparklesSvg) },
+  { id: "git", label: "Git 操作", icon: defineIcon(gitCommitSvg) },
   { id: "worktree", label: "Worktree", icon: defineIcon(gitBranchSvg) },
 ] as const satisfies ReadonlyArray<{ readonly id: SettingsCategory; readonly label: string; readonly icon: unknown }>
 

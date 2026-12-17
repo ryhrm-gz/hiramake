@@ -6,6 +6,7 @@ import {
   defaultSettings,
   EffortLevel,
   EffortLevels,
+  GitAction,
   hasInitialBranch,
   normalizeCwd,
   PermissionMode,
@@ -42,6 +43,8 @@ export const ThreadState = Schema.Struct({
   model: Schema.NullOr(Schema.String),
   effort: Schema.NullOr(EffortLevel),
   permissionMode: PermissionMode,
+  /** The git action the thread was started for, until its first turn is over. */
+  gitAction: Schema.NullOr(GitAction),
   providerSessionId: Schema.NullOr(Schema.String),
   status: ThreadStatus,
   activeTurnId: Schema.NullOr(Schema.String),
@@ -201,6 +204,10 @@ export const threadsForProject = (
 
 export const orderedVisibleThreads = (workspace: WorkspaceState): ReadonlyArray<ThreadState> =>
   orderedThreads(workspace).filter((thread) => isThreadVisible(workspace, thread))
+
+/** The git action an agent is carrying out in the worktree at `path`. */
+export const runningGitAction = (workspace: WorkspaceState, path: string): GitAction | null =>
+  threadsForWorktree(workspace, path).find((thread) => thread.gitAction !== null)?.gitAction ?? null
 
 export const threadTitle = (thread: ThreadState): string => thread.title ?? "新しいスレッド"
 
@@ -478,6 +485,9 @@ export const resolveEffortSelect = (
 const messageTitle = ({ text, attachments }: typeof TurnStarted.Type): string | null =>
   text.trim().replace(/\s+/g, " ") || attachments?.map(({ name }) => name).join(", ") || null
 
+/** The heading that a git action's prompt, written in Markdown, begins with. */
+const promptTitle = ({ text }: typeof TurnStarted.Type): string => text.split("\n", 1)[0]!.replace(/^#+\s*/, "")
+
 /** What was said and done in a thread leaves it as it is here; `Timeline.ts` has that. */
 const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState => {
   const { event, seq, at } = stored
@@ -520,7 +530,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         activeTurnId: event.turnId,
         updatedAt: at,
         lastSeq: seq,
-        title: thread.title ?? messageTitle(event),
+        title: thread.title ?? (thread.gitAction !== null ? promptTitle(event) : messageTitle(event)),
       }
     case "ApprovalRequested": {
       const exists = thread.pendingApprovals.some((a) => a.requestId === event.requestId)
@@ -556,6 +566,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         ...thread,
         status: "idle",
         activeTurnId: null,
+        gitAction: null,
         updatedAt: at,
         lastSeq: seq,
         pendingApprovals: [],
@@ -566,6 +577,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         ...thread,
         status: "idle",
         activeTurnId: null,
+        gitAction: null,
         updatedAt: at,
         lastSeq: seq,
         pendingApprovals: [],
@@ -667,6 +679,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       model: event.model ?? null,
       effort: event.effort ?? null,
       permissionMode: event.permissionMode ?? "default",
+      gitAction: event.gitAction ?? null,
       providerSessionId: null,
       status: "idle",
       activeTurnId: null,

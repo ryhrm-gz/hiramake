@@ -94,6 +94,19 @@ export const ProviderPermissionModes: Record<ProviderKind, ReadonlyArray<Permiss
   antigravity: ["default", "acceptEdits", "auto", "plan", "bypassPermissions"],
 }
 
+/**
+ * What the app has an agent do with git in a worktree: each runs in a thread of its own, from a prompt the server has.
+ * A push and a merge take no judgement, so the server runs git for them itself (`pushBranch`, `mergeIntoBase`).
+ */
+export const GitActions = [
+  "commit",
+  "commitAndPush",
+  "createPullRequest",
+  "resolveConflicts",
+] as const
+export const GitAction = Schema.Literals(GitActions)
+export type GitAction = typeof GitAction.Type
+
 export const normalizeCwd = (cwd: string): string => {
   const trimmed = cwd.trim()
   if (trimmed === "") return ""
@@ -168,6 +181,8 @@ export const ThreadStarted = Schema.TaggedStruct("ThreadStarted", {
   model: Schema.optional(Schema.String),
   effort: Schema.optional(EffortLevel),
   permissionMode: Schema.optional(PermissionMode),
+  /** The git action the thread was started for, which its first turn carries out. */
+  gitAction: Schema.optional(GitAction),
 })
 export const SessionReady = Schema.TaggedStruct("SessionReady", {
   threadId: Schema.String,
@@ -345,15 +360,32 @@ export const AgentsSettingsPatch = Schema.Struct({
 export type AgentsSettingsPatch = typeof AgentsSettingsPatch.Type
 
 /**
- * The model that writes a short text outside any thread, such as a branch's name. `model` and `effort` are null for
- * the provider's defaults, as for a new thread.
+ * The model that does a job the app has for one, such as naming a branch. `model` and `effort` are null for the
+ * provider's defaults, as for a new thread.
  */
-export const TextGenerationModel = Schema.Struct({
+export const ModelChoice = Schema.Struct({
   provider: ProviderKind,
   model: Schema.NullOr(Schema.String),
   effort: Schema.NullOr(EffortLevel),
 })
-export type TextGenerationModel = typeof TextGenerationModel.Type
+export type ModelChoice = typeof ModelChoice.Type
+
+/** The model that carries out each git action. */
+export const GitActionModels = Schema.Struct({
+  commit: ModelChoice,
+  commitAndPush: ModelChoice,
+  createPullRequest: ModelChoice,
+  resolveConflicts: ModelChoice,
+})
+export type GitActionModels = typeof GitActionModels.Type
+
+export const GitActionModelsPatch = Schema.Struct({
+  commit: Schema.optional(ModelChoice),
+  commitAndPush: Schema.optional(ModelChoice),
+  createPullRequest: Schema.optional(ModelChoice),
+  resolveConflicts: Schema.optional(ModelChoice),
+})
+export type GitActionModelsPatch = typeof GitActionModelsPatch.Type
 
 /**
  * A change to app settings: only the fields present change.
@@ -363,8 +395,8 @@ export const SettingsUpdated = Schema.TaggedStruct("SettingsUpdated", {
   worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
   deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
   deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
-  branchNaming: Schema.optional(Schema.NullOr(TextGenerationModel)),
-  commitMessage: Schema.optional(TextGenerationModel),
+  branchNaming: Schema.optional(Schema.NullOr(ModelChoice)),
+  gitActions: Schema.optional(GitActionModelsPatch),
   agents: Schema.optional(AgentsSettingsPatch),
 })
 
@@ -374,19 +406,25 @@ export const Settings = Schema.Struct({
   /** Force-deletes the worktree's local branch, unmerged commits included. */
   deleteBranchWithWorktree: Schema.Boolean,
   /** Names a worktree's branch after the first prompt sent in it; null leaves it to that prompt's own model. */
-  branchNaming: Schema.NullOr(TextGenerationModel),
-  /** Writes the messages of the commits made from the app. */
-  commitMessage: TextGenerationModel,
+  branchNaming: Schema.NullOr(ModelChoice),
+  gitActions: GitActionModels,
   agents: AgentSettingsMap,
 })
 export type Settings = typeof Settings.Type
+
+const defaultModelChoice: ModelChoice = { provider: "claude", model: null, effort: null }
 
 export const defaultSettings: Settings = {
   worktreeRoot: null,
   deleteThreadsWithWorktree: true,
   deleteBranchWithWorktree: true,
   branchNaming: null,
-  commitMessage: { provider: "claude", model: null, effort: null },
+  gitActions: {
+    commit: defaultModelChoice,
+    commitAndPush: defaultModelChoice,
+    createPullRequest: defaultModelChoice,
+    resolveConflicts: defaultModelChoice,
+  },
   agents: {
     claude: defaultAgentSettings,
     antigravity: defaultAgentSettings,
@@ -404,8 +442,8 @@ export interface SettingsPatch {
   readonly worktreeRoot?: string | null | undefined
   readonly deleteThreadsWithWorktree?: boolean | undefined
   readonly deleteBranchWithWorktree?: boolean | undefined
-  readonly branchNaming?: TextGenerationModel | null | undefined
-  readonly commitMessage?: TextGenerationModel | undefined
+  readonly branchNaming?: ModelChoice | null | undefined
+  readonly gitActions?: GitActionModelsPatch | undefined
   readonly agents?: {
     readonly claude?: AgentSettingsPatchInput | undefined
     readonly antigravity?: AgentSettingsPatchInput | undefined
@@ -430,7 +468,12 @@ export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): 
   deleteThreadsWithWorktree: update.deleteThreadsWithWorktree ?? settings.deleteThreadsWithWorktree,
   deleteBranchWithWorktree: update.deleteBranchWithWorktree ?? settings.deleteBranchWithWorktree,
   branchNaming: update.branchNaming !== undefined ? update.branchNaming : settings.branchNaming,
-  commitMessage: update.commitMessage ?? settings.commitMessage,
+  gitActions: {
+    commit: update.gitActions?.commit ?? settings.gitActions.commit,
+    commitAndPush: update.gitActions?.commitAndPush ?? settings.gitActions.commitAndPush,
+    createPullRequest: update.gitActions?.createPullRequest ?? settings.gitActions.createPullRequest,
+    resolveConflicts: update.gitActions?.resolveConflicts ?? settings.gitActions.resolveConflicts,
+  },
   agents: {
     claude: applyAgentSettingsUpdate(settings.agents.claude, update.agents?.claude),
     antigravity: applyAgentSettingsUpdate(settings.agents.antigravity, update.agents?.antigravity),
@@ -499,6 +542,29 @@ export const GitStatus = Schema.Struct({
 })
 export type GitStatus = typeof GitStatus.Type
 
+export const hasConflicts = (status: GitStatus): boolean => status.files.some((file) => file.unstaged === "conflicted")
+
+/** Whether there is something to do for `action` in a worktree with this status. */
+export const canRunGitAction = (status: GitStatus, action: GitAction): boolean => {
+  const { branch, baseBranch, commitsAheadOfBase, push, totalFiles } = status
+  const conflicted = hasConflicts(status)
+  const canCommit = totalFiles > 0 && !conflicted
+  // The remote would refuse a push while it has commits to take in first.
+  const acceptsPush = branch !== null && push !== null && push.behind === 0
+  switch (action) {
+    case "commit":
+      return canCommit
+    case "commitAndPush":
+      return canCommit && acceptsPush
+    case "createPullRequest":
+      // What is uncommitted is committed on the way.
+      return acceptsPush && baseBranch !== null && !conflicted && (commitsAheadOfBase > 0 || totalFiles > 0)
+    case "resolveConflicts":
+      // Without conflicts so far, the base branch is taken in, which brings out those a merge into it would meet.
+      return conflicted || (branch !== null && baseBranch !== null && commitsAheadOfBase > 0)
+  }
+}
+
 /** A file that differs from the commit where the branch left its base branch. */
 export const GitBranchFile = Schema.Struct({
   path: Schema.String,
@@ -529,12 +595,6 @@ export const GitFileDiff = Schema.Struct({
   truncated: Schema.Boolean,
 })
 export type GitFileDiff = typeof GitFileDiff.Type
-
-export const GitCommit = Schema.Struct({
-  oid: Schema.String,
-  message: Schema.String,
-})
-export type GitCommit = typeof GitCommit.Type
 
 /** What was pushed, and where. */
 export const GitPush = Schema.Struct({
@@ -764,26 +824,6 @@ export class GitCommandFailed extends Schema.TaggedError<GitCommandFailed>()(
   { httpApiStatus: 500 },
 ) {}
 
-/** A commit would be empty. */
-export class NothingToCommit extends Schema.TaggedError<NothingToCommit>()(
-  "NothingToCommit",
-  { path: Schema.String },
-  { httpApiStatus: 409 },
-) {}
-
-export class UnresolvedConflicts extends Schema.TaggedError<UnresolvedConflicts>()(
-  "UnresolvedConflicts",
-  { path: Schema.String },
-  { httpApiStatus: 409 },
-) {}
-
-/** The model wrote no commit message, so nothing was committed. */
-export class CommitMessageFailed extends Schema.TaggedError<CommitMessageFailed>()(
-  "CommitMessageFailed",
-  { path: Schema.String, message: Schema.String },
-  { httpApiStatus: 500 },
-) {}
-
 /** No commit is waiting to be pushed, or there is nowhere to push to. */
 export class NothingToPush extends Schema.TaggedError<NothingToPush>()(
   "NothingToPush",
@@ -809,6 +849,13 @@ export class NothingToMerge extends Schema.TaggedError<NothingToMerge>()(
 export class MergeConflicts extends Schema.TaggedError<MergeConflicts>()(
   "MergeConflicts",
   { path: Schema.String, baseBranch: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
+/** There is nothing to do for the action in the worktree as it is now. */
+export class GitActionUnavailable extends Schema.TaggedError<GitActionUnavailable>()(
+  "GitActionUnavailable",
+  { path: Schema.String, action: GitAction },
   { httpApiStatus: 409 },
 ) {}
 
@@ -1005,8 +1052,8 @@ export class SettingsApi extends HttpApiGroup.make("settings", { topLevel: true 
       worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
       deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
       deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
-      branchNaming: Schema.optional(Schema.NullOr(TextGenerationModel)),
-      commitMessage: Schema.optional(TextGenerationModel),
+      branchNaming: Schema.optional(Schema.NullOr(ModelChoice)),
+      gitActions: Schema.optional(GitActionModelsPatch),
       agents: Schema.optional(AgentsSettingsPatch),
     }),
     success: Schema.Struct({ settings: Settings, seq: Schema.Int }),
@@ -1052,22 +1099,6 @@ export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
     success: GitBranchChanges,
     error: [WorktreeNotFound, NotAGitRepository, BaseBranchNotFound, GitCommandFailed],
   }),
-  /**
-   * Commits the staged changes, or every change when none is staged, with a message that the model of the
-   * `commitMessage` setting writes. When it fails, what is staged is what was before.
-   */
-  HttpApiEndpoint.post("commitChanges", "/git/commit", {
-    payload: Schema.Struct({ path: Schema.NonEmptyString }),
-    success: GitCommit,
-    error: [
-      WorktreeNotFound,
-      NotAGitRepository,
-      UnresolvedConflicts,
-      NothingToCommit,
-      CommitMessageFailed,
-      GitCommandFailed,
-    ],
-  }),
   /** Pushes the checked-out branch to the branch of the same name on its remote, and never by force. */
   HttpApiEndpoint.post("pushBranch", "/git/push", {
     payload: Schema.Struct({ path: Schema.NonEmptyString }),
@@ -1079,6 +1110,12 @@ export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
     payload: Schema.Struct({ path: Schema.NonEmptyString }),
     success: GitMerge,
     error: [WorktreeNotFound, NotAGitRepository, NothingToMerge, MergeConflicts, GitCommandFailed],
+  }),
+  /** Starts a thread in which the model the settings have for the action carries it out. */
+  HttpApiEndpoint.post("startGitAction", "/git/actions", {
+    payload: Schema.Struct({ path: Schema.NonEmptyString, action: GitAction }),
+    success: Schema.Struct({ threadId: Schema.String }),
+    error: [WorktreeNotFound, NotAGitRepository, GitActionUnavailable, ProviderUnavailable, GitCommandFailed],
   }),
   HttpApiEndpoint.get("searchFiles", "/git/files", {
     query: { path: Schema.NonEmptyString, query: Schema.String },

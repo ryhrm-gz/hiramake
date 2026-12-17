@@ -6,6 +6,7 @@ import {
   defaultSettings,
   type EffortLevel,
   type EventMessage,
+  type GitAction,
   normalizeCwd,
   type PermissionMode,
   type ProviderKind,
@@ -21,6 +22,8 @@ export interface ThreadRecord {
   readonly effort: EffortLevel | undefined
   readonly permissionMode: PermissionMode | undefined
   readonly permissionModeSeq: number
+  /** The git action the thread was started for. */
+  readonly gitAction: GitAction | undefined
   readonly providerSessionId: string | undefined
   readonly activeTurnId: string | undefined
   readonly stopped: boolean
@@ -308,6 +311,7 @@ function foldThreadRecords(events: ReadonlyArray<StoredEvent>): Map<string, Thre
           effort: event.effort,
           permissionMode: event.permissionMode,
           permissionModeSeq: seq,
+          gitAction: event.gitAction,
           providerSessionId: undefined,
           activeTurnId: undefined,
           stopped: false,

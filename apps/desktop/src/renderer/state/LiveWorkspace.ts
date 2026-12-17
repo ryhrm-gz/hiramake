@@ -8,11 +8,18 @@ import { ProviderModels } from "../services/ProviderQueries"
 import { WorktreeTerminals } from "../services/TerminalQueries"
 import { applyStoredEvent, emptyWorkspace, WorkspaceState } from "./WorkspaceState"
 
+const invalidateAllGit = Effect.all(
+  [WorktreeGitStatus.invalidate(), WorktreeGitBranchChanges.invalidate(), WorktreeGitDiff.invalidate()],
+  { discard: true },
+)
+
 /** The git state an event may have changed. */
 const invalidateGit = (workspace: WorkspaceState, { event }: StoredEvent): Effect.Effect<void, never, Query.Cache> => {
   switch (event._tag) {
-    case "ToolCompleted":
-    case "TurnCompleted": {
+    // What the agent did may have reached other worktrees, as a push does.
+    case "TurnCompleted":
+      return invalidateAllGit
+    case "ToolCompleted": {
       const thread = workspace.threads.get(event.threadId)
       if (thread === undefined) return Effect.void
       return Effect.all(
@@ -36,9 +43,7 @@ const invalidateAll = Effect.all(
   [
     WorktreeTerminals.invalidate(),
     ProviderModels.invalidate(),
-    WorktreeGitStatus.invalidate(),
-    WorktreeGitBranchChanges.invalidate(),
-    WorktreeGitDiff.invalidate(),
+    invalidateAllGit,
   ],
   { discard: true },
 )

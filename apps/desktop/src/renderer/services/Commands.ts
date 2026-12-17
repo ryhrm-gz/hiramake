@@ -5,11 +5,13 @@ import {
   AgentsSettingsPatch,
   Decision,
   EffortLevel,
+  GitAction,
+  GitActionModelsPatch,
   MessageInput,
+  ModelChoice,
   PermissionMode,
   ProviderKind,
   Settings,
-  TextGenerationModel,
   WorktreeUse,
 } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
@@ -74,12 +76,6 @@ export const formatApiError = (err: unknown): string => {
         return `ファイルを読み込めませんでした: ${"message" in err ? String(err.message) : ""}`
       case "GitCommandFailed":
         return "message" in err ? String(err.message) : "Git コマンドの実行に失敗しました"
-      case "NothingToCommit":
-        return "コミットする変更がありません"
-      case "UnresolvedConflicts":
-        return "競合が残っているためコミットできません。解決してからコミットしてください"
-      case "CommitMessageFailed":
-        return `コミットメッセージを生成できませんでした: ${"message" in err ? String(err.message) : ""}`
       case "NothingToPush":
         return "プッシュするコミットがありません"
       case "PushRejected":
@@ -88,8 +84,10 @@ export const formatApiError = (err: unknown): string => {
         return "マージするコミットがありません"
       case "MergeConflicts": {
         const base = "baseBranch" in err ? String(err.baseBranch) : "分岐元"
-        return `${base} と競合するためマージできません。先にこのブランチへ ${base} を取り込み、競合を解決してください`
+        return `${base} と競合するためマージできません。ブランチのメニューの「競合を解決」で、${base} を取り込んで解決できます`
       }
+      case "GitActionUnavailable":
+        return "いまの Worktree の状態では、この Git 操作を実行できません"
       case "TerminalNotFound":
         return `ターミナルが見つかりません (${"terminalId" in err ? String(err.terminalId) : ""})`
       case "TerminalCreationFailed":
@@ -259,8 +257,8 @@ export class UpdateSettings extends Command.Service<UpdateSettings>()("ade/deskt
     worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
     deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
     deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
-    branchNaming: Schema.optional(Schema.NullOr(TextGenerationModel)),
-    commitMessage: Schema.optional(TextGenerationModel),
+    branchNaming: Schema.optional(Schema.NullOr(ModelChoice)),
+    gitActions: Schema.optional(GitActionModelsPatch),
     agents: Schema.optional(AgentsSettingsPatch),
   },
   success: Schema.Struct({ settings: Settings, seq: Schema.Int }),
@@ -303,6 +301,24 @@ export class StartThread extends Command.Service<StartThread>()("ade/desktop/Sta
             initialMessage,
           },
         }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+/** Has an agent carry out a git action in the worktree at `path`, in a new thread. */
+export class StartGitAction extends Command.Service<StartGitAction>()("ade/desktop/StartGitAction", {
+  args: { path: Schema.String, action: GitAction },
+  mode: "concurrent",
+  success: Schema.Struct({ threadId: Schema.String }),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return (payload) =>
+        client.startGitAction({ payload }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
         )
     }),

@@ -2,6 +2,8 @@ import { expect, test } from "bun:test"
 import {
   defaultSettings,
   type FileContent,
+  type GitAction,
+  GitActions,
   type GitFileDiff,
   type GitFileStatus,
   type GitStatus,
@@ -59,6 +61,7 @@ import {
   SetEffort,
   SetModel,
   ShowToast,
+  StartGitAction,
   StartThread,
   UpdateSettings,
 } from "../src/renderer/services/Commands"
@@ -73,8 +76,9 @@ import { sampleProviderCatalog } from "../src/renderer/fixtures/workspace"
 import { DiffFileList, DiffFileListEvents } from "../src/renderer/components/git/DiffFileList"
 import { DiffBodyView } from "../src/renderer/components/git/DiffView"
 import { GitDiffPanelNoDeps } from "../src/renderer/components/git/GitDiffPanel"
+import { GIT_OPERATION_LABELS, type GitOperation } from "../src/renderer/components/git/lib/gitOperations"
 import { branchGroups, uncommittedGroups } from "../src/renderer/components/git/lib/diffEntries"
-import { CommitChanges, MergeIntoBase, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
+import { MergeIntoBase, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
 import {
   NewThreadConfigRow,
   NewThreadConfigRowEvents,
@@ -259,6 +263,7 @@ const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
   model: "claude-sonnet-4-5",
   effort: null,
   permissionMode: "default",
+  gitAction: null,
   providerSessionId: "ps-1",
   status: "idle",
   activeTurnId: null,
@@ -297,7 +302,7 @@ const unusedGitLayers = Layer.mergeAll(
   WorktreeGitDiff.toLayer(({ path, file, scope }) =>
     Effect.succeed({ path, file, scope, patch: "", binary: false, truncated: false })
   ),
-  CommitChanges.toLayer(() => Effect.die("unused")),
+  StartGitAction.toLayer(() => Effect.die("unused")),
   PushBranch.toLayer(() => Effect.die("unused")),
   MergeIntoBase.toLayer(() => Effect.die("unused")),
   RefreshWorktreeGit.toLayer(() => Effect.void),
@@ -696,7 +701,7 @@ test("BranchMenu shows the branch with its uncommitted lines, and what can be do
   const file = { origPath: null, staged: null, unstaged: "modified", stagedAdditions: null, stagedDeletions: null, binary: false } as const
   const trigger = HtmlLocator.role("button")
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, branch: "feat/login", connected: true, work: null })
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, branch: "feat/login", connected: true, running: null })
     // Until git's status is read, the branch the server reported, and no counts
     s.expect(trigger).toHaveText("feat/login")
       .loaded("status", makeGitStatus(path, {
@@ -710,7 +715,8 @@ test("BranchMenu shows the branch with its uncommitted lines, and what can be do
       .expect(HtmlLocator.role("menuitem")).toBeAbsent()
       .childEmit(Menu, "menu", openMenu)
     expect(s.all(HtmlLocator.role("menuitem")).map((item) => Locator.textOf(item))).toEqual([
-      "コミットステージ済み 1 件",
+      "コミット",
+      "コミットしてプッシュ",
       "プッシュ",
       "変更2",
       "エディターで開く",
@@ -718,9 +724,9 @@ test("BranchMenu shows the branch with its uncommitted lines, and what can be do
       "パスをコピー",
     ])
     s.childEmit(Menu, "menu", pickItem("commit"))
-      .emitted(BranchMenuEvents.ClickedCommit())
+      .emitted(BranchMenuEvents.PickedGitOperation({ operation: "commit" }))
       .childEmit(Menu, "menu", pickItem("push"))
-      .emitted(BranchMenuEvents.ClickedPush())
+      .emitted(BranchMenuEvents.PickedGitOperation({ operation: "push" }))
       .childEmit(Menu, "menu", pickItem("changes"))
       .emitted(BranchMenuEvents.ClickedChanges())
       .childEmit(Menu, "menu", pickItem("editor"))
@@ -738,9 +744,9 @@ test("BranchMenu shows the branch with its uncommitted lines, and what can be do
 
 test("BranchMenu marks changes that can be committed, and offers the commit only then", () => {
   const path = "/Users/me/ade"
-  const props = { path, branch: "main", connected: true, work: null }
+  const props = { path, branch: "main", connected: true, running: null }
   const trigger = HtmlLocator.role("button")
-  const commit = HtmlLocator.role("menuitem", { name: /^コミット/ })
+  const commit = HtmlLocator.role("menuitem", { name: /^コミット(?!して)/ })
   const status = (...files: ReadonlyArray<GitFileStatus>) => makeGitStatus(path, { files })
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(BranchMenuNoDeps, props)
@@ -756,17 +762,17 @@ test("BranchMenu marks changes that can be committed, and offers the commit only
     expectCommit("main+5コミット可能", "コミット", true)
     s.props({ ...props, connected: false })
     expectCommit("main", "コミット", false)
-    s.props({ ...props, work: "commit" }).loaded("status", changed)
-    expectCommit("main+5コミット中…", "コミットコミット中…", false)
+    s.props({ ...props, running: "commit" }).loaded("status", changed)
+    expectCommit("main+5コミット中…", "コミット実行中…", false)
 
     s.props(props).loaded("status", status(modifiedFile("a.ts", 2, 0), conflictedFile("c.ts")))
-    expectCommit("main+14-4", "コミット競合を解決してください", false)
+    expectCommit("main+14-4競合あり", "コミット競合を解決してください", false)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
 test("BranchMenu marks a branch with commits to push once there is nothing to commit", () => {
   const path = "/Users/me/ade"
-  const props = { path, branch: "main", connected: true, work: null }
+  const props = { path, branch: "main", connected: true, running: null }
   const trigger = HtmlLocator.role("button")
   const push = HtmlLocator.role("menuitem", { name: /^プッシュ/ })
   Effect.gen(function*() {
@@ -783,8 +789,8 @@ test("BranchMenu marks a branch with commits to push once there is nothing to co
     const ahead = { push: { remote: "origin", ahead: 3, behind: 0 } }
     expectPush(ahead, "mainプッシュ可能", "プッシュ↑3", true)
     expectPush({ ...ahead, files: [modifiedFile("a.ts", 2, 0)] }, "main+2↑3コミット可能", "プッシュ↑3", true)
-    s.props({ ...props, work: "push" })
-    expectPush(ahead, "mainプッシュ中…", "プッシュプッシュ中…", false)
+    s.props({ ...props, running: "push" })
+    expectPush(ahead, "mainプッシュ中…", "プッシュ実行中…", false)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -793,7 +799,7 @@ test("BranchMenu offers the merge into the base branch, and marks it once there 
   const trigger = HtmlLocator.role("button")
   const merge = HtmlLocator.role("menuitem", { name: /にマージ/ })
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, branch: "feat", connected: true, work: null })
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, branch: "feat", connected: true, running: null })
     const load = (overrides: Partial<GitStatus>) => s.loaded("status", makeGitStatus(path, { branch: "feat", ...overrides }))
     // A project's own folder has no base branch
     load({}).childEmit(Menu, "menu", openMenu).expect(merge).toBeAbsent()
@@ -807,52 +813,111 @@ test("BranchMenu offers the merge into the base branch, and marks it once there 
       .expect(merge).toHaveText("main にマージ2 コミット")
       .expect(merge).toHaveAttribute("aria-disabled", false)
     load(ahead).expect(trigger).toHaveText("featマージ可能")
-      .childEmit(Menu, "menu", pickItem("merge"))
-      .emitted(BranchMenuEvents.ClickedMerge())
-    s.props({ path, branch: "feat", connected: true, work: "merge" })
+      .childEmit(Menu, "menu", pickItem("mergeIntoBase"))
+      .emitted(BranchMenuEvents.PickedGitOperation({ operation: "mergeIntoBase" }))
+    s.props({ path, branch: "feat", connected: true, running: "mergeIntoBase" })
     load(ahead).expect(trigger).toHaveText("featマージ中…")
       .expect(merge).toHaveAttribute("aria-disabled", "true")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("App merges a worktree's branch into its base branch, and tells how it went", () => {
-  const cwd = "/Users/me/ade"
-  const menu = `branch:${cwd}`
+test("BranchMenu offers a pull request, a commit that is pushed at once and a resolution where they apply", () => {
+  const path = "/Users/me/wt/feat"
+  const item = (name: string | RegExp) => HtmlLocator.role("menuitem", { name })
+  const both = item("コミットしてプッシュ")
+  const pullRequest = item("PR を作成")
+  const resolve = item(/^競合を解決/)
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(AppNoDeps, {})
-    s.loaded("workspace", makeWorkspace({ lastSeq: 1, projects: new Map([[cwd, makeProject(cwd, { addedSeq: 1 })]]) }))
-      .loaded("providerModels", { providers: sampleProviderCatalog })
-    const work = () => childProps(s, BranchMenuNoDeps, menu).work
-    const clickMerge = () => s.childEmit(BranchMenuNoDeps, menu, BranchMenuEvents.ClickedMerge())
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, branch: "feat", connected: true, running: null })
+    const load = (overrides: Partial<GitStatus>) => s.loaded("status", makeGitStatus(path, { branch: "feat", ...overrides }))
+    const disabled = (value: boolean) => ["aria-disabled", value ? "true" : false] as const
+    const push = { remote: "origin", ahead: 0, behind: 0 }
+    const files = [modifiedFile("a.ts", 2, 0)]
+    load({ files }).childEmit(Menu, "menu", openMenu)
+      .expect(both).toHaveAttribute(...disabled(true))
+      .expect(pullRequest).toBeAbsent()
+      .expect(resolve).toBeAbsent()
+    load({ files, push }).expect(both).toHaveAttribute(...disabled(false))
+    load({ files, push: { ...push, behind: 1 } }).expect(both).toHaveAttribute(...disabled(true))
 
-    clickMerge().expectExact(MergeIntoBase)
-    expect(s.pending[0]?.command.args).toEqual({ path: cwd })
-    expect(work()).toBe("merge")
-    s.resolve(MergeIntoBase, { branch: "feat", baseBranch: "main" }).expectExact(ShowToast)
-    expect(s.pending[0]?.command.args).toEqual({ id: `merged:${cwd}`, title: "main にマージしました", description: "feat" })
-    s.resolve(ShowToast, Component.noop)
-    expect(work()).toBeNull()
+    // With a base branch, what is uncommitted is enough for a pull request, and commits may conflict with that one.
+    load({ baseBranch: "main", push }).expect(pullRequest).toHaveAttribute(...disabled(true))
+      .expect(resolve).toHaveAttribute(...disabled(true))
+    load({ baseBranch: "main", files, push }).expect(pullRequest).toHaveAttribute(...disabled(false))
+    const ahead = { baseBranch: "main", commitsAheadOfBase: 2 }
+    load(ahead).expect(pullRequest).toHaveAttribute(...disabled(true))
+      .expect(resolve).toHaveText("競合を解決")
+      .expect(resolve).toHaveAttribute(...disabled(false))
+      .expect(HtmlLocator.role("button")).toHaveText("featマージ可能")
+    load({ ...ahead, push }).expect(pullRequest).toHaveAttribute(...disabled(false))
+      .childEmit(Menu, "menu", pickItem("createPullRequest"))
+      .emitted(BranchMenuEvents.PickedGitOperation({ operation: "createPullRequest" }))
 
-    clickMerge().fail(MergeIntoBase, new CommandError({ message: "conflicts" })).expectNone()
-    expect(work()).toBeNull()
-    expect(childProps(s, SidebarNoDeps).error).toBe("conflicts")
+    load({ ...ahead, files: [conflictedFile("a.ts"), conflictedFile("b.ts")] })
+      .expect(resolve).toHaveText("競合を解決2 件")
+      .expect(resolve).toHaveAttribute(...disabled(false))
+      .expect(item(/にマージ/)).toHaveAttribute(...disabled(true))
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("App pushes a worktree's branch, one git action at a time in each worktree", () => {
+test("App has an agent carry out one git action at a time in a worktree, in a thread it shows", () => {
+  const cwd = "/Users/me/ade"
+  const menu = `branch:${cwd}`
+  const workspace = (...threads: ReadonlyArray<ThreadState>) =>
+    makeWorkspace({
+      lastSeq: 1 + threads.length,
+      projects: new Map([[cwd, makeProject(cwd, { addedSeq: 1 })]]),
+      threads: new Map(threads.map((thread) => [thread.threadId, thread])),
+    })
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    s.loaded("workspace", workspace()).loaded("providerModels", { providers: sampleProviderCatalog })
+    const running = () => childProps(s, BranchMenuNoDeps, menu).running
+    const pickOperation = (operation: GitOperation) =>
+      s.childEmit(BranchMenuNoDeps, menu, BranchMenuEvents.PickedGitOperation({ operation }))
+
+    pickOperation("commit").fail(StartGitAction, new CommandError({ message: "no provider" })).expectNone()
+    expect(running()).toBeNull()
+    expect(childProps(s, SidebarNoDeps).error).toBe("no provider")
+
+    pickOperation("commit").expectExact(StartGitAction)
+    expect(s.pending[0]?.command.args).toEqual({ path: cwd, action: "commit" })
+    expect(running()).toBe("commit")
+    s.keepPending(StartGitAction)
+    pickOperation("push").expectExact(StartGitAction)
+
+    s.resolve(StartGitAction, { threadId: "t-git" }).expectExact(SaveOpenTabs).resolve(SaveOpenTabs, Component.noop)
+
+    // From here on the thread says what is going on, until its turn is over.
+    const thread = makeThread({ threadId: "t-git", cwd, status: "running", gitAction: "commit" })
+    s.loaded("workspace", workspace(thread))
+    expect(running()).toBe("commit")
+    pickOperation("push").expectNone()
+    // The composer it was started over is still there, with what was written in it.
+    const { tabs, activeKey } = childProps(s, WorktreeViewNoDeps, `worktree:${cwd}`)
+    expect(activeKey).toBe("t-git")
+    expect(tabs.map(({ key }) => key)).toEqual([`auto:${cwd}`, "t-git"])
+    s.loaded("workspace", workspace({ ...thread, status: "idle", gitAction: null }))
+    expect(running()).toBeNull()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App pushes and merges without an agent, one git operation at a time, and tells how it went", () => {
   const cwd = "/Users/me/ade"
   const menu = `branch:${cwd}`
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", makeWorkspace({ lastSeq: 1, projects: new Map([[cwd, makeProject(cwd, { addedSeq: 1 })]]) }))
       .loaded("providerModels", { providers: sampleProviderCatalog })
-    const work = () => childProps(s, BranchMenuNoDeps, menu).work
-    const clickPush = () => s.childEmit(BranchMenuNoDeps, menu, BranchMenuEvents.ClickedPush())
+    const running = () => childProps(s, BranchMenuNoDeps, menu).running
+    const pickOperation = (operation: GitOperation) =>
+      s.childEmit(BranchMenuNoDeps, menu, BranchMenuEvents.PickedGitOperation({ operation }))
 
-    clickPush().expectExact(PushBranch)
+    pickOperation("push").expectExact(PushBranch)
     expect(s.pending[0]?.command.args).toEqual({ path: cwd })
-    expect(work()).toBe("push")
-    s.keepPending(PushBranch).childEmit(BranchMenuNoDeps, menu, BranchMenuEvents.ClickedCommit()).expectExact(PushBranch)
+    expect(running()).toBe("push")
+    s.keepPending(PushBranch)
+    pickOperation("commit").expectExact(PushBranch)
     s.resolve(PushBranch, { remote: "origin", branch: "main" }).expectExact(ShowToast)
     expect(s.pending[0]?.command.args).toEqual({
       id: `pushed:${cwd}`,
@@ -860,47 +925,28 @@ test("App pushes a worktree's branch, one git action at a time in each worktree"
       description: "origin/main",
     })
     s.resolve(ShowToast, Component.noop)
-    expect(work()).toBeNull()
+    expect(running()).toBeNull()
 
-    clickPush().fail(PushBranch, new CommandError({ message: "no access" })).expectNone()
-    expect(work()).toBeNull()
-    expect(childProps(s, SidebarNoDeps).error).toBe("no access")
-  }).pipe(Effect.scoped, Effect.runSync)
-})
-
-test("App commits a worktree's changes once at a time, and tells how it went", () => {
-  const cwd = "/Users/me/ade"
-  const menu = `branch:${cwd}`
-  Effect.gen(function*() {
-    const s = yield* HtmlScene.make(AppNoDeps, {})
-    s.loaded("workspace", makeWorkspace({ lastSeq: 1, projects: new Map([[cwd, makeProject(cwd, { addedSeq: 1 })]]) }))
-      .loaded("providerModels", { providers: sampleProviderCatalog })
-    const work = () => childProps(s, BranchMenuNoDeps, menu).work
-    const clickCommit = () => s.childEmit(BranchMenuNoDeps, menu, BranchMenuEvents.ClickedCommit())
-
-    clickCommit().expectExact(CommitChanges)
+    pickOperation("mergeIntoBase").expectExact(MergeIntoBase)
     expect(s.pending[0]?.command.args).toEqual({ path: cwd })
-    expect(work()).toBe("commit")
-    s.keepPending(CommitChanges)
-    clickCommit().expectExact(CommitChanges)
-    s.resolve(CommitChanges, { oid: "abc", message: "feat: add b\n\nWhy." }).expectExact(ShowToast)
-    expect(s.pending[0]?.command.args).toEqual({
-      id: `committed:${cwd}`,
-      title: "コミットしました",
-      description: "feat: add b",
-    })
+    expect(running()).toBe("mergeIntoBase")
+    s.resolve(MergeIntoBase, { branch: "feat", baseBranch: "main" }).expectExact(ShowToast)
+    expect(s.pending[0]?.command.args).toEqual({ id: `merged:${cwd}`, title: "main にマージしました", description: "feat" })
     s.resolve(ShowToast, Component.noop)
-    expect(work()).toBeNull()
+    expect(running()).toBeNull()
 
-    clickCommit().fail(CommitChanges, new CommandError({ message: "lint failed" })).expectNone()
-    expect(work()).toBeNull()
-    expect(childProps(s, SidebarNoDeps).error).toBe("lint failed")
+    pickOperation("push").fail(PushBranch, new CommandError({ message: "no access" })).expectNone()
+    expect(running()).toBeNull()
+    expect(childProps(s, SidebarNoDeps).error).toBe("no access")
+    pickOperation("mergeIntoBase").fail(MergeIntoBase, new CommandError({ message: "conflicts" })).expectNone()
+    expect(running()).toBeNull()
+    expect(childProps(s, SidebarNoDeps).error).toBe("conflicts")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
 test("BranchMenu names a folder without a branch after the folder", () => {
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path: "/Users/me/notes", branch: null, connected: true, work: null })
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path: "/Users/me/notes", branch: null, connected: true, running: null })
     s.loadFailed("status", new CommandError({ message: "Git リポジトリではありません" }))
       .expect(HtmlLocator.role("button")).toHaveText("notes")
   }).pipe(Effect.scoped, Effect.runSync)
@@ -1584,26 +1630,34 @@ test("SettingsPanel sets the provider, model and effort that name branches", () 
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("SettingsPanel sets the provider, model and effort that write commit messages", () => {
-  const props = (commitMessage: Settings["commitMessage"]) => ({
+test("SettingsPanel sets the provider, model and effort of each git action", () => {
+  const props = (gitActions: Settings["gitActions"]) => ({
     preferences: defaultPreferences,
-    settings: { ...defaultSettings, commitMessage },
+    settings: { ...defaultSettings, gitActions },
     connected: true,
     providerCatalog: sampleProviderCatalog,
   })
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(SettingsPanelNoDeps, props(defaultSettings.commitMessage))
-    const change = (key: string, value: string, commitMessage: Settings["commitMessage"]) => {
-      s.childEmit(SelectMenu, key, pick(value)).expectExact(UpdateSettings)
-      expect(s.pending[0]?.command.args).toEqual({ commitMessage })
-      s.resolve(UpdateSettings, { settings: { ...defaultSettings, commitMessage }, seq: 5 }).props(props(commitMessage))
+    let current = defaultSettings.gitActions
+    const s = yield* HtmlScene.make(SettingsPanelNoDeps, props(current))
+    const change = (action: GitAction, part: string, value: string, model: Settings["gitActions"][GitAction]) => {
+      s.childEmit(SelectMenu, `git-action:${action}:${part}`, pick(value)).expectExact(UpdateSettings)
+      expect(s.pending[0]?.command.args).toEqual({ gitActions: { [action]: model } })
+      current = { ...current, [action]: model }
+      s.resolve(UpdateSettings, { settings: { ...defaultSettings, gitActions: current }, seq: 5 }).props(props(current))
     }
-    s.click(HtmlLocator.role("button", { name: "Worktree" }))
-    // No thread goes with a commit, so there is always a provider
-    expect(selectValues(s, "commit-message:provider", "コミットメッセージに使う Provider")).toEqual(["claude", "antigravity"])
-    change("commit-message:model", "sonnet", { provider: "claude", model: "sonnet", effort: null })
-    change("commit-message:effort", "low", { provider: "claude", model: "sonnet", effort: "low" })
-    change("commit-message:provider", "antigravity", { provider: "antigravity", model: null, effort: null })
+    s.click(HtmlLocator.role("button", { name: "Git 操作" }))
+    for (const action of GitActions) {
+      // No thread goes before an action, so there is always a provider
+      expect(selectValues(s, `git-action:${action}:provider`, `「${GIT_OPERATION_LABELS[action]}」に使う Provider`)).toEqual([
+        "claude",
+        "antigravity",
+      ])
+    }
+    change("commit", "model", "sonnet", { provider: "claude", model: "sonnet", effort: null })
+    change("commit", "effort", "low", { provider: "claude", model: "sonnet", effort: "low" })
+    change("resolveConflicts", "provider", "antigravity", { provider: "antigravity", model: null, effort: null })
+    expect(selectedValue(s, "git-action:commit:model", "「コミット」に使う Model")).toBe("sonnet")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -3229,7 +3283,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tab: "changes" })
 
     // External actions
-    expect(childProps(s, BranchMenuNoDeps)).toEqual({ path: wtPath, branch: "feat/login", connected: true, work: null })
+    expect(childProps(s, BranchMenuNoDeps)).toEqual({ path: wtPath, branch: "feat/login", connected: true, running: null })
     s.childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedOpenInEditor())
       .expectExact(OpenInEditor)
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
@@ -3528,7 +3582,7 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
         fileQueriesLayer({ contents: {} }),
         RefreshWorktreeGit.layer,
         RefreshAllWorktreeGit.layer,
-        CommitChanges.toLayer(() => Effect.die("unused")),
+  StartGitAction.toLayer(() => Effect.die("unused")),
   PushBranch.toLayer(() => Effect.die("unused")),
   MergeIntoBase.toLayer(() => Effect.die("unused")),
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),

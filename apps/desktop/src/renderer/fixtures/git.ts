@@ -4,7 +4,7 @@
 import type { GitBranchFile, GitFileStatus, GitStatus } from "@ade/protocol"
 import { Duration, Effect, Layer } from "effect"
 import { CommandError, CopyText } from "../services/Commands"
-import { CommitChanges, MergeIntoBase, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
+import { MergeIntoBase, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
 
 export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitStatus => {
   const files = overrides.files ?? []
@@ -169,11 +169,6 @@ export const gitLayer = (fixture: GitFixture) => {
         truncated: fixture.truncated?.includes(file) ?? false,
       }).pipe(Effect.delay(delay))
     }),
-    CommitChanges.toLayer(() =>
-      Effect.succeed({ oid: "89abcdef0123456789abcdef0123456789abcdef", message: "feat: サンプルの変更をコミット" }).pipe(
-        Effect.delay("1500 millis"),
-      )
-    ),
     PushBranch.toLayer(({ path }) =>
       Effect.succeed({ remote: "origin", branch: statusOf(path).branch ?? "main" }).pipe(Effect.delay("1500 millis"))
     ),

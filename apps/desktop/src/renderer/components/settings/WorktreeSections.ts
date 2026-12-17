@@ -5,7 +5,7 @@ import { toggleSwitch } from "../kit/Toggle"
 import { buttonClass, inputClass } from "../kit/lib/styles"
 import { SettingsPanelMessage } from "./lib/SettingsPanelModel"
 import { SettingsGroup, SettingsRow } from "./SettingsRow"
-import { type TextModels, TextModelSelects } from "./TextModelSelects"
+import { type AvailableModels, ModelSelects } from "./ModelSelects"
 
 type H = Html.H<SettingsPanelMessage>
 
@@ -71,7 +71,7 @@ export const WorktreeFolderSection = (h: H, state: SettingsSectionState, draft: 
 }
 
 /** `section "ブランチ名の自動生成"`: the model that names branches, as one setting. */
-export const BranchNamingSection = (h: H, state: SettingsSectionState, models: TextModels) =>
+export const BranchNamingSection = (h: H, state: SettingsSectionState, models: AvailableModels) =>
   SettingsGroup(
     h,
     { heading: "ブランチ名の自動生成" },
@@ -80,36 +80,14 @@ export const BranchNamingSection = (h: H, state: SettingsSectionState, models: T
       {
         title: "命名に使うモデル",
         description: "最初に送ったプロンプトからブランチ名を付けます。",
-        tallControl: true,
+        wideControl: true,
       },
-      TextModelSelects(h, state, models, {
+      ModelSelects(h, state, models, {
         key: "branch-naming",
         purpose: "命名に使う",
         value: state.settings.branchNaming,
         noneLabel: "スレッドと同じ",
         onPick: (branchNaming) => SettingsPanelMessage.ChangedBranchNaming({ branchNaming }),
-      }),
-    ),
-  )
-
-/** `section "コミットメッセージの自動生成"`: the model that writes commit messages, as one setting. */
-export const CommitMessageSection = (h: H, state: SettingsSectionState, models: TextModels) =>
-  SettingsGroup(
-    h,
-    { heading: "コミットメッセージの自動生成" },
-    SettingsRow(
-      h,
-      {
-        title: "メッセージを書くモデル",
-        description: "ブランチのメニューからコミットするとき、変更内容からメッセージを書きます。",
-        tallControl: true,
-      },
-      TextModelSelects(h, state, models, {
-        key: "commit-message",
-        purpose: "コミットメッセージに使う",
-        value: state.settings.commitMessage,
-        noneLabel: null,
-        onPick: (commitMessage) => SettingsPanelMessage.ChangedCommitMessage({ commitMessage }),
       }),
     ),
   )

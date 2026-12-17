@@ -125,6 +125,7 @@ export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState =>
   model: "claude-sonnet-4-5",
   effort: null,
   permissionMode: "default",
+  gitAction: null,
   providerSessionId: "ps-1",
   status: "idle",
   activeTurnId: null,

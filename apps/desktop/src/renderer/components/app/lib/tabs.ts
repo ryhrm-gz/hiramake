@@ -32,6 +32,17 @@ export const removeTab = (tabs: WorktreeTabs, key: string): WorktreeTabs => {
   return { items, active: tabs.active === key || tabs.active === null ? tabKey(neighbor) : tabs.active }
 }
 
+/** The worktree's tabs with the thread's shown, opened if it isn't yet. */
+export const openThreadTab = (tabs: TabsByWorktree, path: string, threadId: string): TabsByWorktree => {
+  const items = tabs[path]?.items ?? []
+  // A worktree that only shows its untouched starting composer swaps it for the thread.
+  const open = items.some((tab) => tabKey(tab) === threadId)
+  return setTabs(tabs, path, {
+    items: open ? items : [...items, { _tag: "Thread", threadId }],
+    active: threadId,
+  })
+}
+
 /** `items` with the one at `from` taken out and put back at `to`. */
 export const moveItem = <A>(items: ReadonlyArray<A>, from: number, to: number): ReadonlyArray<A> => {
   const moved = [...items]

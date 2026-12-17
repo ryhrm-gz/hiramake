@@ -20,6 +20,7 @@ import {
   resolveNewThreadEffort,
   resolveNewThreadModel,
   resolveThreadModelSelect,
+  runningGitAction,
   threadsForProject,
   threadsForWorktree,
   threadTitle,
@@ -753,4 +754,27 @@ test("pure model and effort helpers handle filtering, defaults, clamping, alias 
     value: "high",
     options: ["high"],
   })
+})
+
+test("a worktree is at a git action until the first turn of the thread started for it is over", () => {
+  const cwd = "/tmp/repo"
+  const turn = (seq: number, turnId: string) => ev(seq, { _tag: "TurnStarted", threadId: "t1", turnId, text: "hi" })
+  const started = ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd, gitAction: "commit" })
+  const completed = ev(3, { _tag: "TurnCompleted", threadId: "t1", turnId: "a", status: "completed" })
+  const actionAfter = (...events: ReadonlyArray<StoredEvent>) => runningGitAction(reduceAll(events), cwd)
+  expect(actionAfter(started)).toBe("commit")
+  expect(actionAfter(started, turn(2, "a"))).toBe("commit")
+  expect(runningGitAction(reduceAll([started, turn(2, "a")]), "/tmp/other")).toBeNull()
+  expect(actionAfter(started, turn(2, "a"), completed)).toBeNull()
+  // What the user asks for next in the thread is no git action.
+  expect(actionAfter(started, turn(2, "a"), completed, turn(4, "b"))).toBeNull()
+  expect(actionAfter(started, ev(2, { _tag: "ThreadStopped", threadId: "t1" }))).toBeNull()
+})
+
+test("a thread for a git action is called what its prompt's heading says", () => {
+  const started = (gitAction?: "commit") =>
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp/repo", ...(gitAction !== undefined ? { gitAction } : {}) })
+  const turn = ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "a", text: "# コミット\n\n## 目的\nコミットする。" })
+  expect(threadTitle(reduceAll([started("commit"), turn]).threads.get("t1")!)).toBe("コミット")
+  expect(threadTitle(reduceAll([started(), turn]).threads.get("t1")!)).toBe("# コミット ## 目的 コミットする。")
 })

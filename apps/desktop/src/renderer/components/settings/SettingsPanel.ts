@@ -2,19 +2,19 @@ import { Layer, Schema } from "effect"
 import { Command, Component } from "effect/ui"
 import type { Html as HtmlNS } from "effect/ui/html"
 import { Html } from "effect/ui/html"
-import { type AgentsSettingsPatch, ProviderCatalogEntry, Settings, type TextGenerationModel } from "@ade/protocol"
+import { type AgentsSettingsPatch, type GitActionModelsPatch, type ModelChoice, ProviderCatalogEntry, Settings } from "@ade/protocol"
 import { AdeClient } from "../../services/AdeClient"
 import { UpdateSettings } from "../../services/Commands"
 import { RefreshProviderModels } from "../../services/ProviderQueries"
 import { Preferences } from "../../state/Preferences"
 import { catalogForProvider } from "../../state/WorkspaceState"
 import { AgentsSection } from "./AgentsSection"
+import { GitActionsIntro, GitActionsSection } from "./GitActionsSection"
 import { SettingsPanelEvents, SettingsPanelMessage, SettingsPanelModel } from "./lib/SettingsPanelModel"
 import { AppearanceSection, GeneralSection } from "./PreferenceSections"
 import { categoryLabel, SettingsNav } from "./SettingsNav"
 import {
   BranchNamingSection,
-  CommitMessageSection,
   DeletingWorktreesSection,
   type SettingsSectionState,
   WorktreeFolderSection,
@@ -26,8 +26,8 @@ const updateSettings = (patch: {
   readonly worktreeRoot?: string | null
   readonly deleteThreadsWithWorktree?: boolean
   readonly deleteBranchWithWorktree?: boolean
-  readonly branchNaming?: TextGenerationModel | null
-  readonly commitMessage?: TextGenerationModel
+  readonly branchNaming?: ModelChoice | null
+  readonly gitActions?: GitActionModelsPatch
   readonly agents?: AgentsSettingsPatch
 }) =>
   UpdateSettings.make(patch).pipe(
@@ -84,6 +84,7 @@ const categorySections = SettingsPanelDef.fragment((h, model: SettingsPanelModel
     connected: h.props.connected,
     saving: h.isRunning(UpdateSettings),
   }
+  const models = { catalog: h.props.providerCatalog, loading: h.props.modelsLoading === true }
   switch (model.category) {
     case "general":
       return GeneralSection(h, h.props.preferences)
@@ -91,15 +92,14 @@ const categorySections = SettingsPanelDef.fragment((h, model: SettingsPanelModel
       return AppearanceSection(h, h.props.preferences)
     case "agents":
       return agentsSection(h, state.saving)
-    case "worktree": {
-      const models = { catalog: h.props.providerCatalog, loading: h.props.modelsLoading === true }
+    case "git":
+      return [GitActionsIntro(h), GitActionsSection(h, state, models)]
+    case "worktree":
       return [
         WorktreeFolderSection(h, state, model.draft),
         BranchNamingSection(h, state, models),
-        CommitMessageSection(h, state, models),
         DeletingWorktreesSection(h, state),
       ]
-    }
   }
 })
 
@@ -152,9 +152,9 @@ export const SettingsPanelNoDeps = SettingsPanelDef.make({
       if (!$.props.connected) return $.model
       return $.evolve({ error: null, saved: false }).run(updateSettings({ branchNaming }))
     },
-    ChangedCommitMessage: ($, { commitMessage }) => {
+    ChangedGitActionModel: ($, { action, model }) => {
       if (!$.props.connected) return $.model
-      return $.evolve({ error: null, saved: false }).run(updateSettings({ commitMessage }))
+      return $.evolve({ error: null, saved: false }).run(updateSettings({ gitActions: { [action]: model } }))
     },
     ChangedAgentPermissionMode: ($, { provider, permissionMode }) => {
       if (!$.props.connected) return $.model
@@ -230,7 +230,7 @@ export const SettingsPanelNoDeps = SettingsPanelDef.make({
     FailedRefreshModels: ($, { message }) => $.evolve({ error: message }),
   },
   view: (h, model) => {
-    const onServer = model.category === "agents" || model.category === "worktree"
+    const onServer = model.category !== "general" && model.category !== "appearance"
     return h.div.class("flex-1 min-w-0 flex").children(
       SettingsNav(h, model.category),
       h.section.attr("aria-label", categoryLabel(model.category)).class("flex-1 min-w-0 flex flex-col").children(

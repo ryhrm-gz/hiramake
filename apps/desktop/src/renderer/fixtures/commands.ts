@@ -22,6 +22,7 @@ import {
   SendTurn,
   SetEffort,
   SetModel,
+  StartGitAction,
   StartThread,
   UpdateSettings,
 } from "../services/Commands"
@@ -146,6 +147,7 @@ export const appCommandsLayer = (
     ConfirmRemoveWorktree.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
     ConfirmDeleteThread.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
     DeleteThread.toLayer(() => Effect.void),
+    StartGitAction.toLayer(() => Effect.succeed({ threadId: "t-git-action" }).pipe(Effect.delay("800 millis"))),
     OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
     OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
     savePreferencesLayer,
@@ -163,6 +165,7 @@ export const appCommandsPendingLayer = Layer.mergeAll(
   ConfirmRemoveWorktree.toLayer(() => Effect.succeed(true)),
   ConfirmDeleteThread.toLayer(() => Effect.succeed(true)),
   DeleteThread.toLayer(() => Effect.never),
+  StartGitAction.toLayer(() => Effect.never),
   OpenInEditor.toLayer(() => Effect.never),
   OpenInTerminal.toLayer(() => Effect.never),
 )

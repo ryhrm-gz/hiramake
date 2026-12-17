@@ -2,6 +2,7 @@ import { Context, Duration, Effect, FiberMap, Layer, Semaphore, Stream } from "e
 import {
   type AttachmentNotFound,
   type EffortLevel,
+  type GitAction,
   type MessageInput,
   normalizeCwd,
   type ProviderCatalogEntry,
@@ -42,6 +43,7 @@ export class ProviderService extends Context.Service<ProviderService, {
     readonly model?: string | undefined
     readonly effort?: EffortLevel | undefined
     readonly permissionMode?: PermissionMode | undefined
+    readonly gitAction?: GitAction | undefined
     readonly initialMessage?: MessageInput | undefined
   }): Effect.Effect<{ threadId: string }, ProviderUnavailable | AttachmentNotFound>
   sendTurn(
@@ -147,6 +149,7 @@ export class ProviderService extends Context.Service<ProviderService, {
         readonly model?: string | undefined
         readonly effort?: EffortLevel | undefined
         readonly permissionMode?: PermissionMode | undefined
+        readonly gitAction?: GitAction | undefined
         readonly initialMessage?: MessageInput | undefined
       }) {
         const adapter = adapters.get(input.provider)
@@ -170,6 +173,7 @@ export class ProviderService extends Context.Service<ProviderService, {
           ...(model !== undefined ? { model } : {}),
           ...(effort !== undefined ? { effort } : {}),
           ...(permissionMode !== undefined ? { permissionMode } : {}),
+          ...(input.gitAction !== undefined ? { gitAction: input.gitAction } : {}),
         })
         yield* adapter.startSession({
           threadId,

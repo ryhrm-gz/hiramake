@@ -22,11 +22,13 @@ import {
   RemoveProject,
   RemoveWorktree,
   ShowToast,
+  StartGitAction,
 } from "../../services/Commands"
 import { FilesPanelNoDeps } from "../files/FilesPanel"
 import { GitDiffPanelNoDeps } from "../git/GitDiffPanel"
+import type { GitOperation } from "../git/lib/gitOperations"
 import { WorktreeFileContent, WorktreeFileList } from "../../services/FileQueries"
-import { CommitChanges, MergeIntoBase, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
+import { MergeIntoBase, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
 import { LiveThread } from "../../state/LiveThread"
 import { LiveWorkspace } from "../../state/LiveWorkspace"
 import { NewThreadPanel } from "../thread/NewThreadPanel"
@@ -49,6 +51,7 @@ import {
   findWorktree,
   isThreadArchived,
   isThreadVisible,
+  runningGitAction,
   threadsForWorktree,
   threadTitle,
   type WorkspaceState,
@@ -58,7 +61,7 @@ import { AppMessage, AppModel } from "./lib/AppModel"
 import { BranchMenuNoDeps } from "./BranchMenu"
 import { EmptyState, PanelError } from "./EmptyState"
 import { worktreeTitle } from "./lib/labels"
-import { currentWorktreePath, isConnected, isUnusedWorktree, type ResolvedMain, resolveMain, resolveWorktree, type WorkspaceResult } from "./lib/selection"
+import { currentWorktreePath, isConnected, isUnusedWorktree, type ResolvedMain, resolveMain, resolveWorktree } from "./lib/selection"
 import { buildSidebarProps, SidebarNoDeps } from "./Sidebar"
 import { DEFAULT_SIDE_PANEL_WIDTH, MIN_SIDE_PANEL_WIDTH, sidePanelWidthCss } from "./lib/SidePanelModel"
 import { SidePanelNoDeps, SidePanelToggle } from "./SidePanel"
@@ -70,6 +73,7 @@ import {
   effectiveTabs,
   materialize,
   moveItem,
+  openThreadTab,
   removeTab,
   setTabs,
   tabKey,
@@ -307,7 +311,7 @@ const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceSt
       props: buildWorktreeViewProps({ entry, workspace, model, tabs, active }),
       slots: {
         content: [activePanel(h, workspace, active)],
-        branch: [branchMenu(h, model, entry)],
+        branch: [branchMenu(h, model, workspace, entry)],
         rail: [
           SidePanelRail(h, {
             open: model.sidePanelOpen,
@@ -351,19 +355,17 @@ const terminalPanel = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry)
 )
 
 /** The worktree's branch, at the end of its tab bar, and what to do with the worktree. */
-const branchMenu = AppDef.fragment((h, model: AppModel, { path, branch }: WorktreeEntry) =>
+const branchMenu = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, { path, branch }: WorktreeEntry) =>
   BranchMenuNoDeps(h, {
     key: `branch:${path}`,
     props: {
       path,
       branch,
       connected: isConnected(h.queries.workspace),
-      work: model.gitWork[path] ?? null,
+      running: gitOperationIn(model, workspace, path),
     },
     onEmit: {
-      ClickedCommit: () => AppMessage.ClickedCommit({ path }),
-      ClickedPush: () => AppMessage.ClickedPush({ path }),
-      ClickedMerge: () => AppMessage.ClickedMerge({ path }),
+      PickedGitOperation: ({ operation }) => AppMessage.PickedGitOperation({ path, operation }),
       ClickedChanges: () => AppMessage.SelectedSidePanelTab({ tab: "changes" }),
       ClickedOpenInEditor: () => AppMessage.ClickedOpenInEditor({ path }),
       ClickedOpenInTerminal: () => AppMessage.ClickedOpenInTerminal({ path }),
@@ -506,9 +508,34 @@ const discardWorktree = (path: string) =>
     }),
   )
 
-/** Whether a commit, push or merge may start in the worktree at `path`: it waits for the one on its way there. */
-const canStartGitWork = (model: AppModel, workspace: WorkspaceResult, path: string): boolean =>
-  isConnected(workspace) && model.gitWork[path] === undefined
+/** The git operation on its way in the worktree at `path`. Only one is at a time. */
+const gitOperationIn = (model: AppModel, workspace: WorkspaceState, path: string): GitOperation | null =>
+  model.gitOperations[path] ?? runningGitAction(workspace, path)
+
+/** A push and a merge run git as it is. The rest is for an agent, in a thread of its own. */
+const runGitOperation = (path: string, operation: GitOperation) => {
+  const onFailure = (err: { readonly message: string }) => AppMessage.FailedGitOperation({ path, message: err.message })
+  switch (operation) {
+    case "push":
+      return PushBranch.make({ path }).pipe(
+        Command.match({ onSuccess: ({ remote, branch }) => AppMessage.SucceededPush({ path, remote, branch }), onFailure }),
+        // Until git's status is read again, the commits would look as if they could be pushed once more.
+        Command.afterRefetch("5 seconds"),
+      )
+    case "mergeIntoBase":
+      return MergeIntoBase.make({ path }).pipe(
+        Command.match({
+          onSuccess: ({ branch, baseBranch }) => AppMessage.SucceededMerge({ path, branch, baseBranch }),
+          onFailure,
+        }),
+        Command.afterRefetch("5 seconds"),
+      )
+    default:
+      return StartGitAction.make({ path, action: operation }).pipe(
+        Command.match({ onSuccess: ({ threadId }) => AppMessage.StartedGitAction({ path, threadId }), onFailure }),
+      )
+  }
+}
 
 const withoutPath = <A>(map: Readonly<Record<string, A>>, path: string): Readonly<Record<string, A>> =>
   Object.fromEntries(Object.entries(map).filter(([key]) => key !== path))
@@ -525,7 +552,7 @@ export const AppNoDeps = AppDef.make({
     ...($.props.openTabs ?? noOpenTabs),
     creatingWorktrees: [],
     removingWorktrees: [],
-    gitWork: {},
+    gitOperations: {},
     collapsedProjects: [],
     terminalDrawers: [],
     terminalHeight: DEFAULT_TERMINAL_HEIGHT,
@@ -838,78 +865,41 @@ export const AppNoDeps = AppDef.make({
     SucceededCopyWorktreePath: ($, { path }) =>
       $.evolve({ error: null }).run(ShowToast.make({ id: "copied-path", title: "パスをコピーしました", description: path })),
     FailedCopyWorktreePath: ($, { message }) => $.evolve({ error: message }),
-    ClickedCommit: ($, { path }) =>
-      canStartGitWork($.model, $.queries.workspace, path)
-        ? $.evolve({ gitWork: (work) => ({ ...work, [path]: "commit" as const }), error: null }).run(
-          CommitChanges.make({ path }).pipe(
-            Command.match({
-              onSuccess: ({ message }) => AppMessage.SucceededCommit({ path, message }),
-              onFailure: (err) => AppMessage.FailedCommit({ path, message: err.message }),
-            }),
-            // Until git's status is read again, the changes would look as if they could be committed once more.
-            Command.afterRefetch("5 seconds"),
-          ),
-        )
-        : $.model,
-    SucceededCommit: ($, { path, message }) =>
-      $.evolve({ gitWork: (work) => withoutPath(work, path) }).run(
-        ShowToast.make({ id: `committed:${path}`, title: "コミットしました", description: message.split("\n")[0]! }),
-      ),
-    FailedCommit: ($, { path, message }) =>
-      $.evolve({ gitWork: (work) => withoutPath(work, path), error: message }),
-    ClickedPush: ($, { path }) =>
-      canStartGitWork($.model, $.queries.workspace, path)
-        ? $.evolve({ gitWork: (work) => ({ ...work, [path]: "push" as const }), error: null }).run(
-          PushBranch.make({ path }).pipe(
-            Command.match({
-              onSuccess: ({ remote, branch }) => AppMessage.SucceededPush({ path, remote, branch }),
-              onFailure: (err) => AppMessage.FailedPush({ path, message: err.message }),
-            }),
-            Command.afterRefetch("5 seconds"),
-          ),
-        )
-        : $.model,
+    PickedGitOperation: ($, { path, operation }) => {
+      const workspaceResult = $.queries.workspace
+      if (
+        !AsyncResult.isSuccess(workspaceResult) || workspaceResult.waiting ||
+        gitOperationIn($.model, workspaceResult.value, path) !== null
+      ) {
+        return $.model
+      }
+      return $.evolve({ gitOperations: (operations) => ({ ...operations, [path]: operation }), error: null }).run(
+        runGitOperation(path, operation),
+      )
+    },
     SucceededPush: ($, { path, remote, branch }) =>
-      $.evolve({ gitWork: (work) => withoutPath(work, path) }).run(
+      $.evolve({ gitOperations: (operations) => withoutPath(operations, path) }).run(
         ShowToast.make({ id: `pushed:${path}`, title: "プッシュしました", description: `${remote}/${branch}` }),
       ),
-    FailedPush: ($, { path, message }) =>
-      $.evolve({ gitWork: (work) => withoutPath(work, path), error: message }),
-    ClickedMerge: ($, { path }) =>
-      canStartGitWork($.model, $.queries.workspace, path)
-        ? $.evolve({ gitWork: (work) => ({ ...work, [path]: "merge" as const }), error: null }).run(
-          MergeIntoBase.make({ path }).pipe(
-            Command.match({
-              onSuccess: ({ branch, baseBranch }) => AppMessage.SucceededMerge({ path, branch, baseBranch }),
-              onFailure: (err) => AppMessage.FailedMerge({ path, message: err.message }),
-            }),
-            Command.afterRefetch("5 seconds"),
-          ),
-        )
-        : $.model,
     SucceededMerge: ($, { path, branch, baseBranch }) =>
-      $.evolve({ gitWork: (work) => withoutPath(work, path) }).run(
+      $.evolve({ gitOperations: (operations) => withoutPath(operations, path) }).run(
         ShowToast.make({ id: `merged:${path}`, title: `${baseBranch} にマージしました`, description: branch }),
       ),
-    FailedMerge: ($, { path, message }) =>
-      $.evolve({ gitWork: (work) => withoutPath(work, path), error: message }),
+    // Its tab comes to the front: the agent may ask for approval there, and says in it how it went.
+    StartedGitAction: ($, { path, threadId }) => {
+      const next = $.evolve({
+        gitOperations: (operations) => withoutPath(operations, path),
+        // The starting composer stays beside it: something may be written in it already.
+        tabs: (tabs) => openThreadTab(materialize(tabs, path), path, threadId),
+      })
+      return next.run(saveOpenTabs(next.model))
+    },
+    FailedGitOperation: ($, { path, message }) =>
+      $.evolve({ gitOperations: (operations) => withoutPath(operations, path), error: message }),
     OpenedHistoryThread: ($, { threadId }) => {
       const current = currentWorktreePath($.model, $.queries.workspace)
       if (current === null) return $.model
-      const next = $.evolve({
-        tabs: (tabs) => {
-          const stored = tabs[current]
-          // A worktree that only shows its untouched starting composer swaps it for the thread.
-          if (stored === undefined || stored.items.length === 0) {
-            return setTabs(tabs, current, { items: [{ _tag: "Thread", threadId }], active: threadId })
-          }
-          const open = stored.items.some((tab) => tabKey(tab) === threadId)
-          return setTabs(tabs, current, {
-            items: open ? stored.items : [...stored.items, { _tag: "Thread", threadId }],
-            active: threadId,
-          })
-        },
-      })
+      const next = $.evolve({ tabs: (tabs) => openThreadTab(tabs, current, threadId) })
       return next.run(saveOpenTabs(next.model))
     },
     ClickedDeleteThread: ($, { threadId }) => {
@@ -1032,7 +1022,7 @@ const AppDomainLive = Layer.mergeAll(
   WorktreeGitDiff.layer.pipe(Layer.provide(AdeClient.layer)),
   WorktreeFileList.layer.pipe(Layer.provide(AdeClient.layer)),
   WorktreeFileContent.layer.pipe(Layer.provide(AdeClient.layer)),
-  CommitChanges.layer.pipe(Layer.provide(AdeClient.layer)),
+  StartGitAction.layer.pipe(Layer.provide(AdeClient.layer)),
   PushBranch.layer.pipe(Layer.provide(AdeClient.layer)),
   MergeIntoBase.layer.pipe(Layer.provide(AdeClient.layer)),
   RefreshWorktreeGit.layer,

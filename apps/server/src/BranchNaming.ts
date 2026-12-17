@@ -76,7 +76,8 @@ export const BranchNamingLive = Layer.effectDiscard(Effect.gen(function*() {
 
   const onTurnStarted = Effect.fnUntraced(function*(threadId: string) {
     const thread = yield* store.threadRecord(threadId)
-    if (thread === undefined) return
+    // The prompt of a git action says nothing about the work in the worktree.
+    if (thread === undefined || thread.gitAction !== undefined) return
     const path = normalizeCwd(thread.cwd)
     const worktree = (yield* store.worktrees()).find((wt) => wt.path === path && !wt.removed)
     if (worktree === undefined || !hasInitialBranch(worktree)) return

@@ -3,7 +3,7 @@ import { conflictedFile, gitFailureLayer, gitLayer, makeGitStatus, modifiedFile,
 import { FIXTURE_CWD } from "../../fixtures/workspace"
 import { BranchMenuNoDeps } from "./BranchMenu"
 
-const props = { path: FIXTURE_CWD, branch: "main", connected: true, work: null }
+const props = { path: FIXTURE_CWD, branch: "main", connected: true, running: null }
 
 export const BranchMenuCases = Case.make(BranchMenuNoDeps, {
   clean: { props, layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD) }) },
@@ -28,7 +28,7 @@ export const BranchMenuCases = Case.make(BranchMenuNoDeps, {
     layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { files: [conflictedFile("src/a.ts"), modifiedFile("src/b.ts", 3, 1)] }) }),
   },
   committing: {
-    props: { ...props, work: "commit" },
+    props: { ...props, running: "commit" },
     model: { open: true },
     layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { files: [modifiedFile("src/a.ts", 128, 41)] }) }),
   },
@@ -54,7 +54,7 @@ export const BranchMenuCases = Case.make(BranchMenuNoDeps, {
     layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { push: { remote: "origin", ahead: 1, behind: 2 } }) }),
   },
   pushing: {
-    props: { ...props, work: "push" },
+    props: { ...props, running: "push" },
     model: { open: true },
     layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { push: { remote: "origin", ahead: 3, behind: 0 } }) }),
   },
@@ -76,8 +76,20 @@ export const BranchMenuCases = Case.make(BranchMenuNoDeps, {
     model: { open: true },
     layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { branch: "feat/login", baseBranch: "main" }) }),
   },
+  creatingPullRequest: {
+    props: { ...props, running: "createPullRequest" },
+    model: { open: true },
+    layer: gitLayer({
+      status: makeGitStatus(FIXTURE_CWD, {
+        branch: "feat/login",
+        baseBranch: "main",
+        commitsAheadOfBase: 3,
+        push: { remote: "origin", ahead: 3, behind: 0 },
+      }),
+    }),
+  },
   longBase: {
-    props: { ...props, work: "merge" },
+    props: { ...props, running: "mergeIntoBase" },
     model: { open: true },
     layer: gitLayer({
       status: makeGitStatus(FIXTURE_CWD, {

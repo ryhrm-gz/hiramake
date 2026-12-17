@@ -34,8 +34,8 @@ import {
   sampleProviderCatalog,
   userMessage,
 } from "../src/renderer/fixtures/workspace"
-import { CommandError, CopyText, ShowToast } from "../src/renderer/services/Commands"
-import { CommitChanges, MergeIntoBase, PushBranch, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
+import { CommandError, CopyText, ShowToast, StartGitAction } from "../src/renderer/services/Commands"
+import { MergeIntoBase, PushBranch, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
 import { LiveThread } from "../src/renderer/state/LiveThread"
 import { applyToTimeline, type TimelineItem } from "../src/renderer/state/Timeline"
 import { typedPrompt } from "./prompt-editor"
@@ -223,7 +223,7 @@ test("GitDiffPanel: filter typing and CopyText failure stay isolated between Dif
         truncated: false,
       }),
     ),
-    CommitChanges.toLayer(() => Effect.die("unused")),
+    StartGitAction.toLayer(() => Effect.die("unused")),
     PushBranch.toLayer(() => Effect.die("unused")),
     MergeIntoBase.toLayer(() => Effect.die("unused")),
     RefreshWorktreeGit.toLayer(() => Effect.void),

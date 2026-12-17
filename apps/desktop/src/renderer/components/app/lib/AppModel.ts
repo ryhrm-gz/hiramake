@@ -3,11 +3,8 @@ import { UiSchema } from "effect/ui"
 import { WorktreeUse } from "@ade/protocol"
 import { OpenTabs } from "../../../state/OpenTabs"
 import { Preferences } from "../../../state/Preferences"
+import { GitOperation } from "../../git/lib/gitOperations"
 import { SidePanelTab } from "./SidePanelModel"
-
-/** What git is doing in a worktree for the user: one thing at a time. */
-export const GitWork = Schema.Literals(["commit", "push", "merge"])
-export type GitWork = typeof GitWork.Type
 
 export const AppModel = Schema.Struct({
   selectedWorktree: Schema.NullOr(Schema.String),
@@ -18,8 +15,11 @@ export const AppModel = Schema.Struct({
   ...OpenTabs.fields,
   creatingWorktrees: Schema.Array(Schema.String),
   removingWorktrees: Schema.Array(Schema.String),
-  /** The worktrees with a commit, a push or a merge on its way. */
-  gitWork: Schema.Record(Schema.String, GitWork),
+  /**
+   * The git operation on its way in each worktree: a push or a merge until it is over, what an agent does until its
+   * thread is started. From then on the thread says it is at work.
+   */
+  gitOperations: Schema.Record(Schema.String, GitOperation),
   collapsedProjects: Schema.Array(Schema.String),
   /** The worktrees whose terminal drawer is open. */
   terminalDrawers: Schema.Array(Schema.String),
@@ -71,15 +71,11 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedCopyWorktreePath: { path: Schema.String },
   SucceededCopyWorktreePath: { path: Schema.String },
   FailedCopyWorktreePath: { message: Schema.String },
-  ClickedCommit: { path: Schema.String },
-  SucceededCommit: { path: Schema.String, message: Schema.String },
-  FailedCommit: { path: Schema.String, message: Schema.String },
-  ClickedPush: { path: Schema.String },
+  PickedGitOperation: { path: Schema.String, operation: GitOperation },
+  StartedGitAction: { path: Schema.String, threadId: Schema.String },
   SucceededPush: { path: Schema.String, remote: Schema.String, branch: Schema.String },
-  FailedPush: { path: Schema.String, message: Schema.String },
-  ClickedMerge: { path: Schema.String },
   SucceededMerge: { path: Schema.String, branch: Schema.String, baseBranch: Schema.String },
-  FailedMerge: { path: Schema.String, message: Schema.String },
+  FailedGitOperation: { path: Schema.String, message: Schema.String },
   OpenedHistoryThread: { threadId: Schema.String },
   ClickedDeleteThread: { threadId: Schema.String },
   CompletedConfirmDeleteThread: { threadId: Schema.String, confirmed: Schema.Boolean },

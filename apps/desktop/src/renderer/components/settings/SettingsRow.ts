@@ -20,33 +20,37 @@ export const SettingsGroup = <M>(
 /**
  * A setting's name and what it does, with its control at the end of the line. A control that a
  * `<label>` can name (a switch) goes in a `label` row, so a press anywhere on the row reaches it.
- * With `tallControl`, for a control of several lines, the text stays at the top.
+ * With `wideControl`, the control has the width of the row to itself, under the text.
  *
  * ```
  * div | label
- * ├─ span text  title, description
+ * ├─ span text  icon, title, description
  * └─ control
  * ```
  */
 export const SettingsRow = <M>(
   h: Html.H<M>,
   options: {
+    readonly icon?: View.Input<M>
     readonly title: string
     readonly description?: string
     readonly labelsControl?: boolean
-    readonly tallControl?: boolean
+    readonly wideControl?: boolean
   },
   control: View.Input<M>,
 ) =>
   (options.labelsControl === true
     ? h.label.class(`${rowClass} cursor-pointer`)
-    : h.div.class(options.tallControl === true ? tallRowClass : rowClass)).children(
-    h.span.class("flex flex-col gap-0.5 min-w-0").children(
-      h.span.class("text-sm").children(options.title),
-      options.description !== undefined && h.span.class("text-xs text-tx-2").children(options.description),
+    : h.div.class(options.wideControl === true ? wideRowClass : rowClass)).children(
+    h.span.class("flex items-start gap-2.5 min-w-0").children(
+      options.icon !== undefined && h.span.class("shrink-0 inline-flex mt-0.5 text-tx-2").children(options.icon),
+      h.span.class("flex flex-col gap-0.5 min-w-0").children(
+        h.span.class("text-sm").children(options.title),
+        options.description !== undefined && h.span.class("text-xs text-tx-2").children(options.description),
+      ),
     ),
     control,
   )
 
 const rowClass = "flex items-center justify-between gap-6 min-h-12 py-2.5"
-const tallRowClass = "flex items-start justify-between gap-6 min-h-12 py-2.5"
+const wideRowClass = "flex flex-col gap-2.5 py-3"

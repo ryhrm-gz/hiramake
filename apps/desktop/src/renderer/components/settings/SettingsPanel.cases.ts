@@ -17,7 +17,13 @@ const custom: Settings = {
   deleteThreadsWithWorktree: false,
   deleteBranchWithWorktree: false,
   branchNaming: { provider: "claude", model: "sonnet", effort: "low" },
-  commitMessage: { provider: "claude", model: "haiku", effort: null },
+  gitActions: {
+    ...defaultSettings.gitActions,
+    commit: { provider: "claude", model: "haiku", effort: null },
+    commitAndPush: { provider: "antigravity", model: null, effort: null },
+    createPullRequest: { provider: "claude", model: "sonnet", effort: "high" },
+    resolveConflicts: { provider: "antigravity", model: "gemini-pro-orchestrator-neon", effort: "xhigh" },
+  },
   agents: {
     claude: {
       permissionMode: "acceptEdits",
@@ -40,6 +46,7 @@ const failingLayer = (message: string) =>
   Layer.mergeAll(updateSettingsFailingLayer(message), refreshProviderModelsLayer(sampleProviderCatalog))
 
 const agents = SettingsPanelMessage.SelectedCategory({ category: "agents" })
+const git = SettingsPanelMessage.SelectedCategory({ category: "git" })
 const worktree = SettingsPanelMessage.SelectedCategory({ category: "worktree" })
 
 export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
@@ -73,6 +80,16 @@ export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
       providerCatalog: sampleProviderCatalog,
     },
     messages: [worktree],
+    layer: okLayer,
+  },
+  gitActions: {
+    props: { preferences: defaultPreferences, settings: custom, connected: true, providerCatalog: sampleProviderCatalog },
+    messages: [git],
+    layer: okLayer,
+  },
+  gitActionsDisconnected: {
+    props: { preferences: defaultPreferences, settings: defaultSettings, connected: false },
+    messages: [git],
     layer: okLayer,
   },
   /** A model of another provider names the branches. */

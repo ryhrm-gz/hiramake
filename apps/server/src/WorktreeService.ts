@@ -1,11 +1,13 @@
 import { homedir } from "node:os"
 import { Context, Effect, FileSystem, Layer, Path, Semaphore } from "effect"
 import {
-  type TextGenerationModel,
   type EffortLevel,
+  type GitAction,
+  GitActions,
   hasInitialBranch,
   InvalidProjectPath,
   InvalidSettings,
+  type ModelChoice,
   normalizeCwd,
   NotAGitRepository,
   type PermissionMode,
@@ -48,7 +50,7 @@ const maxNameAttempts = 10
 const unsupportedEffort = (provider: ProviderKind, effort: EffortLevel) =>
   new InvalidSettings({ message: `Effort「${effort}」は ${provider} ではサポートされていません` })
 
-const checkTextGenerationModel = ({ provider, model, effort }: TextGenerationModel) =>
+const checkModelChoice = ({ provider, model, effort }: ModelChoice) =>
   effort !== null && !ProviderEffortLevels[provider].includes(effort)
     ? Effect.fail(unsupportedEffort(provider, effort))
     : Effect.succeed({ provider, model: model?.trim() || null, effort })
@@ -250,8 +252,12 @@ export class WorktreeService extends Context.Service<WorktreeService, {
             }
           }
 
-          const branchNaming = input.branchNaming && (yield* checkTextGenerationModel(input.branchNaming))
-          const commitMessage = input.commitMessage && (yield* checkTextGenerationModel(input.commitMessage))
+          const branchNaming = input.branchNaming && (yield* checkModelChoice(input.branchNaming))
+          const gitActions: Partial<Record<GitAction, ModelChoice>> = {}
+          for (const action of GitActions) {
+            const choice = input.gitActions?.[action]
+            if (choice !== undefined) gitActions[action] = yield* checkModelChoice(choice)
+          }
 
           type ValidatedAgentPatch = {
             permissionMode?: PermissionMode
@@ -339,7 +345,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
               ? { deleteBranchWithWorktree: input.deleteBranchWithWorktree }
               : {}),
             ...(branchNaming !== undefined ? { branchNaming } : {}),
-            ...(commitMessage !== undefined ? { commitMessage } : {}),
+            ...(input.gitActions !== undefined ? { gitActions } : {}),
             ...(agentsPatch !== undefined ? { agents: agentsPatch } : {}),
           })
 

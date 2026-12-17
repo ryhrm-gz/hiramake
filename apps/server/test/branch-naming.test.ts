@@ -5,7 +5,7 @@ import { basename, join } from "node:path"
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Layer, Schedule, Stream } from "effect"
-import { type AppEvent, hasInitialBranch, type StoredEvent } from "@ade/protocol"
+import { type AppEvent, type GitAction, hasInitialBranch, type StoredEvent } from "@ade/protocol"
 import { BranchNamingLive, firstPrompt, parseBranchName } from "../src/BranchNaming"
 import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
@@ -190,6 +190,22 @@ test("the model chosen in the settings names the branch, and a failure is tried 
     const cleared = yield* updateSettings({ branchNaming: null })
     expect(cleared.settings.branchNaming).toBeNull()
   }).pipe(Effect.scoped, Effect.provide(makeLive(queryFn, ["wt-retry"])), Effect.runPromise)
+})
+
+test("a git action's prompt names no branch", async () => {
+  const repo = makeRepo()
+  const { calls, queryFn } = makeClaude(() => "feat/export-csv")
+  await Effect.gen(function*() {
+    const { startThread } = yield* ProviderService
+    const { path } = yield* addWorktree(repo)
+    const start = (text: string, gitAction?: GitAction) =>
+      startThread({ provider: "claude", cwd: path, gitAction, initialMessage: { text } })
+    yield* start("変更をコミットしてください。", "commit")
+    yield* start("CSV で書き出せるようにして")
+    expect((yield* branchRenamed).branch).toBe("feat/export-csv")
+    expect(calls.length).toBe(1)
+    expect(calls[0]?.prompt).toContain("CSV で書き出せるようにして")
+  }).pipe(Effect.scoped, Effect.provide(makeLive(queryFn, ["wt-git-action"])), Effect.runPromise)
 })
 
 test("nameBranch avoids names that are taken, and leaves a branch that was renamed by hand", async () => {

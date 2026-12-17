@@ -1,10 +1,10 @@
 import type { Html } from "effect/ui/html"
 import {
   type EffortLevel,
+  type ModelChoice,
   type ProviderCatalogEntry,
   ProviderKinds,
   type ProviderModel,
-  type TextGenerationModel,
 } from "@ade/protocol"
 import {
   catalogForProvider,
@@ -22,12 +22,12 @@ import type { SettingsSectionState } from "./WorktreeSections"
 type H = Html.H<SettingsPanelMessage>
 
 /** The models on offer, which the settings themselves don't hold. */
-export interface TextModels {
+export interface AvailableModels {
   readonly catalog: ReadonlyArray<ProviderCatalogEntry> | undefined
   readonly loading: boolean
 }
 
-interface TextModelSelectsOptions<V extends TextGenerationModel | null> {
+interface ModelSelectsOptions<V extends ModelChoice | null> {
   /** Starts the selects' keys. */
   readonly key: string
   /** What the model is for; it starts the selects' labels, such as 「命名に使う」. */
@@ -42,18 +42,18 @@ const providerOf = (value: string) => ProviderKinds.find((kind) => kind === valu
 
 /**
  * `div`: the provider, then its model and (when the model has levels) the effort, unless none is chosen.
- * One under the other and equally wide, so none moves with what the others show.
+ * Side by side in a row with `wideControl`, and equally wide, so none moves with what the others show.
  */
-export const TextModelSelects = <V extends TextGenerationModel | null>(
+export const ModelSelects = <V extends ModelChoice | null>(
   h: H,
   state: SettingsSectionState,
-  models: TextModels,
-  { key, purpose, value, noneLabel, onPick }: TextModelSelectsOptions<V>,
+  models: AvailableModels,
+  { key, purpose, value, noneLabel, onPick }: ModelSelectsOptions<V>,
 ) => {
   const disabled = !state.connected || state.saving
   // Without a name for it, "none" is no option, so nothing picks null for a setting that can't be.
-  const pick = (next: TextGenerationModel | null) => onPick(next as V)
-  return h.div.class("shrink-0 w-60 flex flex-col gap-1.5").children(
+  const pick = (next: ModelChoice | null) => onPick(next as V)
+  return h.div.class("grid grid-cols-3 gap-1.5").children(
     selectMenu(h, {
       key: `${key}:provider`,
       label: `${purpose} Provider`,
@@ -77,12 +77,12 @@ export const TextModelSelects = <V extends TextGenerationModel | null>(
 interface PartOptions {
   readonly key: string
   readonly purpose: string
-  readonly value: TextGenerationModel
+  readonly value: ModelChoice
   readonly disabled: boolean
-  readonly onPick: (value: TextGenerationModel) => SettingsPanelMessage
+  readonly onPick: (value: ModelChoice) => SettingsPanelMessage
 }
 
-const ModelAndEffort = (h: H, { settings }: SettingsSectionState, models: TextModels, options: PartOptions) => {
+const ModelAndEffort = (h: H, { settings }: SettingsSectionState, models: AvailableModels, options: PartOptions) => {
   const { provider, model } = options.value
   const catalog = catalogForProvider(models.catalog, provider)
   const effortsOf = (id: string | null) => supportedEffortsForModel(id ?? settings.agents[provider].defaultModel, catalog)
@@ -106,7 +106,7 @@ const ModelSelect = (h: H, { key, purpose, value, available, disabled, loading, 
     key: `${key}:model`,
     label: `${purpose} Model`,
     value: chosen ?? "",
-    options: [{ value: "", label: "デフォルト" }, ...options.map(({ id, name }) => ({ value: id, label: name }))],
+    options: [{ value: "", label: "デフォルトのモデル" }, ...options.map(({ id, name }) => ({ value: id, label: name }))],
     disabled: disabled || (loading && options.length === 0),
     labelClass: "sr-only",
     onPick: (option) => {
@@ -128,7 +128,7 @@ const EffortSelect = (h: H, { key, purpose, value, supported, disabled, onPick }
       key: `${key}:effort`,
       label: `${purpose} Effort`,
       value: chosen ?? "",
-      options: [{ value: "", label: "デフォルト" }, ...levels.map((level) => ({ value: level, label: effortLabel(level) }))],
+      options: [{ value: "", label: "デフォルトの Effort" }, ...levels.map((level) => ({ value: level, label: effortLabel(level) }))],
       disabled,
       labelClass: "sr-only",
       onPick: (option) => onPick({ ...value, effort: parseEffortLevel(option) }),
