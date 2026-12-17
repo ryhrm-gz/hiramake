@@ -23,8 +23,9 @@ import {
   WorktreeNotFound,
   type WorktreeRemoval,
   WorktreeRemovalFailed,
+  type WorktreeState,
 } from "@ade/protocol"
-import { EventStore, type WorktreeRecord } from "./EventStore"
+import { EventStore } from "./EventStore"
 import { Git, type GitError } from "./Git"
 import { ProviderService } from "./ProviderService"
 import { TerminalService } from "./TerminalService"
@@ -117,7 +118,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
         const createWorktree = Effect.fn("WorktreeService.createWorktree")(function*(rawCwd: string) {
           const projectCwd = normalizeCwd(rawCwd)
           if (projectCwd === "") return yield* new InvalidProjectPath({ cwd: rawCwd })
-          if (!(yield* store.projects()).some((p) => p.cwd === projectCwd)) {
+          if (!(yield* store.workspace).projects.has(projectCwd)) {
             return yield* new ProjectNotFound({ cwd: projectCwd })
           }
           const isRepository = yield* fs.exists(path.join(projectCwd, ".git")).pipe(
@@ -125,7 +126,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
           )
           if (!isRepository) return yield* new NotAGitRepository({ cwd: projectCwd })
 
-          const root = (yield* store.settings()).worktreeRoot ?? options.defaultRoot
+          const root = (yield* store.workspace).settings.worktreeRoot ?? options.defaultRoot
           const dir = yield* projectDir(root, projectCwd).pipe(Effect.mapError(failed(projectCwd)))
 
           const baseBranch = yield* git.currentBranch(projectCwd)
@@ -138,23 +139,24 @@ export class WorktreeService extends Context.Service<WorktreeService, {
             yield* git.addWorktree({ repoCwd: projectCwd, path: worktreePath, branch, baseBranch }).pipe(
               Effect.mapError(failed(projectCwd)),
             )
-            const stored = yield* store.append({ _tag: "WorktreeCreated", projectCwd, path: worktreePath, branch })
-            return { path: worktreePath, branch, seq: stored.seq }
+            const seq = yield* store.append({ _tag: "WorktreeCreated", projectCwd, path: worktreePath, branch })
+            return { path: worktreePath, branch, seq }
           }
           return yield* new WorktreeCreationFailed({ projectCwd, message: "未使用の Worktree 名を生成できませんでした" })
         }, Semaphore.withPermits(lock, 1))
 
         const findWorktree = Effect.fnUntraced(function*(rawPath: string) {
-          const worktreePath = normalizeCwd(rawPath)
-          const worktree = (yield* store.worktrees()).find((wt) => wt.path === worktreePath && !wt.removed)
-          return worktree ?? (yield* new WorktreeNotFound({ path: rawPath }))
+          const worktree = (yield* store.workspace).worktrees.get(normalizeCwd(rawPath))
+          return worktree !== undefined && !worktree.removed
+            ? worktree
+            : yield* new WorktreeNotFound({ path: rawPath })
         })
 
         const threadIdsIn = (worktreePath: string) =>
-          Effect.map(store.threadRecords(), (threads) =>
-            threads.filter((thread) => normalizeCwd(thread.cwd) === worktreePath).map((thread) => thread.threadId))
+          Effect.map(store.workspace, ({ threads }) =>
+            [...threads.values()].filter((thread) => normalizeCwd(thread.cwd) === worktreePath).map((thread) => thread.threadId))
 
-        const remove = Effect.fnUntraced(function*(worktree: WorktreeRecord): Effect.fn.Return<
+        const remove = Effect.fnUntraced(function*(worktree: WorktreeState): Effect.fn.Return<
           WorktreeRemoval,
           WorktreeRemovalFailed
         > {
@@ -176,21 +178,21 @@ export class WorktreeService extends Context.Service<WorktreeService, {
             yield* git.pruneWorktrees(worktree.projectCwd).pipe(Effect.ignore)
           }
 
-          const { deleteThreadsWithWorktree, deleteBranchWithWorktree } = yield* store.settings()
+          const { deleteThreadsWithWorktree, deleteBranchWithWorktree } = (yield* store.workspace).settings
           const deletedThreadIds = deleteThreadsWithWorktree ? threadIds : []
           yield* Effect.forEach(deletedThreadIds, providers.deleteThread, { discard: true })
-          const stored = yield* store.append({
+          const seq = yield* store.append({
             _tag: "WorktreeRemoved",
             projectCwd: worktree.projectCwd,
             path: worktreePath,
           })
 
           // After the folder is gone, so git no longer sees the branch as checked out there.
-          if (!deleteBranchWithWorktree) return { deletedThreadIds, branchDeleted: false, seq: stored.seq }
+          if (!deleteBranchWithWorktree) return { deletedThreadIds, branchDeleted: false, seq }
           const branchResult = yield* git.deleteBranch(worktree.projectCwd, worktree.branch).pipe(Effect.result)
           return branchResult._tag === "Success"
-            ? { deletedThreadIds, branchDeleted: true, seq: stored.seq }
-            : { deletedThreadIds, branchDeleted: false, branchError: branchResult.failure.message, seq: stored.seq }
+            ? { deletedThreadIds, branchDeleted: true, seq }
+            : { deletedThreadIds, branchDeleted: false, branchError: branchResult.failure.message, seq }
         })
 
         const removeWorktree = Effect.fn("WorktreeService.removeWorktree")(function*(rawPath: string) {
@@ -335,7 +337,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
             }
           }
 
-          const stored = yield* store.append({
+          const seq = yield* store.append({
             _tag: "SettingsUpdated",
             ...(worktreeRoot !== undefined ? { worktreeRoot } : {}),
             ...(input.deleteThreadsWithWorktree !== undefined
@@ -358,7 +360,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
             }
           }
 
-          return { settings: yield* store.settings(), seq: stored.seq }
+          return { settings: (yield* store.workspace).settings, seq }
         }, Semaphore.withPermits(lock, 1))
 
         return WorktreeService.of({

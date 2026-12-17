@@ -1,10 +1,10 @@
 import { AsyncResult } from "effect/reactivity"
+import type { WorkspaceState } from "@ade/protocol"
 import {
   findWorktree,
   orderedProjects,
   orderedVisibleThreads,
   threadsForWorktree,
-  type WorkspaceState,
   type WorktreeEntry,
   worktreesForProject,
 } from "../../../state/WorkspaceState"

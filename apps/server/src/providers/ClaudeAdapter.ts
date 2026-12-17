@@ -341,7 +341,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             turnId: null,
             interruptRequested: false,
             closed: false,
-            history: lost ? sessionHistory(yield* store.since(0, threadId)) : null,
+            history: lost ? sessionHistory(yield* store.threadEvents(threadId, 0)) : null,
             approvals: new Map(),
           }
           s.query = queryFn({

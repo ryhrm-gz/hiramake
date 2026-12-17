@@ -1,14 +1,19 @@
 import { expect, test } from "bun:test"
 import {
   defaultSettings,
+  emptyWorkspace,
   type FileContent,
   type GitAction,
   GitActions,
   type GitFileDiff,
   type GitFileStatus,
   type GitStatus,
+  type ProjectState,
   type Settings,
   type TerminalInfo,
+  type ThreadState,
+  type WorkspaceState,
+  type WorktreeState,
 } from "@ade/protocol"
 import { Effect, Layer, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
@@ -118,13 +123,6 @@ import { SavePreferences } from "../src/renderer/services/PreferencesStore"
 import { defaultLayout, type Layout } from "../src/renderer/state/Layout"
 import { noOpenTabs, type OpenTabs } from "../src/renderer/state/OpenTabs"
 import { defaultPreferences } from "../src/renderer/state/Preferences"
-import {
-  emptyWorkspace,
-  type ProjectState,
-  type ThreadState,
-  type WorkspaceState,
-  type WorktreeState,
-} from "../src/renderer/state/WorkspaceState"
 import { shownPrompt, typedPrompt } from "./prompt-editor"
 
 const nth = (locator: Locator.Locator, index: number): Locator.Locator =>
@@ -232,11 +230,7 @@ const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}): Projec
 })
 
 const makeWorkspace = (overrides: Partial<WorkspaceState> = {}): WorkspaceState => ({
-  lastSeq: 0,
-  projects: new Map(),
-  worktrees: new Map(),
-  threads: new Map(),
-  settings: defaultSettings,
+  ...emptyWorkspace,
   ...overrides,
 })
 
@@ -266,10 +260,12 @@ const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
   model: "claude-sonnet-4-5",
   effort: null,
   permissionMode: "default",
+  permissionModeSeq: 1,
   gitAction: null,
   providerSessionId: "ps-1",
   status: "idle",
   activeTurnId: null,
+  stopped: false,
   createdSeq: 1,
   startedAt: "2026-12-13T10:00:01.000Z",
   updatedAt: "2026-12-13T10:00:01.000Z",

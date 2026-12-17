@@ -3,7 +3,15 @@
  * workbench) and tests. Every builder takes overrides, so a fixture states
  * only what makes it different.
  */
-import { defaultSettings, type ProviderCatalogEntry } from "@ade/protocol"
+import {
+  emptyWorkspace,
+  type PendingApproval,
+  type ProjectState,
+  type ProviderCatalogEntry,
+  type ThreadState,
+  type WorkspaceState,
+  type WorktreeState,
+} from "@ade/protocol"
 import type {
   AssistantMessageItem,
   ErrorNoticeItem,
@@ -14,7 +22,6 @@ import type {
   TurnSummaryItem,
   UserMessageItem,
 } from "../state/Timeline"
-import type { PendingApproval, ProjectState, ThreadState, WorkspaceState, WorktreeState } from "../state/WorkspaceState"
 
 export const FIXTURE_HOME = "/Users/me"
 export const FIXTURE_CWD = `${FIXTURE_HOME}/src/ade`
@@ -52,11 +59,7 @@ export const makeWorktree = (
 })
 
 export const makeWorkspace = (overrides: Partial<WorkspaceState> = {}): WorkspaceState => ({
-  lastSeq: 0,
-  projects: new Map(),
-  worktrees: new Map(),
-  threads: new Map(),
-  settings: defaultSettings,
+  ...emptyWorkspace,
   ...overrides,
 })
 
@@ -126,10 +129,12 @@ export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState =>
   model: "claude-sonnet-4-5",
   effort: null,
   permissionMode: "default",
+  permissionModeSeq: 1,
   gitAction: null,
   providerSessionId: "ps-1",
   status: "idle",
   activeTurnId: null,
+  stopped: false,
   createdSeq: 1,
   startedAt: at(1),
   updatedAt: at(1),

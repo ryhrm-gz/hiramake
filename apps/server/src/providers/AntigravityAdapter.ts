@@ -523,7 +523,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                   Effect.gen(function*() {
                     const result = yield* newSession
                     // The message that waits for this session is in the log already, and is sent itself.
-                    const earlier = (yield* store.since(0, s.threadId)).filter(({ event }) =>
+                    const earlier = (yield* store.threadEvents(s.threadId, 0)).filter(({ event }) =>
                       !("turnId" in event) || event.turnId !== s.turnId
                     )
                     s.history = sessionHistory(earlier)

@@ -96,11 +96,13 @@ const addWorktree = Effect.fnUntraced(function*(repo: string) {
   return yield* (yield* WorktreeService).createWorktree(repo)
 })
 
+/** The only worktree, once its branch is no longer the one it was created with. */
 const branchRenamed = Effect.gen(function*() {
   const store = yield* EventStore
-  return yield* store.stream(0).pipe(
-    Stream.flatMap((message) => "event" in message ? Stream.succeed(message.event) : Stream.empty),
-    Stream.filter((event) => event._tag === "WorktreeBranchRenamed"),
+  return yield* store.stream.pipe(
+    Stream.mapEffect(() => store.workspace),
+    Stream.flatMap(({ worktrees }) => Stream.fromIterable(worktrees.values())),
+    Stream.filter((worktree) => !hasInitialBranch(worktree)),
     Stream.runHead,
     Effect.flatMap(Effect.fromOption),
     Effect.timeout("10 seconds"),
@@ -130,8 +132,7 @@ test("the first prompt names the branch while its turn still runs, and the folde
       effort: "high",
       initialMessage: { text: "CSV で書き出せるようにして", attachmentIds: [] },
     })
-    expect(yield* branchRenamed).toEqual({
-      _tag: "WorktreeBranchRenamed",
+    expect(yield* branchRenamed).toMatchObject({
       projectCwd: repo,
       path,
       branch: "feat/export-csv",
@@ -179,7 +180,7 @@ test("the model chosen in the settings names the branch, and a failure is tried 
       Effect.retry({ times: 200, schedule: Schedule.spaced("10 millis") }),
     )
     yield* Effect.sleep("50 millis")
-    expect((yield* store.worktrees())[0]?.branch).toBe("wt-retry")
+    expect((yield* store.workspace).worktrees.get(path)?.branch).toBe("wt-retry")
 
     yield* store.append({ _tag: "TurnStarted", threadId, turnId: "t2", text: "次の依頼" })
     expect((yield* branchRenamed).branch).toBe("fix/login")
@@ -229,7 +230,8 @@ test("nameBranch avoids names that are taken, and leaves a branch that was renam
     // Once it has a name, it keeps it.
     yield* nameBranch(taken.path, "feat/second")
 
-    expect((yield* store.worktrees()).map(({ branch }) => branch)).toEqual(["feat/login-2", "docs-readme", "mine", "wt-4"])
+    const { worktrees } = yield* store.workspace
+    expect([...worktrees.values()].map(({ branch }) => branch)).toEqual(["feat/login-2", "docs-readme", "mine", "wt-4"])
     expect(git(taken.path, "branch", "--show-current")).toBe("feat/login-2")
     expect(git(repo, "branch", "--list", "feat/other")).toBe("")
   }).pipe(

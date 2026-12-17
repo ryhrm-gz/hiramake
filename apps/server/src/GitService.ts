@@ -89,14 +89,12 @@ export class GitService extends Context.Service<GitService, {
         const cwd = normalizeCwd(rawPath)
         if (cwd === "") return yield* new WorktreeNotFound({ path: rawPath })
 
-        const [projects, worktrees] = yield* Effect.all([store.projects(), store.worktrees()], {
-          concurrency: "unbounded",
-        })
+        const { projects, worktrees } = yield* store.workspace
 
         let worktreeBranch: string | undefined
-        if (!projects.some((p) => p.cwd === cwd)) {
-          const wt = worktrees.find((item) => item.path === cwd && !item.removed)
-          if (wt === undefined || !projects.some((p) => p.cwd === wt.projectCwd)) {
+        if (!projects.has(cwd)) {
+          const wt = worktrees.get(cwd)
+          if (wt === undefined || wt.removed || !projects.has(wt.projectCwd)) {
             return yield* new WorktreeNotFound({ path: rawPath })
           }
           worktreeBranch = wt.branch

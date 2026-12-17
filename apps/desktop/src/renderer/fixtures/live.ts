@@ -2,7 +2,7 @@
  * Stand-ins for the server: the live workspace and thread streams, and an HttpClient for
  * the App's child panels, which reach the server through `AdeClient`.
  */
-import { applySettingsUpdate, defaultSettings, type SettingsPatch } from "@ade/protocol"
+import { applySettingsUpdate, defaultSettings, type SettingsPatch, type WorkspaceState } from "@ade/protocol"
 import { Duration, Effect, Layer, Schedule, Stream, SubscriptionRef } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { Query } from "effect/ui"
@@ -10,7 +10,6 @@ import { DesktopBridge } from "../services/DesktopBridge"
 import { LiveThread } from "../state/LiveThread"
 import { LiveWorkspace } from "../state/LiveWorkspace"
 import type { TimelineItem } from "../state/Timeline"
-import type { WorkspaceState } from "../state/WorkspaceState"
 import { matchSampleFiles, sampleSkills } from "./prompt"
 import { FIXTURE_CWD, FIXTURE_HOME, type ReplayFrame, sampleProviderCatalog, sampleTimelines } from "./workspace"
 

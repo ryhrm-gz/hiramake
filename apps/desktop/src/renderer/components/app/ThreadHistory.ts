@@ -2,15 +2,13 @@ import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
-import { ProviderKind } from "@ade/protocol"
+import { ProviderKind, ThreadStatus, type WorkspaceState } from "@ade/protocol"
 import {
   archivedWorktreeOf,
   historyForWorktree,
   providerLabel,
-  ThreadStatus,
   threadStatusLabel,
   threadTitle,
-  type WorkspaceState,
   type WorktreeEntry,
 } from "../../state/WorkspaceState"
 import { ProviderLogo } from "../icon/ProviderLogo"

@@ -29,7 +29,7 @@ export class GitActionService extends Context.Service<GitActionService, {
       }) {
         const status = yield* git.getStatus(path)
         if (!canRunGitAction(status, action)) return yield* new GitActionUnavailable({ path: status.path, action })
-        const { provider, model, effort } = (yield* store.settings()).gitActions[action]
+        const { provider, model, effort } = (yield* store.workspace).settings.gitActions[action]
         return yield* providers.startThread({
           provider,
           cwd: status.path,

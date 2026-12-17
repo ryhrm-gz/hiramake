@@ -151,12 +151,10 @@ export class TerminalService extends Context.Service<TerminalService, {
         const cwd = normalizeCwd(rawCwd)
         if (cwd === "") return yield* new WorktreeNotFound({ path: rawCwd })
 
-        const [projects, worktrees] = yield* Effect.all([store.projects(), store.worktrees()], {
-          concurrency: "unbounded",
-        })
-
-        const isRegistered = projects.some((p) => p.cwd === cwd) ||
-          worktrees.some((wt) => wt.path === cwd && !wt.removed && projects.some((p) => p.cwd === wt.projectCwd))
+        const { projects, worktrees } = yield* store.workspace
+        const worktree = worktrees.get(cwd)
+        const isRegistered = projects.has(cwd) ||
+          (worktree !== undefined && !worktree.removed && projects.has(worktree.projectCwd))
 
         if (!isRegistered) {
           return yield* new WorktreeNotFound({ path: rawCwd })

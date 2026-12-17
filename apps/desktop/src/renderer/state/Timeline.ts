@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { Attachment, type StoredEvent } from "@ade/protocol"
+import { Attachment, formatJson, type StoredEvent } from "@ade/protocol"
 
 export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   id: Schema.String,
@@ -78,15 +78,6 @@ export const TimelineItem = Schema.Union([
   SessionRebuiltItem,
 ])
 export type TimelineItem = typeof TimelineItem.Type
-
-export const formatJson = (value: unknown): string => {
-  if (value === undefined) return "undefined"
-  try {
-    return JSON.stringify(value, null, 2) ?? String(value)
-  } catch {
-    return String(value)
-  }
-}
 
 export const toolCallStatusLabel = (status: ToolCallItem["status"]): string => {
   switch (status) {

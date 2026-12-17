@@ -119,21 +119,30 @@ export class ProviderService extends Context.Service<ProviderService, {
       }
 
       // Close any threads left open by an ungraceful previous shutdown so clients and resume work cleanly.
-      const stale = yield* store.openThreads()
-      for (const record of stale) {
-        if (record.activeTurnId !== undefined) {
+      for (const thread of (yield* store.workspace).threads.values()) {
+        if (thread.stopped) continue
+        if (thread.activeTurnId !== null) {
           yield* store.append({
             _tag: "TurnCompleted",
-            threadId: record.threadId,
-            turnId: record.activeTurnId,
+            threadId: thread.threadId,
+            turnId: thread.activeTurnId,
             status: "interrupted",
             error: "サーバーが再起動されました",
           })
         }
-        yield* store.append({ _tag: "ThreadStopped", threadId: record.threadId })
+        yield* store.append({ _tag: "ThreadStopped", threadId: thread.threadId })
       }
 
       yield* attachments.removeAbandoned(yield* store.attachmentIds())
+
+      /** The thread, unless it is gone or only there to be read. */
+      const findWritable = Effect.fnUntraced(function*(threadId: string) {
+        const workspace = yield* store.workspace
+        const thread = workspace.threads.get(threadId)
+        if (thread === undefined) return yield* new ThreadNotFound({ threadId })
+        if (workspace.worktrees.get(normalizeCwd(thread.cwd))?.removed) return yield* new ThreadArchived({ threadId })
+        return thread
+      })
 
       const openMessage = ({ text, attachmentIds }: MessageInput) =>
         Effect.forEach(attachmentIds ?? [], attachments.open).pipe(Effect.map((files) => ({ text, files })))
@@ -157,7 +166,7 @@ export class ProviderService extends Context.Service<ProviderService, {
         // Before the thread exists, so a missing file leaves no empty thread behind.
         const firstTurn = input.initialMessage === undefined ? null : yield* openMessage(input.initialMessage)
         const cwd = normalizeCwd(input.cwd) || input.cwd
-        const settings = yield* store.settings()
+        const { settings } = yield* store.workspace
         const agentSettings = settings.agents[input.provider]
         const configuredMode = agentSettings.permissionMode
         const permissionMode = input.permissionMode ?? (configuredMode !== "default" ? configuredMode : undefined)
@@ -202,29 +211,24 @@ export class ProviderService extends Context.Service<ProviderService, {
       })
 
       const resumeSession = Effect.fnUntraced(function*(threadId: string) {
-        const record = yield* store.threadRecord(threadId)
-        if (!record) return yield* new ThreadNotFound({ threadId })
-        const cwd = normalizeCwd(record.cwd)
-        if ((yield* store.worktrees()).some((wt) => wt.removed && wt.path === cwd)) {
-          return yield* new ThreadArchived({ threadId })
-        }
-        const adapter = adapters.get(record.provider)
-        if (!adapter) return yield* new ProviderUnavailable({ provider: record.provider })
-        const { settings, agentPermissionModeSeq } = yield* store.settingsState()
-        const useAgentSetting = agentPermissionModeSeq[record.provider] > record.permissionModeSeq
-        const permissionMode = useAgentSetting ? settings.agents[record.provider].permissionMode : record.permissionMode
+        const thread = yield* findWritable(threadId)
+        const adapter = adapters.get(thread.provider)
+        if (!adapter) return yield* new ProviderUnavailable({ provider: thread.provider })
+        const { settings, agentPermissionModeSeq } = yield* store.workspace
+        const useAgentSetting = agentPermissionModeSeq[thread.provider] > thread.permissionModeSeq
+        const permissionMode = useAgentSetting ? settings.agents[thread.provider].permissionMode : thread.permissionMode
         threads.set(threadId, adapter)
         yield* store.append({ _tag: "ThreadResumed", threadId })
-        if (useAgentSetting && permissionMode !== undefined && permissionMode !== record.permissionMode) {
+        if (permissionMode !== null && permissionMode !== thread.permissionMode) {
           yield* store.append({ _tag: "PermissionModeChanged", threadId, permissionMode })
         }
         yield* adapter.startSession({
           threadId,
-          cwd: record.cwd,
-          model: record.model,
-          effort: record.effort,
-          permissionMode,
-          resumeSessionId: record.providerSessionId,
+          cwd: thread.cwd,
+          model: thread.model ?? undefined,
+          effort: thread.effort ?? undefined,
+          permissionMode: permissionMode ?? undefined,
+          resumeSessionId: thread.providerSessionId ?? undefined,
           attachmentsDirectory: attachments.directory,
           onUnexpectedExit: () => handleUnexpectedExit(threadId),
         })
@@ -242,8 +246,8 @@ export class ProviderService extends Context.Service<ProviderService, {
             Effect.andThen(
               Effect.gen(function*() {
                 if (!threads.has(threadId)) return
-                const record = yield* store.threadRecord(threadId)
-                if (record?.activeTurnId !== undefined) return
+                const thread = (yield* store.workspace).threads.get(threadId)
+                if (thread !== undefined && thread.activeTurnId !== null) return
                 yield* stopSession(threadId)
               }).pipe(Effect.uninterruptible, withThreadLock(threadId)),
             ),
@@ -264,14 +268,15 @@ export class ProviderService extends Context.Service<ProviderService, {
         const turn = yield* openMessage(message)
         const existing = threads.get(threadId)
         if (existing) {
-          const record = yield* store.threadRecord(threadId)
-          const { settings, agentPermissionModeSeq } = yield* store.settingsState()
+          const workspace = yield* store.workspace
+          const { settings, agentPermissionModeSeq } = workspace
+          const thread = workspace.threads.get(threadId)
           if (
-            record &&
-            agentPermissionModeSeq[record.provider] > record.permissionModeSeq &&
-            (record.permissionMode ?? "default") !== settings.agents[record.provider].permissionMode
+            thread &&
+            agentPermissionModeSeq[thread.provider] > thread.permissionModeSeq &&
+            (thread.permissionMode ?? "default") !== settings.agents[thread.provider].permissionMode
           ) {
-            yield* existing.setPermissionMode(threadId, settings.agents[record.provider].permissionMode).pipe(
+            yield* existing.setPermissionMode(threadId, settings.agents[thread.provider].permissionMode).pipe(
               Effect.ignore,
             )
           }
@@ -285,7 +290,7 @@ export class ProviderService extends Context.Service<ProviderService, {
         const adapter = threads.get(threadId)
         if (adapter) return yield* adapter.interrupt(threadId)
         // A stopped thread has no turn to interrupt.
-        if (!(yield* store.threadRecord(threadId))) return yield* new ThreadNotFound({ threadId })
+        if (!(yield* store.workspace).threads.has(threadId)) return yield* new ThreadNotFound({ threadId })
       })
 
       const setPermissionMode = Effect.fn("ProviderService.setPermissionMode")(function*(
@@ -295,18 +300,13 @@ export class ProviderService extends Context.Service<ProviderService, {
         const adapter = threads.get(threadId)
         if (adapter) return yield* adapter.setPermissionMode(threadId, permissionMode)
         // Stopped: record the mode so the next resume starts with it.
-        if (!(yield* store.threadRecord(threadId))) return yield* new ThreadNotFound({ threadId })
+        if (!(yield* store.workspace).threads.has(threadId)) return yield* new ThreadNotFound({ threadId })
         yield* store.append({ _tag: "PermissionModeChanged", threadId, permissionMode })
       })
 
       const setModel = Effect.fn("ProviderService.setModel")(function*(threadId: string, model: string) {
-        const record = yield* store.threadRecord(threadId)
-        if (!record) return yield* new ThreadNotFound({ threadId })
-        const cwd = normalizeCwd(record.cwd)
-        if ((yield* store.worktrees()).some((wt) => wt.removed && wt.path === cwd)) {
-          return yield* new ThreadArchived({ threadId })
-        }
-        if (record.activeTurnId !== undefined) return yield* new TurnInProgress({ threadId })
+        const thread = yield* findWritable(threadId)
+        if (thread.activeTurnId !== null) return yield* new TurnInProgress({ threadId })
         const adapter = threads.get(threadId)
         if (adapter) {
           yield* adapter.setModel(threadId, model)
@@ -316,13 +316,8 @@ export class ProviderService extends Context.Service<ProviderService, {
       })
 
       const setEffort = Effect.fn("ProviderService.setEffort")(function*(threadId: string, effort: EffortLevel) {
-        const record = yield* store.threadRecord(threadId)
-        if (!record) return yield* new ThreadNotFound({ threadId })
-        const cwd = normalizeCwd(record.cwd)
-        if ((yield* store.worktrees()).some((wt) => wt.removed && wt.path === cwd)) {
-          return yield* new ThreadArchived({ threadId })
-        }
-        if (record.activeTurnId !== undefined) return yield* new TurnInProgress({ threadId })
+        const thread = yield* findWritable(threadId)
+        if (thread.activeTurnId !== null) return yield* new TurnInProgress({ threadId })
         const adapter = threads.get(threadId)
         if (adapter) {
           yield* adapter.setEffort(threadId, effort)
@@ -339,11 +334,12 @@ export class ProviderService extends Context.Service<ProviderService, {
           if (adapter.kind !== provider) continue
           yield* Effect.gen(function*() {
             if (threads.get(threadId) !== adapter) return
-            const record = yield* store.threadRecord(threadId)
+            const thread = (yield* store.workspace).threads.get(threadId)
             if (
               provider === "antigravity" &&
-              record?.activeTurnId !== undefined &&
-              (permissionMode === "bypassPermissions" || record.permissionMode === "bypassPermissions")
+              thread !== undefined &&
+              thread.activeTurnId !== null &&
+              (permissionMode === "bypassPermissions" || thread.permissionMode === "bypassPermissions")
             ) {
               return
             }
@@ -361,7 +357,7 @@ export class ProviderService extends Context.Service<ProviderService, {
       }) {
         const adapter = adapters.get(provider)
         if (!adapter) return yield* new TextGenerationFailed({ message: `Provider ${provider} を利用できません` })
-        const { agents } = yield* store.settings()
+        const { agents } = (yield* store.workspace).settings
         return yield* adapter.generateText({
           cwd,
           model: model ?? agents[provider].defaultModel ?? undefined,
@@ -453,7 +449,7 @@ export class ProviderService extends Context.Service<ProviderService, {
       const deleteThread = Effect.fn("ProviderService.deleteThread")(function*(threadId: string) {
         yield* stopIfActive(threadId)
         yield* Effect.gen(function*() {
-          if (!(yield* store.threadRecord(threadId))) return
+          if (!(yield* store.workspace).threads.has(threadId)) return
           yield* attachments.remove(yield* store.attachmentIds(threadId))
           yield* store.append({ _tag: "ThreadDeleted", threadId })
         }).pipe(withThreadLock(threadId))

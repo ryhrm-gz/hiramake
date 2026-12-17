@@ -1,6 +1,6 @@
 import { Effect, FiberMap, Layer, Stream } from "effect"
-import { hasInitialBranch, normalizeCwd, type StoredEvent } from "@ade/protocol"
-import { EventStore, type ThreadRecord } from "./EventStore"
+import { hasInitialBranch, normalizeCwd, type StoredEvent, type ThreadState } from "@ade/protocol"
+import { EventStore } from "./EventStore"
 import { ProviderService } from "./ProviderService"
 import { WorktreeService } from "./WorktreeService"
 
@@ -53,15 +53,13 @@ export const BranchNamingLive = Layer.effectDiscard(Effect.gen(function*() {
   const running = yield* FiberMap.make<string>()
 
   const nameBranch = Effect.fn("BranchNaming.nameBranch")(
-    function*(thread: ThreadRecord, path: string) {
-      const request = firstPrompt(yield* store.since(0, thread.threadId))
-      if (request === null) return
-      const { branchNaming } = yield* store.settings()
+    function*(thread: ThreadState, request: string, path: string) {
+      const { branchNaming } = (yield* store.workspace).settings
       const answer = yield* providers.generateText({
         ...(branchNaming ?? {
           provider: thread.provider,
-          model: thread.model ?? null,
-          effort: thread.effort ?? null,
+          model: thread.model,
+          effort: thread.effort,
         }),
         cwd: path,
         prompt: branchNamePrompt(request),
@@ -70,18 +68,23 @@ export const BranchNamingLive = Layer.effectDiscard(Effect.gen(function*() {
       if (name === null) return yield* Effect.logWarning(`No branch name for ${path} in the answer: ${answer}`)
       yield* worktrees.nameBranch(path, name)
     },
-    (effect, _thread, path) =>
+    (effect, _thread, _request, path) =>
       Effect.catch(effect, (err) => Effect.logWarning(`Could not name the branch of ${path}: ${err.message}`)),
   )
 
   const onTurnStarted = Effect.fnUntraced(function*(threadId: string) {
-    const thread = yield* store.threadRecord(threadId)
-    // The prompt of a git action says nothing about the work in the worktree.
-    if (thread === undefined || thread.gitAction !== undefined) return
+    const { threads, worktrees } = yield* store.workspace
+    const thread = threads.get(threadId)
+    if (thread === undefined) return
     const path = normalizeCwd(thread.cwd)
-    const worktree = (yield* store.worktrees()).find((wt) => wt.path === path && !wt.removed)
-    if (worktree === undefined || !hasInitialBranch(worktree)) return
-    yield* FiberMap.run(running, path, nameBranch(thread, path), { onlyIfMissing: true })
+    const worktree = worktrees.get(path)
+    if (worktree === undefined || worktree.removed || !hasInitialBranch(worktree)) return
+    const events = yield* store.threadEvents(threadId, 0)
+    // The prompt of a git action says nothing about the work in the worktree.
+    if (events.some(({ event }) => event._tag === "ThreadStarted" && event.gitAction !== undefined)) return
+    const request = firstPrompt(events)
+    if (request === null) return
+    yield* FiberMap.run(running, path, nameBranch(thread, request, path), { onlyIfMissing: true })
   })
 
   yield* store.live.pipe(

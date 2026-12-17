@@ -1,12 +1,11 @@
 import { Effect, Stream } from "effect"
 import { Query } from "effect/ui"
-import type { StoredEvent } from "@ade/protocol"
+import { applyStoredEvent, emptyWorkspace, type StoredEvent, WorkspaceState } from "@ade/protocol"
 import { AdeEvents, type EventStreamItem, reconnectSchedule } from "../services/AdeEvents"
 import { EventFeed } from "../services/EventFeed"
 import { WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
 import { ProviderModels } from "../services/ProviderQueries"
 import { WorktreeTerminals } from "../services/TerminalQueries"
-import { applyStoredEvent, emptyWorkspace, WorkspaceState } from "./WorkspaceState"
 
 const invalidateAllGit = Effect.all(
   [WorktreeGitStatus.invalidate(), WorktreeGitBranchChanges.invalidate(), WorktreeGitDiff.invalidate()],
@@ -60,27 +59,22 @@ export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("ade/des
       const events = yield* AdeEvents
       const feed = yield* EventFeed
       return () => {
-        let lastSeq = 0
         let workspace = emptyWorkspace
         let hasConnected = false
         let hadErrorBeforeConnect = false
 
-        const apply = (stored: StoredEvent) => {
-          lastSeq = Math.max(lastSeq, stored.seq)
-          workspace = applyStoredEvent(workspace, stored)
-        }
         const receive = (item: EventStreamItem): Effect.Effect<void, never, Query.Cache> => {
           if (item._tag === "Event") {
-            apply(item.stored)
+            workspace = applyStoredEvent(workspace, item.stored)
             return invalidateGit(workspace, item.stored)
           }
-          item.missed.forEach(apply)
+          workspace = item.workspace
           const stale = hasConnected ? invalidateAll : hadErrorBeforeConnect ? ProviderModels.invalidate() : Effect.void
           hasConnected = true
           return stale
         }
 
-        return Stream.suspend(() => events.stream(lastSeq)).pipe(
+        return events.stream.pipe(
           Stream.tapError(() =>
             Effect.sync(() => {
               hadErrorBeforeConnect = true

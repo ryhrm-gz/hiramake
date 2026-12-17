@@ -2,16 +2,10 @@ import { Layer, Schema } from "effect"
 import { Component } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
-import { AgentSettings, ProviderCatalogEntry } from "@ade/protocol"
+import { AgentSettings, ProviderCatalogEntry, ThreadState } from "@ade/protocol"
 import { AdeClient } from "../../services/AdeClient"
 import { InterruptThread, RespondToApproval, SendTurn, SetEffort, SetModel } from "../../services/Commands"
-import {
-  effortLabel,
-  modelDisplayName,
-  ThreadState,
-  threadStatusLabel,
-  tildePath,
-} from "../../state/WorkspaceState"
+import { effortLabel, modelDisplayName, threadStatusLabel, tildePath } from "../../state/WorkspaceState"
 import { SendKey } from "../../state/Preferences"
 import { WorktreeBranchNoDeps } from "../git/WorktreeBranch"
 import { ProviderName } from "../icon/ProviderLogo"

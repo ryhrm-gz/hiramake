@@ -3,7 +3,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { Button, Toaster, TooltipProvider } from "effect/ui/kit"
-import { defaultSettings, normalizeCwd } from "@ade/protocol"
+import { defaultSettings, normalizeCwd, type WorkspaceState } from "@ade/protocol"
 import { AdeClient } from "../../services/AdeClient"
 import { AdeEvents } from "../../services/AdeEvents"
 import { EventFeed } from "../../services/EventFeed"
@@ -56,7 +56,6 @@ import {
   runningGitAction,
   threadsForWorktree,
   threadTitle,
-  type WorkspaceState,
   type WorktreeEntry,
 } from "../../state/WorkspaceState"
 import { AppMessage, AppModel } from "./lib/AppModel"

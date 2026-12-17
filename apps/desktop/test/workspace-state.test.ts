@@ -1,10 +1,16 @@
 import { expect, test } from "bun:test"
-import { type AppEvent, defaultSettings, type ProviderCatalogEntry, type StoredEvent } from "@ade/protocol"
+import {
+  type AppEvent,
+  applyStoredEvent,
+  defaultSettings,
+  emptyWorkspace,
+  type ProviderCatalogEntry,
+  type StoredEvent,
+  type WorkspaceState,
+} from "@ade/protocol"
 import { applyToTimeline } from "../src/renderer/state/Timeline"
 import {
-  applyStoredEvent,
   basenameOf,
-  emptyWorkspace,
   findWorktree,
   historyForWorktree,
   isThreadArchived,
@@ -23,10 +29,9 @@ import {
   runningGitAction,
   threadsForProject,
   threadsForWorktree,
-  tildePath,
   threadTitle,
+  tildePath,
   visibleModelsForProvider,
-  type WorkspaceState,
   worktreeLabel,
   worktreesForProject,
 } from "../src/renderer/state/WorkspaceState"

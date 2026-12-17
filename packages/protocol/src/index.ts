@@ -4,9 +4,9 @@
  *   Commands: HTTP (HttpApi, schema-validated, typed client + OpenAPI)
  *   Events:   GET /events (SSE). id = seq, data = EventMessage JSON
  *
- * `/events` first sends what a client missed since `after`, then `CaughtUp`, then every event as it happens.
- * What it missed is only the outline: projects, worktrees, settings, and which threads there are and what state
- * they are in. What was said and done in one thread is at `GET /threads/:threadId/events`.
+ * `/events` first sends a `Snapshot`, the projects, worktrees, threads and settings as they are, and then every
+ * event as it happens. What was said and done in one thread is at `GET /threads/:threadId/events`.
+ * `/events?threadId=` has one thread's events instead: those after `after`, then each as it happens.
  */
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
@@ -669,11 +669,386 @@ export const StoredEvent = Schema.Struct({
 })
 export type StoredEvent = typeof StoredEvent.Type
 
-/** Everything the client missed was sent, and from here on it gets events as they happen. */
-export const CaughtUp = Schema.TaggedStruct("CaughtUp", {})
+// ---------------------------------------------------------------------------
+// Workspace: what the events add up to
+// ---------------------------------------------------------------------------
+
+export const formatJson = (value: unknown): string => {
+  if (value === undefined) return "undefined"
+  try {
+    return JSON.stringify(value, null, 2) ?? String(value)
+  } catch {
+    return String(value)
+  }
+}
+
+export const PendingApproval = Schema.Struct({
+  requestId: Schema.String,
+  toolName: Schema.String,
+  inputJson: Schema.String,
+  reason: Schema.NullOr(Schema.String),
+  options: Schema.optional(Schema.Array(ApprovalOption)),
+  at: Schema.String,
+})
+export type PendingApproval = typeof PendingApproval.Type
+
+export const ThreadStatus = Schema.Literals(["idle", "running"])
+export type ThreadStatus = typeof ThreadStatus.Type
+
+export const ThreadState = Schema.Struct({
+  threadId: Schema.String,
+  /** What its first message says, or the names of the files sent with it; null until there is one. */
+  title: Schema.NullOr(Schema.String),
+  provider: ProviderKind,
+  cwd: Schema.String,
+  model: Schema.NullOr(Schema.String),
+  effort: Schema.NullOr(EffortLevel),
+  /** Null until one is chosen or the agent says which it is in. */
+  permissionMode: Schema.NullOr(PermissionMode),
+  /** When the thread's own mode was last chosen: a later change of the provider's setting takes its place. */
+  permissionModeSeq: Schema.Int,
+  /** The git action the thread was started for, until its first turn is over. */
+  gitAction: Schema.NullOr(GitAction),
+  providerSessionId: Schema.NullOr(Schema.String),
+  status: ThreadStatus,
+  activeTurnId: Schema.NullOr(Schema.String),
+  /** No agent session is open for it. The next turn opens one again. */
+  stopped: Schema.Boolean,
+  createdSeq: Schema.Int,
+  startedAt: Schema.String,
+  updatedAt: Schema.String,
+  lastSeq: Schema.Int,
+  pendingApprovals: Schema.Array(PendingApproval),
+})
+export type ThreadState = typeof ThreadState.Type
+
+export const ProjectState = Schema.Struct({
+  cwd: Schema.String,
+  /** Branch checked out in the project folder when it was added; null for one added by a thread started in it. */
+  branch: Schema.NullOr(Schema.String),
+  addedSeq: Schema.Int,
+  addedAt: Schema.String,
+})
+export type ProjectState = typeof ProjectState.Type
+
+/** A git worktree created for a project, keyed by its normalized path. */
+export const WorktreeState = Schema.Struct({
+  path: Schema.String,
+  projectCwd: Schema.String,
+  branch: Schema.String,
+  createdSeq: Schema.Int,
+  createdAt: Schema.String,
+  /** The folder was removed; threads kept from it are read-only. */
+  removed: Schema.Boolean,
+})
+export type WorktreeState = typeof WorktreeState.Type
+
+/** When each provider's permission mode setting was last changed. */
+export const AgentPermissionModeSeq = Schema.Struct({ claude: Schema.Int, antigravity: Schema.Int })
+export type AgentPermissionModeSeq = typeof AgentPermissionModeSeq.Type
+
+/**
+ * The projects, worktrees, threads and settings as they are now. The server keeps it and saves what each event
+ * changes, and a client gets it as a `Snapshot`; both bring it up to date with `applyStoredEvent`.
+ */
+export const WorkspaceState = Schema.Struct({
+  lastSeq: Schema.Int,
+  projects: Schema.ReadonlyMap(Schema.String, ProjectState),
+  worktrees: Schema.ReadonlyMap(Schema.String, WorktreeState),
+  threads: Schema.ReadonlyMap(Schema.String, ThreadState),
+  settings: Settings,
+  agentPermissionModeSeq: AgentPermissionModeSeq,
+})
+export type WorkspaceState = typeof WorkspaceState.Type
+
+export const emptyWorkspace: WorkspaceState = {
+  lastSeq: 0,
+  projects: new Map(),
+  worktrees: new Map(),
+  threads: new Map(),
+  settings: defaultSettings,
+  agentPermissionModeSeq: { claude: 0, antigravity: 0 },
+}
+
+/** Enough to fill a tab or a row of the history: a first message can be a whole pasted file. */
+const MAX_TITLE_CHARS = 200
+
+const messageTitle = ({ text, attachments }: typeof TurnStarted.Type): string | null =>
+  text.trim().replace(/\s+/g, " ").slice(0, MAX_TITLE_CHARS) || attachments?.map(({ name }) => name).join(", ") || null
+
+/** The heading that a git action's prompt, written in Markdown, begins with. */
+const promptTitle = ({ text }: typeof TurnStarted.Type): string => text.split("\n", 1)[0]!.replace(/^#+\s*/, "")
+
+/** What was said and done in a thread leaves it as it is. */
+const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState => {
+  const { event, seq, at } = stored
+  switch (event._tag) {
+    case "SessionReady":
+      return {
+        ...thread,
+        model: event.model,
+        effort: event.effort ?? thread.effort,
+        permissionMode: event.permissionMode ?? thread.permissionMode,
+        providerSessionId: event.providerSessionId,
+        updatedAt: at,
+        lastSeq: seq,
+      }
+    case "PermissionModeChanged":
+      return {
+        ...thread,
+        permissionMode: event.permissionMode,
+        permissionModeSeq: seq,
+        updatedAt: at,
+        lastSeq: seq,
+      }
+    case "ModelChanged":
+      return {
+        ...thread,
+        model: event.model,
+        updatedAt: at,
+        lastSeq: seq,
+      }
+    case "EffortChanged":
+      return {
+        ...thread,
+        effort: event.effort,
+        updatedAt: at,
+        lastSeq: seq,
+      }
+    case "TurnStarted":
+      return {
+        ...thread,
+        status: "running",
+        activeTurnId: event.turnId,
+        updatedAt: at,
+        lastSeq: seq,
+        title: thread.title ?? (thread.gitAction !== null ? promptTitle(event) : messageTitle(event)),
+      }
+    case "ApprovalRequested": {
+      const exists = thread.pendingApprovals.some((a) => a.requestId === event.requestId)
+      const nextApprovals = exists
+        ? thread.pendingApprovals
+        : [
+          ...thread.pendingApprovals,
+          {
+            requestId: event.requestId,
+            toolName: event.toolName,
+            inputJson: formatJson(event.input),
+            reason: event.reason ?? null,
+            ...(event.options !== undefined && event.options.length > 0 ? { options: event.options } : {}),
+            at,
+          },
+        ]
+      return {
+        ...thread,
+        updatedAt: at,
+        lastSeq: seq,
+        pendingApprovals: nextApprovals,
+      }
+    }
+    case "ApprovalResolved":
+      return {
+        ...thread,
+        updatedAt: at,
+        lastSeq: seq,
+        pendingApprovals: thread.pendingApprovals.filter((a) => a.requestId !== event.requestId),
+      }
+    case "TurnCompleted":
+      return {
+        ...thread,
+        status: "idle",
+        activeTurnId: null,
+        gitAction: null,
+        updatedAt: at,
+        lastSeq: seq,
+        pendingApprovals: [],
+      }
+    // The server stops and resumes agent sessions on its own; the thread stays usable either way.
+    case "ThreadStopped":
+      return {
+        ...thread,
+        stopped: true,
+        status: "idle",
+        activeTurnId: null,
+        gitAction: null,
+        updatedAt: at,
+        lastSeq: seq,
+        pendingApprovals: [],
+      }
+    case "ThreadResumed":
+      return {
+        ...thread,
+        stopped: false,
+        status: "idle",
+        activeTurnId: null,
+        updatedAt: at,
+        lastSeq: seq,
+      }
+    default:
+      return thread
+  }
+}
+
+/** `state` after the event; the same object when the event changes nothing in it. */
+export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): WorkspaceState => {
+  if (stored.seq <= state.lastSeq) return state
+
+  const { event, seq, at } = stored
+  if (event._tag === "ProjectAdded") {
+    const cwd = normalizeCwd(event.cwd)
+    if (cwd === "" || state.projects.has(cwd)) {
+      return { ...state, lastSeq: seq }
+    }
+    const projects = new Map(state.projects)
+    projects.set(cwd, { cwd, branch: event.branch ?? null, addedSeq: seq, addedAt: at })
+    return { ...state, lastSeq: seq, projects }
+  }
+
+  if (event._tag === "ProjectRemoved") {
+    const cwd = normalizeCwd(event.cwd)
+    if (!state.projects.has(cwd)) {
+      return { ...state, lastSeq: seq }
+    }
+    const projects = new Map(state.projects)
+    projects.delete(cwd)
+    return { ...state, lastSeq: seq, projects }
+  }
+
+  if (event._tag === "WorktreeCreated") {
+    const path = normalizeCwd(event.path)
+    // One that was removed can be created again at the same path.
+    if (path === "" || state.worktrees.get(path)?.removed === false) {
+      return { ...state, lastSeq: seq }
+    }
+    const worktrees = new Map(state.worktrees)
+    worktrees.set(path, {
+      path,
+      projectCwd: normalizeCwd(event.projectCwd),
+      branch: event.branch,
+      createdSeq: seq,
+      createdAt: at,
+      removed: false,
+    })
+    return { ...state, lastSeq: seq, worktrees }
+  }
+
+  if (event._tag === "WorktreeBranchRenamed") {
+    const path = normalizeCwd(event.path)
+    const existing = state.worktrees.get(path)
+    if (existing === undefined) return { ...state, lastSeq: seq }
+    const worktrees = new Map(state.worktrees)
+    worktrees.set(path, { ...existing, branch: event.branch })
+    return { ...state, lastSeq: seq, worktrees }
+  }
+
+  if (event._tag === "WorktreeRemoved") {
+    const path = normalizeCwd(event.path)
+    const existing = state.worktrees.get(path)
+    if (existing === undefined || existing.removed) {
+      return { ...state, lastSeq: seq }
+    }
+    const worktrees = new Map(state.worktrees)
+    worktrees.set(path, { ...existing, removed: true })
+    return { ...state, lastSeq: seq, worktrees }
+  }
+
+  if (event._tag === "ThreadDeleted") {
+    if (!state.threads.has(event.threadId)) {
+      return { ...state, lastSeq: seq }
+    }
+    const threads = new Map(state.threads)
+    threads.delete(event.threadId)
+    return { ...state, lastSeq: seq, threads }
+  }
+
+  if (event._tag === "SettingsUpdated") {
+    const changed = (provider: ProviderKind) =>
+      event.agents?.[provider]?.permissionMode !== undefined ? seq : state.agentPermissionModeSeq[provider]
+    return {
+      ...state,
+      lastSeq: seq,
+      settings: applySettingsUpdate(state.settings, event),
+      agentPermissionModeSeq: { claude: changed("claude"), antigravity: changed("antigravity") },
+    }
+  }
+
+  if (event._tag === "ThreadStarted") {
+    const cwd = normalizeCwd(event.cwd) || event.cwd
+    const nextThread: ThreadState = {
+      threadId: event.threadId,
+      title: null,
+      provider: event.provider,
+      cwd,
+      model: event.model ?? null,
+      effort: event.effort ?? null,
+      permissionMode: event.permissionMode ?? null,
+      permissionModeSeq: seq,
+      gitAction: event.gitAction ?? null,
+      providerSessionId: null,
+      status: "idle",
+      activeTurnId: null,
+      stopped: false,
+      createdSeq: seq,
+      startedAt: at,
+      updatedAt: at,
+      lastSeq: seq,
+      pendingApprovals: [],
+    }
+    const threads = new Map(state.threads)
+    threads.set(event.threadId, nextThread)
+    // A thread in a folder that is no project yet adds it as one, unless the folder is a worktree.
+    const projectKey = normalizeCwd(cwd)
+    if (projectKey !== "" && !state.projects.has(projectKey) && !state.worktrees.has(projectKey)) {
+      const projects = new Map(state.projects)
+      projects.set(projectKey, { cwd: projectKey, branch: null, addedSeq: seq, addedAt: at })
+      return { ...state, lastSeq: seq, projects, threads }
+    }
+    return { ...state, lastSeq: seq, threads }
+  }
+
+  const existing = state.threads.get(event.threadId)
+  if (!existing) return state
+
+  const nextThread = applyToThread(existing, stored)
+  // The same state, so nothing that shows the workspace draws again for each word an agent writes.
+  if (nextThread === existing) return state
+  const threads = new Map(state.threads)
+  threads.set(event.threadId, nextThread)
+  return { ...state, lastSeq: seq, threads }
+}
+
+/** The whole workspace as of `lastSeq`, as it goes over the wire. */
+export const Snapshot = Schema.TaggedStruct("Snapshot", {
+  lastSeq: Schema.Int,
+  projects: Schema.Array(ProjectState),
+  worktrees: Schema.Array(WorktreeState),
+  threads: Schema.Array(ThreadState),
+  settings: Settings,
+  agentPermissionModeSeq: AgentPermissionModeSeq,
+})
+export type Snapshot = typeof Snapshot.Type
+
+export const toSnapshot = (workspace: WorkspaceState): Snapshot => ({
+  _tag: "Snapshot",
+  lastSeq: workspace.lastSeq,
+  projects: [...workspace.projects.values()],
+  worktrees: [...workspace.worktrees.values()],
+  threads: [...workspace.threads.values()],
+  settings: workspace.settings,
+  agentPermissionModeSeq: workspace.agentPermissionModeSeq,
+})
+
+export const fromSnapshot = (snapshot: Omit<Snapshot, "_tag">): WorkspaceState => ({
+  lastSeq: snapshot.lastSeq,
+  projects: new Map(snapshot.projects.map((project) => [project.cwd, project])),
+  worktrees: new Map(snapshot.worktrees.map((worktree) => [worktree.path, worktree])),
+  threads: new Map(snapshot.threads.map((thread) => [thread.threadId, thread])),
+  settings: snapshot.settings,
+  agentPermissionModeSeq: snapshot.agentPermissionModeSeq,
+})
 
 /** What each SSE message of `/events` carries. */
-export const EventMessage = Schema.Union([StoredEvent, CaughtUp])
+export const EventMessage = Schema.Union([StoredEvent, Snapshot])
 export type EventMessage = typeof EventMessage.Type
 
 // ---------------------------------------------------------------------------

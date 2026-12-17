@@ -10,6 +10,7 @@ import {
   EffortLevel,
   ProviderCatalogEntry,
   ProviderKind,
+  ThreadStatus,
 } from "@ade/protocol"
 import { UploadAttachment } from "../../services/Attachments"
 import { InterruptThread, SendTurn, SetEffort, SetModel } from "../../services/Commands"
@@ -20,7 +21,6 @@ import {
   resolveEffortSelect,
   resolveThreadModelSelect,
   supportedEffortsForModel,
-  ThreadStatus,
   visibleModelsForProvider,
 } from "../../state/WorkspaceState"
 import { defaultPreferences, SendKey, sendKeyHint } from "../../state/Preferences"

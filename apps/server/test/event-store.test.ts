@@ -3,8 +3,8 @@ import { Database } from "bun:sqlite"
 import { mkdtempSync, rmSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Effect, Fiber, Stream } from "effect"
-import type { AppEvent, StoredEvent } from "@ade/protocol"
+import { Effect, Fiber, Schedule, Stream } from "effect"
+import { type AppEvent, applyStoredEvent, emptyWorkspace, type StoredEvent } from "@ade/protocol"
 import { EventStore } from "../src/EventStore"
 import { sessionHistory } from "../src/providers/sessionHistory"
 
@@ -13,10 +13,18 @@ const run = <A>(body: Effect.Effect<A, never, EventStore>, filename = ":memory:"
 
 const turn = { threadId: "t1", turnId: "turn-1" }
 
+const thread = (threadId: string): AppEvent => ({ _tag: "ThreadStarted", threadId, provider: "claude", cwd: "/tmp" })
+
+const threadSeqs = (threadId: string) =>
+  Effect.flatMap(EventStore, (store) =>
+    Effect.map(store.threadEvents(threadId, 0), (events) => events.map(({ seq }) => seq)))
+
 test("a completed message or thought replaces its own deltas in the log, and no others", async () => {
   await run(Effect.gen(function*() {
     const store = yield* EventStore
     const events: ReadonlyArray<AppEvent> = [
+      thread("t1"),
+      thread("t2"),
       { _tag: "MessageDelta", ...turn, text: "Hel" },
       { _tag: "MessageDelta", ...turn, text: "lo" },
       { _tag: "ThinkingDelta", ...turn, text: "hm" },
@@ -26,52 +34,45 @@ test("a completed message or thought replaces its own deltas in the log, and no 
       { _tag: "MessageCompleted", ...turn, text: "Hello" },
     ]
     yield* Effect.forEach(events, store.append)
-    expect((yield* store.since(0)).map(({ seq }) => seq)).toEqual([3, 4, 5, 6, 7])
+    expect(yield* threadSeqs("t1")).toEqual([1, 5, 6, 8, 9])
     yield* store.append({ _tag: "ThinkingCompleted", ...turn, text: "hmm" })
     yield* store.append({ _tag: "MessageCompleted", ...turn, text: "done", parentToolUseId: "tool-1" })
-    expect((yield* store.since(0)).map(({ seq }) => seq)).toEqual([5, 6, 7, 8, 9])
+    expect(yield* threadSeqs("t1")).toEqual([1, 8, 9, 10, 11])
+    expect(yield* threadSeqs("t2")).toEqual([2, 7])
   }))
 })
 
-test("a stream sends the outline it missed, the mark that it has caught up, and then every event", async () => {
+test("a stream sends the workspace as it is and then every event, and a thread's what it missed first", async () => {
   await run(Effect.gen(function*() {
     const store = yield* EventStore
-    const approval = (requestId: string): AppEvent => ({
-      _tag: "ApprovalRequested",
-      threadId: "t1",
-      requestId,
-      toolName: "Bash",
-      input: {},
-    })
     const events: ReadonlyArray<AppEvent> = [
-      { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp" },
+      thread("t1"),
       { _tag: "TurnStarted", ...turn, text: "hi" },
       { _tag: "MessageCompleted", ...turn, text: "Hello" },
-      approval("settled"),
-      { _tag: "TurnCompleted", ...turn, status: "completed" },
-      { _tag: "TurnStarted", threadId: "t1", turnId: "turn-2", text: "more" },
-      approval("waiting"),
-      { _tag: "ToolStarted", threadId: "t1", turnId: "turn-2", toolUseId: "tool", name: "Bash", input: {} },
+      { _tag: "ApprovalRequested", threadId: "t1", requestId: "waiting", toolName: "Bash", input: {} },
     ]
     yield* Effect.forEach(events, store.append)
-    const collect = (take: number, after: number, threadId?: string) =>
-      store.stream(after, threadId).pipe(
-        Stream.map((message) => "seq" in message ? message.seq : message._tag),
-        Stream.take(take),
-        Stream.runCollect,
-        Effect.forkChild({ startImmediately: true }),
-      )
+    const collect = <A>(stream: Stream.Stream<A>, take: number) =>
+      stream.pipe(Stream.take(take), Stream.runCollect, Effect.forkChild({ startImmediately: true }))
 
-    const outline = yield* collect(7, 0)
-    const thread = yield* collect(6, 5, "t1")
-    const upToDate = yield* collect(2, 8)
-    yield* Effect.yieldNow
-    yield* store.append({ _tag: "MessageDelta", threadId: "t1", turnId: "turn-2", text: "now" })
+    const all = yield* collect(store.stream, 3)
+    const one = yield* collect(store.threadStream("t1", 2), 4)
+    const upToDate = yield* collect(store.threadStream("t1", 4), 2)
+    yield* Effect.sleep("10 millis")
+    yield* store.append({ _tag: "MessageDelta", ...turn, text: "now" })
+    yield* store.append(thread("t2"))
     yield* store.append({ _tag: "ThreadStopped", threadId: "t1" })
 
-    expect(yield* Fiber.join(outline)).toEqual([1, 2, 5, 6, 7, "CaughtUp", 9])
-    expect(yield* Fiber.join(thread)).toEqual([6, 7, 8, "CaughtUp", 9, 10])
-    expect(yield* Fiber.join(upToDate)).toEqual(["CaughtUp", 9])
+    const [snapshot, ...rest] = yield* Fiber.join(all)
+    expect(snapshot).toMatchObject({
+      _tag: "Snapshot",
+      lastSeq: 4,
+      projects: [{ cwd: "/tmp" }],
+      threads: [{ threadId: "t1", title: "hi", status: "running", pendingApprovals: [{ requestId: "waiting" }] }],
+    })
+    expect(rest.map((message) => "seq" in message && message.seq)).toEqual([5, 6])
+    expect((yield* Fiber.join(one)).map(({ seq }) => seq)).toEqual([3, 4, 5, 7])
+    expect((yield* Fiber.join(upToDate)).map(({ seq }) => seq)).toEqual([5, 7])
   }).pipe(Effect.scoped))
 })
 
@@ -84,89 +85,159 @@ const withFile = async (body: (filename: string) => Promise<void>) => {
   }
 }
 
-test("events of one type are found by an index", () =>
+test("the workspace is the same after a restart, and the same as the events add up to", () =>
   withFile(async (filename) => {
-    await run(Effect.asVoid(EventStore), filename)
-    const db = new Database(filename, { readonly: true })
-    const plan = db.query("EXPLAIN QUERY PLAN SELECT payload FROM events WHERE type = 'SettingsUpdated' ORDER BY seq").all()
-    db.close()
-    expect(plan).toMatchObject([{ detail: "SEARCH events USING INDEX events_type (type=?)" }])
-  }))
-
-test("of a deleted thread only its ThreadDeleted stays in the log", async () => {
-  await run(Effect.gen(function*() {
-    const store = yield* EventStore
-    yield* Effect.forEach([
-      { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp" },
-      { _tag: "ThreadStarted", threadId: "t2", provider: "claude", cwd: "/tmp" },
-      { _tag: "TurnStarted", ...turn, text: "hi" },
-      { _tag: "ThreadDeleted", threadId: "t1" },
-    ] satisfies ReadonlyArray<AppEvent>, store.append)
-    expect((yield* store.since(0)).map(({ seq, event }) => [seq, event._tag])).toEqual([
-      [2, "ThreadStarted"],
-      [4, "ThreadDeleted"],
-    ])
-  }))
-})
-
-test("rows that can't be read are left out, and the rest of the log is read", () =>
-  withFile(async (filename) => {
-    await run(
-      Effect.flatMap(EventStore, (store) =>
-        Effect.forEach([
-          { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp" },
-          { _tag: "SettingsUpdated", deleteThreadsWithWorktree: true },
-          { _tag: "TurnStarted", ...turn, text: "hi" },
-        ] satisfies ReadonlyArray<AppEvent>, store.append, { discard: true })),
-      filename,
-    )
-    const db = new Database(filename)
-    const insert = db.query("INSERT INTO events (thread_id, type, at, payload) VALUES (?, ?, '2026-12-17', ?)")
-    insert.run("t1", "ModelChanged", '{"_tag":"ModelChanged","threadId":"t1"}')
-    insert.run("", "SettingsUpdated", "not json")
-    insert.run("", "WorktreeCreated", '{"_tag":"WorktreeCreated"}')
-    insert.run("t1", "TurnStarted", '{"_tag":"Gone"}')
-    db.close()
-
-    await run(Effect.gen(function*() {
-      const store = yield* EventStore
-      expect((yield* store.since(0)).map(({ seq }) => seq)).toEqual([1, 2, 3])
-      expect((yield* store.threadRecord("t1"))?.activeTurnId).toBe("turn-1")
-      expect((yield* store.settings()).deleteThreadsWithWorktree).toBe(true)
-      expect(yield* store.worktrees()).toEqual([])
-      expect((yield* store.attachmentIds()).size).toBe(0)
-      const outline = yield* store.stream(0).pipe(Stream.take(4), Stream.runCollect)
-      expect(outline.map((message) => "seq" in message ? message.seq : message._tag)).toEqual([1, 2, 3, "CaughtUp"])
-    }), filename)
-  }))
-
-test("the space of deleted events goes back to the disk at the next start", () =>
-  withFile(async (filename) => {
-    const write = (threadId: string, megabytes: number) =>
-      Effect.flatMap(EventStore, (store) =>
-        Effect.forEach(
-          Array.from({ length: megabytes }),
-          () => store.append({ _tag: "MessageCompleted", threadId, turnId: "turn-1", text: "x".repeat(1024 * 1024) }),
-          { discard: true },
-        ))
-    await run(write("big", 24).pipe(Effect.andThen(write("kept", 1))), filename)
-    await run(
-      Effect.flatMap(EventStore, (store) => Effect.asVoid(store.append({ _tag: "ThreadDeleted", threadId: "big" }))),
-      filename,
-    )
-    expect(statSync(filename).size).toBeGreaterThan(24_000_000)
-    const { next, kept } = await run(
+    const events: ReadonlyArray<AppEvent> = [
+      { _tag: "ProjectAdded", cwd: "/ade", branch: "main" },
+      { _tag: "ProjectAdded", cwd: "/gone" },
+      { _tag: "ProjectRemoved", cwd: "/gone" },
+      { _tag: "WorktreeCreated", projectCwd: "/ade", path: "/wt/a", branch: "a" },
+      { _tag: "WorktreeBranchRenamed", projectCwd: "/ade", path: "/wt/a", branch: "feat/a" },
+      { _tag: "WorktreeCreated", projectCwd: "/ade", path: "/wt/b", branch: "b" },
+      { _tag: "WorktreeRemoved", projectCwd: "/ade", path: "/wt/b" },
+      { _tag: "SettingsUpdated", deleteThreadsWithWorktree: false },
+      { _tag: "SettingsUpdated", agents: { claude: { permissionMode: "plan" } } },
+      { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/wt/a", effort: "high", gitAction: "commit" },
+      { _tag: "SessionReady", threadId: "t1", model: "opus", providerSessionId: "ps-1" },
+      { _tag: "TurnStarted", ...turn, text: "# Commit\nAll of it." },
+      { _tag: "ApprovalRequested", threadId: "t1", requestId: "r1", toolName: "Bash", input: { command: "ls" } },
+      thread("t2"),
+      { _tag: "PermissionModeChanged", threadId: "t2", permissionMode: "acceptEdits" },
+      { _tag: "ThreadStopped", threadId: "t2" },
+      thread("t3"),
+      { _tag: "ThreadDeleted", threadId: "t3" },
+    ]
+    const before = await run(
       Effect.gen(function*() {
         const store = yield* EventStore
-        const kept = (yield* store.since(0)).map(({ seq }) => seq)
-        const next = yield* store.append({ _tag: "ThreadStopped", threadId: "kept" })
-        return { next, kept }
+        const log = yield* store.live.pipe(
+          Stream.take(events.length),
+          Stream.runCollect,
+          Effect.forkChild({ startImmediately: true }),
+        )
+        yield* Effect.forEach(events, store.append, { discard: true })
+        const workspace = yield* store.workspace
+        expect(workspace).toEqual((yield* Fiber.join(log)).reduce(applyStoredEvent, emptyWorkspace))
+        return workspace
       }),
       filename,
     )
-    expect(statSync(filename).size).toBeLessThan(3_000_000)
-    expect(kept).toEqual([25, 26])
-    expect(next.seq).toBe(27)
+    expect([...before.threads.keys()]).toEqual(["t1", "t2"])
+    expect(before.threads.get("t1")).toMatchObject({ title: "Commit", status: "running", permissionMode: null })
+    expect(before.agentPermissionModeSeq).toEqual({ claude: 9, antigravity: 0 })
+
+    await run(
+      Effect.gen(function*() {
+        const store = yield* EventStore
+        expect(yield* store.workspace).toEqual(before)
+        expect(yield* store.append({ _tag: "ThreadStopped", threadId: "t1" })).toBe(19)
+      }),
+      filename,
+    )
+  }))
+
+test("nothing is left of a deleted thread, and what comes of it later is left out", () =>
+  withFile(async (filename) => {
+    await run(
+      Effect.gen(function*() {
+        const store = yield* EventStore
+        const events: ReadonlyArray<AppEvent> = [
+          thread("t1"),
+          thread("t2"),
+          { _tag: "TurnStarted", ...turn, text: "hi" },
+          { _tag: "ThreadDeleted", threadId: "t1" },
+          { _tag: "TurnCompleted", ...turn, status: "interrupted" },
+        ]
+        expect(yield* Effect.forEach(events, store.append)).toEqual([1, 2, 3, 4, 4])
+        expect(yield* threadSeqs("t1")).toEqual([])
+        expect([...(yield* store.workspace).threads.keys()]).toEqual(["t2"])
+      }),
+      filename,
+    )
+    const db = new Database(filename, { readonly: true })
+    expect(db.query("SELECT seq, type FROM events ORDER BY seq").all()).toEqual([
+      { seq: 2, type: "ThreadStarted" },
+      { seq: 4, type: "ThreadDeleted" },
+    ])
+    db.close()
+  }))
+
+test("an event that can't be saved changes nothing", async () => {
+  await run(Effect.gen(function*() {
+    const store = yield* EventStore
+    yield* store.append(thread("t1"))
+    const before = yield* store.workspace
+    const circular: Record<string, unknown> = {}
+    circular["self"] = circular
+    const exit = yield* Effect.exit(store.append({
+      _tag: "ToolStarted",
+      ...turn,
+      toolUseId: "tool-1",
+      name: "Bash",
+      input: circular,
+    }))
+    expect(exit._tag).toBe("Failure")
+    expect(yield* store.workspace).toBe(before)
+    expect(yield* store.append({ _tag: "ThreadStopped", threadId: "t1" })).toBe(2)
+  }))
+})
+
+test("events that can't be read are left out, and the rest of the thread is read", () =>
+  withFile(async (filename) => {
+    await run(
+      Effect.flatMap(EventStore, (store) =>
+        Effect.andThen(store.append(thread("t1")), store.append({ _tag: "TurnStarted", ...turn, text: "hi" }))),
+      filename,
+    )
+    const db = new Database(filename)
+    const insert = db.query("INSERT INTO events (thread_id, type, at, payload) VALUES ('t1', ?, '2026-12-17', ?)")
+    insert.run("ModelChanged", '{"_tag":"ModelChanged","threadId":"t1"}')
+    insert.run("TurnStarted", "not json")
+    insert.run("TurnStarted", '{"_tag":"Gone"}')
+    db.close()
+
+    await run(
+      Effect.gen(function*() {
+        const store = yield* EventStore
+        expect(yield* threadSeqs("t1")).toEqual([1, 2])
+        expect((yield* store.attachmentIds()).size).toBe(0)
+      }),
+      filename,
+    )
+  }))
+
+test("the space of a deleted thread goes back to the disk while the server runs", () =>
+  withFile(async (filename) => {
+    const db = () => new Database(filename, { readonly: true })
+    const pages = () => {
+      const file = db()
+      const { page_count } = file.query<{ page_count: number }, []>("PRAGMA page_count").get()!
+      file.close()
+      return page_count
+    }
+    await run(
+      Effect.gen(function*() {
+        const store = yield* EventStore
+        yield* store.append(thread("big"))
+        yield* store.append(thread("kept"))
+        const text = "x".repeat(1024 * 1024)
+        yield* Effect.replicateEffect(
+          store.append({ _tag: "MessageCompleted", threadId: "big", turnId: "turn-1", text }),
+          40,
+          { discard: true },
+        )
+        yield* store.append({ _tag: "MessageCompleted", threadId: "kept", turnId: "turn-1", text })
+        const full = pages()
+        yield* store.append({ _tag: "ThreadDeleted", threadId: "big" })
+        yield* Effect.suspend(() => pages() < full / 2 ? Effect.void : Effect.fail("waiting")).pipe(
+          Effect.retry({ times: 100, schedule: Schedule.spaced("20 millis") }),
+          Effect.orDie,
+        )
+        expect(yield* threadSeqs("kept")).toHaveLength(2)
+      }),
+      filename,
+    )
+    expect(statSync(filename).size).toBeLessThan(20_000_000)
   }))
 
 const stored = (events: ReadonlyArray<AppEvent>): ReadonlyArray<StoredEvent> =>

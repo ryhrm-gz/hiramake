@@ -339,7 +339,7 @@ test("deleting a thread stops its turn and leaves nothing of it, and does nothin
     yield* client.deleteThread({ params: { threadId } })
 
     const left = yield* client.getThreadEvents({ params: { threadId }, query: { after: 0 } })
-    expect(left.events.map(({ event }) => event._tag)).toEqual(["ThreadDeleted"])
+    expect(left.events).toEqual([])
     const gone = yield* Effect.flip(client.sendTurn({ params: { threadId }, payload: { text: "still there?" } }))
     expect(gone._tag).toBe("ThreadNotFound")
     const kept = yield* client.getThreadEvents({ params: other, query: { after: 0 } })
@@ -1124,10 +1124,9 @@ test("removeWorktree deletes its threads and branch by default, keeps them when 
       const idx = (tag: string) => sse.events.findIndex((s) => s.event._tag === tag)
       expect(idx("ThreadDeleted")).toBeLessThan(idx("WorktreeRemoved"))
 
-      // The deleted thread's history is gone from the log; only its tombstone is left
-      const replayA = yield* openEvents(`${base}/events?threadId=${threadA}`)
-      yield* Effect.promise(() => replayA.waitFor((e) => e._tag === "ThreadDeleted"))
-      expect(replayA.events.map((s) => s.event._tag)).toEqual(["ThreadDeleted"])
+      // The deleted thread's history is gone from the log
+      const replayA = yield* client.getThreadEvents({ params: { threadId: threadA }, query: { after: 0 } })
+      expect(replayA.events).toEqual([])
       const gone = yield* Effect.flip(client.sendTurn({ params: { threadId: threadA }, payload: { text: "hi" } }))
       expect(gone._tag).toBe("ThreadNotFound")
 

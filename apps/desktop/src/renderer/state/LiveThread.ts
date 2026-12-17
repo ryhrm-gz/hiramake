@@ -42,12 +42,12 @@ export class LiveThread extends Query.StreamService<LiveThread>()("ade/desktop/L
               Stream.fromEffect(load),
               live.pipe(
                 Stream.filter((item) =>
-                  item._tag === "CaughtUp" ||
+                  item._tag === "Snapshot" ||
                   ("threadId" in item.stored.event && item.stored.event.threadId === threadId)
                 ),
-                // A new connection: what happened in the thread without one is not in the outline it starts with.
+                // A new connection: what happened in the thread without one is not in the snapshot it starts with.
                 Stream.mapEffect((item) =>
-                  item._tag === "CaughtUp" ? load : Effect.sync(() => apply([item.stored]))
+                  item._tag === "Snapshot" ? load : Effect.sync(() => apply([item.stored]))
                 ),
               ),
             )

@@ -2,14 +2,9 @@ import { Mount } from "effect/ui"
 import type { Html as HtmlNS } from "effect/ui/html"
 import { Html } from "effect/ui/html"
 import { Button, Sortable, Tabs } from "effect/ui/kit"
+import type { WorkspaceState } from "@ade/protocol"
 import type { Tab, WorktreeTabs } from "../../state/OpenTabs"
-import {
-  providerLabel,
-  threadTitle,
-  type WorkspaceState,
-  type WorktreeEntry,
-  worktreeLabel,
-} from "../../state/WorkspaceState"
+import { providerLabel, threadTitle, type WorktreeEntry, worktreeLabel } from "../../state/WorkspaceState"
 import { ProviderLogo } from "../icon/ProviderLogo"
 import { withTip } from "../kit/Tip"
 import { type AppModel } from "./lib/AppModel"

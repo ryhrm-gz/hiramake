@@ -3,7 +3,13 @@ import { Effect, Fiber, Layer, Stream } from "effect"
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
 import { TestClock } from "effect/testing"
 import { Query } from "effect/ui"
-import type { StoredEvent } from "@ade/protocol"
+import {
+  applyStoredEvent,
+  emptyWorkspace,
+  type StoredEvent,
+  toSnapshot,
+  type WorkspaceState,
+} from "@ade/protocol"
 import { AdeClient } from "../src/renderer/services/AdeClient"
 import { AdeEvents, EventsDisconnected, type EventStreamItem } from "../src/renderer/services/AdeEvents"
 import { DesktopBridge } from "../src/renderer/services/DesktopBridge"
@@ -44,10 +50,14 @@ const stored3: StoredEvent = {
   event: { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "hi" },
 }
 
-const caughtUp = (...missed: ReadonlyArray<StoredEvent>): EventStreamItem => ({ _tag: "CaughtUp", missed })
+const workspaceAfter = (...events: ReadonlyArray<StoredEvent>): WorkspaceState => events.reduce(applyStoredEvent, emptyWorkspace)
+const snapshot = (...events: ReadonlyArray<StoredEvent>): EventStreamItem => ({
+  _tag: "Snapshot",
+  workspace: workspaceAfter(...events),
+})
 const live = (stored: StoredEvent): EventStreamItem => ({ _tag: "Event", stored })
 
-test("AdeEvents gives what was missed at once, then each event, and fails with EventsDisconnected on EOF", async () => {
+test("AdeEvents gives the workspace as it is, then each event, and fails with EventsDisconnected on EOF", async () => {
   const seenRequests: Array<{ url: string; accept: string | undefined }> = []
   const mockHttp = Layer.succeed(
     HttpClient.HttpClient,
@@ -55,9 +65,7 @@ test("AdeEvents gives what was missed at once, then each event, and fails with E
       seenRequests.push({ url: url.toString(), accept: req.headers["accept"] })
       const payload = [
         ": ping\n\n",
-        `id: 1\nevent: message\ndata: ${JSON.stringify(stored1)}\n\n`,
-        `id: 2\nevent: message\ndata: ${JSON.stringify(stored2)}\n\n`,
-        `event: message\ndata: ${JSON.stringify({ _tag: "CaughtUp" })}\n\n`,
+        `event: message\ndata: ${JSON.stringify(toSnapshot(workspaceAfter(stored1, stored2)))}\n\n`,
         `id: 3\nevent: message\ndata: ${JSON.stringify(stored3)}\n\n`,
       ]
       return Effect.succeed(
@@ -75,7 +83,7 @@ test("AdeEvents gives what was missed at once, then each event, and fails with E
   const emitted: Array<EventStreamItem> = []
   const err = await Effect.gen(function*() {
     const events = yield* AdeEvents
-    return yield* events.stream(0).pipe(
+    return yield* events.stream.pipe(
       Stream.tap((item) => Effect.sync(() => emitted.push(item))),
       Stream.runDrain,
       Effect.flip,
@@ -86,9 +94,9 @@ test("AdeEvents gives what was missed at once, then each event, and fails with E
   )
 
   expect(seenRequests).toEqual([
-    { url: "http://127.0.0.1:4100/events?after=0", accept: "text/event-stream" },
+    { url: "http://127.0.0.1:4100/events", accept: "text/event-stream" },
   ])
-  expect(emitted).toEqual([caughtUp(stored1, stored2), live(stored3)])
+  expect(emitted).toEqual([snapshot(stored1, stored2), live(stored3)])
   expect(err).toBeInstanceOf(EventsDisconnected)
 })
 
@@ -102,7 +110,7 @@ test("AdeEvents normalizes non-2xx HTTP responses to EventsDisconnected", async 
 
   const err = await Effect.gen(function*() {
     const events = yield* AdeEvents
-    return yield* events.stream(0).pipe(Stream.runDrain, Effect.flip)
+    return yield* events.stream.pipe(Stream.runDrain, Effect.flip)
   }).pipe(
     Effect.provide(AdeEvents.layer.pipe(Layer.provide(Layer.mergeAll(BridgeTest, mockHttp)))),
     Effect.runPromise,
@@ -125,7 +133,7 @@ test("AdeEvents normalizes transport failures to EventsDisconnected", async () =
 
   const err = await Effect.gen(function*() {
     const events = yield* AdeEvents
-    return yield* events.stream(5).pipe(Stream.runDrain, Effect.flip)
+    return yield* events.stream.pipe(Stream.runDrain, Effect.flip)
   }).pipe(
     Effect.provide(AdeEvents.layer.pipe(Layer.provide(Layer.mergeAll(BridgeTest, mockHttp)))),
     Effect.runPromise,
@@ -136,22 +144,22 @@ test("AdeEvents normalizes transport failures to EventsDisconnected", async () =
 
 /** Stands in for the SSE connection: each connection gives its `items`, then drops, the last one excepted. */
 const connections = (...connections: ReadonlyArray<ReadonlyArray<EventStreamItem>>) => {
-  const seenAfter: Array<number> = []
+  let connected = 0
   const layer = Layer.succeed(
     AdeEvents,
     AdeEvents.of({
-      stream: (afterSeq) => {
-        const items = connections[seenAfter.push(afterSeq) - 1] ?? []
+      stream: Stream.suspend(() => {
+        const items = connections[connected++] ?? []
         return Stream.concat(
           Stream.fromIterable(items),
-          seenAfter.length < connections.length
+          connected < connections.length
             ? Stream.fail(new EventsDisconnected({ message: "dropped" }))
             : Stream.never,
         )
-      },
+      }),
     }),
   )
-  return { seenAfter, layer }
+  return { layer }
 }
 
 const workspaceLayer = (events: Layer.Layer<AdeEvents>) =>
@@ -169,27 +177,24 @@ const takeStates = (count: number) =>
     return yield* Fiber.join(fiber)
   })
 
-test("LiveWorkspace reconnects from lastSeq and accumulates state across disconnects", async () => {
-  const { layer, seenAfter } = connections([caughtUp(), live(stored1)], [caughtUp(stored2)])
+test("LiveWorkspace takes the workspace as it is when it connects again", async () => {
+  const { layer } = connections([snapshot(), live(stored1)], [snapshot(stored1, stored2)])
   const states = await takeStates(3).pipe(Effect.provide(workspaceLayer(layer)), Effect.runPromise)
 
-  expect(seenAfter).toEqual([0, 1])
   expect(states.map(({ lastSeq }) => lastSeq)).toEqual([0, 1, 2])
   expect(states[2]?.threads.get("t1")?.status).toBe("running")
 })
 
-test("LiveWorkspace applies everything missed in one step", async () => {
-  const states = await takeStates(1).pipe(
-    Effect.provide(workspaceLayer(connections([caughtUp(stored1, stored2)]).layer)),
-    Effect.runPromise,
-  )
-  expect(states[0]?.threads.get("t1")).toMatchObject({ status: "running", title: "hello" })
+test("LiveWorkspace drops what is gone when it connects again", async () => {
+  const { layer } = connections([snapshot(stored1)], [snapshot()])
+  const states = await takeStates(2).pipe(Effect.provide(workspaceLayer(layer)), Effect.runPromise)
+  expect(states.map(({ threads }) => threads.size)).toEqual([1, 0])
 })
 
 test("LiveWorkspace projects ProjectAdded and ProjectRemoved events from AdeEvents stream", async () => {
   const at = "2026-12-13T10:00:01.000Z"
   const { layer } = connections([
-    caughtUp(),
+    snapshot(),
     live({ seq: 1, at, event: { _tag: "ProjectAdded", cwd: "/tmp/proj-one" } }),
     live({ seq: 2, at, event: { _tag: "ProjectRemoved", cwd: "/tmp/proj-one" } }),
   ])
@@ -201,7 +206,7 @@ test("LiveWorkspace projects a worktree's renamed branch", async () => {
   const at = "2026-12-13T10:00:01.000Z"
   const path = "/wt/ade/brave-otter-x3k9q2"
   const { layer } = connections([
-    caughtUp(),
+    snapshot(),
     live({ seq: 1, at, event: { _tag: "WorktreeCreated", projectCwd: "/ade", path, branch: "brave-otter-x3k9q2" } }),
     live({ seq: 2, at, event: { _tag: "WorktreeBranchRenamed", projectCwd: "/ade", path, branch: "feat/export-csv" } }),
   ])
@@ -283,7 +288,7 @@ test("LiveThread loads what happened while there was no connection", async () =>
   const seen = await followThread(layer, (feed) =>
     Effect.suspend(() => {
       log.push(delta(4, " there"))
-      return feed.publish(caughtUp())
+      return feed.publish(snapshot())
     }).pipe(Effect.andThen(feed.publish(live(delta(5, "!"))))))
   expect(requests).toEqual(["/threads/t1/events?after=0", "/threads/t1/events?after=3"])
   expect(seen.at(-1)).toEqual(["hello", "hi there!"])

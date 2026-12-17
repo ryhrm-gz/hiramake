@@ -27,7 +27,7 @@ const ThreadsHandlers = HttpApiBuilder.group(
     const store = yield* EventStore
     return handlers.handleAll({
       getThreadEvents: ({ params, query }) =>
-        store.since(query.after, params.threadId).pipe(Effect.map((events) => ({ events }))),
+        store.threadEvents(params.threadId, query.after).pipe(Effect.map((events) => ({ events }))),
       startThread: ({ payload }) => threads.startThread(payload),
       sendTurn: ({ params, payload }) => threads.sendTurn(params.threadId, payload),
       interrupt: ({ params }) => threads.interrupt(params.threadId),
@@ -165,8 +165,8 @@ const EventsQuery = Schema.Struct({
 })
 
 /**
- * Events: GET /events?threadId=...&after=<seq>
- * id = seq, so a reconnecting EventSource resumes via Last-Event-ID by itself.
+ * Events: GET /events, or GET /events?threadId=...&after=<seq> for one thread's.
+ * id = seq, so an EventSource that reconnects to a thread's resumes via Last-Event-ID by itself.
  */
 const EventsRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
   const store = yield* EventStore
@@ -181,7 +181,7 @@ const EventsRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
       const lastEventId = Number(request.headers["last-event-id"])
       const after = Number.isInteger(lastEventId) ? lastEventId : (query.after ?? 0)
 
-      const events = store.stream(after, query.threadId).pipe(
+      const events = (query.threadId === undefined ? store.stream : store.threadStream(query.threadId, after)).pipe(
         Stream.map((e) =>
           Sse.encoder.write({
             _tag: "Event",

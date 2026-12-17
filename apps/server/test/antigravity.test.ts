@@ -1551,7 +1551,7 @@ test("antigravity answers a prompt outside any thread, and is refused every chan
     expect(modes).toEqual(["default"])
     expect(models).toEqual([{ sessionId: "acp-sess-1", modelId: "gemini-x" }])
     expect(closedCalls).toEqual([1])
-    expect(yield* store.since(0)).toEqual([])
+    expect((yield* store.workspace).lastSeq).toBe(0)
   }).pipe(
     Effect.scoped,
     Effect.provide(

@@ -24,7 +24,7 @@ export class ProjectService extends Context.Service<ProjectService, {
         if (cwd === "") {
           return yield* new InvalidProjectPath({ cwd: rawCwd })
         }
-        const existing = (yield* store.projects()).find((p) => p.cwd === cwd)
+        const existing = (yield* store.workspace).projects.get(cwd)
         if (existing) {
           return { cwd: existing.cwd, seq: existing.addedSeq }
         }
@@ -34,12 +34,12 @@ export class ProjectService extends Context.Service<ProjectService, {
           return yield* new NotAGitRepository({ cwd })
         }
         const branch = yield* git.currentBranch(cwd)
-        const stored = yield* store.append({
+        const seq = yield* store.append({
           _tag: "ProjectAdded",
           cwd,
           ...(branch !== undefined ? { branch } : {}),
         })
-        return { cwd, seq: stored.seq }
+        return { cwd, seq }
       }, Semaphore.withPermits(lock, 1))
 
       const removeProject = Effect.fn("ProjectService.removeProject")(function*(rawCwd: string) {
@@ -47,13 +47,13 @@ export class ProjectService extends Context.Service<ProjectService, {
         if (cwd === "") {
           return yield* new InvalidProjectPath({ cwd: rawCwd })
         }
-        const existing = (yield* store.projects()).find((p) => p.cwd === cwd)
-        if (!existing) {
+        const { projects, worktrees } = yield* store.workspace
+        if (!projects.has(cwd)) {
           return yield* new ProjectNotFound({ cwd })
         }
-        const worktrees = (yield* store.worktrees()).filter((wt) => wt.projectCwd === cwd)
+        const ofProject = [...worktrees.values()].filter((wt) => wt.projectCwd === cwd)
         yield* terminals.closeByCwd(cwd)
-        yield* Effect.forEach(worktrees, (wt) => terminals.closeByCwd(wt.path), { discard: true })
+        yield* Effect.forEach(ofProject, (wt) => terminals.closeByCwd(wt.path), { discard: true })
         yield* store.append({ _tag: "ProjectRemoved", cwd })
       }, Semaphore.withPermits(lock, 1))
 

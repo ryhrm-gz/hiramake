@@ -1,0 +1,86 @@
+import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-bun"
+import { Effect, Layer, String } from "effect"
+import { SqlClient } from "effect/sql"
+
+/**
+ * The tables as they are now. Until the app is released, a change is made right here, without a migration, and the
+ * state folder is deleted (see "Backward compatibility" in AGENTS.md).
+ */
+const initial = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+
+  yield* sql`CREATE TABLE projects (
+    cwd       TEXT PRIMARY KEY,
+    branch    TEXT,
+    added_seq INTEGER NOT NULL,
+    added_at  TEXT NOT NULL
+  ) STRICT`
+
+  yield* sql`CREATE TABLE worktrees (
+    path        TEXT PRIMARY KEY,
+    project_cwd TEXT NOT NULL,
+    branch      TEXT NOT NULL,
+    created_seq INTEGER NOT NULL,
+    created_at  TEXT NOT NULL,
+    removed     INTEGER NOT NULL
+  ) STRICT`
+
+  yield* sql`CREATE TABLE threads (
+    thread_id           TEXT PRIMARY KEY,
+    title               TEXT,
+    provider            TEXT NOT NULL,
+    cwd                 TEXT NOT NULL,
+    model               TEXT,
+    effort              TEXT,
+    permission_mode     TEXT,
+    permission_mode_seq INTEGER NOT NULL,
+    git_action          TEXT,
+    provider_session_id TEXT,
+    active_turn_id      TEXT,
+    stopped             INTEGER NOT NULL,
+    created_seq         INTEGER NOT NULL,
+    started_at          TEXT NOT NULL,
+    updated_at          TEXT NOT NULL,
+    last_seq            INTEGER NOT NULL,
+    pending_approvals   TEXT NOT NULL -- JSON
+  ) STRICT`
+
+  // One row.
+  yield* sql`CREATE TABLE settings (
+    id                        INTEGER PRIMARY KEY CHECK (id = 1),
+    settings                  TEXT NOT NULL, -- JSON
+    agent_permission_mode_seq TEXT NOT NULL  -- JSON
+  ) STRICT`
+
+  // thread_id is null for what outlives every thread: projects, worktrees, settings, and that a thread was deleted.
+  // Deferred, because a thread's row needs the seq of the event that started it.
+  yield* sql`CREATE TABLE events (
+    seq       INTEGER PRIMARY KEY AUTOINCREMENT,
+    thread_id TEXT REFERENCES threads (thread_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+    type      TEXT NOT NULL,
+    at        TEXT NOT NULL,
+    payload   TEXT NOT NULL -- JSON
+  ) STRICT`
+  yield* sql`CREATE INDEX events_thread ON events (thread_id, seq)`
+  yield* sql`CREATE INDEX events_type ON events (type, seq)`
+})
+
+const prepare = Effect.gen(function*() {
+  const sql = yield* SqlClient.SqlClient
+  // This one only works before anything is written to the file, which switching to WAL already does.
+  yield* sql`PRAGMA auto_vacuum = INCREMENTAL`
+  yield* sql`PRAGMA journal_mode = WAL`
+  yield* sql`PRAGMA foreign_keys = ON`
+  yield* SqliteMigrator.run({ loader: SqliteMigrator.fromRecord({ "0001_initial": initial }) })
+})
+
+/** The SQLite file, with its tables. Columns are snake_case in SQL and camelCase in rows. */
+export const layer = (filename: string) =>
+  Layer.effectDiscard(prepare).pipe(
+    Layer.provideMerge(SqliteClient.layer({
+      filename,
+      disableWAL: true,
+      transformQueryNames: String.camelToSnake,
+      transformResultNames: String.snakeToCamel,
+    })),
+  )
