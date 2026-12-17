@@ -5,7 +5,7 @@
 - `index.ts` and `global.d.ts`: renderer entrypoint and ambient window types.
 - `styles/`: the Tailwind entry and base styles (`global.css`) and the theme (`theme.css`).
 - `services/`: Effect services (`DesktopBridge`, `AdeClient`, `AdeEvents`, `EventFeed`, `Commands`, `*Queries`).
-- `state/`: client workspace domain model (`WorkspaceState`) and its live SSE projection (`LiveWorkspace`), one thread's timeline (`Timeline`) and its live projection (`LiveThread`), this app's own preferences (`Preferences`: theme and send key, kept in `localStorage` by `services/PreferencesStore.ts`; every other setting is the server's), and the tabs open in each worktree (`OpenTabs`, kept the same way by `services/OpenTabsStore.ts`).
+- `state/`: client workspace domain model (`WorkspaceState`) and its live SSE projection (`LiveWorkspace`), one thread's timeline (`Timeline`) and its live projection (`LiveThread`), this app's own preferences (`Preferences`: theme and send key, kept in `localStorage` by `services/PreferencesStore.ts`; every other setting is the server's), the tabs open in each worktree (`OpenTabs`, kept the same way by `services/OpenTabsStore.ts`), and how the app is laid out (`Layout`, by `services/LayoutStore.ts`).
 - `parsers/`: pure text/payload parsers (`DiffParser`, `ToolCallParser`, `SvgParser`, and `CodeHighlighter`, which turns code into lines of scoped tokens with `lowlight`).
 - `components/`: UI components grouped by feature (`app/`, `thread/`, `files/`, `git/`, `code/`, `terminal/`, `settings/`, `icon/`, `kit/`), with co-located `.cases.ts`. A feature's non-component files sit in its `lib/`. `kit/` holds the app's styled wrappers around `effect/ui/kit`, and `kit/lib/styles.ts` the class strings features share.
 - `fixtures/`: fake Command/Query Layers and state builders for workbench cases and tests.
@@ -15,6 +15,11 @@
 - `LiveWorkspace` holds the app's only `/events` connection. It keeps the projects, worktrees, threads and settings, but nothing of what was said and done in a thread; a `ThreadState` has its `title`, status and pending approvals.
 - `LiveThread` is one thread's timeline. `ThreadTimeline` queries it, so it is loaded (`GET /threads/:threadId/events`) when the thread is first shown and dropped a few minutes after it is last shown. New events reach it from `LiveWorkspace` through `EventFeed`.
 - A new event type goes into `applyStoredEvent` if it changes what is listed or a thread's state, and then into the server's `outlineTypes` (`EventStore.ts`) too. If it shows in the timeline it goes into `applyToTimeline`.
+
+# Layout kept for the next start
+
+- `Layout` (`state/Layout.ts`) has what the app opens with again: whether the sidebar, the side panel and each worktree's terminal drawer are open, the side panel's tab and width, the drawer's height, and the collapsed projects. Its fields are part of `AppModel`. A handler in `App` that changes one also runs `saveLayout`; a drag saves once, when the edge is let go (`FinishedResizing`). What the pointer holds out (`sidebarPeeking`, `sidePanelPeeking`) is not saved.
+- The window's place, size and display mode are kept by Electron itself, under the window's `name` (`windowStatePersistence` in `src/main/index.ts`).
 
 # Sidebar
 
