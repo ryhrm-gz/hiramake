@@ -48,10 +48,11 @@ The worktree's changes (`git/GitDiffPanel.ts`), files (`files/FilesPanel.ts`) an
 
 # Branch menu
 
-`app/BranchMenu.ts`, at the end of the worktree's tab bar (the `branch` slot of `WorktreeView`), shows the branch and the uncommitted lines of `WorktreeGitStatus`. What acts on the worktree as a whole goes in its menu: committing, its changes, opening it in the editor or an external terminal, and copying its path.
+`app/BranchMenu.ts`, at the end of the worktree's tab bar (the `branch` slot of `WorktreeView`), shows the branch and the uncommitted lines of `WorktreeGitStatus`. What acts on the worktree as a whole goes in its menu: committing, pushing, its changes, opening it in the editor or an external terminal, and copying its path.
 
-- 「コミット可能」 in the button, and the menu's commit item, are there for what `commitScope` (`git/lib/commit.ts`) finds: the staged files, or every change when none is staged. A conflict leaves nothing to commit.
-- `App` runs `CommitChanges` and keeps the path in `committingWorktrees`, so a commit goes on when another worktree is shown. The server has the model of the `commitMessage` setting write the message, and takes the changes as they were when it began (`CommitService`).
+- The button names the next step, 「コミット可能」 or then 「プッシュ可能」 (`WorkMark`). `git/lib/gitActions.ts` says what there is to do. A commit takes the staged files, or every change when none is staged, and waits while there is a conflict. A push sends `status.push.ahead` commits, and waits while the remote's branch has others (`behind`).
+- `App` runs `CommitChanges` and `PushBranch` and keeps which one is on its way in `gitWork`, one per worktree, so it goes on when another worktree is shown.
+- The server has the model of the `commitMessage` setting write the commit's message, and takes the changes as they were when it began (`CommitService`). It pushes to the branch of the same name, whatever the upstream is, and never by force (`GitService.push`).
 
 # Reordering tabs
 

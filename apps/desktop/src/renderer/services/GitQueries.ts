@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { Command, Query } from "effect/ui"
-import { GitBranchChanges, GitCommit, GitDiffScope, GitFileDiff, GitStatus } from "@ade/protocol"
+import { GitBranchChanges, GitCommit, GitDiffScope, GitFileDiff, GitPush, GitStatus } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { CommandError, formatApiError } from "./Commands"
 import { WorktreeFileContent, WorktreeFileList } from "./FileQueries"
@@ -87,6 +87,25 @@ export class CommitChanges extends Command.Service<CommitChanges>()("ade/desktop
       const client = yield* AdeClient
       return ({ path }) =>
         client.commitChanges({ payload: { path } }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+/** Pushes a worktree's branch. The repository's worktrees share what is known of the remote, so all are read again. */
+export class PushBranch extends Command.Service<PushBranch>()("ade/desktop/PushBranch", {
+  args: { path: Schema.String },
+  mode: "concurrent",
+  success: GitPush,
+  error: CommandError,
+  invalidates: () => [WorktreeGitStatus],
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ path }) =>
+        client.pushBranch({ payload: { path } }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
         )
     }),

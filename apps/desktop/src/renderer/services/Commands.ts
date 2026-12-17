@@ -80,6 +80,10 @@ export const formatApiError = (err: unknown): string => {
         return "競合が残っているためコミットできません。解決してからコミットしてください"
       case "CommitMessageFailed":
         return `コミットメッセージを生成できませんでした: ${"message" in err ? String(err.message) : ""}`
+      case "NothingToPush":
+        return "プッシュするコミットがありません"
+      case "PushRejected":
+        return "リモートのブランチに、まだ取り込んでいないコミットがあります。取り込んでからプッシュしてください"
       case "TerminalNotFound":
         return `ターミナルが見つかりません (${"terminalId" in err ? String(err.terminalId) : ""})`
       case "TerminalCreationFailed":

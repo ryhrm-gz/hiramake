@@ -6,20 +6,24 @@ import { Html } from "effect/ui/html"
 import { Button, Menu } from "effect/ui/kit"
 import codeSvg from "@tabler/icons/outline/code.svg" with { type: "text" }
 import copySvg from "@tabler/icons/outline/copy.svg" with { type: "text" }
-import gitCommitSvg from "@tabler/icons/outline/git-commit.svg" with { type: "text" }
 import gitBranchSvg from "@tabler/icons/outline/git-branch.svg" with { type: "text" }
+import gitCommitSvg from "@tabler/icons/outline/git-commit.svg" with { type: "text" }
+import uploadSvg from "@tabler/icons/outline/upload.svg" with { type: "text" }
 import externalLinkSvg from "@tabler/icons/outline/external-link.svg" with { type: "text" }
 import changesSvg from "@tabler/icons/outline/file-diff.svg" with { type: "text" }
+import type { GitPushTarget } from "@ade/protocol"
 import { WorktreeGitStatus } from "../../services/GitQueries"
 import { basenameOf } from "../../state/WorkspaceState"
 import { ChangedFilesBadge, LineStats } from "../git/ChangeMark"
-import { type CommitScope, commitScope, hasConflicts } from "../git/lib/commit"
+import { type CommitScope, commitScope, commitsToPush, hasConflicts } from "../git/lib/gitActions"
 import { entriesOf, totalStats, uncommittedGroups } from "../git/lib/diffEntries"
 import { headLabel } from "../git/lib/headLabel"
 import { defineIcon } from "../icon/Icon"
+import { GitWork } from "./lib/AppModel"
 
 const BranchIcon = defineIcon(gitBranchSvg, { size: 14 })
 const CommitIcon = defineIcon(gitCommitSvg)
+const PushIcon = defineIcon(uploadSvg)
 const ChangesIcon = defineIcon(changesSvg)
 const EditorIcon = defineIcon(codeSvg)
 const TerminalIcon = defineIcon(externalLinkSvg)
@@ -28,6 +32,7 @@ const CopyIcon = defineIcon(copySvg)
 const itemClass =
   "flex items-center gap-2.5 h-8 px-2 rounded-lg text-sm text-tx cursor-pointer outline-none data-highlighted:bg-ui data-disabled:text-tx-2 data-disabled:cursor-not-allowed"
 const itemIconClass = "shrink-0 text-tx-2"
+const itemNoteClass = "shrink-0 text-xs tabular-nums text-tx-2"
 
 const BranchMenuMessage = UiSchema.TaggedEnum({
   RequestedOpen: {},
@@ -39,14 +44,16 @@ type BranchMenuMessage = typeof BranchMenuMessage.Type
 
 export const BranchMenuEvents = UiSchema.TaggedEnum({
   ClickedCommit: {},
+  ClickedPush: {},
   ClickedChanges: {},
   ClickedOpenInEditor: {},
   ClickedOpenInTerminal: {},
   ClickedCopyPath: {},
 })
 
-const itemsOf = (canCommit: boolean) => [
-  { value: "commit", label: "コミット", disabled: !canCommit },
+const itemsOf = (can: { readonly commit: boolean; readonly push: boolean }) => [
+  { value: "commit", label: "コミット", disabled: !can.commit },
+  { value: "push", label: "プッシュ", disabled: !can.push },
   { value: "changes", label: "変更" },
   { value: "editor", label: "エディターで開く" },
   { value: "terminal", label: "ターミナルで開く" },
@@ -54,14 +61,15 @@ const itemsOf = (canCommit: boolean) => [
 ]
 
 /**
- * The shown worktree's branch, how many lines are uncommitted in it and whether they can be committed, which
- * opens a menu of what to do with the worktree.
+ * The shown worktree's branch, how many lines are uncommitted in it and whether it can be committed or
+ * pushed, which opens a menu of what to do with the worktree.
  *
  * ```
  * span (Menu)
- * ├─ button  branch, LineStats, CommitMark
+ * ├─ button  branch, LineStats, WorkMark
  * └─ div popup (while open)
  *    ├─ div コミット  CommitNote
+ *    ├─ div プッシュ  PushNote
  *    ├─ div 変更  ChangedFilesBadge
  *    ├─ separator
  *    └─ div エディターで開く, ターミナルで開く, パスをコピー
@@ -74,8 +82,8 @@ export const BranchMenuNoDeps = Html.component({
     /** The branch the server last reported, shown until git's status is read. */
     branch: Schema.NullOr(Schema.String),
     connected: Schema.Boolean,
-    /** Its changes are being committed. */
-    committing: Schema.Boolean,
+    /** The commit or push on its way. */
+    work: Schema.NullOr(GitWork),
   }),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: BranchMenuMessage,
@@ -95,6 +103,8 @@ export const BranchMenuNoDeps = Html.component({
       switch (value) {
         case "commit":
           return $.emit(BranchMenuEvents.ClickedCommit())
+        case "push":
+          return $.emit(BranchMenuEvents.ClickedPush())
         case "changes":
           return $.emit(BranchMenuEvents.ClickedChanges())
         case "editor":
@@ -109,14 +119,16 @@ export const BranchMenuNoDeps = Html.component({
     },
   },
   view: (h, { open }) => {
-    const { path, branch, connected, committing } = h.props
+    const { path, branch, connected, work } = h.props
     const status = AsyncResult.isSuccess(h.queries.status) ? h.queries.status.value : null
     const label = status === null ? (branch ?? basenameOf(path)) : headLabel(status)
     const scope = status === null ? null : commitScope(status)
-    const canCommit = connected && !committing && scope !== null
+    const ahead = status === null ? 0 : commitsToPush(status)
+    const idle = connected && work === null
+    const can = { commit: idle && scope !== null, push: idle && ahead > 0 }
     return Menu(h, {
       key: "menu",
-      props: { open, items: itemsOf(canCommit), side: "bottom", align: "end", sideOffset: 6 },
+      props: { open, items: itemsOf(can), side: "bottom", align: "end", sideOffset: 6 },
       onEmit: {
         RequestedOpen: () => BranchMenuMessage.RequestedOpen(),
         RequestedClose: () => BranchMenuMessage.RequestedClose(),
@@ -136,7 +148,7 @@ export const BranchMenuNoDeps = Html.component({
               BranchIcon(h).class("shrink-0 text-tx-2"),
               h.span.class("min-w-0 truncate").children(label),
               status !== null && LineStats(h, totalStats(entriesOf(uncommittedGroups(status.files)))),
-              CommitMark(h, { committing, canCommit }),
+              WorkMark(h, { work, can, ahead }),
             ),
           menu.positioner(h.div.class("z-50")).children(
             menu.popup(h.div.attr("aria-label", `${label} の操作`).class("w-65 p-1 flex flex-col gap-px bg-bg-2 border border-ui-2 rounded-xl shadow-menu"))
@@ -145,7 +157,12 @@ export const BranchMenuNoDeps = Html.component({
                 menu.item({ element: h.div.class(itemClass), value: "commit" }).children(
                   CommitIcon(h).class(itemIconClass),
                   h.span.class("flex-1").children("コミット"),
-                  CommitNote(h, { committing, scope, conflicted: status !== null && hasConflicts(status) }),
+                  CommitNote(h, { committing: work === "commit", scope, conflicted: status !== null && hasConflicts(status) }),
+                ),
+                menu.item({ element: h.div.class(itemClass), value: "push" }).children(
+                  PushIcon(h).class(itemIconClass),
+                  h.span.class("flex-1").children("プッシュ"),
+                  PushNote(h, { pushing: work === "push", target: status?.push ?? null }),
                 ),
                 menu.item({ element: h.div.class(itemClass), value: "changes" }).children(
                   ChangesIcon(h).class(itemIconClass),
@@ -174,22 +191,33 @@ export const BranchMenuNoDeps = Html.component({
 
 type H = HtmlNS.H<BranchMenuMessage>
 
-/** Says in the button that the changes can be committed, and while they are. */
-const CommitMark = (h: H, { committing, canCommit }: {
-  readonly committing: boolean
-  readonly canCommit: boolean
+const WORK_LABELS = { commit: "コミット中…", push: "プッシュ中…" } as const satisfies Record<GitWork, string>
+
+const readyMarkClass =
+  "shrink-0 inline-flex items-center gap-0.5 h-4.5 pl-1 pr-1.5 rounded-full bg-gr-bg-2 font-sans text-2xs text-gr-tx"
+
+/**
+ * Says in the button what is done, or what can be: first the commit and then the push. Commits that wait while
+ * there are changes to commit too are only counted.
+ */
+const WorkMark = (h: H, { work, can, ahead }: {
+  readonly work: GitWork | null
+  readonly can: { readonly commit: boolean; readonly push: boolean }
+  readonly ahead: number
 }) => {
-  if (committing) {
+  if (work !== null) {
     return h.span.class("shrink-0 inline-flex items-center gap-1.5 font-sans text-2xs text-tx-2").children(
       h.span.class("rounded-full bg-bl size-1.75 motion-safe:animate-pulse"),
-      "コミット中…",
+      WORK_LABELS[work],
     )
   }
-  return canCommit &&
-    h.span.class("shrink-0 inline-flex items-center gap-0.5 h-4.5 pl-1 pr-1.5 rounded-full bg-gr-bg-2 font-sans text-2xs text-gr-tx").children(
-      CommitIcon(h, { size: 12 }),
-      "コミット可能",
-    )
+  if (can.commit) {
+    return [
+      can.push && h.span.class("shrink-0 text-2xs tabular-nums text-tx-2").children(`↑${ahead}`),
+      h.span.class(readyMarkClass).children(CommitIcon(h, { size: 12 }), "コミット可能"),
+    ]
+  }
+  return can.push && h.span.class(readyMarkClass).children(PushIcon(h, { size: 12 }), "プッシュ可能")
 }
 
 /** Why nothing can be committed, or that only a part will be. */
@@ -199,11 +227,25 @@ const CommitNote = (h: H, { committing, scope, conflicted }: {
   readonly conflicted: boolean
 }) => {
   const note = committing
-    ? "コミット中…"
+    ? WORK_LABELS.commit
     : conflicted
     ? "競合を解決してください"
     : scope?.staged === true
     ? `ステージ済み ${scope.files} 件`
     : null
-  return note !== null && h.span.class("shrink-0 text-xs text-tx-2").children(note)
+  return note !== null && h.span.class(itemNoteClass).children(note)
+}
+
+/** How many commits a push sends, or why there can be none. */
+const PushNote = (h: H, { pushing, target }: { readonly pushing: boolean; readonly target: GitPushTarget | null }) => {
+  const note = pushing
+    ? WORK_LABELS.push
+    : target === null
+    ? null
+    : target.behind > 0
+    ? `リモートが ${target.behind} 件先行`
+    : target.ahead > 0
+    ? `↑${target.ahead}`
+    : null
+  return note !== null && h.span.class(itemNoteClass).children(note)
 }

@@ -5,6 +5,10 @@ import { OpenTabs } from "../../../state/OpenTabs"
 import { Preferences } from "../../../state/Preferences"
 import { SidePanelTab } from "./SidePanelModel"
 
+/** What git is doing in a worktree for the user: one thing at a time. */
+export const GitWork = Schema.Literals(["commit", "push"])
+export type GitWork = typeof GitWork.Type
+
 export const AppModel = Schema.Struct({
   selectedWorktree: Schema.NullOr(Schema.String),
   /** Workspace seq a just-created project or worktree arrives at. */
@@ -14,7 +18,8 @@ export const AppModel = Schema.Struct({
   ...OpenTabs.fields,
   creatingWorktrees: Schema.Array(Schema.String),
   removingWorktrees: Schema.Array(Schema.String),
-  committingWorktrees: Schema.Array(Schema.String),
+  /** The worktrees with a commit or a push on its way. */
+  gitWork: Schema.Record(Schema.String, GitWork),
   collapsedProjects: Schema.Array(Schema.String),
   /** The worktrees whose terminal drawer is open. */
   terminalDrawers: Schema.Array(Schema.String),
@@ -69,6 +74,9 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedCommit: { path: Schema.String },
   SucceededCommit: { path: Schema.String, message: Schema.String },
   FailedCommit: { path: Schema.String, message: Schema.String },
+  ClickedPush: { path: Schema.String },
+  SucceededPush: { path: Schema.String, remote: Schema.String, branch: Schema.String },
+  FailedPush: { path: Schema.String, message: Schema.String },
   OpenedHistoryThread: { threadId: Schema.String },
   ClickedDeleteThread: { threadId: Schema.String },
   CompletedConfirmDeleteThread: { threadId: Schema.String, confirmed: Schema.Boolean },

@@ -470,6 +470,16 @@ export const GitFileStatus = Schema.Struct({
 })
 export type GitFileStatus = typeof GitFileStatus.Type
 
+/** Where the checked-out branch is pushed: the branch of the same name on `remote`, as it was when last fetched. */
+export const GitPushTarget = Schema.Struct({
+  remote: Schema.String,
+  /** Commits the push would send. For a branch the remote doesn't have yet, those on none of its branches. */
+  ahead: Schema.Int,
+  /** Commits of the remote's branch that have to be taken in before a push. */
+  behind: Schema.Int,
+})
+export type GitPushTarget = typeof GitPushTarget.Type
+
 export const GitStatus = Schema.Struct({
   path: Schema.String,
   branch: Schema.NullOr(Schema.String),
@@ -481,6 +491,8 @@ export const GitStatus = Schema.Struct({
   /** The branch a worktree was created from; null when unknown or gone, and for a project's own folder. */
   baseBranch: Schema.NullOr(Schema.String),
   commitsAheadOfBase: Schema.Int,
+  /** Null without a remote, a branch or a commit. */
+  push: Schema.NullOr(GitPushTarget),
   files: Schema.Array(GitFileStatus),
   totalFiles: Schema.Int,
   filesTruncated: Schema.Boolean,
@@ -523,6 +535,13 @@ export const GitCommit = Schema.Struct({
   message: Schema.String,
 })
 export type GitCommit = typeof GitCommit.Type
+
+/** What was pushed, and where. */
+export const GitPush = Schema.Struct({
+  remote: Schema.String,
+  branch: Schema.String,
+})
+export type GitPush = typeof GitPush.Type
 
 // ---------------------------------------------------------------------------
 // Files
@@ -756,6 +775,20 @@ export class CommitMessageFailed extends Schema.TaggedError<CommitMessageFailed>
   "CommitMessageFailed",
   { path: Schema.String, message: Schema.String },
   { httpApiStatus: 500 },
+) {}
+
+/** No commit is waiting to be pushed, or there is nowhere to push to. */
+export class NothingToPush extends Schema.TaggedError<NothingToPush>()(
+  "NothingToPush",
+  { path: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
+/** The remote's branch has commits that the local one doesn't. */
+export class PushRejected extends Schema.TaggedError<PushRejected>()(
+  "PushRejected",
+  { path: Schema.String },
+  { httpApiStatus: 409 },
 ) {}
 
 export class TerminalNotFound extends Schema.TaggedError<TerminalNotFound>()(
@@ -1013,6 +1046,12 @@ export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
       CommitMessageFailed,
       GitCommandFailed,
     ],
+  }),
+  /** Pushes the checked-out branch to the branch of the same name on its remote, and never by force. */
+  HttpApiEndpoint.post("pushBranch", "/git/push", {
+    payload: Schema.Struct({ path: Schema.NonEmptyString }),
+    success: GitPush,
+    error: [WorktreeNotFound, NotAGitRepository, NothingToPush, PushRejected, GitCommandFailed],
   }),
   HttpApiEndpoint.get("searchFiles", "/git/files", {
     query: { path: Schema.NonEmptyString, query: Schema.String },

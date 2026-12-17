@@ -11,10 +11,13 @@ import {
   type GitDiffScope,
   type GitFileDiff,
   type GitFileStatus,
+  type GitPush,
   type GitStatus,
   InvalidGitFilePath,
   normalizeCwd,
   NotAGitRepository,
+  NothingToPush,
+  PushRejected,
   WorktreeNotFound,
 } from "@ade/protocol"
 import { EventStore } from "./EventStore"
@@ -42,6 +45,7 @@ export const GitConcurrencyLimit = Context.Reference<number>("ade/server/GitConc
 export type GitStatusError = WorktreeNotFound | NotAGitRepository | GitCommandFailed
 export type GitBranchChangesError = GitStatusError | BaseBranchNotFound
 export type GitDiffError = GitBranchChangesError | InvalidGitFilePath
+export type PushError = GitStatusError | NothingToPush | PushRejected
 export type ReadFileError = WorktreeNotFound | NotAGitRepository | InvalidGitFilePath | FileNotFound | FileReadFailed
 
 /** Provides git status, unified diffs, and the files of registered projects and active worktrees. */
@@ -57,6 +61,8 @@ export class GitService extends Context.Service<GitService, {
     readonly origPath?: string | undefined
     readonly scope: GitDiffScope
   }): Effect.Effect<GitFileDiff, GitDiffError>
+  /** Pushes the checked-out branch to the branch of the same name on its remote, and never by force. */
+  push(path: string): Effect.Effect<GitPush, PushError>
   /** Files and folders that match `query`, best first. */
   searchFiles(path: string, query: string): Effect.Effect<ReadonlyArray<FileEntry>, GitStatusError>
   /** Every file, tracked or not, except ignored ones. */
@@ -264,6 +270,18 @@ export class GitService extends Context.Service<GitService, {
         return { ...diff, scope } satisfies GitFileDiff
       }, Semaphore.withPermits(diffSemaphore, 1))
 
+      const push = Effect.fn("GitService.push")(function*(rawPath: string) {
+        const { cwd } = yield* resolveTarget(rawPath)
+        const { branch, upstream, push: target } = yield* git.status(cwd).pipe(Effect.mapError(commandFailed(cwd)))
+        if (branch === null || target === null || target.ahead === 0) return yield* new NothingToPush({ path: cwd })
+        const { remote } = target
+        const accepted = yield* git.push(cwd, { remote, branch, setUpstream: upstream === null }).pipe(
+          Effect.mapError(commandFailed(cwd)),
+        )
+        if (!accepted) return yield* new PushRejected({ path: cwd })
+        return { remote, branch } satisfies GitPush
+      })
+
       // One listing answers the searches sent as a name is typed.
       const fileListings = yield* Cache.makeWith(
         (cwd: string) => Effect.map(git.listFiles(cwd), withDirectories),
@@ -321,6 +339,7 @@ export class GitService extends Context.Service<GitService, {
         getStatus,
         getBranchChanges,
         getDiff,
+        push,
         searchFiles,
         listFiles,
         readFile,

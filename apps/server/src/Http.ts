@@ -112,6 +112,7 @@ const GitHandlers = HttpApiBuilder.group(
       listFiles: ({ query }) => git.listFiles(query.path).pipe(Effect.map((files) => ({ files }))),
       readFile: ({ query }) => git.readFile(query.path, query.file),
       commitChanges: ({ payload }) => commits.commitChanges(payload.path),
+      pushBranch: ({ payload }) => git.push(payload.path),
     })
   }),
 )

@@ -74,7 +74,7 @@ import { DiffFileList, DiffFileListEvents } from "../src/renderer/components/git
 import { DiffBodyView } from "../src/renderer/components/git/DiffView"
 import { GitDiffPanelNoDeps } from "../src/renderer/components/git/GitDiffPanel"
 import { branchGroups, uncommittedGroups } from "../src/renderer/components/git/lib/diffEntries"
-import { CommitChanges, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
+import { CommitChanges, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
 import {
   NewThreadConfigRow,
   NewThreadConfigRowEvents,
@@ -282,6 +282,7 @@ const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitSta
     behind: 0,
     baseBranch: null,
     commitsAheadOfBase: 0,
+    push: null,
     files,
     totalFiles: overrides.totalFiles ?? files.length,
     filesTruncated: overrides.filesTruncated ?? false,
@@ -297,6 +298,7 @@ const unusedGitLayers = Layer.mergeAll(
     Effect.succeed({ path, file, scope, patch: "", binary: false, truncated: false })
   ),
   CommitChanges.toLayer(() => Effect.die("unused")),
+  PushBranch.toLayer(() => Effect.die("unused")),
   RefreshWorktreeGit.toLayer(() => Effect.void),
   RefreshAllWorktreeGit.toLayer(() => Effect.void),
   OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
@@ -693,7 +695,7 @@ test("BranchMenu shows the branch with its uncommitted lines, and what can be do
   const file = { origPath: null, staged: null, unstaged: "modified", stagedAdditions: null, stagedDeletions: null, binary: false } as const
   const trigger = HtmlLocator.role("button")
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, branch: "feat/login", connected: true, committing: false })
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, branch: "feat/login", connected: true, work: null })
     // Until git's status is read, the branch the server reported, and no counts
     s.expect(trigger).toHaveText("feat/login")
       .loaded("status", makeGitStatus(path, {
@@ -708,6 +710,7 @@ test("BranchMenu shows the branch with its uncommitted lines, and what can be do
       .childEmit(Menu, "menu", openMenu)
     expect(s.all(HtmlLocator.role("menuitem")).map((item) => Locator.textOf(item))).toEqual([
       "コミットステージ済み 1 件",
+      "プッシュ",
       "変更2",
       "エディターで開く",
       "ターミナルで開く",
@@ -715,6 +718,8 @@ test("BranchMenu shows the branch with its uncommitted lines, and what can be do
     ])
     s.childEmit(Menu, "menu", pickItem("commit"))
       .emitted(BranchMenuEvents.ClickedCommit())
+      .childEmit(Menu, "menu", pickItem("push"))
+      .emitted(BranchMenuEvents.ClickedPush())
       .childEmit(Menu, "menu", pickItem("changes"))
       .emitted(BranchMenuEvents.ClickedChanges())
       .childEmit(Menu, "menu", pickItem("editor"))
@@ -732,7 +737,7 @@ test("BranchMenu shows the branch with its uncommitted lines, and what can be do
 
 test("BranchMenu marks changes that can be committed, and offers the commit only then", () => {
   const path = "/Users/me/ade"
-  const props = { path, branch: "main", connected: true, committing: false }
+  const props = { path, branch: "main", connected: true, work: null }
   const trigger = HtmlLocator.role("button")
   const commit = HtmlLocator.role("menuitem", { name: /^コミット/ })
   const status = (...files: ReadonlyArray<GitFileStatus>) => makeGitStatus(path, { files })
@@ -750,11 +755,64 @@ test("BranchMenu marks changes that can be committed, and offers the commit only
     expectCommit("main+5コミット可能", "コミット", true)
     s.props({ ...props, connected: false })
     expectCommit("main", "コミット", false)
-    s.props({ ...props, committing: true }).loaded("status", changed)
+    s.props({ ...props, work: "commit" }).loaded("status", changed)
     expectCommit("main+5コミット中…", "コミットコミット中…", false)
 
     s.props(props).loaded("status", status(modifiedFile("a.ts", 2, 0), conflictedFile("c.ts")))
     expectCommit("main+14-4", "コミット競合を解決してください", false)
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("BranchMenu marks a branch with commits to push once there is nothing to commit", () => {
+  const path = "/Users/me/ade"
+  const props = { path, branch: "main", connected: true, work: null }
+  const trigger = HtmlLocator.role("button")
+  const push = HtmlLocator.role("menuitem", { name: /^プッシュ/ })
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, props)
+    const expectPush = (overrides: Partial<GitStatus>, label: string, text: string, enabled: boolean) =>
+      s.loaded("status", makeGitStatus(path, overrides))
+        .expect(trigger).toHaveText(label)
+        .expect(push).toHaveText(text)
+        .expect(push).toHaveAttribute("aria-disabled", enabled ? false : "true")
+    s.loaded("status", makeGitStatus(path)).childEmit(Menu, "menu", openMenu)
+    expectPush({}, "main", "プッシュ", false)
+    expectPush({ push: { remote: "origin", ahead: 0, behind: 0 } }, "main", "プッシュ", false)
+    expectPush({ push: { remote: "origin", ahead: 1, behind: 2 } }, "main", "プッシュリモートが 2 件先行", false)
+    const ahead = { push: { remote: "origin", ahead: 3, behind: 0 } }
+    expectPush(ahead, "mainプッシュ可能", "プッシュ↑3", true)
+    expectPush({ ...ahead, files: [modifiedFile("a.ts", 2, 0)] }, "main+2↑3コミット可能", "プッシュ↑3", true)
+    s.props({ ...props, work: "push" })
+    expectPush(ahead, "mainプッシュ中…", "プッシュプッシュ中…", false)
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App pushes a worktree's branch, one git action at a time in each worktree", () => {
+  const cwd = "/Users/me/ade"
+  const menu = `branch:${cwd}`
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    s.loaded("workspace", makeWorkspace({ lastSeq: 1, projects: new Map([[cwd, makeProject(cwd, { addedSeq: 1 })]]) }))
+      .loaded("providerModels", { providers: sampleProviderCatalog })
+    const work = () => childProps(s, BranchMenuNoDeps, menu).work
+    const clickPush = () => s.childEmit(BranchMenuNoDeps, menu, BranchMenuEvents.ClickedPush())
+
+    clickPush().expectExact(PushBranch)
+    expect(s.pending[0]?.command.args).toEqual({ path: cwd })
+    expect(work()).toBe("push")
+    s.keepPending(PushBranch).childEmit(BranchMenuNoDeps, menu, BranchMenuEvents.ClickedCommit()).expectExact(PushBranch)
+    s.resolve(PushBranch, { remote: "origin", branch: "main" }).expectExact(ShowToast)
+    expect(s.pending[0]?.command.args).toEqual({
+      id: `pushed:${cwd}`,
+      title: "プッシュしました",
+      description: "origin/main",
+    })
+    s.resolve(ShowToast, Component.noop)
+    expect(work()).toBeNull()
+
+    clickPush().fail(PushBranch, new CommandError({ message: "no access" })).expectNone()
+    expect(work()).toBeNull()
+    expect(childProps(s, SidebarNoDeps).error).toBe("no access")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -765,12 +823,12 @@ test("App commits a worktree's changes once at a time, and tells how it went", (
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", makeWorkspace({ lastSeq: 1, projects: new Map([[cwd, makeProject(cwd, { addedSeq: 1 })]]) }))
       .loaded("providerModels", { providers: sampleProviderCatalog })
-    const committing = () => childProps(s, BranchMenuNoDeps, menu).committing
+    const work = () => childProps(s, BranchMenuNoDeps, menu).work
     const clickCommit = () => s.childEmit(BranchMenuNoDeps, menu, BranchMenuEvents.ClickedCommit())
 
     clickCommit().expectExact(CommitChanges)
     expect(s.pending[0]?.command.args).toEqual({ path: cwd })
-    expect(committing()).toBe(true)
+    expect(work()).toBe("commit")
     s.keepPending(CommitChanges)
     clickCommit().expectExact(CommitChanges)
     s.resolve(CommitChanges, { oid: "abc", message: "feat: add b\n\nWhy." }).expectExact(ShowToast)
@@ -780,17 +838,17 @@ test("App commits a worktree's changes once at a time, and tells how it went", (
       description: "feat: add b",
     })
     s.resolve(ShowToast, Component.noop)
-    expect(committing()).toBe(false)
+    expect(work()).toBeNull()
 
     clickCommit().fail(CommitChanges, new CommandError({ message: "lint failed" })).expectNone()
-    expect(committing()).toBe(false)
+    expect(work()).toBeNull()
     expect(childProps(s, SidebarNoDeps).error).toBe("lint failed")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
 test("BranchMenu names a folder without a branch after the folder", () => {
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path: "/Users/me/notes", branch: null, connected: true, committing: false })
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path: "/Users/me/notes", branch: null, connected: true, work: null })
     s.loadFailed("status", new CommandError({ message: "Git リポジトリではありません" }))
       .expect(HtmlLocator.role("button")).toHaveText("notes")
   }).pipe(Effect.scoped, Effect.runSync)
@@ -3119,7 +3177,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tab: "changes" })
 
     // External actions
-    expect(childProps(s, BranchMenuNoDeps)).toEqual({ path: wtPath, branch: "feat/login", connected: true, committing: false })
+    expect(childProps(s, BranchMenuNoDeps)).toEqual({ path: wtPath, branch: "feat/login", connected: true, work: null })
     s.childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedOpenInEditor())
       .expectExact(OpenInEditor)
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
@@ -3419,6 +3477,7 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
         RefreshWorktreeGit.layer,
         RefreshAllWorktreeGit.layer,
         CommitChanges.toLayer(() => Effect.die("unused")),
+  PushBranch.toLayer(() => Effect.die("unused")),
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
         CreateWorktree.toLayer(() => Effect.die("unused")),

@@ -51,7 +51,12 @@ const gitByPath = (path: string) => {
         files: [modifiedFile("apps/desktop/src/renderer/App.ts", 12, 3)],
       })
     case LONG_PROJECT:
-      return makeGitStatus(path, { branch: "develop", upstream: "origin/develop", ahead: 4 })
+      return makeGitStatus(path, {
+        branch: "develop",
+        upstream: "origin/develop",
+        ahead: 4,
+        push: { remote: "origin", ahead: 4, behind: 0 },
+      })
     default:
       return makeGitStatus(path)
   }
@@ -87,7 +92,7 @@ const model = (overrides: Partial<Case.Case<typeof AppNoDeps>["model"] & object>
   nextTabId: 1,
   creatingWorktrees: [],
   removingWorktrees: [],
-  committingWorktrees: [],
+  gitWork: {},
   collapsedProjects: [],
   terminalDrawers: [],
   terminalHeight: DEFAULT_TERMINAL_HEIGHT,

@@ -1,6 +1,14 @@
 import { Context, Effect, Layer, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import type { GitBranchFile, GitDiffScope, GitFileChangeKind, GitFileDiff, GitFileStatus, GitStatus } from "@ade/protocol"
+import type {
+  GitBranchFile,
+  GitDiffScope,
+  GitFileChangeKind,
+  GitFileDiff,
+  GitFileStatus,
+  GitPushTarget,
+  GitStatus,
+} from "@ade/protocol"
 
 export const MAX_DIFF_BYTES = 256 * 1024
 export const MAX_STATUS_FILES = 500
@@ -271,7 +279,12 @@ export interface GitResult {
 
 export interface GitRunOptions {
   readonly readOnly?: boolean | undefined
+  /** Fail where git or ssh would ask for a password, as nobody is there to answer. */
+  readonly noPrompt?: boolean | undefined
 }
+
+/** How long `push` may take, the repository's hooks included. */
+const pushTimeout = "5 minutes"
 
 /** Runs the `git` CLI. A non-zero exit is a result, not a failure; only a spawn failure is a GitError. */
 export class Git extends Context.Service<Git, {
@@ -323,6 +336,14 @@ export class Git extends Context.Service<Git, {
   stagedPatch(cwd: string): Effect.Effect<string, GitError>
   /** Commits what is staged and gives the commit's id. The repository's hooks run. */
   commit(cwd: string, message: string): Effect.Effect<string, GitError>
+  /**
+   * Pushes the local `branch` to the branch of that name on `remote`, and gives false when the remote's has commits
+   * that the local one doesn't. A branch without an upstream gets this one.
+   */
+  push(
+    cwd: string,
+    input: { readonly remote: string; readonly branch: string; readonly setUpstream: boolean },
+  ): Effect.Effect<boolean, GitError>
   /** The first lines of the last `count` commit messages, newest first; none before the first commit. */
   recentSubjects(cwd: string, count: number): Effect.Effect<ReadonlyArray<string>, GitError>
 }>()("ade/server/Git") {
@@ -338,13 +359,15 @@ export class Git extends Context.Service<Git, {
       ) {
         return yield* Effect.scoped(
           Effect.gen(function*() {
-            const command = options?.readOnly === true
-              ? ChildProcess.make("git", [...args], {
-                cwd,
-                env: { GIT_OPTIONAL_LOCKS: "0" },
-                extendEnv: true,
-              })
-              : ChildProcess.make("git", [...args], { cwd })
+            const command = ChildProcess.make("git", [...args], {
+              cwd,
+              env: {
+                ...(options?.readOnly === true ? { GIT_OPTIONAL_LOCKS: "0" } : {}),
+                // An askpass program the user has still asks, in a window of its own.
+                ...(options?.noPrompt === true ? { GIT_TERMINAL_PROMPT: "0", SSH_ASKPASS_REQUIRE: "force" } : {}),
+              },
+              extendEnv: true,
+            })
             const handle = yield* spawner.spawn(command)
             const [stdout, stderr, exitCode] = yield* Effect.all([
               Stream.mkString(Stream.decodeText(handle.stdout)),
@@ -438,6 +461,41 @@ export class Git extends Context.Service<Git, {
           parseNumstatZ,
         )
 
+      /** The remote git pushes `branch` to: the configured one, else `origin` or the only one there is. */
+      const pushRemote = Effect.fnUntraced(function*(cwd: string, branch: string) {
+        const [list, configured] = yield* Effect.all([
+          readChecked(cwd, ["remote"]),
+          readChecked(cwd, ["for-each-ref", "--format=%(push:remotename)", `refs/heads/${branch}`]),
+        ], { concurrency: "unbounded" })
+        const remotes = list.split("\n").filter((name) => name !== "")
+        const name = configured.trim()
+        // A branch that tracks a local one has "." for its remote.
+        if (name !== "" && name !== ".") return remotes.includes(name) ? name : undefined
+        return remotes.includes("origin") ? "origin" : remotes.length === 1 ? remotes[0] : undefined
+      })
+
+      const pushTarget = Effect.fnUntraced(function*(cwd: string, branch: string) {
+        const remote = yield* pushRemote(cwd, branch)
+        if (remote === undefined) return null
+        const published = yield* run(
+          cwd,
+          ["rev-list", "--left-right", "--count", `refs/remotes/${remote}/${branch}...refs/heads/${branch}`, "--"],
+          { readOnly: true },
+        )
+        if (published.exitCode === 0) {
+          const [behind = 0, ahead = 0] = published.stdout.trim().split("\t").map(Number)
+          return { remote, ahead, behind } satisfies GitPushTarget
+        }
+        const unpublished = yield* readChecked(cwd, [
+          "rev-list",
+          "--count",
+          `refs/heads/${branch}`,
+          "--not",
+          `--remotes=${remote}`,
+        ])
+        return { remote, ahead: Number(unpublished), behind: 0 } satisfies GitPushTarget
+      })
+
       const status = Effect.fn("Git.status")(function*(
         cwd: string,
         options?: { readonly baseBranch?: string | undefined; readonly maxFiles?: number | undefined },
@@ -463,7 +521,7 @@ export class Git extends Context.Service<Git, {
           baseCandidate !== parsed.branch &&
           parsed.headOid !== null
 
-        const [unstagedStats, stagedStats, baseAhead] = yield* Effect.all([
+        const [unstagedStats, stagedStats, baseAhead, push] = yield* Effect.all([
           hasUnstagedTracked ? numstat(cwd, []) : Effect.succeed(new Map<string, GitNumstatEntry>()),
           hasStaged ? numstat(cwd, ["--cached"]) : Effect.succeed(new Map<string, GitNumstatEntry>()),
           wantBaseCount
@@ -475,6 +533,7 @@ export class Git extends Context.Service<Git, {
               }),
             )
             : Effect.succeed(null),
+          parsed.branch !== null && parsed.headOid !== null ? pushTarget(cwd, parsed.branch) : Effect.succeed(null),
         ], { concurrency: "unbounded" })
 
         const files: ReadonlyArray<GitFileStatus> = visibleFiles.map((file) => {
@@ -500,6 +559,7 @@ export class Git extends Context.Service<Git, {
           behind: parsed.behind,
           baseBranch: baseAhead !== null ? baseCandidate! : null,
           commitsAheadOfBase: baseAhead ?? 0,
+          push,
           files,
           totalFiles,
           filesTruncated,
@@ -641,6 +701,28 @@ export class Git extends Context.Service<Git, {
         return (yield* readChecked(cwd, ["rev-parse", "HEAD"])).trim()
       })
 
+      const push = Effect.fn("Git.push")(function*(
+        cwd: string,
+        { remote, branch, setUpstream }: {
+          readonly remote: string
+          readonly branch: string
+          readonly setUpstream: boolean
+        },
+      ) {
+        const ref = `refs/heads/${branch}`
+        const args = ["push", "--porcelain", ...(setUpstream ? ["--set-upstream"] : []), remote, `${ref}:${ref}`]
+        const result = yield* run(cwd, args, { noPrompt: true }).pipe(
+          Effect.timeoutOrElse({
+            duration: pushTimeout,
+            orElse: () => Effect.fail(new GitError({ message: "プッシュがタイムアウトしました" })),
+          }),
+        )
+        // What a hook or the server refuses reads "[remote rejected]" instead.
+        if (/^!\t.*\t\[rejected\]/m.test(result.stdout)) return false
+        yield* check(args)(result)
+        return true
+      })
+
       const recentSubjects = (cwd: string, count: number) =>
         Effect.map(
           run(cwd, ["log", `--max-count=${count}`, "--format=%s"], { readOnly: true }),
@@ -667,6 +749,7 @@ export class Git extends Context.Service<Git, {
         unstageAll,
         stagedPatch,
         commit,
+        push,
         recentSubjects,
       })
     }),

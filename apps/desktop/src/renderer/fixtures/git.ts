@@ -4,7 +4,7 @@
 import type { GitBranchFile, GitFileStatus, GitStatus } from "@ade/protocol"
 import { Duration, Effect, Layer } from "effect"
 import { CommandError, CopyText } from "../services/Commands"
-import { CommitChanges, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
+import { CommitChanges, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
 
 export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitStatus => {
   const files = overrides.files ?? []
@@ -18,6 +18,7 @@ export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}):
     behind: 0,
     baseBranch: null,
     commitsAheadOfBase: 0,
+    push: null,
     totalFiles: files.length,
     filesTruncated: false,
     ...overrides,
@@ -172,6 +173,9 @@ export const gitLayer = (fixture: GitFixture) => {
       Effect.succeed({ oid: "89abcdef0123456789abcdef0123456789abcdef", message: "feat: サンプルの変更をコミット" }).pipe(
         Effect.delay("1500 millis"),
       )
+    ),
+    PushBranch.toLayer(({ path }) =>
+      Effect.succeed({ remote: "origin", branch: statusOf(path).branch ?? "main" }).pipe(Effect.delay("1500 millis"))
     ),
     RefreshWorktreeGit.toLayer(() => Effect.sleep("400 millis")),
     RefreshAllWorktreeGit.toLayer(() => Effect.void),

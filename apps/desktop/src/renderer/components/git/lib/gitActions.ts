@@ -14,3 +14,6 @@ export const commitScope = (status: GitStatus): CommitScope | null => {
   const staged = status.files.filter((file) => file.staged !== null).length
   return staged > 0 ? { staged: true, files: staged } : { staged: false, files: status.totalFiles }
 }
+
+/** How many commits a push would send. None while the remote has commits to take in first, as it would refuse. */
+export const commitsToPush = ({ push }: GitStatus): number => push === null || push.behind > 0 ? 0 : push.ahead

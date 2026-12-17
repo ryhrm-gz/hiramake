@@ -3,7 +3,7 @@ import { conflictedFile, gitFailureLayer, gitLayer, makeGitStatus, modifiedFile,
 import { FIXTURE_CWD } from "../../fixtures/workspace"
 import { BranchMenuNoDeps } from "./BranchMenu"
 
-const props = { path: FIXTURE_CWD, branch: "main", connected: true, committing: false }
+const props = { path: FIXTURE_CWD, branch: "main", connected: true, work: null }
 
 export const BranchMenuCases = Case.make(BranchMenuNoDeps, {
   clean: { props, layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD) }) },
@@ -28,9 +28,35 @@ export const BranchMenuCases = Case.make(BranchMenuNoDeps, {
     layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { files: [conflictedFile("src/a.ts"), modifiedFile("src/b.ts", 3, 1)] }) }),
   },
   committing: {
-    props: { ...props, committing: true },
+    props: { ...props, work: "commit" },
     model: { open: true },
     layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { files: [modifiedFile("src/a.ts", 128, 41)] }) }),
+  },
+  /** Everything is committed, so the push is next. */
+  pushable: {
+    props,
+    model: { open: true },
+    layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { push: { remote: "origin", ahead: 3, behind: 0 } }) }),
+  },
+  committableAndPushable: {
+    props,
+    model: { open: true },
+    layer: gitLayer({
+      status: makeGitStatus(FIXTURE_CWD, {
+        files: [modifiedFile("src/a.ts", 12, 3)],
+        push: { remote: "origin", ahead: 3, behind: 0 },
+      }),
+    }),
+  },
+  behind: {
+    props,
+    model: { open: true },
+    layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { push: { remote: "origin", ahead: 1, behind: 2 } }) }),
+  },
+  pushing: {
+    props: { ...props, work: "push" },
+    model: { open: true },
+    layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { push: { remote: "origin", ahead: 3, behind: 0 } }) }),
   },
   longBranch: {
     props,
