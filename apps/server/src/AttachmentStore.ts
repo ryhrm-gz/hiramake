@@ -1,5 +1,6 @@
-import { Context, DateTime, Duration, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
+import { Context, DateTime, Duration, Effect, FileSystem, Layer, Path, Schema } from "effect"
 import { Base64 } from "effect/encoding"
+import { SqlClient, type Statement } from "effect/sql"
 import {
   Attachment,
   AttachmentNotFound,
@@ -13,9 +14,7 @@ import type { AttachedFile } from "./providers/ProviderAdapter"
 /** How long an uploaded file waits for a message that names it. A draft is gone by then. */
 const ABANDONED_AFTER = Duration.days(1)
 
-const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
-
-const AttachmentJson = Schema.fromJsonString(Attachment)
+const decodeAttachment = Schema.decodeUnknownEffect(Attachment)
 
 /**
  * A name that is one path segment on every system, and that a message can quote. It is cut by characters
@@ -28,8 +27,8 @@ const toFileName = (name: string): string => {
 }
 
 /**
- * The files sent with messages, as `<directory>/<id>/<name>` with what is known of each in `<id>.json`.
- * Agents read them there, so they keep their names.
+ * The files sent with messages, as `<directory>/<id>/<name>`. Agents read them there, so they keep their names.
+ * What is known of each is in the `attachments` table, where EventStore notes the thread it was sent in.
  */
 export class AttachmentStore extends Context.Service<AttachmentStore, {
   /** Absolute. */
@@ -42,20 +41,24 @@ export class AttachmentStore extends Context.Service<AttachmentStore, {
   read(id: string): Effect.Effect<{ readonly attachment: Attachment; readonly bytes: Uint8Array }, AttachmentNotFound>
   /** The file as an adapter hands it to its agent. */
   open(id: string): Effect.Effect<AttachedFile, AttachmentNotFound>
-  remove(ids: Iterable<string>): Effect.Effect<void>
-  /** Removes files uploaded a while ago for a message that was never sent. */
-  removeAbandoned(sentIds: ReadonlySet<string>): Effect.Effect<void>
+  /** The ids of the files sent in a thread. */
+  ofThread(threadId: string): Effect.Effect<ReadonlyArray<string>>
+  remove(ids: ReadonlyArray<string>): Effect.Effect<void>
+  /** Removes files uploaded a while ago that are in no thread: their message was never sent, or their thread is gone. */
+  readonly removeAbandoned: Effect.Effect<void>
 }>()("ade/server/AttachmentStore") {
+  /** Needs the tables of `Database`. */
   static readonly layer = (root: string) =>
     Layer.effect(
       AttachmentStore,
       Effect.gen(function*() {
+        const sql = yield* SqlClient.SqlClient
         const fs = yield* FileSystem.FileSystem
         const path = yield* Path.Path
         const directory = path.resolve(root)
         yield* fs.makeDirectory(directory, { recursive: true }).pipe(Effect.orDie)
 
-        const recordPath = (id: string) => path.join(directory, `${id}.json`)
+        const deleteRow = (id: string) => sql`DELETE FROM attachments WHERE id = ${id}`
         const filePath = ({ id, name }: Attachment) => path.join(directory, id, toFileName(name))
 
         const save = Effect.fn("AttachmentStore.save")(function*(input: {
@@ -71,20 +74,21 @@ export class AttachmentStore extends Context.Service<AttachmentStore, {
             mimeType: input.mimeType.split(";", 1)[0]!.trim().toLowerCase(),
             size: bytes.length,
           }
-          yield* Effect.gen(function*() {
-            yield* fs.makeDirectory(path.join(directory, attachment.id), { recursive: true })
-            yield* fs.writeFile(filePath(attachment), bytes)
-            yield* fs.writeFileString(recordPath(attachment.id), Schema.encodeSync(AttachmentJson)(attachment))
-          }).pipe(Effect.mapError((err) => new AttachmentSaveFailed({ name, message: err.message })))
+          const uploadedAt = DateTime.formatIso(yield* DateTime.now)
+          // Before the file, so that one left behind by a crash is found again.
+          yield* sql`INSERT INTO attachments ${sql.insert({ ...attachment, uploadedAt })}`.pipe(Effect.orDie)
+          yield* fs.makeDirectory(path.join(directory, attachment.id), { recursive: true }).pipe(
+            Effect.andThen(fs.writeFile(filePath(attachment), bytes)),
+            Effect.mapError((err) => new AttachmentSaveFailed({ name, message: err.message })),
+            Effect.tapError(() => remove([attachment.id])),
+          )
           return attachment
         })
 
         const find = Effect.fnUntraced(function*(id: string) {
-          if (!UUID.test(id)) return yield* new AttachmentNotFound({ id })
-          return yield* fs.readFileString(recordPath(id)).pipe(
-            Effect.flatMap(Schema.decodeUnknownEffect(AttachmentJson)),
-            Effect.mapError(() => new AttachmentNotFound({ id })),
-          )
+          const [row] = yield* sql`SELECT id, name, mime_type, size FROM attachments WHERE id = ${id}`.pipe(Effect.orDie)
+          if (row === undefined) return yield* new AttachmentNotFound({ id })
+          return yield* decodeAttachment(row).pipe(Effect.orDie)
         })
 
         const read = Effect.fn("AttachmentStore.read")(function*(id: string) {
@@ -101,31 +105,32 @@ export class AttachmentStore extends Context.Service<AttachmentStore, {
           return { attachment, path: filePath(attachment), imageData }
         })
 
-        const remove = (ids: Iterable<string>) =>
+        const idsWhere = (condition: Statement.Fragment) =>
+          sql<{ readonly id: string }>`SELECT id FROM attachments WHERE ${condition}`.pipe(
+            Effect.map((rows) => rows.map(({ id }) => id)),
+            Effect.orDie,
+          )
+
+        const ofThread = (threadId: string) => idsWhere(sql`thread_id = ${threadId}`)
+
+        // The row stays with a file that can't be deleted, so a later start tries again.
+        const remove = (ids: ReadonlyArray<string>) =>
           Effect.forEach(
-            [...ids].filter((id) => UUID.test(id)).flatMap((id) => [recordPath(id), path.join(directory, id)]),
-            (target) => Effect.ignore(fs.remove(target, { recursive: true, force: true })),
+            ids,
+            (id) =>
+              fs.remove(path.join(directory, id), { recursive: true, force: true }).pipe(
+                Effect.andThen(deleteRow(id)),
+                Effect.catch((err) => Effect.logWarning(`Could not remove attachment ${id}: ${err.message}`)),
+              ),
             { discard: true },
           )
 
-        const removeAbandoned = Effect.fn("AttachmentStore.removeAbandoned")(function*(sentIds: ReadonlySet<string>) {
-          const entries = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => []))
-          const now = yield* DateTime.now
-          const abandoned = yield* Effect.filter(
-            entries.filter((entry) => UUID.test(entry) && !sentIds.has(entry)),
-            (id) =>
-              fs.stat(path.join(directory, id)).pipe(
-                Effect.map(({ mtime }) =>
-                  Option.exists(mtime, (uploaded) =>
-                    now.epochMilliseconds - uploaded.getTime() > Duration.toMillis(ABANDONED_AFTER))
-                ),
-                Effect.orElseSucceed(() => false),
-              ),
-          )
-          yield* remove(abandoned)
-        })
+        const removeAbandoned = Effect.gen(function*() {
+          const before = DateTime.formatIso(DateTime.subtractDuration(yield* DateTime.now, ABANDONED_AFTER))
+          yield* remove(yield* idsWhere(sql`thread_id IS NULL AND uploaded_at < ${before}`))
+        }).pipe(Effect.withSpan("AttachmentStore.removeAbandoned"))
 
-        return AttachmentStore.of({ directory, save, read, open, remove, removeAbandoned })
+        return AttachmentStore.of({ directory, save, read, open, ofThread, remove, removeAbandoned })
       }),
     )
 }

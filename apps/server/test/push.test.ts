@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Layer } from "effect"
+import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
 import { GitService } from "../src/GitService"
@@ -55,8 +56,9 @@ const run = <A, E>(path: string, effect: Effect.Effect<A, E, GitService>) =>
     Effect.provide(
       Layer.mergeAll(ProjectService.layer, GitService.layer).pipe(
         Layer.provideMerge(TerminalService.layer),
-        Layer.provideMerge(EventStore.layer(":memory:")),
+        Layer.provideMerge(EventStore.layer),
         Layer.provideMerge(tempAttachmentsLayer),
+        Layer.provideMerge(Database.layer(":memory:")),
         Layer.provideMerge(Git.layer),
         Layer.provideMerge(BunServices.layer),
       ),

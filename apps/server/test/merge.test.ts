@@ -5,6 +5,7 @@ import { join } from "node:path"
 import type { query } from "@anthropic-ai/claude-agent-sdk"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Layer } from "effect"
+import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
 import { Git, parseWorktreeOf } from "../src/Git"
 import { GitService } from "../src/GitService"
@@ -44,8 +45,9 @@ const Live = Layer.mergeAll(
     throw new Error("unused")
   }) as unknown as typeof query)),
   Layer.provideMerge(AntigravityAdapter.layerWith(() => Effect.fail(new AcpError({ message: "unused" })))),
-  Layer.provideMerge(EventStore.layer(":memory:")),
+  Layer.provideMerge(EventStore.layer),
   Layer.provideMerge(tempAttachmentsLayer),
+  Layer.provideMerge(Database.layer(":memory:")),
   Layer.provideMerge(Git.layer),
   Layer.provideMerge(BunServices.layer),
 )

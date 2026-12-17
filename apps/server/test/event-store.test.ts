@@ -1,15 +1,16 @@
 import { expect, test } from "bun:test"
-import { Database } from "bun:sqlite"
+import { Database as SqliteFile } from "bun:sqlite"
 import { mkdtempSync, rmSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Effect, Fiber, Schedule, Stream } from "effect"
+import { Effect, Fiber, Layer, Schedule, Stream } from "effect"
 import { type AppEvent, applyStoredEvent, emptyWorkspace, type StoredEvent } from "@ade/protocol"
+import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
 import { sessionHistory } from "../src/providers/sessionHistory"
 
 const run = <A>(body: Effect.Effect<A, never, EventStore>, filename = ":memory:") =>
-  body.pipe(Effect.provide(EventStore.layer(filename)), Effect.runPromise)
+  body.pipe(Effect.provide(EventStore.layer.pipe(Layer.provide(Database.layer(filename)))), Effect.runPromise)
 
 const turn = { threadId: "t1", turnId: "turn-1" }
 
@@ -154,7 +155,7 @@ test("nothing is left of a deleted thread, and what comes of it later is left ou
       }),
       filename,
     )
-    const db = new Database(filename, { readonly: true })
+    const db = new SqliteFile(filename, { readonly: true })
     expect(db.query("SELECT seq, type FROM events ORDER BY seq").all()).toEqual([
       { seq: 2, type: "ThreadStarted" },
       { seq: 4, type: "ThreadDeleted" },
@@ -189,7 +190,7 @@ test("events that can't be read are left out, and the rest of the thread is read
         Effect.andThen(store.append(thread("t1")), store.append({ _tag: "TurnStarted", ...turn, text: "hi" }))),
       filename,
     )
-    const db = new Database(filename)
+    const db = new SqliteFile(filename)
     const insert = db.query("INSERT INTO events (thread_id, type, at, payload) VALUES ('t1', ?, '2026-12-17', ?)")
     insert.run("ModelChanged", '{"_tag":"ModelChanged","threadId":"t1"}')
     insert.run("TurnStarted", "not json")
@@ -200,7 +201,6 @@ test("events that can't be read are left out, and the rest of the thread is read
       Effect.gen(function*() {
         const store = yield* EventStore
         expect(yield* threadSeqs("t1")).toEqual([1, 2])
-        expect((yield* store.attachmentIds()).size).toBe(0)
       }),
       filename,
     )
@@ -208,7 +208,7 @@ test("events that can't be read are left out, and the rest of the thread is read
 
 test("the space of a deleted thread goes back to the disk while the server runs", () =>
   withFile(async (filename) => {
-    const db = () => new Database(filename, { readonly: true })
+    const db = () => new SqliteFile(filename, { readonly: true })
     const pages = () => {
       const file = db()
       const { page_count } = file.query<{ page_count: number }, []>("PRAGMA page_count").get()!

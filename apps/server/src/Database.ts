@@ -45,6 +45,18 @@ const initial = Effect.gen(function*() {
     pending_approvals   TEXT NOT NULL -- JSON
   ) STRICT`
 
+  // The files themselves are in AttachmentStore's folder. thread_id is null until a message that names the file is
+  // sent, and again once the thread is deleted: either way the file is to go.
+  yield* sql`CREATE TABLE attachments (
+    id          TEXT PRIMARY KEY,
+    thread_id   TEXT REFERENCES threads (thread_id) ON DELETE SET NULL,
+    name        TEXT NOT NULL,
+    mime_type   TEXT NOT NULL,
+    size        INTEGER NOT NULL,
+    uploaded_at TEXT NOT NULL
+  ) STRICT`
+  yield* sql`CREATE INDEX attachments_thread ON attachments (thread_id)`
+
   // One row.
   yield* sql`CREATE TABLE settings (
     id                        INTEGER PRIMARY KEY CHECK (id = 1),

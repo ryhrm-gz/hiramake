@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
@@ -8,6 +8,7 @@ import { Duration, Effect, Layer } from "effect"
 import { Sse } from "effect/encoding"
 import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
+import { SqlClient } from "effect/sql"
 import {
   Api,
   type AppEvent,
@@ -19,6 +20,7 @@ import {
   type StoredEvent,
 } from "@ade/protocol"
 import { AttachmentStore } from "../src/AttachmentStore"
+import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
 import { GitActionService } from "../src/GitActionService"
@@ -254,8 +256,9 @@ const makeTestLive = (
         Layer.provideMerge(TerminalService.layer),
         Layer.provideMerge(ClaudeAdapter.layerWith(queryFn, options.sessionExists)),
         Layer.provideMerge(unusedAntigravityLayer),
-        Layer.provideMerge(EventStore.layer(dbPath)),
+        Layer.provideMerge(EventStore.layer),
         Layer.provideMerge(tempAttachmentsLayer),
+        Layer.provideMerge(Database.layer(dbPath)),
         Layer.provideMerge(Git.layer),
         Layer.provideMerge(BunServices.layer),
       ),
@@ -613,7 +616,7 @@ test("crash recovery closes stale threads on startup and allows resuming from SQ
         toolName: "Bash",
         input: { command: "ls" },
       })
-    }).pipe(Effect.scoped, Effect.provide(EventStore.layer(dbPath)), Effect.runPromise)
+    }).pipe(Effect.scoped, Effect.provide(EventStore.layer.pipe(Layer.provide(Database.layer(dbPath)))), Effect.runPromise)
 
     // Phase 2: boot server against the same SQLite file and verify recovery + resume
     await Effect.gen(function*() {
@@ -1933,12 +1936,30 @@ test("files uploaded a day ago for a message that was never sent are removed", a
       const sent = yield* upload("sent")
       const abandoned = yield* upload("abandoned")
       const draft = yield* upload("draft")
-      const twoDaysAgo = Date.now() / 1000 - 2 * 24 * 60 * 60
-      for (const id of [sent, abandoned]) utimesSync(join(dir, id), twoDaysAgo, twoDaysAgo)
+      const sql = yield* SqlClient.SqlClient
+      yield* sql`UPDATE attachments SET uploaded_at = '2026-01-01T00:00:00.000Z' WHERE ${sql.in("id", [sent, abandoned])}`
 
-      yield* store.removeAbandoned(new Set([sent]))
-      expect(readdirSync(dir).sort()).toEqual([sent, `${sent}.json`, draft, `${draft}.json`].sort())
-    }).pipe(Effect.provide(AttachmentStore.layer(dir).pipe(Layer.provide(BunServices.layer))), Effect.runPromise)
+      const events = yield* EventStore
+      yield* events.append({ _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp" })
+      const attachments = [{ id: sent, name: "sent", mimeType: "", size: 1 }]
+      yield* events.append({ _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "", attachments })
+      expect(yield* store.ofThread("t1")).toEqual([sent])
+
+      yield* store.removeAbandoned
+      expect(readdirSync(dir).sort()).toEqual([sent, draft].sort())
+      expect((yield* Effect.flip(store.read(abandoned)))._tag).toBe("AttachmentNotFound")
+
+      // What a crash in the middle of deleting a thread leaves behind
+      yield* events.append({ _tag: "ThreadDeleted", threadId: "t1" })
+      yield* store.removeAbandoned
+      expect(readdirSync(dir)).toEqual([draft])
+    }).pipe(
+      Effect.provide(Layer.mergeAll(AttachmentStore.layer(dir), EventStore.layer).pipe(
+        Layer.provideMerge(Database.layer(":memory:")),
+        Layer.provide(BunServices.layer),
+      )),
+      Effect.runPromise,
+    )
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

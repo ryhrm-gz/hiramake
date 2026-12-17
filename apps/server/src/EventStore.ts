@@ -16,7 +16,6 @@ import {
   type WorkspaceState,
   WorktreeState,
 } from "@ade/protocol"
-import * as Database from "./Database"
 
 /**
  * The event log and what it adds up to, in SQLite, and a PubSub for live subscribers. Every event reaches clients
@@ -43,11 +42,9 @@ export class EventStore extends Context.Service<EventStore, {
   threadStream(threadId: string, afterSeq: number): Stream.Stream<StoredEvent>
   /** Only events appended after the stream starts; no backlog. */
   readonly live: Stream.Stream<StoredEvent>
-  /** The files sent with one thread's messages, or with every thread's. */
-  attachmentIds(threadId?: string): Effect.Effect<ReadonlySet<string>>
 }>()("ade/server/EventStore") {
-  static readonly layer = (filename: string) =>
-    Layer.effect(EventStore, make).pipe(Layer.provide(Database.layer(filename)), Layer.orDie)
+  /** Needs the tables of `Database`. */
+  static readonly layer = Layer.effect(EventStore, Effect.suspend(() => make)).pipe(Layer.orDie)
 }
 
 const EventRow = Schema.Struct({ seq: Schema.Int, at: Schema.String, payload: Schema.String })
@@ -130,6 +127,13 @@ const make = Effect.gen(function*() {
       AND payload ->> '$.parentToolUseId' IS ${event.parentToolUseId ?? null}`
   }
 
+  /** Keeps the files of a message for as long as its thread is there. */
+  const claimAttachments = (event: AppEvent) =>
+    event._tag === "TurnStarted" && event.attachments !== undefined && event.attachments.length > 0
+      ? sql`UPDATE attachments SET thread_id = ${event.threadId}
+          WHERE ${sql.in("id", event.attachments.map(({ id }) => id))}`
+      : Effect.void
+
   const append = Effect.fn("EventStore.append")(
     function*(event: AppEvent) {
       const threadId = "threadId" in event ? event.threadId : null
@@ -150,6 +154,7 @@ const make = Effect.gen(function*() {
         const stored: StoredEvent = { seq: inserted!.seq, at, event }
         const next = { ...applyStoredEvent(workspace, stored), lastSeq: stored.seq }
         yield* saveChanges(next)
+        yield* claimAttachments(event)
         return { stored, next }
       }))
       workspace = next
@@ -209,15 +214,6 @@ const make = Effect.gen(function*() {
 
   const live = Stream.unwrap(Effect.map(PubSub.subscribe(pubsub), Stream.fromSubscription))
 
-  const attachmentIds = Effect.fn("EventStore.attachmentIds")(function*(threadId?: string) {
-    const rows = yield* sql<EventRow>`SELECT seq, at, payload FROM events
-      WHERE type = 'TurnStarted' ${threadId === undefined ? sql`` : sql`AND thread_id = ${threadId}`} ORDER BY seq`
-    const turns = yield* decodeEvents(rows)
-    return new Set(turns.flatMap(({ event }) =>
-      event._tag === "TurnStarted" ? (event.attachments ?? []).map(({ id }) => id) : []
-    ))
-  }, Effect.orDie)
-
   const freeBytes = Effect.gen(function*() {
     const [free] = yield* sql<{ readonly freelistCount: number }>`PRAGMA freelist_count`
     const [page] = yield* sql<{ readonly pageSize: number }>`PRAGMA page_size`
@@ -246,7 +242,6 @@ const make = Effect.gen(function*() {
     threadEvents,
     threadStream,
     live,
-    attachmentIds,
   })
 })
 

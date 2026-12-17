@@ -8,6 +8,7 @@ import { Effect, Layer, type Scope } from "effect"
 import { HttpRouter } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { Api, defaultSettings, type GitAction, GitActions } from "@ade/protocol"
+import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
 import { GitActionService } from "../src/GitActionService"
@@ -89,8 +90,9 @@ const makeLive = (queryFn: typeof query) =>
         Layer.provideMerge(TerminalService.layer),
         Layer.provideMerge(ClaudeAdapter.layerWith(queryFn)),
         Layer.provideMerge(AntigravityAdapter.layerWith(() => Effect.fail(new AcpError({ message: "unused" })))),
-        Layer.provideMerge(EventStore.layer(":memory:")),
+        Layer.provideMerge(EventStore.layer),
         Layer.provideMerge(tempAttachmentsLayer),
+        Layer.provideMerge(Database.layer(":memory:")),
         Layer.provideMerge(Git.layer),
         Layer.provideMerge(BunServices.layer),
       ),

@@ -7,6 +7,7 @@ import { BunServices } from "@effect/platform-bun"
 import { Effect, Layer, Schedule, Stream } from "effect"
 import { type AppEvent, type GitAction, hasInitialBranch, type StoredEvent } from "@ade/protocol"
 import { BranchNamingLive, firstPrompt, parseBranchName } from "../src/BranchNaming"
+import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
 import { ProjectService } from "../src/ProjectService"
@@ -84,8 +85,9 @@ const makeLive = (queryFn: typeof query, names?: ReadonlyArray<string>) => {
     Layer.provideMerge(TerminalService.layer),
     Layer.provideMerge(ClaudeAdapter.layerWith(queryFn)),
     Layer.provideMerge(AntigravityAdapter.layerWith(() => Effect.fail(new AcpError({ message: "unused" })))),
-    Layer.provideMerge(EventStore.layer(":memory:")),
+    Layer.provideMerge(EventStore.layer),
     Layer.provideMerge(tempAttachmentsLayer),
+    Layer.provideMerge(Database.layer(":memory:")),
     Layer.provideMerge(Git.layer),
     Layer.provideMerge(BunServices.layer),
   )

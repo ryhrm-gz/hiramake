@@ -133,7 +133,7 @@ export class ProviderService extends Context.Service<ProviderService, {
         yield* store.append({ _tag: "ThreadStopped", threadId: thread.threadId })
       }
 
-      yield* attachments.removeAbandoned(yield* store.attachmentIds())
+      yield* attachments.removeAbandoned
 
       /** The thread, unless it is gone or only there to be read. */
       const findWritable = Effect.fnUntraced(function*(threadId: string) {
@@ -450,8 +450,9 @@ export class ProviderService extends Context.Service<ProviderService, {
         yield* stopIfActive(threadId)
         yield* Effect.gen(function*() {
           if (!(yield* store.workspace).threads.has(threadId)) return
-          yield* attachments.remove(yield* store.attachmentIds(threadId))
+          const files = yield* attachments.ofThread(threadId)
           yield* store.append({ _tag: "ThreadDeleted", threadId })
+          yield* attachments.remove(files)
         }).pipe(withThreadLock(threadId))
         locks.delete(threadId)
       })

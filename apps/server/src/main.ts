@@ -6,6 +6,7 @@ import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { AttachmentStore } from "./AttachmentStore"
 import { BranchNamingLive } from "./BranchNaming"
+import * as Database from "./Database"
 import { EventStore } from "./EventStore"
 import { Git } from "./Git"
 import { GitActionService } from "./GitActionService"
@@ -40,8 +41,9 @@ const ServicesLive = Layer.mergeAll(BranchNamingLive, GitActionService.layer).pi
   Layer.provideMerge(Git.layer),
   Layer.provideMerge(ClaudeAdapter.layer),
   Layer.provideMerge(AntigravityAdapter.layer({ command: agyBin })),
-  Layer.provideMerge(EventStore.layer(join(stateDir, "state.sqlite"))),
+  Layer.provideMerge(EventStore.layer),
   Layer.provideMerge(AttachmentStore.layer(join(stateDir, "attachments"))),
+  Layer.provide(Database.layer(join(stateDir, "state.sqlite")).pipe(Layer.orDie)),
   Layer.provide(BunServices.layer),
 )
 

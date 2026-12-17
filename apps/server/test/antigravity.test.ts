@@ -10,6 +10,7 @@ import { Sse } from "effect/encoding"
 import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { Api, type AppEvent, type EventMessage, type StoredEvent } from "@ade/protocol"
+import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
 import { GitActionService } from "../src/GitActionService"
@@ -409,8 +410,9 @@ const makeTestLive = (factory: AcpTransportFactory) =>
         Layer.provideMerge(TerminalService.layer),
         Layer.provideMerge(ClaudeAdapter.layerWith(makeFakeClaudeQuery())),
         Layer.provideMerge(AntigravityAdapter.layerWith(factory)),
-        Layer.provideMerge(EventStore.layer(":memory:")),
+        Layer.provideMerge(EventStore.layer),
         Layer.provideMerge(tempAttachmentsLayer),
+        Layer.provideMerge(Database.layer(":memory:")),
         Layer.provideMerge(Git.layer),
         Layer.provideMerge(BunServices.layer),
       ),
@@ -1556,8 +1558,9 @@ test("antigravity answers a prompt outside any thread, and is refused every chan
     Effect.scoped,
     Effect.provide(
       AntigravityAdapter.layerWith(factory).pipe(
-        Layer.provideMerge(EventStore.layer(":memory:")),
+        Layer.provideMerge(EventStore.layer),
         Layer.provideMerge(tempAttachmentsLayer),
+        Layer.provideMerge(Database.layer(":memory:")),
         Layer.provideMerge(BunServices.layer),
       ),
     ),
@@ -1589,8 +1592,9 @@ test("antigravity answers a prompt at the effort asked for, as far as the model 
     Effect.scoped,
     Effect.provide(
       AntigravityAdapter.layerWith(factory).pipe(
-        Layer.provideMerge(EventStore.layer(":memory:")),
+        Layer.provideMerge(EventStore.layer),
         Layer.provideMerge(tempAttachmentsLayer),
+        Layer.provideMerge(Database.layer(":memory:")),
         Layer.provideMerge(BunServices.layer),
       ),
     ),
