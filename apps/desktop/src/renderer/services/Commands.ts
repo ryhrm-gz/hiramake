@@ -292,6 +292,52 @@ export class StartThread extends Command.Service<StartThread>()("ade/desktop/Sta
   )
 }
 
+/** How much of a thread's title, which is all of its first message, a dialog shows. */
+const DIALOG_TITLE_LENGTH = 60
+
+export class ConfirmDeleteThread extends Command.Service<ConfirmDeleteThread>()("ade/desktop/ConfirmDeleteThread", {
+  args: {
+    title: Schema.String,
+    running: Schema.Boolean,
+  },
+  success: Schema.Boolean,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const bridge = yield* DesktopBridge
+      return ({ title, running }) => {
+        const characters = [...title]
+        const shown = characters.length > DIALOG_TITLE_LENGTH
+          ? `${characters.slice(0, DIALOG_TITLE_LENGTH).join("")}…`
+          : title
+        return bridge.confirm({
+          message: `スレッド「${shown}」を削除しますか？`,
+          detail: `${running ? "実行中の処理は中断されます。" : ""}会話の履歴と添付ファイルが削除され、元に戻せません。`,
+          confirmLabel: "削除",
+        })
+      }
+    }),
+  )
+}
+
+export class DeleteThread extends Command.Service<DeleteThread>()("ade/desktop/DeleteThread", {
+  args: {
+    threadId: Schema.String,
+  },
+  mode: "concurrent",
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ threadId }) =>
+        client.deleteThread({ params: { threadId } }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
 export class SendTurn extends Command.Service<SendTurn>()("ade/desktop/SendTurn", {
   args: {
     threadId: Schema.String,

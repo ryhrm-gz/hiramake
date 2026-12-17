@@ -9,9 +9,11 @@ import { AdeEvents } from "../../services/AdeEvents"
 import { EventFeed } from "../../services/EventFeed"
 import {
   AddProject,
+  ConfirmDeleteThread,
   ConfirmRemoveWorktree,
   CopyText,
   CreateWorktree,
+  DeleteThread,
   DiscardWorktree,
   failureMessage,
   OpenInEditor,
@@ -48,6 +50,7 @@ import {
   isThreadArchived,
   isThreadVisible,
   threadsForWorktree,
+  threadTitle,
   type WorkspaceState,
   type WorktreeEntry,
 } from "../../state/WorkspaceState"
@@ -67,6 +70,7 @@ import {
   effectiveTabs,
   materialize,
   moveItem,
+  removeTab,
   setTabs,
   tabKey,
 } from "./lib/tabs"
@@ -400,8 +404,14 @@ const sidePanelContent = AppDef.fragment((h, model: AppModel, workspace: Workspa
       const active = activeTabOf(effectiveTabs(model.tabs, path))
       return ThreadHistory(h, {
         key: `history:${path}`,
-        props: buildThreadHistoryProps(workspace, entry, active?._tag === "Thread" ? active.threadId : null),
-        onEmit: { OpenedThread: ({ threadId }) => AppMessage.OpenedHistoryThread({ threadId }) },
+        props: buildThreadHistoryProps(workspace, entry, {
+          shownThreadId: active?._tag === "Thread" ? active.threadId : null,
+          canDelete: isConnected(h.queries.workspace) && !h.isRunning(ConfirmDeleteThread),
+        }),
+        onEmit: {
+          OpenedThread: ({ threadId }) => AppMessage.OpenedHistoryThread({ threadId }),
+          ClickedDelete: ({ threadId }) => AppMessage.ClickedDeleteThread({ threadId }),
+        },
       })
     }
   }
@@ -730,11 +740,10 @@ export const AppNoDeps = AppDef.make({
       const current = currentWorktreePath($.model, $.queries.workspace)
       if (current === null) return $.model
       const before = effectiveTabs($.model.tabs, current)
-      const index = before.items.findIndex((tab) => tabKey(tab) === key)
-      if (index < 0) return $.model
-      const items = before.items.filter((tab) => tabKey(tab) !== key)
+      if (!before.items.some((tab) => tabKey(tab) === key)) return $.model
+      const after = removeTab(before, key)
       // Closing the last tab leaves a fresh composer, not the closed one's draft.
-      if (items.length === 0) {
+      if (after.items.length === 0) {
         const id = `new-${$.model.nextTabId}`
         const next = $.evolve({
           tabs: (tabs) => setTabs(tabs, current, { items: [{ _tag: "NewThread", id }], active: id }),
@@ -746,9 +755,7 @@ export const AppNoDeps = AppDef.make({
         const removing = next.evolve({ removingWorktrees: (list) => [...list, current], error: null })
         return removing.run(saveOpenTabs(removing.model), discardWorktree(current))
       }
-      const neighbor = items[Math.min(index, items.length - 1)]!
-      const active = before.active === key || before.active === null ? tabKey(neighbor) : before.active
-      const next = $.evolve({ tabs: (tabs) => setTabs(tabs, current, { items, active }) })
+      const next = $.evolve({ tabs: (tabs) => setTabs(tabs, current, after) })
       return next.run(saveOpenTabs(next.model))
     },
     ClickedNewTab: ($) => {
@@ -834,6 +841,37 @@ export const AppNoDeps = AppDef.make({
       })
       return next.run(saveOpenTabs(next.model))
     },
+    ClickedDeleteThread: ($, { threadId }) => {
+      const workspaceResult = $.queries.workspace
+      if (!AsyncResult.isSuccess(workspaceResult) || workspaceResult.waiting) return $.model
+      const thread = workspaceResult.value.threads.get(threadId)
+      if (thread === undefined) return $.model
+      return $.evolve({ error: null }).run(
+        Command.map(
+          ConfirmDeleteThread.make({ title: threadTitle(thread), running: thread.status === "running" }),
+          (confirmed) => AppMessage.CompletedConfirmDeleteThread({ threadId, confirmed }),
+        ),
+      )
+    },
+    CompletedConfirmDeleteThread: ($, { threadId, confirmed }) => {
+      if (!confirmed) return $.model
+      // Its tabs close first, so none is left showing a thread that is gone.
+      const next = $.evolve({
+        tabs: (tabs) =>
+          Object.fromEntries(Object.entries(tabs).map(([path, open]) => [path, removeTab(open, threadId)])),
+      })
+      return next.run(
+        saveOpenTabs(next.model),
+        DeleteThread.make({ threadId }).pipe(
+          Command.match({
+            onSuccess: () => AppMessage.SucceededDeleteThread(),
+            onFailure: (err) => AppMessage.FailedDeleteThread({ message: err.message }),
+          }),
+        ),
+      )
+    },
+    SucceededDeleteThread: ($) => $.model,
+    FailedDeleteThread: ($, { message }) => $.evolve({ error: `スレッドを削除できませんでした: ${message}` }),
     StartedNewThread: ($, { tabId, threadId }) => {
       const next = $.evolve({
         tabs: (tabs) => {
@@ -934,6 +972,8 @@ const AppDomainLive = Layer.mergeAll(
   RemoveWorktree.layer.pipe(Layer.provide(AdeClient.layer)),
   DiscardWorktree.layer.pipe(Layer.provide(AdeClient.layer)),
   ConfirmRemoveWorktree.layer,
+  ConfirmDeleteThread.layer,
+  DeleteThread.layer.pipe(Layer.provide(AdeClient.layer)),
   PickDirectory.layer,
   OpenInEditor.layer,
   OpenInTerminal.layer,

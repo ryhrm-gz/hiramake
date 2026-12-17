@@ -7,8 +7,10 @@ import { Effect, Layer } from "effect"
 import {
   AddProject,
   CommandError,
+  ConfirmDeleteThread,
   ConfirmRemoveWorktree,
   CreateWorktree,
+  DeleteThread,
   DiscardWorktree,
   InterruptThread,
   OpenInEditor,
@@ -118,7 +120,7 @@ export const saveOpenTabsLayer = SaveOpenTabs.toLayer(() => Effect.void)
 
 /**
  * The App's own Commands. Picking a folder answers `pickedDirectory`, and the
- * worktree removal dialog answers `confirmRemove`. `keepWorktree` is why a worktree closed
+ * dialogs that remove a worktree or a thread answer `confirmRemove`. `keepWorktree` is why a worktree closed
  * before its first message is kept.
  */
 export const appCommandsLayer = (
@@ -142,6 +144,8 @@ export const appCommandsLayer = (
       Effect.succeed({ kept: options.keepWorktree ?? null, branchError: null }).pipe(Effect.delay("800 millis"))
     ),
     ConfirmRemoveWorktree.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
+    ConfirmDeleteThread.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
+    DeleteThread.toLayer(() => Effect.void),
     OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
     OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
     savePreferencesLayer,
@@ -157,6 +161,8 @@ export const appCommandsPendingLayer = Layer.mergeAll(
   RemoveWorktree.toLayer(() => Effect.never),
   DiscardWorktree.toLayer(() => Effect.never),
   ConfirmRemoveWorktree.toLayer(() => Effect.succeed(true)),
+  ConfirmDeleteThread.toLayer(() => Effect.succeed(true)),
+  DeleteThread.toLayer(() => Effect.never),
   OpenInEditor.toLayer(() => Effect.never),
   OpenInTerminal.toLayer(() => Effect.never),
 )

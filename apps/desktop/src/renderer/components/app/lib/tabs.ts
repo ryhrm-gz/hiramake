@@ -22,6 +22,16 @@ export const setTabs = (tabs: TabsByWorktree, path: string, next: WorktreeTabs):
   [path]: next,
 })
 
+/** `tabs` without the one at `key`. If it was the one shown, its neighbour is now. */
+export const removeTab = (tabs: WorktreeTabs, key: string): WorktreeTabs => {
+  const index = tabs.items.findIndex((tab) => tabKey(tab) === key)
+  if (index < 0) return tabs
+  const items = tabs.items.filter((_, i) => i !== index)
+  const neighbor = items[Math.min(index, items.length - 1)]
+  if (neighbor === undefined) return { items, active: null }
+  return { items, active: tabs.active === key || tabs.active === null ? tabKey(neighbor) : tabs.active }
+}
+
 /** `items` with the one at `from` taken out and put back at `to`. */
 export const moveItem = <A>(items: ReadonlyArray<A>, from: number, to: number): ReadonlyArray<A> => {
   const moved = [...items]

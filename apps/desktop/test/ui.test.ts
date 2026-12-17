@@ -41,9 +41,11 @@ import { WorktreeViewEvents, WorktreeViewNoDeps } from "../src/renderer/componen
 import {
   AddProject,
   CommandError,
+  ConfirmDeleteThread,
   ConfirmRemoveWorktree,
   CopyText,
   CreateWorktree,
+  DeleteThread,
   DiscardWorktree,
   InterruptThread,
   OpenInEditor,
@@ -743,17 +745,69 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
   })
   const entry = { path: "/Users/me/ade", projectCwd: "/Users/me/ade", branch: "main", isRoot: true }
   Effect.gen(function*() {
-    const s = yield* HtmlScene.make(ThreadHistory, buildThreadHistoryProps(workspace, entry, "t-recent"))
-    s.expect(HtmlLocator.role("button", { name: /Latest task/ })).toHaveAttribute("aria-current", "true")
-      .expect(HtmlLocator.role("button", { name: /Kept task/ })).toHaveText(/削除済み Worktree old/)
-    expect(s.all(HtmlLocator.role("button")).map((item) => Locator.textOf(item))).toEqual([
+    const s = yield* HtmlScene.make(ThreadHistory, buildThreadHistoryProps(workspace, entry, { shownThreadId: "t-recent", canDelete: true }))
+    s.expect(HtmlLocator.role("button", { name: /^Antigravity.*Latest task/ })).toHaveAttribute("aria-current", "true")
+      .expect(HtmlLocator.role("button", { name: /^Claude.*Kept task/ })).toHaveText(/削除済み Worktree old/)
+    expect(s.all(HtmlLocator.role("listitem")).map((item) => Locator.textOf(item))).toEqual([
       expect.stringContaining("Latest task"),
       expect.stringContaining("Kept task"),
     ])
-    s.click(HtmlLocator.role("button", { name: /Kept task/ }))
+    s.click(HtmlLocator.role("button", { name: /^Claude.*Kept task/ }))
       .emitted(ThreadHistoryEvents.OpenedThread({ threadId: "t-kept" }))
-      .props(buildThreadHistoryProps(makeWorkspace(), entry, null))
+      .click(HtmlLocator.role("button", { name: "スレッド Kept task を削除" }))
+      .emitted(ThreadHistoryEvents.ClickedDelete({ threadId: "t-kept" }))
+      .props(buildThreadHistoryProps(workspace, entry, { shownThreadId: null, canDelete: false }))
+      .expect(HtmlLocator.role("button", { name: "スレッド Kept task を削除" })).toBeDisabled()
+      .props(buildThreadHistoryProps(makeWorkspace(), entry, { shownThreadId: null, canDelete: true }))
       .expect(Locator.text("この Worktree にはまだスレッドがありません")).toExist()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App deletes a thread from the history once confirmed, closing its tab first", () => {
+  const cwd = "/Users/me/ade"
+  const running = makeThread({ threadId: "t-run", cwd, createdSeq: 3, title: "Running task", status: "running" })
+  const other = makeThread({ threadId: "t-other", cwd, createdSeq: 2, title: "Other task" })
+  const workspace = makeWorkspace({
+    lastSeq: 3,
+    projects: new Map([[cwd, makeProject(cwd)]]),
+    threads: new Map([[running.threadId, running], [other.threadId, other]]),
+  })
+  const history = `history:${cwd}`
+  const view = `worktree:${cwd}`
+  const clickedDelete = (threadId: string) => ThreadHistoryEvents.ClickedDelete({ threadId })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    s.loaded("workspace", workspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
+      .click(railButton("履歴"))
+      .childEmit(ThreadHistory, history, ThreadHistoryEvents.OpenedThread({ threadId: "t-other" }))
+      .resolve(SaveOpenTabs, Component.noop)
+      .childEmit(ThreadHistory, history, ThreadHistoryEvents.OpenedThread({ threadId: "t-run" }))
+      .resolve(SaveOpenTabs, Component.noop)
+
+    // Nothing happens until it is confirmed
+    s.childEmit(ThreadHistory, history, clickedDelete("t-run")).expectExact(ConfirmDeleteThread)
+    expect(s.pending[0]?.command.args).toEqual({ title: "Running task", running: true })
+    expect(childProps(s, ThreadHistory).canDelete).toBe(false)
+    s.resolve(ConfirmDeleteThread, false).expectNone()
+    expect(childProps(s, WorktreeViewNoDeps, view).activeKey).toBe("t-run")
+
+    s.childEmit(ThreadHistory, history, clickedDelete("t-run"))
+      .resolve(ConfirmDeleteThread, true)
+      .resolve(SaveOpenTabs, Component.noop)
+      .expectExact(DeleteThread)
+    expect(s.pending[0]?.command.args).toEqual({ threadId: "t-run" })
+    expect(childProps(s, WorktreeViewNoDeps, view)).toMatchObject({ activeKey: "t-other", tabs: [{ key: "t-other" }] })
+    s.resolve(DeleteThread, Component.noop)
+
+    // The last tab leaves a composer, and a failure is told
+    s.childEmit(ThreadHistory, history, clickedDelete("t-other"))
+      .resolve(ConfirmDeleteThread, true)
+      .resolve(SaveOpenTabs, Component.noop)
+      .fail(DeleteThread, new CommandError({ message: "offline" }))
+    expect(childProps(s, WorktreeViewNoDeps, view).activeKey).toBe(`auto:${cwd}`)
+    expect(childProps(s, SidebarNoDeps).error).toBe("スレッドを削除できませんでした: offline")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -2286,6 +2340,8 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
         RemoveWorktree.toLayer(() => Effect.die("unused")),
         DiscardWorktree.toLayer(() => Effect.die("unused")),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
+        ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
+        DeleteThread.toLayer(() => Effect.die("unused")),
         PickDirectory.toLayer(() => Effect.succeed(null)),
         unusedGitLayers,
         unusedTerminalLayers,
@@ -2345,6 +2401,8 @@ test("App submits NewThreadPanel through AdeClient POST /threads with initialMes
         RemoveWorktree.toLayer(() => Effect.die("unused")),
         DiscardWorktree.toLayer(() => Effect.die("unused")),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
+        ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
+        DeleteThread.toLayer(() => Effect.die("unused")),
         PickDirectory.toLayer(() => Effect.succeed(null)),
         unusedGitLayers,
         unusedTerminalLayers,
@@ -3279,6 +3337,8 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
         RemoveWorktree.toLayer(() => Effect.die("unused")),
         DiscardWorktree.toLayer(() => Effect.die("unused")),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
+        ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
+        DeleteThread.toLayer(() => Effect.die("unused")),
         PickDirectory.toLayer(() => Effect.succeed(null)),
         OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
         OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
@@ -4122,6 +4182,8 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
         RemoveWorktree.toLayer(() => Effect.die("unused")),
         DiscardWorktree.toLayer(() => Effect.die("unused")),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
+        ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
+        DeleteThread.toLayer(() => Effect.die("unused")),
         PickDirectory.toLayer(() => Effect.succeed(null)),
       ),
     ),
