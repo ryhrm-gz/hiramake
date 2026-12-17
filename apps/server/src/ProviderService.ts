@@ -5,6 +5,7 @@ import {
   type GitAction,
   type MessageInput,
   normalizeCwd,
+  placeAt,
   type ProviderCatalogEntry,
   ProviderKinds,
   type ProviderModelsResponse,
@@ -17,9 +18,11 @@ import {
   TurnInProgress,
   type PermissionMode,
   type ProviderKind,
+  type WorkspaceState,
 } from "@ade/protocol"
 import { AttachmentStore } from "./AttachmentStore"
 import { EventStore } from "./EventStore"
+import { projectAdded } from "./ProjectService"
 import { AntigravityAdapter } from "./providers/AntigravityAdapter"
 import { ClaudeAdapter } from "./providers/ClaudeAdapter"
 import { type ProviderAdapter, TextGenerationFailed } from "./providers/ProviderAdapter"
@@ -28,6 +31,19 @@ import { type ProviderAdapter, TextGenerationFailed } from "./providers/Provider
 export const ThreadIdleTimeout = Context.Reference<Duration.Input>("ade/server/ThreadIdleTimeout", {
   defaultValue: () => Duration.minutes(5),
 })
+
+/** Where a thread that starts in the folder `cwd` belongs, and the event that adds the folder if it is nothing yet. */
+const placeForThread = (workspace: WorkspaceState, cwd: string) => {
+  const place = placeAt(workspace, cwd)
+  if (place !== undefined) {
+    return { added: [], projectId: place.project.projectId, worktreeId: place.worktree?.worktreeId ?? null }
+  }
+  // Removed, or of a project that was.
+  const worktree = [...workspace.worktrees.values()].filter(({ path }) => path === cwd).at(-1)
+  if (worktree !== undefined) return { added: [], projectId: worktree.projectId, worktreeId: worktree.worktreeId }
+  const added = projectAdded(workspace, cwd)
+  return { added: [added], projectId: added.projectId, worktreeId: null }
+}
 
 /**
  * Single entry point for thread operations: routes each thread to its adapter.
@@ -140,7 +156,9 @@ export class ProviderService extends Context.Service<ProviderService, {
         const workspace = yield* store.workspace
         const thread = workspace.threads.get(threadId)
         if (thread === undefined) return yield* new ThreadNotFound({ threadId })
-        if (workspace.worktrees.get(normalizeCwd(thread.cwd))?.removed) return yield* new ThreadArchived({ threadId })
+        if (thread.worktreeId !== null && workspace.worktrees.get(thread.worktreeId)?.removed) {
+          return yield* new ThreadArchived({ threadId })
+        }
         return thread
       })
 
@@ -165,7 +183,7 @@ export class ProviderService extends Context.Service<ProviderService, {
         if (!adapter) return yield* new ProviderUnavailable({ provider: input.provider })
         // Before the thread exists, so a missing file leaves no empty thread behind.
         const firstTurn = input.initialMessage === undefined ? null : yield* openMessage(input.initialMessage)
-        const cwd = normalizeCwd(input.cwd) || input.cwd
+        const cwd = normalizeCwd(input.cwd)
         const { settings } = yield* store.workspace
         const agentSettings = settings.agents[input.provider]
         const configuredMode = agentSettings.permissionMode
@@ -174,15 +192,20 @@ export class ProviderService extends Context.Service<ProviderService, {
         const effort = input.effort ?? agentSettings.defaultEffort ?? undefined
         const threadId = crypto.randomUUID()
         threads.set(threadId, adapter)
-        yield* store.append({
-          _tag: "ThreadStarted",
-          threadId,
-          provider: input.provider,
-          cwd,
-          ...(model !== undefined ? { model } : {}),
-          ...(effort !== undefined ? { effort } : {}),
-          ...(permissionMode !== undefined ? { permissionMode } : {}),
-          ...(input.gitAction !== undefined ? { gitAction: input.gitAction } : {}),
+        yield* store.appendFrom((workspace) => {
+          const { added, projectId, worktreeId } = placeForThread(workspace, cwd)
+          return [...added, {
+            _tag: "ThreadStarted",
+            threadId,
+            projectId,
+            ...(worktreeId !== null ? { worktreeId } : {}),
+            provider: input.provider,
+            cwd,
+            ...(model !== undefined ? { model } : {}),
+            ...(effort !== undefined ? { effort } : {}),
+            ...(permissionMode !== undefined ? { permissionMode } : {}),
+            ...(input.gitAction !== undefined ? { gitAction: input.gitAction } : {}),
+          }]
         })
         yield* adapter.startSession({
           threadId,

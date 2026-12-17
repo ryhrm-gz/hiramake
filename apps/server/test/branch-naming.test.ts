@@ -5,7 +5,7 @@ import { basename, join } from "node:path"
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Layer, Schedule, Stream } from "effect"
-import { type AppEvent, type GitAction, hasInitialBranch, type StoredEvent } from "@ade/protocol"
+import { type AppEvent, type GitAction, hasInitialBranch, type StoredEvent, worktreeAt } from "@ade/protocol"
 import { BranchNamingLive, firstPrompt, parseBranchName } from "../src/BranchNaming"
 import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
@@ -135,7 +135,6 @@ test("the first prompt names the branch while its turn still runs, and the folde
       initialMessage: { text: "CSV で書き出せるようにして", attachmentIds: [] },
     })
     expect(yield* branchRenamed).toMatchObject({
-      projectCwd: repo,
       path,
       branch: "feat/export-csv",
     })
@@ -182,7 +181,7 @@ test("the model chosen in the settings names the branch, and a failure is tried 
       Effect.retry({ times: 200, schedule: Schedule.spaced("10 millis") }),
     )
     yield* Effect.sleep("50 millis")
-    expect((yield* store.workspace).worktrees.get(path)?.branch).toBe("wt-retry")
+    expect(worktreeAt(yield* store.workspace, path)?.branch).toBe("wt-retry")
 
     yield* store.append({ _tag: "TurnStarted", threadId, turnId: "t2", text: "次の依頼" })
     expect((yield* branchRenamed).branch).toBe("fix/login")

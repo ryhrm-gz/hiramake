@@ -32,6 +32,8 @@ export class EventStore extends Context.Service<EventStore, {
    * the last words of an agent being stopped, is left out.
    */
   append(event: AppEvent): Effect.Effect<number>
+  /** Appends the events that `decide` finds called for in the workspace, which nothing else changes meanwhile. */
+  appendFrom(decide: (workspace: WorkspaceState) => ReadonlyArray<AppEvent>): Effect.Effect<void>
   /** The projects, worktrees, threads and settings as they are now. */
   readonly workspace: Effect.Effect<WorkspaceState>
   /** The workspace, then every event from there on, with no gap and no duplicates. */
@@ -52,6 +54,7 @@ type EventRow = typeof EventRow.Type
 
 const EventJson = Schema.fromJsonString(AppEvent)
 
+const ProjectRow = Schema.Struct({ ...ProjectState.fields, removed: Schema.BooleanFromBit })
 const WorktreeRow = Schema.Struct({ ...WorktreeState.fields, removed: Schema.BooleanFromBit })
 
 /** `status` has no column: a thread runs while it has an active turn. */
@@ -68,7 +71,7 @@ const SettingsRow = Schema.Struct({
 
 const encodeEvent = Schema.encodeSync(EventJson)
 const decodeEvent = Schema.decodeUnknownEffect(EventJson)
-const encodeProject = Schema.encodeSync(ProjectState)
+const encodeProject = Schema.encodeSync(ProjectRow)
 const encodeWorktree = Schema.encodeSync(WorktreeRow)
 const encodeThread = Schema.encodeSync(ThreadRow)
 const encodeSettings = Schema.encodeSync(SettingsRow)
@@ -89,11 +92,13 @@ const make = Effect.gen(function*() {
 
   const saveProject = (project: ProjectState) => {
     const row = encodeProject(project)
-    return sql`INSERT INTO projects ${sql.insert(row)} ON CONFLICT (cwd) DO UPDATE SET ${sql.update(row, ["cwd"])}`
+    return sql`INSERT INTO projects ${sql.insert(row)}
+      ON CONFLICT (project_id) DO UPDATE SET ${sql.update(row, ["projectId"])}`
   }
   const saveWorktree = (worktree: WorktreeState) => {
     const row = encodeWorktree(worktree)
-    return sql`INSERT INTO worktrees ${sql.insert(row)} ON CONFLICT (path) DO UPDATE SET ${sql.update(row, ["path"])}`
+    return sql`INSERT INTO worktrees ${sql.insert(row)}
+      ON CONFLICT (worktree_id) DO UPDATE SET ${sql.update(row, ["worktreeId"])}`
   }
   const saveThread = ({ status: _, ...thread }: ThreadState) => {
     const row = encodeThread(thread)
@@ -107,9 +112,7 @@ const make = Effect.gen(function*() {
 
   /** Saves what is different in `next`. */
   const saveChanges = Effect.fnUntraced(function*(next: WorkspaceState) {
-    const projects = changes(workspace.projects, next.projects)
-    yield* Effect.forEach(projects.saved, saveProject, { discard: true })
-    yield* Effect.forEach(projects.deleted, (cwd) => sql`DELETE FROM projects WHERE cwd = ${cwd}`, { discard: true })
+    yield* Effect.forEach(changes(workspace.projects, next.projects).saved, saveProject, { discard: true })
     yield* Effect.forEach(changes(workspace.worktrees, next.worktrees).saved, saveWorktree, { discard: true })
     const threads = changes(workspace.threads, next.threads)
     yield* Effect.forEach(threads.saved, saveThread, { discard: true })
@@ -134,7 +137,7 @@ const make = Effect.gen(function*() {
           WHERE ${sql.in("id", event.attachments.map(({ id }) => id))}`
       : Effect.void
 
-  const append = Effect.fn("EventStore.append")(
+  const appendUnlocked = Effect.fnUntraced(
     function*(event: AppEvent) {
       const threadId = "threadId" in event ? event.threadId : null
       if (threadId !== null && event._tag !== "ThreadStarted" && !workspace.threads.has(threadId)) {
@@ -162,6 +165,14 @@ const make = Effect.gen(function*() {
       return stored.seq
     },
     Effect.orDie,
+    Effect.uninterruptible,
+  )
+
+  const append = Effect.fn("EventStore.append")(appendUnlocked, Semaphore.withPermits(lock, 1))
+
+  const appendFrom = Effect.fn("EventStore.appendFrom")(
+    (decide: (workspace: WorkspaceState) => ReadonlyArray<AppEvent>) =>
+      Effect.suspend(() => Effect.forEach(decide(workspace), appendUnlocked, { discard: true })),
     Effect.uninterruptible,
     Semaphore.withPermits(lock, 1),
   )
@@ -237,6 +248,7 @@ const make = Effect.gen(function*() {
 
   return EventStore.of({
     append,
+    appendFrom,
     workspace: Effect.sync(() => workspace),
     stream,
     threadEvents,
@@ -258,7 +270,7 @@ const loadWorkspace = Effect.gen(function*() {
   const [settings = emptyWorkspace] = yield* all(SettingsRow, "settings", "id")
   return fromSnapshot({
     lastSeq: last!.seq,
-    projects: yield* all(ProjectState, "projects", "addedSeq"),
+    projects: yield* all(ProjectRow, "projects", "addedSeq"),
     worktrees: yield* all(WorktreeRow, "worktrees", "createdSeq"),
     threads: threads.map((thread): ThreadState => ({
       ...thread,

@@ -4,6 +4,7 @@ import type { Socket } from "effect/socket"
 import * as SocketMod from "effect/socket/Socket"
 import {
   normalizeCwd,
+  placeAt,
   TerminalClientMessage,
   TerminalCreationFailed,
   type TerminalInfo,
@@ -151,12 +152,7 @@ export class TerminalService extends Context.Service<TerminalService, {
         const cwd = normalizeCwd(rawCwd)
         if (cwd === "") return yield* new WorktreeNotFound({ path: rawCwd })
 
-        const { projects, worktrees } = yield* store.workspace
-        const worktree = worktrees.get(cwd)
-        const isRegistered = projects.has(cwd) ||
-          (worktree !== undefined && !worktree.removed && projects.has(worktree.projectCwd))
-
-        if (!isRegistered) {
+        if (placeAt(yield* store.workspace, cwd) === undefined) {
           return yield* new WorktreeNotFound({ path: rawCwd })
         }
 

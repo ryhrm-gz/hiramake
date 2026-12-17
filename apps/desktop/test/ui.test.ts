@@ -123,6 +123,7 @@ import { SavePreferences } from "../src/renderer/services/PreferencesStore"
 import { defaultLayout, type Layout } from "../src/renderer/state/Layout"
 import { noOpenTabs, type OpenTabs } from "../src/renderer/state/OpenTabs"
 import { defaultPreferences } from "../src/renderer/state/Preferences"
+import { worktreesForProject } from "../src/renderer/state/WorkspaceState"
 import { shownPrompt, typedPrompt } from "./prompt-editor"
 
 const nth = (locator: Locator.Locator, index: number): Locator.Locator =>
@@ -221,11 +222,14 @@ const closeDialog = DialogEvents.RequestedClose({ reason: "close-press" })
 const selectTab = (value: string) => TabsEvents.Selected({ value, activationDirection: "none" })
 const toggleOpen = (open: boolean) => CollapsibleEvents.Toggled({ open, reason: "trigger-press" })
 
+/** Its id is its folder, as a worktree's. */
 const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}): ProjectState => ({
+  projectId: cwd,
   cwd,
   branch: "main",
   addedSeq: 1,
   addedAt: "2026-12-13T10:00:00.000Z",
+  removed: false,
   ...overrides,
 })
 
@@ -234,9 +238,10 @@ const makeWorkspace = (overrides: Partial<WorkspaceState> = {}): WorkspaceState 
   ...overrides,
 })
 
-const makeWorktree = (path: string, projectCwd: string, branch: string, createdSeq = 2): WorktreeState => ({
+const makeWorktree = (path: string, projectId: string, branch: string, createdSeq = 2): WorktreeState => ({
+  worktreeId: path,
+  projectId,
   path,
-  projectCwd,
   branch,
   createdSeq,
   createdAt: "2026-12-13T10:00:02.000Z",
@@ -254,6 +259,8 @@ const userMessage = (text: string) => ({
 
 const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
   threadId: "t1",
+  projectId: overrides.cwd ?? "/Users/me/ade",
+  worktreeId: null,
   title: null,
   provider: "claude",
   cwd: "/Users/me/ade",
@@ -538,7 +545,7 @@ test("App shows a git error when the picked folder is not a repository", () => {
 test("App lists worktrees under projects, creates one with '+', collapses, and removes the project", () => {
   const t1 = makeThread({
     threadId: "t1",
-    cwd: "/Users/me/ryhrm-gz-ade/ade/k3j9x2",
+    projectId: "/Users/me/ade", worktreeId: "/Users/me/ryhrm-gz-ade/ade/k3j9x2", cwd: "/Users/me/ryhrm-gz-ade/ade/k3j9x2",
     status: "running",
     createdSeq: 3,
     title: "Fix sidebar bug",
@@ -971,7 +978,7 @@ test("ThreadPanel shows its folder from the home folder, next to its branch", ()
 
 test("ThreadHistory lists the worktree's threads, marks the one shown, and reports the one clicked", () => {
   const latest = makeThread({ threadId: "t-recent", provider: "antigravity", createdSeq: 5, title: "Latest task" })
-  const kept = makeThread({ threadId: "t-kept", cwd: "/Users/me/wt/old", createdSeq: 3, title: "Kept task" })
+  const kept = makeThread({ threadId: "t-kept", projectId: "/Users/me/ade", worktreeId: "/Users/me/wt/old", cwd: "/Users/me/wt/old", createdSeq: 3, title: "Kept task" })
   const workspace = makeWorkspace({
     projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
     worktrees: new Map([
@@ -980,7 +987,7 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
     threads: new Map([[latest.threadId, latest], [kept.threadId, kept]]),
     settings: { ...defaultSettings, deleteThreadsWithWorktree: false },
   })
-  const entry = { path: "/Users/me/ade", projectCwd: "/Users/me/ade", branch: "main", isRoot: true }
+  const entry = worktreesForProject(workspace, makeProject("/Users/me/ade"))[0]!
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(ThreadHistory, buildThreadHistoryProps(workspace, entry, { shownThreadId: "t-recent", canDelete: true }))
     s.expect(HtmlLocator.role("button", { name: /^Antigravity.*Latest task/ })).toHaveAttribute("aria-current", "true")
@@ -1088,10 +1095,10 @@ test("WorktreeViewNoDeps shows a dragged tab where it would land and reports the
 
 test("App opens past threads from the worktree history as tabs, adds and closes tabs, and swaps a started composer for its thread", () => {
   const rootThread = makeThread({ threadId: "t-root", cwd: "/Users/me/ade", createdSeq: 3, title: "Root work" })
-  const old = makeThread({ threadId: "t-old", cwd: "/Users/me/wt/feat", createdSeq: 4, title: "Earlier task" })
+  const old = makeThread({ threadId: "t-old", projectId: "/Users/me/ade", worktreeId: "/Users/me/wt/feat", cwd: "/Users/me/wt/feat", createdSeq: 4, title: "Earlier task" })
   const recent = makeThread({
     threadId: "t-recent",
-    cwd: "/Users/me/wt/feat",
+    projectId: "/Users/me/ade", worktreeId: "/Users/me/wt/feat", cwd: "/Users/me/wt/feat",
     createdSeq: 5,
     provider: "antigravity",
     title: "Latest task",
@@ -1457,7 +1464,7 @@ test("SettingsPanel toggles whether deleting a worktree deletes its threads", ()
 })
 
 test("App deletes a worktree after confirmation and falls back to the project folder", () => {
-  const thread = makeThread({ threadId: "t1", cwd: "/Users/me/wt/feat", createdSeq: 3, title: "Feat work" })
+  const thread = makeThread({ threadId: "t1", projectId: "/Users/me/ade", worktreeId: "/Users/me/wt/feat", cwd: "/Users/me/wt/feat", createdSeq: 3, title: "Feat work" })
   const workspace = makeWorkspace({
     lastSeq: 3,
     projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
@@ -1624,7 +1631,7 @@ test("App asks before removing a closed worktree that has changes, and keeps one
 })
 
 test("App keeps a worktree with a thread, and the project folder, when their last tab closes", () => {
-  const thread = makeThread({ threadId: "t1", cwd: newWorktree, createdSeq: 3, title: "Work" })
+  const thread = makeThread({ threadId: "t1", projectId: "/Users/me/ade", worktreeId: newWorktree, cwd: newWorktree, createdSeq: 3, title: "Work" })
   Effect.gen(function*() {
     for (const path of [newWorktree, "/Users/me/ade"]) {
       const { s, isDeleting } = yield* closeLastTab(workspaceWithNewWorktree([thread]), path)
@@ -1957,7 +1964,7 @@ test("SettingsPanel shows loading and error states for provider models", () => {
 })
 
 test("App lists threads kept from deleted worktrees in the project folder's history, read-only", () => {
-  const kept = makeThread({ threadId: "t-kept", cwd: "/Users/me/wt/old", createdSeq: 3, title: "Kept task" })
+  const kept = makeThread({ threadId: "t-kept", projectId: "/Users/me/ade", worktreeId: "/Users/me/wt/old", cwd: "/Users/me/wt/old", createdSeq: 3, title: "Kept task" })
   const workspace = makeWorkspace({
     lastSeq: 4,
     projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
@@ -2630,7 +2637,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     ]),
     worktrees: new Map([["/tmp/wt/repo-one/feat", makeWorktree("/tmp/wt/repo-one/feat", "/tmp/repo-one", "feat/login", 3)]]),
     threads: new Map([
-      ["t1", makeThread({ threadId: "t1", cwd: "/tmp/wt/repo-one/feat", createdSeq: 4, title: "Work on feat" })],
+      ["t1", makeThread({ threadId: "t1", projectId: "/tmp/repo-one", worktreeId: "/tmp/wt/repo-one/feat", cwd: "/tmp/wt/repo-one/feat", createdSeq: 4, title: "Work on feat" })],
       ["t2", makeThread({ threadId: "t2", cwd: "/tmp/repo-two", createdSeq: 5, title: "Work on repo-two" })],
     ]),
   })
@@ -3274,7 +3281,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     projects: new Map([[repoPath, makeProject(repoPath, { addedSeq: 1 })]]),
     worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat/login", 2)]]),
     threads: new Map([
-      ["t1", makeThread({ threadId: "t1", cwd: wtPath, createdSeq: 2, title: "Check git diff" })],
+      ["t1", makeThread({ threadId: "t1", projectId: repoPath, worktreeId: wtPath, cwd: wtPath, createdSeq: 2, title: "Check git diff" })],
     ]),
   })
 
@@ -4218,7 +4225,7 @@ test("App toggles bottom terminal drawer from its rail button and shortcuts with
     lastSeq: 2,
     projects: new Map([[repoPath, makeProject(repoPath)]]),
     worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat/login")]]),
-    threads: new Map([["t1", makeThread({ cwd: wtPath })]]),
+    threads: new Map([["t1", makeThread({ projectId: repoPath, worktreeId: wtPath, cwd: wtPath })]]),
   })
 
   Effect.gen(function*() {
@@ -4283,7 +4290,7 @@ test("App opens the terminal drawer in each worktree on its own and keeps it beh
     lastSeq: 2,
     projects: new Map([[repoPath, makeProject(repoPath)]]),
     worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat/login")]]),
-    threads: new Map([["t1", makeThread({ cwd: wtPath })]]),
+    threads: new Map([["t1", makeThread({ projectId: repoPath, worktreeId: wtPath, cwd: wtPath })]]),
   })
 
   Effect.gen(function*() {

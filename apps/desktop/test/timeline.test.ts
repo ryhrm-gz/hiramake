@@ -8,7 +8,7 @@ const log = (...events: ReadonlyArray<AppEvent>): ReadonlyArray<StoredEvent> =>
 
 const turn = { threadId: "t1", turnId: "turn-1" }
 const events = log(
-  { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/repo" },
+  { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/repo" },
   { _tag: "TurnStarted", ...turn, text: "go" },
   { _tag: "SessionRebuilt", threadId: "t1" },
   { _tag: "ThinkingDelta", ...turn, text: "Hm" },

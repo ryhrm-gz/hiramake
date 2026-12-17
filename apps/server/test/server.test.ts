@@ -306,17 +306,18 @@ test("thread round trip over HTTP + SSE", async () => {
       "ToolCompleted",
       "TurnCompleted",
     ])
-    expect(sse.events.map((s) => s.seq)).toEqual(tags.map((_, i) => i + 1))
+    // 1 is the folder added as a project
+    expect(sse.events.map((s) => s.seq)).toEqual(tags.map((_, i) => i + 2))
 
     // a reconnecting client sends Last-Event-ID and only gets what it missed
-    const resumed = yield* openEvents(`${base}/events?threadId=${threadId}`, { "last-event-id": "9" })
+    const resumed = yield* openEvents(`${base}/events?threadId=${threadId}`, { "last-event-id": "10" })
     yield* Effect.promise(() => resumed.waitFor((e) => e._tag === "TurnCompleted"))
-    expect(resumed.events.map((s) => s.seq)).toEqual([10, 11])
+    expect(resumed.events.map((s) => s.seq)).toEqual([11, 12])
 
     // What was said is read apart from the stream, without the deltas of finished messages
     const said = yield* client.getThreadEvents({ params: { threadId }, query: { after: 0 } })
-    expect(said.events.map((s) => s.seq)).toEqual([1, 2, 3, 6, 7, 8, 9, 10, 11])
-    const rest = yield* client.getThreadEvents({ params: { threadId }, query: { after: 10 } })
+    expect(said.events.map((s) => s.seq)).toEqual([2, 3, 4, 7, 8, 9, 10, 11, 12])
+    const rest = yield* client.getThreadEvents({ params: { threadId }, query: { after: 11 } })
     expect(rest.events).toEqual(resumed.events.slice(1))
 
     yield* client.stopThread({ params: { threadId } })
@@ -551,6 +552,7 @@ test("a thread whose Claude session is gone goes on in a new one that is told th
 
     yield* runTurn("first question")
     yield* client.stopThread({ params: { threadId } })
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped"))
     const rebuilt = yield* runTurn("second question")
 
     // Not the id of the lost session, which Claude might still refuse to take again
@@ -590,9 +592,11 @@ test("crash recovery closes stale threads on startup and allows resuming from SQ
     // Phase 1: write an incomplete mid-turn log directly to SQLite (simulating SIGKILL)
     await Effect.gen(function*() {
       const store = yield* EventStore
+      yield* store.append({ _tag: "ProjectAdded", projectId: "p1", cwd: "/tmp/recover" })
       yield* store.append({
         _tag: "ThreadStarted",
         threadId: crashedThreadId,
+        projectId: "p1",
         provider: "claude",
         cwd: "/tmp/recover",
         model: "claude-opus-4-5",
@@ -949,7 +953,7 @@ test("projects endpoints manage normalized folders, SSE emission, thread-filtere
       expect(added1).toEqual({ cwd: projA, seq: 1 })
       const addedEv = yield* Effect.promise(() => globalSse.waitFor((e) => e._tag === "ProjectAdded"))
       // The checked-out branch travels with the event
-      expect(addedEv).toEqual({ _tag: "ProjectAdded", cwd: projA, branch: "main" })
+      expect(addedEv).toEqual({ _tag: "ProjectAdded", projectId: expect.any(String), cwd: projA, branch: "main" })
 
       // Idempotent add returns existing seq and does not append a duplicate event
       const addedDup = yield* client.addProject({ payload: { cwd: projA } })
@@ -964,9 +968,14 @@ test("projects endpoints manage normalized folders, SSE emission, thread-filtere
       expect(addedC.cwd).toBe(projC)
       yield* Effect.promise(() => globalSse.waitFor((e) => e._tag === "ProjectAdded" && e.cwd === projC))
 
-      // Legacy/API-created thread cwd (proj-b) is also recognized as a project and can be removed
+      // The folder a thread was started in (proj-b) was added as a project too, and can be removed
+      const isProjB = (e: AppEvent) => e._tag === "ProjectAdded" && e.cwd === projB
+      const addedB = yield* Effect.promise(() => globalSse.waitFor(isProjB))
+      if (addedB._tag !== "ProjectAdded") throw new Error("unreachable")
+      const { projectId } = addedB
+      const isRemoved = (e: AppEvent) => e._tag === "ProjectRemoved" && e.projectId === projectId
       yield* client.removeProject({ query: { cwd: projB } })
-      yield* Effect.promise(() => globalSse.waitFor((e) => e._tag === "ProjectRemoved" && e.cwd === projB))
+      yield* Effect.promise(() => globalSse.waitFor(isRemoved))
 
       // Missing / invalid remove errors
       const missingRemove = yield* Effect.flip(client.removeProject({ query: { cwd: projB } }))
@@ -976,7 +985,14 @@ test("projects endpoints manage normalized folders, SSE emission, thread-filtere
 
       // Thread-filtered SSE saw only ThreadStarted, never ProjectAdded/ProjectRemoved
       expect(threadSse.events.map((s) => s.event._tag)).toEqual(["ThreadStarted"])
-      expect(globalSse.events.filter((s) => s.event._tag === "ProjectAdded")).toHaveLength(2)
+      expect(globalSse.events.filter((s) => s.event._tag === "ProjectAdded")).toHaveLength(3)
+
+      // It is the same project when a thread is started there again
+      const since = globalSse.events.length
+      yield* client.startThread({ payload: { provider: "claude", cwd: projB } })
+      expect(yield* Effect.promise(() => globalSse.waitFor(isProjB, since))).toMatchObject({ projectId })
+      expect(yield* Effect.promise(() => globalSse.waitFor((e) => e._tag === "ThreadStarted", since))).toMatchObject({ projectId })
+      yield* client.removeProject({ query: { cwd: projB } })
     }).pipe(Effect.scoped, Effect.provide(makeTestLive(fakeQuery, dbPath)), Effect.runPromise)
 
     // Phase 2: restart against same SQLite file and verify persisted projects
@@ -1040,7 +1056,13 @@ test("createWorktree lays out <root>/<project>/<worktree>, separates same-named 
       const created = yield* Effect.promise(() =>
         sse.waitFor((e) => e._tag === "WorktreeCreated" && e.branch === "wt-3")
       )
-      expect(created).toEqual({ _tag: "WorktreeCreated", projectCwd: repoA, path: wt3.path, branch: "wt-3" })
+      expect(created).toEqual({
+        _tag: "WorktreeCreated",
+        worktreeId: expect.any(String),
+        projectId: expect.any(String),
+        path: wt3.path,
+        branch: "wt-3",
+      })
 
       // A thread in a worktree belongs to the worktree's project, not to a project of its own
       yield* client.startThread({ payload: { provider: "claude", cwd: wt1.path } })
@@ -1119,7 +1141,7 @@ test("removeWorktree deletes its threads and branch by default, keeps them when 
       expect(git(repo, "worktree", "list", "--porcelain")).not.toContain(wtA.path)
       expect(git(repo, "branch", "--list", "wt-a")).toBe("")
 
-      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "WorktreeRemoved" && e.path === wtA.path))
+      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "WorktreeRemoved"))
       const tagsForA = sse.events
         .filter((s) => "threadId" in s.event && s.event.threadId === threadA)
         .map((s) => s.event._tag)
@@ -1207,6 +1229,7 @@ test("startThread with initialMessage atomically emits ThreadStarted + TurnStart
     expect(started).toEqual({
       _tag: "ThreadStarted",
       threadId,
+      projectId: expect.any(String),
       provider: "claude",
       cwd: "/tmp/init-msg",
     })
@@ -1922,7 +1945,10 @@ test("a message needs text or files, and a missing file stops it before its thre
       payload: { provider: "claude", cwd: "/tmp", initialMessage: { text: "", attachmentIds: [id] } },
     })
     yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnStarted" && e.threadId === threadId))
-    expect(sse.events[0]?.event).toMatchObject({ _tag: "ThreadStarted", threadId })
+    expect(sse.events.map(({ event }) => event).slice(0, 2)).toMatchObject([
+      { _tag: "ProjectAdded", cwd: "/tmp" },
+      { _tag: "ThreadStarted", threadId },
+    ])
   }).pipe(Effect.scoped, Effect.provide(makeTestLive(fakeQuery)), Effect.runPromise)
 })
 
@@ -1940,7 +1966,8 @@ test("files uploaded a day ago for a message that was never sent are removed", a
       yield* sql`UPDATE attachments SET uploaded_at = '2026-01-01T00:00:00.000Z' WHERE ${sql.in("id", [sent, abandoned])}`
 
       const events = yield* EventStore
-      yield* events.append({ _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp" })
+      yield* events.append({ _tag: "ProjectAdded", projectId: "p1", cwd: "/tmp" })
+      yield* events.append({ _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/tmp" })
       const attachments = [{ id: sent, name: "sent", mimeType: "", size: 1 }]
       yield* events.append({ _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "", attachments })
       expect(yield* store.ofThread("t1")).toEqual([sent])

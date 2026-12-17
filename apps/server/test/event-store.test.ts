@@ -4,17 +4,36 @@ import { mkdtempSync, rmSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Effect, Fiber, Layer, Schedule, Stream } from "effect"
-import { type AppEvent, applyStoredEvent, emptyWorkspace, type StoredEvent } from "@ade/protocol"
+import { SqlClient } from "effect/sql"
+import { type AppEvent, applyStoredEvent, type StoredEvent } from "@ade/protocol"
 import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
 import { sessionHistory } from "../src/providers/sessionHistory"
 
-const run = <A>(body: Effect.Effect<A, never, EventStore>, filename = ":memory:") =>
-  body.pipe(Effect.provide(EventStore.layer.pipe(Layer.provide(Database.layer(filename)))), Effect.runPromise)
+const run = <A, E>(body: Effect.Effect<A, E, EventStore>, filename = ":memory:") =>
+  body.pipe(
+    Effect.provide(EventStore.layer.pipe(Layer.provide(withProject), Layer.provide(Database.layer(filename)))),
+    Effect.runPromise,
+  )
+
+/** The project that `thread` is in, without an event, so that a test's own events are numbered from 1. */
+const withProject = Layer.effectDiscard(
+  SqlClient.SqlClient.use((sql) =>
+    sql`INSERT OR IGNORE INTO projects ${
+      sql.insert({ projectId: "p-tmp", cwd: "/tmp", branch: null, addedSeq: 0, addedAt: "2026-12-17", removed: 0 })
+    }`
+  ),
+)
 
 const turn = { threadId: "t1", turnId: "turn-1" }
 
-const thread = (threadId: string): AppEvent => ({ _tag: "ThreadStarted", threadId, provider: "claude", cwd: "/tmp" })
+const thread = (threadId: string): AppEvent => ({
+  _tag: "ThreadStarted",
+  threadId,
+  projectId: "p-tmp",
+  provider: "claude",
+  cwd: "/tmp",
+})
 
 const threadSeqs = (threadId: string) =>
   Effect.flatMap(EventStore, (store) =>
@@ -89,16 +108,29 @@ const withFile = async (body: (filename: string) => Promise<void>) => {
 test("the workspace is the same after a restart, and the same as the events add up to", () =>
   withFile(async (filename) => {
     const events: ReadonlyArray<AppEvent> = [
-      { _tag: "ProjectAdded", cwd: "/ade", branch: "main" },
-      { _tag: "ProjectAdded", cwd: "/gone" },
-      { _tag: "ProjectRemoved", cwd: "/gone" },
-      { _tag: "WorktreeCreated", projectCwd: "/ade", path: "/wt/a", branch: "a" },
-      { _tag: "WorktreeBranchRenamed", projectCwd: "/ade", path: "/wt/a", branch: "feat/a" },
-      { _tag: "WorktreeCreated", projectCwd: "/ade", path: "/wt/b", branch: "b" },
-      { _tag: "WorktreeRemoved", projectCwd: "/ade", path: "/wt/b" },
+      { _tag: "ProjectAdded", projectId: "p1", cwd: "/ade", branch: "main" },
+      { _tag: "ProjectAdded", projectId: "p2", cwd: "/gone" },
+      { _tag: "ProjectRemoved", projectId: "p2" },
+      { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path: "/wt/a", branch: "a" },
+      { _tag: "WorktreeBranchRenamed", worktreeId: "w1", branch: "feat/a" },
+      { _tag: "WorktreeCreated", worktreeId: "w2", projectId: "p1", path: "/wt/b", branch: "b" },
+      { _tag: "WorktreeRemoved", worktreeId: "w2" },
+      // Another at the path of one that was removed, and the first project again, now after the others.
+      { _tag: "WorktreeCreated", worktreeId: "w3", projectId: "p1", path: "/wt/b", branch: "b" },
+      { _tag: "ProjectRemoved", projectId: "p1" },
+      { _tag: "ProjectAdded", projectId: "p1", cwd: "/ade", branch: "main" },
       { _tag: "SettingsUpdated", deleteThreadsWithWorktree: false },
       { _tag: "SettingsUpdated", agents: { claude: { permissionMode: "plan" } } },
-      { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/wt/a", effort: "high", gitAction: "commit" },
+      {
+        _tag: "ThreadStarted",
+        threadId: "t1",
+        projectId: "p1",
+        worktreeId: "w1",
+        provider: "claude",
+        cwd: "/wt/a",
+        effort: "high",
+        gitAction: "commit",
+      },
       { _tag: "SessionReady", threadId: "t1", model: "opus", providerSessionId: "ps-1" },
       { _tag: "TurnStarted", ...turn, text: "# Commit\nAll of it." },
       { _tag: "ApprovalRequested", threadId: "t1", requestId: "r1", toolName: "Bash", input: { command: "ls" } },
@@ -111,6 +143,7 @@ test("the workspace is the same after a restart, and the same as the events add 
     const before = await run(
       Effect.gen(function*() {
         const store = yield* EventStore
+        const initial = yield* store.workspace
         const log = yield* store.live.pipe(
           Stream.take(events.length),
           Stream.runCollect,
@@ -118,20 +151,32 @@ test("the workspace is the same after a restart, and the same as the events add 
         )
         yield* Effect.forEach(events, store.append, { discard: true })
         const workspace = yield* store.workspace
-        expect(workspace).toEqual((yield* Fiber.join(log)).reduce(applyStoredEvent, emptyWorkspace))
+        expect(workspace).toEqual((yield* Fiber.join(log)).reduce(applyStoredEvent, initial))
         return workspace
       }),
       filename,
     )
+    expect([...before.projects.values()].map(({ cwd, removed }) => [cwd, removed])).toEqual([
+      ["/tmp", false],
+      ["/gone", true],
+      ["/ade", false],
+    ])
+    expect([...before.worktrees.values()].map(({ path, removed }) => [path, removed])).toEqual([
+      ["/wt/a", false],
+      ["/wt/b", true],
+      ["/wt/b", false],
+    ])
     expect([...before.threads.keys()]).toEqual(["t1", "t2"])
     expect(before.threads.get("t1")).toMatchObject({ title: "Commit", status: "running", permissionMode: null })
-    expect(before.agentPermissionModeSeq).toEqual({ claude: 9, antigravity: 0 })
+    expect(before.agentPermissionModeSeq).toEqual({ claude: 12, antigravity: 0 })
 
     await run(
       Effect.gen(function*() {
         const store = yield* EventStore
-        expect(yield* store.workspace).toEqual(before)
-        expect(yield* store.append({ _tag: "ThreadStopped", threadId: "t1" })).toBe(19)
+        const after = yield* store.workspace
+        expect(after).toEqual(before)
+        expect([...after.projects.keys()]).toEqual([...before.projects.keys()])
+        expect(yield* store.append({ _tag: "ThreadStopped", threadId: "t1" })).toBe(22)
       }),
       filename,
     )
@@ -244,7 +289,7 @@ const stored = (events: ReadonlyArray<AppEvent>): ReadonlyArray<StoredEvent> =>
   events.map((event, i) => ({ seq: i + 1, at: "2026-12-17T00:00:00.000Z", event }))
 
 test("sessionHistory has nothing to tell of a thread where nothing was said", () => {
-  expect(sessionHistory(stored([{ _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp" }]))).toBeNull()
+  expect(sessionHistory(stored([thread("t1")]))).toBeNull()
 })
 
 test("sessionHistory keeps the newest messages of a long conversation, without what subagents said", () => {

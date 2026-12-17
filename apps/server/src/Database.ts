@@ -10,23 +10,29 @@ const initial = Effect.gen(function*() {
   const sql = yield* SqlClient.SqlClient
 
   yield* sql`CREATE TABLE projects (
-    cwd       TEXT PRIMARY KEY,
-    branch    TEXT,
-    added_seq INTEGER NOT NULL,
-    added_at  TEXT NOT NULL
+    project_id TEXT PRIMARY KEY,
+    cwd        TEXT NOT NULL UNIQUE,
+    branch     TEXT,
+    added_seq  INTEGER NOT NULL,
+    added_at   TEXT NOT NULL,
+    removed    INTEGER NOT NULL
   ) STRICT`
 
   yield* sql`CREATE TABLE worktrees (
-    path        TEXT PRIMARY KEY,
-    project_cwd TEXT NOT NULL,
+    worktree_id TEXT PRIMARY KEY,
+    project_id  TEXT NOT NULL REFERENCES projects (project_id),
+    path        TEXT NOT NULL,
     branch      TEXT NOT NULL,
     created_seq INTEGER NOT NULL,
     created_at  TEXT NOT NULL,
     removed     INTEGER NOT NULL
   ) STRICT`
+  yield* sql`CREATE UNIQUE INDEX worktrees_path ON worktrees (path) WHERE removed = 0`
 
   yield* sql`CREATE TABLE threads (
     thread_id           TEXT PRIMARY KEY,
+    project_id          TEXT NOT NULL REFERENCES projects (project_id),
+    worktree_id         TEXT REFERENCES worktrees (worktree_id),
     title               TEXT,
     provider            TEXT NOT NULL,
     cwd                 TEXT NOT NULL,

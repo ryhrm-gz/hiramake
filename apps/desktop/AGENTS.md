@@ -13,6 +13,7 @@
 # Live data
 
 - `LiveWorkspace` holds the app's only `/events` connection. Each connection starts with a `Snapshot` of the projects, worktrees, threads and settings, which replaces what there was, and `applyStoredEvent` takes in every event after it. There is nothing in it of what was said and done in a thread; a `ThreadState` has its `title`, status and pending approvals.
+- Projects, worktrees and threads refer to each other by id, and the maps in `WorkspaceState` are by id; the app's Model and the server's API name a folder by its path. Go from a path to its entry with `findWorktree`, and from a thread with `worktreeOf`, never by comparing its `cwd`. A removed project or worktree stays in the maps with `removed`, for its threads, so list them with `orderedProjects` and `worktreesForProject`.
 - `LiveThread` is one thread's timeline. `ThreadTimeline` queries it, so it is loaded (`GET /threads/:threadId/events`) when the thread is first shown and dropped a few minutes after it is last shown. New events reach it from `LiveWorkspace` through `EventFeed`.
 - A new event type goes into `applyStoredEvent` if it changes what is listed or a thread's state, which the server runs too: a new field of the state also needs a column in `Database.ts`. If it shows in the timeline it goes into `applyToTimeline`.
 

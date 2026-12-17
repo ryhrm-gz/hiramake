@@ -21,7 +21,7 @@ import type { TimelineItem } from "../src/renderer/state/Timeline"
 const stored1: StoredEvent = {
   seq: 1,
   at: "2026-12-13T10:00:01.000Z",
-  event: { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp/repo" },
+  event: { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/tmp/repo" },
 }
 
 const stored2: StoredEvent = {
@@ -195,11 +195,11 @@ test("LiveWorkspace projects ProjectAdded and ProjectRemoved events from AdeEven
   const at = "2026-12-13T10:00:01.000Z"
   const { layer } = connections([
     snapshot(),
-    live({ seq: 1, at, event: { _tag: "ProjectAdded", cwd: "/tmp/proj-one" } }),
-    live({ seq: 2, at, event: { _tag: "ProjectRemoved", cwd: "/tmp/proj-one" } }),
+    live({ seq: 1, at, event: { _tag: "ProjectAdded", projectId: "p1", cwd: "/tmp/proj-one" } }),
+    live({ seq: 2, at, event: { _tag: "ProjectRemoved", projectId: "p1" } }),
   ])
   const states = await takeStates(3).pipe(Effect.provide(workspaceLayer(layer)), Effect.runPromise)
-  expect(states.map(({ projects }) => projects.has("/tmp/proj-one"))).toEqual([false, true, false])
+  expect(states.map(({ projects }) => projects.get("p1")?.removed)).toEqual([undefined, false, true])
 })
 
 test("LiveWorkspace projects a worktree's renamed branch", async () => {
@@ -207,11 +207,11 @@ test("LiveWorkspace projects a worktree's renamed branch", async () => {
   const path = "/wt/ade/brave-otter-x3k9q2"
   const { layer } = connections([
     snapshot(),
-    live({ seq: 1, at, event: { _tag: "WorktreeCreated", projectCwd: "/ade", path, branch: "brave-otter-x3k9q2" } }),
-    live({ seq: 2, at, event: { _tag: "WorktreeBranchRenamed", projectCwd: "/ade", path, branch: "feat/export-csv" } }),
+    live({ seq: 1, at, event: { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path, branch: "brave-otter-x3k9q2" } }),
+    live({ seq: 2, at, event: { _tag: "WorktreeBranchRenamed", worktreeId: "w1", branch: "feat/export-csv" } }),
   ])
   const states = await takeStates(3).pipe(Effect.provide(workspaceLayer(layer)), Effect.runPromise)
-  expect(states.map(({ worktrees }) => worktrees.get(path)?.branch)).toEqual([
+  expect(states.map(({ worktrees }) => worktrees.get("w1")?.branch)).toEqual([
     undefined,
     "brave-otter-x3k9q2",
     "feat/export-csv",

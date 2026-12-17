@@ -35,22 +35,27 @@ export const at = (seconds: number): string => {
 let nextId = 0
 const id = (prefix: string): string => `${prefix}-${++nextId}`
 
+/** Its id is its folder. */
 export const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}): ProjectState => ({
+  projectId: cwd,
   cwd,
   branch: "main",
   addedSeq: 1,
   addedAt: at(0),
+  removed: false,
   ...overrides,
 })
 
+/** Its id is its folder. */
 export const makeWorktree = (
   path: string,
-  projectCwd: string,
+  projectId: string,
   branch: string,
   overrides: Partial<WorktreeState> = {},
 ): WorktreeState => ({
+  worktreeId: path,
+  projectId,
   path,
-  projectCwd,
   branch,
   createdSeq: 2,
   createdAt: at(2),
@@ -121,8 +126,11 @@ export const sampleProviderCatalog: ReadonlyArray<ProviderCatalogEntry> = [
   },
 ]
 
+/** In a project folder, unless `worktreeId` says otherwise. */
 export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
   threadId: "t1",
+  projectId: overrides.cwd ?? FIXTURE_CWD,
+  worktreeId: null,
   title: null,
   provider: "claude",
   cwd: FIXTURE_CWD,
@@ -308,6 +316,8 @@ export const sampleWorkspace = (overrides: Partial<WorkspaceState> = {}): Worksp
         "t-feat",
         makeThread({
           threadId: "t-feat",
+          projectId: FIXTURE_CWD,
+          worktreeId: FEAT_WORKTREE,
           cwd: FEAT_WORKTREE,
           createdSeq: 6,
           status: "running",
@@ -320,6 +330,8 @@ export const sampleWorkspace = (overrides: Partial<WorkspaceState> = {}): Worksp
         "t-fix",
         makeThread({
           threadId: "t-fix",
+          projectId: FIXTURE_CWD,
+          worktreeId: FIX_WORKTREE,
           cwd: FIX_WORKTREE,
           createdSeq: 7,
           provider: "antigravity",

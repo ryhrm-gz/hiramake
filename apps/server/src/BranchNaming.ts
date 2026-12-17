@@ -1,5 +1,5 @@
 import { Effect, FiberMap, Layer, Stream } from "effect"
-import { hasInitialBranch, normalizeCwd, type StoredEvent, type ThreadState } from "@ade/protocol"
+import { hasInitialBranch, type StoredEvent, type ThreadState } from "@ade/protocol"
 import { EventStore } from "./EventStore"
 import { ProviderService } from "./ProviderService"
 import { WorktreeService } from "./WorktreeService"
@@ -76,9 +76,9 @@ export const BranchNamingLive = Layer.effectDiscard(Effect.gen(function*() {
     const { threads, worktrees } = yield* store.workspace
     const thread = threads.get(threadId)
     if (thread === undefined) return
-    const path = normalizeCwd(thread.cwd)
-    const worktree = worktrees.get(path)
+    const worktree = thread.worktreeId === null ? undefined : worktrees.get(thread.worktreeId)
     if (worktree === undefined || worktree.removed || !hasInitialBranch(worktree)) return
+    const { path } = worktree
     const events = yield* store.threadEvents(threadId, 0)
     // The prompt of a git action says nothing about the work in the worktree.
     if (events.some(({ event }) => event._tag === "ThreadStarted" && event.gitAction !== undefined)) return

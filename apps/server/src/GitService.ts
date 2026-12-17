@@ -20,6 +20,7 @@ import {
   NotAGitRepository,
   NothingToMerge,
   NothingToPush,
+  placeAt,
   PushRejected,
   WorktreeNotFound,
 } from "@ade/protocol"
@@ -89,16 +90,9 @@ export class GitService extends Context.Service<GitService, {
         const cwd = normalizeCwd(rawPath)
         if (cwd === "") return yield* new WorktreeNotFound({ path: rawPath })
 
-        const { projects, worktrees } = yield* store.workspace
-
-        let worktreeBranch: string | undefined
-        if (!projects.has(cwd)) {
-          const wt = worktrees.get(cwd)
-          if (wt === undefined || wt.removed || !projects.has(wt.projectCwd)) {
-            return yield* new WorktreeNotFound({ path: rawPath })
-          }
-          worktreeBranch = wt.branch
-        }
+        const place = placeAt(yield* store.workspace, cwd)
+        if (place === undefined) return yield* new WorktreeNotFound({ path: rawPath })
+        const worktreeBranch = place.worktree?.branch
 
         const isRepository = yield* fs.exists(path.join(cwd, ".git")).pipe(Effect.orElseSucceed(() => false))
         if (!isRepository) {

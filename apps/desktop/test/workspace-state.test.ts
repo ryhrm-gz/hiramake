@@ -8,6 +8,7 @@ import {
   type StoredEvent,
   type WorkspaceState,
 } from "@ade/protocol"
+import { makeProject } from "../src/renderer/fixtures/workspace"
 import { applyToTimeline } from "../src/renderer/state/Timeline"
 import {
   basenameOf,
@@ -20,6 +21,7 @@ import {
   orderedProjects,
   orderedThreads,
   orderedVisibleThreads,
+  projectCwdOf,
   projectDisambiguator,
   projectPendingApprovalCount,
   resolveEffortSelect,
@@ -47,7 +49,7 @@ const reduceAll = (events: ReadonlyArray<StoredEvent>, initial: WorkspaceState =
 
 test("projects a full thread round trip including deltas, tool call, approval, and stop", () => {
   const events = [
-    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/Users/me/repo" }),
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/Users/me/repo" }),
     ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "list files" }),
     ev(3, { _tag: "SessionReady", threadId: "t1", model: "claude-sonnet-4-5", providerSessionId: "ps-1" }),
     ev(4, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "Let me " }),
@@ -146,7 +148,7 @@ test("projects a full thread round trip including deltas, tool call, approval, a
 
 test("splits assistant text blocks separated by a tool call within the same turn", () => {
   const events = [
-    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp" }),
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/tmp" }),
     ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "go" }),
     ev(3, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "Running tool…" }),
     ev(4, { _tag: "ToolStarted", threadId: "t1", turnId: "turn-1", toolUseId: "tu-1", name: "Read", input: {} }),
@@ -174,7 +176,7 @@ test("splits assistant text blocks separated by a tool call within the same turn
 
 test("closes streaming text and clears pending approvals on interrupted turn and provider error", () => {
   const events = [
-    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp" }),
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/tmp" }),
     ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "run" }),
     ev(3, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "Partial" }),
     ev(4, { _tag: "ApprovalRequested", threadId: "t1", requestId: "req-1", toolName: "Bash", input: { command: "rm" } }),
@@ -194,8 +196,8 @@ test("closes streaming text and clears pending approvals on interrupted turn and
 
 test("ignores duplicate or older seq numbers and preserves untouched thread references", () => {
   const s1 = reduceAll([
-    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/repo-one" }),
-    ev(2, { _tag: "ThreadStarted", threadId: "t2", provider: "claude", cwd: "/repo-two/" }),
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/repo-one" }),
+    ev(2, { _tag: "ThreadStarted", threadId: "t2", projectId: "p1", provider: "claude", cwd: "/repo-two/" }),
   ])
 
   const dup = applyStoredEvent(s1, ev(2, { _tag: "ProviderError", threadId: "t1", message: "ignored" }))
@@ -212,7 +214,7 @@ test("ignores duplicate or older seq numbers and preserves untouched thread refe
 
 test("what an agent says and does in a thread leaves the workspace as it was", () => {
   const before = reduceAll([
-    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/repo" }),
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/repo" }),
     ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "go" }),
   ])
   const turn = { threadId: "t1", turnId: "turn-1" }
@@ -229,7 +231,7 @@ test("what an agent says and does in a thread leaves the workspace as it was", (
 
 test("a thread is titled by its first message that says something", () => {
   const started = reduceAll([
-    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/repo" }),
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/repo" }),
     ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "First" }),
     ev(3, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-2", text: "Second" }),
   ])
@@ -240,7 +242,7 @@ test("projects ThreadStarted.model and ThreadStopped -> ThreadResumed -> TurnSta
   const events = [
     ev(1, {
       _tag: "ThreadStarted",
-      threadId: "t1",
+      threadId: "t1", projectId: "p1",
       provider: "claude",
       cwd: "/tmp/repo",
       model: "claude-opus-4-5",
@@ -262,7 +264,7 @@ test("projects ThreadStarted.model and ThreadStopped -> ThreadResumed -> TurnSta
 
 test("ThreadStopped mid-turn leaves the thread idle and usable", () => {
   const state = reduceAll([
-    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp/repo" }),
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/tmp/repo" }),
     ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "go" }),
     ev(3, {
       _tag: "ApprovalRequested",
@@ -284,7 +286,7 @@ test("projects thinking, subagent streams, and permissionMode transitions indepe
   const events = [
     ev(1, {
       _tag: "ThreadStarted",
-      threadId: "t1",
+      threadId: "t1", projectId: "p1",
       provider: "claude",
       cwd: "/tmp/repo",
       permissionMode: "plan",
@@ -361,7 +363,7 @@ test("projects antigravity thread and closes streaming assistant message on Thin
   const events = [
     ev(1, {
       _tag: "ThreadStarted",
-      threadId: "t-agy",
+      threadId: "t-agy", projectId: "p1",
       provider: "antigravity",
       cwd: "/tmp/agy",
       permissionMode: "acceptEdits",
@@ -397,14 +399,14 @@ test("projects antigravity thread and closes streaming assistant message on Thin
   })
 })
 
-test("projects ProjectAdded/ProjectRemoved with normalization, idempotency, auto-registration, and thread preservation", () => {
+test("a removed project takes its threads out of sight, and brings them back when it is added again", () => {
   const s1 = reduceAll([
-    ev(1, { _tag: "ProjectAdded", cwd: "/Users/me/alpha/" }),
-    ev(2, { _tag: "ProjectAdded", cwd: "/Users/me/alpha" }),
-    ev(3, { _tag: "ProjectAdded", cwd: "   " }),
-    ev(4, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/Users/me/alpha/" }),
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/alpha" }),
+    ev(2, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/alpha" }),
+    ev(3, { _tag: "ProjectAdded", projectId: "p2", cwd: "/Users/me/beta" }),
+    ev(4, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/Users/me/alpha" }),
     ev(5, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "Fix   build\n\nerror" }),
-    ev(6, { _tag: "ThreadStarted", threadId: "t2", provider: "claude", cwd: "/Users/me/beta/" }),
+    ev(6, { _tag: "ThreadStarted", threadId: "t2", projectId: "p2", provider: "claude", cwd: "/Users/me/beta" }),
     ev(7, {
       _tag: "ApprovalRequested",
       threadId: "t1",
@@ -416,24 +418,24 @@ test("projects ProjectAdded/ProjectRemoved with normalization, idempotency, auto
 
   expect(orderedProjects(s1).map((p) => [p.cwd, p.addedSeq])).toEqual([
     ["/Users/me/alpha", 1],
-    ["/Users/me/beta", 6],
+    ["/Users/me/beta", 3],
   ])
-  expect(threadsForProject(s1, "/Users/me/alpha/").map((t) => t.threadId)).toEqual(["t1"])
+  const alpha = s1.projects.get("p1")!
+  expect(threadsForProject(s1, alpha).map((t) => t.threadId)).toEqual(["t1"])
   expect(orderedVisibleThreads(s1).map((t) => t.threadId)).toEqual(["t2", "t1"])
   expect(threadTitle(s1.threads.get("t1")!)).toBe("Fix build error")
   expect(threadTitle(s1.threads.get("t2")!)).toBe("新しいスレッド")
-  expect(projectPendingApprovalCount(threadsForProject(s1, "/Users/me/alpha"))).toBe(1)
+  expect(projectPendingApprovalCount(threadsForProject(s1, alpha))).toBe(1)
 
-  // Removing a project hides its threads from visible lists without deleting thread history
-  const s2 = applyStoredEvent(s1, ev(8, { _tag: "ProjectRemoved", cwd: "/Users/me/alpha/" }))
+  const s2 = applyStoredEvent(s1, ev(8, { _tag: "ProjectRemoved", projectId: "p1" }))
   expect(orderedProjects(s2).map((p) => p.cwd)).toEqual(["/Users/me/beta"])
+  expect(findWorktree(s2, "/Users/me/alpha")).toBeUndefined()
   expect(s2.threads.has("t1")).toBe(true)
   expect(orderedVisibleThreads(s2).map((t) => t.threadId)).toEqual(["t2"])
 
-  // Re-adding restores the existing threads under the project
-  const s3 = applyStoredEvent(s2, ev(9, { _tag: "ProjectAdded", cwd: "/Users/me/alpha" }))
+  const s3 = applyStoredEvent(s2, ev(9, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/alpha" }))
   expect(orderedProjects(s3).map((p) => [p.cwd, p.addedSeq])).toEqual([
-    ["/Users/me/beta", 6],
+    ["/Users/me/beta", 3],
     ["/Users/me/alpha", 9],
   ])
   expect(orderedVisibleThreads(s3).map((t) => t.threadId)).toEqual(["t2", "t1"])
@@ -443,7 +445,7 @@ test("a message keeps its attachments, whose names title a thread that starts wi
   const image = { id: "a1", name: "shot.png", mimeType: "image/png", size: 3 }
   const log = { id: "a2", name: "server.log", mimeType: "text/plain", size: 5 }
   const events = [
-    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/repo" }),
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/repo" }),
     ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "", attachments: [image, log] }),
   ]
   const thread = reduceAll(events).threads.get("t1")!
@@ -453,9 +455,9 @@ test("a message keeps its attachments, whose names title a thread that starts wi
 
 test("projectDisambiguator returns full cwd only when multiple projects share basename", () => {
   const state = reduceAll([
-    ev(1, { _tag: "ProjectAdded", cwd: "/Users/me/work/api" }),
-    ev(2, { _tag: "ProjectAdded", cwd: "/Users/me/personal/api" }),
-    ev(3, { _tag: "ProjectAdded", cwd: "/Users/me/work/web" }),
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/work/api" }),
+    ev(2, { _tag: "ProjectAdded", projectId: "p2", cwd: "/Users/me/personal/api" }),
+    ev(3, { _tag: "ProjectAdded", projectId: "p3", cwd: "/Users/me/work/web" }),
   ])
   const all = orderedProjects(state)
   expect(projectDisambiguator(all[0]!, all)).toBe("/Users/me/work/api")
@@ -463,14 +465,14 @@ test("projectDisambiguator returns full cwd only when multiple projects share ba
   expect(projectDisambiguator(all[2]!, all)).toBeNull()
 })
 
-test("projects worktrees under their project, assigns threads by cwd, and tracks settings", () => {
+test("projects worktrees under their project, assigns threads to them, and tracks settings", () => {
+  const path = "/Users/me/ryhrm-gz-ade/ade/k3j9x2"
   const s1 = reduceAll([
-    ev(1, { _tag: "ProjectAdded", cwd: "/Users/me/ade", branch: "main" }),
-    ev(2, { _tag: "WorktreeCreated", projectCwd: "/Users/me/ade", path: "/Users/me/ryhrm-gz-ade/ade/k3j9x2/", branch: "k3j9x2" }),
-    ev(3, { _tag: "WorktreeCreated", projectCwd: "/Users/me/ade", path: "/Users/me/ryhrm-gz-ade/ade/p0q1r2", branch: "p0q1r2" }),
-    ev(4, { _tag: "ThreadStarted", threadId: "t-root", provider: "claude", cwd: "/Users/me/ade" }),
-    // A thread started in a worktree doesn't register the worktree as a project
-    ev(5, { _tag: "ThreadStarted", threadId: "t-wt", provider: "claude", cwd: "/Users/me/ryhrm-gz-ade/ade/k3j9x2" }),
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/ade", branch: "main" }),
+    ev(2, { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path, branch: "k3j9x2" }),
+    ev(3, { _tag: "WorktreeCreated", worktreeId: "w2", projectId: "p1", path: "/Users/me/ryhrm-gz-ade/ade/p0q1r2", branch: "p0q1r2" }),
+    ev(4, { _tag: "ThreadStarted", threadId: "t-root", projectId: "p1", provider: "claude", cwd: "/Users/me/ade" }),
+    ev(5, { _tag: "ThreadStarted", threadId: "t-wt", projectId: "p1", worktreeId: "w1", provider: "claude", cwd: path }),
     ev(6, { _tag: "SettingsUpdated", worktreeRoot: "/Volumes/dev/worktrees" }),
   ])
 
@@ -480,31 +482,35 @@ test("projects worktrees under their project, assigns threads by cwd, and tracks
     worktreeRoot: "/Volumes/dev/worktrees",
   })
 
-  const entries = worktreesForProject(s1, "/Users/me/ade")
-  expect(entries.map((e) => [worktreeLabel(e), e.isRoot])).toEqual([
-    ["main", true],
-    ["新しいワークツリー", false],
-    ["新しいワークツリー", false],
+  const project = s1.projects.get("p1")!
+  const entries = worktreesForProject(s1, project)
+  expect(entries.map((e) => [worktreeLabel(e), e.worktreeId])).toEqual([
+    ["main", null],
+    ["新しいワークツリー", "w2"],
+    ["新しいワークツリー", "w1"],
   ])
-  expect(threadsForWorktree(s1, "/Users/me/ade").map((t) => t.threadId)).toEqual(["t-root"])
-  expect(threadsForWorktree(s1, "/Users/me/ryhrm-gz-ade/ade/k3j9x2/").map((t) => t.threadId)).toEqual(["t-wt"])
-  expect(threadsForProject(s1, "/Users/me/ade").map((t) => t.threadId)).toEqual(["t-wt", "t-root"])
-  expect(findWorktree(s1, "/Users/me/ryhrm-gz-ade/ade/k3j9x2")).toEqual({
-    path: "/Users/me/ryhrm-gz-ade/ade/k3j9x2",
+  expect(threadsForWorktree(s1, entries[0]!).map((t) => t.threadId)).toEqual(["t-root"])
+  expect(threadsForWorktree(s1, entries[2]!).map((t) => t.threadId)).toEqual(["t-wt"])
+  expect(threadsForProject(s1, project).map((t) => t.threadId)).toEqual(["t-wt", "t-root"])
+  expect(findWorktree(s1, `${path}/`)).toEqual({
+    projectId: "p1",
+    worktreeId: "w1",
+    path,
     projectCwd: "/Users/me/ade",
     branch: "k3j9x2",
-    isRoot: false,
   })
+  expect([path, "/Users/me/ade", "/elsewhere"].map((folder) => projectCwdOf(s1, folder)))
+    .toEqual(["/Users/me/ade", "/Users/me/ade", null])
 
   // Removing the project hides its worktrees and their threads; re-adding brings them back
-  const s2 = applyStoredEvent(s1, ev(7, { _tag: "ProjectRemoved", cwd: "/Users/me/ade" }))
-  expect(findWorktree(s2, "/Users/me/ryhrm-gz-ade/ade/k3j9x2")).toBeUndefined()
+  const s2 = applyStoredEvent(s1, ev(7, { _tag: "ProjectRemoved", projectId: "p1" }))
+  expect(findWorktree(s2, path)).toBeUndefined()
   expect(isThreadVisible(s2, s2.threads.get("t-wt")!)).toBe(false)
   expect(orderedVisibleThreads(s2)).toEqual([])
-  const s3 = applyStoredEvent(s2, ev(8, { _tag: "ProjectAdded", cwd: "/Users/me/ade" }))
+  const s3 = applyStoredEvent(s2, ev(8, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/ade" }))
   expect(orderedVisibleThreads(s3).map((t) => t.threadId)).toEqual(["t-wt", "t-root"])
-  // Older projects have no recorded branch and fall back to the folder name
-  expect(worktreeLabel(worktreesForProject(s3, "/Users/me/ade")[0]!)).toBe("ade")
+  // Added by a thread, so without a branch: it falls back to the folder name
+  expect(worktreeLabel(findWorktree(s3, "/Users/me/ade")!)).toBe("ade")
 
   const s4 = applyStoredEvent(s3, ev(9, { _tag: "SettingsUpdated", worktreeRoot: null }))
   expect(s4.settings.worktreeRoot).toBeNull()
@@ -513,39 +519,36 @@ test("projects worktrees under their project, assigns threads by cwd, and tracks
 test("a worktree has no name until its branch is renamed", () => {
   const path = "/wt/ade/brave-otter-x3k9q2"
   const s1 = reduceAll([
-    ev(1, { _tag: "ProjectAdded", cwd: "/Users/me/ade", branch: "main" }),
-    ev(2, { _tag: "WorktreeCreated", projectCwd: "/Users/me/ade", path, branch: "brave-otter-x3k9q2" }),
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/ade", branch: "main" }),
+    ev(2, { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path, branch: "brave-otter-x3k9q2" }),
   ])
   const created = findWorktree(s1, path)!
   expect([worktreeLabel(created), isUnnamedWorktree(created)]).toEqual(["新しいワークツリー", true])
 
-  const s2 = applyStoredEvent(
-    s1,
-    ev(3, { _tag: "WorktreeBranchRenamed", projectCwd: "/Users/me/ade", path, branch: "feat/export-csv" }),
-  )
+  const s2 = applyStoredEvent(s1, ev(3, { _tag: "WorktreeBranchRenamed", worktreeId: "w1", branch: "feat/export-csv" }))
   const renamed = findWorktree(s2, path)!
   expect(renamed.path).toBe(path)
   expect([worktreeLabel(renamed), isUnnamedWorktree(renamed)]).toEqual(["feat/export-csv", false])
 
   // A project folder named like its branch is not a new worktree
-  const s3 = applyStoredEvent(s2, ev(4, { _tag: "ProjectAdded", cwd: "/Users/me/main", branch: "main" }))
+  const s3 = applyStoredEvent(s2, ev(4, { _tag: "ProjectAdded", projectId: "p2", cwd: "/Users/me/main", branch: "main" }))
   expect(worktreeLabel(findWorktree(s3, "/Users/me/main")!)).toBe("main")
 })
 
 test("projects worktree removal: deleted threads vanish, kept threads are archived into the project folder's history", () => {
   const s1 = reduceAll([
-    ev(1, { _tag: "ProjectAdded", cwd: "/Users/me/ade", branch: "main" }),
-    ev(2, { _tag: "WorktreeCreated", projectCwd: "/Users/me/ade", path: "/wt/ade/a", branch: "a" }),
-    ev(3, { _tag: "WorktreeCreated", projectCwd: "/Users/me/ade", path: "/wt/ade/b", branch: "b" }),
-    ev(4, { _tag: "ThreadStarted", threadId: "t-a", provider: "claude", cwd: "/wt/ade/a" }),
-    ev(5, { _tag: "ThreadStarted", threadId: "t-b", provider: "claude", cwd: "/wt/ade/b" }),
-    ev(6, { _tag: "ThreadStarted", threadId: "t-root", provider: "claude", cwd: "/Users/me/ade" }),
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/ade", branch: "main" }),
+    ev(2, { _tag: "WorktreeCreated", worktreeId: "wa", projectId: "p1", path: "/wt/ade/a", branch: "a" }),
+    ev(3, { _tag: "WorktreeCreated", worktreeId: "wb", projectId: "p1", path: "/wt/ade/b", branch: "b" }),
+    ev(4, { _tag: "ThreadStarted", threadId: "t-a", projectId: "p1", worktreeId: "wa", provider: "claude", cwd: "/wt/ade/a" }),
+    ev(5, { _tag: "ThreadStarted", threadId: "t-b", projectId: "p1", worktreeId: "wb", provider: "claude", cwd: "/wt/ade/b" }),
+    ev(6, { _tag: "ThreadStarted", threadId: "t-root", projectId: "p1", provider: "claude", cwd: "/Users/me/ade" }),
     // Worktree a: threads deleted (the default)
     ev(7, { _tag: "ThreadDeleted", threadId: "t-a" }),
-    ev(8, { _tag: "WorktreeRemoved", projectCwd: "/Users/me/ade", path: "/wt/ade/a/" }),
+    ev(8, { _tag: "WorktreeRemoved", worktreeId: "wa" }),
     // Worktree b: threads kept
     ev(9, { _tag: "SettingsUpdated", deleteThreadsWithWorktree: false }),
-    ev(10, { _tag: "WorktreeRemoved", projectCwd: "/Users/me/ade", path: "/wt/ade/b" }),
+    ev(10, { _tag: "WorktreeRemoved", worktreeId: "wb" }),
   ])
 
   expect(s1.threads.has("t-a")).toBe(false)
@@ -553,19 +556,25 @@ test("projects worktree removal: deleted threads vanish, kept threads are archiv
     ...defaultSettings,
     deleteThreadsWithWorktree: false,
   })
-  expect(worktreesForProject(s1, "/Users/me/ade").map(worktreeLabel)).toEqual(["main"])
+  const project = s1.projects.get("p1")!
+  expect(worktreesForProject(s1, project).map(worktreeLabel)).toEqual(["main"])
   expect(findWorktree(s1, "/wt/ade/b")).toBeUndefined()
 
   const kept = s1.threads.get("t-b")!
   expect(isThreadArchived(s1, kept)).toBe(true)
   expect(isThreadVisible(s1, kept)).toBe(true)
-  const root = worktreesForProject(s1, "/Users/me/ade")[0]!
+  const root = worktreesForProject(s1, project)[0]!
   expect(historyForWorktree(s1, root).map((t) => t.threadId)).toEqual(["t-root", "t-b"])
-  expect(threadsForWorktree(s1, "/Users/me/ade").map((t) => t.threadId)).toEqual(["t-root"])
+  expect(threadsForWorktree(s1, root).map((t) => t.threadId)).toEqual(["t-root"])
+  expect(threadsForProject(s1, project).map((t) => t.threadId)).toEqual(["t-root"])
 
-  // A later ThreadStarted for a removed worktree's path still doesn't make it a project
-  const s2 = applyStoredEvent(s1, ev(11, { _tag: "ThreadStarted", threadId: "t-late", provider: "claude", cwd: "/wt/ade/b" }))
-  expect(orderedProjects(s2).map((p) => p.cwd)).toEqual(["/Users/me/ade"])
+  // Another worktree made at the same path starts without them
+  const s2 = applyStoredEvent(s1, ev(11, { _tag: "WorktreeCreated", worktreeId: "wc", projectId: "p1", path: "/wt/ade/b", branch: "b" }))
+  const again = findWorktree(s2, "/wt/ade/b")!
+  expect(again.worktreeId).toBe("wc")
+  expect(historyForWorktree(s2, again)).toEqual([])
+  expect(isThreadArchived(s2, kept)).toBe(true)
+  expect(historyForWorktree(s2, root).map((t) => t.threadId)).toEqual(["t-root", "t-b"])
 })
 
 test("projects ApprovalRequested.options onto pendingApprovals", () => {
@@ -575,7 +584,7 @@ test("projects ApprovalRequested.options onto pendingApprovals", () => {
     { id: "deny", label: "Deny", kind: "reject_once" as const },
   ]
   const state = reduceAll([
-    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp/repo" }),
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/tmp/repo" }),
     ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "ls" }),
     ev(3, {
       _tag: "ApprovalRequested",
@@ -602,7 +611,7 @@ test("projects ApprovalRequested.options onto pendingApprovals", () => {
 
 test("projects ModelChanged, EffortChanged, and SettingsUpdated.agents onto workspace state", () => {
   const s1 = reduceAll([
-    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp/repo", model: "default", effort: "medium" }),
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/tmp/repo", model: "default", effort: "medium" }),
     ev(2, { _tag: "ModelChanged", threadId: "t1", model: "sonnet" }),
     ev(3, { _tag: "EffortChanged", threadId: "t1", effort: "high" }),
     ev(4, {
@@ -765,12 +774,13 @@ test("pure model and effort helpers handle filtering, defaults, clamping, alias 
 test("a worktree is at a git action until the first turn of the thread started for it is over", () => {
   const cwd = "/tmp/repo"
   const turn = (seq: number, turnId: string) => ev(seq, { _tag: "TurnStarted", threadId: "t1", turnId, text: "hi" })
-  const started = ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd, gitAction: "commit" })
+  const started = ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd, gitAction: "commit" })
   const completed = ev(3, { _tag: "TurnCompleted", threadId: "t1", turnId: "a", status: "completed" })
-  const actionAfter = (...events: ReadonlyArray<StoredEvent>) => runningGitAction(reduceAll(events), cwd)
+  const before = { ...emptyWorkspace, projects: new Map([["p1", makeProject(cwd, { projectId: "p1" })]]) }
+  const actionAfter = (...events: ReadonlyArray<StoredEvent>) => runningGitAction(reduceAll(events, before), cwd)
   expect(actionAfter(started)).toBe("commit")
   expect(actionAfter(started, turn(2, "a"))).toBe("commit")
-  expect(runningGitAction(reduceAll([started, turn(2, "a")]), "/tmp/other")).toBeNull()
+  expect(runningGitAction(reduceAll([started, turn(2, "a")], before), "/tmp/other")).toBeNull()
   expect(actionAfter(started, turn(2, "a"), completed)).toBeNull()
   // What the user asks for next in the thread is no git action.
   expect(actionAfter(started, turn(2, "a"), completed, turn(4, "b"))).toBeNull()
@@ -779,7 +789,7 @@ test("a worktree is at a git action until the first turn of the thread started f
 
 test("a thread for a git action is called what its prompt's heading says", () => {
   const started = (gitAction?: "commit") =>
-    ev(1, { _tag: "ThreadStarted", threadId: "t1", provider: "claude", cwd: "/tmp/repo", ...(gitAction !== undefined ? { gitAction } : {}) })
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/tmp/repo", ...(gitAction !== undefined ? { gitAction } : {}) })
   const turn = ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "a", text: "# コミット\n\n## 目的\nコミットする。" })
   expect(threadTitle(reduceAll([started("commit"), turn]).threads.get("t1")!)).toBe("コミット")
   expect(threadTitle(reduceAll([started(), turn]).threads.get("t1")!)).toBe("# コミット ## 目的 コミットする。")

@@ -56,14 +56,14 @@ export function buildSidebarProps(options: {
           disambiguator: projectDisambiguator(project, ordered),
           collapsed: model.collapsedProjects.includes(project.cwd),
           creating: model.creatingWorktrees.includes(project.cwd),
-          approvalCount: projectPendingApprovalCount(threadsForProject(workspace, project.cwd)),
-          worktrees: worktreesForProject(workspace, project.cwd).map((entry) => {
-            const threads = threadsForWorktree(workspace, entry.path);
+          approvalCount: projectPendingApprovalCount(threadsForProject(workspace, project)),
+          worktrees: worktreesForProject(workspace, project).map((entry) => {
+            const threads = threadsForWorktree(workspace, entry);
             return {
               path: entry.path,
               label: worktreeLabel(entry),
               unnamed: isUnnamedWorktree(entry),
-              isRoot: entry.isRoot,
+              isRoot: entry.worktreeId === null,
               runningCount: threads.filter((thread) => thread.status === "running").length,
               approvalCount: projectPendingApprovalCount(threads),
               deleting: model.removingWorktrees.includes(entry.path),

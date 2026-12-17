@@ -53,10 +53,12 @@ import {
   findWorktree,
   isThreadArchived,
   isThreadVisible,
+  projectCwdOf,
   runningGitAction,
   threadsForWorktree,
   threadTitle,
   type WorktreeEntry,
+  worktreeOf,
 } from "../../state/WorkspaceState"
 import { AppMessage, AppModel } from "./lib/AppModel"
 import { BranchMenuNoDeps } from "./BranchMenu"
@@ -166,7 +168,7 @@ const AppDef = Html.component({
           const thread = workspace.threads.get(id)!
           return {
             thread,
-            branch: findWorktree(workspace, thread.cwd)?.branch ?? null,
+            branch: worktreeOf(workspace, thread)?.branch ?? null,
             homeDir: $.props.homeDir ?? null,
             connected,
             archived: isThreadArchived(workspace, thread),
@@ -493,15 +495,15 @@ const noProjects = AppDef.fragment((h) => {
 })
 
 /** Asks whether to remove a worktree and what goes with it. */
-const confirmRemoveWorktree = (workspace: WorkspaceState, { path, branch }: WorktreeEntry) =>
+const confirmRemoveWorktree = (workspace: WorkspaceState, entry: WorktreeEntry) =>
   Command.map(
     ConfirmRemoveWorktree.make({
-      branch: branch ?? basenameOf(path),
-      threadCount: threadsForWorktree(workspace, path).length,
+      branch: entry.branch ?? basenameOf(entry.path),
+      threadCount: threadsForWorktree(workspace, entry).length,
       deleteThreads: workspace.settings.deleteThreadsWithWorktree,
       deleteBranch: workspace.settings.deleteBranchWithWorktree,
     }),
-    (confirmed) => AppMessage.CompletedConfirmRemoveWorktree({ path, confirmed }),
+    (confirmed) => AppMessage.CompletedConfirmRemoveWorktree({ path: entry.path, confirmed }),
   )
 
 /** Removes a worktree that was closed before any message was sent in it, unless the server finds work in it. */
@@ -641,8 +643,7 @@ export const AppNoDeps = AppDef.make({
       const workspaceResult = $.queries.workspace
       const belongsToProject = (path: string) => {
         if (normalizeCwd(path) === normalized) return true
-        return AsyncResult.isSuccess(workspaceResult) &&
-          workspaceResult.value.worktrees.get(normalizeCwd(path))?.projectCwd === normalized
+        return AsyncResult.isSuccess(workspaceResult) && projectCwdOf(workspaceResult.value, path) === normalized
       }
       const selected = $.model.selectedWorktree
       const next = $.evolve({
@@ -712,7 +713,7 @@ export const AppNoDeps = AppDef.make({
       }
       const workspace = workspaceResult.value
       const entry = findWorktree(workspace, path)
-      if (entry === undefined || entry.isRoot) return $.model
+      if (entry === undefined || entry.worktreeId === null) return $.model
       return $.evolve({ error: null }).run(
         confirmRemoveWorktree(workspace, entry),
       )
@@ -732,7 +733,7 @@ export const AppNoDeps = AppDef.make({
     SucceededRemoveWorktree: ($, { path, branchError }) => {
       const workspaceResult = $.queries.workspace
       const projectCwd = AsyncResult.isSuccess(workspaceResult)
-        ? workspaceResult.value.worktrees.get(normalizeCwd(path))?.projectCwd ?? null
+        ? projectCwdOf(workspaceResult.value, path)
         : null
       const current = currentWorktreePath($.model, $.queries.workspace)
       const next = $.evolve({

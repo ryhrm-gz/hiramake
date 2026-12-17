@@ -11,6 +11,7 @@ import {
   normalizeCwd,
   NotAGitRepository,
   type PermissionMode,
+  placeAt,
   ProjectNotFound,
   ProviderEffortLevels,
   type ProviderKind,
@@ -23,6 +24,7 @@ import {
   WorktreeNotFound,
   type WorktreeRemoval,
   WorktreeRemovalFailed,
+  worktreeAt,
   type WorktreeState,
 } from "@ade/protocol"
 import { EventStore } from "./EventStore"
@@ -118,9 +120,11 @@ export class WorktreeService extends Context.Service<WorktreeService, {
         const createWorktree = Effect.fn("WorktreeService.createWorktree")(function*(rawCwd: string) {
           const projectCwd = normalizeCwd(rawCwd)
           if (projectCwd === "") return yield* new InvalidProjectPath({ cwd: rawCwd })
-          if (!(yield* store.workspace).projects.has(projectCwd)) {
+          const place = placeAt(yield* store.workspace, projectCwd)
+          if (place?.worktree !== null) {
             return yield* new ProjectNotFound({ cwd: projectCwd })
           }
+          const { projectId } = place.project
           const isRepository = yield* fs.exists(path.join(projectCwd, ".git")).pipe(
             Effect.orElseSucceed(() => false),
           )
@@ -139,57 +143,61 @@ export class WorktreeService extends Context.Service<WorktreeService, {
             yield* git.addWorktree({ repoCwd: projectCwd, path: worktreePath, branch, baseBranch }).pipe(
               Effect.mapError(failed(projectCwd)),
             )
-            const seq = yield* store.append({ _tag: "WorktreeCreated", projectCwd, path: worktreePath, branch })
+            const seq = yield* store.append({
+              _tag: "WorktreeCreated",
+              worktreeId: crypto.randomUUID(),
+              projectId,
+              path: normalizeCwd(worktreePath),
+              branch,
+            })
             return { path: worktreePath, branch, seq }
           }
           return yield* new WorktreeCreationFailed({ projectCwd, message: "未使用の Worktree 名を生成できませんでした" })
         }, Semaphore.withPermits(lock, 1))
 
         const findWorktree = Effect.fnUntraced(function*(rawPath: string) {
-          const worktree = (yield* store.workspace).worktrees.get(normalizeCwd(rawPath))
-          return worktree !== undefined && !worktree.removed
-            ? worktree
-            : yield* new WorktreeNotFound({ path: rawPath })
+          return worktreeAt(yield* store.workspace, rawPath) ?? (yield* new WorktreeNotFound({ path: rawPath }))
         })
 
-        const threadIdsIn = (worktreePath: string) =>
+        /** The repository it was created from. */
+        const repoOf = ({ projectId }: WorktreeState) =>
+          Effect.map(store.workspace, ({ projects }) => projects.get(projectId)!.cwd)
+
+        const threadIdsIn = ({ worktreeId }: WorktreeState) =>
           Effect.map(store.workspace, ({ threads }) =>
-            [...threads.values()].filter((thread) => normalizeCwd(thread.cwd) === worktreePath).map((thread) => thread.threadId))
+            [...threads.values()].filter((thread) => thread.worktreeId === worktreeId).map((thread) => thread.threadId))
 
         const remove = Effect.fnUntraced(function*(worktree: WorktreeState): Effect.fn.Return<
           WorktreeRemoval,
           WorktreeRemovalFailed
         > {
-          const worktreePath = worktree.path
+          const { worktreeId, path: worktreePath } = worktree
+          const repoCwd = yield* repoOf(worktree)
           const removalFailed = (cause: { readonly message: string }) =>
             new WorktreeRemovalFailed({ path: worktreePath, message: cause.message })
 
           // Agents and terminals must not keep running in a folder that is about to disappear.
-          const threadIds = yield* threadIdsIn(worktreePath)
+          const threadIds = yield* threadIdsIn(worktree)
           yield* Effect.forEach(threadIds, providers.stopIfActive, { discard: true })
           yield* terminals.closeByCwd(worktreePath)
 
           if (yield* fs.exists(worktreePath).pipe(Effect.orElseSucceed(() => true))) {
-            yield* git.removeWorktree({ repoCwd: worktree.projectCwd, path: worktreePath }).pipe(
+            yield* git.removeWorktree({ repoCwd, path: worktreePath }).pipe(
               Effect.mapError(removalFailed),
             )
           } else {
             // Already deleted by hand: only git's record of it is left.
-            yield* git.pruneWorktrees(worktree.projectCwd).pipe(Effect.ignore)
+            yield* git.pruneWorktrees(repoCwd).pipe(Effect.ignore)
           }
 
           const { deleteThreadsWithWorktree, deleteBranchWithWorktree } = (yield* store.workspace).settings
           const deletedThreadIds = deleteThreadsWithWorktree ? threadIds : []
           yield* Effect.forEach(deletedThreadIds, providers.deleteThread, { discard: true })
-          const seq = yield* store.append({
-            _tag: "WorktreeRemoved",
-            projectCwd: worktree.projectCwd,
-            path: worktreePath,
-          })
+          const seq = yield* store.append({ _tag: "WorktreeRemoved", worktreeId })
 
           // After the folder is gone, so git no longer sees the branch as checked out there.
           if (!deleteBranchWithWorktree) return { deletedThreadIds, branchDeleted: false, seq }
-          const branchResult = yield* git.deleteBranch(worktree.projectCwd, worktree.branch).pipe(Effect.result)
+          const branchResult = yield* git.deleteBranch(repoCwd, worktree.branch).pipe(Effect.result)
           return branchResult._tag === "Success"
             ? { deletedThreadIds, branchDeleted: true, seq }
             : { deletedThreadIds, branchDeleted: false, branchError: branchResult.failure.message, seq }
@@ -201,7 +209,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
 
         const discardWorktree = Effect.fn("WorktreeService.discardWorktree")(function*(rawPath: string) {
           const worktree = yield* findWorktree(rawPath)
-          if ((yield* threadIdsIn(worktree.path)).length > 0) {
+          if ((yield* threadIdsIn(worktree)).length > 0) {
             return yield* new WorktreeInUse({ path: worktree.path, use: "threads" })
           }
           // What git can't tell counts as changes, so nothing is lost without a word.
@@ -216,11 +224,11 @@ export class WorktreeService extends Context.Service<WorktreeService, {
         const nameBranch = Effect.fn("WorktreeService.nameBranch")(function*(rawPath: string, name: string) {
           const worktree = yield* findWorktree(rawPath).pipe(Effect.orElseSucceed(() => undefined))
           if (worktree === undefined || !hasInitialBranch(worktree)) return
-          const { projectCwd, path: worktreePath, branch: initial } = worktree
-          const renamed = (branch: string) =>
-            store.append({ _tag: "WorktreeBranchRenamed", projectCwd, path: worktreePath, branch })
+          const { worktreeId, branch: initial } = worktree
+          const projectCwd = yield* repoOf(worktree)
+          const renamed = (branch: string) => store.append({ _tag: "WorktreeBranchRenamed", worktreeId, branch })
 
-          const current = yield* git.currentBranch(worktreePath)
+          const current = yield* git.currentBranch(worktree.path)
           if (current !== initial) {
             // Renamed by hand, unless the worktree only switched to another branch, which isn't its own.
             if (current !== undefined && !(yield* git.branchExists(projectCwd, initial))) yield* renamed(current)

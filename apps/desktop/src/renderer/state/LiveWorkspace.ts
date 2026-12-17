@@ -30,8 +30,10 @@ const invalidateGit = (workspace: WorkspaceState, { event }: StoredEvent): Effec
         { discard: true },
       )
     }
-    case "WorktreeBranchRenamed":
-      return WorktreeGitStatus.invalidate({ path: event.path })
+    case "WorktreeBranchRenamed": {
+      const worktree = workspace.worktrees.get(event.worktreeId)
+      return worktree === undefined ? Effect.void : WorktreeGitStatus.invalidate({ path: worktree.path })
+    }
     default:
       return Effect.void
   }

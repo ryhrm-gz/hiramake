@@ -266,6 +266,8 @@ test("App: live MessageDelta stream and ResizedTerminalDrawer isolate unrelated 
   const wtPath = "/Users/me/wt/feat"
   const initialThread = makeThread({
     threadId: "t1",
+    projectId: repoPath,
+    worktreeId: wtPath,
     cwd: wtPath,
     status: "running",
     activeTurnId: "turn-1",

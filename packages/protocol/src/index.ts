@@ -176,6 +176,9 @@ export type MessageInput = typeof MessageInput.Type
 
 export const ThreadStarted = Schema.TaggedStruct("ThreadStarted", {
   threadId: Schema.String,
+  projectId: Schema.String,
+  /** The worktree it runs in; without one it runs in the project's own folder. */
+  worktreeId: Schema.optional(Schema.String),
   provider: ProviderKind,
   cwd: Schema.String,
   model: Schema.optional(Schema.String),
@@ -288,25 +291,28 @@ export const EffortChanged = Schema.TaggedStruct("EffortChanged", {
   threadId: Schema.String,
   effort: EffortLevel,
 })
+/** A folder was added as a project. One that was removed before comes back under the id it had, with all it had. */
 export const ProjectAdded = Schema.TaggedStruct("ProjectAdded", {
+  projectId: Schema.String,
   cwd: Schema.String,
   /** Branch checked out in the project folder when it was added. */
   branch: Schema.optional(Schema.String),
 })
+/** The project is no longer listed, and neither are its worktrees and threads. Nothing of them is deleted. */
 export const ProjectRemoved = Schema.TaggedStruct("ProjectRemoved", {
-  cwd: Schema.String,
+  projectId: Schema.String,
 })
 
-/** A git worktree created for a project. Threads whose cwd is `path` belong to it. */
+/** A git worktree created for a project. */
 export const WorktreeCreated = Schema.TaggedStruct("WorktreeCreated", {
-  projectCwd: Schema.String,
+  worktreeId: Schema.String,
+  projectId: Schema.String,
   path: Schema.String,
   branch: Schema.String,
 })
 /** A worktree's branch got another name. Its folder keeps the name it was created with. */
 export const WorktreeBranchRenamed = Schema.TaggedStruct("WorktreeBranchRenamed", {
-  projectCwd: Schema.String,
-  path: Schema.String,
+  worktreeId: Schema.String,
   branch: Schema.String,
 })
 /** Whether a worktree's branch is still the one it was created with, which has its folder's name. */
@@ -317,8 +323,7 @@ export const hasInitialBranch = ({ path, branch }: { readonly path: string; read
  * unless the `deleteThreadsWithWorktree` setting is off; kept threads are read-only.
  */
 export const WorktreeRemoved = Schema.TaggedStruct("WorktreeRemoved", {
-  projectCwd: Schema.String,
-  path: Schema.String,
+  worktreeId: Schema.String,
 })
 /** The thread is gone; the server also drops its earlier events from the log. */
 export const ThreadDeleted = Schema.TaggedStruct("ThreadDeleted", {
@@ -697,6 +702,9 @@ export type ThreadStatus = typeof ThreadStatus.Type
 
 export const ThreadState = Schema.Struct({
   threadId: Schema.String,
+  projectId: Schema.String,
+  /** The worktree it runs in, which may have been removed since; null for the project's own folder. */
+  worktreeId: Schema.NullOr(Schema.String),
   /** What its first message says, or the names of the files sent with it; null until there is one. */
   title: Schema.NullOr(Schema.String),
   provider: ProviderKind,
@@ -723,18 +731,24 @@ export const ThreadState = Schema.Struct({
 export type ThreadState = typeof ThreadState.Type
 
 export const ProjectState = Schema.Struct({
+  projectId: Schema.String,
+  /** Normalized, and no other project's. */
   cwd: Schema.String,
   /** Branch checked out in the project folder when it was added; null for one added by a thread started in it. */
   branch: Schema.NullOr(Schema.String),
   addedSeq: Schema.Int,
   addedAt: Schema.String,
+  /** Not listed, but kept for its threads and worktrees, which come back with it. */
+  removed: Schema.Boolean,
 })
 export type ProjectState = typeof ProjectState.Type
 
-/** A git worktree created for a project, keyed by its normalized path. */
+/** A git worktree created for a project. */
 export const WorktreeState = Schema.Struct({
+  worktreeId: Schema.String,
+  projectId: Schema.String,
+  /** Normalized. Only one that was removed can share it with another. */
   path: Schema.String,
-  projectCwd: Schema.String,
   branch: Schema.String,
   createdSeq: Schema.Int,
   createdAt: Schema.String,
@@ -749,7 +763,7 @@ export type AgentPermissionModeSeq = typeof AgentPermissionModeSeq.Type
 
 /**
  * The projects, worktrees, threads and settings as they are now. The server keeps it and saves what each event
- * changes, and a client gets it as a `Snapshot`; both bring it up to date with `applyStoredEvent`.
+ * changes, and a client gets it as a `Snapshot`; both bring it up to date with `applyStoredEvent`. Each map is by id.
  */
 export const WorkspaceState = Schema.Struct({
   lastSeq: Schema.Int,
@@ -768,6 +782,26 @@ export const emptyWorkspace: WorkspaceState = {
   threads: new Map(),
   settings: defaultSettings,
   agentPermissionModeSeq: { claude: 0, antigravity: 0 },
+}
+
+/** The worktree whose folder is at `path`. */
+export const worktreeAt = (workspace: WorkspaceState, path: string): WorktreeState | undefined => {
+  const key = normalizeCwd(path)
+  return [...workspace.worktrees.values()].find((worktree) => !worktree.removed && worktree.path === key)
+}
+
+/** The project whose own folder `path` is, or which has a worktree there (`worktree`); only of those listed. */
+export const placeAt = (
+  workspace: WorkspaceState,
+  path: string,
+): { readonly project: ProjectState; readonly worktree: WorktreeState | null } | undefined => {
+  const key = normalizeCwd(path)
+  const listed = [...workspace.projects.values()].filter((project) => !project.removed)
+  const own = listed.find((project) => project.cwd === key)
+  if (own !== undefined) return { project: own, worktree: null }
+  const worktree = worktreeAt(workspace, path)
+  const project = listed.find(({ projectId }) => projectId === worktree?.projectId)
+  return worktree !== undefined && project !== undefined ? { project, worktree } : undefined
 }
 
 /** Enough to fill a tab or a row of the history: a first message can be a whole pasted file. */
@@ -895,60 +929,42 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
 
   const { event, seq, at } = stored
   if (event._tag === "ProjectAdded") {
-    const cwd = normalizeCwd(event.cwd)
-    if (cwd === "" || state.projects.has(cwd)) {
+    const { projectId, cwd, branch = null } = event
+    if (state.projects.get(projectId)?.removed === false) {
       return { ...state, lastSeq: seq }
     }
     const projects = new Map(state.projects)
-    projects.set(cwd, { cwd, branch: event.branch ?? null, addedSeq: seq, addedAt: at })
+    // Listed in the order they were added, one that comes back included.
+    projects.delete(projectId)
+    projects.set(projectId, { projectId, cwd, branch, addedSeq: seq, addedAt: at, removed: false })
     return { ...state, lastSeq: seq, projects }
   }
 
   if (event._tag === "ProjectRemoved") {
-    const cwd = normalizeCwd(event.cwd)
-    if (!state.projects.has(cwd)) {
+    const existing = state.projects.get(event.projectId)
+    if (existing === undefined || existing.removed) {
       return { ...state, lastSeq: seq }
     }
     const projects = new Map(state.projects)
-    projects.delete(cwd)
+    projects.set(event.projectId, { ...existing, removed: true })
     return { ...state, lastSeq: seq, projects }
   }
 
   if (event._tag === "WorktreeCreated") {
-    const path = normalizeCwd(event.path)
-    // One that was removed can be created again at the same path.
-    if (path === "" || state.worktrees.get(path)?.removed === false) {
-      return { ...state, lastSeq: seq }
-    }
+    const { worktreeId, projectId, path, branch } = event
     const worktrees = new Map(state.worktrees)
-    worktrees.set(path, {
-      path,
-      projectCwd: normalizeCwd(event.projectCwd),
-      branch: event.branch,
-      createdSeq: seq,
-      createdAt: at,
-      removed: false,
-    })
+    worktrees.set(worktreeId, { worktreeId, projectId, path, branch, createdSeq: seq, createdAt: at, removed: false })
     return { ...state, lastSeq: seq, worktrees }
   }
 
-  if (event._tag === "WorktreeBranchRenamed") {
-    const path = normalizeCwd(event.path)
-    const existing = state.worktrees.get(path)
+  if (event._tag === "WorktreeBranchRenamed" || event._tag === "WorktreeRemoved") {
+    const existing = state.worktrees.get(event.worktreeId)
     if (existing === undefined) return { ...state, lastSeq: seq }
     const worktrees = new Map(state.worktrees)
-    worktrees.set(path, { ...existing, branch: event.branch })
-    return { ...state, lastSeq: seq, worktrees }
-  }
-
-  if (event._tag === "WorktreeRemoved") {
-    const path = normalizeCwd(event.path)
-    const existing = state.worktrees.get(path)
-    if (existing === undefined || existing.removed) {
-      return { ...state, lastSeq: seq }
-    }
-    const worktrees = new Map(state.worktrees)
-    worktrees.set(path, { ...existing, removed: true })
+    worktrees.set(event.worktreeId, {
+      ...existing,
+      ...(event._tag === "WorktreeRemoved" ? { removed: true } : { branch: event.branch }),
+    })
     return { ...state, lastSeq: seq, worktrees }
   }
 
@@ -973,12 +989,13 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
   }
 
   if (event._tag === "ThreadStarted") {
-    const cwd = normalizeCwd(event.cwd) || event.cwd
     const nextThread: ThreadState = {
       threadId: event.threadId,
+      projectId: event.projectId,
+      worktreeId: event.worktreeId ?? null,
       title: null,
       provider: event.provider,
-      cwd,
+      cwd: event.cwd,
       model: event.model ?? null,
       effort: event.effort ?? null,
       permissionMode: event.permissionMode ?? null,
@@ -996,13 +1013,6 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
     }
     const threads = new Map(state.threads)
     threads.set(event.threadId, nextThread)
-    // A thread in a folder that is no project yet adds it as one, unless the folder is a worktree.
-    const projectKey = normalizeCwd(cwd)
-    if (projectKey !== "" && !state.projects.has(projectKey) && !state.worktrees.has(projectKey)) {
-      const projects = new Map(state.projects)
-      projects.set(projectKey, { cwd: projectKey, branch: null, addedSeq: seq, addedAt: at })
-      return { ...state, lastSeq: seq, projects, threads }
-    }
     return { ...state, lastSeq: seq, threads }
   }
 
@@ -1040,8 +1050,8 @@ export const toSnapshot = (workspace: WorkspaceState): Snapshot => ({
 
 export const fromSnapshot = (snapshot: Omit<Snapshot, "_tag">): WorkspaceState => ({
   lastSeq: snapshot.lastSeq,
-  projects: new Map(snapshot.projects.map((project) => [project.cwd, project])),
-  worktrees: new Map(snapshot.worktrees.map((worktree) => [worktree.path, worktree])),
+  projects: new Map(snapshot.projects.map((project) => [project.projectId, project])),
+  worktrees: new Map(snapshot.worktrees.map((worktree) => [worktree.worktreeId, worktree])),
   threads: new Map(snapshot.threads.map((thread) => [thread.threadId, thread])),
   settings: snapshot.settings,
   agentPermissionModeSeq: snapshot.agentPermissionModeSeq,
@@ -1297,7 +1307,8 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
   HttpApiEndpoint.post("startThread", "/threads", {
     payload: Schema.Struct({
       provider: ProviderKind,
-      cwd: Schema.NonEmptyString,
+      /** A folder that is neither a project nor a worktree is added as a project. */
+      cwd: Schema.String.check(Schema.makeFilter((cwd) => normalizeCwd(cwd) !== "" || "Expected a folder")),
       model: Schema.optional(Schema.String),
       effort: Schema.optional(EffortLevel),
       permissionMode: Schema.optional(PermissionMode),
