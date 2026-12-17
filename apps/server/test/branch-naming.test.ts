@@ -5,7 +5,7 @@ import { basename, join } from "node:path"
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Layer, Schedule, Stream } from "effect"
-import { type AppEvent, type GitAction, hasInitialBranch, type StoredEvent, worktreeAt } from "@ade/protocol"
+import { type AppEvent, type GitAction, hasInitialBranch, type StoredEvent, worktreeAt } from "@hiramake/protocol"
 import { BranchNamingLive, firstPrompt, parseBranchName } from "../src/BranchNaming"
 import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
@@ -19,7 +19,7 @@ import { TerminalService } from "../src/TerminalService"
 import { WorktreeNameGenerator, WorktreeService } from "../src/WorktreeService"
 import { tempAttachmentsLayer } from "./attachments"
 
-const dir = realpathSync(mkdtempSync(join(tmpdir(), "ade-branch-naming-")))
+const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-branch-naming-")))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 const git = (cwd: string, ...args: ReadonlyArray<string>) => {

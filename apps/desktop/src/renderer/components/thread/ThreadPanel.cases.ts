@@ -1,4 +1,4 @@
-import { defaultSettings } from "@ade/protocol"
+import { defaultSettings } from "@hiramake/protocol"
 import { Layer } from "effect"
 import { Case } from "effect/ui/testing"
 import { sampleImage, sampleLog } from "../../fixtures/attachments"
@@ -61,7 +61,7 @@ const longMarkdown = [
 /** Every tool the timeline draws specially, once each. */
 const toolGallery = [
   userMessage("いろいろなツールを使ってみて"),
-  toolCall("Read", { file_path: file("README.md") }, { output: "# ade\n\nAgentic dev environment." }),
+  toolCall("Read", { file_path: file("README.md") }, { output: "# Hiramake\n\nAgentic dev environment." }),
   toolCall("Write", { file_path: file("docs/notes.md"), content: "# Notes\n\n- one\n- two\n" }, {
     output: "File created successfully",
   }),
@@ -102,7 +102,7 @@ const toolGallery = [
     output: "App.ts\nWorktreeGitBadge.ts\nGitDiffPanel.ts",
   }),
   toolCall("NotebookEdit", { notebook_path: file("analysis.ipynb"), cell_id: "c3", new_source: "df.describe()" }),
-  toolCall("mcp__linear__get_issue", { id: "ADE-42" }, { output: "{\"title\":\"Sidebar labels overflow\"}" }),
+  toolCall("mcp__linear__get_issue", { id: "HIRAMAKE-42" }, { output: "{\"title\":\"Sidebar labels overflow\"}" }),
   turnSummary(),
 ]
 
@@ -238,7 +238,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
                 multiSelect: false,
                 options: [
                   { label: "サーバー", description: "全デバイスで共有されます" },
-                  { label: "ローカル", description: "この端末だけに保存されます", preview: "~/.ade/settings.json" },
+                  { label: "ローカル", description: "この端末だけに保存されます", preview: "~/.hiramake/settings.json" },
                 ],
               },
               {

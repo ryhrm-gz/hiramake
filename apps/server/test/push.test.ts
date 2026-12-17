@@ -12,7 +12,7 @@ import { ProjectService } from "../src/ProjectService"
 import { TerminalService } from "../src/TerminalService"
 import { tempAttachmentsLayer } from "./attachments"
 
-const dir = realpathSync(mkdtempSync(join(tmpdir(), "ade-push-")))
+const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-push-")))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 const git = (cwd: string, ...args: ReadonlyArray<string>) => {

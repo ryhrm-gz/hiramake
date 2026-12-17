@@ -1,7 +1,7 @@
 /**
  * A tool output too long for the timeline, and fake query Layers for the whole of it.
  */
-import type { ToolOutput } from "@ade/protocol"
+import type { ToolOutput } from "@hiramake/protocol"
 import { Effect } from "effect"
 import { CommandError } from "../services/Commands"
 import { FullToolOutput } from "../services/ToolOutputs"

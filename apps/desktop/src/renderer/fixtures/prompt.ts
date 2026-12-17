@@ -1,7 +1,7 @@
 /**
  * What the composer's `@` and `/` menus offer, and fake query Layers that answer with it.
  */
-import type { FileEntry, ProviderSkill } from "@ade/protocol"
+import type { FileEntry, ProviderSkill } from "@hiramake/protocol"
 import { Effect, Layer } from "effect"
 import { CommandError } from "../services/Commands"
 import { ProviderSkills, WorktreeFiles } from "../services/PromptQueries"

@@ -1,5 +1,5 @@
 /**
- * ADE wire protocol, shared by the server and every client.
+ * Hiramake wire protocol, shared by the server and every client.
  *
  *   Commands: HTTP (HttpApi, schema-validated, typed client + OpenAPI)
  *   Events:   GET /events (SSE). id = seq, data = EventMessage JSON
@@ -1567,7 +1567,7 @@ export class TerminalsApi extends HttpApiGroup.make("terminals", { topLevel: tru
   }),
 ) {}
 
-export class Api extends HttpApi.make("ade").add(
+export class Api extends HttpApi.make("hiramake").add(
   ThreadsApi,
   AttachmentsApi,
   ProjectsApi,

@@ -9,9 +9,9 @@ import {
   type StoredEvent,
   toSnapshot,
   type WorkspaceState,
-} from "@ade/protocol"
-import { AdeClient } from "../src/renderer/services/AdeClient"
-import { AdeEvents, EventsDisconnected, type EventStreamItem } from "../src/renderer/services/AdeEvents"
+} from "@hiramake/protocol"
+import { HiramakeClient } from "../src/renderer/services/HiramakeClient"
+import { HiramakeEvents, EventsDisconnected, type EventStreamItem } from "../src/renderer/services/HiramakeEvents"
 import { DesktopBridge } from "../src/renderer/services/DesktopBridge"
 import { EventFeed } from "../src/renderer/services/EventFeed"
 import { LiveThread } from "../src/renderer/state/LiveThread"
@@ -57,7 +57,7 @@ const snapshot = (...events: ReadonlyArray<StoredEvent>): EventStreamItem => ({
 })
 const live = (stored: StoredEvent): EventStreamItem => ({ _tag: "Event", stored })
 
-test("AdeEvents gives the workspace as it is, then each event, and fails with EventsDisconnected on EOF", async () => {
+test("HiramakeEvents gives the workspace as it is, then each event, and fails with EventsDisconnected on EOF", async () => {
   const seenRequests: Array<{ url: string; accept: string | undefined }> = []
   const mockHttp = Layer.succeed(
     HttpClient.HttpClient,
@@ -82,14 +82,14 @@ test("AdeEvents gives the workspace as it is, then each event, and fails with Ev
 
   const emitted: Array<EventStreamItem> = []
   const err = await Effect.gen(function*() {
-    const events = yield* AdeEvents
+    const events = yield* HiramakeEvents
     return yield* events.stream.pipe(
       Stream.tap((item) => Effect.sync(() => emitted.push(item))),
       Stream.runDrain,
       Effect.flip,
     )
   }).pipe(
-    Effect.provide(AdeEvents.layer.pipe(Layer.provide(Layer.mergeAll(BridgeTest, mockHttp)))),
+    Effect.provide(HiramakeEvents.layer.pipe(Layer.provide(Layer.mergeAll(BridgeTest, mockHttp)))),
     Effect.runPromise,
   )
 
@@ -100,7 +100,7 @@ test("AdeEvents gives the workspace as it is, then each event, and fails with Ev
   expect(err).toBeInstanceOf(EventsDisconnected)
 })
 
-test("AdeEvents normalizes non-2xx HTTP responses to EventsDisconnected", async () => {
+test("HiramakeEvents normalizes non-2xx HTTP responses to EventsDisconnected", async () => {
   const mockHttp = Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make((req) =>
@@ -109,17 +109,17 @@ test("AdeEvents normalizes non-2xx HTTP responses to EventsDisconnected", async 
   )
 
   const err = await Effect.gen(function*() {
-    const events = yield* AdeEvents
+    const events = yield* HiramakeEvents
     return yield* events.stream.pipe(Stream.runDrain, Effect.flip)
   }).pipe(
-    Effect.provide(AdeEvents.layer.pipe(Layer.provide(Layer.mergeAll(BridgeTest, mockHttp)))),
+    Effect.provide(HiramakeEvents.layer.pipe(Layer.provide(Layer.mergeAll(BridgeTest, mockHttp)))),
     Effect.runPromise,
   )
 
   expect(err).toBeInstanceOf(EventsDisconnected)
 })
 
-test("AdeEvents normalizes transport failures to EventsDisconnected", async () => {
+test("HiramakeEvents normalizes transport failures to EventsDisconnected", async () => {
   const mockHttp = Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make((req) =>
@@ -132,10 +132,10 @@ test("AdeEvents normalizes transport failures to EventsDisconnected", async () =
   )
 
   const err = await Effect.gen(function*() {
-    const events = yield* AdeEvents
+    const events = yield* HiramakeEvents
     return yield* events.stream.pipe(Stream.runDrain, Effect.flip)
   }).pipe(
-    Effect.provide(AdeEvents.layer.pipe(Layer.provide(Layer.mergeAll(BridgeTest, mockHttp)))),
+    Effect.provide(HiramakeEvents.layer.pipe(Layer.provide(Layer.mergeAll(BridgeTest, mockHttp)))),
     Effect.runPromise,
   )
 
@@ -146,8 +146,8 @@ test("AdeEvents normalizes transport failures to EventsDisconnected", async () =
 const connections = (...connections: ReadonlyArray<ReadonlyArray<EventStreamItem>>) => {
   let connected = 0
   const layer = Layer.succeed(
-    AdeEvents,
-    AdeEvents.of({
+    HiramakeEvents,
+    HiramakeEvents.of({
       stream: Stream.suspend(() => {
         const items = connections[connected++] ?? []
         return Stream.concat(
@@ -162,7 +162,7 @@ const connections = (...connections: ReadonlyArray<ReadonlyArray<EventStreamItem
   return { layer }
 }
 
-const workspaceLayer = (events: Layer.Layer<AdeEvents>) =>
+const workspaceLayer = (events: Layer.Layer<HiramakeEvents>) =>
   LiveWorkspace.layer.pipe(
     Layer.provide([events, EventFeed.layer]),
     Layer.merge(Query.layer()),
@@ -191,7 +191,7 @@ test("LiveWorkspace drops what is gone when it connects again", async () => {
   expect(states.map(({ threads }) => threads.size)).toEqual([1, 0])
 })
 
-test("LiveWorkspace projects ProjectAdded and ProjectRemoved events from AdeEvents stream", async () => {
+test("LiveWorkspace projects ProjectAdded and ProjectRemoved events from HiramakeEvents stream", async () => {
   const at = "2026-12-13T10:00:01.000Z"
   const { layer } = connections([
     snapshot(),
@@ -204,7 +204,7 @@ test("LiveWorkspace projects ProjectAdded and ProjectRemoved events from AdeEven
 
 test("LiveWorkspace projects a worktree's renamed branch", async () => {
   const at = "2026-12-13T10:00:01.000Z"
-  const path = "/wt/ade/brave-otter-x3k9q2"
+  const path = "/wt/hiramake/brave-otter-x3k9q2"
   const { layer } = connections([
     snapshot(),
     live({ seq: 1, at, event: { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path, branch: "brave-otter-x3k9q2" } }),
@@ -223,7 +223,7 @@ test("LiveWorkspace projects a worktree's renamed branch", async () => {
 /** A server whose log is `log`, which grows as a test pushes to it; `failures` requests fail first. */
 const threadServer = (log: ReadonlyArray<StoredEvent>, failures = 0) => {
   const requests: Array<string> = []
-  const layer = AdeClient.layer.pipe(
+  const layer = HiramakeClient.layer.pipe(
     Layer.provide([
       BridgeTest,
       Layer.succeed(
@@ -244,7 +244,7 @@ const threadServer = (log: ReadonlyArray<StoredEvent>, failures = 0) => {
   return { requests, layer }
 }
 
-const followThread = (client: Layer.Layer<AdeClient>, during: (feed: EventFeed["Service"]) => Effect.Effect<void>) =>
+const followThread = (client: Layer.Layer<HiramakeClient>, during: (feed: EventFeed["Service"]) => Effect.Effect<void>) =>
   Effect.gen(function*() {
     const thread = yield* LiveThread
     const seen: Array<ReadonlyArray<TimelineItem>> = []

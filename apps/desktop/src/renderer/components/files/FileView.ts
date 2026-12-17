@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
-import type { FileContent } from "@ade/protocol"
+import type { FileContent } from "@hiramake/protocol"
 import { highlightLines, languageOf, splitLines } from "../../parsers/CodeHighlighter"
 import { type CommandError, failureMessage } from "../../services/Commands"
 import { CodeRows } from "../code/CodeRows"

@@ -9,7 +9,7 @@ import codeSvg from "@tabler/icons/outline/code.svg" with { type: "text" }
 import copySvg from "@tabler/icons/outline/copy.svg" with { type: "text" }
 import externalLinkSvg from "@tabler/icons/outline/external-link.svg" with { type: "text" }
 import changesSvg from "@tabler/icons/outline/file-diff.svg" with { type: "text" }
-import { type GitStatus, hasConflicts } from "@ade/protocol"
+import { type GitStatus, hasConflicts } from "@hiramake/protocol"
 import { WorktreeGitStatus } from "../../services/GitQueries"
 import { ChangedFilesBadge } from "../git/ChangeMark"
 import { GitOperationIcons } from "../git/GitOperationIcon"

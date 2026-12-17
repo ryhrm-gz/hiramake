@@ -1,8 +1,8 @@
 import { Effect, Schema, Stream } from "effect"
 import { Query } from "effect/ui"
-import type { StoredEvent } from "@ade/protocol"
-import { AdeClient } from "../services/AdeClient"
-import { reconnectSchedule } from "../services/AdeEvents"
+import type { StoredEvent } from "@hiramake/protocol"
+import { HiramakeClient } from "../services/HiramakeClient"
+import { reconnectSchedule } from "../services/HiramakeEvents"
 import { EventFeed } from "../services/EventFeed"
 import { applyToTimeline, TimelineItem } from "./Timeline"
 
@@ -10,13 +10,13 @@ import { applyToTimeline, TimelineItem } from "./Timeline"
  * One thread's timeline: what the server has of it, then each event as it happens. It only runs while something
  * shows the thread (and a while after), so a thread nobody opens costs nothing.
  */
-export class LiveThread extends Query.StreamService<LiveThread>()("ade/desktop/LiveThread", {
+export class LiveThread extends Query.StreamService<LiveThread>()("hiramake/desktop/LiveThread", {
   args: { threadId: Schema.String },
   success: Schema.Array(TimelineItem),
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       const feed = yield* EventFeed
       return ({ threadId }) =>
         Stream.unwrap(

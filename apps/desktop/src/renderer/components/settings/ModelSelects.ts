@@ -5,7 +5,7 @@ import {
   type ProviderCatalogEntry,
   ProviderKinds,
   type ProviderModel,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 import {
   catalogForProvider,
   clampEffortToSupported,

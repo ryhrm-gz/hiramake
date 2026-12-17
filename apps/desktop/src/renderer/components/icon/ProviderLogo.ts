@@ -1,4 +1,4 @@
-import type { ProviderKind } from "@ade/protocol"
+import type { ProviderKind } from "@hiramake/protocol"
 import type { Html } from "effect/ui/html"
 import { providerLabel } from "../../state/WorkspaceState"
 import antigravityLogo from "./antigravity.svg"

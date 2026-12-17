@@ -1,7 +1,7 @@
 /**
  * Files attached to a message, and fake Layers that upload them and show a drawn picture for each image.
  */
-import type { Attachment } from "@ade/protocol"
+import type { Attachment } from "@hiramake/protocol"
 import { Effect, Layer } from "effect"
 import { AttachmentUrl, UploadAttachment } from "../services/Attachments"
 import { CommandError } from "../services/Commands"

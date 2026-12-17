@@ -18,7 +18,7 @@ import {
   MAX_ATTACHMENT_BYTES,
   type PermissionMode,
   type StoredEvent,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 import { AttachmentStore } from "../src/AttachmentStore"
 import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
@@ -240,7 +240,7 @@ const makeTestLive = (
     Layer.provide(
       Layer.mergeAll(
         ProjectService.layer,
-        WorktreeService.layer({ defaultRoot: options.worktreeRoot ?? join(tmpdir(), "ade-test-worktrees") }),
+        WorktreeService.layer({ defaultRoot: options.worktreeRoot ?? join(tmpdir(), "hiramake-test-worktrees") }),
         GitActionService.layer.pipe(Layer.provideMerge(GitService.layer)),
       ).pipe(
         Layer.provide(
@@ -582,7 +582,7 @@ test("a thread whose Claude session is gone goes on in a new one that is told th
 })
 
 test("crash recovery closes stale threads on startup and allows resuming from SQLite", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-server-test-"))
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-server-test-"))
   const dbPath = join(dir, "state.sqlite")
   const crashedThreadId = "crashed-thread-1"
   const calls: Array<QuerySpyCall> = []
@@ -951,7 +951,7 @@ const makeRepo = (path: string) => {
 }
 
 test("projects endpoints manage normalized folders, SSE emission, thread-filtered SSE exclusion, and SQLite persistence", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-project-test-"))
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-project-test-"))
   const dbPath = join(dir, "state.sqlite")
   const projA = makeRepo(join(dir, "proj-a"))
   const projB = join(dir, "proj-b")
@@ -1042,7 +1042,7 @@ test("projects endpoints manage normalized folders, SSE emission, thread-filtere
 })
 
 test("createWorktree lays out <root>/<project>/<worktree>, separates same-named projects, and follows the worktree root setting", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-worktree-test-"))
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-worktree-test-"))
   const root = join(dir, "worktrees")
   const repoA = makeRepo(join(dir, "work", "app"))
   const repoB = makeRepo(join(dir, "personal", "app"))
@@ -1133,7 +1133,7 @@ test("createWorktree lays out <root>/<project>/<worktree>, separates same-named 
 })
 
 test("removeWorktree deletes its threads and branch by default, keeps them when the settings are off, and tolerates a folder removed by hand", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-worktree-remove-test-"))
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-worktree-remove-test-"))
   const root = join(dir, "worktrees")
   const repo = makeRepo(join(dir, "app"))
   const names = ["wt-a", "wt-b", "wt-c"]
@@ -1524,7 +1524,7 @@ test("provider models endpoint caches successful fetches and refreshProviderMode
 })
 
 test("setModel updates active thread, rejects running turn and archived thread, and persists across stopped resume", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-model-test-"))
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-model-test-"))
   const root = join(dir, "worktrees")
   const repo = makeRepo(join(dir, "app"))
   const worktreeNames = { generate: Effect.succeed("wt-model") }
@@ -1693,7 +1693,7 @@ test("per-agent settings validate modes, trim visibleModels, apply to new/active
 })
 
 test("setEffort updates active thread, rejects running turn and archived thread, and persists across stopped resume", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-effort-test-"))
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-effort-test-"))
   const root = join(dir, "worktrees")
   const repo = makeRepo(join(dir, "app"))
   const worktreeNames = { generate: Effect.succeed("wt-effort") }
@@ -1861,7 +1861,7 @@ test("listProviderSkills reports why the agent could not be asked", async () => 
 })
 
 test("files sent with a message reach Claude, show in the log, and go away with their thread", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-sent-files-"))
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-sent-files-"))
   const repo = makeRepo(join(dir, "app"))
   const calls: Array<QuerySpyCall> = []
   const messages: Array<SDKUserMessage["message"]["content"]> = []
@@ -1979,7 +1979,7 @@ test("a message needs text or files, and a missing file stops it before its thre
 })
 
 test("files uploaded a day ago for a message that was never sent are removed", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-abandoned-"))
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-abandoned-"))
   try {
     await Effect.gen(function*() {
       const store = yield* AttachmentStore

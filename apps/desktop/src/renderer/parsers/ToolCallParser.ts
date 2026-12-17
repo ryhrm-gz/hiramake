@@ -1,5 +1,5 @@
 import { Option, Predicate, Schema } from "effect"
-import { normalizeCwd } from "@ade/protocol"
+import { normalizeCwd } from "@hiramake/protocol"
 
 export interface InlineSegment {
   readonly text: string

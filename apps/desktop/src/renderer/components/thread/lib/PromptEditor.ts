@@ -1,6 +1,6 @@
 import { Effect, Queue, Schema, Stream } from "effect"
 import { Mount, UiSchema } from "effect/ui"
-import { ProviderKind } from "@ade/protocol"
+import { ProviderKind } from "@hiramake/protocol"
 import { DEFAULT_ICON_STROKE_WIDTH } from "../../icon/Icon"
 import { providerLogos } from "../../icon/ProviderLogo"
 import {

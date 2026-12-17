@@ -7,7 +7,7 @@ import {
   placeAt,
   ProjectNotFound,
   type WorkspaceState,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 import { EventStore } from "./EventStore"
 import { Git } from "./Git"
 import { TerminalService } from "./TerminalService"
@@ -27,7 +27,7 @@ export const projectAdded = (workspace: WorkspaceState, cwd: string, branch?: st
 export class ProjectService extends Context.Service<ProjectService, {
   addProject(cwd: string): Effect.Effect<{ cwd: string; seq: number }, InvalidProjectPath | NotAGitRepository>
   removeProject(cwd: string): Effect.Effect<void, ProjectNotFound | InvalidProjectPath>
-}>()("ade/server/ProjectService") {
+}>()("hiramake/server/ProjectService") {
   static readonly layer = Layer.effect(
     ProjectService,
     Effect.gen(function*() {

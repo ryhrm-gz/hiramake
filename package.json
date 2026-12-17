@@ -1,5 +1,5 @@
 {
-  "name": "ade",
+  "name": "hiramake",
   "private": true,
   "type": "module",
   "workspaces": {
@@ -11,9 +11,9 @@
     }
   },
   "scripts": {
-    "dev": "bun run --filter '@ade/server' --filter '@ade/desktop' dev",
-    "workbench": "bun run --filter '@ade/desktop' workbench",
-    "build": "bun run --filter '@ade/desktop' build",
+    "dev": "bun run --filter '@hiramake/server' --filter '@hiramake/desktop' dev",
+    "workbench": "bun run --filter '@hiramake/desktop' workbench",
+    "build": "bun run --filter '@hiramake/desktop' build",
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun test"
   },

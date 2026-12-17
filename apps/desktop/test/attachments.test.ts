@@ -4,8 +4,8 @@ import { Component } from "effect/ui"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { FileDrop, FileDropEvents } from "effect/ui/kit"
 import { TestHost } from "effect/ui/testing"
-import type { Attachment, MessageInput } from "@ade/protocol"
-import { MAX_ATTACHMENT_BYTES } from "@ade/protocol"
+import type { Attachment, MessageInput } from "@hiramake/protocol"
+import { MAX_ATTACHMENT_BYTES } from "@hiramake/protocol"
 import { ThreadComposerEvents, ThreadComposerNoDeps } from "../src/renderer/components/thread/Composer"
 import {
   addFiles,

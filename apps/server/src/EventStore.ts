@@ -17,7 +17,7 @@ import {
   toSnapshot,
   type WorkspaceState,
   WorktreeState,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 import { cutOutput, MAX_KEPT_CHARS, MAX_PREVIEW_CHARS } from "./ToolOutput"
 
 /**
@@ -51,7 +51,7 @@ export class EventStore extends Context.Service<EventStore, {
   toolOutput(seq: number): Effect.Effect<ToolOutput, ToolOutputNotFound>
   /** Only events appended after the stream starts; no backlog. */
   readonly live: Stream.Stream<StoredEvent>
-}>()("ade/server/EventStore") {
+}>()("hiramake/server/EventStore") {
   /** Needs the tables of `Database`. */
   static readonly layer = Layer.effect(EventStore, Effect.suspend(() => make)).pipe(Layer.orDie)
 }

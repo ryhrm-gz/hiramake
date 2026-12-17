@@ -2,7 +2,7 @@
  * Terminal fixtures: `TerminalInfo` builders, terminal query Layers, and a
  * scripted stand-in for the PTY WebSocket, so xterm draws real output.
  */
-import type { TerminalInfo } from "@ade/protocol"
+import type { TerminalInfo } from "@hiramake/protocol"
 import { Effect, Layer } from "effect"
 import { CommandError } from "../services/Commands"
 import { DesktopBridge } from "../services/DesktopBridge"
@@ -32,7 +32,7 @@ const red = (s: string) => `${ESC}31m${s}${ESC}0m`
 const dim = (s: string) => `${ESC}2m${s}${ESC}0m`
 const bold = (s: string) => `${ESC}1m${s}${ESC}0m`
 
-export const PROMPT = `${blue("~/src/ade")} ${dim("main")} ${green("❯")} `
+export const PROMPT = `${blue("~/src/hiramake")} ${dim("main")} ${green("❯")} `
 
 /** A shell session: what it printed so far. Typing `exit` ends it. */
 export interface TerminalScript {

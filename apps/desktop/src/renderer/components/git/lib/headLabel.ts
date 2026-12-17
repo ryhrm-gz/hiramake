@@ -1,4 +1,4 @@
-import type { GitStatus } from "@ade/protocol"
+import type { GitStatus } from "@hiramake/protocol"
 
 /** What a worktree has checked out: its branch, or the commit of a detached HEAD. */
 export const headLabel = ({ branch, detached, headOid }: GitStatus): string =>

@@ -7,7 +7,7 @@ import { BunHttpServer, BunServices } from "@effect/platform-bun"
 import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
-import { Api } from "@ade/protocol"
+import { Api } from "@hiramake/protocol"
 import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
 import { Git, parseNameStatusZ, parseNumstatZ, parsePorcelainV2Status, truncatePatch } from "../src/Git"
@@ -218,7 +218,7 @@ test("truncatePatch preserves UTF-8 boundaries and full lines", () => {
 })
 
 test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, delete, untracked, binary, worktree ahead, upstream, and security checks", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-git-http-"))
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-git-http-"))
   const worktreeRoot = join(dir, "worktrees")
   const remoteDir = join(dir, "remote.git")
   const repo = makeRepo(join(dir, "repo"))
@@ -463,7 +463,7 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
 })
 
 test("a worktree remembers its base branch, and /git/branch compares it with where it left that branch", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-git-branch-"))
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-git-branch-"))
   const repo = makeRepo(join(dir, "repo"))
   const lines = (last: string) => ["1", "2", "3", "4", "5", "6", last, ""].join("\n")
   writeFileSync(join(repo, "rename-src.txt"), lines("7"))
@@ -476,7 +476,7 @@ test("a worktree remembers its base branch, and /git/branch compares it with whe
       yield* client.addProject({ payload: { cwd: repo } })
       const { path, branch } = yield* client.createWorktree({ payload: { projectCwd: repo } })
       const query = { path }
-      expect(runGit(repo, "config", "--get", `branch.${branch}.ade-base`)).toBe("develop")
+      expect(runGit(repo, "config", "--get", `branch.${branch}.hiramake-base`)).toBe("develop")
 
       // Neither what the project has checked out, nor commits made there since, changes the comparison.
       writeFileSync(join(repo, "only-on-develop.txt"), "x\n")
@@ -552,7 +552,7 @@ test("a worktree remembers its base branch, and /git/branch compares it with whe
 })
 
 test("Git.status truncates file entries when exceeding maxFiles and GitService bounds concurrency", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-git-limit-"))
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-git-limit-"))
   const worktreeRoot = join(dir, "worktrees")
   const repo = makeRepo(join(dir, "repo"))
   writeFileSync(join(repo, "u1.txt"), "1\n")
@@ -591,7 +591,7 @@ test("Git.status truncates file entries when exceeding maxFiles and GitService b
 })
 
 test("GET /git/files finds tracked and untracked files and their folders, without ignored or deleted ones", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-git-files-"))
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-git-files-"))
   const repo = makeRepo(join(dir, "repo"))
   mkdirSync(join(repo, "src/deep"), { recursive: true })
   writeFileSync(join(repo, "src/deep/design notes.md"), "x\n")
@@ -631,7 +631,7 @@ test("GET /git/files finds tracked and untracked files and their folders, withou
 })
 
 test("GET /git/tree lists the worktree's files, and /git/file reads one inside it", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-git-read-"))
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-git-read-"))
   const repo = makeRepo(join(dir, "repo"))
   writeFileSync(join(repo, ".gitignore"), "ignored.txt\n")
   writeFileSync(join(repo, "ignored.txt"), "x\n")

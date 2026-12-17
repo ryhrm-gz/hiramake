@@ -1,10 +1,10 @@
 import { join, normalize, sep } from "node:path"
 import { pathToFileURL } from "node:url"
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, net, protocol, shell } from "electron"
-import type { AdeConfig, ConfirmOptions, ThemeSource } from "../preload/api"
+import type { HiramakeConfig, ConfirmOptions, ThemeSource } from "../preload/api"
 import { openInEditor, openInTerminal } from "./externalApps"
 
-const SCHEME = "ryhrm-gz-ade"
+const SCHEME = "hiramake"
 /** Height of the renderer's title bar row; keep in step with `--titlebar-height` in global.css. */
 const TITLEBAR_HEIGHT = 40
 const THEME_SOURCES: ReadonlyArray<ThemeSource> = ["system", "light", "dark"]
@@ -16,9 +16,9 @@ const titleBarOverlay = (): Electron.TitleBarOverlayOptions => ({
     : { color: "#fffcf0", symbolColor: "#6f6e69" }),
   height: TITLEBAR_HEIGHT,
 })
-const serverUrl = process.env.ADE_SERVER_URL ?? "http://127.0.0.1:4100"
+const serverUrl = process.env.HIRAMAKE_SERVER_URL ?? "http://127.0.0.1:4100"
 
-// In production the renderer is served from ryhrm-gz-ade://app/ (a real origin, unlike file://).
+// In production the renderer is served from hiramake://app/ (a real origin, unlike file://).
 protocol.registerSchemesAsPrivileged([
   { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ])
@@ -47,8 +47,8 @@ function createWindow() {
     }
     return { action: "deny" }
   })
-  // ADE_RENDERER_URL is set by the Rsbuild dev plugin; otherwise load the built files.
-  void win.loadURL(process.env.ADE_RENDERER_URL ?? `${SCHEME}://app/`)
+  // HIRAMAKE_RENDERER_URL is set by the Rsbuild dev plugin; otherwise load the built files.
+  void win.loadURL(process.env.HIRAMAKE_RENDERER_URL ?? `${SCHEME}://app/`)
 }
 
 app.whenReady().then(() => {
@@ -61,9 +61,9 @@ app.whenReady().then(() => {
   })
 
   const homeDir = app.getPath("home")
-  const defaultCwd = process.env.ADE_DEFAULT_CWD ?? homeDir
-  ipcMain.handle("ade:config", (): AdeConfig => ({ serverUrl, defaultCwd, homeDir }))
-  ipcMain.handle("ade:pick-directory", async (event): Promise<string | null> => {
+  const defaultCwd = process.env.HIRAMAKE_DEFAULT_CWD ?? homeDir
+  ipcMain.handle("hiramake:config", (): HiramakeConfig => ({ serverUrl, defaultCwd, homeDir }))
+  ipcMain.handle("hiramake:pick-directory", async (event): Promise<string | null> => {
     const win = BrowserWindow.fromWebContents(event.sender)
     const options: Electron.OpenDialogOptions = {
       defaultPath: defaultCwd,
@@ -75,7 +75,7 @@ app.whenReady().then(() => {
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
 
-  ipcMain.handle("ade:confirm", async (event, options: ConfirmOptions): Promise<boolean> => {
+  ipcMain.handle("hiramake:confirm", async (event, options: ConfirmOptions): Promise<boolean> => {
     const win = BrowserWindow.fromWebContents(event.sender)
     const dialogOptions: Electron.MessageBoxOptions = {
       type: "warning",
@@ -91,14 +91,14 @@ app.whenReady().then(() => {
     return result.response === 0
   })
 
-  ipcMain.handle("ade:open-in-editor", (_event, targetPath: string) =>
+  ipcMain.handle("hiramake:open-in-editor", (_event, targetPath: string) =>
     openInEditor(String(targetPath), { openPath: (p) => shell.openPath(p) })
   )
-  ipcMain.handle("ade:open-in-terminal", (_event, targetPath: string) => openInTerminal(String(targetPath)))
-  ipcMain.handle("ade:copy-text", (_event, text: string) => {
+  ipcMain.handle("hiramake:open-in-terminal", (_event, targetPath: string) => openInTerminal(String(targetPath)))
+  ipcMain.handle("hiramake:copy-text", (_event, text: string) => {
     clipboard.writeText(String(text))
   })
-  ipcMain.handle("ade:set-theme", (_event, theme: ThemeSource) => {
+  ipcMain.handle("hiramake:set-theme", (_event, theme: ThemeSource) => {
     if (THEME_SOURCES.includes(theme)) nativeTheme.themeSource = theme
   })
   if (process.platform !== "darwin") {

@@ -1,4 +1,4 @@
-import type { StoredEvent } from "@ade/protocol"
+import type { StoredEvent } from "@hiramake/protocol"
 
 /** About 15,000 tokens or more: plenty to go on with, and no strain on an agent's context. */
 const MAX_HISTORY_CHARS = 60_000

@@ -8,8 +8,8 @@ import {
   defaultSettings,
   ProviderCatalogEntry,
   ProviderKind,
-} from "@ade/protocol"
-import { AdeClient } from "../../services/AdeClient"
+} from "@hiramake/protocol"
+import { HiramakeClient } from "../../services/HiramakeClient"
 import { UploadAttachment } from "../../services/Attachments"
 import { StartThread } from "../../services/Commands"
 import { ProviderLogo } from "../icon/ProviderLogo"
@@ -393,5 +393,5 @@ export const NewThreadConfigRow = Html.component({
 })
 
 export const NewThreadPanel = NewThreadPanelNoDeps.pipe(
-  Component.provide(Layer.mergeAll(StartThread.layer, promptQueriesLayer, attachmentsLayer).pipe(Layer.provide(AdeClient.layer))),
+  Component.provide(Layer.mergeAll(StartThread.layer, promptQueriesLayer, attachmentsLayer).pipe(Layer.provide(HiramakeClient.layer))),
 )

@@ -1,13 +1,13 @@
 import { Effect, Schema } from "effect"
 import { Command, Query } from "effect/ui"
-import { TerminalInfo } from "@ade/protocol"
-import { AdeClient } from "./AdeClient"
+import { TerminalInfo } from "@hiramake/protocol"
+import { HiramakeClient } from "./HiramakeClient"
 import { CommandError, formatApiError } from "./Commands"
 
 const isTerminalNotFound = (err: unknown): boolean =>
   typeof err === "object" && err !== null && "_tag" in err && err._tag === "TerminalNotFound"
 
-export class WorktreeTerminals extends Query.Service<WorktreeTerminals>()("ade/desktop/WorktreeTerminals", {
+export class WorktreeTerminals extends Query.Service<WorktreeTerminals>()("hiramake/desktop/WorktreeTerminals", {
   args: { path: Schema.String },
   success: Schema.Array(TerminalInfo),
   error: CommandError,
@@ -15,7 +15,7 @@ export class WorktreeTerminals extends Query.Service<WorktreeTerminals>()("ade/d
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ path }) =>
         client.listTerminals({ query: { cwd: path } }).pipe(
           Effect.map((res) => res.terminals),
@@ -25,7 +25,7 @@ export class WorktreeTerminals extends Query.Service<WorktreeTerminals>()("ade/d
   )
 }
 
-export class CreateTerminal extends Command.Service<CreateTerminal>()("ade/desktop/CreateTerminal", {
+export class CreateTerminal extends Command.Service<CreateTerminal>()("hiramake/desktop/CreateTerminal", {
   args: {
     cwd: Schema.String,
     cols: Schema.optional(Schema.Int),
@@ -38,7 +38,7 @@ export class CreateTerminal extends Command.Service<CreateTerminal>()("ade/deskt
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ cwd, cols, rows }) =>
         client.createTerminal({
           payload: {
@@ -53,7 +53,7 @@ export class CreateTerminal extends Command.Service<CreateTerminal>()("ade/deskt
   )
 }
 
-export class CloseTerminal extends Command.Service<CloseTerminal>()("ade/desktop/CloseTerminal", {
+export class CloseTerminal extends Command.Service<CloseTerminal>()("hiramake/desktop/CloseTerminal", {
   args: {
     terminalId: Schema.String,
     cwd: Schema.String,
@@ -65,7 +65,7 @@ export class CloseTerminal extends Command.Service<CloseTerminal>()("ade/desktop
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ terminalId }) =>
         client.closeTerminal({ params: { terminalId } }).pipe(
           Effect.catchIf(isTerminalNotFound, () => Effect.void),

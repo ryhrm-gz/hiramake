@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
-import { TerminalInfo } from "@ade/protocol"
+import { TerminalInfo } from "@hiramake/protocol"
 import { TerminalMountEvent } from "./TerminalMounts"
 
 const ConnectionStatus = Schema.Literals(["connecting", "connected", "disconnected"])

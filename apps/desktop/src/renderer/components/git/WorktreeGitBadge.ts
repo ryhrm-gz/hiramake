@@ -2,7 +2,7 @@ import { Layer, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Component, View } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { AdeClient } from "../../services/AdeClient"
+import { HiramakeClient } from "../../services/HiramakeClient"
 import { WorktreeGitStatus } from "../../services/GitQueries"
 import { ChangedFilesBadge } from "./ChangeMark"
 
@@ -45,5 +45,5 @@ export const WorktreeGitBadgeNoDeps = Html.component({
 })
 
 export const WorktreeGitBadge = WorktreeGitBadgeNoDeps.pipe(
-  Component.provide(WorktreeGitStatus.layer.pipe(Layer.provide(AdeClient.layer))),
+  Component.provide(WorktreeGitStatus.layer.pipe(Layer.provide(HiramakeClient.layer))),
 )

@@ -1,5 +1,5 @@
 import { Context, Effect, Layer } from "effect"
-import { canRunGitAction, type GitAction, GitActionUnavailable, type ProviderUnavailable } from "@ade/protocol"
+import { canRunGitAction, type GitAction, GitActionUnavailable, type ProviderUnavailable } from "@hiramake/protocol"
 import { EventStore } from "./EventStore"
 import { gitActionPrompt } from "./gitActionPrompts"
 import { GitService, type GitStatusError } from "./GitService"
@@ -15,7 +15,7 @@ export class GitActionService extends Context.Service<GitActionService, {
     readonly path: string
     readonly action: GitAction
   }): Effect.Effect<{ threadId: string }, GitStatusError | GitActionUnavailable | ProviderUnavailable>
-}>()("ade/server/GitActionService") {
+}>()("hiramake/server/GitActionService") {
   static readonly layer = Layer.effect(
     GitActionService,
     Effect.gen(function*() {

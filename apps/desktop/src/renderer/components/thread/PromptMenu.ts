@@ -1,7 +1,7 @@
 import { Component, Mount } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { Positioning } from "effect/ui/kit"
-import type { FileEntry, ProviderSkill } from "@ade/protocol"
+import type { FileEntry, ProviderSkill } from "@hiramake/protocol"
 import { defineIcon } from "../icon/Icon"
 import { RevealSelected } from "../kit/lib/RevealSelected"
 import { PromptInputMessage } from "./lib/PromptInputModel"

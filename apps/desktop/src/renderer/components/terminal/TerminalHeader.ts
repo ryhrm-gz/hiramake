@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
-import type { TerminalInfo } from "@ade/protocol"
+import type { TerminalInfo } from "@hiramake/protocol"
 import { withTip } from "../kit/Tip"
 import type { TerminalPanelState } from "./TerminalBody"
 import { TerminalPanelMessage } from "./lib/TerminalPanelModel"

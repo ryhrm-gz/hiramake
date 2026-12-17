@@ -7,7 +7,7 @@ import { BunHttpServer, BunServices } from "@effect/platform-bun"
 import { Effect, Layer, type Scope } from "effect"
 import { HttpRouter } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
-import { Api, defaultSettings, type GitAction, GitActions } from "@ade/protocol"
+import { Api, defaultSettings, type GitAction, GitActions } from "@hiramake/protocol"
 import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
@@ -23,7 +23,7 @@ import { TerminalService } from "../src/TerminalService"
 import { WorktreeService } from "../src/WorktreeService"
 import { tempAttachmentsLayer } from "./attachments"
 
-const dir = realpathSync(mkdtempSync(join(tmpdir(), "ade-git-actions-")))
+const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-git-actions-")))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 const git = (cwd: string, ...args: ReadonlyArray<string>) => {

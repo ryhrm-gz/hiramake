@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { canRunGitAction, GitActions, type GitStatus, hasConflicts } from "@ade/protocol"
+import { canRunGitAction, GitActions, type GitStatus, hasConflicts } from "@hiramake/protocol"
 
 /** What the branch menu does with git: what an agent carries out, and a push and a merge, which need none. */
 export const GitOperation = Schema.Literals([...GitActions, "push", "mergeIntoBase"])

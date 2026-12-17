@@ -1,5 +1,5 @@
 import type { Html } from "effect/ui/html"
-import { type GitAction, GitActions } from "@ade/protocol"
+import { type GitAction, GitActions } from "@hiramake/protocol"
 import { GitOperationIcons } from "../git/GitOperationIcon"
 import { GIT_OPERATION_LABELS } from "../git/lib/gitOperations"
 import { SettingsPanelMessage } from "./lib/SettingsPanelModel"

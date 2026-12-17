@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { type GitBranchFile, GitDiffScope, GitFileChangeKind, type GitFileStatus, type GitStatus } from "@ade/protocol"
+import { type GitBranchFile, GitDiffScope, GitFileChangeKind, type GitFileStatus, type GitStatus } from "@hiramake/protocol"
 
 /** Which changes the panel shows: those not committed yet, or all since the branch left its base branch. */
 export const DiffView = Schema.Literals(["uncommitted", "branch"])

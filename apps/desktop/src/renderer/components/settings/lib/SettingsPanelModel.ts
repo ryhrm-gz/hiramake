@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Preferences, SendKey, Theme } from "../../../state/Preferences"
-import { EffortLevel, GitAction, ModelChoice, PermissionMode, ProviderKind } from "@ade/protocol"
+import { EffortLevel, GitAction, ModelChoice, PermissionMode, ProviderKind } from "@hiramake/protocol"
 
 /** The pages of the settings. */
 export const SettingsCategory = Schema.Literals(["general", "appearance", "agents", "git", "worktree"])

@@ -1,5 +1,5 @@
 {
-  "name": "@ade/protocol",
+  "name": "@hiramake/protocol",
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts" },

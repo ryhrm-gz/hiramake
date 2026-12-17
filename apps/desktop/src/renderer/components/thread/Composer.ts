@@ -11,7 +11,7 @@ import {
   ProviderCatalogEntry,
   ProviderKind,
   ThreadStatus,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 import { UploadAttachment } from "../../services/Attachments"
 import { InterruptThread, SendTurn, SetEffort, SetModel } from "../../services/Commands"
 import {

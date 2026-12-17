@@ -1,5 +1,5 @@
-/** What the preload script exposes to the renderer as `window.ade`. */
-export interface AdeConfig {
+/** What the preload script exposes to the renderer as `window.hiramake`. */
+export interface HiramakeConfig {
   readonly serverUrl: string
   readonly defaultCwd: string
   /** The user's home folder, or null where it isn't known, as in a browser. */
@@ -20,10 +20,10 @@ export interface ExternalActionResult {
 /** Electron's `nativeTheme.themeSource`. */
 export type ThemeSource = "system" | "light" | "dark"
 
-export interface AdeBridge {
+export interface HiramakeBridge {
   /** `process.platform` of the app, so the renderer can leave room for the window controls. */
   readonly platform: string
-  getConfig(): Promise<AdeConfig>
+  getConfig(): Promise<HiramakeConfig>
   pickDirectory(): Promise<string | null>
   /** A native warning dialog; resolves true when the user picks `confirmLabel`. */
   confirm(options: ConfirmOptions): Promise<boolean>

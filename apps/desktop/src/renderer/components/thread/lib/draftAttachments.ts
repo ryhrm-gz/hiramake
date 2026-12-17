@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { Attachment, MAX_ATTACHMENT_BYTES, type MessageInput } from "@ade/protocol"
+import { Attachment, MAX_ATTACHMENT_BYTES, type MessageInput } from "@hiramake/protocol"
 
 /** A file added to a message that is being written. */
 export const DraftAttachment = Schema.Struct({

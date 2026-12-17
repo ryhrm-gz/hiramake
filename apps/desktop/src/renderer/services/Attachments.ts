@@ -1,13 +1,13 @@
 import { Effect, Schema } from "effect"
 import { Command, Query } from "effect/ui"
 import { HtmlFiles } from "effect/ui/html"
-import { Attachment } from "@ade/protocol"
-import { AdeClient } from "./AdeClient"
+import { Attachment } from "@hiramake/protocol"
+import { HiramakeClient } from "./HiramakeClient"
 import { CommandError, formatApiError } from "./Commands"
 import { DesktopBridge } from "./DesktopBridge"
 
 /** Hands a file to the server, which keeps it for the message that will name it. */
-export class UploadAttachment extends Command.Service<UploadAttachment>()("ade/desktop/UploadAttachment", {
+export class UploadAttachment extends Command.Service<UploadAttachment>()("hiramake/desktop/UploadAttachment", {
   args: { file: Schema.instanceOf(File) },
   mode: "concurrent",
   success: Attachment,
@@ -15,7 +15,7 @@ export class UploadAttachment extends Command.Service<UploadAttachment>()("ade/d
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ file }) =>
         HtmlFiles.readAsBytes(file).pipe(
           // Also what reading a folder dropped on the composer ends in.
@@ -31,7 +31,7 @@ export class UploadAttachment extends Command.Service<UploadAttachment>()("ade/d
 }
 
 /** Where an `<img>` finds an attachment. */
-export class AttachmentUrl extends Query.Service<AttachmentUrl>()("ade/desktop/AttachmentUrl", {
+export class AttachmentUrl extends Query.Service<AttachmentUrl>()("hiramake/desktop/AttachmentUrl", {
   args: { id: Schema.String },
   success: Schema.String,
   staleTime: "Infinity",

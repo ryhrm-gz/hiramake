@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url)
  * whenever the main or preload bundle is rebuilt. The renderer uses HMR.
  */
 const electronDev = (): RsbuildPlugin => ({
-  name: "ade:electron-dev",
+  name: "hiramake:electron-dev",
   apply: "serve",
   setup(api) {
     let child: ChildProcess | undefined
@@ -22,7 +22,7 @@ const electronDev = (): RsbuildPlugin => ({
       const electron = require("electron") as string
       child = spawn(electron, ["."], {
         stdio: "inherit",
-        env: { ...process.env, ADE_RENDERER_URL: `http://localhost:${port}` },
+        env: { ...process.env, HIRAMAKE_RENDERER_URL: `http://localhost:${port}` },
       })
       child.on("exit", () => {
         if (!restarting) process.exit(0) // closing the app ends `rsbuild dev`
@@ -84,7 +84,7 @@ export default defineConfig({
         target: "web",
         distPath: { root: "dist/renderer" },
       },
-      html: { title: "ade", template: "./src/renderer/index.html" },
+      html: { title: "Hiramake", template: "./src/renderer/index.html" },
     },
   },
 })

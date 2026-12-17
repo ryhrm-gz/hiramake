@@ -3,7 +3,7 @@ import { Command } from "effect/ui"
 import { defaultPreferences, Preferences, type Theme } from "../state/Preferences"
 import { DesktopBridge } from "./DesktopBridge"
 
-const STORAGE_KEY = "ade:preferences"
+const STORAGE_KEY = "hiramake:preferences"
 
 const PreferencesJson = Schema.fromJsonString(Preferences)
 const decode = Schema.decodeUnknownOption(PreferencesJson)
@@ -19,7 +19,7 @@ export const applyTheme = (theme: Theme): void => {
 }
 
 /** Keeps the preferences for the next start, and draws the page and the window in their theme. */
-export class SavePreferences extends Command.Service<SavePreferences>()("ade/desktop/SavePreferences", {
+export class SavePreferences extends Command.Service<SavePreferences>()("hiramake/desktop/SavePreferences", {
   args: { preferences: Preferences },
 }) {
   static readonly layer = this.toLayer(

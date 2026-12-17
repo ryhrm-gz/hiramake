@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { formatFileMention, parseFileMentions } from "@ade/protocol"
+import { formatFileMention, parseFileMentions } from "@hiramake/protocol"
 import { searchEntries, withDirectories } from "../src/fileSearch"
 
 const entries = withDirectories([

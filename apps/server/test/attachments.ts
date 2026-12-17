@@ -3,7 +3,7 @@ import { AttachmentStore } from "../src/AttachmentStore"
 
 /** An `AttachmentStore` in a folder of its own, gone once the test is over. */
 export const tempAttachmentsLayer = Layer.unwrap(
-  FileSystem.FileSystem.use((fs) => fs.makeTempDirectoryScoped({ prefix: "ade-attachments-" })).pipe(
+  FileSystem.FileSystem.use((fs) => fs.makeTempDirectoryScoped({ prefix: "hiramake-attachments-" })).pipe(
     Effect.orDie,
     Effect.map(AttachmentStore.layer),
   ),

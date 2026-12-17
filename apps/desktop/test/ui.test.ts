@@ -14,7 +14,7 @@ import {
   type ThreadState,
   type WorkspaceState,
   type WorktreeState,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 import { Effect, Layer, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { Component, type View } from "effect/ui"
@@ -36,7 +36,7 @@ import {
 import { type Html, HtmlCommand } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { AdeClient } from "../src/renderer/services/AdeClient"
+import { HiramakeClient } from "../src/renderer/services/HiramakeClient"
 import { AppNoDeps } from "../src/renderer/components/app/App"
 import { DragPanelEdge, PanelEdgeDrag } from "../src/renderer/components/app/lib/DragPanelEdge"
 import { MIN_SIDE_PANEL_WIDTH, SidePanelEvents } from "../src/renderer/components/app/lib/SidePanelModel"
@@ -259,11 +259,11 @@ const userMessage = (text: string) => ({
 
 const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
   threadId: "t1",
-  projectId: overrides.cwd ?? "/Users/me/ade",
+  projectId: overrides.cwd ?? "/Users/me/hiramake",
   worktreeId: null,
   title: null,
   provider: "claude",
-  cwd: "/Users/me/ade",
+  cwd: "/Users/me/hiramake",
   model: "claude-sonnet-4-5",
   effort: null,
   permissionMode: "default",
@@ -359,15 +359,15 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
     connected: true,
     projects: [
       {
-        cwd: "/Users/me/ade",
-        name: "ade",
+        cwd: "/Users/me/hiramake",
+        name: "hiramake",
         disambiguator: null,
         collapsed: false,
         creating: false,
         approvalCount: 1,
         worktrees: [
           {
-            path: "/Users/me/ade",
+            path: "/Users/me/hiramake",
             label: "main",
             unnamed: false,
             isRoot: true,
@@ -376,7 +376,7 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
             deleting: false,
           },
           {
-            path: "/Users/me/ryhrm-gz-ade/ade/k3j9x2",
+            path: "/Users/me/hiramake/hiramake/k3j9x2",
             label: "fix/sidebar",
             unnamed: false,
             isRoot: false,
@@ -406,7 +406,7 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
         ],
       },
     ],
-    activePath: "/Users/me/ryhrm-gz-ade/ade/k3j9x2",
+    activePath: "/Users/me/hiramake/hiramake/k3j9x2",
     error: null,
     addingProject: false,
     removingProject: false,
@@ -421,12 +421,12 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
     })
     s.expect(HtmlLocator.role("button", { name: "プロジェクトを追加" })).toBeDisabled()
 
-    const adeToggle = HtmlLocator.role("button", { name: /^ade(?:$|承認)/ })
+    const hiramakeToggle = HtmlLocator.role("button", { name: /^hiramake(?:$|承認)/ })
     const worktreeRow = HtmlLocator.role("button", { name: /^fix\/sidebar/ })
 
     s.props(baseProps)
       .expect(HtmlLocator.role("button", { name: "プロジェクトを追加" })).toBeDisabled(false)
-      .expect(adeToggle).toHaveAttribute("aria-expanded", "true")
+      .expect(hiramakeToggle).toHaveAttribute("aria-expanded", "true")
       .expect(worktreeRow).toHaveAttribute("aria-current", "true")
       .expect(HtmlLocator.role("button", { name: /^develop/ })).toExist()
       .expect(HtmlLocator.role("button", { name: /^Worktree main を削除/ })).toBeAbsent()
@@ -434,8 +434,8 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
       .expect(Locator.text("実行中")).toExist()
       .click(HtmlLocator.role("button", { name: "プロジェクトを追加" }))
       .emitted(SidebarEvents.ClickedAddProject())
-      .childEmit(Collapsible, "/Users/me/ade", toggleOpen(false))
-      .emitted(SidebarEvents.ToggledProject({ cwd: "/Users/me/ade", open: false }))
+      .childEmit(Collapsible, "/Users/me/hiramake", toggleOpen(false))
+      .emitted(SidebarEvents.ToggledProject({ cwd: "/Users/me/hiramake", open: false }))
 
     // Collapsed project hides worktree rows and keeps the project-level approval badge
     s.props({
@@ -447,17 +447,17 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
       error: "Git リポジトリではありません — 先に `git init` を実行してください (/Users/me/plain)",
       activePath: null,
     })
-      .expect(adeToggle).toHaveAttribute("aria-expanded", "false")
+      .expect(hiramakeToggle).toHaveAttribute("aria-expanded", "false")
       .expect(worktreeRow).toBeAbsent()
       .expect(Locator.text("承認待ち 1")).toExist()
-      .expect(HtmlLocator.role("button", { name: "ade に新しい Worktree を作成" })).toBeDisabled()
+      .expect(HtmlLocator.role("button", { name: "hiramake に新しい Worktree を作成" })).toBeDisabled()
       .expect(HtmlLocator.role("alert")).toHaveText(/Git リポジトリではありません/)
       .click(HtmlLocator.role("button", { name: "サイドバーのエラーを閉じる" }))
       .emitted(SidebarEvents.DismissedError())
       .click(HtmlLocator.role("button", { name: /設定/ }))
       .emitted(SidebarEvents.ClickedSettings())
-      .click(HtmlLocator.role("button", { name: "プロジェクト ade を削除" }))
-      .emitted(SidebarEvents.ClickedRemoveProject({ cwd: "/Users/me/ade" }))
+      .click(HtmlLocator.role("button", { name: "プロジェクト hiramake を削除" }))
+      .emitted(SidebarEvents.ClickedRemoveProject({ cwd: "/Users/me/hiramake" }))
 
     // A worktree whose branch has no name yet is dimmed
     const named = baseProps.projects[0]!.worktrees[1]!
@@ -545,7 +545,7 @@ test("App shows a git error when the picked folder is not a repository", () => {
 test("App lists worktrees under projects, creates one with '+', collapses, and removes the project", () => {
   const t1 = makeThread({
     threadId: "t1",
-    projectId: "/Users/me/ade", worktreeId: "/Users/me/ryhrm-gz-ade/ade/k3j9x2", cwd: "/Users/me/ryhrm-gz-ade/ade/k3j9x2",
+    projectId: "/Users/me/hiramake", worktreeId: "/Users/me/hiramake/hiramake/k3j9x2", cwd: "/Users/me/hiramake/hiramake/k3j9x2",
     status: "running",
     createdSeq: 3,
     title: "Fix sidebar bug",
@@ -562,11 +562,11 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
   const workspace = makeWorkspace({
     lastSeq: 5,
     projects: new Map([
-      ["/Users/me/ade", makeProject("/Users/me/ade", { addedSeq: 1 })],
+      ["/Users/me/hiramake", makeProject("/Users/me/hiramake", { addedSeq: 1 })],
       ["/Users/me/other", makeProject("/Users/me/other", { addedSeq: 4, branch: "develop" })],
     ]),
     worktrees: new Map([
-      ["/Users/me/ryhrm-gz-ade/ade/k3j9x2", makeWorktree("/Users/me/ryhrm-gz-ade/ade/k3j9x2", "/Users/me/ade", "fix/sidebar")],
+      ["/Users/me/hiramake/hiramake/k3j9x2", makeWorktree("/Users/me/hiramake/hiramake/k3j9x2", "/Users/me/hiramake", "fix/sidebar")],
     ]),
     threads: new Map([[t1.threadId, t1]]),
   })
@@ -578,37 +578,37 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
     expect(childProps(s, SidebarNoDeps)).toMatchObject({
-      activePath: "/Users/me/ryhrm-gz-ade/ade/k3j9x2",
+      activePath: "/Users/me/hiramake/hiramake/k3j9x2",
       projects: [
         {
-          cwd: "/Users/me/ade",
+          cwd: "/Users/me/hiramake",
           collapsed: false,
           approvalCount: 1,
           worktrees: [
-            { path: "/Users/me/ade", label: "main", isRoot: true },
-            { path: "/Users/me/ryhrm-gz-ade/ade/k3j9x2", label: "fix/sidebar", unnamed: false, runningCount: 1, approvalCount: 1 },
+            { path: "/Users/me/hiramake", label: "main", isRoot: true },
+            { path: "/Users/me/hiramake/hiramake/k3j9x2", label: "fix/sidebar", unnamed: false, runningCount: 1, approvalCount: 1 },
           ],
         },
         { cwd: "/Users/me/other", worktrees: [{ label: "develop" }] },
       ],
     })
 
-    s.childEmit(SidebarNoDeps, SidebarEvents.ToggledProject({ cwd: "/Users/me/ade", open: false }))
+    s.childEmit(SidebarNoDeps, SidebarEvents.ToggledProject({ cwd: "/Users/me/hiramake", open: false }))
       .expectExact(SaveLayout)
-    expect(s.pending[0]?.command.args).toEqual({ layout: { ...defaultLayout, collapsedProjects: ["/Users/me/ade"] } })
+    expect(s.pending[0]?.command.args).toEqual({ layout: { ...defaultLayout, collapsedProjects: ["/Users/me/hiramake"] } })
     s.resolve(SaveLayout, Component.noop)
     expect(childProps(s, SidebarNoDeps).projects[0]?.collapsed).toBe(true)
-    s.childEmit(SidebarNoDeps, SidebarEvents.ToggledProject({ cwd: "/Users/me/ade", open: true }))
+    s.childEmit(SidebarNoDeps, SidebarEvents.ToggledProject({ cwd: "/Users/me/hiramake", open: true }))
       .resolve(SaveLayout, Component.noop)
     expect(childProps(s, SidebarNoDeps).projects[0]?.collapsed).toBe(false)
 
     // '+' creates a worktree; it is selected once the event stream catches up
-    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedCreateWorktree({ projectCwd: "/Users/me/ade" }))
+    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedCreateWorktree({ projectCwd: "/Users/me/hiramake" }))
       .expectExact(CreateWorktree)
-    expect(s.pending[0]?.command.args).toEqual({ projectCwd: "/Users/me/ade" })
+    expect(s.pending[0]?.command.args).toEqual({ projectCwd: "/Users/me/hiramake" })
     expect(childProps(s, SidebarNoDeps).projects[0]?.creating).toBe(true)
 
-    s.resolve(CreateWorktree, { path: "/Users/me/ryhrm-gz-ade/ade/new1", branch: "new1", seq: 6 })
+    s.resolve(CreateWorktree, { path: "/Users/me/hiramake/hiramake/new1", branch: "new1", seq: 6 })
       .resolve(SaveLayout, Component.noop)
       .expect(HtmlLocator.role("heading", { name: "読み込み中…" })).toExist()
       .loaded(
@@ -618,26 +618,26 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
           lastSeq: 6,
           worktrees: new Map([
             ...workspace.worktrees,
-            ["/Users/me/ryhrm-gz-ade/ade/new1", makeWorktree("/Users/me/ryhrm-gz-ade/ade/new1", "/Users/me/ade", "new1", 6)],
+            ["/Users/me/hiramake/hiramake/new1", makeWorktree("/Users/me/hiramake/hiramake/new1", "/Users/me/hiramake", "new1", 6)],
           ]),
         }),
       )
       // The worktree shown before keeps its composer bound, so its draft survives
       .expectBound({
-        newThreads: ["auto:/Users/me/ryhrm-gz-ade/ade/k3j9x2", "auto:/Users/me/ryhrm-gz-ade/ade/new1"],
-        ...sidePanelChildren("/Users/me/ryhrm-gz-ade/ade/k3j9x2", "/Users/me/ryhrm-gz-ade/ade/new1"),
+        newThreads: ["auto:/Users/me/hiramake/hiramake/k3j9x2", "auto:/Users/me/hiramake/hiramake/new1"],
+        ...sidePanelChildren("/Users/me/hiramake/hiramake/k3j9x2", "/Users/me/hiramake/hiramake/new1"),
       })
-    expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/ryhrm-gz-ade/ade/new1")
+    expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/hiramake/hiramake/new1")
     expect(childProps(s, SidebarNoDeps).projects[0]?.creating).toBe(false)
     expect(childProps(s, SidebarNoDeps).projects[0]?.worktrees[1]).toMatchObject({ label: "新しいワークツリー", unnamed: true })
-    expect(childProps(s, WorktreeViewNoDeps, "worktree:/Users/me/ryhrm-gz-ade/ade/new1")).toMatchObject({
-      activeKey: "auto:/Users/me/ryhrm-gz-ade/ade/new1",
+    expect(childProps(s, WorktreeViewNoDeps, "worktree:/Users/me/hiramake/hiramake/new1")).toMatchObject({
+      activeKey: "auto:/Users/me/hiramake/hiramake/new1",
     })
 
-    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveProject({ cwd: "/Users/me/ade" }))
+    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveProject({ cwd: "/Users/me/hiramake" }))
       .expectExact(RemoveProject)
-    expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/ade" })
-    s.resolve(RemoveProject, { cwd: "/Users/me/ade" })
+    expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/hiramake" })
+    s.resolve(RemoveProject, { cwd: "/Users/me/hiramake" })
       .resolve(SaveOpenTabs, Component.noop)
       .resolve(SaveLayout, Component.noop)
   }).pipe(Effect.scoped, Effect.runSync)
@@ -646,22 +646,22 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
 test("App shows a worktree creation failure in the sidebar", () => {
   const workspace = makeWorkspace({
     lastSeq: 1,
-    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
+    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
   })
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .childEmit(SidebarNoDeps, SidebarEvents.ClickedCreateWorktree({ projectCwd: "/Users/me/ade" }))
+      .childEmit(SidebarNoDeps, SidebarEvents.ClickedCreateWorktree({ projectCwd: "/Users/me/hiramake" }))
       .fail(CreateWorktree, new CommandError({ message: "Worktree を作成できませんでした: fatal: invalid reference: HEAD" }))
     expect(childProps(s, SidebarNoDeps).error).toMatch(/invalid reference/)
-    expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/ade")
+    expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/hiramake")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
 test("WorktreeViewNoDeps renders tabs and slot content", () => {
   const props: Component.Props<typeof WorktreeViewNoDeps> = {
-    entryPath: "/Users/me/ade",
+    entryPath: "/Users/me/hiramake",
     entryLabel: "main",
     activeKey: "t-old",
     tabs: [
@@ -702,7 +702,7 @@ test("WorktreeViewNoDeps renders tabs and slot content", () => {
 })
 
 test("BranchMenu shows the uncommitted lines, and what can be done with the worktree", () => {
-  const path = "/Users/me/ade"
+  const path = "/Users/me/hiramake"
   const file = { origPath: null, staged: null, unstaged: "modified", stagedAdditions: null, stagedDeletions: null, binary: false } as const
   const trigger = HtmlLocator.role("button")
   Effect.gen(function*() {
@@ -745,7 +745,7 @@ test("BranchMenu shows the uncommitted lines, and what can be done with the work
 })
 
 test("BranchMenu marks changes that can be committed, and offers the commit only then", () => {
-  const path = "/Users/me/ade"
+  const path = "/Users/me/hiramake"
   const props = { path, connected: true, running: null }
   const trigger = HtmlLocator.role("button")
   const commit = HtmlLocator.role("menuitem", { name: /^コミット(?!して)/ })
@@ -773,7 +773,7 @@ test("BranchMenu marks changes that can be committed, and offers the commit only
 })
 
 test("BranchMenu marks a branch with commits to push once there is nothing to commit", () => {
-  const path = "/Users/me/ade"
+  const path = "/Users/me/hiramake"
   const props = { path, connected: true, running: null }
   const trigger = HtmlLocator.role("button")
   const push = HtmlLocator.role("menuitem", { name: /^プッシュ/ })
@@ -863,7 +863,7 @@ test("BranchMenu offers a pull request, a commit that is pushed at once and a re
 })
 
 test("App has an agent carry out one git action at a time in a worktree, in a thread it shows", () => {
-  const cwd = "/Users/me/ade"
+  const cwd = "/Users/me/hiramake"
   const menu = `branch:${cwd}`
   const workspace = (...threads: ReadonlyArray<ThreadState>) =>
     makeWorkspace({
@@ -905,7 +905,7 @@ test("App has an agent carry out one git action at a time in a worktree, in a th
 })
 
 test("App pushes and merges without an agent, one git operation at a time, and tells how it went", () => {
-  const cwd = "/Users/me/ade"
+  const cwd = "/Users/me/hiramake"
   const menu = `branch:${cwd}`
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
@@ -947,7 +947,7 @@ test("App pushes and merges without an agent, one git operation at a time, and t
 })
 
 test("WorktreeBranch shows what is checked out, and nothing for a folder without a branch", () => {
-  const path = "/Users/me/ade"
+  const path = "/Users/me/hiramake"
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(WorktreeBranchNoDeps, { path, branch: "feat/login", connected: true })
     // Until git's status is read, the branch the server reported
@@ -968,7 +968,7 @@ test("ThreadPanel shows its folder from the home folder, next to its branch", ()
   const props = { thread, branch: "feat", homeDir: "/Users/me", connected: true }
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(ThreadPanelNoDeps, props)
-    s.expect(Locator.text("~/ade")).toExist()
+    s.expect(Locator.text("~/hiramake")).toExist()
     expect(childProps(s, WorktreeBranchNoDeps, "branch")).toEqual({ path: thread.cwd, branch: "feat", connected: true })
     // A deleted worktree has no branch
     s.props({ ...props, archived: true })
@@ -978,16 +978,16 @@ test("ThreadPanel shows its folder from the home folder, next to its branch", ()
 
 test("ThreadHistory lists the worktree's threads, marks the one shown, and reports the one clicked", () => {
   const latest = makeThread({ threadId: "t-recent", provider: "antigravity", createdSeq: 5, title: "Latest task" })
-  const kept = makeThread({ threadId: "t-kept", projectId: "/Users/me/ade", worktreeId: "/Users/me/wt/old", cwd: "/Users/me/wt/old", createdSeq: 3, title: "Kept task" })
+  const kept = makeThread({ threadId: "t-kept", projectId: "/Users/me/hiramake", worktreeId: "/Users/me/wt/old", cwd: "/Users/me/wt/old", createdSeq: 3, title: "Kept task" })
   const workspace = makeWorkspace({
-    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
+    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
     worktrees: new Map([
-      ["/Users/me/wt/old", { ...makeWorktree("/Users/me/wt/old", "/Users/me/ade", "old"), removed: true }],
+      ["/Users/me/wt/old", { ...makeWorktree("/Users/me/wt/old", "/Users/me/hiramake", "old"), removed: true }],
     ]),
     threads: new Map([[latest.threadId, latest], [kept.threadId, kept]]),
     settings: { ...defaultSettings, deleteThreadsWithWorktree: false },
   })
-  const entry = worktreesForProject(workspace, makeProject("/Users/me/ade"))[0]!
+  const entry = worktreesForProject(workspace, makeProject("/Users/me/hiramake"))[0]!
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(ThreadHistory, buildThreadHistoryProps(workspace, entry, { shownThreadId: "t-recent", canDelete: true }))
     s.expect(HtmlLocator.role("button", { name: /^Antigravity.*Latest task/ })).toHaveAttribute("aria-current", "true")
@@ -1008,7 +1008,7 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
 })
 
 test("App deletes a thread from the history once confirmed, closing its tab first", () => {
-  const cwd = "/Users/me/ade"
+  const cwd = "/Users/me/hiramake"
   const running = makeThread({ threadId: "t-run", cwd, createdSeq: 3, title: "Running task", status: "running" })
   const other = makeThread({ threadId: "t-other", cwd, createdSeq: 2, title: "Other task" })
   const workspace = makeWorkspace({
@@ -1056,7 +1056,7 @@ test("App deletes a thread from the history once confirmed, closing its tab firs
 })
 
 test("WorktreeViewNoDeps shows a dragged tab where it would land and reports the move on drop", () => {
-  const entryPath = "/Users/me/ade"
+  const entryPath = "/Users/me/hiramake"
   const tab = (key: string) => ({ key, title: key, provider: null, running: false, approvals: 0 })
 
   Effect.gen(function*() {
@@ -1094,26 +1094,26 @@ test("WorktreeViewNoDeps shows a dragged tab where it would land and reports the
 })
 
 test("App opens past threads from the worktree history as tabs, adds and closes tabs, and swaps a started composer for its thread", () => {
-  const rootThread = makeThread({ threadId: "t-root", cwd: "/Users/me/ade", createdSeq: 3, title: "Root work" })
-  const old = makeThread({ threadId: "t-old", projectId: "/Users/me/ade", worktreeId: "/Users/me/wt/feat", cwd: "/Users/me/wt/feat", createdSeq: 4, title: "Earlier task" })
+  const rootThread = makeThread({ threadId: "t-root", cwd: "/Users/me/hiramake", createdSeq: 3, title: "Root work" })
+  const old = makeThread({ threadId: "t-old", projectId: "/Users/me/hiramake", worktreeId: "/Users/me/wt/feat", cwd: "/Users/me/wt/feat", createdSeq: 4, title: "Earlier task" })
   const recent = makeThread({
     threadId: "t-recent",
-    projectId: "/Users/me/ade", worktreeId: "/Users/me/wt/feat", cwd: "/Users/me/wt/feat",
+    projectId: "/Users/me/hiramake", worktreeId: "/Users/me/wt/feat", cwd: "/Users/me/wt/feat",
     createdSeq: 5,
     provider: "antigravity",
     title: "Latest task",
   })
   const workspace = makeWorkspace({
     lastSeq: 5,
-    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
-    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat/login")]]),
+    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
+    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/hiramake", "feat/login")]]),
     threads: new Map([[rootThread.threadId, rootThread], [old.threadId, old], [recent.threadId, recent]]),
   })
 
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     const featView = "worktree:/Users/me/wt/feat"
-    const rootView = "worktree:/Users/me/ade"
+    const rootView = "worktree:/Users/me/hiramake"
 
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
@@ -1188,10 +1188,10 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     })
 
     // Each worktree keeps its own tabs
-    s.childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: "/Users/me/ade" }))
+    s.childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: "/Users/me/hiramake" }))
     expect(childProps(s, WorktreeViewNoDeps, rootView)).toMatchObject({
-      activeKey: "auto:/Users/me/ade",
-      tabs: [{ key: "auto:/Users/me/ade", title: "新しいスレッド" }],
+      activeKey: "auto:/Users/me/hiramake",
+      tabs: [{ key: "auto:/Users/me/hiramake", title: "新しいスレッド" }],
     })
     expect(childProps(s, ThreadHistory).items).toMatchObject([{ threadId: "t-root", title: "Root work" }])
     s.childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: "/Users/me/wt/feat" }))
@@ -1210,7 +1210,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
 })
 
 test("App opens the tabs that were open when it last ran, in their order, and saves them as they move", () => {
-  const path = "/Users/me/ade"
+  const path = "/Users/me/hiramake"
   const threads = ["t1", "t2"].map((threadId, i) =>
     makeThread({ threadId, cwd: path, createdSeq: i + 2, title: threadId })
   )
@@ -1281,7 +1281,7 @@ test("loadLayout starts with the default layout when none is saved or it doesn't
 })
 
 test("App starts in the saved layout", () => {
-  const path = "/Users/me/ade"
+  const path = "/Users/me/hiramake"
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {
       layout: {
@@ -1307,7 +1307,7 @@ test("App starts in the saved layout", () => {
 test("App opens settings in a dialog over the worktree and closes them", () => {
   const workspace = makeWorkspace({
     lastSeq: 2,
-    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
+    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
     settings: { ...defaultSettings, worktreeRoot: "/Volumes/dev/wt" },
   })
   Effect.gen(function*() {
@@ -1324,7 +1324,7 @@ test("App opens settings in a dialog over the worktree and closes them", () => {
       connected: true,
     })
     // The worktree stays behind the dialog, and selected in the sidebar
-    expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/ade")
+    expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/hiramake")
     expect(hasChild(s, WorktreeViewNoDeps)).toBe(true)
 
     s.childEmit(Dialog, "settings", closeDialog)
@@ -1336,7 +1336,7 @@ test("App opens settings in a dialog over the worktree and closes them", () => {
 test("App starts with the saved preferences, saves changed ones, and passes the send key to composers", () => {
   const workspace = makeWorkspace({
     lastSeq: 2,
-    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
+    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
   })
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, { preferences: { theme: "dark", sendKey: "enter" } })
@@ -1408,7 +1408,7 @@ test("SettingsPanel saves a worktree folder, resets to the default, and follows 
 
     s.click(HtmlLocator.role("button", { name: "Worktree" }))
       .expect(input).toHaveValue("")
-      .expect(input).toHaveAttribute("placeholder", "~/ryhrm-gz-ade")
+      .expect(input).toHaveAttribute("placeholder", "~/hiramake")
       .expect(save).toBeDisabled()
       .expect(useDefault).toBeDisabled()
       .type(input, "relative")
@@ -1464,11 +1464,11 @@ test("SettingsPanel toggles whether deleting a worktree deletes its threads", ()
 })
 
 test("App deletes a worktree after confirmation and falls back to the project folder", () => {
-  const thread = makeThread({ threadId: "t1", projectId: "/Users/me/ade", worktreeId: "/Users/me/wt/feat", cwd: "/Users/me/wt/feat", createdSeq: 3, title: "Feat work" })
+  const thread = makeThread({ threadId: "t1", projectId: "/Users/me/hiramake", worktreeId: "/Users/me/wt/feat", cwd: "/Users/me/wt/feat", createdSeq: 3, title: "Feat work" })
   const workspace = makeWorkspace({
     lastSeq: 3,
-    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
-    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat/login")]]),
+    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
+    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/hiramake", "feat/login")]]),
     threads: new Map([[thread.threadId, thread]]),
   })
 
@@ -1507,17 +1507,17 @@ test("App deletes a worktree after confirmation and falls back to the project fo
         ...workspace,
         lastSeq: 6,
         worktrees: new Map([
-          ["/Users/me/wt/feat", { ...makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat/login"), removed: true }],
+          ["/Users/me/wt/feat", { ...makeWorktree("/Users/me/wt/feat", "/Users/me/hiramake", "feat/login"), removed: true }],
         ]),
         threads: new Map(),
       }),
     )
     expect(childProps(s, SidebarNoDeps)).toMatchObject({
-      activePath: "/Users/me/ade",
-      projects: [{ worktrees: [{ path: "/Users/me/ade", label: "main" }] }],
+      activePath: "/Users/me/hiramake",
+      projects: [{ worktrees: [{ path: "/Users/me/hiramake", label: "main" }] }],
     })
-    expect(childProps(s, WorktreeViewNoDeps, "worktree:/Users/me/ade")).toMatchObject({
-      activeKey: "auto:/Users/me/ade",
+    expect(childProps(s, WorktreeViewNoDeps, "worktree:/Users/me/hiramake")).toMatchObject({
+      activeKey: "auto:/Users/me/hiramake",
     })
   }).pipe(Effect.scoped, Effect.runSync)
 })
@@ -1525,8 +1525,8 @@ test("App deletes a worktree after confirmation and falls back to the project fo
 test("App shows a worktree deletion failure and keeps the worktree", () => {
   const workspace = makeWorkspace({
     lastSeq: 2,
-    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
-    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat/login")]]),
+    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
+    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/hiramake", "feat/login")]]),
   })
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
@@ -1549,8 +1549,8 @@ test("App shows a worktree deletion failure and keeps the worktree", () => {
 test("App reports a branch that could not be deleted after removing its worktree", () => {
   const workspace = makeWorkspace({
     lastSeq: 2,
-    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
-    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/ade", "feat/login")]]),
+    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
+    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/hiramake", "feat/login")]]),
     settings: { ...defaultSettings, deleteBranchWithWorktree: false },
   })
   Effect.gen(function*() {
@@ -1563,7 +1563,7 @@ test("App reports a branch that could not be deleted after removing its worktree
       .resolve(RemoveWorktree, {
         deletedThreadIds: [],
         branchDeleted: false,
-        branchError: "error: cannot delete branch 'feat' used by worktree at '/Users/me/ade'",
+        branchError: "error: cannot delete branch 'feat' used by worktree at '/Users/me/hiramake'",
         seq: 3,
       })
       .resolve(SaveOpenTabs, Component.noop)
@@ -1578,8 +1578,8 @@ const newWorktree = "/Users/me/wt/brave-otter-x3k9q2"
 const workspaceWithNewWorktree = (threads: ReadonlyArray<ThreadState> = []) =>
   makeWorkspace({
     lastSeq: 2,
-    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
-    worktrees: new Map([[newWorktree, makeWorktree(newWorktree, "/Users/me/ade", "brave-otter-x3k9q2")]]),
+    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
+    worktrees: new Map([[newWorktree, makeWorktree(newWorktree, "/Users/me/hiramake", "brave-otter-x3k9q2")]]),
     threads: new Map(threads.map((thread) => [thread.threadId, thread])),
   })
 
@@ -1606,7 +1606,7 @@ test("App removes a worktree whose last tab closes before any message was sent i
       .resolve(SaveOpenTabs, Component.noop)
       .resolve(SaveLayout, Component.noop)
       .expectNone()
-    expect(childProps(s, SidebarNoDeps)).toMatchObject({ activePath: "/Users/me/ade", error: null })
+    expect(childProps(s, SidebarNoDeps)).toMatchObject({ activePath: "/Users/me/hiramake", error: null })
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -1631,9 +1631,9 @@ test("App asks before removing a closed worktree that has changes, and keeps one
 })
 
 test("App keeps a worktree with a thread, and the project folder, when their last tab closes", () => {
-  const thread = makeThread({ threadId: "t1", projectId: "/Users/me/ade", worktreeId: newWorktree, cwd: newWorktree, createdSeq: 3, title: "Work" })
+  const thread = makeThread({ threadId: "t1", projectId: "/Users/me/hiramake", worktreeId: newWorktree, cwd: newWorktree, createdSeq: 3, title: "Work" })
   Effect.gen(function*() {
-    for (const path of [newWorktree, "/Users/me/ade"]) {
+    for (const path of [newWorktree, "/Users/me/hiramake"]) {
       const { s, isDeleting } = yield* closeLastTab(workspaceWithNewWorktree([thread]), path)
       s.expectNone()
       expect(isDeleting()).toBe(false)
@@ -1964,12 +1964,12 @@ test("SettingsPanel shows loading and error states for provider models", () => {
 })
 
 test("App lists threads kept from deleted worktrees in the project folder's history, read-only", () => {
-  const kept = makeThread({ threadId: "t-kept", projectId: "/Users/me/ade", worktreeId: "/Users/me/wt/old", cwd: "/Users/me/wt/old", createdSeq: 3, title: "Kept task" })
+  const kept = makeThread({ threadId: "t-kept", projectId: "/Users/me/hiramake", worktreeId: "/Users/me/wt/old", cwd: "/Users/me/wt/old", createdSeq: 3, title: "Kept task" })
   const workspace = makeWorkspace({
     lastSeq: 4,
-    projects: new Map([["/Users/me/ade", makeProject("/Users/me/ade")]]),
+    projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
     worktrees: new Map([
-      ["/Users/me/wt/old", { ...makeWorktree("/Users/me/wt/old", "/Users/me/ade", "old"), removed: true }],
+      ["/Users/me/wt/old", { ...makeWorktree("/Users/me/wt/old", "/Users/me/hiramake", "old"), removed: true }],
     ]),
     threads: new Map([[kept.threadId, kept]]),
     settings: { ...defaultSettings, deleteThreadsWithWorktree: false },
@@ -1977,22 +1977,22 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
 
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
-    const rootView = "worktree:/Users/me/ade"
+    const rootView = "worktree:/Users/me/hiramake"
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
     expect(childProps(s, SidebarNoDeps)).toMatchObject({
-      activePath: "/Users/me/ade",
-      projects: [{ worktrees: [{ path: "/Users/me/ade", label: "main" }] }],
+      activePath: "/Users/me/hiramake",
+      projects: [{ worktrees: [{ path: "/Users/me/hiramake", label: "main" }] }],
     })
     s.click(railButton("履歴")).resolve(SaveLayout, Component.noop)
     expect(childProps(s, ThreadHistory).items).toMatchObject([
       { threadId: "t-kept", title: "Kept task", removedBranch: "old" },
     ])
 
-    s.childEmit(ThreadHistory, "history:/Users/me/ade", ThreadHistoryEvents.OpenedThread({ threadId: "t-kept" }))
+    s.childEmit(ThreadHistory, "history:/Users/me/hiramake", ThreadHistoryEvents.OpenedThread({ threadId: "t-kept" }))
       .resolve(SaveOpenTabs, Component.noop)
       .expectBound({
-        ...sidePanelChildren("/Users/me/ade"),
+        ...sidePanelChildren("/Users/me/hiramake"),
         panels: [
           {
             key: "t-kept",
@@ -2696,7 +2696,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
 })
 
-test("App submits NewThreadPanel through AdeClient POST /threads with initialMessage", async () => {
+test("App submits NewThreadPanel through HiramakeClient POST /threads with initialMessage", async () => {
   const requests: Array<{ method: string; url: string; body: unknown }> = []
   const fakeWorkspace = makeWorkspace({
     lastSeq: 1,
@@ -2901,8 +2901,8 @@ test("ThreadPanel for a thread kept from a deleted worktree is read-only", () =>
 })
 
 test("WorktreeGitBadgeNoDeps renders clean vs dirty change count and upstream ahead/behind", () => {
-  const clean = makeGitStatus("/Users/me/ade")
-  const dirty = makeGitStatus("/Users/me/ade", {
+  const clean = makeGitStatus("/Users/me/hiramake")
+  const dirty = makeGitStatus("/Users/me/hiramake", {
     upstream: "origin/main",
     ahead: 2,
     behind: 1,
@@ -2934,7 +2934,7 @@ test("WorktreeGitBadgeNoDeps renders clean vs dirty change count and upstream ah
 
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(WorktreeGitBadgeNoDeps, {
-      path: "/Users/me/ade",
+      path: "/Users/me/hiramake",
       connected: true,
     })
     s.loaded("status", clean)
@@ -2945,7 +2945,7 @@ test("WorktreeGitBadgeNoDeps renders clean vs dirty change count and upstream ah
       .expect(Locator.testId("git-ahead-behind")).toHaveText("↑2 ↓1")
       .loaded(
         "status",
-        makeGitStatus("/Users/me/ade", {
+        makeGitStatus("/Users/me/hiramake", {
           files: dirty.files,
           totalFiles: 750,
           filesTruncated: true,
@@ -3273,7 +3273,7 @@ test("GitDiffPanelNoDeps switches between uncommitted changes and the whole bran
 })
 
 test("App opens the side panel beside the chat, resizes and closes it, and triggers external editor, terminal, and copy path actions", () => {
-  const repoPath = "/Users/me/ade"
+  const repoPath = "/Users/me/hiramake"
   const wtPath = "/Users/me/wt/feat"
   const featView = `worktree:${wtPath}`
   const workspace = makeWorkspace({
@@ -3390,7 +3390,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
 })
 
 test("App closes the sidebar, floats it while the pointer is at the left edge, and docks it again", () => {
-  const path = "/Users/me/ade"
+  const path = "/Users/me/hiramake"
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", makeWorkspace({ lastSeq: 1, projects: new Map([[path, makeProject(path, { addedSeq: 1 })]]) }))
@@ -3446,7 +3446,7 @@ test("App closes the sidebar, floats it while the pointer is at the left edge, a
 })
 
 test("App floats the closed side panel while the pointer is at the right edge, and docks it", () => {
-  const path = "/Users/me/ade"
+  const path = "/Users/me/hiramake"
   Effect.gen(function*() {
     const s = yield* HtmlScene.make(AppNoDeps, {})
     s.loaded("workspace", makeWorkspace({ lastSeq: 1, projects: new Map([[path, makeProject(path, { addedSeq: 1 })]]) }))
@@ -3601,7 +3601,7 @@ test("FilesPanel lists a worktree's files and shows the picked one's content", (
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
-test("App Play integrates AdeClient /git/status sidebar badges and /git/diff view", async () => {
+test("App Play integrates HiramakeClient /git/status sidebar badges and /git/diff view", async () => {
   const repoPath = "/tmp/git-app"
   const fakeWorkspace = makeWorkspace({
     lastSeq: 1,
@@ -3651,9 +3651,9 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
         liveWorkspaceLayer(fakeWorkspace),
         liveThreadsLayer(() => []),
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
-        WorktreeGitStatus.layer.pipe(Layer.provide(AdeClient.layer)),
-        WorktreeGitBranchChanges.layer.pipe(Layer.provide(AdeClient.layer)),
-        WorktreeGitDiff.layer.pipe(Layer.provide(AdeClient.layer)),
+        WorktreeGitStatus.layer.pipe(Layer.provide(HiramakeClient.layer)),
+        WorktreeGitBranchChanges.layer.pipe(Layer.provide(HiramakeClient.layer)),
+        WorktreeGitDiff.layer.pipe(Layer.provide(HiramakeClient.layer)),
         fileQueriesLayer({ contents: {} }),
         RefreshWorktreeGit.layer,
         RefreshAllWorktreeGit.layer,
@@ -3732,13 +3732,13 @@ test("TimelineItemView and ApprovalCard render rich Edit diffs and Bash commands
     toolUseId: "tu-edit",
     name: "Edit",
     inputJson: JSON.stringify({
-      file_path: "/Users/me/ade/src/app.ts",
+      file_path: "/Users/me/hiramake/src/app.ts",
       old_string: "const count = 1",
       new_string: "const count = 2\nconst ready = true",
       replace_all: true,
     }),
     status: "completed",
-    output: "Updated /Users/me/ade/src/app.ts",
+    output: "Updated /Users/me/hiramake/src/app.ts",
     parentToolUseId: "tu-agent",
     at: "2026-12-13T10:00:01.000Z",
   } as const
@@ -3762,7 +3762,7 @@ test("TimelineItemView and ApprovalCard render rich Edit diffs and Bash commands
     requestId: "req-edit",
     toolName: "Edit",
     inputJson: JSON.stringify({
-      file_path: "/Users/me/ade/src/config.ts",
+      file_path: "/Users/me/hiramake/src/config.ts",
       old_string: "export const debug = false",
       new_string: "export const debug = true",
     }),
@@ -3785,7 +3785,7 @@ test("TimelineItemView and ApprovalCard render rich Edit diffs and Bash commands
     const editItemScene = yield* HtmlScene.make(TimelineItemView, {
       item: editItem,
       provider: "claude",
-      cwd: "/Users/me/ade",
+      cwd: "/Users/me/hiramake",
     })
     editItemScene.expect(Locator.testId("tool-summary-preview")).toHaveText("src/app.ts")
       .expect(Locator.testId("badge-subagent")).toHaveText("subagent")
@@ -3798,7 +3798,7 @@ test("TimelineItemView and ApprovalCard render rich Edit diffs and Bash commands
     const bashItemScene = yield* HtmlScene.make(TimelineItemView, {
       item: bashItem,
       provider: "claude",
-      cwd: "/Users/me/ade",
+      cwd: "/Users/me/hiramake",
     })
     bashItemScene.expect(Locator.testId("tool-summary-preview")).toHaveText("$ bun test")
       .expect(Locator.testId("tool-bash-command")).toHaveAttribute("class", /\S/)
@@ -3808,7 +3808,7 @@ test("TimelineItemView and ApprovalCard render rich Edit diffs and Bash commands
 
     const editApprovalScene = yield* HtmlScene.make(ApprovalCardNoDeps, {
       threadId: "t1",
-      cwd: "/Users/me/ade",
+      cwd: "/Users/me/hiramake",
       approval: editApproval,
       connected: true,
     })
@@ -3822,7 +3822,7 @@ test("TimelineItemView and ApprovalCard render rich Edit diffs and Bash commands
 
     const bashApprovalScene = yield* HtmlScene.make(ApprovalCardNoDeps, {
       threadId: "t1",
-      cwd: "/Users/me/ade",
+      cwd: "/Users/me/hiramake",
       approval: bashApproval,
       connected: true,
     })
@@ -3858,7 +3858,7 @@ test("TimelineItemView renders Antigravity, search, and todo tools richly and fa
       toolUseId: "tu-agy-edit",
       name: "edit_file",
       inputJson: JSON.stringify({
-        Path: "/Users/me/ade/a.ts",
+        Path: "/Users/me/hiramake/a.ts",
         Edits: [
           { Target: "one", Replacement: "two" },
           { Target: "three", Replacement: "four" },
@@ -3876,7 +3876,7 @@ test("TimelineItemView renders Antigravity, search, and todo tools richly and fa
       toolUseId: "tu-agy-write",
       name: "write_file",
       inputJson: JSON.stringify({
-        Path: "/Users/me/ade/new.ts",
+        Path: "/Users/me/hiramake/new.ts",
         Content: "export const n = 1",
         Overwrite: true,
       }),
@@ -3891,7 +3891,7 @@ test("TimelineItemView renders Antigravity, search, and todo tools richly and fa
       turnId: "turn-1",
       toolUseId: "tu-agy-read",
       name: "read_file",
-      inputJson: JSON.stringify({ Path: "/Users/me/ade/b.ts", StartLine: 10, EndLine: 20 }),
+      inputJson: JSON.stringify({ Path: "/Users/me/hiramake/b.ts", StartLine: 10, EndLine: 20 }),
       status: "completed",
       output: "ok",
       parentToolUseId: null,
@@ -3903,7 +3903,7 @@ test("TimelineItemView renders Antigravity, search, and todo tools richly and fa
       turnId: "turn-1",
       toolUseId: "tu-grep",
       name: "Grep",
-      inputJson: JSON.stringify({ pattern: "ThreadPanel", path: "/Users/me/ade/apps", glob: "*.ts" }),
+      inputJson: JSON.stringify({ pattern: "ThreadPanel", path: "/Users/me/hiramake/apps", glob: "*.ts" }),
       status: "completed",
       output: "matches",
       parentToolUseId: null,
@@ -3915,7 +3915,7 @@ test("TimelineItemView renders Antigravity, search, and todo tools richly and fa
       turnId: "turn-1",
       toolUseId: "tu-glob",
       name: "Glob",
-      inputJson: JSON.stringify({ pattern: "**/*.test.ts", path: "/Users/me/ade/apps" }),
+      inputJson: JSON.stringify({ pattern: "**/*.test.ts", path: "/Users/me/hiramake/apps" }),
       status: "completed",
       output: "files",
       parentToolUseId: null,
@@ -3965,41 +3965,41 @@ test("TimelineItemView renders Antigravity, search, and todo tools richly and fa
   ] as const
 
   Effect.gen(function*() {
-    const runCmd = yield* HtmlScene.make(TimelineItemView, { item: items[0], provider: "claude", cwd: "/Users/me/ade" })
+    const runCmd = yield* HtmlScene.make(TimelineItemView, { item: items[0], provider: "claude", cwd: "/Users/me/hiramake" })
     runCmd.expect(Locator.testId("tool-bash-command")).toExist()
       .expect(Locator.text("Check git status")).toExist()
 
-    const editMulti = yield* HtmlScene.make(TimelineItemView, { item: items[1], provider: "claude", cwd: "/Users/me/ade" })
+    const editMulti = yield* HtmlScene.make(TimelineItemView, { item: items[1], provider: "claude", cwd: "/Users/me/hiramake" })
     editMulti.expect(Locator.testId("tool-edit-diff")).toExist()
       .expect(Locator.text("編集 1 / 2")).toExist()
       .expect(Locator.text("編集 2 / 2")).toExist()
 
-    const writePreview = yield* HtmlScene.make(TimelineItemView, { item: items[2], provider: "claude", cwd: "/Users/me/ade" })
+    const writePreview = yield* HtmlScene.make(TimelineItemView, { item: items[2], provider: "claude", cwd: "/Users/me/hiramake" })
     writePreview.expect(Locator.testId("tool-write-preview")).toExist()
       .expect(Locator.text("overwrite")).toExist()
       .expect(Locator.text("export const n = 1")).toExist()
 
-    const readRef = yield* HtmlScene.make(TimelineItemView, { item: items[3], provider: "claude", cwd: "/Users/me/ade" })
+    const readRef = yield* HtmlScene.make(TimelineItemView, { item: items[3], provider: "claude", cwd: "/Users/me/hiramake" })
     readRef.expect(Locator.testId("tool-read-ref")).toExist()
       .expect(Locator.text("L10-20")).toExist()
 
-    const grepCard = yield* HtmlScene.make(TimelineItemView, { item: items[4], provider: "claude", cwd: "/Users/me/ade" })
+    const grepCard = yield* HtmlScene.make(TimelineItemView, { item: items[4], provider: "claude", cwd: "/Users/me/hiramake" })
     grepCard.expect(Locator.testId("tool-grep")).toExist()
       .expect(Locator.text("glob: *.ts")).toExist()
 
-    const globCard = yield* HtmlScene.make(TimelineItemView, { item: items[5], provider: "claude", cwd: "/Users/me/ade" })
+    const globCard = yield* HtmlScene.make(TimelineItemView, { item: items[5], provider: "claude", cwd: "/Users/me/hiramake" })
     globCard.expect(Locator.testId("tool-glob")).toExist()
       .expect(Locator.text("**/*.test.ts")).toExist()
 
-    const todoCard = yield* HtmlScene.make(TimelineItemView, { item: items[6], provider: "claude", cwd: "/Users/me/ade" })
+    const todoCard = yield* HtmlScene.make(TimelineItemView, { item: items[6], provider: "claude", cwd: "/Users/me/hiramake" })
     todoCard.expect(Locator.testId("tool-todo-list")).toExist()
       .expect(Locator.text("Implement parser")).toExist()
       .expect(Locator.text("Run build")).toExist()
 
-    const mcpCard = yield* HtmlScene.make(TimelineItemView, { item: items[7], provider: "claude", cwd: "/Users/me/ade" })
+    const mcpCard = yield* HtmlScene.make(TimelineItemView, { item: items[7], provider: "claude", cwd: "/Users/me/hiramake" })
     mcpCard.expect(Locator.text('{"command":"not-a-bash-card"}')).toExist()
 
-    const invalidCard = yield* HtmlScene.make(TimelineItemView, { item: items[8], provider: "claude", cwd: "/Users/me/ade" })
+    const invalidCard = yield* HtmlScene.make(TimelineItemView, { item: items[8], provider: "claude", cwd: "/Users/me/hiramake" })
     invalidCard.expect(Locator.text("{broken-json")).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })
@@ -4218,7 +4218,7 @@ test("TimelineItemView and ApprovalCard render AskUserQuestion read-only and int
 })
 
 test("App toggles bottom terminal drawer from its rail button and shortcuts without adding a tab", () => {
-  const repoPath = "/Users/me/ade"
+  const repoPath = "/Users/me/hiramake"
   const wtPath = "/Users/me/wt/feat"
   const featView = `worktree:${wtPath}`
   const workspace = makeWorkspace({
@@ -4284,7 +4284,7 @@ test("App toggles bottom terminal drawer from its rail button and shortcuts with
 })
 
 test("App opens the terminal drawer in each worktree on its own and keeps it behind Settings", () => {
-  const repoPath = "/Users/me/ade"
+  const repoPath = "/Users/me/hiramake"
   const wtPath = "/Users/me/wt/feat"
   const workspace = makeWorkspace({
     lastSeq: 2,
@@ -4512,9 +4512,9 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
         liveWorkspaceLayer(fakeWorkspace),
         liveThreadsLayer(() => []),
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
-        WorktreeTerminals.layer.pipe(Layer.provide(AdeClient.layer)),
-        CreateTerminal.layer.pipe(Layer.provide(AdeClient.layer)),
-        CloseTerminal.layer.pipe(Layer.provide(AdeClient.layer)),
+        WorktreeTerminals.layer.pipe(Layer.provide(HiramakeClient.layer)),
+        CreateTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
+        CloseTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
         unusedGitLayers,
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),

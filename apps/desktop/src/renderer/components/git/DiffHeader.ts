@@ -1,5 +1,5 @@
 import type { Html } from "effect/ui/html"
-import type { GitStatus } from "@ade/protocol"
+import type { GitStatus } from "@hiramake/protocol"
 import gitBranchSvg from "@tabler/icons/outline/git-branch.svg" with { type: "text" }
 import { paneHeaderClass } from "../files/lib/styles"
 import { RefreshButton, TreeToggle } from "../files/PaneActions"

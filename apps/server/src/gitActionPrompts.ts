@@ -1,4 +1,4 @@
-import { type GitAction, type GitStatus, hasConflicts } from "@ade/protocol"
+import { type GitAction, type GitStatus, hasConflicts } from "@hiramake/protocol"
 
 /**
  * What an agent is asked to do for each git action, in Markdown. The prompt is the first message of a thread the user

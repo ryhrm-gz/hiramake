@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
-import type { GitFileDiff } from "@ade/protocol"
+import type { GitFileDiff } from "@hiramake/protocol"
 import { languageOf } from "../../parsers/CodeHighlighter"
 import { type DiffLineKind, type ParsedDiff, parseUnifiedDiff } from "../../parsers/DiffParser"
 import { type CommandError, failureMessage } from "../../services/Commands"

@@ -22,7 +22,7 @@ import {
   type PermissionMode,
   type ProviderModel,
   type ProviderSkill,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 import { AsyncQueue } from "../AsyncQueue"
 import { EventStore } from "../EventStore"
 import {
@@ -67,7 +67,7 @@ interface Session {
  * streaming input so follow-up turns, interrupt() and permission prompts work.
  */
 export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapter>()(
-  "ade/server/providers/ClaudeAdapter",
+  "hiramake/server/providers/ClaudeAdapter",
 ) {
   /**
    * `queryFn` is swappable so tests can run without credentials, and `sessionExists` so they need no

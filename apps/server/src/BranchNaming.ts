@@ -1,5 +1,5 @@
 import { Effect, FiberMap, Layer, Stream } from "effect"
-import { hasInitialBranch, type StoredEvent, type ThreadState } from "@ade/protocol"
+import { hasInitialBranch, type StoredEvent, type ThreadState } from "@hiramake/protocol"
 import { EventStore } from "./EventStore"
 import { ProviderService } from "./ProviderService"
 import { WorktreeService } from "./WorktreeService"

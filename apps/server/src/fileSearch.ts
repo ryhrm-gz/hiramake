@@ -1,4 +1,4 @@
-import type { FileEntry } from "@ade/protocol"
+import type { FileEntry } from "@hiramake/protocol"
 
 export const MAX_FILE_RESULTS = 50
 

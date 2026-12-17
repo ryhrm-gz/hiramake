@@ -7,12 +7,12 @@ import {
 } from "../src/renderer/parsers/ToolCallParser"
 
 test("formatToolPath relativizes paths inside cwd and preserves outside paths", () => {
-  expect(formatToolPath("/Users/me/ade/src/index.ts", "/Users/me/ade")).toBe("src/index.ts")
-  expect(formatToolPath("/Users/me/ade/src/index.ts", "/Users/me/ade/")).toBe("src/index.ts")
-  expect(formatToolPath("/Users/me/ade", "/Users/me/ade")).toBe(".")
-  expect(formatToolPath("/Users/me/ade-other/src/index.ts", "/Users/me/ade")).toBe("/Users/me/ade-other/src/index.ts")
-  expect(formatToolPath("/Users/me/ade/src/index.ts")).toBe("/Users/me/ade/src/index.ts")
-  expect(formatToolPath("src/index.ts", "/Users/me/ade")).toBe("src/index.ts")
+  expect(formatToolPath("/Users/me/hiramake/src/index.ts", "/Users/me/hiramake")).toBe("src/index.ts")
+  expect(formatToolPath("/Users/me/hiramake/src/index.ts", "/Users/me/hiramake/")).toBe("src/index.ts")
+  expect(formatToolPath("/Users/me/hiramake", "/Users/me/hiramake")).toBe(".")
+  expect(formatToolPath("/Users/me/hiramake-other/src/index.ts", "/Users/me/hiramake")).toBe("/Users/me/hiramake-other/src/index.ts")
+  expect(formatToolPath("/Users/me/hiramake/src/index.ts")).toBe("/Users/me/hiramake/src/index.ts")
+  expect(formatToolPath("src/index.ts", "/Users/me/hiramake")).toBe("src/index.ts")
 })
 
 test("computeTextDiff computes context, deletions, additions, and normalizes CRLF", () => {
@@ -153,12 +153,12 @@ test("computeTextDiff falls back cleanly when diff exceeds DP cell budget", () =
 })
 
 test("parseToolInput and summarizeToolInput handle Claude tools", () => {
-  const cwd = "/Users/me/ade"
+  const cwd = "/Users/me/hiramake"
 
   const editParsed = parseToolInput(
     "Edit",
     JSON.stringify({
-      file_path: "/Users/me/ade/src/app.ts",
+      file_path: "/Users/me/hiramake/src/app.ts",
       old_string: "const count = 1",
       new_string: "const count = 2\nconst extra = true",
       replace_all: true,
@@ -166,7 +166,7 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
   )
   expect(editParsed._tag).toBe("Edit")
   if (editParsed._tag === "Edit") {
-    expect(editParsed.filePath).toBe("/Users/me/ade/src/app.ts")
+    expect(editParsed.filePath).toBe("/Users/me/hiramake/src/app.ts")
     expect(editParsed.edits).toHaveLength(1)
     expect(editParsed.edits[0]?.replaceAll).toBe(true)
     expect(editParsed.totalAdditions).toBe(2)
@@ -181,7 +181,7 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
   const multiEditParsed = parseToolInput(
     "MultiEdit",
     JSON.stringify({
-      file_path: "/Users/me/ade/src/multi.ts",
+      file_path: "/Users/me/hiramake/src/multi.ts",
       edits: [
         { old_string: "a", new_string: "b" },
         { old_string: "c", new_string: "d", replace_all: true },
@@ -224,11 +224,11 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
 
   const writeWithContent = parseToolInput(
     "Write",
-    JSON.stringify({ file_path: "/Users/me/ade/new.ts", content: "a\nb\nc" }),
+    JSON.stringify({ file_path: "/Users/me/hiramake/new.ts", content: "a\nb\nc" }),
   )
   expect(writeWithContent).toEqual({
     _tag: "Write",
-    filePath: "/Users/me/ade/new.ts",
+    filePath: "/Users/me/hiramake/new.ts",
     content: "a\nb\nc",
     lineCount: 3,
     overwrite: false,
@@ -248,24 +248,24 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
 
   const readOffset = parseToolInput(
     "Read",
-    JSON.stringify({ file_path: "/Users/me/ade/README.md", offset: 10, limit: 50 }),
+    JSON.stringify({ file_path: "/Users/me/hiramake/README.md", offset: 10, limit: 50 }),
   )
   expect(summarizeToolInput(readOffset, cwd).subtitle).toBe("README.md (offset 10, limit 50)")
 
   const readPages = parseToolInput(
     "Read",
-    JSON.stringify({ file_path: "/Users/me/ade/spec.pdf", pages: "1-5" }),
+    JSON.stringify({ file_path: "/Users/me/hiramake/spec.pdf", pages: "1-5" }),
   )
   expect(summarizeToolInput(readPages, cwd).subtitle).toBe("spec.pdf (pages 1-5)")
 
   const grepParsed = parseToolInput(
     "Grep",
-    JSON.stringify({ pattern: "ToolCall", path: "/Users/me/ade/apps", glob: "*.ts", "-i": true, multiline: true }),
+    JSON.stringify({ pattern: "ToolCall", path: "/Users/me/hiramake/apps", glob: "*.ts", "-i": true, multiline: true }),
   )
   expect(grepParsed).toEqual({
     _tag: "Grep",
     pattern: "ToolCall",
-    path: "/Users/me/ade/apps",
+    path: "/Users/me/hiramake/apps",
     glob: "*.ts",
     fileType: null,
     outputMode: null,
@@ -276,7 +276,7 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
 
   const globParsed = parseToolInput(
     "Glob",
-    JSON.stringify({ pattern: "**/*.ts", path: "/Users/me/ade/apps" }),
+    JSON.stringify({ pattern: "**/*.ts", path: "/Users/me/hiramake/apps" }),
   )
   expect(summarizeToolInput(globParsed, cwd).subtitle).toBe("**/*.ts in apps")
 
@@ -309,7 +309,7 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
   const notebookParsed = parseToolInput(
     "NotebookEdit",
     JSON.stringify({
-      notebook_path: "/Users/me/ade/analysis.ipynb",
+      notebook_path: "/Users/me/hiramake/analysis.ipynb",
       edit_mode: "replace",
       cell_type: "code",
       cell_id: "cell-1",
@@ -331,17 +331,17 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
 })
 
 test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, and fallbacks", () => {
-  const cwd = "/Users/me/ade"
+  const cwd = "/Users/me/hiramake"
 
   const runCmd = parseToolInput(
     "run_command",
-    JSON.stringify({ CommandLine: "bun test", toolSummary: "Run test suite", IsDaemon: true, Cwd: "/Users/me/ade" }),
+    JSON.stringify({ CommandLine: "bun test", toolSummary: "Run test suite", IsDaemon: true, Cwd: "/Users/me/hiramake" }),
   )
   expect(runCmd).toEqual({
     _tag: "Bash",
     command: "bun test",
     description: "Run test suite",
-    cwd: "/Users/me/ade",
+    cwd: "/Users/me/hiramake",
     timeoutMs: null,
     background: true,
     dangerouslyDisableSandbox: false,
@@ -350,7 +350,7 @@ test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, a
 
   const editSingle = parseToolInput(
     "edit_file",
-    JSON.stringify({ Path: "/Users/me/ade/a.ts", Target: "old", Replacement: "new" }),
+    JSON.stringify({ Path: "/Users/me/hiramake/a.ts", Target: "old", Replacement: "new" }),
   )
   expect(editSingle._tag).toBe("Edit")
   expect(summarizeToolInput(editSingle, cwd)).toEqual({ subtitle: "a.ts", additions: 1, deletions: 1 })
@@ -358,7 +358,7 @@ test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, a
   const editMulti = parseToolInput(
     "edit_file",
     JSON.stringify({
-      Path: "/Users/me/ade/a.ts",
+      Path: "/Users/me/hiramake/a.ts",
       Edits: [
         { Target: "one", Replacement: "two" },
         { Target: "three", Replacement: "four" },
@@ -370,7 +370,7 @@ test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, a
 
   const replaceContent = parseToolInput(
     "replace_file_content",
-    JSON.stringify({ TargetFile: "/Users/me/ade/b.ts", TargetContent: "x", ReplacementContent: "y", AllowMultiple: true }),
+    JSON.stringify({ TargetFile: "/Users/me/hiramake/b.ts", TargetContent: "x", ReplacementContent: "y", AllowMultiple: true }),
   )
   expect(replaceContent._tag).toBe("Edit")
   if (replaceContent._tag === "Edit") {
@@ -379,11 +379,11 @@ test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, a
 
   const writeFile = parseToolInput(
     "write_file",
-    JSON.stringify({ Path: "/Users/me/ade/c.ts", Content: "export {}", Overwrite: true, Append: false }),
+    JSON.stringify({ Path: "/Users/me/hiramake/c.ts", Content: "export {}", Overwrite: true, Append: false }),
   )
   expect(writeFile).toEqual({
     _tag: "Write",
-    filePath: "/Users/me/ade/c.ts",
+    filePath: "/Users/me/hiramake/c.ts",
     content: "export {}",
     lineCount: 1,
     overwrite: true,
@@ -392,7 +392,7 @@ test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, a
 
   const readFile = parseToolInput(
     "read_file",
-    JSON.stringify({ Path: "/Users/me/ade/d.ts", StartLine: 10, EndLine: 25 }),
+    JSON.stringify({ Path: "/Users/me/hiramake/d.ts", StartLine: 10, EndLine: 25 }),
   )
   expect(summarizeToolInput(readFile, cwd).subtitle).toBe("d.ts:L10-25")
 
@@ -427,7 +427,7 @@ test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, a
 
   const patchExplicit = parseToolInput(
     "apply_patch",
-    JSON.stringify({ file_path: "/Users/me/ade/p.ts", patch: "@@ -1 +1 @@\n-a\n+b" }),
+    JSON.stringify({ file_path: "/Users/me/hiramake/p.ts", patch: "@@ -1 +1 @@\n-a\n+b" }),
   )
   expect(patchExplicit._tag).toBe("Patch")
   expect(summarizeToolInput(patchExplicit, cwd).subtitle).toBe("p.ts")

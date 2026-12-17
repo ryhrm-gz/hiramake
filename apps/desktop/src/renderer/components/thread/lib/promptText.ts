@@ -11,7 +11,7 @@ export interface PromptMention {
 /** A message as the text box shows it: plain text, and the mentions it draws as chips. */
 export type PromptPart = { readonly _tag: "Text"; readonly text: string } | PromptMention
 
-// The forms the server reads, as whole words (`parseFileMentions` in `@ade/protocol`).
+// The forms the server reads, as whole words (`parseFileMentions` in `@hiramake/protocol`).
 const FILE_MENTION = /(?<=^|\s)@(?:"[^"\n]+"|[^\s"]+)(?=\s|$)/g
 // Agents run a skill only at the start of the message. A second slash makes it a path.
 const SKILL_MENTION = /^(\s*)(\/[^\s/／]+)(?=\s|$)/

@@ -1,5 +1,5 @@
 import type { Html } from "effect/ui/html"
-import type { GitFileChangeKind } from "@ade/protocol"
+import type { GitFileChangeKind } from "@hiramake/protocol"
 import squareArrowRightSvg from "@tabler/icons/outline/square-arrow-right.svg" with { type: "text" }
 import squareMinusSvg from "@tabler/icons/outline/square-minus.svg" with { type: "text" }
 import squarePlusSvg from "@tabler/icons/outline/square-plus.svg" with { type: "text" }

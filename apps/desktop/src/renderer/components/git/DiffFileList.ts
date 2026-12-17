@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { GitDiffScope } from "@ade/protocol"
+import { GitDiffScope } from "@hiramake/protocol"
 import { buildTree, togglePath, type TreeRow, treeRows } from "../files/lib/fileTree"
 import { treePaneClass } from "../files/lib/styles"
 import { FileRow, FolderRow, TreeList } from "../files/TreeRows"

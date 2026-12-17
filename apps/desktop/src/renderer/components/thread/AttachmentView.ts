@@ -1,6 +1,6 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
-import { type Attachment, isImageAttachment } from "@ade/protocol"
+import { type Attachment, isImageAttachment } from "@hiramake/protocol"
 import { FileIcon } from "../icon/FileIcon"
 import { AttachedImage, type AttachedImageSize } from "./AttachedImage"
 

@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
-import { ProviderKind, ThreadStatus, type WorkspaceState } from "@ade/protocol"
+import { ProviderKind, ThreadStatus, type WorkspaceState } from "@hiramake/protocol"
 import {
   archivedWorktreeOf,
   historyForWorktree,

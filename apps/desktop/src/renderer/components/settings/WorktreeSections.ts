@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html"
 import { Button, Input } from "effect/ui/kit"
-import type { Settings } from "@ade/protocol"
+import type { Settings } from "@hiramake/protocol"
 import { toggleSwitch } from "../kit/Toggle"
 import { buttonClass, inputClass } from "../kit/lib/styles"
 import { SettingsPanelMessage } from "./lib/SettingsPanelModel"
@@ -10,7 +10,7 @@ import { type AvailableModels, ModelSelects } from "./ModelSelects"
 type H = Html.H<SettingsPanelMessage>
 
 /** Shown when no folder is set; the server owns the actual default. */
-export const defaultWorktreeRootLabel = "~/ryhrm-gz-ade"
+export const defaultWorktreeRootLabel = "~/hiramake"
 
 /** What every section of the server's settings reads. */
 export interface SettingsSectionState {

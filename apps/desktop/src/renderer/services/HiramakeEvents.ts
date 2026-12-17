@@ -1,7 +1,7 @@
 import { Context, Effect, Layer, Schedule, Schema, Stream } from "effect"
 import { Sse } from "effect/encoding"
 import { HttpClient, HttpClientRequest } from "effect/http"
-import { EventMessage, fromSnapshot, type StoredEvent, type WorkspaceState } from "@ade/protocol"
+import { EventMessage, fromSnapshot, type StoredEvent, type WorkspaceState } from "@hiramake/protocol"
 import { DesktopBridge } from "./DesktopBridge"
 
 export type EventStreamItem =
@@ -25,11 +25,11 @@ const errorMessage = (err: unknown): string => {
 export const reconnectSchedule = Schedule.min([Schedule.exponential("500 millis"), Schedule.spaced("10 seconds")])
 
 /** Live SSE client for GET /events: one `Snapshot`, then each event as it happens. */
-export class AdeEvents extends Context.Service<AdeEvents, {
+export class HiramakeEvents extends Context.Service<HiramakeEvents, {
   readonly stream: Stream.Stream<EventStreamItem, EventsDisconnected>
-}>()("ade/desktop/AdeEvents") {
+}>()("hiramake/desktop/HiramakeEvents") {
   static readonly layer = Layer.effect(
-    AdeEvents,
+    HiramakeEvents,
     Effect.gen(function*() {
       const { config } = yield* DesktopBridge
       const httpClient = (yield* HttpClient.HttpClient).pipe(
@@ -65,7 +65,7 @@ export class AdeEvents extends Context.Service<AdeEvents, {
         ),
       )
 
-      return AdeEvents.of({ stream })
+      return HiramakeEvents.of({ stream })
     }),
   )
 }

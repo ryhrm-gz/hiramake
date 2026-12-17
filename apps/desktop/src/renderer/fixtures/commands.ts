@@ -2,7 +2,7 @@
  * Fake Command Layers. Each comes in a few behaviours, so a case can show
  * the panel while a Command is in flight, after it succeeds or after it fails.
  */
-import { applySettingsUpdate, defaultSettings, type ProviderCatalogEntry, type WorktreeUse } from "@ade/protocol"
+import { applySettingsUpdate, defaultSettings, type ProviderCatalogEntry, type WorktreeUse } from "@hiramake/protocol"
 import { Effect, Layer } from "effect"
 import {
   AddProject,

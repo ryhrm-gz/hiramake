@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { AppEvent, StoredEvent } from "@ade/protocol"
+import type { AppEvent, StoredEvent } from "@hiramake/protocol"
 import { at } from "../src/renderer/fixtures/workspace"
 import { applyToTimeline, type TimelineItem } from "../src/renderer/state/Timeline"
 

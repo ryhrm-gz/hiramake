@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { type AppEvent, defaultSettings } from "@ade/protocol"
+import { type AppEvent, defaultSettings } from "@hiramake/protocol"
 import { Effect, Layer, Queue, Stream } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import type { MessageLog } from "effect/ui"
@@ -262,7 +262,7 @@ test("GitDiffPanel: filter typing and CopyText failure stay isolated between Dif
 })
 
 test("App: live MessageDelta stream and ResizedTerminalDrawer isolate unrelated panels and shells", async () => {
-  const repoPath = "/Users/me/ade"
+  const repoPath = "/Users/me/hiramake"
   const wtPath = "/Users/me/wt/feat"
   const initialThread = makeThread({
     threadId: "t1",
@@ -354,7 +354,7 @@ test("NewThreadPanel: typing the first message isolates NewThreadConfigRow", asy
   await Effect.gen(function*() {
     const play = yield* HtmlPlay.make(NewThreadPanelNoDeps, {
       cwd: FIXTURE_CWD,
-      title: "ade · main",
+      title: "hiramake · main",
       connected: true,
       agentsSettings: defaultSettings.agents,
       providerCatalog: sampleProviderCatalog,

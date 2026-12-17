@@ -10,7 +10,7 @@ import {
   ProviderCatalogEntry,
   ProviderKind,
   ProviderKinds,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 import {
   catalogForProvider,
   effortOptionsForProvider,

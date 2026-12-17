@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
-import { WorktreeUse } from "@ade/protocol"
+import { WorktreeUse } from "@hiramake/protocol"
 import { Layout, SidePanelTab } from "../../../state/Layout"
 import { OpenTabs } from "../../../state/OpenTabs"
 import { Preferences } from "../../../state/Preferences"

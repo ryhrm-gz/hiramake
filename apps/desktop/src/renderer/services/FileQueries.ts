@@ -1,11 +1,11 @@
 import { Effect, Schema } from "effect"
 import { Query } from "effect/ui"
-import { FileContent } from "@ade/protocol"
-import { AdeClient } from "./AdeClient"
+import { FileContent } from "@hiramake/protocol"
+import { HiramakeClient } from "./HiramakeClient"
 import { CommandError, formatApiError } from "./Commands"
 
 /** Every file of a worktree except ignored ones. */
-export class WorktreeFileList extends Query.Service<WorktreeFileList>()("ade/desktop/WorktreeFileList", {
+export class WorktreeFileList extends Query.Service<WorktreeFileList>()("hiramake/desktop/WorktreeFileList", {
   args: { path: Schema.String },
   success: Schema.Array(Schema.String),
   error: CommandError,
@@ -13,7 +13,7 @@ export class WorktreeFileList extends Query.Service<WorktreeFileList>()("ade/des
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ path }) =>
         client.listFiles({ query: { path } }).pipe(
           Effect.map(({ files }) => files),
@@ -23,7 +23,7 @@ export class WorktreeFileList extends Query.Service<WorktreeFileList>()("ade/des
   )
 }
 
-export class WorktreeFileContent extends Query.Service<WorktreeFileContent>()("ade/desktop/WorktreeFileContent", {
+export class WorktreeFileContent extends Query.Service<WorktreeFileContent>()("hiramake/desktop/WorktreeFileContent", {
   args: { path: Schema.String, file: Schema.String },
   success: FileContent,
   error: CommandError,
@@ -31,7 +31,7 @@ export class WorktreeFileContent extends Query.Service<WorktreeFileContent>()("a
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ path, file }) =>
         client.readFile({ query: { path, file } }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),

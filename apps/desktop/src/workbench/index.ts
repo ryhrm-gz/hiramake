@@ -136,10 +136,10 @@ const selected = palette || selection === null
   : selection.group.component
 
 document.title = palette
-  ? "Palette · ade workbench"
+  ? "Palette · Hiramake workbench"
   : selected === null
-  ? "ade workbench"
-  : `${selected} · ade workbench`
+  ? "Hiramake workbench"
+  : `${selected} · Hiramake workbench`
 
 Effect.gen(function*() {
   yield* BrowserHost.mountEffect(

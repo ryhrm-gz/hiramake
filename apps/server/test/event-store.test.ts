@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Effect, Fiber, Layer, Schedule, Stream } from "effect"
 import { SqlClient } from "effect/sql"
-import { type AppEvent, applyStoredEvent, type StoredEvent } from "@ade/protocol"
+import { type AppEvent, applyStoredEvent, type StoredEvent } from "@hiramake/protocol"
 import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
 import { sessionHistory } from "../src/providers/sessionHistory"
@@ -97,7 +97,7 @@ test("a stream sends the workspace as it is and then every event, and a thread's
 })
 
 const withFile = async (body: (filename: string) => Promise<void>) => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-event-store-"))
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-event-store-"))
   try {
     await body(join(dir, "state.sqlite"))
   } finally {
@@ -108,7 +108,7 @@ const withFile = async (body: (filename: string) => Promise<void>) => {
 test("the workspace is the same after a restart, and the same as the events add up to", () =>
   withFile(async (filename) => {
     const events: ReadonlyArray<AppEvent> = [
-      { _tag: "ProjectAdded", projectId: "p1", cwd: "/ade", branch: "main" },
+      { _tag: "ProjectAdded", projectId: "p1", cwd: "/hiramake", branch: "main" },
       { _tag: "ProjectAdded", projectId: "p2", cwd: "/gone" },
       { _tag: "ProjectRemoved", projectId: "p2" },
       { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path: "/wt/a", branch: "a" },
@@ -118,7 +118,7 @@ test("the workspace is the same after a restart, and the same as the events add 
       // Another at the path of one that was removed, and the first project again, now after the others.
       { _tag: "WorktreeCreated", worktreeId: "w3", projectId: "p1", path: "/wt/b", branch: "b" },
       { _tag: "ProjectRemoved", projectId: "p1" },
-      { _tag: "ProjectAdded", projectId: "p1", cwd: "/ade", branch: "main" },
+      { _tag: "ProjectAdded", projectId: "p1", cwd: "/hiramake", branch: "main" },
       { _tag: "SettingsUpdated", deleteThreadsWithWorktree: false },
       { _tag: "SettingsUpdated", agents: { claude: { permissionMode: "plan" } } },
       {
@@ -159,7 +159,7 @@ test("the workspace is the same after a restart, and the same as the events add 
     expect([...before.projects.values()].map(({ cwd, removed }) => [cwd, removed])).toEqual([
       ["/tmp", false],
       ["/gone", true],
-      ["/ade", false],
+      ["/hiramake", false],
     ])
     expect([...before.worktrees.values()].map(({ path, removed }) => [path, removed])).toEqual([
       ["/wt/a", false],

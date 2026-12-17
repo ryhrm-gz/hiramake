@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { Attachment, formatJson, OutputCut, type StoredEvent } from "@ade/protocol"
+import { Attachment, formatJson, OutputCut, type StoredEvent } from "@hiramake/protocol"
 
 export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   id: Schema.String,

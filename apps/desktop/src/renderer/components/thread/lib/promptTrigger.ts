@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { type FileEntry, formatFileMention, type ProviderSkill } from "@ade/protocol"
+import { type FileEntry, formatFileMention, type ProviderSkill } from "@hiramake/protocol"
 
 /** What is being typed at the caret that a menu can complete: a file after `@`, or a skill after `/`. */
 export const PromptTrigger = Schema.Struct({

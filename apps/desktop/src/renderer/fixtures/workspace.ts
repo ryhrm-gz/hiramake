@@ -11,7 +11,7 @@ import {
   type ThreadState,
   type WorkspaceState,
   type WorktreeState,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 import type {
   AssistantMessageItem,
   ErrorNoticeItem,
@@ -24,7 +24,7 @@ import type {
 } from "../state/Timeline"
 
 export const FIXTURE_HOME = "/Users/me"
-export const FIXTURE_CWD = `${FIXTURE_HOME}/src/ade`
+export const FIXTURE_CWD = `${FIXTURE_HOME}/src/hiramake`
 
 /** A fixed clock: `at(3)` is three seconds past the fixture epoch. */
 export const at = (seconds: number): string => {
@@ -283,15 +283,15 @@ export const typicalTurn = (): ReadonlyArray<TimelineItem> => [
 
 // --- A whole workspace ------------------------------------------------------
 
-export const WORKTREE_ROOT = "/Users/me/.ade/worktrees"
-export const FEAT_WORKTREE = `${WORKTREE_ROOT}/ade/k3j9x2`
-export const FIX_WORKTREE = `${WORKTREE_ROOT}/ade/p7m2q8`
+export const WORKTREE_ROOT = "/Users/me/.hiramake/worktrees"
+export const FEAT_WORKTREE = `${WORKTREE_ROOT}/hiramake/k3j9x2`
+export const FIX_WORKTREE = `${WORKTREE_ROOT}/hiramake/p7m2q8`
 /** Not in `sampleWorkspace`: a worktree whose branch still has its folder's name. */
-export const NEW_WORKTREE = `${WORKTREE_ROOT}/ade/brave-otter-x3k9q2`
+export const NEW_WORKTREE = `${WORKTREE_ROOT}/hiramake/brave-otter-x3k9q2`
 export const LONG_PROJECT = "/Users/me/src/an-unusually-long-repository-name-that-overflows-the-sidebar"
 
 /**
- * Two projects: `ade` with two worktrees (one running thread that waits on an
+ * Two projects: `hiramake` with two worktrees (one running thread that waits on an
  * approval, one idle with a failed turn), and a project with a long name.
  */
 export const sampleWorkspace = (overrides: Partial<WorkspaceState> = {}): WorkspaceState =>

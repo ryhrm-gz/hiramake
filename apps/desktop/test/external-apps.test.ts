@@ -62,11 +62,11 @@ test("openInEditor and openInTerminal reject relative and missing paths", async 
   expect(calls).toEqual([])
 })
 
-test("openInEditor prefers ADE_EDITOR with quoted flags and passes path with spaces as a single argv token", async () => {
+test("openInEditor prefers HIRAMAKE_EDITOR with quoted flags and passes path with spaces as a single argv token", async () => {
   const target = "/Users/me/my repo/$(touch pwn)"
   const { deps, calls } = makeHarness({
     platform: "darwin",
-    env: { ADE_EDITOR: '"/opt/Custom Editor/bin/ed" --reuse-window' },
+    env: { HIRAMAKE_EDITOR: '"/opt/Custom Editor/bin/ed" --reuse-window' },
     existingPaths: [target],
   })
 
@@ -119,14 +119,14 @@ test("openInEditor detects macOS editors in priority order and skips TTY EDITOR/
   expect(fallback.openedPaths).toEqual([target])
 })
 
-test("openInTerminal handles ADE_TERMINAL, macOS terminal priority, Terminal fallback, and file dirname", async () => {
+test("openInTerminal handles HIRAMAKE_TERMINAL, macOS terminal priority, Terminal fallback, and file dirname", async () => {
   const dir = "/Users/me/repo"
   const filePath = "/Users/me/repo/src/index.ts"
 
-  // Explicit ADE_TERMINAL
+  // Explicit HIRAMAKE_TERMINAL
   const custom = makeHarness({
     platform: "darwin",
-    env: { ADE_TERMINAL: "iTerm" },
+    env: { HIRAMAKE_TERMINAL: "iTerm" },
     existingPaths: [dir, "/Applications/iTerm.app"],
   })
   expect(await openInTerminal(dir, custom.deps)).toEqual({ ok: true })

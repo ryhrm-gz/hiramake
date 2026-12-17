@@ -23,7 +23,7 @@ import {
   placeAt,
   PushRejected,
   WorktreeNotFound,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 import { EventStore } from "./EventStore"
 import { searchEntries, withDirectories } from "./fileSearch"
 import { decodeTruncated, Git, MAX_STATUS_FILES } from "./Git"
@@ -42,7 +42,7 @@ const countLines = (bytes: Uint8Array): number => {
 }
 
 /** Maximum concurrent git status scans across worktrees. */
-export const GitConcurrencyLimit = Context.Reference<number>("ade/server/GitConcurrencyLimit", {
+export const GitConcurrencyLimit = Context.Reference<number>("hiramake/server/GitConcurrencyLimit", {
   defaultValue: () => 4,
 })
 
@@ -73,7 +73,7 @@ export class GitService extends Context.Service<GitService, {
   /** Every file, tracked or not, except ignored ones. */
   listFiles(path: string): Effect.Effect<ReadonlyArray<string>, GitStatusError>
   readFile(path: string, file: string): Effect.Effect<FileContent, ReadFileError>
-}>()("ade/server/GitService") {
+}>()("hiramake/server/GitService") {
   static readonly layer = Layer.effect(
     GitService,
     Effect.gen(function*() {

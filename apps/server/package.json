@@ -1,13 +1,13 @@
 {
-  "name": "@ade/server",
+  "name": "@hiramake/server",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "ADE_HOME=$HOME/.ryhrm-gz-ade-dev ADE_PORT=4101 ADE_WORKTREE_ROOT=$HOME/ryhrm-gz-ade-dev bun --watch src/main.ts",
+    "dev": "HIRAMAKE_HOME=$HOME/.hiramake-dev HIRAMAKE_PORT=4101 HIRAMAKE_WORKTREE_ROOT=$HOME/hiramake-dev bun --watch src/main.ts",
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@ade/protocol": "workspace:*",
+    "@hiramake/protocol": "workspace:*",
     "@anthropic-ai/claude-agent-sdk": "0.3.348",
     "@effect/platform-bun": "catalog:",
     "@effect/sql-sqlite-bun": "catalog:",

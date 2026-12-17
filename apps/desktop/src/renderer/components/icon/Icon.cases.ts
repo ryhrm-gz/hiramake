@@ -17,7 +17,7 @@ import trashSvg from "@tabler/icons/outline/trash.svg" with { type: "text" }
 import alertTriangleSvg from "@tabler/icons/outline/alert-triangle.svg" with { type: "text" }
 import xSvg from "@tabler/icons/outline/x.svg" with { type: "text" }
 import starFilledSvg from "@tabler/icons/filled/star.svg" with { type: "text" }
-import { ProviderKinds } from "@ade/protocol"
+import { ProviderKinds } from "@hiramake/protocol"
 import { defineIcon, Icon, type IconView } from "./Icon"
 import { ProviderLogo, ProviderName } from "./ProviderLogo"
 import { buttonClass } from "../kit/lib/styles"

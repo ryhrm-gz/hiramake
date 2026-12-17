@@ -3,9 +3,9 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { Button, Toaster, TooltipProvider } from "effect/ui/kit"
-import { defaultSettings, normalizeCwd, type WorkspaceState } from "@ade/protocol"
-import { AdeClient } from "../../services/AdeClient"
-import { AdeEvents } from "../../services/AdeEvents"
+import { defaultSettings, normalizeCwd, type WorkspaceState } from "@hiramake/protocol"
+import { HiramakeClient } from "../../services/HiramakeClient"
+import { HiramakeEvents } from "../../services/HiramakeEvents"
 import { EventFeed } from "../../services/EventFeed"
 import {
   AddProject,
@@ -285,7 +285,7 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
       onInitial: () =>
         EmptyState(h, {
           heading: "サーバーに接続中",
-          description: "ADE サーバーに接続しています… 起動していない場合は `bun run dev` を実行してください。",
+          description: "Hiramake サーバーに接続しています… 起動していない場合は `bun run dev` を実行してください。",
         }),
       onFailure: () =>
         EmptyState(h, {
@@ -1033,31 +1033,31 @@ export const AppNoDeps = AppDef.make({
 const AppDomainLive = Layer.mergeAll(
   // One feed for both, so every thread on screen follows the workspace's connection.
   Layer.mergeAll(
-    LiveWorkspace.layer.pipe(Layer.provide(AdeEvents.layer)),
-    LiveThread.layer.pipe(Layer.provide(AdeClient.layer)),
+    LiveWorkspace.layer.pipe(Layer.provide(HiramakeEvents.layer)),
+    LiveThread.layer.pipe(Layer.provide(HiramakeClient.layer)),
   ).pipe(Layer.provide(EventFeed.layer)),
-  ProviderModels.layer.pipe(Layer.provide(AdeClient.layer)),
-  WorktreeGitStatus.layer.pipe(Layer.provide(AdeClient.layer)),
-  WorktreeGitBranchChanges.layer.pipe(Layer.provide(AdeClient.layer)),
-  WorktreeGitDiff.layer.pipe(Layer.provide(AdeClient.layer)),
-  WorktreeFileList.layer.pipe(Layer.provide(AdeClient.layer)),
-  WorktreeFileContent.layer.pipe(Layer.provide(AdeClient.layer)),
-  StartGitAction.layer.pipe(Layer.provide(AdeClient.layer)),
-  PushBranch.layer.pipe(Layer.provide(AdeClient.layer)),
-  MergeIntoBase.layer.pipe(Layer.provide(AdeClient.layer)),
+  ProviderModels.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  WorktreeGitStatus.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  WorktreeGitBranchChanges.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  WorktreeGitDiff.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  WorktreeFileList.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  WorktreeFileContent.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  StartGitAction.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  PushBranch.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  MergeIntoBase.layer.pipe(Layer.provide(HiramakeClient.layer)),
   RefreshWorktreeGit.layer,
   RefreshAllWorktreeGit.layer,
-  WorktreeTerminals.layer.pipe(Layer.provide(AdeClient.layer)),
-  CreateTerminal.layer.pipe(Layer.provide(AdeClient.layer)),
-  CloseTerminal.layer.pipe(Layer.provide(AdeClient.layer)),
-  AddProject.layer.pipe(Layer.provide(AdeClient.layer)),
-  RemoveProject.layer.pipe(Layer.provide(AdeClient.layer)),
-  CreateWorktree.layer.pipe(Layer.provide(AdeClient.layer)),
-  RemoveWorktree.layer.pipe(Layer.provide(AdeClient.layer)),
-  DiscardWorktree.layer.pipe(Layer.provide(AdeClient.layer)),
+  WorktreeTerminals.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  CreateTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  CloseTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  AddProject.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  RemoveProject.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  CreateWorktree.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  RemoveWorktree.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  DiscardWorktree.layer.pipe(Layer.provide(HiramakeClient.layer)),
   ConfirmRemoveWorktree.layer,
   ConfirmDeleteThread.layer,
-  DeleteThread.layer.pipe(Layer.provide(AdeClient.layer)),
+  DeleteThread.layer.pipe(Layer.provide(HiramakeClient.layer)),
   PickDirectory.layer,
   OpenInEditor.layer,
   OpenInTerminal.layer,

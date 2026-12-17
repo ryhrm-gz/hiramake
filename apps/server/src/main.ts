@@ -19,15 +19,15 @@ import { ClaudeAdapter } from "./providers/ClaudeAdapter"
 import { TerminalService } from "./TerminalService"
 import { WorktreeService } from "./WorktreeService"
 
-const port = Number(process.env.ADE_PORT ?? 4100)
+const port = Number(process.env.HIRAMAKE_PORT ?? 4100)
 // Localhost only: there is no auth yet, and a thread can run commands on this machine.
-const hostname = process.env.ADE_HOST ?? "127.0.0.1"
-const stateDir = process.env.ADE_HOME ?? join(homedir(), ".ryhrm-gz-ade")
+const hostname = process.env.HIRAMAKE_HOST ?? "127.0.0.1"
+const stateDir = process.env.HIRAMAKE_HOME ?? join(homedir(), ".hiramake")
 // Where new git worktrees go by default (`<root>/<project>/<worktree>`); the app's settings can override it.
-const worktreeRoot = process.env.ADE_WORKTREE_ROOT ?? join(homedir(), "ryhrm-gz-ade")
-const agyBin = process.env.ADE_AGY_BIN ?? "agy"
+const worktreeRoot = process.env.HIRAMAKE_WORKTREE_ROOT ?? join(homedir(), "hiramake")
+const agyBin = process.env.HIRAMAKE_AGY_BIN ?? "agy"
 // Origins allowed to call the API from a browser context: the Rsbuild dev server and the packaged app.
-const allowedOrigins = (process.env.ADE_ALLOWED_ORIGINS ?? "http://localhost:3000,ryhrm-gz-ade://app").split(",")
+const allowedOrigins = (process.env.HIRAMAKE_ALLOWED_ORIGINS ?? "http://localhost:3000,hiramake://app").split(",")
 mkdirSync(stateDir, { recursive: true })
 
 const ServicesLive = Layer.mergeAll(BranchNamingLive, GitActionService.layer).pipe(

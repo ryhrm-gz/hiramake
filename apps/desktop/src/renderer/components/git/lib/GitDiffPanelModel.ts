@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
-import { GitDiffScope } from "@ade/protocol"
+import { GitDiffScope } from "@hiramake/protocol"
 import { DiffView, SelectedDiffFile } from "./diffEntries"
 
 export const GitDiffPanelModel = Schema.Struct({

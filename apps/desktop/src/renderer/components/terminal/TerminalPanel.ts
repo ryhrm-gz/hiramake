@@ -3,8 +3,8 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Tabs } from "effect/ui/kit"
-import type { TerminalInfo } from "@ade/protocol"
-import { AdeClient } from "../../services/AdeClient"
+import type { TerminalInfo } from "@hiramake/protocol"
+import { HiramakeClient } from "../../services/HiramakeClient"
 import {
   CloseTerminal,
   CreateTerminal,
@@ -293,6 +293,6 @@ export const TerminalPanel = TerminalPanelNoDeps.pipe(
       WorktreeTerminals.layer,
       CreateTerminal.layer,
       CloseTerminal.layer,
-    ).pipe(Layer.provide(AdeClient.layer)),
+    ).pipe(Layer.provide(HiramakeClient.layer)),
   ),
 )

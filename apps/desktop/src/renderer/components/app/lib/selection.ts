@@ -1,5 +1,5 @@
 import { AsyncResult } from "effect/reactivity"
-import type { WorkspaceState } from "@ade/protocol"
+import type { WorkspaceState } from "@hiramake/protocol"
 import {
   findWorktree,
   orderedProjects,

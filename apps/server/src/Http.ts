@@ -2,7 +2,7 @@ import { Context, Effect, Layer, Schedule, Schema, Stream } from "effect"
 import { Sse } from "effect/encoding"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
-import { Api, EventMessage, isImageAttachment } from "@ade/protocol"
+import { Api, EventMessage, isImageAttachment } from "@hiramake/protocol"
 import { AttachmentStore } from "./AttachmentStore"
 import { EventStore } from "./EventStore"
 import { GitActionService } from "./GitActionService"
@@ -14,7 +14,7 @@ import { WorktreeService } from "./WorktreeService"
 
 /** Optional origin allow-list for terminal WebSocket upgrades; undefined skips origin checking (tests). */
 export const AllowedWsOrigins = Context.Reference<ReadonlyArray<string> | undefined>(
-  "ade/server/AllowedWsOrigins",
+  "hiramake/server/AllowedWsOrigins",
   { defaultValue: () => undefined },
 )
 

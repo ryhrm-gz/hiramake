@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Sortable } from "effect/ui/kit"
-import { ProviderKind } from "@ade/protocol"
+import { ProviderKind } from "@hiramake/protocol"
 
 export const WorktreeTabItem = Schema.Struct({
   key: Schema.String,

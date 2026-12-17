@@ -13,12 +13,12 @@ const preferences = loadPreferences()
 applyTheme(preferences.theme)
 
 const start = Effect.gen(function*() {
-  if (typeof window !== "undefined" && window.ade) {
-    document.documentElement.dataset.platform = window.ade.platform
-    yield* Effect.promise(() => window.ade.setTheme(preferences.theme))
+  if (typeof window !== "undefined" && window.hiramake) {
+    document.documentElement.dataset.platform = window.hiramake.platform
+    yield* Effect.promise(() => window.hiramake.setTheme(preferences.theme))
   }
-  const config = typeof window !== "undefined" && window.ade
-    ? yield* Effect.promise(() => window.ade.getConfig())
+  const config = typeof window !== "undefined" && window.hiramake
+    ? yield* Effect.promise(() => window.hiramake.getConfig())
     : { serverUrl: "http://127.0.0.1:4100", defaultCwd: "/", homeDir: null }
 
   const PlatformLive = Layer.mergeAll(

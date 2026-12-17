@@ -1,11 +1,11 @@
 import { Effect, Schema } from "effect"
 import { Command, Query } from "effect/ui"
-import { GitBranchChanges, GitDiffScope, GitFileDiff, GitMerge, GitPush, GitStatus } from "@ade/protocol"
-import { AdeClient } from "./AdeClient"
+import { GitBranchChanges, GitDiffScope, GitFileDiff, GitMerge, GitPush, GitStatus } from "@hiramake/protocol"
+import { HiramakeClient } from "./HiramakeClient"
 import { CommandError, formatApiError } from "./Commands"
 import { WorktreeFileContent, WorktreeFileList } from "./FileQueries"
 
-export class WorktreeGitStatus extends Query.Service<WorktreeGitStatus>()("ade/desktop/WorktreeGitStatus", {
+export class WorktreeGitStatus extends Query.Service<WorktreeGitStatus>()("hiramake/desktop/WorktreeGitStatus", {
   args: { path: Schema.String },
   success: GitStatus,
   error: CommandError,
@@ -13,7 +13,7 @@ export class WorktreeGitStatus extends Query.Service<WorktreeGitStatus>()("ade/d
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ path }) =>
         client.getGitStatus({ query: { path } }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
@@ -24,7 +24,7 @@ export class WorktreeGitStatus extends Query.Service<WorktreeGitStatus>()("ade/d
 
 /** What differs in a worktree from where its branch left its base branch. */
 export class WorktreeGitBranchChanges extends Query.Service<WorktreeGitBranchChanges>()(
-  "ade/desktop/WorktreeGitBranchChanges",
+  "hiramake/desktop/WorktreeGitBranchChanges",
   {
     args: { path: Schema.String },
     success: GitBranchChanges,
@@ -34,7 +34,7 @@ export class WorktreeGitBranchChanges extends Query.Service<WorktreeGitBranchCha
 ) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ path }) =>
         client.getGitBranchChanges({ query: { path } }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
@@ -43,7 +43,7 @@ export class WorktreeGitBranchChanges extends Query.Service<WorktreeGitBranchCha
   )
 }
 
-export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("ade/desktop/WorktreeGitDiff", {
+export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("hiramake/desktop/WorktreeGitDiff", {
   args: {
     path: Schema.String,
     file: Schema.String,
@@ -56,7 +56,7 @@ export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("ade/deskt
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ path, file, origPath, scope }) =>
         client.getGitDiff({ query: { path, file, scope, ...(origPath !== null ? { origPath } : {}) } }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
@@ -84,7 +84,7 @@ const allWorktreeReads = [
 ]
 
 /** Pushes a worktree's branch. The repository's worktrees share what is known of the remote, so all are read again. */
-export class PushBranch extends Command.Service<PushBranch>()("ade/desktop/PushBranch", {
+export class PushBranch extends Command.Service<PushBranch>()("hiramake/desktop/PushBranch", {
   args: { path: Schema.String },
   mode: "concurrent",
   success: GitPush,
@@ -93,7 +93,7 @@ export class PushBranch extends Command.Service<PushBranch>()("ade/desktop/PushB
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ path }) =>
         client.pushBranch({ payload: { path } }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
@@ -103,7 +103,7 @@ export class PushBranch extends Command.Service<PushBranch>()("ade/desktop/PushB
 }
 
 /** Merges a worktree's branch into its base branch, which changes the files of the folder that has that one checked out. */
-export class MergeIntoBase extends Command.Service<MergeIntoBase>()("ade/desktop/MergeIntoBase", {
+export class MergeIntoBase extends Command.Service<MergeIntoBase>()("hiramake/desktop/MergeIntoBase", {
   args: { path: Schema.String },
   mode: "concurrent",
   success: GitMerge,
@@ -112,7 +112,7 @@ export class MergeIntoBase extends Command.Service<MergeIntoBase>()("ade/desktop
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ path }) =>
         client.mergeIntoBase({ payload: { path } }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
@@ -122,7 +122,7 @@ export class MergeIntoBase extends Command.Service<MergeIntoBase>()("ade/desktop
 }
 
 /** Reads a worktree again. */
-export class RefreshWorktreeGit extends Command.Service<RefreshWorktreeGit>()("ade/desktop/RefreshWorktreeGit", {
+export class RefreshWorktreeGit extends Command.Service<RefreshWorktreeGit>()("hiramake/desktop/RefreshWorktreeGit", {
   args: { path: Schema.String },
   invalidates: ({ path }) => worktreeReads(path),
 }) {
@@ -130,7 +130,7 @@ export class RefreshWorktreeGit extends Command.Service<RefreshWorktreeGit>()("a
 }
 
 export class RefreshAllWorktreeGit extends Command.Service<RefreshAllWorktreeGit>()(
-  "ade/desktop/RefreshAllWorktreeGit",
+  "hiramake/desktop/RefreshAllWorktreeGit",
   {
     invalidates: () => allWorktreeReads,
   },

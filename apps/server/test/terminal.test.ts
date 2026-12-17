@@ -7,7 +7,7 @@ import { BunHttpServer, BunServices } from "@effect/platform-bun"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
-import { Api, TerminalClientMessage, TerminalServerMessage } from "@ade/protocol"
+import { Api, TerminalClientMessage, TerminalServerMessage } from "@hiramake/protocol"
 import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
@@ -205,7 +205,7 @@ const connectTerminalWs = (wsUrl: string, headers?: Record<string, string>): Pro
   })
 
 test("HTTP terminal lifecycle validates targets, lists by cwd, and deletes terminals", async () => {
-  const baseDir = mkdtempSync(join(tmpdir(), "ade-term-http-"))
+  const baseDir = mkdtempSync(join(tmpdir(), "hiramake-term-http-"))
   try {
     const repo = makeTempGitRepo(baseDir)
     const worktreeRoot = join(baseDir, "worktrees")
@@ -249,7 +249,7 @@ test("HTTP terminal lifecycle validates targets, lists by cwd, and deletes termi
 })
 
 test("WebSocket streams PTY I/O, handles Resize, replays scrollback, and reports Exited", async () => {
-  const baseDir = mkdtempSync(join(tmpdir(), "ade-term-ws-"))
+  const baseDir = mkdtempSync(join(tmpdir(), "hiramake-term-ws-"))
   try {
     const repo = makeTempGitRepo(baseDir)
     const worktreeRoot = join(baseDir, "worktrees")
@@ -309,7 +309,7 @@ test("WebSocket streams PTY I/O, handles Resize, replays scrollback, and reports
 })
 
 test("AllowedWsOrigins enforces WebSocket Origin allow-list", async () => {
-  const baseDir = mkdtempSync(join(tmpdir(), "ade-term-origin-"))
+  const baseDir = mkdtempSync(join(tmpdir(), "hiramake-term-origin-"))
   try {
     const repo = makeTempGitRepo(baseDir)
     const worktreeRoot = join(baseDir, "worktrees")
@@ -352,7 +352,7 @@ test("AllowedWsOrigins enforces WebSocket Origin allow-list", async () => {
 })
 
 test("removeWorktree kills active terminals and deletes the worktree folder", async () => {
-  const baseDir = mkdtempSync(join(tmpdir(), "ade-term-wt-"))
+  const baseDir = mkdtempSync(join(tmpdir(), "hiramake-term-wt-"))
   try {
     const repo = makeTempGitRepo(baseDir)
     const worktreeRoot = join(baseDir, "worktrees")
@@ -383,7 +383,7 @@ test("removeWorktree kills active terminals and deletes the worktree folder", as
 })
 
 test("server shutdown closes open terminal WebSockets promptly without hanging", async () => {
-  const baseDir = mkdtempSync(join(tmpdir(), "ade-term-shutdown-"))
+  const baseDir = mkdtempSync(join(tmpdir(), "hiramake-term-shutdown-"))
   try {
     const repo = makeTempGitRepo(baseDir)
     const worktreeRoot = join(baseDir, "worktrees")

@@ -30,12 +30,12 @@ export const currentBranch = Effect.fn("Git.currentBranch")(function*(cwd: strin
 `
 
 const packageJson = `{
-  "name": "ade",
+  "name": "hiramake",
   "private": true,
   "type": "module",
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
-    "dev": "bun run --filter '@ade/server' --filter '@ade/desktop' dev",
+    "dev": "bun run --filter '@hiramake/server' --filter '@hiramake/desktop' dev",
     "test": "bun test"
   },
   "devDependencies": {

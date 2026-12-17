@@ -9,7 +9,7 @@ import { Cause, Effect, Layer, Predicate, Queue, Stream } from "effect"
 import { Sse } from "effect/encoding"
 import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
-import { Api, type AppEvent, type EventMessage, type StoredEvent } from "@ade/protocol"
+import { Api, type AppEvent, type EventMessage, type StoredEvent } from "@hiramake/protocol"
 import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
@@ -403,7 +403,7 @@ const makeTestLive = (factory: AcpTransportFactory) =>
     Layer.provide(
       Layer.mergeAll(
         ProjectService.layer,
-        WorktreeService.layer({ defaultRoot: join(tmpdir(), "ade-antigravity-test-worktrees") }),
+        WorktreeService.layer({ defaultRoot: join(tmpdir(), "hiramake-antigravity-test-worktrees") }),
         GitActionService.layer.pipe(Layer.provideMerge(GitService.layer)),
       ).pipe(
         Layer.provideMerge(ProviderService.layer),
@@ -1459,7 +1459,7 @@ test("antigravity listProviderSkills reads the commands the agent reports in the
 })
 
 test("antigravity links the files and folders a message mentions that exist", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ade-agy-mentions-"))
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-agy-mentions-"))
   mkdirSync(join(dir, "src"))
   writeFileSync(join(dir, "src/design notes.md"), "x")
   const { factory, recordedSessions } = makeFakeAcpTransportFactory()
@@ -1516,7 +1516,7 @@ test.each([true, false])("antigravity gets the files sent with a message (agent 
     expect(created.map((m) => m.params)).toEqual([{
       cwd: "/tmp",
       mcpServers: [],
-      ...(acceptsAttachments ? { additionalDirectories: [expect.stringMatching(/\/ade-attachments-/)] } : {}),
+      ...(acceptsAttachments ? { additionalDirectories: [expect.stringMatching(/\/hiramake-attachments-/)] } : {}),
     }])
   }).pipe(Effect.scoped, Effect.provide(makeTestLive(factory)), Effect.runPromise)
 })

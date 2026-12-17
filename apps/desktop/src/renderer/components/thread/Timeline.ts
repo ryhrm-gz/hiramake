@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema, type View } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
-import { ProviderKind } from "@ade/protocol"
+import { ProviderKind } from "@hiramake/protocol"
 import { type ParsedToolInput, parseToolInput, summarizeToolInput } from "../../parsers/ToolCallParser"
 import { LiveThread } from "../../state/LiveThread"
 import {

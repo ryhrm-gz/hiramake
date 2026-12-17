@@ -1,4 +1,4 @@
-import { defaultSettings } from "@ade/protocol"
+import { defaultSettings } from "@hiramake/protocol"
 import { Case } from "effect/ui/testing"
 import { sampleAttachedFiles } from "../../fixtures/attachments"
 import {
@@ -12,7 +12,7 @@ import { NewThreadPanelMessage, NewThreadPanelNoDeps } from "./NewThreadPanel"
 
 const props = {
   cwd: FIXTURE_CWD,
-  title: "ade · main",
+  title: "hiramake · main",
   connected: true,
   agentsSettings: defaultSettings.agents,
   providerCatalog: sampleProviderCatalog,
@@ -22,7 +22,7 @@ const draft = NewThreadPanelMessage.UpdatedDraft({ value: "サイドバーのブ
 export const NewThreadPanelCases = Case.make(NewThreadPanelNoDeps, {
   empty: { props, layer: startThreadLayer },
   worktree: {
-    props: { ...props, cwd: FEAT_WORKTREE, title: "ade · feat/sidebar-ellipsis" },
+    props: { ...props, cwd: FEAT_WORKTREE, title: "hiramake · feat/sidebar-ellipsis" },
     layer: startThreadLayer,
   },
   drafted: {
@@ -67,7 +67,7 @@ export const NewThreadPanelCases = Case.make(NewThreadPanelNoDeps, {
   loadingModels: {
     props: {
       cwd: FIXTURE_CWD,
-      title: "ade · main",
+      title: "hiramake · main",
       connected: true,
       modelsLoading: true,
     },

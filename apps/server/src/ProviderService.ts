@@ -19,7 +19,7 @@ import {
   type PermissionMode,
   type ProviderKind,
   type WorkspaceState,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 import { AttachmentStore } from "./AttachmentStore"
 import { EventStore } from "./EventStore"
 import { projectAdded } from "./ProjectService"
@@ -28,7 +28,7 @@ import { ClaudeAdapter } from "./providers/ClaudeAdapter"
 import { type ProviderAdapter, TextGenerationFailed } from "./providers/ProviderAdapter"
 
 /** How long a thread may sit with no turn running before its agent process is stopped. */
-export const ThreadIdleTimeout = Context.Reference<Duration.Input>("ade/server/ThreadIdleTimeout", {
+export const ThreadIdleTimeout = Context.Reference<Duration.Input>("hiramake/server/ThreadIdleTimeout", {
   defaultValue: () => Duration.minutes(5),
 })
 
@@ -99,7 +99,7 @@ export class ProviderService extends Context.Service<ProviderService, {
   stopIfActive(threadId: string): Effect.Effect<void>
   /** Stops the thread if needed and drops its events and attachments. Nothing happens if there is no such thread. */
   deleteThread(threadId: string): Effect.Effect<void>
-}>()("ade/server/ProviderService") {
+}>()("hiramake/server/ProviderService") {
   static readonly layer = Layer.effect(
     ProviderService,
     Effect.gen(function*() {

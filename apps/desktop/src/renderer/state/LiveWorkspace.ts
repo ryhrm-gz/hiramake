@@ -1,7 +1,7 @@
 import { Effect, Stream } from "effect"
 import { Query } from "effect/ui"
-import { applyStoredEvent, emptyWorkspace, type StoredEvent, WorkspaceState } from "@ade/protocol"
-import { AdeEvents, type EventStreamItem, reconnectSchedule } from "../services/AdeEvents"
+import { applyStoredEvent, emptyWorkspace, type StoredEvent, WorkspaceState } from "@hiramake/protocol"
+import { HiramakeEvents, type EventStreamItem, reconnectSchedule } from "../services/HiramakeEvents"
 import { EventFeed } from "../services/EventFeed"
 import { WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
 import { ProviderModels } from "../services/ProviderQueries"
@@ -53,12 +53,12 @@ const invalidateAll = Effect.all(
  * The projects, worktrees, threads and settings, live over the server's `/events`. What was said and done in a
  * thread is in `LiveThread`, which gets the same events from here through `EventFeed`.
  */
-export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("ade/desktop/LiveWorkspace", {
+export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("hiramake/desktop/LiveWorkspace", {
   success: WorkspaceState,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const events = yield* AdeEvents
+      const events = yield* HiramakeEvents
       const feed = yield* EventFeed
       return () => {
         let workspace = emptyWorkspace

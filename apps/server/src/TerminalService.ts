@@ -12,7 +12,7 @@ import {
   TerminalServerMessage,
   type TerminalStatus,
   WorktreeNotFound,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 import { EventStore } from "./EventStore"
 
 const DEFAULT_COLS = 80
@@ -43,12 +43,12 @@ export interface TerminalLimitsConfig {
 
 /** Command (argv) used to spawn terminal shells; defaults to the user's login shell. */
 export const TerminalShellConfig = Context.Reference<ReadonlyArray<string> | undefined>(
-  "ade/server/TerminalShellConfig",
+  "hiramake/server/TerminalShellConfig",
   { defaultValue: () => undefined },
 )
 
 /** Session count and scrollback limits enforced by `TerminalService`. */
-export const TerminalLimits = Context.Reference<TerminalLimitsConfig>("ade/server/TerminalLimits", {
+export const TerminalLimits = Context.Reference<TerminalLimitsConfig>("hiramake/server/TerminalLimits", {
   defaultValue: () => ({
     maxTotal: 32,
     maxPerWorktree: 8,
@@ -135,7 +135,7 @@ export class TerminalService extends Context.Service<TerminalService, {
   has(terminalId: string): Effect.Effect<boolean>
   attach(terminalId: string, socket: Socket.Socket): Effect.Effect<void, TerminalNotFound>
   readonly closeAllSockets: Effect.Effect<void>
-}>()("ade/server/TerminalService") {
+}>()("hiramake/server/TerminalService") {
   static readonly layer = Layer.effect(
     TerminalService,
     Effect.gen(function*() {
@@ -326,7 +326,7 @@ export class TerminalService extends Context.Service<TerminalService, {
                 HOME: process.env.HOME ?? homedir(),
                 TERM: "xterm-256color",
                 COLORTERM: "truecolor",
-                TERM_PROGRAM: "ade",
+                TERM_PROGRAM: "hiramake",
               },
               terminal: {
                 cols,

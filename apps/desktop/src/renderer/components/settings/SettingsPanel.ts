@@ -2,8 +2,8 @@ import { Layer, Schema } from "effect"
 import { Command, Component } from "effect/ui"
 import type { Html as HtmlNS } from "effect/ui/html"
 import { Html } from "effect/ui/html"
-import { type AgentsSettingsPatch, type GitActionModelsPatch, type ModelChoice, ProviderCatalogEntry, Settings } from "@ade/protocol"
-import { AdeClient } from "../../services/AdeClient"
+import { type AgentsSettingsPatch, type GitActionModelsPatch, type ModelChoice, ProviderCatalogEntry, Settings } from "@hiramake/protocol"
+import { HiramakeClient } from "../../services/HiramakeClient"
 import { UpdateSettings } from "../../services/Commands"
 import { RefreshProviderModels } from "../../services/ProviderQueries"
 import { Preferences } from "../../state/Preferences"
@@ -269,6 +269,6 @@ const PanelNotice = (h: H, role: keyof typeof PANEL_NOTICES, message: string) =>
 
 export const SettingsPanel = SettingsPanelNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(UpdateSettings.layer, RefreshProviderModels.layer).pipe(Layer.provide(AdeClient.layer)),
+    Layer.mergeAll(UpdateSettings.layer, RefreshProviderModels.layer).pipe(Layer.provide(HiramakeClient.layer)),
   ),
 )

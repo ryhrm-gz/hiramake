@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, PubSub, type Scope, Stream } from "effect"
-import type { EventStreamItem } from "./AdeEvents"
+import type { EventStreamItem } from "./HiramakeEvents"
 
 /**
  * Passes on what `LiveWorkspace` gets over the app's one `/events` connection. A connection per open thread
@@ -9,7 +9,7 @@ export class EventFeed extends Context.Service<EventFeed, {
   readonly publish: (item: EventStreamItem) => Effect.Effect<void>
   /** The stream has everything published from the moment this Effect is done. */
   readonly subscribe: Effect.Effect<Stream.Stream<EventStreamItem>, never, Scope.Scope>
-}>()("ade/desktop/EventFeed") {
+}>()("hiramake/desktop/EventFeed") {
   static readonly layer = Layer.effect(
     EventFeed,
     Effect.gen(function*() {

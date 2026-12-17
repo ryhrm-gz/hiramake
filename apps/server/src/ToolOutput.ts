@@ -1,4 +1,4 @@
-import type { ToolOutput } from "@ade/protocol"
+import type { ToolOutput } from "@hiramake/protocol"
 
 /** The most of an output that goes with its event, to every client and each time the thread is opened. */
 export const MAX_PREVIEW_CHARS = 8 * 1024

@@ -1,4 +1,4 @@
-import { defaultSettings, type Settings } from "@ade/protocol"
+import { defaultSettings, type Settings } from "@hiramake/protocol"
 import { Layer } from "effect"
 import { Case } from "effect/ui/testing"
 import {

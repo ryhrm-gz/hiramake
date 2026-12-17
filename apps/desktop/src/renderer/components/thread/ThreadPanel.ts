@@ -2,8 +2,8 @@ import { Layer, Schema } from "effect"
 import { Component } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Button } from "effect/ui/kit"
-import { AgentSettings, ProviderCatalogEntry, ThreadState } from "@ade/protocol"
-import { AdeClient } from "../../services/AdeClient"
+import { AgentSettings, ProviderCatalogEntry, ThreadState } from "@hiramake/protocol"
+import { HiramakeClient } from "../../services/HiramakeClient"
 import { InterruptThread, RespondToApproval, SendTurn, SetEffort, SetModel } from "../../services/Commands"
 import { effortLabel, modelDisplayName, threadStatusLabel, tildePath } from "../../state/WorkspaceState"
 import { FullToolOutput } from "../../services/ToolOutputs"
@@ -195,6 +195,6 @@ export const ThreadPanel = ThreadPanelNoDeps.pipe(
       FullToolOutput.layer,
       promptQueriesLayer,
       attachmentsLayer,
-    ).pipe(Layer.provide(AdeClient.layer)),
+    ).pipe(Layer.provide(HiramakeClient.layer)),
   ),
 )

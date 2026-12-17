@@ -12,7 +12,7 @@ import {
   type ProviderSkillsFailed,
   ThreadNotFound,
   TurnInProgress,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 
 export class ProviderModelsFetchError extends Schema.TaggedError<ProviderModelsFetchError>()(
   "ProviderModelsFetchError",

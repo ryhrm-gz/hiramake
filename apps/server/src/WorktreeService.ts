@@ -26,7 +26,7 @@ import {
   WorktreeRemovalFailed,
   worktreeAt,
   type WorktreeState,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 import { EventStore } from "./EventStore"
 import { Git, type GitError } from "./Git"
 import { ProviderService } from "./ProviderService"
@@ -36,12 +36,12 @@ import { randomWorktreeName } from "./worktreeName"
 /** Picks the name a new worktree's folder and branch share. Tests provide their own names. */
 export const WorktreeNameGenerator = Context.Reference<{
   readonly generate: Effect.Effect<string>
-}>("ade/server/WorktreeNameGenerator", {
+}>("hiramake/server/WorktreeNameGenerator", {
   defaultValue: () => ({ generate: Effect.sync(randomWorktreeName) }),
 })
 
 /** Marks a folder under the worktree root as belonging to one project, so same-named projects get separate folders. */
-export const projectMarkerFile = ".ryhrm-gz-ade-project"
+export const projectMarkerFile = ".hiramake-project"
 
 const toProjectDirName = (name: string): string => {
   const cleaned = name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|-+$/g, "")
@@ -83,7 +83,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
    */
   nameBranch(path: string, name: string): Effect.Effect<void, GitError>
   updateSettings(input: SettingsPatch): Effect.Effect<{ settings: Settings; seq: number }, InvalidSettings>
-}>()("ade/server/WorktreeService") {
+}>()("hiramake/server/WorktreeService") {
   static readonly layer = (options: { readonly defaultRoot: string }) =>
     Layer.effect(
       WorktreeService,

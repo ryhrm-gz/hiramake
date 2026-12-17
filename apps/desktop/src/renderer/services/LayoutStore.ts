@@ -2,7 +2,7 @@ import { Effect, Option, Schema } from "effect"
 import { Command } from "effect/ui"
 import { defaultLayout, Layout } from "../state/Layout"
 
-const STORAGE_KEY = "ade:layout"
+const STORAGE_KEY = "hiramake:layout"
 
 const LayoutJson = Schema.fromJsonString(Layout)
 const decode = Schema.decodeUnknownOption(LayoutJson)
@@ -13,7 +13,7 @@ export const loadLayout = (): Layout =>
   Option.getOrElse(decode(localStorage.getItem(STORAGE_KEY)), () => defaultLayout)
 
 /** Keeps the layout for the next start. */
-export class SaveLayout extends Command.Service<SaveLayout>()("ade/desktop/SaveLayout", {
+export class SaveLayout extends Command.Service<SaveLayout>()("hiramake/desktop/SaveLayout", {
   args: { layout: Layout },
 }) {
   static readonly layer = this.toLayer(({ layout }) =>

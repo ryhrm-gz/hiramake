@@ -8,7 +8,7 @@ import {
   AttachmentTooLarge,
   isImageAttachment,
   MAX_ATTACHMENT_BYTES,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 import type { AttachedFile } from "./providers/ProviderAdapter"
 
 /** How long an uploaded file waits for a message that names it. A draft is gone by then. */
@@ -46,7 +46,7 @@ export class AttachmentStore extends Context.Service<AttachmentStore, {
   remove(ids: ReadonlyArray<string>): Effect.Effect<void>
   /** Removes files uploaded a while ago that are in no thread: their message was never sent, or their thread is gone. */
   readonly removeAbandoned: Effect.Effect<void>
-}>()("ade/server/AttachmentStore") {
+}>()("hiramake/server/AttachmentStore") {
   /** Needs the tables of `Database`. */
   static readonly layer = (root: string) =>
     Layer.effect(

@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
-import { Decision } from "@ade/protocol"
+import { Decision } from "@hiramake/protocol"
 import { QuestionAnswerDraft } from "./questionDrafts"
 
 export const ApprovalCardModel = Schema.Struct({

@@ -1,4 +1,4 @@
-import { ProviderKinds } from "@ade/protocol"
+import { ProviderKinds } from "@hiramake/protocol"
 import { describe, expect, test } from "bun:test"
 import { Effect, Schema } from "effect"
 import type { View } from "effect/ui"

@@ -29,7 +29,7 @@ import {
   type PermissionMode,
   type ProviderModel,
   type ProviderSkill,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 import { EventStore } from "../EventStore"
 import {
   type AcpConnection,
@@ -121,7 +121,7 @@ export interface AntigravityAdapterOptions {
  * Wraps Google Antigravity CLI (`agy acp`) over ACP JSON-RPC 2.0 stdio.
  */
 export class AntigravityAdapter extends Context.Service<AntigravityAdapter, ProviderAdapter>()(
-  "ade/server/providers/AntigravityAdapter",
+  "hiramake/server/providers/AntigravityAdapter",
 ) {
   /** `transportFactory` is swappable so tests can run without spawning `agy`. */
   static readonly layerWith = (
@@ -500,7 +500,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             const initialized = yield* conn.request("initialize", {
               protocolVersion: 1,
               clientCapabilities: {},
-              clientInfo: { name: "ade", version: "0.0.1" },
+              clientInfo: { name: "hiramake", version: "0.0.1" },
             })
             const capabilities = parseCapabilities(initialized)
             s.supportsImages = capabilities.images
@@ -1220,7 +1220,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               yield* conn.request("initialize", {
                 protocolVersion: 1,
                 clientCapabilities: {},
-                clientInfo: { name: "ade", version: "0.0.1" },
+                clientInfo: { name: "hiramake", version: "0.0.1" },
               })
 
               const sessionResult = yield* conn.request("session/new", { cwd, mcpServers: [] })

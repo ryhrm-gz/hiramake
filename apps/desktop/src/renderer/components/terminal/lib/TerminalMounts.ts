@@ -2,7 +2,7 @@ import type { WebglAddon as WebglAddonType } from "@xterm/addon-webgl"
 import type { IDisposable, Terminal as XTerm } from "@xterm/xterm"
 import { Context, Effect, Option, Queue, Schema, Stream } from "effect"
 import { Mount } from "effect/ui"
-import { TerminalClientMessage, TerminalServerMessage } from "@ade/protocol"
+import { TerminalClientMessage, TerminalServerMessage } from "@hiramake/protocol"
 import { DesktopBridge } from "../../../services/DesktopBridge"
 import { onColorSchemeChange, terminalTheme } from "./terminalTheme"
 
@@ -54,7 +54,7 @@ export type TerminalSocketConnection = Pick<
  * Layer for it; the workbench swaps in a scripted fake.
  */
 export const TerminalSocket = Context.Reference<{ readonly open: (url: string) => TerminalSocketConnection }>(
-  "ade/desktop/TerminalSocket",
+  "hiramake/desktop/TerminalSocket",
   { defaultValue: () => ({ open: (url) => new WebSocket(url) }) },
 )
 

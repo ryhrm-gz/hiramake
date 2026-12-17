@@ -13,8 +13,8 @@ import {
   ProviderKind,
   Settings,
   WorktreeUse,
-} from "@ade/protocol"
-import { AdeClient } from "./AdeClient"
+} from "@hiramake/protocol"
+import { HiramakeClient } from "./HiramakeClient"
 import { DesktopBridge } from "./DesktopBridge"
 
 export class CommandError extends Schema.TaggedError<CommandError>()("CommandError", {
@@ -103,7 +103,7 @@ export const formatApiError = (err: unknown): string => {
   return String(err)
 }
 
-export class PickDirectory extends Command.Service<PickDirectory>()("ade/desktop/PickDirectory", {
+export class PickDirectory extends Command.Service<PickDirectory>()("hiramake/desktop/PickDirectory", {
   success: Schema.NullOr(Schema.String),
 }) {
   static readonly layer = this.toLayer(
@@ -114,7 +114,7 @@ export class PickDirectory extends Command.Service<PickDirectory>()("ade/desktop
   )
 }
 
-export class AddProject extends Command.Service<AddProject>()("ade/desktop/AddProject", {
+export class AddProject extends Command.Service<AddProject>()("hiramake/desktop/AddProject", {
   args: {
     cwd: Schema.String,
   },
@@ -123,7 +123,7 @@ export class AddProject extends Command.Service<AddProject>()("ade/desktop/AddPr
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ cwd }) =>
         client.addProject({ payload: { cwd } }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
@@ -132,7 +132,7 @@ export class AddProject extends Command.Service<AddProject>()("ade/desktop/AddPr
   )
 }
 
-export class RemoveProject extends Command.Service<RemoveProject>()("ade/desktop/RemoveProject", {
+export class RemoveProject extends Command.Service<RemoveProject>()("hiramake/desktop/RemoveProject", {
   args: {
     cwd: Schema.String,
   },
@@ -141,7 +141,7 @@ export class RemoveProject extends Command.Service<RemoveProject>()("ade/desktop
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ cwd }) =>
         client.removeProject({ query: { cwd } }).pipe(
           Effect.as({ cwd }),
@@ -151,7 +151,7 @@ export class RemoveProject extends Command.Service<RemoveProject>()("ade/desktop
   )
 }
 
-export class CreateWorktree extends Command.Service<CreateWorktree>()("ade/desktop/CreateWorktree", {
+export class CreateWorktree extends Command.Service<CreateWorktree>()("hiramake/desktop/CreateWorktree", {
   args: {
     projectCwd: Schema.String,
   },
@@ -161,7 +161,7 @@ export class CreateWorktree extends Command.Service<CreateWorktree>()("ade/deskt
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ projectCwd }) =>
         client.createWorktree({ payload: { projectCwd } }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
@@ -171,7 +171,7 @@ export class CreateWorktree extends Command.Service<CreateWorktree>()("ade/deskt
 }
 
 export class ConfirmRemoveWorktree extends Command.Service<ConfirmRemoveWorktree>()(
-  "ade/desktop/ConfirmRemoveWorktree",
+  "hiramake/desktop/ConfirmRemoveWorktree",
   {
     args: {
       branch: Schema.String,
@@ -204,7 +204,7 @@ export class ConfirmRemoveWorktree extends Command.Service<ConfirmRemoveWorktree
   )
 }
 
-export class RemoveWorktree extends Command.Service<RemoveWorktree>()("ade/desktop/RemoveWorktree", {
+export class RemoveWorktree extends Command.Service<RemoveWorktree>()("hiramake/desktop/RemoveWorktree", {
   args: {
     path: Schema.String,
   },
@@ -219,7 +219,7 @@ export class RemoveWorktree extends Command.Service<RemoveWorktree>()("ade/deskt
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ path }) =>
         client.removeWorktree({ query: { path } }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
@@ -229,7 +229,7 @@ export class RemoveWorktree extends Command.Service<RemoveWorktree>()("ade/deskt
 }
 
 /** Removes a worktree nothing was done in. `kept` says what was, when the worktree is therefore still there. */
-export class DiscardWorktree extends Command.Service<DiscardWorktree>()("ade/desktop/DiscardWorktree", {
+export class DiscardWorktree extends Command.Service<DiscardWorktree>()("hiramake/desktop/DiscardWorktree", {
   args: {
     path: Schema.String,
   },
@@ -242,7 +242,7 @@ export class DiscardWorktree extends Command.Service<DiscardWorktree>()("ade/des
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ path }) =>
         client.discardWorktree({ payload: { path } }).pipe(
           Effect.map(({ branchError }) => ({ kept: null, branchError: branchError ?? null })),
@@ -254,7 +254,7 @@ export class DiscardWorktree extends Command.Service<DiscardWorktree>()("ade/des
 }
 
 /** Changes only the settings given. */
-export class UpdateSettings extends Command.Service<UpdateSettings>()("ade/desktop/UpdateSettings", {
+export class UpdateSettings extends Command.Service<UpdateSettings>()("hiramake/desktop/UpdateSettings", {
   args: {
     worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
     deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
@@ -268,7 +268,7 @@ export class UpdateSettings extends Command.Service<UpdateSettings>()("ade/deskt
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return (patch) =>
         client.updateSettings({ payload: patch }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
@@ -277,7 +277,7 @@ export class UpdateSettings extends Command.Service<UpdateSettings>()("ade/deskt
   )
 }
 
-export class StartThread extends Command.Service<StartThread>()("ade/desktop/StartThread", {
+export class StartThread extends Command.Service<StartThread>()("hiramake/desktop/StartThread", {
   args: {
     provider: ProviderKind,
     cwd: Schema.String,
@@ -291,7 +291,7 @@ export class StartThread extends Command.Service<StartThread>()("ade/desktop/Sta
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ provider, cwd, model, effort, permissionMode, initialMessage }) =>
         client.startThread({
           payload: {
@@ -310,7 +310,7 @@ export class StartThread extends Command.Service<StartThread>()("ade/desktop/Sta
 }
 
 /** Has an agent carry out a git action in the worktree at `path`, in a new thread. */
-export class StartGitAction extends Command.Service<StartGitAction>()("ade/desktop/StartGitAction", {
+export class StartGitAction extends Command.Service<StartGitAction>()("hiramake/desktop/StartGitAction", {
   args: { path: Schema.String, action: GitAction },
   mode: "concurrent",
   success: Schema.Struct({ threadId: Schema.String }),
@@ -318,7 +318,7 @@ export class StartGitAction extends Command.Service<StartGitAction>()("ade/deskt
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return (payload) =>
         client.startGitAction({ payload }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
@@ -330,7 +330,7 @@ export class StartGitAction extends Command.Service<StartGitAction>()("ade/deskt
 /** How much of a thread's title, which is all of its first message, a dialog shows. */
 const DIALOG_TITLE_LENGTH = 60
 
-export class ConfirmDeleteThread extends Command.Service<ConfirmDeleteThread>()("ade/desktop/ConfirmDeleteThread", {
+export class ConfirmDeleteThread extends Command.Service<ConfirmDeleteThread>()("hiramake/desktop/ConfirmDeleteThread", {
   args: {
     title: Schema.String,
     running: Schema.Boolean,
@@ -355,7 +355,7 @@ export class ConfirmDeleteThread extends Command.Service<ConfirmDeleteThread>()(
   )
 }
 
-export class DeleteThread extends Command.Service<DeleteThread>()("ade/desktop/DeleteThread", {
+export class DeleteThread extends Command.Service<DeleteThread>()("hiramake/desktop/DeleteThread", {
   args: {
     threadId: Schema.String,
   },
@@ -364,7 +364,7 @@ export class DeleteThread extends Command.Service<DeleteThread>()("ade/desktop/D
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ threadId }) =>
         client.deleteThread({ params: { threadId } }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
@@ -373,7 +373,7 @@ export class DeleteThread extends Command.Service<DeleteThread>()("ade/desktop/D
   )
 }
 
-export class SendTurn extends Command.Service<SendTurn>()("ade/desktop/SendTurn", {
+export class SendTurn extends Command.Service<SendTurn>()("hiramake/desktop/SendTurn", {
   args: {
     threadId: Schema.String,
     message: MessageInput,
@@ -383,7 +383,7 @@ export class SendTurn extends Command.Service<SendTurn>()("ade/desktop/SendTurn"
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ threadId, message }) =>
         client.sendTurn({
           params: { threadId },
@@ -395,7 +395,7 @@ export class SendTurn extends Command.Service<SendTurn>()("ade/desktop/SendTurn"
   )
 }
 
-export class InterruptThread extends Command.Service<InterruptThread>()("ade/desktop/InterruptThread", {
+export class InterruptThread extends Command.Service<InterruptThread>()("hiramake/desktop/InterruptThread", {
   args: {
     threadId: Schema.String,
   },
@@ -404,7 +404,7 @@ export class InterruptThread extends Command.Service<InterruptThread>()("ade/des
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ threadId }) =>
         client.interrupt({ params: { threadId } }).pipe(
           Effect.as({ threadId }),
@@ -414,7 +414,7 @@ export class InterruptThread extends Command.Service<InterruptThread>()("ade/des
   )
 }
 
-export class RespondToApproval extends Command.Service<RespondToApproval>()("ade/desktop/RespondToApproval", {
+export class RespondToApproval extends Command.Service<RespondToApproval>()("hiramake/desktop/RespondToApproval", {
   args: {
     threadId: Schema.String,
     requestId: Schema.String,
@@ -429,7 +429,7 @@ export class RespondToApproval extends Command.Service<RespondToApproval>()("ade
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ threadId, requestId, decision, message, optionId, answers }) =>
         client.respondToApproval({
           params: { threadId, requestId },
@@ -447,7 +447,7 @@ export class RespondToApproval extends Command.Service<RespondToApproval>()("ade
   )
 }
 
-export class SetModel extends Command.Service<SetModel>()("ade/desktop/SetModel", {
+export class SetModel extends Command.Service<SetModel>()("hiramake/desktop/SetModel", {
   args: {
     threadId: Schema.String,
     model: Schema.String,
@@ -457,7 +457,7 @@ export class SetModel extends Command.Service<SetModel>()("ade/desktop/SetModel"
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ threadId, model }) =>
         client.setModel({
           params: { threadId },
@@ -470,7 +470,7 @@ export class SetModel extends Command.Service<SetModel>()("ade/desktop/SetModel"
   )
 }
 
-export class SetEffort extends Command.Service<SetEffort>()("ade/desktop/SetEffort", {
+export class SetEffort extends Command.Service<SetEffort>()("hiramake/desktop/SetEffort", {
   args: {
     threadId: Schema.String,
     effort: EffortLevel,
@@ -480,7 +480,7 @@ export class SetEffort extends Command.Service<SetEffort>()("ade/desktop/SetEffo
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
-      const client = yield* AdeClient
+      const client = yield* HiramakeClient
       return ({ threadId, effort }) =>
         client.setEffort({
           params: { threadId },
@@ -493,7 +493,7 @@ export class SetEffort extends Command.Service<SetEffort>()("ade/desktop/SetEffo
   )
 }
 
-export class OpenInEditor extends Command.Service<OpenInEditor>()("ade/desktop/OpenInEditor", {
+export class OpenInEditor extends Command.Service<OpenInEditor>()("hiramake/desktop/OpenInEditor", {
   args: { path: Schema.String },
   success: Schema.Struct({ path: Schema.String }),
   error: CommandError,
@@ -513,7 +513,7 @@ export class OpenInEditor extends Command.Service<OpenInEditor>()("ade/desktop/O
   )
 }
 
-export class OpenInTerminal extends Command.Service<OpenInTerminal>()("ade/desktop/OpenInTerminal", {
+export class OpenInTerminal extends Command.Service<OpenInTerminal>()("hiramake/desktop/OpenInTerminal", {
   args: { path: Schema.String },
   success: Schema.Struct({ path: Schema.String }),
   error: CommandError,
@@ -533,7 +533,7 @@ export class OpenInTerminal extends Command.Service<OpenInTerminal>()("ade/deskt
   )
 }
 
-export class CopyText extends Command.Service<CopyText>()("ade/desktop/CopyText", {
+export class CopyText extends Command.Service<CopyText>()("hiramake/desktop/CopyText", {
   args: { text: Schema.String },
   success: Schema.Struct({ text: Schema.String }),
   error: CommandError,
@@ -554,7 +554,7 @@ export class CopyText extends Command.Service<CopyText>()("ade/desktop/CopyText"
 }
 
 /** Shows a short notice in the app's toast stack, such as "Copied path". */
-export class ShowToast extends Command.Service<ShowToast>()("ade/desktop/ShowToast", {
+export class ShowToast extends Command.Service<ShowToast>()("hiramake/desktop/ShowToast", {
   args: {
     id: Schema.String,
     title: Schema.String,

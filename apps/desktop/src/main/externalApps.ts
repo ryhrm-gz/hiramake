@@ -188,9 +188,9 @@ export async function openInEditor(
   if (typeof validated !== "string") return validated
   const targetPath = validated
 
-  const adeEditor = deps.env["ADE_EDITOR"]?.trim()
-  if (adeEditor) {
-    const tokens = splitCommandTokens(adeEditor)
+  const hiramakeEditor = deps.env["HIRAMAKE_EDITOR"]?.trim()
+  if (hiramakeEditor) {
+    const tokens = splitCommandTokens(hiramakeEditor)
     if (tokens.length > 0) {
       const [cmd, ...rest] = tokens
       if (cmd !== undefined) {
@@ -259,16 +259,16 @@ export async function openInTerminal(
   if (typeof validated !== "string") return validated
   const dir = deps.statIsDirectory(validated) ? validated : dirname(validated)
 
-  const adeTerminal = deps.env["ADE_TERMINAL"]?.trim()
-  if (adeTerminal) {
+  const hiramakeTerminal = deps.env["HIRAMAKE_TERMINAL"]?.trim()
+  if (hiramakeTerminal) {
     if (
       deps.platform === "darwin" &&
-      !adeTerminal.includes("/") &&
-      (adeTerminal.endsWith(".app") || hasMacApp(adeTerminal, deps) || !adeTerminal.includes(" "))
+      !hiramakeTerminal.includes("/") &&
+      (hiramakeTerminal.endsWith(".app") || hasMacApp(hiramakeTerminal, deps) || !hiramakeTerminal.includes(" "))
     ) {
-      return openMacApp(adeTerminal, dir, deps)
+      return openMacApp(hiramakeTerminal, dir, deps)
     }
-    const tokens = splitCommandTokens(adeTerminal)
+    const tokens = splitCommandTokens(hiramakeTerminal)
     const cmd = tokens[0]
     if (cmd) {
       const rest = tokens.slice(1)
@@ -299,5 +299,5 @@ export async function openInTerminal(
     const res = await deps.runCommand(bin, [], { cwd: dir })
     if (res.ok) return res
   }
-  return { ok: false, error: "ターミナルアプリが見つかりません。環境変数 ADE_TERMINAL で指定してください。" }
+  return { ok: false, error: "ターミナルアプリが見つかりません。環境変数 HIRAMAKE_TERMINAL で指定してください。" }
 }

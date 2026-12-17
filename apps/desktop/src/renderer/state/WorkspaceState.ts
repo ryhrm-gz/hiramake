@@ -17,7 +17,7 @@ import {
   type ThreadStatus,
   type WorkspaceState,
   type WorktreeState,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 
 /**
  * One row under a project in the sidebar: the project folder itself (`worktreeId` is null)

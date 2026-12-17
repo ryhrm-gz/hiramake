@@ -8,7 +8,7 @@ import type {
   GitFileStatus,
   GitPushTarget,
   GitStatus,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 
 export const MAX_DIFF_BYTES = 256 * 1024
 export const MAX_STATUS_FILES = 500
@@ -348,7 +348,7 @@ export class Git extends Context.Service<Git, {
    * does. Gives false when they conflict. Unless it succeeds, no branch or working tree is changed.
    */
   merge(cwd: string, input: { readonly from: string; readonly into: string }): Effect.Effect<boolean, GitError>
-}>()("ade/server/Git") {
+}>()("hiramake/server/Git") {
   static readonly layer = Layer.effect(
     Git,
     Effect.gen(function*() {
@@ -423,7 +423,7 @@ export class Git extends Context.Service<Git, {
       const runChecked = (cwd: string, args: ReadonlyArray<string>) => Effect.flatMap(run(cwd, args), check(args))
 
       // Git itself doesn't keep which branch another was created from. It moves and deletes this with the branch.
-      const baseBranchKey = (branch: string) => `branch.${branch}.ade-base`
+      const baseBranchKey = (branch: string) => `branch.${branch}.hiramake-base`
 
       const baseBranch = (cwd: string, branch: string) =>
         run(cwd, ["config", "--get", baseBranchKey(branch)], { readOnly: true }).pipe(

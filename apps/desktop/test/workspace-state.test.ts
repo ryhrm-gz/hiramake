@@ -7,7 +7,7 @@ import {
   type ProviderCatalogEntry,
   type StoredEvent,
   type WorkspaceState,
-} from "@ade/protocol"
+} from "@hiramake/protocol"
 import { makeProject } from "../src/renderer/fixtures/workspace"
 import { applyToTimeline } from "../src/renderer/state/Timeline"
 import {
@@ -466,17 +466,17 @@ test("projectDisambiguator returns full cwd only when multiple projects share ba
 })
 
 test("projects worktrees under their project, assigns threads to them, and tracks settings", () => {
-  const path = "/Users/me/ryhrm-gz-ade/ade/k3j9x2"
+  const path = "/Users/me/hiramake/hiramake/k3j9x2"
   const s1 = reduceAll([
-    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/ade", branch: "main" }),
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/hiramake", branch: "main" }),
     ev(2, { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path, branch: "k3j9x2" }),
-    ev(3, { _tag: "WorktreeCreated", worktreeId: "w2", projectId: "p1", path: "/Users/me/ryhrm-gz-ade/ade/p0q1r2", branch: "p0q1r2" }),
-    ev(4, { _tag: "ThreadStarted", threadId: "t-root", projectId: "p1", provider: "claude", cwd: "/Users/me/ade" }),
+    ev(3, { _tag: "WorktreeCreated", worktreeId: "w2", projectId: "p1", path: "/Users/me/hiramake/hiramake/p0q1r2", branch: "p0q1r2" }),
+    ev(4, { _tag: "ThreadStarted", threadId: "t-root", projectId: "p1", provider: "claude", cwd: "/Users/me/hiramake" }),
     ev(5, { _tag: "ThreadStarted", threadId: "t-wt", projectId: "p1", worktreeId: "w1", provider: "claude", cwd: path }),
     ev(6, { _tag: "SettingsUpdated", worktreeRoot: "/Volumes/dev/worktrees" }),
   ])
 
-  expect(orderedProjects(s1).map((p) => [p.cwd, p.branch])).toEqual([["/Users/me/ade", "main"]])
+  expect(orderedProjects(s1).map((p) => [p.cwd, p.branch])).toEqual([["/Users/me/hiramake", "main"]])
   expect(s1.settings).toEqual({
     ...defaultSettings,
     worktreeRoot: "/Volumes/dev/worktrees",
@@ -496,30 +496,30 @@ test("projects worktrees under their project, assigns threads to them, and track
     projectId: "p1",
     worktreeId: "w1",
     path,
-    projectCwd: "/Users/me/ade",
+    projectCwd: "/Users/me/hiramake",
     branch: "k3j9x2",
   })
-  expect([path, "/Users/me/ade", "/elsewhere"].map((folder) => projectCwdOf(s1, folder)))
-    .toEqual(["/Users/me/ade", "/Users/me/ade", null])
+  expect([path, "/Users/me/hiramake", "/elsewhere"].map((folder) => projectCwdOf(s1, folder)))
+    .toEqual(["/Users/me/hiramake", "/Users/me/hiramake", null])
 
   // Removing the project hides its worktrees and their threads; re-adding brings them back
   const s2 = applyStoredEvent(s1, ev(7, { _tag: "ProjectRemoved", projectId: "p1" }))
   expect(findWorktree(s2, path)).toBeUndefined()
   expect(isThreadVisible(s2, s2.threads.get("t-wt")!)).toBe(false)
   expect(orderedVisibleThreads(s2)).toEqual([])
-  const s3 = applyStoredEvent(s2, ev(8, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/ade" }))
+  const s3 = applyStoredEvent(s2, ev(8, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/hiramake" }))
   expect(orderedVisibleThreads(s3).map((t) => t.threadId)).toEqual(["t-wt", "t-root"])
   // Added by a thread, so without a branch: it falls back to the folder name
-  expect(worktreeLabel(findWorktree(s3, "/Users/me/ade")!)).toBe("ade")
+  expect(worktreeLabel(findWorktree(s3, "/Users/me/hiramake")!)).toBe("hiramake")
 
   const s4 = applyStoredEvent(s3, ev(9, { _tag: "SettingsUpdated", worktreeRoot: null }))
   expect(s4.settings.worktreeRoot).toBeNull()
 })
 
 test("a worktree has no name until its branch is renamed", () => {
-  const path = "/wt/ade/brave-otter-x3k9q2"
+  const path = "/wt/hiramake/brave-otter-x3k9q2"
   const s1 = reduceAll([
-    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/ade", branch: "main" }),
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/hiramake", branch: "main" }),
     ev(2, { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path, branch: "brave-otter-x3k9q2" }),
   ])
   const created = findWorktree(s1, path)!
@@ -537,12 +537,12 @@ test("a worktree has no name until its branch is renamed", () => {
 
 test("projects worktree removal: deleted threads vanish, kept threads are archived into the project folder's history", () => {
   const s1 = reduceAll([
-    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/ade", branch: "main" }),
-    ev(2, { _tag: "WorktreeCreated", worktreeId: "wa", projectId: "p1", path: "/wt/ade/a", branch: "a" }),
-    ev(3, { _tag: "WorktreeCreated", worktreeId: "wb", projectId: "p1", path: "/wt/ade/b", branch: "b" }),
-    ev(4, { _tag: "ThreadStarted", threadId: "t-a", projectId: "p1", worktreeId: "wa", provider: "claude", cwd: "/wt/ade/a" }),
-    ev(5, { _tag: "ThreadStarted", threadId: "t-b", projectId: "p1", worktreeId: "wb", provider: "claude", cwd: "/wt/ade/b" }),
-    ev(6, { _tag: "ThreadStarted", threadId: "t-root", projectId: "p1", provider: "claude", cwd: "/Users/me/ade" }),
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/hiramake", branch: "main" }),
+    ev(2, { _tag: "WorktreeCreated", worktreeId: "wa", projectId: "p1", path: "/wt/hiramake/a", branch: "a" }),
+    ev(3, { _tag: "WorktreeCreated", worktreeId: "wb", projectId: "p1", path: "/wt/hiramake/b", branch: "b" }),
+    ev(4, { _tag: "ThreadStarted", threadId: "t-a", projectId: "p1", worktreeId: "wa", provider: "claude", cwd: "/wt/hiramake/a" }),
+    ev(5, { _tag: "ThreadStarted", threadId: "t-b", projectId: "p1", worktreeId: "wb", provider: "claude", cwd: "/wt/hiramake/b" }),
+    ev(6, { _tag: "ThreadStarted", threadId: "t-root", projectId: "p1", provider: "claude", cwd: "/Users/me/hiramake" }),
     // Worktree a: threads deleted (the default)
     ev(7, { _tag: "ThreadDeleted", threadId: "t-a" }),
     ev(8, { _tag: "WorktreeRemoved", worktreeId: "wa" }),
@@ -558,7 +558,7 @@ test("projects worktree removal: deleted threads vanish, kept threads are archiv
   })
   const project = s1.projects.get("p1")!
   expect(worktreesForProject(s1, project).map(worktreeLabel)).toEqual(["main"])
-  expect(findWorktree(s1, "/wt/ade/b")).toBeUndefined()
+  expect(findWorktree(s1, "/wt/hiramake/b")).toBeUndefined()
 
   const kept = s1.threads.get("t-b")!
   expect(isThreadArchived(s1, kept)).toBe(true)
@@ -569,8 +569,8 @@ test("projects worktree removal: deleted threads vanish, kept threads are archiv
   expect(threadsForProject(s1, project).map((t) => t.threadId)).toEqual(["t-root"])
 
   // Another worktree made at the same path starts without them
-  const s2 = applyStoredEvent(s1, ev(11, { _tag: "WorktreeCreated", worktreeId: "wc", projectId: "p1", path: "/wt/ade/b", branch: "b" }))
-  const again = findWorktree(s2, "/wt/ade/b")!
+  const s2 = applyStoredEvent(s1, ev(11, { _tag: "WorktreeCreated", worktreeId: "wc", projectId: "p1", path: "/wt/hiramake/b", branch: "b" }))
+  const again = findWorktree(s2, "/wt/hiramake/b")!
   expect(again.worktreeId).toBe("wc")
   expect(historyForWorktree(s2, again)).toEqual([])
   expect(isThreadArchived(s2, kept)).toBe(true)
@@ -796,12 +796,12 @@ test("a thread for a git action is called what its prompt's heading says", () =>
 })
 
 test("a path in the home folder is shown from ~", () => {
-  expect(tildePath("/Users/me/src/ade", "/Users/me")).toBe("~/src/ade")
+  expect(tildePath("/Users/me/src/hiramake", "/Users/me")).toBe("~/src/hiramake")
   expect(tildePath("/Users/me", "/Users/me/")).toBe("~")
-  expect(tildePath("C:\\Users\\me\\ade", "C:\\Users\\me")).toBe("~\\ade")
-  expect(tildePath("/Users/me2/ade", "/Users/me")).toBe("/Users/me2/ade")
-  expect(tildePath("/tmp/ade", "/")).toBe("/tmp/ade")
-  expect(tildePath("/tmp/ade", null)).toBe("/tmp/ade")
+  expect(tildePath("C:\\Users\\me\\hiramake", "C:\\Users\\me")).toBe("~\\hiramake")
+  expect(tildePath("/Users/me2/hiramake", "/Users/me")).toBe("/Users/me2/hiramake")
+  expect(tildePath("/tmp/hiramake", "/")).toBe("/tmp/hiramake")
+  expect(tildePath("/tmp/hiramake", null)).toBe("/tmp/hiramake")
 })
 
 test("an output the log has only a preview of is in the timeline with what the whole of it is asked for with", () => {
