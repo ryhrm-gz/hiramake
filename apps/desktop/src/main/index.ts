@@ -25,8 +25,11 @@ protocol.registerSchemesAsPrivileged([
 
 function createWindow() {
   const win = new BrowserWindow({
+    // The size of the first window. From then on Electron keeps its place, size and display mode under its name.
     width: 1200,
     height: 800,
+    name: "main",
+    windowStatePersistence: true,
     // The renderer draws its own title bar: the sidebar header and the tab bar share the top row.
     titleBarStyle: "hidden",
     ...(process.platform === "darwin"
