@@ -4,7 +4,7 @@ import { HttpApiClient } from "effect/http-api"
 import { Api } from "@hiramake/protocol"
 import { DesktopBridge } from "./DesktopBridge"
 
-/** Typed client for the Hiramake server, generated from the shared HttpApi. */
+/** Typed client for the hiramake server, generated from the shared HttpApi. */
 export class HiramakeClient extends Context.Service<HiramakeClient, HttpApiClient.ForApi<typeof Api>>()(
   "hiramake/desktop/HiramakeClient",
 ) {

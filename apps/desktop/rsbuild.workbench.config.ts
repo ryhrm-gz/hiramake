@@ -12,6 +12,6 @@ export default defineConfig({
     target: "web",
     distPath: { root: "dist/workbench" },
   },
-  html: { title: "Hiramake workbench", template: "./src/renderer/index.html" },
+  html: { title: "hiramake workbench", template: "./src/renderer/index.html" },
   server: { port: 4210 },
 })

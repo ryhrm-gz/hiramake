@@ -61,7 +61,7 @@ const longMarkdown = [
 /** Every tool the timeline draws specially, once each. */
 const toolGallery = [
   userMessage("いろいろなツールを使ってみて"),
-  toolCall("Read", { file_path: file("README.md") }, { output: "# Hiramake\n\nAgentic dev environment." }),
+  toolCall("Read", { file_path: file("README.md") }, { output: "# hiramake\n\nAgentic dev environment." }),
   toolCall("Write", { file_path: file("docs/notes.md"), content: "# Notes\n\n- one\n- two\n" }, {
     output: "File created successfully",
   }),

@@ -84,7 +84,7 @@ export default defineConfig({
         target: "web",
         distPath: { root: "dist/renderer" },
       },
-      html: { title: "Hiramake", template: "./src/renderer/index.html" },
+      html: { title: "hiramake", template: "./src/renderer/index.html" },
     },
   },
 })

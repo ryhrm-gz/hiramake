@@ -1,5 +1,5 @@
 /**
- * Hiramake wire protocol, shared by the server and every client.
+ * hiramake wire protocol, shared by the server and every client.
  *
  *   Commands: HTTP (HttpApi, schema-validated, typed client + OpenAPI)
  *   Events:   GET /events (SSE). id = seq, data = EventMessage JSON
