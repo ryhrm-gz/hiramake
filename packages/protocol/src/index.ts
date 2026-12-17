@@ -823,10 +823,15 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
     success: HttpApiSchema.NoContent,
     error: [ThreadNotFound, ApprovalNotFound],
   }),
-  HttpApiEndpoint.delete("stopThread", "/threads/:threadId", {
+  HttpApiEndpoint.post("stopThread", "/threads/:threadId/stop", {
     params: ThreadParams,
     success: HttpApiSchema.NoContent,
     error: ThreadNotFound,
+  }),
+  /** Deletes the thread for good, with everything in the log about it and the files sent in it. */
+  HttpApiEndpoint.delete("deleteThread", "/threads/:threadId", {
+    params: ThreadParams,
+    success: HttpApiSchema.NoContent,
   }),
   HttpApiEndpoint.post("resumeThread", "/threads/:threadId/resume", {
     params: ThreadParams,
