@@ -258,6 +258,13 @@ export const PermissionModeChanged = Schema.TaggedStruct("PermissionModeChanged"
   threadId: Schema.String,
   permissionMode: PermissionMode,
 })
+/**
+ * The agent no longer had the thread's session, so it goes on in a new one that was given what the log
+ * has of the conversation.
+ */
+export const SessionRebuilt = Schema.TaggedStruct("SessionRebuilt", {
+  threadId: Schema.String,
+})
 export const ModelChanged = Schema.TaggedStruct("ModelChanged", {
   threadId: Schema.String,
   model: Schema.String,
@@ -539,6 +546,7 @@ export const AppEvent = Schema.Union([
   ProviderError,
   ThreadStopped,
   ThreadResumed,
+  SessionRebuilt,
   PermissionModeChanged,
   ModelChanged,
   EffortChanged,
