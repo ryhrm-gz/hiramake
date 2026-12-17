@@ -58,6 +58,35 @@ export const BranchMenuCases = Case.make(BranchMenuNoDeps, {
     model: { open: true },
     layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { push: { remote: "origin", ahead: 3, behind: 0 } }) }),
   },
+  /** Pushed, so what is left is the merge into the branch it came from. */
+  mergeable: {
+    props,
+    model: { open: true },
+    layer: gitLayer({
+      status: makeGitStatus(FIXTURE_CWD, {
+        branch: "feat/login",
+        baseBranch: "main",
+        commitsAheadOfBase: 3,
+        push: { remote: "origin", ahead: 0, behind: 0 },
+      }),
+    }),
+  },
+  merged: {
+    props,
+    model: { open: true },
+    layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { branch: "feat/login", baseBranch: "main" }) }),
+  },
+  longBase: {
+    props: { ...props, work: "merge" },
+    model: { open: true },
+    layer: gitLayer({
+      status: makeGitStatus(FIXTURE_CWD, {
+        branch: "feat/login",
+        baseBranch: "release/2026-12-terminal-rewrite",
+        commitsAheadOfBase: 12,
+      }),
+    }),
+  },
   longBranch: {
     props,
     layer: gitLayer({

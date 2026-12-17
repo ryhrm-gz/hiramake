@@ -267,6 +267,13 @@ export function truncatePatch(
 const isBinaryDiffOutput = (raw: string): boolean =>
   /^Binary files .* differ$/m.test(raw) || /^GIT binary patch$/m.test(raw)
 
+/** The folder of the worktree that has `branch` checked out, in `git worktree list --porcelain -z` output. */
+export function parseWorktreeOf(stdout: string, branch: string): string | undefined {
+  const worktree = stdout.split("\0\0").map((entry) => entry.split("\0"))
+    .find((fields) => fields.includes(`branch refs/heads/${branch}`))
+  return worktree?.find((field) => field.startsWith("worktree "))?.slice("worktree ".length)
+}
+
 export class GitError extends Schema.TaggedError<GitError>()("GitError", {
   message: Schema.String,
 }) {}
@@ -344,6 +351,11 @@ export class Git extends Context.Service<Git, {
     cwd: string,
     input: { readonly remote: string; readonly branch: string; readonly setUpstream: boolean },
   ): Effect.Effect<boolean, GitError>
+  /**
+   * Merges the local branch `from` into the local branch `into`, in the worktree that has `into` checked out if one
+   * does. Gives false when they conflict. Unless it succeeds, no branch or working tree is changed.
+   */
+  merge(cwd: string, input: { readonly from: string; readonly into: string }): Effect.Effect<boolean, GitError>
   /** The first lines of the last `count` commit messages, newest first; none before the first commit. */
   recentSubjects(cwd: string, count: number): Effect.Effect<ReadonlyArray<string>, GitError>
 }>()("ade/server/Git") {
@@ -723,6 +735,53 @@ export class Git extends Context.Service<Git, {
         return true
       })
 
+      const mergeInWorktree = Effect.fnUntraced(function*(cwd: string, ref: string, message: string) {
+        const inMerge = Effect.map(
+          run(cwd, ["rev-parse", "--quiet", "--verify", "MERGE_HEAD"], { readOnly: true }),
+          ({ exitCode }) => exitCode === 0,
+        )
+        const hadMerge = yield* inMerge
+        yield* runChecked(cwd, ["merge", "--quiet", "--message", message, ref]).pipe(
+          // A hook can refuse the merge's commit, which leaves the merge open. One the user has open is theirs.
+          Effect.tapError(() =>
+            Effect.gen(function*() {
+              if (!hadMerge && (yield* inMerge)) yield* runChecked(cwd, ["merge", "--abort"])
+            }).pipe(
+              Effect.catch((err) => Effect.logWarning(`Could not abort the merge in ${cwd}: ${err.message}`)),
+            )
+          ),
+          Effect.mapError((err) => new GitError({ message: `${cwd} でマージできませんでした: ${err.message}` })),
+        )
+      })
+
+      const merge = Effect.fn("Git.merge")(
+        function*(cwd: string, { from, into }: { readonly from: string; readonly into: string }) {
+          const fromRef = `refs/heads/${from}`
+          const intoRef = `refs/heads/${into}`
+          const treeArgs = ["merge-tree", "--write-tree", "--no-messages", "--name-only", intoRef, fromRef]
+          const merged = yield* run(cwd, treeArgs, { readOnly: true })
+          const tree = merged.stdout.split("\n")[0] ?? ""
+          // Exit code 1 without a tree is another failure, such as a branch that is gone.
+          if (merged.exitCode === 1 && tree !== "") return false
+          yield* check(treeArgs)(merged)
+
+          const message = `Merge branch '${from}' into ${into}`
+          const worktree = parseWorktreeOf(yield* readChecked(cwd, ["worktree", "list", "--porcelain", "-z"]), into)
+          if (worktree !== undefined) {
+            yield* mergeInWorktree(worktree, fromRef, message)
+            return true
+          }
+          const isAncestor = yield* run(cwd, ["merge-base", "--is-ancestor", intoRef, fromRef], { readOnly: true })
+          const commit = isAncestor.exitCode === 0
+            ? fromRef
+            : (yield* readChecked(cwd, ["commit-tree", tree, "-p", intoRef, "-p", fromRef, "-m", message])).trim()
+          // Unlike update-ref, this refuses a branch that has moved on meanwhile or is being rebased.
+          yield* runChecked(cwd, ["fetch", "--quiet", "--no-write-fetch-head", ".", `${commit}:${intoRef}`])
+          return true
+        },
+        Effect.uninterruptible,
+      )
+
       const recentSubjects = (cwd: string, count: number) =>
         Effect.map(
           run(cwd, ["log", `--max-count=${count}`, "--format=%s"], { readOnly: true }),
@@ -750,6 +809,7 @@ export class Git extends Context.Service<Git, {
         stagedPatch,
         commit,
         push,
+        merge,
         recentSubjects,
       })
     }),

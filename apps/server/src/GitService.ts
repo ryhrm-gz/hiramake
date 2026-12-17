@@ -11,11 +11,14 @@ import {
   type GitDiffScope,
   type GitFileDiff,
   type GitFileStatus,
+  type GitMerge,
   type GitPush,
   type GitStatus,
   InvalidGitFilePath,
+  MergeConflicts,
   normalizeCwd,
   NotAGitRepository,
+  NothingToMerge,
   NothingToPush,
   PushRejected,
   WorktreeNotFound,
@@ -46,6 +49,7 @@ export type GitStatusError = WorktreeNotFound | NotAGitRepository | GitCommandFa
 export type GitBranchChangesError = GitStatusError | BaseBranchNotFound
 export type GitDiffError = GitBranchChangesError | InvalidGitFilePath
 export type PushError = GitStatusError | NothingToPush | PushRejected
+export type MergeError = GitStatusError | NothingToMerge | MergeConflicts
 export type ReadFileError = WorktreeNotFound | NotAGitRepository | InvalidGitFilePath | FileNotFound | FileReadFailed
 
 /** Provides git status, unified diffs, and the files of registered projects and active worktrees. */
@@ -63,6 +67,8 @@ export class GitService extends Context.Service<GitService, {
   }): Effect.Effect<GitFileDiff, GitDiffError>
   /** Pushes the checked-out branch to the branch of the same name on its remote, and never by force. */
   push(path: string): Effect.Effect<GitPush, PushError>
+  /** Merges the commits of a worktree's branch into the local branch it was created from. */
+  mergeIntoBase(path: string): Effect.Effect<GitMerge, MergeError>
   /** Files and folders that match `query`, best first. */
   searchFiles(path: string, query: string): Effect.Effect<ReadonlyArray<FileEntry>, GitStatusError>
   /** Every file, tracked or not, except ignored ones. */
@@ -79,6 +85,7 @@ export class GitService extends Context.Service<GitService, {
       const statusLimit = Math.max(1, yield* GitConcurrencyLimit)
       const statusSemaphore = yield* Semaphore.make(statusLimit)
       const diffSemaphore = yield* Semaphore.make(2)
+      const mergeSemaphore = yield* Semaphore.make(1)
 
       const resolveTarget = Effect.fnUntraced(function*(rawPath: string) {
         const cwd = normalizeCwd(rawPath)
@@ -282,6 +289,24 @@ export class GitService extends Context.Service<GitService, {
         return { remote, branch } satisfies GitPush
       })
 
+      const mergeIntoBase = Effect.fn("GitService.mergeIntoBase")(function*(rawPath: string) {
+        const target = yield* resolveTarget(rawPath)
+        const { cwd } = target
+        const { branch, baseBranch, commitsAheadOfBase } = yield* baseBranchOf(target).pipe(
+          Effect.flatMap((base) => git.status(cwd, { baseBranch: base })),
+          Effect.mapError(commandFailed(cwd)),
+        )
+        if (branch === null || baseBranch === null || commitsAheadOfBase === 0) {
+          return yield* new NothingToMerge({ path: cwd })
+        }
+        const merged = yield* git.merge(cwd, { from: branch, into: baseBranch }).pipe(
+          Effect.mapError(commandFailed(cwd)),
+        )
+        if (!merged) return yield* new MergeConflicts({ path: cwd, baseBranch })
+        return { branch, baseBranch } satisfies GitMerge
+        // Worktrees that merge into the same branch take turns.
+      }, Semaphore.withPermits(mergeSemaphore, 1))
+
       // One listing answers the searches sent as a name is typed.
       const fileListings = yield* Cache.makeWith(
         (cwd: string) => Effect.map(git.listFiles(cwd), withDirectories),
@@ -340,6 +365,7 @@ export class GitService extends Context.Service<GitService, {
         getBranchChanges,
         getDiff,
         push,
+        mergeIntoBase,
         searchFiles,
         listFiles,
         readFile,

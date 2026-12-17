@@ -74,7 +74,7 @@ import { DiffFileList, DiffFileListEvents } from "../src/renderer/components/git
 import { DiffBodyView } from "../src/renderer/components/git/DiffView"
 import { GitDiffPanelNoDeps } from "../src/renderer/components/git/GitDiffPanel"
 import { branchGroups, uncommittedGroups } from "../src/renderer/components/git/lib/diffEntries"
-import { CommitChanges, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
+import { CommitChanges, MergeIntoBase, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
 import {
   NewThreadConfigRow,
   NewThreadConfigRowEvents,
@@ -299,6 +299,7 @@ const unusedGitLayers = Layer.mergeAll(
   ),
   CommitChanges.toLayer(() => Effect.die("unused")),
   PushBranch.toLayer(() => Effect.die("unused")),
+  MergeIntoBase.toLayer(() => Effect.die("unused")),
   RefreshWorktreeGit.toLayer(() => Effect.void),
   RefreshAllWorktreeGit.toLayer(() => Effect.void),
   OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
@@ -784,6 +785,57 @@ test("BranchMenu marks a branch with commits to push once there is nothing to co
     expectPush({ ...ahead, files: [modifiedFile("a.ts", 2, 0)] }, "main+2↑3コミット可能", "プッシュ↑3", true)
     s.props({ ...props, work: "push" })
     expectPush(ahead, "mainプッシュ中…", "プッシュプッシュ中…", false)
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("BranchMenu offers the merge into the base branch, and marks it once there is nothing to push", () => {
+  const path = "/Users/me/wt/feat"
+  const trigger = HtmlLocator.role("button")
+  const merge = HtmlLocator.role("menuitem", { name: /にマージ/ })
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, branch: "feat", connected: true, work: null })
+    const load = (overrides: Partial<GitStatus>) => s.loaded("status", makeGitStatus(path, { branch: "feat", ...overrides }))
+    // A project's own folder has no base branch
+    load({}).childEmit(Menu, "menu", openMenu).expect(merge).toBeAbsent()
+    load({ baseBranch: "main" })
+      .expect(trigger).toHaveText("feat")
+      .expect(merge).toHaveText("main にマージ")
+      .expect(merge).toHaveAttribute("aria-disabled", "true")
+    const ahead = { baseBranch: "main", commitsAheadOfBase: 2 }
+    load({ ...ahead, push: { remote: "origin", ahead: 2, behind: 0 } })
+      .expect(trigger).toHaveText("featプッシュ可能")
+      .expect(merge).toHaveText("main にマージ2 コミット")
+      .expect(merge).toHaveAttribute("aria-disabled", false)
+    load(ahead).expect(trigger).toHaveText("featマージ可能")
+      .childEmit(Menu, "menu", pickItem("merge"))
+      .emitted(BranchMenuEvents.ClickedMerge())
+    s.props({ path, branch: "feat", connected: true, work: "merge" })
+    load(ahead).expect(trigger).toHaveText("featマージ中…")
+      .expect(merge).toHaveAttribute("aria-disabled", "true")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("App merges a worktree's branch into its base branch, and tells how it went", () => {
+  const cwd = "/Users/me/ade"
+  const menu = `branch:${cwd}`
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    s.loaded("workspace", makeWorkspace({ lastSeq: 1, projects: new Map([[cwd, makeProject(cwd, { addedSeq: 1 })]]) }))
+      .loaded("providerModels", { providers: sampleProviderCatalog })
+    const work = () => childProps(s, BranchMenuNoDeps, menu).work
+    const clickMerge = () => s.childEmit(BranchMenuNoDeps, menu, BranchMenuEvents.ClickedMerge())
+
+    clickMerge().expectExact(MergeIntoBase)
+    expect(s.pending[0]?.command.args).toEqual({ path: cwd })
+    expect(work()).toBe("merge")
+    s.resolve(MergeIntoBase, { branch: "feat", baseBranch: "main" }).expectExact(ShowToast)
+    expect(s.pending[0]?.command.args).toEqual({ id: `merged:${cwd}`, title: "main にマージしました", description: "feat" })
+    s.resolve(ShowToast, Component.noop)
+    expect(work()).toBeNull()
+
+    clickMerge().fail(MergeIntoBase, new CommandError({ message: "conflicts" })).expectNone()
+    expect(work()).toBeNull()
+    expect(childProps(s, SidebarNoDeps).error).toBe("conflicts")
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -3478,6 +3530,7 @@ test("App Play integrates AdeClient /git/status sidebar badges and /git/diff vie
         RefreshAllWorktreeGit.layer,
         CommitChanges.toLayer(() => Effect.die("unused")),
   PushBranch.toLayer(() => Effect.die("unused")),
+  MergeIntoBase.toLayer(() => Effect.die("unused")),
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
         CreateWorktree.toLayer(() => Effect.die("unused")),

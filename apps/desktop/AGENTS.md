@@ -48,11 +48,11 @@ The worktree's changes (`git/GitDiffPanel.ts`), files (`files/FilesPanel.ts`) an
 
 # Branch menu
 
-`app/BranchMenu.ts`, at the end of the worktree's tab bar (the `branch` slot of `WorktreeView`), shows the branch and the uncommitted lines of `WorktreeGitStatus`. What acts on the worktree as a whole goes in its menu: committing, pushing, its changes, opening it in the editor or an external terminal, and copying its path.
+`app/BranchMenu.ts`, at the end of the worktree's tab bar (the `branch` slot of `WorktreeView`), shows the branch and the uncommitted lines of `WorktreeGitStatus`. What acts on the worktree as a whole goes in its menu: committing, pushing, merging, its changes, opening it in the editor or an external terminal, and copying its path.
 
-- The button names the next step, 「コミット可能」 or then 「プッシュ可能」 (`WorkMark`). `git/lib/gitActions.ts` says what there is to do. A commit takes the staged files, or every change when none is staged, and waits while there is a conflict. A push sends `status.push.ahead` commits, and waits while the remote's branch has others (`behind`).
-- `App` runs `CommitChanges` and `PushBranch` and keeps which one is on its way in `gitWork`, one per worktree, so it goes on when another worktree is shown.
-- The server has the model of the `commitMessage` setting write the commit's message, and takes the changes as they were when it began (`CommitService`). It pushes to the branch of the same name, whatever the upstream is, and never by force (`GitService.push`).
+- The button names the next step, 「コミット可能」, then 「プッシュ可能」, then 「マージ可能」 (`WorkMark`). `git/lib/gitActions.ts` says what there is to do. A commit takes the staged files, or every change when none is staged, and waits while there is a conflict. A push sends `status.push.ahead` commits, and waits while the remote's branch has others (`behind`). A merge brings a worktree's commits to its base branch, so a project's own folder has no item for it.
+- `App` runs `CommitChanges`, `PushBranch` and `MergeIntoBase` and keeps which one is on its way in `gitWork`, one per worktree, so it goes on when another worktree is shown.
+- The server has the model of the `commitMessage` setting write the commit's message, and takes the changes as they were when it began (`CommitService`). It pushes to the branch of the same name, whatever the upstream is, and never by force (`GitService.push`). It merges locally, in the folder that has the base branch checked out if there is one, and finds conflicts beforehand, so no folder is left in the middle of a merge (`Git.merge`).
 
 # Reordering tabs
 

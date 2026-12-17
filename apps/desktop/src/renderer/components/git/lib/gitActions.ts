@@ -17,3 +17,9 @@ export const commitScope = (status: GitStatus): CommitScope | null => {
 
 /** How many commits a push would send. None while the remote has commits to take in first, as it would refuse. */
 export const commitsToPush = ({ push }: GitStatus): number => push === null || push.behind > 0 ? 0 : push.ahead
+
+/** The base branch and how many commits a merge would bring it; null where the branch has no base to merge into. */
+export const mergeTarget = (
+  { branch, baseBranch, commitsAheadOfBase }: GitStatus,
+): { readonly baseBranch: string; readonly commits: number } | null =>
+  branch === null || baseBranch === null ? null : { baseBranch, commits: commitsAheadOfBase }

@@ -26,7 +26,7 @@ import {
 import { FilesPanelNoDeps } from "../files/FilesPanel"
 import { GitDiffPanelNoDeps } from "../git/GitDiffPanel"
 import { WorktreeFileContent, WorktreeFileList } from "../../services/FileQueries"
-import { CommitChanges, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
+import { CommitChanges, MergeIntoBase, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
 import { LiveThread } from "../../state/LiveThread"
 import { LiveWorkspace } from "../../state/LiveWorkspace"
 import { NewThreadPanel } from "../thread/NewThreadPanel"
@@ -363,6 +363,7 @@ const branchMenu = AppDef.fragment((h, model: AppModel, { path, branch }: Worktr
     onEmit: {
       ClickedCommit: () => AppMessage.ClickedCommit({ path }),
       ClickedPush: () => AppMessage.ClickedPush({ path }),
+      ClickedMerge: () => AppMessage.ClickedMerge({ path }),
       ClickedChanges: () => AppMessage.SelectedSidePanelTab({ tab: "changes" }),
       ClickedOpenInEditor: () => AppMessage.ClickedOpenInEditor({ path }),
       ClickedOpenInTerminal: () => AppMessage.ClickedOpenInTerminal({ path }),
@@ -505,7 +506,7 @@ const discardWorktree = (path: string) =>
     }),
   )
 
-/** Whether a commit or push may start in the worktree at `path`: it waits for the one on its way there. */
+/** Whether a commit, push or merge may start in the worktree at `path`: it waits for the one on its way there. */
 const canStartGitWork = (model: AppModel, workspace: WorkspaceResult, path: string): boolean =>
   isConnected(workspace) && model.gitWork[path] === undefined
 
@@ -874,6 +875,24 @@ export const AppNoDeps = AppDef.make({
       ),
     FailedPush: ($, { path, message }) =>
       $.evolve({ gitWork: (work) => withoutPath(work, path), error: message }),
+    ClickedMerge: ($, { path }) =>
+      canStartGitWork($.model, $.queries.workspace, path)
+        ? $.evolve({ gitWork: (work) => ({ ...work, [path]: "merge" as const }), error: null }).run(
+          MergeIntoBase.make({ path }).pipe(
+            Command.match({
+              onSuccess: ({ branch, baseBranch }) => AppMessage.SucceededMerge({ path, branch, baseBranch }),
+              onFailure: (err) => AppMessage.FailedMerge({ path, message: err.message }),
+            }),
+            Command.afterRefetch("5 seconds"),
+          ),
+        )
+        : $.model,
+    SucceededMerge: ($, { path, branch, baseBranch }) =>
+      $.evolve({ gitWork: (work) => withoutPath(work, path) }).run(
+        ShowToast.make({ id: `merged:${path}`, title: `${baseBranch} にマージしました`, description: branch }),
+      ),
+    FailedMerge: ($, { path, message }) =>
+      $.evolve({ gitWork: (work) => withoutPath(work, path), error: message }),
     OpenedHistoryThread: ($, { threadId }) => {
       const current = currentWorktreePath($.model, $.queries.workspace)
       if (current === null) return $.model
@@ -1015,6 +1034,7 @@ const AppDomainLive = Layer.mergeAll(
   WorktreeFileContent.layer.pipe(Layer.provide(AdeClient.layer)),
   CommitChanges.layer.pipe(Layer.provide(AdeClient.layer)),
   PushBranch.layer.pipe(Layer.provide(AdeClient.layer)),
+  MergeIntoBase.layer.pipe(Layer.provide(AdeClient.layer)),
   RefreshWorktreeGit.layer,
   RefreshAllWorktreeGit.layer,
   WorktreeTerminals.layer.pipe(Layer.provide(AdeClient.layer)),

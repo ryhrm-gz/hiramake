@@ -4,7 +4,7 @@
 import type { GitBranchFile, GitFileStatus, GitStatus } from "@ade/protocol"
 import { Duration, Effect, Layer } from "effect"
 import { CommandError, CopyText } from "../services/Commands"
-import { CommitChanges, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
+import { CommitChanges, MergeIntoBase, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
 
 export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitStatus => {
   const files = overrides.files ?? []
@@ -177,6 +177,10 @@ export const gitLayer = (fixture: GitFixture) => {
     PushBranch.toLayer(({ path }) =>
       Effect.succeed({ remote: "origin", branch: statusOf(path).branch ?? "main" }).pipe(Effect.delay("1500 millis"))
     ),
+    MergeIntoBase.toLayer(({ path }) => {
+      const { branch, baseBranch } = statusOf(path)
+      return Effect.succeed({ branch: branch ?? "main", baseBranch: baseBranch ?? "main" }).pipe(Effect.delay("1500 millis"))
+    }),
     RefreshWorktreeGit.toLayer(() => Effect.sleep("400 millis")),
     RefreshAllWorktreeGit.toLayer(() => Effect.void),
     CopyText.toLayer(({ text }) => Effect.succeed({ text })),

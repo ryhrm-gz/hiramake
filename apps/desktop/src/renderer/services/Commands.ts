@@ -84,6 +84,12 @@ export const formatApiError = (err: unknown): string => {
         return "プッシュするコミットがありません"
       case "PushRejected":
         return "リモートのブランチに、まだ取り込んでいないコミットがあります。取り込んでからプッシュしてください"
+      case "NothingToMerge":
+        return "マージするコミットがありません"
+      case "MergeConflicts": {
+        const base = "baseBranch" in err ? String(err.baseBranch) : "分岐元"
+        return `${base} と競合するためマージできません。先にこのブランチへ ${base} を取り込み、競合を解決してください`
+      }
       case "TerminalNotFound":
         return `ターミナルが見つかりません (${"terminalId" in err ? String(err.terminalId) : ""})`
       case "TerminalCreationFailed":

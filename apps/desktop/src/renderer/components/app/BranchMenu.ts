@@ -8,6 +8,7 @@ import codeSvg from "@tabler/icons/outline/code.svg" with { type: "text" }
 import copySvg from "@tabler/icons/outline/copy.svg" with { type: "text" }
 import gitBranchSvg from "@tabler/icons/outline/git-branch.svg" with { type: "text" }
 import gitCommitSvg from "@tabler/icons/outline/git-commit.svg" with { type: "text" }
+import gitMergeSvg from "@tabler/icons/outline/git-merge.svg" with { type: "text" }
 import uploadSvg from "@tabler/icons/outline/upload.svg" with { type: "text" }
 import externalLinkSvg from "@tabler/icons/outline/external-link.svg" with { type: "text" }
 import changesSvg from "@tabler/icons/outline/file-diff.svg" with { type: "text" }
@@ -15,7 +16,7 @@ import type { GitPushTarget } from "@ade/protocol"
 import { WorktreeGitStatus } from "../../services/GitQueries"
 import { basenameOf } from "../../state/WorkspaceState"
 import { ChangedFilesBadge, LineStats } from "../git/ChangeMark"
-import { type CommitScope, commitScope, commitsToPush, hasConflicts } from "../git/lib/gitActions"
+import { type CommitScope, commitScope, commitsToPush, hasConflicts, mergeTarget } from "../git/lib/gitActions"
 import { entriesOf, totalStats, uncommittedGroups } from "../git/lib/diffEntries"
 import { headLabel } from "../git/lib/headLabel"
 import { defineIcon } from "../icon/Icon"
@@ -24,6 +25,7 @@ import { GitWork } from "./lib/AppModel"
 const BranchIcon = defineIcon(gitBranchSvg, { size: 14 })
 const CommitIcon = defineIcon(gitCommitSvg)
 const PushIcon = defineIcon(uploadSvg)
+const MergeIcon = defineIcon(gitMergeSvg)
 const ChangesIcon = defineIcon(changesSvg)
 const EditorIcon = defineIcon(codeSvg)
 const TerminalIcon = defineIcon(externalLinkSvg)
@@ -45,15 +47,26 @@ type BranchMenuMessage = typeof BranchMenuMessage.Type
 export const BranchMenuEvents = UiSchema.TaggedEnum({
   ClickedCommit: {},
   ClickedPush: {},
+  ClickedMerge: {},
   ClickedChanges: {},
   ClickedOpenInEditor: {},
   ClickedOpenInTerminal: {},
   ClickedCopyPath: {},
 })
 
-const itemsOf = (can: { readonly commit: boolean; readonly push: boolean }) => [
+/** Which git actions there is something to do for, while none is on its way. */
+interface Possible {
+  readonly commit: boolean
+  readonly push: boolean
+  readonly merge: boolean
+}
+
+const MERGE_SUFFIX = " にマージ"
+
+const itemsOf = (can: Possible, baseBranch: string | null) => [
   { value: "commit", label: "コミット", disabled: !can.commit },
   { value: "push", label: "プッシュ", disabled: !can.push },
+  ...(baseBranch === null ? [] : [{ value: "merge", label: `${baseBranch}${MERGE_SUFFIX}`, disabled: !can.merge }]),
   { value: "changes", label: "変更" },
   { value: "editor", label: "エディターで開く" },
   { value: "terminal", label: "ターミナルで開く" },
@@ -61,8 +74,8 @@ const itemsOf = (can: { readonly commit: boolean; readonly push: boolean }) => [
 ]
 
 /**
- * The shown worktree's branch, how many lines are uncommitted in it and whether it can be committed or
- * pushed, which opens a menu of what to do with the worktree.
+ * The shown worktree's branch, how many lines are uncommitted in it and whether it can be committed, pushed
+ * or merged, which opens a menu of what to do with the worktree.
  *
  * ```
  * span (Menu)
@@ -70,6 +83,7 @@ const itemsOf = (can: { readonly commit: boolean; readonly push: boolean }) => [
  * └─ div popup (while open)
  *    ├─ div コミット  CommitNote
  *    ├─ div プッシュ  PushNote
+ *    ├─ div <分岐元> にマージ  MergeNote (in a worktree)
  *    ├─ div 変更  ChangedFilesBadge
  *    ├─ separator
  *    └─ div エディターで開く, ターミナルで開く, パスをコピー
@@ -82,7 +96,7 @@ export const BranchMenuNoDeps = Html.component({
     /** The branch the server last reported, shown until git's status is read. */
     branch: Schema.NullOr(Schema.String),
     connected: Schema.Boolean,
-    /** The commit or push on its way. */
+    /** The commit, push or merge on its way. */
     work: Schema.NullOr(GitWork),
   }),
   model: Schema.Struct({ open: Schema.Boolean }),
@@ -105,6 +119,8 @@ export const BranchMenuNoDeps = Html.component({
           return $.emit(BranchMenuEvents.ClickedCommit())
         case "push":
           return $.emit(BranchMenuEvents.ClickedPush())
+        case "merge":
+          return $.emit(BranchMenuEvents.ClickedMerge())
         case "changes":
           return $.emit(BranchMenuEvents.ClickedChanges())
         case "editor":
@@ -125,10 +141,15 @@ export const BranchMenuNoDeps = Html.component({
     const scope = status === null ? null : commitScope(status)
     const ahead = status === null ? 0 : commitsToPush(status)
     const idle = connected && work === null
-    const can = { commit: idle && scope !== null, push: idle && ahead > 0 }
+    const merge = status === null ? null : mergeTarget(status)
+    const can: Possible = {
+      commit: idle && scope !== null,
+      push: idle && ahead > 0,
+      merge: idle && merge !== null && merge.commits > 0,
+    }
     return Menu(h, {
       key: "menu",
-      props: { open, items: itemsOf(can), side: "bottom", align: "end", sideOffset: 6 },
+      props: { open, items: itemsOf(can, merge?.baseBranch ?? null), side: "bottom", align: "end", sideOffset: 6 },
       onEmit: {
         RequestedOpen: () => BranchMenuMessage.RequestedOpen(),
         RequestedClose: () => BranchMenuMessage.RequestedClose(),
@@ -164,6 +185,11 @@ export const BranchMenuNoDeps = Html.component({
                   h.span.class("flex-1").children("プッシュ"),
                   PushNote(h, { pushing: work === "push", target: status?.push ?? null }),
                 ),
+                merge !== null && menu.item({ element: h.div.class(itemClass), value: "merge" }).children(
+                  MergeIcon(h).class(itemIconClass),
+                  MergeLabel(h, merge.baseBranch),
+                  MergeNote(h, { merging: work === "merge", commits: merge.commits }),
+                ),
                 menu.item({ element: h.div.class(itemClass), value: "changes" }).children(
                   ChangesIcon(h).class(itemIconClass),
                   h.span.class("flex-1").children("変更"),
@@ -191,18 +217,18 @@ export const BranchMenuNoDeps = Html.component({
 
 type H = HtmlNS.H<BranchMenuMessage>
 
-const WORK_LABELS = { commit: "コミット中…", push: "プッシュ中…" } as const satisfies Record<GitWork, string>
+const WORK_LABELS = { commit: "コミット中…", push: "プッシュ中…", merge: "マージ中…" } as const satisfies Record<GitWork, string>
 
 const readyMarkClass =
   "shrink-0 inline-flex items-center gap-0.5 h-4.5 pl-1 pr-1.5 rounded-full bg-gr-bg-2 font-sans text-2xs text-gr-tx"
 
 /**
- * Says in the button what is done, or what can be: first the commit and then the push. Commits that wait while
- * there are changes to commit too are only counted.
+ * Says in the button what is done, or the next thing that can be: the commit, then the push, then the merge.
+ * Commits to push while there are changes to commit too are only counted.
  */
 const WorkMark = (h: H, { work, can, ahead }: {
   readonly work: GitWork | null
-  readonly can: { readonly commit: boolean; readonly push: boolean }
+  readonly can: Possible
   readonly ahead: number
 }) => {
   if (work !== null) {
@@ -217,7 +243,8 @@ const WorkMark = (h: H, { work, can, ahead }: {
       h.span.class(readyMarkClass).children(CommitIcon(h, { size: 12 }), "コミット可能"),
     ]
   }
-  return can.push && h.span.class(readyMarkClass).children(PushIcon(h, { size: 12 }), "プッシュ可能")
+  if (can.push) return h.span.class(readyMarkClass).children(PushIcon(h, { size: 12 }), "プッシュ可能")
+  return can.merge && h.span.class(readyMarkClass).children(MergeIcon(h, { size: 12 }), "マージ可能")
 }
 
 /** Why nothing can be committed, or that only a part will be. */
@@ -247,5 +274,18 @@ const PushNote = (h: H, { pushing, target }: { readonly pushing: boolean; readon
     : target.ahead > 0
     ? `↑${target.ahead}`
     : null
+  return note !== null && h.span.class(itemNoteClass).children(note)
+}
+
+/** The item's label, of which a long branch name gives way and not what the item does. */
+const MergeLabel = (h: H, baseBranch: string) =>
+  h.span.class("flex flex-1 min-w-0 whitespace-pre").children(
+    h.span.class("min-w-0 truncate").children(baseBranch),
+    h.span.class("shrink-0").children(MERGE_SUFFIX),
+  )
+
+/** How many commits a merge brings to the base branch. */
+const MergeNote = (h: H, { merging, commits }: { readonly merging: boolean; readonly commits: number }) => {
+  const note = merging ? WORK_LABELS.merge : commits > 0 ? `${commits} コミット` : null
   return note !== null && h.span.class(itemNoteClass).children(note)
 }

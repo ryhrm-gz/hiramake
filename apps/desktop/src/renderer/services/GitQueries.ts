@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { Command, Query } from "effect/ui"
-import { GitBranchChanges, GitCommit, GitDiffScope, GitFileDiff, GitPush, GitStatus } from "@ade/protocol"
+import { GitBranchChanges, GitCommit, GitDiffScope, GitFileDiff, GitMerge, GitPush, GitStatus } from "@ade/protocol"
 import { AdeClient } from "./AdeClient"
 import { CommandError, formatApiError } from "./Commands"
 import { WorktreeFileContent, WorktreeFileList } from "./FileQueries"
@@ -74,6 +74,15 @@ const worktreeReads = (path: string) => [
   WorktreeFileContent,
 ]
 
+/** The same of every worktree. */
+const allWorktreeReads = [
+  WorktreeGitStatus,
+  WorktreeGitBranchChanges,
+  WorktreeGitDiff,
+  WorktreeFileList,
+  WorktreeFileContent,
+]
+
 /** Commits a worktree's changes with a message the server has a model write. The repository's hooks may change files. */
 export class CommitChanges extends Command.Service<CommitChanges>()("ade/desktop/CommitChanges", {
   args: { path: Schema.String },
@@ -112,6 +121,25 @@ export class PushBranch extends Command.Service<PushBranch>()("ade/desktop/PushB
   )
 }
 
+/** Merges a worktree's branch into its base branch, which changes the files of the folder that has that one checked out. */
+export class MergeIntoBase extends Command.Service<MergeIntoBase>()("ade/desktop/MergeIntoBase", {
+  args: { path: Schema.String },
+  mode: "concurrent",
+  success: GitMerge,
+  error: CommandError,
+  invalidates: () => allWorktreeReads,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* AdeClient
+      return ({ path }) =>
+        client.mergeIntoBase({ payload: { path } }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
 /** Reads a worktree again. */
 export class RefreshWorktreeGit extends Command.Service<RefreshWorktreeGit>()("ade/desktop/RefreshWorktreeGit", {
   args: { path: Schema.String },
@@ -123,13 +151,7 @@ export class RefreshWorktreeGit extends Command.Service<RefreshWorktreeGit>()("a
 export class RefreshAllWorktreeGit extends Command.Service<RefreshAllWorktreeGit>()(
   "ade/desktop/RefreshAllWorktreeGit",
   {
-    invalidates: () => [
-      WorktreeGitStatus,
-      WorktreeGitBranchChanges,
-      WorktreeGitDiff,
-      WorktreeFileList,
-      WorktreeFileContent,
-    ],
+    invalidates: () => allWorktreeReads,
   },
 ) {
   static readonly layer = this.toLayer(() => Effect.void)

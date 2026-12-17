@@ -543,6 +543,13 @@ export const GitPush = Schema.Struct({
 })
 export type GitPush = typeof GitPush.Type
 
+/** What was merged, and into what. */
+export const GitMerge = Schema.Struct({
+  branch: Schema.String,
+  baseBranch: Schema.String,
+})
+export type GitMerge = typeof GitMerge.Type
+
 // ---------------------------------------------------------------------------
 // Files
 // ---------------------------------------------------------------------------
@@ -788,6 +795,20 @@ export class NothingToPush extends Schema.TaggedError<NothingToPush>()(
 export class PushRejected extends Schema.TaggedError<PushRejected>()(
   "PushRejected",
   { path: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
+/** The worktree's branch has no commit that its base branch lacks, or no base branch. */
+export class NothingToMerge extends Schema.TaggedError<NothingToMerge>()(
+  "NothingToMerge",
+  { path: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
+/** The worktree's branch and its base branch changed the same lines. Neither was touched. */
+export class MergeConflicts extends Schema.TaggedError<MergeConflicts>()(
+  "MergeConflicts",
+  { path: Schema.String, baseBranch: Schema.String },
   { httpApiStatus: 409 },
 ) {}
 
@@ -1052,6 +1073,12 @@ export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
     payload: Schema.Struct({ path: Schema.NonEmptyString }),
     success: GitPush,
     error: [WorktreeNotFound, NotAGitRepository, NothingToPush, PushRejected, GitCommandFailed],
+  }),
+  /** Merges the commits of a worktree's branch into the local branch it was created from. */
+  HttpApiEndpoint.post("mergeIntoBase", "/git/merge", {
+    payload: Schema.Struct({ path: Schema.NonEmptyString }),
+    success: GitMerge,
+    error: [WorktreeNotFound, NotAGitRepository, NothingToMerge, MergeConflicts, GitCommandFailed],
   }),
   HttpApiEndpoint.get("searchFiles", "/git/files", {
     query: { path: Schema.NonEmptyString, query: Schema.String },
