@@ -4,11 +4,17 @@
 
 - `index.ts` and `global.d.ts`: renderer entrypoint and ambient window types.
 - `styles/`: the Tailwind entry and base styles (`global.css`) and the theme (`theme.css`).
-- `services/`: Effect services (`DesktopBridge`, `AdeClient`, `AdeEvents`, `Commands`, `*Queries`).
-- `state/`: client workspace domain model (`WorkspaceState`), live SSE projection (`LiveWorkspace`), and this app's own preferences (`Preferences`: theme and send key, kept in `localStorage` by `services/PreferencesStore.ts`; every other setting is the server's), and the tabs open in each worktree (`OpenTabs`, kept the same way by `services/OpenTabsStore.ts`).
+- `services/`: Effect services (`DesktopBridge`, `AdeClient`, `AdeEvents`, `EventFeed`, `Commands`, `*Queries`).
+- `state/`: client workspace domain model (`WorkspaceState`) and its live SSE projection (`LiveWorkspace`), one thread's timeline (`Timeline`) and its live projection (`LiveThread`), this app's own preferences (`Preferences`: theme and send key, kept in `localStorage` by `services/PreferencesStore.ts`; every other setting is the server's), and the tabs open in each worktree (`OpenTabs`, kept the same way by `services/OpenTabsStore.ts`).
 - `parsers/`: pure text/payload parsers (`DiffParser`, `ToolCallParser`, `SvgParser`, and `CodeHighlighter`, which turns code into lines of scoped tokens with `lowlight`).
 - `components/`: UI components grouped by feature (`app/`, `thread/`, `files/`, `git/`, `code/`, `terminal/`, `settings/`, `icon/`, `kit/`), with co-located `.cases.ts`. A feature's non-component files sit in its `lib/`. `kit/` holds the app's styled wrappers around `effect/ui/kit`, and `kit/lib/styles.ts` the class strings features share.
 - `fixtures/`: fake Command/Query Layers and state builders for workbench cases and tests.
+
+# Live data
+
+- `LiveWorkspace` holds the app's only `/events` connection. It keeps the projects, worktrees, threads and settings, but nothing of what was said and done in a thread; a `ThreadState` has its `title`, status and pending approvals.
+- `LiveThread` is one thread's timeline. `ThreadTimeline` queries it, so it is loaded (`GET /threads/:threadId/events`) when the thread is first shown and dropped a few minutes after it is last shown. New events reach it from `LiveWorkspace` through `EventFeed`.
+- A new event type goes into `applyStoredEvent` if it changes what is listed or a thread's state, and then into the server's `outlineTypes` (`EventStore.ts`) too. If it shows in the timeline it goes into `applyToTimeline`.
 
 # Sidebar
 
@@ -138,7 +144,7 @@ Use `Icon` and `defineIcon` from `apps/desktop/src/renderer/components/icon/Icon
 
 - Put a component's states in `<Component>.cases.ts` next to it, built with `Case.make(<Component>NoDeps, { ... })` from `effect/ui/testing`. The workbench (`apps/desktop/src/workbench/`) and `apps/desktop/test/cases.test.ts` find every `*.cases.ts` on their own.
 - Every case must bring all the Layers it needs: fake Commands and Queries from `apps/desktop/src/renderer/fixtures/`, never `AdeClient` (`filesLayer` and `fileQueriesLayer` in `fixtures/files.ts` for a worktree's files). Build data with the fixture builders (`makeThread`, `toolCall`, `makeGitStatus`, ...) and add new builders there rather than in a case file.
-- Whole-app cases (`App.cases.ts`) feed the workspace through `fixtures/live.ts` (`liveWorkspaceLayer`, `liveWorkspaceReplayLayer` for a turn that plays out over time) and answer the child panels' `AdeClient` requests with `fakeServerLayer`. Terminals draw scripted output through `terminalSocketLayer` (it replaces `TerminalSocket`, the Reference the terminal mount opens its WebSocket with).
+- Whole-app cases (`App.cases.ts`) feed the workspace and the threads' timelines through `fixtures/live.ts` (`liveWorkspaceLayer` with `sampleThreadsLayer`, or `liveReplayLayer` for a turn that plays out over time) and answer the child panels' `AdeClient` requests with `fakeServerLayer`. Terminals draw scripted output through `terminalSocketLayer` (it replaces `TerminalSocket`, the Reference the terminal mount opens its WebSocket with).
 - Use `messages` to reach a state through the real `update` (for example, a draft that is being sent with a Command that never finishes), and `model` only for states no message reaches.
 - URLs: `?case=ThreadPanel/streaming` shows one case, `?component=ThreadPanel` shows all of them stacked, `&w=480|720|960|1280` sets the frame width, `&os=windows|browser` changes the window whole-app cases are drawn in (default `mac`: the title bar leaves room for the traffic lights, which the workbench draws over the frame; `windows` draws the window controls on the right; `browser` draws none), and `&theme=light|dark` sets `color-scheme` on `:root` so CSS `light-dark()` tokens switch (default `dark`).
 - `?page=palette` (the sidebar's "Palette" link) shows every color token from `theme.css` as swatches, a WCAG contrast table of text colors on the backgrounds, the tinted pairs in use, specimens of the shared styles, and a few real cases (`PALETTE_CASES` in `apps/desktop/src/workbench/registry.ts`). Use it when tuning the palette; add a pair to `PAIRS` in `apps/desktop/src/workbench/palette.ts` when a new tinted badge or notice appears.
