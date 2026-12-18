@@ -107,3 +107,10 @@ export const codeBlockClass = (variant: keyof typeof CODE_BLOCKS = "card"): stri
 
 /** Fades a part of a kit dialog in and out. */
 export const fadeClass = "transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0"
+
+/**
+ * Grows a kit menu or select popup out of its trigger as it opens, unless the keyboard opened it. It closes at once,
+ * so a pick is answered without delay.
+ */
+export const popupOpenClass =
+  "origin-(--transform-origin) transition-[opacity,scale] duration-150 ease-out motion-reduce:transition-none data-instant:transition-none data-starting-style:opacity-0 data-starting-style:scale-96"

@@ -17,6 +17,10 @@ export const threadPaneClass = "[anchor-name:--thread-pane] [anchor-scope:--thre
 /** Covers the thread pane it is drawn in, from the top layer, where the pane cannot clip it; without one, the window. */
 export const overThreadPaneClass = "fixed [position-anchor:--thread-pane] [inset:anchor(inside,0px)]"
 
+/** An approval or question card, which rises into place as it arrives: the thread now waits for the user. */
+export const arrivingCardClass =
+  "transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none starting:opacity-0 starting:translate-y-1.5"
+
 /** The card a composer's text box and controls sit in; it takes the focus ring for the text box, and lights up under dragged files. */
 export const composerCardClass =
   "flex flex-col rounded-2xl border border-ui-2 bg-bg-2 shadow-composer transition-colors not-data-drag-over:focus-within:border-ui-3 data-drag-over:border-bl"

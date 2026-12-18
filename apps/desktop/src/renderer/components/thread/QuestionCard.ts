@@ -7,6 +7,7 @@ import { type ApprovalCardState, DenyReasonInput } from "./ApprovalCard"
 import { ApprovalCardMessage } from "./lib/ApprovalCardModel"
 import { buildQuestionAnswers, emptyQuestionDraft, OTHER_OPTION, type QuestionAnswerDraft } from "./lib/questionDrafts"
 import { buttonClass, codeBlockClass, inputClass } from "../kit/lib/styles"
+import { arrivingCardClass } from "./lib/styles"
 
 const questionPillClass = "font-mono text-2xs font-medium py-px px-1.5 rounded-sm bg-ui border border-ui-2 text-tx-2"
 const questionOptionLabelClass = "flex items-center gap-2 cursor-pointer text-sm font-medium text-tx"
@@ -33,7 +34,7 @@ export const QuestionCard = (h: H, state: ApprovalCardState, questions: Readonly
   const { answers, allAnswered } = buildQuestionAnswers(questions, drafts)
   return h.div
     .attr("data-testid", "approval-question-card")
-    .class("border border-ui-2 bg-bg-2 rounded-2xl p-3.5 flex flex-col gap-2.5")
+    .class("border border-ui-2 bg-bg-2 rounded-2xl p-3.5 flex flex-col gap-2.5", arrivingCardClass)
     .children(
       h.header.class("flex flex-wrap items-baseline justify-between gap-2").children(
         h.span.class("inline-flex items-center gap-2 text-sm font-medium").children(

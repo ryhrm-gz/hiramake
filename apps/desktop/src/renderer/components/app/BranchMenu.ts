@@ -16,6 +16,7 @@ import { GitOperationIcons } from "../git/GitOperationIcon"
 import { canRunGitOperation, conflictedFiles, GIT_OPERATION_LABELS, GitOperation, gitOperationsFor } from "../git/lib/gitOperations"
 import { entriesOf, totalStats, uncommittedGroups } from "../git/lib/diffEntries"
 import { defineIcon } from "../icon/Icon"
+import { popupOpenClass } from "../kit/lib/styles"
 
 const ChevronIcon = defineIcon(chevronDownSvg, { size: 14, strokeWidth: 2 })
 const ChangesIcon = defineIcon(changesSvg)
@@ -138,7 +139,7 @@ export const BranchMenuNoDeps = Html.component({
               ChevronIcon(h).class("shrink-0 text-tx-2"),
             ),
           menu.positioner(h.div.class("z-50")).children(
-            menu.popup(h.div.attr("aria-label", "ワークツリーの操作").class("w-70 p-1 flex flex-col gap-px bg-bg-2 border border-ui-2 rounded-xl shadow-menu"))
+            menu.popup(h.div.attr("aria-label", "ワークツリーの操作").class("w-70 p-1 flex flex-col gap-px bg-bg-2 border border-ui-2 rounded-xl shadow-menu", popupOpenClass))
               // Items are drawn only while the menu is open, so closed it adds no text to the page.
               .children(open && [
                 ...operations.map((operation) =>

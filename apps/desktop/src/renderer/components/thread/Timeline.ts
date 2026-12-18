@@ -49,9 +49,13 @@ const ToolIcon = defineIcon(toolSvg, { size: 14 })
 
 const errorNoticeClass = "py-2 px-3 rounded-xl bg-re-bg border border-re-ui text-re-tx text-sm wrap-anywhere"
 
+/** A `<details>` fold, whose content fades in as it opens and out as it closes. */
+const foldClass =
+  "group/fold details-content:transition-[opacity,content-visibility] details-content:transition-discrete details-content:duration-150 motion-reduce:details-content:transition-none not-open:details-content:opacity-0"
+
 /** The chevron that closes a `<summary>`: shown on hover, and turned down while its `group/fold` is open. */
 const foldChevronClass =
-  "shrink-0 inline-flex opacity-0 transition-transform group-hover/fold:opacity-100 group-open/fold:opacity-100 group-open/fold:rotate-90"
+  "shrink-0 inline-flex opacity-0 transition-[opacity,rotate] duration-150 motion-reduce:transition-none group-hover/fold:opacity-100 group-open/fold:opacity-100 group-open/fold:rotate-90"
 
 /** The end of the timeline, scrolled into view when an item or approval arrives. */
 export const TimelineEnd = Html.ref("TimelineEnd", "div")
@@ -223,7 +227,7 @@ const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem) =>
 
 /** `details`: collapsed reasoning, marked while it streams. */
 const ThinkingFold = <M>(h: Html.H<M>, item: ThinkingItem) =>
-  h.details.class("group/fold px-2").children(
+  h.details.class(foldClass, "px-2").children(
     h.summary.class("flex items-center gap-1.5 min-h-5 cursor-pointer text-sm text-tx-2 hover:text-tx").children(
       h.span(item.parentToolUseId !== null ? "Subagent の思考" : "思考プロセス"),
       h.span.attr("aria-hidden", "true").class(foldChevronClass).children(ChevronIcon(h)),
@@ -300,7 +304,7 @@ const ToolCallFold = (h: Html.H<TimelineItemMessage>, item: ToolCallItem, cwd: s
   const framed = isFramedTool(parsed._tag)
   return h.details
     .attr("data-testid", "tool-call")
-    .class("group/fold", framed ? "rounded-xl border border-ui" : "px-2")
+    .class(foldClass, framed ? "rounded-xl border border-ui" : "px-2")
     .open(open)
     .on("toggle", ({ open }) => TimelineItemMessage.ToggledToolCall({ open }))
     .children(

@@ -12,6 +12,7 @@ import { updateQuestionDraft } from "./lib/questionDrafts"
 import { QuestionCard } from "./QuestionCard"
 import { renderToolInput } from "./ToolCallView"
 import { buttonClass, inputClass } from "../kit/lib/styles"
+import { arrivingCardClass } from "./lib/styles"
 
 export { ApprovalCardEvents, ApprovalCardMessage, ApprovalCardModel }
 
@@ -167,7 +168,7 @@ const ToolApprovalCard = (h: H, state: ApprovalCardState, parsed: ParsedToolInpu
   const { approval } = state
   const options = approval.options ?? []
   const optionsWithDescriptions = options.filter((opt) => opt.description !== undefined && opt.description !== "")
-  return h.div.class("border border-ui-2 bg-bg-2 rounded-2xl p-3.5 flex flex-col gap-2.5").children(
+  return h.div.class("border border-ui-2 bg-bg-2 rounded-2xl p-3.5 flex flex-col gap-2.5", arrivingCardClass).children(
     h.header.class("flex flex-wrap items-baseline justify-between gap-2").children(
       h.span.class("inline-flex items-center gap-2 text-sm font-medium").children(
         h.span.attr("aria-hidden", "true").class("size-1.75 rounded-full bg-ye"),

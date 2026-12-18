@@ -5,7 +5,7 @@ import { Select } from "effect/ui/kit"
 import checkSvg from "@tabler/icons/outline/check.svg" with { type: "text" }
 import chevronDownSvg from "@tabler/icons/outline/chevron-down.svg" with { type: "text" }
 import { defineIcon } from "../icon/Icon"
-import { selectTriggerClass, type SelectTriggerVariant } from "./lib/styles"
+import { popupOpenClass, selectTriggerClass, type SelectTriggerVariant } from "./lib/styles"
 
 const ChevronIcon = defineIcon(chevronDownSvg, { size: 14, strokeWidth: 2 })
 const CheckIcon = defineIcon(checkSvg, { size: 14, strokeWidth: 2 })
@@ -78,7 +78,7 @@ export const SelectMenu = Html.component({
         value: p.part(select.value, (b) => b.class("flex-1 min-w-0 truncate group-data-placeholder:opacity-70")),
         icon: p.part(select.icon, (b) => b.class("shrink-0 inline-flex text-tx-3")),
         positioner: p.part(select.positioner, (b) => b.class("z-50")),
-        popup: p.part(select.popup, (b) => b.class("min-w-(--anchor-width) max-h-[min(320px,var(--available-height))] overflow-y-auto p-1 border border-ui-2 rounded-xl bg-bg-2 shadow-popup text-sm")),
+        popup: p.part(select.popup, (b) => b.class("min-w-(--anchor-width) max-h-[min(320px,var(--available-height))] overflow-y-auto p-1 border border-ui-2 rounded-xl bg-bg-2 shadow-popup text-sm", popupOpenClass)),
         item: select.item,
         itemText: p.part(select.itemText, (b) => b.class("flex-1 min-w-0")),
         itemIndicator: select.itemIndicator,
