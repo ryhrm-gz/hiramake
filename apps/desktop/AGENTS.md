@@ -76,6 +76,8 @@ The worktree's tabs (`app/WorktreeView.ts`) are reordered by dragging, with `Sor
 - A tab's button is the `Sortable.handle`: without it, a press on a button starts no drag.
 - `WorktreeView` holds the drag and shows the dragged tab where it would land with CSS `order`. Keep the DOM order until the drop (`MovedTab`, which `App` applies): `Sortable` cancels a drop whose element has moved.
 - The whole tab bar is the `Sortable.list`, not the strip that scrolls, so a tab can be dropped past the last one.
+- `SlideReorderedTabs` (`app/lib/`) on the tab list slides the tabs that a change of `order` moves, so the tabs make way for the dragged one and close up behind a closed one.
+- While dragged, the tab itself is the empty slot where it would land, and `DraggedTab` is the tab held up under the pointer: `FollowDraggedTab` places it from the pointer, not from `--sortable-drag-x`, which counts from where the tab is laid out. It floats in the element around the strip, so the strip's scrolling does not clip it.
 - Closing the last tab leaves a fresh composer, and in a worktree without threads (`isUnusedWorktree`) also runs `DiscardWorktree`, which removes the worktree. The server refuses if it finds a thread or changes in it (`KeptWorktree`); for changes the app then asks with the usual removal dialog.
 - The tabs are there again, in their order, when the app next starts: a handler in `App` that changes `tabs` also runs `saveOpenTabs`. Drafts are not saved.
 

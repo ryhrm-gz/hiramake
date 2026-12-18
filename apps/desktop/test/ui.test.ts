@@ -45,6 +45,8 @@ import { SidePanelNoDeps } from "../src/renderer/components/app/SidePanel"
 import { BranchMenuEvents, BranchMenuNoDeps } from "../src/renderer/components/app/BranchMenu"
 import { buildThreadHistoryProps, ThreadHistory, ThreadHistoryEvents } from "../src/renderer/components/app/ThreadHistory"
 import { RevealSelected } from "../src/renderer/components/kit/lib/RevealSelected"
+import { FollowDraggedTab } from "../src/renderer/components/app/lib/FollowDraggedTab"
+import { SlideReorderedTabs } from "../src/renderer/components/app/lib/SlideReorderedTabs"
 import { SidebarEvents, SidebarNoDeps } from "../src/renderer/components/app/Sidebar"
 import { WorktreeViewEvents, WorktreeViewNoDeps } from "../src/renderer/components/app/WorktreeView"
 import {
@@ -690,6 +692,8 @@ test("WorktreeViewNoDeps renders tabs and slot content", () => {
     })
 
     s.expectMount(Sortable.TrackDrag({ orientation: "horizontal" }))
+      .expectMount(FollowDraggedTab())
+      .expectMount(SlideReorderedTabs())
       .expectMount(RevealSelected({ selected: true, label: "Earlier task" }))
       .expectMount(RevealSelected({ selected: false, label: "Latest task" }))
       .expect(HtmlLocator.role("img", { name: "Claude" })).toExist()
@@ -1083,9 +1087,13 @@ test("WorktreeViewNoDeps shows a dragged tab where it would land and reports the
       }
     }
 
+    s.expectMount(FollowDraggedTab()).expectMount(SlideReorderedTabs())
     for (const key of ["a", "b", "c"]) s.expectMount(RevealSelected({ selected: key === "a", label: key }))
+    s.expect(Locator.testId("dragged-tab")).toBeAbsent()
     s.mounted(Sortable.TrackDrag, { _tag: "Started", id: "a", from })
     expectOrder({ a: "0", b: "1", c: "2" })
+    // The tab is held up under the pointer, and leaves its slot behind
+    s.expect(Locator.testId("dragged-tab")).toHaveText("a")
     s.mounted(Sortable.TrackDrag, { _tag: "Over", id: "a", to: { list: entryPath, index: 2 } })
     expectOrder({ a: "2", b: "0", c: "1" })
 
@@ -1095,6 +1103,7 @@ test("WorktreeViewNoDeps shows a dragged tab where it would land and reports the
     s.mounted(Sortable.TrackDrag, { _tag: "Over", id: "a", to: { list: entryPath, index: 1 } })
       .mounted(Sortable.TrackDrag, { _tag: "Cancelled", id: "a" })
     expectOrder({ a: "0", b: "1", c: "2" })
+    s.expect(Locator.testId("dragged-tab")).toBeAbsent()
 
     s.mounted(Sortable.TrackDrag, { _tag: "Started", id: "a", from })
       .mounted(Sortable.TrackDrag, { _tag: "Dropped", id: "a", from, to: { list: entryPath, index: 2 } })

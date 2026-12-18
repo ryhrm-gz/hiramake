@@ -9,6 +9,8 @@ import { ProviderLogo } from "../icon/ProviderLogo"
 import { withTip } from "../kit/Tip"
 import { type AppModel } from "./lib/AppModel"
 import { approvalsLabel } from "./lib/labels"
+import { FollowDraggedTab } from "./lib/FollowDraggedTab"
+import { SlideReorderedTabs } from "./lib/SlideReorderedTabs"
 import { moveItem, tabKey } from "./lib/tabs"
 import {
   type WorktreeTabItem,
@@ -65,10 +67,12 @@ export function buildWorktreeViewProps(options: {
  * ```
  * div worktree-view (Tabs)
  * ├─ div tab-bar (drags and takes the drops of its tabs)
- * │  ├─ div tab-list
- * │  │  └─ div tab (one per tab)
- * │  │     ├─ button tab-btn  TabLabel
- * │  │     └─ TabCloseButton
+ * │  ├─ div tabs (follows a dragged tab)
+ * │  │  ├─ div tab-list
+ * │  │  │  └─ div tab (one per tab; the empty slot while dragged)
+ * │  │  │     ├─ button tab-btn  TabLabel
+ * │  │  │     └─ TabCloseButton
+ * │  │  └─ DraggedTab (while a tab is dragged)
  * │  ├─ NewTabButton
  * │  └─ div  h.slots.branch
  * └─ div row
@@ -107,6 +111,7 @@ export const WorktreeViewNoDeps = Html.component({
   view: (h, { drag }) => {
     const props = h.props
     const shownKeys = shownOrder(props.tabs.map((tab) => tab.key), drag)
+    const dragged = drag === null ? undefined : props.tabs.find((tab) => tab.key === drag.key)
     return Tabs(h, {
       key: `tabs:${props.entryPath}`,
       props: {
@@ -128,27 +133,31 @@ export const WorktreeViewNoDeps = Html.component({
                 Mount.map((event) => WorktreeViewMessage.DraggedTab({ event })),
               ),
             ).children(
-            tabs.list(h.div.attr("aria-label", `${props.entryLabel} のタブ`).class("min-w-0 flex items-center gap-1 tab-strip")).children(
-              props.tabs.map((tab) => {
-                const isActive = tab.key === props.activeKey
-                const isDragged = tab.key === drag?.key
-                return h.div.key(tab.key).attr(Sortable.item, tab.key).class(
-                  "group/tab shrink-0 max-w-60 h-7 flex items-center pr-1 rounded-lg",
-                  isActive ? "bg-ui" : isDragged ? "bg-bg-2" : "hover:bg-bg-2",
-                  isDragged && "cursor-grabbing",
-                ).style({ order: String(shownKeys.indexOf(tab.key)) }).onMount(
-                  RevealSelected({ selected: isActive, label: tab.title }),
-                ).children(
-                  withTip(h, {
-                    key: `tab:${tab.key}`,
-                    label: tab.title,
-                    trigger: tabs.tab({ element: h.button.class("min-w-0 self-stretch flex items-center gap-1.5 pl-2.5 pr-1 rounded-lg text-sm cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-bl", isActive ? "text-tx" : "text-tx-2 hover:text-tx"), value: tab.key })
-                      .attr(Sortable.handle, "")
-                      .children(TabLabel(h, tab)),
-                  }),
-                  TabCloseButton(h, tab, isActive),
-                )
-              }),
+            // The picture of a dragged tab floats over the tabs from here, where the strip's scrolling can't clip it.
+            h.div.class("relative min-w-0 flex").onMount(FollowDraggedTab()).children(
+              tabs.list(h.div.attr("aria-label", `${props.entryLabel} のタブ`).class("min-w-0 flex items-center gap-1 tab-strip").onMount(SlideReorderedTabs())).children(
+                props.tabs.map((tab) => {
+                  const isActive = tab.key === props.activeKey
+                  const isDragged = tab.key === drag?.key
+                  return h.div.key(tab.key).attr(Sortable.item, tab.key).class(
+                    "group/tab shrink-0 max-w-60 h-7 flex items-center pr-1 rounded-lg",
+                    // A dragged tab stays behind as the empty slot it would land in.
+                    isDragged ? "bg-bg-2 cursor-grabbing *:invisible" : isActive ? "bg-ui" : "hover:bg-bg-2",
+                  ).style({ order: String(shownKeys.indexOf(tab.key)) }).onMount(
+                    RevealSelected({ selected: isActive, label: tab.title }),
+                  ).children(
+                    withTip(h, {
+                      key: `tab:${tab.key}`,
+                      label: tab.title,
+                      trigger: tabs.tab({ element: h.button.class("min-w-0 self-stretch flex items-center gap-1.5 pl-2.5 pr-1 rounded-lg text-sm cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-bl", isActive ? "text-tx" : "text-tx-2 hover:text-tx"), value: tab.key })
+                        .attr(Sortable.handle, "")
+                        .children(TabLabel(h, tab)),
+                    }),
+                    TabCloseButton(h, tab, isActive),
+                  )
+                }),
+              ),
+              dragged !== undefined && DraggedTab(h, dragged),
             ),
             NewTabButton(h),
             // The tabs scroll, so they give way. Over a docked side panel it takes all the room up to the panel's
@@ -193,6 +202,18 @@ const TabLabel = (h: H, label: WorktreeTabItem) => [
     : label.running &&
       h.span.attr("aria-label", "実行中").class("shrink-0 rounded-full bg-bl size-1.75 motion-safe:animate-pulse"),
 ]
+
+/** The dragged tab, lifted off the bar and held under the pointer (`FollowDraggedTab`). */
+const DraggedTab = (h: H, tab: WorktreeTabItem) =>
+  h.div
+    .key(`dragged:${tab.key}`)
+    .attr("data-testid", "dragged-tab")
+    .attr("aria-hidden", "true")
+    .class(
+      "absolute top-0 left-0 z-10 w-(--tab-ghost-width) h-7 flex items-center gap-1.5 pl-2.5 pr-3 rounded-lg border border-ui-2 bg-ui text-sm text-tx shadow-menu pointer-events-none",
+      "[translate:var(--tab-ghost-x)_var(--tab-ghost-y)] scale-104 transition-[scale,box-shadow] duration-150 ease-out motion-reduce:transition-none starting:scale-100 starting:shadow-none",
+    )
+    .children(TabLabel(h, tab))
 
 /** The tab's close button, shown on the active tab and while another is hovered. */
 const TabCloseButton = (h: H, { key, title }: WorktreeTabItem, isActive: boolean) =>
