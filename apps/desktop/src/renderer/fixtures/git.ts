@@ -4,7 +4,7 @@
 import type { GitBranchFile, GitFileStatus, GitStatus } from "@hiramake/protocol"
 import { Duration, Effect, Layer } from "effect"
 import { CommandError, CopyText } from "../services/Commands"
-import { MergeIntoBase, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
+import { MergeIntoBase, PullPrimaryBranches, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
 
 export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitStatus => {
   const files = overrides.files ?? []
@@ -178,6 +178,7 @@ export const gitLayer = (fixture: GitFixture) => {
     }),
     RefreshWorktreeGit.toLayer(() => Effect.sleep("400 millis")),
     RefreshAllWorktreeGit.toLayer(() => Effect.void),
+    PullPrimaryBranches.toLayer(() => Effect.void),
     CopyText.toLayer(({ text }) => Effect.succeed({ text })),
   )
 }
@@ -189,6 +190,7 @@ export const gitLoadingLayer = Layer.mergeAll(
   WorktreeGitDiff.toLayer(() => Effect.never),
   RefreshWorktreeGit.toLayer(() => Effect.void),
   RefreshAllWorktreeGit.toLayer(() => Effect.void),
+  PullPrimaryBranches.toLayer(() => Effect.void),
   CopyText.toLayer(({ text }) => Effect.succeed({ text })),
 )
 
@@ -200,5 +202,6 @@ export const gitFailureLayer = (message: string) =>
     WorktreeGitDiff.toLayer(() => Effect.fail(new CommandError({ message }))),
     RefreshWorktreeGit.toLayer(() => Effect.void),
     RefreshAllWorktreeGit.toLayer(() => Effect.void),
+    PullPrimaryBranches.toLayer(() => Effect.void),
     CopyText.toLayer(({ text }) => Effect.succeed({ text })),
   )

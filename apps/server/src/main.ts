@@ -11,6 +11,7 @@ import { EventStore } from "./EventStore"
 import { Git } from "./Git"
 import { GitActionService } from "./GitActionService"
 import { GitService } from "./GitService"
+import { PrimaryBranchSync } from "./PrimaryBranchSync"
 import { AllowedWsOrigins, HttpLive } from "./Http"
 import { ProjectService } from "./ProjectService"
 import { ProviderService } from "./ProviderService"
@@ -30,11 +31,12 @@ const agyBin = process.env.HIRAMAKE_AGY_BIN ?? "agy"
 const allowedOrigins = (process.env.HIRAMAKE_ALLOWED_ORIGINS ?? "http://localhost:3000,hiramake://app").split(",")
 mkdirSync(stateDir, { recursive: true })
 
-const ServicesLive = Layer.mergeAll(BranchNamingLive, GitActionService.layer).pipe(
+const ServicesLive = Layer.mergeAll(BranchNamingLive, GitActionService.layer, PrimaryBranchSync.schedule).pipe(
   Layer.provideMerge(Layer.mergeAll(
     ProjectService.layer,
     WorktreeService.layer({ defaultRoot: worktreeRoot }),
     GitService.layer,
+    PrimaryBranchSync.layer,
   )),
   Layer.provideMerge(TerminalService.layer),
   Layer.provideMerge(ProviderService.layer),

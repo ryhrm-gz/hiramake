@@ -5,7 +5,8 @@
  *   Events:   GET /events (SSE). id = seq, data = EventMessage JSON
  *
  * `/events` first sends a `Snapshot`, the projects, worktrees, threads and settings as they are, and then every
- * event as it happens. What was said and done in one thread is at `GET /threads/:threadId/events`.
+ * event as it happens, with a `GitRefsUpdated` when the server has pulled a primary branch or fetched a remote.
+ * What was said and done in one thread is at `GET /threads/:threadId/events`.
  * `/events?threadId=` has one thread's events instead: those after `after`, then each as it happens.
  */
 import { Schema } from "effect"
@@ -412,6 +413,7 @@ export const SettingsUpdated = Schema.TaggedStruct("SettingsUpdated", {
   worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
   deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
   deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
+  pullPrimaryBranch: Schema.optional(Schema.Boolean),
   branchNaming: Schema.optional(Schema.NullOr(ModelChoice)),
   gitActions: Schema.optional(GitActionModelsPatch),
   agents: Schema.optional(AgentsSettingsPatch),
@@ -422,6 +424,8 @@ export const Settings = Schema.Struct({
   deleteThreadsWithWorktree: Schema.Boolean,
   /** Force-deletes the worktree's local branch, unmerged commits included. */
   deleteBranchWithWorktree: Schema.Boolean,
+  /** Fast-forwards each project's primary branch to the remote's now and then, unless it has changes of its own. */
+  pullPrimaryBranch: Schema.Boolean,
   /** Names a worktree's branch after the first prompt sent in it; null leaves it to that prompt's own model. */
   branchNaming: Schema.NullOr(ModelChoice),
   gitActions: GitActionModels,
@@ -435,6 +439,7 @@ export const defaultSettings: Settings = {
   worktreeRoot: null,
   deleteThreadsWithWorktree: true,
   deleteBranchWithWorktree: true,
+  pullPrimaryBranch: true,
   branchNaming: null,
   gitActions: {
     commit: defaultModelChoice,
@@ -459,6 +464,7 @@ export interface SettingsPatch {
   readonly worktreeRoot?: string | null | undefined
   readonly deleteThreadsWithWorktree?: boolean | undefined
   readonly deleteBranchWithWorktree?: boolean | undefined
+  readonly pullPrimaryBranch?: boolean | undefined
   readonly branchNaming?: ModelChoice | null | undefined
   readonly gitActions?: GitActionModelsPatch | undefined
   readonly agents?: {
@@ -484,6 +490,7 @@ export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): 
   worktreeRoot: update.worktreeRoot !== undefined ? update.worktreeRoot : settings.worktreeRoot,
   deleteThreadsWithWorktree: update.deleteThreadsWithWorktree ?? settings.deleteThreadsWithWorktree,
   deleteBranchWithWorktree: update.deleteBranchWithWorktree ?? settings.deleteBranchWithWorktree,
+  pullPrimaryBranch: update.pullPrimaryBranch ?? settings.pullPrimaryBranch,
   branchNaming: update.branchNaming !== undefined ? update.branchNaming : settings.branchNaming,
   gitActions: {
     commit: update.gitActions?.commit ?? settings.gitActions.commit,
@@ -1069,8 +1076,15 @@ export const fromSnapshot = (snapshot: Omit<Snapshot, "_tag">): WorkspaceState =
   agentPermissionModeSeq: snapshot.agentPermissionModeSeq,
 })
 
+/**
+ * What git knows of a project's remote, or its primary branch, changed on the server's own: it fetches and pulls the
+ * primary branch now and then. It goes out over `/events` as it happens and is not in the log.
+ */
+export const GitRefsUpdated = Schema.TaggedStruct("GitRefsUpdated", {})
+export type GitRefsUpdated = typeof GitRefsUpdated.Type
+
 /** What each SSE message of `/events` carries. */
-export const EventMessage = Schema.Union([StoredEvent, Snapshot])
+export const EventMessage = Schema.Union([StoredEvent, Snapshot, GitRefsUpdated])
 export type EventMessage = typeof EventMessage.Type
 
 // ---------------------------------------------------------------------------
@@ -1463,6 +1477,7 @@ export class SettingsApi extends HttpApiGroup.make("settings", { topLevel: true 
       worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
       deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
       deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
+      pullPrimaryBranch: Schema.optional(Schema.Boolean),
       branchNaming: Schema.optional(Schema.NullOr(ModelChoice)),
       gitActions: Schema.optional(GitActionModelsPatch),
       agents: Schema.optional(AgentsSettingsPatch),
@@ -1521,6 +1536,13 @@ export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
     payload: Schema.Struct({ path: Schema.NonEmptyString }),
     success: GitMerge,
     error: [WorktreeNotFound, NotAGitRepository, NothingToMerge, MergeConflicts, GitCommandFailed],
+  }),
+  /**
+   * Fetches each project's remote and fast-forwards its primary branch to the remote's, unless that was done a moment
+   * ago or the `pullPrimaryBranch` setting is off. What changes is told over `/events` (`GitRefsUpdated`).
+   */
+  HttpApiEndpoint.post("pullPrimaryBranches", "/git/pull-primary", {
+    success: HttpApiSchema.NoContent,
   }),
   /** Starts a thread in which the model the settings have for the action carries it out. */
   HttpApiEndpoint.post("startGitAction", "/git/actions", {

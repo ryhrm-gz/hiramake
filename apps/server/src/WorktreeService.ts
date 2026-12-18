@@ -354,6 +354,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
             ...(input.deleteBranchWithWorktree !== undefined
               ? { deleteBranchWithWorktree: input.deleteBranchWithWorktree }
               : {}),
+            ...(input.pullPrimaryBranch !== undefined ? { pullPrimaryBranch: input.pullPrimaryBranch } : {}),
             ...(branchNaming !== undefined ? { branchNaming } : {}),
             ...(input.gitActions !== undefined ? { gitActions } : {}),
             ...(agentsPatch !== undefined ? { agents: agentsPatch } : {}),

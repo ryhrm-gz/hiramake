@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Schema, Stream } from "effect"
+import { Context, Effect, Layer, Schema, Semaphore, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import type {
   GitBranchFile,
@@ -286,12 +286,41 @@ export interface GitResult {
 
 export interface GitRunOptions {
   readonly readOnly?: boolean | undefined
-  /** Fail where git or ssh would ask for a password, as nobody is there to answer. */
-  readonly noPrompt?: boolean | undefined
+  /**
+   * Who git and ssh may ask for a password, as nobody is at a terminal: `askpass`, only an askpass program the user
+   * has, in a window of its own; `nobody`, no one, for what runs without the user asking. Where they would ask, they fail.
+   */
+  readonly prompt?: "askpass" | "nobody" | undefined
 }
+
+/** The environment that keeps git, ssh and Git Credential Manager from asking anyone. */
+const promptEnv = {
+  askpass: { GIT_TERMINAL_PROMPT: "0", SSH_ASKPASS_REQUIRE: "force" },
+  // An empty GIT_ASKPASS also passes over `core.askPass` and SSH_ASKPASS. Without a terminal of its own (the child is
+  // detached), ssh has nowhere else to ask.
+  nobody: {
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_ASKPASS: "",
+    SSH_ASKPASS: "",
+    SSH_ASKPASS_REQUIRE: "never",
+    GCM_INTERACTIVE: "never",
+  },
+} as const satisfies Record<NonNullable<GitRunOptions["prompt"]>, Record<string, string>>
 
 /** How long `push` may take, the repository's hooks included. */
 const pushTimeout = "5 minutes"
+/** How long `fetch` may take. */
+const fetchTimeout = "2 minutes"
+
+/** The remote git goes to when nothing names one: `origin`, or the only one there is. */
+const fallbackRemote = (remotes: ReadonlyArray<string>): string | undefined =>
+  remotes.includes("origin") ? "origin" : remotes.length === 1 ? remotes[0] : undefined
+
+/** A branch as both a local branch and the remote's branch it follows. */
+export interface PrimaryBranch {
+  readonly remote: string
+  readonly branch: string
+}
 
 /** Runs the `git` CLI. A non-zero exit is a result, not a failure; only a spawn failure is a GitError. */
 export class Git extends Context.Service<Git, {
@@ -348,11 +377,26 @@ export class Git extends Context.Service<Git, {
    * does. Gives false when they conflict. Unless it succeeds, no branch or working tree is changed.
    */
   merge(cwd: string, input: { readonly from: string; readonly into: string }): Effect.Effect<boolean, GitError>
+  /**
+   * The branch the remote's HEAD names (`origin/HEAD`), else its `main` or `master`, if there is a local branch of
+   * that name too. The remote is `origin`, or the only one there is.
+   */
+  primaryBranch(cwd: string): Effect.Effect<PrimaryBranch | undefined, GitError>
+  /** Fetches `remote`, and gives whether any of its remote-tracking branches moved. */
+  fetch(cwd: string, remote: string): Effect.Effect<boolean, GitError>
+  /**
+   * Moves the local branch on to the remote's, as far as git last fetched it, when only the remote's has commits the
+   * other lacks. In the worktree that has the branch checked out, if one does, and only while it has no uncommitted
+   * changes, untracked files included. Gives whether the branch moved. It and `merge` take turns.
+   */
+  fastForward(cwd: string, target: PrimaryBranch): Effect.Effect<boolean, GitError>
 }>()("hiramake/server/Git") {
   static readonly layer = Layer.effect(
     Git,
     Effect.gen(function*() {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+      // A merge and a pull that move the same branch, or check out into the same folder, would trip over each other.
+      const branchMoves = yield* Semaphore.make(1)
 
       const run = Effect.fn("Git.run")(function*(
         cwd: string,
@@ -365,8 +409,7 @@ export class Git extends Context.Service<Git, {
               cwd,
               env: {
                 ...(options?.readOnly === true ? { GIT_OPTIONAL_LOCKS: "0" } : {}),
-                // An askpass program the user has still asks, in a window of its own.
-                ...(options?.noPrompt === true ? { GIT_TERMINAL_PROMPT: "0", SSH_ASKPASS_REQUIRE: "force" } : {}),
+                ...(options?.prompt !== undefined ? promptEnv[options.prompt] : {}),
               },
               extendEnv: true,
             })
@@ -473,7 +516,7 @@ export class Git extends Context.Service<Git, {
         const name = configured.trim()
         // A branch that tracks a local one has "." for its remote.
         if (name !== "" && name !== ".") return remotes.includes(name) ? name : undefined
-        return remotes.includes("origin") ? "origin" : remotes.length === 1 ? remotes[0] : undefined
+        return fallbackRemote(remotes)
       })
 
       const pushTarget = Effect.fnUntraced(function*(cwd: string, branch: string) {
@@ -691,7 +734,7 @@ export class Git extends Context.Service<Git, {
       ) {
         const ref = `refs/heads/${branch}`
         const args = ["push", "--porcelain", ...(setUpstream ? ["--set-upstream"] : []), remote, `${ref}:${ref}`]
-        const result = yield* run(cwd, args, { noPrompt: true }).pipe(
+        const result = yield* run(cwd, args, { prompt: "askpass" }).pipe(
           Effect.timeoutOrElse({
             duration: pushTimeout,
             orElse: () => Effect.fail(new GitError({ message: "プッシュがタイムアウトしました" })),
@@ -748,6 +791,66 @@ export class Git extends Context.Service<Git, {
           return true
         },
         Effect.uninterruptible,
+        Semaphore.withPermits(branchMoves, 1),
+      )
+
+      const primaryBranch = Effect.fn("Git.primaryBranch")(function*(cwd: string) {
+        const remotes = (yield* readChecked(cwd, ["remote"])).split("\n").filter((name) => name !== "")
+        const remote = fallbackRemote(remotes)
+        if (remote === undefined) return undefined
+        const prefix = `refs/remotes/${remote}/`
+        const head = yield* run(cwd, ["symbolic-ref", "--quiet", `${prefix}HEAD`], { readOnly: true })
+        const named = head.stdout.trim()
+        // A clone records the remote's HEAD; a remote added to a repository of one's own has none until asked for it.
+        const candidates = head.exitCode === 0 && named.startsWith(prefix)
+          ? [named.slice(prefix.length)]
+          : ["main", "master"]
+        for (const branch of candidates) {
+          const refs = ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`, `${prefix}${branch}`]
+          if ((yield* run(cwd, refs, { readOnly: true })).exitCode === 0) return { remote, branch } satisfies PrimaryBranch
+        }
+        return undefined
+      })
+
+      const remoteRefs = (cwd: string, remote: string) =>
+        readChecked(cwd, ["for-each-ref", "--format=%(objectname) %(refname)", `refs/remotes/${remote}/`])
+
+      const fetch = Effect.fn("Git.fetch")(function*(cwd: string, remote: string) {
+        const before = yield* remoteRefs(cwd, remote)
+        const args = ["fetch", "--quiet", "--no-write-fetch-head", remote]
+        // It runs on its own every few minutes, where a password window would come out of nowhere.
+        const result = yield* run(cwd, args, { prompt: "nobody" }).pipe(
+          Effect.timeoutOrElse({
+            duration: fetchTimeout,
+            orElse: () => Effect.fail(new GitError({ message: "フェッチがタイムアウトしました" })),
+          }),
+        )
+        yield* check(args)(result)
+        return (yield* remoteRefs(cwd, remote)) !== before
+      })
+
+      const fastForward = Effect.fn("Git.fastForward")(
+        function*(cwd: string, { remote, branch }: PrimaryBranch) {
+          const localRef = `refs/heads/${branch}`
+          const remoteRef = `refs/remotes/${remote}/${branch}`
+          const counts = yield* readChecked(cwd, ["rev-list", "--left-right", "--count", `${localRef}...${remoteRef}`, "--"])
+          const [ahead = 0, behind = 0] = counts.trim().split("\t").map(Number)
+          // Commits of its own would take a merge or a rebase, which is the user's to make.
+          if (behind === 0 || ahead > 0) return false
+          const worktree = parseWorktreeOf(yield* readChecked(cwd, ["worktree", "list", "--porcelain", "-z"]), branch)
+          if (worktree !== undefined) {
+            // Not even changes the pull would leave alone: what the user is in the middle of stays as they left it.
+            const changes = yield* readChecked(worktree, ["status", "--porcelain", "--untracked-files=normal"])
+            if (changes !== "") return false
+            yield* runChecked(worktree, ["merge", "--ff-only", "--quiet", remoteRef])
+          } else {
+            // Unlike update-ref, this refuses a branch that has moved on meanwhile or is being rebased.
+            yield* runChecked(cwd, ["fetch", "--quiet", "--no-write-fetch-head", ".", `${remoteRef}:${localRef}`])
+          }
+          return true
+        },
+        Effect.uninterruptible,
+        Semaphore.withPermits(branchMoves, 1),
       )
 
       return Git.of({
@@ -768,6 +871,9 @@ export class Git extends Context.Service<Git, {
         listFiles,
         push,
         merge,
+        primaryBranch,
+        fetch,
+        fastForward,
       })
     }),
   )

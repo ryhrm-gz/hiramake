@@ -259,6 +259,7 @@ export class UpdateSettings extends Command.Service<UpdateSettings>()("hiramake/
     worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
     deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
     deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
+    pullPrimaryBranch: Schema.optional(Schema.Boolean),
     branchNaming: Schema.optional(Schema.NullOr(ModelChoice)),
     gitActions: Schema.optional(GitActionModelsPatch),
     agents: Schema.optional(AgentsSettingsPatch),

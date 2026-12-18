@@ -11,6 +11,7 @@ import { catalogForProvider } from "../../state/WorkspaceState"
 import { AgentsSection } from "./AgentsSection"
 import { GitActionsIntro, GitActionsSection } from "./GitActionsSection"
 import { SettingsPanelEvents, SettingsPanelMessage, SettingsPanelModel } from "./lib/SettingsPanelModel"
+import { PrimaryBranchSection } from "./PrimaryBranchSection"
 import { AppearanceSection, GeneralSection } from "./PreferenceSections"
 import { categoryLabel, SettingsNav } from "./SettingsNav"
 import {
@@ -26,6 +27,7 @@ const updateSettings = (patch: {
   readonly worktreeRoot?: string | null
   readonly deleteThreadsWithWorktree?: boolean
   readonly deleteBranchWithWorktree?: boolean
+  readonly pullPrimaryBranch?: boolean
   readonly branchNaming?: ModelChoice | null
   readonly gitActions?: GitActionModelsPatch
   readonly agents?: AgentsSettingsPatch
@@ -93,7 +95,7 @@ const categorySections = SettingsPanelDef.fragment((h, model: SettingsPanelModel
     case "agents":
       return agentsSection(h, state.saving)
     case "git":
-      return [GitActionsIntro(h), GitActionsSection(h, state, models)]
+      return [GitActionsIntro(h), GitActionsSection(h, state, models), PrimaryBranchSection(h, state)]
     case "worktree":
       return [
         WorktreeFolderSection(h, state, model.draft),
@@ -143,6 +145,10 @@ export const SettingsPanelNoDeps = SettingsPanelDef.make({
     ToggledDeleteBranch: ($, { checked }) => {
       if (!$.props.connected) return $.model
       return $.evolve({ error: null, saved: false }).run(updateSettings({ deleteBranchWithWorktree: checked }))
+    },
+    ToggledPullPrimaryBranch: ($, { checked }) => {
+      if (!$.props.connected) return $.model
+      return $.evolve({ error: null, saved: false }).run(updateSettings({ pullPrimaryBranch: checked }))
     },
     ToggledDeleteThreads: ($, { checked }) => {
       if (!$.props.connected) return $.model

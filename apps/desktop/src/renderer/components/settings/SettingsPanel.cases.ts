@@ -16,6 +16,7 @@ const custom: Settings = {
   worktreeRoot: "/Volumes/Work/worktrees",
   deleteThreadsWithWorktree: false,
   deleteBranchWithWorktree: false,
+  pullPrimaryBranch: false,
   branchNaming: { provider: "claude", model: "sonnet", effort: "low" },
   gitActions: {
     ...defaultSettings.gitActions,

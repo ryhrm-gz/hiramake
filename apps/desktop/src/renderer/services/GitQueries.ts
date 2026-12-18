@@ -121,6 +121,22 @@ export class MergeIntoBase extends Command.Service<MergeIntoBase>()("hiramake/de
   )
 }
 
+/**
+ * Asks the server to pull each project's primary branch now. What it changes comes as `GitRefsUpdated` over
+ * `/events`, which reads git again; a failure is the next pull's to mend, so it shows nothing.
+ */
+export class PullPrimaryBranches extends Command.Service<PullPrimaryBranches>()(
+  "hiramake/desktop/PullPrimaryBranches",
+  {},
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* HiramakeClient
+      return () => client.pullPrimaryBranches().pipe(Effect.ignore)
+    }),
+  )
+}
+
 /** Reads a worktree again. */
 export class RefreshWorktreeGit extends Command.Service<RefreshWorktreeGit>()("hiramake/desktop/RefreshWorktreeGit", {
   args: { path: Schema.String },

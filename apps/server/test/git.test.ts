@@ -14,6 +14,7 @@ import { Git, parseNameStatusZ, parseNumstatZ, parsePorcelainV2Status, truncateP
 import { GitActionService } from "../src/GitActionService"
 import { GitConcurrencyLimit, GitService, MAX_FILE_BYTES } from "../src/GitService"
 import { HttpLive } from "../src/Http"
+import { PrimaryBranchSync } from "../src/PrimaryBranchSync"
 import { ProjectService } from "../src/ProjectService"
 import { ProviderService } from "../src/ProviderService"
 import { AcpError } from "../src/providers/AcpClient"
@@ -51,6 +52,7 @@ const makeTestLive = (
               : Layer.succeed(GitConcurrencyLimit, options.gitConcurrencyLimit),
           ),
         ),
+        PrimaryBranchSync.layer,
       ).pipe(
         Layer.provide(
           options.worktreeNames === undefined ? Layer.empty : Layer.succeed(WorktreeNameGenerator, options.worktreeNames),

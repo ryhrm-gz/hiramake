@@ -28,7 +28,7 @@ import { FilesPanelNoDeps } from "../files/FilesPanel"
 import { GitDiffPanelNoDeps } from "../git/GitDiffPanel"
 import type { GitOperation } from "../git/lib/gitOperations"
 import { WorktreeFileContent, WorktreeFileList } from "../../services/FileQueries"
-import { MergeIntoBase, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
+import { MergeIntoBase, PullPrimaryBranches, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
 import { LiveThread } from "../../state/LiveThread"
 import { LiveWorkspace } from "../../state/LiveWorkspace"
 import { NewThreadPanel } from "../thread/NewThreadPanel"
@@ -1005,7 +1005,7 @@ export const AppNoDeps = AppDef.make({
     DismissedSidebarError: ($) => $.evolve({ error: null }),
     FocusedWindow: ($) =>
       AsyncResult.isSuccess($.queries.workspace) && !$.queries.workspace.waiting
-        ? $.run(RefreshAllWorktreeGit.make())
+        ? $.run(RefreshAllWorktreeGit.make(), PullPrimaryBranches.make())
         : $.model,
   },
   view: (h, model) =>
@@ -1047,6 +1047,7 @@ const AppDomainLive = Layer.mergeAll(
   MergeIntoBase.layer.pipe(Layer.provide(HiramakeClient.layer)),
   RefreshWorktreeGit.layer,
   RefreshAllWorktreeGit.layer,
+  PullPrimaryBranches.layer.pipe(Layer.provide(HiramakeClient.layer)),
   WorktreeTerminals.layer.pipe(Layer.provide(HiramakeClient.layer)),
   CreateTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
   CloseTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),

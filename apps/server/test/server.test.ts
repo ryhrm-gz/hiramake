@@ -25,6 +25,7 @@ import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
 import { GitActionService } from "../src/GitActionService"
 import { GitService } from "../src/GitService"
+import { PrimaryBranchSync } from "../src/PrimaryBranchSync"
 import { HttpLive } from "../src/Http"
 import { ProjectService } from "../src/ProjectService"
 import { ProviderService, ThreadIdleTimeout } from "../src/ProviderService"
@@ -242,6 +243,7 @@ const makeTestLive = (
         ProjectService.layer,
         WorktreeService.layer({ defaultRoot: options.worktreeRoot ?? join(tmpdir(), "hiramake-test-worktrees") }),
         GitActionService.layer.pipe(Layer.provideMerge(GitService.layer)),
+        PrimaryBranchSync.layer,
       ).pipe(
         Layer.provide(
           options.worktreeNames === undefined ? Layer.empty : Layer.succeed(WorktreeNameGenerator, options.worktreeNames),

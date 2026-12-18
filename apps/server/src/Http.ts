@@ -7,6 +7,7 @@ import { AttachmentStore } from "./AttachmentStore"
 import { EventStore } from "./EventStore"
 import { GitActionService } from "./GitActionService"
 import { GitService } from "./GitService"
+import { PrimaryBranchSync } from "./PrimaryBranchSync"
 import { ProjectService } from "./ProjectService"
 import { ProviderService } from "./ProviderService"
 import { TerminalService } from "./TerminalService"
@@ -104,6 +105,7 @@ const GitHandlers = HttpApiBuilder.group(
   Effect.fn(function*(handlers) {
     const git = yield* GitService
     const actions = yield* GitActionService
+    const primaryBranches = yield* PrimaryBranchSync
     return handlers.handleAll({
       getGitStatus: ({ query }) => git.getStatus(query.path),
       getGitDiff: ({ query }) => git.getDiff(query),
@@ -114,6 +116,7 @@ const GitHandlers = HttpApiBuilder.group(
       readFile: ({ query }) => git.readFile(query.path, query.file),
       pushBranch: ({ payload }) => git.push(payload.path),
       mergeIntoBase: ({ payload }) => git.mergeIntoBase(payload.path),
+      pullPrimaryBranches: () => primaryBranches.pull,
       startGitAction: ({ payload }) => actions.start(payload),
     })
   }),
@@ -166,11 +169,13 @@ const EventsQuery = Schema.Struct({
 })
 
 /**
- * Events: GET /events, or GET /events?threadId=...&after=<seq> for one thread's.
+ * Events: GET /events, with a `GitRefsUpdated` when a pull changed git, or GET /events?threadId=...&after=<seq> for
+ * one thread's.
  * id = seq, so an EventSource that reconnects to a thread's resumes via Last-Event-ID by itself.
  */
 const EventsRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
   const store = yield* EventStore
+  const primaryBranches = yield* PrimaryBranchSync
   const encode = Schema.encodeSync(EventMessage)
 
   yield* router.add(
@@ -182,7 +187,10 @@ const EventsRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
       const lastEventId = Number(request.headers["last-event-id"])
       const after = Number.isInteger(lastEventId) ? lastEventId : (query.after ?? 0)
 
-      const events = (query.threadId === undefined ? store.stream : store.threadStream(query.threadId, after)).pipe(
+      const messages = query.threadId === undefined
+        ? Stream.merge(store.stream, primaryBranches.updates)
+        : store.threadStream(query.threadId, after)
+      const events = messages.pipe(
         Stream.map((e) =>
           Sse.encoder.write({
             _tag: "Event",

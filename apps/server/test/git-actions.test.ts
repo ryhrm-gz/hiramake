@@ -13,6 +13,7 @@ import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
 import { GitActionService } from "../src/GitActionService"
 import { GitService } from "../src/GitService"
+import { PrimaryBranchSync } from "../src/PrimaryBranchSync"
 import { HttpLive } from "../src/Http"
 import { ProjectService } from "../src/ProjectService"
 import { ProviderService } from "../src/ProviderService"
@@ -85,6 +86,7 @@ const makeLive = (queryFn: typeof query) =>
         ProjectService.layer,
         WorktreeService.layer({ defaultRoot: join(dir, "worktrees") }),
         GitActionService.layer.pipe(Layer.provideMerge(GitService.layer)),
+        PrimaryBranchSync.layer,
       ).pipe(
         Layer.provideMerge(ProviderService.layer),
         Layer.provideMerge(TerminalService.layer),

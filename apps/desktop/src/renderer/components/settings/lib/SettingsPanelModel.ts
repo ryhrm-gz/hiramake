@@ -27,6 +27,7 @@ export const SettingsPanelMessage = UiSchema.TaggedEnum({
   ChangedWorktreeRoot: { worktreeRoot: Schema.NullOr(Schema.String) },
   ToggledDeleteThreads: { checked: Schema.Boolean },
   ToggledDeleteBranch: { checked: Schema.Boolean },
+  ToggledPullPrimaryBranch: { checked: Schema.Boolean },
   ChangedBranchNaming: { branchNaming: Schema.NullOr(ModelChoice) },
   ChangedGitActionModel: { action: GitAction, model: ModelChoice },
   ChangedAgentPermissionMode: { provider: ProviderKind, permissionMode: PermissionMode },

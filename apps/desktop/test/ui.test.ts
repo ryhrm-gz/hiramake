@@ -85,7 +85,7 @@ import { GitDiffPanelNoDeps } from "../src/renderer/components/git/GitDiffPanel"
 import { GIT_OPERATION_LABELS, type GitOperation } from "../src/renderer/components/git/lib/gitOperations"
 import { WorktreeBranchNoDeps } from "../src/renderer/components/git/WorktreeBranch"
 import { branchGroups, uncommittedGroups } from "../src/renderer/components/git/lib/diffEntries"
-import { MergeIntoBase, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
+import { MergeIntoBase, PullPrimaryBranches, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
 import {
   NewThreadConfigRow,
   NewThreadConfigRowEvents,
@@ -321,6 +321,7 @@ const unusedGitLayers = Layer.mergeAll(
   MergeIntoBase.toLayer(() => Effect.die("unused")),
   RefreshWorktreeGit.toLayer(() => Effect.void),
   RefreshAllWorktreeGit.toLayer(() => Effect.void),
+  PullPrimaryBranches.toLayer(() => Effect.void),
   OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
   OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
   CopyText.toLayer(({ text }) => Effect.succeed({ text })),
@@ -1754,6 +1755,29 @@ test("SettingsPanel toggles whether deleting a worktree deletes its local branch
       })
       .expect(toggle).toBeChecked(false)
       .expect(HtmlLocator.role("switch", { name: /^Worktree のスレッドも削除する/ })).toBeChecked()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("SettingsPanel toggles whether the server pulls the primary branches", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(SettingsPanelNoDeps, {
+      preferences: defaultPreferences,
+      settings: defaultSettings,
+      connected: true,
+    })
+    const toggle = HtmlLocator.role("switch", { name: /^リモートの変更を自動で取り込む/ })
+    s.click(HtmlLocator.role("button", { name: "Git 操作" }))
+      .expect(toggle).toBeChecked()
+      .click(toggle)
+      .expectExact(UpdateSettings)
+    expect(s.pending[0]?.command.args).toEqual({ pullPrimaryBranch: false })
+    s.resolve(UpdateSettings, { settings: { ...defaultSettings, pullPrimaryBranch: false }, seq: 6 })
+      .props({
+        preferences: defaultPreferences,
+        settings: { ...defaultSettings, pullPrimaryBranch: false },
+        connected: true,
+      })
+      .expect(toggle).toBeChecked(false)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -3417,10 +3441,11 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     expect(s.pending[0]?.command.args).toEqual({ id: "copied-path", title: "パスをコピーしました", description: wtPath })
     s.resolve(ShowToast, Component.noop)
 
-    // Window focus refreshes watched git queries
+    // Window focus refreshes watched git queries, and asks the server to pull the primary branches
     s.fireWindow("focus")
-      .expectExact(RefreshAllWorktreeGit)
+      .expectExact(RefreshAllWorktreeGit, PullPrimaryBranches)
       .resolve(RefreshAllWorktreeGit, Component.noop)
+      .resolve(PullPrimaryBranches, Component.noop)
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
@@ -3692,6 +3717,7 @@ test("App Play integrates HiramakeClient /git/status sidebar badges and /git/dif
         fileQueriesLayer({ contents: {} }),
         RefreshWorktreeGit.layer,
         RefreshAllWorktreeGit.layer,
+        PullPrimaryBranches.toLayer(() => Effect.void),
   StartGitAction.toLayer(() => Effect.die("unused")),
   PushBranch.toLayer(() => Effect.die("unused")),
   MergeIntoBase.toLayer(() => Effect.die("unused")),

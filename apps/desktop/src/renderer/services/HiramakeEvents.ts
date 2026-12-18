@@ -9,6 +9,11 @@ export type EventStreamItem =
   | { readonly _tag: "Snapshot"; readonly workspace: WorkspaceState }
   | { readonly _tag: "Event"; readonly stored: StoredEvent }
 
+/** The server pulled a primary branch or fetched a remote, which may have changed any worktree's git status. */
+export interface GitRefsUpdatedItem {
+  readonly _tag: "GitRefsUpdated"
+}
+
 export class EventsDisconnected extends Schema.TaggedError<EventsDisconnected>()("EventsDisconnected", {
   message: Schema.String,
 }) {}
@@ -24,9 +29,9 @@ const errorMessage = (err: unknown): string => {
 /** How long to wait between attempts to reach the server again; it never gives up. */
 export const reconnectSchedule = Schedule.min([Schedule.exponential("500 millis"), Schedule.spaced("10 seconds")])
 
-/** Live SSE client for GET /events: one `Snapshot`, then each event as it happens. */
+/** Live SSE client for GET /events: one `Snapshot`, then each event and `GitRefsUpdated` as it happens. */
 export class HiramakeEvents extends Context.Service<HiramakeEvents, {
-  readonly stream: Stream.Stream<EventStreamItem, EventsDisconnected>
+  readonly stream: Stream.Stream<EventStreamItem | GitRefsUpdatedItem, EventsDisconnected>
 }>()("hiramake/desktop/HiramakeEvents") {
   static readonly layer = Layer.effect(
     HiramakeEvents,
@@ -37,7 +42,7 @@ export class HiramakeEvents extends Context.Service<HiramakeEvents, {
         HttpClient.withScope,
       )
 
-      const stream: Stream.Stream<EventStreamItem, EventsDisconnected> = Stream.unwrap(
+      const stream: Stream.Stream<EventStreamItem | GitRefsUpdatedItem, EventsDisconnected> = Stream.unwrap(
         Effect.gen(function*() {
           const req = HttpClientRequest.get(`${config.serverUrl}/events`).pipe(
             HttpClientRequest.setHeader("accept", "text/event-stream"),
@@ -46,11 +51,10 @@ export class HiramakeEvents extends Context.Service<HiramakeEvents, {
           const events = res.stream.pipe(
             Stream.decodeText,
             Stream.pipeThroughChannel(Sse.decodeDataSchema(EventMessage)),
-            Stream.map(({ data }): EventStreamItem =>
-              "_tag" in data
-                ? { _tag: "Snapshot", workspace: fromSnapshot(data) }
-                : { _tag: "Event", stored: data }
-            ),
+            Stream.map(({ data }): EventStreamItem | GitRefsUpdatedItem => {
+              if (!("_tag" in data)) return { _tag: "Event", stored: data }
+              return data._tag === "Snapshot" ? { _tag: "Snapshot", workspace: fromSnapshot(data) } : data
+            }),
           )
           return Stream.concat(
             events,

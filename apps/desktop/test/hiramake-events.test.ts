@@ -11,7 +11,12 @@ import {
   type WorkspaceState,
 } from "@hiramake/protocol"
 import { HiramakeClient } from "../src/renderer/services/HiramakeClient"
-import { HiramakeEvents, EventsDisconnected, type EventStreamItem } from "../src/renderer/services/HiramakeEvents"
+import {
+  EventsDisconnected,
+  type EventStreamItem,
+  type GitRefsUpdatedItem,
+  HiramakeEvents,
+} from "../src/renderer/services/HiramakeEvents"
 import { DesktopBridge } from "../src/renderer/services/DesktopBridge"
 import { EventFeed } from "../src/renderer/services/EventFeed"
 import { LiveThread } from "../src/renderer/state/LiveThread"
@@ -59,7 +64,7 @@ const snapshot = (...events: ReadonlyArray<StoredEvent>): EventStreamItem => ({
 })
 const live = (stored: StoredEvent): EventStreamItem => ({ _tag: "Event", stored })
 
-test("HiramakeEvents gives the workspace as it is, then each event, and fails with EventsDisconnected on EOF", async () => {
+test("HiramakeEvents gives the workspace as it is, then each event and pull, and fails with EventsDisconnected on EOF", async () => {
   const seenRequests: Array<{ url: string; accept: string | undefined }> = []
   const mockHttp = Layer.succeed(
     HttpClient.HttpClient,
@@ -69,6 +74,7 @@ test("HiramakeEvents gives the workspace as it is, then each event, and fails wi
         ": ping\n\n",
         `event: message\ndata: ${JSON.stringify(toSnapshot(workspaceAfter(stored1, stored2)))}\n\n`,
         `id: 3\nevent: message\ndata: ${JSON.stringify(stored3)}\n\n`,
+        `event: message\ndata: ${JSON.stringify({ _tag: "GitRefsUpdated" })}\n\n`,
       ]
       return Effect.succeed(
         HttpClientResponse.fromWeb(
@@ -82,7 +88,7 @@ test("HiramakeEvents gives the workspace as it is, then each event, and fails wi
     }),
   )
 
-  const emitted: Array<EventStreamItem> = []
+  const emitted: Array<EventStreamItem | GitRefsUpdatedItem> = []
   const err = await Effect.gen(function*() {
     const events = yield* HiramakeEvents
     return yield* events.stream.pipe(
@@ -98,7 +104,7 @@ test("HiramakeEvents gives the workspace as it is, then each event, and fails wi
   expect(seenRequests).toEqual([
     { url: "http://127.0.0.1:4100/events", accept: "text/event-stream" },
   ])
-  expect(emitted).toEqual([snapshot(stored1, stored2), live(stored3)])
+  expect(emitted).toEqual([snapshot(stored1, stored2), live(stored3), { _tag: "GitRefsUpdated" }])
   expect(err).toBeInstanceOf(EventsDisconnected)
 })
 
@@ -145,7 +151,7 @@ test("HiramakeEvents normalizes transport failures to EventsDisconnected", async
 })
 
 /** Stands in for the SSE connection: each connection gives its `items`, then drops, the last one excepted. */
-const connections = (...connections: ReadonlyArray<ReadonlyArray<EventStreamItem>>) => {
+const connections = (...connections: ReadonlyArray<ReadonlyArray<EventStreamItem | GitRefsUpdatedItem>>) => {
   let connected = 0
   const layer = Layer.succeed(
     HiramakeEvents,
@@ -367,6 +373,35 @@ test("LiveWorkspace reads a worktree's git status once for tools that finish tog
     expect(fetches).toBe(1)
     yield* Effect.repeat(TestClock.adjust("50 millis"), { times: 4 })
     expect(fetches).toBe(2)
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(Layer.merge(workspaceLayer(layer), status)),
+    Effect.runPromise,
+  )
+})
+
+test("LiveWorkspace reads git again when the server has pulled, with the workspace as it was", async () => {
+  const path = "/tmp/repo"
+  let fetches = 0
+  const { layer } = connections([snapshot(stored1, stored2), { _tag: "GitRefsUpdated" }])
+  const status = WorktreeGitStatus.toLayer(({ path }) =>
+    Effect.sync(() => {
+      fetches++
+      return makeGitStatus(path)
+    })
+  )
+
+  await Effect.gen(function*() {
+    yield* WorktreeGitStatus.changes({ path }).pipe(Stream.runDrain, Effect.forkChild)
+    yield* WorktreeGitStatus.get({ path })
+    expect(fetches).toBe(1)
+
+    const workspace = yield* LiveWorkspace
+    const states: Array<unknown> = []
+    yield* workspace({}).pipe(Stream.runForEach((state) => Effect.sync(() => states.push(state))), Effect.forkChild)
+    yield* Effect.repeat(TestClock.adjust("50 millis"), { times: 8 })
+    expect(fetches).toBe(2)
+    expect(states).toHaveLength(1)
   }).pipe(
     Effect.scoped,
     Effect.provide(Layer.merge(workspaceLayer(layer), status)),

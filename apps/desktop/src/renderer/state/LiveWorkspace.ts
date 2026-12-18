@@ -126,6 +126,9 @@ export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("hiramak
             ),
             Stream.retry(reconnectSchedule),
             Stream.orDie,
+            // Not an event of the workspace or a thread: only git is read again.
+            Stream.tap((item) => item._tag === "GitRefsUpdated" ? Queue.offer(gitChanges, "anywhere") : Effect.void),
+            Stream.filter((item): item is EventStreamItem => item._tag !== "GitRefsUpdated"),
             Stream.mapEffect((item) =>
               Effect.suspend(() => receive(item)).pipe(
                 Effect.andThen(feed.publish(item)),
