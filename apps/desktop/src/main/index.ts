@@ -11,11 +11,16 @@ const SCHEME = "hiramake"
 const TITLEBAR_HEIGHT = 40
 const THEME_SOURCES: ReadonlyArray<ThemeSource> = ["system", "light", "dark"]
 
-/** The Windows/Linux window controls, in the values `--color-bg` and `--color-tx-2` have in theme.css. */
+/**
+ * What the window shows where there is no page: before the first paint, and while it closes, when the page is already
+ * gone. Electron's default is white. The values are those of `--color-bg` in theme.css.
+ */
+const backgroundColor = (): string => nativeTheme.shouldUseDarkColors ? "#100f0f" : "#fffcf0"
+
+/** The Windows/Linux window controls; the symbols have the values of `--color-tx-2` in theme.css. */
 const titleBarOverlay = (): Electron.TitleBarOverlayOptions => ({
-  ...(nativeTheme.shouldUseDarkColors
-    ? { color: "#100f0f", symbolColor: "#878580" }
-    : { color: "#fffcf0", symbolColor: "#6f6e69" }),
+  color: backgroundColor(),
+  symbolColor: nativeTheme.shouldUseDarkColors ? "#878580" : "#6f6e69",
   height: TITLEBAR_HEIGHT,
 })
 
@@ -59,6 +64,9 @@ function createWindow() {
     height: 800,
     name: "main",
     windowStatePersistence: true,
+    // Shown once the page is painted. By then it has set its theme too, which may not be the system's.
+    show: false,
+    backgroundColor: backgroundColor(),
     // The renderer draws its own title bar: the sidebar header and the tab bar share the top row.
     titleBarStyle: "hidden",
     ...(process.platform === "darwin"
@@ -70,6 +78,7 @@ function createWindow() {
       sandbox: true,
     },
   })
+  win.once("ready-to-show", () => win.show())
   win.webContents.setWindowOpenHandler(({ url }) => {
     openExternal(url)
     return { action: "deny" }
@@ -147,11 +156,12 @@ const start = () => {
   ipcMain.handle("hiramake:set-theme", (_event, theme: ThemeSource) => {
     if (THEME_SOURCES.includes(theme)) nativeTheme.themeSource = theme
   })
-  if (process.platform !== "darwin") {
-    nativeTheme.on("updated", () => {
-      for (const win of BrowserWindow.getAllWindows()) win.setTitleBarOverlay(titleBarOverlay())
-    })
-  }
+  nativeTheme.on("updated", () => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.setBackgroundColor(backgroundColor())
+      if (process.platform !== "darwin") win.setTitleBarOverlay(titleBarOverlay())
+    }
+  })
 
   createWindow()
   app.on("activate", () => {
