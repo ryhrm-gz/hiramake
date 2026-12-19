@@ -97,7 +97,8 @@ export const ProviderPermissionModes: Record<ProviderKind, ReadonlyArray<Permiss
 
 /**
  * What the app has an agent do with git in a worktree: each runs in a thread of its own, from a prompt the server has.
- * A push and a merge take no judgement, so the server runs git for them itself (`pushBranch`, `mergeIntoBase`).
+ * A push and a merge take no judgement, so the server runs git for them itself (`pushBranch`,
+ * `mergeFromBase`, `mergeIntoBase`).
  */
 export const GitActions = [
   "commit",
@@ -558,6 +559,8 @@ export const GitStatus = Schema.Struct({
   /** The branch a worktree was created from; null when unknown or gone, and for a project's own folder. */
   baseBranch: Schema.NullOr(Schema.String),
   commitsAheadOfBase: Schema.Int,
+  /** Commits the base branch got since the worktree's branch left it, or last took it in. */
+  commitsBehindBase: Schema.Int,
   /** Null without a remote, a branch or a commit. */
   push: Schema.NullOr(GitPushTarget),
   files: Schema.Array(GitFileStatus),
@@ -627,7 +630,7 @@ export const GitPush = Schema.Struct({
 })
 export type GitPush = typeof GitPush.Type
 
-/** What was merged, and into what. */
+/** The two branches of a merge, whichever of them went into the other. */
 export const GitMerge = Schema.Struct({
   branch: Schema.String,
   baseBranch: Schema.String,
@@ -1256,7 +1259,7 @@ export class PushRejected extends Schema.TaggedError<PushRejected>()(
   { httpApiStatus: 409 },
 ) {}
 
-/** The worktree's branch has no commit that its base branch lacks, or no base branch. */
+/** The branch to merge has no commit that the other one lacks, or the worktree has no base branch. */
 export class NothingToMerge extends Schema.TaggedError<NothingToMerge>()(
   "NothingToMerge",
   { path: Schema.String },
@@ -1533,6 +1536,12 @@ export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
   }),
   /** Merges the commits of a worktree's branch into the local branch it was created from. */
   HttpApiEndpoint.post("mergeIntoBase", "/git/merge", {
+    payload: Schema.Struct({ path: Schema.NonEmptyString }),
+    success: GitMerge,
+    error: [WorktreeNotFound, NotAGitRepository, NothingToMerge, MergeConflicts, GitCommandFailed],
+  }),
+  /** Merges what the local branch a worktree was created from got since into the worktree's branch. */
+  HttpApiEndpoint.post("mergeFromBase", "/git/merge-from-base", {
     payload: Schema.Struct({ path: Schema.NonEmptyString }),
     success: GitMerge,
     error: [WorktreeNotFound, NotAGitRepository, NothingToMerge, MergeConflicts, GitCommandFailed],

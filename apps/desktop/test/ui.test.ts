@@ -87,7 +87,7 @@ import { GitDiffPanelNoDeps } from "../src/renderer/components/git/GitDiffPanel"
 import { GIT_OPERATION_LABELS, type GitOperation } from "../src/renderer/components/git/lib/gitOperations"
 import { WorktreeBranchNoDeps } from "../src/renderer/components/git/WorktreeBranch"
 import { branchGroups, uncommittedGroups } from "../src/renderer/components/git/lib/diffEntries"
-import { MergeIntoBase, PullPrimaryBranches, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
+import { MergeFromBase, MergeIntoBase, PullPrimaryBranches, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../src/renderer/services/GitQueries"
 import {
   NewThreadConfigRow,
   NewThreadConfigRowEvents,
@@ -303,6 +303,7 @@ const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitSta
     behind: 0,
     baseBranch: null,
     commitsAheadOfBase: 0,
+    commitsBehindBase: 0,
     push: null,
     files,
     totalFiles: overrides.totalFiles ?? files.length,
@@ -320,6 +321,7 @@ const unusedGitLayers = Layer.mergeAll(
   ),
   StartGitAction.toLayer(() => Effect.die("unused")),
   PushBranch.toLayer(() => Effect.die("unused")),
+  MergeFromBase.toLayer(() => Effect.die("unused")),
   MergeIntoBase.toLayer(() => Effect.die("unused")),
   RefreshWorktreeGit.toLayer(() => Effect.void),
   RefreshAllWorktreeGit.toLayer(() => Effect.void),
@@ -836,6 +838,37 @@ test("BranchMenu offers the merge into the base branch, and marks it once there 
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
+test("BranchMenu offers to take in the base branch, and marks it once nothing else is next", () => {
+  const path = "/Users/me/wt/feat"
+  const trigger = HtmlLocator.role("button")
+  const takeIn = HtmlLocator.role("menuitem", { name: /を取り込む/ })
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, connected: true, running: null })
+    const load = (overrides: Partial<GitStatus>) => s.loaded("status", makeGitStatus(path, { branch: "feat", ...overrides }))
+    load({}).childEmit(Menu, "menu", openMenu).expect(takeIn).toBeAbsent()
+    load({ baseBranch: "main" })
+      .expect(takeIn).toHaveText("main を取り込む")
+      .expect(takeIn).toHaveAttribute("aria-disabled", "true")
+    const behind = { baseBranch: "main", commitsBehindBase: 3 }
+    load(behind)
+      .expect(trigger).toHaveText("変更なし取り込み可能")
+      .expect(takeIn).toHaveText("main を取り込む↓3")
+      .expect(takeIn).toHaveAttribute("aria-disabled", false)
+      .childEmit(Menu, "menu", pickItem("mergeFromBase"))
+      .emitted(BranchMenuEvents.PickedGitOperation({ operation: "mergeFromBase" }))
+    load({ ...behind, commitsAheadOfBase: 2 }).expect(trigger).toHaveText("変更なし↓3マージ可能")
+    const push = { remote: "origin", ahead: 1, behind: 0 }
+    load({ ...behind, push }).expect(trigger).toHaveText("変更なし↓3プッシュ可能")
+    load({ ...behind, push, files: [modifiedFile("a.ts", 2, 0)] })
+      .expect(trigger).toHaveText("未コミットの変更+2−0↑1↓3コミット可能")
+      .expect(takeIn).toHaveAttribute("aria-disabled", false)
+    load({ ...behind, files: [conflictedFile("a.ts")] }).expect(takeIn).toHaveAttribute("aria-disabled", "true")
+    s.props({ path, connected: true, running: "mergeFromBase" })
+    load(behind).expect(trigger).toHaveText("変更なし取り込み中…")
+      .expect(takeIn).toHaveText("main を取り込む実行中…")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
 test("BranchMenu offers a pull request, a commit that is pushed at once and a resolution where they apply", () => {
   const path = "/Users/me/wt/feat"
   const item = (name: string | RegExp) => HtmlLocator.role("menuitem", { name })
@@ -947,6 +980,18 @@ test("App pushes and merges without an agent, one git operation at a time, and t
     expect(running()).toBe("mergeIntoBase")
     s.resolve(MergeIntoBase, { branch: "feat", baseBranch: "main" }).expectExact(ShowToast)
     expect(s.pending[0]?.command.args).toEqual({ id: `merged:${cwd}`, title: "main にマージしました", description: "feat" })
+    s.resolve(ShowToast, Component.noop)
+    expect(running()).toBeNull()
+
+    pickOperation("mergeFromBase").expectExact(MergeFromBase)
+    expect(s.pending[0]?.command.args).toEqual({ path: cwd })
+    expect(running()).toBe("mergeFromBase")
+    s.resolve(MergeFromBase, { branch: "feat", baseBranch: "main" }).expectExact(ShowToast)
+    expect(s.pending[0]?.command.args).toEqual({
+      id: `merged-from-base:${cwd}`,
+      title: "main を取り込みました",
+      description: "feat",
+    })
     s.resolve(ShowToast, Component.noop)
     expect(running()).toBeNull()
 
@@ -3729,6 +3774,7 @@ test("App Play integrates HiramakeClient /git/status sidebar badges and /git/dif
         PullPrimaryBranches.toLayer(() => Effect.void),
   StartGitAction.toLayer(() => Effect.die("unused")),
   PushBranch.toLayer(() => Effect.die("unused")),
+  MergeFromBase.toLayer(() => Effect.die("unused")),
   MergeIntoBase.toLayer(() => Effect.die("unused")),
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),

@@ -60,6 +60,7 @@ const withWorktree = <E>(
     readonly path: string
     readonly branch: string
     readonly merge: ReturnType<GitService["Service"]["mergeIntoBase"]>
+    readonly takeIn: ReturnType<GitService["Service"]["mergeFromBase"]>
   }) => Effect.Effect<void, E, GitService>,
 ) =>
   Effect.gen(function*() {
@@ -72,7 +73,8 @@ const withWorktree = <E>(
     commitFile(repo, "a.txt", "one\n")
     yield* (yield* ProjectService).addProject(repo)
     const { path, branch } = yield* (yield* WorktreeService).createWorktree(repo)
-    yield* body({ repo, path, branch, merge: (yield* GitService).mergeIntoBase(path) })
+    const { mergeIntoBase, mergeFromBase } = yield* GitService
+    yield* body({ repo, path, branch, merge: mergeIntoBase(path), takeIn: mergeFromBase(path) })
   }).pipe(Effect.scoped, Effect.provide(Live), Effect.runPromise)
 
 test("fast-forwards the base branch where it is checked out, and leaves what is uncommitted in both", () =>
@@ -168,9 +170,52 @@ test("takes back a merge that a hook refuses, but never one the user has open", 
     expect(git(repo, "rev-parse", "MERGE_HEAD")).toBe(git(repo, "rev-parse", "topic"))
   })))
 
+test("takes in what the base branch got since, and leaves what is uncommitted and the base branch alone", () =>
+  withWorktree(Effect.fnUntraced(function*({ repo, path, branch, takeIn }) {
+    const { getStatus } = yield* GitService
+    expect(yield* Effect.flip(takeIn)).toMatchObject({ _tag: "NothingToMerge", path })
+    commitFile(repo, "b.txt", "main\n")
+    write(path, "a.txt", "being edited\n")
+    expect(yield* getStatus(path)).toMatchObject({ commitsAheadOfBase: 0, commitsBehindBase: 1 })
+
+    // Without commits of its own, the branch only moves on.
+    expect(yield* takeIn).toEqual({ branch, baseBranch: "main" })
+    expect(git(path, "rev-parse", "HEAD")).toBe(git(repo, "rev-parse", "main"))
+    expect(git(path, "status", "--porcelain")).toBe(" M a.txt")
+    expect(yield* Effect.flip(takeIn)).toMatchObject({ _tag: "NothingToMerge" })
+
+    commitFile(path, "c.txt", "new\n")
+    commitFile(repo, "b.txt", "main again\n")
+    const main = git(repo, "rev-parse", "main")
+    expect(yield* getStatus(path)).toMatchObject({ commitsAheadOfBase: 1, commitsBehindBase: 1 })
+    yield* takeIn
+    expect(git(path, "log", "-1", "--format=%s")).toBe(`Merge branch 'main' into ${branch}`)
+    expect(readFileSync(join(path, "b.txt"), "utf8")).toBe("main again\n")
+    expect(git(path, "status", "--porcelain")).toBe(" M a.txt")
+    expect(git(repo, "rev-parse", "main")).toBe(main)
+    expect((yield* getStatus(path)).commitsBehindBase).toBe(0)
+  })))
+
+test("takes in nothing when the base branch conflicts, or what is uncommitted is in the way", () =>
+  withWorktree(Effect.fnUntraced(function*({ repo, path, takeIn }) {
+    commitFile(repo, "a.txt", "main\n")
+    write(path, "a.txt", "being edited\n")
+    const head = git(path, "rev-parse", "HEAD")
+    expect(yield* Effect.flip(takeIn)).toMatchObject({ _tag: "GitCommandFailed", message: expect.stringContaining("a.txt") })
+    expect(git(path, "rev-parse", "HEAD")).toBe(head)
+    expect(readFileSync(join(path, "a.txt"), "utf8")).toBe("being edited\n")
+
+    commitFile(path, "a.txt", "ours\n")
+    const own = git(path, "rev-parse", "HEAD")
+    expect(yield* Effect.flip(takeIn)).toMatchObject({ _tag: "MergeConflicts", path, baseBranch: "main" })
+    expect(git(path, "rev-parse", "HEAD")).toBe(own)
+    expect(git(path, "status", "--porcelain")).toBe("")
+  })))
+
 test("has nothing to merge for a project's own folder", () =>
   withWorktree(Effect.fnUntraced(function*({ repo }) {
     commitFile(repo, "b.txt", "new\n")
+    expect(yield* Effect.flip((yield* GitService).mergeFromBase(repo))).toMatchObject({ _tag: "NothingToMerge" })
     expect(yield* Effect.flip((yield* GitService).mergeIntoBase(repo))).toMatchObject({ _tag: "NothingToMerge" })
   })))
 

@@ -68,6 +68,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   StartedGitAction: { path: Schema.String, threadId: Schema.String },
   SucceededPush: { path: Schema.String, remote: Schema.String, branch: Schema.String },
   SucceededMerge: { path: Schema.String, branch: Schema.String, baseBranch: Schema.String },
+  SucceededMergeFromBase: { path: Schema.String, branch: Schema.String, baseBranch: Schema.String },
   FailedGitOperation: { path: Schema.String, message: Schema.String },
   OpenedHistoryThread: { threadId: Schema.String },
   ClickedDeleteThread: { threadId: Schema.String },

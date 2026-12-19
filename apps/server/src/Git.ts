@@ -566,15 +566,19 @@ export class Git extends Context.Service<Git, {
           baseCandidate !== parsed.branch &&
           parsed.headOid !== null
 
-        const [unstagedStats, stagedStats, baseAhead, push] = yield* Effect.all([
+        const [unstagedStats, stagedStats, base, push] = yield* Effect.all([
           hasUnstagedTracked ? numstat(cwd, []) : Effect.succeed(new Map<string, GitNumstatEntry>()),
           hasStaged ? numstat(cwd, ["--cached"]) : Effect.succeed(new Map<string, GitNumstatEntry>()),
           wantBaseCount
-            ? run(cwd, ["rev-list", "--count", `refs/heads/${baseCandidate}..HEAD`, "--"], { readOnly: true }).pipe(
+            ? run(
+              cwd,
+              ["rev-list", "--left-right", "--count", `refs/heads/${baseCandidate}...HEAD`, "--"],
+              { readOnly: true },
+            ).pipe(
               Effect.map((r) => {
                 if (r.exitCode !== 0) return null
-                const count = Number.parseInt(r.stdout.trim(), 10)
-                return Number.isInteger(count) && count >= 0 ? count : null
+                const [behind = 0, ahead = 0] = r.stdout.trim().split("\t").map(Number)
+                return { branch: baseCandidate, ahead, behind }
               }),
             )
             : Effect.succeed(null),
@@ -602,8 +606,9 @@ export class Git extends Context.Service<Git, {
           upstream: parsed.upstream,
           ahead: parsed.ahead,
           behind: parsed.behind,
-          baseBranch: baseAhead !== null ? baseCandidate! : null,
-          commitsAheadOfBase: baseAhead ?? 0,
+          baseBranch: base?.branch ?? null,
+          commitsAheadOfBase: base?.ahead ?? 0,
+          commitsBehindBase: base?.behind ?? 0,
           push,
           files,
           totalFiles,

@@ -28,7 +28,7 @@ import { FilesPanelNoDeps } from "../files/FilesPanel"
 import { GitDiffPanelNoDeps } from "../git/GitDiffPanel"
 import type { GitOperation } from "../git/lib/gitOperations"
 import { WorktreeFileContent, WorktreeFileList } from "../../services/FileQueries"
-import { MergeIntoBase, PullPrimaryBranches, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
+import { MergeFromBase, MergeIntoBase, PullPrimaryBranches, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../../services/GitQueries"
 import { LiveThread } from "../../state/LiveThread"
 import { LiveWorkspace } from "../../state/LiveWorkspace"
 import { NewThreadPanel } from "../thread/NewThreadPanel"
@@ -522,7 +522,7 @@ const discardWorktree = (path: string) =>
 const gitOperationIn = (model: AppModel, workspace: WorkspaceState, path: string): GitOperation | null =>
   model.gitOperations[path] ?? runningGitAction(workspace, path)
 
-/** A push and a merge run git as it is. The rest is for an agent, in a thread of its own. */
+/** A push and the merges run git as it is. The rest is for an agent, in a thread of its own. */
 const runGitOperation = (path: string, operation: GitOperation) => {
   const onFailure = (err: { readonly message: string }) => AppMessage.FailedGitOperation({ path, message: err.message })
   switch (operation) {
@@ -536,6 +536,14 @@ const runGitOperation = (path: string, operation: GitOperation) => {
       return MergeIntoBase.make({ path }).pipe(
         Command.match({
           onSuccess: ({ branch, baseBranch }) => AppMessage.SucceededMerge({ path, branch, baseBranch }),
+          onFailure,
+        }),
+        Command.afterRefetch("5 seconds"),
+      )
+    case "mergeFromBase":
+      return MergeFromBase.make({ path }).pipe(
+        Command.match({
+          onSuccess: ({ branch, baseBranch }) => AppMessage.SucceededMergeFromBase({ path, branch, baseBranch }),
           onFailure,
         }),
         Command.afterRefetch("5 seconds"),
@@ -902,6 +910,10 @@ export const AppNoDeps = AppDef.make({
       $.evolve({ gitOperations: (operations) => withoutPath(operations, path) }).run(
         ShowToast.make({ id: `merged:${path}`, title: `${baseBranch} にマージしました`, description: branch }),
       ),
+    SucceededMergeFromBase: ($, { path, branch, baseBranch }) =>
+      $.evolve({ gitOperations: (operations) => withoutPath(operations, path) }).run(
+        ShowToast.make({ id: `merged-from-base:${path}`, title: `${baseBranch} を取り込みました`, description: branch }),
+      ),
     // Its tab comes to the front: the agent may ask for approval there, and says in it how it went.
     StartedGitAction: ($, { path, threadId }) => {
       const next = $.evolve({
@@ -1044,6 +1056,7 @@ const AppDomainLive = Layer.mergeAll(
   WorktreeFileContent.layer.pipe(Layer.provide(HiramakeClient.layer)),
   StartGitAction.layer.pipe(Layer.provide(HiramakeClient.layer)),
   PushBranch.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  MergeFromBase.layer.pipe(Layer.provide(HiramakeClient.layer)),
   MergeIntoBase.layer.pipe(Layer.provide(HiramakeClient.layer)),
   RefreshWorktreeGit.layer,
   RefreshAllWorktreeGit.layer,

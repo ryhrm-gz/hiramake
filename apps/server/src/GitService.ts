@@ -68,6 +68,8 @@ export class GitService extends Context.Service<GitService, {
   push(path: string): Effect.Effect<GitPush, PushError>
   /** Merges the commits of a worktree's branch into the local branch it was created from. */
   mergeIntoBase(path: string): Effect.Effect<GitMerge, MergeError>
+  /** Merges what that branch got since into the worktree's, in the worktree's folder. */
+  mergeFromBase(path: string): Effect.Effect<GitMerge, MergeError>
   /** Files and folders that match `query`, best first. */
   searchFiles(path: string, query: string): Effect.Effect<ReadonlyArray<FileEntry>, GitStatusError>
   /** Every file, tracked or not, except ignored ones. */
@@ -277,23 +279,34 @@ export class GitService extends Context.Service<GitService, {
         return { remote, branch } satisfies GitPush
       })
 
-      const mergeIntoBase = Effect.fn("GitService.mergeIntoBase")(function*(rawPath: string) {
+      /** Merges a worktree's branch `into` its base branch, or takes in what is new `from` that one. */
+      const mergeWithBase = Effect.fnUntraced(function*(rawPath: string, direction: "into" | "from") {
         const target = yield* resolveTarget(rawPath)
         const { cwd } = target
-        const { branch, baseBranch, commitsAheadOfBase } = yield* baseBranchOf(target).pipe(
+        const { branch, baseBranch, commitsAheadOfBase, commitsBehindBase } = yield* baseBranchOf(target).pipe(
           Effect.flatMap((base) => git.status(cwd, { baseBranch: base })),
           Effect.mapError(commandFailed(cwd)),
         )
-        if (branch === null || baseBranch === null || commitsAheadOfBase === 0) {
+        const commits = direction === "into" ? commitsAheadOfBase : commitsBehindBase
+        if (branch === null || baseBranch === null || commits === 0) {
           return yield* new NothingToMerge({ path: cwd })
         }
-        const merged = yield* git.merge(cwd, { from: branch, into: baseBranch }).pipe(
-          Effect.mapError(commandFailed(cwd)),
-        )
+        const merged = yield* git.merge(
+          cwd,
+          direction === "into" ? { from: branch, into: baseBranch } : { from: baseBranch, into: branch },
+        ).pipe(Effect.mapError(commandFailed(cwd)))
         if (!merged) return yield* new MergeConflicts({ path: cwd, baseBranch })
         return { branch, baseBranch } satisfies GitMerge
         // Worktrees that merge into the same branch take turns.
       }, Semaphore.withPermits(mergeSemaphore, 1))
+
+      const mergeIntoBase = Effect.fn("GitService.mergeIntoBase")(function*(rawPath: string) {
+        return yield* mergeWithBase(rawPath, "into")
+      })
+
+      const mergeFromBase = Effect.fn("GitService.mergeFromBase")(function*(rawPath: string) {
+        return yield* mergeWithBase(rawPath, "from")
+      })
 
       // One listing answers the searches sent as a name is typed.
       const fileListings = yield* Cache.makeWith(
@@ -353,6 +366,7 @@ export class GitService extends Context.Service<GitService, {
         getDiff,
         push,
         mergeIntoBase,
+        mergeFromBase,
         searchFiles,
         listFiles,
         readFile,

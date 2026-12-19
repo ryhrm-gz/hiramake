@@ -4,7 +4,7 @@
 import type { GitBranchFile, GitFileStatus, GitStatus } from "@hiramake/protocol"
 import { Duration, Effect, Layer } from "effect"
 import { CommandError, CopyText } from "../services/Commands"
-import { MergeIntoBase, PullPrimaryBranches, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
+import { MergeFromBase, MergeIntoBase, PullPrimaryBranches, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
 
 export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitStatus => {
   const files = overrides.files ?? []
@@ -18,6 +18,7 @@ export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}):
     behind: 0,
     baseBranch: null,
     commitsAheadOfBase: 0,
+    commitsBehindBase: 0,
     push: null,
     totalFiles: files.length,
     filesTruncated: false,
@@ -146,6 +147,10 @@ export const gitLayer = (fixture: GitFixture) => {
   const delay = fixture.latency ?? Duration.zero
   const statusOf = (path: string): GitStatus =>
     typeof fixture.status === "function" ? fixture.status(path) : { ...fixture.status, path }
+  const mergeOf = (path: string) => {
+    const { branch, baseBranch } = statusOf(path)
+    return Effect.succeed({ branch: branch ?? "main", baseBranch: baseBranch ?? "main" }).pipe(Effect.delay("1500 millis"))
+  }
   return Layer.mergeAll(
     WorktreeGitStatus.toLayer(({ path }) => Effect.succeed(statusOf(path)).pipe(Effect.delay(delay))),
     WorktreeGitBranchChanges.toLayer(({ path }) => {
@@ -172,10 +177,8 @@ export const gitLayer = (fixture: GitFixture) => {
     PushBranch.toLayer(({ path }) =>
       Effect.succeed({ remote: "origin", branch: statusOf(path).branch ?? "main" }).pipe(Effect.delay("1500 millis"))
     ),
-    MergeIntoBase.toLayer(({ path }) => {
-      const { branch, baseBranch } = statusOf(path)
-      return Effect.succeed({ branch: branch ?? "main", baseBranch: baseBranch ?? "main" }).pipe(Effect.delay("1500 millis"))
-    }),
+    MergeIntoBase.toLayer(({ path }) => mergeOf(path)),
+    MergeFromBase.toLayer(({ path }) => mergeOf(path)),
     RefreshWorktreeGit.toLayer(() => Effect.sleep("400 millis")),
     RefreshAllWorktreeGit.toLayer(() => Effect.void),
     PullPrimaryBranches.toLayer(() => Effect.void),

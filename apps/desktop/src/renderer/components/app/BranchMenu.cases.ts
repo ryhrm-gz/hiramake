@@ -76,6 +76,27 @@ export const BranchMenuCases = Case.make(BranchMenuNoDeps, {
     model: { open: true },
     layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { branch: "feat/login", baseBranch: "main" }) }),
   },
+  /** The base branch has moved on, and nothing was done in the worktree yet. */
+  behindBase: {
+    props,
+    model: { open: true },
+    layer: gitLayer({
+      status: makeGitStatus(FIXTURE_CWD, { branch: "feat/login", baseBranch: "main", commitsBehindBase: 4 }),
+    }),
+  },
+  /** It has moved on while something else comes next. */
+  mergeableAndBehindBase: {
+    props,
+    model: { open: true },
+    layer: gitLayer({
+      status: makeGitStatus(FIXTURE_CWD, {
+        branch: "feat/login",
+        baseBranch: "main",
+        commitsAheadOfBase: 3,
+        commitsBehindBase: 4,
+      }),
+    }),
+  },
   creatingPullRequest: {
     props: { ...props, running: "createPullRequest" },
     model: { open: true },

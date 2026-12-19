@@ -116,6 +116,7 @@ const GitHandlers = HttpApiBuilder.group(
       readFile: ({ query }) => git.readFile(query.path, query.file),
       pushBranch: ({ payload }) => git.push(payload.path),
       mergeIntoBase: ({ payload }) => git.mergeIntoBase(payload.path),
+      mergeFromBase: ({ payload }) => git.mergeFromBase(payload.path),
       pullPrimaryBranches: () => primaryBranches.pull,
       startGitAction: ({ payload }) => actions.start(payload),
     })

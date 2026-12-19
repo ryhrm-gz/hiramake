@@ -196,6 +196,7 @@ const RUNNING_LABELS = {
   commitAndPush: "コミットとプッシュ中…",
   push: "プッシュ中…",
   createPullRequest: "PR を作成中…",
+  mergeFromBase: "取り込み中…",
   mergeIntoBase: "マージ中…",
   resolveConflicts: "競合を解決中…",
 } as const satisfies Record<GitOperation, string>
@@ -213,28 +214,32 @@ const conflictMarkClass = `${markClass} bg-ye-bg-2 text-ye-tx`
 
 /**
  * Says in the button that there are conflicts, or the next thing that can be done: the commit, then the push, then the
- * merge. Commits to push while there are changes to commit too are only counted.
+ * merge, and with none of these, taking in the base branch. Commits to push while there are changes to commit too, and
+ * those to take in while something else is next, are only counted.
  */
 const NextMark = (h: H, status: GitStatus, can: (operation: GitOperation) => boolean) => {
   const mark = (operation: GitOperation, className: string, label: string) =>
     h.span.class(className).children(GitOperationIcons[operation](h, { size: 12 }), label)
   if (hasConflicts(status)) return can("resolveConflicts") && mark("resolveConflicts", conflictMarkClass, "競合あり")
+  const count = (text: string) => h.span.class("shrink-0 text-2xs tabular-nums text-tx-2").children(text)
+  const behindBase = can("mergeFromBase") && count(`↓${status.commitsBehindBase}`)
   if (can("commit")) {
-    return [
-      can("push") && h.span.class("shrink-0 text-2xs tabular-nums text-tx-2").children(`↑${status.push?.ahead}`),
-      mark("commit", readyMarkClass, "コミット可能"),
-    ]
+    return [can("push") && count(`↑${status.push?.ahead}`), behindBase, mark("commit", readyMarkClass, "コミット可能")]
   }
-  if (can("push")) return mark("push", readyMarkClass, "プッシュ可能")
-  return can("mergeIntoBase") && mark("mergeIntoBase", readyMarkClass, "マージ可能")
+  if (can("push")) return [behindBase, mark("push", readyMarkClass, "プッシュ可能")]
+  if (can("mergeIntoBase")) return [behindBase, mark("mergeIntoBase", readyMarkClass, "マージ可能")]
+  return can("mergeFromBase") && mark("mergeFromBase", readyMarkClass, "取り込み可能")
 }
+
+/** What a merge does with the base branch. */
+const MERGE_LABELS = { mergeFromBase: " を取り込む", mergeIntoBase: " にマージ" } as const
 
 /** The item's label. A merge names its base branch, of which a long name gives way and not what the item does. */
 const OperationLabel = (h: H, operation: GitOperation, status: GitStatus | null) =>
-  operation === "mergeIntoBase" && status?.baseBranch != null
+  (operation === "mergeFromBase" || operation === "mergeIntoBase") && status?.baseBranch != null
     ? h.span.class("flex flex-1 min-w-0 whitespace-pre").children(
       h.span.class("min-w-0 truncate").children(status.baseBranch),
-      h.span.class("shrink-0").children(" にマージ"),
+      h.span.class("shrink-0").children(MERGE_LABELS[operation]),
     )
     : h.span.class("flex-1").children(GIT_OPERATION_LABELS[operation])
 
@@ -253,6 +258,8 @@ const noteOf = (operation: GitOperation, status: GitStatus): string | null => {
       const { ahead, behind } = status.push
       return behind > 0 ? `リモートが ${behind} 件先行` : ahead > 0 ? `↑${ahead}` : null
     }
+    case "mergeFromBase":
+      return status.commitsBehindBase > 0 ? `↓${status.commitsBehindBase}` : null
     case "mergeIntoBase":
       return status.commitsAheadOfBase > 0 ? `${status.commitsAheadOfBase} コミット` : null
     case "resolveConflicts":

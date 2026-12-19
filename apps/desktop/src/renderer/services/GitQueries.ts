@@ -121,6 +121,25 @@ export class MergeIntoBase extends Command.Service<MergeIntoBase>()("hiramake/de
   )
 }
 
+/** Merges what is new in a worktree's base branch into its own branch, which changes the files of that worktree only. */
+export class MergeFromBase extends Command.Service<MergeFromBase>()("hiramake/desktop/MergeFromBase", {
+  args: { path: Schema.String },
+  mode: "concurrent",
+  success: GitMerge,
+  error: CommandError,
+  invalidates: ({ path }) => worktreeReads(path),
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* HiramakeClient
+      return ({ path }) =>
+        client.mergeFromBase({ payload: { path } }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
 /**
  * Asks the server to pull each project's primary branch now. What it changes comes as `GitRefsUpdated` over
  * `/events`, which reads git again; a failure is the next pull's to mend, so it shows nothing.

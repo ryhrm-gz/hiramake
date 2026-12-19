@@ -257,6 +257,7 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
         behind: 0,
         baseBranch: null,
         commitsAheadOfBase: 0,
+        commitsBehindBase: 0,
         push: { remote: "origin", ahead: 0, behind: 0 },
         files: [],
         totalFiles: 0,
@@ -283,6 +284,7 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
       expect(wtAheadStatus.branch).toBe("wt-feature")
       expect(wtAheadStatus.baseBranch).toBe("main")
       expect(wtAheadStatus.commitsAheadOfBase).toBe(2)
+      expect(wtAheadStatus.commitsBehindBase).toBe(0)
 
       // Make dirty changes in wt:
       // 1) Staged addition
@@ -506,7 +508,7 @@ test("a worktree remembers its base branch, and /git/branch compares it with whe
       writeFileSync(join(path, "note.md"), "a\nb\n")
 
       const status = yield* client.getGitStatus({ query })
-      expect(status).toMatchObject({ branch: "feat/renamed", baseBranch: "develop", commitsAheadOfBase: 1 })
+      expect(status).toMatchObject({ branch: "feat/renamed", baseBranch: "develop", commitsAheadOfBase: 1, commitsBehindBase: 1 })
 
       const changes = yield* client.getGitBranchChanges({ query })
       const file = { origPath: null, binary: false }
