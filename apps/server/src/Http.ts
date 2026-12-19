@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Schedule, Schema, Stream } from "effect"
+import { Effect, Layer, Schedule, Schema, Stream } from "effect"
 import { Sse } from "effect/encoding"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
@@ -12,12 +12,6 @@ import { ProjectService } from "./ProjectService"
 import { ProviderService } from "./ProviderService"
 import { TerminalService } from "./TerminalService"
 import { WorktreeService } from "./WorktreeService"
-
-/** Optional origin allow-list for terminal WebSocket upgrades; undefined skips origin checking (tests). */
-export const AllowedWsOrigins = Context.Reference<ReadonlyArray<string> | undefined>(
-  "hiramake/server/AllowedWsOrigins",
-  { defaultValue: () => undefined },
-)
 
 /** Every endpoint of the shared HttpApi's threads, mapped onto ProviderService and the log. */
 const ThreadsHandlers = HttpApiBuilder.group(
@@ -42,6 +36,10 @@ const ThreadsHandlers = HttpApiBuilder.group(
         threads.setPermissionMode(params.threadId, payload.permissionMode),
       setModel: ({ params, payload }) => threads.setModel(params.threadId, payload.model),
       setEffort: ({ params, payload }) => threads.setEffort(params.threadId, payload.effort),
+      countRunningThreads: () =>
+        store.workspace.pipe(Effect.map(({ threads }) => ({
+          count: [...threads.values()].filter((thread) => thread.status === "running").length,
+        }))),
       health: () => Effect.void,
     })
   }),
@@ -216,17 +214,12 @@ const EventsRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
 
 const TerminalWsRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
   const terminals = yield* TerminalService
-  const allowedOrigins = yield* AllowedWsOrigins
 
   yield* router.add(
     "GET",
     "/terminals/:terminalId/ws",
     Effect.gen(function*() {
       const request = yield* HttpServerRequest.HttpServerRequest
-      const origin = request.headers["origin"]
-      if (allowedOrigins !== undefined && origin !== undefined && !allowedOrigins.includes(origin)) {
-        return HttpServerResponse.text("Forbidden origin", { status: 403 })
-      }
       const params = yield* HttpRouter.params
       const terminalId = params.terminalId
       if (!terminalId || !(yield* terminals.has(terminalId))) {

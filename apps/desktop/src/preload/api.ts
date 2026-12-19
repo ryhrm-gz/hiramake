@@ -1,6 +1,8 @@
 /** What the preload script exposes to the renderer as `window.hiramake`. */
 export interface HiramakeConfig {
   readonly serverUrl: string
+  /** What every request to the server has to carry. It never goes into a URL: sign the path with it (`signPath`). */
+  readonly serverToken: string
   readonly defaultCwd: string
   /** The user's home folder, or null where it isn't known, as in a browser. */
   readonly homeDir: string | null

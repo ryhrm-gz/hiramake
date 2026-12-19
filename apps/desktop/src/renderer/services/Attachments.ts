@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { Command, Query } from "effect/ui"
 import { HtmlFiles } from "effect/ui/html"
-import { Attachment } from "@hiramake/protocol"
+import { Attachment, signPath } from "@hiramake/protocol"
 import { HiramakeClient } from "./HiramakeClient"
 import { CommandError, formatApiError } from "./Commands"
 import { DesktopBridge } from "./DesktopBridge"
@@ -30,16 +30,19 @@ export class UploadAttachment extends Command.Service<UploadAttachment>()("hiram
   )
 }
 
-/** Where an `<img>` finds an attachment. */
+/** Where an `<img>` finds an attachment. The URL is signed, for twice as long as it is kept. */
 export class AttachmentUrl extends Query.Service<AttachmentUrl>()("hiramake/desktop/AttachmentUrl", {
   args: { id: Schema.String },
   success: Schema.String,
-  staleTime: "Infinity",
+  staleTime: "12 hours",
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function*() {
       const { config } = yield* DesktopBridge
-      return ({ id }) => Effect.succeed(new URL(`/attachments/${id}`, config.serverUrl).href)
+      return ({ id }) =>
+        signPath(config.serverToken, `/attachments/${id}`, "24 hours").pipe(
+          Effect.map((path) => `${config.serverUrl}${path}`),
+        )
     }),
   )
 }

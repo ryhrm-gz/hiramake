@@ -8,9 +8,13 @@
  * event as it happens, with a `GitRefsUpdated` when the server has pulled a primary branch or fetched a remote.
  * What was said and done in one thread is at `GET /threads/:threadId/events`.
  * `/events?threadId=` has one thread's events instead: those after `after`, then each as it happens.
+ *
+ * Every request carries the server's token (`Authorization: Bearer`), or is a GET of a path signed with it (`signPath`).
  */
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
+
+export * from "./signedPath"
 
 // ---------------------------------------------------------------------------
 // Basics
@@ -1421,6 +1425,10 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
     payload: Schema.Struct({ effort: EffortLevel }),
     success: HttpApiSchema.NoContent,
     error: [ThreadNotFound, TurnInProgress, ThreadArchived],
+  }),
+  /** How many threads have a turn running, for the app to ask before it quits and stops them. */
+  HttpApiEndpoint.get("countRunningThreads", "/threads/running", {
+    success: Schema.Struct({ count: Schema.Int }),
   }),
   HttpApiEndpoint.get("health", "/health", {
     success: HttpApiSchema.NoContent,

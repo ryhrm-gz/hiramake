@@ -1,4 +1,4 @@
-import { Context, Effect, Layer } from "effect"
+import { Context, Effect, flow, Layer } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { Api } from "@hiramake/protocol"
@@ -13,7 +13,10 @@ export class HiramakeClient extends Context.Service<HiramakeClient, HttpApiClien
     Effect.gen(function*() {
       const { config } = yield* DesktopBridge
       return yield* HttpApiClient.make(Api, {
-        transformClient: HttpClient.mapRequest(HttpClientRequest.prependUrl(config.serverUrl)),
+        transformClient: HttpClient.mapRequest(flow(
+          HttpClientRequest.prependUrl(config.serverUrl),
+          HttpClientRequest.bearerToken(config.serverToken),
+        )),
       })
     }),
   )

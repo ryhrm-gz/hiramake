@@ -289,9 +289,11 @@ test("thread round trip over HTTP + SSE", async () => {
     const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"))
     if (approval._tag !== "ApprovalRequested") throw new Error("unreachable")
     expect(approval.toolName).toBe("Bash")
+    expect(yield* client.countRunningThreads()).toEqual({ count: 1 })
     yield* client.respondToApproval({ params: { threadId, requestId: approval.requestId }, payload: { decision: "allow" } })
 
     const done = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"))
+    expect(yield* client.countRunningThreads()).toEqual({ count: 0 })
     expect(done._tag === "TurnCompleted" && done.status).toBe("completed")
 
     const tags = sse.events.map((s) => s.event._tag)

@@ -5,18 +5,19 @@ import { join } from "node:path"
 import type { query } from "@anthropic-ai/claude-agent-sdk"
 import { BunHttpServer, BunServices } from "@effect/platform-bun"
 import { Context, Effect, Layer, Option, Schema } from "effect"
-import { HttpRouter, HttpServer } from "effect/http"
+import { HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
-import { Api, TerminalClientMessage, TerminalServerMessage } from "@hiramake/protocol"
+import { Api, signPath, TerminalClientMessage, TerminalServerMessage } from "@hiramake/protocol"
 import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
 import { Git } from "../src/Git"
 import { GitActionService } from "../src/GitActionService"
 import { GitService } from "../src/GitService"
 import { PrimaryBranchSync } from "../src/PrimaryBranchSync"
-import { AllowedWsOrigins, HttpLive } from "../src/Http"
+import { HttpLive } from "../src/Http"
 import { ProjectService } from "../src/ProjectService"
 import { ProviderService } from "../src/ProviderService"
+import * as RequestGuard from "../src/RequestGuard"
 import { AcpError } from "../src/providers/AcpClient"
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
@@ -56,7 +57,7 @@ const makeTempGitRepo = (baseDir: string, name = "repo"): string => {
 const makeTestLive = (
   worktreeRoot: string,
   options: {
-    readonly allowedOrigins?: ReadonlyArray<string>
+    readonly guard?: RequestGuard.RequestGuardOptions
     readonly maxTotal?: number
     readonly maxPerWorktree?: number
     readonly maxScrollbackBytes?: number
@@ -90,17 +91,14 @@ const makeTestLive = (
     Layer.provideMerge(BunServices.layer),
   )
 
-  return HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
+  const routes = options.guard ? Layer.mergeAll(HttpLive, RequestGuard.layer(options.guard)) : HttpLive
+
+  return HttpRouter.serve(routes, { disableLogger: true, disableListenLog: true }).pipe(
     Layer.tap(() =>
       Effect.gen(function*() {
         const terminals = yield* TerminalService
         yield* Effect.addFinalizer(() => terminals.closeAllSockets)
       })
-    ),
-    Layer.provide(
-      options.allowedOrigins === undefined
-        ? Layer.empty
-        : Layer.succeed(AllowedWsOrigins, options.allowedOrigins),
     ),
     Layer.provideMerge(services),
     Layer.provideMerge(BunHttpServer.layerTest),
@@ -310,44 +308,38 @@ test("WebSocket streams PTY I/O, handles Resize, replays scrollback, and reports
   }
 })
 
-test("AllowedWsOrigins enforces WebSocket Origin allow-list", async () => {
-  const baseDir = mkdtempSync(join(tmpdir(), "hiramake-term-origin-"))
+test("a terminal's WebSocket opens with a signed path, and not without one or from another site", async () => {
+  const baseDir = mkdtempSync(join(tmpdir(), "hiramake-term-guard-"))
   try {
     const repo = makeTempGitRepo(baseDir)
-    const worktreeRoot = join(baseDir, "worktrees")
+    const guard = { token: "the-token", allowedOrigins: ["hiramake://app"], hostname: "127.0.0.1" }
 
     await Effect.gen(function*() {
-      const client = yield* HttpApiClient.make(Api)
+      const client = yield* HttpApiClient.make(Api, {
+        transformClient: HttpClient.mapRequest(HttpClientRequest.bearerToken(guard.token)),
+      })
       const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
-      const wsBase = base.replace(/^http/, "ws")
 
       yield* client.addProject({ payload: { cwd: repo } })
       const term = yield* client.createTerminal({ payload: { cwd: repo } })
+      const path = `/terminals/${term.terminalId}/ws`
+      const signed = yield* signPath(guard.token, path, "30 seconds")
 
-      const forbidden = yield* Effect.promise(() =>
-        fetch(`${base}/terminals/${term.terminalId}/ws`, {
-          headers: {
-            Origin: "https://evil.example",
-            Upgrade: "websocket",
-            Connection: "Upgrade",
-          },
-        })
-      )
-      expect(forbidden.status).toBe(403)
+      const upgrade = (url: string, origin: string) =>
+        Effect.promise(() =>
+          fetch(`${base}${url}`, { headers: { Origin: origin, Upgrade: "websocket", Connection: "Upgrade" } })
+        ).pipe(Effect.map((res) => res.status))
+      expect(yield* upgrade(path, "hiramake://app")).toBe(401)
+      expect(yield* upgrade(signed, "https://evil.example")).toBe(403)
 
-      const allowedConn = yield* Effect.promise(() =>
-        connectTerminalWs(`${wsBase}/terminals/${term.terminalId}/ws`, {
-          Origin: "http://localhost:3000",
-        })
+      const conn = yield* Effect.promise(() =>
+        connectTerminalWs(`${base.replace(/^http/, "ws")}${signed}`, { Origin: "hiramake://app" })
       )
-      const ready = yield* Effect.promise(() => allowedConn.waitForServerMsg((m) => m._tag === "Ready"))
+      const ready = yield* Effect.promise(() => conn.waitForServerMsg((m) => m._tag === "Ready"))
       expect(ready._tag).toBe("Ready")
-      allowedConn.close()
-      yield* Effect.promise(() => allowedConn.waitForClose())
-    }).pipe(
-      Effect.provide(makeTestLive(worktreeRoot, { allowedOrigins: ["http://localhost:3000"] })),
-      Effect.runPromise,
-    )
+      conn.close()
+      yield* Effect.promise(() => conn.waitForClose())
+    }).pipe(Effect.provide(makeTestLive(join(baseDir, "worktrees"), { guard })), Effect.runPromise)
   } finally {
     rmSync(baseDir, { recursive: true, force: true })
   }

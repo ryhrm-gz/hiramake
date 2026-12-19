@@ -150,7 +150,7 @@ export const terminalSocketLayer = (scripts: Readonly<Record<string, TerminalScr
         return new ScriptedConnection(id, scripts[id] ?? { output: sampleSession })
       },
     }),
-    DesktopBridge.layer({ serverUrl: "http://workbench.invalid", defaultCwd: FIXTURE_CWD, homeDir: FIXTURE_HOME }),
+    DesktopBridge.layer({ serverUrl: "http://workbench.invalid", serverToken: "token", defaultCwd: FIXTURE_CWD, homeDir: FIXTURE_HOME }),
   )
 
 // --- Terminal queries -----------------------------------------------------

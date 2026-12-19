@@ -2,7 +2,8 @@ import type { WebglAddon as WebglAddonType } from "@xterm/addon-webgl"
 import type { IDisposable, Terminal as XTerm } from "@xterm/xterm"
 import { Context, Effect, Option, Queue, Schema, Stream } from "effect"
 import { Mount } from "effect/ui"
-import { TerminalClientMessage, TerminalServerMessage } from "@hiramake/protocol"
+import { signPath, TerminalClientMessage, TerminalServerMessage } from "@hiramake/protocol"
+import type { HiramakeConfig } from "../../../../preload/api"
 import { DesktopBridge } from "../../../services/DesktopBridge"
 import { onColorSchemeChange, terminalTheme } from "./terminalTheme"
 
@@ -19,15 +20,11 @@ export type TerminalMountEvent = typeof TerminalMountEvent.Type
 const encodeClientMessage = Schema.encodeSync(Schema.fromJsonString(TerminalClientMessage))
 const decodeServerMessage = Schema.decodeUnknownOption(Schema.fromJsonString(TerminalServerMessage))
 
-const toWsUrl = (serverUrl: string, terminalId: string): string => {
-  const url = new URL(serverUrl)
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
-  const basePath = url.pathname.endsWith("/") ? url.pathname.slice(0, -1) : url.pathname
-  url.pathname = `${basePath}/terminals/${encodeURIComponent(terminalId)}/ws`
-  url.search = ""
-  url.hash = ""
-  return url.toString()
-}
+/** Signed just before the socket opens, which is all the time it has to last. */
+const signedWsUrl = (config: HiramakeConfig, terminalId: string) =>
+  signPath(config.serverToken, `/terminals/${encodeURIComponent(terminalId)}/ws`, "30 seconds").pipe(
+    Effect.map((path) => `${config.serverUrl.replace(/^http/, "ws")}${path}`),
+  )
 
 const isToggleShortcut = (ev: KeyboardEvent): boolean => {
   if (ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key === "`") return true
@@ -74,6 +71,7 @@ export const AttachTerminal = Mount.makeStream(
             import("@xterm/addon-webgl"),
           ])
         )
+        const wsUrl = yield* signedWsUrl(bridge.config, args.terminalId)
 
         let disposed = false
         let exited = false
@@ -131,7 +129,7 @@ export const AttachTerminal = Mount.makeStream(
           return true
         })
 
-        const ws = sockets.open(toWsUrl(bridge.config.serverUrl, args.terminalId))
+        const ws = sockets.open(wsUrl)
         ws.binaryType = "arraybuffer"
 
         const sendResize = () => {

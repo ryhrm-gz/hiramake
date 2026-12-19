@@ -10,6 +10,14 @@
 - `components/`: UI components grouped by feature (`app/`, `thread/`, `files/`, `git/`, `code/`, `terminal/`, `settings/`, `icon/`, `kit/`), with co-located `.cases.ts`. A feature's non-component files sit in its `lib/`. `kit/` holds the app's styled wrappers around `effect/ui/kit`, and `kit/lib/styles.ts` the class strings features share.
 - `fixtures/`: fake Command/Query Layers and state builders for workbench cases and tests.
 
+# The server and its token
+
+- The app runs the server as its child (`src/main/managedServer.ts` over `serverProcess.ts`; `--managed` in `apps/server/src/main.ts`). It gives it a new random token on stdin, the server picks a free port and answers with its URL, and it ends when stdin closes. So quitting the app stops the agents, after a question if any runs (`GET /threads/running`).
+- `bun run dev` in the repository's root runs the server next to the app instead, as Electron restarts with each change to the main process. Both get the token from `HIRAMAKE_TOKEN`, which the script makes; neither starts without it. The server takes it out of its environment, so that agents and terminals don't inherit it.
+- Every request needs the token, on every route (`apps/server/src/RequestGuard.ts`), and an `Origin` and a `Host` of ours: a page in the user's browser can reach the port too, and whoever gets through can run commands. `HiramakeClient` and `HiramakeEvents` send it as a bearer token.
+- Never put the token into a URL or a log. Where only a URL can be given (a WebSocket, an `<img>`), sign the path with `signPath` from `@hiramake/protocol`, for as short a time as will do.
+- The preload's API hands out the token, so only the app's own page may have it: the window never navigates elsewhere, and links open in the browser (`isRendererUrl` in `src/main/index.ts`).
+
 # Live data
 
 - `LiveWorkspace` holds the app's only `/events` connection. Each connection starts with a `Snapshot` of the projects, worktrees, threads and settings, which replaces what there was, and `applyStoredEvent` takes in every event after it. There is nothing in it of what was said and done in a thread; a `ThreadState` has its `title`, status and pending approvals.

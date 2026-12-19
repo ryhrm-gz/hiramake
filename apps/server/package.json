@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "HIRAMAKE_HOME=$HOME/.hiramake-dev HIRAMAKE_PORT=4101 HIRAMAKE_WORKTREE_ROOT=$HOME/hiramake-dev bun --watch src/main.ts",
+    "dev": "HIRAMAKE_HOME=$HOME/.hiramake-dev HIRAMAKE_PORT=4101 HIRAMAKE_ALLOWED_ORIGINS=http://localhost:3000 HIRAMAKE_WORKTREE_ROOT=$HOME/hiramake-dev bun --watch src/main.ts",
     "typecheck": "tsc -p ."
   },
   "dependencies": {

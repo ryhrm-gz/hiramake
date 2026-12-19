@@ -11,7 +11,7 @@
     }
   },
   "scripts": {
-    "dev": "bun run --filter '@hiramake/server' --filter '@hiramake/desktop' dev",
+    "dev": "HIRAMAKE_TOKEN=$(bun -e 'console.log(crypto.randomUUID())') bun run --filter '@hiramake/server' --filter '@hiramake/desktop' dev",
     "workbench": "bun run --filter '@hiramake/desktop' workbench",
     "build": "bun run --filter '@hiramake/desktop' build",
     "typecheck": "bun run --filter '*' typecheck",

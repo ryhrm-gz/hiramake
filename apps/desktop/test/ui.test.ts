@@ -2793,7 +2793,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
   )
 
   const PlatformTest = Layer.mergeAll(
-    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp", homeDir: null }),
+    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", serverToken: "token", defaultCwd: "/tmp", homeDir: null }),
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req) => Effect.succeed(HttpClientResponse.fromWeb(req, new Response("", { status: 204 })))),
@@ -2855,7 +2855,7 @@ test("App submits NewThreadPanel through HiramakeClient POST /threads with initi
   )
 
   const PlatformTest = Layer.mergeAll(
-    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp", homeDir: null }),
+    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", serverToken: "token", defaultCwd: "/tmp", homeDir: null }),
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req, url) => {
@@ -3832,7 +3832,7 @@ test("App Play integrates HiramakeClient /git/status sidebar badges and /git/dif
   )
 
   const PlatformTest = Layer.mergeAll(
-    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp", homeDir: null }),
+    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", serverToken: "token", defaultCwd: "/tmp", homeDir: null }),
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req, url) => {
@@ -4682,7 +4682,7 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
   )
 
   const PlatformTest = Layer.mergeAll(
-    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", defaultCwd: "/tmp", homeDir: null }),
+    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", serverToken: "token", defaultCwd: "/tmp", homeDir: null }),
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req, url) => {

@@ -80,7 +80,7 @@ const json = (request: Parameters<typeof HttpClientResponse.fromWeb>[0], body: u
  * show. Everything else succeeds with no content.
  */
 export const fakeServerLayer = Layer.mergeAll(
-  DesktopBridge.layer({ serverUrl: "http://workbench.invalid", defaultCwd: FIXTURE_CWD, homeDir: FIXTURE_HOME }),
+  DesktopBridge.layer({ serverUrl: "http://workbench.invalid", serverToken: "token", defaultCwd: FIXTURE_CWD, homeDir: FIXTURE_HOME }),
   Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make((request, url) => {

@@ -46,6 +46,7 @@ export class HiramakeEvents extends Context.Service<HiramakeEvents, {
         Effect.gen(function*() {
           const req = HttpClientRequest.get(`${config.serverUrl}/events`).pipe(
             HttpClientRequest.setHeader("accept", "text/event-stream"),
+            HttpClientRequest.bearerToken(config.serverToken),
           )
           const res = yield* httpClient.execute(req)
           const events = res.stream.pipe(
