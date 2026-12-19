@@ -1,7 +1,7 @@
 import type { Html } from "effect/ui/html"
 import { Button, Collapsible } from "effect/ui/kit"
 import { WorktreeGitBadgeNoDeps } from "../git/WorktreeGitBadge"
-import { CloseIcon, PlusIcon } from "../icon/glyphs"
+import { PlusIcon } from "../icon/glyphs"
 import { defineIcon } from "../icon/Icon"
 import { badgeClass, iconButtonClass } from "../kit/lib/styles"
 import { withTip } from "../kit/Tip"
@@ -124,12 +124,12 @@ const ProjectActions = (h: H, state: SidebarProps, project: SidebarProjectItem) 
         key: "remove-project",
         label: "プロジェクトを削除",
         trigger: Button(h, {
-          props: { disabled: !state.connected || state.removingProject },
+          props: { disabled: !state.connected || state.removingProject || state.confirmingRemoval },
           onPress: SidebarMessage.ClickedRemoveProject({ cwd: project.cwd }),
         })
           .attr("aria-label", `プロジェクト ${project.name} を削除`)
           .class(iconButtonClass())
-          .children(CloseIcon(h)),
+          .children(TrashIcon(h)),
       }),
       withTip(h, {
         key: "new-worktree",

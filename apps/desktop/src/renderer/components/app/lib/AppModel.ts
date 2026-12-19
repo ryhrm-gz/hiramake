@@ -38,6 +38,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   SucceededAddProject: { cwd: Schema.String, seq: Schema.Int },
   FailedAddProject: { message: Schema.String },
   ClickedRemoveProject: { cwd: Schema.String },
+  CompletedConfirmRemoveProject: { cwd: Schema.String, confirmed: Schema.Boolean },
   SucceededRemoveProject: { cwd: Schema.String },
   FailedRemoveProject: { message: Schema.String },
   ToggledProject: { cwd: Schema.String, open: Schema.Boolean },

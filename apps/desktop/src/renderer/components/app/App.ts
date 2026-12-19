@@ -10,6 +10,7 @@ import { EventFeed } from "../../services/EventFeed"
 import {
   AddProject,
   ConfirmDeleteThread,
+  ConfirmRemoveProject,
   ConfirmRemoveWorktree,
   CopyText,
   CreateWorktree,
@@ -226,7 +227,7 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
       activePath: shown !== null && shown !== "loading" ? shown.path : null,
       addingProject: h.isRunning(PickDirectory) || h.isRunning(AddProject),
       removingProject: h.isRunning(RemoveProject),
-      confirmingRemoval: h.isRunning(ConfirmRemoveWorktree),
+      confirmingRemoval: h.isRunning(ConfirmRemoveProject) || h.isRunning(ConfirmRemoveWorktree),
     }),
     onEmit: {
       ClickedAddProject: () => AppMessage.ClickedAddProject(),
@@ -637,6 +638,15 @@ export const AppNoDeps = AppDef.make({
       if (!AsyncResult.isSuccess(workspaceResult) || workspaceResult.waiting) {
         return $.model
       }
+      return $.evolve({ error: null }).run(
+        Command.map(
+          ConfirmRemoveProject.make({ name: basenameOf(cwd) }),
+          (confirmed) => AppMessage.CompletedConfirmRemoveProject({ cwd, confirmed }),
+        ),
+      )
+    },
+    CompletedConfirmRemoveProject: ($, { cwd, confirmed }) => {
+      if (!confirmed) return $.model
       return $.evolve({ error: null }).run(
         RemoveProject.make({ cwd }).pipe(
           Command.match({
@@ -1069,6 +1079,7 @@ const AppDomainLive = Layer.mergeAll(
   CreateWorktree.layer.pipe(Layer.provide(HiramakeClient.layer)),
   RemoveWorktree.layer.pipe(Layer.provide(HiramakeClient.layer)),
   DiscardWorktree.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  ConfirmRemoveProject.layer,
   ConfirmRemoveWorktree.layer,
   ConfirmDeleteThread.layer,
   DeleteThread.layer.pipe(Layer.provide(HiramakeClient.layer)),

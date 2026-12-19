@@ -8,6 +8,7 @@ import {
   AddProject,
   CommandError,
   ConfirmDeleteThread,
+  ConfirmRemoveProject,
   ConfirmRemoveWorktree,
   CreateWorktree,
   DeleteThread,
@@ -129,7 +130,7 @@ export const saveLayoutLayer = SaveLayout.toLayer(() => Effect.void)
 
 /**
  * The App's own Commands. Picking a folder answers `pickedDirectory`, and the
- * dialogs that remove a worktree or a thread answer `confirmRemove`. `keepWorktree` is why a worktree closed
+ * dialogs that remove a project, a worktree or a thread answer `confirmRemove`. `keepWorktree` is why a worktree closed
  * before its first message is kept.
  */
 export const appCommandsLayer = (
@@ -152,6 +153,7 @@ export const appCommandsLayer = (
     DiscardWorktree.toLayer(() =>
       Effect.succeed({ kept: options.keepWorktree ?? null, branchError: null }).pipe(Effect.delay("800 millis"))
     ),
+    ConfirmRemoveProject.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
     ConfirmRemoveWorktree.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
     ConfirmDeleteThread.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
     DeleteThread.toLayer(() => Effect.void),
@@ -171,6 +173,7 @@ export const appCommandsPendingLayer = Layer.mergeAll(
   CreateWorktree.toLayer(() => Effect.never),
   RemoveWorktree.toLayer(() => Effect.never),
   DiscardWorktree.toLayer(() => Effect.never),
+  ConfirmRemoveProject.toLayer(() => Effect.succeed(true)),
   ConfirmRemoveWorktree.toLayer(() => Effect.succeed(true)),
   ConfirmDeleteThread.toLayer(() => Effect.succeed(true)),
   DeleteThread.toLayer(() => Effect.never),

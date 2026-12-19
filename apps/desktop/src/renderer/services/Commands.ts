@@ -132,6 +132,29 @@ export class AddProject extends Command.Service<AddProject>()("hiramake/desktop/
   )
 }
 
+export class ConfirmRemoveProject extends Command.Service<ConfirmRemoveProject>()(
+  "hiramake/desktop/ConfirmRemoveProject",
+  {
+    args: {
+      name: Schema.String,
+    },
+    success: Schema.Boolean,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const bridge = yield* DesktopBridge
+      return ({ name }) =>
+        bridge.confirm({
+          message: `プロジェクト「${name}」を削除しますか？`,
+          detail:
+            "一覧から外れ、開いているターミナルは終了します。フォルダ、Worktree、スレッドは削除されず、もう一度追加すると元に戻ります。",
+          confirmLabel: "削除",
+        })
+    }),
+  )
+}
+
 export class RemoveProject extends Command.Service<RemoveProject>()("hiramake/desktop/RemoveProject", {
   args: {
     cwd: Schema.String,

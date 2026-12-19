@@ -53,6 +53,7 @@ import {
   AddProject,
   CommandError,
   ConfirmDeleteThread,
+  ConfirmRemoveProject,
   ConfirmRemoveWorktree,
   CopyText,
   CreateWorktree,
@@ -648,6 +649,15 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
     })
 
     s.childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveProject({ cwd: "/Users/me/hiramake" }))
+      .expectExact(ConfirmRemoveProject)
+    expect(s.pending[0]?.command.args).toEqual({ name: "hiramake" })
+    expect(childProps(s, SidebarNoDeps).confirmingRemoval).toBe(true)
+
+    // Cancelling does nothing
+    s.resolve(ConfirmRemoveProject, false)
+      .expectNone()
+      .childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveProject({ cwd: "/Users/me/hiramake" }))
+      .resolve(ConfirmRemoveProject, true)
       .expectExact(RemoveProject)
     expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/hiramake" })
     s.resolve(RemoveProject, { cwd: "/Users/me/hiramake" })
@@ -2766,6 +2776,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
         CreateWorktree.toLayer(() => Effect.die("unused")),
         RemoveWorktree.toLayer(() => Effect.die("unused")),
         DiscardWorktree.toLayer(() => Effect.die("unused")),
+        ConfirmRemoveProject.toLayer(() => Effect.succeed(false)),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
         DeleteThread.toLayer(() => Effect.die("unused")),
@@ -2827,6 +2838,7 @@ test("App submits NewThreadPanel through HiramakeClient POST /threads with initi
         CreateWorktree.toLayer(() => Effect.die("unused")),
         RemoveWorktree.toLayer(() => Effect.die("unused")),
         DiscardWorktree.toLayer(() => Effect.die("unused")),
+        ConfirmRemoveProject.toLayer(() => Effect.succeed(false)),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
         DeleteThread.toLayer(() => Effect.die("unused")),
@@ -3781,6 +3793,7 @@ test("App Play integrates HiramakeClient /git/status sidebar badges and /git/dif
         CreateWorktree.toLayer(() => Effect.die("unused")),
         RemoveWorktree.toLayer(() => Effect.die("unused")),
         DiscardWorktree.toLayer(() => Effect.die("unused")),
+        ConfirmRemoveProject.toLayer(() => Effect.succeed(false)),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
         DeleteThread.toLayer(() => Effect.die("unused")),
@@ -4637,6 +4650,7 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
         CreateWorktree.toLayer(() => Effect.die("unused")),
         RemoveWorktree.toLayer(() => Effect.die("unused")),
         DiscardWorktree.toLayer(() => Effect.die("unused")),
+        ConfirmRemoveProject.toLayer(() => Effect.succeed(false)),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
         DeleteThread.toLayer(() => Effect.die("unused")),
