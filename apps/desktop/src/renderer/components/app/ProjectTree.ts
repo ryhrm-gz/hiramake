@@ -15,16 +15,12 @@ import {
 import { sidebarIconClass, sidebarRowButtonClass, sidebarRowClass } from "./lib/styles"
 import folderPlusSvg from "@tabler/icons/outline/folder-plus.svg" with { type: "text" }
 import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" }
-import gitBranchSvg from "@tabler/icons/outline/git-branch.svg" with { type: "text" }
-import deviceLaptopSvg from "@tabler/icons/outline/device-laptop.svg" with { type: "text" }
 import chevronRightSvg from "@tabler/icons/outline/chevron-right.svg" with { type: "text" }
 import trashSvg from "@tabler/icons/outline/trash.svg" with { type: "text" }
 
 const FolderIcon = defineIcon(folderSvg)
 const FolderPlusIcon = defineIcon(folderPlusSvg)
 const ChevronIcon = defineIcon(chevronRightSvg)
-const BranchIcon = defineIcon(gitBranchSvg, { size: 14 })
-const LocalIcon = defineIcon(deviceLaptopSvg, { size: 14 })
 const TrashIcon = defineIcon(trashSvg, { size: 14 })
 
 type H = Html.H<SidebarMessage>
@@ -190,16 +186,12 @@ const WorktreeRow = (h: H, state: SidebarProps, entry: SidebarWorktreeItem) => {
     )
 }
 
-/** The row's icon column: a dot while the worktree waits for an approval or runs, else what kind of folder it is. */
+/** The row's icon column, which lines the label up with the project's name: a dot while the worktree waits for an approval or runs, else empty. */
 const WorktreeMark = (h: H, entry: SidebarWorktreeItem) =>
   h.span.attr("aria-hidden", "true").class(sidebarIconClass).children(
     entry.approvalCount > 0
       ? h.span.class("size-1.75 rounded-full bg-ye")
-      : entry.runningCount > 0
-      ? h.span.class("size-1.75 rounded-full bg-bl motion-safe:animate-pulse")
-      : entry.isRoot
-      ? LocalIcon(h)
-      : BranchIcon(h),
+      : entry.runningCount > 0 && h.span.class("size-1.75 rounded-full bg-bl motion-safe:animate-pulse"),
   )
 
 /** `span`: the git state and what the worktree is doing, making way for the delete button on hover. */
