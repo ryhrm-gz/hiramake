@@ -4,6 +4,7 @@ import { UiSchema } from "effect/ui";
 export const SidebarWorktreeItem = Schema.Struct({
   path: Schema.String,
   label: Schema.String,
+  branch: Schema.NullOr(Schema.String),
   /** Its branch has no name of its own yet, so `label` only stands in for one. */
   unnamed: Schema.Boolean,
   isRoot: Schema.Boolean,

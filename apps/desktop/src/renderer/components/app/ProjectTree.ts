@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html"
 import { Button, Collapsible } from "effect/ui/kit"
+import { PrimaryBranchMarkNoDeps } from "../git/PrimaryBranchMark"
 import { WorktreeGitBadgeNoDeps } from "../git/WorktreeGitBadge"
 import { PlusIcon } from "../icon/glyphs"
 import { defineIcon } from "../icon/Icon"
@@ -144,7 +145,7 @@ const ProjectActions = (h: H, state: SidebarProps, project: SidebarProjectItem) 
 /**
  * ```
  * div worktree-row
- * ├─ button worktree-item  WorktreeMark, label, WorktreeRowMeta
+ * ├─ button worktree-item  WorktreeMark, WorktreeName, WorktreeRowMeta
  * └─ button worktree-delete (not on the project folder), over the meta on hover
  * ```
  */
@@ -164,7 +165,7 @@ const WorktreeRow = (h: H, state: SidebarProps, entry: SidebarWorktreeItem) => {
           .class(sidebarRowButtonClass)
           .children(
             WorktreeMark(h, entry),
-            h.span.class("min-w-0 truncate", entry.unnamed && "text-tx-2").children(entry.label),
+            WorktreeName(h, state.connected, entry),
             WorktreeRowMeta(h, state.connected, entry),
           ),
       }),
@@ -192,6 +193,16 @@ const WorktreeMark = (h: H, entry: SidebarWorktreeItem) =>
     entry.approvalCount > 0
       ? h.span.class("size-1.75 rounded-full bg-ye")
       : entry.runningCount > 0 && h.span.class("size-1.75 rounded-full bg-bl motion-safe:animate-pulse"),
+  )
+
+/** `span`: the row's label, marked when it names the primary branch. */
+const WorktreeName = (h: H, connected: boolean, entry: SidebarWorktreeItem) =>
+  h.span.class("min-w-0 flex items-center gap-1.5").children(
+    h.span.class("min-w-0 truncate", entry.unnamed && "text-tx-2").children(entry.label),
+    PrimaryBranchMarkNoDeps(h, {
+      key: `sidebar-primary:${entry.path}`,
+      props: { path: entry.path, branch: entry.branch, connected },
+    }),
   )
 
 /** `span`: the git state and what the worktree is doing, making way for the delete button on hover. */

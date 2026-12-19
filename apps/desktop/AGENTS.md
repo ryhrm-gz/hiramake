@@ -35,6 +35,7 @@
 - It is always mounted, and `invisible` while it is away. It slides like the side panel (`ease-panel`, 220ms): the dock's width and the frame's `translate` move together.
 - Closed, the main pane's title bar starts right of the toggle (`sidebarOpen` in `WorktreeView`'s props).
 - A worktree is created with one random name for its folder and its branch, and the server renames the branch after the first prompt sent in it. Until then (`isUnnamedWorktree`) `worktreeLabel` is 「新しいワークツリー」, dimmed in the sidebar. Where the branch itself matters, as in the removal dialog, use `entry.branch`.
+- A star follows the name of the project's primary branch (`git/PrimaryBranchMark.ts`), which the server tells in `GitStatus.primaryBranch`. A repository without a remote has none.
 - `model.error` is drawn only in the sidebar, so an error floats the closed sidebar until it is dismissed.
 - A strip that drags the window takes the pointer from the page, so `data-window-drag="off"` on the app's root turns every `titlebar` to `no-drag` while the sidebar or the side panel is held out.
 

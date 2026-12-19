@@ -556,6 +556,8 @@ export const GitStatus = Schema.Struct({
   upstream: Schema.NullOr(Schema.String),
   ahead: Schema.Int,
   behind: Schema.Int,
+  /** The repository's primary branch, as the remote names it (`origin/HEAD`); null without a remote that has it. */
+  primaryBranch: Schema.NullOr(Schema.String),
   /** The branch a worktree was created from; null when unknown or gone, and for a project's own folder. */
   baseBranch: Schema.NullOr(Schema.String),
   commitsAheadOfBase: Schema.Int,

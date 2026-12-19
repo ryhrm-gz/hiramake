@@ -35,6 +35,7 @@ const gitByPath = (path: string) => {
   switch (path) {
     case FIXTURE_CWD:
       return makeGitStatus(path, {
+        primaryBranch: "main",
         upstream: "origin/main",
         behind: 2,
         files: [
@@ -46,6 +47,7 @@ const gitByPath = (path: string) => {
     case FEAT_WORKTREE:
       return makeGitStatus(path, {
         branch: "feat/sidebar-ellipsis",
+        primaryBranch: "main",
         baseBranch: "main",
         commitsAheadOfBase: 3,
         files: [modifiedFile("apps/desktop/src/renderer/App.ts", 12, 3)],
@@ -53,6 +55,7 @@ const gitByPath = (path: string) => {
     case LONG_PROJECT:
       return makeGitStatus(path, {
         branch: "develop",
+        primaryBranch: "main",
         upstream: "origin/develop",
         ahead: 4,
         push: { remote: "origin", ahead: 4, behind: 0 },

@@ -566,7 +566,7 @@ export class Git extends Context.Service<Git, {
           baseCandidate !== parsed.branch &&
           parsed.headOid !== null
 
-        const [unstagedStats, stagedStats, base, push] = yield* Effect.all([
+        const [unstagedStats, stagedStats, base, push, primary] = yield* Effect.all([
           hasUnstagedTracked ? numstat(cwd, []) : Effect.succeed(new Map<string, GitNumstatEntry>()),
           hasStaged ? numstat(cwd, ["--cached"]) : Effect.succeed(new Map<string, GitNumstatEntry>()),
           wantBaseCount
@@ -583,6 +583,7 @@ export class Git extends Context.Service<Git, {
             )
             : Effect.succeed(null),
           parsed.branch !== null && parsed.headOid !== null ? pushTarget(cwd, parsed.branch) : Effect.succeed(null),
+          primaryBranch(cwd),
         ], { concurrency: "unbounded" })
 
         const files: ReadonlyArray<GitFileStatus> = visibleFiles.map((file) => {
@@ -606,6 +607,7 @@ export class Git extends Context.Service<Git, {
           upstream: parsed.upstream,
           ahead: parsed.ahead,
           behind: parsed.behind,
+          primaryBranch: primary?.branch ?? null,
           baseBranch: base?.branch ?? null,
           commitsAheadOfBase: base?.ahead ?? 0,
           commitsBehindBase: base?.behind ?? 0,

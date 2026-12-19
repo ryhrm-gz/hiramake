@@ -62,6 +62,7 @@ export function buildSidebarProps(options: {
             return {
               path: entry.path,
               label: worktreeLabel(entry),
+              branch: entry.branch,
               unnamed: isUnnamedWorktree(entry),
               isRoot: entry.worktreeId === null,
               runningCount: threads.filter((thread) => thread.status === "running").length,

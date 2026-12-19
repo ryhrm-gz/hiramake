@@ -121,6 +121,7 @@ import { ThreadComposerEvents, ThreadComposerNoDeps } from "../src/renderer/comp
 import { ThreadPanelNoDeps } from "../src/renderer/components/thread/ThreadPanel"
 import { ThreadTimeline, TimelineItemView, TimelineList } from "../src/renderer/components/thread/Timeline"
 import type { ToolCallItem } from "../src/renderer/state/Timeline"
+import { PrimaryBranchMarkNoDeps } from "../src/renderer/components/git/PrimaryBranchMark"
 import { WorktreeGitBadgeNoDeps } from "../src/renderer/components/git/WorktreeGitBadge"
 import { loadLayout, SaveLayout } from "../src/renderer/services/LayoutStore"
 import { loadOpenTabs, SaveOpenTabs } from "../src/renderer/services/OpenTabsStore"
@@ -302,6 +303,7 @@ const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitSta
     upstream: null,
     ahead: 0,
     behind: 0,
+    primaryBranch: null,
     baseBranch: null,
     commitsAheadOfBase: 0,
     commitsBehindBase: 0,
@@ -383,6 +385,7 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
           {
             path: "/Users/me/hiramake",
             label: "main",
+            branch: "main",
             unnamed: false,
             isRoot: true,
             runningCount: 0,
@@ -392,6 +395,7 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
           {
             path: "/Users/me/hiramake/hiramake/k3j9x2",
             label: "fix/sidebar",
+            branch: "fix/sidebar",
             unnamed: false,
             isRoot: false,
             runningCount: 1,
@@ -411,6 +415,7 @@ test("SidebarNoDeps renders project tree, badges, errors, and emits actions", ()
           {
             path: "/Users/me/other",
             label: "develop",
+            branch: "develop",
             unnamed: false,
             isRoot: true,
             runningCount: 0,
@@ -3077,6 +3082,23 @@ test("WorktreeGitBadgeNoDeps renders clean vs dirty change count and upstream ah
         }),
       )
       .expect(Locator.testId("git-changes-badge")).toHaveText("750")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("PrimaryBranchMarkNoDeps marks only the primary branch", () => {
+  const path = "/Users/me/hiramake"
+  const mark = HtmlLocator.role("img", { name: "プライマリブランチ" })
+
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(PrimaryBranchMarkNoDeps, { path, branch: "main", connected: true })
+    s.loaded("status", makeGitStatus(path, { primaryBranch: "main" }))
+      .expect(mark).toExist()
+      .props({ path, branch: "develop", connected: true })
+      .expect(mark).toBeAbsent()
+      .loaded("status", makeGitStatus(path))
+      .expect(mark).toBeAbsent()
+      .props({ path, branch: null, connected: true })
+      .expect(mark).toBeAbsent()
   }).pipe(Effect.scoped, Effect.runSync)
 })
 
