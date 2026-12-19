@@ -32,6 +32,7 @@ import { ProviderService, ThreadIdleTimeout } from "../src/ProviderService"
 import { AcpError } from "../src/providers/AcpClient"
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
+import { type ClaudeCli, makeClaudeCli } from "../src/providers/ClaudeCli"
 import { projectMarkerFile, WorktreeNameGenerator, WorktreeService } from "../src/WorktreeService"
 import { TerminalService } from "../src/TerminalService"
 import { tempAttachmentsLayer } from "./attachments"
@@ -235,6 +236,7 @@ const makeTestLive = (
     readonly worktreeRoot?: string
     readonly worktreeNames?: typeof WorktreeNameGenerator.Service
     readonly sessionExists?: (sessionId: string) => Promise<boolean>
+    readonly claudeCli?: ClaudeCli
   } = {},
 ) =>
   HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
@@ -256,7 +258,7 @@ const makeTestLive = (
           ),
         ),
         Layer.provideMerge(TerminalService.layer),
-        Layer.provideMerge(ClaudeAdapter.layerWith(queryFn, options.sessionExists)),
+        Layer.provideMerge(ClaudeAdapter.layerWith(queryFn, options.sessionExists, options.claudeCli)),
         Layer.provideMerge(unusedAntigravityLayer),
         Layer.provideMerge(EventStore.layer),
         Layer.provideMerge(tempAttachmentsLayer),
@@ -329,6 +331,55 @@ test("thread round trip over HTTP + SSE", async () => {
   })
 
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(fakeQuery))))
+})
+
+test("without Claude Code a thread does not start, and one from before does not resume, with the reason", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-claude-missing-"))
+  const command = join(dir, "claude")
+  const paths: Array<string | undefined> = []
+  const queryFn = ((input: any) => {
+    paths.push(input.options.pathToClaudeCodeExecutable)
+    return (fakeQuery as any)(input)
+  }) as unknown as typeof query
+
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed)
+    const sse = yield* openEvents(`${base}/events`)
+    const start = client.startThread({ payload: { provider: "claude", cwd: dir } })
+
+    const refused = yield* Effect.flip(start)
+    expect(refused).toMatchObject({ _tag: "ProviderUnavailable", provider: "claude" })
+    expect(refused.message).toContain("Claude Code が見つかりません")
+    const { providers } = yield* client.listProviderModels()
+    expect(providers.find((p) => p.provider === "claude")?.error).toContain("Claude Code が見つかりません")
+    expect(paths).toEqual([])
+
+    // Once it is there no restart is needed, and it is the one that runs.
+    writeFileSync(command, "#!/bin/sh\n", { mode: 0o755 })
+    const { threadId } = yield* start
+    expect(paths).toEqual([command])
+
+    yield* client.stopThread({ params: { threadId } })
+    rmSync(command)
+    const notResumed = yield* Effect.flip(client.sendTurn({ params: { threadId }, payload: { text: "hi" } }))
+    expect(notResumed._tag).toBe("ProviderUnavailable")
+
+    // Neither refusal left anything behind: no empty thread, and no resume of the stopped one.
+    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped"))
+    const { events } = yield* client.getThreadEvents({ params: { threadId }, query: { after: 0 } })
+    expect(events.at(-1)?.event._tag).toBe("ThreadStopped")
+    expect(sse.events.filter((s) => s.event._tag === "ThreadStarted").length).toBe(1)
+  })
+
+  try {
+    await Effect.runPromise(program.pipe(
+      Effect.scoped,
+      Effect.provide(makeTestLive(queryFn, ":memory:", undefined, { claudeCli: makeClaudeCli(command) })),
+    ))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test("deleting a thread stops its turn and leaves nothing of it, and does nothing the second time", async () => {

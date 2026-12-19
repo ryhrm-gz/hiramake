@@ -25,6 +25,7 @@ import {
 } from "@hiramake/protocol"
 import { AsyncQueue } from "../AsyncQueue"
 import { EventStore } from "../EventStore"
+import { type ClaudeCli, makeClaudeCli } from "./ClaudeCli"
 import {
   type ApprovalResponseInput,
   type GenerateTextInput,
@@ -62,6 +63,9 @@ interface Session {
   readonly approvals: Map<string, Deferred.Deferred<Answer>>
 }
 
+/** A Claude Code for a `queryFn` that runs none. */
+const unusedCli: ClaudeCli = { find: Effect.succeed("claude"), explain: Effect.succeed }
+
 /**
  * Wraps the Claude Agent SDK. One long-lived query() per thread, fed through
  * streaming input so follow-up turns, interrupt() and permission prompts work.
@@ -70,12 +74,14 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
   "hiramake/server/providers/ClaudeAdapter",
 ) {
   /**
-   * `queryFn` is swappable so tests can run without credentials, and `sessionExists` so they need no
-   * session files. Claude Code deletes a session `cleanupPeriodDays` (30 by default) after its last use.
+   * `queryFn` is swappable so tests can run without credentials, `cli` so they need no Claude Code, and
+   * `sessionExists` so they need no session files. Claude Code deletes a session `cleanupPeriodDays` (30 by
+   * default) after its last use.
    */
   static readonly layerWith = (
     queryFn: typeof sdkQuery,
     sessionExists: (sessionId: string) => Promise<boolean> = () => Promise.resolve(true),
+    cli: ClaudeCli = unusedCli,
   ) =>
     Layer.effect(
       ClaudeAdapter,
@@ -298,8 +304,9 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                 s.closed
                   ? Effect.void
                   : Effect.gen(function*() {
-                    yield* emit({ _tag: "ProviderError", threadId: s.threadId, message: err.message })
-                    yield* finishTurn(s, "error", { error: err.message })
+                    const message = yield* cli.explain(err.message)
+                    yield* emit({ _tag: "ProviderError", threadId: s.threadId, message })
+                    yield* finishTurn(s, "error", { error: message })
                     close(s)
                     sessions.delete(s.threadId)
                     if (onUnexpectedExit) yield* onUnexpectedExit()
@@ -344,9 +351,12 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             history: lost ? sessionHistory(yield* store.threadEvents(threadId, 0)) : null,
             approvals: new Map(),
           }
+          // It was there for `checkInstalled`. If it has gone since, the SDK says that there is nothing at this path.
+          const executable = yield* cli.find.pipe(Effect.orElseSucceed(() => "claude"))
           s.query = queryFn({
             prompt: s.input,
             options: {
+              pathToClaudeCodeExecutable: executable,
               cwd,
               additionalDirectories: [attachmentsDirectory],
               ...(model ? { model } : {}),
@@ -473,11 +483,13 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
 
         const generateText = Effect.fn("ClaudeAdapter.generateText")(
           function*({ cwd, model, effort, prompt }: GenerateTextInput) {
+            const executable = yield* cli.find
             return yield* Effect.acquireUseRelease(
               Effect.sync(() =>
                 queryFn({
                   prompt,
                   options: {
+                    pathToClaudeCodeExecutable: executable,
                     cwd,
                     ...(model ? { model } : {}),
                     ...(effort ? { effort } : {}),
@@ -506,6 +518,9 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               (query) => Effect.sync(() => query.close()),
             )
           },
+          Effect.catch(({ message }) =>
+            Effect.flatMap(cli.explain(message), (explained) => Effect.fail(new TextGenerationFailed({ message: explained })))
+          ),
           Effect.timeoutOrElse({
             duration: textGenerationTimeout,
             orElse: () => Effect.fail(new TextGenerationFailed({ message: "Claude の応答がタイムアウトしました" })),
@@ -513,20 +528,32 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
         )
 
         /** Asks a Claude process that gets no prompt, so it saves no session and costs nothing. */
-        const withProbe = <A, E>(cwd: string, use: (query: Query) => Effect.Effect<A, E>) =>
-          Effect.acquireUseRelease(
-            Effect.sync(() => {
-              const input = new AsyncQueue<SDKUserMessage>()
-              const query = queryFn({ prompt: input, options: { cwd, persistSession: false } })
-              return { input, query }
-            }),
-            ({ query }) => use(query),
-            ({ input, query }) =>
+        const withProbe = <A, E extends { readonly message: string }>(
+          cwd: string,
+          failed: (message: string) => E,
+          use: (query: Query) => Effect.Effect<A, E>,
+        ) =>
+          Effect.flatMap(cli.find, (executable) =>
+            Effect.acquireUseRelease(
               Effect.sync(() => {
-                input.end()
-                query.close()
+                const input = new AsyncQueue<SDKUserMessage>()
+                const query = queryFn({
+                  prompt: input,
+                  options: { pathToClaudeCodeExecutable: executable, cwd, persistSession: false },
+                })
+                return { input, query }
               }),
-          )
+              ({ query }) => use(query),
+              ({ input, query }) =>
+                Effect.sync(() => {
+                  input.end()
+                  query.close()
+                }),
+            )).pipe(
+              Effect.catch(({ message }) =>
+                Effect.flatMap(cli.explain(message), (explained) => Effect.fail(failed(explained)))
+              ),
+            )
 
         const listModels = Effect.fn("ClaudeAdapter.listModels")(function*() {
           for (const s of sessions.values()) {
@@ -540,17 +567,17 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             }
           }
 
-          const raw = yield* withProbe(process.cwd(), (query) =>
+          const failed = (message: string) => new ProviderModelsFetchError({ message })
+          const raw = yield* withProbe(process.cwd(), failed, (query) =>
             typeof query.supportedModels !== "function"
-              ? Effect.fail(new ProviderModelsFetchError({ message: "Claude SDK が supportedModels() を提供していません" }))
+              ? Effect.fail(failed("Claude SDK が supportedModels() を提供していません"))
               : Effect.tryPromise({
                 try: () => query.supportedModels(),
-                catch: (err) =>
-                  new ProviderModelsFetchError({ message: `Claude のモデル一覧を取得できませんでした: ${String(err)}` }),
+                catch: (err) => failed(`Claude のモデル一覧を取得できませんでした: ${String(err)}`),
               })).pipe(
             Effect.timeoutOrElse({
               duration: "15 seconds",
-              orElse: () => Effect.fail(new ProviderModelsFetchError({ message: "Claude のモデル一覧取得がタイムアウトしました" })),
+              orElse: () => Effect.fail(failed("Claude のモデル一覧取得がタイムアウトしました")),
             }),
           )
 
@@ -561,7 +588,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           const failed = (message: string) => new ProviderSkillsFailed({ provider: "claude", message })
           // `reloadSkills` tells skills from commands such as /clear but includes those only Claude
           // may run, which `supportedCommands` leaves out.
-          const { commands, skills } = yield* withProbe(cwd, (query) =>
+          const { commands, skills } = yield* withProbe(cwd, failed, (query) =>
             Effect.tryPromise({
               try: async () => ({
                 commands: await query.supportedCommands(),
@@ -585,6 +612,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
 
         return ClaudeAdapter.of({
           kind: "claude",
+          checkInstalled: Effect.asVoid(cli.find),
           startSession,
           sendTurn,
           interrupt,
@@ -600,7 +628,9 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
       }),
     )
 
-  static readonly layer = ClaudeAdapter.layerWith(sdkQuery, claudeSessionExists)
+  /** `command` is the user's Claude Code: `claude` on the PATH unless it is given. */
+  static readonly layer = (options?: { readonly command?: string }) =>
+    ClaudeAdapter.layerWith(sdkQuery, claudeSessionExists, makeClaudeCli(options?.command))
 }
 
 /** `getSessionInfo` also has nothing to say about a session it finds no summary in. */

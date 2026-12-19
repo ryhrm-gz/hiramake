@@ -41,7 +41,7 @@ export const formatApiError = (err: unknown): string => {
       case "ApprovalNotFound":
         return "承認リクエストはすでに処理されています"
       case "ProviderUnavailable":
-        return `Provider を利用できません: ${"provider" in err ? String(err.provider) : ""}`
+        return "message" in err ? String(err.message) : "Provider を利用できません"
       case "AttachmentNotFound":
         return "添付ファイルが見つかりません。外してから添付し直してください"
       case "AttachmentTooLarge":

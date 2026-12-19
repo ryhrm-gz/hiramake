@@ -50,6 +50,7 @@ import {
   type TurnInput,
   turnStarted,
 } from "./ProviderAdapter"
+import { findInstalled } from "./installed"
 import { sessionHistory } from "./sessionHistory"
 
 interface ApprovalAnswer {
@@ -127,6 +128,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
   static readonly layerWith = (
     transportFactory: AcpTransportFactory,
     options?: AntigravityAdapterOptions,
+    checkInstalled: ProviderAdapter["checkInstalled"] = Effect.void,
   ) =>
     Layer.effect(
       AntigravityAdapter,
@@ -1336,6 +1338,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
 
         return AntigravityAdapter.of({
           kind: "antigravity",
+          checkInstalled,
           startSession,
           sendTurn,
           interrupt,
@@ -1354,8 +1357,17 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
   static readonly layer = (options?: AntigravityAdapterOptions) =>
     Layer.unwrap(
       Effect.gen(function*() {
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-        return AntigravityAdapter.layerWith(makeChildProcessTransport(spawner), options)
+        const transport = makeChildProcessTransport(yield* ChildProcessSpawner.ChildProcessSpawner)
+        const installed = findInstalled("antigravity", "Antigravity CLI", options?.command ?? "agy")
+        return AntigravityAdapter.layerWith(
+          (input) =>
+            installed.pipe(
+              Effect.mapError(({ message }) => new AcpError({ message })),
+              Effect.flatMap((command) => transport({ ...input, command })),
+            ),
+          options,
+          Effect.asVoid(installed),
+        )
       }),
     )
 }

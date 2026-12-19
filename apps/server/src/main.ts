@@ -30,6 +30,8 @@ const hostname = process.env.HIRAMAKE_HOST ?? "127.0.0.1"
 const stateDir = process.env.HIRAMAKE_HOME ?? join(homedir(), ".hiramake")
 // Where new git worktrees go by default (`<root>/<project>/<worktree>`); the app's settings can override it.
 const worktreeRoot = process.env.HIRAMAKE_WORKTREE_ROOT ?? join(homedir(), "hiramake")
+// The agents the user installed, from the PATH unless told otherwise.
+const claudeBin = process.env.HIRAMAKE_CLAUDE_BIN ?? "claude"
 const agyBin = process.env.HIRAMAKE_AGY_BIN ?? "agy"
 // The pages that may call the API: the packaged app, or in development the Rsbuild dev server.
 const allowedOrigins = (process.env.HIRAMAKE_ALLOWED_ORIGINS ?? "hiramake://app").split(",")
@@ -45,7 +47,7 @@ const ServicesLive = Layer.mergeAll(BranchNamingLive, GitActionService.layer, Pr
   Layer.provideMerge(TerminalService.layer),
   Layer.provideMerge(ProviderService.layer),
   Layer.provideMerge(Git.layer),
-  Layer.provideMerge(ClaudeAdapter.layer),
+  Layer.provideMerge(ClaudeAdapter.layer({ command: claudeBin })),
   Layer.provideMerge(AntigravityAdapter.layer({ command: agyBin })),
   Layer.provideMerge(EventStore.layer),
   Layer.provideMerge(AttachmentStore.layer(join(stateDir, "attachments"))),

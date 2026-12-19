@@ -10,6 +10,7 @@ import {
   type ProviderModel,
   type ProviderSkill,
   type ProviderSkillsFailed,
+  type ProviderUnavailable,
   ThreadNotFound,
   TurnInProgress,
 } from "@hiramake/protocol"
@@ -90,6 +91,8 @@ export interface StartSessionInput {
  */
 export interface ProviderAdapter {
   readonly kind: ProviderKind
+  /** Fails if the agent is not installed. Asked before a thread starts or resumes, so that none is left with no agent. */
+  readonly checkInstalled: Effect.Effect<void, ProviderUnavailable>
   startSession(input: StartSessionInput): Effect.Effect<void>
   sendTurn(threadId: string, input: TurnInput): Effect.Effect<{ turnId: string }, ThreadNotFound | TurnInProgress>
   interrupt(threadId: string): Effect.Effect<void, ThreadNotFound>

@@ -170,6 +170,9 @@ export class ProviderService extends Context.Service<ProviderService, {
         yield* store.append({ _tag: "ThreadStopped", threadId })
       })
 
+      const noSuchProvider = (provider: ProviderKind) =>
+        new ProviderUnavailable({ provider, message: `Provider ${provider} を利用できません` })
+
       const startThread = Effect.fn("ProviderService.startThread")(function*(input: {
         readonly provider: ProviderKind
         readonly cwd: string
@@ -180,7 +183,8 @@ export class ProviderService extends Context.Service<ProviderService, {
         readonly initialMessage?: MessageInput | undefined
       }) {
         const adapter = adapters.get(input.provider)
-        if (!adapter) return yield* new ProviderUnavailable({ provider: input.provider })
+        if (!adapter) return yield* noSuchProvider(input.provider)
+        yield* adapter.checkInstalled
         // Before the thread exists, so a missing file leaves no empty thread behind.
         const firstTurn = input.initialMessage === undefined ? null : yield* openMessage(input.initialMessage)
         const cwd = normalizeCwd(input.cwd)
@@ -236,7 +240,8 @@ export class ProviderService extends Context.Service<ProviderService, {
       const resumeSession = Effect.fnUntraced(function*(threadId: string) {
         const thread = yield* findWritable(threadId)
         const adapter = adapters.get(thread.provider)
-        if (!adapter) return yield* new ProviderUnavailable({ provider: thread.provider })
+        if (!adapter) return yield* noSuchProvider(thread.provider)
+        yield* adapter.checkInstalled
         const { settings, agentPermissionModeSeq } = yield* store.workspace
         const useAgentSetting = agentPermissionModeSeq[thread.provider] > thread.permissionModeSeq
         const permissionMode = useAgentSetting ? settings.agents[thread.provider].permissionMode : thread.permissionMode

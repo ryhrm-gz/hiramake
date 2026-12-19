@@ -1125,9 +1125,10 @@ export class ApprovalNotFound extends Schema.TaggedError<ApprovalNotFound>()(
   { httpApiStatus: 404 },
 ) {}
 
+/** An agent that cannot be run, most likely as it is not installed; `message` tells the user what to do. */
 export class ProviderUnavailable extends Schema.TaggedError<ProviderUnavailable>()(
   "ProviderUnavailable",
-  { provider: Schema.String },
+  { provider: Schema.String, message: Schema.String },
   { httpApiStatus: 422 },
 ) {}
 
