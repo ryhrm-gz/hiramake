@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import {
   defaultSettings,
+  defaultWorktreeSetup,
   emptyWorkspace,
   type FileContent,
   type GitAction,
@@ -48,6 +49,7 @@ import { RevealSelected } from "../src/renderer/components/kit/lib/RevealSelecte
 import { FollowDraggedTab } from "../src/renderer/components/app/lib/FollowDraggedTab"
 import { SlideReorderedTabs } from "../src/renderer/components/app/lib/SlideReorderedTabs"
 import { SidebarEvents, SidebarNoDeps } from "../src/renderer/components/app/Sidebar"
+import { WorktreeSetupBannerEvents, WorktreeSetupBannerNoDeps } from "../src/renderer/components/app/WorktreeSetupBanner"
 import { WorktreeViewEvents, WorktreeViewNoDeps } from "../src/renderer/components/app/WorktreeView"
 import {
   AddProject,
@@ -66,12 +68,14 @@ import {
   RemoveProject,
   RemoveWorktree,
   RespondToApproval,
+  RunWorktreeSetup,
   SendTurn,
   SetEffort,
   SetModel,
   ShowToast,
   StartGitAction,
   StartThread,
+  UpdateProjectWorktreeSetup,
   UpdateSettings,
 } from "../src/renderer/services/Commands"
 import { DesktopBridge } from "../src/renderer/services/DesktopBridge"
@@ -239,6 +243,7 @@ const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}): Projec
   projectId: cwd,
   cwd,
   branch: "main",
+  worktreeSetup: defaultWorktreeSetup,
   addedSeq: 1,
   addedAt: "2026-12-13T10:00:00.000Z",
   removed: false,
@@ -255,6 +260,7 @@ const makeWorktree = (path: string, projectId: string, branch: string, createdSe
   projectId,
   path,
   branch,
+  setup: null,
   createdSeq,
   createdAt: "2026-12-13T10:00:02.000Z",
   removed: false,
@@ -2781,6 +2787,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
         CreateWorktree.toLayer(() => Effect.die("unused")),
         RemoveWorktree.toLayer(() => Effect.die("unused")),
         DiscardWorktree.toLayer(() => Effect.die("unused")),
+        RunWorktreeSetup.toLayer(() => Effect.die("unused")),
         ConfirmRemoveProject.toLayer(() => Effect.succeed(false)),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
@@ -2843,6 +2850,7 @@ test("App submits NewThreadPanel through HiramakeClient POST /threads with initi
         CreateWorktree.toLayer(() => Effect.die("unused")),
         RemoveWorktree.toLayer(() => Effect.die("unused")),
         DiscardWorktree.toLayer(() => Effect.die("unused")),
+        RunWorktreeSetup.toLayer(() => Effect.die("unused")),
         ConfirmRemoveProject.toLayer(() => Effect.succeed(false)),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
@@ -3504,7 +3512,13 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tab: "changes" })
 
     // External actions
-    expect(childProps(s, BranchMenuNoDeps)).toEqual({ path: wtPath, connected: true, running: null })
+    expect(childProps(s, BranchMenuNoDeps)).toEqual({
+      path: wtPath,
+      connected: true,
+      running: null,
+      hasSetup: false,
+      setupRunning: false,
+    })
     s.childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedOpenInEditor())
       .expectExact(OpenInEditor)
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath })
@@ -3815,6 +3829,7 @@ test("App Play integrates HiramakeClient /git/status sidebar badges and /git/dif
         CreateWorktree.toLayer(() => Effect.die("unused")),
         RemoveWorktree.toLayer(() => Effect.die("unused")),
         DiscardWorktree.toLayer(() => Effect.die("unused")),
+        RunWorktreeSetup.toLayer(() => Effect.die("unused")),
         ConfirmRemoveProject.toLayer(() => Effect.succeed(false)),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
@@ -4672,6 +4687,7 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
         CreateWorktree.toLayer(() => Effect.die("unused")),
         RemoveWorktree.toLayer(() => Effect.die("unused")),
         DiscardWorktree.toLayer(() => Effect.die("unused")),
+        RunWorktreeSetup.toLayer(() => Effect.die("unused")),
         ConfirmRemoveProject.toLayer(() => Effect.succeed(false)),
         ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
         ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
@@ -4769,4 +4785,143 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
     yield* play.expect(runningBadge).toBeAbsent()
     expect(serverTerminals).toEqual([])
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
+})
+
+test("SettingsPanel projects category lets each project edit and save its worktree setup", async () => {
+  const savedCalls: Array<{ cwd: string; copyFiles: ReadonlyArray<string>; setupCommand: string }> = []
+  const projectA = makeProject("/Users/me/src/alpha", {
+    worktreeSetup: { copyFiles: [".env"], setupCommand: "bun install" },
+  })
+  const projectB = makeProject("/Users/me/src/beta")
+
+  const PanelTest = SettingsPanelNoDeps.pipe(
+    Component.provide(
+      Layer.mergeAll(
+        UpdateSettings.toLayer(() => Effect.die("unused")),
+        RefreshProviderModels.toLayer(() => Effect.die("unused")),
+        UpdateProjectWorktreeSetup.toLayer(({ cwd, worktreeSetup }) => {
+          savedCalls.push({ cwd, ...worktreeSetup })
+          return Effect.succeed({
+            worktreeSetup: {
+              copyFiles: worktreeSetup.copyFiles.map((f) => f.trim()).filter((f) => f !== ""),
+              setupCommand: worktreeSetup.setupCommand.trim() === "" ? "" : worktreeSetup.setupCommand,
+            },
+            seq: 10,
+          })
+        }),
+      ),
+    ),
+  )
+
+  await Effect.gen(function*() {
+    const play = yield* HtmlPlay.make(PanelTest, {
+      preferences: defaultPreferences,
+      settings: defaultSettings,
+      projects: [projectA, projectB],
+      homeDir: "/Users/me",
+      connected: true,
+    })
+
+    yield* play.click(HtmlLocator.role("button", { name: "プロジェクト" }))
+    yield* play.expect(HtmlLocator.role("heading", { name: "プロジェクト" })).toExist()
+
+    const alphaFiles = HtmlLocator.role("textbox", { name: "alpha でコピーするファイル / フォルダ" })
+    const alphaCmd = HtmlLocator.role("textbox", { name: "alpha のセットアップコマンド" })
+    const betaCmd = HtmlLocator.role("textbox", { name: "beta のセットアップコマンド" })
+
+    yield* play.expect(alphaFiles).toHaveValue(".env")
+    yield* play.expect(alphaCmd).toHaveValue("bun install")
+    yield* play.expect(betaCmd).toHaveValue("")
+
+    const alphaSection = HtmlLocator.role("region", { name: "alpha" })
+    yield* play.type(alphaFiles, ".env\n.env.local")
+    yield* play.type(alphaCmd, "bun install\nbun run codegen")
+    yield* play.click(Locator.inside(alphaSection, HtmlLocator.role("button", { name: "保存" })))
+
+    expect(savedCalls).toEqual([
+      {
+        cwd: "/Users/me/src/alpha",
+        copyFiles: [".env", ".env.local"],
+        setupCommand: "bun install\nbun run codegen",
+      },
+    ])
+    yield* play.expect(Locator.inside(alphaSection, HtmlLocator.role("status"))).toHaveText("保存しました")
+  }).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
+})
+
+test("WorktreeSetupBanner shows running and failed setups, stays quiet when completed, and emits rerun/dismiss", () => {
+  Effect.gen(function*() {
+    const running = yield* HtmlScene.make(WorktreeSetupBannerNoDeps, {
+      setup: {
+        status: "running",
+        copiedFiles: [],
+        skippedFiles: [],
+        command: "bun install\necho done",
+        output: "",
+        error: null,
+      },
+      connected: true,
+      rerunning: false,
+      dismissed: false,
+    })
+    running
+      .expect(HtmlLocator.role("status")).toHaveText(/Worktree をセットアップ中…/)
+      .expect(HtmlLocator.role("status")).toHaveText(/bun install/)
+
+    const completed = yield* HtmlScene.make(WorktreeSetupBannerNoDeps, {
+      setup: {
+        status: "completed",
+        copiedFiles: [".env"],
+        skippedFiles: [],
+        command: "bun install",
+        output: "ok",
+        error: null,
+      },
+      connected: true,
+      rerunning: false,
+      dismissed: false,
+    })
+    completed
+      .expect(HtmlLocator.role("status")).toBeAbsent()
+      .expect(HtmlLocator.role("alert")).toBeAbsent()
+
+    const failed = yield* HtmlScene.make(WorktreeSetupBannerNoDeps, {
+      setup: {
+        status: "failed",
+        copiedFiles: [],
+        skippedFiles: [],
+        command: "bun install",
+        output: "error: missing package",
+        error: "コマンドが終了コード 1 で失敗しました",
+      },
+      connected: true,
+      rerunning: false,
+      dismissed: false,
+    })
+    failed
+      .expect(HtmlLocator.role("alert")).toHaveText(/コマンドが終了コード 1 で失敗しました/)
+      .expect(Locator.text("error: missing package")).toExist()
+      .click(HtmlLocator.role("button", { name: "再実行" }))
+      .emitted(WorktreeSetupBannerEvents.ClickedRerun())
+      .click(HtmlLocator.role("button", { name: "セットアップのエラーを閉じる" }))
+      .emitted(WorktreeSetupBannerEvents.ClickedDismiss())
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("BranchMenu offers running setup when the project has worktree setup configured", () => {
+  const path = "/tmp/repo-wt/feat"
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, {
+      path,
+      connected: true,
+      running: null,
+      hasSetup: true,
+      setupRunning: false,
+    })
+    s.loaded("status", makeGitStatus(path))
+      .childEmit(Menu, "menu", openMenu)
+      .expect(Locator.text("セットアップを実行")).toExist()
+      .childEmit(Menu, "menu", pickItem("run-setup"))
+      .emitted(BranchMenuEvents.ClickedRunSetup())
+  }).pipe(Effect.scoped, Effect.runSync)
 })

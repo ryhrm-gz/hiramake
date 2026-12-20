@@ -2,15 +2,18 @@ import { Context, Effect, FileSystem, Layer, Path, Semaphore } from "effect"
 import {
   type AppEvent,
   InvalidProjectPath,
+  InvalidSettings,
   normalizeCwd,
   NotAGitRepository,
   placeAt,
   ProjectNotFound,
   type WorkspaceState,
+  type WorktreeSetup,
 } from "@hiramake/protocol"
 import { EventStore } from "./EventStore"
 import { Git } from "./Git"
 import { TerminalService } from "./TerminalService"
+import { normalizeWorktreeSetup } from "./WorktreeSetupService"
 
 /** Adds the folder `cwd`, normalized and no listed project's, as a project: the one it was before, if it was one. */
 export const projectAdded = (workspace: WorkspaceState, cwd: string, branch?: string) => {
@@ -27,6 +30,10 @@ export const projectAdded = (workspace: WorkspaceState, cwd: string, branch?: st
 export class ProjectService extends Context.Service<ProjectService, {
   addProject(cwd: string): Effect.Effect<{ cwd: string; seq: number }, InvalidProjectPath | NotAGitRepository>
   removeProject(cwd: string): Effect.Effect<void, ProjectNotFound | InvalidProjectPath>
+  updateWorktreeSetup(
+    cwd: string,
+    worktreeSetup: WorktreeSetup,
+  ): Effect.Effect<{ worktreeSetup: WorktreeSetup; seq: number }, ProjectNotFound | InvalidProjectPath | InvalidSettings>
 }>()("hiramake/server/ProjectService") {
   static readonly layer = Layer.effect(
     ProjectService,
@@ -77,7 +84,29 @@ export class ProjectService extends Context.Service<ProjectService, {
         yield* store.append({ _tag: "ProjectRemoved", projectId })
       }, Semaphore.withPermits(lock, 1))
 
-      return ProjectService.of({ addProject, removeProject })
+      const updateWorktreeSetup = Effect.fn("ProjectService.updateWorktreeSetup")(function*(
+        rawCwd: string,
+        rawSetup: WorktreeSetup,
+      ) {
+        const cwd = normalizeCwd(rawCwd)
+        if (cwd === "") {
+          return yield* new InvalidProjectPath({ cwd: rawCwd })
+        }
+        const workspace = yield* store.workspace
+        const place = placeAt(workspace, cwd)
+        if (place?.worktree !== null) {
+          return yield* new ProjectNotFound({ cwd })
+        }
+        const worktreeSetup = yield* normalizeWorktreeSetup(rawSetup)
+        const seq = yield* store.append({
+          _tag: "ProjectWorktreeSetupUpdated",
+          projectId: place.project.projectId,
+          worktreeSetup,
+        })
+        return { worktreeSetup, seq }
+      }, Semaphore.withPermits(lock, 1))
+
+      return ProjectService.of({ addProject, removeProject, updateWorktreeSetup })
     }),
   )
 }

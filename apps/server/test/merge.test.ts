@@ -16,6 +16,7 @@ import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
 import { TerminalService } from "../src/TerminalService"
 import { WorktreeService } from "../src/WorktreeService"
+import { WorktreeSetupService } from "../src/WorktreeSetupService"
 import { tempAttachmentsLayer } from "./attachments"
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-merge-")))
@@ -41,6 +42,7 @@ const Live = Layer.mergeAll(
 ).pipe(
   Layer.provideMerge(ProviderService.layer),
   Layer.provideMerge(TerminalService.layer),
+  Layer.provideMerge(WorktreeSetupService.layer),
   Layer.provideMerge(ClaudeAdapter.layerWith((() => {
     throw new Error("unused")
   }) as unknown as typeof query)),

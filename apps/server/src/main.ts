@@ -21,6 +21,7 @@ import { AntigravityAdapter } from "./providers/AntigravityAdapter"
 import { ClaudeAdapter } from "./providers/ClaudeAdapter"
 import { TerminalService } from "./TerminalService"
 import { WorktreeService } from "./WorktreeService"
+import { WorktreeSetupService } from "./WorktreeSetupService"
 
 /** Run by the desktop app as its child, which picks the token and takes whatever port is free. */
 const managed = process.argv.includes("--managed")
@@ -44,7 +45,7 @@ const ServicesLive = Layer.mergeAll(BranchNamingLive, GitActionService.layer, Pr
     GitService.layer,
     PrimaryBranchSync.layer,
   )),
-  Layer.provideMerge(TerminalService.layer),
+  Layer.provideMerge(Layer.mergeAll(TerminalService.layer, WorktreeSetupService.layer)),
   Layer.provideMerge(ProviderService.layer),
   Layer.provideMerge(Git.layer),
   Layer.provideMerge(ClaudeAdapter.layer({ command: claudeBin })),

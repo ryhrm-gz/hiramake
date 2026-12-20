@@ -187,12 +187,14 @@ const WorktreeRow = (h: H, state: SidebarProps, entry: SidebarWorktreeItem) => {
     )
 }
 
-/** The row's icon column, which lines the label up with the project's name: a dot while the worktree waits for an approval or runs, else empty. */
+/** The row's icon column, which lines the label up with the project's name: a dot while the worktree waits for an approval, runs or failed setup, else empty. */
 const WorktreeMark = (h: H, entry: SidebarWorktreeItem) =>
   h.span.attr("aria-hidden", "true").class(sidebarIconClass).children(
     entry.approvalCount > 0
       ? h.span.class("size-1.75 rounded-full bg-ye")
-      : entry.runningCount > 0 && h.span.class("size-1.75 rounded-full bg-bl motion-safe:animate-pulse"),
+      : entry.runningCount > 0 || entry.setupStatus === "running"
+      ? h.span.class("size-1.75 rounded-full bg-bl motion-safe:animate-pulse")
+      : entry.setupStatus === "failed" && h.span.class("size-1.75 rounded-full bg-re"),
   )
 
 /** `span`: the row's label, marked when it names the primary branch. */
@@ -216,7 +218,11 @@ const WorktreeRowMeta = (h: H, connected: boolean, entry: SidebarWorktreeItem) =
       entry.isRoot && h.span.class("sr-only").children("プロジェクトフォルダ"),
       entry.runningCount > 0 && h.span.class("sr-only").children("実行中"),
       entry.approvalCount > 0 && h.span.class("text-ye-tx").children(approvalsLabel(entry.approvalCount)),
-      entry.deleting && h.span("削除中…"),
+      entry.deleting
+        ? h.span("削除中…")
+        : entry.setupStatus === "running"
+        ? h.span("セットアップ中…")
+        : entry.setupStatus === "failed" && h.span.class("text-re-tx").children("セットアップ失敗"),
       WorktreeGitBadgeNoDeps(h, {
         key: `sidebar-git:${entry.path}`,
         props: { path: entry.path, connected },

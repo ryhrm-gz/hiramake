@@ -2,9 +2,16 @@ import { Layer, Schema } from "effect"
 import { Command, Component } from "effect/ui"
 import type { Html as HtmlNS } from "effect/ui/html"
 import { Html } from "effect/ui/html"
-import { type AgentsSettingsPatch, type GitActionModelsPatch, type ModelChoice, ProviderCatalogEntry, Settings } from "@hiramake/protocol"
+import {
+  type AgentsSettingsPatch,
+  type GitActionModelsPatch,
+  type ModelChoice,
+  ProjectState,
+  ProviderCatalogEntry,
+  Settings,
+} from "@hiramake/protocol"
 import { HiramakeClient } from "../../services/HiramakeClient"
-import { UpdateSettings } from "../../services/Commands"
+import { UpdateProjectWorktreeSetup, UpdateSettings } from "../../services/Commands"
 import { RefreshProviderModels } from "../../services/ProviderQueries"
 import { Preferences } from "../../state/Preferences"
 import { catalogForProvider } from "../../state/WorkspaceState"
@@ -13,6 +20,7 @@ import { GitActionsIntro, GitActionsSection } from "./GitActionsSection"
 import { SettingsPanelEvents, SettingsPanelMessage, SettingsPanelModel } from "./lib/SettingsPanelModel"
 import { PrimaryBranchSection } from "./PrimaryBranchSection"
 import { AppearanceSection, GeneralSection } from "./PreferenceSections"
+import { ProjectsSectionNoDeps } from "./ProjectsSection"
 import { categoryLabel, SettingsNav } from "./SettingsNav"
 import {
   BranchNamingSection,
@@ -45,6 +53,10 @@ const SettingsPanelDef = Html.component({
     preferences: Preferences,
     /** The server's settings. While it isn't connected they can't be changed. */
     settings: Settings,
+    /** Added projects, for per-project settings. */
+    projects: Schema.optional(Schema.Array(ProjectState)),
+    /** The user's home folder, shown as `~` in project paths. */
+    homeDir: Schema.optional(Schema.NullOr(Schema.String)),
     connected: Schema.Boolean,
     providerCatalog: Schema.optional(Schema.Array(ProviderCatalogEntry)),
     modelsLoading: Schema.optional(Schema.Boolean),
@@ -102,6 +114,15 @@ const categorySections = SettingsPanelDef.fragment((h, model: SettingsPanelModel
         BranchNamingSection(h, state, models),
         DeletingWorktreesSection(h, state),
       ]
+    case "projects":
+      return ProjectsSectionNoDeps(h, {
+        key: "projects-section",
+        props: {
+          projects: h.props.projects ?? [],
+          ...(h.props.homeDir !== undefined ? { homeDir: h.props.homeDir } : {}),
+          connected: h.props.connected,
+        },
+      })
   }
 })
 
@@ -275,6 +296,8 @@ const PanelNotice = (h: H, role: keyof typeof PANEL_NOTICES, message: string) =>
 
 export const SettingsPanel = SettingsPanelNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(UpdateSettings.layer, RefreshProviderModels.layer).pipe(Layer.provide(HiramakeClient.layer)),
+    Layer.mergeAll(UpdateSettings.layer, UpdateProjectWorktreeSetup.layer, RefreshProviderModels.layer).pipe(
+      Layer.provide(HiramakeClient.layer),
+    ),
   ),
 )

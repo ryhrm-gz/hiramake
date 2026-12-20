@@ -4,7 +4,7 @@ import { Preferences, SendKey, Theme } from "../../../state/Preferences"
 import { EffortLevel, GitAction, ModelChoice, PermissionMode, ProviderKind } from "@hiramake/protocol"
 
 /** The pages of the settings. */
-export const SettingsCategory = Schema.Literals(["general", "appearance", "agents", "git", "worktree"])
+export const SettingsCategory = Schema.Literals(["general", "appearance", "agents", "git", "worktree", "projects"])
 export type SettingsCategory = typeof SettingsCategory.Type
 
 export const SettingsPanelModel = Schema.Struct({

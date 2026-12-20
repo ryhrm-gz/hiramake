@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
+import { WorktreeSetupStatus } from "@hiramake/protocol";
 
 export const SidebarWorktreeItem = Schema.Struct({
   path: Schema.String,
@@ -10,6 +11,7 @@ export const SidebarWorktreeItem = Schema.Struct({
   isRoot: Schema.Boolean,
   runningCount: Schema.Int,
   approvalCount: Schema.Int,
+  setupStatus: Schema.optional(Schema.NullOr(WorktreeSetupStatus)),
   deleting: Schema.Boolean,
 });
 export type SidebarWorktreeItem = typeof SidebarWorktreeItem.Type;

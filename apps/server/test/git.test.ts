@@ -21,6 +21,7 @@ import { AcpError } from "../src/providers/AcpClient"
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
 import { WorktreeNameGenerator, WorktreeService } from "../src/WorktreeService"
+import { WorktreeSetupService } from "../src/WorktreeSetupService"
 import { TerminalService } from "../src/TerminalService"
 import { tempAttachmentsLayer } from "./attachments"
 
@@ -59,6 +60,7 @@ const makeTestLive = (
         ),
         Layer.provideMerge(ProviderService.layer),
         Layer.provideMerge(TerminalService.layer),
+        Layer.provideMerge(WorktreeSetupService.layer),
         Layer.provideMerge(ClaudeAdapter.layerWith(unusedQuery)),
         Layer.provideMerge(unusedAntigravityLayer),
         Layer.provideMerge(EventStore.layer),

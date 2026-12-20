@@ -31,6 +31,7 @@ import { EventStore } from "./EventStore"
 import { Git, type GitError } from "./Git"
 import { ProviderService } from "./ProviderService"
 import { TerminalService } from "./TerminalService"
+import { WorktreeSetupService } from "./WorktreeSetupService"
 import { randomWorktreeName } from "./worktreeName"
 
 /** Picks the name a new worktree's folder and branch share. Tests provide their own names. */
@@ -92,6 +93,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
         const git = yield* Git
         const providers = yield* ProviderService
         const terminals = yield* TerminalService
+        const setup = yield* WorktreeSetupService
         const fs = yield* FileSystem.FileSystem
         const path = yield* Path.Path
         const names = yield* WorktreeNameGenerator
@@ -150,6 +152,7 @@ export class WorktreeService extends Context.Service<WorktreeService, {
               path: normalizeCwd(worktreePath),
               branch,
             })
+            yield* setup.run(worktreePath).pipe(Effect.ignore)
             return { path: worktreePath, branch, seq }
           }
           return yield* new WorktreeCreationFailed({ projectCwd, message: "未使用の Worktree 名を生成できませんでした" })
@@ -176,7 +179,8 @@ export class WorktreeService extends Context.Service<WorktreeService, {
           const removalFailed = (cause: { readonly message: string }) =>
             new WorktreeRemovalFailed({ path: worktreePath, message: cause.message })
 
-          // Agents and terminals must not keep running in a folder that is about to disappear.
+          // Agents, terminals and any running setup must not keep touching a folder that is about to disappear.
+          yield* setup.cancel(worktreeId)
           const threadIds = yield* threadIdsIn(worktree)
           yield* Effect.forEach(threadIds, providers.stopIfActive, { discard: true })
           yield* terminals.closeByCwd(worktreePath)

@@ -23,6 +23,7 @@ import { AcpError, type AcpTransport, type AcpTransportFactory } from "../src/pr
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
 import { WorktreeService } from "../src/WorktreeService"
+import { WorktreeSetupService } from "../src/WorktreeSetupService"
 import { TerminalService } from "../src/TerminalService"
 import { tempAttachmentsLayer } from "./attachments"
 
@@ -410,6 +411,7 @@ const makeTestLive = (factory: AcpTransportFactory) =>
       ).pipe(
         Layer.provideMerge(ProviderService.layer),
         Layer.provideMerge(TerminalService.layer),
+        Layer.provideMerge(WorktreeSetupService.layer),
         Layer.provideMerge(ClaudeAdapter.layerWith(makeFakeClaudeQuery())),
         Layer.provideMerge(AntigravityAdapter.layerWith(factory)),
         Layer.provideMerge(EventStore.layer),

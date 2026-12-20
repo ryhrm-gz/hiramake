@@ -67,6 +67,7 @@ export function buildSidebarProps(options: {
               isRoot: entry.worktreeId === null,
               runningCount: threads.filter((thread) => thread.status === "running").length,
               approvalCount: projectPendingApprovalCount(threads),
+              setupStatus: entry.setup?.status ?? null,
               deleting: model.removingWorktrees.includes(entry.path),
             };
           }),

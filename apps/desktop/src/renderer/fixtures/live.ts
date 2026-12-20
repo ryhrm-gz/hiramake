@@ -2,7 +2,13 @@
  * Stand-ins for the server: the live workspace and thread streams, and an HttpClient for
  * the App's child panels, which reach the server through `HiramakeClient`.
  */
-import { applySettingsUpdate, defaultSettings, type SettingsPatch, type WorkspaceState } from "@hiramake/protocol"
+import {
+  applySettingsUpdate,
+  defaultSettings,
+  type SettingsPatch,
+  type WorkspaceState,
+  type WorktreeSetup,
+} from "@hiramake/protocol"
 import { Duration, Effect, Layer, Schedule, Stream, SubscriptionRef } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { Query } from "effect/ui"
@@ -94,6 +100,11 @@ export const fakeServerLayer = Layer.mergeAll(
         ? json(request, { turnId: "turn-fake" })
         : request.method === "PUT" && path === "/settings"
         ? json(request, { settings: applySettingsUpdate(defaultSettings, body as SettingsPatch), seq: 1000 })
+        : request.method === "PUT" && path === "/projects/worktree-setup"
+        ? json(request, {
+          worktreeSetup: (body as { readonly worktreeSetup: WorktreeSetup }).worktreeSetup,
+          seq: 1000,
+        })
         : (request.method === "GET" && path === "/providers/models") ||
             (request.method === "POST" && path === "/providers/models/refresh")
         ? json(request, { providers: sampleProviderCatalog })

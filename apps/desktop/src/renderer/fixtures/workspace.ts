@@ -4,6 +4,7 @@
  * only what makes it different.
  */
 import {
+  defaultWorktreeSetup,
   emptyWorkspace,
   type PendingApproval,
   type ProjectState,
@@ -40,6 +41,7 @@ export const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}):
   projectId: cwd,
   cwd,
   branch: "main",
+  worktreeSetup: defaultWorktreeSetup,
   addedSeq: 1,
   addedAt: at(0),
   removed: false,
@@ -57,6 +59,7 @@ export const makeWorktree = (
   projectId,
   path,
   branch,
+  setup: null,
   createdSeq: 2,
   createdAt: at(2),
   removed: false,

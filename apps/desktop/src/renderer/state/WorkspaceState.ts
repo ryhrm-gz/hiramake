@@ -16,6 +16,7 @@ import {
   type ThreadState,
   type ThreadStatus,
   type WorkspaceState,
+  type WorktreeSetupState,
   type WorktreeState,
 } from "@hiramake/protocol"
 
@@ -29,6 +30,7 @@ export interface WorktreeEntry {
   readonly path: string
   readonly projectCwd: string
   readonly branch: string | null
+  readonly setup: WorktreeSetupState | null
 }
 
 export const basenameOf = (cwd: string): string => {
@@ -55,14 +57,16 @@ const rootEntry = ({ projectId, cwd, branch }: ProjectState): WorktreeEntry => (
   path: cwd,
   projectCwd: cwd,
   branch,
+  setup: null,
 })
 
-const worktreeEntry = (project: ProjectState, { worktreeId, path, branch }: WorktreeState): WorktreeEntry => ({
+const worktreeEntry = (project: ProjectState, { worktreeId, path, branch, setup }: WorktreeState): WorktreeEntry => ({
   projectId: project.projectId,
   worktreeId,
   path,
   projectCwd: project.cwd,
   branch,
+  setup,
 })
 
 /** The project folder first, then its worktrees that still exist, newest first. */

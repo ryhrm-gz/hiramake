@@ -3,7 +3,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { Button, Toaster, TooltipProvider } from "effect/ui/kit"
-import { defaultSettings, normalizeCwd, type WorkspaceState } from "@hiramake/protocol"
+import { defaultSettings, hasWorktreeSetup, normalizeCwd, type WorkspaceState } from "@hiramake/protocol"
 import { HiramakeClient } from "../../services/HiramakeClient"
 import { HiramakeEvents } from "../../services/HiramakeEvents"
 import { EventFeed } from "../../services/EventFeed"
@@ -22,6 +22,7 @@ import {
   PickDirectory,
   RemoveProject,
   RemoveWorktree,
+  RunWorktreeSetup,
   ShowToast,
   StartGitAction,
 } from "../../services/Commands"
@@ -54,6 +55,7 @@ import {
   findWorktree,
   isThreadArchived,
   isThreadVisible,
+  orderedProjects,
   projectCwdOf,
   runningGitAction,
   threadsForWorktree,
@@ -83,6 +85,7 @@ import {
   tabKey,
 } from "./lib/tabs"
 import { buildWorktreeViewProps, WorktreeViewNoDeps } from "./WorktreeView"
+import { WorktreeSetupBannerNoDeps } from "./WorktreeSetupBanner"
 import { buttonClass } from "../kit/lib/styles"
 
 const AppDef = Html.component({
@@ -318,7 +321,7 @@ const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceSt
       key: `worktree:${entry.path}`,
       props: buildWorktreeViewProps({ entry, workspace, model, tabs, active }),
       slots: {
-        content: [activePanel(h, workspace, active)],
+        content: [worktreeSetupBanner(h, model, entry), activePanel(h, workspace, active)],
         branch: [branchMenu(h, model, workspace, entry)],
         rail: [
           SidePanelRail(h, {
@@ -365,24 +368,48 @@ const terminalPanel = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry)
   })
 )
 
+/** The worktree's setup status banner (while running or after failure). */
+const worktreeSetupBanner = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry) =>
+  WorktreeSetupBannerNoDeps(h, {
+    key: `setup-banner:${entry.path}`,
+    props: {
+      setup: entry.setup,
+      connected: isConnected(h.queries.workspace),
+      rerunning: model.runningSetups.includes(entry.path),
+      dismissed: model.dismissedSetupErrors.includes(entry.path),
+    },
+    onEmit: {
+      ClickedRerun: () => AppMessage.ClickedRunWorktreeSetup({ path: entry.path }),
+      ClickedDismiss: () => AppMessage.DismissedWorktreeSetupBanner({ path: entry.path }),
+    },
+  })
+)
+
 /** The worktree's uncommitted lines, at the end of its tab bar, and what to do with the worktree. */
-const branchMenu = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, { path }: WorktreeEntry) =>
-  BranchMenuNoDeps(h, {
+const branchMenu = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, entry: WorktreeEntry) => {
+  const { path } = entry
+  const project = workspace.projects.get(entry.projectId)
+  const hasSetup = entry.worktreeId !== null && project !== undefined && hasWorktreeSetup(project.worktreeSetup)
+  const setupRunning = entry.setup?.status === "running" || model.runningSetups.includes(path)
+  return BranchMenuNoDeps(h, {
     key: `branch:${path}`,
     props: {
       path,
       connected: isConnected(h.queries.workspace),
       running: gitOperationIn(model, workspace, path),
+      hasSetup,
+      setupRunning,
     },
     onEmit: {
       PickedGitOperation: ({ operation }) => AppMessage.PickedGitOperation({ path, operation }),
+      ClickedRunSetup: () => AppMessage.ClickedRunWorktreeSetup({ path }),
       ClickedChanges: () => AppMessage.SelectedSidePanelTab({ tab: "changes" }),
       ClickedOpenInEditor: () => AppMessage.ClickedOpenInEditor({ path }),
       ClickedOpenInTerminal: () => AppMessage.ClickedOpenInTerminal({ path }),
       ClickedCopyPath: () => AppMessage.ClickedCopyWorktreePath({ path }),
     },
   })
-)
+})
 
 /** The side panel right of the main pane, and the button that opens it. With no worktree there is neither. */
 const sidePanel = AppDef.fragment((h, model: AppModel) => {
@@ -468,6 +495,8 @@ const settingsDialog = AppDef.fragment((h, model: AppModel) => {
         props: {
           preferences: model.preferences,
           settings: AsyncResult.isSuccess(workspaceResult) ? workspaceResult.value.settings : defaultSettings,
+          projects: AsyncResult.isSuccess(workspaceResult) ? orderedProjects(workspaceResult.value) : [],
+          ...(h.props.homeDir !== undefined ? { homeDir: h.props.homeDir } : {}),
           connected: isConnected(workspaceResult),
           ...(providerCatalog !== undefined ? { providerCatalog } : {}),
           modelsLoading: AsyncResult.isInitial(providerModelsResult) || providerModelsResult.waiting,
@@ -574,6 +603,8 @@ export const AppNoDeps = AppDef.make({
     ...($.props.openTabs ?? noOpenTabs),
     creatingWorktrees: [],
     removingWorktrees: [],
+    runningSetups: [],
+    dismissedSetupErrors: [],
     gitOperations: {},
     ...($.props.layout ?? defaultLayout),
     activeTerminals: {},
@@ -756,6 +787,8 @@ export const AppNoDeps = AppDef.make({
       const current = currentWorktreePath($.model, $.queries.workspace)
       const next = $.evolve({
         removingWorktrees: (list) => list.filter((item) => item !== path),
+        runningSetups: (list) => list.filter((item) => item !== path),
+        dismissedSetupErrors: (list) => list.filter((item) => item !== path),
         // Its tabs go with it; if it was shown, its project folder is shown instead.
         tabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([tabPath]) => tabPath !== path)),
         terminalDrawers: (paths) => paths.filter((item) => item !== path),
@@ -777,6 +810,8 @@ export const AppNoDeps = AppDef.make({
     FailedRemoveWorktree: ($, { path, message }) =>
       $.evolve({
         removingWorktrees: (list) => list.filter((item) => item !== path),
+        runningSetups: (list) => list.filter((item) => item !== path),
+        dismissedSetupErrors: (list) => list.filter((item) => item !== path),
         error: message,
       }),
     SelectedWorktree: ($, { path }) => {
@@ -935,6 +970,29 @@ export const AppNoDeps = AppDef.make({
     },
     FailedGitOperation: ($, { path, message }) =>
       $.evolve({ gitOperations: (operations) => withoutPath(operations, path), error: message }),
+    ClickedRunWorktreeSetup: ($, { path }) => {
+      if (!isConnected($.queries.workspace) || $.model.runningSetups.includes(path)) return $.model
+      return $.evolve({
+        runningSetups: (list) => [...list, path],
+        dismissedSetupErrors: (list) => list.filter((item) => item !== path),
+        error: null,
+      }).run(
+        RunWorktreeSetup.make({ path }).pipe(
+          Command.match({
+            onSuccess: () => AppMessage.SucceededRunWorktreeSetup({ path }),
+            onFailure: (err) => AppMessage.FailedRunWorktreeSetup({ path, message: err.message }),
+          }),
+        ),
+      )
+    },
+    SucceededRunWorktreeSetup: ($, { path }) =>
+      $.evolve({ runningSetups: (list) => list.filter((item) => item !== path) }),
+    FailedRunWorktreeSetup: ($, { path, message }) =>
+      $.evolve({ runningSetups: (list) => list.filter((item) => item !== path), error: message }),
+    DismissedWorktreeSetupBanner: ($, { path }) =>
+      $.evolve({
+        dismissedSetupErrors: (list) => list.includes(path) ? list : [...list, path],
+      }),
     OpenedHistoryThread: ($, { threadId }) => {
       const current = currentWorktreePath($.model, $.queries.workspace)
       if (current === null) return $.model
@@ -1079,6 +1137,7 @@ const AppDomainLive = Layer.mergeAll(
   CreateWorktree.layer.pipe(Layer.provide(HiramakeClient.layer)),
   RemoveWorktree.layer.pipe(Layer.provide(HiramakeClient.layer)),
   DiscardWorktree.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  RunWorktreeSetup.layer.pipe(Layer.provide(HiramakeClient.layer)),
   ConfirmRemoveProject.layer,
   ConfirmRemoveWorktree.layer,
   ConfirmDeleteThread.layer,

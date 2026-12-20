@@ -20,11 +20,13 @@ import {
   RemoveProject,
   RemoveWorktree,
   RespondToApproval,
+  RunWorktreeSetup,
   SendTurn,
   SetEffort,
   SetModel,
   StartGitAction,
   StartThread,
+  UpdateProjectWorktreeSetup,
   UpdateSettings,
 } from "../services/Commands"
 import { SaveLayout } from "../services/LayoutStore"
@@ -105,6 +107,13 @@ export const updateSettingsPendingLayer = UpdateSettings.toLayer(() => Effect.ne
 export const updateSettingsFailingLayer = (message: string) =>
   UpdateSettings.toLayer(() => Effect.fail(new CommandError({ message })))
 
+export const updateProjectWorktreeSetupLayer = UpdateProjectWorktreeSetup.toLayer(({ worktreeSetup }) =>
+  Effect.succeed({ worktreeSetup, seq: 100 }).pipe(Effect.delay("500 millis"))
+)
+export const updateProjectWorktreeSetupPendingLayer = UpdateProjectWorktreeSetup.toLayer(() => Effect.never)
+export const updateProjectWorktreeSetupFailingLayer = (message: string) =>
+  UpdateProjectWorktreeSetup.toLayer(() => Effect.fail(new CommandError({ message })))
+
 export const providerModelsLayer = (providers: ReadonlyArray<ProviderCatalogEntry>) =>
   ProviderModels.toLayer(() => Effect.succeed({ providers }))
 export const providerModelsPendingLayer = ProviderModels.toLayer(() => Effect.never)
@@ -153,6 +162,7 @@ export const appCommandsLayer = (
     DiscardWorktree.toLayer(() =>
       Effect.succeed({ kept: options.keepWorktree ?? null, branchError: null }).pipe(Effect.delay("800 millis"))
     ),
+    RunWorktreeSetup.toLayer(() => Effect.void.pipe(Effect.delay("500 millis"))),
     ConfirmRemoveProject.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
     ConfirmRemoveWorktree.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
     ConfirmDeleteThread.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
@@ -173,6 +183,7 @@ export const appCommandsPendingLayer = Layer.mergeAll(
   CreateWorktree.toLayer(() => Effect.never),
   RemoveWorktree.toLayer(() => Effect.never),
   DiscardWorktree.toLayer(() => Effect.never),
+  RunWorktreeSetup.toLayer(() => Effect.never),
   ConfirmRemoveProject.toLayer(() => Effect.succeed(true)),
   ConfirmRemoveWorktree.toLayer(() => Effect.succeed(true)),
   ConfirmDeleteThread.toLayer(() => Effect.succeed(true)),

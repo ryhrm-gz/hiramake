@@ -16,6 +16,10 @@ export const AppModel = Schema.Struct({
   ...Layout.fields,
   creatingWorktrees: Schema.Array(Schema.String),
   removingWorktrees: Schema.Array(Schema.String),
+  /** Worktree paths whose manual setup rerun request is in flight. */
+  runningSetups: Schema.Array(Schema.String),
+  /** Worktree paths whose failed setup banner was dismissed by the user. */
+  dismissedSetupErrors: Schema.Array(Schema.String),
   /**
    * The git operation on its way in each worktree: a push or a merge until it is over, what an agent does until its
    * thread is started. From then on the thread says it is at work.
@@ -71,6 +75,10 @@ export const AppMessage = UiSchema.TaggedEnum({
   SucceededMerge: { path: Schema.String, branch: Schema.String, baseBranch: Schema.String },
   SucceededMergeFromBase: { path: Schema.String, branch: Schema.String, baseBranch: Schema.String },
   FailedGitOperation: { path: Schema.String, message: Schema.String },
+  ClickedRunWorktreeSetup: { path: Schema.String },
+  SucceededRunWorktreeSetup: { path: Schema.String },
+  FailedRunWorktreeSetup: { path: Schema.String, message: Schema.String },
+  DismissedWorktreeSetupBanner: { path: Schema.String },
   OpenedHistoryThread: { threadId: Schema.String },
   ClickedDeleteThread: { threadId: Schema.String },
   CompletedConfirmDeleteThread: { threadId: Schema.String, confirmed: Schema.Boolean },

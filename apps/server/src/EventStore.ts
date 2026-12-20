@@ -16,6 +16,8 @@ import {
   ToolOutputNotFound,
   toSnapshot,
   type WorkspaceState,
+  WorktreeSetup,
+  WorktreeSetupState,
   WorktreeState,
 } from "@hiramake/protocol"
 import { cutOutput, MAX_KEPT_CHARS, MAX_PREVIEW_CHARS } from "./ToolOutput"
@@ -61,8 +63,16 @@ type EventRow = typeof EventRow.Type
 
 const EventJson = Schema.fromJsonString(AppEvent)
 
-const ProjectRow = Schema.Struct({ ...ProjectState.fields, removed: Schema.BooleanFromBit })
-const WorktreeRow = Schema.Struct({ ...WorktreeState.fields, removed: Schema.BooleanFromBit })
+const ProjectRow = Schema.Struct({
+  ...ProjectState.fields,
+  worktreeSetup: Schema.fromJsonString(WorktreeSetup),
+  removed: Schema.BooleanFromBit,
+})
+const WorktreeRow = Schema.Struct({
+  ...WorktreeState.fields,
+  setup: Schema.NullOr(Schema.fromJsonString(WorktreeSetupState)),
+  removed: Schema.BooleanFromBit,
+})
 
 /** `status` has no column: a thread runs while it has an active turn. */
 const ThreadRow = Schema.Struct({

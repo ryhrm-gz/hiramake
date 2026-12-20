@@ -23,6 +23,7 @@ import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
 import { TerminalLimits, TerminalService, TerminalShellConfig } from "../src/TerminalService"
 import { WorktreeService } from "../src/WorktreeService"
+import { WorktreeSetupService } from "../src/WorktreeSetupService"
 import { tempAttachmentsLayer } from "./attachments"
 
 const unusedQuery = (() => {
@@ -70,6 +71,7 @@ const makeTestLive = (
     PrimaryBranchSync.layer,
   ).pipe(
     Layer.provideMerge(ProviderService.layer),
+    Layer.provideMerge(WorktreeSetupService.layer),
     Layer.provideMerge(
       TerminalService.layer.pipe(
         Layer.provide(Layer.succeed(TerminalShellConfig, ["/bin/sh"])),

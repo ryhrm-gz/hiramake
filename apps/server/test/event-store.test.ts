@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Effect, Fiber, Layer, Schedule, Stream } from "effect"
 import { SqlClient } from "effect/sql"
-import { type AppEvent, applyStoredEvent, type StoredEvent } from "@hiramake/protocol"
+import { type AppEvent, applyStoredEvent, defaultWorktreeSetup, type StoredEvent } from "@hiramake/protocol"
 import * as Database from "../src/Database"
 import { EventStore } from "../src/EventStore"
 import { sessionHistory } from "../src/providers/sessionHistory"
@@ -20,7 +20,15 @@ const run = <A, E>(body: Effect.Effect<A, E, EventStore>, filename = ":memory:")
 const withProject = Layer.effectDiscard(
   SqlClient.SqlClient.use((sql) =>
     sql`INSERT OR IGNORE INTO projects ${
-      sql.insert({ projectId: "p-tmp", cwd: "/tmp", branch: null, addedSeq: 0, addedAt: "2026-12-17", removed: 0 })
+      sql.insert({
+        projectId: "p-tmp",
+        cwd: "/tmp",
+        branch: null,
+        worktreeSetup: JSON.stringify(defaultWorktreeSetup),
+        addedSeq: 0,
+        addedAt: "2026-12-17",
+        removed: 0,
+      })
     }`
   ),
 )

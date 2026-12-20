@@ -3,11 +3,14 @@ import { Layer } from "effect"
 import { Case } from "effect/ui/testing"
 import {
   refreshProviderModelsLayer,
+  updateProjectWorktreeSetupFailingLayer,
+  updateProjectWorktreeSetupLayer,
+  updateProjectWorktreeSetupPendingLayer,
   updateSettingsFailingLayer,
   updateSettingsLayer,
   updateSettingsPendingLayer,
 } from "../../fixtures/commands"
-import { sampleProviderCatalog } from "../../fixtures/workspace"
+import { FIXTURE_CWD, FIXTURE_HOME, LONG_PROJECT, makeProject, sampleProviderCatalog } from "../../fixtures/workspace"
 import { defaultPreferences } from "../../state/Preferences"
 import { SettingsPanelNoDeps } from "./SettingsPanel"
 import { SettingsPanelMessage } from "./lib/SettingsPanelModel"
@@ -41,14 +44,38 @@ const custom: Settings = {
   },
 }
 
-const okLayer = Layer.mergeAll(updateSettingsLayer, refreshProviderModelsLayer(sampleProviderCatalog))
-const pendingLayer = Layer.mergeAll(updateSettingsPendingLayer, refreshProviderModelsLayer(sampleProviderCatalog))
+const okLayer = Layer.mergeAll(
+  updateSettingsLayer,
+  updateProjectWorktreeSetupLayer,
+  refreshProviderModelsLayer(sampleProviderCatalog),
+)
+const pendingLayer = Layer.mergeAll(
+  updateSettingsPendingLayer,
+  updateProjectWorktreeSetupPendingLayer,
+  refreshProviderModelsLayer(sampleProviderCatalog),
+)
 const failingLayer = (message: string) =>
-  Layer.mergeAll(updateSettingsFailingLayer(message), refreshProviderModelsLayer(sampleProviderCatalog))
+  Layer.mergeAll(
+    updateSettingsFailingLayer(message),
+    updateProjectWorktreeSetupFailingLayer(message),
+    refreshProviderModelsLayer(sampleProviderCatalog),
+  )
 
 const agents = SettingsPanelMessage.SelectedCategory({ category: "agents" })
 const git = SettingsPanelMessage.SelectedCategory({ category: "git" })
 const worktree = SettingsPanelMessage.SelectedCategory({ category: "worktree" })
+const projects = SettingsPanelMessage.SelectedCategory({ category: "projects" })
+
+const sampleProjects = [
+  makeProject(FIXTURE_CWD, {
+    addedSeq: 1,
+    worktreeSetup: {
+      copyFiles: [".env", ".env.local"],
+      setupCommand: "bun install",
+    },
+  }),
+  makeProject(LONG_PROJECT, { addedSeq: 2, branch: "develop" }),
+]
 
 export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
   general: {
@@ -168,6 +195,30 @@ export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
   disconnected: {
     props: { preferences: defaultPreferences, settings: custom, connected: false, providerCatalog: sampleProviderCatalog },
     messages: [worktree],
+    layer: okLayer,
+  },
+  projects: {
+    props: {
+      preferences: defaultPreferences,
+      settings: custom,
+      projects: sampleProjects,
+      homeDir: FIXTURE_HOME,
+      connected: true,
+      providerCatalog: sampleProviderCatalog,
+    },
+    messages: [projects],
+    layer: okLayer,
+  },
+  projectsEmpty: {
+    props: {
+      preferences: defaultPreferences,
+      settings: defaultSettings,
+      projects: [],
+      homeDir: FIXTURE_HOME,
+      connected: true,
+      providerCatalog: sampleProviderCatalog,
+    },
+    messages: [projects],
     layer: okLayer,
   },
 })

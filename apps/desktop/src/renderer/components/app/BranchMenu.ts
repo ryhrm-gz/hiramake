@@ -9,6 +9,7 @@ import codeSvg from "@tabler/icons/outline/code.svg" with { type: "text" }
 import copySvg from "@tabler/icons/outline/copy.svg" with { type: "text" }
 import externalLinkSvg from "@tabler/icons/outline/external-link.svg" with { type: "text" }
 import changesSvg from "@tabler/icons/outline/file-diff.svg" with { type: "text" }
+import playSvg from "@tabler/icons/outline/player-play.svg" with { type: "text" }
 import { type GitStatus, hasConflicts } from "@hiramake/protocol"
 import { WorktreeGitStatus } from "../../services/GitQueries"
 import { ChangedFilesBadge } from "../git/ChangeMark"
@@ -23,6 +24,7 @@ const ChangesIcon = defineIcon(changesSvg)
 const EditorIcon = defineIcon(codeSvg)
 const TerminalIcon = defineIcon(externalLinkSvg)
 const CopyIcon = defineIcon(copySvg)
+const PlayIcon = defineIcon(playSvg)
 
 const itemClass =
   "flex items-center gap-2.5 h-8 px-2 rounded-lg text-sm text-tx cursor-pointer outline-none data-highlighted:bg-ui data-disabled:text-tx-2 data-disabled:cursor-not-allowed"
@@ -38,6 +40,7 @@ type BranchMenuMessage = typeof BranchMenuMessage.Type
 
 export const BranchMenuEvents = UiSchema.TaggedEnum({
   PickedGitOperation: { operation: GitOperation },
+  ClickedRunSetup: {},
   ClickedChanges: {},
   ClickedOpenInEditor: {},
   ClickedOpenInTerminal: {},
@@ -72,6 +75,10 @@ export const BranchMenuNoDeps = Html.component({
     connected: Schema.Boolean,
     /** The git operation on its way. */
     running: Schema.NullOr(GitOperation),
+    /** Whether the project configures automatic setup for worktrees of this repo. */
+    hasSetup: Schema.optional(Schema.Boolean),
+    /** Whether the worktree's setup is currently running. */
+    setupRunning: Schema.optional(Schema.Boolean),
   }),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: BranchMenuMessage,
@@ -91,6 +98,8 @@ export const BranchMenuNoDeps = Html.component({
       const operation = GitOperation.literals.find((item) => item === value)
       if (operation !== undefined) return $.emit(BranchMenuEvents.PickedGitOperation({ operation }))
       switch (value) {
+        case "run-setup":
+          return $.emit(BranchMenuEvents.ClickedRunSetup())
         case "changes":
           return $.emit(BranchMenuEvents.ClickedChanges())
         case "editor":
@@ -106,6 +115,8 @@ export const BranchMenuNoDeps = Html.component({
   },
   view: (h, { open }) => {
     const { connected, running } = h.props
+    const hasSetup = h.props.hasSetup === true
+    const setupRunning = h.props.setupRunning === true
     const status = AsyncResult.isSuccess(h.queries.status) ? h.queries.status.value : null
     const can = (operation: GitOperation) =>
       connected && running === null && status !== null && canRunGitOperation(status, operation)
@@ -115,9 +126,12 @@ export const BranchMenuNoDeps = Html.component({
       label: GIT_OPERATION_LABELS[operation],
       disabled: !can(operation),
     }))
+    const setupItem = hasSetup
+      ? [{ value: "run-setup", label: "セットアップを実行", disabled: !connected || setupRunning }]
+      : []
     return Menu(h, {
       key: "menu",
-      props: { open, items: [...operationItems, ...otherItems], side: "bottom", align: "end", sideOffset: 6 },
+      props: { open, items: [...operationItems, ...setupItem, ...otherItems], side: "bottom", align: "end", sideOffset: 6 },
       onEmit: {
         RequestedOpen: () => BranchMenuMessage.RequestedOpen(),
         RequestedClose: () => BranchMenuMessage.RequestedClose(),
@@ -150,6 +164,12 @@ export const BranchMenuNoDeps = Html.component({
                   )
                 ),
                 menu.separator(h.div.key("separator").class("h-px mx-2 my-1 bg-ui-2")),
+                hasSetup &&
+                  menu.item({ element: h.div.class(itemClass), value: "run-setup" }).children(
+                    PlayIcon(h).class(itemIconClass),
+                    h.span.class("flex-1").children("セットアップを実行"),
+                    setupRunning && h.span.class("shrink-0 text-xs text-tx-2").children("実行中…"),
+                  ),
                 menu.item({ element: h.div.class(itemClass), value: "changes" }).children(
                   ChangesIcon(h).class(itemIconClass),
                   h.span.class("flex-1").children("変更"),

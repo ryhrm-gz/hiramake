@@ -12,6 +12,7 @@ import {
   PermissionMode,
   ProviderKind,
   Settings,
+  WorktreeSetup,
   WorktreeUse,
 } from "@hiramake/protocol"
 import { HiramakeClient } from "./HiramakeClient"
@@ -168,6 +169,52 @@ export class RemoveProject extends Command.Service<RemoveProject>()("hiramake/de
       return ({ cwd }) =>
         client.removeProject({ query: { cwd } }).pipe(
           Effect.as({ cwd }),
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+/** Updates the files copied and command run automatically for new worktrees of a project. */
+export class UpdateProjectWorktreeSetup extends Command.Service<UpdateProjectWorktreeSetup>()(
+  "hiramake/desktop/UpdateProjectWorktreeSetup",
+  {
+    args: {
+      cwd: Schema.String,
+      worktreeSetup: WorktreeSetup,
+    },
+    mode: "concurrent",
+    success: Schema.Struct({ worktreeSetup: WorktreeSetup, seq: Schema.Int }),
+    error: CommandError,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* HiramakeClient
+      return (payload) =>
+        client.updateProjectWorktreeSetup({ payload }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        )
+    }),
+  )
+}
+
+/** Runs the project's worktree setup in an existing worktree. */
+export class RunWorktreeSetup extends Command.Service<RunWorktreeSetup>()(
+  "hiramake/desktop/RunWorktreeSetup",
+  {
+    args: {
+      path: Schema.String,
+    },
+    mode: "concurrent",
+    error: CommandError,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function*() {
+      const client = yield* HiramakeClient
+      return ({ path }) =>
+        client.runWorktreeSetup({ payload: { path } }).pipe(
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
         )
     }),

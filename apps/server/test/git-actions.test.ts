@@ -22,6 +22,7 @@ import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
 import { TerminalService } from "../src/TerminalService"
 import { WorktreeService } from "../src/WorktreeService"
+import { WorktreeSetupService } from "../src/WorktreeSetupService"
 import { tempAttachmentsLayer } from "./attachments"
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-git-actions-")))
@@ -90,6 +91,7 @@ const makeLive = (queryFn: typeof query) =>
       ).pipe(
         Layer.provideMerge(ProviderService.layer),
         Layer.provideMerge(TerminalService.layer),
+        Layer.provideMerge(WorktreeSetupService.layer),
         Layer.provideMerge(ClaudeAdapter.layerWith(queryFn)),
         Layer.provideMerge(AntigravityAdapter.layerWith(() => Effect.fail(new AcpError({ message: "unused" })))),
         Layer.provideMerge(EventStore.layer),

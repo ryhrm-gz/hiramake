@@ -498,6 +498,7 @@ test("projects worktrees under their project, assigns threads to them, and track
     path,
     projectCwd: "/Users/me/hiramake",
     branch: "k3j9x2",
+    setup: null,
   })
   expect([path, "/Users/me/hiramake", "/elsewhere"].map((folder) => projectCwdOf(s1, folder)))
     .toEqual(["/Users/me/hiramake", "/Users/me/hiramake", null])
@@ -819,4 +820,72 @@ test("an output the log has only a preview of is in the timeline with what the w
     }),
   ])
   expect(items).toMatchObject([{ _tag: "ToolCall", id: "seq-1", output: "the start", cut: { seq: 2, ...cut } }])
+})
+
+test("projects per-project worktree setup and worktree setup lifecycle events", () => {
+  const s1 = reduceAll([
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/app", branch: "main" }),
+    ev(2, {
+      _tag: "ProjectWorktreeSetupUpdated",
+      projectId: "p1",
+      worktreeSetup: { copyFiles: [".env.local"], setupCommand: "bun install" },
+    }),
+    ev(3, {
+      _tag: "WorktreeCreated",
+      worktreeId: "w1",
+      projectId: "p1",
+      path: "/Users/me/hiramake/app/wt-1",
+      branch: "wt-1",
+    }),
+    ev(4, { _tag: "WorktreeSetupStarted", worktreeId: "w1", command: "bun install" }),
+  ])
+
+  expect(s1.projects.get("p1")?.worktreeSetup).toEqual({
+    copyFiles: [".env.local"],
+    setupCommand: "bun install",
+  })
+  expect(s1.worktrees.get("w1")?.setup).toEqual({
+    status: "running",
+    copiedFiles: [],
+    skippedFiles: [],
+    command: "bun install",
+    output: "",
+    error: null,
+  })
+  expect(findWorktree(s1, "/Users/me/hiramake/app/wt-1")?.setup?.status).toBe("running")
+
+  const s2 = applyStoredEvent(
+    s1,
+    ev(5, {
+      _tag: "WorktreeSetupCompleted",
+      worktreeId: "w1",
+      status: "completed",
+      copiedFiles: [".env.local"],
+      skippedFiles: [],
+      command: "bun install",
+      output: "Done",
+      error: null,
+    }),
+  )
+  expect(s2.worktrees.get("w1")?.setup).toEqual({
+    status: "completed",
+    copiedFiles: [".env.local"],
+    skippedFiles: [],
+    command: "bun install",
+    output: "Done",
+    error: null,
+  })
+
+  // Removing and re-adding the project preserves its worktree setup
+  const s3 = reduceAll(
+    [
+      ev(6, { _tag: "ProjectRemoved", projectId: "p1" }),
+      ev(7, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/app", branch: "main" }),
+    ],
+    s2,
+  )
+  expect(s3.projects.get("p1")?.worktreeSetup).toEqual({
+    copyFiles: [".env.local"],
+    setupCommand: "bun install",
+  })
 })

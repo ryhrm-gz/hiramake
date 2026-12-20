@@ -34,6 +34,7 @@ import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
 import { type ClaudeCli, makeClaudeCli } from "../src/providers/ClaudeCli"
 import { projectMarkerFile, WorktreeNameGenerator, WorktreeService } from "../src/WorktreeService"
+import { WorktreeSetupService } from "../src/WorktreeSetupService"
 import { TerminalService } from "../src/TerminalService"
 import { tempAttachmentsLayer } from "./attachments"
 
@@ -258,6 +259,7 @@ const makeTestLive = (
           ),
         ),
         Layer.provideMerge(TerminalService.layer),
+        Layer.provideMerge(WorktreeSetupService.layer),
         Layer.provideMerge(ClaudeAdapter.layerWith(queryFn, options.sessionExists, options.claudeCli)),
         Layer.provideMerge(unusedAntigravityLayer),
         Layer.provideMerge(EventStore.layer),

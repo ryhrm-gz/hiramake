@@ -309,6 +309,37 @@ export const EffortChanged = Schema.TaggedStruct("EffortChanged", {
   threadId: Schema.String,
   effort: EffortLevel,
 })
+/** What the server runs for a project right after it creates a worktree for it. */
+export const WorktreeSetup = Schema.Struct({
+  /** Relative paths (files or folders) copied from the project folder into each new worktree. */
+  copyFiles: Schema.Array(Schema.String),
+  /** Shell command (may be multi-line) run in the new worktree after files are copied. Empty for none. */
+  setupCommand: Schema.String,
+})
+export type WorktreeSetup = typeof WorktreeSetup.Type
+
+export const defaultWorktreeSetup: WorktreeSetup = {
+  copyFiles: [],
+  setupCommand: "",
+}
+
+export const hasWorktreeSetup = ({ copyFiles, setupCommand }: WorktreeSetup): boolean =>
+  copyFiles.length > 0 || setupCommand.trim() !== ""
+
+export const WorktreeSetupStatus = Schema.Literals(["running", "completed", "failed"])
+export type WorktreeSetupStatus = typeof WorktreeSetupStatus.Type
+
+/** The last setup run of a worktree: what was copied, what ran, and how it ended. */
+export const WorktreeSetupState = Schema.Struct({
+  status: WorktreeSetupStatus,
+  copiedFiles: Schema.Array(Schema.String),
+  skippedFiles: Schema.Array(Schema.String),
+  command: Schema.String,
+  output: Schema.String,
+  error: Schema.NullOr(Schema.String),
+})
+export type WorktreeSetupState = typeof WorktreeSetupState.Type
+
 /** A folder was added as a project. One that was removed before comes back under the id it had, with all it had. */
 export const ProjectAdded = Schema.TaggedStruct("ProjectAdded", {
   projectId: Schema.String,
@@ -320,6 +351,11 @@ export const ProjectAdded = Schema.TaggedStruct("ProjectAdded", {
 export const ProjectRemoved = Schema.TaggedStruct("ProjectRemoved", {
   projectId: Schema.String,
 })
+/** The project's automatic worktree setup was changed. */
+export const ProjectWorktreeSetupUpdated = Schema.TaggedStruct("ProjectWorktreeSetupUpdated", {
+  projectId: Schema.String,
+  worktreeSetup: WorktreeSetup,
+})
 
 /** A git worktree created for a project. */
 export const WorktreeCreated = Schema.TaggedStruct("WorktreeCreated", {
@@ -327,6 +363,21 @@ export const WorktreeCreated = Schema.TaggedStruct("WorktreeCreated", {
   projectId: Schema.String,
   path: Schema.String,
   branch: Schema.String,
+})
+/** The server began running the project's worktree setup in this worktree. */
+export const WorktreeSetupStarted = Schema.TaggedStruct("WorktreeSetupStarted", {
+  worktreeId: Schema.String,
+  command: Schema.String,
+})
+/** The worktree's setup finished or failed. */
+export const WorktreeSetupCompleted = Schema.TaggedStruct("WorktreeSetupCompleted", {
+  worktreeId: Schema.String,
+  status: Schema.Literals(["completed", "failed"]),
+  copiedFiles: Schema.Array(Schema.String),
+  skippedFiles: Schema.Array(Schema.String),
+  command: Schema.String,
+  output: Schema.String,
+  error: Schema.NullOr(Schema.String),
 })
 /** A worktree's branch got another name. Its folder keeps the name it was created with. */
 export const WorktreeBranchRenamed = Schema.TaggedStruct("WorktreeBranchRenamed", {
@@ -686,7 +737,10 @@ export const AppEvent = Schema.Union([
   EffortChanged,
   ProjectAdded,
   ProjectRemoved,
+  ProjectWorktreeSetupUpdated,
   WorktreeCreated,
+  WorktreeSetupStarted,
+  WorktreeSetupCompleted,
   WorktreeBranchRenamed,
   WorktreeRemoved,
   ThreadDeleted,
@@ -764,6 +818,8 @@ export const ProjectState = Schema.Struct({
   cwd: Schema.String,
   /** Branch checked out in the project folder when it was added; null for one added by a thread started in it. */
   branch: Schema.NullOr(Schema.String),
+  /** Files to copy and command to run after a worktree is created for this project. */
+  worktreeSetup: WorktreeSetup,
   addedSeq: Schema.Int,
   addedAt: Schema.String,
   /** Not listed, but kept for its threads and worktrees, which come back with it. */
@@ -778,6 +834,8 @@ export const WorktreeState = Schema.Struct({
   /** Normalized. Only one that was removed can share it with another. */
   path: Schema.String,
   branch: Schema.String,
+  /** The last automatic setup run for this worktree; null when none has run. */
+  setup: Schema.NullOr(WorktreeSetupState),
   createdSeq: Schema.Int,
   createdAt: Schema.String,
   /** The folder was removed; threads kept from it are read-only. */
@@ -958,13 +1016,22 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
   const { event, seq, at } = stored
   if (event._tag === "ProjectAdded") {
     const { projectId, cwd, branch = null } = event
-    if (state.projects.get(projectId)?.removed === false) {
+    const previous = state.projects.get(projectId)
+    if (previous?.removed === false) {
       return { ...state, lastSeq: seq }
     }
     const projects = new Map(state.projects)
     // Listed in the order they were added, one that comes back included.
     projects.delete(projectId)
-    projects.set(projectId, { projectId, cwd, branch, addedSeq: seq, addedAt: at, removed: false })
+    projects.set(projectId, {
+      projectId,
+      cwd,
+      branch,
+      worktreeSetup: previous?.worktreeSetup ?? defaultWorktreeSetup,
+      addedSeq: seq,
+      addedAt: at,
+      removed: false,
+    })
     return { ...state, lastSeq: seq, projects }
   }
 
@@ -978,10 +1045,63 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
     return { ...state, lastSeq: seq, projects }
   }
 
+  if (event._tag === "ProjectWorktreeSetupUpdated") {
+    const existing = state.projects.get(event.projectId)
+    if (existing === undefined) return { ...state, lastSeq: seq }
+    const projects = new Map(state.projects)
+    projects.set(event.projectId, { ...existing, worktreeSetup: event.worktreeSetup })
+    return { ...state, lastSeq: seq, projects }
+  }
+
   if (event._tag === "WorktreeCreated") {
     const { worktreeId, projectId, path, branch } = event
     const worktrees = new Map(state.worktrees)
-    worktrees.set(worktreeId, { worktreeId, projectId, path, branch, createdSeq: seq, createdAt: at, removed: false })
+    worktrees.set(worktreeId, {
+      worktreeId,
+      projectId,
+      path,
+      branch,
+      setup: null,
+      createdSeq: seq,
+      createdAt: at,
+      removed: false,
+    })
+    return { ...state, lastSeq: seq, worktrees }
+  }
+
+  if (event._tag === "WorktreeSetupStarted") {
+    const existing = state.worktrees.get(event.worktreeId)
+    if (existing === undefined || existing.removed) return { ...state, lastSeq: seq }
+    const worktrees = new Map(state.worktrees)
+    worktrees.set(event.worktreeId, {
+      ...existing,
+      setup: {
+        status: "running",
+        copiedFiles: [],
+        skippedFiles: [],
+        command: event.command,
+        output: "",
+        error: null,
+      },
+    })
+    return { ...state, lastSeq: seq, worktrees }
+  }
+
+  if (event._tag === "WorktreeSetupCompleted") {
+    const existing = state.worktrees.get(event.worktreeId)
+    if (existing === undefined || existing.removed) return { ...state, lastSeq: seq }
+    const worktrees = new Map(state.worktrees)
+    worktrees.set(event.worktreeId, {
+      ...existing,
+      setup: {
+        status: event.status,
+        copiedFiles: event.copiedFiles,
+        skippedFiles: event.skippedFiles,
+        command: event.command,
+        output: event.output,
+        error: event.error,
+      },
+    })
     return { ...state, lastSeq: seq, worktrees }
   }
 
@@ -1467,10 +1587,25 @@ export class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true 
     success: HttpApiSchema.NoContent,
     error: [ProjectNotFound, InvalidProjectPath],
   }),
+  /** Sets the files copied and command run right after a worktree is created for the project. */
+  HttpApiEndpoint.put("updateProjectWorktreeSetup", "/projects/worktree-setup", {
+    payload: Schema.Struct({
+      cwd: Schema.NonEmptyString,
+      worktreeSetup: WorktreeSetup,
+    }),
+    success: Schema.Struct({ worktreeSetup: WorktreeSetup, seq: Schema.Int }),
+    error: [ProjectNotFound, InvalidProjectPath, InvalidSettings],
+  }),
   HttpApiEndpoint.post("createWorktree", "/projects/worktrees", {
     payload: Schema.Struct({ projectCwd: Schema.NonEmptyString }),
     success: Schema.Struct({ path: Schema.String, branch: Schema.String, seq: Schema.Int }),
     error: [ProjectNotFound, InvalidProjectPath, NotAGitRepository, WorktreeCreationFailed],
+  }),
+  /** Runs the project's worktree setup again in an existing worktree. */
+  HttpApiEndpoint.post("runWorktreeSetup", "/projects/worktrees/setup", {
+    payload: Schema.Struct({ path: Schema.NonEmptyString }),
+    success: HttpApiSchema.NoContent,
+    error: [WorktreeNotFound],
   }),
   HttpApiEndpoint.delete("removeWorktree", "/projects/worktrees", {
     query: { path: Schema.NonEmptyString },

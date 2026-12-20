@@ -12,6 +12,7 @@ import { ProjectService } from "./ProjectService"
 import { ProviderService } from "./ProviderService"
 import { TerminalService } from "./TerminalService"
 import { WorktreeService } from "./WorktreeService"
+import { WorktreeSetupService } from "./WorktreeSetupService"
 
 /** Every endpoint of the shared HttpApi's threads, mapped onto ProviderService and the log. */
 const ThreadsHandlers = HttpApiBuilder.group(
@@ -62,10 +63,13 @@ const ProjectsHandlers = HttpApiBuilder.group(
   Effect.fn(function*(handlers) {
     const projects = yield* ProjectService
     const worktrees = yield* WorktreeService
+    const setup = yield* WorktreeSetupService
     return handlers.handleAll({
       addProject: ({ payload }) => projects.addProject(payload.cwd),
       removeProject: ({ query }) => projects.removeProject(query.cwd),
+      updateProjectWorktreeSetup: ({ payload }) => projects.updateWorktreeSetup(payload.cwd, payload.worktreeSetup),
       createWorktree: ({ payload }) => worktrees.createWorktree(payload.projectCwd),
+      runWorktreeSetup: ({ payload }) => setup.run(payload.path),
       removeWorktree: ({ query }) => worktrees.removeWorktree(query.path),
       discardWorktree: ({ payload }) => worktrees.discardWorktree(payload.path),
     })
