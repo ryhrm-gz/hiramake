@@ -126,6 +126,10 @@ The app follows the Agents window of Cursor / Grok Build, drawn in Flexoki. Keep
 - Toolbar and row actions are icons with a tooltip (`withTip`) and an `aria-label`; row actions appear on hover and on keyboard focus.
 - Corners: `rounded-2xl` for cards and the composer, `rounded-xl` for frames and popups, `rounded-lg` for rows, tabs, buttons and fields.
 
+## Motion
+
+Follow the `desktop-motion` skill when adding or changing motion: it has the durations, easings and distances by role, and what stays still. The class strings are in `kit/lib/styles.ts` (`popupMotionClass`, `dialogPopupClass`, `fadeClass`, `collapsePanelClass`, `quietIconPressClass`) and `thread/lib/styles.ts` (`arrivingCardClass`, `arrivingIconClass`).
+
 ## Colors (Flexoki)
 
 The only colors are [Flexoki](https://stephango.com/flexoki)'s: Tailwind's default palette is removed. Views use the semantic colors, which follow `color-scheme` through `light-dark()`, so never write a `dark:` variant and reach for a palette step (`base-850`, `red-400`) only when defining a semantic color.
