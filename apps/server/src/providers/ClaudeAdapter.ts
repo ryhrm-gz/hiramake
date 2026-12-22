@@ -63,6 +63,13 @@ interface Session {
   readonly approvals: Map<string, Deferred.Deferred<Answer>>
 }
 
+/** Asks the SDK for a change, and fails with the reason it gives. */
+const request = (call: () => Promise<unknown>): Effect.Effect<unknown, string> =>
+  Effect.tryPromise({
+    try: call,
+    catch: (err) => err instanceof Error ? err.message : String(err),
+  })
+
 /** A Claude Code for a `queryFn` that runs none. */
 const unusedCli: ClaudeCli = { find: Effect.succeed("claude"), explain: Effect.succeed }
 
@@ -436,11 +443,11 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           permissionMode: PermissionMode,
         ) {
           const s = yield* get(threadId)
-          yield* Effect.tryPromise(() => s.query.setPermissionMode(permissionMode)).pipe(
+          yield* request(() => s.query.setPermissionMode(permissionMode)).pipe(
             Effect.matchEffect({
               onSuccess: () => emit({ _tag: "PermissionModeChanged", threadId, permissionMode }),
-              onFailure: (cause) =>
-                emit({ _tag: "ProviderError", threadId, message: `権限モードの変更に失敗しました: ${String(cause)}` }),
+              onFailure: (reason) =>
+                emit({ _tag: "ProviderError", threadId, message: `権限モードの変更に失敗しました: ${reason}` }),
             }),
           )
         })
@@ -448,11 +455,11 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
         const setModel = Effect.fn("ClaudeAdapter.setModel")(function*(threadId: string, model: string) {
           const s = yield* get(threadId)
           if (s.turnId !== null) return yield* new TurnInProgress({ threadId })
-          yield* Effect.tryPromise(() => s.query.setModel(model)).pipe(
+          yield* request(() => s.query.setModel(model)).pipe(
             Effect.matchEffect({
               onSuccess: () => emit({ _tag: "ModelChanged", threadId, model }),
-              onFailure: (cause) =>
-                emit({ _tag: "ProviderError", threadId, message: `Model の変更に失敗しました: ${String(cause)}` }),
+              onFailure: (reason) =>
+                emit({ _tag: "ProviderError", threadId, message: `Model の変更に失敗しました: ${reason}` }),
             }),
           )
         })
@@ -468,14 +475,14 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             })
             return
           }
-          yield* Effect.tryPromise(() => s.query.applyFlagSettings({ effortLevel: effort })).pipe(
+          yield* request(() => s.query.applyFlagSettings({ effortLevel: effort })).pipe(
             Effect.matchEffect({
               onSuccess: () => emit({ _tag: "EffortChanged", threadId, effort }),
-              onFailure: (cause) =>
+              onFailure: (reason) =>
                 emit({
                   _tag: "ProviderError",
                   threadId,
-                  message: `Effort の変更に失敗しました: ${String(cause)}`,
+                  message: `Effort の変更に失敗しました: ${reason}`,
                 }),
             }),
           )

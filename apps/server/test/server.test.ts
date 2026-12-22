@@ -1663,6 +1663,33 @@ test("setModel updates active thread, rejects running turn and archived thread, 
   }
 })
 
+test("a mode, model or effort Claude refuses leaves the thread as it was, with the reason", async () => {
+  const refuse = (reason: string) => () => {
+    throw new Error(reason)
+  }
+  const refusingQuery = makeFakeQuery({
+    onSetPermissionMode: refuse("mode not allowed"),
+    onSetModel: refuse("no such model"),
+    onApplyFlagSettings: refuse("no such effort"),
+  })
+  const program = Effect.gen(function*() {
+    const client = yield* HttpApiClient.make(Api)
+    const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } })
+    const params = { threadId }
+    yield* client.setPermissionMode({ params, payload: { permissionMode: "plan" } })
+    yield* client.setModel({ params, payload: { model: "sonnet" } })
+    yield* client.setEffort({ params, payload: { effort: "high" } })
+
+    const { events } = yield* client.getThreadEvents({ params, query: { after: 0 } })
+    expect(events.map(({ event }) => event).filter((event) => event._tag !== "ThreadStarted")).toEqual([
+      { _tag: "ProviderError", threadId, message: "権限モードの変更に失敗しました: mode not allowed" },
+      { _tag: "ProviderError", threadId, message: "Model の変更に失敗しました: no such model" },
+      { _tag: "ProviderError", threadId, message: "Effort の変更に失敗しました: no such effort" },
+    ])
+  })
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(refusingQuery))))
+})
+
 test("per-agent settings validate modes, trim visibleModels, apply to new/active/stopped threads, and respect newer thread overrides", async () => {
   const calls: Array<QuerySpyCall> = []
   const modeUpdates: Array<PermissionMode> = []
