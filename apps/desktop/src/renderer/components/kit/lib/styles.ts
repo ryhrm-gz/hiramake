@@ -6,10 +6,30 @@
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bl";
 
+/**
+ * A press takes 80ms and its release 150ms; a hover's color comes in over 120ms and leaves over 200ms. A button that
+ * gets disabled changes at once.
+ */
+const pressTiming =
+  "ease-[var(--ease-smooth-out),ease,ease] duration-[150ms,200ms,200ms] enabled:not-active:hover:duration-[150ms,120ms,120ms] enabled:active:duration-[80ms,120ms,120ms] disabled:transition-none";
+
+/** For a button whose colors change on hover. */
+const colorTransition = `transition-[scale,background-color,color] ${pressTiming}`;
+
+/** For a filled button, which fades on hover. */
+const fadeTransition = `transition-[scale,opacity] ${pressTiming}`;
+
+/** A button with text dips a little under the pointer, and one with only an icon, being smaller, a little more. */
+const textPress = "motion-safe:enabled:active:scale-97";
+const iconPress = "motion-safe:enabled:active:scale-95";
+
+/** The press and hover of a quiet button holding one icon. */
+export const quietIconPressClass = `${colorTransition} ${iconPress}`;
+
 const BUTTON_TONES = {
-  primary: "border-tx bg-tx text-bg enabled:hover:opacity-85",
-  secondary: "border-ui-2 bg-ui text-tx enabled:hover:bg-ui-2",
-  danger: "border-re-ui bg-transparent text-re-tx enabled:hover:bg-re-bg",
+  primary: `border-tx bg-tx text-bg enabled:hover:opacity-85 ${fadeTransition}`,
+  secondary: `border-ui-2 bg-ui text-tx enabled:hover:bg-ui-2 ${colorTransition}`,
+  danger: `border-re-ui bg-transparent text-re-tx enabled:hover:bg-re-bg ${colorTransition}`,
 } as const;
 export type ButtonTone = keyof typeof BUTTON_TONES;
 
@@ -22,17 +42,17 @@ export type ButtonSize = keyof typeof BUTTON_SIZES;
 
 /** A button with a text label. */
 export const buttonClass = (tone: ButtonTone, size: ButtonSize = "md"): string =>
-  `inline-flex items-center justify-center gap-1.5 rounded-lg border font-medium whitespace-nowrap cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${focusRing} ${BUTTON_TONES[tone]} ${BUTTON_SIZES[size]}`;
+  `inline-flex items-center justify-center gap-1.5 rounded-lg border font-medium whitespace-nowrap cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${focusRing} ${textPress} ${BUTTON_TONES[tone]} ${BUTTON_SIZES[size]}`;
 
 /** The composer's round button, holding one icon: it sends the draft or stops the turn. */
-export const roundButtonClass = `inline-flex items-center justify-center shrink-0 size-7 rounded-full bg-tx text-bg cursor-pointer enabled:hover:opacity-85 disabled:cursor-not-allowed disabled:bg-ui-2 disabled:text-tx-2 ${focusRing}`;
+export const roundButtonClass = `inline-flex items-center justify-center shrink-0 size-7 rounded-full bg-tx text-bg cursor-pointer enabled:hover:opacity-85 disabled:cursor-not-allowed disabled:bg-ui-2 disabled:text-tx-2 ${focusRing} ${fadeTransition} ${iconPress}`;
 
 /** A round button with a soft fill and one icon, such as the composer's "+". */
-export const roundFilledButtonClass = `inline-flex items-center justify-center shrink-0 size-7 rounded-full bg-ui text-tx cursor-pointer enabled:hover:bg-ui-2 disabled:cursor-not-allowed disabled:opacity-45 ${focusRing}`;
+export const roundFilledButtonClass = `inline-flex items-center justify-center shrink-0 size-7 rounded-full bg-ui text-tx cursor-pointer enabled:hover:bg-ui-2 disabled:cursor-not-allowed disabled:opacity-45 ${focusRing} ${quietIconPressClass}`;
 
 /** A borderless button that fills on hover, for the title bar and the sidebar; `active` while what it toggles is on. */
 const quietButton = (active: boolean): string =>
-  `inline-flex items-center justify-center rounded-md leading-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${focusRing} ${
+  `inline-flex items-center justify-center rounded-md leading-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${focusRing} ${quietIconPressClass} ${
     active ? "bg-ui text-tx" : "text-tx-2 enabled:hover:bg-ui enabled:hover:text-tx"
   }`;
 
@@ -47,7 +67,7 @@ export const iconButtonClass = (
 ): string => `${quietButton(options.active === true)} ${ICON_BUTTON_SIZES[options.size ?? "md"]}`;
 
 /** A round button with a border and one icon, over the content it closes. */
-export const roundQuietButtonClass = `inline-flex items-center justify-center size-7 rounded-full border border-ui-2 bg-bg-2 text-tx-2 cursor-pointer hover:bg-ui hover:text-tx ${focusRing}`;
+export const roundQuietButtonClass = `inline-flex items-center justify-center size-7 rounded-full border border-ui-2 bg-bg-2 text-tx-2 cursor-pointer hover:bg-ui hover:text-tx ${focusRing} ${quietIconPressClass}`;
 
 const BADGE_TONES = {
   neutral: "bg-ui text-tx-2",
