@@ -8,7 +8,7 @@
     "workbench": "rsbuild dev -c rsbuild.workbench.config.ts --open",
     "build": "rsbuild build",
     "start": "electron .",
-    "typecheck": "tsc -p ."
+    "typecheck": "bun check"
   },
   "dependencies": {
     "@hiramake/protocol": "workspace:*",
