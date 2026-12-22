@@ -4,7 +4,7 @@ import { PrimaryBranchMarkNoDeps } from "../git/PrimaryBranchMark";
 import { WorktreeGitBadgeNoDeps } from "../git/WorktreeGitBadge";
 import { PlusIcon } from "../icon/glyphs";
 import { defineIcon } from "../icon/Icon";
-import { badgeClass, iconButtonClass } from "../kit/lib/styles";
+import { badgeClass, collapsePanelClass, iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import { approvalsLabel } from "./lib/labels";
 import {
@@ -74,8 +74,9 @@ const ProjectsHeading = (h: H, state: SidebarProps) =>
  * ├─ div project-row
  * │  ├─ button project-toggle  ProjectToggleLabel
  * │  └─ ProjectActions
- * └─ div worktree-list
- *    └─ WorktreeRow (one per worktree)
+ * └─ div panel (Collapsible panel: the animated height)
+ *    └─ div worktree-list
+ *       └─ WorktreeRow (one per worktree)
  * ```
  */
 const ProjectGroup = (h: H, state: SidebarProps, project: SidebarProjectItem) =>
@@ -99,8 +100,12 @@ const ProjectGroup = (h: H, state: SidebarProps, project: SidebarProjectItem) =>
               ProjectActions(h, state, project),
             ),
           collapsible
-            .panel(h.div.class("flex flex-col gap-px"))
-            ?.children(project.worktrees.map((entry) => WorktreeRow(h, state, entry))),
+            .panel(h.div.class(collapsePanelClass))
+            ?.children(
+              h.div
+                .class("flex flex-col gap-px")
+                .children(project.worktrees.map((entry) => WorktreeRow(h, state, entry))),
+            ),
         ),
   });
 
@@ -112,7 +117,9 @@ const ProjectToggleLabel = (h: H, project: SidebarProjectItem) => [
     .children(
       h.span.class("inline-flex group-hover/project:hidden").children(FolderIcon(h)),
       h.span
-        .class("hidden group-hover/project:inline-flex group-data-panel-open/toggle:rotate-90")
+        .class(
+          "hidden group-hover/project:inline-flex transition-[rotate] duration-250 ease-smooth-out motion-reduce:transition-none group-data-panel-open/toggle:rotate-90",
+        )
         .children(ChevronIcon(h)),
     ),
   h.span.class("min-w-0 truncate").children(project.name),
