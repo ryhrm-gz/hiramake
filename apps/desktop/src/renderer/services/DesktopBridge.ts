@@ -1,6 +1,13 @@
 import { Context, Effect, Layer } from "effect"
 import type { HiramakeConfig, ConfirmOptions, ExternalActionResult, ThemeSource } from "../../preload/api"
 
+/** What `call` gives, or why it was rejected. */
+const resultOf = (call: () => Promise<ExternalActionResult>): Effect.Effect<ExternalActionResult> =>
+  Effect.tryPromise({
+    try: call,
+    catch: (err) => err instanceof Error ? err.message : String(err),
+  }).pipe(Effect.catch((error) => Effect.succeed({ ok: false, error })))
+
 /** Platform bridge wrapping Electron preload config and native dialogs. */
 export class DesktopBridge extends Context.Service<DesktopBridge, {
   readonly config: HiramakeConfig
@@ -28,35 +35,17 @@ export class DesktopBridge extends Context.Service<DesktopBridge, {
             ),
         openInEditor: (path) =>
           typeof window !== "undefined" && window.hiramake
-            ? Effect.tryPromise(() => window.hiramake.openInEditor(path)).pipe(
-              Effect.catch((err) =>
-                Effect.succeed({ ok: false, error: err instanceof Error ? err.message : String(err) })
-              ),
-            )
+            ? resultOf(() => window.hiramake.openInEditor(path))
             : Effect.succeed({ ok: false, error: "エディタで開く機能はデスクトップアプリでのみ利用できます" }),
         openInTerminal: (path) =>
           typeof window !== "undefined" && window.hiramake
-            ? Effect.tryPromise(() => window.hiramake.openInTerminal(path)).pipe(
-              Effect.catch((err) =>
-                Effect.succeed({ ok: false, error: err instanceof Error ? err.message : String(err) })
-              ),
-            )
+            ? resultOf(() => window.hiramake.openInTerminal(path))
             : Effect.succeed({ ok: false, error: "ターミナルで開く機能はデスクトップアプリでのみ利用できます" }),
         copyText: (text) =>
           typeof window !== "undefined" && window.hiramake
-            ? Effect.tryPromise(() => window.hiramake.copyText(text)).pipe(
-              Effect.as({ ok: true }),
-              Effect.catch((err) =>
-                Effect.succeed({ ok: false, error: err instanceof Error ? err.message : String(err) })
-              ),
-            )
+            ? resultOf(() => window.hiramake.copyText(text).then(() => ({ ok: true })))
             : typeof navigator !== "undefined" && navigator.clipboard
-            ? Effect.tryPromise(() => navigator.clipboard.writeText(text)).pipe(
-              Effect.as({ ok: true }),
-              Effect.catch((err) =>
-                Effect.succeed({ ok: false, error: err instanceof Error ? err.message : String(err) })
-              ),
-            )
+            ? resultOf(() => navigator.clipboard.writeText(text).then(() => ({ ok: true })))
             : Effect.succeed({ ok: false, error: "クリップボードを利用できません" }),
         setTheme: (theme) =>
           typeof window !== "undefined" && window.hiramake
