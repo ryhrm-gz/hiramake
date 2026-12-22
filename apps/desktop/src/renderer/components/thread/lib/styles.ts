@@ -21,6 +21,10 @@ export const overThreadPaneClass = "fixed [position-anchor:--thread-pane] [inset
 export const arrivingCardClass =
   "transition-[opacity,translate] duration-250 ease-smooth-out motion-reduce:transition-none starting:opacity-0 starting:translate-y-1";
 
+/** The icon of the composer's button, which fades in as sending and interrupting take each other's place. */
+export const arrivingIconClass =
+  "transition-[opacity,filter] duration-250 ease-[ease-in-out] motion-reduce:transition-opacity starting:opacity-0 starting:blur-[2px]";
+
 /** The card a composer's text box and controls sit in; it takes the focus ring for the text box, and lights up under dragged files. */
 export const composerCardClass =
   "flex flex-col rounded-2xl border border-ui-2 bg-bg-2 shadow-composer transition-colors not-data-drag-over:focus-within:border-ui-3 data-drag-over:border-bl";

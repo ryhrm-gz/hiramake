@@ -39,7 +39,7 @@ import {
   removeItem,
   setUploaded,
 } from "./lib/draftAttachments";
-import { threadColumnClass } from "./lib/styles";
+import { arrivingIconClass, threadColumnClass } from "./lib/styles";
 import arrowUpSvg from "@tabler/icons/outline/arrow-up.svg" with { type: "text" };
 
 const SendIcon = defineIcon(arrowUpSvg, { size: 16, strokeWidth: 2 });
@@ -336,11 +336,11 @@ const ComposerAction = (h: H, { props, draft, attachments, sending, interrupting
         .key("interrupt")
         .attrs({ "aria-label": "中断", "aria-busy": interrupting ? "true" : undefined })
         .class(roundButtonClass, interrupting && "motion-safe:animate-pulse")
-        .children(h.span.attr("aria-hidden", "true").class("size-2.5 rounded-[2px] bg-current"))
+        .children(h.span.attr("aria-hidden", "true").class("size-2.5 rounded-[2px] bg-current", arrivingIconClass))
     : Button(h, {
         props: { type: "submit", disabled: !props.connected || messageToSend(draft, attachments) === null || sending },
       })
         .key("send")
         .attrs({ "aria-label": "送信", "aria-busy": sending ? "true" : undefined })
         .class(roundButtonClass, sending && "motion-safe:animate-pulse")
-        .children(SendIcon(h));
+        .children(SendIcon(h).class(arrivingIconClass));
