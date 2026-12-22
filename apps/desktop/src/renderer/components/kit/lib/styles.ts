@@ -102,12 +102,17 @@ const CODE_BLOCKS = {
 export const codeBlockClass = (variant: keyof typeof CODE_BLOCKS = "card"): string =>
   `overflow-y-auto bg-bg px-2.5 py-2 font-mono text-xs leading-[1.4] whitespace-pre-wrap wrap-anywhere ${CODE_BLOCKS[variant]}`;
 
-/** Fades a part of a kit dialog in and out. */
-export const fadeClass = "transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0";
+/** Fades a part of a kit dialog in and out, in step with `dialogPopupClass`. */
+export const fadeClass =
+  "transition-opacity duration-250 ease-smooth-out data-ending-style:duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0";
+
+/** Grows a kit dialog's popup from its center as it opens, and shrinks it back, faster, as it closes. */
+export const dialogPopupClass =
+  "transition-[opacity,scale] duration-250 ease-smooth-out data-ending-style:duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:data-starting-style:scale-96 motion-safe:data-ending-style:scale-96";
 
 /**
- * Grows a kit menu or select popup out of its trigger as it opens, unless the keyboard opened it. It closes at once,
- * so a pick is answered without delay.
+ * Grows a kit menu or select popup out of its trigger as it opens, and fades it, faster, as it closes, unless the
+ * keyboard did it. Draw what is in it for as long as it is `mounted`, or it closes empty.
  */
-export const popupOpenClass =
-  "origin-(--transform-origin) transition-[opacity,scale] duration-150 ease-out motion-reduce:transition-none data-instant:transition-none data-starting-style:opacity-0 data-starting-style:scale-96";
+export const popupMotionClass =
+  "origin-(--transform-origin) transition-[opacity,scale] duration-250 ease-smooth-out data-ending-style:duration-150 motion-reduce:transition-none data-instant:transition-none data-starting-style:opacity-0 data-starting-style:scale-97 data-ending-style:opacity-0 data-ending-style:scale-99";

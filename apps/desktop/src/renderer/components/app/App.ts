@@ -283,8 +283,11 @@ const pane = AppDef.fragment((h, model: AppModel) =>
     .key("pane")
     // Over the sidebar while the side panel is held out, so its backdrop covers the sidebar too.
     .class("group/pane relative flex-1 min-w-0 flex", model.sidePanelPeeking && "z-20")
-    // What the tab bar leaves to the docked side panel, whose edge runs up through it.
-    .style({ "--docked-panel-width": model.sidePanelOpen ? sidePanelWidthCss(model.sidePanelWidth) : "0px" })
+    // What the tab bar leaves to the docked side panel, whose edge runs up through it, and how long the panel slides.
+    .style({
+      "--docked-panel-width": model.sidePanelOpen ? sidePanelWidthCss(model.sidePanelWidth) : "0px",
+      "--docked-panel-duration": model.sidePanelOpen ? "400ms" : "350ms",
+    })
     .children(mainPane(h, model), ...sidePanel(h, model)),
 );
 

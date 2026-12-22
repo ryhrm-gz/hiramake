@@ -36,8 +36,8 @@ export const SidebarDock = <R>(
   const { open, peeking, floating } = options;
   return h.div
     .class(
-      "relative z-10 shrink-0 transition-[width] duration-220 ease-panel motion-reduce:transition-none",
-      open ? "w-65" : "w-0",
+      "relative z-10 shrink-0 transition-[width] ease-smooth-out motion-reduce:transition-none",
+      open ? "w-65 duration-400" : "w-0 duration-350",
     )
     .children(
       peeking && SidebarBackdrop(h),
@@ -47,12 +47,16 @@ export const SidebarDock = <R>(
         .attr("data-testid", "sidebar-frame")
         // Hidden once it has slid out, so nothing in it can take the focus.
         .class(
-          "absolute w-65 flex flex-col overflow-clip border-ui bg-side transition-[translate,left,bottom,border-radius,visibility,box-shadow] duration-220 ease-panel motion-reduce:transition-none",
+          "absolute w-65 flex flex-col overflow-clip border-ui bg-side transition-[translate,left,bottom,border-radius,visibility,box-shadow] ease-smooth-out motion-reduce:transition-none",
           // The card starts lower by the strip it loses, so the rows in the sidebar stay at their height.
           open
             ? "top-0 bottom-0 left-0 border-r"
             : "top-[calc(var(--titlebar-height)-1px)] bottom-2 left-2 border rounded-xl",
-          open ? "translate-x-0" : floating ? "translate-x-0 shadow-menu" : "-translate-x-[calc(100%+8px)] invisible",
+          open
+            ? "translate-x-0 duration-400"
+            : floating
+              ? "translate-x-0 shadow-menu duration-400"
+              : "-translate-x-[calc(100%+8px)] invisible duration-350",
         )
         .children(open && h.div.key("titlebar").class("titlebar"), options.sidebar),
       SidebarToggle(h, open),

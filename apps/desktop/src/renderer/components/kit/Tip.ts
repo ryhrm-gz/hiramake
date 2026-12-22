@@ -47,7 +47,7 @@ export const Tip = Html.component({
         positioner: p.part(tooltip.positioner, (b) => b.class("z-50")),
         popup: p.part(tooltip.popup, (b) =>
           b.class(
-            "max-w-80 py-1 px-2 border border-ui-2 rounded-lg bg-bg-2 text-tx text-xs leading-[1.4] wrap-anywhere pointer-events-none transition-opacity duration-120 data-instant:transition-none starting:data-open:opacity-0",
+            "max-w-80 py-1 px-2 border border-ui-2 rounded-lg bg-bg-2 text-tx text-xs leading-[1.4] wrap-anywhere pointer-events-none origin-(--transform-origin) transition-[opacity,scale] duration-150 ease-[ease-out] data-instant:transition-none motion-reduce:transition-none starting:data-open:opacity-0 starting:data-open:scale-98",
           ),
         ),
       }),

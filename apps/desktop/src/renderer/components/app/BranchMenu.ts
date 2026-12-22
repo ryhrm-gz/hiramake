@@ -23,7 +23,7 @@ import {
 } from "../git/lib/gitOperations";
 import { entriesOf, totalStats, uncommittedGroups } from "../git/lib/diffEntries";
 import { defineIcon } from "../icon/Icon";
-import { popupOpenClass } from "../kit/lib/styles";
+import { popupMotionClass } from "../kit/lib/styles";
 
 const ChevronIcon = defineIcon(chevronDownSvg, { size: 14, strokeWidth: 2 });
 const ChangesIcon = defineIcon(changesSvg);
@@ -171,12 +171,12 @@ export const BranchMenuNoDeps = Html.component({
                   .attr("aria-label", "ワークツリーの操作")
                   .class(
                     "w-70 p-1 flex flex-col gap-px bg-bg-2 border border-ui-2 rounded-xl shadow-menu",
-                    popupOpenClass,
+                    popupMotionClass,
                   ),
               )
-              // Items are drawn only while the menu is open, so closed it adds no text to the page.
+              // Items are drawn only while the menu shows, so closed it adds no text to the page.
               .children(
-                open && [
+                menu.mounted && [
                   ...operations.map((operation) =>
                     menu
                       .item({ element: h.div.class(itemClass), value: operation })

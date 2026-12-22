@@ -49,7 +49,8 @@ export const TerminalDrawer = Html.component({
                 .class(
                   "shrink-0 overflow-clip not-data-starting-style:not-data-ending-style:h-(--terminal-height) data-starting-style:h-0 data-ending-style:h-0",
                   // The edge follows the pointer, not a transition behind it.
-                  !dragging && "transition-[height] duration-220 ease-panel motion-reduce:transition-none",
+                  !dragging && "transition-[height] ease-smooth-out motion-reduce:transition-none",
+                  !dragging && (open ? "duration-400" : "duration-350"),
                 )
                 .style({ "--terminal-height": `${height}px` }),
             )

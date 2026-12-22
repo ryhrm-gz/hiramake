@@ -19,7 +19,7 @@ export const overThreadPaneClass = "fixed [position-anchor:--thread-pane] [inset
 
 /** An approval or question card, which rises into place as it arrives: the thread now waits for the user. */
 export const arrivingCardClass =
-  "transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none starting:opacity-0 starting:translate-y-1.5";
+  "transition-[opacity,translate] duration-250 ease-smooth-out motion-reduce:transition-none starting:opacity-0 starting:translate-y-1";
 
 /** The card a composer's text box and controls sit in; it takes the focus ring for the text box, and lights up under dragged files. */
 export const composerCardClass =

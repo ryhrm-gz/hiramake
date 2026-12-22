@@ -51,11 +51,11 @@ const errorNoticeClass = "py-2 px-3 rounded-xl bg-re-bg border border-re-ui text
 
 /** A `<details>` fold, whose content fades in as it opens and out as it closes. */
 const foldClass =
-  "group/fold details-content:transition-[opacity,content-visibility] details-content:transition-discrete details-content:duration-150 motion-reduce:details-content:transition-none not-open:details-content:opacity-0";
+  "group/fold details-content:transition-[opacity,content-visibility] details-content:transition-discrete details-content:duration-250 details-content:ease-smooth-out motion-reduce:details-content:transition-none not-open:details-content:opacity-0";
 
 /** The chevron that closes a `<summary>`: shown on hover, and turned down while its `group/fold` is open. */
 const foldChevronClass =
-  "shrink-0 inline-flex opacity-0 transition-[opacity,rotate] duration-150 motion-reduce:transition-none group-hover/fold:opacity-100 group-open/fold:opacity-100 group-open/fold:rotate-90";
+  "shrink-0 inline-flex opacity-0 transition-[opacity,rotate] duration-[150ms,250ms] ease-smooth-out motion-reduce:transition-none group-hover/fold:opacity-100 group-open/fold:opacity-100 group-open/fold:rotate-90";
 
 /** The end of the timeline, scrolled into view when an item or approval arrives. */
 export const TimelineEnd = Html.ref("TimelineEnd", "div");

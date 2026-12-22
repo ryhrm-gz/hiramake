@@ -18,6 +18,6 @@ export const LoadingState = <M>(h: Html.H<M>, text: string) =>
   h.div
     .attr("role", "status")
     .class(
-      "flex-1 min-w-0 min-h-0 flex items-center justify-center p-6 text-sm text-tx-2 transition-opacity duration-150 delay-200 starting:opacity-0",
+      "flex-1 min-w-0 min-h-0 flex items-center justify-center p-6 text-sm text-tx-2 transition-opacity duration-150 delay-300 starting:opacity-0",
     )
     .children(text);

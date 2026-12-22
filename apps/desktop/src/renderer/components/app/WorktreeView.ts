@@ -127,9 +127,9 @@ export const WorktreeViewNoDeps = Html.component({
           h.div
             .key(`tabbar:${props.entryPath}`)
             .class(
-              "titlebar absolute inset-x-0 top-0 flex items-center gap-0.5 pl-2 pr-[calc(44px+var(--titlebar-inset-end))] transition-[margin] duration-220 ease-panel motion-reduce:transition-none",
+              "titlebar absolute inset-x-0 top-0 flex items-center gap-0.5 pl-2 pr-[calc(44px+var(--titlebar-inset-end))] transition-[margin] ease-smooth-out motion-reduce:transition-none",
               // Closed, the sidebar leaves its toggle and the traffic lights left of this bar.
-              !props.sidebarOpen && "ml-[calc(36px+var(--titlebar-inset-start))]",
+              props.sidebarOpen ? "duration-400" : "ml-[calc(36px+var(--titlebar-inset-start))] duration-350",
             )
             // The whole bar takes the drop, so a tab dragged past the last one still lands at the end.
             .attr(Sortable.list, props.entryPath)
@@ -191,7 +191,7 @@ export const WorktreeViewNoDeps = Html.component({
               // edge, so the tabs end there.
               h.div
                 .class(
-                  "shrink-0 min-w-[calc(var(--docked-panel-width)-44px-var(--titlebar-inset-end))] ml-auto flex items-center justify-end pl-1.5 duration-220 ease-panel motion-reduce:transition-none group-not-has-data-resizing/pane:transition-[min-width] group-has-data-resizing/pane:transition-none",
+                  "shrink-0 min-w-[calc(var(--docked-panel-width)-44px-var(--titlebar-inset-end))] ml-auto flex items-center justify-end pl-1.5 duration-(--docked-panel-duration) ease-smooth-out motion-reduce:transition-none group-not-has-data-resizing/pane:transition-[min-width] group-has-data-resizing/pane:transition-none",
                 )
                 .children(h.slots.branch),
             ),
@@ -244,7 +244,7 @@ const DraggedTab = (h: H, tab: WorktreeTabItem) =>
     .attr("aria-hidden", "true")
     .class(
       "absolute top-0 left-0 z-10 w-(--tab-ghost-width) h-7 flex items-center gap-1.5 pl-2.5 pr-3 rounded-lg border border-ui-2 bg-ui text-sm text-tx shadow-menu pointer-events-none",
-      "[translate:var(--tab-ghost-x)_var(--tab-ghost-y)] scale-104 transition-[scale,box-shadow] duration-150 ease-out motion-reduce:transition-none starting:scale-100 starting:shadow-none",
+      "[translate:var(--tab-ghost-x)_var(--tab-ghost-y)] scale-104 transition-[scale,box-shadow] duration-180 ease-smooth-out motion-reduce:transition-none starting:scale-100 starting:shadow-none",
     )
     .children(TabLabel(h, tab));
 

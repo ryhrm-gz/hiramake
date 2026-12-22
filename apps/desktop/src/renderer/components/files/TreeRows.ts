@@ -59,7 +59,7 @@ export const FolderRow = <M>(
         .style(indent(row.depth))
         .children(
           ChevronIcon(h).class(
-            "text-tx-3 transition-transform duration-120 motion-reduce:transition-none",
+            "text-tx-3 transition-[rotate] duration-250 ease-smooth-out motion-reduce:transition-none",
             row.open && "rotate-90",
           ),
           options.icon && FolderIcon(h),

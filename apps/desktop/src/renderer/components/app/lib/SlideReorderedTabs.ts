@@ -2,8 +2,8 @@ import { Effect } from "effect";
 import { Component, Mount } from "effect/ui";
 import { Sortable } from "effect/ui/kit";
 
-/** As long as the sidebar takes to slide, along `ease-panel`. */
-const SLIDE = { duration: 220, easing: "cubic-bezier(0.32, 0.72, 0, 1)" } as const;
+/** Along `ease-smooth-out`. */
+const SLIDE = { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" } as const;
 
 /**
  * Slides the tabs of a tab list from where they were to where a change of their CSS `order` puts them, as a drag

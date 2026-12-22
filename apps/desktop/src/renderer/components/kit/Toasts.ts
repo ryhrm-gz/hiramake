@@ -5,13 +5,15 @@ import { ToasterRelay, ToastProvider } from "effect/ui/kit";
 
 /**
  * A toast: stacked behind the newest one by its index, and fanned out while the viewport is expanded.
- * The kit gives each toast its index, offset and swipe movement as CSS variables.
+ * The kit gives each toast its index, offset and swipe movement as CSS variables. It rises into place from
+ * `--toast-rise` below, a little smaller by `--toast-shrink`, and only fades as it leaves.
  */
 const toastClass = [
   "absolute inset-x-0 bottom-0 flex items-start gap-2 py-2.5 px-3 border border-ui-2 rounded-xl bg-bg-2 text-tx shadow-popup",
-  "[translate:var(--toast-swipe-movement-x,0px)_calc(var(--toast-index)*-6px)] [scale:calc(1-var(--toast-index)*0.04)]",
-  "group-data-expanded/toasts:[translate:var(--toast-swipe-movement-x,0px)_calc(var(--toast-offset-y)*-1-var(--toast-index)*8px)] group-data-expanded/toasts:[scale:1]",
-  "transition-[translate,scale,opacity] duration-200 data-starting-style:opacity-0 data-ending-style:opacity-0 data-limited:opacity-0",
+  "[translate:var(--toast-swipe-movement-x,0px)_calc(var(--toast-index)*-6px+var(--toast-rise,0px))] [scale:calc(1-var(--toast-index)*0.04-var(--toast-shrink,0))]",
+  "group-data-expanded/toasts:[translate:var(--toast-swipe-movement-x,0px)_calc(var(--toast-offset-y)*-1-var(--toast-index)*8px+var(--toast-rise,0px))] group-data-expanded/toasts:[scale:calc(1-var(--toast-shrink,0))]",
+  "transition-[translate,scale,opacity,filter] duration-350 ease-smooth-out data-ending-style:duration-250 motion-reduce:transition-opacity",
+  "data-starting-style:[--toast-rise:16px] data-starting-style:[--toast-shrink:0.03] data-starting-style:blur-[2px] data-starting-style:opacity-0 data-ending-style:opacity-0 data-limited:opacity-0",
 ].join(" ");
 
 /**

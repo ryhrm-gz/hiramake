@@ -72,7 +72,8 @@ export const SidePanelNoDeps = SidePanelDef.make({
                 // It starts to grow with the panel's slide, which is a frame after the panel is there.
                 open ? "not-data-starting-style:w-(--side-panel-width) data-starting-style:w-0" : "w-0",
                 // The edge follows the pointer, not a transition behind it.
-                !dragging && "transition-[width] duration-220 ease-panel motion-reduce:transition-none",
+                !dragging && "transition-[width] ease-smooth-out motion-reduce:transition-none",
+                !dragging && (open ? "duration-400" : "duration-350"),
               )
               .attr("data-resizing", dragging ? "" : undefined)
               .style({ "--side-panel-width": sidePanelWidthCss(width) }),
@@ -86,7 +87,8 @@ export const SidePanelNoDeps = SidePanelDef.make({
                   .key("panel")
                   .attr("aria-label", "サイドパネル")
                   .class(
-                    "absolute top-0 w-(--side-panel-width) flex flex-col overflow-clip border-ui bg-bg transition-[translate,right,bottom,border-radius,box-shadow] duration-220 ease-panel motion-reduce:transition-none",
+                    "absolute top-0 w-(--side-panel-width) flex flex-col overflow-clip border-ui bg-bg transition-[translate,right,bottom,border-radius,box-shadow] ease-smooth-out motion-reduce:transition-none",
+                    open || peeking ? "duration-400" : "duration-350",
                     open
                       ? "bottom-0 right-0 border-l border-t data-starting-style:translate-x-full"
                       : "bottom-2 right-2 border rounded-xl data-starting-style:translate-x-[calc(100%+8px)] data-ending-style:translate-x-[calc(100%+8px)]",

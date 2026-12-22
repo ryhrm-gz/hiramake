@@ -2,7 +2,7 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Button, Dialog } from "effect/ui/kit";
 import { CloseIcon } from "../icon/glyphs";
-import { fadeClass, roundQuietButtonClass } from "../kit/lib/styles";
+import { dialogPopupClass, fadeClass, roundQuietButtonClass } from "../kit/lib/styles";
 
 /**
  * The settings' modal window. Escape, a press outside and the close button ask to close it.
@@ -46,7 +46,7 @@ export const SettingsDialog = <M, R>(
                     .attr("aria-label", "設定")
                     .class(
                       "relative flex w-full max-w-280 h-full max-h-200 overflow-hidden rounded-2xl border border-ui-2 bg-bg text-tx shadow-menu outline-none",
-                      fadeClass,
+                      dialogPopupClass,
                     ),
                 )
                 .children(

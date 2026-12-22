@@ -5,7 +5,7 @@ import { Select } from "effect/ui/kit";
 import checkSvg from "@tabler/icons/outline/check.svg" with { type: "text" };
 import chevronDownSvg from "@tabler/icons/outline/chevron-down.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
-import { popupOpenClass, selectTriggerClass, type SelectTriggerVariant } from "./lib/styles";
+import { popupMotionClass, selectTriggerClass, type SelectTriggerVariant } from "./lib/styles";
 
 const ChevronIcon = defineIcon(chevronDownSvg, { size: 14, strokeWidth: 2 });
 const CheckIcon = defineIcon(checkSvg, { size: 14, strokeWidth: 2 });
@@ -81,7 +81,7 @@ export const SelectMenu = Html.component({
         popup: p.part(select.popup, (b) =>
           b.class(
             "min-w-(--anchor-width) max-h-[min(320px,var(--available-height))] overflow-y-auto p-1 border border-ui-2 rounded-xl bg-bg-2 shadow-popup text-sm",
-            popupOpenClass,
+            popupMotionClass,
           ),
         ),
         item: select.item,
