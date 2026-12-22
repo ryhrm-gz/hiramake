@@ -584,3 +584,20 @@ test("a todo list marks how far each item is", () => {
     }
   }).pipe(Effect.scoped, Effect.runSync)
 })
+
+test("an answered question shows an answer of the user's own, beside the options picked", () => {
+  Effect.gen(function*() {
+    const answered = (multiSelect: boolean, answer: string) =>
+      openedInput("AskUserQuestion", {
+        questions: [{ question: "Which store?", options: [{ label: "A" }, { label: "B" }], multiSelect }],
+        answers: { "Which store?": answer },
+      })
+    const card = Locator.testId("tool-ask-question")
+    const single = yield* answered(false, "SQLite, or none")
+    single.expect(card).toHaveText("Which store?○ A○ B✓ SQLite, or none")
+    const both = yield* answered(true, "A, SQLite, or none")
+    both.expect(card).toHaveText("Which store?複数選択可✓ A○ B✓ SQLite, or none")
+    const options = yield* answered(true, "A, B")
+    options.expect(card).toHaveText("Which store?複数選択可✓ A✓ B")
+  }).pipe(Effect.scoped, Effect.runSync)
+})

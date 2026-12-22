@@ -530,7 +530,7 @@ const TodoInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Todo">) => {
   )
 }
 
-/** Each question with its options, the chosen ones ticked. */
+/** Each question with its options, the chosen ones ticked, then what the user answered in their own words. */
 const AskQuestionInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"AskQuestion">) => {
   return h.div.attr("data-testid", "tool-ask-question").class(frameClass).children(
     h.div.class("flex flex-col gap-2.5 py-2 px-2.5").children(
@@ -539,6 +539,7 @@ const AskQuestionInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"AskQuestion">) =>
         const answerList = answerText !== undefined
           ? (q.multiSelect ? answerText.split(", ") : [answerText])
           : []
+        const ownAnswer = answerList.filter((answer) => !q.options.some((o) => o.label === answer)).join(", ")
         return h.div.key(`q-${qIdx}`).class("flex flex-col gap-1.5").children(
           h.div.class("flex flex-wrap items-center gap-1.5").children(
             q.header !== null && h.span.class(pillClass()).children(q.header),
@@ -556,11 +557,9 @@ const AskQuestionInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"AskQuestion">) =>
                   h.span.class("text-xs text-tx-2 wrap-anywhere").children(`— ${opt.description}`),
               )
             }),
-            answerText !== undefined &&
-              answerText !== "" &&
-              !q.options.some((o) => answerList.includes(o.label)) &&
+            ownAnswer !== "" &&
               h.div.class(questionOptionRowClass).children(
-                h.span.class("text-gr-tx font-semibold").children(`✓ ${answerText}`),
+                h.span.class("text-gr-tx font-semibold").children(`✓ ${ownAnswer}`),
               ),
           ),
         )
