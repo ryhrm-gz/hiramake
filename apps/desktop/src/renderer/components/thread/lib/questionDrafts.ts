@@ -28,7 +28,7 @@ export function buildQuestionAnswers(
   for (let i = 0; i < questions.length; i++) {
     const q = questions[i]!
     const draft = drafts?.[String(i)] ?? emptyQuestionDraft
-    let answer = ""
+    let answer: string
     if (q.multiSelect) {
       const picked = q.options.map((o) => o.label).filter((lbl) => draft.selected.includes(lbl))
       if (draft.useOther) {

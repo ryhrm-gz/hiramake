@@ -156,10 +156,8 @@ test("splits assistant text blocks separated by a tool call within the same turn
     ev(6, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "File was missing." }),
     ev(7, { _tag: "MessageCompleted", threadId: "t1", turnId: "turn-1", text: "File was missing." }),
   ]
-  const state = reduceAll(events)
   const items = applyToTimeline([], events)
 
-  const thread = state.threads.get("t1")!
   expect(items.map((item) => item._tag)).toEqual([
     "UserMessage",
     "AssistantMessage",

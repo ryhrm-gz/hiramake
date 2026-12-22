@@ -1,7 +1,6 @@
 import { type Effect, Schema } from "effect"
 import {
   ApprovalNotFound,
-  type ApprovalOption,
   type Attachment,
   type Decision,
   type EffortLevel,

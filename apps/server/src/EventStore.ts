@@ -58,8 +58,11 @@ export class EventStore extends Context.Service<EventStore, {
   static readonly layer = Layer.effect(EventStore, Effect.suspend(() => make)).pipe(Layer.orDie)
 }
 
-const EventRow = Schema.Struct({ seq: Schema.Int, at: Schema.String, payload: Schema.String })
-type EventRow = typeof EventRow.Type
+interface EventRow {
+  readonly seq: number
+  readonly at: string
+  readonly payload: string
+}
 
 const EventJson = Schema.fromJsonString(AppEvent)
 

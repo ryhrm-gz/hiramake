@@ -202,7 +202,7 @@ const TimelineEntry = (
 }
 
 /** Indents what a subagent did behind a purple rule; the agent's own work stays as it is. */
-const SubagentIndent = <M, E extends View.Input<M, any>>(h: Html.H<M>, parentToolUseId: string | null, content: E) =>
+const SubagentIndent = <M, E extends View.Input<M, unknown>>(h: Html.H<M>, parentToolUseId: string | null, content: E) =>
   parentToolUseId === null ? content : h.div.class("ml-3.5 pl-2.5 border-l border-pu-ui").children(content)
 
 /** `span`: a pulsing dot and what is under way. */

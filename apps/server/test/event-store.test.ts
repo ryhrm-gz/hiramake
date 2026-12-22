@@ -252,7 +252,6 @@ test("events that can't be read are left out, and the rest of the thread is read
 
     await run(
       Effect.gen(function*() {
-        const store = yield* EventStore
         expect(yield* threadSeqs("t1")).toEqual([1, 2])
       }),
       filename,

@@ -1,5 +1,5 @@
 import { ProviderKinds } from "@hiramake/protocol"
-import { describe, expect, test } from "bun:test"
+import { describe, test } from "bun:test"
 import { Effect, Schema } from "effect"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"

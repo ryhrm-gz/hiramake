@@ -79,7 +79,7 @@ interface TerminalSession {
   status: TerminalStatus
   exitCode: number | null
   closed: boolean
-  readonly proc: Bun.Subprocess<any, any, any>
+  readonly proc: Bun.Subprocess
   readonly scrollbackChunks: Array<Uint8Array>
   scrollbackBytes: number
   readonly subscribers: Set<Subscriber>
@@ -315,6 +315,7 @@ export class TerminalService extends Context.Service<TerminalService, {
           resolvePtyClosed = resolve
         })
 
+        // eslint-disable-next-line prefer-const -- `data` below may look at it before it is set
         let session!: TerminalSession
 
         const proc = yield* Effect.try({
