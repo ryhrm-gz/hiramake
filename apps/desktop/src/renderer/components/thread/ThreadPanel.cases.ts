@@ -148,7 +148,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
     layer: withItems([
       userMessage("テストが落ちている原因を調べて"),
       thinking("Let me run the failing test first to see the error message.", { streaming: false }),
-      toolCall("Bash", { command: "bun test apps/desktop/test/ui.test.ts" }, { status: "running" }),
+      toolCall("Bash", { command: "bun test apps/desktop/test/ui/timeline.test.ts" }, { status: "running" }),
       assistantMessage("テストを実行して失敗の内容を確認しています。原因は", { streaming: true }),
     ]),
   },
