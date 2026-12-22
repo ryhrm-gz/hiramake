@@ -16,7 +16,7 @@
     "workbench": "bun run --filter '@hiramake/desktop' workbench",
     "build": "bun run --filter '@hiramake/desktop' build",
     "typecheck": "bun run --filter '*' typecheck",
-    "test": "bun test"
+    "test": "bun test --parallel"
   },
   "devDependencies": {
     "@types/bun": "1.5.0",
