@@ -1,6 +1,6 @@
-import { defaultSettings, type Settings } from "@hiramake/protocol"
-import { Layer } from "effect"
-import { Case } from "effect/ui/testing"
+import { defaultSettings, type Settings } from "@hiramake/protocol";
+import { Layer } from "effect";
+import { Case } from "effect/ui/testing";
 import {
   refreshProviderModelsLayer,
   updateProjectWorktreeSetupFailingLayer,
@@ -9,11 +9,11 @@ import {
   updateSettingsFailingLayer,
   updateSettingsLayer,
   updateSettingsPendingLayer,
-} from "../../fixtures/commands"
-import { FIXTURE_CWD, FIXTURE_HOME, LONG_PROJECT, makeProject, sampleProviderCatalog } from "../../fixtures/workspace"
-import { defaultPreferences } from "../../state/Preferences"
-import { SettingsPanelNoDeps } from "./SettingsPanel"
-import { SettingsPanelMessage } from "./lib/SettingsPanelModel"
+} from "../../fixtures/commands";
+import { FIXTURE_CWD, FIXTURE_HOME, LONG_PROJECT, makeProject, sampleProviderCatalog } from "../../fixtures/workspace";
+import { defaultPreferences } from "../../state/Preferences";
+import { SettingsPanelNoDeps } from "./SettingsPanel";
+import { SettingsPanelMessage } from "./lib/SettingsPanelModel";
 
 const custom: Settings = {
   worktreeRoot: "/Volumes/Work/worktrees",
@@ -42,29 +42,29 @@ const custom: Settings = {
       visibleModels: ["gemini-4-neon", "gemini-pro-orchestrator-neon"],
     },
   },
-}
+};
 
 const okLayer = Layer.mergeAll(
   updateSettingsLayer,
   updateProjectWorktreeSetupLayer,
   refreshProviderModelsLayer(sampleProviderCatalog),
-)
+);
 const pendingLayer = Layer.mergeAll(
   updateSettingsPendingLayer,
   updateProjectWorktreeSetupPendingLayer,
   refreshProviderModelsLayer(sampleProviderCatalog),
-)
+);
 const failingLayer = (message: string) =>
   Layer.mergeAll(
     updateSettingsFailingLayer(message),
     updateProjectWorktreeSetupFailingLayer(message),
     refreshProviderModelsLayer(sampleProviderCatalog),
-  )
+  );
 
-const agents = SettingsPanelMessage.SelectedCategory({ category: "agents" })
-const git = SettingsPanelMessage.SelectedCategory({ category: "git" })
-const worktree = SettingsPanelMessage.SelectedCategory({ category: "worktree" })
-const projects = SettingsPanelMessage.SelectedCategory({ category: "projects" })
+const agents = SettingsPanelMessage.SelectedCategory({ category: "agents" });
+const git = SettingsPanelMessage.SelectedCategory({ category: "git" });
+const worktree = SettingsPanelMessage.SelectedCategory({ category: "worktree" });
+const projects = SettingsPanelMessage.SelectedCategory({ category: "projects" });
 
 const sampleProjects = [
   makeProject(FIXTURE_CWD, {
@@ -75,7 +75,7 @@ const sampleProjects = [
     },
   }),
   makeProject(LONG_PROJECT, { addedSeq: 2, branch: "develop" }),
-]
+];
 
 export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
   general: {
@@ -88,12 +88,22 @@ export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
     layer: okLayer,
   },
   defaults: {
-    props: { preferences: defaultPreferences, settings: defaultSettings, connected: true, providerCatalog: sampleProviderCatalog },
+    props: {
+      preferences: defaultPreferences,
+      settings: defaultSettings,
+      connected: true,
+      providerCatalog: sampleProviderCatalog,
+    },
     messages: [agents],
     layer: okLayer,
   },
   custom: {
-    props: { preferences: defaultPreferences, settings: custom, connected: true, providerCatalog: sampleProviderCatalog },
+    props: {
+      preferences: defaultPreferences,
+      settings: custom,
+      connected: true,
+      providerCatalog: sampleProviderCatalog,
+    },
     messages: [agents],
     layer: okLayer,
   },
@@ -111,7 +121,12 @@ export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
     layer: okLayer,
   },
   gitActions: {
-    props: { preferences: defaultPreferences, settings: custom, connected: true, providerCatalog: sampleProviderCatalog },
+    props: {
+      preferences: defaultPreferences,
+      settings: custom,
+      connected: true,
+      providerCatalog: sampleProviderCatalog,
+    },
     messages: [git],
     layer: okLayer,
   },
@@ -122,13 +137,23 @@ export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
   },
   /** A model of another provider names the branches. */
   branchNaming: {
-    props: { preferences: defaultPreferences, settings: custom, connected: true, providerCatalog: sampleProviderCatalog },
+    props: {
+      preferences: defaultPreferences,
+      settings: custom,
+      connected: true,
+      providerCatalog: sampleProviderCatalog,
+    },
     messages: [worktree],
     layer: okLayer,
   },
   /** The thread's own model names the branches: the provider's select stays where it is. */
   branchNamingByThread: {
-    props: { preferences: defaultPreferences, settings: defaultSettings, connected: true, providerCatalog: sampleProviderCatalog },
+    props: {
+      preferences: defaultPreferences,
+      settings: defaultSettings,
+      connected: true,
+      providerCatalog: sampleProviderCatalog,
+    },
     messages: [worktree],
     layer: okLayer,
   },
@@ -170,7 +195,12 @@ export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
     layer: okLayer,
   },
   saving: {
-    props: { preferences: defaultPreferences, settings: defaultSettings, connected: true, providerCatalog: sampleProviderCatalog },
+    props: {
+      preferences: defaultPreferences,
+      settings: defaultSettings,
+      connected: true,
+      providerCatalog: sampleProviderCatalog,
+    },
     messages: [
       worktree,
       SettingsPanelMessage.UpdatedDraft({ value: "/tmp/worktrees" }),
@@ -179,12 +209,22 @@ export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
     layer: pendingLayer,
   },
   saved: {
-    props: { preferences: defaultPreferences, settings: custom, connected: true, providerCatalog: sampleProviderCatalog },
+    props: {
+      preferences: defaultPreferences,
+      settings: custom,
+      connected: true,
+      providerCatalog: sampleProviderCatalog,
+    },
     model: { category: "worktree", draft: custom.worktreeRoot ?? "", error: null, saved: true },
     layer: okLayer,
   },
   failed: {
-    props: { preferences: defaultPreferences, settings: defaultSettings, connected: true, providerCatalog: sampleProviderCatalog },
+    props: {
+      preferences: defaultPreferences,
+      settings: defaultSettings,
+      connected: true,
+      providerCatalog: sampleProviderCatalog,
+    },
     messages: [
       worktree,
       SettingsPanelMessage.UpdatedDraft({ value: "relative/path" }),
@@ -193,7 +233,12 @@ export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
     layer: failingLayer("Worktree フォルダは絶対パスで指定してください: relative/path"),
   },
   disconnected: {
-    props: { preferences: defaultPreferences, settings: custom, connected: false, providerCatalog: sampleProviderCatalog },
+    props: {
+      preferences: defaultPreferences,
+      settings: custom,
+      connected: false,
+      providerCatalog: sampleProviderCatalog,
+    },
     messages: [worktree],
     layer: okLayer,
   },
@@ -221,4 +266,4 @@ export const SettingsPanelCases = Case.make(SettingsPanelNoDeps, {
     messages: [projects],
     layer: okLayer,
   },
-})
+});

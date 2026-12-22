@@ -1,23 +1,26 @@
-import { Context, Effect, Layer } from "effect"
-import type { HiramakeConfig, ConfirmOptions, ExternalActionResult, ThemeSource } from "../../preload/api"
+import { Context, Effect, Layer } from "effect";
+import type { HiramakeConfig, ConfirmOptions, ExternalActionResult, ThemeSource } from "../../preload/api";
 
 /** What `call` gives, or why it was rejected. */
 const resultOf = (call: () => Promise<ExternalActionResult>): Effect.Effect<ExternalActionResult> =>
   Effect.tryPromise({
     try: call,
-    catch: (err) => err instanceof Error ? err.message : String(err),
-  }).pipe(Effect.catch((error) => Effect.succeed({ ok: false, error })))
+    catch: (err) => (err instanceof Error ? err.message : String(err)),
+  }).pipe(Effect.catch((error) => Effect.succeed({ ok: false, error })));
 
 /** Platform bridge wrapping Electron preload config and native dialogs. */
-export class DesktopBridge extends Context.Service<DesktopBridge, {
-  readonly config: HiramakeConfig
-  readonly pickDirectory: Effect.Effect<string | null>
-  confirm(options: ConfirmOptions): Effect.Effect<boolean>
-  openInEditor(path: string): Effect.Effect<ExternalActionResult>
-  openInTerminal(path: string): Effect.Effect<ExternalActionResult>
-  copyText(text: string): Effect.Effect<ExternalActionResult>
-  setTheme(theme: ThemeSource): Effect.Effect<void>
-}>()("hiramake/desktop/DesktopBridge") {
+export class DesktopBridge extends Context.Service<
+  DesktopBridge,
+  {
+    readonly config: HiramakeConfig;
+    readonly pickDirectory: Effect.Effect<string | null>;
+    confirm(options: ConfirmOptions): Effect.Effect<boolean>;
+    openInEditor(path: string): Effect.Effect<ExternalActionResult>;
+    openInTerminal(path: string): Effect.Effect<ExternalActionResult>;
+    copyText(text: string): Effect.Effect<ExternalActionResult>;
+    setTheme(theme: ThemeSource): Effect.Effect<void>;
+  }
+>()("hiramake/desktop/DesktopBridge") {
   static readonly layer = (config: HiramakeConfig) =>
     Layer.succeed(
       DesktopBridge,
@@ -30,9 +33,11 @@ export class DesktopBridge extends Context.Service<DesktopBridge, {
         confirm: (options) =>
           typeof window !== "undefined" && window.hiramake
             ? Effect.promise(() => window.hiramake.confirm(options))
-            : Effect.sync(() =>
-              typeof globalThis.confirm === "function" && globalThis.confirm(`${options.message}\n\n${options.detail}`)
-            ),
+            : Effect.sync(
+                () =>
+                  typeof globalThis.confirm === "function" &&
+                  globalThis.confirm(`${options.message}\n\n${options.detail}`),
+              ),
         openInEditor: (path) =>
           typeof window !== "undefined" && window.hiramake
             ? resultOf(() => window.hiramake.openInEditor(path))
@@ -45,12 +50,12 @@ export class DesktopBridge extends Context.Service<DesktopBridge, {
           typeof window !== "undefined" && window.hiramake
             ? resultOf(() => window.hiramake.copyText(text).then(() => ({ ok: true })))
             : typeof navigator !== "undefined" && navigator.clipboard
-            ? resultOf(() => navigator.clipboard.writeText(text).then(() => ({ ok: true })))
-            : Effect.succeed({ ok: false, error: "クリップボードを利用できません" }),
+              ? resultOf(() => navigator.clipboard.writeText(text).then(() => ({ ok: true })))
+              : Effect.succeed({ ok: false, error: "クリップボードを利用できません" }),
         setTheme: (theme) =>
           typeof window !== "undefined" && window.hiramake
             ? Effect.promise(() => window.hiramake.setTheme(theme))
             : Effect.void,
       }),
-    )
+    );
 }

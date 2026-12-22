@@ -1,10 +1,10 @@
-import { Schema } from "effect"
-import { UiSchema } from "effect/ui"
-import { WorktreeUse } from "@hiramake/protocol"
-import { Layout, SidePanelTab } from "../../../state/Layout"
-import { OpenTabs } from "../../../state/OpenTabs"
-import { Preferences } from "../../../state/Preferences"
-import { GitOperation } from "../../git/lib/gitOperations"
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { WorktreeUse } from "@hiramake/protocol";
+import { Layout, SidePanelTab } from "../../../state/Layout";
+import { OpenTabs } from "../../../state/OpenTabs";
+import { Preferences } from "../../../state/Preferences";
+import { GitOperation } from "../../git/lib/gitOperations";
 
 export const AppModel = Schema.Struct({
   selectedWorktree: Schema.NullOr(Schema.String),
@@ -33,8 +33,8 @@ export const AppModel = Schema.Struct({
   /** Whether the side panel is on screen: it still is while it slides out. */
   sidePanelShown: Schema.Boolean,
   error: Schema.NullOr(Schema.String),
-})
-export type AppModel = typeof AppModel.Type
+});
+export type AppModel = typeof AppModel.Type;
 
 export const AppMessage = UiSchema.TaggedEnum({
   ClickedAddProject: {},
@@ -106,5 +106,5 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClosedSidePanel: {},
   DismissedSidebarError: {},
   FocusedWindow: {},
-})
-export type AppMessage = typeof AppMessage.Type
+});
+export type AppMessage = typeof AppMessage.Type;

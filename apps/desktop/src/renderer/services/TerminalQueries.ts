@@ -1,11 +1,11 @@
-import { Effect, Schema } from "effect"
-import { Command, Query } from "effect/ui"
-import { TerminalInfo } from "@hiramake/protocol"
-import { HiramakeClient } from "./HiramakeClient"
-import { CommandError, formatApiError } from "./Commands"
+import { Effect, Schema } from "effect";
+import { Command, Query } from "effect/ui";
+import { TerminalInfo } from "@hiramake/protocol";
+import { HiramakeClient } from "./HiramakeClient";
+import { CommandError, formatApiError } from "./Commands";
 
 const isTerminalNotFound = (err: unknown): boolean =>
-  typeof err === "object" && err !== null && "_tag" in err && err._tag === "TerminalNotFound"
+  typeof err === "object" && err !== null && "_tag" in err && err._tag === "TerminalNotFound";
 
 export class WorktreeTerminals extends Query.Service<WorktreeTerminals>()("hiramake/desktop/WorktreeTerminals", {
   args: { path: Schema.String },
@@ -14,15 +14,15 @@ export class WorktreeTerminals extends Query.Service<WorktreeTerminals>()("hiram
   staleTime: 0,
 }) {
   static readonly layer = this.toLayer(
-    Effect.gen(function*() {
-      const client = yield* HiramakeClient
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
       return ({ path }) =>
         client.listTerminals({ query: { cwd: path } }).pipe(
           Effect.map((res) => res.terminals),
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        )
+        );
     }),
-  )
+  );
 }
 
 export class CreateTerminal extends Command.Service<CreateTerminal>()("hiramake/desktop/CreateTerminal", {
@@ -37,20 +37,20 @@ export class CreateTerminal extends Command.Service<CreateTerminal>()("hiramake/
   invalidates: ({ cwd }) => [WorktreeTerminals.entry({ path: cwd })],
 }) {
   static readonly layer = this.toLayer(
-    Effect.gen(function*() {
-      const client = yield* HiramakeClient
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
       return ({ cwd, cols, rows }) =>
-        client.createTerminal({
-          payload: {
-            cwd,
-            ...(cols !== undefined ? { cols } : {}),
-            ...(rows !== undefined ? { rows } : {}),
-          },
-        }).pipe(
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        )
+        client
+          .createTerminal({
+            payload: {
+              cwd,
+              ...(cols !== undefined ? { cols } : {}),
+              ...(rows !== undefined ? { rows } : {}),
+            },
+          })
+          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
     }),
-  )
+  );
 }
 
 export class CloseTerminal extends Command.Service<CloseTerminal>()("hiramake/desktop/CloseTerminal", {
@@ -64,14 +64,14 @@ export class CloseTerminal extends Command.Service<CloseTerminal>()("hiramake/de
   invalidates: ({ cwd }) => [WorktreeTerminals.entry({ path: cwd })],
 }) {
   static readonly layer = this.toLayer(
-    Effect.gen(function*() {
-      const client = yield* HiramakeClient
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
       return ({ terminalId }) =>
         client.closeTerminal({ params: { terminalId } }).pipe(
           Effect.catchIf(isTerminalNotFound, () => Effect.void),
           Effect.as({ terminalId }),
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        )
+        );
     }),
-  )
+  );
 }

@@ -1,12 +1,12 @@
-import { Schema } from "effect"
-import { UiSchema, type View } from "effect/ui"
-import { Html } from "effect/ui/html"
-import { Positioning, Tooltip } from "effect/ui/kit"
+import { Schema } from "effect";
+import { UiSchema, type View } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Positioning, Tooltip } from "effect/ui/kit";
 
 const TipMessage = UiSchema.TaggedEnum({
   RequestedOpenTip: {},
   RequestedCloseTip: {},
-})
+});
 
 /**
  * A kit `Tooltip` that keeps its own open state, so a view can label a button without a
@@ -45,10 +45,14 @@ export const Tip = Html.component({
         open: model.open,
         trigger: tooltip.trigger,
         positioner: p.part(tooltip.positioner, (b) => b.class("z-50")),
-        popup: p.part(tooltip.popup, (b) => b.class("max-w-80 py-1 px-2 border border-ui-2 rounded-lg bg-bg-2 text-tx text-xs leading-[1.4] wrap-anywhere pointer-events-none transition-opacity duration-120 data-instant:transition-none starting:data-open:opacity-0")),
+        popup: p.part(tooltip.popup, (b) =>
+          b.class(
+            "max-w-80 py-1 px-2 border border-ui-2 rounded-lg bg-bg-2 text-tx text-xs leading-[1.4] wrap-anywhere pointer-events-none transition-opacity duration-120 data-instant:transition-none starting:data-open:opacity-0",
+          ),
+        ),
       }),
     }),
-})
+});
 
 /**
  * Puts a tooltip on a button: `withTip(h, { key, label, trigger: Button(h, { onPress }).children("+") })`.
@@ -58,11 +62,11 @@ export const Tip = Html.component({
 export const withTip = <M, B extends View.PartTarget<"button">>(
   h: Html.H<M>,
   options: {
-    readonly key: string
-    readonly label: string
-    readonly trigger: B
-    readonly side?: Positioning.Side | undefined
-    readonly describesTrigger?: boolean | undefined
+    readonly key: string;
+    readonly label: string;
+    readonly trigger: B;
+    readonly side?: Positioning.Side | undefined;
+    readonly describesTrigger?: boolean | undefined;
   },
 ) =>
   Tip(h, {
@@ -77,4 +81,4 @@ export const withTip = <M, B extends View.PartTarget<"button">>(
         // The label is drawn only while the tip shows, so a closed tip adds no text to the page.
         tip.positioner(h.div).children(tip.open && tip.popup(h.div).children(options.label)),
       ),
-  })
+  });

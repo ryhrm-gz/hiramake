@@ -1,5 +1,5 @@
-import { Layer } from "effect"
-import { Case } from "effect/ui/testing"
+import { Layer } from "effect";
+import { Case } from "effect/ui/testing";
 import {
   longSession,
   makeTerminalInfo,
@@ -7,19 +7,19 @@ import {
   terminalsLayer,
   terminalsLoadingLayer,
   terminalSocketLayer,
-} from "../../fixtures/terminal"
-import { FIXTURE_CWD } from "../../fixtures/workspace"
-import { TerminalPanelNoDeps } from "./TerminalPanel"
+} from "../../fixtures/terminal";
+import { FIXTURE_CWD } from "../../fixtures/workspace";
+import { TerminalPanelNoDeps } from "./TerminalPanel";
 
 const props = {
   cwd: FIXTURE_CWD,
   connected: true,
   preferredTerminalId: null,
-}
+};
 
-const zsh = makeTerminalInfo("term-1")
-const node = makeTerminalInfo("term-2", { shell: "/opt/homebrew/bin/node", title: "node" })
-const build = makeTerminalInfo("term-3", { title: "bun run build --watch" })
+const zsh = makeTerminalInfo("term-1");
+const node = makeTerminalInfo("term-2", { shell: "/opt/homebrew/bin/node", title: "node" });
+const build = makeTerminalInfo("term-3", { title: "bun run build --watch" });
 
 export const TerminalPanelCases = Case.make(TerminalPanelNoDeps, {
   running: {
@@ -52,4 +52,4 @@ export const TerminalPanelCases = Case.make(TerminalPanelNoDeps, {
     props: { ...props, connected: false },
     layer: Layer.mergeAll(terminalsLayer([zsh]), terminalSocketLayer()),
   },
-})
+});

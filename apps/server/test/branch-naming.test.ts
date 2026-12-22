@@ -1,82 +1,81 @@
-import { afterAll, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { basename, join } from "node:path"
-import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk"
-import { BunServices } from "@effect/platform-bun"
-import { Effect, Layer, Schedule, Stream } from "effect"
-import { type AppEvent, type GitAction, hasInitialBranch, type StoredEvent, worktreeAt } from "@hiramake/protocol"
-import { BranchNamingLive, firstPrompt, parseBranchName } from "../src/BranchNaming"
-import * as Database from "../src/Database"
-import { EventStore } from "../src/EventStore"
-import { Git } from "../src/Git"
-import { ProjectService } from "../src/ProjectService"
-import { ProviderService } from "../src/ProviderService"
-import { AcpError } from "../src/providers/AcpClient"
-import { AntigravityAdapter } from "../src/providers/AntigravityAdapter"
-import { ClaudeAdapter } from "../src/providers/ClaudeAdapter"
-import { TerminalService } from "../src/TerminalService"
-import { WorktreeNameGenerator, WorktreeService } from "../src/WorktreeService"
-import { WorktreeSetupService } from "../src/WorktreeSetupService"
-import { tempAttachmentsLayer } from "./attachments"
+import { afterAll, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import { BunServices } from "@effect/platform-bun";
+import { Effect, Layer, Schedule, Stream } from "effect";
+import { type AppEvent, type GitAction, hasInitialBranch, type StoredEvent, worktreeAt } from "@hiramake/protocol";
+import { BranchNamingLive, firstPrompt, parseBranchName } from "../src/BranchNaming";
+import * as Database from "../src/Database";
+import { EventStore } from "../src/EventStore";
+import { Git } from "../src/Git";
+import { ProjectService } from "../src/ProjectService";
+import { ProviderService } from "../src/ProviderService";
+import { AcpError } from "../src/providers/AcpClient";
+import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
+import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
+import { TerminalService } from "../src/TerminalService";
+import { WorktreeNameGenerator, WorktreeService } from "../src/WorktreeService";
+import { WorktreeSetupService } from "../src/WorktreeSetupService";
+import { tempAttachmentsLayer } from "./attachments";
 
-const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-branch-naming-")))
-afterAll(() => rmSync(dir, { recursive: true, force: true }))
+const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-branch-naming-")));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const git = (cwd: string, ...args: ReadonlyArray<string>) => {
-  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" })
-  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`)
-  return result.stdout.toString().trim()
-}
+  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`);
+  return result.stdout.toString().trim();
+};
 const commit = (cwd: string, message: string) =>
-  git(cwd, "-c", "user.email=test@example.com", "-c", "user.name=test", "commit", "-q", "--allow-empty", "-m", message)
+  git(cwd, "-c", "user.email=test@example.com", "-c", "user.name=test", "commit", "-q", "--allow-empty", "-m", message);
 
-let repos = 0
+let repos = 0;
 const makeRepo = () => {
-  const path = join(dir, `repo-${++repos}`)
-  mkdirSync(path)
-  git(path, "init", "-q", "-b", "main")
-  commit(path, "init")
-  return path
-}
+  const path = join(dir, `repo-${++repos}`);
+  mkdirSync(path);
+  git(path, "init", "-q", "-b", "main");
+  commit(path, "init");
+  return path;
+};
 
 interface NamingCall {
-  readonly prompt: string
-  readonly cwd: string
-  readonly model: string | undefined
-  readonly effort: string | undefined
+  readonly prompt: string;
+  readonly cwd: string;
+  readonly model: string | undefined;
+  readonly effort: string | undefined;
 }
 
 /** A Claude whose threads never finish a turn, and which answers `generateText` with `answer`. */
 const makeClaude = (answer: (call: number) => string) => {
-  const calls: Array<NamingCall> = []
+  const calls: Array<NamingCall> = [];
   const queryFn = (({ prompt, options }: any) => {
-    const gen = (async function*() {
+    const gen = (async function* () {
       if (typeof prompt === "string") {
-        calls.push({ prompt, cwd: options.cwd, model: options.model, effort: options.effort })
-        yield { type: "result", subtype: "success", is_error: false, result: answer(calls.length) }
-        return
+        calls.push({ prompt, cwd: options.cwd, model: options.model, effort: options.effort });
+        yield { type: "result", subtype: "success", is_error: false, result: answer(calls.length) };
+        return;
       }
       for await (const _ of prompt as AsyncIterable<SDKUserMessage>) {
-        yield { type: "system", subtype: "init", model: "fake", permissionMode: "default", session_id: "s" }
+        yield { type: "system", subtype: "init", model: "fake", permissionMode: "default", session_id: "s" };
       }
-    })()
+    })();
     return Object.assign(gen, {
       interrupt: async () => {},
       setPermissionMode: async () => {},
       close: () => void gen.return(undefined),
-    })
-  }) as unknown as typeof query
-  return { calls, queryFn }
-}
+    });
+  }) as unknown as typeof query;
+  return { calls, queryFn };
+};
 
 const makeLive = (queryFn: typeof query, names?: ReadonlyArray<string>) => {
-  const left = [...(names ?? [])]
+  const left = [...(names ?? [])];
   return BranchNamingLive.pipe(
-    Layer.provideMerge(Layer.mergeAll(
-      ProjectService.layer,
-      WorktreeService.layer({ defaultRoot: join(dir, "worktrees") }),
-    )),
+    Layer.provideMerge(
+      Layer.mergeAll(ProjectService.layer, WorktreeService.layer({ defaultRoot: join(dir, "worktrees") })),
+    ),
     Layer.provide(
       names === undefined
         ? Layer.empty
@@ -92,17 +91,17 @@ const makeLive = (queryFn: typeof query, names?: ReadonlyArray<string>) => {
     Layer.provideMerge(Database.layer(":memory:")),
     Layer.provideMerge(Git.layer),
     Layer.provideMerge(BunServices.layer),
-  )
-}
+  );
+};
 
-const addWorktree = Effect.fnUntraced(function*(repo: string) {
-  yield* (yield* ProjectService).addProject(repo)
-  return yield* (yield* WorktreeService).createWorktree(repo)
-})
+const addWorktree = Effect.fnUntraced(function* (repo: string) {
+  yield* (yield* ProjectService).addProject(repo);
+  return yield* (yield* WorktreeService).createWorktree(repo);
+});
 
 /** The only worktree, once its branch is no longer the one it was created with. */
-const branchRenamed = Effect.gen(function*() {
-  const store = yield* EventStore
+const branchRenamed = Effect.gen(function* () {
+  const store = yield* EventStore;
   return yield* store.stream.pipe(
     Stream.mapEffect(() => store.workspace),
     Stream.flatMap(({ worktrees }) => Stream.fromIterable(worktrees.values())),
@@ -110,187 +109,197 @@ const branchRenamed = Effect.gen(function*() {
     Stream.runHead,
     Effect.flatMap(Effect.fromOption),
     Effect.timeout("10 seconds"),
-  )
-})
+  );
+});
 
 test("a new worktree's folder and branch share a name of two words and six characters", async () => {
-  const repo = makeRepo()
-  await Effect.gen(function*() {
-    const { path, branch } = yield* addWorktree(repo)
-    expect(branch).toMatch(/^[a-z]+-[a-z]+-[a-z0-9]{6}$/)
-    expect(basename(path)).toBe(branch)
-    expect(hasInitialBranch({ path, branch })).toBe(true)
-  }).pipe(Effect.scoped, Effect.provide(makeLive(makeClaude(() => "").queryFn)), Effect.runPromise)
-})
+  const repo = makeRepo();
+  await Effect.gen(function* () {
+    const { path, branch } = yield* addWorktree(repo);
+    expect(branch).toMatch(/^[a-z]+-[a-z]+-[a-z0-9]{6}$/);
+    expect(basename(path)).toBe(branch);
+    expect(hasInitialBranch({ path, branch })).toBe(true);
+  }).pipe(Effect.scoped, Effect.provide(makeLive(makeClaude(() => "").queryFn)), Effect.runPromise);
+});
 
 test("the first prompt names the branch while its turn still runs, and the folder keeps its name", async () => {
-  const repo = makeRepo()
-  const { calls, queryFn } = makeClaude(() => "feat/export-csv")
-  await Effect.gen(function*() {
-    const providers = yield* ProviderService
-    const { path } = yield* addWorktree(repo)
+  const repo = makeRepo();
+  const { calls, queryFn } = makeClaude(() => "feat/export-csv");
+  await Effect.gen(function* () {
+    const providers = yield* ProviderService;
+    const { path } = yield* addWorktree(repo);
     yield* providers.startThread({
       provider: "claude",
       cwd: path,
       model: "opus",
       effort: "high",
       initialMessage: { text: "CSV で書き出せるようにして", attachmentIds: [] },
-    })
+    });
     expect(yield* branchRenamed).toMatchObject({
       path,
       branch: "feat/export-csv",
-    })
-    expect(git(path, "branch", "--show-current")).toBe("feat/export-csv")
-    expect(basename(path)).toBe("wt-first")
-    expect(git(repo, "branch", "--list", "wt-first")).toBe("")
+    });
+    expect(git(path, "branch", "--show-current")).toBe("feat/export-csv");
+    expect(basename(path)).toBe("wt-first");
+    expect(git(repo, "branch", "--list", "wt-first")).toBe("");
     // With nothing chosen in the settings, the thread's own model does it.
-    expect(calls).toEqual([{
-      prompt: expect.stringContaining("CSV で書き出せるようにして"),
-      cwd: path,
-      model: "opus",
-      effort: "high",
-    }])
+    expect(calls).toEqual([
+      {
+        prompt: expect.stringContaining("CSV で書き出せるようにして"),
+        cwd: path,
+        model: "opus",
+        effort: "high",
+      },
+    ]);
 
     // Removing the worktree later deletes the renamed branch.
-    const removed = yield* (yield* WorktreeService).removeWorktree(path)
-    expect(removed.branchDeleted).toBe(true)
-    expect(git(repo, "branch", "--format=%(refname:short)")).toBe("main")
-  }).pipe(Effect.scoped, Effect.provide(makeLive(queryFn, ["wt-first"])), Effect.runPromise)
-})
+    const removed = yield* (yield* WorktreeService).removeWorktree(path);
+    expect(removed.branchDeleted).toBe(true);
+    expect(git(repo, "branch", "--format=%(refname:short)")).toBe("main");
+  }).pipe(Effect.scoped, Effect.provide(makeLive(queryFn, ["wt-first"])), Effect.runPromise);
+});
 
 test("the model chosen in the settings names the branch, and a failure is tried again at the next prompt", async () => {
-  const repo = makeRepo()
-  const { calls, queryFn } = makeClaude((call) => call === 1 ? "?" : "fix/login")
-  await Effect.gen(function*() {
-    const store = yield* EventStore
-    const providers = yield* ProviderService
-    const { updateSettings } = yield* WorktreeService
+  const repo = makeRepo();
+  const { calls, queryFn } = makeClaude((call) => (call === 1 ? "?" : "fix/login"));
+  await Effect.gen(function* () {
+    const store = yield* EventStore;
+    const providers = yield* ProviderService;
+    const { updateSettings } = yield* WorktreeService;
     const { settings } = yield* updateSettings({
       branchNaming: { provider: "claude", model: " sonnet ", effort: "low" },
-    })
-    expect(settings.branchNaming).toEqual({ provider: "claude", model: "sonnet", effort: "low" })
-    const unsupported = updateSettings({ branchNaming: { provider: "antigravity", model: null, effort: "max" } })
-    expect((yield* Effect.flip(unsupported)).message).toContain("max")
+    });
+    expect(settings.branchNaming).toEqual({ provider: "claude", model: "sonnet", effort: "low" });
+    const unsupported = updateSettings({ branchNaming: { provider: "antigravity", model: null, effort: "max" } });
+    expect((yield* Effect.flip(unsupported)).message).toContain("max");
 
-    const { path } = yield* addWorktree(repo)
+    const { path } = yield* addWorktree(repo);
     const { threadId } = yield* providers.startThread({
       provider: "claude",
       cwd: path,
       model: "opus",
       initialMessage: { text: "最初の依頼", attachmentIds: [] },
-    })
-    yield* Effect.suspend(() => calls.length === 1 ? Effect.void : Effect.fail("waiting")).pipe(
+    });
+    yield* Effect.suspend(() => (calls.length === 1 ? Effect.void : Effect.fail("waiting"))).pipe(
       Effect.retry({ times: 200, schedule: Schedule.spaced("10 millis") }),
-    )
-    yield* Effect.sleep("50 millis")
-    expect(worktreeAt(yield* store.workspace, path)?.branch).toBe("wt-retry")
+    );
+    yield* Effect.sleep("50 millis");
+    expect(worktreeAt(yield* store.workspace, path)?.branch).toBe("wt-retry");
 
-    yield* store.append({ _tag: "TurnStarted", threadId, turnId: "t2", text: "次の依頼" })
-    expect((yield* branchRenamed).branch).toBe("fix/login")
-    expect(calls.map(({ model, effort }) => [model, effort])).toEqual([["sonnet", "low"], ["sonnet", "low"]])
-    expect(calls[1]?.prompt).toContain("最初の依頼")
-    expect(calls[1]?.prompt).not.toContain("次の依頼")
+    yield* store.append({ _tag: "TurnStarted", threadId, turnId: "t2", text: "次の依頼" });
+    expect((yield* branchRenamed).branch).toBe("fix/login");
+    expect(calls.map(({ model, effort }) => [model, effort])).toEqual([
+      ["sonnet", "low"],
+      ["sonnet", "low"],
+    ]);
+    expect(calls[1]?.prompt).toContain("最初の依頼");
+    expect(calls[1]?.prompt).not.toContain("次の依頼");
 
-    const cleared = yield* updateSettings({ branchNaming: null })
-    expect(cleared.settings.branchNaming).toBeNull()
-  }).pipe(Effect.scoped, Effect.provide(makeLive(queryFn, ["wt-retry"])), Effect.runPromise)
-})
+    const cleared = yield* updateSettings({ branchNaming: null });
+    expect(cleared.settings.branchNaming).toBeNull();
+  }).pipe(Effect.scoped, Effect.provide(makeLive(queryFn, ["wt-retry"])), Effect.runPromise);
+});
 
 test("a git action's prompt names no branch", async () => {
-  const repo = makeRepo()
-  const { calls, queryFn } = makeClaude(() => "feat/export-csv")
-  await Effect.gen(function*() {
-    const { startThread } = yield* ProviderService
-    const { path } = yield* addWorktree(repo)
+  const repo = makeRepo();
+  const { calls, queryFn } = makeClaude(() => "feat/export-csv");
+  await Effect.gen(function* () {
+    const { startThread } = yield* ProviderService;
+    const { path } = yield* addWorktree(repo);
     const start = (text: string, gitAction?: GitAction) =>
-      startThread({ provider: "claude", cwd: path, gitAction, initialMessage: { text } })
-    yield* start("変更をコミットしてください。", "commit")
-    yield* start("CSV で書き出せるようにして")
-    expect((yield* branchRenamed).branch).toBe("feat/export-csv")
-    expect(calls.length).toBe(1)
-    expect(calls[0]?.prompt).toContain("CSV で書き出せるようにして")
-  }).pipe(Effect.scoped, Effect.provide(makeLive(queryFn, ["wt-git-action"])), Effect.runPromise)
-})
+      startThread({ provider: "claude", cwd: path, gitAction, initialMessage: { text } });
+    yield* start("変更をコミットしてください。", "commit");
+    yield* start("CSV で書き出せるようにして");
+    expect((yield* branchRenamed).branch).toBe("feat/export-csv");
+    expect(calls.length).toBe(1);
+    expect(calls[0]?.prompt).toContain("CSV で書き出せるようにして");
+  }).pipe(Effect.scoped, Effect.provide(makeLive(queryFn, ["wt-git-action"])), Effect.runPromise);
+});
 
 test("nameBranch avoids names that are taken, and leaves a branch that was renamed by hand", async () => {
-  const repo = makeRepo()
-  git(repo, "branch", "feat/login")
-  git(repo, "branch", "docs")
-  await Effect.gen(function*() {
-    const store = yield* EventStore
-    const { createWorktree, nameBranch } = yield* WorktreeService
-    const taken = yield* addWorktree(repo)
-    const grouped = yield* createWorktree(repo)
-    const byHand = yield* createWorktree(repo)
-    const switched = yield* createWorktree(repo)
+  const repo = makeRepo();
+  git(repo, "branch", "feat/login");
+  git(repo, "branch", "docs");
+  await Effect.gen(function* () {
+    const store = yield* EventStore;
+    const { createWorktree, nameBranch } = yield* WorktreeService;
+    const taken = yield* addWorktree(repo);
+    const grouped = yield* createWorktree(repo);
+    const byHand = yield* createWorktree(repo);
+    const switched = yield* createWorktree(repo);
 
-    yield* nameBranch(taken.path, "feat/login")
-    yield* nameBranch(grouped.path, "docs/readme")
-    git(byHand.path, "branch", "-m", "mine")
-    yield* nameBranch(byHand.path, "feat/other")
-    git(switched.path, "switch", "-q", "-c", "elsewhere")
-    yield* nameBranch(switched.path, "feat/other")
+    yield* nameBranch(taken.path, "feat/login");
+    yield* nameBranch(grouped.path, "docs/readme");
+    git(byHand.path, "branch", "-m", "mine");
+    yield* nameBranch(byHand.path, "feat/other");
+    git(switched.path, "switch", "-q", "-c", "elsewhere");
+    yield* nameBranch(switched.path, "feat/other");
     // Once it has a name, it keeps it.
-    yield* nameBranch(taken.path, "feat/second")
+    yield* nameBranch(taken.path, "feat/second");
 
-    const { worktrees } = yield* store.workspace
-    expect([...worktrees.values()].map(({ branch }) => branch)).toEqual(["feat/login-2", "docs-readme", "mine", "wt-4"])
-    expect(git(taken.path, "branch", "--show-current")).toBe("feat/login-2")
-    expect(git(repo, "branch", "--list", "feat/other")).toBe("")
+    const { worktrees } = yield* store.workspace;
+    expect([...worktrees.values()].map(({ branch }) => branch)).toEqual([
+      "feat/login-2",
+      "docs-readme",
+      "mine",
+      "wt-4",
+    ]);
+    expect(git(taken.path, "branch", "--show-current")).toBe("feat/login-2");
+    expect(git(repo, "branch", "--list", "feat/other")).toBe("");
   }).pipe(
     Effect.scoped,
     Effect.provide(makeLive(makeClaude(() => "").queryFn, ["wt-1", "wt-2", "wt-3", "wt-4"])),
     Effect.runPromise,
-  )
-})
+  );
+});
 
 test("discardWorktree removes only a worktree nothing was done in", async () => {
-  const repo = makeRepo()
-  await Effect.gen(function*() {
-    const { createWorktree, discardWorktree } = yield* WorktreeService
-    const unused = yield* addWorktree(repo)
-    const withThread = yield* createWorktree(repo)
-    const withFile = yield* createWorktree(repo)
-    const withCommit = yield* createWorktree(repo)
-    yield* (yield* ProviderService).startThread({ provider: "claude", cwd: withThread.path })
-    writeFileSync(join(withFile.path, "note.txt"), "x")
-    commit(withCommit.path, "work")
+  const repo = makeRepo();
+  await Effect.gen(function* () {
+    const { createWorktree, discardWorktree } = yield* WorktreeService;
+    const unused = yield* addWorktree(repo);
+    const withThread = yield* createWorktree(repo);
+    const withFile = yield* createWorktree(repo);
+    const withCommit = yield* createWorktree(repo);
+    yield* (yield* ProviderService).startThread({ provider: "claude", cwd: withThread.path });
+    writeFileSync(join(withFile.path, "note.txt"), "x");
+    commit(withCommit.path, "work");
 
-    const removed = yield* discardWorktree(unused.path)
-    expect(removed).toMatchObject({ deletedThreadIds: [], branchDeleted: true })
-    expect(existsSync(unused.path)).toBe(false)
-    expect(git(repo, "branch", "--list", unused.branch)).toBe("")
+    const removed = yield* discardWorktree(unused.path);
+    expect(removed).toMatchObject({ deletedThreadIds: [], branchDeleted: true });
+    expect(existsSync(unused.path)).toBe(false);
+    expect(git(repo, "branch", "--list", unused.branch)).toBe("");
 
     for (const [path, use] of [
       [withThread.path, "threads"],
       [withFile.path, "changes"],
       [withCommit.path, "changes"],
     ] as const) {
-      expect(yield* Effect.flip(discardWorktree(path))).toMatchObject({ _tag: "WorktreeInUse", path, use })
-      expect(existsSync(path)).toBe(true)
+      expect(yield* Effect.flip(discardWorktree(path))).toMatchObject({ _tag: "WorktreeInUse", path, use });
+      expect(existsSync(path)).toBe(true);
     }
-    expect(yield* Effect.flip(discardWorktree(unused.path))).toMatchObject({ _tag: "WorktreeNotFound" })
+    expect(yield* Effect.flip(discardWorktree(unused.path))).toMatchObject({ _tag: "WorktreeNotFound" });
   }).pipe(
     Effect.scoped,
     Effect.provide(makeLive(makeClaude(() => "").queryFn, ["wt-1", "wt-2", "wt-3", "wt-4"])),
     Effect.runPromise,
-  )
-})
+  );
+});
 
 test("firstPrompt is the first message's text, or the names of its files", () => {
   const stored = (...events: ReadonlyArray<AppEvent>): ReadonlyArray<StoredEvent> =>
-    events.map((event, i) => ({ seq: i + 1, at: "2026-01-01T00:00:00.000Z", event }))
+    events.map((event, i) => ({ seq: i + 1, at: "2026-01-01T00:00:00.000Z", event }));
   const turn = (text: string, files: ReadonlyArray<string> = []): AppEvent => ({
     _tag: "TurnStarted",
     threadId: "t",
     turnId: text,
     text,
     attachments: files.map((name) => ({ id: name, name, mimeType: "image/png", size: 1 })),
-  })
-  expect(firstPrompt([])).toBeNull()
-  expect(firstPrompt(stored(turn("one"), turn("two")))).toBe("one")
-  expect(firstPrompt(stored(turn("", ["a.png", "b.png"])))).toBe("a.png, b.png")
-})
+  });
+  expect(firstPrompt([])).toBeNull();
+  expect(firstPrompt(stored(turn("one"), turn("two")))).toBe("one");
+  expect(firstPrompt(stored(turn("", ["a.png", "b.png"])))).toBe("a.png, b.png");
+});
 
 test.each([
   ["feat/export-csv", "feat/export-csv"],
@@ -301,5 +310,5 @@ test.each([
   ["", null],
   [`feat/${"x".repeat(80)}`, null],
 ])("parseBranchName(%p) is %p", (answer, name) => {
-  expect(parseBranchName(answer)).toBe(name)
-})
+  expect(parseBranchName(answer)).toBe(name);
+});

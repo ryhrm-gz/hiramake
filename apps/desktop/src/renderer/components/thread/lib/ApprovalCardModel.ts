@@ -1,14 +1,14 @@
-import { Schema } from "effect"
-import { UiSchema } from "effect/ui"
-import { Decision } from "@hiramake/protocol"
-import { QuestionAnswerDraft } from "./questionDrafts"
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Decision } from "@hiramake/protocol";
+import { QuestionAnswerDraft } from "./questionDrafts";
 
 export const ApprovalCardModel = Schema.Struct({
   denyReason: Schema.String,
   questionDrafts: Schema.Record(Schema.String, QuestionAnswerDraft),
   resolving: Schema.Boolean,
-})
-export type ApprovalCardModel = typeof ApprovalCardModel.Type
+});
+export type ApprovalCardModel = typeof ApprovalCardModel.Type;
 
 export const ApprovalCardMessage = UiSchema.TaggedEnum({
   UpdatedDenyReason: { value: Schema.String },
@@ -37,11 +37,11 @@ export const ApprovalCardMessage = UiSchema.TaggedEnum({
   },
   SucceededApproval: {},
   FailedApproval: { message: Schema.String },
-})
-export type ApprovalCardMessage = typeof ApprovalCardMessage.Type
+});
+export type ApprovalCardMessage = typeof ApprovalCardMessage.Type;
 
 export const ApprovalCardEvents = UiSchema.TaggedEnum({
   Failed: { message: Schema.String },
   ClearedError: {},
-})
-export type ApprovalCardEvents = typeof ApprovalCardEvents.Type
+});
+export type ApprovalCardEvents = typeof ApprovalCardEvents.Type;

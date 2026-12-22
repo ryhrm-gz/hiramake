@@ -11,27 +11,27 @@
  *
  * Every request carries the server's token (`Authorization: Bearer`), or is a GET of a path signed with it (`signPath`).
  */
-import { Schema } from "effect"
-import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
+import { Schema } from "effect";
+import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api";
 
-export * from "./signedPath"
+export * from "./signedPath";
 
 // ---------------------------------------------------------------------------
 // Basics
 // ---------------------------------------------------------------------------
 
-export const ProviderKinds = ["claude", "antigravity"] as const
-export const ProviderKind = Schema.Literals(ProviderKinds)
-export type ProviderKind = typeof ProviderKind.Type
+export const ProviderKinds = ["claude", "antigravity"] as const;
+export const ProviderKind = Schema.Literals(ProviderKinds);
+export type ProviderKind = typeof ProviderKind.Type;
 
-export const EffortLevels = ["low", "medium", "high", "xhigh", "max"] as const
-export const EffortLevel = Schema.Literals(EffortLevels)
-export type EffortLevel = typeof EffortLevel.Type
+export const EffortLevels = ["low", "medium", "high", "xhigh", "max"] as const;
+export const EffortLevel = Schema.Literals(EffortLevels);
+export type EffortLevel = typeof EffortLevel.Type;
 
 export const ProviderEffortLevels: Record<ProviderKind, ReadonlyArray<EffortLevel>> = {
   claude: ["low", "medium", "high", "xhigh", "max"],
   antigravity: ["low", "medium", "high", "xhigh"],
-}
+};
 
 export const ProviderModel = Schema.Struct({
   id: Schema.String,
@@ -39,8 +39,8 @@ export const ProviderModel = Schema.Struct({
   description: Schema.optional(Schema.String),
   resolvedModel: Schema.optional(Schema.String),
   supportedEfforts: Schema.optional(Schema.Array(EffortLevel)),
-})
-export type ProviderModel = typeof ProviderModel.Type
+});
+export type ProviderModel = typeof ProviderModel.Type;
 
 export const ProviderCatalogEntry = Schema.Struct({
   provider: ProviderKind,
@@ -48,13 +48,13 @@ export const ProviderCatalogEntry = Schema.Struct({
   defaultModelId: Schema.NullOr(Schema.String),
   defaultEffort: Schema.NullOr(EffortLevel),
   error: Schema.NullOr(Schema.String),
-})
-export type ProviderCatalogEntry = typeof ProviderCatalogEntry.Type
+});
+export type ProviderCatalogEntry = typeof ProviderCatalogEntry.Type;
 
 export const ProviderModelsResponse = Schema.Struct({
   providers: Schema.Array(ProviderCatalogEntry),
-})
-export type ProviderModelsResponse = typeof ProviderModelsResponse.Type
+});
+export type ProviderModelsResponse = typeof ProviderModelsResponse.Type;
 
 /** A skill the agent runs when a message starts with `/name`. */
 export const ProviderSkill = Schema.Struct({
@@ -62,27 +62,22 @@ export const ProviderSkill = Schema.Struct({
   description: Schema.String,
   /** It comes with the agent, rather than from the user, the project or a plugin. */
   builtin: Schema.Boolean,
-})
-export type ProviderSkill = typeof ProviderSkill.Type
+});
+export type ProviderSkill = typeof ProviderSkill.Type;
 
-export const Decision = Schema.Literals(["allow", "deny"])
-export type Decision = typeof Decision.Type
+export const Decision = Schema.Literals(["allow", "deny"]);
+export type Decision = typeof Decision.Type;
 
-export const ApprovalOptionKind = Schema.Literals([
-  "allow_once",
-  "allow_always",
-  "reject_once",
-  "reject_always",
-])
-export type ApprovalOptionKind = typeof ApprovalOptionKind.Type
+export const ApprovalOptionKind = Schema.Literals(["allow_once", "allow_always", "reject_once", "reject_always"]);
+export type ApprovalOptionKind = typeof ApprovalOptionKind.Type;
 
 export const ApprovalOption = Schema.Struct({
   id: Schema.String,
   label: Schema.String,
   kind: ApprovalOptionKind,
   description: Schema.optional(Schema.String),
-})
-export type ApprovalOption = typeof ApprovalOption.Type
+});
+export type ApprovalOption = typeof ApprovalOption.Type;
 
 export const PermissionMode = Schema.Literals([
   "default",
@@ -91,38 +86,33 @@ export const PermissionMode = Schema.Literals([
   "plan",
   "dontAsk",
   "auto",
-])
-export type PermissionMode = typeof PermissionMode.Type
+]);
+export type PermissionMode = typeof PermissionMode.Type;
 
 export const ProviderPermissionModes: Record<ProviderKind, ReadonlyArray<PermissionMode>> = {
   claude: ["default", "acceptEdits", "auto", "plan", "dontAsk", "bypassPermissions"],
   antigravity: ["default", "acceptEdits", "auto", "plan", "bypassPermissions"],
-}
+};
 
 /**
  * What the app has an agent do with git in a worktree: each runs in a thread of its own, from a prompt the server has.
  * A push and a merge take no judgement, so the server runs git for them itself (`pushBranch`,
  * `mergeFromBase`, `mergeIntoBase`).
  */
-export const GitActions = [
-  "commit",
-  "commitAndPush",
-  "createPullRequest",
-  "resolveConflicts",
-] as const
-export const GitAction = Schema.Literals(GitActions)
-export type GitAction = typeof GitAction.Type
+export const GitActions = ["commit", "commitAndPush", "createPullRequest", "resolveConflicts"] as const;
+export const GitAction = Schema.Literals(GitActions);
+export type GitAction = typeof GitAction.Type;
 
 export const normalizeCwd = (cwd: string): string => {
-  const trimmed = cwd.trim()
-  if (trimmed === "") return ""
+  const trimmed = cwd.trim();
+  if (trimmed === "") return "";
   if (/^[A-Za-z]:[\\/]+$/.test(trimmed)) {
-    return `${trimmed.slice(0, 2)}${trimmed[2]}`
+    return `${trimmed.slice(0, 2)}${trimmed[2]}`;
   }
-  const stripped = trimmed.replace(/[\\/]+$/, "")
-  if (stripped === "" && trimmed.startsWith("/")) return "/"
-  return stripped
-}
+  const stripped = trimmed.replace(/[\\/]+$/, "");
+  if (stripped === "" && trimmed.startsWith("/")) return "/";
+  return stripped;
+};
 
 // ---------------------------------------------------------------------------
 // File mentions
@@ -132,23 +122,23 @@ export const normalizeCwd = (cwd: string): string => {
  * How a message attaches a file or folder: `@path`, relative to the thread's folder and quoted when
  * the path has whitespace. A folder ends in `/`. Claude Code reads this form itself.
  */
-export const formatFileMention = (path: string): string => /\s/.test(path) ? `@"${path}"` : `@${path}`
+export const formatFileMention = (path: string): string => (/\s/.test(path) ? `@"${path}"` : `@${path}`);
 
 /** The paths a message mentions, in order and once each. A mention starts the text or follows whitespace. */
 export const parseFileMentions = (text: string): ReadonlyArray<string> => {
-  const paths = new Set<string>()
+  const paths = new Set<string>();
   for (const match of text.matchAll(/(?<=^|\s)@(?:"([^"\n]+)"|([^\s"]+))/g)) {
-    paths.add((match[1] ?? match[2])!)
+    paths.add((match[1] ?? match[2])!);
   }
-  return [...paths]
-}
+  return [...paths];
+};
 
 // ---------------------------------------------------------------------------
 // Attachments
 // ---------------------------------------------------------------------------
 
 /** The largest file a message can carry. */
-export const MAX_ATTACHMENT_BYTES = 30 * 1024 * 1024
+export const MAX_ATTACHMENT_BYTES = 30 * 1024 * 1024;
 
 /** A file sent with a message. The server keeps a copy, so the original can change or go away. */
 export const Attachment = Schema.Struct({
@@ -157,24 +147,25 @@ export const Attachment = Schema.Struct({
   /** Empty when the client couldn't tell. */
   mimeType: Schema.String,
   size: Schema.Int,
-})
-export type Attachment = typeof Attachment.Type
+});
+export type Attachment = typeof Attachment.Type;
 
-const IMAGE_MIME_TYPES: ReadonlyArray<string> = ["image/png", "image/jpeg", "image/gif", "image/webp"]
+const IMAGE_MIME_TYPES: ReadonlyArray<string> = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 /** Whether agents see the file as an image, rather than open it as a file. */
-export const isImageAttachment = (attachment: Attachment): boolean => IMAGE_MIME_TYPES.includes(attachment.mimeType)
+export const isImageAttachment = (attachment: Attachment): boolean => IMAGE_MIME_TYPES.includes(attachment.mimeType);
 
 /** What the user sends in one turn: text, files or both. */
 export const MessageInput = Schema.Struct({
   text: Schema.String,
   attachmentIds: Schema.optional(Schema.Array(Schema.String)),
 }).check(
-  Schema.makeFilter(({ text, attachmentIds }) =>
-    text !== "" || (attachmentIds !== undefined && attachmentIds.length > 0) || "Expected text or an attachment"
+  Schema.makeFilter(
+    ({ text, attachmentIds }) =>
+      text !== "" || (attachmentIds !== undefined && attachmentIds.length > 0) || "Expected text or an attachment",
   ),
-)
-export type MessageInput = typeof MessageInput.Type
+);
+export type MessageInput = typeof MessageInput.Type;
 
 // ---------------------------------------------------------------------------
 // Normalized events (provider-independent)
@@ -192,44 +183,44 @@ export const ThreadStarted = Schema.TaggedStruct("ThreadStarted", {
   permissionMode: Schema.optional(PermissionMode),
   /** The git action the thread was started for, which its first turn carries out. */
   gitAction: Schema.optional(GitAction),
-})
+});
 export const SessionReady = Schema.TaggedStruct("SessionReady", {
   threadId: Schema.String,
   model: Schema.String,
   providerSessionId: Schema.String,
   effort: Schema.optional(EffortLevel),
   permissionMode: Schema.optional(PermissionMode),
-})
+});
 export const TurnStarted = Schema.TaggedStruct("TurnStarted", {
   threadId: Schema.String,
   turnId: Schema.String,
   text: Schema.String,
   attachments: Schema.optional(Schema.Array(Attachment)),
-})
+});
 export const ThinkingDelta = Schema.TaggedStruct("ThinkingDelta", {
   threadId: Schema.String,
   turnId: Schema.String,
   text: Schema.String,
   parentToolUseId: Schema.optional(Schema.String),
-})
+});
 export const ThinkingCompleted = Schema.TaggedStruct("ThinkingCompleted", {
   threadId: Schema.String,
   turnId: Schema.String,
   text: Schema.String,
   parentToolUseId: Schema.optional(Schema.String),
-})
+});
 export const MessageDelta = Schema.TaggedStruct("MessageDelta", {
   threadId: Schema.String,
   turnId: Schema.String,
   text: Schema.String,
   parentToolUseId: Schema.optional(Schema.String),
-})
+});
 export const MessageCompleted = Schema.TaggedStruct("MessageCompleted", {
   threadId: Schema.String,
   turnId: Schema.String,
   text: Schema.String,
   parentToolUseId: Schema.optional(Schema.String),
-})
+});
 export const ToolStarted = Schema.TaggedStruct("ToolStarted", {
   threadId: Schema.String,
   turnId: Schema.String,
@@ -237,17 +228,17 @@ export const ToolStarted = Schema.TaggedStruct("ToolStarted", {
   name: Schema.String,
   input: Schema.Unknown,
   parentToolUseId: Schema.optional(Schema.String),
-})
+});
 /** What comes after the start of a text whose middle was left out. */
-export const OutputCut = Schema.Struct({ tail: Schema.String, omittedChars: Schema.Int })
-export type OutputCut = typeof OutputCut.Type
+export const OutputCut = Schema.Struct({ tail: Schema.String, omittedChars: Schema.Int });
+export type OutputCut = typeof OutputCut.Type;
 
 /** What a tool gave back; only the start of it when there is a `cut`. */
 export const ToolOutput = Schema.Struct({
   output: Schema.String,
   cut: Schema.optional(OutputCut),
-})
-export type ToolOutput = typeof ToolOutput.Type
+});
+export type ToolOutput = typeof ToolOutput.Type;
 
 /** An agent's adapter reports the whole output. The log has a preview of a long one; the rest is at `getToolOutput`. */
 export const ToolCompleted = Schema.TaggedStruct("ToolCompleted", {
@@ -257,7 +248,7 @@ export const ToolCompleted = Schema.TaggedStruct("ToolCompleted", {
   isError: Schema.Boolean,
   ...ToolOutput.fields,
   parentToolUseId: Schema.optional(Schema.String),
-})
+});
 export const ApprovalRequested = Schema.TaggedStruct("ApprovalRequested", {
   threadId: Schema.String,
   requestId: Schema.String,
@@ -265,13 +256,13 @@ export const ApprovalRequested = Schema.TaggedStruct("ApprovalRequested", {
   input: Schema.Unknown,
   reason: Schema.optional(Schema.String),
   options: Schema.optional(Schema.Array(ApprovalOption)),
-})
+});
 export const ApprovalResolved = Schema.TaggedStruct("ApprovalResolved", {
   threadId: Schema.String,
   requestId: Schema.String,
   decision: Decision,
   optionId: Schema.optional(Schema.String),
-})
+});
 export const TurnCompleted = Schema.TaggedStruct("TurnCompleted", {
   threadId: Schema.String,
   turnId: Schema.String,
@@ -279,55 +270,55 @@ export const TurnCompleted = Schema.TaggedStruct("TurnCompleted", {
   error: Schema.optional(Schema.String),
   costUsd: Schema.optional(Schema.Number),
   durationMs: Schema.optional(Schema.Number),
-})
+});
 export const ProviderError = Schema.TaggedStruct("ProviderError", {
   threadId: Schema.String,
   message: Schema.String,
-})
+});
 export const ThreadStopped = Schema.TaggedStruct("ThreadStopped", {
   threadId: Schema.String,
-})
+});
 export const ThreadResumed = Schema.TaggedStruct("ThreadResumed", {
   threadId: Schema.String,
-})
+});
 export const PermissionModeChanged = Schema.TaggedStruct("PermissionModeChanged", {
   threadId: Schema.String,
   permissionMode: PermissionMode,
-})
+});
 /**
  * The agent no longer had the thread's session, so it goes on in a new one that was given what the log
  * has of the conversation.
  */
 export const SessionRebuilt = Schema.TaggedStruct("SessionRebuilt", {
   threadId: Schema.String,
-})
+});
 export const ModelChanged = Schema.TaggedStruct("ModelChanged", {
   threadId: Schema.String,
   model: Schema.String,
-})
+});
 export const EffortChanged = Schema.TaggedStruct("EffortChanged", {
   threadId: Schema.String,
   effort: EffortLevel,
-})
+});
 /** What the server runs for a project right after it creates a worktree for it. */
 export const WorktreeSetup = Schema.Struct({
   /** Relative paths (files or folders) copied from the project folder into each new worktree. */
   copyFiles: Schema.Array(Schema.String),
   /** Shell command (may be multi-line) run in the new worktree after files are copied. Empty for none. */
   setupCommand: Schema.String,
-})
-export type WorktreeSetup = typeof WorktreeSetup.Type
+});
+export type WorktreeSetup = typeof WorktreeSetup.Type;
 
 export const defaultWorktreeSetup: WorktreeSetup = {
   copyFiles: [],
   setupCommand: "",
-}
+};
 
 export const hasWorktreeSetup = ({ copyFiles, setupCommand }: WorktreeSetup): boolean =>
-  copyFiles.length > 0 || setupCommand.trim() !== ""
+  copyFiles.length > 0 || setupCommand.trim() !== "";
 
-export const WorktreeSetupStatus = Schema.Literals(["running", "completed", "failed"])
-export type WorktreeSetupStatus = typeof WorktreeSetupStatus.Type
+export const WorktreeSetupStatus = Schema.Literals(["running", "completed", "failed"]);
+export type WorktreeSetupStatus = typeof WorktreeSetupStatus.Type;
 
 /** The last setup run of a worktree: what was copied, what ran, and how it ended. */
 export const WorktreeSetupState = Schema.Struct({
@@ -337,8 +328,8 @@ export const WorktreeSetupState = Schema.Struct({
   command: Schema.String,
   output: Schema.String,
   error: Schema.NullOr(Schema.String),
-})
-export type WorktreeSetupState = typeof WorktreeSetupState.Type
+});
+export type WorktreeSetupState = typeof WorktreeSetupState.Type;
 
 /** A folder was added as a project. One that was removed before comes back under the id it had, with all it had. */
 export const ProjectAdded = Schema.TaggedStruct("ProjectAdded", {
@@ -346,16 +337,16 @@ export const ProjectAdded = Schema.TaggedStruct("ProjectAdded", {
   cwd: Schema.String,
   /** Branch checked out in the project folder when it was added. */
   branch: Schema.optional(Schema.String),
-})
+});
 /** The project is no longer listed, and neither are its worktrees and threads. Nothing of them is deleted. */
 export const ProjectRemoved = Schema.TaggedStruct("ProjectRemoved", {
   projectId: Schema.String,
-})
+});
 /** The project's automatic worktree setup was changed. */
 export const ProjectWorktreeSetupUpdated = Schema.TaggedStruct("ProjectWorktreeSetupUpdated", {
   projectId: Schema.String,
   worktreeSetup: WorktreeSetup,
-})
+});
 
 /** A git worktree created for a project. */
 export const WorktreeCreated = Schema.TaggedStruct("WorktreeCreated", {
@@ -363,12 +354,12 @@ export const WorktreeCreated = Schema.TaggedStruct("WorktreeCreated", {
   projectId: Schema.String,
   path: Schema.String,
   branch: Schema.String,
-})
+});
 /** The server began running the project's worktree setup in this worktree. */
 export const WorktreeSetupStarted = Schema.TaggedStruct("WorktreeSetupStarted", {
   worktreeId: Schema.String,
   command: Schema.String,
-})
+});
 /** The worktree's setup finished or failed. */
 export const WorktreeSetupCompleted = Schema.TaggedStruct("WorktreeSetupCompleted", {
   worktreeId: Schema.String,
@@ -378,60 +369,60 @@ export const WorktreeSetupCompleted = Schema.TaggedStruct("WorktreeSetupComplete
   command: Schema.String,
   output: Schema.String,
   error: Schema.NullOr(Schema.String),
-})
+});
 /** A worktree's branch got another name. Its folder keeps the name it was created with. */
 export const WorktreeBranchRenamed = Schema.TaggedStruct("WorktreeBranchRenamed", {
   worktreeId: Schema.String,
   branch: Schema.String,
-})
+});
 /** Whether a worktree's branch is still the one it was created with, which has its folder's name. */
 export const hasInitialBranch = ({ path, branch }: { readonly path: string; readonly branch: string }): boolean =>
-  path.split(/[\\/]/).at(-1) === branch
+  path.split(/[\\/]/).at(-1) === branch;
 /**
  * A worktree's folder was removed. Its threads are removed too (ThreadDeleted)
  * unless the `deleteThreadsWithWorktree` setting is off; kept threads are read-only.
  */
 export const WorktreeRemoved = Schema.TaggedStruct("WorktreeRemoved", {
   worktreeId: Schema.String,
-})
+});
 /** The thread is gone; the server also drops its earlier events from the log. */
 export const ThreadDeleted = Schema.TaggedStruct("ThreadDeleted", {
   threadId: Schema.String,
-})
+});
 export const AgentSettings = Schema.Struct({
   permissionMode: PermissionMode,
   defaultModel: Schema.NullOr(Schema.String),
   defaultEffort: Schema.NullOr(EffortLevel),
   visibleModels: Schema.NullOr(Schema.Array(Schema.String)),
-})
-export type AgentSettings = typeof AgentSettings.Type
+});
+export type AgentSettings = typeof AgentSettings.Type;
 
 export const defaultAgentSettings: AgentSettings = {
   permissionMode: "default",
   defaultModel: null,
   defaultEffort: null,
   visibleModels: null,
-}
+};
 
 export const AgentSettingsMap = Schema.Struct({
   claude: AgentSettings,
   antigravity: AgentSettings,
-})
-export type AgentSettingsMap = typeof AgentSettingsMap.Type
+});
+export type AgentSettingsMap = typeof AgentSettingsMap.Type;
 
 export const AgentSettingsPatch = Schema.Struct({
   permissionMode: Schema.optional(PermissionMode),
   defaultModel: Schema.optional(Schema.NullOr(Schema.String)),
   defaultEffort: Schema.optional(Schema.NullOr(EffortLevel)),
   visibleModels: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
-})
-export type AgentSettingsPatch = typeof AgentSettingsPatch.Type
+});
+export type AgentSettingsPatch = typeof AgentSettingsPatch.Type;
 
 export const AgentsSettingsPatch = Schema.Struct({
   claude: Schema.optional(AgentSettingsPatch),
   antigravity: Schema.optional(AgentSettingsPatch),
-})
-export type AgentsSettingsPatch = typeof AgentsSettingsPatch.Type
+});
+export type AgentsSettingsPatch = typeof AgentsSettingsPatch.Type;
 
 /**
  * The model that does a job the app has for one, such as naming a branch. `model` and `effort` are null for the
@@ -441,8 +432,8 @@ export const ModelChoice = Schema.Struct({
   provider: ProviderKind,
   model: Schema.NullOr(Schema.String),
   effort: Schema.NullOr(EffortLevel),
-})
-export type ModelChoice = typeof ModelChoice.Type
+});
+export type ModelChoice = typeof ModelChoice.Type;
 
 /** The model that carries out each git action. */
 export const GitActionModels = Schema.Struct({
@@ -450,16 +441,16 @@ export const GitActionModels = Schema.Struct({
   commitAndPush: ModelChoice,
   createPullRequest: ModelChoice,
   resolveConflicts: ModelChoice,
-})
-export type GitActionModels = typeof GitActionModels.Type
+});
+export type GitActionModels = typeof GitActionModels.Type;
 
 export const GitActionModelsPatch = Schema.Struct({
   commit: Schema.optional(ModelChoice),
   commitAndPush: Schema.optional(ModelChoice),
   createPullRequest: Schema.optional(ModelChoice),
   resolveConflicts: Schema.optional(ModelChoice),
-})
-export type GitActionModelsPatch = typeof GitActionModelsPatch.Type
+});
+export type GitActionModelsPatch = typeof GitActionModelsPatch.Type;
 
 /**
  * A change to app settings: only the fields present change.
@@ -473,7 +464,7 @@ export const SettingsUpdated = Schema.TaggedStruct("SettingsUpdated", {
   branchNaming: Schema.optional(Schema.NullOr(ModelChoice)),
   gitActions: Schema.optional(GitActionModelsPatch),
   agents: Schema.optional(AgentsSettingsPatch),
-})
+});
 
 export const Settings = Schema.Struct({
   worktreeRoot: Schema.NullOr(Schema.String),
@@ -486,10 +477,10 @@ export const Settings = Schema.Struct({
   branchNaming: Schema.NullOr(ModelChoice),
   gitActions: GitActionModels,
   agents: AgentSettingsMap,
-})
-export type Settings = typeof Settings.Type
+});
+export type Settings = typeof Settings.Type;
 
-const defaultModelChoice: ModelChoice = { provider: "claude", model: null, effort: null }
+const defaultModelChoice: ModelChoice = { provider: "claude", model: null, effort: null };
 
 export const defaultSettings: Settings = {
   worktreeRoot: null,
@@ -507,26 +498,28 @@ export const defaultSettings: Settings = {
     claude: defaultAgentSettings,
     antigravity: defaultAgentSettings,
   },
-}
+};
 
 export interface AgentSettingsPatchInput {
-  readonly permissionMode?: PermissionMode | undefined
-  readonly defaultModel?: string | null | undefined
-  readonly defaultEffort?: EffortLevel | null | undefined
-  readonly visibleModels?: ReadonlyArray<string> | null | undefined
+  readonly permissionMode?: PermissionMode | undefined;
+  readonly defaultModel?: string | null | undefined;
+  readonly defaultEffort?: EffortLevel | null | undefined;
+  readonly visibleModels?: ReadonlyArray<string> | null | undefined;
 }
 
 export interface SettingsPatch {
-  readonly worktreeRoot?: string | null | undefined
-  readonly deleteThreadsWithWorktree?: boolean | undefined
-  readonly deleteBranchWithWorktree?: boolean | undefined
-  readonly pullPrimaryBranch?: boolean | undefined
-  readonly branchNaming?: ModelChoice | null | undefined
-  readonly gitActions?: GitActionModelsPatch | undefined
-  readonly agents?: {
-    readonly claude?: AgentSettingsPatchInput | undefined
-    readonly antigravity?: AgentSettingsPatchInput | undefined
-  } | undefined
+  readonly worktreeRoot?: string | null | undefined;
+  readonly deleteThreadsWithWorktree?: boolean | undefined;
+  readonly deleteBranchWithWorktree?: boolean | undefined;
+  readonly pullPrimaryBranch?: boolean | undefined;
+  readonly branchNaming?: ModelChoice | null | undefined;
+  readonly gitActions?: GitActionModelsPatch | undefined;
+  readonly agents?:
+    | {
+        readonly claude?: AgentSettingsPatchInput | undefined;
+        readonly antigravity?: AgentSettingsPatchInput | undefined;
+      }
+    | undefined;
 }
 
 const applyAgentSettingsUpdate = (
@@ -536,11 +529,11 @@ const applyAgentSettingsUpdate = (
   update === undefined
     ? settings
     : {
-      permissionMode: update.permissionMode ?? settings.permissionMode,
-      defaultModel: update.defaultModel !== undefined ? update.defaultModel : settings.defaultModel,
-      defaultEffort: update.defaultEffort !== undefined ? update.defaultEffort : settings.defaultEffort,
-      visibleModels: update.visibleModels !== undefined ? update.visibleModels : settings.visibleModels,
-    }
+        permissionMode: update.permissionMode ?? settings.permissionMode,
+        defaultModel: update.defaultModel !== undefined ? update.defaultModel : settings.defaultModel,
+        defaultEffort: update.defaultEffort !== undefined ? update.defaultEffort : settings.defaultEffort,
+        visibleModels: update.visibleModels !== undefined ? update.visibleModels : settings.visibleModels,
+      };
 
 export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): Settings => ({
   worktreeRoot: update.worktreeRoot !== undefined ? update.worktreeRoot : settings.worktreeRoot,
@@ -558,7 +551,7 @@ export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): 
     claude: applyAgentSettingsUpdate(settings.agents.claude, update.agents?.claude),
     antigravity: applyAgentSettingsUpdate(settings.agents.antigravity, update.agents?.antigravity),
   },
-})
+});
 
 // ---------------------------------------------------------------------------
 // Git status & diff
@@ -573,12 +566,12 @@ export const GitFileChangeKind = Schema.Literals([
   "typechange",
   "untracked",
   "conflicted",
-])
-export type GitFileChangeKind = typeof GitFileChangeKind.Type
+]);
+export type GitFileChangeKind = typeof GitFileChangeKind.Type;
 
 /** `branch` compares the working tree with the commit where its branch left the base branch. */
-export const GitDiffScope = Schema.Literals(["unstaged", "staged", "untracked", "branch"])
-export type GitDiffScope = typeof GitDiffScope.Type
+export const GitDiffScope = Schema.Literals(["unstaged", "staged", "untracked", "branch"]);
+export type GitDiffScope = typeof GitDiffScope.Type;
 
 export const GitFileStatus = Schema.Struct({
   path: Schema.String,
@@ -590,8 +583,8 @@ export const GitFileStatus = Schema.Struct({
   unstagedAdditions: Schema.NullOr(Schema.Int),
   unstagedDeletions: Schema.NullOr(Schema.Int),
   binary: Schema.Boolean,
-})
-export type GitFileStatus = typeof GitFileStatus.Type
+});
+export type GitFileStatus = typeof GitFileStatus.Type;
 
 /** Where the checked-out branch is pushed: the branch of the same name on `remote`, as it was when last fetched. */
 export const GitPushTarget = Schema.Struct({
@@ -600,8 +593,8 @@ export const GitPushTarget = Schema.Struct({
   ahead: Schema.Int,
   /** Commits of the remote's branch that have to be taken in before a push. */
   behind: Schema.Int,
-})
-export type GitPushTarget = typeof GitPushTarget.Type
+});
+export type GitPushTarget = typeof GitPushTarget.Type;
 
 export const GitStatus = Schema.Struct({
   path: Schema.String,
@@ -623,31 +616,31 @@ export const GitStatus = Schema.Struct({
   files: Schema.Array(GitFileStatus),
   totalFiles: Schema.Int,
   filesTruncated: Schema.Boolean,
-})
-export type GitStatus = typeof GitStatus.Type
+});
+export type GitStatus = typeof GitStatus.Type;
 
-export const hasConflicts = (status: GitStatus): boolean => status.files.some((file) => file.unstaged === "conflicted")
+export const hasConflicts = (status: GitStatus): boolean => status.files.some((file) => file.unstaged === "conflicted");
 
 /** Whether there is something to do for `action` in a worktree with this status. */
 export const canRunGitAction = (status: GitStatus, action: GitAction): boolean => {
-  const { branch, baseBranch, commitsAheadOfBase, push, totalFiles } = status
-  const conflicted = hasConflicts(status)
-  const canCommit = totalFiles > 0 && !conflicted
+  const { branch, baseBranch, commitsAheadOfBase, push, totalFiles } = status;
+  const conflicted = hasConflicts(status);
+  const canCommit = totalFiles > 0 && !conflicted;
   // The remote would refuse a push while it has commits to take in first.
-  const acceptsPush = branch !== null && push !== null && push.behind === 0
+  const acceptsPush = branch !== null && push !== null && push.behind === 0;
   switch (action) {
     case "commit":
-      return canCommit
+      return canCommit;
     case "commitAndPush":
-      return canCommit && acceptsPush
+      return canCommit && acceptsPush;
     case "createPullRequest":
       // What is uncommitted is committed on the way.
-      return acceptsPush && baseBranch !== null && !conflicted && (commitsAheadOfBase > 0 || totalFiles > 0)
+      return acceptsPush && baseBranch !== null && !conflicted && (commitsAheadOfBase > 0 || totalFiles > 0);
     case "resolveConflicts":
       // Without conflicts so far, the base branch is taken in, which brings out those a merge into it would meet.
-      return conflicted || (branch !== null && baseBranch !== null && commitsAheadOfBase > 0)
+      return conflicted || (branch !== null && baseBranch !== null && commitsAheadOfBase > 0);
   }
-}
+};
 
 /** A file that differs from the commit where the branch left its base branch. */
 export const GitBranchFile = Schema.Struct({
@@ -657,8 +650,8 @@ export const GitBranchFile = Schema.Struct({
   additions: Schema.NullOr(Schema.Int),
   deletions: Schema.NullOr(Schema.Int),
   binary: Schema.Boolean,
-})
-export type GitBranchFile = typeof GitBranchFile.Type
+});
+export type GitBranchFile = typeof GitBranchFile.Type;
 
 /** Everything done in a worktree since its branch left `baseBranch`: committed, uncommitted and untracked. */
 export const GitBranchChanges = Schema.Struct({
@@ -667,8 +660,8 @@ export const GitBranchChanges = Schema.Struct({
   files: Schema.Array(GitBranchFile),
   totalFiles: Schema.Int,
   filesTruncated: Schema.Boolean,
-})
-export type GitBranchChanges = typeof GitBranchChanges.Type
+});
+export type GitBranchChanges = typeof GitBranchChanges.Type;
 
 export const GitFileDiff = Schema.Struct({
   path: Schema.String,
@@ -677,22 +670,22 @@ export const GitFileDiff = Schema.Struct({
   patch: Schema.String,
   binary: Schema.Boolean,
   truncated: Schema.Boolean,
-})
-export type GitFileDiff = typeof GitFileDiff.Type
+});
+export type GitFileDiff = typeof GitFileDiff.Type;
 
 /** What was pushed, and where. */
 export const GitPush = Schema.Struct({
   remote: Schema.String,
   branch: Schema.String,
-})
-export type GitPush = typeof GitPush.Type
+});
+export type GitPush = typeof GitPush.Type;
 
 /** The two branches of a merge, whichever of them went into the other. */
 export const GitMerge = Schema.Struct({
   branch: Schema.String,
   baseBranch: Schema.String,
-})
-export type GitMerge = typeof GitMerge.Type
+});
+export type GitMerge = typeof GitMerge.Type;
 
 // ---------------------------------------------------------------------------
 // Files
@@ -702,8 +695,8 @@ export const FileEntry = Schema.Struct({
   /** Relative to the worktree, with `/` between its parts. */
   path: Schema.String,
   kind: Schema.Literals(["file", "directory"]),
-})
-export type FileEntry = typeof FileEntry.Type
+});
+export type FileEntry = typeof FileEntry.Type;
 
 /** A worktree file as text. `content` is empty for a binary file, and cut at a line end when `truncated`. */
 export const FileContent = Schema.Struct({
@@ -712,8 +705,8 @@ export const FileContent = Schema.Struct({
   content: Schema.String,
   binary: Schema.Boolean,
   truncated: Schema.Boolean,
-})
-export type FileContent = typeof FileContent.Type
+});
+export type FileContent = typeof FileContent.Type;
 
 export const AppEvent = Schema.Union([
   ThreadStarted,
@@ -745,29 +738,29 @@ export const AppEvent = Schema.Union([
   WorktreeRemoved,
   ThreadDeleted,
   SettingsUpdated,
-])
-export type AppEvent = typeof AppEvent.Type
+]);
+export type AppEvent = typeof AppEvent.Type;
 
 /** What the event log stores. */
 export const StoredEvent = Schema.Struct({
   seq: Schema.Int,
   at: Schema.String,
   event: AppEvent,
-})
-export type StoredEvent = typeof StoredEvent.Type
+});
+export type StoredEvent = typeof StoredEvent.Type;
 
 // ---------------------------------------------------------------------------
 // Workspace: what the events add up to
 // ---------------------------------------------------------------------------
 
 export const formatJson = (value: unknown): string => {
-  if (value === undefined) return "undefined"
+  if (value === undefined) return "undefined";
   try {
-    return JSON.stringify(value, null, 2) ?? String(value)
+    return JSON.stringify(value, null, 2) ?? String(value);
   } catch {
-    return String(value)
+    return String(value);
   }
-}
+};
 
 export const PendingApproval = Schema.Struct({
   requestId: Schema.String,
@@ -776,11 +769,11 @@ export const PendingApproval = Schema.Struct({
   reason: Schema.NullOr(Schema.String),
   options: Schema.optional(Schema.Array(ApprovalOption)),
   at: Schema.String,
-})
-export type PendingApproval = typeof PendingApproval.Type
+});
+export type PendingApproval = typeof PendingApproval.Type;
 
-export const ThreadStatus = Schema.Literals(["idle", "running"])
-export type ThreadStatus = typeof ThreadStatus.Type
+export const ThreadStatus = Schema.Literals(["idle", "running"]);
+export type ThreadStatus = typeof ThreadStatus.Type;
 
 export const ThreadState = Schema.Struct({
   threadId: Schema.String,
@@ -809,8 +802,8 @@ export const ThreadState = Schema.Struct({
   updatedAt: Schema.String,
   lastSeq: Schema.Int,
   pendingApprovals: Schema.Array(PendingApproval),
-})
-export type ThreadState = typeof ThreadState.Type
+});
+export type ThreadState = typeof ThreadState.Type;
 
 export const ProjectState = Schema.Struct({
   projectId: Schema.String,
@@ -824,8 +817,8 @@ export const ProjectState = Schema.Struct({
   addedAt: Schema.String,
   /** Not listed, but kept for its threads and worktrees, which come back with it. */
   removed: Schema.Boolean,
-})
-export type ProjectState = typeof ProjectState.Type
+});
+export type ProjectState = typeof ProjectState.Type;
 
 /** A git worktree created for a project. */
 export const WorktreeState = Schema.Struct({
@@ -840,12 +833,12 @@ export const WorktreeState = Schema.Struct({
   createdAt: Schema.String,
   /** The folder was removed; threads kept from it are read-only. */
   removed: Schema.Boolean,
-})
-export type WorktreeState = typeof WorktreeState.Type
+});
+export type WorktreeState = typeof WorktreeState.Type;
 
 /** When each provider's permission mode setting was last changed. */
-export const AgentPermissionModeSeq = Schema.Struct({ claude: Schema.Int, antigravity: Schema.Int })
-export type AgentPermissionModeSeq = typeof AgentPermissionModeSeq.Type
+export const AgentPermissionModeSeq = Schema.Struct({ claude: Schema.Int, antigravity: Schema.Int });
+export type AgentPermissionModeSeq = typeof AgentPermissionModeSeq.Type;
 
 /**
  * The projects, worktrees, threads and settings as they are now. The server keeps it and saves what each event
@@ -858,8 +851,8 @@ export const WorkspaceState = Schema.Struct({
   threads: Schema.ReadonlyMap(Schema.String, ThreadState),
   settings: Settings,
   agentPermissionModeSeq: AgentPermissionModeSeq,
-})
-export type WorkspaceState = typeof WorkspaceState.Type
+});
+export type WorkspaceState = typeof WorkspaceState.Type;
 
 export const emptyWorkspace: WorkspaceState = {
   lastSeq: 0,
@@ -868,40 +861,40 @@ export const emptyWorkspace: WorkspaceState = {
   threads: new Map(),
   settings: defaultSettings,
   agentPermissionModeSeq: { claude: 0, antigravity: 0 },
-}
+};
 
 /** The worktree whose folder is at `path`. */
 export const worktreeAt = (workspace: WorkspaceState, path: string): WorktreeState | undefined => {
-  const key = normalizeCwd(path)
-  return [...workspace.worktrees.values()].find((worktree) => !worktree.removed && worktree.path === key)
-}
+  const key = normalizeCwd(path);
+  return [...workspace.worktrees.values()].find((worktree) => !worktree.removed && worktree.path === key);
+};
 
 /** The project whose own folder `path` is, or which has a worktree there (`worktree`); only of those listed. */
 export const placeAt = (
   workspace: WorkspaceState,
   path: string,
 ): { readonly project: ProjectState; readonly worktree: WorktreeState | null } | undefined => {
-  const key = normalizeCwd(path)
-  const listed = [...workspace.projects.values()].filter((project) => !project.removed)
-  const own = listed.find((project) => project.cwd === key)
-  if (own !== undefined) return { project: own, worktree: null }
-  const worktree = worktreeAt(workspace, path)
-  const project = listed.find(({ projectId }) => projectId === worktree?.projectId)
-  return worktree !== undefined && project !== undefined ? { project, worktree } : undefined
-}
+  const key = normalizeCwd(path);
+  const listed = [...workspace.projects.values()].filter((project) => !project.removed);
+  const own = listed.find((project) => project.cwd === key);
+  if (own !== undefined) return { project: own, worktree: null };
+  const worktree = worktreeAt(workspace, path);
+  const project = listed.find(({ projectId }) => projectId === worktree?.projectId);
+  return worktree !== undefined && project !== undefined ? { project, worktree } : undefined;
+};
 
 /** Enough to fill a tab or a row of the history: a first message can be a whole pasted file. */
-const MAX_TITLE_CHARS = 200
+const MAX_TITLE_CHARS = 200;
 
 const messageTitle = ({ text, attachments }: typeof TurnStarted.Type): string | null =>
-  text.trim().replace(/\s+/g, " ").slice(0, MAX_TITLE_CHARS) || attachments?.map(({ name }) => name).join(", ") || null
+  text.trim().replace(/\s+/g, " ").slice(0, MAX_TITLE_CHARS) || attachments?.map(({ name }) => name).join(", ") || null;
 
 /** The heading that a git action's prompt, written in Markdown, begins with. */
-const promptTitle = ({ text }: typeof TurnStarted.Type): string => text.split("\n", 1)[0]!.replace(/^#+\s*/, "")
+const promptTitle = ({ text }: typeof TurnStarted.Type): string => text.split("\n", 1)[0]!.replace(/^#+\s*/, "");
 
 /** What was said and done in a thread leaves it as it is. */
 const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState => {
-  const { event, seq, at } = stored
+  const { event, seq, at } = stored;
   switch (event._tag) {
     case "SessionReady":
       return {
@@ -912,7 +905,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         providerSessionId: event.providerSessionId,
         updatedAt: at,
         lastSeq: seq,
-      }
+      };
     case "PermissionModeChanged":
       return {
         ...thread,
@@ -920,21 +913,21 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         permissionModeSeq: seq,
         updatedAt: at,
         lastSeq: seq,
-      }
+      };
     case "ModelChanged":
       return {
         ...thread,
         model: event.model,
         updatedAt: at,
         lastSeq: seq,
-      }
+      };
     case "EffortChanged":
       return {
         ...thread,
         effort: event.effort,
         updatedAt: at,
         lastSeq: seq,
-      }
+      };
     case "TurnStarted":
       return {
         ...thread,
@@ -943,28 +936,28 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         updatedAt: at,
         lastSeq: seq,
         title: thread.title ?? (thread.gitAction !== null ? promptTitle(event) : messageTitle(event)),
-      }
+      };
     case "ApprovalRequested": {
-      const exists = thread.pendingApprovals.some((a) => a.requestId === event.requestId)
+      const exists = thread.pendingApprovals.some((a) => a.requestId === event.requestId);
       const nextApprovals = exists
         ? thread.pendingApprovals
         : [
-          ...thread.pendingApprovals,
-          {
-            requestId: event.requestId,
-            toolName: event.toolName,
-            inputJson: formatJson(event.input),
-            reason: event.reason ?? null,
-            ...(event.options !== undefined && event.options.length > 0 ? { options: event.options } : {}),
-            at,
-          },
-        ]
+            ...thread.pendingApprovals,
+            {
+              requestId: event.requestId,
+              toolName: event.toolName,
+              inputJson: formatJson(event.input),
+              reason: event.reason ?? null,
+              ...(event.options !== undefined && event.options.length > 0 ? { options: event.options } : {}),
+              at,
+            },
+          ];
       return {
         ...thread,
         updatedAt: at,
         lastSeq: seq,
         pendingApprovals: nextApprovals,
-      }
+      };
     }
     case "ApprovalResolved":
       return {
@@ -972,7 +965,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         updatedAt: at,
         lastSeq: seq,
         pendingApprovals: thread.pendingApprovals.filter((a) => a.requestId !== event.requestId),
-      }
+      };
     case "TurnCompleted":
       return {
         ...thread,
@@ -982,7 +975,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         updatedAt: at,
         lastSeq: seq,
         pendingApprovals: [],
-      }
+      };
     // The server stops and resumes agent sessions on its own; the thread stays usable either way.
     case "ThreadStopped":
       return {
@@ -994,7 +987,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         updatedAt: at,
         lastSeq: seq,
         pendingApprovals: [],
-      }
+      };
     case "ThreadResumed":
       return {
         ...thread,
@@ -1003,26 +996,26 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         activeTurnId: null,
         updatedAt: at,
         lastSeq: seq,
-      }
+      };
     default:
-      return thread
+      return thread;
   }
-}
+};
 
 /** `state` after the event; the same object when the event changes nothing in it. */
 export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): WorkspaceState => {
-  if (stored.seq <= state.lastSeq) return state
+  if (stored.seq <= state.lastSeq) return state;
 
-  const { event, seq, at } = stored
+  const { event, seq, at } = stored;
   if (event._tag === "ProjectAdded") {
-    const { projectId, cwd, branch = null } = event
-    const previous = state.projects.get(projectId)
+    const { projectId, cwd, branch = null } = event;
+    const previous = state.projects.get(projectId);
     if (previous?.removed === false) {
-      return { ...state, lastSeq: seq }
+      return { ...state, lastSeq: seq };
     }
-    const projects = new Map(state.projects)
+    const projects = new Map(state.projects);
     // Listed in the order they were added, one that comes back included.
-    projects.delete(projectId)
+    projects.delete(projectId);
     projects.set(projectId, {
       projectId,
       cwd,
@@ -1031,31 +1024,31 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       addedSeq: seq,
       addedAt: at,
       removed: false,
-    })
-    return { ...state, lastSeq: seq, projects }
+    });
+    return { ...state, lastSeq: seq, projects };
   }
 
   if (event._tag === "ProjectRemoved") {
-    const existing = state.projects.get(event.projectId)
+    const existing = state.projects.get(event.projectId);
     if (existing === undefined || existing.removed) {
-      return { ...state, lastSeq: seq }
+      return { ...state, lastSeq: seq };
     }
-    const projects = new Map(state.projects)
-    projects.set(event.projectId, { ...existing, removed: true })
-    return { ...state, lastSeq: seq, projects }
+    const projects = new Map(state.projects);
+    projects.set(event.projectId, { ...existing, removed: true });
+    return { ...state, lastSeq: seq, projects };
   }
 
   if (event._tag === "ProjectWorktreeSetupUpdated") {
-    const existing = state.projects.get(event.projectId)
-    if (existing === undefined) return { ...state, lastSeq: seq }
-    const projects = new Map(state.projects)
-    projects.set(event.projectId, { ...existing, worktreeSetup: event.worktreeSetup })
-    return { ...state, lastSeq: seq, projects }
+    const existing = state.projects.get(event.projectId);
+    if (existing === undefined) return { ...state, lastSeq: seq };
+    const projects = new Map(state.projects);
+    projects.set(event.projectId, { ...existing, worktreeSetup: event.worktreeSetup });
+    return { ...state, lastSeq: seq, projects };
   }
 
   if (event._tag === "WorktreeCreated") {
-    const { worktreeId, projectId, path, branch } = event
-    const worktrees = new Map(state.worktrees)
+    const { worktreeId, projectId, path, branch } = event;
+    const worktrees = new Map(state.worktrees);
     worktrees.set(worktreeId, {
       worktreeId,
       projectId,
@@ -1065,14 +1058,14 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       createdSeq: seq,
       createdAt: at,
       removed: false,
-    })
-    return { ...state, lastSeq: seq, worktrees }
+    });
+    return { ...state, lastSeq: seq, worktrees };
   }
 
   if (event._tag === "WorktreeSetupStarted") {
-    const existing = state.worktrees.get(event.worktreeId)
-    if (existing === undefined || existing.removed) return { ...state, lastSeq: seq }
-    const worktrees = new Map(state.worktrees)
+    const existing = state.worktrees.get(event.worktreeId);
+    if (existing === undefined || existing.removed) return { ...state, lastSeq: seq };
+    const worktrees = new Map(state.worktrees);
     worktrees.set(event.worktreeId, {
       ...existing,
       setup: {
@@ -1083,14 +1076,14 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
         output: "",
         error: null,
       },
-    })
-    return { ...state, lastSeq: seq, worktrees }
+    });
+    return { ...state, lastSeq: seq, worktrees };
   }
 
   if (event._tag === "WorktreeSetupCompleted") {
-    const existing = state.worktrees.get(event.worktreeId)
-    if (existing === undefined || existing.removed) return { ...state, lastSeq: seq }
-    const worktrees = new Map(state.worktrees)
+    const existing = state.worktrees.get(event.worktreeId);
+    if (existing === undefined || existing.removed) return { ...state, lastSeq: seq };
+    const worktrees = new Map(state.worktrees);
     worktrees.set(event.worktreeId, {
       ...existing,
       setup: {
@@ -1101,39 +1094,39 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
         output: event.output,
         error: event.error,
       },
-    })
-    return { ...state, lastSeq: seq, worktrees }
+    });
+    return { ...state, lastSeq: seq, worktrees };
   }
 
   if (event._tag === "WorktreeBranchRenamed" || event._tag === "WorktreeRemoved") {
-    const existing = state.worktrees.get(event.worktreeId)
-    if (existing === undefined) return { ...state, lastSeq: seq }
-    const worktrees = new Map(state.worktrees)
+    const existing = state.worktrees.get(event.worktreeId);
+    if (existing === undefined) return { ...state, lastSeq: seq };
+    const worktrees = new Map(state.worktrees);
     worktrees.set(event.worktreeId, {
       ...existing,
       ...(event._tag === "WorktreeRemoved" ? { removed: true } : { branch: event.branch }),
-    })
-    return { ...state, lastSeq: seq, worktrees }
+    });
+    return { ...state, lastSeq: seq, worktrees };
   }
 
   if (event._tag === "ThreadDeleted") {
     if (!state.threads.has(event.threadId)) {
-      return { ...state, lastSeq: seq }
+      return { ...state, lastSeq: seq };
     }
-    const threads = new Map(state.threads)
-    threads.delete(event.threadId)
-    return { ...state, lastSeq: seq, threads }
+    const threads = new Map(state.threads);
+    threads.delete(event.threadId);
+    return { ...state, lastSeq: seq, threads };
   }
 
   if (event._tag === "SettingsUpdated") {
     const changed = (provider: ProviderKind) =>
-      event.agents?.[provider]?.permissionMode !== undefined ? seq : state.agentPermissionModeSeq[provider]
+      event.agents?.[provider]?.permissionMode !== undefined ? seq : state.agentPermissionModeSeq[provider];
     return {
       ...state,
       lastSeq: seq,
       settings: applySettingsUpdate(state.settings, event),
       agentPermissionModeSeq: { claude: changed("claude"), antigravity: changed("antigravity") },
-    }
+    };
   }
 
   if (event._tag === "ThreadStarted") {
@@ -1158,22 +1151,22 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       updatedAt: at,
       lastSeq: seq,
       pendingApprovals: [],
-    }
-    const threads = new Map(state.threads)
-    threads.set(event.threadId, nextThread)
-    return { ...state, lastSeq: seq, threads }
+    };
+    const threads = new Map(state.threads);
+    threads.set(event.threadId, nextThread);
+    return { ...state, lastSeq: seq, threads };
   }
 
-  const existing = state.threads.get(event.threadId)
-  if (!existing) return state
+  const existing = state.threads.get(event.threadId);
+  if (!existing) return state;
 
-  const nextThread = applyToThread(existing, stored)
+  const nextThread = applyToThread(existing, stored);
   // The same state, so nothing that shows the workspace draws again for each word an agent writes.
-  if (nextThread === existing) return state
-  const threads = new Map(state.threads)
-  threads.set(event.threadId, nextThread)
-  return { ...state, lastSeq: seq, threads }
-}
+  if (nextThread === existing) return state;
+  const threads = new Map(state.threads);
+  threads.set(event.threadId, nextThread);
+  return { ...state, lastSeq: seq, threads };
+};
 
 /** The whole workspace as of `lastSeq`, as it goes over the wire. */
 export const Snapshot = Schema.TaggedStruct("Snapshot", {
@@ -1183,8 +1176,8 @@ export const Snapshot = Schema.TaggedStruct("Snapshot", {
   threads: Schema.Array(ThreadState),
   settings: Settings,
   agentPermissionModeSeq: AgentPermissionModeSeq,
-})
-export type Snapshot = typeof Snapshot.Type
+});
+export type Snapshot = typeof Snapshot.Type;
 
 export const toSnapshot = (workspace: WorkspaceState): Snapshot => ({
   _tag: "Snapshot",
@@ -1194,7 +1187,7 @@ export const toSnapshot = (workspace: WorkspaceState): Snapshot => ({
   threads: [...workspace.threads.values()],
   settings: workspace.settings,
   agentPermissionModeSeq: workspace.agentPermissionModeSeq,
-})
+});
 
 export const fromSnapshot = (snapshot: Omit<Snapshot, "_tag">): WorkspaceState => ({
   lastSeq: snapshot.lastSeq,
@@ -1203,18 +1196,18 @@ export const fromSnapshot = (snapshot: Omit<Snapshot, "_tag">): WorkspaceState =
   threads: new Map(snapshot.threads.map((thread) => [thread.threadId, thread])),
   settings: snapshot.settings,
   agentPermissionModeSeq: snapshot.agentPermissionModeSeq,
-})
+});
 
 /**
  * What git knows of a project's remote, or its primary branch, changed on the server's own: it fetches and pulls the
  * primary branch now and then. It goes out over `/events` as it happens and is not in the log.
  */
-export const GitRefsUpdated = Schema.TaggedStruct("GitRefsUpdated", {})
-export type GitRefsUpdated = typeof GitRefsUpdated.Type
+export const GitRefsUpdated = Schema.TaggedStruct("GitRefsUpdated", {});
+export type GitRefsUpdated = typeof GitRefsUpdated.Type;
 
 /** What each SSE message of `/events` carries. */
-export const EventMessage = Schema.Union([StoredEvent, Snapshot, GitRefsUpdated])
-export type EventMessage = typeof EventMessage.Type
+export const EventMessage = Schema.Union([StoredEvent, Snapshot, GitRefsUpdated]);
+export type EventMessage = typeof EventMessage.Type;
 
 // ---------------------------------------------------------------------------
 // Errors (the status code travels with the error)
@@ -1319,8 +1312,8 @@ export class WorktreeRemovalFailed extends Schema.TaggedError<WorktreeRemovalFai
 ) {}
 
 /** Why a worktree is not an unused one: it has threads, or uncommitted changes or commits of its own. */
-export const WorktreeUse = Schema.Literals(["threads", "changes"])
-export type WorktreeUse = typeof WorktreeUse.Type
+export const WorktreeUse = Schema.Literals(["threads", "changes"]);
+export type WorktreeUse = typeof WorktreeUse.Type;
 
 export class WorktreeInUse extends Schema.TaggedError<WorktreeInUse>()(
   "WorktreeInUse",
@@ -1423,8 +1416,8 @@ export class TerminalCreationFailed extends Schema.TaggedError<TerminalCreationF
 // Terminal
 // ---------------------------------------------------------------------------
 
-export const TerminalStatus = Schema.Literals(["running", "exited"])
-export type TerminalStatus = typeof TerminalStatus.Type
+export const TerminalStatus = Schema.Literals(["running", "exited"]);
+export type TerminalStatus = typeof TerminalStatus.Type;
 
 export const TerminalInfo = Schema.Struct({
   terminalId: Schema.String,
@@ -1436,14 +1429,14 @@ export const TerminalInfo = Schema.Struct({
   status: TerminalStatus,
   exitCode: Schema.NullOr(Schema.Int),
   createdAt: Schema.String,
-})
-export type TerminalInfo = typeof TerminalInfo.Type
+});
+export type TerminalInfo = typeof TerminalInfo.Type;
 
 export const TerminalClientMessage = Schema.Union([
   Schema.TaggedStruct("Input", { data: Schema.String }),
   Schema.TaggedStruct("Resize", { cols: Schema.Int, rows: Schema.Int }),
-])
-export type TerminalClientMessage = typeof TerminalClientMessage.Type
+]);
+export type TerminalClientMessage = typeof TerminalClientMessage.Type;
 
 export const TerminalServerMessage = Schema.Union([
   Schema.TaggedStruct("Ready", {
@@ -1457,14 +1450,14 @@ export const TerminalServerMessage = Schema.Union([
     exitCode: Schema.NullOr(Schema.Int),
     signal: Schema.NullOr(Schema.String),
   }),
-])
-export type TerminalServerMessage = typeof TerminalServerMessage.Type
+]);
+export type TerminalServerMessage = typeof TerminalServerMessage.Type;
 
 // ---------------------------------------------------------------------------
 // HTTP API (commands)
 // ---------------------------------------------------------------------------
 
-const ThreadParams = { threadId: Schema.String }
+const ThreadParams = { threadId: Schema.String };
 
 export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true }).add(
   HttpApiEndpoint.post("startThread", "/threads", {
@@ -1573,8 +1566,8 @@ export const WorktreeRemoval = Schema.Struct({
   /** Why deleting the branch failed; the worktree itself is removed either way. */
   branchError: Schema.optional(Schema.String),
   seq: Schema.Int,
-})
-export type WorktreeRemoval = typeof WorktreeRemoval.Type
+});
+export type WorktreeRemoval = typeof WorktreeRemoval.Type;
 
 export class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true }).add(
   HttpApiEndpoint.post("addProject", "/projects", {

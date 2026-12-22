@@ -1,9 +1,9 @@
-import { Schema } from "effect"
-import { UiSchema } from "effect/ui"
-import { TerminalInfo } from "@hiramake/protocol"
-import { TerminalMountEvent } from "./TerminalMounts"
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { TerminalInfo } from "@hiramake/protocol";
+import { TerminalMountEvent } from "./TerminalMounts";
 
-const ConnectionStatus = Schema.Literals(["connecting", "connected", "disconnected"])
+const ConnectionStatus = Schema.Literals(["connecting", "connected", "disconnected"]);
 
 export const TerminalPanelModel = Schema.Struct({
   activeTerminalId: Schema.NullOr(Schema.String),
@@ -15,8 +15,8 @@ export const TerminalPanelModel = Schema.Struct({
   replacing: Schema.Boolean,
   reconnectNonce: Schema.Int,
   error: Schema.NullOr(Schema.String),
-})
-export type TerminalPanelModel = typeof TerminalPanelModel.Type
+});
+export type TerminalPanelModel = typeof TerminalPanelModel.Type;
 
 export const TerminalPanelMessage = UiSchema.TaggedEnum({
   LoadedEmptyTerminals: {},
@@ -32,10 +32,10 @@ export const TerminalPanelMessage = UiSchema.TaggedEnum({
   ClickedReconnect: {},
   TerminalMounted: { terminalId: Schema.String, event: TerminalMountEvent },
   DismissedError: {},
-})
+});
 
 export const TerminalPanelEvents = UiSchema.TaggedEnum({
   Closed: {},
   SelectedTerminal: { terminalId: Schema.NullOr(Schema.String) },
-})
-export type TerminalPanelMessage = typeof TerminalPanelMessage.Type
+});
+export type TerminalPanelMessage = typeof TerminalPanelMessage.Type;

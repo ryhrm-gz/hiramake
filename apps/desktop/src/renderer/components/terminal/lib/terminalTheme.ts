@@ -1,21 +1,21 @@
-import type { ITheme } from "@xterm/xterm"
+import type { ITheme } from "@xterm/xterm";
 
-const LIGHT_QUERY = "(prefers-color-scheme: light)"
+const LIGHT_QUERY = "(prefers-color-scheme: light)";
 
 /**
  * Calls `listener` when the app's theme changes (`applyTheme` sets it on the root element) or, for
  * the `system` theme, the OS's. Returns the function that stops it.
  */
-export const onColorSchemeChange = (listener: () => void): () => void => {
-  const media = matchMedia(LIGHT_QUERY)
-  const root = new MutationObserver(listener)
-  media.addEventListener("change", listener)
-  root.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] })
+export const onColorSchemeChange = (listener: () => void): (() => void) => {
+  const media = matchMedia(LIGHT_QUERY);
+  const root = new MutationObserver(listener);
+  media.addEventListener("change", listener);
+  root.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
   return () => {
-    media.removeEventListener("change", listener)
-    root.disconnect()
-  }
-}
+    media.removeEventListener("change", listener);
+    root.disconnect();
+  };
+};
 
 /**
  * Flexoki's terminal theme for the color scheme `node` is drawn in. xterm paints on a canvas and
@@ -23,14 +23,13 @@ export const onColorSchemeChange = (listener: () => void): () => void => {
  * whenever {@link onColorSchemeChange} reports another scheme.
  */
 export const terminalTheme = (node: HTMLElement): ITheme => {
-  const styles = getComputedStyle(node)
-  const light = styles.colorScheme === "light" ||
-    (styles.colorScheme !== "dark" && matchMedia(LIGHT_QUERY).matches)
-  const color = (name: string) => styles.getPropertyValue(`--color-${name}`).trim()
-  const background = color(light ? "paper" : "black")
-  const foreground = color(light ? "black" : "base-200")
-  const normal = light ? 600 : 400
-  const bright = light ? 400 : 600
+  const styles = getComputedStyle(node);
+  const light = styles.colorScheme === "light" || (styles.colorScheme !== "dark" && matchMedia(LIGHT_QUERY).matches);
+  const color = (name: string) => styles.getPropertyValue(`--color-${name}`).trim();
+  const background = color(light ? "paper" : "black");
+  const foreground = color(light ? "black" : "base-200");
+  const normal = light ? 600 : 400;
+  const bright = light ? 400 : 600;
   return {
     background,
     foreground,
@@ -53,5 +52,5 @@ export const terminalTheme = (node: HTMLElement): ITheme => {
     brightMagenta: color(`magenta-${bright}`),
     brightCyan: color(`cyan-${bright}`),
     brightWhite: color("base-200"),
-  }
-}
+  };
+};

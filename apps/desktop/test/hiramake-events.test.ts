@@ -1,81 +1,87 @@
-import { expect, test } from "bun:test"
-import { Effect, Fiber, Layer, Stream } from "effect"
-import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
-import { TestClock } from "effect/testing"
-import { Query } from "effect/ui"
+import { expect, test } from "bun:test";
+import { Effect, Fiber, Layer, Stream } from "effect";
+import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
+import { TestClock } from "effect/testing";
+import { Query } from "effect/ui";
 import {
   applyStoredEvent,
   emptyWorkspace,
   type StoredEvent,
   toSnapshot,
   type WorkspaceState,
-} from "@hiramake/protocol"
-import { HiramakeClient } from "../src/renderer/services/HiramakeClient"
+} from "@hiramake/protocol";
+import { HiramakeClient } from "../src/renderer/services/HiramakeClient";
 import {
   EventsDisconnected,
   type EventStreamItem,
   type GitRefsUpdatedItem,
   HiramakeEvents,
-} from "../src/renderer/services/HiramakeEvents"
-import { DesktopBridge } from "../src/renderer/services/DesktopBridge"
-import { EventFeed } from "../src/renderer/services/EventFeed"
-import { LiveThread } from "../src/renderer/state/LiveThread"
-import { gitChangeOf, LiveWorkspace, type RunningTools } from "../src/renderer/state/LiveWorkspace"
-import { WorktreeGitStatus } from "../src/renderer/services/GitQueries"
-import { makeGitStatus } from "../src/renderer/fixtures/git"
-import type { TimelineItem } from "../src/renderer/state/Timeline"
+} from "../src/renderer/services/HiramakeEvents";
+import { DesktopBridge } from "../src/renderer/services/DesktopBridge";
+import { EventFeed } from "../src/renderer/services/EventFeed";
+import { LiveThread } from "../src/renderer/state/LiveThread";
+import { gitChangeOf, LiveWorkspace, type RunningTools } from "../src/renderer/state/LiveWorkspace";
+import { WorktreeGitStatus } from "../src/renderer/services/GitQueries";
+import { makeGitStatus } from "../src/renderer/fixtures/git";
+import type { TimelineItem } from "../src/renderer/state/Timeline";
 
 const stored1: StoredEvent = {
   seq: 1,
   at: "2026-12-13T10:00:01.000Z",
   event: { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/tmp/repo" },
-}
+};
 
 const stored2: StoredEvent = {
   seq: 2,
   at: "2026-12-13T10:00:02.000Z",
   event: { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "hello" },
-}
+};
 
 const sseBody = (chunks: ReadonlyArray<string>): ReadableStream<Uint8Array> => {
-  const encoder = new TextEncoder()
+  const encoder = new TextEncoder();
   return new ReadableStream({
     start(controller) {
       for (const chunk of chunks) {
-        controller.enqueue(encoder.encode(chunk))
+        controller.enqueue(encoder.encode(chunk));
       }
-      controller.close()
+      controller.close();
     },
-  })
-}
+  });
+};
 
-const BridgeTest = DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", serverToken: "token", defaultCwd: "/tmp", homeDir: null })
+const BridgeTest = DesktopBridge.layer({
+  serverUrl: "http://127.0.0.1:4100",
+  serverToken: "token",
+  defaultCwd: "/tmp",
+  homeDir: null,
+});
 
 const stored3: StoredEvent = {
   seq: 3,
   at: "2026-12-13T10:00:03.000Z",
   event: { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "hi" },
-}
+};
 
-const workspaceAfter = (...events: ReadonlyArray<StoredEvent>): WorkspaceState => events.reduce(applyStoredEvent, emptyWorkspace)
+const workspaceAfter = (...events: ReadonlyArray<StoredEvent>): WorkspaceState =>
+  events.reduce(applyStoredEvent, emptyWorkspace);
 const snapshot = (...events: ReadonlyArray<StoredEvent>): EventStreamItem => ({
   _tag: "Snapshot",
   workspace: workspaceAfter(...events),
-})
-const live = (stored: StoredEvent): EventStreamItem => ({ _tag: "Event", stored })
+});
+const live = (stored: StoredEvent): EventStreamItem => ({ _tag: "Event", stored });
 
 test("HiramakeEvents gives the workspace as it is, then each event and pull, and fails with EventsDisconnected on EOF", async () => {
-  const seenRequests: Array<{ url: string; accept: string | undefined }> = []
+  const seenRequests: Array<{ url: string; accept: string | undefined }> = [];
   const mockHttp = Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make((req, url) => {
-      seenRequests.push({ url: url.toString(), accept: req.headers["accept"] })
+      seenRequests.push({ url: url.toString(), accept: req.headers["accept"] });
       const payload = [
         ": ping\n\n",
         `event: message\ndata: ${JSON.stringify(toSnapshot(workspaceAfter(stored1, stored2)))}\n\n`,
         `id: 3\nevent: message\ndata: ${JSON.stringify(stored3)}\n\n`,
         `event: message\ndata: ${JSON.stringify({ _tag: "GitRefsUpdated" })}\n\n`,
-      ]
+      ];
       return Effect.succeed(
         HttpClientResponse.fromWeb(
           req,
@@ -84,48 +90,46 @@ test("HiramakeEvents gives the workspace as it is, then each event and pull, and
             headers: { "content-type": "text/event-stream" },
           }),
         ),
-      )
+      );
     }),
-  )
+  );
 
-  const emitted: Array<EventStreamItem | GitRefsUpdatedItem> = []
-  const err = await Effect.gen(function*() {
-    const events = yield* HiramakeEvents
+  const emitted: Array<EventStreamItem | GitRefsUpdatedItem> = [];
+  const err = await Effect.gen(function* () {
+    const events = yield* HiramakeEvents;
     return yield* events.stream.pipe(
       Stream.tap((item) => Effect.sync(() => emitted.push(item))),
       Stream.runDrain,
       Effect.flip,
-    )
+    );
   }).pipe(
     Effect.provide(HiramakeEvents.layer.pipe(Layer.provide(Layer.mergeAll(BridgeTest, mockHttp)))),
     Effect.runPromise,
-  )
+  );
 
-  expect(seenRequests).toEqual([
-    { url: "http://127.0.0.1:4100/events", accept: "text/event-stream" },
-  ])
-  expect(emitted).toEqual([snapshot(stored1, stored2), live(stored3), { _tag: "GitRefsUpdated" }])
-  expect(err).toBeInstanceOf(EventsDisconnected)
-})
+  expect(seenRequests).toEqual([{ url: "http://127.0.0.1:4100/events", accept: "text/event-stream" }]);
+  expect(emitted).toEqual([snapshot(stored1, stored2), live(stored3), { _tag: "GitRefsUpdated" }]);
+  expect(err).toBeInstanceOf(EventsDisconnected);
+});
 
 test("HiramakeEvents normalizes non-2xx HTTP responses to EventsDisconnected", async () => {
   const mockHttp = Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make((req) =>
-      Effect.succeed(HttpClientResponse.fromWeb(req, new Response("unavailable", { status: 503 })))
+      Effect.succeed(HttpClientResponse.fromWeb(req, new Response("unavailable", { status: 503 }))),
     ),
-  )
+  );
 
-  const err = await Effect.gen(function*() {
-    const events = yield* HiramakeEvents
-    return yield* events.stream.pipe(Stream.runDrain, Effect.flip)
+  const err = await Effect.gen(function* () {
+    const events = yield* HiramakeEvents;
+    return yield* events.stream.pipe(Stream.runDrain, Effect.flip);
   }).pipe(
     Effect.provide(HiramakeEvents.layer.pipe(Layer.provide(Layer.mergeAll(BridgeTest, mockHttp)))),
     Effect.runPromise,
-  )
+  );
 
-  expect(err).toBeInstanceOf(EventsDisconnected)
-})
+  expect(err).toBeInstanceOf(EventsDisconnected);
+});
 
 test("HiramakeEvents normalizes transport failures to EventsDisconnected", async () => {
   const mockHttp = Layer.succeed(
@@ -135,180 +139,187 @@ test("HiramakeEvents normalizes transport failures to EventsDisconnected", async
         new HttpClientError.HttpClientError({
           reason: new HttpClientError.TransportError({ request: req, cause: new Error("ECONNREFUSED") }),
         }),
-      )
+      ),
     ),
-  )
+  );
 
-  const err = await Effect.gen(function*() {
-    const events = yield* HiramakeEvents
-    return yield* events.stream.pipe(Stream.runDrain, Effect.flip)
+  const err = await Effect.gen(function* () {
+    const events = yield* HiramakeEvents;
+    return yield* events.stream.pipe(Stream.runDrain, Effect.flip);
   }).pipe(
     Effect.provide(HiramakeEvents.layer.pipe(Layer.provide(Layer.mergeAll(BridgeTest, mockHttp)))),
     Effect.runPromise,
-  )
+  );
 
-  expect(err).toBeInstanceOf(EventsDisconnected)
-})
+  expect(err).toBeInstanceOf(EventsDisconnected);
+});
 
 /** Stands in for the SSE connection: each connection gives its `items`, then drops, the last one excepted. */
 const connections = (...connections: ReadonlyArray<ReadonlyArray<EventStreamItem | GitRefsUpdatedItem>>) => {
-  let connected = 0
+  let connected = 0;
   const layer = Layer.succeed(
     HiramakeEvents,
     HiramakeEvents.of({
       stream: Stream.suspend(() => {
-        const items = connections[connected++] ?? []
+        const items = connections[connected++] ?? [];
         return Stream.concat(
           Stream.fromIterable(items),
-          connected < connections.length
-            ? Stream.fail(new EventsDisconnected({ message: "dropped" }))
-            : Stream.never,
-        )
+          connected < connections.length ? Stream.fail(new EventsDisconnected({ message: "dropped" })) : Stream.never,
+        );
       }),
     }),
-  )
-  return { layer }
-}
+  );
+  return { layer };
+};
 
 const workspaceLayer = (events: Layer.Layer<HiramakeEvents>) =>
   LiveWorkspace.layer.pipe(
     Layer.provide([events, EventFeed.layer]),
     Layer.merge(Query.layer()),
     Layer.merge(TestClock.layer()),
-  )
+  );
 
 const takeStates = (count: number) =>
-  Effect.gen(function*() {
-    const workspace = yield* LiveWorkspace
-    const fiber = yield* workspace({}).pipe(Stream.take(count), Stream.runCollect, Effect.forkChild)
+  Effect.gen(function* () {
+    const workspace = yield* LiveWorkspace;
+    const fiber = yield* workspace({}).pipe(Stream.take(count), Stream.runCollect, Effect.forkChild);
     // In steps, so that the stream has begun to wait before the next connection by the time the clock gets there.
-    yield* Effect.repeat(TestClock.adjust("100 millis"), { times: 9 })
-    return yield* Fiber.join(fiber)
-  })
+    yield* Effect.repeat(TestClock.adjust("100 millis"), { times: 9 });
+    return yield* Fiber.join(fiber);
+  });
 
 test("LiveWorkspace takes the workspace as it is when it connects again", async () => {
-  const { layer } = connections([snapshot(), live(stored1)], [snapshot(stored1, stored2)])
-  const states = await takeStates(3).pipe(Effect.provide(workspaceLayer(layer)), Effect.runPromise)
+  const { layer } = connections([snapshot(), live(stored1)], [snapshot(stored1, stored2)]);
+  const states = await takeStates(3).pipe(Effect.provide(workspaceLayer(layer)), Effect.runPromise);
 
-  expect(states.map(({ lastSeq }) => lastSeq)).toEqual([0, 1, 2])
-  expect(states[2]?.threads.get("t1")?.status).toBe("running")
-})
+  expect(states.map(({ lastSeq }) => lastSeq)).toEqual([0, 1, 2]);
+  expect(states[2]?.threads.get("t1")?.status).toBe("running");
+});
 
 test("LiveWorkspace drops what is gone when it connects again", async () => {
-  const { layer } = connections([snapshot(stored1)], [snapshot()])
-  const states = await takeStates(2).pipe(Effect.provide(workspaceLayer(layer)), Effect.runPromise)
-  expect(states.map(({ threads }) => threads.size)).toEqual([1, 0])
-})
+  const { layer } = connections([snapshot(stored1)], [snapshot()]);
+  const states = await takeStates(2).pipe(Effect.provide(workspaceLayer(layer)), Effect.runPromise);
+  expect(states.map(({ threads }) => threads.size)).toEqual([1, 0]);
+});
 
 test("LiveWorkspace projects ProjectAdded and ProjectRemoved events from HiramakeEvents stream", async () => {
-  const at = "2026-12-13T10:00:01.000Z"
+  const at = "2026-12-13T10:00:01.000Z";
   const { layer } = connections([
     snapshot(),
     live({ seq: 1, at, event: { _tag: "ProjectAdded", projectId: "p1", cwd: "/tmp/proj-one" } }),
     live({ seq: 2, at, event: { _tag: "ProjectRemoved", projectId: "p1" } }),
-  ])
-  const states = await takeStates(3).pipe(Effect.provide(workspaceLayer(layer)), Effect.runPromise)
-  expect(states.map(({ projects }) => projects.get("p1")?.removed)).toEqual([undefined, false, true])
-})
+  ]);
+  const states = await takeStates(3).pipe(Effect.provide(workspaceLayer(layer)), Effect.runPromise);
+  expect(states.map(({ projects }) => projects.get("p1")?.removed)).toEqual([undefined, false, true]);
+});
 
 test("LiveWorkspace projects a worktree's renamed branch", async () => {
-  const at = "2026-12-13T10:00:01.000Z"
-  const path = "/wt/hiramake/brave-otter-x3k9q2"
+  const at = "2026-12-13T10:00:01.000Z";
+  const path = "/wt/hiramake/brave-otter-x3k9q2";
   const { layer } = connections([
     snapshot(),
-    live({ seq: 1, at, event: { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path, branch: "brave-otter-x3k9q2" } }),
+    live({
+      seq: 1,
+      at,
+      event: { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path, branch: "brave-otter-x3k9q2" },
+    }),
     live({ seq: 2, at, event: { _tag: "WorktreeBranchRenamed", worktreeId: "w1", branch: "feat/export-csv" } }),
-  ])
-  const states = await takeStates(3).pipe(Effect.provide(workspaceLayer(layer)), Effect.runPromise)
+  ]);
+  const states = await takeStates(3).pipe(Effect.provide(workspaceLayer(layer)), Effect.runPromise);
   expect(states.map(({ worktrees }) => worktrees.get("w1")?.branch)).toEqual([
     undefined,
     "brave-otter-x3k9q2",
     "feat/export-csv",
-  ])
-})
+  ]);
+});
 
 // --- LiveThread ------------------------------------------------------------
 
 /** A server whose log is `log`, which grows as a test pushes to it; `failures` requests fail first. */
 const threadServer = (log: ReadonlyArray<StoredEvent>, failures = 0) => {
-  const requests: Array<string> = []
+  const requests: Array<string> = [];
   const layer = HiramakeClient.layer.pipe(
     Layer.provide([
       BridgeTest,
       Layer.succeed(
         HttpClient.HttpClient,
         HttpClient.make((req, url) => {
-          requests.push(`${url.pathname}${url.search}`)
-          const after = Number(url.searchParams.get("after"))
-          return Effect.succeed(HttpClientResponse.fromWeb(
-            req,
-            requests.length <= failures
-              ? new Response("unavailable", { status: 503 })
-              : Response.json({ events: log.filter(({ seq }) => seq > after) }),
-          ))
+          requests.push(`${url.pathname}${url.search}`);
+          const after = Number(url.searchParams.get("after"));
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              req,
+              requests.length <= failures
+                ? new Response("unavailable", { status: 503 })
+                : Response.json({ events: log.filter(({ seq }) => seq > after) }),
+            ),
+          );
         }),
       ),
     ]),
-  )
-  return { requests, layer }
-}
+  );
+  return { requests, layer };
+};
 
-const followThread = (client: Layer.Layer<HiramakeClient>, during: (feed: EventFeed["Service"]) => Effect.Effect<void>) =>
-  Effect.gen(function*() {
-    const thread = yield* LiveThread
-    const seen: Array<ReadonlyArray<TimelineItem>> = []
+const followThread = (
+  client: Layer.Layer<HiramakeClient>,
+  during: (feed: EventFeed["Service"]) => Effect.Effect<void>,
+) =>
+  Effect.gen(function* () {
+    const thread = yield* LiveThread;
+    const seen: Array<ReadonlyArray<TimelineItem>> = [];
     yield* thread({ threadId: "t1" }).pipe(
       Stream.runForEach((items) => Effect.sync(() => seen.push(items))),
       Effect.forkChild,
-    )
-    yield* Effect.sleep("20 millis")
-    yield* during(yield* EventFeed)
-    yield* Effect.sleep("20 millis")
-    return seen.map((items) => items.map((item) => "text" in item ? item.text : item._tag))
+    );
+    yield* Effect.sleep("20 millis");
+    yield* during(yield* EventFeed);
+    yield* Effect.sleep("20 millis");
+    return seen.map((items) => items.map((item) => ("text" in item ? item.text : item._tag)));
   }).pipe(
-    Effect.provide(LiveThread.layer.pipe(
-      Layer.provide(client),
-      Layer.provideMerge(EventFeed.layer),
-      Layer.merge(Query.layer()),
-    )),
+    Effect.provide(
+      LiveThread.layer.pipe(Layer.provide(client), Layer.provideMerge(EventFeed.layer), Layer.merge(Query.layer())),
+    ),
     Effect.runPromise,
-  )
+  );
 
 const delta = (seq: number, text: string, threadId = "t1"): StoredEvent => ({
   seq,
   at: "2026-12-13T10:00:03.000Z",
   event: { _tag: "MessageDelta", threadId, turnId: "turn-1", text },
-})
+});
 
 test("LiveThread loads the thread, then follows its own events and none it already has", async () => {
-  const { layer, requests } = threadServer([stored1, stored2, stored3])
+  const { layer, requests } = threadServer([stored1, stored2, stored3]);
   const seen = await followThread(layer, (feed) =>
     Effect.forEach([stored3, delta(4, "elsewhere", "t2"), delta(5, " there")], (stored) => feed.publish(live(stored)), {
       discard: true,
-    }))
-  expect(requests).toEqual(["/threads/t1/events?after=0"])
-  expect(seen[0]).toEqual(["hello", "hi"])
-  expect(seen.at(-1)).toEqual(["hello", "hi there"])
-})
+    }),
+  );
+  expect(requests).toEqual(["/threads/t1/events?after=0"]);
+  expect(seen[0]).toEqual(["hello", "hi"]);
+  expect(seen.at(-1)).toEqual(["hello", "hi there"]);
+});
 
 test("LiveThread loads what happened while there was no connection", async () => {
-  const log = [stored1, stored2, stored3]
-  const { layer, requests } = threadServer(log)
+  const log = [stored1, stored2, stored3];
+  const { layer, requests } = threadServer(log);
   const seen = await followThread(layer, (feed) =>
     Effect.suspend(() => {
-      log.push(delta(4, " there"))
-      return feed.publish(snapshot())
-    }).pipe(Effect.andThen(feed.publish(live(delta(5, "!"))))))
-  expect(requests).toEqual(["/threads/t1/events?after=0", "/threads/t1/events?after=3"])
-  expect(seen.at(-1)).toEqual(["hello", "hi there!"])
-})
+      log.push(delta(4, " there"));
+      return feed.publish(snapshot());
+    }).pipe(Effect.andThen(feed.publish(live(delta(5, "!"))))),
+  );
+  expect(requests).toEqual(["/threads/t1/events?after=0", "/threads/t1/events?after=3"]);
+  expect(seen.at(-1)).toEqual(["hello", "hi there!"]);
+});
 
 test("LiveThread keeps trying until the server answers", async () => {
-  const { layer, requests } = threadServer([stored1, stored2], 1)
-  const seen = await followThread(layer, () => Effect.sleep("700 millis"))
-  expect(requests).toHaveLength(2)
-  expect(seen).toEqual([["hello"]])
-})
+  const { layer, requests } = threadServer([stored1, stored2], 1);
+  const seen = await followThread(layer, () => Effect.sleep("700 millis"));
+  expect(requests).toHaveLength(2);
+  expect(seen).toEqual([["hello"]]);
+});
 
 // --- Git reads after what an agent did -------------------------------------
 
@@ -316,36 +327,41 @@ const toolStarted = (seq: number, toolUseId: string, name: string, threadId = "t
   seq,
   at: "2026-12-13T10:00:04.000Z",
   event: { _tag: "ToolStarted", threadId, turnId: "turn-1", toolUseId, name, input: {} },
-})
+});
 
 const toolCompleted = (seq: number, toolUseId: string, threadId = "t1"): StoredEvent => ({
   seq,
   at: "2026-12-13T10:00:05.000Z",
   event: { _tag: "ToolCompleted", threadId, turnId: "turn-1", toolUseId, isError: false, output: "" },
-})
+});
 
 test("gitChangeOf finds git changed by a tool that may write, and not by one that only reads", () => {
-  const workspace = workspaceAfter(stored1, stored2)
-  const running: RunningTools = new Map()
-  const changeOf = (stored: StoredEvent) => gitChangeOf(workspace, stored, running)
+  const workspace = workspaceAfter(stored1, stored2);
+  const running: RunningTools = new Map();
+  const changeOf = (stored: StoredEvent) => gitChangeOf(workspace, stored, running);
 
-  expect(changeOf(toolStarted(3, "tu-read", "Read"))).toBeNull()
-  expect(changeOf(toolCompleted(4, "tu-read"))).toBeNull()
-  expect(changeOf(toolStarted(5, "tu-bash", "Bash"))).toBeNull()
-  expect(changeOf(toolCompleted(6, "tu-bash"))).toEqual({ path: "/tmp/repo" })
+  expect(changeOf(toolStarted(3, "tu-read", "Read"))).toBeNull();
+  expect(changeOf(toolCompleted(4, "tu-read"))).toBeNull();
+  expect(changeOf(toolStarted(5, "tu-bash", "Bash"))).toBeNull();
+  expect(changeOf(toolCompleted(6, "tu-bash"))).toEqual({ path: "/tmp/repo" });
   // Started before this connection: what it was is not known.
-  expect(changeOf(toolCompleted(7, "tu-earlier"))).toEqual({ path: "/tmp/repo" })
+  expect(changeOf(toolCompleted(7, "tu-earlier"))).toEqual({ path: "/tmp/repo" });
   // The same id in another thread is another call.
-  expect(changeOf(toolStarted(8, "tu-1", "Read", "t2"))).toBeNull()
-  expect(changeOf(toolCompleted(9, "tu-1"))).toEqual({ path: "/tmp/repo" })
-  expect(changeOf({ seq: 10, at: "2026-12-13T10:00:06.000Z", event: { _tag: "TurnCompleted", threadId: "t1", turnId: "turn-1", status: "completed" } }))
-    .toBe("anywhere")
-  expect(running.size).toBe(1)
-})
+  expect(changeOf(toolStarted(8, "tu-1", "Read", "t2"))).toBeNull();
+  expect(changeOf(toolCompleted(9, "tu-1"))).toEqual({ path: "/tmp/repo" });
+  expect(
+    changeOf({
+      seq: 10,
+      at: "2026-12-13T10:00:06.000Z",
+      event: { _tag: "TurnCompleted", threadId: "t1", turnId: "turn-1", status: "completed" },
+    }),
+  ).toBe("anywhere");
+  expect(running.size).toBe(1);
+});
 
 test("LiveWorkspace reads a worktree's git status once for tools that finish together, and not for reads", async () => {
-  const path = "/tmp/repo"
-  let fetches = 0
+  const path = "/tmp/repo";
+  let fetches = 0;
   const { layer } = connections([
     snapshot(stored1, stored2),
     live(toolStarted(3, "tu-read", "Read")),
@@ -354,57 +370,52 @@ test("LiveWorkspace reads a worktree's git status once for tools that finish tog
     live(toolStarted(6, "tu-bash", "Bash")),
     live(toolCompleted(7, "tu-edit")),
     live(toolCompleted(8, "tu-bash")),
-  ])
+  ]);
   const status = WorktreeGitStatus.toLayer(({ path }) =>
     Effect.sync(() => {
-      fetches++
-      return makeGitStatus(path)
-    })
-  )
+      fetches++;
+      return makeGitStatus(path);
+    }),
+  );
 
-  await Effect.gen(function*() {
-    yield* WorktreeGitStatus.changes({ path }).pipe(Stream.runDrain, Effect.forkChild)
-    yield* WorktreeGitStatus.get({ path })
-    expect(fetches).toBe(1)
+  await Effect.gen(function* () {
+    yield* WorktreeGitStatus.changes({ path }).pipe(Stream.runDrain, Effect.forkChild);
+    yield* WorktreeGitStatus.get({ path });
+    expect(fetches).toBe(1);
 
-    const workspace = yield* LiveWorkspace
-    yield* workspace({}).pipe(Stream.runDrain, Effect.forkChild)
-    yield* Effect.repeat(TestClock.adjust("50 millis"), { times: 4 })
-    expect(fetches).toBe(1)
-    yield* Effect.repeat(TestClock.adjust("50 millis"), { times: 4 })
-    expect(fetches).toBe(2)
-  }).pipe(
-    Effect.scoped,
-    Effect.provide(Layer.merge(workspaceLayer(layer), status)),
-    Effect.runPromise,
-  )
-})
+    const workspace = yield* LiveWorkspace;
+    yield* workspace({}).pipe(Stream.runDrain, Effect.forkChild);
+    yield* Effect.repeat(TestClock.adjust("50 millis"), { times: 4 });
+    expect(fetches).toBe(1);
+    yield* Effect.repeat(TestClock.adjust("50 millis"), { times: 4 });
+    expect(fetches).toBe(2);
+  }).pipe(Effect.scoped, Effect.provide(Layer.merge(workspaceLayer(layer), status)), Effect.runPromise);
+});
 
 test("LiveWorkspace reads git again when the server has pulled, with the workspace as it was", async () => {
-  const path = "/tmp/repo"
-  let fetches = 0
-  const { layer } = connections([snapshot(stored1, stored2), { _tag: "GitRefsUpdated" }])
+  const path = "/tmp/repo";
+  let fetches = 0;
+  const { layer } = connections([snapshot(stored1, stored2), { _tag: "GitRefsUpdated" }]);
   const status = WorktreeGitStatus.toLayer(({ path }) =>
     Effect.sync(() => {
-      fetches++
-      return makeGitStatus(path)
-    })
-  )
+      fetches++;
+      return makeGitStatus(path);
+    }),
+  );
 
-  await Effect.gen(function*() {
-    yield* WorktreeGitStatus.changes({ path }).pipe(Stream.runDrain, Effect.forkChild)
-    yield* WorktreeGitStatus.get({ path })
-    expect(fetches).toBe(1)
+  await Effect.gen(function* () {
+    yield* WorktreeGitStatus.changes({ path }).pipe(Stream.runDrain, Effect.forkChild);
+    yield* WorktreeGitStatus.get({ path });
+    expect(fetches).toBe(1);
 
-    const workspace = yield* LiveWorkspace
-    const states: Array<unknown> = []
-    yield* workspace({}).pipe(Stream.runForEach((state) => Effect.sync(() => states.push(state))), Effect.forkChild)
-    yield* Effect.repeat(TestClock.adjust("50 millis"), { times: 8 })
-    expect(fetches).toBe(2)
-    expect(states).toHaveLength(1)
-  }).pipe(
-    Effect.scoped,
-    Effect.provide(Layer.merge(workspaceLayer(layer), status)),
-    Effect.runPromise,
-  )
-})
+    const workspace = yield* LiveWorkspace;
+    const states: Array<unknown> = [];
+    yield* workspace({}).pipe(
+      Stream.runForEach((state) => Effect.sync(() => states.push(state))),
+      Effect.forkChild,
+    );
+    yield* Effect.repeat(TestClock.adjust("50 millis"), { times: 8 });
+    expect(fetches).toBe(2);
+    expect(states).toHaveLength(1);
+  }).pipe(Effect.scoped, Effect.provide(Layer.merge(workspaceLayer(layer), status)), Effect.runPromise);
+});

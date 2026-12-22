@@ -1,12 +1,12 @@
-import { expect, test } from "bun:test"
-import type { AppEvent, StoredEvent } from "@hiramake/protocol"
-import { at } from "../src/renderer/fixtures/workspace"
-import { applyToTimeline, type TimelineItem } from "../src/renderer/state/Timeline"
+import { expect, test } from "bun:test";
+import type { AppEvent, StoredEvent } from "@hiramake/protocol";
+import { at } from "../src/renderer/fixtures/workspace";
+import { applyToTimeline, type TimelineItem } from "../src/renderer/state/Timeline";
 
 const log = (...events: ReadonlyArray<AppEvent>): ReadonlyArray<StoredEvent> =>
-  events.map((event, i) => ({ seq: i + 1, at: at(i + 1), event }))
+  events.map((event, i) => ({ seq: i + 1, at: at(i + 1), event }));
 
-const turn = { threadId: "t1", turnId: "turn-1" }
+const turn = { threadId: "t1", turnId: "turn-1" };
 const events = log(
   { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/repo" },
   { _tag: "TurnStarted", ...turn, text: "go" },
@@ -21,13 +21,13 @@ const events = log(
   { _tag: "TurnStarted", ...turn, turnId: "turn-2", text: "again" },
   { _tag: "MessageDelta", ...turn, turnId: "turn-2", text: "Par" },
   { _tag: "ThreadStopped", threadId: "t1" },
-)
+);
 
 test("a timeline is the same whether its events come at once or one by one", () => {
-  const once = applyToTimeline([], events)
-  const oneByOne = events.reduce<ReadonlyArray<TimelineItem>>((items, stored) => applyToTimeline(items, [stored]), [])
-  expect(once).toEqual(oneByOne)
-  expect(once.map((item) => "text" in item ? item.text : item._tag)).toEqual([
+  const once = applyToTimeline([], events);
+  const oneByOne = events.reduce<ReadonlyArray<TimelineItem>>((items, stored) => applyToTimeline(items, [stored]), []);
+  expect(once).toEqual(oneByOne);
+  expect(once.map((item) => ("text" in item ? item.text : item._tag))).toEqual([
     "go",
     "SessionRebuilt",
     "Hm",
@@ -37,40 +37,46 @@ test("a timeline is the same whether its events come at once or one by one", () 
     "TurnSummary",
     "again",
     "Par",
-  ])
-  expect(once.filter((item) => "streaming" in item && item.streaming)).toEqual([])
-})
+  ]);
+  expect(once.filter((item) => "streaming" in item && item.streaming)).toEqual([]);
+});
 
 test("items an event doesn't touch stay the same objects, and one that shows nothing changes nothing", () => {
-  const before = applyToTimeline([], events.slice(0, 5))
-  const after = applyToTimeline(before, log({ _tag: "MessageDelta", ...turn, text: " more" }))
-  expect(after.slice(0, 3).every((item, i) => item === before[i])).toBe(true)
-  expect(after[3]).toMatchObject({ text: "Main more", streaming: true })
-  expect(before[3]).toMatchObject({ text: "Main" })
-  expect(applyToTimeline(before, log({ _tag: "ModelChanged", threadId: "t1", model: "opus" }))).toBe(before)
-})
+  const before = applyToTimeline([], events.slice(0, 5));
+  const after = applyToTimeline(before, log({ _tag: "MessageDelta", ...turn, text: " more" }));
+  expect(after.slice(0, 3).every((item, i) => item === before[i])).toBe(true);
+  expect(after[3]).toMatchObject({ text: "Main more", streaming: true });
+  expect(before[3]).toMatchObject({ text: "Main" });
+  expect(applyToTimeline(before, log({ _tag: "ModelChanged", threadId: "t1", model: "opus" }))).toBe(before);
+});
 
 test("a tool that ends without a start still shows its output, and a failed turn its error", () => {
-  const items = applyToTimeline([], log(
-    { _tag: "ToolCompleted", ...turn, toolUseId: "tu-lost", isError: true, output: "boom" },
-    { _tag: "ProviderError", threadId: "t1", message: "agent crashed" },
-    { _tag: "TurnCompleted", ...turn, status: "error", error: "exit 1", durationMs: 1200 },
-  ))
+  const items = applyToTimeline(
+    [],
+    log(
+      { _tag: "ToolCompleted", ...turn, toolUseId: "tu-lost", isError: true, output: "boom" },
+      { _tag: "ProviderError", threadId: "t1", message: "agent crashed" },
+      { _tag: "TurnCompleted", ...turn, status: "error", error: "exit 1", durationMs: 1200 },
+    ),
+  );
   expect(items).toMatchObject([
     { _tag: "ToolCall", toolUseId: "tu-lost", name: "Tool", inputJson: "{}", status: "error", output: "boom" },
     { _tag: "ErrorNotice", message: "agent crashed" },
     { _tag: "TurnSummary", status: "error", error: "exit 1", costUsd: null, durationMs: 1200 },
-  ])
-})
+  ]);
+});
 
 test("a tool's output goes to its own call when several run at once", () => {
-  const items = applyToTimeline([], log(
-    { _tag: "ToolStarted", ...turn, toolUseId: "tu-1", name: "Read", input: {} },
-    { _tag: "ToolStarted", ...turn, toolUseId: "tu-2", name: "Bash", input: {} },
-    { _tag: "ToolCompleted", ...turn, toolUseId: "tu-1", isError: false, output: "first" },
-  ))
+  const items = applyToTimeline(
+    [],
+    log(
+      { _tag: "ToolStarted", ...turn, toolUseId: "tu-1", name: "Read", input: {} },
+      { _tag: "ToolStarted", ...turn, toolUseId: "tu-2", name: "Bash", input: {} },
+      { _tag: "ToolCompleted", ...turn, toolUseId: "tu-1", isError: false, output: "first" },
+    ),
+  );
   expect(items).toMatchObject([
     { toolUseId: "tu-1", name: "Read", status: "completed", output: "first" },
     { toolUseId: "tu-2", name: "Bash", status: "running" },
-  ])
-})
+  ]);
+});

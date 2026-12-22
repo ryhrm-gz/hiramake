@@ -1,27 +1,23 @@
-import { Layer, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
-import { Command, Component } from "effect/ui"
-import { Html } from "effect/ui/html"
-import { Tabs } from "effect/ui/kit"
-import type { TerminalInfo } from "@hiramake/protocol"
-import { HiramakeClient } from "../../services/HiramakeClient"
-import {
-  CloseTerminal,
-  CreateTerminal,
-  WorktreeTerminals,
-} from "../../services/TerminalQueries"
-import { RevealSelected } from "../kit/lib/RevealSelected"
-import { TerminalAlert, TerminalBody, type TerminalPanelState } from "./TerminalBody"
+import { Layer, Schema } from "effect";
+import { AsyncResult } from "effect/reactivity";
+import { Command, Component } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Tabs } from "effect/ui/kit";
+import type { TerminalInfo } from "@hiramake/protocol";
+import { HiramakeClient } from "../../services/HiramakeClient";
+import { CloseTerminal, CreateTerminal, WorktreeTerminals } from "../../services/TerminalQueries";
+import { RevealSelected } from "../kit/lib/RevealSelected";
+import { TerminalAlert, TerminalBody, type TerminalPanelState } from "./TerminalBody";
 import {
   KillTerminalButton,
   NewTerminalButton,
   TerminalHeaderActions,
   terminalTabLabels,
   TerminalTabLabel,
-} from "./TerminalHeader"
-import { TerminalPanelEvents, TerminalPanelMessage, TerminalPanelModel } from "./lib/TerminalPanelModel"
+} from "./TerminalHeader";
+import { TerminalPanelEvents, TerminalPanelMessage, TerminalPanelModel } from "./lib/TerminalPanelModel";
 
-const bodyClass = "flex-1 min-h-0 flex flex-col overflow-hidden py-1 px-2 outline-none"
+const bodyClass = "flex-1 min-h-0 flex flex-col overflow-hidden py-1 px-2 outline-none";
 
 const resolveActiveTerminal = (
   terminals: ReadonlyArray<TerminalInfo>,
@@ -29,15 +25,15 @@ const resolveActiveTerminal = (
   preferredTerminalId: string | null,
 ): TerminalInfo | undefined => {
   if (activeTerminalId !== null) {
-    const match = terminals.find((t) => t.terminalId === activeTerminalId)
-    if (match !== undefined) return match
+    const match = terminals.find((t) => t.terminalId === activeTerminalId);
+    if (match !== undefined) return match;
   }
   if (preferredTerminalId !== null) {
-    const preferred = terminals.find((t) => t.terminalId === preferredTerminalId)
-    if (preferred !== undefined) return preferred
+    const preferred = terminals.find((t) => t.terminalId === preferredTerminalId);
+    if (preferred !== undefined) return preferred;
   }
-  return terminals[0]
-}
+  return terminals[0];
+};
 
 const createTerminal = (cwd: string) =>
   CreateTerminal.make({ cwd }).pipe(
@@ -45,7 +41,7 @@ const createTerminal = (cwd: string) =>
       onSuccess: (terminal) => TerminalPanelMessage.SucceededCreateTerminal({ terminal }),
       onFailure: (err) => TerminalPanelMessage.FailedCreateTerminal({ message: err.message }),
     }),
-  )
+  );
 
 const closeTerminal = (cwd: string, terminalId: string) =>
   CloseTerminal.make({ terminalId, cwd }).pipe(
@@ -53,7 +49,7 @@ const closeTerminal = (cwd: string, terminalId: string) =>
       onSuccess: () => TerminalPanelMessage.SucceededCloseTerminal({ terminalId }),
       onFailure: (err) => TerminalPanelMessage.FailedCloseTerminal({ terminalId, message: err.message }),
     }),
-  )
+  );
 
 /** The Model while a tab closes, because it was closed or its shell ended: its neighbor is shown in its place. */
 const closingTab = (
@@ -62,18 +58,18 @@ const closingTab = (
   active: TerminalInfo | undefined,
   terminalId: string,
 ): Partial<TerminalPanelModel> => {
-  const remaining = terminals.filter((t) => t.terminalId !== terminalId)
-  const index = terminals.findIndex((t) => t.terminalId === terminalId)
-  const neighbor = remaining[Math.min(Math.max(0, index), Math.max(0, remaining.length - 1))]
-  const switchActive = active?.terminalId === terminalId
+  const remaining = terminals.filter((t) => t.terminalId !== terminalId);
+  const index = terminals.findIndex((t) => t.terminalId === terminalId);
+  const neighbor = remaining[Math.min(Math.max(0, index), Math.max(0, remaining.length - 1))];
+  const switchActive = active?.terminalId === terminalId;
   return {
     closingIds: [...model.closingIds, terminalId],
     closingLast: remaining.length === 0,
     activeTerminalId: switchActive ? (neighbor?.terminalId ?? null) : model.activeTerminalId,
     connection: switchActive ? "connecting" : model.connection,
     error: null,
-  }
-}
+  };
+};
 
 /**
  * ```
@@ -104,7 +100,7 @@ export const TerminalPanelNoDeps = Html.component({
     terminals: {
       query: WorktreeTerminals,
       dropPrevious: true,
-      args: ({ props }) => props.connected ? { path: props.cwd } : undefined,
+      args: ({ props }) => (props.connected ? { path: props.cwd } : undefined),
       onChange: (result) =>
         AsyncResult.isSuccess(result) && !result.waiting && result.value.length === 0
           ? TerminalPanelMessage.LoadedEmptyTerminals()
@@ -125,13 +121,13 @@ export const TerminalPanelNoDeps = Html.component({
   update: {
     LoadedEmptyTerminals: ($) => {
       if ($.model.autoSpawned || $.model.closingLast || $.model.replacing || !$.props.connected) {
-        return $.model
+        return $.model;
       }
-      return $.evolve({ autoSpawned: true, error: null }).run(createTerminal($.props.cwd))
+      return $.evolve({ autoSpawned: true, error: null }).run(createTerminal($.props.cwd));
     },
     ClickedNewTerminal: ($) => {
-      if (!$.props.connected) return $.model
-      return $.evolve({ error: null, closingLast: false }).run(createTerminal($.props.cwd))
+      if (!$.props.connected) return $.model;
+      return $.evolve({ error: null, closingLast: false }).run(createTerminal($.props.cwd));
     },
     SucceededCreateTerminal: ($, { terminal }) =>
       $.evolve({
@@ -147,39 +143,36 @@ export const TerminalPanelNoDeps = Html.component({
         error: message,
       }),
     SelectedTab: ($, { terminalId }) => {
-      const terminals = AsyncResult.isSuccess($.queries.terminals) ? $.queries.terminals.value : []
-      const active = resolveActiveTerminal(terminals, $.model.activeTerminalId, $.props.preferredTerminalId)
-      if (active?.terminalId === terminalId) return $.model
+      const terminals = AsyncResult.isSuccess($.queries.terminals) ? $.queries.terminals.value : [];
+      const active = resolveActiveTerminal(terminals, $.model.activeTerminalId, $.props.preferredTerminalId);
+      if (active?.terminalId === terminalId) return $.model;
       return $.evolve({
         activeTerminalId: terminalId,
         connection: "connecting",
         error: null,
-      }).emit(TerminalPanelEvents.SelectedTerminal({ terminalId }))
+      }).emit(TerminalPanelEvents.SelectedTerminal({ terminalId }));
     },
     ClickedCloseTerminal: ($, { terminalId }) => {
-      if (!$.props.connected || $.model.closingIds.includes(terminalId)) return $.model
-      const terminals = AsyncResult.isSuccess($.queries.terminals) ? $.queries.terminals.value : []
-      const active = resolveActiveTerminal(terminals, $.model.activeTerminalId, $.props.preferredTerminalId)
-      return $.evolve(closingTab($.model, terminals, active, terminalId)).run(closeTerminal($.props.cwd, terminalId))
+      if (!$.props.connected || $.model.closingIds.includes(terminalId)) return $.model;
+      const terminals = AsyncResult.isSuccess($.queries.terminals) ? $.queries.terminals.value : [];
+      const active = resolveActiveTerminal(terminals, $.model.activeTerminalId, $.props.preferredTerminalId);
+      return $.evolve(closingTab($.model, terminals, active, terminalId)).run(closeTerminal($.props.cwd, terminalId));
     },
     SucceededCloseTerminal: ($, { terminalId }) => {
-      const terminals = AsyncResult.isSuccess($.queries.terminals) ? $.queries.terminals.value : []
-      const remaining = terminals.filter((t) => t.terminalId !== terminalId)
+      const terminals = AsyncResult.isSuccess($.queries.terminals) ? $.queries.terminals.value : [];
+      const remaining = terminals.filter((t) => t.terminalId !== terminalId);
       if (remaining.length === 0) {
         return $.evolve({
           closingIds: (ids) => ids.filter((id) => id !== terminalId),
           activeTerminalId: null,
-        }).emit(
-          TerminalPanelEvents.SelectedTerminal({ terminalId: null }),
-          TerminalPanelEvents.Closed(),
-        )
+        }).emit(TerminalPanelEvents.SelectedTerminal({ terminalId: null }), TerminalPanelEvents.Closed());
       }
-      const nextActive = resolveActiveTerminal(remaining, $.model.activeTerminalId, $.props.preferredTerminalId)
-      const nextId = nextActive?.terminalId ?? remaining[0]!.terminalId
+      const nextActive = resolveActiveTerminal(remaining, $.model.activeTerminalId, $.props.preferredTerminalId);
+      const nextId = nextActive?.terminalId ?? remaining[0]!.terminalId;
       return $.evolve({
         closingIds: (ids) => ids.filter((id) => id !== terminalId),
         activeTerminalId: nextId,
-      }).emit(TerminalPanelEvents.SelectedTerminal({ terminalId: nextId }))
+      }).emit(TerminalPanelEvents.SelectedTerminal({ terminalId: nextId }));
     },
     FailedCloseTerminal: ($, { terminalId, message }) =>
       $.evolve({
@@ -202,17 +195,17 @@ export const TerminalPanelNoDeps = Html.component({
         error: null,
       }),
     TerminalMounted: ($, { terminalId, event }) => {
-      const terminals = AsyncResult.isSuccess($.queries.terminals) ? $.queries.terminals.value : []
-      const active = resolveActiveTerminal(terminals, $.model.activeTerminalId, $.props.preferredTerminalId)
-      if (active?.terminalId !== terminalId) return $.model
+      const terminals = AsyncResult.isSuccess($.queries.terminals) ? $.queries.terminals.value : [];
+      const active = resolveActiveTerminal(terminals, $.model.activeTerminalId, $.props.preferredTerminalId);
+      if (active?.terminalId !== terminalId) return $.model;
       switch (event._tag) {
         case "Connected":
-          return $.evolve({ connection: "connected" })
+          return $.evolve({ connection: "connected" });
         case "Disconnected":
-          return $.evolve({ connection: "disconnected" })
+          return $.evolve({ connection: "disconnected" });
         case "Exited":
         case "FoundExited": {
-          if ($.model.closingIds.includes(terminalId)) return $.model
+          if ($.model.closingIds.includes(terminalId)) return $.model;
           // Closing the drawer as it opens would leave no way to a terminal, so a new one takes the dead one's place.
           if (event._tag === "FoundExited" && terminals.length === 1) {
             return $.evolve({ replacing: true, closingIds: [terminalId], error: null }).run(
@@ -222,18 +215,20 @@ export const TerminalPanelNoDeps = Html.component({
                   onFailure: (err) => TerminalPanelMessage.FailedCloseTerminal({ terminalId, message: err.message }),
                 }),
               ),
-            )
+            );
           }
-          return $.evolve(closingTab($.model, terminals, active, terminalId)).run(closeTerminal($.props.cwd, terminalId))
+          return $.evolve(closingTab($.model, terminals, active, terminalId)).run(
+            closeTerminal($.props.cwd, terminalId),
+          );
         }
       }
     },
     DismissedError: ($) => $.evolve({ error: null }),
   },
   view: (h, model) => {
-    const terminalsResult = h.queries.terminals
-    const terminals = AsyncResult.isSuccess(terminalsResult) ? terminalsResult.value : []
-    const active = resolveActiveTerminal(terminals, model.activeTerminalId, h.props.preferredTerminalId)
+    const terminalsResult = h.queries.terminals;
+    const terminals = AsyncResult.isSuccess(terminalsResult) ? terminalsResult.value : [];
+    const active = resolveActiveTerminal(terminals, model.activeTerminalId, h.props.preferredTerminalId);
     const state: TerminalPanelState = {
       model,
       connected: h.props.connected,
@@ -241,8 +236,8 @@ export const TerminalPanelNoDeps = Html.component({
       terminals,
       active,
       creating: h.isRunning(CreateTerminal) || model.replacing,
-    }
-    const tabLabels = terminalTabLabels(terminals)
+    };
+    const tabLabels = terminalTabLabels(terminals);
 
     return Tabs(h, {
       props: {
@@ -251,27 +246,35 @@ export const TerminalPanelNoDeps = Html.component({
       },
       onEmit: { Selected: ({ value }) => TerminalPanelMessage.SelectedTab({ terminalId: value }) },
       view: (tabs) =>
-        tabs.root(h.section.attr("aria-label", "ターミナル").class("flex-1 min-h-0 flex flex-col bg-bg overflow-hidden"))
+        tabs
+          .root(h.section.attr("aria-label", "ターミナル").class("flex-1 min-h-0 flex flex-col bg-bg overflow-hidden"))
           .children(
             h.header.class("shrink-0 flex items-center justify-between gap-2 pb-1 px-2").children(
               h.div.class("flex-1 min-w-0 flex items-center gap-1").children(
-                tabs.list(h.div.attr("aria-label", "ターミナル一覧").class("min-w-0 flex items-center gap-0.5 tab-strip")).children(
-                  terminals.map((term) => {
-                    const isActive = active?.terminalId === term.terminalId
-                    const label = tabLabels.get(term.terminalId) ?? term.title
-                    return h.div
-                      .key(term.terminalId)
-                      .class("shrink-0 h-7 flex items-center pr-0.5 rounded-lg", isActive ? "bg-ui" : "hover:bg-bg-2")
-                      .onMount(RevealSelected({ selected: isActive, label }))
-                      .children(
-                        tabs.tab({
-                          element: h.button.class("flex items-center gap-1.5 h-full pl-2.5 pr-0.5 rounded-lg text-xs cursor-pointer focus-visible:outline-2 focus-visible:outline-bl", isActive ? "text-tx" : "text-tx-2 hover:text-tx"),
-                          value: term.terminalId,
-                        }).children(TerminalTabLabel(h, state, term, label)),
-                        KillTerminalButton(h, state, term, label),
-                      )
-                  }),
-                ),
+                tabs
+                  .list(h.div.attr("aria-label", "ターミナル一覧").class("min-w-0 flex items-center gap-0.5 tab-strip"))
+                  .children(
+                    terminals.map((term) => {
+                      const isActive = active?.terminalId === term.terminalId;
+                      const label = tabLabels.get(term.terminalId) ?? term.title;
+                      return h.div
+                        .key(term.terminalId)
+                        .class("shrink-0 h-7 flex items-center pr-0.5 rounded-lg", isActive ? "bg-ui" : "hover:bg-bg-2")
+                        .onMount(RevealSelected({ selected: isActive, label }))
+                        .children(
+                          tabs
+                            .tab({
+                              element: h.button.class(
+                                "flex items-center gap-1.5 h-full pl-2.5 pr-0.5 rounded-lg text-xs cursor-pointer focus-visible:outline-2 focus-visible:outline-bl",
+                                isActive ? "text-tx" : "text-tx-2 hover:text-tx",
+                              ),
+                              value: term.terminalId,
+                            })
+                            .children(TerminalTabLabel(h, state, term, label)),
+                          KillTerminalButton(h, state, term, label),
+                        );
+                    }),
+                  ),
                 NewTerminalButton(h, state),
               ),
               TerminalHeaderActions(h, state),
@@ -279,20 +282,18 @@ export const TerminalPanelNoDeps = Html.component({
             model.error !== null && TerminalAlert(h, model.error),
             active === undefined
               ? h.div.class(bodyClass).children(TerminalBody(h, state))
-              : tabs.panel({ element: h.div.class(bodyClass), value: active.terminalId })?.children(
-                TerminalBody(h, state),
-              ),
+              : tabs
+                  .panel({ element: h.div.class(bodyClass), value: active.terminalId })
+                  ?.children(TerminalBody(h, state)),
           ),
-    })
+    });
   },
-})
+});
 
 export const TerminalPanel = TerminalPanelNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(
-      WorktreeTerminals.layer,
-      CreateTerminal.layer,
-      CloseTerminal.layer,
-    ).pipe(Layer.provide(HiramakeClient.layer)),
+    Layer.mergeAll(WorktreeTerminals.layer, CreateTerminal.layer, CloseTerminal.layer).pipe(
+      Layer.provide(HiramakeClient.layer),
+    ),
   ),
-)
+);

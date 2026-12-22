@@ -1,5 +1,5 @@
-import { contextBridge, ipcRenderer } from "electron"
-import type { HiramakeBridge } from "./api"
+import { contextBridge, ipcRenderer } from "electron";
+import type { HiramakeBridge } from "./api";
 
 const bridge: HiramakeBridge = {
   platform: process.platform,
@@ -10,6 +10,6 @@ const bridge: HiramakeBridge = {
   openInTerminal: (path) => ipcRenderer.invoke("hiramake:open-in-terminal", path),
   copyText: (text) => ipcRenderer.invoke("hiramake:copy-text", text),
   setTheme: (theme) => ipcRenderer.invoke("hiramake:set-theme", theme),
-}
+};
 
-contextBridge.exposeInMainWorld("hiramake", bridge)
+contextBridge.exposeInMainWorld("hiramake", bridge);

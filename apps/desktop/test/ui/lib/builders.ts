@@ -7,7 +7,7 @@ import {
   type ThreadState,
   type WorkspaceState,
   type WorktreeState,
-} from "@hiramake/protocol"
+} from "@hiramake/protocol";
 
 /** Its id is its folder, as a worktree's. */
 export const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}): ProjectState => ({
@@ -19,12 +19,12 @@ export const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}):
   addedAt: "2026-12-13T10:00:00.000Z",
   removed: false,
   ...overrides,
-})
+});
 
 export const makeWorkspace = (overrides: Partial<WorkspaceState> = {}): WorkspaceState => ({
   ...emptyWorkspace,
   ...overrides,
-})
+});
 
 export const makeWorktree = (path: string, projectId: string, branch: string, createdSeq = 2): WorktreeState => ({
   worktreeId: path,
@@ -35,7 +35,7 @@ export const makeWorktree = (path: string, projectId: string, branch: string, cr
   createdSeq,
   createdAt: "2026-12-13T10:00:02.000Z",
   removed: false,
-})
+});
 
 export const userMessage = (text: string) => ({
   _tag: "UserMessage" as const,
@@ -44,7 +44,7 @@ export const userMessage = (text: string) => ({
   text,
   attachments: [],
   at: "2026-12-13T10:00:03.000Z",
-})
+});
 
 export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
   threadId: "t1",
@@ -68,10 +68,10 @@ export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState =>
   lastSeq: 1,
   pendingApprovals: [],
   ...overrides,
-})
+});
 
 export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitStatus => {
-  const files = overrides.files ?? []
+  const files = overrides.files ?? [];
   return {
     path,
     branch: "main",
@@ -89,8 +89,8 @@ export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}):
     totalFiles: overrides.totalFiles ?? files.length,
     filesTruncated: overrides.filesTruncated ?? false,
     ...overrides,
-  }
-}
+  };
+};
 
 export const makeTerminalInfo = (terminalId: string, overrides: Partial<TerminalInfo> = {}): TerminalInfo => ({
   terminalId,
@@ -103,4 +103,4 @@ export const makeTerminalInfo = (terminalId: string, overrides: Partial<Terminal
   exitCode: null,
   createdAt: "2026-12-13T10:00:00.000Z",
   ...overrides,
-})
+});

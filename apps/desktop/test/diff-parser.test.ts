@@ -1,13 +1,13 @@
-import { expect, test } from "bun:test"
-import { parseUnifiedDiff } from "../src/renderer/parsers/DiffParser"
+import { expect, test } from "bun:test";
+import { parseUnifiedDiff } from "../src/renderer/parsers/DiffParser";
 
 test("parseUnifiedDiff handles empty patches", () => {
   expect(parseUnifiedDiff("")).toEqual({
     headers: [],
     hunks: [],
     isBinary: false,
-  })
-})
+  });
+});
 
 test("parseUnifiedDiff parses multi-hunk unified diffs with line numbers and no-newline markers", () => {
   const patch = [
@@ -26,17 +26,17 @@ test("parseUnifiedDiff parses multi-hunk unified diffs with line numbers and no-
     "+  return 2",
     "\\ No newline at end of file",
     "",
-  ].join("\n")
+  ].join("\n");
 
-  const parsed = parseUnifiedDiff(patch)
-  expect(parsed.isBinary).toBe(false)
+  const parsed = parseUnifiedDiff(patch);
+  expect(parsed.isBinary).toBe(false);
   expect(parsed.headers).toEqual([
     "diff --git a/src/app.ts b/src/app.ts",
     "index 1111111..2222222 100644",
     "--- a/src/app.ts",
     "+++ b/src/app.ts",
-  ])
-  expect(parsed.hunks).toHaveLength(2)
+  ]);
+  expect(parsed.hunks).toHaveLength(2);
 
   expect(parsed.hunks[0]).toEqual({
     header: "@@ -1,3 +1,4 @@ export function run() {",
@@ -52,7 +52,7 @@ test("parseUnifiedDiff parses multi-hunk unified diffs with line numbers and no-
       { kind: "add", text: "const c = 3", oldLine: null, newLine: 3 },
       { kind: "context", text: "return a + b", oldLine: 3, newLine: 4 },
     ],
-  })
+  });
 
   expect(parsed.hunks[1]).toEqual({
     header: "@@ -10 +11 @@ export function tail() {",
@@ -66,8 +66,8 @@ test("parseUnifiedDiff parses multi-hunk unified diffs with line numbers and no-
       { kind: "add", text: "  return 2", oldLine: null, newLine: 11 },
       { kind: "meta", text: "\\ No newline at end of file", oldLine: null, newLine: null },
     ],
-  })
-})
+  });
+});
 
 test("parseUnifiedDiff preserves metadata-only diffs (pure rename or mode change) with 0 hunks", () => {
   const patch = [
@@ -78,11 +78,11 @@ test("parseUnifiedDiff preserves metadata-only diffs (pure rename or mode change
     "old mode 100644",
     "new mode 100755",
     "",
-  ].join("\n")
+  ].join("\n");
 
-  const parsed = parseUnifiedDiff(patch)
-  expect(parsed.isBinary).toBe(false)
-  expect(parsed.hunks).toEqual([])
+  const parsed = parseUnifiedDiff(patch);
+  expect(parsed.isBinary).toBe(false);
+  expect(parsed.hunks).toEqual([]);
   expect(parsed.headers).toEqual([
     "diff --git a/old.ts b/new.ts",
     "similarity index 100%",
@@ -90,8 +90,8 @@ test("parseUnifiedDiff preserves metadata-only diffs (pure rename or mode change
     "rename to new.ts",
     "old mode 100644",
     "new mode 100755",
-  ])
-})
+  ]);
+});
 
 test("parseUnifiedDiff detects binary diffs", () => {
   const binaryDiff = [
@@ -99,8 +99,8 @@ test("parseUnifiedDiff detects binary diffs", () => {
     "index 111..222 100644",
     "Binary files a/icon.png and b/icon.png differ",
     "",
-  ].join("\n")
-  expect(parseUnifiedDiff(binaryDiff).isBinary).toBe(true)
+  ].join("\n");
+  expect(parseUnifiedDiff(binaryDiff).isBinary).toBe(true);
 
   const gitBinaryPatch = [
     "diff --git a/icon.png b/icon.png",
@@ -108,9 +108,9 @@ test("parseUnifiedDiff detects binary diffs", () => {
     "literal 4",
     "LcmZQz0000100001",
     "",
-  ].join("\n")
-  expect(parseUnifiedDiff(gitBinaryPatch).isBinary).toBe(true)
-})
+  ].join("\n");
+  expect(parseUnifiedDiff(gitBinaryPatch).isBinary).toBe(true);
+});
 
 test("parseUnifiedDiff parses combined merge-conflict hunks and normalizes CRLF", () => {
   const patch = [
@@ -126,11 +126,11 @@ test("parseUnifiedDiff parses combined merge-conflict hunks and normalizes CRLF"
     "++>>>>>>> feat",
     "\\ No newline at end of file",
     "",
-  ].join("\r\n")
+  ].join("\r\n");
 
-  const parsed = parseUnifiedDiff(patch)
-  expect(parsed.isBinary).toBe(false)
-  expect(parsed.hunks).toHaveLength(1)
+  const parsed = parseUnifiedDiff(patch);
+  expect(parsed.isBinary).toBe(false);
+  expect(parsed.hunks).toHaveLength(1);
   expect(parsed.hunks[0]).toEqual({
     header: "@@@ -1,1 -1,1 +1,5 @@@",
     oldStart: null,
@@ -146,5 +146,5 @@ test("parseUnifiedDiff parses combined merge-conflict hunks and normalizes CRLF"
       { kind: "add", text: "++>>>>>>> feat", oldLine: null, newLine: null },
       { kind: "meta", text: "\\ No newline at end of file", oldLine: null, newLine: null },
     ],
-  })
-})
+  });
+});

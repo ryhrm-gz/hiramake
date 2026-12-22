@@ -1,10 +1,10 @@
-import { Layer } from "effect"
-import { Case } from "effect/ui/testing"
-import { AppNoDeps } from "./App"
-import { autoTabId } from "./lib/tabs"
-import { appCommandsLayer, appCommandsPendingLayer, providerModelsLayer } from "../../fixtures/commands"
-import { fileQueriesLayer } from "../../fixtures/files"
-import { branchFile, gitLayer, makeGitStatus, modifiedFile, stagedFile, untrackedFile } from "../../fixtures/git"
+import { Layer } from "effect";
+import { Case } from "effect/ui/testing";
+import { AppNoDeps } from "./App";
+import { autoTabId } from "./lib/tabs";
+import { appCommandsLayer, appCommandsPendingLayer, providerModelsLayer } from "../../fixtures/commands";
+import { fileQueriesLayer } from "../../fixtures/files";
+import { branchFile, gitLayer, makeGitStatus, modifiedFile, stagedFile, untrackedFile } from "../../fixtures/git";
 import {
   fakeServerLayer,
   liveReplayLayer,
@@ -12,8 +12,8 @@ import {
   liveWorkspaceLayer,
   liveWorkspaceReconnectingLayer,
   sampleThreadsLayer,
-} from "../../fixtures/live"
-import { makeTerminalInfo, terminalsLayer, terminalSocketLayer } from "../../fixtures/terminal"
+} from "../../fixtures/live";
+import { makeTerminalInfo, terminalsLayer, terminalSocketLayer } from "../../fixtures/terminal";
 import {
   FEAT_WORKTREE,
   FIX_WORKTREE,
@@ -26,9 +26,9 @@ import {
   replayFrames,
   sampleProviderCatalog,
   sampleWorkspace,
-} from "../../fixtures/workspace"
-import { defaultPreferences } from "../../state/Preferences"
-import { defaultLayout } from "../../state/Layout"
+} from "../../fixtures/workspace";
+import { defaultPreferences } from "../../state/Preferences";
+import { defaultLayout } from "../../state/Layout";
 
 /** Git status per folder of `sampleWorkspace`. */
 const gitByPath = (path: string) => {
@@ -43,7 +43,7 @@ const gitByPath = (path: string) => {
           stagedFile("apps/server/src/terminal.ts", "added", 184, 0),
           untrackedFile("docs/workbench.md", 40),
         ],
-      })
+      });
     case FEAT_WORKTREE:
       return makeGitStatus(path, {
         branch: "feat/sidebar-ellipsis",
@@ -51,7 +51,7 @@ const gitByPath = (path: string) => {
         baseBranch: "main",
         commitsAheadOfBase: 3,
         files: [modifiedFile("apps/desktop/src/renderer/App.ts", 12, 3)],
-      })
+      });
     case LONG_PROJECT:
       return makeGitStatus(path, {
         branch: "develop",
@@ -59,11 +59,11 @@ const gitByPath = (path: string) => {
         upstream: "origin/develop",
         ahead: 4,
         push: { remote: "origin", ahead: 4, behind: 0 },
-      })
+      });
     default:
-      return makeGitStatus(path)
+      return makeGitStatus(path);
   }
-}
+};
 
 /** Everything the App needs besides the workspace and thread streams. */
 const platform = Layer.mergeAll(
@@ -80,10 +80,10 @@ const platform = Layer.mergeAll(
   providerModelsLayer(sampleProviderCatalog),
   appCommandsLayer({ pickedDirectory: "/Users/me/src/new-project", confirmRemove: true }),
   fakeServerLayer,
-)
+);
 
-const withWorkspace = (layer: Layer.Layer<any, never, any>) => Layer.mergeAll(layer, sampleThreadsLayer, platform)
-const sample = withWorkspace(liveWorkspaceLayer(sampleWorkspace()))
+const withWorkspace = (layer: Layer.Layer<any, never, any>) => Layer.mergeAll(layer, sampleThreadsLayer, platform);
+const sample = withWorkspace(liveWorkspaceLayer(sampleWorkspace()));
 
 /** The App's Model: what `init` starts from, with `overrides`. */
 const model = (overrides: Partial<Case.Case<typeof AppNoDeps>["model"] & object> = {}) => ({
@@ -105,11 +105,11 @@ const model = (overrides: Partial<Case.Case<typeof AppNoDeps>["model"] & object>
   sidePanelShown: false,
   error: null,
   ...overrides,
-})
+});
 
-const threadTab = (threadId: string) => ({ _tag: "Thread" as const, threadId })
+const threadTab = (threadId: string) => ({ _tag: "Thread" as const, threadId });
 
-const props = { homeDir: FIXTURE_HOME }
+const props = { homeDir: FIXTURE_HOME };
 
 export const AppCases = Case.make(AppNoDeps, {
   connecting: { props, layer: withWorkspace(liveWorkspaceConnectingLayer) },
@@ -309,4 +309,4 @@ export const AppCases = Case.make(AppNoDeps, {
     }),
     layer: Layer.mergeAll(liveReplayLayer(replayFrames(), "1200 millis"), platform),
   },
-})
+});

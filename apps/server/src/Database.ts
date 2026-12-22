@@ -1,13 +1,13 @@
-import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-bun"
-import { Effect, Layer, String } from "effect"
-import { SqlClient } from "effect/sql"
+import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-bun";
+import { Effect, Layer, String } from "effect";
+import { SqlClient } from "effect/sql";
 
 /**
  * The tables as they are now. Until the app is released, a change is made right here, without a migration, and the
  * state folder is deleted (see "Backward compatibility" in AGENTS.md).
  */
-const initial = Effect.gen(function*() {
-  const sql = yield* SqlClient.SqlClient
+const initial = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
 
   yield* sql`CREATE TABLE projects (
     project_id     TEXT PRIMARY KEY,
@@ -17,7 +17,7 @@ const initial = Effect.gen(function*() {
     added_seq      INTEGER NOT NULL,
     added_at       TEXT NOT NULL,
     removed        INTEGER NOT NULL
-  ) STRICT`
+  ) STRICT`;
 
   yield* sql`CREATE TABLE worktrees (
     worktree_id TEXT PRIMARY KEY,
@@ -28,8 +28,8 @@ const initial = Effect.gen(function*() {
     created_seq INTEGER NOT NULL,
     created_at  TEXT NOT NULL,
     removed     INTEGER NOT NULL
-  ) STRICT`
-  yield* sql`CREATE UNIQUE INDEX worktrees_path ON worktrees (path) WHERE removed = 0`
+  ) STRICT`;
+  yield* sql`CREATE UNIQUE INDEX worktrees_path ON worktrees (path) WHERE removed = 0`;
 
   yield* sql`CREATE TABLE threads (
     thread_id           TEXT PRIMARY KEY,
@@ -51,7 +51,7 @@ const initial = Effect.gen(function*() {
     updated_at          TEXT NOT NULL,
     last_seq            INTEGER NOT NULL,
     pending_approvals   TEXT NOT NULL -- JSON
-  ) STRICT`
+  ) STRICT`;
 
   // The files themselves are in AttachmentStore's folder. thread_id is null until a message that names the file is
   // sent, and again once the thread is deleted: either way the file is to go.
@@ -62,15 +62,15 @@ const initial = Effect.gen(function*() {
     mime_type   TEXT NOT NULL,
     size        INTEGER NOT NULL,
     uploaded_at TEXT NOT NULL
-  ) STRICT`
-  yield* sql`CREATE INDEX attachments_thread ON attachments (thread_id)`
+  ) STRICT`;
+  yield* sql`CREATE INDEX attachments_thread ON attachments (thread_id)`;
 
   // One row.
   yield* sql`CREATE TABLE settings (
     id                        INTEGER PRIMARY KEY CHECK (id = 1),
     settings                  TEXT NOT NULL, -- JSON
     agent_permission_mode_seq TEXT NOT NULL  -- JSON
-  ) STRICT`
+  ) STRICT`;
 
   // thread_id is null for what outlives every thread: projects, worktrees, settings, and that a thread was deleted.
   // Deferred, because a thread's row needs the seq of the event that started it.
@@ -80,33 +80,35 @@ const initial = Effect.gen(function*() {
     type      TEXT NOT NULL,
     at        TEXT NOT NULL,
     payload   TEXT NOT NULL -- JSON
-  ) STRICT`
-  yield* sql`CREATE INDEX events_thread ON events (thread_id, seq)`
-  yield* sql`CREATE INDEX events_type ON events (type, seq)`
+  ) STRICT`;
+  yield* sql`CREATE INDEX events_thread ON events (thread_id, seq)`;
+  yield* sql`CREATE INDEX events_type ON events (type, seq)`;
 
   // Outputs too long for their ToolCompleted, which has only a preview.
   yield* sql`CREATE TABLE tool_outputs (
     seq  INTEGER PRIMARY KEY REFERENCES events (seq) ON DELETE CASCADE,
     data BLOB NOT NULL -- JSON, compressed with zstd
-  ) STRICT`
-})
+  ) STRICT`;
+});
 
-const prepare = Effect.gen(function*() {
-  const sql = yield* SqlClient.SqlClient
+const prepare = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
   // This one only works before anything is written to the file, which switching to WAL already does.
-  yield* sql`PRAGMA auto_vacuum = INCREMENTAL`
-  yield* sql`PRAGMA journal_mode = WAL`
-  yield* sql`PRAGMA foreign_keys = ON`
-  yield* SqliteMigrator.run({ loader: SqliteMigrator.fromRecord({ "0001_initial": initial }) })
-})
+  yield* sql`PRAGMA auto_vacuum = INCREMENTAL`;
+  yield* sql`PRAGMA journal_mode = WAL`;
+  yield* sql`PRAGMA foreign_keys = ON`;
+  yield* SqliteMigrator.run({ loader: SqliteMigrator.fromRecord({ "0001_initial": initial }) });
+});
 
 /** The SQLite file, with its tables. Columns are snake_case in SQL and camelCase in rows. */
 export const layer = (filename: string) =>
   Layer.effectDiscard(prepare).pipe(
-    Layer.provideMerge(SqliteClient.layer({
-      filename,
-      disableWAL: true,
-      transformQueryNames: String.camelToSnake,
-      transformResultNames: String.snakeToCamel,
-    })),
-  )
+    Layer.provideMerge(
+      SqliteClient.layer({
+        filename,
+        disableWAL: true,
+        transformQueryNames: String.camelToSnake,
+        transformResultNames: String.snakeToCamel,
+      }),
+    ),
+  );

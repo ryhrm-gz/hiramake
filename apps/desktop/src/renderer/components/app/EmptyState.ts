@@ -1,4 +1,4 @@
-import type { Html } from "effect/ui/html"
+import type { Html } from "effect/ui/html";
 
 /**
  * A centered heading and text that fills a pane with nothing else to show. Returns the
@@ -14,8 +14,8 @@ export const EmptyState = <M>(
     .children(
       h.h2.class("mb-1.5 text-lg font-semibold text-tx").children(options.heading),
       h.p.class("max-w-105 text-sm").children(options.description),
-    )
+    );
 
 /** The fallback a child panel shows when it fails to render: `PanelError(h, "terminal")`. */
 export const PanelError = <M>(h: Html.H<M>, what: string) =>
-  EmptyState(h, { heading: "パネルエラー", description: `${what}を表示できませんでした。`, alert: true })
+  EmptyState(h, { heading: "パネルエラー", description: `${what}を表示できませんでした。`, alert: true });

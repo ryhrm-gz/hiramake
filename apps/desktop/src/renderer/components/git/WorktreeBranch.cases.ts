@@ -1,9 +1,9 @@
-import { Case } from "effect/ui/testing"
-import { gitFailureLayer, gitLayer, makeGitStatus } from "../../fixtures/git"
-import { FIXTURE_CWD } from "../../fixtures/workspace"
-import { WorktreeBranchNoDeps } from "./WorktreeBranch"
+import { Case } from "effect/ui/testing";
+import { gitFailureLayer, gitLayer, makeGitStatus } from "../../fixtures/git";
+import { FIXTURE_CWD } from "../../fixtures/workspace";
+import { WorktreeBranchNoDeps } from "./WorktreeBranch";
 
-const props = { path: FIXTURE_CWD, branch: "main", connected: true }
+const props = { path: FIXTURE_CWD, branch: "main", connected: true };
 
 export const WorktreeBranchCases = Case.make(WorktreeBranchNoDeps, {
   branch: { props, layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD) }) },
@@ -15,4 +15,4 @@ export const WorktreeBranchCases = Case.make(WorktreeBranchNoDeps, {
   },
   detached: { props, layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { branch: null, detached: true }) }) },
   notRepository: { props: { ...props, branch: null }, layer: gitFailureLayer("Git リポジトリではありません") },
-})
+});

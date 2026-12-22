@@ -1,23 +1,23 @@
-import type { Html } from "effect/ui/html"
-import { Button, Input } from "effect/ui/kit"
-import type { Settings } from "@hiramake/protocol"
-import { toggleSwitch } from "../kit/Toggle"
-import { buttonClass, inputClass } from "../kit/lib/styles"
-import { SettingsPanelMessage } from "./lib/SettingsPanelModel"
-import { SettingsGroup, SettingsRow } from "./SettingsRow"
-import { type AvailableModels, ModelSelects } from "./ModelSelects"
+import type { Html } from "effect/ui/html";
+import { Button, Input } from "effect/ui/kit";
+import type { Settings } from "@hiramake/protocol";
+import { toggleSwitch } from "../kit/Toggle";
+import { buttonClass, inputClass } from "../kit/lib/styles";
+import { SettingsPanelMessage } from "./lib/SettingsPanelModel";
+import { SettingsGroup, SettingsRow } from "./SettingsRow";
+import { type AvailableModels, ModelSelects } from "./ModelSelects";
 
-type H = Html.H<SettingsPanelMessage>
+type H = Html.H<SettingsPanelMessage>;
 
 /** Shown when no folder is set; the server owns the actual default. */
-export const defaultWorktreeRootLabel = "~/hiramake"
+export const defaultWorktreeRootLabel = "~/hiramake";
 
 /** What every section of the server's settings reads. */
 export interface SettingsSectionState {
-  readonly settings: Settings
-  readonly connected: boolean
+  readonly settings: Settings;
+  readonly connected: boolean;
   /** A settings update is being saved. */
-  readonly saving: boolean
+  readonly saving: boolean;
 }
 
 /**
@@ -30,45 +30,50 @@ export interface SettingsSectionState {
  * ```
  */
 export const WorktreeFolderSection = (h: H, state: SettingsSectionState, draft: string) => {
-  const { connected, saving } = state
-  const worktreeRoot = state.settings.worktreeRoot
-  const unchanged = draft.trim() === (worktreeRoot ?? "")
+  const { connected, saving } = state;
+  const worktreeRoot = state.settings.worktreeRoot;
+  const unchanged = draft.trim() === (worktreeRoot ?? "");
   return SettingsGroup(
     h,
     { heading: "Worktree フォルダ" },
-    h.form.class("flex flex-col gap-2.5 py-4").on("submit", SettingsPanelMessage.SubmittedSettings()).children(
-      Input(h, {
-        props: { value: draft, disabled: saving },
-        onUpdate: ({ value }) => SettingsPanelMessage.UpdatedDraft({ value }),
-      })
-        .attrs({
-          type: "text",
-          "aria-label": "Worktree フォルダ",
-          placeholder: defaultWorktreeRootLabel,
-          spellcheck: "false",
+    h.form
+      .class("flex flex-col gap-2.5 py-4")
+      .on("submit", SettingsPanelMessage.SubmittedSettings())
+      .children(
+        Input(h, {
+          props: { value: draft, disabled: saving },
+          onUpdate: ({ value }) => SettingsPanelMessage.UpdatedDraft({ value }),
         })
-        .class(inputClass()),
-      h.p.class("text-xs text-tx-2").children(
-        "新しい Worktree は ",
-        h.span.class("font-mono text-xs").children("<folder>/<project>/<worktree>"),
-        " として作成されます。同名のプロジェクトがある場合は別フォルダが割り当てられます。空欄にするとデフォルト（",
-        h.span.class("font-mono text-xs").children(defaultWorktreeRootLabel),
-        "）が使われます。既存の Worktree は移動されません。",
+          .attrs({
+            type: "text",
+            "aria-label": "Worktree フォルダ",
+            placeholder: defaultWorktreeRootLabel,
+            spellcheck: "false",
+          })
+          .class(inputClass()),
+        h.p
+          .class("text-xs text-tx-2")
+          .children(
+            "新しい Worktree は ",
+            h.span.class("font-mono text-xs").children("<folder>/<project>/<worktree>"),
+            " として作成されます。同名のプロジェクトがある場合は別フォルダが割り当てられます。空欄にするとデフォルト（",
+            h.span.class("font-mono text-xs").children(defaultWorktreeRootLabel),
+            "）が使われます。既存の Worktree は移動されません。",
+          ),
+        h.div.class("flex gap-2").children(
+          Button(h, { props: { type: "submit", disabled: !connected || saving || unchanged } })
+            .class(buttonClass("primary"))
+            .children(saving ? "保存中…" : "保存"),
+          Button(h, {
+            props: { disabled: !connected || saving || worktreeRoot === null },
+            onPress: SettingsPanelMessage.ClickedUseDefault(),
+          })
+            .class(buttonClass("secondary"))
+            .children("デフォルトに戻す"),
+        ),
       ),
-      h.div.class("flex gap-2").children(
-        Button(h, { props: { type: "submit", disabled: !connected || saving || unchanged } })
-          .class(buttonClass("primary"))
-          .children(saving ? "保存中…" : "保存"),
-        Button(h, {
-          props: { disabled: !connected || saving || worktreeRoot === null },
-          onPress: SettingsPanelMessage.ClickedUseDefault(),
-        })
-          .class(buttonClass("secondary"))
-          .children("デフォルトに戻す"),
-      ),
-    ),
-  )
-}
+  );
+};
 
 /** `section "ブランチ名の自動生成"`: the model that names branches, as one setting. */
 export const BranchNamingSection = (h: H, state: SettingsSectionState, models: AvailableModels) =>
@@ -90,11 +95,11 @@ export const BranchNamingSection = (h: H, state: SettingsSectionState, models: A
         onPick: (branchNaming) => SettingsPanelMessage.ChangedBranchNaming({ branchNaming }),
       }),
     ),
-  )
+  );
 
 /** `section "Worktree の削除"`: whether it deletes the threads, and the branch. */
 export const DeletingWorktreesSection = (h: H, state: SettingsSectionState) => {
-  const disabled = !state.connected || state.saving
+  const disabled = !state.connected || state.saving;
   return SettingsGroup(
     h,
     { heading: "Worktree の削除" },
@@ -102,7 +107,8 @@ export const DeletingWorktreesSection = (h: H, state: SettingsSectionState) => {
       h,
       {
         title: "Worktree のスレッドも削除する",
-        description: "オフにすると、削除した Worktree のスレッドはプロジェクトフォルダの履歴に読み取り専用として残ります。",
+        description:
+          "オフにすると、削除した Worktree のスレッドはプロジェクトフォルダの履歴に読み取り専用として残ります。",
         labelsControl: true,
       },
       toggleSwitch(h, {
@@ -124,5 +130,5 @@ export const DeletingWorktreesSection = (h: H, state: SettingsSectionState) => {
         onToggle: (checked) => SettingsPanelMessage.ToggledDeleteBranch({ checked }),
       }),
     ),
-  )
-}
+  );
+};

@@ -1,13 +1,16 @@
-import { Case } from "effect/ui/testing"
-import { conflictedFile, gitFailureLayer, gitLayer, makeGitStatus, modifiedFile, stagedFile } from "../../fixtures/git"
-import { FIXTURE_CWD } from "../../fixtures/workspace"
-import { BranchMenuNoDeps } from "./BranchMenu"
+import { Case } from "effect/ui/testing";
+import { conflictedFile, gitFailureLayer, gitLayer, makeGitStatus, modifiedFile, stagedFile } from "../../fixtures/git";
+import { FIXTURE_CWD } from "../../fixtures/workspace";
+import { BranchMenuNoDeps } from "./BranchMenu";
 
-const props = { path: FIXTURE_CWD, connected: true, running: null }
+const props = { path: FIXTURE_CWD, connected: true, running: null };
 
 export const BranchMenuCases = Case.make(BranchMenuNoDeps, {
   clean: { props, layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD) }) },
-  changed: { props, layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { files: [modifiedFile("src/a.ts", 1, 1)] }) }) },
+  changed: {
+    props,
+    layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { files: [modifiedFile("src/a.ts", 1, 1)] }) }),
+  },
   open: {
     props,
     model: { open: true },
@@ -19,13 +22,17 @@ export const BranchMenuCases = Case.make(BranchMenuNoDeps, {
     props,
     model: { open: true },
     layer: gitLayer({
-      status: makeGitStatus(FIXTURE_CWD, { files: [stagedFile("src/a.ts", "added", 12, 0), modifiedFile("src/b.ts", 3, 1)] }),
+      status: makeGitStatus(FIXTURE_CWD, {
+        files: [stagedFile("src/a.ts", "added", 12, 0), modifiedFile("src/b.ts", 3, 1)],
+      }),
     }),
   },
   openConflicted: {
     props,
     model: { open: true },
-    layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { files: [conflictedFile("src/a.ts"), modifiedFile("src/b.ts", 3, 1)] }) }),
+    layer: gitLayer({
+      status: makeGitStatus(FIXTURE_CWD, { files: [conflictedFile("src/a.ts"), modifiedFile("src/b.ts", 3, 1)] }),
+    }),
   },
   committing: {
     props: { ...props, running: "commit" },
@@ -129,6 +136,9 @@ export const BranchMenuCases = Case.make(BranchMenuNoDeps, {
     }),
   },
   /** Only lines added, so the zero is faint. */
-  added: { props, layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { files: [modifiedFile("src/a.ts", 5, 0)] }) }) },
+  added: {
+    props,
+    layer: gitLayer({ status: makeGitStatus(FIXTURE_CWD, { files: [modifiedFile("src/a.ts", 5, 0)] }) }),
+  },
   notRepository: { props, layer: gitFailureLayer("Git リポジトリではありません") },
-})
+});

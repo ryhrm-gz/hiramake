@@ -1,4 +1,4 @@
-import { Case } from "effect/ui/testing"
+import { Case } from "effect/ui/testing";
 import {
   binaryFile,
   branchFile,
@@ -12,14 +12,14 @@ import {
   renamedFile,
   stagedFile,
   untrackedFile,
-} from "../../fixtures/git"
-import { FIXTURE_CWD } from "../../fixtures/workspace"
-import { DiffFileList, DiffFileListMessage } from "./DiffFileList"
-import { GitDiffPanelNoDeps } from "./GitDiffPanel"
-import { uncommittedGroups } from "./lib/diffEntries"
-import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel"
+} from "../../fixtures/git";
+import { FIXTURE_CWD } from "../../fixtures/workspace";
+import { DiffFileList, DiffFileListMessage } from "./DiffFileList";
+import { GitDiffPanelNoDeps } from "./GitDiffPanel";
+import { uncommittedGroups } from "./lib/diffEntries";
+import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel";
 
-const props = { path: FIXTURE_CWD, connected: true, active: true }
+const props = { path: FIXTURE_CWD, connected: true, active: true };
 
 const mixedFiles = [
   modifiedFile("apps/desktop/src/renderer/App.ts", 5, 2),
@@ -29,7 +29,7 @@ const mixedFiles = [
   renamedFile("docs/setup.md", "docs/getting-started.md"),
   untrackedFile("apps/desktop/src/renderer/ThreadPanel.cases.ts", 240),
   binaryFile("apps/desktop/assets/icon.png"),
-]
+];
 
 /** A worktree that committed some of its work. */
 const branchStatus = makeGitStatus(FIXTURE_CWD, {
@@ -37,7 +37,7 @@ const branchStatus = makeGitStatus(FIXTURE_CWD, {
   baseBranch: "main",
   commitsAheadOfBase: 3,
   files: [modifiedFile("apps/desktop/src/renderer/App.ts", 5, 2), untrackedFile("docs/notes.md", 12)],
-})
+});
 
 const branchFiles = [
   branchFile("apps/desktop/src/renderer/App.ts", "modified", 42, 18),
@@ -45,7 +45,7 @@ const branchFiles = [
   branchFile("docs/getting-started.md", "renamed", 3, 1, "docs/setup.md"),
   branchFile("packages/protocol/src/old-api.ts", "deleted", 0, 96),
   branchFile("docs/notes.md", "untracked", 12, 0),
-]
+];
 
 export const GitDiffPanelCases = Case.make(GitDiffPanelNoDeps, {
   mixed: {
@@ -119,9 +119,8 @@ export const GitDiffPanelCases = Case.make(GitDiffPanelNoDeps, {
     props,
     layer: gitLayer({
       status: makeGitStatus(FIXTURE_CWD, {
-        files: Array.from(
-          { length: 80 },
-          (_, i) => modifiedFile(`packages/very/deeply/nested/directory/structure/module-${i}/index.ts`, i, i % 7),
+        files: Array.from({ length: 80 }, (_, i) =>
+          modifiedFile(`packages/very/deeply/nested/directory/structure/module-${i}/index.ts`, i, i % 7),
         ),
         totalFiles: 1240,
         filesTruncated: true,
@@ -136,7 +135,7 @@ export const GitDiffPanelCases = Case.make(GitDiffPanelNoDeps, {
       }),
     }),
   },
-})
+});
 
 export const DiffFileListCases = Case.make(DiffFileList, {
   filtered: {
@@ -147,4 +146,4 @@ export const DiffFileListCases = Case.make(DiffFileList, {
     },
     messages: [DiffFileListMessage.UpdatedFilter({ filter: "renderer" })],
   },
-})
+});

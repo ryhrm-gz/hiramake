@@ -1,19 +1,13 @@
-import { Layer, Schema } from "effect"
-import { Command, Component, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
-import { Button } from "effect/ui/kit"
-import {
-  AgentSettingsMap,
-  Attachment,
-  defaultSettings,
-  ProviderCatalogEntry,
-  ProviderKind,
-} from "@hiramake/protocol"
-import { HiramakeClient } from "../../services/HiramakeClient"
-import { UploadAttachment } from "../../services/Attachments"
-import { StartThread } from "../../services/Commands"
-import { ProviderLogo } from "../icon/ProviderLogo"
-import { selectMenu } from "../kit/SelectMenu"
+import { Layer, Schema } from "effect";
+import { Command, Component, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Button } from "effect/ui/kit";
+import { AgentSettingsMap, Attachment, defaultSettings, ProviderCatalogEntry, ProviderKind } from "@hiramake/protocol";
+import { HiramakeClient } from "../../services/HiramakeClient";
+import { UploadAttachment } from "../../services/Attachments";
+import { StartThread } from "../../services/Commands";
+import { ProviderLogo } from "../icon/ProviderLogo";
+import { selectMenu } from "../kit/SelectMenu";
 import {
   catalogForProvider,
   effortLabel,
@@ -23,13 +17,13 @@ import {
   resolveNewThreadModel,
   tildePath,
   visibleModelsForProvider,
-} from "../../state/WorkspaceState"
-import { defaultPreferences, SendKey, sendKeyHint } from "../../state/Preferences"
-import { CloseIcon } from "../icon/glyphs"
-import { defineIcon } from "../icon/Icon"
-import { roundButtonClass } from "../kit/lib/styles"
-import { attachmentsLayer, PromptCard } from "./PromptCard"
-import { PromptInput, promptQueriesLayer } from "./PromptInput"
+} from "../../state/WorkspaceState";
+import { defaultPreferences, SendKey, sendKeyHint } from "../../state/Preferences";
+import { CloseIcon } from "../icon/glyphs";
+import { defineIcon } from "../icon/Icon";
+import { roundButtonClass } from "../kit/lib/styles";
+import { attachmentsLayer, PromptCard } from "./PromptCard";
+import { PromptInput, promptQueriesLayer } from "./PromptInput";
 import {
   addFiles,
   clearItems,
@@ -38,27 +32,27 @@ import {
   noAttachments,
   removeItem,
   setUploaded,
-} from "./lib/draftAttachments"
-import { newThreadColumnClass, threadAlertClass, threadPaneClass } from "./lib/styles"
-import arrowUpSvg from "@tabler/icons/outline/arrow-up.svg" with { type: "text" }
-import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" }
+} from "./lib/draftAttachments";
+import { newThreadColumnClass, threadAlertClass, threadPaneClass } from "./lib/styles";
+import arrowUpSvg from "@tabler/icons/outline/arrow-up.svg" with { type: "text" };
+import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" };
 
-const FolderIcon = defineIcon(folderSvg, { size: 14 })
-const SendIcon = defineIcon(arrowUpSvg, { size: 16, strokeWidth: 2 })
+const FolderIcon = defineIcon(folderSvg, { size: 14 });
+const SendIcon = defineIcon(arrowUpSvg, { size: 16, strokeWidth: 2 });
 
 export const NewThreadConfigRowMessage = UiSchema.TaggedEnum({
   ChangedProvider: { provider: ProviderKind },
   ChangedModel: { value: Schema.String },
   ChangedEffort: { value: Schema.String },
-})
-export type NewThreadConfigRowMessage = typeof NewThreadConfigRowMessage.Type
+});
+export type NewThreadConfigRowMessage = typeof NewThreadConfigRowMessage.Type;
 
 export const NewThreadConfigRowEvents = UiSchema.TaggedEnum({
   ChangedProvider: { provider: ProviderKind },
   ChangedModel: { value: Schema.String },
   ChangedEffort: { value: Schema.String },
-})
-export type NewThreadConfigRowEvents = typeof NewThreadConfigRowEvents.Type
+});
+export type NewThreadConfigRowEvents = typeof NewThreadConfigRowEvents.Type;
 
 export const NewThreadPanelMessage = UiSchema.TaggedEnum({
   UpdatedProvider: { provider: ProviderKind },
@@ -74,13 +68,13 @@ export const NewThreadPanelMessage = UiSchema.TaggedEnum({
   SubmittedNewThread: {},
   SucceededStartThread: { threadId: Schema.String },
   FailedStartThread: { message: Schema.String },
-})
+});
 
 export const NewThreadPanelEvents = UiSchema.TaggedEnum({
   Started: { threadId: Schema.String },
-})
+});
 
-type H = Html.H<typeof NewThreadPanelMessage.Type>
+type H = Html.H<typeof NewThreadPanelMessage.Type>;
 
 const NewThreadPanelModel = Schema.Struct({
   provider: ProviderKind,
@@ -90,8 +84,8 @@ const NewThreadPanelModel = Schema.Struct({
   draft: Schema.String,
   attachments: DraftAttachments,
   error: Schema.NullOr(Schema.String),
-})
-type NewThreadPanelModel = typeof NewThreadPanelModel.Type
+});
+type NewThreadPanelModel = typeof NewThreadPanelModel.Type;
 
 /**
  * ```
@@ -135,7 +129,7 @@ export const NewThreadPanelNoDeps = Html.component({
     UpdatedEffort: ($, { value }) => $.evolve({ effort: value, effortTouched: true }),
     UpdatedDraft: ($, { value }) => $.evolve({ draft: value }),
     AddedFiles: ($, { files }) => {
-      const { attachments, added } = addFiles($.model.attachments, files)
+      const { attachments, added } = addFiles($.model.attachments, files);
       return $.evolve({ attachments, error: null }).run(
         ...added.map(({ key, file }) =>
           UploadAttachment.make({ file }).pipe(
@@ -143,9 +137,9 @@ export const NewThreadPanelNoDeps = Html.component({
               onSuccess: (attachment) => NewThreadPanelMessage.UploadedFile({ key, attachment }),
               onFailure: ({ message }) => NewThreadPanelMessage.FailedUpload({ key, message }),
             }),
-          )
+          ),
         ),
-      )
+      );
     },
     RejectedFiles: ($, { message }) => $.evolve({ error: message }),
     UploadedFile: ($, { key, attachment }) =>
@@ -155,25 +149,25 @@ export const NewThreadPanelNoDeps = Html.component({
     RemovedAttachment: ($, { key }) => $.evolve({ attachments: removeItem($.model.attachments, key) }),
     DismissedError: ($) => $.evolve({ error: null }),
     SubmittedNewThread: ($) => {
-      const message = messageToSend($.model.draft, $.model.attachments)
+      const message = messageToSend($.model.draft, $.model.attachments);
       if (message === null || !$.props.connected) {
-        return $.model
+        return $.model;
       }
-      const provider = $.model.provider
-      const agentSettings = ($.props.agentsSettings ?? defaultSettings.agents)[provider]
-      const catalog = catalogForProvider($.props.providerCatalog, provider)
-      const visible = visibleModelsForProvider(catalog, agentSettings)
-      const effectiveModel = resolveNewThreadModel($.model.model, visible, catalog, agentSettings.defaultModel)
+      const provider = $.model.provider;
+      const agentSettings = ($.props.agentsSettings ?? defaultSettings.agents)[provider];
+      const catalog = catalogForProvider($.props.providerCatalog, provider);
+      const visible = visibleModelsForProvider(catalog, agentSettings);
+      const effectiveModel = resolveNewThreadModel($.model.model, visible, catalog, agentSettings.defaultModel);
       const effectiveEffort = resolveNewThreadEffort(
         $.model.effort,
         effectiveModel,
         catalog,
         agentSettings.defaultEffort,
-      )
+      );
       const explicitEffort =
         effectiveEffort.value !== "" && ($.model.effortTouched || agentSettings.defaultEffort !== null)
           ? effectiveEffort.value
-          : null
+          : null;
       return $.evolve({ error: null }).run(
         StartThread.make({
           provider,
@@ -187,11 +181,12 @@ export const NewThreadPanelNoDeps = Html.component({
             onFailure: (err) => NewThreadPanelMessage.FailedStartThread({ message: err.message }),
           }),
         ),
-      )
+      );
     },
     SucceededStartThread: ($, { threadId }) =>
-      $.evolve({ draft: "", attachments: clearItems($.model.attachments), error: null })
-        .emit(NewThreadPanelEvents.Started({ threadId })),
+      $.evolve({ draft: "", attachments: clearItems($.model.attachments), error: null }).emit(
+        NewThreadPanelEvents.Started({ threadId }),
+      ),
     FailedStartThread: ($, { message }) => $.evolve({ error: message }),
   },
   view: (h, model) =>
@@ -211,7 +206,7 @@ export const NewThreadPanelNoDeps = Html.component({
         }),
       ),
     ),
-})
+});
 
 /** `div`: the worktree the thread will run in, and its folder. */
 const NewThreadContext = (
@@ -221,31 +216,35 @@ const NewThreadContext = (
   h.div.class("flex items-center gap-2 px-3 text-tx-2").children(
     FolderIcon(h),
     h.h2.class("min-w-0 truncate text-sm text-tx").children(props.title),
-    h.span.attr("title", props.cwd).class("min-w-0 shrink-2 truncate text-xs").children(
-      tildePath(props.cwd, props.homeDir ?? null),
-    ),
-  )
+    h.span
+      .attr("title", props.cwd)
+      .class("min-w-0 shrink-2 truncate text-xs")
+      .children(tildePath(props.cwd, props.homeDir ?? null)),
+  );
 
 /** `div`: why the thread did not start, dismissable. */
 const NewThreadAlert = (h: H, error: string) =>
-  h.div.attr("role", "alert").class(threadAlertClass).children(
-    h.span.class("min-w-0 wrap-anywhere").children(error),
-    Button(h, { onPress: NewThreadPanelMessage.DismissedError() })
-      .class("shrink-0 inline-flex p-0.5 cursor-pointer")
-      .attr("aria-label", "エラーを閉じる")
-      .children(CloseIcon(h)),
-  )
+  h.div
+    .attr("role", "alert")
+    .class(threadAlertClass)
+    .children(
+      h.span.class("min-w-0 wrap-anywhere").children(error),
+      Button(h, { onPress: NewThreadPanelMessage.DismissedError() })
+        .class("shrink-0 inline-flex p-0.5 cursor-pointer")
+        .attr("aria-label", "エラーを閉じる")
+        .children(CloseIcon(h)),
+    );
 
 interface NewThreadComposerState {
-  readonly cwd: string
-  readonly model: NewThreadPanelModel
-  readonly connected: boolean
-  readonly sendKey: SendKey
-  readonly agentsSettings: AgentSettingsMap
-  readonly providerCatalog: ReadonlyArray<ProviderCatalogEntry> | undefined
-  readonly modelsLoading: boolean
+  readonly cwd: string;
+  readonly model: NewThreadPanelModel;
+  readonly connected: boolean;
+  readonly sendKey: SendKey;
+  readonly agentsSettings: AgentSettingsMap;
+  readonly providerCatalog: ReadonlyArray<ProviderCatalogEntry> | undefined;
+  readonly modelsLoading: boolean;
   /** The thread is being started. */
-  readonly starting: boolean
+  readonly starting: boolean;
 }
 
 /**
@@ -258,9 +257,9 @@ interface NewThreadComposerState {
  * ```
  */
 const NewThreadComposer = (h: H, state: NewThreadComposerState) => {
-  const { model, starting } = state
-  const canSend = state.connected && messageToSend(model.draft, model.attachments) !== null && !starting
-  const cardId = h.id("card")
+  const { model, starting } = state;
+  const canSend = state.connected && messageToSend(model.draft, model.attachments) !== null && !starting;
+  const cardId = h.id("card");
   return h.form.on("submit", NewThreadPanelMessage.SubmittedNewThread()).children(
     PromptCard(h, {
       id: cardId,
@@ -308,8 +307,8 @@ const NewThreadComposer = (h: H, state: NewThreadComposerState) => {
           .children(SendIcon(h)),
       ],
     }),
-  )
-}
+  );
+};
 
 /**
  * Isolated provider/model/effort controls so typing a prompt draft does not
@@ -339,12 +338,12 @@ export const NewThreadConfigRow = Html.component({
     ChangedEffort: ($, { value }) => $.emit(NewThreadConfigRowEvents.ChangedEffort({ value })),
   },
   view: (h) => {
-    const { provider, model, effort, starting, modelsLoading } = h.props
-    const agentSettings = h.props.agentsSettings[provider]
-    const catalog = catalogForProvider(h.props.providerCatalog, provider)
-    const visibleModels = visibleModelsForProvider(catalog, agentSettings)
-    const selectedModel = resolveNewThreadModel(model, visibleModels, catalog, agentSettings.defaultModel)
-    const effortSelect = resolveNewThreadEffort(effort, selectedModel, catalog, agentSettings.defaultEffort)
+    const { provider, model, effort, starting, modelsLoading } = h.props;
+    const agentSettings = h.props.agentsSettings[provider];
+    const catalog = catalogForProvider(h.props.providerCatalog, provider);
+    const visibleModels = visibleModelsForProvider(catalog, agentSettings);
+    const selectedModel = resolveNewThreadModel(model, visibleModels, catalog, agentSettings.defaultModel);
+    const effortSelect = resolveNewThreadEffort(effort, selectedModel, catalog, agentSettings.defaultEffort);
     return h.div.class("ml-auto min-w-0 flex items-center").children(
       selectMenu(h, {
         key: "provider",
@@ -365,9 +364,10 @@ export const NewThreadConfigRow = Html.component({
         labelClass: "sr-only",
         variant: "quiet",
         value: selectedModel,
-        options: visibleModels.length === 0
-          ? [{ value: "", label: modelsLoading ? "読み込み中…" : "デフォルト" }]
-          : visibleModels.map((opt) => ({ value: opt.id, label: opt.name })),
+        options:
+          visibleModels.length === 0
+            ? [{ value: "", label: modelsLoading ? "読み込み中…" : "デフォルト" }]
+            : visibleModels.map((opt) => ({ value: opt.id, label: opt.name })),
         disabled: starting || (modelsLoading && visibleModels.length === 0),
         onPick: (value) => NewThreadConfigRowMessage.ChangedModel({ value }),
       }),
@@ -388,10 +388,12 @@ export const NewThreadConfigRow = Html.component({
           disabled: starting,
           onPick: (value) => NewThreadConfigRowMessage.ChangedEffort({ value }),
         }),
-    )
+    );
   },
-})
+});
 
 export const NewThreadPanel = NewThreadPanelNoDeps.pipe(
-  Component.provide(Layer.mergeAll(StartThread.layer, promptQueriesLayer, attachmentsLayer).pipe(Layer.provide(HiramakeClient.layer))),
-)
+  Component.provide(
+    Layer.mergeAll(StartThread.layer, promptQueriesLayer, attachmentsLayer).pipe(Layer.provide(HiramakeClient.layer)),
+  ),
+);

@@ -1,27 +1,27 @@
-import { Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
-import { UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
-import { Dialog } from "effect/ui/kit"
-import { Attachment } from "@hiramake/protocol"
-import { AttachmentUrl } from "../../services/Attachments"
-import { fadeClass } from "../kit/lib/styles"
-import { overThreadPaneClass } from "./lib/styles"
+import { Schema } from "effect";
+import { AsyncResult } from "effect/reactivity";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Dialog } from "effect/ui/kit";
+import { Attachment } from "@hiramake/protocol";
+import { AttachmentUrl } from "../../services/Attachments";
+import { fadeClass } from "../kit/lib/styles";
+import { overThreadPaneClass } from "./lib/styles";
 
 const THUMBNAIL_SIZES = {
   /** In the composer. */
   draft: "size-14 object-cover",
   /** In a sent message. */
   sent: "h-28 max-w-60 object-cover",
-} as const
+} as const;
 
-const AttachedImageSize = Schema.Literals(["draft", "sent"])
-export type AttachedImageSize = typeof AttachedImageSize.Type
+const AttachedImageSize = Schema.Literals(["draft", "sent"]);
+export type AttachedImageSize = typeof AttachedImageSize.Type;
 
 export const AttachedImageMessage = UiSchema.TaggedEnum({
   ClickedThumbnail: {},
   RequestedClose: {},
-})
+});
 
 /**
  * An attached image, which a click enlarges over its thread's pane. Another click anywhere, or Escape, closes it.
@@ -53,8 +53,11 @@ export const AttachedImage = Html.component({
     RequestedClose: ($) => $.evolve({ open: false }),
   },
   view: (h, { open }) => {
-    const { attachment: { name }, size } = h.props
-    const url = AsyncResult.getOrElse(h.queries.url, () => undefined)
+    const {
+      attachment: { name },
+      size,
+    } = h.props;
+    const url = AsyncResult.getOrElse(h.queries.url, () => undefined);
     return Dialog(h, {
       props: { open },
       onEmit: {
@@ -64,7 +67,8 @@ export const AttachedImage = Html.component({
       },
       view: (dialog) =>
         h.div.class("contents").children(
-          dialog.trigger(h.button)
+          dialog
+            .trigger(h.button)
             .attrs({ type: "button", "aria-label": `${name} を拡大` })
             .class("block max-w-full rounded-lg cursor-zoom-in focus-visible:outline-2 focus-visible:outline-bl")
             .children(
@@ -73,24 +77,31 @@ export const AttachedImage = Html.component({
                 .class("block rounded-lg border border-ui-2 bg-ui", THUMBNAIL_SIZES[size]),
             ),
           dialog.portal(h.div)?.children(
-            dialog.viewport(
-              h.div.class("grid place-items-center bg-bg cursor-zoom-out [container-type:size]", overThreadPaneClass, fadeClass),
-            ).children(
-              dialog.popup(h.div.attr("aria-label", name).class("outline-none", fadeClass)).children(
-                dialog.close(h.button)
-                  .attrs({ type: "button", "aria-label": "拡大表示を閉じる" })
-                  .class("block rounded-xl cursor-zoom-out focus-visible:outline-2 focus-visible:outline-bl")
-                  .children(EnlargedImage(h, name, url)),
+            dialog
+              .viewport(
+                h.div.class(
+                  "grid place-items-center bg-bg cursor-zoom-out [container-type:size]",
+                  overThreadPaneClass,
+                  fadeClass,
+                ),
+              )
+              .children(
+                dialog.popup(h.div.attr("aria-label", name).class("outline-none", fadeClass)).children(
+                  dialog
+                    .close(h.button)
+                    .attrs({ type: "button", "aria-label": "拡大表示を閉じる" })
+                    .class("block rounded-xl cursor-zoom-out focus-visible:outline-2 focus-visible:outline-bl")
+                    .children(EnlargedImage(h, name, url)),
+                ),
               ),
-            ),
           ),
         ),
-    })
+    });
   },
-})
+});
 
 /** `img`: the image at its own size, or as large as the pane lets it be. */
 const EnlargedImage = <M>(h: Html.H<M>, name: string, url: string | undefined) =>
   h.img
     .attrs({ src: url, alt: name })
-    .class("block max-w-[calc(100cqw-48px)] max-h-[calc(100cqh-48px)] rounded-xl shadow-menu")
+    .class("block max-w-[calc(100cqw-48px)] max-h-[calc(100cqh-48px)] rounded-xl shadow-menu");

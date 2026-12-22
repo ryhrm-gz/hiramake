@@ -1,13 +1,13 @@
 /**
  * What the composer's `@` and `/` menus offer, and fake query Layers that answer with it.
  */
-import type { FileEntry, ProviderSkill } from "@hiramake/protocol"
-import { Effect, Layer } from "effect"
-import { CommandError } from "../services/Commands"
-import { ProviderSkills, WorktreeFiles } from "../services/PromptQueries"
+import type { FileEntry, ProviderSkill } from "@hiramake/protocol";
+import { Effect, Layer } from "effect";
+import { CommandError } from "../services/Commands";
+import { ProviderSkills, WorktreeFiles } from "../services/PromptQueries";
 
-const file = (path: string): FileEntry => ({ path, kind: "file" })
-const directory = (path: string): FileEntry => ({ path, kind: "directory" })
+const file = (path: string): FileEntry => ({ path, kind: "file" });
+const directory = (path: string): FileEntry => ({ path, kind: "directory" });
 
 export const sampleFiles: ReadonlyArray<FileEntry> = [
   directory("apps"),
@@ -23,7 +23,7 @@ export const sampleFiles: ReadonlyArray<FileEntry> = [
   file("apps/desktop/src/renderer/components/app/App.ts"),
   file("apps/desktop/src/renderer/components/kit/Tip.ts"),
   file("docs/design notes.md"),
-]
+];
 
 export const sampleSkills: ReadonlyArray<ProviderSkill> = [
   {
@@ -33,7 +33,8 @@ export const sampleSkills: ReadonlyArray<ProviderSkill> = [
   },
   {
     name: "effect-ui",
-    description: "effect/ui・effect/ui/html・effect/ui/kit を使うコードを書く、直す、レビューするときに使う。 (project)",
+    description:
+      "effect/ui・effect/ui/html・effect/ui/kit を使うコードを書く、直す、レビューするときに使う。 (project)",
     builtin: false,
   },
   {
@@ -47,27 +48,31 @@ export const sampleSkills: ReadonlyArray<ProviderSkill> = [
     description: "Complete a security review of the pending changes on the current branch",
     builtin: true,
   },
-  { name: "simplify", description: "Review the changed code for reuse and simplification, then apply the fixes.", builtin: true },
-]
+  {
+    name: "simplify",
+    description: "Review the changed code for reuse and simplification, then apply the fixes.",
+    builtin: true,
+  },
+];
 
 export const matchSampleFiles = (query: string): ReadonlyArray<FileEntry> =>
-  sampleFiles.filter((entry) => entry.path.toLowerCase().includes(query.toLowerCase()))
+  sampleFiles.filter((entry) => entry.path.toLowerCase().includes(query.toLowerCase()));
 
 /** The sample files and skills. */
 export const promptLayer = Layer.mergeAll(
   WorktreeFiles.toLayer(({ query }) => Effect.succeed(matchSampleFiles(query))),
   ProviderSkills.toLayer(() => Effect.succeed(sampleSkills)),
-)
+);
 
 /** Neither answers: the menus stay in their loading state. */
 export const promptLoadingLayer = Layer.mergeAll(
   WorktreeFiles.toLayer(() => Effect.never),
   ProviderSkills.toLayer(() => Effect.never),
-)
+);
 
 /** Both fail with `message`. */
 export const promptFailingLayer = (message: string) =>
   Layer.mergeAll(
     WorktreeFiles.toLayer(() => Effect.fail(new CommandError({ message }))),
     ProviderSkills.toLayer(() => Effect.fail(new CommandError({ message }))),
-  )
+  );

@@ -1,26 +1,26 @@
-import { Effect, Layer, Schedule, Schema, Stream } from "effect"
-import { Sse } from "effect/encoding"
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { HttpApiBuilder } from "effect/http-api"
-import { Api, EventMessage, isImageAttachment } from "@hiramake/protocol"
-import { AttachmentStore } from "./AttachmentStore"
-import { EventStore } from "./EventStore"
-import { GitActionService } from "./GitActionService"
-import { GitService } from "./GitService"
-import { PrimaryBranchSync } from "./PrimaryBranchSync"
-import { ProjectService } from "./ProjectService"
-import { ProviderService } from "./ProviderService"
-import { TerminalService } from "./TerminalService"
-import { WorktreeService } from "./WorktreeService"
-import { WorktreeSetupService } from "./WorktreeSetupService"
+import { Effect, Layer, Schedule, Schema, Stream } from "effect";
+import { Sse } from "effect/encoding";
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { HttpApiBuilder } from "effect/http-api";
+import { Api, EventMessage, isImageAttachment } from "@hiramake/protocol";
+import { AttachmentStore } from "./AttachmentStore";
+import { EventStore } from "./EventStore";
+import { GitActionService } from "./GitActionService";
+import { GitService } from "./GitService";
+import { PrimaryBranchSync } from "./PrimaryBranchSync";
+import { ProjectService } from "./ProjectService";
+import { ProviderService } from "./ProviderService";
+import { TerminalService } from "./TerminalService";
+import { WorktreeService } from "./WorktreeService";
+import { WorktreeSetupService } from "./WorktreeSetupService";
 
 /** Every endpoint of the shared HttpApi's threads, mapped onto ProviderService and the log. */
 const ThreadsHandlers = HttpApiBuilder.group(
   Api,
   "threads",
-  Effect.fn(function*(handlers) {
-    const threads = yield* ProviderService
-    const store = yield* EventStore
+  Effect.fn(function* (handlers) {
+    const threads = yield* ProviderService;
+    const store = yield* EventStore;
     return handlers.handleAll({
       getThreadEvents: ({ params, query }) =>
         store.threadEvents(params.threadId, query.after).pipe(Effect.map((events) => ({ events }))),
@@ -28,42 +28,42 @@ const ThreadsHandlers = HttpApiBuilder.group(
       startThread: ({ payload }) => threads.startThread(payload),
       sendTurn: ({ params, payload }) => threads.sendTurn(params.threadId, payload),
       interrupt: ({ params }) => threads.interrupt(params.threadId),
-      respondToApproval: ({ params, payload }) =>
-        threads.respondToApproval(params.threadId, params.requestId, payload),
+      respondToApproval: ({ params, payload }) => threads.respondToApproval(params.threadId, params.requestId, payload),
       stopThread: ({ params }) => threads.stopThread(params.threadId),
       deleteThread: ({ params }) => threads.deleteThread(params.threadId),
       resumeThread: ({ params }) => threads.resumeThread(params.threadId),
-      setPermissionMode: ({ params, payload }) =>
-        threads.setPermissionMode(params.threadId, payload.permissionMode),
+      setPermissionMode: ({ params, payload }) => threads.setPermissionMode(params.threadId, payload.permissionMode),
       setModel: ({ params, payload }) => threads.setModel(params.threadId, payload.model),
       setEffort: ({ params, payload }) => threads.setEffort(params.threadId, payload.effort),
       countRunningThreads: () =>
-        store.workspace.pipe(Effect.map(({ threads }) => ({
-          count: [...threads.values()].filter((thread) => thread.status === "running").length,
-        }))),
+        store.workspace.pipe(
+          Effect.map(({ threads }) => ({
+            count: [...threads.values()].filter((thread) => thread.status === "running").length,
+          })),
+        ),
       health: () => Effect.void,
-    })
+    });
   }),
-)
+);
 
 const AttachmentsHandlers = HttpApiBuilder.group(
   Api,
   "attachments",
-  Effect.fn(function*(handlers) {
-    const attachments = yield* AttachmentStore
+  Effect.fn(function* (handlers) {
+    const attachments = yield* AttachmentStore;
     return handlers.handleAll({
       uploadAttachment: ({ query, payload }) => attachments.save({ ...query, bytes: payload }),
-    })
+    });
   }),
-)
+);
 
 const ProjectsHandlers = HttpApiBuilder.group(
   Api,
   "projects",
-  Effect.fn(function*(handlers) {
-    const projects = yield* ProjectService
-    const worktrees = yield* WorktreeService
-    const setup = yield* WorktreeSetupService
+  Effect.fn(function* (handlers) {
+    const projects = yield* ProjectService;
+    const worktrees = yield* WorktreeService;
+    const setup = yield* WorktreeSetupService;
     return handlers.handleAll({
       addProject: ({ payload }) => projects.addProject(payload.cwd),
       removeProject: ({ query }) => projects.removeProject(query.cwd),
@@ -72,48 +72,47 @@ const ProjectsHandlers = HttpApiBuilder.group(
       runWorktreeSetup: ({ payload }) => setup.run(payload.path),
       removeWorktree: ({ query }) => worktrees.removeWorktree(query.path),
       discardWorktree: ({ payload }) => worktrees.discardWorktree(payload.path),
-    })
+    });
   }),
-)
+);
 
 const SettingsHandlers = HttpApiBuilder.group(
   Api,
   "settings",
-  Effect.fn(function*(handlers) {
-    const worktrees = yield* WorktreeService
+  Effect.fn(function* (handlers) {
+    const worktrees = yield* WorktreeService;
     return handlers.handleAll({
       updateSettings: ({ payload }) => worktrees.updateSettings(payload),
-    })
+    });
   }),
-)
+);
 
 const ProvidersHandlers = HttpApiBuilder.group(
   Api,
   "providers",
-  Effect.fn(function*(handlers) {
-    const providers = yield* ProviderService
+  Effect.fn(function* (handlers) {
+    const providers = yield* ProviderService;
     return handlers.handleAll({
       listProviderModels: () => providers.listProviderModels(),
       refreshProviderModels: () => providers.listProviderModels({ refresh: true }),
       listProviderSkills: ({ params, query }) =>
         providers.listProviderSkills(params.provider, query.cwd).pipe(Effect.map((skills) => ({ skills }))),
-    })
+    });
   }),
-)
+);
 
 const GitHandlers = HttpApiBuilder.group(
   Api,
   "git",
-  Effect.fn(function*(handlers) {
-    const git = yield* GitService
-    const actions = yield* GitActionService
-    const primaryBranches = yield* PrimaryBranchSync
+  Effect.fn(function* (handlers) {
+    const git = yield* GitService;
+    const actions = yield* GitActionService;
+    const primaryBranches = yield* PrimaryBranchSync;
     return handlers.handleAll({
       getGitStatus: ({ query }) => git.getStatus(query.path),
       getGitDiff: ({ query }) => git.getDiff(query),
       getGitBranchChanges: ({ query }) => git.getBranchChanges(query.path),
-      searchFiles: ({ query }) =>
-        git.searchFiles(query.path, query.query).pipe(Effect.map((entries) => ({ entries }))),
+      searchFiles: ({ query }) => git.searchFiles(query.path, query.query).pipe(Effect.map((entries) => ({ entries }))),
       listFiles: ({ query }) => git.listFiles(query.path).pipe(Effect.map((files) => ({ files }))),
       readFile: ({ query }) => git.readFile(query.path, query.file),
       pushBranch: ({ payload }) => git.push(payload.path),
@@ -121,124 +120,131 @@ const GitHandlers = HttpApiBuilder.group(
       mergeFromBase: ({ payload }) => git.mergeFromBase(payload.path),
       pullPrimaryBranches: () => primaryBranches.pull,
       startGitAction: ({ payload }) => actions.start(payload),
-    })
+    });
   }),
-)
+);
 
 const TerminalsHandlers = HttpApiBuilder.group(
   Api,
   "terminals",
-  Effect.fn(function*(handlers) {
-    const terminals = yield* TerminalService
+  Effect.fn(function* (handlers) {
+    const terminals = yield* TerminalService;
     return handlers.handleAll({
-      listTerminals: ({ query }) =>
-        terminals.list(query.cwd).pipe(Effect.map((list) => ({ terminals: list }))),
+      listTerminals: ({ query }) => terminals.list(query.cwd).pipe(Effect.map((list) => ({ terminals: list }))),
       createTerminal: ({ payload }) => terminals.create(payload),
       closeTerminal: ({ params }) => terminals.close(params.terminalId),
-    })
+    });
   }),
-)
+);
 
 /**
  * GET /attachments/:id — the file, for an `<img>`. Its type comes from whoever uploaded it, so a browser
  * must neither guess another one nor run the file as a page.
  */
-const AttachmentRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
-  const attachments = yield* AttachmentStore
-  yield* router.add(
-    "GET",
-    "/attachments/:id",
-    Effect.gen(function*() {
-      const { id } = yield* HttpRouter.params
-      const { attachment, bytes } = yield* attachments.read(id ?? "")
-      return HttpServerResponse.uint8Array(bytes, {
-        contentType: isImageAttachment(attachment) ? attachment.mimeType : "application/octet-stream",
-        headers: {
-          "cache-control": "private, max-age=31536000, immutable",
-          "content-security-policy": "sandbox",
-          "x-content-type-options": "nosniff",
-        },
-      })
-    }).pipe(
-      Effect.catchTag("AttachmentNotFound", () =>
-        Effect.succeed(HttpServerResponse.text("Attachment not found", { status: 404 }))),
-    ),
-  )
-}))
+const AttachmentRoute = HttpRouter.use(
+  Effect.fnUntraced(function* (router) {
+    const attachments = yield* AttachmentStore;
+    yield* router.add(
+      "GET",
+      "/attachments/:id",
+      Effect.gen(function* () {
+        const { id } = yield* HttpRouter.params;
+        const { attachment, bytes } = yield* attachments.read(id ?? "");
+        return HttpServerResponse.uint8Array(bytes, {
+          contentType: isImageAttachment(attachment) ? attachment.mimeType : "application/octet-stream",
+          headers: {
+            "cache-control": "private, max-age=31536000, immutable",
+            "content-security-policy": "sandbox",
+            "x-content-type-options": "nosniff",
+          },
+        });
+      }).pipe(
+        Effect.catchTag("AttachmentNotFound", () =>
+          Effect.succeed(HttpServerResponse.text("Attachment not found", { status: 404 })),
+        ),
+      ),
+    );
+  }),
+);
 
 const EventsQuery = Schema.Struct({
   after: Schema.optional(Schema.NumberFromString),
   threadId: Schema.optional(Schema.String),
-})
+});
 
 /**
  * Events: GET /events, with a `GitRefsUpdated` when a pull changed git, or GET /events?threadId=...&after=<seq> for
  * one thread's.
  * id = seq, so an EventSource that reconnects to a thread's resumes via Last-Event-ID by itself.
  */
-const EventsRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
-  const store = yield* EventStore
-  const primaryBranches = yield* PrimaryBranchSync
-  const encode = Schema.encodeSync(EventMessage)
+const EventsRoute = HttpRouter.use(
+  Effect.fnUntraced(function* (router) {
+    const store = yield* EventStore;
+    const primaryBranches = yield* PrimaryBranchSync;
+    const encode = Schema.encodeSync(EventMessage);
 
-  yield* router.add(
-    "GET",
-    "/events",
-    Effect.gen(function*() {
-      const request = yield* HttpServerRequest.HttpServerRequest
-      const query = yield* HttpServerRequest.schemaSearchParams(EventsQuery)
-      const lastEventId = Number(request.headers["last-event-id"])
-      const after = Number.isInteger(lastEventId) ? lastEventId : (query.after ?? 0)
+    yield* router.add(
+      "GET",
+      "/events",
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const query = yield* HttpServerRequest.schemaSearchParams(EventsQuery);
+        const lastEventId = Number(request.headers["last-event-id"]);
+        const after = Number.isInteger(lastEventId) ? lastEventId : (query.after ?? 0);
 
-      const messages = query.threadId === undefined
-        ? Stream.merge(store.stream, primaryBranches.updates)
-        : store.threadStream(query.threadId, after)
-      const events = messages.pipe(
-        Stream.map((e) =>
-          Sse.encoder.write({
-            _tag: "Event",
-            id: "seq" in e ? String(e.seq) : undefined,
-            event: "message",
-            data: JSON.stringify(encode(e)),
-          })
-        ),
-      )
-      // Comment lines keep idle connections (and Bun's idle timeout) from closing the stream.
-      const keepAlive = Stream.fromEffectSchedule(Effect.succeed(": ping\n\n"), Schedule.spaced("5 seconds"))
+        const messages =
+          query.threadId === undefined
+            ? Stream.merge(store.stream, primaryBranches.updates)
+            : store.threadStream(query.threadId, after);
+        const events = messages.pipe(
+          Stream.map((e) =>
+            Sse.encoder.write({
+              _tag: "Event",
+              id: "seq" in e ? String(e.seq) : undefined,
+              event: "message",
+              data: JSON.stringify(encode(e)),
+            }),
+          ),
+        );
+        // Comment lines keep idle connections (and Bun's idle timeout) from closing the stream.
+        const keepAlive = Stream.fromEffectSchedule(Effect.succeed(": ping\n\n"), Schedule.spaced("5 seconds"));
 
-      return HttpServerResponse.stream(Stream.encodeText(Stream.merge(events, keepAlive)), {
-        contentType: "text/event-stream",
-        headers: { "cache-control": "no-cache" },
-      })
-    }).pipe(
-      Effect.catchTag("SchemaError", () => Effect.succeed(HttpServerResponse.text("invalid query", { status: 400 }))),
-    ),
-  )
-}))
-
-const TerminalWsRoute = HttpRouter.use(Effect.fnUntraced(function*(router) {
-  const terminals = yield* TerminalService
-
-  yield* router.add(
-    "GET",
-    "/terminals/:terminalId/ws",
-    Effect.gen(function*() {
-      const request = yield* HttpServerRequest.HttpServerRequest
-      const params = yield* HttpRouter.params
-      const terminalId = params.terminalId
-      if (!terminalId || !(yield* terminals.has(terminalId))) {
-        return HttpServerResponse.text("Terminal not found", { status: 404 })
-      }
-      const socket = yield* request.upgrade
-      yield* terminals.attach(terminalId, socket).pipe(Effect.catchTag("TerminalNotFound", () => Effect.void))
-      return HttpServerResponse.empty()
-    }).pipe(
-      Effect.catchTag("HttpServerError", () =>
-        Effect.succeed(HttpServerResponse.text("WebSocket upgrade failed", { status: 400 }))
+        return HttpServerResponse.stream(Stream.encodeText(Stream.merge(events, keepAlive)), {
+          contentType: "text/event-stream",
+          headers: { "cache-control": "no-cache" },
+        });
+      }).pipe(
+        Effect.catchTag("SchemaError", () => Effect.succeed(HttpServerResponse.text("invalid query", { status: 400 }))),
       ),
-    ),
-  )
-}))
+    );
+  }),
+);
+
+const TerminalWsRoute = HttpRouter.use(
+  Effect.fnUntraced(function* (router) {
+    const terminals = yield* TerminalService;
+
+    yield* router.add(
+      "GET",
+      "/terminals/:terminalId/ws",
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const params = yield* HttpRouter.params;
+        const terminalId = params.terminalId;
+        if (!terminalId || !(yield* terminals.has(terminalId))) {
+          return HttpServerResponse.text("Terminal not found", { status: 404 });
+        }
+        const socket = yield* request.upgrade;
+        yield* terminals.attach(terminalId, socket).pipe(Effect.catchTag("TerminalNotFound", () => Effect.void));
+        return HttpServerResponse.empty();
+      }).pipe(
+        Effect.catchTag("HttpServerError", () =>
+          Effect.succeed(HttpServerResponse.text("WebSocket upgrade failed", { status: 400 })),
+        ),
+      ),
+    );
+  }),
+);
 
 export const HttpLive = Layer.mergeAll(
   HttpApiBuilder.layer(Api, { openapiPath: "/openapi.json" }).pipe(
@@ -257,4 +263,4 @@ export const HttpLive = Layer.mergeAll(
   AttachmentRoute,
   EventsRoute,
   TerminalWsRoute,
-)
+);

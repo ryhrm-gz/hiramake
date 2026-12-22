@@ -1,6 +1,6 @@
-import { Case } from "effect/ui/testing"
-import { attachmentsLayer, sampleImage } from "../../fixtures/attachments"
-import { AttachedImage, AttachedImageMessage } from "./AttachedImage"
+import { Case } from "effect/ui/testing";
+import { attachmentsLayer, sampleImage } from "../../fixtures/attachments";
+import { AttachedImage, AttachedImageMessage } from "./AttachedImage";
 
 export const AttachedImageCases = Case.make(AttachedImage, {
   sent: { props: { attachment: sampleImage, size: "sent" }, layer: attachmentsLayer },
@@ -9,4 +9,4 @@ export const AttachedImageCases = Case.make(AttachedImage, {
     messages: [AttachedImageMessage.ClickedThumbnail()],
     layer: attachmentsLayer,
   },
-})
+});

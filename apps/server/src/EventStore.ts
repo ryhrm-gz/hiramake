@@ -1,5 +1,5 @@
-import { Context, DateTime, Effect, Layer, PubSub, Schema, Semaphore, Stream, Struct } from "effect"
-import { SqlClient, SqlSchema } from "effect/sql"
+import { Context, DateTime, Effect, Layer, PubSub, Schema, Semaphore, Stream, Struct } from "effect";
+import { SqlClient, SqlSchema } from "effect/sql";
 import {
   AgentPermissionModeSeq,
   AppEvent,
@@ -19,8 +19,8 @@ import {
   WorktreeSetup,
   WorktreeSetupState,
   WorktreeState,
-} from "@hiramake/protocol"
-import { cutOutput, MAX_KEPT_CHARS, MAX_PREVIEW_CHARS } from "./ToolOutput"
+} from "@hiramake/protocol";
+import { cutOutput, MAX_KEPT_CHARS, MAX_PREVIEW_CHARS } from "./ToolOutput";
 
 /**
  * The event log and what it adds up to, in SQLite, and a PubSub for live subscribers. Every event reaches clients
@@ -30,251 +30,265 @@ import { cutOutput, MAX_KEPT_CHARS, MAX_PREVIEW_CHARS } from "./ToolOutput"
  * saved with the event that changed it, and none is ever worked out from the log again. The log is there for what
  * was said and done in a thread.
  */
-export class EventStore extends Context.Service<EventStore, {
-  /**
-   * Gives the seq of the event. A completed message or thought also takes the place of the deltas it was streamed
-   * in, and a ThreadDeleted that of everything in its thread. An event of a thread that is already gone, such as
-   * the last words of an agent being stopped, is left out.
-   *
-   * A long tool output is put aside for `toolOutput`, and only a preview of it goes into the log and to clients.
-   */
-  append(event: AppEvent): Effect.Effect<number>
-  /** Appends the events that `decide` finds called for in the workspace, which nothing else changes meanwhile. */
-  appendFrom(decide: (workspace: WorkspaceState) => ReadonlyArray<AppEvent>): Effect.Effect<void>
-  /** The projects, worktrees, threads and settings as they are now. */
-  readonly workspace: Effect.Effect<WorkspaceState>
-  /** The workspace, then every event from there on, with no gap and no duplicates. */
-  readonly stream: Stream.Stream<EventMessage>
-  /** What is in the log about a thread after `afterSeq`, oldest first. */
-  threadEvents(threadId: string, afterSeq: number): Effect.Effect<ReadonlyArray<StoredEvent>>
-  /** `threadEvents`, then the thread's events as they happen, with no gap and no duplicates. */
-  threadStream(threadId: string, afterSeq: number): Stream.Stream<StoredEvent>
-  /** An output that its ToolCompleted, the event `seq`, has only a preview of. */
-  toolOutput(seq: number): Effect.Effect<ToolOutput, ToolOutputNotFound>
-  /** Only events appended after the stream starts; no backlog. */
-  readonly live: Stream.Stream<StoredEvent>
-}>()("hiramake/server/EventStore") {
+export class EventStore extends Context.Service<
+  EventStore,
+  {
+    /**
+     * Gives the seq of the event. A completed message or thought also takes the place of the deltas it was streamed
+     * in, and a ThreadDeleted that of everything in its thread. An event of a thread that is already gone, such as
+     * the last words of an agent being stopped, is left out.
+     *
+     * A long tool output is put aside for `toolOutput`, and only a preview of it goes into the log and to clients.
+     */
+    append(event: AppEvent): Effect.Effect<number>;
+    /** Appends the events that `decide` finds called for in the workspace, which nothing else changes meanwhile. */
+    appendFrom(decide: (workspace: WorkspaceState) => ReadonlyArray<AppEvent>): Effect.Effect<void>;
+    /** The projects, worktrees, threads and settings as they are now. */
+    readonly workspace: Effect.Effect<WorkspaceState>;
+    /** The workspace, then every event from there on, with no gap and no duplicates. */
+    readonly stream: Stream.Stream<EventMessage>;
+    /** What is in the log about a thread after `afterSeq`, oldest first. */
+    threadEvents(threadId: string, afterSeq: number): Effect.Effect<ReadonlyArray<StoredEvent>>;
+    /** `threadEvents`, then the thread's events as they happen, with no gap and no duplicates. */
+    threadStream(threadId: string, afterSeq: number): Stream.Stream<StoredEvent>;
+    /** An output that its ToolCompleted, the event `seq`, has only a preview of. */
+    toolOutput(seq: number): Effect.Effect<ToolOutput, ToolOutputNotFound>;
+    /** Only events appended after the stream starts; no backlog. */
+    readonly live: Stream.Stream<StoredEvent>;
+  }
+>()("hiramake/server/EventStore") {
   /** Needs the tables of `Database`. */
-  static readonly layer = Layer.effect(EventStore, Effect.suspend(() => make)).pipe(Layer.orDie)
+  static readonly layer = Layer.effect(
+    EventStore,
+    Effect.suspend(() => make),
+  ).pipe(Layer.orDie);
 }
 
 interface EventRow {
-  readonly seq: number
-  readonly at: string
-  readonly payload: string
+  readonly seq: number;
+  readonly at: string;
+  readonly payload: string;
 }
 
-const EventJson = Schema.fromJsonString(AppEvent)
+const EventJson = Schema.fromJsonString(AppEvent);
 
 const ProjectRow = Schema.Struct({
   ...ProjectState.fields,
   worktreeSetup: Schema.fromJsonString(WorktreeSetup),
   removed: Schema.BooleanFromBit,
-})
+});
 const WorktreeRow = Schema.Struct({
   ...WorktreeState.fields,
   setup: Schema.NullOr(Schema.fromJsonString(WorktreeSetupState)),
   removed: Schema.BooleanFromBit,
-})
+});
 
 /** `status` has no column: a thread runs while it has an active turn. */
 const ThreadRow = Schema.Struct({
   ...Struct.omit(ThreadState.fields, ["status"]),
   stopped: Schema.BooleanFromBit,
   pendingApprovals: Schema.fromJsonString(Schema.Array(PendingApproval)),
-})
+});
 
 const SettingsRow = Schema.Struct({
   settings: Schema.fromJsonString(Settings),
   agentPermissionModeSeq: Schema.fromJsonString(AgentPermissionModeSeq),
-})
+});
 
-const ToolOutputJson = Schema.fromJsonString(ToolOutput)
-const encodeToolOutput = Schema.encodeSync(ToolOutputJson)
-const decodeToolOutput = Schema.decodeUnknownEffect(ToolOutputJson)
+const ToolOutputJson = Schema.fromJsonString(ToolOutput);
+const encodeToolOutput = Schema.encodeSync(ToolOutputJson);
+const decodeToolOutput = Schema.decodeUnknownEffect(ToolOutputJson);
 
-const encodeEvent = Schema.encodeSync(EventJson)
-const decodeEvent = Schema.decodeUnknownEffect(EventJson)
-const encodeProject = Schema.encodeSync(ProjectRow)
-const encodeWorktree = Schema.encodeSync(WorktreeRow)
-const encodeThread = Schema.encodeSync(ThreadRow)
-const encodeSettings = Schema.encodeSync(SettingsRow)
+const encodeEvent = Schema.encodeSync(EventJson);
+const decodeEvent = Schema.decodeUnknownEffect(EventJson);
+const encodeProject = Schema.encodeSync(ProjectRow);
+const encodeWorktree = Schema.encodeSync(WorktreeRow);
+const encodeThread = Schema.encodeSync(ThreadRow);
+const encodeSettings = Schema.encodeSync(SettingsRow);
 
 /** Less free space than this in the file is left for new events to fill. */
-const KEPT_FREE_BYTES = 16 * 1024 * 1024
+const KEPT_FREE_BYTES = 16 * 1024 * 1024;
 /** How much is given back to the disk at a time, so that nothing waits long for the database. */
-const RECLAIMED_PAGES = 2000
+const RECLAIMED_PAGES = 2000;
 
-const make = Effect.gen(function*() {
-  const sql = yield* SqlClient.SqlClient
-  const pubsub = yield* Effect.acquireRelease(PubSub.unbounded<StoredEvent>(), PubSub.shutdown)
+const make = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const pubsub = yield* Effect.acquireRelease(PubSub.unbounded<StoredEvent>(), PubSub.shutdown);
   // An event is saved, taken into `workspace` and published before the next one is, or subscribers could see them
   // out of order.
-  const lock = yield* Semaphore.make(1)
+  const lock = yield* Semaphore.make(1);
 
-  let workspace = yield* loadWorkspace
+  let workspace = yield* loadWorkspace;
 
   const saveProject = (project: ProjectState) => {
-    const row = encodeProject(project)
+    const row = encodeProject(project);
     return sql`INSERT INTO projects ${sql.insert(row)}
-      ON CONFLICT (project_id) DO UPDATE SET ${sql.update(row, ["projectId"])}`
-  }
+      ON CONFLICT (project_id) DO UPDATE SET ${sql.update(row, ["projectId"])}`;
+  };
   const saveWorktree = (worktree: WorktreeState) => {
-    const row = encodeWorktree(worktree)
+    const row = encodeWorktree(worktree);
     return sql`INSERT INTO worktrees ${sql.insert(row)}
-      ON CONFLICT (worktree_id) DO UPDATE SET ${sql.update(row, ["worktreeId"])}`
-  }
+      ON CONFLICT (worktree_id) DO UPDATE SET ${sql.update(row, ["worktreeId"])}`;
+  };
   const saveThread = ({ status: _, ...thread }: ThreadState) => {
-    const row = encodeThread(thread)
+    const row = encodeThread(thread);
     return sql`INSERT INTO threads ${sql.insert(row)}
-      ON CONFLICT (thread_id) DO UPDATE SET ${sql.update(row, ["threadId"])}`
-  }
+      ON CONFLICT (thread_id) DO UPDATE SET ${sql.update(row, ["threadId"])}`;
+  };
   const saveSettings = (settings: typeof SettingsRow.Type) => {
-    const row = encodeSettings(settings)
-    return sql`INSERT INTO settings ${sql.insert({ id: 1, ...row })} ON CONFLICT (id) DO UPDATE SET ${sql.update(row)}`
-  }
+    const row = encodeSettings(settings);
+    return sql`INSERT INTO settings ${sql.insert({ id: 1, ...row })} ON CONFLICT (id) DO UPDATE SET ${sql.update(row)}`;
+  };
 
   /** Saves what is different in `next`. */
-  const saveChanges = Effect.fnUntraced(function*(next: WorkspaceState) {
-    yield* Effect.forEach(changes(workspace.projects, next.projects).saved, saveProject, { discard: true })
-    yield* Effect.forEach(changes(workspace.worktrees, next.worktrees).saved, saveWorktree, { discard: true })
-    const threads = changes(workspace.threads, next.threads)
-    yield* Effect.forEach(threads.saved, saveThread, { discard: true })
+  const saveChanges = Effect.fnUntraced(function* (next: WorkspaceState) {
+    yield* Effect.forEach(changes(workspace.projects, next.projects).saved, saveProject, { discard: true });
+    yield* Effect.forEach(changes(workspace.worktrees, next.worktrees).saved, saveWorktree, { discard: true });
+    const threads = changes(workspace.threads, next.threads);
+    yield* Effect.forEach(threads.saved, saveThread, { discard: true });
     // Its events go with it.
-    yield* Effect.forEach(threads.deleted, (id) => sql`DELETE FROM threads WHERE thread_id = ${id}`, { discard: true })
-    if (next.settings !== workspace.settings) yield* saveSettings(next)
-  })
+    yield* Effect.forEach(threads.deleted, (id) => sql`DELETE FROM threads WHERE thread_id = ${id}`, { discard: true });
+    if (next.settings !== workspace.settings) yield* saveSettings(next);
+  });
 
   /** Only deltas of what is still streaming are in the log, so going by type finds them at once. */
   const deleteDeltas = (event: typeof AppEvent.Type) => {
-    if (event._tag !== "MessageCompleted" && event._tag !== "ThinkingCompleted") return Effect.void
-    const deltas = event._tag === "MessageCompleted" ? "MessageDelta" : "ThinkingDelta"
+    if (event._tag !== "MessageCompleted" && event._tag !== "ThinkingCompleted") return Effect.void;
+    const deltas = event._tag === "MessageCompleted" ? "MessageDelta" : "ThinkingDelta";
     return sql`DELETE FROM events INDEXED BY events_type WHERE type = ${deltas} AND thread_id = ${event.threadId}
       AND payload ->> '$.turnId' = ${event.turnId}
-      AND payload ->> '$.parentToolUseId' IS ${event.parentToolUseId ?? null}`
-  }
+      AND payload ->> '$.parentToolUseId' IS ${event.parentToolUseId ?? null}`;
+  };
 
   const saveToolOutput = (seq: number, output: string) => {
-    const data = Bun.zstdCompressSync(encodeToolOutput(cutOutput(output, MAX_KEPT_CHARS)))
-    return sql`INSERT INTO tool_outputs ${sql.insert({ seq, data })}`
-  }
+    const data = Bun.zstdCompressSync(encodeToolOutput(cutOutput(output, MAX_KEPT_CHARS)));
+    return sql`INSERT INTO tool_outputs ${sql.insert({ seq, data })}`;
+  };
 
   /** Keeps the files of a message for as long as its thread is there. */
   const claimAttachments = (event: AppEvent) =>
     event._tag === "TurnStarted" && event.attachments !== undefined && event.attachments.length > 0
       ? sql`UPDATE attachments SET thread_id = ${event.threadId}
-          WHERE ${sql.in("id", event.attachments.map(({ id }) => id))}`
-      : Effect.void
+          WHERE ${sql.in(
+            "id",
+            event.attachments.map(({ id }) => id),
+          )}`
+      : Effect.void;
 
   const appendUnlocked = Effect.fnUntraced(
-    function*(reported: AppEvent) {
-      const event = withPreview(reported)
-      const threadId = "threadId" in event ? event.threadId : null
+    function* (reported: AppEvent) {
+      const event = withPreview(reported);
+      const threadId = "threadId" in event ? event.threadId : null;
       if (threadId !== null && event._tag !== "ThreadStarted" && !workspace.threads.has(threadId)) {
-        return workspace.lastSeq
+        return workspace.lastSeq;
       }
-      const at = DateTime.formatIso(yield* DateTime.now)
-      const { stored, next } = yield* sql.withTransaction(Effect.gen(function*() {
-        yield* deleteDeltas(event)
-        const [inserted] = yield* sql<{ readonly seq: number }>`INSERT INTO events ${
-          sql.insert({
+      const at = DateTime.formatIso(yield* DateTime.now);
+      const { stored, next } = yield* sql.withTransaction(
+        Effect.gen(function* () {
+          yield* deleteDeltas(event);
+          const [inserted] = yield* sql<{ readonly seq: number }>`INSERT INTO events ${sql.insert({
             threadId: event._tag === "ThreadDeleted" ? null : threadId,
             type: event._tag,
             at,
             payload: encodeEvent(event),
-          })
-        } RETURNING seq`
-        const stored: StoredEvent = { seq: inserted!.seq, at, event }
-        if (reported._tag === "ToolCompleted" && event !== reported) yield* saveToolOutput(stored.seq, reported.output)
-        const next = { ...applyStoredEvent(workspace, stored), lastSeq: stored.seq }
-        yield* saveChanges(next)
-        yield* claimAttachments(event)
-        return { stored, next }
-      }))
-      workspace = next
-      yield* PubSub.publish(pubsub, stored)
-      return stored.seq
+          })} RETURNING seq`;
+          const stored: StoredEvent = { seq: inserted!.seq, at, event };
+          if (reported._tag === "ToolCompleted" && event !== reported)
+            yield* saveToolOutput(stored.seq, reported.output);
+          const next = { ...applyStoredEvent(workspace, stored), lastSeq: stored.seq };
+          yield* saveChanges(next);
+          yield* claimAttachments(event);
+          return { stored, next };
+        }),
+      );
+      workspace = next;
+      yield* PubSub.publish(pubsub, stored);
+      return stored.seq;
     },
     Effect.orDie,
     Effect.uninterruptible,
-  )
+  );
 
-  const append = Effect.fn("EventStore.append")(appendUnlocked, Semaphore.withPermits(lock, 1))
+  const append = Effect.fn("EventStore.append")(appendUnlocked, Semaphore.withPermits(lock, 1));
 
   const appendFrom = Effect.fn("EventStore.appendFrom")(
     (decide: (workspace: WorkspaceState) => ReadonlyArray<AppEvent>) =>
       Effect.suspend(() => Effect.forEach(decide(workspace), appendUnlocked, { discard: true })),
     Effect.uninterruptible,
     Semaphore.withPermits(lock, 1),
-  )
+  );
 
-  const reportedRows = new Set<number>()
+  const reportedRows = new Set<number>();
   /** A row that can't be read, such as one written before its event changed, is left out with a warning. */
-  const decodeEvents = Effect.fnUntraced(function*(rows: ReadonlyArray<EventRow>) {
-    const events: Array<StoredEvent> = []
-    const unreadable: Array<number> = []
+  const decodeEvents = Effect.fnUntraced(function* (rows: ReadonlyArray<EventRow>) {
+    const events: Array<StoredEvent> = [];
+    const unreadable: Array<number> = [];
     for (const { seq, at, payload } of rows) {
-      const event = yield* Effect.option(decodeEvent(payload))
-      if (event._tag === "Some") events.push({ seq, at, event: event.value })
-      else if (!reportedRows.has(seq)) unreadable.push(seq)
+      const event = yield* Effect.option(decodeEvent(payload));
+      if (event._tag === "Some") events.push({ seq, at, event: event.value });
+      else if (!reportedRows.has(seq)) unreadable.push(seq);
     }
     if (unreadable.length > 0) {
-      unreadable.forEach((seq) => reportedRows.add(seq))
-      yield* Effect.logWarning(`Left out events that can't be read: seq ${unreadable.join(", ")}`)
+      unreadable.forEach((seq) => reportedRows.add(seq));
+      yield* Effect.logWarning(`Left out events that can't be read: seq ${unreadable.join(", ")}`);
     }
-    return events
-  })
+    return events;
+  });
 
-  const threadEvents = Effect.fn("EventStore.threadEvents")(function*(threadId: string, afterSeq: number) {
+  const threadEvents = Effect.fn("EventStore.threadEvents")(function* (threadId: string, afterSeq: number) {
     const rows = yield* sql<EventRow>`SELECT seq, at, payload FROM events
-      WHERE thread_id = ${threadId} AND seq > ${afterSeq} ORDER BY seq`
-    return yield* decodeEvents(rows)
-  }, Effect.orDie)
+      WHERE thread_id = ${threadId} AND seq > ${afterSeq} ORDER BY seq`;
+    return yield* decodeEvents(rows);
+  }, Effect.orDie);
 
-  const toolOutput = Effect.fn("EventStore.toolOutput")(function*(seq: number) {
+  const toolOutput = Effect.fn("EventStore.toolOutput")(function* (seq: number) {
     const [row] = yield* sql<{ readonly data: Uint8Array<ArrayBuffer> }>`SELECT data FROM tool_outputs
-      WHERE seq = ${seq}`.pipe(Effect.orDie)
-    if (row === undefined) return yield* new ToolOutputNotFound({ seq })
-    return yield* decodeToolOutput(Bun.zstdDecompressSync(row.data).toString()).pipe(Effect.orDie)
-  })
+      WHERE seq = ${seq}`.pipe(Effect.orDie);
+    if (row === undefined) return yield* new ToolOutputNotFound({ seq });
+    return yield* decodeToolOutput(Bun.zstdDecompressSync(row.data).toString()).pipe(Effect.orDie);
+  });
 
   // Both subscribe first and then read: an event in between is in both, and its seq drops the second.
-  const stream = Stream.unwrap(Effect.gen(function*() {
-    const subscription = yield* PubSub.subscribe(pubsub)
-    const now = workspace
-    return Stream.concat(
-      Stream.succeed<EventMessage>(toSnapshot(now)),
-      Stream.fromSubscription(subscription).pipe(Stream.filter(({ seq }) => seq > now.lastSeq)),
-    )
-  }))
+  const stream = Stream.unwrap(
+    Effect.gen(function* () {
+      const subscription = yield* PubSub.subscribe(pubsub);
+      const now = workspace;
+      return Stream.concat(
+        Stream.succeed<EventMessage>(toSnapshot(now)),
+        Stream.fromSubscription(subscription).pipe(Stream.filter(({ seq }) => seq > now.lastSeq)),
+      );
+    }),
+  );
 
   const threadStream = (threadId: string, afterSeq: number) =>
-    Stream.unwrap(Effect.gen(function*() {
-      const subscription = yield* PubSub.subscribe(pubsub)
-      const backlog = yield* threadEvents(threadId, afterSeq)
-      const last = backlog.at(-1)?.seq ?? afterSeq
-      return Stream.concat(
-        Stream.fromIterable(backlog),
-        Stream.fromSubscription(subscription).pipe(
-          Stream.filter(({ seq, event }) => seq > last && "threadId" in event && event.threadId === threadId),
-        ),
-      )
-    }))
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const subscription = yield* PubSub.subscribe(pubsub);
+        const backlog = yield* threadEvents(threadId, afterSeq);
+        const last = backlog.at(-1)?.seq ?? afterSeq;
+        return Stream.concat(
+          Stream.fromIterable(backlog),
+          Stream.fromSubscription(subscription).pipe(
+            Stream.filter(({ seq, event }) => seq > last && "threadId" in event && event.threadId === threadId),
+          ),
+        );
+      }),
+    );
 
-  const live = Stream.unwrap(Effect.map(PubSub.subscribe(pubsub), Stream.fromSubscription))
+  const live = Stream.unwrap(Effect.map(PubSub.subscribe(pubsub), Stream.fromSubscription));
 
-  const freeBytes = Effect.gen(function*() {
-    const [free] = yield* sql<{ readonly freelistCount: number }>`PRAGMA freelist_count`
-    const [page] = yield* sql<{ readonly pageSize: number }>`PRAGMA page_size`
-    return free!.freelistCount * page!.pageSize
-  })
+  const freeBytes = Effect.gen(function* () {
+    const [free] = yield* sql<{ readonly freelistCount: number }>`PRAGMA freelist_count`;
+    const [page] = yield* sql<{ readonly pageSize: number }>`PRAGMA page_size`;
+    return free!.freelistCount * page!.pageSize;
+  });
   /** Gives the space of deleted threads back to the disk; SQLite keeps it in the file otherwise. */
-  const reclaimSpace = Effect.gen(function*() {
+  const reclaimSpace = Effect.gen(function* () {
     while ((yield* freeBytes) > KEPT_FREE_BYTES) {
-      yield* sql`PRAGMA incremental_vacuum(${sql.literal(`${RECLAIMED_PAGES}`)})`
-      yield* Effect.sleep("50 millis")
+      yield* sql`PRAGMA incremental_vacuum(${sql.literal(`${RECLAIMED_PAGES}`)})`;
+      yield* Effect.sleep("50 millis");
     }
-  }).pipe(Effect.catch((err) => Effect.logWarning(`Could not give free space back to the disk: ${err.message}`)))
+  }).pipe(Effect.catch((err) => Effect.logWarning(`Could not give free space back to the disk: ${err.message}`)));
 
   yield* live.pipe(
     Stream.filter(({ event }) => event._tag === "ThreadDeleted"),
@@ -282,7 +296,7 @@ const make = Effect.gen(function*() {
     // What an earlier run did not get to.
     (onDelete) => Effect.andThen(reclaimSpace, onDelete),
     Effect.forkScoped,
-  )
+  );
 
   return EventStore.of({
     append,
@@ -293,20 +307,20 @@ const make = Effect.gen(function*() {
     threadStream,
     toolOutput,
     live,
-  })
-})
+  });
+});
 
-const loadWorkspace = Effect.gen(function*() {
-  const sql = yield* SqlClient.SqlClient
+const loadWorkspace = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
   const all = <S extends Schema.Constraint>(Result: S, table: string, order: string) =>
     SqlSchema.findAll({
       Request: Schema.Void,
       Result,
       execute: () => sql`SELECT * FROM ${sql(table)} ORDER BY ${sql(order)}`,
-    })(undefined)
-  const [last] = yield* sql<{ readonly seq: number }>`SELECT COALESCE(MAX(seq), 0) AS seq FROM events`
-  const threads = yield* all(ThreadRow, "threads", "createdSeq")
-  const [settings = emptyWorkspace] = yield* all(SettingsRow, "settings", "id")
+    })(undefined);
+  const [last] = yield* sql<{ readonly seq: number }>`SELECT COALESCE(MAX(seq), 0) AS seq FROM events`;
+  const threads = yield* all(ThreadRow, "threads", "createdSeq");
+  const [settings = emptyWorkspace] = yield* all(SettingsRow, "settings", "id");
   return fromSnapshot({
     lastSeq: last!.seq,
     projects: yield* all(ProjectRow, "projects", "addedSeq"),
@@ -317,19 +331,19 @@ const loadWorkspace = Effect.gen(function*() {
     })),
     settings: settings.settings,
     agentPermissionModeSeq: settings.agentPermissionModeSeq,
-  })
-})
+  });
+});
 
 /** The event as it goes into the log: the same one, unless it has an output too long for it. */
 const withPreview = (event: AppEvent): AppEvent =>
   event._tag === "ToolCompleted" && event.output.length > MAX_PREVIEW_CHARS
     ? { ...event, ...cutOutput(event.output, MAX_PREVIEW_CHARS) }
-    : event
+    : event;
 
 const changes = <K, V>(before: ReadonlyMap<K, V>, after: ReadonlyMap<K, V>) => {
-  if (before === after) return { saved: [], deleted: [] }
+  if (before === after) return { saved: [], deleted: [] };
   return {
     saved: [...after].filter(([key, value]) => before.get(key) !== value).map(([, value]) => value),
     deleted: [...before.keys()].filter((key) => !after.has(key)),
-  }
-}
+  };
+};

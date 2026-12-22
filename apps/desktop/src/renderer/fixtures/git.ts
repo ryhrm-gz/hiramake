@@ -1,13 +1,23 @@
 /**
  * Git status and diff fixtures, and fake query Layers that answer from them.
  */
-import type { GitBranchFile, GitFileStatus, GitStatus } from "@hiramake/protocol"
-import { Duration, Effect, Layer } from "effect"
-import { CommandError, CopyText } from "../services/Commands"
-import { MergeFromBase, MergeIntoBase, PullPrimaryBranches, PushBranch, RefreshAllWorktreeGit, RefreshWorktreeGit, WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries"
+import type { GitBranchFile, GitFileStatus, GitStatus } from "@hiramake/protocol";
+import { Duration, Effect, Layer } from "effect";
+import { CommandError, CopyText } from "../services/Commands";
+import {
+  MergeFromBase,
+  MergeIntoBase,
+  PullPrimaryBranches,
+  PushBranch,
+  RefreshAllWorktreeGit,
+  RefreshWorktreeGit,
+  WorktreeGitBranchChanges,
+  WorktreeGitDiff,
+  WorktreeGitStatus,
+} from "../services/GitQueries";
 
 export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitStatus => {
-  const files = overrides.files ?? []
+  const files = overrides.files ?? [];
   return {
     path,
     branch: "main",
@@ -25,8 +35,8 @@ export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}):
     filesTruncated: false,
     ...overrides,
     files,
-  }
-}
+  };
+};
 
 export const modifiedFile = (path: string, additions: number, deletions: number): GitFileStatus => ({
   path,
@@ -38,7 +48,7 @@ export const modifiedFile = (path: string, additions: number, deletions: number)
   unstagedAdditions: additions,
   unstagedDeletions: deletions,
   binary: false,
-})
+});
 
 export const stagedFile = (
   path: string,
@@ -55,7 +65,7 @@ export const stagedFile = (
   unstagedAdditions: null,
   unstagedDeletions: null,
   binary: false,
-})
+});
 
 export const untrackedFile = (path: string, additions: number): GitFileStatus => ({
   path,
@@ -67,24 +77,24 @@ export const untrackedFile = (path: string, additions: number): GitFileStatus =>
   unstagedAdditions: additions,
   unstagedDeletions: null,
   binary: false,
-})
+});
 
 export const renamedFile = (origPath: string, path: string): GitFileStatus => ({
   ...stagedFile(path, "renamed", 0, 0),
   origPath,
-})
+});
 
 export const binaryFile = (path: string): GitFileStatus => ({
   ...modifiedFile(path, 0, 0),
   unstagedAdditions: null,
   unstagedDeletions: null,
   binary: true,
-})
+});
 
 export const conflictedFile = (path: string): GitFileStatus => ({
   ...modifiedFile(path, 12, 4),
   unstaged: "conflicted",
-})
+});
 
 /** A file that differs from where the branch left its base branch. */
 export const branchFile = (
@@ -93,7 +103,7 @@ export const branchFile = (
   additions: number,
   deletions: number,
   origPath: string | null = null,
-): GitBranchFile => ({ path, origPath, kind, additions, deletions, binary: false })
+): GitBranchFile => ({ path, origPath, kind, additions, deletions, binary: false });
 
 /** A small unified diff of one hunk that changes a style block. */
 export const samplePatch = (file: string): string =>
@@ -110,14 +120,14 @@ export const samplePatch = (file: string): string =>
     "-    color: colors.textPrimary,",
     "+    fontWeight: 600,",
     "+    color: colors.textSecondary,",
-    "+    overflow: \"hidden\",",
-    "+    textOverflow: \"ellipsis\",",
-    "+    whiteSpace: \"nowrap\",",
+    '+    overflow: "hidden",',
+    '+    textOverflow: "ellipsis",',
+    '+    whiteSpace: "nowrap",',
     "   },",
     "   projectMeta: {",
     "     fontSize: 12,",
     "",
-  ].join("\n")
+  ].join("\n");
 
 /** A patch of `lines` added lines, to see how the panel scrolls. */
 export const longPatch = (file: string, lines: number): string =>
@@ -129,54 +139,56 @@ export const longPatch = (file: string, lines: number): string =>
     `@@ -0,0 +1,${lines} @@`,
     ...Array.from({ length: lines }, (_, i) => `+export const value${i} = ${i} // ${"x".repeat(i % 120)}`),
     "",
-  ].join("\n")
+  ].join("\n");
 
 export interface GitFixture {
   /** One status for every path, or one per path (the App asks for each worktree). */
-  readonly status: GitStatus | ((path: string) => GitStatus)
+  readonly status: GitStatus | ((path: string) => GitStatus);
   /** What every worktree with a base branch changed since it left that branch. */
-  readonly branchFiles?: ReadonlyArray<GitBranchFile>
+  readonly branchFiles?: ReadonlyArray<GitBranchFile>;
   /** Patch text per file; files without one get `samplePatch`. */
-  readonly patches?: Readonly<Record<string, string>>
-  readonly truncated?: ReadonlyArray<string>
+  readonly patches?: Readonly<Record<string, string>>;
+  readonly truncated?: ReadonlyArray<string>;
   /** Delay before each answer, to see loading states briefly. */
-  readonly latency?: Duration.Input
+  readonly latency?: Duration.Input;
 }
 
 /** Git query and Command Layers that answer from `fixture`. */
 export const gitLayer = (fixture: GitFixture) => {
-  const delay = fixture.latency ?? Duration.zero
+  const delay = fixture.latency ?? Duration.zero;
   const statusOf = (path: string): GitStatus =>
-    typeof fixture.status === "function" ? fixture.status(path) : { ...fixture.status, path }
+    typeof fixture.status === "function" ? fixture.status(path) : { ...fixture.status, path };
   const mergeOf = (path: string) => {
-    const { branch, baseBranch } = statusOf(path)
-    return Effect.succeed({ branch: branch ?? "main", baseBranch: baseBranch ?? "main" }).pipe(Effect.delay("1500 millis"))
-  }
+    const { branch, baseBranch } = statusOf(path);
+    return Effect.succeed({ branch: branch ?? "main", baseBranch: baseBranch ?? "main" }).pipe(
+      Effect.delay("1500 millis"),
+    );
+  };
   return Layer.mergeAll(
     WorktreeGitStatus.toLayer(({ path }) => Effect.succeed(statusOf(path)).pipe(Effect.delay(delay))),
     WorktreeGitBranchChanges.toLayer(({ path }) => {
-      const files = fixture.branchFiles ?? []
+      const files = fixture.branchFiles ?? [];
       return Effect.succeed({
         path,
         baseBranch: statusOf(path).baseBranch ?? "main",
         files,
         totalFiles: files.length,
         filesTruncated: false,
-      }).pipe(Effect.delay(delay))
+      }).pipe(Effect.delay(delay));
     }),
     WorktreeGitDiff.toLayer(({ path, file, scope }) => {
-      const entry = statusOf(path).files.find((f) => f.path === file)
+      const entry = statusOf(path).files.find((f) => f.path === file);
       return Effect.succeed({
         path,
         file,
         scope,
-        patch: entry?.binary === true ? "" : fixture.patches?.[file] ?? samplePatch(file),
+        patch: entry?.binary === true ? "" : (fixture.patches?.[file] ?? samplePatch(file)),
         binary: entry?.binary === true,
         truncated: fixture.truncated?.includes(file) ?? false,
-      }).pipe(Effect.delay(delay))
+      }).pipe(Effect.delay(delay));
     }),
     PushBranch.toLayer(({ path }) =>
-      Effect.succeed({ remote: "origin", branch: statusOf(path).branch ?? "main" }).pipe(Effect.delay("1500 millis"))
+      Effect.succeed({ remote: "origin", branch: statusOf(path).branch ?? "main" }).pipe(Effect.delay("1500 millis")),
     ),
     MergeIntoBase.toLayer(({ path }) => mergeOf(path)),
     MergeFromBase.toLayer(({ path }) => mergeOf(path)),
@@ -184,8 +196,8 @@ export const gitLayer = (fixture: GitFixture) => {
     RefreshAllWorktreeGit.toLayer(() => Effect.void),
     PullPrimaryBranches.toLayer(() => Effect.void),
     CopyText.toLayer(({ text }) => Effect.succeed({ text })),
-  )
-}
+  );
+};
 
 /** Git queries that never answer: the panel stays in its loading state. */
 export const gitLoadingLayer = Layer.mergeAll(
@@ -196,7 +208,7 @@ export const gitLoadingLayer = Layer.mergeAll(
   RefreshAllWorktreeGit.toLayer(() => Effect.void),
   PullPrimaryBranches.toLayer(() => Effect.void),
   CopyText.toLayer(({ text }) => Effect.succeed({ text })),
-)
+);
 
 /** Git status fails with `message`, as when the folder is not a repository. */
 export const gitFailureLayer = (message: string) =>
@@ -208,4 +220,4 @@ export const gitFailureLayer = (message: string) =>
     RefreshAllWorktreeGit.toLayer(() => Effect.void),
     PullPrimaryBranches.toLayer(() => Effect.void),
     CopyText.toLayer(({ text }) => Effect.succeed({ text })),
-  )
+  );

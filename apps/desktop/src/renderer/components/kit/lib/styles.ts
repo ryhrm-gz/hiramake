@@ -4,53 +4,50 @@
  * of the class names, so add a variant here rather than overriding one from a caller.
  */
 
-const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bl"
+const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bl";
 
 const BUTTON_TONES = {
   primary: "border-tx bg-tx text-bg enabled:hover:opacity-85",
   secondary: "border-ui-2 bg-ui text-tx enabled:hover:bg-ui-2",
   danger: "border-re-ui bg-transparent text-re-tx enabled:hover:bg-re-bg",
-} as const
-export type ButtonTone = keyof typeof BUTTON_TONES
+} as const;
+export type ButtonTone = keyof typeof BUTTON_TONES;
 
 const BUTTON_SIZES = {
   md: "px-3 py-1.75 text-sm",
   sm: "px-2.5 py-1 text-xs",
   xs: "px-2 py-0.75 text-2xs",
-} as const
-export type ButtonSize = keyof typeof BUTTON_SIZES
+} as const;
+export type ButtonSize = keyof typeof BUTTON_SIZES;
 
 /** A button with a text label. */
 export const buttonClass = (tone: ButtonTone, size: ButtonSize = "md"): string =>
-  `inline-flex items-center justify-center gap-1.5 rounded-lg border font-medium whitespace-nowrap cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${focusRing} ${BUTTON_TONES[tone]} ${BUTTON_SIZES[size]}`
+  `inline-flex items-center justify-center gap-1.5 rounded-lg border font-medium whitespace-nowrap cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${focusRing} ${BUTTON_TONES[tone]} ${BUTTON_SIZES[size]}`;
 
 /** The composer's round button, holding one icon: it sends the draft or stops the turn. */
-export const roundButtonClass =
-  `inline-flex items-center justify-center shrink-0 size-7 rounded-full bg-tx text-bg cursor-pointer enabled:hover:opacity-85 disabled:cursor-not-allowed disabled:bg-ui-2 disabled:text-tx-2 ${focusRing}`
+export const roundButtonClass = `inline-flex items-center justify-center shrink-0 size-7 rounded-full bg-tx text-bg cursor-pointer enabled:hover:opacity-85 disabled:cursor-not-allowed disabled:bg-ui-2 disabled:text-tx-2 ${focusRing}`;
 
 /** A round button with a soft fill and one icon, such as the composer's "+". */
-export const roundFilledButtonClass =
-  `inline-flex items-center justify-center shrink-0 size-7 rounded-full bg-ui text-tx cursor-pointer enabled:hover:bg-ui-2 disabled:cursor-not-allowed disabled:opacity-45 ${focusRing}`
+export const roundFilledButtonClass = `inline-flex items-center justify-center shrink-0 size-7 rounded-full bg-ui text-tx cursor-pointer enabled:hover:bg-ui-2 disabled:cursor-not-allowed disabled:opacity-45 ${focusRing}`;
 
 /** A borderless button that fills on hover, for the title bar and the sidebar; `active` while what it toggles is on. */
 const quietButton = (active: boolean): string =>
   `inline-flex items-center justify-center rounded-md leading-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${focusRing} ${
     active ? "bg-ui text-tx" : "text-tx-2 enabled:hover:bg-ui enabled:hover:text-tx"
-  }`
+  }`;
 
 const ICON_BUTTON_SIZES = {
   md: "size-7",
   sm: "size-5",
-} as const
+} as const;
 
 /** A square quiet button holding one icon. */
 export const iconButtonClass = (
   options: { readonly active?: boolean; readonly size?: keyof typeof ICON_BUTTON_SIZES } = {},
-): string => `${quietButton(options.active === true)} ${ICON_BUTTON_SIZES[options.size ?? "md"]}`
+): string => `${quietButton(options.active === true)} ${ICON_BUTTON_SIZES[options.size ?? "md"]}`;
 
 /** A round button with a border and one icon, over the content it closes. */
-export const roundQuietButtonClass =
-  `inline-flex items-center justify-center size-7 rounded-full border border-ui-2 bg-bg-2 text-tx-2 cursor-pointer hover:bg-ui hover:text-tx ${focusRing}`
+export const roundQuietButtonClass = `inline-flex items-center justify-center size-7 rounded-full border border-ui-2 bg-bg-2 text-tx-2 cursor-pointer hover:bg-ui hover:text-tx ${focusRing}`;
 
 const BADGE_TONES = {
   neutral: "bg-ui text-tx-2",
@@ -60,24 +57,24 @@ const BADGE_TONES = {
   error: "bg-re-bg-2 text-re-tx",
   approval: "bg-ye-bg-2 text-ye-tx",
   subagent: "bg-pu-bg-2 text-pu-tx",
-} as const
-export type BadgeTone = keyof typeof BADGE_TONES
+} as const;
+export type BadgeTone = keyof typeof BADGE_TONES;
 
 /** A pill with a status word in it. */
 export const badgeClass = (tone: BadgeTone = "neutral"): string =>
-  `rounded-full px-1.75 py-0.5 text-2xs font-medium lowercase whitespace-nowrap ${BADGE_TONES[tone]}`
+  `rounded-full px-1.75 py-0.5 text-2xs font-medium lowercase whitespace-nowrap ${BADGE_TONES[tone]}`;
 
 const FIELD_SIZES = {
   md: "px-2.5 py-1.75 text-sm",
   sm: "px-2 py-1.25 text-xs",
-} as const
-export type FieldSize = keyof typeof FIELD_SIZES
+} as const;
+export type FieldSize = keyof typeof FIELD_SIZES;
 
 const field = (size: FieldSize): string =>
-  `rounded-lg border border-ui-2 bg-bg text-tx focus:outline-2 focus:outline-offset-1 focus:outline-bl ${FIELD_SIZES[size]}`
+  `rounded-lg border border-ui-2 bg-bg text-tx focus:outline-2 focus:outline-offset-1 focus:outline-bl ${FIELD_SIZES[size]}`;
 
 /** A text input. */
-export const inputClass = (size: FieldSize = "md"): string => `w-full ${field(size)}`
+export const inputClass = (size: FieldSize = "md"): string => `w-full ${field(size)}`;
 
 const SELECT_TRIGGERS = {
   /** Fills a form's field. */
@@ -86,12 +83,12 @@ const SELECT_TRIGGERS = {
   inline: `max-w-65 gap-1.5 ${field("md")}`,
   /** Borderless and as wide as its value, for the composer. */
   quiet: `h-7 min-w-0 max-w-65 gap-1 rounded-md px-2 text-xs text-tx-2 enabled:hover:bg-ui enabled:hover:text-tx ${focusRing}`,
-} as const
-export type SelectTriggerVariant = keyof typeof SELECT_TRIGGERS
+} as const;
+export type SelectTriggerVariant = keyof typeof SELECT_TRIGGERS;
 
 /** A button that opens a select. */
 export const selectTriggerClass = (variant: SelectTriggerVariant = "field"): string =>
-  `group flex items-center text-start cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${SELECT_TRIGGERS[variant]}`
+  `group flex items-center text-start cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${SELECT_TRIGGERS[variant]}`;
 
 const CODE_BLOCKS = {
   card: "max-h-65 rounded-lg border border-ui",
@@ -99,18 +96,18 @@ const CODE_BLOCKS = {
   error: "max-h-65 rounded-lg border border-re-ui text-re-tx",
   /** Inside a frame that draws its own border. */
   embedded: "max-h-65",
-} as const
+} as const;
 
 /** A `<pre>` of wrapped, scrolling code or output. */
 export const codeBlockClass = (variant: keyof typeof CODE_BLOCKS = "card"): string =>
-  `overflow-y-auto bg-bg px-2.5 py-2 font-mono text-xs leading-[1.4] whitespace-pre-wrap wrap-anywhere ${CODE_BLOCKS[variant]}`
+  `overflow-y-auto bg-bg px-2.5 py-2 font-mono text-xs leading-[1.4] whitespace-pre-wrap wrap-anywhere ${CODE_BLOCKS[variant]}`;
 
 /** Fades a part of a kit dialog in and out. */
-export const fadeClass = "transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0"
+export const fadeClass = "transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0";
 
 /**
  * Grows a kit menu or select popup out of its trigger as it opens, unless the keyboard opened it. It closes at once,
  * so a pick is answered without delay.
  */
 export const popupOpenClass =
-  "origin-(--transform-origin) transition-[opacity,scale] duration-150 ease-out motion-reduce:transition-none data-instant:transition-none data-starting-style:opacity-0 data-starting-style:scale-96"
+  "origin-(--transform-origin) transition-[opacity,scale] duration-150 ease-out motion-reduce:transition-none data-instant:transition-none data-starting-style:opacity-0 data-starting-style:scale-96";

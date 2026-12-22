@@ -1,5 +1,5 @@
-import { Case } from "effect/ui/testing"
-import { WorktreeSetupBannerNoDeps } from "./WorktreeSetupBanner"
+import { Case } from "effect/ui/testing";
+import { WorktreeSetupBannerNoDeps } from "./WorktreeSetupBanner";
 
 export const WorktreeSetupBannerCases = Case.make(WorktreeSetupBannerNoDeps, {
   running: {
@@ -77,4 +77,4 @@ export const WorktreeSetupBannerCases = Case.make(WorktreeSetupBannerNoDeps, {
       dismissed: false,
     },
   },
-})
+});

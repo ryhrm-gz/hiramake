@@ -1,15 +1,15 @@
-import { expect, test } from "bun:test"
-import type { GitFileDiff, ThreadState } from "@hiramake/protocol"
-import { Effect, Layer } from "effect"
-import { HttpClient, HttpClientResponse } from "effect/http"
-import { Component } from "effect/ui"
-import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
-import { Locator, TestHost } from "effect/ui/testing"
-import { HiramakeClient } from "../../src/renderer/services/HiramakeClient"
-import { AppNoDeps } from "../../src/renderer/components/app/App"
-import { BranchMenuEvents, BranchMenuNoDeps } from "../../src/renderer/components/app/BranchMenu"
-import { SidebarNoDeps } from "../../src/renderer/components/app/Sidebar"
-import { WorktreeViewNoDeps } from "../../src/renderer/components/app/WorktreeView"
+import { expect, test } from "bun:test";
+import type { GitFileDiff, ThreadState } from "@hiramake/protocol";
+import { Effect, Layer } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
+import { Component } from "effect/ui";
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
+import { Locator, TestHost } from "effect/ui/testing";
+import { HiramakeClient } from "../../src/renderer/services/HiramakeClient";
+import { AppNoDeps } from "../../src/renderer/components/app/App";
+import { BranchMenuEvents, BranchMenuNoDeps } from "../../src/renderer/components/app/BranchMenu";
+import { SidebarNoDeps } from "../../src/renderer/components/app/Sidebar";
+import { WorktreeViewNoDeps } from "../../src/renderer/components/app/WorktreeView";
 import {
   AddProject,
   CommandError,
@@ -28,12 +28,12 @@ import {
   RunWorktreeSetup,
   ShowToast,
   StartGitAction,
-} from "../../src/renderer/services/Commands"
-import { DesktopBridge } from "../../src/renderer/services/DesktopBridge"
-import { fileQueriesLayer } from "../../src/renderer/fixtures/files"
-import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/renderer/fixtures/live"
-import { sampleProviderCatalog } from "../../src/renderer/fixtures/workspace"
-import type { GitOperation } from "../../src/renderer/components/git/lib/gitOperations"
+} from "../../src/renderer/services/Commands";
+import { DesktopBridge } from "../../src/renderer/services/DesktopBridge";
+import { fileQueriesLayer } from "../../src/renderer/fixtures/files";
+import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/renderer/fixtures/live";
+import { sampleProviderCatalog } from "../../src/renderer/fixtures/workspace";
+import type { GitOperation } from "../../src/renderer/components/git/lib/gitOperations";
 import {
   MergeFromBase,
   MergeIntoBase,
@@ -44,117 +44,129 @@ import {
   WorktreeGitBranchChanges,
   WorktreeGitDiff,
   WorktreeGitStatus,
-} from "../../src/renderer/services/GitQueries"
-import { ProviderModels } from "../../src/renderer/services/ProviderQueries"
-import { SaveLayout } from "../../src/renderer/services/LayoutStore"
-import { SaveOpenTabs } from "../../src/renderer/services/OpenTabsStore"
-import { SavePreferences } from "../../src/renderer/services/PreferencesStore"
-import { makeGitStatus, makeProject, makeThread, makeWorkspace } from "./lib/builders"
-import { unusedTerminalLayers } from "./lib/layers"
-import { childProps } from "./lib/scene"
+} from "../../src/renderer/services/GitQueries";
+import { ProviderModels } from "../../src/renderer/services/ProviderQueries";
+import { SaveLayout } from "../../src/renderer/services/LayoutStore";
+import { SaveOpenTabs } from "../../src/renderer/services/OpenTabsStore";
+import { SavePreferences } from "../../src/renderer/services/PreferencesStore";
+import { makeGitStatus, makeProject, makeThread, makeWorkspace } from "./lib/builders";
+import { unusedTerminalLayers } from "./lib/layers";
+import { childProps } from "./lib/scene";
 
 test("App has an agent carry out one git action at a time in a worktree, in a thread it shows", () => {
-  const cwd = "/Users/me/hiramake"
-  const menu = `branch:${cwd}`
+  const cwd = "/Users/me/hiramake";
+  const menu = `branch:${cwd}`;
   const workspace = (...threads: ReadonlyArray<ThreadState>) =>
     makeWorkspace({
       lastSeq: 1 + threads.length,
       projects: new Map([[cwd, makeProject(cwd, { addedSeq: 1 })]]),
       threads: new Map(threads.map((thread) => [thread.threadId, thread])),
-    })
-  Effect.gen(function*() {
-    const s = yield* HtmlScene.make(AppNoDeps, {})
-    s.loaded("workspace", workspace()).loaded("providerModels", { providers: sampleProviderCatalog })
-    const running = () => childProps(s, BranchMenuNoDeps, menu).running
+    });
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AppNoDeps, {});
+    s.loaded("workspace", workspace()).loaded("providerModels", { providers: sampleProviderCatalog });
+    const running = () => childProps(s, BranchMenuNoDeps, menu).running;
     const pickOperation = (operation: GitOperation) =>
-      s.childEmit(BranchMenuNoDeps, menu, BranchMenuEvents.PickedGitOperation({ operation }))
+      s.childEmit(BranchMenuNoDeps, menu, BranchMenuEvents.PickedGitOperation({ operation }));
 
-    pickOperation("commit").fail(StartGitAction, new CommandError({ message: "no provider" })).expectNone()
-    expect(running()).toBeNull()
-    expect(childProps(s, SidebarNoDeps).error).toBe("no provider")
+    pickOperation("commit")
+      .fail(StartGitAction, new CommandError({ message: "no provider" }))
+      .expectNone();
+    expect(running()).toBeNull();
+    expect(childProps(s, SidebarNoDeps).error).toBe("no provider");
 
-    pickOperation("commit").expectExact(StartGitAction)
-    expect(s.pending[0]?.command.args).toEqual({ path: cwd, action: "commit" })
-    expect(running()).toBe("commit")
-    s.keepPending(StartGitAction)
-    pickOperation("push").expectExact(StartGitAction)
+    pickOperation("commit").expectExact(StartGitAction);
+    expect(s.pending[0]?.command.args).toEqual({ path: cwd, action: "commit" });
+    expect(running()).toBe("commit");
+    s.keepPending(StartGitAction);
+    pickOperation("push").expectExact(StartGitAction);
 
-    s.resolve(StartGitAction, { threadId: "t-git" }).expectExact(SaveOpenTabs).resolve(SaveOpenTabs, Component.noop)
+    s.resolve(StartGitAction, { threadId: "t-git" }).expectExact(SaveOpenTabs).resolve(SaveOpenTabs, Component.noop);
 
     // From here on the thread says what is going on, until its turn is over.
-    const thread = makeThread({ threadId: "t-git", cwd, status: "running", gitAction: "commit" })
-    s.loaded("workspace", workspace(thread))
-    expect(running()).toBe("commit")
-    pickOperation("push").expectNone()
+    const thread = makeThread({ threadId: "t-git", cwd, status: "running", gitAction: "commit" });
+    s.loaded("workspace", workspace(thread));
+    expect(running()).toBe("commit");
+    pickOperation("push").expectNone();
     // The composer it was started over is still there, with what was written in it.
-    const { tabs, activeKey } = childProps(s, WorktreeViewNoDeps, `worktree:${cwd}`)
-    expect(activeKey).toBe("t-git")
-    expect(tabs.map(({ key }) => key)).toEqual([`auto:${cwd}`, "t-git"])
-    s.loaded("workspace", workspace({ ...thread, status: "idle", gitAction: null }))
-    expect(running()).toBeNull()
-  }).pipe(Effect.scoped, Effect.runSync)
-})
+    const { tabs, activeKey } = childProps(s, WorktreeViewNoDeps, `worktree:${cwd}`);
+    expect(activeKey).toBe("t-git");
+    expect(tabs.map(({ key }) => key)).toEqual([`auto:${cwd}`, "t-git"]);
+    s.loaded("workspace", workspace({ ...thread, status: "idle", gitAction: null }));
+    expect(running()).toBeNull();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
 
 test("App pushes and merges without an agent, one git operation at a time, and tells how it went", () => {
-  const cwd = "/Users/me/hiramake"
-  const menu = `branch:${cwd}`
-  Effect.gen(function*() {
-    const s = yield* HtmlScene.make(AppNoDeps, {})
-    s.loaded("workspace", makeWorkspace({ lastSeq: 1, projects: new Map([[cwd, makeProject(cwd, { addedSeq: 1 })]]) }))
-      .loaded("providerModels", { providers: sampleProviderCatalog })
-    const running = () => childProps(s, BranchMenuNoDeps, menu).running
+  const cwd = "/Users/me/hiramake";
+  const menu = `branch:${cwd}`;
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AppNoDeps, {});
+    s.loaded(
+      "workspace",
+      makeWorkspace({ lastSeq: 1, projects: new Map([[cwd, makeProject(cwd, { addedSeq: 1 })]]) }),
+    ).loaded("providerModels", { providers: sampleProviderCatalog });
+    const running = () => childProps(s, BranchMenuNoDeps, menu).running;
     const pickOperation = (operation: GitOperation) =>
-      s.childEmit(BranchMenuNoDeps, menu, BranchMenuEvents.PickedGitOperation({ operation }))
+      s.childEmit(BranchMenuNoDeps, menu, BranchMenuEvents.PickedGitOperation({ operation }));
 
-    pickOperation("push").expectExact(PushBranch)
-    expect(s.pending[0]?.command.args).toEqual({ path: cwd })
-    expect(running()).toBe("push")
-    s.keepPending(PushBranch)
-    pickOperation("commit").expectExact(PushBranch)
-    s.resolve(PushBranch, { remote: "origin", branch: "main" }).expectExact(ShowToast)
+    pickOperation("push").expectExact(PushBranch);
+    expect(s.pending[0]?.command.args).toEqual({ path: cwd });
+    expect(running()).toBe("push");
+    s.keepPending(PushBranch);
+    pickOperation("commit").expectExact(PushBranch);
+    s.resolve(PushBranch, { remote: "origin", branch: "main" }).expectExact(ShowToast);
     expect(s.pending[0]?.command.args).toEqual({
       id: `pushed:${cwd}`,
       title: "プッシュしました",
       description: "origin/main",
-    })
-    s.resolve(ShowToast, Component.noop)
-    expect(running()).toBeNull()
+    });
+    s.resolve(ShowToast, Component.noop);
+    expect(running()).toBeNull();
 
-    pickOperation("mergeIntoBase").expectExact(MergeIntoBase)
-    expect(s.pending[0]?.command.args).toEqual({ path: cwd })
-    expect(running()).toBe("mergeIntoBase")
-    s.resolve(MergeIntoBase, { branch: "feat", baseBranch: "main" }).expectExact(ShowToast)
-    expect(s.pending[0]?.command.args).toEqual({ id: `merged:${cwd}`, title: "main にマージしました", description: "feat" })
-    s.resolve(ShowToast, Component.noop)
-    expect(running()).toBeNull()
+    pickOperation("mergeIntoBase").expectExact(MergeIntoBase);
+    expect(s.pending[0]?.command.args).toEqual({ path: cwd });
+    expect(running()).toBe("mergeIntoBase");
+    s.resolve(MergeIntoBase, { branch: "feat", baseBranch: "main" }).expectExact(ShowToast);
+    expect(s.pending[0]?.command.args).toEqual({
+      id: `merged:${cwd}`,
+      title: "main にマージしました",
+      description: "feat",
+    });
+    s.resolve(ShowToast, Component.noop);
+    expect(running()).toBeNull();
 
-    pickOperation("mergeFromBase").expectExact(MergeFromBase)
-    expect(s.pending[0]?.command.args).toEqual({ path: cwd })
-    expect(running()).toBe("mergeFromBase")
-    s.resolve(MergeFromBase, { branch: "feat", baseBranch: "main" }).expectExact(ShowToast)
+    pickOperation("mergeFromBase").expectExact(MergeFromBase);
+    expect(s.pending[0]?.command.args).toEqual({ path: cwd });
+    expect(running()).toBe("mergeFromBase");
+    s.resolve(MergeFromBase, { branch: "feat", baseBranch: "main" }).expectExact(ShowToast);
     expect(s.pending[0]?.command.args).toEqual({
       id: `merged-from-base:${cwd}`,
       title: "main を取り込みました",
       description: "feat",
-    })
-    s.resolve(ShowToast, Component.noop)
-    expect(running()).toBeNull()
+    });
+    s.resolve(ShowToast, Component.noop);
+    expect(running()).toBeNull();
 
-    pickOperation("push").fail(PushBranch, new CommandError({ message: "no access" })).expectNone()
-    expect(running()).toBeNull()
-    expect(childProps(s, SidebarNoDeps).error).toBe("no access")
-    pickOperation("mergeIntoBase").fail(MergeIntoBase, new CommandError({ message: "conflicts" })).expectNone()
-    expect(running()).toBeNull()
-    expect(childProps(s, SidebarNoDeps).error).toBe("conflicts")
-  }).pipe(Effect.scoped, Effect.runSync)
-})
+    pickOperation("push")
+      .fail(PushBranch, new CommandError({ message: "no access" }))
+      .expectNone();
+    expect(running()).toBeNull();
+    expect(childProps(s, SidebarNoDeps).error).toBe("no access");
+    pickOperation("mergeIntoBase")
+      .fail(MergeIntoBase, new CommandError({ message: "conflicts" }))
+      .expectNone();
+    expect(running()).toBeNull();
+    expect(childProps(s, SidebarNoDeps).error).toBe("conflicts");
+  }).pipe(Effect.scoped, Effect.runSync);
+});
 
 test("App Play integrates HiramakeClient /git/status sidebar badges and /git/diff view", async () => {
-  const repoPath = "/tmp/git-app"
+  const repoPath = "/tmp/git-app";
   const fakeWorkspace = makeWorkspace({
     lastSeq: 1,
     projects: new Map([[repoPath, makeProject(repoPath, { addedSeq: 1 })]]),
-  })
+  });
 
   const liveStatus = makeGitStatus(repoPath, {
     branch: "main",
@@ -174,7 +186,7 @@ test("App Play integrates HiramakeClient /git/status sidebar badges and /git/dif
         binary: false,
       },
     ],
-  })
+  });
 
   const liveDiff: GitFileDiff = {
     path: repoPath,
@@ -191,7 +203,7 @@ test("App Play integrates HiramakeClient /git/status sidebar badges and /git/dif
     ].join("\n"),
     binary: false,
     truncated: false,
-  }
+  };
 
   const AppLiveGit = AppNoDeps.pipe(
     Component.provide(
@@ -206,10 +218,10 @@ test("App Play integrates HiramakeClient /git/status sidebar badges and /git/dif
         RefreshWorktreeGit.layer,
         RefreshAllWorktreeGit.layer,
         PullPrimaryBranches.toLayer(() => Effect.void),
-  StartGitAction.toLayer(() => Effect.die("unused")),
-  PushBranch.toLayer(() => Effect.die("unused")),
-  MergeFromBase.toLayer(() => Effect.die("unused")),
-  MergeIntoBase.toLayer(() => Effect.die("unused")),
+        StartGitAction.toLayer(() => Effect.die("unused")),
+        PushBranch.toLayer(() => Effect.die("unused")),
+        MergeFromBase.toLayer(() => Effect.die("unused")),
+        MergeIntoBase.toLayer(() => Effect.die("unused")),
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
         CreateWorktree.toLayer(() => Effect.die("unused")),
@@ -230,10 +242,15 @@ test("App Play integrates HiramakeClient /git/status sidebar badges and /git/dif
         unusedTerminalLayers,
       ),
     ),
-  )
+  );
 
   const PlatformTest = Layer.mergeAll(
-    DesktopBridge.layer({ serverUrl: "http://127.0.0.1:4100", serverToken: "token", defaultCwd: "/tmp", homeDir: null }),
+    DesktopBridge.layer({
+      serverUrl: "http://127.0.0.1:4100",
+      serverToken: "token",
+      defaultCwd: "/tmp",
+      homeDir: null,
+    }),
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req, url) => {
@@ -246,7 +263,7 @@ test("App Play integrates HiramakeClient /git/status sidebar badges and /git/dif
                 headers: { "content-type": "application/json" },
               }),
             ),
-          )
+          );
         }
         if (req.method === "GET" && url.pathname === "/git/diff") {
           return Effect.succeed(
@@ -257,21 +274,21 @@ test("App Play integrates HiramakeClient /git/status sidebar badges and /git/dif
                 headers: { "content-type": "application/json" },
               }),
             ),
-          )
+          );
         }
-        return Effect.succeed(HttpClientResponse.fromWeb(req, new Response("", { status: 204 })))
+        return Effect.succeed(HttpClientResponse.fromWeb(req, new Response("", { status: 204 })));
       }),
     ),
-  ).pipe(Layer.provideMerge(TestHost.layer()))
+  ).pipe(Layer.provideMerge(TestHost.layer()));
 
-  await Effect.gen(function*() {
-    const play = yield* HtmlPlay.make(AppLiveGit, {})
-    yield* play.expect(Locator.testId("git-changes-badge")).toHaveText("1")
-    yield* play.expect(Locator.testId("git-ahead-behind")).toHaveText("↑2")
+  await Effect.gen(function* () {
+    const play = yield* HtmlPlay.make(AppLiveGit, {});
+    yield* play.expect(Locator.testId("git-changes-badge")).toHaveText("1");
+    yield* play.expect(Locator.testId("git-ahead-behind")).toHaveText("↑2");
 
-    yield* play.click(HtmlLocator.role("button", { name: "サイドパネル" }))
-    yield* play.click(HtmlLocator.role("tab", { name: "変更" }))
-    yield* play.expect(HtmlLocator.role("tab", { name: /変更/ })).toHaveAttribute("aria-selected", "true")
-    yield* play.expect(Locator.text("const v = 2")).toExist()
-  }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
-})
+    yield* play.click(HtmlLocator.role("button", { name: "サイドパネル" }));
+    yield* play.click(HtmlLocator.role("tab", { name: "変更" }));
+    yield* play.expect(HtmlLocator.role("tab", { name: /変更/ })).toHaveAttribute("aria-selected", "true");
+    yield* play.expect(Locator.text("const v = 2")).toExist();
+  }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise);
+});

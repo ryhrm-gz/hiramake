@@ -1,7 +1,7 @@
-import { Schema } from "effect"
+import { Schema } from "effect";
 
-export const SidePanelTab = Schema.Literals(["changes", "files", "history"])
-export type SidePanelTab = typeof SidePanelTab.Type
+export const SidePanelTab = Schema.Literals(["changes", "files", "history"]);
+export type SidePanelTab = typeof SidePanelTab.Type;
 
 /**
  * How the app's parts are laid out in the window, which is kept for the next start. The window's own place and
@@ -16,8 +16,8 @@ export const Layout = Schema.Struct({
   /** The worktrees whose terminal drawer is open. */
   terminalDrawers: Schema.Array(Schema.String),
   terminalHeight: Schema.Int,
-})
-export type Layout = typeof Layout.Type
+});
+export type Layout = typeof Layout.Type;
 
 export const defaultLayout: Layout = {
   sidebarOpen: true,
@@ -27,4 +27,4 @@ export const defaultLayout: Layout = {
   sidePanelWidth: 640,
   terminalDrawers: [],
   terminalHeight: 280,
-}
+};

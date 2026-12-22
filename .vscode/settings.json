@@ -4,9 +4,15 @@
   // Where effect/ui code holds Tailwind classes: [what to look in, the strings in it].
   "tailwindCSS.experimental.classRegex": [
     // h.<tag>.class(...): every string in the arguments, across line breaks and calls such as badgeClass(...)
-    ["\\.class\\(((?:[^()\"'`]|\"[^\"]*\"|'[^']*'|`[^`]*`|\\((?:[^()\"'`]|\"[^\"]*\"|'[^']*'|`[^`]*`|\\((?:[^()\"'`]|\"[^\"]*\"|'[^']*'|`[^`]*`)*\\))*\\))*)\\)", "[\"'`]([^\"'`]*)[\"'`]"],
+    [
+      "\\.class\\(((?:[^()\"'`]|\"[^\"]*\"|'[^']*'|`[^`]*`|\\((?:[^()\"'`]|\"[^\"]*\"|'[^']*'|`[^`]*`|\\((?:[^()\"'`]|\"[^\"]*\"|'[^']*'|`[^`]*`)*\\))*\\))*)\\)",
+      "[\"'`]([^\"'`]*)[\"'`]"
+    ],
     // const xxxClass = ..., up to the next statement or blank line
-    ["\\bconst \\w*Class\\s*=([\\s\\S]*?)(?=\\n\\s*(?:\\n|export\\b|const\\b|return\\b|/\\*|//)|$)", "[\"'`]([^\"'`]*)[\"'`]"],
+    [
+      "\\bconst \\w*Class\\s*=([\\s\\S]*?)(?=\\n\\s*(?:\\n|export\\b|const\\b|return\\b|/\\*|//)|$)",
+      "[\"'`]([^\"'`]*)[\"'`]"
+    ],
     // xxxClass: "..." options (selectMenu)
     ["\\b\\w+Class:((?:\\s*(?:\"[^\"]*\"|'[^']*'|`[^`]*`)))", "[\"'`]([^\"'`]*)[\"'`]"],
     // variant maps: const XXX_TONES / XXX_SIZES / XXX_BLOCKS = { ... }

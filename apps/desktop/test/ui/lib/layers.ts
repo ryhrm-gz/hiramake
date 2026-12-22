@@ -1,6 +1,6 @@
-import { Effect, Layer } from "effect"
-import { CopyText, OpenInEditor, OpenInTerminal, StartGitAction } from "../../../src/renderer/services/Commands"
-import { fileQueriesLayer } from "../../../src/renderer/fixtures/files"
+import { Effect, Layer } from "effect";
+import { CopyText, OpenInEditor, OpenInTerminal, StartGitAction } from "../../../src/renderer/services/Commands";
+import { fileQueriesLayer } from "../../../src/renderer/fixtures/files";
 import {
   MergeFromBase,
   MergeIntoBase,
@@ -11,19 +11,19 @@ import {
   WorktreeGitBranchChanges,
   WorktreeGitDiff,
   WorktreeGitStatus,
-} from "../../../src/renderer/services/GitQueries"
-import { CloseTerminal, CreateTerminal, WorktreeTerminals } from "../../../src/renderer/services/TerminalQueries"
-import { SaveLayout } from "../../../src/renderer/services/LayoutStore"
-import { SaveOpenTabs } from "../../../src/renderer/services/OpenTabsStore"
-import { SavePreferences } from "../../../src/renderer/services/PreferencesStore"
-import { makeGitStatus } from "./builders"
+} from "../../../src/renderer/services/GitQueries";
+import { CloseTerminal, CreateTerminal, WorktreeTerminals } from "../../../src/renderer/services/TerminalQueries";
+import { SaveLayout } from "../../../src/renderer/services/LayoutStore";
+import { SaveOpenTabs } from "../../../src/renderer/services/OpenTabsStore";
+import { SavePreferences } from "../../../src/renderer/services/PreferencesStore";
+import { makeGitStatus } from "./builders";
 
 export const unusedGitLayers = Layer.mergeAll(
   fileQueriesLayer({ contents: {} }),
   WorktreeGitStatus.toLayer(({ path }) => Effect.succeed(makeGitStatus(path))),
   WorktreeGitBranchChanges.toLayer(() => Effect.die("unused")),
   WorktreeGitDiff.toLayer(({ path, file, scope }) =>
-    Effect.succeed({ path, file, scope, patch: "", binary: false, truncated: false })
+    Effect.succeed({ path, file, scope, patch: "", binary: false, truncated: false }),
   ),
   StartGitAction.toLayer(() => Effect.die("unused")),
   PushBranch.toLayer(() => Effect.die("unused")),
@@ -38,10 +38,10 @@ export const unusedGitLayers = Layer.mergeAll(
   SavePreferences.toLayer(() => Effect.void),
   SaveOpenTabs.toLayer(() => Effect.void),
   SaveLayout.toLayer(() => Effect.void),
-)
+);
 
 export const unusedTerminalLayers = Layer.mergeAll(
   WorktreeTerminals.toLayer(() => Effect.succeed([])),
   CreateTerminal.toLayer(() => Effect.die("unused")),
   CloseTerminal.toLayer(() => Effect.die("unused")),
-)
+);

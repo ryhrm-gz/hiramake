@@ -1,8 +1,8 @@
-import { Effect } from "effect"
-import { Command, Query } from "effect/ui"
-import { ProviderModelsResponse } from "@hiramake/protocol"
-import { HiramakeClient } from "./HiramakeClient"
-import { CommandError, formatApiError } from "./Commands"
+import { Effect } from "effect";
+import { Command, Query } from "effect/ui";
+import { ProviderModelsResponse } from "@hiramake/protocol";
+import { HiramakeClient } from "./HiramakeClient";
+import { CommandError, formatApiError } from "./Commands";
 
 export class ProviderModels extends Query.Service<ProviderModels>()("hiramake/desktop/ProviderModels", {
   success: ProviderModelsResponse,
@@ -10,14 +10,14 @@ export class ProviderModels extends Query.Service<ProviderModels>()("hiramake/de
   staleTime: "5 minutes",
 }) {
   static readonly layer = this.toLayer(
-    Effect.gen(function*() {
-      const client = yield* HiramakeClient
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
       return () =>
-        client.listProviderModels({}).pipe(
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        )
+        client
+          .listProviderModels({})
+          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
     }),
-  )
+  );
 }
 
 export class RefreshProviderModels extends Command.Service<RefreshProviderModels>()(
@@ -29,12 +29,12 @@ export class RefreshProviderModels extends Command.Service<RefreshProviderModels
   },
 ) {
   static readonly layer = this.toLayer(
-    Effect.gen(function*() {
-      const client = yield* HiramakeClient
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
       return () =>
-        client.refreshProviderModels({}).pipe(
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        )
+        client
+          .refreshProviderModels({})
+          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
     }),
-  )
+  );
 }

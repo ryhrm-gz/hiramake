@@ -1,4 +1,4 @@
-import { type Effect, Schema } from "effect"
+import { type Effect, Schema } from "effect";
 import {
   ApprovalNotFound,
   type Attachment,
@@ -12,54 +12,53 @@ import {
   type ProviderUnavailable,
   ThreadNotFound,
   TurnInProgress,
-} from "@hiramake/protocol"
+} from "@hiramake/protocol";
 
 export class ProviderModelsFetchError extends Schema.TaggedError<ProviderModelsFetchError>()(
   "ProviderModelsFetchError",
   { message: Schema.String },
 ) {}
 
-export class TextGenerationFailed extends Schema.TaggedError<TextGenerationFailed>()(
-  "TextGenerationFailed",
-  { message: Schema.String },
-) {}
+export class TextGenerationFailed extends Schema.TaggedError<TextGenerationFailed>()("TextGenerationFailed", {
+  message: Schema.String,
+}) {}
 
 /** How long `generateText` may take. */
-export const textGenerationTimeout = "60 seconds"
+export const textGenerationTimeout = "60 seconds";
 
 export interface GenerateTextInput {
-  readonly cwd: string
+  readonly cwd: string;
   /** Undefined means the agent's own default, as it does for `effort`. */
-  readonly model?: string | undefined
-  readonly effort?: EffortLevel | undefined
-  readonly prompt: string
+  readonly model?: string | undefined;
+  readonly effort?: EffortLevel | undefined;
+  readonly prompt: string;
 }
 
 export interface ProviderModelCatalog {
-  readonly models: ReadonlyArray<ProviderModel>
-  readonly defaultModelId: string | null
-  readonly defaultEffort: EffortLevel | null
+  readonly models: ReadonlyArray<ProviderModel>;
+  readonly defaultModelId: string | null;
+  readonly defaultEffort: EffortLevel | null;
 }
 
 export interface ApprovalResponseInput {
-  readonly decision: Decision
-  readonly message?: string | undefined
-  readonly optionId?: string | undefined
-  readonly answers?: Readonly<Record<string, string>> | undefined
+  readonly decision: Decision;
+  readonly message?: string | undefined;
+  readonly optionId?: string | undefined;
+  readonly answers?: Readonly<Record<string, string>> | undefined;
 }
 
 /** A file sent with a message, as an adapter hands it to its agent. */
 export interface AttachedFile {
-  readonly attachment: Attachment
+  readonly attachment: Attachment;
   /** Absolute. */
-  readonly path: string
+  readonly path: string;
   /** The bytes of an image in base64, or null for a file the agent opens itself. */
-  readonly imageData: string | null
+  readonly imageData: string | null;
 }
 
 export interface TurnInput {
-  readonly text: string
-  readonly files: ReadonlyArray<AttachedFile>
+  readonly text: string;
+  readonly files: ReadonlyArray<AttachedFile>;
 }
 
 /** The `TurnStarted` event of a turn. */
@@ -69,18 +68,18 @@ export const turnStarted = (threadId: string, turnId: string, { text, files }: T
   turnId,
   text,
   ...(files.length > 0 ? { attachments: files.map(({ attachment }) => attachment) } : {}),
-})
+});
 
 export interface StartSessionInput {
-  readonly threadId: string
-  readonly cwd: string
-  readonly model?: string | undefined
-  readonly effort?: EffortLevel | undefined
-  readonly permissionMode?: PermissionMode | undefined
-  readonly resumeSessionId?: string | undefined
+  readonly threadId: string;
+  readonly cwd: string;
+  readonly model?: string | undefined;
+  readonly effort?: EffortLevel | undefined;
+  readonly permissionMode?: PermissionMode | undefined;
+  readonly resumeSessionId?: string | undefined;
   /** Where the files sent with messages are, for an agent that asks before it reads outside `cwd`. */
-  readonly attachmentsDirectory: string
-  readonly onUnexpectedExit?: (() => Effect.Effect<void>) | undefined
+  readonly attachmentsDirectory: string;
+  readonly onUnexpectedExit?: (() => Effect.Effect<void>) | undefined;
 }
 
 /**
@@ -89,24 +88,24 @@ export interface StartSessionInput {
  * Nothing outside an adapter knows which agent is underneath.
  */
 export interface ProviderAdapter {
-  readonly kind: ProviderKind
+  readonly kind: ProviderKind;
   /** Fails if the agent is not installed. Asked before a thread starts or resumes, so that none is left with no agent. */
-  readonly checkInstalled: Effect.Effect<void, ProviderUnavailable>
-  startSession(input: StartSessionInput): Effect.Effect<void>
-  sendTurn(threadId: string, input: TurnInput): Effect.Effect<{ turnId: string }, ThreadNotFound | TurnInProgress>
-  interrupt(threadId: string): Effect.Effect<void, ThreadNotFound>
+  readonly checkInstalled: Effect.Effect<void, ProviderUnavailable>;
+  startSession(input: StartSessionInput): Effect.Effect<void>;
+  sendTurn(threadId: string, input: TurnInput): Effect.Effect<{ turnId: string }, ThreadNotFound | TurnInProgress>;
+  interrupt(threadId: string): Effect.Effect<void, ThreadNotFound>;
   respondToApproval(
     threadId: string,
     requestId: string,
     response: ApprovalResponseInput,
-  ): Effect.Effect<void, ThreadNotFound | ApprovalNotFound>
-  stopSession(threadId: string): Effect.Effect<void, ThreadNotFound>
-  setPermissionMode(threadId: string, permissionMode: PermissionMode): Effect.Effect<void, ThreadNotFound>
-  setModel(threadId: string, model: string): Effect.Effect<void, ThreadNotFound | TurnInProgress>
-  setEffort(threadId: string, effort: EffortLevel): Effect.Effect<void, ThreadNotFound | TurnInProgress>
+  ): Effect.Effect<void, ThreadNotFound | ApprovalNotFound>;
+  stopSession(threadId: string): Effect.Effect<void, ThreadNotFound>;
+  setPermissionMode(threadId: string, permissionMode: PermissionMode): Effect.Effect<void, ThreadNotFound>;
+  setModel(threadId: string, model: string): Effect.Effect<void, ThreadNotFound | TurnInProgress>;
+  setEffort(threadId: string, effort: EffortLevel): Effect.Effect<void, ThreadNotFound | TurnInProgress>;
   /** Answers one prompt outside any thread: no events, and the agent may change nothing. */
-  generateText(input: GenerateTextInput): Effect.Effect<string, TextGenerationFailed>
-  listModels(): Effect.Effect<ProviderModelCatalog, ProviderModelsFetchError>
+  generateText(input: GenerateTextInput): Effect.Effect<string, TextGenerationFailed>;
+  listModels(): Effect.Effect<ProviderModelCatalog, ProviderModelsFetchError>;
   /** The skills a message in `cwd` can start with, in the agent's order. */
-  listSkills(cwd: string): Effect.Effect<ReadonlyArray<ProviderSkill>, ProviderSkillsFailed>
+  listSkills(cwd: string): Effect.Effect<ReadonlyArray<ProviderSkill>, ProviderSkillsFailed>;
 }

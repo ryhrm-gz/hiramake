@@ -1,10 +1,10 @@
 /// <reference types="@rsbuild/core/types" />
-import type { HiramakeBridge } from "../preload/api"
+import type { HiramakeBridge } from "../preload/api";
 
 declare global {
   interface Window {
-    readonly hiramake: HiramakeBridge
+    readonly hiramake: HiramakeBridge;
   }
 }
 
-export {}
+export {};

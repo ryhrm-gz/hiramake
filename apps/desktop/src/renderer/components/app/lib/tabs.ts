@@ -1,55 +1,55 @@
-import type { Tab, WorktreeTabs } from "../../../state/OpenTabs"
+import type { Tab, WorktreeTabs } from "../../../state/OpenTabs";
 
-export type TabsByWorktree = { readonly [path: string]: WorktreeTabs }
+export type TabsByWorktree = { readonly [path: string]: WorktreeTabs };
 
-export const tabKey = (tab: Tab): string => (tab._tag === "Thread" ? tab.threadId : tab.id)
+export const tabKey = (tab: Tab): string => (tab._tag === "Thread" ? tab.threadId : tab.id);
 
 /** The composer a worktree shows before any tab is opened in it. */
-export const autoTabId = (path: string): string => `auto:${path}`
+export const autoTabId = (path: string): string => `auto:${path}`;
 
 /** A worktree with no tabs shows one new-thread tab, so every worktree opens to something. */
 export const effectiveTabs = (tabs: TabsByWorktree, path: string): WorktreeTabs => {
-  const stored = tabs[path]
-  if (stored !== undefined && stored.items.length > 0) return stored
-  return { items: [{ _tag: "NewThread", id: autoTabId(path) }], active: autoTabId(path) }
-}
+  const stored = tabs[path];
+  if (stored !== undefined && stored.items.length > 0) return stored;
+  return { items: [{ _tag: "NewThread", id: autoTabId(path) }], active: autoTabId(path) };
+};
 
 export const activeTabOf = (tabs: WorktreeTabs): Tab | undefined =>
-  tabs.items.find((tab) => tabKey(tab) === tabs.active) ?? tabs.items[0]
+  tabs.items.find((tab) => tabKey(tab) === tabs.active) ?? tabs.items[0];
 
 export const setTabs = (tabs: TabsByWorktree, path: string, next: WorktreeTabs): TabsByWorktree => ({
   ...tabs,
   [path]: next,
-})
+});
 
 /** `tabs` without the one at `key`. If it was the one shown, its neighbour is now. */
 export const removeTab = (tabs: WorktreeTabs, key: string): WorktreeTabs => {
-  const index = tabs.items.findIndex((tab) => tabKey(tab) === key)
-  if (index < 0) return tabs
-  const items = tabs.items.filter((_, i) => i !== index)
-  const neighbor = items[Math.min(index, items.length - 1)]
-  if (neighbor === undefined) return { items, active: null }
-  return { items, active: tabs.active === key || tabs.active === null ? tabKey(neighbor) : tabs.active }
-}
+  const index = tabs.items.findIndex((tab) => tabKey(tab) === key);
+  if (index < 0) return tabs;
+  const items = tabs.items.filter((_, i) => i !== index);
+  const neighbor = items[Math.min(index, items.length - 1)];
+  if (neighbor === undefined) return { items, active: null };
+  return { items, active: tabs.active === key || tabs.active === null ? tabKey(neighbor) : tabs.active };
+};
 
 /** The worktree's tabs with the thread's shown, opened if it isn't yet. */
 export const openThreadTab = (tabs: TabsByWorktree, path: string, threadId: string): TabsByWorktree => {
-  const items = tabs[path]?.items ?? []
+  const items = tabs[path]?.items ?? [];
   // A worktree that only shows its untouched starting composer swaps it for the thread.
-  const open = items.some((tab) => tabKey(tab) === threadId)
+  const open = items.some((tab) => tabKey(tab) === threadId);
   return setTabs(tabs, path, {
     items: open ? items : [...items, { _tag: "Thread", threadId }],
     active: threadId,
-  })
-}
+  });
+};
 
 /** `items` with the one at `from` taken out and put back at `to`. */
 export const moveItem = <A>(items: ReadonlyArray<A>, from: number, to: number): ReadonlyArray<A> => {
-  const moved = [...items]
-  moved.splice(to, 0, ...moved.splice(from, 1))
-  return moved
-}
+  const moved = [...items];
+  moved.splice(to, 0, ...moved.splice(from, 1));
+  return moved;
+};
 
 /** Stores the shown worktree's tabs, so a composer's draft outlives switching away from it. */
 export const materialize = (tabs: TabsByWorktree, path: string | null): TabsByWorktree =>
-  path === null || (tabs[path]?.items.length ?? 0) > 0 ? tabs : setTabs(tabs, path, effectiveTabs(tabs, path))
+  path === null || (tabs[path]?.items.length ?? 0) > 0 ? tabs : setTabs(tabs, path, effectiveTabs(tabs, path));

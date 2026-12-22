@@ -1,6 +1,6 @@
-import { Option } from "effect"
-import { type Html, Markdown, MarkdownParser } from "effect/ui/html"
-import { codeBlockClass } from "../kit/lib/styles"
+import { Option } from "effect";
+import { type Html, Markdown, MarkdownParser } from "effect/ui/html";
+import { codeBlockClass } from "../kit/lib/styles";
 
 const headingSizeClasses = {
   1: "text-[1.25em]",
@@ -9,18 +9,18 @@ const headingSizeClasses = {
   4: "text-[1em]",
   5: "text-[0.83em]",
   6: "text-[0.67em]",
-} as const
+} as const;
 
 const cellAlignClasses = {
   None: false,
   Left: "text-left",
   Center: "text-center",
   Right: "text-right",
-} as const
+} as const;
 
 /** Renders assistant Markdown leniently so partial or raw-HTML output never throws. */
 export function renderMarkdown<Msg>(h: Html.H<Msg>, text: string) {
-  const { document } = MarkdownParser.parseMarkdownLenient(text)
+  const { document } = MarkdownParser.parseMarkdownLenient(text);
   return Markdown.view(h, document, {
     views: {
       Paragraph: (h, _paragraph, content) => h.p.class("my-[0.5em] first:mt-0 last:mb-0").children(content),
@@ -31,7 +31,8 @@ export function renderMarkdown<Msg>(h: Html.H<Msg>, text: string) {
       List: (h, { isOrdered, startNumber }, items) =>
         (isOrdered
           ? h.ol.class("list-decimal").attr("start", Option.getOrUndefined(Option.map(startNumber, String)))
-          : h.ul.class("list-disc [ul_&]:list-[circle]"))
+          : h.ul.class("list-disc [ul_&]:list-[circle]")
+        )
           .class("my-[0.5em] pl-[1.4em] first:mt-0 last:mb-0")
           .children(items),
       ListItem: (h, { checked }, blocks) =>
@@ -40,45 +41,52 @@ export function renderMarkdown<Msg>(h: Html.H<Msg>, text: string) {
           .children(
             Option.isSome(checked)
               ? [
-                h.input
-                  .attr("type", "checkbox")
-                  .class("me-[0.4em] accent-bl")
-                  .disabled(true)
-                  .checked(checked.value),
-                ...blocks,
-              ]
+                  h.input.attr("type", "checkbox").class("me-[0.4em] accent-bl").disabled(true).checked(checked.value),
+                  ...blocks,
+                ]
               : blocks,
           ),
-      Blockquote: (h, _blockquote, blocks) => h.blockquote.class("my-[0.6em] py-0.5 px-3 border-l-2 border-ui-3 text-tx-2 first:mt-0 last:mb-0").children(blocks),
+      Blockquote: (h, _blockquote, blocks) =>
+        h.blockquote
+          .class("my-[0.6em] py-0.5 px-3 border-l-2 border-ui-3 text-tx-2 first:mt-0 last:mb-0")
+          .children(blocks),
       ThematicBreak: (h) => h.hr.class("border-t border-ui my-[0.9em] first:mt-0 last:mb-0"),
       Table: (h, _table, headerRow, bodyRows) =>
-        h.table.class("my-[0.6em] text-sm w-full first:mt-0 last:mb-0").children(h.thead.children(headerRow), h.tbody.children(bodyRows)),
+        h.table
+          .class("my-[0.6em] text-sm w-full first:mt-0 last:mb-0")
+          .children(h.thead.children(headerRow), h.tbody.children(bodyRows)),
       TableCell: (h, _tableCell, content, alignment, isHeader) =>
         ((isHeader ? h.th : h.td) as typeof h.th)
           .class("border border-ui-2 py-1.5 px-2.5", isHeader && "bg-ui font-semibold", cellAlignClasses[alignment])
           .children(content),
-      InlineCode: (h, { value }) => h.code.class("font-mono text-[0.88em] bg-ui rounded-md py-0.5 px-1.25").children(value),
+      InlineCode: (h, { value }) =>
+        h.code.class("font-mono text-[0.88em] bg-ui rounded-md py-0.5 px-1.25").children(value),
       Link: (h, { title, url }, content) =>
         Markdown.isAllowedUrl(url)
           ? h.a
-            .attrs({
-              href: url,
-              title: Option.getOrUndefined(title),
-              target: "_blank",
-              rel: "noopener noreferrer",
-            })
-            .class("text-bl underline underline-offset-2 hover:text-tx")
-            .children(content)
+              .attrs({
+                href: url,
+                title: Option.getOrUndefined(title),
+                target: "_blank",
+                rel: "noopener noreferrer",
+              })
+              .class("text-bl underline underline-offset-2 hover:text-tx")
+              .children(content)
           : h.span.children(content),
       CodeBlock: (h, block) => {
-        const lang = Option.getOrUndefined(block.language)
-        return h.div.class("my-[0.6em] border border-ui rounded-xl overflow-hidden bg-bg first:mt-0 last:mb-0").children(
-          lang !== undefined &&
-            lang !== "" &&
-            h.div.attr("data-testid", "md-code-header").class("py-1.5 px-2.5 font-mono text-2xs text-tx-2 bg-bg-2 border-b border-ui").children(lang),
-          h.pre.class(codeBlockClass("embedded")).children(h.code.children(block.value)),
-        )
+        const lang = Option.getOrUndefined(block.language);
+        return h.div
+          .class("my-[0.6em] border border-ui rounded-xl overflow-hidden bg-bg first:mt-0 last:mb-0")
+          .children(
+            lang !== undefined &&
+              lang !== "" &&
+              h.div
+                .attr("data-testid", "md-code-header")
+                .class("py-1.5 px-2.5 font-mono text-2xs text-tx-2 bg-bg-2 border-b border-ui")
+                .children(lang),
+            h.pre.class(codeBlockClass("embedded")).children(h.code.children(block.value)),
+          );
       },
     },
-  }).class("wrap-anywhere leading-[1.55]")
+  }).class("wrap-anywhere leading-[1.55]");
 }

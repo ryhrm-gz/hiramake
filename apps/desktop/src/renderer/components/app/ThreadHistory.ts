@@ -1,8 +1,8 @@
-import { Schema } from "effect"
-import { UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
-import { Button } from "effect/ui/kit"
-import { ProviderKind, ThreadStatus, type WorkspaceState } from "@hiramake/protocol"
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Button } from "effect/ui/kit";
+import { ProviderKind, ThreadStatus, type WorkspaceState } from "@hiramake/protocol";
 import {
   archivedWorktreeOf,
   historyForWorktree,
@@ -10,16 +10,16 @@ import {
   threadStatusLabel,
   threadTitle,
   type WorktreeEntry,
-} from "../../state/WorkspaceState"
-import { ProviderLogo } from "../icon/ProviderLogo"
-import { defineIcon } from "../icon/Icon"
-import { CenterState } from "../kit/CenterState"
-import { iconButtonClass } from "../kit/lib/styles"
-import { withTip } from "../kit/Tip"
-import { approvalsLabel } from "./lib/labels"
-import trashSvg from "@tabler/icons/outline/trash.svg" with { type: "text" }
+} from "../../state/WorkspaceState";
+import { ProviderLogo } from "../icon/ProviderLogo";
+import { defineIcon } from "../icon/Icon";
+import { CenterState } from "../kit/CenterState";
+import { iconButtonClass } from "../kit/lib/styles";
+import { withTip } from "../kit/Tip";
+import { approvalsLabel } from "./lib/labels";
+import trashSvg from "@tabler/icons/outline/trash.svg" with { type: "text" };
 
-const TrashIcon = defineIcon(trashSvg, { size: 14 })
+const TrashIcon = defineIcon(trashSvg, { size: 14 });
 
 const HistoryThreadItem = Schema.Struct({
   threadId: Schema.String,
@@ -28,29 +28,29 @@ const HistoryThreadItem = Schema.Struct({
   removedBranch: Schema.NullOr(Schema.String),
   approvalCount: Schema.Int,
   status: ThreadStatus,
-})
-type HistoryThreadItem = typeof HistoryThreadItem.Type
+});
+type HistoryThreadItem = typeof HistoryThreadItem.Type;
 
 const ThreadHistoryProps = Schema.Struct({
   items: Schema.Array(HistoryThreadItem),
   /** The thread the chat shows, if it shows one. */
   shownThreadId: Schema.NullOr(Schema.String),
   canDelete: Schema.Boolean,
-})
-type ThreadHistoryProps = typeof ThreadHistoryProps.Type
+});
+type ThreadHistoryProps = typeof ThreadHistoryProps.Type;
 
 const ThreadHistoryMessage = UiSchema.TaggedEnum({
   ClickedThread: { threadId: Schema.String },
   ClickedDeleteThread: { threadId: Schema.String },
-})
-type ThreadHistoryMessage = typeof ThreadHistoryMessage.Type
+});
+type ThreadHistoryMessage = typeof ThreadHistoryMessage.Type;
 
 export const ThreadHistoryEvents = UiSchema.TaggedEnum({
   OpenedThread: { threadId: Schema.String },
   ClickedDelete: { threadId: Schema.String },
-})
+});
 
-type H = Html.H<ThreadHistoryMessage>
+type H = Html.H<ThreadHistoryMessage>;
 
 /** Derives compact summary props so text streaming does not re-render the history. */
 export const buildThreadHistoryProps = (
@@ -67,7 +67,7 @@ export const buildThreadHistoryProps = (
     status: thread.status,
   })),
   ...state,
-})
+});
 
 /**
  * Every thread of the worktree, to open again in a tab of the chat or to delete.
@@ -91,16 +91,21 @@ export const ThreadHistory = Html.component({
     ClickedDeleteThread: ($, { threadId }) => $.emit(ThreadHistoryEvents.ClickedDelete({ threadId })),
   },
   view: (h) => {
-    const { items, shownThreadId, canDelete } = h.props
-    return h.section.attr("aria-label", "スレッド履歴").class("flex-1 min-h-0 flex flex-col overflow-hidden").children(
-      items.length === 0
-        ? CenterState(h, { text: "この Worktree にはまだスレッドがありません" })
-        : h.ul.class("flex-1 min-h-0 overflow-y-auto p-2 flex flex-col gap-px").children(
-          items.map((item) => HistoryRow(h, item, { shown: item.threadId === shownThreadId, canDelete })),
-        ),
-    )
+    const { items, shownThreadId, canDelete } = h.props;
+    return h.section
+      .attr("aria-label", "スレッド履歴")
+      .class("flex-1 min-h-0 flex flex-col overflow-hidden")
+      .children(
+        items.length === 0
+          ? CenterState(h, { text: "この Worktree にはまだスレッドがありません" })
+          : h.ul
+              .class("flex-1 min-h-0 overflow-y-auto p-2 flex flex-col gap-px")
+              .children(
+                items.map((item) => HistoryRow(h, item, { shown: item.threadId === shownThreadId, canDelete })),
+              ),
+      );
   },
-})
+});
 
 /**
  * ```
@@ -117,7 +122,7 @@ const HistoryRow = (
   h.li
     .key(item.threadId)
     .class("group/thread relative flex items-center rounded-lg", shown ? "bg-ui" : "hover:bg-bg-2")
-    .children(OpenThreadButton(h, item, shown), DeleteThreadButton(h, item, canDelete))
+    .children(OpenThreadButton(h, item, shown), DeleteThreadButton(h, item, canDelete));
 
 /** `button`: provider logo, title, the deleted worktree it was kept from, then its approvals or status. */
 const OpenThreadButton = (h: H, item: HistoryThreadItem, shown: boolean) =>
@@ -135,7 +140,7 @@ const OpenThreadButton = (h: H, item: HistoryThreadItem, shown: boolean) =>
           .class("min-w-0 truncate text-2xs text-tx-2")
           .children(`削除済み Worktree ${item.removedBranch}`),
       HistoryRowStatus(h, item),
-    )
+    );
 
 /** `span`: how many approvals the thread waits for, or whether it runs, making way for the delete button on hover. */
 const HistoryRowStatus = (h: H, item: HistoryThreadItem) =>
@@ -144,7 +149,7 @@ const HistoryRowStatus = (h: H, item: HistoryThreadItem) =>
       "shrink-0 text-2xs group-hover/thread:opacity-0 group-has-[[data-delete]:focus-visible]/thread:opacity-0",
       item.approvalCount > 0 ? "text-ye-tx" : item.status === "running" ? "text-bl-tx" : "text-tx-2",
     )
-    .children(item.approvalCount > 0 ? approvalsLabel(item.approvalCount) : threadStatusLabel(item.status))
+    .children(item.approvalCount > 0 ? approvalsLabel(item.approvalCount) : threadStatusLabel(item.status));
 
 const DeleteThreadButton = (h: H, item: HistoryThreadItem, enabled: boolean) =>
   withTip(h, {
@@ -158,4 +163,4 @@ const DeleteThreadButton = (h: H, item: HistoryThreadItem, enabled: boolean) =>
       .attr("data-delete", "")
       .class(iconButtonClass(), "absolute right-1 opacity-0 focus-visible:opacity-100 group-hover/thread:opacity-100")
       .children(TrashIcon(h)),
-  })
+  });

@@ -1,12 +1,12 @@
-import type { View } from "effect/ui"
-import type { Html } from "effect/ui/html"
-import { Button } from "effect/ui/kit"
-import { LeftPanelIcon } from "../icon/glyphs"
-import { iconButtonClass } from "../kit/lib/styles"
-import { withTip } from "../kit/Tip"
-import { AppMessage } from "./lib/AppModel"
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
+import { Button } from "effect/ui/kit";
+import { LeftPanelIcon } from "../icon/glyphs";
+import { iconButtonClass } from "../kit/lib/styles";
+import { withTip } from "../kit/Tip";
+import { AppMessage } from "./lib/AppModel";
 
-type H = Html.H<AppMessage>
+type H = Html.H<AppMessage>;
 
 /**
  * The sidebar's place at the window's left edge. Docked, it takes its width from the main pane; closed, it
@@ -27,13 +27,13 @@ type H = Html.H<AppMessage>
 export const SidebarDock = <R>(
   h: H,
   options: {
-    readonly open: boolean
-    readonly peeking: boolean
-    readonly floating: boolean
-    readonly sidebar: View.Node<AppMessage, R>
+    readonly open: boolean;
+    readonly peeking: boolean;
+    readonly floating: boolean;
+    readonly sidebar: View.Node<AppMessage, R>;
   },
 ) => {
-  const { open, peeking, floating } = options
+  const { open, peeking, floating } = options;
   return h.div
     .class(
       "relative z-10 shrink-0 transition-[width] duration-220 ease-panel motion-reduce:transition-none",
@@ -49,16 +49,15 @@ export const SidebarDock = <R>(
         .class(
           "absolute w-65 flex flex-col overflow-clip border-ui bg-side transition-[translate,left,bottom,border-radius,visibility,box-shadow] duration-220 ease-panel motion-reduce:transition-none",
           // The card starts lower by the strip it loses, so the rows in the sidebar stay at their height.
-          open ? "top-0 bottom-0 left-0 border-r" : "top-[calc(var(--titlebar-height)-1px)] bottom-2 left-2 border rounded-xl",
+          open
+            ? "top-0 bottom-0 left-0 border-r"
+            : "top-[calc(var(--titlebar-height)-1px)] bottom-2 left-2 border rounded-xl",
           open ? "translate-x-0" : floating ? "translate-x-0 shadow-menu" : "-translate-x-[calc(100%+8px)] invisible",
         )
-        .children(
-          open && h.div.key("titlebar").class("titlebar"),
-          options.sidebar,
-        ),
+        .children(open && h.div.key("titlebar").class("titlebar"), options.sidebar),
       SidebarToggle(h, open),
-    )
-}
+    );
+};
 
 /**
  * Covers the rest of the app, unseen, and sends the sidebar away once the pointer is on it. The sidebar's own
@@ -70,7 +69,7 @@ const SidebarBackdrop = (h: H) =>
     .attr("data-testid", "sidebar-backdrop")
     // The app's root is a size container, so `fixed` is as large as the app.
     .class("fixed inset-0")
-    .on("pointerenter", AppMessage.LeftSidebar())
+    .on("pointerenter", AppMessage.LeftSidebar());
 
 /**
  * The strip that brings the closed sidebar in, under the title bar. It grows over the sidebar's place at once, so
@@ -81,18 +80,21 @@ const SidebarEdge = (h: H, floating: boolean) =>
     .key("edge")
     .attr("data-testid", "sidebar-edge")
     .class("absolute top-(--titlebar-height) bottom-0 left-0", floating ? "w-67" : "w-2")
-    .on("pointerenter", ({ pointerType }) => pointerType === "touch" ? undefined : AppMessage.EnteredSidebarEdge())
+    .on("pointerenter", ({ pointerType }) => (pointerType === "touch" ? undefined : AppMessage.EnteredSidebarEdge()));
 
 /** Opens and closes the sidebar. It stays at the window's top left corner, right of the macOS traffic lights. */
 const SidebarToggle = (h: H, open: boolean) =>
-  h.div.key("toggle").class("titlebar absolute top-0 left-0 pl-[calc(8px+var(--titlebar-inset-start))] flex items-center").children(
-    withTip(h, {
-      key: "sidebar",
-      label: open ? "サイドバーを閉じる" : "サイドバーを開く",
-      trigger: Button(h, { onPress: AppMessage.ToggledSidebar() })
-        .attr("aria-label", "サイドバー")
-        .attr("aria-expanded", open ? "true" : "false")
-        .class(iconButtonClass())
-        .children(LeftPanelIcon(h)),
-    }),
-  )
+  h.div
+    .key("toggle")
+    .class("titlebar absolute top-0 left-0 pl-[calc(8px+var(--titlebar-inset-start))] flex items-center")
+    .children(
+      withTip(h, {
+        key: "sidebar",
+        label: open ? "サイドバーを閉じる" : "サイドバーを開く",
+        trigger: Button(h, { onPress: AppMessage.ToggledSidebar() })
+          .attr("aria-label", "サイドバー")
+          .attr("aria-expanded", open ? "true" : "false")
+          .class(iconButtonClass())
+          .children(LeftPanelIcon(h)),
+      }),
+    );

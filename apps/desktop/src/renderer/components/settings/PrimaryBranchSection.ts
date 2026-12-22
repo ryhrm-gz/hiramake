@@ -1,10 +1,10 @@
-import type { Html } from "effect/ui/html"
-import { toggleSwitch } from "../kit/Toggle"
-import { SettingsPanelMessage } from "./lib/SettingsPanelModel"
-import { SettingsGroup, SettingsRow } from "./SettingsRow"
-import type { SettingsSectionState } from "./WorktreeSections"
+import type { Html } from "effect/ui/html";
+import { toggleSwitch } from "../kit/Toggle";
+import { SettingsPanelMessage } from "./lib/SettingsPanelModel";
+import { SettingsGroup, SettingsRow } from "./SettingsRow";
+import type { SettingsSectionState } from "./WorktreeSections";
 
-type H = Html.H<SettingsPanelMessage>
+type H = Html.H<SettingsPanelMessage>;
 
 /** `section "プライマリブランチ"`: whether the server pulls each project's primary branch by itself. */
 export const PrimaryBranchSection = (h: H, state: SettingsSectionState) =>
@@ -25,4 +25,4 @@ export const PrimaryBranchSection = (h: H, state: SettingsSectionState) =>
         onToggle: (checked) => SettingsPanelMessage.ToggledPullPrimaryBranch({ checked }),
       }),
     ),
-  )
+  );

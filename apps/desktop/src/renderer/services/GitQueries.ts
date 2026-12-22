@@ -1,9 +1,9 @@
-import { Effect, Schema } from "effect"
-import { Command, Query } from "effect/ui"
-import { GitBranchChanges, GitDiffScope, GitFileDiff, GitMerge, GitPush, GitStatus } from "@hiramake/protocol"
-import { HiramakeClient } from "./HiramakeClient"
-import { CommandError, formatApiError } from "./Commands"
-import { WorktreeFileContent, WorktreeFileList } from "./FileQueries"
+import { Effect, Schema } from "effect";
+import { Command, Query } from "effect/ui";
+import { GitBranchChanges, GitDiffScope, GitFileDiff, GitMerge, GitPush, GitStatus } from "@hiramake/protocol";
+import { HiramakeClient } from "./HiramakeClient";
+import { CommandError, formatApiError } from "./Commands";
+import { WorktreeFileContent, WorktreeFileList } from "./FileQueries";
 
 export class WorktreeGitStatus extends Query.Service<WorktreeGitStatus>()("hiramake/desktop/WorktreeGitStatus", {
   args: { path: Schema.String },
@@ -12,14 +12,14 @@ export class WorktreeGitStatus extends Query.Service<WorktreeGitStatus>()("hiram
   staleTime: "3 seconds",
 }) {
   static readonly layer = this.toLayer(
-    Effect.gen(function*() {
-      const client = yield* HiramakeClient
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
       return ({ path }) =>
-        client.getGitStatus({ query: { path } }).pipe(
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        )
+        client
+          .getGitStatus({ query: { path } })
+          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
     }),
-  )
+  );
 }
 
 /** What differs in a worktree from where its branch left its base branch. */
@@ -33,14 +33,14 @@ export class WorktreeGitBranchChanges extends Query.Service<WorktreeGitBranchCha
   },
 ) {
   static readonly layer = this.toLayer(
-    Effect.gen(function*() {
-      const client = yield* HiramakeClient
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
       return ({ path }) =>
-        client.getGitBranchChanges({ query: { path } }).pipe(
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        )
+        client
+          .getGitBranchChanges({ query: { path } })
+          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
     }),
-  )
+  );
 }
 
 export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("hiramake/desktop/WorktreeGitDiff", {
@@ -55,14 +55,14 @@ export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("hiramake/
   staleTime: "3 seconds",
 }) {
   static readonly layer = this.toLayer(
-    Effect.gen(function*() {
-      const client = yield* HiramakeClient
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
       return ({ path, file, origPath, scope }) =>
-        client.getGitDiff({ query: { path, file, scope, ...(origPath !== null ? { origPath } : {}) } }).pipe(
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        )
+        client
+          .getGitDiff({ query: { path, file, scope, ...(origPath !== null ? { origPath } : {}) } })
+          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
     }),
-  )
+  );
 }
 
 /** Everything read of one worktree: its git status, diffs and files. */
@@ -72,7 +72,7 @@ const worktreeReads = (path: string) => [
   WorktreeGitDiff,
   WorktreeFileList.entry({ path }),
   WorktreeFileContent,
-]
+];
 
 /** The same of every worktree. */
 const allWorktreeReads = [
@@ -81,7 +81,7 @@ const allWorktreeReads = [
   WorktreeGitDiff,
   WorktreeFileList,
   WorktreeFileContent,
-]
+];
 
 /** Pushes a worktree's branch. The repository's worktrees share what is known of the remote, so all are read again. */
 export class PushBranch extends Command.Service<PushBranch>()("hiramake/desktop/PushBranch", {
@@ -92,14 +92,14 @@ export class PushBranch extends Command.Service<PushBranch>()("hiramake/desktop/
   invalidates: () => [WorktreeGitStatus],
 }) {
   static readonly layer = this.toLayer(
-    Effect.gen(function*() {
-      const client = yield* HiramakeClient
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
       return ({ path }) =>
-        client.pushBranch({ payload: { path } }).pipe(
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        )
+        client
+          .pushBranch({ payload: { path } })
+          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
     }),
-  )
+  );
 }
 
 /** Merges a worktree's branch into its base branch, which changes the files of the folder that has that one checked out. */
@@ -111,14 +111,14 @@ export class MergeIntoBase extends Command.Service<MergeIntoBase>()("hiramake/de
   invalidates: () => allWorktreeReads,
 }) {
   static readonly layer = this.toLayer(
-    Effect.gen(function*() {
-      const client = yield* HiramakeClient
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
       return ({ path }) =>
-        client.mergeIntoBase({ payload: { path } }).pipe(
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        )
+        client
+          .mergeIntoBase({ payload: { path } })
+          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
     }),
-  )
+  );
 }
 
 /** Merges what is new in a worktree's base branch into its own branch, which changes the files of that worktree only. */
@@ -130,14 +130,14 @@ export class MergeFromBase extends Command.Service<MergeFromBase>()("hiramake/de
   invalidates: ({ path }) => worktreeReads(path),
 }) {
   static readonly layer = this.toLayer(
-    Effect.gen(function*() {
-      const client = yield* HiramakeClient
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
       return ({ path }) =>
-        client.mergeFromBase({ payload: { path } }).pipe(
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        )
+        client
+          .mergeFromBase({ payload: { path } })
+          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
     }),
-  )
+  );
 }
 
 /**
@@ -149,11 +149,11 @@ export class PullPrimaryBranches extends Command.Service<PullPrimaryBranches>()(
   {},
 ) {
   static readonly layer = this.toLayer(
-    Effect.gen(function*() {
-      const client = yield* HiramakeClient
-      return () => client.pullPrimaryBranches().pipe(Effect.ignore)
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return () => client.pullPrimaryBranches().pipe(Effect.ignore);
     }),
-  )
+  );
 }
 
 /** Reads a worktree again. */
@@ -161,7 +161,7 @@ export class RefreshWorktreeGit extends Command.Service<RefreshWorktreeGit>()("h
   args: { path: Schema.String },
   invalidates: ({ path }) => worktreeReads(path),
 }) {
-  static readonly layer = this.toLayer(() => Effect.void)
+  static readonly layer = this.toLayer(() => Effect.void);
 }
 
 export class RefreshAllWorktreeGit extends Command.Service<RefreshAllWorktreeGit>()(
@@ -170,5 +170,5 @@ export class RefreshAllWorktreeGit extends Command.Service<RefreshAllWorktreeGit
     invalidates: () => allWorktreeReads,
   },
 ) {
-  static readonly layer = this.toLayer(() => Effect.void)
+  static readonly layer = this.toLayer(() => Effect.void);
 }

@@ -12,7 +12,7 @@ import {
   type ThreadState,
   type WorkspaceState,
   type WorktreeState,
-} from "@hiramake/protocol"
+} from "@hiramake/protocol";
 import type {
   AssistantMessageItem,
   ErrorNoticeItem,
@@ -22,19 +22,19 @@ import type {
   ToolCallItem,
   TurnSummaryItem,
   UserMessageItem,
-} from "../state/Timeline"
+} from "../state/Timeline";
 
-export const FIXTURE_HOME = "/Users/me"
-export const FIXTURE_CWD = `${FIXTURE_HOME}/src/hiramake`
+export const FIXTURE_HOME = "/Users/me";
+export const FIXTURE_CWD = `${FIXTURE_HOME}/src/hiramake`;
 
 /** A fixed clock: `at(3)` is three seconds past the fixture epoch. */
 export const at = (seconds: number): string => {
-  const pad = (n: number) => String(n).padStart(2, "0")
-  return `2026-12-13T10:${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}.000Z`
-}
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `2026-12-13T10:${pad(Math.floor(seconds / 60))}:${pad(seconds % 60)}.000Z`;
+};
 
-let nextId = 0
-const id = (prefix: string): string => `${prefix}-${++nextId}`
+let nextId = 0;
+const id = (prefix: string): string => `${prefix}-${++nextId}`;
 
 /** Its id is its folder. */
 export const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}): ProjectState => ({
@@ -46,7 +46,7 @@ export const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}):
   addedAt: at(0),
   removed: false,
   ...overrides,
-})
+});
 
 /** Its id is its folder. */
 export const makeWorktree = (
@@ -64,12 +64,12 @@ export const makeWorktree = (
   createdAt: at(2),
   removed: false,
   ...overrides,
-})
+});
 
 export const makeWorkspace = (overrides: Partial<WorkspaceState> = {}): WorkspaceState => ({
   ...emptyWorkspace,
   ...overrides,
-})
+});
 
 export const sampleProviderCatalog: ReadonlyArray<ProviderCatalogEntry> = [
   {
@@ -127,7 +127,7 @@ export const sampleProviderCatalog: ReadonlyArray<ProviderCatalogEntry> = [
       { id: "claude-opus-5-5", name: "Claude Opus 5.5" },
     ],
   },
-]
+];
 
 /** In a project folder, unless `worktreeId` says otherwise. */
 export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
@@ -152,7 +152,7 @@ export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState =>
   lastSeq: 1,
   pendingApprovals: [],
   ...overrides,
-})
+});
 
 // --- Timeline items --------------------------------------------------------
 
@@ -164,7 +164,7 @@ export const userMessage = (text: string, overrides: Partial<UserMessageItem> = 
   attachments: [],
   at: at(3),
   ...overrides,
-})
+});
 
 export const thinking = (text: string, overrides: Partial<ThinkingItem> = {}): ThinkingItem => ({
   _tag: "Thinking",
@@ -175,7 +175,7 @@ export const thinking = (text: string, overrides: Partial<ThinkingItem> = {}): T
   parentToolUseId: null,
   at: at(4),
   ...overrides,
-})
+});
 
 export const assistantMessage = (
   text: string,
@@ -189,7 +189,7 @@ export const assistantMessage = (
   parentToolUseId: null,
   at: at(5),
   ...overrides,
-})
+});
 
 /** A tool call; `input` is serialized to `inputJson` as the provider sends it. */
 export const toolCall = (
@@ -197,7 +197,7 @@ export const toolCall = (
   input: unknown,
   overrides: Partial<Omit<ToolCallItem, "inputJson">> = {},
 ): ToolCallItem => {
-  const toolUseId = overrides.toolUseId ?? id("toolu")
+  const toolUseId = overrides.toolUseId ?? id("toolu");
   return {
     _tag: "ToolCall",
     id: id("tool"),
@@ -210,8 +210,8 @@ export const toolCall = (
     parentToolUseId: null,
     at: at(6),
     ...overrides,
-  }
-}
+  };
+};
 
 export const turnSummary = (overrides: Partial<TurnSummaryItem> = {}): TurnSummaryItem => ({
   _tag: "TurnSummary",
@@ -223,7 +223,7 @@ export const turnSummary = (overrides: Partial<TurnSummaryItem> = {}): TurnSumma
   durationMs: 18_400,
   at: at(30),
   ...overrides,
-})
+});
 
 export const errorNotice = (message: string, overrides: Partial<ErrorNoticeItem> = {}): ErrorNoticeItem => ({
   _tag: "ErrorNotice",
@@ -231,14 +231,14 @@ export const errorNotice = (message: string, overrides: Partial<ErrorNoticeItem>
   message,
   at: at(31),
   ...overrides,
-})
+});
 
 export const sessionRebuilt = (overrides: Partial<SessionRebuiltItem> = {}): SessionRebuiltItem => ({
   _tag: "SessionRebuilt",
   id: id("rebuilt"),
   at: at(4),
   ...overrides,
-})
+});
 
 export const approval = (
   toolName: string,
@@ -251,11 +251,11 @@ export const approval = (
   reason: null,
   at: at(20),
   ...overrides,
-})
+});
 
 // --- Ready-made conversations ---------------------------------------------
 
-const TYPICAL_REQUEST = "サイドバーのプロジェクト名が長いと折り返してしまうので、省略表示にしてください。"
+const TYPICAL_REQUEST = "サイドバーのプロジェクト名が長いと折り返してしまうので、省略表示にしてください。";
 
 /** One finished turn that reads, edits and tests: the common shape of a thread. */
 export const typicalTurn = (): ReadonlyArray<TimelineItem> => [
@@ -263,35 +263,52 @@ export const typicalTurn = (): ReadonlyArray<TimelineItem> => [
   thinking(
     "The sidebar project label probably lacks `overflow: hidden` and `text-overflow: ellipsis`. Let me look at App.ts first.",
   ),
-  toolCall("Read", { file_path: `${FIXTURE_CWD}/apps/desktop/src/renderer/App.ts`, offset: 60, limit: 40 }, {
-    output: "    60\tconst styles = stylex.create({\n    61\t  shell: {\n    62\t    display: \"flex\",\n…",
-  }),
-  toolCall("Grep", { pattern: "projectLabel", path: `${FIXTURE_CWD}/apps/desktop/src` }, {
-    output: "apps/desktop/src/renderer/App.ts:212:  projectLabel: {\napps/desktop/src/renderer/App.ts:1180:      .attrs(stylex.attrs(styles.projectLabel))",
-  }),
-  toolCall("Edit", {
-    file_path: `${FIXTURE_CWD}/apps/desktop/src/renderer/App.ts`,
-    old_string: "  projectLabel: {\n    fontWeight: 600,\n  },",
-    new_string:
-      "  projectLabel: {\n    fontWeight: 600,\n    overflow: \"hidden\",\n    textOverflow: \"ellipsis\",\n    whiteSpace: \"nowrap\",\n  },",
-  }, { output: "The file has been updated." }),
-  toolCall("Bash", { command: "bun test apps/desktop", description: "Run desktop tests" }, {
-    output: " 142 pass\n 0 fail\nRan 142 tests across 6 files. [2.31s]",
-  }),
+  toolCall(
+    "Read",
+    { file_path: `${FIXTURE_CWD}/apps/desktop/src/renderer/App.ts`, offset: 60, limit: 40 },
+    {
+      output: '    60\tconst styles = stylex.create({\n    61\t  shell: {\n    62\t    display: "flex",\n…',
+    },
+  ),
+  toolCall(
+    "Grep",
+    { pattern: "projectLabel", path: `${FIXTURE_CWD}/apps/desktop/src` },
+    {
+      output:
+        "apps/desktop/src/renderer/App.ts:212:  projectLabel: {\napps/desktop/src/renderer/App.ts:1180:      .attrs(stylex.attrs(styles.projectLabel))",
+    },
+  ),
+  toolCall(
+    "Edit",
+    {
+      file_path: `${FIXTURE_CWD}/apps/desktop/src/renderer/App.ts`,
+      old_string: "  projectLabel: {\n    fontWeight: 600,\n  },",
+      new_string:
+        '  projectLabel: {\n    fontWeight: 600,\n    overflow: "hidden",\n    textOverflow: "ellipsis",\n    whiteSpace: "nowrap",\n  },',
+    },
+    { output: "The file has been updated." },
+  ),
+  toolCall(
+    "Bash",
+    { command: "bun test apps/desktop", description: "Run desktop tests" },
+    {
+      output: " 142 pass\n 0 fail\nRan 142 tests across 6 files. [2.31s]",
+    },
+  ),
   assistantMessage(
     "`projectLabel` に省略表示のスタイルを追加しました。\n\n- `overflow: hidden`\n- `text-overflow: ellipsis`\n- `white-space: nowrap`\n\nテストはすべて通っています。",
   ),
   turnSummary(),
-]
+];
 
 // --- A whole workspace ------------------------------------------------------
 
-export const WORKTREE_ROOT = "/Users/me/.hiramake/worktrees"
-export const FEAT_WORKTREE = `${WORKTREE_ROOT}/hiramake/k3j9x2`
-export const FIX_WORKTREE = `${WORKTREE_ROOT}/hiramake/p7m2q8`
+export const WORKTREE_ROOT = "/Users/me/.hiramake/worktrees";
+export const FEAT_WORKTREE = `${WORKTREE_ROOT}/hiramake/k3j9x2`;
+export const FIX_WORKTREE = `${WORKTREE_ROOT}/hiramake/p7m2q8`;
 /** Not in `sampleWorkspace`: a worktree whose branch still has its folder's name. */
-export const NEW_WORKTREE = `${WORKTREE_ROOT}/hiramake/brave-otter-x3k9q2`
-export const LONG_PROJECT = "/Users/me/src/an-unusually-long-repository-name-that-overflows-the-sidebar"
+export const NEW_WORKTREE = `${WORKTREE_ROOT}/hiramake/brave-otter-x3k9q2`;
+export const LONG_PROJECT = "/Users/me/src/an-unusually-long-repository-name-that-overflows-the-sidebar";
 
 /**
  * Two projects: `hiramake` with two worktrees (one running thread that waits on an
@@ -354,7 +371,7 @@ export const sampleWorkspace = (overrides: Partial<WorkspaceState> = {}): Worksp
       ],
     ]),
     ...overrides,
-  })
+  });
 
 /** What was said and done in each thread of `sampleWorkspace`. */
 export const sampleTimelines: Readonly<Record<string, ReadonlyArray<TimelineItem>>> = {
@@ -368,13 +385,13 @@ export const sampleTimelines: Readonly<Record<string, ReadonlyArray<TimelineItem
     turnSummary({ status: "error", error: "Provider process exited with code 1", costUsd: null }),
   ],
   "t-long": [userMessage("README を整理して"), assistantMessage("整理しました。"), turnSummary()],
-}
+};
 
 /** A moment of `replayFrames`: the workspace, and the timeline of the thread that runs. */
 export interface ReplayFrame {
-  readonly workspace: WorkspaceState
-  readonly threadId: string
-  readonly items: ReadonlyArray<TimelineItem>
+  readonly workspace: WorkspaceState;
+  readonly threadId: string;
+  readonly items: ReadonlyArray<TimelineItem>;
 }
 
 /**
@@ -382,19 +399,23 @@ export interface ReplayFrame {
  * builds it: the message, thinking, a running tool, an approval, the answer.
  */
 export const replayFrames = (): ReadonlyArray<ReplayFrame> => {
-  const base = sampleWorkspace()
-  const threadId = "t-main"
-  const history = sampleTimelines[threadId] ?? []
-  const user = userMessage("テストを実行して結果を教えて", { turnId: "turn-r" })
-  const think = thinking("I'll run the desktop test suite.", { turnId: "turn-r" })
-  const runningTool = toolCall("Bash", { command: "bun test apps/desktop" }, {
-    turnId: "turn-r",
-    toolUseId: "toolu-replay",
-    status: "running",
-  })
-  const doneTool = { ...runningTool, status: "completed" as const, output: " 142 pass\n 0 fail" }
-  const ask = approval("Bash", { command: "bun test apps/desktop" }, { requestId: "req-replay" })
-  const answer = "142 件すべて成功しました。失敗しているテストはありません。"
+  const base = sampleWorkspace();
+  const threadId = "t-main";
+  const history = sampleTimelines[threadId] ?? [];
+  const user = userMessage("テストを実行して結果を教えて", { turnId: "turn-r" });
+  const think = thinking("I'll run the desktop test suite.", { turnId: "turn-r" });
+  const runningTool = toolCall(
+    "Bash",
+    { command: "bun test apps/desktop" },
+    {
+      turnId: "turn-r",
+      toolUseId: "toolu-replay",
+      status: "running",
+    },
+  );
+  const doneTool = { ...runningTool, status: "completed" as const, output: " 142 pass\n 0 fail" };
+  const ask = approval("Bash", { command: "bun test apps/desktop" }, { requestId: "req-replay" });
+  const answer = "142 件すべて成功しました。失敗しているテストはありません。";
   const frame = (status: "idle" | "running", items: ReadonlyArray<TimelineItem>, asking = false) => ({
     thread: makeThread({
       threadId,
@@ -406,20 +427,31 @@ export const replayFrames = (): ReadonlyArray<ReplayFrame> => {
       pendingApprovals: asking ? [ask] : [],
     }),
     items: [...history, ...items],
-  })
+  });
   const frames = [
     frame("running", [user]),
     frame("running", [user, { ...think, streaming: true }]),
     frame("running", [user, think], true),
     frame("running", [user, think, runningTool]),
     frame("running", [user, think, doneTool]),
-    frame("running", [user, think, doneTool, assistantMessage(answer.slice(0, 12), { turnId: "turn-r", streaming: true })]),
+    frame("running", [
+      user,
+      think,
+      doneTool,
+      assistantMessage(answer.slice(0, 12), { turnId: "turn-r", streaming: true }),
+    ]),
     frame("running", [user, think, doneTool, assistantMessage(answer, { turnId: "turn-r", streaming: true })]),
-    frame("idle", [user, think, doneTool, assistantMessage(answer, { turnId: "turn-r" }), turnSummary({ turnId: "turn-r" })]),
-  ]
+    frame("idle", [
+      user,
+      think,
+      doneTool,
+      assistantMessage(answer, { turnId: "turn-r" }),
+      turnSummary({ turnId: "turn-r" }),
+    ]),
+  ];
   return frames.map(({ thread, items }, i) => ({
     workspace: { ...base, lastSeq: base.lastSeq + i + 1, threads: new Map([...base.threads, [threadId, thread]]) },
     threadId,
     items,
-  }))
-}
+  }));
+};

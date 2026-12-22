@@ -1,4 +1,4 @@
-import { Context, Duration, Effect, FiberMap, Layer, Semaphore, Stream } from "effect"
+import { Context, Duration, Effect, FiberMap, Layer, Semaphore, Stream } from "effect";
 import {
   type AttachmentNotFound,
   type EffortLevel,
@@ -19,31 +19,31 @@ import {
   type PermissionMode,
   type ProviderKind,
   type WorkspaceState,
-} from "@hiramake/protocol"
-import { AttachmentStore } from "./AttachmentStore"
-import { EventStore } from "./EventStore"
-import { projectAdded } from "./ProjectService"
-import { AntigravityAdapter } from "./providers/AntigravityAdapter"
-import { ClaudeAdapter } from "./providers/ClaudeAdapter"
-import { type ProviderAdapter, TextGenerationFailed } from "./providers/ProviderAdapter"
+} from "@hiramake/protocol";
+import { AttachmentStore } from "./AttachmentStore";
+import { EventStore } from "./EventStore";
+import { projectAdded } from "./ProjectService";
+import { AntigravityAdapter } from "./providers/AntigravityAdapter";
+import { ClaudeAdapter } from "./providers/ClaudeAdapter";
+import { type ProviderAdapter, TextGenerationFailed } from "./providers/ProviderAdapter";
 
 /** How long a thread may sit with no turn running before its agent process is stopped. */
 export const ThreadIdleTimeout = Context.Reference<Duration.Input>("hiramake/server/ThreadIdleTimeout", {
   defaultValue: () => Duration.minutes(5),
-})
+});
 
 /** Where a thread that starts in the folder `cwd` belongs, and the event that adds the folder if it is nothing yet. */
 const placeForThread = (workspace: WorkspaceState, cwd: string) => {
-  const place = placeAt(workspace, cwd)
+  const place = placeAt(workspace, cwd);
   if (place !== undefined) {
-    return { added: [], projectId: place.project.projectId, worktreeId: place.worktree?.worktreeId ?? null }
+    return { added: [], projectId: place.project.projectId, worktreeId: place.worktree?.worktreeId ?? null };
   }
   // Removed, or of a project that was.
-  const worktree = [...workspace.worktrees.values()].filter(({ path }) => path === cwd).at(-1)
-  if (worktree !== undefined) return { added: [], projectId: worktree.projectId, worktreeId: worktree.worktreeId }
-  const added = projectAdded(workspace, cwd)
-  return { added: [added], projectId: added.projectId, worktreeId: null }
-}
+  const worktree = [...workspace.worktrees.values()].filter(({ path }) => path === cwd).at(-1);
+  if (worktree !== undefined) return { added: [], projectId: worktree.projectId, worktreeId: worktree.worktreeId };
+  const added = projectAdded(workspace, cwd);
+  return { added: [added], projectId: added.projectId, worktreeId: null };
+};
 
 /**
  * Single entry point for thread operations: routes each thread to its adapter.
@@ -52,91 +52,97 @@ const placeForThread = (workspace: WorkspaceState, cwd: string) => {
  * thread idle for ThreadIdleTimeout is stopped, and the next turn sent to a
  * stopped thread resumes its session first.
  */
-export class ProviderService extends Context.Service<ProviderService, {
-  startThread(input: {
-    readonly provider: ProviderKind
-    readonly cwd: string
-    readonly model?: string | undefined
-    readonly effort?: EffortLevel | undefined
-    readonly permissionMode?: PermissionMode | undefined
-    readonly gitAction?: GitAction | undefined
-    readonly initialMessage?: MessageInput | undefined
-  }): Effect.Effect<{ threadId: string }, ProviderUnavailable | AttachmentNotFound>
-  sendTurn(
-    threadId: string,
-    message: MessageInput,
-  ): Effect.Effect<
-    { turnId: string },
-    ThreadNotFound | TurnInProgress | ProviderUnavailable | ThreadArchived | AttachmentNotFound
-  >
-  interrupt: ProviderAdapter["interrupt"]
-  respondToApproval: ProviderAdapter["respondToApproval"]
-  stopThread: ProviderAdapter["stopSession"]
-  resumeThread(
-    threadId: string,
-  ): Effect.Effect<void, ThreadNotFound | ThreadAlreadyActive | ProviderUnavailable | ThreadArchived>
-  setPermissionMode: ProviderAdapter["setPermissionMode"]
-  setModel(threadId: string, model: string): Effect.Effect<void, ThreadNotFound | TurnInProgress | ThreadArchived>
-  setEffort(threadId: string, effort: EffortLevel): Effect.Effect<void, ThreadNotFound | TurnInProgress | ThreadArchived>
-  applyAgentPermissionMode(provider: ProviderKind, permissionMode: PermissionMode): Effect.Effect<void>
-  /**
-   * Has an agent answer one prompt outside any thread. `model` and `effort` are null for the
-   * provider's defaults, as for a new thread.
-   */
-  generateText(input: {
-    readonly provider: ProviderKind
-    readonly model: string | null
-    readonly effort: EffortLevel | null
-    readonly cwd: string
-    readonly prompt: string
-  }): Effect.Effect<string, TextGenerationFailed>
-  listProviderModels(options?: { readonly refresh?: boolean | undefined }): Effect.Effect<ProviderModelsResponse>
-  listProviderSkills(
-    provider: ProviderKind,
-    cwd: string,
-  ): Effect.Effect<ReadonlyArray<ProviderSkill>, ProviderSkillsFailed>
-  /** Stops the thread's agent session if one is running; a stopped thread is left as is. */
-  stopIfActive(threadId: string): Effect.Effect<void>
-  /** Stops the thread if needed and drops its events and attachments. Nothing happens if there is no such thread. */
-  deleteThread(threadId: string): Effect.Effect<void>
-}>()("hiramake/server/ProviderService") {
+export class ProviderService extends Context.Service<
+  ProviderService,
+  {
+    startThread(input: {
+      readonly provider: ProviderKind;
+      readonly cwd: string;
+      readonly model?: string | undefined;
+      readonly effort?: EffortLevel | undefined;
+      readonly permissionMode?: PermissionMode | undefined;
+      readonly gitAction?: GitAction | undefined;
+      readonly initialMessage?: MessageInput | undefined;
+    }): Effect.Effect<{ threadId: string }, ProviderUnavailable | AttachmentNotFound>;
+    sendTurn(
+      threadId: string,
+      message: MessageInput,
+    ): Effect.Effect<
+      { turnId: string },
+      ThreadNotFound | TurnInProgress | ProviderUnavailable | ThreadArchived | AttachmentNotFound
+    >;
+    interrupt: ProviderAdapter["interrupt"];
+    respondToApproval: ProviderAdapter["respondToApproval"];
+    stopThread: ProviderAdapter["stopSession"];
+    resumeThread(
+      threadId: string,
+    ): Effect.Effect<void, ThreadNotFound | ThreadAlreadyActive | ProviderUnavailable | ThreadArchived>;
+    setPermissionMode: ProviderAdapter["setPermissionMode"];
+    setModel(threadId: string, model: string): Effect.Effect<void, ThreadNotFound | TurnInProgress | ThreadArchived>;
+    setEffort(
+      threadId: string,
+      effort: EffortLevel,
+    ): Effect.Effect<void, ThreadNotFound | TurnInProgress | ThreadArchived>;
+    applyAgentPermissionMode(provider: ProviderKind, permissionMode: PermissionMode): Effect.Effect<void>;
+    /**
+     * Has an agent answer one prompt outside any thread. `model` and `effort` are null for the
+     * provider's defaults, as for a new thread.
+     */
+    generateText(input: {
+      readonly provider: ProviderKind;
+      readonly model: string | null;
+      readonly effort: EffortLevel | null;
+      readonly cwd: string;
+      readonly prompt: string;
+    }): Effect.Effect<string, TextGenerationFailed>;
+    listProviderModels(options?: { readonly refresh?: boolean | undefined }): Effect.Effect<ProviderModelsResponse>;
+    listProviderSkills(
+      provider: ProviderKind,
+      cwd: string,
+    ): Effect.Effect<ReadonlyArray<ProviderSkill>, ProviderSkillsFailed>;
+    /** Stops the thread's agent session if one is running; a stopped thread is left as is. */
+    stopIfActive(threadId: string): Effect.Effect<void>;
+    /** Stops the thread if needed and drops its events and attachments. Nothing happens if there is no such thread. */
+    deleteThread(threadId: string): Effect.Effect<void>;
+  }
+>()("hiramake/server/ProviderService") {
   static readonly layer = Layer.effect(
     ProviderService,
-    Effect.gen(function*() {
-      const store = yield* EventStore
-      const attachments = yield* AttachmentStore
-      const idleTimeout = yield* ThreadIdleTimeout
+    Effect.gen(function* () {
+      const store = yield* EventStore;
+      const attachments = yield* AttachmentStore;
+      const idleTimeout = yield* ThreadIdleTimeout;
       const adapters = new Map<ProviderKind, ProviderAdapter>([
         ["claude", yield* ClaudeAdapter],
         ["antigravity", yield* AntigravityAdapter],
-      ])
-      const threads = new Map<string, ProviderAdapter>()
-      const idleStops = yield* FiberMap.make<string>()
-      const modelCache = new Map<ProviderKind, ProviderCatalogEntry>()
+      ]);
+      const threads = new Map<string, ProviderAdapter>();
+      const idleStops = yield* FiberMap.make<string>();
+      const modelCache = new Map<ProviderKind, ProviderCatalogEntry>();
       const modelLocks = new Map<ProviderKind, Semaphore.Semaphore>([
         ["claude", Semaphore.makeUnsafe(1)],
         ["antigravity", Semaphore.makeUnsafe(1)],
-      ])
+      ]);
 
       // Starting, stopping and sending to one thread never interleave.
-      const locks = new Map<string, Semaphore.Semaphore>()
+      const locks = new Map<string, Semaphore.Semaphore>();
       const withThreadLock = (threadId: string) => {
-        let lock = locks.get(threadId)
+        let lock = locks.get(threadId);
         if (!lock) {
-          lock = Semaphore.makeUnsafe(1)
-          locks.set(threadId, lock)
+          lock = Semaphore.makeUnsafe(1);
+          locks.set(threadId, lock);
         }
-        return Semaphore.withPermits(lock, 1)
-      }
+        return Semaphore.withPermits(lock, 1);
+      };
 
       const adapterFor = (threadId: string) => {
-        const adapter = threads.get(threadId)
-        return adapter ? Effect.succeed(adapter) : Effect.fail(new ThreadNotFound({ threadId }))
-      }
+        const adapter = threads.get(threadId);
+        return adapter ? Effect.succeed(adapter) : Effect.fail(new ThreadNotFound({ threadId }));
+      };
 
       // Close any threads left open by an ungraceful previous shutdown so clients and resume work cleanly.
       for (const thread of (yield* store.workspace).threads.values()) {
-        if (thread.stopped) continue
+        if (thread.stopped) continue;
         if (thread.activeTurnId !== null) {
           yield* store.append({
             _tag: "TurnCompleted",
@@ -144,73 +150,76 @@ export class ProviderService extends Context.Service<ProviderService, {
             turnId: thread.activeTurnId,
             status: "interrupted",
             error: "サーバーが再起動されました",
-          })
+          });
         }
-        yield* store.append({ _tag: "ThreadStopped", threadId: thread.threadId })
+        yield* store.append({ _tag: "ThreadStopped", threadId: thread.threadId });
       }
 
-      yield* attachments.removeAbandoned
+      yield* attachments.removeAbandoned;
 
       /** The thread, unless it is gone or only there to be read. */
-      const findWritable = Effect.fnUntraced(function*(threadId: string) {
-        const workspace = yield* store.workspace
-        const thread = workspace.threads.get(threadId)
-        if (thread === undefined) return yield* new ThreadNotFound({ threadId })
+      const findWritable = Effect.fnUntraced(function* (threadId: string) {
+        const workspace = yield* store.workspace;
+        const thread = workspace.threads.get(threadId);
+        if (thread === undefined) return yield* new ThreadNotFound({ threadId });
         if (thread.worktreeId !== null && workspace.worktrees.get(thread.worktreeId)?.removed) {
-          return yield* new ThreadArchived({ threadId })
+          return yield* new ThreadArchived({ threadId });
         }
-        return thread
-      })
+        return thread;
+      });
 
       const openMessage = ({ text, attachmentIds }: MessageInput) =>
-        Effect.forEach(attachmentIds ?? [], attachments.open).pipe(Effect.map((files) => ({ text, files })))
+        Effect.forEach(attachmentIds ?? [], attachments.open).pipe(Effect.map((files) => ({ text, files })));
 
-      const handleUnexpectedExit = Effect.fn("ProviderService.handleUnexpectedExit")(function*(threadId: string) {
-        if (!threads.delete(threadId)) return
-        yield* store.append({ _tag: "ThreadStopped", threadId })
-      })
+      const handleUnexpectedExit = Effect.fn("ProviderService.handleUnexpectedExit")(function* (threadId: string) {
+        if (!threads.delete(threadId)) return;
+        yield* store.append({ _tag: "ThreadStopped", threadId });
+      });
 
       const noSuchProvider = (provider: ProviderKind) =>
-        new ProviderUnavailable({ provider, message: `Provider ${provider} を利用できません` })
+        new ProviderUnavailable({ provider, message: `Provider ${provider} を利用できません` });
 
-      const startThread = Effect.fn("ProviderService.startThread")(function*(input: {
-        readonly provider: ProviderKind
-        readonly cwd: string
-        readonly model?: string | undefined
-        readonly effort?: EffortLevel | undefined
-        readonly permissionMode?: PermissionMode | undefined
-        readonly gitAction?: GitAction | undefined
-        readonly initialMessage?: MessageInput | undefined
+      const startThread = Effect.fn("ProviderService.startThread")(function* (input: {
+        readonly provider: ProviderKind;
+        readonly cwd: string;
+        readonly model?: string | undefined;
+        readonly effort?: EffortLevel | undefined;
+        readonly permissionMode?: PermissionMode | undefined;
+        readonly gitAction?: GitAction | undefined;
+        readonly initialMessage?: MessageInput | undefined;
       }) {
-        const adapter = adapters.get(input.provider)
-        if (!adapter) return yield* noSuchProvider(input.provider)
-        yield* adapter.checkInstalled
+        const adapter = adapters.get(input.provider);
+        if (!adapter) return yield* noSuchProvider(input.provider);
+        yield* adapter.checkInstalled;
         // Before the thread exists, so a missing file leaves no empty thread behind.
-        const firstTurn = input.initialMessage === undefined ? null : yield* openMessage(input.initialMessage)
-        const cwd = normalizeCwd(input.cwd)
-        const { settings } = yield* store.workspace
-        const agentSettings = settings.agents[input.provider]
-        const configuredMode = agentSettings.permissionMode
-        const permissionMode = input.permissionMode ?? (configuredMode !== "default" ? configuredMode : undefined)
-        const model = input.model ?? (agentSettings.defaultModel || undefined)
-        const effort = input.effort ?? agentSettings.defaultEffort ?? undefined
-        const threadId = crypto.randomUUID()
-        threads.set(threadId, adapter)
+        const firstTurn = input.initialMessage === undefined ? null : yield* openMessage(input.initialMessage);
+        const cwd = normalizeCwd(input.cwd);
+        const { settings } = yield* store.workspace;
+        const agentSettings = settings.agents[input.provider];
+        const configuredMode = agentSettings.permissionMode;
+        const permissionMode = input.permissionMode ?? (configuredMode !== "default" ? configuredMode : undefined);
+        const model = input.model ?? (agentSettings.defaultModel || undefined);
+        const effort = input.effort ?? agentSettings.defaultEffort ?? undefined;
+        const threadId = crypto.randomUUID();
+        threads.set(threadId, adapter);
         yield* store.appendFrom((workspace) => {
-          const { added, projectId, worktreeId } = placeForThread(workspace, cwd)
-          return [...added, {
-            _tag: "ThreadStarted",
-            threadId,
-            projectId,
-            ...(worktreeId !== null ? { worktreeId } : {}),
-            provider: input.provider,
-            cwd,
-            ...(model !== undefined ? { model } : {}),
-            ...(effort !== undefined ? { effort } : {}),
-            ...(permissionMode !== undefined ? { permissionMode } : {}),
-            ...(input.gitAction !== undefined ? { gitAction: input.gitAction } : {}),
-          }]
-        })
+          const { added, projectId, worktreeId } = placeForThread(workspace, cwd);
+          return [
+            ...added,
+            {
+              _tag: "ThreadStarted",
+              threadId,
+              projectId,
+              ...(worktreeId !== null ? { worktreeId } : {}),
+              provider: input.provider,
+              cwd,
+              ...(model !== undefined ? { model } : {}),
+              ...(effort !== undefined ? { effort } : {}),
+              ...(permissionMode !== undefined ? { permissionMode } : {}),
+              ...(input.gitAction !== undefined ? { gitAction: input.gitAction } : {}),
+            },
+          ];
+        });
         yield* adapter.startSession({
           threadId,
           cwd,
@@ -219,36 +228,38 @@ export class ProviderService extends Context.Service<ProviderService, {
           permissionMode,
           attachmentsDirectory: attachments.directory,
           onUnexpectedExit: () => handleUnexpectedExit(threadId),
-        })
-        yield* scheduleIdleStop(threadId)
+        });
+        yield* scheduleIdleStop(threadId);
         if (firstTurn !== null) {
-          const text = firstTurn.text.trim()
+          const text = firstTurn.text.trim();
           if (text !== "" || firstTurn.files.length > 0) {
-            yield* adapter.sendTurn(threadId, { text, files: firstTurn.files }).pipe(Effect.orDie)
+            yield* adapter.sendTurn(threadId, { text, files: firstTurn.files }).pipe(Effect.orDie);
           }
         }
-        return { threadId }
-      })
+        return { threadId };
+      });
 
-      const stopSession = Effect.fnUntraced(function*(threadId: string) {
-        const adapter = yield* adapterFor(threadId)
-        threads.delete(threadId)
-        yield* adapter.stopSession(threadId)
-        yield* store.append({ _tag: "ThreadStopped", threadId })
-      })
+      const stopSession = Effect.fnUntraced(function* (threadId: string) {
+        const adapter = yield* adapterFor(threadId);
+        threads.delete(threadId);
+        yield* adapter.stopSession(threadId);
+        yield* store.append({ _tag: "ThreadStopped", threadId });
+      });
 
-      const resumeSession = Effect.fnUntraced(function*(threadId: string) {
-        const thread = yield* findWritable(threadId)
-        const adapter = adapters.get(thread.provider)
-        if (!adapter) return yield* noSuchProvider(thread.provider)
-        yield* adapter.checkInstalled
-        const { settings, agentPermissionModeSeq } = yield* store.workspace
-        const useAgentSetting = agentPermissionModeSeq[thread.provider] > thread.permissionModeSeq
-        const permissionMode = useAgentSetting ? settings.agents[thread.provider].permissionMode : thread.permissionMode
-        threads.set(threadId, adapter)
-        yield* store.append({ _tag: "ThreadResumed", threadId })
+      const resumeSession = Effect.fnUntraced(function* (threadId: string) {
+        const thread = yield* findWritable(threadId);
+        const adapter = adapters.get(thread.provider);
+        if (!adapter) return yield* noSuchProvider(thread.provider);
+        yield* adapter.checkInstalled;
+        const { settings, agentPermissionModeSeq } = yield* store.workspace;
+        const useAgentSetting = agentPermissionModeSeq[thread.provider] > thread.permissionModeSeq;
+        const permissionMode = useAgentSetting
+          ? settings.agents[thread.provider].permissionMode
+          : thread.permissionMode;
+        threads.set(threadId, adapter);
+        yield* store.append({ _tag: "ThreadResumed", threadId });
         if (permissionMode !== null && permissionMode !== thread.permissionMode) {
-          yield* store.append({ _tag: "PermissionModeChanged", threadId, permissionMode })
+          yield* store.append({ _tag: "PermissionModeChanged", threadId, permissionMode });
         }
         yield* adapter.startSession({
           threadId,
@@ -259,10 +270,10 @@ export class ProviderService extends Context.Service<ProviderService, {
           resumeSessionId: thread.providerSessionId ?? undefined,
           attachmentsDirectory: attachments.directory,
           onUnexpectedExit: () => handleUnexpectedExit(threadId),
-        })
-        yield* scheduleIdleStop(threadId)
-        return adapter
-      })
+        });
+        yield* scheduleIdleStop(threadId);
+        return adapter;
+      });
 
       // Replaces any earlier timer for the thread; a timer that fires mid-turn does nothing,
       // and the turn's TurnCompleted starts a new one.
@@ -272,130 +283,136 @@ export class ProviderService extends Context.Service<ProviderService, {
           threadId,
           Effect.sleep(idleTimeout).pipe(
             Effect.andThen(
-              Effect.gen(function*() {
-                if (!threads.has(threadId)) return
-                const thread = (yield* store.workspace).threads.get(threadId)
-                if (thread !== undefined && thread.activeTurnId !== null) return
-                yield* stopSession(threadId)
+              Effect.gen(function* () {
+                if (!threads.has(threadId)) return;
+                const thread = (yield* store.workspace).threads.get(threadId);
+                if (thread !== undefined && thread.activeTurnId !== null) return;
+                yield* stopSession(threadId);
               }).pipe(Effect.uninterruptible, withThreadLock(threadId)),
             ),
             Effect.ignore,
           ),
-        ).pipe(Effect.asVoid)
+        ).pipe(Effect.asVoid);
 
       yield* store.live.pipe(
         Stream.runForEach(({ event }) =>
           event._tag === "TurnCompleted" && threads.has(event.threadId)
             ? scheduleIdleStop(event.threadId)
-            : Effect.void
+            : Effect.void,
         ),
         Effect.forkScoped({ startImmediately: true }),
-      )
+      );
 
-      const sendTurn = Effect.fn("ProviderService.sendTurn")(function*(threadId: string, message: MessageInput) {
-        const turn = yield* openMessage(message)
-        const existing = threads.get(threadId)
+      const sendTurn = Effect.fn("ProviderService.sendTurn")(function* (threadId: string, message: MessageInput) {
+        const turn = yield* openMessage(message);
+        const existing = threads.get(threadId);
         if (existing) {
-          const workspace = yield* store.workspace
-          const { settings, agentPermissionModeSeq } = workspace
-          const thread = workspace.threads.get(threadId)
+          const workspace = yield* store.workspace;
+          const { settings, agentPermissionModeSeq } = workspace;
+          const thread = workspace.threads.get(threadId);
           if (
             thread &&
             agentPermissionModeSeq[thread.provider] > thread.permissionModeSeq &&
             (thread.permissionMode ?? "default") !== settings.agents[thread.provider].permissionMode
           ) {
-            yield* existing.setPermissionMode(threadId, settings.agents[thread.provider].permissionMode).pipe(
-              Effect.ignore,
-            )
+            yield* existing
+              .setPermissionMode(threadId, settings.agents[thread.provider].permissionMode)
+              .pipe(Effect.ignore);
           }
-          return yield* existing.sendTurn(threadId, turn)
+          return yield* existing.sendTurn(threadId, turn);
         }
-        const adapter = yield* resumeSession(threadId)
-        return yield* adapter.sendTurn(threadId, turn)
-      })
+        const adapter = yield* resumeSession(threadId);
+        return yield* adapter.sendTurn(threadId, turn);
+      });
 
-      const interrupt = Effect.fn("ProviderService.interrupt")(function*(threadId: string) {
-        const adapter = threads.get(threadId)
-        if (adapter) return yield* adapter.interrupt(threadId)
+      const interrupt = Effect.fn("ProviderService.interrupt")(function* (threadId: string) {
+        const adapter = threads.get(threadId);
+        if (adapter) return yield* adapter.interrupt(threadId);
         // A stopped thread has no turn to interrupt.
-        if (!(yield* store.workspace).threads.has(threadId)) return yield* new ThreadNotFound({ threadId })
-      })
+        if (!(yield* store.workspace).threads.has(threadId)) return yield* new ThreadNotFound({ threadId });
+      });
 
-      const setPermissionMode = Effect.fn("ProviderService.setPermissionMode")(function*(
+      const setPermissionMode = Effect.fn("ProviderService.setPermissionMode")(function* (
         threadId: string,
         permissionMode: PermissionMode,
       ) {
-        const adapter = threads.get(threadId)
-        if (adapter) return yield* adapter.setPermissionMode(threadId, permissionMode)
+        const adapter = threads.get(threadId);
+        if (adapter) return yield* adapter.setPermissionMode(threadId, permissionMode);
         // Stopped: record the mode so the next resume starts with it.
-        if (!(yield* store.workspace).threads.has(threadId)) return yield* new ThreadNotFound({ threadId })
-        yield* store.append({ _tag: "PermissionModeChanged", threadId, permissionMode })
-      })
+        if (!(yield* store.workspace).threads.has(threadId)) return yield* new ThreadNotFound({ threadId });
+        yield* store.append({ _tag: "PermissionModeChanged", threadId, permissionMode });
+      });
 
-      const setModel = Effect.fn("ProviderService.setModel")(function*(threadId: string, model: string) {
-        const thread = yield* findWritable(threadId)
-        if (thread.activeTurnId !== null) return yield* new TurnInProgress({ threadId })
-        const adapter = threads.get(threadId)
+      const setModel = Effect.fn("ProviderService.setModel")(function* (threadId: string, model: string) {
+        const thread = yield* findWritable(threadId);
+        if (thread.activeTurnId !== null) return yield* new TurnInProgress({ threadId });
+        const adapter = threads.get(threadId);
         if (adapter) {
-          yield* adapter.setModel(threadId, model)
-          return
+          yield* adapter.setModel(threadId, model);
+          return;
         }
-        yield* store.append({ _tag: "ModelChanged", threadId, model })
-      })
+        yield* store.append({ _tag: "ModelChanged", threadId, model });
+      });
 
-      const setEffort = Effect.fn("ProviderService.setEffort")(function*(threadId: string, effort: EffortLevel) {
-        const thread = yield* findWritable(threadId)
-        if (thread.activeTurnId !== null) return yield* new TurnInProgress({ threadId })
-        const adapter = threads.get(threadId)
+      const setEffort = Effect.fn("ProviderService.setEffort")(function* (threadId: string, effort: EffortLevel) {
+        const thread = yield* findWritable(threadId);
+        if (thread.activeTurnId !== null) return yield* new TurnInProgress({ threadId });
+        const adapter = threads.get(threadId);
         if (adapter) {
-          yield* adapter.setEffort(threadId, effort)
-          return
+          yield* adapter.setEffort(threadId, effort);
+          return;
         }
-        yield* store.append({ _tag: "EffortChanged", threadId, effort })
-      })
+        yield* store.append({ _tag: "EffortChanged", threadId, effort });
+      });
 
-      const applyAgentPermissionMode = Effect.fn("ProviderService.applyAgentPermissionMode")(function*(
+      const applyAgentPermissionMode = Effect.fn("ProviderService.applyAgentPermissionMode")(function* (
         provider: ProviderKind,
         permissionMode: PermissionMode,
       ) {
         for (const [threadId, adapter] of [...threads.entries()]) {
-          if (adapter.kind !== provider) continue
-          yield* Effect.gen(function*() {
-            if (threads.get(threadId) !== adapter) return
-            const thread = (yield* store.workspace).threads.get(threadId)
+          if (adapter.kind !== provider) continue;
+          yield* Effect.gen(function* () {
+            if (threads.get(threadId) !== adapter) return;
+            const thread = (yield* store.workspace).threads.get(threadId);
             if (
               provider === "antigravity" &&
               thread !== undefined &&
               thread.activeTurnId !== null &&
               (permissionMode === "bypassPermissions" || thread.permissionMode === "bypassPermissions")
             ) {
-              return
+              return;
             }
-            yield* adapter.setPermissionMode(threadId, permissionMode).pipe(Effect.ignore)
-          }).pipe(withThreadLock(threadId))
+            yield* adapter.setPermissionMode(threadId, permissionMode).pipe(Effect.ignore);
+          }).pipe(withThreadLock(threadId));
         }
-      })
+      });
 
-      const generateText = Effect.fn("ProviderService.generateText")(function*({ provider, model, effort, cwd, prompt }: {
-        readonly provider: ProviderKind
-        readonly model: string | null
-        readonly effort: EffortLevel | null
-        readonly cwd: string
-        readonly prompt: string
+      const generateText = Effect.fn("ProviderService.generateText")(function* ({
+        provider,
+        model,
+        effort,
+        cwd,
+        prompt,
+      }: {
+        readonly provider: ProviderKind;
+        readonly model: string | null;
+        readonly effort: EffortLevel | null;
+        readonly cwd: string;
+        readonly prompt: string;
       }) {
-        const adapter = adapters.get(provider)
-        if (!adapter) return yield* new TextGenerationFailed({ message: `Provider ${provider} を利用できません` })
-        const { agents } = (yield* store.workspace).settings
+        const adapter = adapters.get(provider);
+        if (!adapter) return yield* new TextGenerationFailed({ message: `Provider ${provider} を利用できません` });
+        const { agents } = (yield* store.workspace).settings;
         return yield* adapter.generateText({
           cwd,
           model: model ?? agents[provider].defaultModel ?? undefined,
           effort: effort ?? agents[provider].defaultEffort ?? undefined,
           prompt,
-        })
-      })
+        });
+      });
 
       const fetchProviderCatalog = (provider: ProviderKind, refresh: boolean): Effect.Effect<ProviderCatalogEntry> => {
-        const adapter = adapters.get(provider)
+        const adapter = adapters.get(provider);
         if (!adapter) {
           return Effect.succeed({
             provider,
@@ -403,14 +420,17 @@ export class ProviderService extends Context.Service<ProviderService, {
             defaultModelId: null,
             defaultEffort: null,
             error: `Provider ${provider} を利用できません`,
-          })
+          });
         }
-        const lock = modelLocks.get(provider)!
-        return Semaphore.withPermits(lock, 1)(
-          Effect.gen(function*() {
-            const cached = modelCache.get(provider)
+        const lock = modelLocks.get(provider)!;
+        return Semaphore.withPermits(
+          lock,
+          1,
+        )(
+          Effect.gen(function* () {
+            const cached = modelCache.get(provider);
             if (!refresh && cached && cached.error === null) {
-              return cached
+              return cached;
             }
             const entry = yield* adapter.listModels().pipe(
               Effect.match({
@@ -429,68 +449,68 @@ export class ProviderService extends Context.Service<ProviderService, {
                   error: err.message,
                 }),
               }),
-            )
-            modelCache.set(provider, entry)
-            return entry
+            );
+            modelCache.set(provider, entry);
+            return entry;
           }),
-        )
-      }
+        );
+      };
 
-      const listProviderModels = Effect.fn("ProviderService.listProviderModels")(function*(options?: {
-        readonly refresh?: boolean | undefined
+      const listProviderModels = Effect.fn("ProviderService.listProviderModels")(function* (options?: {
+        readonly refresh?: boolean | undefined;
       }) {
-        const refresh = options?.refresh === true
+        const refresh = options?.refresh === true;
         const providers = yield* Effect.forEach(ProviderKinds, (p) => fetchProviderCatalog(p, refresh), {
           concurrency: "unbounded",
-        })
-        return { providers }
-      })
+        });
+        return { providers };
+      });
 
-      const listProviderSkills = Effect.fn("ProviderService.listProviderSkills")(function*(
+      const listProviderSkills = Effect.fn("ProviderService.listProviderSkills")(function* (
         provider: ProviderKind,
         cwd: string,
       ) {
-        const adapter = adapters.get(provider)
+        const adapter = adapters.get(provider);
         if (!adapter) {
-          return yield* new ProviderSkillsFailed({ provider, message: `Provider ${provider} を利用できません` })
+          return yield* new ProviderSkillsFailed({ provider, message: `Provider ${provider} を利用できません` });
         }
-        return yield* adapter.listSkills(normalizeCwd(cwd) || cwd)
-      })
+        return yield* adapter.listSkills(normalizeCwd(cwd) || cwd);
+      });
 
-      const stopThread = Effect.fn("ProviderService.stopThread")(function*(threadId: string) {
-        yield* stopSession(threadId).pipe(withThreadLock(threadId))
-        yield* FiberMap.remove(idleStops, threadId)
-      })
+      const stopThread = Effect.fn("ProviderService.stopThread")(function* (threadId: string) {
+        yield* stopSession(threadId).pipe(withThreadLock(threadId));
+        yield* FiberMap.remove(idleStops, threadId);
+      });
 
-      const resumeThread = Effect.fn("ProviderService.resumeThread")(function*(threadId: string) {
-        if (threads.has(threadId)) return yield* new ThreadAlreadyActive({ threadId })
-        yield* resumeSession(threadId)
-      })
+      const resumeThread = Effect.fn("ProviderService.resumeThread")(function* (threadId: string) {
+        if (threads.has(threadId)) return yield* new ThreadAlreadyActive({ threadId });
+        yield* resumeSession(threadId);
+      });
 
-      const stopIfActive = Effect.fn("ProviderService.stopIfActive")(function*(threadId: string) {
+      const stopIfActive = Effect.fn("ProviderService.stopIfActive")(function* (threadId: string) {
         if (threads.has(threadId)) {
-          yield* stopSession(threadId).pipe(Effect.ignore, withThreadLock(threadId))
+          yield* stopSession(threadId).pipe(Effect.ignore, withThreadLock(threadId));
         }
-        yield* FiberMap.remove(idleStops, threadId)
-      })
+        yield* FiberMap.remove(idleStops, threadId);
+      });
 
-      const deleteThread = Effect.fn("ProviderService.deleteThread")(function*(threadId: string) {
-        yield* stopIfActive(threadId)
-        yield* Effect.gen(function*() {
-          if (!(yield* store.workspace).threads.has(threadId)) return
-          const files = yield* attachments.ofThread(threadId)
-          yield* store.append({ _tag: "ThreadDeleted", threadId })
-          yield* attachments.remove(files)
-        }).pipe(withThreadLock(threadId))
-        locks.delete(threadId)
-      })
+      const deleteThread = Effect.fn("ProviderService.deleteThread")(function* (threadId: string) {
+        yield* stopIfActive(threadId);
+        yield* Effect.gen(function* () {
+          if (!(yield* store.workspace).threads.has(threadId)) return;
+          const files = yield* attachments.ofThread(threadId);
+          yield* store.append({ _tag: "ThreadDeleted", threadId });
+          yield* attachments.remove(files);
+        }).pipe(withThreadLock(threadId));
+        locks.delete(threadId);
+      });
 
       // On shutdown, stop every thread so the log ends with ThreadStopped.
       yield* Effect.addFinalizer(() =>
         Effect.forEach([...threads.keys()], (id) => Effect.ignore(withThreadLock(id)(stopSession(id))), {
           discard: true,
-        })
-      )
+        }),
+      );
 
       return ProviderService.of({
         startThread,
@@ -510,7 +530,7 @@ export class ProviderService extends Context.Service<ProviderService, {
         listProviderSkills,
         stopIfActive,
         deleteThread,
-      })
+      });
     }),
-  )
+  );
 }

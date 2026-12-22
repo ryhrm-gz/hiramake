@@ -1,14 +1,14 @@
-import { defaultSettings } from "@hiramake/protocol"
-import { Case } from "effect/ui/testing"
-import { sampleAttachedFiles } from "../../fixtures/attachments"
+import { defaultSettings } from "@hiramake/protocol";
+import { Case } from "effect/ui/testing";
+import { sampleAttachedFiles } from "../../fixtures/attachments";
 import {
   startThreadFailingLayer,
   startThreadLayer,
   startThreadPendingLayer,
   startThreadUploadingLayer,
-} from "../../fixtures/commands"
-import { FEAT_WORKTREE, FIXTURE_CWD, sampleProviderCatalog } from "../../fixtures/workspace"
-import { NewThreadPanelMessage, NewThreadPanelNoDeps } from "./NewThreadPanel"
+} from "../../fixtures/commands";
+import { FEAT_WORKTREE, FIXTURE_CWD, sampleProviderCatalog } from "../../fixtures/workspace";
+import { NewThreadPanelMessage, NewThreadPanelNoDeps } from "./NewThreadPanel";
 
 const props = {
   cwd: FIXTURE_CWD,
@@ -16,8 +16,8 @@ const props = {
   connected: true,
   agentsSettings: defaultSettings.agents,
   providerCatalog: sampleProviderCatalog,
-}
-const draft = NewThreadPanelMessage.UpdatedDraft({ value: "サイドバーのブランチ名を省略表示にして" })
+};
+const draft = NewThreadPanelMessage.UpdatedDraft({ value: "サイドバーのブランチ名を省略表示にして" });
 
 export const NewThreadPanelCases = Case.make(NewThreadPanelNoDeps, {
   empty: { props, layer: startThreadLayer },
@@ -27,10 +27,7 @@ export const NewThreadPanelCases = Case.make(NewThreadPanelNoDeps, {
   },
   drafted: {
     props,
-    messages: [
-      NewThreadPanelMessage.UpdatedModel({ value: "opus" }),
-      draft,
-    ],
+    messages: [NewThreadPanelMessage.UpdatedModel({ value: "opus" }), draft],
     layer: startThreadLayer,
   },
   attached: {
@@ -93,4 +90,4 @@ export const NewThreadPanelCases = Case.make(NewThreadPanelNoDeps, {
     messages: [draft],
     layer: startThreadLayer,
   },
-})
+});

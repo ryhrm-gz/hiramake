@@ -1,7 +1,7 @@
-import { Schema } from "effect"
-import { UiSchema } from "effect/ui"
-import { PromptPick } from "./PromptEditor"
-import { PromptCaret, PromptTrigger } from "./promptTrigger"
+import { Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { PromptPick } from "./PromptEditor";
+import { PromptCaret, PromptTrigger } from "./promptTrigger";
 
 export const PromptInputModel = Schema.Struct({
   /** What the open menu completes, or null while it is closed. */
@@ -13,8 +13,8 @@ export const PromptInputModel = Schema.Struct({
   detailHidden: Schema.Boolean,
   /** The last suggestion picked, for the editor to write. */
   pick: Schema.NullOr(PromptPick),
-})
-export type PromptInputModel = typeof PromptInputModel.Type
+});
+export type PromptInputModel = typeof PromptInputModel.Type;
 
 export const PromptInputMessage = UiSchema.TaggedEnum({
   UpdatedText: { value: Schema.String, caret: Schema.NullOr(PromptCaret) },
@@ -26,11 +26,11 @@ export const PromptInputMessage = UiSchema.TaggedEnum({
   BlurredInput: {},
   PlacedDetail: { hidden: Schema.Boolean },
   PressedSendKey: {},
-})
-export type PromptInputMessage = typeof PromptInputMessage.Type
+});
+export type PromptInputMessage = typeof PromptInputMessage.Type;
 
 export const PromptInputEvents = UiSchema.TaggedEnum({
   Updated: { value: Schema.String },
   Submitted: {},
-})
-export type PromptInputEvents = typeof PromptInputEvents.Type
+});
+export type PromptInputEvents = typeof PromptInputEvents.Type;

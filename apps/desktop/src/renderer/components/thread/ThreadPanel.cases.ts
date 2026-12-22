@@ -1,11 +1,11 @@
-import { defaultSettings } from "@hiramake/protocol"
-import { Layer } from "effect"
-import { Case } from "effect/ui/testing"
-import { sampleImage, sampleLog } from "../../fixtures/attachments"
-import { threadCommandsFailingLayer, threadCommandsLayer, threadCommandsPendingLayer } from "../../fixtures/commands"
-import { gitLayer, makeGitStatus } from "../../fixtures/git"
-import { liveThreadsLayer, liveThreadsLoadingLayer } from "../../fixtures/live"
-import { sampleOutputPreview } from "../../fixtures/toolOutputs"
+import { defaultSettings } from "@hiramake/protocol";
+import { Layer } from "effect";
+import { Case } from "effect/ui/testing";
+import { sampleImage, sampleLog } from "../../fixtures/attachments";
+import { threadCommandsFailingLayer, threadCommandsLayer, threadCommandsPendingLayer } from "../../fixtures/commands";
+import { gitLayer, makeGitStatus } from "../../fixtures/git";
+import { liveThreadsLayer, liveThreadsLoadingLayer } from "../../fixtures/live";
+import { sampleOutputPreview } from "../../fixtures/toolOutputs";
 import {
   approval,
   assistantMessage,
@@ -19,20 +19,20 @@ import {
   turnSummary,
   typicalTurn,
   userMessage,
-} from "../../fixtures/workspace"
-import type { TimelineItem } from "../../state/Timeline"
-import { ApprovalCardMessage, ApprovalCardNoDeps } from "./ApprovalCard"
-import { ThreadComposerMessage, ThreadComposerNoDeps } from "./Composer"
-import { ThreadPanelNoDeps } from "./ThreadPanel"
+} from "../../fixtures/workspace";
+import type { TimelineItem } from "../../state/Timeline";
+import { ApprovalCardMessage, ApprovalCardNoDeps } from "./ApprovalCard";
+import { ThreadComposerMessage, ThreadComposerNoDeps } from "./Composer";
+import { ThreadPanelNoDeps } from "./ThreadPanel";
 
-const file = (rel: string) => `${FIXTURE_CWD}/${rel}`
-const claudeCatalog = sampleProviderCatalog.find((e) => e.provider === "claude") ?? null
-const antigravityCatalog = sampleProviderCatalog.find((e) => e.provider === "antigravity") ?? null
-const claudeProps = { agentSettings: defaultSettings.agents.claude, providerCatalog: claudeCatalog }
+const file = (rel: string) => `${FIXTURE_CWD}/${rel}`;
+const claudeCatalog = sampleProviderCatalog.find((e) => e.provider === "claude") ?? null;
+const antigravityCatalog = sampleProviderCatalog.find((e) => e.provider === "antigravity") ?? null;
+const claudeProps = { agentSettings: defaultSettings.agents.claude, providerCatalog: claudeCatalog };
 const antigravityProps = {
   agentSettings: defaultSettings.agents.antigravity,
   providerCatalog: antigravityCatalog,
-}
+};
 
 const longMarkdown = [
   "## 変更内容のまとめ",
@@ -47,43 +47,68 @@ const longMarkdown = [
   "",
   "```ts",
   "projectLabel: {",
-  "  overflow: \"hidden\",",
-  "  textOverflow: \"ellipsis\",",
-  "  whiteSpace: \"nowrap\",",
+  '  overflow: "hidden",',
+  '  textOverflow: "ellipsis",',
+  '  whiteSpace: "nowrap",',
   "},",
   "```",
   "",
   "> 注意: Windows のパス区切りでは `basenameOf` の結果が変わるため、別途確認が必要です。",
   "",
   "詳しくは [StyleX のドキュメント](https://stylexjs.com) を参照してください。",
-].join("\n")
+].join("\n");
 
 /** Every tool the timeline draws specially, once each. */
 const toolGallery = [
   userMessage("いろいろなツールを使ってみて"),
   toolCall("Read", { file_path: file("README.md") }, { output: "# hiramake\n\nAgentic dev environment." }),
-  toolCall("Write", { file_path: file("docs/notes.md"), content: "# Notes\n\n- one\n- two\n" }, {
-    output: "File created successfully",
-  }),
-  toolCall("MultiEdit", {
-    file_path: file("apps/desktop/src/renderer/App.ts"),
-    edits: [
-      { old_string: "gap: 8,", new_string: "gap: 12," },
-      { old_string: "fontSize: 13,", new_string: "fontSize: 14," },
-    ],
-  }, { output: "Applied 2 edits" }),
-  toolCall("Bash", { command: "bun run typecheck", description: "Type-check all packages" }, {
-    status: "error",
-    output: "apps/desktop/src/renderer/App.ts(212,5): error TS2322: Type 'number' is not assignable to type 'string'.",
-  }),
-  toolCall("Grep", { pattern: "TODO", path: FIXTURE_CWD, output_mode: "files_with_matches" }, {
-    output: "apps/server/src/index.ts\napps/desktop/src/renderer/App.ts",
-  }),
+  toolCall(
+    "Write",
+    { file_path: file("docs/notes.md"), content: "# Notes\n\n- one\n- two\n" },
+    {
+      output: "File created successfully",
+    },
+  ),
+  toolCall(
+    "MultiEdit",
+    {
+      file_path: file("apps/desktop/src/renderer/App.ts"),
+      edits: [
+        { old_string: "gap: 8,", new_string: "gap: 12," },
+        { old_string: "fontSize: 13,", new_string: "fontSize: 14," },
+      ],
+    },
+    { output: "Applied 2 edits" },
+  ),
+  toolCall(
+    "Bash",
+    { command: "bun run typecheck", description: "Type-check all packages" },
+    {
+      status: "error",
+      output:
+        "apps/desktop/src/renderer/App.ts(212,5): error TS2322: Type 'number' is not assignable to type 'string'.",
+    },
+  ),
+  toolCall(
+    "Grep",
+    { pattern: "TODO", path: FIXTURE_CWD, output_mode: "files_with_matches" },
+    {
+      output: "apps/server/src/index.ts\napps/desktop/src/renderer/App.ts",
+    },
+  ),
   toolCall("Glob", { pattern: "**/*.cases.ts" }, { output: "apps/desktop/src/renderer/ThreadPanel.cases.ts" }),
-  toolCall("WebFetch", { url: "https://stylexjs.com/docs/learn/", prompt: "How do I define variables?" }, {
-    output: "Use stylex.defineVars in a .stylex.ts file…",
-  }),
-  toolCall("WebSearch", { query: "xterm webgl addon resize flicker" }, { output: "1. github.com/xtermjs/xterm.js/issues/…" }),
+  toolCall(
+    "WebFetch",
+    { url: "https://stylexjs.com/docs/learn/", prompt: "How do I define variables?" },
+    {
+      output: "Use stylex.defineVars in a .stylex.ts file…",
+    },
+  ),
+  toolCall(
+    "WebSearch",
+    { query: "xterm webgl addon resize flicker" },
+    { output: "1. github.com/xtermjs/xterm.js/issues/…" },
+  ),
   toolCall("TodoWrite", {
     todos: [
       { content: "Read the sidebar styles", status: "completed" },
@@ -91,28 +116,38 @@ const toolGallery = [
       { content: "Run the tests", status: "pending" },
     ],
   }),
-  toolCall("Task", {
-    description: "Find every place that renders a branch name",
-    subagent_type: "Explore",
-    prompt: "Search apps/desktop for branch labels.",
-  }, { toolUseId: "toolu-task", output: "Found 3 places: App.ts, WorktreeGitBadge.ts, GitDiffPanel.ts" }),
+  toolCall(
+    "Task",
+    {
+      description: "Find every place that renders a branch name",
+      subagent_type: "Explore",
+      prompt: "Search apps/desktop for branch labels.",
+    },
+    { toolUseId: "toolu-task", output: "Found 3 places: App.ts, WorktreeGitBadge.ts, GitDiffPanel.ts" },
+  ),
   assistantMessage("ブランチ名を描画している箇所を探します。", { parentToolUseId: "toolu-task" }),
-  toolCall("Grep", { pattern: "branch", path: file("apps/desktop/src") }, {
-    parentToolUseId: "toolu-task",
-    output: "App.ts\nWorktreeGitBadge.ts\nGitDiffPanel.ts",
-  }),
+  toolCall(
+    "Grep",
+    { pattern: "branch", path: file("apps/desktop/src") },
+    {
+      parentToolUseId: "toolu-task",
+      output: "App.ts\nWorktreeGitBadge.ts\nGitDiffPanel.ts",
+    },
+  ),
   toolCall("NotebookEdit", { notebook_path: file("analysis.ipynb"), cell_id: "c3", new_source: "df.describe()" }),
-  toolCall("mcp__linear__get_issue", { id: "HIRAMAKE-42" }, { output: "{\"title\":\"Sidebar labels overflow\"}" }),
+  toolCall("mcp__linear__get_issue", { id: "HIRAMAKE-42" }, { output: '{"title":"Sidebar labels overflow"}' }),
   turnSummary(),
-]
+];
 
-const git = gitLayer({ status: makeGitStatus(FIXTURE_CWD) })
+const git = gitLayer({ status: makeGitStatus(FIXTURE_CWD) });
 
 /** A timeline with `items`, the thread's Commands and its folder's git status. */
-const withItems = (
-  items: ReadonlyArray<TimelineItem>,
-  commands: typeof threadCommandsLayer = threadCommandsLayer,
-) => Layer.mergeAll(commands, liveThreadsLayer(() => items), git)
+const withItems = (items: ReadonlyArray<TimelineItem>, commands: typeof threadCommandsLayer = threadCommandsLayer) =>
+  Layer.mergeAll(
+    commands,
+    liveThreadsLayer(() => items),
+    git,
+  );
 
 export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
   empty: {
@@ -160,8 +195,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
     props: { thread: makeThread(), connected: true, ...claudeProps },
     layer: withItems([
       userMessage(
-        "とても長いメッセージ。".repeat(40) +
-          "\n\n改行も含みます。\nそして非常に長い単語: " + "a".repeat(200),
+        "とても長いメッセージ。".repeat(40) + "\n\n改行も含みます。\nそして非常に長い単語: " + "a".repeat(200),
       ),
       toolCall("Bash", { command: "git log --oneline -n 2000" }, sampleOutputPreview),
       assistantMessage(longMarkdown),
@@ -174,9 +208,13 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
         status: "running",
         activeTurnId: "turn-1",
         pendingApprovals: [
-          approval("Bash", { command: "bun update --latest", description: "Update all dependencies" }, {
-            reason: "This command modifies bun.lock",
-          }),
+          approval(
+            "Bash",
+            { command: "bun update --latest", description: "Update all dependencies" },
+            {
+              reason: "This command modifies bun.lock",
+            },
+          ),
         ],
       }),
       connected: true,
@@ -210,13 +248,17 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
         status: "running",
         activeTurnId: "turn-1",
         pendingApprovals: [
-          approval("run_command", { CommandLine: "bun run build", Cwd: FIXTURE_CWD }, {
-            options: [
-              { id: "once", label: "今回のみ許可", kind: "allow_once" },
-              { id: "always", label: "`bun run` を常に許可", kind: "allow_always", description: "このセッション内" },
-              { id: "reject", label: "拒否", kind: "reject_once" },
-            ],
-          }),
+          approval(
+            "run_command",
+            { CommandLine: "bun run build", Cwd: FIXTURE_CWD },
+            {
+              options: [
+                { id: "once", label: "今回のみ許可", kind: "allow_once" },
+                { id: "always", label: "`bun run` を常に許可", kind: "allow_always", description: "このセッション内" },
+                { id: "reject", label: "拒否", kind: "reject_once" },
+              ],
+            },
+          ),
         ],
       }),
       connected: true,
@@ -238,7 +280,11 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
                 multiSelect: false,
                 options: [
                   { label: "サーバー", description: "全デバイスで共有されます" },
-                  { label: "ローカル", description: "この端末だけに保存されます", preview: "~/.hiramake/settings.json" },
+                  {
+                    label: "ローカル",
+                    description: "この端末だけに保存されます",
+                    preview: "~/.hiramake/settings.json",
+                  },
                 ],
               },
               {
@@ -267,7 +313,10 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
   },
   interrupted: {
     props: { thread: makeThread(), connected: true, ...claudeProps },
-    layer: withItems([userMessage("全ファイルをリファクタして"), turnSummary({ status: "interrupted", durationMs: 4_200 })]),
+    layer: withItems([
+      userMessage("全ファイルをリファクタして"),
+      turnSummary({ status: "interrupted", durationMs: 4_200 }),
+    ]),
   },
   sessionRebuilt: {
     props: { thread: makeThread(), connected: true, ...claudeProps },
@@ -308,7 +357,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
     },
     layer: withItems([userMessage("こんにちは"), assistantMessage("Hello from Antigravity")]),
   },
-})
+});
 
 export const ThreadComposerCases = Case.make(ThreadComposerNoDeps, {
   sending: {
@@ -328,7 +377,7 @@ export const ThreadComposerCases = Case.make(ThreadComposerNoDeps, {
     ],
     layer: threadCommandsPendingLayer,
   },
-})
+});
 
 export const ApprovalCardCases = Case.make(ApprovalCardNoDeps, {
   resolving: {
@@ -341,4 +390,4 @@ export const ApprovalCardCases = Case.make(ApprovalCardNoDeps, {
     messages: [ApprovalCardMessage.ClickedApproval({ decision: "allow" })],
     layer: threadCommandsPendingLayer,
   },
-})
+});

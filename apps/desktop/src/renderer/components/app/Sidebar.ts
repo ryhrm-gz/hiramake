@@ -16,12 +16,7 @@ import {
 } from "../../state/WorkspaceState";
 import { type AppModel } from "./lib/AppModel";
 import { isConnected, type WorkspaceResult } from "./lib/selection";
-import {
-  SidebarEvents,
-  SidebarMessage,
-  type SidebarProjectItem,
-  SidebarProps,
-} from "./lib/SidebarModel";
+import { SidebarEvents, SidebarMessage, type SidebarProjectItem, SidebarProps } from "./lib/SidebarModel";
 import { ProjectTree } from "./ProjectTree";
 import { CloseIcon } from "../icon/glyphs";
 import { defineIcon } from "../icon/Icon";
@@ -107,19 +102,16 @@ export const SidebarNoDeps = Html.component({
     DismissedError: ($) => $.emit(SidebarEvents.DismissedError()),
     ClickedSettings: ($) => $.emit(SidebarEvents.ClickedSettings()),
     ToggledProject: ($, { cwd, open }) => $.emit(SidebarEvents.ToggledProject({ cwd, open })),
-    ClickedCreateWorktree: ($, { projectCwd }) =>
-      $.emit(SidebarEvents.ClickedCreateWorktree({ projectCwd })),
+    ClickedCreateWorktree: ($, { projectCwd }) => $.emit(SidebarEvents.ClickedCreateWorktree({ projectCwd })),
     ClickedRemoveProject: ($, { cwd }) => $.emit(SidebarEvents.ClickedRemoveProject({ cwd })),
     SelectedWorktree: ($, { path }) => $.emit(SidebarEvents.SelectedWorktree({ path })),
     ClickedRemoveWorktree: ($, { path }) => $.emit(SidebarEvents.ClickedRemoveWorktree({ path })),
   },
   view: (h) => {
     const props = h.props;
-    return h.aside.class("flex-1 min-h-0 pt-1 flex flex-col").children(
-      props.error !== null && SidebarAlert(h, props.error),
-      ProjectTree(h, props),
-      SidebarFooter(h),
-    );
+    return h.aside
+      .class("flex-1 min-h-0 pt-1 flex flex-col")
+      .children(props.error !== null && SidebarAlert(h, props.error), ProjectTree(h, props), SidebarFooter(h));
   },
 });
 
@@ -127,7 +119,9 @@ export const SidebarNoDeps = Html.component({
 const SidebarAlert = (h: H, error: string) =>
   h.div
     .attr("role", "alert")
-    .class("shrink-0 mb-2 mx-2 py-1.5 pl-2.5 pr-1.5 rounded-lg bg-re-bg border border-re-ui text-re-tx text-xs flex items-start justify-between gap-2")
+    .class(
+      "shrink-0 mb-2 mx-2 py-1.5 pl-2.5 pr-1.5 rounded-lg bg-re-bg border border-re-ui text-re-tx text-xs flex items-start justify-between gap-2",
+    )
     .children(
       h.span.class("min-w-0 wrap-anywhere").children(error),
       Button(h, { onPress: SidebarMessage.DismissedError() })

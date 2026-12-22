@@ -1,8 +1,8 @@
-import { Effect, Schema } from "effect"
-import { Query } from "effect/ui"
-import { FileContent } from "@hiramake/protocol"
-import { HiramakeClient } from "./HiramakeClient"
-import { CommandError, formatApiError } from "./Commands"
+import { Effect, Schema } from "effect";
+import { Query } from "effect/ui";
+import { FileContent } from "@hiramake/protocol";
+import { HiramakeClient } from "./HiramakeClient";
+import { CommandError, formatApiError } from "./Commands";
 
 /** Every file of a worktree except ignored ones. */
 export class WorktreeFileList extends Query.Service<WorktreeFileList>()("hiramake/desktop/WorktreeFileList", {
@@ -12,15 +12,15 @@ export class WorktreeFileList extends Query.Service<WorktreeFileList>()("hiramak
   staleTime: "3 seconds",
 }) {
   static readonly layer = this.toLayer(
-    Effect.gen(function*() {
-      const client = yield* HiramakeClient
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
       return ({ path }) =>
         client.listFiles({ query: { path } }).pipe(
           Effect.map(({ files }) => files),
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        )
+        );
     }),
-  )
+  );
 }
 
 export class WorktreeFileContent extends Query.Service<WorktreeFileContent>()("hiramake/desktop/WorktreeFileContent", {
@@ -30,12 +30,12 @@ export class WorktreeFileContent extends Query.Service<WorktreeFileContent>()("h
   staleTime: "3 seconds",
 }) {
   static readonly layer = this.toLayer(
-    Effect.gen(function*() {
-      const client = yield* HiramakeClient
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
       return ({ path, file }) =>
-        client.readFile({ query: { path, file } }).pipe(
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        )
+        client
+          .readFile({ query: { path, file } })
+          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
     }),
-  )
+  );
 }

@@ -1,15 +1,15 @@
-import { Case } from "effect/ui/testing"
+import { Case } from "effect/ui/testing";
 import {
   sampleFullOutput,
   sampleOutputPreview,
   toolOutputFailingLayer,
   toolOutputLayer,
   toolOutputLoadingLayer,
-} from "../../fixtures/toolOutputs"
-import { CutToolOutput, CutToolOutputMessage } from "./ToolCallOutput"
+} from "../../fixtures/toolOutputs";
+import { CutToolOutput, CutToolOutputMessage } from "./ToolCallOutput";
 
-const props = { ...sampleOutputPreview, isError: false }
-const messages = [CutToolOutputMessage.ClickedShowAll()]
+const props = { ...sampleOutputPreview, isError: false };
+const messages = [CutToolOutputMessage.ClickedShowAll()];
 
 export const CutToolOutputCases = Case.make(CutToolOutput, {
   preview: { props, layer: toolOutputLayer() },
@@ -23,4 +23,4 @@ export const CutToolOutputCases = Case.make(CutToolOutput, {
     layer: toolOutputLayer({ output: sampleFullOutput, cut: { omittedChars: 1_234_567, tail: "\nthe last line" } }),
   },
   failed: { props, messages, layer: toolOutputFailingLayer("サーバーに接続できません") },
-})
+});

@@ -1,5 +1,5 @@
-import { Schema } from "effect"
-import { Attachment, formatJson, OutputCut, type StoredEvent } from "@hiramake/protocol"
+import { Schema } from "effect";
+import { Attachment, formatJson, OutputCut, type StoredEvent } from "@hiramake/protocol";
 
 export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   id: Schema.String,
@@ -7,8 +7,8 @@ export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   text: Schema.String,
   attachments: Schema.Array(Attachment),
   at: Schema.String,
-})
-export type UserMessageItem = typeof UserMessageItem.Type
+});
+export type UserMessageItem = typeof UserMessageItem.Type;
 
 export const ThinkingItem = Schema.TaggedStruct("Thinking", {
   id: Schema.String,
@@ -17,8 +17,8 @@ export const ThinkingItem = Schema.TaggedStruct("Thinking", {
   streaming: Schema.Boolean,
   parentToolUseId: Schema.NullOr(Schema.String),
   at: Schema.String,
-})
-export type ThinkingItem = typeof ThinkingItem.Type
+});
+export type ThinkingItem = typeof ThinkingItem.Type;
 
 export const AssistantMessageItem = Schema.TaggedStruct("AssistantMessage", {
   id: Schema.String,
@@ -27,12 +27,12 @@ export const AssistantMessageItem = Schema.TaggedStruct("AssistantMessage", {
   streaming: Schema.Boolean,
   parentToolUseId: Schema.NullOr(Schema.String),
   at: Schema.String,
-})
-export type AssistantMessageItem = typeof AssistantMessageItem.Type
+});
+export type AssistantMessageItem = typeof AssistantMessageItem.Type;
 
 /** The rest of an output that is only a preview. `seq` is what the whole of it is asked for with. */
-export const PreviewCut = Schema.Struct({ seq: Schema.Int, ...OutputCut.fields })
-export type PreviewCut = typeof PreviewCut.Type
+export const PreviewCut = Schema.Struct({ seq: Schema.Int, ...OutputCut.fields });
+export type PreviewCut = typeof PreviewCut.Type;
 
 export const ToolCallItem = Schema.TaggedStruct("ToolCall", {
   id: Schema.String,
@@ -45,8 +45,8 @@ export const ToolCallItem = Schema.TaggedStruct("ToolCall", {
   cut: Schema.optional(PreviewCut),
   parentToolUseId: Schema.NullOr(Schema.String),
   at: Schema.String,
-})
-export type ToolCallItem = typeof ToolCallItem.Type
+});
+export type ToolCallItem = typeof ToolCallItem.Type;
 
 export const TurnSummaryItem = Schema.TaggedStruct("TurnSummary", {
   id: Schema.String,
@@ -56,22 +56,22 @@ export const TurnSummaryItem = Schema.TaggedStruct("TurnSummary", {
   costUsd: Schema.NullOr(Schema.Number),
   durationMs: Schema.NullOr(Schema.Number),
   at: Schema.String,
-})
-export type TurnSummaryItem = typeof TurnSummaryItem.Type
+});
+export type TurnSummaryItem = typeof TurnSummaryItem.Type;
 
 export const ErrorNoticeItem = Schema.TaggedStruct("ErrorNotice", {
   id: Schema.String,
   message: Schema.String,
   at: Schema.String,
-})
-export type ErrorNoticeItem = typeof ErrorNoticeItem.Type
+});
+export type ErrorNoticeItem = typeof ErrorNoticeItem.Type;
 
 /** The agent had lost the thread's session and was given the conversation again. */
 export const SessionRebuiltItem = Schema.TaggedStruct("SessionRebuilt", {
   id: Schema.String,
   at: Schema.String,
-})
-export type SessionRebuiltItem = typeof SessionRebuiltItem.Type
+});
+export type SessionRebuiltItem = typeof SessionRebuiltItem.Type;
 
 export const TimelineItem = Schema.Union([
   UserMessageItem,
@@ -81,50 +81,50 @@ export const TimelineItem = Schema.Union([
   TurnSummaryItem,
   ErrorNoticeItem,
   SessionRebuiltItem,
-])
-export type TimelineItem = typeof TimelineItem.Type
+]);
+export type TimelineItem = typeof TimelineItem.Type;
 
 export const toolCallStatusLabel = (status: ToolCallItem["status"]): string => {
   switch (status) {
     case "running":
-      return "実行中"
+      return "実行中";
     case "completed":
-      return "完了"
+      return "完了";
     case "error":
-      return "エラー"
+      return "エラー";
   }
-}
+};
 
 export const turnStatusLabel = (status: TurnSummaryItem["status"]): string => {
   switch (status) {
     case "completed":
-      return "完了"
+      return "完了";
     case "interrupted":
-      return "中断"
+      return "中断";
     case "error":
-      return "エラー"
+      return "エラー";
   }
-}
+};
 
 /** The agent's own stream, or a subagent's, in one turn. */
 interface Source {
-  readonly turnId: string
-  readonly parentToolUseId: string | null
+  readonly turnId: string;
+  readonly parentToolUseId: string | null;
 }
 
 const sourceOf = (event: { readonly turnId: string; readonly parentToolUseId?: string | undefined }): Source => ({
   turnId: event.turnId,
   parentToolUseId: event.parentToolUseId ?? null,
-})
+});
 
-type StreamedItem = ThinkingItem | AssistantMessageItem
+type StreamedItem = ThinkingItem | AssistantMessageItem;
 
 const isStreaming = (item: TimelineItem | undefined, source: Source, tag: StreamedItem["_tag"]): item is StreamedItem =>
   item !== undefined &&
   item._tag === tag &&
   item.streaming &&
   item.turnId === source.turnId &&
-  item.parentToolUseId === source.parentToolUseId
+  item.parentToolUseId === source.parentToolUseId;
 
 /** The index of the last item that `matches`, looking back no further than an item that `stop`s it; -1 if none. */
 const findLast = (
@@ -133,35 +133,37 @@ const findLast = (
   stop: (item: TimelineItem) => boolean = () => false,
 ): number => {
   for (let i = items.length - 1; i >= 0; i--) {
-    const item = items[i]!
-    if (matches(item)) return i
-    if (stop(item)) return -1
+    const item = items[i]!;
+    if (matches(item)) return i;
+    if (stop(item)) return -1;
   }
-  return -1
-}
+  return -1;
+};
 
 /** A turn's summary comes after everything it streamed is closed, so nothing before one is still streaming. */
-const isTurnSummary = (item: TimelineItem): boolean => item._tag === "TurnSummary"
+const isTurnSummary = (item: TimelineItem): boolean => item._tag === "TurnSummary";
 
 const closeStreaming = (items: Array<TimelineItem>, closes: (item: StreamedItem) => boolean = () => true): void => {
   for (let i = items.length - 1; i >= 0; i--) {
-    const item = items[i]!
-    if (isTurnSummary(item)) return
+    const item = items[i]!;
+    if (isTurnSummary(item)) return;
     if ((item._tag === "AssistantMessage" || item._tag === "Thinking") && item.streaming && closes(item)) {
-      items[i] = { ...item, streaming: false }
+      items[i] = { ...item, streaming: false };
     }
   }
-}
+};
 
 const closeStreamingOf = (items: Array<TimelineItem>, source: Source, tag?: StreamedItem["_tag"]): void =>
-  closeStreaming(items, (item) =>
-    item.turnId === source.turnId &&
-    item.parentToolUseId === source.parentToolUseId &&
-    (tag === undefined || item._tag === tag)
-  )
+  closeStreaming(
+    items,
+    (item) =>
+      item.turnId === source.turnId &&
+      item.parentToolUseId === source.parentToolUseId &&
+      (tag === undefined || item._tag === tag),
+  );
 
 const otherThan = (tag: StreamedItem["_tag"]): StreamedItem["_tag"] =>
-  tag === "Thinking" ? "AssistantMessage" : "Thinking"
+  tag === "Thinking" ? "AssistantMessage" : "Thinking";
 
 const streamed = (
   tag: StreamedItem["_tag"],
@@ -169,33 +171,45 @@ const streamed = (
   source: Source,
   text: string,
   streaming: boolean,
-): StreamedItem => ({ _tag: tag, id: `seq-${seq}`, ...source, text, streaming, at })
+): StreamedItem => ({ _tag: tag, id: `seq-${seq}`, ...source, text, streaming, at });
 
-const applyDelta = (items: Array<TimelineItem>, tag: StreamedItem["_tag"], stored: StoredEvent, source: Source, text: string) => {
-  closeStreamingOf(items, source, otherThan(tag))
-  const last = items.at(-1)
+const applyDelta = (
+  items: Array<TimelineItem>,
+  tag: StreamedItem["_tag"],
+  stored: StoredEvent,
+  source: Source,
+  text: string,
+) => {
+  closeStreamingOf(items, source, otherThan(tag));
+  const last = items.at(-1);
   if (isStreaming(last, source, tag)) {
-    items[items.length - 1] = { ...last, text: last.text + text, at: stored.at }
+    items[items.length - 1] = { ...last, text: last.text + text, at: stored.at };
   } else {
-    items.push(streamed(tag, stored, source, text, true))
+    items.push(streamed(tag, stored, source, text, true));
   }
-}
+};
 
-const applyCompleted = (items: Array<TimelineItem>, tag: StreamedItem["_tag"], stored: StoredEvent, source: Source, text: string) => {
-  closeStreamingOf(items, source, otherThan(tag))
-  const index = findLast(items, (item) => isStreaming(item, source, tag), isTurnSummary)
-  const existing = items[index]
+const applyCompleted = (
+  items: Array<TimelineItem>,
+  tag: StreamedItem["_tag"],
+  stored: StoredEvent,
+  source: Source,
+  text: string,
+) => {
+  closeStreamingOf(items, source, otherThan(tag));
+  const index = findLast(items, (item) => isStreaming(item, source, tag), isTurnSummary);
+  const existing = items[index];
   if (isStreaming(existing, source, tag)) {
-    items[index] = { ...existing, text, streaming: false, at: stored.at }
+    items[index] = { ...existing, text, streaming: false, at: stored.at };
   } else {
-    items.push(streamed(tag, stored, source, text, false))
+    items.push(streamed(tag, stored, source, text, false));
   }
-}
+};
 
 /** Changes `items` in place; false if the event shows nothing in a timeline. */
 const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean => {
-  const { at, event } = stored
-  const id = `seq-${stored.seq}`
+  const { at, event } = stored;
+  const id = `seq-${stored.seq}`;
   switch (event._tag) {
     case "TurnStarted":
       items.push({
@@ -205,23 +219,23 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
         text: event.text,
         attachments: event.attachments ?? [],
         at,
-      })
-      return true
+      });
+      return true;
     case "ThinkingDelta":
-      applyDelta(items, "Thinking", stored, sourceOf(event), event.text)
-      return true
+      applyDelta(items, "Thinking", stored, sourceOf(event), event.text);
+      return true;
     case "ThinkingCompleted":
-      applyCompleted(items, "Thinking", stored, sourceOf(event), event.text)
-      return true
+      applyCompleted(items, "Thinking", stored, sourceOf(event), event.text);
+      return true;
     case "MessageDelta":
-      applyDelta(items, "AssistantMessage", stored, sourceOf(event), event.text)
-      return true
+      applyDelta(items, "AssistantMessage", stored, sourceOf(event), event.text);
+      return true;
     case "MessageCompleted":
-      applyCompleted(items, "AssistantMessage", stored, sourceOf(event), event.text)
-      return true
+      applyCompleted(items, "AssistantMessage", stored, sourceOf(event), event.text);
+      return true;
     case "ToolStarted": {
-      const source = sourceOf(event)
-      closeStreamingOf(items, source)
+      const source = sourceOf(event);
+      closeStreamingOf(items, source);
       items.push({
         _tag: "ToolCall",
         id,
@@ -232,19 +246,19 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
         status: "running",
         output: null,
         at,
-      })
-      return true
+      });
+      return true;
     }
     case "ToolCompleted": {
-      const status = event.isError ? "error" : "completed"
+      const status = event.isError ? "error" : "completed";
       const output = {
         output: event.output,
         ...(event.cut !== undefined ? { cut: { seq: stored.seq, ...event.cut } } : {}),
-      }
-      const index = findLast(items, (item) => item._tag === "ToolCall" && item.toolUseId === event.toolUseId)
-      const existing = items[index]
+      };
+      const index = findLast(items, (item) => item._tag === "ToolCall" && item.toolUseId === event.toolUseId);
+      const existing = items[index];
       if (existing?._tag === "ToolCall") {
-        items[index] = { ...existing, status, ...output, at }
+        items[index] = { ...existing, status, ...output, at };
       } else {
         items.push({
           _tag: "ToolCall",
@@ -256,12 +270,12 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
           status,
           ...output,
           at,
-        })
+        });
       }
-      return true
+      return true;
     }
     case "TurnCompleted":
-      closeStreaming(items)
+      closeStreaming(items);
       items.push({
         _tag: "TurnSummary",
         id,
@@ -271,29 +285,29 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
         costUsd: event.costUsd ?? null,
         durationMs: event.durationMs ?? null,
         at,
-      })
-      return true
+      });
+      return true;
     case "ProviderError":
-      items.push({ _tag: "ErrorNotice", id, message: event.message, at })
-      return true
+      items.push({ _tag: "ErrorNotice", id, message: event.message, at });
+      return true;
     case "SessionRebuilt":
-      items.push({ _tag: "SessionRebuilt", id, at })
-      return true
+      items.push({ _tag: "SessionRebuilt", id, at });
+      return true;
     case "ThreadStopped":
-      closeStreaming(items)
-      return true
+      closeStreaming(items);
+      return true;
     default:
-      return false
+      return false;
   }
-}
+};
 
 /** One thread's timeline after `events`, which are all its own. Items they don't touch stay the same objects. */
 export const applyToTimeline = (
   items: ReadonlyArray<TimelineItem>,
   events: ReadonlyArray<StoredEvent>,
 ): ReadonlyArray<TimelineItem> => {
-  const next = [...items]
-  let changed = false
-  for (const stored of events) changed = applyEvent(next, stored) || changed
-  return changed ? next : items
-}
+  const next = [...items];
+  let changed = false;
+  for (const stored of events) changed = applyEvent(next, stored) || changed;
+  return changed ? next : items;
+};

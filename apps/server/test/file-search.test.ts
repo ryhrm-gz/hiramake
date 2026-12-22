@@ -1,6 +1,6 @@
-import { expect, test } from "bun:test"
-import { formatFileMention, parseFileMentions } from "@hiramake/protocol"
-import { searchEntries, withDirectories } from "../src/fileSearch"
+import { expect, test } from "bun:test";
+import { formatFileMention, parseFileMentions } from "@hiramake/protocol";
+import { searchEntries, withDirectories } from "../src/fileSearch";
 
 const entries = withDirectories([
   "README.md",
@@ -9,8 +9,8 @@ const entries = withDirectories([
   "apps/server/test/git.test.ts",
   "apps/web/src/legit.ts",
   "github/actions.yml",
-])
-const search = (query: string, limit?: number) => searchEntries(entries, query, limit).map((entry) => entry.path)
+]);
+const search = (query: string, limit?: number) => searchEntries(entries, query, limit).map((entry) => entry.path);
 
 test("withDirectories lists each folder once, before what it holds", () => {
   expect(withDirectories(["a/b/c.ts", "a/d.ts"])).toEqual([
@@ -18,8 +18,8 @@ test("withDirectories lists each folder once, before what it holds", () => {
     { path: "a/b", kind: "directory" },
     { path: "a/b/c.ts", kind: "file" },
     { path: "a/d.ts", kind: "file" },
-  ])
-})
+  ]);
+});
 
 test("searchEntries ranks by name, then path, then letters in order", () => {
   expect(search("git")).toEqual([
@@ -29,11 +29,11 @@ test("searchEntries ranks by name, then path, then letters in order", () => {
     "apps/server/src/GitService.ts",
     "apps/web/src/legit.ts",
     "github/actions.yml",
-  ])
-  expect(search("gts")).toContain("apps/server/src/Git.ts")
-  expect(search("git", 2)).toHaveLength(2)
-  expect(search("zzz")).toEqual([])
-})
+  ]);
+  expect(search("gts")).toContain("apps/server/src/Git.ts");
+  expect(search("git", 2)).toHaveLength(2);
+  expect(search("zzz")).toEqual([]);
+});
 
 test("searchEntries matches a typed path from its start first, and a trailing slash opens a folder", () => {
   expect(search("apps/server/")).toEqual([
@@ -43,17 +43,17 @@ test("searchEntries matches a typed path from its start first, and a trailing sl
     "apps/server/src/Git.ts",
     "apps/server/test/git.test.ts",
     "apps/server/src/GitService.ts",
-  ])
-  expect(search("./github/")[0]).toBe("github")
-})
+  ]);
+  expect(search("./github/")[0]).toBe("github");
+});
 
 test("searchEntries lists the top of the tree, folders first, without a query", () => {
-  expect(search("", 4)).toEqual(["apps", "github", "README.md", "apps/server"])
-})
+  expect(search("", 4)).toEqual(["apps", "github", "README.md", "apps/server"]);
+});
 
 test("parseFileMentions reads back what formatFileMention writes", () => {
-  const paths = ["src/a.ts", "docs/design notes.md", "src/", "日本語.md"]
-  expect(parseFileMentions(paths.map(formatFileMention).join(" "))).toEqual(paths)
-  expect(parseFileMentions("me@example.com と @a.ts\n@a.ts")).toEqual(["a.ts"])
-  expect(parseFileMentions("no mention")).toEqual([])
-})
+  const paths = ["src/a.ts", "docs/design notes.md", "src/", "日本語.md"];
+  expect(parseFileMentions(paths.map(formatFileMention).join(" "))).toEqual(paths);
+  expect(parseFileMentions("me@example.com と @a.ts\n@a.ts")).toEqual(["a.ts"]);
+  expect(parseFileMentions("no mention")).toEqual([]);
+});

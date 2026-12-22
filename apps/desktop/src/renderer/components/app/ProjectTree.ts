@@ -1,30 +1,30 @@
-import type { Html } from "effect/ui/html"
-import { Button, Collapsible } from "effect/ui/kit"
-import { PrimaryBranchMarkNoDeps } from "../git/PrimaryBranchMark"
-import { WorktreeGitBadgeNoDeps } from "../git/WorktreeGitBadge"
-import { PlusIcon } from "../icon/glyphs"
-import { defineIcon } from "../icon/Icon"
-import { badgeClass, iconButtonClass } from "../kit/lib/styles"
-import { withTip } from "../kit/Tip"
-import { approvalsLabel } from "./lib/labels"
+import type { Html } from "effect/ui/html";
+import { Button, Collapsible } from "effect/ui/kit";
+import { PrimaryBranchMarkNoDeps } from "../git/PrimaryBranchMark";
+import { WorktreeGitBadgeNoDeps } from "../git/WorktreeGitBadge";
+import { PlusIcon } from "../icon/glyphs";
+import { defineIcon } from "../icon/Icon";
+import { badgeClass, iconButtonClass } from "../kit/lib/styles";
+import { withTip } from "../kit/Tip";
+import { approvalsLabel } from "./lib/labels";
 import {
   SidebarMessage,
   type SidebarProjectItem,
   type SidebarProps,
   type SidebarWorktreeItem,
-} from "./lib/SidebarModel"
-import { sidebarIconClass, sidebarRowButtonClass, sidebarRowClass } from "./lib/styles"
-import folderPlusSvg from "@tabler/icons/outline/folder-plus.svg" with { type: "text" }
-import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" }
-import chevronRightSvg from "@tabler/icons/outline/chevron-right.svg" with { type: "text" }
-import trashSvg from "@tabler/icons/outline/trash.svg" with { type: "text" }
+} from "./lib/SidebarModel";
+import { sidebarIconClass, sidebarRowButtonClass, sidebarRowClass } from "./lib/styles";
+import folderPlusSvg from "@tabler/icons/outline/folder-plus.svg" with { type: "text" };
+import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" };
+import chevronRightSvg from "@tabler/icons/outline/chevron-right.svg" with { type: "text" };
+import trashSvg from "@tabler/icons/outline/trash.svg" with { type: "text" };
 
-const FolderIcon = defineIcon(folderSvg)
-const FolderPlusIcon = defineIcon(folderPlusSvg)
-const ChevronIcon = defineIcon(chevronRightSvg)
-const TrashIcon = defineIcon(trashSvg, { size: 14 })
+const FolderIcon = defineIcon(folderSvg);
+const FolderPlusIcon = defineIcon(folderPlusSvg);
+const ChevronIcon = defineIcon(chevronRightSvg);
+const TrashIcon = defineIcon(trashSvg, { size: 14 });
 
-type H = Html.H<SidebarMessage>
+type H = Html.H<SidebarMessage>;
 
 /**
  * ```
@@ -34,16 +34,21 @@ type H = Html.H<SidebarMessage>
  * ```
  */
 export const ProjectTree = (h: H, state: SidebarProps) =>
-  h.nav.attr("aria-label", "プロジェクト").class("flex-1 min-h-0 overflow-y-auto px-2 pb-2 flex flex-col").children(
-    ProjectsHeading(h, state),
-    state.projects.length === 0
-      ? h.p.class("my-1 mx-2.5 text-xs text-tx-2").children(
-        state.connected ? "プロジェクトがまだありません。Git リポジトリのフォルダを選択して追加してください。" : "サーバー接続を待機中…",
-      )
-      : h.div.class("flex flex-col gap-3").children(
-        state.projects.map((project) => ProjectGroup(h, state, project)),
-      ),
-  )
+  h.nav
+    .attr("aria-label", "プロジェクト")
+    .class("flex-1 min-h-0 overflow-y-auto px-2 pb-2 flex flex-col")
+    .children(
+      ProjectsHeading(h, state),
+      state.projects.length === 0
+        ? h.p
+            .class("my-1 mx-2.5 text-xs text-tx-2")
+            .children(
+              state.connected
+                ? "プロジェクトがまだありません。Git リポジトリのフォルダを選択して追加してください。"
+                : "サーバー接続を待機中…",
+            )
+        : h.div.class("flex flex-col gap-3").children(state.projects.map((project) => ProjectGroup(h, state, project))),
+    );
 
 /** `div`: the list's heading and the add-project button. */
 const ProjectsHeading = (h: H, state: SidebarProps) =>
@@ -61,7 +66,7 @@ const ProjectsHeading = (h: H, state: SidebarProps) =>
         .class(iconButtonClass())
         .children(FolderPlusIcon(h)),
     }),
-  )
+  );
 
 /**
  * ```
@@ -82,32 +87,41 @@ const ProjectGroup = (h: H, state: SidebarProps, project: SidebarProjectItem) =>
       Settled: () => undefined,
     },
     view: (collapsible) =>
-      collapsible.root(h.section.class("flex flex-col gap-px")).children(
-        h.div.class("group/project", sidebarRowClass(false)).children(
-          collapsible.trigger(h.button.class("group/toggle", sidebarRowButtonClass)).children(
-            ProjectToggleLabel(h, project),
-          ),
-          ProjectActions(h, state, project),
+      collapsible
+        .root(h.section.class("flex flex-col gap-px"))
+        .children(
+          h.div
+            .class("group/project", sidebarRowClass(false))
+            .children(
+              collapsible
+                .trigger(h.button.class("group/toggle", sidebarRowButtonClass))
+                .children(ProjectToggleLabel(h, project)),
+              ProjectActions(h, state, project),
+            ),
+          collapsible
+            .panel(h.div.class("flex flex-col gap-px"))
+            ?.children(project.worktrees.map((entry) => WorktreeRow(h, state, entry))),
         ),
-        collapsible.panel(h.div.class("flex flex-col gap-px"))?.children(
-          project.worktrees.map((entry) => WorktreeRow(h, state, entry)),
-        ),
-      ),
-  })
+  });
 
 /** A folder that turns into a chevron on hover, the project's name, and its approvals while it is collapsed. */
 const ProjectToggleLabel = (h: H, project: SidebarProjectItem) => [
-  h.span.attr("aria-hidden", "true").class(sidebarIconClass).children(
-    h.span.class("inline-flex group-hover/project:hidden").children(FolderIcon(h)),
-    h.span.class("hidden group-hover/project:inline-flex group-data-panel-open/toggle:rotate-90").children(ChevronIcon(h)),
-  ),
+  h.span
+    .attr("aria-hidden", "true")
+    .class(sidebarIconClass)
+    .children(
+      h.span.class("inline-flex group-hover/project:hidden").children(FolderIcon(h)),
+      h.span
+        .class("hidden group-hover/project:inline-flex group-data-panel-open/toggle:rotate-90")
+        .children(ChevronIcon(h)),
+    ),
   h.span.class("min-w-0 truncate").children(project.name),
   project.disambiguator !== null &&
     h.span.class("min-w-0 shrink-2 text-2xs text-tx-2 truncate").children(project.disambiguator),
   project.collapsed &&
     project.approvalCount > 0 &&
     h.span.class("ml-auto", badgeClass("approval")).children(approvalsLabel(project.approvalCount)),
-]
+];
 
 /** `div`: remove project and new worktree, shown while the row is hovered or focused. */
 const ProjectActions = (h: H, state: SidebarProps, project: SidebarProjectItem) =>
@@ -140,7 +154,7 @@ const ProjectActions = (h: H, state: SidebarProps, project: SidebarProjectItem) 
           .class(iconButtonClass(), project.creating && "motion-safe:animate-pulse")
           .children(PlusIcon(h)),
       }),
-    )
+    );
 
 /**
  * ```
@@ -150,7 +164,7 @@ const ProjectActions = (h: H, state: SidebarProps, project: SidebarProjectItem) 
  * ```
  */
 const WorktreeRow = (h: H, state: SidebarProps, entry: SidebarWorktreeItem) => {
-  const isActive = state.activePath === entry.path
+  const isActive = state.activePath === entry.path;
   return h.div
     .key(entry.path)
     .class("group/worktree", sidebarRowClass(isActive))
@@ -184,18 +198,21 @@ const WorktreeRow = (h: H, state: SidebarProps, entry: SidebarWorktreeItem) => {
             )
             .children(TrashIcon(h)),
         }),
-    )
-}
+    );
+};
 
 /** The row's icon column, which lines the label up with the project's name: a dot while the worktree waits for an approval, runs or failed setup, else empty. */
 const WorktreeMark = (h: H, entry: SidebarWorktreeItem) =>
-  h.span.attr("aria-hidden", "true").class(sidebarIconClass).children(
-    entry.approvalCount > 0
-      ? h.span.class("size-1.75 rounded-full bg-ye")
-      : entry.runningCount > 0 || entry.setupStatus === "running"
-      ? h.span.class("size-1.75 rounded-full bg-bl motion-safe:animate-pulse")
-      : entry.setupStatus === "failed" && h.span.class("size-1.75 rounded-full bg-re"),
-  )
+  h.span
+    .attr("aria-hidden", "true")
+    .class(sidebarIconClass)
+    .children(
+      entry.approvalCount > 0
+        ? h.span.class("size-1.75 rounded-full bg-ye")
+        : entry.runningCount > 0 || entry.setupStatus === "running"
+          ? h.span.class("size-1.75 rounded-full bg-bl motion-safe:animate-pulse")
+          : entry.setupStatus === "failed" && h.span.class("size-1.75 rounded-full bg-re"),
+    );
 
 /** `span`: the row's label, marked when it names the primary branch. */
 const WorktreeName = (h: H, connected: boolean, entry: SidebarWorktreeItem) =>
@@ -205,7 +222,7 @@ const WorktreeName = (h: H, connected: boolean, entry: SidebarWorktreeItem) =>
       key: `sidebar-primary:${entry.path}`,
       props: { path: entry.path, branch: entry.branch, connected },
     }),
-  )
+  );
 
 /** `span`: the git state and what the worktree is doing, making way for the delete button on hover. */
 const WorktreeRowMeta = (h: H, connected: boolean, entry: SidebarWorktreeItem) =>
@@ -221,10 +238,10 @@ const WorktreeRowMeta = (h: H, connected: boolean, entry: SidebarWorktreeItem) =
       entry.deleting
         ? h.span("削除中…")
         : entry.setupStatus === "running"
-        ? h.span("セットアップ中…")
-        : entry.setupStatus === "failed" && h.span.class("text-re-tx").children("セットアップ失敗"),
+          ? h.span("セットアップ中…")
+          : entry.setupStatus === "failed" && h.span.class("text-re-tx").children("セットアップ失敗"),
       WorktreeGitBadgeNoDeps(h, {
         key: `sidebar-git:${entry.path}`,
         props: { path: entry.path, connected },
       }),
-    )
+    );

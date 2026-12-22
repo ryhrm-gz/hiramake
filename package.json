@@ -4,7 +4,10 @@
   "license": "MIT",
   "type": "module",
   "workspaces": {
-    "packages": ["apps/*", "packages/*"],
+    "packages": [
+      "apps/*",
+      "packages/*"
+    ],
     "catalog": {
       "@effect/platform-bun": "4.2.1",
       "@effect/sql-sqlite-bun": "4.2.1",

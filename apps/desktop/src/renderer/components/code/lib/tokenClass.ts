@@ -36,13 +36,13 @@ const TOKEN_CLASSES: Readonly<Record<string, string>> = {
   strong: "font-semibold",
   addition: "text-gr-tx",
   deletion: "text-re-tx",
-}
+};
 
 /** The class for a highlight scope, or for the closest scope around it: `title.class.inherited` is a `title.class`. */
 export const tokenClass = (scope: string): string | undefined => {
   for (let name = scope; name !== ""; name = name.slice(0, Math.max(0, name.lastIndexOf(".")))) {
-    const found = TOKEN_CLASSES[name]
-    if (found !== undefined) return found
+    const found = TOKEN_CLASSES[name];
+    if (found !== undefined) return found;
   }
-  return undefined
-}
+  return undefined;
+};

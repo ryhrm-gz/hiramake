@@ -1,5 +1,5 @@
-import { defineConfig } from "@rsbuild/core"
-import { pluginTailwindcss } from "@rsbuild/plugin-tailwindcss"
+import { defineConfig } from "@rsbuild/core";
+import { pluginTailwindcss } from "@rsbuild/plugin-tailwindcss";
 
 /**
  * The component workbench: every `*.cases.ts` in the renderer, mounted in a
@@ -14,4 +14,4 @@ export default defineConfig({
   },
   html: { title: "hiramake workbench", template: "./src/renderer/index.html" },
   server: { port: 4210 },
-})
+});

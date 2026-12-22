@@ -1,14 +1,14 @@
-import { Case } from "effect/ui/testing"
-import { filesFailureLayer, filesLayer, filesLoadingLayer } from "../../fixtures/files"
-import { FIXTURE_CWD } from "../../fixtures/workspace"
-import { FileTree, FileTreeMessage } from "./FileTree"
-import { FilesPanelNoDeps } from "./FilesPanel"
-import { FilesPanelMessage } from "./lib/FilesPanelModel"
+import { Case } from "effect/ui/testing";
+import { filesFailureLayer, filesLayer, filesLoadingLayer } from "../../fixtures/files";
+import { FIXTURE_CWD } from "../../fixtures/workspace";
+import { FileTree, FileTreeMessage } from "./FileTree";
+import { FilesPanelNoDeps } from "./FilesPanel";
+import { FilesPanelMessage } from "./lib/FilesPanelModel";
 
-const props = { path: FIXTURE_CWD, connected: true, active: true }
-const picked = (file: string) => [FilesPanelMessage.SelectedFile({ file })]
+const props = { path: FIXTURE_CWD, connected: true, active: true };
+const picked = (file: string) => [FilesPanelMessage.SelectedFile({ file })];
 
-const longFile = "src/generated/values.ts"
+const longFile = "src/generated/values.ts";
 
 export const FilesPanelCases = Case.make(FilesPanelNoDeps, {
   nothingPicked: { props, layer: filesLayer() },
@@ -41,9 +41,9 @@ export const FilesPanelCases = Case.make(FilesPanelNoDeps, {
   loading: { props, layer: filesLoadingLayer },
   failed: { props, layer: filesFailureLayer("fatal: not a git repository (or any of the parent directories): .git") },
   disconnected: { props: { ...props, connected: false }, layer: filesLayer() },
-})
+});
 
-const manyFiles = Array.from({ length: 20_000 }, (_, i) => `packages/group-${i % 200}/src/module-${i}.ts`)
+const manyFiles = Array.from({ length: 20_000 }, (_, i) => `packages/group-${i % 200}/src/module-${i}.ts`);
 
 export const FileTreeCases = Case.make(FileTree, {
   filtered: {
@@ -57,4 +57,4 @@ export const FileTreeCases = Case.make(FileTree, {
       FileTreeMessage.ToggledFolder({ path: "packages/group-0/src" }),
     ],
   },
-})
+});
