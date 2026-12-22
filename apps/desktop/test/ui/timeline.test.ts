@@ -5,7 +5,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { ThreadTimeline, TimelineItemView, TimelineList } from "../../src/renderer/components/thread/Timeline"
 import { userMessage } from "./lib/builders"
-import { childProps, hasChild, toolCallFold } from "./lib/scene"
+import { childProps, hasChild, nth, toolCallFold } from "./lib/scene"
 
 test("TimelineList shows empty state and scrolls to bottom when items or pending approvals increase", () => {
   Effect.gen(function*() {
@@ -229,5 +229,31 @@ test("TimelineItemView renders Markdown tables, lists, and blockquotes with CSS 
       .expect(HtmlLocator.role("table")).toHaveAttribute("class", /\S/)
       .expect(HtmlLocator.role("columnheader", { name: "Name" })).toHaveAttribute("class", /\S/)
       .expect(HtmlLocator.role("cell", { name: "ok" })).toHaveAttribute("class", /\S/)
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("TimelineItemView renders Markdown task lists, and no link that could run something", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(TimelineItemView, {
+      item: {
+        _tag: "AssistantMessage",
+        id: "seq-2",
+        turnId: "turn-1",
+        text: "- [x] Done\n- [ ] Open\n\n[docs](https://effect.website) and [run](javascript:run)",
+        streaming: false,
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:02.000Z",
+      },
+      provider: "claude",
+      cwd: "/repo",
+    })
+    const checkbox = HtmlLocator.role("checkbox")
+    s.expect(checkbox).toHaveCount(2)
+      .expect(nth(checkbox, 0)).toBeChecked()
+      .expect(nth(checkbox, 1)).toBeChecked(false)
+      .expect(nth(checkbox, 0)).toBeDisabled()
+      .expect(HtmlLocator.role("link")).toHaveCount(1)
+      .expect(HtmlLocator.role("link", { name: "docs" })).toHaveAttribute("rel", "noopener noreferrer")
+      .expect(Locator.text("run")).toExist()
   }).pipe(Effect.scoped, Effect.runSync)
 })

@@ -49,3 +49,28 @@ test("items an event doesn't touch stay the same objects, and one that shows not
   expect(before[3]).toMatchObject({ text: "Main" })
   expect(applyToTimeline(before, log({ _tag: "ModelChanged", threadId: "t1", model: "opus" }))).toBe(before)
 })
+
+test("a tool that ends without a start still shows its output, and a failed turn its error", () => {
+  const items = applyToTimeline([], log(
+    { _tag: "ToolCompleted", ...turn, toolUseId: "tu-lost", isError: true, output: "boom" },
+    { _tag: "ProviderError", threadId: "t1", message: "agent crashed" },
+    { _tag: "TurnCompleted", ...turn, status: "error", error: "exit 1", durationMs: 1200 },
+  ))
+  expect(items).toMatchObject([
+    { _tag: "ToolCall", toolUseId: "tu-lost", name: "Tool", inputJson: "{}", status: "error", output: "boom" },
+    { _tag: "ErrorNotice", message: "agent crashed" },
+    { _tag: "TurnSummary", status: "error", error: "exit 1", costUsd: null, durationMs: 1200 },
+  ])
+})
+
+test("a tool's output goes to its own call when several run at once", () => {
+  const items = applyToTimeline([], log(
+    { _tag: "ToolStarted", ...turn, toolUseId: "tu-1", name: "Read", input: {} },
+    { _tag: "ToolStarted", ...turn, toolUseId: "tu-2", name: "Bash", input: {} },
+    { _tag: "ToolCompleted", ...turn, toolUseId: "tu-1", isError: false, output: "first" },
+  ))
+  expect(items).toMatchObject([
+    { toolUseId: "tu-1", name: "Read", status: "completed", output: "first" },
+    { toolUseId: "tu-2", name: "Bash", status: "running" },
+  ])
+})

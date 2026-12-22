@@ -425,3 +425,162 @@ test("TimelineItemView and ApprovalCard render AskUserQuestion read-only and int
     s.resolve(RespondToApproval, { requestId: "req-q-1" })
   }).pipe(Effect.scoped, Effect.runSync)
 })
+
+/** The opened call of a tool with `input`, as Claude names and sends it. */
+const openedInput = (name: string, input: unknown) =>
+  openedToolCall({
+    item: {
+      _tag: "ToolCall",
+      id: "seq-1",
+      turnId: "turn-1",
+      toolUseId: "tu-1",
+      name,
+      inputJson: JSON.stringify(input),
+      status: "completed",
+      output: "",
+      parentToolUseId: null,
+      at: "2026-12-13T10:00:01.000Z",
+    },
+    provider: "claude",
+    cwd: "/repo",
+  })
+
+test("a Bash call shows how it was run", () => {
+  Effect.gen(function*() {
+    const s = yield* openedInput("Bash", {
+      command: "bun run dev",
+      run_in_background: true,
+      timeout: 1500,
+      cwd: "/repo/apps/server",
+      allowed_domains: ["effect.website", "bun.sh"],
+    })
+    for (const pill of ["background", "timeout 1.5s", "cwd: apps/server", "domains: effect.website, bun.sh"]) {
+      s.expect(Locator.text(pill)).toExist()
+    }
+    s.expect(Locator.text("no sandbox")).toBeAbsent()
+    for (const [timeout, label] of [[120_000, "timeout 120s"], [500, "timeout 500ms"]] as const) {
+      const other = yield* openedInput("Bash", { command: "ls", timeout })
+      other.expect(Locator.text(label)).toExist()
+    }
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("an Edit call numbers its edits, and says which replace all and which change nothing", () => {
+  Effect.gen(function*() {
+    const s = yield* openedInput("MultiEdit", {
+      file_path: "/repo/src/a.ts",
+      edits: [
+        { old_string: "a", new_string: "b", replace_all: true },
+        { old_string: "same", new_string: "same" },
+      ],
+    })
+    s.expect(Locator.text("2 件の編集")).toExist()
+      .expect(Locator.text("編集 1 / 2")).toExist()
+      .expect(Locator.text("編集 2 / 2")).toExist()
+      .expect(Locator.text("replace all")).toHaveCount(1)
+      .expect(Locator.text("+1")).toExist()
+      .expect(Locator.text("-1")).toExist()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("a patch is drawn as a diff, and as it is when it has no hunks", () => {
+  Effect.gen(function*() {
+    const patch = ["@@ -1,2 +1,2 @@", " keep", "-old line", "+new line", "\\ No newline at end of file"].join("\n")
+    const s = yield* openedInput("apply_patch", { path: "/repo/src/a.ts", patch })
+    s.expect(Locator.testId("tool-patch-diff")).toHaveText(/src\/a\.ts/)
+      .expect(Locator.text("@@ -1,2 +1,2 @@")).toExist()
+      .expect(Locator.text("old line")).toExist()
+      .expect(Locator.text("new line")).toExist()
+
+    const raw = yield* openedInput("apply_patch", { patch: "*** Begin Patch" })
+    raw.expect(Locator.testId("tool-patch-diff")).toHaveText("*** Begin Patch")
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("a Write call shows the start of a long file and how much is left out", () => {
+  Effect.gen(function*() {
+    const lines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`).join("\n")
+    const short = yield* openedInput("Write", { file_path: "/repo/a.txt", content: lines(400) })
+    short.expect(Locator.text("400 行")).toExist()
+      .expect(Locator.testId("tool-write-preview")).toHaveText(/line 400$/)
+
+    const long = yield* openedInput("Write", { file_path: "/repo/a.txt", content: lines(403) })
+    long.expect(Locator.text("403 行")).toExist()
+      .expect(Locator.text("… 他 3 行")).toExist()
+      .expect(Locator.testId("tool-write-preview")).toHaveText(/line 400… 他 3 行$/)
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("calls that read and search show what they look for, and where", () => {
+  Effect.gen(function*() {
+    const cases: ReadonlyArray<readonly [string, unknown, string, ReadonlyArray<string>]> = [
+      ["Read", { file_path: "/repo/a.ts", offset: 10, limit: 20 }, "tool-read-ref", ["a.ts", "offset 10", "limit 20"]],
+      ["Read", { file_path: "/repo/a.pdf", pages: "1-5" }, "tool-read-ref", ["a.pdf", "pages 1-5"]],
+      ["view_file", { AbsolutePath: "/repo/a.ts", StartLine: 5 }, "tool-read-ref", ["a.ts", "L5+"]],
+      ["view_file", { AbsolutePath: "/repo/a.ts", EndLine: 9 }, "tool-read-ref", ["a.ts", "L1-9"]],
+      [
+        "Grep",
+        { pattern: "TODO", path: "/repo/src", glob: "*.ts", type: "ts", "-i": true, multiline: true, output_mode: "count" },
+        "tool-grep",
+        ["TODO", "in src", "glob: *.ts", "type: ts", "ignore case", "multiline", "count"],
+      ],
+      ["Glob", { pattern: "**/*.ts", path: "/repo/src" }, "tool-glob", ["**/*.ts", "in src"]],
+      ["WebFetch", { url: "https://effect.website", prompt: "Summarize" }, "tool-webfetch", ["https://effect.website", "Summarize"]],
+      [
+        "WebSearch",
+        { query: "effect ui", allowed_domains: ["effect.website"], blocked_domains: ["example.com"] },
+        "tool-websearch",
+        ["effect ui", "allow: effect.website", "block: example.com"],
+      ],
+    ]
+    for (const [name, input, testId, shown] of cases) {
+      const s = yield* openedInput(name, input)
+      const view = Locator.testId(testId)
+      s.expect(view).toExist()
+      for (const text of shown) s.expect(Locator.text(text).pipe(Locator.inside(view))).toExist()
+    }
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("subagent and notebook calls show their options and what they are given", () => {
+  Effect.gen(function*() {
+    const agent = yield* openedInput("Agent", {
+      description: "Find the bug",
+      prompt: "Look in src",
+      subagent_type: "Explore",
+      name: "scout",
+      model: "haiku",
+      isolation: "worktree",
+      run_in_background: true,
+    })
+    for (const text of ["Explore", "scout", "haiku", "worktree", "background", "Find the bug", "Look in src"]) {
+      agent.expect(Locator.text(text).pipe(Locator.inside(Locator.testId("tool-agent")))).toExist()
+    }
+
+    const notebook = yield* openedInput("NotebookEdit", {
+      notebook_path: "/repo/a.ipynb",
+      edit_mode: "insert",
+      cell_type: "code",
+      cell_id: "c1",
+      new_source: "print(1)",
+    })
+    for (const text of ["a.ipynb", "insert", "code", "#c1", "print(1)"]) {
+      notebook.expect(Locator.text(text).pipe(Locator.inside(Locator.testId("tool-notebook-edit")))).toExist()
+    }
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("a todo list marks how far each item is", () => {
+  Effect.gen(function*() {
+    const statuses = [["completed", "✓"], ["in_progress", "●"], ["failed", "✕"], ["skipped", "–"], ["pending", "○"]] as const
+    const s = yield* openedInput("TodoWrite", {
+      todos: statuses.map(([status]) => ({ content: `Item ${status}`, status })),
+    })
+    const rows = s.all(HtmlLocator.role("listitem").pipe(Locator.inside(Locator.testId("tool-todo-list"))))
+    expect(rows).toHaveLength(statuses.length)
+    for (const [index, [status, symbol]] of statuses.entries()) {
+      s.expect(nth(HtmlLocator.role("listitem").pipe(Locator.inside(Locator.testId("tool-todo-list"))), index))
+        .toHaveText(`${symbol}Item ${status}`)
+    }
+  }).pipe(Effect.scoped, Effect.runSync)
+})

@@ -215,3 +215,18 @@ test("App shows a worktree creation failure in the sidebar", () => {
     expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/hiramake")
   }).pipe(Effect.scoped, Effect.runSync)
 })
+
+test("App asks nothing of the server before it is connected", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AppNoDeps, {})
+    s.keepPending("workspace")
+      .keepPending("providerModels")
+      .expect(HtmlLocator.role("heading", { name: "サーバーに接続中" })).toExist()
+    expect(childProps(s, SidebarNoDeps).connected).toBe(false)
+    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedAddProject())
+      .childEmit(SidebarNoDeps, SidebarEvents.ClickedCreateWorktree({ projectCwd: "/Users/me/hiramake" }))
+      .childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveProject({ cwd: "/Users/me/hiramake" }))
+      .childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }))
+      .expectNone()
+  }).pipe(Effect.scoped, Effect.runSync)
+})

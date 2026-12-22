@@ -15,6 +15,7 @@ import { SidebarEvents, SidebarNoDeps } from "../../src/renderer/components/app/
 import { WorktreeViewNoDeps } from "../../src/renderer/components/app/WorktreeView"
 import {
   AddProject,
+  CommandError,
   ConfirmDeleteThread,
   ConfirmRemoveProject,
   ConfirmRemoveWorktree,
@@ -446,4 +447,34 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
     yield* play.expect(runningBadge).toBeAbsent()
     expect(serverTerminals).toEqual([])
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise)
+})
+
+test("TerminalPanel says why a terminal could not start or end, and keeps its tab", () => {
+  const t1 = makeTerminalInfo("term-1")
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(TerminalPanelNoDeps, {
+      cwd: "/tmp/repo",
+      connected: true,
+      preferredTerminalId: null,
+    })
+    const alert = HtmlLocator.role("alert")
+    s.loaded("terminals", [t1])
+      .mounted(AttachTerminal, { _tag: "Connected" })
+      .expectMount(RevealSelected({ selected: true, label: "zsh" }))
+      .click(HtmlLocator.role("button", { name: "新しいターミナル" }))
+      .fail(CreateTerminal, new CommandError({ message: "no pty" }))
+      .expect(alert).toHaveText(/no pty/)
+
+    const close = HtmlLocator.role("button", { name: "ターミナル zsh を終了" })
+    s.click(close)
+      .fail(CloseTerminal, new CommandError({ message: "still busy" }))
+      .expect(alert).toHaveText(/still busy/)
+      .expect(HtmlLocator.role("tab", { name: "zsh" })).toExist()
+      // It can be closed again
+      .click(close)
+      .expectExact(CloseTerminal)
+      .expect(alert).toBeAbsent()
+      .resolve(CloseTerminal, { terminalId: "term-1" })
+      .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: null }), TerminalPanelEvents.Closed())
+  }).pipe(Effect.scoped, Effect.runSync)
 })

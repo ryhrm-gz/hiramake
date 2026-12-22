@@ -16,6 +16,7 @@ import { providerLogos } from "../../src/renderer/components/icon/ProviderLogo"
 import { SelectMenu } from "../../src/renderer/components/kit/SelectMenu"
 import { RefreshProviderModels } from "../../src/renderer/services/ProviderQueries"
 import { AgentsSection, AgentsSectionEvents } from "../../src/renderer/components/settings/AgentsSection"
+import { ProjectSetupCardNoDeps } from "../../src/renderer/components/settings/ProjectsSection"
 import { SettingsPanel, SettingsPanelNoDeps } from "../../src/renderer/components/settings/SettingsPanel"
 import { SettingsPanelEvents } from "../../src/renderer/components/settings/lib/SettingsPanelModel"
 import { SavePreferences } from "../../src/renderer/services/PreferencesStore"
@@ -596,4 +597,71 @@ test("SettingsPanel projects category lets each project edit and save its worktr
     ])
     yield* play.expect(Locator.inside(alphaSection, HtmlLocator.role("status"))).toHaveText("保存しました")
   }).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
+})
+
+test("ProjectSetupCard takes back a draft, reports a failed save, and follows the server's changes", () => {
+  const project = (setupCommand: string, copyFiles: ReadonlyArray<string> = [".env"]) =>
+    makeProject("/Users/me/alpha", { worktreeSetup: { copyFiles, setupCommand } })
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ProjectSetupCardNoDeps, { project: project("bun install"), connected: true })
+    const files = HtmlLocator.role("textbox", { name: "alpha でコピーするファイル / フォルダ" })
+    const command = HtmlLocator.role("textbox", { name: "alpha のセットアップコマンド" })
+    const save = HtmlLocator.role("button", { name: "保存" })
+    const reset = HtmlLocator.role("button", { name: "元に戻す" })
+
+    s.expect(save).toBeDisabled()
+      .expect(reset).toBeDisabled()
+      .type(files, " .env \n\n.env.local")
+      .type(command, "make")
+      .click(reset)
+      .expect(files).toHaveValue(".env")
+      .expect(command).toHaveValue("bun install")
+      .expect(save).toBeDisabled()
+
+    // Paths go without blank lines and the space around them; a failed save keeps what was typed
+    s.type(files, " .env \n\n.env.local")
+      .submit(HtmlLocator.role("form"))
+      .expectExact(UpdateProjectWorktreeSetup)
+    expect(s.pending[0]?.command.args).toEqual({
+      cwd: "/Users/me/alpha",
+      worktreeSetup: { copyFiles: [".env", ".env.local"], setupCommand: "bun install" },
+    })
+    s.fail(UpdateProjectWorktreeSetup, new CommandError({ message: "disk full" }))
+      .expect(HtmlLocator.role("alert")).toHaveText("disk full")
+      .expect(files).toHaveValue(" .env \n\n.env.local")
+
+    // A change to the rest of the project leaves the draft
+    s.props({ project: { ...project("bun install"), branch: "develop" }, connected: true })
+      .expect(files).toHaveValue(" .env \n\n.env.local")
+      .props({ project: project("bun ci", ["certs"]), connected: true })
+      .expect(files).toHaveValue("certs")
+      .expect(command).toHaveValue("bun ci")
+      .expect(save).toBeDisabled()
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("AgentsSection reports the default model and effort picked, and null for the agent's own", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(AgentsSection, {
+      agents: {
+        ...defaultSettings.agents,
+        // A default that is not among the models shown stays in the list
+        claude: { permissionMode: "default", defaultModel: "retired", defaultEffort: "high", visibleModels: ["opus"] },
+      },
+      connected: true,
+      saving: false,
+      refreshing: false,
+      providerCatalog: sampleProviderCatalog,
+      modelsLoading: false,
+    })
+    expect(selectValues(s, "claude:default-model", "デフォルト Model")).toEqual(["", "retired", "opus"])
+    s.childEmit(SelectMenu, "claude:default-model", pick("opus"))
+      .emitted(AgentsSectionEvents.ChangedAgentDefaultModel({ provider: "claude", model: "opus" }))
+      .childEmit(SelectMenu, "claude:default-model", pick(""))
+      .emitted(AgentsSectionEvents.ChangedAgentDefaultModel({ provider: "claude", model: null }))
+      .childEmit(SelectMenu, "claude:default-effort", pick("low"))
+      .emitted(AgentsSectionEvents.ChangedAgentDefaultEffort({ provider: "claude", effort: "low" }))
+      .childEmit(SelectMenu, "claude:default-effort", pick(""))
+      .emitted(AgentsSectionEvents.ChangedAgentDefaultEffort({ provider: "claude", effort: null }))
+  }).pipe(Effect.scoped, Effect.runSync)
 })

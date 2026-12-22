@@ -136,3 +136,65 @@ test("ThreadComposer keeps hidden current model selectable and disables model/ef
       .expect(effortSelect).toBeDisabled()
   }).pipe(Effect.scoped, Effect.runSync)
 })
+
+test("ThreadComposer keeps what is written during a turn, and does not send it", () => {
+  const props = {
+    threadId: "t1",
+    cwd: "/repo",
+    provider: "claude",
+    status: "running",
+    model: "default",
+    effort: "high",
+    connected: true,
+  } as const
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ThreadComposerNoDeps, props)
+    s.childEmit(PromptInput, PromptInputEvents.Updated({ value: "And then this" }))
+      .childEmit(PromptInput, PromptInputEvents.Submitted())
+      .expectNone()
+    expect(childProps(s, PromptInput)).toMatchObject({ value: "And then this", disabled: false })
+    s.props({ ...props, status: "idle", connected: false })
+      .childEmit(PromptInput, PromptInputEvents.Submitted())
+      .expectNone()
+      .props({ ...props, status: "idle" })
+      .childEmit(PromptInput, PromptInputEvents.Submitted())
+      .emitted(ThreadComposerEvents.ClearedError())
+      .expectExact(SendTurn)
+    expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", message: { text: "And then this" } })
+    s.resolve(SendTurn, { turnId: "turn-1" })
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ThreadComposer reports a model, an effort and an interrupt that did not go through", () => {
+  const props = {
+    threadId: "t1",
+    cwd: "/repo",
+    provider: "claude",
+    status: "idle",
+    model: "opus",
+    effort: "high",
+    connected: true,
+    agentSettings: defaultSettings.agents.claude,
+    providerCatalog: sampleProviderCatalog.find((p) => p.provider === "claude")!,
+  } as const
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ThreadComposerNoDeps, props)
+    s.childEmit(SelectMenu, "model", pick("sonnet"))
+      .emitted(ThreadComposerEvents.ClearedError())
+      .fail(SetModel, new CommandError({ message: "no such model" }))
+      .emitted(ThreadComposerEvents.Failed({ message: "no such model" }))
+      .childEmit(SelectMenu, "effort", pick("low"))
+      .emitted(ThreadComposerEvents.ClearedError())
+      .fail(SetEffort, new CommandError({ message: "no such effort" }))
+      .emitted(ThreadComposerEvents.Failed({ message: "no such effort" }))
+      // The effort it already has is not set again
+      .childEmit(SelectMenu, "effort", pick("high"))
+      .expectNone()
+      .props({ ...props, status: "running" })
+      .click(HtmlLocator.role("button", { name: "中断" }))
+      .emitted(ThreadComposerEvents.ClearedError())
+      .fail(InterruptThread, new CommandError({ message: "gone" }))
+      .emitted(ThreadComposerEvents.Failed({ message: "gone" }))
+      .expect(HtmlLocator.role("button", { name: "中断" })).toBeDisabled(false)
+  }).pipe(Effect.scoped, Effect.runSync)
+})

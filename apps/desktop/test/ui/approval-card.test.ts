@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
+import { Checkbox } from "effect/ui/kit"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { CommandError, RespondToApproval } from "../../src/renderer/services/Commands"
 import { ApprovalCardEvents, ApprovalCardNoDeps } from "../../src/renderer/components/thread/ApprovalCard"
+import { nth, toggled } from "./lib/scene"
 
 test("ApprovalCard supports allow/deny with reason and emits Failed/ClearedError", () => {
   const bashApproval = {
@@ -132,5 +134,73 @@ test("ApprovalCard renders choice-based permission option buttons and dispatches
       optionId: "acp-reject-always",
     })
     s2.resolve(RespondToApproval, { requestId: "req-opts-2" })
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ApprovalCard answers once: not while an answer is on its way, nor without a connection", () => {
+  const props = {
+    threadId: "t1",
+    cwd: "/repo",
+    approval: {
+      requestId: "req-1",
+      toolName: "Bash",
+      inputJson: '{"command":"ls"}',
+      reason: null,
+      at: "2026-12-13T10:00:02.000Z",
+    },
+    connected: true,
+  }
+  const allow = HtmlLocator.role("button", { name: "許可" })
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ApprovalCardNoDeps, { ...props, connected: false })
+    s.expect(allow).toBeDisabled()
+      .props(props)
+      .click(allow)
+      .emitted(ApprovalCardEvents.ClearedError())
+      .expectExact(RespondToApproval)
+    // Both buttons say so while it is sent
+    const sending = HtmlLocator.role("button", { name: "送信中…" })
+    s.expect(sending).toHaveCount(2)
+      .expect(nth(sending, 0)).toBeDisabled()
+      .expect(nth(sending, 1)).toBeDisabled()
+      .expect(allow).toBeAbsent()
+      // One that failed can be given again
+      .fail(RespondToApproval, new CommandError({ message: "down" }))
+      .emitted(ApprovalCardEvents.Failed({ message: "down" }))
+      .expect(allow).toBeDisabled(false)
+  }).pipe(Effect.scoped, Effect.runSync)
+})
+
+test("ApprovalCard needs text for an answer of the user's own, and keeps the answers when sending fails", () => {
+  Effect.gen(function*() {
+    const s = yield* HtmlScene.make(ApprovalCardNoDeps, {
+      threadId: "t1",
+      cwd: "/repo",
+      approval: {
+        requestId: "req-1",
+        toolName: "AskUserQuestion",
+        inputJson: JSON.stringify({
+          questions: [{ question: "Which features?", options: [{ label: "A" }, { label: "B" }], multiSelect: true }],
+        }),
+        reason: null,
+        at: "2026-12-13T10:00:02.000Z",
+      },
+      connected: true,
+    })
+    const submit = HtmlLocator.role("button", { name: "回答を送信" })
+    const other = HtmlLocator.label("「Which features?」のその他の回答")
+    s.type(other, "  ")
+      .expect(submit).toBeDisabled()
+      .type(other, " C ")
+      .childEmit(Checkbox, "q-req-1-0:1", toggled(true))
+      .expect(submit).toBeDisabled(false)
+      .click(submit)
+      .emitted(ApprovalCardEvents.ClearedError())
+      .expectExact(RespondToApproval)
+    expect(s.pending[0]?.command.args).toMatchObject({ answers: { "Which features?": "B, C" } })
+    s.fail(RespondToApproval, new CommandError({ message: "down" }))
+      .emitted(ApprovalCardEvents.Failed({ message: "down" }))
+      .expect(submit).toBeDisabled(false)
+      .expect(other).toHaveValue(" C ")
   }).pipe(Effect.scoped, Effect.runSync)
 })

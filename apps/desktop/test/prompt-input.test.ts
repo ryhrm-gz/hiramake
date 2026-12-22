@@ -5,7 +5,7 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { ThreadComposerNoDeps } from "../src/renderer/components/thread/Composer"
 import { PromptInput } from "../src/renderer/components/thread/PromptInput"
-import { EditPrompt } from "../src/renderer/components/thread/lib/PromptEditor"
+import { EditPrompt, PromptEditorEvent } from "../src/renderer/components/thread/lib/PromptEditor"
 import { PromptInputEvents } from "../src/renderer/components/thread/lib/PromptInputModel"
 import {
   caretAfter,
@@ -310,4 +310,25 @@ test("the / menu shows why the skills could not be read", () =>
     const { play, type } = yield* playComposer(promptFailingLayer("claude not found"))
     yield* type("/")
     yield* play.expect(Locator.text("claude not found")).toExist()
+  })))
+
+test("the @ menu closes when the caret leaves what is typed, and moving it back does not open it", () =>
+  run(Effect.gen(function*() {
+    const { play, type } = yield* playComposer()
+    const move = (at: number | null) =>
+      play.mounted(EditPrompt, PromptEditorEvent.MovedCaret({ caret: at === null ? null : { at, typedFrom: 0 } }))
+    const value = "見て @apps/server"
+    yield* type(value)
+    yield* play.expect(option(/^server/)).toExist()
+    yield* move(value.length)
+    yield* play.expect(option(/^server/)).toExist()
+    yield* move(1)
+    yield* play.expect(option(/^server/)).toBeAbsent()
+    yield* move(value.length)
+    yield* play.expect(option(/^server/)).toBeAbsent()
+
+    yield* type(`${value}/`)
+    yield* play.expect(HtmlLocator.role("listbox")).toExist()
+    yield* move(null)
+    yield* play.expect(HtmlLocator.role("listbox")).toBeAbsent()
   })))
