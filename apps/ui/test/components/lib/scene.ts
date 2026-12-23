@@ -6,7 +6,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { SelectMenu, SelectMenuEvents } from "../../../src/components/kit/SelectMenu";
 import { TerminalDrawer } from "../../../src/components/terminal/TerminalDrawer";
-import { TimelineItemView } from "../../../src/components/thread/Timeline";
+import { TimelineItemView } from "../../../src/components/thread/TimelineItem";
 import type { ToolCallItem } from "../../../src/state/Timeline";
 
 export const nth = (locator: Locator.Locator, index: number): Locator.Locator =>

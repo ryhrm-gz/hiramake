@@ -3,7 +3,8 @@ import { Effect } from "effect";
 import { HtmlCommand } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
-import { ThreadTimeline, TimelineItemView, TimelineList } from "../../src/components/thread/Timeline";
+import { ThreadTimeline, TimelineList } from "../../src/components/thread/Timeline";
+import { TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { userMessage } from "./lib/builders";
 import { childProps, hasChild, nth, toolCallFold } from "./lib/scene";
 
@@ -14,6 +15,7 @@ test("TimelineList shows empty state and scrolls to bottom when items or pending
       provider: "claude",
       cwd: "/repo",
       pendingApprovalsCount: 0,
+      activeTurnId: null,
     });
     s.expect(Locator.text("下の入力欄からメッセージを送って作業を開始してください。")).toExist().expectNone();
 
@@ -23,6 +25,7 @@ test("TimelineList shows empty state and scrolls to bottom when items or pending
       provider: "claude",
       cwd: "/repo",
       pendingApprovalsCount: 0,
+      activeTurnId: null,
     })
       .expectExact(HtmlCommand.ScrollIntoView)
       .resolve(HtmlCommand.ScrollIntoView, { found: true });
@@ -33,6 +36,7 @@ test("TimelineList shows empty state and scrolls to bottom when items or pending
       provider: "claude",
       cwd: "/repo",
       pendingApprovalsCount: 1,
+      activeTurnId: null,
     })
       .expectExact(HtmlCommand.ScrollIntoView)
       .resolve(HtmlCommand.ScrollIntoView, { found: true });
@@ -46,6 +50,7 @@ test("TimelineList opens at its last item", () => {
       provider: "claude",
       cwd: "/repo",
       pendingApprovalsCount: 0,
+      activeTurnId: null,
     });
     s.expectExact(HtmlCommand.ScrollIntoView).resolve(HtmlCommand.ScrollIntoView, { found: true });
   }).pipe(Effect.scoped, Effect.runSync);
@@ -58,6 +63,7 @@ test("ThreadTimeline loads the thread's items, and draws the list once they are 
       provider: "claude",
       cwd: "/repo",
       pendingApprovalsCount: 2,
+      activeTurnId: null,
     });
     s.expect(HtmlLocator.role("status")).toHaveText("会話を読み込み中…");
     const items = [userMessage("First prompt")];
@@ -67,6 +73,7 @@ test("ThreadTimeline loads the thread's items, and draws the list once they are 
       provider: "claude",
       cwd: "/repo",
       pendingApprovalsCount: 2,
+      activeTurnId: null,
     });
   }).pipe(Effect.scoped, Effect.runSync);
 });

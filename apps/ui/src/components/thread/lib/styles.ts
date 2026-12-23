@@ -24,6 +24,20 @@ export const arrivingCardClass =
 export const arrivingIconClass =
   "transition-[opacity,filter] duration-250 ease-[ease-in-out] motion-reduce:transition-opacity starting:opacity-0 starting:blur-[2px]";
 
+/**
+ * The content of a `<details>` fold, which fades in as it opens. Give the fold a `group/` name of its own: a fold in an
+ * open one would otherwise look open too.
+ */
+export const foldContentClass =
+  "details-content:transition-[opacity,content-visibility] details-content:transition-discrete details-content:duration-250 details-content:ease-smooth-out motion-reduce:details-content:transition-none not-open:details-content:opacity-0";
+
+/** The chevron at the end of a fold's `<summary>`; the fold's own group shows and turns it. */
+export const foldChevronMotionClass =
+  "shrink-0 inline-flex opacity-0 transition-[opacity,rotate] duration-[150ms,250ms] ease-smooth-out motion-reduce:transition-none";
+
+/** The dot before what is under way. */
+export const runningDotClass = "shrink-0 size-1.5 rounded-full bg-bl motion-safe:animate-pulse";
+
 /** The card a composer's text box and controls sit in; it takes the focus ring for the text box, and lights up under dragged files. */
 export const composerCardClass =
   "flex flex-col rounded-2xl border border-ui-2 bg-bg-2 shadow-composer transition-colors not-data-drag-over:focus-within:border-ui-3 data-drag-over:border-bl";

@@ -1,0 +1,104 @@
+import { expect, test } from "bun:test";
+import {
+  activityDuration,
+  currentStep,
+  isActiveEntry,
+  summarizeActivity,
+  timelineEntries,
+} from "../src/components/thread/lib/activity";
+import { assistantMessage, at, thinking, toolCall, turnSummary, userMessage } from "../src/fixtures/workspace";
+
+const read = (path: string) => toolCall("Read", { file_path: path });
+
+test("what the agent does between two messages is one entry, with all of its subagents' work", () => {
+  const ask = userMessage("go", { at: at(3) });
+  const steps = [
+    thinking("Hm"),
+    toolCall("Task", { description: "Look" }),
+    assistantMessage("Found it", { parentToolUseId: "tu-agent" }),
+  ];
+  const reply = assistantMessage("Halfway", { at: at(20) });
+  const more = [read("/repo/a.ts")];
+  const summary = turnSummary();
+  expect(timelineEntries([ask, ...steps, reply, ...more, summary])).toEqual([
+    { _tag: "Single", id: ask.id, item: ask },
+    { _tag: "Activity", id: steps[0]!.id, items: steps, startedAt: at(3) },
+    { _tag: "Single", id: reply.id, item: reply },
+    { _tag: "Activity", id: more[0]!.id, items: more, startedAt: at(20) },
+    { _tag: "Single", id: summary.id, item: summary },
+  ]);
+});
+
+test("a run's start is known only from a message of its own turn", () => {
+  const starts = (...before: Parameters<typeof timelineEntries>[0]) =>
+    timelineEntries([...before, thinking("Hm")]).map((entry) => (entry._tag === "Activity" ? entry.startedAt : "-"));
+  expect(starts()).toEqual([null]);
+  expect(starts(turnSummary())).toEqual(["-", null]);
+  expect(starts(userMessage("go", { turnId: "turn-0" }))).toEqual(["-", null]);
+});
+
+test("thoughts without text are no entry by themselves once they are over", () => {
+  expect(timelineEntries([thinking("")])).toEqual([]);
+  expect(timelineEntries([thinking("", { streaming: true })])).toHaveLength(1);
+  const first = thinking("");
+  expect(timelineEntries([first, read("/repo/a.ts")]).map(({ id }) => id)).toEqual([first.id]);
+});
+
+test("the totals count files once and name every kind of work", () => {
+  expect(
+    summarizeActivity([
+      thinking("Hm"),
+      toolCall("Bash", { command: "ls" }),
+      toolCall("Bash", { command: "false" }, { status: "error" }),
+      read("/repo/a.ts"),
+      read("/repo/a.ts"),
+      read("/repo/b.ts"),
+      toolCall("Edit", { file_path: "/repo/a.ts", old_string: "a", new_string: "b" }),
+      toolCall("Write", { file_path: "/repo/a.ts", content: "c" }),
+      toolCall("Grep", { pattern: "x" }),
+      toolCall("WebSearch", { query: "x" }),
+      toolCall("WebFetch", { url: "https://effect.website" }),
+      toolCall("Task", { description: "Look" }),
+      toolCall("mcp__linear__get_issue", { id: "1" }),
+    ]),
+  ).toEqual({
+    text: "コマンドを 2 件実行、ファイルを 1 件編集、ファイルを 2 件読み取り、2 回検索、ページを 1 件取得、Subagent を 1 件実行、ツールを 1 件使用",
+    failed: 1,
+  });
+  expect(summarizeActivity([thinking("Hm")])).toEqual({ text: "思考", failed: 0 });
+});
+
+test("the current step is the last one that still runs, or else the last one", () => {
+  const command = toolCall("Bash", { command: "bun test" }, { status: "running" });
+  const done = read("/repo/a.ts");
+  expect(currentStep([command, done], "/repo")).toEqual({ label: "実行中", subject: "$ bun test" });
+  expect(currentStep([thinking("Hm"), done], "/repo")).toEqual({ label: "読み取り", subject: "a.ts" });
+  expect(currentStep([done, thinking("", { streaming: true })], "/repo")).toEqual({ label: "思考中", subject: null });
+  expect(currentStep([toolCall("mcp__x__ping", {}, { status: "running" })], "/repo")).toEqual({
+    label: "ツールを実行中",
+    subject: "mcp__x__ping",
+  });
+});
+
+test("an entry is active while its turn runs and is at work in it", () => {
+  const [done] = timelineEntries([read("/repo/a.ts")]);
+  const [running] = timelineEntries([toolCall("Task", { description: "Look" }, { status: "running" })]);
+  expect(isActiveEntry(done!, true, "turn-1")).toBe(true);
+  expect(isActiveEntry(done!, false, "turn-1")).toBe(false);
+  expect(isActiveEntry(running!, false, "turn-1")).toBe(true);
+  expect(isActiveEntry(running!, true, "turn-2")).toBe(false);
+  expect(isActiveEntry(running!, true, null)).toBe(false);
+});
+
+test("a run lasts from the message before it to the last of its steps to end", () => {
+  const lasting = (...ends: ReadonlyArray<string>) =>
+    activityDuration(
+      ends.map((end) => thinking("Hm", { at: end })),
+      "2026-12-13T10:00:00.000Z",
+    );
+  expect(lasting("2026-12-13T10:03:52.400Z", "2026-12-13T10:01:00.000Z")).toBe("3m 52s");
+  expect(lasting("2026-12-13T10:00:12.000Z")).toBe("12s");
+  expect(lasting("2026-12-13T11:02:12.000Z")).toBe("1h 2m");
+  expect(lasting("2026-12-13T10:00:00.900Z")).toBeNull();
+  expect(activityDuration([thinking("Hm")], null)).toBeNull();
+});

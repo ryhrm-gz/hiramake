@@ -9,7 +9,8 @@ import { ApprovalCardEvents, ApprovalCardNoDeps } from "../../src/components/thr
 import { PromptInput } from "../../src/components/thread/PromptInput";
 import { ThreadComposerEvents, ThreadComposerNoDeps } from "../../src/components/thread/Composer";
 import { ThreadPanelNoDeps } from "../../src/components/thread/ThreadPanel";
-import { ThreadTimeline, TimelineItemView } from "../../src/components/thread/Timeline";
+import { ThreadTimeline } from "../../src/components/thread/Timeline";
+import { TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { makeThread } from "./lib/builders";
 import { childProps, hasChild, selectValues, selectedValue } from "./lib/scene";
 
@@ -68,6 +69,7 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
       provider: thread.provider,
       cwd: thread.cwd,
       pendingApprovalsCount: 2,
+      activeTurnId: "turn-1",
     });
     expect(childProps(s, ThreadComposerNoDeps, "composer")).toEqual({
       threadId: "t1",

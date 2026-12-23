@@ -90,7 +90,7 @@ export const isPalettePage = (search: URLSearchParams): boolean => search.get("p
  */
 export const PALETTE_CASES: ReadonlyArray<string> = [
   "App/approvalWaiting",
-  "ThreadPanel/toolGallery",
+  "ActivityGroup/gallery",
   "GitDiffPanel/mixed",
   "NewThreadPanel/drafted",
   "TerminalPanel/running",

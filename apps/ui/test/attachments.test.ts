@@ -17,7 +17,7 @@ import {
   setUploaded,
 } from "../src/components/thread/lib/draftAttachments";
 import { NewThreadPanelEvents, NewThreadPanelNoDeps } from "../src/components/thread/NewThreadPanel";
-import { TimelineItemView } from "../src/components/thread/Timeline";
+import { TimelineItemView } from "../src/components/thread/TimelineItem";
 import { attachmentsFailingLayer, attachmentsLayer, sampleImage, sampleLog } from "../src/fixtures/attachments";
 import { startThreadLayer, threadCommandsLayer } from "../src/fixtures/commands";
 import { userMessage } from "../src/fixtures/workspace";

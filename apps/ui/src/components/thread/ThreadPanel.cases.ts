@@ -9,6 +9,7 @@ import { sampleOutputPreview } from "../../fixtures/toolOutputs";
 import {
   approval,
   assistantMessage,
+  at,
   errorNotice,
   FIXTURE_CWD,
   makeThread,
@@ -58,87 +59,6 @@ const longMarkdown = [
   "詳しくは [StyleX のドキュメント](https://stylexjs.com) を参照してください。",
 ].join("\n");
 
-/** Every tool the timeline draws specially, once each. */
-const toolGallery = [
-  userMessage("いろいろなツールを使ってみて"),
-  toolCall("Read", { file_path: file("README.md") }, { output: "# hiramake\n\nAgentic dev environment." }),
-  toolCall(
-    "Write",
-    { file_path: file("docs/notes.md"), content: "# Notes\n\n- one\n- two\n" },
-    {
-      output: "File created successfully",
-    },
-  ),
-  toolCall(
-    "MultiEdit",
-    {
-      file_path: file("apps/desktop/src/renderer/App.ts"),
-      edits: [
-        { old_string: "gap: 8,", new_string: "gap: 12," },
-        { old_string: "fontSize: 13,", new_string: "fontSize: 14," },
-      ],
-    },
-    { output: "Applied 2 edits" },
-  ),
-  toolCall(
-    "Bash",
-    { command: "bun run typecheck", description: "Type-check all packages" },
-    {
-      status: "error",
-      output:
-        "apps/desktop/src/renderer/App.ts(212,5): error TS2322: Type 'number' is not assignable to type 'string'.",
-    },
-  ),
-  toolCall(
-    "Grep",
-    { pattern: "TODO", path: FIXTURE_CWD, output_mode: "files_with_matches" },
-    {
-      output: "apps/server/src/index.ts\napps/desktop/src/renderer/App.ts",
-    },
-  ),
-  toolCall("Glob", { pattern: "**/*.cases.ts" }, { output: "apps/desktop/src/renderer/ThreadPanel.cases.ts" }),
-  toolCall(
-    "WebFetch",
-    { url: "https://stylexjs.com/docs/learn/", prompt: "How do I define variables?" },
-    {
-      output: "Use stylex.defineVars in a .stylex.ts file…",
-    },
-  ),
-  toolCall(
-    "WebSearch",
-    { query: "xterm webgl addon resize flicker" },
-    { output: "1. github.com/xtermjs/xterm.js/issues/…" },
-  ),
-  toolCall("TodoWrite", {
-    todos: [
-      { content: "Read the sidebar styles", status: "completed" },
-      { content: "Add ellipsis to labels", status: "in_progress" },
-      { content: "Run the tests", status: "pending" },
-    ],
-  }),
-  toolCall(
-    "Task",
-    {
-      description: "Find every place that renders a branch name",
-      subagent_type: "Explore",
-      prompt: "Search apps/desktop for branch labels.",
-    },
-    { toolUseId: "toolu-task", output: "Found 3 places: App.ts, WorktreeGitBadge.ts, GitDiffPanel.ts" },
-  ),
-  assistantMessage("ブランチ名を描画している箇所を探します。", { parentToolUseId: "toolu-task" }),
-  toolCall(
-    "Grep",
-    { pattern: "branch", path: file("apps/desktop/src") },
-    {
-      parentToolUseId: "toolu-task",
-      output: "App.ts\nWorktreeGitBadge.ts\nGitDiffPanel.ts",
-    },
-  ),
-  toolCall("NotebookEdit", { notebook_path: file("analysis.ipynb"), cell_id: "c3", new_source: "df.describe()" }),
-  toolCall("mcp__linear__get_issue", { id: "HIRAMAKE-42" }, { output: '{"title":"Sidebar labels overflow"}' }),
-  turnSummary(),
-];
-
 const git = gitLayer({ status: makeGitStatus(FIXTURE_CWD) });
 
 /** A timeline with `items`, the thread's Commands and its folder's git status. */
@@ -187,9 +107,22 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       assistantMessage("テストを実行して失敗の内容を確認しています。原因は", { streaming: true }),
     ]),
   },
-  toolGallery: {
-    props: { thread: makeThread(), connected: true, ...claudeProps },
-    layer: withItems(toolGallery),
+  /** Between two messages, on its way through a run of steps. */
+  working: {
+    props: {
+      thread: makeThread({ status: "running", activeTurnId: "turn-1" }),
+      connected: true,
+      ...claudeProps,
+    },
+    layer: withItems([
+      userMessage("テストが落ちている原因を調べて"),
+      assistantMessage("まず失敗しているテストを確認します。"),
+      thinking("Let me run the failing test first to see the error message."),
+      toolCall("Read", { file_path: file("apps/desktop/test/ui/timeline.test.ts") }, { output: "…" }),
+      assistantMessage("原因の見当がついたので、もう一度実行します。", { at: at(20) }),
+      thinking("The fixture's clock is off by one second.", { at: at(22) }),
+      toolCall("Bash", { command: "bun test apps/desktop/test/ui/timeline.test.ts" }, { status: "running" }),
+    ]),
   },
   longContent: {
     props: { thread: makeThread(), connected: true, ...claudeProps },

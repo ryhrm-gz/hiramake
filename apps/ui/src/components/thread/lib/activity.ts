@@ -1,0 +1,204 @@
+import { Array as Arr, DateTime, Option } from "effect";
+import { type ParsedToolInput, parseToolInput, summarizeToolInput } from "../../../parsers/ToolCallParser";
+import type { AssistantMessageItem, ThinkingItem, TimelineItem, ToolCallItem } from "../../../state/Timeline";
+
+/** What the agent does on its way to an answer: its thoughts, its tool calls, and all that its subagents do and say. */
+export type ActivityItem = ThinkingItem | ToolCallItem | AssistantMessageItem;
+
+/** What the timeline shows as one: an item, or the run of activity between two of them. */
+export type TimelineEntry =
+  | { readonly _tag: "Single"; readonly id: string; readonly item: TimelineItem }
+  | {
+      readonly _tag: "Activity";
+      readonly id: string;
+      readonly items: ReadonlyArray<ActivityItem>;
+      /** When the message before it was sent or finished; null if no message of its turn is right before it. */
+      readonly startedAt: string | null;
+    };
+
+const isActivity = (item: TimelineItem): item is ActivityItem =>
+  item._tag === "Thinking" ||
+  item._tag === "ToolCall" ||
+  (item._tag === "AssistantMessage" && item.parentToolUseId !== null);
+
+/** A thought that is over and whose text the provider kept to itself: there is nothing of it to show. */
+export const isWithheldThought = (item: TimelineItem): boolean =>
+  item._tag === "Thinking" && !item.streaming && item.text.trim() === "";
+
+const startOf = (before: TimelineItem | undefined, first: ActivityItem): string | null =>
+  (before?._tag === "UserMessage" || before?._tag === "AssistantMessage") && before.turnId === first.turnId
+    ? before.at
+    : null;
+
+/** Gathers each run of activity into one entry, named after its first item, so it stays the same as it grows. */
+export const timelineEntries = (items: ReadonlyArray<TimelineItem>): ReadonlyArray<TimelineEntry> => {
+  const entries: Array<TimelineEntry> = [];
+  let i = 0;
+  while (i < items.length) {
+    const first = items[i]!;
+    if (!isActivity(first)) {
+      entries.push({ _tag: "Single", id: first.id, item: first });
+      i++;
+      continue;
+    }
+    const run: Array<ActivityItem> = [];
+    const startedAt = startOf(items[i - 1], first);
+    for (let item = items[i]; item !== undefined && isActivity(item); item = items[++i]) run.push(item);
+    if (!run.every(isWithheldThought)) entries.push({ _tag: "Activity", id: first.id, items: run, startedAt });
+  }
+  return entries;
+};
+
+const isUnderWay = (item: ActivityItem): boolean =>
+  item._tag === "ToolCall" ? item.status === "running" : item.streaming;
+
+/** Whether the running turn is at work in `entry`: it is the last there is, or something in it is not over yet. */
+export const isActiveEntry = (entry: TimelineEntry, isLast: boolean, activeTurnId: string | null): boolean =>
+  entry._tag === "Activity" &&
+  activeTurnId !== null &&
+  entry.items.some((item) => item.turnId === activeTurnId && (isLast || isUnderWay(item)));
+
+const parsedCalls = new WeakMap<ToolCallItem, ParsedToolInput>();
+
+/** A call's parsed input. It is kept with the item, as a summary reads every call again whenever one is added. */
+export const parsedToolCall = (item: ToolCallItem): ParsedToolInput => {
+  const known = parsedCalls.get(item);
+  if (known !== undefined) return known;
+  const parsed = parseToolInput(item.name, item.inputJson);
+  parsedCalls.set(item, parsed);
+  return parsed;
+};
+
+/** What a call does, in a word: once it is over, and while it runs. */
+export const toolVerb = (tag: ParsedToolInput["_tag"]): { readonly done: string; readonly running: string } => {
+  switch (tag) {
+    case "Bash":
+      return { done: "実行", running: "実行中" };
+    case "Edit":
+    case "Patch":
+    case "NotebookEdit":
+      return { done: "編集", running: "編集中" };
+    case "Write":
+      return { done: "書き込み", running: "書き込み中" };
+    case "Read":
+      return { done: "読み取り", running: "読み取り中" };
+    case "Grep":
+    case "Glob":
+      return { done: "検索", running: "検索中" };
+    case "WebFetch":
+      return { done: "取得", running: "取得中" };
+    case "WebSearch":
+      return { done: "Web 検索", running: "Web 検索中" };
+    case "Agent":
+      return { done: "Subagent", running: "Subagent を実行中" };
+    case "Todo":
+      return { done: "ToDo", running: "ToDo を更新中" };
+    case "AskQuestion":
+      return { done: "質問", running: "質問中" };
+    case "Raw":
+      return { done: "ツール", running: "ツールを実行中" };
+  }
+};
+
+/** What a call was given, in a line: the name of a tool that is not known says the most about it. */
+export const toolSubject = (item: ToolCallItem, parsed: ParsedToolInput, cwd: string): string | null =>
+  parsed._tag === "Raw" ? item.name : summarizeToolInput(parsed, cwd).subtitle;
+
+/** The step the agent is on, or was on last: what still runs goes before what came after it. */
+export const currentStep = (
+  items: ReadonlyArray<ActivityItem>,
+  cwd: string,
+): { readonly label: string; readonly subject: string | null } => {
+  const item = Option.getOrElse(Arr.findLast(items, isUnderWay), () => items.at(-1));
+  if (item === undefined) return { label: "", subject: null };
+  const underWay = isUnderWay(item);
+  switch (item._tag) {
+    case "Thinking":
+      return { label: underWay ? "思考中" : "思考", subject: null };
+    case "AssistantMessage":
+      return { label: underWay ? "Subagent が応答中" : "Subagent の応答", subject: null };
+    case "ToolCall": {
+      const parsed = parsedToolCall(item);
+      const verb = toolVerb(parsed._tag);
+      return { label: underWay ? verb.running : verb.done, subject: toolSubject(item, parsed, cwd) };
+    }
+  }
+};
+
+/** What was done in all, such as 「コマンドを 7 件実行、ファイルを 45 件読み取り」, and how many calls failed. */
+export const summarizeActivity = (
+  items: ReadonlyArray<ActivityItem>,
+): { readonly text: string; readonly failed: number } => {
+  const edited = new Set<string>();
+  const read = new Set<string>();
+  let commands = 0;
+  let searches = 0;
+  let pages = 0;
+  let agents = 0;
+  let others = 0;
+  let failed = 0;
+  for (const item of items) {
+    if (item._tag !== "ToolCall") continue;
+    if (item.status === "error") failed++;
+    const parsed = parsedToolCall(item);
+    switch (parsed._tag) {
+      case "Bash":
+        commands++;
+        break;
+      case "Edit":
+      case "Patch":
+        edited.add(parsed.filePath ?? item.id);
+        break;
+      case "Write":
+        edited.add(parsed.filePath);
+        break;
+      case "NotebookEdit":
+        edited.add(parsed.notebookPath);
+        break;
+      case "Read":
+        read.add(parsed.filePath);
+        break;
+      case "Grep":
+      case "Glob":
+      case "WebSearch":
+        searches++;
+        break;
+      case "WebFetch":
+        pages++;
+        break;
+      case "Agent":
+        agents++;
+        break;
+      case "Todo":
+      case "AskQuestion":
+      case "Raw":
+        others++;
+        break;
+    }
+  }
+  const parts = [
+    commands > 0 && `コマンドを ${commands} 件実行`,
+    edited.size > 0 && `ファイルを ${edited.size} 件編集`,
+    read.size > 0 && `ファイルを ${read.size} 件読み取り`,
+    searches > 0 && `${searches} 回検索`,
+    pages > 0 && `ページを ${pages} 件取得`,
+    agents > 0 && `Subagent を ${agents} 件実行`,
+    others > 0 && `ツールを ${others} 件使用`,
+  ].filter((part) => part !== false);
+  return { text: parts.length > 0 ? parts.join("、") : "思考", failed };
+};
+
+const epochMillis = (at: string): number => DateTime.toEpochMillis(DateTime.makeUnsafe(at));
+
+/** How long a run of activity took, such as `3m 52s`; null if its start is not known or it took under a second. */
+export const activityDuration = (items: ReadonlyArray<ActivityItem>, startedAt: string | null): string | null => {
+  if (startedAt === null) return null;
+  // Calls that ran side by side don't end in the order they are listed.
+  const endedAt = items.reduce((latest, { at }) => Math.max(latest, epochMillis(at)), 0);
+  const total = Math.floor((endedAt - epochMillis(startedAt)) / 1000);
+  if (total < 1) return null;
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return minutes > 0 ? `${minutes}m ${total % 60}s` : `${total}s`;
+};
