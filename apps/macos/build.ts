@@ -8,6 +8,7 @@
 import { cp, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { $ } from "bun";
+import { buildSwift } from "./swift";
 
 const here = import.meta.dir;
 const app = join(here, "dist/hiramake.app");
@@ -17,17 +18,16 @@ const server = join(contents, "Helpers/hiramake-server");
 await rm(app, { recursive: true, force: true });
 await Promise.all(["MacOS", "Helpers", "Resources"].map((dir) => mkdir(join(contents, dir), { recursive: true })));
 
-await Promise.all([
-  $`swift build -c release --product hiramake`.cwd(here),
+const [built] = await Promise.all([
+  buildSwift("release"),
   $`bun build --compile --minify --outfile ${server} ${join(here, "../server/src/main.ts")}`.quiet(),
   // Without what an earlier build left: everything in the folder goes into the app.
   $`rm -rf dist/app && bun run build`.cwd(join(here, "../ui")).quiet(),
 ]);
 
-const { stdout: binPath } = await $`swift build -c release --show-bin-path`.cwd(here).quiet();
 await Promise.all([
   cp(join(here, "Info.plist"), join(contents, "Info.plist")),
-  cp(join(binPath.toString().trim(), "hiramake"), join(contents, "MacOS/hiramake")),
+  cp(built, join(contents, "MacOS/hiramake")),
   cp(join(here, "../ui/dist/app"), join(contents, "Resources/ui"), { recursive: true }),
 ]);
 

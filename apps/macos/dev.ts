@@ -11,6 +11,7 @@ import { chmod, cp, mkdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
+import { buildSwift } from "./swift";
 
 const here = import.meta.dir;
 const ui = join(here, "../ui");
@@ -40,15 +41,18 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal
 /** Until the page is there, which the app would otherwise fail to load. Answered after the first build. */
 const uiReady = async () => {
   while (devServer.exitCode === null) {
-    if (await fetch(uiUrl).then(({ ok }) => ok, () => false)) return;
+    if (
+      await fetch(uiUrl).then(
+        ({ ok }) => ok,
+        () => false,
+      )
+    )
+      return;
     await Bun.sleep(100);
   }
 };
 
-const [{ stdout: binPath }] = await Promise.all([
-  $`swift build --product hiramake 1>&2 && swift build --show-bin-path`.cwd(here),
-  uiReady(),
-]);
+const [built] = await Promise.all([buildSwift("debug"), uiReady()]);
 // It says why itself, as when its port is taken.
 if (devServer.exitCode !== null) process.exit(1);
 
@@ -56,7 +60,7 @@ await rm(contents, { recursive: true, force: true });
 await Promise.all(["MacOS", "Helpers"].map((dir) => mkdir(join(contents, dir), { recursive: true })));
 await Promise.all([
   cp(join(here, "Info.plist"), plist),
-  cp(join(binPath.toString().trim(), "hiramake"), executable),
+  cp(built, executable),
   // Reads the token in place of the server, which could not again after a restart (`apps/server/src/ManagedStart.ts`).
   Bun.write(
     server,
