@@ -17,7 +17,7 @@ export const compileIcons = async (icon: AppIconName, resources: string) => {
   const scratch = await mkdtemp(join(tmpdir(), "hiramake-actool-"));
   try {
     await Promise.all([
-      $`xcrun actool ${join(here, "Resources", `${icon}.icon`)} --compile ${resources} --output-format human-readable-text --errors --warnings --output-partial-info-plist ${join(scratch, "Info.plist")} --app-icon ${icon} --include-all-app-icons --enable-on-demand-resources NO --development-region ja --target-device mac --minimum-deployment-target 14.0 --platform macosx`.quiet(),
+      $`xcrun actool ${join(here, "Resources", `${icon}.icon`)} --compile ${resources} --output-format human-readable-text --errors --warnings --output-partial-info-plist ${join(scratch, "Info.plist")} --app-icon ${icon} --include-all-app-icons --enable-on-demand-resources NO --development-region ja --target-device mac --minimum-deployment-target 14.5 --platform macosx`.quiet(),
       ...menuBarIcons.map((file) => cp(join(here, "Resources", file), join(resources, file))),
     ]);
   } finally {
