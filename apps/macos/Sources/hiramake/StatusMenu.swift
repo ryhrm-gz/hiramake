@@ -19,13 +19,16 @@ final class StatusMenu: NSObject, NSMenuDelegate {
   private let onOpenThread: (String) -> Void
   private let countRunningThreads: () async -> Int?
 
+  private let isDev = Bundle.main.bundleIdentifier == "app.hiramake.dev"
+  private let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "hiramake"
+
   private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
   private let status = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-  private let open = NSMenuItem(title: "hiramake を開く", action: #selector(clickedOpen), keyEquivalent: "")
+  private lazy var open = NSMenuItem(title: "\(appName) を開く", action: #selector(clickedOpen), keyEquivalent: "")
   private let settings = NSMenuItem(title: "設定…", action: #selector(clickedSettings), keyEquivalent: ",")
 
-  private let quit = NSMenuItem(
-    title: "hiramake を終了", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+  private lazy var quit = NSMenuItem(
+    title: "\(appName) を終了", action: #selector(NSApplication.terminate), keyEquivalent: "q")
   private let menu = NSMenu()
 
   /// Whether the server takes requests.
@@ -61,10 +64,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
   }
 
   private func showWaiting() {
-    let label = waiting.isEmpty ? "hiramake" : "hiramake、承認待ち \(waiting.count) 件"
-    let image = NSImage(
-      systemSymbolName: waiting.isEmpty ? "terminal" : "terminal.fill", accessibilityDescription: label)
-    image?.isTemplate = true
+    let label = waiting.isEmpty ? appName : "\(appName)、承認待ち \(waiting.count) 件"
+    let image = menuBarIcon(waiting: !waiting.isEmpty, label: label)
     item.length = waiting.isEmpty ? NSStatusItem.squareLength : NSStatusItem.variableLength
     item.button?.image = image
     item.button?.imagePosition = waiting.isEmpty ? .imageOnly : .imageLeading
@@ -76,6 +77,21 @@ final class StatusMenu: NSObject, NSMenuDelegate {
       [status, .separator()]
       + (threads.isEmpty ? [] : [.sectionHeader(title: "承認待ち")] + threads + [.separator()])
       + [open, settings, .separator(), quit]
+  }
+
+  private func menuBarIcon(waiting: Bool, label: String) -> NSImage? {
+    let name =
+      switch (isDev, waiting) {
+      case (false, false): "menubar"
+      case (false, true): "menubar-waiting"
+      case (true, false): "menubar-dev"
+      case (true, true): "menubar-dev-waiting"
+      }
+    guard let image = Bundle.main.image(forResource: name) else { return nil }
+    image.size = NSSize(width: 18, height: 18)
+    image.isTemplate = true
+    image.accessibilityDescription = label
+    return image
   }
 
   private func threadItem(_ thread: NamedThread) -> NSMenuItem {

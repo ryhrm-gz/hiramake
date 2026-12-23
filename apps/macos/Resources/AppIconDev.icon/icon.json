@@ -1,0 +1,118 @@
+{
+  "fill" : {
+    "automatic-gradient" : "extended-srgb:0.07451,0.18824,0.31765,1.00000"
+  },
+  "groups" : [
+    {
+      "blur-material-specializations" : [
+        {
+          "appearance" : "tinted",
+          "value" : 0.65
+        }
+      ],
+      "layers" : [
+        {
+          "image-name" : "05-dev-badge.svg",
+          "name" : "05-dev-badge",
+          "opacity-specializations" : [
+            {
+              "value" : 1.0
+            },
+            {
+              "appearance" : "tinted",
+              "value" : 0.85
+            }
+          ]
+        },
+        {
+          "image-name" : "04-left-stem.svg",
+          "name" : "04-left-stem",
+          "opacity-specializations" : [
+            {
+              "value" : 1.0
+            },
+            {
+              "appearance" : "tinted",
+              "value" : 0.72
+            }
+          ]
+        },
+        {
+          "image-name" : "03-folded-shoulder.svg",
+          "name" : "03-folded-shoulder",
+          "opacity-specializations" : [
+            {
+              "value" : 1.0
+            },
+            {
+              "appearance" : "tinted",
+              "value" : 0.62
+            }
+          ]
+        },
+        {
+          "image-name" : "02-right-leg.svg",
+          "name" : "02-right-leg",
+          "opacity-specializations" : [
+            {
+              "value" : 1.0
+            },
+            {
+              "appearance" : "tinted",
+              "value" : 0.48
+            }
+          ]
+        },
+        {
+          "image-name" : "01-blue-lining.svg",
+          "name" : "01-blue-lining",
+          "opacity-specializations" : [
+            {
+              "value" : 1.0
+            },
+            {
+              "appearance" : "tinted",
+              "value" : 0.30
+            }
+          ]
+        }
+      ],
+      "shadow-specializations" : [
+        {
+          "value" : {
+            "kind" : "neutral",
+            "opacity" : 0.65
+          }
+        },
+        {
+          "appearance" : "tinted",
+          "value" : {
+            "kind" : "neutral",
+            "opacity" : 0.35
+          }
+        }
+      ],
+      "translucency-specializations" : [
+        {
+          "value" : {
+            "enabled" : true,
+            "value" : 0.12
+          }
+        },
+        {
+          "appearance" : "tinted",
+          "value" : {
+            "enabled" : true,
+            "value" : 0.65
+          }
+        }
+      ]
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
+}

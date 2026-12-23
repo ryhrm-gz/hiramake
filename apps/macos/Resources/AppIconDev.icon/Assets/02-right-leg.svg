@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- Right leg warm archival cream paper with smooth vertical falloff -->
+    <linearGradient id="rightLegPaper" x1="0.3" y1="0" x2="0.65" y2="1">
+      <stop offset="0%" stop-color="#ddd6c3" />
+      <stop offset="18%" stop-color="#efe9d8" />
+      <stop offset="44%" stop-color="#f7f2e4" />
+      <stop offset="78%" stop-color="#ece6d5" />
+      <stop offset="100%" stop-color="#e0d9c6" />
+    </linearGradient>
+
+    <!-- Ultra-smooth directional shadow cast beneath the folded overhang -->
+    <linearGradient id="flapCastShadow" x1="0.45" y1="0" x2="0.52" y2="1">
+      <stop offset="0%" stop-color="#100f0f" stop-opacity="0.28" />
+      <stop offset="22%" stop-color="#100f0f" stop-opacity="0.16" />
+      <stop offset="50%" stop-color="#100f0f" stop-opacity="0.06" />
+      <stop offset="78%" stop-color="#100f0f" stop-opacity="0.015" />
+      <stop offset="100%" stop-color="#100f0f" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+
+  <!-- Right vertical leg (top tucks cleanly behind the folded shoulder) -->
+  <path
+    d="M 616 452 L 672 422 L 758 444 L 758 858 L 616 858 Z"
+    fill="url(#rightLegPaper)"
+  />
+
+  <!-- Smooth shadow cast by the turnover triangle onto the upper right leg -->
+  <path
+    d="M 616 452 L 672 422 L 758 444 L 758 595 L 616 575 Z"
+    fill="url(#flapCastShadow)"
+  />
+</svg>

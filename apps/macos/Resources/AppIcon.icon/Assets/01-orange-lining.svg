@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- Left stem right-edge orange lining -->
+    <linearGradient id="stemEdgeOrange" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9e4010" />
+      <stop offset="28%" stop-color="#da702c" />
+      <stop offset="56%" stop-color="#cb6120" />
+      <stop offset="86%" stop-color="#9d4310" />
+      <stop offset="100%" stop-color="#652708" />
+    </linearGradient>
+
+    <!-- Arch underside Flexoki Orange wedge with deep inner fold shadow -->
+    <linearGradient id="archUndersideOrange" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#8c370d" />
+      <stop offset="32%" stop-color="#d46825" />
+      <stop offset="72%" stop-color="#da702c" />
+      <stop offset="100%" stop-color="#8f390e" />
+    </linearGradient>
+
+    <!-- Right leg inner-edge orange lining -->
+    <linearGradient id="legEdgeOrange" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8c370d" />
+      <stop offset="18%" stop-color="#da702c" />
+      <stop offset="68%" stop-color="#c4591a" />
+      <stop offset="100%" stop-color="#6b2b0a" />
+    </linearGradient>
+  </defs>
+
+  <!-- 1. Left stem right-edge underside (tapers smoothly toward top & bottom) -->
+  <path
+    d="M 402 167 L 407 167 C 414 252, 420 356, 420 446 C 420 556, 417 708, 408 857 L 402 857 Z"
+    fill="url(#stemEdgeOrange)"
+  />
+
+  <!-- 2. Underside of the diagonal shoulder fold (blends seamlessly into both edges) -->
+  <path
+    d="M 406 577 L 618 453 L 618 483 L 406 606 Z"
+    fill="url(#archUndersideOrange)"
+  />
+
+  <!-- 3. Right leg inner left-edge underside -->
+  <path
+    d="M 618 456 L 602 466 C 602 560, 606 708, 613 857 L 620 857 Z"
+    fill="url(#legEdgeOrange)"
+  />
+</svg>

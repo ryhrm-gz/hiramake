@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- Archival warm cream cotton paper (Flexoki Paper #fffcf0) -->
+    <linearGradient id="stemPaper" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#fffcf0" />
+      <stop offset="38%" stop-color="#f8f4e6" />
+      <stop offset="70%" stop-color="#efe9d8" />
+      <stop offset="100%" stop-color="#e3dcc8" />
+    </linearGradient>
+
+    <!-- Subtle paper lift highlight on the right bevel edge -->
+    <linearGradient id="stemRightEdge" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#fffcf0" stop-opacity="0" />
+      <stop offset="91%" stop-color="#fffcf0" stop-opacity="0" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.35" />
+    </linearGradient>
+  </defs>
+
+  <!-- Primary vertical left stem (frontmost crisp cut paper plane) -->
+  <rect x="264" y="166" width="142" height="692" fill="url(#stemPaper)" />
+  <rect x="264" y="166" width="142" height="692" fill="url(#stemRightEdge)" />
+</svg>

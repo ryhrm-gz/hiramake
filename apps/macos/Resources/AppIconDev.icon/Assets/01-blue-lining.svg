@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- Left stem right-edge Flexoki Blue/Cyan lining -->
+    <linearGradient id="stemEdgeBlue" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#205ea6" />
+      <stop offset="28%" stop-color="#4385be" />
+      <stop offset="56%" stop-color="#3171b2" />
+      <stop offset="86%" stop-color="#205ea6" />
+      <stop offset="100%" stop-color="#163b66" />
+    </linearGradient>
+
+    <!-- Arch underside vibrant calm Flexoki Cyan-Blue wedge -->
+    <linearGradient id="archUndersideBlue" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1a4f8c" />
+      <stop offset="35%" stop-color="#4385be" />
+      <stop offset="72%" stop-color="#5abdac" />
+      <stop offset="100%" stop-color="#205ea6" />
+    </linearGradient>
+
+    <!-- Right leg inner-edge Flexoki Blue lining -->
+    <linearGradient id="legEdgeBlue" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1a4f8c" />
+      <stop offset="20%" stop-color="#4385be" />
+      <stop offset="68%" stop-color="#3171b2" />
+      <stop offset="100%" stop-color="#163b66" />
+    </linearGradient>
+  </defs>
+
+  <path
+    d="M 402 167 L 407 167 C 414 252, 420 356, 420 446 C 420 556, 417 708, 408 857 L 402 857 Z"
+    fill="url(#stemEdgeBlue)"
+  />
+  <path
+    d="M 406 577 L 618 453 L 618 483 L 406 606 Z"
+    fill="url(#archUndersideBlue)"
+  />
+  <path
+    d="M 618 456 L 602 466 C 602 560, 606 708, 613 857 L 620 857 Z"
+    fill="url(#legEdgeBlue)"
+  />
+</svg>

@@ -23,3 +23,4 @@ The app tells the user of a thread that asks for something, and of a turn that e
 
 - `swift.ts` tells the linker which SDK the app is built with. Without it the system draws the windows and controls as macOS 14 did.
 - Logos are the brands' own files, copied into the app by `logos.ts`. `NSImage` leaves out the blur in Antigravity's SVG, so that one is a PNG in `Resources`.
+- App icons (`Resources/AppIcon.icon` for release, `Resources/AppIconDev.icon` for `bun run dev`) are compiled with `actool` into `Assets.car` and `.icns` by `icon.ts`, which also copies the menu bar template SVGs (`menubar*.svg`).

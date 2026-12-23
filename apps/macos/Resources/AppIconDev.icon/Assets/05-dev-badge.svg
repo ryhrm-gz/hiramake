@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="badgeBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#205ea6" />
+      <stop offset="100%" stop-color="#163b66" />
+    </linearGradient>
+  </defs>
+  <!-- Clean rounded DEV badge pill anchored bottom-right, legible at 32px and in Mono/Clear -->
+  <rect
+    x="556"
+    y="724"
+    width="350"
+    height="176"
+    rx="48"
+    fill="url(#badgeBg)"
+    stroke="#fffcf0"
+    stroke-opacity="0.35"
+    stroke-width="6"
+  />
+  <!-- Geometric vector glyphs for "DEV" (zero font dependency across actool / Icon Composer) -->
+  <g fill="none" stroke="#fffcf0" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+    <!-- D -->
+    <path d="M 622 768 L 622 856 L 650 856 C 676 856, 690 838, 690 812 C 690 786, 676 768, 650 768 Z" />
+    <!-- E -->
+    <path d="M 772 768 L 722 768 L 722 856 L 774 856 M 722 812 L 764 812" />
+    <!-- V -->
+    <path d="M 800 768 L 830 856 L 860 768" />
+  </g>
+</svg>

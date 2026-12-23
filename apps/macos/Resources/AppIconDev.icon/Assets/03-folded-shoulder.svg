@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- Ascending diagonal strip catching key top-left studio light -->
+    <linearGradient id="shoulderStrip" x1="0.08" y1="0.85" x2="0.92" y2="0.15">
+      <stop offset="0%" stop-color="#ece6d5" />
+      <stop offset="24%" stop-color="#f7f3e4" />
+      <stop offset="72%" stop-color="#fffcf0" />
+      <stop offset="100%" stop-color="#faf6e8" />
+    </linearGradient>
+
+    <!-- Subtle contact shadow where the diagonal strip emerges behind the left stem -->
+    <linearGradient id="stemEmergenceShadow" x1="0" y1="0.5" x2="1" y2="0.5">
+      <stop offset="0%" stop-color="#100f0f" stop-opacity="0.20" />
+      <stop offset="12%" stop-color="#100f0f" stop-opacity="0.06" />
+      <stop offset="28%" stop-color="#100f0f" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- Crisp folded upper-right triangular facet -->
+    <linearGradient id="foldTriangle" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#eee8d7" />
+      <stop offset="55%" stop-color="#dfd8c5" />
+      <stop offset="100%" stop-color="#cec6b2" />
+    </linearGradient>
+  </defs>
+
+  <!-- Main parallel diagonal paper strip rising to crisp origami peak -->
+  <path
+    d="M 404 414 L 580 310 L 672 426 L 404 584 Z"
+    fill="url(#shoulderStrip)"
+  />
+
+  <!-- Soft contact shadow where it emerges behind the left stem -->
+  <path
+    d="M 404 414 L 580 310 L 672 426 L 404 584 Z"
+    fill="url(#stemEmergenceShadow)"
+  />
+
+  <!-- Crisp triangular turnover flap -->
+  <path
+    d="M 580 310 L 758 446 L 672 426 Z"
+    fill="url(#foldTriangle)"
+  />
+
+  <!-- Delicate paper crease highlight along the fold ridge -->
+  <path
+    d="M 580 310 L 672 426"
+    fill="none"
+    stroke="#fffcf0"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    stroke-opacity="0.65"
+  />
+</svg>

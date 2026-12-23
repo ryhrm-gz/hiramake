@@ -11,6 +11,7 @@ import { chmod, cp, mkdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
+import { compileIcons } from "./icon";
 import { copyLogos } from "./logos";
 import { buildSwift } from "./swift";
 
@@ -62,6 +63,7 @@ await Promise.all(["MacOS", "Helpers", "Resources"].map((dir) => mkdir(join(cont
 await Promise.all([
   cp(join(here, "Info.plist"), plist),
   copyLogos(join(contents, "Resources")),
+  compileIcons("AppIconDev", join(contents, "Resources")),
   cp(built, executable),
   // Reads the token in place of the server, which could not again after a restart (`apps/server/src/ManagedStart.ts`).
   Bun.write(
@@ -78,6 +80,8 @@ await chmod(server, 0o755);
 await $`plutil -replace CFBundleIdentifier -string app.hiramake.dev ${plist}`;
 // Its notifications, and its entry in the system's settings for them, are told from the built one's by the name.
 await $`plutil -replace CFBundleName -string ${"hiramake dev"} ${plist}`;
+await $`plutil -replace CFBundleIconFile -string AppIconDev ${plist}`;
+await $`plutil -replace CFBundleIconName -string AppIconDev ${plist}`;
 // The system lets only a signed app show notifications.
 await $`codesign --force --sign - ${server}`.quiet();
 await $`codesign --force --sign - ${join(contents, "..")}`.quiet();

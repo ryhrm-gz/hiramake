@@ -6,6 +6,10 @@
   <string>ja</string>
   <key>CFBundleExecutable</key>
   <string>hiramake</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
+  <key>CFBundleIconName</key>
+  <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
   <string>app.hiramake</string>
   <key>CFBundleName</key>
