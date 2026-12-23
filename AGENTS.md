@@ -5,7 +5,7 @@
 - `apps/macos`: Swift のメニューバーアプリ。サーバーを子として起動・終了し、UI をブラウザーで開く。`HiramakeCore` は画面のない部分で、テストはここに書く。
 - `packages/protocol`: サーバーとクライアントが共有する API とイベント。
 
-`bun run dev` は開発用のサーバーと UI、`bun run build` は `apps/macos/dist/hiramake.app`、`bun run start` はそのアプリの起動。テストは `bun run test` と `bun run test:macos`（Swift）。
+`bun run dev` は開発用のサーバーと UI、`bun run dev:macos` はソースから動かすメニューバーアプリ（データとポートは `dev` と同じなので、同時には動かせない）、`bun run build` は `apps/macos/dist/hiramake.app`、`bun run start` はそのアプリの起動。テストは `bun run test` と `bun run test:macos`（Swift）。
 
 # Backward compatibility
 
