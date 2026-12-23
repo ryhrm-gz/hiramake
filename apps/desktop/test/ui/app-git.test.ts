@@ -29,7 +29,7 @@ import {
   ShowToast,
   StartGitAction,
 } from "../../src/renderer/services/Commands";
-import { DesktopBridge } from "../../src/renderer/services/DesktopBridge";
+import { testConnection } from "../connection";
 import { fileQueriesLayer } from "../../src/renderer/fixtures/files";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/renderer/fixtures/live";
 import { sampleProviderCatalog } from "../../src/renderer/fixtures/workspace";
@@ -245,12 +245,7 @@ test("App Play integrates HiramakeClient /git/status sidebar badges and /git/dif
   );
 
   const PlatformTest = Layer.mergeAll(
-    DesktopBridge.layer({
-      serverUrl: "http://127.0.0.1:4100",
-      serverToken: "token",
-      defaultCwd: "/tmp",
-      homeDir: null,
-    }),
+    testConnection,
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req, url) => {

@@ -3,7 +3,7 @@ import { pluginTailwindcss } from "@rsbuild/plugin-tailwindcss";
 
 /**
  * The component workbench: every `*.cases.ts` in the renderer, mounted in a
- * plain browser tab with fake Layers. No Electron, no server.
+ * plain browser tab with fake Layers. No server.
  */
 export default defineConfig({
   plugins: [pluginTailwindcss()],

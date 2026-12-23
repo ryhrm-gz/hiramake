@@ -2,13 +2,13 @@ import { createInterface } from "node:readline";
 import { Deferred, Effect, Schema } from "effect";
 
 /*
- * How the desktop app runs the server as its child (`--managed`): it writes the token as the first line of stdin, and
+ * How the menu bar app runs the server as its child (`--managed`): it writes the token as the first line of stdin, and
  * keeps stdin open for as long as the server is to run. The server answers with one line on stdout when it listens.
  * The token is not in the environment or the arguments, as agents and terminals inherit the one and anyone can list
  * the other.
  */
 
-/** What the line with the server's URL starts with; `apps/desktop/src/main/serverProcess.ts` reads it. */
+/** What the line with the server's URL starts with; `apps/macos/Sources/HiramakeCore/ServerProcess.swift` reads it. */
 const READY = "HIRAMAKE_READY ";
 
 export class NoTokenGiven extends Schema.TaggedError<NoTokenGiven>()("NoTokenGiven", {

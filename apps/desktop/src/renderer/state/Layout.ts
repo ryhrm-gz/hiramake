@@ -4,8 +4,7 @@ export const SidePanelTab = Schema.Literals(["changes", "files", "history"]);
 export type SidePanelTab = typeof SidePanelTab.Type;
 
 /**
- * How the app's parts are laid out in the window, which is kept for the next start. The window's own place and
- * size are Electron's to keep (`windowStatePersistence` in `src/main/index.ts`).
+ * How the app's parts are laid out in the window, which is kept for the next start.
  */
 export const Layout = Schema.Struct({
   sidebarOpen: Schema.Boolean,

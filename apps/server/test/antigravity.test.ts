@@ -6,10 +6,9 @@ import { pathToFileURL } from "node:url";
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { BunHttpServer, BunServices } from "@effect/platform-bun";
 import { Cause, Effect, Layer, Predicate, Queue, Stream } from "effect";
-import { Sse } from "effect/encoding";
 import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
-import { Api, type AppEvent, type EventMessage, type StoredEvent } from "@hiramake/protocol";
+import { Api } from "@hiramake/protocol";
 import * as Database from "../src/Database";
 import { EventStore } from "../src/EventStore";
 import { Git } from "../src/Git";
@@ -26,6 +25,8 @@ import { WorktreeService } from "../src/WorktreeService";
 import { WorktreeSetupService } from "../src/WorktreeSetupService";
 import { TerminalService } from "../src/TerminalService";
 import { tempAttachmentsLayer } from "./attachments";
+import { hostLayer } from "./host";
+import { openEvents } from "./events";
 
 interface FakeAcpHooks {
   readonly availableModels?: ReadonlyArray<{
@@ -367,37 +368,6 @@ const makeFakeClaudeQuery = () =>
     });
   }) as unknown as typeof query;
 
-const openEvents = (url: string) =>
-  Effect.acquireRelease(
-    Effect.promise(async () => {
-      const controller = new AbortController();
-      const events: StoredEvent[] = [];
-      let wake = () => {};
-      const parser = Sse.makeParser((e) => {
-        if (e._tag !== "Event") return;
-        const message: EventMessage = JSON.parse(e.data);
-        if ("_tag" in message) return;
-        events.push(message);
-        wake();
-      });
-      const res = await fetch(url, { signal: controller.signal });
-      (async () => {
-        for await (const chunk of res.body!.pipeThrough(new TextDecoderStream())) parser.feed(chunk);
-      })().catch(() => {});
-      const waitFor = async (pred: (e: AppEvent) => boolean, fromIndex = 0) => {
-        for (;;) {
-          for (let i = fromIndex; i < events.length; i++) {
-            const hit = events[i];
-            if (hit && pred(hit.event)) return hit.event;
-          }
-          await new Promise<void>((r) => (wake = r));
-        }
-      };
-      return { events, waitFor, close: () => controller.abort() };
-    }),
-    (sse) => Effect.sync(sse.close),
-  );
-
 const makeTestLive = (factory: AcpTransportFactory) =>
   HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
     Layer.provide(
@@ -416,13 +386,14 @@ const makeTestLive = (factory: AcpTransportFactory) =>
         Layer.provideMerge(tempAttachmentsLayer),
         Layer.provideMerge(Database.layer(":memory:")),
         Layer.provideMerge(Git.layer),
+        Layer.provideMerge(hostLayer),
         Layer.provideMerge(BunServices.layer),
       ),
     ),
     Layer.provideMerge(BunHttpServer.layerTest),
   );
 
-test("antigravity round trip over HTTP + SSE handles thinking, message, tool calls, permission allow, and stop", async () => {
+test("antigravity round trip over HTTP and WebSocket handles thinking, message, tool calls, permission allow, and stop", async () => {
   const closedCalls: Array<number> = [];
   const permissionOutcomes: Array<unknown> = [];
   const { factory } = makeFakeAcpTransportFactory({
@@ -508,12 +479,12 @@ test("antigravity round trip over HTTP + SSE handles thinking, message, tool cal
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
     const { threadId } = yield* client.startThread({ payload: { provider: "antigravity", cwd: "/tmp" } });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady"));
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady"));
 
     yield* client.sendTurn({ params: { threadId }, payload: { text: "run echo" } });
 
-    const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"));
+    const approval = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
     if (approval._tag !== "ApprovalRequested") throw new Error("unreachable");
     expect(approval.toolName).toBe("run_command");
     expect(approval.reason).toBe("echo hello");
@@ -524,11 +495,11 @@ test("antigravity round trip over HTTP + SSE handles thinking, message, tool cal
       payload: { decision: "allow" },
     });
 
-    const done = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+    const done = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
     expect(done._tag === "TurnCompleted" && done.status).toBe("completed");
 
     expect(permissionOutcomes).toEqual([{ outcome: { outcome: "selected", optionId: "allow" } }]);
-    expect(sse.events.map((s) => s.event._tag)).toEqual([
+    expect(feed.events.map((s) => s.event._tag)).toEqual([
       "ThreadStarted",
       "SessionReady",
       "TurnStarted",
@@ -544,8 +515,8 @@ test("antigravity round trip over HTTP + SSE handles thinking, message, tool cal
       "ToolCompleted",
       "TurnCompleted",
     ]);
-    expect(sse.events.filter((s) => s.event._tag === "ToolStarted")).toHaveLength(1);
-    expect(sse.events.find((s) => s.event._tag === "ToolCompleted")?.event).toMatchObject({
+    expect(feed.events.filter((s) => s.event._tag === "ToolStarted")).toHaveLength(1);
+    expect(feed.events.find((s) => s.event._tag === "ToolCompleted")?.event).toMatchObject({
       _tag: "ToolCompleted",
       toolUseId: "call-1",
       isError: false,
@@ -553,7 +524,7 @@ test("antigravity round trip over HTTP + SSE handles thinking, message, tool cal
     });
 
     yield* client.stopThread({ params: { threadId } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped"));
     expect(closedCalls).toEqual([1]);
   });
 
@@ -601,7 +572,7 @@ test("antigravity approval deny selects reject_once, handles failed tools, and r
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
     const { threadId } = yield* client.startThread({ payload: { provider: "antigravity", cwd: "/tmp" } });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
     const missing = yield* Effect.flip(
       client.respondToApproval({
@@ -612,7 +583,7 @@ test("antigravity approval deny selects reject_once, handles failed tools, and r
     expect(missing._tag).toBe("ApprovalNotFound");
 
     yield* client.sendTurn({ params: { threadId }, payload: { text: "delete it" } });
-    const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"));
+    const approval = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
     if (approval._tag !== "ApprovalRequested") throw new Error("unreachable");
 
     yield* client.respondToApproval({
@@ -620,9 +591,9 @@ test("antigravity approval deny selects reject_once, handles failed tools, and r
       payload: { decision: "deny", message: "No" },
     });
 
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
     expect(permissionOutcomes).toEqual([{ outcome: { outcome: "selected", optionId: "reject" } }]);
-    expect(sse.events.find((s) => s.event._tag === "ToolCompleted")?.event).toMatchObject({
+    expect(feed.events.find((s) => s.event._tag === "ToolCompleted")?.event).toMatchObject({
       _tag: "ToolCompleted",
       isError: true,
       output: "User denied permission",
@@ -671,22 +642,22 @@ test("antigravity interrupt cancels pending approval, notifies session/cancel, a
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
     const { threadId } = yield* client.startThread({ payload: { provider: "antigravity", cwd: "/tmp" } });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
     yield* client.sendTurn({ params: { threadId }, payload: { text: "sleep" } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
 
     yield* client.interrupt({ params: { threadId } });
-    const interrupted = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+    const interrupted = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
     expect(interrupted._tag === "TurnCompleted" && interrupted.status).toBe("interrupted");
     expect(cancels).toEqual([1]);
     expect(outcomes).toEqual([{ outcome: { outcome: "cancelled" } }]);
 
-    const turn2Start = sse.events.length;
+    const turn2Start = feed.events.length;
     yield* client.sendTurn({ params: { threadId }, payload: { text: "continue" } });
-    const done2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", turn2Start));
+    const done2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", turn2Start));
     expect(done2._tag === "TurnCompleted" && done2.status).toBe("completed");
-    expect(sse.events.slice(turn2Start).find((s) => s.event._tag === "MessageCompleted")?.event).toMatchObject({
+    expect(feed.events.slice(turn2Start).find((s) => s.event._tag === "MessageCompleted")?.event).toMatchObject({
       _tag: "MessageCompleted",
       text: "Turn 2 ok",
     });
@@ -717,9 +688,9 @@ test("antigravity permissionMode maps modes, deduplicates echoed updates, reject
         permissionMode: "acceptEdits",
       },
     });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
-    const ready = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady"));
+    const ready = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady"));
     expect(ready).toMatchObject({
       _tag: "SessionReady",
       model: "gemini-4-hydrogen-medium",
@@ -730,23 +701,23 @@ test("antigravity permissionMode maps modes, deduplicates echoed updates, reject
 
     // Mid-session setPermissionMode("plan"): echoed current_mode_update must not duplicate PermissionModeChanged
     yield* client.setPermissionMode({ params: { threadId }, payload: { permissionMode: "plan" } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "PermissionModeChanged"));
-    // Allow microtasks/SSE flush so any duplicate would appear
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "PermissionModeChanged"));
+    // Allow microtasks and events flush so any duplicate would appear
     yield* Effect.sleep("20 millis");
-    expect(sse.events.filter((s) => s.event._tag === "PermissionModeChanged")).toHaveLength(1);
+    expect(feed.events.filter((s) => s.event._tag === "PermissionModeChanged")).toHaveLength(1);
     expect(modeCalls).toEqual([
       { call: 1, modeId: "accept-edits" },
       { call: 1, modeId: "plan" },
     ]);
 
     // Server-initiated mode change propagates
-    const afterPlanIdx = sse.events.length;
+    const afterPlanIdx = feed.events.length;
     recordedSessions[0]!.emitNotification("session/update", {
       sessionId: "acp-sess-1",
       update: { sessionUpdate: "current_mode_update", currentModeId: "auto" },
     });
     const autoChange = yield* Effect.promise(() =>
-      sse.waitFor((e) => e._tag === "PermissionModeChanged", afterPlanIdx),
+      feed.waitFor((e) => e._tag === "PermissionModeChanged", afterPlanIdx),
     );
     expect(autoChange).toEqual({
       _tag: "PermissionModeChanged",
@@ -755,20 +726,20 @@ test("antigravity permissionMode maps modes, deduplicates echoed updates, reject
     });
 
     // Unsupported mode emits ProviderError
-    const beforeErrIdx = sse.events.length;
+    const beforeErrIdx = feed.events.length;
     yield* client.setPermissionMode({ params: { threadId }, payload: { permissionMode: "dontAsk" } });
-    const errEv = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ProviderError", beforeErrIdx));
+    const errEv = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ProviderError", beforeErrIdx));
     expect(errEv._tag === "ProviderError" && errEv.message).toContain("dontAsk");
 
     // Stop and resume preserves model + permissionMode ("auto") + providerSessionId
-    const stopIdx = sse.events.length;
+    const stopIdx = feed.events.length;
     yield* client.stopThread({ params: { threadId } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
 
-    const resumeIdx = sse.events.length;
+    const resumeIdx = feed.events.length;
     yield* client.resumeThread({ params: { threadId } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
-    const ready2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady", resumeIdx));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
+    const ready2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady", resumeIdx));
 
     expect(resumeParams).toEqual([{ sessionId: "acp-sess-1", cwd: "/tmp/perm", mcpServers: [] }]);
     expect(modelCalls).toEqual([
@@ -814,18 +785,18 @@ test("antigravity resumeThread before SessionReady starts fresh via session/new"
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
     const { threadId } = yield* client.startThread({ payload: { provider: "antigravity", cwd: "/tmp" } });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
     // Wait briefly until session/new #1 is entered, then stop before SessionReady
     yield* Effect.sleep("20 millis");
     yield* client.stopThread({ params: { threadId } });
     releaseFirstNew();
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped"));
 
-    const resumeIdx = sse.events.length;
+    const resumeIdx = feed.events.length;
     yield* client.resumeThread({ params: { threadId } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
-    const ready = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady", resumeIdx));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
+    const ready = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady", resumeIdx));
     expect(ready._tag === "SessionReady" && ready.providerSessionId).toBe("acp-sess-2");
     expect(newCalls).toEqual([1, 2]);
     expect(resumeCalls).toEqual([]);
@@ -854,13 +825,13 @@ test("antigravity unexpected ACP stream failure stops the thread cleanly and the
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
     const { threadId } = yield* client.startThread({ payload: { provider: "antigravity", cwd: "/tmp" } });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady"));
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady"));
 
     yield* client.sendTurn({ params: { threadId }, payload: { text: "crash" } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped"));
 
-    expect(sse.events.map((s) => s.event._tag)).toEqual([
+    expect(feed.events.map((s) => s.event._tag)).toEqual([
       "ThreadStarted",
       "SessionReady",
       "TurnStarted",
@@ -868,13 +839,13 @@ test("antigravity unexpected ACP stream failure stops the thread cleanly and the
       "TurnCompleted",
       "ThreadStopped",
     ]);
-    const turnErr = sse.events.find((s) => s.event._tag === "TurnCompleted")?.event;
+    const turnErr = feed.events.find((s) => s.event._tag === "TurnCompleted")?.event;
     expect(turnErr?._tag === "TurnCompleted" && turnErr.status).toBe("error");
 
-    const resumeIdx = sse.events.length;
+    const resumeIdx = feed.events.length;
     yield* client.sendTurn({ params: { threadId }, payload: { text: "retry" } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
-    const done = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", resumeIdx));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
+    const done = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", resumeIdx));
     expect(done._tag === "TurnCompleted" && done.status).toBe("completed");
   });
 
@@ -891,19 +862,19 @@ test("claude and antigravity threads coexist concurrently in the same server", a
     const claude = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp/c" } });
     const agy = yield* client.startThread({ payload: { provider: "antigravity", cwd: "/tmp/a" } });
 
-    const sseClaude = yield* openEvents(`${base}/events?threadId=${claude.threadId}`);
-    const sseAgy = yield* openEvents(`${base}/events?threadId=${agy.threadId}`);
+    const feedClaude = yield* openEvents(`${base}/events?threadId=${claude.threadId}`);
+    const feedAgy = yield* openEvents(`${base}/events?threadId=${agy.threadId}`);
 
     yield* client.sendTurn({ params: { threadId: claude.threadId }, payload: { text: "hi claude" } });
     yield* client.sendTurn({ params: { threadId: agy.threadId }, payload: { text: "hi agy" } });
 
-    const cDone = yield* Effect.promise(() => sseClaude.waitFor((e) => e._tag === "TurnCompleted"));
-    const aDone = yield* Effect.promise(() => sseAgy.waitFor((e) => e._tag === "TurnCompleted"));
+    const cDone = yield* Effect.promise(() => feedClaude.waitFor((e) => e._tag === "TurnCompleted"));
+    const aDone = yield* Effect.promise(() => feedAgy.waitFor((e) => e._tag === "TurnCompleted"));
     expect(cDone._tag === "TurnCompleted" && cDone.status).toBe("completed");
     expect(aDone._tag === "TurnCompleted" && aDone.status).toBe("completed");
 
-    const cMsg = sseClaude.events.find((s) => s.event._tag === "MessageCompleted")?.event;
-    const aMsg = sseAgy.events.find((s) => s.event._tag === "MessageCompleted")?.event;
+    const cMsg = feedClaude.events.find((s) => s.event._tag === "MessageCompleted")?.event;
+    const aMsg = feedAgy.events.find((s) => s.event._tag === "MessageCompleted")?.event;
     expect(cMsg?._tag === "MessageCompleted" && cMsg.text).toBe("Claude reply");
     expect(aMsg?._tag === "MessageCompleted" && aMsg.text).toBe("OK");
   });
@@ -924,9 +895,9 @@ test("antigravity starting in bypassPermissions passes --dangerously-skip-permis
     const { threadId } = yield* client.startThread({
       payload: { provider: "antigravity", cwd: "/tmp/bypass", permissionMode: "bypassPermissions" },
     });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
-    const ready = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady"));
+    const ready = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady"));
     expect(ready).toMatchObject({
       _tag: "SessionReady",
       permissionMode: "bypassPermissions",
@@ -941,17 +912,17 @@ test("antigravity starting in bypassPermissions passes --dangerously-skip-permis
       update: { sessionUpdate: "current_mode_update", currentModeId: "default" },
     });
     yield* Effect.sleep("20 millis");
-    expect(sse.events.filter((s) => s.event._tag === "PermissionModeChanged")).toEqual([]);
+    expect(feed.events.filter((s) => s.event._tag === "PermissionModeChanged")).toEqual([]);
 
     // Stop and resume preserves bypassPermissions and re-spawns with --dangerously-skip-permissions
-    const stopIdx = sse.events.length;
+    const stopIdx = feed.events.length;
     yield* client.stopThread({ params: { threadId } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
 
-    const resumeIdx = sse.events.length;
+    const resumeIdx = feed.events.length;
     yield* client.resumeThread({ params: { threadId } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
-    const ready2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady", resumeIdx));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
+    const ready2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady", resumeIdx));
 
     expect(spawnArgs).toEqual([
       ["acp", "--dangerously-skip-permissions"],
@@ -1002,15 +973,15 @@ test("antigravity mid-session setPermissionMode restarts process to toggle bypas
         permissionMode: "default",
       },
     });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady"));
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady"));
     expect(spawnArgs).toEqual([["acp"]]);
 
     // Switch default -> bypassPermissions (restarts with --dangerously-skip-permissions)
-    const beforeBypassIdx = sse.events.length;
+    const beforeBypassIdx = feed.events.length;
     yield* client.setPermissionMode({ params: { threadId }, payload: { permissionMode: "bypassPermissions" } });
     const bypassChanged = yield* Effect.promise(() =>
-      sse.waitFor((e) => e._tag === "PermissionModeChanged", beforeBypassIdx),
+      feed.waitFor((e) => e._tag === "PermissionModeChanged", beforeBypassIdx),
     );
     expect(bypassChanged).toEqual({
       _tag: "PermissionModeChanged",
@@ -1020,19 +991,19 @@ test("antigravity mid-session setPermissionMode restarts process to toggle bypas
     expect(closedCalls).toEqual([1]);
     expect(spawnArgs).toEqual([["acp"], ["acp", "--dangerously-skip-permissions"]]);
     // Must not emit ThreadStopped during intentional restart
-    expect(sse.events.filter((s) => s.event._tag === "ThreadStopped")).toEqual([]);
+    expect(feed.events.filter((s) => s.event._tag === "ThreadStopped")).toEqual([]);
 
     // Run a turn on the restarted bypass process
-    const turn1Idx = sse.events.length;
+    const turn1Idx = feed.events.length;
     yield* client.sendTurn({ params: { threadId }, payload: { text: "turn in bypass" } });
-    const done1 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", turn1Idx));
+    const done1 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", turn1Idx));
     expect(done1._tag === "TurnCompleted" && done1.status).toBe("completed");
 
     // Switch bypassPermissions -> acceptEdits (restarts without --dangerously-skip-permissions and sets accept-edits)
-    const beforeAcceptIdx = sse.events.length;
+    const beforeAcceptIdx = feed.events.length;
     yield* client.setPermissionMode({ params: { threadId }, payload: { permissionMode: "acceptEdits" } });
     const acceptChanged = yield* Effect.promise(() =>
-      sse.waitFor((e) => e._tag === "PermissionModeChanged", beforeAcceptIdx),
+      feed.waitFor((e) => e._tag === "PermissionModeChanged", beforeAcceptIdx),
     );
     expect(acceptChanged).toEqual({
       _tag: "PermissionModeChanged",
@@ -1053,15 +1024,15 @@ test("antigravity mid-session setPermissionMode restarts process to toggle bypas
     expect(modeCalls).toEqual([{ call: 3, modeId: "accept-edits" }]);
 
     // Run a turn on the third process
-    const turn2Idx = sse.events.length;
+    const turn2Idx = feed.events.length;
     yield* client.sendTurn({ params: { threadId }, payload: { text: "turn in acceptEdits" } });
-    const done2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", turn2Idx));
+    const done2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", turn2Idx));
     expect(done2._tag === "TurnCompleted" && done2.status).toBe("completed");
     expect(promptCalls).toEqual([
       { callIndex: 2, text: "turn in bypass" },
       { callIndex: 3, text: "turn in acceptEdits" },
     ]);
-    expect(sse.events.filter((s) => s.event._tag === "ThreadStopped")).toEqual([]);
+    expect(feed.events.filter((s) => s.event._tag === "ThreadStopped")).toEqual([]);
   });
 
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(factory))));
@@ -1091,21 +1062,21 @@ test("antigravity toggling bypassPermissions while a turn is running emits Provi
     const { threadId } = yield* client.startThread({
       payload: { provider: "antigravity", cwd: "/tmp", permissionMode: "default" },
     });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady"));
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady"));
 
     yield* client.sendTurn({ params: { threadId }, payload: { text: "slow turn" } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "MessageDelta"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "MessageDelta"));
 
     yield* client.setPermissionMode({ params: { threadId }, payload: { permissionMode: "bypassPermissions" } });
-    const errEv = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ProviderError"));
+    const errEv = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ProviderError"));
     expect(errEv._tag === "ProviderError" && errEv.message).toContain("ターン実行中");
     expect(spawnArgs).toEqual([["acp"]]);
 
     releaseTurn();
-    const done = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+    const done = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
     expect(done._tag === "TurnCompleted" && done.status).toBe("completed");
-    expect(sse.events.filter((s) => s.event._tag === "PermissionModeChanged")).toEqual([]);
+    expect(feed.events.filter((s) => s.event._tag === "PermissionModeChanged")).toEqual([]);
   });
 
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(factory))));
@@ -1138,12 +1109,12 @@ test("antigravity preserves all ACP permission options and forwards selected opt
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
     const { threadId } = yield* client.startThread({ payload: { provider: "antigravity", cwd: "/tmp" } });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady"));
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady"));
 
     // Turn 1: choose allow_always
     yield* client.sendTurn({ params: { threadId }, payload: { text: "turn 1" } });
-    const req1 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"));
+    const req1 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
     if (req1._tag !== "ApprovalRequested") throw new Error("unreachable");
     expect(req1.options).toEqual([
       { id: "opt-allow-once", label: "Allow once", kind: "allow_once" },
@@ -1155,18 +1126,18 @@ test("antigravity preserves all ACP permission options and forwards selected opt
       params: { threadId, requestId: req1.requestId },
       payload: { decision: "allow", optionId: "opt-allow-always" },
     });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
 
     // Turn 2: choose reject_always
-    const turn2Idx = sse.events.length;
+    const turn2Idx = feed.events.length;
     yield* client.sendTurn({ params: { threadId }, payload: { text: "turn 2" } });
-    const req2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested", turn2Idx));
+    const req2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested", turn2Idx));
     if (req2._tag !== "ApprovalRequested") throw new Error("unreachable");
     yield* client.respondToApproval({
       params: { threadId, requestId: req2.requestId },
       payload: { decision: "deny", optionId: "opt-reject-always" },
     });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", turn2Idx));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", turn2Idx));
 
     expect(outcomes).toEqual([
       { outcome: { outcome: "selected", optionId: "opt-allow-always" } },
@@ -1228,11 +1199,11 @@ test("antigravity mid-session setModel emits ModelChanged, blocks while running,
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
     const { threadId } = yield* client.startThread({ payload: { provider: "antigravity", cwd: "/tmp/m" } });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady"));
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady"));
 
     yield* client.setModel({ params: { threadId }, payload: { model: "gemini-pro-orchestrator-neon" } });
-    const changed = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ModelChanged"));
+    const changed = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ModelChanged"));
     expect(changed).toEqual({ _tag: "ModelChanged", threadId, model: "gemini-pro-orchestrator-neon" });
 
     // Running turn rejects setModel with TurnInProgress
@@ -1242,20 +1213,20 @@ test("antigravity mid-session setModel emits ModelChanged, blocks while running,
     );
     expect(busy._tag).toBe("TurnInProgress");
     releaseTurn();
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
 
     // Restarting via bypassPermissions preserves the switched model
-    const beforeBypass = sse.events.length;
+    const beforeBypass = feed.events.length;
     yield* client.setPermissionMode({ params: { threadId }, payload: { permissionMode: "bypassPermissions" } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "PermissionModeChanged", beforeBypass));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "PermissionModeChanged", beforeBypass));
 
     // Stop and resume preserves the switched model
-    const stopIdx = sse.events.length;
+    const stopIdx = feed.events.length;
     yield* client.stopThread({ params: { threadId } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
-    const resumeIdx = sse.events.length;
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
+    const resumeIdx = feed.events.length;
     yield* client.resumeThread({ params: { threadId } });
-    const ready2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady", resumeIdx));
+    const ready2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady", resumeIdx));
     expect(ready2).toMatchObject({ _tag: "SessionReady", model: "gemini-pro-orchestrator-neon" });
 
     expect(modelCalls).toEqual([
@@ -1379,22 +1350,22 @@ test("antigravity configOptions separates base models and thought_level, clamps 
     const { threadId } = yield* client.startThread({
       payload: { provider: "antigravity", cwd: "/tmp/cfg", model: "gemini-4-neon", effort: "xhigh" },
     });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
-    const ready1 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady"));
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const ready1 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady"));
     expect(ready1).toMatchObject({ _tag: "SessionReady", model: "gemini-4-neon", effort: "xhigh" });
 
     // Switching to gemini-4-carbon clamps thought_level from xhigh -> high without duplicate EffortChanged events
-    const beforeSwitch = sse.events.length;
+    const beforeSwitch = feed.events.length;
     yield* client.setModel({ params: { threadId }, payload: { model: "gemini-4-carbon" } });
-    const modelChanged = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ModelChanged", beforeSwitch));
-    const effortClamped = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "EffortChanged", beforeSwitch));
+    const modelChanged = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ModelChanged", beforeSwitch));
+    const effortClamped = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "EffortChanged", beforeSwitch));
     expect(modelChanged).toEqual({ _tag: "ModelChanged", threadId, model: "gemini-4-carbon" });
     expect(effortClamped).toEqual({ _tag: "EffortChanged", threadId, effort: "high" });
 
     // Direct setEffort updates thought_level
-    const beforeEffort = sse.events.length;
+    const beforeEffort = feed.events.length;
     yield* client.setEffort({ params: { threadId }, payload: { effort: "low" } });
-    const effortLow = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "EffortChanged", beforeEffort));
+    const effortLow = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "EffortChanged", beforeEffort));
     expect(effortLow).toEqual({ _tag: "EffortChanged", threadId, effort: "low" });
 
     // Mid-turn setEffort rejects with TurnInProgress
@@ -1402,15 +1373,15 @@ test("antigravity configOptions separates base models and thought_level, clamps 
     const busy = yield* Effect.flip(client.setEffort({ params: { threadId }, payload: { effort: "high" } }));
     expect(busy._tag).toBe("TurnInProgress");
     releaseTurn();
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
 
     // Stop and resume restores both switched model and effort via session/set_config_option
-    const stopIdx = sse.events.length;
+    const stopIdx = feed.events.length;
     yield* client.stopThread({ params: { threadId } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
-    const resumeIdx = sse.events.length;
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
+    const resumeIdx = feed.events.length;
     yield* client.resumeThread({ params: { threadId } });
-    const ready2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "SessionReady", resumeIdx));
+    const ready2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady", resumeIdx));
     expect(ready2).toMatchObject({ _tag: "SessionReady", model: "gemini-4-carbon", effort: "low" });
 
     expect(configCalls).toEqual([
@@ -1468,9 +1439,9 @@ test("antigravity links the files and folders a message mentions that exist", as
       const base = HttpServer.formatAddress(server.address);
       const client = yield* HttpApiClient.make(Api);
       const { threadId } = yield* client.startThread({ payload: { provider: "antigravity", cwd: dir } });
-      const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+      const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
       yield* client.sendTurn({ params: { threadId }, payload: { text } });
-      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
 
       const prompts = recordedSessions.flatMap((session) => session.sent).filter((m) => m.method === "session/prompt");
       expect(prompts.map((m) => (m.params as { readonly prompt: unknown }).prompt)).toEqual([
@@ -1512,8 +1483,8 @@ test.each([true, false])(
           initialMessage: { text: "", attachmentIds: [image.id, notes.id] },
         },
       });
-      const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
-      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+      const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
 
       const prompts = recordedSessions.flatMap((session) => session.sent).filter((m) => m.method === "session/prompt");
       const uri = ({ id, name }: typeof image) => expect.stringMatching(new RegExp(`^file:///.*/${id}/${name}$`));
@@ -1642,15 +1613,15 @@ test("antigravity goes on in a new session that is told the conversation when it
     const { threadId } = yield* client.startThread({
       payload: { provider: "antigravity", cwd: "/tmp", initialMessage: { text: "first question" } },
     });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
     yield* client.stopThread({ params: { threadId } });
 
-    const from = sse.events.length;
+    const from = feed.events.length;
     yield* client.sendTurn({ params: { threadId }, payload: { text: "second question" } });
-    const completed = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", from));
+    const completed = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", from));
     expect(completed).toMatchObject({ status: "completed" });
-    const tags = sse.events.slice(from).map((s) => s.event._tag);
+    const tags = feed.events.slice(from).map((s) => s.event._tag);
     expect(tags).toContain("SessionRebuilt");
     expect(tags).not.toContain("ProviderError");
     // One more try, as the agent asks for
@@ -1663,7 +1634,7 @@ test("antigravity goes on in a new session that is told the conversation when it
     expect(prompt.prompt[0]?.text).toBe("second question");
     expect(prompt.prompt[1]?.text).toContain("User: first question");
     expect(prompt.prompt[1]?.text).not.toContain("second question");
-    const ready = sse.events.filter((s) => s.event._tag === "SessionReady").at(-1)?.event;
+    const ready = feed.events.filter((s) => s.event._tag === "SessionReady").at(-1)?.event;
     expect(ready).toMatchObject({ providerSessionId: "acp-sess-2" });
   }).pipe(Effect.scoped, Effect.provide(makeTestLive(factory)), Effect.runPromise);
 });

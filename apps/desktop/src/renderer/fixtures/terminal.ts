@@ -5,10 +5,10 @@
 import type { TerminalInfo } from "@hiramake/protocol";
 import { Effect, Layer } from "effect";
 import { CommandError } from "../services/Commands";
-import { DesktopBridge } from "../services/DesktopBridge";
+import { workbenchConnection } from "./connection";
 import { TerminalSocket, type TerminalSocketConnection } from "../components/terminal/lib/TerminalMounts";
 import { CloseTerminal, CreateTerminal, WorktreeTerminals } from "../services/TerminalQueries";
-import { at, FIXTURE_CWD, FIXTURE_HOME } from "./workspace";
+import { at, FIXTURE_CWD } from "./workspace";
 
 export const makeTerminalInfo = (terminalId: string, overrides: Partial<TerminalInfo> = {}): TerminalInfo => ({
   terminalId,
@@ -146,7 +146,7 @@ class ScriptedConnection implements TerminalSocketConnection {
 
 /**
  * The terminal transport for a case: each terminal plays `scripts[id]`, or
- * `sampleSession` when it has none. Includes the `DesktopBridge` the mount
+ * `sampleSession` when it has none. Includes the `ServerConnection` the mount
  * reads its server URL from.
  */
 export const terminalSocketLayer = (scripts: Readonly<Record<string, TerminalScript>> = {}) =>
@@ -157,12 +157,7 @@ export const terminalSocketLayer = (scripts: Readonly<Record<string, TerminalScr
         return new ScriptedConnection(id, scripts[id] ?? { output: sampleSession });
       },
     }),
-    DesktopBridge.layer({
-      serverUrl: "http://workbench.invalid",
-      serverToken: "token",
-      defaultCwd: FIXTURE_CWD,
-      homeDir: FIXTURE_HOME,
-    }),
+    workbenchConnection,
   );
 
 // --- Terminal queries -----------------------------------------------------

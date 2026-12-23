@@ -1,4 +1,4 @@
-import { Cause, Effect, Option, Schema } from "effect";
+import { Cause, Context, Effect, Option, Schema } from "effect";
 import { Command } from "effect/ui";
 import { Toaster } from "effect/ui/kit";
 import {
@@ -16,7 +16,6 @@ import {
   WorktreeUse,
 } from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";
-import { DesktopBridge } from "./DesktopBridge";
 
 export class CommandError extends Schema.TaggedError<CommandError>()("CommandError", {
   message: Schema.String,
@@ -104,13 +103,19 @@ export const formatApiError = (err: unknown): string => {
   return String(err);
 };
 
+/** Shows the system's dialog to pick a folder, which is the server's to show: a page never learns a folder's path. */
 export class PickDirectory extends Command.Service<PickDirectory>()("hiramake/desktop/PickDirectory", {
   success: Schema.NullOr(Schema.String),
+  error: CommandError,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const bridge = yield* DesktopBridge;
-      return () => bridge.pickDirectory;
+      const client = yield* HiramakeClient;
+      return () =>
+        client.pickDirectory().pipe(
+          Effect.map(({ path }) => path),
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        );
     }),
   );
 }
@@ -133,6 +138,21 @@ export class AddProject extends Command.Service<AddProject>()("hiramake/desktop/
   );
 }
 
+export interface ConfirmOptions {
+  readonly message: string;
+  readonly detail: string;
+}
+
+/** The browser's own dialog to confirm something. A Reference, so the app needs no Layer for it; tests answer it. */
+export const ConfirmDialog = Context.Reference<{ readonly ask: (options: ConfirmOptions) => Effect.Effect<boolean> }>(
+  "hiramake/desktop/ConfirmDialog",
+  {
+    defaultValue: () => ({
+      ask: ({ message, detail }) => Effect.sync(() => globalThis.confirm(`${message}\n\n${detail}`)),
+    }),
+  },
+);
+
 export class ConfirmRemoveProject extends Command.Service<ConfirmRemoveProject>()(
   "hiramake/desktop/ConfirmRemoveProject",
   {
@@ -144,13 +164,12 @@ export class ConfirmRemoveProject extends Command.Service<ConfirmRemoveProject>(
 ) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const bridge = yield* DesktopBridge;
+      const dialog = yield* ConfirmDialog;
       return ({ name }) =>
-        bridge.confirm({
+        dialog.ask({
           message: `プロジェクト「${name}」を削除しますか？`,
           detail:
             "一覧から外れ、開いているターミナルは終了します。フォルダ、Worktree、スレッドは削除されず、もう一度追加すると元に戻ります。",
-          confirmLabel: "削除",
         });
     }),
   );
@@ -251,7 +270,7 @@ export class ConfirmRemoveWorktree extends Command.Service<ConfirmRemoveWorktree
 ) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const bridge = yield* DesktopBridge;
+      const dialog = yield* ConfirmDialog;
       return ({ branch, threadCount, deleteThreads, deleteBranch }) => {
         const threadNote =
           threadCount === 0
@@ -262,10 +281,9 @@ export class ConfirmRemoveWorktree extends Command.Service<ConfirmRemoveWorktree
         const branchNote = deleteBranch
           ? `ローカルブランチ「${branch}」も削除されます（未マージのコミットも含まれます）。`
           : `ブランチ「${branch}」は残ります。`;
-        return bridge.confirm({
+        return dialog.ask({
           message: `Worktree「${branch}」を削除しますか？`,
           detail: `Worktree のフォルダは未コミットの変更を含めて削除されます。${branchNote}${threadNote}`,
-          confirmLabel: "削除",
         });
       };
     }),
@@ -411,15 +429,14 @@ export class ConfirmDeleteThread extends Command.Service<ConfirmDeleteThread>()(
 ) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const bridge = yield* DesktopBridge;
+      const dialog = yield* ConfirmDialog;
       return ({ title, running }) => {
         const characters = [...title];
         const shown =
           characters.length > DIALOG_TITLE_LENGTH ? `${characters.slice(0, DIALOG_TITLE_LENGTH).join("")}…` : title;
-        return bridge.confirm({
+        return dialog.ask({
           message: `スレッド「${shown}」を削除しますか？`,
           detail: `${running ? "実行中の処理は中断されます。" : ""}会話の履歴と添付ファイルが削除され、元に戻せません。`,
-          confirmLabel: "削除",
         });
       };
     }),
@@ -577,17 +594,12 @@ export class OpenInEditor extends Command.Service<OpenInEditor>()("hiramake/desk
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const bridge = yield* DesktopBridge;
+      const client = yield* HiramakeClient;
       return ({ path }) =>
-        bridge
-          .openInEditor(path)
-          .pipe(
-            Effect.flatMap((result) =>
-              result.ok
-                ? Effect.succeed({ path })
-                : Effect.fail(new CommandError({ message: result.error ?? "エディタで開けませんでした" })),
-            ),
-          );
+        client.openInEditor({ payload: { path } }).pipe(
+          Effect.as({ path }),
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        );
     }),
   );
 }
@@ -599,17 +611,12 @@ export class OpenInTerminal extends Command.Service<OpenInTerminal>()("hiramake/
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const bridge = yield* DesktopBridge;
+      const client = yield* HiramakeClient;
       return ({ path }) =>
-        bridge
-          .openInTerminal(path)
-          .pipe(
-            Effect.flatMap((result) =>
-              result.ok
-                ? Effect.succeed({ path })
-                : Effect.fail(new CommandError({ message: result.error ?? "ターミナルを開けませんでした" })),
-            ),
-          );
+        client.openInTerminal({ payload: { path } }).pipe(
+          Effect.as({ path }),
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        );
     }),
   );
 }
@@ -619,20 +626,11 @@ export class CopyText extends Command.Service<CopyText>()("hiramake/desktop/Copy
   success: Schema.Struct({ text: Schema.String }),
   error: CommandError,
 }) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const bridge = yield* DesktopBridge;
-      return ({ text }) =>
-        bridge
-          .copyText(text)
-          .pipe(
-            Effect.flatMap((result) =>
-              result.ok
-                ? Effect.succeed({ text })
-                : Effect.fail(new CommandError({ message: result.error ?? "テキストをコピーできませんでした" })),
-            ),
-          );
-    }),
+  static readonly layer = this.toLayer(({ text }) =>
+    Effect.tryPromise({
+      try: () => navigator.clipboard.writeText(text),
+      catch: () => new CommandError({ message: "テキストをコピーできませんでした" }),
+    }).pipe(Effect.as({ text })),
   );
 }
 

@@ -1,10 +1,4 @@
 /// <reference types="@rsbuild/core/types" />
-import type { HiramakeBridge } from "../preload/api";
 
-declare global {
-  interface Window {
-    readonly hiramake: HiramakeBridge;
-  }
-}
-
-export {};
+/** Where the server is when it does not serve the page itself, as in development; otherwise null. */
+declare const HIRAMAKE_SERVER_URL: string | null;

@@ -1,10 +1,10 @@
 import { Effect, Schema } from "effect";
 import { Command, Query } from "effect/ui";
 import { HtmlFiles } from "effect/ui/html";
-import { Attachment, signPath } from "@hiramake/protocol";
+import { Attachment } from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";
 import { CommandError, formatApiError } from "./Commands";
-import { DesktopBridge } from "./DesktopBridge";
+import { ServerConnection, signedUrl } from "./ServerConnection";
 
 /** Hands a file to the server, which keeps it for the message that will name it. */
 export class UploadAttachment extends Command.Service<UploadAttachment>()("hiramake/desktop/UploadAttachment", {
@@ -38,11 +38,8 @@ export class AttachmentUrl extends Query.Service<AttachmentUrl>()("hiramake/desk
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
-      const { config } = yield* DesktopBridge;
-      return ({ id }) =>
-        signPath(config.serverToken, `/attachments/${id}`, "24 hours").pipe(
-          Effect.map((path) => `${config.serverUrl}${path}`),
-        );
+      const connection = yield* ServerConnection;
+      return ({ id }) => signedUrl(connection, `/attachments/${id}`, "24 hours");
     }),
   );
 }

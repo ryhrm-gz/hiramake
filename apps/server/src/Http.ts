@@ -1,5 +1,4 @@
-import { Effect, Layer, Schedule, Schema, Stream } from "effect";
-import { Sse } from "effect/encoding";
+import { Effect, Layer, Schema, Stream } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { Api, EventMessage, isImageAttachment } from "@hiramake/protocol";
@@ -7,12 +6,41 @@ import { AttachmentStore } from "./AttachmentStore";
 import { EventStore } from "./EventStore";
 import { GitActionService } from "./GitActionService";
 import { GitService } from "./GitService";
+import { HostService } from "./HostService";
+import { LoginCodes } from "./LoginCodes";
 import { PrimaryBranchSync } from "./PrimaryBranchSync";
 import { ProjectService } from "./ProjectService";
 import { ProviderService } from "./ProviderService";
 import { TerminalService } from "./TerminalService";
 import { WorktreeService } from "./WorktreeService";
 import { WorktreeSetupService } from "./WorktreeSetupService";
+
+const LoginHandlers = HttpApiBuilder.group(
+  Api,
+  "login",
+  Effect.fn(function* (handlers) {
+    const codes = yield* LoginCodes;
+    return handlers.handleAll({
+      // The browser opens with it right away.
+      createLoginCode: () => codes.create("1 minute").pipe(Effect.map((code) => ({ code }))),
+      login: ({ payload }) => codes.redeem(payload.code).pipe(Effect.map((token) => ({ token }))),
+    });
+  }),
+);
+
+const HostHandlers = HttpApiBuilder.group(
+  Api,
+  "host",
+  Effect.fn(function* (handlers) {
+    const host = yield* HostService;
+    return handlers.handleAll({
+      getHost: () => Effect.succeed({ homeDir: host.homeDir }),
+      pickDirectory: () => host.pickDirectory.pipe(Effect.map((path) => ({ path }))),
+      openInEditor: ({ payload }) => host.openInEditor(payload.path),
+      openInTerminal: ({ payload }) => host.openInTerminal(payload.path),
+    });
+  }),
+);
 
 /** Every endpoint of the shared HttpApi's threads, mapped onto ProviderService and the log. */
 const ThreadsHandlers = HttpApiBuilder.group(
@@ -173,15 +201,15 @@ const EventsQuery = Schema.Struct({
 });
 
 /**
- * Events: GET /events, with a `GitRefsUpdated` when a pull changed git, or GET /events?threadId=...&after=<seq> for
- * one thread's.
- * id = seq, so an EventSource that reconnects to a thread's resumes via Last-Event-ID by itself.
+ * Events: a WebSocket at GET /events, with a `GitRefsUpdated` when a pull changed git, or at
+ * GET /events?threadId=...&after=<seq> for one thread's. Not a stream over plain HTTP, of which a browser keeps no more
+ * than six open to one host: with a few tabs, no request would get through any more.
  */
 const EventsRoute = HttpRouter.use(
   Effect.fnUntraced(function* (router) {
     const store = yield* EventStore;
     const primaryBranches = yield* PrimaryBranchSync;
-    const encode = Schema.encodeSync(EventMessage);
+    const encode = Schema.encodeSync(Schema.fromJsonString(EventMessage));
 
     yield* router.add(
       "GET",
@@ -189,32 +217,27 @@ const EventsRoute = HttpRouter.use(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         const query = yield* HttpServerRequest.schemaSearchParams(EventsQuery);
-        const lastEventId = Number(request.headers["last-event-id"]);
-        const after = Number.isInteger(lastEventId) ? lastEventId : (query.after ?? 0);
-
         const messages =
           query.threadId === undefined
             ? Stream.merge(store.stream, primaryBranches.updates)
-            : store.threadStream(query.threadId, after);
-        const events = messages.pipe(
-          Stream.map((e) =>
-            Sse.encoder.write({
-              _tag: "Event",
-              id: "seq" in e ? String(e.seq) : undefined,
-              event: "message",
-              data: JSON.stringify(encode(e)),
-            }),
-          ),
-        );
-        // Comment lines keep idle connections (and Bun's idle timeout) from closing the stream.
-        const keepAlive = Stream.fromEffectSchedule(Effect.succeed(": ping\n\n"), Schedule.spaced("5 seconds"));
+            : store.threadStream(query.threadId, query.after ?? 0);
 
-        return HttpServerResponse.stream(Stream.encodeText(Stream.merge(events, keepAlive)), {
-          contentType: "text/event-stream",
-          headers: { "cache-control": "no-cache" },
-        });
+        const socket = yield* request.upgrade;
+        yield* Effect.gen(function* () {
+          const { pull } = yield* socket.reader;
+          const { write } = yield* socket.writer;
+          // Nothing comes the other way; reading only tells when the client is gone.
+          yield* Effect.raceFirst(
+            Stream.runForEach(messages, (message) => write(encode(message))),
+            Effect.forever(pull),
+          );
+        }).pipe(Effect.scoped, Effect.interruptible, Effect.ignore);
+        return HttpServerResponse.empty();
       }).pipe(
-        Effect.catchTag("SchemaError", () => Effect.succeed(HttpServerResponse.text("invalid query", { status: 400 }))),
+        Effect.catchTags({
+          SchemaError: () => Effect.succeed(HttpServerResponse.text("invalid query", { status: 400 })),
+          HttpServerError: () => Effect.succeed(HttpServerResponse.text("WebSocket upgrade failed", { status: 400 })),
+        }),
       ),
     );
   }),
@@ -250,6 +273,8 @@ export const HttpLive = Layer.mergeAll(
   HttpApiBuilder.layer(Api, { openapiPath: "/openapi.json" }).pipe(
     Layer.provide(
       Layer.mergeAll(
+        LoginHandlers,
+        HostHandlers,
         ThreadsHandlers,
         AttachmentsHandlers,
         ProjectsHandlers,

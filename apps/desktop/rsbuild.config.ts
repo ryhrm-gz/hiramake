@@ -1,90 +1,19 @@
-import { type ChildProcess, spawn } from "node:child_process";
-import { createRequire } from "node:module";
-import { defineConfig, type RsbuildPlugin } from "@rsbuild/core";
+import { defineConfig } from "@rsbuild/core";
 import { pluginTailwindcss } from "@rsbuild/plugin-tailwindcss";
 
-const require = createRequire(import.meta.url);
-
-/**
- * Dev only: start Electron once the first build is done, and restart it
- * whenever the main or preload bundle is rebuilt. The renderer uses HMR.
- */
-const electronDev = (): RsbuildPlugin => ({
-  name: "hiramake:electron-dev",
-  apply: "serve",
-  setup(api) {
-    let child: ChildProcess | undefined;
-    let restarting = false;
-
-    const start = () => {
-      const { port } = api.context.devServer!;
-      // In Node, `require("electron")` returns the path to the Electron binary.
-      const electron = require("electron") as string;
-      child = spawn(electron, ["."], {
-        stdio: "inherit",
-        env: { ...process.env, HIRAMAKE_RENDERER_URL: `http://localhost:${port}` },
-      });
-      child.on("exit", () => {
-        if (!restarting) process.exit(0); // closing the app ends `rsbuild dev`
-      });
-    };
-
-    const restart = () => {
-      if (!child) return start();
-      restarting = true;
-      child.once("exit", () => {
-        restarting = false;
-        start();
-      });
-      child.kill();
-    };
-
-    api.onAfterDevCompile(({ isFirstCompile }) => {
-      if (isFirstCompile) start();
-    });
-    api.onAfterEnvironmentCompile(({ environment, isFirstCompile }) => {
-      if (!isFirstCompile && environment.name !== "renderer") restart();
-    });
-    api.onCloseDevServer(() => {
-      restarting = true;
-      child?.kill();
-    });
-  },
-});
-
+/** The UI. The server serves what `rsbuild build` makes (`apps/server/src/UiFiles.ts`). */
 export default defineConfig({
-  plugins: [electronDev()],
-  environments: {
-    main: {
-      source: { entry: { index: "./src/main/index.ts" } },
-      output: {
-        target: "node",
-        module: false, // CommonJS
-        distPath: { root: "dist/main" },
-        filename: { js: "[name].cjs" },
-      },
-      tools: { rspack: { target: "electron-main" } },
-      dev: { writeToDisk: true },
-    },
-    preload: {
-      source: { entry: { index: "./src/preload/index.ts" } },
-      output: {
-        target: "node",
-        module: false, // sandboxed preloads must be CommonJS
-        distPath: { root: "dist/preload" },
-        filename: { js: "[name].cjs" },
-      },
-      tools: { rspack: { target: "electron-preload" } },
-      dev: { writeToDisk: true },
-    },
-    renderer: {
-      plugins: [pluginTailwindcss()],
-      source: { entry: { index: "./src/renderer/index.ts" } },
-      output: {
-        target: "web",
-        distPath: { root: "dist/renderer" },
-      },
-      html: { title: "hiramake", template: "./src/renderer/index.html" },
-    },
+  plugins: [pluginTailwindcss()],
+  source: {
+    entry: { index: "./src/renderer/index.ts" },
+    define: { HIRAMAKE_SERVER_URL: JSON.stringify(process.env.HIRAMAKE_SERVER_URL ?? null) },
   },
+  output: {
+    target: "web",
+    // The server gives out only the page and what is in `static` without a login.
+    distPath: { root: "dist/renderer", favicon: "static" },
+  },
+  html: { title: "hiramake", template: "./src/renderer/index.html", favicon: "./src/renderer/favicon.svg" },
+  // The address the server expects its pages from in development (`HIRAMAKE_UI_URL`), so never another port.
+  server: { port: 3000, strictPort: true },
 });

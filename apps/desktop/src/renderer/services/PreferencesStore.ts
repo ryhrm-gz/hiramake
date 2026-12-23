@@ -1,7 +1,6 @@
 import { Effect, Option, Schema } from "effect";
 import { Command } from "effect/ui";
 import { defaultPreferences, Preferences, type Theme } from "../state/Preferences";
-import { DesktopBridge } from "./DesktopBridge";
 
 const STORAGE_KEY = "hiramake:preferences";
 
@@ -18,18 +17,14 @@ export const applyTheme = (theme: Theme): void => {
   document.documentElement.style.colorScheme = theme === "system" ? "light dark" : theme;
 };
 
-/** Keeps the preferences for the next start, and draws the page and the window in their theme. */
+/** Keeps the preferences for the next start, and draws the page in their theme. */
 export class SavePreferences extends Command.Service<SavePreferences>()("hiramake/desktop/SavePreferences", {
   args: { preferences: Preferences },
 }) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const bridge = yield* DesktopBridge;
-      return ({ preferences }) =>
-        Effect.sync(() => {
-          localStorage.setItem(STORAGE_KEY, encode(preferences));
-          applyTheme(preferences.theme);
-        }).pipe(Effect.andThen(bridge.setTheme(preferences.theme)));
+  static readonly layer = this.toLayer(({ preferences }) =>
+    Effect.sync(() => {
+      localStorage.setItem(STORAGE_KEY, encode(preferences));
+      applyTheme(preferences.theme);
     }),
   );
 }

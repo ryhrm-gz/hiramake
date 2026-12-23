@@ -8,11 +8,15 @@ import { isSignedPath, signPath } from "@hiramake/protocol";
 import * as RequestGuard from "../src/RequestGuard";
 
 const TOKEN = "the-token";
-const APP = "hiramake://app";
+/** The UI of the Rsbuild dev server. */
+const DEV_UI = "http://localhost:3000";
 const bearer = { Authorization: `Bearer ${TOKEN}` };
 
 /** Runs `use` with the URL of a server that has a route for reading and one for writing, and counts their calls. */
-const withServer = (use: (base: string, calls: () => number) => Promise<void>, hostname = "127.0.0.1") => {
+const withServer = (
+  use: (base: string, calls: () => number) => Promise<void>,
+  { hostname = "127.0.0.1", uiOrigin }: { readonly hostname?: string; readonly uiOrigin?: string } = {},
+) => {
   let calls = 0;
   const route = Effect.sync(() => {
     calls += 1;
@@ -21,7 +25,10 @@ const withServer = (use: (base: string, calls: () => number) => Promise<void>, h
   const routes = Layer.mergeAll(
     HttpRouter.add("GET", "/files/:id", route),
     HttpRouter.add("POST", "/threads", route),
-    RequestGuard.layer({ token: TOKEN, allowedOrigins: [APP], hostname }),
+    HttpRouter.add("GET", "/", route),
+    HttpRouter.add("GET", "/static/*", route),
+    HttpRouter.add("POST", "/login", route),
+    RequestGuard.layer({ token: TOKEN, uiOrigin, hostname }),
   );
   return Effect.gen(function* () {
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
@@ -78,29 +85,75 @@ test("another site reaches nothing, whatever way it asks", () =>
   }));
 
 test("an address, localhost and the host the server listens on are its own names", () =>
-  withServer(async (base) => {
-    for (const host of ["127.0.0.1:4100", "localhost:4100", "[::1]:4100", "192.168.1.5", "my-mac.local"]) {
-      expect((await send(`${base}/files/a`, "GET", { Host: host, ...bearer })).status).toBe(200);
-    }
-  }, "my-mac.local"));
+  withServer(
+    async (base) => {
+      for (const host of ["127.0.0.1:4100", "localhost:4100", "[::1]:4100", "192.168.1.5", "my-mac.local"]) {
+        expect((await send(`${base}/files/a`, "GET", { Host: host, ...bearer })).status).toBe(200);
+      }
+    },
+    { hostname: "my-mac.local" },
+  ));
 
-test("the app's page passes the CORS preflight and can read what is refused", () =>
+test("the page the server serves may call it, by any of its names, and a page on another port may not", () =>
   withServer(async (base, calls) => {
-    const preflight = await send(`${base}/threads`, "OPTIONS", {
-      Origin: APP,
-      "Access-Control-Request-Method": "POST",
-      "Access-Control-Request-Headers": "authorization,content-type",
-    });
-    expect(preflight.status).toBe(204);
-    expect(preflight.headers["access-control-allow-origin"]).toBe(APP);
-    expect(preflight.headers["access-control-allow-headers"]).toContain("authorization");
-    expect(calls()).toBe(0);
-
-    const refused = await send(`${base}/threads`, "POST", { Origin: APP }, "{}");
-    expect(refused.status).toBe(401);
-    expect(refused.headers["access-control-allow-origin"]).toBe(APP);
-    expect((await send(`${base}/threads`, "POST", { Origin: APP, ...bearer }, "{}")).status).toBe(200);
+    for (const host of ["127.0.0.1:4100", "localhost:4100"]) {
+      const own = { Host: host, Origin: `http://${host}`, ...bearer };
+      expect((await send(`${base}/threads`, "POST", own, "{}")).status).toBe(200);
+    }
+    expect(calls()).toBe(2);
+    for (const origin of ["http://127.0.0.1:4101", "https://127.0.0.1:4100", DEV_UI]) {
+      const other = { Host: "127.0.0.1:4100", Origin: origin, ...bearer };
+      const refused = await send(`${base}/threads`, "POST", other, "{}");
+      expect(refused.status).toBe(403);
+      expect(refused.headers["access-control-allow-origin"]).toBeUndefined();
+    }
+    expect(calls()).toBe(2);
   }));
+
+test("only the UI's files and the login need no token, and those too not for another site", () =>
+  withServer(async (base, calls) => {
+    expect((await send(`${base}/`, "GET", {})).status).toBe(200);
+    expect((await send(`${base}/static/js/index.js`, "GET", {})).status).toBe(200);
+    expect((await send(`${base}/login`, "POST", { Origin: base }, "{}")).status).toBe(200);
+    expect(calls()).toBe(3);
+
+    expect((await send(`${base}/login`, "POST", { Origin: "https://evil.example" }, "{}")).status).toBe(403);
+    expect((await send(`${base}/`, "GET", { Host: "evil.example" })).status).toBe(403);
+    for (const path of [
+      "/static",
+      "/staticfiles",
+      "/login",
+      "/login/",
+      "/static/../files/a",
+      "/static/%2e%2e/files/a",
+    ]) {
+      expect((await send(`${base}${path}`, "GET", {})).status).toBe(401);
+    }
+    expect((await send(`${base}/static/js/index.js`, "POST", {}, "{}")).status).toBe(401);
+    expect((await send(`${base}/login-codes`, "POST", {}, "{}")).status).toBe(401);
+    expect(calls()).toBe(3);
+  }));
+
+test("the development UI's page passes the CORS preflight and can read what is refused", () =>
+  withServer(
+    async (base, calls) => {
+      const preflight = await send(`${base}/threads`, "OPTIONS", {
+        Origin: DEV_UI,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "authorization,content-type",
+      });
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers["access-control-allow-origin"]).toBe(DEV_UI);
+      expect(preflight.headers["access-control-allow-headers"]).toContain("authorization");
+      expect(calls()).toBe(0);
+
+      const refused = await send(`${base}/threads`, "POST", { Origin: DEV_UI }, "{}");
+      expect(refused.status).toBe(401);
+      expect(refused.headers["access-control-allow-origin"]).toBe(DEV_UI);
+      expect((await send(`${base}/threads`, "POST", { Origin: DEV_UI, ...bearer }, "{}")).status).toBe(200);
+    },
+    { uiOrigin: DEV_UI },
+  ));
 
 test("a signed path opens that path alone, and only to read", () =>
   withServer(async (base, calls) => {

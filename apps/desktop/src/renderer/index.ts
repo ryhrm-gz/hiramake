@@ -3,27 +3,32 @@ import { Effect, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { BrowserHost } from "effect/ui/html";
 import { App } from "./components/app/App";
-import { DesktopBridge } from "./services/DesktopBridge";
+import { LoggedOut } from "./components/app/LoggedOut";
 import { loadLayout } from "./services/LayoutStore";
 import { loadOpenTabs } from "./services/OpenTabsStore";
 import { applyTheme, loadPreferences } from "./services/PreferencesStore";
+import { ServerConnection } from "./services/ServerConnection";
+import { followLogins, openSession } from "./services/Session";
 
-// Before anything is drawn, so the window never shows the other theme first.
+// Before anything is drawn, so the page never shows the other theme first.
 const preferences = loadPreferences();
 applyTheme(preferences.theme);
 
 const start = Effect.gen(function* () {
-  document.documentElement.dataset.platform = window.hiramake.platform;
-  yield* Effect.promise(() => window.hiramake.setTheme(preferences.theme));
-  const config = yield* Effect.promise(() => window.hiramake.getConfig());
+  const root = document.getElementById("root")!;
+  const session = yield* openSession(HIRAMAKE_SERVER_URL ?? location.origin);
+  yield* followLogins(session?.connection.token ?? null);
+  if (session === null) return yield* BrowserHost.mount(LoggedOut, {}, root).pipe(Layer.launch);
 
-  const PlatformLive = Layer.mergeAll(FetchHttpClient.layer, DesktopBridge.layer(config));
-
-  yield* BrowserHost.mount(
+  return yield* BrowserHost.mount(
     App,
-    { preferences, openTabs: loadOpenTabs(), layout: loadLayout(), homeDir: config.homeDir },
-    document.getElementById("root")!,
-  ).pipe(Layer.provide(PlatformLive), Layer.launch);
-});
+    { preferences, openTabs: loadOpenTabs(), layout: loadLayout(), homeDir: session.homeDir },
+    root,
+  ).pipe(
+    Layer.provide(Layer.succeed(ServerConnection, session.connection)),
+    Layer.provide(FetchHttpClient.layer),
+    Layer.launch,
+  );
+}).pipe(Effect.provide(FetchHttpClient.layer));
 
 Effect.runFork(start);

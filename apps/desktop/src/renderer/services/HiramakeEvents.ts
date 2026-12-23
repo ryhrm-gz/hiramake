@@ -1,8 +1,8 @@
 import { Context, Effect, Layer, Schedule, Schema, Stream } from "effect";
-import { Sse } from "effect/encoding";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import { Socket } from "effect/socket";
 import { EventMessage, fromSnapshot, type StoredEvent, type WorkspaceState } from "@hiramake/protocol";
-import { DesktopBridge } from "./DesktopBridge";
+import { HiramakeClient } from "./HiramakeClient";
+import { ServerConnection, signedSocketUrl } from "./ServerConnection";
 
 export type EventStreamItem =
   /** Connected, with everything as it is now; what was said and done in a thread is not in it. */
@@ -29,7 +29,9 @@ const errorMessage = (err: unknown): string => {
 /** How long to wait between attempts to reach the server again; it never gives up. */
 export const reconnectSchedule = Schedule.min([Schedule.exponential("500 millis"), Schedule.spaced("10 seconds")]);
 
-/** Live SSE client for GET /events: one `Snapshot`, then each event and `GitRefsUpdated` as it happens. */
+const decodeMessage = Schema.decodeUnknownEffect(Schema.fromJsonString(EventMessage));
+
+/** Live client of the server's `/events`: one `Snapshot`, then each event and `GitRefsUpdated` as it happens. */
 export class HiramakeEvents extends Context.Service<
   HiramakeEvents,
   {
@@ -39,36 +41,26 @@ export class HiramakeEvents extends Context.Service<
   static readonly layer = Layer.effect(
     HiramakeEvents,
     Effect.gen(function* () {
-      const { config } = yield* DesktopBridge;
-      const httpClient = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk, HttpClient.withScope);
+      const connection = yield* ServerConnection;
+      const client = yield* HiramakeClient;
+      const socket = yield* Socket.makeWebSocket(signedSocketUrl(connection, "/events"));
 
       const stream: Stream.Stream<EventStreamItem | GitRefsUpdatedItem, EventsDisconnected> = Stream.unwrap(
         Effect.gen(function* () {
-          const req = HttpClientRequest.get(`${config.serverUrl}/events`).pipe(
-            HttpClientRequest.setHeader("accept", "text/event-stream"),
-            HttpClientRequest.bearerToken(config.serverToken),
-          );
-          const res = yield* httpClient.execute(req);
-          const events = res.stream.pipe(
-            Stream.decodeText,
-            Stream.pipeThroughChannel(Sse.decodeDataSchema(EventMessage)),
-            Stream.map(({ data }): EventStreamItem | GitRefsUpdatedItem => {
-              if (!("_tag" in data)) return { _tag: "Event", stored: data };
-              return data._tag === "Snapshot" ? { _tag: "Snapshot", workspace: fromSnapshot(data) } : data;
+          // A browser does not tell why a WebSocket did not open; this does, and finds out about a refused token.
+          yield* client.health();
+          const { pull } = yield* socket.reader;
+          return Stream.fromPull(Effect.succeed(pull)).pipe(
+            Stream.mapEffect((frame) => decodeMessage(frame)),
+            Stream.map((message): EventStreamItem | GitRefsUpdatedItem => {
+              if (!("_tag" in message)) return { _tag: "Event", stored: message };
+              return message._tag === "Snapshot" ? { _tag: "Snapshot", workspace: fromSnapshot(message) } : message;
             }),
           );
-          return Stream.concat(
-            events,
-            Stream.fail(new EventsDisconnected({ message: "イベントストリームが切断されました" })),
-          );
-        }).pipe(Effect.mapError((err) => new EventsDisconnected({ message: errorMessage(err) }))),
-      ).pipe(
-        Stream.mapError((err) =>
-          err instanceof EventsDisconnected ? err : new EventsDisconnected({ message: errorMessage(err) }),
-        ),
-      );
+        }),
+      ).pipe(Stream.mapError((err) => new EventsDisconnected({ message: errorMessage(err) })));
 
       return HiramakeEvents.of({ stream });
     }),
-  );
+  ).pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal));
 }

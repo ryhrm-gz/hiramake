@@ -2,9 +2,8 @@ import type { WebglAddon as WebglAddonType } from "@xterm/addon-webgl";
 import type { IDisposable, Terminal as XTerm } from "@xterm/xterm";
 import { Context, Effect, Option, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
-import { signPath, TerminalClientMessage, TerminalServerMessage } from "@hiramake/protocol";
-import type { HiramakeConfig } from "../../../../preload/api";
-import { DesktopBridge } from "../../../services/DesktopBridge";
+import { TerminalClientMessage, TerminalServerMessage } from "@hiramake/protocol";
+import { ServerConnection, signedSocketUrl } from "../../../services/ServerConnection";
 import { onColorSchemeChange, terminalTheme } from "./terminalTheme";
 
 export const TerminalMountEvent = Schema.Union([
@@ -19,12 +18,6 @@ export type TerminalMountEvent = typeof TerminalMountEvent.Type;
 
 const encodeClientMessage = Schema.encodeSync(Schema.fromJsonString(TerminalClientMessage));
 const decodeServerMessage = Schema.decodeUnknownOption(Schema.fromJsonString(TerminalServerMessage));
-
-/** Signed just before the socket opens, which is all the time it has to last. */
-const signedWsUrl = (config: HiramakeConfig, terminalId: string) =>
-  signPath(config.serverToken, `/terminals/${encodeURIComponent(terminalId)}/ws`, "30 seconds").pipe(
-    Effect.map((path) => `${config.serverUrl.replace(/^http/, "ws")}${path}`),
-  );
 
 const isToggleShortcut = (ev: KeyboardEvent): boolean => {
   if (ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key === "`") return true;
@@ -59,9 +52,9 @@ export const AttachTerminal = Mount.makeStream(
   "AttachTerminal",
   { args: { terminalId: Schema.String } },
   (node: HTMLElement, args) =>
-    Stream.callback<TerminalMountEvent, never, DesktopBridge>(
+    Stream.callback<TerminalMountEvent, never, ServerConnection>(
       Effect.fnUntraced(function* (queue) {
-        const bridge = yield* DesktopBridge;
+        const connection = yield* ServerConnection;
         const sockets = yield* TerminalSocket;
         const [{ Terminal }, { FitAddon }, { WebLinksAddon }, { WebglAddon }] = yield* Effect.promise(() =>
           Promise.all([
@@ -71,7 +64,7 @@ export const AttachTerminal = Mount.makeStream(
             import("@xterm/addon-webgl"),
           ]),
         );
-        const wsUrl = yield* signedWsUrl(bridge.config, args.terminalId);
+        const wsUrl = yield* signedSocketUrl(connection, `/terminals/${encodeURIComponent(args.terminalId)}/ws`);
 
         let disposed = false;
         let exited = false;

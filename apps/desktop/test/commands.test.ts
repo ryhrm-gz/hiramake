@@ -1,43 +1,27 @@
 import { describe, expect, test } from "bun:test";
 import { MergeConflicts, NotAGitRepository, TurnInProgress } from "@hiramake/protocol";
-import { Cause, Effect, Layer } from "effect";
+import { Cause, Effect, Layer, Result } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
-import type { ConfirmOptions } from "../src/preload/api";
 import {
   AddProject,
   CommandError,
   ConfirmDeleteThread,
+  ConfirmDialog,
+  type ConfirmOptions,
   ConfirmRemoveProject,
   ConfirmRemoveWorktree,
-  CopyText,
   DiscardWorktree,
   failureMessage,
   formatApiError,
   OpenInEditor,
   OpenInTerminal,
+  PickDirectory,
   RespondToApproval,
   SendTurn,
   StartThread,
 } from "../src/renderer/services/Commands";
-import { DesktopBridge } from "../src/renderer/services/DesktopBridge";
 import { HiramakeClient } from "../src/renderer/services/HiramakeClient";
-
-const config = { serverUrl: "http://127.0.0.1:4100", serverToken: "token", defaultCwd: "/tmp", homeDir: null };
-
-const bridgeLayer = (overrides: Partial<DesktopBridge["Service"]> = {}) =>
-  Layer.succeed(
-    DesktopBridge,
-    DesktopBridge.of({
-      config,
-      pickDirectory: Effect.succeed(null),
-      confirm: () => Effect.succeed(true),
-      openInEditor: () => Effect.succeed({ ok: true }),
-      openInTerminal: () => Effect.succeed({ ok: true }),
-      copyText: () => Effect.succeed({ ok: true }),
-      setTheme: () => Effect.void,
-      ...overrides,
-    }),
-  );
+import { testConnection } from "./connection";
 
 /** A server that answers every request with `body`, and the requests it got. */
 const fakeServer = (status: number, body?: unknown) => {
@@ -48,7 +32,7 @@ const fakeServer = (status: number, body?: unknown) => {
     readonly body: unknown;
   }> = [];
   const layer = HiramakeClient.layer.pipe(
-    Layer.provide(bridgeLayer()),
+    Layer.provide(testConnection),
     Layer.provide(
       Layer.succeed(
         HttpClient.HttpClient,
@@ -76,14 +60,14 @@ const fakeServer = (status: number, body?: unknown) => {
 };
 
 describe("confirmations", () => {
-  /** What the native dialog is given by `confirm`, which gets the answer of the user. */
+  /** What the dialog is given by `confirm`, which gets the answer of the user. */
   const asked = async (
-    confirm: (layer: Layer.Layer<DesktopBridge>) => Effect.Effect<boolean>,
+    confirm: (layer: Layer.Layer<never>) => Effect.Effect<boolean>,
     answer = true,
   ): Promise<ConfirmOptions> => {
     const shown: Array<ConfirmOptions> = [];
-    const layer = bridgeLayer({
-      confirm: (options) =>
+    const layer = Layer.succeed(ConfirmDialog, {
+      ask: (options) =>
         Effect.sync(() => {
           shown.push(options);
           return answer;
@@ -100,9 +84,9 @@ describe("confirmations", () => {
       readonly deleteThreads: boolean;
       readonly deleteBranch: boolean;
     }) =>
-      asked((bridge) =>
+      asked((dialog) =>
         ConfirmRemoveWorktree.make({ branch: "feat/login", ...args }).effect.pipe(
-          Effect.provide(ConfirmRemoveWorktree.layer.pipe(Layer.provide(bridge))),
+          Effect.provide(ConfirmRemoveWorktree.layer.pipe(Layer.provide(dialog))),
         ),
       );
 
@@ -122,9 +106,9 @@ describe("confirmations", () => {
 
   test("deleting a thread shortens a long title by characters, and warns of a running turn", async () => {
     const ask = (title: string, running: boolean) =>
-      asked((bridge) =>
+      asked((dialog) =>
         ConfirmDeleteThread.make({ title, running }).effect.pipe(
-          Effect.provide(ConfirmDeleteThread.layer.pipe(Layer.provide(bridge))),
+          Effect.provide(ConfirmDeleteThread.layer.pipe(Layer.provide(dialog))),
         ),
       );
 
@@ -139,38 +123,40 @@ describe("confirmations", () => {
 
   test("removing a project gives back that the user declined", async () => {
     const options = await asked(
-      (bridge) =>
+      (dialog) =>
         ConfirmRemoveProject.make({ name: "hiramake" }).effect.pipe(
-          Effect.provide(ConfirmRemoveProject.layer.pipe(Layer.provide(bridge))),
+          Effect.provide(ConfirmRemoveProject.layer.pipe(Layer.provide(dialog))),
         ),
       false,
     );
-    expect(options).toMatchObject({ message: "プロジェクト「hiramake」を削除しますか？", confirmLabel: "削除" });
+    expect(options.message).toBe("プロジェクト「hiramake」を削除しますか？");
   });
 });
 
-test("opening and copying fail with the desktop's reason, or one of their own", async () => {
-  const outcome = (reason: string | undefined) => {
-    const result = Effect.succeed({ ok: false, error: reason });
-    const layer = Layer.mergeAll(OpenInEditor.layer, OpenInTerminal.layer, CopyText.layer).pipe(
-      Layer.provide(bridgeLayer({ openInEditor: () => result, openInTerminal: () => result, copyText: () => result })),
-    );
-    return Effect.all([
-      Effect.flip(OpenInEditor.make({ path: "/repo" }).effect),
-      Effect.flip(OpenInTerminal.make({ path: "/repo" }).effect),
-      Effect.flip(CopyText.make({ text: "/repo" }).effect),
+test("what the server's machine does is asked of the server, which tells why it could not", async () => {
+  const run = (server: ReturnType<typeof fakeServer>) =>
+    Effect.all([
+      Effect.result(PickDirectory.make().effect),
+      Effect.result(OpenInEditor.make({ path: "/repo" }).effect),
+      Effect.result(OpenInTerminal.make({ path: "/repo" }).effect),
     ]).pipe(
-      Effect.map((errors) => errors.map((error) => error.message)),
-      Effect.provide(layer),
+      Effect.provide(
+        Layer.mergeAll(PickDirectory.layer, OpenInEditor.layer, OpenInTerminal.layer).pipe(Layer.provide(server.layer)),
+      ),
       Effect.runPromise,
     );
-  };
-  expect(await outcome("not installed")).toEqual(["not installed", "not installed", "not installed"]);
-  expect(await outcome(undefined)).toEqual([
-    "エディタで開けませんでした",
-    "ターミナルを開けませんでした",
-    "テキストをコピーできませんでした",
+
+  const picking = fakeServer(200, { path: "/repo" });
+  expect((await run(picking))[0]).toEqual(Result.succeed("/repo"));
+  expect(picking.requests).toMatchObject([
+    { method: "POST", path: "/host/pick-directory" },
+    { method: "POST", path: "/host/open-in-editor", body: { path: "/repo" } },
+    { method: "POST", path: "/host/open-in-terminal", body: { path: "/repo" } },
   ]);
+
+  const failure = Result.fail(new CommandError({ message: "not installed" }));
+  const failing = fakeServer(500, { _tag: "HostActionFailed", message: "not installed" });
+  expect(await run(failing)).toEqual([failure, failure, failure]);
 });
 
 describe("requests to the server", () => {

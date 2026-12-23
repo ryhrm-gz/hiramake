@@ -5,19 +5,16 @@ import { join } from "node:path";
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { BunHttpServer, BunServices } from "@effect/platform-bun";
 import { Duration, Effect, Layer } from "effect";
-import { Sse } from "effect/encoding";
 import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
 import { SqlClient } from "effect/sql";
 import {
   Api,
   type AppEvent,
-  type EventMessage,
   defaultSettings,
   type EffortLevel,
   MAX_ATTACHMENT_BYTES,
   type PermissionMode,
-  type StoredEvent,
 } from "@hiramake/protocol";
 import { AttachmentStore } from "../src/AttachmentStore";
 import * as Database from "../src/Database";
@@ -37,6 +34,8 @@ import { projectMarkerFile, WorktreeNameGenerator, WorktreeService } from "../sr
 import { WorktreeSetupService } from "../src/WorktreeSetupService";
 import { TerminalService } from "../src/TerminalService";
 import { tempAttachmentsLayer } from "./attachments";
+import { hostLayer } from "./host";
+import { openEvents } from "./events";
 
 interface QuerySpyCall {
   readonly cwd?: string | undefined;
@@ -195,38 +194,6 @@ const makeFakeQuery = (hooks?: {
 
 const fakeQuery = makeFakeQuery();
 
-/** Minimal SSE client on top of fetch, using Effect's SSE parser. */
-const openEvents = (url: string, headers: Record<string, string> = {}) =>
-  Effect.acquireRelease(
-    Effect.promise(async () => {
-      const controller = new AbortController();
-      const events: StoredEvent[] = [];
-      let wake = () => {};
-      const parser = Sse.makeParser((e) => {
-        if (e._tag !== "Event") return;
-        const message: EventMessage = JSON.parse(e.data);
-        if ("_tag" in message) return;
-        events.push(message);
-        wake();
-      });
-      const res = await fetch(url, { headers, signal: controller.signal });
-      (async () => {
-        for await (const chunk of res.body!.pipeThrough(new TextDecoderStream())) parser.feed(chunk);
-      })().catch(() => {});
-      const waitFor = async (pred: (e: AppEvent) => boolean, fromIndex = 0) => {
-        for (;;) {
-          for (let i = fromIndex; i < events.length; i++) {
-            const hit = events[i];
-            if (hit && pred(hit.event)) return hit.event;
-          }
-          await new Promise<void>((r) => (wake = r));
-        }
-      };
-      return { events, waitFor, close: () => controller.abort() };
-    }),
-    (sse) => Effect.sync(sse.close),
-  );
-
 const unusedAntigravityLayer = AntigravityAdapter.layerWith(() =>
   Effect.fail(new AcpError({ message: "Antigravity transport not configured in Claude tests" })),
 );
@@ -268,13 +235,14 @@ const makeTestLive = (
         Layer.provideMerge(tempAttachmentsLayer),
         Layer.provideMerge(Database.layer(dbPath)),
         Layer.provideMerge(Git.layer),
+        Layer.provideMerge(hostLayer),
         Layer.provideMerge(BunServices.layer),
       ),
     ),
     Layer.provideMerge(BunHttpServer.layerTest),
   );
 
-test("thread round trip over HTTP + SSE", async () => {
+test("thread round trip over HTTP and WebSocket", async () => {
   const program = Effect.gen(function* () {
     const client = yield* HttpApiClient.make(Api);
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
@@ -284,7 +252,7 @@ test("thread round trip over HTTP + SSE", async () => {
     expect(notFound._tag).toBe("ThreadNotFound");
 
     const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
     yield* client.sendTurn({ params: { threadId }, payload: { text: "list files" } });
 
@@ -292,7 +260,7 @@ test("thread round trip over HTTP + SSE", async () => {
     const busy = yield* Effect.flip(client.sendTurn({ params: { threadId }, payload: { text: "again" } }));
     expect(busy._tag).toBe("TurnInProgress");
 
-    const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"));
+    const approval = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
     if (approval._tag !== "ApprovalRequested") throw new Error("unreachable");
     expect(approval.toolName).toBe("Bash");
     expect(yield* client.countRunningThreads()).toEqual({ count: 1 });
@@ -301,11 +269,11 @@ test("thread round trip over HTTP + SSE", async () => {
       payload: { decision: "allow" },
     });
 
-    const done = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+    const done = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
     expect(yield* client.countRunningThreads()).toEqual({ count: 0 });
     expect(done._tag === "TurnCompleted" && done.status).toBe("completed");
 
-    const tags = sse.events.map((s) => s.event._tag);
+    const tags = feed.events.map((s) => s.event._tag);
     expect(tags).toEqual([
       "ThreadStarted",
       "TurnStarted",
@@ -320,10 +288,10 @@ test("thread round trip over HTTP + SSE", async () => {
       "TurnCompleted",
     ]);
     // 1 is the folder added as a project
-    expect(sse.events.map((s) => s.seq)).toEqual(tags.map((_, i) => i + 2));
+    expect(feed.events.map((s) => s.seq)).toEqual(tags.map((_, i) => i + 2));
 
-    // a reconnecting client sends Last-Event-ID and only gets what it missed
-    const resumed = yield* openEvents(`${base}/events?threadId=${threadId}`, { "last-event-id": "10" });
+    // a client that connects again asks for what comes after the last it got
+    const resumed = yield* openEvents(`${base}/events?threadId=${threadId}&after=10`);
     yield* Effect.promise(() => resumed.waitFor((e) => e._tag === "TurnCompleted"));
     expect(resumed.events.map((s) => s.seq)).toEqual([11, 12]);
 
@@ -352,7 +320,7 @@ test("without Claude Code a thread does not start, and one from before does not 
   const program = Effect.gen(function* () {
     const client = yield* HttpApiClient.make(Api);
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
-    const sse = yield* openEvents(`${base}/events`);
+    const feed = yield* openEvents(`${base}/events`);
     const start = client.startThread({ payload: { provider: "claude", cwd: dir } });
 
     const refused = yield* Effect.flip(start);
@@ -373,10 +341,10 @@ test("without Claude Code a thread does not start, and one from before does not 
     expect(notResumed._tag).toBe("ProviderUnavailable");
 
     // Neither refusal left anything behind: no empty thread, and no resume of the stopped one.
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped"));
     const { events } = yield* client.getThreadEvents({ params: { threadId }, query: { after: 0 } });
     expect(events.at(-1)?.event._tag).toBe("ThreadStopped");
-    expect(sse.events.filter((s) => s.event._tag === "ThreadStarted").length).toBe(1);
+    expect(feed.events.filter((s) => s.event._tag === "ThreadStarted").length).toBe(1);
   });
 
   try {
@@ -399,11 +367,11 @@ test("deleting a thread stops its turn and leaves nothing of it, and does nothin
       payload: { provider: "claude", cwd: "/tmp", initialMessage: { text: "list files" } },
     });
     const other = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"));
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
 
     yield* client.deleteThread({ params: { threadId } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadDeleted"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadDeleted"));
     yield* client.deleteThread({ params: { threadId } });
 
     const left = yield* client.getThreadEvents({ params: { threadId }, query: { after: 0 } });
@@ -423,7 +391,7 @@ test("approval deny propagates reason and unknown/resolved approvals return 404"
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
     const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
     const missing = yield* Effect.flip(
       client.respondToApproval({
@@ -434,16 +402,16 @@ test("approval deny propagates reason and unknown/resolved approvals return 404"
     expect(missing._tag).toBe("ApprovalNotFound");
 
     yield* client.sendTurn({ params: { threadId }, payload: { text: "run bash" } });
-    const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"));
+    const approval = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
     if (approval._tag !== "ApprovalRequested") throw new Error("unreachable");
 
     yield* client.respondToApproval({
       params: { threadId, requestId: approval.requestId },
       payload: { decision: "deny", message: "No shell" },
     });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
 
-    const resolved = sse.events.find((s) => s.event._tag === "ApprovalResolved")?.event;
+    const resolved = feed.events.find((s) => s.event._tag === "ApprovalResolved")?.event;
     expect(resolved).toEqual({
       _tag: "ApprovalResolved",
       threadId,
@@ -451,7 +419,7 @@ test("approval deny propagates reason and unknown/resolved approvals return 404"
       decision: "deny",
     });
 
-    const toolDone = sse.events.find((s) => s.event._tag === "ToolCompleted")?.event;
+    const toolDone = feed.events.find((s) => s.event._tag === "ToolCompleted")?.event;
     expect(toolDone).toEqual({
       _tag: "ToolCompleted",
       threadId,
@@ -486,28 +454,28 @@ test("interrupt denies pending approvals, interrupts query, and permits follow-u
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
     const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
     yield* client.sendTurn({ params: { threadId }, payload: { text: "first turn" } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
 
     yield* client.interrupt({ params: { threadId } });
-    const interrupted = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+    const interrupted = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
     expect(interrupted._tag === "TurnCompleted" && interrupted.status).toBe("interrupted");
     expect(interruptCalls).toBe(1);
 
-    const resolved = sse.events.find((s) => s.event._tag === "ApprovalResolved")?.event;
+    const resolved = feed.events.find((s) => s.event._tag === "ApprovalResolved")?.event;
     expect(resolved?._tag === "ApprovalResolved" && resolved.decision).toBe("deny");
 
-    const turn2Start = sse.events.length;
+    const turn2Start = feed.events.length;
     yield* client.sendTurn({ params: { threadId }, payload: { text: "second turn" } });
-    const approval2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested", turn2Start));
+    const approval2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested", turn2Start));
     if (approval2._tag !== "ApprovalRequested") throw new Error("unreachable");
     yield* client.respondToApproval({
       params: { threadId, requestId: approval2.requestId },
       payload: { decision: "allow" },
     });
-    const completed2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", turn2Start));
+    const completed2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", turn2Start));
     expect(completed2._tag === "TurnCompleted" && completed2.status).toBe("completed");
   });
 
@@ -528,18 +496,18 @@ test("resumeThread validates errors, starts fresh if uninitialized, and resumes 
     const { threadId } = yield* client.startThread({
       payload: { provider: "claude", cwd: "/tmp/proj", model: "claude-sonnet-4-5" },
     });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
     const active = yield* Effect.flip(client.resumeThread({ params: { threadId } }));
     expect(active._tag).toBe("ThreadAlreadyActive");
 
     // Stopped before any turn (no SessionReady yet) -> resume starts with sessionId, not resume
     yield* client.stopThread({ params: { threadId } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped"));
 
-    const afterUninitStop = sse.events.length;
+    const afterUninitStop = feed.events.length;
     yield* client.resumeThread({ params: { threadId } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", afterUninitStop));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", afterUninitStop));
     expect(calls[1]).toEqual({
       cwd: "/tmp/proj",
       model: "claude-sonnet-4-5",
@@ -551,23 +519,23 @@ test("resumeThread validates errors, starts fresh if uninitialized, and resumes 
     });
 
     // Run turn 1 so SessionReady stores providerSessionId, then stop and resume
-    const turn1Start = sse.events.length;
+    const turn1Start = feed.events.length;
     yield* client.sendTurn({ params: { threadId }, payload: { text: "turn 1" } });
-    const approval1 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested", turn1Start));
+    const approval1 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested", turn1Start));
     if (approval1._tag !== "ApprovalRequested") throw new Error("unreachable");
     yield* client.respondToApproval({
       params: { threadId, requestId: approval1.requestId },
       payload: { decision: "allow" },
     });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", turn1Start));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", turn1Start));
 
-    const stop2Start = sse.events.length;
+    const stop2Start = feed.events.length;
     yield* client.stopThread({ params: { threadId } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped", stop2Start));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stop2Start));
 
-    const resume2Start = sse.events.length;
+    const resume2Start = feed.events.length;
     yield* client.resumeThread({ params: { threadId } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resume2Start));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resume2Start));
     expect(calls[2]).toEqual({
       cwd: "/tmp/proj",
       model: "claude-sonnet-4-5",
@@ -578,15 +546,15 @@ test("resumeThread validates errors, starts fresh if uninitialized, and resumes 
       resume: threadId,
     });
 
-    const turn2Start = sse.events.length;
+    const turn2Start = feed.events.length;
     yield* client.sendTurn({ params: { threadId }, payload: { text: "turn 2" } });
-    const approval2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested", turn2Start));
+    const approval2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested", turn2Start));
     if (approval2._tag !== "ApprovalRequested") throw new Error("unreachable");
     yield* client.respondToApproval({
       params: { threadId, requestId: approval2.requestId },
       payload: { decision: "allow" },
     });
-    const completed2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", turn2Start));
+    const completed2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", turn2Start));
     expect(completed2._tag === "TurnCompleted" && completed2.status).toBe("completed");
   });
 
@@ -606,23 +574,23 @@ test("a thread whose Claude session is gone goes on in a new one that is told th
     const client = yield* HttpApiClient.make(Api);
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
     const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
     const runTurn = Effect.fnUntraced(function* (text: string) {
-      const from = sse.events.length;
+      const from = feed.events.length;
       yield* client.sendTurn({ params: { threadId }, payload: { text } });
-      const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested", from));
+      const approval = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested", from));
       if (approval._tag !== "ApprovalRequested") throw new Error("unreachable");
       yield* client.respondToApproval({
         params: { threadId, requestId: approval.requestId },
         payload: { decision: "allow" },
       });
-      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", from));
-      return sse.events.slice(from).map((s) => s.event);
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", from));
+      return feed.events.slice(from).map((s) => s.event);
     });
 
     yield* runTurn("first question");
     yield* client.stopThread({ params: { threadId } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped"));
     const rebuilt = yield* runTurn("second question");
 
     // Not the id of the lost session, which Claude might still refuse to take again
@@ -709,12 +677,12 @@ test("crash recovery closes stale threads on startup and allows resuming from SQ
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api);
       const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
-      const sse = yield* openEvents(`${base}/events?threadId=${crashedThreadId}`);
+      const feed = yield* openEvents(`${base}/events?threadId=${crashedThreadId}`);
 
-      const stopped = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped"));
+      const stopped = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped"));
       expect(stopped._tag).toBe("ThreadStopped");
 
-      const recoveredTurn = sse.events.find((s) => s.event._tag === "TurnCompleted")?.event;
+      const recoveredTurn = feed.events.find((s) => s.event._tag === "TurnCompleted")?.event;
       expect(recoveredTurn).toEqual({
         _tag: "TurnCompleted",
         threadId: crashedThreadId,
@@ -723,9 +691,9 @@ test("crash recovery closes stale threads on startup and allows resuming from SQ
         error: "サーバーが再起動されました",
       });
 
-      const resumeStart = sse.events.length;
+      const resumeStart = feed.events.length;
       yield* client.resumeThread({ params: { threadId: crashedThreadId } });
-      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resumeStart));
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resumeStart));
       expect(calls[0]).toEqual({
         cwd: "/tmp/recover",
         model: "claude-opus-4-5",
@@ -736,15 +704,15 @@ test("crash recovery closes stale threads on startup and allows resuming from SQ
         resume: "ps-crash",
       });
 
-      const turnStart = sse.events.length;
+      const turnStart = feed.events.length;
       yield* client.sendTurn({ params: { threadId: crashedThreadId }, payload: { text: "after restart" } });
-      const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested", turnStart));
+      const approval = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested", turnStart));
       if (approval._tag !== "ApprovalRequested") throw new Error("unreachable");
       yield* client.respondToApproval({
         params: { threadId: crashedThreadId, requestId: approval.requestId },
         payload: { decision: "allow" },
       });
-      const done = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", turnStart));
+      const done = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", turnStart));
       expect(done._tag === "TurnCompleted" && done.status).toBe("completed");
     }).pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery, dbPath)), Effect.runPromise);
   } finally {
@@ -762,12 +730,12 @@ test("unexpected SDK stream failure stops the thread cleanly and the next turn r
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
     const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
     yield* client.sendTurn({ params: { threadId }, payload: { text: "crash please" } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped"));
 
-    const postCrashTags = sse.events.map((s) => s.event._tag);
+    const postCrashTags = feed.events.map((s) => s.event._tag);
     expect(postCrashTags).toEqual([
       "ThreadStarted",
       "TurnStarted",
@@ -776,25 +744,25 @@ test("unexpected SDK stream failure stops the thread cleanly and the next turn r
       "TurnCompleted",
       "ThreadStopped",
     ]);
-    const turnErr = sse.events.find((s) => s.event._tag === "TurnCompleted")?.event;
+    const turnErr = feed.events.find((s) => s.event._tag === "TurnCompleted")?.event;
     expect(turnErr?._tag === "TurnCompleted" && turnErr.status).toBe("error");
 
     // Sending to the crashed thread resumes a fresh SDK session first, then runs the turn
-    const resumeStart = sse.events.length;
+    const resumeStart = feed.events.length;
     yield* client.sendTurn({ params: { threadId }, payload: { text: "try again" } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnStarted", resumeStart));
-    expect(sse.events.slice(resumeStart, resumeStart + 2).map((s) => s.event._tag)).toEqual([
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnStarted", resumeStart));
+    expect(feed.events.slice(resumeStart, resumeStart + 2).map((s) => s.event._tag)).toEqual([
       "ThreadResumed",
       "TurnStarted",
     ]);
 
-    const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested", resumeStart));
+    const approval = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested", resumeStart));
     if (approval._tag !== "ApprovalRequested") throw new Error("unreachable");
     yield* client.respondToApproval({
       params: { threadId, requestId: approval.requestId },
       payload: { decision: "allow" },
     });
-    const completed = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", resumeStart));
+    const completed = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", resumeStart));
     expect(completed._tag === "TurnCompleted" && completed.status).toBe("completed");
   });
 
@@ -812,45 +780,45 @@ test("an idle thread stops after ThreadIdleTimeout, never mid-turn, and the next
     const { threadId } = yield* client.startThread({
       payload: { provider: "claude", cwd: "/tmp/idle", initialMessage: { text: "turn 1" } },
     });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
     // A turn waiting on an approval outlives the timeout without being stopped.
-    const approval1 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"));
+    const approval1 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
     if (approval1._tag !== "ApprovalRequested") throw new Error("unreachable");
     yield* Effect.sleep("600 millis");
-    expect(sse.events.some((s) => s.event._tag === "ThreadStopped")).toBe(false);
+    expect(feed.events.some((s) => s.event._tag === "ThreadStopped")).toBe(false);
     yield* client.respondToApproval({
       params: { threadId, requestId: approval1.requestId },
       payload: { decision: "allow" },
     });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
 
     // Once the turn is over, the idle timer stops the session.
-    const stopped = sse.events.length;
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped", stopped));
+    const stopped = feed.events.length;
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stopped));
 
     // A stopped thread still takes a permission mode (applied on resume) and ignores interrupts.
     yield* client.setPermissionMode({ params: { threadId }, payload: { permissionMode: "acceptEdits" } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "PermissionModeChanged", stopped));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "PermissionModeChanged", stopped));
     yield* client.interrupt({ params: { threadId } });
     expect(calls).toHaveLength(1);
 
-    const resumeStart = sse.events.length;
+    const resumeStart = feed.events.length;
     yield* client.sendTurn({ params: { threadId }, payload: { text: "turn 2" } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnStarted", resumeStart));
-    expect(sse.events.slice(resumeStart, resumeStart + 2).map((s) => s.event._tag)).toEqual([
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnStarted", resumeStart));
+    expect(feed.events.slice(resumeStart, resumeStart + 2).map((s) => s.event._tag)).toEqual([
       "ThreadResumed",
       "TurnStarted",
     ]);
     expect(calls[1]).toMatchObject({ cwd: "/tmp/idle", permissionMode: "acceptEdits", resume: threadId });
 
-    const approval2 = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested", resumeStart));
+    const approval2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested", resumeStart));
     if (approval2._tag !== "ApprovalRequested") throw new Error("unreachable");
     yield* client.respondToApproval({
       params: { threadId, requestId: approval2.requestId },
       payload: { decision: "allow" },
     });
-    const completed = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted", resumeStart));
+    const completed = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", resumeStart));
     expect(completed._tag === "TurnCompleted" && completed.status).toBe("completed");
 
     const missing = yield* Effect.flip(client.sendTurn({ params: { threadId: "missing" }, payload: { text: "hi" } }));
@@ -877,7 +845,7 @@ test("permissionMode can be set at start, updated mid-session, and preserved acr
     const { threadId } = yield* client.startThread({
       payload: { provider: "claude", cwd: "/tmp/perm", permissionMode: "auto" },
     });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
     expect(calls[0]?.permissionMode).toBe("auto");
     expect(calls[0]?.allowDangerouslySkipPermissions).toBe(true);
@@ -886,7 +854,7 @@ test("permissionMode can be set at start, updated mid-session, and preserved acr
       params: { threadId },
       payload: { permissionMode: "bypassPermissions" },
     });
-    const changed = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "PermissionModeChanged"));
+    const changed = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "PermissionModeChanged"));
     expect(changed).toEqual({
       _tag: "PermissionModeChanged",
       threadId,
@@ -894,13 +862,13 @@ test("permissionMode can be set at start, updated mid-session, and preserved acr
     });
     expect(modeUpdates).toEqual(["bypassPermissions"]);
 
-    const stopStart = sse.events.length;
+    const stopStart = feed.events.length;
     yield* client.stopThread({ params: { threadId } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped", stopStart));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stopStart));
 
-    const resumeStart = sse.events.length;
+    const resumeStart = feed.events.length;
     yield* client.resumeThread({ params: { threadId } });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resumeStart));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resumeStart));
     expect(calls[1]?.permissionMode).toBe("bypassPermissions");
   });
 
@@ -951,18 +919,18 @@ test("forwards thinking deltas/blocks and subagent messages with parentToolUseId
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
     const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
     yield* client.sendTurn({ params: { threadId }, payload: { text: "analyze" } });
-    const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"));
+    const approval = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
     if (approval._tag !== "ApprovalRequested") throw new Error("unreachable");
     yield* client.respondToApproval({
       params: { threadId, requestId: approval.requestId },
       payload: { decision: "allow" },
     });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
 
-    const events = sse.events.map((s) => s.event);
+    const events = feed.events.map((s) => s.event);
     expect(events.find((e) => e._tag === "ThinkingDelta")).toMatchObject({
       _tag: "ThinkingDelta",
       text: "Step 1. ",
@@ -1016,12 +984,12 @@ test("a long tool output reaches clients as a preview, and whole when asked for"
     const client = yield* HttpApiClient.make(Api);
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
     const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
     yield* client.sendTurn({ params: { threadId }, payload: { text: "read" } });
     const isLong = (event: AppEvent) => event._tag === "ToolCompleted" && event.toolUseId === "tu-long";
-    yield* Effect.promise(() => sse.waitFor(isLong));
+    yield* Effect.promise(() => feed.waitFor(isLong));
 
-    const { seq, event } = sse.events.find(({ event }) => isLong(event))!;
+    const { seq, event } = feed.events.find(({ event }) => isLong(event))!;
     expect(event).toMatchObject({
       output: expect.stringMatching(/^line 0\n/),
       cut: { tail: expect.stringMatching(/line 2999$/) },
@@ -1049,7 +1017,7 @@ const makeRepo = (path: string) => {
   return path;
 };
 
-test("projects endpoints manage normalized folders, SSE emission, thread-filtered SSE exclusion, and SQLite persistence", async () => {
+test("projects endpoints manage normalized folders, the events of them, none for a thread, and SQLite persistence", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hiramake-project-test-"));
   const dbPath = join(dir, "state.sqlite");
   const projA = makeRepo(join(dir, "proj-a"));
@@ -1059,11 +1027,11 @@ test("projects endpoints manage normalized folders, SSE emission, thread-filtere
   mkdirSync(plain);
 
   try {
-    // Phase 1: add, idempotently re-add, validate errors, filter SSE, and remove
+    // Phase 1: add, idempotently re-add, validate errors, filter events, and remove
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api);
       const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
-      const globalSse = yield* openEvents(`${base}/events`);
+      const globalFeed = yield* openEvents(`${base}/events`);
 
       const invalidAdd = yield* Effect.flip(client.addProject({ payload: { cwd: "   " } }));
       expect(invalidAdd._tag).toBe("InvalidProjectPath");
@@ -1076,7 +1044,7 @@ test("projects endpoints manage normalized folders, SSE emission, thread-filtere
 
       const added1 = yield* client.addProject({ payload: { cwd: `${projA}/` } });
       expect(added1).toEqual({ cwd: projA, seq: 1 });
-      const addedEv = yield* Effect.promise(() => globalSse.waitFor((e) => e._tag === "ProjectAdded"));
+      const addedEv = yield* Effect.promise(() => globalFeed.waitFor((e) => e._tag === "ProjectAdded"));
       // The checked-out branch travels with the event
       expect(addedEv).toEqual({ _tag: "ProjectAdded", projectId: expect.any(String), cwd: projA, branch: "main" });
 
@@ -1084,23 +1052,23 @@ test("projects endpoints manage normalized folders, SSE emission, thread-filtere
       const addedDup = yield* client.addProject({ payload: { cwd: projA } });
       expect(addedDup).toEqual({ cwd: projA, seq: 1 });
 
-      // Thread-filtered SSE excludes ProjectAdded/ProjectRemoved
+      // A thread's events excludes ProjectAdded/ProjectRemoved
       const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: `${projB}/` } });
-      const threadSse = yield* openEvents(`${base}/events?threadId=${threadId}`);
-      yield* Effect.promise(() => threadSse.waitFor((e) => e._tag === "ThreadStarted"));
+      const threadFeed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+      yield* Effect.promise(() => threadFeed.waitFor((e) => e._tag === "ThreadStarted"));
 
       const addedC = yield* client.addProject({ payload: { cwd: projC } });
       expect(addedC.cwd).toBe(projC);
-      yield* Effect.promise(() => globalSse.waitFor((e) => e._tag === "ProjectAdded" && e.cwd === projC));
+      yield* Effect.promise(() => globalFeed.waitFor((e) => e._tag === "ProjectAdded" && e.cwd === projC));
 
       // The folder a thread was started in (proj-b) was added as a project too, and can be removed
       const isProjB = (e: AppEvent) => e._tag === "ProjectAdded" && e.cwd === projB;
-      const addedB = yield* Effect.promise(() => globalSse.waitFor(isProjB));
+      const addedB = yield* Effect.promise(() => globalFeed.waitFor(isProjB));
       if (addedB._tag !== "ProjectAdded") throw new Error("unreachable");
       const { projectId } = addedB;
       const isRemoved = (e: AppEvent) => e._tag === "ProjectRemoved" && e.projectId === projectId;
       yield* client.removeProject({ query: { cwd: projB } });
-      yield* Effect.promise(() => globalSse.waitFor(isRemoved));
+      yield* Effect.promise(() => globalFeed.waitFor(isRemoved));
 
       // Missing / invalid remove errors
       const missingRemove = yield* Effect.flip(client.removeProject({ query: { cwd: projB } }));
@@ -1108,15 +1076,15 @@ test("projects endpoints manage normalized folders, SSE emission, thread-filtere
       const invalidRemove = yield* Effect.flip(client.removeProject({ query: { cwd: "  " } }));
       expect(invalidRemove._tag).toBe("InvalidProjectPath");
 
-      // Thread-filtered SSE saw only ThreadStarted, never ProjectAdded/ProjectRemoved
-      expect(threadSse.events.map((s) => s.event._tag)).toEqual(["ThreadStarted"]);
-      expect(globalSse.events.filter((s) => s.event._tag === "ProjectAdded")).toHaveLength(3);
+      // A thread's events saw only ThreadStarted, never ProjectAdded/ProjectRemoved
+      expect(threadFeed.events.map((s) => s.event._tag)).toEqual(["ThreadStarted"]);
+      expect(globalFeed.events.filter((s) => s.event._tag === "ProjectAdded")).toHaveLength(3);
 
       // It is the same project when a thread is started there again
-      const since = globalSse.events.length;
+      const since = globalFeed.events.length;
       yield* client.startThread({ payload: { provider: "claude", cwd: projB } });
-      expect(yield* Effect.promise(() => globalSse.waitFor(isProjB, since))).toMatchObject({ projectId });
-      expect(yield* Effect.promise(() => globalSse.waitFor((e) => e._tag === "ThreadStarted", since))).toMatchObject({
+      expect(yield* Effect.promise(() => globalFeed.waitFor(isProjB, since))).toMatchObject({ projectId });
+      expect(yield* Effect.promise(() => globalFeed.waitFor((e) => e._tag === "ThreadStarted", since))).toMatchObject({
         projectId,
       });
       yield* client.removeProject({ query: { cwd: projB } });
@@ -1156,7 +1124,7 @@ test("createWorktree lays out <root>/<project>/<worktree>, separates same-named 
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api);
       const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
-      const sse = yield* openEvents(`${base}/events`);
+      const feed = yield* openEvents(`${base}/events`);
 
       const notAdded = yield* Effect.flip(client.createWorktree({ payload: { projectCwd: repoA } }));
       expect(notAdded._tag).toBe("ProjectNotFound");
@@ -1181,7 +1149,7 @@ test("createWorktree lays out <root>/<project>/<worktree>, separates same-named 
       expect(wt3.path).toBe(join(root, "app", "wt-3"));
 
       const created = yield* Effect.promise(() =>
-        sse.waitFor((e) => e._tag === "WorktreeCreated" && e.branch === "wt-3"),
+        feed.waitFor((e) => e._tag === "WorktreeCreated" && e.branch === "wt-3"),
       );
       expect(created).toEqual({
         _tag: "WorktreeCreated",
@@ -1209,7 +1177,7 @@ test("createWorktree lays out <root>/<project>/<worktree>, separates same-named 
         worktreeRoot: otherRoot,
       });
       const settingsEv = yield* Effect.promise(() =>
-        sse.waitFor((e) => e._tag === "SettingsUpdated" && e.worktreeRoot === otherRoot),
+        feed.waitFor((e) => e._tag === "SettingsUpdated" && e.worktreeRoot === otherRoot),
       );
       expect(settingsEv._tag).toBe("SettingsUpdated");
 
@@ -1244,7 +1212,7 @@ test("removeWorktree deletes its threads and branch by default, keeps them when 
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api);
       const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
-      const sse = yield* openEvents(`${base}/events`);
+      const feed = yield* openEvents(`${base}/events`);
 
       yield* client.addProject({ payload: { cwd: repo } });
       const wtA = yield* client.createWorktree({ payload: { projectCwd: repo } });
@@ -1279,12 +1247,12 @@ test("removeWorktree deletes its threads and branch by default, keeps them when 
       expect(git(repo, "worktree", "list", "--porcelain")).not.toContain(wtA.path);
       expect(git(repo, "branch", "--list", "wt-a")).toBe("");
 
-      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "WorktreeRemoved"));
-      const tagsForA = sse.events
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "WorktreeRemoved"));
+      const tagsForA = feed.events
         .filter((s) => "threadId" in s.event && s.event.threadId === threadA)
         .map((s) => s.event._tag);
       expect(tagsForA).toEqual(["ThreadStarted", "ThreadStopped", "ThreadDeleted"]);
-      const idx = (tag: string) => sse.events.findIndex((s) => s.event._tag === tag);
+      const idx = (tag: string) => feed.events.findIndex((s) => s.event._tag === tag);
       expect(idx("ThreadDeleted")).toBeLessThan(idx("WorktreeRemoved"));
 
       // The deleted thread's history is gone from the log
@@ -1351,19 +1319,19 @@ test("startThread with initialMessage atomically emits ThreadStarted + TurnStart
         initialMessage: { text: "hello first turn" },
       },
     });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
-    const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"));
+    const approval = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
     if (approval._tag !== "ApprovalRequested") throw new Error("unreachable");
     yield* client.respondToApproval({
       params: { threadId, requestId: approval.requestId },
       payload: { decision: "allow" },
     });
 
-    const done = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+    const done = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
     expect(done._tag === "TurnCompleted" && done.status).toBe("completed");
 
-    const started = sse.events.find((s) => s.event._tag === "ThreadStarted")?.event;
+    const started = feed.events.find((s) => s.event._tag === "ThreadStarted")?.event;
     expect(started).toEqual({
       _tag: "ThreadStarted",
       threadId,
@@ -1371,7 +1339,7 @@ test("startThread with initialMessage atomically emits ThreadStarted + TurnStart
       provider: "claude",
       cwd: "/tmp/init-msg",
     });
-    const turnStarted = sse.events.find((s) => s.event._tag === "TurnStarted")?.event;
+    const turnStarted = feed.events.find((s) => s.event._tag === "TurnStarted")?.event;
     expect(turnStarted).toMatchObject({
       _tag: "TurnStarted",
       threadId,
@@ -1441,10 +1409,10 @@ test("claude suggestions emit ApprovalRequested.options and return updatedPermis
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
     const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
     yield* client.sendTurn({ params: { threadId }, payload: { text: "check git" } });
-    const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"));
+    const approval = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
     if (approval._tag !== "ApprovalRequested") throw new Error("unreachable");
     expect(approval.options).toEqual([
       { id: "allow_once", label: "今回のみ許可", kind: "allow_once" },
@@ -1462,7 +1430,7 @@ test("claude suggestions emit ApprovalRequested.options and return updatedPermis
       payload: { decision: "allow", optionId: "allow_always" },
     });
 
-    const resolved = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalResolved"));
+    const resolved = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalResolved"));
     expect(resolved).toEqual({
       _tag: "ApprovalResolved",
       threadId,
@@ -1470,7 +1438,7 @@ test("claude suggestions emit ApprovalRequested.options and return updatedPermis
       decision: "allow",
       optionId: "allow_always",
     });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
     expect(permissionResults).toEqual([{ behavior: "allow", updatedPermissions: suggestions }]);
   });
 
@@ -1539,10 +1507,10 @@ test("claude AskUserQuestion forwards answers via updatedInput on approval respo
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
     const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
     yield* client.sendTurn({ params: { threadId }, payload: { text: "ask me" } });
-    const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"));
+    const approval = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
     if (approval._tag !== "ApprovalRequested") throw new Error("unreachable");
     expect(approval.toolName).toBe("AskUserQuestion");
     expect(approval.options).toBeUndefined();
@@ -1552,7 +1520,7 @@ test("claude AskUserQuestion forwards answers via updatedInput on approval respo
       payload: { decision: "allow", answers: { "Which framework?": "Effect" } },
     });
 
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
     expect(permissionResults).toEqual([
       {
         behavior: "allow",
@@ -1658,16 +1626,16 @@ test("setModel updates active thread, rejects running turn and archived thread, 
       const { threadId } = yield* client.startThread({
         payload: { provider: "claude", cwd: repo, model: "opus" },
       });
-      const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+      const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
       yield* client.setModel({ params: { threadId }, payload: { model: "sonnet" } });
-      const changed = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ModelChanged"));
+      const changed = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ModelChanged"));
       expect(changed).toEqual({ _tag: "ModelChanged", threadId, model: "sonnet" });
       expect(modelCalls).toEqual(["sonnet"]);
 
       // Mid-turn setModel fails with TurnInProgress
       yield* client.sendTurn({ params: { threadId }, payload: { text: "running turn" } });
-      const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"));
+      const approval = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
       if (approval._tag !== "ApprovalRequested") throw new Error("unreachable");
       const busy = yield* Effect.flip(client.setModel({ params: { threadId }, payload: { model: "haiku" } }));
       expect(busy._tag).toBe("TurnInProgress");
@@ -1675,20 +1643,20 @@ test("setModel updates active thread, rejects running turn and archived thread, 
         params: { threadId, requestId: approval.requestId },
         payload: { decision: "allow" },
       });
-      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
 
       // Stopped thread records ModelChanged and resumes with it
-      const stopIdx = sse.events.length;
+      const stopIdx = feed.events.length;
       yield* client.stopThread({ params: { threadId } });
-      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
 
       yield* client.setModel({ params: { threadId }, payload: { model: "haiku" } });
-      const stoppedChanged = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ModelChanged", stopIdx));
+      const stoppedChanged = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ModelChanged", stopIdx));
       expect(stoppedChanged).toEqual({ _tag: "ModelChanged", threadId, model: "haiku" });
 
-      const resumeIdx = sse.events.length;
+      const resumeIdx = feed.events.length;
       yield* client.resumeThread({ params: { threadId } });
-      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
       expect(calls[1]?.model).toBe("haiku");
 
       // Archived thread rejects setModel
@@ -1786,41 +1754,41 @@ test("per-agent settings validate modes, trim visibleModels, apply to new/active
     expect(calls[0]?.permissionMode).toBe("acceptEdits");
     expect(calls[1]?.permissionMode).toBe("acceptEdits");
 
-    const sse1 = yield* openEvents(`${base}/events?threadId=${t1}`);
-    const sse2 = yield* openEvents(`${base}/events?threadId=${t2}`);
+    const feed1 = yield* openEvents(`${base}/events?threadId=${t1}`);
+    const feed2 = yield* openEvents(`${base}/events?threadId=${t2}`);
 
     // Stop t2 before updating agent settings; keep t1 active
     yield* client.stopThread({ params: { threadId: t2 } });
-    yield* Effect.promise(() => sse2.waitFor((e) => e._tag === "ThreadStopped"));
+    yield* Effect.promise(() => feed2.waitFor((e) => e._tag === "ThreadStopped"));
 
     // Explicit per-thread mode on t2 before the next settings update
     yield* client.setPermissionMode({ params: { threadId: t2 }, payload: { permissionMode: "plan" } });
 
     // Updating agent permissionMode updates active t1 immediately
-    const beforeSettingsIdx1 = sse1.events.length;
+    const beforeSettingsIdx1 = feed1.events.length;
     yield* client.updateSettings({
       payload: { agents: { claude: { permissionMode: "auto" } } },
     });
     const modeChanged1 = yield* Effect.promise(() =>
-      sse1.waitFor((e) => e._tag === "PermissionModeChanged", beforeSettingsIdx1),
+      feed1.waitFor((e) => e._tag === "PermissionModeChanged", beforeSettingsIdx1),
     );
     expect(modeChanged1).toEqual({ _tag: "PermissionModeChanged", threadId: t1, permissionMode: "auto" });
     expect(modeUpdates).toEqual(["auto"]);
 
     // Stopped t2 picks up "auto" when resumed (settings update seq > t2's permissionModeSeq)
-    const resumeIdx2 = sse2.events.length;
+    const resumeIdx2 = feed2.events.length;
     yield* client.resumeThread({ params: { threadId: t2 } });
-    yield* Effect.promise(() => sse2.waitFor((e) => e._tag === "ThreadResumed", resumeIdx2));
+    yield* Effect.promise(() => feed2.waitFor((e) => e._tag === "ThreadResumed", resumeIdx2));
     expect(calls[2]?.permissionMode).toBe("auto");
 
     // Newer per-thread override on t2 is preserved across resume when no newer agent setting happened
     yield* client.setPermissionMode({ params: { threadId: t2 }, payload: { permissionMode: "dontAsk" } });
-    const stopIdx2 = sse2.events.length;
+    const stopIdx2 = feed2.events.length;
     yield* client.stopThread({ params: { threadId: t2 } });
-    yield* Effect.promise(() => sse2.waitFor((e) => e._tag === "ThreadStopped", stopIdx2));
-    const resumeIdx2b = sse2.events.length;
+    yield* Effect.promise(() => feed2.waitFor((e) => e._tag === "ThreadStopped", stopIdx2));
+    const resumeIdx2b = feed2.events.length;
     yield* client.resumeThread({ params: { threadId: t2 } });
-    yield* Effect.promise(() => sse2.waitFor((e) => e._tag === "ThreadResumed", resumeIdx2b));
+    yield* Effect.promise(() => feed2.waitFor((e) => e._tag === "ThreadResumed", resumeIdx2b));
     expect(calls[3]?.permissionMode).toBe("dontAsk");
   });
 
@@ -1853,16 +1821,16 @@ test("setEffort updates active thread, rejects running turn and archived thread,
         payload: { provider: "claude", cwd: repo, model: "opus", effort: "medium" },
       });
       expect(calls[0]?.effort).toBe("medium");
-      const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
+      const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
       yield* client.setEffort({ params: { threadId }, payload: { effort: "xhigh" } });
-      const changed = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "EffortChanged"));
+      const changed = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "EffortChanged"));
       expect(changed).toEqual({ _tag: "EffortChanged", threadId, effort: "xhigh" });
       expect(flagUpdates).toEqual([{ effortLevel: "xhigh" }]);
 
       // Mid-turn setEffort fails with TurnInProgress
       yield* client.sendTurn({ params: { threadId }, payload: { text: "running turn" } });
-      const approval = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"));
+      const approval = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
       if (approval._tag !== "ApprovalRequested") throw new Error("unreachable");
       const busy = yield* Effect.flip(client.setEffort({ params: { threadId }, payload: { effort: "low" } }));
       expect(busy._tag).toBe("TurnInProgress");
@@ -1870,20 +1838,20 @@ test("setEffort updates active thread, rejects running turn and archived thread,
         params: { threadId, requestId: approval.requestId },
         payload: { decision: "allow" },
       });
-      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnCompleted"));
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
 
       // Stopped thread records EffortChanged and resumes with it
-      const stopIdx = sse.events.length;
+      const stopIdx = feed.events.length;
       yield* client.stopThread({ params: { threadId } });
-      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
 
       yield* client.setEffort({ params: { threadId }, payload: { effort: "max" } });
-      const stoppedChanged = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "EffortChanged", stopIdx));
+      const stoppedChanged = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "EffortChanged", stopIdx));
       expect(stoppedChanged).toEqual({ _tag: "EffortChanged", threadId, effort: "max" });
 
-      const resumeIdx = sse.events.length;
+      const resumeIdx = feed.events.length;
       yield* client.resumeThread({ params: { threadId } });
-      yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
       expect(calls[1]?.effort).toBe("max");
 
       // Archived thread rejects setEffort
@@ -2037,10 +2005,10 @@ test("files sent with a message reach Claude, show in the log, and go away with 
     const { threadId } = yield* client.startThread({
       payload: { provider: "claude", cwd, initialMessage: { text: "look", attachmentIds: [image.id, page.id] } },
     });
-    const sse = yield* openEvents(`${base}/events?threadId=${threadId}`);
-    const started = yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnStarted"));
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const started = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnStarted"));
     expect(started).toMatchObject({ text: "look", attachments: [image, page] });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "ApprovalRequested"));
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
 
     const directory = calls[0]!.additionalDirectories![0]!;
     const pagePath = join(directory, page.id, "_a_b.html");
@@ -2089,7 +2057,7 @@ test("a message needs text or files, and a missing file stops it before its thre
       );
     expect((yield* post("/threads/t1/turns", { text: "", attachmentIds: [] })).status).toBe(400);
 
-    const sse = yield* openEvents(`${base}/events`);
+    const feed = yield* openEvents(`${base}/events`);
     const missing = yield* Effect.flip(
       client.startThread({
         payload: { provider: "claude", cwd: "/tmp", initialMessage: { text: "look", attachmentIds: ["nope"] } },
@@ -2112,8 +2080,8 @@ test("a message needs text or files, and a missing file stops it before its thre
     const { threadId } = yield* client.startThread({
       payload: { provider: "claude", cwd: "/tmp", initialMessage: { text: "", attachmentIds: [id] } },
     });
-    yield* Effect.promise(() => sse.waitFor((e) => e._tag === "TurnStarted" && e.threadId === threadId));
-    expect(sse.events.map(({ event }) => event).slice(0, 2)).toMatchObject([
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnStarted" && e.threadId === threadId));
+    expect(feed.events.map(({ event }) => event).slice(0, 2)).toMatchObject([
       { _tag: "ProjectAdded", cwd: "/tmp" },
       { _tag: "ThreadStarted", threadId },
     ]);

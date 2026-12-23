@@ -2,7 +2,7 @@ import { Context, Effect, flow, Layer } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
 import { Api } from "@hiramake/protocol";
-import { DesktopBridge } from "./DesktopBridge";
+import { ServerConnection } from "./ServerConnection";
 
 /** Typed client for the hiramake server, generated from the shared HttpApi. */
 export class HiramakeClient extends Context.Service<HiramakeClient, HttpApiClient.ForApi<typeof Api>>()(
@@ -11,10 +11,11 @@ export class HiramakeClient extends Context.Service<HiramakeClient, HttpApiClien
   static readonly layer = Layer.effect(
     HiramakeClient,
     Effect.gen(function* () {
-      const { config } = yield* DesktopBridge;
+      const { url, token, refused } = yield* ServerConnection;
       return yield* HttpApiClient.make(Api, {
-        transformClient: HttpClient.mapRequest(
-          flow(HttpClientRequest.prependUrl(config.serverUrl), HttpClientRequest.bearerToken(config.serverToken)),
+        transformClient: flow(
+          HttpClient.mapRequest(flow(HttpClientRequest.prependUrl(url), HttpClientRequest.bearerToken(token))),
+          HttpClient.tap(({ status }) => (status === 401 ? refused : Effect.void)),
         ),
       });
     }),

@@ -23,7 +23,7 @@ import {
   RemoveWorktree,
   RunWorktreeSetup,
 } from "../../src/renderer/services/Commands";
-import { DesktopBridge } from "../../src/renderer/services/DesktopBridge";
+import { testConnection } from "../connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/renderer/fixtures/live";
 import { sampleProviderCatalog } from "../../src/renderer/fixtures/workspace";
 import { NewThreadPanel, NewThreadPanelEvents } from "../../src/renderer/components/thread/NewThreadPanel";
@@ -412,12 +412,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
   );
 
   const PlatformTest = Layer.mergeAll(
-    DesktopBridge.layer({
-      serverUrl: "http://127.0.0.1:4100",
-      serverToken: "token",
-      defaultCwd: "/tmp",
-      homeDir: null,
-    }),
+    testConnection,
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req) => Effect.succeed(HttpClientResponse.fromWeb(req, new Response("", { status: 204 })))),

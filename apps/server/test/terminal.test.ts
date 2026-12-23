@@ -25,6 +25,7 @@ import { TerminalLimits, TerminalService, TerminalShellConfig } from "../src/Ter
 import { WorktreeService } from "../src/WorktreeService";
 import { WorktreeSetupService } from "../src/WorktreeSetupService";
 import { tempAttachmentsLayer } from "./attachments";
+import { hostLayer } from "./host";
 
 const unusedQuery = (() => {
   throw new Error("Claude query unused in terminal tests");
@@ -90,6 +91,7 @@ const makeTestLive = (
     Layer.provideMerge(tempAttachmentsLayer),
     Layer.provideMerge(Database.layer(":memory:")),
     Layer.provideMerge(Git.layer),
+    Layer.provideMerge(hostLayer),
     Layer.provideMerge(BunServices.layer),
   );
 
@@ -311,7 +313,7 @@ test("a terminal's WebSocket opens with a signed path, and not without one or fr
   const baseDir = mkdtempSync(join(tmpdir(), "hiramake-term-guard-"));
   try {
     const repo = makeTempGitRepo(baseDir);
-    const guard = { token: "the-token", allowedOrigins: ["hiramake://app"], hostname: "127.0.0.1" };
+    const guard = { token: "the-token", uiOrigin: "http://localhost:3000", hostname: "127.0.0.1" };
 
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api, {
@@ -328,11 +330,11 @@ test("a terminal's WebSocket opens with a signed path, and not without one or fr
         Effect.promise(() =>
           fetch(`${base}${url}`, { headers: { Origin: origin, Upgrade: "websocket", Connection: "Upgrade" } }),
         ).pipe(Effect.map((res) => res.status));
-      expect(yield* upgrade(path, "hiramake://app")).toBe(401);
+      expect(yield* upgrade(path, guard.uiOrigin)).toBe(401);
       expect(yield* upgrade(signed, "https://evil.example")).toBe(403);
 
       const conn = yield* Effect.promise(() =>
-        connectTerminalWs(`${base.replace(/^http/, "ws")}${signed}`, { Origin: "hiramake://app" }),
+        connectTerminalWs(`${base.replace(/^http/, "ws")}${signed}`, { Origin: guard.uiOrigin }),
       );
       const ready = yield* Effect.promise(() => conn.waitForServerMsg((m) => m._tag === "Ready"));
       expect(ready._tag).toBe("Ready");

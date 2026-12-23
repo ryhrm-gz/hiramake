@@ -18,7 +18,7 @@ export const sampleFiles: ReadonlyArray<FileEntry> = [
   directory("apps/server"),
   file("apps/server/src/Git.ts"),
   file("apps/server/src/Http.ts"),
-  file("apps/desktop/src/preload/api.ts"),
+  file("apps/desktop/src/renderer/index.ts"),
   file("apps/desktop/src/renderer/fixtures/git.ts"),
   file("apps/desktop/src/renderer/components/app/App.ts"),
   file("apps/desktop/src/renderer/components/kit/Tip.ts"),

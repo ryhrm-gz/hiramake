@@ -662,7 +662,12 @@ export const AppNoDeps = AppDef.make({
         return $.model;
       }
       return $.evolve({ error: null }).run(
-        Command.map(PickDirectory.make(), (path) => AppMessage.CompletedPickDirectory({ path })),
+        PickDirectory.make().pipe(
+          Command.match({
+            onSuccess: (path) => AppMessage.CompletedPickDirectory({ path }),
+            onFailure: (err) => AppMessage.FailedAddProject({ message: err.message }),
+          }),
+        ),
       );
     },
     CompletedPickDirectory: ($, { path }) => {
@@ -1139,7 +1144,7 @@ export const AppNoDeps = AppDef.make({
 const AppDomainLive = Layer.mergeAll(
   // One feed for both, so every thread on screen follows the workspace's connection.
   Layer.mergeAll(
-    LiveWorkspace.layer.pipe(Layer.provide(HiramakeEvents.layer)),
+    LiveWorkspace.layer.pipe(Layer.provide(HiramakeEvents.layer.pipe(Layer.provide(HiramakeClient.layer)))),
     LiveThread.layer.pipe(Layer.provide(HiramakeClient.layer)),
   ).pipe(Layer.provide(EventFeed.layer)),
   ProviderModels.layer.pipe(Layer.provide(HiramakeClient.layer)),
@@ -1168,9 +1173,9 @@ const AppDomainLive = Layer.mergeAll(
   ConfirmRemoveWorktree.layer,
   ConfirmDeleteThread.layer,
   DeleteThread.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  PickDirectory.layer,
-  OpenInEditor.layer,
-  OpenInTerminal.layer,
+  PickDirectory.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  OpenInEditor.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  OpenInTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
   CopyText.layer,
   SavePreferences.layer,
   SaveOpenTabs.layer,

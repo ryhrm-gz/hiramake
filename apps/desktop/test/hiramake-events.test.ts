@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import { Effect, Fiber, Layer, Stream } from "effect";
-import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
+import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { Query } from "effect/ui";
 import {
   applyStoredEvent,
   emptyWorkspace,
+  isSignedPath,
   type StoredEvent,
   toSnapshot,
   type WorkspaceState,
@@ -17,13 +18,14 @@ import {
   type GitRefsUpdatedItem,
   HiramakeEvents,
 } from "../src/renderer/services/HiramakeEvents";
-import { DesktopBridge } from "../src/renderer/services/DesktopBridge";
+import { ServerConnection } from "../src/renderer/services/ServerConnection";
 import { EventFeed } from "../src/renderer/services/EventFeed";
 import { LiveThread } from "../src/renderer/state/LiveThread";
 import { gitChangeOf, LiveWorkspace, type RunningTools } from "../src/renderer/state/LiveWorkspace";
 import { WorktreeGitStatus } from "../src/renderer/services/GitQueries";
 import { makeGitStatus } from "../src/renderer/fixtures/git";
 import type { TimelineItem } from "../src/renderer/state/Timeline";
+import { testConnection } from "./connection";
 
 const stored1: StoredEvent = {
   seq: 1,
@@ -36,25 +38,6 @@ const stored2: StoredEvent = {
   at: "2026-12-13T10:00:02.000Z",
   event: { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "hello" },
 };
-
-const sseBody = (chunks: ReadonlyArray<string>): ReadableStream<Uint8Array> => {
-  const encoder = new TextEncoder();
-  return new ReadableStream({
-    start(controller) {
-      for (const chunk of chunks) {
-        controller.enqueue(encoder.encode(chunk));
-      }
-      controller.close();
-    },
-  });
-};
-
-const BridgeTest = DesktopBridge.layer({
-  serverUrl: "http://127.0.0.1:4100",
-  serverToken: "token",
-  defaultCwd: "/tmp",
-  homeDir: null,
-});
 
 const stored3: StoredEvent = {
   seq: 3,
@@ -70,91 +53,86 @@ const snapshot = (...events: ReadonlyArray<StoredEvent>): EventStreamItem => ({
 });
 const live = (stored: StoredEvent): EventStreamItem => ({ _tag: "Event", stored });
 
-test("HiramakeEvents gives the workspace as it is, then each event and pull, and fails with EventsDisconnected on EOF", async () => {
-  const seenRequests: Array<{ url: string; accept: string | undefined }> = [];
-  const mockHttp = Layer.succeed(
-    HttpClient.HttpClient,
-    HttpClient.make((req, url) => {
-      seenRequests.push({ url: url.toString(), accept: req.headers["accept"] });
-      const payload = [
-        ": ping\n\n",
-        `event: message\ndata: ${JSON.stringify(toSnapshot(workspaceAfter(stored1, stored2)))}\n\n`,
-        `id: 3\nevent: message\ndata: ${JSON.stringify(stored3)}\n\n`,
-        `event: message\ndata: ${JSON.stringify({ _tag: "GitRefsUpdated" })}\n\n`,
-      ];
-      return Effect.succeed(
-        HttpClientResponse.fromWeb(
-          req,
-          new Response(sseBody(payload), {
-            status: 200,
-            headers: { "content-type": "text/event-stream" },
-          }),
-        ),
-      );
-    }),
-  );
+/** A server whose `/events` sends `messages` and closes, and which takes every request, or answers them with `status`. */
+const eventsServer = (messages: ReadonlyArray<unknown>, status = 204) => {
+  const requests: Array<{ readonly path: string; readonly signed: boolean; readonly auth: string | null }> = [];
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: async (request, server) => {
+      const { pathname, search } = new URL(request.url);
+      requests.push({
+        path: pathname,
+        signed: await Effect.runPromise(isSignedPath("token", `${pathname}${search}`)),
+        auth: request.headers.get("authorization"),
+      });
+      if (pathname === "/events" && server.upgrade(request)) return undefined;
+      return new Response(null, { status });
+    },
+    websocket: {
+      open: (socket) => {
+        for (const message of messages) socket.send(JSON.stringify(message));
+        socket.close(1001);
+      },
+      message: () => {},
+    },
+  });
+  return { requests, url: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true) };
+};
 
-  const emitted: Array<EventStreamItem | GitRefsUpdatedItem> = [];
-  const err = await Effect.gen(function* () {
-    const events = yield* HiramakeEvents;
-    return yield* events.stream.pipe(
-      Stream.tap((item) => Effect.sync(() => emitted.push(item))),
-      Stream.runDrain,
+/** What `HiramakeEvents` gives from the server at `url` until it fails, why it did, and whether the token was refused. */
+const follow = async (url: string) => {
+  const items: Array<EventStreamItem | GitRefsUpdatedItem> = [];
+  let refused = 0;
+  const connection = Layer.succeed(ServerConnection, {
+    url,
+    token: "token",
+    refused: Effect.sync(() => void refused++),
+  });
+  const error = await HiramakeEvents.use(({ stream }) =>
+    stream.pipe(
+      Stream.runForEach((item) => Effect.sync(() => items.push(item))),
       Effect.flip,
-    );
-  }).pipe(
-    Effect.provide(HiramakeEvents.layer.pipe(Layer.provide(Layer.mergeAll(BridgeTest, mockHttp)))),
-    Effect.runPromise,
-  );
-
-  expect(seenRequests).toEqual([{ url: "http://127.0.0.1:4100/events", accept: "text/event-stream" }]);
-  expect(emitted).toEqual([snapshot(stored1, stored2), live(stored3), { _tag: "GitRefsUpdated" }]);
-  expect(err).toBeInstanceOf(EventsDisconnected);
-});
-
-test("HiramakeEvents normalizes non-2xx HTTP responses to EventsDisconnected", async () => {
-  const mockHttp = Layer.succeed(
-    HttpClient.HttpClient,
-    HttpClient.make((req) =>
-      Effect.succeed(HttpClientResponse.fromWeb(req, new Response("unavailable", { status: 503 }))),
     ),
-  );
-
-  const err = await Effect.gen(function* () {
-    const events = yield* HiramakeEvents;
-    return yield* events.stream.pipe(Stream.runDrain, Effect.flip);
-  }).pipe(
-    Effect.provide(HiramakeEvents.layer.pipe(Layer.provide(Layer.mergeAll(BridgeTest, mockHttp)))),
-    Effect.runPromise,
-  );
-
-  expect(err).toBeInstanceOf(EventsDisconnected);
-});
-
-test("HiramakeEvents normalizes transport failures to EventsDisconnected", async () => {
-  const mockHttp = Layer.succeed(
-    HttpClient.HttpClient,
-    HttpClient.make((req) =>
-      Effect.fail(
-        new HttpClientError.HttpClientError({
-          reason: new HttpClientError.TransportError({ request: req, cause: new Error("ECONNREFUSED") }),
-        }),
+  ).pipe(
+    Effect.provide(
+      HiramakeEvents.layer.pipe(
+        Layer.provide(HiramakeClient.layer),
+        Layer.provide([connection, FetchHttpClient.layer]),
       ),
     ),
-  );
-
-  const err = await Effect.gen(function* () {
-    const events = yield* HiramakeEvents;
-    return yield* events.stream.pipe(Stream.runDrain, Effect.flip);
-  }).pipe(
-    Effect.provide(HiramakeEvents.layer.pipe(Layer.provide(Layer.mergeAll(BridgeTest, mockHttp)))),
     Effect.runPromise,
   );
+  return { items, error, refused };
+};
 
-  expect(err).toBeInstanceOf(EventsDisconnected);
+test("HiramakeEvents gives the workspace as it is, then each event and pull, and fails when the connection ends", async () => {
+  const server = eventsServer([toSnapshot(workspaceAfter(stored1, stored2)), stored3, { _tag: "GitRefsUpdated" }]);
+  const { items, error, refused } = await follow(server.url);
+  await server.stop();
+  expect(items).toEqual([snapshot(stored1, stored2), live(stored3), { _tag: "GitRefsUpdated" }]);
+  expect(error).toBeInstanceOf(EventsDisconnected);
+  expect(refused).toBe(0);
+  // A WebSocket has only its URL, which is signed: the token is not in it.
+  expect(server.requests).toEqual([
+    { path: "/health", signed: false, auth: "Bearer token" },
+    { path: "/events", signed: true, auth: null },
+  ]);
 });
 
-/** Stands in for the SSE connection: each connection gives its `items`, then drops, the last one excepted. */
+test("HiramakeEvents fails with EventsDisconnected when the server refuses or is gone, and tells of a refused token", async () => {
+  const refusing = eventsServer([], 401);
+  expect(await follow(refusing.url)).toMatchObject({ items: [], error: { _tag: "EventsDisconnected" }, refused: 1 });
+  await refusing.stop();
+  expect(refusing.requests.map(({ path }) => path)).toEqual(["/health"]);
+
+  const failing = eventsServer([], 503);
+  expect(await follow(failing.url)).toMatchObject({ error: { _tag: "EventsDisconnected" }, refused: 0 });
+  await failing.stop();
+  expect(await follow(failing.url)).toMatchObject({ error: { _tag: "EventsDisconnected" }, refused: 0 });
+});
+
+/** Stands in for the connection to the server: each connection gives its `items`, then drops, the last one excepted. */
 const connections = (...connections: ReadonlyArray<ReadonlyArray<EventStreamItem | GitRefsUpdatedItem>>) => {
   let connected = 0;
   const layer = Layer.succeed(
@@ -240,7 +218,7 @@ const threadServer = (log: ReadonlyArray<StoredEvent>, failures = 0) => {
   const requests: Array<string> = [];
   const layer = HiramakeClient.layer.pipe(
     Layer.provide([
-      BridgeTest,
+      testConnection,
       Layer.succeed(
         HttpClient.HttpClient,
         HttpClient.make((req, url) => {

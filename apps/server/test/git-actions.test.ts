@@ -24,6 +24,7 @@ import { TerminalService } from "../src/TerminalService";
 import { WorktreeService } from "../src/WorktreeService";
 import { WorktreeSetupService } from "../src/WorktreeSetupService";
 import { tempAttachmentsLayer } from "./attachments";
+import { hostLayer } from "./host";
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-git-actions-")));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -98,6 +99,7 @@ const makeLive = (queryFn: typeof query) =>
         Layer.provideMerge(tempAttachmentsLayer),
         Layer.provideMerge(Database.layer(":memory:")),
         Layer.provideMerge(Git.layer),
+        Layer.provideMerge(hostLayer),
         Layer.provideMerge(BunServices.layer),
       ),
     ),

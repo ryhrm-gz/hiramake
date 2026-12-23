@@ -2,21 +2,27 @@
 
 `apps/desktop/src/renderer/` is organized by layer and feature:
 
-- `index.ts` and `global.d.ts`: renderer entrypoint and ambient window types.
+- `index.ts` and `global.d.ts`: the page's entrypoint, which logs in and mounts the app, and ambient types.
 - `styles/`: the Tailwind entry and base styles (`global.css`) and the theme (`theme.css`).
-- `services/`: Effect services (`DesktopBridge`, `HiramakeClient`, `HiramakeEvents`, `EventFeed`, `Commands`, `*Queries`).
-- `state/`: what views read from the workspace (`WorkspaceState.ts`; the state itself and `applyStoredEvent` are in `@hiramake/protocol`, shared with the server) and its live SSE projection (`LiveWorkspace`), one thread's timeline (`Timeline`) and its live projection (`LiveThread`), this app's own preferences (`Preferences`: theme and send key, kept in `localStorage` by `services/PreferencesStore.ts`; every other setting is the server's), the tabs open in each worktree (`OpenTabs`, kept the same way by `services/OpenTabsStore.ts`), and how the app is laid out (`Layout`, by `services/LayoutStore.ts`).
+- `services/`: Effect services (`Session`, `ServerConnection`, `HiramakeClient`, `HiramakeEvents`, `EventFeed`, `Commands`, `*Queries`).
+- `state/`: what views read from the workspace (`WorkspaceState.ts`; the state itself and `applyStoredEvent` are in `@hiramake/protocol`, shared with the server) and its live projection (`LiveWorkspace`), one thread's timeline (`Timeline`) and its live projection (`LiveThread`), this app's own preferences (`Preferences`: theme and send key, kept in `localStorage` by `services/PreferencesStore.ts`; every other setting is the server's), the tabs open in each worktree (`OpenTabs`, kept the same way by `services/OpenTabsStore.ts`), and how the app is laid out (`Layout`, by `services/LayoutStore.ts`).
 - `parsers/`: pure text/payload parsers (`DiffParser`, `ToolCallParser`, `SvgParser`, and `CodeHighlighter`, which turns code into lines of scoped tokens with `lowlight`).
 - `components/`: UI components grouped by feature (`app/`, `thread/`, `files/`, `git/`, `code/`, `terminal/`, `settings/`, `icon/`, `kit/`), with co-located `.cases.ts`. A feature's non-component files sit in its `lib/`. `kit/` holds the app's styled wrappers around `effect/ui/kit`, and `kit/lib/styles.ts` the class strings features share.
 - `fixtures/`: fake Command/Query Layers and state builders for workbench cases and tests.
 
 # The server and its token
 
-- The app runs the server as its child (`src/main/managedServer.ts` over `serverProcess.ts`; `--managed` in `apps/server/src/main.ts`). It gives it a new random token on stdin, the server picks a free port and answers with its URL, and it ends when stdin closes. So quitting the app stops the agents, after a question if any runs (`GET /threads/running`).
-- `bun run dev` in the repository's root runs the server next to the app instead, as Electron restarts with each change to the main process. Both get the token from `HIRAMAKE_TOKEN`, which the script makes; neither starts without it. The server takes it out of its environment, so that agents and terminals don't inherit it.
-- Every request needs the token, on every route (`apps/server/src/RequestGuard.ts`), and an `Origin` and a `Host` of ours: a page in the user's browser can reach the port too, and whoever gets through can run commands. `HiramakeClient` and `HiramakeEvents` send it as a bearer token.
-- Never put the token into a URL or a log. Where only a URL can be given (a WebSocket, an `<img>`), sign the path with `signPath` from `@hiramake/protocol`, for as short a time as will do.
-- The preload's API hands out the token, so only the app's own page may have it: the window never navigates elsewhere, and links open in the browser (`isRendererUrl` in `src/main/index.ts`).
+The UI is a page in the user's browser, which the server also serves (`apps/server/src/UiFiles.ts`).
+
+- The port is always 4100 (4101 in development; `HIRAMAKE_PORT` changes it), as the browser keeps `localStorage` by the port. It also keeps a second server off the same database.
+- A page gets the token for a one-time code (`LoginApi`, `LoginCodes.ts`): the app asks for a code and opens `/#code=…`, and `services/Session.ts` trades it for the token, takes it out of the address bar, and keeps the token in `localStorage` for reloads and other tabs. A server started by hand prints such a URL.
+- A restarted server has a new token. A 401 forgets the old one and loads the page again (`refused` in `ServerConnection`), which then shows `LoggedOut` until the user opens hiramake again; a login in one tab brings the others back.
+- `bun run dev` in the repository's root needs no app: it runs the server and the Rsbuild dev server (http://localhost:3000, the `HIRAMAKE_UI_URL` the server lets in), and the server prints the URL to open. The script makes the token (`HIRAMAKE_TOKEN`), so that a page stays logged in while the server restarts with each change; the server takes it out of its environment, so that agents and terminals don't inherit it.
+- Every request needs the token (`apps/server/src/RequestGuard.ts`), but for the UI's files and `POST /login`, and an `Origin` and a `Host` of ours on every route: any page in the user's browser can reach the port too, and whoever gets through can run commands. `HiramakeClient` sends it as a bearer token.
+- Never put the token into a URL or a log. Where only a URL can be given (a WebSocket, an `<img>`), sign the path with `signedSocketUrl` or `signedUrl` (`services/ServerConnection.ts`), for as short a time as will do.
+- The page may load nothing from elsewhere, and no other page may frame it (the Content-Security-Policy in `UiFiles.ts`): with the token in it, a foreign script could do whatever the user can.
+- What a page cannot do itself, the server does on its machine (`HostApi`, `HostService.ts`): showing the dialog to pick a folder, and opening a folder in the editor or a terminal.
+- A stream over plain HTTP counts against the browser's limit of six connections to one host, across all tabs. Use a WebSocket for anything that stays open.
 
 # Live data
 
@@ -32,7 +38,7 @@
 # Layout kept for the next start
 
 - `Layout` (`state/Layout.ts`) has what the app opens with again: whether the sidebar, the side panel and each worktree's terminal drawer are open, the side panel's tab and width, the drawer's height, and the collapsed projects. Its fields are part of `AppModel`. A handler in `App` that changes one also runs `saveLayout`; a drag saves once, when the edge is let go (`FinishedResizing`). What the pointer holds out (`sidebarPeeking`, `sidePanelPeeking`) is not saved.
-- The window's place, size and display mode are kept by Electron itself, under the window's `name` (`windowStatePersistence` in `src/main/index.ts`).
+- `localStorage` is shared by the browser's tabs: of two that show the app, the one that saved last sets what the next one opens with.
 
 # Sidebar
 
@@ -67,7 +73,7 @@ The worktree's changes (`git/GitDiffPanel.ts`), files (`files/FilesPanel.ts`) an
 
 # Branch menu
 
-`app/BranchMenu.ts`, at the end of the worktree's tab bar (the `branch` slot of `WorktreeView`), shows the uncommitted lines of `WorktreeGitStatus` (`+1 −33`, or 「変更なし」) with a chevron. What acts on the worktree as a whole goes in its menu: the git actions, its changes, opening it in the editor or an external terminal, and copying its path. The branch itself is under the chat, next to the thread's folder (`git/WorktreeBranch.ts` in `ThreadFooter`). A thread's folder is shown with the home folder as `~` (`tildePath`), which `App` gets from Electron (`homeDir` in `HiramakeConfig`).
+`app/BranchMenu.ts`, at the end of the worktree's tab bar (the `branch` slot of `WorktreeView`), shows the uncommitted lines of `WorktreeGitStatus` (`+1 −33`, or 「変更なし」) with a chevron. What acts on the worktree as a whole goes in its menu: the git actions, its changes, opening it in the editor or an external terminal, and copying its path. The branch itself is under the chat, next to the thread's folder (`git/WorktreeBranch.ts` in `ThreadFooter`). A thread's folder is shown with the home folder as `~` (`tildePath`), which `App` gets from the server (`homeDir` of `GET /host`).
 
 - Its git operations (`GitOperation` in `git/lib/gitOperations.ts`) are of two kinds. A push and the merges run git as it is, through the server's `pushBranch`, `mergeFromBase` (takes what is new in the base branch into the worktree's) and `mergeIntoBase`. The others take judgement, a message to write or a conflict to settle, so they are for an agent.
 - What an agent does is a git action (`GitAction` in `@hiramake/protocol`): a thread with a fixed prompt (`gitActionPrompts.ts` on the server), run by the model that the `gitActions` setting has for it. It follows the provider's permission mode, so the agent may ask for approval.
@@ -141,7 +147,7 @@ The only colors are [Flexoki](https://stephango.com/flexoki)'s: Tailwind's defau
 - `tx`, `tx-2`, `tx-3`: primary, secondary and faint text. `tx-3` is too low in contrast to read, so keep it for marks such as chevrons and line numbers.
 - `re`, `or`, `ye`, `gr`, `cy`, `bl`, `pu`, `ma`: accents. Blue is for focus, links, checked controls and running, green for success, yellow for warnings and approvals, red for errors, purple for subagents, orange for skills. Text on an accent fill is `text-bg`.
 - `<accent>-bg`, `-bg-2`, `-ui`, `-tx` (red, orange, yellow, green, blue and purple): a soft fill, a strong fill, a border and the text for tinted badges, notices and diff lines. Use them together, not an accent with an opacity.
-- Outside CSS, the terminal reads the palette in `terminal/lib/terminalTheme.ts`, and `src/main/index.ts` repeats `bg` and `tx-2` for the Windows title bar overlay.
+- Outside CSS, the terminal reads the palette in `terminal/lib/terminalTheme.ts`.
 
 # UI kit (`effect/ui/kit`)
 
@@ -175,7 +181,7 @@ Use `Icon` and `defineIcon` from `apps/desktop/src/renderer/components/icon/Icon
 
 # UI workbench (component cases)
 
-`bun run workbench` opens a browser page (http://localhost:4210) that shows `@hiramake/desktop` renderer components with mock data, without Electron or the server.
+`bun run workbench` opens a browser page (http://localhost:4210) that shows `@hiramake/desktop` renderer components with mock data, without the server.
 
 - Put a component's states in `<Component>.cases.ts` next to it, built with `Case.make(<Component>NoDeps, { ... })` from `effect/ui/testing`. The workbench (`apps/desktop/src/workbench/`) and `apps/desktop/test/cases.test.ts` find every `*.cases.ts` on their own.
 - Every case must bring all the Layers it needs: fake Commands and Queries from `apps/desktop/src/renderer/fixtures/`, never `HiramakeClient` (`filesLayer` and `fileQueriesLayer` in `fixtures/files.ts` for a worktree's files). Build data with the fixture builders (`makeThread`, `toolCall`, `makeGitStatus`, ...) and add new builders there rather than in a case file.

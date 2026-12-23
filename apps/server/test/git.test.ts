@@ -24,6 +24,7 @@ import { WorktreeNameGenerator, WorktreeService } from "../src/WorktreeService";
 import { WorktreeSetupService } from "../src/WorktreeSetupService";
 import { TerminalService } from "../src/TerminalService";
 import { tempAttachmentsLayer } from "./attachments";
+import { hostLayer } from "./host";
 
 const unusedQuery = (() => {
   throw new Error("Claude query unused in git tests");
@@ -69,6 +70,7 @@ const makeTestLive = (
         Layer.provideMerge(tempAttachmentsLayer),
         Layer.provideMerge(Database.layer(":memory:")),
         Layer.provideMerge(Git.layer),
+        Layer.provideMerge(hostLayer),
         Layer.provideMerge(BunServices.layer),
       ),
     ),

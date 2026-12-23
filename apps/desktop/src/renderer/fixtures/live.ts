@@ -12,12 +12,12 @@ import {
 import { Duration, Effect, Layer, Schedule, Stream, SubscriptionRef } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Query } from "effect/ui";
-import { DesktopBridge } from "../services/DesktopBridge";
+import { workbenchConnection } from "./connection";
 import { LiveThread } from "../state/LiveThread";
 import { LiveWorkspace } from "../state/LiveWorkspace";
 import type { TimelineItem } from "../state/Timeline";
 import { matchSampleFiles, sampleSkills } from "./prompt";
-import { FIXTURE_CWD, FIXTURE_HOME, type ReplayFrame, sampleProviderCatalog, sampleTimelines } from "./workspace";
+import { type ReplayFrame, sampleProviderCatalog, sampleTimelines } from "./workspace";
 
 /** The workspace arrives once and the stream stays open (connected). */
 export const liveWorkspaceLayer = (workspace: WorkspaceState) =>
@@ -90,12 +90,7 @@ const json = (request: Parameters<typeof HttpClientResponse.fromWeb>[0], body: u
  * show. Everything else succeeds with no content.
  */
 export const fakeServerLayer = Layer.mergeAll(
-  DesktopBridge.layer({
-    serverUrl: "http://workbench.invalid",
-    serverToken: "token",
-    defaultCwd: FIXTURE_CWD,
-    homeDir: FIXTURE_HOME,
-  }),
+  workbenchConnection,
   Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make((request, url) => {

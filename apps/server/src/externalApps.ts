@@ -2,7 +2,8 @@ import { spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
-import type { ExternalActionResult } from "../preload/api";
+
+export type ExternalActionResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
 
 export interface RunCommandOptions {
   readonly cwd?: string | undefined;
@@ -20,7 +21,6 @@ export interface ExternalAppsDeps {
     args: ReadonlyArray<string>,
     options?: RunCommandOptions,
   ) => Promise<ExternalActionResult>;
-  readonly openPath: (path: string) => Promise<string>;
 }
 
 const TTY_EDITORS = new Set(["vi", "vim", "nvim", "nano", "emacs", "pico", "ed", "less", "more", "view"]);
@@ -158,7 +158,6 @@ const defaultDeps = (overrides?: Partial<ExternalAppsDeps>): ExternalAppsDeps =>
       }
     }),
   runCommand: overrides?.runCommand ?? defaultRunCommand,
-  openPath: overrides?.openPath ?? (async () => "ファイルを開くアプリが設定されていません"),
 });
 
 const hasMacApp = (appName: string, deps: ExternalAppsDeps): boolean => {
@@ -253,8 +252,8 @@ export async function openInEditor(
     }
   }
 
-  const openErr = await deps.openPath(targetPath);
-  return openErr === "" ? { ok: true } : { ok: false, error: openErr };
+  const open = deps.platform === "darwin" ? "/usr/bin/open" : "xdg-open";
+  return deps.runCommand(open, [targetPath], { waitForExit: true });
 }
 
 export async function openInTerminal(

@@ -2,7 +2,7 @@
  * hiramake wire protocol, shared by the server and every client.
  *
  *   Commands: HTTP (HttpApi, schema-validated, typed client + OpenAPI)
- *   Events:   GET /events (SSE). id = seq, data = EventMessage JSON
+ *   Events:   GET /events (WebSocket). Each text frame is an EventMessage as JSON
  *
  * `/events` first sends a `Snapshot`, the projects, worktrees, threads and settings as they are, and then every
  * event as it happens, with a `GitRefsUpdated` when the server has pulled a primary branch or fetched a remote.
@@ -10,6 +10,7 @@
  * `/events?threadId=` has one thread's events instead: those after `after`, then each as it happens.
  *
  * Every request carries the server's token (`Authorization: Bearer`), or is a GET of a path signed with it (`signPath`).
+ * Only the UI's own files and `POST /login`, where a page trades a one-time code for the token, need neither.
  */
 import { Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api";
@@ -1205,7 +1206,7 @@ export const fromSnapshot = (snapshot: Omit<Snapshot, "_tag">): WorkspaceState =
 export const GitRefsUpdated = Schema.TaggedStruct("GitRefsUpdated", {});
 export type GitRefsUpdated = typeof GitRefsUpdated.Type;
 
-/** What each SSE message of `/events` carries. */
+/** What each message of `/events` carries. */
 export const EventMessage = Schema.Union([StoredEvent, Snapshot, GitRefsUpdated]);
 export type EventMessage = typeof EventMessage.Type;
 
@@ -1409,6 +1410,20 @@ export class TerminalNotFound extends Schema.TaggedError<TerminalNotFound>()(
 export class TerminalCreationFailed extends Schema.TaggedError<TerminalCreationFailed>()(
   "TerminalCreationFailed",
   { cwd: Schema.String, message: Schema.String },
+  { httpApiStatus: 500 },
+) {}
+
+/** The code was used before, is too old, or never was one. */
+export class InvalidLoginCode extends Schema.TaggedError<InvalidLoginCode>()(
+  "InvalidLoginCode",
+  {},
+  { httpApiStatus: 403 },
+) {}
+
+/** The machine the server runs on could not show or open something; `message` tells the user why. */
+export class HostActionFailed extends Schema.TaggedError<HostActionFailed>()(
+  "HostActionFailed",
+  { message: Schema.String },
   { httpApiStatus: 500 },
 ) {}
 
@@ -1737,7 +1752,50 @@ export class TerminalsApi extends HttpApiGroup.make("terminals", { topLevel: tru
   }),
 ) {}
 
+/** Where a page of the UI finds its login code: `<the UI's URL>#code=<code>`. A fragment is sent to no server. */
+export const LOGIN_CODE_FRAGMENT = "#code=";
+
+/**
+ * How a page in the browser gets the token without it ever being in a URL: whoever has the token makes a code and
+ * opens the UI with it, and the page trades the code, once, for the token.
+ */
+export class LoginApi extends HttpApiGroup.make("login", { topLevel: true }).add(
+  HttpApiEndpoint.post("createLoginCode", "/login-codes", {
+    success: Schema.Struct({ code: Schema.String }),
+  }),
+  /** The one endpoint that takes no token. */
+  HttpApiEndpoint.post("login", "/login", {
+    payload: Schema.Struct({ code: Schema.String }),
+    success: Schema.Struct({ token: Schema.String }),
+    error: InvalidLoginCode,
+  }),
+) {}
+
+/** The machine the server runs on, for what a page in a browser cannot do itself. */
+export class HostApi extends HttpApiGroup.make("host", { topLevel: true }).add(
+  HttpApiEndpoint.get("getHost", "/host", {
+    success: Schema.Struct({ homeDir: Schema.String }),
+  }),
+  /** Shows the system's dialog to pick a folder, and answers when it is closed: null if nothing was picked. */
+  HttpApiEndpoint.post("pickDirectory", "/host/pick-directory", {
+    success: Schema.Struct({ path: Schema.NullOr(Schema.String) }),
+    error: HostActionFailed,
+  }),
+  HttpApiEndpoint.post("openInEditor", "/host/open-in-editor", {
+    payload: Schema.Struct({ path: Schema.NonEmptyString }),
+    success: HttpApiSchema.NoContent,
+    error: HostActionFailed,
+  }),
+  HttpApiEndpoint.post("openInTerminal", "/host/open-in-terminal", {
+    payload: Schema.Struct({ path: Schema.NonEmptyString }),
+    success: HttpApiSchema.NoContent,
+    error: HostActionFailed,
+  }),
+) {}
+
 export class Api extends HttpApi.make("hiramake").add(
+  LoginApi,
+  HostApi,
   ThreadsApi,
   AttachmentsApi,
   ProjectsApi,

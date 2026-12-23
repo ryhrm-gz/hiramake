@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
-import { openInEditor, openInTerminal, type ExternalAppsDeps } from "../src/main/externalApps";
-import type { ExternalActionResult } from "../src/preload/api";
+import { type ExternalActionResult, type ExternalAppsDeps, openInEditor, openInTerminal } from "../src/externalApps";
 
 interface RecordedCall {
   readonly command: string;
@@ -16,11 +15,9 @@ const makeHarness = (
     readonly existingPaths?: ReadonlyArray<string>;
     readonly files?: ReadonlyArray<string>;
     readonly runResult?: (call: RecordedCall) => ExternalActionResult;
-    readonly openPathResult?: string;
   } = {},
 ) => {
   const calls: Array<RecordedCall> = [];
-  const openedPaths: Array<string> = [];
   const existing = new Set(overrides.existingPaths ?? []);
   const files = new Set(overrides.files ?? []);
 
@@ -35,25 +32,19 @@ const makeHarness = (
       calls.push(call);
       return overrides.runResult ? overrides.runResult(call) : { ok: true };
     },
-    openPath: async (p) => {
-      openedPaths.push(p);
-      return overrides.openPathResult ?? "";
-    },
   };
 
-  return { deps, calls, openedPaths };
+  return { deps, calls };
 };
 
 test("openInEditor and openInTerminal reject relative and missing paths", async () => {
   const { deps, calls } = makeHarness({ existingPaths: ["/Users/me/repo"] });
 
   const relEditor = await openInEditor("relative/path", deps);
-  expect(relEditor.ok).toBe(false);
-  expect(relEditor.error).toContain("絶対パス");
+  expect(relEditor).toEqual({ ok: false, error: expect.stringContaining("絶対パス") });
 
   const missingEditor = await openInEditor("/Users/me/missing", deps);
-  expect(missingEditor.ok).toBe(false);
-  expect(missingEditor.error).toContain("存在しません");
+  expect(missingEditor).toEqual({ ok: false, error: expect.stringContaining("存在しません") });
 
   const relTerm = await openInTerminal("relative/path", deps);
   expect(relTerm.ok).toBe(false);
@@ -85,7 +76,7 @@ test("openInEditor prefers HIRAMAKE_EDITOR with quoted flags and passes path wit
 
 test("openInEditor detects macOS editors in priority order and skips TTY EDITOR/VISUAL", async () => {
   const target = "/Users/me/repo";
-  const { deps, calls, openedPaths } = makeHarness({
+  const { deps, calls } = makeHarness({
     platform: "darwin",
     env: { VISUAL: "nvim", EDITOR: "vim" },
     existingPaths: [target, "/Applications/Visual Studio Code.app", "/Applications/Zed.app"],
@@ -94,7 +85,6 @@ test("openInEditor detects macOS editors in priority order and skips TTY EDITOR/
   const res = await openInEditor(target, deps);
   expect(res).toEqual({ ok: true });
   expect(calls).toEqual([{ command: "/usr/bin/open", args: ["-a", "Visual Studio Code", target], cwd: undefined }]);
-  expect(openedPaths).toEqual([]);
 
   // Cursor takes precedence over VS Code when both exist
   const withCursor = makeHarness({
@@ -106,7 +96,7 @@ test("openInEditor detects macOS editors in priority order and skips TTY EDITOR/
   expect(res2).toEqual({ ok: true });
   expect(withCursor.calls).toEqual([{ command: "/usr/bin/open", args: ["-a", "Cursor", target], cwd: undefined }]);
 
-  // Falls back to shell.openPath when no GUI app or CLI matches
+  // Falls back to what the system opens it with when no GUI app or CLI matches
   const fallback = makeHarness({
     platform: "darwin",
     env: { EDITOR: "nano" },
@@ -114,7 +104,7 @@ test("openInEditor detects macOS editors in priority order and skips TTY EDITOR/
   });
   const res3 = await openInEditor(target, fallback.deps);
   expect(res3).toEqual({ ok: true });
-  expect(fallback.openedPaths).toEqual([target]);
+  expect(fallback.calls).toEqual([{ command: "/usr/bin/open", args: [target], cwd: undefined }]);
 });
 
 test("openInTerminal handles HIRAMAKE_TERMINAL, macOS terminal priority, Terminal fallback, and file dirname", async () => {

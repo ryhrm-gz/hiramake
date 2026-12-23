@@ -28,7 +28,7 @@ import {
   RemoveWorktree,
   RunWorktreeSetup,
 } from "../../src/renderer/services/Commands";
-import { DesktopBridge } from "../../src/renderer/services/DesktopBridge";
+import { testConnection } from "../connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/renderer/fixtures/live";
 import { sampleProviderCatalog } from "../../src/renderer/fixtures/workspace";
 import { ProviderModels } from "../../src/renderer/services/ProviderQueries";
@@ -362,12 +362,7 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
   );
 
   const PlatformTest = Layer.mergeAll(
-    DesktopBridge.layer({
-      serverUrl: "http://127.0.0.1:4100",
-      serverToken: "token",
-      defaultCwd: "/tmp",
-      homeDir: null,
-    }),
+    testConnection,
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req, url) => {

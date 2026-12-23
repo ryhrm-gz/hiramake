@@ -24,6 +24,7 @@ import { TerminalService } from "../src/TerminalService";
 import { WorktreeService } from "../src/WorktreeService";
 import { WorktreeSetupService, WorktreeSetupShell } from "../src/WorktreeSetupService";
 import { tempAttachmentsLayer } from "./attachments";
+import { hostLayer } from "./host";
 
 const dir = mkdtempSync(join(tmpdir(), "hiramake-worktree-setup-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -72,6 +73,7 @@ const makeLive = (dbPath: string, worktreeRoot: string) =>
         Layer.provideMerge(tempAttachmentsLayer),
         Layer.provideMerge(Database.layer(dbPath)),
         Layer.provideMerge(Git.layer),
+        Layer.provideMerge(hostLayer),
         Layer.provideMerge(BunServices.layer),
       ),
     ),
