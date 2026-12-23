@@ -4,10 +4,13 @@ import Security
 /// Where the server listens, and what it asks of every request.
 public struct ServerConnection: Sendable, Equatable {
   public let url: String
+  /// The UI's page: the server's own, or in development that of the Rsbuild dev server.
+  public let uiURL: String
   public let token: String
 
-  public init(url: String, token: String) {
+  public init(url: String, uiURL: String, token: String) {
     self.url = url
+    self.uiURL = uiURL
     self.token = token
   }
 }
@@ -21,7 +24,7 @@ public final class ServerProcess: @unchecked Sendable {
     case ended(reason: String)
   }
 
-  /// What the line with the server's URL starts with.
+  /// What the line with the server's URL and the UI's starts with.
   private static let ready = "HIRAMAKE_READY "
   /// How much of the output to show when the server does not start.
   private static let keptLines = 15
@@ -97,7 +100,8 @@ public final class ServerProcess: @unchecked Sendable {
 
   private func received(_ line: String) {
     if line.hasPrefix(Self.ready) {
-      return report(.ready(ServerConnection(url: String(line.dropFirst(Self.ready.count)), token: token)))
+      let urls = line.dropFirst(Self.ready.count).split(separator: " ").map(String.init)
+      if urls.count == 2 { return report(.ready(ServerConnection(url: urls[0], uiURL: urls[1], token: token))) }
     }
     lines.append(line)
     if lines.count > Self.keptLines { lines.removeFirst() }

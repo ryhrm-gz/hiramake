@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun";
-import { Console, Effect, Layer } from "effect";
+import { Console, Effect, Layer, Runtime } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import { LOGIN_CODE_FRAGMENT } from "@hiramake/protocol";
 import { AttachmentStore } from "./store/AttachmentStore";
@@ -113,7 +113,7 @@ const printLoginUrl = Effect.fnUntraced(function* (url: string) {
 const program = Effect.gen(function* () {
   const { token, closed } = args.managed ? yield* readStart : { token: yield* ownToken, closed: Effect.never };
   yield* serverLayer(token).pipe(
-    Layer.tap(() => HttpServer.addressFormattedWith(args.managed ? reportReady : printLoginUrl)),
+    Layer.tap(() => HttpServer.addressFormattedWith((url) => (args.managed ? reportReady(url, uiUrl ?? url) : printLoginUrl(url)))),
     Layer.provide(LoginCodes.layer(token)),
     // Not the default 20 seconds for open requests: the UI's `/events` never ends by itself, and the threads are only
     // stopped after the wait.
@@ -124,5 +124,6 @@ const program = Effect.gen(function* () {
 });
 
 // runMain handles SIGINT/SIGTERM: layers close in reverse, threads get ThreadStopped. So they do when a managed
-// server's stdin closes.
-BunRuntime.runMain(program);
+// server's stdin closes. By default a program that just ends does not call `process.exit`, and `bun --watch` then stays,
+// waiting for the next change.
+BunRuntime.runMain(program, { teardown: (exit) => Runtime.defaultTeardown(exit, (code) => process.exit(code)) });

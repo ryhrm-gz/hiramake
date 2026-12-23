@@ -25,19 +25,20 @@ private func isAlive(_ pid: pid_t) -> Bool { kill(pid, 0) == 0 }
   @Test func givesTheTokenOnStdinAndEndsTheServerByClosingIt() async throws {
     var (server, events) = start(
       """
-      read token; echo "some log"; echo "HIRAMAKE_READY http://127.0.0.1:1/$token"
+      read token; echo "some log"; echo "HIRAMAKE_READY http://127.0.0.1:1/$token http://localhost:2"
       read rest; echo "stdin closed"; exit 0
       """)
     guard case .ready(let connection) = await events.next() else { return #expect(Bool(false), "not ready") }
     #expect(connection.token.count == 64)
     #expect(connection.url == "http://127.0.0.1:1/\(connection.token)")
+    #expect(connection.uiURL == "http://localhost:2")
 
     server.stop()
     #expect(await events.next() == .ended(reason: "終了コード 0\nsome log\nstdin closed"))
   }
 
   @Test func eachServerHasATokenOfItsOwn() async {
-    let script = "read token; echo \"HIRAMAKE_READY $token\"; read rest"
+    let script = "read token; echo \"HIRAMAKE_READY $token page\"; read rest"
     var (first, firstEvents) = start(script)
     var (second, secondEvents) = start(script)
     #expect(await firstEvents.next() != secondEvents.next())
@@ -59,7 +60,7 @@ private func isAlive(_ pid: pid_t) -> Bool { kill(pid, 0) == 0 }
 
   @Test func killsAServerThatDoesNotEndWithWhatItStarted() async throws {
     var (server, events) = start(
-      "/bin/sleep 60 & echo \"HIRAMAKE_READY $!\"; while :; do /bin/sleep 60; done", stopTimeout: 0.3)
+      "/bin/sleep 60 & echo \"HIRAMAKE_READY $! page\"; while :; do /bin/sleep 60; done", stopTimeout: 0.3)
     guard case .ready(let connection) = await events.next() else { return #expect(Bool(false), "not ready") }
     let started = try #require(pid_t(connection.url))
     #expect(isAlive(started))

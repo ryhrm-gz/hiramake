@@ -68,7 +68,7 @@ test("the menu bar app's server serves the UI, gives a page the token once for a
   const { child, lineWith, url } = startServer(["--managed"]);
   void child.stdin.write(`${TOKEN}\n`);
   void child.stdin.flush();
-  expect(await lineWith("HIRAMAKE_READY")).toBe(`HIRAMAKE_READY ${url}`);
+  expect(await lineWith("HIRAMAKE_READY")).toBe(`HIRAMAKE_READY ${url} ${url}`);
 
   const page = await fetch(url);
   expect(await page.text()).toContain("<title>hiramake</title>");

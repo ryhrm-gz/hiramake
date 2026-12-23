@@ -24,7 +24,7 @@ public struct ServerClient: Sendable {
   public func loginURL() async throws -> URL {
     struct Answer: Decodable { let code: String }
     let code = try await send("POST", "/login-codes", as: Answer.self).code
-    guard let url = URL(string: "\(connection.url)/#code=\(code)") else { throw URLError(.badURL) }
+    guard let url = URL(string: "\(connection.uiURL)/#code=\(code)") else { throw URLError(.badURL) }
     return url
   }
 
