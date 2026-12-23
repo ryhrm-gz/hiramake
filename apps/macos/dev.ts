@@ -76,6 +76,11 @@ exec "${process.execPath}" --watch "${join(here, "../server/src/main.ts")}" "$@"
 await chmod(server, 0o755);
 // Another app than the built one, so that opening that does not bring up this.
 await $`plutil -replace CFBundleIdentifier -string app.hiramake.dev ${plist}`;
+// Its notifications, and its entry in the system's settings for them, are told from the built one's by the name.
+await $`plutil -replace CFBundleName -string ${"hiramake dev"} ${plist}`;
+// The system lets only a signed app show notifications.
+await $`codesign --force --sign - ${server}`.quiet();
+await $`codesign --force --sign - ${join(contents, "..")}`.quiet();
 
 const app = Bun.spawn([executable], { env, stdio: ["inherit", "inherit", "inherit"] });
 process.on("exit", () => app.kill());
