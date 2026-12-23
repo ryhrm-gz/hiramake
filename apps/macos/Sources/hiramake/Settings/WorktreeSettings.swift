@@ -33,6 +33,7 @@ private struct WorktreeFolder: View {
   let root: String?
   @State private var draft = ""
   @State private var isPicking = false
+  @State private var error: String?
 
   var body: some View {
     // The server has the actual default.
@@ -46,25 +47,44 @@ private struct WorktreeFolder: View {
         .multilineTextAlignment(.leading)
         .fieldBox()
         .onSubmit(save)
+        .onChange(of: draft) { error = nil }
+      if let error { Notice(text: error).font(.subheadline) }
     }
     .onChange(of: root, initial: true) { draft = shownRoot }
     HStack {
       Button("フォルダを選択…") { isPicking = true }
       Spacer()
-      Button("デフォルトに戻す") { store.save(.worktreeRoot(nil)) }.disabled(root == nil)
+      Button("デフォルトに戻す") { save(nil) }.disabled(root == nil)
       SaveButton(action: save).disabled(draft == shownRoot)
     }
     .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
-      if case .success(let folder) = result { store.save(.worktreeRoot(folder.path(percentEncoded: false))) }
+      if case .success(let folder) = result { save(folder.path(percentEncoded: false)) }
     }
   }
 
-  private var shownRoot: String {
+  private var shownRoot: String { Self.shown(root) }
+
+  private static func shown(_ root: String?) -> String {
     root.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? ""
   }
 
   private func save() {
     let path = draft.trimmingCharacters(in: .whitespaces)
-    store.save(.worktreeRoot(path.isEmpty ? nil : path))
+    save(path.isEmpty ? nil : path)
+  }
+
+  private func save(_ path: String?) {
+    // What is refused stays in the field, to be corrected.
+    draft = path ?? ""
+    error = nil
+    Task {
+      do {
+        try await store.submit(.worktreeRoot(path))
+        // Also where the server has only cleaned it up, and so nothing changes.
+        draft = Self.shown(store.settings?.worktreeRoot)
+      } catch {
+        self.error = error.localizedDescription
+      }
+    }
   }
 }

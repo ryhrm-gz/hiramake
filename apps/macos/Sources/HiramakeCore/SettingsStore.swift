@@ -23,20 +23,23 @@ public final class SettingsStore {
   public private(set) var catalogs: [ProviderKind: ProviderCatalog] = [:]
   public private(set) var isLoadingModels = false
   public private(set) var modelsError: String?
-  /// Why the last change was not saved, or the settings not read.
-  public private(set) var error: String?
+  /// Why the settings could not be read.
+  public private(set) var loadError: String?
+  /// Why the last change of `save` was not saved, until it has been shown.
+  public var saveError: String?
 
   @ObservationIgnored private var server: (any SettingsServer)?
   /// As the server has them.
   @ObservationIgnored private var saved: ServerSettings?
   @ObservationIgnored private var unsavedChanges = 0
-  @ObservationIgnored private var lastSave: Task<Void, Never>?
+  @ObservationIgnored private var lastSave: Task<Void, any Error>?
 
   public init() {}
 
   /// Nil while no server runs: what was read is no longer to be changed.
   public func connect(to server: (any SettingsServer)?) {
     self.server = server
+    loadError = nil
     if server == nil { settings = nil }
   }
 
@@ -47,13 +50,13 @@ public final class SettingsStore {
       async let projects = server.projects()
       let settings = try await server.settings()
       self.projects = try await projects
+      loadError = nil
       // The answer to a change on its way will be newer.
       guard unsavedChanges == 0 else { return }
       saved = settings
       self.settings = settings
-      error = nil
     } catch {
-      self.error = error.localizedDescription
+      loadError = error.localizedDescription
     }
   }
 
@@ -70,27 +73,39 @@ public final class SettingsStore {
     }
   }
 
-  /// Saves one change after the other, in the order they were made.
+  /// Shows a change at once, and saves it. For a control that has no place of its own for an error.
   @discardableResult
   public func save(_ change: SettingsChange) -> Task<Void, Never>? {
     guard let server, var next = settings else { return nil }
     change.apply(to: &next)
     settings = next
-    error = nil
+    let sent = send(change, to: server)
+    return Task {
+      do { try await sent.value } catch { saveError = error.localizedDescription }
+    }
+  }
+
+  /// Saves a change that the server may refuse, such as what is typed in: it shows once it is saved, and the error is
+  /// the caller's to show.
+  public func submit(_ change: SettingsChange) async throws {
+    guard let server, settings != nil else { return }
+    try await send(change, to: server).value
+  }
+
+  /// One change after the other, in the order they were made.
+  private func send(_ change: SettingsChange, to server: any SettingsServer) -> Task<Void, any Error> {
     unsavedChanges += 1
     let before = lastSave
-    let save = Task {
-      await before?.value
-      do {
-        saved = try await server.update(change)
-      } catch {
-        self.error = error.localizedDescription
+    let sent = Task {
+      _ = await before?.result
+      defer {
+        unsavedChanges -= 1
+        if unsavedChanges == 0 && settings != nil { settings = saved }
       }
-      unsavedChanges -= 1
-      if unsavedChanges == 0 && settings != nil { settings = saved }
+      saved = try await server.update(change)
     }
-    lastSave = save
-    return save
+    lastSave = sent
+    return sent
   }
 
   public func save(_ setup: WorktreeSetup, of project: Project) async throws {

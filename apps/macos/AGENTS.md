@@ -5,6 +5,7 @@
 - The server's settings are in Swift as well as in the protocol. For a new one, change `Settings` in `packages/protocol` and `Tests/HiramakeCoreTests/Fixtures/settings.json`, then `ServerSettings.swift`, `SettingsChange.swift` and the list in `ProtocolTests.swift`. `test/protocol.test.ts` and `ProtocolTests.swift` fail where the two sides differ, also in the providers, the permission modes, the effort levels and the git actions.
 - Give a new setting words for the search in `SettingsCategory.swift`, and a new category an icon and a color in `SettingsSidebar.swift`.
 - The controls are the system's; build rows from `SettingToggle`, `SettingRow` and `SettingHeading` (`SettingsParts.swift`). The colors are Flexoki's: `tx` for text, `tx2` for descriptions, `bl` for what is on and for the one button that saves. A grouped `Form` draws its cards itself, as a veil over the page's color, and takes no other color for them.
+- An error goes where its cause is, never to the top of the page: under the field for what is typed in (`SettingsStore.submit`, `Notice`), in an alert for a control that saves at once (`save`), in place of the settings when they cannot be read.
 - `Flexoki.swift` is written by `flexoki.ts` from the UI's `theme.css`, on each build. Change a color there, not here.
 
 # The build

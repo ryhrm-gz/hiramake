@@ -64,7 +64,7 @@ struct SettingsStoreTests {
     #expect(store.settings?.pullPrimaryBranch == false)
     await save?.value
     #expect(await server.stored.pullPrimaryBranch == false)
-    #expect(store.error == nil)
+    #expect(store.saveError == nil)
   }
 
   @Test func aRefusedChangeIsTakenBack() async {
@@ -72,14 +72,24 @@ struct SettingsStoreTests {
     let refused = store.save(.worktreeRoot("relative"))
     let saved = store.save(.deleteBranchWithWorktree(false))
     await refused?.value
-    #expect(store.error == "refused")
+    #expect(store.saveError == "refused")
     await saved?.value
     #expect(store.settings?.worktreeRoot == nil)
     #expect(store.settings?.deleteBranchWithWorktree == false)
     #expect(await server.changes == [.worktreeRoot("relative"), .deleteBranchWithWorktree(false)])
-    // The settings shown are then those of the server.
+    // It is still to be shown when the window has read the settings again.
     await store.reload()
-    #expect(store.error == nil)
+    #expect(store.saveError == "refused")
+  }
+
+  @Test func aRefusedSubmissionIsTheCallersToShow() async throws {
+    await connect()
+    await #expect(throws: Refused.self) { try await store.submit(.worktreeRoot("relative")) }
+    #expect(store.settings?.worktreeRoot == nil)
+    #expect(store.saveError == nil)
+    // It does not hold up the next one.
+    try await store.submit(.worktreeRoot("/worktrees"))
+    #expect(store.settings?.worktreeRoot == "/worktrees")
   }
 
   @Test func nothingIsChangedWithoutAServer() async {

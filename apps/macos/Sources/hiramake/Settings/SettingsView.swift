@@ -4,6 +4,7 @@ import SwiftUI
 /// The categories in a sidebar, and the settings of the one that is picked.
 struct SettingsView: View {
   @Environment(SettingsNavigation.self) private var navigation
+  @Environment(SettingsStore.self) private var store
   @State private var search = ""
   let setTitle: (String) -> Void
 
@@ -23,6 +24,14 @@ struct SettingsView: View {
     // Menus and buttons; what is on, or the main thing to do, is `bl`.
     .tint(Flexoki.tx)
     .foregroundStyle(Flexoki.tx)
+    .alert(
+      "設定を保存できませんでした",
+      isPresented: Binding(get: { store.saveError != nil }, set: { if !$0 { store.saveError = nil } }),
+      presenting: store.saveError
+    ) { _ in
+    } message: {
+      Text($0)
+    }
   }
 }
 
@@ -66,12 +75,18 @@ private struct OfServer<Content: View>: View {
   @ViewBuilder let content: (ServerSettings) -> Content
 
   var body: some View {
-    if let error = store.error {
-      Section { Notice(text: error) }
-    }
     if let settings = store.settings {
       content(settings)
-    } else if store.error == nil {
+    } else if let error = store.loadError {
+      ContentUnavailableView {
+        Label("設定を読み込めませんでした", systemImage: "exclamationmark.triangle")
+      } description: {
+        Text(error).foregroundStyle(Flexoki.tx2)
+      } actions: {
+        Button("再試行") { Task { await store.reload() } }
+      }
+      .frame(maxWidth: .infinity)
+    } else {
       Section { Text("サーバーに接続しています…").foregroundStyle(Flexoki.tx2) }
     }
   }

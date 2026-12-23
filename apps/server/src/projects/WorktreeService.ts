@@ -282,7 +282,7 @@ export class WorktreeService extends Context.Service<
                   raw === "~" ? homedir() : raw.startsWith("~/") ? path.join(homedir(), raw.slice(2)) : raw;
                 if (!path.isAbsolute(expanded)) {
                   return yield* new InvalidSettings({
-                    message: `Worktree フォルダは絶対パスで指定してください: ${raw}`,
+                    message: "絶対パスか ~/ で始まるパスを入力してください。",
                   });
                 }
                 worktreeRoot = normalizeCwd(path.normalize(expanded));
