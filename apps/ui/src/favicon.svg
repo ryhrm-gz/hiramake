@@ -1,5 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fffcf0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <rect width="24" height="24" rx="5.5" fill="#100f0f" stroke="none" />
-  <path d="M6.5 8l4 4l-4 4" />
-  <path d="M13 16h4.5" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#282726" />
+      <stop offset="100%" stop-color="#141312" />
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#fffcf0" />
+      <stop offset="100%" stop-color="#e6e0ce" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14.5" fill="url(#bg)" />
+  <!-- Flexoki Orange underside lining -->
+  <path d="M 25.5 11 L 27.2 28 L 25.5 53 Z" fill="#da702c" />
+  <path d="M 25.5 36.2 L 38.6 28.4 L 38.6 31.4 L 25.5 39.2 Z" fill="#da702c" />
+  <path d="M 38.6 28.6 L 37.1 29.5 L 38.1 53 L 38.8 53 Z" fill="#cb6120" />
+  <!-- Right leg -->
+  <path d="M 38.5 28.2 L 42 26.4 L 47.5 27.8 L 47.5 53.6 L 38.5 53.6 Z" fill="#ebe5d4" />
+  <!-- Diagonal folded shoulder -->
+  <path d="M 25.2 25.9 L 36.2 19.4 L 42 26.6 L 25.2 36.5 Z" fill="#fffcf0" />
+  <!-- Turnover triangle -->
+  <path d="M 36.2 19.4 L 47.5 27.8 L 42 26.6 Z" fill="#d8d1be" />
+  <!-- Left vertical stem -->
+  <rect x="16.5" y="10.4" width="8.9" height="43.2" fill="url(#paper)" />
 </svg>
