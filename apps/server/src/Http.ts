@@ -22,7 +22,7 @@ const LoginHandlers = HttpApiBuilder.group(
   Effect.fn(function* (handlers) {
     const codes = yield* LoginCodes;
     return handlers.handleAll({
-      // The browser opens with it right away.
+      // The app's window opens with it right away.
       createLoginCode: () => codes.create("1 minute").pipe(Effect.map((code) => ({ code }))),
       login: ({ payload }) => codes.redeem(payload.code).pipe(Effect.map((token) => ({ token }))),
     });

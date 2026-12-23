@@ -1756,7 +1756,7 @@ export class TerminalsApi extends HttpApiGroup.make("terminals", { topLevel: tru
 export const LOGIN_CODE_FRAGMENT = "#code=";
 
 /**
- * How a page in the browser gets the token without it ever being in a URL: whoever has the token makes a code and
+ * How a page of the UI gets the token without it ever being in a URL: whoever has the token makes a code and
  * opens the UI with it, and the page trades the code, once, for the token.
  */
 export class LoginApi extends HttpApiGroup.make("login", { topLevel: true }).add(
@@ -1771,7 +1771,7 @@ export class LoginApi extends HttpApiGroup.make("login", { topLevel: true }).add
   }),
 ) {}
 
-/** The machine the server runs on, for what a page in a browser cannot do itself. */
+/** The machine the server runs on, for what a page cannot do itself. */
 export class HostApi extends HttpApiGroup.make("host", { topLevel: true }).add(
   HttpApiEndpoint.get("getHost", "/host", {
     success: Schema.Struct({ homeDir: Schema.String }),

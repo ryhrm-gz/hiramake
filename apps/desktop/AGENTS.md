@@ -12,18 +12,20 @@
 
 # The server and its token
 
-The UI is a page in the user's browser, which the server also serves (`apps/server/src/UiFiles.ts`).
+The UI is a page that the server also serves (`apps/server/src/UiFiles.ts`). The app shows it in its window, a `WKWebView` (`MainWindow.swift` in `apps/macos`); in development, or with a server started by hand, it is a page in the browser. So it must work in both, and in WebKit.
 
 - The menu bar app (`apps/macos`) runs the server as its child (`--managed`; `ManagedStart.ts` on the server, `ServerProcess.swift` in the app). It gives it a new random token on stdin, and the server ends when stdin closes. So quitting the app stops the agents, after a question if any runs (`GET /threads/running`).
-- The port is always 4100 (4101 in development; `HIRAMAKE_PORT` changes it), as the browser keeps `localStorage` by the port. It also keeps a second server off the same database.
-- A page gets the token for a one-time code (`LoginApi`, `LoginCodes.ts`): the app asks for a code and opens `/#code=…`, and `services/Session.ts` trades it for the token, takes it out of the address bar, and keeps the token in `localStorage` for reloads and other tabs. A server started by hand prints such a URL.
-- A restarted server has a new token. A 401 forgets the old one and loads the page again (`refused` in `ServerConnection`), which then shows `LoggedOut` until the user opens hiramake again; a login in one tab brings the others back.
+- The port is always 4100 (4101 in development; `HIRAMAKE_PORT` changes it), as `localStorage` is kept by the port. It also keeps a second server off the same database.
+- A page gets the token for a one-time code (`LoginApi`, `LoginCodes.ts`): the app asks for a code and loads `/#code=…`, and `services/Session.ts` trades it for the token, takes it out of the address bar, and keeps the token in `localStorage` for reloads and, in a browser, other tabs. A server started by hand prints such a URL.
+- A restarted server has a new token. A 401 forgets the old one and loads the page again (`refused` in `ServerConnection`), which then shows `LoggedOut` until it gets a new code. The app loads one by itself when it has started its server again; in a browser, a login in one tab brings the others back.
 - `bun run dev` in the repository's root needs no app: it runs the server and the Rsbuild dev server (http://localhost:3000, the `HIRAMAKE_UI_URL` the server lets in), and the server prints the URL to open. The script makes the token (`HIRAMAKE_TOKEN`), so that a page stays logged in while the server restarts with each change; the server takes it out of its environment, so that agents and terminals don't inherit it.
 - Every request needs the token (`apps/server/src/RequestGuard.ts`), but for the UI's files and `POST /login`, and an `Origin` and a `Host` of ours on every route: any page in the user's browser can reach the port too, and whoever gets through can run commands. `HiramakeClient` sends it as a bearer token.
 - Never put the token into a URL or a log. Where only a URL can be given (a WebSocket, an `<img>`), sign the path with `signedSocketUrl` or `signedUrl` (`services/ServerConnection.ts`), for as short a time as will do.
 - The page may load nothing from elsewhere, and no other page may frame it (the Content-Security-Policy in `UiFiles.ts`): with the token in it, a foreign script could do whatever the user can.
 - What a page cannot do itself, the server does on its machine (`HostApi`, `HostService.ts`): showing the dialog to pick a folder, and opening a folder in the editor or a terminal.
 - `/events` is a stream of Server-Sent Events, read with `fetch`, so it carries the token like any request and a refusal has its status. Only terminals, which also send, use a WebSocket. A stream counts against the browser's limit of six connections to one host, across all tabs, so keep to this one.
+- What a browser does by itself, the app has to do for its web view (`MainWindow.swift`): links and `window.open` go to the user's browser, `confirm()` and picking files show the system's dialogs, and the shortcuts for editing come from `MainMenu.swift`. A page that uses another such feature (`alert()`, `prompt()`, downloads, notifications) needs it added there.
+- In the app the title bar is the page's (`titlebar` in `global.css`). `TitleBar.swift` puts the window's buttons over its start, for which `data-window-buttons` on the root sets `--titlebar-inset-start`, and drags the window by whatever of it is no control (`button`, `input`, `select`, `a`, a tab, a menu or a popover). Keep its height in step with `--titlebar-height`.
 
 # Live data
 
@@ -39,7 +41,7 @@ The UI is a page in the user's browser, which the server also serves (`apps/serv
 # Layout kept for the next start
 
 - `Layout` (`state/Layout.ts`) has what the app opens with again: whether the sidebar, the side panel and each worktree's terminal drawer are open, the side panel's tab and width, the drawer's height, and the collapsed projects. Its fields are part of `AppModel`. A handler in `App` that changes one also runs `saveLayout`; a drag saves once, when the edge is let go (`FinishedResizing`). What the pointer holds out (`sidebarPeeking`, `sidePanelPeeking`) is not saved.
-- `localStorage` is shared by the browser's tabs: of two that show the app, the one that saved last sets what the next one opens with.
+- In a browser, `localStorage` is shared by the tabs: of two that show the app, the one that saved last sets what the next one opens with.
 
 # Sidebar
 

@@ -21,7 +21,7 @@
   <!-- Two servers must not open one database, so a second app only shows the first. -->
   <key>LSMultipleInstancesProhibited</key>
   <true/>
-  <!-- In the menu bar only: no Dock icon, no window. -->
+  <!-- In the menu bar only, until its window opens (`MainWindow.swift`). -->
   <key>LSUIElement</key>
   <true/>
   <key>NSAppTransportSecurity</key>

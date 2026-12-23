@@ -1,6 +1,6 @@
 import AppKit
 
-/// The app's dialogs. It has no window of its own, so each comes to the front first.
+/// The app's dialogs. It may have no window open, so each that is not in one comes to the front first.
 @MainActor
 enum Alerts {
   static func confirmQuit(runningThreads count: Int) -> Bool {
@@ -10,6 +10,17 @@ enum Alerts {
     alert.addButton(withTitle: "終了").keyEquivalent = ""
     alert.addButton(withTitle: "キャンセル").keyEquivalent = "\u{1b}"
     return run(alert) == .alertFirstButtonReturn
+  }
+
+  /// For `confirm()` in the page, whose message is what it asks, an empty line, and the details.
+  static func confirm(_ message: String, in window: NSWindow) async -> Bool {
+    let parts = message.split(separator: "\n\n", maxSplits: 1).map(String.init)
+    let alert = make(.warning, parts.first ?? "")
+    alert.informativeText = parts.dropFirst().first ?? ""
+    // The page asks before it deletes something, so Return must not do it by accident.
+    alert.addButton(withTitle: "OK").keyEquivalent = ""
+    alert.addButton(withTitle: "キャンセル").keyEquivalent = "\u{1b}"
+    return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
   }
 
   static func serverDidNotStart(reason: String) {

@@ -36,7 +36,7 @@ const { values: args } = parseArgs({
     ui: { type: "string", default: join(import.meta.dir, "../../desktop/dist/renderer") },
   },
 });
-// Always the same one: what the browser keeps for the UI, such as its open tabs, it keeps by the port.
+// Always the same one: what the UI keeps in `localStorage`, such as its open tabs, is kept by the port.
 const port = Number(process.env.HIRAMAKE_PORT ?? 4100);
 // This machine only: whoever has the token can run commands on it, and it goes over plain HTTP.
 const hostname = process.env.HIRAMAKE_HOST ?? "127.0.0.1";

@@ -1,8 +1,8 @@
 import AppKit
 import HiramakeCore
 
-/// The app in the menu bar. It runs the server for as long as it runs itself, and opens the UI, which the server has,
-/// in the browser.
+/// The app in the menu bar. It runs the server for as long as it runs itself, and shows the UI, which the server has, in
+/// its window.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
   private enum State {
@@ -22,11 +22,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     countRunningThreads: { [weak self] in try? await self?.client?.runningThreads() }
   )
 
+  private lazy var window = MainWindow { [weak self] error in self?.couldNotOpen(error) }
+  /// Whether the window has the UI of the server that runs now, or is loading it.
+  private var hasPage = false
+
   private var client: ServerClient? {
     if case .running(let client) = state { client } else { nil }
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    NSApp.mainMenu = MainMenu.make(reload: #selector(MainWindow.reload), of: window)
     menu.show()
     startServer()
   }
@@ -70,6 +75,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private func startServer() {
     state = .starting
+    // A new server has a new token, for which the page has to log in again.
+    hasPage = false
     Task { [weak self] in
       let environment = await LoginShell.environment()
       // Quit already.
@@ -104,13 +111,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private func openUI() {
     guard let client else { return }
+    if hasPage { return window.show() }
+    hasPage = true
     Task {
       do {
-        NSWorkspace.shared.open(try await client.loginURL())
+        window.open(try await client.loginURL())
       } catch {
-        Alerts.couldNotOpen(reason: error.localizedDescription)
+        couldNotOpen(error)
       }
     }
+  }
+
+  private func couldNotOpen(_ error: Error) {
+    hasPage = false
+    Alerts.couldNotOpen(reason: error.localizedDescription)
   }
 }
 

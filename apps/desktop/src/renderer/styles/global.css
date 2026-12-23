@@ -12,8 +12,14 @@
     interpolate-size: allow-keywords;
 
     /* The strip over the sidebar and the one over the main pane and the side panel (the tab bar, or an
-       empty strip) form one title bar row across the page. */
+       empty strip) form one title bar row across the page. In the app it is the window's own, and its
+       buttons lie over the start (`TitleBar.swift`), where the inset leaves room for them. */
     --titlebar-height: 40px;
+    --titlebar-inset-start: 0px;
+  }
+
+  [data-window-buttons] {
+    --titlebar-inset-start: 76px;
   }
 
   html,
@@ -66,7 +72,7 @@
   }
 }
 
-/* A strip of the title bar row. */
+/* A strip of the title bar row. The app finds it by this class, and drags the window by it. */
 @utility titlebar {
   flex-shrink: 0;
   height: var(--titlebar-height);

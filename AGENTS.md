@@ -1,8 +1,8 @@
 # hiramake
 
 - `apps/server`: Bun のサーバー。エージェント・git・ターミナルを動かし、UI も配信する。
-- `apps/desktop`: UI。ブラウザーで開くページ（サーバーとの接続とトークンの決まりは `apps/desktop/AGENTS.md`）。
-- `apps/macos`: Swift のメニューバーアプリ。サーバーを子として起動・終了し、UI をブラウザーで開く。`HiramakeCore` は画面のない部分で、テストはここに書く。
+- `apps/desktop`: UI。メニューバーアプリのウィンドウ（WKWebView）で開くページ。開発ではブラウザーでも開ける（サーバーとの接続とトークンの決まりは `apps/desktop/AGENTS.md`）。
+- `apps/macos`: Swift のメニューバーアプリ。サーバーを子として起動・終了し、UI を自分のウィンドウ（`MainWindow.swift`）で開く。`HiramakeCore` は画面のない部分で、テストはここに書く。
 - `packages/protocol`: サーバーとクライアントが共有する API とイベント。
 
 `bun run dev` は開発用のサーバーと UI、`bun run dev:macos` はソースから動かすメニューバーアプリ（データとポートは `dev` と同じなので、同時には動かせない）、`bun run build` は `apps/macos/dist/hiramake.app`、`bun run start` はそのアプリの起動。テストは `bun run test` と `bun run test:macos`（Swift）。

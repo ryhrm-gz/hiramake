@@ -128,8 +128,8 @@ export const WorktreeViewNoDeps = Html.component({
             .key(`tabbar:${props.entryPath}`)
             .class(
               "titlebar absolute inset-x-0 top-0 flex items-center gap-0.5 pl-2 pr-11 transition-[margin] ease-smooth-out motion-reduce:transition-none",
-              // Closed, the sidebar leaves its toggle left of this bar.
-              props.sidebarOpen ? "duration-400" : "ml-9 duration-350",
+              // Closed, the sidebar leaves its toggle and the window's buttons left of this bar.
+              props.sidebarOpen ? "duration-400" : "ml-[calc(36px+var(--titlebar-inset-start))] duration-350",
             )
             // The whole bar takes the drop, so a tab dragged past the last one still lands at the end.
             .attr(Sortable.list, props.entryPath)

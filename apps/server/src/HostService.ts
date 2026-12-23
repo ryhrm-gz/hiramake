@@ -6,7 +6,7 @@ import { type ExternalActionResult, openInEditor, openInTerminal } from "./exter
 
 /**
  * Shows the folder dialog and prints what was picked, or nothing. A script has no window or Dock icon of its own, so
- * it comes to the front as an accessory, with a dialog that stays above the browser that asked for it.
+ * it comes to the front as an accessory, with a dialog that stays above the window that asked for it.
  */
 const PICK_DIRECTORY = `
   ObjC.import("AppKit");
@@ -23,7 +23,7 @@ const PICK_DIRECTORY = `
   panel.runModal == $.NSModalResponseOK ? panel.URL.path.js : "";
 `;
 
-/** What the machine the server runs on does for a page in the browser. */
+/** What the machine the server runs on does for the UI, which is a page. */
 export class HostService extends Context.Service<
   HostService,
   {
