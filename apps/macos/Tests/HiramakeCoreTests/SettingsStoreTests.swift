@@ -82,16 +82,6 @@ struct SettingsStoreTests {
     #expect(store.saveError == "refused")
   }
 
-  @Test func aRefusedSubmissionIsTheCallersToShow() async throws {
-    await connect()
-    await #expect(throws: Refused.self) { try await store.submit(.worktreeRoot("relative")) }
-    #expect(store.settings?.worktreeRoot == nil)
-    #expect(store.saveError == nil)
-    // It does not hold up the next one.
-    try await store.submit(.worktreeRoot("/worktrees"))
-    #expect(store.settings?.worktreeRoot == "/worktrees")
-  }
-
   @Test func nothingIsChangedWithoutAServer() async {
     await connect()
     store.connect(to: nil)

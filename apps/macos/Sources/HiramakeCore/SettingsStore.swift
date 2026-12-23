@@ -73,7 +73,7 @@ public final class SettingsStore {
     }
   }
 
-  /// Shows a change at once, and saves it. For a control that has no place of its own for an error.
+  /// Shows a change at once, and saves it.
   @discardableResult
   public func save(_ change: SettingsChange) -> Task<Void, Never>? {
     guard let server, var next = settings else { return nil }
@@ -83,13 +83,6 @@ public final class SettingsStore {
     return Task {
       do { try await sent.value } catch { saveError = error.localizedDescription }
     }
-  }
-
-  /// Saves a change that the server may refuse, such as what is typed in: it shows once it is saved, and the error is
-  /// the caller's to show.
-  public func submit(_ change: SettingsChange) async throws {
-    guard let server, settings != nil else { return }
-    try await send(change, to: server).value
   }
 
   /// One change after the other, in the order they were made.

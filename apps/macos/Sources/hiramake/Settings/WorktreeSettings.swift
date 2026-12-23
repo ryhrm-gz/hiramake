@@ -27,64 +27,57 @@ struct WorktreeSettings: View {
   }
 }
 
-/// Where new worktrees go: typed in, or picked in a dialog.
+/// Where new worktrees go: the default folder, or one picked in a dialog.
 private struct WorktreeFolder: View {
   @Environment(SettingsStore.self) private var store
   let root: String?
-  @State private var draft = ""
-  @State private var isPicking = false
-  @State private var error: String?
+
+  private enum Choice: Hashable {
+    case folder(String?)
+    case other
+  }
 
   var body: some View {
-    // The server has the actual default.
-    VStack(alignment: .leading, spacing: 8) {
-      SettingHeading(
-        "保存先",
-        "新しい Worktree は <保存先>/<プロジェクト>/<worktree> に作成されます。空欄にするとデフォルト（~/hiramake）が使われます。既存の Worktree は移動されません。")
-      TextField("保存先", text: $draft, prompt: Text("~/hiramake").foregroundStyle(Flexoki.tx3))
-        .labelsHidden()
-        .textFieldStyle(.plain)
-        .multilineTextAlignment(.leading)
-        .fieldBox()
-        .onSubmit(save)
-        .onChange(of: draft) { error = nil }
-      if let error { Notice(text: error).font(.subheadline) }
-    }
-    .onChange(of: root, initial: true) { draft = shownRoot }
-    HStack {
-      Button("フォルダを選択…") { isPicking = true }
-      Spacer()
-      Button("デフォルトに戻す") { save(nil) }.disabled(root == nil)
-      SaveButton(action: save).disabled(draft == shownRoot)
-    }
-    .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
-      if case .success(let folder) = result { save(folder.path(percentEncoded: false)) }
-    }
-  }
-
-  private var shownRoot: String { Self.shown(root) }
-
-  private static func shown(_ root: String?) -> String {
-    root.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? ""
-  }
-
-  private func save() {
-    let path = draft.trimmingCharacters(in: .whitespaces)
-    save(path.isEmpty ? nil : path)
-  }
-
-  private func save(_ path: String?) {
-    // What is refused stays in the field, to be corrected.
-    draft = path ?? ""
-    error = nil
-    Task {
-      do {
-        try await store.submit(.worktreeRoot(path))
-        // Also where the server has only cleaned it up, and so nothing changes.
-        draft = Self.shown(store.settings?.worktreeRoot)
-      } catch {
-        self.error = error.localizedDescription
+    let choice = Binding(get: { Choice.folder(root) }, set: pick)
+    SettingRow(
+      "保存先",
+      "新しい Worktree は \(shownRoot)/<プロジェクト>/<worktree> に作成されます。既存の Worktree は移動されません。"
+    ) {
+      Picker("保存先", selection: choice) {
+        // The server has the actual default.
+        Text("デフォルト").tag(Choice.folder(nil))
+        if let root { Text(URL(filePath: root).lastPathComponent).tag(Choice.folder(root)) }
+        Divider()
+        Text("その他…").tag(Choice.other)
       }
+    }
+  }
+
+  private var shownRoot: String {
+    root.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "~/hiramake"
+  }
+
+  private func pick(_ choice: Choice) {
+    switch choice {
+    case .folder(let folder): if folder != root { store.save(.worktreeRoot(folder)) }
+    case .other: pickOther()
+    }
+  }
+
+  private func pickOther() {
+    // Not a `fileImporter`, which cannot create a folder.
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.canCreateDirectories = true
+    panel.prompt = "選択"
+    if let root { panel.directoryURL = URL(filePath: root) }
+    Task {
+      // No window is key while another app is at the front, as when VoiceOver presses the menu.
+      let response =
+        if let window = NSApp.keyWindow { await panel.beginSheetModal(for: window) } else { await panel.begin() }
+      guard response == .OK, let folder = panel.url else { return }
+      store.save(.worktreeRoot(folder.path(percentEncoded: false)))
     }
   }
 }
