@@ -17,7 +17,7 @@ const plist = join(contents, "Info.plist");
 
 const [{ stdout: binPath }] = await Promise.all([
   $`swift build --product hiramake 1>&2 && swift build --show-bin-path`.cwd(here),
-  $`bun run build`.cwd(join(here, "../desktop")).quiet(),
+  $`bun run build`.cwd(join(here, "../ui")).quiet(),
 ]);
 
 await rm(contents, { recursive: true, force: true });
@@ -26,7 +26,7 @@ await Promise.all([
   cp(join(here, "Info.plist"), plist),
   cp(join(binPath.toString().trim(), "hiramake"), executable),
   Bun.write(server, `#!/bin/sh\nexec "${process.execPath}" "${join(here, "../server/src/main.ts")}" "$@"\n`),
-  symlink(join(here, "../desktop/dist/renderer"), join(contents, "Resources/ui")),
+  symlink(join(here, "../ui/dist/app"), join(contents, "Resources/ui")),
 ]);
 await chmod(server, 0o755);
 // Another app than the built one, so that opening that does not bring up this.

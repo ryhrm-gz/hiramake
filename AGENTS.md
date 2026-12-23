@@ -5,7 +5,7 @@
   - `http/`: ルート、トークンの検査、ログイン、UI の配信。`store/`: DB、イベントログ、添付。
   - `projects/`: プロジェクトとワークツリー。`git/`: git の操作。`providers/`: スレッドと各エージェントのアダプター。
   - `host/`: このマシンでの操作（ターミナル、フォルダの選択、外部アプリ）。
-- `apps/desktop`: UI。メニューバーアプリのウィンドウ（WKWebView）で開くページ。開発ではブラウザーでも開ける（サーバーとの接続とトークンの決まりは `apps/desktop/AGENTS.md`）。
+- `apps/ui`: UI。メニューバーアプリのウィンドウ（WKWebView）で開くページ。開発ではブラウザーでも開ける（サーバーとの接続とトークンの決まりは `apps/ui/AGENTS.md`）。
 - `apps/macos`: Swift のメニューバーアプリ。サーバーを子として起動・終了し、UI を自分のウィンドウ（`MainWindow.swift`）で開く。`HiramakeCore` は画面のない部分で、テストはここに書く。
 - `packages/protocol`: サーバーとクライアントが共有する API とイベント。
 
@@ -35,6 +35,6 @@ Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
   guide doesn't cover, search through the source code in `node_modules/effect/src`
   (and `node_modules/effect/src/ui` for Effect UI).
 
-# Desktop UI (`@hiramake/desktop`)
+# UI (`@hiramake/ui`)
 
-`apps/desktop/src/renderer/`・`apps/desktop/src/workbench/` や関連 UI テストを扱うときは、先に `apps/desktop/AGENTS.md` を読む（レイアウト・Tailwind CSS と Flexoki カラー・Tabler アイコン・UI workbench の規約）。
+`apps/ui`（`src/`・`workbench/`・`test/`）を扱うときは、先に `apps/ui/AGENTS.md` を読む（レイアウト・Tailwind CSS と Flexoki カラー・Tabler アイコン・UI workbench の規約）。

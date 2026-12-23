@@ -3,7 +3,7 @@
  *
  *   Contents/MacOS/hiramake            the menu bar app (this package)
  *   Contents/Helpers/hiramake-server   the server, with Bun in it (`apps/server`)
- *   Contents/Resources/ui/             the UI the server serves (`apps/desktop`)
+ *   Contents/Resources/ui/             the UI the server serves (`apps/ui`)
  */
 import { cp, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -21,14 +21,14 @@ await Promise.all([
   $`swift build -c release --product hiramake`.cwd(here),
   $`bun build --compile --minify --outfile ${server} ${join(here, "../server/src/main.ts")}`.quiet(),
   // Without what an earlier build left: everything in the folder goes into the app.
-  $`rm -rf dist/renderer && bun run build`.cwd(join(here, "../desktop")).quiet(),
+  $`rm -rf dist/app && bun run build`.cwd(join(here, "../ui")).quiet(),
 ]);
 
 const { stdout: binPath } = await $`swift build -c release --show-bin-path`.cwd(here).quiet();
 await Promise.all([
   cp(join(here, "Info.plist"), join(contents, "Info.plist")),
   cp(join(binPath.toString().trim(), "hiramake"), join(contents, "MacOS/hiramake")),
-  cp(join(here, "../desktop/dist/renderer"), join(contents, "Resources/ui"), { recursive: true }),
+  cp(join(here, "../ui/dist/app"), join(contents, "Resources/ui"), { recursive: true }),
 ]);
 
 // For this Mac only ("-" is no identity). To give the app to others it has to be signed and notarized by Apple.

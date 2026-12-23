@@ -1,0 +1,32 @@
+/* The app's styles, plus the utilities the workbench's own sources use. */
+@import "../src/styles/global.css";
+@source ".";
+
+/* A checkerboard behind the frames, so the panel's own edges show. */
+@utility wb-checkerboard {
+  background-color: var(--color-bg);
+  background-image:
+    linear-gradient(45deg, var(--color-bg-2) 25%, transparent 25%, transparent 75%, var(--color-bg-2) 75%),
+    linear-gradient(45deg, var(--color-bg-2) 25%, transparent 25%, transparent 75%, var(--color-bg-2) 75%);
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    8px 8px;
+}
+
+/* A palette color on mid grays, so a translucent one shows. Set `--chip-color`. */
+@utility palette-chip-checker {
+  background-color: #b0b0b0;
+  background-image:
+    linear-gradient(var(--chip-color), var(--chip-color)),
+    linear-gradient(45deg, #808080 25%, transparent 25%, transparent 75%, #808080 75%),
+    linear-gradient(45deg, #808080 25%, #b0b0b0 25%, #b0b0b0 75%, #808080 75%);
+  background-size:
+    100% 100%,
+    12px 12px,
+    12px 12px;
+  background-position:
+    0 0,
+    0 0,
+    6px 6px;
+}

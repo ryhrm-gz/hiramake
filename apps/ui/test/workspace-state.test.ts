@@ -1,0 +1,991 @@
+import { expect, test } from "bun:test";
+import {
+  type AppEvent,
+  applyStoredEvent,
+  defaultSettings,
+  emptyWorkspace,
+  type ProviderCatalogEntry,
+  type StoredEvent,
+  type WorkspaceState,
+} from "@hiramake/protocol";
+import { makeProject } from "../src/fixtures/workspace";
+import { applyToTimeline } from "../src/state/Timeline";
+import {
+  basenameOf,
+  findWorktree,
+  historyForWorktree,
+  isThreadArchived,
+  isThreadVisible,
+  isUnnamedWorktree,
+  modelDisplayName,
+  orderedProjects,
+  orderedThreads,
+  orderedVisibleThreads,
+  projectCwdOf,
+  projectDisambiguator,
+  projectPendingApprovalCount,
+  resolveEffortSelect,
+  resolveNewThreadEffort,
+  resolveNewThreadModel,
+  resolveThreadModelSelect,
+  runningGitAction,
+  threadsForProject,
+  threadsForWorktree,
+  threadTitle,
+  tildePath,
+  visibleModelsForProvider,
+  worktreeLabel,
+  worktreesForProject,
+} from "../src/state/WorkspaceState";
+
+const ev = (
+  seq: number,
+  event: AppEvent,
+  at = `2026-12-13T10:00:${String(seq).padStart(2, "0")}.000Z`,
+): StoredEvent => ({
+  seq,
+  at,
+  event,
+});
+
+const reduceAll = (events: ReadonlyArray<StoredEvent>, initial: WorkspaceState = emptyWorkspace): WorkspaceState =>
+  events.reduce(applyStoredEvent, initial);
+
+test("projects a full thread round trip including deltas, tool call, approval, and stop", () => {
+  const events = [
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/Users/me/repo" }),
+    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "list files" }),
+    ev(3, { _tag: "SessionReady", threadId: "t1", model: "claude-sonnet-4-5", providerSessionId: "ps-1" }),
+    ev(4, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "Let me " }),
+    ev(5, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "check." }),
+    ev(6, { _tag: "MessageCompleted", threadId: "t1", turnId: "turn-1", text: "Let me check." }),
+    ev(7, {
+      _tag: "ToolStarted",
+      threadId: "t1",
+      turnId: "turn-1",
+      toolUseId: "tu-1",
+      name: "Bash",
+      input: { command: "ls" },
+    }),
+    ev(8, {
+      _tag: "ApprovalRequested",
+      threadId: "t1",
+      requestId: "req-1",
+      toolName: "Bash",
+      input: { command: "ls" },
+      reason: "Needs shell access",
+    }),
+    ev(9, { _tag: "ApprovalResolved", threadId: "t1", requestId: "req-1", decision: "allow" }),
+    ev(10, {
+      _tag: "ToolCompleted",
+      threadId: "t1",
+      turnId: "turn-1",
+      toolUseId: "tu-1",
+      isError: false,
+      output: "a.txt\nb.txt",
+    }),
+    ev(11, {
+      _tag: "TurnCompleted",
+      threadId: "t1",
+      turnId: "turn-1",
+      status: "completed",
+      costUsd: 0.01,
+      durationMs: 1200,
+    }),
+    ev(12, { _tag: "ThreadStopped", threadId: "t1" }),
+  ];
+  const state = reduceAll(events);
+  const items = applyToTimeline([], events);
+
+  expect(state.lastSeq).toBe(12);
+  const thread = state.threads.get("t1");
+  expect(thread).toBeDefined();
+  if (!thread) return;
+
+  expect(thread.status).toBe("idle");
+  expect(thread.model).toBe("claude-sonnet-4-5");
+  expect(thread.providerSessionId).toBe("ps-1");
+  expect(thread.activeTurnId).toBeNull();
+  expect(thread.pendingApprovals).toEqual([]);
+  expect(items).toEqual([
+    {
+      _tag: "UserMessage",
+      id: "seq-2",
+      turnId: "turn-1",
+      text: "list files",
+      attachments: [],
+      at: "2026-12-13T10:00:02.000Z",
+    },
+    {
+      _tag: "AssistantMessage",
+      id: "seq-4",
+      turnId: "turn-1",
+      text: "Let me check.",
+      streaming: false,
+      parentToolUseId: null,
+      at: "2026-12-13T10:00:06.000Z",
+    },
+    {
+      _tag: "ToolCall",
+      id: "seq-7",
+      turnId: "turn-1",
+      toolUseId: "tu-1",
+      name: "Bash",
+      inputJson: '{\n  "command": "ls"\n}',
+      status: "completed",
+      output: "a.txt\nb.txt",
+      parentToolUseId: null,
+      at: "2026-12-13T10:00:10.000Z",
+    },
+    {
+      _tag: "TurnSummary",
+      id: "seq-11",
+      turnId: "turn-1",
+      status: "completed",
+      error: null,
+      costUsd: 0.01,
+      durationMs: 1200,
+      at: "2026-12-13T10:00:11.000Z",
+    },
+  ]);
+});
+
+test("splits assistant text blocks separated by a tool call within the same turn", () => {
+  const events = [
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/tmp" }),
+    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "go" }),
+    ev(3, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "Running tool…" }),
+    ev(4, { _tag: "ToolStarted", threadId: "t1", turnId: "turn-1", toolUseId: "tu-1", name: "Read", input: {} }),
+    ev(5, {
+      _tag: "ToolCompleted",
+      threadId: "t1",
+      turnId: "turn-1",
+      toolUseId: "tu-1",
+      isError: true,
+      output: "ENOENT",
+    }),
+    ev(6, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "File was missing." }),
+    ev(7, { _tag: "MessageCompleted", threadId: "t1", turnId: "turn-1", text: "File was missing." }),
+  ];
+  const items = applyToTimeline([], events);
+
+  expect(items.map((item) => item._tag)).toEqual(["UserMessage", "AssistantMessage", "ToolCall", "AssistantMessage"]);
+  const firstAssistant = items[1];
+  const toolCall = items[2];
+  const secondAssistant = items[3];
+  expect(firstAssistant?._tag === "AssistantMessage" && firstAssistant.streaming).toBe(false);
+  expect(toolCall?._tag === "ToolCall" && toolCall.status).toBe("error");
+  expect(secondAssistant?._tag === "AssistantMessage" && secondAssistant.text).toBe("File was missing.");
+});
+
+test("closes streaming text and clears pending approvals on interrupted turn and provider error", () => {
+  const events = [
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/tmp" }),
+    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "run" }),
+    ev(3, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "Partial" }),
+    ev(4, {
+      _tag: "ApprovalRequested",
+      threadId: "t1",
+      requestId: "req-1",
+      toolName: "Bash",
+      input: { command: "rm" },
+    }),
+    ev(5, { _tag: "ProviderError", threadId: "t1", message: "Stream crashed" }),
+    ev(6, { _tag: "TurnCompleted", threadId: "t1", turnId: "turn-1", status: "interrupted", error: "Aborted" }),
+  ];
+  const state = reduceAll(events);
+  const items = applyToTimeline([], events);
+
+  const thread = state.threads.get("t1")!;
+  expect(thread.status).toBe("idle");
+  expect(thread.pendingApprovals).toEqual([]);
+  expect(items[1]).toMatchObject({ _tag: "AssistantMessage", streaming: false, text: "Partial" });
+  expect(items[2]).toMatchObject({ _tag: "ErrorNotice", message: "Stream crashed" });
+  expect(items[3]).toMatchObject({ _tag: "TurnSummary", status: "interrupted", error: "Aborted" });
+});
+
+test("ignores duplicate or older seq numbers and preserves untouched thread references", () => {
+  const s1 = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/repo-one" }),
+    ev(2, { _tag: "ThreadStarted", threadId: "t2", projectId: "p1", provider: "claude", cwd: "/repo-two/" }),
+  ]);
+
+  const dup = applyStoredEvent(s1, ev(2, { _tag: "ProviderError", threadId: "t1", message: "ignored" }));
+  expect(dup).toBe(s1);
+
+  const s2 = applyStoredEvent(s1, ev(3, { _tag: "TurnStarted", threadId: "t2", turnId: "turn-1", text: "hi" }));
+  expect(s2.threads.get("t1")).toBe(s1.threads.get("t1"));
+  expect(s2.threads.get("t2")?.status).toBe("running");
+
+  expect(orderedThreads(s2).map((t) => t.threadId)).toEqual(["t2", "t1"]);
+  expect(basenameOf("/repo-two/")).toBe("repo-two");
+  expect(basenameOf("/")).toBe("/");
+});
+
+test("what an agent says and does in a thread leaves the workspace as it was", () => {
+  const before = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/repo" }),
+    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "go" }),
+  ]);
+  const turn = { threadId: "t1", turnId: "turn-1" };
+  const after = reduceAll(
+    [
+      ev(3, { _tag: "ThinkingDelta", ...turn, text: "Hm" }),
+      ev(4, { _tag: "MessageDelta", ...turn, text: "Hi" }),
+      ev(5, { _tag: "ToolStarted", ...turn, toolUseId: "tu-1", name: "Read", input: {} }),
+      ev(6, { _tag: "ToolCompleted", ...turn, toolUseId: "tu-1", isError: false, output: "" }),
+      ev(7, { _tag: "ProviderError", threadId: "t1", message: "oops" }),
+      ev(8, { _tag: "SessionRebuilt", threadId: "t1" }),
+    ],
+    before,
+  );
+  expect(after).toBe(before);
+});
+
+test("a thread is titled by its first message that says something", () => {
+  const started = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/repo" }),
+    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "First" }),
+    ev(3, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-2", text: "Second" }),
+  ]);
+  expect(threadTitle(started.threads.get("t1")!)).toBe("First");
+});
+
+test("projects ThreadStarted.model and ThreadStopped -> ThreadResumed -> TurnStarted", () => {
+  const events = [
+    ev(1, {
+      _tag: "ThreadStarted",
+      threadId: "t1",
+      projectId: "p1",
+      provider: "claude",
+      cwd: "/tmp/repo",
+      model: "claude-opus-4-5",
+    }),
+    ev(2, { _tag: "ThreadStopped", threadId: "t1" }),
+    ev(3, { _tag: "ThreadResumed", threadId: "t1" }),
+    ev(4, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-2", text: "continue" }),
+  ];
+  const state = reduceAll(events);
+  const items = applyToTimeline([], events);
+
+  const thread = state.threads.get("t1")!;
+  expect(thread.model).toBe("claude-opus-4-5");
+  expect(thread.status).toBe("running");
+  expect(thread.activeTurnId).toBe("turn-2");
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({ _tag: "UserMessage", text: "continue" });
+});
+
+test("ThreadStopped mid-turn leaves the thread idle and usable", () => {
+  const state = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/tmp/repo" }),
+    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "go" }),
+    ev(3, {
+      _tag: "ApprovalRequested",
+      threadId: "t1",
+      requestId: "req-1",
+      toolName: "Bash",
+      input: { command: "ls" },
+    }),
+    ev(4, { _tag: "ThreadStopped", threadId: "t1" }),
+  ]);
+
+  const thread = state.threads.get("t1")!;
+  expect(thread.status).toBe("idle");
+  expect(thread.activeTurnId).toBeNull();
+  expect(thread.pendingApprovals).toEqual([]);
+});
+
+test("projects thinking, subagent streams, and permissionMode transitions independently", () => {
+  const events = [
+    ev(1, {
+      _tag: "ThreadStarted",
+      threadId: "t1",
+      projectId: "p1",
+      provider: "claude",
+      cwd: "/tmp/repo",
+      permissionMode: "plan",
+    }),
+    ev(2, {
+      _tag: "SessionReady",
+      threadId: "t1",
+      model: "claude-sonnet-4-5",
+      providerSessionId: "ps-1",
+      permissionMode: "plan",
+    }),
+    ev(3, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "go" }),
+    ev(4, { _tag: "ThinkingDelta", threadId: "t1", turnId: "turn-1", text: "Hmm " }),
+    ev(5, { _tag: "ThinkingDelta", threadId: "t1", turnId: "turn-1", text: "ok" }),
+    ev(6, { _tag: "ThinkingCompleted", threadId: "t1", turnId: "turn-1", text: "Hmm ok" }),
+    ev(7, { _tag: "MessageDelta", threadId: "t1", turnId: "turn-1", text: "Main " }),
+    ev(8, {
+      _tag: "MessageDelta",
+      threadId: "t1",
+      turnId: "turn-1",
+      text: "Sub ",
+      parentToolUseId: "tu-agent",
+    }),
+    ev(9, {
+      _tag: "ThinkingDelta",
+      threadId: "t1",
+      turnId: "turn-1",
+      text: "Sub thinking",
+      parentToolUseId: "tu-agent",
+    }),
+    ev(10, { _tag: "PermissionModeChanged", threadId: "t1", permissionMode: "acceptEdits" }),
+    ev(11, { _tag: "TurnCompleted", threadId: "t1", turnId: "turn-1", status: "interrupted" }),
+  ];
+  const state = reduceAll(events);
+  const items = applyToTimeline([], events);
+
+  const thread = state.threads.get("t1")!;
+  expect(thread.permissionMode).toBe("acceptEdits");
+  expect(items.map((i) => i._tag)).toEqual([
+    "UserMessage",
+    "Thinking",
+    "AssistantMessage",
+    "AssistantMessage",
+    "Thinking",
+    "TurnSummary",
+  ]);
+  expect(items[1]).toMatchObject({
+    _tag: "Thinking",
+    text: "Hmm ok",
+    streaming: false,
+    parentToolUseId: null,
+  });
+  expect(items[2]).toMatchObject({
+    _tag: "AssistantMessage",
+    text: "Main ",
+    streaming: false,
+    parentToolUseId: null,
+  });
+  expect(items[3]).toMatchObject({
+    _tag: "AssistantMessage",
+    text: "Sub ",
+    streaming: false,
+    parentToolUseId: "tu-agent",
+  });
+  expect(items[4]).toMatchObject({
+    _tag: "Thinking",
+    text: "Sub thinking",
+    streaming: false,
+    parentToolUseId: "tu-agent",
+  });
+});
+
+test("projects antigravity thread and closes streaming assistant message on ThinkingDelta", () => {
+  const events = [
+    ev(1, {
+      _tag: "ThreadStarted",
+      threadId: "t-agy",
+      projectId: "p1",
+      provider: "antigravity",
+      cwd: "/tmp/agy",
+      permissionMode: "acceptEdits",
+    }),
+    ev(2, {
+      _tag: "SessionReady",
+      threadId: "t-agy",
+      model: "gemini-4-neon-high",
+      providerSessionId: "acp-1",
+      permissionMode: "acceptEdits",
+    }),
+    ev(3, { _tag: "TurnStarted", threadId: "t-agy", turnId: "turn-1", text: "hello" }),
+    ev(4, { _tag: "MessageDelta", threadId: "t-agy", turnId: "turn-1", text: "Part 1" }),
+    ev(5, { _tag: "ThinkingDelta", threadId: "t-agy", turnId: "turn-1", text: "Re-evaluating" }),
+  ];
+  const state = reduceAll(events);
+  const items = applyToTimeline([], events);
+
+  const thread = state.threads.get("t-agy")!;
+  expect(thread.provider).toBe("antigravity");
+  expect(thread.model).toBe("gemini-4-neon-high");
+  expect(thread.permissionMode).toBe("acceptEdits");
+  expect(items.map((i) => i._tag)).toEqual(["UserMessage", "AssistantMessage", "Thinking"]);
+  expect(items[1]).toMatchObject({
+    _tag: "AssistantMessage",
+    text: "Part 1",
+    streaming: false,
+  });
+  expect(items[2]).toMatchObject({
+    _tag: "Thinking",
+    text: "Re-evaluating",
+    streaming: true,
+  });
+});
+
+test("a removed project takes its threads out of sight, and brings them back when it is added again", () => {
+  const s1 = reduceAll([
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/alpha" }),
+    ev(2, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/alpha" }),
+    ev(3, { _tag: "ProjectAdded", projectId: "p2", cwd: "/Users/me/beta" }),
+    ev(4, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/Users/me/alpha" }),
+    ev(5, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "Fix   build\n\nerror" }),
+    ev(6, { _tag: "ThreadStarted", threadId: "t2", projectId: "p2", provider: "claude", cwd: "/Users/me/beta" }),
+    ev(7, {
+      _tag: "ApprovalRequested",
+      threadId: "t1",
+      requestId: "req-1",
+      toolName: "Bash",
+      input: { command: "bun test" },
+    }),
+  ]);
+
+  expect(orderedProjects(s1).map((p) => [p.cwd, p.addedSeq])).toEqual([
+    ["/Users/me/alpha", 1],
+    ["/Users/me/beta", 3],
+  ]);
+  const alpha = s1.projects.get("p1")!;
+  expect(threadsForProject(s1, alpha).map((t) => t.threadId)).toEqual(["t1"]);
+  expect(orderedVisibleThreads(s1).map((t) => t.threadId)).toEqual(["t2", "t1"]);
+  expect(threadTitle(s1.threads.get("t1")!)).toBe("Fix build error");
+  expect(threadTitle(s1.threads.get("t2")!)).toBe("新しいスレッド");
+  expect(projectPendingApprovalCount(threadsForProject(s1, alpha))).toBe(1);
+
+  const s2 = applyStoredEvent(s1, ev(8, { _tag: "ProjectRemoved", projectId: "p1" }));
+  expect(orderedProjects(s2).map((p) => p.cwd)).toEqual(["/Users/me/beta"]);
+  expect(findWorktree(s2, "/Users/me/alpha")).toBeUndefined();
+  expect(s2.threads.has("t1")).toBe(true);
+  expect(orderedVisibleThreads(s2).map((t) => t.threadId)).toEqual(["t2"]);
+
+  const s3 = applyStoredEvent(s2, ev(9, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/alpha" }));
+  expect(orderedProjects(s3).map((p) => [p.cwd, p.addedSeq])).toEqual([
+    ["/Users/me/beta", 3],
+    ["/Users/me/alpha", 9],
+  ]);
+  expect(orderedVisibleThreads(s3).map((t) => t.threadId)).toEqual(["t2", "t1"]);
+});
+
+test("a message keeps its attachments, whose names title a thread that starts without text", () => {
+  const image = { id: "a1", name: "shot.png", mimeType: "image/png", size: 3 };
+  const log = { id: "a2", name: "server.log", mimeType: "text/plain", size: 5 };
+  const events = [
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/repo" }),
+    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "", attachments: [image, log] }),
+  ];
+  const thread = reduceAll(events).threads.get("t1")!;
+  expect(applyToTimeline([], events)).toMatchObject([{ _tag: "UserMessage", text: "", attachments: [image, log] }]);
+  expect(threadTitle(thread)).toBe("shot.png, server.log");
+});
+
+test("projectDisambiguator returns full cwd only when multiple projects share basename", () => {
+  const state = reduceAll([
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/work/api" }),
+    ev(2, { _tag: "ProjectAdded", projectId: "p2", cwd: "/Users/me/personal/api" }),
+    ev(3, { _tag: "ProjectAdded", projectId: "p3", cwd: "/Users/me/work/web" }),
+  ]);
+  const all = orderedProjects(state);
+  expect(projectDisambiguator(all[0]!, all)).toBe("/Users/me/work/api");
+  expect(projectDisambiguator(all[1]!, all)).toBe("/Users/me/personal/api");
+  expect(projectDisambiguator(all[2]!, all)).toBeNull();
+});
+
+test("projects worktrees under their project, assigns threads to them, and tracks settings", () => {
+  const path = "/Users/me/hiramake/hiramake/k3j9x2";
+  const s1 = reduceAll([
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/hiramake", branch: "main" }),
+    ev(2, { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path, branch: "k3j9x2" }),
+    ev(3, {
+      _tag: "WorktreeCreated",
+      worktreeId: "w2",
+      projectId: "p1",
+      path: "/Users/me/hiramake/hiramake/p0q1r2",
+      branch: "p0q1r2",
+    }),
+    ev(4, {
+      _tag: "ThreadStarted",
+      threadId: "t-root",
+      projectId: "p1",
+      provider: "claude",
+      cwd: "/Users/me/hiramake",
+    }),
+    ev(5, {
+      _tag: "ThreadStarted",
+      threadId: "t-wt",
+      projectId: "p1",
+      worktreeId: "w1",
+      provider: "claude",
+      cwd: path,
+    }),
+    ev(6, { _tag: "SettingsUpdated", worktreeRoot: "/Volumes/dev/worktrees" }),
+  ]);
+
+  expect(orderedProjects(s1).map((p) => [p.cwd, p.branch])).toEqual([["/Users/me/hiramake", "main"]]);
+  expect(s1.settings).toEqual({
+    ...defaultSettings,
+    worktreeRoot: "/Volumes/dev/worktrees",
+  });
+
+  const project = s1.projects.get("p1")!;
+  const entries = worktreesForProject(s1, project);
+  expect(entries.map((e) => [worktreeLabel(e), e.worktreeId])).toEqual([
+    ["main", null],
+    ["新しいワークツリー", "w2"],
+    ["新しいワークツリー", "w1"],
+  ]);
+  expect(threadsForWorktree(s1, entries[0]!).map((t) => t.threadId)).toEqual(["t-root"]);
+  expect(threadsForWorktree(s1, entries[2]!).map((t) => t.threadId)).toEqual(["t-wt"]);
+  expect(threadsForProject(s1, project).map((t) => t.threadId)).toEqual(["t-wt", "t-root"]);
+  expect(findWorktree(s1, `${path}/`)).toEqual({
+    projectId: "p1",
+    worktreeId: "w1",
+    path,
+    projectCwd: "/Users/me/hiramake",
+    branch: "k3j9x2",
+    setup: null,
+  });
+  expect([path, "/Users/me/hiramake", "/elsewhere"].map((folder) => projectCwdOf(s1, folder))).toEqual([
+    "/Users/me/hiramake",
+    "/Users/me/hiramake",
+    null,
+  ]);
+
+  // Removing the project hides its worktrees and their threads; re-adding brings them back
+  const s2 = applyStoredEvent(s1, ev(7, { _tag: "ProjectRemoved", projectId: "p1" }));
+  expect(findWorktree(s2, path)).toBeUndefined();
+  expect(isThreadVisible(s2, s2.threads.get("t-wt")!)).toBe(false);
+  expect(orderedVisibleThreads(s2)).toEqual([]);
+  const s3 = applyStoredEvent(s2, ev(8, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/hiramake" }));
+  expect(orderedVisibleThreads(s3).map((t) => t.threadId)).toEqual(["t-wt", "t-root"]);
+  // Added by a thread, so without a branch: it falls back to the folder name
+  expect(worktreeLabel(findWorktree(s3, "/Users/me/hiramake")!)).toBe("hiramake");
+
+  const s4 = applyStoredEvent(s3, ev(9, { _tag: "SettingsUpdated", worktreeRoot: null }));
+  expect(s4.settings.worktreeRoot).toBeNull();
+});
+
+test("a worktree has no name until its branch is renamed", () => {
+  const path = "/wt/hiramake/brave-otter-x3k9q2";
+  const s1 = reduceAll([
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/hiramake", branch: "main" }),
+    ev(2, { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path, branch: "brave-otter-x3k9q2" }),
+  ]);
+  const created = findWorktree(s1, path)!;
+  expect([worktreeLabel(created), isUnnamedWorktree(created)]).toEqual(["新しいワークツリー", true]);
+
+  const s2 = applyStoredEvent(
+    s1,
+    ev(3, { _tag: "WorktreeBranchRenamed", worktreeId: "w1", branch: "feat/export-csv" }),
+  );
+  const renamed = findWorktree(s2, path)!;
+  expect(renamed.path).toBe(path);
+  expect([worktreeLabel(renamed), isUnnamedWorktree(renamed)]).toEqual(["feat/export-csv", false]);
+
+  // A project folder named like its branch is not a new worktree
+  const s3 = applyStoredEvent(
+    s2,
+    ev(4, { _tag: "ProjectAdded", projectId: "p2", cwd: "/Users/me/main", branch: "main" }),
+  );
+  expect(worktreeLabel(findWorktree(s3, "/Users/me/main")!)).toBe("main");
+});
+
+test("projects worktree removal: deleted threads vanish, kept threads are archived into the project folder's history", () => {
+  const s1 = reduceAll([
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/hiramake", branch: "main" }),
+    ev(2, { _tag: "WorktreeCreated", worktreeId: "wa", projectId: "p1", path: "/wt/hiramake/a", branch: "a" }),
+    ev(3, { _tag: "WorktreeCreated", worktreeId: "wb", projectId: "p1", path: "/wt/hiramake/b", branch: "b" }),
+    ev(4, {
+      _tag: "ThreadStarted",
+      threadId: "t-a",
+      projectId: "p1",
+      worktreeId: "wa",
+      provider: "claude",
+      cwd: "/wt/hiramake/a",
+    }),
+    ev(5, {
+      _tag: "ThreadStarted",
+      threadId: "t-b",
+      projectId: "p1",
+      worktreeId: "wb",
+      provider: "claude",
+      cwd: "/wt/hiramake/b",
+    }),
+    ev(6, {
+      _tag: "ThreadStarted",
+      threadId: "t-root",
+      projectId: "p1",
+      provider: "claude",
+      cwd: "/Users/me/hiramake",
+    }),
+    // Worktree a: threads deleted (the default)
+    ev(7, { _tag: "ThreadDeleted", threadId: "t-a" }),
+    ev(8, { _tag: "WorktreeRemoved", worktreeId: "wa" }),
+    // Worktree b: threads kept
+    ev(9, { _tag: "SettingsUpdated", deleteThreadsWithWorktree: false }),
+    ev(10, { _tag: "WorktreeRemoved", worktreeId: "wb" }),
+  ]);
+
+  expect(s1.threads.has("t-a")).toBe(false);
+  expect(s1.settings).toEqual({
+    ...defaultSettings,
+    deleteThreadsWithWorktree: false,
+  });
+  const project = s1.projects.get("p1")!;
+  expect(worktreesForProject(s1, project).map(worktreeLabel)).toEqual(["main"]);
+  expect(findWorktree(s1, "/wt/hiramake/b")).toBeUndefined();
+
+  const kept = s1.threads.get("t-b")!;
+  expect(isThreadArchived(s1, kept)).toBe(true);
+  expect(isThreadVisible(s1, kept)).toBe(true);
+  const root = worktreesForProject(s1, project)[0]!;
+  expect(historyForWorktree(s1, root).map((t) => t.threadId)).toEqual(["t-root", "t-b"]);
+  expect(threadsForWorktree(s1, root).map((t) => t.threadId)).toEqual(["t-root"]);
+  expect(threadsForProject(s1, project).map((t) => t.threadId)).toEqual(["t-root"]);
+
+  // Another worktree made at the same path starts without them
+  const s2 = applyStoredEvent(
+    s1,
+    ev(11, { _tag: "WorktreeCreated", worktreeId: "wc", projectId: "p1", path: "/wt/hiramake/b", branch: "b" }),
+  );
+  const again = findWorktree(s2, "/wt/hiramake/b")!;
+  expect(again.worktreeId).toBe("wc");
+  expect(historyForWorktree(s2, again)).toEqual([]);
+  expect(isThreadArchived(s2, kept)).toBe(true);
+  expect(historyForWorktree(s2, root).map((t) => t.threadId)).toEqual(["t-root", "t-b"]);
+});
+
+test("projects ApprovalRequested.options onto pendingApprovals", () => {
+  const options = [
+    { id: "allow_once", label: "Allow once", kind: "allow_once" as const },
+    { id: "allow_always", label: "Allow for session", kind: "allow_always" as const, description: "Bash(ls:*)" },
+    { id: "deny", label: "Deny", kind: "reject_once" as const },
+  ];
+  const state = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/tmp/repo" }),
+    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "ls" }),
+    ev(3, {
+      _tag: "ApprovalRequested",
+      threadId: "t1",
+      requestId: "req-1",
+      toolName: "Bash",
+      input: { command: "ls" },
+      options,
+    }),
+  ]);
+
+  const pending = state.threads.get("t1")?.pendingApprovals;
+  expect(pending).toEqual([
+    {
+      requestId: "req-1",
+      toolName: "Bash",
+      inputJson: '{\n  "command": "ls"\n}',
+      reason: null,
+      options,
+      at: "2026-12-13T10:00:03.000Z",
+    },
+  ]);
+});
+
+test("projects ModelChanged, EffortChanged, and SettingsUpdated.agents onto workspace state", () => {
+  const s1 = reduceAll([
+    ev(1, {
+      _tag: "ThreadStarted",
+      threadId: "t1",
+      projectId: "p1",
+      provider: "claude",
+      cwd: "/tmp/repo",
+      model: "default",
+      effort: "medium",
+    }),
+    ev(2, { _tag: "ModelChanged", threadId: "t1", model: "sonnet" }),
+    ev(3, { _tag: "EffortChanged", threadId: "t1", effort: "high" }),
+    ev(4, {
+      _tag: "SettingsUpdated",
+      agents: {
+        claude: {
+          permissionMode: "acceptEdits",
+          defaultModel: "sonnet",
+          defaultEffort: "high",
+          visibleModels: ["sonnet"],
+        },
+      },
+    }),
+  ]);
+
+  expect(s1.threads.get("t1")?.model).toBe("sonnet");
+  expect(s1.threads.get("t1")?.effort).toBe("high");
+  expect(s1.settings.agents).toEqual({
+    claude: { permissionMode: "acceptEdits", defaultModel: "sonnet", defaultEffort: "high", visibleModels: ["sonnet"] },
+    antigravity: defaultSettings.agents.antigravity,
+  });
+});
+
+test("pure model and effort helpers handle filtering, defaults, clamping, alias preference, and display names", () => {
+  const claudeEntry: ProviderCatalogEntry = {
+    provider: "claude",
+    defaultModelId: "default",
+    defaultEffort: null,
+    error: null,
+    models: [
+      {
+        id: "default",
+        name: "Default (recommended)",
+        resolvedModel: "claude-opus-5-5",
+        supportedEfforts: ["low", "medium", "high", "xhigh", "max"],
+      },
+      {
+        id: "opus",
+        name: "Opus 5.5",
+        resolvedModel: "claude-opus-5-5",
+        supportedEfforts: ["low", "medium", "high", "xhigh", "max"],
+      },
+      {
+        id: "sonnet",
+        name: "Sonnet 5.5",
+        resolvedModel: "claude-sonnet-5-5",
+        supportedEfforts: ["low", "medium", "high"],
+      },
+      { id: "haiku", name: "Haiku 5.5", resolvedModel: "claude-haiku-5-5" },
+    ],
+  };
+
+  expect(
+    visibleModelsForProvider(claudeEntry, {
+      permissionMode: "default",
+      defaultModel: null,
+      defaultEffort: null,
+      visibleModels: null,
+    }).map((m) => m.id),
+  ).toEqual(["default", "opus", "sonnet", "haiku"]);
+  expect(
+    visibleModelsForProvider(claudeEntry, {
+      permissionMode: "default",
+      defaultModel: null,
+      defaultEffort: null,
+      visibleModels: ["sonnet"],
+    }).map((m) => m.id),
+  ).toEqual(["sonnet"]);
+  expect(
+    visibleModelsForProvider(claudeEntry, {
+      permissionMode: "default",
+      defaultModel: null,
+      defaultEffort: null,
+      visibleModels: [],
+    }),
+  ).toEqual([]);
+  expect(
+    visibleModelsForProvider(undefined, {
+      permissionMode: "default",
+      defaultModel: null,
+      defaultEffort: null,
+      visibleModels: ["opus"],
+    }),
+  ).toEqual([{ id: "opus", name: "opus" }]);
+
+  const filtered = visibleModelsForProvider(claudeEntry, {
+    permissionMode: "default",
+    defaultModel: null,
+    defaultEffort: null,
+    visibleModels: ["sonnet"],
+  });
+  expect(resolveNewThreadModel("", claudeEntry.models, claudeEntry)).toBe("default");
+  expect(resolveNewThreadModel("", claudeEntry.models, claudeEntry, "opus")).toBe("opus");
+  expect(resolveNewThreadModel("", filtered, claudeEntry, "opus")).toBe("sonnet");
+  expect(resolveNewThreadModel("opus", filtered, claudeEntry)).toBe("sonnet");
+
+  // Prefers non-"default" alias when matching resolvedModel
+  expect(resolveThreadModelSelect("claude-opus-5-5", claudeEntry.models, claudeEntry)).toMatchObject({
+    value: "opus",
+  });
+  // Exact match on "default" stays "default"
+  expect(resolveThreadModelSelect("default", claudeEntry.models, claudeEntry)).toMatchObject({
+    value: "default",
+  });
+  // Hidden current model is prepended with known display name
+  expect(resolveThreadModelSelect("claude-opus-5-5", filtered, claudeEntry)).toEqual({
+    value: "claude-opus-5-5",
+    options: [
+      { id: "claude-opus-5-5", name: "Opus 5.5" },
+      {
+        id: "sonnet",
+        name: "Sonnet 5.5",
+        resolvedModel: "claude-sonnet-5-5",
+        supportedEfforts: ["low", "medium", "high"],
+      },
+    ],
+  });
+  // Null model falls back to Default option
+  expect(resolveThreadModelSelect(null, filtered, claudeEntry)).toEqual({
+    value: "",
+    options: [
+      { id: "", name: "デフォルト" },
+      {
+        id: "sonnet",
+        name: "Sonnet 5.5",
+        resolvedModel: "claude-sonnet-5-5",
+        supportedEfforts: ["low", "medium", "high"],
+      },
+    ],
+  });
+
+  expect(modelDisplayName("claude-opus-5-5", claudeEntry)).toBe("Opus 5.5");
+  expect(modelDisplayName("custom-id", claudeEntry)).toBe("custom-id");
+  expect(modelDisplayName(null, claudeEntry)).toBeNull();
+
+  // Effort resolution and clamping
+  expect(resolveNewThreadEffort("", "opus", claudeEntry, null)).toEqual({
+    value: "",
+    options: ["low", "medium", "high", "xhigh", "max"],
+  });
+  expect(resolveNewThreadEffort("", "sonnet", claudeEntry, "xhigh")).toEqual({
+    value: "high",
+    options: ["low", "medium", "high"],
+  });
+  expect(resolveNewThreadEffort("", "haiku", claudeEntry, "high")).toEqual({
+    value: "",
+    options: [],
+  });
+  expect(resolveEffortSelect(null, ["low", "medium", "high"])).toEqual({
+    value: "",
+    options: ["low", "medium", "high"],
+  });
+  expect(resolveEffortSelect("xhigh", ["low", "medium", "high"])).toEqual({
+    value: "xhigh",
+    options: ["low", "medium", "high", "xhigh"],
+  });
+  expect(resolveEffortSelect("high", [])).toEqual({
+    value: "high",
+    options: ["high"],
+  });
+});
+
+test("a worktree is at a git action until the first turn of the thread started for it is over", () => {
+  const cwd = "/tmp/repo";
+  const turn = (seq: number, turnId: string) => ev(seq, { _tag: "TurnStarted", threadId: "t1", turnId, text: "hi" });
+  const started = ev(1, {
+    _tag: "ThreadStarted",
+    threadId: "t1",
+    projectId: "p1",
+    provider: "claude",
+    cwd,
+    gitAction: "commit",
+  });
+  const completed = ev(3, { _tag: "TurnCompleted", threadId: "t1", turnId: "a", status: "completed" });
+  const before = { ...emptyWorkspace, projects: new Map([["p1", makeProject(cwd, { projectId: "p1" })]]) };
+  const actionAfter = (...events: ReadonlyArray<StoredEvent>) => runningGitAction(reduceAll(events, before), cwd);
+  expect(actionAfter(started)).toBe("commit");
+  expect(actionAfter(started, turn(2, "a"))).toBe("commit");
+  expect(runningGitAction(reduceAll([started, turn(2, "a")], before), "/tmp/other")).toBeNull();
+  expect(actionAfter(started, turn(2, "a"), completed)).toBeNull();
+  // What the user asks for next in the thread is no git action.
+  expect(actionAfter(started, turn(2, "a"), completed, turn(4, "b"))).toBeNull();
+  expect(actionAfter(started, ev(2, { _tag: "ThreadStopped", threadId: "t1" }))).toBeNull();
+});
+
+test("a thread for a git action is called what its prompt's heading says", () => {
+  const started = (gitAction?: "commit") =>
+    ev(1, {
+      _tag: "ThreadStarted",
+      threadId: "t1",
+      projectId: "p1",
+      provider: "claude",
+      cwd: "/tmp/repo",
+      ...(gitAction !== undefined ? { gitAction } : {}),
+    });
+  const turn = ev(2, {
+    _tag: "TurnStarted",
+    threadId: "t1",
+    turnId: "a",
+    text: "# コミット\n\n## 目的\nコミットする。",
+  });
+  expect(threadTitle(reduceAll([started("commit"), turn]).threads.get("t1")!)).toBe("コミット");
+  expect(threadTitle(reduceAll([started(), turn]).threads.get("t1")!)).toBe("# コミット ## 目的 コミットする。");
+});
+
+test("a path in the home folder is shown from ~", () => {
+  expect(tildePath("/Users/me/src/hiramake", "/Users/me")).toBe("~/src/hiramake");
+  expect(tildePath("/Users/me", "/Users/me/")).toBe("~");
+  expect(tildePath("C:\\Users\\me\\hiramake", "C:\\Users\\me")).toBe("~\\hiramake");
+  expect(tildePath("/Users/me2/hiramake", "/Users/me")).toBe("/Users/me2/hiramake");
+  expect(tildePath("/tmp/hiramake", "/")).toBe("/tmp/hiramake");
+  expect(tildePath("/tmp/hiramake", null)).toBe("/tmp/hiramake");
+});
+
+test("an output the log has only a preview of is in the timeline with what the whole of it is asked for with", () => {
+  const cut = { tail: "the end", omittedChars: 5000 };
+  const items = applyToTimeline(
+    [],
+    [
+      ev(1, { _tag: "ToolStarted", threadId: "t1", turnId: "turn-1", toolUseId: "tu-1", name: "Bash", input: {} }),
+      ev(2, {
+        _tag: "ToolCompleted",
+        threadId: "t1",
+        turnId: "turn-1",
+        toolUseId: "tu-1",
+        isError: false,
+        output: "the start",
+        cut,
+      }),
+    ],
+  );
+  expect(items).toMatchObject([{ _tag: "ToolCall", id: "seq-1", output: "the start", cut: { seq: 2, ...cut } }]);
+});
+
+test("projects per-project worktree setup and worktree setup lifecycle events", () => {
+  const s1 = reduceAll([
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/app", branch: "main" }),
+    ev(2, {
+      _tag: "ProjectWorktreeSetupUpdated",
+      projectId: "p1",
+      worktreeSetup: { copyFiles: [".env.local"], setupCommand: "bun install" },
+    }),
+    ev(3, {
+      _tag: "WorktreeCreated",
+      worktreeId: "w1",
+      projectId: "p1",
+      path: "/Users/me/hiramake/app/wt-1",
+      branch: "wt-1",
+    }),
+    ev(4, { _tag: "WorktreeSetupStarted", worktreeId: "w1", command: "bun install" }),
+  ]);
+
+  expect(s1.projects.get("p1")?.worktreeSetup).toEqual({
+    copyFiles: [".env.local"],
+    setupCommand: "bun install",
+  });
+  expect(s1.worktrees.get("w1")?.setup).toEqual({
+    status: "running",
+    copiedFiles: [],
+    skippedFiles: [],
+    command: "bun install",
+    output: "",
+    error: null,
+  });
+  expect(findWorktree(s1, "/Users/me/hiramake/app/wt-1")?.setup?.status).toBe("running");
+
+  const s2 = applyStoredEvent(
+    s1,
+    ev(5, {
+      _tag: "WorktreeSetupCompleted",
+      worktreeId: "w1",
+      status: "completed",
+      copiedFiles: [".env.local"],
+      skippedFiles: [],
+      command: "bun install",
+      output: "Done",
+      error: null,
+    }),
+  );
+  expect(s2.worktrees.get("w1")?.setup).toEqual({
+    status: "completed",
+    copiedFiles: [".env.local"],
+    skippedFiles: [],
+    command: "bun install",
+    output: "Done",
+    error: null,
+  });
+
+  // Removing and re-adding the project preserves its worktree setup
+  const s3 = reduceAll(
+    [
+      ev(6, { _tag: "ProjectRemoved", projectId: "p1" }),
+      ev(7, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/app", branch: "main" }),
+    ],
+    s2,
+  );
+  expect(s3.projects.get("p1")?.worktreeSetup).toEqual({
+    copyFiles: [".env.local"],
+    setupCommand: "bun install",
+  });
+});

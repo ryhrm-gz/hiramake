@@ -15,11 +15,11 @@
     }
   },
   "scripts": {
-    "dev": "HIRAMAKE_TOKEN=$(bun -e 'console.log(crypto.randomUUID())') bun run --filter '@hiramake/server' --filter '@hiramake/desktop' dev",
+    "dev": "HIRAMAKE_TOKEN=$(bun -e 'console.log(crypto.randomUUID())') bun run --filter '@hiramake/server' --filter '@hiramake/ui' dev",
     "dev:macos": "bun apps/macos/dev.ts",
-    "workbench": "bun run --filter '@hiramake/desktop' workbench",
+    "workbench": "bun run --filter '@hiramake/ui' workbench",
     "build": "bun run --filter '@hiramake/macos' build",
-    "build:ui": "bun run --filter '@hiramake/desktop' build",
+    "build:ui": "bun run --filter '@hiramake/ui' build",
     "start": "open apps/macos/dist/hiramake.app",
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun test --parallel",

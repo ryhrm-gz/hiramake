@@ -33,7 +33,7 @@ const { values: args } = parseArgs({
     /** Run by the menu bar app as its child, which picks the token (`ManagedStart`). */
     managed: { type: "boolean", default: false },
     /** The folder with the built UI. The app names the one in its bundle. */
-    ui: { type: "string", default: join(import.meta.dir, "../../desktop/dist/renderer") },
+    ui: { type: "string", default: join(import.meta.dir, "../../ui/dist/app") },
   },
 });
 // Always the same one: what the UI keeps in `localStorage`, such as its open tabs, is kept by the port.

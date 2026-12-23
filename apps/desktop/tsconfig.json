@@ -1,8 +1,0 @@
-{
-  "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": ["node", "bun"]
-  },
-  "include": ["src", "test", "rsbuild.config.ts", "rsbuild.workbench.config.ts"]
-}
