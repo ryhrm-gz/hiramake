@@ -1,19 +1,19 @@
 import AppKit
 
-/// The menus at the top of the screen while the window is open. The shortcuts for copying, pasting and the like work
+/// The menus at the top of the screen while a window is open. The shortcuts for copying, pasting and the like work
 /// only because they are in here.
 @MainActor
 enum MainMenu {
-  static func make(reload: Selector, of target: AnyObject) -> NSMenu {
-    let reloadItem = item("再読み込み", reload, "r")
-    reloadItem.target = target
-    return menu(
+  static func make() -> NSMenu {
+    menu(
       "",
       [
         submenu(
           "hiramake",
           [
             item("hiramake について", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            .separator(),
+            item("設定…", #selector(AppDelegate.openSettings), ","),
             .separator(),
             item("hiramake を隠す", #selector(NSApplication.hide), "h"),
             item("ほかを隠す", #selector(NSApplication.hideOtherApplications), "h", [.command, .option]),
@@ -35,7 +35,7 @@ enum MainMenu {
         submenu(
           "表示",
           [
-            reloadItem,
+            item("再読み込み", #selector(MainWindow.reload), "r"),
             item("フルスクリーンにする", #selector(NSWindow.toggleFullScreen), "f", [.command, .control]),
           ]),
         submenu(

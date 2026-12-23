@@ -13,6 +13,8 @@ import Testing
   ("mailto:someone@example.com", .otherApp),
   ("file:///etc/passwd", .nowhere),
   ("vscode://open", .nowhere),
+  ("hiramake:settings", .settings),
+  ("hiramake:other", .nowhere),
 ])
 func onlyTheUIOpensInTheWindow(url: String, target: LinkTarget) throws {
   let page = try #require(URL(string: "http://127.0.0.1:4100/#code=0"))

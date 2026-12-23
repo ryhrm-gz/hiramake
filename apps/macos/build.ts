@@ -4,10 +4,12 @@
  *   Contents/MacOS/hiramake            the menu bar app (this package)
  *   Contents/Helpers/hiramake-server   the server, with Bun in it (`apps/server`)
  *   Contents/Resources/ui/             the UI the server serves (`apps/ui`)
+ *   Contents/Resources/                the providers' logos
  */
 import { cp, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { $ } from "bun";
+import { copyLogos } from "./logos";
 import { buildSwift } from "./swift";
 
 const here = import.meta.dir;
@@ -27,6 +29,7 @@ const [built] = await Promise.all([
 
 await Promise.all([
   cp(join(here, "Info.plist"), join(contents, "Info.plist")),
+  copyLogos(join(contents, "Resources")),
   cp(built, join(contents, "MacOS/hiramake")),
   cp(join(here, "../ui/dist/app"), join(contents, "Resources/ui"), { recursive: true }),
 ]);

@@ -1,10 +1,12 @@
 import { join } from "node:path";
 import { $ } from "bun";
+import { writeFlexoki } from "./flexoki";
 
 const here = import.meta.dir;
 
 /** Builds the app's executable, with its output on stderr, and answers with its path. */
 export const buildSwift = async (configuration: "debug" | "release"): Promise<string> => {
+  await writeFlexoki();
   const [plist, sdk] = await Promise.all([
     $`plutil -extract LSMinimumSystemVersion raw ${join(here, "Info.plist")}`.text(),
     $`xcrun --show-sdk-version`.text(),

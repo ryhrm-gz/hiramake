@@ -11,6 +11,7 @@ import { chmod, cp, mkdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
+import { copyLogos } from "./logos";
 import { buildSwift } from "./swift";
 
 const here = import.meta.dir;
@@ -57,9 +58,10 @@ const [built] = await Promise.all([buildSwift("debug"), uiReady()]);
 if (devServer.exitCode !== null) process.exit(1);
 
 await rm(contents, { recursive: true, force: true });
-await Promise.all(["MacOS", "Helpers"].map((dir) => mkdir(join(contents, dir), { recursive: true })));
+await Promise.all(["MacOS", "Helpers", "Resources"].map((dir) => mkdir(join(contents, dir), { recursive: true })));
 await Promise.all([
   cp(join(here, "Info.plist"), plist),
+  copyLogos(join(contents, "Resources")),
   cp(built, executable),
   // Reads the token in place of the server, which could not again after a restart (`apps/server/src/ManagedStart.ts`).
   Bun.write(

@@ -12,6 +12,10 @@
     },
     "apps/macos": {
       "name": "@hiramake/macos",
+      "devDependencies": {
+        "@hiramake/protocol": "workspace:*",
+        "effect": "catalog:",
+      },
     },
     "apps/server": {
       "name": "@hiramake/server",

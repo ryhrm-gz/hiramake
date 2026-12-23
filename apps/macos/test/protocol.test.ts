@@ -1,0 +1,40 @@
+import { expect, test } from "bun:test";
+import {
+  applySettingsUpdate,
+  GitActions,
+  ProjectState,
+  ProviderEffortLevels,
+  ProviderKinds,
+  ProviderModelsResponse,
+  ProviderPermissionModes,
+  Settings,
+  SettingsUpdated,
+} from "@hiramake/protocol";
+import { Schema } from "effect";
+import fixture from "../Tests/HiramakeCoreTests/Fixtures/settings.json";
+
+// The app has the settings in Swift too (`ServerSettings.swift`). This and `ProtocolTests.swift` hold both to the same
+// file: a setting that is added here only fails this test until it is in the file, and then the other one.
+
+const strictly = <S extends Schema.ConstraintDecoder<unknown>>(schema: S, value: unknown): S["Type"] =>
+  Schema.decodeUnknownSync(schema)(value, { onExcessProperty: "error" });
+
+test("the settings in the fixture are the protocol's", () => {
+  const before = strictly(Settings, fixture.before);
+  const changes = fixture.changes.map((change) => strictly(SettingsUpdated, { _tag: "SettingsUpdated", ...change }));
+  expect(changes.reduce(applySettingsUpdate, before)).toEqual(strictly(Settings, fixture.after));
+});
+
+test("the projects and the models in the fixture are the protocol's", () => {
+  strictly(Schema.Array(ProjectState), fixture.projects);
+  strictly(ProviderModelsResponse, fixture.catalog);
+});
+
+test("the fixture has every choice of the protocol", () => {
+  const providers = ProviderKinds.map((provider) => [
+    provider,
+    { permissionModes: ProviderPermissionModes[provider], effortLevels: ProviderEffortLevels[provider] },
+  ]);
+  expect<unknown>(fixture.providers).toEqual(Object.fromEntries(providers));
+  expect<unknown>(fixture.gitActions).toEqual(GitActions);
+});

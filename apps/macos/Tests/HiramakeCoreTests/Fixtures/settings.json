@@ -1,0 +1,120 @@
+{
+  "providers": {
+    "claude": {
+      "permissionModes": ["default", "acceptEdits", "auto", "plan", "dontAsk", "bypassPermissions"],
+      "effortLevels": ["low", "medium", "high", "xhigh", "max"]
+    },
+    "antigravity": {
+      "permissionModes": ["default", "acceptEdits", "auto", "plan", "bypassPermissions"],
+      "effortLevels": ["low", "medium", "high", "xhigh"]
+    }
+  },
+  "gitActions": ["commit", "commitAndPush", "createPullRequest", "resolveConflicts"],
+  "catalog": {
+    "providers": [
+      {
+        "provider": "claude",
+        "models": [
+          {
+            "id": "sonnet",
+            "name": "Sonnet",
+            "description": "Fast",
+            "resolvedModel": "claude-sonnet",
+            "supportedEfforts": ["low", "high"]
+          },
+          { "id": "haiku", "name": "Haiku" }
+        ],
+        "defaultModelId": "sonnet",
+        "defaultEffort": "high",
+        "error": null
+      },
+      {
+        "provider": "antigravity",
+        "models": [],
+        "defaultModelId": null,
+        "defaultEffort": null,
+        "error": "not installed"
+      }
+    ]
+  },
+  "projects": [
+    {
+      "projectId": "p1",
+      "cwd": "/code/app",
+      "branch": "main",
+      "worktreeSetup": { "copyFiles": [".env"], "setupCommand": "bun install" },
+      "addedSeq": 1,
+      "addedAt": "2026-01-01T00:00:00.000Z",
+      "removed": false
+    }
+  ],
+  "before": {
+    "worktreeRoot": "/worktrees",
+    "deleteThreadsWithWorktree": true,
+    "deleteBranchWithWorktree": true,
+    "pullPrimaryBranch": true,
+    "branchNaming": { "provider": "claude", "model": null, "effort": null },
+    "gitActions": {
+      "commit": { "provider": "claude", "model": null, "effort": null },
+      "commitAndPush": { "provider": "claude", "model": null, "effort": null },
+      "createPullRequest": { "provider": "claude", "model": "opus", "effort": "max" },
+      "resolveConflicts": { "provider": "claude", "model": null, "effort": null }
+    },
+    "agents": {
+      "claude": {
+        "permissionMode": "default",
+        "defaultModel": "sonnet",
+        "defaultEffort": null,
+        "visibleModels": null
+      },
+      "antigravity": {
+        "permissionMode": "default",
+        "defaultModel": "gemini",
+        "defaultEffort": "low",
+        "visibleModels": ["gemini"]
+      }
+    }
+  },
+  "changes": [
+    { "worktreeRoot": null },
+    { "deleteThreadsWithWorktree": false },
+    { "deleteBranchWithWorktree": false },
+    { "pullPrimaryBranch": false },
+    { "branchNaming": null },
+    { "gitActions": { "commit": { "provider": "antigravity", "model": "gemini", "effort": "xhigh" } } },
+    { "gitActions": { "createPullRequest": { "provider": "claude", "model": null, "effort": null } } },
+    { "agents": { "claude": { "permissionMode": "bypassPermissions" } } },
+    { "agents": { "claude": { "defaultEffort": "medium" } } },
+    { "agents": { "claude": { "visibleModels": ["haiku"], "defaultModel": null } } },
+    { "agents": { "antigravity": { "defaultModel": null } } },
+    { "agents": { "antigravity": { "defaultEffort": null } } },
+    { "agents": { "antigravity": { "visibleModels": null } } }
+  ],
+  "after": {
+    "worktreeRoot": null,
+    "deleteThreadsWithWorktree": false,
+    "deleteBranchWithWorktree": false,
+    "pullPrimaryBranch": false,
+    "branchNaming": null,
+    "gitActions": {
+      "commit": { "provider": "antigravity", "model": "gemini", "effort": "xhigh" },
+      "commitAndPush": { "provider": "claude", "model": null, "effort": null },
+      "createPullRequest": { "provider": "claude", "model": null, "effort": null },
+      "resolveConflicts": { "provider": "claude", "model": null, "effort": null }
+    },
+    "agents": {
+      "claude": {
+        "permissionMode": "bypassPermissions",
+        "defaultModel": null,
+        "defaultEffort": "medium",
+        "visibleModels": ["haiku"]
+      },
+      "antigravity": {
+        "permissionMode": "default",
+        "defaultModel": null,
+        "defaultEffort": null,
+        "visibleModels": null
+      }
+    }
+  }
+}

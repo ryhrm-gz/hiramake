@@ -3,11 +3,12 @@ import HiramakeCore
 import WebKit
 
 /// The window with the UI, a page of the server. Closing it only hides it: the page goes on, with its drafts, until the
-/// app quits. While it is open the app is in the Dock and the app switcher too.
+/// app quits.
 @MainActor
 final class MainWindow: NSObject {
   /// The page did not load. Not called for one that is already shown.
   private let onFailure: (Error) -> Void
+  private let onOpenSettings: () -> Void
   private let webView: PageView
   private let window: NSWindow
   private var background: NSKeyValueObservation?
@@ -15,8 +16,9 @@ final class MainWindow: NSObject {
   /// To be shown once the page is there, so that the window never opens empty.
   private var showsWhenLoaded = false
 
-  init(onFailure: @escaping (Error) -> Void) {
+  init(onFailure: @escaping (Error) -> Void, onOpenSettings: @escaping () -> Void) {
     self.onFailure = onFailure
+    self.onOpenSettings = onOpenSettings
     // A prompt is often code, which these would change. The names are WebKit's own.
     UserDefaults.standard.register(defaults: [
       "WebAutomaticQuoteSubstitutionEnabled": false,
@@ -66,10 +68,12 @@ final class MainWindow: NSObject {
   func show() {
     // It comes to the front by itself when it is loaded.
     if showsWhenLoaded { return }
-    NSApp.setActivationPolicy(.regular)
-    if window.isMiniaturized { window.deminiaturize(nil) }
-    window.makeKeyAndOrderFront(nil)
-    NSApp.activate(ignoringOtherApps: true)
+    AppWindows.show(window)
+  }
+
+  /// The key that sends a message in the page, now and after it is loaded again.
+  func setSendKey(_ sendKey: SendKey) {
+    PageSendKey.set(sendKey, in: webView)
   }
 
   @objc func reload(_ sender: Any?) {
@@ -91,7 +95,7 @@ final class MainWindow: NSObject {
 
 extension MainWindow: NSWindowDelegate {
   func windowWillClose(_ notification: Notification) {
-    NSApp.setActivationPolicy(.accessory)
+    AppWindows.willClose(window)
   }
 
   func windowWillEnterFullScreen(_ notification: Notification) {
@@ -139,7 +143,9 @@ extension MainWindow: WKUIDelegate {
     _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction,
     windowFeatures: WKWindowFeatures
   ) -> WKWebView? {
-    if let url = action.request.url { openElsewhere(url) }
+    if let url = action.request.url, let page {
+      if LinkTarget(of: url, page: page) == .settings { onOpenSettings() } else { openElsewhere(url) }
+    }
     return nil
   }
 

@@ -2,7 +2,7 @@ import AppKit
 import HiramakeCore
 
 /// The app in the menu bar. It runs the server for as long as it runs itself, and shows the UI, which the server has, in
-/// its window.
+/// its window. The settings have one of their own.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
   private enum State {
@@ -14,15 +14,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   private var state = State.starting {
-    didSet { menu.isRunning = client != nil }
+    didSet {
+      menu.isRunning = client != nil
+      settings.connect(to: client)
+    }
   }
   private var server: ServerProcess?
   private lazy var menu = StatusMenu(
     onOpen: { [weak self] in self?.openUI() },
+    onOpenSettings: { [weak self] in self?.openSettings(nil) },
     countRunningThreads: { [weak self] in try? await self?.client?.runningThreads() }
   )
 
-  private lazy var window = MainWindow { [weak self] error in self?.couldNotOpen(error) }
+  private let preferences = Preferences()
+  private let settings = SettingsStore()
+  /// Nil until it is first opened.
+  private var settingsWindow: SettingsWindow?
+  private lazy var window = MainWindow(
+    onFailure: { [weak self] error in self?.couldNotOpen(error) },
+    onOpenSettings: { [weak self] in self?.openSettings(nil) }
+  )
   /// Whether the window has the UI of the server that runs now, or is loading it.
   private var hasPage = false
 
@@ -31,9 +42,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
-    NSApp.mainMenu = MainMenu.make(reload: #selector(MainWindow.reload), of: window)
+    NSApp.mainMenu = MainMenu.make()
+    preferences.onChange = { [weak self] in self?.applyPreferences() }
+    applyPreferences()
     menu.show()
     startServer()
+  }
+
+  /// The page follows the app's appearance too (`color-scheme` in `global.css`).
+  private func applyPreferences() {
+    NSApp.appearance = preferences.theme.appearance
+    window.setSendKey(preferences.sendKey)
   }
 
   /// Started again, from Finder or Spotlight, while it runs.
@@ -94,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     case (.ready(let connection), .starting):
       state = .running(ServerClient(connection))
       openUI()
+      settingsWindow?.reload()
     case (.ready, _):
       break
     case (.ended, .stopping):
@@ -107,6 +127,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       state = .ended
       if Alerts.serverStopped(reason: reason) { startServer() } else { NSApp.terminate(nil) }
     }
+  }
+
+  @objc func openSettings(_ sender: Any?) {
+    let window = settingsWindow ?? SettingsWindow(store: settings, preferences: preferences)
+    settingsWindow = window
+    window.show()
   }
 
   private func openUI() {
@@ -125,6 +151,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func couldNotOpen(_ error: Error) {
     hasPage = false
     Alerts.couldNotOpen(reason: error.localizedDescription)
+  }
+}
+
+extension Theme {
+  fileprivate var appearance: NSAppearance? {
+    switch self {
+    case .light: NSAppearance(named: .aqua)
+    case .dark: NSAppearance(named: .darkAqua)
+    case .system: nil
+    }
   }
 }
 

@@ -6,5 +6,9 @@
     "build": "bun build.ts",
     "test": "swift test",
     "typecheck": "bun check"
+  },
+  "devDependencies": {
+    "@hiramake/protocol": "workspace:*",
+    "effect": "catalog:"
   }
 }

@@ -5,16 +5,19 @@ import AppKit
 ///     実行中のスレッド: 2 件
 ///     ───
 ///     hiramake を開く
+///     設定…
 ///     ───
 ///     hiramake を終了
 @MainActor
 final class StatusMenu: NSObject, NSMenuDelegate {
   private let onOpen: () -> Void
+  private let onOpenSettings: () -> Void
   private let countRunningThreads: () async -> Int?
 
   private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
   private let status = NSMenuItem(title: "", action: nil, keyEquivalent: "")
   private let open = NSMenuItem(title: "hiramake を開く", action: #selector(clickedOpen), keyEquivalent: "")
+  private let settings = NSMenuItem(title: "設定…", action: #selector(clickedSettings), keyEquivalent: ",")
 
   /// Whether the server takes requests.
   var isRunning = false {
@@ -24,8 +27,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
   }
 
-  init(onOpen: @escaping () -> Void, countRunningThreads: @escaping () async -> Int?) {
+  init(
+    onOpen: @escaping () -> Void, onOpenSettings: @escaping () -> Void,
+    countRunningThreads: @escaping () async -> Int?
+  ) {
     self.onOpen = onOpen
+    self.onOpenSettings = onOpenSettings
     self.countRunningThreads = countRunningThreads
   }
 
@@ -39,8 +46,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     menu.delegate = self
     status.isEnabled = false
     open.target = self
+    settings.target = self
     let quit = NSMenuItem(title: "hiramake を終了", action: #selector(NSApplication.terminate), keyEquivalent: "q")
-    menu.items = [status, .separator(), open, .separator(), quit]
+    menu.items = [status, .separator(), open, settings, .separator(), quit]
     item.menu = menu
   }
 
@@ -58,5 +66,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
   @objc private func clickedOpen() {
     onOpen()
+  }
+
+  @objc private func clickedSettings() {
+    onOpenSettings()
   }
 }
