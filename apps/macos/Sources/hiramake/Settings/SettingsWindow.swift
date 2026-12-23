@@ -19,8 +19,6 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     window.contentViewController = content
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     window.toolbarStyle = .unified
-    window.titlebarSeparatorStyle = .none
-    window.titlebarAppearsTransparent = true
     window.backgroundColor = NSColor(Flexoki.bg)
     window.collectionBehavior = .fullScreenNone
     window.setContentSize(NSSize(width: 800, height: 720))
