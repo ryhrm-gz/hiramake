@@ -30,6 +30,7 @@ import {
 import { SaveLayout } from "../services/LayoutStore";
 import { SaveOpenTabs } from "../services/OpenTabsStore";
 import { OpenSettings, SendKeyChanges } from "../services/AppSettings";
+import { ThreadsToOpen } from "../services/ThreadsToOpen";
 import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries";
 import { attachmentsLayer, attachmentsPendingLayer } from "./attachments";
 import { promptLayer } from "./prompt";
@@ -106,8 +107,11 @@ export const providerModelsPendingLayer = ProviderModels.toLayer(() => Effect.ne
 export const providerModelsFailingLayer = (message: string) =>
   ProviderModels.toLayer(() => Effect.fail(new CommandError({ message })));
 
-/** The send key stays the one the Model starts with. */
-export const noSendKeyChangesLayer = Layer.succeed(SendKeyChanges, Stream.empty);
+/** The app around the page does nothing: the send key stays the one the Model starts with, and no thread is picked. */
+export const quietAppLayer = Layer.mergeAll(
+  Layer.succeed(SendKeyChanges, Stream.empty),
+  Layer.succeed(ThreadsToOpen, Stream.empty),
+);
 
 /** Saves nothing, so every case opens on its own tabs. */
 export const saveOpenTabsLayer = SaveOpenTabs.toLayer(() => Effect.void);
@@ -151,7 +155,7 @@ export const appCommandsLayer = (
     OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
     OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
     RefreshProviderModels.toLayer(() => Effect.void),
-    noSendKeyChangesLayer,
+    quietAppLayer,
     OpenSettings.toLayer(() => Effect.void),
     saveOpenTabsLayer,
     saveLayoutLayer,

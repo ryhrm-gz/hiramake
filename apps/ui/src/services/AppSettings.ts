@@ -1,6 +1,7 @@
-import { Context, Effect, Layer, Option, Queue, Schema, Stream } from "effect";
+import { Context, Effect, Layer, Option, Schema, Stream } from "effect";
 import { Command } from "effect/ui";
 import { defaultSendKey, SendKey } from "../state/SendKey";
+import { rootAttribute } from "./rootAttribute";
 
 const decode = Schema.decodeUnknownOption(SendKey);
 
@@ -12,20 +13,7 @@ const readSendKey = (): SendKey =>
 export class SendKeyChanges extends Context.Service<SendKeyChanges, Stream.Stream<SendKey>>()(
   "hiramake/ui/SendKeyChanges",
 ) {
-  static readonly layer = Layer.sync(SendKeyChanges, () =>
-    Stream.callback<SendKey>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const report = () => Queue.offerUnsafe(queue, readSendKey());
-          const observer = new MutationObserver(report);
-          observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-send-key"] });
-          report();
-          return observer;
-        }),
-        (observer) => Effect.sync(() => observer.disconnect()),
-      ),
-    ),
-  );
+  static readonly layer = Layer.sync(SendKeyChanges, () => rootAttribute("data-send-key", readSendKey));
 }
 
 /** Has the app open its settings window, or bring it to the front. The app takes this URL in (`LinkTarget.swift`). */

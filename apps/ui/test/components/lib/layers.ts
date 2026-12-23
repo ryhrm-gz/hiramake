@@ -15,7 +15,7 @@ import {
 import { CloseTerminal, CreateTerminal, WorktreeTerminals } from "../../../src/services/TerminalQueries";
 import { SaveLayout } from "../../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../../src/services/OpenTabsStore";
-import { noSendKeyChangesLayer } from "../../../src/fixtures/commands";
+import { quietAppLayer } from "../../../src/fixtures/commands";
 import { OpenSettings } from "../../../src/services/AppSettings";
 import { makeGitStatus } from "./builders";
 
@@ -36,7 +36,7 @@ export const unusedGitLayers = Layer.mergeAll(
   OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
   OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
   CopyText.toLayer(({ text }) => Effect.succeed({ text })),
-  noSendKeyChangesLayer,
+  quietAppLayer,
   OpenSettings.toLayer(() => Effect.void),
   SaveOpenTabs.toLayer(() => Effect.void),
   SaveLayout.toLayer(() => Effect.void),

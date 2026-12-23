@@ -24,7 +24,7 @@ The UI is a page that the server also serves (`apps/server/src/http/UiFiles.ts`)
 - The page may load nothing from elsewhere, and no other page may frame it (the Content-Security-Policy in `UiFiles.ts`): with the token in it, a foreign script could do whatever the user can.
 - What a page cannot do itself, the server does on its machine (`HostApi`, `HostService.ts`): showing the dialog to pick a folder, and opening a folder in the editor or a terminal.
 - `/events` is a stream of Server-Sent Events, read with `fetch`, so it carries the token like any request and a refusal has its status. Only terminals, which also send, use a WebSocket. A stream counts against WebKit's limit of six connections to one host, so keep to this one.
-- What a browser does by itself, the app has to do for its web view (`MainWindow.swift`): links and `window.open` go to the user's browser (`LinkTarget.swift`), `confirm()` and picking files show the system's dialogs, and the shortcuts for editing come from `MainMenu.swift`. A page that uses another such feature (`alert()`, `prompt()`, downloads, notifications) needs it added there.
+- What a browser does by itself, the app has to do for its web view (`MainWindow.swift`): links and `window.open` go to the user's browser (`LinkTarget.swift`), `confirm()` and picking files show the system's dialogs, and the shortcuts for editing come from `MainMenu.swift`. A page that uses another such feature (`alert()`, `prompt()`, downloads) needs it added there. Notifications are the app's own (see `apps/macos/AGENTS.md`).
 - In the app the title bar is the page's (`titlebar` in `global.css`). `TitleBar.swift` puts the window's buttons over its start, for which `data-window-buttons` on the root sets `--titlebar-inset-start`, and drags the window by whatever of it is no control (`button`, `input`, `select`, `a`, a tab, a menu or a popover). Keep its height in step with `--titlebar-height`.
 
 # Live data
@@ -44,9 +44,13 @@ The UI is a page that the server also serves (`apps/server/src/http/UiFiles.ts`)
 The settings are no part of the page: the app shows them in a window of its own, in SwiftUI (`apps/macos/Sources/hiramake/Settings`). It opens from the menu bar icon's menu, from the app's menu (⌘,) and from the sidebar (`OpenSettings` in `services/AppSettings.ts`, a `window.open` that the app takes in).
 
 - The server's settings are changed there over the API and reach the page through `/events`, as any other state does.
-- The theme and the send key are the app's own (`Preferences.swift`). The theme is the window's appearance, which the page follows through `prefers-color-scheme`, so nothing in `src` picks one. The send key is `data-send-key` on the page's root (`PageSendKey.swift`), which `SendKeyChanges` reads and watches.
+- The theme, the send key and the notifications are the app's own (`Preferences.swift`). The theme is the window's appearance, which the page follows through `prefers-color-scheme`, so nothing in `src` picks one. The send key is `data-send-key` on the page's root (`PageSendKey.swift`), which `SendKeyChanges` reads and watches.
 - The models may have been loaded anew there, so the page reads them again (`RefreshProviderModels`) when it gets the focus.
 - For a new setting, see `apps/macos/AGENTS.md`.
+
+# Threads opened from outside
+
+The user picks a thread in a notification or in the menu bar, and the app names it as `data-open-thread` on the page's root. `ThreadsToOpen` (`services/ThreadsToOpen.ts`) takes it from there, and `App` opens its tab in its worktree (`PickedNotifiedThread`). Both this and the send key are read with `rootAttribute`.
 
 # Layout kept for the next start
 

@@ -48,7 +48,7 @@ import {
 import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
-import { noSendKeyChangesLayer } from "../../src/fixtures/commands";
+import { quietAppLayer } from "../../src/fixtures/commands";
 import { OpenSettings } from "../../src/services/AppSettings";
 import { makeGitStatus, makeProject, makeThread, makeWorkspace } from "./lib/builders";
 import { unusedTerminalLayers } from "./lib/layers";
@@ -238,7 +238,7 @@ test("App Play integrates HiramakeClient /git/status sidebar badges and /git/dif
         OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
         OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
         CopyText.toLayer(({ text }) => Effect.succeed({ text })),
-        noSendKeyChangesLayer,
+        quietAppLayer,
         OpenSettings.toLayer(() => Effect.void),
         SaveOpenTabs.toLayer(() => Effect.void),
         SaveLayout.toLayer(() => Effect.void),

@@ -79,6 +79,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   FailedRunWorktreeSetup: { path: Schema.String, message: Schema.String },
   DismissedWorktreeSetupBanner: { path: Schema.String },
   OpenedHistoryThread: { threadId: Schema.String },
+  /** From outside the page, in whatever worktree the thread is. */
+  PickedNotifiedThread: { threadId: Schema.String },
   ClickedDeleteThread: { threadId: Schema.String },
   CompletedConfirmDeleteThread: { threadId: Schema.String, confirmed: Schema.Boolean },
   SucceededDeleteThread: {},

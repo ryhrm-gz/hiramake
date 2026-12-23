@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { Effect, Stream } from "effect";
 import { ConfirmRemoveProject, CopyText } from "../src/services/Commands";
 import { OpenSettings, SendKeyChanges } from "../src/services/AppSettings";
+import { ThreadsToOpen } from "../src/services/ThreadsToOpen";
 import type { SendKey } from "../src/state/SendKey";
 import { setGlobal } from "./globals";
 
@@ -33,28 +34,33 @@ test("confirming and copying use the browser's own dialog and clipboard", async 
   expect(await Effect.runPromise(Effect.flip(copy))).toMatchObject(failure);
 });
 
-test("the send key is what the app has set on the page, also when it changes", async () => {
-  const dataset: { sendKey?: string } = {};
+/** The page's root, whose attributes the app sets. */
+const makeRoot = () => {
+  const dataset: { sendKey?: string; openThread?: string } = {};
   setGlobal("document", { documentElement: { dataset } });
-  let changed = () => {};
-  let watched = false;
+  const root = { dataset, changed: () => {}, watched: false };
   setGlobal(
     "MutationObserver",
     class {
       constructor(listener: () => void) {
-        changed = listener;
+        root.changed = listener;
       }
       observe() {
-        watched = true;
+        root.watched = true;
       }
       disconnect() {
-        watched = false;
+        root.watched = false;
       }
     },
   );
+  return root;
+};
+
+test("the send key is what the app has set on the page, also when it changes", async () => {
+  const root = makeRoot();
   const set = (sendKey: string) => {
-    dataset.sendKey = sendKey;
-    changed();
+    root.dataset.sendKey = sendKey;
+    root.changed();
   };
   const seen: Array<SendKey> = [];
   await Effect.gen(function* () {
@@ -71,7 +77,30 @@ test("the send key is what the app has set on the page, also when it changes", a
     );
   }).pipe(Effect.provide(SendKeyChanges.layer), Effect.runPromise);
   expect(seen).toEqual(["mod-enter", "enter", "mod-enter"]);
-  expect(watched).toBe(false);
+  expect(root.watched).toBe(false);
+});
+
+test("a thread that the app asks for is opened once, also one from before the page was there", async () => {
+  const root = makeRoot();
+  root.dataset.openThread = "t1";
+  const seen: Array<string> = [];
+  await Effect.gen(function* () {
+    const threads = yield* ThreadsToOpen;
+    yield* threads.pipe(
+      Stream.take(2),
+      Stream.runForEach((threadId) =>
+        Effect.sync(() => {
+          seen.push(threadId);
+          expect(root.dataset).toEqual({});
+          // Taking it is a change too.
+          root.changed();
+          root.dataset.openThread = "t2";
+          root.changed();
+        }),
+      ),
+    );
+  }).pipe(Effect.provide(ThreadsToOpen.layer), Effect.runPromise);
+  expect(seen).toEqual(["t1", "t2"]);
 });
 
 test("the settings are the app's to open", async () => {

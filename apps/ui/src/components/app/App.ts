@@ -47,6 +47,7 @@ import { ProviderModels, RefreshProviderModels } from "../../services/ProviderQu
 import { SaveLayout } from "../../services/LayoutStore";
 import { SaveOpenTabs } from "../../services/OpenTabsStore";
 import { OpenSettings, SendKeyChanges } from "../../services/AppSettings";
+import { ThreadsToOpen } from "../../services/ThreadsToOpen";
 import { defaultLayout, Layout } from "../../state/Layout";
 import { noOpenTabs, OpenTabs, type Tab, type WorktreeTabs } from "../../state/OpenTabs";
 import { defaultSendKey } from "../../state/SendKey";
@@ -602,11 +603,16 @@ export const AppNoDeps = AppDef.make({
   }),
   subscriptions: ({ model, queries }) => {
     const workspace = AsyncResult.isSuccess(queries.workspace) ? queries.workspace.value : null;
+    const connected = isConnected(queries.workspace);
     const inWorktree = workspace !== null && resolveMain(model, workspace)._tag === "Worktree";
     return [
-      AsyncResult.isSuccess(queries.workspace) &&
-        !queries.workspace.waiting &&
-        HtmlSubscription.onWindow("focus", AppMessage.FocusedWindow()),
+      connected && HtmlSubscription.onWindow("focus", AppMessage.FocusedWindow()),
+      // Not before the workspace is there to find the thread in.
+      connected &&
+        Subscription.make(
+          "threads-to-open",
+          Stream.unwrap(ThreadsToOpen).pipe(Stream.map((threadId) => AppMessage.PickedNotifiedThread({ threadId }))),
+        ),
       // The pointer may have left for another window, so it won't send the sidebar or the side panel away itself.
       model.sidebarPeeking && HtmlSubscription.onWindow("blur", AppMessage.LeftSidebar()),
       model.sidePanelPeeking && HtmlSubscription.onWindow("blur", AppMessage.LeftSidePanel()),
@@ -1002,6 +1008,23 @@ export const AppNoDeps = AppDef.make({
       const next = $.evolve({ tabs: (tabs) => openThreadTab(tabs, current, threadId) });
       return next.run(saveOpenTabs(next.model));
     },
+    PickedNotifiedThread: ($, { threadId }) => {
+      const workspaceResult = $.queries.workspace;
+      if (!AsyncResult.isSuccess(workspaceResult)) return $.model;
+      const workspace = workspaceResult.value;
+      const thread = workspace.threads.get(threadId);
+      // It may have been deleted since, or its project removed.
+      if (thread === undefined || !isThreadVisible(workspace, thread)) return $.model;
+      // One kept from a removed worktree is in the history of the project's folder.
+      const path = worktreeOf(workspace, thread)?.path ?? workspace.projects.get(thread.projectId)!.cwd;
+      const current = currentWorktreePath($.model, workspaceResult);
+      const next = $.evolve({
+        tabs: (tabs) => openThreadTab(current === path ? tabs : materialize(tabs, current), path, threadId),
+        selectedWorktree: path,
+        pendingSeq: null,
+      });
+      return next.run(saveOpenTabs(next.model));
+    },
     ClickedDeleteThread: ($, { threadId }) => {
       const workspaceResult = $.queries.workspace;
       if (!AsyncResult.isSuccess(workspaceResult) || workspaceResult.waiting) return $.model;
@@ -1142,6 +1165,7 @@ const AppDomainLive = Layer.mergeAll(
   OpenInTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
   CopyText.layer,
   SendKeyChanges.layer,
+  ThreadsToOpen.layer,
   OpenSettings.layer,
   SaveOpenTabs.layer,
   SaveLayout.layer,
