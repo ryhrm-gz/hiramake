@@ -24,9 +24,6 @@
     "tailwindcss": "4.3.5"
   },
   "browserslist": [
-    "chrome >= 123",
-    "edge >= 123",
-    "firefox >= 121",
     "safari >= 17.5"
   ]
 }
