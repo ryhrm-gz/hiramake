@@ -1205,6 +1205,41 @@ export const EventMessage = Schema.Union([StoredEvent, Snapshot, GitRefsUpdated]
 export type EventMessage = typeof EventMessage.Type;
 
 // ---------------------------------------------------------------------------
+// Notifications: what the app tells the user of while they look elsewhere
+// ---------------------------------------------------------------------------
+
+/** A thread as a notification or a menu names it. */
+const NamedThread = {
+  threadId: Schema.String,
+  title: Schema.String,
+  /** The project and the branch it runs in. */
+  place: Schema.String,
+};
+
+/** The threads that wait for an answer of the user's, those that have waited longest first. */
+export const WaitingThreads = Schema.TaggedStruct("WaitingThreads", {
+  threads: Schema.Array(Schema.Struct(NamedThread)),
+});
+export type WaitingThreads = typeof WaitingThreads.Type;
+
+export const NoticeKinds = ["approval", "question", "completed", "failed"] as const;
+export const NoticeKind = Schema.Literals(NoticeKinds);
+export type NoticeKind = typeof NoticeKind.Type;
+
+/** Something just happened in a thread that the user may be waiting for. */
+export const ThreadNotice = Schema.TaggedStruct("ThreadNotice", {
+  ...NamedThread,
+  kind: NoticeKind,
+  /** What the agent asks for or said last, or why it failed, as plain text on one line. */
+  text: Schema.String,
+});
+export type ThreadNotice = typeof ThreadNotice.Type;
+
+/** What each message of `/notifications` carries. The app reads them in Swift (`Notifications.swift`). */
+export const NotificationMessage = Schema.Union([WaitingThreads, ThreadNotice]);
+export type NotificationMessage = typeof NotificationMessage.Type;
+
+// ---------------------------------------------------------------------------
 // Errors (the status code travels with the error)
 // ---------------------------------------------------------------------------
 

@@ -1,0 +1,123 @@
+import { expect, test } from "bun:test";
+import { Effect, Stream } from "effect";
+import {
+  type AppEvent,
+  emptyWorkspace,
+  type EventMessage,
+  type NotificationMessage,
+  toSnapshot,
+} from "@hiramake/protocol";
+import { notifications } from "../src/providers/notifications";
+
+/** What the app hears of `events`, after the first message, which is about an empty workspace. */
+const heard = (...events: ReadonlyArray<AppEvent>): ReadonlyArray<NotificationMessage> => {
+  const messages = events.map((event, i): EventMessage => ({ seq: i + 1, at: `2026-12-24T00:00:0${i}Z`, event }));
+  const [first, ...rest] = Stream.make<ReadonlyArray<EventMessage>>(toSnapshot(emptyWorkspace), ...messages).pipe(
+    notifications,
+    Stream.runCollect,
+    Effect.runSync,
+  );
+  expect(first).toEqual({ _tag: "WaitingThreads", threads: [] });
+  return rest;
+};
+
+const project: AppEvent = { _tag: "ProjectAdded", projectId: "p", cwd: "/code/app", branch: "main" };
+const worktree: AppEvent = {
+  _tag: "WorktreeCreated",
+  worktreeId: "w",
+  projectId: "p",
+  path: "/wt/app/calm-fox",
+  branch: "calm-fox",
+};
+const started = (threadId: string, worktreeId?: string): AppEvent => ({
+  _tag: "ThreadStarted",
+  threadId,
+  projectId: "p",
+  provider: "claude",
+  cwd: "/code/app",
+  ...(worktreeId !== undefined ? { worktreeId } : {}),
+});
+const turn = { threadId: "t", turnId: "turn" };
+const prompt: AppEvent = { _tag: "TurnStarted", ...turn, text: "Fix it" };
+const says = (text: string, parentToolUseId?: string): AppEvent => ({
+  _tag: "MessageCompleted",
+  ...turn,
+  text,
+  ...(parentToolUseId !== undefined ? { parentToolUseId } : {}),
+});
+const ends = (status: "completed" | "interrupted" | "error", error?: string): AppEvent => ({
+  _tag: "TurnCompleted",
+  ...turn,
+  status,
+  ...(error !== undefined ? { error } : {}),
+});
+const asks = (toolName: string, input: unknown, reason?: string): AppEvent => ({
+  _tag: "ApprovalRequested",
+  threadId: "t",
+  requestId: `${toolName}-${JSON.stringify(input)}`,
+  toolName,
+  input,
+  reason,
+});
+const inProject = { threadId: "t", title: "Fix it", place: "app · main" };
+
+test("a thread waits from its first request until none is left", () => {
+  const bash = asks("Bash", { command: "ls" });
+  const edit = asks("Edit", { file_path: "/a.ts" });
+  const allowed = (request: AppEvent): AppEvent => ({
+    _tag: "ApprovalResolved",
+    threadId: "t",
+    requestId: "requestId" in request ? request.requestId : "",
+    decision: "allow",
+  });
+  expect(heard(project, started("t"), prompt, bash, edit, allowed(bash), allowed(edit))).toEqual([
+    { _tag: "WaitingThreads", threads: [inProject] },
+    { _tag: "ThreadNotice", ...inProject, kind: "approval", text: "Bash: ls" },
+    { _tag: "ThreadNotice", ...inProject, kind: "approval", text: "Edit: /a.ts" },
+    { _tag: "WaitingThreads", threads: [] },
+  ]);
+  // Nor does it once its turn is over or its project is gone.
+  const last = (event: AppEvent) => heard(project, started("t"), prompt, bash, event).at(-1);
+  expect(last({ _tag: "ThreadStopped", threadId: "t" })).toEqual({ _tag: "WaitingThreads", threads: [] });
+  expect(last({ _tag: "ProjectRemoved", projectId: "p" })).toEqual({ _tag: "WaitingThreads", threads: [] });
+});
+
+test("a request says what it is for", () => {
+  const text = (event: AppEvent) => {
+    const notice = heard(project, started("t"), prompt, event).at(-1);
+    return notice?._tag === "ThreadNotice" ? [notice.kind, notice.text] : null;
+  };
+  const question = { question: "Which one?", options: ["a", "b"] };
+  expect(text(asks("AskUserQuestion", { questions: [question] }))).toEqual(["question", "Which one?"]);
+  expect(text(asks("Shell", {}, "Run ls"))).toEqual(["approval", "Shell: Run ls"]);
+  expect(text(asks("Mystery", null))).toEqual(["approval", "Mystery"]);
+  expect(text(asks("ExitPlanMode", { plan: "# Plan" }))).toEqual(["approval", "プランの確認"]);
+});
+
+test("the end of a turn comes with the agent's last words, unless the user ended it", () => {
+  const notices = (...events: ReadonlyArray<AppEvent>) => heard(project, started("t"), prompt, ...events);
+  expect(
+    notices(says("Looking"), says("## Done\n\n**All** of `it`\nworks."), says("sub", "tool"), ends("completed")),
+  ).toEqual([{ _tag: "ThreadNotice", ...inProject, kind: "completed", text: "Done All of it works." }]);
+  expect(notices(ends("error", "offline"))).toMatchObject([{ kind: "failed", text: "offline" }]);
+  expect(notices(ends("interrupted"))).toEqual([]);
+  // Those of an earlier turn are not this one's.
+  expect(notices(says("Done"), ends("completed"), prompt, ends("completed")).at(-1)).toMatchObject({ text: "" });
+});
+
+test("a long text is cut without half a character at its end", () => {
+  const [notice] = heard(project, started("t"), prompt, says(`a${"😀".repeat(300)}`), ends("completed"));
+  const text = notice?._tag === "ThreadNotice" ? notice.text : "";
+  expect(text.length).toBe(300);
+  expect(text.isWellFormed()).toBe(true);
+});
+
+test("a thread is named with its branch, also once that has a name of its own", () => {
+  const messages = heard(project, worktree, started("t", "w"), prompt, asks("Bash", { command: "ls" }), {
+    _tag: "WorktreeBranchRenamed",
+    worktreeId: "w",
+    branch: "fix-it",
+  });
+  expect(messages.at(0)).toMatchObject({ threads: [{ place: "app · 新しいワークツリー" }] });
+  expect(messages.at(-1)).toMatchObject({ threads: [{ place: "app · fix-it" }] });
+});

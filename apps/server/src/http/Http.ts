@@ -2,7 +2,7 @@ import { Effect, Layer, Schedule, Schema, Stream } from "effect";
 import { Sse } from "effect/encoding";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
-import { Api, EventMessage, isImageAttachment, orderedProjects } from "@hiramake/protocol";
+import { Api, EventMessage, isImageAttachment, NotificationMessage, orderedProjects } from "@hiramake/protocol";
 import { AttachmentStore } from "../store/AttachmentStore";
 import { EventStore } from "../store/EventStore";
 import { GitActionService } from "../git/GitActionService";
@@ -11,6 +11,7 @@ import { HostService } from "../host/HostService";
 import { LoginCodes } from "./LoginCodes";
 import { PrimaryBranchSync } from "../git/PrimaryBranchSync";
 import { ProjectService } from "../projects/ProjectService";
+import { notifications } from "../providers/notifications";
 import { ProviderService } from "../providers/ProviderService";
 import { TerminalService } from "../host/TerminalService";
 import { WorktreeService } from "../projects/WorktreeService";
@@ -199,6 +200,22 @@ const AttachmentRoute = HttpRouter.use(
   }),
 );
 
+/** Each message as a Server-Sent Event with its JSON. */
+const eventStream = <A, I>(messages: Stream.Stream<A>, schema: Schema.Codec<A, I>) => {
+  const encode = Schema.encodeSync(Schema.fromJsonString(schema));
+  const events = messages.pipe(
+    Stream.map((message) =>
+      Sse.encoder.write({ _tag: "Event", id: undefined, event: "message", data: encode(message) }),
+    ),
+  );
+  // Comment lines keep idle connections (and Bun's idle timeout) from closing the stream.
+  const keepAlive = Stream.fromEffectSchedule(Effect.succeed(": ping\n\n"), Schedule.spaced("5 seconds"));
+  return HttpServerResponse.stream(Stream.encodeText(Stream.merge(events, keepAlive)), {
+    contentType: "text/event-stream",
+    headers: { "cache-control": "no-cache" },
+  });
+};
+
 const EventsQuery = Schema.Struct({
   after: Schema.optional(Schema.NumberFromString),
   threadId: Schema.optional(Schema.String),
@@ -212,7 +229,6 @@ const EventsRoute = HttpRouter.use(
   Effect.fnUntraced(function* (router) {
     const store = yield* EventStore;
     const primaryBranches = yield* PrimaryBranchSync;
-    const encode = Schema.encodeSync(Schema.fromJsonString(EventMessage));
 
     yield* router.add(
       "GET",
@@ -223,21 +239,22 @@ const EventsRoute = HttpRouter.use(
           query.threadId === undefined
             ? Stream.merge(store.stream, primaryBranches.updates)
             : store.threadStream(query.threadId, query.after ?? 0);
-        const events = messages.pipe(
-          Stream.map((message) =>
-            Sse.encoder.write({ _tag: "Event", id: undefined, event: "message", data: encode(message) }),
-          ),
-        );
-        // Comment lines keep idle connections (and Bun's idle timeout) from closing the stream.
-        const keepAlive = Stream.fromEffectSchedule(Effect.succeed(": ping\n\n"), Schedule.spaced("5 seconds"));
-
-        return HttpServerResponse.stream(Stream.encodeText(Stream.merge(events, keepAlive)), {
-          contentType: "text/event-stream",
-          headers: { "cache-control": "no-cache" },
-        });
+        return eventStream(messages, EventMessage);
       }).pipe(
         Effect.catchTag("SchemaError", () => Effect.succeed(HttpServerResponse.text("invalid query", { status: 400 }))),
       ),
+    );
+  }),
+);
+
+/** GET /notifications — for the app: the threads that wait for the user, and what happens in any thread from now on. */
+const NotificationsRoute = HttpRouter.use(
+  Effect.fnUntraced(function* (router) {
+    const store = yield* EventStore;
+    yield* router.add(
+      "GET",
+      "/notifications",
+      Effect.sync(() => eventStream(notifications(store.stream), NotificationMessage)),
     );
   }),
 );
@@ -286,5 +303,6 @@ export const HttpLive = Layer.mergeAll(
   ),
   AttachmentRoute,
   EventsRoute,
+  NotificationsRoute,
   TerminalWsRoute,
 );

@@ -94,9 +94,14 @@ test("the menu bar app's server serves the UI, gives a page the token once for a
   const events = (await fetch(`${url}/events`, { headers: bearer })).body!.getReader();
   const { value: first } = await events.read();
   expect(new TextDecoder().decode(first)).toContain('"_tag":"Snapshot"');
-  const disconnected = (async () => {
-    while (!(await events.read()).done);
-  })().catch(() => {});
+  const notifications = (await fetch(`${url}/notifications`, { headers: bearer })).body!.getReader();
+  const { value: waiting } = await notifications.read();
+  expect(new TextDecoder().decode(waiting)).toContain('data: {"_tag":"WaitingThreads","threads":[]}\n');
+  const disconnected = Promise.all(
+    [events, notifications].map(async (stream) => {
+      while (!(await stream.read()).done);
+    }),
+  ).catch(() => {});
 
   const stoppedAt = performance.now();
   void child.stdin.end();
