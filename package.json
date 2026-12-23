@@ -17,9 +17,12 @@
   "scripts": {
     "dev": "HIRAMAKE_TOKEN=$(bun -e 'console.log(crypto.randomUUID())') bun run --filter '@hiramake/server' --filter '@hiramake/desktop' dev",
     "workbench": "bun run --filter '@hiramake/desktop' workbench",
-    "build": "bun run --filter '@hiramake/desktop' build",
+    "build": "bun run --filter '@hiramake/macos' build",
+    "build:ui": "bun run --filter '@hiramake/desktop' build",
+    "start": "open apps/macos/dist/hiramake.app",
     "typecheck": "bun run --filter '*' typecheck",
-    "test": "bun test --parallel"
+    "test": "bun test --parallel",
+    "test:macos": "bun run --filter '@hiramake/macos' test"
   },
   "devDependencies": {
     "@types/bun": "1.5.0",

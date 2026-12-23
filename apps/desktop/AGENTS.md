@@ -14,6 +14,7 @@
 
 The UI is a page in the user's browser, which the server also serves (`apps/server/src/UiFiles.ts`).
 
+- The menu bar app (`apps/macos`) runs the server as its child (`--managed`; `ManagedStart.ts` on the server, `ServerProcess.swift` in the app). It gives it a new random token on stdin, and the server ends when stdin closes. So quitting the app stops the agents, after a question if any runs (`GET /threads/running`).
 - The port is always 4100 (4101 in development; `HIRAMAKE_PORT` changes it), as the browser keeps `localStorage` by the port. It also keeps a second server off the same database.
 - A page gets the token for a one-time code (`LoginApi`, `LoginCodes.ts`): the app asks for a code and opens `/#code=…`, and `services/Session.ts` trades it for the token, takes it out of the address bar, and keeps the token in `localStorage` for reloads and other tabs. A server started by hand prints such a URL.
 - A restarted server has a new token. A 401 forgets the old one and loads the page again (`refused` in `ServerConnection`), which then shows `LoggedOut` until the user opens hiramake again; a login in one tab brings the others back.

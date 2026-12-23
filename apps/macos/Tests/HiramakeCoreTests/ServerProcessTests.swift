@@ -1,0 +1,78 @@
+import Foundation
+import Testing
+
+@testable import HiramakeCore
+
+/// Runs `script` in place of the server, and gives its events one after another.
+private func start(_ script: String, stopTimeout: TimeInterval = 10) -> (
+  server: ServerProcess, events: AsyncStream<ServerProcess.Event>.Iterator
+) {
+  start(Command(executable: "/bin/sh", arguments: ["-c", script], environment: [:]), stopTimeout: stopTimeout)
+}
+
+private func start(_ command: Command, stopTimeout: TimeInterval = 10) -> (
+  server: ServerProcess, events: AsyncStream<ServerProcess.Event>.Iterator
+) {
+  let (stream, continuation) = AsyncStream.makeStream(of: ServerProcess.Event.self)
+  let server = ServerProcess(command, stopTimeout: stopTimeout) { continuation.yield($0) }
+  server.start()
+  return (server, stream.makeAsyncIterator())
+}
+
+private func isAlive(_ pid: pid_t) -> Bool { kill(pid, 0) == 0 }
+
+@Suite struct ServerProcessTests {
+  @Test func givesTheTokenOnStdinAndEndsTheServerByClosingIt() async throws {
+    var (server, events) = start(
+      """
+      read token; echo "some log"; echo "HIRAMAKE_READY http://127.0.0.1:1/$token"
+      read rest; echo "stdin closed"; exit 0
+      """)
+    guard case .ready(let connection) = await events.next() else { return #expect(Bool(false), "not ready") }
+    #expect(connection.token.count == 64)
+    #expect(connection.url == "http://127.0.0.1:1/\(connection.token)")
+
+    server.stop()
+    #expect(await events.next() == .ended(reason: "終了コード 0\nsome log\nstdin closed"))
+  }
+
+  @Test func eachServerHasATokenOfItsOwn() async {
+    let script = "read token; echo \"HIRAMAKE_READY $token\"; read rest"
+    var (first, firstEvents) = start(script)
+    var (second, secondEvents) = start(script)
+    #expect(await firstEvents.next() != secondEvents.next())
+    first.stop()
+    second.stop()
+  }
+
+  @Test func tellsWhyAServerDidNotStart() async {
+    var (_, missing) = start(Command(executable: "/no/such/server", arguments: [], environment: [:]))
+    #expect(await missing.next() == .ended(reason: "/no/such/server: No such file or directory"))
+
+    var (_, broken) = start("echo 'the reason' >&2; exit 3")
+    #expect(await broken.next() == .ended(reason: "終了コード 3\nthe reason"))
+
+    var (_, chatty) = start("for i in $(/usr/bin/seq 1 40); do echo line $i; done; kill -9 $$")
+    let kept = (26...40).map { "line \($0)" }
+    #expect(await chatty.next() == .ended(reason: (["シグナルで終了しました"] + kept).joined(separator: "\n")))
+  }
+
+  @Test func killsAServerThatDoesNotEndWithWhatItStarted() async throws {
+    var (server, events) = start(
+      "/bin/sleep 60 & echo \"HIRAMAKE_READY $!\"; while :; do /bin/sleep 60; done", stopTimeout: 0.3)
+    guard case .ready(let connection) = await events.next() else { return #expect(Bool(false), "not ready") }
+    let started = try #require(pid_t(connection.url))
+    #expect(isAlive(started))
+
+    server.stop()
+    #expect(await events.next() == .ended(reason: "シグナルで終了しました"))
+    #expect(!isAlive(started))
+  }
+
+  @Test func doesNotWaitForWhatTheServerLeftRunning() async throws {
+    var (_, events) = start("/bin/sleep 5 & exit 1")
+    let startedAt = Date()
+    #expect(await events.next() == .ended(reason: "終了コード 1"))
+    #expect(Date().timeIntervalSince(startedAt) < 4)
+  }
+}
