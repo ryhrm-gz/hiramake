@@ -21,65 +21,51 @@ struct ProjectsSettings: View {
 private struct ProjectSection: View {
   @Environment(SettingsStore.self) private var store
   let project: Project
-  @State private var draft = WorktreeSetup()
-  @State private var isSaving = false
-  @State private var error: String?
+  @FocusState private var isTyping: Bool
 
   var body: some View {
-    let saved = project.worktreeSetup
+    let command = Binding(
+      get: { store.setupCommand(of: project) }, set: { store.type($0, asSetupOf: project) })
     Section {
-      SetupField(
-        title: "セットアップコマンド",
-        description:
-          "Worktree を作成した直後に、そのフォルダで実行するシェルコマンドです。環境変数 HIRAMAKE_PROJECT_DIR・HIRAMAKE_WORKTREE_DIR・HIRAMAKE_WORKTREE_BRANCH が使えます。",
-        text: $draft.setupCommand)
-      if let error { Notice(text: error) }
-      HStack {
-        Spacer()
-        Button("元に戻す") {
-          draft = saved
-          error = nil
-        }
-        SaveButton(isSaving: isSaving, action: save)
+      VStack(alignment: .leading, spacing: 8) {
+        SettingHeading(
+          "セットアップコマンド",
+          "Worktree を作成した直後に、そのフォルダで実行するシェルコマンドです。環境変数 HIRAMAKE_PROJECT_DIR・HIRAMAKE_WORKTREE_DIR・HIRAMAKE_WORKTREE_BRANCH が使えます。")
+        CommandEditor(text: command)
+          .focused($isTyping)
+          .onChange(of: isTyping) { if !isTyping { save() } }
+          .onDisappear(perform: save)
       }
-      .disabled(isSaving || draft == saved)
     } header: {
       SettingHeading(project.name, (project.cwd as NSString).abbreviatingWithTildeInPath)
     }
-    .onChange(of: project.worktreeSetup, initial: true) { draft = saved }
   }
 
   private func save() {
-    isSaving = true
-    error = nil
-    Task {
-      do {
-        try await store.save(draft, of: project)
-        // Also where the server has only cleaned it up, and so nothing changes.
-        draft = store.projects.first { $0.id == project.id }?.worktreeSetup ?? draft
-      } catch {
-        self.error = error.localizedDescription
-      }
-      isSaving = false
-    }
+    Task { await store.saveSetupCommands() }
   }
 }
 
-private struct SetupField: View {
-  let title: String
-  let description: String
+private struct CommandEditor: View {
   @Binding var text: String
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      SettingHeading(title, description)
-      // Not a `TextField`, which would turn quotes into typographic ones.
-      TextEditor(text: $text)
-        .font(.callout.monospaced())
-        .accessibilityLabel(title)
-        .scrollContentBackground(.hidden)
-        .frame(height: 64)
-        .fieldBox()
-    }
+    // Not a `TextField`, which would turn quotes into typographic ones.
+    TextEditor(text: $text)
+      .accessibilityLabel("セットアップコマンド")
+      .scrollContentBackground(.hidden)
+      .overlay(alignment: .topLeading) {
+        if text.isEmpty {
+          Text("cp \"$HIRAMAKE_PROJECT_DIR/.env\" .\nbun install")
+            .foregroundStyle(Flexoki.tx3)
+            // Where the editor has its text.
+            .padding(.leading, 5)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+      }
+      .font(.callout.monospaced())
+      .frame(height: 80)
+      .fieldBox()
   }
 }

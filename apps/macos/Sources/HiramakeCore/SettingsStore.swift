@@ -6,7 +6,7 @@ public protocol SettingsServer: Sendable {
   func settings() async throws -> ServerSettings
   func update(_ change: SettingsChange) async throws -> ServerSettings
   func projects() async throws -> [Project]
-  /// Answers with the setup as the server has cleaned it up.
+  /// Answers with the setup as the server has it, where a blank command is none.
   func update(_ setup: WorktreeSetup, ofProjectAt cwd: String) async throws -> WorktreeSetup
   /// `refresh` has the server ask the agents anew.
   func models(refresh: Bool) async throws -> [ProviderCatalog]
@@ -33,6 +33,9 @@ public final class SettingsStore {
   @ObservationIgnored private var saved: ServerSettings?
   @ObservationIgnored private var unsavedChanges = 0
   @ObservationIgnored private var lastSave: Task<Void, any Error>?
+  /// The setup commands that have been typed in and not saved yet, by project.
+  private var typedCommands: [Project.ID: String] = [:]
+  @ObservationIgnored private var lastCommandsSave: Task<Void, Never>?
 
   public init() {}
 
@@ -44,6 +47,8 @@ public final class SettingsStore {
   }
 
   public func reload() async {
+    // The projects would come without what is on its way.
+    await lastCommandsSave?.value
     guard let server else { return }
     if catalogs.isEmpty && !isLoadingModels { Task { await loadModels(refresh: false) } }
     do {
@@ -100,12 +105,43 @@ public final class SettingsStore {
     lastSave = sent
     return sent
   }
+}
 
-  public func save(_ setup: WorktreeSetup, of project: Project) async throws {
+/// The projects' setup commands. One that is half typed must not run in a new worktree, so it is saved only once the
+/// user turns to something else.
+extension SettingsStore {
+  public func setupCommand(of project: Project) -> String {
+    typedCommands[project.id] ?? project.worktreeSetup.setupCommand
+  }
+
+  public func type(_ command: String, asSetupOf project: Project) {
+    typedCommands[project.id] = command
+  }
+
+  /// Saves what has been typed in. What cannot be saved stays as it was typed, for the next time.
+  public func saveSetupCommands() async {
+    let before = lastCommandsSave
+    let save = Task {
+      await before?.value
+      for (id, command) in typedCommands { await save(command, asSetupOf: id) }
+    }
+    lastCommandsSave = save
+    await save.value
+  }
+
+  private func save(_ command: String, asSetupOf id: Project.ID) async {
     guard let server else { return }
-    let saved = try await server.update(setup, ofProjectAt: project.cwd)
-    guard let index = projects.firstIndex(where: { $0.id == project.id }) else { return }
-    projects[index].worktreeSetup = saved
+    if let project = projects.first(where: { $0.id == id }), project.worktreeSetup.setupCommand != command {
+      do {
+        let saved = try await server.update(WorktreeSetup(setupCommand: command), ofProjectAt: project.cwd)
+        if let index = projects.firstIndex(where: { $0.id == id }) { projects[index].worktreeSetup = saved }
+      } catch {
+        saveError = error.localizedDescription
+        return
+      }
+    }
+    // Unless the user has typed on in the meantime.
+    if typedCommands[id] == command { typedCommands[id] = nil }
   }
 }
 

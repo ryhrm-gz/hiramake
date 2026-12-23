@@ -12,6 +12,8 @@ private actor FakeServer: SettingsServer {
   var stored = ServerSettings()
   var changes: [SettingsChange] = []
   var refreshes = 0
+  var setups: [WorktreeSetup] = []
+  var refusesSetups = false
   let catalogs: [ProviderCatalog]
 
   init(catalogs: [ProviderCatalog] = []) {
@@ -27,11 +29,18 @@ private actor FakeServer: SettingsServer {
     return stored
   }
 
-  func projects() -> [Project] { [Project(projectId: "p1", cwd: "/code/app")] }
-
-  func update(_ setup: WorktreeSetup, ofProjectAt cwd: String) -> WorktreeSetup {
-    WorktreeSetup(setupCommand: setup.setupCommand.trimmingCharacters(in: .whitespaces))
+  func projects() -> [Project] {
+    [Project(projectId: "p1", cwd: "/code/app", worktreeSetup: setups.last ?? WorktreeSetup())]
   }
+
+  func update(_ setup: WorktreeSetup, ofProjectAt cwd: String) throws -> WorktreeSetup {
+    if refusesSetups { throw Refused() }
+    let isBlank = setup.setupCommand.allSatisfy(\.isWhitespace)
+    setups.append(isBlank ? WorktreeSetup() : setup)
+    return setups.last!
+  }
+
+  func refuseSetups(_ refuses: Bool) { refusesSetups = refuses }
 
   func models(refresh: Bool) -> [ProviderCatalog] {
     if refresh { refreshes += 1 }
@@ -89,10 +98,44 @@ struct SettingsStoreTests {
     #expect(store.save(.pullPrimaryBranch(false)) == nil)
   }
 
-  @Test func aProjectHasTheSetupTheServerMadeOfIt() async throws {
+  @Test func aSetupCommandIsSavedOnceItIsTyped() async throws {
     await connect()
-    try await store.save(WorktreeSetup(setupCommand: " make "), of: try #require(store.projects.first))
+    let project = try #require(store.projects.first)
+    store.type("mak", asSetupOf: project)
+    store.type("make", asSetupOf: project)
+    #expect(store.setupCommand(of: project) == "make")
+    #expect(await server.setups == [])
+    // As when the field loses the focus because its window closes.
+    async let first: Void = store.saveSetupCommands()
+    async let second: Void = store.saveSetupCommands()
+    _ = await (first, second)
+    #expect(await server.setups == [WorktreeSetup(setupCommand: "make")])
     #expect(store.projects.first?.worktreeSetup.setupCommand == "make")
+  }
+
+  @Test func aSetupCommandIsShownAsTheServerHasIt() async throws {
+    await connect()
+    store.type(" ", asSetupOf: try #require(store.projects.first))
+    await store.saveSetupCommands()
+    #expect(store.setupCommand(of: try #require(store.projects.first)) == "")
+  }
+
+  @Test func aSetupCommandThatIsNotSavedStaysAsTyped() async throws {
+    await connect()
+    let project = try #require(store.projects.first)
+    store.type("make", asSetupOf: project)
+    await server.refuseSetups(true)
+    await store.saveSetupCommands()
+    #expect(store.saveError == "refused")
+    await store.reload()
+    #expect(store.setupCommand(of: project) == "make")
+    // Nor is it lost while no server runs.
+    store.connect(to: nil)
+    await store.saveSetupCommands()
+    await server.refuseSetups(false)
+    store.connect(to: server)
+    await store.saveSetupCommands()
+    #expect(await server.setups == [WorktreeSetup(setupCommand: "make")])
   }
 
   @Test func aHiddenModelIsNoLongerTheDefault() async {

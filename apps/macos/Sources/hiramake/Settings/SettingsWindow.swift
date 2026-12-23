@@ -46,7 +46,18 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     reload()
   }
 
+  /// The user may go on to create a worktree, which needs the setup as it is typed. A sheet also takes the key, and
+  /// saving again under the alert about what was not saved would only bring up another.
+  func windowDidResignKey(_ notification: Notification) {
+    if window.attachedSheet == nil { saveTyped() }
+  }
+
+  private func saveTyped() {
+    Task { await store.saveSetupCommands() }
+  }
+
   func windowWillClose(_ notification: Notification) {
+    saveTyped()
     AppWindows.willClose(window)
   }
 }

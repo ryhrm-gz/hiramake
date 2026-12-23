@@ -63,15 +63,6 @@ struct SettingToggle: View {
   }
 }
 
-struct SaveButton: View {
-  var isSaving = false
-  let action: () -> Void
-
-  var body: some View {
-    Button(isSaving ? "保存中…" : "保存", action: action).buttonStyle(.borderedProminent).tint(Flexoki.bl)
-  }
-}
-
 extension View {
   /// The box around text to type.
   func fieldBox() -> some View {

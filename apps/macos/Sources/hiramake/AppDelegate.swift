@@ -61,7 +61,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     return false
   }
 
-  /// Quitting asks first if threads are running, then waits until the server has ended them.
+  /// Quitting saves what is typed in the settings, asks if threads are running, and then waits until the server has
+  /// ended them.
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     switch state {
     case .ended:
@@ -73,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       return stopServer()
     case .running(let client):
       Task {
+        await settings.saveSetupCommands()
         let count = (try? await client.runningThreads()) ?? 0
         // It may have ended by itself in the meantime, and has then been reported.
         guard case .running = state else { return sender.reply(toApplicationShouldTerminate: true) }
