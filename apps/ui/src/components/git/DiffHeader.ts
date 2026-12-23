@@ -62,7 +62,6 @@ const ViewPicker = (h: H, view: DiffView, baseBranch: string | null) =>
         label: "表示する変更",
         labelClass: "sr-only",
         fieldClass: "shrink-0 max-w-1/2 -ml-2 flex",
-        variant: "quiet",
         value: view,
         options: [
           { value: "uncommitted", label: "未コミット" },

@@ -1,7 +1,7 @@
 import type { ProviderKind } from "@hiramake/protocol";
 import { Effect } from "effect";
 import { Component, type View } from "effect/ui";
-import { CheckboxEvents, CollapsibleEvents, DialogEvents, MenuEvents, TabsEvents } from "effect/ui/kit";
+import { CheckboxEvents, CollapsibleEvents, MenuEvents, TabsEvents } from "effect/ui/kit";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { SelectMenu, SelectMenuEvents } from "../../../src/components/kit/SelectMenu";
@@ -112,8 +112,6 @@ export const toggled = (checked: boolean) => CheckboxEvents.Toggled({ checked })
 export const openMenu = MenuEvents.RequestedOpen({ reason: "trigger-press", triggerId: null });
 
 export const pickItem = (value: string) => MenuEvents.Picked({ value });
-
-export const closeDialog = DialogEvents.RequestedClose({ reason: "close-press" });
 
 export const selectTab = (value: string) => TabsEvents.Selected({ value, activationDirection: "none" });
 

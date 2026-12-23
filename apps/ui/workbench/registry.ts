@@ -93,7 +93,6 @@ export const PALETTE_CASES: ReadonlyArray<string> = [
   "ThreadPanel/toolGallery",
   "GitDiffPanel/mixed",
   "NewThreadPanel/drafted",
-  "SettingsPanel/custom",
   "TerminalPanel/running",
   "WorktreeGitBadge/both",
 ];

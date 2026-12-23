@@ -2,8 +2,8 @@
  * Fake Command Layers. Each comes in a few behaviours, so a case can show
  * the panel while a Command is in flight, after it succeeds or after it fails.
  */
-import { applySettingsUpdate, defaultSettings, type ProviderCatalogEntry, type WorktreeUse } from "@hiramake/protocol";
-import { Effect, Layer } from "effect";
+import type { ProviderCatalogEntry, WorktreeUse } from "@hiramake/protocol";
+import { Effect, Layer, Stream } from "effect";
 import {
   AddProject,
   CommandError,
@@ -26,12 +26,10 @@ import {
   SetModel,
   StartGitAction,
   StartThread,
-  UpdateProjectWorktreeSetup,
-  UpdateSettings,
 } from "../services/Commands";
 import { SaveLayout } from "../services/LayoutStore";
 import { SaveOpenTabs } from "../services/OpenTabsStore";
-import { SavePreferences } from "../services/PreferencesStore";
+import { OpenSettings, SendKeyChanges } from "../services/AppSettings";
 import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries";
 import { attachmentsLayer, attachmentsPendingLayer } from "./attachments";
 import { promptLayer } from "./prompt";
@@ -100,21 +98,7 @@ export const startThreadUploadingLayer = Layer.mergeAll(
   attachmentsPendingLayer,
 );
 
-// --- SettingsPanel ---------------------------------------------------------
-
-export const updateSettingsLayer = UpdateSettings.toLayer((update) =>
-  Effect.succeed({ settings: applySettingsUpdate(defaultSettings, update), seq: 99 }).pipe(Effect.delay("500 millis")),
-);
-export const updateSettingsPendingLayer = UpdateSettings.toLayer(() => Effect.never);
-export const updateSettingsFailingLayer = (message: string) =>
-  UpdateSettings.toLayer(() => Effect.fail(new CommandError({ message })));
-
-export const updateProjectWorktreeSetupLayer = UpdateProjectWorktreeSetup.toLayer(({ worktreeSetup }) =>
-  Effect.succeed({ worktreeSetup, seq: 100 }).pipe(Effect.delay("500 millis")),
-);
-export const updateProjectWorktreeSetupPendingLayer = UpdateProjectWorktreeSetup.toLayer(() => Effect.never);
-export const updateProjectWorktreeSetupFailingLayer = (message: string) =>
-  UpdateProjectWorktreeSetup.toLayer(() => Effect.fail(new CommandError({ message })));
+// --- Provider models -------------------------------------------------------
 
 export const providerModelsLayer = (providers: ReadonlyArray<ProviderCatalogEntry>) =>
   ProviderModels.toLayer(() => Effect.succeed({ providers }));
@@ -122,14 +106,8 @@ export const providerModelsPendingLayer = ProviderModels.toLayer(() => Effect.ne
 export const providerModelsFailingLayer = (message: string) =>
   ProviderModels.toLayer(() => Effect.fail(new CommandError({ message })));
 
-export const refreshProviderModelsLayer = (providers: ReadonlyArray<ProviderCatalogEntry>) =>
-  RefreshProviderModels.toLayer(() => Effect.succeed({ providers }).pipe(Effect.delay("500 millis")));
-export const refreshProviderModelsPendingLayer = RefreshProviderModels.toLayer(() => Effect.never);
-export const refreshProviderModelsFailingLayer = (message: string) =>
-  RefreshProviderModels.toLayer(() => Effect.fail(new CommandError({ message })));
-
-/** Saves nothing, and leaves the page in the theme the workbench draws it in. */
-export const savePreferencesLayer = SavePreferences.toLayer(() => Effect.void);
+/** The send key stays the one the Model starts with. */
+export const noSendKeyChangesLayer = Layer.succeed(SendKeyChanges, Stream.empty);
 
 /** Saves nothing, so every case opens on its own tabs. */
 export const saveOpenTabsLayer = SaveOpenTabs.toLayer(() => Effect.void);
@@ -172,7 +150,9 @@ export const appCommandsLayer = (
     StartGitAction.toLayer(() => Effect.succeed({ threadId: "t-git-action" }).pipe(Effect.delay("800 millis"))),
     OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
     OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
-    savePreferencesLayer,
+    RefreshProviderModels.toLayer(() => Effect.void),
+    noSendKeyChangesLayer,
+    OpenSettings.toLayer(() => Effect.void),
     saveOpenTabsLayer,
     saveLayoutLayer,
   );

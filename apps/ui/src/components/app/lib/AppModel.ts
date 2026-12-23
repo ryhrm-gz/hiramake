@@ -3,15 +3,14 @@ import { UiSchema } from "effect/ui";
 import { WorktreeUse } from "@hiramake/protocol";
 import { Layout, SidePanelTab } from "../../../state/Layout";
 import { OpenTabs } from "../../../state/OpenTabs";
-import { Preferences } from "../../../state/Preferences";
+import { SendKey } from "../../../state/SendKey";
 import { GitOperation } from "../../git/lib/gitOperations";
 
 export const AppModel = Schema.Struct({
   selectedWorktree: Schema.NullOr(Schema.String),
   /** Workspace seq a just-created project or worktree arrives at. */
   pendingSeq: Schema.NullOr(Schema.Int),
-  preferences: Preferences,
-  showSettings: Schema.Boolean,
+  sendKey: SendKey,
   ...OpenTabs.fields,
   ...Layout.fields,
   creatingWorktrees: Schema.Array(Schema.String),
@@ -86,8 +85,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   FailedDeleteThread: { message: Schema.String },
   StartedNewThread: { tabId: Schema.String, threadId: Schema.String },
   ClickedSettings: {},
-  ClosedSettings: {},
-  ChangedPreferences: { preferences: Preferences },
+  /** Another window of the app has saved them. */
+  ChangedSendKey: { sendKey: SendKey },
   ToggledTerminal: {},
   ClosedTerminalDrawer: { path: Schema.String },
   ResizedTerminalDrawer: { height: Schema.Int },

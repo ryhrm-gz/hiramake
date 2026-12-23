@@ -6,13 +6,8 @@ import { App } from "./components/app/App";
 import { LoggedOut } from "./components/app/LoggedOut";
 import { loadLayout } from "./services/LayoutStore";
 import { loadOpenTabs } from "./services/OpenTabsStore";
-import { applyTheme, loadPreferences } from "./services/PreferencesStore";
 import { ServerConnection } from "./services/ServerConnection";
 import { followLogins, openSession } from "./services/Session";
-
-// Before anything is drawn, so the page never shows the other theme first.
-const preferences = loadPreferences();
-applyTheme(preferences.theme);
 
 const start = Effect.gen(function* () {
   const root = document.getElementById("root")!;
@@ -20,11 +15,8 @@ const start = Effect.gen(function* () {
   yield* followLogins;
   if (session === null) return yield* BrowserHost.mount(LoggedOut, {}, root).pipe(Layer.launch);
 
-  return yield* BrowserHost.mount(
-    App,
-    { preferences, openTabs: loadOpenTabs(), layout: loadLayout(), homeDir: session.homeDir },
-    root,
-  ).pipe(
+  const { homeDir } = session;
+  return yield* BrowserHost.mount(App, { openTabs: loadOpenTabs(), layout: loadLayout(), homeDir }, root).pipe(
     Layer.provide(Layer.succeed(ServerConnection, session.connection)),
     Layer.provide(FetchHttpClient.layer),
     Layer.launch,

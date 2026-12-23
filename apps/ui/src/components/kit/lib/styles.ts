@@ -66,9 +66,6 @@ export const iconButtonClass = (
   options: { readonly active?: boolean; readonly size?: keyof typeof ICON_BUTTON_SIZES } = {},
 ): string => `${quietButton(options.active === true)} ${ICON_BUTTON_SIZES[options.size ?? "md"]}`;
 
-/** A round button with a border and one icon, over the content it closes. */
-export const roundQuietButtonClass = `inline-flex items-center justify-center size-7 rounded-full border border-ui-2 bg-bg-2 text-tx-2 cursor-pointer hover:bg-ui hover:text-tx ${focusRing} ${quietIconPressClass}`;
-
 const BADGE_TONES = {
   neutral: "bg-ui text-tx-2",
   running: "bg-bl-bg-2 text-bl-tx",
@@ -84,31 +81,12 @@ export type BadgeTone = keyof typeof BADGE_TONES;
 export const badgeClass = (tone: BadgeTone = "neutral"): string =>
   `rounded-full px-1.75 py-0.5 text-2xs font-medium lowercase whitespace-nowrap ${BADGE_TONES[tone]}`;
 
-const FIELD_SIZES = {
-  md: "px-2.5 py-1.75 text-sm",
-  sm: "px-2 py-1.25 text-xs",
-} as const;
-export type FieldSize = keyof typeof FIELD_SIZES;
-
-const field = (size: FieldSize): string =>
-  `rounded-lg border border-ui-2 bg-bg text-tx focus:outline-2 focus:outline-offset-1 focus:outline-bl ${FIELD_SIZES[size]}`;
-
 /** A text input. */
-export const inputClass = (size: FieldSize = "md"): string => `w-full ${field(size)}`;
+export const inputClass =
+  "w-full rounded-lg border border-ui-2 bg-bg text-tx px-2.5 py-1.75 text-sm focus:outline-2 focus:outline-offset-1 focus:outline-bl";
 
-const SELECT_TRIGGERS = {
-  /** Fills a form's field. */
-  field: `w-full gap-2 ${field("md")}`,
-  /** As wide as its value, at the end of a settings row. */
-  inline: `max-w-65 gap-1.5 ${field("md")}`,
-  /** Borderless and as wide as its value, for the composer. */
-  quiet: `h-7 min-w-0 max-w-65 gap-1 rounded-md px-2 text-xs text-tx-2 enabled:hover:bg-ui enabled:hover:text-tx ${focusRing}`,
-} as const;
-export type SelectTriggerVariant = keyof typeof SELECT_TRIGGERS;
-
-/** A button that opens a select. */
-export const selectTriggerClass = (variant: SelectTriggerVariant = "field"): string =>
-  `group flex items-center text-start cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${SELECT_TRIGGERS[variant]}`;
+/** A button that opens a select: borderless and as wide as its value. */
+export const selectTriggerClass = `group flex items-center text-start cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 h-7 min-w-0 max-w-65 gap-1 rounded-md px-2 text-xs text-tx-2 enabled:hover:bg-ui enabled:hover:text-tx ${focusRing}`;
 
 const CODE_BLOCKS = {
   card: "max-h-65 rounded-lg border border-ui",
@@ -122,13 +100,9 @@ const CODE_BLOCKS = {
 export const codeBlockClass = (variant: keyof typeof CODE_BLOCKS = "card"): string =>
   `overflow-y-auto bg-bg px-2.5 py-2 font-mono text-xs leading-[1.4] whitespace-pre-wrap wrap-anywhere ${CODE_BLOCKS[variant]}`;
 
-/** Fades a part of a kit dialog in and out, in step with `dialogPopupClass`. */
+/** Fades a kit dialog in and out. */
 export const fadeClass =
   "transition-opacity duration-250 ease-smooth-out data-ending-style:duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0";
-
-/** Grows a kit dialog's popup from its center as it opens, and shrinks it back, faster, as it closes. */
-export const dialogPopupClass =
-  "transition-[opacity,scale] duration-250 ease-smooth-out data-ending-style:duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:data-starting-style:scale-96 motion-safe:data-ending-style:scale-96";
 
 /**
  * Grows a kit menu or select popup out of its trigger as it opens, and fades it, faster, as it closes, unless the

@@ -6,13 +6,10 @@ import {
   hasInitialBranch,
   normalizeCwd,
   placeAt,
-  type PermissionMode,
   type ProjectState,
   type ProviderCatalogEntry,
-  ProviderEffortLevels,
   type ProviderKind,
   type ProviderModel,
-  ProviderPermissionModes,
   type ThreadState,
   type ThreadStatus,
   type WorkspaceState,
@@ -145,11 +142,6 @@ export const historyForWorktree = (workspace: WorkspaceState, entry: WorktreeEnt
       (entry.worktreeId === null && archivedWorktreeOf(workspace, thread)?.projectId === entry.projectId),
   );
 
-export const orderedProjects = (workspace: WorkspaceState): ReadonlyArray<ProjectState> =>
-  Array.from(workspace.projects.values())
-    .filter((project) => !project.removed)
-    .sort((a, b) => a.addedSeq - b.addedSeq);
-
 /** Threads in the project folder and in every worktree of the project that still exists. */
 export const threadsForProject = (workspace: WorkspaceState, { projectId }: ProjectState): ReadonlyArray<ThreadState> =>
   orderedThreads(workspace).filter((thread) => worktreeOf(workspace, thread)?.projectId === projectId);
@@ -203,35 +195,6 @@ export const providerLabel = (provider: ProviderKind): string => {
   }
 };
 
-export const permissionModeOptions: ReadonlyArray<{ readonly value: PermissionMode; readonly label: string }> = [
-  { value: "default", label: "default — ツール実行前に確認" },
-  { value: "acceptEdits", label: "acceptEdits — 編集を自動許可" },
-  { value: "auto", label: "auto — モデルが自動判定" },
-  { value: "plan", label: "plan — プランのみ" },
-  { value: "dontAsk", label: "dontAsk — 未許可ツールを拒否" },
-  { value: "bypassPermissions", label: "bypassPermissions — すべての確認をスキップ" },
-];
-
-export const permissionModeOptionsFor = (
-  provider: ProviderKind,
-): ReadonlyArray<{ readonly value: PermissionMode; readonly label: string }> => {
-  const allowed = ProviderPermissionModes[provider];
-  return permissionModeOptions.filter((opt) => allowed.includes(opt.value));
-};
-
-export const parsePermissionMode = (value: string): PermissionMode => {
-  switch (value) {
-    case "acceptEdits":
-    case "bypassPermissions":
-    case "plan":
-    case "dontAsk":
-    case "auto":
-      return value;
-    default:
-      return "default";
-  }
-};
-
 export const effortLabel = (effort: EffortLevel): string => {
   switch (effort) {
     case "low":
@@ -246,11 +209,6 @@ export const effortLabel = (effort: EffortLevel): string => {
       return "Max";
   }
 };
-
-export const effortOptionsForProvider = (
-  provider: ProviderKind,
-): ReadonlyArray<{ readonly value: EffortLevel; readonly label: string }> =>
-  ProviderEffortLevels[provider].map((value) => ({ value, label: effortLabel(value) }));
 
 export const parseEffortLevel = (value: string): EffortLevel | null => {
   switch (value) {

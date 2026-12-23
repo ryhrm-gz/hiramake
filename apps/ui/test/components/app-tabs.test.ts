@@ -27,7 +27,7 @@ import { testConnection } from "../connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
 import { sampleProviderCatalog } from "../../src/fixtures/workspace";
 import { NewThreadPanel, NewThreadPanelEvents } from "../../src/components/thread/NewThreadPanel";
-import { ProviderModels } from "../../src/services/ProviderQueries";
+import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { EditPrompt } from "../../src/components/thread/lib/PromptEditor";
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { loadOpenTabs, SaveOpenTabs } from "../../src/services/OpenTabsStore";
@@ -394,6 +394,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
         liveWorkspaceLayer(fakeWorkspace),
         liveThreadsLayer(() => []),
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
+        RefreshProviderModels.toLayer(() => Effect.void),
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 10 })),
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
         CreateWorktree.toLayer(() => Effect.die("unused")),

@@ -1,9 +1,9 @@
-import { Layer, Schema, Struct } from "effect";
+import { Layer, Schema, Stream, Struct } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component } from "effect/ui";
+import { Command, Component, Subscription } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Button, Toaster, TooltipProvider } from "effect/ui/kit";
-import { defaultSettings, hasWorktreeSetup, normalizeCwd, type WorkspaceState } from "@hiramake/protocol";
+import { hasWorktreeSetup, normalizeCwd, type WorkspaceState } from "@hiramake/protocol";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import { HiramakeEvents } from "../../services/HiramakeEvents";
 import { EventFeed } from "../../services/EventFeed";
@@ -16,7 +16,6 @@ import {
   CreateWorktree,
   DeleteThread,
   DiscardWorktree,
-  failureMessage,
   OpenInEditor,
   OpenInTerminal,
   PickDirectory,
@@ -44,15 +43,13 @@ import {
 import { LiveThread } from "../../state/LiveThread";
 import { LiveWorkspace } from "../../state/LiveWorkspace";
 import { NewThreadPanel } from "../thread/NewThreadPanel";
-import { ProviderModels } from "../../services/ProviderQueries";
+import { ProviderModels, RefreshProviderModels } from "../../services/ProviderQueries";
 import { SaveLayout } from "../../services/LayoutStore";
 import { SaveOpenTabs } from "../../services/OpenTabsStore";
-import { SavePreferences } from "../../services/PreferencesStore";
+import { OpenSettings, SendKeyChanges } from "../../services/AppSettings";
 import { defaultLayout, Layout } from "../../state/Layout";
 import { noOpenTabs, OpenTabs, type Tab, type WorktreeTabs } from "../../state/OpenTabs";
-import { defaultPreferences, Preferences } from "../../state/Preferences";
-import { SettingsDialog } from "../settings/SettingsDialog";
-import { SettingsPanel } from "../settings/SettingsPanel";
+import { defaultSendKey } from "../../state/SendKey";
 import { MAX_TERMINAL_HEIGHT, MIN_TERMINAL_HEIGHT } from "../terminal/lib/TerminalDrawerModel";
 import { CloseTerminal, CreateTerminal, WorktreeTerminals } from "../../services/TerminalQueries";
 import { TerminalDrawer } from "../terminal/TerminalDrawer";
@@ -65,7 +62,6 @@ import {
   findWorktree,
   isThreadArchived,
   isThreadVisible,
-  orderedProjects,
   projectCwdOf,
   runningGitAction,
   threadsForWorktree,
@@ -109,7 +105,6 @@ const AppDef = Html.component({
   name: "App",
   props: Schema.Struct({
     /** What was saved when the app started; from then on the Model has them. */
-    preferences: Schema.optional(Preferences),
     openTabs: Schema.optional(OpenTabs),
     layout: Schema.optional(Layout),
     /** The user's home folder, shown as `~` in paths. */
@@ -193,7 +188,7 @@ const AppDef = Html.component({
             homeDir: $.props.homeDir ?? null,
             connected,
             archived: isThreadArchived(workspace, thread),
-            sendKey: $.model.preferences.sendKey,
+            sendKey: $.model.sendKey,
             agentSettings: workspace.settings.agents[thread.provider],
             providerCatalog: catalogForProvider(providerCatalog, thread.provider) ?? null,
             modelsLoading,
@@ -209,7 +204,7 @@ const AppDef = Html.component({
             homeDir: $.props.homeDir ?? null,
             title: worktreeTitle(entry),
             connected,
-            sendKey: $.model.preferences.sendKey,
+            sendKey: $.model.sendKey,
             agentsSettings: workspace.settings.agents,
             ...(providerCatalog !== undefined ? { providerCatalog } : {}),
             modelsLoading,
@@ -497,37 +492,6 @@ const activePanel = AppDef.fragment((h, workspace: WorkspaceState, active: Tab |
   return h.children.panels(active.threadId, { fallback: () => PanelError(h, "このスレッド") });
 });
 
-/**
- * The settings, in a dialog over the app. They open before the server connects too, with its own
- * settings disabled, so the theme and the send key can always be changed.
- */
-const settingsDialog = AppDef.fragment((h, model: AppModel) => {
-  const workspaceResult = h.queries.workspace;
-  const providerModelsResult = h.queries.providerModels;
-  const providerCatalog = AsyncResult.isSuccess(providerModelsResult)
-    ? providerModelsResult.value.providers
-    : undefined;
-  return SettingsDialog(h, {
-    open: model.showSettings,
-    onClose: AppMessage.ClosedSettings(),
-    content: () =>
-      SettingsPanel(h, {
-        props: {
-          preferences: model.preferences,
-          settings: AsyncResult.isSuccess(workspaceResult) ? workspaceResult.value.settings : defaultSettings,
-          projects: AsyncResult.isSuccess(workspaceResult) ? orderedProjects(workspaceResult.value) : [],
-          ...(h.props.homeDir !== undefined ? { homeDir: h.props.homeDir } : {}),
-          connected: isConnected(workspaceResult),
-          ...(providerCatalog !== undefined ? { providerCatalog } : {}),
-          modelsLoading: AsyncResult.isInitial(providerModelsResult) || providerModelsResult.waiting,
-          modelsError: AsyncResult.isFailure(providerModelsResult) ? failureMessage(providerModelsResult.cause) : null,
-        },
-        onEmit: { ChangedPreferences: ({ preferences }) => AppMessage.ChangedPreferences({ preferences }) },
-        fallback: () => PanelError(h, "設定"),
-      }),
-  });
-});
-
 /** The empty workspace, with a button that picks the first project's folder. */
 const noProjects = AppDef.fragment((h) => {
   const adding = h.isRunning(PickDirectory) || h.isRunning(AddProject);
@@ -622,8 +586,7 @@ export const AppNoDeps = AppDef.make({
   init: ($) => ({
     selectedWorktree: null,
     pendingSeq: null,
-    preferences: $.props.preferences ?? defaultPreferences,
-    showSettings: false,
+    sendKey: defaultSendKey,
     ...($.props.openTabs ?? noOpenTabs),
     creatingWorktrees: [],
     removingWorktrees: [],
@@ -647,8 +610,11 @@ export const AppNoDeps = AppDef.make({
       // The pointer may have left for another window, so it won't send the sidebar or the side panel away itself.
       model.sidebarPeeking && HtmlSubscription.onWindow("blur", AppMessage.LeftSidebar()),
       model.sidePanelPeeking && HtmlSubscription.onWindow("blur", AppMessage.LeftSidePanel()),
+      Subscription.make(
+        "send-key",
+        Stream.unwrap(SendKeyChanges).pipe(Stream.map((sendKey) => AppMessage.ChangedSendKey({ sendKey }))),
+      ),
       inWorktree &&
-        !model.showSettings &&
         HtmlSubscription.shortcuts([
           { key: "`", ctrl: true, whileTyping: true, message: AppMessage.ToggledTerminal() },
           { key: "j", meta: true, shift: false, whileTyping: true, message: AppMessage.ToggledTerminal() },
@@ -1083,9 +1049,8 @@ export const AppNoDeps = AppDef.make({
       });
       return next.run(saveOpenTabs(next.model));
     },
-    ClickedSettings: ($) => $.evolve({ showSettings: true }),
-    ClosedSettings: ($) => $.evolve({ showSettings: false }),
-    ChangedPreferences: ($, { preferences }) => $.evolve({ preferences }).run(SavePreferences.make({ preferences })),
+    ClickedSettings: ($) => $.run(OpenSettings.make()),
+    ChangedSendKey: ($, { sendKey }) => $.evolve({ sendKey }),
     ToggledTerminal: ($) => {
       const workspaceResult = $.queries.workspace;
       if (!AsyncResult.isSuccess(workspaceResult)) return $.model;
@@ -1119,7 +1084,7 @@ export const AppNoDeps = AppDef.make({
     DismissedSidebarError: ($) => $.evolve({ error: null }),
     FocusedWindow: ($) =>
       AsyncResult.isSuccess($.queries.workspace) && !$.queries.workspace.waiting
-        ? $.run(RefreshAllWorktreeGit.make(), PullPrimaryBranches.make())
+        ? $.run(RefreshAllWorktreeGit.make(), PullPrimaryBranches.make(), RefreshProviderModels.make())
         : $.model,
   },
   view: (h, model) =>
@@ -1131,7 +1096,7 @@ export const AppNoDeps = AppDef.make({
           h.div
             // `clip`, not `hidden`: scrolling to a tab of a panel that is still outside the window would scroll the app.
             .class("relative @container flex h-full overflow-clip bg-bg")
-            .children(sidebar(h, model), pane(h, model), settingsDialog(h, model)),
+            .children(sidebar(h, model), pane(h, model)),
       }),
     ),
 }).pipe(
@@ -1158,6 +1123,7 @@ const AppDomainLive = Layer.mergeAll(
   RefreshWorktreeGit.layer,
   RefreshAllWorktreeGit.layer,
   PullPrimaryBranches.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  RefreshProviderModels.layer,
   WorktreeTerminals.layer.pipe(Layer.provide(HiramakeClient.layer)),
   CreateTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
   CloseTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
@@ -1175,7 +1141,8 @@ const AppDomainLive = Layer.mergeAll(
   OpenInEditor.layer.pipe(Layer.provide(HiramakeClient.layer)),
   OpenInTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
   CopyText.layer,
-  SavePreferences.layer,
+  SendKeyChanges.layer,
+  OpenSettings.layer,
   SaveOpenTabs.layer,
   SaveLayout.layer,
 );

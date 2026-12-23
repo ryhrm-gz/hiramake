@@ -3,8 +3,8 @@ import type { ITheme } from "@xterm/xterm";
 const LIGHT_QUERY = "(prefers-color-scheme: light)";
 
 /**
- * Calls `listener` when the app's theme changes (`applyTheme` sets it on the root element) or, for
- * the `system` theme, the OS's. Returns the function that stops it.
+ * Calls `listener` when the window's appearance changes, which the app sets, or the scheme that the workbench
+ * sets on the root element. Returns the function that stops it.
  */
 export const onColorSchemeChange = (listener: () => void): (() => void) => {
   const media = matchMedia(LIGHT_QUERY);

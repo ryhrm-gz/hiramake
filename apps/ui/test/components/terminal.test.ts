@@ -3,7 +3,7 @@ import type { TerminalInfo } from "@hiramake/protocol";
 import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Component } from "effect/ui";
-import { Dialog, Tabs } from "effect/ui/kit";
+import { Tabs } from "effect/ui/kit";
 import type { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
@@ -31,7 +31,7 @@ import {
 import { testConnection } from "../connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
 import { sampleProviderCatalog } from "../../src/fixtures/workspace";
-import { ProviderModels } from "../../src/services/ProviderQueries";
+import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { DragDrawerEdge, DrawerEdgeDrag } from "../../src/components/terminal/lib/DragDrawerEdge";
 import { TerminalDrawerEvents } from "../../src/components/terminal/lib/TerminalDrawerModel";
 import { AttachTerminal } from "../../src/components/terminal/lib/TerminalMounts";
@@ -43,7 +43,7 @@ import { SaveLayout } from "../../src/services/LayoutStore";
 import { defaultLayout } from "../../src/state/Layout";
 import { makeProject, makeTerminalInfo, makeThread, makeWorkspace, makeWorktree } from "./lib/builders";
 import { unusedGitLayers } from "./lib/layers";
-import { childProps, closeDialog, drawerOpen, railButton, selectTab } from "./lib/scene";
+import { childProps, drawerOpen, railButton, selectTab } from "./lib/scene";
 
 test("App toggles bottom terminal drawer from its rail button and shortcuts without adding a tab", () => {
   const repoPath = "/Users/me/hiramake";
@@ -110,7 +110,7 @@ test("App toggles bottom terminal drawer from its rail button and shortcuts with
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("App opens the terminal drawer in each worktree on its own and keeps it behind Settings", () => {
+test("App opens the terminal drawer in each worktree on its own", () => {
   const repoPath = "/Users/me/hiramake";
   const wtPath = "/Users/me/wt/feat";
   const workspace = makeWorkspace({
@@ -149,12 +149,6 @@ test("App opens the terminal drawer in each worktree on its own and keeps it beh
       TerminalPanelEvents.SelectedTerminal({ terminalId: "term-main" }),
     );
 
-    // Settings open over the drawer, which stays
-    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedSettings());
-    expect(drawerOpen(s, repoPath)).toBe(true);
-    s.childEmit(Dialog, "settings", closeDialog);
-    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true");
-    expect(drawerOpen(s, repoPath)).toBe(true);
     s.childEmit(TerminalPanelNoDeps, `terminal:${repoPath}`, TerminalPanelEvents.Closed()).resolve(
       SaveLayout,
       Component.noop,
@@ -342,6 +336,7 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
         liveWorkspaceLayer(fakeWorkspace),
         liveThreadsLayer(() => []),
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
+        RefreshProviderModels.toLayer(() => Effect.void),
         WorktreeTerminals.layer.pipe(Layer.provide(HiramakeClient.layer)),
         CreateTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
         CloseTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),

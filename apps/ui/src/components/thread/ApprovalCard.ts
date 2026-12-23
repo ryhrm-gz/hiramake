@@ -39,7 +39,7 @@ export const DenyReasonInput = (h: H, state: ApprovalCardState, placeholder: str
       "aria-label": `${state.approval.toolName} の拒否理由`,
       placeholder,
     })
-    .class(inputClass(), "flex-1 min-w-40");
+    .class(inputClass, "flex-1 min-w-40");
 
 /**
  * Isolated component for a single pending approval so editing a deny reason or

@@ -259,10 +259,10 @@ export const PalettePage = Html.component({
               ),
           ),
           Card("Inputs").children(
-            h.input.attr("placeholder", "Placeholder").class(inputClass()),
-            h.input.value("Focused input").class(inputClass(), "outline-2 outline-bl outline-offset-1"),
-            h.select.class(selectTriggerClass()).children(h.option.children("Select")),
-            h.select.disabled(true).class(selectTriggerClass()).children(h.option.children("Disabled select")),
+            h.input.attr("placeholder", "Placeholder").class(inputClass),
+            h.input.value("Focused input").class(inputClass, "outline-2 outline-bl outline-offset-1"),
+            h.select.class(selectTriggerClass).children(h.option.children("Select")),
+            h.select.disabled(true).class(selectTriggerClass).children(h.option.children("Disabled select")),
           ),
           Card("Text & links").children(
             h.p

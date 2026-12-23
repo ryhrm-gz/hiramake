@@ -3,10 +3,10 @@ import { AsyncResult } from "effect/reactivity";
 import type { Html as HtmlNS } from "effect/ui/html";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { orderedProjects } from "@hiramake/protocol";
 import {
   basenameOf,
   isUnnamedWorktree,
-  orderedProjects,
   projectDisambiguator,
   projectPendingApprovalCount,
   threadsForProject,
@@ -130,12 +130,11 @@ const SidebarAlert = (h: H, error: string) =>
         .children(CloseIcon(h)),
     );
 
-/** `div`: opens the settings. */
+/** `div`: opens the settings' window. */
 const SidebarFooter = (h: H) =>
   h.div.class("shrink-0 p-2").children(
     h.div.class(sidebarRowClass(false)).children(
       Button(h, { onPress: SidebarMessage.ClickedSettings() })
-        .attr("aria-haspopup", "dialog")
         .class(sidebarRowButtonClass)
         .children(h.span.class(sidebarIconClass).children(SettingsIcon(h)), "設定"),
     ),

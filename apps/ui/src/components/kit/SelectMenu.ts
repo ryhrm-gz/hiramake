@@ -5,7 +5,7 @@ import { Select } from "effect/ui/kit";
 import checkSvg from "@tabler/icons/outline/check.svg" with { type: "text" };
 import chevronDownSvg from "@tabler/icons/outline/chevron-down.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
-import { popupMotionClass, selectTriggerClass, type SelectTriggerVariant } from "./lib/styles";
+import { popupMotionClass, selectTriggerClass } from "./lib/styles";
 
 const ChevronIcon = defineIcon(chevronDownSvg, { size: 14, strokeWidth: 2 });
 const CheckIcon = defineIcon(checkSvg, { size: 14, strokeWidth: 2 });
@@ -93,10 +93,9 @@ export const SelectMenu = Html.component({
 });
 
 /**
- * A labelled select: `selectMenu(h, { key, label, value, options, onPick })`. `fieldClass`
- * and `labelClass` style the wrapper and the label the way the caller's form does. The trigger fills
- * the field, or fits its value with `variant: "inline"`, or without a border with `variant: "quiet"`. `optionIcon` draws an icon before each option's label, and before the
- * picked one in the trigger.
+ * A labelled select: `selectMenu(h, { key, label, value, options, onPick })`. `fieldClass` and `labelClass` style the
+ * wrapper and the label the way the caller's form does. The trigger is as wide as its value. `optionIcon` draws an icon
+ * before each option's label, and before the picked one in the trigger.
  */
 export const selectMenu = <M>(
   h: Html.H<M>,
@@ -108,7 +107,6 @@ export const selectMenu = <M>(
     readonly disabled?: boolean | undefined;
     readonly fieldClass?: string | undefined;
     readonly labelClass?: string | undefined;
-    readonly variant?: SelectTriggerVariant | undefined;
     readonly optionIcon?: ((value: string) => View.Input<M>) | undefined;
     readonly onPick: (value: string) => M;
   },
@@ -125,7 +123,7 @@ export const selectMenu = <M>(
       h.div.class(options.fieldClass).children(
         select.label(h.div.class(options.labelClass)).children(options.label),
         select
-          .trigger(h.button.class(selectTriggerClass(options.variant)))
+          .trigger(h.button.class(selectTriggerClass))
           .children(
             options.optionIcon?.(options.value),
             select.value(h.span),

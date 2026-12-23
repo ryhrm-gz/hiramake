@@ -7,7 +7,7 @@ import { HiramakeClient } from "../../services/HiramakeClient";
 import { InterruptThread, RespondToApproval, SendTurn, SetEffort, SetModel } from "../../services/Commands";
 import { effortLabel, modelDisplayName, threadStatusLabel, tildePath } from "../../state/WorkspaceState";
 import { FullToolOutput } from "../../services/ToolOutputs";
-import { SendKey } from "../../state/Preferences";
+import { SendKey } from "../../state/SendKey";
 import { WorktreeBranchNoDeps } from "../git/WorktreeBranch";
 import { ProviderName } from "../icon/ProviderLogo";
 import { ApprovalCardNoDeps } from "./ApprovalCard";

@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import { ConfirmRemoveProject, CopyText } from "../src/services/Commands";
-import { applyTheme, loadPreferences, SavePreferences } from "../src/services/PreferencesStore";
-import { defaultPreferences } from "../src/state/Preferences";
-import { memoryStorage, setGlobal } from "./globals";
+import { OpenSettings, SendKeyChanges } from "../src/services/AppSettings";
+import type { SendKey } from "../src/state/SendKey";
+import { setGlobal } from "./globals";
 
 test("confirming and copying use the browser's own dialog and clipboard", async () => {
   const copied: Array<string> = [];
@@ -33,20 +33,50 @@ test("confirming and copying use the browser's own dialog and clipboard", async 
   expect(await Effect.runPromise(Effect.flip(copy))).toMatchObject(failure);
 });
 
-test("saved preferences are there at the next start, and set the theme of the page", async () => {
-  const items = memoryStorage();
-  const style = { colorScheme: "" };
-  setGlobal("document", { documentElement: { style } });
+test("the send key is what the app has set on the page, also when it changes", async () => {
+  const dataset: { sendKey?: string } = {};
+  setGlobal("document", { documentElement: { dataset } });
+  let changed = () => {};
+  let watched = false;
+  setGlobal(
+    "MutationObserver",
+    class {
+      constructor(listener: () => void) {
+        changed = listener;
+      }
+      observe() {
+        watched = true;
+      }
+      disconnect() {
+        watched = false;
+      }
+    },
+  );
+  const set = (sendKey: string) => {
+    dataset.sendKey = sendKey;
+    changed();
+  };
+  const seen: Array<SendKey> = [];
+  await Effect.gen(function* () {
+    const changes = yield* SendKeyChanges;
+    // Without one, as in the workbench, it is the default.
+    yield* changes.pipe(
+      Stream.take(3),
+      Stream.runForEach((sendKey) =>
+        Effect.sync(() => {
+          seen.push(sendKey);
+          set(seen.length === 1 ? "enter" : "unknown");
+        }),
+      ),
+    );
+  }).pipe(Effect.provide(SendKeyChanges.layer), Effect.runPromise);
+  expect(seen).toEqual(["mod-enter", "enter", "mod-enter"]);
+  expect(watched).toBe(false);
+});
 
-  expect(loadPreferences()).toEqual(defaultPreferences);
-  const preferences = { ...defaultPreferences, theme: "dark" as const };
-  await SavePreferences.make({ preferences }).effect.pipe(Effect.provide(SavePreferences.layer), Effect.runPromise);
-  expect(loadPreferences()).toEqual(preferences);
-  expect(style.colorScheme).toBe("dark");
-
-  applyTheme("system");
-  expect(style.colorScheme).toBe("light dark");
-
-  for (const key of items.keys()) items.set(key, "{broken");
-  expect(loadPreferences()).toEqual(defaultPreferences);
+test("the settings are the app's to open", async () => {
+  const opened: Array<string> = [];
+  setGlobal("window", { open: (url: string) => opened.push(url) });
+  await OpenSettings.make().effect.pipe(Effect.provide(OpenSettings.layer), Effect.runPromise);
+  expect(opened).toEqual(["hiramake:settings"]);
 });

@@ -18,7 +18,7 @@ import {
   tildePath,
   visibleModelsForProvider,
 } from "../../state/WorkspaceState";
-import { defaultPreferences, SendKey, sendKeyHint } from "../../state/Preferences";
+import { defaultSendKey, SendKey, sendKeyHint } from "../../state/SendKey";
 import { CloseIcon } from "../icon/glyphs";
 import { defineIcon } from "../icon/Icon";
 import { roundButtonClass } from "../kit/lib/styles";
@@ -198,7 +198,7 @@ export const NewThreadPanelNoDeps = Html.component({
           model,
           cwd: h.props.cwd,
           connected: h.props.connected,
-          sendKey: h.props.sendKey ?? defaultPreferences.sendKey,
+          sendKey: h.props.sendKey ?? defaultSendKey,
           agentsSettings: h.props.agentsSettings ?? defaultSettings.agents,
           providerCatalog: h.props.providerCatalog,
           modelsLoading: h.props.modelsLoading === true,
@@ -350,7 +350,6 @@ export const NewThreadConfigRow = Html.component({
         label: "Provider",
         fieldClass: "shrink-0",
         labelClass: "sr-only",
-        variant: "quiet",
         value: provider,
         options: providerOptions,
         optionIcon: (value) => ProviderLogo(h, parseProviderKind(value), { size: "14px" }),
@@ -362,7 +361,6 @@ export const NewThreadConfigRow = Html.component({
         label: "Model",
         fieldClass: "min-w-0",
         labelClass: "sr-only",
-        variant: "quiet",
         value: selectedModel,
         options:
           visibleModels.length === 0
@@ -377,7 +375,6 @@ export const NewThreadConfigRow = Html.component({
           label: "Effort",
           fieldClass: "shrink-0",
           labelClass: "sr-only",
-          variant: "quiet",
           value: effortSelect.value,
           options: [
             ...(agentSettings.defaultEffort === null && catalog?.defaultEffort == null

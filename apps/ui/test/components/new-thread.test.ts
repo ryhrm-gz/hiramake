@@ -31,7 +31,7 @@ import {
   NewThreadPanelNoDeps,
 } from "../../src/components/thread/NewThreadPanel";
 import { SelectMenu } from "../../src/components/kit/SelectMenu";
-import { ProviderModels } from "../../src/services/ProviderQueries";
+import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { PromptInput } from "../../src/components/thread/PromptInput";
 import { EditPrompt } from "../../src/components/thread/lib/PromptEditor";
 import { PromptInputEvents } from "../../src/components/thread/lib/PromptInputModel";
@@ -263,6 +263,7 @@ test("App submits NewThreadPanel through HiramakeClient POST /threads with initi
         liveWorkspaceLayer(fakeWorkspace),
         liveThreadsLayer(() => []),
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
+        RefreshProviderModels.toLayer(() => Effect.void),
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
         CreateWorktree.toLayer(() => Effect.die("unused")),

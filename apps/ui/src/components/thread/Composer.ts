@@ -23,7 +23,7 @@ import {
   supportedEffortsForModel,
   visibleModelsForProvider,
 } from "../../state/WorkspaceState";
-import { defaultPreferences, SendKey, sendKeyHint } from "../../state/Preferences";
+import { defaultSendKey, SendKey, sendKeyHint } from "../../state/SendKey";
 import { selectMenu } from "../kit/SelectMenu";
 import { ProviderName } from "../icon/ProviderLogo";
 import { defineIcon } from "../icon/Icon";
@@ -251,7 +251,7 @@ const cardId = (h: H): string => h.id("card");
 
 /** The message draft, sent with the preferred key. */
 const ComposerInput = (h: H, { props, draft, sending }: ComposerViewState) => {
-  const sendKey = props.sendKey ?? defaultPreferences.sendKey;
+  const sendKey = props.sendKey ?? defaultSendKey;
   return PromptInput(h, {
     props: {
       value: draft,
@@ -292,7 +292,6 @@ const ComposerControls = (h: H, state: ComposerViewState) => {
       label: "Model",
       fieldClass: "min-w-0",
       labelClass: "sr-only",
-      variant: "quiet",
       value: modelSelect.value,
       options: modelSelect.options.map((opt) => ({ value: opt.id, label: opt.name })),
       disabled:
@@ -309,7 +308,6 @@ const ComposerControls = (h: H, state: ComposerViewState) => {
         label: "Effort",
         fieldClass: "min-w-0",
         labelClass: "sr-only",
-        variant: "quiet",
         value: effortSelect.value,
         options: [
           ...(effortSelect.value === "" ? [{ value: "", label: "デフォルト" }] : []),

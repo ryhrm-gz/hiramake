@@ -2,17 +2,12 @@ import { Cause, Context, Effect, Option, Schema } from "effect";
 import { Command } from "effect/ui";
 import { Toaster } from "effect/ui/kit";
 import {
-  AgentsSettingsPatch,
   Decision,
   EffortLevel,
   GitAction,
-  GitActionModelsPatch,
   MessageInput,
-  ModelChoice,
   PermissionMode,
   ProviderKind,
-  Settings,
-  WorktreeSetup,
   WorktreeUse,
 } from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";
@@ -68,8 +63,6 @@ export const formatApiError = (err: unknown): string => {
         return `Worktree を削除できませんでした: ${"message" in err ? String(err.message) : ""}`;
       case "ThreadArchived":
         return "このスレッドの Worktree は削除されているため、メッセージを送信できません";
-      case "InvalidSettings":
-        return "message" in err ? String(err.message) : "設定内容が正しくありません";
       case "InvalidGitFilePath":
         return `無効な Git ファイルパスです: ${"file" in err ? String(err.file) : ""}`;
       case "FileNotFound":
@@ -191,31 +184,6 @@ export class RemoveProject extends Command.Service<RemoveProject>()("hiramake/ui
   );
 }
 
-/** Updates the files copied and command run automatically for new worktrees of a project. */
-export class UpdateProjectWorktreeSetup extends Command.Service<UpdateProjectWorktreeSetup>()(
-  "hiramake/ui/UpdateProjectWorktreeSetup",
-  {
-    args: {
-      cwd: Schema.String,
-      worktreeSetup: WorktreeSetup,
-    },
-    mode: "concurrent",
-    success: Schema.Struct({ worktreeSetup: WorktreeSetup, seq: Schema.Int }),
-    error: CommandError,
-  },
-) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const client = yield* HiramakeClient;
-      return (payload) =>
-        client
-          .updateProjectWorktreeSetup({ payload })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
-    }),
-  );
-}
-
-/** Runs the project's worktree setup in an existing worktree. */
 export class RunWorktreeSetup extends Command.Service<RunWorktreeSetup>()("hiramake/ui/RunWorktreeSetup", {
   args: {
     path: Schema.String,
@@ -332,31 +300,6 @@ export class DiscardWorktree extends Command.Service<DiscardWorktree>()("hiramak
           Effect.catchTag("WorktreeInUse", ({ use }) => Effect.succeed({ kept: use, branchError: null })),
           Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
         );
-    }),
-  );
-}
-
-/** Changes only the settings given. */
-export class UpdateSettings extends Command.Service<UpdateSettings>()("hiramake/ui/UpdateSettings", {
-  args: {
-    worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
-    deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
-    deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
-    pullPrimaryBranch: Schema.optional(Schema.Boolean),
-    branchNaming: Schema.optional(Schema.NullOr(ModelChoice)),
-    gitActions: Schema.optional(GitActionModelsPatch),
-    agents: Schema.optional(AgentsSettingsPatch),
-  },
-  success: Schema.Struct({ settings: Settings, seq: Schema.Int }),
-  error: CommandError,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const client = yield* HiramakeClient;
-      return (patch) =>
-        client
-          .updateSettings({ payload: patch })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
     }),
   );
 }

@@ -45,10 +45,11 @@ import {
   WorktreeGitDiff,
   WorktreeGitStatus,
 } from "../../src/services/GitQueries";
-import { ProviderModels } from "../../src/services/ProviderQueries";
+import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
-import { SavePreferences } from "../../src/services/PreferencesStore";
+import { noSendKeyChangesLayer } from "../../src/fixtures/commands";
+import { OpenSettings } from "../../src/services/AppSettings";
 import { makeGitStatus, makeProject, makeThread, makeWorkspace } from "./lib/builders";
 import { unusedTerminalLayers } from "./lib/layers";
 import { childProps } from "./lib/scene";
@@ -211,6 +212,7 @@ test("App Play integrates HiramakeClient /git/status sidebar badges and /git/dif
         liveWorkspaceLayer(fakeWorkspace),
         liveThreadsLayer(() => []),
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
+        RefreshProviderModels.toLayer(() => Effect.void),
         WorktreeGitStatus.layer.pipe(Layer.provide(HiramakeClient.layer)),
         WorktreeGitBranchChanges.layer.pipe(Layer.provide(HiramakeClient.layer)),
         WorktreeGitDiff.layer.pipe(Layer.provide(HiramakeClient.layer)),
@@ -236,7 +238,8 @@ test("App Play integrates HiramakeClient /git/status sidebar badges and /git/dif
         OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
         OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
         CopyText.toLayer(({ text }) => Effect.succeed({ text })),
-        SavePreferences.toLayer(() => Effect.void),
+        noSendKeyChangesLayer,
+        OpenSettings.toLayer(() => Effect.void),
         SaveOpenTabs.toLayer(() => Effect.void),
         SaveLayout.toLayer(() => Effect.void),
         unusedTerminalLayers,

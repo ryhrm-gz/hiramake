@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html";
 import { ListNavigation } from "effect/ui/kit";
 import { type FileEntry, ProviderKind, type ProviderSkill } from "@hiramake/protocol";
 import { type CommandError, failureMessage } from "../../services/Commands";
-import { SendKey, sendsMessage } from "../../state/Preferences";
+import { SendKey, sendsMessage } from "../../state/SendKey";
 import { ProviderSkills, WorktreeFiles } from "../../services/PromptQueries";
 import { menuId, optionId, PromptMenu, type PromptMenuState } from "./PromptMenu";
 import { EditPrompt, PromptEditorEvent, type PromptPick } from "./lib/PromptEditor";

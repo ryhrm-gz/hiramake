@@ -20,21 +20,12 @@ export class ProviderModels extends Query.Service<ProviderModels>()("hiramake/ui
   );
 }
 
+/** Reads the models again: the user may have had the server ask the agents anew, in the app's settings. */
 export class RefreshProviderModels extends Command.Service<RefreshProviderModels>()(
   "hiramake/ui/RefreshProviderModels",
   {
-    success: ProviderModelsResponse,
-    error: CommandError,
     invalidates: () => [ProviderModels],
   },
 ) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const client = yield* HiramakeClient;
-      return () =>
-        client
-          .refreshProviderModels({})
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
-    }),
-  );
+  static readonly layer = this.toLayer(() => Effect.void);
 }

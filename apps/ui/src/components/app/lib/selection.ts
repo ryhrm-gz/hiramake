@@ -1,8 +1,7 @@
 import { AsyncResult } from "effect/reactivity";
-import type { WorkspaceState } from "@hiramake/protocol";
+import { orderedProjects, type WorkspaceState } from "@hiramake/protocol";
 import {
   findWorktree,
-  orderedProjects,
   orderedVisibleThreads,
   threadsForWorktree,
   type WorktreeEntry,

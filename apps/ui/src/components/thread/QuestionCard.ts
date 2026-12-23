@@ -214,5 +214,5 @@ const OtherAnswerRow = (h: H, q: QuestionState, control: OptionControl) =>
           "aria-label": `「${q.question.question}」のその他の回答`,
           placeholder: "自由入力…",
         })
-        .class(inputClass(), "flex-1 min-w-45"),
+        .class(inputClass, "flex-1 min-w-45"),
     );

@@ -14,6 +14,7 @@ import { FilesPanelNoDeps } from "../../src/components/files/FilesPanel";
 import { sampleProviderCatalog } from "../../src/fixtures/workspace";
 import { GitDiffPanelNoDeps } from "../../src/components/git/GitDiffPanel";
 import { PullPrimaryBranches, RefreshAllWorktreeGit } from "../../src/services/GitQueries";
+import { RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { TerminalDrawer } from "../../src/components/terminal/TerminalDrawer";
 import { loadLayout, SaveLayout } from "../../src/services/LayoutStore";
 import { defaultLayout, type Layout } from "../../src/state/Layout";
@@ -208,11 +209,12 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     });
     s.resolve(ShowToast, Component.noop);
 
-    // Window focus refreshes watched git queries, and asks the server to pull the primary branches
+    // Window focus refreshes watched git queries and the models, and asks the server to pull the primary branches
     s.fireWindow("focus")
-      .expectExact(RefreshAllWorktreeGit, PullPrimaryBranches)
+      .expectExact(RefreshAllWorktreeGit, PullPrimaryBranches, RefreshProviderModels)
       .resolve(RefreshAllWorktreeGit, Component.noop)
-      .resolve(PullPrimaryBranches, Component.noop);
+      .resolve(PullPrimaryBranches, Component.noop)
+      .resolve(RefreshProviderModels, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

@@ -19,7 +19,6 @@ test("the workbench finds the UI's cases", () => {
       "Icon",
       "NewThreadPanel",
       "RunningTerminalBadge",
-      "SettingsPanel",
       "TerminalPanel",
       "ThreadPanel",
       "WorktreeGitBadge",

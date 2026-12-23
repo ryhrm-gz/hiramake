@@ -5,9 +5,9 @@
 - `index.ts` and `global.d.ts`: the page's entrypoint, which logs in and mounts the app, and ambient types.
 - `styles/`: the Tailwind entry and base styles (`global.css`) and the theme (`theme.css`).
 - `services/`: Effect services (`Session`, `ServerConnection`, `HiramakeClient`, `HiramakeEvents`, `EventFeed`, `Commands`, `*Queries`).
-- `state/`: what views read from the workspace (`WorkspaceState.ts`; the state itself and `applyStoredEvent` are in `@hiramake/protocol`, shared with the server) and its live projection (`LiveWorkspace`), one thread's timeline (`Timeline`) and its live projection (`LiveThread`), this app's own preferences (`Preferences`: theme and send key, kept in `localStorage` by `services/PreferencesStore.ts`; every other setting is the server's), the tabs open in each worktree (`OpenTabs`, kept the same way by `services/OpenTabsStore.ts`), and how the app is laid out (`Layout`, by `services/LayoutStore.ts`).
+- `state/`: what views read from the workspace (`WorkspaceState.ts`; the state itself and `applyStoredEvent` are in `@hiramake/protocol`, shared with the server) and its live projection (`LiveWorkspace`), one thread's timeline (`Timeline`) and its live projection (`LiveThread`), the key that sends a message (`SendKey`, which the app's settings pick), the tabs open in each worktree (`OpenTabs`, kept in `localStorage` by `services/OpenTabsStore.ts`), and how the app is laid out (`Layout`, by `services/LayoutStore.ts`).
 - `parsers/`: pure text/payload parsers (`DiffParser`, `ToolCallParser`, `SvgParser`, and `CodeHighlighter`, which turns code into lines of scoped tokens with `lowlight`).
-- `components/`: UI components grouped by feature (`app/`, `thread/`, `files/`, `git/`, `code/`, `terminal/`, `settings/`, `icon/`, `kit/`), with co-located `.cases.ts`. A feature's non-component files sit in its `lib/`. `kit/` holds the app's styled wrappers around `effect/ui/kit`, and `kit/lib/styles.ts` the class strings features share.
+- `components/`: UI components grouped by feature (`app/`, `thread/`, `files/`, `git/`, `code/`, `terminal/`, `icon/`, `kit/`), with co-located `.cases.ts`. A feature's non-component files sit in its `lib/`. `kit/` holds the app's styled wrappers around `effect/ui/kit`, and `kit/lib/styles.ts` the class strings features share.
 - `fixtures/`: fake Command/Query Layers and state builders for workbench cases and tests.
 
 # The server and its token
@@ -24,7 +24,7 @@ The UI is a page that the server also serves (`apps/server/src/http/UiFiles.ts`)
 - The page may load nothing from elsewhere, and no other page may frame it (the Content-Security-Policy in `UiFiles.ts`): with the token in it, a foreign script could do whatever the user can.
 - What a page cannot do itself, the server does on its machine (`HostApi`, `HostService.ts`): showing the dialog to pick a folder, and opening a folder in the editor or a terminal.
 - `/events` is a stream of Server-Sent Events, read with `fetch`, so it carries the token like any request and a refusal has its status. Only terminals, which also send, use a WebSocket. A stream counts against WebKit's limit of six connections to one host, so keep to this one.
-- What a browser does by itself, the app has to do for its web view (`MainWindow.swift`): links and `window.open` go to the user's browser, `confirm()` and picking files show the system's dialogs, and the shortcuts for editing come from `MainMenu.swift`. A page that uses another such feature (`alert()`, `prompt()`, downloads, notifications) needs it added there.
+- What a browser does by itself, the app has to do for its web view (`MainWindow.swift`): links and `window.open` go to the user's browser (`LinkTarget.swift`), `confirm()` and picking files show the system's dialogs, and the shortcuts for editing come from `MainMenu.swift`. A page that uses another such feature (`alert()`, `prompt()`, downloads, notifications) needs it added there.
 - In the app the title bar is the page's (`titlebar` in `global.css`). `TitleBar.swift` puts the window's buttons over its start, for which `data-window-buttons` on the root sets `--titlebar-inset-start`, and drags the window by whatever of it is no control (`button`, `input`, `select`, `a`, a tab, a menu or a popover). Keep its height in step with `--titlebar-height`.
 
 # Live data
@@ -37,6 +37,15 @@ The UI is a page that the server also serves (`apps/server/src/http/UiFiles.ts`)
 - `LiveWorkspace` reads git again after what may have changed it (`gitChangeOf`): a tool that may write, in its thread's worktree, and the end of a turn, everywhere. A tool that only reads (`isReadOnlyTool`) changes nothing. What comes within `GIT_REFRESH_WINDOW` is read once, as each new read cancels the one still running.
 - The server keeps each project's primary branch (the one `origin/HEAD` names) up to date with the remote's (`PrimaryBranchSync`) while the `pullPrimaryBranch` setting is on (it is by default; the switch is under 「Git 操作」): when it starts, every five minutes, and when the window gets the focus (`PullPrimaryBranches`), unless it did a moment ago. It fetches the remote without ever asking for a password, and fast-forwards the branch only where the remote's alone has moved on; one with commits of its own, or checked out in a folder with any uncommitted change or untracked file, stays as it is. A pull and `mergeIntoBase` take turns (`Git.fastForward`, `Git.merge`). When it changed anything, `/events` carries a `GitRefsUpdated`, which is not in the log and only reads git again everywhere.
 - A new event type goes into `applyStoredEvent` if it changes what is listed or a thread's state, which the server runs too: a new field of the state also needs a column in `Database.ts`. If it shows in the timeline it goes into `applyToTimeline`.
+
+# Settings
+
+The settings are no part of the page: the app shows them in a window of its own, in SwiftUI (`apps/macos/Sources/hiramake/Settings`). It opens from the menu bar icon's menu, from the app's menu (⌘,) and from the sidebar (`OpenSettings` in `services/AppSettings.ts`, a `window.open` that the app takes in).
+
+- The server's settings are changed there over the API and reach the page through `/events`, as any other state does.
+- The theme and the send key are the app's own (`Preferences.swift`). The theme is the window's appearance, which the page follows through `prefers-color-scheme`, so nothing in `src` picks one. The send key is `data-send-key` on the page's root (`PageSendKey.swift`), which `SendKeyChanges` reads and watches.
+- The models may have been loaded anew there, so the page reads them again (`RefreshProviderModels`) when it gets the focus.
+- For a new setting, see `apps/macos/AGENTS.md`.
 
 # Layout kept for the next start
 
@@ -83,7 +92,7 @@ The worktree's changes (`git/GitDiffPanel.ts`), files (`files/FilesPanel.ts`) an
 - `App` runs `PushBranch`, `MergeFromBase`, `MergeIntoBase` or `StartGitAction` (`runGitOperation`). It shows a toast for the first three, and brings the thread's tab to the front for the last. One operation runs at a time in a worktree: `gitOperations` has it until it is over or its thread is there, and then the thread's `gitAction` in `ThreadState` does, until its first turn is over.
 - The server pushes to the branch of the same name, whatever the upstream is, and never by force (`GitService.push`). It merges locally, in the folder that has the base branch checked out if there is one, and finds conflicts beforehand, so no folder is left in the middle of a merge (`Git.merge`). 「競合を解決」 goes on from there: its agent takes the base branch into the worktree, the remote's and the local one, and resolves what conflicts, or only finishes the merge or rebase that is under way.
 - A prompt is Markdown, and its heading is the title of its thread (`promptTitle` in `WorkspaceState.ts`).
-- A new git action needs a prompt, a case in `canRunGitAction`, a field in `GitActionModels`, and a label, an icon and a description (`settings/GitActionsSection.ts`).
+- A new git action needs a prompt, a case in `canRunGitAction`, a field in `GitActionModels`, and a label and an icon; and in the app a title and a description (`GitSettings.swift`).
 
 # Reordering tabs
 
@@ -118,7 +127,7 @@ The views in `src` and `workbench` are styled with Tailwind CSS v4 utilities in 
 - Write whole class names: Tailwind finds them by scanning the source, so never build one from parts (`` `bg-${tone}` ``). Map a variant to a complete string instead.
 - Never put two utilities for one property on one element: the stylesheet's order picks the winner, not the order in `class(...)`. Choose between them (`isActive ? "border-ui bg-bg-2" : "border-transparent"`) rather than adding an override. The same goes for variants that can hold at once: make them exclusive (`group-not-data-expanded/toasts:data-behind:opacity-0`).
 - Use the functions in `components/kit/lib/styles.ts` for buttons, icon buttons, badges, inputs, select triggers and code blocks (`buttonClass("primary", "sm")`, `badgeClass("running")`); add a variant there when a caller needs a different look. Hoist a string used several times in one file to a `const xxxClass` in it, and one used by several files of a feature to its `lib/styles.ts`.
-- Feature-wide strings already exist for the recurring shapes: `app/lib/styles.ts` (sidebar rows), `thread/lib/styles.ts` (the centered column, the composer card and its textarea) and `settings/lib/styles.ts` (the column, its cards and the category rows). Build settings from `SettingsGroup` and `SettingsRow` (`settings/SettingsRow.ts`). Pick the model for one of the app's own jobs (naming branches, a git action) with `ModelSelects`, in a row with `wideControl`.
+- Feature-wide strings already exist for the recurring shapes: `app/lib/styles.ts` (sidebar rows) and `thread/lib/styles.ts` (the centered column, the composer card and its textarea).
 - Use an arbitrary value (`max-h-[55vh]`) or property for a one-off, and an `@utility` in `global.css` only for what utilities cannot say clearly.
 - Use `h.<tag>.style({ ... })` only for values known at run time (remembering explicit CSS units such as `px`).
 
@@ -135,7 +144,7 @@ The app follows the Agents window of Cursor / Grok Build, drawn in Flexoki. Keep
 
 ## Motion
 
-Follow the `ui-motion` skill when adding or changing motion: it has the durations, easings and distances by role, and what stays still. The class strings are in `kit/lib/styles.ts` (`popupMotionClass`, `dialogPopupClass`, `fadeClass`, `collapsePanelClass`, `quietIconPressClass`) and `thread/lib/styles.ts` (`arrivingCardClass`, `arrivingIconClass`).
+Follow the `ui-motion` skill when adding or changing motion: it has the durations, easings and distances by role, and what stays still. The class strings are in `kit/lib/styles.ts` (`popupMotionClass`, `fadeClass`, `collapsePanelClass`, `quietIconPressClass`) and `thread/lib/styles.ts` (`arrivingCardClass`, `arrivingIconClass`).
 
 ## Colors (Flexoki)
 
@@ -156,7 +165,7 @@ Build interactive controls with `effect/ui/kit` rather than raw elements with ha
 
 - Buttons: `Button(h, { onPress, props: { disabled, type } })`. Text fields: `Input(h, { onUpdate, props: { value } })`. Keep `<textarea>`, `<details>` and `<hr>` native (the kit has no textarea).
 - Tabs, toolbars, menus, collapsibles and radio groups: use the kit's `Tabs`, `Toolbar`, `Menu`, `Collapsible` and `RadioGroup` directly. They are controlled: store their open or selected state in the Model and update it from `onEmit` (`RequestedOpen`/`RequestedClose`, `Selected`, `Picked`, `Toggled`).
-- Use the wrappers in `components/kit/` for the common styled cases: `withTip` (a tooltip on a button, replacing `title`), `selectMenu` (a labeled select), `checkbox` (picking items of a list), `toggleSwitch` (turning a setting on or off), `withToasts` (the toast viewport the App wraps itself in), `searchField` (a filter over a list), `virtualRows` (a long list of rows of one height), and `CenterState` / `LoadingState` (a pane with nothing to show, or still loading).
+- Use the wrappers in `components/kit/` for the common styled cases: `withTip` (a tooltip on a button, replacing `title`), `selectMenu` (a labeled select), `checkbox` (picking items of a list), `withToasts` (the toast viewport the App wraps itself in), `searchField` (a filter over a list), `virtualRows` (a long list of rows of one height), and `CenterState` / `LoadingState` (a pane with nothing to show, or still loading).
 - Write a message's text box with `PromptInput` (`thread/PromptInput.ts`), not a bare `<textarea>`: it brings the `@` file and `/` skill menus and the send key, and draws files and skills as chips. The caller keeps the text, where a chip is plain `@path` or `/skill`, and provides `promptQueriesLayer` (`promptLayer` from `fixtures/prompt.ts` in cases and tests).
 - The text box itself is a `contenteditable` element that the `EditPrompt` mount (`thread/lib/PromptEditor.ts`) edits; what it shows and where its caret is are pure functions in `thread/lib/promptText.ts`. `TestHost` never runs the mount, so tests type with `play.mounted(EditPrompt, typedPrompt("..."))` (`test/prompt-editor.ts`); check changes to the editor itself in the workbench, with an input method too.
 - Put that text box in a `PromptCard` (`thread/PromptCard.ts`), which the composer and the new thread panel share: it adds the round attach button at the bottom left, the tray of attached files, and dropping and pasting files. What the caller passes as `footer` (provider, model, effort, send) sits at the bottom right.

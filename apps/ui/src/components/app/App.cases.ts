@@ -27,7 +27,7 @@ import {
   sampleProviderCatalog,
   sampleWorkspace,
 } from "../../fixtures/workspace";
-import { defaultPreferences } from "../../state/Preferences";
+import { defaultSendKey } from "../../state/SendKey";
 import { defaultLayout } from "../../state/Layout";
 
 /** Git status per folder of `sampleWorkspace`. */
@@ -89,8 +89,7 @@ const sample = withWorkspace(liveWorkspaceLayer(sampleWorkspace()));
 const model = (overrides: Partial<Case.Case<typeof AppNoDeps>["model"] & object> = {}) => ({
   selectedWorktree: null,
   pendingSeq: null,
-  preferences: defaultPreferences,
-  showSettings: false,
+  sendKey: defaultSendKey,
   tabs: {},
   nextTabId: 1,
   creatingWorktrees: [],
@@ -232,16 +231,6 @@ export const AppCases = Case.make(AppNoDeps, {
       sidePanelTab: "history",
     }),
     layer: sample,
-  },
-  settings: {
-    props,
-    model: model({ selectedWorktree: FIXTURE_CWD, showSettings: true }),
-    layer: sample,
-  },
-  settingsWhileConnecting: {
-    props,
-    model: model({ showSettings: true }),
-    layer: withWorkspace(liveWorkspaceConnectingLayer),
   },
   collapsed: {
     props,

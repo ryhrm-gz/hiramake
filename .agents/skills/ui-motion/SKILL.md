@@ -92,7 +92,6 @@ description: hiramake の UI（apps/ui の src と workbench）で動きを足�
 | ボタン | `buttonClass`、`iconButtonClass`、`round…ButtonClass`（押下とホバーを含む） | `kit/lib/styles.ts` |
 | 独自の形のアイコンボタン | `quietIconPressClass` | `kit/lib/styles.ts` |
 | メニュー、select | `popupMotionClass` | `kit/lib/styles.ts` |
-| ダイアログ | 本体に `dialogPopupClass`、背景に `fadeClass` | `kit/lib/styles.ts` |
 | ペインを覆う画像 | `fadeClass` だけ | `kit/lib/styles.ts` |
 | 高さの折りたたみ | `collapsePanelClass` | `kit/lib/styles.ts` |
 | ツールチップ | `withTip` | `kit/Tip.ts` |

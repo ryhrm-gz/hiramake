@@ -2,13 +2,7 @@
  * Stand-ins for the server: the live workspace and thread streams, and an HttpClient for
  * the App's child panels, which reach the server through `HiramakeClient`.
  */
-import {
-  applySettingsUpdate,
-  defaultSettings,
-  type SettingsPatch,
-  type WorkspaceState,
-  type WorktreeSetup,
-} from "@hiramake/protocol";
+import type { WorkspaceState } from "@hiramake/protocol";
 import { Duration, Effect, Layer, Schedule, Stream, SubscriptionRef } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Query } from "effect/ui";
@@ -86,7 +80,7 @@ const json = (request: Parameters<typeof HttpClientResponse.fromWeb>[0], body: u
 
 /**
  * Answers the requests the App's child panels send (`ThreadPanel`,
- * `NewThreadPanel`, `SettingsPanel`), after a short delay so busy states
+ * `NewThreadPanel`), after a short delay so busy states
  * show. Everything else succeeds with no content.
  */
 export const fakeServerLayer = Layer.mergeAll(
@@ -94,29 +88,19 @@ export const fakeServerLayer = Layer.mergeAll(
   Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make((request, url) => {
-      const body: unknown =
-        request.body._tag === "Uint8Array" ? JSON.parse(new TextDecoder().decode(request.body.body)) : undefined;
       const path = url.pathname;
       const response =
         request.method === "POST" && path === "/threads"
           ? json(request, { threadId: "t-started" })
           : request.method === "POST" && /^\/threads\/[^/]+\/turns$/.test(path)
             ? json(request, { turnId: "turn-fake" })
-            : request.method === "PUT" && path === "/settings"
-              ? json(request, { settings: applySettingsUpdate(defaultSettings, body as SettingsPatch), seq: 1000 })
-              : request.method === "PUT" && path === "/projects/worktree-setup"
-                ? json(request, {
-                    worktreeSetup: (body as { readonly worktreeSetup: WorktreeSetup }).worktreeSetup,
-                    seq: 1000,
-                  })
-                : (request.method === "GET" && path === "/providers/models") ||
-                    (request.method === "POST" && path === "/providers/models/refresh")
-                  ? json(request, { providers: sampleProviderCatalog })
-                  : request.method === "GET" && path === "/git/files"
-                    ? json(request, { entries: matchSampleFiles(url.searchParams.get("query") ?? "") })
-                    : request.method === "GET" && /^\/providers\/[^/]+\/skills$/.test(path)
-                      ? json(request, { skills: sampleSkills })
-                      : HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }));
+            : request.method === "GET" && path === "/providers/models"
+              ? json(request, { providers: sampleProviderCatalog })
+              : request.method === "GET" && path === "/git/files"
+                ? json(request, { entries: matchSampleFiles(url.searchParams.get("query") ?? "") })
+                : request.method === "GET" && /^\/providers\/[^/]+\/skills$/.test(path)
+                  ? json(request, { skills: sampleSkills })
+                  : HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }));
       return Effect.succeed(response).pipe(Effect.delay(Duration.millis(600)));
     }),
   ),
