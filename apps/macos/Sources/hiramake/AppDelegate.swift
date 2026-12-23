@@ -17,17 +17,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     didSet {
       menu.isRunning = client != nil
       settings.connect(to: client)
+      feed.connect(to: client)
+      askForNotifications()
     }
   }
   private var server: ServerProcess?
   private lazy var menu = StatusMenu(
     onOpen: { [weak self] in self?.openUI() },
     onOpenSettings: { [weak self] in self?.openSettings(nil) },
+    onOpenThread: { [weak self] in self?.openThread($0) },
     countRunningThreads: { [weak self] in try? await self?.client?.runningThreads() }
   )
 
   private let preferences = Preferences()
   private let settings = SettingsStore()
+  private lazy var notifications = UserNotifications { [weak self] in self?.openThread($0) }
+  private lazy var feed = NotificationFeed(preferences: preferences, display: self)
   /// Nil until it is first opened.
   private var settingsWindow: SettingsWindow?
   private lazy var window = MainWindow(
@@ -39,6 +44,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private var client: ServerClient? {
     if case .running(let client) = state { client } else { nil }
+  }
+
+  func applicationWillFinishLaunching(_ notification: Notification) {
+    _ = notifications
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -53,6 +62,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func applyPreferences() {
     NSApp.appearance = preferences.theme.appearance
     window.setSendKey(preferences.sendKey)
+    askForNotifications()
+  }
+
+  /// Not before the app is up, whose window the question would come over.
+  private func askForNotifications() {
+    guard client != nil, preferences.notices.values.contains(where: \.isOn) else { return }
+    notifications.askPermission()
   }
 
   /// Started again, from Finder or Spotlight, while it runs.
@@ -132,9 +148,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   @objc func openSettings(_ sender: Any?) {
-    let window = settingsWindow ?? SettingsWindow(store: settings, preferences: preferences)
+    let window = settingsWindow ?? SettingsWindow(store: settings, preferences: preferences, notifications: notifications)
     settingsWindow = window
     window.show()
+  }
+
+  /// From a notification, which may have launched the app, or from the menu.
+  private func openThread(_ threadId: String) {
+    window.openThread(threadId)
+    openUI()
   }
 
   private func openUI() {
@@ -153,6 +175,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func couldNotOpen(_ error: Error) {
     hasPage = false
     Alerts.couldNotOpen(reason: error.localizedDescription)
+  }
+}
+
+extension AppDelegate: NotificationDisplay {
+  var isWatched: Bool { window.isInFront }
+
+  func show(_ notice: ThreadNotice, sound: NoticeSound) {
+    notifications.show(notice, sound: sound)
+  }
+
+  func showWaiting(_ threads: [NamedThread]) {
+    menu.waiting = threads
+    notifications.withdrawRequests(except: threads)
   }
 }
 

@@ -7,6 +7,7 @@ import Testing
   ("", SettingsCategory.groups),
   ("  ", SettingsCategory.groups),
   ("送信キー", [[.general]]),
+  ("サウンド", [[.notifications]]),
   ("プッシュ", [[.git]]),
   ("claude", [[.agents]]),
   ("モデル", [[.agents], [.git, .worktree]]),
@@ -47,11 +48,15 @@ func aSearchFindsTheCategoriesWithTheSetting(search: String, groups: [[SettingsC
   defer { defaults.removePersistentDomain(forName: name) }
   let preferences = Preferences(defaults)
   #expect(preferences.theme == .system && preferences.sendKey == .modEnter)
+  #expect(preferences.notices == [.approval: .init(), .question: .init(), .completed: .init(), .failed: .init()])
   var changes = 0
   preferences.onChange = { changes += 1 }
   preferences.theme = .dark
   preferences.sendKey = .enter
-  #expect(changes == 2)
+  preferences[.approval].sound = .file("Glass.aiff")
+  preferences[.completed] = NoticeSetting(isOn: false, sound: .none)
+  #expect(changes == 4)
   let read = Preferences(defaults)
   #expect(read.theme == .dark && read.sendKey == .enter)
+  #expect(read.notices == preferences.notices && read[.approval].sound == .file("Glass.aiff"))
 }

@@ -15,6 +15,8 @@ final class MainWindow: NSObject {
   private var page: URL?
   /// To be shown once the page is there, so that the window never opens empty.
   private var showsWhenLoaded = false
+  /// To be opened once there is a page to do it.
+  private var threadToOpen: String?
 
   init(onFailure: @escaping (Error) -> Void, onOpenSettings: @escaping () -> Void) {
     self.onFailure = onFailure
@@ -71,6 +73,23 @@ final class MainWindow: NSObject {
     AppWindows.show(window)
   }
 
+  /// Whether the user can see it, if they look at the screen at all.
+  var isInFront: Bool { NSApp.isActive && window.isVisible }
+
+  /// Has the page show the thread, now or as soon as it is loaded.
+  func openThread(_ threadId: String) {
+    threadToOpen = threadId
+    if webView.url != nil && !webView.isLoading { passThread() }
+  }
+
+  /// Names it on the page's root, where `ThreadsToOpen.ts` takes it from.
+  private func passThread() {
+    guard let threadId = threadToOpen else { return }
+    threadToOpen = nil
+    webView.callAsyncJavaScript(
+      "document.documentElement.dataset.openThread = threadId", arguments: ["threadId": threadId], in: nil, in: .page)
+  }
+
   /// The key that sends a message in the page, now and after it is loaded again.
   func setSendKey(_ sendKey: SendKey) {
     PageSendKey.set(sendKey, in: webView)
@@ -117,6 +136,7 @@ extension MainWindow: WKNavigationDelegate {
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     if window.styleMask.contains(.fullScreen) { TitleBar.setRoomForButtons(false, in: webView) }
+    passThread()
     guard showsWhenLoaded else { return }
     showsWhenLoaded = false
     show()

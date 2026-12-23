@@ -6,15 +6,17 @@ import SwiftUI
 @MainActor
 final class SettingsWindow: NSObject, NSWindowDelegate {
   private let store: SettingsStore
+  private let notifications: UserNotifications
   private let window = NSWindow()
 
-  init(store: SettingsStore, preferences: Preferences) {
+  init(store: SettingsStore, preferences: Preferences, notifications: UserNotifications) {
     self.store = store
+    self.notifications = notifications
     super.init()
     let content = NSHostingController(
       // The title of a split view's column does not become that of a window of AppKit's, as its toolbar does.
       rootView: SettingsView { [window] in window.title = $0 }
-        .environment(store).environment(preferences).environment(SettingsNavigation()))
+        .environment(store).environment(preferences).environment(notifications).environment(SettingsNavigation()))
     content.sceneBridgingOptions = .toolbars
     window.contentViewController = content
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -42,6 +44,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
   func windowDidBecomeKey(_ notification: Notification) {
     reload()
+    // The user may come back from allowing them in the system's settings.
+    Task { await notifications.readPermission() }
   }
 
   /// The user may go on to create a worktree, which needs the setup as it is typed. A sheet also takes the key, and

@@ -57,6 +57,7 @@ private struct SettingsPage: View {
     Form {
       switch category {
       case .general: GeneralSettings()
+      case .notifications: NotificationSettings()
       case .agents: OfServer { AgentsSettings(settings: $0) }
       case .git: OfServer { GitSettings(settings: $0) }
       case .worktree: OfServer { WorktreeSettings(settings: $0) }

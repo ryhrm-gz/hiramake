@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import {
   applySettingsUpdate,
   GitActions,
+  NoticeKinds,
+  NotificationMessage,
   ProjectState,
   ProviderEffortLevels,
   ProviderKinds,
@@ -11,6 +13,7 @@ import {
   SettingsUpdated,
 } from "@hiramake/protocol";
 import { Schema } from "effect";
+import notifications from "../Tests/HiramakeCoreTests/Fixtures/notifications.json";
 import fixture from "../Tests/HiramakeCoreTests/Fixtures/settings.json";
 
 // The app has the settings in Swift too (`ServerSettings.swift`). This and `ProtocolTests.swift` hold both to the same
@@ -37,4 +40,11 @@ test("the fixture has every choice of the protocol", () => {
   ]);
   expect<unknown>(fixture.providers).toEqual(Object.fromEntries(providers));
   expect<unknown>(fixture.gitActions).toEqual(GitActions);
+});
+
+test("the notifications in the fixture are the protocol's, with one of each kind", () => {
+  const messages = strictly(Schema.Array(NotificationMessage), notifications);
+  expect(messages.flatMap((message) => (message._tag === "ThreadNotice" ? [message.kind] : []))).toEqual([
+    ...NoticeKinds,
+  ]);
 });

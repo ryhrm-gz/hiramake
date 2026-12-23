@@ -53,13 +53,26 @@ struct SettingToggle: View {
   }
 
   var body: some View {
-    SettingRow(title, description) {
-      Toggle(title, isOn: $isOn)
-        .toggleStyle(.switch)
-        .tint(Flexoki.bl)
-        // A switch whose label is hidden does nothing by itself when VoiceOver presses it.
-        .accessibilityAction { isOn.toggle() }
-    }
+    SettingRow(title, description) { SettingSwitch(title, isOn: $isOn) }
+  }
+}
+
+/// The switch of a `SettingToggle`, for a row that has another control too.
+struct SettingSwitch: View {
+  let title: String
+  @Binding var isOn: Bool
+
+  init(_ title: String, isOn: Binding<Bool>) {
+    self.title = title
+    self._isOn = isOn
+  }
+
+  var body: some View {
+    Toggle(title, isOn: $isOn)
+      .toggleStyle(.switch)
+      .tint(Flexoki.bl)
+      // A switch whose label is hidden does nothing by itself when VoiceOver presses it.
+      .accessibilityAction { isOn.toggle() }
   }
 }
 

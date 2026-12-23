@@ -54,6 +54,7 @@ extension SettingsCategory {
   fileprivate var symbol: String {
     switch self {
     case .general: "gearshape.fill"
+    case .notifications: "bell.fill"
     case .agents: "sparkles"
     case .git: "arrow.triangle.branch"
     case .worktree: "square.stack.3d.up.fill"
@@ -64,6 +65,7 @@ extension SettingsCategory {
   fileprivate var color: Color {
     switch self {
     case .general: Flexoki.tx2
+    case .notifications: Flexoki.re
     case .agents: Flexoki.pu
     case .git: Flexoki.or
     case .worktree: Flexoki.gr

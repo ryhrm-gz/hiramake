@@ -1,0 +1,38 @@
+[
+  {
+    "_tag": "WaitingThreads",
+    "threads": [{ "threadId": "t1", "title": "Fix the login", "place": "app · fix-login" }]
+  },
+  {
+    "_tag": "ThreadNotice",
+    "threadId": "t1",
+    "title": "Fix the login",
+    "place": "app · fix-login",
+    "kind": "approval",
+    "text": "Bash: bun test"
+  },
+  {
+    "_tag": "ThreadNotice",
+    "threadId": "t1",
+    "title": "Fix the login",
+    "place": "app · fix-login",
+    "kind": "question",
+    "text": "Which one?"
+  },
+  {
+    "_tag": "ThreadNotice",
+    "threadId": "t1",
+    "title": "Fix the login",
+    "place": "app · fix-login",
+    "kind": "completed",
+    "text": ""
+  },
+  {
+    "_tag": "ThreadNotice",
+    "threadId": "t1",
+    "title": "Fix the login",
+    "place": "app · fix-login",
+    "kind": "failed",
+    "text": "offline"
+  }
+]

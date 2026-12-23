@@ -1,6 +1,6 @@
 # Settings window
 
-`Sources/hiramake/Settings` is the settings window in SwiftUI, a page for each `SettingsCategory`. What it shows and changes is in `HiramakeCore`: `SettingsStore` for the server's settings, which it reads each time the window comes to the front, and `Preferences` (in `UserDefaults`) for the app's own, the theme and the send key.
+`Sources/hiramake/Settings` is the settings window in SwiftUI, a page for each `SettingsCategory`. What it shows and changes is in `HiramakeCore`: `SettingsStore` for the server's settings, which it reads each time the window comes to the front, and `Preferences` (in `UserDefaults`) for the app's own: the theme, the send key and the notifications.
 
 - The server's settings are in Swift as well as in the protocol. For a new one, change `Settings` in `packages/protocol` and `Tests/HiramakeCoreTests/Fixtures/settings.json`, then `ServerSettings.swift`, `SettingsChange.swift` and the list in `ProtocolTests.swift`. `test/protocol.test.ts` and `ProtocolTests.swift` fail where the two sides differ, also in the providers, the permission modes, the effort levels and the git actions.
 - Give a new setting words for the search in `SettingsCategory.swift`, and a new category an icon and a color in `SettingsSidebar.swift`.
@@ -8,6 +8,16 @@
 - There is no button that saves. A control saves at once (`SettingsStore.save`). What is typed in saves when the field loses the focus, the page or the window goes away, or the app quits, never while it is half typed: keep it in `SettingsStore` until then, as `typedCommands` does. Pick a folder with a menu and the system's dialog rather than a field for its path.
 - An error is never at the top of the page: what was not saved is in an alert (`saveError`), and what could not be read has a `Notice` in its place.
 - `Flexoki.swift` is written by `flexoki.ts` from the UI's `theme.css`, on each build. Change a color there, not here.
+
+# Notifications
+
+The app tells the user of a thread that asks for something, and of a turn that ends or fails, while they don't look at its window. The number of threads that wait is by the icon in the menu bar, and its menu lists them.
+
+- The server works out what there is to tell (`notifications.ts` in `apps/server/src/providers`) and streams it over `GET /notifications`: all the `WaitingThreads` at first and whenever they change, and a `ThreadNotice` of each thing that happens. The app never reads `/events`. The messages are in Swift too (`Notifications.swift`), held to the protocol by `Fixtures/notifications.json` in the same way as the settings.
+- `NotificationFeed` (`HiramakeCore`) follows the stream and decides, by the `Preferences` and whether the window is in front, what is shown. `UserNotifications.swift` shows it. A thread has one notification at a time, and a request is taken back once it is answered.
+- Each kind of notice has a switch and a sound of its own (`NoticeSetting`, on the page 「通知」). The sounds to pick from are the files in the system's folder and in the user's `~/Library/Sounds`. The system plays them, so that Focus and its own settings for the app apply; the app itself plays one only when its play button is pressed. The file of the default one is found by its name in a private framework (`NoticeSound.standardFile`); without it only the button is off. A new kind needs a label, a description in `NotificationSettings.swift` and a place in the fixture.
+- A thread picked in a notification or in the menu goes to the page as `data-open-thread` on its root (`MainWindow.openThread`). The page takes it from there once it has the workspace (`ThreadsToOpen.ts` in `apps/ui`), also when the notification has only just launched the app.
+- The system refuses an app that is not signed as a bundle (`UNErrorDomain` 1), so `dev.ts` signs its own as well.
 
 # The build
 

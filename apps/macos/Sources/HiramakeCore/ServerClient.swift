@@ -30,10 +30,8 @@ public struct ServerClient: Sendable {
   private func send<Answer: Decodable>(
     _ method: String, _ path: String, _ body: (any Encodable)? = nil, timeout: TimeInterval = 10, as: Answer.Type
   ) async throws -> Answer {
-    guard let url = URL(string: connection.url + path) else { throw URLError(.badURL) }
-    var request = URLRequest(url: url, timeoutInterval: timeout)
+    var request = try request(path, timeout: timeout)
     request.httpMethod = method
-    request.setValue("Bearer \(connection.token)", forHTTPHeaderField: "Authorization")
     if let body {
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
       request.httpBody = try JSONEncoder().encode(body)
@@ -45,10 +43,39 @@ public struct ServerClient: Sendable {
     return try JSONDecoder().decode(Answer.self, from: data)
   }
 
+  private func request(_ path: String, timeout: TimeInterval) throws -> URLRequest {
+    guard let url = URL(string: connection.url + path) else { throw URLError(.badURL) }
+    var request = URLRequest(url: url, timeoutInterval: timeout)
+    request.setValue("Bearer \(connection.token)", forHTTPHeaderField: "Authorization")
+    return request
+  }
+
   /// An error that says itself what is wrong, such as `InvalidSettings`.
   private struct Refusal: LocalizedError, Decodable {
     let message: String
     var errorDescription: String? { message }
+  }
+}
+
+extension ServerClient: NotificationSource {
+  public func notifications() -> AsyncThrowingStream<NotificationMessage, any Error> {
+    AsyncThrowingStream { continuation in
+      let reading = Task {
+        do {
+          // The server sends something every five seconds, if only to show that it is there.
+          let (bytes, response) = try await session.bytes(for: request("/notifications", timeout: 20))
+          guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+          // Server-Sent Events, each with its JSON on one line.
+          for try await line in bytes.lines where line.hasPrefix("data: ") {
+            continuation.yield(try JSONDecoder().decode(NotificationMessage.self, from: Data(line.dropFirst(6).utf8)))
+          }
+          continuation.finish()
+        } catch {
+          continuation.finish(throwing: error)
+        }
+      }
+      continuation.onTermination = { _ in reading.cancel() }
+    }
   }
 }
 
