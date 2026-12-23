@@ -303,29 +303,23 @@ export const EffortChanged = Schema.TaggedStruct("EffortChanged", {
 });
 /** What the server runs for a project right after it creates a worktree for it. */
 export const WorktreeSetup = Schema.Struct({
-  /** Relative paths (files or folders) copied from the project folder into each new worktree. */
-  copyFiles: Schema.Array(Schema.String),
-  /** Shell command (may be multi-line) run in the new worktree after files are copied. Empty for none. */
+  /** Shell command (may be multi-line) run in the new worktree. Empty for none. */
   setupCommand: Schema.String,
 });
 export type WorktreeSetup = typeof WorktreeSetup.Type;
 
 export const defaultWorktreeSetup: WorktreeSetup = {
-  copyFiles: [],
   setupCommand: "",
 };
 
-export const hasWorktreeSetup = ({ copyFiles, setupCommand }: WorktreeSetup): boolean =>
-  copyFiles.length > 0 || setupCommand.trim() !== "";
+export const hasWorktreeSetup = ({ setupCommand }: WorktreeSetup): boolean => setupCommand.trim() !== "";
 
 export const WorktreeSetupStatus = Schema.Literals(["running", "completed", "failed"]);
 export type WorktreeSetupStatus = typeof WorktreeSetupStatus.Type;
 
-/** The last setup run of a worktree: what was copied, what ran, and how it ended. */
+/** The last setup run of a worktree: what ran, and how it ended. */
 export const WorktreeSetupState = Schema.Struct({
   status: WorktreeSetupStatus,
-  copiedFiles: Schema.Array(Schema.String),
-  skippedFiles: Schema.Array(Schema.String),
   command: Schema.String,
   output: Schema.String,
   error: Schema.NullOr(Schema.String),
@@ -365,8 +359,6 @@ export const WorktreeSetupStarted = Schema.TaggedStruct("WorktreeSetupStarted", 
 export const WorktreeSetupCompleted = Schema.TaggedStruct("WorktreeSetupCompleted", {
   worktreeId: Schema.String,
   status: Schema.Literals(["completed", "failed"]),
-  copiedFiles: Schema.Array(Schema.String),
-  skippedFiles: Schema.Array(Schema.String),
   command: Schema.String,
   output: Schema.String,
   error: Schema.NullOr(Schema.String),
@@ -1077,8 +1069,6 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       ...existing,
       setup: {
         status: "running",
-        copiedFiles: [],
-        skippedFiles: [],
         command: event.command,
         output: "",
         error: null,
@@ -1095,8 +1085,6 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       ...existing,
       setup: {
         status: event.status,
-        copiedFiles: event.copiedFiles,
-        skippedFiles: event.skippedFiles,
         command: event.command,
         output: event.output,
         error: event.error,
@@ -1612,7 +1600,7 @@ export class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true 
       worktreeSetup: WorktreeSetup,
     }),
     success: Schema.Struct({ worktreeSetup: WorktreeSetup, seq: Schema.Int }),
-    error: [ProjectNotFound, InvalidProjectPath, InvalidSettings],
+    error: [ProjectNotFound, InvalidProjectPath],
   }),
   HttpApiEndpoint.post("createWorktree", "/projects/worktrees", {
     payload: Schema.Struct({ projectCwd: Schema.NonEmptyString }),

@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { query } from "@anthropic-ai/claude-agent-sdk";
@@ -43,7 +43,7 @@ const makeRepo = () => {
   git(repo, "config", "user.email", "test@example.com");
   git(repo, "config", "user.name", "Test");
   writeFileSync(join(repo, "README.md"), "hello\n");
-  writeFileSync(join(repo, ".gitignore"), ".env\n.env.local\nlocal-dir/\nsetup-ran.txt\n");
+  writeFileSync(join(repo, ".gitignore"), ".env.local\nsetup-ran.txt\n");
   git(repo, "add", "README.md", ".gitignore");
   git(repo, "commit", "-q", "-m", "init");
   return repo;
@@ -91,7 +91,7 @@ const waitForSetupCompleted = (store: EventStore["Service"], worktreeId: string)
     );
   });
 
-test("updateProjectWorktreeSetup normalizes paths, rejects invalid paths, and persists across project re-add and restart", async () => {
+test("updateProjectWorktreeSetup takes a blank command as none, and persists across project re-add and restart", async () => {
   const dbPath = join(dir, "persist.sqlite");
   const worktreeRoot = join(dir, "wt-persist");
   const repo = makeRepo();
@@ -100,60 +100,39 @@ test("updateProjectWorktreeSetup normalizes paths, rejects invalid paths, and pe
     const client = yield* HttpApiClient.make(Api);
     yield* client.addProject({ payload: { cwd: repo } });
 
+    const blank = yield* client.updateProjectWorktreeSetup({
+      payload: { cwd: repo, worktreeSetup: { setupCommand: " \n " } },
+    });
+    expect(blank.worktreeSetup).toEqual(defaultWorktreeSetup);
+
     const updated = yield* client.updateProjectWorktreeSetup({
       payload: {
         cwd: repo,
-        worktreeSetup: {
-          copyFiles: ["  ./.env.local  ", ".env\\", "apps\\web\\.env/", ".env.local", "   "],
-          setupCommand: "echo ready",
-        },
+        worktreeSetup: { setupCommand: "echo ready" },
       },
     });
-    expect(updated.worktreeSetup).toEqual({
-      copyFiles: [".env.local", ".env", "apps/web/.env"],
-      setupCommand: "echo ready",
-    });
-
-    for (const bad of ["/etc/passwd", "../secret", "a/../b", ".git/config", ".git", "."]) {
-      const result = yield* client
-        .updateProjectWorktreeSetup({
-          payload: { cwd: repo, worktreeSetup: { copyFiles: [bad], setupCommand: "" } },
-        })
-        .pipe(Effect.result);
-      expect(result._tag).toBe("Failure");
-      if (result._tag === "Failure") {
-        expect((result.failure as { readonly _tag?: string })._tag).toBe("InvalidSettings");
-      }
-    }
+    expect(updated.worktreeSetup).toEqual({ setupCommand: "echo ready" });
 
     // Remove and re-add the project: its setup is preserved
     yield* client.removeProject({ query: { cwd: repo } });
     yield* client.addProject({ payload: { cwd: repo } });
     const store = yield* EventStore;
     const project = [...(yield* store.workspace).projects.values()].find((p) => p.cwd === repo)!;
-    expect(project.worktreeSetup).toEqual({
-      copyFiles: [".env.local", ".env", "apps/web/.env"],
-      setupCommand: "echo ready",
-    });
+    expect(project.worktreeSetup).toEqual({ setupCommand: "echo ready" });
   }).pipe(Effect.scoped, Effect.provide(makeLive(dbPath, worktreeRoot)), Effect.runPromise);
 
   // Reopen the database: the setup is still there
   await Effect.gen(function* () {
     const store = yield* EventStore;
     const project = [...(yield* store.workspace).projects.values()].find((p) => p.cwd === repo)!;
-    expect(project.worktreeSetup).toEqual({
-      copyFiles: [".env.local", ".env", "apps/web/.env"],
-      setupCommand: "echo ready",
-    });
+    expect(project.worktreeSetup).toEqual({ setupCommand: "echo ready" });
   }).pipe(Effect.scoped, Effect.provide(makeLive(dbPath, worktreeRoot)), Effect.runPromise);
 });
 
-test("createWorktree automatically copies files/folders, skips missing ones, and runs setupCommand with env vars", async () => {
+test("createWorktree automatically runs setupCommand in the worktree, with env vars to copy files from the project", async () => {
   const worktreeRoot = join(dir, "wt-auto");
   const repo = makeRepo();
   writeFileSync(join(repo, ".env.local"), "API_KEY=secret\n");
-  mkdirSync(join(repo, "local-dir/nested"), { recursive: true });
-  writeFileSync(join(repo, "local-dir/nested/config.json"), '{"ok":true}\n');
 
   await Effect.gen(function* () {
     const client = yield* HttpApiClient.make(Api);
@@ -163,8 +142,8 @@ test("createWorktree automatically copies files/folders, skips missing ones, and
       payload: {
         cwd: repo,
         worktreeSetup: {
-          copyFiles: [".env.local", ".env", "local-dir"],
           setupCommand: [
+            'cp "$HIRAMAKE_PROJECT_DIR/.env.local" .',
             'printf "%s|%s|%s" "$HIRAMAKE_PROJECT_DIR" "$HIRAMAKE_WORKTREE_DIR" "$HIRAMAKE_WORKTREE_BRANCH" > setup-ran.txt',
             "echo setup-done",
           ].join("\n"),
@@ -179,53 +158,32 @@ test("createWorktree automatically copies files/folders, skips missing ones, and
 
     expect(setup.status).toBe("completed");
     expect(setup.error).toBeNull();
-    expect(setup.copiedFiles).toEqual([".env.local", "local-dir"]);
-    expect(setup.skippedFiles).toEqual([".env"]);
     expect(setup.output).toContain("setup-done");
 
     expect(readFileSync(join(created.path, ".env.local"), "utf8")).toBe("API_KEY=secret\n");
-    expect(readFileSync(join(created.path, "local-dir/nested/config.json"), "utf8")).toBe('{"ok":true}\n');
-    expect(existsSync(join(created.path, ".env"))).toBe(false);
     expect(readFileSync(join(created.path, "setup-ran.txt"), "utf8")).toBe(`${repo}|${created.path}|${created.branch}`);
   }).pipe(Effect.scoped, Effect.provide(makeLive(":memory:", worktreeRoot)), Effect.runPromise);
 });
 
-test("setup records command failure, rejects symlink escaping project root, and can be rerun manually", async () => {
+test("setup records command failure, and can be rerun manually", async () => {
   const worktreeRoot = join(dir, "wt-fail");
   const repo = makeRepo();
-  const outsideFile = join(dir, "outside-secret.txt");
-  writeFileSync(outsideFile, "top-secret");
-  symlinkSync(outsideFile, join(repo, ".env.escape"));
 
   await Effect.gen(function* () {
     const client = yield* HttpApiClient.make(Api);
     const store = yield* EventStore;
     yield* client.addProject({ payload: { cwd: repo } });
 
-    // 1. Symlink pointing outside project fails safely without copying
-    yield* client.updateProjectWorktreeSetup({
-      payload: { cwd: repo, worktreeSetup: { copyFiles: [".env.escape"], setupCommand: "" } },
-    });
-    const created1 = yield* client.createWorktree({ payload: { projectCwd: repo } });
-    const wt1 = [...(yield* store.workspace).worktrees.values()].find((w) => w.path === created1.path)!;
-    const failedLink = yield* waitForSetupCompleted(store, wt1.worktreeId);
-    expect(failedLink.status).toBe("failed");
-    expect(failedLink.error).toContain("プロジェクトフォルダの外");
-    expect(existsSync(join(created1.path, ".env.escape"))).toBe(false);
-
-    // 2. Failing command records exit code and stderr, then succeeds on manual rerun after fixing setup
+    // A failing command records exit code and stderr, then succeeds on manual rerun after fixing setup
     yield* client.updateProjectWorktreeSetup({
       payload: {
         cwd: repo,
-        worktreeSetup: {
-          copyFiles: [],
-          setupCommand: "echo boom >&2; exit 2",
-        },
+        worktreeSetup: { setupCommand: "echo boom >&2; exit 2" },
       },
     });
-    const created2 = yield* client.createWorktree({ payload: { projectCwd: repo } });
-    const wt2 = [...(yield* store.workspace).worktrees.values()].find((w) => w.path === created2.path)!;
-    const failedCmd = yield* waitForSetupCompleted(store, wt2.worktreeId);
+    const created = yield* client.createWorktree({ payload: { projectCwd: repo } });
+    const wt = [...(yield* store.workspace).worktrees.values()].find((w) => w.path === created.path)!;
+    const failedCmd = yield* waitForSetupCompleted(store, wt.worktreeId);
     expect(failedCmd.status).toBe("failed");
     expect(failedCmd.error).toContain("終了コード 2");
     expect(failedCmd.output).toContain("boom");
@@ -233,23 +191,20 @@ test("setup records command failure, rejects symlink escaping project root, and 
     yield* client.updateProjectWorktreeSetup({
       payload: {
         cwd: repo,
-        worktreeSetup: {
-          copyFiles: [],
-          setupCommand: "echo fixed > setup-ran.txt && echo ok",
-        },
+        worktreeSetup: { setupCommand: "echo fixed > setup-ran.txt && echo ok" },
       },
     });
-    yield* client.runWorktreeSetup({ payload: { path: created2.path } });
+    yield* client.runWorktreeSetup({ payload: { path: created.path } });
     // Wait until the rerun completes
     const fixed: WorktreeSetupState = yield* store.live.pipe(
-      Stream.filter(({ event }) => event._tag === "WorktreeSetupCompleted" && event.worktreeId === wt2.worktreeId),
+      Stream.filter(({ event }) => event._tag === "WorktreeSetupCompleted" && event.worktreeId === wt.worktreeId),
       Stream.runHead,
-      Effect.flatMap(() => Effect.map(store.workspace, (ws) => ws.worktrees.get(wt2.worktreeId)!.setup!)),
+      Effect.flatMap(() => Effect.map(store.workspace, (ws) => ws.worktrees.get(wt.worktreeId)!.setup!)),
     );
     expect(fixed.status).toBe("completed");
     expect(fixed.error).toBeNull();
     expect(fixed.output).toContain("ok");
-    expect(readFileSync(join(created2.path, "setup-ran.txt"), "utf8").trim()).toBe("fixed");
+    expect(readFileSync(join(created.path, "setup-ran.txt"), "utf8").trim()).toBe("fixed");
   }).pipe(Effect.scoped, Effect.provide(makeLive(":memory:", worktreeRoot)), Effect.runPromise);
 });
 
@@ -264,7 +219,7 @@ test("removing a worktree cancels its running setup, and server restart marks st
     const store = yield* EventStore;
     yield* client.addProject({ payload: { cwd: repo } });
     yield* client.updateProjectWorktreeSetup({
-      payload: { cwd: repo, worktreeSetup: { copyFiles: [], setupCommand: "sleep 30" } },
+      payload: { cwd: repo, worktreeSetup: { setupCommand: "sleep 30" } },
     });
 
     const created = yield* client.createWorktree({ payload: { projectCwd: repo } });

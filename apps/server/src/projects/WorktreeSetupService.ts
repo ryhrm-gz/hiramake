@@ -1,10 +1,8 @@
 import { Context, Effect, FiberMap, FileSystem, Layer, Path } from "effect";
 import {
   hasWorktreeSetup,
-  InvalidSettings,
   normalizeCwd,
   WorktreeNotFound,
-  type WorktreeSetup,
   type WorktreeState,
   worktreeAt,
 } from "@hiramake/protocol";
@@ -21,45 +19,6 @@ export const WorktreeSetupShell = Context.Reference<ReadonlyArray<string> | unde
   { defaultValue: () => undefined },
 );
 
-/** Validates and normalizes a project's worktree setup configuration. */
-export const normalizeWorktreeSetup = Effect.fnUntraced(function* (
-  input: WorktreeSetup,
-): Effect.fn.Return<WorktreeSetup, InvalidSettings> {
-  const seen = new Set<string>();
-  const copyFiles: Array<string> = [];
-
-  for (const rawEntry of input.copyFiles) {
-    const trimmed = rawEntry.trim();
-    if (trimmed === "") continue;
-    const slash = trimmed.replaceAll("\\", "/");
-    if (slash.startsWith("/") || /^[A-Za-z]:\//.test(slash)) {
-      return yield* new InvalidSettings({
-        message: `コピーするファイルはプロジェクトからの相対パスで指定してください: ${trimmed}`,
-      });
-    }
-    const cleaned = slash.replace(/^(\.\/)+/, "").replace(/\/+$/, "");
-    if (cleaned === "" || cleaned === ".") {
-      return yield* new InvalidSettings({
-        message: `コピーするファイルまたはフォルダのパスを指定してください: ${trimmed}`,
-      });
-    }
-    const segments = cleaned.split("/").filter((part) => part !== "");
-    if (segments.length === 0 || segments.some((part) => part === "." || part === "..") || segments[0] === ".git") {
-      return yield* new InvalidSettings({
-        message: `プロジェクト外のパスや .git は指定できません: ${trimmed}`,
-      });
-    }
-    const normalized = segments.join("/");
-    if (!seen.has(normalized)) {
-      seen.add(normalized);
-      copyFiles.push(normalized);
-    }
-  }
-
-  const setupCommand = input.setupCommand.trim() === "" ? "" : input.setupCommand;
-  return { copyFiles, setupCommand };
-});
-
 const formatError = (err: unknown): string => {
   if (typeof err === "object" && err !== null && "message" in err && typeof err.message === "string") {
     return err.message;
@@ -67,12 +26,8 @@ const formatError = (err: unknown): string => {
   return String(err);
 };
 
-const isWithin = (target: string, root: string, sep: string): boolean =>
-  target !== root && target.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
-
 /**
- * Runs a project's configured worktree setup (copying listed files/folders from the project root and executing an
- * optional shell command) in the background for each worktree, publishing progress through `EventStore`.
+ * Runs a project's setup command in the background for each worktree, publishing progress through `EventStore`.
  */
 export class WorktreeSetupService extends Context.Service<
   WorktreeSetupService,
@@ -103,8 +58,6 @@ export class WorktreeSetupService extends Context.Service<
             _tag: "WorktreeSetupCompleted",
             worktreeId: worktree.worktreeId,
             status: "failed",
-            copiedFiles: worktree.setup.copiedFiles,
-            skippedFiles: worktree.setup.skippedFiles,
             command: worktree.setup.command,
             output: worktree.setup.output,
             error: "サーバーの再起動によりセットアップが中断されました",
@@ -133,43 +86,6 @@ export class WorktreeSetupService extends Context.Service<
           return [shell, "-lc"];
         }
         return [shell, "-c"];
-      });
-
-      const copyConfiguredFiles = Effect.fn("WorktreeSetupService.copyFiles")(function* (
-        projectCwd: string,
-        worktreePath: string,
-        copyFiles: ReadonlyArray<string>,
-      ) {
-        const copiedFiles: Array<string> = [];
-        const skippedFiles: Array<string> = [];
-        if (copyFiles.length === 0) return { copiedFiles, skippedFiles, error: null as string | null };
-
-        const projectReal = yield* fs.realPath(projectCwd).pipe(Effect.orElseSucceed(() => projectCwd));
-        for (const rel of copyFiles) {
-          const source = path.join(projectCwd, rel);
-          const exists = yield* fs.exists(source).pipe(Effect.orElseSucceed(() => false));
-          if (!exists) {
-            skippedFiles.push(rel);
-            continue;
-          }
-          const sourceReal = yield* fs
-            .realPath(source)
-            .pipe(Effect.mapError((err) => `パス「${rel}」を解決できませんでした: ${formatError(err)}`));
-          if (!isWithin(sourceReal, projectReal, path.sep)) {
-            return yield* Effect.fail(`「${rel}」はプロジェクトフォルダの外を指しているためコピーできません`);
-          }
-          const destination = path.join(worktreePath, rel);
-          yield* fs
-            .makeDirectory(path.dirname(destination), { recursive: true })
-            .pipe(
-              Effect.mapError((err) => `「${rel}」のコピー先ディレクトリを作成できませんでした: ${formatError(err)}`),
-            );
-          yield* fs
-            .copy(source, destination, { overwrite: true })
-            .pipe(Effect.mapError((err) => `「${rel}」をコピーできませんでした: ${formatError(err)}`));
-          copiedFiles.push(rel);
-        }
-        return { copiedFiles, skippedFiles, error: null as string | null };
       });
 
       const runShellCommand = Effect.fn("WorktreeSetupService.runShellCommand")(function* (
@@ -256,37 +172,23 @@ export class WorktreeSetupService extends Context.Service<
       const execute = Effect.fn("WorktreeSetupService.execute")(function* (
         projectCwd: string,
         worktree: WorktreeState,
-        setup: WorktreeSetup,
+        command: string,
       ) {
-        const command = setup.setupCommand.trim() === "" ? "" : setup.setupCommand;
         yield* store.append({
           _tag: "WorktreeSetupStarted",
           worktreeId: worktree.worktreeId,
           command,
         });
 
-        let copiedFiles: ReadonlyArray<string> = [];
-        let skippedFiles: ReadonlyArray<string> = [];
         let output = "";
         let error: string | null = null;
-
-        const copyResult = yield* copyConfiguredFiles(projectCwd, worktree.path, setup.copyFiles).pipe(Effect.result);
-        if (copyResult._tag === "Failure") {
-          error = copyResult.failure;
+        const result = yield* runShellCommand(projectCwd, worktree, command).pipe(Effect.result);
+        if (result._tag === "Failure") {
+          error = result.failure;
         } else {
-          copiedFiles = copyResult.success.copiedFiles;
-          skippedFiles = copyResult.success.skippedFiles;
-        }
-
-        if (error === null && command !== "") {
-          const cmdResult = yield* runShellCommand(projectCwd, worktree, command).pipe(Effect.result);
-          if (cmdResult._tag === "Failure") {
-            error = cmdResult.failure;
-          } else {
-            output = cmdResult.success.output;
-            if (cmdResult.success.exitCode !== 0) {
-              error = `コマンドが終了コード ${cmdResult.success.exitCode} で失敗しました`;
-            }
+          output = result.success.output;
+          if (result.success.exitCode !== 0) {
+            error = `コマンドが終了コード ${result.success.exitCode} で失敗しました`;
           }
         }
 
@@ -297,8 +199,6 @@ export class WorktreeSetupService extends Context.Service<
           _tag: "WorktreeSetupCompleted",
           worktreeId: worktree.worktreeId,
           status: error === null ? "completed" : "failed",
-          copiedFiles,
-          skippedFiles,
           command,
           output,
           error,
@@ -311,7 +211,8 @@ export class WorktreeSetupService extends Context.Service<
         if (worktree === undefined) return yield* new WorktreeNotFound({ path: rawPath });
         const project = workspace.projects.get(worktree.projectId);
         if (project === undefined || !hasWorktreeSetup(project.worktreeSetup)) return;
-        yield* FiberMap.run(running, worktree.worktreeId, execute(project.cwd, worktree, project.worktreeSetup), {
+        const { setupCommand } = project.worktreeSetup;
+        yield* FiberMap.run(running, worktree.worktreeId, execute(project.cwd, worktree, setupCommand), {
           onlyIfMissing: true,
         });
       });

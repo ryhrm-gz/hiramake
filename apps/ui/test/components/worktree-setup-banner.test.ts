@@ -17,8 +17,6 @@ test("WorktreeSetupBanner shows running and failed setups, stays quiet when comp
     const running = yield* HtmlScene.make(WorktreeSetupBannerNoDeps, {
       setup: {
         status: "running",
-        copiedFiles: [],
-        skippedFiles: [],
         command: "bun install\necho done",
         output: "",
         error: null,
@@ -36,8 +34,6 @@ test("WorktreeSetupBanner shows running and failed setups, stays quiet when comp
     const completed = yield* HtmlScene.make(WorktreeSetupBannerNoDeps, {
       setup: {
         status: "completed",
-        copiedFiles: [".env"],
-        skippedFiles: [],
         command: "bun install",
         output: "ok",
         error: null,
@@ -51,8 +47,6 @@ test("WorktreeSetupBanner shows running and failed setups, stays quiet when comp
     const failed = yield* HtmlScene.make(WorktreeSetupBannerNoDeps, {
       setup: {
         status: "failed",
-        copiedFiles: [],
-        skippedFiles: [],
         command: "bun install",
         output: "error: missing package",
         error: "コマンドが終了コード 1 で失敗しました",
@@ -77,8 +71,6 @@ test("App runs a worktree's setup again, and hides its failure until it is run o
   const path = "/Users/me/wt/feat";
   const failedSetup = {
     status: "failed",
-    copiedFiles: [],
-    skippedFiles: [],
     command: "bun install",
     output: "",
     error: "exit 1",

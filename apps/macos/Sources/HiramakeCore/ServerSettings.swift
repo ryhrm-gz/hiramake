@@ -118,12 +118,9 @@ public struct ServerSettings: Decodable, Equatable, Sendable {
 
 /// What the server runs for a project right after it creates a worktree for it.
 public struct WorktreeSetup: Codable, Equatable, Sendable {
-  /// Relative to the project's folder.
-  public var copyFiles: [String]
   public var setupCommand: String
 
-  public init(copyFiles: [String] = [], setupCommand: String = "") {
-    self.copyFiles = copyFiles
+  public init(setupCommand: String = "") {
     self.setupCommand = setupCommand
   }
 }

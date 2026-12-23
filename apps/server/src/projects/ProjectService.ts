@@ -1,8 +1,9 @@
 import { Context, Effect, FileSystem, Layer, Path, Semaphore } from "effect";
 import {
   type AppEvent,
+  defaultWorktreeSetup,
+  hasWorktreeSetup,
   InvalidProjectPath,
-  InvalidSettings,
   normalizeCwd,
   NotAGitRepository,
   placeAt,
@@ -13,7 +14,6 @@ import {
 import { EventStore } from "../store/EventStore";
 import { Git } from "../git/Git";
 import { TerminalService } from "../host/TerminalService";
-import { normalizeWorktreeSetup } from "./WorktreeSetupService";
 
 /** Adds the folder `cwd`, normalized and no listed project's, as a project: the one it was before, if it was one. */
 export const projectAdded = (workspace: WorkspaceState, cwd: string, branch?: string) => {
@@ -35,10 +35,7 @@ export class ProjectService extends Context.Service<
     updateWorktreeSetup(
       cwd: string,
       worktreeSetup: WorktreeSetup,
-    ): Effect.Effect<
-      { worktreeSetup: WorktreeSetup; seq: number },
-      ProjectNotFound | InvalidProjectPath | InvalidSettings
-    >;
+    ): Effect.Effect<{ worktreeSetup: WorktreeSetup; seq: number }, ProjectNotFound | InvalidProjectPath>;
   }
 >()("hiramake/server/ProjectService") {
   static readonly layer = Layer.effect(
@@ -107,7 +104,7 @@ export class ProjectService extends Context.Service<
           if (place?.worktree !== null) {
             return yield* new ProjectNotFound({ cwd });
           }
-          const worktreeSetup = yield* normalizeWorktreeSetup(rawSetup);
+          const worktreeSetup = hasWorktreeSetup(rawSetup) ? rawSetup : defaultWorktreeSetup;
           const seq = yield* store.append({
             _tag: "ProjectWorktreeSetupUpdated",
             projectId: place.project.projectId,

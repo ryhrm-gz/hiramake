@@ -26,7 +26,7 @@ public enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
     case .agents: ["Claude", "Antigravity", "権限モード", "デフォルト Model", "デフォルト Effort", "モデル"]
     case .git: ["モデル", "コミット", "プッシュ", "PR", "競合", "プライマリブランチ", "リモート", "取り込む"]
     case .worktree: ["フォルダ", "ブランチ名の自動生成", "命名", "モデル", "削除", "スレッド", "ローカルブランチ"]
-    case .projects: ["コピーするファイル", "セットアップコマンド"]
+    case .projects: ["セットアップコマンド"]
     }
   }
 

@@ -30,7 +30,7 @@ private actor FakeServer: SettingsServer {
   func projects() -> [Project] { [Project(projectId: "p1", cwd: "/code/app")] }
 
   func update(_ setup: WorktreeSetup, ofProjectAt cwd: String) -> WorktreeSetup {
-    WorktreeSetup(copyFiles: setup.copyFiles, setupCommand: setup.setupCommand.trimmingCharacters(in: .whitespaces))
+    WorktreeSetup(setupCommand: setup.setupCommand.trimmingCharacters(in: .whitespaces))
   }
 
   func models(refresh: Bool) -> [ProviderCatalog] {

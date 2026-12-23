@@ -81,7 +81,7 @@ private let changes: [SettingsChange] = [
 
 @Test func projectsAndModelsAreRead() throws {
   let fixture = try JSONDecoder().decode(Fixture.self, from: Fixture.data)
-  let setup = WorktreeSetup(copyFiles: [".env"], setupCommand: "bun install")
+  let setup = WorktreeSetup(setupCommand: "bun install")
   #expect(fixture.projects == [Project(projectId: "p1", cwd: "/code/app", worktreeSetup: setup)])
   #expect(fixture.projects.first?.name == "app")
   let claude = try #require(fixture.catalog.providers.first)

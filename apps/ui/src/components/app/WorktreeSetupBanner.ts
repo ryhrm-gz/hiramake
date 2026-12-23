@@ -67,7 +67,7 @@ export const WorktreeSetupBannerNoDeps = Html.component({
 
 type H = HtmlNS.H<typeof WorktreeSetupBannerMessage.Type>;
 
-/** `div`: quiet one-line bar while setup copies files or runs its command. */
+/** `div`: quiet one-line bar while the setup command runs. */
 const RunningBanner = (h: H, setup: WorktreeSetupState) => {
   const preview = firstCommandLine(setup.command);
   return h.div

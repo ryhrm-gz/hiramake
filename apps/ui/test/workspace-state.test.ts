@@ -928,7 +928,7 @@ test("projects per-project worktree setup and worktree setup lifecycle events", 
     ev(2, {
       _tag: "ProjectWorktreeSetupUpdated",
       projectId: "p1",
-      worktreeSetup: { copyFiles: [".env.local"], setupCommand: "bun install" },
+      worktreeSetup: { setupCommand: "bun install" },
     }),
     ev(3, {
       _tag: "WorktreeCreated",
@@ -941,13 +941,10 @@ test("projects per-project worktree setup and worktree setup lifecycle events", 
   ]);
 
   expect(s1.projects.get("p1")?.worktreeSetup).toEqual({
-    copyFiles: [".env.local"],
     setupCommand: "bun install",
   });
   expect(s1.worktrees.get("w1")?.setup).toEqual({
     status: "running",
-    copiedFiles: [],
-    skippedFiles: [],
     command: "bun install",
     output: "",
     error: null,
@@ -960,8 +957,6 @@ test("projects per-project worktree setup and worktree setup lifecycle events", 
       _tag: "WorktreeSetupCompleted",
       worktreeId: "w1",
       status: "completed",
-      copiedFiles: [".env.local"],
-      skippedFiles: [],
       command: "bun install",
       output: "Done",
       error: null,
@@ -969,8 +964,6 @@ test("projects per-project worktree setup and worktree setup lifecycle events", 
   );
   expect(s2.worktrees.get("w1")?.setup).toEqual({
     status: "completed",
-    copiedFiles: [".env.local"],
-    skippedFiles: [],
     command: "bun install",
     output: "Done",
     error: null,
@@ -985,7 +978,6 @@ test("projects per-project worktree setup and worktree setup lifecycle events", 
     s2,
   );
   expect(s3.projects.get("p1")?.worktreeSetup).toEqual({
-    copyFiles: [".env.local"],
     setupCommand: "bun install",
   });
 });

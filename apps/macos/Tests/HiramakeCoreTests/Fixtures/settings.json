@@ -42,7 +42,7 @@
       "projectId": "p1",
       "cwd": "/code/app",
       "branch": "main",
-      "worktreeSetup": { "copyFiles": [".env"], "setupCommand": "bun install" },
+      "worktreeSetup": { "setupCommand": "bun install" },
       "addedSeq": 1,
       "addedAt": "2026-01-01T00:00:00.000Z",
       "removed": false
