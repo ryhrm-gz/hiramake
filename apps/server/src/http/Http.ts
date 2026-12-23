@@ -3,18 +3,18 @@ import { Sse } from "effect/encoding";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { Api, EventMessage, isImageAttachment } from "@hiramake/protocol";
-import { AttachmentStore } from "./AttachmentStore";
-import { EventStore } from "./EventStore";
-import { GitActionService } from "./GitActionService";
-import { GitService } from "./GitService";
-import { HostService } from "./HostService";
+import { AttachmentStore } from "../store/AttachmentStore";
+import { EventStore } from "../store/EventStore";
+import { GitActionService } from "../git/GitActionService";
+import { GitService } from "../git/GitService";
+import { HostService } from "../host/HostService";
 import { LoginCodes } from "./LoginCodes";
-import { PrimaryBranchSync } from "./PrimaryBranchSync";
-import { ProjectService } from "./ProjectService";
-import { ProviderService } from "./ProviderService";
-import { TerminalService } from "./TerminalService";
-import { WorktreeService } from "./WorktreeService";
-import { WorktreeSetupService } from "./WorktreeSetupService";
+import { PrimaryBranchSync } from "../git/PrimaryBranchSync";
+import { ProjectService } from "../projects/ProjectService";
+import { ProviderService } from "../providers/ProviderService";
+import { TerminalService } from "../host/TerminalService";
+import { WorktreeService } from "../projects/WorktreeService";
+import { WorktreeSetupService } from "../projects/WorktreeSetupService";
 
 const LoginHandlers = HttpApiBuilder.group(
   Api,

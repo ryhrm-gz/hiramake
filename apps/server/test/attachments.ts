@@ -1,5 +1,5 @@
 import { Effect, FileSystem, Layer } from "effect";
-import { AttachmentStore } from "../src/AttachmentStore";
+import { AttachmentStore } from "../src/store/AttachmentStore";
 
 /** An `AttachmentStore` in a folder of its own, gone once the test is over. */
 export const tempAttachmentsLayer = Layer.unwrap(

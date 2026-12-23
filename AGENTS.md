@@ -1,6 +1,10 @@
 # hiramake
 
-- `apps/server`: Bun のサーバー。エージェント・git・ターミナルを動かし、UI も配信する。
+- `apps/server`: Bun のサーバー。エージェント・git・ターミナルを動かし、UI も配信する。`src/` は領域ごとに分ける。
+  - `main.ts`（起動と Layer の組み立て）と `ManagedStart.ts`（アプリの子としての起動）だけを直下に置く。
+  - `http/`: ルート、トークンの検査、ログイン、UI の配信。`store/`: DB、イベントログ、添付。
+  - `projects/`: プロジェクトとワークツリー。`git/`: git の操作。`providers/`: スレッドと各エージェントのアダプター。
+  - `host/`: このマシンでの操作（ターミナル、フォルダの選択、外部アプリ）。
 - `apps/desktop`: UI。メニューバーアプリのウィンドウ（WKWebView）で開くページ。開発ではブラウザーでも開ける（サーバーとの接続とトークンの決まりは `apps/desktop/AGENTS.md`）。
 - `apps/macos`: Swift のメニューバーアプリ。サーバーを子として起動・終了し、UI を自分のウィンドウ（`MainWindow.swift`）で開く。`HiramakeCore` は画面のない部分で、テストはここに書く。
 - `packages/protocol`: サーバーとクライアントが共有する API とイベント。
@@ -14,7 +18,7 @@
 - プロトコル・スキーマ・設定・保存データの形式は、古い形式への互換レイヤー、マイグレーション、フォールバック、非推奨エイリアスを作らずに直接変えてよい。
 - 名前や API を変えるときは、古い名前を残さずすべての呼び出し元を書き換える。
 - 使われなくなったコード・フィールド・オプションは残さず削除する。
-- DB のマイグレーションは足さない。テーブルやイベントの形を変えるときは `apps/server/src/Database.ts` の `initial` を直接書き換え、保存データは初期化する（サーバーを止めて `state.sqlite*` と `attachments/` を消す。開発用は `~/.hiramake-dev/`）。古い DB のままだと、サーバーは起動に失敗するか、読めないイベントを飛ばす。
+- DB のマイグレーションは足さない。テーブルやイベントの形を変えるときは `apps/server/src/store/Database.ts` の `initial` を直接書き換え、保存データは初期化する（サーバーを止めて `state.sqlite*` と `attachments/` を消す。開発用は `~/.hiramake-dev/`）。古い DB のままだと、サーバーは起動に失敗するか、読めないイベントを飛ばす。
 
 # Learning more about Effect
 

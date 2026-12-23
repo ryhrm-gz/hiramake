@@ -24,7 +24,7 @@ import {
   PushRejected,
   WorktreeNotFound,
 } from "@hiramake/protocol";
-import { EventStore } from "./EventStore";
+import { EventStore } from "../store/EventStore";
 import { searchEntries, withDirectories } from "./fileSearch";
 import { decodeTruncated, Git, MAX_STATUS_FILES } from "./Git";
 

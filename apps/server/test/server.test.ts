@@ -16,23 +16,23 @@ import {
   MAX_ATTACHMENT_BYTES,
   type PermissionMode,
 } from "@hiramake/protocol";
-import { AttachmentStore } from "../src/AttachmentStore";
-import * as Database from "../src/Database";
-import { EventStore } from "../src/EventStore";
-import { Git } from "../src/Git";
-import { GitActionService } from "../src/GitActionService";
-import { GitService } from "../src/GitService";
-import { PrimaryBranchSync } from "../src/PrimaryBranchSync";
-import { HttpLive } from "../src/Http";
-import { ProjectService } from "../src/ProjectService";
-import { ProviderService, ThreadIdleTimeout } from "../src/ProviderService";
+import { AttachmentStore } from "../src/store/AttachmentStore";
+import * as Database from "../src/store/Database";
+import { EventStore } from "../src/store/EventStore";
+import { Git } from "../src/git/Git";
+import { GitActionService } from "../src/git/GitActionService";
+import { GitService } from "../src/git/GitService";
+import { PrimaryBranchSync } from "../src/git/PrimaryBranchSync";
+import { HttpLive } from "../src/http/Http";
+import { ProjectService } from "../src/projects/ProjectService";
+import { ProviderService, ThreadIdleTimeout } from "../src/providers/ProviderService";
 import { AcpError } from "../src/providers/AcpClient";
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
 import { type ClaudeCli, makeClaudeCli } from "../src/providers/ClaudeCli";
-import { projectMarkerFile, WorktreeNameGenerator, WorktreeService } from "../src/WorktreeService";
-import { WorktreeSetupService } from "../src/WorktreeSetupService";
-import { TerminalService } from "../src/TerminalService";
+import { projectMarkerFile, WorktreeNameGenerator, WorktreeService } from "../src/projects/WorktreeService";
+import { WorktreeSetupService } from "../src/projects/WorktreeSetupService";
+import { TerminalService } from "../src/host/TerminalService";
 import { tempAttachmentsLayer } from "./attachments";
 import { hostLayer } from "./host";
 import { openEvents } from "./events";

@@ -5,7 +5,7 @@ import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServer, HttpServerResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { isSignedPath, signPath } from "@hiramake/protocol";
-import * as RequestGuard from "../src/RequestGuard";
+import * as RequestGuard from "../src/http/RequestGuard";
 
 const TOKEN = "the-token";
 /** The UI of the Rsbuild dev server. */

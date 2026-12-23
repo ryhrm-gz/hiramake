@@ -8,7 +8,7 @@ import {
   type WorktreeState,
   worktreeAt,
 } from "@hiramake/protocol";
-import { EventStore } from "./EventStore";
+import { EventStore } from "../store/EventStore";
 
 /** Max characters kept from a setup command's combined stdout/stderr (tail-preserving). */
 const MAX_SETUP_OUTPUT_CHARS = 65_536;

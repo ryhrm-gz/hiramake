@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
-import { LoginCodes } from "../src/LoginCodes";
+import { LoginCodes } from "../src/http/LoginCodes";
 
 test("a login code gives the token once, and only while it lasts", () =>
   Effect.gen(function* () {

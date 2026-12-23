@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { formatFileMention, parseFileMentions } from "@hiramake/protocol";
-import { searchEntries, withDirectories } from "../src/fileSearch";
+import { searchEntries, withDirectories } from "../src/git/fileSearch";
 
 const entries = withDirectories([
   "README.md",

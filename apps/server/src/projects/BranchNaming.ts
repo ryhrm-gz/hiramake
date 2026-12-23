@@ -1,7 +1,7 @@
 import { Effect, FiberMap, Layer, Stream } from "effect";
 import { hasInitialBranch, type StoredEvent, type ThreadState } from "@hiramake/protocol";
-import { EventStore } from "./EventStore";
-import { ProviderService } from "./ProviderService";
+import { EventStore } from "../store/EventStore";
+import { ProviderService } from "../providers/ProviderService";
 import { WorktreeService } from "./WorktreeService";
 
 const MAX_REQUEST_CHARS = 4000;

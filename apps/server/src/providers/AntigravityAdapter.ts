@@ -30,7 +30,7 @@ import {
   type ProviderModel,
   type ProviderSkill,
 } from "@hiramake/protocol";
-import { EventStore } from "../EventStore";
+import { EventStore } from "../store/EventStore";
 import {
   type AcpConnection,
   AcpError,

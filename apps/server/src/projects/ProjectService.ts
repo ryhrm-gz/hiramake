@@ -10,9 +10,9 @@ import {
   type WorkspaceState,
   type WorktreeSetup,
 } from "@hiramake/protocol";
-import { EventStore } from "./EventStore";
-import { Git } from "./Git";
-import { TerminalService } from "./TerminalService";
+import { EventStore } from "../store/EventStore";
+import { Git } from "../git/Git";
+import { TerminalService } from "../host/TerminalService";
 import { normalizeWorktreeSetup } from "./WorktreeSetupService";
 
 /** Adds the folder `cwd`, normalized and no listed project's, as a project: the one it was before, if it was one. */

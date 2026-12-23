@@ -23,8 +23,8 @@ import {
   type ProviderModel,
   type ProviderSkill,
 } from "@hiramake/protocol";
-import { AsyncQueue } from "../AsyncQueue";
-import { EventStore } from "../EventStore";
+import { AsyncQueue } from "./AsyncQueue";
+import { EventStore } from "../store/EventStore";
 import { type ClaudeCli, makeClaudeCli } from "./ClaudeCli";
 import {
   type ApprovalResponseInput,

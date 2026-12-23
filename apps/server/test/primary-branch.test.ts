@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, type Scope, Stream } from "effect";
-import * as Database from "../src/Database";
-import { EventStore } from "../src/EventStore";
-import { Git } from "../src/Git";
-import { PrimaryBranchSync } from "../src/PrimaryBranchSync";
-import { ProjectService } from "../src/ProjectService";
-import { TerminalService } from "../src/TerminalService";
+import * as Database from "../src/store/Database";
+import { EventStore } from "../src/store/EventStore";
+import { Git } from "../src/git/Git";
+import { PrimaryBranchSync } from "../src/git/PrimaryBranchSync";
+import { ProjectService } from "../src/projects/ProjectService";
+import { TerminalService } from "../src/host/TerminalService";
 import { tempAttachmentsLayer } from "./attachments";
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-primary-")));

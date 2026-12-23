@@ -9,7 +9,7 @@ import {
   isImageAttachment,
   MAX_ATTACHMENT_BYTES,
 } from "@hiramake/protocol";
-import type { AttachedFile } from "./providers/ProviderAdapter";
+import type { AttachedFile } from "../providers/ProviderAdapter";
 
 /** How long an uploaded file waits for a message that names it. A draft is gone by then. */
 const ABANDONED_AFTER = Duration.days(1);

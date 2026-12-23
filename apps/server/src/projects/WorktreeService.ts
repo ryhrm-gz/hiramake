@@ -27,10 +27,10 @@ import {
   worktreeAt,
   type WorktreeState,
 } from "@hiramake/protocol";
-import { EventStore } from "./EventStore";
-import { Git, type GitError } from "./Git";
-import { ProviderService } from "./ProviderService";
-import { TerminalService } from "./TerminalService";
+import { EventStore } from "../store/EventStore";
+import { Git, type GitError } from "../git/Git";
+import { ProviderService } from "../providers/ProviderService";
+import { TerminalService } from "../host/TerminalService";
 import { WorktreeSetupService } from "./WorktreeSetupService";
 import { randomWorktreeName } from "./worktreeName";
 

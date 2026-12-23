@@ -13,7 +13,7 @@ import {
   type TerminalStatus,
   WorktreeNotFound,
 } from "@hiramake/protocol";
-import { EventStore } from "./EventStore";
+import { EventStore } from "../store/EventStore";
 
 const DEFAULT_COLS = 80;
 const DEFAULT_ROWS = 24;

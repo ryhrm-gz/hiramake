@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { type ExternalActionResult, type ExternalAppsDeps, openInEditor, openInTerminal } from "../src/externalApps";
+import {
+  type ExternalActionResult,
+  type ExternalAppsDeps,
+  openInEditor,
+  openInTerminal,
+} from "../src/host/externalApps";
 
 interface RecordedCall {
   readonly command: string;

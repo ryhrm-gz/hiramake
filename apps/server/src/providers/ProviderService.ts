@@ -20,12 +20,12 @@ import {
   type ProviderKind,
   type WorkspaceState,
 } from "@hiramake/protocol";
-import { AttachmentStore } from "./AttachmentStore";
-import { EventStore } from "./EventStore";
-import { projectAdded } from "./ProjectService";
-import { AntigravityAdapter } from "./providers/AntigravityAdapter";
-import { ClaudeAdapter } from "./providers/ClaudeAdapter";
-import { type ProviderAdapter, TextGenerationFailed } from "./providers/ProviderAdapter";
+import { AttachmentStore } from "../store/AttachmentStore";
+import { EventStore } from "../store/EventStore";
+import { projectAdded } from "../projects/ProjectService";
+import { AntigravityAdapter } from "./AntigravityAdapter";
+import { ClaudeAdapter } from "./ClaudeAdapter";
+import { type ProviderAdapter, TextGenerationFailed } from "./ProviderAdapter";
 
 /** How long a thread may sit with no turn running before its agent process is stopped. */
 export const ThreadIdleTimeout = Context.Reference<Duration.Input>("hiramake/server/ThreadIdleTimeout", {

@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { Effect, Fiber, Layer, Schedule, Stream } from "effect";
 import { SqlClient } from "effect/sql";
 import { type AppEvent, applyStoredEvent, defaultWorktreeSetup, type StoredEvent } from "@hiramake/protocol";
-import * as Database from "../src/Database";
-import { EventStore } from "../src/EventStore";
+import * as Database from "../src/store/Database";
+import { EventStore } from "../src/store/EventStore";
 import { sessionHistory } from "../src/providers/sessionHistory";
 
 const run = <A, E>(body: Effect.Effect<A, E, EventStore>, filename = ":memory:") =>

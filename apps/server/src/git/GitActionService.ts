@@ -1,9 +1,9 @@
 import { Context, Effect, Layer } from "effect";
 import { canRunGitAction, type GitAction, GitActionUnavailable, type ProviderUnavailable } from "@hiramake/protocol";
-import { EventStore } from "./EventStore";
+import { EventStore } from "../store/EventStore";
 import { gitActionPrompt } from "./gitActionPrompts";
 import { GitService, type GitStatusError } from "./GitService";
-import { ProviderService } from "./ProviderService";
+import { ProviderService } from "../providers/ProviderService";
 
 /** Has an agent commit, open a pull request and the like in a project or worktree. */
 export class GitActionService extends Context.Service<

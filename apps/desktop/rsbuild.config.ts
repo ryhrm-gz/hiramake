@@ -1,7 +1,7 @@
 import { defineConfig } from "@rsbuild/core";
 import { pluginTailwindcss } from "@rsbuild/plugin-tailwindcss";
 
-/** The UI. The server serves what `rsbuild build` makes (`apps/server/src/UiFiles.ts`). */
+/** The UI. The server serves what `rsbuild build` makes (`apps/server/src/http/UiFiles.ts`). */
 export default defineConfig({
   plugins: [pluginTailwindcss()],
   source: {

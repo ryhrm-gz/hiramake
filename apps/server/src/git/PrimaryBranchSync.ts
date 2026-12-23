@@ -1,6 +1,6 @@
 import { Clock, Context, Effect, FileSystem, Layer, Path, PubSub, Schedule, Semaphore, Stream } from "effect";
 import { GitRefsUpdated } from "@hiramake/protocol";
-import { EventStore } from "./EventStore";
+import { EventStore } from "../store/EventStore";
 import { Git } from "./Git";
 
 /** How often the server pulls the primary branches by itself. */
