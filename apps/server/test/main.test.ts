@@ -2,8 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect } from "effect";
-import { LOGIN_CODE_FRAGMENT, signPath } from "@hiramake/protocol";
+import { LOGIN_CODE_FRAGMENT } from "@hiramake/protocol";
 
 const TOKEN = "the-token";
 const bearer = { authorization: `Bearer ${TOKEN}` };
@@ -93,12 +92,12 @@ test("the menu bar app's server serves the UI, gives a page the token once for a
   expect(await (await fetch(`${url}/host`, { headers: bearer })).json()).toEqual({ homeDir: homedir() });
 
   // As with an open page, which follows the events all the time.
-  const events = new WebSocket(
-    url.replace(/^http/, "ws") + (await Effect.runPromise(signPath(TOKEN, "/events", "1 minute"))),
-  );
-  const snapshot = await new Promise<string>((resolve) => (events.onmessage = ({ data }) => resolve(data)));
-  expect(JSON.parse(snapshot)).toMatchObject({ _tag: "Snapshot" });
-  const disconnected = new Promise<void>((resolve) => (events.onclose = () => resolve()));
+  const events = (await fetch(`${url}/events`, { headers: bearer })).body!.getReader();
+  const { value: first } = await events.read();
+  expect(new TextDecoder().decode(first)).toContain('"_tag":"Snapshot"');
+  const disconnected = (async () => {
+    while (!(await events.read()).done);
+  })().catch(() => {});
 
   const stoppedAt = performance.now();
   void child.stdin.end();

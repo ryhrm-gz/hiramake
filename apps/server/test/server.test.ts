@@ -242,7 +242,7 @@ const makeTestLive = (
     Layer.provideMerge(BunHttpServer.layerTest),
   );
 
-test("thread round trip over HTTP and WebSocket", async () => {
+test("thread round trip over HTTP and SSE", async () => {
   const program = Effect.gen(function* () {
     const client = yield* HttpApiClient.make(Api);
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);

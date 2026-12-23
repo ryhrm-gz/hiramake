@@ -6,7 +6,6 @@ import { Query } from "effect/ui";
 import {
   applyStoredEvent,
   emptyWorkspace,
-  isSignedPath,
   type StoredEvent,
   toSnapshot,
   type WorkspaceState,
@@ -53,28 +52,22 @@ const snapshot = (...events: ReadonlyArray<StoredEvent>): EventStreamItem => ({
 });
 const live = (stored: StoredEvent): EventStreamItem => ({ _tag: "Event", stored });
 
-/** A server whose `/events` sends `messages` and closes, and which takes every request, or answers them with `status`. */
-const eventsServer = (messages: ReadonlyArray<unknown>, status = 204) => {
-  const requests: Array<{ readonly path: string; readonly signed: boolean; readonly auth: string | null }> = [];
+/** A server whose `/events` sends `messages` and ends, or which answers every request with `status`. */
+const eventsServer = (messages: ReadonlyArray<unknown>, status = 200) => {
+  const requests: Array<{ readonly url: string; readonly accept: string | null; readonly auth: string | null }> = [];
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
-    fetch: async (request, server) => {
-      const { pathname, search } = new URL(request.url);
+    fetch: ({ url, headers }) => {
+      const { pathname, search } = new URL(url);
       requests.push({
-        path: pathname,
-        signed: await Effect.runPromise(isSignedPath("token", `${pathname}${search}`)),
-        auth: request.headers.get("authorization"),
+        url: `${pathname}${search}`,
+        accept: headers.get("accept"),
+        auth: headers.get("authorization"),
       });
-      if (pathname === "/events" && server.upgrade(request)) return undefined;
-      return new Response(null, { status });
-    },
-    websocket: {
-      open: (socket) => {
-        for (const message of messages) socket.send(JSON.stringify(message));
-        socket.close(1001);
-      },
-      message: () => {},
+      if (status !== 200) return new Response(null, { status });
+      const events = messages.map((message) => `event: message\ndata: ${JSON.stringify(message)}\n\n`);
+      return new Response(`: ping\n\n${events.join("")}`, { headers: { "content-type": "text/event-stream" } });
     },
   });
   return { requests, url: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true) };
@@ -95,12 +88,7 @@ const follow = async (url: string) => {
       Effect.flip,
     ),
   ).pipe(
-    Effect.provide(
-      HiramakeEvents.layer.pipe(
-        Layer.provide(HiramakeClient.layer),
-        Layer.provide([connection, FetchHttpClient.layer]),
-      ),
-    ),
+    Effect.provide(HiramakeEvents.layer.pipe(Layer.provide([connection, FetchHttpClient.layer]))),
     Effect.runPromise,
   );
   return { items, error, refused };
@@ -113,18 +101,13 @@ test("HiramakeEvents gives the workspace as it is, then each event and pull, and
   expect(items).toEqual([snapshot(stored1, stored2), live(stored3), { _tag: "GitRefsUpdated" }]);
   expect(error).toBeInstanceOf(EventsDisconnected);
   expect(refused).toBe(0);
-  // A WebSocket has only its URL, which is signed: the token is not in it.
-  expect(server.requests).toEqual([
-    { path: "/health", signed: false, auth: "Bearer token" },
-    { path: "/events", signed: true, auth: null },
-  ]);
+  expect(server.requests).toEqual([{ url: "/events", accept: "text/event-stream", auth: "Bearer token" }]);
 });
 
 test("HiramakeEvents fails with EventsDisconnected when the server refuses or is gone, and tells of a refused token", async () => {
   const refusing = eventsServer([], 401);
   expect(await follow(refusing.url)).toMatchObject({ items: [], error: { _tag: "EventsDisconnected" }, refused: 1 });
   await refusing.stop();
-  expect(refusing.requests.map(({ path }) => path)).toEqual(["/health"]);
 
   const failing = eventsServer([], 503);
   expect(await follow(failing.url)).toMatchObject({ error: { _tag: "EventsDisconnected" }, refused: 0 });

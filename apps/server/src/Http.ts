@@ -1,4 +1,5 @@
-import { Effect, Layer, Schema, Stream } from "effect";
+import { Effect, Layer, Schedule, Schema, Stream } from "effect";
+import { Sse } from "effect/encoding";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { Api, EventMessage, isImageAttachment } from "@hiramake/protocol";
@@ -201,9 +202,8 @@ const EventsQuery = Schema.Struct({
 });
 
 /**
- * Events: a WebSocket at GET /events, with a `GitRefsUpdated` when a pull changed git, or at
- * GET /events?threadId=...&after=<seq> for one thread's. Not a stream over plain HTTP, of which a browser keeps no more
- * than six open to one host: with a few tabs, no request would get through any more.
+ * Events as Server-Sent Events: GET /events, with a `GitRefsUpdated` when a pull changed git, or
+ * GET /events?threadId=...&after=<seq> for one thread's.
  */
 const EventsRoute = HttpRouter.use(
   Effect.fnUntraced(function* (router) {
@@ -215,29 +215,25 @@ const EventsRoute = HttpRouter.use(
       "GET",
       "/events",
       Effect.gen(function* () {
-        const request = yield* HttpServerRequest.HttpServerRequest;
         const query = yield* HttpServerRequest.schemaSearchParams(EventsQuery);
         const messages =
           query.threadId === undefined
             ? Stream.merge(store.stream, primaryBranches.updates)
             : store.threadStream(query.threadId, query.after ?? 0);
+        const events = messages.pipe(
+          Stream.map((message) =>
+            Sse.encoder.write({ _tag: "Event", id: undefined, event: "message", data: encode(message) }),
+          ),
+        );
+        // Comment lines keep idle connections (and Bun's idle timeout) from closing the stream.
+        const keepAlive = Stream.fromEffectSchedule(Effect.succeed(": ping\n\n"), Schedule.spaced("5 seconds"));
 
-        const socket = yield* request.upgrade;
-        yield* Effect.gen(function* () {
-          const { pull } = yield* socket.reader;
-          const { write } = yield* socket.writer;
-          // Nothing comes the other way; reading only tells when the client is gone.
-          yield* Effect.raceFirst(
-            Stream.runForEach(messages, (message) => write(encode(message))),
-            Effect.forever(pull),
-          );
-        }).pipe(Effect.scoped, Effect.interruptible, Effect.ignore);
-        return HttpServerResponse.empty();
+        return HttpServerResponse.stream(Stream.encodeText(Stream.merge(events, keepAlive)), {
+          contentType: "text/event-stream",
+          headers: { "cache-control": "no-cache" },
+        });
       }).pipe(
-        Effect.catchTags({
-          SchemaError: () => Effect.succeed(HttpServerResponse.text("invalid query", { status: 400 })),
-          HttpServerError: () => Effect.succeed(HttpServerResponse.text("WebSocket upgrade failed", { status: 400 })),
-        }),
+        Effect.catchTag("SchemaError", () => Effect.succeed(HttpServerResponse.text("invalid query", { status: 400 }))),
       ),
     );
   }),

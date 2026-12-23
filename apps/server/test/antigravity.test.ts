@@ -393,7 +393,7 @@ const makeTestLive = (factory: AcpTransportFactory) =>
     Layer.provideMerge(BunHttpServer.layerTest),
   );
 
-test("antigravity round trip over HTTP and WebSocket handles thinking, message, tool calls, permission allow, and stop", async () => {
+test("antigravity round trip over HTTP and SSE handles thinking, message, tool calls, permission allow, and stop", async () => {
   const closedCalls: Array<number> = [];
   const permissionOutcomes: Array<unknown> = [];
   const { factory } = makeFakeAcpTransportFactory({

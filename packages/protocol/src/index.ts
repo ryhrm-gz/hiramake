@@ -2,7 +2,7 @@
  * hiramake wire protocol, shared by the server and every client.
  *
  *   Commands: HTTP (HttpApi, schema-validated, typed client + OpenAPI)
- *   Events:   GET /events (WebSocket). Each text frame is an EventMessage as JSON
+ *   Events:   GET /events (Server-Sent Events). The data of each is an EventMessage as JSON
  *
  * `/events` first sends a `Snapshot`, the projects, worktrees, threads and settings as they are, and then every
  * event as it happens, with a `GitRefsUpdated` when the server has pulled a primary branch or fetched a remote.

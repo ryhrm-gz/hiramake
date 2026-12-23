@@ -1142,7 +1142,7 @@ export const AppNoDeps = AppDef.make({
 const AppDomainLive = Layer.mergeAll(
   // One feed for both, so every thread on screen follows the workspace's connection.
   Layer.mergeAll(
-    LiveWorkspace.layer.pipe(Layer.provide(HiramakeEvents.layer.pipe(Layer.provide(HiramakeClient.layer)))),
+    LiveWorkspace.layer.pipe(Layer.provide(HiramakeEvents.layer)),
     LiveThread.layer.pipe(Layer.provide(HiramakeClient.layer)),
   ).pipe(Layer.provide(EventFeed.layer)),
   ProviderModels.layer.pipe(Layer.provide(HiramakeClient.layer)),

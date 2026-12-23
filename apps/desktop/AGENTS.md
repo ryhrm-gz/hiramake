@@ -23,7 +23,7 @@ The UI is a page in the user's browser, which the server also serves (`apps/serv
 - Never put the token into a URL or a log. Where only a URL can be given (a WebSocket, an `<img>`), sign the path with `signedSocketUrl` or `signedUrl` (`services/ServerConnection.ts`), for as short a time as will do.
 - The page may load nothing from elsewhere, and no other page may frame it (the Content-Security-Policy in `UiFiles.ts`): with the token in it, a foreign script could do whatever the user can.
 - What a page cannot do itself, the server does on its machine (`HostApi`, `HostService.ts`): showing the dialog to pick a folder, and opening a folder in the editor or a terminal.
-- A stream over plain HTTP counts against the browser's limit of six connections to one host, across all tabs. Use a WebSocket for anything that stays open.
+- `/events` is a stream of Server-Sent Events, read with `fetch`, so it carries the token like any request and a refusal has its status. Only terminals, which also send, use a WebSocket. A stream counts against the browser's limit of six connections to one host, across all tabs, so keep to this one.
 
 # Live data
 
