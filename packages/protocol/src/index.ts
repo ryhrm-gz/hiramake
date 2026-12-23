@@ -864,6 +864,12 @@ export const emptyWorkspace: WorkspaceState = {
   agentPermissionModeSeq: { claude: 0, antigravity: 0 },
 };
 
+/** The projects that are listed, in the order they were added. */
+export const orderedProjects = (workspace: WorkspaceState): ReadonlyArray<ProjectState> =>
+  Array.from(workspace.projects.values())
+    .filter((project) => !project.removed)
+    .sort((a, b) => a.addedSeq - b.addedSeq);
+
 /** The worktree whose folder is at `path`. */
 export const worktreeAt = (workspace: WorkspaceState, path: string): WorktreeState | undefined => {
   const key = normalizeCwd(path);
@@ -1585,6 +1591,10 @@ export const WorktreeRemoval = Schema.Struct({
 export type WorktreeRemoval = typeof WorktreeRemoval.Type;
 
 export class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true }).add(
+  /** Those that are listed, for the app's settings; the UI has them from `/events`. */
+  HttpApiEndpoint.get("listProjects", "/projects", {
+    success: Schema.Struct({ projects: Schema.Array(ProjectState) }),
+  }),
   HttpApiEndpoint.post("addProject", "/projects", {
     payload: Schema.Struct({ cwd: Schema.NonEmptyString }),
     success: Schema.Struct({ cwd: Schema.String, seq: Schema.Int }),
@@ -1628,7 +1638,11 @@ export class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true 
   }),
 ) {}
 
+/** What the app's settings window reads and writes (`apps/macos`). The UI gets each change from `/events`. */
 export class SettingsApi extends HttpApiGroup.make("settings", { topLevel: true }).add(
+  HttpApiEndpoint.get("getSettings", "/settings", {
+    success: Schema.Struct({ settings: Settings }),
+  }),
   HttpApiEndpoint.put("updateSettings", "/settings", {
     payload: Schema.Struct({
       worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),

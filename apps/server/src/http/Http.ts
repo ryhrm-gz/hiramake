@@ -2,7 +2,7 @@ import { Effect, Layer, Schedule, Schema, Stream } from "effect";
 import { Sse } from "effect/encoding";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
-import { Api, EventMessage, isImageAttachment } from "@hiramake/protocol";
+import { Api, EventMessage, isImageAttachment, orderedProjects } from "@hiramake/protocol";
 import { AttachmentStore } from "../store/AttachmentStore";
 import { EventStore } from "../store/EventStore";
 import { GitActionService } from "../git/GitActionService";
@@ -89,10 +89,12 @@ const ProjectsHandlers = HttpApiBuilder.group(
   Api,
   "projects",
   Effect.fn(function* (handlers) {
+    const store = yield* EventStore;
     const projects = yield* ProjectService;
     const worktrees = yield* WorktreeService;
     const setup = yield* WorktreeSetupService;
     return handlers.handleAll({
+      listProjects: () => store.workspace.pipe(Effect.map((workspace) => ({ projects: orderedProjects(workspace) }))),
       addProject: ({ payload }) => projects.addProject(payload.cwd),
       removeProject: ({ query }) => projects.removeProject(query.cwd),
       updateProjectWorktreeSetup: ({ payload }) => projects.updateWorktreeSetup(payload.cwd, payload.worktreeSetup),
@@ -108,8 +110,10 @@ const SettingsHandlers = HttpApiBuilder.group(
   Api,
   "settings",
   Effect.fn(function* (handlers) {
+    const store = yield* EventStore;
     const worktrees = yield* WorktreeService;
     return handlers.handleAll({
+      getSettings: () => store.workspace.pipe(Effect.map(({ settings }) => ({ settings }))),
       updateSettings: ({ payload }) => worktrees.updateSettings(payload),
     });
   }),

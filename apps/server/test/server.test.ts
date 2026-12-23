@@ -1184,6 +1184,10 @@ test("createWorktree lays out <root>/<project>/<worktree>, separates same-named 
       const wt4 = yield* client.createWorktree({ payload: { projectCwd: repoA } });
       expect(wt4).toMatchObject({ branch: "wt-4", path: join(otherRoot, "app", "wt-4") });
 
+      expect(yield* client.getSettings()).toEqual({ settings: updated.settings });
+      const { projects } = yield* client.listProjects();
+      expect(projects.map(({ cwd }) => cwd)).toEqual([repoA, repoB]);
+
       // An empty value goes back to the default root
       const reset = yield* client.updateSettings({ payload: { worktreeRoot: "  " } });
       expect(reset.settings.worktreeRoot).toBeNull();
