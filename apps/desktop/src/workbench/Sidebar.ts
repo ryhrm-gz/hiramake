@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { hrefFor, OSES, type Target, THEMES, WIDTHS } from "./registry";
+import { hrefFor, type Target, THEMES, WIDTHS } from "./registry";
 
 const activeLinkClass = "bg-bl-bg-2 text-bl-tx inset-shadow-[2px_0_0_var(--color-bl)]";
 
@@ -19,7 +19,6 @@ export const Sidebar = Html.component({
     /** The palette page is showing instead of cases. */
     palette: Schema.Boolean,
     width: Schema.String,
-    os: Schema.Literals(OSES),
     theme: Schema.Literals(THEMES),
   }),
   model: Schema.Struct({ filter: Schema.String }),
@@ -30,8 +29,8 @@ export const Sidebar = Html.component({
     UpdatedFilter: ($, { filter }) => $.evolve({ filter }),
   },
   view: (h, model) => {
-    const { groups, selected, palette, width, os, theme } = h.props;
-    const view = { width, os, theme };
+    const { groups, selected, palette, width, theme } = h.props;
+    const view = { width, theme };
     const current: Target | null = palette
       ? { page: "palette" }
       : selected === null
@@ -82,12 +81,6 @@ export const Sidebar = Html.component({
                 w === "full" ? "full" : `${w}px`,
               ),
             ),
-          ),
-        h.nav
-          .attr("aria-label", "Window OS")
-          .class("flex flex-wrap gap-1")
-          .children(
-            OSES.map((o) => optionLink(o, current === null ? "?" : hrefFor(current, { ...view, os: o }), o === os, o)),
           ),
         h.nav
           .attr("aria-label", "Theme")

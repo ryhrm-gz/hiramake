@@ -1129,8 +1129,6 @@ export const AppNoDeps = AppDef.make({
         props: {},
         view: () =>
           h.div
-            // A strip that drags the window takes the pointer from the page, which would send away what it holds out.
-            .attr("data-window-drag", model.sidebarPeeking || model.sidePanelPeeking ? "off" : undefined)
             // `clip`, not `hidden`: scrolling to a tab of a panel that is still outside the window would scroll the app.
             .class("relative @container flex h-full overflow-clip bg-bg")
             .children(sidebar(h, model), pane(h, model), settingsDialog(h, model)),

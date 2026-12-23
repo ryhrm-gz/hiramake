@@ -11,16 +11,9 @@
     color-scheme: light dark;
     interpolate-size: allow-keywords;
 
-    /* The window has no OS title bar: the strip over the sidebar and the one over the main pane and
-       the side panel (the tab bar, or an empty strip) form one title bar row that drags the window. The insets leave room for the
-       macOS traffic lights (left) and the Windows/Linux window controls overlay (right). */
+    /* The strip over the sidebar and the one over the main pane and the side panel (the tab bar, or an
+       empty strip) form one title bar row across the page. */
     --titlebar-height: 40px;
-    --titlebar-inset-start: 0px;
-    --titlebar-inset-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
-  }
-
-  [data-platform="darwin"] {
-    --titlebar-inset-start: 76px;
   }
 
   html,
@@ -65,37 +58,19 @@
   }
 
   /* Every popover is a kit positioner or the toast viewport: drop the browser's popover box (Preflight
-     already clears its margin, border and padding), and opt out of the title bar's window drag. */
+     already clears its margin, border and padding). */
   [popover] {
     background: transparent;
     color: inherit;
     overflow: visible;
-    -webkit-app-region: no-drag;
-  }
-
-  /* An open popover's backdrop covers the window and inherits no-drag. The toast viewport is always
-     open, so its backdrop would keep the title bar from ever dragging the window. */
-  [popover]::backdrop {
-    display: none;
   }
 }
 
-/* A strip of the title bar row: it drags the window, and its controls opt out so Electron does not
-   hijack their clicks as window drags. */
+/* A strip of the title bar row. */
 @utility titlebar {
   flex-shrink: 0;
   height: var(--titlebar-height);
   user-select: none;
-  -webkit-app-region: drag;
-
-  /* `-webkit-app-region` takes no `var()`, so the app turns the drag off with an attribute. */
-  [data-window-drag="off"] & {
-    -webkit-app-region: no-drag;
-  }
-
-  & :is(button, input, select, a, [role="tab"], [role="menu"]) {
-    -webkit-app-region: no-drag;
-  }
 }
 
 /* A row of tabs that scrolls sideways without a scrollbar. An edge fades out while more tabs lie

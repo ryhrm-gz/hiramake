@@ -86,11 +86,11 @@ const SidebarEdge = (h: H, floating: boolean) =>
     .class("absolute top-(--titlebar-height) bottom-0 left-0", floating ? "w-67" : "w-2")
     .on("pointerenter", ({ pointerType }) => (pointerType === "touch" ? undefined : AppMessage.EnteredSidebarEdge()));
 
-/** Opens and closes the sidebar. It stays at the window's top left corner, right of the macOS traffic lights. */
+/** Opens and closes the sidebar. It stays at the window's top left corner. */
 const SidebarToggle = (h: H, open: boolean) =>
   h.div
     .key("toggle")
-    .class("titlebar absolute top-0 left-0 pl-[calc(8px+var(--titlebar-inset-start))] flex items-center")
+    .class("titlebar absolute top-0 left-0 pl-2 flex items-center")
     .children(
       withTip(h, {
         key: "sidebar",

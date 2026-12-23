@@ -14,48 +14,6 @@
     8px 8px;
 }
 
-/* A whole-app case drawn as a desktop window (`?os=`): the frame carries the app's `data-platform`,
-   so the title bar keeps the same insets, and the window controls the OS would draw over it are drawn
-   here. Positions follow `src/main/index.ts`. */
-@utility wb-window {
-  &[data-platform="darwin"]::before {
-    content: "";
-    position: absolute;
-    top: 13px;
-    left: 14px;
-    z-index: 20;
-    width: 52px;
-    height: 12px;
-    pointer-events: none;
-    background-image:
-      radial-gradient(circle at 6px 6px, #ff5f57 5.5px, transparent 6px),
-      radial-gradient(circle at 26px 6px, #febc2e 5.5px, transparent 6px),
-      radial-gradient(circle at 46px 6px, #28c840 5.5px, transparent 6px);
-  }
-
-  /* No env(titlebar-area-*) outside Electron: give the overlay's width by hand. */
-  &[data-platform="win32"] {
-    --titlebar-inset-end: 138px;
-  }
-
-  &[data-platform="win32"]::after {
-    content: "\2500\00a0\00a0\00a0\00a0\00a0\00a0\00a0\00a0\25a1\00a0\00a0\00a0\00a0\00a0\00a0\00a0\00a0\2715";
-    position: absolute;
-    top: 0;
-    right: 0;
-    z-index: 20;
-    width: 138px;
-    height: var(--titlebar-height);
-    pointer-events: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background-color: var(--color-bg);
-    color: var(--color-tx-2);
-    font-size: 12px;
-  }
-}
-
 /* A palette color on mid grays, so a translucent one shows. Set `--chip-color`. */
 @utility palette-chip-checker {
   background-color: #b0b0b0;

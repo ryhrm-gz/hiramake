@@ -127,9 +127,9 @@ export const WorktreeViewNoDeps = Html.component({
           h.div
             .key(`tabbar:${props.entryPath}`)
             .class(
-              "titlebar absolute inset-x-0 top-0 flex items-center gap-0.5 pl-2 pr-[calc(44px+var(--titlebar-inset-end))] transition-[margin] ease-smooth-out motion-reduce:transition-none",
-              // Closed, the sidebar leaves its toggle and the traffic lights left of this bar.
-              props.sidebarOpen ? "duration-400" : "ml-[calc(36px+var(--titlebar-inset-start))] duration-350",
+              "titlebar absolute inset-x-0 top-0 flex items-center gap-0.5 pl-2 pr-11 transition-[margin] ease-smooth-out motion-reduce:transition-none",
+              // Closed, the sidebar leaves its toggle left of this bar.
+              props.sidebarOpen ? "duration-400" : "ml-9 duration-350",
             )
             // The whole bar takes the drop, so a tab dragged past the last one still lands at the end.
             .attr(Sortable.list, props.entryPath)
@@ -191,7 +191,7 @@ export const WorktreeViewNoDeps = Html.component({
               // edge, so the tabs end there.
               h.div
                 .class(
-                  "shrink-0 min-w-[calc(var(--docked-panel-width)-44px-var(--titlebar-inset-end))] ml-auto flex items-center justify-end pl-1.5 duration-(--docked-panel-duration) ease-smooth-out motion-reduce:transition-none group-not-has-data-resizing/pane:transition-[min-width] group-has-data-resizing/pane:transition-none",
+                  "shrink-0 min-w-[calc(var(--docked-panel-width)-44px)] ml-auto flex items-center justify-end pl-1.5 duration-(--docked-panel-duration) ease-smooth-out motion-reduce:transition-none group-not-has-data-resizing/pane:transition-[min-width] group-has-data-resizing/pane:transition-none",
                 )
                 .children(h.slots.branch),
             ),

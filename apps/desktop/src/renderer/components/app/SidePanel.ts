@@ -202,18 +202,14 @@ const ResizeEdge = (h: H, dragging: boolean) =>
 
 /** Opens and closes the side panel. It stays at the window's top right corner, over the end of the title bar. */
 export const SidePanelToggle = <M>(h: Html.H<M>, options: { readonly open: boolean; readonly onPress: M }) =>
-  h.div
-    .class(
-      "absolute top-0 right-[calc(8px+var(--titlebar-inset-end))] h-(--titlebar-height) flex items-center [-webkit-app-region:no-drag]",
-    )
-    .children(
-      withTip(h, {
-        key: "side-panel",
-        label: options.open ? "サイドパネルを閉じる" : "サイドパネルを開く",
-        trigger: Button(h, { onPress: options.onPress })
-          .attr("aria-label", "サイドパネル")
-          .attr("aria-expanded", options.open ? "true" : "false")
-          .class(iconButtonClass())
-          .children(RightPanelIcon(h)),
-      }),
-    );
+  h.div.class("absolute top-0 right-2 h-(--titlebar-height) flex items-center").children(
+    withTip(h, {
+      key: "side-panel",
+      label: options.open ? "サイドパネルを閉じる" : "サイドパネルを開く",
+      trigger: Button(h, { onPress: options.onPress })
+        .attr("aria-label", "サイドパネル")
+        .attr("aria-expanded", options.open ? "true" : "false")
+        .class(iconButtonClass())
+        .children(RightPanelIcon(h)),
+    }),
+  );

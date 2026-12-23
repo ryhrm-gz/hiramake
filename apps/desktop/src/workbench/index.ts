@@ -12,10 +12,8 @@ import {
   hrefFor,
   isPalettePage,
   PALETTE_CASES,
-  parseOs,
   parseTheme,
   parseWidth,
-  platformOf,
   select,
 } from "./registry";
 import { Sidebar } from "./Sidebar";
@@ -34,11 +32,9 @@ const groups = collectCases(context.keys().map((key) => context(key)));
 
 const search = new URLSearchParams(location.search);
 const width = parseWidth(search);
-const os = parseOs(search);
 const theme = parseTheme(search);
 document.documentElement.style.colorScheme = theme;
-const platform = platformOf(os);
-const view = { width, os, theme };
+const view = { width, theme };
 const palette = isPalettePage(search);
 const selection = select(groups, search);
 const cssWidth = width === "full" ? "100%" : `${width}px`;
@@ -61,16 +57,10 @@ const figureFor = (c: AnyCase, fill: boolean, showLink: boolean): HTMLElement =>
   } else {
     caption.textContent = c.name;
   }
-  const frame = el(
-    "div",
-    `data-platform:relative max-w-full flex flex-col overflow-hidden rounded-md ${
-      c.component.definition.name === "App" ? "wb-window" : ""
-    }`,
-  );
+  const frame = el("div", "max-w-full flex flex-col overflow-hidden rounded-md");
   frame.style.width = cssWidth;
   frame.style.height = fill ? "100%" : "640px";
   frame.dataset["case"] = c.name;
-  if (platform !== null) frame.dataset["platform"] = platform;
   figure.append(caption, frame);
   stage.append(figure);
   return frame;
@@ -146,7 +136,6 @@ Effect.gen(function* () {
       selected,
       palette,
       width,
-      os,
       theme,
     },
     sidebarHost,

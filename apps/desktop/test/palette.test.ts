@@ -135,9 +135,9 @@ describe("theme.css", async () => {
 });
 
 test("links to the palette page", () => {
-  expect(hrefFor({ page: "palette" }, { width: "full", os: "mac", theme: "dark" })).toBe("?page=palette");
-  expect(hrefFor({ page: "palette" }, { width: "480", os: "mac", theme: "dark" })).toBe("?page=palette&w=480");
-  expect(hrefFor({ page: "palette" }, { width: "full", os: "mac", theme: "light" })).toBe("?page=palette&theme=light");
+  expect(hrefFor({ page: "palette" }, { width: "full", theme: "dark" })).toBe("?page=palette");
+  expect(hrefFor({ page: "palette" }, { width: "480", theme: "dark" })).toBe("?page=palette&w=480");
+  expect(hrefFor({ page: "palette" }, { width: "full", theme: "light" })).toBe("?page=palette&theme=light");
   expect(isPalettePage(new URLSearchParams("page=palette&w=480"))).toBe(true);
   expect(isPalettePage(new URLSearchParams("case=App/empty"))).toBe(false);
 });

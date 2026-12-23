@@ -2,15 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect, type Scope } from "effect";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
-import {
-  type AnyCase,
-  collectCases,
-  hrefFor,
-  parseOs,
-  parseTheme,
-  parseWidth,
-  select,
-} from "../src/workbench/registry";
+import { type AnyCase, collectCases, hrefFor, parseTheme, parseWidth, select } from "../src/workbench/registry";
 import { Sidebar } from "../src/workbench/Sidebar";
 
 const rendererDir = new URL("../src/renderer/", import.meta.url).pathname;
@@ -67,24 +59,8 @@ describe("workbench selection", () => {
   test("keeps only known widths and drops the default from links", () => {
     expect(parseWidth(new URLSearchParams("w=480"))).toBe("480");
     expect(parseWidth(new URLSearchParams("w=123"))).toBe("full");
-    expect(hrefFor({ case: "ThreadPanel/empty" }, { width: "full", os: "mac", theme: "dark" })).toBe(
-      "?case=ThreadPanel%2Fempty",
-    );
-    expect(hrefFor({ component: "ThreadPanel" }, { width: "720", os: "mac", theme: "dark" })).toBe(
-      "?component=ThreadPanel&w=720",
-    );
-  });
-
-  test("keeps only known OSes and drops the default from links", () => {
-    expect(parseOs(new URLSearchParams("os=windows"))).toBe("windows");
-    expect(parseOs(new URLSearchParams("os=beos"))).toBe("mac");
-    expect(parseOs(new URLSearchParams(""))).toBe("mac");
-    expect(hrefFor({ case: "App/empty" }, { width: "960", os: "windows", theme: "dark" })).toBe(
-      "?case=App%2Fempty&w=960&os=windows",
-    );
-    expect(hrefFor({ case: "App/empty" }, { width: "full", os: "browser", theme: "dark" })).toBe(
-      "?case=App%2Fempty&os=browser",
-    );
+    expect(hrefFor({ case: "ThreadPanel/empty" }, { width: "full", theme: "dark" })).toBe("?case=ThreadPanel%2Fempty");
+    expect(hrefFor({ component: "ThreadPanel" }, { width: "720", theme: "dark" })).toBe("?component=ThreadPanel&w=720");
   });
 
   test("keeps only known themes and drops the default from links", () => {
@@ -92,9 +68,9 @@ describe("workbench selection", () => {
     expect(parseTheme(new URLSearchParams("theme=dark"))).toBe("dark");
     expect(parseTheme(new URLSearchParams("theme=sepia"))).toBe("dark");
     expect(parseTheme(new URLSearchParams(""))).toBe("dark");
-    expect(hrefFor({ case: "App/empty" }, { width: "full", os: "mac", theme: "dark" })).toBe("?case=App%2Fempty");
-    expect(hrefFor({ case: "App/empty" }, { width: "960", os: "windows", theme: "light" })).toBe(
-      "?case=App%2Fempty&w=960&os=windows&theme=light",
+    expect(hrefFor({ case: "App/empty" }, { width: "full", theme: "dark" })).toBe("?case=App%2Fempty");
+    expect(hrefFor({ case: "App/empty" }, { width: "960", theme: "light" })).toBe(
+      "?case=App%2Fempty&w=960&theme=light",
     );
   });
 });
@@ -112,7 +88,6 @@ describe("workbench sidebar", () => {
         selected: "App/empty",
         palette: false,
         width: "full",
-        os: "mac",
         theme: "dark",
       });
       darkScene
@@ -130,7 +105,6 @@ describe("workbench sidebar", () => {
         selected: "App/empty",
         palette: false,
         width: "full",
-        os: "mac",
         theme: "light",
       });
       lightScene

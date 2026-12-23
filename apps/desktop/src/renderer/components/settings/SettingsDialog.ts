@@ -36,27 +36,24 @@ export const SettingsDialog = <M, R>(
       h.div.class("contents").children(
         dialog.portal(h.div)?.children(
           dialog.backdrop(h.div.class("fixed inset-0 bg-scrim", fadeClass)),
-          // The title bar behind must not drag the window through the dialog.
-          dialog
-            .viewport(h.div.class("fixed inset-0 flex items-center justify-center p-7 [-webkit-app-region:no-drag]"))
-            .children(
-              dialog
-                .popup(
-                  h.div
-                    .attr("aria-label", "設定")
-                    .class(
-                      "relative flex w-full max-w-280 h-full max-h-200 overflow-hidden rounded-2xl border border-ui-2 bg-bg text-tx shadow-menu outline-none",
-                      dialogPopupClass,
-                    ),
-                )
-                .children(
-                  options.content(),
-                  Button(h, { element: dialog.close(h.button) })
-                    .attr("aria-label", "設定を閉じる")
-                    .class("absolute top-3.5 right-3.5", roundQuietButtonClass)
-                    .children(CloseIcon(h)),
-                ),
-            ),
+          dialog.viewport(h.div.class("fixed inset-0 flex items-center justify-center p-7")).children(
+            dialog
+              .popup(
+                h.div
+                  .attr("aria-label", "設定")
+                  .class(
+                    "relative flex w-full max-w-280 h-full max-h-200 overflow-hidden rounded-2xl border border-ui-2 bg-bg text-tx shadow-menu outline-none",
+                    dialogPopupClass,
+                  ),
+              )
+              .children(
+                options.content(),
+                Button(h, { element: dialog.close(h.button) })
+                  .attr("aria-label", "設定を閉じる")
+                  .class("absolute top-3.5 right-3.5", roundQuietButtonClass)
+                  .children(CloseIcon(h)),
+              ),
+          ),
         ),
       ),
   });

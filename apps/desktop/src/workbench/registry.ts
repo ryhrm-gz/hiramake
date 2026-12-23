@@ -64,21 +64,6 @@ export const parseWidth = (search: URLSearchParams): string => {
   return w !== null && (WIDTHS as ReadonlyArray<string>).includes(w) ? w : "full";
 };
 
-/**
- * The desktop window a whole-app case is drawn in: its title bar leaves room for the macOS traffic
- * lights or the Windows window controls, which the workbench draws over the frame. `browser` has none.
- */
-export const OSES = ["mac", "windows", "browser"] as const;
-export type Os = (typeof OSES)[number];
-
-export const parseOs = (search: URLSearchParams): Os => {
-  const os = search.get("os");
-  return (OSES as ReadonlyArray<string>).includes(os ?? "") ? (os as Os) : "mac";
-};
-
-/** The value `process.platform` has in the desktop app on `os`, as the renderer's `data-platform`. */
-export const platformOf = (os: Os): string | null => (os === "mac" ? "darwin" : os === "windows" ? "win32" : null);
-
 /** Color scheme applied to `:root`, driving CSS `light-dark()` tokens. */
 export const THEMES = ["light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];
@@ -91,7 +76,6 @@ export const parseTheme = (search: URLSearchParams): Theme => {
 /** How the stage draws cases; kept across links. */
 export interface View {
   readonly width: string;
-  readonly os: Os;
   readonly theme: Theme;
 }
 
@@ -122,14 +106,13 @@ export const findCase = (groups: ReadonlyArray<CaseGroup>, name: string): AnyCas
   return undefined;
 };
 
-/** A workbench URL that keeps the current width, OS, and theme. */
-export const hrefFor = (target: Target, { width, os, theme }: View): string => {
+/** A workbench URL that keeps the current width and theme. */
+export const hrefFor = (target: Target, { width, theme }: View): string => {
   const params = new URLSearchParams();
   if ("case" in target) params.set("case", target.case);
   else if ("component" in target) params.set("component", target.component);
   else params.set("page", target.page);
   if (width !== "full") params.set("w", width);
-  if (os !== "mac") params.set("os", os);
   if (theme !== "dark") params.set("theme", theme);
   return `?${params.toString()}`;
 };
