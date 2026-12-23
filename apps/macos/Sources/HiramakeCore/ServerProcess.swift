@@ -15,7 +15,7 @@ public struct ServerConnection: Sendable, Equatable {
   }
 }
 
-/// The server as a child of the app (`--managed`; `apps/server/src/ManagedStart.ts` is the other end). It gets a new
+/// The server as a child of the app (`apps/server/src/ManagedStart.ts` is the other end). It gets a new
 /// token on stdin, and ends when stdin closes, so it never outlives the app, not even one that crashed.
 public final class ServerProcess: @unchecked Sendable {
   public enum Event: Sendable, Equatable {

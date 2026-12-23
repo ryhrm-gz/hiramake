@@ -17,7 +17,7 @@ applyTheme(preferences.theme);
 const start = Effect.gen(function* () {
   const root = document.getElementById("root")!;
   const session = yield* openSession(HIRAMAKE_SERVER_URL ?? location.origin);
-  yield* followLogins(session?.connection.token ?? null);
+  yield* followLogins;
   if (session === null) return yield* BrowserHost.mount(LoggedOut, {}, root).pipe(Layer.launch);
 
   return yield* BrowserHost.mount(

@@ -15,8 +15,7 @@
     }
   },
   "scripts": {
-    "dev": "HIRAMAKE_TOKEN=$(bun -e 'console.log(crypto.randomUUID())') bun run --filter '@hiramake/server' --filter '@hiramake/ui' dev",
-    "dev:macos": "bun apps/macos/dev.ts",
+    "dev": "bun apps/macos/dev.ts",
     "workbench": "bun run --filter '@hiramake/ui' workbench",
     "build": "bun run --filter '@hiramake/macos' build",
     "build:ui": "bun run --filter '@hiramake/ui' build",

@@ -309,12 +309,12 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
       onInitial: () =>
         EmptyState(h, {
           heading: "サーバーに接続中",
-          description: "hiramake サーバーに接続しています… 起動していない場合は `bun run dev` を実行してください。",
+          description: "hiramake サーバーに接続しています…",
         }),
       onFailure: () =>
         EmptyState(h, {
           heading: "サーバーに接続できません",
-          description: "サーバーに接続できません。`bun run dev` を実行してください。",
+          description: "hiramake を終了して、もう一度開いてください。",
           alert: true,
         }),
       onSuccess: ({ value }) => {

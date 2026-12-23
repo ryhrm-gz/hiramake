@@ -6,8 +6,8 @@ import { LoginCodes } from "../src/http/LoginCodes";
 test("a login code gives the token once, and only while it lasts", () =>
   Effect.gen(function* () {
     const codes = yield* LoginCodes;
-    const first = yield* codes.create("1 minute");
-    const second = yield* codes.create("1 minute");
+    const first = yield* codes.create;
+    const second = yield* codes.create;
     expect(first).not.toBe(second);
 
     yield* TestClock.adjust("59 seconds");

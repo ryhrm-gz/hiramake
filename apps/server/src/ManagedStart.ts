@@ -2,7 +2,7 @@ import { createInterface } from "node:readline";
 import { Deferred, Effect, Schema } from "effect";
 
 /*
- * How the menu bar app runs the server as its child (`--managed`): it writes the token as the first line of stdin, and
+ * How the menu bar app runs the server, always as its child: it writes the token as the first line of stdin, and
  * keeps stdin open for as long as the server is to run. The server answers with one line on stdout when it listens: its
  * own URL, and that of the UI's page.
  * The token is not in the environment or the arguments, as agents and terminals inherit the one and anyone can list

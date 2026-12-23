@@ -3,7 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "HIRAMAKE_SERVER_URL=http://127.0.0.1:4101 rsbuild dev",
     "workbench": "rsbuild dev -c rsbuild.workbench.config.ts --open",
     "build": "rsbuild build",
     "typecheck": "bun check"

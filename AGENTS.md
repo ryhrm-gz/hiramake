@@ -5,11 +5,11 @@
   - `http/`: ルート、トークンの検査、ログイン、UI の配信。`store/`: DB、イベントログ、添付。
   - `projects/`: プロジェクトとワークツリー。`git/`: git の操作。`providers/`: スレッドと各エージェントのアダプター。
   - `host/`: このマシンでの操作（ターミナル、フォルダの選択、外部アプリ）。
-- `apps/ui`: UI。メニューバーアプリのウィンドウ（WKWebView）で開くページ。開発ではブラウザーでも開ける（サーバーとの接続とトークンの決まりは `apps/ui/AGENTS.md`）。
+- `apps/ui`: UI。メニューバーアプリのウィンドウ（WKWebView）で開くページ。開発でも同じで、ブラウザーでは開けない（サーバーとの接続とトークンの決まりは `apps/ui/AGENTS.md`）。
 - `apps/macos`: Swift のメニューバーアプリ。サーバーを子として起動・終了し、UI を自分のウィンドウ（`MainWindow.swift`）で開く。`HiramakeCore` は画面のない部分で、テストはここに書く。
 - `packages/protocol`: サーバーとクライアントが共有する API とイベント。
 
-`bun run dev` は開発用のサーバーと UI、`bun run dev:macos` はソースから動かすメニューバーアプリ（データとポートは `dev` と同じなので、同時には動かせない）、`bun run build` は `apps/macos/dist/hiramake.app`、`bun run start` はそのアプリの起動。テストは `bun run test` と `bun run test:macos`（Swift）。
+`bun run dev` はソースから動かすメニューバーアプリ（`apps/macos/dev.ts`。データとポートは本番のアプリとは別で、UI とサーバーの変更は自動で反映され、Swift の変更だけは起動し直す）、`bun run build` は `apps/macos/dist/hiramake.app`、`bun run start` はそのアプリの起動。テストは `bun run test` と `bun run test:macos`（Swift）。
 
 # Backward compatibility
 

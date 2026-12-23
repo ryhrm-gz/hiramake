@@ -2,7 +2,6 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOGIN_CODE_FRAGMENT } from "@hiramake/protocol";
 
 const TOKEN = "the-token";
 const bearer = { authorization: `Bearer ${TOKEN}` };
@@ -24,11 +23,11 @@ const freePort = () => {
   return port!;
 };
 
-/** The real server, with its data in a temporary folder. */
-const startServer = (args: ReadonlyArray<string>, port = freePort()) => {
+/** The real server, started as the app does, with its data in a temporary folder. */
+const startServer = (port = freePort()) => {
   // Not what a server that runs these tests was itself told.
   const { HIRAMAKE_TOKEN: _token, HIRAMAKE_HOST: _host, HIRAMAKE_UI_URL: _uiUrl, ...env } = process.env;
-  const child = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts"), "--ui", ui, ...args], {
+  const child = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts"), "--ui", ui], {
     env: {
       ...env,
       HIRAMAKE_PORT: String(port),
@@ -40,6 +39,8 @@ const startServer = (args: ReadonlyArray<string>, port = freePort()) => {
     stdout: "pipe",
     stderr: "inherit",
   });
+  void child.stdin.write(`${TOKEN}\n`);
+  void child.stdin.flush();
   /** The first line of stdout with `text`. */
   const lineWith = async (text: string) => {
     let output = "";
@@ -65,9 +66,7 @@ const post = (url: string, body: unknown, headers: Record<string, string> = {}) 
   });
 
 test("the menu bar app's server serves the UI, gives a page the token once for a code, and ends with the app", async () => {
-  const { child, lineWith, url } = startServer(["--managed"]);
-  void child.stdin.write(`${TOKEN}\n`);
-  void child.stdin.flush();
+  const { child, lineWith, url } = startServer();
   expect(await lineWith("HIRAMAKE_READY")).toBe(`HIRAMAKE_READY ${url} ${url}`);
 
   const page = await fetch(url);
@@ -107,23 +106,11 @@ test("the menu bar app's server serves the UI, gives a page the token once for a
   expect(performance.now() - stoppedAt).toBeLessThan(5_000);
 }, 20_000);
 
-test("a server started by hand prints a URL that logs a browser in, without the token in it", async () => {
-  const { child, lineWith, url } = startServer([]);
-  const line = await lineWith("Open hiramake");
-  expect(line).toContain(`${url}/${LOGIN_CODE_FRAGMENT}`);
-  const code = line.slice(line.indexOf(LOGIN_CODE_FRAGMENT) + LOGIN_CODE_FRAGMENT.length);
-  const { token } = (await (await post(`${url}/login`, { code })).json()) as { readonly token: string };
-  expect(line).not.toContain(token);
-  expect((await fetch(`${url}/health`, { headers: { authorization: `Bearer ${token}` } })).status).toBe(204);
-  child.kill("SIGTERM");
-  await child.exited;
-}, 20_000);
-
 test("a second server on the same port ends before it touches the data", async () => {
   const port = freePort();
-  const first = startServer([], port);
-  await first.lineWith("Open hiramake");
-  const second = startServer([], port);
+  const first = startServer(port);
+  await first.lineWith("HIRAMAKE_READY");
+  const second = startServer(port);
   expect(await second.child.exited).not.toBe(0);
   expect((await fetch(`${first.url}/`)).status).toBe(200);
   first.child.kill("SIGTERM");

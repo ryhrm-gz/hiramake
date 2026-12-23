@@ -80,31 +80,21 @@ test("a page waits for a server that is still starting", () =>
     { failures: 1 },
   ));
 
-test("a refused token is forgotten and the page loaded again, but not what another tab logged in with since", () =>
+test("a refused token is forgotten and the page loaded again", () =>
   withServer(async (url) => {
     items.set(KEY, "new");
     const session = await open(url);
     await Effect.runPromise(session!.connection.refused);
     expect([items.has(KEY), reloads]).toEqual([false, 1]);
-    items.set(KEY, "newer");
-    await Effect.runPromise(session!.connection.refused);
-    expect([items.get(KEY), reloads]).toEqual(["newer", 2]);
   }));
 
-test("a page loads again for a new login, in another tab or by a URL opened in its own", async () => {
-  const listeners = new Map<string, (event: unknown) => void>();
+test("a page loads again when it is opened with a new code", async () => {
+  const listeners = new Map<string, () => void>();
   setGlobal("window", { addEventListener: (name: string, listener: () => void) => listeners.set(name, listener) });
-  await Effect.runPromise(followLogins("new"));
-  const stored = (key: string, newValue: string | null) => listeners.get("storage")!({ key, newValue });
-
-  stored("hiramake:layout", "{}");
-  stored(KEY, null);
-  stored(KEY, "new");
-  listeners.get("hashchange")!({});
+  await Effect.runPromise(followLogins);
+  listeners.get("hashchange")!();
   expect(reloads).toBe(0);
-  stored(KEY, "newer");
-  expect(reloads).toBe(1);
   openPage("#code=code");
-  listeners.get("hashchange")!({});
-  expect(reloads).toBe(2);
+  listeners.get("hashchange")!();
+  expect(reloads).toBe(1);
 });

@@ -134,7 +134,7 @@ extension Bundle {
     let contents = bundleURL.appending(path: "Contents")
     return Command(
       executable: contents.appending(path: "Helpers/hiramake-server").path(percentEncoded: false),
-      arguments: ["--managed", "--ui", contents.appending(path: "Resources/ui").path(percentEncoded: false)],
+      arguments: ["--ui", contents.appending(path: "Resources/ui").path(percentEncoded: false)],
       environment: environment
     )
   }

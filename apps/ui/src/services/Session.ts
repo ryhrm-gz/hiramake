@@ -5,12 +5,12 @@ import { Api, LOGIN_CODE_FRAGMENT } from "@hiramake/protocol";
 import { reconnectSchedule } from "./HiramakeEvents";
 import type { ServerConnection } from "./ServerConnection";
 
-/** The server's token, kept for the page's reloads and the other tabs. A server that restarts has a new one. */
+/** The server's token, kept for the page's reloads. A server that restarts has a new one. */
 const STORAGE_KEY = "hiramake:token";
 
 const reload = Effect.sync(() => location.reload());
 
-/** The login code the page was opened with, which it takes out of the address bar and the history. */
+/** The login code the page was opened with, which it takes out of the address and the history. */
 const takeLoginCode = Effect.sync(() => {
   if (!location.hash.startsWith(LOGIN_CODE_FRAGMENT)) return null;
   const code = location.hash.slice(LOGIN_CODE_FRAGMENT.length);
@@ -46,10 +46,7 @@ export const openSession = Effect.fnUntraced(function* (url: string) {
 
   const token = localStorage.getItem(STORAGE_KEY);
   if (token === null) return null;
-  const forget = Effect.sync(() => {
-    // Another tab may have logged in anew since.
-    if (localStorage.getItem(STORAGE_KEY) === token) localStorage.removeItem(STORAGE_KEY);
-  });
+  const forget = Effect.sync(() => localStorage.removeItem(STORAGE_KEY));
   const client = yield* HttpApiClient.make(Api, {
     transformClient: HttpClient.mapRequest((request) =>
       request.pipe(HttpClientRequest.prependUrl(url), HttpClientRequest.bearerToken(token)),
@@ -66,15 +63,11 @@ export const openSession = Effect.fnUntraced(function* (url: string) {
 });
 
 /**
- * Loads the page again when it can log in anew: when another tab got a token other than `current`, which is then the
- * only good one, or when a URL with a login code is opened in this tab, which by itself does not load the page.
+ * Loads the page again when the app opens it with a new login code, as after it started its server again: a URL that
+ * differs only in the fragment does not by itself.
  */
-export const followLogins = (current: string | null) =>
-  Effect.sync(() => {
-    window.addEventListener("storage", ({ key, newValue }) => {
-      if (key === STORAGE_KEY && newValue !== null && newValue !== current) location.reload();
-    });
-    window.addEventListener("hashchange", () => {
-      if (location.hash.startsWith(LOGIN_CODE_FRAGMENT)) location.reload();
-    });
+export const followLogins = Effect.sync(() => {
+  window.addEventListener("hashchange", () => {
+    if (location.hash.startsWith(LOGIN_CODE_FRAGMENT)) location.reload();
   });
+});
