@@ -7,7 +7,6 @@ import {
   archivedWorktreeOf,
   historyForWorktree,
   providerLabel,
-  threadStatusLabel,
   threadTitle,
   type WorktreeEntry,
 } from "../../state/WorkspaceState";
@@ -124,7 +123,7 @@ const HistoryRow = (
     .class("group/thread relative flex items-center rounded-lg", shown ? "bg-ui" : "hover:bg-bg-2")
     .children(OpenThreadButton(h, item, shown), DeleteThreadButton(h, item, canDelete));
 
-/** `button`: provider logo, title, the deleted worktree it was kept from, then its approvals or status. */
+/** `button`: provider logo, title, the deleted worktree it was kept from, then its approvals or that it runs. */
 const OpenThreadButton = (h: H, item: HistoryThreadItem, shown: boolean) =>
   Button(h, { onPress: ThreadHistoryMessage.ClickedThread({ threadId: item.threadId }) })
     .attr("aria-current", shown ? "true" : undefined)
@@ -142,14 +141,17 @@ const OpenThreadButton = (h: H, item: HistoryThreadItem, shown: boolean) =>
       HistoryRowStatus(h, item),
     );
 
-/** `span`: how many approvals the thread waits for, or whether it runs, making way for the delete button on hover. */
+/**
+ * `span`: how many approvals the thread waits for, or else that it runs, making way for the delete button on hover. It
+ * keeps that button's room when there is neither.
+ */
 const HistoryRowStatus = (h: H, item: HistoryThreadItem) =>
   h.span
     .class(
-      "shrink-0 text-2xs group-hover/thread:opacity-0 group-has-[[data-delete]:focus-visible]/thread:opacity-0",
-      item.approvalCount > 0 ? "text-ye-tx" : item.status === "running" ? "text-bl-tx" : "text-tx-2",
+      "shrink-0 min-w-5 text-2xs group-hover/thread:opacity-0 group-has-[[data-delete]:focus-visible]/thread:opacity-0",
+      item.approvalCount > 0 ? "text-ye-tx" : "text-bl-tx",
     )
-    .children(item.approvalCount > 0 ? approvalsLabel(item.approvalCount) : threadStatusLabel(item.status));
+    .children(item.approvalCount > 0 ? approvalsLabel(item.approvalCount) : item.status === "running" && "実行中");
 
 const DeleteThreadButton = (h: H, item: HistoryThreadItem, enabled: boolean) =>
   withTip(h, {

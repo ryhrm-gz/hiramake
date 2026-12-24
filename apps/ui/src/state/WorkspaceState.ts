@@ -11,7 +11,6 @@ import {
   type ProviderKind,
   type ProviderModel,
   type ThreadState,
-  type ThreadStatus,
   type WorkspaceState,
   type WorktreeSetupState,
   type WorktreeState,
@@ -157,15 +156,6 @@ export const runningGitAction = (workspace: WorkspaceState, path: string): GitAc
 };
 
 export const threadTitle = (thread: ThreadState): string => thread.title ?? "新しいスレッド";
-
-export const threadStatusLabel = (status: ThreadStatus): string => {
-  switch (status) {
-    case "running":
-      return "実行中";
-    case "idle":
-      return "待機中";
-  }
-};
 
 export const projectDisambiguator = (
   project: ProjectState,

@@ -8,7 +8,13 @@ import { worktreesForProject } from "../../src/state/WorkspaceState";
 import { makeProject, makeThread, makeWorkspace, makeWorktree } from "./lib/builders";
 
 test("ThreadHistory lists the worktree's threads, marks the one shown, and reports the one clicked", () => {
-  const latest = makeThread({ threadId: "t-recent", provider: "antigravity", createdSeq: 5, title: "Latest task" });
+  const latest = makeThread({
+    threadId: "t-recent",
+    provider: "antigravity",
+    createdSeq: 5,
+    title: "Latest task",
+    status: "running",
+  });
   const kept = makeThread({
     threadId: "t-kept",
     projectId: "/Users/me/hiramake",
@@ -39,8 +45,8 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
       .expect(HtmlLocator.role("button", { name: /^Claude.*Kept task/ }))
       .toHaveText(/削除済み Worktree old/);
     expect(s.all(HtmlLocator.role("listitem")).map((item) => Locator.textOf(item))).toEqual([
-      expect.stringContaining("Latest task"),
-      expect.stringContaining("Kept task"),
+      "Latest task実行中",
+      "Kept task削除済み Worktree old",
     ]);
     s.click(HtmlLocator.role("button", { name: /^Claude.*Kept task/ }))
       .emitted(ThreadHistoryEvents.OpenedThread({ threadId: "t-kept" }))
