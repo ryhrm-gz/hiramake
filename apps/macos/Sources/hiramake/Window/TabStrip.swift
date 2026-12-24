@@ -15,6 +15,11 @@ struct TabItem: Identifiable, Equatable {
   var approvals = 0
   /// Where it is among those that can be dragged into another order; nil for the others, which come after them.
   var index: Int?
+
+  fileprivate var accessibilityLabel: String {
+    if approvals > 0 { return "\(title)、承認待ち \(approvals)" }
+    return isRunning ? "\(title)、実行中" : title
+  }
 }
 
 /// A row of tabs that share its width evenly, down to a width at which they scroll, and a button at its end that opens
@@ -46,14 +51,52 @@ struct TabStrip<NewTab: View>: View {
         }
       }
       .padding([.leading, .vertical], 4)
-      newTab
-        .buttonStyle(.plain)
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .foregroundStyle(.secondary)
+      newTab.modifier(NewTabStyle())
     }
     .frame(height: 36)
     .background(.quaternary.opacity(0.7), in: .capsule)
+  }
+}
+
+/// What stands in for a `TabStrip` with a single tab: its title, by which the window can be dragged, and the button that
+/// opens another. Both are where the strip has them.
+struct OnlyTab<NewTab: View>: View {
+  let item: TabItem
+  @ViewBuilder let newTab: NewTab
+
+  var body: some View {
+    HStack(spacing: 0) {
+      TabTitle(item: item)
+        .font(.system(size: 12, weight: .medium))
+        .padding(.leading, 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .contentShape(.rect)
+        .gesture(WindowDragGesture())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.accessibilityLabel)
+        .accessibilityAddTraits(.isStaticText)
+        .help(item.title)
+      newTab.modifier(NewTabStyle())
+    }
+    .frame(height: 36)
+  }
+}
+
+/// The look of the button, or the menu, that opens another tab. A circle as high as a tab is under it while the pointer
+/// is on it.
+private struct NewTabStyle: ViewModifier {
+  @State private var isHovered = false
+
+  func body(content: Content) -> some View {
+    content
+      .buttonStyle(.plain)
+      .menuStyle(.button)
+      .menuIndicator(.hidden)
+      .foregroundStyle(isHovered ? .primary : .secondary)
+      .background {
+        if isHovered { Circle().fill(.quaternary.opacity(0.6)).padding(4) }
+      }
+      .onHover { isHovered = $0 }
   }
 }
 
@@ -153,9 +196,51 @@ private struct TabButton: View {
   @State private var isHovered = false
 
   var body: some View {
+    // In a narrow tab the close button comes where the icon is.
+    TabTitle(item: item, isIconHidden: isHovered && width < 200)
+      .font(.system(size: 12, weight: isSelected ? .medium : .regular))
+      .foregroundStyle(isSelected ? .primary : .secondary)
+      .padding(.horizontal, 10)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background {
+        if isSelected {
+          Color.clear.glassEffect(.regular.interactive(), in: .capsule).matchedGeometryEffect(id: "selected", in: mark)
+        } else if isHovered {
+          Capsule().fill(.quaternary.opacity(0.6))
+        }
+      }
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(item.accessibilityLabel)
+      .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+      .overlay(alignment: .leading) {
+        Button(action: onClose) {
+          // Pressed also beside the circle, at the whole end of the tab, where a miss would pick the tab instead.
+          Label("タブを閉じる", systemImage: "xmark")
+            .labelStyle(.iconOnly)
+            .font(.system(size: 9, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .frame(width: 18, height: 18)
+            .background(.quaternary, in: .circle)
+            .frame(width: 28, height: 28)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .opacity(isHovered ? 1 : 0)
+        .help("タブを閉じる")
+      }
+      .onHover { isHovered = $0 }
+      .help(item.title)
+  }
+}
+
+/// A tab's icon and title, and a dot while its thread runs or waits for an approval.
+private struct TabTitle: View {
+  let item: TabItem
+  var isIconHidden = false
+
+  var body: some View {
     HStack(spacing: 6) {
-      // In a narrow tab the close button comes where the icon is.
-      TabIcon(icon: item.icon).opacity(isHovered && width < 200 ? 0 : 1)
+      TabIcon(icon: item.icon).opacity(isIconHidden ? 0 : 1)
       Text(item.title).lineLimit(1).truncationMode(.tail)
       if item.approvals > 0 {
         StatusDot(color: Flexoki.ye)
@@ -163,43 +248,6 @@ private struct TabButton: View {
         StatusDot(color: Flexoki.bl, isPulsing: true)
       }
     }
-    .font(.system(size: 12, weight: isSelected ? .medium : .regular))
-    .foregroundStyle(isSelected ? .primary : .secondary)
-    .padding(.horizontal, 10)
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .background {
-      if isSelected {
-        Color.clear.glassEffect(.regular.interactive(), in: .capsule).matchedGeometryEffect(id: "selected", in: mark)
-      } else if isHovered {
-        Capsule().fill(.quaternary.opacity(0.6))
-      }
-    }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(accessibilityLabel)
-    .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-    .overlay(alignment: .leading) {
-      Button(action: onClose) {
-        // Pressed also beside the circle, at the whole end of the tab, where a miss would pick the tab instead.
-        Label("タブを閉じる", systemImage: "xmark")
-          .labelStyle(.iconOnly)
-          .font(.system(size: 9, weight: .semibold))
-          .foregroundStyle(.secondary)
-          .frame(width: 18, height: 18)
-          .background(.quaternary, in: .circle)
-          .frame(width: 28, height: 28)
-          .contentShape(.rect)
-      }
-      .buttonStyle(.plain)
-      .opacity(isHovered ? 1 : 0)
-      .help("タブを閉じる")
-    }
-    .onHover { isHovered = $0 }
-    .help(item.title)
-  }
-
-  private var accessibilityLabel: String {
-    if item.approvals > 0 { return "\(item.title)、承認待ち \(item.approvals)" }
-    return item.isRunning ? "\(item.title)、実行中" : item.title
   }
 }
 

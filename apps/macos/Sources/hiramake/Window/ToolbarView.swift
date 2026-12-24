@@ -54,38 +54,48 @@ private struct PanelEdge: View {
   }
 }
 
+/// The shown worktree's tabs. The only one there is has no tab bar, just its title, and can't be closed.
 private struct WorktreeTabs: View {
   let frame: WindowFrame
   let state: TabBarState
 
   var body: some View {
-    TabStrip(
-      items: threadTabs + panelTabs,
-      selection: state.panel?.front == true ? TabItem.id(of: state.panel?.tabs.active) : state.activeKey,
-      onSelect: { id in
-        frame.perform(panelTab(id).map(WindowAction.selectFullPanelTab) ?? .selectTab(key: id))
-      },
-      onClose: { id in
-        frame.perform(panelTab(id).map(WindowAction.closeFullPanelTab) ?? .closeTab(key: id))
-      },
-      onMove: { frame.perform(.moveTab(key: $0, to: $1)) }
-    ) {
-      if state.panel == nil {
-        Button {
-          frame.perform(.newTab)
-        } label: {
-          NewTabLabel()
-        }
-        .help("新しいタブ")
+    let items = threadTabs + panelTabs
+    Group {
+      if items.count == 1 {
+        OnlyTab(item: items[0]) { newTab }
       } else {
-        PanelTabMenu(
-          onNewThread: { frame.perform(.newTab) },
-          onPick: { frame.perform(.selectFullPanelTab($0)) },
-          onNewTerminal: { frame.perform(.newFullPanelTerminal) })
+        TabStrip(
+          items: items,
+          selection: state.panel?.front == true ? TabItem.id(of: state.panel?.tabs.active) : state.activeKey,
+          onSelect: { id in
+            frame.perform(panelTab(id).map(WindowAction.selectFullPanelTab) ?? .selectTab(key: id))
+          },
+          onClose: { id in
+            frame.perform(panelTab(id).map(WindowAction.closeFullPanelTab) ?? .closeTab(key: id))
+          },
+          onMove: { frame.perform(.moveTab(key: $0, to: $1)) }
+        ) { newTab }
       }
     }
     // Another worktree has other tabs, which are not these moved.
     .id(state.path)
+  }
+
+  @ViewBuilder private var newTab: some View {
+    if state.panel == nil {
+      Button {
+        frame.perform(.newTab)
+      } label: {
+        NewTabLabel()
+      }
+      .help("新しいタブ")
+    } else {
+      PanelTabMenu(
+        onNewThread: { frame.perform(.newTab) },
+        onPick: { frame.perform(.selectFullPanelTab($0)) },
+        onNewTerminal: { frame.perform(.newFullPanelTerminal) })
+    }
   }
 
   private var threadTabs: [TabItem] {
