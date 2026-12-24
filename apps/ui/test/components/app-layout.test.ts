@@ -7,7 +7,7 @@ import { AppNoDeps } from "../../src/components/app/App";
 import { PanelButtonsNoDeps } from "../../src/components/app/PanelButtons";
 import { MIN_SIDE_PANEL_WIDTH, SidePanelEvents } from "../../src/components/app/lib/SidePanelModel";
 import { SidePanelNoDeps } from "../../src/components/app/SidePanel";
-import { BranchMenuEvents, BranchMenuNoDeps } from "../../src/components/app/BranchMenu";
+import { GitButtonNoDeps } from "../../src/components/app/GitButton";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
 import { CommandError, CopyText, OpenInEditor, OpenInTerminal, ShowToast } from "../../src/services/Commands";
@@ -181,28 +181,24 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     close("files");
     expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tabs: { items: [], active: null } });
 
-    // Closing the launcher closes the panel, which the branch's menu opens on the changes
+    // Closing the launcher closes the panel, which opens on it again
     close(null);
     expect(childProps(s, SidePanelNoDeps).open).toBe(false);
-    s.childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedChanges()).resolve(
+    toggle();
+    s.childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.SelectedTab({ tab: "changes" })).resolve(
       SaveLayout,
       Component.noop,
     );
     expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tabs: { active: "changes" } });
 
-    // External actions
-    expect(childProps(s, BranchMenuNoDeps)).toEqual({
-      path: wtPath,
-      connected: true,
-      running: null,
-      hasSetup: false,
-      setupRunning: false,
-    });
-    s.childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedOpenInEditor()).expectExact(OpenInEditor);
+    expect(childProps(s, GitButtonNoDeps, `git:${wtPath}`)).toEqual({ path: wtPath, connected: true, running: null });
+
+    // What the sidebar's menu of a worktree does
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedOpenInEditor({ path: wtPath })).expectExact(OpenInEditor);
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath });
     s.resolve(OpenInEditor, { path: wtPath });
 
-    s.childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedOpenInEditor()).fail(
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedOpenInEditor({ path: wtPath })).fail(
       OpenInEditor,
       new CommandError({ message: "Editor failed to launch" }),
     );
@@ -210,13 +206,11 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     s.childEmit(SidebarNoDeps, SidebarAction.DismissedError());
     expect(childProps(s, SidebarNoDeps)?.error).toBeNull();
 
-    s.childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedOpenInTerminal()).expectExact(
-      OpenInTerminal,
-    );
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedOpenInTerminal({ path: wtPath })).expectExact(OpenInTerminal);
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath });
     s.resolve(OpenInTerminal, { path: wtPath });
 
-    s.childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedCopyPath()).expectExact(CopyText);
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedCopyPath({ path: wtPath })).expectExact(CopyText);
     expect(s.pending[0]?.command.args).toEqual({ text: wtPath });
     s.resolve(CopyText, { text: wtPath }).expectExact(ShowToast);
     expect(s.pending[0]?.command.args).toEqual({

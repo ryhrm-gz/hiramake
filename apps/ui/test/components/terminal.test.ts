@@ -10,7 +10,6 @@ import { HiramakeClient } from "../../src/services/HiramakeClient";
 import { AppNoDeps } from "../../src/components/app/App";
 import { PanelButtonsNoDeps } from "../../src/components/app/PanelButtons";
 import { ShowPanelButtons, ShowSidePanel } from "../../src/components/app/lib/windowParts";
-import { BranchMenuEvents, BranchMenuNoDeps } from "../../src/components/app/BranchMenu";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { SidePanelNoDeps } from "../../src/components/app/SidePanel";
 import { SidePanelEvents } from "../../src/components/app/lib/SidePanelModel";
@@ -134,7 +133,7 @@ test("App's shortcuts show the terminal last shown, or a new one, and hide it", 
       .resolve(SaveLayout, Component.noop)
       .childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.SelectedTab({ tab: "terminal-1" }))
       .resolve(SaveLayout, Component.noop)
-      .childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedChanges())
+      .childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.SelectedTab({ tab: "changes" }))
       .resolve(SaveLayout, Component.noop);
     toggleTerminal({ key: "j", meta: true });
     expect(panel().tabs).toEqual({ items: ["terminal-1", "terminal-2", "changes"], active: "terminal-1" });
@@ -151,10 +150,8 @@ test("App's shortcuts show the terminal last shown, or a new one, and hide it", 
     s.childEmit(WorktreeViewNoDeps, featView, TabBarAction.ClickedNewTerminal()).resolve(SaveLayout, Component.noop);
     expect(childProps(s, WorktreeViewNoDeps, featView).panel?.tabs.active).toBe("terminal-3");
 
-    // The branch menu's terminal is an app of its own
-    s.childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedOpenInTerminal()).expectExact(
-      OpenInTerminal,
-    );
+    // The terminal in the sidebar's menu is an app of its own
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedOpenInTerminal({ path: wtPath })).expectExact(OpenInTerminal);
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath });
     s.resolve(OpenInTerminal, { path: wtPath });
   }).pipe(Effect.scoped, Effect.runSync);

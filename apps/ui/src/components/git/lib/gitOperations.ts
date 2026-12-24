@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { canRunGitAction, GitActions, type GitStatus, hasConflicts } from "@hiramake/protocol";
 
-/** What the branch menu does with git: what an agent carries out, and a push and the merges, which need none. */
+/** What the toolbar's button does with git: what an agent carries out, and a push and the merges, which need none. */
 export const GitOperation = Schema.Literals([...GitActions, "push", "mergeFromBase", "mergeIntoBase"]);
 export type GitOperation = typeof GitOperation.Type;
 
@@ -34,25 +34,26 @@ export const canRunGitOperation = (status: GitStatus, operation: GitOperation): 
   }
 };
 
-/**
- * The operations a worktree's menu has, whether or not there is anything to do for them. Only a branch with a base
- * branch can be merged, take that one in or become a pull request, or conflict with that one before any of these.
- * Conflicts that are there come first.
- */
-export const gitOperationsFor = (status: GitStatus | null): ReadonlyArray<GitOperation> => {
-  const conflicted = status !== null && hasConflicts(status);
-  return [
-    ...(conflicted ? ["resolveConflicts" as const] : []),
-    "commit",
-    "commitAndPush",
-    "push",
-    ...(status !== null && status.branch !== null && status.baseBranch !== null
-      ? [
-          "createPullRequest" as const,
-          "mergeFromBase" as const,
-          "mergeIntoBase" as const,
-          ...(conflicted ? [] : ["resolveConflicts" as const]),
-        ]
-      : []),
-  ];
-};
+/** In the order the menu lists them. */
+const LISTED: ReadonlyArray<GitOperation> = [
+  "commit",
+  "commitAndPush",
+  "push",
+  "createPullRequest",
+  "mergeFromBase",
+  "mergeIntoBase",
+  "resolveConflicts",
+];
+
+/** The operations there is something to do for in a worktree with this status. */
+export const availableGitOperations = (status: GitStatus): ReadonlyArray<GitOperation> =>
+  LISTED.filter((operation) => canRunGitOperation(status, operation));
+
+/** What comes next, the first of these that can be done. While none can, neither can the rest. */
+const STEPS: ReadonlyArray<GitOperation> = ["commitAndPush", "commit", "push", "mergeIntoBase", "mergeFromBase"];
+
+/** The operation to offer first: with conflicts there is nothing else to do before they are resolved. */
+export const nextGitOperation = (status: GitStatus): GitOperation | null =>
+  hasConflicts(status)
+    ? "resolveConflicts"
+    : (STEPS.find((operation) => canRunGitOperation(status, operation)) ?? null);

@@ -3,7 +3,7 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Subscription } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Button, Toaster, TooltipProvider } from "effect/ui/kit";
-import { hasWorktreeSetup, normalizeCwd, type WorkspaceState } from "@hiramake/protocol";
+import { normalizeCwd, type WorkspaceState } from "@hiramake/protocol";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import { HiramakeEvents } from "../../services/HiramakeEvents";
 import { EventFeed } from "../../services/EventFeed";
@@ -68,8 +68,8 @@ import {
   worktreeOf,
 } from "../../state/WorkspaceState";
 import { AppMessage, AppModel } from "./lib/AppModel";
-import { BranchMenuNoDeps } from "./BranchMenu";
 import { EmptyState, PanelError } from "./EmptyState";
+import { GitButtonNoDeps } from "./GitButton";
 import {
   currentWorktreePath,
   isConnected,
@@ -249,6 +249,10 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
       ClickedRemoveProject: ({ cwd }) => AppMessage.ClickedRemoveProject({ cwd }),
       SelectedWorktree: ({ path }) => AppMessage.SelectedWorktree({ path }),
       ClickedRemoveWorktree: ({ path }) => AppMessage.ClickedRemoveWorktree({ path }),
+      ClickedOpenInEditor: ({ path }) => AppMessage.ClickedOpenInEditor({ path }),
+      ClickedOpenInTerminal: ({ path }) => AppMessage.ClickedOpenInTerminal({ path }),
+      ClickedCopyPath: ({ path }) => AppMessage.ClickedCopyWorktreePath({ path }),
+      ClickedRunSetup: ({ path }) => AppMessage.ClickedRunWorktreeSetup({ path }),
     },
   });
 });
@@ -364,31 +368,14 @@ const worktreeSetupBanner = AppDef.fragment((h, model: AppModel, entry: Worktree
   }),
 );
 
-/** The worktree's uncommitted lines, in the toolbar after its tabs, and what to do with the worktree. */
-const branchMenu = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, entry: WorktreeEntry) => {
-  const { path } = entry;
-  const project = workspace.projects.get(entry.projectId);
-  const hasSetup = entry.worktreeId !== null && project !== undefined && hasWorktreeSetup(project.worktreeSetup);
-  const setupRunning = entry.setup?.status === "running" || model.runningSetups.includes(path);
-  return BranchMenuNoDeps(h, {
-    key: `branch:${path}`,
-    props: {
-      path,
-      connected: isConnected(h.queries.workspace),
-      running: gitOperationIn(model, workspace, path),
-      hasSetup,
-      setupRunning,
-    },
-    onEmit: {
-      PickedGitOperation: ({ operation }) => AppMessage.PickedGitOperation({ path, operation }),
-      ClickedRunSetup: () => AppMessage.ClickedRunWorktreeSetup({ path }),
-      ClickedChanges: () => AppMessage.SelectedSidePanelTab({ tab: "changes" }),
-      ClickedOpenInEditor: () => AppMessage.ClickedOpenInEditor({ path }),
-      ClickedOpenInTerminal: () => AppMessage.ClickedOpenInTerminal({ path }),
-      ClickedCopyPath: () => AppMessage.ClickedCopyWorktreePath({ path }),
-    },
-  });
-});
+/** What git can do in the worktree, as a button in the toolbar after its tabs. */
+const gitButton = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, { path }: WorktreeEntry) =>
+  GitButtonNoDeps(h, {
+    key: `git:${path}`,
+    props: { path, connected: isConnected(h.queries.workspace), running: gitOperationIn(model, workspace, path) },
+    onEmit: { PickedOperation: ({ operation }) => AppMessage.PickedGitOperation({ path, operation }) },
+  }),
+);
 
 /** The side panel right of the main pane, unless it is full. With no worktree there is none. */
 const sidePanel = AppDef.fragment((h, model: AppModel) => {
@@ -424,7 +411,7 @@ const sidePanel = AppDef.fragment((h, model: AppModel) => {
         ToggledFull: () => AppMessage.ToggledFullSidePanel(),
       },
     }),
-    branchMenu(h, model, workspaceResult.value, main.entry),
+    gitButton(h, model, workspaceResult.value, main.entry),
   ];
 });
 

@@ -30,6 +30,8 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     public let isRoot: Bool
     public let runningCount: Int
     public let approvalCount: Int
+    /// Whether the project has a setup to run in it.
+    public let hasSetup: Bool
     public let setupStatus: SetupStatus?
     public let deleting: Bool
 
@@ -136,36 +138,21 @@ public struct TabBarState: Decodable, Equatable, Sendable {
   public internal(set) var panel: Panel?
 }
 
-public struct BranchMenuState: Decodable, Equatable, Sendable {
-  public struct Lines: Decodable, Equatable, Sendable {
-    public let files: Int
-    public let additions: Int
-    public let deletions: Int
-  }
-  public struct Next: Decodable, Equatable, Sendable {
-    /// The item that does it.
-    public let value: String
-    public let label: String
-    public let conflict: Bool
-  }
+/// What git can do in the shown worktree. There is none while it can do nothing.
+public struct GitButtonState: Decodable, Equatable, Sendable {
   public struct Item: Decodable, Equatable, Identifiable, Sendable {
     public let value: String
     public let label: String
-    /// How much it takes, why it can't be picked, or that it is being done.
+    /// How much it takes, as `↑1`.
     public let note: String?
-    public let disabled: Bool
 
     public var id: String { value }
   }
 
-  /// The uncommitted ones; nil until git's status is read, or when it can't be.
-  public let lines: Lines?
-  /// The git operation on its way.
-  public let running: String?
-  /// Commits to push or to take in while something else is next.
-  public let counts: [String]
-  public let next: Next?
-  public let git: [Item]
+  /// What a press does, or what is being done while `running`.
+  public let main: Item
+  public let running: Bool
+  /// What else can be picked now.
   public let others: [Item]
 }
 
@@ -200,6 +187,10 @@ public enum WindowAction: Equatable, Sendable {
   case removeProject(cwd: String)
   case selectWorktree(path: String)
   case removeWorktree(path: String)
+  case openInEditor(path: String)
+  case openInTerminal(path: String)
+  case copyPath(String)
+  case runSetup(path: String)
 
   case selectTab(key: String)
   /// `to` is the tab's index once it has moved.
@@ -212,7 +203,7 @@ public enum WindowAction: Equatable, Sendable {
   case selectFullPanelTab(SidePanelTab?)
   case closeFullPanelTab(SidePanelTab?)
 
-  case pickBranchMenuItem(String)
+  case pickGitOperation(String)
 
   case newPanelTerminal
   case selectPanelTab(SidePanelTab?)
@@ -241,6 +232,10 @@ public enum WindowAction: Equatable, Sendable {
     case .removeProject(let cwd): (.sidebar, action("ClickedRemoveProject", ["cwd": cwd]))
     case .selectWorktree(let path): (.sidebar, action("SelectedWorktree", ["path": path]))
     case .removeWorktree(let path): (.sidebar, action("ClickedRemoveWorktree", ["path": path]))
+    case .openInEditor(let path): (.sidebar, action("ClickedOpenInEditor", ["path": path]))
+    case .openInTerminal(let path): (.sidebar, action("ClickedOpenInTerminal", ["path": path]))
+    case .copyPath(let path): (.sidebar, action("ClickedCopyPath", ["path": path]))
+    case .runSetup(let path): (.sidebar, action("ClickedRunSetup", ["path": path]))
     case .selectTab(let key): (.tabBar, action("SelectedTab", ["key": key]))
     case .moveTab(let key, let to): (.tabBar, action("MovedTab", ["key": key, "to": to]))
     case .closeTab(let key): (.tabBar, action("ClosedTab", ["key": key]))
@@ -248,7 +243,7 @@ public enum WindowAction: Equatable, Sendable {
     case .newFullPanelTerminal: (.tabBar, action("ClickedNewTerminal"))
     case .selectFullPanelTab(let item): (.tabBar, action("SelectedPanelTab", tab(item)))
     case .closeFullPanelTab(let item): (.tabBar, action("ClosedPanelTab", tab(item)))
-    case .pickBranchMenuItem(let value): (.branchMenu, action("PickedItem", ["value": value]))
+    case .pickGitOperation(let value): (.gitButton, action("PickedItem", ["value": value]))
     case .newPanelTerminal: (.sidePanel, action("ClickedNewTerminal"))
     case .selectPanelTab(let item): (.sidePanel, action("SelectedTab", tab(item)))
     case .closePanelTab(let item): (.sidePanel, action("ClosedTab", tab(item)))

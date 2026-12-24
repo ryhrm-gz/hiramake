@@ -10,7 +10,7 @@ public final class WindowFrame {
     case sidebar = "Sidebar"
     case worktreeGit = "WorktreeGit"
     case tabBar = "TabBar"
-    case branchMenu = "BranchMenu"
+    case gitButton = "GitButton"
     case sidePanel = "SidePanel"
     case panelButtons = "PanelButtons"
     case composer = "Composer"
@@ -29,7 +29,7 @@ public final class WindowFrame {
   /// By the worktree's path.
   public private(set) var git: [String: WorktreeGitState] = [:]
   public private(set) var tabBar: TabBarState?
-  public private(set) var branchMenu: BranchMenuState?
+  public private(set) var gitButton: GitButtonState?
   public private(set) var sidePanel: SidePanelState?
   public private(set) var panelButtons: PanelButtonsState?
   public private(set) var composer: Composer?
@@ -57,7 +57,7 @@ public final class WindowFrame {
     case .sidebar: sidebar = try state()
     case .worktreeGit: git[header.id] = try state()
     case .tabBar: tabBar = try state()
-    case .branchMenu: branchMenu = try state()
+    case .gitButton: gitButton = try state()
     case .sidePanel: sidePanel = try state()
     case .panelButtons: panelButtons = try state()
     case .composer:
@@ -76,7 +76,7 @@ public final class WindowFrame {
     sidebar = nil
     git = [:]
     tabBar = nil
-    branchMenu = nil
+    gitButton = nil
     sidePanel = nil
     panelButtons = nil
     composer = nil

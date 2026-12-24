@@ -1,22 +1,28 @@
 import SwiftUI
 
-/// The icons that the sidebar, the composer and the menu of a model have in common with the page. `tabler.ts` copies
+/// The icons that the sidebar, the composer, the git button and the app's own menus have in common with the page. `tabler.ts` copies
 /// those named here into the app.
 enum TablerIcon: String {
+  case arrowDown = "outline/arrow-down"
   case arrowUp = "outline/arrow-up"
   case bolt = "outline/bolt"
   case check = "outline/check"
   case chevronDown = "outline/chevron-down"
   case chevronRight = "outline/chevron-right"
   case close = "outline/x"
+  case cloudUpload = "outline/cloud-upload"
   case cube = "outline/cube"
   case file = "outline/file"
   case folder = "outline/folder"
   case folderPlus = "outline/folder-plus"
+  case gitCommit = "outline/git-commit"
+  case gitMerge = "outline/git-merge"
+  case gitPullRequest = "outline/git-pull-request"
   case plus = "outline/plus"
   case settings = "outline/settings"
   case star = "filled/star"
   case trash = "outline/trash"
+  case wand = "outline/wand"
 
   /// In the color of the text around it, as wide and as high as `size`.
   func image(size: CGFloat = 16) -> some View {

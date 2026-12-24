@@ -1,9 +1,9 @@
 import { Effect, Option, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
 import {
-  BranchMenuAction,
-  BranchMenuState,
   ComposerState,
+  GitButtonAction,
+  GitButtonState,
   PanelButtonsAction,
   PanelButtonsState,
   SidebarAction,
@@ -148,10 +148,10 @@ export const ShowTabBar = Mount.makeStream(
   (_: HTMLElement, _args, changes) => showActivePart("TabBar", changes, TabBarAction),
 );
 
-export const ShowBranchMenu = Mount.makeStream(
-  "ShowBranchMenu",
-  { args: { state: BranchMenuState } },
-  (_: HTMLElement, _args, changes) => showActivePart("BranchMenu", changes, BranchMenuAction),
+export const ShowGitButton = Mount.makeStream(
+  "ShowGitButton",
+  { args: { state: GitButtonState } },
+  (_: HTMLElement, _args, changes) => showActivePart("GitButton", changes, GitButtonAction),
 );
 
 export const ShowSidePanel = Mount.makeStream(

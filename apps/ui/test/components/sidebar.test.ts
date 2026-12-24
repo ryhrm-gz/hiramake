@@ -28,6 +28,7 @@ test("Sidebar has the app show the projects, and passes on what the user does wi
             isRoot: true,
             runningCount: 0,
             approvalCount: 0,
+            hasSetup: false,
             setupStatus: null,
             deleting: false,
           },
@@ -51,6 +52,10 @@ test("Sidebar has the app show the projects, and passes on what the user does wi
       SidebarAction.ClickedRemoveProject({ cwd: "/code/app" }),
       SidebarAction.SelectedWorktree({ path: "/code/app" }),
       SidebarAction.ClickedRemoveWorktree({ path: "/code/app" }),
+      SidebarAction.ClickedOpenInEditor({ path: "/code/app" }),
+      SidebarAction.ClickedOpenInTerminal({ path: "/code/app" }),
+      SidebarAction.ClickedCopyPath({ path: "/code/app" }),
+      SidebarAction.ClickedRunSetup({ path: "/code/app" }),
     ]) {
       s.mounted(ShowSidebar, action).emitted(action);
     }

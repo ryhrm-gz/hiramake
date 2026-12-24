@@ -1,12 +1,12 @@
 # The window
 
-`Sources/hiramake/Window` has the window with the page in a native frame: the sidebar (`SidebarView.swift`) and the toolbar (`WindowToolbar.swift`), which has the tabs (`ToolbarView.swift`, `TabStrip.swift`), the branch menu (`BranchMenuView.swift`) and the side panel's buttons. The page keeps the state of all of it; the chat, the diffs, the files and the terminals are its own. Over the page lies the composer (below).
+`Sources/hiramake/Window` has the window with the page in a native frame: the sidebar (`SidebarView.swift`) and the toolbar (`WindowToolbar.swift`), which has the tabs (`ToolbarView.swift`, `TabStrip.swift`), the git button (`GitButtonView.swift`) and the side panel's buttons. The page keeps the state of all of it; the chat, the diffs, the files and the terminals are its own. Over the page lies the composer (below).
 
 - `WindowFrame` (`HiramakeCore`) is what the frame shows. The page posts each part as JSON to the message handler `frame`, and an action goes back as the event `hiramake-window-action` on the page's window (`PageWindow.swift`, and `lib/windowParts.ts` in `apps/ui`). `perform` also shows at once what an action only picks or moves, and the page then tells the same.
 - The parts and actions are in `packages/protocol/src/window.ts` and in `WindowParts.swift`. For a new one, change both and `Fixtures/window.json`; `test/window.test.ts` and `WindowFrameTests.swift` fail where the sides differ.
 - `WindowSplit` lays the page under the sidebar and the toolbar, as large as the window, so the page is not resized when the sidebar opens. The page is told the sidebar's width and how long it takes to get there, and moves along in CSS. Keep the curve in `toggleSidebar` in step with `App.ts`, and the times and the curve in `ToolbarView` with `SidePanel.ts`.
 - The toolbar's ground is the page, which is told its height and keeps clear of it (`--toolbar-height`). What goes on from the page into the toolbar, as the line at the side panel's edge, is the page's to draw: the app's and the page's own never move in the same frame. In full screen the system moves the toolbar to a window of its own with a gray ground, which `FullScreenBar` takes away. Only while the menu bar pushes the toolbar down over the page does it have a ground, in the page's color.
-- Use the system's controls, glass and symbols for the toolbar, and Flexoki only where color says something: running, waiting, failed, lines added and deleted.
+- Use the system's controls, glass and symbols for the toolbar (the git button has the page's icons, as its menu does), and Flexoki only where color says something: running, waiting, failed, lines added and deleted.
 - The sidebar is the system's only as a pane: it folds, resizes and keeps its width. What is in it has the look of the page, not of a system list: the ground `side`, a row under the pointer `side2` and the picked one `side3`, and the sizes of the page's own rows (`SidebarRow`, 32 points high with text of 13). So are its icons: the page's Tabler ones, not the system's symbols. `TablerIcon.swift` names them, and `tabler.ts` copies those into the app.
 
 # The composer
@@ -27,7 +27,8 @@ Wherever a model is picked, in the composer and in the settings, it is with `Mod
 
 - `ModelMenu` (`HiramakeCore`) is what there is to pick from. The composer's comes from the page (`ComposerState.modelMenu`), those of the settings from `SettingsStore` (`menu(for:)`, `defaultsMenu(of:)`). A default has the name of the model it stands for (`resolved`), and goes by that where it is picked.
 - `ModelPicking` (`HiramakeCore`) is the open one: its rows, what is highlighted, and what the pointer and the keys do. A row for the provider is there only with more than one to pick from, so not in a thread. `ModelMenuLayout` has the cards' places, by which both the views and the pointer go.
-- `ModelPickerPopup` has it in a panel of its own, which has the keyboard and stays until something is picked or another place is clicked. A provider leaves it open, to pick its model next.
+- `ModelPickerPopup` opens it. A provider leaves it open, to pick its model next.
+- What it has in common with the git button's menu is in `Sources/hiramake/GlassMenu`, for any other that is to look the same: `MenuPopup` is the panel, which has the keyboard and stays until something is picked or another place is clicked, `PopupAnchor` its button, and `glassCard`, `menuText` and `MenuRow` the look. That one (`GitMenu.swift`) lists all that can be done, first what the button itself does, with a check mark. A pick does it at once.
 
 # Usage
 

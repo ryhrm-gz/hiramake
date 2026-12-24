@@ -7,7 +7,7 @@ import { HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import { HiramakeClient } from "../../src/services/HiramakeClient";
 import { AppNoDeps } from "../../src/components/app/App";
-import { BranchMenuEvents, BranchMenuNoDeps } from "../../src/components/app/BranchMenu";
+import { GitButtonEvents, GitButtonNoDeps } from "../../src/components/app/GitButton";
 import { ShowPanelButtons, ShowSidePanel, ShowWorktreeGit } from "../../src/components/app/lib/windowParts";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
@@ -57,7 +57,7 @@ import { childProps, launcherButton, togglePanel } from "./lib/scene";
 
 test("App has an agent carry out one git action at a time in a worktree, in a thread it shows", () => {
   const cwd = "/Users/me/hiramake";
-  const menu = `branch:${cwd}`;
+  const button = `git:${cwd}`;
   const workspace = (...threads: ReadonlyArray<ThreadState>) =>
     makeWorkspace({
       lastSeq: 1 + threads.length,
@@ -67,9 +67,9 @@ test("App has an agent carry out one git action at a time in a worktree, in a th
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.loaded("workspace", workspace()).loaded("providerModels", { providers: sampleProviderCatalog });
-    const running = () => childProps(s, BranchMenuNoDeps, menu).running;
+    const running = () => childProps(s, GitButtonNoDeps, button).running;
     const pickOperation = (operation: GitOperation) =>
-      s.childEmit(BranchMenuNoDeps, menu, BranchMenuEvents.PickedGitOperation({ operation }));
+      s.childEmit(GitButtonNoDeps, button, GitButtonEvents.PickedOperation({ operation }));
 
     pickOperation("commit")
       .fail(StartGitAction, new CommandError({ message: "no provider" }))
@@ -101,16 +101,16 @@ test("App has an agent carry out one git action at a time in a worktree, in a th
 
 test("App pushes and merges without an agent, one git operation at a time, and tells how it went", () => {
   const cwd = "/Users/me/hiramake";
-  const menu = `branch:${cwd}`;
+  const button = `git:${cwd}`;
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.loaded(
       "workspace",
       makeWorkspace({ lastSeq: 1, projects: new Map([[cwd, makeProject(cwd, { addedSeq: 1 })]]) }),
     ).loaded("providerModels", { providers: sampleProviderCatalog });
-    const running = () => childProps(s, BranchMenuNoDeps, menu).running;
+    const running = () => childProps(s, GitButtonNoDeps, button).running;
     const pickOperation = (operation: GitOperation) =>
-      s.childEmit(BranchMenuNoDeps, menu, BranchMenuEvents.PickedGitOperation({ operation }));
+      s.childEmit(GitButtonNoDeps, button, GitButtonEvents.PickedOperation({ operation }));
 
     pickOperation("push").expectExact(PushBranch);
     expect(s.pending[0]?.command.args).toEqual({ path: cwd });

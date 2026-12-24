@@ -21,13 +21,13 @@ struct GitSettings: View {
     } header: {
       SettingHeading(
         "操作ごとのモデル",
-        "ブランチのメニューから選んだ操作は、ここで選んだモデルが新しいスレッドで実行します。コマンドの実行に承認が要るかどうかは、エージェントの権限モードに従います。プッシュとマージはモデルを使わず、git をそのまま実行します。")
+        "ツールバーの git ボタンから選んだ操作は、ここで選んだモデルが新しいスレッドで実行します。コマンドの実行に承認が要るかどうかは、エージェントの権限モードに従います。プッシュとマージはモデルを使わず、git をそのまま実行します。")
     }
   }
 }
 
 extension GitAction {
-  /// As the UI's branch menu has it (`apps/ui/src/components/git/lib/gitOperations.ts`).
+  /// As the toolbar's git button has it (`apps/ui/src/components/git/lib/gitOperations.ts`).
   fileprivate var title: String {
     switch self {
     case .commit: "コミット"

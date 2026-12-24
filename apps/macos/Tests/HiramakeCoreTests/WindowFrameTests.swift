@@ -25,6 +25,10 @@ private let actions: [WindowAction] = [
   .removeProject(cwd: "/code/app"),
   .selectWorktree(path: "/wt/two"),
   .removeWorktree(path: "/wt/two"),
+  .openInEditor(path: "/wt/two"),
+  .openInTerminal(path: "/wt/two"),
+  .copyPath("/wt/two"),
+  .runSetup(path: "/wt/two"),
   .selectTab(key: "t2"),
   .moveTab(key: "t1", to: 2),
   .closeTab(key: "t1"),
@@ -32,7 +36,7 @@ private let actions: [WindowAction] = [
   .newFullPanelTerminal,
   .selectFullPanelTab(.changes),
   .closeFullPanelTab(nil),
-  .pickBranchMenuItem("commit"),
+  .pickGitOperation("commit"),
   .newPanelTerminal,
   .selectPanelTab(.files),
   .closePanelTab(nil),
@@ -70,7 +74,7 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(frame.git["/wt/two"]?.changedFiles == 3)
   #expect(frame.tabBar?.tabs.map(\.provider) == [.claude, .antigravity, nil])
   #expect(frame.tabBar?.panel?.tabs.active == .files)
-  #expect(frame.branchMenu?.next?.value == "commit")
+  #expect(frame.gitButton?.main.value == "commitAndPush")
   #expect(frame.sidePanel?.tabs.items == [.changes, .files, .history, .terminal(1), .terminal(12)])
   #expect(frame.panelButtons?.terminalRunning == true)
   let composer = try #require(frame.composer)
@@ -127,7 +131,7 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(frame.sidebar != nil)
 
   frame.reset()
-  #expect(frame.sidebar == nil && frame.branchMenu == nil && frame.sidePanel == nil && frame.panelButtons == nil)
+  #expect(frame.sidebar == nil && frame.gitButton == nil && frame.sidePanel == nil && frame.panelButtons == nil)
   #expect(frame.composer == nil && frame.composerPlaces.isEmpty)
   #expect(throws: (any Error).self) { try frame.receive(Data(#"{ "part": "Footer", "id": "", "state": null }"#.utf8)) }
 }

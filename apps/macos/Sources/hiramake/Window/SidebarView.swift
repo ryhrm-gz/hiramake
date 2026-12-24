@@ -198,7 +198,20 @@ private struct WorktreeRow: View {
     .onHover { isHovered = $0 }
     .help(worktree.path)
     .contextMenu {
+      Button("エディターで開く", systemImage: "chevron.left.forwardslash.chevron.right") {
+        frame.perform(.openInEditor(path: worktree.path))
+      }
+      .disabled(!state.connected)
+      Button("ターミナルで開く", systemImage: "terminal") { frame.perform(.openInTerminal(path: worktree.path)) }
+        .disabled(!state.connected)
+      Button("パスをコピー", systemImage: "document.on.document") { frame.perform(.copyPath(worktree.path)) }
+      if worktree.hasSetup {
+        Divider()
+        Button("セットアップを実行", systemImage: "play") { frame.perform(.runSetup(path: worktree.path)) }
+          .disabled(!state.connected || worktree.setupStatus == .running)
+      }
       if !worktree.isRoot {
+        Divider()
         Button("Worktree を削除…", systemImage: "trash", role: .destructive, action: remove).disabled(!canRemove)
       }
     }

@@ -1,8 +1,9 @@
 import HiramakeCore
 import SwiftUI
 
-/// What is in the toolbar between the sidebar and the buttons at its end: the shown worktree's tabs and its menu, and
-/// above the side panel the tabs of that one. The line at the panel's edge is the page's, which goes on under the toolbar.
+/// What is in the toolbar between the sidebar and the buttons at its end: the shown worktree's tabs and what git can
+/// do in it, and above the side panel the tabs of that one. The line at the panel's edge is the page's, which goes on
+/// under the toolbar.
 struct ToolbarView: View {
   let frame: WindowFrame
   let room: ToolbarRoom
@@ -17,10 +18,13 @@ struct ToolbarView: View {
       ZStack(alignment: .leading) {
         HStack(spacing: 8) {
           if let tabBar = frame.tabBar { WorktreeTabs(frame: frame, state: tabBar) } else { Spacer(minLength: 0) }
-          if let menu = frame.branchMenu {
-            BranchMenuView(state: menu, isShort: mainWidth < 420) { frame.perform(.pickBranchMenuItem($0)) }
+          if let git = frame.gitButton {
+            GitButtonView(state: git, isShort: mainWidth < 420) { frame.perform(.pickGitOperation($0)) }
+              .transition(reduceMotion ? .opacity : .gitButton)
           }
         }
+        // The tabs make way as it comes, and it grows and shrinks with its label.
+        .animation(reduceMotion ? .easeOut(duration: 0.2) : .bouncy(duration: 0.45, extraBounce: 0.1), value: frame.gitButton)
         .frame(width: max(mainWidth, 0))
         if let state = frame.sidePanel {
           SidePanelTabStrip(frame: frame, state: state)

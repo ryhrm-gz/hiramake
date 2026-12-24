@@ -6,7 +6,6 @@ import { Locator } from "effect/ui/testing";
 import { SidebarAction } from "@hiramake/protocol/window";
 import { WorktreeSetupBannerEvents, WorktreeSetupBannerNoDeps } from "../../src/components/app/WorktreeSetupBanner";
 import { AppNoDeps } from "../../src/components/app/App";
-import { BranchMenuEvents, BranchMenuNoDeps } from "../../src/components/app/BranchMenu";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { CommandError, RunWorktreeSetup } from "../../src/services/Commands";
 import { sampleProviderCatalog } from "../../src/fixtures/workspace";
@@ -93,7 +92,7 @@ test("App runs a worktree's setup again, and hides its failure until it is run o
     s.childEmit(WorktreeSetupBannerNoDeps, key, WorktreeSetupBannerEvents.ClickedDismiss());
     expect(banner().dismissed).toBe(true);
 
-    s.childEmit(BranchMenuNoDeps, `branch:${path}`, BranchMenuEvents.ClickedRunSetup()).expectExact(RunWorktreeSetup);
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedRunSetup({ path })).expectExact(RunWorktreeSetup);
     expect(s.pending[0]?.command.args).toEqual({ path });
     expect(banner()).toMatchObject({ rerunning: true, dismissed: false });
     // It is not started twice

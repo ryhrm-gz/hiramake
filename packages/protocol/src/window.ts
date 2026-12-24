@@ -1,6 +1,6 @@
 /**
- * What the page and the app's window tell each other. The window's frame is native: the sidebar, and the tabs, the
- * branch's menu and the buttons in its toolbar. So is the composer, which the app lays over the page. The page has the
+ * What the page and the app's window tell each other. The window's frame is native: the sidebar, and the tabs and the
+ * buttons in its toolbar. So is the composer, which the app lays over the page. The page has the
  * state of all of it. It shows a part by its state, and gets back what the user does with it as an action of that part.
  *
  * The app has the same in Swift (`WindowParts.swift`, `ComposerParts.swift`), and `test/window.test.ts` in `apps/macos` holds both to one file.
@@ -19,6 +19,8 @@ export const SidebarWorktreeItem = Schema.Struct({
   isRoot: Schema.Boolean,
   runningCount: Schema.Int,
   approvalCount: Schema.Int,
+  /** Whether the project has a setup to run in it. */
+  hasSetup: Schema.Boolean,
   setupStatus: Schema.NullOr(WorktreeSetupStatus),
   deleting: Schema.Boolean,
 });
@@ -56,6 +58,10 @@ export const SidebarAction = UiSchema.TaggedEnum({
   ClickedRemoveProject: { cwd: Schema.String },
   SelectedWorktree: { path: Schema.String },
   ClickedRemoveWorktree: { path: Schema.String },
+  ClickedOpenInEditor: { path: Schema.String },
+  ClickedOpenInTerminal: { path: Schema.String },
+  ClickedCopyPath: { path: Schema.String },
+  ClickedRunSetup: { path: Schema.String },
 });
 export type SidebarAction = typeof SidebarAction.Type;
 
@@ -118,31 +124,26 @@ export const TabBarAction = UiSchema.TaggedEnum({
 });
 export type TabBarAction = typeof TabBarAction.Type;
 
-export const BranchMenuItem = Schema.Struct({
+export const GitButtonItem = Schema.Struct({
   value: Schema.String,
   label: Schema.String,
-  /** How much it takes, why it can't be picked, or that it is being done. */
+  /** How much it takes, as `↑1`. */
   note: Schema.NullOr(Schema.String),
-  disabled: Schema.Boolean,
 });
-export type BranchMenuItem = typeof BranchMenuItem.Type;
+export type GitButtonItem = typeof GitButtonItem.Type;
 
-export const BranchMenuState = Schema.Struct({
-  /** The uncommitted lines; null until git's status is read, or when it can't be. */
-  lines: Schema.NullOr(Schema.Struct({ files: Schema.Int, additions: Schema.Int, deletions: Schema.Int })),
-  /** The git operation on its way. */
-  running: Schema.NullOr(Schema.String),
-  /** Commits to push or to take in while something else is next, as `↑1`. */
-  counts: Schema.Array(Schema.String),
-  /** The next thing to do, by the item that does it. */
-  next: Schema.NullOr(Schema.Struct({ value: Schema.String, label: Schema.String, conflict: Schema.Boolean })),
-  git: Schema.Array(BranchMenuItem),
-  others: Schema.Array(BranchMenuItem),
+/** What git can do in the shown worktree. There is none while it can do nothing. */
+export const GitButtonState = Schema.Struct({
+  /** What a press does, or what is being done while `running`. */
+  main: GitButtonItem,
+  running: Schema.Boolean,
+  /** What else can be picked now. */
+  others: Schema.Array(GitButtonItem),
 });
-export type BranchMenuState = typeof BranchMenuState.Type;
+export type GitButtonState = typeof GitButtonState.Type;
 
-export const BranchMenuAction = UiSchema.TaggedEnum({ PickedItem: { value: Schema.String } });
-export type BranchMenuAction = typeof BranchMenuAction.Type;
+export const GitButtonAction = UiSchema.TaggedEnum({ PickedItem: { value: Schema.String } });
+export type GitButtonAction = typeof GitButtonAction.Type;
 
 /** The side panel beside the chat, which the page slides in and out: `open` tells where it is going. */
 export const SidePanelState = Schema.Struct({
@@ -270,7 +271,7 @@ export const WindowParts = {
   Sidebar: SidebarState,
   WorktreeGit: WorktreeGitState,
   TabBar: TabBarState,
-  BranchMenu: BranchMenuState,
+  GitButton: GitButtonState,
   SidePanel: SidePanelState,
   PanelButtons: PanelButtonsState,
   Composer: ComposerState,
@@ -281,7 +282,7 @@ export const WindowParts = {
 export const WindowActions = {
   Sidebar: SidebarAction,
   TabBar: TabBarAction,
-  BranchMenu: BranchMenuAction,
+  GitButton: GitButtonAction,
   SidePanel: SidePanelAction,
   PanelButtons: PanelButtonsAction,
   Composer: ComposerAction,

@@ -72,10 +72,10 @@ The card a message is written in, for a new thread and for a reply, is native: `
 
 # The window's frame
 
-The sidebar, and the tabs, the branch menu and the buttons in the toolbar are native: SwiftUI and AppKit in `apps/macos/Sources/hiramake/Window` draw them. The page has the state of all of it, and `App` handles what the user does there as it would any event.
+The sidebar, and the tabs, the git button and the panel's buttons in the toolbar are native: SwiftUI and AppKit in `apps/macos/Sources/hiramake/Window` draw them. The page has the state of all of it, and `App` handles what the user does there as it would any event.
 
 - `@hiramake/protocol/window` has the state and the actions of each part, and the app has the same in `WindowParts.swift`. For a change, see `apps/macos/AGENTS.md`.
-- A component stands for each part: `Sidebar`, `WorktreeGit` (one for each worktree), `WorktreeView` (the tabs), `BranchMenu`, `SidePanel` and `PanelButtons`. It builds the state from its props and queries, and puts it on an element that shows nothing with a `Show…` mount (`app/lib/windowParts.ts`), which posts it to the app whenever it changes and reports the actions. The part is there for as long as the element is.
+- A component stands for each part: `Sidebar`, `WorktreeGit` (one for each worktree), `WorktreeView` (the tabs), `GitButton`, `SidePanel` and `PanelButtons`. It builds the state from its props and queries, and puts it on an element that shows nothing with a `Show…` mount (`app/lib/windowParts.ts`), which posts it to the app whenever it changes and reports the actions. The part is there for as long as the element is.
 - Keep such a state small, and out of it what changes with each piece of streamed text: all of it goes to the app again.
 - The page is as wide as the window and goes on under the sidebar. `App`'s root leaves `--sidebar-width` free, over `--sidebar-duration`, which the app sets (`PageWindow.swift`). It goes on under the toolbar too: the main pane and the side panel each leave `--toolbar-height` free at their top, where only the panel's edge is drawn. The app draws no line there, as it could not keep up with the page's.
 - In a scene, `expectMount(ShowTabBar({ state }))` checks what is shown, and `mounted(ShowTabBar, action)` is the user's action. In the workbench there is no frame.
@@ -84,6 +84,7 @@ The sidebar, and the tabs, the branch menu and the buttons in the toolbar are na
 
 `app/Sidebar.ts` tells the window's sidebar the projects and their worktrees.
 
+- What acts on a worktree as a whole, other than git, is in the context menu of its row: opening it in the editor or an external terminal, copying its path, its setup and its removal. The toolbar's git button is not always there.
 - A worktree is created with one random name for its folder and its branch, and the server renames the branch after the first prompt sent in it. Until then (`isUnnamedWorktree`) `worktreeLabel` is 「新しいワークツリー」, dimmed in the sidebar. Where the branch itself matters, as in the removal dialog, use `entry.branch`.
 - A star follows the name of the project's primary branch (`isPrimary` of `WorktreeGit`), which the server tells in `GitStatus.primaryBranch`. A repository without a remote has none.
 - `model.error` is shown by the app in an alert, and is gone once that is dismissed.
@@ -105,14 +106,14 @@ The worktree's changes (`git/GitDiffPanel.ts`), files (`files/FilesPanel.ts`), p
 - Build a pane of it from what both share: `paneHeaderClass` and the notices in `files/lib/styles.ts`, `PaneActions`, `PathLabel`, and a tree of `buildTree` / `treeRows` (`files/lib/fileTree.ts`) drawn with `TreeList`, `FolderRow` and `FileRow`.
 - Draw code with `CodeRows` (`code/CodeRows.ts`): numbered, highlighted lines of which only those in view are in the DOM. `code/lib/tokenClass.ts` gives a highlight scope its color.
 
-# Branch menu
+# Git button
 
-`app/BranchMenu.ts`, whose button is in the toolbar after the worktree's tabs, shows the uncommitted lines of `WorktreeGitStatus` (`+1 −33`, or 「変更なし」) with a chevron. What acts on the worktree as a whole goes in its menu: the git actions, its changes, opening it in the editor or an external terminal, and copying its path. The branch itself is under the composer (`git/WorktreeBranch.ts` in `thread/ThreadFooter.ts`), with its folder only in the tip. That has the home folder as `~` (`tildePath`), which `App` gets from the server (`homeDir` of `GET /host`).
+`app/GitButton.ts` is the button in the toolbar after the worktree's tabs. A press does the next thing git can do in the worktree, and the chevron at its end opens a menu of all that can be done now. It springs out when there is something to do and is gone when there is nothing. The branch and its uncommitted lines (`+4 -1`, nothing without any) are under the composer (`git/WorktreeBranch.ts` in `thread/ThreadFooter.ts`), with the folder only in the tip. That has the home folder as `~` (`tildePath`), which `App` gets from the server (`homeDir` of `GET /host`).
 
-- Its git operations (`GitOperation` in `git/lib/gitOperations.ts`) are of two kinds. A push and the merges run git as it is, through the server's `pushBranch`, `mergeFromBase` (takes what is new in the base branch into the worktree's) and `mergeIntoBase`. The others take judgement, a message to write or a conflict to settle, so they are for an agent.
+- The operations (`GitOperation` in `git/lib/gitOperations.ts`) are of two kinds. A push and the merges run git as it is, through the server's `pushBranch`, `mergeFromBase` (takes what is new in the base branch into the worktree's) and `mergeIntoBase`. The others take judgement, a message to write or a conflict to settle, so they are for an agent.
 - What an agent does is a git action (`GitAction` in `@hiramake/protocol`): a thread with a fixed prompt (`gitActionPrompts.ts` on the server), run by the model that the `gitActions` setting has for it. It follows the provider's permission mode, so the agent may ask for approval.
-- `canRunGitOperation` says whether there is something to do for an operation; for git actions it asks `canRunGitAction`, which the server checks too. `git/lib/gitOperations.ts` also has which operations the menu lists and their labels. Their icons are in `BranchMenuView.swift`, by the item's `value`.
-- The button names the next step, 「コミット可能」, then 「プッシュ可能」, then 「マージ可能」, then 「取り込み可能」, or 「競合あり」 (`nextStep`). While another step is next, the commits to take in from the base branch (`commitsBehindBase`) are only counted, as `↓3`.
+- `canRunGitOperation` says whether there is something to do for an operation; for git actions it asks `canRunGitAction`, which the server checks too. `git/lib/gitOperations.ts` also has their order in the menu and their labels. Their icons are in `GitMenu.swift`, by the item's `value`.
+- `nextGitOperation` picks what the button itself does: with conflicts, in yellow, it is to resolve them; else the commit, pushed at once where the remote takes it, then the push, the merge, and taking in the base branch. Whenever an operation can be done, one of these can. While one is on its way, the button only says so.
 - `App` runs `PushBranch`, `MergeFromBase`, `MergeIntoBase` or `StartGitAction` (`runGitOperation`). It shows a toast for the first three, and brings the thread's tab to the front for the last. One operation runs at a time in a worktree: `gitOperations` has it until it is over or its thread is there, and then the thread's `gitAction` in `ThreadState` does, until its first turn is over.
 - The server pushes to the branch of the same name, whatever the upstream is, and never by force (`GitService.push`). It merges locally, in the folder that has the base branch checked out if there is one, and finds conflicts beforehand, so no folder is left in the middle of a merge (`Git.merge`). 「競合を解決」 goes on from there: its agent takes the base branch into the worktree, the remote's and the local one, and resolves what conflicts, or only finishes the merge or rebase that is under way.
 - A prompt is Markdown, and its heading is the title of its thread (`promptTitle` in `WorkspaceState.ts`).

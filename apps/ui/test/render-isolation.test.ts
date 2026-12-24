@@ -305,7 +305,7 @@ test("App: live MessageDelta stream and ResizedSidePanel isolate unrelated panel
       const settledLog = play.root.log();
       const sidebarPath = mountedPath(settledLog, "Sidebar");
       const worktreeViewPath = mountedPath(settledLog, "WorktreeView", `worktree:${wtPath}`);
-      const branchPath = mountedPath(settledLog, "BranchMenu", `branch:${wtPath}`);
+      const gitButtonPath = mountedPath(settledLog, "GitButton", `git:${wtPath}`);
       const sidePanelPath = mountedPath(settledLog, "SidePanel", "side-panel");
       const terminalPath = mountedPath(settledLog, "TerminalPanel", "terminal-1");
       const threadPanelPath = mountedPath(settledLog, "ThreadPanel", "t1");
@@ -323,7 +323,7 @@ test("App: live MessageDelta stream and ResizedSidePanel isolate unrelated panel
       expect(activitySince(afterDeltaLog, sinceDelta, item2Path).some((e) => e._tag === "PropsChanged")).toBe(true);
       expect(activitySince(afterDeltaLog, sinceDelta, sidebarPath)).toHaveLength(0);
       expect(activitySince(afterDeltaLog, sinceDelta, worktreeViewPath)).toHaveLength(0);
-      expect(activitySince(afterDeltaLog, sinceDelta, branchPath)).toHaveLength(0);
+      expect(activitySince(afterDeltaLog, sinceDelta, gitButtonPath)).toHaveLength(0);
       expect(activitySince(afterDeltaLog, sinceDelta, terminalPath)).toHaveLength(0);
       expect(activitySince(afterDeltaLog, sinceDelta, threadPanelPath)).toHaveLength(0);
       expect(activitySince(afterDeltaLog, sinceDelta, composerPath)).toHaveLength(0);
