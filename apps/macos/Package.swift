@@ -1,9 +1,9 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 import PackageDescription
 
 let package = Package(
   name: "hiramake",
-  platforms: [.macOS("14.5")],
+  platforms: [.macOS(.v26)],
   targets: [
     // What the app does without a screen, which the tests run.
     .target(name: "HiramakeCore"),

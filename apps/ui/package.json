@@ -24,6 +24,6 @@
     "tailwindcss": "4.3.5"
   },
   "browserslist": [
-    "safari >= 17.5"
+    "safari >= 26"
   ]
 }
