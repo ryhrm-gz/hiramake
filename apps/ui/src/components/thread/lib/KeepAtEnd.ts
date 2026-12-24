@@ -1,0 +1,153 @@
+import { Effect, Queue, Schema, Stream } from "effect";
+import { Mount } from "effect/ui";
+
+/** How near its end a timeline that is scrolled down has to come for it to stay there again. */
+const NEAR_END = 32;
+
+/** The time and curve of `risingEntriesClass`. */
+const SLIDE = { duration: 350, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
+
+/**
+ * Keeps a scrolling timeline at its end while what is in it grows, and slides it up by as much. Once the user scrolls
+ * up, opens a fold or selects text, they are reading: what they look at then stays where it is, and what comes is added
+ * below, until they scroll back to the end or `returns` goes up. Reports whether the end is in view, when that changes.
+ *
+ * The element scrolls, and is what its column is positioned in. The column is the only child of its only child, which
+ * clips it as it slides, and is pushed down to the end by an `auto` margin at its top.
+ */
+export const KeepAtEnd = Mount.makeStream(
+  "KeepAtEnd",
+  { args: { returns: Schema.Int } },
+  (scroller: HTMLElement, _, changes) =>
+    Stream.callback<boolean>(
+      Effect.fnUntraced(function* (queue) {
+        const keeper = yield* Effect.acquireRelease(
+          Effect.sync(() => keepAtEnd(scroller, (atEnd) => Queue.offerUnsafe(queue, atEnd))),
+          ({ stop }) => Effect.sync(stop),
+        );
+        let returned = 0;
+        yield* Stream.runForEach(changes, ({ returns }) =>
+          Effect.sync(() => {
+            if (returns > returned) keeper.returnToEnd();
+            returned = returns;
+          }),
+        ).pipe(Effect.forkScoped);
+      }),
+    ),
+);
+
+/** How far down the element is drawn from where it is laid out. */
+const translateY = (element: HTMLElement): number =>
+  Number.parseFloat(getComputedStyle(element).translate.split(" ")[1] ?? "0");
+
+const keepAtEnd = (scroller: HTMLElement, report: (atEnd: boolean) => void) => {
+  const column = scroller.firstElementChild!.firstElementChild as HTMLElement;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let following = true;
+  let reported = true;
+  let sliding: Animation | null = null;
+  let scrollTop = 0;
+  /** Where the column's top was in the timeline, and the sizes it was laid out with. */
+  let top = 0;
+  let columnHeight = 0;
+  let paneWidth = 0;
+  let paneHeight = 0;
+
+  const distance = () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+
+  const remember = () => {
+    scrollTop = scroller.scrollTop;
+    top = column.offsetTop - scrollTop;
+    columnHeight = column.offsetHeight;
+    paneWidth = scroller.clientWidth;
+    paneHeight = scroller.clientHeight;
+    const atEnd = following || distance() <= NEAR_END;
+    if (atEnd !== reported) report((reported = atEnd));
+  };
+
+  /** Lets the column move from where it was seen, `by` pixels lower, to where it now is. */
+  const slide = (by: number) => {
+    if (Math.abs(by) < 1 || reducedMotion.matches) return;
+    const left = sliding?.playState === "running" ? translateY(column) : 0;
+    // From further away it would leave the timeline empty for a moment.
+    const furthest = scroller.clientHeight / 2;
+    const from = Math.max(-furthest, Math.min(furthest, left + by));
+    sliding?.cancel();
+    sliding = column.animate([{ translate: `0px ${from}px` }, { translate: "0px 0px" }], SLIDE);
+  };
+
+  const goToEnd = () => {
+    column.style.marginTop = "";
+    if (distance() >= 1) scroller.scrollTop = scroller.scrollHeight;
+  };
+
+  /** The room above the column stays as it is, so that what grows goes on below, out of the timeline if need be. */
+  const hold = () => {
+    if (!following) return;
+    following = false;
+    column.style.marginTop = getComputedStyle(column).marginTop;
+  };
+
+  const onResize = () => {
+    // It is not on screen.
+    if (scroller.clientHeight === 0) return;
+    // All that was opened is closed again.
+    if (distance() < 1) following = true;
+    if (following) {
+      goToEnd();
+      const grew = column.offsetHeight !== columnHeight;
+      // A pane that is resized is followed at once, or the column would lag behind its edge.
+      const resized = scroller.clientWidth !== paneWidth || scroller.clientHeight !== paneHeight;
+      if (grew && !resized) slide(top - (column.offsetTop - scroller.scrollTop));
+    }
+    remember();
+  };
+
+  const onScroll = () => {
+    const left = distance();
+    if (left < 1) {
+      following = true;
+      // The room that was held is out of view.
+      if (column.style.marginTop !== "") goToEnd();
+    } else if (scroller.scrollTop < scrollTop) {
+      hold();
+    } else if (scroller.scrollTop > scrollTop && left <= NEAR_END) {
+      following = true;
+    }
+    remember();
+  };
+
+  const onClick = (event: MouseEvent) => {
+    if (event.target instanceof Element && event.target.closest("details") !== null) hold();
+  };
+
+  const onSelect = () => {
+    const selection = document.getSelection();
+    if (selection !== null && !selection.isCollapsed && column.contains(selection.anchorNode)) hold();
+  };
+
+  goToEnd();
+  remember();
+  const observer = new ResizeObserver(onResize);
+  observer.observe(scroller);
+  observer.observe(column);
+  const listening = new AbortController();
+  const { signal } = listening;
+  scroller.addEventListener("scroll", onScroll, { signal, passive: true });
+  scroller.addEventListener("click", onClick, { signal, capture: true });
+  document.addEventListener("selectionchange", onSelect, { signal });
+
+  return {
+    returnToEnd: () => {
+      following = true;
+      goToEnd();
+      slide(top - (column.offsetTop - scroller.scrollTop));
+      remember();
+    },
+    stop: () => {
+      observer.disconnect();
+      listening.abort();
+      sliding?.cancel();
+    },
+  };
+};

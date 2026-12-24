@@ -103,7 +103,6 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
           threadId: thread.threadId,
           provider: thread.provider,
           cwd: thread.cwd,
-          pendingApprovalsCount: thread.pendingApprovals.length,
           activeTurnId: thread.activeTurnId,
         },
       }),

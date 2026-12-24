@@ -37,6 +37,12 @@ export const liveThreadsLayer = (itemsOf: (threadId: string) => ReadonlyArray<Ti
     ),
   );
 
+/** Each thread's timeline goes through `frames`, `every` apart, and stays at the last one. */
+export const liveThreadsReplayLayer = (frames: ReadonlyArray<ReadonlyArray<TimelineItem>>, every: Duration.Input) =>
+  LiveThread.toLayer(() =>
+    Stream.fromIterable(frames).pipe(Stream.schedule(Schedule.spaced(every)), Stream.concat(Stream.never)),
+  );
+
 /** No timeline ever arrives. */
 export const liveThreadsLoadingLayer = LiveThread.toLayer(() => Stream.never);
 

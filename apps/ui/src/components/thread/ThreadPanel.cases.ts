@@ -4,7 +4,7 @@ import { Case } from "effect/ui/testing";
 import { sampleImage, sampleLog } from "../../fixtures/attachments";
 import { threadCommandsFailingLayer, threadCommandsLayer, threadCommandsPendingLayer } from "../../fixtures/commands";
 import { gitLayer, makeGitStatus } from "../../fixtures/git";
-import { liveThreadsLayer, liveThreadsLoadingLayer } from "../../fixtures/live";
+import { liveThreadsLayer, liveThreadsLoadingLayer, liveThreadsReplayLayer } from "../../fixtures/live";
 import { sampleOutputPreview } from "../../fixtures/toolOutputs";
 import {
   approval,
@@ -58,6 +58,25 @@ const longMarkdown = [
   "詳しくは [StyleX のドキュメント](https://stylexjs.com) を参照してください。",
 ].join("\n");
 
+/** A question, what the agent looks at first, and its answer, some characters at a time. */
+const replyFrames = (): ReadonlyArray<ReadonlyArray<TimelineItem>> => {
+  const items = [
+    userMessage("サイドバーの変更をまとめて", { id: "reply-1" }),
+    toolCall("Read", { file_path: file("apps/desktop/src/Sidebar.ts") }, { id: "reply-2", output: "…" }),
+    toolCall("Bash", { command: "git diff" }, { id: "reply-3", output: "…" }),
+  ];
+  const answer = [longMarkdown, longMarkdown, longMarkdown].join("\n\n");
+  const step = 12;
+  return [
+    items.slice(0, 1),
+    items,
+    ...Array.from({ length: Math.ceil(answer.length / step) }, (_, i) => [
+      ...items,
+      assistantMessage(answer.slice(0, (i + 1) * step), { id: "reply-4", streaming: (i + 1) * step < answer.length }),
+    ]),
+  ];
+};
+
 const git = gitLayer({ status: makeGitStatus(FIXTURE_CWD) });
 
 /** A timeline with `items`, the thread's Commands and its folder's git status. */
@@ -105,6 +124,15 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       toolCall("Bash", { command: "bun test apps/desktop/test/ui/timeline.test.ts" }, { status: "running" }),
       assistantMessage("テストを実行して失敗の内容を確認しています。原因は", { streaming: true }),
     ]),
+  },
+  /** An answer that is written out over some seconds, until it is longer than the timeline is high. */
+  replying: {
+    props: {
+      thread: makeThread({ status: "running", activeTurnId: "turn-1" }),
+      connected: true,
+      ...claudeProps,
+    },
+    layer: Layer.mergeAll(threadCommandsLayer, git, liveThreadsReplayLayer(replyFrames(), "80 millis")),
   },
   /** Between two messages, on its way through a run of steps. */
   working: {

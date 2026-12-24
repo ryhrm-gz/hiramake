@@ -1,58 +1,75 @@
 import { expect, test } from "bun:test";
 import { Effect } from "effect";
-import { HtmlCommand } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { ThreadTimeline, TimelineList } from "../../src/components/thread/Timeline";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
+import { KeepAtEnd } from "../../src/components/thread/lib/KeepAtEnd";
+import { assistantMessage } from "../../src/fixtures/workspace";
 import { userMessage } from "./lib/builders";
 import { childProps, hasChild, nth, toolCallFold } from "./lib/scene";
 
-test("TimelineList shows empty state and scrolls to bottom when items or pending approvals increase", () => {
+const list = { provider: "claude", cwd: "/repo", activeTurnId: null } as const;
+const latest = HtmlLocator.role("button", { name: "最新へ移動" });
+
+test("TimelineList shows what to do in an empty thread, until its first message", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(TimelineList, {
-      items: [],
-      provider: "claude",
-      cwd: "/repo",
-      pendingApprovalsCount: 0,
-      activeTurnId: null,
-    });
-    s.expect(Locator.text("下の入力欄からメッセージを送って作業を開始してください。")).toExist().expectNone();
-
+    const s = yield* HtmlScene.make(TimelineList, { ...list, items: [] });
+    const hint = Locator.text("下の入力欄からメッセージを送って作業を開始してください。");
+    s.expectMount(KeepAtEnd({ returns: 0 })).expect(hint).toExist();
     const first = userMessage("First prompt");
-    s.props({
-      items: [first],
-      provider: "claude",
-      cwd: "/repo",
-      pendingApprovalsCount: 0,
-      activeTurnId: null,
-    })
-      .expectExact(HtmlCommand.ScrollIntoView)
-      .resolve(HtmlCommand.ScrollIntoView, { found: true });
+    s.props({ ...list, items: [first] })
+      .expect(hint)
+      .toBeAbsent();
     expect(hasChild(s, TimelineItemView, first.id)).toBe(true);
-
-    s.props({
-      items: [first],
-      provider: "claude",
-      cwd: "/repo",
-      pendingApprovalsCount: 1,
-      activeTurnId: null,
-    })
-      .expectExact(HtmlCommand.ScrollIntoView)
-      .resolve(HtmlCommand.ScrollIntoView, { found: true });
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("TimelineList opens at its last item", () => {
+test("TimelineList goes back to its end for a message of the user's, not for what the agent says", () => {
+  const [first, answer, second] = [userMessage("First"), assistantMessage("Answer"), userMessage("Second")];
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(TimelineList, {
-      items: [userMessage("First prompt")],
-      provider: "claude",
-      cwd: "/repo",
-      pendingApprovalsCount: 0,
-      activeTurnId: null,
-    });
-    s.expectExact(HtmlCommand.ScrollIntoView).resolve(HtmlCommand.ScrollIntoView, { found: true });
+    const s = yield* HtmlScene.make(TimelineList, { ...list, items: [first] });
+    s.expectMount(KeepAtEnd({ returns: 0 }))
+      .props({ ...list, items: [first, answer] })
+      .expectMount(KeepAtEnd({ returns: 0 }))
+      .props({ ...list, items: [first, answer, second] })
+      .expectMount(KeepAtEnd({ returns: 1 }));
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("TimelineList has a button back to its end while that is out of view", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(TimelineList, { ...list, items: [userMessage("First")] });
+    s.expect(latest)
+      .toBeAbsent()
+      .mounted(KeepAtEnd, false)
+      .click(latest)
+      .expectMount(KeepAtEnd({ returns: 1 }))
+      .mounted(KeepAtEnd, true)
+      .expect(latest)
+      .toBeAbsent();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("TimelineList lets entries rise only once they arrive in a conversation that is open", () => {
+  const rising = Locator.className("*:starting:opacity-0");
+  const [first, second, third] = [userMessage("First"), userMessage("Second"), userMessage("Third")];
+  Effect.gen(function* () {
+    const opened = yield* HtmlScene.make(TimelineList, { ...list, items: [first, second] });
+    opened
+      .expectMount(KeepAtEnd({ returns: 0 }))
+      .expect(rising)
+      .toBeAbsent()
+      .props({ ...list, items: [first, second, third] })
+      .expect(rising)
+      .toExist();
+
+    // A new thread is first shown with the message that was just sent.
+    const started = yield* HtmlScene.make(TimelineList, { ...list, items: [first] });
+    started
+      .expectMount(KeepAtEnd({ returns: 0 }))
+      .expect(rising)
+      .toExist();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -62,7 +79,6 @@ test("ThreadTimeline loads the thread's items, and draws the list once they are 
       threadId: "t1",
       provider: "claude",
       cwd: "/repo",
-      pendingApprovalsCount: 2,
       activeTurnId: null,
     });
     s.expect(HtmlLocator.role("status")).toHaveText("会話を読み込み中…");
@@ -72,7 +88,6 @@ test("ThreadTimeline loads the thread's items, and draws the list once they are 
       items,
       provider: "claude",
       cwd: "/repo",
-      pendingApprovalsCount: 2,
       activeTurnId: null,
     });
   }).pipe(Effect.scoped, Effect.runSync);

@@ -6,6 +6,7 @@ import { Locator } from "effect/ui/testing";
 import { ActivityGroup } from "../../src/components/thread/ActivityGroup";
 import { TimelineList } from "../../src/components/thread/Timeline";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
+import { KeepAtEnd } from "../../src/components/thread/lib/KeepAtEnd";
 import { at, thinking, toolCall, userMessage } from "../../src/fixtures/workspace";
 import { childProps, hasChild } from "./lib/scene";
 
@@ -53,17 +54,15 @@ test("the button at an activity's end closes it and goes back to its line", () =
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("TimelineList folds activity into one entry, and doesn't scroll as it grows", () => {
+test("TimelineList folds activity into one entry, and stays where it is as it grows", () => {
   Effect.gen(function* () {
-    const list = { provider: "claude", cwd: "/repo", pendingApprovalsCount: 0, activeTurnId: "turn-1" } as const;
+    const list = { provider: "claude", cwd: "/repo", activeTurnId: "turn-1" } as const;
     const ask = userMessage("go", { at: at(3) });
     const s = yield* HtmlScene.make(TimelineList, { ...list, items: [ask] });
-    s.resolve(HtmlCommand.ScrollIntoView, { found: true })
+    s.expectMount(KeepAtEnd({ returns: 0 }))
       .props({ ...list, items: [ask, thought] })
-      .expectExact(HtmlCommand.ScrollIntoView)
-      .resolve(HtmlCommand.ScrollIntoView, { found: true })
       .props({ ...list, items: [ask, thought, command] })
-      .expectNone();
+      .expectMount(KeepAtEnd({ returns: 0 }));
     expect(childProps(s, ActivityGroup, thought.id)).toEqual({ ...props, items: [thought, command] });
     s.props({ ...list, items: [ask, thought, done], activeTurnId: null });
     expect(childProps(s, ActivityGroup, thought.id).active).toBe(false);

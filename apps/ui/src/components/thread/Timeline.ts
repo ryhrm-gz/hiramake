@@ -1,34 +1,48 @@
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, UiSchema } from "effect/ui";
-import { Html, HtmlCommand } from "effect/ui/html";
+import { Mount, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { Button } from "effect/ui/kit";
 import { ProviderKind } from "@hiramake/protocol";
 import { LiveThread } from "../../state/LiveThread";
 import { TimelineItem } from "../../state/Timeline";
+import { defineIcon } from "../icon/Icon";
 import { CenterState, LoadingState } from "../kit/CenterState";
+import { floatingIconButtonClass } from "../kit/lib/styles";
+import { withTip } from "../kit/Tip";
 import { ActivityGroup } from "./ActivityGroup";
 import { isActiveEntry, type TimelineEntry, timelineEntries } from "./lib/activity";
-import { threadColumnClass } from "./lib/styles";
+import { KeepAtEnd } from "./lib/KeepAtEnd";
+import { arrivingCardClass, risingEntriesClass, threadColumnClass } from "./lib/styles";
 import { TimelineItemView } from "./TimelineItem";
+import arrowDownSvg from "@tabler/icons/outline/arrow-down.svg" with { type: "text" };
 
-/** The end of the timeline, scrolled into view when an item or approval arrives. */
-export const TimelineEnd = Html.ref("TimelineEnd", "div");
+const DownIcon = defineIcon(arrowDownSvg);
 
 export const TimelineListMessage = UiSchema.TaggedEnum({
-  AppendedTimeline: {},
+  /** `sent`: with a message of the user's own among what came. */
+  AppendedTimeline: { sent: Schema.Boolean },
+  ReachedEnd: {},
+  LeftEnd: {},
+  ClickedLatest: {},
 });
+type TimelineListMessage = typeof TimelineListMessage.Type;
 
-const scrollToEnd = Command.asNoop(HtmlCommand.ScrollIntoView.make({ ref: TimelineEnd, options: { block: "end" } }));
+const countSent = (items: ReadonlyArray<TimelineItem>): number =>
+  items.reduce((count, item) => (item._tag === "UserMessage" ? count + 1 : count), 0);
 
 /**
- * The thread's items, opened at the last one and kept there as more come. What the agent does between two messages is
- * one entry, which grows in place: a new step in it scrolls nothing, so the user can read an open one while it runs.
+ * The thread's items, opened at the last one and kept there as more come (`KeepAtEnd`), unless the user reads something
+ * further up. They stand on the composer: few of them leave the room above them empty, and a new one rises from below
+ * and pushes the others up. What the agent does between two messages is one entry, which grows in place.
  *
  * ```
- * div timeline
- * └─ div column
- *    ├─ TimelineItemView | ActivityGroup (one per entry) | div timeline-empty
- *    └─ div timeline-end  TimelineEnd
+ * div
+ * ├─ div timeline  KeepAtEnd
+ * │  └─ div
+ * │     └─ div column
+ * │        └─ TimelineItemView | ActivityGroup (one per entry) | div timeline-empty
+ * └─ LatestButton (while the end is out of view)
  * ```
  */
 export const TimelineList = Html.component({
@@ -37,40 +51,82 @@ export const TimelineList = Html.component({
     items: Schema.Array(TimelineItem),
     provider: ProviderKind,
     cwd: Schema.String,
-    pendingApprovalsCount: Schema.Int,
     /** The turn that runs in the thread, if one does. */
     activeTurnId: Schema.NullOr(Schema.String),
   }),
-  model: Schema.Null,
+  model: Schema.Struct({
+    /** Whether entries rise into place as they are drawn: not those of a conversation that is only opened. */
+    rising: Schema.Boolean,
+    atEnd: Schema.Boolean,
+    /** How many times the timeline was sent back to its end. */
+    returns: Schema.Int,
+  }),
   message: TimelineListMessage,
 }).make({
-  init: ($) => ($.props.items.length === 0 ? null : $.set(null).run(scrollToEnd)),
+  // A thread is first shown once its first message is sent, so that one has only just arrived.
+  init: ($) => ({ rising: timelineEntries($.props.items).length <= 1, atEnd: true, returns: 0 }),
   onPropsChange: (props, prev) =>
-    timelineEntries(props.items).length > timelineEntries(prev.items).length ||
-    props.pendingApprovalsCount > prev.pendingApprovalsCount
-      ? TimelineListMessage.AppendedTimeline()
+    timelineEntries(props.items).length > timelineEntries(prev.items).length
+      ? TimelineListMessage.AppendedTimeline({ sent: countSent(props.items) > countSent(prev.items) })
       : undefined,
   update: {
-    AppendedTimeline: ($) => $.run(scrollToEnd),
+    AppendedTimeline: ($, { sent }) => $.evolve({ rising: true, returns: $.model.returns + (sent ? 1 : 0) }),
+    ReachedEnd: ($) => $.evolve({ atEnd: true }),
+    LeftEnd: ($) => $.evolve({ atEnd: false }),
+    ClickedLatest: ($) => $.evolve({ returns: $.model.returns + 1 }),
   },
-  view: (h) =>
-    h.div.class("flex-1 min-h-0 overflow-y-auto mask-b-from-[calc(100%-20px)]").children(
-      h.div.class("flex flex-col gap-2.5 pt-3 pb-6", threadColumnClass).children(
-        h.props.items.length === 0
-          ? h.div
-              .class("px-2 py-6 text-sm text-tx-2")
-              .children("下の入力欄からメッセージを送って作業を開始してください。")
-          : timelineEntries(h.props.items).map((entry, index, entries) =>
-              TimelineEntryView(h, entry, {
-                provider: h.props.provider,
-                cwd: h.props.cwd,
-                active: isActiveEntry(entry, index === entries.length - 1, h.props.activeTurnId),
-              }),
-            ),
-        h.div.ref(TimelineEnd).class("h-px shrink-0"),
-      ),
+  view: (h, { rising, atEnd, returns }) =>
+    h.div.class("relative flex-1 min-h-0 flex flex-col").children(
+      h.div
+        .class("relative flex-1 min-h-0 flex flex-col overflow-y-auto mask-y-from-[calc(100%-20px)]")
+        .onMount(
+          KeepAtEnd({ returns }).pipe(
+            Mount.map((atEnd) => (atEnd ? TimelineListMessage.ReachedEnd() : TimelineListMessage.LeftEnd())),
+          ),
+        )
+        .children(
+          h.div.class("grow shrink-0 flex flex-col overflow-clip").children(
+            h.div
+              .class(
+                "mt-auto shrink-0 flex flex-col gap-2.5 py-6",
+                threadColumnClass,
+                rising && risingEntriesClass,
+              )
+              .children(
+                h.props.items.length === 0
+                  ? h.div
+                      .class("px-2 py-6 text-sm text-tx-2")
+                      .children("下の入力欄からメッセージを送って作業を開始してください。")
+                  : timelineEntries(h.props.items).map((entry, index, entries) =>
+                      TimelineEntryView(h, entry, {
+                        provider: h.props.provider,
+                        cwd: h.props.cwd,
+                        active: isActiveEntry(entry, index === entries.length - 1, h.props.activeTurnId),
+                      }),
+                    ),
+              ),
+          ),
+        ),
+      !atEnd && LatestButton(h),
     ),
 });
+
+/** `div`: the button over the timeline's end that goes back there. */
+const LatestButton = (h: Html.H<TimelineListMessage>) =>
+  h.div
+    .key("latest")
+    .class("absolute bottom-3 inset-x-0 mx-auto w-fit", arrivingCardClass)
+    .children(
+      withTip(h, {
+        key: "latest",
+        label: "最新へ移動",
+        side: "top",
+        trigger: Button(h, { onPress: TimelineListMessage.ClickedLatest() })
+          .attr("aria-label", "最新へ移動")
+          .class(floatingIconButtonClass)
+          .children(DownIcon(h)),
+      }),
+    );
 
 /** Follows the thread while it is on screen: `TimelineList` once its items are loaded. */
 export const ThreadTimeline = Html.component({
@@ -79,7 +135,6 @@ export const ThreadTimeline = Html.component({
     threadId: Schema.String,
     provider: ProviderKind,
     cwd: Schema.String,
-    pendingApprovalsCount: Schema.Int,
     /** The turn that runs in the thread, if one does. */
     activeTurnId: Schema.NullOr(Schema.String),
   }),
@@ -101,7 +156,6 @@ export const ThreadTimeline = Html.component({
             items,
             provider: h.props.provider,
             cwd: h.props.cwd,
-            pendingApprovalsCount: h.props.pendingApprovalsCount,
             activeTurnId: h.props.activeTurnId,
           },
         }),

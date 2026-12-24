@@ -65,7 +65,6 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
       threadId: thread.threadId,
       provider: thread.provider,
       cwd: thread.cwd,
-      pendingApprovalsCount: 2,
       activeTurnId: "turn-1",
     });
     expect(childProps(s, ThreadComposerNoDeps, "composer")).toEqual({

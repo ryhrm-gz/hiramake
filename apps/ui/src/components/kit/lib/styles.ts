@@ -60,6 +60,9 @@ export const iconButtonClass = (
   options: { readonly active?: boolean; readonly size?: keyof typeof ICON_BUTTON_SIZES } = {},
 ): string => `${quietButton(options.active === true)} ${ICON_BUTTON_SIZES[options.size ?? "md"]}`;
 
+/** A round button holding one icon, over what scrolls below it. */
+export const floatingIconButtonClass = `inline-flex items-center justify-center size-8 rounded-full border border-ui-2 bg-bg-2 text-tx-2 shadow-popup cursor-pointer enabled:hover:bg-ui enabled:hover:text-tx ${focusRing} ${quietIconPressClass}`;
+
 const BADGE_TONES = {
   neutral: "bg-ui text-tx-2",
   running: "bg-bl-bg-2 text-bl-tx",

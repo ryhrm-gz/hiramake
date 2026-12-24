@@ -10,9 +10,16 @@ export const threadPaneClass = "[anchor-name:--thread-pane] [anchor-scope:--thre
 /** Covers the thread pane it is drawn in, from the top layer, where the pane cannot clip it; without one, the window. */
 export const overThreadPaneClass = "fixed [position-anchor:--thread-pane] [inset:anchor(inside,0px)]";
 
-/** An approval or question card, which rises into place as it arrives: the thread now waits for the user. */
+/** What rises into place as it arrives, such as an approval or question card: the thread now waits for the user. */
 export const arrivingCardClass =
   "transition-[opacity,translate] duration-250 ease-smooth-out motion-reduce:transition-none starting:opacity-0 starting:translate-y-1";
+
+/**
+ * On the timeline's column: an entry added to it rises from the composer's edge, while `KeepAtEnd` slides the column up
+ * to make room for it.
+ */
+export const risingEntriesClass =
+  "*:transition-[opacity,translate] *:duration-350 *:ease-smooth-out motion-reduce:*:transition-none *:starting:opacity-0 *:starting:translate-y-5";
 
 /**
  * The content of a `<details>` fold, which fades in as it opens. Give the fold a `group/` name of its own: a fold in an
