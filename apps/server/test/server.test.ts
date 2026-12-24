@@ -1574,7 +1574,7 @@ test("provider models endpoint caches successful fetches and refreshProviderMode
       models: [
         {
           id: "default",
-          name: "Default (recommended)",
+          name: "CLI default",
           description: `Fetch #1`,
           resolvedModel: "claude-opus-5-5",
           supportedEfforts: ["low", "medium", "high", "xhigh", "max"],

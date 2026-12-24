@@ -681,7 +681,8 @@ function mapClaudeModels(raw: ReadonlyArray<ModelInfo>): ProviderModelCatalog {
         : undefined;
     return {
       id: m.value,
-      name: m.displayName,
+      // "Default (recommended)" there.
+      name: m.value === "default" ? "CLI default" : m.displayName,
       ...(m.description ? { description: m.description } : {}),
       ...(m.resolvedModel ? { resolvedModel: m.resolvedModel } : {}),
       ...(supportedEfforts && supportedEfforts.length > 0 ? { supportedEfforts } : {}),
