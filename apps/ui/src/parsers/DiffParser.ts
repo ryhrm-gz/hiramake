@@ -23,6 +23,21 @@ export interface ParsedDiff {
   readonly isBinary: boolean;
 }
 
+/** The sign that the patch has before the line's `text`, or none where the text still has it. */
+export const signOf = ({ combined }: DiffHunk, { kind }: DiffLine): string | undefined => {
+  if (combined) return undefined;
+  switch (kind) {
+    case "add":
+      return "+";
+    case "delete":
+      return "-";
+    case "context":
+      return " ";
+    case "meta":
+      return undefined;
+  }
+};
+
 const STANDARD_HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/;
 const COMBINED_HUNK_RE = /^@{3,} .* @{3,}(.*)$/;
 const BINARY_MARKER_RE = /^Binary files .* differ$/m;

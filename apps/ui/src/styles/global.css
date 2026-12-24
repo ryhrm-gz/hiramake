@@ -75,6 +75,12 @@
     background-color: var(--color-ui-2);
   }
 
+  /* Such as the number of a line, which is not part of the passage. */
+  [aria-hidden="true"]::highlight(commented),
+  [aria-hidden="true"] *::highlight(commented) {
+    background-color: transparent;
+  }
+
   /* Every popover is a kit positioner or the toast viewport: drop the browser's popover box (Preflight
      already clears its margin, border and padding). */
   [popover] {

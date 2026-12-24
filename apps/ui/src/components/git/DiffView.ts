@@ -31,7 +31,7 @@ const LINE_LOOKS: Record<DiffLineKind, Pick<CodeRow, "rowClass" | "numberClass" 
 
 const codeRowOf = (row: DiffRow): CodeRow =>
   row._tag === "Line"
-    ? { ...LINE_LOOKS[row.kind], number: row.number, code: row.code }
+    ? { ...LINE_LOOKS[row.kind], number: row.number, sign: row.sign, code: row.code }
     : {
         rowClass: "bg-bg-2 text-tx-2",
         numberClass: "",
@@ -108,6 +108,7 @@ export const DiffBodyView = Html.component({
     return CodeRows(h, {
       key: "lines",
       testId: "diff-lines",
+      commentable: h.props.file,
       rows: diffRows(parsed, languageOf(h.props.file)).map(codeRowOf),
     });
   },

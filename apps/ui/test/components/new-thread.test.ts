@@ -36,6 +36,8 @@ import {
 import { WorktreeBranchNoDeps } from "../../src/components/git/WorktreeBranch";
 import { WorktreeGitStatus } from "../../src/services/GitQueries";
 import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
+import { FollowSelection } from "../../src/components/comment/lib/FollowSelection";
+import { defaultLayout } from "../../src/state/Layout";
 import { act, shownComposer, typed } from "../composer";
 import { makeGitStatus, makeProject, makeWorkspace } from "./lib/builders";
 import { unusedGitLayers, unusedTerminalLayers } from "./lib/layers";
@@ -126,6 +128,23 @@ test("NewThreadPanel starts a thread with what is picked, and emits Started", ()
       NewThreadPanelEvents.Started({ threadId: "t-agy", draftLeft: false }),
     );
     expect(shown().draft.text).toBe("");
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("NewThreadPanel takes a comment made elsewhere, also while a thread starts", () => {
+  Effect.gen(function* () {
+    const { s, act, shown } = yield* makeScene();
+    const comment = (passage: string, send: boolean) =>
+      s.subscription('comments:"new-1"', NewThreadPanelMessage.Commented({ passage, comment: "why?", send }));
+    comment("a", true);
+    expect(shown().draft).toMatchObject({ text: "> a\n\nwhy?", submits: 1 });
+    act(ComposerAction.Submitted({ followUp: "steer" })).expectExact(StartThread);
+    s.keepPending(StartThread);
+    comment("b", false);
+    s.resolve(StartThread, { threadId: "t1" }).emitted(
+      NewThreadPanelEvents.Started({ threadId: "t1", draftLeft: true }),
+    );
+    expect(shown().draft.text).toBe("> b\n\nwhy?");
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -286,6 +305,41 @@ test("App submits NewThreadPanel through HiramakeClient POST /threads with initi
           initialMessage: { text: "Build sidebar" },
         },
       },
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise);
+});
+
+test("App takes a comment on a diff that covers the composer into it, and shows it to be sent", async () => {
+  const { AppTest, PlatformTest, requests } = makeApp();
+  const path = "/tmp/my-app";
+  await Effect.gen(function* () {
+    const play = yield* HtmlPlay.make(AppTest, {
+      layout: {
+        ...defaultLayout,
+        sidePanelOpen: true,
+        sidePanelFull: true,
+        sidePanelTabs: { [path]: { items: ["changes"], active: "changes" } },
+      },
+    });
+    const panel = HtmlLocator.role("region", { name: "変更" });
+    const comment = Effect.fnUntraced(function* (passage: string, text: string, button: RegExp) {
+      yield* play.mounted(FollowSelection, passage);
+      yield* play.click(HtmlLocator.role("button", { name: "コメント" }));
+      yield* play.type(HtmlLocator.role("textbox", { name: "コメント" }), text);
+      yield* play.click(HtmlLocator.role("button", { name: button }));
+    });
+    yield* play.expect(panel).toExist();
+    yield* comment("src/a.ts:1\n+a", "why?", /^追加/);
+    yield* play.expect(panel).toExist();
+    yield* comment("src/a.ts:2\n-b", "and this?", /^送信/);
+    yield* play.expect(panel).toBeAbsent();
+    yield* play.expect(HtmlLocator.role("region", { name: "新しいスレッド" })).toExist();
+
+    // As the app does once it has been asked.
+    yield* act(autoTabId(path), ComposerAction.Submitted({ followUp: "steer" }));
+    yield* play.expect(HtmlLocator.role("heading", { name: "スレッドを開始中…" })).toExist();
+    expect(requests).toMatchObject([
+      { body: { initialMessage: { text: "> src/a.ts:1\n> +a\n\nwhy?\n\n> src/a.ts:2\n> -b\n\nand this?" } } },
     ]);
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise);
 });

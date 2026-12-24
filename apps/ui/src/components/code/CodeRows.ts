@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { type CodeLine, columnsOf } from "../../parsers/CodeHighlighter";
+import { COMMENTABLE, LINE_NUMBER, LINE_SIGN } from "../comment/lib/commentable";
 import { virtualRows } from "../kit/VirtualRows";
 import { tokenClass } from "./lib/tokenClass";
 
@@ -11,6 +12,8 @@ export interface CodeRow {
   /** The whole row: its fill. The line number repeats it, so code scrolled sideways passes under it. */
   readonly rowClass: string;
   readonly number: number | null;
+  /** What a quote has before the line, for one that is of a file. */
+  readonly sign?: string | undefined;
   readonly numberClass: string;
   /** The mark before the number, as wide as `w-0.75`. */
   readonly barClass: string;
@@ -43,6 +46,8 @@ export const CodeRows = <M>(
     readonly key: string;
     readonly testId: string;
     readonly rows: ReadonlyArray<CodeRow>;
+    /** The file's path, where its lines can be commented on. */
+    readonly commentable?: string | undefined;
   },
 ) => {
   const { rows } = options;
@@ -59,13 +64,14 @@ export const CodeRows = <M>(
     viewport: h.div.class("flex-1 min-h-0 overflow-auto outline-none"),
     // Only some rows are drawn, so the width comes from the longest line rather than the rows.
     list: h.div
-      .attr("data-testid", options.testId)
+      .attrs({ "data-testid": options.testId, [COMMENTABLE]: options.commentable })
       .class("min-w-full py-1 font-mono text-xs leading-5 tab-4")
       .style({ width: `calc(${digits + columns}ch + 60px)` }),
     row: (index) => {
       const row = rows[index]!;
       return h.div
         .key(String(index))
+        .attrs({ [LINE_SIGN]: row.sign, [LINE_NUMBER]: row.number === null ? undefined : String(row.number) })
         .class("flex", row.rowClass)
         .children(
           h.span

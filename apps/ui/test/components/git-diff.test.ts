@@ -6,6 +6,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { CommandError, CopyText, ShowToast } from "../../src/services/Commands";
 import { DiffFileList, DiffFileListEvents } from "../../src/components/git/DiffFileList";
+import { COMMENTABLE, LINE_NUMBER, LINE_SIGN } from "../../src/components/comment/lib/commentable";
 import { DiffBodyView } from "../../src/components/git/DiffView";
 import { GitDiffPanelNoDeps } from "../../src/components/git/GitDiffPanel";
 import { branchGroups, uncommittedGroups } from "../../src/components/git/lib/diffEntries";
@@ -90,13 +91,23 @@ test("DiffBodyView renders parsed diff lines with CSS class, binary state, and z
     });
     s.expect(Locator.testId("diff-lines"))
       .toHaveAttribute("class", /\S/)
+      .expect(Locator.testId("diff-lines"))
+      .toHaveAttribute(COMMENTABLE, "src/staged.ts")
       .expect(Locator.text("const newVal = 2"))
-      .toExist()
-      .props({
-        file: "assets/logo.png",
-        patch: "Binary files a/assets/logo.png and b/assets/logo.png differ\n",
-        binary: true,
-      })
+      .toExist();
+    // What a quote of the lines has beside their code
+    const lines = s.all(Locator.attr(LINE_SIGN)).map(({ attrs }) => [attrs?.[LINE_SIGN], attrs?.[LINE_NUMBER]]);
+    expect(lines).toEqual([
+      [" ", "1"],
+      ["-", "2"],
+      ["+", "2"],
+      ["+", "3"],
+    ]);
+    s.props({
+      file: "assets/logo.png",
+      patch: "Binary files a/assets/logo.png and b/assets/logo.png differ\n",
+      binary: true,
+    })
       .expect(HtmlLocator.role("heading", { name: "バイナリファイルが変更されています" }))
       .toExist()
       .props({
@@ -213,6 +224,7 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
       path: wtPath,
       connected: true,
       active: true,
+      commentable: true,
     });
 
     // Initial loading, then clean state
@@ -316,7 +328,7 @@ test("GitDiffPanelNoDeps switches between uncommitted changes and the whole bran
   const heading = HtmlLocator.role("heading", { name: "変更はありません" });
 
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(GitDiffPanelNoDeps, { path, connected: true, active: true });
+    const s = yield* HtmlScene.make(GitDiffPanelNoDeps, { path, connected: true, active: true, commentable: true });
     s.loaded("status", clean).expect(heading).toExist();
     expect(selectValues(s, "view", "表示する変更")).toEqual(["uncommitted", "branch"]);
     expect(selectedValue(s, "view", "表示する変更")).toBe("uncommitted");

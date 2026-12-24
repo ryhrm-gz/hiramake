@@ -10,6 +10,7 @@ import {
 } from "@hiramake/protocol";
 import { ComposerAction, ComposerDraft, type ComposerState } from "@hiramake/protocol/window";
 import { type CommandError, InterruptThread, SendFollowUp, SendTurn, SetEffort, SetModel } from "../../services/Commands";
+import { commentsFor, PassageComment } from "../../services/PassageComments";
 import {
   parseEffortLevel,
   resolveEffortSelect,
@@ -17,19 +18,18 @@ import {
   supportedEffortsForModel,
   visibleModelsForProvider,
 } from "../../state/WorkspaceState";
+import { SelectionComment } from "../comment/SelectionComment";
 import { ComposerRoom } from "./ComposerRoom";
 import { addComment, clearDraft, composerActions, editDraft, emptyDraft, messageToSend } from "./lib/composerDraft";
 import { composerEffort, composerModels } from "./lib/modelMenu";
-import { threadColumnClass } from "./lib/styles";
-import { SelectionComment } from "./SelectionComment";
+import { threadColumnClass, TIMELINE_ID } from "./lib/styles";
 
 export const ThreadComposerModel = Schema.Struct({ draft: ComposerDraft });
 export type ThreadComposerModel = typeof ThreadComposerModel.Type;
 
 export const ThreadComposerMessage = UiSchema.TaggedEnum({
   Acted: { action: ComposerAction },
-  /** On a passage of a reply. */
-  Commented: { passage: Schema.String, comment: Schema.String, send: Schema.Boolean },
+  Commented: PassageComment.fields,
   SucceededSend: { text: Schema.String },
   FailedSend: { message: Schema.String },
   SucceededInterrupt: {},
@@ -83,6 +83,9 @@ export const ThreadComposerNoDeps = Html.component({
   subscriptions: ({ props }) => [
     Subscription.make("composer", props.threadId, (threadId) =>
       composerActions(threadId).pipe(Stream.map((action) => ThreadComposerMessage.Acted({ action }))),
+    ),
+    Subscription.make("comments", props.threadId, (threadId) =>
+      commentsFor(threadId).pipe(Stream.map((comment) => ThreadComposerMessage.Commented(comment))),
     ),
   ],
   update: {
@@ -164,7 +167,10 @@ export const ThreadComposerNoDeps = Html.component({
   view: (h, { draft }) => {
     const { threadId, cwd, provider, turnStartedAt, connected } = h.props;
     return h.div.class("shrink-0", threadColumnClass).children(
-      SelectionComment(h, { onEmit: { Commented: (comment) => ThreadComposerMessage.Commented(comment) } }),
+      SelectionComment(h, {
+        props: { area: TIMELINE_ID },
+        onEmit: { Commented: (comment) => ThreadComposerMessage.Commented(comment) },
+      }),
       ComposerRoom(h, threadId, {
         variant: "reply",
         cwd,

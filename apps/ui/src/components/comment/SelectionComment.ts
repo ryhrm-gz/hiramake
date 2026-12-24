@@ -4,8 +4,9 @@ import { Html, HtmlKeyboard } from "effect/ui/html";
 import { Button, Popover } from "effect/ui/kit";
 import { defineIcon } from "../icon/Icon";
 import { buttonClass, floatingButtonClass, inputClass, popupMotionClass } from "../kit/lib/styles";
+import { PassageComment } from "../../services/PassageComments";
+import { quoteClass } from "../thread/lib/styles";
 import { FollowSelection } from "./lib/FollowSelection";
-import { quoteClass, TIMELINE_ID } from "./lib/styles";
 import messageSvg from "@tabler/icons/outline/message.svg" with { type: "text" };
 
 const CommentIcon = defineIcon(messageSvg, { size: 14 });
@@ -23,14 +24,13 @@ export const SelectionCommentMessage = UiSchema.TaggedEnum({
 type SelectionCommentMessage = typeof SelectionCommentMessage.Type;
 
 export const SelectionCommentEvents = UiSchema.TaggedEnum({
-  /** An empty `comment` only quotes the passage. */
-  Commented: { passage: Schema.String, comment: Schema.String, send: Schema.Boolean },
+  Commented: PassageComment.fields,
 });
 
 type H = Html.H<SelectionCommentMessage>;
 
 /**
- * A button at the end of what is selected of the agent's replies, which opens a text box to comment on it.
+ * A button at the end of what is selected in `area`, which opens a text box to comment on it.
  *
  * ```
  * div
@@ -46,6 +46,10 @@ type H = Html.H<SelectionCommentMessage>;
  */
 export const SelectionComment = Html.component({
   name: "SelectionComment",
+  props: Schema.Struct({
+    /** The id of the element that has what can be commented on (`COMMENTABLE`). The popup stays inside it. */
+    area: Schema.String,
+  }),
   model: Schema.Struct({
     /** What is selected. It stays while the popup closes. */
     passage: Schema.String,
@@ -84,8 +88,8 @@ export const SelectionComment = Html.component({
         side: "bottom",
         align: "start",
         sideOffset: 6,
-        // Below the timeline is the app's composer, which would be over it.
-        collisionBoundary: { id: TIMELINE_ID },
+        // The app's composer, which is beside or below the area, would be over the popup.
+        collisionBoundary: { id: h.props.area },
         collisionPadding: 8,
         collisionAvoidance: { side: "flip", align: "shift", fallbackAxisSide: "none" },
         sticky: true,
@@ -105,7 +109,7 @@ export const SelectionComment = Html.component({
             .attr("id", anchor)
             .class("group/anchor fixed z-10 w-0")
             .onMount(
-              FollowSelection({ open: shown === "form" }).pipe(
+              FollowSelection({ area: h.props.area, open: shown === "form" }).pipe(
                 Mount.map((passage) => SelectionCommentMessage.SelectedPassage({ passage })),
               ),
             )

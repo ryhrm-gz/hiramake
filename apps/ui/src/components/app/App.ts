@@ -47,6 +47,7 @@ import { NewThreadPanel } from "../thread/NewThreadPanel";
 import { ProviderModels, RefreshProviderModels } from "../../services/ProviderQueries";
 import { SaveLayout } from "../../services/LayoutStore";
 import { SaveOpenTabs } from "../../services/OpenTabsStore";
+import { AddPassageComment } from "../../services/PassageComments";
 import { ThreadsToOpen } from "../../services/ThreadsToOpen";
 import { SidePanelTab, TerminalTab } from "@hiramake/protocol/window";
 import { defaultLayout, Layout } from "../../state/Layout";
@@ -217,13 +218,32 @@ const AppDef = Html.component({
         keys: worktreePaths,
         props: (path) => ({ path, connected, active: path === shownPath && shownPanelTab === "files" }),
       }),
-      changes: Component.childMany(GitDiffPanelNoDeps, {
+      changes: Component.childMany<typeof GitDiffPanelNoDeps, AppMessage>(GitDiffPanelNoDeps, {
         keys: worktreePaths,
-        props: (path) => ({ path, connected, active: path === shownPath && shownPanelTab === "changes" }),
+        props: (path) => ({
+          path,
+          connected,
+          active: path === shownPath && shownPanelTab === "changes",
+          commentable: tabToWriteIn($.model, workspace, path) !== null,
+        }),
+        onEmit: {
+          Commented: ({ passage, comment, send }, path) =>
+            AppMessage.CommentedOnChanges({ path, comment: { passage, comment, send } }),
+        },
       }),
     };
   },
 });
+
+/** The worktree's active tab, if a message can be written in it. */
+const tabToWriteIn = (model: AppModel, workspace: WorkspaceState, path: string): Tab | null => {
+  const active = activeTabOf(effectiveTabs(model.tabs, path));
+  if (active === undefined || active._tag === "NewThread") return active ?? null;
+  const thread = workspace.threads.get(active.threadId);
+  return thread !== undefined && isThreadVisible(workspace, thread) && !isThreadArchived(workspace, thread)
+    ? active
+    : null;
+};
 
 /** The tab of the worktree's side panel that is on screen, if any is. */
 const panelTabShown = (model: AppModel, path: string): SidePanelTab | null =>
@@ -1105,6 +1125,18 @@ export const AppNoDeps = AppDef.make({
     },
     SucceededDeleteThread: ($) => $.model,
     FailedDeleteThread: ($, { message }) => $.evolve({ error: `スレッドを削除できませんでした: ${message}` }),
+    CommentedOnChanges: ($, { path, comment }) => {
+      if (!AsyncResult.isSuccess($.queries.workspace)) return $.model;
+      const tab = tabToWriteIn($.model, $.queries.workspace.value, path);
+      if (tab === null) return $.model;
+      const add = AddPassageComment.make({ tabId: tabKey(tab), comment });
+      const isComposerShown = !$.model.sidePanelFull || !$.model.sidePanelInFront;
+      if (isComposerShown) return $.run(add);
+      // The app sends what is in a composer it shows. A comment that is only added leaves the user at the diff.
+      return comment.send
+        ? $.evolve({ sidePanelInFront: false }).run(add)
+        : $.run(add, ShowToast.make({ id: "commented", title: "コメントを入力欄に追加しました" }));
+    },
     StartedNewThread: ($, { tabId, threadId, draftLeft }) => {
       const next = $.evolve({
         gitOperations: (operations) => withoutComposer(operations, tabId),
@@ -1161,8 +1193,9 @@ export const AppNoDeps = AppDef.make({
       }),
     ),
 }).pipe(
-  // The toast stack is the app's own UI, not a domain service: every mount of the app gets it.
-  Component.provide(Layer.provideMerge(ShowToast.layer, Toaster.layer)),
+  // The toast stack and what goes between the panels are the app's own UI, not a domain service: every mount of the app
+  // gets them.
+  Component.provide(Layer.mergeAll(Layer.provideMerge(ShowToast.layer, Toaster.layer), AddPassageComment.layer)),
 );
 
 const AppDomainLive = Layer.mergeAll(

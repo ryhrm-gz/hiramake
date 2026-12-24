@@ -6,9 +6,11 @@ const selected = SelectionCommentMessage.SelectedPassage({
 });
 const written = SelectionCommentMessage.UpdatedComment({ comment: "スレッドのタイトルも同じですか？" });
 
+const props = { area: "timeline" };
+
 /** At the page's corner, as nothing is selected. Select something in `ThreadPanel/typical` to see its place. */
 export const SelectionCommentCases = Case.make(SelectionComment, {
-  selected: { props: {}, messages: [selected] },
-  empty: { props: {}, messages: [selected, SelectionCommentMessage.RequestedOpen()] },
-  written: { props: {}, messages: [selected, SelectionCommentMessage.RequestedOpen(), written] },
+  selected: { props, messages: [selected] },
+  empty: { props, messages: [selected, SelectionCommentMessage.RequestedOpen()] },
+  written: { props, messages: [selected, SelectionCommentMessage.RequestedOpen(), written] },
 });

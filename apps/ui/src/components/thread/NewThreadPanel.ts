@@ -13,6 +13,7 @@ import {
 import { ComposerAction, ComposerDraft, type ComposerModel, type ComposerState } from "@hiramake/protocol/window";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import { StartGitAction, StartThread } from "../../services/Commands";
+import { commentsFor, PassageComment } from "../../services/PassageComments";
 import {
   catalogForProvider,
   resolveNewThreadEffort,
@@ -21,15 +22,25 @@ import {
 } from "../../state/WorkspaceState";
 import { CloseIcon } from "../icon/glyphs";
 import { ComposerRoom } from "./ComposerRoom";
-import { clearDraft, composerActions, editDraft, emptyDraft, isEmptyDraft, messageToSend } from "./lib/composerDraft";
+import {
+  addComment,
+  clearDraft,
+  composerActions,
+  editDraft,
+  emptyDraft,
+  isEmptyDraft,
+  messageToSend,
+} from "./lib/composerDraft";
 import { composerEffort, composerModels } from "./lib/modelMenu";
 import { ThreadFooter } from "./ThreadFooter";
 import { newThreadColumnClass, threadAlertClass, threadPaneClass } from "./lib/styles";
 
 export const NewThreadPanelMessage = UiSchema.TaggedEnum({
   Acted: { action: ComposerAction },
+  Commented: PassageComment.fields,
   DismissedError: {},
-  SucceededStartThread: { threadId: Schema.String },
+  /** `text`: what the thread was started with. */
+  SucceededStartThread: { threadId: Schema.String, text: Schema.String },
   FailedStartThread: { message: Schema.String },
   RequestedGitAction: { action: GitAction },
   SucceededStartGitAction: { threadId: Schema.String },
@@ -108,6 +119,9 @@ export const NewThreadPanelNoDeps = Html.component({
     Subscription.make("composer", props.id, (id) =>
       composerActions(id).pipe(Stream.map((action) => NewThreadPanelMessage.Acted({ action }))),
     ),
+    Subscription.make("comments", props.id, (id) =>
+      commentsFor(id).pipe(Stream.map((comment) => NewThreadPanelMessage.Commented(comment))),
+    ),
   ],
   update: {
     Acted: ($, { action }) => {
@@ -137,7 +151,8 @@ export const NewThreadPanelNoDeps = Html.component({
               initialMessage: message,
             }).pipe(
               Command.match({
-                onSuccess: ({ threadId }) => NewThreadPanelMessage.SucceededStartThread({ threadId }),
+                onSuccess: ({ threadId }) =>
+                  NewThreadPanelMessage.SucceededStartThread({ threadId, text: message.text }),
                 onFailure: (err) => NewThreadPanelMessage.FailedStartThread({ message: err.message }),
               }),
             ),
@@ -148,11 +163,14 @@ export const NewThreadPanelNoDeps = Html.component({
           return $.model;
       }
     },
+    Commented: ($, comment) => $.evolve({ draft: addComment($.model.draft, comment) }),
     DismissedError: ($) => $.evolve({ error: null }),
-    SucceededStartThread: ($, { threadId }) =>
-      $.evolve({ draft: clearDraft($.model.draft), starting: false, error: null }).emit(
-        NewThreadPanelEvents.Started({ threadId, draftLeft: false }),
-      ),
+    SucceededStartThread: ($, { threadId, text }) => {
+      const draft = clearDraft($.model.draft, text);
+      return $.evolve({ draft, starting: false, error: null }).emit(
+        NewThreadPanelEvents.Started({ threadId, draftLeft: !isEmptyDraft(draft) }),
+      );
+    },
     FailedStartThread: ($, { message }) => $.evolve({ starting: false, error: message }),
     RequestedGitAction: ($, { action }) => {
       // The thread that starts already takes this tab, and is the one to ask.

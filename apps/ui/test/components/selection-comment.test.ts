@@ -2,12 +2,12 @@ import { expect, test } from "bun:test";
 import { Effect } from "effect";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
-import { FollowSelection } from "../../src/components/thread/lib/FollowSelection";
+import { FollowSelection } from "../../src/components/comment/lib/FollowSelection";
 import {
   SelectionComment,
   SelectionCommentEvents,
   SelectionCommentMessage,
-} from "../../src/components/thread/SelectionComment";
+} from "../../src/components/comment/SelectionComment";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { userMessage } from "./lib/builders";
 
@@ -22,7 +22,7 @@ const run = <A>(effect: Effect.Effect<A, any, any>) =>
 test("what is selected can be commented on, and sent or only added", () =>
   run(
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(SelectionComment, {});
+      const play = yield* HtmlPlay.make(SelectionComment, { area: "timeline" });
       yield* play.expect(button("コメント")).toBeAbsent();
       yield* play.mounted(FollowSelection, "It works.");
       yield* play.click(button("コメント"));
@@ -53,7 +53,7 @@ test("what is selected can be commented on, and sent or only added", () =>
 test("a comment is not lost to a click elsewhere, but can be cancelled", () =>
   run(
     Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(SelectionComment, {});
+      const play = yield* HtmlPlay.make(SelectionComment, { area: "timeline" });
       yield* play.mounted(FollowSelection, "It works.");
       yield* play.click(button("コメント"));
       yield* play.type(comment, "Does it?");

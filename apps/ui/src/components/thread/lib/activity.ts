@@ -1,5 +1,10 @@
 import { Array as Arr, DateTime, Option } from "effect";
-import { type ParsedToolInput, parseToolInput, summarizeToolInput } from "../../../parsers/ToolCallParser";
+import {
+  formatToolPath,
+  type ParsedToolInput,
+  parseToolInput,
+  summarizeToolInput,
+} from "../../../parsers/ToolCallParser";
 import type { AssistantMessageItem, ThinkingItem, TimelineItem, ToolCallItem } from "../../../state/Timeline";
 
 /** What the agent does on its way to an answer: its thoughts, its tool calls, and all that its subagents do and say. */
@@ -103,6 +108,31 @@ export const toolVerb = (tag: ParsedToolInput["_tag"]): { readonly done: string;
 /** What a call was given, in a line: the name of a tool that is not known says the most about it. */
 export const toolSubject = (item: ToolCallItem, parsed: ParsedToolInput, cwd: string): string | null =>
   parsed._tag === "Raw" ? item.name : summarizeToolInput(parsed, cwd).subtitle;
+
+/** Where what a call was given and what it gave back are from, for a quote of them (`COMMENTABLE`). */
+export const toolSources = (
+  item: ToolCallItem,
+  parsed: ParsedToolInput,
+  cwd: string,
+): { readonly input: string; readonly output: string } => {
+  const subject = toolSubject(item, parsed, cwd) ?? "";
+  switch (parsed._tag) {
+    case "Edit":
+    case "Patch":
+    case "Write":
+    case "Read": {
+      const path = parsed.filePath === null ? "" : formatToolPath(parsed.filePath, cwd);
+      return { input: path, output: subject };
+    }
+    case "NotebookEdit":
+      return { input: formatToolPath(parsed.notebookPath, cwd), output: subject };
+    case "Bash":
+    case "Raw":
+      return { input: "", output: subject };
+    default:
+      return { input: "", output: `${item.name} ${subject}`.trim() };
+  }
+};
 
 /** The step the agent is on, or was on last: what still runs goes before what came after it. */
 export const currentStep = (

@@ -15,6 +15,7 @@ import {
   type UserMessageItem,
 } from "../../state/Timeline";
 import { providerLabel } from "../../state/WorkspaceState";
+import { COMMENTABLE } from "../comment/lib/commentable";
 import { AttachmentView } from "./AttachmentView";
 import { GitActionMessage } from "./GitActionMessage";
 import { renderMarkdown } from "./MarkdownView";
@@ -22,9 +23,8 @@ import { ToolCallOutput } from "./ToolCallOutput";
 import { renderToolInput } from "./ToolCallView";
 import { defineIcon, type IconView } from "../icon/Icon";
 import { badgeClass } from "../kit/lib/styles";
-import { parsedToolCall, toolSubject, toolVerb } from "./lib/activity";
+import { parsedToolCall, toolSources, toolSubject, toolVerb } from "./lib/activity";
 import {
-  COMMENTABLE,
   foldChevronMotionClass,
   foldContentClass,
   quoteClass,
@@ -233,21 +233,25 @@ const ToolCallFold = (h: Html.H<TimelineItemMessage>, item: ToolCallItem, cwd: s
 /**
  * ```
  * div tool-body
- * ├─ input (renderToolInput)
- * └─ ToolCallOutput
+ * ├─ div input  renderToolInput
+ * └─ div output  ToolCallOutput
  * ```
  */
-const ToolCallBody = <M>(h: Html.H<M>, item: ToolCallItem, parsed: ParsedToolInput, cwd: string) =>
-  h.div.class("flex flex-col gap-2 pt-1.5 pb-1 pl-5.5").children(
+const ToolCallBody = <M>(h: Html.H<M>, item: ToolCallItem, parsed: ParsedToolInput, cwd: string) => {
+  const sources = toolSources(item, parsed, cwd);
+  return h.div.class("flex flex-col gap-2 pt-1.5 pb-1 pl-5.5").children(
     parsed._tag === "Raw" && h.div.class("text-2xs text-tx-2").children("入力"),
-    renderToolInput(h, {
-      toolName: item.name,
-      inputJson: item.inputJson,
-      cwd,
-      parsed,
-    }),
-    item.output !== null && ToolCallOutput(h, item.output, item),
+    h.div.attr(COMMENTABLE, sources.input).children(
+      renderToolInput(h, {
+        toolName: item.name,
+        inputJson: item.inputJson,
+        cwd,
+        parsed,
+      }),
+    ),
+    item.output !== null && h.div.attr(COMMENTABLE, sources.output).children(ToolCallOutput(h, item.output, item)),
   );
+};
 
 /** Icon, what the call does and to what, line counts, then the chevron; the status only while it runs or once it failed. */
 const ToolCallSummary = <M>(h: Html.H<M>, item: ToolCallItem, parsed: ParsedToolInput, cwd: string) => {

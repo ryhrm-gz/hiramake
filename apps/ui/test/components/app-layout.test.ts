@@ -14,6 +14,8 @@ import { CommandError, CopyText, OpenInEditor, OpenInTerminal, ShowToast } from 
 import { FilesPanelNoDeps } from "../../src/components/files/FilesPanel";
 import { sampleProviderCatalog } from "../../src/fixtures/workspace";
 import { GitDiffPanelNoDeps } from "../../src/components/git/GitDiffPanel";
+import { GitDiffPanelEvents } from "../../src/components/git/lib/GitDiffPanelModel";
+import { AddPassageComment } from "../../src/services/PassageComments";
 import { PullPrimaryBranches, RefreshAllWorktreeGit } from "../../src/services/GitQueries";
 import { RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { TerminalPanelNoDeps } from "../../src/components/terminal/TerminalPanel";
@@ -135,7 +137,12 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
       SaveLayout,
       Component.noop,
     );
-    expect(childProps(s, GitDiffPanelNoDeps, wtPath)).toEqual({ path: wtPath, connected: true, active: true });
+    expect(childProps(s, GitDiffPanelNoDeps, wtPath)).toEqual({
+      path: wtPath,
+      connected: true,
+      active: true,
+      commentable: true,
+    });
     expect(hasChild(s, FilesPanelNoDeps)).toBe(false);
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
       activeKey: `auto:${wtPath}`,
@@ -259,6 +266,23 @@ test("App makes the side panel full, with its tabs beside the threads', and give
     expect(hasChild(s, SidePanelNoDeps)).toBe(false);
     expect(panel()).toEqual({ tabs: { items: ["changes"], active: "changes" }, front: true });
     expect(childProps(s, GitDiffPanelNoDeps).active).toBe(true);
+
+    // A comment that is only added leaves the diff in front, and one that is sent goes with the composer
+    const tabId = `auto:${path}`;
+    const comment = { passage: "src/a.ts:1\n+a", comment: "why?", send: false };
+    s.childEmit(GitDiffPanelNoDeps, path, GitDiffPanelEvents.Commented(comment)).expectExact(
+      AddPassageComment,
+      ShowToast,
+    );
+    expect(s.pending[0]?.command.args).toEqual({ tabId, comment });
+    s.resolve(AddPassageComment, Component.noop).resolve(ShowToast, Component.noop);
+    expect(panel()?.front).toBe(true);
+    s.childEmit(GitDiffPanelNoDeps, path, GitDiffPanelEvents.Commented({ ...comment, send: true })).expectExact(
+      AddPassageComment,
+    );
+    s.resolve(AddPassageComment, Component.noop);
+    expect(panel()?.front).toBe(false);
+    emit(TabBarAction.SelectedPanelTab({ tab: "changes" })).resolve(SaveLayout, Component.noop);
 
     // A thread's tab comes in front of it, and it reads nothing behind
     emit(TabBarAction.SelectedTab({ key: `auto:${path}` })).resolve(SaveOpenTabs, Component.noop);

@@ -13,9 +13,6 @@ export const overThreadPaneClass = "fixed [position-anchor:--thread-pane] [inset
 /** The id of the element a thread's timeline scrolls in. Popups in it keep inside it, as the app's composer is below. */
 export const TIMELINE_ID = "timeline";
 
-/** On what of the timeline can be commented on (`FollowSelection`). */
-export const COMMENTABLE = "data-commentable";
-
 /** A passage that a message quotes. */
 export const quoteClass = "border-l-2 border-ui-3 pl-2.5 text-tx-2 whitespace-pre-wrap wrap-anywhere";
 

@@ -10,7 +10,7 @@ import {
   ThreadComposerNoDeps,
 } from "../../src/components/thread/Composer";
 import { addComment, clearDraft, editDraft, emptyDraft, messageToSend } from "../../src/components/thread/lib/composerDraft";
-import { SelectionComment, SelectionCommentEvents } from "../../src/components/thread/SelectionComment";
+import { SelectionComment, SelectionCommentEvents } from "../../src/components/comment/SelectionComment";
 import { sampleProviderCatalog } from "../../src/fixtures/workspace";
 import { CommandError, InterruptThread, SendFollowUp, SendTurn, SetEffort, SetModel } from "../../src/services/Commands";
 import { shownComposer, typed } from "../composer";

@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html";
-import { type DiffLineKind, parseUnifiedDiff } from "../../parsers/DiffParser";
+import { type DiffLineKind, parseUnifiedDiff, signOf } from "../../parsers/DiffParser";
 import { formatToolPath, type ParsedToolInput, parseToolInput, type TextDiffRow } from "../../parsers/ToolCallParser";
+import { LINE_NUMBER, LINE_SIGN, UNQUOTED } from "../comment/lib/commentable";
 import { codeBlockClass } from "../kit/lib/styles";
 
 const diffCollapsedClass = "py-0.5 px-2.5 text-2xs text-tx-2 bg-bg-2 border-y border-ui select-none";
@@ -110,7 +111,7 @@ function renderTextDiffRow<Msg>(h: Html.H<Msg>, row: TextDiffRow, key: string) {
 
   return h.div
     .key(key)
-    .attr("data-diff-kind", row.kind)
+    .attr(LINE_SIGN, sign)
     .class("flex items-stretch", rowTone)
     .children(
       h.span.class(diffSignClass, signTone).children(sign),
@@ -250,6 +251,7 @@ const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, cwd: string | un
     .children(
       showHeader &&
         h.div
+          .attr(UNQUOTED, "")
           .class(frameHeaderClass)
           .children(
             h.div
@@ -311,6 +313,7 @@ const PatchInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Patch">, cwd: string | 
     .children(
       displayPath !== null &&
         h.div
+          .attr(UNQUOTED, "")
           .class(frameHeaderClass)
           .children(h.span.attr("title", parsed.filePath!).class(filePathClass).children(displayPath)),
       unified.hunks.length > 0
@@ -321,17 +324,22 @@ const PatchInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Patch">, cwd: string | 
                   h.div
                     .class("py-0.75 px-2.5 bg-bl-bg text-bl-tx text-2xs border-y border-ui whitespace-pre")
                     .children(hunk.header),
-                  hunk.lines.map((line, lineIndex) =>
-                    h.div
+                  hunk.lines.map((line, lineIndex) => {
+                    const number = line.newLine ?? line.oldLine;
+                    return h.div
                       .key(`line-${hunkIndex}-${lineIndex}`)
+                      .attrs({
+                        [LINE_SIGN]: signOf(hunk, line),
+                        [LINE_NUMBER]: number === null ? undefined : String(number),
+                      })
                       .class("flex items-stretch", patchRowTone(line.kind))
                       .children(
                         h.span
                           .class(diffSignClass, patchSignTone(line.kind))
                           .children(hunk.combined ? "" : patchLineSign(line.kind)),
                         h.pre.class("px-2 whitespace-pre").children(line.text),
-                      ),
-                  ),
+                      );
+                  }),
                 ),
               ),
             ),
@@ -360,6 +368,7 @@ const WriteInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Write">, cwd: string | 
     .class(frameClass)
     .children(
       h.div
+        .attr(UNQUOTED, "")
         .class(frameHeaderClass)
         .children(
           h.div
@@ -536,6 +545,7 @@ const NotebookEditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"NotebookEdit">, 
     .class(frameClass)
     .children(
       h.div
+        .attr(UNQUOTED, "")
         .class(frameHeaderClass)
         .children(
           h.div

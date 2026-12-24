@@ -6,6 +6,7 @@ import { Button } from "effect/ui/kit";
 import type { OutputCut } from "@hiramake/protocol";
 import { FullToolOutput } from "../../services/ToolOutputs";
 import { PreviewCut, type ToolCallItem } from "../../state/Timeline";
+import { UNQUOTED } from "../comment/lib/commentable";
 import { buttonClass, codeBlockClass } from "../kit/lib/styles";
 
 export const CutToolOutputMessage = UiSchema.TaggedEnum({
@@ -49,14 +50,17 @@ export const CutToolOutput = Html.component({
     const full = AsyncResult.getOrElse(h.queries.full, () => null);
     const error = Option.getOrNull(AsyncResult.error(h.queries.full));
     return h.div.children(
-      h.div.class("flex items-center justify-between gap-2 mb-1").children(
-        OutputLabel(h, isError),
-        full === null &&
-          error === null &&
-          Button(h, { onPress: CutToolOutputMessage.ClickedShowAll(), props: { disabled: showsAll } })
-            .class(buttonClass("secondary", "xs"))
-            .children(showsAll ? "読み込み中…" : "すべて表示"),
-      ),
+      h.div
+        .attr(UNQUOTED, "")
+        .class("flex items-center justify-between gap-2 mb-1")
+        .children(
+          OutputLabel(h, isError),
+          full === null &&
+            error === null &&
+            Button(h, { onPress: CutToolOutputMessage.ClickedShowAll(), props: { disabled: showsAll } })
+              .class(buttonClass("secondary", "xs"))
+              .children(showsAll ? "読み込み中…" : "すべて表示"),
+        ),
       full === null &&
         error !== null &&
         h.p
@@ -75,7 +79,10 @@ export const ToolCallOutput = <M>(h: Html.H<M>, output: string, { status, cut }:
   const isError = status === "error";
   return cut !== undefined
     ? CutToolOutput(h, { props: { output, cut, isError } })
-    : h.div.children(h.div.class("mb-0.5").children(OutputLabel(h, isError)), OutputText(h, { output, isError }, ""));
+    : h.div.children(
+        h.div.attr(UNQUOTED, "").class("mb-0.5").children(OutputLabel(h, isError)),
+        OutputText(h, { output, isError }, ""),
+      );
 };
 
 const OutputLabel = <M>(h: Html.H<M>, isError: boolean) =>

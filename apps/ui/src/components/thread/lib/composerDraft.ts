@@ -1,6 +1,7 @@
 import { formatQuote, type MessageInput } from "@hiramake/protocol";
 import { ComposerAction, type ComposerDraft } from "@hiramake/protocol/window";
 import type { Stream } from "effect";
+import type { PassageComment } from "../../../services/PassageComments";
 import { windowActions } from "../../app/lib/windowParts";
 
 /** What the user does in a tab's composer, for as long as the tab is open: an upload may end while another is shown. */
@@ -26,10 +27,7 @@ export const clearDraft = (draft: ComposerDraft, sent = draft.text.trim()): Comp
 };
 
 /** The draft with a comment on `passage` after what is written, and to be sent at once if `send`. */
-export const addComment = (
-  draft: ComposerDraft,
-  { passage, comment, send }: { readonly passage: string; readonly comment: string; readonly send: boolean },
-): ComposerDraft => {
+export const addComment = (draft: ComposerDraft, { passage, comment, send }: PassageComment): ComposerDraft => {
   const quote = formatQuote(passage);
   return {
     ...draft,

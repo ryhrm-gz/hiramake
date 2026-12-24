@@ -1,10 +1,17 @@
 import { type CodeLine, highlightLines } from "../../../parsers/CodeHighlighter";
-import type { DiffHunk, DiffLineKind, ParsedDiff } from "../../../parsers/DiffParser";
+import { type DiffHunk, type DiffLineKind, type ParsedDiff, signOf } from "../../../parsers/DiffParser";
 
 /** A line of the drawn diff: one of the file's, or a gap that stands for the unchanged lines left out. */
 export type DiffRow =
   | { readonly _tag: "Gap"; readonly text: string }
-  | { readonly _tag: "Line"; readonly kind: DiffLineKind; readonly number: number | null; readonly code: CodeLine };
+  | {
+      readonly _tag: "Line";
+      readonly kind: DiffLineKind;
+      readonly number: number | null;
+      /** None for a line whose text has it. */
+      readonly sign: string | undefined;
+      readonly code: CodeLine;
+    };
 
 /** What git writes after a hunk's line numbers: the function or section the hunk is in. */
 const contextOf = (hunk: DiffHunk): string => hunk.header.replace(/^@@ .*? @@ ?/, "");
@@ -57,7 +64,13 @@ export const diffRows = (diff: ParsedDiff, language: string | null): ReadonlyArr
     // A merge conflict's diff has a sign per parent in front of each line, so it is not code to highlight.
     const code = highlightHunk(hunk, hunk.combined ? null : language);
     hunk.lines.forEach((line, at) =>
-      rows.push({ _tag: "Line", kind: line.kind, number: line.newLine ?? line.oldLine, code: code[at]! }),
+      rows.push({
+        _tag: "Line",
+        kind: line.kind,
+        number: line.newLine ?? line.oldLine,
+        sign: signOf(hunk, line),
+        code: code[at]!,
+      }),
     );
     return rows;
   });

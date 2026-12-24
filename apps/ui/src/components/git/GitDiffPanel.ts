@@ -19,15 +19,19 @@ import {
   resolveSelectedEntry,
   uncommittedGroups,
 } from "./lib/diffEntries";
+import { SelectionComment } from "../comment/SelectionComment";
 import { DiffFileList } from "./DiffFileList";
 import { DiffHeader } from "./DiffHeader";
 import { DiffPane } from "./DiffView";
-import { GitDiffPanelMessage, GitDiffPanelModel } from "./lib/GitDiffPanelModel";
+import { GitDiffPanelEvents, GitDiffPanelMessage, GitDiffPanelModel } from "./lib/GitDiffPanelModel";
 import { paneNoticeClass } from "../files/lib/styles";
 import { CenterState, LoadingState } from "../kit/CenterState";
 import { buttonClass } from "../kit/lib/styles";
 
 type H = Html.H<GitDiffPanelMessage>;
+
+/** The panel's id: only the shown worktree's is there. */
+const CHANGES_ID = "changes";
 
 /** The changed files of the view shown, or null while they are not loaded. */
 const shownGroups = ({
@@ -57,9 +61,12 @@ const GitDiffPanelDef = Html.component({
     connected: Schema.Boolean,
     /** Whether the panel is on screen: it reads no diff while it is not. */
     active: Schema.Boolean,
+    /** Whether there is a composer to take a comment. */
+    commentable: Schema.Boolean,
   }),
   model: GitDiffPanelModel,
   message: GitDiffPanelMessage,
+  events: GitDiffPanelEvents,
   queries: {
     status: {
       query: WorktreeGitStatus,
@@ -113,6 +120,7 @@ const GitDiffPanelDef = Html.component({
 /**
  * ```
  * section panel
+ * ├─ SelectionComment (while there is a composer)
  * ├─ DiffHeader
  * └─ LoadingState | CenterState (failed, clean) | changedFiles | branchChanges
  * ```
@@ -144,6 +152,7 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
         ShowToast.make({ id: "copied-path", title: "パスをコピーしました", description: file }),
       ),
     FailedCopyFilePath: ($, { message }) => $.evolve({ copyError: message }),
+    Commented: ($, comment) => $.emit(GitDiffPanelEvents.Commented(comment)),
   },
   view: (h, model) => {
     const statusResult = h.queries.status;
@@ -151,9 +160,15 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
     const view = status === null ? model.view : availableView(model.view, status);
     const groups = shownGroups({ model, queries: h.queries });
     return h.section
-      .attr("aria-label", "変更")
+      .attrs({ id: CHANGES_ID, "aria-label": "変更" })
       .class("flex-1 min-h-0 flex flex-col overflow-hidden")
       .children(
+        h.props.commentable &&
+          SelectionComment(h, {
+            key: "comment",
+            props: { area: CHANGES_ID },
+            onEmit: { Commented: (comment) => GitDiffPanelMessage.Commented(comment) },
+          }),
         DiffHeader(h, {
           status,
           view,

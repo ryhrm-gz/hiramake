@@ -19,7 +19,7 @@ import { GitDiffPanelNoDeps } from "./GitDiffPanel";
 import { uncommittedGroups } from "./lib/diffEntries";
 import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel";
 
-const props = { path: FIXTURE_CWD, connected: true, active: true };
+const props = { path: FIXTURE_CWD, connected: true, active: true, commentable: true };
 
 const mixedFiles = [
   modifiedFile("apps/desktop/src/renderer/App.ts", 5, 2),

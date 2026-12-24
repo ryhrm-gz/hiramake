@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { WorktreeUse } from "@hiramake/protocol";
 import { SidePanelTab, TerminalTab } from "@hiramake/protocol/window";
+import { PassageComment } from "../../../services/PassageComments";
 import { Layout } from "../../../state/Layout";
 import { OpenTabs } from "../../../state/OpenTabs";
 import { GitOperation } from "../../git/lib/gitOperations";
@@ -86,6 +87,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   CompletedConfirmDeleteThread: { threadId: Schema.String, confirmed: Schema.Boolean },
   SucceededDeleteThread: {},
   FailedDeleteThread: { message: Schema.String },
+  /** On a diff in the worktree's side panel. */
+  CommentedOnChanges: { path: Schema.String, comment: PassageComment },
   StartedNewThread: { tabId: Schema.String, threadId: Schema.String, draftLeft: Schema.Boolean },
   /** The composer says itself why. */
   FailedStartGitAction: { tabId: Schema.String },

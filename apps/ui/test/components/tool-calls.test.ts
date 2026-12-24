@@ -4,6 +4,7 @@ import { Checkbox, RadioGroup, RadioGroupEvents } from "effect/ui/kit";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { RespondToApproval } from "../../src/services/Commands";
+import { COMMENTABLE } from "../../src/components/comment/lib/commentable";
 import { ApprovalCardEvents, ApprovalCardNoDeps } from "../../src/components/thread/ApprovalCard";
 import { nth, openedToolCall, toggled } from "./lib/scene";
 
@@ -86,6 +87,10 @@ test("TimelineItemView and ApprovalCard render rich Edit diffs and Bash commands
       .expect(Locator.text("Raw JSON"))
       .toExist();
 
+    const sourcesIn = (s: typeof editItemScene) =>
+      s.all(Locator.attr(COMMENTABLE)).map(({ attrs }) => attrs?.[COMMENTABLE]);
+    expect(sourcesIn(editItemScene)).toEqual(["src/app.ts", "src/app.ts"]);
+
     const bashItemScene = yield* openedToolCall({
       item: bashItem,
       provider: "claude",
@@ -102,6 +107,9 @@ test("TimelineItemView and ApprovalCard render rich Edit diffs and Bash commands
       .toExist()
       .expect(Locator.text("Raw JSON"))
       .toExist();
+
+    // The command goes without saying where it is from
+    expect(sourcesIn(bashItemScene)).toEqual(["", "$ bun test"]);
 
     const editApprovalScene = yield* HtmlScene.make(ApprovalCardNoDeps, {
       threadId: "t1",
