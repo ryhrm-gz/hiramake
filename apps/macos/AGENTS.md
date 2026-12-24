@@ -7,7 +7,7 @@
 - `WindowSplit` lays the page under the sidebar, as wide as the window, so the page is not resized when the sidebar opens. The page is told the sidebar's width and how long it takes to get there, and moves along in CSS. Keep the curve in `toggleSidebar` in step with `App.ts`, and the times and the curve in `ToolbarView` with `SidePanel.ts`.
 - The page begins below the toolbar, whose ground is the window's background: the page's own color.
 - Use the system's controls, glass and symbols for the toolbar, and Flexoki only where color says something: running, waiting, failed, lines added and deleted.
-- The sidebar is the system's only as a pane: it folds, resizes and keeps its width. What is in it has the look of the page, not of a system list: the ground `side`, a row under the pointer `side2` and the picked one `side3`, and the sizes of the page's own rows (`SidebarRow`, 32 points high with text of 13).
+- The sidebar is the system's only as a pane: it folds, resizes and keeps its width. What is in it has the look of the page, not of a system list: the ground `side`, a row under the pointer `side2` and the picked one `side3`, and the sizes of the page's own rows (`SidebarRow`, 32 points high with text of 13). So are its icons: the page's Tabler ones, not the system's symbols. `TablerIcon.swift` names them, and `tabler.ts` copies those into the app.
 
 # Settings window
 

@@ -39,7 +39,7 @@ private struct SettingsRow: View {
 
   var body: some View {
     SidebarRow(isHovered: isHovered, action: action) {
-      SidebarIcon(symbol: "gearshape")
+      SidebarIcon(icon: .settings)
       Text("設定")
     }
     .onHover { isHovered = $0 }
@@ -55,8 +55,7 @@ private struct ProjectsHeading: View {
     HStack {
       Text("プロジェクト").font(.system(size: 12)).foregroundStyle(Flexoki.tx2).accessibilityAddTraits(.isHeader)
       Spacer()
-      Button("プロジェクトを追加", systemImage: "folder.badge.plus") { frame.perform(.addProject) }
-        .buttonStyle(SidebarIconButtonStyle())
+      SidebarIconButton(label: "プロジェクトを追加", icon: .folderPlus) { frame.perform(.addProject) }
         .help(isAdding ? "プロジェクトを追加中…" : "プロジェクトを追加")
         .disabled(isAdding || state?.connected != true)
     }
@@ -111,7 +110,7 @@ private struct ProjectRow: View {
 
   var body: some View {
     SidebarRow(isHovered: isHovered, action: toggle) {
-      SidebarIcon(symbol: isHovered ? "chevron.right" : "folder")
+      SidebarIcon(icon: isHovered ? .chevronRight : .folder)
         .rotationEffect(.degrees(isHovered && !project.collapsed ? 90 : 0))
       Text(project.name).truncationMode(.tail).layoutPriority(1)
       if let disambiguator = project.disambiguator {
@@ -131,16 +130,16 @@ private struct ProjectRow: View {
     .accessibilityValue(project.collapsed ? "閉じています" : "開いています")
     .overlay(alignment: .trailing) {
       HStack(spacing: 0) {
-        Button("プロジェクト \(project.name) を削除", systemImage: "trash", action: remove)
-          .buttonStyle(SidebarIconButtonStyle(size: 11.5))
+        SidebarIconButton(label: "プロジェクト \(project.name) を削除", icon: .trash, size: 14, action: remove)
           .help("プロジェクトを削除")
           .disabled(!canRemove)
-        Button("\(project.name) に新しい Worktree を作成", systemImage: "plus", action: createWorktree)
-          .symbolEffect(.pulse, isActive: project.creating)
-          .help(project.creating ? "Worktree を作成中…" : "新しい Worktree")
-          .disabled(!canCreate)
+        SidebarIconButton(
+          label: "\(project.name) に新しい Worktree を作成", icon: .plus, size: 18, isPulsing: project.creating,
+          action: createWorktree
+        )
+        .help(project.creating ? "Worktree を作成中…" : "新しい Worktree")
+        .disabled(!canCreate)
       }
-      .buttonStyle(SidebarIconButtonStyle())
       .padding(.trailing, 4)
       .opacity(showsActions ? 1 : 0)
     }
@@ -176,8 +175,7 @@ private struct WorktreeRow: View {
       HStack(spacing: 6) {
         Text(worktree.label).truncationMode(.tail).foregroundStyle(worktree.unnamed ? Flexoki.tx2 : Flexoki.tx)
         if git?.isPrimary == true {
-          Image(systemName: "star.fill")
-            .font(.system(size: 11))
+          TablerIcon.star.image(size: 12)
             .foregroundStyle(Flexoki.tx2)
             .accessibilityLabel("プライマリブランチ")
             .help("プライマリブランチ")
@@ -190,8 +188,7 @@ private struct WorktreeRow: View {
     .accessibilityAddTraits(isActive ? .isSelected : [])
     .overlay(alignment: .trailing) {
       if !worktree.isRoot {
-        Button("Worktree \(worktree.label) を削除", systemImage: "trash", action: remove)
-          .buttonStyle(SidebarIconButtonStyle(size: 11.5))
+        SidebarIconButton(label: "Worktree \(worktree.label) を削除", icon: .trash, size: 14, action: remove)
           .help("Worktree を削除")
           .disabled(!canRemove)
           .padding(.trailing, 4)
@@ -307,26 +304,45 @@ private struct SidebarRowStyle: ButtonStyle {
 }
 
 private struct SidebarIcon: View {
-  let symbol: String
+  let icon: TablerIcon
 
   var body: some View {
-    Image(systemName: symbol)
-      .font(.system(size: 12))
-      .foregroundStyle(Flexoki.tx2)
-      .frame(width: 16, height: 16)
-      .accessibilityHidden(true)
+    icon.image().foregroundStyle(Flexoki.tx2).accessibilityHidden(true)
+  }
+}
+
+private struct SidebarIconButton: View {
+  let label: String
+  let icon: TablerIcon
+  var size: CGFloat = 16
+  var isPulsing = false
+  let action: () -> Void
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    Button(action: action) {
+      if isPulsing && !reduceMotion {
+        icon.image(size: size)
+          .phaseAnimator([1, 0.5]) {
+            $0.opacity($1)
+          } animation: { _ in
+            .easeInOut(duration: 1)
+          }
+      } else {
+        icon.image(size: size)
+      }
+    }
+    .buttonStyle(SidebarIconButtonStyle())
+    .accessibilityLabel(label)
   }
 }
 
 /// As `iconButtonClass` in the page.
 private struct SidebarIconButtonStyle: ButtonStyle {
-  var size = 13.0
-
-  func makeBody(configuration: Configuration) -> some View { Icon(configuration: configuration, size: size) }
+  func makeBody(configuration: Configuration) -> some View { Icon(configuration: configuration) }
 
   private struct Icon: View {
     let configuration: Configuration
-    let size: Double
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
@@ -334,8 +350,6 @@ private struct SidebarIconButtonStyle: ButtonStyle {
     var body: some View {
       let isLit = isHovered && isEnabled
       configuration.label
-        .labelStyle(.iconOnly)
-        .font(.system(size: size))
         .foregroundStyle(isLit ? Flexoki.tx : Flexoki.tx2)
         .frame(width: 28, height: 28)
         .background(isLit ? Flexoki.ui : .clear, in: .rect(cornerRadius: 6))
