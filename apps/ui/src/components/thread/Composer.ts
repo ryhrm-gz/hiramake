@@ -18,16 +18,19 @@ import {
   visibleModelsForProvider,
 } from "../../state/WorkspaceState";
 import { ComposerRoom } from "./ComposerRoom";
-import { clearDraft, composerActions, editDraft, emptyDraft, messageToSend } from "./lib/composerDraft";
+import { addComment, clearDraft, composerActions, editDraft, emptyDraft, messageToSend } from "./lib/composerDraft";
 import { composerEffort, composerModels } from "./lib/modelMenu";
 import { threadColumnClass } from "./lib/styles";
+import { SelectionComment } from "./SelectionComment";
 
 export const ThreadComposerModel = Schema.Struct({ draft: ComposerDraft });
 export type ThreadComposerModel = typeof ThreadComposerModel.Type;
 
 export const ThreadComposerMessage = UiSchema.TaggedEnum({
   Acted: { action: ComposerAction },
-  SucceededSend: {},
+  /** On a passage of a reply. */
+  Commented: { passage: Schema.String, comment: Schema.String, send: Schema.Boolean },
+  SucceededSend: { text: Schema.String },
   FailedSend: { message: Schema.String },
   SucceededInterrupt: {},
   FailedInterrupt: { message: Schema.String },
@@ -65,6 +68,7 @@ type ThreadComposerProps = typeof ThreadComposerProps.Type;
  *
  * ```
  * div column
+ * ├─ SelectionComment
  * └─ ComposerRoom
  * ```
  */
@@ -102,7 +106,7 @@ export const ThreadComposerNoDeps = Html.component({
           const message = messageToSend($.model.draft);
           if (message === null || !connected) return $.model;
           const settled = Command.match({
-            onSuccess: () => ThreadComposerMessage.SucceededSend(),
+            onSuccess: () => ThreadComposerMessage.SucceededSend({ text: message.text }),
             onFailure: (err: CommandError) => ThreadComposerMessage.FailedSend({ message: err.message }),
           });
           const next = $.emit(ThreadComposerEvents.ClearedError());
@@ -146,7 +150,9 @@ export const ThreadComposerNoDeps = Html.component({
         }
       }
     },
-    SucceededSend: ($) => $.evolve({ draft: clearDraft($.model.draft) }),
+    // The app sends it, as it knows what becomes of a message during a turn.
+    Commented: ($, comment) => $.evolve({ draft: addComment($.model.draft, comment) }),
+    SucceededSend: ($, { text }) => $.evolve({ draft: clearDraft($.model.draft, text) }),
     FailedSend: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
     SucceededInterrupt: ($) => $.model,
     FailedInterrupt: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
@@ -158,6 +164,7 @@ export const ThreadComposerNoDeps = Html.component({
   view: (h, { draft }) => {
     const { threadId, cwd, provider, turnStartedAt, connected } = h.props;
     return h.div.class("shrink-0", threadColumnClass).children(
+      SelectionComment(h, { onEmit: { Commented: (comment) => ThreadComposerMessage.Commented(comment) } }),
       ComposerRoom(h, threadId, {
         variant: "reply",
         cwd,

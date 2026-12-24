@@ -1,4 +1,4 @@
-import type { MessageInput } from "@hiramake/protocol";
+import { formatQuote, type MessageInput } from "@hiramake/protocol";
 import { ComposerAction, type ComposerDraft } from "@hiramake/protocol/window";
 import type { Stream } from "effect";
 import { windowActions } from "../../app/lib/windowParts";
@@ -7,13 +7,37 @@ import { windowActions } from "../../app/lib/windowParts";
 export const composerActions = (id: string): Stream.Stream<ComposerAction> =>
   windowActions("Composer", id, ComposerAction);
 
-export const emptyDraft: ComposerDraft = { text: "", edit: 0, attachments: [] };
+export const emptyDraft: ComposerDraft = { text: "", edit: 0, quotes: [], submits: 0, attachments: [] };
 
 export const isEmptyDraft = ({ text, attachments }: ComposerDraft): boolean =>
   text.trim() === "" && attachments.length === 0;
 
-/** The draft once its message is sent. */
-export const clearDraft = ({ edit }: ComposerDraft): ComposerDraft => ({ ...emptyDraft, edit });
+/** The draft once its message is sent. A comment that was added in the meantime stays. */
+export const clearDraft = (draft: ComposerDraft, sent = draft.text.trim()): ComposerDraft => {
+  const text = draft.text.trim();
+  const rest = text.startsWith(sent) ? text.slice(sent.length).trim() : "";
+  return {
+    ...emptyDraft,
+    text: rest,
+    edit: draft.edit,
+    quotes: rest === "" ? [] : draft.quotes,
+    submits: draft.submits,
+  };
+};
+
+/** The draft with a comment on `passage` after what is written, and to be sent at once if `send`. */
+export const addComment = (
+  draft: ComposerDraft,
+  { passage, comment, send }: { readonly passage: string; readonly comment: string; readonly send: boolean },
+): ComposerDraft => {
+  const quote = formatQuote(passage);
+  return {
+    ...draft,
+    text: [draft.text.trimEnd(), quote, comment.trim()].filter((part) => part !== "").join("\n\n"),
+    quotes: [...draft.quotes, quote],
+    submits: draft.submits + (send ? 1 : 0),
+  };
+};
 
 /** The draft after what the user did in the composer. An upload that ends after its file was removed changes nothing. */
 export const editDraft = (draft: ComposerDraft, action: ComposerAction): ComposerDraft => {

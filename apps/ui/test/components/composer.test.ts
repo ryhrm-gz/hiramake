@@ -9,7 +9,8 @@ import {
   ThreadComposerMessage,
   ThreadComposerNoDeps,
 } from "../../src/components/thread/Composer";
-import { clearDraft, editDraft, emptyDraft, messageToSend } from "../../src/components/thread/lib/composerDraft";
+import { addComment, clearDraft, editDraft, emptyDraft, messageToSend } from "../../src/components/thread/lib/composerDraft";
+import { SelectionComment, SelectionCommentEvents } from "../../src/components/thread/SelectionComment";
 import { sampleProviderCatalog } from "../../src/fixtures/workspace";
 import { CommandError, InterruptThread, SendFollowUp, SendTurn, SetEffort, SetModel } from "../../src/services/Commands";
 import { shownComposer, typed } from "../composer";
@@ -37,7 +38,27 @@ describe("a draft", () => {
   });
 
   test("a sent one is empty, and still has the app's last edit", () => {
-    expect(clearDraft(edited(typed("hi", 7), added("a")))).toEqual({ text: "", edit: 7, attachments: [] });
+    expect(clearDraft(edited(typed("hi", 7), added("a")))).toEqual({ ...emptyDraft, edit: 7 });
+  });
+
+  test("a comment goes below what is written, after the passage it is on", () => {
+    const first = addComment(emptyDraft, { passage: "a\n\nb", comment: " why? ", send: false });
+    expect(first).toEqual({ ...emptyDraft, text: "> a\n>\n> b\n\nwhy?", quotes: ["> a\n>\n> b"] });
+    const second = addComment(first, { passage: "c", comment: "", send: true });
+    expect(second).toMatchObject({ text: `${first.text}\n\n> c`, quotes: [...first.quotes, "> c"], submits: 1 });
+  });
+
+  test("a comment that is added while the message is on its way stays", () => {
+    const draft = edited(typed(" hi ", 2));
+    const commented = addComment(draft, { passage: "a", comment: "why?", send: true });
+    expect(clearDraft(commented, "hi")).toEqual({
+      ...emptyDraft,
+      text: "> a\n\nwhy?",
+      edit: 2,
+      quotes: ["> a"],
+      submits: 1,
+    });
+    expect(clearDraft(commented)).toEqual({ ...emptyDraft, edit: 2, submits: 1 });
   });
 });
 
@@ -74,7 +95,7 @@ test("ThreadComposer sends the draft, and clears it once it is sent", () =>
       expect(shown()).toMatchObject({ variant: "reply", cwd: "/repo", provider: "claude", sending: false });
       act(ComposerAction.Submitted({ followUp: "steer" })).expectNone();
       act(typed("Inspect src/index.ts", 3));
-      expect(shown().draft).toEqual({ text: "Inspect src/index.ts", edit: 3, attachments: [] });
+      expect(shown().draft).toEqual({ ...emptyDraft, text: "Inspect src/index.ts", edit: 3 });
 
       act(ComposerAction.Submitted({ followUp: "steer" })).emitted(ThreadComposerEvents.ClearedError()).expectExact(SendTurn);
       expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", message: { text: "Inspect src/index.ts" } });
@@ -137,6 +158,22 @@ test("ThreadComposer steers the running turn, or queues for after it, as the app
         ThreadComposerEvents.Failed({ message: "gone" }),
       );
       expect(shown().draft.text).toBe("Keep on failure");
+    }),
+  ));
+
+test("ThreadComposer takes a comment into the draft, and has the app send it", () =>
+  run(
+    Effect.gen(function* () {
+      const { s, shown } = yield* makeScene();
+      const passage = "It works.";
+      s.childEmit(SelectionComment, SelectionCommentEvents.Commented({ passage, comment: "Does it?", send: false }));
+      expect(shown().draft).toMatchObject({ text: "> It works.\n\nDoes it?", quotes: ["> It works."], submits: 0 });
+      s.childEmit(SelectionComment, SelectionCommentEvents.Commented({ passage, comment: "Show me", send: true }));
+      s.expectNone();
+      expect(shown().draft).toMatchObject({
+        text: "> It works.\n\nDoes it?\n\n> It works.\n\nShow me",
+        submits: 1,
+      });
     }),
   ));
 

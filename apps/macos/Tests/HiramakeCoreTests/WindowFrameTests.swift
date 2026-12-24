@@ -79,7 +79,9 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(frame.panelButtons?.terminalRunning == true)
   let composer = try #require(frame.composer)
   #expect(composer.id == "t1" && composer.state.variant == .start && composer.state.provider == .claude)
-  #expect(composer.state.draft.text == "/review @src/a.ts" && composer.state.draft.edit == 3)
+  let draft = composer.state.draft
+  #expect(draft.text == "/review @src/a.ts\n\n> It works.\n\nDoes it?" && draft.edit == 3)
+  #expect(draft.quotes == ["> It works."] && draft.submits == 1)
   #expect(composer.state.draft.attachments.map(\.attachment) == [shot, nil])
   let menu = composer.state.modelMenu
   #expect(menu.agents.map(\.provider) == ProviderKind.allCases)

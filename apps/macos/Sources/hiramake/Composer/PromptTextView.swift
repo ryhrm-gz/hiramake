@@ -92,19 +92,29 @@ final class PromptTextView: NSTextView {
   var message: String { PromptText.format(parts(in: NSRange(location: 0, length: string.utf16.count))) }
 
   /// Takes what the page tells. Its text is shown only where it has every edit made here, as when it is emptied after
-  /// the message was sent.
+  /// the message was sent, or a comment was added in the page. The user goes on here after that.
   func update(_ composer: WindowFrame.Composer) {
     let isOtherProvider = composer.state.provider != provider
+    let before = self.composer?.state.draft
     self.composer = composer
     let isLocked = composer.state.sending
     if isEditable == isLocked { isEditable = !isLocked }
     let draft = composer.state.draft
     if draft.edit == edit, draft.text != message { show(draft) }
     if isOtherProvider { needsDisplay = true }
+    let isCommented = draft.quotes.count > before?.quotes.count ?? 0
+    let isToBeSent = draft.submits > before?.submits ?? 0
+    guard isCommented || isToBeSent else { return }
+    // Not while the view is being updated.
+    Task {
+      if isCommented { self.window?.makeFirstResponder(self) }
+      if isToBeSent { self.model?.send() }
+    }
   }
 
   private func show(_ draft: ComposerState.Draft) {
     edit = draft.edit
+    model?.picked.formUnion(draft.quotes)
     let text = attributed(PromptText.parse(draft.text, picked: model?.picked ?? []))
     isChanging = true
     textStorage?.setAttributedString(text)

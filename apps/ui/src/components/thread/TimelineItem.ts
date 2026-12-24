@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { ProviderKind } from "@hiramake/protocol";
+import { parseQuotes, ProviderKind } from "@hiramake/protocol";
 import { type ParsedToolInput, summarizeToolInput } from "../../parsers/ToolCallParser";
 import {
   type AssistantMessageItem,
@@ -23,7 +23,14 @@ import { renderToolInput } from "./ToolCallView";
 import { defineIcon, type IconView } from "../icon/Icon";
 import { badgeClass } from "../kit/lib/styles";
 import { parsedToolCall, toolSubject, toolVerb } from "./lib/activity";
-import { foldChevronMotionClass, foldContentClass, runningDotClass, userCardClass } from "./lib/styles";
+import {
+  COMMENTABLE,
+  foldChevronMotionClass,
+  foldContentClass,
+  quoteClass,
+  runningDotClass,
+  userCardClass,
+} from "./lib/styles";
 import brainSvg from "@tabler/icons/outline/brain.svg" with { type: "text" };
 import questionSvg from "@tabler/icons/outline/message-question.svg" with { type: "text" };
 import pencilSvg from "@tabler/icons/outline/pencil.svg" with { type: "text" };
@@ -136,8 +143,24 @@ const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem) =>
               .children(AttachmentView(h, attachment)),
           ),
         ),
-    item.text !== "" && h.div.class("whitespace-pre-wrap wrap-anywhere leading-[1.55]").children(item.text),
+    item.text !== "" && UserText(h, item.text),
   );
+
+/** `div`: what the user wrote, with a rule beside each passage it quotes. */
+const UserText = <M>(h: Html.H<M>, text: string) => {
+  const parts = parseQuotes(text);
+  return parts.some(({ quoted }) => quoted)
+    ? h.div
+        .class("flex flex-col gap-2 leading-[1.55]")
+        .children(
+          parts.map(({ quoted, text }) =>
+            quoted
+              ? h.blockquote.class("text-sm", quoteClass).children(text)
+              : h.div.class("whitespace-pre-wrap wrap-anywhere").children(text),
+          ),
+        )
+    : h.div.class("whitespace-pre-wrap wrap-anywhere leading-[1.55]").children(text);
+};
 
 /** `div`: the brain icon and the thought, marked while it streams. */
 const Thought = <M>(h: Html.H<M>, item: ThinkingItem) =>
@@ -156,7 +179,7 @@ const AssistantMessage = <M>(h: Html.H<M>, item: AssistantMessageItem, provider:
       .attr("data-testid", "msg-role")
       .class(isSubagent ? "block mb-1 text-xs text-pu-tx" : "sr-only")
       .children(isSubagent ? "Subagent" : providerLabel(provider)),
-    item.text !== "" && renderMarkdown(h, item.text),
+    item.text !== "" && renderMarkdown(h, item.text).attr(COMMENTABLE, ""),
     item.streaming && h.div.class("mt-1.5 flex").children(RunningMark(h, "出力中")),
   );
 };

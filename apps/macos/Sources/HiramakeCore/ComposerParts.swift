@@ -33,6 +33,10 @@ public struct ComposerState: Decodable, Equatable, Sendable {
     public let text: String
     /// The last edit made here that `text` has.
     public let edit: Int
+    /// The passages that were commented on, as they stand in `text`.
+    public let quotes: [String]
+    /// How often the page has asked for the message to be sent.
+    public let submits: Int
     public let attachments: [File]
   }
 

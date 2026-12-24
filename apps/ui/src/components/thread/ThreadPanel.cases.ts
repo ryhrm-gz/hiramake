@@ -133,6 +133,18 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       assistantMessage("1 件のコミットを作成し、`origin/feat` にプッシュしました。"),
     ]),
   },
+  /** Comments on passages of the reply. */
+  commented: {
+    props: { thread: makeThread(), connected: true, ...claudeProps },
+    layer: withItems([
+      userMessage("サイドバーの変更をまとめて", { id: "commented-1" }),
+      assistantMessage(longMarkdown, { id: "commented-2" }),
+      userMessage(
+        "> ホバー時に title 属性でフルパスを表示\n\nツールチップにできますか？\n\n> 別途確認が必要です。\n\nこれは今回やらなくて大丈夫です。",
+        { id: "commented-3" },
+      ),
+    ]),
+  },
   streaming: {
     props: {
       thread: makeThread({ status: "running", activeTurnId: "turn-1" }),

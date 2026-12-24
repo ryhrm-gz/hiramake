@@ -160,6 +160,35 @@ export const parseFileMentions = (text: string): ReadonlyArray<string> => {
 };
 
 // ---------------------------------------------------------------------------
+// Quotes
+// ---------------------------------------------------------------------------
+
+/** How a message quotes what it comments on: as in Markdown, with a blank line between it and what is around it. */
+export const formatQuote = (passage: string): string =>
+  passage
+    .split(/\r\n|[\n\r]/)
+    .map((line) => (line.trim() === "" ? ">" : `> ${line}`))
+    .join("\n");
+
+/** A message's text and the passages it quotes, in order and without the blank lines around each. */
+export const parseQuotes = (text: string): ReadonlyArray<{ readonly quoted: boolean; readonly text: string }> => {
+  const parts: Array<{ readonly quoted: boolean; readonly text: string }> = [];
+  let end = 0;
+  const addText = (to: number) => {
+    const between = text.slice(end, to).replace(/^(?:[^\S\n]*\n)+|\s+$/g, "");
+    if (between !== "") parts.push({ quoted: false, text: between });
+  };
+  // One that starts with an empty line is more likely code.
+  for (const match of text.matchAll(/^> .*\S.*(?:\n>(?: .*)?$)*/gm)) {
+    addText(match.index);
+    parts.push({ quoted: true, text: match[0].replace(/^> ?/gm, "") });
+    end = match.index + match[0].length;
+  }
+  addText(text.length);
+  return parts;
+};
+
+// ---------------------------------------------------------------------------
 // Attachments
 // ---------------------------------------------------------------------------
 

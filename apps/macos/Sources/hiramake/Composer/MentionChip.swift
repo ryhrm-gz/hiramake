@@ -2,7 +2,7 @@ import AppKit
 import HiramakeCore
 import SwiftUI
 
-/// A mention in the text box: one character, drawn as a chip with the file's or skill's name.
+/// A mention in the text box: one character, drawn as a chip with the file's or skill's name, or the start of a quote.
 final class MentionChip: NSTextAttachment {
   let mention: PromptMention
 
@@ -22,10 +22,14 @@ private final class MentionCell: NSTextAttachmentCell {
   private nonisolated static let margin = 1.0
   private nonisolated static let padding = 7.0
   private nonisolated static let gap = 4.0
+  /// Of a quote, which would else leave no room for the comment on it.
+  private nonisolated static let maxQuoteWidth = 320.0
 
   private let mention: PromptMention
   private let name: NSAttributedString
   private let iconSize: Double
+  /// After the chip. Between a quote and the comment is no space of its own.
+  private nonisolated let trailing: Double
   /// With the margins, where there is room for the whole name.
   private nonisolated let width: Double
 
@@ -40,8 +44,10 @@ private final class MentionCell: NSTextAttachmentCell {
         .foregroundColor: NSColor(mention.kind == .skill ? Flexoki.orTx : Flexoki.tx),
       ])
     iconSize = mention.kind == .skill ? 12 : 14
-    let sides = 2 * (Self.margin + Self.padding)
-    width = sides + iconSize + Self.gap + name.size().width.rounded(.up)
+    trailing = mention.kind == .quote ? 5 : Self.margin
+    let sides = Self.margin + 2 * Self.padding + trailing
+    let whole = sides + iconSize + Self.gap + name.size().width.rounded(.up)
+    width = mention.kind == .quote ? min(whole, Self.maxQuoteWidth) : whole
     super.init(textCell: "")
     setAccessibilityLabel(mention.title)
   }
@@ -63,7 +69,9 @@ private final class MentionCell: NSTextAttachmentCell {
     let textView = view as? PromptTextView
     let isSelected = textView?.selectedRanges.contains { NSLocationInRange(index, $0.rangeValue) } == true
     let isSkill = mention.kind == .skill
-    let shape = frame.insetBy(dx: Self.margin + 0.5, dy: 0.5)
+    let shape = NSRect(
+      x: frame.minX + Self.margin, y: frame.minY, width: frame.width - Self.margin - trailing, height: frame.height
+    ).insetBy(dx: 0.5, dy: 0.5)
     let path = NSBezierPath(roundedRect: shape, xRadius: shape.height / 2, yRadius: shape.height / 2)
     (isSelected ? .selectedTextBackgroundColor : NSColor(isSkill ? Flexoki.orBg : Flexoki.ui)).setFill()
     path.fill()
@@ -77,7 +85,7 @@ private final class MentionCell: NSTextAttachmentCell {
       hints: [.interpolation: NSImageInterpolation.high.rawValue])
     let height = name.size().height
     let start = icon.maxX + Self.gap
-    let end = frame.maxX - Self.padding - Self.margin
+    let end = frame.maxX - Self.padding - trailing
     name.draw(
       with: NSRect(
         x: start, y: (frame.midY - height / 2).rounded(), width: end - start, height: height),
@@ -88,6 +96,7 @@ private final class MentionCell: NSTextAttachmentCell {
     switch mention.kind {
     case .skill: textView?.provider.logo
     case .directory: TablerIcon.folder.nsImage.tinted(NSColor(Flexoki.tx2))
+    case .quote: TablerIcon.quote.nsImage.tinted(NSColor(Flexoki.tx2))
     case .file: TablerIcon.file.nsImage.tinted(NSColor(Flexoki.tx2))
     }
   }

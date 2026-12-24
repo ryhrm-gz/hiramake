@@ -29,6 +29,7 @@ export const quietIconPressClass = `${colorTransition} ${iconPress}`;
 const BUTTON_TONES = {
   primary: `border-tx bg-tx text-bg enabled:hover:opacity-85 ${fadeTransition}`,
   secondary: `border-ui-2 bg-ui text-tx enabled:hover:bg-ui-2 ${colorTransition}`,
+  quiet: `border-transparent bg-transparent text-tx-2 enabled:hover:bg-ui enabled:hover:text-tx ${colorTransition}`,
   danger: `border-re-ui bg-transparent text-re-tx enabled:hover:bg-re-bg ${colorTransition}`,
 } as const;
 export type ButtonTone = keyof typeof BUTTON_TONES;
@@ -62,6 +63,9 @@ export const iconButtonClass = (
 
 /** A round button holding one icon, over what scrolls below it. */
 export const floatingIconButtonClass = `inline-flex items-center justify-center size-8 rounded-full border border-ui-2 bg-bg-2 text-tx-2 shadow-popup cursor-pointer enabled:hover:bg-ui enabled:hover:text-tx ${focusRing} ${quietIconPressClass}`;
+
+/** A button with an icon and a label, over what scrolls below it. */
+export const floatingButtonClass = `inline-flex items-center justify-center gap-1.5 h-8 pl-2.5 pr-3 rounded-full border border-ui-2 bg-bg-2 text-tx text-xs font-medium whitespace-nowrap shadow-popup cursor-pointer enabled:hover:bg-ui ${focusRing} ${colorTransition} ${textPress}`;
 
 const BADGE_TONES = {
   neutral: "bg-ui text-tx-2",

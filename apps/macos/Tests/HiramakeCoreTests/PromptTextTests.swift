@@ -5,6 +5,7 @@ import Testing
 
 private func file(_ text: String) -> PromptPart { .mention(PromptMention(.file, text)) }
 private func directory(_ text: String) -> PromptPart { .mention(PromptMention(.directory, text)) }
+private func quote(_ text: String) -> PromptPart { .mention(PromptMention(.quote, text)) }
 private func skill(_ text: String) -> PromptPart { .mention(PromptMention(.skill, text)) }
 
 /// How a chip stands in the text box.
@@ -39,6 +40,32 @@ func whatIsNoMentionStaysText(value: String) {
 @Test func aMentionIsKeptApartFromWhatTouchesIt() {
   #expect(PromptText.format([.text("見て"), file("@a.ts"), file("@b.ts"), .text("を")]) == "見て @a.ts @b.ts を")
   #expect(PromptText.format([file("@a.ts"), .text(""), .text("\nを")]) == "@a.ts\nを")
+}
+
+@Test func aPassageThatIsCommentedOnIsAMention() {
+  let quotes: Set = ["> a @src/a.ts\n>\n> b", "> c"]
+  let value = "見て\n\n> a @src/a.ts\n>\n> b\n\nなぜ？ @src/b.ts\n\n> c"
+  let parts = PromptText.parse(value, picked: quotes)
+  #expect(
+    parts == [
+      .text("見て\n\n"), quote("> a @src/a.ts\n>\n> b"), .text("なぜ？ "), file("@src/b.ts"), .text("\n\n"), quote("> c"),
+    ])
+  #expect(PromptText.format(parts) == value)
+  // One of the user's own stays text.
+  #expect(PromptText.parse("> d\n\n> c", picked: quotes) == [.text("> d\n\n"), quote("> c")])
+  #expect(PromptText.parse("> c\n続き", picked: quotes) == [.text("> c\n続き")])
+}
+
+@Test func aQuoteHasBlankLinesAroundIt() {
+  #expect(
+    PromptText.format([.text("a\n"), quote("> b"), quote("> c"), .text("d"), quote("> e"), file("@f.ts")])
+      == "a\n\n> b\n\n> c\n\nd\n\n> e\n\n@f.ts")
+}
+
+@Test func aQuoteIsNamedByItsTextOnOneLine() {
+  let mention = PromptMention(.quote, "> a  b\n>\n> c")
+  #expect(mention.name == "“a b c”")
+  #expect(mention.title == "a  b\n\nc")
 }
 
 @Test func aMentionIsNamedByTheLastPartOfItsPath() {

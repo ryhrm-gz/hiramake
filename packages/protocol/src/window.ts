@@ -181,6 +181,10 @@ export const ComposerDraft = Schema.Struct({
    * if it has them all: an older one is on its way back from the page.
    */
   edit: Schema.Int,
+  /** The passages that were commented on, as `formatQuote` has them in `text`. The app draws each as a chip. */
+  quotes: Schema.Array(Schema.String),
+  /** How often the page has asked for the message to be sent. The app then does so, as with the send key. */
+  submits: Schema.Int,
   attachments: Schema.Array(
     Schema.Struct({
       key: Schema.String,

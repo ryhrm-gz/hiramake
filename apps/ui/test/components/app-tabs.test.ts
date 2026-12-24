@@ -458,7 +458,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     turnStartedAt: null,
     interrupting: false,
   });
-  const drafted = (text: string): ComposerDraft => ({ text, edit: 1, attachments: [] });
+  const drafted = (text: string): ComposerDraft => ({ ...emptyDraft, text, edit: 1 });
 
   await Effect.gen(function* () {
     const play = yield* HtmlPlay.make(AppTest, {});

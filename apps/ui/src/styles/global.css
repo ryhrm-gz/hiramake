@@ -70,6 +70,11 @@
     text-wrap: pretty;
   }
 
+  /* The passage that a comment is written on (`FollowSelection.ts`), as the selection itself is in the text box then. */
+  ::highlight(commented) {
+    background-color: var(--color-ui-2);
+  }
+
   /* Every popover is a kit positioner or the toast viewport: drop the browser's popover box (Preflight
      already clears its margin, border and padding). */
   [popover] {

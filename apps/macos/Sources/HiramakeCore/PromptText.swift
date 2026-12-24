@@ -1,8 +1,9 @@
 import Foundation
 
-/// A file, folder or skill that a message names. `text` is what the agent reads, such as `@src/a.ts` or `/review`.
+/// A file, folder or skill that a message names, or a passage that it quotes. `text` is what the agent reads, such as
+/// `@src/a.ts`, `/review` or `> It works.`.
 public struct PromptMention: Hashable, Sendable {
-  public enum Kind: Sendable { case file, directory, skill }
+  public enum Kind: Sendable { case file, directory, skill, quote }
 
   public let kind: Kind
   public let text: String
@@ -23,15 +24,23 @@ public struct PromptMention: Hashable, Sendable {
     self.init(.skill, "/\(skill.name)")
   }
 
-  /// The whole path or skill behind the name.
+  /// The whole path, skill or passage behind the name.
   public var title: String {
-    kind == .skill ? text : text.dropFirst().trimmingCharacters(in: ["\""])
+    switch kind {
+    case .skill: text
+    case .quote:
+      text.split(separator: "\n").map { $0.dropFirst($0.hasPrefix("> ") ? 2 : 1) }.joined(separator: "\n")
+    case .file, .directory: text.dropFirst().trimmingCharacters(in: ["\""])
+    }
   }
 
   /// The short name that stands in the text box.
   public var name: String {
-    if kind == .skill { return String(text.dropFirst()) }
-    return title.split(separator: "/").last.map(String.init) ?? title
+    switch kind {
+    case .skill: String(text.dropFirst())
+    case .quote: "“\(title.split(whereSeparator: \.isWhitespace).joined(separator: " "))”"
+    case .file, .directory: title.split(separator: "/").last.map(String.init) ?? title
+    }
   }
 }
 
@@ -48,6 +57,8 @@ public enum PromptPart: Hashable, Sendable {
   }
 
   var isMention: Bool { if case .mention = self { true } else { false } }
+
+  var isQuote: Bool { if case .mention(let mention) = self { mention.kind == .quote } else { false } }
 }
 
 public enum PromptText {
@@ -55,6 +66,9 @@ public enum PromptText {
   private static let fileMention = regex(#"(?<=^|\s)@(?:"[^"\n]+"|[^\s"]+)(?=\s|\z)"#)
   // Agents run a skill only at the start of the message. A second slash makes it a path.
   private static let skillMention = regex(#"^\s*(/[^\s/／]+)(?=\s|\z)"#)
+  // A passage with blank lines around it (`formatQuote` in the protocol).
+  private static let quote = regex(#"(?<=^|\n)>[^\n]*(?:\n>[^\n]*)*(?=\n\n|\z)"#)
+  private static let quoteGap = "\n\n"
   // `@effect/ui` or `@layer` is more likely a package or code than a file, so a path needs an extension or a last slash.
   private static let pathLike = regex(#"(?:\.[A-Za-z0-9_]+|/)\z"#)
 
@@ -63,7 +77,8 @@ public enum PromptText {
     try! NSRegularExpression(pattern: pattern)
   }
 
-  /// Splits a message into text and mentions. A file that doesn't look like a path is one only when in `picked`.
+  /// Splits a message into text and mentions. A file that doesn't look like a path is one only when in `picked`, and so
+  /// is a quote, which may be of the user's own. The blank line after a quote is part of it.
   public static func parse(_ value: String, picked: Set<String> = []) -> [PromptPart] {
     let string = value as NSString
     let all = NSRange(location: 0, length: string.length)
@@ -71,7 +86,15 @@ public enum PromptText {
     if let skill = skillMention.firstMatch(in: value, range: all)?.range(at: 1) {
       mentions.append((skill, PromptMention(.skill, string.substring(with: skill))))
     }
-    for match in fileMention.matches(in: value, range: all) {
+    for match in quote.matches(in: value, range: all) {
+      let text = string.substring(with: match.range)
+      guard picked.contains(text) else { continue }
+      let isLast = NSMaxRange(match.range) == string.length
+      let length = match.range.length + (isLast ? 0 : quoteGap.utf16.count)
+      mentions.append((NSRange(location: match.range.location, length: length), PromptMention(.quote, text)))
+    }
+    for match in fileMention.matches(in: value, range: all)
+    where !mentions.contains(where: { NSIntersectionRange($0.range, match.range).length > 0 }) {
       let text = string.substring(with: match.range)
       let path = PromptMention(.file, text).title
       let isPath = pathLike.firstMatch(in: path, range: NSRange(location: 0, length: path.utf16.count)) != nil
@@ -80,7 +103,7 @@ public enum PromptText {
     }
     var parts: [PromptPart] = []
     var end = 0
-    for (range, mention) in mentions {
+    for (range, mention) in mentions.sorted(by: { $0.range.location < $1.range.location }) {
       parts.append(.text(string.substring(with: NSRange(location: end, length: range.location - end))))
       parts.append(.mention(mention))
       end = NSMaxRange(range)
@@ -89,15 +112,20 @@ public enum PromptText {
     return parts.filter { !$0.text.isEmpty }
   }
 
-  /// The message the agent gets. A space goes between a mention and what touches it, which would hide it otherwise.
+  /// The message the agent gets. A space goes between a mention and what touches it, which would hide it otherwise, and
+  /// a blank line between a quote and what is around it.
   public static func format(_ parts: [PromptPart]) -> String {
     var value = ""
     var isAfterMention = false
+    var isAfterQuote = false
     for part in parts where !part.text.isEmpty {
       let touches = part.isMention || isAfterMention
-      if touches, let last = value.last, !last.isWhitespace, part.text.first?.isWhitespace == false { value += " " }
+      if part.isQuote || isAfterQuote {
+        while !value.isEmpty && !value.hasSuffix(quoteGap) { value += "\n" }
+      } else if touches, let last = value.last, !last.isWhitespace, part.text.first?.isWhitespace == false { value += " " }
       value += part.text
       isAfterMention = part.isMention
+      isAfterQuote = part.isQuote
     }
     return value
   }

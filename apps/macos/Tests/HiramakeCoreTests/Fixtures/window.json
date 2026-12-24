@@ -192,8 +192,12 @@
         "cwd": "/wt/two",
         "provider": "claude",
         "draft": {
-          "text": "/review @src/a.ts",
+          "text": "/review @src/a.ts\n\n> It works.\n\nDoes it?",
           "edit": 3,
+          "quotes": [
+            "> It works."
+          ],
+          "submits": 1,
           "attachments": [
             {
               "key": "k1",

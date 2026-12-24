@@ -19,6 +19,7 @@ enum TablerIcon: String {
   case gitMerge = "outline/git-merge"
   case gitPullRequest = "outline/git-pull-request"
   case plus = "outline/plus"
+  case quote = "outline/blockquote"
   case settings = "outline/settings"
   case star = "filled/star"
   case trash = "outline/trash"
