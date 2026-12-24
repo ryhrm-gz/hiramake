@@ -155,6 +155,8 @@ const GitHandlers = HttpApiBuilder.group(
       searchFiles: ({ query }) => git.searchFiles(query.path, query.query).pipe(Effect.map((entries) => ({ entries }))),
       listFiles: ({ query }) => git.listFiles(query.path).pipe(Effect.map((files) => ({ files }))),
       readFile: ({ query }) => git.readFile(query.path, query.file),
+      getMergedPullRequest: ({ query }) =>
+        git.getMergedPullRequest(query.path).pipe(Effect.map((pullRequest) => ({ pullRequest }))),
       pushBranch: ({ payload }) => git.push(payload.path),
       mergeIntoBase: ({ payload }) => git.mergeIntoBase(payload.path),
       mergeFromBase: ({ payload }) => git.mergeFromBase(payload.path),

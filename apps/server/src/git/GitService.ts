@@ -1,4 +1,5 @@
 import { Cache, Context, Duration, Effect, Exit, FileSystem, Layer, Path, Semaphore, Stream } from "effect";
+import { ChildProcessSpawner } from "effect/process";
 import {
   BaseBranchNotFound,
   type FileContent,
@@ -16,6 +17,7 @@ import {
   type GitStatus,
   InvalidGitFilePath,
   MergeConflicts,
+  type MergedPullRequest,
   normalizeCwd,
   NotAGitRepository,
   NothingToMerge,
@@ -27,6 +29,7 @@ import {
 import { EventStore } from "../store/EventStore";
 import { searchEntries, withDirectories } from "./fileSearch";
 import { decodeTruncated, Git, MAX_STATUS_FILES } from "./Git";
+import { findMergedPullRequest } from "./mergedPullRequest";
 
 /** The most of a file `readFile` returns. */
 export const MAX_FILE_BYTES = 512 * 1024;
@@ -66,6 +69,11 @@ export class GitService extends Context.Service<
       readonly origPath?: string | undefined;
       readonly scope: GitDiffScope;
     }): Effect.Effect<GitFileDiff, GitDiffError>;
+    /**
+     * The merged pull request that has all of the worktree's branch, by which the worktree can go. Null for a project's
+     * folder, while another branch than the worktree's own is checked out, and where GitHub can't be asked.
+     */
+    getMergedPullRequest(path: string): Effect.Effect<MergedPullRequest | null, GitStatusError>;
     /** Pushes the checked-out branch to the branch of the same name on its remote, and never by force. */
     push(path: string): Effect.Effect<GitPush, PushError>;
     /** Merges the commits of a worktree's branch into the local branch it was created from. */
@@ -86,6 +94,7 @@ export class GitService extends Context.Service<
       const git = yield* Git;
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const statusLimit = Math.max(1, yield* GitConcurrencyLimit);
       const statusSemaphore = yield* Semaphore.make(statusLimit);
       const diffSemaphore = yield* Semaphore.make(2);
@@ -281,6 +290,23 @@ export class GitService extends Context.Service<
         Semaphore.withPermits(diffSemaphore, 1),
       );
 
+      const getMergedPullRequest = Effect.fn("GitService.getMergedPullRequest")(function* (rawPath: string) {
+        const { cwd, worktreeBranch } = yield* resolveTarget(rawPath);
+        // Removing the worktree deletes its own branch, so another one's pull request says nothing of what would be lost.
+        if (worktreeBranch === undefined || (yield* git.currentBranch(cwd)) !== worktreeBranch) return null;
+        const head = yield* git
+          .run(cwd, ["rev-parse", "--verify", `refs/heads/${worktreeBranch}`], { readOnly: true })
+          .pipe(Effect.mapError(commandFailed(cwd)));
+        if (head.exitCode !== 0) return null;
+        const headOid = head.stdout.trim();
+        const number = yield* findMergedPullRequest(spawner, { cwd, branch: worktreeBranch, commit: headOid }).pipe(
+          Effect.catch((err) =>
+            Effect.as(Effect.logDebug(`Pull requests of ${worktreeBranch} not read: ${err.message}`), undefined),
+          ),
+        );
+        return number === undefined ? null : ({ number, headOid } satisfies MergedPullRequest);
+      });
+
       const push = Effect.fn("GitService.push")(function* (rawPath: string) {
         const { cwd } = yield* resolveTarget(rawPath);
         const { branch, upstream, push: target } = yield* git.status(cwd).pipe(Effect.mapError(commandFailed(cwd)));
@@ -370,6 +396,7 @@ export class GitService extends Context.Service<
         getStatus,
         getBranchChanges,
         getDiff,
+        getMergedPullRequest,
         push,
         mergeIntoBase,
         mergeFromBase,

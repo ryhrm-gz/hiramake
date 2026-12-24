@@ -653,6 +653,14 @@ export const canRunGitAction = (status: GitStatus, action: GitAction): boolean =
   }
 };
 
+/** A merged pull request that has every commit of a worktree's branch. */
+export const MergedPullRequest = Schema.Struct({
+  number: Schema.Int,
+  /** The commit the branch was at when this was read. One made since is not in the pull request. */
+  headOid: Schema.String,
+});
+export type MergedPullRequest = typeof MergedPullRequest.Type;
+
 /** A file that differs from the commit where the branch left its base branch. */
 export const GitBranchFile = Schema.Struct({
   path: Schema.String,
@@ -1806,6 +1814,15 @@ export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
     query: { path: Schema.NonEmptyString },
     success: GitBranchChanges,
     error: [WorktreeNotFound, NotAGitRepository, BaseBranchNotFound, GitCommandFailed],
+  }),
+  /**
+   * The merged pull request that has all of a worktree's branch, which GitHub is asked for with the user's `gh`. Null
+   * also where that can't tell, as without `gh` or a remote on GitHub, and for a project's own folder.
+   */
+  HttpApiEndpoint.get("getMergedPullRequest", "/git/merged-pull-request", {
+    query: { path: Schema.NonEmptyString },
+    success: Schema.Struct({ pullRequest: Schema.NullOr(MergedPullRequest) }),
+    error: [WorktreeNotFound, NotAGitRepository, GitCommandFailed],
   }),
   /** Pushes the checked-out branch to the branch of the same name on its remote, and never by force. */
   HttpApiEndpoint.post("pushBranch", "/git/push", {
