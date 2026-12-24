@@ -9,6 +9,7 @@ import {
   fromSnapshot,
   PendingApproval,
   ProjectState,
+  QueuedMessage,
   Settings,
   type StoredEvent,
   ThreadState,
@@ -87,6 +88,7 @@ const WorktreeRow = Schema.Struct({
 const ThreadRow = Schema.Struct({
   ...Struct.omit(ThreadState.fields, ["status"]),
   stopped: Schema.BooleanFromBit,
+  queuedMessages: Schema.fromJsonString(Schema.Array(QueuedMessage)),
   pendingApprovals: Schema.fromJsonString(Schema.Array(PendingApproval)),
 });
 
@@ -166,14 +168,15 @@ const make = Effect.gen(function* () {
   };
 
   /** Keeps the files of a message for as long as its thread is there. */
-  const claimAttachments = (event: AppEvent) =>
-    event._tag === "TurnStarted" && event.attachments !== undefined && event.attachments.length > 0
-      ? sql`UPDATE attachments SET thread_id = ${event.threadId}
-          WHERE ${sql.in(
-            "id",
-            event.attachments.map(({ id }) => id),
-          )}`
-      : Effect.void;
+  const claimAttachments = (event: AppEvent) => {
+    if (event._tag !== "TurnStarted" && event._tag !== "TurnSteered" && event._tag !== "MessageQueued") {
+      return Effect.void;
+    }
+    const { attachments = [] } = event._tag === "MessageQueued" ? event.message : event;
+    if (attachments.length === 0) return Effect.void;
+    const ids = attachments.map(({ id }) => id);
+    return sql`UPDATE attachments SET thread_id = ${event.threadId} WHERE ${sql.in("id", ids)}`;
+  };
 
   const appendUnlocked = Effect.fnUntraced(
     function* (reported: AppEvent) {

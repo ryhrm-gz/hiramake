@@ -145,6 +145,8 @@ export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState =>
   providerSessionId: "ps-1",
   status: "idle",
   activeTurnId: null,
+  turnStartedAt: null,
+  queuedMessages: [],
   stopped: false,
   createdSeq: 1,
   startedAt: at(1),

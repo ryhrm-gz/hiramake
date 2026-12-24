@@ -41,6 +41,21 @@ test("a timeline is the same whether its events come at once or one by one", () 
   expect(once.filter((item) => "streaming" in item && item.streaming)).toEqual([]);
 });
 
+test("a message the turn is steered with does not cut off what the agent is writing", () => {
+  const items = applyToTimeline(
+    [],
+    log(
+      { _tag: "TurnStarted", ...turn, text: "go" },
+      { _tag: "MessageDelta", ...turn, text: "One " },
+      { _tag: "TurnSteered", ...turn, text: "also this" },
+      { _tag: "MessageDelta", ...turn, text: "answer" },
+      { _tag: "MessageCompleted", ...turn, text: "One answer." },
+      { _tag: "MessageDelta", ...turn, text: "And this" },
+    ),
+  );
+  expect(items.map((item) => "text" in item && item.text)).toEqual(["go", "One answer.", "also this", "And this"]);
+});
+
 test("items an event doesn't touch stay the same objects, and one that shows nothing changes nothing", () => {
   const before = applyToTimeline([], events.slice(0, 5));
   const after = applyToTimeline(before, log({ _tag: "MessageDelta", ...turn, text: " more" }));

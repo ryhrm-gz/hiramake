@@ -66,9 +66,14 @@ export interface TurnInput {
   readonly files: ReadonlyArray<AttachedFile>;
 }
 
-/** The `TurnStarted` event of a turn. */
-export const turnStarted = (threadId: string, turnId: string, { text, files }: TurnInput) => ({
-  _tag: "TurnStarted" as const,
+/** The event of a message sent to an agent: `TurnStarted` with a turn's first, and `TurnSteered` with any other. */
+export const messageSent = <Tag extends "TurnStarted" | "TurnSteered">(
+  _tag: Tag,
+  threadId: string,
+  turnId: string,
+  { text, files }: TurnInput,
+) => ({
+  _tag,
   threadId,
   turnId,
   text,
@@ -98,6 +103,9 @@ export interface ProviderAdapter {
   readonly checkInstalled: Effect.Effect<void, ProviderUnavailable>;
   startSession(input: StartSessionInput): Effect.Effect<void>;
   sendTurn(threadId: string, input: TurnInput): Effect.Effect<{ turnId: string }, ThreadNotFound | TurnInProgress>;
+  /** Gives the running turn another message, which the agent takes in as it goes on. False if no turn runs. */
+  steer(threadId: string, input: TurnInput): Effect.Effect<boolean, ThreadNotFound>;
+  /** Ends the turn. What it was steered with stays part of the conversation, also if the agent had not got to it. */
   interrupt(threadId: string): Effect.Effect<void, ThreadNotFound>;
   respondToApproval(
     threadId: string,

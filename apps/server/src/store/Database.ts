@@ -45,6 +45,8 @@ const initial = Effect.gen(function* () {
     git_action          TEXT,
     provider_session_id TEXT,
     active_turn_id      TEXT,
+    turn_started_at     TEXT,
+    queued_messages     TEXT NOT NULL, -- JSON
     stopped             INTEGER NOT NULL,
     created_seq         INTEGER NOT NULL,
     started_at          TEXT NOT NULL,

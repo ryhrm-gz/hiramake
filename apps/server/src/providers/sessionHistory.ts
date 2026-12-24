@@ -8,7 +8,8 @@ const cut = (text: string, max: number): string => (text.length > max ? `${text.
 
 const historyEntry = ({ event }: StoredEvent): string | null => {
   switch (event._tag) {
-    case "TurnStarted": {
+    case "TurnStarted":
+    case "TurnSteered": {
       const files = (event.attachments ?? []).map(({ name }) => name);
       return [`User: ${event.text}`, ...(files.length > 0 ? [`(attached: ${files.join(", ")})`] : [])].join("\n");
     }

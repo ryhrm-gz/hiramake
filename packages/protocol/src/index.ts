@@ -223,6 +223,31 @@ export const TurnStarted = Schema.TaggedStruct("TurnStarted", {
   text: Schema.String,
   attachments: Schema.optional(Schema.Array(Attachment)),
 });
+/** The user sent a message while the turn ran, and the agent takes it in as it goes on. */
+export const TurnSteered = Schema.TaggedStruct("TurnSteered", {
+  threadId: Schema.String,
+  turnId: Schema.String,
+  text: Schema.String,
+  attachments: Schema.optional(Schema.Array(Attachment)),
+});
+
+/** A message that waits for the running turn to be over, and then starts one of its own. */
+export const QueuedMessage = Schema.Struct({
+  messageId: Schema.String,
+  text: Schema.String,
+  attachments: Schema.Array(Attachment),
+});
+export type QueuedMessage = typeof QueuedMessage.Type;
+
+export const MessageQueued = Schema.TaggedStruct("MessageQueued", {
+  threadId: Schema.String,
+  message: QueuedMessage,
+});
+/** The message was sent, or the user removed it. */
+export const MessageUnqueued = Schema.TaggedStruct("MessageUnqueued", {
+  threadId: Schema.String,
+  messageId: Schema.String,
+});
 export const ThinkingDelta = Schema.TaggedStruct("ThinkingDelta", {
   threadId: Schema.String,
   turnId: Schema.String,
@@ -730,6 +755,9 @@ export const AppEvent = Schema.Union([
   ThreadStarted,
   SessionReady,
   TurnStarted,
+  TurnSteered,
+  MessageQueued,
+  MessageUnqueued,
   ThinkingDelta,
   ThinkingCompleted,
   MessageDelta,
@@ -813,6 +841,13 @@ export const ThreadState = Schema.Struct({
   providerSessionId: Schema.NullOr(Schema.String),
   status: ThreadStatus,
   activeTurnId: Schema.NullOr(Schema.String),
+  /** When the active turn started. */
+  turnStartedAt: Schema.NullOr(Schema.String),
+  /**
+   * The next one is sent when a turn completes. After one that was interrupted or failed they stay, until the user
+   * sends one or another turn completes.
+   */
+  queuedMessages: Schema.Array(QueuedMessage),
   /** No agent session is open for it. The next turn opens one again. */
   stopped: Schema.Boolean,
   createdSeq: Schema.Int,
@@ -957,9 +992,26 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         ...thread,
         status: "running",
         activeTurnId: event.turnId,
+        turnStartedAt: at,
         updatedAt: at,
         lastSeq: seq,
         title: thread.title ?? (thread.gitAction !== null ? promptTitle(event) : messageTitle(event)),
+      };
+    case "TurnSteered":
+      return { ...thread, updatedAt: at, lastSeq: seq };
+    case "MessageQueued":
+      return {
+        ...thread,
+        updatedAt: at,
+        lastSeq: seq,
+        queuedMessages: [...thread.queuedMessages, event.message],
+      };
+    case "MessageUnqueued":
+      return {
+        ...thread,
+        updatedAt: at,
+        lastSeq: seq,
+        queuedMessages: thread.queuedMessages.filter(({ messageId }) => messageId !== event.messageId),
       };
     case "ApprovalRequested": {
       const exists = thread.pendingApprovals.some((a) => a.requestId === event.requestId);
@@ -995,6 +1047,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         ...thread,
         status: "idle",
         activeTurnId: null,
+        turnStartedAt: null,
         gitAction: null,
         updatedAt: at,
         lastSeq: seq,
@@ -1007,6 +1060,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         stopped: true,
         status: "idle",
         activeTurnId: null,
+        turnStartedAt: null,
         gitAction: null,
         updatedAt: at,
         lastSeq: seq,
@@ -1018,6 +1072,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         stopped: false,
         status: "idle",
         activeTurnId: null,
+        turnStartedAt: null,
         updatedAt: at,
         lastSeq: seq,
       };
@@ -1165,6 +1220,8 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       providerSessionId: null,
       status: "idle",
       activeTurnId: null,
+      turnStartedAt: null,
+      queuedMessages: [],
       stopped: false,
       createdSeq: seq,
       startedAt: at,
@@ -1271,6 +1328,13 @@ export type NotificationMessage = typeof NotificationMessage.Type;
 export class ThreadNotFound extends Schema.TaggedError<ThreadNotFound>()(
   "ThreadNotFound",
   { threadId: Schema.String },
+  { httpApiStatus: 404 },
+) {}
+
+/** The message was sent or removed already. */
+export class QueuedMessageNotFound extends Schema.TaggedError<QueuedMessageNotFound>()(
+  "QueuedMessageNotFound",
+  { messageId: Schema.String },
   { httpApiStatus: 404 },
 ) {}
 
@@ -1527,6 +1591,8 @@ export type TerminalServerMessage = typeof TerminalServerMessage.Type;
 // ---------------------------------------------------------------------------
 
 const ThreadParams = { threadId: Schema.String };
+const QueuedMessageParams = { ...ThreadParams, messageId: Schema.String };
+const SendErrors = [ThreadNotFound, TurnInProgress, ProviderUnavailable, ThreadArchived, AttachmentNotFound] as const;
 
 export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true }).add(
   HttpApiEndpoint.post("startThread", "/threads", {
@@ -1546,7 +1612,31 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
     params: ThreadParams,
     payload: MessageInput,
     success: Schema.Struct({ turnId: Schema.String }),
-    error: [ThreadNotFound, TurnInProgress, ProviderUnavailable, ThreadArchived, AttachmentNotFound],
+    error: SendErrors,
+  }),
+  /** Gives the running turn a message. If it is over by now, the message starts one. */
+  HttpApiEndpoint.post("steerTurn", "/threads/:threadId/steer", {
+    params: ThreadParams,
+    payload: MessageInput,
+    success: HttpApiSchema.NoContent,
+    error: SendErrors,
+  }),
+  /** Keeps a message for when the running turn is over. If it is by now, the message starts one. */
+  HttpApiEndpoint.post("queueMessage", "/threads/:threadId/queue", {
+    params: ThreadParams,
+    payload: MessageInput,
+    success: HttpApiSchema.NoContent,
+    error: SendErrors,
+  }),
+  /** Sends a queued message before its turn comes, as `steerTurn` does. */
+  HttpApiEndpoint.post("sendQueuedMessage", "/threads/:threadId/queue/:messageId/send", {
+    params: QueuedMessageParams,
+    success: HttpApiSchema.NoContent,
+    error: [...SendErrors, QueuedMessageNotFound],
+  }),
+  HttpApiEndpoint.delete("removeQueuedMessage", "/threads/:threadId/queue/:messageId", {
+    params: QueuedMessageParams,
+    success: HttpApiSchema.NoContent,
   }),
   /** Everything in the log about one thread after `after`, oldest first. */
   HttpApiEndpoint.get("getThreadEvents", "/threads/:threadId/events", {

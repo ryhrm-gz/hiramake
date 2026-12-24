@@ -667,6 +667,50 @@ test("antigravity interrupt cancels pending approval, notifies session/cancel, a
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(factory))));
 });
 
+test("antigravity: a message sent into a running turn joins it, which ends with the answer to the last", async () => {
+  const answers: Array<(result: unknown) => void> = [];
+  const texts: Array<string> = [];
+  const { factory } = makeFakeAcpTransportFactory({
+    onPrompt: ({ text }) => {
+      texts.push(text);
+      // As agy does: the prompt that ran until now is answered at once.
+      answers.at(-1)?.({ stopReason: "end_turn" });
+      return new Promise((resolve) => answers.push(resolve));
+    },
+  });
+
+  const program = Effect.gen(function* () {
+    const client = yield* HttpApiClient.make(Api);
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
+    const { threadId } = yield* client.startThread({ payload: { provider: "antigravity", cwd: "/tmp" } });
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const prompted = (count: number) =>
+      Effect.gen(function* () {
+        while (texts.length < count) yield* Effect.sleep("5 millis");
+      }).pipe(Effect.timeout("3 seconds"), Effect.orDie);
+    const completed = (from: number) => Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", from));
+
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "go" } });
+    yield* client.steerTurn({ params: { threadId }, payload: { text: "also this" } });
+    yield* prompted(2);
+    yield* Effect.sleep("50 millis");
+    expect(texts).toEqual(["go", "also this"]);
+    expect(feed.events.map(({ event }) => event._tag)).not.toContain("TurnCompleted");
+    answers.at(-1)!({ stopReason: "end_turn" });
+    expect(yield* completed(0)).toMatchObject({ status: "completed" });
+
+    const from = feed.events.length;
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "again" } });
+    yield* client.steerTurn({ params: { threadId }, payload: { text: "and this" } });
+    yield* prompted(4);
+    yield* client.interrupt({ params: { threadId } });
+    answers.at(-1)!({ stopReason: "cancelled" });
+    expect(yield* completed(from)).toMatchObject({ status: "interrupted" });
+  });
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(factory))));
+});
+
 test("antigravity permissionMode maps modes, deduplicates echoed updates, rejects unsupported modes, and preserves across resume", async () => {
   const modeCalls: Array<{ call: number; modeId: string }> = [];
   const resumeParams: Array<unknown> = [];

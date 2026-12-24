@@ -1,3 +1,4 @@
+import type { UUID } from "node:crypto";
 import {
   getSessionInfo,
   getSessionMessages,
@@ -37,7 +38,7 @@ import {
   TextGenerationFailed,
   textGenerationTimeout,
   type TurnInput,
-  turnStarted,
+  messageSent,
   UsageReadFailed,
 } from "./ProviderAdapter";
 import { claudeUsageWindows } from "./claudeUsage";
@@ -59,6 +60,10 @@ interface Session {
   readonly input: AsyncQueue<SDKUserMessage>;
   query: Query;
   turnId: string | null;
+  /** The messages the turn was steered with that Claude has not taken in, by their uuids. */
+  readonly unread: Set<string>;
+  /** How long Claude has worked on the turn, but for what it does now. */
+  durationMs: number;
   interruptRequested: boolean;
   closed: boolean;
   /** What the next message tells a new session of the conversation, when the one to resume was gone. */
@@ -205,10 +210,13 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           if (!s.turnId) return;
           const turnId = s.turnId;
           s.turnId = null;
+          s.unread.clear();
           s.interruptRequested = false;
           yield* denyAll(s, "Turn ended");
           yield* emit({ _tag: "TurnCompleted", threadId: s.threadId, turnId, status, ...extra });
         });
+
+        const interruptQuery = (s: Session) => Effect.ignore(Effect.tryPromise(() => s.query.interrupt()));
 
         /** Everything Claude-specific about the event shapes lives here. */
         const handle = Effect.fnUntraced(function* (s: Session, msg: SDKMessage) {
@@ -230,6 +238,8 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                   providerSessionId: msg.session_id,
                   ...(pm !== undefined ? { permissionMode: pm } : {}),
                 });
+                // An interrupt leaves what is unread, with which Claude has now gone on.
+                if (s.interruptRequested && s.unread.size > 0) runFork(interruptQuery(s));
               }
               return;
             }
@@ -300,17 +310,26 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               return;
             }
             case "result": {
-              const ok = msg.subtype === "success" && !msg.is_error;
-              yield* finishTurn(s, s.interruptRequested ? "interrupted" : ok ? "completed" : "error", {
-                error:
-                  msg.subtype !== "success"
-                    ? msg.errors.join("\n") || msg.subtype
-                    : msg.is_error
-                      ? msg.result
-                      : undefined,
-                costUsd: msg.total_cost_usd,
-                durationMs: msg.duration_ms,
-              });
+              const error =
+                msg.subtype !== "success"
+                  ? msg.errors.join("\n") || msg.subtype
+                  : msg.is_error
+                    ? msg.result
+                    : undefined;
+              s.durationMs += msg.duration_ms;
+              // An older Claude Code does not say what it has read.
+              if (msg.user_message_uuids === undefined) s.unread.clear();
+              else msg.user_message_uuids.forEach((uuid) => s.unread.delete(uuid));
+              // Claude takes a message in between two tool calls. One that came after the last it goes on with by
+              // itself, which to the user is still the turn they steered.
+              if (s.unread.size > 0) {
+                if (error !== undefined && !s.interruptRequested) {
+                  yield* emit({ _tag: "ProviderError", threadId, message: error });
+                }
+                return;
+              }
+              const status = s.interruptRequested ? "interrupted" : error === undefined ? "completed" : "error";
+              yield* finishTurn(s, status, { error, costUsd: msg.total_cost_usd, durationMs: s.durationMs });
               return;
             }
           }
@@ -374,6 +393,8 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             input: new AsyncQueue<SDKUserMessage>(),
             query: undefined as unknown as Query,
             turnId: null,
+            unread: new Set(),
+            durationMs: 0,
             interruptRequested: false,
             closed: false,
             history: lost ? sessionHistory(yield* store.threadEvents(threadId, 0)) : null,
@@ -409,22 +430,38 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           yield* FiberMap.run(fibers, threadId)(consume(s, onUnexpectedExit));
         });
 
+        const push = (s: Session, input: TurnInput, uuid: UUID, history: string | null) =>
+          s.input.push({
+            type: "user",
+            message: { role: "user", content: messageContent(input, history) },
+            parent_tool_use_id: null,
+            uuid,
+          });
+
         const sendTurn = Effect.fn("ClaudeAdapter.sendTurn")(function* (threadId: string, input: TurnInput) {
           const s = yield* get(threadId);
           if (s.turnId) return yield* new TurnInProgress({ threadId });
           const turnId = crypto.randomUUID();
           s.turnId = turnId;
+          s.durationMs = 0;
           s.interruptRequested = false;
-          yield* emit(turnStarted(threadId, turnId, input));
+          yield* emit(messageSent("TurnStarted", threadId, turnId, input));
           const { history } = s;
           s.history = null;
           if (history !== null) yield* emit({ _tag: "SessionRebuilt", threadId });
-          s.input.push({
-            type: "user",
-            message: { role: "user", content: messageContent(input, history) },
-            parent_tool_use_id: null,
-          });
+          push(s, input, crypto.randomUUID(), history);
           return { turnId };
+        });
+
+        const steer = Effect.fn("ClaudeAdapter.steer")(function* (threadId: string, input: TurnInput) {
+          const s = yield* get(threadId);
+          if (!s.turnId) return false;
+          const uuid = crypto.randomUUID();
+          // From here on the turn waits for it.
+          s.unread.add(uuid);
+          yield* emit(messageSent("TurnSteered", threadId, s.turnId, input));
+          if (!s.closed) push(s, input, uuid, null);
+          return true;
         });
 
         const interrupt = Effect.fn("ClaudeAdapter.interrupt")(function* (threadId: string) {
@@ -432,7 +469,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           if (!s.turnId) return;
           s.interruptRequested = true;
           yield* denyAll(s, "Interrupted by user");
-          yield* Effect.ignore(Effect.tryPromise(() => s.query.interrupt()));
+          yield* interruptQuery(s);
         });
 
         const respondToApproval = Effect.fn("ClaudeAdapter.respondToApproval")(function* (
@@ -666,6 +703,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           checkInstalled: Effect.asVoid(cli.find),
           startSession,
           sendTurn,
+          steer,
           interrupt,
           respondToApproval,
           stopSession,

@@ -2163,3 +2163,183 @@ test("files uploaded a day ago for a message that was never sent are removed", a
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/** A Claude that says and does only what the test makes it, and takes down what it is sent. */
+const makeManualQuery = () => {
+  const received: Array<{ readonly uuid: string; readonly text: unknown }> = [];
+  const waiting: Array<unknown> = [];
+  let wake = () => {};
+  let interrupts = 0;
+  const say = (...messages: ReadonlyArray<Record<string, unknown>>) => {
+    waiting.push(...messages);
+    wake();
+  };
+  const queryFn = (({ prompt }: any) => {
+    void (async () => {
+      for await (const { uuid, message } of prompt as AsyncIterable<SDKUserMessage>) {
+        received.push({ uuid: uuid ?? "", text: message.content });
+      }
+    })();
+    const gen = (async function* () {
+      for (;;) {
+        while (waiting.length > 0) yield waiting.shift();
+        await new Promise<void>((resolve) => (wake = resolve));
+      }
+    })();
+    return Object.assign(gen, {
+      interrupt: async () => void interrupts++,
+      setPermissionMode: async () => {},
+      setModel: async () => {},
+      applyFlagSettings: async () => {},
+      supportedModels: async () => [],
+      close: () => {},
+    });
+  }) as unknown as typeof query;
+  const init = () => say({ type: "system", subtype: "init", model: "fake", permissionMode: "default", session_id: "s" });
+  /** Ends what Claude does, having read the messages at `read`. */
+  const result = (read: ReadonlyArray<number>, extra: Record<string, unknown> = {}) =>
+    say({
+      type: "result",
+      subtype: "success",
+      is_error: false,
+      total_cost_usd: 0.01,
+      duration_ms: 1000,
+      user_message_uuids: read.map((index) => received[index]!.uuid),
+      ...extra,
+    });
+  return { queryFn, received, init, result, interrupts: () => interrupts };
+};
+
+/** Waits for what `until` looks at to become true. */
+const eventually = (until: () => boolean) =>
+  Effect.gen(function* () {
+    while (!until()) yield* Effect.sleep("5 millis");
+  }).pipe(Effect.timeout("3 seconds"), Effect.orDie);
+
+const startManualThread = Effect.gen(function* () {
+  const client = yield* HttpApiClient.make(Api);
+  const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
+  const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } });
+  const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+  yield* client.sendTurn({ params: { threadId }, payload: { text: "go" } });
+  const waitFor = (tag: AppEvent["_tag"], from = 0) => Effect.promise(() => feed.waitFor((e) => e._tag === tag, from));
+  const tags = () => feed.events.map(({ event }) => event._tag);
+  /** The messages in the queue, by the events. */
+  const queued = () => {
+    const left = new Map<string, string>();
+    for (const { event } of feed.events) {
+      if (event._tag === "MessageQueued") left.set(event.message.messageId, event.message.text);
+      if (event._tag === "MessageUnqueued") left.delete(event.messageId);
+    }
+    return left;
+  };
+  return { client, params: { threadId }, feed, waitFor, tags, queued };
+});
+
+test("a message sent into a running turn joins it, and the turn goes on until Claude has read it", async () => {
+  const claude = makeManualQuery();
+  const program = Effect.gen(function* () {
+    const { client, params, feed, waitFor, tags } = yield* startManualThread;
+    claude.init();
+    yield* client.steerTurn({ params, payload: { text: "also this" } });
+    yield* client.steerTurn({ params, payload: { text: "and that" } });
+    yield* eventually(() => claude.received.length === 3);
+    expect(claude.received.map(({ text }) => text)).toEqual(["go", "also this", "and that"]);
+
+    // It took the second in between two tools, but the third came too late for that.
+    claude.result([0, 1]);
+    claude.init();
+    yield* eventually(() => tags().filter((tag) => tag === "SessionReady").length === 2);
+    expect(tags()).not.toContain("TurnCompleted");
+
+    claude.result([2], { total_cost_usd: 0.03 });
+    expect(yield* waitFor("TurnCompleted")).toMatchObject({ status: "completed", durationMs: 2000, costUsd: 0.03 });
+    const turnIds = feed.events.flatMap(({ event }) => ("turnId" in event ? [event.turnId] : []));
+    expect(new Set(turnIds).size).toBe(1);
+
+    // With no turn to join, it starts one.
+    const from = feed.events.length;
+    yield* client.steerTurn({ params, payload: { text: "a new one" } });
+    expect(yield* waitFor("TurnStarted", from)).toMatchObject({ text: "a new one" });
+  });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(claude.queryFn))));
+});
+
+test("an interrupt also stops what Claude goes on with for a message it had not read", async () => {
+  const claude = makeManualQuery();
+  const program = Effect.gen(function* () {
+    const { client, params, waitFor, tags } = yield* startManualThread;
+    claude.init();
+    yield* client.steerTurn({ params, payload: { text: "too late" } });
+    yield* eventually(() => claude.received.length === 2);
+    yield* client.interrupt({ params });
+    expect(claude.interrupts()).toBe(1);
+
+    claude.result([0], { subtype: "error_during_execution", is_error: true, errors: ["aborted"] });
+    claude.init();
+    yield* eventually(() => claude.interrupts() === 2);
+    expect(tags()).not.toContain("TurnCompleted");
+    claude.result([1], { subtype: "error_during_execution", is_error: true, errors: ["aborted"] });
+    expect(yield* waitFor("TurnCompleted")).toMatchObject({ status: "interrupted" });
+    expect(tags()).not.toContain("ProviderError");
+  });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(claude.queryFn))));
+});
+
+test("queued messages are sent one by one as turns complete, and stay after a turn that did not", async () => {
+  const claude = makeManualQuery();
+  const program = Effect.gen(function* () {
+    const { client, params, feed, waitFor, queued } = yield* startManualThread;
+    const texts = () => [...queued().values()];
+    claude.init();
+    for (const text of ["one", "two", "three", "four"]) yield* client.queueMessage({ params, payload: { text } });
+    yield* eventually(() => texts().join() === "one,two,three,four");
+    yield* eventually(() => claude.received.length === 1);
+
+    claude.result([0]);
+    yield* eventually(() => claude.received.length === 2);
+    yield* waitFor("MessageUnqueued");
+    expect(claude.received[1]!.text).toBe("one");
+    expect(texts()).toEqual(["two", "three", "four"]);
+
+    // An interrupted turn leaves them to the user.
+    yield* client.interrupt({ params });
+    const from = feed.events.length;
+    claude.result([1]);
+    yield* waitFor("TurnCompleted", from);
+    yield* Effect.sleep("50 millis");
+    expect(claude.received).toHaveLength(2);
+
+    const [two, three, four] = [...queued().keys()];
+    yield* client.removeQueuedMessage({ params: { ...params, messageId: two! } });
+    // Out of turn: the first starts a turn, and the other joins that.
+    yield* client.sendQueuedMessage({ params: { ...params, messageId: four! } });
+    yield* client.sendQueuedMessage({ params: { ...params, messageId: three! } });
+    yield* eventually(() => texts().length === 0 && claude.received.length === 4);
+    expect(claude.received.slice(2).map(({ text }) => text)).toEqual(["four", "three"]);
+    const last = feed.events.map(({ event }) => event).filter((e) => e._tag === "TurnStarted" || e._tag === "TurnSteered");
+    expect(last.slice(-2).map((e) => e._tag)).toEqual(["TurnStarted", "TurnSteered"]);
+
+    const gone = yield* Effect.flip(
+      client.sendQueuedMessage({ params: { ...params, messageId: two! } }),
+    );
+    expect(gone._tag).toBe("QueuedMessageNotFound");
+  });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(claude.queryFn))));
+});
+
+test("a message queued once the turn is over starts one", async () => {
+  const claude = makeManualQuery();
+  const program = Effect.gen(function* () {
+    const { client, params, feed, waitFor, tags } = yield* startManualThread;
+    claude.init();
+    yield* eventually(() => claude.received.length === 1);
+    claude.result([0]);
+    yield* waitFor("TurnCompleted");
+    const from = feed.events.length;
+    yield* client.queueMessage({ params, payload: { text: "late" } });
+    expect(yield* waitFor("TurnStarted", from)).toMatchObject({ text: "late" });
+    expect(tags()).not.toContain("MessageQueued");
+  });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(claude.queryFn))));
+});

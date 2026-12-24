@@ -9,6 +9,8 @@ import {
   type ProviderCatalogEntry,
   ProviderKinds,
   type ProviderModelsResponse,
+  type QueuedMessage,
+  QueuedMessageNotFound,
   type ProviderSkill,
   ProviderSkillsFailed,
   ProviderUnavailable,
@@ -25,7 +27,9 @@ import { EventStore } from "../store/EventStore";
 import { projectAdded } from "../projects/ProjectService";
 import { AntigravityAdapter } from "./AntigravityAdapter";
 import { ClaudeAdapter } from "./ClaudeAdapter";
-import { type ProviderAdapter, TextGenerationFailed } from "./ProviderAdapter";
+import { type ProviderAdapter, TextGenerationFailed, type TurnInput } from "./ProviderAdapter";
+
+type SendError = ThreadNotFound | TurnInProgress | ProviderUnavailable | ThreadArchived | AttachmentNotFound;
 
 /** How long a thread may sit with no turn running before its agent process is stopped. */
 export const ThreadIdleTimeout = Context.Reference<Duration.Input>("hiramake/server/ThreadIdleTimeout", {
@@ -64,13 +68,15 @@ export class ProviderService extends Context.Service<
       readonly gitAction?: GitAction | undefined;
       readonly initialMessage?: MessageInput | undefined;
     }): Effect.Effect<{ threadId: string }, ProviderUnavailable | AttachmentNotFound>;
-    sendTurn(
-      threadId: string,
-      message: MessageInput,
-    ): Effect.Effect<
-      { turnId: string },
-      ThreadNotFound | TurnInProgress | ProviderUnavailable | ThreadArchived | AttachmentNotFound
-    >;
+    sendTurn(threadId: string, message: MessageInput): Effect.Effect<{ turnId: string }, SendError>;
+    /** Gives the running turn a message, or starts one with it if none runs. */
+    steerTurn(threadId: string, message: MessageInput): Effect.Effect<void, SendError>;
+    /** Keeps a message until the running turn completes, or starts one with it if none runs. */
+    queueMessage(threadId: string, message: MessageInput): Effect.Effect<void, SendError>;
+    /** Sends a queued message now, as `steerTurn` does. */
+    sendQueuedMessage(threadId: string, messageId: string): Effect.Effect<void, SendError | QueuedMessageNotFound>;
+    /** Drops a queued message and its files. Nothing happens if there is no such message. */
+    removeQueuedMessage(threadId: string, messageId: string): Effect.Effect<void>;
     interrupt: ProviderAdapter["interrupt"];
     respondToApproval: ProviderAdapter["respondToApproval"];
     stopThread: ProviderAdapter["stopSession"];
@@ -294,17 +300,7 @@ export class ProviderService extends Context.Service<
           ),
         ).pipe(Effect.asVoid);
 
-      yield* store.live.pipe(
-        Stream.runForEach(({ event }) =>
-          event._tag === "TurnCompleted" && threads.has(event.threadId)
-            ? scheduleIdleStop(event.threadId)
-            : Effect.void,
-        ),
-        Effect.forkScoped({ startImmediately: true }),
-      );
-
-      const sendTurn = Effect.fn("ProviderService.sendTurn")(function* (threadId: string, message: MessageInput) {
-        const turn = yield* openMessage(message);
+      const startTurn = Effect.fnUntraced(function* (threadId: string, turn: TurnInput) {
         const existing = threads.get(threadId);
         if (existing) {
           const workspace = yield* store.workspace;
@@ -324,6 +320,94 @@ export class ProviderService extends Context.Service<
         const adapter = yield* resumeSession(threadId);
         return yield* adapter.sendTurn(threadId, turn);
       });
+
+      const sendTurn = Effect.fn("ProviderService.sendTurn")(function* (threadId: string, message: MessageInput) {
+        return yield* startTurn(threadId, yield* openMessage(message));
+      });
+
+      const steerTurn = Effect.fn("ProviderService.steerTurn")(function* (threadId: string, message: MessageInput) {
+        const turn = yield* openMessage(message);
+        const adapter = threads.get(threadId);
+        if (adapter !== undefined && (yield* adapter.steer(threadId, turn))) return;
+        yield* startTurn(threadId, turn);
+      });
+
+      const queueMessage = Effect.fn("ProviderService.queueMessage")(function* (
+        threadId: string,
+        message: MessageInput,
+      ) {
+        const { text, files } = yield* openMessage(message);
+        const thread = yield* findWritable(threadId);
+        if (thread.activeTurnId === null) {
+          yield* startTurn(threadId, { text, files });
+          return;
+        }
+        const attachments = files.map(({ attachment }) => attachment);
+        yield* store.append({
+          _tag: "MessageQueued",
+          threadId,
+          message: { messageId: crypto.randomUUID(), text, attachments },
+        });
+      });
+
+      const findQueued = (threadId: string, messageId: string) =>
+        store.workspace.pipe(
+          Effect.map(({ threads }) =>
+            threads.get(threadId)?.queuedMessages.find((message) => message.messageId === messageId),
+          ),
+        );
+
+      /** It leaves the queue only once it is sent, so that it is not lost where that fails. */
+      const sendQueued = Effect.fnUntraced(function* (threadId: string, queued: QueuedMessage) {
+        const { messageId, text, attachments } = queued;
+        yield* steerTurn(threadId, { text, attachmentIds: attachments.map(({ id }) => id) });
+        yield* store.append({ _tag: "MessageUnqueued", threadId, messageId });
+      });
+
+      const sendQueuedMessage = Effect.fn("ProviderService.sendQueuedMessage")(function* (
+        threadId: string,
+        messageId: string,
+      ) {
+        const queued = yield* findQueued(threadId, messageId);
+        if (queued === undefined) return yield* new QueuedMessageNotFound({ messageId });
+        yield* sendQueued(threadId, queued);
+      });
+
+      const removeQueuedMessage = Effect.fn("ProviderService.removeQueuedMessage")(function* (
+        threadId: string,
+        messageId: string,
+      ) {
+        const queued = yield* findQueued(threadId, messageId);
+        if (queued === undefined) return;
+        yield* store.append({ _tag: "MessageUnqueued", threadId, messageId });
+        yield* attachments.remove(queued.attachments.map(({ id }) => id));
+      });
+
+      const sendNextQueued = Effect.fn("ProviderService.sendNextQueued")(function* (threadId: string) {
+        const thread = (yield* store.workspace).threads.get(threadId);
+        const next = thread?.queuedMessages[0];
+        if (next === undefined || thread?.activeTurnId !== null) return;
+        yield* sendQueued(threadId, next).pipe(
+          Effect.catch((err) => {
+            const reason = err._tag === "ProviderUnavailable" ? err.message : err._tag;
+            const message = `キューのメッセージを送信できませんでした: ${reason}`;
+            return store.append({ _tag: "ProviderError", threadId, message });
+          }),
+        );
+      });
+
+      const scope = yield* Effect.scope;
+      yield* store.live.pipe(
+        Stream.runForEach(
+          Effect.fnUntraced(function* ({ event }) {
+            if (event._tag !== "TurnCompleted" || !threads.has(event.threadId)) return;
+            yield* scheduleIdleStop(event.threadId);
+            if (event.status !== "completed") return;
+            yield* sendNextQueued(event.threadId).pipe(withThreadLock(event.threadId), Effect.forkIn(scope));
+          }),
+        ),
+        Effect.forkScoped({ startImmediately: true }),
+      );
 
       const interrupt = Effect.fn("ProviderService.interrupt")(function* (threadId: string) {
         const adapter = threads.get(threadId);
@@ -515,6 +599,12 @@ export class ProviderService extends Context.Service<
       return ProviderService.of({
         startThread,
         sendTurn: (threadId, message) => withThreadLock(threadId)(sendTurn(threadId, message)),
+        steerTurn: (threadId, message) => withThreadLock(threadId)(steerTurn(threadId, message)),
+        queueMessage: (threadId, message) => withThreadLock(threadId)(queueMessage(threadId, message)),
+        sendQueuedMessage: (threadId, messageId) =>
+          withThreadLock(threadId)(sendQueuedMessage(threadId, messageId)),
+        removeQueuedMessage: (threadId, messageId) =>
+          withThreadLock(threadId)(removeQueuedMessage(threadId, messageId)),
         interrupt,
         respondToApproval: (threadId, requestId, response) =>
           Effect.flatMap(adapterFor(threadId), (a) => a.respondToApproval(threadId, requestId, response)),

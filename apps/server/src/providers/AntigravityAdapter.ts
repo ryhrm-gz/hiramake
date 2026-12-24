@@ -5,11 +5,13 @@ import {
   Deferred,
   Effect,
   Exit,
+  Fiber,
   FiberMap,
   FileSystem,
   Layer,
   Path,
   Predicate,
+  Result,
   Scope,
   Semaphore,
 } from "effect";
@@ -48,7 +50,7 @@ import {
   TextGenerationFailed,
   textGenerationTimeout,
   type TurnInput,
-  turnStarted,
+  messageSent,
   UsageReadFailed,
 } from "./ProviderAdapter";
 import { antigravityUsageWindows, type UsageOutput, usageCommand } from "./antigravityUsage";
@@ -86,6 +88,11 @@ interface Session {
   supportedEffortsForActiveModel: ReadonlyArray<EffortLevel> | undefined;
   bypassPermissions: boolean;
   turnId: string | null;
+  turnStartedAt: number;
+  /** The turn's prompts that the agent has yet to answer. */
+  openPrompts: number;
+  /** Held until a prompt is sent, so that they go out in their order. */
+  readonly promptLock: Semaphore.Semaphore;
   interruptRequested: boolean;
   closed: boolean;
   initialized: boolean;
@@ -734,6 +741,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           const scope = yield* Scope.make();
           const ready = yield* Deferred.make<ReadySession, AcpError>();
           const modeLock = yield* Semaphore.make(1);
+          const promptLock = yield* Semaphore.make(1);
           const bypass = input.permissionMode === "bypassPermissions";
           const s: Session = {
             threadId: input.threadId,
@@ -754,6 +762,9 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             supportedEffortsForActiveModel: undefined,
             bypassPermissions: bypass,
             turnId: null,
+            turnStartedAt: 0,
+            openPrompts: 0,
+            promptLock,
             interruptRequested: false,
             closed: false,
             initialized: false,
@@ -828,78 +839,76 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           ];
         });
 
+        /** The agent's answer to a prompt, once that has been sent; null if the turn was over before. */
+        const sendPrompt = Effect.fnUntraced(function* (s: Session, input: TurnInput) {
+          const ready = yield* Deferred.await(s.ready).pipe(Effect.orElseSucceed(() => null));
+          if (!ready || s.closed || s.interruptRequested) return null;
+          const { history } = s;
+          s.history = null;
+          if (history !== null) yield* emit({ _tag: "SessionRebuilt", threadId: s.threadId });
+          const prompt = yield* promptBlocks(s, input, history);
+          return yield* ready.conn
+            .request("session/prompt", { sessionId: ready.sessionId, prompt })
+            .pipe(Effect.forkIn(s.scope, { startImmediately: true }));
+        });
+
+        /**
+         * Runs a message of the turn, which is over once the agent has answered each of its prompts. A prompt that
+         * comes while another runs joins it, and the agent then answers the earlier one at once.
+         */
+        const runPrompt = Effect.fnUntraced(function* (s: Session, input: TurnInput) {
+          const answer = yield* sendPrompt(s, input).pipe(Semaphore.withPermits(s.promptLock, 1));
+          const result = answer === null ? null : yield* Effect.result(Fiber.join(answer));
+          if (s.closed) return;
+          const isLast = --s.openPrompts === 0;
+          if (result !== null && Result.isFailure(result)) {
+            const { message } = result.failure;
+            yield* emit({ _tag: "ProviderError", threadId: s.threadId, message });
+            if (isLast) yield* finishPrompts(s, s.interruptRequested ? "interrupted" : "error", message);
+            return;
+          }
+          if (!isLast) return;
+          const stopReason = Predicate.isObject(result?.success) ? result.success.stopReason : undefined;
+          if (s.interruptRequested || stopReason === "cancelled") yield* finishPrompts(s, "interrupted");
+          else if (stopReason === "refusal") yield* finishPrompts(s, "error", "リクエストが拒否されました");
+          else yield* finishPrompts(s, "completed");
+        });
+
+        const finishPrompts = Effect.fnUntraced(function* (
+          s: Session,
+          status: "completed" | "interrupted" | "error",
+          error?: string,
+        ) {
+          yield* finishTurn(s, status, { durationMs: (yield* Clock.currentTimeMillis) - s.turnStartedAt, error });
+        });
+
         const sendTurn = Effect.fn("AntigravityAdapter.sendTurn")(function* (threadId: string, input: TurnInput) {
           const s = yield* get(threadId);
           if (s.turnId !== null) return yield* new TurnInProgress({ threadId });
 
           const turnId = crypto.randomUUID();
           s.turnId = turnId;
+          s.openPrompts = 1;
           s.interruptRequested = false;
           s.pendingMessage = "";
           s.pendingThinking = "";
           s.startedTools.clear();
           s.completedTools.clear();
+          s.turnStartedAt = yield* Clock.currentTimeMillis;
 
-          const startedAt = yield* Clock.currentTimeMillis;
-          yield* emit(turnStarted(threadId, turnId, input));
-
-          const runTurn = Effect.gen(function* () {
-            const ready = yield* Deferred.await(s.ready).pipe(
-              Effect.matchEffect({
-                onSuccess: (r) => Effect.succeed(r),
-                onFailure: () => Effect.succeed(null),
-              }),
-            );
-            if (!ready || s.closed) return;
-            if (s.interruptRequested) {
-              yield* finishTurn(s, "interrupted");
-              return;
-            }
-
-            const { history } = s;
-            s.history = null;
-            if (history !== null) yield* emit({ _tag: "SessionRebuilt", threadId: s.threadId });
-
-            yield* ready.conn
-              .request("session/prompt", {
-                sessionId: ready.sessionId,
-                prompt: yield* promptBlocks(s, input, history),
-              })
-              .pipe(
-                Effect.matchEffect({
-                  onSuccess: (result) =>
-                    Effect.gen(function* () {
-                      if (s.closed) return;
-                      const durationMs = (yield* Clock.currentTimeMillis) - startedAt;
-                      const stopReason =
-                        Predicate.isObject(result) && Predicate.isString(result.stopReason)
-                          ? result.stopReason
-                          : "end_turn";
-                      const status =
-                        s.interruptRequested || stopReason === "cancelled"
-                          ? ("interrupted" as const)
-                          : stopReason === "refusal"
-                            ? ("error" as const)
-                            : ("completed" as const);
-                      const error = status === "error" ? "リクエストが拒否されました" : undefined;
-                      yield* finishTurn(s, status, { durationMs, ...(error !== undefined ? { error } : {}) });
-                    }),
-                  onFailure: (err) =>
-                    Effect.gen(function* () {
-                      if (s.closed) return;
-                      const durationMs = (yield* Clock.currentTimeMillis) - startedAt;
-                      yield* emit({ _tag: "ProviderError", threadId: s.threadId, message: err.message });
-                      yield* finishTurn(s, s.interruptRequested ? "interrupted" : "error", {
-                        error: err.message,
-                        durationMs,
-                      });
-                    }),
-                }),
-              );
-          });
-
-          yield* Effect.forkIn(runTurn, s.scope);
+          yield* emit(messageSent("TurnStarted", threadId, turnId, input));
+          yield* Effect.forkIn(runPrompt(s, input), s.scope);
           return { turnId };
+        });
+
+        const steer = Effect.fn("AntigravityAdapter.steer")(function* (threadId: string, input: TurnInput) {
+          const s = yield* get(threadId);
+          if (s.turnId === null) return false;
+          // From here on the turn waits for its answer.
+          s.openPrompts++;
+          yield* emit(messageSent("TurnSteered", threadId, s.turnId, input));
+          yield* Effect.forkIn(runPrompt(s, input), s.scope);
+          return true;
         });
 
         const interrupt = Effect.fn("AntigravityAdapter.interrupt")(function* (threadId: string) {
@@ -1382,6 +1391,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           checkInstalled,
           startSession,
           sendTurn,
+          steer,
           interrupt,
           respondToApproval,
           stopSession,

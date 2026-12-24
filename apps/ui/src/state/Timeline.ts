@@ -181,9 +181,11 @@ const applyDelta = (
   text: string,
 ) => {
   closeStreamingOf(items, source, otherThan(tag));
-  const last = items.at(-1);
+  // A message the turn is steered with does not cut off what the agent is writing.
+  const index = findLast(items, (item) => item._tag !== "UserMessage");
+  const last = items[index];
   if (isStreaming(last, source, tag)) {
-    items[items.length - 1] = { ...last, text: last.text + text, at: stored.at };
+    items[index] = { ...last, text: last.text + text, at: stored.at };
   } else {
     items.push(streamed(tag, stored, source, text, true));
   }
@@ -212,6 +214,7 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
   const id = `seq-${stored.seq}`;
   switch (event._tag) {
     case "TurnStarted":
+    case "TurnSteered":
       items.push({
         _tag: "UserMessage",
         id,
