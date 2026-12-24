@@ -171,8 +171,22 @@ public struct ProviderCatalog: Decodable, Equatable, Sendable {
   /// The levels of a model, or of the default one for nil.
   public func efforts(of model: String?) -> [EffortLevel] {
     guard let id = model ?? defaultModelId ?? models.first?.id else { return [] }
+    return match(id)?.supportedEfforts ?? []
+  }
+
+  private func match(_ id: String) -> ProviderModel? {
     let resolved = models.filter { $0.resolvedModel == id }
-    let match = models.first { $0.id == id } ?? resolved.first { $0.id != "default" } ?? resolved.first
-    return match?.supportedEfforts ?? []
+    return models.first { $0.id == id } ?? resolved.first { $0.id != "default" } ?? resolved.first
+  }
+
+  /// The name of the model that `model`, the agent's default, stands for now.
+  func resolvedName(of model: ProviderModel) -> String? {
+    guard model.id == "default", let id = model.resolvedModel else { return nil }
+    return models.first { $0.id != "default" && $0.resolvedModel == id }?.name
+  }
+
+  /// What a model is called in the end, if it is known.
+  func name(of id: String) -> String? {
+    match(id).map { resolvedName(of: $0) ?? $0.name }
   }
 }

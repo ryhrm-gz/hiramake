@@ -19,7 +19,15 @@
 - Keys go to the input method first while its text is marked, then to the menu, then to the send key. Ctrl+` and ⌘J are the page's (`onPageShortcut`). What a script of the page focuses, such as a terminal, asks for the keyboard with the message handler `keyboard`.
 - `PromptCompletion` is the menu for `@` and `/`, and `FileUploads` hands files to the server; both use `ServerClient`. The message's files are only ids to the page, so their images are kept here.
 - Copies, cuts and drags carry the text a chip stands for, and what is pasted is always plain. `PasteboardFiles` tells a pasted file from text that an app also offers a picture of.
-- Colors and sizes are the page's (Flexoki, the Tabler icons), as in the sidebar; the menus for the provider, the model and the effort are the system's.
+- Colors and sizes are the page's (Flexoki, the Tabler icons), as in the sidebar.
+
+# The menu of a model
+
+Wherever a model is picked, in the composer and in the settings, it is with `ModelPicker` (`Sources/hiramake/ModelPicker`): a ghost button with the provider's logo, the model and its effort (`Opus 5.6 High`), without the provider's name. A press opens its menu, which has a row each for the provider, set off by a line, the model and the effort. The choices of a row are beside it while the pointer is on it. Another row opens at once, but not while the pointer is on its way to the choices. The menu is glass tinted with Flexoki.
+
+- `ModelMenu` (`HiramakeCore`) is what there is to pick from. The composer's comes from the page (`ComposerState.modelMenu`), those of the settings from `SettingsStore` (`menu(for:)`, `defaultsMenu(of:)`). A default has the name of the model it stands for (`resolved`), and goes by that where it is picked.
+- `ModelPicking` (`HiramakeCore`) is the open one: its rows, what is highlighted, and what the pointer and the keys do. A row for the provider is there only with more than one to pick from, so not in a thread. `ModelMenuLayout` has the cards' places, by which both the views and the pointer go.
+- `ModelPickerPopup` has it in a panel of its own, which has the keyboard and stays until something is picked or another place is clicked. A provider leaves it open, to pick its model next.
 
 # Settings window
 

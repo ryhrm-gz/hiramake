@@ -44,8 +44,7 @@ private let actions: [WindowAction] = [
   .composer(id: "t1", .failedUpload(key: "k3", message: "down")),
   .composer(id: "t1", .rejectFiles(message: "too large")),
   .composer(id: "t1", .removeFile(key: "k1")),
-  .composer(id: "t1", .pickProvider(.antigravity)),
-  .composer(id: "t1", .pickModel("haiku")),
+  .composer(id: "t1", .pickModel(.antigravity, "gemini")),
   .composer(id: "t1", .pickEffort("high")),
   .composer(id: "t1", .submit),
   .composer(id: "t1", .interrupt),
@@ -78,7 +77,9 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(composer.id == "t1" && composer.state.variant == .start && composer.state.provider == .claude)
   #expect(composer.state.draft.text == "/review @src/a.ts" && composer.state.draft.edit == 3)
   #expect(composer.state.draft.attachments.map(\.attachment) == [shot, nil])
-  #expect(composer.state.effort?.disabled == true)
+  let menu = composer.state.modelMenu
+  #expect(menu.agents.map(\.provider) == ProviderKind.allCases)
+  #expect(menu.modelLabel == "Opus" && menu.effortLabel == nil && !menu.isFixed)
   #expect(frame.composerPlaces["t1"] == ComposerPlace(x: 286.5, y: 600, width: 720, height: 96, covered: false))
 }
 

@@ -19,7 +19,7 @@ import xSvg from "@tabler/icons/outline/x.svg" with { type: "text" };
 import starFilledSvg from "@tabler/icons/filled/star.svg" with { type: "text" };
 import { ProviderKinds } from "@hiramake/protocol";
 import { defineIcon, Icon, type IconView } from "./Icon";
-import { ProviderLogo, ProviderName } from "./ProviderLogo";
+import { ProviderLogo } from "./ProviderLogo";
 import { buttonClass } from "../kit/lib/styles";
 
 const rootClass = "p-5 flex flex-col gap-4 text-tx bg-bg min-h-full";
@@ -197,7 +197,6 @@ const IconShowcase = Html.component({
                       h.span.class(labelClass).children(`${size}px`),
                     ),
                 ),
-                h.div.class(chipClass).children(ProviderName(h, provider)),
               ),
           ),
         );

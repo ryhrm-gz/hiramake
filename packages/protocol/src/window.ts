@@ -193,12 +193,24 @@ export const ComposerDraft = Schema.Struct({
 });
 export type ComposerDraft = typeof ComposerDraft.Type;
 
-export const ComposerMenu = Schema.Struct({
+/** A model on offer. An empty `value` leaves it to the agent. */
+export const ComposerModel = Schema.Struct({
+  value: Schema.String,
+  label: Schema.String,
+  /** The name of the model that this one, a default, stands for now. */
+  resolved: Schema.NullOr(Schema.String),
+});
+export type ComposerModel = typeof ComposerModel.Type;
+
+export const ComposerAgent = Schema.Struct({ provider: ProviderKind, models: Schema.Array(ComposerModel) });
+export type ComposerAgent = typeof ComposerAgent.Type;
+
+/** The levels from the least to the most, after an empty one while the agent decides. */
+export const ComposerEffort = Schema.Struct({
   value: Schema.String,
   options: Schema.Array(Schema.Struct({ value: Schema.String, label: Schema.String })),
-  disabled: Schema.Boolean,
 });
-export type ComposerMenu = typeof ComposerMenu.Type;
+export type ComposerEffort = typeof ComposerEffort.Type;
 
 /** Where a message is written. Its id is the tab's: the thread's, or that of the tab a thread is started in. */
 export const ComposerState = Schema.Struct({
@@ -208,9 +220,14 @@ export const ComposerState = Schema.Struct({
   cwd: Schema.String,
   provider: ProviderKind,
   draft: ComposerDraft,
-  model: ComposerMenu,
+  /** The `value` of one of the provider's models. */
+  model: Schema.String,
+  /** The providers to pick a model of: a thread has only its own. */
+  agents: Schema.Array(ComposerAgent),
   /** Null for a model without levels. */
-  effort: Schema.NullOr(ComposerMenu),
+  effort: Schema.NullOr(ComposerEffort),
+  /** The model and the effort can't be changed now. */
+  modelFixed: Schema.Boolean,
   connected: Schema.Boolean,
   /** The message is on its way, and can't be changed. */
   sending: Schema.Boolean,
@@ -229,8 +246,7 @@ export const ComposerAction = UiSchema.TaggedEnum({
   /** Files that can't be sent, and were not added. */
   RejectedFiles: { message: Schema.String },
   RemovedFile: { key: Schema.String },
-  PickedProvider: { provider: ProviderKind },
-  PickedModel: { value: Schema.String },
+  PickedModel: { provider: ProviderKind, value: Schema.String },
   PickedEffort: { value: Schema.String },
   Submitted: {},
   Interrupted: {},

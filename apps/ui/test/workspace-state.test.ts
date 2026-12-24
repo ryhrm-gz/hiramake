@@ -720,7 +720,7 @@ test("pure model and effort helpers handle filtering, defaults, clamping, alias 
     models: [
       {
         id: "default",
-        name: "Default (recommended)",
+        name: "CLI default",
         resolvedModel: "claude-opus-5-5",
         supportedEfforts: ["low", "medium", "high", "xhigh", "max"],
       },

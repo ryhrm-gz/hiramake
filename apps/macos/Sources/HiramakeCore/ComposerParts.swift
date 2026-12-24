@@ -36,29 +36,19 @@ public struct ComposerState: Decodable, Equatable, Sendable {
     public let attachments: [File]
   }
 
-  public struct Menu: Decodable, Equatable, Sendable {
-    public struct Option: Decodable, Equatable, Identifiable, Sendable {
-      public let value: String
-      public let label: String
-
-      public var id: String { value }
-    }
-
-    public let value: String
-    public let options: [Option]
-    public let disabled: Bool
-
-    public var label: String { options.first { $0.value == value }?.label ?? value }
-  }
-
   public let variant: Variant
   /// The folder whose files and skills are offered.
   public let cwd: String
   public let provider: ProviderKind
   public let draft: Draft
-  public let model: Menu
+  /// The `value` of one of the provider's models.
+  public let model: String
+  /// The providers to pick a model of: a thread has only its own.
+  public let agents: [ModelMenu.Agent]
   /// Nil for a model without levels.
-  public let effort: Menu?
+  public let effort: ModelMenu.Effort?
+  /// The model and the effort can't be changed now.
+  public let modelFixed: Bool
   public let connected: Bool
   /// The message is on its way, and can't be changed.
   public let sending: Bool
@@ -67,6 +57,10 @@ public struct ComposerState: Decodable, Equatable, Sendable {
   public let interrupting: Bool
 
   public var takesFiles: Bool { connected && !sending }
+
+  public var modelMenu: ModelMenu {
+    ModelMenu(provider: provider, model: model, agents: agents, effort: effort, isFixed: modelFixed)
+  }
 
   /// Whether `text`, which the page may not have yet, can be sent with the files.
   public func canSend(_ text: String) -> Bool {
@@ -109,8 +103,7 @@ public enum ComposerAction: Equatable, Sendable {
   /// Files that can't be sent, and were not added.
   case rejectFiles(message: String)
   case removeFile(key: String)
-  case pickProvider(ProviderKind)
-  case pickModel(String)
+  case pickModel(ProviderKind, String)
   case pickEffort(String)
   case submit
   case interrupt
@@ -128,8 +121,8 @@ public enum ComposerAction: Equatable, Sendable {
     case .failedUpload(let key, let message): ["_tag": "FailedUpload", "key": key, "message": message]
     case .rejectFiles(let message): ["_tag": "RejectedFiles", "message": message]
     case .removeFile(let key): ["_tag": "RemovedFile", "key": key]
-    case .pickProvider(let provider): ["_tag": "PickedProvider", "provider": provider.rawValue]
-    case .pickModel(let value): ["_tag": "PickedModel", "value": value]
+    case .pickModel(let provider, let value):
+      ["_tag": "PickedModel", "provider": provider.rawValue, "value": value]
     case .pickEffort(let value): ["_tag": "PickedEffort", "value": value]
     case .submit: ["_tag": "Submitted"]
     case .interrupt: ["_tag": "Interrupted"]

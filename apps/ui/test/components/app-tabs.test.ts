@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { defaultSettings } from "@hiramake/protocol";
+import { defaultSettings, ProviderKinds } from "@hiramake/protocol";
 import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Component } from "effect/ui";
@@ -441,14 +441,18 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     },
   });
 
-  const loadingModels = (value: string, label: string) => ({ value, options: [{ value, label }], disabled: true });
   const newThread = (cwd: string, draft: ComposerDraft): ComposerState => ({
     variant: "start",
     cwd,
     provider: "claude",
     draft,
-    model: loadingModels("", "読み込み中…"),
+    model: "",
+    agents: ProviderKinds.map((provider) => ({
+      provider,
+      models: [{ value: "", label: "読み込み中…", resolved: null }],
+    })),
     effort: null,
+    modelFixed: false,
     connected: true,
     sending: false,
     running: false,
@@ -488,7 +492,14 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
         state: {
           ...newThread("/tmp/wt/repo-one/feat", drafted("Reply draft in feat")),
           variant: "reply",
-          model: loadingModels("claude-sonnet-4-5", "claude-sonnet-4-5"),
+          model: "claude-sonnet-4-5",
+          agents: [
+            {
+              provider: "claude",
+              models: [{ value: "claude-sonnet-4-5", label: "claude-sonnet-4-5", resolved: null }],
+            },
+          ],
+          modelFixed: true,
         },
       }),
     );

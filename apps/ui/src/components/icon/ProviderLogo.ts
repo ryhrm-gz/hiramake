@@ -1,6 +1,5 @@
 import type { ProviderKind } from "@hiramake/protocol";
 import type { Html } from "effect/ui/html";
-import { providerLabel } from "../../state/WorkspaceState";
 import antigravityLogo from "./antigravity.svg";
 import claudeLogo from "./claude.svg";
 
@@ -24,9 +23,3 @@ export const ProviderLogo = <M>(
     .attrs({ src: providerLogos[provider].src, alt: options.label ?? "" })
     .class(providerLogos[provider].class)
     .style({ width: options.size, height: options.size });
-
-/** `span`: the logo, sized to the text, and the provider's name. */
-export const ProviderName = <M>(h: Html.H<M>, provider: ProviderKind) =>
-  h.span
-    .class("inline-flex items-center gap-[0.4em] align-top")
-    .children(ProviderLogo(h, provider, { size: "1.2em" }), providerLabel(provider));

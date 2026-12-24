@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Settings } from "@hiramake/protocol";
-import { ComposerAction, type ComposerMenu } from "@hiramake/protocol/window";
+import { ComposerAction, type ComposerState } from "@hiramake/protocol/window";
 import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Component } from "effect/ui";
@@ -67,32 +67,35 @@ const makeScene = (given: Parameters<typeof HtmlScene.make<typeof NewThreadPanel
     return { s, act, shown: () => shownComposer(s) };
   });
 
-const values = (menu: ComposerMenu | null) => menu?.options.map(({ value }) => value);
+const values = ({ agents }: ComposerState) =>
+  Object.fromEntries(agents.map(({ provider, models }) => [provider, models.map(({ value }) => value)]));
 
 test("NewThreadPanel offers the models and efforts of the settings and the catalog", () => {
   Effect.gen(function* () {
     const { s, act, shown } = yield* makeScene();
     expect(shown()).toMatchObject({ variant: "start", cwd: "/workspace", provider: "claude", running: false });
-    expect(values(shown().model)).toEqual(["opus", "sonnet", "haiku"]);
-    expect([shown().model.value, shown().effort?.value]).toEqual(["opus", "xhigh"]);
+    expect(values(shown())).toEqual({
+      claude: ["opus", "sonnet", "haiku"],
+      antigravity: ["gemini-4-neon", "gemini-4-carbon", "gemini-pro-orchestrator-neon"],
+    });
+    expect([shown().model, shown().effort?.value]).toEqual(["opus", "xhigh"]);
 
     // Sonnet has no xhigh, and Haiku no levels at all.
-    act(ComposerAction.PickedModel({ value: "sonnet" }));
+    act(ComposerAction.PickedModel({ provider: "claude", value: "sonnet" }));
     expect(shown().effort?.value).toBe("high");
-    act(ComposerAction.PickedModel({ value: "haiku" }));
+    act(ComposerAction.PickedModel({ provider: "claude", value: "haiku" }));
     expect(shown().effort).toBeNull();
 
-    act(ComposerAction.PickedProvider({ provider: "antigravity" }));
-    expect(shown().provider).toBe("antigravity");
-    expect(values(shown().model)).toEqual(["gemini-4-neon", "gemini-4-carbon", "gemini-pro-orchestrator-neon"]);
+    act(ComposerAction.PickedModel({ provider: "antigravity", value: "gemini-4-carbon" }));
+    expect(shown()).toMatchObject({ provider: "antigravity", model: "gemini-4-carbon" });
     expect(shown().effort?.value).toBe("high");
 
     const bare = { id: "new-1", cwd: "/workspace", title: "workspace · main", connected: true };
     s.props({ ...bare, modelsLoading: true });
-    act(ComposerAction.PickedProvider({ provider: "claude" }));
-    expect(shown().model).toEqual({ value: "", options: [{ value: "", label: "読み込み中…" }], disabled: true });
+    expect(shown().model).toBe("");
+    expect(shown().agents[0]?.models).toEqual([{ value: "", label: "読み込み中…", resolved: null }]);
     s.props({ ...bare, modelsLoading: false });
-    expect(shown().model).toEqual({ value: "", options: [{ value: "", label: "デフォルト" }], disabled: false });
+    expect(shown().agents[0]?.models).toEqual([{ value: "", label: "デフォルト", resolved: null }]);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -100,9 +103,9 @@ test("NewThreadPanel starts a thread with what is picked, and emits Started", ()
   Effect.gen(function* () {
     const { s, act, shown } = yield* makeScene();
     act(ComposerAction.Submitted()).expectNone();
-    act(ComposerAction.PickedProvider({ provider: "antigravity" }));
+    act(ComposerAction.PickedModel({ provider: "antigravity", value: "gemini-4-neon" }));
     act(ComposerAction.PickedEffort({ value: "xhigh" }));
-    act(ComposerAction.PickedModel({ value: "gemini-4-carbon" }));
+    act(ComposerAction.PickedModel({ provider: "antigravity", value: "gemini-4-carbon" }));
     act(typed("Inspect repo"));
     act(ComposerAction.Submitted()).expectExact(StartThread);
     expect(s.pending[0]?.command.args).toEqual({
@@ -112,7 +115,7 @@ test("NewThreadPanel starts a thread with what is picked, and emits Started", ()
       effort: "high",
       initialMessage: { text: "Inspect repo" },
     });
-    expect(shown()).toMatchObject({ sending: true, model: { disabled: true }, effort: { disabled: true } });
+    expect(shown()).toMatchObject({ sending: true, modelFixed: true });
     s.resolve(StartThread, { threadId: "t-agy" }).emitted(NewThreadPanelEvents.Started({ threadId: "t-agy" }));
     expect(shown().draft.text).toBe("");
   }).pipe(Effect.scoped, Effect.runSync);
@@ -210,7 +213,7 @@ test("App submits NewThreadPanel through HiramakeClient POST /threads with initi
     const play = yield* HtmlPlay.make(AppTest, {});
     yield* play.expect(HtmlLocator.role("heading", { name: "my-app · main" })).toExist();
     const composer = autoTabId("/tmp/my-app");
-    yield* act(composer, ComposerAction.PickedModel({ value: "sonnet" }));
+    yield* act(composer, ComposerAction.PickedModel({ provider: "claude", value: "sonnet" }));
     yield* act(composer, typed("Build sidebar"));
     yield* act(composer, ComposerAction.Submitted());
     yield* play.expect(HtmlLocator.role("heading", { name: "スレッドを開始中…" })).toExist();

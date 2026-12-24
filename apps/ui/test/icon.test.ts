@@ -8,7 +8,7 @@ import { Locator } from "effect/ui/testing";
 import settingsSvg from "@tabler/icons/outline/settings.svg" with { type: "text" };
 import starFilledSvg from "@tabler/icons/filled/star.svg" with { type: "text" };
 import { defineIcon, Icon, type IconOptions } from "../src/components/icon/Icon";
-import { ProviderLogo, ProviderName } from "../src/components/icon/ProviderLogo";
+import { ProviderLogo } from "../src/components/icon/ProviderLogo";
 
 const makeHost = (render: (h: Html.H<never>) => View.Input<never>) =>
   Html.component({
@@ -154,15 +154,6 @@ describe("ProviderLogo", () => {
       for (const provider of ProviderKinds) {
         s.expect(HtmlLocator.role("img", { name: provider })).toHaveAttribute("src", new RegExp(`${provider}.*\\.svg`));
       }
-    }).pipe(Effect.scoped, Effect.runSync);
-  });
-
-  test("ProviderName hides the logo from assistive tech and shows the name", () => {
-    Effect.gen(function* () {
-      const Host = makeHost((h) => ProviderName(h, "antigravity").attr("data-testid", "name"));
-      const s = yield* HtmlScene.make(Host, {});
-      s.expect(Locator.testId("name")).toHaveText("Antigravity");
-      s.expect(Locator.tag("img")).toHaveAttribute("alt", "");
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });

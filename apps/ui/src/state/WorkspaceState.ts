@@ -294,13 +294,26 @@ export const resolveThreadModelSelect = (
   };
 };
 
+/** The name of the model that `model`, the agent's default, stands for now. */
+export const resolvedModelName = (
+  model: ProviderModel,
+  catalog: ProviderCatalogEntry | null | undefined,
+): string | null => {
+  if (model.id !== "default" || model.resolvedModel === undefined) return null;
+  return (
+    catalog?.models.find(({ id, resolvedModel }) => id !== "default" && resolvedModel === model.resolvedModel)?.name ??
+    null
+  );
+};
+
 export const modelDisplayName = (
   modelId: string | null,
   catalog: ProviderCatalogEntry | null | undefined,
 ): string | null => {
   if (modelId === null) return null;
   if (catalog === undefined || catalog === null) return modelId;
-  return findModelMatch(modelId, catalog.models)?.name ?? modelId;
+  const match = findModelMatch(modelId, catalog.models);
+  return match === undefined ? modelId : (resolvedModelName(match, catalog) ?? match.name);
 };
 
 export const supportedEffortsForModel = (

@@ -5,11 +5,11 @@ import { Button } from "effect/ui/kit";
 import { AgentSettings, ProviderCatalogEntry, ThreadState } from "@hiramake/protocol";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import { InterruptThread, RespondToApproval, SendTurn, SetEffort, SetModel } from "../../services/Commands";
-import { effortLabel, modelDisplayName, threadStatusLabel, tildePath } from "../../state/WorkspaceState";
+import { effortLabel, modelDisplayName, providerLabel, threadStatusLabel, tildePath } from "../../state/WorkspaceState";
 import { FullToolOutput } from "../../services/ToolOutputs";
 import { AttachmentUrl } from "../../services/Attachments";
 import { WorktreeBranchNoDeps } from "../git/WorktreeBranch";
-import { ProviderName } from "../icon/ProviderLogo";
+import { ProviderLogo } from "../icon/ProviderLogo";
 import { ApprovalCardNoDeps } from "./ApprovalCard";
 import { ThreadComposerNoDeps } from "./Composer";
 import { ThreadPanelMessage, ThreadPanelModel } from "./lib/ThreadPanelModel";
@@ -183,15 +183,23 @@ const ThreadFooter = (
         .class("ml-auto shrink-0 flex items-center gap-3")
         .children(
           props.archived === true && [
-            ProviderName(h, thread.provider),
-            h.span(modelDisplayName(thread.model, props.providerCatalog) ?? "モデル不明"),
-            thread.effort !== null && h.span(effortLabel(thread.effort)),
+            ThreadModel(h, thread, props.providerCatalog),
           ],
           h.span(threadStatusLabel(thread.status)),
         ),
     ),
   );
 };
+
+/** `span`: the provider's logo, the model and its effort, as the app shows them in the composer. */
+const ThreadModel = (h: H, thread: ThreadState, catalog: ProviderCatalogEntry | null | undefined) =>
+  h.span
+    .class("inline-flex items-center gap-1.5")
+    .children(
+      ProviderLogo(h, thread.provider, { size: "1.2em", label: providerLabel(thread.provider) }),
+      h.span.class("text-tx").children(modelDisplayName(thread.model, catalog) ?? "モデル不明"),
+      thread.effort !== null && h.span(effortLabel(thread.effort)),
+    );
 
 export const ThreadPanel = ThreadPanelNoDeps.pipe(
   Component.provide(

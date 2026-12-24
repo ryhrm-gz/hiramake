@@ -27,13 +27,16 @@ private struct AgentSection: View {
       Picker("権限モード", selection: store.binding(agent.permissionMode) { .permissionMode(provider, $0) }) {
         ForEach(provider.permissionModes, id: \.self) { Text($0.label) }
       }
-      Picker("デフォルト Model", selection: store.binding(agent.defaultModel) { .defaultModel(provider, $0) }) {
-        Text("エージェントのデフォルト").tag(String?.none)
-        ForEach(store.defaultModels(of: provider)) { Text($0.name).tag(String?.some($0.id)) }
-      }
-      Picker("デフォルト Effort", selection: store.binding(agent.defaultEffort) { .defaultEffort(provider, $0) }) {
-        Text("エージェントのデフォルト").tag(EffortLevel?.none)
-        ForEach(provider.effortLevels, id: \.self) { Text($0.label).tag(EffortLevel?.some($0)) }
+      SettingRow("デフォルトのモデル", nil) {
+        ModelPicker(
+          label: "\(provider.label) のデフォルトのモデル", menu: store.defaultsMenu(of: provider)
+        ) {
+          switch $0 {
+          case .model(_, let value): store.save(.defaultModel(provider, value.isEmpty ? nil : value))
+          case .effort(let value): store.save(.defaultEffort(provider, EffortLevel(rawValue: value)))
+          case .none: break
+          }
+        }
       }
       VisibleModels(provider: provider, agent: agent)
     } header: {

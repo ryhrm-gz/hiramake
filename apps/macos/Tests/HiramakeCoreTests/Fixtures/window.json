@@ -227,34 +227,53 @@
             }
           ]
         },
-        "model": {
-          "value": "opus",
-          "options": [
-            {
-              "value": "opus",
-              "label": "Opus"
-            },
-            {
-              "value": "haiku",
-              "label": "Haiku"
-            }
-          ],
-          "disabled": false
-        },
+        "model": "opus",
+        "agents": [
+          {
+            "provider": "claude",
+            "models": [
+              {
+                "value": "default",
+                "label": "CLI default",
+                "resolved": "Opus"
+              },
+              {
+                "value": "opus",
+                "label": "Opus",
+                "resolved": null
+              },
+              {
+                "value": "haiku",
+                "label": "Haiku",
+                "resolved": null
+              }
+            ]
+          },
+          {
+            "provider": "antigravity",
+            "models": [
+              {
+                "value": "gemini",
+                "label": "Gemini",
+                "resolved": null
+              }
+            ]
+          }
+        ],
         "effort": {
           "value": "",
           "options": [
             {
               "value": "",
-              "label": "デフォルト"
+              "label": "Default"
             },
             {
               "value": "high",
               "label": "High"
             }
-          ],
-          "disabled": true
+          ]
         },
+        "modelFixed": false,
         "connected": true,
         "sending": false,
         "running": false,
@@ -490,16 +509,9 @@
       "part": "Composer",
       "id": "t1",
       "action": {
-        "_tag": "PickedProvider",
-        "provider": "antigravity"
-      }
-    },
-    {
-      "part": "Composer",
-      "id": "t1",
-      "action": {
         "_tag": "PickedModel",
-        "value": "haiku"
+        "provider": "antigravity",
+        "value": "gemini"
       }
     },
     {

@@ -25,7 +25,7 @@ public enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
     switch self {
     case .general: ["外観", "テーマ", "ライト", "ダーク", "システム", "動作", "送信キー", "Enter", "改行"]
     case .notifications: ["承認待ち", "質問", "完了", "エラー", "サウンド", "音"]
-    case .agents: ["Claude", "Antigravity", "権限モード", "デフォルト Model", "デフォルト Effort", "モデル"]
+    case .agents: ["Claude", "Antigravity", "権限モード", "デフォルトのモデル", "推論レベル", "Effort", "モデル"]
     case .git: ["モデル", "コミット", "プッシュ", "PR", "競合", "プライマリブランチ", "リモート", "取り込む"]
     case .worktree: ["フォルダ", "ブランチ名の自動生成", "命名", "モデル", "削除", "スレッド", "ローカルブランチ"]
     case .projects: ["セットアップコマンド"]

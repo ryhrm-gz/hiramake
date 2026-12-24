@@ -103,9 +103,7 @@ struct ProviderLabel: View {
     Label {
       Text(provider.label)
     } icon: {
-      if let logo = provider.logo {
-        Image(nsImage: logo).resizable().scaledToFit().frame(width: 16, height: 16)
-      }
+      ProviderLogo(provider: provider, size: 16)
     }
   }
 }

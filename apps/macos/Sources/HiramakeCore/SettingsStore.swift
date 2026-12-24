@@ -169,24 +169,75 @@ extension SettingsStore {
   }
 
   /// The visible models, and the chosen one also when it is not among them.
-  public func defaultModels(of provider: ProviderKind) -> [ProviderModel] {
+  func defaultModels(of provider: ProviderKind) -> [ProviderModel] {
     let visible = (catalogs[provider]?.models ?? []).filter { isVisible($0, of: provider) }
     return Self.including(settings?.agent(provider).defaultModel, in: visible)
   }
 
-  public func models(for choice: ModelChoice) -> [ProviderModel] {
-    Self.including(choice.model, in: catalogs[choice.provider]?.models ?? [])
+  /// What to pick the model of a job from. `noneLabel` is what it is called to have none, where that can be.
+  public func menu(for choice: ModelChoice?, noneLabel: String? = nil) -> ModelMenu {
+    let agents = ProviderKind.allCases.map { provider in
+      let chosen = choice?.provider == provider ? choice?.model : nil
+      let models = Self.including(chosen, in: catalogs[provider]?.models ?? [])
+      let standard = settings?.agent(provider).defaultModel ?? catalogs[provider]?.defaultModelId
+      return menuAgent(provider, models: models, defaultModel: standard)
+    }
+    return ModelMenu(
+      provider: choice?.provider, model: choice?.model ?? "", agents: agents,
+      effort: choice.flatMap { Self.menuEffort($0.effort, of: efforts(for: $0)) }, noneLabel: noneLabel)
+  }
+
+  /// What to pick a provider's default model and effort from.
+  public func defaultsMenu(of provider: ProviderKind) -> ModelMenu {
+    let agent = settings?.agent(provider)
+    let models = menuAgent(
+      provider, models: defaultModels(of: provider), defaultModel: catalogs[provider]?.defaultModelId)
+    return ModelMenu(
+      provider: provider, model: agent?.defaultModel ?? "", agents: [models],
+      // Of any model: it is for those that are picked later too.
+      effort: Self.menuEffort(agent?.defaultEffort, of: provider.effortLevels))
+  }
+
+  /// `defaultModel` is what no choice stands for.
+  private func menuAgent(
+    _ provider: ProviderKind, models: [ProviderModel], defaultModel: String?
+  ) -> ModelMenu.Agent {
+    let catalog = catalogs[provider]
+    let standard = ModelMenu.Model(
+      value: "", label: "デフォルトのモデル", resolved: defaultModel.flatMap { catalog?.name(of: $0) })
+    let named = models.map { ModelMenu.Model(value: $0.id, label: $0.name, resolved: catalog?.resolvedName(of: $0)) }
+    return ModelMenu.Agent(provider: provider, models: [standard] + named)
+  }
+
+  private static func menuEffort(_ effort: EffortLevel?, of levels: [EffortLevel]) -> ModelMenu.Effort? {
+    if levels.isEmpty { return nil }
+    let options = levels.map { ModelMenu.Effort.Option(value: $0.rawValue, label: $0.label) }
+    return ModelMenu.Effort(value: effort?.rawValue ?? "", options: [.init(value: "", label: "Default")] + options)
+  }
+
+  /// `choice` after a pick in its menu.
+  public func choice(_ choice: ModelChoice?, picking pick: ModelMenu.Choice) -> ModelChoice? {
+    switch pick {
+    case .none: return nil
+    case .model(let provider, let value):
+      // Another provider has other levels.
+      let before = choice?.provider == provider ? choice! : ModelChoice(provider: provider)
+      return self.choice(before, with: value.isEmpty ? nil : value)
+    case .effort(let value):
+      var next = choice
+      next?.effort = EffortLevel(rawValue: value)
+      return next
+    }
   }
 
   /// The levels of the chosen model, and the chosen level also when it is not among them.
-  public func efforts(for choice: ModelChoice) -> [EffortLevel] {
+  func efforts(for choice: ModelChoice) -> [EffortLevel] {
     let supported = supportedEfforts(of: choice.model, provider: choice.provider)
-    guard let effort = choice.effort, !supported.contains(effort) else { return supported }
-    return [effort] + supported
+    return EffortLevel.allCases.filter { $0 == choice.effort || supported.contains($0) }
   }
 
   /// `choice` with another model, whose effort stays as far as the model has that level.
-  public func choice(_ choice: ModelChoice, with model: String?) -> ModelChoice {
+  func choice(_ choice: ModelChoice, with model: String?) -> ModelChoice {
     let supported = supportedEfforts(of: model, provider: choice.provider)
     return ModelChoice(provider: choice.provider, model: model, effort: choice.effort?.clamped(to: supported))
   }

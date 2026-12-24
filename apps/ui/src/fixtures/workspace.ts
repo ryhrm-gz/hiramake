@@ -80,7 +80,7 @@ export const sampleProviderCatalog: ReadonlyArray<ProviderCatalogEntry> = [
     models: [
       {
         id: "default",
-        name: "Default (recommended)",
+        name: "CLI default",
         description: "Opus 5.5 · For complex work and everyday tasks",
         resolvedModel: "claude-opus-5-5",
         supportedEfforts: ["low", "medium", "high", "xhigh", "max"],

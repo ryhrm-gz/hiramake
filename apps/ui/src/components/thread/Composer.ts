@@ -9,10 +9,9 @@ import {
   ProviderKind,
   ThreadStatus,
 } from "@hiramake/protocol";
-import { ComposerAction, ComposerDraft, type ComposerMenu } from "@hiramake/protocol/window";
+import { ComposerAction, ComposerDraft, type ComposerState } from "@hiramake/protocol/window";
 import { InterruptThread, SendTurn, SetEffort, SetModel } from "../../services/Commands";
 import {
-  effortLabel,
   parseEffortLevel,
   resolveEffortSelect,
   resolveThreadModelSelect,
@@ -21,6 +20,7 @@ import {
 } from "../../state/WorkspaceState";
 import { ComposerRoom } from "./ComposerRoom";
 import { clearDraft, composerActions, editDraft, emptyDraft, messageToSend } from "./lib/composerDraft";
+import { composerEffort, composerModels } from "./lib/modelMenu";
 import { threadColumnClass } from "./lib/styles";
 
 export const ThreadComposerModel = Schema.Struct({ draft: ComposerDraft });
@@ -120,6 +120,8 @@ export const ThreadComposerNoDeps = Html.component({
             ),
           );
         case "PickedModel":
+          // A thread keeps its provider.
+          if (action.provider !== $.props.provider) return $.model;
           if (!connected || status === "running" || action.value === "") return $.model;
           return $.emit(ThreadComposerEvents.ClearedError()).run(
             SetModel.make({ threadId, model: action.value }).pipe(
@@ -141,9 +143,6 @@ export const ThreadComposerNoDeps = Html.component({
             ),
           );
         }
-        // A thread keeps its provider.
-        case "PickedProvider":
-          return $.model;
       }
     },
     SucceededSendTurn: ($) => $.evolve({ draft: clearDraft($.model.draft) }),
@@ -163,7 +162,7 @@ export const ThreadComposerNoDeps = Html.component({
         cwd,
         provider,
         draft,
-        ...threadMenus(h.props, h.isRunning(SetModel) || h.isRunning(SetEffort)),
+        ...threadModel(h.props, h.isRunning(SetModel) || h.isRunning(SetEffort)),
         connected,
         sending: h.isRunning(SendTurn),
         running: status === "running",
@@ -174,32 +173,22 @@ export const ThreadComposerNoDeps = Html.component({
 });
 
 /** The thread's model and, when it has levels, its effort. Neither changes during a turn, nor while one of them does. */
-const threadMenus = (
+const threadModel = (
   props: ThreadComposerProps,
   changing: boolean,
-): { readonly model: ComposerMenu; readonly effort: ComposerMenu | null } => {
-  const modelsLoading = props.modelsLoading === true;
-  const visibleModels = visibleModelsForProvider(props.providerCatalog, props.agentSettings ?? defaultAgentSettings);
-  const model = resolveThreadModelSelect(props.model, visibleModels, props.providerCatalog);
-  const supportedEfforts = supportedEffortsForModel(props.model, props.providerCatalog);
-  const effort = resolveEffortSelect(props.effort, supportedEfforts);
-  const fixed = !props.connected || changing || props.status === "running";
+): Pick<ComposerState, "model" | "agents" | "effort" | "modelFixed"> => {
+  const { provider, providerCatalog } = props;
+  const visibleModels = visibleModelsForProvider(providerCatalog, props.agentSettings ?? defaultAgentSettings);
+  const model = resolveThreadModelSelect(props.model, visibleModels, providerCatalog);
+  const effort = resolveEffortSelect(props.effort, supportedEffortsForModel(props.model, providerCatalog));
   return {
-    model: {
-      value: model.value,
-      options: model.options.map(({ id, name }) => ({ value: id, label: name })),
-      disabled: fixed || (modelsLoading && visibleModels.length === 0),
-    },
-    effort:
-      effort.options.length === 0
-        ? null
-        : {
-            value: effort.value,
-            options: [
-              ...(effort.value === "" ? [{ value: "", label: "デフォルト" }] : []),
-              ...effort.options.map((level) => ({ value: level, label: effortLabel(level) })),
-            ],
-            disabled: fixed || (modelsLoading && supportedEfforts.length === 0 && props.effort === null),
-          },
+    model: model.value,
+    agents: [{ provider, models: composerModels(model.options, providerCatalog) }],
+    effort: composerEffort(effort, effort.value === ""),
+    modelFixed:
+      !props.connected ||
+      changing ||
+      props.status === "running" ||
+      (props.modelsLoading === true && visibleModels.length === 0),
   };
 };

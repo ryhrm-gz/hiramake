@@ -25,7 +25,13 @@ struct ComposerCard: View {
       HStack(spacing: 4) {
         AttachButton(action: model.pickFiles).disabled(!state.takesFiles)
         Spacer(minLength: 0)
-        ComposerMenus(model: model, state: state)
+        ModelPicker(label: "モデル", menu: state.modelMenu) {
+          switch $0 {
+          case .model(let provider, let value): model.perform(.pickModel(provider, value))
+          case .effort(let value): model.perform(.pickEffort(value))
+          case .none: break
+          }
+        }
         if state.running {
           StopButton(isBusy: state.interrupting) { model.perform(.interrupt) }
             .disabled(!state.connected || state.interrupting)

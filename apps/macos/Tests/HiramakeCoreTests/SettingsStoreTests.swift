@@ -153,14 +153,39 @@ struct SettingsStoreTests {
   @Test func anotherModelKeepsTheEffortAsFarAsItCan() async {
     await connect()
     let choice = ModelChoice(provider: .claude, effort: .xhigh)
-    #expect(store.efforts(for: choice) == [.xhigh, .low, .high])
+    #expect(store.efforts(for: choice) == [.low, .high, .xhigh])
     #expect(store.choice(choice, with: "sonnet").effort == .high)
     #expect(store.choice(choice, with: "haiku").effort == nil)
   }
 
   @Test func aModelThatIsGoneIsStillListedWhereItIsChosen() async {
     await connect()
-    #expect(store.models(for: ModelChoice(provider: .claude, model: "old")).map(\.id) == ["old", "sonnet", "haiku"])
+    let menu = store.menu(for: ModelChoice(provider: .claude, model: "old"))
+    #expect(menu.agents[0].models.map(\.value) == ["", "old", "sonnet", "haiku"])
+    #expect(menu.modelLabel == "old")
+  }
+
+  @Test func theMenuNamesTheModelThatADefaultStandsFor() async {
+    await connect()
+    #expect(store.menu(for: ModelChoice(provider: .claude)).modelLabel == "Sonnet")
+    await store.save(.defaultModel(.claude, "haiku"))?.value
+    let menu = store.menu(for: ModelChoice(provider: .claude))
+    #expect(menu.modelLabel == "Haiku" && menu.effort == nil)
+    // The settings' own default is not what it stands for there.
+    #expect(store.defaultsMenu(of: .claude).agents[0].models[0].resolved == "Sonnet")
+    #expect(store.menu(for: nil, noneLabel: "None").modelLabel == "None")
+  }
+
+  @Test func aPickInTheMenuChangesTheChoice() async {
+    await connect()
+    let choice = ModelChoice(provider: .claude, model: "sonnet", effort: .high)
+    #expect(store.menu(for: choice).effort?.options.map(\.value) == ["", "low", "high"])
+    #expect(store.choice(choice, picking: .effort("low")) == ModelChoice(provider: .claude, model: "sonnet", effort: .low))
+    #expect(store.choice(choice, picking: .effort(""))?.effort == nil)
+    #expect(store.choice(choice, picking: .model(.claude, "")) == ModelChoice(provider: .claude, effort: .high))
+    #expect(store.choice(choice, picking: .model(.antigravity, "")) == ModelChoice(provider: .antigravity))
+    #expect(store.choice(choice, picking: .none) == nil)
+    #expect(store.choice(nil, picking: .model(.claude, "haiku")) == ModelChoice(provider: .claude, model: "haiku"))
   }
 
   @Test func modelsAreRefreshedOnRequest() async {

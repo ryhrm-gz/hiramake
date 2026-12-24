@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// The icons that the sidebar and the composer have in common with the page. `tabler.ts` copies those named here into the
-/// app.
+/// The icons that the sidebar, the composer and the menu of a model have in common with the page. `tabler.ts` copies
+/// those named here into the app.
 enum TablerIcon: String {
   case arrowUp = "outline/arrow-up"
   case bolt = "outline/bolt"
+  case check = "outline/check"
   case chevronDown = "outline/chevron-down"
   case chevronRight = "outline/chevron-right"
   case close = "outline/x"

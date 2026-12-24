@@ -2,13 +2,12 @@ import { Layer, Schema, Stream } from "effect";
 import { Command, Component, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
-import { AgentSettingsMap, defaultSettings, ProviderCatalogEntry, ProviderKind } from "@hiramake/protocol";
-import { ComposerAction, ComposerDraft, type ComposerMenu } from "@hiramake/protocol/window";
+import { AgentSettingsMap, defaultSettings, ProviderCatalogEntry, ProviderKind, ProviderKinds } from "@hiramake/protocol";
+import { ComposerAction, ComposerDraft, type ComposerModel, type ComposerState } from "@hiramake/protocol/window";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import { StartThread } from "../../services/Commands";
 import {
   catalogForProvider,
-  effortLabel,
   resolveNewThreadEffort,
   resolveNewThreadModel,
   tildePath,
@@ -18,6 +17,7 @@ import { CloseIcon } from "../icon/glyphs";
 import { defineIcon } from "../icon/Icon";
 import { ComposerRoom } from "./ComposerRoom";
 import { clearDraft, composerActions, editDraft, emptyDraft, messageToSend } from "./lib/composerDraft";
+import { composerEffort, composerModels } from "./lib/modelMenu";
 import { newThreadColumnClass, threadAlertClass, threadPaneClass } from "./lib/styles";
 import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" };
 
@@ -103,10 +103,9 @@ export const NewThreadPanelNoDeps = Html.component({
           return $.evolve({ draft: editDraft($.model.draft, action), error: action.message });
         case "RejectedFiles":
           return $.evolve({ error: action.message });
-        case "PickedProvider":
-          return $.evolve({ provider: action.provider, model: "", effort: "", effortTouched: false });
         case "PickedModel":
-          return $.evolve({ model: action.value });
+          if (action.provider === $.model.provider) return $.evolve({ model: action.value });
+          return $.evolve({ provider: action.provider, model: action.value, effort: "", effortTouched: false });
         case "PickedEffort":
           return $.evolve({ effort: action.value, effortTouched: true });
         case "Submitted": {
@@ -154,7 +153,7 @@ export const NewThreadPanelNoDeps = Html.component({
           cwd,
           provider: model.provider,
           draft: model.draft,
-          ...newThreadMenus(h.props, model, sending),
+          ...newThreadModel(h.props, model, sending),
           connected,
           sending,
           running: false,
@@ -174,42 +173,32 @@ const resolveChoice = (props: NewThreadPanelProps, { provider, model: picked, ef
   return {
     agentSettings,
     catalog,
-    visibleModels,
     model,
     effort: resolveNewThreadEffort(effort, model, catalog, agentSettings.defaultEffort),
   };
 };
 
-/** The provider's models and, when the one picked has levels, the efforts. */
-const newThreadMenus = (
+/** Every provider's models and, when the one picked has levels, the efforts. */
+const newThreadModel = (
   props: NewThreadPanelProps,
   state: NewThreadPanelModel,
   sending: boolean,
-): { readonly model: ComposerMenu; readonly effort: ComposerMenu | null } => {
-  const { agentSettings, catalog, visibleModels, model, effort } = resolveChoice(props, state);
-  const modelsLoading = props.modelsLoading === true;
-  const hasDefaultEffort = agentSettings.defaultEffort !== null || catalog?.defaultEffort != null;
+): Pick<ComposerState, "model" | "agents" | "effort" | "modelFixed"> => {
+  const { agentSettings, catalog, model, effort } = resolveChoice(props, state);
   return {
-    model: {
-      value: model,
-      options:
-        visibleModels.length === 0
-          ? [{ value: "", label: modelsLoading ? "読み込み中…" : "デフォルト" }]
-          : visibleModels.map(({ id, name }) => ({ value: id, label: name })),
-      disabled: sending || (modelsLoading && visibleModels.length === 0),
-    },
-    effort:
-      effort.options.length === 0
-        ? null
-        : {
-            value: effort.value,
-            options: [
-              ...(hasDefaultEffort ? [] : [{ value: "", label: "デフォルト" }]),
-              ...effort.options.map((level) => ({ value: level, label: effortLabel(level) })),
-            ],
-            disabled: sending,
-          },
+    model,
+    agents: ProviderKinds.map((provider) => ({ provider, models: modelsOf(props, provider) })),
+    effort: composerEffort(effort, agentSettings.defaultEffort === null && catalog?.defaultEffort == null),
+    modelFixed: sending,
   };
+};
+
+/** The models to start a thread of `provider` with, or else what stands in for them. */
+const modelsOf = (props: NewThreadPanelProps, provider: ProviderKind): ReadonlyArray<ComposerModel> => {
+  const catalog = catalogForProvider(props.providerCatalog, provider);
+  const visible = visibleModelsForProvider(catalog, (props.agentsSettings ?? defaultSettings.agents)[provider]);
+  if (visible.length > 0) return composerModels(visible, catalog);
+  return [{ value: "", label: props.modelsLoading === true ? "読み込み中…" : "デフォルト", resolved: null }];
 };
 
 /** `div`: the worktree the thread will run in, and its folder. */

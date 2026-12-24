@@ -12,6 +12,7 @@ test("the icons named in TablerIcon.swift are copied with the page's line width"
       "tabler-filled-star.svg",
       "tabler-outline-arrow-up.svg",
       "tabler-outline-bolt.svg",
+      "tabler-outline-check.svg",
       "tabler-outline-chevron-down.svg",
       "tabler-outline-chevron-right.svg",
       "tabler-outline-cube.svg",

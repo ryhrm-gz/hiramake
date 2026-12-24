@@ -145,14 +145,24 @@ test("ThreadComposer changes the model and the effort, but not during a turn", (
   run(
     Effect.gen(function* () {
       const { s, act, shown } = yield* makeScene();
-      expect(shown().model).toMatchObject({ value: "opus", disabled: false });
-      expect(shown().model.options.map(({ value }) => value)).toEqual(["default", "opus", "sonnet", "haiku"]);
-      act(ComposerAction.PickedModel({ value: "sonnet" }))
+      expect(shown()).toMatchObject({ model: "opus", modelFixed: false });
+      expect(shown().agents).toHaveLength(1);
+      expect(shown().agents[0]).toMatchObject({
+        provider: "claude",
+        models: [
+          { value: "default", label: "CLI default", resolved: "Opus 5.5" },
+          { value: "opus", label: "Opus 5.5", resolved: null },
+          { value: "sonnet" },
+          { value: "haiku" },
+        ],
+      });
+      // A thread keeps its provider.
+      act(ComposerAction.PickedModel({ provider: "antigravity", value: "gemini-4-neon" })).expectNone();
+      act(ComposerAction.PickedModel({ provider: "claude", value: "sonnet" }))
         .emitted(ThreadComposerEvents.ClearedError())
         .expectExact(SetModel);
       expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", model: "sonnet" });
-      expect(shown().model.disabled).toBe(true);
-      expect(shown().effort?.disabled).toBe(true);
+      expect(shown().modelFixed).toBe(true);
       s.fail(SetModel, new CommandError({ message: "no such model" })).emitted(
         ThreadComposerEvents.Failed({ message: "no such model" }),
       );
@@ -163,8 +173,8 @@ test("ThreadComposer changes the model and the effort, but not during a turn", (
         .expectExact(SetEffort);
       expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", effort: "xhigh" });
       s.resolve(SetEffort, { effort: "xhigh" }).props({ ...props, status: "running" });
-      expect([shown().model.disabled, shown().effort?.disabled]).toEqual([true, true]);
-      act(ComposerAction.PickedModel({ value: "haiku" })).expectNone();
+      expect(shown().modelFixed).toBe(true);
+      act(ComposerAction.PickedModel({ provider: "claude", value: "haiku" })).expectNone();
     }),
   ));
 
@@ -175,8 +185,8 @@ test("ThreadComposer still offers a thread's model that the settings hide", () =
         ...props,
         agentSettings: { ...props.agentSettings, visibleModels: ["sonnet"] },
       });
-      expect(shown().model.value).toBe("claude-opus-5-5");
-      expect(shown().model.options.map(({ value }) => value)).toEqual(["claude-opus-5-5", "sonnet"]);
+      expect(shown().model).toBe("claude-opus-5-5");
+      expect(shown().agents[0]?.models.map(({ value }) => value)).toEqual(["claude-opus-5-5", "sonnet"]);
       expect(shown().effort?.value).toBe("high");
     }),
   ));
@@ -192,7 +202,7 @@ test("ThreadComposer offers Antigravity's models and efforts", () =>
         providerCatalog: sampleProviderCatalog.find(({ provider }) => provider === "antigravity")!,
       });
       expect(shown().provider).toBe("antigravity");
-      expect(shown().model.options.map(({ value }) => value)).toEqual([
+      expect(shown().agents[0]?.models.map(({ value }) => value)).toEqual([
         "gemini-4-neon",
         "gemini-4-carbon",
         "gemini-pro-orchestrator-neon",
