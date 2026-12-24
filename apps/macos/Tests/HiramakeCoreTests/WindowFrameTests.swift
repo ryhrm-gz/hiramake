@@ -104,6 +104,18 @@ private func frameWithEveryPart() throws -> WindowFrame {
 }
 
 @MainActor
+@Test func thePageHasAMessageSentOnceForEachTimeItAsks() throws {
+  let frame = try frameWithEveryPart()
+  let shown = try #require(frame.composer)
+  // Also if it has asked before the composer was there.
+  #expect(shown.state.draft.submits == 1 && frame.takeSubmit(of: shown))
+  #expect(!frame.takeSubmit(of: shown))
+  // The page starts over once it is loaded anew.
+  frame.reset()
+  #expect(frame.takeSubmit(of: shown))
+}
+
+@MainActor
 @Test func aMessageIsSentOnceItsFilesAreThere() throws {
   let state = try #require(try frameWithEveryPart().composer?.state)
   // `log.txt` is still on its way.

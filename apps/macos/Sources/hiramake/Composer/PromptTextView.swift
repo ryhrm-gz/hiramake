@@ -49,6 +49,7 @@ final class PromptTextView: NSTextView {
     view.setUp()
     view.show(composer.state.draft)
     model.textView = view
+    view.sendIfAsked()
     return view
   }
 
@@ -103,13 +104,15 @@ final class PromptTextView: NSTextView {
     if draft.edit == edit, draft.text != message { show(draft) }
     if isOtherProvider { needsDisplay = true }
     let isCommented = draft.quotes.count > before?.quotes.count ?? 0
-    let isToBeSent = draft.submits > before?.submits ?? 0
-    guard isCommented || isToBeSent else { return }
     // Not while the view is being updated.
-    Task {
-      if isCommented { self.window?.makeFirstResponder(self) }
-      if isToBeSent { self.model?.send() }
-    }
+    if isCommented { Task { self.window?.makeFirstResponder(self) } }
+    sendIfAsked()
+  }
+
+  /// As with the send key, if the page asks for it.
+  private func sendIfAsked() {
+    guard let model, let composer, model.frame.takeSubmit(of: composer) else { return }
+    Task { model.send() }
   }
 
   private func show(_ draft: ComposerState.Draft) {

@@ -36,6 +36,9 @@ public final class WindowFrame {
   /// By the composer's id.
   public private(set) var composerPlaces: [String: ComposerPlace] = [:]
 
+  /// By the composer's id, how often the page had asked for its message to be sent when that was last looked at.
+  @ObservationIgnored private var submits: [String: Int] = [:]
+
   /// Passes an action on to the page.
   @ObservationIgnored public var send: (WindowAction) -> Void = { _ in }
 
@@ -81,6 +84,15 @@ public final class WindowFrame {
     panelButtons = nil
     composer = nil
     composerPlaces = [:]
+    submits = [:]
+  }
+
+  /// Whether the page has asked for the message to be sent since this was last called. It may ask before the composer is
+  /// shown, but one that is shown again has nothing left to send.
+  public func takeSubmit(of composer: Composer) -> Bool {
+    let asked = composer.state.draft.submits
+    defer { submits[composer.id] = asked }
+    return asked > submits[composer.id] ?? 0
   }
 
   /// Has the page do it. What only picks or moves something shows at once, as the control that did it has already
