@@ -6,6 +6,7 @@ import SwiftUI
 @MainActor
 final class WindowToolbar: NSObject, NSToolbarDelegate {
   private let frame: WindowFrame
+  private let host: ToolbarHost
   private let tabs = NSToolbarItem(itemIdentifier: .tabs)
   private let panelSize = NSToolbarItem(itemIdentifier: .panelSize)
   private let panel = NSToolbarItem(itemIdentifier: .panel)
@@ -13,8 +14,9 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
 
   init(frame: WindowFrame) {
     self.frame = frame
-    super.init()
     let view = ToolbarHost(frame: frame)
+    host = view
+    super.init()
     view.translatesAutoresizingMaskIntoConstraints = false
     // As wide as there is room for.
     let widest = view.widthAnchor.constraint(equalToConstant: 10000)
@@ -38,6 +40,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
   }
 
   func install(in window: NSWindow) {
+    host.mainWindow = window
     let toolbar = NSToolbar(identifier: "main")
     toolbar.delegate = self
     toolbar.displayMode = .iconOnly
@@ -125,6 +128,9 @@ final class ToolbarRoom {
 
 private final class ToolbarHost: NSHostingView<ToolbarView> {
   private let room: ToolbarRoom
+  weak var mainWindow: NSWindow?
+  /// Only in full screen, where the toolbar is in a window of its own.
+  private var fullScreenBar: FullScreenBar?
 
   init(frame: WindowFrame) {
     room = ToolbarRoom()
@@ -142,9 +148,16 @@ private final class ToolbarHost: NSHostingView<ToolbarView> {
   /// Or dragging a tab would drag the window.
   override var mouseDownCanMoveWindow: Bool { false }
 
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    fullScreenBar = nil
+    if let window, let mainWindow, window !== mainWindow { fullScreenBar = FullScreenBar(bar: window, over: mainWindow) }
+  }
+
   override func layout() {
     super.layout()
     guard let window else { return }
+    fullScreenBar?.update()
     let trailing = window.frame.width - convert(bounds, to: nil).maxX
     if room.windowWidth != window.frame.width { room.windowWidth = window.frame.width }
     if room.trailing != trailing { room.trailing = trailing }
