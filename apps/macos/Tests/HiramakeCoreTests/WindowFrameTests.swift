@@ -50,7 +50,7 @@ private let actions: [WindowAction] = [
   .composer(id: "t1", .removeFile(key: "k1")),
   .composer(id: "t1", .pickModel(.antigravity, "gemini")),
   .composer(id: "t1", .pickEffort("high")),
-  .composer(id: "t1", .submit),
+  .composer(id: "t1", .submit(.queue)),
   .composer(id: "t1", .interrupt),
 ]
 
@@ -112,7 +112,17 @@ private func frameWithEveryPart() throws -> WindowFrame {
 @MainActor
 @Test func theEmptyTextBoxSaysHowToSend() throws {
   let state = try #require(try frameWithEveryPart().composer?.state)
-  #expect(state.placeholder(sendKey: .enter) == "作業内容を入力… (Enter で送信、Shift+Enter で改行)")
+  #expect(state.placeholder(sendKey: .enter, followUp: .steer) == "追加の指示を入力… (Enter で追加指示として送る、Tab でキューに追加)")
+}
+
+@MainActor
+@Test func theRunningTurnTellsItsTime() throws {
+  let state = try #require(try frameWithEveryPart().composer?.state)
+  let start = try Date("2026-12-24T09:00:00Z", strategy: .iso8601)
+  #expect(state.running)
+  #expect(state.elapsed(at: start.addingTimeInterval(139.9)) == "2:19")
+  #expect(state.elapsed(at: start.addingTimeInterval(3725)) == "1:02:05")
+  #expect(state.elapsed(at: start.addingTimeInterval(-1)) == "0:00")
 }
 
 @Test func aComposerThatGrowsKeepsItsPlace() {

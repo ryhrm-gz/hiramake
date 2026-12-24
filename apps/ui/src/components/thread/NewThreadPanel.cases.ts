@@ -32,7 +32,7 @@ export const NewThreadPanelCases = Case.make(NewThreadPanelNoDeps, {
     props,
     messages: [
       acted(ComposerAction.Edited({ text: "サイドバーのブランチ名を省略表示にして", edit: 1 })),
-      acted(ComposerAction.Submitted()),
+      acted(ComposerAction.Submitted({ followUp: "steer" })),
     ],
     layer: Layer.merge(startThreadFailingLayer("claude: command not found. Install Claude Code and try again."), git),
   },

@@ -77,6 +77,11 @@ const replyFrames = (): ReadonlyArray<ReadonlyArray<TimelineItem>> => {
   ];
 };
 
+const queuedMessages = [
+  { messageId: "q1", text: "終わったら README も更新して。".repeat(6), attachments: [] },
+  { messageId: "q2", text: "この画面も同じように直して", attachments: [sampleImage] },
+];
+
 const git = gitLayer({ status: makeGitStatus(FIXTURE_CWD) });
 
 /** A timeline with `items`, the thread's Commands and its folder's git status. */
@@ -161,6 +166,25 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       assistantMessage(longMarkdown),
       turnSummary({ costUsd: 1.2345, durationMs: 312_000 }),
     ]),
+  },
+  /** Two messages wait for the turn that runs. */
+  queued: {
+    props: {
+      thread: makeThread({ status: "running", activeTurnId: "turn-1", turnStartedAt: at(3), queuedMessages }),
+      connected: true,
+      ...claudeProps,
+    },
+    layer: withItems([
+      userMessage("テストが落ちている原因を調べて"),
+      toolCall("Bash", { command: "bun test" }, { output: "…" }),
+      userMessage("先に型エラーも見て"),
+      toolCall("Bash", { command: "bun run typecheck" }, { status: "running" }),
+    ]),
+  },
+  /** The turn before them was interrupted. */
+  queueHeld: {
+    props: { thread: makeThread({ queuedMessages }), connected: true, ...claudeProps },
+    layer: withItems([userMessage("全ファイルをリファクタして"), turnSummary({ status: "interrupted" })]),
   },
   approvalBash: {
     props: {

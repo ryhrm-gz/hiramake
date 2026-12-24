@@ -7,10 +7,9 @@ import {
   EffortLevel,
   ProviderCatalogEntry,
   ProviderKind,
-  ThreadStatus,
 } from "@hiramake/protocol";
 import { ComposerAction, ComposerDraft, type ComposerState } from "@hiramake/protocol/window";
-import { InterruptThread, SendTurn, SetEffort, SetModel } from "../../services/Commands";
+import { type CommandError, InterruptThread, SendFollowUp, SendTurn, SetEffort, SetModel } from "../../services/Commands";
 import {
   parseEffortLevel,
   resolveEffortSelect,
@@ -28,8 +27,8 @@ export type ThreadComposerModel = typeof ThreadComposerModel.Type;
 
 export const ThreadComposerMessage = UiSchema.TaggedEnum({
   Acted: { action: ComposerAction },
-  SucceededSendTurn: {},
-  FailedSendTurn: { message: Schema.String },
+  SucceededSend: {},
+  FailedSend: { message: Schema.String },
   SucceededInterrupt: {},
   FailedInterrupt: { message: Schema.String },
   SucceededSetModel: {},
@@ -49,7 +48,8 @@ const ThreadComposerProps = Schema.Struct({
   threadId: Schema.String,
   cwd: Schema.String,
   provider: ProviderKind,
-  status: ThreadStatus,
+  /** When the running turn started; null while none runs. */
+  turnStartedAt: Schema.NullOr(Schema.String),
   model: Schema.NullOr(Schema.String),
   effort: Schema.NullOr(EffortLevel),
   connected: Schema.Boolean,
@@ -83,7 +83,8 @@ export const ThreadComposerNoDeps = Html.component({
   ],
   update: {
     Acted: ($, { action }) => {
-      const { threadId, status, connected, effort } = $.props;
+      const { threadId, connected, effort } = $.props;
+      const running = $.props.turnStartedAt !== null;
       switch (action._tag) {
         case "Edited":
         case "UploadedFile":
@@ -99,18 +100,18 @@ export const ThreadComposerNoDeps = Html.component({
           return $.emit(ThreadComposerEvents.Failed({ message: action.message }));
         case "Submitted": {
           const message = messageToSend($.model.draft);
-          if (message === null || status !== "idle" || !connected) return $.model;
-          return $.emit(ThreadComposerEvents.ClearedError()).run(
-            SendTurn.make({ threadId, message }).pipe(
-              Command.match({
-                onSuccess: () => ThreadComposerMessage.SucceededSendTurn(),
-                onFailure: (err) => ThreadComposerMessage.FailedSendTurn({ message: err.message }),
-              }),
-            ),
-          );
+          if (message === null || !connected) return $.model;
+          const settled = Command.match({
+            onSuccess: () => ThreadComposerMessage.SucceededSend(),
+            onFailure: (err: CommandError) => ThreadComposerMessage.FailedSend({ message: err.message }),
+          });
+          const next = $.emit(ThreadComposerEvents.ClearedError());
+          return running
+            ? next.run(SendFollowUp.make({ threadId, message, followUp: action.followUp }).pipe(settled))
+            : next.run(SendTurn.make({ threadId, message }).pipe(settled));
         }
         case "Interrupted":
-          if (status !== "running" || !connected) return $.model;
+          if (!running || !connected) return $.model;
           return $.emit(ThreadComposerEvents.ClearedError()).run(
             InterruptThread.make({ threadId }).pipe(
               Command.match({
@@ -122,7 +123,7 @@ export const ThreadComposerNoDeps = Html.component({
         case "PickedModel":
           // A thread keeps its provider.
           if (action.provider !== $.props.provider) return $.model;
-          if (!connected || status === "running" || action.value === "") return $.model;
+          if (!connected || running || action.value === "") return $.model;
           return $.emit(ThreadComposerEvents.ClearedError()).run(
             SetModel.make({ threadId, model: action.value }).pipe(
               Command.match({
@@ -133,7 +134,7 @@ export const ThreadComposerNoDeps = Html.component({
           );
         case "PickedEffort": {
           const picked = parseEffortLevel(action.value);
-          if (!connected || status === "running" || picked === null || picked === effort) return $.model;
+          if (!connected || running || picked === null || picked === effort) return $.model;
           return $.emit(ThreadComposerEvents.ClearedError()).run(
             SetEffort.make({ threadId, effort: picked }).pipe(
               Command.match({
@@ -145,8 +146,8 @@ export const ThreadComposerNoDeps = Html.component({
         }
       }
     },
-    SucceededSendTurn: ($) => $.evolve({ draft: clearDraft($.model.draft) }),
-    FailedSendTurn: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
+    SucceededSend: ($) => $.evolve({ draft: clearDraft($.model.draft) }),
+    FailedSend: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
     SucceededInterrupt: ($) => $.model,
     FailedInterrupt: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
     SucceededSetModel: ($) => $.model,
@@ -155,7 +156,7 @@ export const ThreadComposerNoDeps = Html.component({
     FailedSetEffort: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
   },
   view: (h, { draft }) => {
-    const { threadId, cwd, provider, status, connected } = h.props;
+    const { threadId, cwd, provider, turnStartedAt, connected } = h.props;
     return h.div.class("shrink-0", threadColumnClass).children(
       ComposerRoom(h, threadId, {
         variant: "reply",
@@ -164,8 +165,8 @@ export const ThreadComposerNoDeps = Html.component({
         draft,
         ...threadModel(h.props, h.isRunning(SetModel) || h.isRunning(SetEffort)),
         connected,
-        sending: h.isRunning(SendTurn),
-        running: status === "running",
+        sending: h.isRunning(SendTurn) || h.isRunning(SendFollowUp),
+        turnStartedAt,
         interrupting: h.isRunning(InterruptThread),
       }),
     );
@@ -188,7 +189,7 @@ const threadModel = (
     modelFixed:
       !props.connected ||
       changing ||
-      props.status === "running" ||
+      props.turnStartedAt !== null ||
       (props.modelsLoading === true && visibleModels.length === 0),
   };
 };

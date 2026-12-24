@@ -16,6 +16,8 @@ final class ComposerModel {
   var height = 96.0 {
     didSet { onHeight(height) }
   }
+  /// Of the `FollowUpTab` in that room, above the card.
+  var tabHeight = 0.0
   /// Of what is told of the usage, which the page keeps clear of.
   var usageWidth = 0.0 {
     didSet { onUsageWidth(usageWidth) }
@@ -69,10 +71,13 @@ final class ComposerModel {
     uploads.remove(file.key, from: composer.id)
   }
 
-  func send() {
-    guard let textView, let state = frame.composer?.state, state.canSend(textView.message) else { return }
+  /// False if there is nothing to send now. While a turn runs, `other` does what the send key doesn't.
+  @discardableResult
+  func send(other: Bool = false) -> Bool {
+    guard let textView, let state = frame.composer?.state, state.canSend(textView.message) else { return false }
     completion.close()
-    perform(.submit)
+    perform(.submit(other ? preferences.followUp.other : preferences.followUp))
+    return true
   }
 
   /// The text box of the shown tab goes on with the keyboard of the one before, unless something else has it now.

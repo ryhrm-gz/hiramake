@@ -60,6 +60,8 @@ struct ComposerLayer: View {
       if let composer = model.frame.composer, let place = model.frame.composerPlaces[composer.id] {
         let variant = composer.state.variant
         let rect = place.frame(height: model.height, variant: variant)
+        let card = CGRect(
+          x: rect.minX, y: rect.minY + model.tabHeight, width: rect.width, height: rect.height - model.tabHeight)
         ComposerCard(model: model, composer: composer)
           // Another tab has a text box of its own.
           .id(composer.id)
@@ -82,7 +84,7 @@ struct ComposerLayer: View {
           .offset(x: rect.minX, y: rect.maxY)
         if model.completion.trigger != nil && !place.covered {
           PromptMenu(
-            model: model, card: rect, window: window.size, toolbarHeight: toolbarHeight, opensUp: variant == .reply)
+            model: model, card: card, window: window.size, toolbarHeight: toolbarHeight, opensUp: variant == .reply)
         }
       }
     }

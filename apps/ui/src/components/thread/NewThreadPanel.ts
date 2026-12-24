@@ -159,7 +159,7 @@ export const NewThreadPanelNoDeps = Html.component({
               ...newThreadModel(h.props, model, sending),
               connected,
               sending,
-              running: false,
+              turnStartedAt: null,
               interrupting: false,
             }),
             ThreadFooter(h, { ...h.props, path: cwd }),

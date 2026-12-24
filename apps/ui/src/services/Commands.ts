@@ -10,6 +10,7 @@ import {
   ProviderKind,
   WorktreeUse,
 } from "@hiramake/protocol";
+import { FollowUp } from "@hiramake/protocol/window";
 import { HiramakeClient } from "./HiramakeClient";
 
 export class CommandError extends Schema.TaggedError<CommandError>()("CommandError", {
@@ -33,6 +34,8 @@ export const formatApiError = (err: unknown): string => {
         return `スレッドが見つかりません (${"threadId" in err ? String(err.threadId) : ""})`;
       case "TurnInProgress":
         return "このスレッドではすでにターンが実行中です";
+      case "QueuedMessageNotFound":
+        return "このメッセージはすでに送信または削除されています";
       case "ApprovalNotFound":
         return "承認リクエストはすでに処理されています";
       case "ProviderUnavailable":
@@ -416,6 +419,63 @@ export class SendTurn extends Command.Service<SendTurn>()("hiramake/ui/SendTurn"
             payload: message,
           })
           .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+    }),
+  );
+}
+
+/** Sends a message while a turn runs. */
+export class SendFollowUp extends Command.Service<SendFollowUp>()("hiramake/ui/SendFollowUp", {
+  args: {
+    threadId: Schema.String,
+    message: MessageInput,
+    followUp: FollowUp,
+  },
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return ({ threadId, message, followUp }) =>
+        (followUp === "steer" ? client.steerTurn : client.queueMessage)({ params: { threadId }, payload: message }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        );
+    }),
+  );
+}
+
+/** Sends a queued message before its turn comes. */
+export class SendQueuedMessage extends Command.Service<SendQueuedMessage>()("hiramake/ui/SendQueuedMessage", {
+  args: {
+    threadId: Schema.String,
+    messageId: Schema.String,
+  },
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return ({ threadId, messageId }) =>
+        client.sendQueuedMessage({ params: { threadId, messageId } }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        );
+    }),
+  );
+}
+
+export class RemoveQueuedMessage extends Command.Service<RemoveQueuedMessage>()("hiramake/ui/RemoveQueuedMessage", {
+  args: {
+    threadId: Schema.String,
+    messageId: Schema.String,
+  },
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return ({ threadId, messageId }) =>
+        client.removeQueuedMessage({ params: { threadId, messageId } }).pipe(
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        );
     }),
   );
 }

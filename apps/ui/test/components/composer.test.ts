@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { type Attachment, defaultSettings } from "@hiramake/protocol";
 import { ComposerAction } from "@hiramake/protocol/window";
 import { Effect } from "effect";
+import { Component } from "effect/ui";
 import { HtmlScene } from "effect/ui/html/testing";
 import {
   ThreadComposerEvents,
@@ -10,7 +11,7 @@ import {
 } from "../../src/components/thread/Composer";
 import { clearDraft, editDraft, emptyDraft, messageToSend } from "../../src/components/thread/lib/composerDraft";
 import { sampleProviderCatalog } from "../../src/fixtures/workspace";
-import { CommandError, InterruptThread, SendTurn, SetEffort, SetModel } from "../../src/services/Commands";
+import { CommandError, InterruptThread, SendFollowUp, SendTurn, SetEffort, SetModel } from "../../src/services/Commands";
 import { shownComposer, typed } from "../composer";
 
 const uploaded = (name: string): Attachment => ({ id: `id-${name}`, name, mimeType: "", size: 1 });
@@ -45,13 +46,15 @@ const props = {
   threadId: "t1",
   cwd: "/repo",
   provider: "claude",
-  status: "idle",
+  turnStartedAt: null,
   model: "claude-opus-5-5",
   effort: "high",
   connected: true,
   agentSettings: defaultSettings.agents.claude,
   providerCatalog: claudeCatalog,
 } as const;
+
+const turnStartedAt = "2026-12-13T10:00:01.000Z";
 
 /** A composer, and what the user does in it. */
 const makeScene = (given: Parameters<typeof HtmlScene.make<typeof ThreadComposerNoDeps>>[1] = props) =>
@@ -69,18 +72,18 @@ test("ThreadComposer sends the draft, and clears it once it is sent", () =>
     Effect.gen(function* () {
       const { s, act, shown } = yield* makeScene();
       expect(shown()).toMatchObject({ variant: "reply", cwd: "/repo", provider: "claude", sending: false });
-      act(ComposerAction.Submitted()).expectNone();
+      act(ComposerAction.Submitted({ followUp: "steer" })).expectNone();
       act(typed("Inspect src/index.ts", 3));
       expect(shown().draft).toEqual({ text: "Inspect src/index.ts", edit: 3, attachments: [] });
 
-      act(ComposerAction.Submitted()).emitted(ThreadComposerEvents.ClearedError()).expectExact(SendTurn);
+      act(ComposerAction.Submitted({ followUp: "steer" })).emitted(ThreadComposerEvents.ClearedError()).expectExact(SendTurn);
       expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", message: { text: "Inspect src/index.ts" } });
       expect(shown().sending).toBe(true);
       s.resolve(SendTurn, { turnId: "turn-1" });
       expect(shown()).toMatchObject({ sending: false, draft: { text: "", edit: 3 } });
 
       act(typed("Keep on failure", 4));
-      act(ComposerAction.Submitted()).emitted(ThreadComposerEvents.ClearedError());
+      act(ComposerAction.Submitted({ followUp: "steer" })).emitted(ThreadComposerEvents.ClearedError());
       s.fail(SendTurn, new CommandError({ message: "send failed" })).emitted(
         ThreadComposerEvents.Failed({ message: "send failed" }),
       );
@@ -95,7 +98,7 @@ test("ThreadComposer sends files once they are uploaded, and says why one is not
       act(added("a")).emitted(ThreadComposerEvents.ClearedError());
       act(added("b")).emitted(ThreadComposerEvents.ClearedError());
       act(finished("a"));
-      act(ComposerAction.Submitted()).expectNone();
+      act(ComposerAction.Submitted({ followUp: "steer" })).expectNone();
       act(ComposerAction.FailedUpload({ key: "b", message: "down" })).emitted(
         ThreadComposerEvents.Failed({ message: "down" }),
       );
@@ -103,25 +106,37 @@ test("ThreadComposer sends files once they are uploaded, and says why one is not
         ThreadComposerEvents.Failed({ message: "too large" }),
       );
       expect(shown().draft.attachments).toEqual([{ key: "a", name: "a.log", attachment: uploaded("a.log") }]);
-      act(ComposerAction.Submitted()).emitted(ThreadComposerEvents.ClearedError()).expectExact(SendTurn);
+      act(ComposerAction.Submitted({ followUp: "steer" })).emitted(ThreadComposerEvents.ClearedError()).expectExact(SendTurn);
       expect(s.pending[0]?.command.args).toMatchObject({ message: { text: "", attachmentIds: ["id-a.log"] } });
       s.resolve(SendTurn, { turnId: "turn-1" });
       expect(shown().draft.attachments).toEqual([]);
     }),
   ));
 
-test("ThreadComposer keeps what is written during a turn, and does not send it", () =>
+test("ThreadComposer steers the running turn, or queues for after it, as the app says", () =>
   run(
     Effect.gen(function* () {
-      const { s, act, shown } = yield* makeScene({ ...props, status: "running" });
-      act(typed("And then this"));
-      act(ComposerAction.Submitted()).expectNone();
-      expect(shown()).toMatchObject({ running: true, sending: false, draft: { text: "And then this" } });
-      s.props({ ...props, connected: false });
-      act(ComposerAction.Submitted()).expectNone();
-      s.props(props);
-      act(ComposerAction.Submitted()).emitted(ThreadComposerEvents.ClearedError()).expectExact(SendTurn);
-      s.resolve(SendTurn, { turnId: "turn-1" });
+      const { s, act, shown } = yield* makeScene({ ...props, turnStartedAt });
+      for (const followUp of ["steer", "queue"] as const) {
+        act(typed("And then this"));
+        act(ComposerAction.Submitted({ followUp }))
+          .emitted(ThreadComposerEvents.ClearedError())
+          .expectExact(SendFollowUp);
+        expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", message: { text: "And then this" }, followUp });
+        expect(shown()).toMatchObject({ turnStartedAt, sending: true });
+        s.resolve(SendFollowUp, Component.noop);
+        expect(shown()).toMatchObject({ sending: false, draft: { text: "" } });
+      }
+
+      act(typed("Keep on failure"));
+      s.props({ ...props, turnStartedAt, connected: false });
+      act(ComposerAction.Submitted({ followUp: "steer" })).expectNone();
+      s.props({ ...props, turnStartedAt });
+      act(ComposerAction.Submitted({ followUp: "steer" })).emitted(ThreadComposerEvents.ClearedError());
+      s.fail(SendFollowUp, new CommandError({ message: "gone" })).emitted(
+        ThreadComposerEvents.Failed({ message: "gone" }),
+      );
+      expect(shown().draft.text).toBe("Keep on failure");
     }),
   ));
 
@@ -130,7 +145,7 @@ test("ThreadComposer interrupts a turn, and only while one runs", () =>
     Effect.gen(function* () {
       const { s, act, shown } = yield* makeScene();
       act(ComposerAction.Interrupted()).expectNone();
-      s.props({ ...props, status: "running" });
+      s.props({ ...props, turnStartedAt });
       act(ComposerAction.Interrupted()).emitted(ThreadComposerEvents.ClearedError()).expectExact(InterruptThread);
       expect(s.pending[0]?.command.args).toEqual({ threadId: "t1" });
       expect(shown().interrupting).toBe(true);
@@ -172,7 +187,7 @@ test("ThreadComposer changes the model and the effort, but not during a turn", (
         .emitted(ThreadComposerEvents.ClearedError())
         .expectExact(SetEffort);
       expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", effort: "xhigh" });
-      s.resolve(SetEffort, { effort: "xhigh" }).props({ ...props, status: "running" });
+      s.resolve(SetEffort, { effort: "xhigh" }).props({ ...props, turnStartedAt });
       expect(shown().modelFixed).toBe(true);
       act(ComposerAction.PickedModel({ provider: "claude", value: "haiku" })).expectNone();
     }),

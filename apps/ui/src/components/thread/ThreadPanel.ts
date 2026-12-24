@@ -4,7 +4,16 @@ import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { AgentSettings, ProviderCatalogEntry, ThreadState } from "@hiramake/protocol";
 import { HiramakeClient } from "../../services/HiramakeClient";
-import { InterruptThread, RespondToApproval, SendTurn, SetEffort, SetModel } from "../../services/Commands";
+import {
+  InterruptThread,
+  RemoveQueuedMessage,
+  RespondToApproval,
+  SendFollowUp,
+  SendQueuedMessage,
+  SendTurn,
+  SetEffort,
+  SetModel,
+} from "../../services/Commands";
 import { effortLabel, modelDisplayName, providerLabel } from "../../state/WorkspaceState";
 import { FullToolOutput } from "../../services/ToolOutputs";
 import { AttachmentUrl } from "../../services/Attachments";
@@ -12,6 +21,7 @@ import { ProviderLogo } from "../icon/ProviderLogo";
 import { ApprovalCardNoDeps } from "./ApprovalCard";
 import { ThreadComposerNoDeps } from "./Composer";
 import { ThreadPanelMessage, ThreadPanelModel } from "./lib/ThreadPanelModel";
+import { QueuedMessagesNoDeps } from "./QueuedMessages";
 import { ThreadFooter, threadFooterRowClass } from "./ThreadFooter";
 import { ThreadTimeline } from "./Timeline";
 import { CloseIcon } from "../icon/glyphs";
@@ -46,13 +56,28 @@ const ThreadPanelDef = Html.component({
           threadId: $.props.thread.threadId,
           cwd: $.props.thread.cwd,
           provider: $.props.thread.provider,
-          status: $.props.thread.status,
+          turnStartedAt: $.props.thread.turnStartedAt,
           model: $.props.thread.model,
           effort: $.props.thread.effort,
           connected: $.props.connected,
           ...($.props.agentSettings !== undefined ? { agentSettings: $.props.agentSettings } : {}),
           ...($.props.providerCatalog !== undefined ? { providerCatalog: $.props.providerCatalog } : {}),
           ...($.props.modelsLoading !== undefined ? { modelsLoading: $.props.modelsLoading } : {}),
+        },
+        onEmit: {
+          Failed: ({ message }) => ThreadPanelMessage.FailedAction({ message }),
+          ClearedError: () => ThreadPanelMessage.DismissedError(),
+        },
+      }),
+    queue:
+      $.props.archived !== true &&
+      Component.child<typeof QueuedMessagesNoDeps, ThreadPanelMessage>(QueuedMessagesNoDeps, {
+        key: "queue",
+        props: {
+          threadId: $.props.thread.threadId,
+          messages: $.props.thread.queuedMessages,
+          running: $.props.thread.status === "running",
+          connected: $.props.connected,
         },
         onEmit: {
           Failed: ({ message }) => ThreadPanelMessage.FailedAction({ message }),
@@ -80,6 +105,7 @@ const ThreadPanelDef = Html.component({
  * section panel
  * ├─ ThreadTimeline
  * ├─ section approvals-panel  h.children.approvals(...) (while approvals are pending)
+ * ├─ div  h.children.queue() (while messages are queued)
  * ├─ ThreadAlert (while there is an error)
  * ├─ h.children.composer() | ArchivedNotice
  * └─ ThreadFooter | ArchivedFooter
@@ -111,6 +137,9 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
               .class("flex flex-col gap-2.5", threadColumnClass)
               .children(thread.pendingApprovals.map((a) => h.children.approvals(a.requestId))),
           ),
+      h.props.archived !== true &&
+        thread.queuedMessages.length > 0 &&
+        h.div.key("queue").class("shrink-0 mb-2.5", threadColumnClass).children(h.children.queue()),
       model.error !== null && ThreadAlert(h, model.error),
       h.props.archived === true ? ArchivedNotice(h) : h.children.composer(),
       h.div
@@ -168,6 +197,9 @@ export const ThreadPanel = ThreadPanelNoDeps.pipe(
   Component.provide(
     Layer.mergeAll(
       SendTurn.layer,
+      SendFollowUp.layer,
+      SendQueuedMessage.layer,
+      RemoveQueuedMessage.layer,
       InterruptThread.layer,
       RespondToApproval.layer,
       SetModel.layer,

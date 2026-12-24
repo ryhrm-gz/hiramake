@@ -211,6 +211,10 @@ export const ComposerEffort = Schema.Struct({
 });
 export type ComposerEffort = typeof ComposerEffort.Type;
 
+/** What becomes of a message sent while a turn runs: the turn takes it in, or it waits until that is over. */
+export const FollowUp = Schema.Literals(["steer", "queue"]);
+export type FollowUp = typeof FollowUp.Type;
+
 /** Where a message is written. Its id is the tab's: the thread's, or that of the tab a thread is started in. */
 export const ComposerState = Schema.Struct({
   /** `reply` follows up in a thread; `start` starts one, with a provider to pick. */
@@ -230,8 +234,8 @@ export const ComposerState = Schema.Struct({
   connected: Schema.Boolean,
   /** The message is on its way, and can't be changed. */
   sending: Schema.Boolean,
-  /** A turn runs, which can be interrupted. Until it is over the message can be written, but not sent. */
-  running: Schema.Boolean,
+  /** When the running turn started, which can be interrupted; null while none runs. */
+  turnStartedAt: Schema.NullOr(Schema.String),
   interrupting: Schema.Boolean,
 });
 export type ComposerState = typeof ComposerState.Type;
@@ -247,7 +251,7 @@ export const ComposerAction = UiSchema.TaggedEnum({
   RemovedFile: { key: Schema.String },
   PickedModel: { provider: ProviderKind, value: Schema.String },
   PickedEffort: { value: Schema.String },
-  Submitted: {},
+  Submitted: { followUp: FollowUp },
   Interrupted: {},
 });
 export type ComposerAction = typeof ComposerAction.Type;

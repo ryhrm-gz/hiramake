@@ -52,9 +52,22 @@ public struct ComposerState: Decodable, Equatable, Sendable {
   public let connected: Bool
   /// The message is on its way, and can't be changed.
   public let sending: Bool
-  /// A turn runs, which can be interrupted.
-  public let running: Bool
+  /// When the running turn started, in ISO 8601. It can be interrupted. Nil while none runs.
+  public let turnStartedAt: String?
   public let interrupting: Bool
+
+  public var running: Bool { turnStartedAt != nil }
+
+  /// How long the turn has run at `now`, as `2:19`.
+  public func elapsed(at now: Date) -> String? {
+    guard let turnStartedAt,
+      let start = try? Date(turnStartedAt, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+    else { return nil }
+    let seconds = max(Int(now.timeIntervalSince(start)), 0)
+    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60)
+    let rest = String(format: "%02d", seconds % 60)
+    return hours > 0 ? "\(hours):\(String(format: "%02d", minutes)):\(rest)" : "\(minutes):\(rest)"
+  }
 
   public var takesFiles: Bool { connected && !sending }
 
@@ -62,15 +75,19 @@ public struct ComposerState: Decodable, Equatable, Sendable {
     ModelMenu(provider: provider, model: model, agents: agents, effort: effort, isFixed: modelFixed)
   }
 
-  /// Whether `text`, which the page may not have yet, can be sent with the files.
+  /// Whether there is nothing to send, neither files nor `text`, which the page may not have yet.
+  public func isEmpty(_ text: String) -> Bool { draft.attachments.isEmpty && text.allSatisfy(\.isWhitespace) }
+
+  /// Whether `text` can be sent with the files. A turn that is being stopped takes nothing in.
   public func canSend(_ text: String) -> Bool {
-    let isEmpty = draft.attachments.isEmpty && text.allSatisfy(\.isWhitespace)
-    return connected && !sending && !running && !isEmpty && draft.attachments.allSatisfy { $0.attachment != nil }
+    connected && !sending && !interrupting && !isEmpty(text) && draft.attachments.allSatisfy { $0.attachment != nil }
   }
 
   /// What the empty text box says.
-  public func placeholder(sendKey: SendKey) -> String {
-    if running { return "現在のターンが完了するまでお待ちください…" }
+  public func placeholder(sendKey: SendKey, followUp: FollowUp) -> String {
+    if running {
+      return "追加の指示を入力… (\(sendKey.shortLabel) で\(followUp.title)、Tab で\(followUp.other.title))"
+    }
     let task =
       variant == .start ? "作業内容を入力…" : "\(provider.label) に調査・編集・コマンド実行を依頼…"
     return "\(task) (\(sendKey.label) で送信、\(sendKey.lineBreakLabel) で改行)"
@@ -105,7 +122,8 @@ public enum ComposerAction: Equatable, Sendable {
   case removeFile(key: String)
   case pickModel(ProviderKind, String)
   case pickEffort(String)
-  case submit
+  /// `FollowUp` is for while a turn runs.
+  case submit(FollowUp)
   case interrupt
 
   /// As the page takes it.
@@ -124,7 +142,7 @@ public enum ComposerAction: Equatable, Sendable {
     case .pickModel(let provider, let value):
       ["_tag": "PickedModel", "provider": provider.rawValue, "value": value]
     case .pickEffort(let value): ["_tag": "PickedEffort", "value": value]
-    case .submit: ["_tag": "Submitted"]
+    case .submit(let followUp): ["_tag": "Submitted", "followUp": followUp.rawValue]
     case .interrupt: ["_tag": "Interrupted"]
     }
   }

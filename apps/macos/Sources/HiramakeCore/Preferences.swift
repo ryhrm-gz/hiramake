@@ -29,10 +29,59 @@ public enum SendKey: String, CaseIterable, Identifiable, Sendable {
     }
   }
 
+  /// The one to name in a sentence.
+  public var shortLabel: String {
+    switch self {
+    case .modEnter: "⌘Enter"
+    case .enter: "Enter"
+    }
+  }
+
   public var lineBreakLabel: String {
     switch self {
     case .modEnter: "Enter"
     case .enter: "Shift+Enter"
+    }
+  }
+}
+
+/// What becomes of a message sent while a turn runs. The send key does the one that is set, and Tab the other.
+public enum FollowUp: String, CaseIterable, Identifiable, Sendable {
+  /// The running turn takes it in.
+  case steer
+  /// It waits until the turn is over.
+  case queue
+
+  public var id: Self { self }
+
+  public var other: Self { self == .steer ? .queue : .steer }
+
+  public var label: String {
+    switch self {
+    case .steer: "追加指示"
+    case .queue: "キュー"
+    }
+  }
+
+  /// What sending a message does, to end a sentence with, to go on from, and on a button.
+  public var effect: String {
+    switch self {
+    case .steer: "追加指示として送ります"
+    case .queue: "キューに追加します"
+    }
+  }
+
+  public var action: String {
+    switch self {
+    case .steer: "追加指示として送る"
+    case .queue: "キューに追加する"
+    }
+  }
+
+  public var title: String {
+    switch self {
+    case .steer: "追加指示として送る"
+    case .queue: "キューに追加"
     }
   }
 }
@@ -46,6 +95,10 @@ public final class Preferences {
   }
   public var sendKey: SendKey {
     didSet { save(sendKey.rawValue, "sendKey") }
+  }
+
+  public var followUp: FollowUp {
+    didSet { save(followUp.rawValue, "followUp") }
   }
 
   /// Has every kind.
@@ -72,6 +125,7 @@ public final class Preferences {
     self.defaults = defaults
     theme = defaults.string(forKey: "theme").flatMap(Theme.init) ?? .system
     sendKey = defaults.string(forKey: "sendKey").flatMap(SendKey.init) ?? .modEnter
+    followUp = defaults.string(forKey: "followUp").flatMap(FollowUp.init) ?? .steer
     notices = Dictionary(
       uniqueKeysWithValues: ThreadNotice.Kind.allCases.map { kind in
         let sound = defaults.string(forKey: "notices.\(kind.rawValue).sound").map(NoticeSound.init)

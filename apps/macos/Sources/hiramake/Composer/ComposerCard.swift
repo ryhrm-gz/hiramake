@@ -2,7 +2,7 @@ import HiramakeCore
 import SwiftUI
 
 /// Where a message is written: its files, its text, and below them what the turn runs with. Files come in through the
-/// button, a drop anywhere on the card, or a paste.
+/// button, a drop anywhere on the card, or a paste. While a turn runs, a tab on it has the other way to send.
 struct ComposerCard: View {
   let model: ComposerModel
   let composer: WindowFrame.Composer
@@ -19,6 +19,23 @@ struct ComposerCard: View {
   var body: some View {
     let state = composer.state
     VStack(spacing: 0) {
+      VStack(spacing: 0) {
+        // The menu for `@` and `/` lies over it, and has the Tab key.
+        if state.running && state.canSend(text) && model.completion.trigger == nil {
+          FollowUpTab(followUp: model.preferences.followUp.other) { model.send(other: true) }
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .trailing)
+      .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.tabHeight = $0 }
+      card(state)
+    }
+    .foregroundStyle(Flexoki.tx)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("メッセージの入力欄")
+  }
+
+  private func card(_ state: ComposerState) -> some View {
+    VStack(spacing: 0) {
       if !state.draft.attachments.isEmpty { AttachmentTray(model: model, state: state) }
       PromptEditor(model: model, composer: composer, text: $text, isFocused: $isFocused)
         .opacity(state.sending ? 0.6 : 1)
@@ -33,15 +50,24 @@ struct ComposerCard: View {
           }
         }
         if state.running {
-          StopButton(isBusy: state.interrupting) { model.perform(.interrupt) }
+          Elapsed(state: state).padding(.horizontal, 4)
+          // Sending takes the place of stopping, which is still there beside it.
+          let sends = !state.isEmpty(text)
+          StopButton(tone: sends ? .quiet : .strong, isBusy: state.interrupting) { model.perform(.interrupt) }
             .disabled(!state.connected || state.interrupting)
+            .overlay { if !sends { RunningRing() } }
+          if sends {
+            SendButton(label: model.preferences.followUp.title, isBusy: state.sending) { model.send() }
+              .disabled(!state.canSend(text))
+              .overlay { RunningRing() }
+              .padding(.leading, 6)
+          }
         } else {
-          SendButton(isBusy: state.sending, action: model.send).disabled(!state.canSend(text))
+          SendButton(label: "送信", isBusy: state.sending) { model.send() }.disabled(!state.canSend(text))
         }
       }
       .padding([.horizontal, .bottom], 8)
     }
-    .foregroundStyle(Flexoki.tx)
     .background {
       RoundedRectangle(cornerRadius: 16)
         .fill(Flexoki.bg2)
@@ -49,8 +75,6 @@ struct ComposerCard: View {
         .shadow(color: .black.opacity(0.06), radius: 1.5, y: 1)
         .animation(.easeOut(duration: 0.15), value: border)
     }
-    .accessibilityElement(children: .contain)
-    .accessibilityLabel("メッセージの入力欄")
   }
 
   private var border: Color {
@@ -70,6 +94,7 @@ private struct AttachButton: View {
 }
 
 private struct SendButton: View {
+  let label: String
   let isBusy: Bool
   let action: () -> Void
 
@@ -77,12 +102,13 @@ private struct SendButton: View {
     Button(action: action) { TablerIcon.arrowUp.image().modifier(Arriving()) }
       .buttonStyle(RoundButtonStyle(tone: .strong))
       .modifier(Pulsing(isOn: isBusy))
-      .accessibilityLabel("送信")
-      .help("送信")
+      .accessibilityLabel(label)
+      .help(label)
   }
 }
 
 private struct StopButton: View {
+  let tone: RoundButtonStyle.Tone
   let isBusy: Bool
   let action: () -> Void
 
@@ -90,7 +116,7 @@ private struct StopButton: View {
     Button(action: action) {
       RoundedRectangle(cornerRadius: 2).frame(width: 10, height: 10).modifier(Arriving())
     }
-    .buttonStyle(RoundButtonStyle(tone: .strong))
+    .buttonStyle(RoundButtonStyle(tone: tone))
     .modifier(Pulsing(isOn: isBusy))
     .accessibilityLabel("中断")
     .help("中断")

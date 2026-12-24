@@ -32,6 +32,7 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
   const thread = makeThread({
     status: "running",
     activeTurnId: "turn-1",
+    turnStartedAt: "2026-12-13T10:00:01.000Z",
     title: "Inspect workspace",
     pendingApprovals: [
       {
@@ -59,6 +60,7 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
 
     s.expectBound({
       composer: { key: "composer" },
+      queue: { key: "queue" },
       approvals: ["req-1", "req-2"],
     });
     expect(childProps(s, ThreadTimeline)).toEqual({
@@ -71,7 +73,7 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
       threadId: "t1",
       cwd: thread.cwd,
       provider: "claude",
-      status: "running",
+      turnStartedAt: "2026-12-13T10:00:01.000Z",
       model: thread.model,
       effort: thread.effort,
       connected: true,

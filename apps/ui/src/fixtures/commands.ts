@@ -18,9 +18,12 @@ import {
   OpenInTerminal,
   PickDirectory,
   RemoveProject,
+  RemoveQueuedMessage,
   RemoveWorktree,
   RespondToApproval,
   RunWorktreeSetup,
+  SendFollowUp,
+  SendQueuedMessage,
   SendTurn,
   SetEffort,
   SetModel,
@@ -37,6 +40,9 @@ import { toolOutputFailingLayer, toolOutputLayer } from "./toolOutputs";
 /** Thread Commands that succeed after a short delay, so the busy labels flash. */
 export const threadCommandsLayer = Layer.mergeAll(
   SendTurn.toLayer(() => Effect.succeed({ turnId: "turn-fake" }).pipe(Effect.delay("700 millis"))),
+  SendFollowUp.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
+  SendQueuedMessage.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
+  RemoveQueuedMessage.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
   InterruptThread.toLayer(({ threadId }) => Effect.succeed({ threadId }).pipe(Effect.delay("700 millis"))),
   RespondToApproval.toLayer(({ requestId }) => Effect.succeed({ requestId }).pipe(Effect.delay("700 millis"))),
   SetModel.toLayer(({ model }) => Effect.succeed({ model }).pipe(Effect.delay("400 millis"))),
@@ -48,6 +54,9 @@ export const threadCommandsLayer = Layer.mergeAll(
 /** Thread Commands that never finish: the panel stays in its busy state. */
 export const threadCommandsPendingLayer = Layer.mergeAll(
   SendTurn.toLayer(() => Effect.never),
+  SendFollowUp.toLayer(() => Effect.never),
+  SendQueuedMessage.toLayer(() => Effect.never),
+  RemoveQueuedMessage.toLayer(() => Effect.never),
   InterruptThread.toLayer(() => Effect.never),
   RespondToApproval.toLayer(() => Effect.never),
   SetModel.toLayer(() => Effect.never),
@@ -60,6 +69,9 @@ export const threadCommandsPendingLayer = Layer.mergeAll(
 export const threadCommandsFailingLayer = (message: string) =>
   Layer.mergeAll(
     SendTurn.toLayer(() => Effect.fail(new CommandError({ message }))),
+    SendFollowUp.toLayer(() => Effect.fail(new CommandError({ message }))),
+    SendQueuedMessage.toLayer(() => Effect.fail(new CommandError({ message }))),
+    RemoveQueuedMessage.toLayer(() => Effect.fail(new CommandError({ message }))),
     InterruptThread.toLayer(() => Effect.fail(new CommandError({ message }))),
     RespondToApproval.toLayer(() => Effect.fail(new CommandError({ message }))),
     SetModel.toLayer(() => Effect.fail(new CommandError({ message }))),

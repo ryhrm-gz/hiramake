@@ -246,7 +246,7 @@ final class PromptTextView: NSTextView {
 
   override func keyDown(with event: NSEvent) {
     // The input method has the keys until its text is settled.
-    if hasMarkedText() || !(takesInMenu(event) || takesEnter(event)) { super.keyDown(with: event) }
+    if hasMarkedText() || !(takesInMenu(event) || takesEnter(event) || takesTab(event)) { super.keyDown(with: event) }
   }
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -288,6 +288,14 @@ final class PromptTextView: NSTextView {
       && (model.preferences.sendKey == .enter || !keys.isDisjoint(with: [.command, .control]))
     if isSend { model.send() } else { insertText("\n", replacementRange: selectedRange()) }
     return true
+  }
+
+  /// Sends the message the other way while a turn runs. Otherwise Tab goes on to the next control.
+  private func takesTab(_ event: NSEvent) -> Bool {
+    guard event.keyCode == Key.tab, event.heldKeys.isEmpty, isEditable, composer?.state.running == true else {
+      return false
+    }
+    return model?.send(other: true) ?? false
   }
 
   override func insertTab(_ sender: Any?) { window?.selectNextKeyView(self) }
@@ -497,7 +505,8 @@ struct PromptEditor: NSViewRepresentable {
 
   func updateNSView(_ scrollView: NSScrollView, context: Context) {
     guard let textView = scrollView.documentView as? PromptTextView else { return }
-    textView.placeholder = composer.state.placeholder(sendKey: model.preferences.sendKey)
+    textView.placeholder = composer.state.placeholder(
+      sendKey: model.preferences.sendKey, followUp: model.preferences.followUp)
     textView.update(composer)
     // Not while the view is being updated.
     let message = textView.message

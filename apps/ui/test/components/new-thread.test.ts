@@ -75,7 +75,7 @@ const values = ({ agents }: ComposerState) =>
 test("NewThreadPanel offers the models and efforts of the settings and the catalog", () => {
   Effect.gen(function* () {
     const { s, act, shown } = yield* makeScene();
-    expect(shown()).toMatchObject({ variant: "start", cwd: "/workspace", provider: "claude", running: false });
+    expect(shown()).toMatchObject({ variant: "start", cwd: "/workspace", provider: "claude", turnStartedAt: null });
     expect(values(shown())).toEqual({
       claude: ["opus", "sonnet", "haiku"],
       antigravity: ["gemini-4-neon", "gemini-4-carbon", "gemini-pro-orchestrator-neon"],
@@ -105,12 +105,12 @@ test("NewThreadPanel offers the models and efforts of the settings and the catal
 test("NewThreadPanel starts a thread with what is picked, and emits Started", () => {
   Effect.gen(function* () {
     const { s, act, shown } = yield* makeScene();
-    act(ComposerAction.Submitted()).expectNone();
+    act(ComposerAction.Submitted({ followUp: "steer" })).expectNone();
     act(ComposerAction.PickedModel({ provider: "antigravity", value: "gemini-4-neon" }));
     act(ComposerAction.PickedEffort({ value: "xhigh" }));
     act(ComposerAction.PickedModel({ provider: "antigravity", value: "gemini-4-carbon" }));
     act(typed("Inspect repo"));
-    act(ComposerAction.Submitted()).expectExact(StartThread);
+    act(ComposerAction.Submitted({ followUp: "steer" })).expectExact(StartThread);
     expect(s.pending[0]?.command.args).toEqual({
       provider: "antigravity",
       cwd: "/workspace",
@@ -131,7 +131,7 @@ test("NewThreadPanel keeps the draft and its files when the thread does not star
     act(typed("First line"));
     act(ComposerAction.AddedFile({ key: "a", name: "a.log" }));
     act(ComposerAction.UploadedFile({ key: "a", attachment: { id: "id-a", name: "a.log", mimeType: "", size: 1 } }));
-    act(ComposerAction.Submitted()).expectExact(StartThread);
+    act(ComposerAction.Submitted({ followUp: "steer" })).expectExact(StartThread);
     expect(s.pending[0]?.command.args).toMatchObject({
       initialMessage: { text: "First line", attachmentIds: ["id-a"] },
     });
@@ -218,7 +218,7 @@ test("App submits NewThreadPanel through HiramakeClient POST /threads with initi
     const composer = autoTabId("/tmp/my-app");
     yield* act(composer, ComposerAction.PickedModel({ provider: "claude", value: "sonnet" }));
     yield* act(composer, typed("Build sidebar"));
-    yield* act(composer, ComposerAction.Submitted());
+    yield* act(composer, ComposerAction.Submitted({ followUp: "steer" }));
     yield* play.expect(HtmlLocator.role("heading", { name: "スレッドを開始中…" })).toExist();
 
     expect(requests).toEqual([

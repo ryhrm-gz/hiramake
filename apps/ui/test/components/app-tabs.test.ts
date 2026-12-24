@@ -455,7 +455,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     modelFixed: false,
     connected: true,
     sending: false,
-    running: false,
+    turnStartedAt: null,
     interrupting: false,
   });
   const drafted = (text: string): ComposerDraft => ({ text, edit: 1, attachments: [] });

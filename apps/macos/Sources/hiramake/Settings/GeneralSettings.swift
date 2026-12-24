@@ -16,6 +16,15 @@ struct GeneralSettings: View {
           ForEach(SendKey.allCases) { Text($0.label) }
         }
       }
+      SettingRow(
+        "応答中の送信",
+        "エージェントの応答中に \(preferences.sendKey.shortLabel) で送ると、\(preferences.followUp.effect)。"
+          + "\(preferences.followUp.other.action)には Tab を押します。"
+      ) {
+        Picker("応答中の送信", selection: $preferences.followUp) {
+          ForEach(FollowUp.allCases) { Text($0.label) }
+        }
+      }
     }
   }
 }

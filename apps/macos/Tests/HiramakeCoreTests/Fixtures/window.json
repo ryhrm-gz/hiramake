@@ -261,7 +261,7 @@
         "modelFixed": false,
         "connected": true,
         "sending": false,
-        "running": false,
+        "turnStartedAt": "2026-12-24T09:00:00.000Z",
         "interrupting": false
       }
     },
@@ -543,7 +543,8 @@
       "part": "Composer",
       "id": "t1",
       "action": {
-        "_tag": "Submitted"
+        "_tag": "Submitted",
+        "followUp": "queue"
       }
     },
     {

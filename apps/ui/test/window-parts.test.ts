@@ -98,9 +98,9 @@ test("a part there are many of is told by its id, and gets its own actions also 
       Effect.forkChild,
     );
     yield* settle;
-    yield* act("Composer", { _tag: "Submitted" }, "t2");
+    yield* act("Composer", { _tag: "Submitted", followUp: "steer" }, "t2");
     yield* Fiber.interrupt(shown);
-    yield* act("Composer", { _tag: "Submitted" }, "t1");
+    yield* act("Composer", { _tag: "Submitted", followUp: "steer" }, "t1");
     yield* settle;
     yield* Fiber.interrupt(listening);
   }).pipe(Effect.runPromise);
@@ -108,7 +108,7 @@ test("a part there are many of is told by its id, and gets its own actions also 
     { part: "Composer", id: "t1", state: "one" },
     { part: "Composer", id: "t1", state: null },
   ]);
-  expect(actions).toEqual([ComposerAction.Submitted()]);
+  expect(actions).toEqual([ComposerAction.Submitted({ followUp: "steer" })]);
 });
 
 test("outside the app there is no one to tell", async () => {
