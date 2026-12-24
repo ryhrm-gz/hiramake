@@ -1,0 +1,164 @@
+import HiramakeCore
+import SwiftUI
+
+/// What is used of the user's plan with the agent that is written to, in the line below the card. A press tells more of
+/// it. Empty for an agent without limits.
+struct UsageLine: View {
+  /// Of the line that the page has below the card (`ThreadFooter`).
+  nonisolated static let height: CGFloat = 32
+
+  let provider: ProviderKind
+  let usage: ProviderUsage?
+  /// Without them only the numbers are there, as there is little room.
+  let hasBars: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    ZStack {
+      if let usage, !usage.isEmpty {
+        UsageButton(provider: provider, usage: usage, hasBars: hasBars).transition(.opacity)
+      }
+    }
+    .frame(height: Self.height)
+    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: usage?.isEmpty ?? true)
+  }
+}
+
+private struct UsageButton: View {
+  let provider: ProviderKind
+  let usage: ProviderUsage
+  let hasBars: Bool
+  @State private var isHovered = false
+  @State private var isOpen = false
+
+  var body: some View {
+    Button {
+      isOpen.toggle()
+    } label: {
+      HStack(spacing: 12) {
+        if usage.windows.isEmpty {
+          Text("使用量を取得できません")
+        } else {
+          ForEach(usage.tightest, id: \.kind) { window in
+            HStack(spacing: 5) {
+              Text(window.kind.label)
+              if hasBars { UsageBar(window: window).frame(width: 32) }
+              Text("\(window.usedPercent)%").monospacedDigit().foregroundStyle(window.level.textColor ?? Flexoki.tx2)
+            }
+          }
+        }
+      }
+      .font(.system(size: 11))
+      .foregroundStyle(Flexoki.tx2)
+      .fixedSize()
+      // The text ends where that at the line's other end begins.
+      .padding(.horizontal, 8)
+      .frame(height: 24)
+      .background(isHovered || isOpen ? Flexoki.ui : .clear, in: .rect(cornerRadius: 8))
+      .contentShape(.rect)
+      .animation(.easeOut(duration: isHovered ? 0.12 : 0.2), value: isHovered)
+    }
+    .buttonStyle(.plain)
+    .onHover { isHovered = $0 }
+    .help("\(provider.label) の使用量")
+    .instantPopover(isPresented: $isOpen, edge: .maxY) { UsageDetails(provider: provider, usage: usage) }
+    .accessibilityLabel("\(provider.label) の使用量")
+    .accessibilityValue(
+      usage.windows.isEmpty
+        ? "取得できません" : usage.tightest.map { "\($0.kind.label) \($0.usedPercent)%" }.joined(separator: "、"))
+  }
+}
+
+private struct UsageBar: View {
+  let window: UsageWindow
+
+  var body: some View {
+    Capsule()
+      .fill(Flexoki.ui3)
+      .frame(height: 3)
+      .overlay(alignment: .leading) {
+        GeometryReader { bar in
+          // Never too short to be seen as one.
+          let width = window.usedPercent == 0 ? 0 : max(3, bar.size.width * Double(window.usedPercent) / 100)
+          Capsule().fill(window.level.barColor).frame(width: width)
+        }
+      }
+  }
+}
+
+extension UsageWindow.Level {
+  /// Only once there is little left.
+  fileprivate var textColor: Color? {
+    switch self {
+    case .normal: nil
+    case .high: Flexoki.yeTx
+    case .critical: Flexoki.reTx
+    }
+  }
+
+  fileprivate var barColor: Color {
+    switch self {
+    case .normal: Flexoki.tx2
+    case .high: Flexoki.ye
+    case .critical: Flexoki.re
+    }
+  }
+}
+
+/// Every limit of the plan, with when it starts over.
+private struct UsageDetails: View {
+  let provider: ProviderKind
+  let usage: ProviderUsage
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      HStack(spacing: 8) {
+        ProviderLogo(provider: provider, size: 16)
+        Text("\(provider.label) の使用量").font(.system(size: 13, weight: .medium))
+      }
+      .accessibilityElement(children: .combine)
+      .accessibilityAddTraits(.isHeader)
+      ForEach(usage.groups, id: \.first?.models) { UsageGroup(windows: $0) }
+      if let error = usage.error {
+        Text(usage.windows.isEmpty ? error : "最新の値を取得できませんでした。\(error)")
+          .font(.system(size: 12))
+          .foregroundStyle(Flexoki.reTx)
+          .fixedSize(horizontal: false, vertical: true)
+          .textSelection(.enabled)
+      }
+    }
+    .foregroundStyle(Flexoki.tx)
+    .padding(16)
+    .frame(width: 260, alignment: .leading)
+    // Not glass as the menu of a model is: the card's edge, which it lies across, would show through as a line.
+    .background { Flexoki.bg2.ignoresSafeArea() }
+  }
+}
+
+/// The limits that some models share, under their name if they are not for all.
+private struct UsageGroup: View {
+  let windows: [UsageWindow]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      if let models = windows.first?.models {
+        Text(models).font(.system(size: 12)).foregroundStyle(Flexoki.tx2).accessibilityAddTraits(.isHeader)
+      }
+      ForEach(Array(windows.enumerated()), id: \.offset) { _, window in
+        VStack(alignment: .leading, spacing: 5) {
+          HStack(spacing: 4) {
+            Text(window.kind.label).foregroundStyle(Flexoki.tx2)
+            Spacer(minLength: 0)
+            Text("\(window.usedPercent)%").monospacedDigit().foregroundStyle(window.level.textColor ?? Flexoki.tx)
+          }
+          .font(.system(size: 12))
+          UsageBar(window: window)
+          if let reset = window.resetText() {
+            Text(reset).font(.system(size: 11)).monospacedDigit().foregroundStyle(Flexoki.tx2)
+          }
+        }
+        .accessibilityElement(children: .combine)
+      }
+    }
+  }
+}

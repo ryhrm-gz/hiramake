@@ -1,7 +1,10 @@
 import type { Html } from "effect/ui/html";
 import { WorktreeBranchNoDeps } from "../git/WorktreeBranch";
 
-/** `footer`: the line below a composer, for a new thread and for a reply: the branch of its folder. */
+/**
+ * `footer`: the line below a composer, for a new thread and for a reply: the branch of its folder, and room for what is
+ * used of the user's plan, which the app draws (`UsageLine.swift` in `apps/macos`).
+ */
 export const ThreadFooter = <M>(
   h: Html.H<M>,
   props: {
@@ -11,9 +14,10 @@ export const ThreadFooter = <M>(
     readonly connected: boolean;
   },
 ) =>
-  h.footer.class("shrink-0").children(
+  h.footer.class("@container shrink-0").children(
     h.div.class(threadFooterRowClass).children(
-      h.div.class("min-w-0").children(
+      // Goes where there is no room for more than its icon.
+      h.div.class("min-w-0 @max-3xs:hidden").children(
         WorktreeBranchNoDeps(h, {
           key: "branch",
           props: {
@@ -24,7 +28,9 @@ export const ThreadFooter = <M>(
           },
         }),
       ),
+      h.div.class("ml-auto shrink-0 w-(--usage-width)"),
     ),
   );
 
+/** As high as the app counts on (`UsageLine.height`). */
 export const threadFooterRowClass = "flex items-center gap-3 h-8 px-2 text-2xs text-tx-2";

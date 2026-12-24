@@ -2,7 +2,7 @@ import AppKit
 import HiramakeCore
 import SwiftUI
 
-/// Lies over the whole page, but is in the way only where the card and its menu are.
+/// Lies over the whole page, but is in the way only where the card, its menu and the usage below it are.
 final class ComposerHost: NSHostingView<ComposerLayer> {
   private let model: ComposerModel
 
@@ -21,7 +21,8 @@ final class ComposerHost: NSHostingView<ComposerLayer> {
 
   override func hitTest(_ point: NSPoint) -> NSView? {
     let place = convert(point, from: superview)
-    return model.cardRect.contains(place) || model.menuRect.contains(place) ? super.hitTest(point) : nil
+    let isOurs = [model.cardRect, model.menuRect, model.usageRect].contains { $0.contains(place) }
+    return isOurs ? super.hitTest(point) : nil
   }
 
   override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
@@ -71,6 +72,14 @@ struct ComposerLayer: View {
           .offset(x: rect.minX, y: rect.minY)
           .onChange(of: place.covered ? .zero : rect, initial: true) { model.cardRect = $1 }
           .onDisappear { model.cardRect = .zero }
+        let provider = composer.state.provider
+        UsageLine(provider: provider, usage: model.usage.usage[provider], hasBars: rect.width >= 480)
+          .id(composer.id)
+          .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.up) } action: { model.usageWidth = $0 }
+          .frame(width: rect.width, alignment: .trailing)
+          .opacity(place.covered ? 0 : 1)
+          .accessibilityHidden(place.covered)
+          .offset(x: rect.minX, y: rect.maxY)
         if model.completion.trigger != nil && !place.covered {
           PromptMenu(
             model: model, card: rect, window: window.size, toolbarHeight: toolbarHeight, opensUp: variant == .reply)

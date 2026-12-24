@@ -15,7 +15,9 @@ final class MainWindow: NSObject {
   private let pageWindow: PageWindow
   private let toolbar: WindowToolbar
   private let composer: ComposerModel
+  private let usage = UsageStore()
   private var errors: Task<Void, Never>?
+  private var usageReads: [Task<Void, Never>] = []
   private var background: NSKeyValueObservation?
   private var page: URL?
   /// To be shown once the page is there, so that the window never opens empty.
@@ -39,8 +41,9 @@ final class MainWindow: NSObject {
     webView = WKWebView(frame: .zero, configuration: configuration)
     pageWindow.attach(to: webView)
     toolbar = WindowToolbar(frame: frame)
-    composer = ComposerModel(frame: frame, preferences: preferences)
+    composer = ComposerModel(frame: frame, usage: usage, preferences: preferences)
     composer.onHeight = { pageWindow.setComposerHeight($0) }
+    composer.onUsageWidth = { pageWindow.setUsageWidth($0) }
     composer.onPageShortcut = { pageWindow.press($0) }
     webView.allowsLinkPreview = false
     #if DEBUG
@@ -82,6 +85,20 @@ final class MainWindow: NSObject {
         frame.perform(.dismissError)
       }
     }
+    usageReads = [
+      // A turn that ends has used some of the plan.
+      Task { [usage, frame] in
+        for await _ in Observations({ frame.sidebar?.runningCount }) { usage.refresh() }
+      },
+      // So does a long one, and what the user does elsewhere.
+      Task { [weak self] in
+        while !Task.isCancelled {
+          try? await Task.sleep(for: .seconds(60))
+          guard let self else { return }
+          if isInFront { usage.refresh() }
+        }
+      },
+    ]
   }
 
   /// Loads the UI from `url` and then shows the window.
@@ -114,9 +131,11 @@ final class MainWindow: NSObject {
       "document.documentElement.dataset.openThread = threadId", arguments: ["threadId": threadId], in: nil, in: .page)
   }
 
-  /// The server that the composer reads files and skills from, and leaves attachments at. Nil while none runs.
+  /// The server that the composer reads files and skills from, and leaves attachments at, and that knows what is used of
+  /// the user's plans. Nil while none runs.
   func connect(to client: ServerClient?) {
     composer.connect(to: client)
+    usage.connect(to: client)
   }
 
   @objc func reload(_ sender: Any?) {
@@ -139,6 +158,7 @@ final class MainWindow: NSObject {
 extension MainWindow: NSWindowDelegate {
   func windowDidBecomeKey(_ notification: Notification) {
     pageWindow.windowCameToFront()
+    usage.refresh()
   }
 
   func windowWillClose(_ notification: Notification) {

@@ -9,12 +9,15 @@ import {
   ProviderKinds,
   ProviderModelsResponse,
   ProviderPermissionModes,
+  ProviderUsage,
   Settings,
   SettingsUpdated,
+  UsageWindowKinds,
 } from "@hiramake/protocol";
 import { Schema } from "effect";
 import notifications from "../Tests/HiramakeCoreTests/Fixtures/notifications.json";
 import fixture from "../Tests/HiramakeCoreTests/Fixtures/settings.json";
+import usage from "../Tests/HiramakeCoreTests/Fixtures/usage.json";
 
 // The app has the settings in Swift too (`ServerSettings.swift`). This and `ProtocolTests.swift` hold both to the same
 // file: a setting that is added here only fails this test until it is in the file, and then the other one.
@@ -47,4 +50,9 @@ test("the notifications in the fixture are the protocol's, with one of each kind
   expect(messages.flatMap((message) => (message._tag === "ThreadNotice" ? [message.kind] : []))).toEqual([
     ...NoticeKinds,
   ]);
+});
+
+test("the usage in the fixture is the protocol's, with a window of each kind", () => {
+  const [first] = strictly(Schema.Array(ProviderUsage), usage);
+  expect(first?.windows.map(({ kind }) => kind)).toEqual([...UsageWindowKinds]);
 });

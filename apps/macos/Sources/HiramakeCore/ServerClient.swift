@@ -129,6 +129,13 @@ extension ServerClient: SettingsServer {
   }
 }
 
+extension ServerClient: UsageSource {
+  public func usage(of provider: ProviderKind) async throws -> ProviderUsage {
+    // The server starts the agent for it.
+    try await send("GET", "/providers/\(provider.rawValue)/usage", timeout: 60, as: ProviderUsage.self)
+  }
+}
+
 extension ServerClient: PromptSource {
   public func files(in cwd: String, matching query: String) async throws -> [FileEntry] {
     struct Answer: Decodable { let entries: [FileEntry] }

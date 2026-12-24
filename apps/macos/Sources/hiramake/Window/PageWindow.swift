@@ -10,6 +10,7 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
   private var sidebarWidth = 0.0
   private var toolbarHeight = 0.0
   private var composerHeight: Double?
+  private var usageWidth = 0.0
 
   /// Before the web view is made, as `configuration` is copied then.
   init(frame: WindowFrame, configuration: WKWebViewConfiguration) {
@@ -30,6 +31,7 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
     sendSidebarWidth(over: 0)
     sendToolbarHeight()
     sendComposerHeight()
+    sendUsageWidth()
   }
 
   /// Moves the page's content along with the sidebar, over as many seconds as that takes.
@@ -51,6 +53,13 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
     guard height != composerHeight else { return }
     composerHeight = height
     sendComposerHeight()
+  }
+
+  /// Has the page keep as much clear at the end of the line below the composer.
+  func setUsageWidth(_ width: Double) {
+    guard width != usageWidth else { return }
+    usageWidth = width
+    sendUsageWidth()
   }
 
   /// The window has come to the front. The page knows by itself only while it has the keyboard.
@@ -118,6 +127,10 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
   private func sendComposerHeight() {
     guard let composerHeight else { return }
     run("document.documentElement.style.setProperty('--composer-height', `${height}px`)", ["height": composerHeight])
+  }
+
+  private func sendUsageWidth() {
+    run("document.documentElement.style.setProperty('--usage-width', `${width}px`)", ["width": usageWidth])
   }
 
   private func run(_ script: String, _ arguments: [String: Any]) {

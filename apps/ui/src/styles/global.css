@@ -19,6 +19,8 @@
 
     /* How high the composer is that the app lays over the page (`PageWindow.swift`). */
     --composer-height: 96px;
+    /* How much the app takes at the end of the line below it, for what is used of the user's plan. */
+    --usage-width: 0px;
     /* The app draws over the page, so toasts stay above a thread's composer and the 32px of its footer. */
     --toast-lift: 0px;
   }

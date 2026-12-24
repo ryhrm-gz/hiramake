@@ -44,6 +44,9 @@ public struct SidebarState: Decodable, Equatable, Sendable {
   public let addingProject: Bool
   public let removingProject: Bool
   public let confirmingRemoval: Bool
+
+  /// The threads with a turn running, in all the projects.
+  public var runningCount: Int { projects.flatMap(\.worktrees).map(\.runningCount).reduce(0, +) }
 }
 
 /// What git says of a worktree in the sidebar.

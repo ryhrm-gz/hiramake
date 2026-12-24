@@ -1,0 +1,140 @@
+import Foundation
+import Observation
+
+// What `/providers/:provider/usage` answers (`packages/protocol/src/index.ts`). `test/protocol.test.ts` checks that both
+// sides have the same.
+
+/// How much is used of what the user's plan with an agent allows in a span of time.
+public struct UsageWindow: Decodable, Equatable, Sendable {
+  public enum Kind: String, Decodable, CaseIterable, Sendable {
+    case fiveHour, weekly
+
+    public var label: String {
+      switch self {
+      case .fiveHour: "5時間"
+      case .weekly: "週間"
+      }
+    }
+  }
+
+  /// How soon the user has to think of it.
+  public enum Level: Sendable { case normal, high, critical }
+
+  public let kind: Kind
+  /// The models it is for, where they have limits of their own.
+  public let models: String?
+  public let usedPercent: Int
+  /// Nil while nothing is used.
+  public let resetsAt: Date?
+
+  public init(kind: Kind, models: String? = nil, usedPercent: Int, resetsAt: Date? = nil) {
+    self.kind = kind
+    self.models = models
+    self.usedPercent = usedPercent
+    self.resetsAt = resetsAt
+  }
+
+  private enum CodingKeys: CodingKey { case kind, models, usedPercent, resetsAt }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    kind = try container.decode(Kind.self, forKey: .kind)
+    models = try container.decodeIfPresent(String.self, forKey: .models)
+    usedPercent = try container.decode(Int.self, forKey: .usedPercent)
+    resetsAt = try container.decodeIfPresent(String.self, forKey: .resetsAt)
+      .map { try Date($0, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
+  }
+
+  public var level: Level {
+    switch usedPercent {
+    case 90...: .critical
+    case 75...: .high
+    default: .normal
+    }
+  }
+
+  /// When it starts over, with the day unless that is today. Nil while that is not known.
+  public func resetText(now: Date = .now, calendar: Calendar = .current) -> String? {
+    guard let resetsAt else { return usedPercent == 0 ? "未使用" : nil }
+    var style = Date.FormatStyle(locale: Locale(identifier: "ja_JP"), calendar: calendar, timeZone: calendar.timeZone)
+      .hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)
+    if !calendar.isDate(resetsAt, inSameDayAs: now) { style = style.month().day().weekday() }
+    return "\(resetsAt.formatted(style)) にリセット"
+  }
+}
+
+public struct ProviderUsage: Decodable, Equatable, Sendable {
+  public let windows: [UsageWindow]
+  /// Why it could not be read just now. `windows` are then those that were read last.
+  public let error: String?
+
+  public init(windows: [UsageWindow], error: String? = nil) {
+    self.windows = windows
+    self.error = error
+  }
+
+  /// Whether there is anything to say: an agent that is not installed, or has no such limits, has none.
+  public var isEmpty: Bool { windows.isEmpty && error == nil }
+
+  /// The one of each kind that has the least left, which is where the user has to stop first.
+  public var tightest: [UsageWindow] {
+    UsageWindow.Kind.allCases.compactMap { kind in
+      windows.filter { $0.kind == kind }.max { $0.usedPercent < $1.usedPercent }
+    }
+  }
+
+  /// The windows that are for the same models, in the order the agent names them, the shorter span first.
+  public var groups: [[UsageWindow]] {
+    var names: [String?] = []
+    for window in windows where !names.contains(window.models) { names.append(window.models) }
+    return names.map { name in
+      UsageWindow.Kind.allCases.flatMap { kind in windows.filter { $0.models == name && $0.kind == kind } }
+    }
+  }
+}
+
+/// The server but in tests.
+public protocol UsageSource: Sendable {
+  func usage(of provider: ProviderKind) async throws -> ProviderUsage
+}
+
+/// What is used of the user's plans, for the line below the composer. The server decides when to ask the agents anew, so it can be asked
+/// whenever something may have changed.
+@MainActor
+@Observable
+public final class UsageStore {
+  public private(set) var usage: [ProviderKind: ProviderUsage] = [:]
+
+  @ObservationIgnored private var source: (any UsageSource)?
+  @ObservationIgnored private var reads: [ProviderKind: Task<Void, Never>] = [:]
+
+  public init() {}
+
+  /// Nil while no server runs.
+  public func connect(to source: (any UsageSource)?) {
+    for read in reads.values { read.cancel() }
+    reads = [:]
+    self.source = source
+    if source == nil { usage = [:] } else { refresh() }
+  }
+
+  /// Each agent answers in its own time, and none is asked again before it has.
+  public func refresh() {
+    guard let source else { return }
+    for provider in ProviderKind.allCases where reads[provider] == nil {
+      reads[provider] = Task {
+        let answer = try? await source.usage(of: provider)
+        // Of a server that is gone.
+        if Task.isCancelled { return }
+        reads[provider] = nil
+        // What was last known stays while the server can't be asked, as while it starts anew in development.
+        if let answer, usage[provider] != answer { usage[provider] = answer }
+      }
+    }
+  }
+
+  /// Until the reads on their way are done.
+  func settle() async {
+    for read in reads.values { await read.value }
+  }
+}

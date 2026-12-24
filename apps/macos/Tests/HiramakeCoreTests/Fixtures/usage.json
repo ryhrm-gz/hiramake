@@ -1,0 +1,10 @@
+[
+  {
+    "windows": [
+      { "kind": "fiveHour", "models": null, "usedPercent": 76, "resetsAt": "2026-12-24T10:50:00.000Z" },
+      { "kind": "weekly", "models": "Gemini", "usedPercent": 0, "resetsAt": null }
+    ],
+    "error": null
+  },
+  { "windows": [], "error": "offline" }
+]

@@ -10,15 +10,24 @@ final class ComposerModel {
   let frame: WindowFrame
   let preferences: Preferences
   let completion = PromptCompletion()
+  /// Of the user's plans, for the line below the card.
+  let usage: UsageStore
   /// The card's, which the page keeps room for.
   var height = 96.0 {
     didSet { onHeight(height) }
+  }
+  /// Of what is told of the usage, which the page keeps clear of.
+  var usageWidth = 0.0 {
+    didSet { onUsageWidth(usageWidth) }
   }
   /// Files are dragged over the card.
   var isDropTarget = false
   /// Where the pointer is the composer's rather than the page's.
   @ObservationIgnored var cardRect = CGRect.zero
   @ObservationIgnored var menuRect = CGRect.zero
+  var usageRect: CGRect {
+    CGRect(x: cardRect.maxX - usageWidth, y: cardRect.maxY, width: usageWidth, height: UsageLine.height)
+  }
   @ObservationIgnored let uploads: FileUploads
   /// The files and skills that were picked, which are drawn as chips also where the text alone doesn't tell.
   @ObservationIgnored var picked: Set<String> = []
@@ -27,11 +36,13 @@ final class ComposerModel {
   /// Of the shown tab.
   @ObservationIgnored weak var textView: PromptTextView?
   @ObservationIgnored var onHeight: (Double) -> Void = { _ in }
+  @ObservationIgnored var onUsageWidth: (Double) -> Void = { _ in }
   /// Gives the page a key that is its own, though the text box has the keyboard.
   @ObservationIgnored var onPageShortcut: (NSEvent) -> Void = { _ in }
 
-  init(frame: WindowFrame, preferences: Preferences) {
+  init(frame: WindowFrame, usage: UsageStore, preferences: Preferences) {
     self.frame = frame
+    self.usage = usage
     self.preferences = preferences
     uploads = FileUploads { frame.perform(.composer(id: $0, $1)) }
   }

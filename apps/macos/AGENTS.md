@@ -11,7 +11,7 @@
 
 # The composer
 
-`Sources/hiramake/Composer` is the card a message is written in, for a new thread and for a reply. `ComposerHost` lies over the whole page and takes the pointer only where the card and its menu are. The page keeps the draft and sends it; what it knows and does is in `apps/ui/AGENTS.md` (`The composer`).
+`Sources/hiramake/Composer` is the card a message is written in, for a new thread and for a reply. `ComposerHost` lies over the whole page and takes the pointer only where the card, its menu and the usage below it are. The page keeps the draft and sends it; what it knows and does is in `apps/ui/AGENTS.md` (`The composer`).
 
 - The page tells the card's place (`ComposerPlace`), and gets its height (`--composer-height`). While the page still has to make room, `ComposerPlace.frame` already has the card where it will be: a reply keeps its bottom, a new thread's its middle.
 - `PromptTextView` is an `NSTextView` with TextKit 1, whose attachment cells draw a file or a skill as a chip (`MentionChip`). A chip is one character there; `PromptText` (`HiramakeCore`) turns the message into text and chips and back, in the forms the server reads. Each tab has a text box of its own, made from the page's draft when the tab is shown, so undo does not go back further than that.
@@ -28,6 +28,16 @@ Wherever a model is picked, in the composer and in the settings, it is with `Mod
 - `ModelMenu` (`HiramakeCore`) is what there is to pick from. The composer's comes from the page (`ComposerState.modelMenu`), those of the settings from `SettingsStore` (`menu(for:)`, `defaultsMenu(of:)`). A default has the name of the model it stands for (`resolved`), and goes by that where it is picked.
 - `ModelPicking` (`HiramakeCore`) is the open one: its rows, what is highlighted, and what the pointer and the keys do. A row for the provider is there only with more than one to pick from, so not in a thread. `ModelMenuLayout` has the cards' places, by which both the views and the pointer go.
 - `ModelPickerPopup` has it in a panel of its own, which has the keyboard and stays until something is picked or another place is clicked. A provider leaves it open, to pick its model next.
+
+# Usage
+
+In the line below the composer, at its end, is what is used of the 5 hours and the week of the user's plan with the agent that is written to (`Composer/UsageLine.swift`). A press shows every limit and when it starts over. That is an `instantPopover`, since the system's own takes half a second to open and to close. An agent that is not installed, not signed in or without limits has nothing there.
+
+- The app draws it, as nothing of the page can be over the card and there is no room to open below it. The page keeps `--usage-width` clear at the end of the line (`ThreadFooter`). Without much room only the numbers are shown.
+- `UsageStore` (`HiramakeCore/Usage.swift`) asks `GET /providers/:provider/usage` when the window comes to the front, each minute while it is there, and when the number of running threads changes. It may ask as often as it likes: `UsageService` (`apps/server/src/providers`) decides when an agent is asked again, and keeps the last values when that fails.
+- Claude's come from the Agent SDK without a prompt, by a function the SDK calls experimental, so what it returns is read with a schema (`claudeUsage.ts`). Antigravity's come from `agy usage --json` (`antigravityUsage.ts`). Never take the token of `agy` to ask Google directly: its terms forbid that.
+- It has a color only from 75% (`ye`) and 90% (`re`).
+- The messages are in Swift too, held to the protocol by `Fixtures/usage.json` in the same way as the settings.
 
 # Settings window
 
