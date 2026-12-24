@@ -39,6 +39,7 @@ import {
   WorktreeGitBranchChanges,
   WorktreeGitDiff,
   WorktreeGitStatus,
+  WorktreeMergedPullRequest,
 } from "../../services/GitQueries";
 import { LiveThread } from "../../state/LiveThread";
 import { LiveWorkspace } from "../../state/LiveWorkspace";
@@ -477,14 +478,15 @@ const noProjects = AppDef.fragment((h) => {
   );
 });
 
-/** Asks whether to remove a worktree and what goes with it. */
-const confirmRemoveWorktree = (workspace: WorkspaceState, entry: WorktreeEntry) =>
+/** Asks whether to remove a worktree and what goes with it. `merged` says that a merged pull request has all its work. */
+const confirmRemoveWorktree = (workspace: WorkspaceState, entry: WorktreeEntry, { merged }: { merged: boolean }) =>
   Command.map(
     ConfirmRemoveWorktree.make({
       branch: entry.branch ?? basenameOf(entry.path),
       threadCount: threadsForWorktree(workspace, entry).length,
       deleteThreads: workspace.settings.deleteThreadsWithWorktree,
       deleteBranch: workspace.settings.deleteBranchWithWorktree,
+      merged,
     }),
     (confirmed) => AppMessage.CompletedConfirmRemoveWorktree({ path: entry.path, confirmed }),
   );
@@ -503,7 +505,9 @@ const discardWorktree = (path: string) =>
 
 /** The git operation on its way in the worktree at `path`. Only one is at a time. */
 const gitOperationIn = (model: AppModel, workspace: WorkspaceState, path: string): GitOperation | null =>
-  model.gitOperations[path]?.operation ?? runningGitAction(workspace, path);
+  model.removingWorktrees.includes(path)
+    ? "removeWorktree"
+    : (model.gitOperations[path]?.operation ?? runningGitAction(workspace, path));
 
 /** The git action that the composer of the tab `tabId` is to start a thread for. */
 const gitActionFor = (model: AppModel, path: string, tabId: string): GitAction | null => {
@@ -524,7 +528,7 @@ const sendGitAction = (path: string, threadId: string, action: GitAction) =>
   );
 
 /** A push and the merges run git as it is. */
-const runGitOperation = (path: string, operation: Exclude<GitOperation, GitAction>) => {
+const runGitOperation = (path: string, operation: Exclude<GitOperation, GitAction | "removeWorktree">) => {
   const onFailure = (err: { readonly message: string }) =>
     AppMessage.FailedGitOperation({ path, message: err.message });
   switch (operation) {
@@ -767,7 +771,7 @@ export const AppNoDeps = AppDef.make({
       const workspace = workspaceResult.value;
       const entry = findWorktree(workspace, path);
       if (entry === undefined || entry.worktreeId === null) return $.model;
-      return $.evolve({ error: null }).run(confirmRemoveWorktree(workspace, entry));
+      return $.evolve({ error: null }).run(confirmRemoveWorktree(workspace, entry, { merged: false }));
     },
     CompletedConfirmRemoveWorktree: ($, { path, confirmed }) => {
       if (!confirmed || $.model.removingWorktrees.includes(path)) return $.model;
@@ -807,7 +811,9 @@ export const AppNoDeps = AppDef.make({
       // A thread started meanwhile means the worktree is wanted. Changes may be left from work in a terminal.
       if (use === "threads" || !AsyncResult.isSuccess(workspaceResult)) return next;
       const entry = findWorktree(workspaceResult.value, path);
-      return entry === undefined ? next : next.run(confirmRemoveWorktree(workspaceResult.value, entry));
+      return entry === undefined
+        ? next
+        : next.run(confirmRemoveWorktree(workspaceResult.value, entry, { merged: false }));
     },
     FailedRemoveWorktree: ($, { path, message }) =>
       $.evolve({
@@ -979,6 +985,11 @@ export const AppNoDeps = AppDef.make({
         gitOperationIn($.model, workspaceResult.value, path) !== null
       ) {
         return $.model;
+      }
+      if (operation === "removeWorktree") {
+        const entry = findWorktree(workspaceResult.value, path);
+        if (entry === undefined || entry.worktreeId === null) return $.model;
+        return $.evolve({ error: null }).run(confirmRemoveWorktree(workspaceResult.value, entry, { merged: true }));
       }
       const start = (tabId: string | null) =>
         $.evolve({
@@ -1164,6 +1175,7 @@ const AppDomainLive = Layer.mergeAll(
   WorktreeGitStatus.layer.pipe(Layer.provide(HiramakeClient.layer)),
   WorktreeGitBranchChanges.layer.pipe(Layer.provide(HiramakeClient.layer)),
   WorktreeGitDiff.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  WorktreeMergedPullRequest.layer.pipe(Layer.provide(HiramakeClient.layer)),
   WorktreeFileList.layer.pipe(Layer.provide(HiramakeClient.layer)),
   WorktreeFileContent.layer.pipe(Layer.provide(HiramakeClient.layer)),
   SendGitAction.layer.pipe(Layer.provide(HiramakeClient.layer)),

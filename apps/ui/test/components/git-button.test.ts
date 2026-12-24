@@ -17,6 +17,7 @@ type Options = Partial<Omit<Parameters<typeof buildGitButtonState>[0], "status">
 
 const buttonOf = (status: Partial<GitStatus>, options: Options = {}) =>
   buildGitButtonState({
+    pullRequest: null,
     connected: true,
     running: null,
     ...options,
@@ -32,7 +33,7 @@ const reads = (status: Partial<GitStatus>, options?: Options) => {
 };
 
 test("there is a git button only while git can do something", () => {
-  expect(buildGitButtonState({ status: null, connected: true, running: null })).toBeNull();
+  expect(buildGitButtonState({ status: null, pullRequest: null, connected: true, running: null })).toBeNull();
   expect(reads({})).toBeNull();
   expect(reads(push(0))).toBeNull();
   // The remote has commits to take in first
@@ -70,6 +71,20 @@ test("the git button has conflicts resolved before anything else", () => {
   ]);
 });
 
+test("the git button removes a worktree once a merged pull request has all of it", () => {
+  // As after a squash, which leaves the commits out of the base branch, with the remote's branch deleted.
+  const squashed = { headOid: "abc", baseBranch: "main", commitsAheadOfBase: 2, ...push(2) };
+  const merged = { pullRequest: { number: 12, headOid: "abc" } };
+  const removal = "削除 PR #12 マージ済み";
+  expect(reads(squashed, merged)).toEqual([removal]);
+  expect(reads({ ...squashed, commitsBehindBase: 1 }, merged)).toEqual([removal, "main を取り込む ↓1"]);
+
+  // What was done since would be lost.
+  expect(reads({ ...squashed, files }, merged)).toEqual(reads({ ...squashed, files }));
+  expect(reads({ ...squashed, headOid: "def" }, merged)).toEqual(reads(squashed));
+  expect(reads(squashed)).not.toContain(removal);
+});
+
 test("the git button only names the operation on its way, also when git's status is not read", () => {
   const state = {
     main: { value: "commit", label: "コミット中…", note: null },
@@ -77,15 +92,30 @@ test("the git button only names the operation on its way, also when git's status
     others: [],
   };
   expect(buttonOf({ files, ...push(3) }, { running: "commit" })).toEqual(state);
-  expect(buildGitButtonState({ status: null, connected: true, running: "commit" })).toEqual(state);
+  expect(buildGitButtonState({ status: null, pullRequest: null, connected: true, running: "commit" })).toEqual(state);
+});
+
+test("GitButton shows what git can do before GitHub has answered, and then the removal", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(GitButtonNoDeps, { path, connected: true, running: null });
+    const status = makeGitStatus(path, { baseBranch: "main", commitsAheadOfBase: 1 });
+    const pullRequest = { number: 12, headOid: status.headOid! };
+    const stateWith = (merged: typeof pullRequest | null) =>
+      buildGitButtonState({ status, pullRequest: merged, connected: true, running: null })!;
+    s.loaded("status", status).expectMount(ShowGitButton({ state: stateWith(null) }));
+    s.loaded("pullRequest", pullRequest).expectMount(ShowGitButton({ state: stateWith(pullRequest) }));
+    expect(stateWith(pullRequest).main.value).toBe("removeWorktree");
+  }).pipe(Effect.scoped, Effect.runSync);
 });
 
 test("GitButton has the app show the button, and reports what is picked in it", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(GitButtonNoDeps, { path, connected: true, running: null });
     const status = makeGitStatus(path, { files, ...push(1) });
-    const state = buildGitButtonState({ status, connected: true, running: null });
-    s.loaded("status", status).expectMount(ShowGitButton({ state: state! }));
+    const state = buildGitButtonState({ status, pullRequest: null, connected: true, running: null });
+    s.loaded("status", status)
+      .loaded("pullRequest", null)
+      .expectMount(ShowGitButton({ state: state! }));
     for (const operation of GitOperation.literals) {
       s.mounted(ShowGitButton, GitButtonAction.PickedItem({ value: operation })).emitted(
         GitButtonEvents.PickedOperation({ operation }),

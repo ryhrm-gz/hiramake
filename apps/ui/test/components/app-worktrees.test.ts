@@ -44,6 +44,7 @@ test("App deletes a worktree after confirmation and falls back to the project fo
       threadCount: 1,
       deleteThreads: true,
       deleteBranch: true,
+      merged: false,
     });
 
     // Cancelling does nothing
@@ -101,6 +102,7 @@ test("App shows a worktree deletion failure and keeps the worktree", () => {
       threadCount: 0,
       deleteThreads: true,
       deleteBranch: true,
+      merged: false,
     });
     s.resolve(ConfirmRemoveWorktree, true).fail(
       RemoveWorktree,

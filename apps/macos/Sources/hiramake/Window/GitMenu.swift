@@ -108,6 +108,7 @@ func gitIcon(_ value: String) -> TablerIcon {
   case "mergeFromBase": .arrowDown
   case "mergeIntoBase": .gitMerge
   case "resolveConflicts": .wand
+  case "removeWorktree": .trash
   default: .gitCommit
   }
 }

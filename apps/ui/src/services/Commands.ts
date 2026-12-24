@@ -232,6 +232,8 @@ export class ConfirmRemoveWorktree extends Command.Service<ConfirmRemoveWorktree
       threadCount: Schema.Int,
       deleteThreads: Schema.Boolean,
       deleteBranch: Schema.Boolean,
+      /** Whether a merged pull request has all that was done in it. */
+      merged: Schema.Boolean,
     },
     success: Schema.Boolean,
   },
@@ -239,19 +241,22 @@ export class ConfirmRemoveWorktree extends Command.Service<ConfirmRemoveWorktree
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const dialog = yield* ConfirmDialog;
-      return ({ branch, threadCount, deleteThreads, deleteBranch }) => {
+      return ({ branch, threadCount, deleteThreads, deleteBranch, merged }) => {
         const threadNote =
           threadCount === 0
             ? ""
             : deleteThreads
               ? `${threadCount} 件のスレッドも削除されます。`
               : `${threadCount} 件のスレッドはプロジェクトフォルダの履歴に読み取り専用として残ります。`;
+        const folderNote = merged
+          ? "プルリクエストはマージ済みです。Worktree のフォルダは削除されます。"
+          : "Worktree のフォルダは未コミットの変更を含めて削除されます。";
         const branchNote = deleteBranch
-          ? `ローカルブランチ「${branch}」も削除されます（未マージのコミットも含まれます）。`
+          ? `ローカルブランチ「${branch}」も削除されます${merged ? "" : "（未マージのコミットも含まれます）"}。`
           : `ブランチ「${branch}」は残ります。`;
         return dialog.ask({
           message: `Worktree「${branch}」を削除しますか？`,
-          detail: `Worktree のフォルダは未コミットの変更を含めて削除されます。${branchNote}${threadNote}`,
+          detail: `${folderNote}${branchNote}${threadNote}`,
         });
       };
     }),

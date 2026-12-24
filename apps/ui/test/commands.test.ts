@@ -83,9 +83,10 @@ describe("confirmations", () => {
       readonly threadCount: number;
       readonly deleteThreads: boolean;
       readonly deleteBranch: boolean;
+      readonly merged?: boolean;
     }) =>
       asked((dialog) =>
-        ConfirmRemoveWorktree.make({ branch: "feat/login", ...args }).effect.pipe(
+        ConfirmRemoveWorktree.make({ branch: "feat/login", merged: false, ...args }).effect.pipe(
           Effect.provide(ConfirmRemoveWorktree.layer.pipe(Layer.provide(dialog))),
         ),
       );
@@ -95,6 +96,11 @@ describe("confirmations", () => {
     expect(everything.detail).toContain("未コミットの変更を含めて削除されます");
     expect(everything.detail).toContain("ローカルブランチ「feat/login」も削除されます");
     expect(everything.detail).toContain("2 件のスレッドも削除されます");
+
+    const merged = await ask({ threadCount: 2, deleteThreads: true, deleteBranch: true, merged: true });
+    expect(merged.detail).toBe(
+      "プルリクエストはマージ済みです。Worktree のフォルダは削除されます。ローカルブランチ「feat/login」も削除されます。2 件のスレッドも削除されます。",
+    );
 
     const kept = await ask({ threadCount: 1, deleteThreads: false, deleteBranch: false });
     expect(kept.detail).toContain("ブランチ「feat/login」は残ります");

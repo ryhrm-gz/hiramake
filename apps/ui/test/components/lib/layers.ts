@@ -11,6 +11,7 @@ import {
   WorktreeGitBranchChanges,
   WorktreeGitDiff,
   WorktreeGitStatus,
+  WorktreeMergedPullRequest,
 } from "../../../src/services/GitQueries";
 import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../../../src/services/TerminalQueries";
 import { SaveLayout } from "../../../src/services/LayoutStore";
@@ -21,6 +22,7 @@ import { makeGitStatus } from "./builders";
 export const unusedGitLayers = Layer.mergeAll(
   fileQueriesLayer({ contents: {} }),
   WorktreeGitStatus.toLayer(({ path }) => Effect.succeed(makeGitStatus(path))),
+  WorktreeMergedPullRequest.toLayer(() => Effect.succeed(null)),
   WorktreeGitBranchChanges.toLayer(() => Effect.die("unused")),
   WorktreeGitDiff.toLayer(({ path, file, scope }) =>
     Effect.succeed({ path, file, scope, patch: "", binary: false, truncated: false }),

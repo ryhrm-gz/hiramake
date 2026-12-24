@@ -2,9 +2,9 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Mount, UiSchema, View } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { type GitStatus, hasConflicts } from "@hiramake/protocol";
+import { type GitStatus, hasConflicts, type MergedPullRequest } from "@hiramake/protocol";
 import { GitButtonAction, type GitButtonItem, type GitButtonState } from "@hiramake/protocol/window";
-import { WorktreeGitStatus } from "../../services/GitQueries";
+import { WorktreeGitStatus, WorktreeMergedPullRequest } from "../../services/GitQueries";
 import {
   availableGitOperations,
   conflictedFiles,
@@ -26,34 +26,37 @@ const RUNNING_LABELS = {
   mergeFromBase: "取り込み中…",
   mergeIntoBase: "マージ中…",
   resolveConflicts: "競合を解決中…",
+  removeWorktree: "削除中…",
 } as const satisfies Record<GitOperation, string>;
 
 /** Null while there is nothing git can do in the worktree, and then there is no button. */
 export const buildGitButtonState = (options: {
   readonly status: GitStatus | null;
+  /** The merged one that has the worktree's branch. */
+  readonly pullRequest: MergedPullRequest | null;
   readonly connected: boolean;
   readonly running: GitOperation | null;
 }): GitButtonState | null => {
-  const { status, connected, running } = options;
+  const { status, pullRequest, connected, running } = options;
   if (running !== null) {
     return { main: { value: running, label: RUNNING_LABELS[running], note: null }, running: true, others: [] };
   }
   if (!connected || status === null) return null;
-  const next = nextGitOperation(status);
+  const next = nextGitOperation(status, pullRequest);
   if (next === null) return null;
   return {
-    main: itemOf(next, status),
+    main: itemOf(next, status, pullRequest),
     running: false,
-    others: availableGitOperations(status)
+    others: availableGitOperations(status, pullRequest)
       .filter((operation) => operation !== next)
-      .map((operation) => itemOf(operation, status)),
+      .map((operation) => itemOf(operation, status, pullRequest)),
   };
 };
 
-const itemOf = (operation: GitOperation, status: GitStatus): GitButtonItem => ({
+const itemOf = (operation: GitOperation, status: GitStatus, pullRequest: MergedPullRequest | null): GitButtonItem => ({
   value: operation,
   label: operationLabel(operation, status),
-  note: noteOf(operation, status),
+  note: noteOf(operation, status, pullRequest),
 });
 
 /** A merge names its base branch. */
@@ -68,8 +71,8 @@ const operationLabel = (operation: GitOperation, { baseBranch }: GitStatus): str
   }
 };
 
-/** How much the operation takes. */
-const noteOf = (operation: GitOperation, status: GitStatus): string | null => {
+/** How much the operation takes, or for a removal, what makes it safe. */
+const noteOf = (operation: GitOperation, status: GitStatus, pullRequest: MergedPullRequest | null): string | null => {
   switch (operation) {
     case "push":
       return status.push === null ? null : `↑${status.push.ahead}`;
@@ -79,6 +82,8 @@ const noteOf = (operation: GitOperation, status: GitStatus): string | null => {
       return `${status.commitsAheadOfBase} コミット`;
     case "resolveConflicts":
       return hasConflicts(status) ? `${conflictedFiles(status)} 件` : null;
+    case "removeWorktree":
+      return pullRequest === null ? null : `PR #${pullRequest.number} マージ済み`;
     case "commit":
     case "commitAndPush":
     case "createPullRequest":
@@ -106,6 +111,10 @@ export const GitButtonNoDeps = Html.component({
       query: WorktreeGitStatus,
       args: ({ props }) => (props.connected ? { path: props.path } : undefined),
     },
+    pullRequest: {
+      query: WorktreeMergedPullRequest,
+      args: ({ props }) => (props.connected ? { path: props.path } : undefined),
+    },
   },
 }).make({
   init: () => null,
@@ -118,7 +127,9 @@ export const GitButtonNoDeps = Html.component({
   view: (h) => {
     const { connected, running } = h.props;
     const status = AsyncResult.isSuccess(h.queries.status) ? h.queries.status.value : null;
-    const state = buildGitButtonState({ status, connected, running });
+    // Until GitHub has answered, or where it can't, nothing is known to be merged.
+    const pullRequest = AsyncResult.isSuccess(h.queries.pullRequest) ? h.queries.pullRequest.value : null;
+    const state = buildGitButtonState({ status, pullRequest, connected, running });
     if (state === null) return View.text("");
     return h.div
       .class("hidden")

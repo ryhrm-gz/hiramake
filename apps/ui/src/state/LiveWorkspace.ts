@@ -3,13 +3,23 @@ import { Query } from "effect/ui";
 import { applyStoredEvent, emptyWorkspace, type StoredEvent, WorkspaceState } from "@hiramake/protocol";
 import { HiramakeEvents, type EventStreamItem, reconnectSchedule } from "../services/HiramakeEvents";
 import { EventFeed } from "../services/EventFeed";
-import { WorktreeGitBranchChanges, WorktreeGitDiff, WorktreeGitStatus } from "../services/GitQueries";
+import {
+  WorktreeGitBranchChanges,
+  WorktreeGitDiff,
+  WorktreeGitStatus,
+  WorktreeMergedPullRequest,
+} from "../services/GitQueries";
 import { ProviderModels } from "../services/ProviderQueries";
 import { WorktreeTerminals } from "../services/TerminalQueries";
 import { isReadOnlyTool } from "../parsers/ToolCallParser";
 
 const invalidateAllGit = Effect.all(
-  [WorktreeGitStatus.invalidate(), WorktreeGitBranchChanges.invalidate(), WorktreeGitDiff.invalidate()],
+  [
+    WorktreeGitStatus.invalidate(),
+    WorktreeGitBranchChanges.invalidate(),
+    WorktreeGitDiff.invalidate(),
+    WorktreeMergedPullRequest.invalidate(),
+  ],
   { discard: true },
 );
 

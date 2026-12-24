@@ -14,6 +14,7 @@ import {
   WorktreeGitBranchChanges,
   WorktreeGitDiff,
   WorktreeGitStatus,
+  WorktreeMergedPullRequest,
 } from "../services/GitQueries";
 
 export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitStatus => {
@@ -166,6 +167,7 @@ export const gitLayer = (fixture: GitFixture) => {
   };
   return Layer.mergeAll(
     WorktreeGitStatus.toLayer(({ path }) => Effect.succeed(statusOf(path)).pipe(Effect.delay(delay))),
+    WorktreeMergedPullRequest.toLayer(() => Effect.succeed(null)),
     WorktreeGitBranchChanges.toLayer(({ path }) => {
       const files = fixture.branchFiles ?? [];
       return Effect.succeed({

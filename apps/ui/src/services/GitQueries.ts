@@ -1,6 +1,14 @@
 import { Effect, Schema } from "effect";
 import { Command, Query } from "effect/ui";
-import { GitBranchChanges, GitDiffScope, GitFileDiff, GitMerge, GitPush, GitStatus } from "@hiramake/protocol";
+import {
+  GitBranchChanges,
+  GitDiffScope,
+  GitFileDiff,
+  GitMerge,
+  GitPush,
+  GitStatus,
+  MergedPullRequest,
+} from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";
 import { CommandError, formatApiError } from "./Commands";
 import { WorktreeFileContent, WorktreeFileList } from "./FileQueries";
@@ -18,6 +26,32 @@ export class WorktreeGitStatus extends Query.Service<WorktreeGitStatus>()("hiram
         client
           .getGitStatus({ query: { path } })
           .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+    }),
+  );
+}
+
+/**
+ * The merged pull request that has all of a worktree's branch, if there is one. The server asks GitHub for it, which
+ * tells nothing by itself, so it is asked again now and then while the worktree is shown.
+ */
+export class WorktreeMergedPullRequest extends Query.Service<WorktreeMergedPullRequest>()(
+  "hiramake/ui/WorktreeMergedPullRequest",
+  {
+    args: { path: Schema.String },
+    success: Schema.NullOr(MergedPullRequest),
+    error: CommandError,
+    staleTime: "30 seconds",
+    refetchInterval: "1 minute",
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return ({ path }) =>
+        client.getMergedPullRequest({ query: { path } }).pipe(
+          Effect.map(({ pullRequest }) => pullRequest),
+          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+        );
     }),
   );
 }
@@ -161,10 +195,11 @@ export class RefreshWorktreeGit extends Command.Service<RefreshWorktreeGit>()("h
   static readonly layer = this.toLayer(() => Effect.void);
 }
 
+/** Reads every worktree again, and asks GitHub, where the user may just have merged a pull request. */
 export class RefreshAllWorktreeGit extends Command.Service<RefreshAllWorktreeGit>()(
   "hiramake/ui/RefreshAllWorktreeGit",
   {
-    invalidates: () => allWorktreeReads,
+    invalidates: () => [...allWorktreeReads, WorktreeMergedPullRequest],
   },
 ) {
   static readonly layer = this.toLayer(() => Effect.void);

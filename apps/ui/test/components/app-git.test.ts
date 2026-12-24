@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { GitFileDiff, ThreadState } from "@hiramake/protocol";
+import { SidebarAction } from "@hiramake/protocol/window";
 import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Component } from "effect/ui";
@@ -46,13 +47,14 @@ import {
   WorktreeGitBranchChanges,
   WorktreeGitDiff,
   WorktreeGitStatus,
+  WorktreeMergedPullRequest,
 } from "../../src/services/GitQueries";
 import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { defaultLayout } from "../../src/state/Layout";
 import { quietAppLayer } from "../../src/fixtures/commands";
-import { makeGitStatus, makeProject, makeThread, makeWorkspace } from "./lib/builders";
+import { makeGitStatus, makeProject, makeThread, makeWorkspace, makeWorktree } from "./lib/builders";
 import { unusedTerminalLayers } from "./lib/layers";
 import { childProps, launcherButton, togglePanel } from "./lib/scene";
 
@@ -198,6 +200,39 @@ test("App pushes and merges without an agent, one git operation at a time, and t
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
+test("App asks before it removes a worktree whose pull request is merged, and shows the removal on the button", () => {
+  const cwd = "/Users/me/hiramake";
+  const path = "/Users/me/wt/feat";
+  const button = `git:${path}`;
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AppNoDeps, {});
+    s.loaded(
+      "workspace",
+      makeWorkspace({
+        lastSeq: 2,
+        projects: new Map([[cwd, makeProject(cwd)]]),
+        worktrees: new Map([[path, makeWorktree(path, cwd, "feat")]]),
+      }),
+    ).loaded("providerModels", { providers: sampleProviderCatalog });
+    const running = () => childProps(s, GitButtonNoDeps, button).running;
+    s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path }));
+    const pickRemoval = () =>
+      s.childEmit(GitButtonNoDeps, button, GitButtonEvents.PickedOperation({ operation: "removeWorktree" }));
+
+    pickRemoval().expectExact(ConfirmRemoveWorktree);
+    expect(s.pending[0]?.command.args).toMatchObject({ branch: "feat", merged: true });
+    s.resolve(ConfirmRemoveWorktree, false).expectNone();
+    expect(running()).toBeNull();
+
+    pickRemoval().resolve(ConfirmRemoveWorktree, true).expectExact(RemoveWorktree);
+    expect(s.pending[0]?.command.args).toEqual({ path });
+    expect(running()).toBe("removeWorktree");
+    s.fail(RemoveWorktree, new CommandError({ message: "locked" })).expectNone();
+    expect(running()).toBeNull();
+    expect(childProps(s, SidebarNoDeps).error).toBe("locked");
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
 test("App Play integrates HiramakeClient /git/status in the sidebar and /git/diff view", async () => {
   const repoPath = "/tmp/git-app";
   const fakeWorkspace = makeWorkspace({
@@ -252,6 +287,7 @@ test("App Play integrates HiramakeClient /git/status in the sidebar and /git/dif
         WorktreeGitStatus.layer.pipe(Layer.provide(HiramakeClient.layer)),
         WorktreeGitBranchChanges.layer.pipe(Layer.provide(HiramakeClient.layer)),
         WorktreeGitDiff.layer.pipe(Layer.provide(HiramakeClient.layer)),
+        WorktreeMergedPullRequest.toLayer(() => Effect.succeed(null)),
         fileQueriesLayer({ contents: {} }),
         RefreshWorktreeGit.layer,
         RefreshAllWorktreeGit.layer,
