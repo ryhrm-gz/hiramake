@@ -1,5 +1,12 @@
 {
   "skills": {
+    "draw-icons": {
+      "commit": "67cd55dfdf4fbdbbd97cba116a29df6333a630f4",
+      "computedHash": "a86dcad4dfdb37e31a2c49af5ac20a83779fcfc9a595a6f18e5e4fee51dab383",
+      "skillPath": "skills/draw-icons/SKILL.md",
+      "source": "ronykax/skills",
+      "sourceType": "github"
+    },
     "effect-ts": {
       "commit": "155c50c911f9c99c294ef8a4461981c5bbe6453e",
       "computedHash": "0e5d926566561f7fe206f5f60c1c53e21d1519fd6de8408a7e3c9934d55ad04f",
