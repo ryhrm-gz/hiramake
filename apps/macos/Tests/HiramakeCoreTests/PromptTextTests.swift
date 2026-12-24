@@ -1,0 +1,92 @@
+import Foundation
+import Testing
+
+@testable import HiramakeCore
+
+private func file(_ text: String) -> PromptPart { .mention(PromptMention(.file, text)) }
+private func directory(_ text: String) -> PromptPart { .mention(PromptMention(.directory, text)) }
+private func skill(_ text: String) -> PromptPart { .mention(PromptMention(.skill, text)) }
+
+/// How a chip stands in the text box.
+private let chip = "\u{FFFC}"
+
+@Test func aMessageHasItsLeadingSkillAndItsFilesAsMentions() {
+  #expect(
+    PromptText.parse("/review @src/a.ts と @\"docs/a b.md\"\n@src/ を") == [
+      skill("/review"), .text(" "), file("@src/a.ts"), .text(" と "), file("@\"docs/a b.md\""), .text("\n"),
+      directory("@src/"), .text(" を"),
+    ])
+  #expect(PromptText.parse("\n /review") == [.text("\n "), skill("/review")])
+  #expect(PromptText.parse("").isEmpty)
+}
+
+@Test(arguments: [
+  "@effect/ui を使う", "me@example.com", "/usr/bin を見て", "run /review", "これ@a.ts", "@src/a.ts\"",
+])
+func whatIsNoMentionStaysText(value: String) {
+  #expect(PromptText.parse(value) == [.text(value)])
+}
+
+@Test func aPickedFileIsAMentionWhateverItsName() {
+  #expect(PromptText.parse("@Makefile を", picked: ["@Makefile"]) == [file("@Makefile"), .text(" を")])
+}
+
+@Test func aMessageIsWrittenAsItWasRead() {
+  let value = "/review @src/a.ts と\n@src/ "
+  #expect(PromptText.format(PromptText.parse(value)) == value)
+}
+
+@Test func aMentionIsKeptApartFromWhatTouchesIt() {
+  #expect(PromptText.format([.text("見て"), file("@a.ts"), file("@b.ts"), .text("を")]) == "見て @a.ts @b.ts を")
+  #expect(PromptText.format([file("@a.ts"), .text(""), .text("\nを")]) == "@a.ts\nを")
+}
+
+@Test func aMentionIsNamedByTheLastPartOfItsPath() {
+  let names = [PromptMention(.file, "@\"docs/a b.md\""), PromptMention(.directory, "@apps/server/"), PromptMention(.skill, "/review")]
+  #expect(names.map(\.name) == ["a b.md", "server", "review"])
+  #expect(names.map(\.title) == ["docs/a b.md", "apps/server/", "/review"])
+}
+
+@Test func aPathIsWrittenAsTheServerReadsIt() {
+  let entries = [
+    FileEntry(path: "src/a.ts", kind: .file), FileEntry(path: "docs/a b.md", kind: .file),
+    FileEntry(path: "src", kind: .directory),
+  ]
+  #expect(entries.map { PromptMention($0).text } == ["@src/a.ts", "@\"docs/a b.md\"", "@src/"])
+}
+
+@Test func theOuterFoldersOfADeepPathShareALevel() {
+  #expect(FileEntry(path: "a.ts", kind: .file).levels == ["a.ts"])
+  #expect(FileEntry(path: "a/b.ts", kind: .file).levels == ["a", "b.ts"])
+  #expect(FileEntry(path: "a/b/c/d/e/f/g.ts", kind: .file).levels == ["a/b", "c", "d", "e", "f", "g.ts"])
+}
+
+@Test(arguments: [
+  ("@", 0, ""), ("see @src/a", 4, "src/a"), ("これ@tip", 2, "tip"), ("＠tip", 0, "tip"), ("👍 @a", 3, "a"),
+  (chip + " @b", 2, "b"), (chip + "@b", 1, "b"),
+])
+func anAtBeforeTheCaretFindsFiles(before: String, start: Int, query: String) throws {
+  let trigger = try #require(PromptTrigger(before: before))
+  #expect(trigger.kind == .file && trigger.query == query)
+  #expect(trigger.range == NSRange(location: start, length: query.utf16.count + 1))
+}
+
+@Test(arguments: [("/", 0, ""), ("／rev", 0, "rev"), ("\n /rev", 2, "rev")])
+func aSlashFindsSkillsAtTheStart(before: String, start: Int, query: String) throws {
+  let trigger = try #require(PromptTrigger(before: before))
+  #expect(trigger.kind == .skill && trigger.query == query && trigger.typed == "/" + query)
+  #expect(trigger.range.location == start)
+}
+
+@Test(arguments: [
+  "", "hello", "me@example", "@src/a ", "@\"docs/a b.md\"", "run /rev", "/usr/bin", "/review now", chip, chip + " /b",
+])
+func otherTextFindsNothing(before: String) {
+  #expect(PromptTrigger(before: before) == nil)
+}
+
+@Test(arguments: [("@ti", 3, "", " "), ("これ@ti", 5, " ", " "), ("see @ti now", 7, "", ""), ("@tiを直す", 3, "", " ")])
+func aPickedMentionGetsTheSpacesItNeeds(text: String, caret: Int, before: String, after: String) throws {
+  let gaps = try #require(PromptTrigger(before: String(text.prefix(caret)))).gaps(in: text)
+  #expect(gaps == (before, after))
+}

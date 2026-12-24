@@ -28,14 +28,19 @@ public struct ServerClient: Sendable {
   }
 
   private func send<Answer: Decodable>(
-    _ method: String, _ path: String, _ body: (any Encodable)? = nil, timeout: TimeInterval = 10, as: Answer.Type
+    _ method: String, _ path: String, query: KeyValuePairs<String, String> = [:], _ body: (any Encodable)? = nil,
+    timeout: TimeInterval = 10, as: Answer.Type
   ) async throws -> Answer {
-    var request = try request(path, timeout: timeout)
+    var request = try request(path, query: query, timeout: timeout)
     request.httpMethod = method
     if let body {
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
       request.httpBody = try JSONEncoder().encode(body)
     }
+    return try await answer(to: request, as: Answer.self)
+  }
+
+  private func answer<Answer: Decodable>(to request: URLRequest, as: Answer.Type) async throws -> Answer {
     let (data, response) = try await session.data(for: request)
     guard (response as? HTTPURLResponse)?.statusCode == 200 else {
       throw (try? JSONDecoder().decode(Refusal.self, from: data)) ?? URLError(.badServerResponse)
@@ -43,8 +48,19 @@ public struct ServerClient: Sendable {
     return try JSONDecoder().decode(Answer.self, from: data)
   }
 
-  private func request(_ path: String, timeout: TimeInterval) throws -> URLRequest {
-    guard let url = URL(string: connection.url + path) else { throw URLError(.badURL) }
+  /// `query` may have anything in it, as a file's name or path.
+  func request(
+    _ path: String, query: KeyValuePairs<String, String> = [:], timeout: TimeInterval
+  ) throws -> URLRequest {
+    var components = URLComponents(string: connection.url + path)
+    if !query.isEmpty {
+      // `URLQueryItem` leaves a "+" as it is, which the server reads as a space.
+      let pairs = query.map { key, value in
+        "\(key)=\(value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")"
+      }
+      components?.percentEncodedQuery = pairs.joined(separator: "&")
+    }
+    guard let url = components?.url else { throw URLError(.badURL) }
     var request = URLRequest(url: url, timeoutInterval: timeout)
     request.setValue("Bearer \(connection.token)", forHTTPHeaderField: "Authorization")
     return request
@@ -110,5 +126,29 @@ extension ServerClient: SettingsServer {
     let (method, path) = refresh ? ("POST", "/providers/models/refresh") : ("GET", "/providers/models")
     // The server starts each agent for them.
     return try await send(method, path, timeout: 60, as: Answer.self).providers
+  }
+}
+
+extension ServerClient: PromptSource {
+  public func files(in cwd: String, matching query: String) async throws -> [FileEntry] {
+    struct Answer: Decodable { let entries: [FileEntry] }
+    return try await send("GET", "/git/files", query: ["path": cwd, "query": query], as: Answer.self).entries
+  }
+
+  public func skills(of provider: ProviderKind, in cwd: String) async throws -> [ProviderSkill] {
+    struct Answer: Decodable { let skills: [ProviderSkill] }
+    // The server starts the agent for them.
+    let path = "/providers/\(provider.rawValue)/skills"
+    return try await send("GET", path, query: ["cwd": cwd], timeout: 60, as: Answer.self).skills
+  }
+}
+
+extension ServerClient: AttachmentServer {
+  public func upload(_ data: Data, name: String, mimeType: String) async throws -> Attachment {
+    var request = try request("/attachments", query: ["name": name, "mimeType": mimeType], timeout: 60)
+    request.httpMethod = "POST"
+    request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+    request.httpBody = data
+    return try await answer(to: request, as: Attachment.self)
   }
 }
