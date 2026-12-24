@@ -1,0 +1,340 @@
+{
+  "parts": [
+    {
+      "part": "Sidebar",
+      "id": "",
+      "state": {
+        "connected": true,
+        "projects": [
+          {
+            "cwd": "/code/app",
+            "name": "app",
+            "disambiguator": "code",
+            "collapsed": false,
+            "creating": false,
+            "approvalCount": 1,
+            "worktrees": [
+              {
+                "path": "/code/app",
+                "label": "main",
+                "branch": "main",
+                "unnamed": false,
+                "isRoot": true,
+                "runningCount": 0,
+                "approvalCount": 0,
+                "setupStatus": null,
+                "deleting": false
+              },
+              {
+                "path": "/wt/one",
+                "label": "新しいワークツリー",
+                "branch": null,
+                "unnamed": true,
+                "isRoot": false,
+                "runningCount": 0,
+                "approvalCount": 0,
+                "setupStatus": "running",
+                "deleting": false
+              },
+              {
+                "path": "/wt/two",
+                "label": "feat/two",
+                "branch": "feat/two",
+                "unnamed": false,
+                "isRoot": false,
+                "runningCount": 1,
+                "approvalCount": 1,
+                "setupStatus": "completed",
+                "deleting": false
+              },
+              {
+                "path": "/wt/three",
+                "label": "feat/three",
+                "branch": "feat/three",
+                "unnamed": false,
+                "isRoot": false,
+                "runningCount": 0,
+                "approvalCount": 0,
+                "setupStatus": "failed",
+                "deleting": true
+              }
+            ]
+          },
+          {
+            "cwd": "/other/app",
+            "name": "app",
+            "disambiguator": null,
+            "collapsed": true,
+            "creating": true,
+            "approvalCount": 0,
+            "worktrees": []
+          }
+        ],
+        "activePath": "/code/app",
+        "error": "Git リポジトリではありません",
+        "addingProject": false,
+        "removingProject": false,
+        "confirmingRemoval": false
+      }
+    },
+    {
+      "part": "WorktreeGit",
+      "id": "/wt/two",
+      "state": {
+        "path": "/wt/two",
+        "changedFiles": 3,
+        "ahead": 2,
+        "behind": 1,
+        "isPrimary": false
+      }
+    },
+    {
+      "part": "TabBar",
+      "id": "",
+      "state": {
+        "path": "/code/app",
+        "activeKey": "t1",
+        "tabs": [
+          {
+            "key": "t1",
+            "title": "Task",
+            "provider": "claude",
+            "running": true,
+            "approvals": 0
+          },
+          {
+            "key": "t2",
+            "title": "Other",
+            "provider": "antigravity",
+            "running": false,
+            "approvals": 2
+          },
+          {
+            "key": "new-1",
+            "title": "新しいスレッド",
+            "provider": null,
+            "running": false,
+            "approvals": 0
+          }
+        ],
+        "panel": {
+          "tabs": {
+            "items": [
+              "changes",
+              "files"
+            ],
+            "active": "files"
+          },
+          "front": false
+        }
+      }
+    },
+    {
+      "part": "BranchMenu",
+      "id": "",
+      "state": {
+        "lines": {
+          "files": 2,
+          "additions": 10,
+          "deletions": 1
+        },
+        "running": null,
+        "counts": [
+          "↑1"
+        ],
+        "next": {
+          "value": "commit",
+          "label": "コミット可能",
+          "conflict": false
+        },
+        "git": [
+          {
+            "value": "commit",
+            "label": "コミット",
+            "note": null,
+            "disabled": false
+          },
+          {
+            "value": "push",
+            "label": "プッシュ",
+            "note": "↑1",
+            "disabled": true
+          }
+        ],
+        "others": [
+          {
+            "value": "editor",
+            "label": "エディターで開く",
+            "note": null,
+            "disabled": false
+          }
+        ]
+      }
+    },
+    {
+      "part": "SidePanel",
+      "id": "",
+      "state": {
+        "open": true,
+        "width": 520,
+        "resizing": false,
+        "tabs": {
+          "items": [
+            "changes",
+            "files",
+            "history",
+            "terminal-1",
+            "terminal-12"
+          ],
+          "active": "terminal-12"
+        }
+      }
+    },
+    {
+      "part": "PanelButtons",
+      "id": "",
+      "state": {
+        "open": true,
+        "full": false,
+        "terminalRunning": true
+      }
+    }
+  ],
+  "actions": [
+    {
+      "part": "Sidebar",
+      "action": {
+        "_tag": "ClickedAddProject"
+      }
+    },
+    {
+      "part": "Sidebar",
+      "action": {
+        "_tag": "DismissedError"
+      }
+    },
+    {
+      "part": "Sidebar",
+      "action": {
+        "_tag": "ToggledProject",
+        "cwd": "/code/app",
+        "open": false
+      }
+    },
+    {
+      "part": "Sidebar",
+      "action": {
+        "_tag": "ClickedCreateWorktree",
+        "projectCwd": "/code/app"
+      }
+    },
+    {
+      "part": "Sidebar",
+      "action": {
+        "_tag": "ClickedRemoveProject",
+        "cwd": "/code/app"
+      }
+    },
+    {
+      "part": "Sidebar",
+      "action": {
+        "_tag": "SelectedWorktree",
+        "path": "/wt/two"
+      }
+    },
+    {
+      "part": "Sidebar",
+      "action": {
+        "_tag": "ClickedRemoveWorktree",
+        "path": "/wt/two"
+      }
+    },
+    {
+      "part": "TabBar",
+      "action": {
+        "_tag": "SelectedTab",
+        "key": "t2"
+      }
+    },
+    {
+      "part": "TabBar",
+      "action": {
+        "_tag": "MovedTab",
+        "key": "t1",
+        "to": 2
+      }
+    },
+    {
+      "part": "TabBar",
+      "action": {
+        "_tag": "ClosedTab",
+        "key": "t1"
+      }
+    },
+    {
+      "part": "TabBar",
+      "action": {
+        "_tag": "ClickedNewTab"
+      }
+    },
+    {
+      "part": "TabBar",
+      "action": {
+        "_tag": "ClickedNewTerminal"
+      }
+    },
+    {
+      "part": "TabBar",
+      "action": {
+        "_tag": "SelectedPanelTab",
+        "tab": "changes"
+      }
+    },
+    {
+      "part": "TabBar",
+      "action": {
+        "_tag": "ClosedPanelTab",
+        "tab": null
+      }
+    },
+    {
+      "part": "BranchMenu",
+      "action": {
+        "_tag": "PickedItem",
+        "value": "commit"
+      }
+    },
+    {
+      "part": "SidePanel",
+      "action": {
+        "_tag": "ClickedNewTerminal"
+      }
+    },
+    {
+      "part": "SidePanel",
+      "action": {
+        "_tag": "SelectedTab",
+        "tab": "files"
+      }
+    },
+    {
+      "part": "SidePanel",
+      "action": {
+        "_tag": "ClosedTab",
+        "tab": null
+      }
+    },
+    {
+      "part": "PanelButtons",
+      "action": {
+        "_tag": "Toggled"
+      }
+    },
+    {
+      "part": "PanelButtons",
+      "action": {
+        "_tag": "ToggledFull"
+      }
+    }
+  ]
+}

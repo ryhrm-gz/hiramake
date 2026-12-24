@@ -1,0 +1,362 @@
+import HiramakeCore
+import SwiftUI
+
+/// The projects and their worktrees, of which the page shows the picked one. It looks as the page does, in the colors
+/// and sizes of its theme, and not as the system's own lists.
+struct SidebarView: View {
+  let frame: WindowFrame
+  let onOpenSettings: () -> Void
+
+  var body: some View {
+    let state = frame.sidebar
+    VStack(spacing: 0) {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 0) {
+          ProjectsHeading(frame: frame, state: state)
+          if let state, !state.projects.isEmpty {
+            VStack(spacing: 12) {
+              ForEach(state.projects) { ProjectGroup(frame: frame, state: state, project: $0) }
+            }
+          } else {
+            NoProjects(isConnected: state?.connected ?? false)
+          }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      SettingsRow(action: onOpenSettings).padding(8)
+    }
+    .foregroundStyle(Flexoki.tx)
+    .background { Flexoki.side.ignoresSafeArea() }
+    .overlay(alignment: .trailing) { Rectangle().fill(Flexoki.ui).frame(width: 1).ignoresSafeArea() }
+  }
+}
+
+private struct SettingsRow: View {
+  let action: () -> Void
+  @State private var isHovered = false
+
+  var body: some View {
+    SidebarRow(isHovered: isHovered, action: action) {
+      SidebarIcon(symbol: "gearshape")
+      Text("設定")
+    }
+    .onHover { isHovered = $0 }
+  }
+}
+
+private struct ProjectsHeading: View {
+  let frame: WindowFrame
+  let state: SidebarState?
+
+  var body: some View {
+    let isAdding = state?.addingProject ?? false
+    HStack {
+      Text("プロジェクト").font(.system(size: 12)).foregroundStyle(Flexoki.tx2).accessibilityAddTraits(.isHeader)
+      Spacer()
+      Button("プロジェクトを追加", systemImage: "folder.badge.plus") { frame.perform(.addProject) }
+        .buttonStyle(SidebarIconButtonStyle())
+        .help(isAdding ? "プロジェクトを追加中…" : "プロジェクトを追加")
+        .disabled(isAdding || state?.connected != true)
+    }
+    .padding(.leading, 10)
+    .padding(.trailing, 4)
+    .frame(height: 32)
+  }
+}
+
+private struct NoProjects: View {
+  let isConnected: Bool
+
+  var body: some View {
+    Text(isConnected ? "プロジェクトがまだありません。Git リポジトリのフォルダを選択して追加してください。" : "サーバー接続を待機中…")
+      .font(.system(size: 12))
+      .foregroundStyle(Flexoki.tx2)
+      .padding(.vertical, 4)
+      .padding(.horizontal, 10)
+  }
+}
+
+/// The project's row, and under it, unless it is collapsed, those of its worktrees.
+private struct ProjectGroup: View {
+  let frame: WindowFrame
+  let state: SidebarState
+  let project: SidebarState.Project
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    VStack(spacing: 1) {
+      ProjectRow(frame: frame, state: state, project: project)
+      if !project.collapsed {
+        VStack(spacing: 1) {
+          ForEach(project.worktrees) {
+            WorktreeRow(frame: frame, state: state, worktree: $0, git: frame.git[$0.path])
+          }
+        }
+        .transition(.opacity)
+      }
+    }
+    .clipped()
+    .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.25), value: project.collapsed)
+  }
+}
+
+/// A folder that turns into a chevron while the pointer is on the row, the project's name, and what can be done with it.
+private struct ProjectRow: View {
+  let frame: WindowFrame
+  let state: SidebarState
+  let project: SidebarState.Project
+  @State private var isHovered = false
+
+  var body: some View {
+    SidebarRow(isHovered: isHovered, action: toggle) {
+      SidebarIcon(symbol: isHovered ? "chevron.right" : "folder")
+        .rotationEffect(.degrees(isHovered && !project.collapsed ? 90 : 0))
+      Text(project.name).truncationMode(.tail).layoutPriority(1)
+      if let disambiguator = project.disambiguator {
+        Text(disambiguator).font(.system(size: 11)).foregroundStyle(Flexoki.tx2)
+      }
+      Spacer(minLength: 0)
+      if project.collapsed && project.approvalCount > 0 && !showsActions {
+        ApprovalsText(count: project.approvalCount)
+          .fontWeight(.medium)
+          .padding(.horizontal, 7)
+          .padding(.vertical, 2)
+          .background(Flexoki.yeBg2, in: .capsule)
+      }
+      // Room for the buttons, which are not part of the row's own.
+      if showsActions { Color.clear.frame(width: 48, height: 1) }
+    }
+    .accessibilityValue(project.collapsed ? "閉じています" : "開いています")
+    .overlay(alignment: .trailing) {
+      HStack(spacing: 0) {
+        Button("プロジェクト \(project.name) を削除", systemImage: "trash", action: remove)
+          .buttonStyle(SidebarIconButtonStyle(size: 11.5))
+          .help("プロジェクトを削除")
+          .disabled(!canRemove)
+        Button("\(project.name) に新しい Worktree を作成", systemImage: "plus", action: createWorktree)
+          .symbolEffect(.pulse, isActive: project.creating)
+          .help(project.creating ? "Worktree を作成中…" : "新しい Worktree")
+          .disabled(!canCreate)
+      }
+      .buttonStyle(SidebarIconButtonStyle())
+      .padding(.trailing, 4)
+      .opacity(showsActions ? 1 : 0)
+    }
+    .onHover { isHovered = $0 }
+    .help(project.cwd)
+    .contextMenu {
+      Button("新しい Worktree", systemImage: "plus", action: createWorktree).disabled(!canCreate)
+      Divider()
+      Button("プロジェクトを削除…", systemImage: "trash", role: .destructive, action: remove).disabled(!canRemove)
+    }
+  }
+
+  private var showsActions: Bool { isHovered || project.creating }
+  private var canCreate: Bool { state.connected && !project.creating }
+  private var canRemove: Bool { state.connected && !state.removingProject && !state.confirmingRemoval }
+
+  private func toggle() { frame.perform(.toggleProject(cwd: project.cwd, open: project.collapsed)) }
+  private func createWorktree() { frame.perform(.createWorktree(projectCwd: project.cwd)) }
+  private func remove() { frame.perform(.removeProject(cwd: project.cwd)) }
+}
+
+private struct WorktreeRow: View {
+  let frame: WindowFrame
+  let state: SidebarState
+  let worktree: SidebarState.Worktree
+  let git: WorktreeGitState?
+  @State private var isHovered = false
+
+  var body: some View {
+    let isActive = state.activePath == worktree.path
+    SidebarRow(isActive: isActive, isHovered: isHovered, action: select) {
+      WorktreeMark(worktree: worktree).frame(width: 16, height: 16)
+      HStack(spacing: 6) {
+        Text(worktree.label).truncationMode(.tail).foregroundStyle(worktree.unnamed ? Flexoki.tx2 : Flexoki.tx)
+        if git?.isPrimary == true {
+          Image(systemName: "star.fill")
+            .font(.system(size: 11))
+            .foregroundStyle(Flexoki.tx2)
+            .accessibilityLabel("プライマリブランチ")
+            .help("プライマリブランチ")
+        }
+      }
+      Spacer(minLength: 0)
+      // It makes way for the button, but keeps its room, so the name stays as it is.
+      WorktreeNote(worktree: worktree, git: git).opacity(isHovered && canRemove ? 0 : 1)
+    }
+    .accessibilityAddTraits(isActive ? .isSelected : [])
+    .overlay(alignment: .trailing) {
+      if !worktree.isRoot {
+        Button("Worktree \(worktree.label) を削除", systemImage: "trash", action: remove)
+          .buttonStyle(SidebarIconButtonStyle(size: 11.5))
+          .help("Worktree を削除")
+          .disabled(!canRemove)
+          .padding(.trailing, 4)
+          .opacity(isHovered && canRemove ? 1 : 0)
+      }
+    }
+    .onHover { isHovered = $0 }
+    .help(worktree.path)
+    .contextMenu {
+      if !worktree.isRoot {
+        Button("Worktree を削除…", systemImage: "trash", role: .destructive, action: remove).disabled(!canRemove)
+      }
+    }
+  }
+
+  private var canRemove: Bool {
+    !worktree.isRoot && state.connected && !worktree.deleting && !state.confirmingRemoval
+  }
+
+  private func select() { frame.perform(.selectWorktree(path: worktree.path)) }
+  private func remove() { frame.perform(.removeWorktree(path: worktree.path)) }
+}
+
+/// A dot while the worktree waits for an approval, is at work or could not be set up. Its place is kept without one, so
+/// that the names line up with the project's.
+private struct WorktreeMark: View {
+  let worktree: SidebarState.Worktree
+
+  var body: some View {
+    if worktree.approvalCount > 0 {
+      StatusDot(color: Flexoki.ye)
+    } else if worktree.runningCount > 0 || worktree.setupStatus == .running {
+      StatusDot(color: Flexoki.bl, isPulsing: true).accessibilityLabel("実行中")
+    } else if worktree.setupStatus == .failed {
+      StatusDot(color: Flexoki.re)
+    } else {
+      Color.clear
+    }
+  }
+}
+
+/// What the worktree is doing, and what git says of it.
+private struct WorktreeNote: View {
+  let worktree: SidebarState.Worktree
+  let git: WorktreeGitState?
+
+  var body: some View {
+    HStack(spacing: 6) {
+      if worktree.approvalCount > 0 { ApprovalsText(count: worktree.approvalCount) }
+      if worktree.deleting {
+        Text("削除中…")
+      } else if worktree.setupStatus == .running {
+        Text("セットアップ中…")
+      } else if worktree.setupStatus == .failed {
+        Text("セットアップ失敗").foregroundStyle(Flexoki.reTx)
+      }
+      if let git {
+        HStack(spacing: 4) {
+          if git.ahead > 0 { Text("↑\(git.ahead)").help("Upstream より先のコミット") }
+          if git.behind > 0 { Text("↓\(git.behind)").help("Upstream より遅れているコミット") }
+          if git.changedFiles > 0 {
+            Text("\(git.changedFiles)")
+              .font(.system(size: 10))
+              .padding(.horizontal, 4)
+              .frame(minWidth: 16, minHeight: 16)
+              .overlay { Capsule().strokeBorder(Flexoki.ui3) }
+              .help("変更ファイル \(git.changedFiles) 件")
+              .accessibilityLabel("変更ファイル \(git.changedFiles) 件")
+          }
+        }
+      }
+    }
+    .font(.system(size: 11))
+    .monospacedDigit()
+    .foregroundStyle(Flexoki.tx2)
+    .fixedSize()
+  }
+}
+
+private struct ApprovalsText: View {
+  let count: Int
+
+  var body: some View {
+    Text("承認待ち \(count)").font(.system(size: 11)).monospacedDigit().foregroundStyle(Flexoki.yeTx).fixedSize()
+  }
+}
+
+/// A row as wide as the sidebar that does one thing when pressed, filled while it is the one shown or under the pointer.
+/// That is told from outside, where the buttons over the row count as the row.
+private struct SidebarRow<Content: View>: View {
+  var isActive = false
+  let isHovered: Bool
+  let action: () -> Void
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 10) { content }
+        .font(.system(size: 13))
+        .lineLimit(1)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: 32, maxHeight: 32, alignment: .leading)
+        .background(isActive ? Flexoki.side3 : isHovered ? Flexoki.side2 : .clear, in: .rect(cornerRadius: 8))
+        .contentShape(.rect)
+    }
+    .buttonStyle(SidebarRowStyle())
+  }
+}
+
+/// Does not dim what is pressed: the row is large, and it is filled already.
+private struct SidebarRowStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+private struct SidebarIcon: View {
+  let symbol: String
+
+  var body: some View {
+    Image(systemName: symbol)
+      .font(.system(size: 12))
+      .foregroundStyle(Flexoki.tx2)
+      .frame(width: 16, height: 16)
+      .accessibilityHidden(true)
+  }
+}
+
+/// As `iconButtonClass` in the page.
+private struct SidebarIconButtonStyle: ButtonStyle {
+  var size = 13.0
+
+  func makeBody(configuration: Configuration) -> some View { Icon(configuration: configuration, size: size) }
+
+  private struct Icon: View {
+    let configuration: Configuration
+    let size: Double
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
+
+    var body: some View {
+      let isLit = isHovered && isEnabled
+      configuration.label
+        .labelStyle(.iconOnly)
+        .font(.system(size: size))
+        .foregroundStyle(isLit ? Flexoki.tx : Flexoki.tx2)
+        .frame(width: 28, height: 28)
+        .background(isLit ? Flexoki.ui : .clear, in: .rect(cornerRadius: 6))
+        .contentShape(.rect)
+        .opacity(isEnabled ? 1 : 0.45)
+        .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1)
+        .animation(.easeOut(duration: configuration.isPressed ? 0.08 : 0.15), value: configuration.isPressed)
+        .onHover { isHovered = $0 }
+    }
+  }
+}
+
+/// Says by its color how a thread or a worktree is.
+struct StatusDot: View {
+  let color: Color
+  var isPulsing = false
+
+  var body: some View {
+    Image(systemName: "circle.fill")
+      .font(.system(size: 7))
+      .foregroundStyle(color)
+      .symbolEffect(.pulse, isActive: isPulsing)
+  }
+}

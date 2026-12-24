@@ -1,7 +1,8 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { WorktreeUse } from "@hiramake/protocol";
-import { Layout, SidePanelTab } from "../../../state/Layout";
+import { SidePanelTab, TerminalTab } from "@hiramake/protocol/window";
+import { Layout } from "../../../state/Layout";
 import { OpenTabs } from "../../../state/OpenTabs";
 import { SendKey } from "../../../state/SendKey";
 import { GitOperation } from "../../git/lib/gitOperations";
@@ -24,11 +25,10 @@ export const AppModel = Schema.Struct({
    * thread is started. From then on the thread says it is at work.
    */
   gitOperations: Schema.Record(Schema.String, GitOperation),
-  activeTerminals: Schema.Record(Schema.String, Schema.String),
-  /** Whether the pointer holds the closed sidebar out over the main pane. It still does outside the window. */
-  sidebarPeeking: Schema.Boolean,
-  /** Whether the pointer holds the closed side panel out over the main pane, as `sidebarPeeking` does. */
-  sidePanelPeeking: Schema.Boolean,
+  /** The terminal last shown in each worktree, which the shortcuts bring back. */
+  lastTerminals: Schema.Record(Schema.String, TerminalTab),
+  /** While the side panel is full: whether one of its tabs is shown, and not a thread's. */
+  sidePanelInFront: Schema.Boolean,
   /** Whether the side panel is on screen: it still is while it slides out. */
   sidePanelShown: Schema.Boolean,
   error: Schema.NullOr(Schema.String),
@@ -86,23 +86,19 @@ export const AppMessage = UiSchema.TaggedEnum({
   SucceededDeleteThread: {},
   FailedDeleteThread: { message: Schema.String },
   StartedNewThread: { tabId: Schema.String, threadId: Schema.String },
-  ClickedSettings: {},
   /** Another window of the app has saved them. */
   ChangedSendKey: { sendKey: SendKey },
   ToggledTerminal: {},
-  ClosedTerminalDrawer: { path: Schema.String },
-  ResizedTerminalDrawer: { height: Schema.Int },
-  SelectedTerminal: { path: Schema.String, terminalId: Schema.NullOr(Schema.String) },
-  ToggledSidebar: {},
-  EnteredSidebarEdge: {},
-  LeftSidebar: {},
+  ClickedNewTerminal: {},
+  FailedCloseTerminal: { path: Schema.String, tab: TerminalTab, message: Schema.String },
+  SucceededCloseTerminal: {},
   ToggledSidePanel: {},
-  EnteredSidePanelEdge: {},
-  LeftSidePanel: {},
-  /** Opens the panel on the tab, if it is not out. */
-  SelectedSidePanelTab: { tab: SidePanelTab },
+  ToggledFullSidePanel: {},
+  /** Shows the tab, and opens it, and the panel, if they are not. `null` is the launcher. */
+  SelectedSidePanelTab: { tab: Schema.NullOr(SidePanelTab) },
+  ClosedSidePanelTab: { path: Schema.String, tab: Schema.NullOr(SidePanelTab) },
   ResizedSidePanel: { width: Schema.Int },
-  /** The edge of the side panel or the terminal drawer was let go. */
+  /** The edge of the side panel was let go. */
   FinishedResizing: {},
   ClosedSidePanel: {},
   DismissedSidebarError: {},

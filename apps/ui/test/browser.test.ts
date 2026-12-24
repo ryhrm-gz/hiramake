@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Effect, Stream } from "effect";
 import { ConfirmRemoveProject, CopyText } from "../src/services/Commands";
-import { OpenSettings, SendKeyChanges } from "../src/services/AppSettings";
+import { SendKeyChanges } from "../src/services/AppSettings";
 import { ThreadsToOpen } from "../src/services/ThreadsToOpen";
 import type { SendKey } from "../src/state/SendKey";
 import { setGlobal } from "./globals";
@@ -101,11 +101,4 @@ test("a thread that the app asks for is opened once, also one from before the pa
     );
   }).pipe(Effect.provide(ThreadsToOpen.layer), Effect.runPromise);
   expect(seen).toEqual(["t1", "t2"]);
-});
-
-test("the settings are the app's to open", async () => {
-  const opened: Array<string> = [];
-  setGlobal("window", { open: (url: string) => opened.push(url) });
-  await OpenSettings.make().effect.pipe(Effect.provide(OpenSettings.layer), Effect.runPromise);
-  expect(opened).toEqual(["hiramake:settings"]);
 });

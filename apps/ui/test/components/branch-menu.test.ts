@@ -1,296 +1,190 @@
 import { expect, test } from "bun:test";
-import type { GitFileStatus, GitStatus } from "@hiramake/protocol";
+import type { GitStatus } from "@hiramake/protocol";
+import { BranchMenuAction } from "@hiramake/protocol/window";
 import { Effect } from "effect";
-import { Menu } from "effect/ui/kit";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator } from "effect/ui/testing";
-import { BranchMenuEvents, BranchMenuNoDeps } from "../../src/components/app/BranchMenu";
+import { HtmlScene } from "effect/ui/html/testing";
+import { BranchMenuEvents, BranchMenuNoDeps, buildBranchMenuState } from "../../src/components/app/BranchMenu";
+import { ShowBranchMenu } from "../../src/components/app/lib/windowParts";
+import { GIT_OPERATION_LABELS, GitOperation } from "../../src/components/git/lib/gitOperations";
 import { conflictedFile, modifiedFile, untrackedFile } from "../../src/fixtures/git";
 import { makeGitStatus } from "./lib/builders";
-import { openMenu, pickItem } from "./lib/scene";
 
-test("BranchMenu shows the uncommitted lines, and what can be done with the worktree", () => {
-  const path = "/Users/me/hiramake";
-  const file = {
-    origPath: null,
-    staged: null,
-    unstaged: "modified",
-    stagedAdditions: null,
-    stagedDeletions: null,
-    binary: false,
-  } as const;
-  const trigger = HtmlLocator.role("button");
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, connected: true, running: null });
-    // Until git's status is read, there are no counts
-    s.expect(trigger)
-      .toHaveText("")
-      .loaded(
-        "status",
-        makeGitStatus(path, {
-          files: [
-            { ...file, path: "a.ts", unstagedAdditions: 5, unstagedDeletions: 1 },
-            {
-              ...file,
-              path: "b.ts",
-              staged: "modified",
-              stagedAdditions: 2,
-              stagedDeletions: 0,
-              unstagedAdditions: 3,
-              unstagedDeletions: 0,
-            },
-          ],
-        }),
-      )
-      .expect(trigger)
-      .toHaveText("未コミットの変更+10−1コミット可能")
-      .expect(HtmlLocator.role("menuitem"))
-      .toBeAbsent()
-      .childEmit(Menu, "menu", openMenu);
-    expect(s.all(HtmlLocator.role("menuitem")).map((item) => Locator.textOf(item))).toEqual([
-      "コミット",
-      "コミットしてプッシュ",
-      "プッシュ",
-      "変更2",
-      "エディターで開く",
-      "ターミナルで開く",
-      "パスをコピー",
-    ]);
-    s.childEmit(Menu, "menu", pickItem("commit"))
-      .emitted(BranchMenuEvents.PickedGitOperation({ operation: "commit" }))
-      .childEmit(Menu, "menu", pickItem("push"))
-      .emitted(BranchMenuEvents.PickedGitOperation({ operation: "push" }))
-      .childEmit(Menu, "menu", pickItem("changes"))
-      .emitted(BranchMenuEvents.ClickedChanges())
-      .childEmit(Menu, "menu", pickItem("editor"))
-      .emitted(BranchMenuEvents.ClickedOpenInEditor())
-      .childEmit(Menu, "menu", pickItem("terminal"))
-      .emitted(BranchMenuEvents.ClickedOpenInTerminal())
-      .childEmit(Menu, "menu", pickItem("copy-path"))
-      .emitted(BranchMenuEvents.ClickedCopyPath());
+const path = "/Users/me/wt/feat";
 
-    s.loaded("status", makeGitStatus(path)).expect(trigger).toHaveText("変更なし");
-  }).pipe(Effect.scoped, Effect.runSync);
+type Options = Partial<Omit<Parameters<typeof buildBranchMenuState>[0], "status">>;
+
+const base = { connected: true, running: null, hasSetup: false, setupRunning: false } as const;
+
+/** The menu of a worktree with this git status; null while it is not read. */
+const menuOf = (status: Partial<GitStatus> | null, options: Options = {}) => {
+  const state = buildBranchMenuState({
+    ...base,
+    ...options,
+    status: status === null ? null : makeGitStatus(path, { branch: "feat", ...status }),
+  });
+  const item = (value: string) => [...state.git, ...state.others].find((candidate) => candidate.value === value);
+  return {
+    state,
+    item,
+    /** What the button says after the lines. */
+    says: [...state.counts, state.running ?? state.next?.label].filter((text) => text !== undefined),
+    enabled: (operation: GitOperation) => item(operation)?.disabled === false,
+    /** The item as it reads, with its note. */
+    reads: (operation: GitOperation) => {
+      const found = item(operation);
+      return found === undefined ? undefined : `${found.label}${found.note === null ? "" : ` ${found.note}`}`;
+    },
+  };
+};
+
+test("the branch's menu counts the uncommitted lines, once git's status is read", () => {
+  expect(menuOf(null).state).toMatchObject({ lines: null, counts: [], next: null });
+  expect(menuOf({}).state).toMatchObject({ lines: { files: 0, additions: 0, deletions: 0 }, next: null });
+
+  const file = { ...modifiedFile("b.ts", 3, 0), staged: "modified", stagedAdditions: 2, stagedDeletions: 0 } as const;
+  const { state } = menuOf({ files: [modifiedFile("a.ts", 5, 1), file] });
+  expect(state.lines).toEqual({ files: 2, additions: 10, deletions: 1 });
+  expect(state.git.map(({ label }) => label)).toEqual(["コミット", "コミットしてプッシュ", "プッシュ"]);
+  expect(state.others.map(({ label, note }) => [label, note])).toEqual([
+    ["変更", "2"],
+    ["エディターで開く", null],
+    ["ターミナルで開く", null],
+    ["パスをコピー", null],
+  ]);
 });
 
-test("BranchMenu marks changes that can be committed, and offers the commit only then", () => {
-  const path = "/Users/me/hiramake";
-  const props = { path, connected: true, running: null };
-  const trigger = HtmlLocator.role("button");
-  const commit = HtmlLocator.role("menuitem", { name: /^コミット(?!して)/ });
-  const status = (...files: ReadonlyArray<GitFileStatus>) => makeGitStatus(path, { files });
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, props);
-    const expectCommit = (label: string, text: string, enabled: boolean) => {
-      s.expect(trigger).toHaveText(label).expect(commit).toHaveText(text);
-      s.expect(commit).toHaveAttribute("aria-disabled", enabled ? false : "true");
-    };
-    s.loaded("status", status()).childEmit(Menu, "menu", openMenu);
-    expectCommit("変更なし", "コミット", false);
+test("the branch's menu marks changes that can be committed, and offers the commit only then", () => {
+  expect(menuOf({}).enabled("commit")).toBe(false);
 
-    const changed = status(modifiedFile("a.ts", 2, 0), untrackedFile("b.ts", 3));
-    s.loaded("status", changed);
-    expectCommit("未コミットの変更+5−0コミット可能", "コミット", true);
-    s.props({ ...props, connected: false });
-    expectCommit("", "コミット", false);
-    s.props({ ...props, running: "commit" }).loaded("status", changed);
-    expectCommit("未コミットの変更+5−0コミット中…", "コミット実行中…", false);
+  const changed = { files: [modifiedFile("a.ts", 2, 0), untrackedFile("b.ts", 3)] };
+  const menu = menuOf(changed);
+  expect(menu.state.next).toEqual({ value: "commit", label: "コミット可能", conflict: false });
+  expect(menu.enabled("commit")).toBe(true);
+  expect(menuOf(changed, { connected: false }).enabled("commit")).toBe(false);
 
-    s.props(props).loaded("status", status(modifiedFile("a.ts", 2, 0), conflictedFile("c.ts")));
-    expectCommit("未コミットの変更+14−4競合あり", "コミット競合を解決してください", false);
-  }).pipe(Effect.scoped, Effect.runSync);
+  const running = menuOf(changed, { running: "commit" });
+  expect(running.says).toEqual(["コミット中…"]);
+  expect(running.reads("commit")).toBe("コミット 実行中…");
+  expect(running.enabled("commit")).toBe(false);
+
+  const conflicted = menuOf({ files: [modifiedFile("a.ts", 2, 0), conflictedFile("c.ts")] });
+  expect(conflicted.state.next).toEqual({ value: "resolveConflicts", label: "競合あり", conflict: true });
+  expect(conflicted.reads("commit")).toBe("コミット 競合を解決してください");
+  expect(conflicted.enabled("commit")).toBe(false);
 });
 
-test("BranchMenu marks a branch with commits to push once there is nothing to commit", () => {
-  const path = "/Users/me/hiramake";
-  const props = { path, connected: true, running: null };
-  const trigger = HtmlLocator.role("button");
-  const push = HtmlLocator.role("menuitem", { name: /^プッシュ/ });
+test("the branch's menu marks commits to push once there is nothing to commit", () => {
+  const push = (ahead: number, behind: number) => ({ push: { remote: "origin", ahead, behind } });
+  for (const [status, reads] of [
+    [{}, "プッシュ"],
+    [push(0, 0), "プッシュ"],
+    [push(1, 2), "プッシュ リモートが 2 件先行"],
+  ] as const) {
+    const menu = menuOf(status);
+    expect(menu.says).toEqual([]);
+    expect(menu.reads("push")).toBe(reads);
+    expect(menu.enabled("push")).toBe(false);
+  }
+
+  const ahead = menuOf(push(3, 0));
+  expect(ahead.says).toEqual(["プッシュ可能"]);
+  expect(ahead.reads("push")).toBe("プッシュ ↑3");
+  expect(ahead.enabled("push")).toBe(true);
+  const both = menuOf({ ...push(3, 0), files: [modifiedFile("a.ts", 2, 0)] });
+  expect(both.says).toEqual(["↑3", "コミット可能"]);
+  expect(both.enabled("push")).toBe(true);
+  expect(menuOf(push(3, 0), { running: "push" }).says).toEqual(["プッシュ中…"]);
+});
+
+test("the branch's menu offers the merge into the base branch, and marks it once there is nothing to push", () => {
+  // A project's own folder has no base branch
+  expect(menuOf({}).item("mergeIntoBase")).toBeUndefined();
+  const even = menuOf({ baseBranch: "main" });
+  expect(even.says).toEqual([]);
+  expect(even.reads("mergeIntoBase")).toBe("main にマージ");
+  expect(even.enabled("mergeIntoBase")).toBe(false);
+
+  const ahead = { baseBranch: "main", commitsAheadOfBase: 2 };
+  const unpushed = menuOf({ ...ahead, push: { remote: "origin", ahead: 2, behind: 0 } });
+  expect(unpushed.says).toEqual(["プッシュ可能"]);
+  expect(unpushed.reads("mergeIntoBase")).toBe("main にマージ 2 コミット");
+  expect(unpushed.enabled("mergeIntoBase")).toBe(true);
+  expect(menuOf(ahead).says).toEqual(["マージ可能"]);
+  const running = menuOf(ahead, { running: "mergeIntoBase" });
+  expect(running.says).toEqual(["マージ中…"]);
+  expect(running.enabled("mergeIntoBase")).toBe(false);
+});
+
+test("the branch's menu offers to take in the base branch, and marks it once nothing else is next", () => {
+  expect(menuOf({}).item("mergeFromBase")).toBeUndefined();
+  expect(menuOf({ baseBranch: "main" }).reads("mergeFromBase")).toBe("main を取り込む");
+  expect(menuOf({ baseBranch: "main" }).enabled("mergeFromBase")).toBe(false);
+
+  const behind = { baseBranch: "main", commitsBehindBase: 3 };
+  expect(menuOf(behind).says).toEqual(["取り込み可能"]);
+  expect(menuOf(behind).reads("mergeFromBase")).toBe("main を取り込む ↓3");
+  expect(menuOf(behind).enabled("mergeFromBase")).toBe(true);
+  expect(menuOf({ ...behind, commitsAheadOfBase: 2 }).says).toEqual(["↓3", "マージ可能"]);
+  const push = { remote: "origin", ahead: 1, behind: 0 };
+  expect(menuOf({ ...behind, push }).says).toEqual(["↓3", "プッシュ可能"]);
+  const changed = menuOf({ ...behind, push, files: [modifiedFile("a.ts", 2, 0)] });
+  expect(changed.says).toEqual(["↑1", "↓3", "コミット可能"]);
+  expect(changed.enabled("mergeFromBase")).toBe(true);
+  expect(menuOf({ ...behind, files: [conflictedFile("a.ts")] }).enabled("mergeFromBase")).toBe(false);
+  expect(menuOf(behind, { running: "mergeFromBase" }).says).toEqual(["取り込み中…"]);
+});
+
+test("the branch's menu offers a pull request, a commit that is pushed at once and a resolution where they apply", () => {
+  const push = { remote: "origin", ahead: 0, behind: 0 };
+  const files = [modifiedFile("a.ts", 2, 0)];
+  const noBase = menuOf({ files });
+  expect(noBase.enabled("commitAndPush")).toBe(false);
+  expect(noBase.item("createPullRequest")).toBeUndefined();
+  expect(noBase.item("resolveConflicts")).toBeUndefined();
+  expect(menuOf({ files, push }).enabled("commitAndPush")).toBe(true);
+  expect(menuOf({ files, push: { ...push, behind: 1 } }).enabled("commitAndPush")).toBe(false);
+
+  // With a base branch, what is uncommitted is enough for a pull request, and commits may conflict with that one.
+  const even = menuOf({ baseBranch: "main", push });
+  expect(even.enabled("createPullRequest")).toBe(false);
+  expect(even.enabled("resolveConflicts")).toBe(false);
+  expect(menuOf({ baseBranch: "main", files, push }).enabled("createPullRequest")).toBe(true);
+  const ahead = { baseBranch: "main", commitsAheadOfBase: 2 };
+  expect(menuOf(ahead).enabled("createPullRequest")).toBe(false);
+  expect(menuOf(ahead).reads("resolveConflicts")).toBe(GIT_OPERATION_LABELS.resolveConflicts);
+  expect(menuOf(ahead).enabled("resolveConflicts")).toBe(true);
+  expect(menuOf({ ...ahead, push }).enabled("createPullRequest")).toBe(true);
+
+  const conflicted = menuOf({ ...ahead, files: [conflictedFile("a.ts"), conflictedFile("b.ts")] });
+  expect(conflicted.reads("resolveConflicts")).toBe("競合を解決 2 件");
+  expect(conflicted.enabled("resolveConflicts")).toBe(true);
+  expect(conflicted.enabled("mergeIntoBase")).toBe(false);
+});
+
+test("the branch's menu offers the setup where the project has one", () => {
+  expect(menuOf({}).item("run-setup")).toBeUndefined();
+  expect(menuOf({}, { hasSetup: true }).item("run-setup")).toMatchObject({ note: null, disabled: false });
+  expect(menuOf({}, { hasSetup: true, setupRunning: true }).item("run-setup")).toMatchObject({
+    note: "実行中…",
+    disabled: true,
+  });
+});
+
+test("BranchMenu has the app show its menu, and reports what is picked in it", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, props);
-    const expectPush = (overrides: Partial<GitStatus>, label: string, text: string, enabled: boolean) =>
-      s
-        .loaded("status", makeGitStatus(path, overrides))
-        .expect(trigger)
-        .toHaveText(label)
-        .expect(push)
-        .toHaveText(text)
-        .expect(push)
-        .toHaveAttribute("aria-disabled", enabled ? false : "true");
-    s.loaded("status", makeGitStatus(path)).childEmit(Menu, "menu", openMenu);
-    expectPush({}, "変更なし", "プッシュ", false);
-    expectPush({ push: { remote: "origin", ahead: 0, behind: 0 } }, "変更なし", "プッシュ", false);
-    expectPush({ push: { remote: "origin", ahead: 1, behind: 2 } }, "変更なし", "プッシュリモートが 2 件先行", false);
-    const ahead = { push: { remote: "origin", ahead: 3, behind: 0 } };
-    expectPush(ahead, "変更なしプッシュ可能", "プッシュ↑3", true);
-    expectPush(
-      { ...ahead, files: [modifiedFile("a.ts", 2, 0)] },
-      "未コミットの変更+2−0↑3コミット可能",
-      "プッシュ↑3",
-      true,
+    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, connected: true, running: null, hasSetup: true });
+    const status = makeGitStatus(path, { baseBranch: "main" });
+    s.loaded("status", status).expectMount(
+      ShowBranchMenu({ state: buildBranchMenuState({ ...base, hasSetup: true, status }) }),
     );
-    s.props({ ...props, running: "push" });
-    expectPush(ahead, "変更なしプッシュ中…", "プッシュ実行中…", false);
-  }).pipe(Effect.scoped, Effect.runSync);
-});
-
-test("BranchMenu offers the merge into the base branch, and marks it once there is nothing to push", () => {
-  const path = "/Users/me/wt/feat";
-  const trigger = HtmlLocator.role("button");
-  const merge = HtmlLocator.role("menuitem", { name: /にマージ/ });
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, connected: true, running: null });
-    const load = (overrides: Partial<GitStatus>) =>
-      s.loaded("status", makeGitStatus(path, { branch: "feat", ...overrides }));
-    // A project's own folder has no base branch
-    load({}).childEmit(Menu, "menu", openMenu).expect(merge).toBeAbsent();
-    load({ baseBranch: "main" })
-      .expect(trigger)
-      .toHaveText("変更なし")
-      .expect(merge)
-      .toHaveText("main にマージ")
-      .expect(merge)
-      .toHaveAttribute("aria-disabled", "true");
-    const ahead = { baseBranch: "main", commitsAheadOfBase: 2 };
-    load({ ...ahead, push: { remote: "origin", ahead: 2, behind: 0 } })
-      .expect(trigger)
-      .toHaveText("変更なしプッシュ可能")
-      .expect(merge)
-      .toHaveText("main にマージ2 コミット")
-      .expect(merge)
-      .toHaveAttribute("aria-disabled", false);
-    load(ahead)
-      .expect(trigger)
-      .toHaveText("変更なしマージ可能")
-      .childEmit(Menu, "menu", pickItem("mergeIntoBase"))
-      .emitted(BranchMenuEvents.PickedGitOperation({ operation: "mergeIntoBase" }));
-    s.props({ path, connected: true, running: "mergeIntoBase" });
-    load(ahead).expect(trigger).toHaveText("変更なしマージ中…").expect(merge).toHaveAttribute("aria-disabled", "true");
-  }).pipe(Effect.scoped, Effect.runSync);
-});
-
-test("BranchMenu offers to take in the base branch, and marks it once nothing else is next", () => {
-  const path = "/Users/me/wt/feat";
-  const trigger = HtmlLocator.role("button");
-  const takeIn = HtmlLocator.role("menuitem", { name: /を取り込む/ });
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, connected: true, running: null });
-    const load = (overrides: Partial<GitStatus>) =>
-      s.loaded("status", makeGitStatus(path, { branch: "feat", ...overrides }));
-    load({}).childEmit(Menu, "menu", openMenu).expect(takeIn).toBeAbsent();
-    load({ baseBranch: "main" })
-      .expect(takeIn)
-      .toHaveText("main を取り込む")
-      .expect(takeIn)
-      .toHaveAttribute("aria-disabled", "true");
-    const behind = { baseBranch: "main", commitsBehindBase: 3 };
-    load(behind)
-      .expect(trigger)
-      .toHaveText("変更なし取り込み可能")
-      .expect(takeIn)
-      .toHaveText("main を取り込む↓3")
-      .expect(takeIn)
-      .toHaveAttribute("aria-disabled", false)
-      .childEmit(Menu, "menu", pickItem("mergeFromBase"))
-      .emitted(BranchMenuEvents.PickedGitOperation({ operation: "mergeFromBase" }));
-    load({ ...behind, commitsAheadOfBase: 2 })
-      .expect(trigger)
-      .toHaveText("変更なし↓3マージ可能");
-    const push = { remote: "origin", ahead: 1, behind: 0 };
-    load({ ...behind, push })
-      .expect(trigger)
-      .toHaveText("変更なし↓3プッシュ可能");
-    load({ ...behind, push, files: [modifiedFile("a.ts", 2, 0)] })
-      .expect(trigger)
-      .toHaveText("未コミットの変更+2−0↑1↓3コミット可能")
-      .expect(takeIn)
-      .toHaveAttribute("aria-disabled", false);
-    load({ ...behind, files: [conflictedFile("a.ts")] })
-      .expect(takeIn)
-      .toHaveAttribute("aria-disabled", "true");
-    s.props({ path, connected: true, running: "mergeFromBase" });
-    load(behind).expect(trigger).toHaveText("変更なし取り込み中…").expect(takeIn).toHaveText("main を取り込む実行中…");
-  }).pipe(Effect.scoped, Effect.runSync);
-});
-
-test("BranchMenu offers a pull request, a commit that is pushed at once and a resolution where they apply", () => {
-  const path = "/Users/me/wt/feat";
-  const item = (name: string | RegExp) => HtmlLocator.role("menuitem", { name });
-  const both = item("コミットしてプッシュ");
-  const pullRequest = item("PR を作成");
-  const resolve = item(/^競合を解決/);
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, { path, connected: true, running: null });
-    const load = (overrides: Partial<GitStatus>) =>
-      s.loaded("status", makeGitStatus(path, { branch: "feat", ...overrides }));
-    const disabled = (value: boolean) => ["aria-disabled", value ? "true" : false] as const;
-    const push = { remote: "origin", ahead: 0, behind: 0 };
-    const files = [modifiedFile("a.ts", 2, 0)];
-    load({ files })
-      .childEmit(Menu, "menu", openMenu)
-      .expect(both)
-      .toHaveAttribute(...disabled(true))
-      .expect(pullRequest)
-      .toBeAbsent()
-      .expect(resolve)
-      .toBeAbsent();
-    load({ files, push })
-      .expect(both)
-      .toHaveAttribute(...disabled(false));
-    load({ files, push: { ...push, behind: 1 } })
-      .expect(both)
-      .toHaveAttribute(...disabled(true));
-
-    // With a base branch, what is uncommitted is enough for a pull request, and commits may conflict with that one.
-    load({ baseBranch: "main", push })
-      .expect(pullRequest)
-      .toHaveAttribute(...disabled(true))
-      .expect(resolve)
-      .toHaveAttribute(...disabled(true));
-    load({ baseBranch: "main", files, push })
-      .expect(pullRequest)
-      .toHaveAttribute(...disabled(false));
-    const ahead = { baseBranch: "main", commitsAheadOfBase: 2 };
-    load(ahead)
-      .expect(pullRequest)
-      .toHaveAttribute(...disabled(true))
-      .expect(resolve)
-      .toHaveText("競合を解決")
-      .expect(resolve)
-      .toHaveAttribute(...disabled(false))
-      .expect(HtmlLocator.role("button"))
-      .toHaveText("変更なしマージ可能");
-    load({ ...ahead, push })
-      .expect(pullRequest)
-      .toHaveAttribute(...disabled(false))
-      .childEmit(Menu, "menu", pickItem("createPullRequest"))
-      .emitted(BranchMenuEvents.PickedGitOperation({ operation: "createPullRequest" }));
-
-    load({ ...ahead, files: [conflictedFile("a.ts"), conflictedFile("b.ts")] })
-      .expect(resolve)
-      .toHaveText("競合を解決2 件")
-      .expect(resolve)
-      .toHaveAttribute(...disabled(false))
-      .expect(item(/にマージ/))
-      .toHaveAttribute(...disabled(true));
-  }).pipe(Effect.scoped, Effect.runSync);
-});
-
-test("BranchMenu offers running setup when the project has worktree setup configured", () => {
-  const path = "/tmp/repo-wt/feat";
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(BranchMenuNoDeps, {
-      path,
-      connected: true,
-      running: null,
-      hasSetup: true,
-      setupRunning: false,
-    });
-    s.loaded("status", makeGitStatus(path))
-      .childEmit(Menu, "menu", openMenu)
-      .expect(Locator.text("セットアップを実行"))
-      .toExist()
-      .childEmit(Menu, "menu", pickItem("run-setup"))
-      .emitted(BranchMenuEvents.ClickedRunSetup());
+    const pick = (value: string) => s.mounted(ShowBranchMenu, BranchMenuAction.PickedItem({ value }));
+    for (const operation of GitOperation.literals) {
+      pick(operation).emitted(BranchMenuEvents.PickedGitOperation({ operation }));
+    }
+    pick("run-setup").emitted(BranchMenuEvents.ClickedRunSetup());
+    pick("changes").emitted(BranchMenuEvents.ClickedChanges());
+    pick("editor").emitted(BranchMenuEvents.ClickedOpenInEditor());
+    pick("terminal").emitted(BranchMenuEvents.ClickedOpenInTerminal());
+    pick("copy-path").emitted(BranchMenuEvents.ClickedCopyPath());
   }).pipe(Effect.scoped, Effect.runSync);
 });

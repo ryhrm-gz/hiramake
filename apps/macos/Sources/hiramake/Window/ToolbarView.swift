@@ -1,0 +1,164 @@
+import HiramakeCore
+import SwiftUI
+
+/// What is in the toolbar between the sidebar and the buttons at its end: the shown worktree's tabs and its menu, and
+/// above the side panel the tabs of that one.
+struct ToolbarView: View {
+  let frame: WindowFrame
+  let room: ToolbarRoom
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    GeometryReader { bar in
+      let isOpen = frame.sidePanel?.open ?? false
+      let panel = panelPlace(inBarOf: bar.size.width)
+      // Where the panel begins, as far as it is out, with a gap before it.
+      let mainWidth = isOpen ? panel.minX - 8 : bar.size.width
+      ZStack(alignment: .leading) {
+        HStack(spacing: 8) {
+          if let tabBar = frame.tabBar { WorktreeTabs(frame: frame, state: tabBar) } else { Spacer(minLength: 0) }
+          if let menu = frame.branchMenu {
+            BranchMenuView(state: menu, isShort: mainWidth < 420) { frame.perform(.pickBranchMenuItem($0)) }
+          }
+        }
+        .frame(width: max(mainWidth, 0))
+        if let state = frame.sidePanel {
+          SidePanelTabStrip(frame: frame, state: state)
+            .frame(width: max(panel.width - 8, 0))
+            .background(alignment: .leading) { PanelEdge() }
+            .offset(x: isOpen ? panel.minX + 8 : bar.size.width + 8)
+            .opacity(isOpen ? 1 : 0)
+            .allowsHitTesting(isOpen)
+            .accessibilityHidden(!isOpen)
+        }
+      }
+      // As the page slides the panel below (`SidePanel.ts`).
+      .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: isOpen ? 0.4 : 0.35), value: isOpen)
+    }
+    .frame(height: 36)
+    // The panel's tabs slide out under the buttons, not over them; its edge reaches 8 points up and down.
+    .clipShape(.rect.inset(by: -8))
+  }
+
+  /// The side panel's part of the bar, which ends before the buttons.
+  private func panelPlace(inBarOf barWidth: CGFloat) -> (minX: CGFloat, width: CGFloat) {
+    let width = (frame.sidePanel?.width(inWindowOf: room.windowWidth) ?? 0) - room.trailing
+    return (barWidth - width, width)
+  }
+}
+
+/// Goes on with the line at the side panel's left edge, up to the window's top.
+private struct PanelEdge: View {
+  var body: some View {
+    Rectangle().fill(Flexoki.ui).frame(width: 1, height: 52).offset(x: -8)
+  }
+}
+
+private struct WorktreeTabs: View {
+  let frame: WindowFrame
+  let state: TabBarState
+
+  var body: some View {
+    TabStrip(
+      items: threadTabs + panelTabs,
+      selection: state.panel?.front == true ? TabItem.id(of: state.panel?.tabs.active) : state.activeKey,
+      onSelect: { id in
+        frame.perform(panelTab(id).map(WindowAction.selectFullPanelTab) ?? .selectTab(key: id))
+      },
+      onClose: { id in
+        frame.perform(panelTab(id).map(WindowAction.closeFullPanelTab) ?? .closeTab(key: id))
+      },
+      onMove: { frame.perform(.moveTab(key: $0, to: $1)) }
+    ) {
+      if state.panel == nil {
+        Button("新しいタブ", systemImage: "plus") { frame.perform(.newTab) }.help("新しいタブ")
+      } else {
+        PanelTabMenu(
+          onNewThread: { frame.perform(.newTab) },
+          onPick: { frame.perform(.selectFullPanelTab($0)) },
+          onNewTerminal: { frame.perform(.newFullPanelTerminal) })
+      }
+    }
+    // Another worktree has other tabs, which are not these moved.
+    .id(state.path)
+  }
+
+  private var threadTabs: [TabItem] {
+    state.tabs.enumerated().map { index, tab in
+      TabItem(
+        id: tab.key, title: tab.title, icon: tab.provider.map(TabItem.Icon.provider) ?? .symbol("bubble.left"),
+        isRunning: tab.running, approvals: tab.approvals, index: index)
+    }
+  }
+
+  private var panelTabs: [TabItem] { state.panel?.tabs.tabItems ?? [] }
+
+  /// The outer one is nil if `id` is a thread's; the inner one for the launcher.
+  private func panelTab(_ id: String) -> SidePanelTab?? {
+    state.panel?.tabs.shown.first { TabItem.id(of: $0) == id }
+  }
+}
+
+private struct SidePanelTabStrip: View {
+  let frame: WindowFrame
+  let state: SidePanelState
+
+  var body: some View {
+    TabStrip(
+      items: state.tabs.tabItems,
+      selection: TabItem.id(of: state.tabs.active),
+      onSelect: { id in if let tab = tab(id) { frame.perform(.selectPanelTab(tab)) } },
+      onClose: { id in if let tab = tab(id) { frame.perform(.closePanelTab(tab)) } }
+    ) {
+      PanelTabMenu(
+        onPick: { frame.perform(.selectPanelTab($0)) }, onNewTerminal: { frame.perform(.newPanelTerminal) })
+    }
+  }
+
+  private func tab(_ id: String) -> SidePanelTab?? { state.tabs.shown.first { TabItem.id(of: $0) == id } }
+}
+
+/// The "+" of a tab bar with the side panel's tabs, which opens a menu of what to open in it.
+private struct PanelTabMenu: View {
+  /// In the bar that has the threads' tabs too.
+  var onNewThread: (() -> Void)?
+  let onPick: (SidePanelTab) -> Void
+  let onNewTerminal: () -> Void
+
+  var body: some View {
+    Menu("新しいタブ", systemImage: "plus") {
+      if let onNewThread {
+        Button("新しいスレッド", systemImage: "bubble.left", action: onNewThread)
+        Divider()
+      }
+      Button("変更", systemImage: SidePanelTab.changes.symbol) { onPick(.changes) }
+      Button("ファイル", systemImage: SidePanelTab.files.symbol) { onPick(.files) }
+      Button("履歴", systemImage: SidePanelTab.history.symbol) { onPick(.history) }
+      Button("ターミナル", systemImage: SidePanelTab.terminalSymbol, action: onNewTerminal)
+    }
+    .help("新しいタブ")
+  }
+}
+
+extension TabItem {
+  /// `nil` is the launcher.
+  fileprivate static func id(of tab: SidePanelTab?) -> String { "panel:\(tab?.rawValue ?? "launcher")" }
+}
+
+extension SidePanelTabs {
+  fileprivate var tabItems: [TabItem] {
+    shown.map { TabItem(id: TabItem.id(of: $0), title: title(of: $0), icon: .symbol($0?.symbol ?? "plus")) }
+  }
+}
+
+extension SidePanelTab {
+  fileprivate var symbol: String {
+    switch self {
+    case .changes: "plus.forwardslash.minus"
+    case .files: "folder"
+    case .history: "clock.arrow.circlepath"
+    case .terminal: Self.terminalSymbol
+    }
+  }
+  fileprivate static let terminalSymbol = "terminal"
+}

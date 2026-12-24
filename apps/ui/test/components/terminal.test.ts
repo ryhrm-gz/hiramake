@@ -3,15 +3,17 @@ import type { TerminalInfo } from "@hiramake/protocol";
 import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Component } from "effect/ui";
-import { Tabs } from "effect/ui/kit";
-import type { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
+import { PanelButtonsAction, SidebarAction, SidePanelAction, TabBarAction } from "@hiramake/protocol/window";
 import { HiramakeClient } from "../../src/services/HiramakeClient";
 import { AppNoDeps } from "../../src/components/app/App";
+import { PanelButtonsNoDeps } from "../../src/components/app/PanelButtons";
+import { ShowPanelButtons, ShowSidePanel } from "../../src/components/app/lib/windowParts";
 import { BranchMenuEvents, BranchMenuNoDeps } from "../../src/components/app/BranchMenu";
-import { RevealSelected } from "../../src/components/kit/lib/RevealSelected";
-import { SidebarEvents, SidebarNoDeps } from "../../src/components/app/Sidebar";
+import { SidebarNoDeps } from "../../src/components/app/Sidebar";
+import { SidePanelNoDeps } from "../../src/components/app/SidePanel";
+import { SidePanelEvents } from "../../src/components/app/lib/SidePanelModel";
 import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
 import {
   AddProject,
@@ -32,76 +34,124 @@ import { testConnection } from "../connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
 import { sampleProviderCatalog } from "../../src/fixtures/workspace";
 import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
-import { DragDrawerEdge, DrawerEdgeDrag } from "../../src/components/terminal/lib/DragDrawerEdge";
-import { TerminalDrawerEvents } from "../../src/components/terminal/lib/TerminalDrawerModel";
 import { AttachTerminal } from "../../src/components/terminal/lib/TerminalMounts";
-import { TerminalDrawer } from "../../src/components/terminal/TerminalDrawer";
 import { TerminalPanelNoDeps } from "../../src/components/terminal/TerminalPanel";
 import { TerminalPanelEvents } from "../../src/components/terminal/lib/TerminalPanelModel";
-import { CloseTerminal, CreateTerminal, WorktreeTerminals } from "../../src/services/TerminalQueries";
+import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../../src/services/TerminalQueries";
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { defaultLayout } from "../../src/state/Layout";
 import { makeProject, makeTerminalInfo, makeThread, makeWorkspace, makeWorktree } from "./lib/builders";
 import { unusedGitLayers } from "./lib/layers";
-import { childProps, drawerOpen, railButton, selectTab } from "./lib/scene";
+import { childProps, hasChild, launcherButton, togglePanel } from "./lib/scene";
 
-test("App toggles bottom terminal drawer from its rail button and shortcuts without adding a tab", () => {
-  const repoPath = "/Users/me/hiramake";
-  const wtPath = "/Users/me/wt/feat";
+const repoPath = "/Users/me/hiramake";
+const wtPath = "/Users/me/wt/feat";
+const workspace = makeWorkspace({
+  lastSeq: 2,
+  projects: new Map([[repoPath, makeProject(repoPath)]]),
+  worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat/login")]]),
+  threads: new Map([["t1", makeThread({ projectId: repoPath, worktreeId: wtPath, cwd: wtPath })]]),
+});
+
+/** App with the side panel open, on its launcher. */
+const appWithPanel = Effect.gen(function* () {
+  const s = yield* HtmlScene.make(AppNoDeps, {});
+  return s
+    .loaded("workspace", workspace)
+    .loaded("providerModels", { providers: sampleProviderCatalog })
+    .childEmit(PanelButtonsNoDeps, "panel-buttons", togglePanel)
+    .resolve(SaveLayout, Component.noop);
+});
+
+test("App opens each terminal in a tab of its own, and ends it with the tab", () => {
+  Effect.gen(function* () {
+    const s = yield* appWithPanel;
+    const tabs = () => childProps(s, SidePanelNoDeps).tabs;
+    s.click(launcherButton("ターミナル")).resolve(SaveLayout, Component.noop);
+    expect(tabs()).toEqual({ items: ["terminal-1"], active: "terminal-1" });
+    expect(childProps(s, TerminalPanelNoDeps)).toEqual({ terminalId: "terminal-1", cwd: wtPath, connected: true });
+
+    s.childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.ClickedNewTerminal()).resolve(
+      SaveLayout,
+      Component.noop,
+    );
+    expect(tabs()).toEqual({ items: ["terminal-1", "terminal-2"], active: "terminal-2" });
+    expect(childProps(s, TerminalPanelNoDeps).terminalId).toBe("terminal-2");
+
+    // Closing a tab ends its shell; one that could not be ended has its tab back
+    const close = () =>
+      s
+        .childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.ClosedTab({ tab: "terminal-1" }))
+        .resolve(SaveLayout, Component.noop)
+        .expectExact(CloseTerminal);
+    close();
+    expect(s.pending[0]?.command.args).toEqual({ terminalId: "terminal-1", cwd: wtPath });
+    expect(tabs()).toEqual({ items: ["terminal-2"], active: "terminal-2" });
+    s.fail(CloseTerminal, new CommandError({ message: "still busy" })).resolve(SaveLayout, Component.noop);
+    expect(tabs()).toEqual({ items: ["terminal-2", "terminal-1"], active: "terminal-1" });
+    expect(childProps(s, SidebarNoDeps).error).toBe("still busy");
+    close();
+    s.resolve(CloseTerminal, { terminalId: "terminal-1" });
+
+    // The tab of a shell that has ended closes too. The next terminal is not taken for it
+    s.childEmit(TerminalPanelNoDeps, "terminal-2", TerminalPanelEvents.Exited())
+      .resolve(SaveLayout, Component.noop)
+      .resolve(CloseTerminal, { terminalId: "terminal-2" });
+    expect(tabs()).toEqual({ items: [], active: null });
+    s.click(launcherButton("ターミナル")).resolve(SaveLayout, Component.noop);
+    expect(tabs()).toEqual({ items: ["terminal-3"], active: "terminal-3" });
+
+    // Without the server, the shell would go on without its tab
+    s.loaded("workspace", workspace, { waiting: true }).childEmit(
+      SidePanelNoDeps,
+      "side-panel",
+      SidePanelEvents.ClosedTab({ tab: "terminal-3" }),
+    );
+    expect(tabs().items).toEqual(["terminal-3"]);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App's shortcuts show the terminal last shown, or a new one, and hide it", () => {
   const featView = `worktree:${wtPath}`;
-  const workspace = makeWorkspace({
-    lastSeq: 2,
-    projects: new Map([[repoPath, makeProject(repoPath)]]),
-    worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat/login")]]),
-    threads: new Map([["t1", makeThread({ projectId: repoPath, worktreeId: wtPath, cwd: wtPath })]]),
-  });
-
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
-
+    const panel = () => childProps(s, SidePanelNoDeps);
+    const toggleTerminal = (key: { readonly key: string; readonly ctrl?: boolean; readonly meta?: boolean }) =>
+      s
+        .fireDocument("keydown", { ...key, editable: true })
+        .expectDefaultPrevented()
+        .resolve(SaveLayout, Component.noop);
     s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
-    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false");
-    expect(drawerOpen(s, wtPath)).toBe(false);
 
-    s.click(railButton("ターミナル")).resolve(SaveLayout, Component.noop);
-    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true");
-    expect(childProps(s, WorktreeViewNoDeps, featView)?.tabs).toHaveLength(1);
-    expect(drawerOpen(s, wtPath)).toBe(true);
+    // Ctrl+` and Cmd+J, even while typing
+    toggleTerminal({ key: "`", ctrl: true });
+    expect(panel()).toMatchObject({ open: true, tabs: { items: ["terminal-1"], active: "terminal-1" } });
+    toggleTerminal({ key: "j", meta: true });
+    expect(panel()).toMatchObject({ open: false, tabs: { active: "terminal-1" } });
 
-    // The drawer is resized, and its panel picks a terminal and closes it, for the current worktree
-    s.childEmit(TerminalDrawer, `terminal-drawer:${wtPath}`, TerminalDrawerEvents.Resized({ height: 360 }));
-    expect(childProps(s, TerminalDrawer, `terminal-drawer:${wtPath}`).height).toBe(360);
-    s.expectNone()
-      .childEmit(TerminalDrawer, `terminal-drawer:${wtPath}`, TerminalDrawerEvents.FinishedResizing())
-      .expectExact(SaveLayout);
-    expect(s.pending[0]?.command.args).toEqual({
-      layout: { ...defaultLayout, terminalDrawers: [wtPath], terminalHeight: 360 },
-    });
-    s.resolve(SaveLayout, Component.noop);
-    s.childEmit(
-      TerminalPanelNoDeps,
-      `terminal:${wtPath}`,
-      TerminalPanelEvents.SelectedTerminal({ terminalId: "term-1" }),
-    )
-      .childEmit(TerminalPanelNoDeps, `terminal:${wtPath}`, TerminalPanelEvents.Closed())
+    // Of several, it is the one shown last
+    s.childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.ClickedNewTerminal())
+      .resolve(SaveLayout, Component.noop)
+      .childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.SelectedTab({ tab: "terminal-1" }))
+      .resolve(SaveLayout, Component.noop)
+      .childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedChanges())
       .resolve(SaveLayout, Component.noop);
-    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false");
+    toggleTerminal({ key: "j", meta: true });
+    expect(panel().tabs).toEqual({ items: ["terminal-1", "terminal-2", "changes"], active: "terminal-1" });
 
-    // Ctrl+` and Cmd+J toggle the drawer even while typing inside an editable field
-    s.fireDocument("keydown", { key: "`", ctrl: true }).expectDefaultPrevented().resolve(SaveLayout, Component.noop);
-    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true");
-    s.fireDocument("keydown", { key: "j", meta: true, editable: true })
-      .expectDefaultPrevented()
-      .resolve(SaveLayout, Component.noop);
-    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false");
+    // While the panel is full, hiding it is going back to the thread
+    s.childEmit(PanelButtonsNoDeps, "panel-buttons", PanelButtonsAction.ToggledFull()).resolve(
+      SaveLayout,
+      Component.noop,
+    );
+    toggleTerminal({ key: "j", meta: true });
+    expect(childProps(s, WorktreeViewNoDeps, featView).panel?.front).toBe(false);
+    toggleTerminal({ key: "j", meta: true });
+    expect(childProps(s, WorktreeViewNoDeps, featView).panel?.front).toBe(true);
+    s.childEmit(WorktreeViewNoDeps, featView, TabBarAction.ClickedNewTerminal()).resolve(SaveLayout, Component.noop);
+    expect(childProps(s, WorktreeViewNoDeps, featView).panel?.tabs.active).toBe("terminal-3");
 
-    // Clicking the button opens and closes cleanly
-    s.click(railButton("ターミナル")).resolve(SaveLayout, Component.noop);
-    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true");
-    s.click(railButton("ターミナル")).resolve(SaveLayout, Component.noop);
-    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false");
-
-    // External terminal launcher remains intact
+    // The branch menu's terminal is an app of its own
     s.childEmit(BranchMenuNoDeps, `branch:${wtPath}`, BranchMenuEvents.ClickedOpenInTerminal()).expectExact(
       OpenInTerminal,
     );
@@ -110,225 +160,98 @@ test("App toggles bottom terminal drawer from its rail button and shortcuts with
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("App opens the terminal drawer in each worktree on its own", () => {
-  const repoPath = "/Users/me/hiramake";
-  const wtPath = "/Users/me/wt/feat";
-  const workspace = makeWorkspace({
-    lastSeq: 2,
-    projects: new Map([[repoPath, makeProject(repoPath)]]),
-    worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat/login")]]),
-    threads: new Map([["t1", makeThread({ projectId: repoPath, worktreeId: wtPath, cwd: wtPath })]]),
-  });
-
+test("App keeps the terminals' tabs for each worktree", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(AppNoDeps, {});
+    const s = yield* appWithPanel;
+    s.click(launcherButton("ターミナル")).resolve(SaveLayout, Component.noop);
 
-    s.loaded("workspace", workspace)
-      .loaded("providerModels", { providers: sampleProviderCatalog })
-      .click(railButton("ターミナル"))
-      .resolve(SaveLayout, Component.noop);
-    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true");
-    s.childEmit(
-      TerminalPanelNoDeps,
-      `terminal:${wtPath}`,
-      TerminalPanelEvents.SelectedTerminal({ terminalId: "term-feat" }),
-    );
+    // The panel stays open on another worktree, but without the tab, so no terminal starts there
+    s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: repoPath }));
+    expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tabs: { items: [], active: null } });
+    expect(hasChild(s, TerminalPanelNoDeps)).toBe(false);
 
-    // Another worktree's drawer stays closed, so no terminal starts there
-    s.childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: repoPath }));
-    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false");
-    expect(drawerOpen(s, repoPath)).toBe(false);
+    // No two have the same id, in whatever worktree they are
+    s.click(launcherButton("ターミナル")).resolve(SaveLayout, Component.noop);
+    expect(childProps(s, TerminalPanelNoDeps)).toMatchObject({ terminalId: "terminal-2", cwd: repoPath });
 
-    // Opened there, it has that worktree's terminals
-    s.click(railButton("ターミナル")).resolve(SaveLayout, Component.noop);
-    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true");
-    expect(drawerOpen(s, repoPath)).toBe(true);
-    s.childEmit(
-      TerminalPanelNoDeps,
-      `terminal:${repoPath}`,
-      TerminalPanelEvents.SelectedTerminal({ terminalId: "term-main" }),
-    );
-
-    s.childEmit(TerminalPanelNoDeps, `terminal:${repoPath}`, TerminalPanelEvents.Closed()).resolve(
-      SaveLayout,
-      Component.noop,
-    );
-    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "false");
-
-    // The first worktree's is still open, on the terminal picked there
-    s.childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: wtPath }));
-    s.expect(railButton("ターミナル")).toHaveAttribute("aria-expanded", "true");
-    expect(childProps(s, TerminalPanelNoDeps, `terminal:${wtPath}`).preferredTerminalId).toBe("term-feat");
+    s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: wtPath }));
+    expect(childProps(s, TerminalPanelNoDeps)).toMatchObject({ terminalId: "terminal-1", cwd: wtPath });
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("TerminalDrawer holds its content while open, and reports the drag of its edge", () => {
+const terminalProps = { terminalId: "terminal-1", cwd: "/tmp/repo", connected: true };
+const opened = makeTerminalInfo("terminal-1");
+const attach = AttachTerminal({ terminalId: "terminal-1" });
+
+test("TerminalPanel opens its terminal, connects again when asked, and tells that the shell has ended", () => {
   Effect.gen(function* () {
-    const slots = (h: Html.H<never>) => ({ content: h.div.attr("data-testid", "slot").children("Content") });
-    const edge = HtmlLocator.role("separator", { name: "ターミナルの高さを調整" });
-    const s = yield* HtmlScene.make(TerminalDrawer, { open: true, height: 280 }, { slots });
-    s.expect(Locator.testId("slot"))
-      .toHaveText("Content")
-      .expectMount(DragDrawerEdge())
-      .mounted(DragDrawerEdge, DrawerEdgeDrag.Started())
-      .expect(edge)
-      .toHaveAttribute("class", /(^| )bg-bl/)
-      .mounted(DragDrawerEdge, DrawerEdgeDrag.Moved({ height: 340 }))
-      .emitted(TerminalDrawerEvents.Resized({ height: 340 }))
-      .mounted(DragDrawerEdge, DrawerEdgeDrag.Ended())
-      .emitted(TerminalDrawerEvents.FinishedResizing())
-      .expect(edge)
-      .toHaveAttribute("class", /hover:bg-bl/);
+    const s = yield* HtmlScene.make(TerminalPanelNoDeps, terminalProps);
+    const alert = HtmlLocator.role("alert");
+    s.expectExact(OpenTerminal).expect(Locator.text("ターミナルを起動中…")).toExist();
+    expect(s.pending[0]?.command.args).toEqual({ terminalId: "terminal-1", cwd: "/tmp/repo" });
+    s.resolve(OpenTerminal, opened).expectMount(attach).mounted(AttachTerminal, { _tag: "Connected" });
 
-    const closed = yield* HtmlScene.make(TerminalDrawer, { open: false, height: 280 }, { slots });
-    closed.expect(Locator.testId("slot")).toBeAbsent();
-  }).pipe(Effect.scoped, Effect.runSync);
-});
-
-test("TerminalPanel auto-spawns when empty, handles mount events, Reconnect, and replaces a shell that had ended", () => {
-  const t1 = makeTerminalInfo("term-1");
-  const t2 = makeTerminalInfo("term-2");
-
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(TerminalPanelNoDeps, {
-      cwd: "/tmp/repo",
-      connected: true,
-      preferredTerminalId: null,
-    });
-
-    s.loaded("terminals", [])
-      .expectExact(CreateTerminal)
-      .resolve(CreateTerminal, t1)
-      .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-1" }))
-      .loaded("terminals", [t1])
-      .expectMount(RevealSelected({ selected: true, label: "zsh" }))
-      .expectMount(AttachTerminal({ terminalId: "term-1" }))
-      .mounted(AttachTerminal, { _tag: "Connected" });
-
-    // Disconnecting shows Reconnect button and remounts on click
     s.mounted(AttachTerminal, { _tag: "Disconnected" })
-      .expect(Locator.text("切断"))
-      .toExist()
+      .expect(alert)
+      .toHaveText(/接続が切れました/)
       .click(HtmlLocator.role("button", { name: "再接続" }))
-      .expectMount(AttachTerminal({ terminalId: "term-1" }))
-      .expect(Locator.text("切断"))
+      .resolve(OpenTerminal, opened)
+      .expectMount(attach)
+      .expect(alert)
       .toBeAbsent();
 
-    // A shell that had already ended when it was opened gives its place to a new one, and the drawer stays
-    s.mounted(AttachTerminal, { _tag: "FoundExited" })
-      .expectExact(CloseTerminal)
-      .resolve(CloseTerminal, { terminalId: "term-1" })
-      .expectExact(CreateTerminal)
-      .resolve(CreateTerminal, t2)
-      .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-2" }))
-      .loaded("terminals", [t2])
-      .expectMount(RevealSelected({ selected: true, label: "zsh" }))
-      .expectMount(AttachTerminal({ terminalId: "term-2" }));
+    s.mounted(AttachTerminal, { _tag: "Exited" }).emitted(TerminalPanelEvents.Exited()).expectNone();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("TerminalPanel closes the tab of a shell that ends, and the drawer with the last one", () => {
-  const t1 = makeTerminalInfo("term-1");
-  const t2 = makeTerminalInfo("term-2");
-
+test("TerminalPanel says why its terminal could not be opened, and tries again when asked", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(TerminalPanelNoDeps, {
-      cwd: "/tmp/repo",
-      connected: true,
-      preferredTerminalId: null,
-    });
-
-    s.loaded("terminals", [t1, t2])
-      .expectMount(RevealSelected({ selected: true, label: "zsh" }))
-      .expectMount(RevealSelected({ selected: false, label: "zsh 2" }))
-      .mounted(AttachTerminal, { _tag: "Connected" });
-
-    // Its neighbor is shown in its place
-    s.mounted(AttachTerminal, { _tag: "Exited" })
-      .expectExact(CloseTerminal)
-      .resolve(CloseTerminal, { terminalId: "term-1" })
-      .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-2" }))
-      .loaded("terminals", [t2])
-      .expectMount(AttachTerminal({ terminalId: "term-2" }))
-      .mounted(AttachTerminal, { _tag: "Connected" });
-
-    // The last one closes the drawer, and no new terminal starts
-    s.mounted(AttachTerminal, { _tag: "Exited" })
-      .expectExact(CloseTerminal)
-      .resolve(CloseTerminal, { terminalId: "term-2" })
-      .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: null }), TerminalPanelEvents.Closed())
-      .loaded("terminals", [])
-      .expectNone();
+    const s = yield* HtmlScene.make(TerminalPanelNoDeps, terminalProps);
+    s.fail(OpenTerminal, new CommandError({ message: "no pty" }))
+      .expect(HtmlLocator.role("alert"))
+      .toHaveText(/no pty/)
+      .click(HtmlLocator.role("button", { name: "もう一度試す" }))
+      .expect(HtmlLocator.role("alert"))
+      .toBeAbsent()
+      .resolve(OpenTerminal, opened)
+      .expectMount(attach);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("TerminalPanel supports multiple terminals, tab switching, neighbor kill, closing last without respawn, and Hide", () => {
-  const t1 = makeTerminalInfo("term-1");
-  const t2 = makeTerminalInfo("term-2");
-
+test("TerminalPanel waits for the server, and opens its terminal anew on one that was started again", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(TerminalPanelNoDeps, {
-      cwd: "/tmp/repo",
-      connected: true,
-      preferredTerminalId: null,
-    });
-
-    // Existing terminal -> does NOT auto-spawn
-    s.loaded("terminals", [t1])
-      .expectMount(RevealSelected({ selected: true, label: "zsh" }))
-      .expectMount(AttachTerminal({ terminalId: "term-1" }))
+    const s = yield* HtmlScene.make(TerminalPanelNoDeps, { ...terminalProps, connected: false });
+    s.expect(Locator.text("サーバー接続を待機中…"))
+      .toExist()
+      .expectNone()
+      .props(terminalProps)
+      .resolve(OpenTerminal, opened)
       .mounted(AttachTerminal, { _tag: "Connected" });
 
-    // The first terminal shows as the active tab before any is picked
-    s.expect(HtmlLocator.role("tab", { name: "zsh" })).toHaveAttribute("aria-selected", "true");
-
-    // '+' spawns a second terminal
-    s.click(HtmlLocator.role("button", { name: "新しいターミナル" }))
-      .expectExact(CreateTerminal)
-      .resolve(CreateTerminal, t2)
-      .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-2" }))
-      .loaded("terminals", [t1, t2])
-      .expectMount(RevealSelected({ selected: true, label: "zsh 2" }))
-      .expectMount(AttachTerminal({ terminalId: "term-2" }))
-      .expect(HtmlLocator.role("tab", { name: "zsh 2" }))
-      .toHaveAttribute("aria-selected", "true");
-
-    // Switch back to first tab
-    s.childEmit(Tabs, selectTab("term-1"))
-      .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-1" }))
-      .expectMount(AttachTerminal({ terminalId: "term-1" }));
-
-    // Hide closes drawer without calling CloseTerminal
-    s.click(HtmlLocator.role("button", { name: "ターミナルを隠す" })).emitted(TerminalPanelEvents.Closed());
-
-    // Kill first terminal -> switches to neighbor t2
-    s.click(HtmlLocator.role("button", { name: "ターミナル zsh を終了" }))
-      .expectExact(CloseTerminal)
-      .resolve(CloseTerminal, { terminalId: "term-1" })
-      .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: "term-2" }))
-      .loaded("terminals", [t2])
-      .expectMount(AttachTerminal({ terminalId: "term-2" }));
-
-    // Kill last terminal -> emits SelectedTerminal(null) + Closed and does NOT re-auto-spawn on empty []
-    s.click(HtmlLocator.role("button", { name: "ターミナル zsh を終了" }))
-      .expectExact(CloseTerminal)
-      .resolve(CloseTerminal, { terminalId: "term-2" })
-      .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: null }), TerminalPanelEvents.Closed())
-      .loaded("terminals", [])
+    // Only the connection of the page's events was lost
+    s.props({ ...terminalProps, connected: false })
+      .props(terminalProps)
       .expectNone();
+
+    s.mounted(AttachTerminal, { _tag: "Disconnected" })
+      .props({ ...terminalProps, connected: false })
+      .expect(HtmlLocator.role("button", { name: "再接続" }))
+      .toBeDisabled()
+      .props(terminalProps)
+      .resolve(OpenTerminal, opened)
+      .expectMount(attach);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("App Play integrates bottom terminal drawer with /terminals API (auto-create, add tab, hide, reopen reuse, kill last)", async () => {
+test("App starts a shell for each terminal's tab, keeps it while the panel is closed, and ends it with the tab", async () => {
   const repoPath = "/tmp/term-app";
   const fakeWorkspace = makeWorkspace({
     lastSeq: 1,
     projects: new Map([[repoPath, makeProject(repoPath, { addedSeq: 1 })]]),
   });
 
-  let nextId = 1;
   let serverTerminals: Array<TerminalInfo> = [];
-  const requests: Array<{ method: string; path: string }> = [];
+  const running = () => serverTerminals.map((t) => t.terminalId);
 
   const AppLiveTerm = AppNoDeps.pipe(
     Component.provide(
@@ -338,7 +261,7 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
         RefreshProviderModels.toLayer(() => Effect.void),
         WorktreeTerminals.layer.pipe(Layer.provide(HiramakeClient.layer)),
-        CreateTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
+        OpenTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
         CloseTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
         unusedGitLayers,
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
@@ -361,7 +284,6 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req, url) => {
-        requests.push({ method: req.method, path: url.pathname });
         if (req.method === "GET" && url.pathname === "/terminals") {
           const cwd = url.searchParams.get("cwd");
           const filtered = cwd ? serverTerminals.filter((t) => t.cwd === cwd) : serverTerminals;
@@ -375,13 +297,10 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
             ),
           );
         }
-        if (req.method === "POST" && url.pathname === "/terminals") {
-          const body =
-            req.body._tag === "Uint8Array"
-              ? (JSON.parse(req.body.text ?? new TextDecoder().decode(req.body.body)) as { cwd: string })
-              : { cwd: repoPath };
-          const created = makeTerminalInfo(`term-${nextId++}`, { cwd: body.cwd });
-          serverTerminals = [...serverTerminals, created];
+        if (req.method === "PUT" && url.pathname.startsWith("/terminals/")) {
+          const id = decodeURIComponent(url.pathname.slice("/terminals/".length));
+          const created = makeTerminalInfo(id, { cwd: repoPath });
+          if (!running().includes(id)) serverTerminals = [...serverTerminals, created];
           return Effect.succeed(
             HttpClientResponse.fromWeb(
               req,
@@ -404,79 +323,32 @@ test("App Play integrates bottom terminal drawer with /terminals API (auto-creat
 
   await Effect.gen(function* () {
     const play = yield* HtmlPlay.make(AppLiveTerm, {});
-    const toggleBtn = railButton("ターミナル");
-    const runningBadge = HtmlLocator.role("img", { name: "実行中のターミナルあり" });
-    yield* play.expect(runningBadge).toBeAbsent();
+    const buttons = (state: { readonly open: boolean; readonly terminalRunning: boolean }) =>
+      ShowPanelButtons({ state: { full: false, ...state } });
+    yield* play.expectMount(buttons({ open: false, terminalRunning: false }));
 
-    // Open drawer -> auto-creates term-1
-    yield* play.click(toggleBtn);
-    yield* play.expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
-    yield* play.expect(HtmlLocator.role("tab", { name: "zsh" })).toHaveAttribute("aria-selected", "true");
-    expect(serverTerminals.map((t) => t.terminalId)).toEqual(["term-1"]);
-    yield* play.expect(runningBadge).toExist();
+    yield* play.mounted(ShowPanelButtons, togglePanel);
+    yield* play.click(launcherButton("ターミナル"));
+    yield* play.expectMount(AttachTerminal({ terminalId: "terminal-1" }));
+    yield* play.expectMount(buttons({ open: true, terminalRunning: true }));
+    yield* play.mounted(ShowSidePanel, SidePanelAction.ClickedNewTerminal());
+    yield* play.expectMount(AttachTerminal({ terminalId: "terminal-2" }));
+    expect(running()).toEqual(["terminal-1", "terminal-2"]);
 
-    // Add second terminal via '+'
-    yield* play.click(HtmlLocator.role("button", { name: "新しいターミナル" }));
-    yield* play.expect(HtmlLocator.role("tab", { name: "zsh 2" })).toHaveAttribute("aria-selected", "true");
-    expect(serverTerminals.map((t) => t.terminalId)).toEqual(["term-1", "term-2"]);
-
-    // Hide drawer -> keeps both shells alive on server
-    yield* play.click(HtmlLocator.role("button", { name: "ターミナルを隠す" }));
-    yield* play.expect(toggleBtn).toHaveAttribute("aria-expanded", "false");
+    // Closing the panel leaves both running, and opening it shows the one it was on
+    yield* play.mounted(ShowPanelButtons, togglePanel);
     yield* play.expect(HtmlLocator.role("region", { name: "ターミナル" })).toBeAbsent();
-    expect(serverTerminals).toHaveLength(2);
-    yield* play.expect(runningBadge).toExist();
+    yield* play.expectMount(buttons({ open: false, terminalRunning: true }));
+    yield* play.mounted(ShowPanelButtons, togglePanel);
+    yield* play.expectMount(AttachTerminal({ terminalId: "terminal-2" }));
+    expect(running()).toEqual(["terminal-1", "terminal-2"]);
 
-    // Reopen drawer -> reuses existing terminals and preserves active tab term-2 without POST /terminals
-    const postsBeforeReopen = requests.filter((r) => r.method === "POST").length;
-    yield* play.click(toggleBtn);
-    yield* play.expect(HtmlLocator.role("tab", { name: "zsh 2" })).toHaveAttribute("aria-selected", "true");
-    expect(requests.filter((r) => r.method === "POST").length).toBe(postsBeforeReopen);
-
-    // Kill zsh 2 -> switches to zsh
-    yield* play.click(HtmlLocator.role("button", { name: "ターミナル zsh 2 を終了" }));
-    yield* play.expect(HtmlLocator.role("tab", { name: "zsh" })).toHaveAttribute("aria-selected", "true");
-    expect(serverTerminals.map((t) => t.terminalId)).toEqual(["term-1"]);
-
-    // Kill last zsh -> closes drawer automatically
-    yield* play.click(HtmlLocator.role("button", { name: "ターミナル zsh を終了" }));
-    yield* play.expect(toggleBtn).toHaveAttribute("aria-expanded", "false");
-    yield* play.expect(HtmlLocator.role("tablist", { name: "ターミナル一覧" })).toBeAbsent();
-    yield* play.expect(runningBadge).toBeAbsent();
-    expect(serverTerminals).toEqual([]);
+    yield* play.mounted(ShowSidePanel, SidePanelAction.ClosedTab({ tab: "terminal-2" }));
+    yield* play.expectMount(AttachTerminal({ terminalId: "terminal-1" }));
+    expect(running()).toEqual(["terminal-1"]);
+    yield* play.mounted(ShowSidePanel, SidePanelAction.ClosedTab({ tab: "terminal-1" }));
+    yield* play.expect(launcherButton("ターミナル")).toExist();
+    yield* play.expectMount(buttons({ open: true, terminalRunning: false }));
+    expect(running()).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise);
-});
-
-test("TerminalPanel says why a terminal could not start or end, and keeps its tab", () => {
-  const t1 = makeTerminalInfo("term-1");
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(TerminalPanelNoDeps, {
-      cwd: "/tmp/repo",
-      connected: true,
-      preferredTerminalId: null,
-    });
-    const alert = HtmlLocator.role("alert");
-    s.loaded("terminals", [t1])
-      .mounted(AttachTerminal, { _tag: "Connected" })
-      .expectMount(RevealSelected({ selected: true, label: "zsh" }))
-      .click(HtmlLocator.role("button", { name: "新しいターミナル" }))
-      .fail(CreateTerminal, new CommandError({ message: "no pty" }))
-      .expect(alert)
-      .toHaveText(/no pty/);
-
-    const close = HtmlLocator.role("button", { name: "ターミナル zsh を終了" });
-    s.click(close)
-      .fail(CloseTerminal, new CommandError({ message: "still busy" }))
-      .expect(alert)
-      .toHaveText(/still busy/)
-      .expect(HtmlLocator.role("tab", { name: "zsh" }))
-      .toExist()
-      // It can be closed again
-      .click(close)
-      .expectExact(CloseTerminal)
-      .expect(alert)
-      .toBeAbsent()
-      .resolve(CloseTerminal, { terminalId: "term-1" })
-      .emitted(TerminalPanelEvents.SelectedTerminal({ terminalId: null }), TerminalPanelEvents.Closed());
-  }).pipe(Effect.scoped, Effect.runSync);
 });

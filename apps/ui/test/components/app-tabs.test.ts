@@ -5,10 +5,13 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
+import { SidebarAction, TabBarAction } from "@hiramake/protocol/window";
 import { AppNoDeps } from "../../src/components/app/App";
+import { PanelButtonsNoDeps } from "../../src/components/app/PanelButtons";
+import { ShowPanelButtons, ShowSidebar, ShowTabBar } from "../../src/components/app/lib/windowParts";
 import { ThreadHistory, ThreadHistoryEvents } from "../../src/components/app/ThreadHistory";
-import { SidebarEvents, SidebarNoDeps } from "../../src/components/app/Sidebar";
-import { WorktreeViewEvents, WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
+import { SidebarNoDeps } from "../../src/components/app/Sidebar";
+import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
 import {
   AddProject,
   CommandError,
@@ -35,7 +38,7 @@ import { noOpenTabs, type OpenTabs } from "../../src/state/OpenTabs";
 import { shownPrompt, typedPrompt } from "../prompt-editor";
 import { makeProject, makeThread, makeWorkspace, makeWorktree } from "./lib/builders";
 import { unusedGitLayers, unusedTerminalLayers } from "./lib/layers";
-import { childProps, railButton, sidePanelChildren } from "./lib/scene";
+import { childProps, launcherButton, sidePanelChildren, togglePanel } from "./lib/scene";
 
 test("App deletes a thread from the history once confirmed, closing its tab first", () => {
   const cwd = "/Users/me/hiramake";
@@ -57,7 +60,9 @@ test("App deletes a thread from the history once confirmed, closing its tab firs
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .click(railButton("履歴"))
+      .childEmit(PanelButtonsNoDeps, "panel-buttons", togglePanel)
+      .resolve(SaveLayout, Component.noop)
+      .click(launcherButton("履歴"))
       .resolve(SaveLayout, Component.noop)
       .childEmit(ThreadHistory, history, ThreadHistoryEvents.OpenedThread({ threadId: "t-other" }))
       .resolve(SaveOpenTabs, Component.noop)
@@ -130,7 +135,10 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
       activeKey: "auto:/Users/me/wt/feat",
     });
 
-    s.click(railButton("履歴")).resolve(SaveLayout, Component.noop);
+    s.childEmit(PanelButtonsNoDeps, "panel-buttons", togglePanel)
+      .resolve(SaveLayout, Component.noop)
+      .click(launcherButton("履歴"))
+      .resolve(SaveLayout, Component.noop);
     expect(childProps(s, ThreadHistory)).toMatchObject({
       items: [
         { threadId: "t-recent", title: "Latest task" },
@@ -173,7 +181,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     });
 
     // A new tab is a composer; when it starts a thread the tab becomes that thread
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClickedNewTab())
+    s.childEmit(WorktreeViewNoDeps, featView, TabBarAction.ClickedNewTab())
       .resolve(SaveOpenTabs, Component.noop)
       .expectBound({ panels: ["t-old", "t-recent"], newThreads: ["new-1"], ...sidePanelChildren("/Users/me/wt/feat") });
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
@@ -191,7 +199,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     });
 
     // A dragged tab moves, and the active one stays active
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.MovedTab({ key: "t-old", to: 2 })).resolve(
+    s.childEmit(WorktreeViewNoDeps, featView, TabBarAction.MovedTab({ key: "t-old", to: 2 })).resolve(
       SaveOpenTabs,
       Component.noop,
     );
@@ -199,7 +207,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
       activeKey: "t-new",
       tabs: [{ key: "t-recent" }, { key: "t-new" }, { key: "t-old" }],
     });
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.MovedTab({ key: "t-old", to: 0 })).resolve(
+    s.childEmit(WorktreeViewNoDeps, featView, TabBarAction.MovedTab({ key: "t-old", to: 0 })).resolve(
       SaveOpenTabs,
       Component.noop,
     );
@@ -210,7 +218,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     ]);
 
     // Closing the active tab moves to its neighbour
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClosedTab({ key: "t-new" })).resolve(
+    s.childEmit(WorktreeViewNoDeps, featView, TabBarAction.ClosedTab({ key: "t-new" })).resolve(
       SaveOpenTabs,
       Component.noop,
     );
@@ -220,19 +228,20 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     });
 
     // Each worktree keeps its own tabs
-    s.childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: "/Users/me/hiramake" }));
+    s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: "/Users/me/hiramake" }));
     expect(childProps(s, WorktreeViewNoDeps, rootView)).toMatchObject({
       activeKey: "auto:/Users/me/hiramake",
       tabs: [{ key: "auto:/Users/me/hiramake", title: "新しいスレッド" }],
     });
+    s.click(launcherButton("履歴")).resolve(SaveLayout, Component.noop);
     expect(childProps(s, ThreadHistory).items).toMatchObject([{ threadId: "t-root", title: "Root work" }]);
-    s.childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path: "/Users/me/wt/feat" }));
+    s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: "/Users/me/wt/feat" }));
     expect(childProps(s, WorktreeViewNoDeps, featView).tabs).toHaveLength(2);
 
     // Closing the last tab leaves a fresh composer
-    s.childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClosedTab({ key: "t-old" }))
+    s.childEmit(WorktreeViewNoDeps, featView, TabBarAction.ClosedTab({ key: "t-old" }))
       .resolve(SaveOpenTabs, Component.noop)
-      .childEmit(WorktreeViewNoDeps, featView, WorktreeViewEvents.ClosedTab({ key: "t-recent" }))
+      .childEmit(WorktreeViewNoDeps, featView, TabBarAction.ClosedTab({ key: "t-recent" }))
       .resolve(SaveOpenTabs, Component.noop);
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({
       activeKey: "new-2",
@@ -266,14 +275,14 @@ test("App opens the tabs that were open when it last ran, in their order, and sa
       tabs: [{ key: "t2" }, { key: "new-3" }, { key: "t1" }],
     });
 
-    s.childEmit(WorktreeViewNoDeps, view, WorktreeViewEvents.MovedTab({ key: "t1", to: 0 })).expectExact(SaveOpenTabs);
+    s.childEmit(WorktreeViewNoDeps, view, TabBarAction.MovedTab({ key: "t1", to: 0 })).expectExact(SaveOpenTabs);
     expect(s.pending[0]?.command.args).toEqual({
       openTabs: { tabs: { [path]: { items: [t1, t2, composer], active: "t1" } }, nextTabId: 4 },
     });
 
     // A new composer doesn't take the id of a saved one
     s.resolve(SaveOpenTabs, Component.noop)
-      .childEmit(WorktreeViewNoDeps, view, WorktreeViewEvents.ClickedNewTab())
+      .childEmit(WorktreeViewNoDeps, view, TabBarAction.ClickedNewTab())
       .resolve(SaveOpenTabs, Component.noop);
     expect(childProps(s, WorktreeViewNoDeps, view).tabs.map((tab) => tab.key)).toEqual(["t1", "t2", "new-3", "new-4"]);
   }).pipe(Effect.scoped, Effect.runSync);
@@ -329,7 +338,10 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
       activePath: "/Users/me/hiramake",
       projects: [{ worktrees: [{ path: "/Users/me/hiramake", label: "main" }] }],
     });
-    s.click(railButton("履歴")).resolve(SaveLayout, Component.noop);
+    s.childEmit(PanelButtonsNoDeps, "panel-buttons", togglePanel)
+      .resolve(SaveLayout, Component.noop)
+      .click(launcherButton("履歴"))
+      .resolve(SaveLayout, Component.noop);
     expect(childProps(s, ThreadHistory).items).toMatchObject([
       { threadId: "t-kept", title: "Kept task", removedBranch: "old" },
     ]);
@@ -420,6 +432,15 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     ),
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
+  const threadTab = ShowTabBar({
+    state: {
+      path: "/tmp/wt/repo-one/feat",
+      activeKey: "t1",
+      tabs: [{ key: "t1", title: "Work on feat", provider: "claude", running: false, approvals: 0 }],
+      panel: null,
+    },
+  });
+
   await Effect.gen(function* () {
     const play = yield* HtmlPlay.make(AppTest, {});
     // repo-two has the most recent thread, so its folder opens first, on a new-thread composer
@@ -427,20 +448,21 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     yield* play.mounted(EditPrompt, typedPrompt("Composer draft in repo-two"));
 
     // Open the feat worktree's thread from its history and type a draft into it
-    yield* play.click(HtmlLocator.role("button", { name: /^feat/ }));
+    yield* play.mounted(ShowSidebar, SidebarAction.SelectedWorktree({ path: "/tmp/wt/repo-one/feat" }));
     yield* play.expectMount(shownPrompt(""));
-    yield* play.click(railButton("履歴"));
+    yield* play.mounted(ShowPanelButtons, togglePanel);
+    yield* play.click(launcherButton("履歴"));
     yield* play.click(HtmlLocator.role("button", { name: /^Claude.*Work on feat/ }));
-    yield* play.expect(HtmlLocator.role("tab", { name: /Work on feat/ })).toHaveAttribute("aria-selected", "true");
+    yield* play.expectMount(threadTab);
     yield* play.mounted(EditPrompt, typedPrompt("Reply draft in feat"));
 
     // Back to repo-two: its composer draft is intact
-    yield* play.click(HtmlLocator.role("button", { name: /^trunk/ }));
+    yield* play.mounted(ShowSidebar, SidebarAction.SelectedWorktree({ path: "/tmp/repo-two" }));
     yield* play.expectMount(shownPrompt("Composer draft in repo-two"));
 
     // And feat still has its thread tab and reply draft
-    yield* play.click(HtmlLocator.role("button", { name: /^feat/ }));
-    yield* play.expect(HtmlLocator.role("tab", { name: /Work on feat/ })).toHaveAttribute("aria-selected", "true");
+    yield* play.mounted(ShowSidebar, SidebarAction.SelectedWorktree({ path: "/tmp/wt/repo-one/feat" }));
+    yield* play.expectMount(threadTab);
     yield* play.expectMount(shownPrompt("Reply draft in feat"));
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise);
 });

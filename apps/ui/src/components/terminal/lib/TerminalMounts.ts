@@ -9,10 +9,8 @@ import { onColorSchemeChange, terminalTheme } from "./terminalTheme";
 export const TerminalMountEvent = Schema.Union([
   Schema.TaggedStruct("Connected", {}),
   Schema.TaggedStruct("Disconnected", {}),
-  /** The shell ended while it was shown. */
+  /** The shell has ended. */
   Schema.TaggedStruct("Exited", {}),
-  /** The shell had already ended when the terminal was opened. */
-  Schema.TaggedStruct("FoundExited", {}),
 ]);
 export type TerminalMountEvent = typeof TerminalMountEvent.Type;
 
@@ -185,13 +183,8 @@ export const AttachTerminal = Mount.makeStream(
             const parsed = decodeServerMessage(ev.data);
             if (Option.isNone(parsed)) return;
             const msg = parsed.value;
-            if (msg._tag === "Ready") {
-              if (msg.status === "exited") {
-                exited = true;
-                Queue.offerUnsafe(queue, { _tag: "FoundExited" });
-              } else {
-                Queue.offerUnsafe(queue, { _tag: "Connected" });
-              }
+            if (msg._tag === "Ready" && msg.status === "running") {
+              Queue.offerUnsafe(queue, { _tag: "Connected" });
             } else {
               exited = true;
               Queue.offerUnsafe(queue, { _tag: "Exited" });

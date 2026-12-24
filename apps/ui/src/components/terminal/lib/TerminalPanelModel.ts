@@ -1,41 +1,24 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { TerminalInfo } from "@hiramake/protocol";
 import { TerminalMountEvent } from "./TerminalMounts";
 
-const ConnectionStatus = Schema.Literals(["connecting", "connected", "disconnected"]);
-
 export const TerminalPanelModel = Schema.Struct({
-  activeTerminalId: Schema.NullOr(Schema.String),
-  autoSpawned: Schema.Boolean,
-  closingLast: Schema.Boolean,
-  connection: ConnectionStatus,
-  closingIds: Schema.Array(Schema.String),
-  /** The only terminal had already ended when the drawer opened, and a new one takes its place. */
-  replacing: Schema.Boolean,
-  reconnectNonce: Schema.Int,
+  /** How often the terminal was opened, each time with a new connection. Before the first there is nothing to show. */
+  opened: Schema.Int,
+  connection: Schema.Literals(["connecting", "connected", "disconnected"]),
+  /** Why it could not be opened. */
   error: Schema.NullOr(Schema.String),
 });
 export type TerminalPanelModel = typeof TerminalPanelModel.Type;
 
 export const TerminalPanelMessage = UiSchema.TaggedEnum({
-  LoadedEmptyTerminals: {},
-  ClickedNewTerminal: {},
-  SucceededCreateTerminal: { terminal: TerminalInfo },
-  FailedCreateTerminal: { message: Schema.String },
-  SelectedTab: { terminalId: Schema.String },
-  ClickedCloseTerminal: { terminalId: Schema.String },
-  SucceededCloseTerminal: { terminalId: Schema.String },
-  FailedCloseTerminal: { terminalId: Schema.String, message: Schema.String },
-  SucceededCloseReplaced: { terminalId: Schema.String },
-  ClickedHideDrawer: {},
-  ClickedReconnect: {},
-  TerminalMounted: { terminalId: Schema.String, event: TerminalMountEvent },
-  DismissedError: {},
-});
-
-export const TerminalPanelEvents = UiSchema.TaggedEnum({
-  Closed: {},
-  SelectedTerminal: { terminalId: Schema.NullOr(Schema.String) },
+  FoundServer: {},
+  SucceededOpenTerminal: {},
+  FailedOpenTerminal: { message: Schema.String },
+  ClickedRetry: {},
+  TerminalMounted: { event: TerminalMountEvent },
 });
 export type TerminalPanelMessage = typeof TerminalPanelMessage.Type;
+
+/** Its shell has ended, as with `exit`. */
+export const TerminalPanelEvents = UiSchema.TaggedEnum({ Exited: {} });

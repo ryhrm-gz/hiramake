@@ -1,14 +1,8 @@
-/*
- * A thread's columns are centered on the pane and the rail right of it (`SidePanelRail`, `w-11`) together, not on the
- * pane alone: the left padding is the rail's width more than the right, in a pane of any width.
- */
-const besideRailClass = "w-full mx-auto pl-12 pr-1";
-
 /** The centered column a thread's messages, approvals and composer share. */
-export const threadColumnClass = `${besideRailClass} max-w-193`;
+export const threadColumnClass = "w-full mx-auto px-6.5 max-w-193";
 
 /** The centered column a new thread's composer sits in, also centered from top to bottom. */
-export const newThreadColumnClass = `${besideRailClass} max-w-173 my-auto`;
+export const newThreadColumnClass = "w-full mx-auto px-6.5 max-w-173 my-auto";
 
 /** A thread's pane, which `overThreadPaneClass` covers. */
 export const threadPaneClass = "[anchor-name:--thread-pane] [anchor-scope:--thread-pane]";

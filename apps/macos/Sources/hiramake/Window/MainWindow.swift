@@ -2,15 +2,19 @@ import AppKit
 import HiramakeCore
 import WebKit
 
-/// The window with the UI, a page of the server. Closing it only hides it: the page goes on, with its drafts, until the
+/// The window with the UI, a page of the server in a native frame: a sidebar and a toolbar with the tabs. Closing it only hides it: the page goes on, with its drafts, until the
 /// app quits.
 @MainActor
 final class MainWindow: NSObject {
   /// The page did not load. Not called for one that is already shown.
   private let onFailure: (Error) -> Void
-  private let onOpenSettings: () -> Void
-  private let webView: PageView
+  private let webView: WKWebView
   private let window: NSWindow
+  /// What is around the page, as the page tells it.
+  private let frame = WindowFrame()
+  private let pageWindow: PageWindow
+  private let toolbar: WindowToolbar
+  private var errors: Task<Void, Never>?
   private var background: NSKeyValueObservation?
   private var page: URL?
   /// To be shown once the page is there, so that the window never opens empty.
@@ -20,7 +24,6 @@ final class MainWindow: NSObject {
 
   init(onFailure: @escaping (Error) -> Void, onOpenSettings: @escaping () -> Void) {
     self.onFailure = onFailure
-    self.onOpenSettings = onOpenSettings
     // A prompt is often code, which these would change. The names are WebKit's own.
     UserDefaults.standard.register(defaults: [
       "WebAutomaticQuoteSubstitutionEnabled": false,
@@ -30,7 +33,11 @@ final class MainWindow: NSObject {
     ])
 
     let configuration = WKWebViewConfiguration()
-    webView = PageView(frame: .zero, configuration: configuration)
+    let pageWindow = PageWindow(frame: frame, configuration: configuration)
+    self.pageWindow = pageWindow
+    webView = WKWebView(frame: .zero, configuration: configuration)
+    pageWindow.attach(to: webView)
+    toolbar = WindowToolbar(frame: frame)
     webView.allowsLinkPreview = false
     #if DEBUG
       webView.isInspectable = true
@@ -42,12 +49,16 @@ final class MainWindow: NSObject {
       backing: .buffered, defer: false)
     super.init()
 
-    TitleBar.install(in: window, of: webView)
     webView.navigationDelegate = self
     webView.uiDelegate = self
-    window.contentView = webView
+    window.contentViewController = WindowSplit(
+      sidebar: SidebarView(frame: frame, onOpenSettings: onOpenSettings), page: webView,
+      onSidebarWidth: { pageWindow.setSidebarWidth($0, over: $1) })
+    toolbar.install(in: window)
+    window.setContentSize(NSSize(width: 1200, height: 800))
     window.title = "hiramake"
-    window.contentMinSize = NSSize(width: 480, height: 320)
+    // Room for the sidebar and the side panel at once, with some of the chat between them.
+    window.contentMinSize = NSSize(width: 900, height: 400)
     window.isReleasedWhenClosed = false
     window.isRestorable = false
     window.tabbingMode = .disallowed
@@ -57,6 +68,13 @@ final class MainWindow: NSObject {
     // What shows where the page is not drawn yet, as while the window grows: the page's own background.
     background = webView.observe(\.underPageBackgroundColor, options: .initial) { [weak self] webView, _ in
       MainActor.assumeIsolated { self?.window.backgroundColor = webView.underPageBackgroundColor }
+    }
+    errors = Task { [weak self, frame] in
+      for await error in Observations({ frame.sidebar?.error }) {
+        guard let error, let self else { continue }
+        await Alerts.failed(error, in: window)
+        frame.perform(.dismissError)
+      }
     }
   }
 
@@ -116,14 +134,6 @@ extension MainWindow: NSWindowDelegate {
   func windowWillClose(_ notification: Notification) {
     AppWindows.willClose(window)
   }
-
-  func windowWillEnterFullScreen(_ notification: Notification) {
-    TitleBar.setRoomForButtons(false, in: webView)
-  }
-
-  func windowWillExitFullScreen(_ notification: Notification) {
-    TitleBar.setRoomForButtons(true, in: webView)
-  }
 }
 
 extension MainWindow: WKNavigationDelegate {
@@ -134,8 +144,11 @@ extension MainWindow: WKNavigationDelegate {
     return .cancel
   }
 
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    pageWindow.pageChanged()
+  }
+
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-    if window.styleMask.contains(.fullScreen) { TitleBar.setRoomForButtons(false, in: webView) }
     passThread()
     guard showsWhenLoaded else { return }
     showsWhenLoaded = false
@@ -163,9 +176,7 @@ extension MainWindow: WKUIDelegate {
     _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction,
     windowFeatures: WKWindowFeatures
   ) -> WKWebView? {
-    if let url = action.request.url, let page {
-      if LinkTarget(of: url, page: page) == .settings { onOpenSettings() } else { openElsewhere(url) }
-    }
+    if let url = action.request.url { openElsewhere(url) }
     return nil
   }
 

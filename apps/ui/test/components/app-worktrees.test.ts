@@ -3,9 +3,10 @@ import { defaultSettings, type ThreadState, type WorkspaceState } from "@hiramak
 import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { HtmlScene } from "effect/ui/html/testing";
+import { SidebarAction, TabBarAction } from "@hiramake/protocol/window";
 import { AppNoDeps } from "../../src/components/app/App";
-import { SidebarEvents, SidebarNoDeps } from "../../src/components/app/Sidebar";
-import { WorktreeViewEvents, WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
+import { SidebarNoDeps } from "../../src/components/app/Sidebar";
+import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
 import { CommandError, ConfirmRemoveWorktree, DiscardWorktree, RemoveWorktree } from "../../src/services/Commands";
 import { sampleProviderCatalog } from "../../src/fixtures/workspace";
 import { SaveLayout } from "../../src/services/LayoutStore";
@@ -35,7 +36,7 @@ test("App deletes a worktree after confirmation and falls back to the project fo
     s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
     expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/wt/feat");
 
-    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" })).expectExact(
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" })).expectExact(
       ConfirmRemoveWorktree,
     );
     expect(s.pending[0]?.command.args).toEqual({
@@ -48,7 +49,7 @@ test("App deletes a worktree after confirmation and falls back to the project fo
     // Cancelling does nothing
     s.resolve(ConfirmRemoveWorktree, false)
       .expectNone()
-      .childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }))
+      .childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }))
       .resolve(ConfirmRemoveWorktree, true)
       .expectExact(RemoveWorktree);
     expect(s.pending[0]?.command.args).toEqual({ path: "/Users/me/wt/feat" });
@@ -94,7 +95,7 @@ test("App shows a worktree deletion failure and keeps the worktree", () => {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }));
+      .childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }));
     expect(s.pending[0]?.command.args).toEqual({
       branch: "feat/login",
       threadCount: 0,
@@ -123,7 +124,7 @@ test("App reports a branch that could not be deleted after removing its worktree
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }));
+      .childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }));
     expect(s.pending[0]?.command.args).toMatchObject({ deleteBranch: false });
     s.resolve(ConfirmRemoveWorktree, true)
       .resolve(RemoveWorktree, {
@@ -155,8 +156,8 @@ const closeLastTab = Effect.fnUntraced(function* (workspace: WorkspaceState, pat
   const s = yield* HtmlScene.make(AppNoDeps, {});
   s.loaded("workspace", workspace)
     .loaded("providerModels", { providers: sampleProviderCatalog })
-    .childEmit(SidebarNoDeps, SidebarEvents.SelectedWorktree({ path }))
-    .childEmit(WorktreeViewNoDeps, `worktree:${path}`, WorktreeViewEvents.ClosedTab({ key: `auto:${path}` }))
+    .childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path }))
+    .childEmit(WorktreeViewNoDeps, `worktree:${path}`, TabBarAction.ClosedTab({ key: `auto:${path}` }))
     .resolve(SaveOpenTabs, Component.noop);
   const isDeleting = () => childProps(s, SidebarNoDeps).projects[0]?.worktrees.find((w) => w.path === path)?.deleting;
   return { s, isDeleting };

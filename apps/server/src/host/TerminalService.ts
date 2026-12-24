@@ -127,7 +127,9 @@ export class TerminalService extends Context.Service<
   TerminalService,
   {
     list(cwd?: string): Effect.Effect<ReadonlyArray<TerminalInfo>>;
-    create(input: {
+    /** The terminal of that id, started unless it already runs in the folder. */
+    open(input: {
+      readonly terminalId: string;
       readonly cwd: string;
       readonly cols?: number | undefined;
       readonly rows?: number | undefined;
@@ -233,7 +235,8 @@ export class TerminalService extends Context.Service<
       const terminateSession = Effect.fn("TerminalService.terminateSession")(function* (session: TerminalSession) {
         if (session.closed) return;
         session.closed = true;
-        sessions.delete(session.terminalId);
+        // Unless another has taken its place.
+        if (sessions.get(session.terminalId) === session) sessions.delete(session.terminalId);
 
         for (const sub of [...session.subscribers]) {
           session.subscribers.delete(sub);
@@ -283,36 +286,37 @@ export class TerminalService extends Context.Service<
           return out;
         });
 
-      const create = Effect.fn("TerminalService.create")(function* (input: {
+      const open = Effect.fn("TerminalService.open")(function* (input: {
+        readonly terminalId: string;
         readonly cwd: string;
         readonly cols?: number | undefined;
         readonly rows?: number | undefined;
       }) {
+        const { terminalId } = input;
         const cwd = yield* resolveTarget(input.cwd);
-        if (sessions.size >= limits.maxTotal) {
+        const cmd = yield* resolveShellCommand();
+        const createdAt = DateTime.formatIso(yield* DateTime.now);
+
+        const existing = sessions.get(terminalId);
+        if (existing?.status === "running" && existing.cwd === cwd) return toTerminalInfo(existing);
+        const others = [...sessions.values()].filter((s) => s !== existing);
+        if (others.length >= limits.maxTotal) {
           return yield* new TerminalCreationFailed({
             cwd,
             message: `ターミナルの最大数（合計 ${limits.maxTotal} 個）に達しました`,
           });
         }
-        let cwdCount = 0;
-        for (const s of sessions.values()) {
-          if (s.cwd === cwd) cwdCount++;
-        }
-        if (cwdCount >= limits.maxPerWorktree) {
+        if (others.filter((s) => s.cwd === cwd).length >= limits.maxPerWorktree) {
           return yield* new TerminalCreationFailed({
             cwd,
             message: `この Worktree のターミナル最大数（${limits.maxPerWorktree} 個）に達しました`,
           });
         }
 
-        const cmd = yield* resolveShellCommand();
         const shell = cmd[0] ?? "/bin/sh";
         const title = path.basename(shell) || shell;
         const cols = clampCols(input.cols);
         const rows = clampRows(input.rows);
-        const terminalId = crypto.randomUUID();
-        const createdAt = DateTime.formatIso(yield* DateTime.now);
 
         let resolvePtyClosed!: () => void;
         const ptyClosed = new Promise<void>((resolve) => {
@@ -390,6 +394,7 @@ export class TerminalService extends Context.Service<
           broadcastFrame(session, { _tag: "Text", data: payload });
         });
 
+        if (existing !== undefined) yield* terminateSession(existing);
         return toTerminalInfo(session);
       });
 
@@ -537,7 +542,7 @@ export class TerminalService extends Context.Service<
 
       return TerminalService.of({
         list,
-        create,
+        open,
         close,
         closeByCwd,
         has,

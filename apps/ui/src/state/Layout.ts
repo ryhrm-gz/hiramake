@@ -1,29 +1,28 @@
 import { Schema } from "effect";
-
-export const SidePanelTab = Schema.Literals(["changes", "files", "history"]);
-export type SidePanelTab = typeof SidePanelTab.Type;
+import { SidePanelTabs } from "@hiramake/protocol/window";
 
 /**
- * How the app's parts are laid out in the window, which is kept for the next start.
+ * How the page's parts are laid out, which is kept for the next start. The window keeps its sidebar's width itself, and
+ * whether it is open.
  */
 export const Layout = Schema.Struct({
-  sidebarOpen: Schema.Boolean,
   collapsedProjects: Schema.Array(Schema.String),
   sidePanelOpen: Schema.Boolean,
-  sidePanelTab: SidePanelTab,
+  /** The open side panel takes the whole pane, and its tabs stand in one bar with the threads'. */
+  sidePanelFull: Schema.Boolean,
   sidePanelWidth: Schema.Int,
-  /** The worktrees whose terminal drawer is open. */
-  terminalDrawers: Schema.Array(Schema.String),
-  terminalHeight: Schema.Int,
+  /** Each worktree's tabs in the side panel, by its folder. */
+  sidePanelTabs: Schema.Record(Schema.String, SidePanelTabs),
+  /** The number in the next terminal's id. */
+  nextTerminal: Schema.Int,
 });
 export type Layout = typeof Layout.Type;
 
 export const defaultLayout: Layout = {
-  sidebarOpen: true,
   collapsedProjects: [],
   sidePanelOpen: false,
-  sidePanelTab: "files",
+  sidePanelFull: false,
   sidePanelWidth: 640,
-  terminalDrawers: [],
-  terminalHeight: 280,
+  sidePanelTabs: {},
+  nextTerminal: 1,
 };

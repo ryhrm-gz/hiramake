@@ -103,10 +103,14 @@ struct ProviderLabel: View {
     Label {
       Text(provider.label)
     } icon: {
-      // The official files, which neither brand lets anyone alter.
-      if let logo = Bundle.main.image(forResource: provider.rawValue) {
+      if let logo = provider.logo {
         Image(nsImage: logo).resizable().scaledToFit().frame(width: 16, height: 16)
       }
     }
   }
+}
+
+extension ProviderKind {
+  /// The official file, which neither brand lets anyone alter.
+  var logo: NSImage? { Bundle.main.image(forResource: rawValue) }
 }

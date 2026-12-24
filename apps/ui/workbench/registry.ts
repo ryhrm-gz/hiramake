@@ -94,7 +94,6 @@ export const PALETTE_CASES: ReadonlyArray<string> = [
   "GitDiffPanel/mixed",
   "NewThreadPanel/drafted",
   "TerminalPanel/running",
-  "WorktreeGitBadge/both",
 ];
 
 export const findCase = (groups: ReadonlyArray<CaseGroup>, name: string): AnyCase | undefined => {

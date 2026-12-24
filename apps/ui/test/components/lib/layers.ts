@@ -12,11 +12,10 @@ import {
   WorktreeGitDiff,
   WorktreeGitStatus,
 } from "../../../src/services/GitQueries";
-import { CloseTerminal, CreateTerminal, WorktreeTerminals } from "../../../src/services/TerminalQueries";
+import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../../../src/services/TerminalQueries";
 import { SaveLayout } from "../../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../../src/services/OpenTabsStore";
 import { quietAppLayer } from "../../../src/fixtures/commands";
-import { OpenSettings } from "../../../src/services/AppSettings";
 import { makeGitStatus } from "./builders";
 
 export const unusedGitLayers = Layer.mergeAll(
@@ -37,13 +36,12 @@ export const unusedGitLayers = Layer.mergeAll(
   OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
   CopyText.toLayer(({ text }) => Effect.succeed({ text })),
   quietAppLayer,
-  OpenSettings.toLayer(() => Effect.void),
   SaveOpenTabs.toLayer(() => Effect.void),
   SaveLayout.toLayer(() => Effect.void),
 );
 
 export const unusedTerminalLayers = Layer.mergeAll(
   WorktreeTerminals.toLayer(() => Effect.succeed([])),
-  CreateTerminal.toLayer(() => Effect.die("unused")),
+  OpenTerminal.toLayer(() => Effect.die("unused")),
   CloseTerminal.toLayer(() => Effect.die("unused")),
 );

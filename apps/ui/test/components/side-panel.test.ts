@@ -1,71 +1,94 @@
-import { test } from "bun:test";
+import { expect, test } from "bun:test";
+import { PanelButtonsAction, SidePanelAction } from "@hiramake/protocol/window";
 import { Effect } from "effect";
-import { Collapsible, CollapsibleEvents, Tabs } from "effect/ui/kit";
+import { Collapsible, CollapsibleEvents } from "effect/ui/kit";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { DragPanelEdge, PanelEdgeDrag } from "../../src/components/app/lib/DragPanelEdge";
-import { SidePanelEvents } from "../../src/components/app/lib/SidePanelModel";
+import { closePanelTab, openPanelTab, SidePanelEvents } from "../../src/components/app/lib/SidePanelModel";
+import { ShowPanelButtons, ShowSidePanel } from "../../src/components/app/lib/windowParts";
+import { PanelButtonsNoDeps } from "../../src/components/app/PanelButtons";
 import { SidePanelNoDeps } from "../../src/components/app/SidePanel";
-import { RevealSelected } from "../../src/components/kit/lib/RevealSelected";
-import { selectTab } from "./lib/scene";
+import { makeTerminalInfo } from "../../src/fixtures/terminal";
 
-test("SidePanel reports the pointer at its edge while it is closed, and elsewhere while it is held out", () => {
-  const closed = { open: false, peeking: false, tab: "files", width: 520 } as const;
-  const edge = Locator.testId("side-panel-edge");
-  const backdrop = Locator.testId("side-panel-backdrop");
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(SidePanelNoDeps, closed, { slots: () => ({ content: [] }) });
-    s.expect(backdrop)
-      .toBeAbsent()
-      .fire(edge, "pointerenter", { pointerType: "touch" })
-      .expectIgnored()
-      .fire(edge, "pointerenter", { pointerType: "mouse" })
-      .emitted(SidePanelEvents.EnteredEdge());
-  }).pipe(Effect.scoped, Effect.runSync);
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(SidePanelNoDeps, { ...closed, peeking: true }, { slots: () => ({ content: [] }) });
-    s.expectMount(RevealSelected({ selected: false, label: "変更" }))
-      .expectMount(RevealSelected({ selected: true, label: "ファイル" }))
-      .expectMount(RevealSelected({ selected: false, label: "履歴" }))
-      .expectMount(DragPanelEdge())
-      .fire(backdrop, "pointerenter", { pointerType: "mouse" })
-      .emitted(SidePanelEvents.Left());
-  }).pipe(Effect.scoped, Effect.runSync);
+test("openPanelTab and closePanelTab keep each worktree's tabs, and one of them shown", () => {
+  const other = { "/other": { items: ["history"], active: "history" } } as const;
+  const one = openPanelTab(other, "/repo", "changes");
+  const three = openPanelTab(openPanelTab(one, "/repo", "files"), "/repo", "terminal-1");
+  expect(three).toEqual({ ...other, "/repo": { items: ["changes", "files", "terminal-1"], active: "terminal-1" } });
+
+  // A tab already open is only shown
+  const files = openPanelTab(three, "/repo", "files");
+  expect(files["/repo"]).toEqual({ items: ["changes", "files", "terminal-1"], active: "files" });
+
+  // Closing the one shown shows the next, or the one before it at the end; closing another leaves it
+  expect(closePanelTab(files, "/repo", "files")["/repo"]).toEqual({
+    items: ["changes", "terminal-1"],
+    active: "terminal-1",
+  });
+  expect(closePanelTab(three, "/repo", "terminal-1")["/repo"]).toEqual({
+    items: ["changes", "files"],
+    active: "files",
+  });
+  expect(closePanelTab(three, "/repo", "changes")["/repo"]).toEqual({
+    items: ["files", "terminal-1"],
+    active: "terminal-1",
+  });
+  expect(closePanelTab(one, "/repo", "changes")["/repo"]).toEqual({ items: [], active: null });
+  expect(closePanelTab(one, "/repo", "files")).toBe(one);
 });
 
-test("SidePanel reports its tabs, the drag of its edge, and the end of its slide", () => {
+test("SidePanel has the app show its tabs, and reports the drag of its edge and the end of its slide", () => {
+  const tabs = { items: ["files", "changes"], active: "files" } as const;
+  const shown = (resizing: boolean) => ShowSidePanel({ state: { open: true, width: 520, resizing, tabs } });
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(
       SidePanelNoDeps,
-      { open: true, peeking: false, tab: "files", width: 520 },
-      {
-        slots: (h) => ({ content: h.div.attr("data-testid", "slot").children("Content") }),
-      },
+      { open: true, tabs, width: 520 },
+      { slots: (h) => ({ content: h.div.attr("data-testid", "slot").children("Content") }) },
     );
     const edge = HtmlLocator.role("separator", { name: "サイドパネルの幅を調整" });
-    s.expect(HtmlLocator.role("tab", { name: "ファイル" }))
-      .toHaveAttribute("aria-selected", "true")
-      .expect(HtmlLocator.role("tab", { name: "変更" }))
-      .toHaveAttribute("aria-selected", "false")
-      .expect(Locator.testId("slot"))
+    s.expect(Locator.testId("slot"))
       .toHaveText("Content")
-      .expectMount(RevealSelected({ selected: false, label: "変更" }))
-      .expectMount(RevealSelected({ selected: true, label: "ファイル" }))
-      .expectMount(RevealSelected({ selected: false, label: "履歴" }))
+      .expectMount(shown(false))
       .expectMount(DragPanelEdge())
-      .childEmit(Tabs, selectTab("changes"))
+      .mounted(ShowSidePanel, SidePanelAction.ClickedNewTerminal())
+      .emitted(SidePanelEvents.ClickedNewTerminal())
+      .mounted(ShowSidePanel, SidePanelAction.SelectedTab({ tab: "changes" }))
       .emitted(SidePanelEvents.SelectedTab({ tab: "changes" }))
+      .mounted(ShowSidePanel, SidePanelAction.ClosedTab({ tab: null }))
+      .emitted(SidePanelEvents.ClosedTab({ tab: null }))
       .mounted(DragPanelEdge, PanelEdgeDrag.Started())
+      // The tabs above the panel follow the pointer too
+      .expectMount(shown(true))
       .expect(edge)
       .toHaveAttribute("class", /(^| )border-bl/)
       .mounted(DragPanelEdge, PanelEdgeDrag.Moved({ width: 480 }))
       .emitted(SidePanelEvents.Resized({ width: 480 }))
       .mounted(DragPanelEdge, PanelEdgeDrag.Ended())
       .emitted(SidePanelEvents.FinishedResizing())
+      .expectMount(shown(false))
       .expect(edge)
       .toHaveAttribute("class", /border-transparent/)
       .childEmit(Collapsible, CollapsibleEvents.Settled({ open: true }))
       .childEmit(Collapsible, CollapsibleEvents.Settled({ open: false }))
       .emitted(SidePanelEvents.Closed());
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("PanelButtons tells whether a terminal runs in the worktree", () => {
+  const props = { open: false, full: false, path: "/repo", connected: true };
+  const shown = (terminalRunning: boolean) =>
+    ShowPanelButtons({ state: { open: false, full: false, terminalRunning } });
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(PanelButtonsNoDeps, props);
+    s.expectMount(shown(false))
+      .loaded("terminals", [makeTerminalInfo("term-1", { cwd: "/repo", status: "exited" })])
+      .expectMount(shown(false))
+      .loaded("terminals", [makeTerminalInfo("term-1", { cwd: "/repo" })])
+      .expectMount(shown(true));
+    for (const action of [PanelButtonsAction.Toggled(), PanelButtonsAction.ToggledFull()]) {
+      s.mounted(ShowPanelButtons, action).emitted(action);
+    }
   }).pipe(Effect.scoped, Effect.runSync);
 });

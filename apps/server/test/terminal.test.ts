@@ -215,7 +215,9 @@ test("HTTP terminal lifecycle validates targets, lists by cwd, and deletes termi
       const client = yield* HttpApiClient.make(Api);
 
       // Unregistered path -> WorktreeNotFound (404)
-      const missingErr = yield* Effect.flip(client.createTerminal({ payload: { cwd: repo } }));
+      const missingErr = yield* Effect.flip(
+        client.openTerminal({ params: { terminalId: "terminal-1" }, payload: { cwd: repo } }),
+      );
       expect(missingErr._tag).toBe("WorktreeNotFound");
 
       // Unknown terminal delete -> TerminalNotFound (404)
@@ -225,8 +227,11 @@ test("HTTP terminal lifecycle validates targets, lists by cwd, and deletes termi
       yield* client.addProject({ payload: { cwd: repo } });
       const wt = yield* client.createWorktree({ payload: { projectCwd: repo } });
 
-      const t1 = yield* client.createTerminal({ payload: { cwd: repo, cols: 90, rows: 30 } });
-      const t2 = yield* client.createTerminal({ payload: { cwd: wt.path } });
+      const t1 = yield* client.openTerminal({
+        params: { terminalId: "terminal-1" },
+        payload: { cwd: repo, cols: 90, rows: 30 },
+      });
+      const t2 = yield* client.openTerminal({ params: { terminalId: "terminal-2" }, payload: { cwd: wt.path } });
 
       expect(t1.cwd).toBe(repo);
       expect(t1.cols).toBe(90);
@@ -239,6 +244,13 @@ test("HTTP terminal lifecycle validates targets, lists by cwd, and deletes termi
 
       const onlyWt = yield* client.listTerminals({ query: { cwd: wt.path } });
       expect(onlyWt.terminals.map((t) => t.terminalId)).toEqual([t2.terminalId]);
+
+      // Opened again, it is the same one; in another folder, another takes its place
+      const reopen = (cwd: string) => client.openTerminal({ params: { terminalId: "terminal-1" }, payload: { cwd } });
+      expect(yield* reopen(repo)).toEqual(t1);
+      expect((yield* reopen(wt.path)).cwd).toBe(wt.path);
+      expect((yield* client.listTerminals({ query: { cwd: repo } })).terminals).toEqual([]);
+      yield* reopen(repo);
 
       yield* client.closeTerminal({ params: { terminalId: t1.terminalId } });
       const afterClose = yield* client.listTerminals({ query: { cwd: repo } });
@@ -261,7 +273,7 @@ test("WebSocket streams PTY I/O, handles Resize, replays scrollback, and reports
       const wsBase = base.replace(/^http/, "ws");
 
       yield* client.addProject({ payload: { cwd: repo } });
-      const term = yield* client.createTerminal({ payload: { cwd: repo } });
+      const term = yield* client.openTerminal({ params: { terminalId: "terminal-1" }, payload: { cwd: repo } });
 
       const conn1 = yield* Effect.promise(() => connectTerminalWs(`${wsBase}/terminals/${term.terminalId}/ws`));
       const ready = yield* Effect.promise(() => conn1.waitForServerMsg((m) => m._tag === "Ready"));
@@ -301,6 +313,11 @@ test("WebSocket streams PTY I/O, handles Resize, replays scrollback, and reports
       expect(afterExit.terminals[0]?.status).toBe("exited");
       expect(afterExit.terminals[0]?.exitCode).toBe(7);
 
+      // A shell that has ended is started anew
+      const again = yield* client.openTerminal({ params: { terminalId: term.terminalId }, payload: { cwd: repo } });
+      expect(again.status).toBe("running");
+      expect((yield* client.listTerminals({ query: { cwd: repo } })).terminals).toEqual([again]);
+
       conn2.close();
       yield* Effect.promise(() => conn2.waitForClose());
     }).pipe(Effect.provide(makeTestLive(worktreeRoot)), Effect.runPromise);
@@ -322,7 +339,7 @@ test("a terminal's WebSocket opens with a signed path, and not without one or fr
       const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
       yield* client.addProject({ payload: { cwd: repo } });
-      const term = yield* client.createTerminal({ payload: { cwd: repo } });
+      const term = yield* client.openTerminal({ params: { terminalId: "terminal-1" }, payload: { cwd: repo } });
       const path = `/terminals/${term.terminalId}/ws`;
       const signed = yield* signPath(guard.token, path, "30 seconds");
 
@@ -359,7 +376,7 @@ test("removeWorktree kills active terminals and deletes the worktree folder", as
 
       yield* client.addProject({ payload: { cwd: repo } });
       const wt = yield* client.createWorktree({ payload: { projectCwd: repo } });
-      const term = yield* client.createTerminal({ payload: { cwd: wt.path } });
+      const term = yield* client.openTerminal({ params: { terminalId: "terminal-1" }, payload: { cwd: wt.path } });
 
       const conn = yield* Effect.promise(() => connectTerminalWs(`${wsBase}/terminals/${term.terminalId}/ws`));
       yield* Effect.promise(() => conn.waitForServerMsg((m) => m._tag === "Ready"));
@@ -402,8 +419,8 @@ test("server shutdown closes open terminal WebSockets promptly without hanging",
         expect(addRes.status).toBe(200);
 
         const termRes = yield* Effect.promise(() =>
-          fetch(`${base}/terminals`, {
-            method: "POST",
+          fetch(`${base}/terminals/terminal-1`, {
+            method: "PUT",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ cwd: repo }),
           }),

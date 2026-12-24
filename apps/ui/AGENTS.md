@@ -25,7 +25,7 @@ The UI is a page that the server also serves (`apps/server/src/http/UiFiles.ts`)
 - What a page cannot do itself, the server does on its machine (`HostApi`, `HostService.ts`): showing the dialog to pick a folder, and opening a folder in the editor or a terminal.
 - `/events` is a stream of Server-Sent Events, read with `fetch`, so it carries the token like any request and a refusal has its status. Only terminals, which also send, use a WebSocket. A stream counts against WebKit's limit of six connections to one host, so keep to this one.
 - What a browser does by itself, the app has to do for its web view (`MainWindow.swift`): links and `window.open` go to the user's browser (`LinkTarget.swift`), `confirm()` and picking files show the system's dialogs, and the shortcuts for editing come from `MainMenu.swift`. A page that uses another such feature (`alert()`, `prompt()`, downloads) needs it added there. Notifications are the app's own (see `apps/macos/AGENTS.md`).
-- In the app the title bar is the page's (`titlebar` in `global.css`). `TitleBar.swift` puts the window's buttons over its start, for which `data-window-buttons` on the root sets `--titlebar-inset-start`, and drags the window by whatever of it is no control (`button`, `input`, `select`, `a`, a tab, a menu or a popover). Keep its height in step with `--titlebar-height`.
+- The window's frame is the app's own (see `The window's frame`): the page has no title bar, sidebar or tabs.
 
 # Live data
 
@@ -41,7 +41,7 @@ The UI is a page that the server also serves (`apps/server/src/http/UiFiles.ts`)
 
 # Settings
 
-The settings are no part of the page: the app shows them in a window of its own, in SwiftUI (`apps/macos/Sources/hiramake/Settings`). It opens from the menu bar icon's menu, from the app's menu (⌘,) and from the sidebar (`OpenSettings` in `services/AppSettings.ts`, a `window.open` that the app takes in).
+The settings are no part of the page: the app shows them in a window of its own, in SwiftUI (`apps/macos/Sources/hiramake/Settings`). It opens from the menu bar icon's menu, from the app's menu (⌘,) and from the sidebar.
 
 - The server's settings are changed there over the API and reach the page through `/events`, as any other state does.
 - The theme, the send key and the notifications are the app's own (`Preferences.swift`). The theme is the window's appearance, which the page follows through `prefers-color-scheme`, so nothing in `src` picks one. The send key is `data-send-key` on the page's root (`PageSendKey.swift`), which `SendKeyChanges` reads and watches.
@@ -54,60 +54,60 @@ The user picks a thread in a notification or in the menu bar, and the app names 
 
 # Layout kept for the next start
 
-- `Layout` (`state/Layout.ts`) has what the app opens with again: whether the sidebar, the side panel and each worktree's terminal drawer are open, the side panel's tab and width, the drawer's height, and the collapsed projects. Its fields are part of `AppModel`. A handler in `App` that changes one also runs `saveLayout`; a drag saves once, when the edge is let go (`FinishedResizing`). What the pointer holds out (`sidebarPeeking`, `sidePanelPeeking`) is not saved.
+- `Layout` (`state/Layout.ts`) has what the app opens with again: whether the side panel is open and full, its width, its tabs in each worktree, and the collapsed projects. Its fields are part of `AppModel`. A handler in `App` that changes one also runs `saveLayout`; a drag saves once, when the edge is let go (`FinishedResizing`). The sidebar's width, and whether it is open, are the app's to keep.
+
+# The window's frame
+
+The sidebar, and the tabs, the branch menu and the buttons in the toolbar are native: SwiftUI and AppKit in `apps/macos/Sources/hiramake/Window` draw them. The page has the state of all of it, and `App` handles what the user does there as it would any event.
+
+- `@hiramake/protocol/window` has the state and the actions of each part, and the app has the same in `WindowParts.swift`. For a change, see `apps/macos/AGENTS.md`.
+- A component stands for each part: `Sidebar`, `WorktreeGit` (one for each worktree), `WorktreeView` (the tabs), `BranchMenu`, `SidePanel` and `PanelButtons`. It builds the state from its props and queries, and puts it on an element that shows nothing with a `Show…` mount (`app/lib/windowParts.ts`), which posts it to the app whenever it changes and reports the actions. The part is there for as long as the element is.
+- Keep such a state small, and out of it what changes with each piece of streamed text: all of it goes to the app again.
+- The page is as wide as the window and goes on under the sidebar. `App`'s root leaves `--sidebar-width` free, over `--sidebar-duration`, which the app sets (`PageWindow.swift`). The page begins below the toolbar.
+- In a scene, `expectMount(ShowTabBar({ state }))` checks what is shown, and `mounted(ShowTabBar, action)` is the user's action. In the workbench there is no frame.
 
 # Sidebar
 
-`app/SidebarDock.ts` places the sidebar (`app/Sidebar.ts`) at the window's left edge, with the button that opens and closes it.
+`app/Sidebar.ts` tells the window's sidebar the projects and their worktrees.
 
-- `AppModel` holds its state: `sidebarOpen`, and `sidebarPeeking` while the pointer holds the closed sidebar out over the main pane. It comes out at the left edge (`SidebarEdge`) and goes away when the pointer is elsewhere in the window (`SidebarBackdrop`) or the window loses focus, but stays when the pointer slips out of the window.
-- It floats as a rounded card, 8px off the window's side and bottom, under the title bar, so the tabs stay in reach. The title bar strip over it (`SidebarDock`) is there only while it is docked.
-- It is always mounted, and `invisible` while it is away. It slides like the side panel (`ease-smooth-out`, 400ms in and 350ms out): the dock's width and the frame's `translate` move together.
-- Closed, the main pane's title bar starts right of the toggle (`sidebarOpen` in `WorktreeView`'s props).
 - A worktree is created with one random name for its folder and its branch, and the server renames the branch after the first prompt sent in it. Until then (`isUnnamedWorktree`) `worktreeLabel` is 「新しいワークツリー」, dimmed in the sidebar. Where the branch itself matters, as in the removal dialog, use `entry.branch`.
-- A star follows the name of the project's primary branch (`git/PrimaryBranchMark.ts`), which the server tells in `GitStatus.primaryBranch`. A repository without a remote has none.
-- `model.error` is drawn only in the sidebar, so an error floats the closed sidebar until it is dismissed.
+- A star follows the name of the project's primary branch (`isPrimary` of `WorktreeGit`), which the server tells in `GitStatus.primaryBranch`. A repository without a remote has none.
+- `model.error` is shown by the app in an alert, and is gone once that is dismissed.
 
 # Side panel
 
-The worktree's changes (`git/GitDiffPanel.ts`), files (`files/FilesPanel.ts`) and past threads (`app/ThreadHistory.ts`) open in a panel right of the chat (`app/SidePanel.ts`), not in the chat's tabs. It sits under the title bar: the worktree's tab bar lies across both (`pane` in `App.ts`), so the branch menu is always next to the panel's toggle. While the panel is docked, its left border runs up through the title bar (`TitlebarDivider`) and the tabs end there (`--docked-panel-width`).
+The worktree's changes (`git/GitDiffPanel.ts`), files (`files/FilesPanel.ts`), past threads (`app/ThreadHistory.ts`) and terminals (`terminal/TerminalPanel.ts`, one in each) open in a panel right of the chat (`app/SidePanel.ts`), each in a tab. Its tabs are in the toolbar right above it, after the worktree's, which end there. The buttons at the toolbar's end (`app/PanelButtons.ts`) make it full, and open and close it.
 
-- `sidePanelTabs` (`app/lib/SidePanelModel.ts`) lists its tabs. While it is closed, `SidePanelRail` draws them as a column of icon buttons under the panel's toggle, right of the chat but above the terminal drawer (the `rail` slot of `WorktreeView`), with the terminal's button at its bottom; open, its own tabs take their place and only the terminal's button stays on the rail. A new tab needs an icon there and its content in `sidePanelContent` (`App.ts`).
-- `SelectedSidePanelTab` opens the panel on a tab, from wherever it is sent. While the panel floats it only switches the tab.
-- Closed, it floats over the main pane while the pointer holds it out at the window's right edge (`PanelEdge`, `PanelBackdrop`, `sidePanelPeeking`), by the same rules as the sidebar and as the same kind of card.
-- `AppModel` holds its state: `sidePanelOpen`, `sidePanelPeeking`, `sidePanelTab`, `sidePanelWidth`, and `sidePanelShown`, which stays true while the panel slides out. A panel gets `active` only while it is shown on screen, and reads nothing otherwise.
+- `sidePanelKinds` (`app/lib/SidePanelModel.ts`) lists what can be opened in it. A new kind needs an entry there, its content in `sidePanelContent` (`App.ts`), a case of `SidePanelTab` in the protocol and in Swift, with its title and symbol, and an item in the toolbar's menu (`PanelTabMenu`). Each worktree has its own open tabs (`sidePanelTabs`), one of each kind at most, except for the terminals. With none open the panel shows `SidePanelLauncher`, a button for each kind, under a tab of its own; the "+" of the tab bar lists the same. Closing the launcher's tab closes the panel.
+- `SelectedSidePanelTab` opens the panel on a tab, from wherever it is sent.
+- Full (`sidePanelFull`), it takes the main pane over: its tabs follow the threads' in `WorktreeView`'s bar (`panel` in its props) and its content is in the same slot, so `SidePanelNoDeps` is not drawn. `sidePanelInFront` says whether one of its tabs or a thread's is shown then.
+- `AppModel` holds its state: the fields of `Layout`, `sidePanelInFront`, and `sidePanelShown`, which stays true while the panel slides out. A panel gets `active` only while it is shown on screen (`panelTabShown`), and reads nothing otherwise.
 - The files and changes are bound per worktree (`files`, `changes`), so the picked file, open folders and filters survive closing the panel and switching worktrees.
 - The changes panel shows what is uncommitted, or everything since the branch left its base branch (`DiffView` in `git/lib/diffEntries.ts`): commits, uncommitted changes and untracked files together. The server records the base branch in git's config (`branch.<name>.hiramake-base`) when it creates a worktree; without one (`status.baseBranch` is null) only the uncommitted view is there.
-- The terminal (`terminal/TerminalPanel.ts`) is not one of its tabs: it opens in a drawer under the chat, in each worktree on its own (`terminalDrawers`), from the rail or with Ctrl+` and Cmd+J. Its rail button has a green dot (`terminal/RunningTerminalBadge.ts`) while a terminal runs in the worktree, also with the drawer closed.
-- The drawer itself is `terminal/TerminalDrawer.ts`. It slides like the side panel, by its height, and owns its resize edge (`DragDrawerEdge`). The panel in it is mounted until the drawer has slid out, and not while it is closed.
+- Each terminal has a tab, `terminal-<number>`, which is also its id on the server (`TerminalTab`, `nextTerminal` in `Layout`). `ClickedNewTerminal` opens one. The shell starts when the tab is first shown (`OpenTerminal` gives the one that runs, or starts it), so the tabs kept from the last start get new shells. It ends with its tab, and the tab closes when the shell ends; closing the panel leaves it running.
+- Ctrl+` and Cmd+J show the terminal last shown (`lastTerminals`), or a new one, and hide it while it is on screen. The panel's button has a green dot (`terminalRunning`) while a terminal runs in the worktree.
 - The app's root is `overflow-clip`, not `hidden`: `RevealSelected` would otherwise scroll the whole app towards a panel still outside the window.
-- It slides like the sidebar: the dock's width and the panel's `translate` move together (`ease-smooth-out`, 400ms in and 350ms out) while its content keeps the final width, so only the chat is laid out again. Floating, only the `translate` moves. Dragging its left edge (`DragPanelEdge`) turns the transition off. The tab bar follows with `--docked-panel-width` and `--docked-panel-duration` (`pane` in `App.ts`). `sidePanelWidthCss` keeps room for the sidebar, the chat and the rail.
-- Its tabs are pills, so they don't read as more of the chat's tabs.
+- It slides: the dock's width and the panel's `translate` move together (`ease-smooth-out`, 400ms in and 350ms out) while its content keeps the final width, so only the chat is laid out again. Dragging its left edge (`DragPanelEdge`) turns the transition off. The tabs above follow by the `open`, `width` and `resizing` that `SidePanel` tells, so `ToolbarView.swift` has the same times and curve, and `SidePanelState.width` in Swift the same limits as `sidePanelWidthCss`, which keeps room for the sidebar and the chat.
 - Build a pane of it from what both share: `paneHeaderClass` and the notices in `files/lib/styles.ts`, `PaneActions`, `PathLabel`, and a tree of `buildTree` / `treeRows` (`files/lib/fileTree.ts`) drawn with `TreeList`, `FolderRow` and `FileRow`.
 - Draw code with `CodeRows` (`code/CodeRows.ts`): numbered, highlighted lines of which only those in view are in the DOM. `code/lib/tokenClass.ts` gives a highlight scope its color.
 
 # Branch menu
 
-`app/BranchMenu.ts`, at the end of the worktree's tab bar (the `branch` slot of `WorktreeView`), shows the uncommitted lines of `WorktreeGitStatus` (`+1 −33`, or 「変更なし」) with a chevron. What acts on the worktree as a whole goes in its menu: the git actions, its changes, opening it in the editor or an external terminal, and copying its path. The branch itself is under the chat, next to the thread's folder (`git/WorktreeBranch.ts` in `ThreadFooter`). A thread's folder is shown with the home folder as `~` (`tildePath`), which `App` gets from the server (`homeDir` of `GET /host`).
+`app/BranchMenu.ts`, whose button is in the toolbar after the worktree's tabs, shows the uncommitted lines of `WorktreeGitStatus` (`+1 −33`, or 「変更なし」) with a chevron. What acts on the worktree as a whole goes in its menu: the git actions, its changes, opening it in the editor or an external terminal, and copying its path. The branch itself is under the chat, next to the thread's folder (`git/WorktreeBranch.ts` in `ThreadFooter`). A thread's folder is shown with the home folder as `~` (`tildePath`), which `App` gets from the server (`homeDir` of `GET /host`).
 
 - Its git operations (`GitOperation` in `git/lib/gitOperations.ts`) are of two kinds. A push and the merges run git as it is, through the server's `pushBranch`, `mergeFromBase` (takes what is new in the base branch into the worktree's) and `mergeIntoBase`. The others take judgement, a message to write or a conflict to settle, so they are for an agent.
 - What an agent does is a git action (`GitAction` in `@hiramake/protocol`): a thread with a fixed prompt (`gitActionPrompts.ts` on the server), run by the model that the `gitActions` setting has for it. It follows the provider's permission mode, so the agent may ask for approval.
-- `canRunGitOperation` says whether there is something to do for an operation; for git actions it asks `canRunGitAction`, which the server checks too. `git/lib/gitOperations.ts` also has which operations the menu lists and their labels, and `git/GitOperationIcon.ts` their icons.
-- The button names the next step, 「コミット可能」, then 「プッシュ可能」, then 「マージ可能」, then 「取り込み可能」, or 「競合あり」 (`NextMark`). While another step is next, the commits to take in from the base branch (`commitsBehindBase`) are only counted, as `↓3`.
+- `canRunGitOperation` says whether there is something to do for an operation; for git actions it asks `canRunGitAction`, which the server checks too. `git/lib/gitOperations.ts` also has which operations the menu lists and their labels. Their icons are in `BranchMenuView.swift`, by the item's `value`.
+- The button names the next step, 「コミット可能」, then 「プッシュ可能」, then 「マージ可能」, then 「取り込み可能」, or 「競合あり」 (`nextStep`). While another step is next, the commits to take in from the base branch (`commitsBehindBase`) are only counted, as `↓3`.
 - `App` runs `PushBranch`, `MergeFromBase`, `MergeIntoBase` or `StartGitAction` (`runGitOperation`). It shows a toast for the first three, and brings the thread's tab to the front for the last. One operation runs at a time in a worktree: `gitOperations` has it until it is over or its thread is there, and then the thread's `gitAction` in `ThreadState` does, until its first turn is over.
 - The server pushes to the branch of the same name, whatever the upstream is, and never by force (`GitService.push`). It merges locally, in the folder that has the base branch checked out if there is one, and finds conflicts beforehand, so no folder is left in the middle of a merge (`Git.merge`). 「競合を解決」 goes on from there: its agent takes the base branch into the worktree, the remote's and the local one, and resolves what conflicts, or only finishes the merge or rebase that is under way.
 - A prompt is Markdown, and its heading is the title of its thread (`promptTitle` in `WorkspaceState.ts`).
 - A new git action needs a prompt, a case in `canRunGitAction`, a field in `GitActionModels`, and a label and an icon; and in the app a title and a description (`GitSettings.swift`).
 
-# Reordering tabs
+# Tabs
 
-The worktree's tabs (`app/WorktreeView.ts`) are reordered by dragging, with `Sortable.TrackDrag` from the kit on the tab bar.
+The threads' tabs (`app/WorktreeView.ts`) are reordered by dragging. The app shows the drag (`TabStrip.swift`), and the page hears of it on the drop (`MovedTab`, which `App` applies). The side panel's are not reordered.
 
-- A tab's button is the `Sortable.handle`: without it, a press on a button starts no drag.
-- `WorktreeView` holds the drag and shows the dragged tab where it would land with CSS `order`. Keep the DOM order until the drop (`MovedTab`, which `App` applies): `Sortable` cancels a drop whose element has moved.
-- The whole tab bar is the `Sortable.list`, not the strip that scrolls, so a tab can be dropped past the last one.
-- `SlideReorderedTabs` (`app/lib/`) on the tab list slides the tabs that a change of `order` moves, so the tabs make way for the dragged one and close up behind a closed one.
-- While dragged, the tab itself is the empty slot where it would land, and `DraggedTab` is the tab held up under the pointer: `FollowDraggedTab` places it from the pointer, not from `--sortable-drag-x`, which counts from where the tab is laid out. It floats in the element around the strip, so the strip's scrolling does not clip it.
 - Closing the last tab leaves a fresh composer, and in a worktree without threads (`isUnusedWorktree`) also runs `DiscardWorktree`, which removes the worktree. The server refuses if it finds a thread or changes in it (`KeptWorktree`); for changes the app then asks with the usual removal dialog.
 - The tabs are there again, in their order, when the app next starts: a handler in `App` that changes `tabs` also runs `saveOpenTabs`. Drafts are not saved.
 
@@ -116,7 +116,7 @@ The worktree's tabs (`app/WorktreeView.ts`) are reordered by dragging, with `Sor
 Keep each `view` short and the DOM easy to follow: split it into small named pieces by DOM region.
 
 - A region is a view function in CapitalCase, `(h: Html.H<XxxMessage>, ...)` (or `<M>(h: Html.H<M>, ...)` when it sends no message), with a one-line JSDoc. A function that composes several regions starts with a tree comment of its DOM: each element's tag and a short name for it (`aside sidebar ├─ SidebarHeader ...`).
-- Group a component's regions in files named after them (`app/Sidebar.ts`, `app/ProjectTree.ts`, `thread/Composer.ts`), next to the component.
+- Group a component's regions in files named after them (`app/SidePanel.ts`, `thread/Composer.ts`), next to the component.
 - Every file in a feature folder that is not a component or view function goes in its `lib/` subfolder: Model schemas, messages and events, pure logic, Mounts (`app/lib/tabs.ts`, `terminal/lib/TerminalMounts.ts`).
 - When regions in other files send the component's messages, put its Model schema, messages and events in `lib/<Component>Model.ts` (`app/lib/AppModel.ts`, `thread/lib/ThreadPanelModel.ts`), so the regions don't import the component file.
 - Use `XxxDef.fragment` (with an unexported `XxxDef = Html.component({...})`) only for a part that needs the component's own `h`: `h.children`, `h.queries` or `h.isRunning`. Otherwise compute those in `view` and pass them in.
@@ -127,12 +127,12 @@ Keep each `view` short and the DOM easy to follow: split it into small named pie
 
 The views in `src` and `workbench` are styled with Tailwind CSS v4 utilities in `h.<tag>.class(...)`. `@rsbuild/plugin-tailwindcss` builds them; there is no `tailwind.config`, and components have no CSS files.
 
-- `src/styles/global.css` is the only stylesheet the app imports. It declares the layer order, imports Tailwind (scanning `src` only), `theme.css` and `@xterm/xterm/css/xterm.css` (in `@layer vendor`), and holds the document-level rules in `@layer base` (including the `[popover]` reset and the `--titlebar-*` sizes) and the `titlebar` and `tab-strip` utilities (`tab-strip` is a row of tabs that scrolls without a scrollbar and fades at an edge with more beyond it; give each tab the `RevealSelected` mount from `kit/lib/` so the selected one stays in view). The workbench imports `workbench/workbench.css` instead, which adds its own sources and drawing utilities.
+- `src/styles/global.css` is the only stylesheet the app imports. It declares the layer order, imports Tailwind (scanning `src` only), `theme.css` and `@xterm/xterm/css/xterm.css` (in `@layer vendor`), and holds the document-level rules in `@layer base` (including the `[popover]` reset). The workbench imports `workbench/workbench.css` instead, which adds its own sources and drawing utilities.
 - `src/styles/theme.css` holds the `@theme`: colors, fonts, text sizes, shadows and easings. Text sizes are denser than Tailwind's (`text-base` is 14px, `text-sm` 13px, `text-xs` 12px, `text-2xs` 11px, `text-3xs` 10px) and set no line height. Spacing is Tailwind's (4px a step, quarter steps allowed: `py-1.75` is 7px).
 - Write whole class names: Tailwind finds them by scanning the source, so never build one from parts (`` `bg-${tone}` ``). Map a variant to a complete string instead.
 - Never put two utilities for one property on one element: the stylesheet's order picks the winner, not the order in `class(...)`. Choose between them (`isActive ? "border-ui bg-bg-2" : "border-transparent"`) rather than adding an override. The same goes for variants that can hold at once: make them exclusive (`group-not-data-expanded/toasts:data-behind:opacity-0`).
 - Use the functions in `components/kit/lib/styles.ts` for buttons, icon buttons, badges, inputs, select triggers and code blocks (`buttonClass("primary", "sm")`, `badgeClass("running")`); add a variant there when a caller needs a different look. Hoist a string used several times in one file to a `const xxxClass` in it, and one used by several files of a feature to its `lib/styles.ts`.
-- Feature-wide strings already exist for the recurring shapes: `app/lib/styles.ts` (sidebar rows) and `thread/lib/styles.ts` (the centered column, the composer card and its textarea).
+- Feature-wide strings already exist for the recurring shapes, as in `thread/lib/styles.ts` (the centered column, the composer card and its textarea).
 - Use an arbitrary value (`max-h-[55vh]`) or property for a one-off, and an `@utility` in `global.css` only for what utilities cannot say clearly.
 - Use `h.<tag>.style({ ... })` only for values known at run time (remembering explicit CSS units such as `px`).
 
@@ -149,14 +149,14 @@ The app follows the Agents window of Cursor / Grok Build, drawn in Flexoki. Keep
 
 ## Motion
 
-Follow the `ui-motion` skill when adding or changing motion: it has the durations, easings and distances by role, and what stays still. The class strings are in `kit/lib/styles.ts` (`popupMotionClass`, `fadeClass`, `collapsePanelClass`, `quietIconPressClass`) and `thread/lib/styles.ts` (`arrivingCardClass`, `arrivingIconClass`).
+Follow the `ui-motion` skill when adding or changing motion: it has the durations, easings and distances by role, and what stays still. The class strings are in `kit/lib/styles.ts` (`popupMotionClass`, `fadeClass`, `quietIconPressClass`) and `thread/lib/styles.ts` (`arrivingCardClass`, `arrivingIconClass`).
 
 ## Colors (Flexoki)
 
 The only colors are [Flexoki](https://stephango.com/flexoki)'s: Tailwind's default palette is removed. Views use the semantic colors, which follow `color-scheme` through `light-dark()`, so never write a `dark:` variant and reach for a palette step (`base-850`, `red-400`) only when defining a semantic color.
 
 - `bg`, `bg-2`: the app's background, and a raised or hovered surface on it.
-- `side`, `side-2`, `side-3`: the sidebar's ground, a hovered row, and the selected row.
+- `side`, `side-2`, `side-3`: the ground of a sidebar, a hovered row, and the selected row. The app draws them, in its main window and in the settings'.
 - `scrim`: what covers the app behind a modal.
 - `ui`, `ui-2`, `ui-3`: borders and control fills. An element filled with `ui` takes a `ui-2` border.
 - `tx`, `tx-2`, `tx-3`: primary, secondary and faint text. `tx-3` is too low in contrast to read, so keep it for marks such as chevrons and line numbers.

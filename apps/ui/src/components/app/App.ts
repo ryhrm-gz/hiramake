@@ -46,14 +46,13 @@ import { NewThreadPanel } from "../thread/NewThreadPanel";
 import { ProviderModels, RefreshProviderModels } from "../../services/ProviderQueries";
 import { SaveLayout } from "../../services/LayoutStore";
 import { SaveOpenTabs } from "../../services/OpenTabsStore";
-import { OpenSettings, SendKeyChanges } from "../../services/AppSettings";
+import { SendKeyChanges } from "../../services/AppSettings";
 import { ThreadsToOpen } from "../../services/ThreadsToOpen";
+import { SidePanelTab, TerminalTab } from "@hiramake/protocol/window";
 import { defaultLayout, Layout } from "../../state/Layout";
 import { noOpenTabs, OpenTabs, type Tab, type WorktreeTabs } from "../../state/OpenTabs";
 import { defaultSendKey } from "../../state/SendKey";
-import { MAX_TERMINAL_HEIGHT, MIN_TERMINAL_HEIGHT } from "../terminal/lib/TerminalDrawerModel";
-import { CloseTerminal, CreateTerminal, WorktreeTerminals } from "../../services/TerminalQueries";
-import { TerminalDrawer } from "../terminal/TerminalDrawer";
+import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../../services/TerminalQueries";
 import { TerminalPanelNoDeps } from "../terminal/TerminalPanel";
 import { ThreadPanel } from "../thread/ThreadPanel";
 import { withToasts } from "../kit/Toasts";
@@ -82,11 +81,10 @@ import {
   resolveMain,
   resolveWorktree,
 } from "./lib/selection";
-import { buildSidebarProps, SidebarNoDeps } from "./Sidebar";
-import { MIN_SIDE_PANEL_WIDTH, sidePanelWidthCss } from "./lib/SidePanelModel";
-import { SidePanelNoDeps, SidePanelToggle } from "./SidePanel";
-import { SidePanelRail } from "./SidePanelRail";
-import { SidebarDock } from "./SidebarDock";
+import { buildSidebarState, SidebarNoDeps } from "./Sidebar";
+import { closePanelTab, MIN_SIDE_PANEL_WIDTH, openPanelTab, panelTabsOf } from "./lib/SidePanelModel";
+import { PanelButtonsNoDeps } from "./PanelButtons";
+import { SidePanelLauncher, SidePanelNoDeps } from "./SidePanel";
 import { buildThreadHistoryProps, ThreadHistory } from "./ThreadHistory";
 import {
   activeTabOf,
@@ -98,7 +96,7 @@ import {
   setTabs,
   tabKey,
 } from "./lib/tabs";
-import { buildWorktreeViewProps, WorktreeViewNoDeps } from "./WorktreeView";
+import { buildTabBarState, WorktreeViewNoDeps } from "./WorktreeView";
 import { WorktreeSetupBannerNoDeps } from "./WorktreeSetupBanner";
 import { buttonClass } from "../kit/lib/styles";
 
@@ -177,7 +175,8 @@ const AppDef = Html.component({
         }
       }
     }
-    const shownPath = current !== null && current !== "loading" && $.model.sidePanelShown ? current.path : null;
+    const shownPath = current !== null && current !== "loading" ? current.path : null;
+    const shownPanelTab = shownPath === null ? null : panelTabShown($.model, shownPath);
     return {
       panels: Component.childMany(ThreadPanel, {
         keys: threadKeys,
@@ -217,27 +216,28 @@ const AppDef = Html.component({
       }),
       files: Component.childMany(FilesPanelNoDeps, {
         keys: worktreePaths,
-        props: (path) => ({ path, connected, active: path === shownPath && $.model.sidePanelTab === "files" }),
+        props: (path) => ({ path, connected, active: path === shownPath && shownPanelTab === "files" }),
       }),
       changes: Component.childMany(GitDiffPanelNoDeps, {
         keys: worktreePaths,
-        props: (path) => ({ path, connected, active: path === shownPath && $.model.sidePanelTab === "changes" }),
+        props: (path) => ({ path, connected, active: path === shownPath && shownPanelTab === "changes" }),
       }),
     };
   },
 });
 
-/**
- * ```
- * SidebarDock
- * └─ aside sidebar  Sidebar
- * ```
- */
+/** The tab of the worktree's side panel that is on screen, if any is. */
+const panelTabShown = (model: AppModel, path: string): SidePanelTab | null =>
+  model.sidePanelShown && (!model.sidePanelFull || model.sidePanelInFront)
+    ? panelTabsOf(model.sidePanelTabs, path).active
+    : null;
+
+/** The window's sidebar. The page only makes room for it (`--sidebar-width`). */
 const sidebar = AppDef.fragment((h, model: AppModel) => {
   const workspaceResult = h.queries.workspace;
   const shown = AsyncResult.isSuccess(workspaceResult) ? resolveWorktree(model, workspaceResult.value) : null;
-  const content = SidebarNoDeps(h, {
-    props: buildSidebarProps({
+  return SidebarNoDeps(h, {
+    props: buildSidebarState({
       model,
       workspaceResult,
       activePath: shown !== null && shown !== "loading" ? shown.path : null,
@@ -248,7 +248,6 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
     onEmit: {
       ClickedAddProject: () => AppMessage.ClickedAddProject(),
       DismissedError: () => AppMessage.DismissedSidebarError(),
-      ClickedSettings: () => AppMessage.ClickedSettings(),
       ToggledProject: ({ cwd, open }) => AppMessage.ToggledProject({ cwd, open }),
       ClickedCreateWorktree: ({ projectCwd }) => AppMessage.ClickedCreateWorktree({ projectCwd }),
       ClickedRemoveProject: ({ cwd }) => AppMessage.ClickedRemoveProject({ cwd }),
@@ -256,17 +255,10 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
       ClickedRemoveWorktree: ({ path }) => AppMessage.ClickedRemoveWorktree({ path }),
     },
   });
-  return SidebarDock(h, {
-    open: model.sidebarOpen,
-    peeking: model.sidebarPeeking,
-    // Errors are shown nowhere else, so one brings the sidebar out until it is dismissed.
-    floating: !model.sidebarOpen && (model.sidebarPeeking || model.error !== null),
-    sidebar: content,
-  });
 });
 
 /**
- * What is right of the sidebar. The title bar lies across its top, over the main pane and the side panel alike.
+ * What is right of the sidebar and under the toolbar.
  *
  * ```
  * div pane
@@ -277,20 +269,13 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
 const pane = AppDef.fragment((h, model: AppModel) =>
   h.div
     .key("pane")
-    // Over the sidebar while the side panel is held out, so its backdrop covers the sidebar too.
-    .class("group/pane relative flex-1 min-w-0 flex", model.sidePanelPeeking && "z-20")
-    // What the tab bar leaves to the docked side panel, whose edge runs up through it, and how long the panel slides.
-    .style({
-      "--docked-panel-width": model.sidePanelOpen ? sidePanelWidthCss(model.sidePanelWidth) : "0px",
-      "--docked-panel-duration": model.sidePanelOpen ? "400ms" : "350ms",
-    })
+    .class("relative flex-1 min-w-0 flex")
     .children(mainPane(h, model), ...sidePanel(h, model)),
 );
 
 /**
  * ```
- * main main-pane (under the title bar)
- * ├─ div titlebar (unless a worktree's tab bar is the title bar)
+ * main main-pane
  * └─ worktreePane | EmptyState (connecting, offline, loading) | noProjects
  * ```
  */
@@ -299,8 +284,7 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
   const main: ResolvedMain = AsyncResult.isSuccess(workspaceResult)
     ? resolveMain(model, workspaceResult.value)
     : { _tag: "Empty" };
-  return h.main.class("flex-1 min-w-0 pt-(--titlebar-height) flex flex-col overflow-hidden").children(
-    main._tag !== "Worktree" && h.div.key("titlebar").class("titlebar absolute inset-x-0 top-0"),
+  return h.main.class("flex-1 min-w-0 flex flex-col overflow-hidden").children(
     AsyncResult.match(workspaceResult, {
       onInitial: () =>
         EmptyState(h, {
@@ -327,59 +311,41 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
   );
 });
 
-/** The shown worktree: its tabs, its branch menu, the active tab's panel, and the terminal drawer. */
+/** The shown worktree: its tabs, and the active one's panel, also of the side panel's while it is full. */
 const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, entry: WorktreeEntry) => {
   const tabs = effectiveTabs(model.tabs, entry.path);
   const active = activeTabOf(tabs);
-  const terminalOpen = model.terminalDrawers.includes(entry.path);
-  return [
-    WorktreeViewNoDeps(h, {
-      key: `worktree:${entry.path}`,
-      props: buildWorktreeViewProps({ entry, workspace, model, tabs, active }),
-      slots: {
-        content: [worktreeSetupBanner(h, model, entry), activePanel(h, workspace, active)],
-        branch: [branchMenu(h, model, workspace, entry)],
-        rail: [
-          SidePanelRail(h, {
-            open: model.sidePanelOpen,
-            terminalOpen,
-            path: entry.path,
-            connected: isConnected(h.queries.workspace),
-          }),
-        ],
-      },
-      onEmit: {
-        SelectedTab: ({ key }) => AppMessage.SelectedTab({ key }),
-        MovedTab: ({ key, to }) => AppMessage.MovedTab({ key, to }),
-        ClosedTab: ({ key }) => AppMessage.ClosedTab({ key }),
-        ClickedNewTab: () => AppMessage.ClickedNewTab(),
-      },
-    }),
-    TerminalDrawer(h, {
-      key: `terminal-drawer:${entry.path}`,
-      props: { open: terminalOpen, height: model.terminalHeight },
-      slots: { content: [terminalPanel(h, model, entry)] },
-      onEmit: {
-        Resized: ({ height }) => AppMessage.ResizedTerminalDrawer({ height }),
-        FinishedResizing: () => AppMessage.FinishedResizing(),
-      },
-    }),
-  ];
-});
-
-/** The worktree's terminals, in the drawer. */
-const terminalPanel = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry) =>
-  TerminalPanelNoDeps(h, {
-    key: `terminal:${entry.path}`,
-    props: {
-      cwd: entry.path,
-      connected: isConnected(h.queries.workspace),
-      preferredTerminalId: model.activeTerminals[entry.path] ?? null,
+  const panel =
+    model.sidePanelOpen && model.sidePanelFull
+      ? { tabs: panelTabsOf(model.sidePanelTabs, entry.path), front: model.sidePanelInFront }
+      : null;
+  return WorktreeViewNoDeps(h, {
+    key: `worktree:${entry.path}`,
+    props: buildTabBarState({ entry, workspace, tabs, active, panel }),
+    slots: {
+      content:
+        panel?.front === true
+          ? [sidePanelContent(h, model, workspace, entry)]
+          : [worktreeSetupBanner(h, model, entry), activePanel(h, workspace, active)],
     },
     onEmit: {
-      Closed: () => AppMessage.ClosedTerminalDrawer({ path: entry.path }),
-      SelectedTerminal: ({ terminalId }) => AppMessage.SelectedTerminal({ path: entry.path, terminalId }),
+      SelectedTab: ({ key }) => AppMessage.SelectedTab({ key }),
+      MovedTab: ({ key, to }) => AppMessage.MovedTab({ key, to }),
+      ClosedTab: ({ key }) => AppMessage.ClosedTab({ key }),
+      ClickedNewTab: () => AppMessage.ClickedNewTab(),
+      ClickedNewTerminal: () => AppMessage.ClickedNewTerminal(),
+      SelectedPanelTab: ({ tab }) => AppMessage.SelectedSidePanelTab({ tab }),
+      ClosedPanelTab: ({ tab }) => AppMessage.ClosedSidePanelTab({ path: entry.path, tab }),
     },
+  });
+});
+
+/** One of the worktree's terminals. */
+const terminalPanel = AppDef.fragment((h, path: string, tab: TerminalTab) =>
+  TerminalPanelNoDeps(h, {
+    key: tab,
+    props: { terminalId: tab, cwd: path, connected: isConnected(h.queries.workspace) },
+    onEmit: { Exited: () => AppMessage.ClosedSidePanelTab({ path, tab }) },
     fallback: () => PanelError(h, "ターミナル"),
   }),
 );
@@ -401,7 +367,7 @@ const worktreeSetupBanner = AppDef.fragment((h, model: AppModel, entry: Worktree
   }),
 );
 
-/** The worktree's uncommitted lines, at the end of its tab bar, and what to do with the worktree. */
+/** The worktree's uncommitted lines, in the toolbar after its tabs, and what to do with the worktree. */
 const branchMenu = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, entry: WorktreeEntry) => {
   const { path } = entry;
   const project = workspace.projects.get(entry.projectId);
@@ -427,39 +393,53 @@ const branchMenu = AppDef.fragment((h, model: AppModel, workspace: WorkspaceStat
   });
 });
 
-/** The side panel right of the main pane, and the button that opens it. With no worktree there is neither. */
+/** The side panel right of the main pane, unless it is full. With no worktree there is none. */
 const sidePanel = AppDef.fragment((h, model: AppModel) => {
   const workspaceResult = h.queries.workspace;
   if (!AsyncResult.isSuccess(workspaceResult)) return [];
   const main = resolveMain(model, workspaceResult.value);
   if (main._tag !== "Worktree") return [];
+  const { path } = main.entry;
   return [
-    SidePanelNoDeps(h, {
-      key: "side-panel",
-      props: {
-        open: model.sidePanelOpen,
-        peeking: model.sidePanelPeeking,
-        tab: model.sidePanelTab,
-        width: model.sidePanelWidth,
-      },
-      slots: { content: [sidePanelContent(h, model, workspaceResult.value, main.entry)] },
+    !model.sidePanelFull &&
+      SidePanelNoDeps(h, {
+        key: "side-panel",
+        props: {
+          open: model.sidePanelOpen,
+          tabs: panelTabsOf(model.sidePanelTabs, path),
+          width: model.sidePanelWidth,
+        },
+        slots: { content: [sidePanelContent(h, model, workspaceResult.value, main.entry)] },
+        onEmit: {
+          ClickedNewTerminal: () => AppMessage.ClickedNewTerminal(),
+          SelectedTab: ({ tab }) => AppMessage.SelectedSidePanelTab({ tab }),
+          ClosedTab: ({ tab }) => AppMessage.ClosedSidePanelTab({ path, tab }),
+          Resized: ({ width }) => AppMessage.ResizedSidePanel({ width }),
+          FinishedResizing: () => AppMessage.FinishedResizing(),
+          Closed: () => AppMessage.ClosedSidePanel(),
+        },
+      }),
+    PanelButtonsNoDeps(h, {
+      key: "panel-buttons",
+      props: { open: model.sidePanelOpen, full: model.sidePanelFull, path, connected: isConnected(workspaceResult) },
       onEmit: {
-        SelectedTab: ({ tab }) => AppMessage.SelectedSidePanelTab({ tab }),
-        Resized: ({ width }) => AppMessage.ResizedSidePanel({ width }),
-        FinishedResizing: () => AppMessage.FinishedResizing(),
-        EnteredEdge: () => AppMessage.EnteredSidePanelEdge(),
-        Left: () => AppMessage.LeftSidePanel(),
-        Closed: () => AppMessage.ClosedSidePanel(),
+        Toggled: () => AppMessage.ToggledSidePanel(),
+        ToggledFull: () => AppMessage.ToggledFullSidePanel(),
       },
     }),
-    SidePanelToggle(h, { open: model.sidePanelOpen, onPress: AppMessage.ToggledSidePanel() }),
+    branchMenu(h, model, workspaceResult.value, main.entry),
   ];
 });
 
 /** What the side panel's tab shows of the worktree. */
 const sidePanelContent = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, entry: WorktreeEntry) => {
   const { path } = entry;
-  switch (model.sidePanelTab) {
+  const { active } = panelTabsOf(model.sidePanelTabs, path);
+  switch (active) {
+    case null:
+      return SidePanelLauncher(h, (kind) =>
+        kind === "terminal" ? AppMessage.ClickedNewTerminal() : AppMessage.SelectedSidePanelTab({ tab: kind }),
+      );
     case "changes":
       return h.children.changes(path, { fallback: () => PanelError(h, "変更") });
     case "files":
@@ -478,6 +458,8 @@ const sidePanelContent = AppDef.fragment((h, model: AppModel, workspace: Workspa
         },
       });
     }
+    default:
+      return terminalPanel(h, path, active);
   }
 });
 
@@ -577,6 +559,31 @@ const runGitOperation = (path: string, operation: GitOperation) => {
 const withoutPath = <A>(map: Readonly<Record<string, A>>, path: string): Readonly<Record<string, A>> =>
   Object.fromEntries(Object.entries(map).filter(([key]) => key !== path));
 
+const isTerminalTab = Schema.is(TerminalTab);
+
+/** What changes to have the side panel show the tab, opened if it isn't yet. */
+const showPanelTab = (model: AppModel, path: string, tab: SidePanelTab): Partial<AppModel> => ({
+  sidePanelOpen: true,
+  sidePanelShown: true,
+  sidePanelInFront: true,
+  sidePanelTabs: openPanelTab(model.sidePanelTabs, path, tab),
+  lastTerminals: isTerminalTab(tab) ? { ...model.lastTerminals, [path]: tab } : model.lastTerminals,
+});
+
+/** `showPanelTab` for a terminal that is new. Its shell starts once the tab is there (`TerminalPanel`). */
+const showNewTerminal = (model: AppModel, path: string): Partial<AppModel> => ({
+  ...showPanelTab(model, path, `terminal-${model.nextTerminal}`),
+  nextTerminal: model.nextTerminal + 1,
+});
+
+const closeTerminal = (path: string, tab: TerminalTab) =>
+  CloseTerminal.make({ terminalId: tab, cwd: path }).pipe(
+    Command.match({
+      onSuccess: () => AppMessage.SucceededCloseTerminal(),
+      onFailure: (err) => AppMessage.FailedCloseTerminal({ path, tab, message: err.message }),
+    }),
+  );
+
 /** Keeps the Model's tabs for the next start. Run it wherever the user opens, closes, picks or moves one. */
 const saveOpenTabs = ({ tabs, nextTabId }: AppModel) => SaveOpenTabs.make({ openTabs: { tabs, nextTabId } });
 
@@ -595,9 +602,8 @@ export const AppNoDeps = AppDef.make({
     dismissedSetupErrors: [],
     gitOperations: {},
     ...($.props.layout ?? defaultLayout),
-    activeTerminals: {},
-    sidebarPeeking: false,
-    sidePanelPeeking: false,
+    lastTerminals: {},
+    sidePanelInFront: true,
     sidePanelShown: ($.props.layout ?? defaultLayout).sidePanelOpen,
     error: null,
   }),
@@ -613,9 +619,6 @@ export const AppNoDeps = AppDef.make({
           "threads-to-open",
           Stream.unwrap(ThreadsToOpen).pipe(Stream.map((threadId) => AppMessage.PickedNotifiedThread({ threadId }))),
         ),
-      // The pointer may have left for another window, so it won't send the sidebar or the side panel away itself.
-      model.sidebarPeeking && HtmlSubscription.onWindow("blur", AppMessage.LeftSidebar()),
-      model.sidePanelPeeking && HtmlSubscription.onWindow("blur", AppMessage.LeftSidePanel()),
       Subscription.make(
         "send-key",
         Stream.unwrap(SendKeyChanges).pipe(Stream.map((sendKey) => AppMessage.ChangedSendKey({ sendKey }))),
@@ -699,8 +702,8 @@ export const AppNoDeps = AppDef.make({
       const next = $.evolve({
         collapsedProjects: (list) => list.filter((item) => item !== normalized),
         tabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([path]) => !belongsToProject(path))),
-        terminalDrawers: (paths) => paths.filter((path) => !belongsToProject(path)),
-        activeTerminals: (map) => Object.fromEntries(Object.entries(map).filter(([path]) => !belongsToProject(path))),
+        sidePanelTabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([path]) => !belongsToProject(path))),
+        lastTerminals: (map) => Object.fromEntries(Object.entries(map).filter(([path]) => !belongsToProject(path))),
         selectedWorktree: selected !== null && belongsToProject(selected) ? null : selected,
         pendingSeq: null,
         error: null,
@@ -792,8 +795,8 @@ export const AppNoDeps = AppDef.make({
         dismissedSetupErrors: (list) => list.filter((item) => item !== path),
         // Its tabs go with it; if it was shown, its project folder is shown instead.
         tabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([tabPath]) => tabPath !== path)),
-        terminalDrawers: (paths) => paths.filter((item) => item !== path),
-        activeTerminals: (map) => Object.fromEntries(Object.entries(map).filter(([termPath]) => termPath !== path)),
+        sidePanelTabs: (tabs) => withoutPath(tabs, path),
+        lastTerminals: (map) => withoutPath(map, path),
         selectedWorktree: (selected) => (current === path || selected === path ? projectCwd : selected),
         pendingSeq: null,
         error:
@@ -829,6 +832,7 @@ export const AppNoDeps = AppDef.make({
       if (current === null) return $.model;
       const next = $.evolve({
         tabs: (tabs) => setTabs(tabs, current, { ...effectiveTabs(tabs, current), active: key }),
+        sidePanelInFront: false,
       });
       return next.run(saveOpenTabs(next.model));
     },
@@ -874,35 +878,62 @@ export const AppNoDeps = AppDef.make({
           const before = effectiveTabs(tabs, current);
           return setTabs(tabs, current, { items: [...before.items, { _tag: "NewThread", id }], active: id });
         },
+        sidePanelInFront: false,
         nextTabId: (n) => n + 1,
       });
       return next.run(saveOpenTabs(next.model));
     },
-    ToggledSidebar: ($) => {
-      const next = $.evolve({ sidebarOpen: (open) => !open, sidebarPeeking: false });
-      return next.run(saveLayout(next.model));
-    },
-    EnteredSidebarEdge: ($) => ($.model.sidebarOpen ? $.model : $.evolve({ sidebarPeeking: true })),
-    LeftSidebar: ($) => $.evolve({ sidebarPeeking: false }),
     ToggledSidePanel: ($) => {
       const next = $.model.sidePanelOpen
         ? $.evolve({ sidePanelOpen: false })
-        : $.evolve({ sidePanelOpen: true, sidePanelPeeking: false, sidePanelShown: true });
+        : $.evolve({ sidePanelOpen: true, sidePanelShown: true });
       return next.run(saveLayout(next.model));
     },
-    EnteredSidePanelEdge: ($) =>
-      $.model.sidePanelOpen ? $.model : $.evolve({ sidePanelPeeking: true, sidePanelShown: true }),
-    LeftSidePanel: ($) => $.evolve({ sidePanelPeeking: false }),
+    ToggledFullSidePanel: ($) => {
+      const next = $.evolve({ sidePanelFull: (full) => !full, sidePanelInFront: true });
+      return next.run(saveLayout(next.model));
+    },
     SelectedSidePanelTab: ($, { tab }) => {
-      const next = $.model.sidePanelPeeking
-        ? $.evolve({ sidePanelTab: tab })
-        : $.evolve({ sidePanelOpen: true, sidePanelShown: true, sidePanelTab: tab });
+      const current = currentWorktreePath($.model, $.queries.workspace);
+      if (current === null) return $.model;
+      const next = $.evolve(
+        tab === null
+          ? { sidePanelOpen: true, sidePanelShown: true, sidePanelInFront: true }
+          : showPanelTab($.model, current, tab),
+      );
+      return next.run(saveLayout(next.model));
+    },
+    ClickedNewTerminal: ($) => {
+      const current = currentWorktreePath($.model, $.queries.workspace);
+      if (current === null) return $.model;
+      const next = $.evolve(showNewTerminal($.model, current));
+      return next.run(saveLayout(next.model));
+    },
+    ClosedSidePanelTab: ($, { path, tab }) => {
+      const isTerminal = isTerminalTab(tab);
+      // Its shell would go on without a tab.
+      if (isTerminal && !isConnected($.queries.workspace)) return $.model;
+      // The launcher is there because nothing else is, so the panel closes with it. Full, it has no slide to wait for.
+      const next =
+        tab === null
+          ? $.evolve({
+              sidePanelOpen: false,
+              sidePanelFull: false,
+              sidePanelShown: (shown) => shown && !$.model.sidePanelFull,
+            })
+          : $.evolve({ sidePanelTabs: (tabs) => closePanelTab(tabs, path, tab) });
+      const saved = next.run(saveLayout(next.model));
+      return isTerminal ? saved.run(closeTerminal(path, tab)) : saved;
+    },
+    SucceededCloseTerminal: ($) => $.model,
+    // It still runs, so its tab is back.
+    FailedCloseTerminal: ($, { path, tab, message }) => {
+      const next = $.evolve({ error: message, sidePanelTabs: (tabs) => openPanelTab(tabs, path, tab) });
       return next.run(saveLayout(next.model));
     },
     ResizedSidePanel: ($, { width }) => $.evolve({ sidePanelWidth: Math.max(MIN_SIDE_PANEL_WIDTH, width) }),
     FinishedResizing: ($) => $.run(saveLayout($.model)),
-    ClosedSidePanel: ($) =>
-      $.model.sidePanelOpen || $.model.sidePanelPeeking ? $.model : $.evolve({ sidePanelShown: false }),
+    ClosedSidePanel: ($) => ($.model.sidePanelOpen ? $.model : $.evolve({ sidePanelShown: false })),
     ClickedOpenInEditor: ($, { path }) =>
       $.evolve({ error: null }).run(
         OpenInEditor.make({ path }).pipe(
@@ -974,6 +1005,7 @@ export const AppNoDeps = AppDef.make({
         gitOperations: (operations) => withoutPath(operations, path),
         // The starting composer stays beside it: something may be written in it already.
         tabs: (tabs) => openThreadTab(materialize(tabs, path), path, threadId),
+        sidePanelInFront: false,
       });
       return next.run(saveOpenTabs(next.model));
     },
@@ -1005,7 +1037,7 @@ export const AppNoDeps = AppDef.make({
     OpenedHistoryThread: ($, { threadId }) => {
       const current = currentWorktreePath($.model, $.queries.workspace);
       if (current === null) return $.model;
-      const next = $.evolve({ tabs: (tabs) => openThreadTab(tabs, current, threadId) });
+      const next = $.evolve({ tabs: (tabs) => openThreadTab(tabs, current, threadId), sidePanelInFront: false });
       return next.run(saveOpenTabs(next.model));
     },
     PickedNotifiedThread: ($, { threadId }) => {
@@ -1020,6 +1052,7 @@ export const AppNoDeps = AppDef.make({
       const current = currentWorktreePath($.model, workspaceResult);
       const next = $.evolve({
         tabs: (tabs) => openThreadTab(current === path ? tabs : materialize(tabs, current), path, threadId),
+        sidePanelInFront: false,
         selectedWorktree: path,
         pendingSeq: null,
       });
@@ -1072,38 +1105,20 @@ export const AppNoDeps = AppDef.make({
       });
       return next.run(saveOpenTabs(next.model));
     },
-    ClickedSettings: ($) => $.run(OpenSettings.make()),
     ChangedSendKey: ($, { sendKey }) => $.evolve({ sendKey }),
     ToggledTerminal: ($) => {
-      const workspaceResult = $.queries.workspace;
-      if (!AsyncResult.isSuccess(workspaceResult)) return $.model;
-      const main = resolveMain($.model, workspaceResult.value);
-      if (main._tag !== "Worktree") return $.model;
-      const { path } = main.entry;
-      const next = $.evolve({
-        terminalDrawers: (paths) => (paths.includes(path) ? paths.filter((item) => item !== path) : [...paths, path]),
-      });
+      const current = currentWorktreePath($.model, $.queries.workspace);
+      if (current === null) return $.model;
+      const shown = $.model.sidePanelOpen && isTerminalTab(panelTabShown($.model, current));
+      const open = panelTabsOf($.model.sidePanelTabs, current).items.filter(isTerminalTab);
+      const last = open.find((tab) => tab === $.model.lastTerminals[current]) ?? open.at(-1);
+      const next = !shown
+        ? $.evolve(last === undefined ? showNewTerminal($.model, current) : showPanelTab($.model, current, last))
+        : $.model.sidePanelFull
+          ? $.evolve({ sidePanelInFront: false })
+          : $.evolve({ sidePanelOpen: false });
       return next.run(saveLayout(next.model));
     },
-    ClosedTerminalDrawer: ($, { path }) => {
-      const next = $.evolve({ terminalDrawers: (paths) => paths.filter((item) => item !== path) });
-      return next.run(saveLayout(next.model));
-    },
-    ResizedTerminalDrawer: ($, { height }) =>
-      $.evolve({
-        terminalHeight: Math.round(Math.min(MAX_TERMINAL_HEIGHT, Math.max(MIN_TERMINAL_HEIGHT, height))),
-      }),
-    SelectedTerminal: ($, { path, terminalId }) =>
-      $.evolve({
-        activeTerminals: (map) => {
-          if (terminalId === null) {
-            if (!(path in map)) return map;
-            const { [path]: _removed, ...rest } = map;
-            return rest;
-          }
-          return { ...map, [path]: terminalId };
-        },
-      }),
     DismissedSidebarError: ($) => $.evolve({ error: null }),
     FocusedWindow: ($) =>
       AsyncResult.isSuccess($.queries.workspace) && !$.queries.workspace.waiting
@@ -1117,8 +1132,11 @@ export const AppNoDeps = AppDef.make({
         props: {},
         view: () =>
           h.div
-            // `clip`, not `hidden`: scrolling to a tab of a panel that is still outside the window would scroll the app.
-            .class("relative @container flex h-full overflow-clip bg-bg")
+            // The window's sidebar lies over the page, which keeps clear of it and follows as it slides (`PageWindow.swift`).
+            // `clip`, not `hidden`: scrolling to something in a panel still outside the window would scroll the app.
+            .class(
+              "relative @container flex h-full pl-(--sidebar-width) overflow-clip bg-bg transition-[padding] duration-(--sidebar-duration) ease-smooth-out",
+            )
             .children(sidebar(h, model), pane(h, model)),
       }),
     ),
@@ -1148,7 +1166,7 @@ const AppDomainLive = Layer.mergeAll(
   PullPrimaryBranches.layer.pipe(Layer.provide(HiramakeClient.layer)),
   RefreshProviderModels.layer,
   WorktreeTerminals.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  CreateTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  OpenTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
   CloseTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
   AddProject.layer.pipe(Layer.provide(HiramakeClient.layer)),
   RemoveProject.layer.pipe(Layer.provide(HiramakeClient.layer)),
@@ -1166,7 +1184,6 @@ const AppDomainLive = Layer.mergeAll(
   CopyText.layer,
   SendKeyChanges.layer,
   ThreadsToOpen.layer,
-  OpenSettings.layer,
   SaveOpenTabs.layer,
   SaveLayout.layer,
 );

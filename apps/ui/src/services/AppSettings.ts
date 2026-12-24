@@ -1,5 +1,4 @@
-import { Context, Effect, Layer, Option, Schema, Stream } from "effect";
-import { Command } from "effect/ui";
+import { Context, Layer, Option, Schema, Stream } from "effect";
 import { defaultSendKey, SendKey } from "../state/SendKey";
 import { rootAttribute } from "./rootAttribute";
 
@@ -14,13 +13,4 @@ export class SendKeyChanges extends Context.Service<SendKeyChanges, Stream.Strea
   "hiramake/ui/SendKeyChanges",
 ) {
   static readonly layer = Layer.sync(SendKeyChanges, () => rootAttribute("data-send-key", readSendKey));
-}
-
-/** Has the app open its settings window, or bring it to the front. The app takes this URL in (`LinkTarget.swift`). */
-export class OpenSettings extends Command.Service<OpenSettings>()("hiramake/ui/OpenSettings", {}) {
-  static readonly layer = this.toLayer(() =>
-    Effect.sync(() => {
-      window.open("hiramake:settings");
-    }),
-  );
 }

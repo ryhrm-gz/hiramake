@@ -3,8 +3,9 @@ import { emptyWorkspace } from "@hiramake/protocol";
 import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { SidebarAction } from "@hiramake/protocol/window";
 import { AppNoDeps } from "../../src/components/app/App";
-import { SidebarEvents, SidebarNoDeps } from "../../src/components/app/Sidebar";
+import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
 import {
   AddProject,
@@ -51,7 +52,7 @@ test("App shows empty state when connected with no projects, and adds a project 
       .expectExact(PickDirectory)
       .resolve(PickDirectory, null)
       .expectNone()
-      .childEmit(SidebarNoDeps, SidebarEvents.ClickedAddProject())
+      .childEmit(SidebarNoDeps, SidebarAction.ClickedAddProject())
       .expectExact(PickDirectory)
       .resolve(PickDirectory, "/Users/me/project")
       .expectExact(AddProject);
@@ -87,7 +88,7 @@ test("App shows a git error when the picked folder is not a repository", () => {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.loaded("workspace", emptyWorkspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .childEmit(SidebarNoDeps, SidebarEvents.ClickedAddProject())
+      .childEmit(SidebarNoDeps, SidebarAction.ClickedAddProject())
       .resolve(PickDirectory, "/Users/me/plain")
       .fail(
         AddProject,
@@ -96,7 +97,7 @@ test("App shows a git error when the picked folder is not a repository", () => {
         }),
       );
     expect(childProps(s, SidebarNoDeps).error).toMatch(/Git リポジトリではありません/);
-    s.childEmit(SidebarNoDeps, SidebarEvents.DismissedError());
+    s.childEmit(SidebarNoDeps, SidebarAction.DismissedError());
     expect(childProps(s, SidebarNoDeps).error).toBeNull();
   }).pipe(Effect.scoped, Effect.runSync);
 });
@@ -162,7 +163,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
       ],
     });
 
-    s.childEmit(SidebarNoDeps, SidebarEvents.ToggledProject({ cwd: "/Users/me/hiramake", open: false })).expectExact(
+    s.childEmit(SidebarNoDeps, SidebarAction.ToggledProject({ cwd: "/Users/me/hiramake", open: false })).expectExact(
       SaveLayout,
     );
     expect(s.pending[0]?.command.args).toEqual({
@@ -170,14 +171,14 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
     });
     s.resolve(SaveLayout, Component.noop);
     expect(childProps(s, SidebarNoDeps).projects[0]?.collapsed).toBe(true);
-    s.childEmit(SidebarNoDeps, SidebarEvents.ToggledProject({ cwd: "/Users/me/hiramake", open: true })).resolve(
+    s.childEmit(SidebarNoDeps, SidebarAction.ToggledProject({ cwd: "/Users/me/hiramake", open: true })).resolve(
       SaveLayout,
       Component.noop,
     );
     expect(childProps(s, SidebarNoDeps).projects[0]?.collapsed).toBe(false);
 
     // '+' creates a worktree; it is selected once the event stream catches up
-    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedCreateWorktree({ projectCwd: "/Users/me/hiramake" })).expectExact(
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedCreateWorktree({ projectCwd: "/Users/me/hiramake" })).expectExact(
       CreateWorktree,
     );
     expect(s.pending[0]?.command.args).toEqual({ projectCwd: "/Users/me/hiramake" });
@@ -216,7 +217,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
       activeKey: "auto:/Users/me/hiramake/hiramake/new1",
     });
 
-    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveProject({ cwd: "/Users/me/hiramake" })).expectExact(
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveProject({ cwd: "/Users/me/hiramake" })).expectExact(
       ConfirmRemoveProject,
     );
     expect(s.pending[0]?.command.args).toEqual({ name: "hiramake" });
@@ -225,7 +226,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
     // Cancelling does nothing
     s.resolve(ConfirmRemoveProject, false)
       .expectNone()
-      .childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveProject({ cwd: "/Users/me/hiramake" }))
+      .childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveProject({ cwd: "/Users/me/hiramake" }))
       .resolve(ConfirmRemoveProject, true)
       .expectExact(RemoveProject);
     expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/hiramake" });
@@ -244,7 +245,7 @@ test("App shows a worktree creation failure in the sidebar", () => {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
-      .childEmit(SidebarNoDeps, SidebarEvents.ClickedCreateWorktree({ projectCwd: "/Users/me/hiramake" }))
+      .childEmit(SidebarNoDeps, SidebarAction.ClickedCreateWorktree({ projectCwd: "/Users/me/hiramake" }))
       .fail(
         CreateWorktree,
         new CommandError({ message: "Worktree を作成できませんでした: fatal: invalid reference: HEAD" }),
@@ -262,10 +263,10 @@ test("App asks nothing of the server before it is connected", () => {
       .expect(HtmlLocator.role("heading", { name: "サーバーに接続中" }))
       .toExist();
     expect(childProps(s, SidebarNoDeps).connected).toBe(false);
-    s.childEmit(SidebarNoDeps, SidebarEvents.ClickedAddProject())
-      .childEmit(SidebarNoDeps, SidebarEvents.ClickedCreateWorktree({ projectCwd: "/Users/me/hiramake" }))
-      .childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveProject({ cwd: "/Users/me/hiramake" }))
-      .childEmit(SidebarNoDeps, SidebarEvents.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }))
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedAddProject())
+      .childEmit(SidebarNoDeps, SidebarAction.ClickedCreateWorktree({ projectCwd: "/Users/me/hiramake" }))
+      .childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveProject({ cwd: "/Users/me/hiramake" }))
+      .childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }))
       .expectNone();
   }).pipe(Effect.scoped, Effect.runSync);
 });

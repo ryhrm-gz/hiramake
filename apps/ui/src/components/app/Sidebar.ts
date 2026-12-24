@@ -1,9 +1,9 @@
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import type { Html as HtmlNS } from "effect/ui/html";
+import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "effect/ui/kit";
 import { orderedProjects } from "@hiramake/protocol";
+import { SidebarAction, type SidebarProjectItem, SidebarState } from "@hiramake/protocol/window";
 import {
   basenameOf,
   isUnnamedWorktree,
@@ -16,28 +16,18 @@ import {
 } from "../../state/WorkspaceState";
 import { type AppModel } from "./lib/AppModel";
 import { isConnected, type WorkspaceResult } from "./lib/selection";
-import { SidebarEvents, SidebarMessage, type SidebarProjectItem, SidebarProps } from "./lib/SidebarModel";
-import { ProjectTree } from "./ProjectTree";
-import { CloseIcon } from "../icon/glyphs";
-import { defineIcon } from "../icon/Icon";
-import { sidebarIconClass, sidebarRowButtonClass, sidebarRowClass } from "./lib/styles";
-import settingsSvg from "@tabler/icons/outline/settings.svg" with { type: "text" };
+import { ShowSidebar } from "./lib/windowParts";
+import { WorktreeGitNoDeps } from "./WorktreeGit";
 
-const SettingsIcon = defineIcon(settingsSvg);
-
-export { SidebarEvents, SidebarMessage, SidebarProps };
-
-type H = HtmlNS.H<SidebarMessage>;
-
-/** Derives compact summary props so text streaming or tab edits do not re-render Sidebar. */
-export function buildSidebarProps(options: {
+/** Derives compact summary props so text streaming or tab edits do not send the sidebar again. */
+export function buildSidebarState(options: {
   readonly model: AppModel;
   readonly workspaceResult: WorkspaceResult;
   readonly activePath: string | null;
   readonly addingProject: boolean;
   readonly removingProject: boolean;
   readonly confirmingRemoval: boolean;
-}): SidebarProps {
+}): SidebarState {
   const { model, workspaceResult } = options;
   const connected = isConnected(workspaceResult);
   const workspace = AsyncResult.isSuccess(workspaceResult) ? workspaceResult.value : null;
@@ -79,63 +69,35 @@ export function buildSidebarProps(options: {
   };
 }
 
+const SidebarMessage = UiSchema.TaggedEnum({ Acted: { action: SidebarAction } });
+
 /**
- * Isolated sidebar component so streaming deltas, tab switches, or terminal resizes do not re-render it.
+ * The window's sidebar with the projects and their worktrees, which the app draws (`SidebarView.swift`). What git says
+ * of each worktree goes there on its own.
  *
  * ```
- * aside sidebar
- * ├─ SidebarAlert (while there is an error)
- * ├─ ProjectTree
- * └─ SidebarFooter
+ * div (shows nothing)  ShowSidebar
+ * └─ WorktreeGit (one per worktree)
  * ```
  */
 export const SidebarNoDeps = Html.component({
   name: "Sidebar",
-  props: SidebarProps,
+  props: SidebarState,
   model: Schema.Null,
   message: SidebarMessage,
-  events: SidebarEvents,
+  events: SidebarAction,
 }).make({
   init: () => null,
-  update: {
-    ClickedAddProject: ($) => $.emit(SidebarEvents.ClickedAddProject()),
-    DismissedError: ($) => $.emit(SidebarEvents.DismissedError()),
-    ClickedSettings: ($) => $.emit(SidebarEvents.ClickedSettings()),
-    ToggledProject: ($, { cwd, open }) => $.emit(SidebarEvents.ToggledProject({ cwd, open })),
-    ClickedCreateWorktree: ($, { projectCwd }) => $.emit(SidebarEvents.ClickedCreateWorktree({ projectCwd })),
-    ClickedRemoveProject: ($, { cwd }) => $.emit(SidebarEvents.ClickedRemoveProject({ cwd })),
-    SelectedWorktree: ($, { path }) => $.emit(SidebarEvents.SelectedWorktree({ path })),
-    ClickedRemoveWorktree: ($, { path }) => $.emit(SidebarEvents.ClickedRemoveWorktree({ path })),
-  },
-  view: (h) => {
-    const props = h.props;
-    return h.aside
-      .class("flex-1 min-h-0 pt-1 flex flex-col")
-      .children(props.error !== null && SidebarAlert(h, props.error), ProjectTree(h, props), SidebarFooter(h));
-  },
+  update: { Acted: ($, { action }) => $.emit(action) },
+  view: (h) =>
+    h.div
+      .class("hidden")
+      .onMount(ShowSidebar({ state: h.props }).pipe(Mount.map((action) => SidebarMessage.Acted({ action }))))
+      .children(
+        h.props.projects.flatMap((project) =>
+          project.worktrees.map(({ path, branch }) =>
+            WorktreeGitNoDeps(h, { key: path, props: { path, branch, connected: h.props.connected } }),
+          ),
+        ),
+      ),
 });
-
-/** `div`: the last sidebar action's error, dismissable. */
-const SidebarAlert = (h: H, error: string) =>
-  h.div
-    .attr("role", "alert")
-    .class(
-      "shrink-0 mb-2 mx-2 py-1.5 pl-2.5 pr-1.5 rounded-lg bg-re-bg border border-re-ui text-re-tx text-xs flex items-start justify-between gap-2",
-    )
-    .children(
-      h.span.class("min-w-0 wrap-anywhere").children(error),
-      Button(h, { onPress: SidebarMessage.DismissedError() })
-        .class("shrink-0 inline-flex p-0.5 cursor-pointer")
-        .attr("aria-label", "サイドバーのエラーを閉じる")
-        .children(CloseIcon(h)),
-    );
-
-/** `div`: opens the settings' window. */
-const SidebarFooter = (h: H) =>
-  h.div.class("shrink-0 p-2").children(
-    h.div.class(sidebarRowClass(false)).children(
-      Button(h, { onPress: SidebarMessage.ClickedSettings() })
-        .class(sidebarRowButtonClass)
-        .children(h.span.class(sidebarIconClass).children(SettingsIcon(h)), "設定"),
-    ),
-  );

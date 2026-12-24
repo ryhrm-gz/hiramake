@@ -1,3 +1,14 @@
+# The window
+
+`Sources/hiramake/Window` has the window with the page in a native frame: the sidebar (`SidebarView.swift`) and the toolbar (`WindowToolbar.swift`), which has the tabs (`ToolbarView.swift`, `TabStrip.swift`), the branch menu (`BranchMenuView.swift`) and the side panel's buttons. The page keeps the state of all of it; the chat, the diffs, the files and the terminals are its own.
+
+- `WindowFrame` (`HiramakeCore`) is what the frame shows. The page posts each part as JSON to the message handler `frame`, and an action goes back as the event `hiramake-window-action` on the page's window (`PageWindow.swift`, and `lib/windowParts.ts` in `apps/ui`). `perform` also shows at once what an action only picks or moves, and the page then tells the same.
+- The parts and actions are in `packages/protocol/src/window.ts` and in `WindowParts.swift`. For a new one, change both and `Fixtures/window.json`; `test/window.test.ts` and `WindowFrameTests.swift` fail where the sides differ.
+- `WindowSplit` lays the page under the sidebar, as wide as the window, so the page is not resized when the sidebar opens. The page is told the sidebar's width and how long it takes to get there, and moves along in CSS. Keep the curve in `toggleSidebar` in step with `App.ts`, and the times and the curve in `ToolbarView` with `SidePanel.ts`.
+- The page begins below the toolbar, whose ground is the window's background: the page's own color.
+- Use the system's controls, glass and symbols for the toolbar, and Flexoki only where color says something: running, waiting, failed, lines added and deleted.
+- The sidebar is the system's only as a pane: it folds, resizes and keeps its width. What is in it has the look of the page, not of a system list: the ground `side`, a row under the pointer `side2` and the picked one `side3`, and the sizes of the page's own rows (`SidebarRow`, 32 points high with text of 13).
+
 # Settings window
 
 `Sources/hiramake/Settings` is the settings window in SwiftUI, a page for each `SettingsCategory`. What it shows and changes is in `HiramakeCore`: `SettingsStore` for the server's settings, which it reads each time the window comes to the front, and `Preferences` (in `UserDefaults`) for the app's own: the theme, the send key and the notifications.
@@ -7,7 +18,7 @@
 - The controls are the system's; build rows from `SettingToggle`, `SettingRow` and `SettingHeading` (`SettingsParts.swift`). The colors are Flexoki's: `tx` for text, `tx2` for descriptions, `bl` for what is on. A grouped `Form` draws its cards itself, as a veil over the page's color, and takes no other color for them.
 - There is no button that saves. A control saves at once (`SettingsStore.save`). What is typed in saves when the field loses the focus, the page or the window goes away, or the app quits, never while it is half typed: keep it in `SettingsStore` until then, as `typedCommands` does. Pick a folder with a menu and the system's dialog rather than a field for its path.
 - An error is never at the top of the page: what was not saved is in an alert (`saveError`), and what could not be read has a `Notice` in its place.
-- `Flexoki.swift` is written by `flexoki.ts` from the UI's `theme.css`, on each build. Change a color there, not here.
+- `Flexoki.swift` (the main window uses it too) is written by `flexoki.ts` from the UI's `theme.css`, on each build. Change a color there, not here.
 
 # Notifications
 

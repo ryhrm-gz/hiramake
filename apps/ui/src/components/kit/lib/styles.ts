@@ -110,11 +110,3 @@ export const fadeClass =
  */
 export const popupMotionClass =
   "origin-(--transform-origin) transition-[opacity,scale] duration-250 ease-smooth-out data-ending-style:duration-150 motion-reduce:transition-none data-instant:transition-none data-starting-style:opacity-0 data-starting-style:scale-97 data-ending-style:opacity-0 data-ending-style:scale-99";
-
-/**
- * Opens and closes a kit `Collapsible`'s panel by its height. It clips a little outside its box, so the focus ring of
- * a row as wide as the panel stays whole. Lay the rows out in an element of their own inside it: as a flex container
- * it would squeeze them as it closes.
- */
-export const collapsePanelClass =
-  "min-h-0 overflow-clip [overflow-clip-margin:2px] transition-[height,opacity,filter] duration-250 ease-smooth-out motion-reduce:transition-none not-data-starting-style:not-data-ending-style:h-(--collapsible-panel-height) data-starting-style:h-0 data-starting-style:opacity-0 data-starting-style:blur-[2px] data-ending-style:h-0 data-ending-style:opacity-0 data-ending-style:blur-[2px]";

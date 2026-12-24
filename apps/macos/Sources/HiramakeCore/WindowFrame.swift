@@ -1,0 +1,91 @@
+import Foundation
+import Observation
+
+/// What the window shows around the page: the sidebar, and what is in the toolbar. The page has the state of it all and
+/// tells each part's whenever it changes. What the user does goes back to it as a `WindowAction`.
+@MainActor
+@Observable
+public final class WindowFrame {
+  public enum Part: String, Decodable, CaseIterable, Sendable {
+    case sidebar = "Sidebar"
+    case worktreeGit = "WorktreeGit"
+    case tabBar = "TabBar"
+    case branchMenu = "BranchMenu"
+    case sidePanel = "SidePanel"
+    case panelButtons = "PanelButtons"
+  }
+
+  // Each is nil while the page has none.
+  public private(set) var sidebar: SidebarState?
+  /// By the worktree's path.
+  public private(set) var git: [String: WorktreeGitState] = [:]
+  public private(set) var tabBar: TabBarState?
+  public private(set) var branchMenu: BranchMenuState?
+  public private(set) var sidePanel: SidePanelState?
+  public private(set) var panelButtons: PanelButtonsState?
+
+  /// Passes an action on to the page.
+  @ObservationIgnored public var send: (WindowAction) -> Void = { _ in }
+
+  public init() {}
+
+  private struct Header: Decodable {
+    let part: Part
+    /// Which one, of a part there are many of.
+    let id: String
+  }
+  private struct Message<State: Decodable>: Decodable { let state: State? }
+
+  /// Takes in what the page tells of a part, as JSON.
+  public func receive(_ json: Data) throws {
+    let decoder = JSONDecoder()
+    func state<State: Decodable>() throws -> State? { try decoder.decode(Message<State>.self, from: json).state }
+    let header = try decoder.decode(Header.self, from: json)
+    switch header.part {
+    case .sidebar: sidebar = try state()
+    case .worktreeGit: git[header.id] = try state()
+    case .tabBar: tabBar = try state()
+    case .branchMenu: branchMenu = try state()
+    case .sidePanel: sidePanel = try state()
+    case .panelButtons: panelButtons = try state()
+    }
+  }
+
+  /// The page is loaded anew, and has not told anything yet.
+  public func reset() {
+    sidebar = nil
+    git = [:]
+    tabBar = nil
+    branchMenu = nil
+    sidePanel = nil
+    panelButtons = nil
+  }
+
+  /// Has the page do it. What only picks or moves something shows at once, as the control that did it has already
+  /// changed; the page then tells the same.
+  public func perform(_ action: WindowAction) {
+    switch action {
+    case .toggleProject(let cwd, let open):
+      guard let index = sidebar?.projects.firstIndex(where: { $0.cwd == cwd }) else { break }
+      sidebar?.projects[index].collapsed = !open
+    case .selectWorktree(let path):
+      sidebar?.activePath = path
+    case .selectTab(let key):
+      tabBar?.activeKey = key
+      tabBar?.panel?.front = false
+    case .moveTab(let key, let to):
+      guard var tabs = tabBar?.tabs, let from = tabs.firstIndex(where: { $0.key == key }), tabs.indices.contains(to)
+      else { return }
+      tabs.insert(tabs.remove(at: from), at: to)
+      tabBar?.tabs = tabs
+    case .selectFullPanelTab(let tab) where tab == nil || tabBar?.panel?.tabs.items.contains(tab!) == true:
+      tabBar?.panel?.tabs.active = tab
+      tabBar?.panel?.front = true
+    case .selectPanelTab(let tab?) where sidePanel?.tabs.items.contains(tab) == true:
+      sidePanel?.tabs.active = tab
+    default:
+      break
+    }
+    send(action)
+  }
+}

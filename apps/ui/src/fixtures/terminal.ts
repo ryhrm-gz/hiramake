@@ -7,7 +7,7 @@ import { Effect, Layer } from "effect";
 import { CommandError } from "../services/Commands";
 import { workbenchConnection } from "./connection";
 import { TerminalSocket, type TerminalSocketConnection } from "../components/terminal/lib/TerminalMounts";
-import { CloseTerminal, CreateTerminal, WorktreeTerminals } from "../services/TerminalQueries";
+import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../services/TerminalQueries";
 import { at, FIXTURE_CWD } from "./workspace";
 
 export const makeTerminalInfo = (terminalId: string, overrides: Partial<TerminalInfo> = {}): TerminalInfo => ({
@@ -162,21 +162,21 @@ export const terminalSocketLayer = (scripts: Readonly<Record<string, TerminalScr
 
 // --- Terminal queries -----------------------------------------------------
 
-let created = 0;
-
-/** Terminal queries over a list that starts as `terminals`; new terminals get fresh ids. */
+/** Terminal queries over a list that starts as `terminals`. */
 export const terminalsLayer = (terminals: ReadonlyArray<TerminalInfo>) =>
   Layer.unwrap(
     Effect.sync(() => {
       let open = terminals;
       return Layer.mergeAll(
         WorktreeTerminals.toLayer(({ path }) => Effect.sync(() => open.map((t) => ({ ...t, cwd: path })))),
-        CreateTerminal.toLayer(({ cwd }) =>
-          Effect.sync(() => {
-            const terminal = makeTerminalInfo(`term-new-${++created}`, { cwd });
+        OpenTerminal.toLayer(({ terminalId, cwd }) =>
+          Effect.suspend(() => {
+            const running = open.find((t) => t.terminalId === terminalId);
+            if (running !== undefined) return Effect.succeed(running);
+            const terminal = makeTerminalInfo(terminalId, { cwd });
             open = [...open, terminal];
-            return terminal;
-          }).pipe(Effect.delay("300 millis")),
+            return Effect.succeed(terminal).pipe(Effect.delay("300 millis"));
+          }),
         ),
         CloseTerminal.toLayer(({ terminalId }) =>
           Effect.sync(() => {
@@ -188,17 +188,17 @@ export const terminalsLayer = (terminals: ReadonlyArray<TerminalInfo>) =>
     }),
   );
 
-/** The terminal list never loads. */
+/** Terminals never start. */
 export const terminalsLoadingLayer = Layer.mergeAll(
   WorktreeTerminals.toLayer(() => Effect.never),
-  CreateTerminal.toLayer(() => Effect.never),
+  OpenTerminal.toLayer(() => Effect.never),
   CloseTerminal.toLayer(({ terminalId }) => Effect.succeed({ terminalId })),
 );
 
-/** No terminals yet, and creating one fails with `message`. */
-export const terminalsCreateFailingLayer = (message: string) =>
+/** Starting a terminal fails with `message`. */
+export const terminalsFailingLayer = (message: string) =>
   Layer.mergeAll(
     WorktreeTerminals.toLayer(() => Effect.succeed([])),
-    CreateTerminal.toLayer(() => Effect.fail(new CommandError({ message }))),
+    OpenTerminal.toLayer(() => Effect.fail(new CommandError({ message }))),
     CloseTerminal.toLayer(({ terminalId }) => Effect.succeed({ terminalId })),
   );

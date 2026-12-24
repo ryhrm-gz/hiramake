@@ -1,0 +1,152 @@
+import AppKit
+import HiramakeCore
+import SwiftUI
+
+/// The window's toolbar: the sidebar's button above the sidebar, the tabs, and the side panel's buttons at the end.
+@MainActor
+final class WindowToolbar: NSObject, NSToolbarDelegate {
+  private let frame: WindowFrame
+  private let tabs = NSToolbarItem(itemIdentifier: .tabs)
+  private let panelSize = NSToolbarItem(itemIdentifier: .panelSize)
+  private let panel = NSToolbarItem(itemIdentifier: .panel)
+  private var updates: Task<Void, Never>?
+
+  init(frame: WindowFrame) {
+    self.frame = frame
+    super.init()
+    let view = ToolbarHost(frame: frame)
+    view.translatesAutoresizingMaskIntoConstraints = false
+    // As wide as there is room for.
+    let widest = view.widthAnchor.constraint(equalToConstant: 10000)
+    widest.priority = .init(100)
+    NSLayoutConstraint.activate([
+      view.widthAnchor.constraint(greaterThanOrEqualToConstant: 200), widest,
+      view.heightAnchor.constraint(equalToConstant: 36),
+    ])
+    tabs.view = view
+    tabs.isBordered = false
+    tabs.visibilityPriority = .high
+
+    for (item, action) in [(panelSize, #selector(toggleFullPanel)), (panel, #selector(togglePanel))] {
+      item.isBordered = true
+      item.target = self
+      item.action = action
+    }
+    updates = Task { [weak self] in
+      for await state in Observations({ frame.panelButtons }) { self?.update(state) }
+    }
+  }
+
+  func install(in window: NSWindow) {
+    let toolbar = NSToolbar(identifier: "main")
+    toolbar.delegate = self
+    toolbar.displayMode = .iconOnly
+    toolbar.allowsUserCustomization = false
+    window.toolbar = toolbar
+    window.toolbarStyle = .unified
+    window.titleVisibility = .hidden
+    // Behind it is the window's background, which is the page's.
+    window.titlebarAppearsTransparent = true
+  }
+
+  private func update(_ state: PanelButtonsState?) {
+    // While the panel is full, its size is what there is to change.
+    panelSize.isHidden = state?.open != true
+    panel.isHidden = state == nil || state?.full == true
+    set(
+      panelSize, state?.full == true ? "元のサイズに戻す" : "全体に広げる",
+      symbol: state?.full == true ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+    let isRunning = state?.terminalRunning == true
+    set(panel, isRunning ? "サイドパネル（ターミナル実行中）" : "サイドパネル", symbol: "sidebar.trailing")
+    if isRunning { panel.image = panel.image?.markedAsRunning }
+  }
+
+  private func set(_ item: NSToolbarItem, _ label: String, symbol: String) {
+    item.label = label
+    item.toolTip = label
+    item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+  }
+
+  @objc private func togglePanel() { frame.perform(.togglePanel) }
+
+  @objc private func toggleFullPanel() { frame.perform(.toggleFullPanel) }
+
+  func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+    [.toggleSidebar, .sidebarTrackingSeparator, .tabs, .panelSize, .panel]
+  }
+
+  func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+    toolbarDefaultItemIdentifiers(toolbar)
+  }
+
+  func toolbar(
+    _ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
+    willBeInsertedIntoToolbar flag: Bool
+  ) -> NSToolbarItem? {
+    [tabs, panelSize, panel].first { $0.itemIdentifier == identifier }
+  }
+}
+
+extension NSImage {
+  /// With a green dot at its corner. The system's own badge is always red, as for something that went wrong.
+  fileprivate var markedAsRunning: NSImage {
+    // The size that the toolbar gives a symbol by itself.
+    let symbol = withSymbolConfiguration(.init(pointSize: 15.5, weight: .medium)) ?? self
+    let dot = 6.0
+    let size = NSSize(width: symbol.size.width + dot, height: symbol.size.height + dot)
+    let marked = NSImage(size: size, flipped: false) { bounds in
+      let place = bounds.insetBy(dx: dot / 2, dy: dot / 2)
+      symbol.draw(in: place)
+      NSColor.labelColor.set()
+      place.fill(using: .sourceAtop)
+      NSColor(Flexoki.gr).setFill()
+      NSBezierPath(ovalIn: NSRect(x: bounds.maxX - dot, y: bounds.maxY - dot, width: dot, height: dot)).fill()
+      return true
+    }
+    marked.accessibilityDescription = accessibilityDescription
+    return marked
+  }
+}
+
+extension NSToolbarItem.Identifier {
+  fileprivate static let tabs = Self("tabs")
+  fileprivate static let panelSize = Self("panelSize")
+  fileprivate static let panel = Self("panel")
+}
+
+/// Where the toolbar's view is in the window, which SwiftUI does not know.
+@MainActor
+@Observable
+final class ToolbarRoom {
+  fileprivate(set) var windowWidth = 0.0
+  /// From the view's end to the window's.
+  fileprivate(set) var trailing = 0.0
+}
+
+private final class ToolbarHost: NSHostingView<ToolbarView> {
+  private let room: ToolbarRoom
+
+  init(frame: WindowFrame) {
+    room = ToolbarRoom()
+    super.init(rootView: ToolbarView(frame: frame, room: room))
+    sizingOptions = []
+    safeAreaRegions = []
+  }
+
+  @available(*, unavailable)
+  required init(rootView: ToolbarView) { fatalError() }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
+
+  /// Or dragging a tab would drag the window.
+  override var mouseDownCanMoveWindow: Bool { false }
+
+  override func layout() {
+    super.layout()
+    guard let window else { return }
+    let trailing = window.frame.width - convert(bounds, to: nil).maxX
+    if room.windowWidth != window.frame.width { room.windowWidth = window.frame.width }
+    if room.trailing != trailing { room.trailing = trailing }
+  }
+}

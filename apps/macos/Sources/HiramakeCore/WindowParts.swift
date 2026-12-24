@@ -1,0 +1,252 @@
+import Foundation
+
+// The parts of the window's frame, as the page tells them (`packages/protocol/src/window.ts`). `test/window.test.ts` and
+// `WindowFrameTests.swift` check that both sides have the same.
+
+public struct SidebarState: Decodable, Equatable, Sendable {
+  public struct Project: Decodable, Equatable, Identifiable, Sendable {
+    public let cwd: String
+    public let name: String
+    /// Tells it from another of the same name.
+    public let disambiguator: String?
+    public internal(set) var collapsed: Bool
+    /// A worktree is being created in it.
+    public let creating: Bool
+    public let approvalCount: Int
+    public let worktrees: [Worktree]
+
+    /// Not `cwd` alone, which is the path of its first worktree too.
+    public var id: String { "project:\(cwd)" }
+  }
+
+  /// The project's folder itself (`isRoot`) or a worktree of it.
+  public struct Worktree: Decodable, Equatable, Identifiable, Sendable {
+    public enum SetupStatus: String, Decodable, CaseIterable, Sendable { case running, completed, failed }
+
+    public let path: String
+    public let label: String
+    /// Its branch has no name of its own yet, so `label` only stands in for one.
+    public let unnamed: Bool
+    public let isRoot: Bool
+    public let runningCount: Int
+    public let approvalCount: Int
+    public let setupStatus: SetupStatus?
+    public let deleting: Bool
+
+    public var id: String { path }
+  }
+
+  public let connected: Bool
+  public internal(set) var projects: [Project]
+  public internal(set) var activePath: String?
+  /// Why the last thing asked of the app could not be done, until the user has read it.
+  public let error: String?
+  public let addingProject: Bool
+  public let removingProject: Bool
+  public let confirmingRemoval: Bool
+}
+
+/// What git says of a worktree in the sidebar.
+public struct WorktreeGitState: Decodable, Equatable, Sendable {
+  public let changedFiles: Int
+  public let ahead: Int
+  public let behind: Int
+  /// Whether it is on the project's primary branch.
+  public let isPrimary: Bool
+}
+
+/// What the side panel shows of a worktree.
+public enum SidePanelTab: RawRepresentable, Decodable, Hashable, Sendable {
+  case changes, files, history
+  /// The tab of one terminal, by its number. There can be many.
+  case terminal(Int)
+
+  public init?(rawValue: String) {
+    switch rawValue {
+    case "changes": self = .changes
+    case "files": self = .files
+    case "history": self = .history
+    default:
+      guard rawValue.hasPrefix(Self.terminalPrefix), let number = Int(rawValue.dropFirst(Self.terminalPrefix.count))
+      else { return nil }
+      self = .terminal(number)
+    }
+  }
+
+  public var rawValue: String {
+    switch self {
+    case .changes: "changes"
+    case .files: "files"
+    case .history: "history"
+    case .terminal(let number): "\(Self.terminalPrefix)\(number)"
+    }
+  }
+
+  private static let terminalPrefix = "terminal-"
+}
+
+/// The tabs open in the side panel. Without any it shows its launcher, which is `nil` among them.
+public struct SidePanelTabs: Decodable, Equatable, Sendable {
+  public let items: [SidePanelTab]
+  public internal(set) var active: SidePanelTab?
+
+  /// The launcher stands in for a tab while none is open.
+  public var shown: [SidePanelTab?] { items.isEmpty ? [nil] : items }
+
+  /// What the tab is called. The terminals are told apart by their order, from the second on.
+  public func title(of tab: SidePanelTab?) -> String {
+    switch tab {
+    case nil: return "新しいタブ"
+    case .changes: return "変更"
+    case .files: return "ファイル"
+    case .history: return "履歴"
+    case .terminal:
+      let terminals = items.filter { if case .terminal = $0 { true } else { false } }
+      let index = terminals.firstIndex { $0 == tab } ?? 0
+      return index == 0 ? "ターミナル" : "ターミナル \(index + 1)"
+    }
+  }
+}
+
+/// The tabs of the shown worktree.
+public struct TabBarState: Decodable, Equatable, Sendable {
+  public struct Tab: Decodable, Equatable, Identifiable, Sendable {
+    public let key: String
+    public let title: String
+    public let provider: ProviderKind?
+    public let running: Bool
+    public let approvals: Int
+
+    public var id: String { key }
+  }
+
+  /// The side panel's tabs while it is full, which stand after the threads'.
+  public struct Panel: Decodable, Equatable, Sendable {
+    public internal(set) var tabs: SidePanelTabs
+    /// One of them is the one shown, and not a thread's.
+    public internal(set) var front: Bool
+  }
+
+  public let path: String
+  public internal(set) var activeKey: String?
+  public internal(set) var tabs: [Tab]
+  public internal(set) var panel: Panel?
+}
+
+public struct BranchMenuState: Decodable, Equatable, Sendable {
+  public struct Lines: Decodable, Equatable, Sendable {
+    public let files: Int
+    public let additions: Int
+    public let deletions: Int
+  }
+  public struct Next: Decodable, Equatable, Sendable {
+    /// The item that does it.
+    public let value: String
+    public let label: String
+    public let conflict: Bool
+  }
+  public struct Item: Decodable, Equatable, Identifiable, Sendable {
+    public let value: String
+    public let label: String
+    /// How much it takes, why it can't be picked, or that it is being done.
+    public let note: String?
+    public let disabled: Bool
+
+    public var id: String { value }
+  }
+
+  /// The uncommitted ones; nil until git's status is read, or when it can't be.
+  public let lines: Lines?
+  /// The git operation on its way.
+  public let running: String?
+  /// Commits to push or to take in while something else is next.
+  public let counts: [String]
+  public let next: Next?
+  public let git: [Item]
+  public let others: [Item]
+}
+
+/// The side panel beside the chat, which the page slides in and out: `open` tells where it is going.
+public struct SidePanelState: Decodable, Equatable, Sendable {
+  public let open: Bool
+  /// The width asked for. The window may have no room for it.
+  public let width: Double
+  /// Its edge is being dragged, so `width` follows the pointer.
+  public let resizing: Bool
+  public internal(set) var tabs: SidePanelTabs
+
+  /// As `sidePanelWidthCss` in the page has it, which keeps room for the sidebar at its widest and the narrowest chat.
+  public func width(inWindowOf windowWidth: Double) -> Double {
+    max(Self.minWidth, min(width, windowWidth - Self.maxSidebarWidth - Self.minWidth))
+  }
+
+  public static let maxSidebarWidth = 320.0
+  public static let minWidth = 340.0
+}
+
+public struct PanelButtonsState: Decodable, Equatable, Sendable {
+  public let open: Bool
+  public let full: Bool
+  public let terminalRunning: Bool
+}
+
+/// What the user does with a part, for the page to carry out.
+public enum WindowAction: Equatable, Sendable {
+  case addProject
+  case dismissError
+  case toggleProject(cwd: String, open: Bool)
+  case createWorktree(projectCwd: String)
+  case removeProject(cwd: String)
+  case selectWorktree(path: String)
+  case removeWorktree(path: String)
+
+  case selectTab(key: String)
+  /// `to` is the tab's index once it has moved.
+  case moveTab(key: String, to: Int)
+  case closeTab(key: String)
+  case newTab
+  /// One in the full side panel.
+  case newFullPanelTerminal
+  /// A tab of the full side panel, which are with the threads'.
+  case selectFullPanelTab(SidePanelTab?)
+  case closeFullPanelTab(SidePanelTab?)
+
+  case pickBranchMenuItem(String)
+
+  case newPanelTerminal
+  case selectPanelTab(SidePanelTab?)
+  case closePanelTab(SidePanelTab?)
+
+  case togglePanel
+  case toggleFullPanel
+
+  /// The part it is of, and the action as the page takes it.
+  public var message: (part: WindowFrame.Part, action: [String: Any]) {
+    func action(_ tag: String, _ fields: [String: Any] = [:]) -> [String: Any] {
+      fields.merging(["_tag": tag]) { $1 }
+    }
+    func tab(_ tab: SidePanelTab?) -> [String: Any] { ["tab": tab?.rawValue ?? NSNull()] }
+    return switch self {
+    case .addProject: (.sidebar, action("ClickedAddProject"))
+    case .dismissError: (.sidebar, action("DismissedError"))
+    case .toggleProject(let cwd, let open): (.sidebar, action("ToggledProject", ["cwd": cwd, "open": open]))
+    case .createWorktree(let cwd): (.sidebar, action("ClickedCreateWorktree", ["projectCwd": cwd]))
+    case .removeProject(let cwd): (.sidebar, action("ClickedRemoveProject", ["cwd": cwd]))
+    case .selectWorktree(let path): (.sidebar, action("SelectedWorktree", ["path": path]))
+    case .removeWorktree(let path): (.sidebar, action("ClickedRemoveWorktree", ["path": path]))
+    case .selectTab(let key): (.tabBar, action("SelectedTab", ["key": key]))
+    case .moveTab(let key, let to): (.tabBar, action("MovedTab", ["key": key, "to": to]))
+    case .closeTab(let key): (.tabBar, action("ClosedTab", ["key": key]))
+    case .newTab: (.tabBar, action("ClickedNewTab"))
+    case .newFullPanelTerminal: (.tabBar, action("ClickedNewTerminal"))
+    case .selectFullPanelTab(let item): (.tabBar, action("SelectedPanelTab", tab(item)))
+    case .closeFullPanelTab(let item): (.tabBar, action("ClosedPanelTab", tab(item)))
+    case .pickBranchMenuItem(let value): (.branchMenu, action("PickedItem", ["value": value]))
+    case .newPanelTerminal: (.sidePanel, action("ClickedNewTerminal"))
+    case .selectPanelTab(let item): (.sidePanel, action("SelectedTab", tab(item)))
+    case .closePanelTab(let item): (.sidePanel, action("ClosedTab", tab(item)))
+    case .togglePanel: (.panelButtons, action("Toggled"))
+    case .toggleFullPanel: (.panelButtons, action("ToggledFull"))
+    }
+  }
+}

@@ -1,64 +1,60 @@
 import { Schema } from "effect";
 import { Mount } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button, Collapsible, Tabs } from "effect/ui/kit";
-import { RightPanelIcon } from "../icon/glyphs";
-import { RevealSelected } from "../kit/lib/RevealSelected";
-import { iconButtonClass } from "../kit/lib/styles";
-import { withTip } from "../kit/Tip";
+import { Button, Collapsible } from "effect/ui/kit";
+import { SidePanelTabs } from "@hiramake/protocol/window";
 import { DragPanelEdge } from "./lib/DragPanelEdge";
-import { SidePanelTab } from "../../state/Layout";
-import { SidePanelEvents, SidePanelMessage, sidePanelTabs, sidePanelWidthCss } from "./lib/SidePanelModel";
+import {
+  SidePanelEvents,
+  type SidePanelKind,
+  sidePanelKinds,
+  SidePanelMessage,
+  sidePanelWidthCss,
+} from "./lib/SidePanelModel";
+import { ShowSidePanel } from "./lib/windowParts";
 
 type H = Html.H<SidePanelMessage>;
 
-const SidePanelDef = Html.component({
+/**
+ * The panel at the window's right edge: the worktree's changes, files, past threads and terminals, each in a tab the
+ * user opens and closes. The tabs are in the window's toolbar, right above it, where the app draws them
+ * (`ToolbarView.swift`) and slides them along. It takes its width from the main pane; closed, it is outside the
+ * window. What it holds is there until it has slid out, and keeps its width on the way, so only the chat area is laid
+ * out again. While the panel is full it is not drawn: its content is in `WorktreeView`'s place then.
+ *
+ * ```
+ * div side-panel-dock (Collapsible root: the animated width)
+ * ├─ div (shows nothing)  ShowSidePanel
+ * └─ aside side-panel (Collapsible panel: the full width, slid in and out)
+ *    ├─ h.slots.content (the active tab's panel, or the launcher)
+ *    └─ ResizeEdge
+ * ```
+ */
+export const SidePanelNoDeps = Html.component({
   name: "SidePanel",
   props: Schema.Struct({
     open: Schema.Boolean,
-    /** The pointer holds the closed panel out over the main pane. */
-    peeking: Schema.Boolean,
-    tab: SidePanelTab,
+    /** The shown worktree's. */
+    tabs: SidePanelTabs,
     width: Schema.Int,
   }),
   model: Schema.Struct({ dragging: Schema.Boolean }),
   message: SidePanelMessage,
   events: SidePanelEvents,
   slots: ["content"],
-});
-
-/**
- * The panel at the window's right edge, under the title bar: the worktree's changes, files or past threads.
- * Docked, it takes its width from the main pane; closed, it waits outside the window, and floats over the main
- * pane as a card once the pointer is at the edge, until it is elsewhere in the window. What it holds is there
- * until it has slid out, and keeps its width on the way, so only the chat area is laid out again.
- *
- * ```
- * div side-panel-dock (Collapsible root: the animated width)
- * ├─ PanelBackdrop (while the pointer holds it out)
- * ├─ PanelEdge (while it is not docked)
- * ├─ TitlebarDivider (while it is docked)
- * └─ aside side-panel (Collapsible panel: the full width, slid in and out)
- *    ├─ div tab-bar  tab pills
- *    ├─ div tab-content  h.slots.content (the active tab's panel)
- *    └─ ResizeEdge
- * ```
- */
-export const SidePanelNoDeps = SidePanelDef.make({
+}).make({
   init: () => ({ dragging: false }),
   update: {
-    SelectedTab: ($, { tab }) => $.emit(SidePanelEvents.SelectedTab({ tab })),
+    Acted: ($, { action }) => $.emit(action),
     StartedDrag: ($) => $.evolve({ dragging: true }),
     DraggedEdge: ($, { width }) => $.emit(SidePanelEvents.Resized({ width })),
     EndedDrag: ($) => $.evolve({ dragging: false }).emit(SidePanelEvents.FinishedResizing()),
-    EnteredEdge: ($) => $.emit(SidePanelEvents.EnteredEdge()),
-    LeftPanel: ($) => $.emit(SidePanelEvents.Left()),
     FinishedClosing: ($) => $.emit(SidePanelEvents.Closed()),
   },
   view: (h, { dragging }) => {
-    const { open, peeking, tab, width } = h.props;
+    const { open, tabs, width } = h.props;
     return Collapsible(h, {
-      props: { open: open || peeking },
+      props: { open },
       onEmit: {
         Toggled: () => undefined,
         Settled: ({ open }) => (open ? undefined : SidePanelMessage.FinishedClosing()),
@@ -68,114 +64,39 @@ export const SidePanelNoDeps = SidePanelDef.make({
           .root(
             h.div
               .class(
-                "group/dock relative shrink-0 mt-(--titlebar-height)",
+                "relative shrink-0",
                 // It starts to grow with the panel's slide, which is a frame after the panel is there.
                 open ? "not-data-starting-style:w-(--side-panel-width) data-starting-style:w-0" : "w-0",
                 // The edge follows the pointer, not a transition behind it.
                 !dragging && "transition-[width] ease-smooth-out motion-reduce:transition-none",
                 !dragging && (open ? "duration-400" : "duration-350"),
               )
-              .attr("data-resizing", dragging ? "" : undefined)
               .style({ "--side-panel-width": sidePanelWidthCss(width) }),
           )
           .children(
-            peeking && PanelBackdrop(h),
-            open ? TitlebarDivider(h, dragging) : PanelEdge(h, peeking),
+            h.div
+              .key("window-part")
+              .class("hidden")
+              .onMount(
+                ShowSidePanel({ state: { open, width, resizing: dragging, tabs } }).pipe(
+                  Mount.map((action) => SidePanelMessage.Acted({ action })),
+                ),
+              ),
             slide
               .panel(
                 h.aside
                   .key("panel")
                   .attr("aria-label", "サイドパネル")
                   .class(
-                    "absolute top-0 w-(--side-panel-width) flex flex-col overflow-clip border-ui bg-bg transition-[translate,right,bottom,border-radius,box-shadow] ease-smooth-out motion-reduce:transition-none",
-                    open || peeking ? "duration-400" : "duration-350",
-                    open
-                      ? "bottom-0 right-0 border-l border-t data-starting-style:translate-x-full"
-                      : "bottom-2 right-2 border rounded-xl data-starting-style:translate-x-[calc(100%+8px)] data-ending-style:translate-x-[calc(100%+8px)]",
-                    peeking && "shadow-menu",
+                    "absolute inset-y-0 right-0 w-(--side-panel-width) flex flex-col overflow-clip border-l border-ui bg-bg transition-[translate] ease-smooth-out motion-reduce:transition-none data-starting-style:translate-x-full data-ending-style:translate-x-full",
+                    open ? "duration-400" : "duration-350",
                   ),
               )
-              ?.children(panelTabs(h, tab), ResizeEdge(h, dragging)),
+              ?.children(h.slots.content, ResizeEdge(h, dragging)),
           ),
     });
   },
 });
-
-/** Covers the rest of the app, unseen, and sends the panel away once the pointer is on it, like the sidebar's. */
-const PanelBackdrop = (h: H) =>
-  h.div
-    .key("backdrop")
-    .attr("data-testid", "side-panel-backdrop")
-    // The app's root is a size container, so `fixed` is as large as the app.
-    .class("fixed inset-0")
-    .on("pointerenter", SidePanelMessage.LeftPanel());
-
-/**
- * The strip that brings the closed panel in. It grows over the panel's place at once, so a pointer faster than the
- * slide, or in the gap around the card, is still on it.
- */
-const PanelEdge = (h: H, peeking: boolean) =>
-  h.div
-    .key("edge")
-    .attr("data-testid", "side-panel-edge")
-    .class("absolute inset-y-0 right-0", peeking ? "w-[calc(var(--side-panel-width)+8px)]" : "w-2")
-    .on("pointerenter", ({ pointerType }) => (pointerType === "touch" ? undefined : SidePanelMessage.EnteredEdge()));
-
-/**
- * Carries the docked panel's left border up through the title bar, so the line runs the window's full height. It
- * lights up with ResizeEdge below it, but is no handle itself: the title bar drags the window.
- */
-const TitlebarDivider = (h: H, dragging: boolean) =>
-  h.div
-    .key("divider")
-    .class(
-      "pointer-events-none absolute bottom-full left-0 w-0.75 h-(--titlebar-height) border-l border-ui",
-      dragging ? "bg-bl" : "group-has-[[role=separator]:hover]/dock:bg-bl",
-    );
-
-/** The tabs as pills, so they don't read as more of the chat's tabs, and the active one's content. */
-const panelTabs = SidePanelDef.fragment((h, active: SidePanelTab) =>
-  Tabs(h, {
-    props: { value: active, tabs: sidePanelTabs.map(({ value }) => ({ value })) },
-    onEmit: {
-      Selected: ({ value }) => {
-        const tab = sidePanelTabs.find((item) => item.value === value);
-        return tab === undefined ? undefined : SidePanelMessage.SelectedTab({ tab: tab.value });
-      },
-    },
-    view: (tabs) =>
-      tabs.root(h.div.class("contents")).children(
-        h.div.class("shrink-0 h-10 flex items-center px-3").children(
-          tabs
-            .list(h.div.attr("aria-label", "サイドパネルのタブ").class("min-w-0 flex items-center gap-1 tab-strip"))
-            .children(
-              sidePanelTabs.map(({ value, label, icon }) =>
-                tabs
-                  .tab({
-                    element: h.button
-                      .key(value)
-                      .class(
-                        "shrink-0 h-6.5 flex items-center gap-1.5 px-2.5 rounded-full border text-xs cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-bl",
-                        value === active ? "border-ui-3 bg-ui text-tx" : "border-transparent text-tx-2 hover:text-tx",
-                      )
-                      .onMount(RevealSelected({ selected: value === active, label })),
-                    value,
-                  })
-                  .children(icon(h, { size: 14 }), label),
-              ),
-            ),
-        ),
-        tabs
-          .panel({
-            element: h.div
-              .key(active)
-              .class("flex-1 min-h-0 flex flex-col overflow-hidden outline-none border-t border-ui"),
-            value: active,
-          })
-          ?.children(h.slots.content),
-      ),
-  }),
-);
 
 /** The drag handle on the panel's left edge. */
 const ResizeEdge = (h: H, dragging: boolean) =>
@@ -200,16 +121,18 @@ const ResizeEdge = (h: H, dragging: boolean) =>
       ),
     );
 
-/** Opens and closes the side panel. It stays at the window's top right corner, over the end of the title bar. */
-export const SidePanelToggle = <M>(h: Html.H<M>, options: { readonly open: boolean; readonly onPress: M }) =>
-  h.div.class("absolute top-0 right-2 h-(--titlebar-height) flex items-center").children(
-    withTip(h, {
-      key: "side-panel",
-      label: options.open ? "サイドパネルを閉じる" : "サイドパネルを開く",
-      trigger: Button(h, { onPress: options.onPress })
-        .attr("aria-label", "サイドパネル")
-        .attr("aria-expanded", options.open ? "true" : "false")
-        .class(iconButtonClass())
-        .children(RightPanelIcon(h)),
-    }),
-  );
+/** What the panel shows while no tab is open in it: a button for each kind of tab. */
+export const SidePanelLauncher = <M>(h: Html.H<M>, onPick: (kind: SidePanelKind) => M) =>
+  h.div
+    .key("launcher")
+    .class("flex-1 min-h-0 flex flex-col items-center justify-center gap-1 p-6")
+    .children(
+      sidePanelKinds.map(({ value, label, icon }) =>
+        Button(h, { onPress: onPick(value) })
+          .key(value)
+          .class(
+            "w-full max-w-52 h-9 px-3 flex items-center gap-2.5 rounded-lg text-sm text-tx cursor-pointer hover:bg-bg-2 focus-visible:outline-2 focus-visible:outline-bl",
+          )
+          .children(icon(h).class("shrink-0 text-tx-2"), label),
+      ),
+    );

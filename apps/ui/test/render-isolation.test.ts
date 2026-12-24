@@ -257,7 +257,7 @@ test("GitDiffPanel: filter typing and CopyText failure stay isolated between Dif
   }).pipe(Effect.scoped, Effect.provide(diffTestLayer), Effect.runPromise);
 });
 
-test("App: live MessageDelta stream and ResizedTerminalDrawer isolate unrelated panels and shells", async () => {
+test("App: live MessageDelta stream and ResizedSidePanel isolate unrelated panels and shells", async () => {
   const repoPath = "/Users/me/hiramake";
   const wtPath = "/Users/me/wt/feat";
   const initialThread = makeThread({
@@ -287,7 +287,7 @@ test("App: live MessageDelta stream and ResizedTerminalDrawer isolate unrelated 
       providerModelsLayer(sampleProviderCatalog),
       gitLayer({ status: makeGitStatus(wtPath) }),
       fileQueriesLayer({ contents: {} }),
-      terminalsLayer([makeTerminalInfo("term-1", { cwd: wtPath })]),
+      terminalsLayer([makeTerminalInfo("terminal-1", { cwd: wtPath })]),
       terminalSocketLayer(),
       appCommandsLayer({}),
       emptyHttpClientLayer,
@@ -295,19 +295,19 @@ test("App: live MessageDelta stream and ResizedTerminalDrawer isolate unrelated 
 
     yield* Effect.gen(function* () {
       const play = yield* HtmlPlay.make(AppNoDeps, {});
-      yield* play.expect(HtmlLocator.role("button", { name: /^feat/ })).toExist();
+      yield* play.expect(HtmlLocator.role("textbox", { name: "メッセージ" })).toExist();
 
       play.root.send(AppMessage.OpenedHistoryThread({ threadId: "t1" }));
       play.root.send(AppMessage.ToggledTerminal());
       yield* play.expect(Locator.text("Hello")).toExist();
-      yield* play.expect(HtmlLocator.role("button", { name: "ターミナルを隠す" })).toExist();
+      yield* play.expect(HtmlLocator.role("region", { name: "ターミナル" })).toExist();
 
       const settledLog = play.root.log();
       const sidebarPath = mountedPath(settledLog, "Sidebar");
       const worktreeViewPath = mountedPath(settledLog, "WorktreeView", `worktree:${wtPath}`);
       const branchPath = mountedPath(settledLog, "BranchMenu", `branch:${wtPath}`);
-      const drawerPath = mountedPath(settledLog, "TerminalDrawer", `terminal-drawer:${wtPath}`);
-      const terminalPath = mountedPath(settledLog, "TerminalPanel", `terminal:${wtPath}`);
+      const sidePanelPath = mountedPath(settledLog, "SidePanel", "side-panel");
+      const terminalPath = mountedPath(settledLog, "TerminalPanel", "terminal-1");
       const threadPanelPath = mountedPath(settledLog, "ThreadPanel", "t1");
       const composerPath = mountedPath(settledLog, "ThreadComposer", "composer");
       const item1Path = mountedPath(settledLog, "TimelineItemView", "seq-1");
@@ -329,13 +329,15 @@ test("App: live MessageDelta stream and ResizedTerminalDrawer isolate unrelated 
       expect(activitySince(afterDeltaLog, sinceDelta, composerPath)).toHaveLength(0);
       expect(activitySince(afterDeltaLog, sinceDelta, item1Path)).toHaveLength(0);
 
-      // Part B: resize terminal drawer via AppMessage.ResizedTerminalDrawer
+      // Part B: resize the side panel via AppMessage.ResizedSidePanel
       const sinceResize = afterDeltaLog.length;
-      play.root.send(AppMessage.ResizedTerminalDrawer({ height: 360 }));
-      yield* play.expect(HtmlLocator.role("button", { name: "ターミナルを隠す" })).toExist();
+      play.root.send(AppMessage.ResizedSidePanel({ width: 700 }));
+      yield* play.expect(HtmlLocator.role("region", { name: "ターミナル" })).toExist();
 
       const afterResizeLog = play.root.log();
-      expect(activitySince(afterResizeLog, sinceResize, drawerPath).some((e) => e._tag === "PropsChanged")).toBe(true);
+      expect(activitySince(afterResizeLog, sinceResize, sidePanelPath).some((e) => e._tag === "PropsChanged")).toBe(
+        true,
+      );
       expect(activitySince(afterResizeLog, sinceResize, terminalPath)).toHaveLength(0);
       expect(activitySince(afterResizeLog, sinceResize, sidebarPath)).toHaveLength(0);
       expect(activitySince(afterResizeLog, sinceResize, worktreeViewPath)).toHaveLength(0);

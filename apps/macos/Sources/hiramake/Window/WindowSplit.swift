@@ -1,0 +1,84 @@
+import AppKit
+import HiramakeCore
+import SwiftUI
+
+/// The sidebar and the page, which goes on under it: the page is always as wide as the window, and is told what the
+/// sidebar covers of it. It begins below the toolbar.
+final class WindowSplit: NSSplitViewController {
+  /// The sidebar's width, 0 while it is closed, and the seconds it takes to get there.
+  private let onSidebarWidth: (Double, Double) -> Void
+  private let sidebar: NSSplitViewItem
+  /// Its width when it was last open.
+  private var openWidth = 260.0
+  /// The system has no width kept, as at the first start, and would make the sidebar as narrow as it gets.
+  private let hasNoKeptWidth = UserDefaults.standard.object(forKey: "NSSplitView Subview Frames main") == nil
+  /// The slides on their way. A new one takes over from the one before, which still ends.
+  private var slides = 0
+
+  init(sidebar view: some View, page: NSView, onSidebarWidth: @escaping (Double, Double) -> Void) {
+    self.onSidebarWidth = onSidebarWidth
+    let list = NSHostingController(rootView: view)
+    list.sizingOptions = []
+    sidebar = NSSplitViewItem(sidebarWithViewController: list)
+    sidebar.minimumThickness = 220
+    sidebar.maximumThickness = SidePanelState.maxSidebarWidth
+    let content = NSViewController()
+    content.view = NSView()
+    page.translatesAutoresizingMaskIntoConstraints = false
+    content.view.addSubview(page)
+    NSLayoutConstraint.activate([
+      page.topAnchor.constraint(equalTo: content.view.safeAreaLayoutGuide.topAnchor),
+      page.bottomAnchor.constraint(equalTo: content.view.bottomAnchor),
+      page.leadingAnchor.constraint(equalTo: content.view.leadingAnchor),
+      page.trailingAnchor.constraint(equalTo: content.view.trailingAnchor),
+    ])
+    let main = NSSplitViewItem(viewController: content)
+    main.automaticallyAdjustsSafeAreaInsets = true
+    super.init(nibName: nil, bundle: nil)
+    addSplitViewItem(sidebar)
+    addSplitViewItem(main)
+    // The system keeps the width by it, and whether the sidebar is open.
+    splitView.autosaveName = "main"
+  }
+
+  override func viewWillAppear() {
+    super.viewWillAppear()
+    guard hasNoKeptWidth else { return }
+    view.layoutSubtreeIfNeeded()
+    splitView.setPosition(260, ofDividerAt: 0)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
+
+  /// As the system does it, but in a time and on a curve that the page can follow (`duration-(--sidebar-duration)`).
+  override func toggleSidebar(_ sender: Any?) {
+    let opens = sidebar.isCollapsed
+    let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    let seconds = reduceMotion ? 0 : opens ? 0.4 : 0.35
+    slides += 1
+    onSidebarWidth(opens ? openWidth : 0, seconds)
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = seconds
+      context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
+      sidebar.animator().isCollapsed = !opens
+    } completionHandler: {
+      MainActor.assumeIsolated {
+        self.slides -= 1
+        self.reportWidth()
+      }
+    }
+  }
+
+  override func splitViewDidResizeSubviews(_ notification: Notification) {
+    super.splitViewDidResizeSubviews(notification)
+    reportWidth()
+  }
+
+  private func reportWidth() {
+    guard slides == 0 else { return }
+    let width = sidebar.isCollapsed ? 0 : sidebar.viewController.view.frame.width
+    if width > 0 { openWidth = width }
+    onSidebarWidth(width, 0)
+  }
+}

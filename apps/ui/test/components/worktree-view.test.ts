@@ -1,110 +1,68 @@
-import { test } from "bun:test";
+import { expect, test } from "bun:test";
+import { TabBarAction, type TabBarState } from "@hiramake/protocol/window";
 import { Effect } from "effect";
-import { Component } from "effect/ui";
-import { Sortable } from "effect/ui/kit";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
-import { RevealSelected } from "../../src/components/kit/lib/RevealSelected";
-import { FollowDraggedTab } from "../../src/components/app/lib/FollowDraggedTab";
-import { SlideReorderedTabs } from "../../src/components/app/lib/SlideReorderedTabs";
-import { WorktreeViewEvents, WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
+import { ShowTabBar } from "../../src/components/app/lib/windowParts";
+import { buildTabBarState, WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
+import { makeProject, makeThread, makeWorkspace } from "./lib/builders";
 
-test("WorktreeViewNoDeps renders tabs and slot content", () => {
-  const props: Component.Props<typeof WorktreeViewNoDeps> = {
-    entryPath: "/Users/me/hiramake",
-    entryLabel: "main",
-    activeKey: "t-old",
+test("buildTabBarState sums up the threads, those that only start, and the composers", () => {
+  const path = "/Users/me/hiramake";
+  const thread = makeThread({ threadId: "t1", cwd: path, title: "Task", provider: "antigravity", status: "running" });
+  const workspace = makeWorkspace({
+    lastSeq: 1,
+    projects: new Map([[path, makeProject(path)]]),
+    threads: new Map([[thread.threadId, thread]]),
+  });
+  const active = { _tag: "NewThread", id: "new-1" } as const;
+  const state = buildTabBarState({
+    entry: { path, projectId: path, worktreeId: null, branch: "main" } as Parameters<
+      typeof buildTabBarState
+    >[0]["entry"],
+    workspace,
+    tabs: {
+      items: [{ _tag: "Thread", threadId: "t1" }, { _tag: "Thread", threadId: "t-new" }, active],
+      active: "new-1",
+    },
+    active,
+    panel: null,
+  });
+  expect(state).toEqual({
+    path,
+    activeKey: "new-1",
     tabs: [
-      { key: "t-old", title: "Earlier task", provider: "claude", running: false, approvals: 0 },
-      { key: "t-recent", title: "Latest task", provider: "antigravity", running: true, approvals: 1 },
+      { key: "t1", title: "Task", provider: "antigravity", running: true, approvals: 0 },
+      { key: "t-new", title: "開始中…", provider: null, running: true, approvals: 0 },
+      { key: "new-1", title: "新しいスレッド", provider: null, running: false, approvals: 0 },
     ],
-    sidebarOpen: true,
-  };
-
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(WorktreeViewNoDeps, props, {
-      slots: (h) => ({
-        content: h.div.attr("data-testid", "slot-panel").children("Active panel"),
-        branch: h.div.attr("data-testid", "slot-branch").children("main"),
-        rail: h.div.attr("data-testid", "slot-rail").children("tools"),
-      }),
-    });
-
-    s.expectMount(Sortable.TrackDrag({ orientation: "horizontal" }))
-      .expectMount(FollowDraggedTab())
-      .expectMount(SlideReorderedTabs())
-      .expectMount(RevealSelected({ selected: true, label: "Earlier task" }))
-      .expectMount(RevealSelected({ selected: false, label: "Latest task" }))
-      .expect(HtmlLocator.role("img", { name: "Claude" }))
-      .toExist()
-      .expect(HtmlLocator.role("img", { name: "Antigravity" }))
-      .toExist()
-      .expect(HtmlLocator.role("tab", { name: /Earlier task/ }))
-      .toHaveAttribute("aria-selected", "true")
-      .expect(HtmlLocator.role("tab", { name: /Latest task/ }))
-      .toHaveAttribute("aria-selected", "false")
-      .expect(Locator.testId("slot-panel"))
-      .toHaveText("Active panel")
-      .expect(Locator.testId("slot-branch"))
-      .toHaveText("main")
-      .expect(Locator.testId("slot-rail"))
-      .toHaveText("tools")
-      .click(HtmlLocator.role("button", { name: "新しいタブ" }))
-      .emitted(WorktreeViewEvents.ClickedNewTab())
-      .click(HtmlLocator.role("button", { name: "タブ「Earlier task」を閉じる" }))
-      .emitted(WorktreeViewEvents.ClosedTab({ key: "t-old" }))
-      // The tab that becomes active is the one scrolled into view
-      .props({ ...props, activeKey: "t-recent" })
-      .expectMount(RevealSelected({ selected: false, label: "Earlier task" }))
-      .expectMount(RevealSelected({ selected: true, label: "Latest task" }));
-  }).pipe(Effect.scoped, Effect.runSync);
+    panel: null,
+  });
 });
 
-test("WorktreeViewNoDeps shows a dragged tab where it would land and reports the move on drop", () => {
-  const entryPath = "/Users/me/hiramake";
-  const tab = (key: string) => ({ key, title: key, provider: null, running: false, approvals: 0 });
-
+test("WorktreeView has the app show its tabs, and passes on what the user does with them", () => {
+  const state: TabBarState = {
+    path: "/Users/me/hiramake",
+    activeKey: "t1",
+    tabs: [{ key: "t1", title: "Task", provider: "claude", running: false, approvals: 0 }],
+    panel: { tabs: { items: ["changes"], active: "changes" }, front: false },
+  };
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(
-      WorktreeViewNoDeps,
-      {
-        entryPath,
-        entryLabel: "main",
-        activeKey: "a",
-        tabs: [tab("a"), tab("b"), tab("c")],
-        sidebarOpen: true,
-      },
-      { slots: () => ({ content: [], branch: [], rail: [] }) },
-    );
-    const from = { list: entryPath, index: 0 };
-    const expectOrder = (order: Record<string, string>) => {
-      for (const [key, value] of Object.entries(order)) {
-        s.expect(Locator.attr(Sortable.item, key)).toHaveStyle({ order: value });
-      }
-    };
-
-    s.expectMount(FollowDraggedTab()).expectMount(SlideReorderedTabs());
-    for (const key of ["a", "b", "c"]) s.expectMount(RevealSelected({ selected: key === "a", label: key }));
-    s.expect(Locator.testId("dragged-tab")).toBeAbsent();
-    s.mounted(Sortable.TrackDrag, { _tag: "Started", id: "a", from });
-    expectOrder({ a: "0", b: "1", c: "2" });
-    // The tab is held up under the pointer, and leaves its slot behind
-    s.expect(Locator.testId("dragged-tab")).toHaveText("a");
-    s.mounted(Sortable.TrackDrag, { _tag: "Over", id: "a", to: { list: entryPath, index: 2 } });
-    expectOrder({ a: "2", b: "0", c: "1" });
-
-    // Off the tab bar, and once cancelled, the tabs are back in their places
-    s.mounted(Sortable.TrackDrag, { _tag: "Out", id: "a" });
-    expectOrder({ a: "0", b: "1", c: "2" });
-    s.mounted(Sortable.TrackDrag, { _tag: "Over", id: "a", to: { list: entryPath, index: 1 } }).mounted(
-      Sortable.TrackDrag,
-      { _tag: "Cancelled", id: "a" },
-    );
-    expectOrder({ a: "0", b: "1", c: "2" });
-    s.expect(Locator.testId("dragged-tab")).toBeAbsent();
-
-    s.mounted(Sortable.TrackDrag, { _tag: "Started", id: "a", from })
-      .mounted(Sortable.TrackDrag, { _tag: "Dropped", id: "a", from, to: { list: entryPath, index: 2 } })
-      .emitted(WorktreeViewEvents.MovedTab({ key: "a", to: 2 }));
+    const s = yield* HtmlScene.make(WorktreeViewNoDeps, state, {
+      slots: (h) => ({ content: h.div.attr("data-testid", "slot").children("Active panel") }),
+    });
+    s.expectMount(ShowTabBar({ state })).expect(Locator.testId("slot")).toHaveText("Active panel");
+    for (const action of [
+      TabBarAction.SelectedTab({ key: "t1" }),
+      TabBarAction.MovedTab({ key: "t1", to: 0 }),
+      TabBarAction.ClosedTab({ key: "t1" }),
+      TabBarAction.ClickedNewTab(),
+      TabBarAction.ClickedNewTerminal(),
+      TabBarAction.SelectedPanelTab({ tab: "files" }),
+      TabBarAction.ClosedPanelTab({ tab: null }),
+    ]) {
+      s.mounted(ShowTabBar, action).emitted(action);
+    }
+    s.props({ ...state, activeKey: null }).expectMount(ShowTabBar({ state: { ...state, activeKey: null } }));
   }).pipe(Effect.scoped, Effect.runSync);
 });

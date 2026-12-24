@@ -3,11 +3,12 @@ import type { GitFileDiff, ThreadState } from "@hiramake/protocol";
 import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Component } from "effect/ui";
-import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
+import { HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import { HiramakeClient } from "../../src/services/HiramakeClient";
 import { AppNoDeps } from "../../src/components/app/App";
 import { BranchMenuEvents, BranchMenuNoDeps } from "../../src/components/app/BranchMenu";
+import { ShowPanelButtons, ShowSidePanel, ShowWorktreeGit } from "../../src/components/app/lib/windowParts";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
 import {
@@ -48,11 +49,11 @@ import {
 import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
+import { defaultLayout } from "../../src/state/Layout";
 import { quietAppLayer } from "../../src/fixtures/commands";
-import { OpenSettings } from "../../src/services/AppSettings";
 import { makeGitStatus, makeProject, makeThread, makeWorkspace } from "./lib/builders";
 import { unusedTerminalLayers } from "./lib/layers";
-import { childProps } from "./lib/scene";
+import { childProps, launcherButton, togglePanel } from "./lib/scene";
 
 test("App has an agent carry out one git action at a time in a worktree, in a thread it shows", () => {
   const cwd = "/Users/me/hiramake";
@@ -162,7 +163,7 @@ test("App pushes and merges without an agent, one git operation at a time, and t
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("App Play integrates HiramakeClient /git/status sidebar badges and /git/diff view", async () => {
+test("App Play integrates HiramakeClient /git/status in the sidebar and /git/diff view", async () => {
   const repoPath = "/tmp/git-app";
   const fakeWorkspace = makeWorkspace({
     lastSeq: 1,
@@ -239,7 +240,6 @@ test("App Play integrates HiramakeClient /git/status sidebar badges and /git/dif
         OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
         CopyText.toLayer(({ text }) => Effect.succeed({ text })),
         quietAppLayer,
-        OpenSettings.toLayer(() => Effect.void),
         SaveOpenTabs.toLayer(() => Effect.void),
         SaveLayout.toLayer(() => Effect.void),
         unusedTerminalLayers,
@@ -281,12 +281,22 @@ test("App Play integrates HiramakeClient /git/status sidebar badges and /git/dif
 
   await Effect.gen(function* () {
     const play = yield* HtmlPlay.make(AppLiveGit, {});
-    yield* play.expect(Locator.testId("git-changes-badge")).toHaveText("1");
-    yield* play.expect(Locator.testId("git-ahead-behind")).toHaveText("↑2");
+    yield* play.expectMount(
+      ShowWorktreeGit({ state: { path: repoPath, changedFiles: 1, ahead: 2, behind: 0, isPrimary: false } }),
+    );
 
-    yield* play.click(HtmlLocator.role("button", { name: "サイドパネル" }));
-    yield* play.click(HtmlLocator.role("tab", { name: "変更" }));
-    yield* play.expect(HtmlLocator.role("tab", { name: /変更/ })).toHaveAttribute("aria-selected", "true");
+    yield* play.mounted(ShowPanelButtons, togglePanel);
+    yield* play.click(launcherButton("変更"));
+    yield* play.expectMount(
+      ShowSidePanel({
+        state: {
+          open: true,
+          width: defaultLayout.sidePanelWidth,
+          resizing: false,
+          tabs: { items: ["changes"], active: "changes" },
+        },
+      }),
+    );
     yield* play.expect(Locator.text("const v = 2")).toExist();
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise);
 });

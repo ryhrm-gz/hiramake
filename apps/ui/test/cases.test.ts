@@ -13,16 +13,7 @@ const groups = collectCases(modules);
 test("the workbench finds the UI's cases", () => {
   expect(files.length).toBeGreaterThan(0);
   expect(groups.map((g) => g.component)).toEqual(
-    expect.arrayContaining([
-      "App",
-      "GitDiffPanel",
-      "Icon",
-      "NewThreadPanel",
-      "RunningTerminalBadge",
-      "TerminalPanel",
-      "ThreadPanel",
-      "WorktreeGitBadge",
-    ]),
+    expect.arrayContaining(["App", "GitDiffPanel", "Icon", "NewThreadPanel", "TerminalPanel", "ThreadPanel"]),
   );
 });
 

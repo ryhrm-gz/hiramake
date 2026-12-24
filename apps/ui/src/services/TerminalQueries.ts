@@ -25,12 +25,9 @@ export class WorktreeTerminals extends Query.Service<WorktreeTerminals>()("hiram
   );
 }
 
-export class CreateTerminal extends Command.Service<CreateTerminal>()("hiramake/ui/CreateTerminal", {
-  args: {
-    cwd: Schema.String,
-    cols: Schema.optional(Schema.Int),
-    rows: Schema.optional(Schema.Int),
-  },
+/** Starts the terminal, unless it already runs. */
+export class OpenTerminal extends Command.Service<OpenTerminal>()("hiramake/ui/OpenTerminal", {
+  args: { terminalId: Schema.String, cwd: Schema.String },
   mode: "concurrent",
   success: TerminalInfo,
   error: CommandError,
@@ -39,15 +36,9 @@ export class CreateTerminal extends Command.Service<CreateTerminal>()("hiramake/
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ cwd, cols, rows }) =>
+      return ({ terminalId, cwd }) =>
         client
-          .createTerminal({
-            payload: {
-              cwd,
-              ...(cols !== undefined ? { cols } : {}),
-              ...(rows !== undefined ? { rows } : {}),
-            },
-          })
+          .openTerminal({ params: { terminalId }, payload: { cwd } })
           .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
     }),
   );

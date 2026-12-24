@@ -1,0 +1,125 @@
+import Foundation
+import Testing
+
+@testable import HiramakeCore
+
+/// What the page and the app tell each other, as `test/window.test.ts` has checked it against the protocol.
+private struct Fixture {
+  let parts: [[String: Any]]
+  let actions: [[String: Any]]
+
+  init() throws {
+    let url = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/window.json")
+    let json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: [[String: Any]]])
+    parts = try #require(json["parts"])
+    actions = try #require(json["actions"])
+  }
+}
+
+/// Every action, in the order of the fixture.
+private let actions: [WindowAction] = [
+  .addProject,
+  .dismissError,
+  .toggleProject(cwd: "/code/app", open: false),
+  .createWorktree(projectCwd: "/code/app"),
+  .removeProject(cwd: "/code/app"),
+  .selectWorktree(path: "/wt/two"),
+  .removeWorktree(path: "/wt/two"),
+  .selectTab(key: "t2"),
+  .moveTab(key: "t1", to: 2),
+  .closeTab(key: "t1"),
+  .newTab,
+  .newFullPanelTerminal,
+  .selectFullPanelTab(.changes),
+  .closeFullPanelTab(nil),
+  .pickBranchMenuItem("commit"),
+  .newPanelTerminal,
+  .selectPanelTab(.files),
+  .closePanelTab(nil),
+  .togglePanel,
+  .toggleFullPanel,
+]
+
+@MainActor
+private func frameWithEveryPart() throws -> WindowFrame {
+  let frame = WindowFrame()
+  for part in try Fixture().parts { try frame.receive(JSONSerialization.data(withJSONObject: part)) }
+  return frame
+}
+
+@MainActor
+@Test func thePageTellsEachPart() throws {
+  let frame = try frameWithEveryPart()
+  let sidebar = try #require(frame.sidebar)
+  #expect(sidebar.projects.map(\.disambiguator) == ["code", nil])
+  #expect(sidebar.projects[0].worktrees.compactMap(\.setupStatus) == SidebarState.Worktree.SetupStatus.allCases)
+  // A project's own worktree has its path.
+  #expect(sidebar.projects[0].id != sidebar.projects[0].worktrees[0].id)
+  #expect(frame.git["/wt/two"]?.changedFiles == 3)
+  #expect(frame.tabBar?.tabs.map(\.provider) == [.claude, .antigravity, nil])
+  #expect(frame.tabBar?.panel?.tabs.active == .files)
+  #expect(frame.branchMenu?.next?.value == "commit")
+  #expect(frame.sidePanel?.tabs.items == [.changes, .files, .history, .terminal(1), .terminal(12)])
+  #expect(frame.panelButtons?.terminalRunning == true)
+}
+
+@MainActor
+@Test func aPartThatIsGoneIsNotShown() throws {
+  let frame = try frameWithEveryPart()
+  try frame.receive(Data(#"{ "part": "WorktreeGit", "id": "/wt/two", "state": null }"#.utf8))
+  #expect(frame.git.isEmpty)
+  try frame.receive(Data(#"{ "part": "TabBar", "id": "", "state": null }"#.utf8))
+  #expect(frame.tabBar == nil)
+  #expect(frame.sidebar != nil)
+
+  frame.reset()
+  #expect(frame.sidebar == nil && frame.branchMenu == nil && frame.sidePanel == nil && frame.panelButtons == nil)
+  #expect(throws: (any Error).self) { try frame.receive(Data(#"{ "part": "Footer", "id": "", "state": null }"#.utf8)) }
+}
+
+@Test func anActionIsSentAsThePageTakesIt() throws {
+  let expected = try Fixture().actions
+  #expect(expected.count == actions.count)
+  for (action, expected) in zip(actions, expected) {
+    let (part, action) = action.message
+    #expect(["part": part.rawValue, "action": action] as NSDictionary == expected as NSDictionary)
+  }
+}
+
+@MainActor
+@Test func whatIsPickedOrMovedShowsAtOnce() throws {
+  let frame = try frameWithEveryPart()
+  var sent: [WindowAction] = []
+  frame.send = { sent.append($0) }
+  for action in actions { frame.perform(action) }
+  #expect(sent == actions)
+  #expect(frame.sidebar?.projects[0].collapsed == true)
+  #expect(frame.sidebar?.activePath == "/wt/two")
+  #expect(frame.tabBar?.activeKey == "t2")
+  #expect(frame.tabBar?.tabs.map(\.key) == ["t2", "new-1", "t1"])
+  #expect(frame.tabBar?.panel == .init(tabs: .init(items: [.changes, .files], active: .changes), front: true))
+  #expect(frame.sidePanel?.tabs.active == .files)
+
+  // A tab that is not open yet is the page's to open, and one that is gone stays gone.
+  frame.perform(.selectFullPanelTab(.terminal(1)))
+  #expect(frame.tabBar?.panel?.tabs.active == .changes)
+  frame.perform(.moveTab(key: "gone", to: 0))
+  #expect(frame.tabBar?.tabs.map(\.key) == ["t2", "new-1", "t1"])
+}
+
+@Test func aPanelWithoutTabsHasItsLauncher() {
+  #expect(SidePanelTabs(items: [], active: nil).shown == [nil])
+  #expect(SidePanelTabs(items: [.files], active: .files).shown == [.files])
+}
+
+@Test func theTerminalsAreToldApartByTheirOrder() {
+  let tabs = SidePanelTabs(items: [.terminal(3), .files, .terminal(7)], active: .files)
+  #expect(tabs.items.map(tabs.title) == ["ターミナル", "ファイル", "ターミナル 2"])
+  #expect(["terminal-", "terminal-x", "tasks"].allSatisfy { SidePanelTab(rawValue: $0) == nil })
+}
+
+@Test(arguments: [(520.0, 1400.0, 520.0), (900, 1200, 540), (520, 700, 340), (100, 1400, 340)])
+func theSidePanelLeavesRoomForTheChat(width: Double, window: Double, expected: Double) {
+  let state = SidePanelState(open: true, width: width, resizing: false, tabs: .init(items: [], active: nil))
+  #expect(state.width(inWindowOf: window) == expected)
+}

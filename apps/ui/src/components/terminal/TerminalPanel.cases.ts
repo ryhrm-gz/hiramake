@@ -3,7 +3,7 @@ import { Case } from "effect/ui/testing";
 import {
   longSession,
   makeTerminalInfo,
-  terminalsCreateFailingLayer,
+  terminalsFailingLayer,
   terminalsLayer,
   terminalsLoadingLayer,
   terminalSocketLayer,
@@ -11,45 +11,23 @@ import {
 import { FIXTURE_CWD } from "../../fixtures/workspace";
 import { TerminalPanelNoDeps } from "./TerminalPanel";
 
-const props = {
-  cwd: FIXTURE_CWD,
-  connected: true,
-  preferredTerminalId: null,
-};
-
-const zsh = makeTerminalInfo("term-1");
-const node = makeTerminalInfo("term-2", { shell: "/opt/homebrew/bin/node", title: "node" });
-const build = makeTerminalInfo("term-3", { title: "bun run build --watch" });
+const props = { terminalId: "terminal-1", cwd: FIXTURE_CWD, connected: true };
+const running = terminalsLayer([makeTerminalInfo("terminal-1")]);
 
 export const TerminalPanelCases = Case.make(TerminalPanelNoDeps, {
-  running: {
+  running: { props, layer: Layer.mergeAll(running, terminalSocketLayer()) },
+  longOutput: {
     props,
-    layer: Layer.mergeAll(terminalsLayer([zsh]), terminalSocketLayer()),
+    layer: Layer.mergeAll(running, terminalSocketLayer({ "terminal-1": { output: longSession } })),
   },
-  manyTabs: {
-    props: { ...props, preferredTerminalId: "term-3" },
-    layer: Layer.mergeAll(
-      terminalsLayer([zsh, node, build]),
-      terminalSocketLayer({ "term-3": { output: longSession } }),
-    ),
-  },
-  disconnectedSocket: {
+  disconnected: {
     props,
-    layer: Layer.mergeAll(terminalsLayer([zsh]), terminalSocketLayer({ "term-1": { refuse: true } })),
+    layer: Layer.mergeAll(running, terminalSocketLayer({ "terminal-1": { refuse: true } })),
   },
-  loading: {
+  starting: { props, layer: Layer.mergeAll(terminalsLoadingLayer, terminalSocketLayer()) },
+  failed: {
     props,
-    layer: Layer.mergeAll(terminalsLoadingLayer, terminalSocketLayer()),
+    layer: Layer.mergeAll(terminalsFailingLayer("posix_spawnp failed: /bin/zsh not found"), terminalSocketLayer()),
   },
-  createFailed: {
-    props,
-    layer: Layer.mergeAll(
-      terminalsCreateFailingLayer("posix_spawnp failed: /bin/zsh not found"),
-      terminalSocketLayer(),
-    ),
-  },
-  serverOffline: {
-    props: { ...props, connected: false },
-    layer: Layer.mergeAll(terminalsLayer([zsh]), terminalSocketLayer()),
-  },
+  serverOffline: { props: { ...props, connected: false }, layer: Layer.mergeAll(running, terminalSocketLayer()) },
 });

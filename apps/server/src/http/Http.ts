@@ -164,7 +164,7 @@ const TerminalsHandlers = HttpApiBuilder.group(
     const terminals = yield* TerminalService;
     return handlers.handleAll({
       listTerminals: ({ query }) => terminals.list(query.cwd).pipe(Effect.map((list) => ({ terminals: list }))),
-      createTerminal: ({ payload }) => terminals.create(payload),
+      openTerminal: ({ params, payload }) => terminals.open({ ...params, ...payload }),
       closeTerminal: ({ params }) => terminals.close(params.terminalId),
     });
   }),

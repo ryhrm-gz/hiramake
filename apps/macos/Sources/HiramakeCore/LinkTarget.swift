@@ -4,8 +4,6 @@ import Foundation
 /// no way back.
 public enum LinkTarget: Sendable, Equatable {
   case window
-  /// The app's settings window, by the URL that `apps/ui/src/services/AppSettings.ts` opens.
-  case settings
   /// The user's browser or mail app.
   case otherApp
   case nowhere
@@ -14,8 +12,6 @@ public enum LinkTarget: Sendable, Equatable {
   public init(of url: URL, page: URL) {
     if url.scheme == page.scheme && url.host() == page.host() && url.port == page.port {
       self = .window
-    } else if url.absoluteString == "hiramake:settings" {
-      self = .settings
     } else if ["http", "https", "mailto"].contains(url.scheme) {
       self = .otherApp
     } else {

@@ -1,11 +1,11 @@
 import type { ProviderKind } from "@hiramake/protocol";
+import { PanelButtonsAction } from "@hiramake/protocol/window";
 import { Effect } from "effect";
 import { Component, type View } from "effect/ui";
-import { CheckboxEvents, CollapsibleEvents, MenuEvents, TabsEvents } from "effect/ui/kit";
+import { CheckboxEvents, MenuEvents, TabsEvents } from "effect/ui/kit";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { SelectMenu, SelectMenuEvents } from "../../../src/components/kit/SelectMenu";
-import { TerminalDrawer } from "../../../src/components/terminal/TerminalDrawer";
 import { TimelineItemView } from "../../../src/components/thread/TimelineItem";
 import type { ToolCallItem } from "../../../src/state/Timeline";
 
@@ -57,16 +57,14 @@ export const childProps = <C>(
 export const hasChild = (s: { readonly view: View.Node<any, any> }, component: unknown, key?: string): boolean =>
   findChildNode(s.view, component, key) !== undefined;
 
-/** Whether the App has the worktree's terminal drawer open. Closed, the drawer does not place the panel it is given. */
-export const drawerOpen = (s: { readonly view: View.Node<any, any> }, path: string): boolean =>
-  childProps(s, TerminalDrawer, `terminal-drawer:${path}`).open;
-
 /** What the App keeps bound for the side panel of each worktree visited. */
 export const sidePanelChildren = (...paths: ReadonlyArray<string>) => ({ files: paths, changes: paths });
 
-/** A button of the rail under the side panel's toggle, which is there while the panel is closed. */
-export const railButton = (name: string) =>
-  HtmlLocator.role("button", { name }).pipe(Locator.inside(HtmlLocator.role("toolbar", { name: "Worktree のツール" })));
+/** The button at the window's top right, which opens and closes the side panel, is pressed. */
+export const togglePanel = PanelButtonsAction.Toggled();
+
+/** A button of the launcher, which the side panel shows while no tab is open in it. */
+export const launcherButton = (name: string) => HtmlLocator.role("button", { name });
 
 /** A timeline row with its tool call opened: only then is the call's body drawn. */
 export const openedToolCall = (props: {
@@ -114,5 +112,3 @@ export const openMenu = MenuEvents.RequestedOpen({ reason: "trigger-press", trig
 export const pickItem = (value: string) => MenuEvents.Picked({ value });
 
 export const selectTab = (value: string) => TabsEvents.Selected({ value, activationDirection: "none" });
-
-export const toggleOpen = (open: boolean) => CollapsibleEvents.Toggled({ open, reason: "trigger-press" });

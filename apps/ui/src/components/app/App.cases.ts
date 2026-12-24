@@ -98,9 +98,8 @@ const model = (overrides: Partial<Case.Case<typeof AppNoDeps>["model"] & object>
   dismissedSetupErrors: [],
   gitOperations: {},
   ...defaultLayout,
-  activeTerminals: {},
-  sidebarPeeking: false,
-  sidePanelPeeking: false,
+  lastTerminals: {},
+  sidePanelInFront: true,
   sidePanelShown: false,
   error: null,
   ...overrides,
@@ -160,27 +159,19 @@ export const AppCases = Case.make(AppNoDeps, {
     }),
     layer: sample,
   },
-  sidebarClosed: {
-    props,
-    model: model({
-      selectedWorktree: FIXTURE_CWD,
-      tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
-      sidebarOpen: false,
-    }),
-    layer: sample,
-  },
-  /** The closed sidebar, held out by the pointer at the window's left edge. */
-  sidebarFloating: {
-    props,
-    model: model({
-      selectedWorktree: FIXTURE_CWD,
-      tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
-      sidebarOpen: false,
-      sidebarPeeking: true,
-    }),
-    layer: sample,
-  },
   files: {
+    props,
+    model: model({
+      selectedWorktree: FIXTURE_CWD,
+      tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
+      sidePanelOpen: true,
+      sidePanelShown: true,
+      sidePanelTabs: { [FIXTURE_CWD]: { items: ["files"], active: "files" } },
+    }),
+    layer: sample,
+  },
+  /** The side panel before anything is opened in it. */
+  sidePanelLauncher: {
     props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
@@ -190,14 +181,16 @@ export const AppCases = Case.make(AppNoDeps, {
     }),
     layer: sample,
   },
-  /** The closed side panel, held out by the pointer at the window's right edge. */
-  sidePanelFloating: {
+  /** The side panel over the whole pane, with its tabs after the thread's. */
+  sidePanelFull: {
     props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
       tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
-      sidePanelPeeking: true,
+      sidePanelOpen: true,
       sidePanelShown: true,
+      sidePanelFull: true,
+      sidePanelTabs: { [FIXTURE_CWD]: { items: ["changes", "files"], active: "changes" } },
     }),
     layer: sample,
   },
@@ -208,7 +201,7 @@ export const AppCases = Case.make(AppNoDeps, {
       tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
       sidePanelOpen: true,
       sidePanelShown: true,
-      sidePanelTab: "changes",
+      sidePanelTabs: { [FIXTURE_CWD]: { items: ["changes", "files", "terminal-1"], active: "changes" } },
     }),
     layer: sample,
   },
@@ -217,7 +210,9 @@ export const AppCases = Case.make(AppNoDeps, {
     model: model({
       selectedWorktree: FIXTURE_CWD,
       tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
-      terminalDrawers: [FIXTURE_CWD],
+      sidePanelOpen: true,
+      sidePanelShown: true,
+      sidePanelTabs: { [FIXTURE_CWD]: { items: ["terminal-1", "terminal-2"], active: "terminal-1" } },
     }),
     layer: sample,
   },
@@ -228,29 +223,7 @@ export const AppCases = Case.make(AppNoDeps, {
       tabs: { [FIXTURE_CWD]: { items: [{ _tag: "NewThread", id: autoTabId(FIXTURE_CWD) }], active: null } },
       sidePanelOpen: true,
       sidePanelShown: true,
-      sidePanelTab: "history",
-    }),
-    layer: sample,
-  },
-  collapsed: {
-    props,
-    model: model({ selectedWorktree: LONG_PROJECT, collapsedProjects: [FIXTURE_CWD] }),
-    layer: sample,
-  },
-  busySidebar: {
-    props,
-    model: model({
-      selectedWorktree: FIXTURE_CWD,
-      creatingWorktrees: [FIXTURE_CWD],
-      removingWorktrees: [FIX_WORKTREE],
-    }),
-    layer: Layer.mergeAll(liveWorkspaceLayer(sampleWorkspace()), sampleThreadsLayer, appCommandsPendingLayer, platform),
-  },
-  sidebarError: {
-    props,
-    model: model({
-      selectedWorktree: FIXTURE_CWD,
-      error: "Git リポジトリではありません — 先に `git init` を実行してください (/Users/me/Downloads)",
+      sidePanelTabs: { [FIXTURE_CWD]: { items: ["history"], active: "history" } },
     }),
     layer: sample,
   },
@@ -262,7 +235,7 @@ export const AppCases = Case.make(AppNoDeps, {
       tabs: { [FIXTURE_CWD]: { items: [threadTab("t-fix")], active: "t-fix" } },
       sidePanelOpen: true,
       sidePanelShown: true,
-      sidePanelTab: "history",
+      sidePanelTabs: { [FIXTURE_CWD]: { items: ["history"], active: "history" } },
     }),
     layer: withWorkspace(
       liveWorkspaceLayer(

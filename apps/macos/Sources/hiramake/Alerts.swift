@@ -23,6 +23,11 @@ enum Alerts {
     return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
   }
 
+  /// Why something the user did in the window did not work, until they have read it.
+  static func failed(_ reason: String, in window: NSWindow) async {
+    await make(.warning, reason).beginSheetModal(for: window)
+  }
+
   static func serverDidNotStart(reason: String) {
     let alert = make(.critical, "サーバーを起動できませんでした")
     alert.informativeText = reason

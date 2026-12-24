@@ -1773,7 +1773,9 @@ export class TerminalsApi extends HttpApiGroup.make("terminals", { topLevel: tru
     query: { cwd: Schema.optional(Schema.NonEmptyString) },
     success: Schema.Struct({ terminals: Schema.Array(TerminalInfo) }),
   }),
-  HttpApiEndpoint.post("createTerminal", "/terminals", {
+  /** Starts the terminal, unless it already runs there. The caller names it, so it can ask again for the one it has. */
+  HttpApiEndpoint.put("openTerminal", "/terminals/:terminalId", {
+    params: { terminalId: Schema.NonEmptyString },
     payload: Schema.Struct({
       cwd: Schema.NonEmptyString,
       cols: Schema.optional(Schema.Int),

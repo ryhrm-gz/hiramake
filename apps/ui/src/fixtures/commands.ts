@@ -29,7 +29,7 @@ import {
 } from "../services/Commands";
 import { SaveLayout } from "../services/LayoutStore";
 import { SaveOpenTabs } from "../services/OpenTabsStore";
-import { OpenSettings, SendKeyChanges } from "../services/AppSettings";
+import { SendKeyChanges } from "../services/AppSettings";
 import { ThreadsToOpen } from "../services/ThreadsToOpen";
 import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries";
 import { attachmentsLayer, attachmentsPendingLayer } from "./attachments";
@@ -156,7 +156,6 @@ export const appCommandsLayer = (
     OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
     RefreshProviderModels.toLayer(() => Effect.void),
     quietAppLayer,
-    OpenSettings.toLayer(() => Effect.void),
     saveOpenTabsLayer,
     saveLayoutLayer,
   );

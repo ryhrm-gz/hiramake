@@ -28,7 +28,7 @@ description: hiramake の UI（apps/ui の src と workbench）で動きを足�
 | メニュー、select | 250ms | 150ms | `ease-smooth-out` | 0.97 倍から、0.99 倍へ |
 | ダイアログと背景 | 250ms | 150ms | `ease-smooth-out` | 0.96 倍から、0.96 倍へ |
 | トースト | 350ms | 250ms | `ease-smooth-out` | 16px 下、0.97 倍、ぼかし 2px から |
-| サイドバー、パネル、ドロワー | 400ms | 350ms | `ease-smooth-out` | 全幅または全高 |
+| サイドバー、パネル | 400ms | 350ms | `ease-smooth-out` | 全幅 |
 | 折りたたみと矢印 | 250ms | 250ms | `ease-smooth-out` | 高さ、フェード、ぼかし 2px |
 | 同じ場所のアイコンの切り替え | 250ms | 250ms | `ease-[ease-in-out]` | 0.25 倍、ぼかし 2px |
 | 同じ場所の文字の切り替え | 150ms | 150ms | `ease-[ease-in-out]` | 4px、ぼかし 2px |
@@ -46,10 +46,8 @@ description: hiramake の UI（apps/ui の src と workbench）で動きを足�
 
 次は一緒に動くので、時間と easing をまとめて変える。片方だけだと、端や幅がずれる。
 
-- サイドバー: `SidebarDock.ts` の幅と枠、`WorktreeView.ts` のタブバーの左余白。
-- サイドパネル: `SidePanel.ts` の幅とパネル、`App.ts` の `--docked-panel-duration`（`WorktreeView.ts` のタブバーの右側が使う）。
-- 折りたたみ: `collapsePanelClass` と、トリガーの矢印。
-- タブの並べ替え: `SlideReorderedTabs.ts` は、時間と曲線を JS の定数で持つ。
+- サイドバー: アプリ側の `WindowSplit.swift` が時間を決め、ページは `App.ts` の余白（`--sidebar-width` と `--sidebar-duration`）を同じ曲線で動かす。
+- サイドパネル: `SidePanel.ts` の幅とパネル、アプリ側の `ToolbarView.swift` のタブ。
 
 ## 原則
 
@@ -81,7 +79,7 @@ description: hiramake の UI（apps/ui の src と workbench）で動きを足�
 - 全部止める: `motion-reduce:transition-none`
 - フェードを残す: 移動や拡縮のほうを `motion-safe:` にするか、`motion-reduce:transition-opacity` を付ける
 
-繰り返す動きは `motion-safe:animate-pulse` のように書く。JS で動かすときは `matchMedia("(prefers-reduced-motion: reduce)")` を見る（`SlideReorderedTabs.ts`）。
+繰り返す動きは `motion-safe:animate-pulse` のように書く。JS で動かすときは `matchMedia("(prefers-reduced-motion: reduce)")` を見る。
 
 ## パターン
 
@@ -93,7 +91,6 @@ description: hiramake の UI（apps/ui の src と workbench）で動きを足�
 | 独自の形のアイコンボタン | `quietIconPressClass` | `kit/lib/styles.ts` |
 | メニュー、select | `popupMotionClass` | `kit/lib/styles.ts` |
 | ペインを覆う画像 | `fadeClass` だけ | `kit/lib/styles.ts` |
-| 高さの折りたたみ | `collapsePanelClass` | `kit/lib/styles.ts` |
 | ツールチップ | `withTip` | `kit/Tip.ts` |
 | トースト | `ShowToast` | `kit/Toasts.ts` |
 | 読み込み中の表示 | `LoadingState` | `kit/CenterState.ts` |
@@ -103,7 +100,6 @@ description: hiramake の UI（apps/ui の src と workbench）で動きを足�
 ### はまりやすい点
 
 - **時間だけを残さない**: `duration-*` があって `transition-*` がないと、CSS は全プロパティを動かす。状態で `transition` を外すときは時間も一緒に外すか、`transition-none` を付ける。
-- **高さの折りたたみは入れ子にする**: `collapsePanelClass` を付けた `panel` の中に、行を並べる `flex` の要素を別に置く。`panel` 自体を `flex` にすると、閉じる途中で行が潰れて高さが動かない。`overflow-clip` と余白は、行のフォーカスリングを切らないため。
 - **閉じる間も中身を描く**: メニューの項目は `open` ではなく `menu.mounted` の間描く。`open` で消すと、空の枠がフェードする。
 - **背景は本体より長くしない**: kit はダイアログの `popup` の動きが終わると閉じ終えるので、長い背景は途中で消える。
 - **行、カード、タブ、select のトリガーは押しても縮めない**: 大きい面が縮むと、レイアウトが揺れて見える。
