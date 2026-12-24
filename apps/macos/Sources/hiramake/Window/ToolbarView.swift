@@ -2,7 +2,7 @@ import HiramakeCore
 import SwiftUI
 
 /// What is in the toolbar between the sidebar and the buttons at its end: the shown worktree's tabs and its menu, and
-/// above the side panel the tabs of that one.
+/// above the side panel the tabs of that one. The line at the panel's edge is the page's, which goes on under the toolbar.
 struct ToolbarView: View {
   let frame: WindowFrame
   let room: ToolbarRoom
@@ -25,7 +25,6 @@ struct ToolbarView: View {
         if let state = frame.sidePanel {
           SidePanelTabStrip(frame: frame, state: state)
             .frame(width: max(panel.width - 8, 0))
-            .background(alignment: .leading) { PanelEdge() }
             .offset(x: isOpen ? panel.minX + 8 : bar.size.width + 8)
             .opacity(isOpen ? 1 : 0)
             .allowsHitTesting(isOpen)
@@ -36,7 +35,7 @@ struct ToolbarView: View {
       .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: isOpen ? 0.4 : 0.35), value: isOpen)
     }
     .frame(height: 36)
-    // The panel's tabs slide out under the buttons, not over them; its edge reaches 8 points up and down.
+    // The panel's tabs slide out under the buttons, not over them. The glass grows under a press.
     .clipShape(.rect.inset(by: -8))
   }
 
@@ -44,13 +43,6 @@ struct ToolbarView: View {
   private func panelPlace(inBarOf barWidth: CGFloat) -> (minX: CGFloat, width: CGFloat) {
     let width = (frame.sidePanel?.width(inWindowOf: room.windowWidth) ?? 0) - room.trailing
     return (barWidth - width, width)
-  }
-}
-
-/// Goes on with the line at the side panel's left edge, up to the window's top.
-private struct PanelEdge: View {
-  var body: some View {
-    Rectangle().fill(Flexoki.ui).frame(width: 1, height: 52).offset(x: -8)
   }
 }
 

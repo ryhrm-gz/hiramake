@@ -10,8 +10,6 @@ final class ComposerHost: NSHostingView<ComposerLayer> {
     self.model = model
     super.init(rootView: ComposerLayer(model: model))
     sizingOptions = []
-    // It begins below the toolbar, as the page does.
-    safeAreaRegions = []
     registerForDraggedTypes(PasteboardFiles.types)
   }
 
@@ -49,6 +47,14 @@ struct ComposerLayer: View {
   let model: ComposerModel
 
   var body: some View {
+    GeometryReader { uncovered in
+      page(toolbarHeight: uncovered.safeAreaInsets.top)
+        // As the page, which goes on under the toolbar and the sidebar.
+        .ignoresSafeArea()
+    }
+  }
+
+  private func page(toolbarHeight: CGFloat) -> some View {
     GeometryReader { window in
       if let composer = model.frame.composer, let place = model.frame.composerPlaces[composer.id] {
         let variant = composer.state.variant
@@ -66,7 +72,8 @@ struct ComposerLayer: View {
           .onChange(of: place.covered ? .zero : rect, initial: true) { model.cardRect = $1 }
           .onDisappear { model.cardRect = .zero }
         if model.completion.trigger != nil && !place.covered {
-          PromptMenu(model: model, card: rect, window: window.size, opensUp: variant == .reply)
+          PromptMenu(
+            model: model, card: rect, window: window.size, toolbarHeight: toolbarHeight, opensUp: variant == .reply)
         }
       }
     }

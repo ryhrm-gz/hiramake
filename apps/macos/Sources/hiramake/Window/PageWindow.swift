@@ -2,12 +2,13 @@ import HiramakeCore
 import WebKit
 
 /// The page's side of the window's frame. It tells what the frame shows (`lib/windowParts.ts` in `apps/ui`), and is told
-/// what the user does there, how much of its left the sidebar covers and how high the composer over it is.
+/// what the user does there, how much of it the sidebar and the toolbar cover and how high the composer over it is.
 @MainActor
 final class PageWindow: NSObject, WKScriptMessageHandler {
   private let frame: WindowFrame
   private weak var webView: WKWebView?
   private var sidebarWidth = 0.0
+  private var toolbarHeight = 0.0
   private var composerHeight: Double?
 
   /// Before the web view is made, as `configuration` is copied then.
@@ -27,6 +28,7 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
   func pageChanged() {
     frame.reset()
     sendSidebarWidth(over: 0)
+    sendToolbarHeight()
     sendComposerHeight()
   }
 
@@ -35,6 +37,13 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
     guard width != sidebarWidth else { return }
     sidebarWidth = width
     sendSidebarWidth(over: seconds)
+  }
+
+  /// Has the page keep what is to be read and pressed below the toolbar.
+  func setToolbarHeight(_ height: Double) {
+    guard height != toolbarHeight else { return }
+    toolbarHeight = height
+    sendToolbarHeight()
   }
 
   /// Has the page keep as much room for the composer.
@@ -100,6 +109,10 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
       style.setProperty('--sidebar-width', `${width}px`);
       """,
       ["seconds": seconds, "width": sidebarWidth])
+  }
+
+  private func sendToolbarHeight() {
+    run("document.documentElement.style.setProperty('--toolbar-height', `${height}px`)", ["height": toolbarHeight])
   }
 
   private func sendComposerHeight() {

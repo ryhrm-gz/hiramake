@@ -17,10 +17,11 @@ type H = Html.H<SidePanelMessage>;
 
 /**
  * The panel at the window's right edge: the worktree's changes, files, past threads and terminals, each in a tab the
- * user opens and closes. The tabs are in the window's toolbar, right above it, where the app draws them
- * (`ToolbarView.swift`) and slides them along. It takes its width from the main pane; closed, it is outside the
- * window. What it holds is there until it has slid out, and keeps its width on the way, so only the chat area is laid
- * out again. While the panel is full it is not drawn: its content is in `WorktreeView`'s place then.
+ * user opens and closes. It goes up to the window's top, so that the line at its edge is one, but keeps its content
+ * below the toolbar. There the app draws the tabs (`ToolbarView.swift`) and slides them along. It takes its width from
+ * the main pane; closed, it is outside the window. What it holds is there until it has slid out, and keeps its width
+ * on the way, so only the chat area is laid out again. While the panel is full it is not drawn: its content is in
+ * `WorktreeView`'s place then.
  *
  * ```
  * div side-panel-dock (Collapsible root: the animated width)
@@ -88,7 +89,7 @@ export const SidePanelNoDeps = Html.component({
                   .key("panel")
                   .attr("aria-label", "サイドパネル")
                   .class(
-                    "absolute inset-y-0 right-0 w-(--side-panel-width) flex flex-col overflow-clip border-l border-ui bg-bg transition-[translate] ease-smooth-out motion-reduce:transition-none data-starting-style:translate-x-full data-ending-style:translate-x-full",
+                    "absolute inset-y-0 right-0 w-(--side-panel-width) pt-(--toolbar-height) flex flex-col overflow-clip border-l border-ui bg-bg transition-[translate] ease-smooth-out motion-reduce:transition-none data-starting-style:translate-x-full data-ending-style:translate-x-full",
                     open ? "duration-400" : "duration-350",
                   ),
               )

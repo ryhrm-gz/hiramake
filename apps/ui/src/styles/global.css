@@ -14,6 +14,8 @@
     /* The room the window's sidebar takes at the page's left, and how long it slides (`PageWindow.swift`). */
     --sidebar-width: 0px;
     --sidebar-duration: 0ms;
+    /* How much of the page's top the window's toolbar covers (`PageWindow.swift`). */
+    --toolbar-height: 0px;
 
     /* How high the composer is that the app lays over the page (`PageWindow.swift`). */
     --composer-height: 96px;

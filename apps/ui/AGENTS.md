@@ -74,7 +74,7 @@ The sidebar, and the tabs, the branch menu and the buttons in the toolbar are na
 - `@hiramake/protocol/window` has the state and the actions of each part, and the app has the same in `WindowParts.swift`. For a change, see `apps/macos/AGENTS.md`.
 - A component stands for each part: `Sidebar`, `WorktreeGit` (one for each worktree), `WorktreeView` (the tabs), `BranchMenu`, `SidePanel` and `PanelButtons`. It builds the state from its props and queries, and puts it on an element that shows nothing with a `Show…` mount (`app/lib/windowParts.ts`), which posts it to the app whenever it changes and reports the actions. The part is there for as long as the element is.
 - Keep such a state small, and out of it what changes with each piece of streamed text: all of it goes to the app again.
-- The page is as wide as the window and goes on under the sidebar. `App`'s root leaves `--sidebar-width` free, over `--sidebar-duration`, which the app sets (`PageWindow.swift`). The page begins below the toolbar.
+- The page is as wide as the window and goes on under the sidebar. `App`'s root leaves `--sidebar-width` free, over `--sidebar-duration`, which the app sets (`PageWindow.swift`). It goes on under the toolbar too: the main pane and the side panel each leave `--toolbar-height` free at their top, where only the panel's edge is drawn. The app draws no line there, as it could not keep up with the page's.
 - In a scene, `expectMount(ShowTabBar({ state }))` checks what is shown, and `mounted(ShowTabBar, action)` is the user's action. In the workbench there is no frame.
 
 # Sidebar

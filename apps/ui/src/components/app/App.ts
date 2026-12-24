@@ -255,7 +255,8 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
 });
 
 /**
- * What is right of the sidebar and under the toolbar.
+ * What is right of the sidebar, up to the window's top. Each part keeps its content below the toolbar
+ * (`--toolbar-height`).
  *
  * ```
  * div pane
@@ -281,7 +282,7 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
   const main: ResolvedMain = AsyncResult.isSuccess(workspaceResult)
     ? resolveMain(model, workspaceResult.value)
     : { _tag: "Empty" };
-  return h.main.class("flex-1 min-w-0 flex flex-col overflow-hidden").children(
+  return h.main.class("flex-1 min-w-0 pt-(--toolbar-height) flex flex-col overflow-hidden").children(
     AsyncResult.match(workspaceResult, {
       onInitial: () =>
         EmptyState(h, {

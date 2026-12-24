@@ -8,13 +8,15 @@ struct PromptMenu: View {
   let model: ComposerModel
   let card: CGRect
   let window: CGSize
+  /// What of the window's top the menu stays clear of.
+  let toolbarHeight: CGFloat
   /// Above the card rather than below it.
   let opensUp: Bool
 
   private static let gap = 8.0
 
   var body: some View {
-    let room = max((opensUp ? card.minY : window.height - card.maxY) - 2 * Self.gap, 0)
+    let room = max((opensUp ? card.minY - toolbarHeight : window.height - card.maxY) - 2 * Self.gap, 0)
     let beside = window.width - card.maxX - 2 * Self.gap
     Group {
       if let notice = model.completion.notice {

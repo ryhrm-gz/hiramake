@@ -45,7 +45,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
     window.toolbar = toolbar
     window.toolbarStyle = .unified
     window.titleVisibility = .hidden
-    // Behind it is the window's background, which is the page's.
+    // Behind it is the page.
     window.titlebarAppearsTransparent = true
   }
 

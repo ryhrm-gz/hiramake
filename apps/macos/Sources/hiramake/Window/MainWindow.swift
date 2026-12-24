@@ -58,7 +58,8 @@ final class MainWindow: NSObject {
     window.contentViewController = WindowSplit(
       sidebar: SidebarView(frame: frame, onOpenSettings: onOpenSettings), page: webView,
       composer: ComposerHost(model: composer),
-      onSidebarWidth: { pageWindow.setSidebarWidth($0, over: $1) })
+      onSidebarWidth: { pageWindow.setSidebarWidth($0, over: $1) },
+      onToolbarHeight: { pageWindow.setToolbarHeight($0) })
     toolbar.install(in: window)
     window.setContentSize(NSSize(width: 1200, height: 800))
     window.title = "hiramake"
