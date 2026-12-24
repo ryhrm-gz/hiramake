@@ -81,16 +81,23 @@ const makeLive = (dbPath: string, worktreeRoot: string) =>
     Layer.provideMerge(BunHttpServer.layerTest),
   );
 
-const waitForSetupCompleted = (store: EventStore["Service"], worktreeId: string) =>
-  Effect.gen(function* () {
-    const now = (yield* store.workspace).worktrees.get(worktreeId)?.setup;
-    if (now !== undefined && now !== null && now.status !== "running") return now;
-    return yield* store.live.pipe(
-      Stream.filter(({ event }) => event._tag === "WorktreeSetupCompleted" && event.worktreeId === worktreeId),
-      Stream.runHead,
-      Effect.flatMap(() => Effect.map(store.workspace, (ws) => ws.worktrees.get(worktreeId)!.setup!)),
-    );
-  });
+/**
+ * The worktree's setup once `until` holds for it. It looks at the setup as it is now and after every event from there
+ * on, so it also finds one that got there before the wait began.
+ */
+const waitForSetup = Effect.fnUntraced(function* (worktreeId: string, until: (setup: WorktreeSetupState) => boolean) {
+  const store = yield* EventStore;
+  return yield* store.stream.pipe(
+    Stream.mapEffect(() => store.workspace),
+    Stream.map(({ worktrees }) => worktrees.get(worktreeId)?.setup ?? null),
+    Stream.filter((setup) => setup !== null),
+    Stream.filter(until),
+    Stream.runHead,
+    Effect.flatMap(Effect.fromOption),
+  );
+});
+
+const isOver = (setup: WorktreeSetupState) => setup.status !== "running";
 
 test("updateProjectWorktreeSetup takes a blank command as none, and persists across project re-add and restart", async () => {
   const dbPath = join(dir, "persist.sqlite");
@@ -155,7 +162,7 @@ test("createWorktree automatically runs setupCommand in the worktree, with env v
     const created = yield* client.createWorktree({ payload: { projectCwd: repo } });
     const ws = yield* store.workspace;
     const wt = [...ws.worktrees.values()].find((w) => w.path === created.path)!;
-    const setup: WorktreeSetupState = yield* waitForSetupCompleted(store, wt.worktreeId);
+    const setup = yield* waitForSetup(wt.worktreeId, isOver);
 
     expect(setup.status).toBe("completed");
     expect(setup.error).toBeNull();
@@ -184,24 +191,16 @@ test("setup records command failure, and can be rerun manually", async () => {
     });
     const created = yield* client.createWorktree({ payload: { projectCwd: repo } });
     const wt = [...(yield* store.workspace).worktrees.values()].find((w) => w.path === created.path)!;
-    const failedCmd = yield* waitForSetupCompleted(store, wt.worktreeId);
+    const failedCmd = yield* waitForSetup(wt.worktreeId, isOver);
     expect(failedCmd.status).toBe("failed");
     expect(failedCmd.error).toContain("終了コード 2");
     expect(failedCmd.output).toContain("boom");
 
-    yield* client.updateProjectWorktreeSetup({
-      payload: {
-        cwd: repo,
-        worktreeSetup: { setupCommand: "echo fixed > setup-ran.txt && echo ok" },
-      },
-    });
+    const setupCommand = "echo fixed > setup-ran.txt && echo ok";
+    yield* client.updateProjectWorktreeSetup({ payload: { cwd: repo, worktreeSetup: { setupCommand } } });
     yield* client.runWorktreeSetup({ payload: { path: created.path } });
-    // Wait until the rerun completes
-    const fixed: WorktreeSetupState = yield* store.live.pipe(
-      Stream.filter(({ event }) => event._tag === "WorktreeSetupCompleted" && event.worktreeId === wt.worktreeId),
-      Stream.runHead,
-      Effect.flatMap(() => Effect.map(store.workspace, (ws) => ws.worktrees.get(wt.worktreeId)!.setup!)),
-    );
+    // Until the rerun is over, and not the run that failed
+    const fixed = yield* waitForSetup(wt.worktreeId, (setup) => isOver(setup) && setup.command === setupCommand);
     expect(fixed.status).toBe("completed");
     expect(fixed.error).toBeNull();
     expect(fixed.output).toContain("ok");
@@ -226,13 +225,7 @@ test("removing a worktree cancels its running setup, and server restart marks st
     const created = yield* client.createWorktree({ payload: { projectCwd: repo } });
     const wt = [...(yield* store.workspace).worktrees.values()].find((w) => w.path === created.path)!;
 
-    // Wait for WorktreeSetupStarted
-    if (wt.setup?.status !== "running") {
-      yield* store.live.pipe(
-        Stream.filter(({ event }) => event._tag === "WorktreeSetupStarted" && event.worktreeId === wt.worktreeId),
-        Stream.runHead,
-      );
-    }
+    yield* waitForSetup(wt.worktreeId, (setup) => setup.status === "running");
 
     // Removing the worktree cancels the sleeping command immediately
     yield* client.removeWorktree({ query: { path: created.path } });
