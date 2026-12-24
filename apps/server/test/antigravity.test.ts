@@ -18,6 +18,7 @@ import { PrimaryBranchSync } from "../src/git/PrimaryBranchSync";
 import { HttpLive } from "../src/http/Http";
 import { ProjectService } from "../src/projects/ProjectService";
 import { ProviderService } from "../src/providers/ProviderService";
+import { UsageService } from "../src/providers/UsageService";
 import { AcpError, type AcpTransport, type AcpTransportFactory } from "../src/providers/AcpClient";
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
@@ -377,7 +378,7 @@ const makeTestLive = (factory: AcpTransportFactory) =>
         GitActionService.layer.pipe(Layer.provideMerge(GitService.layer)),
         PrimaryBranchSync.layer,
       ).pipe(
-        Layer.provideMerge(ProviderService.layer),
+        Layer.provideMerge(Layer.mergeAll(ProviderService.layer, UsageService.layer)),
         Layer.provideMerge(TerminalService.layer),
         Layer.provideMerge(WorktreeSetupService.layer),
         Layer.provideMerge(ClaudeAdapter.layerWith(makeFakeClaudeQuery())),

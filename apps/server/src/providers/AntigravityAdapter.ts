@@ -49,7 +49,9 @@ import {
   textGenerationTimeout,
   type TurnInput,
   turnStarted,
+  UsageReadFailed,
 } from "./ProviderAdapter";
+import { antigravityUsageWindows, type UsageOutput, usageCommand } from "./antigravityUsage";
 import { findInstalled } from "./installed";
 import { sessionHistory } from "./sessionHistory";
 
@@ -124,11 +126,12 @@ export interface AntigravityAdapterOptions {
 export class AntigravityAdapter extends Context.Service<AntigravityAdapter, ProviderAdapter>()(
   "hiramake/server/providers/AntigravityAdapter",
 ) {
-  /** `transportFactory` is swappable so tests can run without spawning `agy`. */
+  /** `transportFactory` and `runUsage` are swappable so tests can run without spawning `agy`. */
   static readonly layerWith = (
     transportFactory: AcpTransportFactory,
     options?: AntigravityAdapterOptions,
     checkInstalled: ProviderAdapter["checkInstalled"] = Effect.void,
+    runUsage: Effect.Effect<UsageOutput, UsageReadFailed> = Effect.fail(new UsageReadFailed({ message: "No agy" })),
   ) =>
     Layer.effect(
       AntigravityAdapter,
@@ -1364,6 +1367,16 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           );
         });
 
+        const readUsage = runUsage.pipe(
+          Effect.flatMap(antigravityUsageWindows),
+          Effect.timeoutOrElse({
+            duration: "30 seconds",
+            orElse: () =>
+              Effect.fail(new UsageReadFailed({ message: "Antigravity の使用量の取得がタイムアウトしました" })),
+          }),
+          Effect.withSpan("AntigravityAdapter.readUsage"),
+        );
+
         return AntigravityAdapter.of({
           kind: "antigravity",
           checkInstalled,
@@ -1378,6 +1391,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           generateText,
           listModels,
           listSkills,
+          readUsage,
         });
       }),
     );
@@ -1385,7 +1399,8 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
   static readonly layer = (options?: AntigravityAdapterOptions) =>
     Layer.unwrap(
       Effect.gen(function* () {
-        const transport = makeChildProcessTransport(yield* ChildProcessSpawner.ChildProcessSpawner);
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const transport = makeChildProcessTransport(spawner);
         const installed = findInstalled("antigravity", "Antigravity CLI", options?.command ?? "agy");
         return AntigravityAdapter.layerWith(
           (input) =>
@@ -1395,6 +1410,10 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             ),
           options,
           Effect.asVoid(installed),
+          installed.pipe(
+            Effect.mapError(({ message }) => new UsageReadFailed({ message })),
+            Effect.flatMap((command) => usageCommand(spawner, command)),
+          ),
         );
       }),
     );

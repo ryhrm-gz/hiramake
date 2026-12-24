@@ -1,0 +1,89 @@
+import { Clock, Context, Duration, Effect, Layer, Semaphore, Stream } from "effect";
+import type { ProviderKind, ProviderUsage } from "@hiramake/protocol";
+import { EventStore } from "../store/EventStore";
+import { AntigravityAdapter } from "./AntigravityAdapter";
+import { ClaudeAdapter } from "./ClaudeAdapter";
+import type { ProviderAdapter } from "./ProviderAdapter";
+
+/** Each read starts a process of the agent, so there is at most one in this time. */
+const MIN_AGE = Duration.toMillis("1 minute");
+/** The user may also use the agent elsewhere, and a turn uses more while it runs. */
+const MAX_AGE = Duration.toMillis("5 minutes");
+
+const nothing: ProviderUsage = { windows: [], error: null };
+
+interface Reading {
+  readonly usage: ProviderUsage;
+  /** When it was asked for. */
+  readonly at: number;
+}
+
+/** What is used of the user's plan with each agent, read again only when it may have changed. */
+export class UsageService extends Context.Service<
+  UsageService,
+  { read(provider: ProviderKind): Effect.Effect<ProviderUsage> }
+>()("hiramake/server/providers/UsageService") {
+  static readonly layer = Layer.effect(
+    UsageService,
+    Effect.gen(function* () {
+      const store = yield* EventStore;
+      const adapters: Readonly<Record<ProviderKind, ProviderAdapter>> = {
+        claude: yield* ClaudeAdapter,
+        antigravity: yield* AntigravityAdapter,
+      };
+      const locks: Readonly<Record<ProviderKind, Semaphore.Semaphore>> = {
+        claude: yield* Semaphore.make(1),
+        antigravity: yield* Semaphore.make(1),
+      };
+      const readings = new Map<ProviderKind, Reading>();
+      const lastTurnEnds = new Map<ProviderKind, number>();
+
+      yield* store.live.pipe(
+        Stream.runForEach(
+          Effect.fnUntraced(function* ({ event }) {
+            if (event._tag !== "TurnCompleted") return;
+            const thread = (yield* store.workspace).threads.get(event.threadId);
+            if (thread !== undefined) lastTurnEnds.set(thread.provider, yield* Clock.currentTimeMillis);
+          }),
+        ),
+        Effect.forkScoped({ startImmediately: true }),
+      );
+
+      const isCurrent = (provider: ProviderKind, { usage, at }: Reading, now: number) => {
+        const age = now - at;
+        if (age < MIN_AGE) return true;
+        return age < MAX_AGE && usage.error === null && (lastTurnEnds.get(provider) ?? 0) < at;
+      };
+
+      const ask = (provider: ProviderKind, before: ProviderUsage, now: number): Effect.Effect<ProviderUsage> => {
+        const adapter = adapters[provider];
+        return adapter.checkInstalled.pipe(
+          Effect.matchEffect({
+            onFailure: () => Effect.succeed(nothing),
+            onSuccess: () =>
+              adapter.readUsage.pipe(
+                Effect.match({
+                  onSuccess: (windows): ProviderUsage => ({ windows, error: null }),
+                  onFailure: ({ message }): ProviderUsage => ({
+                    windows: before.windows.filter(({ resetsAt }) => resetsAt === null || Date.parse(resetsAt) > now),
+                    error: message,
+                  }),
+                }),
+              ),
+          }),
+        );
+      };
+
+      const read = Effect.fn("UsageService.read")(function* (provider: ProviderKind) {
+        const now = yield* Clock.currentTimeMillis;
+        const last = readings.get(provider);
+        if (last !== undefined && isCurrent(provider, last, now)) return last.usage;
+        const usage = yield* ask(provider, last?.usage ?? nothing, now);
+        readings.set(provider, { usage, at: now });
+        return usage;
+      });
+
+      return UsageService.of({ read: (provider) => Semaphore.withPermits(locks[provider], 1)(read(provider)) });
+    }),
+  );
+}

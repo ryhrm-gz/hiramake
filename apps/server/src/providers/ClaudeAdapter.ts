@@ -3,6 +3,7 @@ import {
   getSessionMessages,
   query as sdkQuery,
   type ModelInfo,
+  type Options,
   type PermissionResult,
   type PermissionUpdate,
   type Query,
@@ -37,7 +38,9 @@ import {
   textGenerationTimeout,
   type TurnInput,
   turnStarted,
+  UsageReadFailed,
 } from "./ProviderAdapter";
+import { claudeUsageWindows } from "./claudeUsage";
 import { sessionHistory } from "./sessionHistory";
 
 class ClaudeStreamError extends Schema.TaggedError<ClaudeStreamError>()("ClaudeStreamError", {
@@ -69,6 +72,18 @@ const request = (call: () => Promise<unknown>): Effect.Effect<unknown, string> =
     try: call,
     catch: (err) => (err instanceof Error ? err.message : String(err)),
   });
+
+/**
+ * For a Claude process that is no session of the user's: their settings can hold how to sign in, but their hooks and
+ * MCP servers are not for it.
+ */
+const signInOnly = {
+  strictMcpConfig: true,
+  settingSources: ["user"],
+  settings: { disableAllHooks: true },
+  // The SDK's default, which it warns of if it is not named.
+  settingsDelivery: "argv",
+} satisfies Options;
 
 /** A Claude Code for a `queryFn` that runs none. */
 const unusedCli: ClaudeCli = { find: Effect.succeed("claude"), explain: Effect.succeed };
@@ -509,10 +524,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                     maxTurns: 1,
                     persistSession: false,
                     tools: [],
-                    strictMcpConfig: true,
-                    // The user's settings can hold how to sign in. Their hooks are for their own sessions.
-                    settingSources: ["user"],
-                    settings: { disableAllHooks: true },
+                    ...signInOnly,
                   },
                 }),
               ),
@@ -547,6 +559,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           cwd: string,
           failed: (message: string) => E,
           use: (query: Query) => Effect.Effect<A, E>,
+          options: Options = {},
         ) =>
           Effect.flatMap(cli.find, (executable) =>
             Effect.acquireUseRelease(
@@ -554,7 +567,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                 const input = new AsyncQueue<SDKUserMessage>();
                 const query = queryFn({
                   prompt: input,
-                  options: { pathToClaudeCodeExecutable: executable, cwd, persistSession: false },
+                  options: { ...options, pathToClaudeCodeExecutable: executable, cwd, persistSession: false },
                 });
                 return { input, query };
               }),
@@ -630,6 +643,24 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             }));
         });
 
+        const usageFailed = (message: string) => new UsageReadFailed({ message });
+        const readUsage = withProbe(
+          process.cwd(),
+          usageFailed,
+          (query) =>
+            Effect.tryPromise({
+              try: () => query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }),
+              catch: (err) => usageFailed(`Claude の使用量を取得できませんでした: ${String(err)}`),
+            }).pipe(Effect.flatMap(claudeUsageWindows)),
+          signInOnly,
+        ).pipe(
+          Effect.timeoutOrElse({
+            duration: "15 seconds",
+            orElse: () => Effect.fail(usageFailed("Claude の使用量の取得がタイムアウトしました")),
+          }),
+          Effect.withSpan("ClaudeAdapter.readUsage"),
+        );
+
         return ClaudeAdapter.of({
           kind: "claude",
           checkInstalled: Effect.asVoid(cli.find),
@@ -644,6 +675,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           generateText,
           listModels,
           listSkills,
+          readUsage,
         });
       }),
     );

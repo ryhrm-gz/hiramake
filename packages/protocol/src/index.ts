@@ -66,6 +66,31 @@ export const ProviderSkill = Schema.Struct({
 });
 export type ProviderSkill = typeof ProviderSkill.Type;
 
+export const UsageWindowKinds = ["fiveHour", "weekly"] as const;
+export const UsageWindowKind = Schema.Literals(UsageWindowKinds);
+export type UsageWindowKind = typeof UsageWindowKind.Type;
+
+/** How much is used of what the user's plan with an agent allows in a span of time. */
+export const UsageWindow = Schema.Struct({
+  kind: UsageWindowKind,
+  /** The models it is for, by the agent's name for them, where they have limits of their own. */
+  models: Schema.NullOr(Schema.String),
+  /** 100 only when nothing is left. */
+  usedPercent: Schema.Int,
+  /** An ISO timestamp; null while nothing is used, as the span starts with the first use. */
+  resetsAt: Schema.NullOr(Schema.String),
+});
+export type UsageWindow = typeof UsageWindow.Type;
+
+/** The app reads it in Swift (`Usage.swift`). */
+export const ProviderUsage = Schema.Struct({
+  /** Empty if the agent is not installed, or if the user pays for it without such limits, as with an API key. */
+  windows: Schema.Array(UsageWindow),
+  /** Why it could not be read just now. `windows` are then those that were read last. */
+  error: Schema.NullOr(Schema.String),
+});
+export type ProviderUsage = typeof ProviderUsage.Type;
+
 export const Decision = Schema.Literals(["allow", "deny"]);
 export type Decision = typeof Decision.Type;
 
@@ -1694,6 +1719,11 @@ export class ProvidersApi extends HttpApiGroup.make("providers", { topLevel: tru
     query: { cwd: Schema.NonEmptyString },
     success: Schema.Struct({ skills: Schema.Array(ProviderSkill) }),
     error: ProviderSkillsFailed,
+  }),
+  /** Can be asked often: the server asks the agent only when it may have changed. */
+  HttpApiEndpoint.get("getProviderUsage", "/providers/:provider/usage", {
+    params: { provider: ProviderKind },
+    success: ProviderUsage,
   }),
 ) {}
 

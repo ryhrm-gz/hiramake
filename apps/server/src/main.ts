@@ -19,6 +19,7 @@ import { HttpLive } from "./http/Http";
 import { readStart, reportReady } from "./ManagedStart";
 import { ProjectService } from "./projects/ProjectService";
 import { ProviderService } from "./providers/ProviderService";
+import { UsageService } from "./providers/UsageService";
 import * as RequestGuard from "./http/RequestGuard";
 import { AntigravityAdapter } from "./providers/AntigravityAdapter";
 import { ClaudeAdapter } from "./providers/ClaudeAdapter";
@@ -57,7 +58,7 @@ const ServicesLive = Layer.mergeAll(BranchNamingLive, GitActionService.layer, Pr
     ),
   ),
   Layer.provideMerge(Layer.mergeAll(TerminalService.layer, WorktreeSetupService.layer, HostService.layer)),
-  Layer.provideMerge(ProviderService.layer),
+  Layer.provideMerge(Layer.mergeAll(ProviderService.layer, UsageService.layer)),
   Layer.provideMerge(Git.layer),
   Layer.provideMerge(ClaudeAdapter.layer({ command: claudeBin })),
   Layer.provideMerge(AntigravityAdapter.layer({ command: agyBin })),

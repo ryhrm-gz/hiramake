@@ -13,6 +13,7 @@ import { PrimaryBranchSync } from "../git/PrimaryBranchSync";
 import { ProjectService } from "../projects/ProjectService";
 import { notifications } from "../providers/notifications";
 import { ProviderService } from "../providers/ProviderService";
+import { UsageService } from "../providers/UsageService";
 import { TerminalService } from "../host/TerminalService";
 import { WorktreeService } from "../projects/WorktreeService";
 import { WorktreeSetupService } from "../projects/WorktreeSetupService";
@@ -125,11 +126,13 @@ const ProvidersHandlers = HttpApiBuilder.group(
   "providers",
   Effect.fn(function* (handlers) {
     const providers = yield* ProviderService;
+    const usage = yield* UsageService;
     return handlers.handleAll({
       listProviderModels: () => providers.listProviderModels(),
       refreshProviderModels: () => providers.listProviderModels({ refresh: true }),
       listProviderSkills: ({ params, query }) =>
         providers.listProviderSkills(params.provider, query.cwd).pipe(Effect.map((skills) => ({ skills }))),
+      getProviderUsage: ({ params }) => usage.read(params.provider),
     });
   }),
 );

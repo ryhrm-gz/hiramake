@@ -12,6 +12,7 @@ import {
   type ProviderUnavailable,
   ThreadNotFound,
   TurnInProgress,
+  type UsageWindow,
 } from "@hiramake/protocol";
 
 export class ProviderModelsFetchError extends Schema.TaggedError<ProviderModelsFetchError>()(
@@ -20,6 +21,10 @@ export class ProviderModelsFetchError extends Schema.TaggedError<ProviderModelsF
 ) {}
 
 export class TextGenerationFailed extends Schema.TaggedError<TextGenerationFailed>()("TextGenerationFailed", {
+  message: Schema.String,
+}) {}
+
+export class UsageReadFailed extends Schema.TaggedError<UsageReadFailed>()("UsageReadFailed", {
   message: Schema.String,
 }) {}
 
@@ -108,4 +113,6 @@ export interface ProviderAdapter {
   listModels(): Effect.Effect<ProviderModelCatalog, ProviderModelsFetchError>;
   /** The skills a message in `cwd` can start with, in the agent's order. */
   listSkills(cwd: string): Effect.Effect<ReadonlyArray<ProviderSkill>, ProviderSkillsFailed>;
+  /** What is used of the user's plan, without using any of it. Empty if the plan has no such limits. */
+  readonly readUsage: Effect.Effect<ReadonlyArray<UsageWindow>, UsageReadFailed>;
 }

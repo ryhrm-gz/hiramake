@@ -26,6 +26,7 @@ import { PrimaryBranchSync } from "../src/git/PrimaryBranchSync";
 import { HttpLive } from "../src/http/Http";
 import { ProjectService } from "../src/projects/ProjectService";
 import { ProviderService, ThreadIdleTimeout } from "../src/providers/ProviderService";
+import { UsageService } from "../src/providers/UsageService";
 import { AcpError } from "../src/providers/AcpClient";
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
@@ -71,6 +72,7 @@ const makeFakeQuery = (hooks?: {
     readonly supported: ReadonlyArray<string>;
     readonly skills: ReadonlyArray<{ readonly name: string; readonly description: string; readonly builtin?: boolean }>;
   };
+  readonly usage?: () => Promise<unknown>;
   readonly onClose?: () => void;
   readonly failOnTurn?: (callIndex: number, turnIndex: number) => Error | undefined;
   readonly extraMessages?: (turnIndex: number) => ReadonlyArray<unknown>;
@@ -184,6 +186,10 @@ const makeFakeQuery = (hooks?: {
         return hooks.commands.supported.map((name) => ({ name, description: "", argumentHint: "" }));
       },
       reloadSkills: async () => ({ skills: hooks?.commands?.skills ?? [] }),
+      usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => {
+        if (hooks?.usage === undefined) throw new Error("no usage");
+        return hooks.usage();
+      },
       close: () => {
         hooks?.onClose?.();
         void gen.return(undefined);
@@ -227,6 +233,7 @@ const makeTestLive = (
             Layer.provide(idleTimeout === undefined ? Layer.empty : Layer.succeed(ThreadIdleTimeout, idleTimeout)),
           ),
         ),
+        Layer.provideMerge(UsageService.layer),
         Layer.provideMerge(TerminalService.layer),
         Layer.provideMerge(WorktreeSetupService.layer),
         Layer.provideMerge(ClaudeAdapter.layerWith(queryFn, options.sessionExists, options.claudeCli)),
@@ -1966,6 +1973,29 @@ test("listProviderSkills reports why the agent could not be asked", async () => 
       expect(error).toMatchObject({ _tag: "ProviderSkillsFailed", provider });
     }
   }).pipe(Effect.scoped, Effect.provide(makeTestLive(fakeQuery)), Effect.runPromise);
+});
+
+test("getProviderUsage tells what is used of the plan, or why that can't be told", async () => {
+  let closed = 0;
+  const fiveHour = { utilization: 12, resets_at: null };
+  const spyQuery = makeFakeQuery({
+    onClose: () => closed++,
+    usage: async () => ({ rate_limits: { five_hour: fiveHour } }),
+  });
+  const read = (queryFn: typeof query) =>
+    Effect.gen(function* () {
+      const client = yield* HttpApiClient.make(Api);
+      return yield* client.getProviderUsage({ params: { provider: "claude" } });
+    }).pipe(Effect.scoped, Effect.provide(makeTestLive(queryFn)), Effect.runPromise);
+
+  expect(await read(spyQuery)).toEqual({
+    windows: [{ kind: "fiveHour", models: null, usedPercent: 12, resetsAt: null }],
+    error: null,
+  });
+  expect(closed).toBe(1);
+  const failed = await read(fakeQuery);
+  expect(failed.windows).toEqual([]);
+  expect(failed.error).toContain("no usage");
 });
 
 test("files sent with a message reach Claude, show in the log, and go away with their thread", async () => {
