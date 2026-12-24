@@ -178,6 +178,22 @@ public struct PanelButtonsState: Decodable, Equatable, Sendable {
   public let terminalRunning: Bool
 }
 
+/// The prompt of a git action in the timeline, shown at the button that opened it.
+public struct GitPromptState: Decodable, Equatable, Sendable {
+  /// In points from the page's own top left.
+  public struct Button: Decodable, Equatable, Sendable {
+    public let x: Double
+    public let y: Double
+    public let width: Double
+    public let height: Double
+
+    public var frame: CGRect { CGRect(x: x, y: y, width: width, height: height) }
+  }
+
+  public let text: String
+  public let button: Button
+}
+
 /// What the user does with a part, for the page to carry out.
 public enum WindowAction: Equatable, Sendable {
   case addProject
@@ -215,8 +231,16 @@ public enum WindowAction: Equatable, Sendable {
   /// In the composer of the tab with this id.
   case composer(id: String, ComposerAction)
 
+  /// The one with this id.
+  case closeGitPrompt(id: String)
+
   /// Which one it is of, of a part there are many of.
-  public var id: String { if case .composer(let id, _) = self { id } else { "" } }
+  public var id: String {
+    switch self {
+    case .composer(let id, _), .closeGitPrompt(let id): id
+    default: ""
+    }
+  }
 
   /// The part it is of, and the action as the page takes it.
   public var message: (part: WindowFrame.Part, action: [String: Any]) {
@@ -250,6 +274,7 @@ public enum WindowAction: Equatable, Sendable {
     case .togglePanel: (.panelButtons, action("Toggled"))
     case .toggleFullPanel: (.panelButtons, action("ToggledFull"))
     case .composer(_, let action): (.composer, action.message)
+    case .closeGitPrompt: (.gitPrompt, action("Closed"))
     }
   }
 }

@@ -279,6 +279,19 @@
         "height": 96,
         "covered": false
       }
+    },
+    {
+      "part": "GitPrompt",
+      "id": "m1",
+      "state": {
+        "text": "# コミット\n\n変更をコミットする。",
+        "button": {
+          "x": 276.5,
+          "y": 320,
+          "width": 20,
+          "height": 20
+        }
+      }
     }
   ],
   "actions": [
@@ -556,6 +569,13 @@
       "id": "t1",
       "action": {
         "_tag": "Interrupted"
+      }
+    },
+    {
+      "part": "GitPrompt",
+      "id": "m1",
+      "action": {
+        "_tag": "Closed"
       }
     }
   ]

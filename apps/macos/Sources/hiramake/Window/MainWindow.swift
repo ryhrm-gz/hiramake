@@ -15,6 +15,7 @@ final class MainWindow: NSObject {
   private let pageWindow: PageWindow
   private let toolbar: WindowToolbar
   private let composer: ComposerModel
+  private let gitPrompt: GitPromptPopover
   private let usage = UsageStore()
   private var errors: Task<Void, Never>?
   private var usageReads: [Task<Void, Never>] = []
@@ -42,6 +43,7 @@ final class MainWindow: NSObject {
     pageWindow.attach(to: webView)
     toolbar = WindowToolbar(frame: frame)
     composer = ComposerModel(frame: frame, usage: usage, preferences: preferences)
+    gitPrompt = GitPromptPopover(frame: frame, page: webView)
     composer.onHeight = { pageWindow.setComposerHeight($0) }
     composer.onUsageWidth = { pageWindow.setUsageWidth($0) }
     composer.onPageShortcut = { pageWindow.press($0) }

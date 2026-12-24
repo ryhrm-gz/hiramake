@@ -15,6 +15,7 @@ public final class WindowFrame {
     case panelButtons = "PanelButtons"
     case composer = "Composer"
     case composerPlace = "ComposerPlace"
+    case gitPrompt = "GitPrompt"
   }
 
   /// The shown tab's composer. There is room for it once the page has told its place too.
@@ -22,6 +23,12 @@ public final class WindowFrame {
     /// The tab's.
     public let id: String
     public let state: ComposerState
+  }
+
+  /// The prompt of a git action that is open, one at a time.
+  public struct GitPrompt: Equatable, Sendable {
+    public let id: String
+    public let state: GitPromptState
   }
 
   // Each is nil while the page has none.
@@ -35,6 +42,10 @@ public final class WindowFrame {
   public private(set) var composer: Composer?
   /// By the composer's id.
   public private(set) var composerPlaces: [String: ComposerPlace] = [:]
+
+  public private(set) var gitPrompt: GitPrompt?
+  /// One that was closed here, until the page has heard of it.
+  @ObservationIgnored private var closedGitPrompt: String?
 
   /// By the composer's id, how often the page had asked for its message to be sent when that was last looked at.
   @ObservationIgnored private var submits: [String: Int] = [:]
@@ -71,7 +82,20 @@ public final class WindowFrame {
         composer = nil
       }
     case .composerPlace: composerPlaces[header.id] = try state()
+    case .gitPrompt: receive(try state(), ofGitPrompt: header.id)
     }
+  }
+
+  private func receive(_ state: GitPromptState?, ofGitPrompt id: String) {
+    guard let state else {
+      if closedGitPrompt == id { closedGitPrompt = nil }
+      if gitPrompt?.id == id { gitPrompt = nil }
+      return
+    }
+    // It may still have told where the button is.
+    guard closedGitPrompt != id else { return }
+    if let gitPrompt, gitPrompt.id != id { perform(.closeGitPrompt(id: gitPrompt.id)) }
+    gitPrompt = GitPrompt(id: id, state: state)
   }
 
   /// The page is loaded anew, and has not told anything yet.
@@ -84,6 +108,8 @@ public final class WindowFrame {
     panelButtons = nil
     composer = nil
     composerPlaces = [:]
+    gitPrompt = nil
+    closedGitPrompt = nil
     submits = [:]
   }
 
@@ -117,6 +143,9 @@ public final class WindowFrame {
       tabBar?.panel?.front = true
     case .selectPanelTab(let tab?) where sidePanel?.tabs.items.contains(tab) == true:
       sidePanel?.tabs.active = tab
+    case .closeGitPrompt(let id) where gitPrompt?.id == id:
+      gitPrompt = nil
+      closedGitPrompt = id
     default:
       break
     }

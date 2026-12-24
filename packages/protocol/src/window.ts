@@ -1,7 +1,8 @@
 /**
  * What the page and the app's window tell each other. The window's frame is native: the sidebar, and the tabs and the
- * buttons in its toolbar. So is the composer, which the app lays over the page. The page has the
- * state of all of it. It shows a part by its state, and gets back what the user does with it as an action of that part.
+ * buttons in its toolbar. So are the composer, which the app lays over the page, and the popover with the prompt of a git
+ * action. The page has the state of all of it. It shows a part by its state, and gets back what the user does with it as
+ * an action of that part.
  *
  * The app has the same in Swift (`WindowParts.swift`, `ComposerParts.swift`), and `test/window.test.ts` in `apps/macos` holds both to one file.
  */
@@ -274,6 +275,17 @@ export const ComposerPlace = Schema.Struct({
 });
 export type ComposerPlace = typeof ComposerPlace.Type;
 
+/** The prompt of a git action in the timeline, which the app shows in a popover at the button that opened it. */
+export const GitPromptState = Schema.Struct({
+  text: Schema.String,
+  /** Where the button is, in the page's own pixels. */
+  button: Schema.Struct({ x: Schema.Finite, y: Schema.Finite, width: Schema.Finite, height: Schema.Finite }),
+});
+export type GitPromptState = typeof GitPromptState.Type;
+
+export const GitPromptAction = UiSchema.TaggedEnum({ Closed: {} });
+export type GitPromptAction = typeof GitPromptAction.Type;
+
 /** The state of each part, by the name the page and the app know it by. */
 export const WindowParts = {
   Sidebar: SidebarState,
@@ -284,6 +296,7 @@ export const WindowParts = {
   PanelButtons: PanelButtonsState,
   Composer: ComposerState,
   ComposerPlace,
+  GitPrompt: GitPromptState,
 } as const;
 
 /** What the user can do with a part. `WorktreeGit` and `ComposerPlace` only tell. */
@@ -294,6 +307,7 @@ export const WindowActions = {
   SidePanel: SidePanelAction,
   PanelButtons: PanelButtonsAction,
   Composer: ComposerAction,
+  GitPrompt: GitPromptAction,
 } as const;
 
 /** The page's room at its left, under the sidebar: what `RESERVED_WIDTH` in the page counts on. */

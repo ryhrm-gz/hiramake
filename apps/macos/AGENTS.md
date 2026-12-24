@@ -33,6 +33,15 @@ Wherever a model is picked, in the composer and in the settings, it is with `Mod
 - `ModelPickerPopup` opens it. A provider leaves it open, to pick its model next.
 - What it has in common with the git button's menu is in `Sources/hiramake/GlassMenu`, for any other that is to look the same: `MenuPopup` is the panel, which has the keyboard and stays until something is picked or another place is clicked, `PopupAnchor` its button, and `glassCard`, `menuText` and `MenuRow` the look. That one (`GitMenu.swift`) lists all that can be done, first what the button itself does, with a check mark. A pick does it at once.
 
+# The prompt of a git action
+
+`GitPromptPopover` (`Window/`) shows the prompt of a git action in the timeline, at the button in the page that opened it. The page tells the text and where the button is while it is open (`GitPromptState`), and the app tells when it was closed (`closeGitPrompt`).
+
+- It opens with a press, not under the pointer, and stays until another place or the button is clicked.
+- It is an `InstantPopover`, but not a `transient` one: AppKit keeps the press on the button from the page then. So it watches for clicks, Esc and the app losing the front itself.
+- It never takes the keyboard by opening: the user may be writing.
+- After a close `WindowFrame` leaves out what the page still tells of that prompt, until it has heard of it.
+
 # Usage
 
 In the line below the composer, at its end, is what is used of the 5 hours and the week of the user's plan with the agent that is written to (`Composer/UsageLine.swift`). A press shows every limit and when it starts over. That is an `instantPopover`, since the system's own takes half a second to open and to close. An agent that is not installed, not signed in or without limits has nothing there.

@@ -52,6 +52,7 @@ private let actions: [WindowAction] = [
   .composer(id: "t1", .pickEffort("high")),
   .composer(id: "t1", .submit(.queue)),
   .composer(id: "t1", .interrupt),
+  .closeGitPrompt(id: "m1"),
 ]
 
 private let shot = Attachment(id: "att-1", name: "shot.png", mimeType: "image/png", size: 2048)
@@ -87,6 +88,43 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(menu.agents.map(\.provider) == ProviderKind.allCases)
   #expect(menu.modelLabel == "Opus" && menu.effortLabel == nil && !menu.isFixed)
   #expect(frame.composerPlaces["t1"] == ComposerPlace(x: 286.5, y: 600, width: 720, height: 96, covered: false))
+  let prompt = try #require(frame.gitPrompt)
+  #expect(prompt.id == "m1" && prompt.state.text == "# コミット\n\n変更をコミットする。")
+  #expect(prompt.state.button.frame == CGRect(x: 276.5, y: 320, width: 20, height: 20))
+}
+
+/// The page tells of the prompt `id`, or that it is gone.
+@MainActor
+private func tellPrompt(_ frame: WindowFrame, _ id: String, isOpen: Bool = true) throws {
+  let button = #"{ "x": 0, "y": 0, "width": 20, "height": 20 }"#
+  let state = isOpen ? #"{ "text": "Commit.", "button": \#(button) }"# : "null"
+  try frame.receive(Data(#"{ "part": "GitPrompt", "id": "\#(id)", "state": \#(state) }"#.utf8))
+}
+
+@MainActor
+@Test func aGitPromptThatWasClosedStaysSoUntilThePageOpensItAgain() throws {
+  let frame = WindowFrame()
+  try tellPrompt(frame, "m1")
+  frame.perform(.closeGitPrompt(id: "m1"))
+  #expect(frame.gitPrompt == nil)
+  // The page has not heard of it yet.
+  try tellPrompt(frame, "m1")
+  #expect(frame.gitPrompt == nil)
+  try tellPrompt(frame, "m1", isOpen: false)
+  try tellPrompt(frame, "m1")
+  #expect(frame.gitPrompt?.id == "m1")
+}
+
+@MainActor
+@Test func aGitPromptClosesTheOneBefore() throws {
+  let frame = WindowFrame()
+  var sent: [WindowAction] = []
+  frame.send = { sent.append($0) }
+  try tellPrompt(frame, "m1")
+  try tellPrompt(frame, "m2")
+  #expect(sent == [.closeGitPrompt(id: "m1")])
+  try tellPrompt(frame, "m1", isOpen: false)
+  #expect(frame.gitPrompt?.id == "m2")
 }
 
 @MainActor
@@ -156,7 +194,7 @@ private func frameWithEveryPart() throws -> WindowFrame {
 
   frame.reset()
   #expect(frame.sidebar == nil && frame.gitButton == nil && frame.sidePanel == nil && frame.panelButtons == nil)
-  #expect(frame.composer == nil && frame.composerPlaces.isEmpty)
+  #expect(frame.composer == nil && frame.composerPlaces.isEmpty && frame.gitPrompt == nil)
   #expect(throws: (any Error).self) { try frame.receive(Data(#"{ "part": "Footer", "id": "", "state": null }"#.utf8)) }
 }
 
