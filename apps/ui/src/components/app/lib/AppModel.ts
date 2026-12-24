@@ -19,10 +19,13 @@ export const AppModel = Schema.Struct({
   /** Worktree paths whose failed setup banner was dismissed by the user. */
   dismissedSetupErrors: Schema.Array(Schema.String),
   /**
-   * The git operation on its way in each worktree: a push or a merge until it is over, what an agent does until its
-   * thread is started. From then on the thread says it is at work.
+   * The git operation on its way in each worktree: a push or a merge until it is over, what an agent does until it is
+   * sent. From then on the thread says it is at work. `tabId` is the composer that starts a thread for it, if one does.
    */
-  gitOperations: Schema.Record(Schema.String, GitOperation),
+  gitOperations: Schema.Record(
+    Schema.String,
+    Schema.Struct({ operation: GitOperation, tabId: Schema.NullOr(Schema.String) }),
+  ),
   /** The terminal last shown in each worktree, which the shortcuts bring back. */
   lastTerminals: Schema.Record(Schema.String, TerminalTab),
   /** While the side panel is full: whether one of its tabs is shown, and not a thread's. */
@@ -67,7 +70,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   SucceededCopyWorktreePath: { path: Schema.String },
   FailedCopyWorktreePath: { message: Schema.String },
   PickedGitOperation: { path: Schema.String, operation: GitOperation },
-  StartedGitAction: { path: Schema.String, threadId: Schema.String },
+  SucceededSendGitAction: { path: Schema.String },
   SucceededPush: { path: Schema.String, remote: Schema.String, branch: Schema.String },
   SucceededMerge: { path: Schema.String, branch: Schema.String, baseBranch: Schema.String },
   SucceededMergeFromBase: { path: Schema.String, branch: Schema.String, baseBranch: Schema.String },
@@ -83,7 +86,9 @@ export const AppMessage = UiSchema.TaggedEnum({
   CompletedConfirmDeleteThread: { threadId: Schema.String, confirmed: Schema.Boolean },
   SucceededDeleteThread: {},
   FailedDeleteThread: { message: Schema.String },
-  StartedNewThread: { tabId: Schema.String, threadId: Schema.String },
+  StartedNewThread: { tabId: Schema.String, threadId: Schema.String, draftLeft: Schema.Boolean },
+  /** The composer says itself why. */
+  FailedStartGitAction: { tabId: Schema.String },
   /** Another window of the app has saved them. */
   ToggledTerminal: {},
   ClickedNewTerminal: {},

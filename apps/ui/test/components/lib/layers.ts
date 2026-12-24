@@ -1,5 +1,5 @@
 import { Effect, Layer } from "effect";
-import { CopyText, OpenInEditor, OpenInTerminal, StartGitAction } from "../../../src/services/Commands";
+import { CopyText, OpenInEditor, OpenInTerminal, SendGitAction } from "../../../src/services/Commands";
 import { fileQueriesLayer } from "../../../src/fixtures/files";
 import {
   MergeFromBase,
@@ -25,7 +25,7 @@ export const unusedGitLayers = Layer.mergeAll(
   WorktreeGitDiff.toLayer(({ path, file, scope }) =>
     Effect.succeed({ path, file, scope, patch: "", binary: false, truncated: false }),
   ),
-  StartGitAction.toLayer(() => Effect.die("unused")),
+  SendGitAction.toLayer(() => Effect.die("unused")),
   PushBranch.toLayer(() => Effect.die("unused")),
   MergeFromBase.toLayer(() => Effect.die("unused")),
   MergeIntoBase.toLayer(() => Effect.die("unused")),

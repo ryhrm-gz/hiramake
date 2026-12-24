@@ -2,10 +2,17 @@ import { Layer, Schema, Stream } from "effect";
 import { Command, Component, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
-import { AgentSettingsMap, defaultSettings, ProviderCatalogEntry, ProviderKind, ProviderKinds } from "@hiramake/protocol";
+import {
+  AgentSettingsMap,
+  defaultSettings,
+  GitAction,
+  ProviderCatalogEntry,
+  ProviderKind,
+  ProviderKinds,
+} from "@hiramake/protocol";
 import { ComposerAction, ComposerDraft, type ComposerModel, type ComposerState } from "@hiramake/protocol/window";
 import { HiramakeClient } from "../../services/HiramakeClient";
-import { StartThread } from "../../services/Commands";
+import { StartGitAction, StartThread } from "../../services/Commands";
 import {
   catalogForProvider,
   resolveNewThreadEffort,
@@ -14,7 +21,7 @@ import {
 } from "../../state/WorkspaceState";
 import { CloseIcon } from "../icon/glyphs";
 import { ComposerRoom } from "./ComposerRoom";
-import { clearDraft, composerActions, editDraft, emptyDraft, messageToSend } from "./lib/composerDraft";
+import { clearDraft, composerActions, editDraft, emptyDraft, isEmptyDraft, messageToSend } from "./lib/composerDraft";
 import { composerEffort, composerModels } from "./lib/modelMenu";
 import { ThreadFooter } from "./ThreadFooter";
 import { newThreadColumnClass, threadAlertClass, threadPaneClass } from "./lib/styles";
@@ -24,10 +31,15 @@ export const NewThreadPanelMessage = UiSchema.TaggedEnum({
   DismissedError: {},
   SucceededStartThread: { threadId: Schema.String },
   FailedStartThread: { message: Schema.String },
+  RequestedGitAction: { action: GitAction },
+  SucceededStartGitAction: { threadId: Schema.String },
+  FailedStartGitAction: { message: Schema.String },
 });
 
 export const NewThreadPanelEvents = UiSchema.TaggedEnum({
-  Started: { threadId: Schema.String },
+  /** `draftLeft`: something is written here still, which the thread was not started with. */
+  Started: { threadId: Schema.String, draftLeft: Schema.Boolean },
+  FailedGitAction: {},
 });
 
 type H = Html.H<typeof NewThreadPanelMessage.Type>;
@@ -38,6 +50,8 @@ const NewThreadPanelModel = Schema.Struct({
   effort: Schema.String,
   effortTouched: Schema.Boolean,
   draft: ComposerDraft,
+  /** A thread is on its way. */
+  starting: Schema.Boolean,
   error: Schema.NullOr(Schema.String),
 });
 type NewThreadPanelModel = typeof NewThreadPanelModel.Type;
@@ -52,6 +66,8 @@ const NewThreadPanelProps = Schema.Struct({
   /** The branch the server last reported for it. */
   branch: Schema.optional(Schema.NullOr(Schema.String)),
   connected: Schema.Boolean,
+  /** A git action to start a thread for, with the model that is picked here. */
+  gitAction: Schema.optional(Schema.NullOr(GitAction)),
   agentsSettings: Schema.optional(AgentSettingsMap),
   providerCatalog: Schema.optional(Schema.Array(ProviderCatalogEntry)),
   modelsLoading: Schema.optional(Schema.Boolean),
@@ -81,8 +97,13 @@ export const NewThreadPanelNoDeps = Html.component({
     effort: "",
     effortTouched: false,
     draft: emptyDraft,
+    starting: false,
     error: null,
   }),
+  onPropsChange: ({ gitAction = null }, previous) =>
+    gitAction !== null && gitAction !== (previous.gitAction ?? null)
+      ? NewThreadPanelMessage.RequestedGitAction({ action: gitAction })
+      : undefined,
   subscriptions: ({ props }) => [
     Subscription.make("composer", props.id, (id) =>
       composerActions(id).pipe(Stream.map((action) => NewThreadPanelMessage.Acted({ action }))),
@@ -108,18 +129,11 @@ export const NewThreadPanelNoDeps = Html.component({
           return $.evolve({ effort: action.value, effortTouched: true });
         case "Submitted": {
           const message = messageToSend($.model.draft);
-          if (message === null || !$.props.connected) return $.model;
-          const { agentSettings, model, effort } = resolveChoice($.props, $.model);
-          const explicitEffort =
-            effort.value !== "" && ($.model.effortTouched || agentSettings.defaultEffort !== null)
-              ? effort.value
-              : null;
-          return $.evolve({ error: null }).run(
+          if (message === null || !$.props.connected || $.model.starting) return $.model;
+          return $.evolve({ starting: true, error: null }).run(
             StartThread.make({
-              provider: $.model.provider,
+              ...modelToStart($.props, $.model),
               cwd: $.props.cwd,
-              model: model === "" ? null : model,
-              effort: explicitEffort,
               initialMessage: message,
             }).pipe(
               Command.match({
@@ -136,12 +150,31 @@ export const NewThreadPanelNoDeps = Html.component({
     },
     DismissedError: ($) => $.evolve({ error: null }),
     SucceededStartThread: ($, { threadId }) =>
-      $.evolve({ draft: clearDraft($.model.draft), error: null }).emit(NewThreadPanelEvents.Started({ threadId })),
-    FailedStartThread: ($, { message }) => $.evolve({ error: message }),
+      $.evolve({ draft: clearDraft($.model.draft), starting: false, error: null }).emit(
+        NewThreadPanelEvents.Started({ threadId, draftLeft: false }),
+      ),
+    FailedStartThread: ($, { message }) => $.evolve({ starting: false, error: message }),
+    RequestedGitAction: ($, { action }) => {
+      // The thread that starts already takes this tab, and is the one to ask.
+      if ($.model.starting) return $.emit(NewThreadPanelEvents.FailedGitAction());
+      return $.evolve({ starting: true, error: null }).run(
+        StartGitAction.make({ ...modelToStart($.props, $.model), path: $.props.cwd, action }).pipe(
+          Command.match({
+            onSuccess: ({ threadId }) => NewThreadPanelMessage.SucceededStartGitAction({ threadId }),
+            onFailure: (err) => NewThreadPanelMessage.FailedStartGitAction({ message: err.message }),
+          }),
+        ),
+      );
+    },
+    SucceededStartGitAction: ($, { threadId }) =>
+      $.evolve({ starting: false }).emit(
+        NewThreadPanelEvents.Started({ threadId, draftLeft: !isEmptyDraft($.model.draft) }),
+      ),
+    FailedStartGitAction: ($, { message }) =>
+      $.evolve({ starting: false, error: message }).emit(NewThreadPanelEvents.FailedGitAction()),
   },
   view: (h, model) => {
     const { id, cwd, connected } = h.props;
-    const sending = h.isRunning(StartThread);
     return h.section
       .attr("aria-label", "新しいスレッド")
       // As much room below as the toolbar takes above, so that the column is in the middle of the window.
@@ -156,9 +189,9 @@ export const NewThreadPanelNoDeps = Html.component({
               cwd,
               provider: model.provider,
               draft: model.draft,
-              ...newThreadModel(h.props, model, sending),
+              ...newThreadModel(h.props, model),
               connected,
-              sending,
+              sending: model.starting,
               turnStartedAt: null,
               interrupting: false,
             }),
@@ -183,18 +216,28 @@ const resolveChoice = (props: NewThreadPanelProps, { provider, model: picked, ef
   };
 };
 
+/** What a Command starts a thread with. Null leaves it to the server. */
+const modelToStart = (props: NewThreadPanelProps, state: NewThreadPanelModel) => {
+  const { agentSettings, model, effort } = resolveChoice(props, state);
+  const isExplicit = effort.value !== "" && (state.effortTouched || agentSettings.defaultEffort !== null);
+  return {
+    provider: state.provider,
+    model: model === "" ? null : model,
+    effort: isExplicit ? effort.value : null,
+  };
+};
+
 /** Every provider's models and, when the one picked has levels, the efforts. */
 const newThreadModel = (
   props: NewThreadPanelProps,
   state: NewThreadPanelModel,
-  sending: boolean,
 ): Pick<ComposerState, "model" | "agents" | "effort" | "modelFixed"> => {
   const { agentSettings, catalog, model, effort } = resolveChoice(props, state);
   return {
     model,
     agents: ProviderKinds.map((provider) => ({ provider, models: modelsOf(props, provider) })),
     effort: composerEffort(effort, agentSettings.defaultEffort === null && catalog?.defaultEffort == null),
-    modelFixed: sending,
+    modelFixed: state.starting,
   };
 };
 
@@ -220,5 +263,5 @@ const NewThreadAlert = (h: H, error: string) =>
     );
 
 export const NewThreadPanel = NewThreadPanelNoDeps.pipe(
-  Component.provide(StartThread.layer.pipe(Layer.provide(HiramakeClient.layer))),
+  Component.provide(Layer.mergeAll(StartThread.layer, StartGitAction.layer).pipe(Layer.provide(HiramakeClient.layer))),
 );

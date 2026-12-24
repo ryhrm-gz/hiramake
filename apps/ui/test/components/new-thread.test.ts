@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Settings } from "@hiramake/protocol";
-import { ComposerAction, type ComposerState } from "@hiramake/protocol/window";
+import { ComposerAction, type ComposerState, GitButtonAction } from "@hiramake/protocol/window";
 import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Component } from "effect/ui";
@@ -8,6 +8,7 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
 import { AppNoDeps } from "../../src/components/app/App";
 import { autoTabId } from "../../src/components/app/lib/tabs";
+import { ShowGitButton } from "../../src/components/app/lib/windowParts";
 import {
   AddProject,
   CommandError,
@@ -21,6 +22,7 @@ import {
   RemoveProject,
   RemoveWorktree,
   RunWorktreeSetup,
+  StartGitAction,
   StartThread,
 } from "../../src/services/Commands";
 import { testConnection } from "../connection";
@@ -32,9 +34,10 @@ import {
   NewThreadPanelNoDeps,
 } from "../../src/components/thread/NewThreadPanel";
 import { WorktreeBranchNoDeps } from "../../src/components/git/WorktreeBranch";
+import { WorktreeGitStatus } from "../../src/services/GitQueries";
 import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { act, shownComposer, typed } from "../composer";
-import { makeProject, makeWorkspace } from "./lib/builders";
+import { makeGitStatus, makeProject, makeWorkspace } from "./lib/builders";
 import { unusedGitLayers, unusedTerminalLayers } from "./lib/layers";
 import { childProps } from "./lib/scene";
 
@@ -119,8 +122,52 @@ test("NewThreadPanel starts a thread with what is picked, and emits Started", ()
       initialMessage: { text: "Inspect repo" },
     });
     expect(shown()).toMatchObject({ sending: true, modelFixed: true });
-    s.resolve(StartThread, { threadId: "t-agy" }).emitted(NewThreadPanelEvents.Started({ threadId: "t-agy" }));
+    s.resolve(StartThread, { threadId: "t-agy" }).emitted(
+      NewThreadPanelEvents.Started({ threadId: "t-agy", draftLeft: false }),
+    );
     expect(shown().draft.text).toBe("");
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("NewThreadPanel starts a thread for a git action with what is picked, once, and tells of a draft that is left", () => {
+  Effect.gen(function* () {
+    const { s, act, shown } = yield* makeScene();
+    act(ComposerAction.PickedModel({ provider: "antigravity", value: "gemini-4-carbon" }));
+    s.props({ ...props, gitAction: "commit" }).expectExact(StartGitAction);
+    expect(s.pending[0]?.command.args).toEqual({
+      path: "/workspace",
+      action: "commit",
+      provider: "antigravity",
+      model: "gemini-4-carbon",
+      effort: null,
+    });
+    expect(shown()).toMatchObject({ sending: true, modelFixed: true });
+    // The same request, with other props changed.
+    s.keepPending(StartGitAction);
+    s.props({ ...props, gitAction: "commit", branch: "feat" }).expectExact(StartGitAction);
+    s.fail(StartGitAction, new CommandError({ message: "Provider down" }))
+      .emitted(NewThreadPanelEvents.FailedGitAction())
+      .expect(HtmlLocator.role("alert"))
+      .toHaveText(/Provider down/);
+    expect(shown().sending).toBe(false);
+
+    s.props({ ...props, gitAction: null }).expectNone();
+    act(typed("Next"));
+    s.props({ ...props, gitAction: "commit" }).expectExact(StartGitAction).keepPending(StartGitAction);
+    act(ComposerAction.Submitted({ followUp: "steer" })).expectExact(StartGitAction);
+    s.resolve(StartGitAction, { threadId: "t-git" }).emitted(
+      NewThreadPanelEvents.Started({ threadId: "t-git", draftLeft: true }),
+    );
+    expect(shown().draft.text).toBe("Next");
+
+    // While the draft itself starts one, there is none to start for git.
+    s.props({ ...props, gitAction: null });
+    act(ComposerAction.Submitted({ followUp: "steer" })).expectExact(StartThread).keepPending(StartThread);
+    s.props({ ...props, gitAction: "commit" })
+      .emitted(NewThreadPanelEvents.FailedGitAction())
+      .expectExact(StartThread)
+      .resolve(StartThread, { threadId: "t-next" })
+      .emitted(NewThreadPanelEvents.Started({ threadId: "t-next", draftLeft: false }));
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -155,7 +202,8 @@ test("NewThreadPanel says why a file is not attached", () => {
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("App submits NewThreadPanel through HiramakeClient POST /threads with initialMessage", async () => {
+/** The app on a project with a changed file and no thread, and what it asks the server for. */
+const makeApp = () => {
   const requests: Array<{ method: string; url: string; body: unknown }> = [];
   const fakeWorkspace = makeWorkspace({
     lastSeq: 1,
@@ -181,6 +229,8 @@ test("App submits NewThreadPanel through HiramakeClient POST /threads with initi
         DeleteThread.toLayer(() => Effect.die("unused")),
         PickDirectory.toLayer(() => Effect.succeed(null)),
         unusedGitLayers,
+        // In place of that of `unusedGitLayers`.
+        WorktreeGitStatus.toLayer(({ path }) => Effect.succeed(makeGitStatus(path, { totalFiles: 1 }))),
         unusedTerminalLayers,
       ),
     ),
@@ -196,7 +246,7 @@ test("App submits NewThreadPanel through HiramakeClient POST /threads with initi
             ? JSON.parse(req.body.text ?? new TextDecoder().decode(req.body.body))
             : undefined;
         requests.push({ method: req.method, url: url.toString(), body });
-        if (req.method === "POST" && url.pathname === "/threads") {
+        if (req.method === "POST" && ["/threads", "/git/actions"].includes(url.pathname)) {
           return Effect.succeed(
             HttpClientResponse.fromWeb(
               req,
@@ -211,7 +261,11 @@ test("App submits NewThreadPanel through HiramakeClient POST /threads with initi
       }),
     ),
   ).pipe(Layer.provideMerge(TestHost.layer()));
+  return { AppTest, PlatformTest, requests };
+};
 
+test("App submits NewThreadPanel through HiramakeClient POST /threads with initialMessage", async () => {
+  const { AppTest, PlatformTest, requests } = makeApp();
   await Effect.gen(function* () {
     const play = yield* HtmlPlay.make(AppTest, {});
     yield* play.expect(HtmlLocator.role("region", { name: "新しいスレッド" })).toExist();
@@ -231,6 +285,25 @@ test("App submits NewThreadPanel through HiramakeClient POST /threads with initi
           model: "sonnet",
           initialMessage: { text: "Build sidebar" },
         },
+      },
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise);
+});
+
+test("App has the shown composer start a thread for a git action, with the model picked in it", async () => {
+  const { AppTest, PlatformTest, requests } = makeApp();
+  await Effect.gen(function* () {
+    const play = yield* HtmlPlay.make(AppTest, {});
+    yield* play.expect(HtmlLocator.role("region", { name: "新しいスレッド" })).toExist();
+    yield* act(autoTabId("/tmp/my-app"), ComposerAction.PickedModel({ provider: "claude", value: "sonnet" }));
+    yield* play.mounted(ShowGitButton, GitButtonAction.PickedItem({ value: "commit" }));
+    yield* play.expect(HtmlLocator.role("heading", { name: "スレッドを開始中…" })).toExist();
+
+    expect(requests).toEqual([
+      {
+        method: "POST",
+        url: "http://127.0.0.1:4100/git/actions",
+        body: { path: "/tmp/my-app", action: "commit", provider: "claude", model: "sonnet" },
       },
     ]);
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise);

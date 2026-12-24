@@ -4,6 +4,7 @@ import {
   applyStoredEvent,
   defaultSettings,
   emptyWorkspace,
+  type GitAction,
   orderedProjects,
   type ProviderCatalogEntry,
   type StoredEvent,
@@ -850,47 +851,48 @@ test("pure model and effort helpers handle filtering, defaults, clamping, alias 
   });
 });
 
-test("a worktree is at a git action until the first turn of the thread started for it is over", () => {
+test("a worktree is at a git action until the turn that carries it out is over", () => {
   const cwd = "/tmp/repo";
-  const turn = (seq: number, turnId: string) => ev(seq, { _tag: "TurnStarted", threadId: "t1", turnId, text: "hi" });
+  const turn = (seq: number, turnId: string, gitAction?: GitAction) =>
+    ev(seq, {
+      _tag: "TurnStarted",
+      threadId: "t1",
+      turnId,
+      text: "hi",
+      ...(gitAction !== undefined ? { gitAction } : {}),
+    });
+  const started = ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd });
+  const completed = (seq: number, turnId: string) =>
+    ev(seq, { _tag: "TurnCompleted", threadId: "t1", turnId, status: "completed" });
+  const before = { ...emptyWorkspace, projects: new Map([["p1", makeProject(cwd, { projectId: "p1" })]]) };
+  const actionAfter = (...events: ReadonlyArray<StoredEvent>) => runningGitAction(reduceAll(events, before), cwd);
+  expect(actionAfter(started, turn(2, "a"))).toBeNull();
+  expect(actionAfter(started, turn(2, "a"), completed(3, "a"), turn(4, "b", "commit"))).toBe("commit");
+  expect(runningGitAction(reduceAll([started, turn(2, "a", "commit")], before), "/tmp/other")).toBeNull();
+  expect(actionAfter(started, turn(2, "a", "commit"), completed(3, "a"))).toBeNull();
+  // What the user asks for next in the thread is no git action.
+  expect(actionAfter(started, turn(2, "a", "commit"), completed(3, "a"), turn(4, "b"))).toBeNull();
+  expect(actionAfter(started, turn(2, "a", "commit"), ev(3, { _tag: "ThreadStopped", threadId: "t1" }))).toBeNull();
+  // Sent from the queue into the running turn, which other messages leave as it is.
+  const steered = { _tag: "TurnSteered", threadId: "t1", turnId: "a", text: "hi" } as const;
+  const sentNow = ev(3, { ...steered, gitAction: "commit" });
+  expect(actionAfter(started, turn(2, "a"), sentNow, ev(4, steered))).toBe("commit");
+});
+
+test("a thread that begins with a git action is called what its prompt's heading says", () => {
   const started = ev(1, {
     _tag: "ThreadStarted",
     threadId: "t1",
     projectId: "p1",
     provider: "claude",
-    cwd,
-    gitAction: "commit",
+    cwd: "/tmp/repo",
   });
-  const completed = ev(3, { _tag: "TurnCompleted", threadId: "t1", turnId: "a", status: "completed" });
-  const before = { ...emptyWorkspace, projects: new Map([["p1", makeProject(cwd, { projectId: "p1" })]]) };
-  const actionAfter = (...events: ReadonlyArray<StoredEvent>) => runningGitAction(reduceAll(events, before), cwd);
-  expect(actionAfter(started)).toBe("commit");
-  expect(actionAfter(started, turn(2, "a"))).toBe("commit");
-  expect(runningGitAction(reduceAll([started, turn(2, "a")], before), "/tmp/other")).toBeNull();
-  expect(actionAfter(started, turn(2, "a"), completed)).toBeNull();
-  // What the user asks for next in the thread is no git action.
-  expect(actionAfter(started, turn(2, "a"), completed, turn(4, "b"))).toBeNull();
-  expect(actionAfter(started, ev(2, { _tag: "ThreadStopped", threadId: "t1" }))).toBeNull();
-});
-
-test("a thread for a git action is called what its prompt's heading says", () => {
-  const started = (gitAction?: "commit") =>
-    ev(1, {
-      _tag: "ThreadStarted",
-      threadId: "t1",
-      projectId: "p1",
-      provider: "claude",
-      cwd: "/tmp/repo",
-      ...(gitAction !== undefined ? { gitAction } : {}),
-    });
-  const turn = ev(2, {
-    _tag: "TurnStarted",
-    threadId: "t1",
-    turnId: "a",
-    text: "# コミット\n\n## 目的\nコミットする。",
-  });
-  expect(threadTitle(reduceAll([started("commit"), turn]).threads.get("t1")!)).toBe("コミット");
-  expect(threadTitle(reduceAll([started(), turn]).threads.get("t1")!)).toBe("# コミット ## 目的 コミットする。");
+  const text = "# コミット\n\n## 目的\nコミットする。";
+  const turn = { _tag: "TurnStarted", threadId: "t1", turnId: "a", text } as const;
+  const titleAfter = (event: AppEvent) =>
+    threadTitle(reduceAll([started, ev(2, event)]).threads.get("t1")!);
+  expect(titleAfter({ ...turn, gitAction: "commit" })).toBe("コミット");
+  expect(titleAfter(turn)).toBe("# コミット ## 目的 コミットする。");
 });
 
 test("a path in the home folder is shown from ~", () => {

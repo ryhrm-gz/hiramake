@@ -8,9 +8,9 @@ import Testing
   ("  ", SettingsCategory.groups),
   ("送信キー", [[.general]]),
   ("サウンド", [[.notifications]]),
-  ("プッシュ", [[.git]]),
+  ("プライマリ", [[.git]]),
   ("claude", [[.agents]]),
-  ("モデル", [[.agents], [.git, .worktree]]),
+  ("モデル", [[.agents], [.worktree]]),
   ("モデル 命名", [[.worktree]]),
   ("ないもの", []),
 ])

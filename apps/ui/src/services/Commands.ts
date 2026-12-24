@@ -339,19 +339,49 @@ export class StartThread extends Command.Service<StartThread>()("hiramake/ui/Sta
   );
 }
 
-/** Has an agent carry out a git action in the worktree at `path`, in a new thread. */
-export class StartGitAction extends Command.Service<StartGitAction>()("hiramake/ui/StartGitAction", {
-  args: { path: Schema.String, action: GitAction },
+/** Has the thread's agent carry out a git action, after the running turn if there is one. */
+export class SendGitAction extends Command.Service<SendGitAction>()("hiramake/ui/SendGitAction", {
+  args: { threadId: Schema.String, action: GitAction },
   mode: "concurrent",
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return ({ threadId, action }) =>
+        client
+          .sendGitAction({ params: { threadId }, payload: { action } })
+          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+    }),
+  );
+}
+
+/** Starts a thread that carries out a git action in the worktree at `path`. */
+export class StartGitAction extends Command.Service<StartGitAction>()("hiramake/ui/StartGitAction", {
+  args: {
+    path: Schema.String,
+    action: GitAction,
+    provider: ProviderKind,
+    model: Schema.NullOr(Schema.String),
+    effort: Schema.NullOr(EffortLevel),
+  },
   success: Schema.Struct({ threadId: Schema.String }),
   error: CommandError,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return (payload) =>
+      return ({ path, action, provider, model, effort }) =>
         client
-          .startGitAction({ payload })
+          .startGitAction({
+            payload: {
+              path,
+              action,
+              provider,
+              ...(model !== null ? { model } : {}),
+              ...(effort !== null ? { effort } : {}),
+            },
+          })
           .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
     }),
   );

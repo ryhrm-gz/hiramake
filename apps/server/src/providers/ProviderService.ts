@@ -17,6 +17,7 @@ import {
   ThreadAlreadyActive,
   ThreadArchived,
   ThreadNotFound,
+  type ThreadState,
   TurnInProgress,
   type PermissionMode,
   type ProviderKind,
@@ -29,12 +30,29 @@ import { AntigravityAdapter } from "./AntigravityAdapter";
 import { ClaudeAdapter } from "./ClaudeAdapter";
 import { type ProviderAdapter, TextGenerationFailed, type TurnInput } from "./ProviderAdapter";
 
-type SendError = ThreadNotFound | TurnInProgress | ProviderUnavailable | ThreadArchived | AttachmentNotFound;
+/** A message to an agent, with the git action whose prompt it is, if it is one. */
+interface OutgoingMessage extends MessageInput {
+  readonly gitAction?: GitAction | undefined;
+}
+
+export type SendError = ThreadNotFound | TurnInProgress | ProviderUnavailable | ThreadArchived | AttachmentNotFound;
 
 /** How long a thread may sit with no turn running before its agent process is stopped. */
 export const ThreadIdleTimeout = Context.Reference<Duration.Input>("hiramake/server/ThreadIdleTimeout", {
   defaultValue: () => Duration.minutes(5),
 });
+
+/** The thread, unless it is gone or only there to be read. */
+export const findWritable = (
+  workspace: WorkspaceState,
+  threadId: string,
+): Effect.Effect<ThreadState, ThreadNotFound | ThreadArchived> => {
+  const thread = workspace.threads.get(threadId);
+  if (thread === undefined) return Effect.fail(new ThreadNotFound({ threadId }));
+  return thread.worktreeId !== null && workspace.worktrees.get(thread.worktreeId)?.removed
+    ? Effect.fail(new ThreadArchived({ threadId }))
+    : Effect.succeed(thread);
+};
 
 /** Where a thread that starts in the folder `cwd` belongs, and the event that adds the folder if it is nothing yet. */
 const placeForThread = (workspace: WorkspaceState, cwd: string) => {
@@ -65,14 +83,13 @@ export class ProviderService extends Context.Service<
       readonly model?: string | undefined;
       readonly effort?: EffortLevel | undefined;
       readonly permissionMode?: PermissionMode | undefined;
-      readonly gitAction?: GitAction | undefined;
-      readonly initialMessage?: MessageInput | undefined;
+      readonly initialMessage?: OutgoingMessage | undefined;
     }): Effect.Effect<{ threadId: string }, ProviderUnavailable | AttachmentNotFound>;
-    sendTurn(threadId: string, message: MessageInput): Effect.Effect<{ turnId: string }, SendError>;
+    sendTurn(threadId: string, message: OutgoingMessage): Effect.Effect<{ turnId: string }, SendError>;
     /** Gives the running turn a message, or starts one with it if none runs. */
-    steerTurn(threadId: string, message: MessageInput): Effect.Effect<void, SendError>;
+    steerTurn(threadId: string, message: OutgoingMessage): Effect.Effect<void, SendError>;
     /** Keeps a message until the running turn completes, or starts one with it if none runs. */
-    queueMessage(threadId: string, message: MessageInput): Effect.Effect<void, SendError>;
+    queueMessage(threadId: string, message: OutgoingMessage): Effect.Effect<void, SendError>;
     /** Sends a queued message now, as `steerTurn` does. */
     sendQueuedMessage(threadId: string, messageId: string): Effect.Effect<void, SendError | QueuedMessageNotFound>;
     /** Drops a queued message and its files. Nothing happens if there is no such message. */
@@ -163,19 +180,10 @@ export class ProviderService extends Context.Service<
 
       yield* attachments.removeAbandoned;
 
-      /** The thread, unless it is gone or only there to be read. */
-      const findWritable = Effect.fnUntraced(function* (threadId: string) {
-        const workspace = yield* store.workspace;
-        const thread = workspace.threads.get(threadId);
-        if (thread === undefined) return yield* new ThreadNotFound({ threadId });
-        if (thread.worktreeId !== null && workspace.worktrees.get(thread.worktreeId)?.removed) {
-          return yield* new ThreadArchived({ threadId });
-        }
-        return thread;
-      });
-
-      const openMessage = ({ text, attachmentIds }: MessageInput) =>
-        Effect.forEach(attachmentIds ?? [], attachments.open).pipe(Effect.map((files) => ({ text, files })));
+      const openMessage = ({ text, attachmentIds, gitAction }: OutgoingMessage) =>
+        Effect.forEach(attachmentIds ?? [], attachments.open).pipe(
+          Effect.map((files): TurnInput => ({ text, files, gitAction })),
+        );
 
       const handleUnexpectedExit = Effect.fn("ProviderService.handleUnexpectedExit")(function* (threadId: string) {
         if (!threads.delete(threadId)) return;
@@ -191,8 +199,7 @@ export class ProviderService extends Context.Service<
         readonly model?: string | undefined;
         readonly effort?: EffortLevel | undefined;
         readonly permissionMode?: PermissionMode | undefined;
-        readonly gitAction?: GitAction | undefined;
-        readonly initialMessage?: MessageInput | undefined;
+        readonly initialMessage?: OutgoingMessage | undefined;
       }) {
         const adapter = adapters.get(input.provider);
         if (!adapter) return yield* noSuchProvider(input.provider);
@@ -222,7 +229,6 @@ export class ProviderService extends Context.Service<
               ...(model !== undefined ? { model } : {}),
               ...(effort !== undefined ? { effort } : {}),
               ...(permissionMode !== undefined ? { permissionMode } : {}),
-              ...(input.gitAction !== undefined ? { gitAction: input.gitAction } : {}),
             },
           ];
         });
@@ -239,7 +245,7 @@ export class ProviderService extends Context.Service<
         if (firstTurn !== null) {
           const text = firstTurn.text.trim();
           if (text !== "" || firstTurn.files.length > 0) {
-            yield* adapter.sendTurn(threadId, { text, files: firstTurn.files }).pipe(Effect.orDie);
+            yield* adapter.sendTurn(threadId, { ...firstTurn, text }).pipe(Effect.orDie);
           }
         }
         return { threadId };
@@ -253,7 +259,7 @@ export class ProviderService extends Context.Service<
       });
 
       const resumeSession = Effect.fnUntraced(function* (threadId: string) {
-        const thread = yield* findWritable(threadId);
+        const thread = yield* findWritable(yield* store.workspace, threadId);
         const adapter = adapters.get(thread.provider);
         if (!adapter) return yield* noSuchProvider(thread.provider);
         yield* adapter.checkInstalled;
@@ -321,11 +327,11 @@ export class ProviderService extends Context.Service<
         return yield* adapter.sendTurn(threadId, turn);
       });
 
-      const sendTurn = Effect.fn("ProviderService.sendTurn")(function* (threadId: string, message: MessageInput) {
+      const sendTurn = Effect.fn("ProviderService.sendTurn")(function* (threadId: string, message: OutgoingMessage) {
         return yield* startTurn(threadId, yield* openMessage(message));
       });
 
-      const steerTurn = Effect.fn("ProviderService.steerTurn")(function* (threadId: string, message: MessageInput) {
+      const steerTurn = Effect.fn("ProviderService.steerTurn")(function* (threadId: string, message: OutgoingMessage) {
         const turn = yield* openMessage(message);
         const adapter = threads.get(threadId);
         if (adapter !== undefined && (yield* adapter.steer(threadId, turn))) return;
@@ -334,19 +340,25 @@ export class ProviderService extends Context.Service<
 
       const queueMessage = Effect.fn("ProviderService.queueMessage")(function* (
         threadId: string,
-        message: MessageInput,
+        message: OutgoingMessage,
       ) {
-        const { text, files } = yield* openMessage(message);
-        const thread = yield* findWritable(threadId);
+        const turn = yield* openMessage(message);
+        const thread = yield* findWritable(yield* store.workspace, threadId);
         if (thread.activeTurnId === null) {
-          yield* startTurn(threadId, { text, files });
+          yield* startTurn(threadId, turn);
           return;
         }
+        const { text, files, gitAction } = turn;
         const attachments = files.map(({ attachment }) => attachment);
         yield* store.append({
           _tag: "MessageQueued",
           threadId,
-          message: { messageId: crypto.randomUUID(), text, attachments },
+          message: {
+            messageId: crypto.randomUUID(),
+            text,
+            attachments,
+            ...(gitAction !== undefined ? { gitAction } : {}),
+          },
         });
       });
 
@@ -359,8 +371,8 @@ export class ProviderService extends Context.Service<
 
       /** It leaves the queue only once it is sent, so that it is not lost where that fails. */
       const sendQueued = Effect.fnUntraced(function* (threadId: string, queued: QueuedMessage) {
-        const { messageId, text, attachments } = queued;
-        yield* steerTurn(threadId, { text, attachmentIds: attachments.map(({ id }) => id) });
+        const { messageId, text, attachments, gitAction } = queued;
+        yield* steerTurn(threadId, { text, attachmentIds: attachments.map(({ id }) => id), gitAction });
         yield* store.append({ _tag: "MessageUnqueued", threadId, messageId });
       });
 
@@ -428,7 +440,7 @@ export class ProviderService extends Context.Service<
       });
 
       const setModel = Effect.fn("ProviderService.setModel")(function* (threadId: string, model: string) {
-        const thread = yield* findWritable(threadId);
+        const thread = yield* findWritable(yield* store.workspace, threadId);
         if (thread.activeTurnId !== null) return yield* new TurnInProgress({ threadId });
         const adapter = threads.get(threadId);
         if (adapter) {
@@ -439,7 +451,7 @@ export class ProviderService extends Context.Service<
       });
 
       const setEffort = Effect.fn("ProviderService.setEffort")(function* (threadId: string, effort: EffortLevel) {
-        const thread = yield* findWritable(threadId);
+        const thread = yield* findWritable(yield* store.workspace, threadId);
         if (thread.activeTurnId !== null) return yield* new TurnInProgress({ threadId });
         const adapter = threads.get(threadId);
         if (adapter) {

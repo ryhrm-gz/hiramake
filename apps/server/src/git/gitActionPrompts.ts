@@ -1,9 +1,9 @@
 import { type GitAction, type GitStatus, hasConflicts } from "@hiramake/protocol";
 
 /**
- * What an agent is asked to do for each git action, in Markdown. The prompt is the first message of a thread the user
- * sees, whose title is the prompt's heading. What isn't in it, the agent finds out with git: the status may have moved
- * on.
+ * What an agent is asked to do for each git action, in Markdown. The prompt is a message in a thread the user sees; a
+ * thread that begins with it has its heading as the title. What isn't in it, the agent finds out with git: the status
+ * may have moved on, all the more while the prompt waits for a turn to be over.
  */
 export const gitActionPrompt = (action: GitAction, status: GitStatus): string => {
   const { title, goal, rules, steps, done, report } = PROMPTS[action](status);

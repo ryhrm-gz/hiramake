@@ -7,10 +7,13 @@ import { WorktreeService } from "./WorktreeService";
 const MAX_REQUEST_CHARS = 4000;
 const MAX_NAME_CHARS = 60;
 
-/** The first prompt sent in a thread, or the names of the files sent in place of one. Null before there is any. */
+/**
+ * The first prompt sent in a thread, or the names of the files sent in place of one. Null before there is any. That of
+ * a git action is none: it says nothing about the work in the worktree.
+ */
 export const firstPrompt = (events: ReadonlyArray<StoredEvent>): string | null => {
   for (const { event } of events) {
-    if (event._tag !== "TurnStarted") continue;
+    if (event._tag !== "TurnStarted" || event.gitAction !== undefined) continue;
     return event.text.trim() || (event.attachments ?? []).map(({ name }) => name).join(", ");
   }
   return null;
@@ -85,10 +88,7 @@ export const BranchNamingLive = Layer.effectDiscard(
       const worktree = thread.worktreeId === null ? undefined : worktrees.get(thread.worktreeId);
       if (worktree === undefined || worktree.removed || !hasInitialBranch(worktree)) return;
       const { path } = worktree;
-      const events = yield* store.threadEvents(threadId, 0);
-      // The prompt of a git action says nothing about the work in the worktree.
-      if (events.some(({ event }) => event._tag === "ThreadStarted" && event.gitAction !== undefined)) return;
-      const request = firstPrompt(events);
+      const request = firstPrompt(yield* store.threadEvents(threadId, 0));
       if (request === null) return;
       yield* FiberMap.run(running, path, nameBranch(thread, request, path), { onlyIfMissing: true });
     });

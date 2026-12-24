@@ -27,7 +27,7 @@ import {
   sampleProviderCatalog,
   userMessage,
 } from "../src/fixtures/workspace";
-import { CommandError, CopyText, ShowToast, StartGitAction } from "../src/services/Commands";
+import { CommandError, CopyText, ShowToast, SendGitAction } from "../src/services/Commands";
 import {
   MergeFromBase,
   MergeIntoBase,
@@ -218,7 +218,7 @@ test("GitDiffPanel: filter typing and CopyText failure stay isolated between Dif
         truncated: false,
       }),
     ),
-    StartGitAction.toLayer(() => Effect.die("unused")),
+    SendGitAction.toLayer(() => Effect.die("unused")),
     PushBranch.toLayer(() => Effect.die("unused")),
     MergeFromBase.toLayer(() => Effect.die("unused")),
     MergeIntoBase.toLayer(() => Effect.die("unused")),

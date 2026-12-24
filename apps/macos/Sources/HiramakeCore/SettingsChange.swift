@@ -5,7 +5,6 @@ public enum SettingsChange: Equatable, Sendable {
   case deleteBranchWithWorktree(Bool)
   case pullPrimaryBranch(Bool)
   case branchNaming(ModelChoice?)
-  case gitAction(GitAction, ModelChoice)
   case permissionMode(ProviderKind, PermissionMode)
   case defaultModel(ProviderKind, String?)
   case defaultEffort(ProviderKind, EffortLevel?)
@@ -19,7 +18,6 @@ public enum SettingsChange: Equatable, Sendable {
     case .deleteBranchWithWorktree(let isOn): settings.deleteBranchWithWorktree = isOn
     case .pullPrimaryBranch(let isOn): settings.pullPrimaryBranch = isOn
     case .branchNaming(let choice): settings.branchNaming = choice
-    case .gitAction(let action, let choice): settings.gitActions[action] = choice
     case .permissionMode(let provider, let mode):
       settings.agents[provider, default: AgentSettings()].permissionMode = mode
     case .defaultModel(let provider, let model):
@@ -61,8 +59,6 @@ extension SettingsChange: Encodable {
       try patch.encode(isOn, forKey: Key("pullPrimaryBranch"))
     case .branchNaming(let choice):
       try patch.encode(choice, forKey: Key("branchNaming"))
-    case .gitAction(let action, let choice):
-      try patch.encode([action: choice], forKey: Key("gitActions"))
     case .permissionMode(let provider, let mode):
       var agent = agent(provider)
       try agent.encode(mode, forKey: Key("permissionMode"))

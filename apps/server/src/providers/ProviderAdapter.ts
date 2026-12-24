@@ -4,6 +4,7 @@ import {
   type Attachment,
   type Decision,
   type EffortLevel,
+  type GitAction,
   type PermissionMode,
   type ProviderKind,
   type ProviderModel,
@@ -64,6 +65,8 @@ export interface AttachedFile {
 export interface TurnInput {
   readonly text: string;
   readonly files: ReadonlyArray<AttachedFile>;
+  /** The git action whose prompt the text is. Only the log needs it. */
+  readonly gitAction?: GitAction | undefined;
 }
 
 /** The event of a message sent to an agent: `TurnStarted` with a turn's first, and `TurnSteered` with any other. */
@@ -71,13 +74,14 @@ export const messageSent = <Tag extends "TurnStarted" | "TurnSteered">(
   _tag: Tag,
   threadId: string,
   turnId: string,
-  { text, files }: TurnInput,
+  { text, files, gitAction }: TurnInput,
 ) => ({
   _tag,
   threadId,
   turnId,
   text,
   ...(files.length > 0 ? { attachments: files.map(({ attachment }) => attachment) } : {}),
+  ...(gitAction !== undefined ? { gitAction } : {}),
 });
 
 export interface StartSessionInput {

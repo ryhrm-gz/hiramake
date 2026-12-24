@@ -141,10 +141,14 @@ test("the workspace is the same after a restart, and the same as the events add 
         provider: "claude",
         cwd: "/wt/a",
         effort: "high",
-        gitAction: "commit",
       },
       { _tag: "SessionReady", threadId: "t1", model: "opus", providerSessionId: "ps-1" },
-      { _tag: "TurnStarted", ...turn, text: "# Commit\nAll of it." },
+      { _tag: "TurnStarted", ...turn, text: "# Commit\nAll of it.", gitAction: "commit" },
+      {
+        _tag: "MessageQueued",
+        threadId: "t1",
+        message: { messageId: "m1", text: "# Push\nAll of it.", attachments: [], gitAction: "commitAndPush" },
+      },
       { _tag: "ApprovalRequested", threadId: "t1", requestId: "r1", toolName: "Bash", input: { command: "ls" } },
       thread("t2"),
       { _tag: "PermissionModeChanged", threadId: "t2", permissionMode: "acceptEdits" },
@@ -179,7 +183,13 @@ test("the workspace is the same after a restart, and the same as the events add 
       ["/wt/b", false],
     ]);
     expect([...before.threads.keys()]).toEqual(["t1", "t2"]);
-    expect(before.threads.get("t1")).toMatchObject({ title: "Commit", status: "running", permissionMode: null });
+    expect(before.threads.get("t1")).toMatchObject({
+      title: "Commit",
+      status: "running",
+      permissionMode: null,
+      gitAction: "commit",
+      queuedMessages: [{ gitAction: "commitAndPush" }],
+    });
     expect(before.agentPermissionModeSeq).toEqual({ claude: 12, antigravity: 0 });
 
     await run(
@@ -188,7 +198,7 @@ test("the workspace is the same after a restart, and the same as the events add 
         const after = yield* store.workspace;
         expect(after).toEqual(before);
         expect([...after.projects.keys()]).toEqual([...before.projects.keys()]);
-        expect(yield* store.append({ _tag: "ThreadStopped", threadId: "t1" })).toBe(22);
+        expect(yield* store.append({ _tag: "ThreadStopped", threadId: "t1" })).toBe(23);
       }),
       filename,
     );

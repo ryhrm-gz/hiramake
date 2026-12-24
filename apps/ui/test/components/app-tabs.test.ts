@@ -190,7 +190,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
       tabs: [{ key: "t-old" }, { key: "t-recent" }, { key: "new-1", title: "新しいスレッド" }],
     });
 
-    s.childEmit(NewThreadPanel, "new-1", NewThreadPanelEvents.Started({ threadId: "t-new" })).resolve(
+    s.childEmit(NewThreadPanel, "new-1", NewThreadPanelEvents.Started({ threadId: "t-new", draftLeft: false })).resolve(
       SaveOpenTabs,
       Component.noop,
     );

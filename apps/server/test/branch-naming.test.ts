@@ -207,7 +207,7 @@ test("a git action's prompt names no branch", async () => {
     const { startThread } = yield* ProviderService;
     const { path } = yield* addWorktree(repo);
     const start = (text: string, gitAction?: GitAction) =>
-      startThread({ provider: "claude", cwd: path, gitAction, initialMessage: { text } });
+      startThread({ provider: "claude", cwd: path, initialMessage: { text, gitAction } });
     yield* start("変更をコミットしてください。", "commit");
     yield* start("CSV で書き出せるようにして");
     expect((yield* branchRenamed).branch).toBe("feat/export-csv");

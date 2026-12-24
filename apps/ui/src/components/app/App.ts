@@ -3,7 +3,7 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Subscription } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Button, Toaster, TooltipProvider } from "effect/ui/kit";
-import { normalizeCwd, type WorkspaceState } from "@hiramake/protocol";
+import { type GitAction, normalizeCwd, type WorkspaceState } from "@hiramake/protocol";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import { HiramakeEvents } from "../../services/HiramakeEvents";
 import { EventFeed } from "../../services/EventFeed";
@@ -22,12 +22,12 @@ import {
   RemoveProject,
   RemoveWorktree,
   RunWorktreeSetup,
+  SendGitAction,
   ShowToast,
-  StartGitAction,
 } from "../../services/Commands";
 import { FilesPanelNoDeps } from "../files/FilesPanel";
 import { GitDiffPanelNoDeps } from "../git/GitDiffPanel";
-import type { GitOperation } from "../git/lib/gitOperations";
+import { type GitOperation, isGitAction } from "../git/lib/gitOperations";
 import { WorktreeFileContent, WorktreeFileList } from "../../services/FileQueries";
 import {
   MergeFromBase,
@@ -191,7 +191,7 @@ const AppDef = Html.component({
           };
         },
       }),
-      newThreads: Component.childMany(NewThreadPanel, {
+      newThreads: Component.childMany<typeof NewThreadPanel, AppMessage>(NewThreadPanel, {
         keys: Array.from(composers.keys()),
         props: (id) => {
           const entry = composers.get(id)!;
@@ -201,13 +201,15 @@ const AppDef = Html.component({
             homeDir: $.props.homeDir ?? null,
             branch: entry.branch,
             connected,
+            gitAction: gitActionFor($.model, entry.path, id),
             agentsSettings: workspace.settings.agents,
             ...(providerCatalog !== undefined ? { providerCatalog } : {}),
             modelsLoading,
           };
         },
         onEmit: {
-          Started: ({ threadId }, tabId) => AppMessage.StartedNewThread({ tabId, threadId }),
+          Started: ({ threadId, draftLeft }, tabId) => AppMessage.StartedNewThread({ tabId, threadId, draftLeft }),
+          FailedGitAction: (_event, tabId) => AppMessage.FailedStartGitAction({ tabId }),
         },
       }),
       files: Component.childMany(FilesPanelNoDeps, {
@@ -501,10 +503,28 @@ const discardWorktree = (path: string) =>
 
 /** The git operation on its way in the worktree at `path`. Only one is at a time. */
 const gitOperationIn = (model: AppModel, workspace: WorkspaceState, path: string): GitOperation | null =>
-  model.gitOperations[path] ?? runningGitAction(workspace, path);
+  model.gitOperations[path]?.operation ?? runningGitAction(workspace, path);
 
-/** A push and the merges run git as it is. The rest is for an agent, in a thread of its own. */
-const runGitOperation = (path: string, operation: GitOperation) => {
+/** The git action that the composer of the tab `tabId` is to start a thread for. */
+const gitActionFor = (model: AppModel, path: string, tabId: string): GitAction | null => {
+  const picked = model.gitOperations[path];
+  return picked?.tabId === tabId && isGitAction(picked.operation) ? picked.operation : null;
+};
+
+/** `operations` without the one that the composer of the tab `tabId` starts a thread for. */
+const withoutComposer = (operations: AppModel["gitOperations"], tabId: string): AppModel["gitOperations"] =>
+  Object.fromEntries(Object.entries(operations).filter(([, picked]) => picked.tabId !== tabId));
+
+const sendGitAction = (path: string, threadId: string, action: GitAction) =>
+  SendGitAction.make({ threadId, action }).pipe(
+    Command.match({
+      onSuccess: () => AppMessage.SucceededSendGitAction({ path }),
+      onFailure: (err) => AppMessage.FailedGitOperation({ path, message: err.message }),
+    }),
+  );
+
+/** A push and the merges run git as it is. */
+const runGitOperation = (path: string, operation: Exclude<GitOperation, GitAction>) => {
   const onFailure = (err: { readonly message: string }) =>
     AppMessage.FailedGitOperation({ path, message: err.message });
   switch (operation) {
@@ -532,10 +552,6 @@ const runGitOperation = (path: string, operation: GitOperation) => {
           onFailure,
         }),
         Command.afterRefetch("5 seconds"),
-      );
-    default:
-      return StartGitAction.make({ path, action: operation }).pipe(
-        Command.match({ onSuccess: ({ threadId }) => AppMessage.StartedGitAction({ path, threadId }), onFailure }),
       );
   }
 };
@@ -683,6 +699,7 @@ export const AppNoDeps = AppDef.make({
         tabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([path]) => !belongsToProject(path))),
         sidePanelTabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([path]) => !belongsToProject(path))),
         lastTerminals: (map) => Object.fromEntries(Object.entries(map).filter(([path]) => !belongsToProject(path))),
+        gitOperations: (map) => Object.fromEntries(Object.entries(map).filter(([path]) => !belongsToProject(path))),
         selectedWorktree: selected !== null && belongsToProject(selected) ? null : selected,
         pendingSeq: null,
         error: null,
@@ -776,6 +793,7 @@ export const AppNoDeps = AppDef.make({
         tabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([tabPath]) => tabPath !== path)),
         sidePanelTabs: (tabs) => withoutPath(tabs, path),
         lastTerminals: (map) => withoutPath(map, path),
+        gitOperations: (operations) => withoutPath(operations, path),
         selectedWorktree: (selected) => (current === path || selected === path ? projectCwd : selected),
         pendingSeq: null,
         error:
@@ -838,6 +856,7 @@ export const AppNoDeps = AppDef.make({
         const next = $.evolve({
           tabs: (tabs) => setTabs(tabs, current, { items: [{ _tag: "NewThread", id }], active: id }),
           nextTabId: (n) => n + 1,
+          gitOperations: (operations) => withoutComposer(operations, key),
         });
         if (!isUnusedWorktree($.queries.workspace, current) || $.model.removingWorktrees.includes(current)) {
           return next.run(saveOpenTabs(next.model));
@@ -845,7 +864,10 @@ export const AppNoDeps = AppDef.make({
         const removing = next.evolve({ removingWorktrees: (list) => [...list, current], error: null });
         return removing.run(saveOpenTabs(removing.model), discardWorktree(current));
       }
-      const next = $.evolve({ tabs: (tabs) => setTabs(tabs, current, after) });
+      const next = $.evolve({
+        tabs: (tabs) => setTabs(tabs, current, after),
+        gitOperations: (operations) => withoutComposer(operations, key),
+      });
       return next.run(saveOpenTabs(next.model));
     },
     ClickedNewTab: ($) => {
@@ -958,9 +980,19 @@ export const AppNoDeps = AppDef.make({
       ) {
         return $.model;
       }
-      return $.evolve({ gitOperations: (operations) => ({ ...operations, [path]: operation }), error: null }).run(
-        runGitOperation(path, operation),
-      );
+      const start = (tabId: string | null) =>
+        $.evolve({
+          gitOperations: (operations) => ({ ...operations, [path]: { operation, tabId } }),
+          error: null,
+        });
+      if (!isGitAction(operation)) return start(null).run(runGitOperation(path, operation));
+      const active = activeTabOf(effectiveTabs($.model.tabs, path));
+      if (active === undefined) return $.model;
+      // The thread comes to the front: the agent may ask for approval there, and says in it how it went. Without one,
+      // the composer has what to start it with (`gitActionFor`).
+      return active._tag === "Thread"
+        ? start(null).evolve({ sidePanelInFront: false }).run(sendGitAction(path, active.threadId, operation))
+        : start(active.id).evolve({ sidePanelInFront: false });
     },
     SucceededPush: ($, { path, remote, branch }) =>
       $.evolve({ gitOperations: (operations) => withoutPath(operations, path) }).run(
@@ -978,16 +1010,10 @@ export const AppNoDeps = AppDef.make({
           description: branch,
         }),
       ),
-    // Its tab comes to the front: the agent may ask for approval there, and says in it how it went.
-    StartedGitAction: ($, { path, threadId }) => {
-      const next = $.evolve({
-        gitOperations: (operations) => withoutPath(operations, path),
-        // The starting composer stays beside it: something may be written in it already.
-        tabs: (tabs) => openThreadTab(materialize(tabs, path), path, threadId),
-        sidePanelInFront: false,
-      });
-      return next.run(saveOpenTabs(next.model));
-    },
+    SucceededSendGitAction: ($, { path }) =>
+      $.evolve({ gitOperations: (operations) => withoutPath(operations, path) }),
+    FailedStartGitAction: ($, { tabId }) =>
+      $.evolve({ gitOperations: (operations) => withoutComposer(operations, tabId) }),
     FailedGitOperation: ($, { path, message }) =>
       $.evolve({ gitOperations: (operations) => withoutPath(operations, path), error: message }),
     ClickedRunWorktreeSetup: ($, { path }) => {
@@ -1068,8 +1094,9 @@ export const AppNoDeps = AppDef.make({
     },
     SucceededDeleteThread: ($) => $.model,
     FailedDeleteThread: ($, { message }) => $.evolve({ error: `スレッドを削除できませんでした: ${message}` }),
-    StartedNewThread: ($, { tabId, threadId }) => {
+    StartedNewThread: ($, { tabId, threadId, draftLeft }) => {
       const next = $.evolve({
+        gitOperations: (operations) => withoutComposer(operations, tabId),
         tabs: (tabs) => {
           const current = currentWorktreePath($.model, $.queries.workspace);
           const all = current === null ? tabs : materialize(tabs, current);
@@ -1077,7 +1104,11 @@ export const AppNoDeps = AppDef.make({
           if (entry === undefined) return tabs;
           const [path, worktreeTabs] = entry;
           return setTabs(all, path, {
-            items: worktreeTabs.items.map((tab): Tab => (tabKey(tab) === tabId ? { _tag: "Thread", threadId } : tab)),
+            // The thread takes the composer's place, or the one after it while something is written there.
+            items: worktreeTabs.items.flatMap((tab): ReadonlyArray<Tab> => {
+              if (tabKey(tab) !== tabId) return [tab];
+              return draftLeft ? [tab, { _tag: "Thread", threadId }] : [{ _tag: "Thread", threadId }];
+            }),
             active: worktreeTabs.active === tabId ? threadId : worktreeTabs.active,
           });
         },
@@ -1135,7 +1166,7 @@ const AppDomainLive = Layer.mergeAll(
   WorktreeGitDiff.layer.pipe(Layer.provide(HiramakeClient.layer)),
   WorktreeFileList.layer.pipe(Layer.provide(HiramakeClient.layer)),
   WorktreeFileContent.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  StartGitAction.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  SendGitAction.layer.pipe(Layer.provide(HiramakeClient.layer)),
   PushBranch.layer.pipe(Layer.provide(HiramakeClient.layer)),
   MergeFromBase.layer.pipe(Layer.provide(HiramakeClient.layer)),
   MergeIntoBase.layer.pipe(Layer.provide(HiramakeClient.layer)),

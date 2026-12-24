@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { QueuedMessage } from "@hiramake/protocol";
 import { RemoveQueuedMessage, SendQueuedMessage } from "../../services/Commands";
+import { GIT_OPERATION_LABELS } from "../git/lib/gitOperations";
 import { defineIcon } from "../icon/Icon";
 import { CloseIcon } from "../icon/glyphs";
 import { iconButtonClass } from "../kit/lib/styles";
@@ -38,7 +39,7 @@ const settled = Command.match({
 });
 
 /**
- * What the user wrote for after the running turn, the next one first. Each can be sent now or taken out.
+ * What the user sent for after the running turn, the next one first. Each can be sent now or taken out.
  *
  * ```
  * ul queue
@@ -84,7 +85,7 @@ export const QueuedMessagesNoDeps = Html.component({
 /** `li`: whether it waits for the turn or for the user, what it says, and its two buttons. */
 const QueuedRow = (
   h: H,
-  { messageId, text, attachments }: QueuedMessage,
+  { messageId, text, attachments, gitAction }: QueuedMessage,
   { running, disabled }: { readonly running: boolean; readonly disabled: boolean },
 ) => {
   const state = running ? "ターンの完了後に送信" : "保留中（ターンが完了しなかったため）";
@@ -97,7 +98,9 @@ const QueuedRow = (
         .attr("title", state)
         .class("shrink-0 inline-flex text-tx-2")
         .children((running ? WaitingIcon : HeldIcon)(h), h.span.class("sr-only").children(state)),
-      h.span.class("min-w-0 truncate").children(text === "" ? files : text),
+      h.span
+        .class("min-w-0 truncate")
+        .children(gitAction !== undefined ? GIT_OPERATION_LABELS[gitAction] : text === "" ? files : text),
       text !== "" &&
         attachments.length > 0 &&
         h.span.attr("title", files).class("shrink-0 text-2xs text-tx-2").children(`添付 ${attachments.length} 件`),

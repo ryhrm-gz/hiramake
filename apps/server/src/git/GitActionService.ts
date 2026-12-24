@@ -1,21 +1,37 @@
 import { Context, Effect, Layer } from "effect";
-import { canRunGitAction, type GitAction, GitActionUnavailable, type ProviderUnavailable } from "@hiramake/protocol";
+import {
+  type AttachmentNotFound,
+  canRunGitAction,
+  type EffortLevel,
+  type GitAction,
+  GitActionUnavailable,
+  type ProviderKind,
+  type ProviderUnavailable,
+} from "@hiramake/protocol";
 import { EventStore } from "../store/EventStore";
 import { gitActionPrompt } from "./gitActionPrompts";
 import { GitService, type GitStatusError } from "./GitService";
-import { ProviderService } from "../providers/ProviderService";
+import { findWritable, ProviderService, type SendError } from "../providers/ProviderService";
 
-/** Has an agent commit, open a pull request and the like in a project or worktree. */
+/**
+ * Has an agent commit, open a pull request and the like in a project or worktree. The thread's permission mode applies,
+ * so the agent may ask before it runs git.
+ */
 export class GitActionService extends Context.Service<
   GitActionService,
   {
-    /**
-     * Starts a thread there with the action's prompt, run by the model the settings have for it. Its provider's
-     * permission mode applies, so the agent may ask before it runs git.
-     */
+    /** Sends the action's prompt in a thread, where it waits for the running turn to be over if there is one. */
+    send(input: {
+      readonly threadId: string;
+      readonly action: GitAction;
+    }): Effect.Effect<void, GitStatusError | GitActionUnavailable | Exclude<SendError, AttachmentNotFound>>;
+    /** Starts a thread with the action's prompt. */
     start(input: {
       readonly path: string;
       readonly action: GitAction;
+      readonly provider: ProviderKind;
+      readonly model?: string | undefined;
+      readonly effort?: EffortLevel | undefined;
     }): Effect.Effect<{ threadId: string }, GitStatusError | GitActionUnavailable | ProviderUnavailable>;
   }
 >()("hiramake/server/GitActionService") {
@@ -26,32 +42,32 @@ export class GitActionService extends Context.Service<
       const git = yield* GitService;
       const providers = yield* ProviderService;
 
-      const start = Effect.fn("GitActionService.start")(function* ({
-        path,
-        action,
-      }: {
-        readonly path: string;
-        readonly action: GitAction;
-      }) {
+      /** The folder, and the message that has an agent carry the action out there. */
+      const prepare = Effect.fnUntraced(function* (path: string, action: GitAction) {
         const status = yield* git.getStatus(path);
         if (!canRunGitAction(status, action)) return yield* new GitActionUnavailable({ path: status.path, action });
-        const { provider, model, effort } = (yield* store.workspace).settings.gitActions[action];
-        return yield* providers
-          .startThread({
-            provider,
-            cwd: status.path,
-            model: model ?? undefined,
-            effort: effort ?? undefined,
-            gitAction: action,
-            initialMessage: { text: gitActionPrompt(action, status) },
-          })
-          .pipe(
-            // The message has no files.
-            Effect.catchTag("AttachmentNotFound", Effect.die),
-          );
+        return { cwd: status.path, message: { text: gitActionPrompt(action, status), gitAction: action } };
       });
 
-      return GitActionService.of({ start });
+      const send: GitActionService["Service"]["send"] = Effect.fn("GitActionService.send")(
+        function* ({ threadId, action }) {
+          const thread = yield* findWritable(yield* store.workspace, threadId);
+          const { message } = yield* prepare(thread.cwd, action);
+          yield* providers.queueMessage(threadId, message);
+        },
+        // The message has no files.
+        Effect.catchTag("AttachmentNotFound", Effect.die),
+      );
+
+      const start: GitActionService["Service"]["start"] = Effect.fn("GitActionService.start")(
+        function* ({ path, action, provider, model, effort }) {
+          const { cwd, message } = yield* prepare(path, action);
+          return yield* providers.startThread({ provider, cwd, model, effort, initialMessage: message });
+        },
+        Effect.catchTag("AttachmentNotFound", Effect.die),
+      );
+
+      return GitActionService.of({ send, start });
     }),
   );
 }

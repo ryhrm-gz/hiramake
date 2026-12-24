@@ -12,7 +12,6 @@ private struct Fixture: Decodable {
   struct Catalog: Decodable { let providers: [ProviderCatalog] }
 
   let providers: [ProviderKind: Provider]
-  let gitActions: [GitAction]
   let catalog: Catalog
   let projects: [Project]
   let before: ServerSettings
@@ -36,8 +35,6 @@ private let changes: [SettingsChange] = [
   .deleteBranchWithWorktree(false),
   .pullPrimaryBranch(false),
   .branchNaming(nil),
-  .gitAction(.commit, ModelChoice(provider: .antigravity, model: "gemini", effort: .xhigh)),
-  .gitAction(.createPullRequest, ModelChoice(provider: .claude)),
   .permissionMode(.claude, .bypassPermissions),
   .defaultEffort(.claude, .medium),
   .visibleModels(.claude, ["haiku"], clearsDefaultModel: true),
@@ -76,7 +73,6 @@ private let changes: [SettingsChange] = [
     #expect(Set(provider.permissionModes) == choices.permissionModes)
     #expect(provider.effortLevels == choices.effortLevels)
   }
-  #expect(fixture.gitActions == GitAction.allCases)
 }
 
 @Test func projectsAndModelsAreRead() throws {

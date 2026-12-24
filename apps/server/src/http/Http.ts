@@ -159,6 +159,7 @@ const GitHandlers = HttpApiBuilder.group(
       mergeIntoBase: ({ payload }) => git.mergeIntoBase(payload.path),
       mergeFromBase: ({ payload }) => git.mergeFromBase(payload.path),
       pullPrimaryBranches: () => primaryBranches.pull,
+      sendGitAction: ({ params, payload }) => actions.send({ ...params, ...payload }),
       startGitAction: ({ payload }) => actions.start(payload),
     });
   }),

@@ -2,8 +2,6 @@ import { homedir } from "node:os";
 import { Context, Effect, FileSystem, Layer, Path, Semaphore } from "effect";
 import {
   type EffortLevel,
-  type GitAction,
-  GitActions,
   hasInitialBranch,
   InvalidProjectPath,
   InvalidSettings,
@@ -290,11 +288,6 @@ export class WorktreeService extends Context.Service<
             }
 
             const branchNaming = input.branchNaming && (yield* checkModelChoice(input.branchNaming));
-            const gitActions: Partial<Record<GitAction, ModelChoice>> = {};
-            for (const action of GitActions) {
-              const choice = input.gitActions?.[action];
-              if (choice !== undefined) gitActions[action] = yield* checkModelChoice(choice);
-            }
 
             type ValidatedAgentPatch = {
               permissionMode?: PermissionMode;
@@ -385,7 +378,6 @@ export class WorktreeService extends Context.Service<
                 : {}),
               ...(input.pullPrimaryBranch !== undefined ? { pullPrimaryBranch: input.pullPrimaryBranch } : {}),
               ...(branchNaming !== undefined ? { branchNaming } : {}),
-              ...(input.gitActions !== undefined ? { gitActions } : {}),
               ...(agentsPatch !== undefined ? { agents: agentsPatch } : {}),
             });
 

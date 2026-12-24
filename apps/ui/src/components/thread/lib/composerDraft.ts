@@ -9,6 +9,9 @@ export const composerActions = (id: string): Stream.Stream<ComposerAction> =>
 
 export const emptyDraft: ComposerDraft = { text: "", edit: 0, attachments: [] };
 
+export const isEmptyDraft = ({ text, attachments }: ComposerDraft): boolean =>
+  text.trim() === "" && attachments.length === 0;
+
 /** The draft once its message is sent. */
 export const clearDraft = ({ edit }: ComposerDraft): ComposerDraft => ({ ...emptyDraft, edit });
 

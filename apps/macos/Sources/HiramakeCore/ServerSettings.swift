@@ -59,10 +59,6 @@ public enum EffortLevel: String, Codable, CaseIterable, Sendable {
   }
 }
 
-public enum GitAction: String, Codable, CodingKeyRepresentable, CaseIterable, Sendable {
-  case commit, commitAndPush, createPullRequest, resolveConflicts
-}
-
 /// The model that does one of the app's own jobs. `model` and `effort` are nil for the provider's defaults.
 public struct ModelChoice: Codable, Equatable, Sendable {
   public var provider: ProviderKind
@@ -102,17 +98,12 @@ public struct ServerSettings: Decodable, Equatable, Sendable {
   public var pullPrimaryBranch = true
   /// Nil leaves it to the thread's own model.
   public var branchNaming: ModelChoice?
-  public var gitActions: [GitAction: ModelChoice] = [:]
   public var agents: [ProviderKind: AgentSettings] = [:]
 
   public init() {}
 
   public func agent(_ provider: ProviderKind) -> AgentSettings {
     agents[provider] ?? AgentSettings()
-  }
-
-  public func model(for action: GitAction) -> ModelChoice {
-    gitActions[action] ?? ModelChoice(provider: .claude)
   }
 }
 

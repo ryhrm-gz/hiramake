@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { BunHttpServer, BunServices } from "@effect/platform-bun";
-import { Effect, Layer, type Scope } from "effect";
+import { Effect, Layer, Schedule, type Scope } from "effect";
 import { HttpRouter } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
-import { Api, defaultSettings, type GitAction, GitActions } from "@hiramake/protocol";
+import { Api, type GitAction, GitActions, type StoredEvent } from "@hiramake/protocol";
 import * as Database from "../src/store/Database";
 import { EventStore } from "../src/store/EventStore";
 import { Git } from "../src/git/Git";
@@ -63,14 +63,22 @@ interface Session {
   readonly effort: string | undefined;
 }
 
-/** A Claude whose sessions take messages and never answer. */
+/** A Claude whose sessions take messages and never answer, until told to `finish` the turn. */
 const makeClaude = () => {
   const sessions: Array<Session> = [];
+  let turn = Promise.withResolvers<void>();
+  const finish = () => {
+    turn.resolve();
+    turn = Promise.withResolvers<void>();
+  };
   const queryFn = (({ prompt, options }: any) => {
     sessions.push({ cwd: options.cwd, model: options.model, effort: options.effort });
     const gen = (async function* () {
-      for await (const _ of prompt as AsyncIterable<SDKUserMessage>) {
+      for await (const { uuid } of prompt as AsyncIterable<SDKUserMessage>) {
+        const { promise } = turn;
         yield { type: "system", subtype: "init", model: "fake", permissionMode: "default", session_id: "s" };
+        await promise;
+        yield { type: "result", subtype: "success", is_error: false, duration_ms: 1, user_message_uuids: [uuid] };
       }
     })();
     return Object.assign(gen, {
@@ -79,7 +87,7 @@ const makeClaude = () => {
       close: () => void gen.return(undefined),
     });
   }) as unknown as typeof query;
-  return { sessions, queryFn };
+  return { sessions, queryFn, finish };
 };
 
 const makeLive = (queryFn: typeof query) =>
@@ -117,55 +125,102 @@ const openWorktree = Effect.fnUntraced(function* (repo: string) {
   const client = yield* HttpApiClient.make(Api);
   yield* client.addProject({ payload: { cwd: repo } });
   const { path, branch } = yield* client.createWorktree({ payload: { projectCwd: repo } });
-  const start = (action: GitAction) => client.startGitAction({ payload: { path, action } });
+  const start = (action: GitAction) => client.startGitAction({ payload: { path, action, provider: "claude" } });
+  const eventsOf = (threadId: string) =>
+    client
+      .getThreadEvents({ params: { threadId }, query: { after: 0 } })
+      .pipe(Effect.map(({ events }) => events.map(({ event }) => event)));
+  /** The thread's events, once they have `count` of `tag`. */
+  const eventsWith = (threadId: string, tag: StoredEvent["event"]["_tag"], count: number) =>
+    eventsOf(threadId).pipe(
+      Effect.repeat({
+        until: (events) => events.filter(({ _tag }) => _tag === tag).length >= count,
+        schedule: Schedule.spaced("5 millis"),
+      }),
+      Effect.timeout("3 seconds"),
+    );
   /** Starts the action, and gives the thread's first events. */
   const startedBy = Effect.fnUntraced(function* (action: GitAction) {
     const { threadId } = yield* start(action);
-    const { events } = yield* client.getThreadEvents({ params: { threadId }, query: { after: 0 } });
-    const [started, turn] = events.map(({ event }) => event);
+    const [started, turn] = yield* eventsOf(threadId);
     if (started?._tag !== "ThreadStarted" || turn?._tag !== "TurnStarted") throw new Error("No turn was started");
-    return { started, prompt: turn.text };
+    return { started, turn, prompt: turn.text };
   });
-  return { ...client, path, branch, start, startedBy };
+  return { ...client, path, branch, start, startedBy, eventsWith };
 });
 
-test("starts a thread in the worktree with the action's prompt and the model the settings have for it", async () => {
+test("starts a thread in the worktree with the action's prompt and the model that is asked for", async () => {
   const { sessions, queryFn } = makeClaude();
   await run(
     queryFn,
     Effect.gen(function* () {
-      const { path, startedBy, updateSettings } = yield* openWorktree(makeRepo());
-      const { settings } = yield* updateSettings({
-        payload: { gitActions: { commit: { provider: "claude", model: " sonnet ", effort: "low" } } },
-      });
-      // The other actions keep theirs.
-      expect(settings.gitActions).toEqual({
-        ...defaultSettings.gitActions,
-        commit: { provider: "claude", model: "sonnet", effort: "low" },
-      });
-      const unsupported = updateSettings({
-        payload: { gitActions: { createPullRequest: { provider: "antigravity", model: null, effort: "max" } } },
-      });
-      expect(yield* Effect.flip(unsupported)).toMatchObject({ _tag: "InvalidSettings" });
-
+      const { path, startGitAction, getThreadEvents, startedBy } = yield* openWorktree(makeRepo());
       writeFileSync(join(path, "b.txt"), "new\n");
-      const commit = yield* startedBy("commit");
-      expect(commit.started).toMatchObject({
-        provider: "claude",
-        cwd: path,
-        model: "sonnet",
-        effort: "low",
-        gitAction: "commit",
+      const { threadId } = yield* startGitAction({
+        payload: { path, action: "commit", provider: "claude", model: "sonnet", effort: "low" },
       });
-      expect(commit.prompt).toStartWith("# コミット\n\n## 目的\n");
-      expect(commit.prompt).not.toContain("git push -");
+      const { events } = yield* getThreadEvents({ params: { threadId }, query: { after: 0 } });
+      expect(events[0]?.event).toMatchObject({ _tag: "ThreadStarted", cwd: path, model: "sonnet", effort: "low" });
+      expect(events[1]?.event).toMatchObject({ _tag: "TurnStarted", gitAction: "commit" });
       expect(sessions).toEqual([{ cwd: path, model: "sonnet", effort: "low" }]);
 
+      const commit = (yield* startedBy("commit")).prompt;
+      expect(commit).toStartWith("# コミット\n\n## 目的\n");
+      expect(commit).not.toContain("git push -");
       const both = yield* startedBy("commitAndPush");
       expect(both.started.model).toBeUndefined();
       expect(both.prompt).toContain("`origin`");
       // Only the agent touches the repository.
       expect(git(path, "status", "--porcelain")).toBe("?? b.txt");
+    }),
+  );
+});
+
+test("sends the prompt in a thread, after the running turn if there is one", async () => {
+  const { sessions, queryFn, finish } = makeClaude();
+  await run(
+    queryFn,
+    Effect.gen(function* () {
+      const { path, startThread, sendGitAction, eventsWith } = yield* openWorktree(makeRepo());
+      const { threadId } = yield* startThread({
+        payload: { provider: "claude", cwd: path, model: "opus", initialMessage: { text: "Write b.txt" } },
+      });
+      const send = (action: GitAction) => sendGitAction({ params: { threadId }, payload: { action } });
+      expect(yield* Effect.flip(send("commit"))).toMatchObject({ _tag: "GitActionUnavailable", path });
+
+      writeFileSync(join(path, "b.txt"), "new\n");
+      yield* send("commit");
+      const waiting = yield* eventsWith(threadId, "MessageQueued", 1);
+      expect(waiting.at(-1)).toMatchObject({ _tag: "MessageQueued", message: { gitAction: "commit" } });
+      expect(waiting.filter(({ _tag }) => _tag === "TurnStarted")).toHaveLength(1);
+
+      finish();
+      const started = (yield* eventsWith(threadId, "TurnStarted", 2)).filter((event) => event._tag === "TurnStarted");
+      expect(started[0]?.gitAction).toBeUndefined();
+      expect(started[1]).toMatchObject({ gitAction: "commit", text: expect.stringMatching(/^# コミット\n/) });
+
+      // With no turn to wait for, it starts one at once.
+      finish();
+      yield* eventsWith(threadId, "TurnCompleted", 2);
+      yield* send("commitAndPush");
+      const last = (yield* eventsWith(threadId, "TurnStarted", 3)).findLast(({ _tag }) => _tag === "TurnStarted");
+      expect(last).toMatchObject({ gitAction: "commitAndPush" });
+      expect(sessions).toEqual([{ cwd: path, model: "opus", effort: undefined }]);
+    }),
+  );
+});
+
+test("sends nothing in a thread that is gone, or whose worktree is", async () => {
+  await run(
+    makeClaude().queryFn,
+    Effect.gen(function* () {
+      const { path, removeWorktree, sendGitAction, startThread, updateSettings } = yield* openWorktree(makeRepo());
+      yield* updateSettings({ payload: { deleteThreadsWithWorktree: false } });
+      const { threadId } = yield* startThread({ payload: { provider: "claude", cwd: path } });
+      yield* removeWorktree({ query: { path } });
+      const send = (threadId: string) => sendGitAction({ params: { threadId }, payload: { action: "commit" } });
+      expect(yield* Effect.flip(send(threadId))).toMatchObject({ _tag: "ThreadArchived", threadId });
+      expect(yield* Effect.flip(send("gone"))).toMatchObject({ _tag: "ThreadNotFound" });
     }),
   );
 });
@@ -260,11 +315,11 @@ test("starts nothing where there is nothing to do, or outside the known worktree
       // A project's own folder has no base branch.
       commitFile(repo, "b.txt", "new");
       expect(
-        yield* Effect.flip(startGitAction({ payload: { path: repo, action: "createPullRequest" } })),
+        yield* Effect.flip(startGitAction({ payload: { path: repo, action: "createPullRequest", provider: "claude" } })),
       ).toMatchObject({
         _tag: "GitActionUnavailable",
       });
-      const unknown = startGitAction({ payload: { path: makeRepo(), action: "commit" } });
+      const unknown = startGitAction({ payload: { path: makeRepo(), action: "commit", provider: "claude" } });
       expect(yield* Effect.flip(unknown)).toMatchObject({ _tag: "WorktreeNotFound" });
       expect(sessions).toEqual([]);
     }),

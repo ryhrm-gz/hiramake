@@ -9,7 +9,6 @@
       "effortLevels": ["low", "medium", "high", "xhigh"]
     }
   },
-  "gitActions": ["commit", "commitAndPush", "createPullRequest", "resolveConflicts"],
   "catalog": {
     "providers": [
       {
@@ -54,12 +53,6 @@
     "deleteBranchWithWorktree": true,
     "pullPrimaryBranch": true,
     "branchNaming": { "provider": "claude", "model": null, "effort": null },
-    "gitActions": {
-      "commit": { "provider": "claude", "model": null, "effort": null },
-      "commitAndPush": { "provider": "claude", "model": null, "effort": null },
-      "createPullRequest": { "provider": "claude", "model": "opus", "effort": "max" },
-      "resolveConflicts": { "provider": "claude", "model": null, "effort": null }
-    },
     "agents": {
       "claude": {
         "permissionMode": "default",
@@ -81,8 +74,6 @@
     { "deleteBranchWithWorktree": false },
     { "pullPrimaryBranch": false },
     { "branchNaming": null },
-    { "gitActions": { "commit": { "provider": "antigravity", "model": "gemini", "effort": "xhigh" } } },
-    { "gitActions": { "createPullRequest": { "provider": "claude", "model": null, "effort": null } } },
     { "agents": { "claude": { "permissionMode": "bypassPermissions" } } },
     { "agents": { "claude": { "defaultEffort": "medium" } } },
     { "agents": { "claude": { "visibleModels": ["haiku"], "defaultModel": null } } },
@@ -96,12 +87,6 @@
     "deleteBranchWithWorktree": false,
     "pullPrimaryBranch": false,
     "branchNaming": null,
-    "gitActions": {
-      "commit": { "provider": "antigravity", "model": "gemini", "effort": "xhigh" },
-      "commitAndPush": { "provider": "claude", "model": null, "effort": null },
-      "createPullRequest": { "provider": "claude", "model": null, "effort": null },
-      "resolveConflicts": { "provider": "claude", "model": null, "effort": null }
-    },
     "agents": {
       "claude": {
         "permissionMode": "bypassPermissions",

@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import {
   applySettingsUpdate,
-  GitActions,
   NoticeKinds,
   NotificationMessage,
   ProjectState,
@@ -42,7 +41,6 @@ test("the fixture has every choice of the protocol", () => {
     { permissionModes: ProviderPermissionModes[provider], effortLevels: ProviderEffortLevels[provider] },
   ]);
   expect<unknown>(fixture.providers).toEqual(Object.fromEntries(providers));
-  expect<unknown>(fixture.gitActions).toEqual(GitActions);
 });
 
 test("the notifications in the fixture are the protocol's, with one of each kind", () => {

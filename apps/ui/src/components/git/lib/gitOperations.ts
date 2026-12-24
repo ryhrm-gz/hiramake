@@ -1,9 +1,12 @@
 import { Schema } from "effect";
-import { canRunGitAction, GitActions, type GitStatus, hasConflicts } from "@hiramake/protocol";
+import { canRunGitAction, GitAction, GitActions, type GitStatus, hasConflicts } from "@hiramake/protocol";
 
 /** What the toolbar's button does with git: what an agent carries out, and a push and the merges, which need none. */
 export const GitOperation = Schema.Literals([...GitActions, "push", "mergeFromBase", "mergeIntoBase"]);
 export type GitOperation = typeof GitOperation.Type;
+
+/** Whether an agent carries it out. */
+export const isGitAction: (operation: GitOperation) => operation is GitAction = Schema.is(GitAction);
 
 export const GIT_OPERATION_LABELS = {
   commit: "コミット",

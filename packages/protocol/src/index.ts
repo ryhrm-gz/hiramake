@@ -121,7 +121,7 @@ export const ProviderPermissionModes: Record<ProviderKind, ReadonlyArray<Permiss
 };
 
 /**
- * What the app has an agent do with git in a worktree: each runs in a thread of its own, from a prompt the server has.
+ * What the app has an agent do with git in a worktree: each is a message in one of its threads, a prompt the server has.
  * A push and a merge take no judgement, so the server runs git for them itself (`pushBranch`,
  * `mergeFromBase`, `mergeIntoBase`).
  */
@@ -207,8 +207,6 @@ export const ThreadStarted = Schema.TaggedStruct("ThreadStarted", {
   model: Schema.optional(Schema.String),
   effort: Schema.optional(EffortLevel),
   permissionMode: Schema.optional(PermissionMode),
-  /** The git action the thread was started for, which its first turn carries out. */
-  gitAction: Schema.optional(GitAction),
 });
 export const SessionReady = Schema.TaggedStruct("SessionReady", {
   threadId: Schema.String,
@@ -222,6 +220,8 @@ export const TurnStarted = Schema.TaggedStruct("TurnStarted", {
   turnId: Schema.String,
   text: Schema.String,
   attachments: Schema.optional(Schema.Array(Attachment)),
+  /** The git action whose prompt the text is. */
+  gitAction: Schema.optional(GitAction),
 });
 /** The user sent a message while the turn ran, and the agent takes it in as it goes on. */
 export const TurnSteered = Schema.TaggedStruct("TurnSteered", {
@@ -229,6 +229,7 @@ export const TurnSteered = Schema.TaggedStruct("TurnSteered", {
   turnId: Schema.String,
   text: Schema.String,
   attachments: Schema.optional(Schema.Array(Attachment)),
+  gitAction: Schema.optional(GitAction),
 });
 
 /** A message that waits for the running turn to be over, and then starts one of its own. */
@@ -236,6 +237,7 @@ export const QueuedMessage = Schema.Struct({
   messageId: Schema.String,
   text: Schema.String,
   attachments: Schema.Array(Attachment),
+  gitAction: Schema.optional(GitAction),
 });
 export type QueuedMessage = typeof QueuedMessage.Type;
 
@@ -478,23 +480,6 @@ export const ModelChoice = Schema.Struct({
 });
 export type ModelChoice = typeof ModelChoice.Type;
 
-/** The model that carries out each git action. */
-export const GitActionModels = Schema.Struct({
-  commit: ModelChoice,
-  commitAndPush: ModelChoice,
-  createPullRequest: ModelChoice,
-  resolveConflicts: ModelChoice,
-});
-export type GitActionModels = typeof GitActionModels.Type;
-
-export const GitActionModelsPatch = Schema.Struct({
-  commit: Schema.optional(ModelChoice),
-  commitAndPush: Schema.optional(ModelChoice),
-  createPullRequest: Schema.optional(ModelChoice),
-  resolveConflicts: Schema.optional(ModelChoice),
-});
-export type GitActionModelsPatch = typeof GitActionModelsPatch.Type;
-
 /**
  * A change to app settings: only the fields present change.
  * `worktreeRoot: null` means the server default.
@@ -505,7 +490,6 @@ export const SettingsUpdated = Schema.TaggedStruct("SettingsUpdated", {
   deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
   pullPrimaryBranch: Schema.optional(Schema.Boolean),
   branchNaming: Schema.optional(Schema.NullOr(ModelChoice)),
-  gitActions: Schema.optional(GitActionModelsPatch),
   agents: Schema.optional(AgentsSettingsPatch),
 });
 
@@ -518,12 +502,9 @@ export const Settings = Schema.Struct({
   pullPrimaryBranch: Schema.Boolean,
   /** Names a worktree's branch after the first prompt sent in it; null leaves it to that prompt's own model. */
   branchNaming: Schema.NullOr(ModelChoice),
-  gitActions: GitActionModels,
   agents: AgentSettingsMap,
 });
 export type Settings = typeof Settings.Type;
-
-const defaultModelChoice: ModelChoice = { provider: "claude", model: null, effort: null };
 
 export const defaultSettings: Settings = {
   worktreeRoot: null,
@@ -531,12 +512,6 @@ export const defaultSettings: Settings = {
   deleteBranchWithWorktree: true,
   pullPrimaryBranch: true,
   branchNaming: null,
-  gitActions: {
-    commit: defaultModelChoice,
-    commitAndPush: defaultModelChoice,
-    createPullRequest: defaultModelChoice,
-    resolveConflicts: defaultModelChoice,
-  },
   agents: {
     claude: defaultAgentSettings,
     antigravity: defaultAgentSettings,
@@ -556,7 +531,6 @@ export interface SettingsPatch {
   readonly deleteBranchWithWorktree?: boolean | undefined;
   readonly pullPrimaryBranch?: boolean | undefined;
   readonly branchNaming?: ModelChoice | null | undefined;
-  readonly gitActions?: GitActionModelsPatch | undefined;
   readonly agents?:
     | {
         readonly claude?: AgentSettingsPatchInput | undefined;
@@ -584,12 +558,6 @@ export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): 
   deleteBranchWithWorktree: update.deleteBranchWithWorktree ?? settings.deleteBranchWithWorktree,
   pullPrimaryBranch: update.pullPrimaryBranch ?? settings.pullPrimaryBranch,
   branchNaming: update.branchNaming !== undefined ? update.branchNaming : settings.branchNaming,
-  gitActions: {
-    commit: update.gitActions?.commit ?? settings.gitActions.commit,
-    commitAndPush: update.gitActions?.commitAndPush ?? settings.gitActions.commitAndPush,
-    createPullRequest: update.gitActions?.createPullRequest ?? settings.gitActions.createPullRequest,
-    resolveConflicts: update.gitActions?.resolveConflicts ?? settings.gitActions.resolveConflicts,
-  },
   agents: {
     claude: applyAgentSettingsUpdate(settings.agents.claude, update.agents?.claude),
     antigravity: applyAgentSettingsUpdate(settings.agents.antigravity, update.agents?.antigravity),
@@ -836,7 +804,7 @@ export const ThreadState = Schema.Struct({
   permissionMode: Schema.NullOr(PermissionMode),
   /** When the thread's own mode was last chosen: a later change of the provider's setting takes its place. */
   permissionModeSeq: Schema.Int,
-  /** The git action the thread was started for, until its first turn is over. */
+  /** The git action that the running turn carries out. */
   gitAction: Schema.NullOr(GitAction),
   providerSessionId: Schema.NullOr(Schema.String),
   status: ThreadStatus,
@@ -995,10 +963,11 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         turnStartedAt: at,
         updatedAt: at,
         lastSeq: seq,
-        title: thread.title ?? (thread.gitAction !== null ? promptTitle(event) : messageTitle(event)),
+        gitAction: event.gitAction ?? null,
+        title: thread.title ?? (event.gitAction !== undefined ? promptTitle(event) : messageTitle(event)),
       };
     case "TurnSteered":
-      return { ...thread, updatedAt: at, lastSeq: seq };
+      return { ...thread, gitAction: event.gitAction ?? thread.gitAction, updatedAt: at, lastSeq: seq };
     case "MessageQueued":
       return {
         ...thread,
@@ -1216,7 +1185,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       effort: event.effort ?? null,
       permissionMode: event.permissionMode ?? null,
       permissionModeSeq: seq,
-      gitAction: event.gitAction ?? null,
+      gitAction: null,
       providerSessionId: null,
       status: "idle",
       activeTurnId: null,
@@ -1788,7 +1757,6 @@ export class SettingsApi extends HttpApiGroup.make("settings", { topLevel: true 
       deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
       pullPrimaryBranch: Schema.optional(Schema.Boolean),
       branchNaming: Schema.optional(Schema.NullOr(ModelChoice)),
-      gitActions: Schema.optional(GitActionModelsPatch),
       agents: Schema.optional(AgentsSettingsPatch),
     }),
     success: Schema.Struct({ settings: Settings, seq: Schema.Int }),
@@ -1864,9 +1832,22 @@ export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
   HttpApiEndpoint.post("pullPrimaryBranches", "/git/pull-primary", {
     success: HttpApiSchema.NoContent,
   }),
-  /** Starts a thread in which the model the settings have for the action carries it out. */
+  /** Has the thread's agent carry the action out, once the running turn is over if there is one. */
+  HttpApiEndpoint.post("sendGitAction", "/threads/:threadId/git-actions", {
+    params: ThreadParams,
+    payload: Schema.Struct({ action: GitAction }),
+    success: HttpApiSchema.NoContent,
+    error: [...SendErrors, WorktreeNotFound, NotAGitRepository, GitActionUnavailable, GitCommandFailed],
+  }),
+  /** Starts a thread that carries the action out. */
   HttpApiEndpoint.post("startGitAction", "/git/actions", {
-    payload: Schema.Struct({ path: Schema.NonEmptyString, action: GitAction }),
+    payload: Schema.Struct({
+      path: Schema.NonEmptyString,
+      action: GitAction,
+      provider: ProviderKind,
+      model: Schema.optional(Schema.String),
+      effort: Schema.optional(EffortLevel),
+    }),
     success: Schema.Struct({ threadId: Schema.String }),
     error: [WorktreeNotFound, NotAGitRepository, GitActionUnavailable, ProviderUnavailable, GitCommandFailed],
   }),

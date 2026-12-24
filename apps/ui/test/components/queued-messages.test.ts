@@ -35,5 +35,11 @@ test("a queued message can be sent now or taken out, one change at a time", () =
     s.props({ ...props, messages: [{ messageId: "q2", text: "", attachments: [sampleImage] }] })
       .expect(HtmlLocator.role("list", { name: "キュー" }))
       .toHaveText(new RegExp(sampleImage.name));
+
+    // The prompt of a git action by what it does.
+    const commit = { messageId: "q3", text: "# コミット\n\n## 目的", attachments: [], gitAction: "commit" as const };
+    s.props({ ...props, messages: [commit] })
+      .expect(HtmlLocator.role("listitem"))
+      .toHaveText(/コミット$/);
   }).pipe(Effect.scoped, Effect.runSync);
 });

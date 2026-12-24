@@ -8,6 +8,7 @@ import { Locator, TestHost } from "effect/ui/testing";
 import { HiramakeClient } from "../../src/services/HiramakeClient";
 import { AppNoDeps } from "../../src/components/app/App";
 import { GitButtonEvents, GitButtonNoDeps } from "../../src/components/app/GitButton";
+import { NewThreadPanel, NewThreadPanelEvents } from "../../src/components/thread/NewThreadPanel";
 import { ShowPanelButtons, ShowSidePanel, ShowWorktreeGit } from "../../src/components/app/lib/windowParts";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
@@ -27,8 +28,8 @@ import {
   RemoveProject,
   RemoveWorktree,
   RunWorktreeSetup,
+  SendGitAction,
   ShowToast,
-  StartGitAction,
 } from "../../src/services/Commands";
 import { testConnection } from "../connection";
 import { fileQueriesLayer } from "../../src/fixtures/files";
@@ -55,47 +56,81 @@ import { makeGitStatus, makeProject, makeThread, makeWorkspace } from "./lib/bui
 import { unusedTerminalLayers } from "./lib/layers";
 import { childProps, launcherButton, togglePanel } from "./lib/scene";
 
-test("App has an agent carry out one git action at a time in a worktree, in a thread it shows", () => {
+test("App has the agent of the shown thread carry out one git action at a time in a worktree", () => {
   const cwd = "/Users/me/hiramake";
   const button = `git:${cwd}`;
-  const workspace = (...threads: ReadonlyArray<ThreadState>) =>
+  const thread = makeThread({ threadId: "t1", cwd });
+  const workspace = (thread: ThreadState) =>
     makeWorkspace({
-      lastSeq: 1 + threads.length,
+      lastSeq: 2,
       projects: new Map([[cwd, makeProject(cwd, { addedSeq: 1 })]]),
-      threads: new Map(threads.map((thread) => [thread.threadId, thread])),
+      threads: new Map([[thread.threadId, thread]]),
     });
+  const openTabs = {
+    tabs: { [cwd]: { items: [{ _tag: "Thread" as const, threadId: "t1" }], active: "t1" } },
+    nextTabId: 1,
+  };
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(AppNoDeps, {});
-    s.loaded("workspace", workspace()).loaded("providerModels", { providers: sampleProviderCatalog });
+    const s = yield* HtmlScene.make(AppNoDeps, { openTabs });
+    s.loaded("workspace", workspace(thread)).loaded("providerModels", { providers: sampleProviderCatalog });
     const running = () => childProps(s, GitButtonNoDeps, button).running;
     const pickOperation = (operation: GitOperation) =>
       s.childEmit(GitButtonNoDeps, button, GitButtonEvents.PickedOperation({ operation }));
 
     pickOperation("commit")
-      .fail(StartGitAction, new CommandError({ message: "no provider" }))
+      .fail(SendGitAction, new CommandError({ message: "no provider" }))
       .expectNone();
     expect(running()).toBeNull();
     expect(childProps(s, SidebarNoDeps).error).toBe("no provider");
 
-    pickOperation("commit").expectExact(StartGitAction);
-    expect(s.pending[0]?.command.args).toEqual({ path: cwd, action: "commit" });
+    pickOperation("commit").expectExact(SendGitAction);
+    expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", action: "commit" });
     expect(running()).toBe("commit");
-    s.keepPending(StartGitAction);
-    pickOperation("push").expectExact(StartGitAction);
-
-    s.resolve(StartGitAction, { threadId: "t-git" }).expectExact(SaveOpenTabs).resolve(SaveOpenTabs, Component.noop);
+    s.keepPending(SendGitAction);
+    pickOperation("push").expectExact(SendGitAction);
+    s.resolve(SendGitAction, Component.noop).expectNone();
 
     // From here on the thread says what is going on, until its turn is over.
-    const thread = makeThread({ threadId: "t-git", cwd, status: "running", gitAction: "commit" });
-    s.loaded("workspace", workspace(thread));
+    s.loaded("workspace", workspace({ ...thread, status: "running", gitAction: "commit" }));
     expect(running()).toBe("commit");
     pickOperation("push").expectNone();
-    // The composer it was started over is still there, with what was written in it.
-    const { tabs, activeKey } = childProps(s, WorktreeViewNoDeps, `worktree:${cwd}`);
-    expect(activeKey).toBe("t-git");
-    expect(tabs.map(({ key }) => key)).toEqual([`auto:${cwd}`, "t-git"]);
-    s.loaded("workspace", workspace({ ...thread, status: "idle", gitAction: null }));
+    expect(childProps(s, WorktreeViewNoDeps, `worktree:${cwd}`).tabs.map(({ key }) => key)).toEqual(["t1"]);
+    s.loaded("workspace", workspace(thread));
     expect(running()).toBeNull();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App has the shown composer start the thread for a git action where no thread is shown", () => {
+  const cwd = "/Users/me/hiramake";
+  const button = `git:${cwd}`;
+  const composer = `auto:${cwd}`;
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AppNoDeps, {});
+    s.loaded(
+      "workspace",
+      makeWorkspace({ lastSeq: 1, projects: new Map([[cwd, makeProject(cwd, { addedSeq: 1 })]]) }),
+    ).loaded("providerModels", { providers: sampleProviderCatalog });
+    const running = () => childProps(s, GitButtonNoDeps, button).running;
+    const pickCommit = () =>
+      s.childEmit(GitButtonNoDeps, button, GitButtonEvents.PickedOperation({ operation: "commit" })).expectNone();
+    const tabs = () => {
+      const { tabs, activeKey } = childProps(s, WorktreeViewNoDeps, `worktree:${cwd}`);
+      return { keys: tabs.map(({ key }) => key), activeKey };
+    };
+
+    pickCommit();
+    expect(running()).toBe("commit");
+    s.childEmit(NewThreadPanel, composer, NewThreadPanelEvents.FailedGitAction()).expectNone();
+    expect(running()).toBeNull();
+
+    // What is written in the composer stays beside the thread.
+    pickCommit();
+    s.childEmit(NewThreadPanel, composer, NewThreadPanelEvents.Started({ threadId: "t1", draftLeft: true })).resolve(
+      SaveOpenTabs,
+      Component.noop,
+    );
+    expect(running()).toBeNull();
+    expect(tabs()).toEqual({ keys: [composer, "t1"], activeKey: "t1" });
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -221,7 +256,7 @@ test("App Play integrates HiramakeClient /git/status in the sidebar and /git/dif
         RefreshWorktreeGit.layer,
         RefreshAllWorktreeGit.layer,
         PullPrimaryBranches.toLayer(() => Effect.void),
-        StartGitAction.toLayer(() => Effect.die("unused")),
+        SendGitAction.toLayer(() => Effect.die("unused")),
         PushBranch.toLayer(() => Effect.die("unused")),
         MergeFromBase.toLayer(() => Effect.die("unused")),
         MergeIntoBase.toLayer(() => Effect.die("unused")),
