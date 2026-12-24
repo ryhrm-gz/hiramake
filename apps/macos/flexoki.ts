@@ -1,11 +1,11 @@
 /**
- * Writes `Sources/hiramake/Settings/Flexoki.swift`, the semantic colors of the UI's theme for the app's own windows.
+ * Writes `Sources/hiramake/Flexoki.swift`, the semantic colors of the UI's theme for the app's own windows.
  * `dev.ts` and `build.ts` run it, so a color changes in one place.
  */
 import { join } from "node:path";
 
 const theme = join(import.meta.dir, "../ui/src/styles/theme.css");
-export const target = join(import.meta.dir, "Sources/hiramake/Settings/Flexoki.swift");
+export const target = join(import.meta.dir, "Sources/hiramake/Flexoki.swift");
 
 /** `re-bg-2` is `reBg2`. */
 const swiftName = (name: string) => name.replace(/-(.)/g, (_, next: string) => next.toUpperCase());
