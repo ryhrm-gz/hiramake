@@ -1,6 +1,6 @@
 # The window
 
-`Sources/hiramake/Window` has the window with the page in a native frame: the sidebar (`SidebarView.swift`) and the toolbar (`WindowToolbar.swift`), which has the tabs (`ToolbarView.swift`, `TabStrip.swift`), the branch menu (`BranchMenuView.swift`) and the side panel's buttons. The page keeps the state of all of it; the chat, the diffs, the files and the terminals are its own.
+`Sources/hiramake/Window` has the window with the page in a native frame: the sidebar (`SidebarView.swift`) and the toolbar (`WindowToolbar.swift`), which has the tabs (`ToolbarView.swift`, `TabStrip.swift`), the branch menu (`BranchMenuView.swift`) and the side panel's buttons. The page keeps the state of all of it; the chat, the diffs, the files and the terminals are its own. Over the page lies the composer (below).
 
 - `WindowFrame` (`HiramakeCore`) is what the frame shows. The page posts each part as JSON to the message handler `frame`, and an action goes back as the event `hiramake-window-action` on the page's window (`PageWindow.swift`, and `lib/windowParts.ts` in `apps/ui`). `perform` also shows at once what an action only picks or moves, and the page then tells the same.
 - The parts and actions are in `packages/protocol/src/window.ts` and in `WindowParts.swift`. For a new one, change both and `Fixtures/window.json`; `test/window.test.ts` and `WindowFrameTests.swift` fail where the sides differ.
@@ -8,6 +8,18 @@
 - The page begins below the toolbar, whose ground is the window's background: the page's own color.
 - Use the system's controls, glass and symbols for the toolbar, and Flexoki only where color says something: running, waiting, failed, lines added and deleted.
 - The sidebar is the system's only as a pane: it folds, resizes and keeps its width. What is in it has the look of the page, not of a system list: the ground `side`, a row under the pointer `side2` and the picked one `side3`, and the sizes of the page's own rows (`SidebarRow`, 32 points high with text of 13). So are its icons: the page's Tabler ones, not the system's symbols. `TablerIcon.swift` names them, and `tabler.ts` copies those into the app.
+
+# The composer
+
+`Sources/hiramake/Composer` is the card a message is written in, for a new thread and for a reply. `ComposerHost` lies over the whole page and takes the pointer only where the card and its menu are. The page keeps the draft and sends it; what it knows and does is in `apps/ui/AGENTS.md` (`The composer`).
+
+- The page tells the card's place (`ComposerPlace`), and gets its height (`--composer-height`). While the page still has to make room, `ComposerPlace.frame` already has the card where it will be: a reply keeps its bottom, a new thread's its middle.
+- `PromptTextView` is an `NSTextView` with TextKit 1, whose attachment cells draw a file or a skill as a chip (`MentionChip`). A chip is one character there; `PromptText` (`HiramakeCore`) turns the message into text and chips and back, in the forms the server reads. Each tab has a text box of its own, made from the page's draft when the tab is shown, so undo does not go back further than that.
+- Every change goes to the page at once, with a number (`edit`). The page's text is taken only when it has the last number, or typing would be undone by its own echo.
+- Keys go to the input method first while its text is marked, then to the menu, then to the send key. Ctrl+` and ⌘J are the page's (`onPageShortcut`). What a script of the page focuses, such as a terminal, asks for the keyboard with the message handler `keyboard`.
+- `PromptCompletion` is the menu for `@` and `/`, and `FileUploads` hands files to the server; both use `ServerClient`. The message's files are only ids to the page, so their images are kept here.
+- Copies, cuts and drags carry the text a chip stands for, and what is pasted is always plain. `PasteboardFiles` tells a pasted file from text that an app also offers a picture of.
+- Colors and sizes are the page's (Flexoki, the Tabler icons), as in the sidebar; the menus for the provider, the model and the effort are the system's.
 
 # Settings window
 

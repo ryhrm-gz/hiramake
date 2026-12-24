@@ -8,23 +8,13 @@ import { AttachmentUrl } from "../../services/Attachments";
 import { fadeClass } from "../kit/lib/styles";
 import { overThreadPaneClass } from "./lib/styles";
 
-const THUMBNAIL_SIZES = {
-  /** In the composer. */
-  draft: "size-14 object-cover",
-  /** In a sent message. */
-  sent: "h-28 max-w-60 object-cover",
-} as const;
-
-const AttachedImageSize = Schema.Literals(["draft", "sent"]);
-export type AttachedImageSize = typeof AttachedImageSize.Type;
-
 export const AttachedImageMessage = UiSchema.TaggedEnum({
   ClickedThumbnail: {},
   RequestedClose: {},
 });
 
 /**
- * An attached image, which a click enlarges over its thread's pane. Another click anywhere, or Escape, closes it.
+ * An image sent with a message, which a click enlarges over its thread's pane. Another click anywhere, or Escape, closes it.
  *
  * ```
  * button thumbnail
@@ -37,10 +27,7 @@ export const AttachedImageMessage = UiSchema.TaggedEnum({
  */
 export const AttachedImage = Html.component({
   name: "AttachedImage",
-  props: Schema.Struct({
-    attachment: Attachment,
-    size: AttachedImageSize,
-  }),
+  props: Schema.Struct({ attachment: Attachment }),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: AttachedImageMessage,
   queries: {
@@ -53,10 +40,7 @@ export const AttachedImage = Html.component({
     RequestedClose: ($) => $.evolve({ open: false }),
   },
   view: (h, { open }) => {
-    const {
-      attachment: { name },
-      size,
-    } = h.props;
+    const { name } = h.props.attachment;
     const url = AsyncResult.getOrElse(h.queries.url, () => undefined);
     return Dialog(h, {
       props: { open },
@@ -74,7 +58,7 @@ export const AttachedImage = Html.component({
             .children(
               h.img
                 .attrs({ src: url, alt: name, title: name })
-                .class("block rounded-lg border border-ui-2 bg-ui", THUMBNAIL_SIZES[size]),
+                .class("block h-28 max-w-60 object-cover rounded-lg border border-ui-2 bg-ui"),
             ),
           dialog.portal(h.div)?.children(
             dialog

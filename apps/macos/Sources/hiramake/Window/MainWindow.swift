@@ -14,6 +14,7 @@ final class MainWindow: NSObject {
   private let frame = WindowFrame()
   private let pageWindow: PageWindow
   private let toolbar: WindowToolbar
+  private let composer: ComposerModel
   private var errors: Task<Void, Never>?
   private var background: NSKeyValueObservation?
   private var page: URL?
@@ -22,9 +23,9 @@ final class MainWindow: NSObject {
   /// To be opened once there is a page to do it.
   private var threadToOpen: String?
 
-  init(onFailure: @escaping (Error) -> Void, onOpenSettings: @escaping () -> Void) {
+  init(preferences: Preferences, onFailure: @escaping (Error) -> Void, onOpenSettings: @escaping () -> Void) {
     self.onFailure = onFailure
-    // A prompt is often code, which these would change. The names are WebKit's own.
+    // An answer to an agent is often code, which these would change. The names are WebKit's own.
     UserDefaults.standard.register(defaults: [
       "WebAutomaticQuoteSubstitutionEnabled": false,
       "WebAutomaticDashSubstitutionEnabled": false,
@@ -38,6 +39,9 @@ final class MainWindow: NSObject {
     webView = WKWebView(frame: .zero, configuration: configuration)
     pageWindow.attach(to: webView)
     toolbar = WindowToolbar(frame: frame)
+    composer = ComposerModel(frame: frame, preferences: preferences)
+    composer.onHeight = { pageWindow.setComposerHeight($0) }
+    composer.onPageShortcut = { pageWindow.press($0) }
     webView.allowsLinkPreview = false
     #if DEBUG
       webView.isInspectable = true
@@ -53,6 +57,7 @@ final class MainWindow: NSObject {
     webView.uiDelegate = self
     window.contentViewController = WindowSplit(
       sidebar: SidebarView(frame: frame, onOpenSettings: onOpenSettings), page: webView,
+      composer: ComposerHost(model: composer),
       onSidebarWidth: { pageWindow.setSidebarWidth($0, over: $1) })
     toolbar.install(in: window)
     window.setContentSize(NSSize(width: 1200, height: 800))
@@ -108,9 +113,9 @@ final class MainWindow: NSObject {
       "document.documentElement.dataset.openThread = threadId", arguments: ["threadId": threadId], in: nil, in: .page)
   }
 
-  /// The key that sends a message in the page, now and after it is loaded again.
-  func setSendKey(_ sendKey: SendKey) {
-    PageSendKey.set(sendKey, in: webView)
+  /// The server that the composer reads files and skills from, and leaves attachments at. Nil while none runs.
+  func connect(to client: ServerClient?) {
+    composer.connect(to: client)
   }
 
   @objc func reload(_ sender: Any?) {
@@ -131,6 +136,10 @@ final class MainWindow: NSObject {
 }
 
 extension MainWindow: NSWindowDelegate {
+  func windowDidBecomeKey(_ notification: Notification) {
+    pageWindow.windowCameToFront()
+  }
+
   func windowWillClose(_ notification: Notification) {
     AppWindows.willClose(window)
   }
@@ -184,14 +193,5 @@ extension MainWindow: WKUIDelegate {
     _ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo
   ) async -> Bool {
     await Alerts.confirm(message, in: window)
-  }
-
-  func webView(
-    _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo
-  ) async -> [URL]? {
-    let panel = NSOpenPanel()
-    panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-    panel.canChooseDirectories = parameters.allowsDirectories
-    return await panel.beginSheetModal(for: window) == .OK ? panel.urls : nil
   }
 }

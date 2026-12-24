@@ -1,0 +1,105 @@
+import AppKit
+import HiramakeCore
+import SwiftUI
+
+/// A mention in the text box: one character, drawn as a chip with the file's or skill's name.
+final class MentionChip: NSTextAttachment {
+  let mention: PromptMention
+
+  @MainActor init(_ mention: PromptMention) {
+    self.mention = mention
+    super.init(data: nil, ofType: nil)
+    attachmentCell = MentionCell(mention)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
+}
+
+private final class MentionCell: NSTextAttachmentCell {
+  private nonisolated static let height = 20.0
+  /// Between the chip and the text around it.
+  private nonisolated static let margin = 1.0
+  private nonisolated static let padding = 7.0
+  private nonisolated static let gap = 4.0
+
+  private let mention: PromptMention
+  private let name: NSAttributedString
+  private let iconSize: Double
+  /// With the margins, where there is room for the whole name.
+  private nonisolated let width: Double
+
+  init(_ mention: PromptMention) {
+    self.mention = mention
+    let style = NSMutableParagraphStyle()
+    style.lineBreakMode = .byTruncatingTail
+    name = NSAttributedString(
+      string: mention.name,
+      attributes: [
+        .font: NSFont.systemFont(ofSize: 13), .paragraphStyle: style,
+        .foregroundColor: NSColor(mention.kind == .skill ? Flexoki.orTx : Flexoki.tx),
+      ])
+    iconSize = mention.kind == .skill ? 12 : 14
+    let sides = 2 * (Self.margin + Self.padding)
+    width = sides + iconSize + Self.gap + name.size().width.rounded(.up)
+    super.init(textCell: "")
+    setAccessibilityLabel(mention.title)
+  }
+
+  @available(*, unavailable)
+  required init(coder: NSCoder) { fatalError() }
+
+  override nonisolated func cellFrame(
+    for container: NSTextContainer, proposedLineFragment line: NSRect, glyphPosition position: NSPoint,
+    characterIndex index: Int
+  ) -> NSRect {
+    // In the middle of the line.
+    let bottom = PromptTextView.baseline - (PromptTextView.lineHeight + Self.height) / 2
+    return NSRect(x: 0, y: bottom, width: min(width, container.size.width), height: Self.height)
+  }
+
+  override func draw(withFrame frame: NSRect, in view: NSView?, characterIndex index: Int, layoutManager: NSLayoutManager)
+  {
+    let textView = view as? PromptTextView
+    let isSelected = textView?.selectedRanges.contains { NSLocationInRange(index, $0.rangeValue) } == true
+    let isSkill = mention.kind == .skill
+    let shape = frame.insetBy(dx: Self.margin + 0.5, dy: 0.5)
+    let path = NSBezierPath(roundedRect: shape, xRadius: shape.height / 2, yRadius: shape.height / 2)
+    (isSelected ? .selectedTextBackgroundColor : NSColor(isSkill ? Flexoki.orBg : Flexoki.ui)).setFill()
+    path.fill()
+    NSColor(isSkill ? Flexoki.orUi : Flexoki.ui2).setStroke()
+    path.stroke()
+
+    let icon = NSRect(
+      x: frame.minX + Self.margin + Self.padding, y: frame.midY - iconSize / 2, width: iconSize, height: iconSize)
+    image(textView)?.draw(
+      in: icon, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+      hints: [.interpolation: NSImageInterpolation.high.rawValue])
+    let height = name.size().height
+    let start = icon.maxX + Self.gap
+    let end = frame.maxX - Self.padding - Self.margin
+    name.draw(
+      with: NSRect(
+        x: start, y: (frame.midY - height / 2).rounded(), width: end - start, height: height),
+      options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+  }
+
+  private func image(_ textView: PromptTextView?) -> NSImage? {
+    switch mention.kind {
+    case .skill: textView?.provider.logo
+    case .directory: TablerIcon.folder.nsImage.tinted(NSColor(Flexoki.tx2))
+    case .file: TablerIcon.file.nsImage.tinted(NSColor(Flexoki.tx2))
+    }
+  }
+}
+
+extension NSImage {
+  fileprivate func tinted(_ color: NSColor) -> NSImage {
+    NSImage(size: size, flipped: false) { bounds in
+      self.draw(in: bounds)
+      color.set()
+      bounds.fill(using: .sourceAtop)
+      return true
+    }
+  }
+}

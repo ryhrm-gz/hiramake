@@ -46,12 +46,10 @@ import { NewThreadPanel } from "../thread/NewThreadPanel";
 import { ProviderModels, RefreshProviderModels } from "../../services/ProviderQueries";
 import { SaveLayout } from "../../services/LayoutStore";
 import { SaveOpenTabs } from "../../services/OpenTabsStore";
-import { SendKeyChanges } from "../../services/AppSettings";
 import { ThreadsToOpen } from "../../services/ThreadsToOpen";
 import { SidePanelTab, TerminalTab } from "@hiramake/protocol/window";
 import { defaultLayout, Layout } from "../../state/Layout";
 import { noOpenTabs, OpenTabs, type Tab, type WorktreeTabs } from "../../state/OpenTabs";
-import { defaultSendKey } from "../../state/SendKey";
 import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../../services/TerminalQueries";
 import { TerminalPanelNoDeps } from "../terminal/TerminalPanel";
 import { ThreadPanel } from "../thread/ThreadPanel";
@@ -188,7 +186,6 @@ const AppDef = Html.component({
             homeDir: $.props.homeDir ?? null,
             connected,
             archived: isThreadArchived(workspace, thread),
-            sendKey: $.model.sendKey,
             agentSettings: workspace.settings.agents[thread.provider],
             providerCatalog: catalogForProvider(providerCatalog, thread.provider) ?? null,
             modelsLoading,
@@ -200,11 +197,11 @@ const AppDef = Html.component({
         props: (id) => {
           const entry = composers.get(id)!;
           return {
+            id,
             cwd: entry.path,
             homeDir: $.props.homeDir ?? null,
             title: worktreeTitle(entry),
             connected,
-            sendKey: $.model.sendKey,
             agentsSettings: workspace.settings.agents,
             ...(providerCatalog !== undefined ? { providerCatalog } : {}),
             modelsLoading,
@@ -594,7 +591,6 @@ export const AppNoDeps = AppDef.make({
   init: ($) => ({
     selectedWorktree: null,
     pendingSeq: null,
-    sendKey: defaultSendKey,
     ...($.props.openTabs ?? noOpenTabs),
     creatingWorktrees: [],
     removingWorktrees: [],
@@ -619,10 +615,6 @@ export const AppNoDeps = AppDef.make({
           "threads-to-open",
           Stream.unwrap(ThreadsToOpen).pipe(Stream.map((threadId) => AppMessage.PickedNotifiedThread({ threadId }))),
         ),
-      Subscription.make(
-        "send-key",
-        Stream.unwrap(SendKeyChanges).pipe(Stream.map((sendKey) => AppMessage.ChangedSendKey({ sendKey }))),
-      ),
       inWorktree &&
         HtmlSubscription.shortcuts([
           { key: "`", ctrl: true, whileTyping: true, message: AppMessage.ToggledTerminal() },
@@ -1105,7 +1097,6 @@ export const AppNoDeps = AppDef.make({
       });
       return next.run(saveOpenTabs(next.model));
     },
-    ChangedSendKey: ($, { sendKey }) => $.evolve({ sendKey }),
     ToggledTerminal: ($) => {
       const current = currentWorktreePath($.model, $.queries.workspace);
       if (current === null) return $.model;
@@ -1182,7 +1173,6 @@ const AppDomainLive = Layer.mergeAll(
   OpenInEditor.layer.pipe(Layer.provide(HiramakeClient.layer)),
   OpenInTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
   CopyText.layer,
-  SendKeyChanges.layer,
   ThreadsToOpen.layer,
   SaveOpenTabs.layer,
   SaveLayout.layer,

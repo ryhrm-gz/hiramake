@@ -38,7 +38,20 @@ private let actions: [WindowAction] = [
   .closePanelTab(nil),
   .togglePanel,
   .toggleFullPanel,
+  .composer(id: "t1", .edit(text: "hi", edit: 4)),
+  .composer(id: "t1", .addFile(key: "k3", name: "b.png")),
+  .composer(id: "t1", .uploadedFile(key: "k3", shot)),
+  .composer(id: "t1", .failedUpload(key: "k3", message: "down")),
+  .composer(id: "t1", .rejectFiles(message: "too large")),
+  .composer(id: "t1", .removeFile(key: "k1")),
+  .composer(id: "t1", .pickProvider(.antigravity)),
+  .composer(id: "t1", .pickModel("haiku")),
+  .composer(id: "t1", .pickEffort("high")),
+  .composer(id: "t1", .submit),
+  .composer(id: "t1", .interrupt),
 ]
+
+private let shot = Attachment(id: "att-1", name: "shot.png", mimeType: "image/png", size: 2048)
 
 @MainActor
 private func frameWithEveryPart() throws -> WindowFrame {
@@ -61,6 +74,46 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(frame.branchMenu?.next?.value == "commit")
   #expect(frame.sidePanel?.tabs.items == [.changes, .files, .history, .terminal(1), .terminal(12)])
   #expect(frame.panelButtons?.terminalRunning == true)
+  let composer = try #require(frame.composer)
+  #expect(composer.id == "t1" && composer.state.variant == .start && composer.state.provider == .claude)
+  #expect(composer.state.draft.text == "/review @src/a.ts" && composer.state.draft.edit == 3)
+  #expect(composer.state.draft.attachments.map(\.attachment) == [shot, nil])
+  #expect(composer.state.effort?.disabled == true)
+  #expect(frame.composerPlaces["t1"] == ComposerPlace(x: 286.5, y: 600, width: 720, height: 96, covered: false))
+}
+
+@MainActor
+@Test func theComposerOfTheTabBeforeDoesNotTakeAwayTheNext() throws {
+  let frame = try frameWithEveryPart()
+  let part = try #require(Fixture().parts.first { $0["part"] as? String == "Composer" })
+  let next = part.merging(["id": "t2"]) { $1 }
+  try frame.receive(JSONSerialization.data(withJSONObject: next))
+  try frame.receive(Data(#"{ "part": "Composer", "id": "t1", "state": null }"#.utf8))
+  #expect(frame.composer?.id == "t2")
+  try frame.receive(Data(#"{ "part": "Composer", "id": "t2", "state": null }"#.utf8))
+  #expect(frame.composer == nil)
+  try frame.receive(Data(#"{ "part": "ComposerPlace", "id": "t1", "state": null }"#.utf8))
+  #expect(frame.composerPlaces.isEmpty)
+}
+
+@MainActor
+@Test func aMessageIsSentOnceItsFilesAreThere() throws {
+  let state = try #require(try frameWithEveryPart().composer?.state)
+  // `log.txt` is still on its way.
+  #expect(!state.canSend("hi"))
+  #expect(state.takesFiles)
+}
+
+@MainActor
+@Test func theEmptyTextBoxSaysHowToSend() throws {
+  let state = try #require(try frameWithEveryPart().composer?.state)
+  #expect(state.placeholder(sendKey: .enter) == "作業内容を入力… (Enter で送信、Shift+Enter で改行)")
+}
+
+@Test func aComposerThatGrowsKeepsItsPlace() {
+  let place = ComposerPlace(x: 10, y: 500, width: 700, height: 100, covered: false)
+  #expect(place.frame(height: 140, variant: .reply) == CGRect(x: 10, y: 460, width: 700, height: 140))
+  #expect(place.frame(height: 140, variant: .start) == CGRect(x: 10, y: 480, width: 700, height: 140))
 }
 
 @MainActor
@@ -74,6 +127,7 @@ private func frameWithEveryPart() throws -> WindowFrame {
 
   frame.reset()
   #expect(frame.sidebar == nil && frame.branchMenu == nil && frame.sidePanel == nil && frame.panelButtons == nil)
+  #expect(frame.composer == nil && frame.composerPlaces.isEmpty)
   #expect(throws: (any Error).self) { try frame.receive(Data(#"{ "part": "Footer", "id": "", "state": null }"#.utf8)) }
 }
 
@@ -81,8 +135,9 @@ private func frameWithEveryPart() throws -> WindowFrame {
   let expected = try Fixture().actions
   #expect(expected.count == actions.count)
   for (action, expected) in zip(actions, expected) {
+    let id = action.id
     let (part, action) = action.message
-    #expect(["part": part.rawValue, "action": action] as NSDictionary == expected as NSDictionary)
+    #expect(["part": part.rawValue, "id": id, "action": action] as NSDictionary == expected as NSDictionary)
   }
 }
 

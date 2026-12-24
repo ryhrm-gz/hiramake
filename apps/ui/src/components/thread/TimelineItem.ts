@@ -130,7 +130,7 @@ const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem) =>
             h.li
               .key(attachment.id)
               .class("max-w-full")
-              .children(AttachmentView(h, attachment, "sent")),
+              .children(AttachmentView(h, attachment)),
           ),
         ),
     item.text !== "" && h.div.class("whitespace-pre-wrap wrap-anywhere leading-[1.55]").children(item.text),

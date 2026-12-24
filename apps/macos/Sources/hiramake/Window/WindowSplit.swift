@@ -3,7 +3,7 @@ import HiramakeCore
 import SwiftUI
 
 /// The sidebar and the page, which goes on under it: the page is always as wide as the window, and is told what the
-/// sidebar covers of it. It begins below the toolbar.
+/// sidebar covers of it. It begins below the toolbar. The composer lies over all of it.
 final class WindowSplit: NSSplitViewController {
   /// The sidebar's width, 0 while it is closed, and the seconds it takes to get there.
   private let onSidebarWidth: (Double, Double) -> Void
@@ -15,7 +15,7 @@ final class WindowSplit: NSSplitViewController {
   /// The slides on their way. A new one takes over from the one before, which still ends.
   private var slides = 0
 
-  init(sidebar view: some View, page: NSView, onSidebarWidth: @escaping (Double, Double) -> Void) {
+  init(sidebar view: some View, page: NSView, composer: NSView, onSidebarWidth: @escaping (Double, Double) -> Void) {
     self.onSidebarWidth = onSidebarWidth
     let list = NSHostingController(rootView: view)
     list.sizingOptions = []
@@ -24,14 +24,16 @@ final class WindowSplit: NSSplitViewController {
     sidebar.maximumThickness = SidePanelState.maxSidebarWidth
     let content = NSViewController()
     content.view = NSView()
-    page.translatesAutoresizingMaskIntoConstraints = false
-    content.view.addSubview(page)
-    NSLayoutConstraint.activate([
-      page.topAnchor.constraint(equalTo: content.view.safeAreaLayoutGuide.topAnchor),
-      page.bottomAnchor.constraint(equalTo: content.view.bottomAnchor),
-      page.leadingAnchor.constraint(equalTo: content.view.leadingAnchor),
-      page.trailingAnchor.constraint(equalTo: content.view.trailingAnchor),
-    ])
+    for view in [page, composer] {
+      view.translatesAutoresizingMaskIntoConstraints = false
+      content.view.addSubview(view)
+      NSLayoutConstraint.activate([
+        view.topAnchor.constraint(equalTo: content.view.safeAreaLayoutGuide.topAnchor),
+        view.bottomAnchor.constraint(equalTo: content.view.bottomAnchor),
+        view.leadingAnchor.constraint(equalTo: content.view.leadingAnchor),
+        view.trailingAnchor.constraint(equalTo: content.view.trailingAnchor),
+      ])
+    }
     let main = NSSplitViewItem(viewController: content)
     main.automaticallyAdjustsSafeAreaInsets = true
     super.init(nibName: nil, bundle: nil)

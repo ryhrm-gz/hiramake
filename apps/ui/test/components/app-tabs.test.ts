@@ -5,10 +5,11 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
-import { SidebarAction, TabBarAction } from "@hiramake/protocol/window";
+import { type ComposerDraft, type ComposerState, SidebarAction, TabBarAction } from "@hiramake/protocol/window";
 import { AppNoDeps } from "../../src/components/app/App";
+import { autoTabId } from "../../src/components/app/lib/tabs";
 import { PanelButtonsNoDeps } from "../../src/components/app/PanelButtons";
-import { ShowPanelButtons, ShowSidebar, ShowTabBar } from "../../src/components/app/lib/windowParts";
+import { ShowComposer, ShowPanelButtons, ShowSidebar, ShowTabBar } from "../../src/components/app/lib/windowParts";
 import { ThreadHistory, ThreadHistoryEvents } from "../../src/components/app/ThreadHistory";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
@@ -31,11 +32,11 @@ import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
 import { sampleProviderCatalog } from "../../src/fixtures/workspace";
 import { NewThreadPanel, NewThreadPanelEvents } from "../../src/components/thread/NewThreadPanel";
 import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
-import { EditPrompt } from "../../src/components/thread/lib/PromptEditor";
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { loadOpenTabs, SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { noOpenTabs, type OpenTabs } from "../../src/state/OpenTabs";
-import { shownPrompt, typedPrompt } from "../prompt-editor";
+import { emptyDraft } from "../../src/components/thread/lib/composerDraft";
+import { act, typed } from "../composer";
 import { makeProject, makeThread, makeWorkspace, makeWorktree } from "./lib/builders";
 import { unusedGitLayers, unusedTerminalLayers } from "./lib/layers";
 import { childProps, launcherButton, sidePanelChildren, togglePanel } from "./lib/scene";
@@ -359,7 +360,6 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
               homeDir: null,
               connected: true,
               archived: true,
-              sendKey: "mod-enter",
               agentSettings: defaultSettings.agents.claude,
               providerCatalog: sampleProviderCatalog[0]!,
               modelsLoading: false,
@@ -405,7 +405,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
       Layer.mergeAll(
         liveWorkspaceLayer(fakeWorkspace),
         liveThreadsLayer(() => []),
-        ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
+        ProviderModels.toLayer(() => Effect.never),
         RefreshProviderModels.toLayer(() => Effect.void),
         AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 10 })),
         RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
@@ -441,28 +441,56 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     },
   });
 
+  const loadingModels = (value: string, label: string) => ({ value, options: [{ value, label }], disabled: true });
+  const newThread = (cwd: string, draft: ComposerDraft): ComposerState => ({
+    variant: "start",
+    cwd,
+    provider: "claude",
+    draft,
+    model: loadingModels("", "読み込み中…"),
+    effort: null,
+    connected: true,
+    sending: false,
+    running: false,
+    interrupting: false,
+  });
+  const drafted = (text: string): ComposerDraft => ({ text, edit: 1, attachments: [] });
+
   await Effect.gen(function* () {
     const play = yield* HtmlPlay.make(AppTest, {});
     // repo-two has the most recent thread, so its folder opens first, on a new-thread composer
     yield* play.expect(HtmlLocator.role("heading", { name: "repo-two · trunk" })).toExist();
-    yield* play.mounted(EditPrompt, typedPrompt("Composer draft in repo-two"));
+    const second = autoTabId("/tmp/repo-two");
+    yield* act(second, typed("Composer draft in repo-two"));
 
     // Open the feat worktree's thread from its history and type a draft into it
     yield* play.mounted(ShowSidebar, SidebarAction.SelectedWorktree({ path: "/tmp/wt/repo-one/feat" }));
-    yield* play.expectMount(shownPrompt(""));
+    const first = autoTabId("/tmp/wt/repo-one/feat");
+    yield* play.expectMount(ShowComposer({ id: first, state: newThread("/tmp/wt/repo-one/feat", emptyDraft) }));
     yield* play.mounted(ShowPanelButtons, togglePanel);
     yield* play.click(launcherButton("履歴"));
     yield* play.click(HtmlLocator.role("button", { name: /^Claude.*Work on feat/ }));
     yield* play.expectMount(threadTab);
-    yield* play.mounted(EditPrompt, typedPrompt("Reply draft in feat"));
+    yield* act("t1", typed("Reply draft in feat"));
 
     // Back to repo-two: its composer draft is intact
     yield* play.mounted(ShowSidebar, SidebarAction.SelectedWorktree({ path: "/tmp/repo-two" }));
-    yield* play.expectMount(shownPrompt("Composer draft in repo-two"));
+    yield* play.expectMount(
+      ShowComposer({ id: second, state: newThread("/tmp/repo-two", drafted("Composer draft in repo-two")) }),
+    );
 
     // And feat still has its thread tab and reply draft
     yield* play.mounted(ShowSidebar, SidebarAction.SelectedWorktree({ path: "/tmp/wt/repo-one/feat" }));
     yield* play.expectMount(threadTab);
-    yield* play.expectMount(shownPrompt("Reply draft in feat"));
+    yield* play.expectMount(
+      ShowComposer({
+        id: "t1",
+        state: {
+          ...newThread("/tmp/wt/repo-one/feat", drafted("Reply draft in feat")),
+          variant: "reply",
+          model: loadingModels("claude-sonnet-4-5", "claude-sonnet-4-5"),
+        },
+      }),
+    );
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise);
 });

@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// What the window shows around the page: the sidebar, and what is in the toolbar. The page has the state of it all and
-/// tells each part's whenever it changes. What the user does goes back to it as a `WindowAction`.
+/// What the window shows around the page and over it: the sidebar, what is in the toolbar, and the composer. The page has
+/// the state of it all and tells each part's whenever it changes. What the user does goes back to it as a `WindowAction`.
 @MainActor
 @Observable
 public final class WindowFrame {
@@ -13,6 +13,15 @@ public final class WindowFrame {
     case branchMenu = "BranchMenu"
     case sidePanel = "SidePanel"
     case panelButtons = "PanelButtons"
+    case composer = "Composer"
+    case composerPlace = "ComposerPlace"
+  }
+
+  /// The shown tab's composer. There is room for it once the page has told its place too.
+  public struct Composer: Equatable, Sendable {
+    /// The tab's.
+    public let id: String
+    public let state: ComposerState
   }
 
   // Each is nil while the page has none.
@@ -23,6 +32,9 @@ public final class WindowFrame {
   public private(set) var branchMenu: BranchMenuState?
   public private(set) var sidePanel: SidePanelState?
   public private(set) var panelButtons: PanelButtonsState?
+  public private(set) var composer: Composer?
+  /// By the composer's id.
+  public private(set) var composerPlaces: [String: ComposerPlace] = [:]
 
   /// Passes an action on to the page.
   @ObservationIgnored public var send: (WindowAction) -> Void = { _ in }
@@ -48,6 +60,14 @@ public final class WindowFrame {
     case .branchMenu: branchMenu = try state()
     case .sidePanel: sidePanel = try state()
     case .panelButtons: panelButtons = try state()
+    case .composer:
+      if let state: ComposerState = try state() {
+        composer = Composer(id: header.id, state: state)
+      } else if composer?.id == header.id {
+        // Another tab's may have come before this one is gone.
+        composer = nil
+      }
+    case .composerPlace: composerPlaces[header.id] = try state()
     }
   }
 
@@ -59,6 +79,8 @@ public final class WindowFrame {
     branchMenu = nil
     sidePanel = nil
     panelButtons = nil
+    composer = nil
+    composerPlaces = [:]
   }
 
   /// Has the page do it. What only picks or moves something shows at once, as the control that did it has already

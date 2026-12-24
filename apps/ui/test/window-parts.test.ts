@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from "bun:test";
-import { PanelButtonsAction } from "@hiramake/protocol/window";
+import { ComposerAction, PanelButtonsAction } from "@hiramake/protocol/window";
 import { Effect, Fiber, Queue, Stream } from "effect";
-import { showPart, WINDOW_ACTION } from "../src/components/app/lib/windowParts";
+import { showActivePart, showPart, WINDOW_ACTION, windowActions } from "../src/components/app/lib/windowParts";
 import { setGlobal } from "./globals";
 
 interface Posted {
@@ -19,14 +19,14 @@ beforeEach(() => {
 });
 
 /** The app passes on what the user does. */
-const act = (part: string, action: unknown) =>
-  Effect.sync(() => globalThis.dispatchEvent(new CustomEvent(WINDOW_ACTION, { detail: { part, action } })));
+const act = (part: string, action: unknown, id = "") =>
+  Effect.sync(() => globalThis.dispatchEvent(new CustomEvent(WINDOW_ACTION, { detail: { part, id, action } })));
 
 /** Shows the panel's buttons by the states offered to `states`, until `hide`, and keeps what comes back in `actions`. */
 const showButtons = Effect.gen(function* () {
   const states = yield* Queue.unbounded<{ readonly state: string }>();
   const actions: Array<PanelButtonsAction> = [];
-  const fiber = yield* showPart("PanelButtons", Stream.fromQueue(states), { action: PanelButtonsAction }).pipe(
+  const fiber = yield* showActivePart("PanelButtons", Stream.fromQueue(states), PanelButtonsAction).pipe(
     Stream.runForEach((action) => Effect.sync(() => actions.push(action))),
     Effect.forkChild,
   );
@@ -84,6 +84,31 @@ test("a part that another took over neither clears it nor gets its actions", asy
     yield* after.hide;
     expect(posted.at(-1)?.state).toBeNull();
   }).pipe(Effect.runPromise);
+});
+
+test("a part there are many of is told by its id, and gets its own actions also while it is not shown", async () => {
+  const actions: Array<ComposerAction> = [];
+  await Effect.gen(function* () {
+    const listening = yield* windowActions("Composer", "t1", ComposerAction).pipe(
+      Stream.runForEach((action) => Effect.sync(() => actions.push(action))),
+      Effect.forkChild,
+    );
+    const shown = yield* showPart("Composer", Stream.concat(Stream.succeed({ state: "one" }), Stream.never), "t1").pipe(
+      Stream.runDrain,
+      Effect.forkChild,
+    );
+    yield* settle;
+    yield* act("Composer", { _tag: "Submitted" }, "t2");
+    yield* Fiber.interrupt(shown);
+    yield* act("Composer", { _tag: "Submitted" }, "t1");
+    yield* settle;
+    yield* Fiber.interrupt(listening);
+  }).pipe(Effect.runPromise);
+  expect(posted).toEqual([
+    { part: "Composer", id: "t1", state: "one" },
+    { part: "Composer", id: "t1", state: null },
+  ]);
+  expect(actions).toEqual([ComposerAction.Submitted()]);
 });
 
 test("outside the app there is no one to tell", async () => {

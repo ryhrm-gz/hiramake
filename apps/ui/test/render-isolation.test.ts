@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type AppEvent, defaultSettings } from "@hiramake/protocol";
+import { type AppEvent } from "@hiramake/protocol";
 import { Effect, Layer, Queue, Stream } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import type { MessageLog } from "effect/ui";
@@ -9,10 +9,8 @@ import { Locator, TestHost } from "effect/ui/testing";
 import { AppNoDeps } from "../src/components/app/App";
 import { AppMessage } from "../src/components/app/lib/AppModel";
 import { GitDiffPanelNoDeps } from "../src/components/git/GitDiffPanel";
-import { NewThreadPanelNoDeps } from "../src/components/thread/NewThreadPanel";
-import { EditPrompt } from "../src/components/thread/lib/PromptEditor";
 import { ThreadPanelNoDeps } from "../src/components/thread/ThreadPanel";
-import { appCommandsLayer, providerModelsLayer, startThreadLayer, threadCommandsLayer } from "../src/fixtures/commands";
+import { appCommandsLayer, providerModelsLayer, threadCommandsLayer } from "../src/fixtures/commands";
 import { fileQueriesLayer } from "../src/fixtures/files";
 import { gitLayer, makeGitStatus, modifiedFile, samplePatch, stagedFile } from "../src/fixtures/git";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../src/fixtures/live";
@@ -41,7 +39,7 @@ import {
 } from "../src/services/GitQueries";
 import { LiveThread } from "../src/state/LiveThread";
 import { applyToTimeline, type TimelineItem } from "../src/state/Timeline";
-import { typedPrompt } from "./prompt-editor";
+import { act, typed } from "./composer";
 
 /** Locates a Mounted instance path so zero-activity checks cannot pass vacuously. */
 const mountedPath = (log: ReadonlyArray<MessageLog.Entry>, componentName: string, key?: string): string => {
@@ -103,7 +101,7 @@ test("ThreadPanel: typing in ThreadComposer isolates ThreadPanel, ThreadTimeline
       pendingApprovals: [approval("Bash", { command: "ls" }, { requestId: "req-1" })],
     });
     const play = yield* HtmlPlay.make(ThreadPanelNoDeps, { thread, connected: true });
-    yield* play.expect(HtmlLocator.role("textbox", { name: "メッセージ" })).toExist();
+    yield* play.expect(Locator.text("Working on it")).toExist();
 
     const initialLog = play.root.log();
     const panelPath = mountedPath(initialLog, "ThreadPanel");
@@ -114,7 +112,9 @@ test("ThreadPanel: typing in ThreadComposer isolates ThreadPanel, ThreadTimeline
     const approvalPath = mountedPath(initialLog, "ApprovalCard", "req-1");
     const since = initialLog.length;
 
-    yield* play.mounted(EditPrompt, typedPrompt("hello"));
+    yield* act("t1", typed("hello"));
+    // The host takes it in with its next step.
+    yield* play.expect(Locator.text("Working on it")).toExist();
 
     const afterLog = play.root.log();
     expect(activitySince(afterLog, since, composerPath).some((e) => e._tag === "Update")).toBe(true);
@@ -295,7 +295,7 @@ test("App: live MessageDelta stream and ResizedSidePanel isolate unrelated panel
 
     yield* Effect.gen(function* () {
       const play = yield* HtmlPlay.make(AppNoDeps, {});
-      yield* play.expect(HtmlLocator.role("textbox", { name: "メッセージ" })).toExist();
+      yield* play.expect(HtmlLocator.role("heading", { name: /^hiramake/ })).toExist();
 
       play.root.send(AppMessage.OpenedHistoryThread({ threadId: "t1" }));
       play.root.send(AppMessage.ToggledTerminal());
@@ -344,29 +344,4 @@ test("App: live MessageDelta stream and ResizedSidePanel isolate unrelated panel
       expect(activitySince(afterResizeLog, sinceResize, threadPanelPath)).toHaveLength(0);
     }).pipe(Effect.scoped, Effect.provide(appTestLayer));
   }).pipe(Effect.runPromise);
-});
-
-test("NewThreadPanel: typing the first message isolates NewThreadConfigRow", async () => {
-  const newThreadLayer = startThreadLayer.pipe(Layer.provideMerge(TestHost.layer()));
-
-  await Effect.gen(function* () {
-    const play = yield* HtmlPlay.make(NewThreadPanelNoDeps, {
-      cwd: FIXTURE_CWD,
-      title: "hiramake · main",
-      connected: true,
-      agentsSettings: defaultSettings.agents,
-      providerCatalog: sampleProviderCatalog,
-      modelsLoading: false,
-    });
-    yield* play.expect(HtmlLocator.role("textbox", { name: "メッセージ" })).toExist();
-
-    const initialLog = play.root.log();
-    const configRowPath = mountedPath(initialLog, "NewThreadConfigRow");
-    const since = initialLog.length;
-
-    yield* play.mounted(EditPrompt, typedPrompt("Draft message"));
-
-    const afterLog = play.root.log();
-    expect(activitySince(afterLog, since, configRowPath)).toHaveLength(0);
-  }).pipe(Effect.scoped, Effect.provide(newThreadLayer), Effect.runPromise);
 });

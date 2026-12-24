@@ -1,18 +1,15 @@
 import { expect, test } from "bun:test";
-import { defaultSettings } from "@hiramake/protocol";
 import { Effect } from "effect";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
-import { sampleProviderCatalog } from "../../src/fixtures/workspace";
 import { WorktreeBranchNoDeps } from "../../src/components/git/WorktreeBranch";
 import { ApprovalCardEvents, ApprovalCardNoDeps } from "../../src/components/thread/ApprovalCard";
-import { PromptInput } from "../../src/components/thread/PromptInput";
 import { ThreadComposerEvents, ThreadComposerNoDeps } from "../../src/components/thread/Composer";
 import { ThreadPanelNoDeps } from "../../src/components/thread/ThreadPanel";
 import { ThreadTimeline } from "../../src/components/thread/Timeline";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { makeThread } from "./lib/builders";
-import { childProps, hasChild, selectValues, selectedValue } from "./lib/scene";
+import { childProps, hasChild } from "./lib/scene";
 
 test("ThreadPanel shows its folder from the home folder, next to its branch", () => {
   const thread = makeThread();
@@ -97,83 +94,22 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("ThreadComposer, TimelineItemView, and ThreadPanel render Antigravity role label, placeholder, model, and effort options", () => {
-  const antigravityCatalog = sampleProviderCatalog.find((p) => p.provider === "antigravity")!;
-  const thread = makeThread({
-    provider: "antigravity",
-    model: "gemini-4-neon",
-    effort: "high",
-  });
-  const reply = {
-    _tag: "AssistantMessage",
-    id: "seq-2",
-    turnId: "turn-1",
-    text: "Hello from Antigravity",
-    streaming: false,
-    parentToolUseId: null,
-    at: "2026-12-13T10:00:02.000Z",
-  } as const;
-
+test("TimelineItemView names Antigravity as the one who replies", () => {
   Effect.gen(function* () {
-    const composerScene = yield* HtmlScene.make(ThreadComposerNoDeps, {
-      threadId: thread.threadId,
-      cwd: thread.cwd,
+    const s = yield* HtmlScene.make(TimelineItemView, {
+      item: {
+        _tag: "AssistantMessage",
+        id: "seq-2",
+        turnId: "turn-1",
+        text: "Hello from Antigravity",
+        streaming: false,
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:02.000Z",
+      },
       provider: "antigravity",
-      status: "idle",
-      model: "gemini-4-neon",
-      effort: "high",
-      connected: true,
-      agentSettings: defaultSettings.agents.antigravity,
-      providerCatalog: antigravityCatalog,
+      cwd: "/repo",
     });
-    const modelSelect = HtmlLocator.role("combobox", { name: "Model" });
-
-    composerScene.expect(modelSelect).toExist();
-    expect(selectValues(composerScene, "model", "Model")).toEqual([
-      "gemini-4-neon",
-      "gemini-4-carbon",
-      "gemini-pro-orchestrator-neon",
-      "claude-opus-5-5",
-    ]);
-    expect(selectValues(composerScene, "effort", "Effort")).toEqual(["low", "medium", "high", "xhigh"]);
-    expect(selectedValue(composerScene, "effort", "Effort")).toBe("high");
-    composerScene
-      .expect(HtmlLocator.role("combobox", { name: "権限モード" }))
-      .toBeAbsent()
-      .expect(Locator.testId("thread-provider"))
-      .toHaveText("Antigravity");
-    expect(childProps(composerScene, PromptInput).placeholder).toBe(
-      "Antigravity に調査・編集・コマンド実行を依頼… (Cmd/Ctrl+Enter で送信、Enter で改行)",
-    );
-    composerScene.props({
-      threadId: thread.threadId,
-      cwd: thread.cwd,
-      provider: "antigravity",
-      status: "idle",
-      model: "gemini-4-neon",
-      effort: "high",
-      connected: true,
-      sendKey: "enter",
-    });
-    expect(childProps(composerScene, PromptInput)).toMatchObject({
-      sendKey: "enter",
-      placeholder: "Antigravity に調査・編集・コマンド実行を依頼… (Enter で送信、Shift+Enter で改行)",
-    });
-
-    const panelScene = yield* HtmlScene.make(ThreadPanelNoDeps, {
-      thread,
-      connected: true,
-      agentSettings: defaultSettings.agents.antigravity,
-      providerCatalog: antigravityCatalog,
-    });
-    panelScene.expect(Locator.text(thread.cwd)).toExist();
-
-    const itemScene = yield* HtmlScene.make(TimelineItemView, {
-      item: reply,
-      provider: "antigravity",
-      cwd: thread.cwd,
-    });
-    itemScene.expect(Locator.testId("msg-role")).toHaveText("Antigravity");
+    s.expect(Locator.testId("msg-role")).toHaveText("Antigravity");
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

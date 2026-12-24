@@ -24,8 +24,8 @@ enum MainMenu {
         submenu(
           "編集",
           [
-            item("取り消す", Selector(("undo:")), "z"),
-            item("やり直す", Selector(("redo:")), "z", [.command, .shift]),
+            item("取り消す", #selector(PromptTextView.undo), "z"),
+            item("やり直す", #selector(PromptTextView.redo), "z", [.command, .shift]),
             .separator(),
             item("カット", #selector(NSText.cut), "x"),
             item("コピー", #selector(NSText.copy), "c"),

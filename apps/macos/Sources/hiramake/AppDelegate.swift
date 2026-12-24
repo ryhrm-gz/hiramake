@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       menu.isRunning = client != nil
       settings.connect(to: client)
       feed.connect(to: client)
+      window.connect(to: client)
       askForNotifications()
     }
   }
@@ -36,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// Nil until it is first opened.
   private var settingsWindow: SettingsWindow?
   private lazy var window = MainWindow(
+    preferences: preferences,
     onFailure: { [weak self] error in self?.couldNotOpen(error) },
     onOpenSettings: { [weak self] in self?.openSettings(nil) }
   )
@@ -61,7 +63,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// The page follows the app's appearance too (`color-scheme` in `global.css`).
   private func applyPreferences() {
     NSApp.appearance = preferences.theme.appearance
-    window.setSendKey(preferences.sendKey)
     askForNotifications()
   }
 

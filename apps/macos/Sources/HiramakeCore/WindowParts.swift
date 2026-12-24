@@ -220,6 +220,12 @@ public enum WindowAction: Equatable, Sendable {
   case togglePanel
   case toggleFullPanel
 
+  /// In the composer of the tab with this id.
+  case composer(id: String, ComposerAction)
+
+  /// Which one it is of, of a part there are many of.
+  public var id: String { if case .composer(let id, _) = self { id } else { "" } }
+
   /// The part it is of, and the action as the page takes it.
   public var message: (part: WindowFrame.Part, action: [String: Any]) {
     func action(_ tag: String, _ fields: [String: Any] = [:]) -> [String: Any] {
@@ -247,6 +253,7 @@ public enum WindowAction: Equatable, Sendable {
     case .closePanelTab(let item): (.sidePanel, action("ClosedTab", tab(item)))
     case .togglePanel: (.panelButtons, action("Toggled"))
     case .toggleFullPanel: (.panelButtons, action("ToggledFull"))
+    case .composer(_, let action): (.composer, action.message)
     }
   }
 }

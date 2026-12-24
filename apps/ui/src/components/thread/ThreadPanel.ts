@@ -7,13 +7,11 @@ import { HiramakeClient } from "../../services/HiramakeClient";
 import { InterruptThread, RespondToApproval, SendTurn, SetEffort, SetModel } from "../../services/Commands";
 import { effortLabel, modelDisplayName, threadStatusLabel, tildePath } from "../../state/WorkspaceState";
 import { FullToolOutput } from "../../services/ToolOutputs";
-import { SendKey } from "../../state/SendKey";
+import { AttachmentUrl } from "../../services/Attachments";
 import { WorktreeBranchNoDeps } from "../git/WorktreeBranch";
 import { ProviderName } from "../icon/ProviderLogo";
 import { ApprovalCardNoDeps } from "./ApprovalCard";
 import { ThreadComposerNoDeps } from "./Composer";
-import { attachmentsLayer } from "./PromptCard";
-import { promptQueriesLayer } from "./PromptInput";
 import { ThreadPanelMessage, ThreadPanelModel } from "./lib/ThreadPanelModel";
 import { ThreadTimeline } from "./Timeline";
 import { CloseIcon } from "../icon/glyphs";
@@ -36,7 +34,6 @@ const ThreadPanelDef = Html.component({
     connected: Schema.Boolean,
     /** Its worktree was deleted: the history stays readable, but it takes no more messages. */
     archived: Schema.optional(Schema.Boolean),
-    sendKey: Schema.optional(SendKey),
     agentSettings: Schema.optional(AgentSettings),
     providerCatalog: Schema.optional(Schema.NullOr(ProviderCatalogEntry)),
     modelsLoading: Schema.optional(Schema.Boolean),
@@ -57,7 +54,6 @@ const ThreadPanelDef = Html.component({
           model: $.props.thread.model,
           effort: $.props.thread.effort,
           connected: $.props.connected,
-          ...($.props.sendKey !== undefined ? { sendKey: $.props.sendKey } : {}),
           ...($.props.agentSettings !== undefined ? { agentSettings: $.props.agentSettings } : {}),
           ...($.props.providerCatalog !== undefined ? { providerCatalog: $.props.providerCatalog } : {}),
           ...($.props.modelsLoading !== undefined ? { modelsLoading: $.props.modelsLoading } : {}),
@@ -206,8 +202,7 @@ export const ThreadPanel = ThreadPanelNoDeps.pipe(
       SetModel.layer,
       SetEffort.layer,
       FullToolOutput.layer,
-      promptQueriesLayer,
-      attachmentsLayer,
+      AttachmentUrl.layer,
     ).pipe(Layer.provide(HiramakeClient.layer)),
   ),
 );

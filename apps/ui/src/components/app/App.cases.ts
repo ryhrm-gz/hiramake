@@ -27,7 +27,6 @@ import {
   sampleProviderCatalog,
   sampleWorkspace,
 } from "../../fixtures/workspace";
-import { defaultSendKey } from "../../state/SendKey";
 import { defaultLayout } from "../../state/Layout";
 
 /** Git status per folder of `sampleWorkspace`. */
@@ -89,7 +88,6 @@ const sample = withWorkspace(liveWorkspaceLayer(sampleWorkspace()));
 const model = (overrides: Partial<Case.Case<typeof AppNoDeps>["model"] & object> = {}) => ({
   selectedWorktree: null,
   pendingSeq: null,
-  sendKey: defaultSendKey,
   tabs: {},
   nextTabId: 1,
   creatingWorktrees: [],

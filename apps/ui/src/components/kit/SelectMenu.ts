@@ -94,8 +94,7 @@ export const SelectMenu = Html.component({
 
 /**
  * A labelled select: `selectMenu(h, { key, label, value, options, onPick })`. `fieldClass` and `labelClass` style the
- * wrapper and the label the way the caller's form does. The trigger is as wide as its value. `optionIcon` draws an icon
- * before each option's label, and before the picked one in the trigger.
+ * wrapper and the label the way the caller's form does. The trigger is as wide as its value.
  */
 export const selectMenu = <M>(
   h: Html.H<M>,
@@ -107,7 +106,6 @@ export const selectMenu = <M>(
     readonly disabled?: boolean | undefined;
     readonly fieldClass?: string | undefined;
     readonly labelClass?: string | undefined;
-    readonly optionIcon?: ((value: string) => View.Input<M>) | undefined;
     readonly onPick: (value: string) => M;
   },
 ) =>
@@ -125,7 +123,6 @@ export const selectMenu = <M>(
         select
           .trigger(h.button.class(selectTriggerClass))
           .children(
-            options.optionIcon?.(options.value),
             select.value(h.span),
             select.icon(h.span).attr("aria-hidden", "true").children(ChevronIcon(h)),
           ),
@@ -142,7 +139,6 @@ export const selectMenu = <M>(
                   value: option.kitValue,
                 })
                 .children(
-                  options.optionIcon?.(option.value),
                   select.itemText(h.div).children(option.label),
                   select
                     .itemIndicator({ element: h.span.class("shrink-0 inline-flex"), value: option.kitValue })

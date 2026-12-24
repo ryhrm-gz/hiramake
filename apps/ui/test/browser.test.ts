@@ -1,9 +1,7 @@
 import { expect, test } from "bun:test";
 import { Effect, Stream } from "effect";
 import { ConfirmRemoveProject, CopyText } from "../src/services/Commands";
-import { SendKeyChanges } from "../src/services/AppSettings";
 import { ThreadsToOpen } from "../src/services/ThreadsToOpen";
-import type { SendKey } from "../src/state/SendKey";
 import { setGlobal } from "./globals";
 
 test("confirming and copying use the browser's own dialog and clipboard", async () => {
@@ -36,7 +34,7 @@ test("confirming and copying use the browser's own dialog and clipboard", async 
 
 /** The page's root, whose attributes the app sets. */
 const makeRoot = () => {
-  const dataset: { sendKey?: string; openThread?: string } = {};
+  const dataset: { openThread?: string } = {};
   setGlobal("document", { documentElement: { dataset } });
   const root = { dataset, changed: () => {}, watched: false };
   setGlobal(
@@ -55,30 +53,6 @@ const makeRoot = () => {
   );
   return root;
 };
-
-test("the send key is what the app has set on the page, also when it changes", async () => {
-  const root = makeRoot();
-  const set = (sendKey: string) => {
-    root.dataset.sendKey = sendKey;
-    root.changed();
-  };
-  const seen: Array<SendKey> = [];
-  await Effect.gen(function* () {
-    const changes = yield* SendKeyChanges;
-    // Without one, as in the workbench, it is the default.
-    yield* changes.pipe(
-      Stream.take(3),
-      Stream.runForEach((sendKey) =>
-        Effect.sync(() => {
-          seen.push(sendKey);
-          set(seen.length === 1 ? "enter" : "unknown");
-        }),
-      ),
-    );
-  }).pipe(Effect.provide(SendKeyChanges.layer), Effect.runPromise);
-  expect(seen).toEqual(["mod-enter", "enter", "mod-enter"]);
-  expect(root.watched).toBe(false);
-});
 
 test("a thread that the app asks for is opened once, also one from before the page was there", async () => {
   const root = makeRoot();

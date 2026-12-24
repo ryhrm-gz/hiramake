@@ -1,214 +1,203 @@
-import { expect, test } from "bun:test";
-import { defaultSettings } from "@hiramake/protocol";
+import { describe, expect, test } from "bun:test";
+import { type Attachment, defaultSettings } from "@hiramake/protocol";
+import { ComposerAction } from "@hiramake/protocol/window";
 import { Effect } from "effect";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { CommandError, InterruptThread, SendTurn, SetEffort, SetModel } from "../../src/services/Commands";
+import { HtmlScene } from "effect/ui/html/testing";
+import {
+  ThreadComposerEvents,
+  ThreadComposerMessage,
+  ThreadComposerNoDeps,
+} from "../../src/components/thread/Composer";
+import { clearDraft, editDraft, emptyDraft, messageToSend } from "../../src/components/thread/lib/composerDraft";
 import { sampleProviderCatalog } from "../../src/fixtures/workspace";
-import { SelectMenu } from "../../src/components/kit/SelectMenu";
-import { PromptInput } from "../../src/components/thread/PromptInput";
-import { PromptInputEvents } from "../../src/components/thread/lib/PromptInputModel";
-import { ThreadComposerEvents, ThreadComposerNoDeps } from "../../src/components/thread/Composer";
-import { childProps, pick, selectValues, selectedValue } from "./lib/scene";
+import { CommandError, InterruptThread, SendTurn, SetEffort, SetModel } from "../../src/services/Commands";
+import { shownComposer, typed } from "../composer";
 
-test("ThreadComposer sends the draft, emits Failed/ClearedError, and clears the draft on success", () => {
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(ThreadComposerNoDeps, {
-      threadId: "t1",
-      cwd: "/repo",
-      provider: "claude",
-      status: "idle",
-      model: "default",
-      effort: "high",
-      connected: true,
-    });
-    const sendBtn = HtmlLocator.role("button", { name: "送信" });
+const uploaded = (name: string): Attachment => ({ id: `id-${name}`, name, mimeType: "", size: 1 });
+const added = (key: string) => ComposerAction.AddedFile({ key, name: `${key}.log` });
+const finished = (key: string) => ComposerAction.UploadedFile({ key, attachment: uploaded(`${key}.log`) });
 
-    expect(childProps(s, PromptInput)).toMatchObject({ cwd: "/repo", provider: "claude", variant: "reply" });
-    s.expect(sendBtn)
-      .toBeDisabled()
-      .childEmit(PromptInput, PromptInputEvents.Updated({ value: "Inspect src/index.ts" }))
-      .expect(sendBtn)
-      .toBeDisabled(false)
-      .childEmit(PromptInput, PromptInputEvents.Submitted())
-      .expectExact(SendTurn)
-      .emitted(ThreadComposerEvents.ClearedError());
-    expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", message: { text: "Inspect src/index.ts" } });
-    expect(childProps(s, PromptInput).disabled).toBe(true);
-    s.resolve(SendTurn, { turnId: "turn-1" });
-    expect(childProps(s, PromptInput).value).toBe("");
+describe("a draft", () => {
+  const edited = (...actions: ReadonlyArray<ComposerAction>) => actions.reduce(editDraft, emptyDraft);
 
-    s.childEmit(PromptInput, PromptInputEvents.Updated({ value: "Keep on failure" }))
-      .click(sendBtn)
-      .expectExact(SendTurn)
-      .emitted(ThreadComposerEvents.ClearedError())
-      .fail(SendTurn, new CommandError({ message: "send failed" }))
-      .emitted(ThreadComposerEvents.Failed({ message: "send failed" }));
-    expect(childProps(s, PromptInput).value).toBe("Keep on failure");
-  }).pipe(Effect.scoped, Effect.runSync);
+  test("an upload that ends after its file was removed, or the draft was sent, changes nothing", () => {
+    const removed = edited(added("a"), added("b"), ComposerAction.RemovedFile({ key: "a" }));
+    expect(editDraft(removed, finished("a"))).toEqual(removed);
+    const cleared = clearDraft(removed);
+    expect(editDraft(cleared, finished("b"))).toEqual(cleared);
+    expect(edited(added("a"), ComposerAction.FailedUpload({ key: "a", message: "down" }))).toEqual(emptyDraft);
+  });
+
+  test("a message needs text or a file, and every file uploaded", () => {
+    expect(messageToSend(edited(typed("  ")))).toBeNull();
+    expect(messageToSend(edited(typed(" hi ")))).toEqual({ text: "hi" });
+    expect(messageToSend(edited(typed("hi"), added("a")))).toBeNull();
+    expect(messageToSend(edited(added("a"), finished("a")))).toEqual({ text: "", attachmentIds: ["id-a.log"] });
+  });
+
+  test("a sent one is empty, and still has the app's last edit", () => {
+    expect(clearDraft(edited(typed("hi", 7), added("a")))).toEqual({ text: "", edit: 7, attachments: [] });
+  });
 });
 
-test("ThreadComposer supports interrupt with no session controls", () => {
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(ThreadComposerNoDeps, {
-      threadId: "t1",
-      cwd: "/repo",
-      provider: "claude",
-      status: "running",
-      model: "default",
-      effort: "high",
-      connected: true,
-    });
-    s.click(HtmlLocator.role("button", { name: "中断" }))
-      .expectExact(InterruptThread)
-      .emitted(ThreadComposerEvents.ClearedError());
-    expect(s.pending[0]?.command.args).toEqual({ threadId: "t1" });
-    s.resolve(InterruptThread, { threadId: "t1" })
-      .expect(HtmlLocator.role("button", { name: "Stop Thread" }))
-      .toBeAbsent()
-      .expect(HtmlLocator.role("button", { name: "Resume Thread" }))
-      .toBeAbsent();
-  }).pipe(Effect.scoped, Effect.runSync);
-});
+const claudeCatalog = sampleProviderCatalog.find(({ provider }) => provider === "claude")!;
+const props = {
+  threadId: "t1",
+  cwd: "/repo",
+  provider: "claude",
+  status: "idle",
+  model: "claude-opus-5-5",
+  effort: "high",
+  connected: true,
+  agentSettings: defaultSettings.agents.claude,
+  providerCatalog: claudeCatalog,
+} as const;
 
-test("ThreadComposer switches model via composer select without Permission mode", () => {
-  Effect.gen(function* () {
-    const claudeCatalog = sampleProviderCatalog.find((p) => p.provider === "claude")!;
-    const s = yield* HtmlScene.make(ThreadComposerNoDeps, {
-      threadId: "t1",
-      cwd: "/repo",
-      provider: "claude",
-      status: "idle",
-      model: "claude-opus-5-5",
-      effort: "high",
-      connected: true,
-      agentSettings: defaultSettings.agents.claude,
-      providerCatalog: claudeCatalog,
-    });
-    const modelSelect = HtmlLocator.role("combobox", { name: "Model" });
+/** A composer, and what the user does in it. */
+const makeScene = (given: Parameters<typeof HtmlScene.make<typeof ThreadComposerNoDeps>>[1] = props) =>
+  Effect.map(HtmlScene.make(ThreadComposerNoDeps, given), (s) => {
+    shownComposer(s);
+    const act = (action: ComposerAction) => s.subscription('composer:"t1"', ThreadComposerMessage.Acted({ action }));
+    return { s, act, shown: () => shownComposer(s) };
+  });
 
-    s.expect(HtmlLocator.role("combobox", { name: "権限モード" }))
-      .toBeAbsent()
-      .expect(modelSelect)
-      .toExist();
-    expect(selectedValue(s, "model", "Model")).toBe("opus");
-    expect(selectValues(s, "model", "Model")).toEqual(["default", "opus", "sonnet", "haiku"]);
+const run = <A>(effect: Effect.Effect<A, any, any>) =>
+  Effect.runSync(Effect.scoped(effect) as Effect.Effect<A>);
 
-    s.childEmit(SelectMenu, "model", pick("sonnet")).expectExact(SetModel).emitted(ThreadComposerEvents.ClearedError());
-    expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", model: "sonnet" });
-    s.resolve(SetModel, { model: "sonnet" });
-  }).pipe(Effect.scoped, Effect.runSync);
-});
+test("ThreadComposer sends the draft, and clears it once it is sent", () =>
+  run(
+    Effect.gen(function* () {
+      const { s, act, shown } = yield* makeScene();
+      expect(shown()).toMatchObject({ variant: "reply", cwd: "/repo", provider: "claude", sending: false });
+      act(ComposerAction.Submitted()).expectNone();
+      act(typed("Inspect src/index.ts", 3));
+      expect(shown().draft).toEqual({ text: "Inspect src/index.ts", edit: 3, attachments: [] });
 
-test("ThreadComposer keeps hidden current model selectable and disables model/effort selects while running", () => {
-  const claudeCatalog = sampleProviderCatalog.find((p) => p.provider === "claude")!;
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(ThreadComposerNoDeps, {
-      threadId: "t1",
-      cwd: "/repo",
-      provider: "claude",
-      status: "idle",
-      model: "claude-opus-5-5",
-      effort: "high",
-      connected: true,
-      agentSettings: { permissionMode: "default", defaultModel: null, defaultEffort: null, visibleModels: ["sonnet"] },
-      providerCatalog: claudeCatalog,
-    });
-    const modelSelect = HtmlLocator.role("combobox", { name: "Model" });
-    const effortSelect = HtmlLocator.role("combobox", { name: "Effort" });
-    expect(selectValues(s, "model", "Model")).toEqual(["claude-opus-5-5", "sonnet"]);
-    expect(selectedValue(s, "model", "Model")).toBe("claude-opus-5-5");
-    expect(selectedValue(s, "effort", "Effort")).toBe("high");
-    s.expect(modelSelect)
-      .toBeDisabled(false)
-      .expect(effortSelect)
-      .toBeDisabled(false)
-      .childEmit(SelectMenu, "effort", pick("xhigh"))
-      .expectExact(SetEffort)
-      .emitted(ThreadComposerEvents.ClearedError());
-    expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", effort: "xhigh" });
-    s.resolve(SetEffort, { effort: "xhigh" })
-      .props({
-        threadId: "t1",
-        cwd: "/repo",
-        provider: "claude",
-        status: "running",
-        model: "claude-opus-5-5",
-        effort: "xhigh",
-        connected: true,
-        agentSettings: {
-          permissionMode: "default",
-          defaultModel: null,
-          defaultEffort: null,
-          visibleModels: ["sonnet"],
-        },
-        providerCatalog: claudeCatalog,
-      })
-      .expect(modelSelect)
-      .toBeDisabled()
-      .expect(effortSelect)
-      .toBeDisabled();
-  }).pipe(Effect.scoped, Effect.runSync);
-});
+      act(ComposerAction.Submitted()).emitted(ThreadComposerEvents.ClearedError()).expectExact(SendTurn);
+      expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", message: { text: "Inspect src/index.ts" } });
+      expect(shown().sending).toBe(true);
+      s.resolve(SendTurn, { turnId: "turn-1" });
+      expect(shown()).toMatchObject({ sending: false, draft: { text: "", edit: 3 } });
 
-test("ThreadComposer keeps what is written during a turn, and does not send it", () => {
-  const props = {
-    threadId: "t1",
-    cwd: "/repo",
-    provider: "claude",
-    status: "running",
-    model: "default",
-    effort: "high",
-    connected: true,
-  } as const;
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(ThreadComposerNoDeps, props);
-    s.childEmit(PromptInput, PromptInputEvents.Updated({ value: "And then this" }))
-      .childEmit(PromptInput, PromptInputEvents.Submitted())
-      .expectNone();
-    expect(childProps(s, PromptInput)).toMatchObject({ value: "And then this", disabled: false });
-    s.props({ ...props, status: "idle", connected: false })
-      .childEmit(PromptInput, PromptInputEvents.Submitted())
-      .expectNone()
-      .props({ ...props, status: "idle" })
-      .childEmit(PromptInput, PromptInputEvents.Submitted())
-      .emitted(ThreadComposerEvents.ClearedError())
-      .expectExact(SendTurn);
-    expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", message: { text: "And then this" } });
-    s.resolve(SendTurn, { turnId: "turn-1" });
-  }).pipe(Effect.scoped, Effect.runSync);
-});
+      act(typed("Keep on failure", 4));
+      act(ComposerAction.Submitted()).emitted(ThreadComposerEvents.ClearedError());
+      s.fail(SendTurn, new CommandError({ message: "send failed" })).emitted(
+        ThreadComposerEvents.Failed({ message: "send failed" }),
+      );
+      expect(shown().draft.text).toBe("Keep on failure");
+    }),
+  ));
 
-test("ThreadComposer reports a model, an effort and an interrupt that did not go through", () => {
-  const props = {
-    threadId: "t1",
-    cwd: "/repo",
-    provider: "claude",
-    status: "idle",
-    model: "opus",
-    effort: "high",
-    connected: true,
-    agentSettings: defaultSettings.agents.claude,
-    providerCatalog: sampleProviderCatalog.find((p) => p.provider === "claude")!,
-  } as const;
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(ThreadComposerNoDeps, props);
-    s.childEmit(SelectMenu, "model", pick("sonnet"))
-      .emitted(ThreadComposerEvents.ClearedError())
-      .fail(SetModel, new CommandError({ message: "no such model" }))
-      .emitted(ThreadComposerEvents.Failed({ message: "no such model" }))
-      .childEmit(SelectMenu, "effort", pick("low"))
-      .emitted(ThreadComposerEvents.ClearedError())
-      .fail(SetEffort, new CommandError({ message: "no such effort" }))
-      .emitted(ThreadComposerEvents.Failed({ message: "no such effort" }))
-      // The effort it already has is not set again
-      .childEmit(SelectMenu, "effort", pick("high"))
-      .expectNone()
-      .props({ ...props, status: "running" })
-      .click(HtmlLocator.role("button", { name: "中断" }))
-      .emitted(ThreadComposerEvents.ClearedError())
-      .fail(InterruptThread, new CommandError({ message: "gone" }))
-      .emitted(ThreadComposerEvents.Failed({ message: "gone" }))
-      .expect(HtmlLocator.role("button", { name: "中断" }))
-      .toBeDisabled(false);
-  }).pipe(Effect.scoped, Effect.runSync);
-});
+test("ThreadComposer sends files once they are uploaded, and says why one is not", () =>
+  run(
+    Effect.gen(function* () {
+      const { s, act, shown } = yield* makeScene();
+      act(added("a")).emitted(ThreadComposerEvents.ClearedError());
+      act(added("b")).emitted(ThreadComposerEvents.ClearedError());
+      act(finished("a"));
+      act(ComposerAction.Submitted()).expectNone();
+      act(ComposerAction.FailedUpload({ key: "b", message: "down" })).emitted(
+        ThreadComposerEvents.Failed({ message: "down" }),
+      );
+      act(ComposerAction.RejectedFiles({ message: "too large" })).emitted(
+        ThreadComposerEvents.Failed({ message: "too large" }),
+      );
+      expect(shown().draft.attachments).toEqual([{ key: "a", name: "a.log", attachment: uploaded("a.log") }]);
+      act(ComposerAction.Submitted()).emitted(ThreadComposerEvents.ClearedError()).expectExact(SendTurn);
+      expect(s.pending[0]?.command.args).toMatchObject({ message: { text: "", attachmentIds: ["id-a.log"] } });
+      s.resolve(SendTurn, { turnId: "turn-1" });
+      expect(shown().draft.attachments).toEqual([]);
+    }),
+  ));
+
+test("ThreadComposer keeps what is written during a turn, and does not send it", () =>
+  run(
+    Effect.gen(function* () {
+      const { s, act, shown } = yield* makeScene({ ...props, status: "running" });
+      act(typed("And then this"));
+      act(ComposerAction.Submitted()).expectNone();
+      expect(shown()).toMatchObject({ running: true, sending: false, draft: { text: "And then this" } });
+      s.props({ ...props, connected: false });
+      act(ComposerAction.Submitted()).expectNone();
+      s.props(props);
+      act(ComposerAction.Submitted()).emitted(ThreadComposerEvents.ClearedError()).expectExact(SendTurn);
+      s.resolve(SendTurn, { turnId: "turn-1" });
+    }),
+  ));
+
+test("ThreadComposer interrupts a turn, and only while one runs", () =>
+  run(
+    Effect.gen(function* () {
+      const { s, act, shown } = yield* makeScene();
+      act(ComposerAction.Interrupted()).expectNone();
+      s.props({ ...props, status: "running" });
+      act(ComposerAction.Interrupted()).emitted(ThreadComposerEvents.ClearedError()).expectExact(InterruptThread);
+      expect(s.pending[0]?.command.args).toEqual({ threadId: "t1" });
+      expect(shown().interrupting).toBe(true);
+      s.fail(InterruptThread, new CommandError({ message: "gone" })).emitted(
+        ThreadComposerEvents.Failed({ message: "gone" }),
+      );
+      expect(shown().interrupting).toBe(false);
+    }),
+  ));
+
+test("ThreadComposer changes the model and the effort, but not during a turn", () =>
+  run(
+    Effect.gen(function* () {
+      const { s, act, shown } = yield* makeScene();
+      expect(shown().model).toMatchObject({ value: "opus", disabled: false });
+      expect(shown().model.options.map(({ value }) => value)).toEqual(["default", "opus", "sonnet", "haiku"]);
+      act(ComposerAction.PickedModel({ value: "sonnet" }))
+        .emitted(ThreadComposerEvents.ClearedError())
+        .expectExact(SetModel);
+      expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", model: "sonnet" });
+      expect(shown().model.disabled).toBe(true);
+      expect(shown().effort?.disabled).toBe(true);
+      s.fail(SetModel, new CommandError({ message: "no such model" })).emitted(
+        ThreadComposerEvents.Failed({ message: "no such model" }),
+      );
+      // The effort it already has is not set again.
+      act(ComposerAction.PickedEffort({ value: "high" })).expectNone();
+      act(ComposerAction.PickedEffort({ value: "xhigh" }))
+        .emitted(ThreadComposerEvents.ClearedError())
+        .expectExact(SetEffort);
+      expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", effort: "xhigh" });
+      s.resolve(SetEffort, { effort: "xhigh" }).props({ ...props, status: "running" });
+      expect([shown().model.disabled, shown().effort?.disabled]).toEqual([true, true]);
+      act(ComposerAction.PickedModel({ value: "haiku" })).expectNone();
+    }),
+  ));
+
+test("ThreadComposer still offers a thread's model that the settings hide", () =>
+  run(
+    Effect.gen(function* () {
+      const { shown } = yield* makeScene({
+        ...props,
+        agentSettings: { ...props.agentSettings, visibleModels: ["sonnet"] },
+      });
+      expect(shown().model.value).toBe("claude-opus-5-5");
+      expect(shown().model.options.map(({ value }) => value)).toEqual(["claude-opus-5-5", "sonnet"]);
+      expect(shown().effort?.value).toBe("high");
+    }),
+  ));
+
+test("ThreadComposer offers Antigravity's models and efforts", () =>
+  run(
+    Effect.gen(function* () {
+      const { shown } = yield* makeScene({
+        ...props,
+        provider: "antigravity",
+        model: "gemini-4-neon",
+        agentSettings: defaultSettings.agents.antigravity,
+        providerCatalog: sampleProviderCatalog.find(({ provider }) => provider === "antigravity")!,
+      });
+      expect(shown().provider).toBe("antigravity");
+      expect(shown().model.options.map(({ value }) => value)).toEqual([
+        "gemini-4-neon",
+        "gemini-4-carbon",
+        "gemini-pro-orchestrator-neon",
+        "claude-opus-5-5",
+      ]);
+      expect(shown().effort?.options.map(({ value }) => value)).toEqual(["low", "medium", "high", "xhigh"]);
+    }),
+  ));

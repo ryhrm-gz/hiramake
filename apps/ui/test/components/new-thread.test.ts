@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
-import { defaultSettings, type Settings } from "@hiramake/protocol";
+import type { Settings } from "@hiramake/protocol";
+import { ComposerAction, type ComposerMenu } from "@hiramake/protocol/window";
 import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { TestHost } from "effect/ui/testing";
 import { AppNoDeps } from "../../src/components/app/App";
+import { autoTabId } from "../../src/components/app/lib/tabs";
 import {
   AddProject,
   CommandError,
@@ -25,178 +27,84 @@ import { testConnection } from "../connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
 import { sampleProviderCatalog } from "../../src/fixtures/workspace";
 import {
-  NewThreadConfigRow,
-  NewThreadConfigRowEvents,
   NewThreadPanelEvents,
+  NewThreadPanelMessage,
   NewThreadPanelNoDeps,
 } from "../../src/components/thread/NewThreadPanel";
-import { SelectMenu } from "../../src/components/kit/SelectMenu";
 import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
-import { PromptInput } from "../../src/components/thread/PromptInput";
-import { EditPrompt } from "../../src/components/thread/lib/PromptEditor";
-import { PromptInputEvents } from "../../src/components/thread/lib/PromptInputModel";
-import { typedPrompt } from "../prompt-editor";
+import { act, shownComposer, typed } from "../composer";
 import { makeProject, makeWorkspace } from "./lib/builders";
 import { unusedGitLayers, unusedTerminalLayers } from "./lib/layers";
-import { childProps, pick, selectValues, showing } from "./lib/scene";
 
-test("NewThreadConfigRow renders provider, model, effort selects and loading/default states", () => {
-  const agentsSettings: Settings["agents"] = {
-    claude: {
-      permissionMode: "acceptEdits",
-      defaultModel: "opus",
-      defaultEffort: "xhigh",
-      visibleModels: ["opus", "sonnet", "haiku"],
-    },
-    antigravity: {
-      permissionMode: "auto",
-      defaultModel: null,
-      defaultEffort: null,
-      visibleModels: ["gemini-4-neon", "gemini-4-carbon", "gemini-pro-orchestrator-neon"],
-    },
-  };
+const agentsSettings: Settings["agents"] = {
+  claude: {
+    permissionMode: "acceptEdits",
+    defaultModel: "opus",
+    defaultEffort: "xhigh",
+    visibleModels: ["opus", "sonnet", "haiku"],
+  },
+  antigravity: {
+    permissionMode: "auto",
+    defaultModel: null,
+    defaultEffort: null,
+    visibleModels: ["gemini-4-neon", "gemini-4-carbon", "gemini-pro-orchestrator-neon"],
+  },
+};
+const props = {
+  id: "new-1",
+  cwd: "/workspace",
+  title: "workspace · main",
+  connected: true,
+  agentsSettings,
+  providerCatalog: sampleProviderCatalog,
+};
 
+/** A new thread's panel, and what the user does in its composer. */
+const makeScene = (given: Parameters<typeof HtmlScene.make<typeof NewThreadPanelNoDeps>>[1] = props) =>
+  Effect.map(HtmlScene.make(NewThreadPanelNoDeps, given), (s) => {
+    shownComposer(s);
+    const act = (action: ComposerAction) => s.subscription('composer:"new-1"', NewThreadPanelMessage.Acted({ action }));
+    return { s, act, shown: () => shownComposer(s) };
+  });
+
+const values = (menu: ComposerMenu | null) => menu?.options.map(({ value }) => value);
+
+test("NewThreadPanel offers the models and efforts of the settings and the catalog", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(NewThreadConfigRow, {
-      provider: "claude",
-      model: "",
-      effort: "",
-      starting: false,
-      agentsSettings,
-      providerCatalog: sampleProviderCatalog,
-      modelsLoading: false,
-    });
+    const { s, act, shown } = yield* makeScene();
+    expect(shown()).toMatchObject({ variant: "start", cwd: "/workspace", provider: "claude", running: false });
+    expect(values(shown().model)).toEqual(["opus", "sonnet", "haiku"]);
+    expect([shown().model.value, shown().effort?.value]).toEqual(["opus", "xhigh"]);
 
-    const providerSelect = HtmlLocator.role("combobox", { name: "Provider" });
-    const modelSelect = HtmlLocator.role("combobox", { name: "Model" });
-    const effortSelect = HtmlLocator.role("combobox", { name: "Effort" });
+    // Sonnet has no xhigh, and Haiku no levels at all.
+    act(ComposerAction.PickedModel({ value: "sonnet" }));
+    expect(shown().effort?.value).toBe("high");
+    act(ComposerAction.PickedModel({ value: "haiku" }));
+    expect(shown().effort).toBeNull();
 
-    // Permission mode select is removed from NewThreadPanel
-    s.expect(HtmlLocator.role("combobox", { name: "権限モード" })).toBeAbsent();
-    expect(selectValues(s, "model", "Model")).toEqual(["opus", "sonnet", "haiku"]);
-    s.expect(modelSelect).toHaveText(showing("Opus 5.5")).expect(effortSelect).toHaveText(showing("Extra High"));
+    act(ComposerAction.PickedProvider({ provider: "antigravity" }));
+    expect(shown().provider).toBe("antigravity");
+    expect(values(shown().model)).toEqual(["gemini-4-neon", "gemini-4-carbon", "gemini-pro-orchestrator-neon"]);
+    expect(shown().effort?.value).toBe("high");
 
-    // Switching to sonnet clamps xhigh -> high; switching to haiku hides effort select
-    s.childEmit(SelectMenu, "model", pick("sonnet"))
-      .emitted(NewThreadConfigRowEvents.ChangedModel({ value: "sonnet" }))
-      .props({
-        provider: "claude",
-        model: "sonnet",
-        effort: "",
-        starting: false,
-        agentsSettings,
-        providerCatalog: sampleProviderCatalog,
-        modelsLoading: false,
-      })
-      .expect(effortSelect)
-      .toHaveText(showing("High"))
-      .props({
-        provider: "claude",
-        model: "haiku",
-        effort: "",
-        starting: false,
-        agentsSettings,
-        providerCatalog: sampleProviderCatalog,
-        modelsLoading: false,
-      })
-      .expect(effortSelect)
-      .toBeAbsent();
-
-    s.childEmit(SelectMenu, "provider", pick("antigravity"))
-      .emitted(NewThreadConfigRowEvents.ChangedProvider({ provider: "antigravity" }))
-      .props({
-        provider: "antigravity",
-        model: "",
-        effort: "",
-        starting: false,
-        agentsSettings,
-        providerCatalog: sampleProviderCatalog,
-        modelsLoading: false,
-      })
-      .expect(providerSelect)
-      .toHaveText(showing("Antigravity"));
-    expect(selectValues(s, "model", "Model")).toEqual([
-      "gemini-4-neon",
-      "gemini-4-carbon",
-      "gemini-pro-orchestrator-neon",
-    ]);
-    s.expect(effortSelect).toHaveText(showing("High"));
-
-    // Loading / unavailable catalog fallback
-    s.props({
-      provider: "claude",
-      model: "",
-      effort: "",
-      starting: false,
-      agentsSettings: defaultSettings.agents,
-      modelsLoading: true,
-    })
-      .expect(modelSelect)
-      .toBeDisabled()
-      .expect(modelSelect)
-      .toHaveText(showing("読み込み中…"))
-      .props({
-        provider: "claude",
-        model: "",
-        effort: "",
-        starting: false,
-        agentsSettings: defaultSettings.agents,
-        modelsLoading: false,
-      })
-      .expect(modelSelect)
-      .toBeDisabled(false)
-      .expect(modelSelect)
-      .toHaveText(showing("デフォルト"));
+    const bare = { id: "new-1", cwd: "/workspace", title: "workspace · main", connected: true };
+    s.props({ ...bare, modelsLoading: true });
+    act(ComposerAction.PickedProvider({ provider: "claude" }));
+    expect(shown().model).toEqual({ value: "", options: [{ value: "", label: "読み込み中…" }], disabled: true });
+    s.props({ ...bare, modelsLoading: false });
+    expect(shown().model).toEqual({ value: "", options: [{ value: "", label: "デフォルト" }], disabled: false });
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("NewThreadPanel switches provider, updates model and effort selects from settings and catalog, sends without permissionMode, and emits Started", () => {
+test("NewThreadPanel starts a thread with what is picked, and emits Started", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(NewThreadPanelNoDeps, {
-      cwd: "/workspace",
-      title: "workspace · main",
-      connected: true,
-      agentsSettings: {
-        claude: {
-          permissionMode: "acceptEdits",
-          defaultModel: "opus",
-          defaultEffort: "xhigh",
-          visibleModels: ["opus", "sonnet", "haiku"],
-        },
-        antigravity: {
-          permissionMode: "auto",
-          defaultModel: null,
-          defaultEffort: null,
-          visibleModels: ["gemini-4-neon", "gemini-4-carbon", "gemini-pro-orchestrator-neon"],
-        },
-      },
-      providerCatalog: sampleProviderCatalog,
-    });
-    const sendBtn = HtmlLocator.role("button", { name: "送信" });
-
-    s.expect(sendBtn)
-      .toBeDisabled()
-      .childEmit(NewThreadConfigRow, NewThreadConfigRowEvents.ChangedProvider({ provider: "antigravity" }))
-      .childEmit(NewThreadConfigRow, NewThreadConfigRowEvents.ChangedEffort({ value: "xhigh" }))
-      .childEmit(NewThreadConfigRow, NewThreadConfigRowEvents.ChangedModel({ value: "gemini-4-carbon" }));
-    expect(childProps(s, NewThreadConfigRow)).toMatchObject({
-      provider: "antigravity",
-      model: "gemini-4-carbon",
-      effort: "xhigh",
-    });
-
-    expect(childProps(s, PromptInput)).toMatchObject({
-      cwd: "/workspace",
-      provider: "antigravity",
-      sendKey: "mod-enter",
-      variant: "start",
-    });
-
-    s.childEmit(PromptInput, PromptInputEvents.Updated({ value: "Inspect repo" }))
-      .expect(sendBtn)
-      .toBeDisabled(false)
-      .childEmit(PromptInput, PromptInputEvents.Submitted())
-      .expectExact(StartThread);
+    const { s, act, shown } = yield* makeScene();
+    act(ComposerAction.Submitted()).expectNone();
+    act(ComposerAction.PickedProvider({ provider: "antigravity" }));
+    act(ComposerAction.PickedEffort({ value: "xhigh" }));
+    act(ComposerAction.PickedModel({ value: "gemini-4-carbon" }));
+    act(typed("Inspect repo"));
+    act(ComposerAction.Submitted()).expectExact(StartThread);
     expect(s.pending[0]?.command.args).toEqual({
       provider: "antigravity",
       cwd: "/workspace",
@@ -204,49 +112,40 @@ test("NewThreadPanel switches provider, updates model and effort selects from se
       effort: "high",
       initialMessage: { text: "Inspect repo" },
     });
+    expect(shown()).toMatchObject({ sending: true, model: { disabled: true }, effort: { disabled: true } });
     s.resolve(StartThread, { threadId: "t-agy" }).emitted(NewThreadPanelEvents.Started({ threadId: "t-agy" }));
-    expect(childProps(s, PromptInput).value).toBe("");
+    expect(shown().draft.text).toBe("");
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("NewThreadPanel shows loading/default option when catalog is unavailable", () => {
+test("NewThreadPanel keeps the draft and its files when the thread does not start", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(NewThreadPanelNoDeps, {
-      cwd: "/workspace",
-      title: "workspace · main",
-      connected: true,
-      modelsLoading: true,
+    const { s, act, shown } = yield* makeScene();
+    const alert = HtmlLocator.role("alert");
+    act(typed("First line"));
+    act(ComposerAction.AddedFile({ key: "a", name: "a.log" }));
+    act(ComposerAction.UploadedFile({ key: "a", attachment: { id: "id-a", name: "a.log", mimeType: "", size: 1 } }));
+    act(ComposerAction.Submitted()).expectExact(StartThread);
+    expect(s.pending[0]?.command.args).toMatchObject({
+      initialMessage: { text: "First line", attachmentIds: ["id-a"] },
     });
-    expect(childProps(s, NewThreadConfigRow).modelsLoading).toBe(true);
-    s.props({ cwd: "/workspace", title: "workspace · main", connected: true, modelsLoading: false });
-    expect(childProps(s, NewThreadConfigRow).modelsLoading).toBe(false);
+    s.fail(StartThread, new CommandError({ message: "Provider down" })).expect(alert).toHaveText(/Provider down/);
+    expect(shown().draft).toMatchObject({ text: "First line", attachments: [{ key: "a" }] });
+    s.click(HtmlLocator.role("button", { name: "エラーを閉じる" })).expect(alert).toBeAbsent();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("NewThreadPanel preserves draft on StartThread failure", () => {
+test("NewThreadPanel says why a file is not attached", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(NewThreadPanelNoDeps, {
-      cwd: "/workspace",
-      title: "workspace · main",
-      connected: true,
-      sendKey: "enter",
-    });
-    expect(childProps(s, PromptInput).sendKey).toBe("enter");
-
-    s.childEmit(PromptInput, PromptInputEvents.Updated({ value: "First line" }))
-      .click(HtmlLocator.role("button", { name: "送信" }))
-      .expectExact(StartThread)
-      .fail(StartThread, new CommandError({ message: "Provider down" }))
-      .expect(HtmlLocator.role("alert"))
-      .toHaveText(/Provider down/);
-    expect(childProps(s, PromptInput).value).toBe("First line");
-    s.click(HtmlLocator.role("button", { name: "エラーを閉じる" }))
-      .expect(HtmlLocator.role("alert"))
-      .toBeAbsent()
-      .childEmit(PromptInput, PromptInputEvents.Submitted())
-      .expectExact(StartThread)
-      .resolve(StartThread, { threadId: "t1" })
-      .emitted(NewThreadPanelEvents.Started({ threadId: "t1" }));
+    const { s, act, shown } = yield* makeScene();
+    const alert = HtmlLocator.role("alert");
+    act(ComposerAction.RejectedFiles({ message: "too large" }));
+    s.expect(alert).toHaveText(/too large/);
+    act(ComposerAction.AddedFile({ key: "a", name: "a.log" }));
+    s.expect(alert).toBeAbsent();
+    act(ComposerAction.FailedUpload({ key: "a", message: "down" }));
+    s.expect(alert).toHaveText(/down/);
+    expect(shown().draft.attachments).toEqual([]);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -309,15 +208,11 @@ test("App submits NewThreadPanel through HiramakeClient POST /threads with initi
 
   await Effect.gen(function* () {
     const play = yield* HtmlPlay.make(AppTest, {});
-    const modelSelect = HtmlLocator.role("combobox", { name: "Model" });
-    const sendBtn = HtmlLocator.role("button", { name: "送信" });
-
     yield* play.expect(HtmlLocator.role("heading", { name: "my-app · main" })).toExist();
-    yield* play.click(modelSelect);
-    yield* play.click(HtmlLocator.role("option", { name: "Sonnet 5.5" }));
-    yield* play.expect(modelSelect).toHaveText(showing("Sonnet 5.5"));
-    yield* play.mounted(EditPrompt, typedPrompt("Build sidebar"));
-    yield* play.click(sendBtn);
+    const composer = autoTabId("/tmp/my-app");
+    yield* act(composer, ComposerAction.PickedModel({ value: "sonnet" }));
+    yield* act(composer, typed("Build sidebar"));
+    yield* act(composer, ComposerAction.Submitted());
     yield* play.expect(HtmlLocator.role("heading", { name: "スレッドを開始中…" })).toExist();
 
     expect(requests).toEqual([

@@ -5,6 +5,7 @@ import { Mount } from "effect/ui";
 import { TerminalClientMessage, TerminalServerMessage } from "@hiramake/protocol";
 import { ServerConnection, signedSocketUrl } from "../../../services/ServerConnection";
 import { onColorSchemeChange, terminalTheme } from "./terminalTheme";
+import { takeKeyboard } from "../../app/lib/windowParts";
 
 export const TerminalMountEvent = Schema.Union([
   Schema.TaggedStruct("Connected", {}),
@@ -171,6 +172,7 @@ export const AttachTerminal = Mount.makeStream(
           sendResize();
           if (lastCols === 0) scheduleFit();
           term.focus();
+          takeKeyboard();
         };
 
         ws.onmessage = (ev) => {

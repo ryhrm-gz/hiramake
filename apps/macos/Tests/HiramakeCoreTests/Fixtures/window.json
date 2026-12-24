@@ -198,23 +198,99 @@
         "full": false,
         "terminalRunning": true
       }
+    },
+    {
+      "part": "Composer",
+      "id": "t1",
+      "state": {
+        "variant": "start",
+        "cwd": "/wt/two",
+        "provider": "claude",
+        "draft": {
+          "text": "/review @src/a.ts",
+          "edit": 3,
+          "attachments": [
+            {
+              "key": "k1",
+              "name": "shot.png",
+              "attachment": {
+                "id": "att-1",
+                "name": "shot.png",
+                "mimeType": "image/png",
+                "size": 2048
+              }
+            },
+            {
+              "key": "k2",
+              "name": "log.txt",
+              "attachment": null
+            }
+          ]
+        },
+        "model": {
+          "value": "opus",
+          "options": [
+            {
+              "value": "opus",
+              "label": "Opus"
+            },
+            {
+              "value": "haiku",
+              "label": "Haiku"
+            }
+          ],
+          "disabled": false
+        },
+        "effort": {
+          "value": "",
+          "options": [
+            {
+              "value": "",
+              "label": "デフォルト"
+            },
+            {
+              "value": "high",
+              "label": "High"
+            }
+          ],
+          "disabled": true
+        },
+        "connected": true,
+        "sending": false,
+        "running": false,
+        "interrupting": false
+      }
+    },
+    {
+      "part": "ComposerPlace",
+      "id": "t1",
+      "state": {
+        "x": 286.5,
+        "y": 600,
+        "width": 720,
+        "height": 96,
+        "covered": false
+      }
     }
   ],
   "actions": [
     {
       "part": "Sidebar",
+      "id": "",
       "action": {
         "_tag": "ClickedAddProject"
       }
     },
     {
       "part": "Sidebar",
+      "id": "",
       "action": {
         "_tag": "DismissedError"
       }
     },
     {
       "part": "Sidebar",
+      "id": "",
       "action": {
         "_tag": "ToggledProject",
         "cwd": "/code/app",
@@ -223,6 +299,7 @@
     },
     {
       "part": "Sidebar",
+      "id": "",
       "action": {
         "_tag": "ClickedCreateWorktree",
         "projectCwd": "/code/app"
@@ -230,6 +307,7 @@
     },
     {
       "part": "Sidebar",
+      "id": "",
       "action": {
         "_tag": "ClickedRemoveProject",
         "cwd": "/code/app"
@@ -237,6 +315,7 @@
     },
     {
       "part": "Sidebar",
+      "id": "",
       "action": {
         "_tag": "SelectedWorktree",
         "path": "/wt/two"
@@ -244,6 +323,7 @@
     },
     {
       "part": "Sidebar",
+      "id": "",
       "action": {
         "_tag": "ClickedRemoveWorktree",
         "path": "/wt/two"
@@ -251,6 +331,7 @@
     },
     {
       "part": "TabBar",
+      "id": "",
       "action": {
         "_tag": "SelectedTab",
         "key": "t2"
@@ -258,6 +339,7 @@
     },
     {
       "part": "TabBar",
+      "id": "",
       "action": {
         "_tag": "MovedTab",
         "key": "t1",
@@ -266,6 +348,7 @@
     },
     {
       "part": "TabBar",
+      "id": "",
       "action": {
         "_tag": "ClosedTab",
         "key": "t1"
@@ -273,18 +356,21 @@
     },
     {
       "part": "TabBar",
+      "id": "",
       "action": {
         "_tag": "ClickedNewTab"
       }
     },
     {
       "part": "TabBar",
+      "id": "",
       "action": {
         "_tag": "ClickedNewTerminal"
       }
     },
     {
       "part": "TabBar",
+      "id": "",
       "action": {
         "_tag": "SelectedPanelTab",
         "tab": "changes"
@@ -292,6 +378,7 @@
     },
     {
       "part": "TabBar",
+      "id": "",
       "action": {
         "_tag": "ClosedPanelTab",
         "tab": null
@@ -299,6 +386,7 @@
     },
     {
       "part": "BranchMenu",
+      "id": "",
       "action": {
         "_tag": "PickedItem",
         "value": "commit"
@@ -306,12 +394,14 @@
     },
     {
       "part": "SidePanel",
+      "id": "",
       "action": {
         "_tag": "ClickedNewTerminal"
       }
     },
     {
       "part": "SidePanel",
+      "id": "",
       "action": {
         "_tag": "SelectedTab",
         "tab": "files"
@@ -319,6 +409,7 @@
     },
     {
       "part": "SidePanel",
+      "id": "",
       "action": {
         "_tag": "ClosedTab",
         "tab": null
@@ -326,14 +417,111 @@
     },
     {
       "part": "PanelButtons",
+      "id": "",
       "action": {
         "_tag": "Toggled"
       }
     },
     {
       "part": "PanelButtons",
+      "id": "",
       "action": {
         "_tag": "ToggledFull"
+      }
+    },
+    {
+      "part": "Composer",
+      "id": "t1",
+      "action": {
+        "_tag": "Edited",
+        "text": "hi",
+        "edit": 4
+      }
+    },
+    {
+      "part": "Composer",
+      "id": "t1",
+      "action": {
+        "_tag": "AddedFile",
+        "key": "k3",
+        "name": "b.png"
+      }
+    },
+    {
+      "part": "Composer",
+      "id": "t1",
+      "action": {
+        "_tag": "UploadedFile",
+        "key": "k3",
+        "attachment": {
+          "id": "att-1",
+          "name": "shot.png",
+          "mimeType": "image/png",
+          "size": 2048
+        }
+      }
+    },
+    {
+      "part": "Composer",
+      "id": "t1",
+      "action": {
+        "_tag": "FailedUpload",
+        "key": "k3",
+        "message": "down"
+      }
+    },
+    {
+      "part": "Composer",
+      "id": "t1",
+      "action": {
+        "_tag": "RejectedFiles",
+        "message": "too large"
+      }
+    },
+    {
+      "part": "Composer",
+      "id": "t1",
+      "action": {
+        "_tag": "RemovedFile",
+        "key": "k1"
+      }
+    },
+    {
+      "part": "Composer",
+      "id": "t1",
+      "action": {
+        "_tag": "PickedProvider",
+        "provider": "antigravity"
+      }
+    },
+    {
+      "part": "Composer",
+      "id": "t1",
+      "action": {
+        "_tag": "PickedModel",
+        "value": "haiku"
+      }
+    },
+    {
+      "part": "Composer",
+      "id": "t1",
+      "action": {
+        "_tag": "PickedEffort",
+        "value": "high"
+      }
+    },
+    {
+      "part": "Composer",
+      "id": "t1",
+      "action": {
+        "_tag": "Submitted"
+      }
+    },
+    {
+      "part": "Composer",
+      "id": "t1",
+      "action": {
+        "_tag": "Interrupted"
       }
     }
   ]

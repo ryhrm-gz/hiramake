@@ -27,7 +27,7 @@ export const withToasts = <M, R>(h: Html.H<M>, content: View.Node<M, R>) =>
       h.div.class("contents").children(
         content,
         ToasterRelay(h, {}),
-        toasts.viewport(h.div.class("group/toasts fixed inset-auto end-4 bottom-4 z-100 w-80 outline-none")).children(
+        toasts.viewport(h.div.class("group/toasts fixed inset-auto end-4 bottom-[calc(var(--toast-lift)+16px)] z-100 w-80 outline-none")).children(
           toasts.toasts.map((toast) =>
             toasts.root({ element: h.div.class(toastClass), toast }).children(
               toasts

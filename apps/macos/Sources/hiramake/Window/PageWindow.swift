@@ -2,18 +2,20 @@ import HiramakeCore
 import WebKit
 
 /// The page's side of the window's frame. It tells what the frame shows (`lib/windowParts.ts` in `apps/ui`), and is told
-/// what the user does there and how much of its left the sidebar covers.
+/// what the user does there, how much of its left the sidebar covers and how high the composer over it is.
 @MainActor
 final class PageWindow: NSObject, WKScriptMessageHandler {
   private let frame: WindowFrame
   private weak var webView: WKWebView?
   private var sidebarWidth = 0.0
+  private var composerHeight: Double?
 
   /// Before the web view is made, as `configuration` is copied then.
   init(frame: WindowFrame, configuration: WKWebViewConfiguration) {
     self.frame = frame
     super.init()
     configuration.userContentController.add(self, name: "frame")
+    configuration.userContentController.add(self, name: "keyboard")
   }
 
   func attach(to webView: WKWebView) {
@@ -25,6 +27,7 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
   func pageChanged() {
     frame.reset()
     sendSidebarWidth(over: 0)
+    sendComposerHeight()
   }
 
   /// Moves the page's content along with the sidebar, over as many seconds as that takes.
@@ -34,8 +37,46 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
     sendSidebarWidth(over: seconds)
   }
 
+  /// Has the page keep as much room for the composer.
+  func setComposerHeight(_ height: Double) {
+    guard height != composerHeight else { return }
+    composerHeight = height
+    sendComposerHeight()
+  }
+
+  /// The window has come to the front. The page knows by itself only while it has the keyboard.
+  func windowCameToFront() {
+    if !hasKeyboard { run("window.dispatchEvent(new Event('focus'))", [:]) }
+  }
+
+  /// Gives the page the keyboard and the key that was pressed.
+  func press(_ event: NSEvent) {
+    takeKeyboard()
+    run(
+      """
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key, ctrlKey, metaKey, bubbles: true, cancelable: true }));
+      """,
+      [
+        "key": event.charactersIgnoringModifiers ?? "", "ctrlKey": event.modifierFlags.contains(.control),
+        "metaKey": event.modifierFlags.contains(.command),
+      ])
+  }
+
+  private var hasKeyboard: Bool {
+    guard let webView, let responder = webView.window?.firstResponder as? NSView else { return false }
+    return responder.isDescendant(of: webView)
+  }
+
+  private func takeKeyboard() {
+    guard let webView, !hasKeyboard else { return }
+    webView.window?.makeFirstResponder(webView)
+  }
+
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-    guard message.frameInfo.isMainFrame, let json = message.body as? String else { return }
+    guard message.frameInfo.isMainFrame else { return }
+    if message.name == "keyboard" { return takeKeyboard() }
+    guard let json = message.body as? String else { return }
     do {
       try frame.receive(Data(json.utf8))
     } catch {
@@ -44,10 +85,11 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
   }
 
   private func send(_ action: WindowAction) {
+    let id = action.id
     let (part, action) = action.message
     run(
-      "window.dispatchEvent(new CustomEvent('hiramake-window-action', { detail: { part, action } }))",
-      ["part": part.rawValue, "action": action])
+      "window.dispatchEvent(new CustomEvent('hiramake-window-action', { detail: { part, id, action } }))",
+      ["part": part.rawValue, "id": id, "action": action])
   }
 
   private func sendSidebarWidth(over seconds: Double) {
@@ -58,6 +100,11 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
       style.setProperty('--sidebar-width', `${width}px`);
       """,
       ["seconds": seconds, "width": sidebarWidth])
+  }
+
+  private func sendComposerHeight() {
+    guard let composerHeight else { return }
+    run("document.documentElement.style.setProperty('--composer-height', `${height}px`)", ["height": composerHeight])
   }
 
   private func run(_ script: String, _ arguments: [String: Any]) {

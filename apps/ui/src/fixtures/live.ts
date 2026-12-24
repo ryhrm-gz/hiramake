@@ -10,7 +10,6 @@ import { workbenchConnection } from "./connection";
 import { LiveThread } from "../state/LiveThread";
 import { LiveWorkspace } from "../state/LiveWorkspace";
 import type { TimelineItem } from "../state/Timeline";
-import { matchSampleFiles, sampleSkills } from "./prompt";
 import { type ReplayFrame, sampleProviderCatalog, sampleTimelines } from "./workspace";
 
 /** The workspace arrives once and the stream stays open (connected). */
@@ -96,11 +95,7 @@ export const fakeServerLayer = Layer.mergeAll(
             ? json(request, { turnId: "turn-fake" })
             : request.method === "GET" && path === "/providers/models"
               ? json(request, { providers: sampleProviderCatalog })
-              : request.method === "GET" && path === "/git/files"
-                ? json(request, { entries: matchSampleFiles(url.searchParams.get("query") ?? "") })
-                : request.method === "GET" && /^\/providers\/[^/]+\/skills$/.test(path)
-                  ? json(request, { skills: sampleSkills })
-                  : HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }));
+              : HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }));
       return Effect.succeed(response).pipe(Effect.delay(Duration.millis(600)));
     }),
   ),

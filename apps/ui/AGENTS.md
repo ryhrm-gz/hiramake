@@ -5,7 +5,7 @@
 - `index.ts` and `global.d.ts`: the page's entrypoint, which logs in and mounts the app, and ambient types.
 - `styles/`: the Tailwind entry and base styles (`global.css`) and the theme (`theme.css`).
 - `services/`: Effect services (`Session`, `ServerConnection`, `HiramakeClient`, `HiramakeEvents`, `EventFeed`, `Commands`, `*Queries`).
-- `state/`: what views read from the workspace (`WorkspaceState.ts`; the state itself and `applyStoredEvent` are in `@hiramake/protocol`, shared with the server) and its live projection (`LiveWorkspace`), one thread's timeline (`Timeline`) and its live projection (`LiveThread`), the key that sends a message (`SendKey`, which the app's settings pick), the tabs open in each worktree (`OpenTabs`, kept in `localStorage` by `services/OpenTabsStore.ts`), and how the app is laid out (`Layout`, by `services/LayoutStore.ts`).
+- `state/`: what views read from the workspace (`WorkspaceState.ts`; the state itself and `applyStoredEvent` are in `@hiramake/protocol`, shared with the server) and its live projection (`LiveWorkspace`), one thread's timeline (`Timeline`) and its live projection (`LiveThread`), the tabs open in each worktree (`OpenTabs`, kept in `localStorage` by `services/OpenTabsStore.ts`), and how the app is laid out (`Layout`, by `services/LayoutStore.ts`).
 - `parsers/`: pure text/payload parsers (`DiffParser`, `ToolCallParser`, `SvgParser`, and `CodeHighlighter`, which turns code into lines of scoped tokens with `lowlight`).
 - `components/`: UI components grouped by feature (`app/`, `thread/`, `files/`, `git/`, `code/`, `terminal/`, `icon/`, `kit/`), with co-located `.cases.ts`. A feature's non-component files sit in its `lib/`. `kit/` holds the app's styled wrappers around `effect/ui/kit`, and `kit/lib/styles.ts` the class strings features share.
 - `fixtures/`: fake Command/Query Layers and state builders for workbench cases and tests.
@@ -44,17 +44,28 @@ The UI is a page that the server also serves (`apps/server/src/http/UiFiles.ts`)
 The settings are no part of the page: the app shows them in a window of its own, in SwiftUI (`apps/macos/Sources/hiramake/Settings`). It opens from the menu bar icon's menu, from the app's menu (⌘,) and from the sidebar.
 
 - The server's settings are changed there over the API and reach the page through `/events`, as any other state does.
-- The theme, the send key and the notifications are the app's own (`Preferences.swift`). The theme is the window's appearance, which the page follows through `prefers-color-scheme`, so nothing in `src` picks one. The send key is `data-send-key` on the page's root (`PageSendKey.swift`), which `SendKeyChanges` reads and watches.
+- The theme, the send key and the notifications are the app's own (`Preferences.swift`). The theme is the window's appearance, which the page follows through `prefers-color-scheme`, so nothing in `src` picks one.
 - The models may have been loaded anew there, so the page reads them again (`RefreshProviderModels`) when it gets the focus.
 - For a new setting, see `apps/macos/AGENTS.md`.
 
 # Threads opened from outside
 
-The user picks a thread in a notification or in the menu bar, and the app names it as `data-open-thread` on the page's root. `ThreadsToOpen` (`services/ThreadsToOpen.ts`) takes it from there, and `App` opens its tab in its worktree (`PickedNotifiedThread`). Both this and the send key are read with `rootAttribute`.
+The user picks a thread in a notification or in the menu bar, and the app names it as `data-open-thread` on the page's root. `ThreadsToOpen` (`services/ThreadsToOpen.ts`) takes it from there, and `App` opens its tab in its worktree (`PickedNotifiedThread`). It is read with `rootAttribute`.
 
 # Layout kept for the next start
 
 - `Layout` (`state/Layout.ts`) has what the app opens with again: whether the side panel is open and full, its width, its tabs in each worktree, and the collapsed projects. Its fields are part of `AppModel`. A handler in `App` that changes one also runs `saveLayout`; a drag saves once, when the edge is let go (`FinishedResizing`). The sidebar's width, and whether it is open, are the app's to keep.
+
+# The composer
+
+The card a message is written in, for a new thread and for a reply, is native: `apps/macos/Sources/hiramake/Composer` draws it over the page. The page has the message and sends it, so a draft lives and dies with its tab, and stays when sending fails.
+
+- `ComposerRoom` (`thread/ComposerRoom.ts`) stands where the card goes. It is as high as the app says (`--composer-height`), tells the app where it is (`HoldComposer`) and what the card shows (`ShowComposer`), each with the tab's id. `ThreadComposer` and `NewThreadPanel` draw it and build its `ComposerState`.
+- The user's actions come to the component of the tab they are for as `ComposerAction`s, over a subscription (`composerActions`): an upload also ends while another tab is shown.
+- The text box never waits for the page. It counts its edits, and the page gives the number of the last one back with the draft (`editDraft` in `thread/lib/composerDraft.ts`), so that the app can tell its own older text from one that the page changed, as when it is cleared after sending (`clearDraft`).
+- The draft's text is what the agent gets: a file is `@path` in it and a skill `/skill`. The app completes, draws and uploads them, and the message carries only the ids the server gave. `messageToSend` gives null while a file is still on its way.
+- Nothing of the page can be over the card. The app hides it while something covers all of its room, such as an enlarged image; keep smaller things out of its way, as the toasts are by `--toast-lift`.
+- In tests, `act` and `typed` (`test/composer.ts`) are the user in the composer, and `shownComposer` is what it shows. In the workbench its room is empty.
 
 # The window's frame
 
@@ -86,7 +97,7 @@ The worktree's changes (`git/GitDiffPanel.ts`), files (`files/FilesPanel.ts`), p
 - The changes panel shows what is uncommitted, or everything since the branch left its base branch (`DiffView` in `git/lib/diffEntries.ts`): commits, uncommitted changes and untracked files together. The server records the base branch in git's config (`branch.<name>.hiramake-base`) when it creates a worktree; without one (`status.baseBranch` is null) only the uncommitted view is there.
 - Each terminal has a tab, `terminal-<number>`, which is also its id on the server (`TerminalTab`, `nextTerminal` in `Layout`). `ClickedNewTerminal` opens one. The shell starts when the tab is first shown (`OpenTerminal` gives the one that runs, or starts it), so the tabs kept from the last start get new shells. It ends with its tab, and the tab closes when the shell ends; closing the panel leaves it running.
 - Ctrl+` and Cmd+J show the terminal last shown (`lastTerminals`), or a new one, and hide it while it is on screen. The panel's button has a green dot (`terminalRunning`) while a terminal runs in the worktree.
-- The app's root is `overflow-clip`, not `hidden`: `RevealSelected` would otherwise scroll the whole app towards a panel still outside the window.
+- The app's root is `overflow-clip`, not `hidden`: bringing something in a panel that is still outside the window into view would otherwise scroll the whole app towards it.
 - It slides: the dock's width and the panel's `translate` move together (`ease-smooth-out`, 400ms in and 350ms out) while its content keeps the final width, so only the chat is laid out again. Dragging its left edge (`DragPanelEdge`) turns the transition off. The tabs above follow by the `open`, `width` and `resizing` that `SidePanel` tells, so `ToolbarView.swift` has the same times and curve, and `SidePanelState.width` in Swift the same limits as `sidePanelWidthCss`, which keeps room for the sidebar and the chat.
 - Build a pane of it from what both share: `paneHeaderClass` and the notices in `files/lib/styles.ts`, `PaneActions`, `PathLabel`, and a tree of `buildTree` / `treeRows` (`files/lib/fileTree.ts`) drawn with `TreeList`, `FolderRow` and `FileRow`.
 - Draw code with `CodeRows` (`code/CodeRows.ts`): numbered, highlighted lines of which only those in view are in the DOM. `code/lib/tokenClass.ts` gives a highlight scope its color.
@@ -132,7 +143,7 @@ The views in `src` and `workbench` are styled with Tailwind CSS v4 utilities in 
 - Write whole class names: Tailwind finds them by scanning the source, so never build one from parts (`` `bg-${tone}` ``). Map a variant to a complete string instead.
 - Never put two utilities for one property on one element: the stylesheet's order picks the winner, not the order in `class(...)`. Choose between them (`isActive ? "border-ui bg-bg-2" : "border-transparent"`) rather than adding an override. The same goes for variants that can hold at once: make them exclusive (`group-not-data-expanded/toasts:data-behind:opacity-0`).
 - Use the functions in `components/kit/lib/styles.ts` for buttons, icon buttons, badges, inputs, select triggers and code blocks (`buttonClass("primary", "sm")`, `badgeClass("running")`); add a variant there when a caller needs a different look. Hoist a string used several times in one file to a `const xxxClass` in it, and one used by several files of a feature to its `lib/styles.ts`.
-- Feature-wide strings already exist for the recurring shapes, as in `thread/lib/styles.ts` (the centered column, the composer card and its textarea).
+- Feature-wide strings already exist for the recurring shapes, as in `thread/lib/styles.ts` (the centered column, the alert).
 - Use an arbitrary value (`max-h-[55vh]`) or property for a one-off, and an `@utility` in `global.css` only for what utilities cannot say clearly.
 - Use `h.<tag>.style({ ... })` only for values known at run time (remembering explicit CSS units such as `px`).
 
@@ -171,10 +182,7 @@ Build interactive controls with `effect/ui/kit` rather than raw elements with ha
 - Buttons: `Button(h, { onPress, props: { disabled, type } })`. Text fields: `Input(h, { onUpdate, props: { value } })`. Keep `<textarea>`, `<details>` and `<hr>` native (the kit has no textarea).
 - Tabs, toolbars, menus, collapsibles and radio groups: use the kit's `Tabs`, `Toolbar`, `Menu`, `Collapsible` and `RadioGroup` directly. They are controlled: store their open or selected state in the Model and update it from `onEmit` (`RequestedOpen`/`RequestedClose`, `Selected`, `Picked`, `Toggled`).
 - Use the wrappers in `components/kit/` for the common styled cases: `withTip` (a tooltip on a button, replacing `title`), `selectMenu` (a labeled select), `checkbox` (picking items of a list), `withToasts` (the toast viewport the App wraps itself in), `searchField` (a filter over a list), `virtualRows` (a long list of rows of one height), and `CenterState` / `LoadingState` (a pane with nothing to show, or still loading).
-- Write a message's text box with `PromptInput` (`thread/PromptInput.ts`), not a bare `<textarea>`: it brings the `@` file and `/` skill menus and the send key, and draws files and skills as chips. The caller keeps the text, where a chip is plain `@path` or `/skill`, and provides `promptQueriesLayer` (`promptLayer` from `fixtures/prompt.ts` in cases and tests).
-- The text box itself is a `contenteditable` element that the `EditPrompt` mount (`thread/lib/PromptEditor.ts`) edits; what it shows and where its caret is are pure functions in `thread/lib/promptText.ts`. `TestHost` never runs the mount, so tests type with `play.mounted(EditPrompt, typedPrompt("..."))` (`test/prompt-editor.ts`); check changes to the editor itself in the workbench, with an input method too.
-- Put that text box in a `PromptCard` (`thread/PromptCard.ts`), which the composer and the new thread panel share: it adds the round attach button at the bottom left, the tray of attached files, and dropping and pasting files. What the caller passes as `footer` (provider, model, effort, send) sits at the bottom right.
-- A picked file is uploaded at once (`UploadAttachment` in `services/Attachments.ts`), and the message carries only the ids the server gave. The caller keeps `DraftAttachments` in its Model and changes it with the functions in `thread/lib/draftAttachments.ts`; `messageToSend` gives null while a file is still on its way. Draw a file with `AttachmentView`, whose images enlarge on a click (`thread/AttachedImage.ts`) over the element with `threadPaneClass`, and provide `attachmentsLayer` (from `fixtures/attachments.ts` in cases and tests).
+- Draw a sent file with `AttachmentView`, whose images enlarge on a click (`thread/AttachedImage.ts`) over the element with `threadPaneClass`.
 - Show transient notices (such as "Copied path") with the `ShowToast` Command, not a Model flag. `AppNoDeps` provides `ShowToast.layer` and `Toaster.layer` itself.
 - Kit popups (positioners and the toast viewport) are popovers, whose browser box `global.css` resets: give a positioner `z-50` and style the popup inside it. Render tooltip contents only while open, and menu contents only while `mounted` (a closing menu still shows them), so closed popups add no text to the DOM.
 - Tests that render components are in `test/components/`, a file per component or, for `App`, per area (`app-tabs`, `app-layout`, ...). What they share is in its `lib/`: `builders.ts` (workspace, thread, git status, ...), `layers.ts` (fake Layers for what a test doesn't use) and `scene.ts` (child props, selects, kit events).
@@ -190,9 +198,9 @@ Use `Icon` and `defineIcon` from `src/components/icon/Icon.ts` to render [Tabler
 - `Icon` returns the `h.svg` builder directly, so chain `.class(...)` and `.style(...)` onto it. Icons inherit CSS `color` via `currentColor`.
 - Omit `label` for decorative icons (sets `aria-hidden="true"`), and pass `label` for standalone meaningful icons (sets `role="img"` and `aria-label`). Default `size` is `16` (accepts px numbers or CSS lengths such as `"1em"`).
 - Draw a file with `FileIcon(h, name)` (`icon/FileIcon.ts`), which picks the icon by the name.
-- Use `CloseIcon` and `PlusIcon` from `icon/glyphs.ts` for buttons that close or add something, rather than "×" and "+" text.
+- Use `CloseIcon` from `icon/glyphs.ts` for buttons that close something, rather than "×" text.
 - Draw a provider with `ProviderName(h, provider)` (logo and name) or `ProviderLogo(h, provider, { size, label })` (logo alone) from `components/icon/ProviderLogo.ts`. These are not `Icon`s: they are brand-colored SVG files next to it, imported as URLs (no import attribute) and shown with `<img>`, so they do not follow `currentColor`. Both are the official files, byte for byte: `claude.svg` is "Claude Spark - Clay.svg" from the Anthropic press kit (https://www.anthropic.com/press-kit), and `antigravity.svg` is "Icon - full color" from https://antigravity.google/press. Do not edit, recolor, or minify them: both brands forbid altering their logos. Adjust how they sit in the UI with classes in `ProviderLogo.ts` instead (it crops the margin inside `antigravity.svg` with `object-view-box`).
-- The default `strokeWidth` is `1.5` (`DEFAULT_ICON_STROKE_WIDTH`), not the 2 in Tabler's own files. Pass `strokeWidth` only to make an icon bolder or thinner than the rest; it does nothing on filled icons. Code that puts an SVG into the DOM without `Icon` (the chips of `thread/lib/PromptEditor.ts`) must set it by hand.
+- The default `strokeWidth` is `1.5` (`DEFAULT_ICON_STROKE_WIDTH`), not the 2 in Tabler's own files. Pass `strokeWidth` only to make an icon bolder or thinner than the rest; it does nothing on filled icons.
 
 # UI workbench (component cases)
 

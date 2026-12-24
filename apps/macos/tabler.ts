@@ -10,7 +10,7 @@ export const tablerIcons = async () => {
 };
 
 /**
- * Puts the page's own icons that the sidebar shows into the app's `Resources`, `outline/folder` as
+ * Puts the page's own icons that the sidebar and the composer show into the app's `Resources`, `outline/folder` as
  * `tabler-outline-folder.svg`, with the thinner lines the page draws them with (`DEFAULT_ICON_STROKE_WIDTH`).
  */
 export const copyTablerIcons = async (resources: string) =>

@@ -1,0 +1,41 @@
+import type { MessageInput } from "@hiramake/protocol";
+import { ComposerAction, type ComposerDraft } from "@hiramake/protocol/window";
+import type { Stream } from "effect";
+import { windowActions } from "../../app/lib/windowParts";
+
+/** What the user does in a tab's composer, for as long as the tab is open: an upload may end while another is shown. */
+export const composerActions = (id: string): Stream.Stream<ComposerAction> =>
+  windowActions("Composer", id, ComposerAction);
+
+export const emptyDraft: ComposerDraft = { text: "", edit: 0, attachments: [] };
+
+/** The draft once its message is sent. */
+export const clearDraft = ({ edit }: ComposerDraft): ComposerDraft => ({ ...emptyDraft, edit });
+
+/** The draft after what the user did in the composer. An upload that ends after its file was removed changes nothing. */
+export const editDraft = (draft: ComposerDraft, action: ComposerAction): ComposerDraft => {
+  const { attachments } = draft;
+  switch (action._tag) {
+    case "Edited":
+      return { ...draft, text: action.text, edit: action.edit };
+    case "AddedFile":
+      return { ...draft, attachments: [...attachments, { key: action.key, name: action.name, attachment: null }] };
+    case "UploadedFile": {
+      const { key, attachment } = action;
+      return { ...draft, attachments: attachments.map((file) => (file.key === key ? { ...file, attachment } : file)) };
+    }
+    case "FailedUpload":
+    case "RemovedFile":
+      return { ...draft, attachments: attachments.filter(({ key }) => key !== action.key) };
+    default:
+      return draft;
+  }
+};
+
+/** The message to send, or null while there is nothing to send or a file is still on its way. */
+export const messageToSend = (draft: ComposerDraft): MessageInput | null => {
+  const text = draft.text.trim();
+  const attachmentIds = draft.attachments.flatMap(({ attachment }) => (attachment === null ? [] : [attachment.id]));
+  if (attachmentIds.length < draft.attachments.length || (text === "" && attachmentIds.length === 0)) return null;
+  return attachmentIds.length === 0 ? { text } : { text, attachmentIds };
+};

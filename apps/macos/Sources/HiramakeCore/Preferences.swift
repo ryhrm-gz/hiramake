@@ -15,7 +15,7 @@ public enum Theme: String, CaseIterable, Identifiable, Sendable {
   }
 }
 
-/// The keys that send a message. The names are the UI's (`apps/ui/src/state/SendKey.ts`).
+/// The keys that send a message. Whichever they are, the other Enters break the line.
 public enum SendKey: String, CaseIterable, Identifiable, Sendable {
   case modEnter = "mod-enter"
   case enter

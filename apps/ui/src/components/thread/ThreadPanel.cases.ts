@@ -23,7 +23,6 @@ import {
 } from "../../fixtures/workspace";
 import type { TimelineItem } from "../../state/Timeline";
 import { ApprovalCardMessage, ApprovalCardNoDeps } from "./ApprovalCard";
-import { ThreadComposerMessage, ThreadComposerNoDeps } from "./Composer";
 import { ThreadPanelNoDeps } from "./ThreadPanel";
 
 const file = (rel: string) => `${FIXTURE_CWD}/${rel}`;
@@ -289,26 +288,6 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       ...antigravityProps,
     },
     layer: withItems([userMessage("こんにちは"), assistantMessage("Hello from Antigravity")]),
-  },
-});
-
-export const ThreadComposerCases = Case.make(ThreadComposerNoDeps, {
-  sending: {
-    props: {
-      threadId: "t1",
-      cwd: FIXTURE_CWD,
-      provider: "claude",
-      status: "idle",
-      model: null,
-      effort: null,
-      connected: true,
-      ...claudeProps,
-    },
-    messages: [
-      ThreadComposerMessage.UpdatedDraft({ value: "次はダークテーマも対応して" }),
-      ThreadComposerMessage.SubmittedTurn(),
-    ],
-    layer: threadCommandsPendingLayer,
   },
 });
 

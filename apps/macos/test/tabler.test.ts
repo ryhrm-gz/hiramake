@@ -10,12 +10,18 @@ test("the icons named in TablerIcon.swift are copied with the page's line width"
     await copyTablerIcons(resources);
     expect((await readdir(resources)).sort()).toEqual([
       "tabler-filled-star.svg",
+      "tabler-outline-arrow-up.svg",
+      "tabler-outline-bolt.svg",
+      "tabler-outline-chevron-down.svg",
       "tabler-outline-chevron-right.svg",
+      "tabler-outline-cube.svg",
+      "tabler-outline-file.svg",
       "tabler-outline-folder-plus.svg",
       "tabler-outline-folder.svg",
       "tabler-outline-plus.svg",
       "tabler-outline-settings.svg",
       "tabler-outline-trash.svg",
+      "tabler-outline-x.svg",
     ]);
     expect(await Bun.file(join(resources, "tabler-outline-folder.svg")).text()).toContain('stroke-width="1.5"');
   } finally {

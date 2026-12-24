@@ -179,13 +179,6 @@ export const projectDisambiguator = (
 export const projectPendingApprovalCount = (threads: ReadonlyArray<ThreadState>): number =>
   threads.reduce((total, thread) => total + thread.pendingApprovals.length, 0);
 
-export const providerOptions: ReadonlyArray<{ readonly value: ProviderKind; readonly label: string }> = [
-  { value: "claude", label: "Claude" },
-  { value: "antigravity", label: "Antigravity" },
-];
-
-export const parseProviderKind = (value: string): ProviderKind => (value === "antigravity" ? "antigravity" : "claude");
-
 export const providerLabel = (provider: ProviderKind): string => {
   switch (provider) {
     case "claude":

@@ -4,14 +4,12 @@ import { WorktreeUse } from "@hiramake/protocol";
 import { SidePanelTab, TerminalTab } from "@hiramake/protocol/window";
 import { Layout } from "../../../state/Layout";
 import { OpenTabs } from "../../../state/OpenTabs";
-import { SendKey } from "../../../state/SendKey";
 import { GitOperation } from "../../git/lib/gitOperations";
 
 export const AppModel = Schema.Struct({
   selectedWorktree: Schema.NullOr(Schema.String),
   /** Workspace seq a just-created project or worktree arrives at. */
   pendingSeq: Schema.NullOr(Schema.Int),
-  sendKey: SendKey,
   ...OpenTabs.fields,
   ...Layout.fields,
   creatingWorktrees: Schema.Array(Schema.String),
@@ -87,7 +85,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   FailedDeleteThread: { message: Schema.String },
   StartedNewThread: { tabId: Schema.String, threadId: Schema.String },
   /** Another window of the app has saved them. */
-  ChangedSendKey: { sendKey: SendKey },
   ToggledTerminal: {},
   ClickedNewTerminal: {},
   FailedCloseTerminal: { path: Schema.String, tab: TerminalTab, message: Schema.String },

@@ -29,11 +29,9 @@ import {
 } from "../services/Commands";
 import { SaveLayout } from "../services/LayoutStore";
 import { SaveOpenTabs } from "../services/OpenTabsStore";
-import { SendKeyChanges } from "../services/AppSettings";
 import { ThreadsToOpen } from "../services/ThreadsToOpen";
 import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries";
-import { attachmentsLayer, attachmentsPendingLayer } from "./attachments";
-import { promptLayer } from "./prompt";
+import { attachmentsLayer } from "./attachments";
 import { toolOutputFailingLayer, toolOutputLayer } from "./toolOutputs";
 
 /** Thread Commands that succeed after a short delay, so the busy labels flash. */
@@ -43,7 +41,6 @@ export const threadCommandsLayer = Layer.mergeAll(
   RespondToApproval.toLayer(({ requestId }) => Effect.succeed({ requestId }).pipe(Effect.delay("700 millis"))),
   SetModel.toLayer(({ model }) => Effect.succeed({ model }).pipe(Effect.delay("400 millis"))),
   SetEffort.toLayer(({ effort }) => Effect.succeed({ effort }).pipe(Effect.delay("400 millis"))),
-  promptLayer,
   attachmentsLayer,
   toolOutputLayer(),
 );
@@ -55,7 +52,6 @@ export const threadCommandsPendingLayer = Layer.mergeAll(
   RespondToApproval.toLayer(() => Effect.never),
   SetModel.toLayer(() => Effect.never),
   SetEffort.toLayer(() => Effect.never),
-  promptLayer,
   attachmentsLayer,
   toolOutputLayer(),
 );
@@ -68,36 +64,17 @@ export const threadCommandsFailingLayer = (message: string) =>
     RespondToApproval.toLayer(() => Effect.fail(new CommandError({ message }))),
     SetModel.toLayer(() => Effect.fail(new CommandError({ message }))),
     SetEffort.toLayer(() => Effect.fail(new CommandError({ message }))),
-    promptLayer,
     attachmentsLayer,
     toolOutputFailingLayer(message),
   );
 
 // --- NewThreadPanel --------------------------------------------------------
 
-export const startThreadLayer = Layer.mergeAll(
-  StartThread.toLayer(() => Effect.succeed({ threadId: "t-started" }).pipe(Effect.delay("900 millis"))),
-  promptLayer,
-  attachmentsLayer,
-);
-export const startThreadPendingLayer = Layer.mergeAll(
-  StartThread.toLayer(() => Effect.never),
-  promptLayer,
-  attachmentsLayer,
+export const startThreadLayer = StartThread.toLayer(() =>
+  Effect.succeed({ threadId: "t-started" }).pipe(Effect.delay("900 millis")),
 );
 export const startThreadFailingLayer = (message: string) =>
-  Layer.mergeAll(
-    StartThread.toLayer(() => Effect.fail(new CommandError({ message }))),
-    promptLayer,
-    attachmentsLayer,
-  );
-
-/** Files stay on their way to the server. */
-export const startThreadUploadingLayer = Layer.mergeAll(
-  StartThread.toLayer(() => Effect.never),
-  promptLayer,
-  attachmentsPendingLayer,
-);
+  StartThread.toLayer(() => Effect.fail(new CommandError({ message })));
 
 // --- Provider models -------------------------------------------------------
 
@@ -107,11 +84,8 @@ export const providerModelsPendingLayer = ProviderModels.toLayer(() => Effect.ne
 export const providerModelsFailingLayer = (message: string) =>
   ProviderModels.toLayer(() => Effect.fail(new CommandError({ message })));
 
-/** The app around the page does nothing: the send key stays the one the Model starts with, and no thread is picked. */
-export const quietAppLayer = Layer.mergeAll(
-  Layer.succeed(SendKeyChanges, Stream.empty),
-  Layer.succeed(ThreadsToOpen, Stream.empty),
-);
+/** The app around the page does nothing: no thread is picked in it. */
+export const quietAppLayer = Layer.succeed(ThreadsToOpen, Stream.empty);
 
 /** Saves nothing, so every case opens on its own tabs. */
 export const saveOpenTabsLayer = SaveOpenTabs.toLayer(() => Effect.void);

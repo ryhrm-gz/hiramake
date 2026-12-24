@@ -14,6 +14,15 @@
     /* The room the window's sidebar takes at the page's left, and how long it slides (`PageWindow.swift`). */
     --sidebar-width: 0px;
     --sidebar-duration: 0ms;
+
+    /* How high the composer is that the app lays over the page (`PageWindow.swift`). */
+    --composer-height: 96px;
+    /* The app draws over the page, so toasts stay above a thread's composer and the 32px of its footer. */
+    --toast-lift: 0px;
+  }
+
+  :root:has([data-composer="reply"]) {
+    --toast-lift: calc(var(--composer-height) + 32px);
   }
 
   html,

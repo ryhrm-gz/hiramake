@@ -1,13 +1,13 @@
 /**
  * What the page and the app's window tell each other. The window's frame is native: the sidebar, and the tabs, the
- * branch's menu and the buttons in its toolbar. The page has the state of all of it. It shows a part by its state, and
- * gets back what the user does with it as an action of that part.
+ * branch's menu and the buttons in its toolbar. So is the composer, which the app lays over the page. The page has the
+ * state of all of it. It shows a part by its state, and gets back what the user does with it as an action of that part.
  *
- * The app has the same in Swift (`WindowParts.swift`), and `test/window.test.ts` in `apps/macos` holds both to one file.
+ * The app has the same in Swift (`WindowParts.swift`, `ComposerParts.swift`), and `test/window.test.ts` in `apps/macos` holds both to one file.
  */
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { ProviderKind, WorktreeSetupStatus } from "./index";
+import { Attachment, ProviderKind, WorktreeSetupStatus } from "./index";
 
 /** The project's folder itself (`isRoot`) or a worktree of it. */
 export const SidebarWorktreeItem = Schema.Struct({
@@ -174,6 +174,83 @@ export type PanelButtonsState = typeof PanelButtonsState.Type;
 export const PanelButtonsAction = UiSchema.TaggedEnum({ Toggled: {}, ToggledFull: {} });
 export type PanelButtonsAction = typeof PanelButtonsAction.Type;
 
+/** A message that is being written. */
+export const ComposerDraft = Schema.Struct({
+  text: Schema.String,
+  /**
+   * The last of the app's edits that `text` has. The app shows what is typed at once, and takes a `text` from here only
+   * if it has them all: an older one is on its way back from the page.
+   */
+  edit: Schema.Int,
+  attachments: Schema.Array(
+    Schema.Struct({
+      key: Schema.String,
+      name: Schema.String,
+      /** The server's copy, or null while the file is on its way there. */
+      attachment: Schema.NullOr(Attachment),
+    }),
+  ),
+});
+export type ComposerDraft = typeof ComposerDraft.Type;
+
+export const ComposerMenu = Schema.Struct({
+  value: Schema.String,
+  options: Schema.Array(Schema.Struct({ value: Schema.String, label: Schema.String })),
+  disabled: Schema.Boolean,
+});
+export type ComposerMenu = typeof ComposerMenu.Type;
+
+/** Where a message is written. Its id is the tab's: the thread's, or that of the tab a thread is started in. */
+export const ComposerState = Schema.Struct({
+  /** `reply` follows up in a thread; `start` starts one, with a provider to pick. */
+  variant: Schema.Literals(["reply", "start"]),
+  /** The folder whose files and skills are offered. */
+  cwd: Schema.String,
+  provider: ProviderKind,
+  draft: ComposerDraft,
+  model: ComposerMenu,
+  /** Null for a model without levels. */
+  effort: Schema.NullOr(ComposerMenu),
+  connected: Schema.Boolean,
+  /** The message is on its way, and can't be changed. */
+  sending: Schema.Boolean,
+  /** A turn runs, which can be interrupted. Until it is over the message can be written, but not sent. */
+  running: Schema.Boolean,
+  interrupting: Schema.Boolean,
+});
+export type ComposerState = typeof ComposerState.Type;
+
+export const ComposerAction = UiSchema.TaggedEnum({
+  Edited: { text: Schema.String, edit: Schema.Int },
+  /** The app uploads the file, and tells how that ended by the same key. */
+  AddedFile: { key: Schema.String, name: Schema.String },
+  UploadedFile: { key: Schema.String, attachment: Attachment },
+  FailedUpload: { key: Schema.String, message: Schema.String },
+  /** Files that can't be sent, and were not added. */
+  RejectedFiles: { message: Schema.String },
+  RemovedFile: { key: Schema.String },
+  PickedProvider: { provider: ProviderKind },
+  PickedModel: { value: Schema.String },
+  PickedEffort: { value: Schema.String },
+  Submitted: {},
+  Interrupted: {},
+});
+export type ComposerAction = typeof ComposerAction.Type;
+
+/**
+ * The room the page keeps for the composer of the same id, in its own pixels. The app says how high it has to be
+ * (`--composer-height`), and lays the composer there.
+ */
+export const ComposerPlace = Schema.Struct({
+  x: Schema.Finite,
+  y: Schema.Finite,
+  width: Schema.Finite,
+  height: Schema.Finite,
+  /** The page shows something over all of it, such as an enlarged image. */
+  covered: Schema.Boolean,
+});
+export type ComposerPlace = typeof ComposerPlace.Type;
+
 /** The state of each part, by the name the page and the app know it by. */
 export const WindowParts = {
   Sidebar: SidebarState,
@@ -182,15 +259,18 @@ export const WindowParts = {
   BranchMenu: BranchMenuState,
   SidePanel: SidePanelState,
   PanelButtons: PanelButtonsState,
+  Composer: ComposerState,
+  ComposerPlace,
 } as const;
 
-/** What the user can do with a part. `WorktreeGit` only shows. */
+/** What the user can do with a part. `WorktreeGit` and `ComposerPlace` only tell. */
 export const WindowActions = {
   Sidebar: SidebarAction,
   TabBar: TabBarAction,
   BranchMenu: BranchMenuAction,
   SidePanel: SidePanelAction,
   PanelButtons: PanelButtonsAction,
+  Composer: ComposerAction,
 } as const;
 
 /** The page's room at its left, under the sidebar: what `RESERVED_WIDTH` in the page counts on. */
