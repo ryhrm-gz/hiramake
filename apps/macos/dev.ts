@@ -13,8 +13,8 @@ import { join } from "node:path";
 import { $ } from "bun";
 import { compileIcons } from "./icon";
 import { copyLogos } from "./logos";
+import { copyPageIcons } from "./pageIcons";
 import { buildSwift } from "./swift";
-import { copyTablerIcons } from "./tabler";
 
 const here = import.meta.dir;
 const ui = join(here, "../ui");
@@ -64,7 +64,7 @@ await Promise.all(["MacOS", "Helpers", "Resources"].map((dir) => mkdir(join(cont
 await Promise.all([
   cp(join(here, "Info.plist"), plist),
   copyLogos(join(contents, "Resources")),
-  copyTablerIcons(join(contents, "Resources")),
+  copyPageIcons(join(contents, "Resources")),
   compileIcons("AppIconDev", join(contents, "Resources")),
   cp(built, executable),
   // Reads the token in place of the server, which could not again after a restart (`apps/server/src/ManagedStart.ts`).

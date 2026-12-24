@@ -33,8 +33,7 @@ private struct CategoryRow: View {
   var body: some View {
     // A `Label` in a sidebar has its own, narrower gap.
     HStack(spacing: 10) {
-      Image(systemName: category.symbol)
-        .font(.system(size: 12, weight: .medium))
+      category.icon.image(size: 14)
         .foregroundStyle(Flexoki.bg)
         .frame(width: 22, height: 22)
         .background(category.color, in: .rect(cornerRadius: 6))
@@ -51,14 +50,14 @@ private struct CategoryRow: View {
 }
 
 extension SettingsCategory {
-  fileprivate var symbol: String {
+  fileprivate var icon: PageIcon {
     switch self {
-    case .general: "gearshape.fill"
-    case .notifications: "bell.fill"
-    case .agents: "sparkles"
-    case .git: "arrow.triangle.branch"
-    case .worktree: "square.stack.3d.up.fill"
-    case .projects: "folder.fill"
+    case .general: .settings
+    case .notifications: .bell
+    case .agents: .sparkles
+    case .git: .gitBranch
+    case .worktree: .stack
+    case .projects: .folder
     }
   }
 

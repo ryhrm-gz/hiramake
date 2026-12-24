@@ -6,8 +6,9 @@
 - The parts and actions are in `packages/protocol/src/window.ts` and in `WindowParts.swift`. For a new one, change both and `Fixtures/window.json`; `test/window.test.ts` and `WindowFrameTests.swift` fail where the sides differ.
 - `WindowSplit` lays the page under the sidebar and the toolbar, as large as the window, so the page is not resized when the sidebar opens. The page is told the sidebar's width and how long it takes to get there, and moves along in CSS. Keep the curve in `toggleSidebar` in step with `App.ts`, and the times and the curve in `ToolbarView` with `SidePanel.ts`.
 - The toolbar's ground is the page, which is told its height and keeps clear of it (`--toolbar-height`). What goes on from the page into the toolbar, as the line at the side panel's edge, is the page's to draw: the app's and the page's own never move in the same frame. In full screen the system moves the toolbar to a window of its own with a gray ground, which `FullScreenBar` takes away. Only while the menu bar pushes the toolbar down over the page does it have a ground, in the page's color.
-- Use the system's controls, glass and symbols for the toolbar (the git button has the page's icons, as its menu does), and Flexoki only where color says something: running, waiting, failed, lines added and deleted.
-- The sidebar is the system's only as a pane: it folds, resizes and keeps its width. What is in it has the look of the page, not of a system list: the ground `side`, a row under the pointer `side2` and the picked one `side3`, and the sizes of the page's own rows (`SidebarRow`, 32 points high with text of 13). So are its icons: the page's Tabler ones, not the system's symbols. `TablerIcon.swift` names them, and `tabler.ts` copies those into the app.
+- Use the system's controls and glass for the toolbar, and Flexoki only where color says something: running, waiting, failed, lines added and deleted.
+- The sidebar is the system's only as a pane: it folds, resizes and keeps its width. What is in it has the look of the page, not of a system list: the ground `side`, a row under the pointer `side2` and the picked one `side3`, and the sizes of the page's own rows (`SidebarRow`, 32 points high with text of 13).
+- Icons are the page's own everywhere, also in the toolbar, the menus and the settings, never the system's symbols. `PageIcon.swift` names those the app shows, and `pageIcons.ts` copies them into it. Give a menu, a toolbar or a `Label` one with `icon:` in place of `systemImage:`. From macOS 27 on, the system hides the images of a menu's items unless its content has `.labelStyle(.titleAndIcon)`. What a control of the system's draws by itself, as the search field's glass, stays.
 
 # The composer
 
@@ -21,7 +22,7 @@
 - While a turn runs, the send key does what is set for it (`Preferences.followUp`: steer, or queue), and Tab the other, but only with something to send; else Tab goes to the next control. `FollowUpTab` tells so on the card's edge, in the room the card has from the page, so what opens at the card's top goes by `tabHeight`.
 - `PromptCompletion` is the menu for `@` and `/`, and `FileUploads` hands files to the server; both use `ServerClient`. The message's files are only ids to the page, so their images are kept here.
 - Copies, cuts and drags carry the text a chip stands for, and what is pasted is always plain. `PasteboardFiles` tells a pasted file from text that an app also offers a picture of.
-- Colors and sizes are the page's (Flexoki, the Tabler icons), as in the sidebar.
+- Colors and sizes are the page's (Flexoki, its icons), as in the sidebar.
 
 # The menu of a model
 

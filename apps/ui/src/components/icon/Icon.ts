@@ -5,14 +5,10 @@ import { type ParsedSvg, parseSvg, type SvgChildNode } from "../../parsers/SvgPa
 
 export const DEFAULT_ICON_SIZE = 16;
 
-/** Thinner than the 2 that Tabler's own files carry. */
-export const DEFAULT_ICON_STROKE_WIDTH = 1.5;
-
 export type IconSource = string | ParsedSvg;
 
 export interface IconOptions {
   readonly size?: number | string | undefined;
-  readonly strokeWidth?: number | string | undefined;
   readonly label?: string | undefined;
 }
 
@@ -37,15 +33,13 @@ const mergeOptions = (defaults: IconOptions | undefined, options: IconOptions | 
   if (options === undefined) return defaults;
   return {
     size: options.size ?? defaults.size,
-    strokeWidth: options.strokeWidth ?? defaults.strokeWidth,
     label: options.label ?? defaults.label,
   };
 };
 
 /**
- * Renders a Tabler (or raw) SVG string/parsed tree as native `effect/ui` SVG elements.
- * Defaults to `size = 16`, `strokeWidth = 1.5` (whatever the SVG's root says) and
- * `aria-hidden="true"` unless a non-empty `label` is provided.
+ * Renders an SVG string (one of `svg/`) or its parsed tree as native `effect/ui` SVG elements.
+ * Defaults to `size = 16` and `aria-hidden="true"` unless a non-empty `label` is provided.
  */
 export function Icon<Msg>(
   h: Html.H<Msg>,
@@ -60,10 +54,6 @@ export function Icon<Msg>(
     width: size,
     height: size,
     fill: parsed.fill,
-    stroke: parsed.stroke,
-    "stroke-width": String(options?.strokeWidth ?? DEFAULT_ICON_STROKE_WIDTH),
-    "stroke-linecap": parsed.strokeLinecap,
-    "stroke-linejoin": parsed.strokeLinejoin,
   });
 
   const root =
@@ -75,7 +65,7 @@ export function Icon<Msg>(
 }
 
 /**
- * Pre-parses a Tabler SVG once at module initialization and returns a reusable view helper.
+ * Pre-parses an SVG once at module initialization and returns a reusable view helper.
  */
 export function defineIcon(svg: IconSource, defaults?: IconOptions | undefined): IconView {
   const parsed = Predicate.isString(svg) ? parseSvg(svg) : svg;

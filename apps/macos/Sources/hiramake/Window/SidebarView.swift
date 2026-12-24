@@ -146,9 +146,12 @@ private struct ProjectRow: View {
     .onHover { isHovered = $0 }
     .help(project.cwd)
     .contextMenu {
-      Button("新しい Worktree", systemImage: "plus", action: createWorktree).disabled(!canCreate)
-      Divider()
-      Button("プロジェクトを削除…", systemImage: "trash", role: .destructive, action: remove).disabled(!canRemove)
+      Group {
+        Button("新しい Worktree", icon: .plus, action: createWorktree).disabled(!canCreate)
+        Divider()
+        Button("プロジェクトを削除…", icon: .trash, role: .destructive, action: remove).disabled(!canRemove)
+      }
+      .labelStyle(.titleAndIcon)
     }
   }
 
@@ -175,7 +178,7 @@ private struct WorktreeRow: View {
       HStack(spacing: 6) {
         Text(worktree.label).truncationMode(.tail).foregroundStyle(worktree.unnamed ? Flexoki.tx2 : Flexoki.tx)
         if git?.isPrimary == true {
-          TablerIcon.star.image(size: 12)
+          PageIcon.star.image(size: 12)
             .foregroundStyle(Flexoki.tx2)
             .accessibilityLabel("プライマリブランチ")
             .help("プライマリブランチ")
@@ -198,22 +201,25 @@ private struct WorktreeRow: View {
     .onHover { isHovered = $0 }
     .help(worktree.path)
     .contextMenu {
-      Button("エディターで開く", systemImage: "chevron.left.forwardslash.chevron.right") {
-        frame.perform(.openInEditor(path: worktree.path))
-      }
-      .disabled(!state.connected)
-      Button("ターミナルで開く", systemImage: "terminal") { frame.perform(.openInTerminal(path: worktree.path)) }
+      Group {
+        Button("エディターで開く", icon: .code) {
+          frame.perform(.openInEditor(path: worktree.path))
+        }
         .disabled(!state.connected)
-      Button("パスをコピー", systemImage: "document.on.document") { frame.perform(.copyPath(worktree.path)) }
-      if worktree.hasSetup {
-        Divider()
-        Button("セットアップを実行", systemImage: "play") { frame.perform(.runSetup(path: worktree.path)) }
-          .disabled(!state.connected || worktree.setupStatus == .running)
+        Button("ターミナルで開く", icon: .terminal) { frame.perform(.openInTerminal(path: worktree.path)) }
+          .disabled(!state.connected)
+        Button("パスをコピー", icon: .copy) { frame.perform(.copyPath(worktree.path)) }
+        if worktree.hasSetup {
+          Divider()
+          Button("セットアップを実行", icon: .play) { frame.perform(.runSetup(path: worktree.path)) }
+            .disabled(!state.connected || worktree.setupStatus == .running)
+        }
+        if !worktree.isRoot {
+          Divider()
+          Button("Worktree を削除…", icon: .trash, role: .destructive, action: remove).disabled(!canRemove)
+        }
       }
-      if !worktree.isRoot {
-        Divider()
-        Button("Worktree を削除…", systemImage: "trash", role: .destructive, action: remove).disabled(!canRemove)
-      }
+      .labelStyle(.titleAndIcon)
     }
   }
 
@@ -317,7 +323,7 @@ private struct SidebarRowStyle: ButtonStyle {
 }
 
 private struct SidebarIcon: View {
-  let icon: TablerIcon
+  let icon: PageIcon
 
   var body: some View {
     icon.image().foregroundStyle(Flexoki.tx2).accessibilityHidden(true)
@@ -326,7 +332,7 @@ private struct SidebarIcon: View {
 
 private struct SidebarIconButton: View {
   let label: String
-  let icon: TablerIcon
+  let icon: PageIcon
   var size: CGFloat = 16
   var isPulsing = false
   /// Lit as a circle, as the button that opens a tab is. Those in a row are lit as the row.

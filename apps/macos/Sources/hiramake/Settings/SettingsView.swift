@@ -40,10 +40,10 @@ private struct HistoryButtons: ToolbarContent {
 
   var body: some ToolbarContent {
     ToolbarItemGroup(placement: .navigation) {
-      Button("戻る", systemImage: "chevron.left", action: navigation.goBack)
+      Button("戻る", icon: .chevronLeft, size: 18, action: navigation.goBack)
         .keyboardShortcut("[")
         .disabled(!navigation.canGoBack)
-      Button("進む", systemImage: "chevron.right", action: navigation.goForward)
+      Button("進む", icon: .chevronRight, size: 18, action: navigation.goForward)
         .keyboardShortcut("]")
         .disabled(!navigation.canGoForward)
     }
@@ -80,7 +80,7 @@ private struct OfServer<Content: View>: View {
       content(settings)
     } else if let error = store.loadError {
       ContentUnavailableView {
-        Label("設定を読み込めませんでした", systemImage: "exclamationmark.triangle")
+        Label("設定を読み込めませんでした", icon: .alertTriangle, size: 32)
       } description: {
         Text(error).foregroundStyle(Flexoki.tx2)
       } actions: {

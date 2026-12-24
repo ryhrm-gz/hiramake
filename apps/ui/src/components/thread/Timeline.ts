@@ -15,7 +15,7 @@ import { isActiveEntry, type TimelineEntry, timelineEntries } from "./lib/activi
 import { KeepAtEnd } from "./lib/KeepAtEnd";
 import { arrivingCardClass, risingEntriesClass, threadColumnClass, TIMELINE_ID } from "./lib/styles";
 import { TimelineItemView } from "./TimelineItem";
-import arrowDownSvg from "@tabler/icons/outline/arrow-down.svg" with { type: "text" };
+import arrowDownSvg from "../icon/svg/arrow-down.svg" with { type: "text" };
 
 const DownIcon = defineIcon(arrowDownSvg);
 

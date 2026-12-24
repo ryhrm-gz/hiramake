@@ -147,7 +147,7 @@ private struct SuggestionRow: View {
     .accessibilityAddTraits(isHighlighted ? [.isButton, .isSelected] : .isButton)
   }
 
-  private var icon: TablerIcon {
+  private var icon: PageIcon {
     switch suggestion {
     case .file(let entry): entry.kind == .directory ? .folder : .file
     case .skill(let skill): skill.builtin ? .cube : .bolt
@@ -193,7 +193,7 @@ private struct SkillDetail: View {
       Text(skill.name).fontWeight(.medium)
       if skill.builtin {
         HStack(spacing: 6) {
-          TablerIcon.cube.image(size: 14)
+          PageIcon.cube.image(size: 14)
           Text("組み込み")
         }
         .font(.system(size: 12))
@@ -219,7 +219,7 @@ private struct PathTree: View {
           ForEach(0..<depth, id: \.self) { _ in
             Rectangle().fill(Flexoki.ui2).frame(width: 1).padding(.leading, 7).padding(.trailing, 11)
           }
-          (isLast && entry.kind == .file ? TablerIcon.file : .folder).image(size: 14)
+          (isLast && entry.kind == .file ? PageIcon.file : .folder).image(size: 14)
             .foregroundStyle(Flexoki.tx2)
             .padding(.trailing, 6)
           Text(label).lineLimit(1).truncationMode(.tail).foregroundStyle(isLast ? Flexoki.tx : Flexoki.tx2)

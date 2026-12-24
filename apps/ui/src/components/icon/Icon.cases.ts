@@ -1,22 +1,67 @@
 import { Schema } from "effect";
 import { Html } from "effect/ui/html";
 import { Case } from "effect/ui/testing";
-import checkSvg from "@tabler/icons/outline/check.svg" with { type: "text" };
-import clockSvg from "@tabler/icons/outline/clock.svg" with { type: "text" };
-import copySvg from "@tabler/icons/outline/copy.svg" with { type: "text" };
-import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" };
-import gitBranchSvg from "@tabler/icons/outline/git-branch.svg" with { type: "text" };
-import brandGitSvg from "@tabler/icons/outline/brand-git.svg" with { type: "text" };
-import externalLinkSvg from "@tabler/icons/outline/external-link.svg" with { type: "text" };
-import plusSvg from "@tabler/icons/outline/plus.svg" with { type: "text" };
-import refreshSvg from "@tabler/icons/outline/refresh.svg" with { type: "text" };
-import settingsSvg from "@tabler/icons/outline/settings.svg" with { type: "text" };
-import starSvg from "@tabler/icons/outline/star.svg" with { type: "text" };
-import terminal2Svg from "@tabler/icons/outline/terminal-2.svg" with { type: "text" };
-import trashSvg from "@tabler/icons/outline/trash.svg" with { type: "text" };
-import alertTriangleSvg from "@tabler/icons/outline/alert-triangle.svg" with { type: "text" };
-import xSvg from "@tabler/icons/outline/x.svg" with { type: "text" };
-import starFilledSvg from "@tabler/icons/filled/star.svg" with { type: "text" };
+import alertCircleSvg from "./svg/alert-circle.svg" with { type: "text" };
+import alertSquareSvg from "./svg/alert-square.svg" with { type: "text" };
+import alertTriangleSvg from "./svg/alert-triangle.svg" with { type: "text" };
+import arrowDownSvg from "./svg/arrow-down.svg" with { type: "text" };
+import arrowUpSvg from "./svg/arrow-up.svg" with { type: "text" };
+import bellSvg from "./svg/bell.svg" with { type: "text" };
+import boltSvg from "./svg/bolt.svg" with { type: "text" };
+import bracesSvg from "./svg/braces.svg" with { type: "text" };
+import bulbSvg from "./svg/bulb.svg" with { type: "text" };
+import checkSvg from "./svg/check.svg" with { type: "text" };
+import chevronDownSvg from "./svg/chevron-down.svg" with { type: "text" };
+import chevronLeftSvg from "./svg/chevron-left.svg" with { type: "text" };
+import chevronRightSvg from "./svg/chevron-right.svg" with { type: "text" };
+import chevronUpSvg from "./svg/chevron-up.svg" with { type: "text" };
+import clockSvg from "./svg/clock.svg" with { type: "text" };
+import clockPauseSvg from "./svg/clock-pause.svg" with { type: "text" };
+import closeSvg from "./svg/close.svg" with { type: "text" };
+import cloudUploadSvg from "./svg/cloud-upload.svg" with { type: "text" };
+import codeSvg from "./svg/code.svg" with { type: "text" };
+import copySvg from "./svg/copy.svg" with { type: "text" };
+import cubeSvg from "./svg/cube.svg" with { type: "text" };
+import fileSvg from "./svg/file.svg" with { type: "text" };
+import fileDiffSvg from "./svg/file-diff.svg" with { type: "text" };
+import folderSvg from "./svg/folder.svg" with { type: "text" };
+import folderPlusSvg from "./svg/folder-plus.svg" with { type: "text" };
+import gitBranchSvg from "./svg/git-branch.svg" with { type: "text" };
+import gitCommitSvg from "./svg/git-commit.svg" with { type: "text" };
+import gitMergeSvg from "./svg/git-merge.svg" with { type: "text" };
+import gitPullRequestSvg from "./svg/git-pull-request.svg" with { type: "text" };
+import historySvg from "./svg/history.svg" with { type: "text" };
+import infoSvg from "./svg/info.svg" with { type: "text" };
+import listCheckSvg from "./svg/list-check.svg" with { type: "text" };
+import lockSvg from "./svg/lock.svg" with { type: "text" };
+import maximizeSvg from "./svg/maximize.svg" with { type: "text" };
+import messageSvg from "./svg/message.svg" with { type: "text" };
+import minimizeSvg from "./svg/minimize.svg" with { type: "text" };
+import panelLeftSvg from "./svg/panel-left.svg" with { type: "text" };
+import panelRightSvg from "./svg/panel-right.svg" with { type: "text" };
+import panelRightExpandSvg from "./svg/panel-right-expand.svg" with { type: "text" };
+import pencilSvg from "./svg/pencil.svg" with { type: "text" };
+import photoSvg from "./svg/photo.svg" with { type: "text" };
+import playSvg from "./svg/play.svg" with { type: "text" };
+import playCircleSvg from "./svg/play-circle.svg" with { type: "text" };
+import plusSvg from "./svg/plus.svg" with { type: "text" };
+import questionSvg from "./svg/question.svg" with { type: "text" };
+import quoteSvg from "./svg/quote.svg" with { type: "text" };
+import refreshSvg from "./svg/refresh.svg" with { type: "text" };
+import searchSvg from "./svg/search.svg" with { type: "text" };
+import settingsSvg from "./svg/settings.svg" with { type: "text" };
+import sparklesSvg from "./svg/sparkles.svg" with { type: "text" };
+import squareArrowRightSvg from "./svg/square-arrow-right.svg" with { type: "text" };
+import squareDotSvg from "./svg/square-dot.svg" with { type: "text" };
+import squareMinusSvg from "./svg/square-minus.svg" with { type: "text" };
+import squarePlusSvg from "./svg/square-plus.svg" with { type: "text" };
+import stackSvg from "./svg/stack.svg" with { type: "text" };
+import starSvg from "./svg/star.svg" with { type: "text" };
+import terminalSvg from "./svg/terminal.svg" with { type: "text" };
+import toolSvg from "./svg/tool.svg" with { type: "text" };
+import trashSvg from "./svg/trash.svg" with { type: "text" };
+import wandSvg from "./svg/wand.svg" with { type: "text" };
+import worldSvg from "./svg/world.svg" with { type: "text" };
 import { ProviderKinds } from "@hiramake/protocol";
 import { defineIcon, Icon, type IconView } from "./Icon";
 import { ProviderLogo } from "./ProviderLogo";
@@ -30,44 +75,78 @@ const chipClass = "inline-flex items-center gap-2 py-1.5 px-2.5 rounded-md borde
 
 const SettingsIcon = defineIcon(settingsSvg);
 const PlusIcon = defineIcon(plusSvg);
-const XIcon = defineIcon(xSvg);
-const GitBranchIcon = defineIcon(gitBranchSvg);
-const BrandGitIcon = defineIcon(brandGitSvg);
-const TerminalIcon = defineIcon(terminal2Svg);
-const FolderIcon = defineIcon(folderSvg);
-const CopyIcon = defineIcon(copySvg);
-const ClockIcon = defineIcon(clockSvg);
-const ExternalLinkIcon = defineIcon(externalLinkSvg);
-const StarIcon = defineIcon(starSvg);
-const StarFilledIcon = defineIcon(starFilledSvg);
-const CheckIcon = defineIcon(checkSvg);
-const AlertTriangleIcon = defineIcon(alertTriangleSvg);
+const CloseIcon = defineIcon(closeSvg);
 const TrashIcon = defineIcon(trashSvg);
 const RefreshIcon = defineIcon(refreshSvg);
 
-const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly icon: IconView }> = [
-  { name: "outline/settings", icon: SettingsIcon },
-  { name: "outline/plus", icon: PlusIcon },
-  { name: "outline/x", icon: XIcon },
-  { name: "outline/git-branch", icon: GitBranchIcon },
-  { name: "outline/brand-git", icon: BrandGitIcon },
-  { name: "outline/terminal-2", icon: TerminalIcon },
-  { name: "outline/folder", icon: FolderIcon },
-  { name: "outline/copy", icon: CopyIcon },
-  { name: "outline/clock", icon: ClockIcon },
-  { name: "outline/external-link", icon: ExternalLinkIcon },
-  { name: "outline/star", icon: StarIcon },
-  { name: "filled/star", icon: StarFilledIcon },
-  { name: "outline/check", icon: CheckIcon },
-  { name: "outline/alert-triangle", icon: AlertTriangleIcon },
-  { name: "outline/trash", icon: TrashIcon },
-  { name: "outline/refresh", icon: RefreshIcon },
+const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly svg: string }> = [
+  { name: "alert-circle", svg: alertCircleSvg },
+  { name: "alert-square", svg: alertSquareSvg },
+  { name: "alert-triangle", svg: alertTriangleSvg },
+  { name: "arrow-down", svg: arrowDownSvg },
+  { name: "arrow-up", svg: arrowUpSvg },
+  { name: "bell", svg: bellSvg },
+  { name: "bolt", svg: boltSvg },
+  { name: "braces", svg: bracesSvg },
+  { name: "bulb", svg: bulbSvg },
+  { name: "check", svg: checkSvg },
+  { name: "chevron-down", svg: chevronDownSvg },
+  { name: "chevron-left", svg: chevronLeftSvg },
+  { name: "chevron-right", svg: chevronRightSvg },
+  { name: "chevron-up", svg: chevronUpSvg },
+  { name: "clock", svg: clockSvg },
+  { name: "clock-pause", svg: clockPauseSvg },
+  { name: "close", svg: closeSvg },
+  { name: "cloud-upload", svg: cloudUploadSvg },
+  { name: "code", svg: codeSvg },
+  { name: "copy", svg: copySvg },
+  { name: "cube", svg: cubeSvg },
+  { name: "file", svg: fileSvg },
+  { name: "file-diff", svg: fileDiffSvg },
+  { name: "folder", svg: folderSvg },
+  { name: "folder-plus", svg: folderPlusSvg },
+  { name: "git-branch", svg: gitBranchSvg },
+  { name: "git-commit", svg: gitCommitSvg },
+  { name: "git-merge", svg: gitMergeSvg },
+  { name: "git-pull-request", svg: gitPullRequestSvg },
+  { name: "history", svg: historySvg },
+  { name: "info", svg: infoSvg },
+  { name: "list-check", svg: listCheckSvg },
+  { name: "lock", svg: lockSvg },
+  { name: "maximize", svg: maximizeSvg },
+  { name: "message", svg: messageSvg },
+  { name: "minimize", svg: minimizeSvg },
+  { name: "panel-left", svg: panelLeftSvg },
+  { name: "panel-right", svg: panelRightSvg },
+  { name: "panel-right-expand", svg: panelRightExpandSvg },
+  { name: "pencil", svg: pencilSvg },
+  { name: "photo", svg: photoSvg },
+  { name: "play", svg: playSvg },
+  { name: "play-circle", svg: playCircleSvg },
+  { name: "plus", svg: plusSvg },
+  { name: "question", svg: questionSvg },
+  { name: "quote", svg: quoteSvg },
+  { name: "refresh", svg: refreshSvg },
+  { name: "search", svg: searchSvg },
+  { name: "settings", svg: settingsSvg },
+  { name: "sparkles", svg: sparklesSvg },
+  { name: "square-arrow-right", svg: squareArrowRightSvg },
+  { name: "square-dot", svg: squareDotSvg },
+  { name: "square-minus", svg: squareMinusSvg },
+  { name: "square-plus", svg: squarePlusSvg },
+  { name: "stack", svg: stackSvg },
+  { name: "star", svg: starSvg },
+  { name: "terminal", svg: terminalSvg },
+  { name: "tool", svg: toolSvg },
+  { name: "trash", svg: trashSvg },
+  { name: "wand", svg: wandSvg },
+  { name: "world", svg: worldSvg },
 ];
 
 const IconShowcase = Html.component({
   name: "Icon",
   props: Schema.Struct({
-    mode: Schema.Literals(["gallery", "sizesAndStrokes", "colorsAndButtons", "providerLogos"]),
+    mode: Schema.Literals(["gallery", "sizes", "colorsAndButtons", "providerLogos"]),
   }),
   model: Schema.Struct({}),
   message: Schema.Never,
@@ -78,8 +157,8 @@ const IconShowcase = Html.component({
     switch (h.props.mode) {
       case "gallery":
         return h.div.class(rootClass).children(
-          h.h2.class("text-base font-semibold text-tx").children("Tabler Icons gallery"),
-          h.p.class("text-xs text-tx-2").children("Outline and filled SVG icons rendered via defineIcon & Icon."),
+          h.h2.class("text-base font-semibold text-tx").children("Icon gallery"),
+          h.p.class("text-xs text-tx-2").children("Every icon in svg/, at the size most are shown at and larger."),
           h.div.class("grid gap-2.5 grid-cols-[repeat(auto-fill,minmax(128px,1fr))]").children(
             GALLERY_ITEMS.map((item) =>
               h.div
@@ -87,14 +166,19 @@ const IconShowcase = Html.component({
                 .class(
                   "flex flex-col items-center justify-center gap-2 py-3.5 px-2.5 rounded-lg border border-ui bg-bg-2 text-tx",
                 )
-                .children(item.icon(h, { size: 22 }), h.span.class(labelClass).children(item.name)),
+                .children(
+                  h.div
+                    .class("flex items-center gap-3")
+                    .children(Icon(h, item.svg, { size: 14 }), Icon(h, item.svg, { size: 32 })),
+                  h.span.class(labelClass).children(item.name),
+                ),
             ),
           ),
         );
 
-      case "sizesAndStrokes":
+      case "sizes":
         return h.div.class(rootClass).children(
-          h.h2.class("text-base font-semibold text-tx").children("Sizes & stroke widths"),
+          h.h2.class("text-base font-semibold text-tx").children("Sizes"),
           h.section.class(sectionClass).children(
             h.h3.class("text-xs font-semibold text-tx-2").children("Sizes (12px – 32px)"),
             h.div.class(rowClass).children(
@@ -103,20 +187,6 @@ const IconShowcase = Html.component({
                   .key(`size-${size}`)
                   .class(chipClass)
                   .children(Icon(h, settingsSvg, { size }), h.span.class(labelClass).children(`${size}px`)),
-              ),
-            ),
-          ),
-          h.section.class(sectionClass).children(
-            h.h3.class("text-xs font-semibold text-tx-2").children("Stroke widths on outline/settings (24px)"),
-            h.div.class(rowClass).children(
-              ([1, 1.5, 2, 2.5] as const).map((strokeWidth) =>
-                h.div
-                  .key(`sw-${strokeWidth}`)
-                  .class(chipClass)
-                  .children(
-                    SettingsIcon(h, { size: 24, strokeWidth }),
-                    h.span.class(labelClass).children(`sw ${strokeWidth}`),
-                  ),
               ),
             ),
           ),
@@ -174,7 +244,7 @@ const IconShowcase = Html.component({
                 .class(
                   "inline-flex items-center justify-center rounded-md border border-ui-2 bg-ui text-tx-2 cursor-pointer size-7 hover:text-tx hover:bg-bg-2",
                 )
-                .children(XIcon(h, { size: 16 })),
+                .children(CloseIcon(h, { size: 16 })),
             ),
           ),
         );
@@ -206,7 +276,7 @@ const IconShowcase = Html.component({
 
 export const IconCases = Case.make(IconShowcase, {
   gallery: { props: { mode: "gallery" } },
-  sizesAndStrokes: { props: { mode: "sizesAndStrokes" } },
+  sizes: { props: { mode: "sizes" } },
   colorsAndButtons: { props: { mode: "colorsAndButtons" } },
   providerLogos: { props: { mode: "providerLogos" } },
 });

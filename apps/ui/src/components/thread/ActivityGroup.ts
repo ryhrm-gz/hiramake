@@ -8,10 +8,10 @@ import { defineIcon } from "../icon/Icon";
 import { type ActivityItem, activityDuration, currentStep, isWithheldThought, summarizeActivity } from "./lib/activity";
 import { foldChevronMotionClass, foldContentClass, runningDotClass } from "./lib/styles";
 import { TimelineItemView } from "./TimelineItem";
-import chevronRightSvg from "@tabler/icons/outline/chevron-right.svg" with { type: "text" };
-import chevronUpSvg from "@tabler/icons/outline/chevron-up.svg" with { type: "text" };
+import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
+import chevronUpSvg from "../icon/svg/chevron-up.svg" with { type: "text" };
 
-const ChevronIcon = defineIcon(chevronRightSvg, { size: 12, strokeWidth: 2 });
+const ChevronIcon = defineIcon(chevronRightSvg, { size: 12 });
 const CollapseIcon = defineIcon(chevronUpSvg, { size: 14 });
 
 /** Shown on hover, and turned down while the group is open. */

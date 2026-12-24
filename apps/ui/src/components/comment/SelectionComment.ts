@@ -7,7 +7,7 @@ import { buttonClass, floatingButtonClass, inputClass, popupMotionClass } from "
 import { PassageComment } from "../../services/PassageComments";
 import { quoteClass } from "../thread/lib/styles";
 import { FollowSelection } from "./lib/FollowSelection";
-import messageSvg from "@tabler/icons/outline/message.svg" with { type: "text" };
+import messageSvg from "../icon/svg/message.svg" with { type: "text" };
 
 const CommentIcon = defineIcon(messageSvg, { size: 14 });
 

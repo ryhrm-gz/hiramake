@@ -86,7 +86,7 @@ private struct AttachButton: View {
   let action: () -> Void
 
   var body: some View {
-    Button(action: action) { TablerIcon.plus.image(size: 18) }
+    Button(action: action) { PageIcon.plus.image(size: 18) }
       .buttonStyle(RoundButtonStyle(tone: .quiet))
       .accessibilityLabel("ファイルを添付")
       .help("ファイルを添付")
@@ -99,7 +99,7 @@ private struct SendButton: View {
   let action: () -> Void
 
   var body: some View {
-    Button(action: action) { TablerIcon.arrowUp.image().modifier(Arriving()) }
+    Button(action: action) { PageIcon.arrowUp.image().modifier(Arriving()) }
       .buttonStyle(RoundButtonStyle(tone: .strong))
       .modifier(Pulsing(isOn: isBusy))
       .accessibilityLabel(label)

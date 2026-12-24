@@ -11,6 +11,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
   private let panelSize = NSToolbarItem(itemIdentifier: .panelSize)
   private let panel = NSToolbarItem(itemIdentifier: .panel)
   private var updates: Task<Void, Never>?
+  private static let iconSize = 18.0
 
   init(frame: WindowFrame) {
     self.frame = frame
@@ -58,16 +59,18 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
     panel.isHidden = state == nil || state?.full == true
     set(
       panelSize, state?.full == true ? "元のサイズに戻す" : "全体に広げる",
-      symbol: state?.full == true ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+      icon: state?.full == true ? .minimize : .maximize)
     let isRunning = state?.terminalRunning == true
-    set(panel, isRunning ? "サイドパネル（ターミナル実行中）" : "サイドパネル", symbol: "sidebar.trailing")
+    set(panel, isRunning ? "サイドパネル（ターミナル実行中）" : "サイドパネル", icon: .panelRight)
     if isRunning { panel.image = panel.image?.markedAsRunning }
   }
 
-  private func set(_ item: NSToolbarItem, _ label: String, symbol: String) {
+  private func set(_ item: NSToolbarItem, _ label: String, icon: PageIcon) {
     item.label = label
     item.toolTip = label
-    item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+    let image = icon.nsImage(size: Self.iconSize)
+    image.accessibilityDescription = label
+    item.image = image
   }
 
   @objc private func togglePanel() { frame.perform(.togglePanel) }
@@ -82,6 +85,14 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
     toolbarDefaultItemIdentifiers(toolbar)
   }
 
+  /// The sidebar's button is the system's, in its own place, but for its icon.
+  func toolbarWillAddItem(_ notification: Notification) {
+    guard let item = notification.userInfo?["item"] as? NSToolbarItem, item.itemIdentifier == .toggleSidebar else { return }
+    let image = PageIcon.panelLeft.nsImage(size: Self.iconSize)
+    image.accessibilityDescription = item.label
+    item.image = image
+  }
+
   func toolbar(
     _ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
     willBeInsertedIntoToolbar flag: Bool
@@ -93,13 +104,11 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
 extension NSImage {
   /// With a green dot at its corner. The system's own badge is always red, as for something that went wrong.
   fileprivate var markedAsRunning: NSImage {
-    // The size that the toolbar gives a symbol by itself.
-    let symbol = withSymbolConfiguration(.init(pointSize: 15.5, weight: .medium)) ?? self
     let dot = 6.0
-    let size = NSSize(width: symbol.size.width + dot, height: symbol.size.height + dot)
+    let size = NSSize(width: self.size.width + dot, height: self.size.height + dot)
     let marked = NSImage(size: size, flipped: false) { bounds in
       let place = bounds.insetBy(dx: dot / 2, dy: dot / 2)
-      symbol.draw(in: place)
+      self.draw(in: place)
       NSColor.labelColor.set()
       place.fill(using: .sourceAtop)
       NSColor(Flexoki.gr).setFill()

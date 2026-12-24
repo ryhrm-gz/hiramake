@@ -4,7 +4,7 @@ import SwiftUI
 
 struct TabItem: Identifiable, Equatable {
   enum Icon: Equatable {
-    case symbol(String)
+    case page(PageIcon)
     case provider(ProviderKind)
   }
 
@@ -104,7 +104,7 @@ private struct NewTabStyle: ViewModifier {
 /// of a plain button can be pressed, not a frame around the button.
 struct NewTabLabel: View {
   var body: some View {
-    Label("新しいタブ", systemImage: "plus")
+    Label("新しいタブ", icon: .plus)
       .labelStyle(.iconOnly)
       .frame(width: 36, height: 36)
       .contentShape(.rect)
@@ -215,9 +215,8 @@ private struct TabButton: View {
       .overlay(alignment: .leading) {
         Button(action: onClose) {
           // Pressed also beside the circle, at the whole end of the tab, where a miss would pick the tab instead.
-          Label("タブを閉じる", systemImage: "xmark")
+          Label("タブを閉じる", icon: .close, size: 12)
             .labelStyle(.iconOnly)
-            .font(.system(size: 9, weight: .semibold))
             .foregroundStyle(.secondary)
             .frame(width: 18, height: 18)
             .background(.quaternary, in: .circle)
@@ -256,7 +255,7 @@ private struct TabIcon: View {
 
   var body: some View {
     switch icon {
-    case .symbol(let name): Image(systemName: name).font(.system(size: 11))
+    case .page(let icon): icon.image(size: 14)
     case .provider(let provider):
       if let logo = provider.logo {
         Image(nsImage: logo).resizable().scaledToFit().frame(width: 13, height: 13)

@@ -71,7 +71,7 @@ private struct GitMenuButton: View {
   var body: some View {
     // The keys and VoiceOver press this one, the pointer what lies over it.
     Button(action: toggle) {
-      TablerIcon.chevronDown.image(size: 14).frame(width: 32, height: 36).contentShape(.rect)
+      PageIcon.chevronDown.image(size: 14).frame(width: 32, height: 36).contentShape(.rect)
     }
     .overlay { PopupAnchor(popup: menu.popup, onPress: toggle).accessibilityHidden(true) }
     .modifier(GitButtonPart(isOpen: menu.popup.isOpen))

@@ -1,9 +1,9 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import historySvg from "@tabler/icons/outline/history.svg" with { type: "text" };
-import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" };
-import changesSvg from "@tabler/icons/outline/file-diff.svg" with { type: "text" };
-import terminalSvg from "@tabler/icons/outline/terminal-2.svg" with { type: "text" };
+import historySvg from "../../icon/svg/history.svg" with { type: "text" };
+import folderSvg from "../../icon/svg/folder.svg" with { type: "text" };
+import changesSvg from "../../icon/svg/file-diff.svg" with { type: "text" };
+import terminalSvg from "../../icon/svg/terminal.svg" with { type: "text" };
 import {
   MAX_SIDEBAR_WIDTH,
   MIN_PANE_WIDTH,

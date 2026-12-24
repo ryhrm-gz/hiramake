@@ -83,7 +83,7 @@ private struct GitMenuCard: View {
             Text(item.label).truncationMode(.middle).padding(.leading, 2)
             Spacer(minLength: 8)
             if let note = item.note { Text(note).font(.system(size: 12)).foregroundStyle(Flexoki.tx2).fixedSize() }
-            if index == 0 { TablerIcon.check.image(size: 14) }
+            if index == 0 { PageIcon.check.image(size: 14) }
           }
         }
         .buttonStyle(.plain)
@@ -99,7 +99,7 @@ private struct GitMenuCard: View {
 }
 
 /// The icon of an operation, by the value that the page has for it (`gitOperations.ts`).
-func gitIcon(_ value: String) -> TablerIcon {
+func gitIcon(_ value: String) -> PageIcon {
   switch value {
   case "commit": .gitCommit
   case "commitAndPush": .cloudUpload

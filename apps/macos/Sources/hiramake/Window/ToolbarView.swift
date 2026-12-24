@@ -97,7 +97,7 @@ private struct WorktreeTabs: View {
   private var threadTabs: [TabItem] {
     state.tabs.enumerated().map { index, tab in
       TabItem(
-        id: tab.key, title: tab.title, icon: tab.provider.map(TabItem.Icon.provider) ?? .symbol("bubble.left"),
+        id: tab.key, title: tab.title, icon: tab.provider.map(TabItem.Icon.provider) ?? .page(.message),
         isRunning: tab.running, approvals: tab.approvals, index: index)
     }
   }
@@ -138,14 +138,17 @@ private struct PanelTabMenu: View {
 
   var body: some View {
     Menu {
-      if let onNewThread {
-        Button("新しいスレッド", systemImage: "bubble.left", action: onNewThread)
-        Divider()
+      Group {
+        if let onNewThread {
+          Button("新しいスレッド", icon: .message, action: onNewThread)
+          Divider()
+        }
+        Button("変更", icon: SidePanelTab.changes.icon) { onPick(.changes) }
+        Button("ファイル", icon: SidePanelTab.files.icon) { onPick(.files) }
+        Button("履歴", icon: SidePanelTab.history.icon) { onPick(.history) }
+        Button("ターミナル", icon: SidePanelTab.terminalIcon, action: onNewTerminal)
       }
-      Button("変更", systemImage: SidePanelTab.changes.symbol) { onPick(.changes) }
-      Button("ファイル", systemImage: SidePanelTab.files.symbol) { onPick(.files) }
-      Button("履歴", systemImage: SidePanelTab.history.symbol) { onPick(.history) }
-      Button("ターミナル", systemImage: SidePanelTab.terminalSymbol, action: onNewTerminal)
+      .labelStyle(.titleAndIcon)
     } label: {
       NewTabLabel()
     }
@@ -160,18 +163,18 @@ extension TabItem {
 
 extension SidePanelTabs {
   fileprivate var tabItems: [TabItem] {
-    shown.map { TabItem(id: TabItem.id(of: $0), title: title(of: $0), icon: .symbol($0?.symbol ?? "plus")) }
+    shown.map { TabItem(id: TabItem.id(of: $0), title: title(of: $0), icon: .page($0?.icon ?? .plus)) }
   }
 }
 
 extension SidePanelTab {
-  fileprivate var symbol: String {
+  fileprivate var icon: PageIcon {
     switch self {
-    case .changes: "plus.forwardslash.minus"
-    case .files: "folder"
-    case .history: "clock.arrow.circlepath"
-    case .terminal: Self.terminalSymbol
+    case .changes: .fileDiff
+    case .files: .folder
+    case .history: .history
+    case .terminal: Self.terminalIcon
     }
   }
-  fileprivate static let terminalSymbol = "terminal"
+  fileprivate static let terminalIcon = PageIcon.terminal
 }

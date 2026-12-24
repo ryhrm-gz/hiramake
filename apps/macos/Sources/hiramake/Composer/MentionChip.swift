@@ -95,9 +95,9 @@ private final class MentionCell: NSTextAttachmentCell {
   private func image(_ textView: PromptTextView?) -> NSImage? {
     switch mention.kind {
     case .skill: textView?.provider.logo
-    case .directory: TablerIcon.folder.nsImage.tinted(NSColor(Flexoki.tx2))
-    case .quote: TablerIcon.quote.nsImage.tinted(NSColor(Flexoki.tx2))
-    case .file: TablerIcon.file.nsImage.tinted(NSColor(Flexoki.tx2))
+    case .directory: PageIcon.folder.nsImage().tinted(NSColor(Flexoki.tx2))
+    case .quote: PageIcon.quote.nsImage().tinted(NSColor(Flexoki.tx2))
+    case .file: PageIcon.file.nsImage().tinted(NSColor(Flexoki.tx2))
     }
   }
 }

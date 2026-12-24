@@ -10,9 +10,9 @@ import { CloseIcon } from "../icon/glyphs";
 import { iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import { arrivingCardClass } from "./lib/styles";
-import arrowUpSvg from "@tabler/icons/outline/arrow-up.svg" with { type: "text" };
-import clockSvg from "@tabler/icons/outline/clock.svg" with { type: "text" };
-import clockPauseSvg from "@tabler/icons/outline/clock-pause.svg" with { type: "text" };
+import arrowUpSvg from "../icon/svg/arrow-up.svg" with { type: "text" };
+import clockSvg from "../icon/svg/clock.svg" with { type: "text" };
+import clockPauseSvg from "../icon/svg/clock-pause.svg" with { type: "text" };
 
 const SendIcon = defineIcon(arrowUpSvg, { size: 14 });
 const WaitingIcon = defineIcon(clockSvg, { size: 14 });

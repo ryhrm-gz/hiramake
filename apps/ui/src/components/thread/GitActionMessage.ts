@@ -7,7 +7,7 @@ import { GIT_OPERATION_LABELS } from "../git/lib/gitOperations";
 import { defineIcon } from "../icon/Icon";
 import { popupMotionClass, quietIconPressClass } from "../kit/lib/styles";
 import { TIMELINE_ID, userCardClass } from "./lib/styles";
-import infoSvg from "@tabler/icons/outline/info-small.svg" with { type: "text" };
+import infoSvg from "../icon/svg/info.svg" with { type: "text" };
 
 const InfoIcon = defineIcon(infoSvg, { size: 16 });
 

@@ -1,10 +1,10 @@
 import type { Html } from "effect/ui/html";
-import fileCodeSvg from "@tabler/icons/outline/file-code.svg" with { type: "text" };
-import bracesSvg from "@tabler/icons/outline/braces.svg" with { type: "text" };
-import lockSvg from "@tabler/icons/outline/lock.svg" with { type: "text" };
-import photoSvg from "@tabler/icons/outline/photo.svg" with { type: "text" };
-import fileSvg from "@tabler/icons/outline/file.svg" with { type: "text" };
-import settingsSvg from "@tabler/icons/outline/settings.svg" with { type: "text" };
+import fileCodeSvg from "./svg/code.svg" with { type: "text" };
+import bracesSvg from "./svg/braces.svg" with { type: "text" };
+import lockSvg from "./svg/lock.svg" with { type: "text" };
+import photoSvg from "./svg/photo.svg" with { type: "text" };
+import fileSvg from "./svg/file.svg" with { type: "text" };
+import settingsSvg from "./svg/settings.svg" with { type: "text" };
 import { languageOf } from "../../parsers/CodeHighlighter";
 import { defineIcon } from "./Icon";
 

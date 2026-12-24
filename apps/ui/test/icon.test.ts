@@ -5,8 +5,7 @@ import type { View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
-import settingsSvg from "@tabler/icons/outline/settings.svg" with { type: "text" };
-import starFilledSvg from "@tabler/icons/filled/star.svg" with { type: "text" };
+import settingsSvg from "../src/components/icon/svg/settings.svg" with { type: "text" };
 import { defineIcon, Icon, type IconOptions } from "../src/components/icon/Icon";
 import { ProviderLogo } from "../src/components/icon/ProviderLogo";
 
@@ -27,18 +26,14 @@ describe("Icon", () => {
       const Host = makeHost((h) => Icon(h, settingsSvg));
       const s = yield* HtmlScene.make(Host, {});
       s.expect(Locator.tag("svg")).toHaveAttributes({
-        viewBox: "0 0 24 24",
+        viewBox: "0 0 16 16",
         width: "16",
         height: "16",
-        fill: "none",
-        stroke: "currentColor",
-        "stroke-width": "1.5",
-        "stroke-linecap": "round",
-        "stroke-linejoin": "round",
+        fill: "currentColor",
         "aria-hidden": "true",
       });
       s.expect(Locator.tag("svg")).toHaveAttribute("role", false);
-      s.expect(Locator.tag("path")).toHaveCount(2);
+      s.expect(Locator.tag("path")).toHaveCount(1);
     }).pipe(Effect.scoped, Effect.runSync);
   });
 
@@ -65,24 +60,6 @@ describe("Icon", () => {
       const s = yield* HtmlScene.make(Host, {});
       s.expect(Locator.testId("num-size")).toHaveAttributes({ width: "20", height: "20" });
       s.expect(Locator.testId("css-size")).toHaveAttributes({ width: "1.25em", height: "1.25em" });
-    }).pipe(Effect.scoped, Effect.runSync);
-  });
-
-  test("strokeWidth overrides the default of 1.5", () => {
-    Effect.gen(function* () {
-      const Host = makeHost((h) => Icon(h, settingsSvg, { strokeWidth: 2 }));
-      const s = yield* HtmlScene.make(Host, {});
-      s.expect(Locator.tag("svg")).toHaveAttribute("stroke-width", "2");
-    }).pipe(Effect.scoped, Effect.runSync);
-  });
-
-  test("fills a filled icon without stroking it", () => {
-    Effect.gen(function* () {
-      const Host = makeHost((h) => Icon(h, starFilledSvg));
-      const s = yield* HtmlScene.make(Host, {});
-      s.expect(Locator.tag("svg")).toHaveAttribute("fill", "currentColor");
-      s.expect(Locator.tag("svg")).toHaveAttribute("stroke", false);
-      s.expect(Locator.tag("path")).toHaveCount(1);
     }).pipe(Effect.scoped, Effect.runSync);
   });
 
@@ -119,7 +96,7 @@ describe("Icon", () => {
 
   test("defineIcon pre-parses SVG, applies defaults, and preserves unspecified defaults on override", () => {
     Effect.gen(function* () {
-      const SettingsIcon = defineIcon(settingsSvg, { size: 20, strokeWidth: 2, label: "Settings" });
+      const SettingsIcon = defineIcon(settingsSvg, { size: 20, label: "Settings" });
       const overrideOpts: IconOptions = { size: 28 };
       const Host = makeHost((h) => [
         SettingsIcon(h).attr("data-testid", "def"),
@@ -129,14 +106,12 @@ describe("Icon", () => {
       s.expect(Locator.testId("def")).toHaveAttributes({
         width: "20",
         height: "20",
-        "stroke-width": "2",
         role: "img",
         "aria-label": "Settings",
       });
       s.expect(Locator.testId("ov")).toHaveAttributes({
         width: "28",
         height: "28",
-        "stroke-width": "2",
         role: "img",
         "aria-label": "Settings",
       });

@@ -56,10 +56,9 @@ private struct SoundPicker: View {
         Divider()
         ForEach(listed, id: \.self) { Text($0.label) }
       }
-      Button("\(title)を再生", systemImage: "play.circle", action: play)
+      Button("\(title)を再生", icon: .playCircle, size: 18, action: play)
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
-        .font(.system(size: 17))
         .disabled(sound.url() == nil)
         .help("再生")
     }

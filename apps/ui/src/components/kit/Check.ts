@@ -1,9 +1,9 @@
 import type { Html } from "effect/ui/html";
 import { Checkbox } from "effect/ui/kit";
-import checkSvg from "@tabler/icons/outline/check.svg" with { type: "text" };
+import checkSvg from "../icon/svg/check.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
 
-const CheckIcon = defineIcon(checkSvg, { size: 12, strokeWidth: 2.5 });
+const CheckIcon = defineIcon(checkSvg, { size: 12 });
 
 /**
  * A kit `Checkbox` drawn as the app's box with a tick. Name it with a `<label>` around it:

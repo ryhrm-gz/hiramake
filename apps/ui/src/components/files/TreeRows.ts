@@ -1,8 +1,8 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
-import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" };
-import chevronRightSvg from "@tabler/icons/outline/chevron-right.svg" with { type: "text" };
+import folderSvg from "../icon/svg/folder.svg" with { type: "text" };
+import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
 import { FileIcon } from "../icon/FileIcon";
 import { defineIcon } from "../icon/Icon";
 import { withTip } from "../kit/Tip";

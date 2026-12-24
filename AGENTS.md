@@ -37,4 +37,8 @@ Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
 
 # UI (`@hiramake/ui`)
 
-`apps/ui`（`src/`・`workbench/`・`test/`）を扱うときは、先に `apps/ui/AGENTS.md` を読む（レイアウト・Tailwind CSS と Flexoki カラー・Tabler アイコン・UI workbench の規約）。
+`apps/ui`（`src/`・`workbench/`・`test/`）を扱うときは、先に `apps/ui/AGENTS.md` を読む（レイアウト・Tailwind CSS と Flexoki カラー・アイコン・UI workbench の規約）。
+
+# アイコン
+
+ページとアプリのアイコンは自前のもので、`apps/ui/src/components/icon/svg` にある。足すときや直すときは `draw-icons` スキルに従い、先に `ICONS.md` を読む。

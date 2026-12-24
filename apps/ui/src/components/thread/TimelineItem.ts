@@ -31,19 +31,19 @@ import {
   runningDotClass,
   userCardClass,
 } from "./lib/styles";
-import brainSvg from "@tabler/icons/outline/brain.svg" with { type: "text" };
-import questionSvg from "@tabler/icons/outline/message-question.svg" with { type: "text" };
-import pencilSvg from "@tabler/icons/outline/pencil.svg" with { type: "text" };
-import worldSvg from "@tabler/icons/outline/world.svg" with { type: "text" };
-import chevronRightSvg from "@tabler/icons/outline/chevron-right.svg" with { type: "text" };
-import fileSvg from "@tabler/icons/outline/file.svg" with { type: "text" };
-import searchSvg from "@tabler/icons/outline/search.svg" with { type: "text" };
-import sparklesSvg from "@tabler/icons/outline/sparkles.svg" with { type: "text" };
-import listCheckSvg from "@tabler/icons/outline/list-check.svg" with { type: "text" };
-import terminal2Svg from "@tabler/icons/outline/terminal-2.svg" with { type: "text" };
-import toolSvg from "@tabler/icons/outline/tool.svg" with { type: "text" };
+import brainSvg from "../icon/svg/bulb.svg" with { type: "text" };
+import questionSvg from "../icon/svg/question.svg" with { type: "text" };
+import pencilSvg from "../icon/svg/pencil.svg" with { type: "text" };
+import worldSvg from "../icon/svg/world.svg" with { type: "text" };
+import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
+import fileSvg from "../icon/svg/file.svg" with { type: "text" };
+import searchSvg from "../icon/svg/search.svg" with { type: "text" };
+import sparklesSvg from "../icon/svg/sparkles.svg" with { type: "text" };
+import listCheckSvg from "../icon/svg/list-check.svg" with { type: "text" };
+import terminal2Svg from "../icon/svg/terminal.svg" with { type: "text" };
+import toolSvg from "../icon/svg/tool.svg" with { type: "text" };
 
-const ChevronIcon = defineIcon(chevronRightSvg, { size: 12, strokeWidth: 2 });
+const ChevronIcon = defineIcon(chevronRightSvg, { size: 12 });
 const ThoughtIcon = defineIcon(brainSvg, { size: 14 });
 const CommandIcon = defineIcon(terminal2Svg, { size: 14 });
 const EditIcon = defineIcon(pencilSvg, { size: 14 });

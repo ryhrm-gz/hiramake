@@ -1,8 +1,8 @@
 import type { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
-import copySvg from "@tabler/icons/outline/copy.svg" with { type: "text" };
-import refreshSvg from "@tabler/icons/outline/refresh.svg" with { type: "text" };
-import layoutSidebarRightExpandSvg from "@tabler/icons/outline/layout-sidebar-right-expand.svg" with { type: "text" };
+import copySvg from "../icon/svg/copy.svg" with { type: "text" };
+import refreshSvg from "../icon/svg/refresh.svg" with { type: "text" };
+import layoutSidebarRightExpandSvg from "../icon/svg/panel-right-expand.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
 import { iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";

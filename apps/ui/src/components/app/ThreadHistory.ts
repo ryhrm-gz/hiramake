@@ -16,7 +16,7 @@ import { CenterState } from "../kit/CenterState";
 import { iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import { approvalsLabel } from "./lib/labels";
-import trashSvg from "@tabler/icons/outline/trash.svg" with { type: "text" };
+import trashSvg from "../icon/svg/trash.svg" with { type: "text" };
 
 const TrashIcon = defineIcon(trashSvg, { size: 14 });
 

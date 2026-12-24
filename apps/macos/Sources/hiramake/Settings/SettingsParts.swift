@@ -90,7 +90,7 @@ struct Notice: View {
   let text: String
 
   var body: some View {
-    Label(text, systemImage: "exclamationmark.triangle.fill")
+    Label(text, icon: .alertTriangle)
       .foregroundStyle(Flexoki.re)
       .textSelection(.enabled)
   }

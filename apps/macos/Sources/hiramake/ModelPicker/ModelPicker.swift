@@ -18,7 +18,7 @@ struct ModelPicker: View {
         if let provider = menu.provider { ProviderLogo(provider: provider, size: 14) }
         Text(menu.modelLabel).truncationMode(.tail)
         if let effort = menu.effortLabel { Text(effort).fixedSize() }
-        TablerIcon.chevronDown.image(size: 14)
+        PageIcon.chevronDown.image(size: 14)
       }
       .font(.system(size: 13, weight: .medium))
       .lineLimit(1)

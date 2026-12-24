@@ -2,13 +2,13 @@ import { Schema } from "effect";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Select } from "effect/ui/kit";
-import checkSvg from "@tabler/icons/outline/check.svg" with { type: "text" };
-import chevronDownSvg from "@tabler/icons/outline/chevron-down.svg" with { type: "text" };
+import checkSvg from "../icon/svg/check.svg" with { type: "text" };
+import chevronDownSvg from "../icon/svg/chevron-down.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
 import { popupMotionClass, selectTriggerClass } from "./lib/styles";
 
-const ChevronIcon = defineIcon(chevronDownSvg, { size: 14, strokeWidth: 2 });
-const CheckIcon = defineIcon(checkSvg, { size: 14, strokeWidth: 2 });
+const ChevronIcon = defineIcon(chevronDownSvg, { size: 14 });
+const CheckIcon = defineIcon(checkSvg, { size: 14 });
 
 export const SelectMenuOption = Schema.Struct({ value: Schema.String, label: Schema.String });
 export type SelectMenuOption = typeof SelectMenuOption.Type;

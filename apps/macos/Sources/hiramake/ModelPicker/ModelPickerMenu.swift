@@ -48,7 +48,7 @@ private struct SectionRows: View {
           Text(section.label)
           Spacer(minLength: 16)
           Text(picking.value(of: section)).truncationMode(.tail).foregroundStyle(Flexoki.tx2)
-          TablerIcon.chevronRight.image(size: 14).foregroundStyle(Flexoki.tx2)
+          PageIcon.chevronRight.image(size: 14).foregroundStyle(Flexoki.tx2)
         }
         .accessibilityElement(children: .combine)
         // The model and the effort are of the provider.
@@ -107,7 +107,7 @@ private struct ItemRow: View {
       Text(item.label).truncationMode(.tail)
       Spacer(minLength: 8)
       if let detail = item.detail { Text(detail).font(.system(size: 12)).foregroundStyle(Flexoki.tx2) }
-      if item.isPicked { TablerIcon.check.image(size: 14) }
+      if item.isPicked { PageIcon.check.image(size: 14) }
     }
   }
 }

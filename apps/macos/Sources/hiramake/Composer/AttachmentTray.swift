@@ -55,7 +55,7 @@ private struct RemoveButton: View {
 
   var body: some View {
     Button(action: action) {
-      TablerIcon.close.image(size: 12)
+      PageIcon.close.image(size: 12)
         .foregroundStyle(isHovered ? Flexoki.tx : Flexoki.tx2)
         .frame(width: 20, height: 20)
         .background(Flexoki.bg, in: .circle)
@@ -75,7 +75,7 @@ private struct FileChip: View {
 
   var body: some View {
     HStack(spacing: 6) {
-      TablerIcon.file.image().foregroundStyle(Flexoki.tx2)
+      PageIcon.file.image().foregroundStyle(Flexoki.tx2)
       Text(name).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
     }
     .padding(.horizontal, 10)

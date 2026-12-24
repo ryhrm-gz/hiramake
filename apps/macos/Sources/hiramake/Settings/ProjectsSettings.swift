@@ -6,11 +6,12 @@ struct ProjectsSettings: View {
 
   var body: some View {
     if store.projects.isEmpty {
-      ContentUnavailableView(
-        "プロジェクトがまだありません", systemImage: "folder",
-        description: Text("メインウィンドウのサイドバーから Git リポジトリを追加すると、Worktree を作成した直後の自動セットアップをここで設定できます。")
+      ContentUnavailableView {
+        Label("プロジェクトがまだありません", icon: .folder, size: 32)
+      } description: {
+        Text("メインウィンドウのサイドバーから Git リポジトリを追加すると、Worktree を作成した直後の自動セットアップをここで設定できます。")
           .foregroundStyle(Flexoki.tx2)
-      )
+      }
       .frame(maxWidth: .infinity)
     }
     ForEach(store.projects) { ProjectSection(project: $0) }

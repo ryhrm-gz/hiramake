@@ -35,9 +35,6 @@ export interface SvgChildNode {
 export interface ParsedSvg {
   readonly viewBox: string;
   readonly fill: string;
-  readonly stroke: string | undefined;
-  readonly strokeLinecap: string | undefined;
-  readonly strokeLinejoin: string | undefined;
   readonly children: ReadonlyArray<SvgChildNode>;
 }
 
@@ -80,9 +77,6 @@ const svgCache = new Map<string, ParsedSvg>();
 const EMPTY_SVG: ParsedSvg = {
   viewBox: DEFAULT_VIEW_BOX,
   fill: "none",
-  stroke: undefined,
-  strokeLinecap: undefined,
-  strokeLinejoin: undefined,
   children: [],
 };
 
@@ -151,10 +145,6 @@ const sanitizeChildAttrs = (rawAttrs: Readonly<Record<string, string>>): Record<
   }
   return out;
 };
-
-/** The transparent 24×24 square Tabler puts first in every icon, which draws nothing. */
-const isSpacer = (attrs: Readonly<Record<string, string>>): boolean =>
-  attrs["stroke"] === "none" && attrs["fill"] === "none";
 
 const skipWs = (source: string, index: number): number => {
   let i = index;
@@ -233,9 +223,6 @@ const parseUncached = (source: string): ParsedSvg => {
   let root: {
     readonly viewBox: string;
     readonly fill: string;
-    readonly stroke: string | undefined;
-    readonly strokeLinecap: string | undefined;
-    readonly strokeLinejoin: string | undefined;
     readonly children: Array<SvgChildNode>;
   } | null = null;
   const stack: Array<StackFrame> = [];
@@ -326,9 +313,6 @@ const parseUncached = (source: string): ParsedSvg => {
         root = {
           viewBox,
           fill,
-          stroke: parsedTag.attrs["stroke"],
-          strokeLinecap: parsedTag.attrs["stroke-linecap"],
-          strokeLinejoin: parsedTag.attrs["stroke-linejoin"],
           children: [],
         };
         if (parsedTag.selfClosing) break;
@@ -345,7 +329,7 @@ const parseUncached = (source: string): ParsedSvg => {
       };
       const parent = stack[stack.length - 1];
       if (parent === undefined) {
-        if (!isSpacer(node.attrs)) root.children.push(node);
+        root.children.push(node);
       } else if (parent.kind === "node") {
         parent.node.children.push(node);
       }
@@ -361,14 +345,11 @@ const parseUncached = (source: string): ParsedSvg => {
   return {
     viewBox: root.viewBox,
     fill: root.fill,
-    stroke: root.stroke,
-    strokeLinecap: root.strokeLinecap,
-    strokeLinejoin: root.strokeLinejoin,
     children: root.children,
   };
 };
 
-/** Parses a Tabler or raw SVG string into sanitized root metadata and child nodes. */
+/** Parses an SVG string into sanitized root metadata and child nodes. */
 export function parseSvg(source: string): ParsedSvg {
   const cached = svgCache.get(source);
   if (cached !== undefined) return cached;
