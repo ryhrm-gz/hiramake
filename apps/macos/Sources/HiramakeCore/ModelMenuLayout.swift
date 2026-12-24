@@ -15,7 +15,7 @@ public struct ModelMenuLayout: Equatable, Sendable {
   public static let padding = 6.0
   public static let dividerHeight = 9.0
   private static let gap = 6.0
-  private static let menuWidth = 250.0
+  public static let menuWidth = 250.0
   private static let itemsWidth = 210.0
   /// The cards lie a little over each other, so that the pointer gets from one to the other.
   private static let overlap = 4.0

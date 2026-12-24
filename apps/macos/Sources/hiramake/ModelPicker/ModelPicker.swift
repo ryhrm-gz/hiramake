@@ -8,7 +8,7 @@ struct ModelPicker: View {
   let label: String
   let menu: ModelMenu
   let onPick: (ModelMenu.Choice) -> Void
-  @State private var popup = ModelPickerPopup()
+  @State private var picker = ModelPickerPopup()
   @State private var isHovered = false
 
   var body: some View {
@@ -23,20 +23,20 @@ struct ModelPicker: View {
       .font(.system(size: 13, weight: .medium))
       .lineLimit(1)
     }
-    .buttonStyle(GhostButtonStyle(isLit: isHovered || popup.isOpen))
-    .overlay { PopupAnchor(popup: popup, onPress: toggle).accessibilityHidden(true) }
+    .buttonStyle(GhostButtonStyle(isLit: isHovered || picker.popup.isOpen))
+    .overlay { PopupAnchor(popup: picker.popup, onPress: toggle).accessibilityHidden(true) }
     // The button itself does not get to know of a pointer over what lies on it.
     .onHover { isHovered = $0 }
     .disabled(menu.isFixed)
     // What a pick does depends on what is picked already.
-    .onChange(of: menu) { popup.update(menu, onPick: onPick) }
-    .onDisappear { popup.close() }
+    .onChange(of: menu) { picker.update(menu, onPick: onPick) }
+    .onDisappear { picker.popup.close() }
     .accessibilityLabel(label)
     .accessibilityValue(
       [menu.provider?.label, menu.modelLabel, menu.effortLabel].compactMap(\.self).joined(separator: " "))
   }
 
-  private func toggle() { popup.toggle(menu, onPick: onPick) }
+  private func toggle() { picker.toggle(menu, onPick: onPick) }
 }
 
 /// Only its label, with a ground while it is lit.
