@@ -290,7 +290,7 @@ const ComposerControls = (h: H, state: ComposerViewState) => {
     selectMenu(h, {
       key: "model",
       label: "Model",
-      fieldClass: "min-w-0",
+      fieldClass: "min-w-0 flex",
       labelClass: "sr-only",
       value: modelSelect.value,
       options: modelSelect.options.map((opt) => ({ value: opt.id, label: opt.name })),
@@ -306,7 +306,7 @@ const ComposerControls = (h: H, state: ComposerViewState) => {
       selectMenu(h, {
         key: "effort",
         label: "Effort",
-        fieldClass: "min-w-0",
+        fieldClass: "min-w-0 flex",
         labelClass: "sr-only",
         value: effortSelect.value,
         options: [

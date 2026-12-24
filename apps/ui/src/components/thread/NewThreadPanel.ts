@@ -359,7 +359,7 @@ export const NewThreadConfigRow = Html.component({
       selectMenu(h, {
         key: "model",
         label: "Model",
-        fieldClass: "min-w-0",
+        fieldClass: "min-w-0 flex",
         labelClass: "sr-only",
         value: selectedModel,
         options:
