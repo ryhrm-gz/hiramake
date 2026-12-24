@@ -28,7 +28,7 @@ struct TabStrip<NewTab: View>: View {
   @ViewBuilder let newTab: NewTab
 
   var body: some View {
-    HStack(spacing: 2) {
+    HStack(spacing: 0) {
       GeometryReader { room in
         let width = max(room.size.width / CGFloat(max(items.count, 1)), 120)
         ScrollViewReader { scroll in
@@ -45,17 +45,26 @@ struct TabStrip<NewTab: View>: View {
           }
         }
       }
+      .padding([.leading, .vertical], 4)
       newTab
-        .labelStyle(.iconOnly)
         .buttonStyle(.plain)
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .foregroundStyle(.secondary)
-        .frame(width: 28, height: 28)
     }
-    .padding(4)
     .frame(height: 36)
     .background(.quaternary.opacity(0.7), in: .capsule)
+  }
+}
+
+/// The label of the button that opens another tab. It fills the strip's end, up to its edges: only what is in the label
+/// of a plain button can be pressed, not a frame around the button.
+struct NewTabLabel: View {
+  var body: some View {
+    Label("新しいタブ", systemImage: "plus")
+      .labelStyle(.iconOnly)
+      .frame(width: 36, height: 36)
+      .contentShape(.rect)
   }
 }
 
@@ -169,17 +178,20 @@ private struct TabButton: View {
     .accessibilityLabel(accessibilityLabel)
     .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     .overlay(alignment: .leading) {
-      Button("タブを閉じる", systemImage: "xmark", action: onClose)
-        .labelStyle(.iconOnly)
-        .buttonStyle(.plain)
-        .font(.system(size: 9, weight: .semibold))
-        .foregroundStyle(.secondary)
-        .frame(width: 18, height: 18)
-        .background(.quaternary, in: .circle)
-        .contentShape(.circle)
-        .padding(.leading, 5)
-        .opacity(isHovered ? 1 : 0)
-        .help("タブを閉じる")
+      Button(action: onClose) {
+        // Pressed also beside the circle, at the whole end of the tab, where a miss would pick the tab instead.
+        Label("タブを閉じる", systemImage: "xmark")
+          .labelStyle(.iconOnly)
+          .font(.system(size: 9, weight: .semibold))
+          .foregroundStyle(.secondary)
+          .frame(width: 18, height: 18)
+          .background(.quaternary, in: .circle)
+          .frame(width: 28, height: 28)
+          .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .opacity(isHovered ? 1 : 0)
+      .help("タブを閉じる")
     }
     .onHover { isHovered = $0 }
     .help(item.title)

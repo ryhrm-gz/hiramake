@@ -71,7 +71,12 @@ private struct WorktreeTabs: View {
       onMove: { frame.perform(.moveTab(key: $0, to: $1)) }
     ) {
       if state.panel == nil {
-        Button("新しいタブ", systemImage: "plus") { frame.perform(.newTab) }.help("新しいタブ")
+        Button {
+          frame.perform(.newTab)
+        } label: {
+          NewTabLabel()
+        }
+        .help("新しいタブ")
       } else {
         PanelTabMenu(
           onNewThread: { frame.perform(.newTab) },
@@ -126,7 +131,7 @@ private struct PanelTabMenu: View {
   let onNewTerminal: () -> Void
 
   var body: some View {
-    Menu("新しいタブ", systemImage: "plus") {
+    Menu {
       if let onNewThread {
         Button("新しいスレッド", systemImage: "bubble.left", action: onNewThread)
         Divider()
@@ -135,6 +140,8 @@ private struct PanelTabMenu: View {
       Button("ファイル", systemImage: SidePanelTab.files.symbol) { onPick(.files) }
       Button("履歴", systemImage: SidePanelTab.history.symbol) { onPick(.history) }
       Button("ターミナル", systemImage: SidePanelTab.terminalSymbol, action: onNewTerminal)
+    } label: {
+      NewTabLabel()
     }
     .help("新しいタブ")
   }
