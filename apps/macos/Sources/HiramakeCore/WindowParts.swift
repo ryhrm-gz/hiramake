@@ -171,8 +171,6 @@ public struct SidePanelState: Decodable, Equatable, Sendable {
   public let open: Bool
   /// The width asked for. The window may have no room for it.
   public let width: Double
-  /// Its edge is being dragged, so `width` follows the pointer.
-  public let resizing: Bool
   public internal(set) var tabs: SidePanelTabs
 
   /// As `sidePanelWidthCss` in the page has it, which keeps room for the sidebar at its widest and the narrowest chat.

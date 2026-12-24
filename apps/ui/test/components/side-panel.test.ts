@@ -40,7 +40,6 @@ test("openPanelTab and closePanelTab keep each worktree's tabs, and one of them 
 
 test("SidePanel has the app show its tabs, and reports the drag of its edge and the end of its slide", () => {
   const tabs = { items: ["files", "changes"], active: "files" } as const;
-  const shown = (resizing: boolean) => ShowSidePanel({ state: { open: true, width: 520, resizing, tabs } });
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(
       SidePanelNoDeps,
@@ -50,7 +49,7 @@ test("SidePanel has the app show its tabs, and reports the drag of its edge and 
     const edge = HtmlLocator.role("separator", { name: "サイドパネルの幅を調整" });
     s.expect(Locator.testId("slot"))
       .toHaveText("Content")
-      .expectMount(shown(false))
+      .expectMount(ShowSidePanel({ state: { open: true, width: 520, tabs } }))
       .expectMount(DragPanelEdge())
       .mounted(ShowSidePanel, SidePanelAction.ClickedNewTerminal())
       .emitted(SidePanelEvents.ClickedNewTerminal())
@@ -59,15 +58,12 @@ test("SidePanel has the app show its tabs, and reports the drag of its edge and 
       .mounted(ShowSidePanel, SidePanelAction.ClosedTab({ tab: null }))
       .emitted(SidePanelEvents.ClosedTab({ tab: null }))
       .mounted(DragPanelEdge, PanelEdgeDrag.Started())
-      // The tabs above the panel follow the pointer too
-      .expectMount(shown(true))
       .expect(edge)
       .toHaveAttribute("class", /(^| )border-bl/)
       .mounted(DragPanelEdge, PanelEdgeDrag.Moved({ width: 480 }))
       .emitted(SidePanelEvents.Resized({ width: 480 }))
       .mounted(DragPanelEdge, PanelEdgeDrag.Ended())
       .emitted(SidePanelEvents.FinishedResizing())
-      .expectMount(shown(false))
       .expect(edge)
       .toHaveAttribute("class", /border-transparent/)
       .childEmit(Collapsible, CollapsibleEvents.Settled({ open: true }))

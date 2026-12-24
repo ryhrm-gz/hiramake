@@ -177,7 +177,6 @@
       "state": {
         "open": true,
         "width": 520,
-        "resizing": false,
         "tabs": {
           "items": [
             "changes",

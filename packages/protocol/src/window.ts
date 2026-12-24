@@ -149,8 +149,6 @@ export const SidePanelState = Schema.Struct({
   open: Schema.Boolean,
   /** The width asked for. The window may have no room for it. */
   width: Schema.Int,
-  /** Its edge is being dragged, so `width` follows the pointer. */
-  resizing: Schema.Boolean,
   tabs: SidePanelTabs,
 });
 export type SidePanelState = typeof SidePanelState.Type;

@@ -176,6 +176,6 @@ private func frameWithEveryPart() throws -> WindowFrame {
 
 @Test(arguments: [(520.0, 1400.0, 520.0), (900, 1200, 540), (520, 700, 340), (100, 1400, 340)])
 func theSidePanelLeavesRoomForTheChat(width: Double, window: Double, expected: Double) {
-  let state = SidePanelState(open: true, width: width, resizing: false, tabs: .init(items: [], active: nil))
+  let state = SidePanelState(open: true, width: width, tabs: .init(items: [], active: nil))
   #expect(state.width(inWindowOf: window) == expected)
 }

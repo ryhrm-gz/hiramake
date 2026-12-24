@@ -78,7 +78,7 @@ export const SidePanelNoDeps = Html.component({
               .key("window-part")
               .class("hidden")
               .onMount(
-                ShowSidePanel({ state: { open, width, resizing: dragging, tabs } }).pipe(
+                ShowSidePanel({ state: { open, width, tabs } }).pipe(
                   Mount.map((action) => SidePanelMessage.Acted({ action })),
                 ),
               ),

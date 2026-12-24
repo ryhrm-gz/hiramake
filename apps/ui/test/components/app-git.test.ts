@@ -292,7 +292,6 @@ test("App Play integrates HiramakeClient /git/status in the sidebar and /git/dif
         state: {
           open: true,
           width: defaultLayout.sidePanelWidth,
-          resizing: false,
           tabs: { items: ["changes"], active: "changes" },
         },
       }),
