@@ -61,7 +61,7 @@ type NewThreadPanelProps = typeof NewThreadPanelProps.Type;
 /**
  * ```
  * section panel
- * └─ div column (centered in the pane)
+ * └─ div column (centered in the window's height)
  *    ├─ NewThreadAlert (while there is an error)
  *    └─ div
  *       ├─ ComposerRoom
@@ -144,7 +144,8 @@ export const NewThreadPanelNoDeps = Html.component({
     const sending = h.isRunning(StartThread);
     return h.section
       .attr("aria-label", "新しいスレッド")
-      .class("flex-1 min-h-0 overflow-y-auto flex flex-col bg-bg", threadPaneClass)
+      // As much room below as the toolbar takes above, so that the column is in the middle of the window.
+      .class("flex-1 min-h-0 overflow-y-auto flex flex-col pb-(--toolbar-height) bg-bg", threadPaneClass)
       .children(
         h.div.class(newThreadColumnClass, "py-6 flex flex-col gap-2").children(
           model.error !== null && NewThreadAlert(h, model.error),
