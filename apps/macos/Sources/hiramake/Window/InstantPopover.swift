@@ -1,0 +1,92 @@
+import AppKit
+import SwiftUI
+
+/// A popover that is there at once, as the menu of a model is. The system's takes half a second to open and to close,
+/// and SwiftUI can only leave out the first.
+@MainActor
+final class InstantPopover<Content: View>: NSObject, NSPopoverDelegate {
+  /// It was closed, by whatever.
+  var onClose: () -> Void = {}
+  private let popover = NSPopover()
+  private let host: NSHostingController<Content>
+  private weak var view: NSView?
+
+  /// With another `behavior` than `transient`, what closes it is up to its owner.
+  init(_ content: Content, behavior: NSPopover.Behavior = .transient) {
+    host = NSHostingController(rootView: content)
+    super.init()
+    host.sizingOptions = .preferredContentSize
+    popover.contentViewController = host
+    popover.hasFullSizeContent = true
+    popover.behavior = behavior
+    popover.animates = false
+    popover.delegate = self
+  }
+
+  var content: Content {
+    get { host.rootView }
+    set { host.rootView = newValue }
+  }
+
+  var isShown: Bool { popover.isShown }
+
+  /// Opens it at the `edge` of `rect`, which is what opened it, or moves it there.
+  func show(at rect: NSRect, of view: NSView, edge: NSRectEdge) {
+    self.view = view
+    if popover.isShown {
+      if popover.positioningRect != rect { popover.positioningRect = rect }
+    } else if view.window != nil {
+      popover.show(relativeTo: rect, of: view, preferredEdge: edge)
+    }
+  }
+
+  func close() { popover.close() }
+
+  /// Whether the place on the screen is in it or in what opened it.
+  func contains(_ point: NSPoint) -> Bool {
+    guard let view, let window = view.window, let own = host.view.window else { return false }
+    let anchor = window.convertToScreen(view.convert(popover.positioningRect, to: nil))
+    return own.frame.contains(point) || anchor.contains(point)
+  }
+
+  /// A press on what opened it is left to that, which would otherwise find it closed and open it again.
+  func popoverShouldClose(_ popover: NSPopover) -> Bool {
+    guard let view, let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === view.window
+    else { return true }
+    return !popover.positioningRect.contains(view.convert(event.locationInWindow, from: nil))
+  }
+
+  func popoverDidClose(_ notification: Notification) { onClose() }
+}
+
+extension View {
+  /// An `InstantPopover` at the `edge` of the view.
+  func instantPopover(
+    isPresented: Binding<Bool>, edge: NSRectEdge, @ViewBuilder content: () -> some View
+  ) -> some View {
+    background(InstantPopoverAnchor(isPresented: isPresented, edge: edge, content: content()))
+  }
+}
+
+private struct InstantPopoverAnchor<Content: View>: NSViewRepresentable {
+  @Binding var isPresented: Bool
+  let edge: NSRectEdge
+  let content: Content
+
+  func makeCoordinator() -> InstantPopover<Content> { InstantPopover(content) }
+
+  func makeNSView(context: Context) -> NSView { NSView() }
+
+  func updateNSView(_ anchor: NSView, context: Context) {
+    let popover = context.coordinator
+    popover.onClose = { isPresented = false }
+    popover.content = content
+    if isPresented {
+      popover.show(at: anchor.bounds, of: anchor, edge: edge)
+    } else if popover.isShown {
+      popover.close()
+    }
+  }
+
+  static func dismantleNSView(_ anchor: NSView, coordinator: InstantPopover<Content>) { coordinator.close() }
+}
