@@ -2,8 +2,8 @@ import type { Html } from "effect/ui/html";
 import { WorktreeBranchNoDeps } from "../git/WorktreeBranch";
 
 /**
- * `footer`: the line below a composer, for a new thread and for a reply: the branch of its folder, and room for what is
- * used of the user's plan, which the app draws (`UsageLine.swift` in `apps/macos`).
+ * `footer`: the line below a composer, for a new thread and for a reply: the branch of its folder with what is
+ * uncommitted in it, and room for what is used of the user's plan, which the app draws (`UsageLine.swift` in `apps/macos`).
  */
 export const ThreadFooter = <M>(
   h: Html.H<M>,
