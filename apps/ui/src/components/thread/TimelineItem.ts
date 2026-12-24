@@ -16,13 +16,14 @@ import {
 } from "../../state/Timeline";
 import { providerLabel } from "../../state/WorkspaceState";
 import { AttachmentView } from "./AttachmentView";
+import { GitActionMessage } from "./GitActionMessage";
 import { renderMarkdown } from "./MarkdownView";
 import { ToolCallOutput } from "./ToolCallOutput";
 import { renderToolInput } from "./ToolCallView";
 import { defineIcon, type IconView } from "../icon/Icon";
 import { badgeClass } from "../kit/lib/styles";
 import { parsedToolCall, toolSubject, toolVerb } from "./lib/activity";
-import { foldChevronMotionClass, foldContentClass, runningDotClass } from "./lib/styles";
+import { foldChevronMotionClass, foldContentClass, runningDotClass, userCardClass } from "./lib/styles";
 import brainSvg from "@tabler/icons/outline/brain.svg" with { type: "text" };
 import questionSvg from "@tabler/icons/outline/message-question.svg" with { type: "text" };
 import pencilSvg from "@tabler/icons/outline/pencil.svg" with { type: "text" };
@@ -88,7 +89,9 @@ const TimelineEntry = (
 ) => {
   switch (item._tag) {
     case "UserMessage":
-      return UserMessage(h, item);
+      return item.gitAction !== undefined
+        ? GitActionMessage(h, { props: { action: item.gitAction, prompt: item.text } })
+        : UserMessage(h, item);
     case "Thinking":
       return SubagentIndent(h, item.parentToolUseId, Thought(h, item));
     case "AssistantMessage":
@@ -119,7 +122,7 @@ const RunningMark = <M>(h: Html.H<M>, label: string) =>
 
 /** `article`: the user's message and its files, in a card as wide as the column. */
 const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem) =>
-  h.article.class("mt-4 first:mt-0 mb-1 rounded-2xl py-2.5 px-4 border border-ui bg-bg-2").children(
+  h.article.class(userCardClass).children(
     h.span.attr("data-testid", "msg-role").class("sr-only").children("あなた"),
     item.attachments.length > 0 &&
       h.ul

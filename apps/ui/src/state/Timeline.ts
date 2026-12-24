@@ -1,11 +1,13 @@
 import { Schema } from "effect";
-import { Attachment, formatJson, OutputCut, type StoredEvent } from "@hiramake/protocol";
+import { Attachment, formatJson, GitAction, OutputCut, type StoredEvent } from "@hiramake/protocol";
 
 export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   id: Schema.String,
   turnId: Schema.String,
   text: Schema.String,
   attachments: Schema.Array(Attachment),
+  /** The git action whose prompt the text is. */
+  gitAction: Schema.optional(GitAction),
   at: Schema.String,
 });
 export type UserMessageItem = typeof UserMessageItem.Type;
@@ -221,6 +223,7 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
         turnId: event.turnId,
         text: event.text,
         attachments: event.attachments ?? [],
+        ...(event.gitAction !== undefined ? { gitAction: event.gitAction } : {}),
         at,
       });
       return true;

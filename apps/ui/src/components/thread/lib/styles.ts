@@ -10,6 +10,12 @@ export const threadPaneClass = "[anchor-name:--thread-pane] [anchor-scope:--thre
 /** Covers the thread pane it is drawn in, from the top layer, where the pane cannot clip it; without one, the window. */
 export const overThreadPaneClass = "fixed [position-anchor:--thread-pane] [inset:anchor(inside,0px)]";
 
+/** The id of the element a thread's timeline scrolls in. Popups in it keep inside it, as the app's composer is below. */
+export const TIMELINE_ID = "timeline";
+
+/** The card of a message the user sent. */
+export const userCardClass = "mt-4 first:mt-0 mb-1 rounded-2xl py-2.5 px-4 border border-ui bg-bg-2";
+
 /** What rises into place as it arrives, such as an approval or question card: the thread now waits for the user. */
 export const arrivingCardClass =
   "transition-[opacity,translate] duration-250 ease-smooth-out motion-reduce:transition-none starting:opacity-0 starting:translate-y-1";

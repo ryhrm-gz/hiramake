@@ -13,7 +13,7 @@ import { withTip } from "../kit/Tip";
 import { ActivityGroup } from "./ActivityGroup";
 import { isActiveEntry, type TimelineEntry, timelineEntries } from "./lib/activity";
 import { KeepAtEnd } from "./lib/KeepAtEnd";
-import { arrivingCardClass, risingEntriesClass, threadColumnClass } from "./lib/styles";
+import { arrivingCardClass, risingEntriesClass, threadColumnClass, TIMELINE_ID } from "./lib/styles";
 import { TimelineItemView } from "./TimelineItem";
 import arrowDownSvg from "@tabler/icons/outline/arrow-down.svg" with { type: "text" };
 
@@ -78,6 +78,7 @@ export const TimelineList = Html.component({
   view: (h, { rising, atEnd, returns }) =>
     h.div.class("relative flex-1 min-h-0 flex flex-col").children(
       h.div
+        .attr("id", TIMELINE_ID)
         .class("relative flex-1 min-h-0 flex flex-col overflow-y-auto mask-y-from-[calc(100%-20px)]")
         .onMount(
           KeepAtEnd({ returns }).pipe(

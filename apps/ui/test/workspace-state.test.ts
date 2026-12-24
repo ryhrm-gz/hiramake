@@ -470,6 +470,18 @@ test("a message keeps its attachments, whose names title a thread that starts wi
   expect(threadTitle(thread)).toBe("shot.png, server.log");
 });
 
+test("a message says which git action it is, whether it starts a turn or steers one", () => {
+  const sent = { threadId: "t1", turnId: "turn-1", text: "# コミット", gitAction: "commit" } as const;
+  const items = applyToTimeline(
+    [],
+    [ev(1, { _tag: "TurnStarted", ...sent }), ev(2, { _tag: "TurnSteered", ...sent })],
+  );
+  expect(items).toMatchObject([
+    { _tag: "UserMessage", gitAction: "commit" },
+    { _tag: "UserMessage", gitAction: "commit" },
+  ]);
+});
+
 test("projectDisambiguator returns full cwd only when multiple projects share basename", () => {
   const state = reduceAll([
     ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/work/api" }),

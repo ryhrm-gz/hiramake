@@ -58,6 +58,13 @@ const longMarkdown = [
   "詳しくは [StyleX のドキュメント](https://stylexjs.com) を参照してください。",
 ].join("\n");
 
+const gitPrompt = [
+  "# コミットしてプッシュ",
+  "## 目的\n現在の作業内容を、意味のある単位でコミットし、プッシュする。",
+  `## ルール\n${"- 意味のある単位でコミットを分ける。無関係な変更は別のコミットにし、各コミットの目的を1つに絞る。\n".repeat(8)}`,
+  "## 報告\n作成したコミットと、プッシュした先を簡潔に報告する。",
+].join("\n\n");
+
 /** A question, what the agent looks at first, and its answer, some characters at a time. */
 const replyFrames = (): ReadonlyArray<ReadonlyArray<TimelineItem>> => {
   const items = [
@@ -115,6 +122,15 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       userMessage("この画面とログを見て原因を調べて", { attachments: [sampleImage, sampleLog] }),
       assistantMessage("ログを確認します。"),
       userMessage("", { attachments: [sampleImage] }),
+    ]),
+  },
+  /** A git action's prompt, by its name only. */
+  gitAction: {
+    props: { thread: makeThread({ model: "claude-opus-5-5" }), connected: true, ...claudeProps },
+    layer: withItems([
+      ...typicalTurn(),
+      userMessage(gitPrompt, { gitAction: "commitAndPush" }),
+      assistantMessage("1 件のコミットを作成し、`origin/feat` にプッシュしました。"),
     ]),
   },
   streaming: {
