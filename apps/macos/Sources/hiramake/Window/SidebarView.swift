@@ -12,7 +12,7 @@ struct SidebarView: View {
     VStack(spacing: 0) {
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
-          ProjectsHeading(frame: frame, state: state)
+          ProjectsHeading()
           if let state, !state.projects.isEmpty {
             VStack(spacing: 12) {
               ForEach(state.projects) { ProjectGroup(frame: frame, state: state, project: $0) }
@@ -25,7 +25,7 @@ struct SidebarView: View {
         .padding(.vertical, 4)
       }
       .scrollBounceBehavior(.basedOnSize)
-      SettingsRow(action: onOpenSettings).padding(8)
+      SidebarFooter(frame: frame, state: state, onOpenSettings: onOpenSettings)
     }
     .foregroundStyle(Flexoki.tx)
     .background { Flexoki.side.ignoresSafeArea() }
@@ -33,35 +33,35 @@ struct SidebarView: View {
   }
 }
 
-private struct SettingsRow: View {
-  let action: () -> Void
-  @State private var isHovered = false
-
+private struct ProjectsHeading: View {
   var body: some View {
-    SidebarRow(isHovered: isHovered, action: action) {
-      SidebarIcon(icon: .settings)
-      Text("設定")
-    }
-    .onHover { isHovered = $0 }
+    Text("プロジェクト")
+      .font(.system(size: 12))
+      .foregroundStyle(Flexoki.tx2)
+      .accessibilityAddTraits(.isHeader)
+      .padding(.horizontal, 10)
+      .frame(height: 32)
   }
 }
 
-private struct ProjectsHeading: View {
+/// Stays below the projects while they scroll: the settings, and at the other end the button that adds a project.
+private struct SidebarFooter: View {
   let frame: WindowFrame
   let state: SidebarState?
+  let onOpenSettings: () -> Void
 
   var body: some View {
     let isAdding = state?.addingProject ?? false
     HStack {
-      Text("プロジェクト").font(.system(size: 12)).foregroundStyle(Flexoki.tx2).accessibilityAddTraits(.isHeader)
+      SidebarIconButton(label: "設定", icon: .settings, isRound: true, action: onOpenSettings).help("設定")
       Spacer()
-      SidebarIconButton(label: "プロジェクトを追加", icon: .folderPlus) { frame.perform(.addProject) }
+      SidebarIconButton(label: "プロジェクトを追加", icon: .folderPlus, isRound: true) { frame.perform(.addProject) }
         .help(isAdding ? "プロジェクトを追加中…" : "プロジェクトを追加")
         .disabled(isAdding || state?.connected != true)
     }
-    .padding(.leading, 10)
-    .padding(.trailing, 4)
-    .frame(height: 32)
+    // The icons are in line with those of the rows.
+    .padding(.horizontal, 12)
+    .padding(.vertical, 8)
   }
 }
 
@@ -316,6 +316,8 @@ private struct SidebarIconButton: View {
   let icon: TablerIcon
   var size: CGFloat = 16
   var isPulsing = false
+  /// Lit as a circle, as the button that opens a tab is. Those in a row are lit as the row.
+  var isRound = false
   let action: () -> Void
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -332,17 +334,20 @@ private struct SidebarIconButton: View {
         icon.image(size: size)
       }
     }
-    .buttonStyle(SidebarIconButtonStyle())
+    .buttonStyle(SidebarIconButtonStyle(isRound: isRound))
     .accessibilityLabel(label)
   }
 }
 
 /// As `iconButtonClass` in the page.
 private struct SidebarIconButtonStyle: ButtonStyle {
-  func makeBody(configuration: Configuration) -> some View { Icon(configuration: configuration) }
+  let isRound: Bool
+
+  func makeBody(configuration: Configuration) -> some View { Icon(configuration: configuration, isRound: isRound) }
 
   private struct Icon: View {
     let configuration: Configuration
+    let isRound: Bool
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
@@ -352,7 +357,7 @@ private struct SidebarIconButtonStyle: ButtonStyle {
       configuration.label
         .foregroundStyle(isLit ? Flexoki.tx : Flexoki.tx2)
         .frame(width: 28, height: 28)
-        .background(isLit ? Flexoki.ui : .clear, in: .rect(cornerRadius: 6))
+        .background(isLit ? Flexoki.ui : .clear, in: .rect(cornerRadius: isRound ? 14 : 6))
         .contentShape(.rect)
         .opacity(isEnabled ? 1 : 0.45)
         .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1)
