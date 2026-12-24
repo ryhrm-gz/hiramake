@@ -21,6 +21,14 @@ private func start(_ command: Command, stopTimeout: TimeInterval = 10) -> (
 
 private func isAlive(_ pid: pid_t) -> Bool { kill(pid, 0) == 0 }
 
+/// Whether `pid` goes away soon. A killed process is still there until its parent, or launchd in place of one that is
+/// gone, has taken note of its end.
+private func ends(_ pid: pid_t) async throws -> Bool {
+  let deadline = ContinuousClock.now + .seconds(5)
+  while isAlive(pid) && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+  return !isAlive(pid)
+}
+
 @Suite struct ServerProcessTests {
   @Test func givesTheTokenOnStdinAndEndsTheServerByClosingIt() async throws {
     var (server, events) = start(
@@ -67,7 +75,7 @@ private func isAlive(_ pid: pid_t) -> Bool { kill(pid, 0) == 0 }
 
     server.stop()
     #expect(await events.next() == .ended(reason: "シグナルで終了しました"))
-    #expect(!isAlive(started))
+    #expect(try await ends(started))
   }
 
   @Test func doesNotWaitForWhatTheServerLeftRunning() async throws {
