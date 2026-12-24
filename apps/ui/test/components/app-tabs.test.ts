@@ -4,7 +4,7 @@ import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
-import { TestHost } from "effect/ui/testing";
+import { Locator, TestHost } from "effect/ui/testing";
 import { type ComposerDraft, type ComposerState, SidebarAction, TabBarAction } from "@hiramake/protocol/window";
 import { AppNoDeps } from "../../src/components/app/App";
 import { autoTabId } from "../../src/components/app/lib/tabs";
@@ -463,7 +463,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
   await Effect.gen(function* () {
     const play = yield* HtmlPlay.make(AppTest, {});
     // repo-two has the most recent thread, so its folder opens first, on a new-thread composer
-    yield* play.expect(HtmlLocator.role("heading", { name: "repo-two · trunk" })).toExist();
+    yield* play.expect(Locator.attr("title", /repo-two$/)).toExist();
     const second = autoTabId("/tmp/repo-two");
     yield* act(second, typed("Composer draft in repo-two"));
 

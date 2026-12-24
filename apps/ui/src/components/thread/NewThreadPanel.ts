@@ -10,18 +10,14 @@ import {
   catalogForProvider,
   resolveNewThreadEffort,
   resolveNewThreadModel,
-  tildePath,
   visibleModelsForProvider,
 } from "../../state/WorkspaceState";
 import { CloseIcon } from "../icon/glyphs";
-import { defineIcon } from "../icon/Icon";
 import { ComposerRoom } from "./ComposerRoom";
 import { clearDraft, composerActions, editDraft, emptyDraft, messageToSend } from "./lib/composerDraft";
 import { composerEffort, composerModels } from "./lib/modelMenu";
+import { ThreadFooter } from "./ThreadFooter";
 import { newThreadColumnClass, threadAlertClass, threadPaneClass } from "./lib/styles";
-import folderSvg from "@tabler/icons/outline/folder.svg" with { type: "text" };
-
-const FolderIcon = defineIcon(folderSvg, { size: 14 });
 
 export const NewThreadPanelMessage = UiSchema.TaggedEnum({
   Acted: { action: ComposerAction },
@@ -53,7 +49,8 @@ const NewThreadPanelProps = Schema.Struct({
   cwd: Schema.String,
   /** The user's home folder, shown as `~`. */
   homeDir: Schema.optional(Schema.NullOr(Schema.String)),
-  title: Schema.String,
+  /** The branch the server last reported for it. */
+  branch: Schema.optional(Schema.NullOr(Schema.String)),
   connected: Schema.Boolean,
   agentsSettings: Schema.optional(AgentSettingsMap),
   providerCatalog: Schema.optional(Schema.Array(ProviderCatalogEntry)),
@@ -66,8 +63,9 @@ type NewThreadPanelProps = typeof NewThreadPanelProps.Type;
  * section panel
  * └─ div column (centered in the pane)
  *    ├─ NewThreadAlert (while there is an error)
- *    ├─ NewThreadContext
- *    └─ ComposerRoom
+ *    └─ div
+ *       ├─ ComposerRoom
+ *       └─ ThreadFooter
  * ```
  */
 export const NewThreadPanelNoDeps = Html.component({
@@ -144,23 +142,29 @@ export const NewThreadPanelNoDeps = Html.component({
   view: (h, model) => {
     const { id, cwd, connected } = h.props;
     const sending = h.isRunning(StartThread);
-    return h.section.class("flex-1 min-h-0 overflow-y-auto flex flex-col bg-bg", threadPaneClass).children(
-      h.div.class(newThreadColumnClass, "py-6 flex flex-col gap-2").children(
-        model.error !== null && NewThreadAlert(h, model.error),
-        NewThreadContext(h, h.props),
-        ComposerRoom(h, id, {
-          variant: "start",
-          cwd,
-          provider: model.provider,
-          draft: model.draft,
-          ...newThreadModel(h.props, model, sending),
-          connected,
-          sending,
-          running: false,
-          interrupting: false,
-        }),
-      ),
-    );
+    return h.section
+      .attr("aria-label", "新しいスレッド")
+      .class("flex-1 min-h-0 overflow-y-auto flex flex-col bg-bg", threadPaneClass)
+      .children(
+        h.div.class(newThreadColumnClass, "py-6 flex flex-col gap-2").children(
+          model.error !== null && NewThreadAlert(h, model.error),
+          // Keyed as the room itself is, for the alert that comes and goes before it.
+          h.div.key("composer").children(
+            ComposerRoom(h, id, {
+              variant: "start",
+              cwd,
+              provider: model.provider,
+              draft: model.draft,
+              ...newThreadModel(h.props, model, sending),
+              connected,
+              sending,
+              running: false,
+              interrupting: false,
+            }),
+            ThreadFooter(h, { ...h.props, path: cwd }),
+          ),
+        ),
+      );
   },
 });
 
@@ -200,20 +204,6 @@ const modelsOf = (props: NewThreadPanelProps, provider: ProviderKind): ReadonlyA
   if (visible.length > 0) return composerModels(visible, catalog);
   return [{ value: "", label: props.modelsLoading === true ? "読み込み中…" : "デフォルト", resolved: null }];
 };
-
-/** `div`: the worktree the thread will run in, and its folder. */
-const NewThreadContext = (
-  h: H,
-  props: { readonly title: string; readonly cwd: string; readonly homeDir?: string | null | undefined },
-) =>
-  h.div.class("flex items-center gap-2 px-3 text-tx-2").children(
-    FolderIcon(h),
-    h.h2.class("min-w-0 truncate text-sm text-tx").children(props.title),
-    h.span
-      .attr("title", props.cwd)
-      .class("min-w-0 shrink-2 truncate text-xs")
-      .children(tildePath(props.cwd, props.homeDir ?? null)),
-  );
 
 /** `div`: why the thread did not start, dismissable. */
 const NewThreadAlert = (h: H, error: string) =>

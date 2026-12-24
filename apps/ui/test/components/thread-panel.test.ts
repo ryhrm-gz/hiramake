@@ -11,15 +11,15 @@ import { TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { makeThread } from "./lib/builders";
 import { childProps, hasChild } from "./lib/scene";
 
-test("ThreadPanel shows its folder from the home folder, next to its branch", () => {
+test("ThreadPanel shows the branch of its folder", () => {
   const thread = makeThread();
   const props = { thread, branch: "feat", homeDir: "/Users/me", connected: true };
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ThreadPanelNoDeps, props);
-    s.expect(Locator.text("~/hiramake")).toExist();
     expect(childProps(s, WorktreeBranchNoDeps, "branch")).toEqual({
       path: thread.cwd,
       branch: "feat",
+      homeDir: "/Users/me",
       connected: true,
     });
     // A deleted worktree has no branch

@@ -70,7 +70,6 @@ import {
 import { AppMessage, AppModel } from "./lib/AppModel";
 import { BranchMenuNoDeps } from "./BranchMenu";
 import { EmptyState, PanelError } from "./EmptyState";
-import { worktreeTitle } from "./lib/labels";
 import {
   currentWorktreePath,
   isConnected,
@@ -200,7 +199,7 @@ const AppDef = Html.component({
             id,
             cwd: entry.path,
             homeDir: $.props.homeDir ?? null,
-            title: worktreeTitle(entry),
+            branch: entry.branch,
             connected,
             agentsSettings: workspace.settings.agents,
             ...(providerCatalog !== undefined ? { providerCatalog } : {}),

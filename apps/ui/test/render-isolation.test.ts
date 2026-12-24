@@ -295,7 +295,7 @@ test("App: live MessageDelta stream and ResizedSidePanel isolate unrelated panel
 
     yield* Effect.gen(function* () {
       const play = yield* HtmlPlay.make(AppNoDeps, {});
-      yield* play.expect(HtmlLocator.role("heading", { name: /^hiramake/ })).toExist();
+      yield* play.expect(HtmlLocator.role("region", { name: "新しいスレッド" })).toExist();
 
       play.root.send(AppMessage.OpenedHistoryThread({ threadId: "t1" }));
       play.root.send(AppMessage.ToggledTerminal());

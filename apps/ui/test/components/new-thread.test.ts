@@ -31,10 +31,12 @@ import {
   NewThreadPanelMessage,
   NewThreadPanelNoDeps,
 } from "../../src/components/thread/NewThreadPanel";
+import { WorktreeBranchNoDeps } from "../../src/components/git/WorktreeBranch";
 import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { act, shownComposer, typed } from "../composer";
 import { makeProject, makeWorkspace } from "./lib/builders";
 import { unusedGitLayers, unusedTerminalLayers } from "./lib/layers";
+import { childProps } from "./lib/scene";
 
 const agentsSettings: Settings["agents"] = {
   claude: {
@@ -53,7 +55,7 @@ const agentsSettings: Settings["agents"] = {
 const props = {
   id: "new-1",
   cwd: "/workspace",
-  title: "workspace · main",
+  branch: "main",
   connected: true,
   agentsSettings,
   providerCatalog: sampleProviderCatalog,
@@ -79,6 +81,7 @@ test("NewThreadPanel offers the models and efforts of the settings and the catal
       antigravity: ["gemini-4-neon", "gemini-4-carbon", "gemini-pro-orchestrator-neon"],
     });
     expect([shown().model, shown().effort?.value]).toEqual(["opus", "xhigh"]);
+    expect(childProps(s, WorktreeBranchNoDeps, "branch")).toMatchObject({ path: "/workspace", branch: "main" });
 
     // Sonnet has no xhigh, and Haiku no levels at all.
     act(ComposerAction.PickedModel({ provider: "claude", value: "sonnet" }));
@@ -90,7 +93,7 @@ test("NewThreadPanel offers the models and efforts of the settings and the catal
     expect(shown()).toMatchObject({ provider: "antigravity", model: "gemini-4-carbon" });
     expect(shown().effort?.value).toBe("high");
 
-    const bare = { id: "new-1", cwd: "/workspace", title: "workspace · main", connected: true };
+    const bare = { id: "new-1", cwd: "/workspace", connected: true };
     s.props({ ...bare, modelsLoading: true });
     expect(shown().model).toBe("");
     expect(shown().agents[0]?.models).toEqual([{ value: "", label: "読み込み中…", resolved: null }]);
@@ -211,7 +214,7 @@ test("App submits NewThreadPanel through HiramakeClient POST /threads with initi
 
   await Effect.gen(function* () {
     const play = yield* HtmlPlay.make(AppTest, {});
-    yield* play.expect(HtmlLocator.role("heading", { name: "my-app · main" })).toExist();
+    yield* play.expect(HtmlLocator.role("region", { name: "新しいスレッド" })).toExist();
     const composer = autoTabId("/tmp/my-app");
     yield* act(composer, ComposerAction.PickedModel({ provider: "claude", value: "sonnet" }));
     yield* act(composer, typed("Build sidebar"));

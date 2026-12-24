@@ -75,7 +75,6 @@ const named = (workspace: WorkspaceState, { threadId, title, projectId, worktree
   return {
     threadId,
     title: (title ?? "新しいスレッド").toWellFormed(),
-    // As `worktreeTitle` in the UI.
     place: [name, branch].filter((part) => part != null).join(" · "),
   };
 };
