@@ -4,7 +4,9 @@ import type { StoredEvent } from "@hiramake/protocol";
 const MAX_HISTORY_CHARS = 60_000;
 const MAX_TOOL_INPUT_CHARS = 300;
 
-const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
+/** `toWellFormed` for a character cut in half, which would not be valid text for the agent. */
+const cut = (text: string, max: number): string =>
+  text.length > max ? `${text.slice(0, max).toWellFormed()}…` : text;
 
 const historyEntry = ({ event }: StoredEvent): string | null => {
   switch (event._tag) {

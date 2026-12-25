@@ -93,6 +93,7 @@ const makeRepo = (path: string) => {
   runGit(path, "init", "-q", "-b", "main");
   runGit(path, "config", "user.email", "test@example.com");
   runGit(path, "config", "user.name", "Test");
+  runGit(path, "config", "commit.gpgsign", "false");
   writeFileSync(join(path, "tracked.txt"), "line1\nline2\n");
   writeFileSync(join(path, "delete-me.txt"), "bye\n");
   writeFileSync(join(path, "rename-src.txt"), "keep\n");
@@ -432,6 +433,7 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
       runGit(dir, "clone", "-q", remoteDir, peerClone);
       runGit(peerClone, "config", "user.email", "peer@example.com");
       runGit(peerClone, "config", "user.name", "Peer");
+      runGit(peerClone, "config", "commit.gpgsign", "false");
       writeFileSync(join(peerClone, "peer.txt"), "peer\n");
       runGit(peerClone, "add", "peer.txt");
       runGit(peerClone, "commit", "-q", "-m", "peer commit");
@@ -723,3 +725,72 @@ test("POST /git/pull-primary answers before the remote does", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/** Runs `use` with the `Git` service on a repository of its own. */
+const withGit = async (use: (git: typeof Git.Service, repo: string) => Effect.Effect<void, unknown>) => {
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-git-service-"));
+  try {
+    const repo = makeRepo(join(dir, "repo"));
+    await Effect.flatMap(Git, (git) => use(git, repo)).pipe(
+      Effect.provide(Git.layer.pipe(Layer.provide(BunServices.layer))),
+      Effect.runPromise,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test("currentBranch is the branch's name also where a tag has the same, and none for a detached HEAD", () =>
+  withGit((git, repo) =>
+    Effect.gen(function* () {
+      runGit(repo, "tag", "main");
+      expect(yield* git.currentBranch(repo)).toBe("main");
+      runGit(repo, "checkout", "-q", "--detach");
+      expect(yield* git.currentBranch(repo)).toBeUndefined();
+    }),
+  ));
+
+test("a conflict is in the status however many other changes there are", () =>
+  withGit((git, repo) =>
+    Effect.gen(function* () {
+      runGit(repo, "switch", "-q", "-c", "other");
+      writeFileSync(join(repo, "tracked.txt"), "theirs\n");
+      writeFileSync(join(repo, "a1.txt"), "1\n");
+      writeFileSync(join(repo, "a2.txt"), "2\n");
+      runGit(repo, "add", ".");
+      runGit(repo, "commit", "-q", "-m", "theirs");
+      runGit(repo, "switch", "-q", "main");
+      writeFileSync(join(repo, "tracked.txt"), "ours\n");
+      runGit(repo, "commit", "-q", "-am", "ours");
+      expect(() => runGit(repo, "merge", "other")).toThrow();
+
+      const { files, totalFiles, filesTruncated } = yield* git.status(repo, { maxFiles: 2 });
+      expect(files.map(({ path, unstaged }) => [path, unstaged])).toEqual([
+        ["tracked.txt", "conflicted"],
+        ["a1.txt", null],
+      ]);
+      expect([totalFiles, filesTruncated]).toEqual([3, true]);
+    }),
+  ));
+
+test("diff takes a file's name as it is, and fails for a repository inside the repository", () =>
+  withGit((git, repo) =>
+    Effect.gen(function* () {
+      const files = ["app/[id]/page.ts", "app/i/page.ts", ":notes.txt"];
+      mkdirSync(join(repo, "app/[id]"), { recursive: true });
+      mkdirSync(join(repo, "app/i"));
+      for (const file of files) writeFileSync(join(repo, file), "one\n");
+      runGit(repo, "add", "-A");
+      runGit(repo, "commit", "-q", "-m", "files");
+      for (const file of files) writeFileSync(join(repo, file), `changed ${file}\n`);
+      for (const file of files) {
+        const { patch } = yield* git.diff({ cwd: repo, file, scope: "unstaged" });
+        expect(patch.match(/^\+changed .*$/gm)).toEqual([`+changed ${file}`]);
+      }
+
+      makeRepo(join(repo, "nested"));
+      expect((yield* Effect.flip(git.diff({ cwd: repo, file: "nested/", scope: "untracked" })))._tag).toBe("GitError");
+      writeFileSync(join(repo, "empty.txt"), "");
+      expect((yield* git.diff({ cwd: repo, file: "empty.txt", scope: "untracked" })).patch).toContain("new file mode");
+    }),
+  ));

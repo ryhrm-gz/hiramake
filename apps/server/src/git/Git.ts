@@ -329,6 +329,8 @@ export class Git extends Context.Service<
     /** Branch checked out in `cwd`, or undefined when HEAD is detached or `cwd` isn't a repository. */
     currentBranch(cwd: string): Effect.Effect<string | undefined>;
     branchExists(cwd: string, branch: string): Effect.Effect<boolean, GitError>;
+    /** Whether `branch` can't be a new branch's name: git can't have both `docs` and `docs/readme`. */
+    branchNameTaken(cwd: string, branch: string): Effect.Effect<boolean, GitError>;
     /** Adds a worktree on a new branch, and records `baseBranch` as the branch it came from. */
     addWorktree(input: {
       readonly repoCwd: string;
@@ -426,14 +428,22 @@ export class Git extends Context.Service<
       });
 
       const currentBranch = (cwd: string) =>
-        run(cwd, ["symbolic-ref", "--short", "-q", "HEAD"], { readOnly: true }).pipe(
-          Effect.map((r) => (r.exitCode === 0 && r.stdout.trim() !== "" ? r.stdout.trim() : undefined)),
+        // Not with `--short`, which says `heads/main` where a tag is called `main` too.
+        run(cwd, ["symbolic-ref", "-q", "HEAD"], { readOnly: true }).pipe(
+          Effect.map((r) => /^refs\/heads\/(.+)$/.exec(r.stdout.trim())?.[1]),
           Effect.orElseSucceed(() => undefined),
         );
 
       const branchExists = (cwd: string, branch: string) =>
         run(cwd, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`], { readOnly: true }).pipe(
           Effect.map((r) => r.exitCode === 0),
+        );
+
+      const branchNameTaken = (cwd: string, branch: string) =>
+        // The pattern stands for the branch itself and for all below it.
+        Effect.map(
+          readChecked(cwd, ["for-each-ref", "--count=1", "--format=%(refname)", `refs/heads/${branch}`]),
+          (stdout) => stdout !== "",
         );
 
       const addWorktree = Effect.fn("Git.addWorktree")(function* (input: {
@@ -580,7 +590,14 @@ export class Git extends Context.Service<
         const limit = Math.max(1, options?.maxFiles ?? MAX_STATUS_FILES);
         const totalFiles = parsed.files.length;
         const filesTruncated = totalFiles > limit;
-        const visibleFiles = filesTruncated ? parsed.files.slice(0, limit) : parsed.files;
+        // Git lists conflicts after all other changes, but none may be left out: whether there are any decides what can
+        // be done.
+        const visibleFiles = filesTruncated
+          ? [
+              ...parsed.files.filter((f) => f.unstaged === "conflicted"),
+              ...parsed.files.filter((f) => f.unstaged !== "conflicted"),
+            ].slice(0, limit)
+          : parsed.files;
 
         const hasUnstagedTracked = visibleFiles.some((f) => f.unstaged !== null && f.unstaged !== "untracked");
         const hasStaged = visibleFiles.some((f) => f.staged !== null);
@@ -666,6 +683,8 @@ export class Git extends Context.Service<
                 input.file,
               ]
             : [
+                // Else `app/[id]/page.ts` is a pattern, which also stands for other files.
+                "--literal-pathspecs",
                 "-c",
                 "core.quotepath=false",
                 "diff",
@@ -683,8 +702,9 @@ export class Git extends Context.Service<
               ];
 
         const result = yield* run(input.cwd, args, { readOnly: true });
-        // `git diff --no-index` returns exit code 1 when differences exist.
-        const ok = input.scope === "untracked" ? result.exitCode === 0 || result.exitCode === 1 : result.exitCode === 0;
+        // `git diff --no-index` returns exit code 1 when differences exist, and also when it can't read the file.
+        const ok =
+          result.exitCode === 0 || (input.scope === "untracked" && result.exitCode === 1 && result.stdout !== "");
         if (!ok) {
           const detail = result.stderr.trim() || result.stdout.trim() || `git diff: exit code ${result.exitCode}`;
           return yield* new GitError({ message: detail });
@@ -900,6 +920,7 @@ export class Git extends Context.Service<
         run,
         currentBranch,
         branchExists,
+        branchNameTaken,
         addWorktree,
         baseBranch,
         mergeBase,

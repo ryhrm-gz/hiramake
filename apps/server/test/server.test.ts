@@ -149,7 +149,14 @@ const makeFakeQuery = (hooks?: {
             ],
           },
         };
-        yield { type: "result", subtype: "success", is_error: false, total_cost_usd: 0.01, duration_ms: 1200 };
+        // The total of the session, as the SDK tells it.
+        yield {
+          type: "result",
+          subtype: "success",
+          is_error: false,
+          total_cost_usd: 0.01 * turnIndex,
+          duration_ms: 1200,
+        };
       }
     })();
     return Object.assign(gen, {
@@ -1022,9 +1029,25 @@ const git = (cwd: string, ...args: ReadonlyArray<string>) => {
 const makeRepo = (path: string) => {
   mkdirSync(path, { recursive: true });
   git(path, "init", "-q", "-b", "main");
-  git(path, "-c", "user.email=test@example.com", "-c", "user.name=test", "commit", "-q", "--allow-empty", "-m", "init");
+  git(path, "config", "user.email", "test@example.com");
+  git(path, "config", "user.name", "test");
+  git(path, "config", "commit.gpgsign", "false");
+  git(path, "commit", "-q", "--allow-empty", "-m", "init");
   return path;
 };
+
+test("a folder whose name ends in a space or a backslash can be a project", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-names-test-"));
+  try {
+    const cwds = ["repo ", "repo\\"].map((name) => makeRepo(join(dir, name)));
+    await Effect.gen(function* () {
+      const client = yield* HttpApiClient.make(Api);
+      for (const cwd of cwds) expect((yield* client.addProject({ payload: { cwd } })).cwd).toBe(cwd);
+    }).pipe(Effect.scoped, Effect.provide(makeTestLive(fakeQuery)), Effect.runPromise);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("projects endpoints manage normalized folders, the events of them, none for a thread, and SQLite persistence", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hiramake-project-test-"));
@@ -1242,18 +1265,7 @@ test("removeWorktree deletes its threads and branch by default, keeps them when 
       expect(rootRemove._tag).toBe("WorktreeNotFound");
 
       // A commit only on wt-a: the branch is force-deleted anyway
-      git(
-        wtA.path,
-        "-c",
-        "user.email=test@example.com",
-        "-c",
-        "user.name=test",
-        "commit",
-        "-q",
-        "--allow-empty",
-        "-m",
-        "wip",
-      );
+      git(wtA.path, "commit", "-q", "--allow-empty", "-m", "wip");
       const removedA = yield* client.removeWorktree({ query: { path: `${wtA.path}/` } });
       expect(removedA).toEqual({ deletedThreadIds: [threadA], branchDeleted: true, seq: expect.any(Number) });
       expect(existsSync(wtA.path)).toBe(false);
@@ -1544,6 +1556,27 @@ test("claude AskUserQuestion forwards answers via updatedInput on approval respo
 
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(queryWithQuestion))));
 });
+
+test("the models are asked of a Claude without the user's hooks and MCP servers, also while a session hangs", async () => {
+  const probes: Array<Record<string, unknown>> = [];
+  const model = { value: "default", resolvedModel: "claude-opus-5-5", displayName: "Default", description: "" };
+  const queryFn = (({ prompt, options }: any) => {
+    const probe = options.persistSession === false;
+    if (probe) probes.push(options);
+    return Object.assign(makeFakeQuery()({ prompt, options }), {
+      supportedModels: () => (probe ? Promise.resolve([model]) : new Promise(() => {})),
+    });
+  }) as unknown as typeof query;
+  await Effect.gen(function* () {
+    const client = yield* HttpApiClient.make(Api);
+    yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } });
+    const { providers } = yield* client.listProviderModels({});
+    expect(providers.find((p) => p.provider === "claude")).toMatchObject({ error: null, models: [{ id: "default" }] });
+    expect(probes).toMatchObject([
+      { strictMcpConfig: true, settingSources: ["user"], settings: { disableAllHooks: true } },
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(makeTestLive(queryFn)), Effect.runPromise);
+}, 15_000);
 
 test("provider models endpoint caches successful fetches and refreshProviderModels re-fetches", async () => {
   let fetchCount = 0;
@@ -2263,6 +2296,35 @@ test("a message sent into a running turn joins it, and the turn goes on until Cl
     const from = feed.events.length;
     yield* client.steerTurn({ params, payload: { text: "a new one" } });
     expect(yield* waitFor("TurnStarted", from)).toMatchObject({ text: "a new one" });
+  });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(claude.queryFn))));
+});
+
+test("a turn costs what it adds to the session's total, which a resumed session does not know at first", async () => {
+  const claude = makeManualQuery();
+  const program = Effect.gen(function* () {
+    const { client, params, feed, waitFor } = yield* startManualThread;
+    /** Ends the turn that runs, with the session's new total. */
+    const costAt = (total: number) =>
+      Effect.gen(function* () {
+        const from = feed.events.length;
+        yield* eventually(() => claude.received.length > 0);
+        claude.result([claude.received.length - 1], { total_cost_usd: total });
+        const completed = yield* waitFor("TurnCompleted", from);
+        return completed._tag === "TurnCompleted" ? completed.costUsd : null;
+      });
+    const nextTurn = Effect.gen(function* () {
+      const count = claude.received.length;
+      yield* client.sendTurn({ params, payload: { text: "next" } });
+      yield* eventually(() => claude.received.length > count);
+    });
+    claude.init();
+    expect(yield* costAt(0.5)).toBe(0.5);
+    yield* nextTurn;
+    expect(yield* costAt(0.75)).toBe(0.25);
+    // `/clear` starts over.
+    yield* nextTurn;
+    expect(yield* costAt(0.125)).toBe(0.125);
   });
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(claude.queryFn))));
 });

@@ -54,6 +54,7 @@ const makeTempGitRepo = (baseDir: string, name = "repo"): string => {
   runGit(dir, "init", "-b", "main");
   runGit(dir, "config", "user.email", "test@example.com");
   runGit(dir, "config", "user.name", "Test User");
+  runGit(dir, "config", "commit.gpgsign", "false");
   runGit(dir, "commit", "--allow-empty", "-m", "initial");
   return dir;
 };

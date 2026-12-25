@@ -397,13 +397,11 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           const allowOptionId =
             parsedOptions.find((o) => o.kind === "allow_once")?.optionId ??
             parsedOptions.find((o) => o.kind === "allow_always")?.optionId ??
-            parsedOptions.find((o) => /allow/i.test(o.optionId))?.optionId ??
-            parsedOptions[0]?.optionId;
+            parsedOptions.find((o) => /allow/i.test(o.optionId))?.optionId;
           const denyOptionId =
             parsedOptions.find((o) => o.kind === "reject_once")?.optionId ??
             parsedOptions.find((o) => o.kind === "reject_always")?.optionId ??
-            parsedOptions.find((o) => /deny|reject/i.test(o.optionId))?.optionId ??
-            parsedOptions.at(-1)?.optionId;
+            parsedOptions.find((o) => /deny|reject/i.test(o.optionId))?.optionId;
 
           const approvalOptions = toApprovalOptions(parsedOptions);
           const toolName = toolDisplayName(toolCall);
@@ -431,13 +429,11 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           if (answer.optionId !== undefined && parsedOptions.some((o) => o.optionId === answer.optionId)) {
             return { outcome: { outcome: "selected", optionId: answer.optionId } };
           }
-          if (answer.decision === "allow" && allowOptionId !== undefined) {
-            return { outcome: { outcome: "selected", optionId: allowOptionId } };
-          }
-          if (denyOptionId !== undefined) {
-            return { outcome: { outcome: "selected", optionId: denyOptionId } };
-          }
-          return { outcome: { outcome: "cancelled" } };
+          // Never an option that says otherwise than the user: without a fitting one, nothing is picked.
+          const optionId = answer.decision === "allow" ? allowOptionId : denyOptionId;
+          return optionId === undefined
+            ? { outcome: { outcome: "cancelled" } }
+            : { outcome: { outcome: "selected", optionId } };
         });
 
         // -------------------------------------------------------------------

@@ -116,7 +116,7 @@ export class WorktreeService extends Context.Service<
               yield* fs.writeFileString(marker, `${projectCwd}\n`);
               return dir;
             }
-            if ((yield* fs.exists(marker)) && (yield* fs.readFileString(marker)).trim() === projectCwd) {
+            if ((yield* fs.exists(marker)) && (yield* fs.readFileString(marker)) === `${projectCwd}\n`) {
               return dir;
             }
           }
@@ -196,7 +196,11 @@ export class WorktreeService extends Context.Service<
           yield* terminals.closeByCwd(worktreePath);
 
           if (yield* fs.exists(worktreePath).pipe(Effect.orElseSucceed(() => true))) {
-            yield* git.removeWorktree({ repoCwd, path: worktreePath }).pipe(Effect.mapError(removalFailed));
+            yield* git.removeWorktree({ repoCwd, path: worktreePath }).pipe(
+              // The worktree stays, and with it the setup that was cancelled for this.
+              Effect.tapError(() => setup.reportCancelled(worktreeId)),
+              Effect.mapError(removalFailed),
+            );
           } else {
             // Already deleted by hand: only git's record of it is left.
             yield* git.pruneWorktrees(repoCwd).pipe(Effect.ignore);
@@ -257,12 +261,12 @@ export class WorktreeService extends Context.Service<
               return;
             }
 
-            // Git can't have both `docs` and `docs/readme`.
+            // Where there is a branch `docs`, `docs/readme` can't be one.
             const [group = ""] = name.split("/");
             const base =
               name.includes("/") && (yield* git.branchExists(projectCwd, group)) ? name.replaceAll("/", "-") : name;
             let branch = base;
-            for (let i = 2; yield* git.branchExists(projectCwd, branch); i++) branch = `${base}-${i}`;
+            for (let i = 2; yield* git.branchNameTaken(projectCwd, branch); i++) branch = `${base}-${i}`;
             yield* git.renameBranch(projectCwd, initial, branch);
             yield* renamed(branch);
           },

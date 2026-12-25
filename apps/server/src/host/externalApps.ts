@@ -169,10 +169,10 @@ const hasMacApp = (appName: string, deps: ExternalAppsDeps): boolean => {
   );
 };
 
-const validateTargetPath = (rawPath: string, deps: ExternalAppsDeps): string | ExternalActionResult => {
-  const targetPath = rawPath.trim();
-  if (targetPath === "" || !isAbsolute(targetPath)) {
-    return { ok: false, error: `パスは絶対パスで指定してください: ${rawPath}` };
+const validateTargetPath = (targetPath: string, deps: ExternalAppsDeps): string | ExternalActionResult => {
+  // As it is: a folder's name can end in a space.
+  if (!isAbsolute(targetPath)) {
+    return { ok: false, error: `パスは絶対パスで指定してください: ${targetPath}` };
   }
   if (!deps.exists(targetPath)) {
     return { ok: false, error: `パスが存在しません: ${targetPath}` };

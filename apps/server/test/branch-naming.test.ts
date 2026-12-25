@@ -28,14 +28,16 @@ const git = (cwd: string, ...args: ReadonlyArray<string>) => {
   if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`);
   return result.stdout.toString().trim();
 };
-const commit = (cwd: string, message: string) =>
-  git(cwd, "-c", "user.email=test@example.com", "-c", "user.name=test", "commit", "-q", "--allow-empty", "-m", message);
+const commit = (cwd: string, message: string) => git(cwd, "commit", "-q", "--allow-empty", "-m", message);
 
 let repos = 0;
 const makeRepo = () => {
   const path = join(dir, `repo-${++repos}`);
   mkdirSync(path);
   git(path, "init", "-q", "-b", "main");
+  git(path, "config", "user.email", "test@example.com");
+  git(path, "config", "user.name", "test");
+  git(path, "config", "commit.gpgsign", "false");
   commit(path, "init");
   return path;
 };
@@ -220,16 +222,19 @@ test("nameBranch avoids names that are taken, and leaves a branch that was renam
   const repo = makeRepo();
   git(repo, "branch", "feat/login");
   git(repo, "branch", "docs");
+  git(repo, "branch", "chore/deps");
   await Effect.gen(function* () {
     const store = yield* EventStore;
     const { createWorktree, nameBranch } = yield* WorktreeService;
     const taken = yield* addWorktree(repo);
     const grouped = yield* createWorktree(repo);
+    const group = yield* createWorktree(repo);
     const byHand = yield* createWorktree(repo);
     const switched = yield* createWorktree(repo);
 
     yield* nameBranch(taken.path, "feat/login");
     yield* nameBranch(grouped.path, "docs/readme");
+    yield* nameBranch(group.path, "chore");
     git(byHand.path, "branch", "-m", "mine");
     yield* nameBranch(byHand.path, "feat/other");
     git(switched.path, "switch", "-q", "-c", "elsewhere");
@@ -241,14 +246,15 @@ test("nameBranch avoids names that are taken, and leaves a branch that was renam
     expect([...worktrees.values()].map(({ branch }) => branch)).toEqual([
       "feat/login-2",
       "docs-readme",
+      "chore-2",
       "mine",
-      "wt-4",
+      "wt-5",
     ]);
     expect(git(taken.path, "branch", "--show-current")).toBe("feat/login-2");
     expect(git(repo, "branch", "--list", "feat/other")).toBe("");
   }).pipe(
     Effect.scoped,
-    Effect.provide(makeLive(makeClaude(() => "").queryFn, ["wt-1", "wt-2", "wt-3", "wt-4"])),
+    Effect.provide(makeLive(makeClaude(() => "").queryFn, ["wt-1", "wt-2", "wt-3", "wt-4", "wt-5"])),
     Effect.runPromise,
   );
 });

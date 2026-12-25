@@ -64,6 +64,8 @@ interface Session {
   readonly unread: Set<string>;
   /** How long Claude has worked on the turn, but for what it does now. */
   durationMs: number;
+  /** What the session has cost up to the last turn, of which the SDK only tells the total. Null when not known. */
+  costUsd: number | null;
   interruptRequested: boolean;
   closed: boolean;
   /** What the next message tells a new session of the conversation, when the one to resume was gone. */
@@ -205,7 +207,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
         const finishTurn = Effect.fnUntraced(function* (
           s: Session,
           status: "completed" | "interrupted" | "error",
-          extra: { error?: string | undefined; costUsd?: number; durationMs?: number } = {},
+          extra: { error?: string | undefined; costUsd?: number | undefined; durationMs?: number } = {},
         ) {
           if (!s.turnId) return;
           const turnId = s.turnId;
@@ -215,6 +217,18 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           yield* denyAll(s, "Turn ended");
           yield* emit({ _tag: "TurnCompleted", threadId: s.threadId, turnId, status, ...extra });
         });
+
+        /** What a turn has cost, from the session's new total. */
+        const turnCost = (s: Session, total: number): number | undefined => {
+          // An error at the start or a crash can come without one.
+          if (!total) return undefined;
+          const before = s.costUsd;
+          s.costUsd = total;
+          // A resumed session goes on from a total that nothing has told.
+          if (before === null) return undefined;
+          // `/clear` starts over from zero.
+          return total < before ? total : total - before;
+        };
 
         const interruptQuery = (s: Session) => Effect.ignore(Effect.tryPromise(() => s.query.interrupt()));
 
@@ -329,7 +343,8 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                 return;
               }
               const status = s.interruptRequested ? "interrupted" : error === undefined ? "completed" : "error";
-              yield* finishTurn(s, status, { error, costUsd: msg.total_cost_usd, durationMs: s.durationMs });
+              const costUsd = turnCost(s, msg.total_cost_usd);
+              yield* finishTurn(s, status, { error, costUsd, durationMs: s.durationMs });
               return;
             }
           }
@@ -395,6 +410,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             turnId: null,
             unread: new Set(),
             durationMs: 0,
+            costUsd: resumeSessionId === undefined || lost ? 0 : null,
             interruptRequested: false,
             closed: false,
             history: lost ? sessionHistory(yield* store.threadEvents(threadId, 0)) : null,
@@ -627,20 +643,25 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             const existing = yield* Effect.tryPromise({
               try: () => s.query.supportedModels(),
               catch: (err) => new ProviderModelsFetchError({ message: String(err) }),
-            }).pipe(Effect.option);
+              // It waits for the session to have started. One that hangs must not keep the others from being asked.
+            }).pipe(Effect.timeout("5 seconds"), Effect.option);
             if (existing._tag === "Some") {
               return mapClaudeModels(existing.value);
             }
           }
 
           const failed = (message: string) => new ProviderModelsFetchError({ message });
-          const raw = yield* withProbe(process.cwd(), failed, (query) =>
-            typeof query.supportedModels !== "function"
-              ? Effect.fail(failed("Claude SDK が supportedModels() を提供していません"))
-              : Effect.tryPromise({
-                  try: () => query.supportedModels(),
-                  catch: (err) => failed(`Claude のモデル一覧を取得できませんでした: ${String(err)}`),
-                }),
+          const raw = yield* withProbe(
+            process.cwd(),
+            failed,
+            (query) =>
+              typeof query.supportedModels !== "function"
+                ? Effect.fail(failed("Claude SDK が supportedModels() を提供していません"))
+                : Effect.tryPromise({
+                    try: () => query.supportedModels(),
+                    catch: (err) => failed(`Claude のモデル一覧を取得できませんでした: ${String(err)}`),
+                  }),
+            signInOnly,
           ).pipe(
             Effect.timeoutOrElse({
               duration: "15 seconds",

@@ -534,6 +534,36 @@ test("antigravity round trip over HTTP and SSE handles thinking, message, tool c
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(factory))));
 });
 
+test("an answer that no option stands for picks none, rather than one that says otherwise", async () => {
+  const outcomes: Array<unknown> = [];
+  const { factory } = makeFakeAcpTransportFactory({
+    onPrompt: async ({ requestPermission }) => {
+      const call = { toolCallId: "call-1", name: "run_command", rawInput: {} };
+      outcomes.push(await requestPermission(call, [{ optionId: "yes", name: "Always", kind: "allow_always" }]));
+      outcomes.push(await requestPermission(call, [{ optionId: "no", name: "Never", kind: "reject_always" }]));
+      return { stopReason: "end_turn" };
+    },
+  });
+  await Effect.gen(function* () {
+    const client = yield* HttpApiClient.make(Api);
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
+    const { threadId } = yield* client.startThread({ payload: { provider: "antigravity", cwd: "/tmp" } });
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "go" } });
+    for (const decision of ["deny", "allow"] as const) {
+      const from = feed.events.length;
+      const asked = yield* Effect.promise(() =>
+        feed.waitFor((e) => e._tag === "ApprovalRequested", decision === "deny" ? 0 : from - 1),
+      );
+      if (asked._tag !== "ApprovalRequested") throw new Error("unreachable");
+      yield* client.respondToApproval({ params: { threadId, requestId: asked.requestId }, payload: { decision } });
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalResolved", from));
+    }
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
+    expect(outcomes).toEqual([{ outcome: { outcome: "cancelled" } }, { outcome: { outcome: "cancelled" } }]);
+  }).pipe(Effect.scoped, Effect.provide(makeTestLive(factory)), Effect.runPromise);
+});
+
 test("antigravity approval deny selects reject_once, handles failed tools, and returns 404 for unknown approvals", async () => {
   const permissionOutcomes: Array<unknown> = [];
   const { factory } = makeFakeAcpTransportFactory({

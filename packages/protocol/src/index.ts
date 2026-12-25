@@ -129,15 +129,10 @@ export const GitActions = ["commit", "commitAndPush", "createPullRequest", "reso
 export const GitAction = Schema.Literals(GitActions);
 export type GitAction = typeof GitAction.Type;
 
+/** The path without a slash at its end, or "" for a blank one. A folder's name can end in a space or a backslash. */
 export const normalizeCwd = (cwd: string): string => {
-  const trimmed = cwd.trim();
-  if (trimmed === "") return "";
-  if (/^[A-Za-z]:[\\/]+$/.test(trimmed)) {
-    return `${trimmed.slice(0, 2)}${trimmed[2]}`;
-  }
-  const stripped = trimmed.replace(/[\\/]+$/, "");
-  if (stripped === "" && trimmed.startsWith("/")) return "/";
-  return stripped;
+  if (cwd.trim() === "") return "";
+  return cwd.replace(/\/+$/, "") || "/";
 };
 
 // ---------------------------------------------------------------------------
@@ -951,7 +946,14 @@ export const placeAt = (
 const MAX_TITLE_CHARS = 200;
 
 const messageTitle = ({ text, attachments }: typeof TurnStarted.Type): string | null =>
-  text.trim().replace(/\s+/g, " ").slice(0, MAX_TITLE_CHARS) || attachments?.map(({ name }) => name).join(", ") || null;
+  text
+    .trim()
+    .replace(/\s+/g, " ")
+    .slice(0, MAX_TITLE_CHARS)
+    // The first half of a character cut in two: with it, the app can't read the JSON the title is in.
+    .replace(/[\uD800-\uDBFF]$/, "") ||
+  attachments?.map(({ name }) => name).join(", ") ||
+  null;
 
 /** The heading that a git action's prompt, written in Markdown, begins with. */
 const promptTitle = ({ text }: typeof TurnStarted.Type): string => text.split("\n", 1)[0]!.replace(/^#+\s*/, "");

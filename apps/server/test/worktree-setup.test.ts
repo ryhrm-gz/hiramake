@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { query } from "@anthropic-ai/claude-agent-sdk";
@@ -44,6 +44,7 @@ const makeRepo = () => {
   git(repo, "init", "-q", "-b", "main");
   git(repo, "config", "user.email", "test@example.com");
   git(repo, "config", "user.name", "Test");
+  git(repo, "config", "commit.gpgsign", "false");
   writeFileSync(join(repo, "README.md"), "hello\n");
   writeFileSync(join(repo, ".gitignore"), ".env.local\nsetup-ran.txt\n");
   git(repo, "add", "README.md", ".gitignore");
@@ -251,4 +252,64 @@ test("removing a worktree cancels its running setup, and server restart marks st
     expect(active[0]!.setup?.status).toBe("failed");
     expect(active[0]!.setup?.error).toContain("再起動");
   }).pipe(Effect.scoped, Effect.provide(makeLive(dbPath, worktreeRoot)), Effect.runPromise);
+});
+
+/** A project whose worktrees are set up with `setupCommand`, and a new one of them, whose setup has started. */
+const startSetup = Effect.fnUntraced(function* (setupCommand: string) {
+  const repo = makeRepo();
+  const client = yield* HttpApiClient.make(Api);
+  yield* client.addProject({ payload: { cwd: repo } });
+  yield* client.updateProjectWorktreeSetup({ payload: { cwd: repo, worktreeSetup: { setupCommand } } });
+  const { path } = yield* client.createWorktree({ payload: { projectCwd: repo } });
+  const { worktrees } = yield* (yield* EventStore).workspace;
+  const { worktreeId } = [...worktrees.values()].find((worktree) => worktree.path === path)!;
+  return { client, repo, path, worktreeId };
+});
+
+/** A command that writes to `file` for as long as it runs, as a child of the shell. */
+const ticking = (file: string) => `/bin/sh -c 'while :; do echo tick >> "${file}"; sleep 0.05; done'; echo after`;
+
+const sizeOf = (file: string) => (existsSync(file) ? statSync(file).size : 0);
+
+const waitUntilTicking = (file: string) =>
+  Effect.gen(function* () {
+    while (sizeOf(file) === 0) yield* Effect.sleep("10 millis");
+  }).pipe(Effect.timeout("5 seconds"));
+
+test("removing a worktree stops all that its setup has started", async () => {
+  const ticks = join(dir, "ticks-removed.txt");
+  await Effect.gen(function* () {
+    const { client, path } = yield* startSetup(ticking(ticks));
+    yield* waitUntilTicking(ticks);
+    yield* client.removeWorktree({ query: { path } });
+    const size = sizeOf(ticks);
+    yield* Effect.sleep("300 millis");
+    expect(sizeOf(ticks)).toBe(size);
+  }).pipe(Effect.scoped, Effect.provide(makeLive(":memory:", join(dir, "wt-group"))), Effect.runPromise);
+});
+
+test("a worktree that could not be removed tells that its setup was cancelled", async () => {
+  const ticks = join(dir, "ticks-locked.txt");
+  await Effect.gen(function* () {
+    const { client, repo, path, worktreeId } = yield* startSetup(ticking(ticks));
+    yield* waitUntilTicking(ticks);
+    // `git worktree remove` refuses a locked one, also with a single `--force`.
+    git(repo, "worktree", "lock", path);
+    expect((yield* Effect.flip(client.removeWorktree({ query: { path } })))._tag).toBe("WorktreeRemovalFailed");
+    const setup = yield* waitForSetup(worktreeId, isOver).pipe(Effect.timeout("2 seconds"));
+    expect(setup).toMatchObject({ status: "failed", error: expect.stringContaining("中断") });
+  }).pipe(Effect.scoped, Effect.provide(makeLive(":memory:", join(dir, "wt-locked"))), Effect.runPromise);
+});
+
+test("a setup is over when its command ends, whatever goes on in the background", async () => {
+  const ticks = join(dir, "ticks-background.txt");
+  await Effect.gen(function* () {
+    const { worktreeId } = yield* startSetup(
+      `(sleep 4; echo late) & (sleep 1.5; echo tick > "${ticks}") > /dev/null 2>&1 & echo ready`,
+    );
+    const setup = yield* waitForSetup(worktreeId, isOver).pipe(Effect.timeout("3 seconds"));
+    expect(setup).toMatchObject({ status: "completed", output: "ready\n" });
+    // What was left there on purpose goes on.
+    yield* waitUntilTicking(ticks);
+  }).pipe(Effect.scoped, Effect.provide(makeLive(":memory:", join(dir, "wt-background"))), Effect.runPromise);
 });

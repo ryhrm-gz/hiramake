@@ -364,6 +364,20 @@ test("sessionHistory keeps the newest messages of a long conversation, without w
   expect(history.length).toBeLessThan(61_000);
 });
 
+test("sessionHistory cuts no character in half", () => {
+  const input = { command: "🙂".repeat(200) };
+  const shifted = { command: `a${input.command}` };
+  for (const cut of [input, shifted]) {
+    const history = sessionHistory(
+      stored([
+        { _tag: "TurnStarted", ...turn, text: "go" },
+        { _tag: "ToolStarted", ...turn, toolUseId: "tool-1", name: "Bash", input: cut },
+      ]),
+    )!;
+    expect(history.isWellFormed()).toBe(true);
+  }
+});
+
 const toolCompleted = (output: string): AppEvent => ({
   _tag: "ToolCompleted",
   ...turn,
