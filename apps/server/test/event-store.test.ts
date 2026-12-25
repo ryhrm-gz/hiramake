@@ -26,7 +26,6 @@ const withProject = Layer.effectDiscard(
         branch: null,
         worktreeSetup: JSON.stringify(defaultWorktreeSetup),
         addedSeq: 0,
-        addedAt: "2026-12-17",
         removed: 0,
       })}`,
   ),

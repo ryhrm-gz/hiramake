@@ -15,7 +15,6 @@ const initial = Effect.gen(function* () {
     branch         TEXT,
     worktree_setup TEXT NOT NULL, -- JSON
     added_seq      INTEGER NOT NULL,
-    added_at       TEXT NOT NULL,
     removed        INTEGER NOT NULL
   ) STRICT`;
 
@@ -26,7 +25,6 @@ const initial = Effect.gen(function* () {
     branch      TEXT NOT NULL,
     setup       TEXT, -- JSON
     created_seq INTEGER NOT NULL,
-    created_at  TEXT NOT NULL,
     removed     INTEGER NOT NULL
   ) STRICT`;
   yield* sql`CREATE UNIQUE INDEX worktrees_path ON worktrees (path) WHERE removed = 0`;
@@ -49,9 +47,6 @@ const initial = Effect.gen(function* () {
     queued_messages     TEXT NOT NULL, -- JSON
     stopped             INTEGER NOT NULL,
     created_seq         INTEGER NOT NULL,
-    started_at          TEXT NOT NULL,
-    updated_at          TEXT NOT NULL,
-    last_seq            INTEGER NOT NULL,
     pending_approvals   TEXT NOT NULL -- JSON
   ) STRICT`;
 

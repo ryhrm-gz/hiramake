@@ -808,9 +808,6 @@ export const ThreadState = Schema.Struct({
   /** No agent session is open for it. The next turn opens one again. */
   stopped: Schema.Boolean,
   createdSeq: Schema.Int,
-  startedAt: Schema.String,
-  updatedAt: Schema.String,
-  lastSeq: Schema.Int,
   pendingApprovals: Schema.Array(PendingApproval),
 });
 export type ThreadState = typeof ThreadState.Type;
@@ -824,7 +821,6 @@ export const ProjectState = Schema.Struct({
   /** What to run after a worktree is created for this project. */
   worktreeSetup: WorktreeSetup,
   addedSeq: Schema.Int,
-  addedAt: Schema.String,
   /** Not listed, but kept for its threads and worktrees, which come back with it. */
   removed: Schema.Boolean,
 });
@@ -840,7 +836,6 @@ export const WorktreeState = Schema.Struct({
   /** The last automatic setup run for this worktree; null when none has run, and once the worktree was removed. */
   setup: Schema.NullOr(WorktreeSetupState),
   createdSeq: Schema.Int,
-  createdAt: Schema.String,
   /** The folder was removed; threads kept from it are read-only. */
   removed: Schema.Boolean,
 });
@@ -925,30 +920,22 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         effort: event.effort ?? thread.effort,
         permissionMode: event.permissionMode ?? thread.permissionMode,
         providerSessionId: event.providerSessionId,
-        updatedAt: at,
-        lastSeq: seq,
       };
     case "PermissionModeChanged":
       return {
         ...thread,
         permissionMode: event.permissionMode,
         permissionModeSeq: seq,
-        updatedAt: at,
-        lastSeq: seq,
       };
     case "ModelChanged":
       return {
         ...thread,
         model: event.model,
-        updatedAt: at,
-        lastSeq: seq,
       };
     case "EffortChanged":
       return {
         ...thread,
         effort: event.effort,
-        updatedAt: at,
-        lastSeq: seq,
       };
     case "TurnStarted":
       return {
@@ -956,25 +943,19 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         status: "running",
         activeTurnId: event.turnId,
         turnStartedAt: at,
-        updatedAt: at,
-        lastSeq: seq,
         gitAction: event.gitAction ?? null,
         title: thread.title ?? (event.gitAction !== undefined ? promptTitle(event) : messageTitle(event)),
       };
     case "TurnSteered":
-      return { ...thread, gitAction: event.gitAction ?? thread.gitAction, updatedAt: at, lastSeq: seq };
+      return { ...thread, gitAction: event.gitAction ?? thread.gitAction };
     case "MessageQueued":
       return {
         ...thread,
-        updatedAt: at,
-        lastSeq: seq,
         queuedMessages: [...thread.queuedMessages, event.message],
       };
     case "MessageUnqueued":
       return {
         ...thread,
-        updatedAt: at,
-        lastSeq: seq,
         queuedMessages: thread.queuedMessages.filter(({ messageId }) => messageId !== event.messageId),
       };
     case "ApprovalRequested": {
@@ -994,16 +975,12 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
           ];
       return {
         ...thread,
-        updatedAt: at,
-        lastSeq: seq,
         pendingApprovals: nextApprovals,
       };
     }
     case "ApprovalResolved":
       return {
         ...thread,
-        updatedAt: at,
-        lastSeq: seq,
         pendingApprovals: thread.pendingApprovals.filter((a) => a.requestId !== event.requestId),
       };
     case "TurnCompleted":
@@ -1013,8 +990,6 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         activeTurnId: null,
         turnStartedAt: null,
         gitAction: null,
-        updatedAt: at,
-        lastSeq: seq,
         pendingApprovals: [],
       };
     // The server stops and resumes agent sessions on its own; the thread stays usable either way.
@@ -1026,8 +1001,6 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         activeTurnId: null,
         turnStartedAt: null,
         gitAction: null,
-        updatedAt: at,
-        lastSeq: seq,
         pendingApprovals: [],
       };
     case "ThreadResumed":
@@ -1037,8 +1010,6 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         status: "idle",
         activeTurnId: null,
         turnStartedAt: null,
-        updatedAt: at,
-        lastSeq: seq,
       };
     default:
       return thread;
@@ -1059,7 +1030,7 @@ const changed = <A extends { readonly removed: boolean }>(
 export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): WorkspaceState => {
   if (stored.seq <= state.lastSeq) return state;
 
-  const { event, seq, at } = stored;
+  const { event, seq } = stored;
   if (event._tag === "ProjectAdded") {
     const { projectId, cwd, branch = null } = event;
     const previous = state.projects.get(projectId);
@@ -1075,7 +1046,6 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       branch,
       worktreeSetup: previous?.worktreeSetup ?? defaultWorktreeSetup,
       addedSeq: seq,
-      addedAt: at,
       removed: false,
     });
     return { ...state, lastSeq: seq, projects };
@@ -1100,7 +1070,6 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       branch,
       setup: null,
       createdSeq: seq,
-      createdAt: at,
       removed: false,
     });
     return { ...state, lastSeq: seq, worktrees };
@@ -1168,9 +1137,6 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       queuedMessages: [],
       stopped: false,
       createdSeq: seq,
-      startedAt: at,
-      updatedAt: at,
-      lastSeq: seq,
       pendingApprovals: [],
     };
     const threads = new Map(state.threads);

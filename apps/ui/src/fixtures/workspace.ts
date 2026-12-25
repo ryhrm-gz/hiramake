@@ -44,7 +44,6 @@ export const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}):
   branch: "main",
   worktreeSetup: defaultWorktreeSetup,
   addedSeq: 1,
-  addedAt: at(0),
   removed: false,
   ...overrides,
 });
@@ -62,7 +61,6 @@ export const makeWorktree = (
   branch,
   setup: null,
   createdSeq: 2,
-  createdAt: at(2),
   removed: false,
   ...overrides,
 });
@@ -156,9 +154,6 @@ export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState =>
   queuedMessages: [],
   stopped: false,
   createdSeq: 1,
-  startedAt: at(1),
-  updatedAt: at(1),
-  lastSeq: 1,
   pendingApprovals: [],
   ...overrides,
 });
