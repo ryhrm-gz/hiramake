@@ -69,18 +69,7 @@ final class PromptTextView: NSTextView {
     usesFontPanel = false
     usesRuler = false
     allowsUndo = true
-    // A prompt is often code, which these would change.
-    isAutomaticQuoteSubstitutionEnabled = false
-    isAutomaticDashSubstitutionEnabled = false
-    isAutomaticTextReplacementEnabled = false
-    isAutomaticSpellingCorrectionEnabled = false
-    isAutomaticLinkDetectionEnabled = false
-    isAutomaticDataDetectionEnabled = false
-    isAutomaticTextCompletionEnabled = false
-    isContinuousSpellCheckingEnabled = false
-    isGrammarCheckingEnabled = false
-    smartInsertDeleteEnabled = false
-    inlinePredictionType = .no
+    keepTextAsTyped()
     // It would write over the chips.
     writingToolsBehavior = .none
     typingAttributes = Self.attributes
@@ -479,8 +468,25 @@ extension PromptTextView: @MainActor NSLayoutManagerDelegate {
   }
 }
 
+extension NSTextView {
+  /// What is written to an agent is often code, which these would change.
+  func keepTextAsTyped() {
+    isAutomaticQuoteSubstitutionEnabled = false
+    isAutomaticDashSubstitutionEnabled = false
+    isAutomaticTextReplacementEnabled = false
+    isAutomaticSpellingCorrectionEnabled = false
+    isAutomaticLinkDetectionEnabled = false
+    isAutomaticDataDetectionEnabled = false
+    isAutomaticTextCompletionEnabled = false
+    isContinuousSpellCheckingEnabled = false
+    isGrammarCheckingEnabled = false
+    smartInsertDeleteEnabled = false
+    inlinePredictionType = .no
+  }
+}
+
 extension NSEvent {
-  fileprivate var heldKeys: ModifierFlags { modifierFlags.intersection([.command, .control, .option, .shift]) }
+  var heldKeys: ModifierFlags { modifierFlags.intersection([.command, .control, .option, .shift]) }
 
   /// Opens and closes a terminal: the ones in `App.ts`.
   fileprivate var isPageShortcut: Bool {
