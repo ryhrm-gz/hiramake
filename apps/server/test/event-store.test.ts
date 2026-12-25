@@ -204,6 +204,31 @@ test("the workspace is the same after a restart, and the same as the events add 
     );
   }));
 
+test("a worktree's setup is kept until the worktree is removed", () =>
+  withFile(async (filename) => {
+    const setup = { status: "failed", command: "bun install", output: "boom", error: "exit 1" } as const;
+    const worktree = (worktreeId: string): ReadonlyArray<AppEvent> => [
+      { _tag: "WorktreeCreated", worktreeId, projectId: "p-tmp", path: `/wt/${worktreeId}`, branch: worktreeId },
+      { _tag: "WorktreeSetupCompleted", worktreeId, ...setup },
+    ];
+    const setups = Effect.gen(function* () {
+      const store = yield* EventStore;
+      const [snapshot] = yield* store.stream.pipe(Stream.take(1), Stream.runCollect);
+      return snapshot !== undefined && "worktrees" in snapshot && snapshot.worktrees.map(({ setup }) => setup);
+    });
+    await run(
+      Effect.gen(function* () {
+        const store = yield* EventStore;
+        yield* Effect.forEach([...worktree("w1"), ...worktree("w2")], store.append, { discard: true });
+        expect(yield* setups).toEqual([setup, setup]);
+        yield* store.append({ _tag: "WorktreeRemoved", worktreeId: "w1" });
+        expect(yield* setups).toEqual([null, setup]);
+      }),
+      filename,
+    );
+    expect(await run(setups, filename)).toEqual([null, setup]);
+  }));
+
 test("nothing is left of a deleted thread, and what comes of it later is left out", () =>
   withFile(async (filename) => {
     await run(
