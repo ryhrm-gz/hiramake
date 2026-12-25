@@ -10,7 +10,6 @@ private struct Failure: LocalizedError {
 /// Answers when it is told to, to show what the menu has until then.
 @MainActor
 private final class Source: PromptSource {
-  var skillReads = 0
   var fails = false
   private var held: CheckedContinuation<Void, Never>?
   var holds = false
@@ -27,12 +26,14 @@ private final class Source: PromptSource {
       .map { FileEntry(path: $0, kind: .file) }
   }
 
-  func skills(of provider: ProviderKind, in cwd: String) async throws -> [ProviderSkill] {
-    skillReads += 1
+  func skills(of provider: ProviderKind, in cwd: String, current: Bool) async throws -> [ProviderSkill] {
+    if current, holds { await withCheckedContinuation { held = $0 } }
     if fails { throw Failure() }
-    return skills
+    return current ? currentSkills ?? skills : skills
   }
 
+  /// What the agent has now, if that is not what the server remembers.
+  var currentSkills: [ProviderSkill]?
   let skills = [
     ProviderSkill(name: "security-review", description: "", builtin: true),
     ProviderSkill(name: "simplify", description: "Review the changed code", builtin: true),
@@ -43,8 +44,7 @@ private final class Source: PromptSource {
 @MainActor
 private final class Menu {
   let source = Source()
-  var time = Date(timeIntervalSince1970: 0)
-  lazy var completion = PromptCompletion(now: { [unowned self] in time })
+  let completion = PromptCompletion()
 
   init() { completion.source = source }
 
@@ -133,14 +133,34 @@ private final class Menu {
 }
 
 @MainActor
-@Test func theSkillsAreReadOnceAMinute() async {
+@Test func theOpenMenuGetsTheSkillsOfNowAfterThoseKnown() async {
   let menu = Menu()
+  let added = ProviderSkill(name: "deploy", description: "", builtin: false)
+  menu.source.currentSkills = [added] + menu.source.skills.filter { $0.name != "review" }
+  menu.source.holds = true
   await menu.type("/")
-  await menu.type("/re")
-  #expect(menu.source.skillReads == 1)
-  menu.time += 61
-  await menu.type("/rev")
-  #expect(menu.source.skillReads == 2)
+  #expect(menu.picks == ["/security-review", "/simplify", "/review"] && menu.completion.notice == nil)
+  menu.completion.move(by: 1)
+  menu.source.release()
+  await menu.settle()
+  #expect(menu.picks == ["/deploy", "/security-review", "/simplify"])
+  // It is still the one the user is about to pick.
+  #expect(menu.completion.picked?.mention.text == "/simplify")
+
+  // Another text starts from the top again.
+  await menu.type("/s")
+  #expect(menu.completion.highlighted == 0)
+}
+
+@MainActor
+@Test func theKnownSkillsStayWhenTheyCannotBeReadAgain() async {
+  let menu = Menu()
+  menu.source.holds = true
+  await menu.type("/")
+  menu.source.fails = true
+  menu.source.release()
+  await menu.settle()
+  #expect(menu.picks.count == 3 && menu.completion.notice == nil)
 }
 
 @MainActor

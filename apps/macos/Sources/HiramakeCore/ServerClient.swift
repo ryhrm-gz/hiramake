@@ -142,11 +142,12 @@ extension ServerClient: PromptSource {
     return try await send("GET", "/git/files", query: ["path": cwd, "query": query], as: Answer.self).entries
   }
 
-  public func skills(of provider: ProviderKind, in cwd: String) async throws -> [ProviderSkill] {
+  public func skills(of provider: ProviderKind, in cwd: String, current: Bool) async throws -> [ProviderSkill] {
     struct Answer: Decodable { let skills: [ProviderSkill] }
-    // The server starts the agent for them.
+    // The server may start the agent for them.
     let path = "/providers/\(provider.rawValue)/skills"
-    return try await send("GET", path, query: ["cwd": cwd], timeout: 60, as: Answer.self).skills
+    let query: KeyValuePairs = current ? ["cwd": cwd, "current": "true"] : ["cwd": cwd]
+    return try await send("GET", path, query: query, timeout: 60, as: Answer.self).skills
   }
 }
 

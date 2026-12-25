@@ -20,7 +20,7 @@
 - Every change goes to the page at once, with a number (`edit`). The page's text is taken only when it has the last number, or typing would be undone by its own echo.
 - Keys go to the input method first while its text is marked, then to the menu, then to the send key. Ctrl+` and ⌘J are the page's (`onPageShortcut`). What a script of the page focuses, such as a terminal, asks for the keyboard with the message handler `keyboard`.
 - While a turn runs, the send key does what is set for it (`Preferences.followUp`: steer, or queue), and Tab the other, but only with something to send; else Tab goes to the next control. `FollowUpTab` tells so on the card's edge, in the room the card has from the page, so what opens at the card's top goes by `tabHeight`.
-- `PromptCompletion` is the menu for `@` and `/`, and `FileUploads` hands files to the server; both use `ServerClient`. The message's files are only ids to the page, so their images are kept here.
+- `PromptCompletion` is the menu for `@` and `/`, and `FileUploads` hands files to the server; both use `ServerClient`. For the skills an agent has to start, so the server keeps them (`ProviderService`): the menu shows those at once, and in their place those of now when they have been read. Don't keep them here too, or they get older than the server allows. The message's files are only ids to the page, so their images are kept here.
 - Copies, cuts and drags carry the text a chip stands for, and what is pasted is always plain. `PasteboardFiles` tells a pasted file from text that an app also offers a picture of.
 - Colors and sizes are the page's (Flexoki, its icons), as in the sidebar.
 

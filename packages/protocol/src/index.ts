@@ -1810,8 +1810,12 @@ export class ProvidersApi extends HttpApiGroup.make("providers", { topLevel: tru
   }),
   HttpApiEndpoint.get("listProviderSkills", "/providers/:provider/skills", {
     params: { provider: ProviderKind },
-    /** The folder the skills are read for: a project can bring its own. */
-    query: { cwd: Schema.NonEmptyString },
+    query: {
+      /** The folder the skills are read for: a project can bring its own. */
+      cwd: Schema.NonEmptyString,
+      /** Waits for the list as it is now. Without it, one read before comes at once, however old it is. */
+      current: Schema.optional(Schema.Literal("true")),
+    },
     success: Schema.Struct({ skills: Schema.Array(ProviderSkill) }),
     error: ProviderSkillsFailed,
   }),

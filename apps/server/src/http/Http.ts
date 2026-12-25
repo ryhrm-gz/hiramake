@@ -135,7 +135,9 @@ const ProvidersHandlers = HttpApiBuilder.group(
       listProviderModels: () => providers.listProviderModels(),
       refreshProviderModels: () => providers.listProviderModels({ refresh: true }),
       listProviderSkills: ({ params, query }) =>
-        providers.listProviderSkills(params.provider, query.cwd).pipe(Effect.map((skills) => ({ skills }))),
+        providers
+          .listProviderSkills(params.provider, query.cwd, { current: query.current !== undefined })
+          .pipe(Effect.map((skills) => ({ skills }))),
       getProviderUsage: ({ params }) => usage.read(params.provider),
     });
   }),
