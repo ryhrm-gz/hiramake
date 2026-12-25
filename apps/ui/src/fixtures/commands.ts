@@ -33,6 +33,7 @@ import {
 } from "../services/Commands";
 import { SaveLayout } from "../services/LayoutStore";
 import { SaveOpenTabs } from "../services/OpenTabsStore";
+import { ShownWorktree } from "../services/ShownWorktree";
 import { ThreadsToOpen } from "../services/ThreadsToOpen";
 import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries";
 import { attachmentsLayer } from "./attachments";
@@ -102,7 +103,7 @@ export const providerModelsFailingLayer = (message: string) =>
   ProviderModels.toLayer(() => Effect.fail(new CommandError({ message })));
 
 /** The app around the page does nothing: no thread is picked in it. */
-export const quietAppLayer = Layer.succeed(ThreadsToOpen, Stream.empty);
+export const quietAppLayer = Layer.merge(Layer.succeed(ThreadsToOpen, Stream.empty), ShownWorktree.layer);
 
 /** Saves nothing, so every case opens on its own tabs. */
 export const saveOpenTabsLayer = SaveOpenTabs.toLayer(() => Effect.void);
