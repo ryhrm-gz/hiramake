@@ -1,6 +1,5 @@
 import { Schema } from "effect";
 import { UiSchema, View } from "effect/ui";
-import type { Html as HtmlNS } from "effect/ui/html";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import alertCircleSvg from "../icon/svg/alert-circle.svg" with { type: "text" };
@@ -23,13 +22,7 @@ export const WorktreeSetupBannerEvents = UiSchema.TaggedEnum({
   ClickedDismiss: {},
 });
 
-const firstCommandLine = (command: string): string | null => {
-  const line = command
-    .split(/\r?\n/)
-    .map((part) => part.trim())
-    .find((part) => part !== "");
-  return line ?? null;
-};
+const firstCommandLine = (command: string): string => command.trim().split("\n")[0]!.trim();
 
 /**
  * Slim status bar at the top of a worktree's pane while its automatic setup runs or after it fails.
@@ -65,18 +58,17 @@ export const WorktreeSetupBannerNoDeps = Html.component({
   },
 });
 
-type H = HtmlNS.H<typeof WorktreeSetupBannerMessage.Type>;
+type H = Html.H<typeof WorktreeSetupBannerMessage.Type>;
 
 /** `div`: quiet one-line bar while the setup command runs. */
 const RunningBanner = (h: H, setup: WorktreeSetupState) => {
-  const preview = firstCommandLine(setup.command);
   return h.div
     .attr("role", "status")
     .class("shrink-0 flex items-center gap-2 px-4 py-1.5 border-b border-ui bg-bg-2 text-xs text-tx-2")
     .children(
       h.span.attr("aria-hidden", "true").class("shrink-0 size-1.75 rounded-full bg-bl motion-safe:animate-pulse"),
       h.span.class("shrink-0 text-tx").children("Worktree をセットアップ中…"),
-      preview !== null && h.span.class("min-w-0 truncate font-mono text-2xs text-tx-2").children(preview),
+      h.span.class("min-w-0 truncate font-mono text-2xs").children(firstCommandLine(setup.command)),
     );
 };
 
@@ -116,12 +108,8 @@ const FailedBanner = (
         ),
       ),
       setup.output.trim() !== "" &&
-        h.details
-          .class("text-xs")
-          .children(
-            h.summary
-              .class("cursor-pointer select-none text-re-tx underline-offset-2 hover:underline")
-              .children("出力を表示"),
-            h.pre.class("mt-1.5", codeBlockClass("error")).children(setup.output),
-          ),
+        h.details.children(
+          h.summary.class("cursor-pointer select-none underline-offset-2 hover:underline").children("出力を表示"),
+          h.pre.class("mt-1.5", codeBlockClass("error")).children(setup.output),
+        ),
     );

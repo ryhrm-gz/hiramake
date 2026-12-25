@@ -67,7 +67,7 @@ final class ComposerModel {
   }
 
   func remove(_ file: ComposerState.Draft.File) {
-    guard let composer = frame.composer, !composer.state.sending else { return }
+    guard let composer = frame.composer else { return }
     uploads.remove(file.key, from: composer.id)
   }
 

@@ -6,25 +6,15 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { GitActionMessage } from "../../src/components/thread/GitActionMessage";
 import { ShowGitPrompt } from "../../src/components/thread/lib/GitPromptMounts";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
-import { childProps, hasChild } from "./lib/scene";
-import { userMessage } from "./lib/builders";
+import { childProps, hasChild, mountArgs } from "./lib/scene";
+import { userMessage } from "../../src/fixtures/workspace";
 
 const prompt = "# コミットしてプッシュ\n\n## 目的\nプッシュする。";
 const button = HtmlLocator.role("button", { name: "システム指示を表示" });
 
-const findPrompt = (node: View.Node<any, any>): Parameters<typeof ShowGitPrompt>[0] | undefined => {
-  if (node._tag !== "Element") return undefined;
-  if (node.mount?.name === "ShowGitPrompt") return node.mount.args as ReturnType<typeof findPrompt>;
-  for (const child of node.children) {
-    const hit = findPrompt(child);
-    if (hit !== undefined) return hit;
-  }
-  return undefined;
-};
-
 /** What the app is given to show in the popover. Null while it is closed. */
 const shownPrompt = (s: { readonly view: View.Node<any, any>; expectMount(mount: Mount.Any): unknown }) => {
-  const hit = findPrompt(s.view);
+  const hit = mountArgs(s.view, ShowGitPrompt);
   if (hit === undefined) return null;
   s.expectMount(ShowGitPrompt(hit));
   return hit.text;

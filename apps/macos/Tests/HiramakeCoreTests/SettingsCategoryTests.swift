@@ -45,17 +45,18 @@ func aSearchFindsTheCategoriesWithTheSetting(search: String, groups: [[SettingsC
 @Test func preferencesAreKept() async throws {
   try await withTemporaryDefaults { defaults in
     let preferences = Preferences(defaults)
-    #expect(preferences.theme == .system && preferences.sendKey == .modEnter)
+    #expect(preferences.theme == .system && preferences.sendKey == .modEnter && preferences.followUp == .steer)
     #expect(preferences.notices == [.approval: .init(), .question: .init(), .completed: .init(), .failed: .init()])
     var changes = 0
     preferences.onChange = { changes += 1 }
     preferences.theme = .dark
     preferences.sendKey = .enter
+    preferences.followUp = .queue
     preferences[.approval].sound = .file("Glass.aiff")
     preferences[.completed] = NoticeSetting(isOn: false, sound: .none)
-    #expect(changes == 4)
+    #expect(changes == 5)
     let read = Preferences(defaults)
-    #expect(read.theme == .dark && read.sendKey == .enter)
+    #expect(read.theme == .dark && read.sendKey == .enter && read.followUp == .queue)
     #expect(read.notices == preferences.notices && read[.approval].sound == .file("Glass.aiff"))
   }
 }

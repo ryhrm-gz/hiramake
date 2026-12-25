@@ -8,24 +8,15 @@ import { FollowSelection } from "../../src/components/comment/lib/FollowSelectio
 import { ShowCommentForm } from "../../src/components/comment/lib/ShowCommentForm";
 import { SelectionComment, SelectionCommentEvents } from "../../src/components/comment/SelectionComment";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
-import { userMessage } from "./lib/builders";
+import { userMessage } from "../../src/fixtures/workspace";
+import { mountArgs } from "./lib/scene";
 
 const { Commented } = SelectionCommentEvents;
 const button = HtmlLocator.role("button", { name: "コメント" });
 
-const findForm = (node: View.Node<any, any>): Parameters<typeof ShowCommentForm>[0] | undefined => {
-  if (node._tag !== "Element") return undefined;
-  if (node.mount?.name === "ShowCommentForm") return node.mount.args as ReturnType<typeof findForm>;
-  for (const child of node.children) {
-    const hit = findForm(child);
-    if (hit !== undefined) return hit;
-  }
-  return undefined;
-};
-
 /** The passage that the app shows a form for. Null while there is none. */
 const commentedPassage = (s: { readonly view: View.Node<any, any>; expectMount(mount: Mount.Any): unknown }) => {
-  const hit = findForm(s.view);
+  const hit = mountArgs(s.view, ShowCommentForm);
   s.expectMount(FollowSelection({ area: "timeline", open: hit !== undefined }));
   if (hit === undefined) return null;
   s.expectMount(ShowCommentForm(hit));

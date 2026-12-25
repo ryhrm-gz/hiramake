@@ -3,11 +3,10 @@ import type { Html } from "effect/ui/html";
 import { Button, Input, RadioGroup } from "effect/ui/kit";
 import type { QuestionItem } from "../../parsers/ToolCallParser";
 import { checkbox } from "../kit/Check";
-import { type ApprovalCardState, DenyReasonInput } from "./ApprovalCard";
+import { approvalCardClass, type ApprovalCardState, CardHeader, DenyReasonInput } from "./ApprovalCard";
 import { ApprovalCardMessage } from "./lib/ApprovalCardModel";
 import { buildQuestionAnswers, emptyQuestionDraft, OTHER_OPTION, type QuestionAnswerDraft } from "./lib/questionDrafts";
 import { buttonClass, codeBlockClass, inputClass } from "../kit/lib/styles";
-import { arrivingCardClass } from "./lib/styles";
 
 const questionPillClass = "font-mono text-2xs font-medium py-px px-1.5 rounded-sm bg-ui border border-ui-2 text-tx-2";
 const questionOptionLabelClass = "flex items-center gap-2 cursor-pointer text-sm font-medium text-tx";
@@ -21,33 +20,23 @@ type H = Html.H<ApprovalCardMessage>;
 /**
  * ```
  * div question-card
- * ├─ header approval-header  "Question(s)", reason
+ * ├─ CardHeader  "Question(s)", reason
  * ├─ QuestionFieldset (one per question)
  * └─ div approval-actions
  *    ├─ DenyReasonInput
- *    ├─ button "Submit answer(s)"
- *    └─ button "Decline"
+ *    ├─ button  sends the answers
+ *    └─ button  declines
  * ```
  */
 export const QuestionCard = (h: H, state: ApprovalCardState, questions: ReadonlyArray<QuestionItem>) => {
-  const { approval, resolving, disabled } = state;
-  const drafts = state.model.questionDrafts;
+  const { approval, disabled } = state;
+  const { questionDrafts: drafts, resolving } = state.model;
   const { answers, allAnswered } = buildQuestionAnswers(questions, drafts);
   return h.div
     .attr("data-testid", "approval-question-card")
-    .class("border border-ui-2 bg-bg-2 rounded-2xl p-3.5 flex flex-col gap-2.5", arrivingCardClass)
+    .class(approvalCardClass)
     .children(
-      h.header
-        .class("flex flex-wrap items-baseline justify-between gap-2")
-        .children(
-          h.span
-            .class("inline-flex items-center gap-2 text-sm font-medium")
-            .children(
-              h.span.attr("aria-hidden", "true").class("size-1.75 rounded-full bg-bl"),
-              questions.length === 1 ? "質問" : `質問 (${questions.length})`,
-            ),
-          approval.reason !== null && h.span.class("text-xs text-tx-2").children(approval.reason),
-        ),
+      CardHeader(h, questions.length === 1 ? "質問" : `質問 (${questions.length})`, "bg-bl", approval.reason),
       questions.map((question, index) =>
         QuestionFieldset(h, {
           card: state,
@@ -103,7 +92,7 @@ const toggledOther = (q: QuestionState, checked: boolean) =>
 /**
  * ```
  * fieldset question-fieldset
- * ├─ legend question-legend  header pill, question, "multi-select"
+ * ├─ legend question-legend  header pill, question, whether several may be picked
  * └─ div question-options    QuestionOptions (checkboxes or a RadioGroup)
  * ```
  */

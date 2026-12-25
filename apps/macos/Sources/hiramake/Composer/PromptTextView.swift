@@ -54,22 +54,13 @@ final class PromptTextView: NSTextView {
   }
 
   private func setUp() {
-    drawsBackground = false
-    isVerticallyResizable = true
-    autoresizingMask = .width
-    maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+    setUpAsTextBox()
     textContainerInset = NSSize(width: Self.margins.left, height: (Self.margins.top + Self.margins.bottom) / 2)
-    textContainer?.lineFragmentPadding = 0
     textContainer?.widthTracksTextView = false
     layoutManager?.delegate = self
-    insertionPointColor = NSColor(Flexoki.tx)
     // Or undo would bring back text in place of a chip. What is pasted is plain all the same.
     isRichText = true
-    importsGraphics = false
-    usesFontPanel = false
     usesRuler = false
-    allowsUndo = true
-    keepTextAsTyped()
     // It would write over the chips.
     writingToolsBehavior = .none
     typingAttributes = Self.attributes
@@ -472,8 +463,18 @@ extension PromptTextView: @MainActor NSLayoutManagerDelegate {
 }
 
 extension NSTextView {
-  /// What is written to an agent is often code, which these would change.
-  func keepTextAsTyped() {
+  /// Grows with its text, looks like the page, and keeps what is typed.
+  func setUpAsTextBox() {
+    drawsBackground = false
+    isVerticallyResizable = true
+    autoresizingMask = .width
+    maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+    textContainer?.lineFragmentPadding = 0
+    insertionPointColor = NSColor(Flexoki.tx)
+    importsGraphics = false
+    usesFontPanel = false
+    allowsUndo = true
+    // What is written to an agent is often code, which these would change.
     isAutomaticQuoteSubstitutionEnabled = false
     isAutomaticDashSubstitutionEnabled = false
     isAutomaticTextReplacementEnabled = false

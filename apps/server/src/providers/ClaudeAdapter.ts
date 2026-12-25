@@ -11,7 +11,7 @@ import {
   type SDKMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { Context, Deferred, Effect, FiberMap, Layer, Schema, Stream } from "effect";
+import { type Cause, Context, Deferred, Effect, FiberMap, Layer, Queue, Schema, Stream } from "effect";
 import {
   ApprovalNotFound,
   type ApprovalOption,
@@ -19,13 +19,12 @@ import {
   ThreadNotFound,
   TurnInProgress,
   type AppEvent,
-  type Decision,
   type EffortLevel,
-  type PermissionMode,
+  isEffortLevel,
+  PermissionMode,
   type ProviderModel,
   type ProviderSkill,
 } from "@hiramake/protocol";
-import { AsyncQueue } from "./AsyncQueue";
 import { EventStore } from "../store/EventStore";
 import { type ClaudeCli, makeClaudeCli } from "./ClaudeCli";
 import {
@@ -34,6 +33,7 @@ import {
   type ProviderAdapter,
   type ProviderModelCatalog,
   ProviderModelsFetchError,
+  settleApproval,
   type StartSessionInput,
   TextGenerationFailed,
   textGenerationTimeout,
@@ -48,17 +48,11 @@ class ClaudeStreamError extends Schema.TaggedError<ClaudeStreamError>()("ClaudeS
   message: Schema.String,
 }) {}
 
-interface Answer {
-  readonly decision: Decision;
-  readonly message?: string | undefined;
-  readonly optionId?: string | undefined;
-  readonly answers?: Readonly<Record<string, string>> | undefined;
-}
-
 interface Session {
   readonly threadId: string;
-  readonly input: AsyncQueue<SDKUserMessage>;
-  query: Query;
+  /** What the SDK takes the user's messages from. */
+  readonly input: Queue.Queue<SDKUserMessage, Cause.Done>;
+  readonly query: Query;
   turnId: string | null;
   /** The messages the turn was steered with that Claude has not taken in, by their uuids. */
   readonly unread: Set<string>;
@@ -70,8 +64,10 @@ interface Session {
   closed: boolean;
   /** What the next message tells a new session of the conversation, when the one to resume was gone. */
   history: string | null;
-  readonly approvals: Map<string, Deferred.Deferred<Answer>>;
+  readonly approvals: Map<string, Deferred.Deferred<ApprovalResponseInput>>;
 }
+
+const isPermissionMode = Schema.is(PermissionMode);
 
 /** Asks the SDK for a change, and fails with the reason it gives. */
 const request = (call: () => Promise<unknown>): Effect.Effect<unknown, string> =>
@@ -130,27 +126,8 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           return s ? Effect.succeed(s) : Effect.fail(new ThreadNotFound({ threadId }));
         };
 
-        // -------------------------------------------------------------------
-        // Approvals
-        // -------------------------------------------------------------------
-
-        const settle = Effect.fnUntraced(function* (s: Session, requestId: string, answer: Answer) {
-          const deferred = s.approvals.get(requestId);
-          if (!deferred) return false;
-          s.approvals.delete(requestId);
-          yield* emit({
-            _tag: "ApprovalResolved",
-            threadId: s.threadId,
-            requestId,
-            decision: answer.decision,
-            ...(answer.optionId !== undefined ? { optionId: answer.optionId } : {}),
-          });
-          yield* Deferred.succeed(deferred, answer);
-          return true;
-        });
-
         const denyAll = (s: Session, message: string) =>
-          Effect.forEach([...s.approvals.keys()], (id) => settle(s, id, { decision: "deny", message }), {
+          Effect.forEach([...s.approvals.keys()], (id) => settleApproval(store, s, id, { decision: "deny", message }), {
             discard: true,
           });
 
@@ -164,11 +141,11 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           suggestions: ReadonlyArray<PermissionUpdate> | undefined,
         ) {
           const requestId = crypto.randomUUID();
-          const deferred = yield* Deferred.make<Answer>();
+          const deferred = yield* Deferred.make<ApprovalResponseInput>();
           s.approvals.set(requestId, deferred);
           signal.addEventListener(
             "abort",
-            () => runFork(settle(s, requestId, { decision: "deny", message: "Aborted" })),
+            () => runFork(settleApproval(store, s, requestId, { decision: "deny", message: "Aborted" })),
             { once: true },
           );
           const options = buildClaudeApprovalOptions(suggestions, toolName);
@@ -199,10 +176,6 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             message: answer.message ?? "The user denied this tool call.",
           } satisfies PermissionResult;
         });
-
-        // -------------------------------------------------------------------
-        // SDK stream → AppEvents
-        // -------------------------------------------------------------------
 
         const finishTurn = Effect.fnUntraced(function* (
           s: Session,
@@ -244,13 +217,12 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           switch (msg.type) {
             case "system": {
               if (msg.subtype === "init") {
-                const pm = toPermissionMode(msg.permissionMode);
                 yield* emit({
                   _tag: "SessionReady",
                   threadId,
                   model: msg.model,
                   providerSessionId: msg.session_id,
-                  ...(pm !== undefined ? { permissionMode: pm } : {}),
+                  ...(isPermissionMode(msg.permissionMode) ? { permissionMode: msg.permissionMode } : {}),
                 });
                 // An interrupt leaves what is unread, with which Claude has now gone on.
                 if (s.interruptRequested && s.unread.size > 0) runFork(interruptQuery(s));
@@ -350,40 +322,31 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           }
         });
 
-        const consume = (s: Session, onUnexpectedExit: (() => Effect.Effect<void>) | undefined) =>
-          Stream.fromAsyncIterable(s.query, (e) => new ClaudeStreamError({ message: String(e) })).pipe(
+        const consume = (s: Session, onUnexpectedExit: () => Effect.Effect<void>) => {
+          const ended = Effect.fnUntraced(function* (message: string) {
+            yield* finishTurn(s, "error", { error: message });
+            close(s);
+            sessions.delete(s.threadId);
+            yield* onUnexpectedExit();
+          });
+          return Stream.fromAsyncIterable(s.query, (e) => new ClaudeStreamError({ message: String(e) })).pipe(
             Stream.runForEach((msg) => handle(s, msg)),
             Effect.matchEffect({
-              onSuccess: () =>
-                s.closed
-                  ? Effect.void
-                  : Effect.gen(function* () {
-                      yield* finishTurn(s, "error", { error: "セッションが予期せず終了しました" });
-                      close(s);
-                      sessions.delete(s.threadId);
-                      if (onUnexpectedExit) yield* onUnexpectedExit();
-                    }),
+              onSuccess: () => (s.closed ? Effect.void : ended("セッションが予期せず終了しました")),
               onFailure: (err) =>
                 s.closed
                   ? Effect.void
-                  : Effect.gen(function* () {
-                      const message = yield* cli.explain(err.message);
-                      yield* emit({ _tag: "ProviderError", threadId: s.threadId, message });
-                      yield* finishTurn(s, "error", { error: message });
-                      close(s);
-                      sessions.delete(s.threadId);
-                      if (onUnexpectedExit) yield* onUnexpectedExit();
-                    }),
+                  : cli.explain(err.message).pipe(
+                      Effect.tap((message) => emit({ _tag: "ProviderError", threadId: s.threadId, message })),
+                      Effect.flatMap(ended),
+                    ),
             }),
           );
-
-        // -------------------------------------------------------------------
-        // ProviderAdapter
-        // -------------------------------------------------------------------
+        };
 
         const close = (s: Session) => {
           s.closed = true;
-          s.input.end();
+          Queue.endUnsafe(s.input);
           s.query.close();
         };
         // Runs before FiberMap's own finalizer (LIFO): kill the CLI processes first.
@@ -403,23 +366,12 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           const lost =
             resumeSessionId !== undefined &&
             !(yield* Effect.tryPromise(() => sessionExists(resumeSessionId)).pipe(Effect.orElseSucceed(() => true)));
-          const s: Session = {
-            threadId,
-            input: new AsyncQueue<SDKUserMessage>(),
-            query: undefined as unknown as Query,
-            turnId: null,
-            unread: new Set(),
-            durationMs: 0,
-            costUsd: resumeSessionId === undefined || lost ? 0 : null,
-            interruptRequested: false,
-            closed: false,
-            history: lost ? sessionHistory(yield* store.threadEvents(threadId, 0)) : null,
-            approvals: new Map(),
-          };
+          const history = lost ? sessionHistory(yield* store.threadEvents(threadId, 0)) : null;
           // It was there for `checkInstalled`. If it has gone since, the SDK says that there is nothing at this path.
           const executable = yield* cli.find.pipe(Effect.orElseSucceed(() => "claude"));
-          s.query = queryFn({
-            prompt: s.input,
+          const input = yield* Queue.unbounded<SDKUserMessage, Cause.Done>();
+          const query = queryFn({
+            prompt: Stream.toAsyncIterable(Stream.fromQueue(input)),
             options: {
               pathToClaudeCodeExecutable: executable,
               cwd,
@@ -437,17 +389,28 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               includePartialMessages: true,
               forwardSubagentText: true,
               canUseTool: (toolName, toolInput, { signal, decisionReason, suggestions }) =>
-                runPromise(
-                  requestApproval(s, toolName, toolInput, signal, decisionReason, suggestions),
-                ) as Promise<PermissionResult>,
+                runPromise(requestApproval(s, toolName, toolInput, signal, decisionReason, suggestions)),
             },
           });
+          const s: Session = {
+            threadId,
+            input,
+            query,
+            turnId: null,
+            unread: new Set(),
+            durationMs: 0,
+            costUsd: resumeSessionId === undefined || lost ? 0 : null,
+            interruptRequested: false,
+            closed: false,
+            history,
+            approvals: new Map(),
+          };
           sessions.set(threadId, s);
           yield* FiberMap.run(fibers, threadId)(consume(s, onUnexpectedExit));
         });
 
         const push = (s: Session, input: TurnInput, uuid: UUID, history: string | null) =>
-          s.input.push({
+          Queue.offerUnsafe(s.input, {
             type: "user",
             message: { role: "user", content: messageContent(input, history) },
             parent_tool_use_id: null,
@@ -494,12 +457,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           response: ApprovalResponseInput,
         ) {
           const s = yield* get(threadId);
-          const found = yield* settle(s, requestId, {
-            decision: response.decision,
-            message: response.message,
-            optionId: response.optionId,
-            answers: response.answers,
-          });
+          const found = yield* settleApproval(store, s, requestId, response);
           if (!found) return yield* new ApprovalNotFound({ requestId });
         });
 
@@ -541,14 +499,6 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
         const setEffort = Effect.fn("ClaudeAdapter.setEffort")(function* (threadId: string, effort: EffortLevel) {
           const s = yield* get(threadId);
           if (s.turnId !== null) return yield* new TurnInProgress({ threadId });
-          if (typeof s.query.applyFlagSettings !== "function") {
-            yield* emit({
-              _tag: "ProviderError",
-              threadId,
-              message: "Claude SDK はセッション途中での Effort 変更に対応していません",
-            });
-            return;
-          }
           yield* request(() => s.query.applyFlagSettings({ effortLevel: effort })).pipe(
             Effect.matchEffect({
               onSuccess: () => emit({ _tag: "EffortChanged", threadId, effort }),
@@ -561,6 +511,12 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             }),
           );
         });
+
+        /** Has a failure also say so if it may be for an old Claude Code. */
+        const explained =
+          <Failed>(failed: (message: string) => Failed) =>
+          <A, E extends { readonly message: string }, R>(self: Effect.Effect<A, E, R>) =>
+            Effect.catch(self, ({ message }) => Effect.flatMap(cli.explain(message), (m) => Effect.fail(failed(m))));
 
         const generateText = Effect.fn("ClaudeAdapter.generateText")(
           function* ({ cwd, model, effort, prompt }: GenerateTextInput) {
@@ -596,11 +552,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               (query) => Effect.sync(() => query.close()),
             );
           },
-          Effect.catch(({ message }) =>
-            Effect.flatMap(cli.explain(message), (explained) =>
-              Effect.fail(new TextGenerationFailed({ message: explained })),
-            ),
-          ),
+          explained((message) => new TextGenerationFailed({ message })),
           Effect.timeoutOrElse({
             duration: textGenerationTimeout,
             orElse: () => Effect.fail(new TextGenerationFailed({ message: "Claude の応答がタイムアウトしました" })),
@@ -610,36 +562,43 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
         /** Asks a Claude process that gets no prompt, so it saves no session and costs nothing. */
         const withProbe = <A, E extends { readonly message: string }>(
           cwd: string,
+          what: string,
           failed: (message: string) => E,
-          use: (query: Query) => Effect.Effect<A, E>,
+          ask: (query: Query) => Promise<A>,
           options: Options = {},
         ) =>
           Effect.flatMap(cli.find, (executable) =>
             Effect.acquireUseRelease(
-              Effect.sync(() => {
-                const input = new AsyncQueue<SDKUserMessage>();
+              Effect.gen(function* () {
+                const input = yield* Queue.unbounded<SDKUserMessage, Cause.Done>();
                 const query = queryFn({
-                  prompt: input,
+                  prompt: Stream.toAsyncIterable(Stream.fromQueue(input)),
                   options: { ...options, pathToClaudeCodeExecutable: executable, cwd, persistSession: false },
                 });
                 return { input, query };
               }),
-              ({ query }) => use(query),
+              ({ query }) =>
+                Effect.tryPromise({
+                  try: () => ask(query),
+                  catch: (err) => failed(`Claude の${what}を取得できませんでした: ${String(err)}`),
+                }),
               ({ input, query }) =>
                 Effect.sync(() => {
-                  input.end();
+                  Queue.endUnsafe(input);
                   query.close();
                 }),
             ),
           ).pipe(
-            Effect.catch(({ message }) =>
-              Effect.flatMap(cli.explain(message), (explained) => Effect.fail(failed(explained))),
-            ),
+            explained(failed),
+            Effect.timeoutOrElse({
+              duration: "15 seconds",
+              orElse: () => Effect.fail(failed(`Claude の${what}の取得がタイムアウトしました`)),
+            }),
           );
 
         const listModels = Effect.fn("ClaudeAdapter.listModels")(function* () {
           for (const s of sessions.values()) {
-            if (s.closed || typeof s.query.supportedModels !== "function") continue;
+            if (s.closed) continue;
             const existing = yield* Effect.tryPromise({
               try: () => s.query.supportedModels(),
               catch: (err) => new ProviderModelsFetchError({ message: String(err) }),
@@ -650,44 +609,26 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             }
           }
 
-          const failed = (message: string) => new ProviderModelsFetchError({ message });
           const raw = yield* withProbe(
             process.cwd(),
-            failed,
-            (query) =>
-              typeof query.supportedModels !== "function"
-                ? Effect.fail(failed("Claude SDK が supportedModels() を提供していません"))
-                : Effect.tryPromise({
-                    try: () => query.supportedModels(),
-                    catch: (err) => failed(`Claude のモデル一覧を取得できませんでした: ${String(err)}`),
-                  }),
+            "モデル一覧",
+            (message) => new ProviderModelsFetchError({ message }),
+            (query) => query.supportedModels(),
             signInOnly,
-          ).pipe(
-            Effect.timeoutOrElse({
-              duration: "15 seconds",
-              orElse: () => Effect.fail(failed("Claude のモデル一覧取得がタイムアウトしました")),
-            }),
           );
-
           return mapClaudeModels(raw);
         });
 
         const listSkills = Effect.fn("ClaudeAdapter.listSkills")(function* (cwd: string) {
-          const failed = (message: string) => new ProviderSkillsFailed({ provider: "claude", message });
           // `reloadSkills` tells skills from commands such as /clear but includes those only Claude
           // may run, which `supportedCommands` leaves out.
-          const { commands, skills } = yield* withProbe(cwd, failed, (query) =>
-            Effect.tryPromise({
-              try: async () => ({
-                commands: await query.supportedCommands(),
-                skills: (await query.reloadSkills()).skills,
-              }),
-              catch: (err) => failed(`Claude のスキル一覧を取得できませんでした: ${String(err)}`),
-            }),
-          ).pipe(
-            Effect.timeoutOrElse({
-              duration: "15 seconds",
-              orElse: () => Effect.fail(failed("Claude のスキル一覧取得がタイムアウトしました")),
+          const { commands, skills } = yield* withProbe(
+            cwd,
+            "スキル一覧",
+            (message) => new ProviderSkillsFailed({ provider: "claude", message }),
+            async (query) => ({
+              commands: await query.supportedCommands(),
+              skills: (await query.reloadSkills()).skills,
             }),
           );
           const runnable = new Set(commands.map((c) => c.name));
@@ -704,18 +645,12 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
         const usageFailed = (message: string) => new UsageReadFailed({ message });
         const readUsage = withProbe(
           process.cwd(),
+          "使用量",
           usageFailed,
-          (query) =>
-            Effect.tryPromise({
-              try: () => query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }),
-              catch: (err) => usageFailed(`Claude の使用量を取得できませんでした: ${String(err)}`),
-            }).pipe(Effect.flatMap(claudeUsageWindows)),
+          (query) => query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }),
           signInOnly,
         ).pipe(
-          Effect.timeoutOrElse({
-            duration: "15 seconds",
-            orElse: () => Effect.fail(usageFailed("Claude の使用量の取得がタイムアウトしました")),
-          }),
+          Effect.flatMap((answer) => claudeUsageWindows(answer).pipe(explained(usageFailed))),
           Effect.withSpan("ClaudeAdapter.readUsage"),
         );
 
@@ -751,24 +686,11 @@ async function claudeSessionExists(sessionId: string): Promise<boolean> {
   );
 }
 
-function toEffortLevel(value: unknown): EffortLevel | undefined {
-  switch (value) {
-    case "low":
-    case "medium":
-    case "high":
-    case "xhigh":
-    case "max":
-      return value;
-    default:
-      return undefined;
-  }
-}
-
 function mapClaudeModels(raw: ReadonlyArray<ModelInfo>): ProviderModelCatalog {
   const models: Array<ProviderModel> = raw.map((m) => {
     const supportedEfforts =
       m.supportsEffort === true && Array.isArray(m.supportedEffortLevels)
-        ? m.supportedEffortLevels.map(toEffortLevel).filter((e): e is EffortLevel => e !== undefined)
+        ? m.supportedEffortLevels.filter(isEffortLevel)
         : undefined;
     return {
       id: m.value,
@@ -809,33 +731,15 @@ function messageContent({ text, files }: TurnInput, history: string | null): SDK
   return [...earlier, ...images, { type: "text", text: [...(text === "" ? [] : [text, ""]), ...paths].join("\n") }];
 }
 
-function toPermissionMode(mode: unknown): PermissionMode | undefined {
-  switch (mode) {
-    case "default":
-    case "acceptEdits":
-    case "bypassPermissions":
-    case "plan":
-    case "dontAsk":
-    case "auto":
-      return mode;
-    default:
-      return undefined;
-  }
-}
+type ToolResult = Extract<
+  Exclude<SDKUserMessage["message"]["content"], string>[number],
+  { readonly type: "tool_result" }
+>;
 
-function toolResultText(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (Array.isArray(content)) {
-    return content
-      .map((part) =>
-        part && typeof part === "object" && "text" in part && typeof part.text === "string"
-          ? part.text
-          : `[${(part as { type?: string })?.type ?? "content"}]`,
-      )
-      .join("\n");
-  }
-  return content == null ? "" : JSON.stringify(content);
-}
+const toolResultText = (content: ToolResult["content"]): string =>
+  Array.isArray(content)
+    ? content.map((part) => (part.type === "text" ? part.text : `[${part.type}]`)).join("\n")
+    : (content ?? "");
 
 function buildClaudeApprovalOptions(
   suggestions: ReadonlyArray<PermissionUpdate> | undefined,

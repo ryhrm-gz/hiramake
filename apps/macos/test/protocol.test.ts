@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import {
   applySettingsUpdate,
-  NoticeKinds,
   NotificationMessage,
   ProjectState,
   ProviderEffortLevels,
@@ -11,6 +10,7 @@ import {
   ProviderUsage,
   Settings,
   SettingsUpdated,
+  ThreadNotice,
   UsageWindowKinds,
 } from "@hiramake/protocol";
 import { Schema } from "effect";
@@ -46,7 +46,7 @@ test("the fixture has every choice of the protocol", () => {
 test("the notifications in the fixture are the protocol's, with one of each kind", () => {
   const messages = strictly(Schema.Array(NotificationMessage), notifications);
   expect(messages.flatMap((message) => (message._tag === "ThreadNotice" ? [message.kind] : []))).toEqual([
-    ...NoticeKinds,
+    ...ThreadNotice.fields.kind.literals,
   ]);
 });
 

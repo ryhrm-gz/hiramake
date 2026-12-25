@@ -87,7 +87,7 @@ const owners = new Map<string, symbol>();
 export const showPart = <State>(
   part: PartName,
   changes: Stream.Stream<{ readonly state: State }>,
-  id = "",
+  id: string,
 ): Stream.Stream<never> => showOwned(part, changes, id, Symbol(part));
 
 const showOwned = <State>(

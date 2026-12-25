@@ -8,19 +8,19 @@ public struct PromptMention: Hashable, Sendable {
   public let kind: Kind
   public let text: String
 
-  public init(_ kind: Kind, _ text: String) {
+  init(_ kind: Kind, _ text: String) {
     self.kind = kind
     self.text = text
   }
 
-  /// A file or folder of the worktree, as the server reads it (`formatFileMention` in the protocol).
-  public init(_ entry: FileEntry) {
+  /// A file or folder of the worktree, as the server reads it (`parseFileMentions` in the protocol).
+  init(_ entry: FileEntry) {
     let path = entry.kind == .directory ? "\(entry.path)/" : entry.path
     let isQuoted = path.contains(where: \.isWhitespace)
     self.init(entry.kind == .directory ? .directory : .file, isQuoted ? "@\"\(path)\"" : "@\(path)")
   }
 
-  public init(_ skill: ProviderSkill) {
+  init(_ skill: ProviderSkill) {
     self.init(.skill, "/\(skill.name)")
   }
 
@@ -183,11 +183,6 @@ public struct FileEntry: Decodable, Hashable, Sendable {
   public let path: String
   public let kind: Kind
 
-  public init(path: String, kind: Kind) {
-    self.path = path
-    self.kind = kind
-  }
-
   /// `path` as one label for each level of a tree. The outer folders of a deep one share the first.
   public var levels: [String] {
     let parts = path.split(separator: "/").map(String.init)
@@ -201,10 +196,4 @@ public struct ProviderSkill: Decodable, Hashable, Sendable {
   public let description: String
   /// It comes with the agent, rather than from the user, the project or a plugin.
   public let builtin: Bool
-
-  public init(name: String, description: String, builtin: Bool) {
-    self.name = name
-    self.description = description
-    self.builtin = builtin
-  }
 }

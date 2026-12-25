@@ -25,7 +25,7 @@ import { DiffHeader } from "./DiffHeader";
 import { DiffPane } from "./DiffView";
 import { GitDiffPanelEvents, GitDiffPanelMessage, GitDiffPanelModel } from "./lib/GitDiffPanelModel";
 import { paneNoticeClass } from "../files/lib/styles";
-import { CenterState, LoadingState } from "../kit/CenterState";
+import { CenterState, LoadingState, ReadFailure } from "../kit/CenterState";
 import { buttonClass } from "../kit/lib/styles";
 
 type H = Html.H<GitDiffPanelMessage>;
@@ -122,7 +122,7 @@ const GitDiffPanelDef = Html.component({
  * section panel
  * ├─ SelectionComment (while there is a composer)
  * ├─ DiffHeader
- * └─ LoadingState | CenterState (failed, clean) | changedFiles | branchChanges
+ * └─ LoadingState | ReadFailure | CenterState (clean) | changedFiles | branchChanges
  * ```
  */
 export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
@@ -136,8 +136,7 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
     PickedView: ($, { view }) => $.evolve({ view, copyError: null }),
     SelectedFile: ($, { file, scope }) => $.evolve({ selected: { file, scope }, copyError: null }),
     ToggledTree: ($) => $.evolve({ treeOpen: (open) => !open }),
-    ClickedRefresh: ($) =>
-      $.props.connected ? $.evolve({ copyError: null }).run(RefreshWorktreeGit.make({ path: $.props.path })) : $.model,
+    ClickedRefresh: ($) => $.evolve({ copyError: null }).run(RefreshWorktreeGit.make({ path: $.props.path })),
     ClickedCopyFilePath: ($, { file }) =>
       $.evolve({ copyError: null }).run(
         CopyText.make({ text: file }).pipe(
@@ -148,9 +147,7 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
         ),
       ),
     SucceededCopyFilePath: ($, { file }) =>
-      $.evolve({ copyError: null }).run(
-        ShowToast.make({ id: "copied-path", title: "パスをコピーしました", description: file }),
-      ),
+      $.run(ShowToast.make({ id: "copied-path", title: "パスをコピーしました", description: file })),
     FailedCopyFilePath: ($, { message }) => $.evolve({ copyError: message }),
     Commented: ($, comment) => $.emit(GitDiffPanelEvents.Commented(comment)),
   },
@@ -188,6 +185,7 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
               heading: "Git ステータスを読み込めませんでした",
               text: failureMessage(cause),
               connected: h.props.connected,
+              onRetry: GitDiffPanelMessage.ClickedRefresh(),
             }),
           onSuccess: ({ value }) =>
             view === "branch" && value.baseBranch !== null
@@ -199,17 +197,6 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
       );
   },
 });
-
-/** Changes that could not be read, and a button to try again. */
-const ReadFailure = (
-  h: H,
-  { heading, text, connected }: { readonly heading: string; readonly text: string; readonly connected: boolean },
-) =>
-  CenterState(h, { heading, text, alert: true }).children(
-    Button(h, { props: { disabled: !connected }, onPress: GitDiffPanelMessage.ClickedRefresh() })
-      .class(buttonClass("secondary"))
-      .children("再試行"),
-  );
 
 /** A worktree with nothing to commit, and the way to what it already committed. */
 const CleanTree = (h: H, { baseBranch, commitsAheadOfBase }: GitStatus) => {
@@ -258,7 +245,7 @@ const changedFiles = GitDiffPanelDef.fragment(
         .key("split")
         .class("flex-1 min-h-0 flex overflow-hidden")
         .children(
-          DiffPane(h, { active, copyError: model.copyError, diff: h.queries.diff }),
+          active !== undefined && DiffPane(h, { active, copyError: model.copyError, diff: h.queries.diff }),
           model.treeOpen && h.children.fileList(),
         ),
     ];
@@ -284,6 +271,7 @@ const branchChanges = GitDiffPanelDef.fragment(
           heading: `${baseBranch} との差分を読み込めませんでした`,
           text: failureMessage(cause),
           connected: h.props.connected,
+          onRetry: GitDiffPanelMessage.ClickedRefresh(),
         }),
       onSuccess: ({ value }) =>
         value.files.length === 0

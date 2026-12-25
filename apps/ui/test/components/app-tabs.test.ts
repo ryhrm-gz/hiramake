@@ -13,33 +13,26 @@ import { ShowComposer, ShowPanelButtons, ShowSidebar, ShowTabBar } from "../../s
 import { ThreadHistory, ThreadHistoryEvents } from "../../src/components/app/ThreadHistory";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
-import {
-  AddProject,
-  CommandError,
-  ConfirmDeleteThread,
-  ConfirmRemoveProject,
-  ConfirmRemoveWorktree,
-  CreateWorktree,
-  DeleteThread,
-  DiscardWorktree,
-  PickDirectory,
-  RemoveProject,
-  RemoveWorktree,
-  RunWorktreeSetup,
-} from "../../src/services/Commands";
-import { testConnection } from "../connection";
+import { CommandError, ConfirmDeleteThread, DeleteThread } from "../../src/services/Commands";
+import { workbenchConnection } from "../../src/fixtures/connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
-import { sampleProviderCatalog } from "../../src/fixtures/workspace";
+import {
+  makeProject,
+  makeThread,
+  makeWorkspace,
+  makeWorktree,
+  sampleProviderCatalog,
+} from "../../src/fixtures/workspace";
 import { NewThreadPanel, NewThreadPanelEvents } from "../../src/components/thread/NewThreadPanel";
-import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
+import { ProviderModels } from "../../src/services/ProviderQueries";
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { loadOpenTabs, SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { ShownWorktree } from "../../src/services/ShownWorktree";
 import { noOpenTabs, type OpenTabs } from "../../src/state/OpenTabs";
 import { emptyDraft } from "../../src/components/thread/lib/composerDraft";
 import { act, typed } from "../composer";
-import { makeProject, makeThread, makeWorkspace, makeWorktree } from "./lib/builders";
-import { unusedGitLayers, unusedTerminalLayers } from "./lib/layers";
+import { withSaved } from "../globals";
+import { unusedGitLayers, unusedProjectLayers, unusedTerminalLayers } from "./lib/layers";
 import { childProps, launcherButton, sidePanelChildren, togglePanel } from "./lib/scene";
 
 test("App deletes a thread from the history once confirmed, closing its tab first", () => {
@@ -290,18 +283,6 @@ test("App opens the tabs that were open when it last ran, in their order, and sa
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-/** Runs `load` with `saved` as what `localStorage` has under every key. */
-const withSaved = <A>(saved: string | null, load: () => A): A => {
-  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => saved } });
-  try {
-    return load();
-  } finally {
-    if (original === undefined) Reflect.deleteProperty(globalThis, "localStorage");
-    else Object.defineProperty(globalThis, "localStorage", original);
-  }
-};
-
 test("loadOpenTabs starts without tabs when none are saved or they don't parse", () => {
   const openTabs: OpenTabs = {
     tabs: { "/repo": { items: [{ _tag: "Thread", threadId: "t1" }], active: "t1" } },
@@ -383,7 +364,10 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
       ["/tmp/repo-two", makeProject("/tmp/repo-two", { addedSeq: 2, branch: "trunk" })],
     ]),
     worktrees: new Map([
-      ["/tmp/wt/repo-one/feat", makeWorktree("/tmp/wt/repo-one/feat", "/tmp/repo-one", "feat/login", 3)],
+      [
+        "/tmp/wt/repo-one/feat",
+        makeWorktree("/tmp/wt/repo-one/feat", "/tmp/repo-one", "feat/login", { createdSeq: 3 }),
+      ],
     ]),
     threads: new Map([
       [
@@ -409,18 +393,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
         liveWorkspaceLayer(fakeWorkspace),
         liveThreadsLayer(() => []),
         ProviderModels.toLayer(() => Effect.never),
-        RefreshProviderModels.toLayer(() => Effect.void),
-        AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 10 })),
-        RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
-        CreateWorktree.toLayer(() => Effect.die("unused")),
-        RemoveWorktree.toLayer(() => Effect.die("unused")),
-        DiscardWorktree.toLayer(() => Effect.die("unused")),
-        RunWorktreeSetup.toLayer(() => Effect.die("unused")),
-        ConfirmRemoveProject.toLayer(() => Effect.succeed(false)),
-        ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
-        ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
-        DeleteThread.toLayer(() => Effect.die("unused")),
-        PickDirectory.toLayer(() => Effect.succeed(null)),
+        unusedProjectLayers,
         unusedGitLayers,
         Layer.succeed(ShownWorktree, shownWorktree),
         unusedTerminalLayers,
@@ -429,7 +402,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
   );
 
   const PlatformTest = Layer.mergeAll(
-    testConnection,
+    workbenchConnection,
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req) => Effect.succeed(HttpClientResponse.fromWeb(req, new Response("", { status: 204 })))),

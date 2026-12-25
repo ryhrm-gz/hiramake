@@ -1,22 +1,18 @@
 import { Schema } from "effect";
-import {
-  canRunGitAction,
-  GitAction,
-  GitActions,
-  type GitStatus,
-  hasConflicts,
-  type MergedPullRequest,
-} from "@hiramake/protocol";
+import { canRunGitAction, GitAction, type GitStatus, hasConflicts, type MergedPullRequest } from "@hiramake/protocol";
 
 /**
  * What the toolbar's button does with git: what an agent carries out, and a push, the merges and the removal of a
- * worktree that is done with, which need none.
+ * worktree that is done with, which need none. In the order the menu lists them.
  */
 export const GitOperation = Schema.Literals([
-  ...GitActions,
+  "commit",
+  "commitAndPush",
   "push",
+  "createPullRequest",
   "mergeFromBase",
   "mergeIntoBase",
+  "resolveConflicts",
   "removeWorktree",
 ]);
 export type GitOperation = typeof GitOperation.Type;
@@ -43,7 +39,7 @@ const isMerged = (status: GitStatus, pullRequest: MergedPullRequest | null): boo
   pullRequest !== null && pullRequest.headOid === status.headOid && status.totalFiles === 0;
 
 /** Whether there is something to do for `operation` in a worktree with this status and merged pull request. */
-export const canRunGitOperation = (
+const canRunGitOperation = (
   status: GitStatus,
   pullRequest: MergedPullRequest | null,
   operation: GitOperation,
@@ -68,23 +64,12 @@ export const canRunGitOperation = (
   }
 };
 
-/** In the order the menu lists them. */
-const LISTED: ReadonlyArray<GitOperation> = [
-  "commit",
-  "commitAndPush",
-  "push",
-  "createPullRequest",
-  "mergeFromBase",
-  "mergeIntoBase",
-  "resolveConflicts",
-  "removeWorktree",
-];
-
 /** The operations there is something to do for in a worktree with this status and merged pull request. */
 export const availableGitOperations = (
   status: GitStatus,
   pullRequest: MergedPullRequest | null,
-): ReadonlyArray<GitOperation> => LISTED.filter((operation) => canRunGitOperation(status, pullRequest, operation));
+): ReadonlyArray<GitOperation> =>
+  GitOperation.literals.filter((operation) => canRunGitOperation(status, pullRequest, operation));
 
 /** What comes next, the first of these that can be done. While none can, neither can the rest. */
 const STEPS: ReadonlyArray<GitOperation> = [

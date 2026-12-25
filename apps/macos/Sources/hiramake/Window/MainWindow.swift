@@ -18,8 +18,6 @@ final class MainWindow: NSObject {
   private let gitPrompt: GitPromptPopover
   private let comments: CommentPopovers
   private let usage = UsageStore()
-  private var errors: Task<Void, Never>?
-  private var usageReads: [Task<Void, Never>] = []
   private var background: NSKeyValueObservation?
   private var page: URL?
   /// Whether `page` is of the server that runs now. That of one before stays in the window until the next is loaded.
@@ -56,10 +54,8 @@ final class MainWindow: NSObject {
       webView.isInspectable = true
     #endif
 
-    window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
-      styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-      backing: .buffered, defer: false)
+    window = NSWindow()
+    window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     super.init()
 
     webView.navigationDelegate = self
@@ -84,27 +80,25 @@ final class MainWindow: NSObject {
     background = webView.observe(\.underPageBackgroundColor, options: .initial) { [weak self] webView, _ in
       MainActor.assumeIsolated { self?.window.backgroundColor = webView.underPageBackgroundColor }
     }
-    errors = Task { [weak self, frame] in
+    Task { [weak self, frame] in
       for await error in Observations({ frame.sidebar?.error }) {
         guard let error, let self else { continue }
         await Alerts.failed(error, in: window)
         frame.perform(.dismissError)
       }
     }
-    usageReads = [
-      // A turn that ends has used some of the plan.
-      Task { [usage, frame] in
-        for await _ in Observations({ frame.sidebar?.runningCount }) { usage.refresh() }
-      },
-      // So does a long one, and what the user does elsewhere.
-      Task { [weak self] in
-        while !Task.isCancelled {
-          try? await Task.sleep(for: .seconds(60))
-          guard let self else { return }
-          if isInFront { usage.refresh() }
-        }
-      },
-    ]
+    // A turn that ends has used some of the plan.
+    Task { [usage, frame] in
+      for await _ in Observations({ frame.sidebar?.runningCount }) { usage.refresh() }
+    }
+    // So does a long one, and what the user does elsewhere.
+    Task { [weak self] in
+      while true {
+        try? await Task.sleep(for: .seconds(60))
+        guard let self else { return }
+        if isInFront { usage.refresh() }
+      }
+    }
   }
 
   /// Loads the UI from `url` and then shows the window.

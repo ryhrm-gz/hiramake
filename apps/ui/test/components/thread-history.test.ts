@@ -5,12 +5,13 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { buildThreadHistoryProps, ThreadHistory, ThreadHistoryEvents } from "../../src/components/app/ThreadHistory";
 import { worktreesForProject } from "../../src/state/WorkspaceState";
-import { makeProject, makeThread, makeWorkspace, makeWorktree } from "./lib/builders";
+import { makeProject, makeThread, makeWorkspace, makeWorktree } from "../../src/fixtures/workspace";
 
 test("ThreadHistory lists the worktree's threads, marks the one shown, and reports the one clicked", () => {
   const latest = makeThread({
     threadId: "t-recent",
     provider: "antigravity",
+    cwd: "/Users/me/hiramake",
     createdSeq: 5,
     title: "Latest task",
     status: "running",

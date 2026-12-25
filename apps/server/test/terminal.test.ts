@@ -2,60 +2,23 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { query } from "@anthropic-ai/claude-agent-sdk";
-import { BunHttpServer, BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Option, Schema } from "effect";
-import { HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/http";
+import { HttpClient, HttpClientRequest, HttpServer } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
 import { Api, signPath, TerminalClientMessage, TerminalServerMessage } from "@hiramake/protocol";
-import * as Database from "../src/store/Database";
-import { EventStore } from "../src/store/EventStore";
-import { Git } from "../src/git/Git";
-import { GitActionService } from "../src/git/GitActionService";
-import { GitService } from "../src/git/GitService";
-import { PrimaryBranchSync } from "../src/git/PrimaryBranchSync";
-import { EventStreams } from "../src/http/EventStreams";
-import { HttpLive } from "../src/http/Http";
-import { ProjectService } from "../src/projects/ProjectService";
-import { ProviderService } from "../src/providers/ProviderService";
-import { UsageService } from "../src/providers/UsageService";
 import * as RequestGuard from "../src/http/RequestGuard";
-import { AcpError } from "../src/providers/AcpClient";
-import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
-import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
 import { TerminalLimits, TerminalService, TerminalShellConfig } from "../src/host/TerminalService";
-import { WorktreeService } from "../src/projects/WorktreeService";
-import { WorktreeSetupService } from "../src/projects/WorktreeSetupService";
-import { tempAttachmentsLayer } from "./attachments";
-import { hostLayer } from "./host";
-
-const unusedQuery = (() => {
-  throw new Error("Claude query unused in terminal tests");
-}) as unknown as typeof query;
-
-const unusedAntigravityLayer = AntigravityAdapter.layerWith(() =>
-  Effect.fail(new AcpError({ message: "Antigravity unused in terminal tests" })),
-);
+import { isRunning } from "./processes";
+import { commit, initRepo } from "./repo";
+import { testServer } from "./server";
 
 const encodeClientMsg = Schema.encodeSync(Schema.fromJsonString(TerminalClientMessage));
 const decodeServerMsg = Schema.decodeUnknownOption(Schema.fromJsonString(TerminalServerMessage));
 
-const runGit = (cwd: string, ...args: ReadonlyArray<string>) => {
-  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  if (result.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`);
-  }
-  return result.stdout.toString().trim();
-};
-
-const makeTempGitRepo = (baseDir: string, name = "repo"): string => {
-  const dir = join(baseDir, name);
-  Bun.spawnSync(["mkdir", "-p", dir]);
-  runGit(dir, "init", "-b", "main");
-  runGit(dir, "config", "user.email", "test@example.com");
-  runGit(dir, "config", "user.name", "Test User");
-  runGit(dir, "config", "commit.gpgsign", "false");
-  runGit(dir, "commit", "--allow-empty", "-m", "initial");
+const makeTempGitRepo = (baseDir: string): string => {
+  const dir = join(baseDir, "repo");
+  initRepo(dir);
+  commit(dir, "initial");
   return dir;
 };
 
@@ -63,62 +26,24 @@ const makeTestLive = (
   worktreeRoot: string,
   options: {
     readonly guard?: RequestGuard.RequestGuardOptions;
-    readonly maxTotal?: number;
-    readonly maxPerWorktree?: number;
     readonly maxScrollbackBytes?: number;
     readonly maxUnreadBytes?: number;
     readonly shell?: ReadonlyArray<string>;
   } = {},
-) => {
-  const services = Layer.mergeAll(
-    ProjectService.layer,
-    WorktreeService.layer({ defaultRoot: worktreeRoot }),
-    GitActionService.layer.pipe(Layer.provideMerge(GitService.layer)),
-    PrimaryBranchSync.layer,
-  ).pipe(
-    Layer.provideMerge(Layer.mergeAll(ProviderService.layer, UsageService.layer)),
-    Layer.provideMerge(WorktreeSetupService.layer),
-    Layer.provideMerge(
-      TerminalService.layer.pipe(
-        Layer.provide(Layer.succeed(TerminalShellConfig, options.shell ?? ["/bin/sh"])),
-        Layer.provide(
-          Layer.succeed(TerminalLimits, {
-            maxTotal: options.maxTotal ?? 32,
-            maxPerWorktree: options.maxPerWorktree ?? 8,
-            maxScrollbackBytes: options.maxScrollbackBytes ?? 1024 * 1024,
-            maxUnreadBytes: options.maxUnreadBytes ?? 1024 * 1024,
-          }),
-        ),
-      ),
-    ),
-    Layer.provideMerge(ClaudeAdapter.layerWith(unusedQuery)),
-    Layer.provideMerge(unusedAntigravityLayer),
-    Layer.provideMerge(EventStore.layer),
-    Layer.provideMerge(tempAttachmentsLayer),
-    Layer.provideMerge(Database.layer(":memory:")),
-    Layer.provideMerge(Git.layer),
-    Layer.provideMerge(hostLayer),
-    Layer.provideMerge(BunServices.layer),
-  );
-
-  const routes = options.guard ? Layer.mergeAll(HttpLive, RequestGuard.layer(options.guard)) : HttpLive;
-
-  return HttpRouter.serve(routes, { disableLogger: true, disableListenLog: true }).pipe(
-    Layer.tap(() =>
-      Effect.gen(function* () {
-        const terminals = yield* TerminalService;
-        yield* Effect.addFinalizer(() => terminals.closeAllSockets);
+) =>
+  testServer({ worktreeRoot }, options.guard && RequestGuard.layer(options.guard)).pipe(
+    Layer.provide(Layer.succeed(TerminalShellConfig, options.shell ?? ["/bin/sh"])),
+    Layer.provide(
+      Layer.succeed(TerminalLimits, {
+        maxTotal: 32,
+        maxPerWorktree: 8,
+        maxScrollbackBytes: options.maxScrollbackBytes ?? 1024 * 1024,
+        maxUnreadBytes: options.maxUnreadBytes ?? 1024 * 1024,
       }),
     ),
-    Layer.provideMerge(services),
-    Layer.provide(EventStreams.layer),
-    Layer.provideMerge(BunHttpServer.layerTest),
   );
-};
 
 interface WsHarness {
-  readonly ws: WebSocket;
-  readonly messages: Array<typeof TerminalServerMessage.Type>;
   readonly outputText: () => string;
   readonly waitForOutput: (needle: string | RegExp, timeoutMs?: number) => Promise<string>;
   readonly waitForServerMsg: (
@@ -199,8 +124,6 @@ const connectTerminalWs = (wsUrl: string, headers?: Record<string, string>): Pro
       });
 
     const harness: WsHarness = {
-      ws,
-      messages,
       outputText: () => output,
       waitForOutput: (needle, timeoutMs) =>
         waitUntil(
@@ -236,13 +159,11 @@ test("HTTP terminal lifecycle validates targets, lists by cwd, and deletes termi
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api);
 
-      // Unregistered path -> WorktreeNotFound (404)
       const missingErr = yield* Effect.flip(
         client.openTerminal({ params: { terminalId: "terminal-1" }, payload: { cwd: repo } }),
       );
       expect(missingErr._tag).toBe("WorktreeNotFound");
 
-      // Unknown terminal delete -> TerminalNotFound (404)
       const delMissing = yield* Effect.flip(client.closeTerminal({ params: { terminalId: "nope" } }));
       expect(delMissing._tag).toBe("TerminalNotFound");
 
@@ -251,15 +172,11 @@ test("HTTP terminal lifecycle validates targets, lists by cwd, and deletes termi
 
       const t1 = yield* client.openTerminal({
         params: { terminalId: "terminal-1" },
-        payload: { cwd: repo, cols: 90, rows: 30 },
+        payload: { cwd: repo },
       });
       const t2 = yield* client.openTerminal({ params: { terminalId: "terminal-2" }, payload: { cwd: wt.path } });
 
-      expect(t1.cwd).toBe(repo);
-      expect(t1.cols).toBe(90);
-      expect(t1.rows).toBe(30);
-      expect(t1.status).toBe("running");
-      expect(t1.exitCode).toBeNull();
+      expect(t1).toEqual({ terminalId: "terminal-1", cwd: repo, status: "running" });
 
       const all = yield* client.listTerminals({ query: {} });
       expect(all.terminals.map((t) => t.terminalId)).toEqual([t1.terminalId, t2.terminalId]);
@@ -299,11 +216,7 @@ test("WebSocket streams PTY I/O, handles Resize, replays scrollback, and reports
 
       const conn1 = yield* Effect.promise(() => connectTerminalWs(`${wsBase}/terminals/${term.terminalId}/ws`));
       const ready = yield* Effect.promise(() => conn1.waitForServerMsg((m) => m._tag === "Ready"));
-      expect(ready._tag).toBe("Ready");
-      if (ready._tag === "Ready") {
-        expect(ready.terminalId).toBe(term.terminalId);
-        expect(ready.status).toBe("running");
-      }
+      expect(ready).toMatchObject({ status: "running" });
 
       conn1.sendInput("echo HELLO_PTY\n");
       yield* Effect.promise(() => conn1.waitForOutput("HELLO_PTY"));
@@ -324,16 +237,11 @@ test("WebSocket streams PTY I/O, handles Resize, replays scrollback, and reports
       yield* Effect.promise(() => conn2.waitForServerMsg((m) => m._tag === "Ready"));
       yield* Effect.promise(() => conn2.waitForOutput("HELLO_PTY"));
 
-      conn2.sendInput("exit 7\n");
-      const exited = yield* Effect.promise(() => conn2.waitForServerMsg((m) => m._tag === "Exited"));
-      expect(exited._tag).toBe("Exited");
-      if (exited._tag === "Exited") {
-        expect(exited.exitCode).toBe(7);
-      }
+      conn2.sendInput("exit\n");
+      yield* Effect.promise(() => conn2.waitForServerMsg((m) => m._tag === "Exited"));
 
       const afterExit = yield* client.listTerminals({ query: { cwd: repo } });
       expect(afterExit.terminals[0]?.status).toBe("exited");
-      expect(afterExit.terminals[0]?.exitCode).toBe(7);
 
       // A shell that has ended is started anew
       const again = yield* client.openTerminal({ params: { terminalId: term.terminalId }, payload: { cwd: repo } });
@@ -402,9 +310,8 @@ for (const [name, maxUnreadBytes, maxScrollbackBytes] of [
 
         // A shell that ends is heard of while behind, too
         const reader = yield* connect;
-        reader.sendInput(`cat ${numbers}; echo LAST_\\END; exit 3\n`);
-        const exited = yield* Effect.promise(() => reader.waitForServerMsg((m) => m._tag === "Exited", 20_000));
-        expect(exited).toMatchObject({ exitCode: 3 });
+        reader.sendInput(`cat ${numbers}; echo LAST_\\END; exit\n`);
+        yield* Effect.promise(() => reader.waitForServerMsg((m) => m._tag === "Exited", 20_000));
         reader.read();
         yield* Effect.promise(() => reader.waitForOutput("LAST_END"));
       }).pipe(Effect.provide(live), Effect.runPromise);
@@ -441,8 +348,7 @@ test("a terminal's WebSocket opens with a signed path, and not without one or fr
       const conn = yield* Effect.promise(() =>
         connectTerminalWs(`${base.replace(/^http/, "ws")}${signed}`, { Origin: guard.uiOrigin }),
       );
-      const ready = yield* Effect.promise(() => conn.waitForServerMsg((m) => m._tag === "Ready"));
-      expect(ready._tag).toBe("Ready");
+      yield* Effect.promise(() => conn.waitForServerMsg((m) => m._tag === "Ready"));
       conn.close();
       yield* Effect.promise(() => conn.waitForClose());
     }).pipe(Effect.provide(makeTestLive(join(baseDir, "worktrees"), { guard })), Effect.runPromise);
@@ -490,40 +396,29 @@ test("server shutdown closes open terminal WebSockets promptly without hanging",
     const live = makeTestLive(worktreeRoot);
 
     let conn!: WsHarness;
-    const t0 = Date.now();
+    let closing = 0;
     await Effect.scoped(
       Effect.gen(function* () {
         const ctx = yield* Layer.build(live);
-        const base = yield* HttpServer.addressFormattedWith(Effect.succeed).pipe(Effect.provide(ctx));
-        const wsBase = base.replace(/^http/, "ws");
-
-        const addRes = yield* Effect.promise(() =>
-          fetch(`${base}/projects`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ cwd: repo }),
-          }),
-        );
-        expect(addRes.status).toBe(200);
-
-        const termRes = yield* Effect.promise(() =>
-          fetch(`${base}/terminals/terminal-1`, {
-            method: "PUT",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ cwd: repo }),
-          }),
-        );
-        expect(termRes.status).toBe(200);
-        const term = (yield* Effect.promise(() => termRes.json())) as { terminalId: string };
-
-        conn = yield* Effect.promise(() => connectTerminalWs(`${wsBase}/terminals/${term.terminalId}/ws`));
-        yield* Effect.promise(() => conn.waitForServerMsg((m) => m._tag === "Ready"));
+        yield* Effect.gen(function* () {
+          const client = yield* HttpApiClient.make(Api);
+          const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
+          yield* client.addProject({ payload: { cwd: repo } });
+          const { terminalId } = yield* client.openTerminal({
+            params: { terminalId: "terminal-1" },
+            payload: { cwd: repo },
+          });
+          conn = yield* Effect.promise(() =>
+            connectTerminalWs(`${base.replace(/^http/, "ws")}/terminals/${terminalId}/ws`),
+          );
+          yield* Effect.promise(() => conn.waitForServerMsg((m) => m._tag === "Ready"));
+        }).pipe(Effect.provide(ctx));
         // Deliberately leave WS open when scope closes!
+        closing = performance.now();
       }),
     ).pipe(Effect.runPromise);
 
-    const elapsed = Date.now() - t0;
-    expect(elapsed).toBeLessThan(2000);
+    expect(performance.now() - closing).toBeLessThan(500);
     const closed = await conn.waitForClose();
     expect(closed.code).toBe(1001);
   } finally {
@@ -558,7 +453,7 @@ test("server shutdown ends all terminals at once, also those that ignore being h
     ).pipe(Effect.runPromise);
     // Each is given 300 ms.
     expect(performance.now() - closing).toBeLessThan(2_000);
-    for (const pid of pids()) expect(() => process.kill(pid, 0)).toThrow();
+    expect(pids().filter(isRunning)).toEqual([]);
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }

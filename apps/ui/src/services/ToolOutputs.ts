@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect";
 import { Query } from "effect/ui";
 import { ToolOutput } from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";
-import { CommandError, formatApiError } from "./Commands";
+import { CommandError, orCommandError } from "./Commands";
 
 /** All that the server kept of an output the timeline has a preview of. `seq` is that of the tool's ToolCompleted. */
 export class FullToolOutput extends Query.Service<FullToolOutput>()("hiramake/ui/FullToolOutput", {
@@ -14,10 +14,7 @@ export class FullToolOutput extends Query.Service<FullToolOutput>()("hiramake/ui
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ seq }) =>
-        client
-          .getToolOutput({ params: { seq } })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+      return ({ seq }) => client.getToolOutput({ params: { seq } }).pipe(orCommandError);
     }),
   );
 }

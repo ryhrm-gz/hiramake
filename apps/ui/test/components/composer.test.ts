@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { type Attachment, defaultSettings } from "@hiramake/protocol";
 import { ComposerAction } from "@hiramake/protocol/window";
-import { Effect } from "effect";
+import { Effect, type Scope } from "effect";
 import { Component } from "effect/ui";
 import { HtmlScene } from "effect/ui/html/testing";
 import {
@@ -25,7 +25,7 @@ describe("a draft", () => {
   test("an upload that ends after its file was removed, or the draft was sent, changes nothing", () => {
     const removed = edited(added("a"), added("b"), ComposerAction.RemovedFile({ key: "a" }));
     expect(editDraft(removed, finished("a"))).toEqual(removed);
-    const cleared = clearDraft(removed);
+    const cleared = clearDraft(removed, "");
     expect(editDraft(cleared, finished("b"))).toEqual(cleared);
     expect(edited(added("a"), ComposerAction.FailedUpload({ key: "a", message: "down" }))).toEqual(emptyDraft);
   });
@@ -38,7 +38,7 @@ describe("a draft", () => {
   });
 
   test("a sent one is empty, and still has the app's last edit", () => {
-    expect(clearDraft(edited(typed("hi", 7), added("a")))).toEqual({ ...emptyDraft, edit: 7 });
+    expect(clearDraft(edited(typed("hi", 7), added("a")), "hi")).toEqual({ ...emptyDraft, edit: 7 });
   });
 
   test("a comment goes below what is written, after the passage it is on", () => {
@@ -58,7 +58,7 @@ describe("a draft", () => {
       quotes: ["> a"],
       submits: 1,
     });
-    expect(clearDraft(commented)).toEqual({ ...emptyDraft, edit: 2, submits: 1 });
+    expect(clearDraft(commented, commented.text)).toEqual({ ...emptyDraft, edit: 2, submits: 1 });
   });
 });
 
@@ -85,8 +85,7 @@ const makeScene = (given: Parameters<typeof HtmlScene.make<typeof ThreadComposer
     return { s, act, shown: () => shownComposer(s) };
   });
 
-const run = <A>(effect: Effect.Effect<A, any, any>) =>
-  Effect.runSync(Effect.scoped(effect) as Effect.Effect<A>);
+const run = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) => Effect.runSync(Effect.scoped(effect));
 
 test("ThreadComposer sends the draft, and clears it once it is sent", () =>
   run(
@@ -224,7 +223,7 @@ test("ThreadComposer changes the model and the effort, but not during a turn", (
         .emitted(ThreadComposerEvents.ClearedError())
         .expectExact(SetEffort);
       expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", effort: "xhigh" });
-      s.resolve(SetEffort, { effort: "xhigh" }).props({ ...props, turnStartedAt });
+      s.resolve(SetEffort, Component.noop).props({ ...props, turnStartedAt });
       expect(shown().modelFixed).toBe(true);
       act(ComposerAction.PickedModel({ provider: "claude", value: "haiku" })).expectNone();
     }),

@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Schema, Semaphore, Stream } from "effect";
+import { Context, Effect, FileSystem, Layer, Path, Schema, Semaphore } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type {
   GitBranchFile,
@@ -9,25 +9,29 @@ import type {
   GitPushTarget,
   GitStatus,
 } from "@hiramake/protocol";
+import { collectOutput, type CommandOutput } from "../host/collectOutput";
 
-export const MAX_DIFF_BYTES = 256 * 1024;
+const MAX_DIFF_BYTES = 256 * 1024;
 export const MAX_STATUS_FILES = 500;
 
-export interface GitNumstatEntry {
+interface GitNumstatEntry {
   readonly additions: number | null;
   readonly deletions: number | null;
   readonly binary: boolean;
 }
 
-export interface ParsedPorcelainV2 {
+interface ParsedPorcelainV2 {
   readonly branch: string | null;
   readonly headOid: string | null;
   readonly detached: boolean;
   readonly upstream: string | null;
   readonly ahead: number;
   readonly behind: number;
-  readonly files: ReadonlyArray<GitFileStatus>;
+  readonly files: ReadonlyArray<ParsedFile>;
 }
+
+/** A file without what only numstat tells of it. */
+type ParsedFile = Pick<GitFileStatus, "path" | "origPath" | "staged" | "unstaged">;
 
 const mapChangeChar = (ch: string): GitFileChangeKind | null => {
   switch (ch) {
@@ -71,7 +75,7 @@ export function parsePorcelainV2Status(stdout: string): ParsedPorcelainV2 {
   let upstream: string | null = null;
   let ahead = 0;
   let behind = 0;
-  const files: Array<GitFileStatus> = [];
+  const files: Array<ParsedFile> = [];
 
   const tokens = stdout.split("\0");
   for (let i = 0; i < tokens.length; i++) {
@@ -117,11 +121,6 @@ export function parsePorcelainV2Status(stdout: string): ParsedPorcelainV2 {
         origPath: null,
         staged: mapChangeChar(xy[0] ?? "."),
         unstaged: mapChangeChar(xy[1] ?? "."),
-        stagedAdditions: null,
-        stagedDeletions: null,
-        unstagedAdditions: null,
-        unstagedDeletions: null,
-        binary: false,
       });
       continue;
     }
@@ -136,11 +135,6 @@ export function parsePorcelainV2Status(stdout: string): ParsedPorcelainV2 {
         origPath: origPath === "" ? null : origPath,
         staged: mapChangeChar(xy[0] ?? "."),
         unstaged: mapChangeChar(xy[1] ?? "."),
-        stagedAdditions: null,
-        stagedDeletions: null,
-        unstagedAdditions: null,
-        unstagedDeletions: null,
-        binary: false,
       });
       continue;
     }
@@ -153,11 +147,6 @@ export function parsePorcelainV2Status(stdout: string): ParsedPorcelainV2 {
         origPath: null,
         staged: null,
         unstaged: "conflicted",
-        stagedAdditions: null,
-        stagedDeletions: null,
-        unstagedAdditions: null,
-        unstagedDeletions: null,
-        binary: false,
       });
       continue;
     }
@@ -168,11 +157,6 @@ export function parsePorcelainV2Status(stdout: string): ParsedPorcelainV2 {
         origPath: null,
         staged: null,
         unstaged: "untracked",
-        stagedAdditions: null,
-        stagedDeletions: null,
-        unstagedAdditions: null,
-        unstagedDeletions: null,
-        binary: false,
       });
     }
   }
@@ -252,15 +236,6 @@ export function decodeTruncated(buf: Buffer, maxBytes: number): { readonly text:
   return { text: lastNewline > 0 ? text.slice(0, lastNewline + 1) : text, truncated: true };
 }
 
-/** Truncates `patch` to at most `maxBytes` UTF-8 bytes without splitting multi-byte characters or lines. */
-export function truncatePatch(
-  patch: string,
-  maxBytes = MAX_DIFF_BYTES,
-): { readonly patch: string; readonly truncated: boolean } {
-  const { text, truncated } = decodeTruncated(Buffer.from(patch, "utf8"), maxBytes);
-  return { patch: text, truncated };
-}
-
 const isBinaryDiffOutput = (raw: string): boolean =>
   /^Binary files .* differ$/m.test(raw) || /^GIT binary patch$/m.test(raw);
 
@@ -277,13 +252,7 @@ export class GitError extends Schema.TaggedError<GitError>()("GitError", {
   message: Schema.String,
 }) {}
 
-export interface GitResult {
-  readonly exitCode: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-export interface GitRunOptions {
+interface GitRunOptions {
   readonly readOnly?: boolean | undefined;
   /**
    * Who git and ssh may ask for a password, as nobody is at a terminal: `askpass`, only an askpass program the user
@@ -316,16 +285,19 @@ const fallbackRemote = (remotes: ReadonlyArray<string>): string | undefined =>
   remotes.includes("origin") ? "origin" : remotes.length === 1 ? remotes[0] : undefined;
 
 /** A branch as both a local branch and the remote's branch it follows. */
-export interface PrimaryBranch {
+interface PrimaryBranch {
   readonly remote: string;
   readonly branch: string;
 }
 
-/** Runs the `git` CLI. A non-zero exit is a result, not a failure; only a spawn failure is a GitError. */
+/** Runs the `git` CLI. */
 export class Git extends Context.Service<
   Git,
   {
-    run(cwd: string, args: ReadonlyArray<string>, options?: GitRunOptions): Effect.Effect<GitResult, GitError>;
+    /** A non-zero exit is a result, not a failure; only a spawn failure is a GitError. */
+    run(cwd: string, args: ReadonlyArray<string>, options?: GitRunOptions): Effect.Effect<CommandOutput, GitError>;
+    /** Whether `cwd` is the root of a repository or of a worktree. */
+    isRepository(cwd: string): Effect.Effect<boolean>;
     /** Branch checked out in `cwd`, or undefined when HEAD is detached or `cwd` isn't a repository. */
     currentBranch(cwd: string): Effect.Effect<string | undefined>;
     branchExists(cwd: string, branch: string): Effect.Effect<boolean, GitError>;
@@ -399,33 +371,27 @@ export class Git extends Context.Service<
     Git,
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
       // A merge and a pull that move the same branch, or check out into the same folder, would trip over each other.
       const branchMoves = yield* Semaphore.make(1);
 
       const run = Effect.fn("Git.run")(function* (cwd: string, args: ReadonlyArray<string>, options?: GitRunOptions) {
-        return yield* Effect.scoped(
-          Effect.gen(function* () {
-            const command = ChildProcess.make("git", [...args], {
-              cwd,
-              env: {
-                ...(options?.readOnly === true ? { GIT_OPTIONAL_LOCKS: "0" } : {}),
-                ...(options?.prompt !== undefined ? promptEnv[options.prompt] : {}),
-              },
-              extendEnv: true,
-            });
-            const handle = yield* spawner.spawn(command);
-            const [stdout, stderr, exitCode] = yield* Effect.all(
-              [
-                Stream.mkString(Stream.decodeText(handle.stdout)),
-                Stream.mkString(Stream.decodeText(handle.stderr)),
-                handle.exitCode,
-              ],
-              { concurrency: "unbounded" },
-            );
-            return { exitCode: Number(exitCode), stdout, stderr };
-          }),
-        ).pipe(Effect.mapError((cause) => new GitError({ message: `git ${args.join(" ")}: ${String(cause)}` })));
+        const command = ChildProcess.make("git", [...args], {
+          cwd,
+          env: {
+            ...(options?.readOnly === true ? { GIT_OPTIONAL_LOCKS: "0" } : {}),
+            ...(options?.prompt !== undefined ? promptEnv[options.prompt] : {}),
+          },
+          extendEnv: true,
+        });
+        return yield* collectOutput(spawner, command).pipe(
+          Effect.mapError((cause) => new GitError({ message: `git ${args.join(" ")}: ${String(cause)}` })),
+        );
       });
+
+      // `.git` is a directory in a normal clone and a file in a worktree or submodule.
+      const isRepository = (cwd: string) => fs.exists(path.join(cwd, ".git")).pipe(Effect.orElseSucceed(() => false));
 
       const currentBranch = (cwd: string) =>
         // Not with `--short`, which says `heads/main` where a tag is called `main` too.
@@ -452,11 +418,7 @@ export class Git extends Context.Service<
         readonly branch: string;
         readonly baseBranch: string | undefined;
       }) {
-        const result = yield* run(input.repoCwd, ["worktree", "add", "-b", input.branch, input.path]);
-        if (result.exitCode !== 0) {
-          const detail = result.stderr.trim() || result.stdout.trim() || `exit code ${result.exitCode}`;
-          return yield* new GitError({ message: detail });
-        }
+        yield* runChecked(input.repoCwd, ["worktree", "add", "-b", input.branch, input.path]);
         if (input.baseBranch === undefined) return;
         // The worktree is usable without it, so a config that can't be written doesn't fail its creation.
         yield* runChecked(input.repoCwd, ["config", baseBranchKey(input.branch), input.baseBranch]).pipe(
@@ -464,7 +426,7 @@ export class Git extends Context.Service<
         );
       });
 
-      const check = (args: ReadonlyArray<string>) => (result: GitResult) =>
+      const check = (args: ReadonlyArray<string>) => (result: CommandOutput) =>
         result.exitCode === 0
           ? Effect.void
           : Effect.fail(
@@ -504,22 +466,19 @@ export class Git extends Context.Service<
         runChecked(repoCwd, ["branch", "-m", "--", from, to]);
 
       const hasOwnCommits = Effect.fn("Git.hasOwnCommits")(function* (cwd: string, branch: string) {
-        const ref = `refs/heads/${branch}`;
-        const args = [
+        const stdout = yield* readChecked(cwd, [
           "rev-list",
           "-n",
           "1",
           "HEAD",
-          ref,
+          `refs/heads/${branch}`,
           "--not",
           `--exclude=${branch}`,
           "--branches",
           "--remotes",
           "--tags",
-        ];
-        const result = yield* run(cwd, args, { readOnly: true });
-        yield* check(args)(result);
-        return result.stdout.trim() !== "";
+        ]);
+        return stdout.trim() !== "";
       });
 
       const numstat = (cwd: string, flags: ReadonlyArray<string>) =>
@@ -570,7 +529,7 @@ export class Git extends Context.Service<
         cwd: string,
         options?: { readonly baseBranch?: string | undefined; readonly maxFiles?: number | undefined },
       ) {
-        const statusArgs = [
+        const stdout = yield* readChecked(cwd, [
           "-c",
           "core.quotepath=false",
           "status",
@@ -578,16 +537,10 @@ export class Git extends Context.Service<
           "--branch",
           "-z",
           "--untracked-files=all",
-        ];
-        const statusRes = yield* run(cwd, statusArgs, { readOnly: true });
-        if (statusRes.exitCode !== 0) {
-          const detail =
-            statusRes.stderr.trim() || statusRes.stdout.trim() || `git status: exit code ${statusRes.exitCode}`;
-          return yield* new GitError({ message: detail });
-        }
+        ]);
 
-        const parsed = parsePorcelainV2Status(statusRes.stdout);
-        const limit = Math.max(1, options?.maxFiles ?? MAX_STATUS_FILES);
+        const parsed = parsePorcelainV2Status(stdout);
+        const limit = options?.maxFiles ?? MAX_STATUS_FILES;
         const totalFiles = parsed.files.length;
         const filesTruncated = totalFiles > limit;
         // Git lists conflicts after all other changes, but none may be left out: whether there are any decides what can
@@ -667,7 +620,6 @@ export class Git extends Context.Service<
         readonly origPath?: string | undefined;
         readonly scope: Exclude<GitDiffScope, "branch"> | { readonly since: string };
       }) {
-        const nullDevice = process.platform === "win32" ? "NUL" : "/dev/null";
         const args =
           input.scope === "untracked"
             ? [
@@ -679,7 +631,7 @@ export class Git extends Context.Service<
                 "--no-ext-diff",
                 "--no-textconv",
                 "--",
-                nullDevice,
+                "/dev/null",
                 input.file,
               ]
             : [
@@ -712,14 +664,8 @@ export class Git extends Context.Service<
 
         const raw = result.stdout;
         const binary = isBinaryDiffOutput(raw);
-        const { patch, truncated } = truncatePatch(raw, MAX_DIFF_BYTES);
-        return {
-          path: input.cwd,
-          file: input.file,
-          patch,
-          binary,
-          truncated,
-        };
+        const { text: patch, truncated } = decodeTruncated(Buffer.from(raw, "utf8"), MAX_DIFF_BYTES);
+        return { file: input.file, patch, binary, truncated };
       });
 
       const lsFiles = (cwd: string, flags: ReadonlyArray<string>) =>
@@ -918,6 +864,7 @@ export class Git extends Context.Service<
 
       return Git.of({
         run,
+        isRepository,
         currentBranch,
         branchExists,
         branchNameTaken,

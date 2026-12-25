@@ -43,7 +43,3 @@ export const foldChevronMotionClass =
 
 /** The dot before what is under way. */
 export const runningDotClass = "shrink-0 size-1.5 rounded-full bg-bl motion-safe:animate-pulse";
-
-/** An action's error, with a button that dismisses it. */
-export const threadAlertClass =
-  "py-2 pl-3 pr-2 rounded-xl bg-re-bg border border-re-ui text-re-tx text-sm flex items-start justify-between gap-3";

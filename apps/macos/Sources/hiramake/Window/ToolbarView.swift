@@ -65,10 +65,10 @@ private struct WorktreeTabs: View {
           items: items,
           selection: state.panel?.front == true ? TabItem.id(of: state.panel?.tabs.active) : state.activeKey,
           onSelect: { id in
-            frame.perform(panelTab(id).map(WindowAction.selectFullPanelTab) ?? .selectTab(key: id))
+            frame.perform(state.panel?.tabs.tab(id).map(WindowAction.selectFullPanelTab) ?? .selectTab(key: id))
           },
           onClose: { id in
-            frame.perform(panelTab(id).map(WindowAction.closeFullPanelTab) ?? .closeTab(key: id))
+            frame.perform(state.panel?.tabs.tab(id).map(WindowAction.closeFullPanelTab) ?? .closeTab(key: id))
           },
           onMove: { frame.perform(.moveTab(key: $0, to: $1)) }
         ) { newTab }
@@ -103,11 +103,6 @@ private struct WorktreeTabs: View {
   }
 
   private var panelTabs: [TabItem] { state.panel?.tabs.tabItems ?? [] }
-
-  /// The outer one is nil if `id` is a thread's; the inner one for the launcher.
-  private func panelTab(_ id: String) -> SidePanelTab?? {
-    state.panel?.tabs.shown.first { TabItem.id(of: $0) == id }
-  }
 }
 
 private struct SidePanelTabStrip: View {
@@ -118,15 +113,13 @@ private struct SidePanelTabStrip: View {
     TabStrip(
       items: state.tabs.tabItems,
       selection: TabItem.id(of: state.tabs.active),
-      onSelect: { id in if let tab = tab(id) { frame.perform(.selectPanelTab(tab)) } },
-      onClose: { id in if let tab = tab(id) { frame.perform(.closePanelTab(tab)) } }
+      onSelect: { id in if let tab = state.tabs.tab(id) { frame.perform(.selectPanelTab(tab)) } },
+      onClose: { id in if let tab = state.tabs.tab(id) { frame.perform(.closePanelTab(tab)) } }
     ) {
       PanelTabMenu(
         onPick: { frame.perform(.selectPanelTab($0)) }, onNewTerminal: { frame.perform(.newPanelTerminal) })
     }
   }
-
-  private func tab(_ id: String) -> SidePanelTab?? { state.tabs.shown.first { TabItem.id(of: $0) == id } }
 }
 
 /// The "+" of a tab bar with the side panel's tabs, which opens a menu of what to open in it.
@@ -165,6 +158,9 @@ extension SidePanelTabs {
   fileprivate var tabItems: [TabItem] {
     shown.map { TabItem(id: TabItem.id(of: $0), title: title(of: $0), icon: .page($0?.icon ?? .plus)) }
   }
+
+  /// The outer one is nil if `id` is another tab's; the inner one for the launcher.
+  fileprivate func tab(_ id: String) -> SidePanelTab?? { shown.first { TabItem.id(of: $0) == id } }
 }
 
 extension SidePanelTab {

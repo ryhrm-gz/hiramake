@@ -18,13 +18,13 @@ const SendIcon = defineIcon(arrowUpSvg, { size: 14 });
 const WaitingIcon = defineIcon(clockSvg, { size: 14 });
 const HeldIcon = defineIcon(clockPauseSvg, { size: 14 });
 
-export const QueuedMessagesMessage = UiSchema.TaggedEnum({
+const QueuedMessagesMessage = UiSchema.TaggedEnum({
   ClickedSend: { messageId: Schema.String },
   ClickedRemove: { messageId: Schema.String },
   SucceededChange: {},
   FailedChange: { message: Schema.String },
 });
-export type QueuedMessagesMessage = typeof QueuedMessagesMessage.Type;
+type QueuedMessagesMessage = typeof QueuedMessagesMessage.Type;
 
 export const QueuedMessagesEvents = UiSchema.TaggedEnum({
   Failed: { message: Schema.String },

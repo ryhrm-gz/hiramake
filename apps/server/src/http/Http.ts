@@ -73,7 +73,6 @@ const ThreadsHandlers = HttpApiBuilder.group(
             count: [...threads.values()].filter((thread) => thread.status === "running").length,
           })),
         ),
-      health: () => Effect.void,
     });
   }),
 );
@@ -302,7 +301,7 @@ const TerminalWsRoute = HttpRouter.use(
 );
 
 export const HttpLive = Layer.mergeAll(
-  HttpApiBuilder.layer(Api, { openapiPath: "/openapi.json" }).pipe(
+  HttpApiBuilder.layer(Api).pipe(
     Layer.provide(
       Layer.mergeAll(
         LoginHandlers,

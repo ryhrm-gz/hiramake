@@ -5,7 +5,7 @@ const here = import.meta.dir;
 const files = join(here, "../ui/src/components/icon/svg");
 
 /** The icons that `PageIcon.swift` names, as `folder-plus`. */
-export const pageIcons = async () => {
+const pageIcons = async () => {
   const swift = await Bun.file(join(here, "Sources/hiramake/Window/PageIcon.swift")).text();
   return Array.from(swift.matchAll(/^ {2}case \w+ = "(.+)"$/gm), ([, name]) => name!);
 };

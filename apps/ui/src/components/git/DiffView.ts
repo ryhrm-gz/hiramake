@@ -51,17 +51,15 @@ const codeRowOf = (row: DiffRow): CodeRow =>
 export const DiffPane = (
   h: H,
   options: {
-    readonly active: DiffFileEntry | undefined;
+    readonly active: DiffFileEntry;
     readonly copyError: string | null;
     readonly diff: AsyncResult.AsyncResult<GitFileDiff, CommandError>;
   },
 ) => {
-  const { active } = options;
-  if (active === undefined) return CenterState(h, { text: "ファイルを選択すると Diff を表示します。" });
   return h.div
     .class("flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden")
     .children(
-      DiffPaneHeader(h, active),
+      DiffPaneHeader(h, options.active),
       options.copyError !== null && h.div.attr("role", "alert").class(paneErrorClass).children(options.copyError),
       DiffBody(h, options.diff),
     );
@@ -106,7 +104,6 @@ export const DiffBodyView = Html.component({
     }
     if (parsed.hunks.length === 0) return NoLineChanges(h, parsed);
     return CodeRows(h, {
-      key: "lines",
       testId: "diff-lines",
       commentable: h.props.file,
       rows: diffRows(parsed, languageOf(h.props.file)).map(codeRowOf),

@@ -11,12 +11,6 @@ public struct NamedThread: Decodable, Equatable, Identifiable, Sendable {
   public let place: String
 
   public var id: String { threadId }
-
-  public init(threadId: String, title: String, place: String) {
-    self.threadId = threadId
-    self.title = title
-    self.place = place
-  }
 }
 
 /// Something just happened in a thread that the user may be waiting for.
@@ -41,13 +35,9 @@ public struct ThreadNotice: Decodable, Equatable, Sendable {
   public let kind: Kind
   /// What the agent asks for or said last, or why it failed; it may be empty.
   public let text: String
+}
 
-  public init(thread: NamedThread, kind: Kind, text: String) {
-    self.thread = thread
-    self.kind = kind
-    self.text = text
-  }
-
+extension ThreadNotice {
   private enum CodingKeys: CodingKey { case kind, text }
 
   public init(from decoder: any Decoder) throws {

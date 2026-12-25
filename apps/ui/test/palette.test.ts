@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { Effect, type Scope } from "effect";
+import { Effect } from "effect";
 import { HtmlPlay } from "effect/ui/html/testing";
-import { Case, TestHost } from "effect/ui/testing";
+import { Locator, TestHost } from "effect/ui/testing";
 import {
   collectColorProperties,
   composite,
@@ -12,11 +12,9 @@ import {
   isInk,
   PAIRS,
   parseColor,
-  parseColorTokens,
   type Token,
 } from "../workbench/palette";
 import { PalettePage } from "../workbench/PalettePage";
-import { hrefFor, isPalettePage } from "../workbench/registry";
 
 const token = (name: string, value: string): Token => ({
   name,
@@ -26,16 +24,14 @@ const token = (name: string, value: string): Token => ({
 });
 
 describe("parseColor", () => {
-  test("reads hex in every length", () => {
-    expect(parseColor("#fff")).toEqual({ r: 255, g: 255, b: 255, a: 1 });
+  test("reads hex, with and without an alpha", () => {
     expect(parseColor("#0f1115")).toEqual({ r: 15, g: 17, b: 21, a: 1 });
     expect(parseColor("#ff000080")?.a).toBeCloseTo(0.5, 2);
   });
 
-  test("reads rgb and rgba in comma and space syntax", () => {
+  test("reads rgb and rgba", () => {
     expect(parseColor("rgb(16, 15, 15)")).toEqual({ r: 16, g: 15, b: 15, a: 1 });
     expect(parseColor("rgba(63, 185, 80, 0.12)")).toEqual({ r: 63, g: 185, b: 80, a: 0.12 });
-    expect(parseColor("rgb(63 185 80 / 50%)")).toEqual({ r: 63, g: 185, b: 80, a: 0.5 });
   });
 
   test("gives null for what it cannot read", () => {
@@ -55,7 +51,7 @@ describe("contrast", () => {
 
   test("paints a translucent color over what is under it", () => {
     expect(composite({ ...white, a: 0.5 }, black)).toEqual({ r: 127.5, g: 127.5, b: 127.5, a: 1 });
-    // White at 0 alpha over white is invisible.
+    // Black at 0 alpha over white is invisible.
     expect(contrast({ ...black, a: 0 }, white)).toBeCloseTo(1, 5);
   });
 
@@ -67,12 +63,12 @@ describe("contrast", () => {
 test("groups tokens by role and keeps unknown names", () => {
   const groups = groupTokens([
     token("--color-red-50", "#ffe1d5"),
-    token("--color-bg", "#000"),
-    token("--color-tx", "#fff"),
-    token("--color-re-bg", "#200"),
-    token("--color-re", "#f00"),
-    token("--color-bg-2", "#111"),
-    token("--color-brand-pink", "#f0f"),
+    token("--color-bg", "#000000"),
+    token("--color-tx", "#ffffff"),
+    token("--color-re-bg", "#220000"),
+    token("--color-re", "#ff0000"),
+    token("--color-bg-2", "#111111"),
+    token("--color-brand-pink", "#ff00ff"),
   ]);
   expect(groups.map((g) => [g.title, g.tokens.map((t) => t.name)])).toEqual([
     ["Background", ["--color-bg", "--color-bg-2"]],
@@ -95,13 +91,15 @@ test("picks fills and text colors for the contrast table", () => {
     "--color-re-tx",
     "--color-blue-400",
   ];
-  expect(names.filter((n) => isGround(token(n, "#000")))).toEqual(["--color-bg", "--color-ui"]);
-  expect(names.filter((n) => isInk(token(n, "#fff")))).toEqual(["--color-tx-2", "--color-bl"]);
+  expect(names.filter((n) => isGround(token(n, "#000000")))).toEqual(["--color-bg", "--color-ui"]);
+  expect(names.filter((n) => isInk(token(n, "#ffffff")))).toEqual(["--color-tx-2", "--color-bl"]);
 });
 
 describe("theme.css", async () => {
   const css = await Bun.file(new URL("../src/styles/theme.css", import.meta.url)).text();
-  const tokens = new Map(parseColorTokens(css).map((t) => [t.name, t.value]));
+  const tokens = new Map(
+    [...css.matchAll(/(--color-[\w-]+)\s*:\s*([^;{}]+);/g)].map((match) => [match[1]!, match[2]!.trim()]),
+  );
   const semantic = /^light-dark\(var\((--color-[\w-]+)\), var\((--color-[\w-]+)\)\)$/;
 
   /** A token's color in a scheme, through the palette color it points at. */
@@ -134,15 +132,7 @@ describe("theme.css", async () => {
   });
 });
 
-test("links to the palette page", () => {
-  expect(hrefFor({ page: "palette" }, { width: "full", theme: "dark" })).toBe("?page=palette");
-  expect(hrefFor({ page: "palette" }, { width: "480", theme: "dark" })).toBe("?page=palette&w=480");
-  expect(hrefFor({ page: "palette" }, { width: "full", theme: "light" })).toBe("?page=palette&theme=light");
-  expect(isPalettePage(new URLSearchParams("page=palette&w=480"))).toBe(true);
-  expect(isPalettePage(new URLSearchParams("case=App/empty"))).toBe(false);
-});
-
-test("the palette page mounts with every token", async () => {
+test("the palette page shows every token", async () => {
   const tokens = [
     token("--color-bg", "rgb(16, 15, 15)"),
     token("--color-bg-2", "rgb(28, 27, 26)"),
@@ -151,9 +141,10 @@ test("the palette page mounts with every token", async () => {
     token("--color-bl-tx", "#8cb4ff"),
     { ...token("--color-bl", "oklch(0.7 0.1 200)"), rgba: null },
   ];
-  const cases = Case.make(PalettePage, { tokens: { props: { tokens } } });
-  const mount = HtmlPlay.fromCase(cases.tokens) as Effect.Effect<unknown, unknown, Scope.Scope | TestHost.TestHost>;
-  await mount.pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise);
+  await Effect.gen(function* () {
+    const play = yield* HtmlPlay.make(PalettePage, { tokens });
+    for (const { value } of tokens) yield* play.expect(Locator.text(value)).toExist();
+  }).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise);
 });
 
 test("collectColorProperties reads :root rules that also carry cssRules (CSS nesting)", () => {

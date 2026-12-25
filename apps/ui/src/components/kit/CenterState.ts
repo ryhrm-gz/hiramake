@@ -1,4 +1,6 @@
 import type { Html } from "effect/ui/html";
+import { Button } from "effect/ui/kit";
+import { buttonClass } from "./lib/styles";
 
 /** `div` with a heading and text, centered in the pane. */
 export const CenterState = <M>(
@@ -12,6 +14,22 @@ export const CenterState = <M>(
       options.heading !== undefined && h.h3.class("text-md font-semibold text-tx").children(options.heading),
       h.p.class("text-sm max-w-115 wrap-anywhere").children(options.text),
     );
+
+/** What a pane could not read, and a button to try again. */
+export const ReadFailure = <M>(
+  h: Html.H<M>,
+  options: {
+    readonly heading: string;
+    readonly text: string;
+    readonly connected: boolean;
+    readonly onRetry: M;
+  },
+) =>
+  CenterState(h, { heading: options.heading, text: options.text, alert: true }).children(
+    Button(h, { props: { disabled: !options.connected }, onPress: options.onRetry })
+      .class(buttonClass("secondary"))
+      .children("再試行"),
+  );
 
 /** What a pane says while it loads. It appears after a moment, so a quick load does not flash. */
 export const LoadingState = <M>(h: Html.H<M>, text: string) =>

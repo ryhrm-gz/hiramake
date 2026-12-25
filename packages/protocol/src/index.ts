@@ -1,7 +1,7 @@
 /**
  * hiramake wire protocol, shared by the server and every client.
  *
- *   Commands: HTTP (HttpApi, schema-validated, typed client + OpenAPI)
+ *   Commands: HTTP (HttpApi, schema-validated, typed client)
  *   Events:   GET /events (Server-Sent Events). The data of each is an EventMessage as JSON
  *
  * `/events` first sends a `Snapshot`, the projects, worktrees, threads and settings as they are, and then every
@@ -12,14 +12,12 @@
  * Every request carries the server's token (`Authorization: Bearer`), or is a GET of a path signed with it (`signPath`).
  * Only the UI's own files and `POST /login`, where a page trades a one-time code for the token, need neither.
  */
-import { Schema } from "effect";
+import { Schema, Struct } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api";
 
 export * from "./signedPath";
 
-// ---------------------------------------------------------------------------
 // Basics
-// ---------------------------------------------------------------------------
 
 export const ProviderKinds = ["claude", "antigravity"] as const;
 export const ProviderKind = Schema.Literals(ProviderKinds);
@@ -28,6 +26,13 @@ export type ProviderKind = typeof ProviderKind.Type;
 export const EffortLevels = ["low", "medium", "high", "xhigh", "max"] as const;
 export const EffortLevel = Schema.Literals(EffortLevels);
 export type EffortLevel = typeof EffortLevel.Type;
+export const isEffortLevel = Schema.is(EffortLevel);
+
+/** The level itself if the model has it, else the nearest below it, else the model's lowest; null if it has none. */
+export const clampEffort = (effort: EffortLevel, supported: ReadonlyArray<EffortLevel>): EffortLevel | null =>
+  EffortLevels.slice(0, EffortLevels.indexOf(effort) + 1).findLast((level) => supported.includes(level)) ??
+  supported[0] ??
+  null;
 
 export const ProviderEffortLevels: Record<ProviderKind, ReadonlyArray<EffortLevel>> = {
   claude: ["low", "medium", "high", "xhigh", "max"],
@@ -135,17 +140,13 @@ export const normalizeCwd = (cwd: string): string => {
   return cwd.replace(/\/+$/, "") || "/";
 };
 
-// ---------------------------------------------------------------------------
 // File mentions
-// ---------------------------------------------------------------------------
 
 /**
- * How a message attaches a file or folder: `@path`, relative to the thread's folder and quoted when
- * the path has whitespace. A folder ends in `/`. Claude Code reads this form itself.
+ * The paths a message mentions, in order and once each. A mention is `@path`, relative to the thread's folder and
+ * quoted when the path has whitespace. A folder ends in `/`. It starts the text or follows whitespace, and Claude Code
+ * reads this form itself.
  */
-export const formatFileMention = (path: string): string => (/\s/.test(path) ? `@"${path}"` : `@${path}`);
-
-/** The paths a message mentions, in order and once each. A mention starts the text or follows whitespace. */
 export const parseFileMentions = (text: string): ReadonlyArray<string> => {
   const paths = new Set<string>();
   for (const match of text.matchAll(/(?<=^|\s)@(?:"([^"\n]+)"|([^\s"]+))/g)) {
@@ -154,9 +155,7 @@ export const parseFileMentions = (text: string): ReadonlyArray<string> => {
   return [...paths];
 };
 
-// ---------------------------------------------------------------------------
 // Quotes
-// ---------------------------------------------------------------------------
 
 /** How a message quotes what it comments on: as in Markdown, with a blank line between it and what is around it. */
 export const formatQuote = (passage: string): string =>
@@ -183,9 +182,7 @@ export const parseQuotes = (text: string): ReadonlyArray<{ readonly quoted: bool
   return parts;
 };
 
-// ---------------------------------------------------------------------------
 // Attachments
-// ---------------------------------------------------------------------------
 
 /** The largest file a message can carry. */
 export const MAX_ATTACHMENT_BYTES = 30 * 1024 * 1024;
@@ -217,9 +214,7 @@ export const MessageInput = Schema.Struct({
 );
 export type MessageInput = typeof MessageInput.Type;
 
-// ---------------------------------------------------------------------------
 // Normalized events (provider-independent)
-// ---------------------------------------------------------------------------
 
 export const ThreadStarted = Schema.TaggedStruct("ThreadStarted", {
   threadId: Schema.String,
@@ -391,7 +386,6 @@ export const defaultWorktreeSetup: WorktreeSetup = {
 export const hasWorktreeSetup = ({ setupCommand }: WorktreeSetup): boolean => setupCommand.trim() !== "";
 
 export const WorktreeSetupStatus = Schema.Literals(["running", "completed", "failed"]);
-export type WorktreeSetupStatus = typeof WorktreeSetupStatus.Type;
 
 /** The last setup run of a worktree: what ran, and how it ended. */
 export const WorktreeSetupState = Schema.Struct({
@@ -446,7 +440,7 @@ export const WorktreeBranchRenamed = Schema.TaggedStruct("WorktreeBranchRenamed"
 });
 /** Whether a worktree's branch is still the one it was created with, which has its folder's name. */
 export const hasInitialBranch = ({ path, branch }: { readonly path: string; readonly branch: string }): boolean =>
-  path.split(/[\\/]/).at(-1) === branch;
+  path.split("/").at(-1) === branch;
 /**
  * A worktree's folder was removed. Its threads are removed too (ThreadDeleted)
  * unless the `deleteThreadsWithWorktree` setting is off; kept threads are read-only.
@@ -466,7 +460,7 @@ export const AgentSettings = Schema.Struct({
 });
 export type AgentSettings = typeof AgentSettings.Type;
 
-export const defaultAgentSettings: AgentSettings = {
+const defaultAgentSettings: AgentSettings = {
   permissionMode: "default",
   defaultModel: null,
   defaultEffort: null,
@@ -477,9 +471,8 @@ export const AgentSettingsMap = Schema.Struct({
   claude: AgentSettings,
   antigravity: AgentSettings,
 });
-export type AgentSettingsMap = typeof AgentSettingsMap.Type;
 
-export const AgentSettingsPatch = Schema.Struct({
+const AgentSettingsPatch = Schema.Struct({
   permissionMode: Schema.optional(PermissionMode),
   defaultModel: Schema.optional(Schema.NullOr(Schema.String)),
   defaultEffort: Schema.optional(Schema.NullOr(EffortLevel)),
@@ -487,11 +480,10 @@ export const AgentSettingsPatch = Schema.Struct({
 });
 export type AgentSettingsPatch = typeof AgentSettingsPatch.Type;
 
-export const AgentsSettingsPatch = Schema.Struct({
+const AgentsSettingsPatch = Schema.Struct({
   claude: Schema.optional(AgentSettingsPatch),
   antigravity: Schema.optional(AgentSettingsPatch),
 });
-export type AgentsSettingsPatch = typeof AgentsSettingsPatch.Type;
 
 /**
  * The model that does a job the app has for one, such as naming a branch. `model` and `effort` are null for the
@@ -542,30 +534,11 @@ export const defaultSettings: Settings = {
   },
 };
 
-export interface AgentSettingsPatchInput {
-  readonly permissionMode?: PermissionMode | undefined;
-  readonly defaultModel?: string | null | undefined;
-  readonly defaultEffort?: EffortLevel | null | undefined;
-  readonly visibleModels?: ReadonlyArray<string> | null | undefined;
-}
-
-export interface SettingsPatch {
-  readonly worktreeRoot?: string | null | undefined;
-  readonly deleteThreadsWithWorktree?: boolean | undefined;
-  readonly deleteBranchWithWorktree?: boolean | undefined;
-  readonly pullPrimaryBranch?: boolean | undefined;
-  readonly branchNaming?: ModelChoice | null | undefined;
-  readonly agents?:
-    | {
-        readonly claude?: AgentSettingsPatchInput | undefined;
-        readonly antigravity?: AgentSettingsPatchInput | undefined;
-      }
-    | undefined;
-}
+export type SettingsPatch = Omit<typeof SettingsUpdated.Type, "_tag">;
 
 const applyAgentSettingsUpdate = (
   settings: AgentSettings,
-  update: AgentSettingsPatchInput | undefined,
+  update: AgentSettingsPatch | undefined,
 ): AgentSettings =>
   update === undefined
     ? settings
@@ -588,9 +561,7 @@ export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): 
   },
 });
 
-// ---------------------------------------------------------------------------
 // Git status & diff
-// ---------------------------------------------------------------------------
 
 export const GitFileChangeKind = Schema.Literals([
   "modified",
@@ -698,7 +669,6 @@ export type GitBranchFile = typeof GitBranchFile.Type;
 
 /** Everything done in a worktree since its branch left `baseBranch`: committed, uncommitted and untracked. */
 export const GitBranchChanges = Schema.Struct({
-  path: Schema.String,
   baseBranch: Schema.String,
   files: Schema.Array(GitBranchFile),
   totalFiles: Schema.Int,
@@ -707,7 +677,6 @@ export const GitBranchChanges = Schema.Struct({
 export type GitBranchChanges = typeof GitBranchChanges.Type;
 
 export const GitFileDiff = Schema.Struct({
-  path: Schema.String,
   file: Schema.String,
   scope: GitDiffScope,
   patch: Schema.String,
@@ -730,9 +699,7 @@ export const GitMerge = Schema.Struct({
 });
 export type GitMerge = typeof GitMerge.Type;
 
-// ---------------------------------------------------------------------------
 // Files
-// ---------------------------------------------------------------------------
 
 export const FileEntry = Schema.Struct({
   /** Relative to the worktree, with `/` between its parts. */
@@ -743,7 +710,6 @@ export type FileEntry = typeof FileEntry.Type;
 
 /** A worktree file as text. `content` is empty for a binary file, and cut at a line end when `truncated`. */
 export const FileContent = Schema.Struct({
-  path: Schema.String,
   file: Schema.String,
   content: Schema.String,
   binary: Schema.Boolean,
@@ -795,18 +761,9 @@ export const StoredEvent = Schema.Struct({
 });
 export type StoredEvent = typeof StoredEvent.Type;
 
-// ---------------------------------------------------------------------------
 // Workspace: what the events add up to
-// ---------------------------------------------------------------------------
 
-export const formatJson = (value: unknown): string => {
-  if (value === undefined) return "undefined";
-  try {
-    return JSON.stringify(value, null, 2) ?? String(value);
-  } catch {
-    return String(value);
-  }
-};
+export const formatJson = (value: unknown): string => JSON.stringify(value, null, 2) ?? String(value);
 
 export const PendingApproval = Schema.Struct({
   requestId: Schema.String,
@@ -864,7 +821,7 @@ export const ProjectState = Schema.Struct({
   cwd: Schema.String,
   /** Branch checked out in the project folder when it was added; null for one added by a thread started in it. */
   branch: Schema.NullOr(Schema.String),
-  /** Files to copy and command to run after a worktree is created for this project. */
+  /** What to run after a worktree is created for this project. */
   worktreeSetup: WorktreeSetup,
   addedSeq: Schema.Int,
   addedAt: Schema.String,
@@ -891,7 +848,6 @@ export type WorktreeState = typeof WorktreeState.Type;
 
 /** When each provider's permission mode setting was last changed. */
 export const AgentPermissionModeSeq = Schema.Struct({ claude: Schema.Int, antigravity: Schema.Int });
-export type AgentPermissionModeSeq = typeof AgentPermissionModeSeq.Type;
 
 /**
  * The projects, worktrees, threads and settings as they are now. The server keeps it and saves what each event
@@ -1089,6 +1045,16 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
   }
 };
 
+/** `items` with a change to one of them; the same map when that one is missing or was removed. */
+const changed = <A extends { readonly removed: boolean }>(
+  items: ReadonlyMap<string, A>,
+  id: string,
+  change: Partial<A>,
+): ReadonlyMap<string, A> => {
+  const item = items.get(id);
+  return item === undefined || item.removed ? items : new Map(items).set(id, { ...item, ...change });
+};
+
 /** `state` after the event; the same object when the event changes nothing in it. */
 export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): WorkspaceState => {
   if (stored.seq <= state.lastSeq) return state;
@@ -1116,21 +1082,12 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
   }
 
   if (event._tag === "ProjectRemoved") {
-    const existing = state.projects.get(event.projectId);
-    if (existing === undefined || existing.removed) {
-      return { ...state, lastSeq: seq };
-    }
-    const projects = new Map(state.projects);
-    projects.set(event.projectId, { ...existing, removed: true });
-    return { ...state, lastSeq: seq, projects };
+    return { ...state, lastSeq: seq, projects: changed(state.projects, event.projectId, { removed: true }) };
   }
 
   if (event._tag === "ProjectWorktreeSetupUpdated") {
-    const existing = state.projects.get(event.projectId);
-    if (existing === undefined) return { ...state, lastSeq: seq };
-    const projects = new Map(state.projects);
-    projects.set(event.projectId, { ...existing, worktreeSetup: event.worktreeSetup });
-    return { ...state, lastSeq: seq, projects };
+    const { projectId, worktreeSetup } = event;
+    return { ...state, lastSeq: seq, projects: changed(state.projects, projectId, { worktreeSetup }) };
   }
 
   if (event._tag === "WorktreeCreated") {
@@ -1150,47 +1107,25 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
   }
 
   if (event._tag === "WorktreeSetupStarted") {
-    const existing = state.worktrees.get(event.worktreeId);
-    if (existing === undefined || existing.removed) return { ...state, lastSeq: seq };
-    const worktrees = new Map(state.worktrees);
-    worktrees.set(event.worktreeId, {
-      ...existing,
-      setup: {
-        status: "running",
-        command: event.command,
-        output: "",
-        error: null,
-      },
-    });
-    return { ...state, lastSeq: seq, worktrees };
+    const setup = { status: "running", command: event.command, output: "", error: null } as const;
+    return { ...state, lastSeq: seq, worktrees: changed(state.worktrees, event.worktreeId, { setup }) };
   }
 
   if (event._tag === "WorktreeSetupCompleted") {
-    const existing = state.worktrees.get(event.worktreeId);
-    if (existing === undefined || existing.removed) return { ...state, lastSeq: seq };
-    const worktrees = new Map(state.worktrees);
-    worktrees.set(event.worktreeId, {
-      ...existing,
-      setup: {
-        status: event.status,
-        command: event.command,
-        output: event.output,
-        error: event.error,
-      },
-    });
-    return { ...state, lastSeq: seq, worktrees };
+    const { worktreeId, status, command, output, error } = event;
+    const setup = { status, command, output, error };
+    return { ...state, lastSeq: seq, worktrees: changed(state.worktrees, worktreeId, { setup }) };
   }
 
-  if (event._tag === "WorktreeBranchRenamed" || event._tag === "WorktreeRemoved") {
-    const existing = state.worktrees.get(event.worktreeId);
-    if (existing === undefined) return { ...state, lastSeq: seq };
-    const worktrees = new Map(state.worktrees);
-    worktrees.set(event.worktreeId, {
-      ...existing,
-      // A setup's output can be long, and nobody asks for it once the folder is gone.
-      ...(event._tag === "WorktreeRemoved" ? { removed: true, setup: null } : { branch: event.branch }),
-    });
-    return { ...state, lastSeq: seq, worktrees };
+  if (event._tag === "WorktreeBranchRenamed") {
+    const { worktreeId, branch } = event;
+    return { ...state, lastSeq: seq, worktrees: changed(state.worktrees, worktreeId, { branch }) };
+  }
+
+  if (event._tag === "WorktreeRemoved") {
+    // A setup's output can be long, and nobody asks for it once the folder is gone.
+    const change = { removed: true, setup: null };
+    return { ...state, lastSeq: seq, worktrees: changed(state.worktrees, event.worktreeId, change) };
   }
 
   if (event._tag === "ThreadDeleted") {
@@ -1203,13 +1138,13 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
   }
 
   if (event._tag === "SettingsUpdated") {
-    const changed = (provider: ProviderKind) =>
+    const modeSeq = (provider: ProviderKind) =>
       event.agents?.[provider]?.permissionMode !== undefined ? seq : state.agentPermissionModeSeq[provider];
     return {
       ...state,
       lastSeq: seq,
       settings: applySettingsUpdate(state.settings, event),
-      agentPermissionModeSeq: { claude: changed("claude"), antigravity: changed("antigravity") },
+      agentPermissionModeSeq: { claude: modeSeq("claude"), antigravity: modeSeq("antigravity") },
     };
   }
 
@@ -1295,9 +1230,7 @@ export type GitRefsUpdated = typeof GitRefsUpdated.Type;
 export const EventMessage = Schema.Union([StoredEvent, Snapshot, GitRefsUpdated]);
 export type EventMessage = typeof EventMessage.Type;
 
-// ---------------------------------------------------------------------------
 // Notifications: what the app tells the user of while they look elsewhere
-// ---------------------------------------------------------------------------
 
 /** A thread as a notification or a menu names it. */
 const NamedThread = {
@@ -1313,9 +1246,7 @@ export const WaitingThreads = Schema.TaggedStruct("WaitingThreads", {
 });
 export type WaitingThreads = typeof WaitingThreads.Type;
 
-export const NoticeKinds = ["approval", "question", "completed", "failed"] as const;
-export const NoticeKind = Schema.Literals(NoticeKinds);
-export type NoticeKind = typeof NoticeKind.Type;
+const NoticeKind = Schema.Literals(["approval", "question", "completed", "failed"]);
 
 /** Something just happened in a thread that the user may be waiting for. */
 export const ThreadNotice = Schema.TaggedStruct("ThreadNotice", {
@@ -1330,9 +1261,7 @@ export type ThreadNotice = typeof ThreadNotice.Type;
 export const NotificationMessage = Schema.Union([WaitingThreads, ThreadNotice]);
 export type NotificationMessage = typeof NotificationMessage.Type;
 
-// ---------------------------------------------------------------------------
 // Errors (the status code travels with the error)
-// ---------------------------------------------------------------------------
 
 export class ThreadNotFound extends Schema.TaggedError<ThreadNotFound>()(
   "ThreadNotFound",
@@ -1548,9 +1477,7 @@ export class HostActionFailed extends Schema.TaggedError<HostActionFailed>()(
   { httpApiStatus: 500 },
 ) {}
 
-// ---------------------------------------------------------------------------
 // Terminal
-// ---------------------------------------------------------------------------
 
 export const TerminalStatus = Schema.Literals(["running", "exited"]);
 export type TerminalStatus = typeof TerminalStatus.Type;
@@ -1558,13 +1485,7 @@ export type TerminalStatus = typeof TerminalStatus.Type;
 export const TerminalInfo = Schema.Struct({
   terminalId: Schema.String,
   cwd: Schema.String,
-  shell: Schema.String,
-  title: Schema.String,
-  cols: Schema.Int,
-  rows: Schema.Int,
   status: TerminalStatus,
-  exitCode: Schema.NullOr(Schema.Int),
-  createdAt: Schema.String,
 });
 export type TerminalInfo = typeof TerminalInfo.Type;
 
@@ -1580,32 +1501,19 @@ export const TerminalClientMessage = Schema.Union([
    */
   Schema.TaggedStruct("Read", { bytes: Schema.Int }),
 ]);
-export type TerminalClientMessage = typeof TerminalClientMessage.Type;
 
 export const TerminalServerMessage = Schema.Union([
-  Schema.TaggedStruct("Ready", {
-    terminalId: Schema.String,
-    status: TerminalStatus,
-    exitCode: Schema.NullOr(Schema.Int),
-    cols: Schema.Int,
-    rows: Schema.Int,
-  }),
-  Schema.TaggedStruct("Exited", {
-    exitCode: Schema.NullOr(Schema.Int),
-    signal: Schema.NullOr(Schema.String),
-  }),
+  Schema.TaggedStruct("Ready", { status: TerminalStatus }),
+  Schema.TaggedStruct("Exited", {}),
 ]);
-export type TerminalServerMessage = typeof TerminalServerMessage.Type;
 
-// ---------------------------------------------------------------------------
 // HTTP API (commands)
-// ---------------------------------------------------------------------------
 
 const ThreadParams = { threadId: Schema.String };
 const QueuedMessageParams = { ...ThreadParams, messageId: Schema.String };
 const SendErrors = [ThreadNotFound, TurnInProgress, ProviderUnavailable, ThreadArchived, AttachmentNotFound] as const;
 
-export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true }).add(
+class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true }).add(
   HttpApiEndpoint.post("startThread", "/threads", {
     payload: Schema.Struct({
       provider: ProviderKind,
@@ -1613,7 +1521,6 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
       cwd: Schema.String.check(Schema.makeFilter((cwd) => normalizeCwd(cwd) !== "" || "Expected a folder")),
       model: Schema.optional(Schema.String),
       effort: Schema.optional(EffortLevel),
-      permissionMode: Schema.optional(PermissionMode),
       initialMessage: Schema.optional(MessageInput),
     }),
     success: Schema.Struct({ threadId: Schema.String }),
@@ -1698,13 +1605,10 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
   HttpApiEndpoint.get("countRunningThreads", "/threads/running", {
     success: Schema.Struct({ count: Schema.Int }),
   }),
-  HttpApiEndpoint.get("health", "/health", {
-    success: HttpApiSchema.NoContent,
-  }),
 ) {}
 
 /** A client uploads a file first, then names it in a message. `GET /attachments/:id` answers with its bytes. */
-export class AttachmentsApi extends HttpApiGroup.make("attachments", { topLevel: true }).add(
+class AttachmentsApi extends HttpApiGroup.make("attachments", { topLevel: true }).add(
   HttpApiEndpoint.post("uploadAttachment", "/attachments", {
     query: { name: Schema.NonEmptyString, mimeType: Schema.String },
     payload: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
@@ -1714,16 +1618,12 @@ export class AttachmentsApi extends HttpApiGroup.make("attachments", { topLevel:
 ) {}
 
 export const WorktreeRemoval = Schema.Struct({
-  deletedThreadIds: Schema.Array(Schema.String),
-  /** Whether the local branch was deleted. */
-  branchDeleted: Schema.Boolean,
   /** Why deleting the branch failed; the worktree itself is removed either way. */
   branchError: Schema.optional(Schema.String),
-  seq: Schema.Int,
 });
 export type WorktreeRemoval = typeof WorktreeRemoval.Type;
 
-export class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true }).add(
+class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true }).add(
   /** Those that are listed, for the app's settings; the UI has them from `/events`. */
   HttpApiEndpoint.get("listProjects", "/projects", {
     success: Schema.Struct({ projects: Schema.Array(ProjectState) }),
@@ -1738,13 +1638,13 @@ export class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true 
     success: HttpApiSchema.NoContent,
     error: [ProjectNotFound, InvalidProjectPath],
   }),
-  /** Sets the files copied and command run right after a worktree is created for the project. */
+  /** Sets the command run right after a worktree is created for the project. */
   HttpApiEndpoint.put("updateProjectWorktreeSetup", "/projects/worktree-setup", {
     payload: Schema.Struct({
       cwd: Schema.NonEmptyString,
       worktreeSetup: WorktreeSetup,
     }),
-    success: Schema.Struct({ worktreeSetup: WorktreeSetup, seq: Schema.Int }),
+    success: Schema.Struct({ worktreeSetup: WorktreeSetup }),
     error: [ProjectNotFound, InvalidProjectPath],
   }),
   HttpApiEndpoint.post("createWorktree", "/projects/worktrees", {
@@ -1772,25 +1672,18 @@ export class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true 
 ) {}
 
 /** What the app's settings window reads and writes (`apps/macos`). The UI gets each change from `/events`. */
-export class SettingsApi extends HttpApiGroup.make("settings", { topLevel: true }).add(
+class SettingsApi extends HttpApiGroup.make("settings", { topLevel: true }).add(
   HttpApiEndpoint.get("getSettings", "/settings", {
     success: Schema.Struct({ settings: Settings }),
   }),
   HttpApiEndpoint.put("updateSettings", "/settings", {
-    payload: Schema.Struct({
-      worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
-      deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
-      deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
-      pullPrimaryBranch: Schema.optional(Schema.Boolean),
-      branchNaming: Schema.optional(Schema.NullOr(ModelChoice)),
-      agents: Schema.optional(AgentsSettingsPatch),
-    }),
-    success: Schema.Struct({ settings: Settings, seq: Schema.Int }),
+    payload: Schema.Struct(Struct.omit(SettingsUpdated.fields, ["_tag"])),
+    success: Schema.Struct({ settings: Settings }),
     error: InvalidSettings,
   }),
 ) {}
 
-export class ProvidersApi extends HttpApiGroup.make("providers", { topLevel: true }).add(
+class ProvidersApi extends HttpApiGroup.make("providers", { topLevel: true }).add(
   HttpApiEndpoint.get("listProviderModels", "/providers/models", {
     success: ProviderModelsResponse,
   }),
@@ -1815,7 +1708,7 @@ export class ProvidersApi extends HttpApiGroup.make("providers", { topLevel: tru
   }),
 ) {}
 
-export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
+class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
   HttpApiEndpoint.get("getGitStatus", "/git/status", {
     query: { path: Schema.NonEmptyString },
     success: GitStatus,
@@ -1909,7 +1802,7 @@ export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
   }),
 ) {}
 
-export class TerminalsApi extends HttpApiGroup.make("terminals", { topLevel: true }).add(
+class TerminalsApi extends HttpApiGroup.make("terminals", { topLevel: true }).add(
   HttpApiEndpoint.get("listTerminals", "/terminals", {
     query: { cwd: Schema.optional(Schema.NonEmptyString) },
     success: Schema.Struct({ terminals: Schema.Array(TerminalInfo) }),
@@ -1919,8 +1812,6 @@ export class TerminalsApi extends HttpApiGroup.make("terminals", { topLevel: tru
     params: { terminalId: Schema.NonEmptyString },
     payload: Schema.Struct({
       cwd: Schema.NonEmptyString,
-      cols: Schema.optional(Schema.Int),
-      rows: Schema.optional(Schema.Int),
     }),
     success: TerminalInfo,
     error: [WorktreeNotFound, TerminalCreationFailed],
@@ -1939,7 +1830,7 @@ export const LOGIN_CODE_FRAGMENT = "#code=";
  * How a page of the UI gets the token without it ever being in a URL: whoever has the token makes a code and
  * opens the UI with it, and the page trades the code, once, for the token.
  */
-export class LoginApi extends HttpApiGroup.make("login", { topLevel: true }).add(
+class LoginApi extends HttpApiGroup.make("login", { topLevel: true }).add(
   HttpApiEndpoint.post("createLoginCode", "/login-codes", {
     success: Schema.Struct({ code: Schema.String }),
   }),
@@ -1952,7 +1843,7 @@ export class LoginApi extends HttpApiGroup.make("login", { topLevel: true }).add
 ) {}
 
 /** The machine the server runs on, for what a page cannot do itself. */
-export class HostApi extends HttpApiGroup.make("host", { topLevel: true }).add(
+class HostApi extends HttpApiGroup.make("host", { topLevel: true }).add(
   HttpApiEndpoint.get("getHost", "/host", {
     success: Schema.Struct({ homeDir: Schema.String }),
   }),

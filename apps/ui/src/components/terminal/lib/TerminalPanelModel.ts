@@ -11,7 +11,6 @@ export const TerminalPanelModel = Schema.Struct({
   /** Why it could not be opened. */
   error: Schema.NullOr(Schema.String),
 });
-export type TerminalPanelModel = typeof TerminalPanelModel.Type;
 
 export const TerminalPanelMessage = UiSchema.TaggedEnum({
   FoundServer: {},

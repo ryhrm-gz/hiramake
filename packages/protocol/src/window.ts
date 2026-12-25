@@ -11,7 +11,7 @@ import { UiSchema } from "effect/ui";
 import { Attachment, ProviderKind, WorktreeSetupStatus } from "./index";
 
 /** The project's folder itself (`isRoot`) or a worktree of it. */
-export const SidebarWorktreeItem = Schema.Struct({
+const SidebarWorktreeItem = Schema.Struct({
   path: Schema.String,
   label: Schema.String,
   branch: Schema.NullOr(Schema.String),
@@ -25,7 +25,6 @@ export const SidebarWorktreeItem = Schema.Struct({
   setupStatus: Schema.NullOr(WorktreeSetupStatus),
   deleting: Schema.Boolean,
 });
-export type SidebarWorktreeItem = typeof SidebarWorktreeItem.Type;
 
 export const SidebarProjectItem = Schema.Struct({
   cwd: Schema.String,
@@ -206,8 +205,7 @@ export const ComposerModel = Schema.Struct({
 });
 export type ComposerModel = typeof ComposerModel.Type;
 
-export const ComposerAgent = Schema.Struct({ provider: ProviderKind, models: Schema.Array(ComposerModel) });
-export type ComposerAgent = typeof ComposerAgent.Type;
+const ComposerAgent = Schema.Struct({ provider: ProviderKind, models: Schema.Array(ComposerModel) });
 
 /** The levels from the least to the most, after an empty one while the agent decides. */
 export const ComposerEffort = Schema.Struct({
@@ -261,20 +259,6 @@ export const ComposerAction = UiSchema.TaggedEnum({
 });
 export type ComposerAction = typeof ComposerAction.Type;
 
-/**
- * The room the page keeps for the composer of the same id, in its own pixels. The app says how high it has to be
- * (`--composer-height`), and lays the composer there.
- */
-export const ComposerPlace = Schema.Struct({
-  x: Schema.Finite,
-  y: Schema.Finite,
-  width: Schema.Finite,
-  height: Schema.Finite,
-  /** The page shows something over all of it, such as an enlarged image. */
-  covered: Schema.Boolean,
-});
-export type ComposerPlace = typeof ComposerPlace.Type;
-
 /** Where something of the page is, in the page's own pixels. */
 export const PagePlace = Schema.Struct({
   x: Schema.Finite,
@@ -283,6 +267,17 @@ export const PagePlace = Schema.Struct({
   height: Schema.Finite,
 });
 export type PagePlace = typeof PagePlace.Type;
+
+/**
+ * The room the page keeps for the composer of the same id, in its own pixels. The app says how high it has to be
+ * (`--composer-height`), and lays the composer there.
+ */
+export const ComposerPlace = Schema.Struct({
+  ...PagePlace.fields,
+  /** The page shows something over all of it, such as an enlarged image. */
+  covered: Schema.Boolean,
+});
+export type ComposerPlace = typeof ComposerPlace.Type;
 
 /** The prompt of a git action in the timeline, which the app shows in a popover at the button that opened it. */
 export const GitPromptState = Schema.Struct({ text: Schema.String, button: PagePlace });

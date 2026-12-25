@@ -16,7 +16,6 @@ export type FileTreeMessage = typeof FileTreeMessage.Type;
 export const FileTreeEvents = UiSchema.TaggedEnum({
   SelectedFile: { file: Schema.String },
 });
-export type FileTreeEvents = typeof FileTreeEvents.Type;
 
 const treeOf = (files: ReadonlyArray<string>) => buildTree(files, (file) => file);
 

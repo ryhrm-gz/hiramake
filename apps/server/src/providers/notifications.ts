@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import { Option, Schema, Stream } from "effect";
+import { Equal, Option, Schema, Stream } from "effect";
 import {
   type AppEvent,
   applyStoredEvent,
@@ -42,7 +42,7 @@ const follow = (state: State, message: EventMessage): readonly [State, ReadonlyA
   return [
     { workspace, waiting, lastWords: nextLastWords(state.lastWords, event) },
     [
-      ...(isSame(waiting, state.waiting) ? [] : [{ _tag: "WaitingThreads" as const, threads: waiting }]),
+      ...(Equal.equals(waiting, state.waiting) ? [] : [{ _tag: "WaitingThreads" as const, threads: waiting }]),
       ...(notice === null ? [] : [notice]),
     ],
   ];
@@ -53,14 +53,6 @@ const waitingThreads = (workspace: WorkspaceState): WaitingThreads["threads"] =>
     .filter((thread) => thread.pendingApprovals.length > 0 && isListed(workspace, thread))
     .sort((a, b) => a.pendingApprovals[0]!.at.localeCompare(b.pendingApprovals[0]!.at))
     .map((thread) => named(workspace, thread));
-
-const isSame = (a: WaitingThreads["threads"], b: WaitingThreads["threads"]): boolean =>
-  a === b ||
-  (a.length === b.length &&
-    a.every(({ threadId, title, place }, i) => {
-      const other = b[i]!;
-      return threadId === other.threadId && title === other.title && place === other.place;
-    }));
 
 /** Whether the thread's project is still there for the user to open it in. */
 const isListed = (workspace: WorkspaceState, { projectId }: ThreadState): boolean =>

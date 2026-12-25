@@ -1,10 +1,11 @@
-import { Context, Effect, Schema, Stream } from "effect";
+import { Context, Effect, Schema } from "effect";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
+import { collectOutput } from "../host/collectOutput";
 
 /** GitHub's CLI, which has the user's account. Tests name one of their own. */
 export const GitHubCommand = Context.Reference<string>("hiramake/server/GitHubCommand", { defaultValue: () => "gh" });
 
-export class GitHubReadFailed extends Schema.TaggedError<GitHubReadFailed>()("GitHubReadFailed", {
+class GitHubReadFailed extends Schema.TaggedError<GitHubReadFailed>()("GitHubReadFailed", {
   message: Schema.String,
 }) {}
 
@@ -31,7 +32,8 @@ export const findMergedPullRequest = Effect.fnUntraced(
     spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
     input: { readonly cwd: string; readonly branch: string; readonly commit: string },
   ) {
-    const handle = yield* spawner.spawn(
+    const { exitCode, stdout, stderr } = yield* collectOutput(
+      spawner,
       ChildProcess.make(
         yield* GitHubCommand,
         [
@@ -51,15 +53,7 @@ export const findMergedPullRequest = Effect.fnUntraced(
         },
       ),
     );
-    const [stdout, stderr, exitCode] = yield* Effect.all(
-      [
-        Stream.mkString(Stream.decodeText(handle.stdout)),
-        Stream.mkString(Stream.decodeText(handle.stderr)),
-        handle.exitCode,
-      ],
-      { concurrency: "unbounded" },
-    );
-    if (Number(exitCode) !== 0) {
+    if (exitCode !== 0) {
       return yield* new GitHubReadFailed({ message: stderr.trim() || `exit code ${exitCode}` });
     }
     const pullRequests = yield* decode(stdout);
@@ -67,7 +61,6 @@ export const findMergedPullRequest = Effect.fnUntraced(
       ({ headRefOid, commits }) => headRefOid === input.commit || commits.some(({ oid }) => oid === input.commit),
     )?.number;
   },
-  Effect.scoped,
   Effect.timeout(timeout),
   Effect.mapError((err) => new GitHubReadFailed({ message: err.message })),
 );

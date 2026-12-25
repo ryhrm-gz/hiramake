@@ -6,8 +6,8 @@ import {
   EffortLevel,
   GitAction,
   MessageInput,
-  PermissionMode,
   ProviderKind,
+  WorktreeRemoval,
   WorktreeUse,
 } from "@hiramake/protocol";
 import { FollowUp } from "@hiramake/protocol/window";
@@ -24,80 +24,68 @@ export const failureMessage = (cause: Cause.Cause<CommandError>): string =>
     onNone: () => Cause.pretty(cause),
   });
 
-const hasTag = (err: unknown): err is { readonly _tag: string } =>
-  typeof err === "object" && err !== null && "_tag" in err && typeof err._tag === "string";
+type Client = HiramakeClient["Service"];
 
-export const formatApiError = (err: unknown): string => {
-  if (hasTag(err)) {
-    switch (err._tag) {
-      case "ThreadNotFound":
-        return `スレッドが見つかりません (${"threadId" in err ? String(err.threadId) : ""})`;
-      case "TurnInProgress":
-        return "このスレッドではすでにターンが実行中です";
-      case "QueuedMessageNotFound":
-        return "このメッセージはすでに送信または削除されています";
-      case "ApprovalNotFound":
-        return "承認リクエストはすでに処理されています";
-      case "ProviderUnavailable":
-        return "message" in err ? String(err.message) : "Provider を利用できません";
-      case "AttachmentNotFound":
-        return "添付ファイルが見つかりません。外してから添付し直してください";
-      case "AttachmentTooLarge":
-        return `添付ファイルが大きすぎます: ${"name" in err ? String(err.name) : ""}`;
-      case "AttachmentSaveFailed":
-        return `添付ファイルを保存できませんでした: ${"message" in err ? String(err.message) : ""}`;
-      case "ToolOutputNotFound":
-        return "出力は残っていません";
-      case "ProjectNotFound":
-        return `プロジェクトが見つかりません (${"cwd" in err ? String(err.cwd) : ""})`;
-      case "InvalidProjectPath":
-        return `無効なプロジェクトフォルダです (${"cwd" in err ? String(err.cwd) : ""})`;
-      case "NotAGitRepository":
-        return `Git リポジトリではありません — 先に \`git init\` を実行してください (${"cwd" in err ? String(err.cwd) : ""})`;
-      case "WorktreeCreationFailed":
-        return `Worktree を作成できませんでした: ${"message" in err ? String(err.message) : ""}`;
-      case "WorktreeNotFound":
-        return `Worktree が見つかりません (${"path" in err ? String(err.path) : ""})`;
-      case "WorktreeInUse":
-        return "この Worktree は使用中のため、自動では削除されません";
-      case "WorktreeRemovalFailed":
-        return `Worktree を削除できませんでした: ${"message" in err ? String(err.message) : ""}`;
-      case "ThreadArchived":
-        return "このスレッドの Worktree は削除されているため、メッセージを送信できません";
-      case "BaseBranchNotFound":
-        return "この Worktree の分岐元のブランチが見つかりません";
-      case "InvalidGitFilePath":
-        return `無効な Git ファイルパスです: ${"file" in err ? String(err.file) : ""}`;
-      case "FileNotFound":
-        return `ファイルが見つかりません: ${"file" in err ? String(err.file) : ""}`;
-      case "FileReadFailed":
-        return `ファイルを読み込めませんでした: ${"message" in err ? String(err.message) : ""}`;
-      case "GitCommandFailed":
-        return "message" in err ? String(err.message) : "Git コマンドの実行に失敗しました";
-      case "NothingToPush":
-        return "プッシュするコミットがありません";
-      case "PushRejected":
-        return "リモートのブランチに、まだ取り込んでいないコミットがあります。取り込んでからプッシュしてください";
-      case "NothingToMerge":
-        return "マージするコミットがありません";
-      case "MergeConflicts": {
-        const base = "baseBranch" in err ? String(err.baseBranch) : "分岐元";
-        return `${base} と競合するためマージできません。ブランチのメニューの「競合を解決」で、${base} を取り込んで解決できます`;
-      }
-      case "GitActionUnavailable":
-        return "いまの Worktree の状態では、この Git 操作を実行できません";
-      case "TerminalNotFound":
-        return `ターミナルが見つかりません (${"terminalId" in err ? String(err.terminalId) : ""})`;
-      case "TerminalCreationFailed":
-        return `ターミナルを起動できませんでした: ${"message" in err ? String(err.message) : ""}`;
-    }
+/** What any of the server's endpoints fails with, or the way to it. */
+type ApiError = {
+  [Name in keyof Client]: Client[Name] extends (...args: never) => Effect.Effect<infer _, infer E> ? E : never;
+}[keyof Client];
+
+export const formatApiError = (err: ApiError): string => {
+  switch (err._tag) {
+    case "ThreadNotFound":
+      return `スレッドが見つかりません (${err.threadId})`;
+    case "TurnInProgress":
+      return "このスレッドではすでにターンが実行中です";
+    case "QueuedMessageNotFound":
+      return "このメッセージはすでに送信または削除されています";
+    case "ApprovalNotFound":
+      return "承認リクエストはすでに処理されています";
+    case "AttachmentNotFound":
+      return "添付ファイルが見つかりません。外してから添付し直してください";
+    case "ToolOutputNotFound":
+      return "出力は残っていません";
+    case "ProjectNotFound":
+      return `プロジェクトが見つかりません (${err.cwd})`;
+    case "InvalidProjectPath":
+      return `無効なプロジェクトフォルダです (${err.cwd})`;
+    case "NotAGitRepository":
+      return `Git リポジトリではありません — 先に \`git init\` を実行してください (${err.cwd})`;
+    case "WorktreeCreationFailed":
+      return `Worktree を作成できませんでした: ${err.message}`;
+    case "WorktreeNotFound":
+      return `Worktree が見つかりません (${err.path})`;
+    case "WorktreeRemovalFailed":
+      return `Worktree を削除できませんでした: ${err.message}`;
+    case "ThreadArchived":
+      return "このスレッドの Worktree は削除されているため、メッセージを送信できません";
+    case "BaseBranchNotFound":
+      return "この Worktree の分岐元のブランチが見つかりません";
+    case "InvalidGitFilePath":
+      return `無効な Git ファイルパスです: ${err.file}`;
+    case "FileNotFound":
+      return `ファイルが見つかりません: ${err.file}`;
+    case "FileReadFailed":
+      return `ファイルを読み込めませんでした: ${err.message}`;
+    case "NothingToPush":
+      return "プッシュするコミットがありません";
+    case "PushRejected":
+      return "リモートのブランチに、まだ取り込んでいないコミットがあります。取り込んでからプッシュしてください";
+    case "NothingToMerge":
+      return "マージするコミットがありません";
+    case "MergeConflicts":
+      return `${err.baseBranch} と競合するためマージできません。git ボタンのメニューの「競合を解決」で、${err.baseBranch} を取り込んで解決できます`;
+    case "GitActionUnavailable":
+      return "いまの Worktree の状態では、この Git 操作を実行できません";
+    case "TerminalCreationFailed":
+      return `ターミナルを起動できませんでした: ${err.message}`;
+    default:
+      return err.message;
   }
-  if (err instanceof Error && err.message) return err.message;
-  if (typeof err === "object" && err !== null && "message" in err && typeof err.message === "string") {
-    return err.message;
-  }
-  return String(err);
 };
+
+/** Fails with a CommandError that says what went wrong at the server. */
+export const orCommandError = Effect.mapError((err: ApiError) => new CommandError({ message: formatApiError(err) }));
 
 /** Shows the system's dialog to pick a folder, which is the server's to show: a page never learns a folder's path. */
 export class PickDirectory extends Command.Service<PickDirectory>()("hiramake/ui/PickDirectory", {
@@ -110,7 +98,7 @@ export class PickDirectory extends Command.Service<PickDirectory>()("hiramake/ui
       return () =>
         client.pickDirectory().pipe(
           Effect.map(({ path }) => path),
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+          orCommandError,
         );
     }),
   );
@@ -126,10 +114,7 @@ export class AddProject extends Command.Service<AddProject>()("hiramake/ui/AddPr
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ cwd }) =>
-        client
-          .addProject({ payload: { cwd } })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+      return ({ cwd }) => client.addProject({ payload: { cwd } }).pipe(orCommandError);
     }),
   );
 }
@@ -172,17 +157,12 @@ export class RemoveProject extends Command.Service<RemoveProject>()("hiramake/ui
   args: {
     cwd: Schema.String,
   },
-  success: Schema.Struct({ cwd: Schema.String }),
   error: CommandError,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ cwd }) =>
-        client.removeProject({ query: { cwd } }).pipe(
-          Effect.as({ cwd }),
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        );
+      return ({ cwd }) => client.removeProject({ query: { cwd } }).pipe(orCommandError);
     }),
   );
 }
@@ -197,10 +177,7 @@ export class RunWorktreeSetup extends Command.Service<RunWorktreeSetup>()("hiram
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ path }) =>
-        client
-          .runWorktreeSetup({ payload: { path } })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+      return ({ path }) => client.runWorktreeSetup({ payload: { path } }).pipe(orCommandError);
     }),
   );
 }
@@ -216,10 +193,7 @@ export class CreateWorktree extends Command.Service<CreateWorktree>()("hiramake/
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ projectCwd }) =>
-        client
-          .createWorktree({ payload: { projectCwd } })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+      return ({ projectCwd }) => client.createWorktree({ payload: { projectCwd } }).pipe(orCommandError);
     }),
   );
 }
@@ -268,21 +242,13 @@ export class RemoveWorktree extends Command.Service<RemoveWorktree>()("hiramake/
     path: Schema.String,
   },
   mode: "concurrent",
-  success: Schema.Struct({
-    deletedThreadIds: Schema.Array(Schema.String),
-    branchDeleted: Schema.Boolean,
-    branchError: Schema.optional(Schema.String),
-    seq: Schema.Int,
-  }),
+  success: WorktreeRemoval,
   error: CommandError,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ path }) =>
-        client
-          .removeWorktree({ query: { path } })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+      return ({ path }) => client.removeWorktree({ query: { path } }).pipe(orCommandError);
     }),
   );
 }
@@ -306,7 +272,7 @@ export class DiscardWorktree extends Command.Service<DiscardWorktree>()("hiramak
         client.discardWorktree({ payload: { path } }).pipe(
           Effect.map(({ branchError }) => ({ kept: null, branchError: branchError ?? null })),
           Effect.catchTag("WorktreeInUse", ({ use }) => Effect.succeed({ kept: use, branchError: null })),
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+          orCommandError,
         );
     }),
   );
@@ -317,8 +283,7 @@ export class StartThread extends Command.Service<StartThread>()("hiramake/ui/Sta
     provider: ProviderKind,
     cwd: Schema.String,
     model: Schema.NullOr(Schema.String),
-    effort: Schema.optional(Schema.NullOr(EffortLevel)),
-    permissionMode: Schema.optional(PermissionMode),
+    effort: Schema.NullOr(EffortLevel),
     initialMessage: MessageInput,
   },
   success: Schema.Struct({ threadId: Schema.String }),
@@ -327,19 +292,18 @@ export class StartThread extends Command.Service<StartThread>()("hiramake/ui/Sta
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ provider, cwd, model, effort, permissionMode, initialMessage }) =>
+      return ({ provider, cwd, model, effort, initialMessage }) =>
         client
           .startThread({
             payload: {
               provider,
               cwd,
-              ...(model !== null && model !== "" ? { model } : {}),
-              ...(effort !== undefined && effort !== null ? { effort } : {}),
-              ...(permissionMode !== undefined ? { permissionMode } : {}),
+              ...(model !== null ? { model } : {}),
+              ...(effort !== null ? { effort } : {}),
               initialMessage,
             },
           })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+          .pipe(orCommandError);
     }),
   );
 }
@@ -354,9 +318,7 @@ export class SendGitAction extends Command.Service<SendGitAction>()("hiramake/ui
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
       return ({ threadId, action }) =>
-        client
-          .sendGitAction({ params: { threadId }, payload: { action } })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+        client.sendGitAction({ params: { threadId }, payload: { action } }).pipe(orCommandError);
     }),
   );
 }
@@ -387,7 +349,7 @@ export class StartGitAction extends Command.Service<StartGitAction>()("hiramake/
               ...(effort !== null ? { effort } : {}),
             },
           })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+          .pipe(orCommandError);
     }),
   );
 }
@@ -428,10 +390,7 @@ export class DeleteThread extends Command.Service<DeleteThread>()("hiramake/ui/D
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ threadId }) =>
-        client
-          .deleteThread({ params: { threadId } })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+      return ({ threadId }) => client.deleteThread({ params: { threadId } }).pipe(orCommandError);
     }),
   );
 }
@@ -453,7 +412,7 @@ export class SendTurn extends Command.Service<SendTurn>()("hiramake/ui/SendTurn"
             params: { threadId },
             payload: message,
           })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+          .pipe(orCommandError);
     }),
   );
 }
@@ -471,9 +430,10 @@ export class SendFollowUp extends Command.Service<SendFollowUp>()("hiramake/ui/S
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
       return ({ threadId, message, followUp }) =>
-        (followUp === "steer" ? client.steerTurn : client.queueMessage)({ params: { threadId }, payload: message }).pipe(
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        );
+        (followUp === "steer" ? client.steerTurn : client.queueMessage)({
+          params: { threadId },
+          payload: message,
+        }).pipe(orCommandError);
     }),
   );
 }
@@ -490,9 +450,7 @@ export class SendQueuedMessage extends Command.Service<SendQueuedMessage>()("hir
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
       return ({ threadId, messageId }) =>
-        client.sendQueuedMessage({ params: { threadId, messageId } }).pipe(
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        );
+        client.sendQueuedMessage({ params: { threadId, messageId } }).pipe(orCommandError);
     }),
   );
 }
@@ -508,9 +466,7 @@ export class RemoveQueuedMessage extends Command.Service<RemoveQueuedMessage>()(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
       return ({ threadId, messageId }) =>
-        client.removeQueuedMessage({ params: { threadId, messageId } }).pipe(
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        );
+        client.removeQueuedMessage({ params: { threadId, messageId } }).pipe(orCommandError);
     }),
   );
 }
@@ -519,17 +475,12 @@ export class InterruptThread extends Command.Service<InterruptThread>()("hiramak
   args: {
     threadId: Schema.String,
   },
-  success: Schema.Struct({ threadId: Schema.String }),
   error: CommandError,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ threadId }) =>
-        client.interrupt({ params: { threadId } }).pipe(
-          Effect.as({ threadId }),
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        );
+      return ({ threadId }) => client.interrupt({ params: { threadId } }).pipe(orCommandError);
     }),
   );
 }
@@ -544,7 +495,6 @@ export class RespondToApproval extends Command.Service<RespondToApproval>()("hir
     answers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   },
   mode: "concurrent",
-  success: Schema.Struct({ requestId: Schema.String }),
   error: CommandError,
 }) {
   static readonly layer = this.toLayer(
@@ -561,10 +511,7 @@ export class RespondToApproval extends Command.Service<RespondToApproval>()("hir
               ...(answers !== undefined ? { answers } : {}),
             },
           })
-          .pipe(
-            Effect.as({ requestId }),
-            Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-          );
+          .pipe(orCommandError);
     }),
   );
 }
@@ -574,7 +521,6 @@ export class SetModel extends Command.Service<SetModel>()("hiramake/ui/SetModel"
     threadId: Schema.String,
     model: Schema.String,
   },
-  success: Schema.Struct({ model: Schema.String }),
   error: CommandError,
 }) {
   static readonly layer = this.toLayer(
@@ -586,10 +532,7 @@ export class SetModel extends Command.Service<SetModel>()("hiramake/ui/SetModel"
             params: { threadId },
             payload: { model },
           })
-          .pipe(
-            Effect.as({ model }),
-            Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-          );
+          .pipe(orCommandError);
     }),
   );
 }
@@ -599,7 +542,6 @@ export class SetEffort extends Command.Service<SetEffort>()("hiramake/ui/SetEffo
     threadId: Schema.String,
     effort: EffortLevel,
   },
-  success: Schema.Struct({ effort: EffortLevel }),
   error: CommandError,
 }) {
   static readonly layer = this.toLayer(
@@ -611,44 +553,31 @@ export class SetEffort extends Command.Service<SetEffort>()("hiramake/ui/SetEffo
             params: { threadId },
             payload: { effort },
           })
-          .pipe(
-            Effect.as({ effort }),
-            Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-          );
+          .pipe(orCommandError);
     }),
   );
 }
 
 export class OpenInEditor extends Command.Service<OpenInEditor>()("hiramake/ui/OpenInEditor", {
   args: { path: Schema.String },
-  success: Schema.Struct({ path: Schema.String }),
   error: CommandError,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ path }) =>
-        client.openInEditor({ payload: { path } }).pipe(
-          Effect.as({ path }),
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        );
+      return ({ path }) => client.openInEditor({ payload: { path } }).pipe(orCommandError);
     }),
   );
 }
 
 export class OpenInTerminal extends Command.Service<OpenInTerminal>()("hiramake/ui/OpenInTerminal", {
   args: { path: Schema.String },
-  success: Schema.Struct({ path: Schema.String }),
   error: CommandError,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ path }) =>
-        client.openInTerminal({ payload: { path } }).pipe(
-          Effect.as({ path }),
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
-        );
+      return ({ path }) => client.openInTerminal({ payload: { path } }).pipe(orCommandError);
     }),
   );
 }

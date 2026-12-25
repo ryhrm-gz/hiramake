@@ -2,17 +2,29 @@ import { expect, test } from "bun:test";
 import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { HtmlScene } from "effect/ui/html/testing";
-import { PanelButtonsAction, SidebarAction, type SidePanelTab, TabBarAction } from "@hiramake/protocol/window";
+import {
+  MIN_PANE_WIDTH,
+  PanelButtonsAction,
+  SidebarAction,
+  type SidePanelTab,
+  TabBarAction,
+} from "@hiramake/protocol/window";
 import { AppNoDeps } from "../../src/components/app/App";
 import { PanelButtonsNoDeps } from "../../src/components/app/PanelButtons";
-import { MIN_SIDE_PANEL_WIDTH, SidePanelEvents } from "../../src/components/app/lib/SidePanelModel";
+import { SidePanelEvents } from "../../src/components/app/lib/SidePanelModel";
 import { SidePanelNoDeps } from "../../src/components/app/SidePanel";
 import { GitButtonNoDeps } from "../../src/components/app/GitButton";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
 import { CommandError, CopyText, OpenInEditor, OpenInTerminal, ShowToast } from "../../src/services/Commands";
 import { FilesPanelNoDeps } from "../../src/components/files/FilesPanel";
-import { sampleProviderCatalog } from "../../src/fixtures/workspace";
+import {
+  makeProject,
+  makeThread,
+  makeWorkspace,
+  makeWorktree,
+  sampleProviderCatalog,
+} from "../../src/fixtures/workspace";
 import { GitDiffPanelNoDeps } from "../../src/components/git/GitDiffPanel";
 import { GitDiffPanelEvents } from "../../src/components/git/lib/GitDiffPanelModel";
 import { AddPassageComment } from "../../src/services/PassageComments";
@@ -22,20 +34,8 @@ import { TerminalPanelNoDeps } from "../../src/components/terminal/TerminalPanel
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { loadLayout, SaveLayout } from "../../src/services/LayoutStore";
 import { defaultLayout, type Layout } from "../../src/state/Layout";
-import { makeProject, makeThread, makeWorkspace, makeWorktree } from "./lib/builders";
+import { withSaved } from "../globals";
 import { childProps, hasChild, launcherButton, sidePanelChildren, togglePanel } from "./lib/scene";
-
-/** Runs `load` with `saved` as what `localStorage` has under every key. */
-const withSaved = <A>(saved: string | null, load: () => A): A => {
-  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => saved } });
-  try {
-    return load();
-  } finally {
-    if (original === undefined) Reflect.deleteProperty(globalThis, "localStorage");
-    else Object.defineProperty(globalThis, "localStorage", original);
-  }
-};
 
 test("loadLayout starts with the default layout when none is saved or it doesn't parse", () => {
   const layout: Layout = {
@@ -84,7 +84,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
   const workspace = makeWorkspace({
     lastSeq: 2,
     projects: new Map([[repoPath, makeProject(repoPath, { addedSeq: 1 })]]),
-    worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat/login", 2)]]),
+    worktrees: new Map([[wtPath, makeWorktree(wtPath, repoPath, "feat/login")]]),
     threads: new Map([
       [
         "t1",
@@ -106,7 +106,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
       .expectBound({ newThreads: [`auto:${wtPath}`], ...sidePanelChildren(wtPath) });
-    expect(childProps(s, SidebarNoDeps)?.activePath).toBe(wtPath);
+    expect(childProps(s, SidebarNoDeps).activePath).toBe(wtPath);
 
     expect(childProps(s, SidePanelNoDeps).open).toBe(false);
     expect(hasChild(s, FilesPanelNoDeps)).toBe(false);
@@ -153,7 +153,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     s.childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.Resized({ width: 700 }));
     expect(childProps(s, SidePanelNoDeps).width).toBe(700);
     s.childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.Resized({ width: 10 }));
-    expect(childProps(s, SidePanelNoDeps).width).toBe(MIN_SIDE_PANEL_WIDTH);
+    expect(childProps(s, SidePanelNoDeps).width).toBe(MIN_PANE_WIDTH);
 
     // The width is saved once the edge is let go, not at each step
     s.expectNone().childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.FinishedResizing()).expectExact(SaveLayout);
@@ -161,7 +161,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
       layout: {
         ...defaultLayout,
         sidePanelOpen: true,
-        sidePanelWidth: MIN_SIDE_PANEL_WIDTH,
+        sidePanelWidth: MIN_PANE_WIDTH,
         sidePanelTabs: { [wtPath]: { items: ["files", "changes"], active: "changes" } },
       },
     });
@@ -203,19 +203,19 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     // What the sidebar's menu of a worktree does
     s.childEmit(SidebarNoDeps, SidebarAction.ClickedOpenInEditor({ path: wtPath })).expectExact(OpenInEditor);
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath });
-    s.resolve(OpenInEditor, { path: wtPath });
+    s.resolve(OpenInEditor, Component.noop);
 
     s.childEmit(SidebarNoDeps, SidebarAction.ClickedOpenInEditor({ path: wtPath })).fail(
       OpenInEditor,
       new CommandError({ message: "Editor failed to launch" }),
     );
-    expect(childProps(s, SidebarNoDeps)?.error).toMatch(/Editor failed to launch/);
+    expect(childProps(s, SidebarNoDeps).error).toMatch(/Editor failed to launch/);
     s.childEmit(SidebarNoDeps, SidebarAction.DismissedError());
-    expect(childProps(s, SidebarNoDeps)?.error).toBeNull();
+    expect(childProps(s, SidebarNoDeps).error).toBeNull();
 
     s.childEmit(SidebarNoDeps, SidebarAction.ClickedOpenInTerminal({ path: wtPath })).expectExact(OpenInTerminal);
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath });
-    s.resolve(OpenInTerminal, { path: wtPath });
+    s.resolve(OpenInTerminal, Component.noop);
 
     s.childEmit(SidebarNoDeps, SidebarAction.ClickedCopyPath({ path: wtPath })).expectExact(CopyText);
     expect(s.pending[0]?.command.args).toEqual({ text: wtPath });

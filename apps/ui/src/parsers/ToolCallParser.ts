@@ -2,7 +2,7 @@ import { Option, Predicate, Schema } from "effect";
 import { normalizeCwd } from "@hiramake/protocol";
 import { splitLines } from "./CodeHighlighter";
 
-export interface InlineSegment {
+interface InlineSegment {
   readonly text: string;
   readonly changed: boolean;
 }
@@ -16,25 +16,23 @@ export type TextDiffRow =
     }
   | { readonly _tag: "Collapsed"; readonly count: number };
 
-export interface ComputedTextDiff {
+interface ComputedTextDiff {
   readonly rows: ReadonlyArray<TextDiffRow>;
   readonly additions: number;
   readonly deletions: number;
 }
 
-export interface ParsedEditEntry {
-  readonly oldText: string;
-  readonly newText: string;
+interface ParsedEditEntry {
   readonly replaceAll: boolean;
   readonly diff: ComputedTextDiff;
 }
 
-export interface TodoDisplayItem {
+interface TodoDisplayItem {
   readonly label: string;
   readonly status: string;
 }
 
-export interface QuestionChoice {
+interface QuestionChoice {
   readonly label: string;
   readonly description: string | null;
   readonly preview: string | null;
@@ -138,32 +136,19 @@ export type ParsedToolInput =
   | {
       readonly _tag: "AskQuestion";
       readonly questions: ReadonlyArray<QuestionItem>;
-      readonly answers: Readonly<Record<string, string>> | null;
     }
   | {
       readonly _tag: "Raw";
       readonly inputJson: string;
     };
 
-export interface ToolSummaryMeta {
-  readonly subtitle: string | null;
-  readonly additions: number | null;
-  readonly deletions: number | null;
-}
-
 /** Formats a file path relative to `cwd` when inside it, otherwise returns it unchanged. */
 export const formatToolPath = (filePath: string, cwd?: string | undefined): string => {
   if (!cwd) return filePath;
   const root = normalizeCwd(cwd);
-  if (root === "") return filePath;
   if (filePath === root) return ".";
-  if (root === "/" || /^[A-Za-z]:[\\/]$/.test(root)) {
-    return filePath.startsWith(root) ? filePath.slice(root.length) : filePath;
-  }
-  if (filePath.startsWith(`${root}/`) || filePath.startsWith(`${root}\\`)) {
-    return filePath.slice(root.length + 1);
-  }
-  return filePath;
+  const folder = root === "/" ? root : `${root}/`;
+  return filePath.startsWith(folder) ? filePath.slice(folder.length) : filePath;
 };
 
 const CONTEXT_LINES = 3;
@@ -271,33 +256,15 @@ const collapseContextRows = (rows: ReadonlyArray<RawDiffLine>, hasChanges: boole
     const start = i;
     while (i < rows.length && rows[i]?.kind === "context") i++;
     const end = i;
-    const len = end - start;
-
-    const isLeading = start === 0;
-    const isTrailing = end === rows.length;
-
-    if (isLeading) {
-      if (len >= CONTEXT_LINES + MIN_COLLAPSE) {
-        out.push({ _tag: "Collapsed", count: len - CONTEXT_LINES });
-        out.push(...rows.slice(end - CONTEXT_LINES, end));
-      } else {
-        out.push(...rows.slice(start, end));
-      }
-    } else if (isTrailing) {
-      if (len >= CONTEXT_LINES + MIN_COLLAPSE) {
-        out.push(...rows.slice(start, start + CONTEXT_LINES));
-        out.push({ _tag: "Collapsed", count: len - CONTEXT_LINES });
-      } else {
-        out.push(...rows.slice(start, end));
-      }
+    // What stays in view of them: the lines next to a change.
+    const before = start === 0 ? 0 : CONTEXT_LINES;
+    const after = end === rows.length ? 0 : CONTEXT_LINES;
+    const hidden = end - start - before - after;
+    if (hidden >= MIN_COLLAPSE) {
+      out.push(...rows.slice(start, start + before), { _tag: "Collapsed", count: hidden });
+      out.push(...rows.slice(end - after, end));
     } else {
-      if (len >= 2 * CONTEXT_LINES + MIN_COLLAPSE) {
-        out.push(...rows.slice(start, start + CONTEXT_LINES));
-        out.push({ _tag: "Collapsed", count: len - 2 * CONTEXT_LINES });
-        out.push(...rows.slice(end - CONTEXT_LINES, end));
-      } else {
-        out.push(...rows.slice(start, end));
-      }
+      out.push(...rows.slice(start, end));
     }
   }
   return out;
@@ -335,58 +302,52 @@ export const computeTextDiff = (oldText: string, newText: string): ComputedTextD
     rawRows.push({ _tag: "Line", kind: "context", text: oldLines[p]! });
   }
 
-  if (m === 0 && n > 0) {
-    for (const line of midNew) rawRows.push({ _tag: "Line", kind: "add", text: line });
-  } else if (n === 0 && m > 0) {
-    for (const line of midOld) rawRows.push({ _tag: "Line", kind: "delete", text: line });
-  } else if (m > 0 && n > 0) {
-    if (m * n <= MAX_DP_CELLS) {
-      const cols = n + 1;
-      const dp = new Uint32Array((m + 1) * cols);
-      for (let i = m - 1; i >= 0; i--) {
-        const oldLine = midOld[i]!;
-        for (let j = n - 1; j >= 0; j--) {
-          if (oldLine === midNew[j]) {
-            dp[i * cols + j] = 1 + dp[(i + 1) * cols + (j + 1)]!;
-          } else {
-            const down = dp[(i + 1) * cols + j]!;
-            const right = dp[i * cols + (j + 1)]!;
-            dp[i * cols + j] = down >= right ? down : right;
-          }
-        }
-      }
-
-      let i = 0;
-      let j = 0;
-      while (i < m && j < n) {
-        if (midOld[i] === midNew[j]) {
-          rawRows.push({ _tag: "Line", kind: "context", text: midOld[i]! });
-          i++;
-          j++;
+  if (m * n <= MAX_DP_CELLS) {
+    const cols = n + 1;
+    const dp = new Uint32Array((m + 1) * cols);
+    for (let i = m - 1; i >= 0; i--) {
+      const oldLine = midOld[i]!;
+      for (let j = n - 1; j >= 0; j--) {
+        if (oldLine === midNew[j]) {
+          dp[i * cols + j] = 1 + dp[(i + 1) * cols + (j + 1)]!;
         } else {
           const down = dp[(i + 1) * cols + j]!;
           const right = dp[i * cols + (j + 1)]!;
-          if (down >= right) {
-            rawRows.push({ _tag: "Line", kind: "delete", text: midOld[i]! });
-            i++;
-          } else {
-            rawRows.push({ _tag: "Line", kind: "add", text: midNew[j]! });
-            j++;
-          }
+          dp[i * cols + j] = down >= right ? down : right;
         }
       }
-      while (i < m) {
-        rawRows.push({ _tag: "Line", kind: "delete", text: midOld[i]! });
-        i++;
-      }
-      while (j < n) {
-        rawRows.push({ _tag: "Line", kind: "add", text: midNew[j]! });
-        j++;
-      }
-    } else {
-      for (const line of midOld) rawRows.push({ _tag: "Line", kind: "delete", text: line });
-      for (const line of midNew) rawRows.push({ _tag: "Line", kind: "add", text: line });
     }
+
+    let i = 0;
+    let j = 0;
+    while (i < m && j < n) {
+      if (midOld[i] === midNew[j]) {
+        rawRows.push({ _tag: "Line", kind: "context", text: midOld[i]! });
+        i++;
+        j++;
+      } else {
+        const down = dp[(i + 1) * cols + j]!;
+        const right = dp[i * cols + (j + 1)]!;
+        if (down >= right) {
+          rawRows.push({ _tag: "Line", kind: "delete", text: midOld[i]! });
+          i++;
+        } else {
+          rawRows.push({ _tag: "Line", kind: "add", text: midNew[j]! });
+          j++;
+        }
+      }
+    }
+    while (i < m) {
+      rawRows.push({ _tag: "Line", kind: "delete", text: midOld[i]! });
+      i++;
+    }
+    while (j < n) {
+      rawRows.push({ _tag: "Line", kind: "add", text: midNew[j]! });
+      j++;
+    }
+  } else {
+    for (const line of midOld) rawRows.push({ _tag: "Line", kind: "delete", text: line });
+    for (const line of midNew) rawRows.push({ _tag: "Line", kind: "add", text: line });
   }
 
   for (let s = oldLines.length - suffixLen; s < oldLines.length; s++) {
@@ -417,7 +378,6 @@ const decodeJsonRecord = Schema.decodeUnknownOption(JsonRecordSchema);
 const BashSchema = Schema.Struct({
   command: OptString,
   CommandLine: OptString,
-  cmd: OptString,
   description: OptString,
   toolSummary: OptString,
   cwd: OptString,
@@ -429,12 +389,6 @@ const BashSchema = Schema.Struct({
   allowed_domains: OptStringArray,
 });
 const decodeBash = Schema.decodeUnknownOption(BashSchema);
-
-const ClaudeEditItemSchema = Schema.Struct({
-  old_string: Schema.String,
-  new_string: Schema.String,
-  replace_all: OptBoolean,
-});
 
 const AgyEditItemSchema = Schema.Struct({
   Target: Schema.String,
@@ -452,7 +406,6 @@ const EditSchema = Schema.Struct({
   Path: OptString,
   path: OptString,
   TargetFile: OptString,
-  edits: Schema.optional(Schema.NullOr(Schema.Array(ClaudeEditItemSchema))),
   Edits: Schema.optional(Schema.NullOr(Schema.Array(AgyEditItemSchema))),
   ReplacementChunks: Schema.optional(Schema.NullOr(Schema.Array(ReplacementChunkItemSchema))),
   old_string: OptString,
@@ -610,7 +563,6 @@ const AskQuestionSchema = Schema.Struct({
       ),
     ),
   ),
-  answers: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
 });
 const decodeAskQuestion = Schema.decodeUnknownOption(AskQuestionSchema);
 
@@ -625,25 +577,18 @@ const firstNonEmpty = (...values: ReadonlyArray<string | null | undefined>): str
   return null;
 };
 
-const firstNumber = (...values: ReadonlyArray<number | null | undefined>): number | null => {
-  for (const v of values) {
-    if (Predicate.isNumber(v) && Number.isFinite(v)) return v;
-  }
-  return null;
-};
-
 const tryParseBash = (raw: Record<string, unknown>): ParsedToolInput | null => {
   const decoded = decodeBash(raw);
   if (Option.isNone(decoded)) return null;
   const v = decoded.value;
-  const command = firstNonEmpty(v.command, v.CommandLine, v.cmd);
+  const command = firstNonEmpty(v.command, v.CommandLine);
   if (command === null) return null;
   return {
     _tag: "Bash",
     command,
     description: firstNonEmpty(v.description, v.toolSummary),
     cwd: firstNonEmpty(v.cwd, v.Cwd),
-    timeoutMs: firstNumber(v.timeout),
+    timeoutMs: v.timeout ?? null,
     background: v.run_in_background === true || v.IsDaemon === true,
     dangerouslyDisableSandbox: v.dangerouslyDisableSandbox === true,
     allowedDomains: v.allowed_domains ?? [],
@@ -651,8 +596,6 @@ const tryParseBash = (raw: Record<string, unknown>): ParsedToolInput | null => {
 };
 
 const makeEditEntry = (oldText: string, newText: string, replaceAll: boolean): ParsedEditEntry => ({
-  oldText,
-  newText,
   replaceAll,
   diff: computeTextDiff(oldText, newText),
 });
@@ -664,11 +607,7 @@ const tryParseEdit = (raw: Record<string, unknown>): ParsedToolInput | null => {
   const filePath = firstNonEmpty(v.file_path, v.Path, v.path, v.TargetFile);
 
   const entries: Array<ParsedEditEntry> = [];
-  if (v.edits && v.edits.length > 0) {
-    for (const item of v.edits) {
-      entries.push(makeEditEntry(item.old_string, item.new_string, item.replace_all === true));
-    }
-  } else if (v.Edits && v.Edits.length > 0) {
+  if (v.Edits && v.Edits.length > 0) {
     for (const item of v.Edits) {
       entries.push(makeEditEntry(item.Target, item.Replacement, false));
     }
@@ -724,13 +663,7 @@ const tryParseWrite = (raw: Record<string, unknown>, requireContent: boolean): P
   const v = decoded.value;
   const filePath = firstNonEmpty(v.file_path, v.Path, v.path, v.TargetFile);
   if (filePath === null) return null;
-  const content = Predicate.isString(v.content)
-    ? v.content
-    : Predicate.isString(v.Content)
-      ? v.Content
-      : Predicate.isString(v.CodeContent)
-        ? v.CodeContent
-        : null;
+  const content = v.content ?? v.Content ?? v.CodeContent ?? null;
   if (requireContent && content === null) return null;
   return {
     _tag: "Write",
@@ -751,10 +684,10 @@ const tryParseRead = (raw: Record<string, unknown>): ParsedToolInput | null => {
   return {
     _tag: "Read",
     filePath,
-    offset: firstNumber(v.offset),
-    limit: firstNumber(v.limit),
-    startLine: firstNumber(v.StartLine),
-    endLine: firstNumber(v.EndLine),
+    offset: v.offset ?? null,
+    limit: v.limit ?? null,
+    startLine: v.StartLine ?? null,
+    endLine: v.EndLine ?? null,
     pages: firstNonEmpty(v.pages),
   };
 };
@@ -879,21 +812,14 @@ const tryParseAskQuestion = (raw: Record<string, unknown>): ParsedToolInput | nu
 
     const options: Array<QuestionChoice> = [];
     for (const opt of q.options) {
-      if (Predicate.isString(opt)) {
-        const label = nonEmptyString(opt);
-        if (label !== null) {
-          options.push({ label, description: null, preview: null });
-        }
-      } else {
-        const label = nonEmptyString(opt.label);
-        if (label !== null) {
-          options.push({
-            label,
-            description: firstNonEmpty(opt.description),
-            preview: firstNonEmpty(opt.preview),
-          });
-        }
-      }
+      const choice: typeof QuestionOptionObjSchema.Type = Predicate.isString(opt) ? { label: opt } : opt;
+      const label = nonEmptyString(choice.label);
+      if (label === null) continue;
+      options.push({
+        label,
+        description: firstNonEmpty(choice.description),
+        preview: firstNonEmpty(choice.preview),
+      });
     }
     if (options.length === 0) return null;
 
@@ -905,180 +831,98 @@ const tryParseAskQuestion = (raw: Record<string, unknown>): ParsedToolInput | nu
     });
   }
 
-  return {
-    _tag: "AskQuestion",
-    questions,
-    answers: v.answers ?? null,
-  };
+  return { _tag: "AskQuestion", questions };
+};
+
+interface ToolKind {
+  /** What either provider calls such a tool, in lower case. */
+  readonly names: ReadonlyArray<string>;
+  /** A call of one surely changes no file. */
+  readonly readOnly: boolean;
+  readonly parse: (raw: Record<string, unknown>) => ParsedToolInput | null;
+}
+
+const TOOL_KINDS: ReadonlyArray<ToolKind> = [
+  { names: ["bash", "run_command", "execute"], readOnly: false, parse: tryParseBash },
+  {
+    names: ["edit", "edit_file", "replace_file_content", "multi_replace_file_content", "str_replace_editor"],
+    readOnly: false,
+    parse: tryParseEdit,
+  },
+  { names: ["apply_patch"], readOnly: false, parse: (raw) => tryParsePatch(raw, false) },
+  {
+    names: ["write", "write_file", "write_to_file", "create_file"],
+    readOnly: false,
+    parse: (raw) => tryParseWrite(raw, false),
+  },
+  { names: ["read", "read_file", "view_file"], readOnly: true, parse: tryParseRead },
+  { names: ["grep", "grep_search", "search_files"], readOnly: true, parse: tryParseGrep },
+  { names: ["glob", "find_by_name"], readOnly: true, parse: (raw) => tryParseGlob(raw, false) },
+  { names: ["list_dir"], readOnly: true, parse: (raw) => tryParseGlob(raw, true) },
+  { names: ["webfetch", "read_url_content"], readOnly: true, parse: tryParseWebFetch },
+  { names: ["websearch", "search_web"], readOnly: true, parse: tryParseWebSearch },
+  { names: ["agent", "task", "invoke_subagent"], readOnly: false, parse: tryParseAgent },
+  { names: ["notebookedit"], readOnly: false, parse: tryParseNotebookEdit },
+  { names: ["todowrite", "update_steps"], readOnly: true, parse: tryParseTodo },
+  { names: ["askuserquestion", "ask_question"], readOnly: true, parse: tryParseAskQuestion },
+];
+
+const kindByName = new Map(TOOL_KINDS.flatMap((kind) => kind.names.map((name) => [name, kind] as const)));
+
+const kindOf = (toolName: string): ToolKind | undefined => kindByName.get(toolName.trim().toLowerCase());
+
+/** Whether a call of `toolName` surely changes no file. An unknown tool may. */
+export const isReadOnlyTool = (toolName: string): boolean => kindOf(toolName)?.readOnly === true;
+
+/** The input of a tool that is not known by its name, told by what is in it. */
+const guessInput = (raw: Record<string, unknown>): ParsedToolInput | null => {
+  const isCommand =
+    Predicate.isString(raw.CommandLine) ||
+    (Predicate.isString(raw.command) && !Predicate.isString(raw.file_path) && !Predicate.isString(raw.old_string));
+  return (
+    tryParseEdit(raw) ?? tryParsePatch(raw, true) ?? (isCommand ? tryParseBash(raw) : null) ?? tryParseWrite(raw, true)
+  );
 };
 
 /** Parses tool input JSON into a structured representation for rich rendering, falling back to `Raw`. */
-/** The tools, of either provider, that only read: a call of one changes no file. */
-const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
-  "read",
-  "read_file",
-  "view_file",
-  "grep",
-  "grep_search",
-  "search_files",
-  "ripgrep",
-  "rg",
-  "glob",
-  "find_by_name",
-  "list_dir",
-  "webfetch",
-  "read_url_content",
-  "websearch",
-  "search_web",
-  "todowrite",
-  "update_steps",
-  "askuserquestion",
-  "ask_question",
-]);
-
-/** Whether a call of `toolName` surely changes no file. An unknown tool may. */
-export const isReadOnlyTool = (toolName: string): boolean => READ_ONLY_TOOLS.has(toolName.trim().toLowerCase());
-
 export const parseToolInput = (toolName: string, inputJson: string): ParsedToolInput => {
-  const recordOpt = decodeJsonRecord(inputJson);
-  if (Option.isNone(recordOpt)) {
-    return { _tag: "Raw", inputJson };
-  }
-  const raw = recordOpt.value;
-  const normalized = toolName.trim().toLowerCase();
-
-  let parsed: ParsedToolInput | null = null;
-  let matchedExplicitName = true;
-
-  switch (normalized) {
-    case "bash":
-    case "run_command":
-    case "shell":
-    case "execute":
-    case "execute_command":
-    case "terminal":
-      parsed = tryParseBash(raw);
-      break;
-    case "edit":
-    case "multiedit":
-    case "edit_file":
-    case "replace_file_content":
-    case "multi_replace_file_content":
-    case "str_replace_editor":
-      parsed = tryParseEdit(raw);
-      break;
-    case "apply_patch":
-    case "patch":
-      parsed = tryParsePatch(raw, false);
-      break;
-    case "write":
-    case "write_file":
-    case "write_to_file":
-    case "create_file":
-      parsed = tryParseWrite(raw, false);
-      break;
-    case "read":
-    case "read_file":
-    case "view_file":
-      parsed = tryParseRead(raw);
-      break;
-    case "grep":
-    case "grep_search":
-    case "search_files":
-    case "ripgrep":
-    case "rg":
-      parsed = tryParseGrep(raw);
-      break;
-    case "glob":
-    case "find_by_name":
-      parsed = tryParseGlob(raw, false);
-      break;
-    case "list_dir":
-      parsed = tryParseGlob(raw, true);
-      break;
-    case "webfetch":
-    case "read_url_content":
-      parsed = tryParseWebFetch(raw);
-      break;
-    case "websearch":
-    case "search_web":
-      parsed = tryParseWebSearch(raw);
-      break;
-    case "agent":
-    case "task":
-    case "invoke_subagent":
-      parsed = tryParseAgent(raw);
-      break;
-    case "notebookedit":
-      parsed = tryParseNotebookEdit(raw);
-      break;
-    case "todowrite":
-    case "update_steps":
-      parsed = tryParseTodo(raw);
-      break;
-    case "askuserquestion":
-    case "ask_question":
-      parsed = tryParseAskQuestion(raw);
-      break;
-    default:
-      matchedExplicitName = false;
-      break;
-  }
-
-  if (!matchedExplicitName && !normalized.startsWith("mcp__")) {
-    const canFallbackBash =
-      Predicate.isString(raw.CommandLine) ||
-      (Predicate.isString(raw.command) && !Predicate.isString(raw.file_path) && !Predicate.isString(raw.old_string));
-    parsed =
-      tryParseEdit(raw) ??
-      tryParsePatch(raw, true) ??
-      (canFallbackBash ? tryParseBash(raw) : null) ??
-      tryParseWrite(raw, true);
-  }
-
+  const record = decodeJsonRecord(inputJson);
+  if (Option.isNone(record)) return { _tag: "Raw", inputJson };
+  const kind = kindOf(toolName);
+  const isMcp = toolName.trim().toLowerCase().startsWith("mcp__");
+  const parsed = kind !== undefined ? kind.parse(record.value) : isMcp ? null : guessInput(record.value);
   return parsed ?? { _tag: "Raw", inputJson };
 };
 
 const compactLine = (text: string): string => text.trim().replace(/\s+/g, " ");
 
-/** Produces a concise one-line summary and optional line diff counts for collapsed tool headers. */
-export const summarizeToolInput = (parsed: ParsedToolInput, cwd?: string | undefined): ToolSummaryMeta => {
+/** Produces a concise one-line summary for collapsed tool headers. */
+export const summarizeToolInput = (parsed: ParsedToolInput, cwd?: string | undefined): string | null => {
   switch (parsed._tag) {
     case "Bash": {
       const lines = parsed.command.trim().split(/\r?\n/);
-      const firstLine = compactLine(lines[0] ?? "");
-      if (firstLine === "") return { subtitle: null, additions: null, deletions: null };
+      const firstLine = compactLine(lines[0]!);
       const extra = lines.length - 1;
       const suffix = extra > 0 ? ` (+${extra} 行)` : "";
-      return { subtitle: `$ ${firstLine}${suffix}`, additions: null, deletions: null };
+      return `$ ${firstLine}${suffix}`;
     }
     case "Edit": {
       const pathLabel = parsed.filePath !== null ? formatToolPath(parsed.filePath, cwd) : null;
       const editCount = parsed.edits.length;
-      const subtitle =
-        pathLabel !== null
-          ? editCount > 1
-            ? `${pathLabel} (${editCount} 件の編集)`
-            : pathLabel
-          : editCount > 1
-            ? `${editCount} 件の編集`
-            : null;
-      return {
-        subtitle,
-        additions: parsed.totalAdditions,
-        deletions: parsed.totalDeletions,
-      };
+      return pathLabel !== null
+        ? editCount > 1
+          ? `${pathLabel} (${editCount} 件の編集)`
+          : pathLabel
+        : editCount > 1
+          ? `${editCount} 件の編集`
+          : null;
     }
     case "Patch":
-      return {
-        subtitle: parsed.filePath !== null ? formatToolPath(parsed.filePath, cwd) : "patch",
-        additions: null,
-        deletions: null,
-      };
+      return parsed.filePath !== null ? formatToolPath(parsed.filePath, cwd) : "patch";
     case "Write": {
       const rel = formatToolPath(parsed.filePath, cwd);
       const linesSuffix = parsed.lineCount !== null ? ` (${parsed.lineCount} 行)` : "";
-      return { subtitle: `${rel}${linesSuffix}`, additions: null, deletions: null };
+      return `${rel}${linesSuffix}`;
     }
     case "Read": {
       const rel = formatToolPath(parsed.filePath, cwd);
@@ -1099,42 +943,37 @@ export const summarizeToolInput = (parsed: ParsedToolInput, cwd?: string | undef
       } else if (parsed.pages !== null) {
         suffix = ` (pages ${parsed.pages})`;
       }
-      return { subtitle: `${rel}${suffix}`, additions: null, deletions: null };
+      return `${rel}${suffix}`;
     }
     case "Grep": {
       const scope = parsed.path !== null ? ` in ${formatToolPath(parsed.path, cwd)}` : "";
-      return { subtitle: `/${parsed.pattern}/${scope}`, additions: null, deletions: null };
+      return `/${parsed.pattern}/${scope}`;
     }
     case "Glob": {
       const relPath = parsed.path !== null ? formatToolPath(parsed.path, cwd) : null;
-      const subtitle =
-        parsed.pattern !== null && relPath !== null ? `${parsed.pattern} in ${relPath}` : (parsed.pattern ?? relPath);
-      return { subtitle, additions: null, deletions: null };
+      if (parsed.pattern === null) return relPath;
+      return relPath === null ? parsed.pattern : `${parsed.pattern} in ${relPath}`;
     }
     case "WebFetch":
-      return { subtitle: parsed.url, additions: null, deletions: null };
+      return parsed.url;
     case "WebSearch":
-      return { subtitle: `"${parsed.query}"`, additions: null, deletions: null };
+      return `"${parsed.query}"`;
     case "Agent": {
       const fallbackPrompt = parsed.prompt !== null ? compactLine(parsed.prompt.split(/\r?\n/)[0] ?? "") : null;
-      const subtitle = parsed.description ?? parsed.subagentType ?? (fallbackPrompt || null);
-      return { subtitle, additions: null, deletions: null };
+      return parsed.description ?? parsed.subagentType ?? (fallbackPrompt || null);
     }
     case "NotebookEdit": {
       const rel = formatToolPath(parsed.notebookPath, cwd);
       const mode = parsed.editMode !== null ? ` (${parsed.editMode})` : "";
-      return { subtitle: `${rel}${mode}`, additions: null, deletions: null };
+      return `${rel}${mode}`;
     }
     case "Todo": {
       const doneCount = parsed.items.filter((i) => i.status === "completed" || i.status === "done").length;
-      return { subtitle: `${doneCount}/${parsed.items.length} 完了`, additions: null, deletions: null };
+      return `${doneCount}/${parsed.items.length} 完了`;
     }
-    case "AskQuestion": {
-      const subtitle =
-        parsed.questions.length === 1 ? (parsed.questions[0]?.question ?? null) : `${parsed.questions.length} 件の質問`;
-      return { subtitle, additions: null, deletions: null };
-    }
+    case "AskQuestion":
+      return parsed.questions.length === 1 ? parsed.questions[0]!.question : `${parsed.questions.length} 件の質問`;
     case "Raw":
-      return { subtitle: null, additions: null, deletions: null };
+      return null;
   }
 };

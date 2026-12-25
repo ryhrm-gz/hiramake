@@ -9,11 +9,10 @@ import Testing
 private typealias Fields = [String: Any]
 
 /// The rows whose state is not the same as before, by the project's or the worktree's place.
-private struct Changed: Equatable, CustomStringConvertible {
+private struct Changed: Equatable {
   var projects: [Int] = []
   /// Of the first project.
   var worktrees: [Int] = []
-  var description: String { "projects \(projects), worktrees \(worktrees)" }
 }
 
 @MainActor
@@ -24,8 +23,7 @@ private struct Sidebar {
   static let gitWorktree = 2
 
   init() throws {
-    let url = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/window.json")
-    let json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: [Fields]])
+    let json = try #require(JSONSerialization.jsonObject(with: fixtureData("window")) as? [String: [Fields]])
     func told(_ part: String) throws -> Fields {
       try #require(json["parts"]?.first { $0["part"] as? String == part }?["state"] as? Fields)
     }

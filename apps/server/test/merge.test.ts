@@ -11,59 +11,18 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { query } from "@anthropic-ai/claude-agent-sdk";
-import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer } from "effect";
-import * as Database from "../src/store/Database";
-import { EventStore } from "../src/store/EventStore";
-import { Git, parseWorktreeOf } from "../src/git/Git";
+import { Effect } from "effect";
+import { parseWorktreeOf } from "../src/git/Git";
 import { GitService } from "../src/git/GitService";
 import { ProjectService } from "../src/projects/ProjectService";
-import { ProviderService } from "../src/providers/ProviderService";
-import { AcpError } from "../src/providers/AcpClient";
-import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
-import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
-import { TerminalService } from "../src/host/TerminalService";
 import { WorktreeService } from "../src/projects/WorktreeService";
-import { WorktreeSetupService } from "../src/projects/WorktreeSetupService";
-import { tempAttachmentsLayer } from "./attachments";
+import { commitFile, git, initRepo } from "./repo";
+import { testServices } from "./server";
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-merge-")));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-const git = (cwd: string, ...args: ReadonlyArray<string>) => {
-  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`);
-  return result.stdout.toString().trimEnd();
-};
 const write = (cwd: string, file: string, text: string) => writeFileSync(join(cwd, file), text);
-/** Commits `text` as the whole of `file`. */
-const commitFile = (cwd: string, file: string, text: string) => {
-  write(cwd, file, text);
-  git(cwd, "add", file);
-  git(cwd, "commit", "-q", "-m", `${file}: ${text}`);
-};
-
-const Live = Layer.mergeAll(
-  ProjectService.layer,
-  WorktreeService.layer({ defaultRoot: join(dir, "worktrees") }),
-  GitService.layer,
-).pipe(
-  Layer.provideMerge(ProviderService.layer),
-  Layer.provideMerge(TerminalService.layer),
-  Layer.provideMerge(WorktreeSetupService.layer),
-  Layer.provideMerge(
-    ClaudeAdapter.layerWith((() => {
-      throw new Error("unused");
-    }) as unknown as typeof query),
-  ),
-  Layer.provideMerge(AntigravityAdapter.layerWith(() => Effect.fail(new AcpError({ message: "unused" })))),
-  Layer.provideMerge(EventStore.layer),
-  Layer.provideMerge(tempAttachmentsLayer),
-  Layer.provideMerge(Database.layer(":memory:")),
-  Layer.provideMerge(Git.layer),
-  Layer.provideMerge(BunServices.layer),
-);
 
 let repos = 0;
 /** Runs `body` with a project on main and a worktree created from it. */
@@ -78,17 +37,13 @@ const withWorktree = <E>(
 ) =>
   Effect.gen(function* () {
     const repo = join(dir, `repo-${++repos}`);
-    mkdirSync(repo);
-    git(repo, "init", "-q", "-b", "main");
-    git(repo, "config", "user.email", "test@example.com");
-    git(repo, "config", "user.name", "Test");
-    git(repo, "config", "commit.gpgsign", "false");
+    initRepo(repo);
     commitFile(repo, "a.txt", "one\n");
     yield* (yield* ProjectService).addProject(repo);
     const { path, branch } = yield* (yield* WorktreeService).createWorktree(repo);
     const { mergeIntoBase, mergeFromBase } = yield* GitService;
     yield* body({ repo, path, branch, merge: mergeIntoBase(path), takeIn: mergeFromBase(path) });
-  }).pipe(Effect.scoped, Effect.provide(Live), Effect.runPromise);
+  }).pipe(Effect.scoped, Effect.provide(testServices({ worktreeRoot: join(dir, "worktrees") })), Effect.runPromise);
 
 test("fast-forwards the base branch where it is checked out, and leaves what is uncommitted in both", () =>
   withWorktree(

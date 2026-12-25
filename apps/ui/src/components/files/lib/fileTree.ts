@@ -1,12 +1,12 @@
 /** A folder of the tree. `path` is the whole path, without a slash at its end. */
-export interface TreeFolder<A> {
+interface TreeFolder<A> {
   readonly path: string;
   readonly name: string;
   readonly folders: ReadonlyArray<TreeFolder<A>>;
   readonly files: ReadonlyArray<TreeFile<A>>;
 }
 
-export interface TreeFile<A> {
+interface TreeFile<A> {
   readonly path: string;
   readonly name: string;
   readonly item: A;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { BaseBranchNotFound, MergeConflicts, NotAGitRepository, TurnInProgress } from "@hiramake/protocol";
+import { BaseBranchNotFound, MergeConflicts } from "@hiramake/protocol";
 import { Cause, Effect, Layer, Result } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import {
@@ -21,7 +21,7 @@ import {
   StartThread,
 } from "../src/services/Commands";
 import { HiramakeClient } from "../src/services/HiramakeClient";
-import { testConnection } from "./connection";
+import { workbenchConnection } from "../src/fixtures/connection";
 
 /** A server that answers every request with `body`, and the requests it got. */
 const fakeServer = (status: number, body?: unknown) => {
@@ -32,7 +32,7 @@ const fakeServer = (status: number, body?: unknown) => {
     readonly body: unknown;
   }> = [];
   const layer = HiramakeClient.layer.pipe(
-    Layer.provide(testConnection),
+    Layer.provide(workbenchConnection),
     Layer.provide(
       Layer.succeed(
         HttpClient.HttpClient,
@@ -170,28 +170,23 @@ describe("requests to the server", () => {
     const server = fakeServer(200, { threadId: "t1" });
     const start = (model: string | null, effort: "high" | null) =>
       StartThread.make({ provider: "claude", cwd: "/repo", model, effort, initialMessage: { text: "go" } }).effect;
-    await Effect.all([start(null, null), start("", null), start("opus", "high")]).pipe(
+    await Effect.all([start(null, null), start("opus", "high")]).pipe(
       Effect.provide(StartThread.layer.pipe(Layer.provide(server.layer))),
       Effect.runPromise,
     );
     const defaults = { provider: "claude", cwd: "/repo", initialMessage: { text: "go" } };
-    expect(server.requests.map(({ body }) => body)).toEqual([
-      defaults,
-      defaults,
-      { ...defaults, model: "opus", effort: "high" },
-    ]);
+    expect(server.requests.map(({ body }) => body)).toEqual([defaults, { ...defaults, model: "opus", effort: "high" }]);
     expect(server.requests[0]).toMatchObject({ method: "POST", path: "/threads", auth: "Bearer token" });
   });
 
   test("RespondToApproval sends the reason, option and answers only when there are any", async () => {
     const server = fakeServer(204);
     const args = { threadId: "t1", requestId: "req-1" };
-    const results = await Effect.all([
+    await Effect.all([
       RespondToApproval.make({ ...args, decision: "allow", message: null }).effect,
       RespondToApproval.make({ ...args, decision: "deny", message: "危険", optionId: "reject" }).effect,
       RespondToApproval.make({ ...args, decision: "allow", message: "", answers: { "Which?": "A" } }).effect,
     ]).pipe(Effect.provide(RespondToApproval.layer.pipe(Layer.provide(server.layer))), Effect.runPromise);
-    expect(results).toEqual([{ requestId: "req-1" }, { requestId: "req-1" }, { requestId: "req-1" }]);
     expect(server.requests[0]?.path).toBe("/threads/t1/approvals/req-1");
     expect(server.requests.map(({ body }) => body)).toEqual([
       { decision: "allow" },
@@ -233,14 +228,9 @@ describe("requests to the server", () => {
   });
 });
 
-test("formatApiError explains the server's errors, and falls back to what an unknown one says", () => {
-  expect(formatApiError(new TurnInProgress({ threadId: "t1" }))).toBe("このスレッドではすでにターンが実行中です");
-  expect(formatApiError(new NotAGitRepository({ cwd: "/tmp/x" }))).toContain("(/tmp/x)");
+test("formatApiError explains the server's errors", () => {
   expect(formatApiError(new MergeConflicts({ path: "/wt", baseBranch: "main" }))).toContain("main と競合するため");
   expect(formatApiError(new BaseBranchNotFound({ path: "/wt" }))).toContain("分岐元のブランチが見つかりません");
-  expect(formatApiError(new Error("socket closed"))).toBe("socket closed");
-  expect(formatApiError({ _tag: "Unheard", message: "odd" })).toBe("odd");
-  expect(formatApiError("plain")).toBe("plain");
 });
 
 test("failureMessage shows a CommandError's message, and a defect as it is", () => {

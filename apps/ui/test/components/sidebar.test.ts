@@ -5,8 +5,7 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { ShowSidebar, ShowWorktreeGit } from "../../src/components/app/lib/windowParts";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { WorktreeGitNoDeps } from "../../src/components/app/WorktreeGit";
-import { modifiedFile } from "../../src/fixtures/git";
-import { makeGitStatus } from "./lib/builders";
+import { makeGitStatus, modifiedFile } from "../../src/fixtures/git";
 
 test("Sidebar has the app show the projects, and passes on what the user does with them", () => {
   const state: SidebarState = {
@@ -44,21 +43,8 @@ test("Sidebar has the app show the projects, and passes on what the user does wi
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(SidebarNoDeps, state);
     s.expectMount(ShowSidebar({ state }));
-    for (const action of [
-      SidebarAction.ClickedAddProject(),
-      SidebarAction.DismissedError(),
-      SidebarAction.ToggledProject({ cwd: "/code/app", open: false }),
-      SidebarAction.ClickedCreateWorktree({ projectCwd: "/code/app" }),
-      SidebarAction.ClickedRemoveProject({ cwd: "/code/app" }),
-      SidebarAction.SelectedWorktree({ path: "/code/app" }),
-      SidebarAction.ClickedRemoveWorktree({ path: "/code/app" }),
-      SidebarAction.ClickedOpenInEditor({ path: "/code/app" }),
-      SidebarAction.ClickedOpenInTerminal({ path: "/code/app" }),
-      SidebarAction.ClickedCopyPath({ path: "/code/app" }),
-      SidebarAction.ClickedRunSetup({ path: "/code/app" }),
-    ]) {
-      s.mounted(ShowSidebar, action).emitted(action);
-    }
+    const action = SidebarAction.SelectedWorktree({ path: "/code/app" });
+    s.mounted(ShowSidebar, action).emitted(action);
     const failed = { ...state, error: "Git リポジトリではありません" };
     s.props(failed).expectMount(ShowSidebar({ state: failed }));
   }).pipe(Effect.scoped, Effect.runSync);

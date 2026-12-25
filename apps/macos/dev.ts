@@ -5,7 +5,8 @@
  * - The window shows the page of the Rsbuild dev server, which loads it again or replaces its styles.
  * - `apps/server/src/main.ts` runs with `bun --watch`, which starts it anew. The page stays logged in.
  *
- * Only a change to the app itself needs this run again. Variables that are set win.
+ * Only a change to the app itself needs this run again. `HIRAMAKE_HOME`, `HIRAMAKE_PORT` and
+ * `HIRAMAKE_WORKTREE_ROOT` win if they are set.
  */
 import { chmod, cp, mkdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";

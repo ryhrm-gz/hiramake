@@ -15,27 +15,17 @@ import {
   PickDirectory,
   RemoveProject,
 } from "../../src/services/Commands";
-import { sampleProviderCatalog } from "../../src/fixtures/workspace";
+import {
+  makeProject,
+  makeThread,
+  makeWorkspace,
+  makeWorktree,
+  sampleProviderCatalog,
+} from "../../src/fixtures/workspace";
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { defaultLayout } from "../../src/state/Layout";
-import { makeProject, makeThread, makeWorkspace, makeWorktree } from "./lib/builders";
 import { childProps, sidePanelChildren } from "./lib/scene";
-
-test("App shows initial connecting state before workspace loads", () => {
-  Effect.gen(function* () {
-    const s = yield* HtmlScene.make(AppNoDeps, {});
-    s.keepPending("workspace")
-      .keepPending("providerModels")
-      .expect(HtmlLocator.role("heading", { name: "サーバーに接続中" }))
-      .toExist();
-    expect(childProps(s, SidebarNoDeps)).toMatchObject({
-      connected: false,
-      addingProject: false,
-      projects: [],
-    });
-  }).pipe(Effect.scoped, Effect.runSync);
-});
 
 test("App shows empty state when connected with no projects, and adds a project via folder picker", () => {
   Effect.gen(function* () {
@@ -197,7 +187,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
             ...workspace.worktrees,
             [
               "/Users/me/hiramake/hiramake/new1",
-              makeWorktree("/Users/me/hiramake/hiramake/new1", "/Users/me/hiramake", "new1", 6),
+              makeWorktree("/Users/me/hiramake/hiramake/new1", "/Users/me/hiramake", "new1", { createdSeq: 6 }),
             ],
           ]),
         }),
@@ -230,9 +220,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
       .resolve(ConfirmRemoveProject, true)
       .expectExact(RemoveProject);
     expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/hiramake" });
-    s.resolve(RemoveProject, { cwd: "/Users/me/hiramake" })
-      .resolve(SaveOpenTabs, Component.noop)
-      .resolve(SaveLayout, Component.noop);
+    s.resolve(RemoveProject, Component.noop).resolve(SaveOpenTabs, Component.noop).resolve(SaveLayout, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -262,7 +250,7 @@ test("App asks nothing of the server before it is connected", () => {
       .keepPending("providerModels")
       .expect(HtmlLocator.role("heading", { name: "サーバーに接続中" }))
       .toExist();
-    expect(childProps(s, SidebarNoDeps).connected).toBe(false);
+    expect(childProps(s, SidebarNoDeps)).toMatchObject({ connected: false, addingProject: false, projects: [] });
     s.childEmit(SidebarNoDeps, SidebarAction.ClickedAddProject())
       .childEmit(SidebarNoDeps, SidebarAction.ClickedCreateWorktree({ projectCwd: "/Users/me/hiramake" }))
       .childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveProject({ cwd: "/Users/me/hiramake" }))

@@ -10,7 +10,7 @@ import {
   MergedPullRequest,
 } from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";
-import { CommandError, formatApiError } from "./Commands";
+import { CommandError, orCommandError } from "./Commands";
 import { WorktreeFileContent, WorktreeFileList } from "./FileQueries";
 import { ShownWorktree } from "./ShownWorktree";
 
@@ -33,9 +33,7 @@ export class WorktreeGitStatus extends Query.Service<WorktreeGitStatus>()("hiram
       const shown = yield* ShownWorktree;
       const reads = yield* Semaphore.make(GIT_STATUS_READS);
       return Effect.fnUntraced(function* ({ path }) {
-        const read = client
-          .getGitStatus({ query: { path } })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+        const read = client.getGitStatus({ query: { path } }).pipe(orCommandError);
         if ((yield* Ref.get(shown)) !== path) {
           // When all are read again, the shown one takes its place first.
           yield* Effect.yieldNow;
@@ -68,7 +66,7 @@ export class WorktreeMergedPullRequest extends Query.Service<WorktreeMergedPullR
       return ({ path }) =>
         client.getMergedPullRequest({ query: { path } }).pipe(
           Effect.map(({ pullRequest }) => pullRequest),
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+          orCommandError,
         );
     }),
   );
@@ -87,10 +85,7 @@ export class WorktreeGitBranchChanges extends Query.Service<WorktreeGitBranchCha
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ path }) =>
-        client
-          .getGitBranchChanges({ query: { path } })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+      return ({ path }) => client.getGitBranchChanges({ query: { path } }).pipe(orCommandError);
     }),
   );
 }
@@ -112,7 +107,7 @@ export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("hiramake/
       return ({ path, file, origPath, scope }) =>
         client
           .getGitDiff({ query: { path, file, scope, ...(origPath !== null ? { origPath } : {}) } })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+          .pipe(orCommandError);
     }),
   );
 }
@@ -127,7 +122,7 @@ const worktreeReads = (path: string) => [
 ];
 
 /** The same of every worktree. */
-const allWorktreeReads = [
+export const allWorktreeReads = [
   WorktreeGitStatus,
   WorktreeGitBranchChanges,
   WorktreeGitDiff,
@@ -146,10 +141,7 @@ export class PushBranch extends Command.Service<PushBranch>()("hiramake/ui/PushB
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ path }) =>
-        client
-          .pushBranch({ payload: { path } })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+      return ({ path }) => client.pushBranch({ payload: { path } }).pipe(orCommandError);
     }),
   );
 }
@@ -165,10 +157,7 @@ export class MergeIntoBase extends Command.Service<MergeIntoBase>()("hiramake/ui
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ path }) =>
-        client
-          .mergeIntoBase({ payload: { path } })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+      return ({ path }) => client.mergeIntoBase({ payload: { path } }).pipe(orCommandError);
     }),
   );
 }
@@ -184,10 +173,7 @@ export class MergeFromBase extends Command.Service<MergeFromBase>()("hiramake/ui
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ path }) =>
-        client
-          .mergeFromBase({ payload: { path } })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+      return ({ path }) => client.mergeFromBase({ payload: { path } }).pipe(orCommandError);
     }),
   );
 }

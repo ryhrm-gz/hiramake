@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { Context, DateTime, Effect, FileSystem, Layer, Option, Path, Predicate, Queue, Schema, Scope } from "effect";
+import { Context, Effect, FileSystem, Layer, Option, Predicate, Queue, Schema, Scope } from "effect";
 import type { Socket } from "effect/socket";
 import * as SocketMod from "effect/socket/Socket";
 import {
@@ -16,9 +16,10 @@ import {
 } from "@hiramake/protocol";
 import { EventStore } from "../store/EventStore";
 import { TerminalHistory } from "./TerminalHistory";
+import { userShell } from "./userShell";
 
-const DEFAULT_COLS = 80;
-const DEFAULT_ROWS = 24;
+/** Until the page says how large it is. */
+const INITIAL_SIZE = { cols: 80, rows: 24 };
 const MIN_COLS = 2;
 const MAX_COLS = 500;
 const MIN_ROWS = 1;
@@ -30,17 +31,9 @@ const CAUGHT_UP_BYTES = 2 * TERMINAL_READ_BYTES;
 const PTY_FLUSH_TIMEOUT_MS = 100;
 const PTY_KILL_TIMEOUT_MS = 300;
 
-const clampCols = (cols: number | undefined): number => {
-  if (cols === undefined || !Number.isFinite(cols)) return DEFAULT_COLS;
-  return Math.min(MAX_COLS, Math.max(MIN_COLS, Math.trunc(cols)));
-};
+const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
-const clampRows = (rows: number | undefined): number => {
-  if (rows === undefined || !Number.isFinite(rows)) return DEFAULT_ROWS;
-  return Math.min(MAX_ROWS, Math.max(MIN_ROWS, Math.trunc(rows)));
-};
-
-export interface TerminalLimitsConfig {
+interface TerminalLimitsConfig {
   readonly maxTotal: number;
   readonly maxPerWorktree: number;
   readonly maxScrollbackBytes: number;
@@ -71,7 +64,6 @@ type OutboundFrame =
 
 interface Subscriber {
   readonly queue: Queue.Queue<OutboundFrame>;
-  readonly writer: Socket.Writer;
   /** Output that was sent, and that the page has not said it read. */
   unreadBytes: number;
   /** Where in the output it was left, while it is behind. */
@@ -82,13 +74,7 @@ interface Subscriber {
 interface TerminalSession {
   readonly terminalId: string;
   readonly cwd: string;
-  readonly shell: string;
-  readonly title: string;
-  readonly createdAt: string;
-  cols: number;
-  rows: number;
   status: TerminalStatus;
-  exitCode: number | null;
   closed: boolean;
   readonly proc: Bun.Subprocess;
   readonly history: TerminalHistory;
@@ -98,17 +84,7 @@ interface TerminalSession {
 const encodeServerMessage = Schema.encodeSync(Schema.fromJsonString(TerminalServerMessage));
 const decodeClientMessage = Schema.decodeUnknownOption(Schema.fromJsonString(TerminalClientMessage));
 
-const toTerminalInfo = (s: TerminalSession): TerminalInfo => ({
-  terminalId: s.terminalId,
-  cwd: s.cwd,
-  shell: s.shell,
-  title: s.title,
-  cols: s.cols,
-  rows: s.rows,
-  status: s.status,
-  exitCode: s.exitCode,
-  createdAt: s.createdAt,
-});
+const toTerminalInfo = ({ terminalId, cwd, status }: TerminalSession): TerminalInfo => ({ terminalId, cwd, status });
 
 /** Manages interactive PTY terminal sessions per project or worktree. */
 export class TerminalService extends Context.Service<
@@ -119,8 +95,6 @@ export class TerminalService extends Context.Service<
     open(input: {
       readonly terminalId: string;
       readonly cwd: string;
-      readonly cols?: number | undefined;
-      readonly rows?: number | undefined;
     }): Effect.Effect<TerminalInfo, WorktreeNotFound | TerminalCreationFailed>;
     close(terminalId: string): Effect.Effect<void, TerminalNotFound>;
     closeByCwd(cwd: string): Effect.Effect<void>;
@@ -134,7 +108,6 @@ export class TerminalService extends Context.Service<
     Effect.gen(function* () {
       const store = yield* EventStore;
       const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
       const shellConfig = yield* TerminalShellConfig;
       const limits = yield* TerminalLimits;
 
@@ -143,8 +116,6 @@ export class TerminalService extends Context.Service<
 
       const resolveTarget = Effect.fnUntraced(function* (rawCwd: string) {
         const cwd = normalizeCwd(rawCwd);
-        if (cwd === "") return yield* new WorktreeNotFound({ path: rawCwd });
-
         if (placeAt(yield* store.workspace, cwd) === undefined) {
           return yield* new WorktreeNotFound({ path: rawCwd });
         }
@@ -155,29 +126,6 @@ export class TerminalService extends Context.Service<
         }
 
         return cwd;
-      });
-
-      const resolveShellCommand = Effect.fnUntraced(function* () {
-        if (shellConfig !== undefined && shellConfig.length > 0) {
-          return [...shellConfig];
-        }
-        const envShell = process.env.SHELL?.trim();
-        let shell = envShell && envShell !== "" ? envShell : undefined;
-        if (shell === undefined && process.platform === "darwin") {
-          if (yield* fs.exists("/bin/zsh").pipe(Effect.orElseSucceed(() => false))) {
-            shell = "/bin/zsh";
-          }
-        }
-        if (shell === undefined && (yield* fs.exists("/bin/bash").pipe(Effect.orElseSucceed(() => false)))) {
-          shell = "/bin/bash";
-        }
-        shell ??= "/bin/sh";
-
-        const base = path.basename(shell);
-        if (base === "zsh" || base === "bash" || base === "fish") {
-          return [shell, "-l"];
-        }
-        return [shell];
       });
 
       const enqueueFrame = (sub: Subscriber, frame: OutboundFrame) => {
@@ -222,11 +170,7 @@ export class TerminalService extends Context.Service<
           sub.closing = true;
         }
 
-        try {
-          session.proc.terminal?.close();
-        } catch {
-          // ignore
-        }
+        session.proc.terminal?.close();
 
         if (session.status === "running") {
           try {
@@ -245,35 +189,24 @@ export class TerminalService extends Context.Service<
               } catch {
                 // ignore
               }
-              await session.proc.exited.catch(() => undefined);
+              await session.proc.exited;
             }
-          }).pipe(Effect.ignore);
+          });
         }
       });
 
       const list = (rawCwd?: string) =>
         Effect.sync(() => {
-          if (rawCwd === undefined) {
-            return Array.from(sessions.values(), toTerminalInfo);
-          }
-          const cwd = normalizeCwd(rawCwd);
-          const out: Array<TerminalInfo> = [];
-          for (const session of sessions.values()) {
-            if (session.cwd === cwd) out.push(toTerminalInfo(session));
-          }
-          return out;
+          const cwd = rawCwd === undefined ? undefined : normalizeCwd(rawCwd);
+          return [...sessions.values()].filter((s) => cwd === undefined || s.cwd === cwd).map(toTerminalInfo);
         });
 
       const open = Effect.fn("TerminalService.open")(function* (input: {
         readonly terminalId: string;
         readonly cwd: string;
-        readonly cols?: number | undefined;
-        readonly rows?: number | undefined;
       }) {
         const { terminalId } = input;
         const cwd = yield* resolveTarget(input.cwd);
-        const cmd = yield* resolveShellCommand();
-        const createdAt = DateTime.formatIso(yield* DateTime.now);
 
         const existing = sessions.get(terminalId);
         if (existing?.status === "running" && existing.cwd === cwd) return toTerminalInfo(existing);
@@ -291,11 +224,6 @@ export class TerminalService extends Context.Service<
           });
         }
 
-        const shell = cmd[0] ?? "/bin/sh";
-        const title = path.basename(shell) || shell;
-        const cols = clampCols(input.cols);
-        const rows = clampRows(input.rows);
-
         let resolvePtyClosed!: () => void;
         const ptyClosed = new Promise<void>((resolve) => {
           resolvePtyClosed = resolve;
@@ -306,7 +234,7 @@ export class TerminalService extends Context.Service<
 
         const proc = yield* Effect.try({
           try: () =>
-            Bun.spawn(cmd, {
+            Bun.spawn([...(shellConfig ?? userShell())], {
               cwd,
               env: {
                 ...process.env,
@@ -316,8 +244,7 @@ export class TerminalService extends Context.Service<
                 TERM_PROGRAM: "hiramake",
               },
               terminal: {
-                cols,
-                rows,
+                ...INITIAL_SIZE,
                 name: "xterm-256color",
                 data(_term, data) {
                   if (session === undefined || session.closed) return;
@@ -339,13 +266,7 @@ export class TerminalService extends Context.Service<
         session = {
           terminalId,
           cwd,
-          shell,
-          title,
-          createdAt,
-          cols,
-          rows,
           status: "running",
-          exitCode: null,
           closed: false,
           proc,
           history: new TerminalHistory(limits.maxScrollbackBytes),
@@ -353,19 +274,12 @@ export class TerminalService extends Context.Service<
         };
         sessions.set(terminalId, session);
 
-        // Bun's terminal.exit exitCode is PTY EOF status (0/1), not the child exit code.
-        void proc.exited.then(async (exitCode) => {
+        void proc.exited.then(async () => {
           await Promise.race([ptyClosed, Bun.sleep(PTY_FLUSH_TIMEOUT_MS)]);
           if (session.closed) return;
           session.status = "exited";
-          session.exitCode = exitCode;
-          try {
-            session.proc.terminal?.close();
-          } catch {
-            // ignore
-          }
-          const signal = proc.signalCode != null ? String(proc.signalCode) : null;
-          const payload = encodeServerMessage({ _tag: "Exited", exitCode, signal });
+          session.proc.terminal?.close();
+          const payload = encodeServerMessage({ _tag: "Exited" });
           for (const sub of session.subscribers) enqueueFrame(sub, { _tag: "Text", data: payload });
         });
 
@@ -383,16 +297,11 @@ export class TerminalService extends Context.Service<
 
       const closeByCwd = Effect.fn("TerminalService.closeByCwd")(function* (rawCwd: string) {
         const cwd = normalizeCwd(rawCwd);
-        if (cwd === "") return;
         const targets = Array.from(sessions.values()).filter((s) => s.cwd === cwd);
         yield* Effect.forEach(targets, terminateSession, { discard: true });
       });
 
-      const has = (terminalId: string) =>
-        Effect.sync(() => {
-          const session = sessions.get(terminalId);
-          return session !== undefined && !session.closed;
-        });
+      const has = (terminalId: string) => Effect.sync(() => sessions.has(terminalId));
 
       const closeAllSockets = Effect.suspend(() =>
         Effect.forEach(
@@ -406,11 +315,6 @@ export class TerminalService extends Context.Service<
         terminalId: string,
         socket: Socket.Socket,
       ): Effect.fn.Return<void, TerminalNotFound, Scope.Scope> {
-        const existing = sessions.get(terminalId);
-        if (existing === undefined || existing.closed) {
-          return yield* new TerminalNotFound({ terminalId });
-        }
-
         const writer = yield* socket.writer;
         const readerOpt = yield* socket.reader.pipe(Effect.option);
         if (Option.isNone(readerOpt)) return;
@@ -419,7 +323,6 @@ export class TerminalService extends Context.Service<
 
         const sub: Subscriber = {
           queue,
-          writer,
           unreadBytes: 0,
           leftAt: null,
           closing: false,
@@ -427,16 +330,9 @@ export class TerminalService extends Context.Service<
 
         const attached = yield* Effect.sync(() => {
           const current = sessions.get(terminalId);
-          if (current === undefined || current.closed) return null;
+          if (current === undefined) return null;
 
-          const readyJson = encodeServerMessage({
-            _tag: "Ready",
-            terminalId: current.terminalId,
-            status: current.status,
-            exitCode: current.exitCode,
-            cols: current.cols,
-            rows: current.rows,
-          });
+          const readyJson = encodeServerMessage({ _tag: "Ready", status: current.status });
           enqueueFrame(sub, { _tag: "Text", data: readyJson });
           if (current.history.end > 0) enqueueOutput(sub, current.history.tail(ATTACH_BYTES));
 
@@ -474,30 +370,22 @@ export class TerminalService extends Context.Service<
           for (;;) {
             const batch = yield* reader.pull;
             for (const frame of batch) {
-              if (Predicate.isUint8Array(frame)) {
-                if (attached.status === "running" && !attached.closed) {
-                  attached.proc.terminal?.write(new Uint8Array(frame));
-                }
+              // The page sends only text.
+              const parsed = Predicate.isUint8Array(frame) ? Option.none() : decodeClientMessage(frame);
+              if (Option.isNone(parsed)) continue;
+              const msg = parsed.value;
+              if (msg._tag === "Read") {
+                sub.unreadBytes = Math.max(0, sub.unreadBytes - msg.bytes);
+                catchUp(attached, sub);
+              } else if (attached.status !== "running" || attached.closed) {
+                continue;
+              } else if (msg._tag === "Input") {
+                attached.proc.terminal?.write(msg.data);
               } else {
-                const parsed = decodeClientMessage(frame);
-                if (Option.isNone(parsed)) continue;
-                const msg = parsed.value;
-                if (msg._tag === "Input") {
-                  if (attached.status === "running" && !attached.closed) {
-                    attached.proc.terminal?.write(msg.data);
-                  }
-                } else if (msg._tag === "Read") {
-                  sub.unreadBytes = Math.max(0, sub.unreadBytes - msg.bytes);
-                  catchUp(attached, sub);
-                } else {
-                  const cols = clampCols(msg.cols);
-                  const rows = clampRows(msg.rows);
-                  attached.cols = cols;
-                  attached.rows = rows;
-                  if (attached.status === "running" && !attached.closed) {
-                    attached.proc.terminal?.resize(cols, rows);
-                  }
-                }
+                attached.proc.terminal?.resize(
+                  clamp(msg.cols, MIN_COLS, MAX_COLS),
+                  clamp(msg.rows, MIN_ROWS, MAX_ROWS),
+                );
               }
             }
           }

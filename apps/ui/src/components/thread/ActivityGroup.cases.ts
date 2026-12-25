@@ -6,7 +6,7 @@ import { ActivityGroup, ActivityGroupMessage } from "./ActivityGroup";
 const file = (rel: string) => `${FIXTURE_CWD}/${rel}`;
 const opened = [ActivityGroupMessage.ToggledActivity({ open: true })];
 
-/** Every tool the timeline draws specially, once each. */
+/** Most of the tools the timeline draws specially, once each. */
 const toolGallery = [
   thinking("Let me try every tool once, starting with the README."),
   toolCall("Read", { file_path: file("README.md") }, { output: "# hiramake\n\nAgentic dev environment." }),
@@ -18,12 +18,12 @@ const toolGallery = [
     },
   ),
   toolCall(
-    "MultiEdit",
+    "edit_file",
     {
-      file_path: file("apps/desktop/src/renderer/App.ts"),
-      edits: [
-        { old_string: "gap: 8,", new_string: "gap: 12," },
-        { old_string: "fontSize: 13,", new_string: "fontSize: 14," },
+      Path: file("apps/desktop/src/renderer/App.ts"),
+      Edits: [
+        { Target: "gap: 8,", Replacement: "gap: 12," },
+        { Target: "fontSize: 13,", Replacement: "fontSize: 14," },
       ],
     },
     { output: "Applied 2 edits" },

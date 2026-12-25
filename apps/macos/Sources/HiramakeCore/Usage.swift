@@ -27,7 +27,7 @@ public struct UsageWindow: Decodable, Equatable, Sendable {
   /// Nil while nothing is used.
   public let resetsAt: Date?
 
-  public init(kind: Kind, models: String? = nil, usedPercent: Int, resetsAt: Date? = nil) {
+  init(kind: Kind, models: String? = nil, usedPercent: Int, resetsAt: Date? = nil) {
     self.kind = kind
     self.models = models
     self.usedPercent = usedPercent
@@ -68,7 +68,7 @@ public struct ProviderUsage: Decodable, Equatable, Sendable {
   /// Why it could not be read just now. `windows` are then those that were read last.
   public let error: String?
 
-  public init(windows: [UsageWindow], error: String? = nil) {
+  init(windows: [UsageWindow], error: String? = nil) {
     self.windows = windows
     self.error = error
   }

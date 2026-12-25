@@ -2,39 +2,14 @@ import { afterAll, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer } from "effect";
-import * as Database from "../src/store/Database";
-import { EventStore } from "../src/store/EventStore";
-import { Git } from "../src/git/Git";
+import { Effect } from "effect";
 import { GitService } from "../src/git/GitService";
 import { ProjectService } from "../src/projects/ProjectService";
-import { TerminalService } from "../src/host/TerminalService";
-import { tempAttachmentsLayer } from "./attachments";
+import { commit, git, initRepo } from "./repo";
+import { testServices } from "./server";
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-push-")));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
-
-const git = (cwd: string, ...args: ReadonlyArray<string>) => {
-  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`);
-  return result.stdout.toString().trim();
-};
-const commit = (cwd: string, message: string) =>
-  git(
-    cwd,
-    "-c",
-    "user.email=test@example.com",
-    "-c",
-    "user.name=test",
-    "-c",
-    "commit.gpgsign=false",
-    "commit",
-    "-q",
-    "--allow-empty",
-    "-m",
-    message,
-  );
 
 let repos = 0;
 /** A repository with one commit on main, and an empty bare one to push to. */
@@ -42,8 +17,7 @@ const makeRepo = () => {
   const path = join(dir, `repo-${++repos}`);
   const bare = `${path}.git`;
   git(dir, "init", "-q", "--bare", "-b", "main", bare);
-  mkdirSync(path);
-  git(path, "init", "-q", "-b", "main");
+  initRepo(path);
   commit(path, "one");
   return { path, bare };
 };
@@ -52,19 +26,7 @@ const run = <A, E>(path: string, effect: Effect.Effect<A, E, GitService>) =>
   Effect.gen(function* () {
     yield* (yield* ProjectService).addProject(path);
     return yield* effect;
-  }).pipe(
-    Effect.provide(
-      Layer.mergeAll(ProjectService.layer, GitService.layer).pipe(
-        Layer.provideMerge(TerminalService.layer),
-        Layer.provideMerge(EventStore.layer),
-        Layer.provideMerge(tempAttachmentsLayer),
-        Layer.provideMerge(Database.layer(":memory:")),
-        Layer.provideMerge(Git.layer),
-        Layer.provideMerge(BunServices.layer),
-      ),
-    ),
-    Effect.runPromise,
-  );
+  }).pipe(Effect.scoped, Effect.provide(testServices()), Effect.runPromise);
 
 test("pushes a branch to its name on the remote, which becomes the upstream", async () => {
   const { path, bare } = makeRepo();

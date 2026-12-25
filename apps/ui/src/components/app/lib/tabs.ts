@@ -1,6 +1,6 @@
-import type { Tab, WorktreeTabs } from "../../../state/OpenTabs";
+import type { OpenTabs, Tab, WorktreeTabs } from "../../../state/OpenTabs";
 
-export type TabsByWorktree = { readonly [path: string]: WorktreeTabs };
+type TabsByWorktree = OpenTabs["tabs"];
 
 export const tabKey = (tab: Tab): string => (tab._tag === "Thread" ? tab.threadId : tab.id);
 
@@ -32,10 +32,12 @@ export const removeTab = (tabs: WorktreeTabs, key: string): WorktreeTabs => {
   return { items, active: tabs.active === key || tabs.active === null ? tabKey(neighbor) : tabs.active };
 };
 
-/** The worktree's tabs with the thread's shown, opened if it isn't yet. */
+/**
+ * The worktree's tabs with the thread's shown, opened if it isn't yet. It takes the place of the composer the worktree
+ * shows before any tab is stored for it.
+ */
 export const openThreadTab = (tabs: TabsByWorktree, path: string, threadId: string): TabsByWorktree => {
   const items = tabs[path]?.items ?? [];
-  // A worktree that only shows its untouched starting composer swaps it for the thread.
   const open = items.some((tab) => tabKey(tab) === threadId);
   return setTabs(tabs, path, {
     items: open ? items : [...items, { _tag: "Thread", threadId }],

@@ -4,8 +4,7 @@ import Testing
 @testable import HiramakeCore
 
 @Test func usageIsReadAsTheServerSendsIt() throws {
-  let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/usage.json")
-  let usage = try JSONDecoder().decode([ProviderUsage].self, from: Data(contentsOf: file))
+  let usage = try JSONDecoder().decode([ProviderUsage].self, from: fixtureData("usage"))
   #expect(
     usage == [
       ProviderUsage(windows: [
@@ -41,8 +40,8 @@ import Testing
   var calendar = Calendar(identifier: .gregorian)
   calendar.timeZone = try #require(TimeZone(identifier: "Asia/Tokyo"))
   let now = Date(timeIntervalSince1970: 1_798_095_000)  // 2026-12-24 15:50
-  func text(after hours: Double, used: Int = 1) -> String? {
-    UsageWindow(kind: .fiveHour, usedPercent: used, resetsAt: now + hours * 3600)
+  func text(after hours: Double) -> String? {
+    UsageWindow(kind: .fiveHour, usedPercent: 1, resetsAt: now + hours * 3600)
       .resetText(now: now, calendar: calendar)
   }
   #expect(text(after: 4) == "19:50 にリセット")

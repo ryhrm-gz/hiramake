@@ -17,11 +17,7 @@ private struct Fixture: Decodable {
   let before: ServerSettings
   let after: ServerSettings
 
-  static var data: Data {
-    get throws {
-      try Data(contentsOf: URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/settings.json"))
-    }
-  }
+  static var data: Data { get throws { try fixtureData("settings") } }
 }
 
 private func json(_ data: Data) throws -> [String: Any] {
@@ -34,6 +30,7 @@ private let changes: [SettingsChange] = [
   .deleteThreadsWithWorktree(false),
   .deleteBranchWithWorktree(false),
   .pullPrimaryBranch(false),
+  .branchNaming(ModelChoice(provider: .claude)),
   .branchNaming(nil),
   .permissionMode(.claude, .bypassPermissions),
   .defaultEffort(.claude, .medium),

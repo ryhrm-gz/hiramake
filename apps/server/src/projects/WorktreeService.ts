@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { Context, Effect, FileSystem, Layer, Path, Semaphore } from "effect";
 import {
+  type AgentSettingsPatch,
   type EffortLevel,
   hasInitialBranch,
   InvalidProjectPath,
@@ -8,8 +9,6 @@ import {
   type ModelChoice,
   normalizeCwd,
   NotAGitRepository,
-  type PermissionMode,
-  placeAt,
   ProjectNotFound,
   ProviderEffortLevels,
   type ProviderKind,
@@ -29,6 +28,7 @@ import { EventStore } from "../store/EventStore";
 import { Git, type GitError } from "../git/Git";
 import { ProviderService } from "../providers/ProviderService";
 import { TerminalService } from "../host/TerminalService";
+import { listedProject } from "./ProjectService";
 import { WorktreeSetupService } from "./WorktreeSetupService";
 import { randomWorktreeName } from "./worktreeName";
 
@@ -59,7 +59,7 @@ const checkModelChoice = ({ provider, model, effort }: ModelChoice) =>
 
 /**
  * Creates git worktrees for projects, laid out as `<worktreeRoot>/<project>/<worktree>`,
- * and owns the setting that chooses `worktreeRoot`.
+ * and checks and saves the app's settings.
  */
 export class WorktreeService extends Context.Service<
   WorktreeService,
@@ -85,7 +85,7 @@ export class WorktreeService extends Context.Service<
      * taken. A branch the user or an agent renamed meanwhile keeps that name.
      */
     nameBranch(path: string, name: string): Effect.Effect<void, GitError>;
-    updateSettings(input: SettingsPatch): Effect.Effect<{ settings: Settings; seq: number }, InvalidSettings>;
+    updateSettings(input: SettingsPatch): Effect.Effect<{ settings: Settings }, InvalidSettings>;
   }
 >()("hiramake/server/WorktreeService") {
   static readonly layer = (options: { readonly defaultRoot: string }) =>
@@ -124,19 +124,11 @@ export class WorktreeService extends Context.Service<
 
         const createWorktree = Effect.fn("WorktreeService.createWorktree")(
           function* (rawCwd: string) {
-            const projectCwd = normalizeCwd(rawCwd);
-            if (projectCwd === "") return yield* new InvalidProjectPath({ cwd: rawCwd });
-            const place = placeAt(yield* store.workspace, projectCwd);
-            if (place?.worktree !== null) {
-              return yield* new ProjectNotFound({ cwd: projectCwd });
-            }
-            const { projectId } = place.project;
-            const isRepository = yield* fs
-              .exists(path.join(projectCwd, ".git"))
-              .pipe(Effect.orElseSucceed(() => false));
-            if (!isRepository) return yield* new NotAGitRepository({ cwd: projectCwd });
+            const workspace = yield* store.workspace;
+            const { projectId, cwd: projectCwd } = yield* listedProject(workspace, rawCwd);
+            if (!(yield* git.isRepository(projectCwd))) return yield* new NotAGitRepository({ cwd: projectCwd });
 
-            const root = (yield* store.workspace).settings.worktreeRoot ?? options.defaultRoot;
+            const root = workspace.settings.worktreeRoot ?? options.defaultRoot;
             const dir = yield* projectDir(root, projectCwd).pipe(Effect.mapError(failed(projectCwd)));
 
             const baseBranch = yield* git.currentBranch(projectCwd);
@@ -207,16 +199,14 @@ export class WorktreeService extends Context.Service<
           }
 
           const { deleteThreadsWithWorktree, deleteBranchWithWorktree } = (yield* store.workspace).settings;
-          const deletedThreadIds = deleteThreadsWithWorktree ? threadIds : [];
-          yield* Effect.forEach(deletedThreadIds, providers.deleteThread, { discard: true });
-          const seq = yield* store.append({ _tag: "WorktreeRemoved", worktreeId });
+          if (deleteThreadsWithWorktree) yield* Effect.forEach(threadIds, providers.deleteThread, { discard: true });
+          yield* store.append({ _tag: "WorktreeRemoved", worktreeId });
 
           // After the folder is gone, so git no longer sees the branch as checked out there.
-          if (!deleteBranchWithWorktree) return { deletedThreadIds, branchDeleted: false, seq };
-          const branchResult = yield* git.deleteBranch(repoCwd, worktree.branch).pipe(Effect.result);
-          return branchResult._tag === "Success"
-            ? { deletedThreadIds, branchDeleted: true, seq }
-            : { deletedThreadIds, branchDeleted: false, branchError: branchResult.failure.message, seq };
+          if (!deleteBranchWithWorktree) return {};
+          return yield* git
+            .deleteBranch(repoCwd, worktree.branch)
+            .pipe(Effect.match({ onSuccess: () => ({}), onFailure: ({ message }) => ({ branchError: message }) }));
         });
 
         const removeWorktree = Effect.fn("WorktreeService.removeWorktree")(
@@ -293,108 +283,42 @@ export class WorktreeService extends Context.Service<
 
             const branchNaming = input.branchNaming && (yield* checkModelChoice(input.branchNaming));
 
-            type ValidatedAgentPatch = {
-              permissionMode?: PermissionMode;
-              defaultModel?: string | null;
-              defaultEffort?: EffortLevel | null;
-              visibleModels?: ReadonlyArray<string> | null;
-            };
-            let agentsPatch:
-              | {
-                  claude?: ValidatedAgentPatch;
-                  antigravity?: ValidatedAgentPatch;
-                }
-              | undefined = undefined;
-
-            if (input.agents !== undefined) {
-              const nextAgents: {
-                claude?: ValidatedAgentPatch;
-                antigravity?: ValidatedAgentPatch;
-              } = {};
-              for (const provider of ProviderKinds) {
-                const patch = input.agents[provider];
-                if (patch === undefined) continue;
-                const nextPatch: ValidatedAgentPatch = {};
-                if (patch.permissionMode !== undefined) {
-                  if (!ProviderPermissionModes[provider].includes(patch.permissionMode)) {
-                    return yield* new InvalidSettings({
-                      message: `権限モード「${patch.permissionMode}」は ${provider} ではサポートされていません`,
-                    });
-                  }
-                  nextPatch.permissionMode = patch.permissionMode;
-                }
-                if (patch.defaultModel !== undefined) {
-                  if (patch.defaultModel === null) {
-                    nextPatch.defaultModel = null;
-                  } else {
-                    const trimmed = patch.defaultModel.trim();
-                    nextPatch.defaultModel = trimmed === "" ? null : trimmed;
-                  }
-                }
-                if (patch.defaultEffort !== undefined) {
-                  if (patch.defaultEffort === null) {
-                    nextPatch.defaultEffort = null;
-                  } else {
-                    if (!ProviderEffortLevels[provider].includes(patch.defaultEffort)) {
-                      return yield* unsupportedEffort(provider, patch.defaultEffort);
-                    }
-                    nextPatch.defaultEffort = patch.defaultEffort;
-                  }
-                }
-                if (patch.visibleModels !== undefined) {
-                  if (patch.visibleModels === null) {
-                    nextPatch.visibleModels = null;
-                  } else {
-                    const seen = new Set<string>();
-                    const cleaned: Array<string> = [];
-                    for (const rawModel of patch.visibleModels) {
-                      const trimmed = rawModel.trim();
-                      if (trimmed !== "" && !seen.has(trimmed)) {
-                        seen.add(trimmed);
-                        cleaned.push(trimmed);
-                      }
-                    }
-                    nextPatch.visibleModels = cleaned;
-                  }
-                }
-                if (
-                  nextPatch.permissionMode !== undefined ||
-                  nextPatch.defaultModel !== undefined ||
-                  nextPatch.defaultEffort !== undefined ||
-                  nextPatch.visibleModels !== undefined
-                ) {
-                  nextAgents[provider] = nextPatch;
-                }
+            const agents: { -readonly [K in ProviderKind]?: AgentSettingsPatch } = {};
+            for (const provider of ProviderKinds) {
+              const patch = input.agents?.[provider];
+              if (patch === undefined) continue;
+              const { permissionMode, defaultModel, defaultEffort, visibleModels } = patch;
+              if (permissionMode !== undefined && !ProviderPermissionModes[provider].includes(permissionMode)) {
+                return yield* new InvalidSettings({
+                  message: `権限モード「${permissionMode}」は ${provider} ではサポートされていません`,
+                });
               }
-              if (nextAgents.claude !== undefined || nextAgents.antigravity !== undefined) {
-                agentsPatch = nextAgents;
+              if (defaultEffort != null && !ProviderEffortLevels[provider].includes(defaultEffort)) {
+                return yield* unsupportedEffort(provider, defaultEffort);
               }
+              agents[provider] = {
+                ...patch,
+                defaultModel: defaultModel === undefined ? undefined : defaultModel?.trim() || null,
+                visibleModels: visibleModels && [
+                  ...new Set(visibleModels.map((model) => model.trim()).filter((model) => model !== "")),
+                ],
+              };
             }
 
-            const seq = yield* store.append({
+            yield* store.append({
               _tag: "SettingsUpdated",
-              ...(worktreeRoot !== undefined ? { worktreeRoot } : {}),
-              ...(input.deleteThreadsWithWorktree !== undefined
-                ? { deleteThreadsWithWorktree: input.deleteThreadsWithWorktree }
-                : {}),
-              ...(input.deleteBranchWithWorktree !== undefined
-                ? { deleteBranchWithWorktree: input.deleteBranchWithWorktree }
-                : {}),
-              ...(input.pullPrimaryBranch !== undefined ? { pullPrimaryBranch: input.pullPrimaryBranch } : {}),
-              ...(branchNaming !== undefined ? { branchNaming } : {}),
-              ...(agentsPatch !== undefined ? { agents: agentsPatch } : {}),
+              ...input,
+              worktreeRoot,
+              branchNaming,
+              agents: input.agents && agents,
             });
 
-            if (agentsPatch !== undefined) {
-              for (const provider of ProviderKinds) {
-                const mode = agentsPatch[provider]?.permissionMode;
-                if (mode !== undefined) {
-                  yield* providers.applyAgentPermissionMode(provider, mode);
-                }
-              }
+            for (const provider of ProviderKinds) {
+              const mode = agents[provider]?.permissionMode;
+              if (mode !== undefined) yield* providers.applyAgentPermissionMode(provider, mode);
             }
 
-            return { settings: (yield* store.workspace).settings, seq };
+            return { settings: (yield* store.workspace).settings };
           },
           Semaphore.withPermits(lock, 1),
         );

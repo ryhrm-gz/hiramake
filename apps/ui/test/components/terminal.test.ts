@@ -15,32 +15,20 @@ import { SidePanelNoDeps } from "../../src/components/app/SidePanel";
 import { SidePanelEvents } from "../../src/components/app/lib/SidePanelModel";
 import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
 import {
-  AddProject,
   CommandError,
-  ConfirmDeleteThread,
-  ConfirmRemoveProject,
-  ConfirmRemoveWorktree,
-  CreateWorktree,
-  DeleteThread,
-  DiscardWorktree,
   OpenInTerminal,
-  PickDirectory,
-  RemoveProject,
-  RemoveWorktree,
-  RunWorktreeSetup,
 } from "../../src/services/Commands";
-import { testConnection } from "../connection";
+import { workbenchConnection } from "../../src/fixtures/connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
-import { sampleProviderCatalog } from "../../src/fixtures/workspace";
-import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
+import { makeProject, makeThread, makeWorkspace, makeWorktree, sampleProviderCatalog } from "../../src/fixtures/workspace";
+import { ProviderModels } from "../../src/services/ProviderQueries";
 import { AttachTerminal } from "../../src/components/terminal/lib/TerminalMounts";
 import { TerminalPanelNoDeps } from "../../src/components/terminal/TerminalPanel";
 import { TerminalPanelEvents } from "../../src/components/terminal/lib/TerminalPanelModel";
 import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../../src/services/TerminalQueries";
 import { SaveLayout } from "../../src/services/LayoutStore";
-import { defaultLayout } from "../../src/state/Layout";
-import { makeProject, makeTerminalInfo, makeThread, makeWorkspace, makeWorktree } from "./lib/builders";
-import { unusedGitLayers } from "./lib/layers";
+import { makeTerminalInfo } from "../../src/fixtures/terminal";
+import { unusedGitLayers, unusedProjectLayers } from "./lib/layers";
 import { childProps, hasChild, launcherButton, togglePanel } from "./lib/scene";
 
 const repoPath = "/Users/me/hiramake";
@@ -90,12 +78,12 @@ test("App opens each terminal in a tab of its own, and ends it with the tab", ()
     expect(tabs()).toEqual({ items: ["terminal-2", "terminal-1"], active: "terminal-1" });
     expect(childProps(s, SidebarNoDeps).error).toBe("still busy");
     close();
-    s.resolve(CloseTerminal, { terminalId: "terminal-1" });
+    s.resolve(CloseTerminal, Component.noop);
 
     // The tab of a shell that has ended closes too. The next terminal is not taken for it
     s.childEmit(TerminalPanelNoDeps, "terminal-2", TerminalPanelEvents.Exited())
       .resolve(SaveLayout, Component.noop)
-      .resolve(CloseTerminal, { terminalId: "terminal-2" });
+      .resolve(CloseTerminal, Component.noop);
     expect(tabs()).toEqual({ items: [], active: null });
     s.click(launcherButton("ターミナル")).resolve(SaveLayout, Component.noop);
     expect(tabs()).toEqual({ items: ["terminal-3"], active: "terminal-3" });
@@ -153,7 +141,7 @@ test("App's shortcuts show the terminal last shown, or a new one, and hide it", 
     // The terminal in the sidebar's menu is an app of its own
     s.childEmit(SidebarNoDeps, SidebarAction.ClickedOpenInTerminal({ path: wtPath })).expectExact(OpenInTerminal);
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath });
-    s.resolve(OpenInTerminal, { path: wtPath });
+    s.resolve(OpenInTerminal, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -264,60 +252,32 @@ test("App starts a shell for each terminal's tab, keeps it while the panel is cl
         liveWorkspaceLayer(fakeWorkspace),
         liveThreadsLayer(() => []),
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
-        RefreshProviderModels.toLayer(() => Effect.void),
         WorktreeTerminals.layer.pipe(Layer.provide(HiramakeClient.layer)),
         OpenTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
         CloseTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
+        unusedProjectLayers,
         unusedGitLayers,
-        AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
-        RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
-        CreateWorktree.toLayer(() => Effect.die("unused")),
-        RemoveWorktree.toLayer(() => Effect.die("unused")),
-        DiscardWorktree.toLayer(() => Effect.die("unused")),
-        RunWorktreeSetup.toLayer(() => Effect.die("unused")),
-        ConfirmRemoveProject.toLayer(() => Effect.succeed(false)),
-        ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
-        ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
-        DeleteThread.toLayer(() => Effect.die("unused")),
-        PickDirectory.toLayer(() => Effect.succeed(null)),
       ),
     ),
   );
 
   const PlatformTest = Layer.mergeAll(
-    testConnection,
+    workbenchConnection,
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req, url) => {
         if (req.method === "GET" && url.pathname === "/terminals") {
-          const cwd = url.searchParams.get("cwd");
-          const filtered = cwd ? serverTerminals.filter((t) => t.cwd === cwd) : serverTerminals;
-          return Effect.succeed(
-            HttpClientResponse.fromWeb(
-              req,
-              new Response(JSON.stringify({ terminals: filtered }), {
-                status: 200,
-                headers: { "content-type": "application/json" },
-              }),
-            ),
-          );
+          const terminals = serverTerminals.filter(({ cwd }) => cwd === url.searchParams.get("cwd"));
+          return Effect.succeed(HttpClientResponse.fromWeb(req, Response.json({ terminals })));
         }
         if (req.method === "PUT" && url.pathname.startsWith("/terminals/")) {
-          const id = decodeURIComponent(url.pathname.slice("/terminals/".length));
+          const id = url.pathname.slice("/terminals/".length);
           const created = makeTerminalInfo(id, { cwd: repoPath });
           if (!running().includes(id)) serverTerminals = [...serverTerminals, created];
-          return Effect.succeed(
-            HttpClientResponse.fromWeb(
-              req,
-              new Response(JSON.stringify(created), {
-                status: 200,
-                headers: { "content-type": "application/json" },
-              }),
-            ),
-          );
+          return Effect.succeed(HttpClientResponse.fromWeb(req, Response.json(created)));
         }
         if (req.method === "DELETE" && url.pathname.startsWith("/terminals/")) {
-          const id = decodeURIComponent(url.pathname.slice("/terminals/".length));
+          const id = url.pathname.slice("/terminals/".length);
           serverTerminals = serverTerminals.filter((t) => t.terminalId !== id);
           return Effect.succeed(HttpClientResponse.fromWeb(req, new Response("", { status: 204 })));
         }

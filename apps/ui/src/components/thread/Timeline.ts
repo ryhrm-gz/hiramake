@@ -19,7 +19,7 @@ import arrowDownSvg from "../icon/svg/arrow-down.svg" with { type: "text" };
 
 const DownIcon = defineIcon(arrowDownSvg);
 
-export const TimelineListMessage = UiSchema.TaggedEnum({
+const TimelineListMessage = UiSchema.TaggedEnum({
   /** `sent`: with a message of the user's own among what came. */
   AppendedTimeline: { sent: Schema.Boolean },
   ReachedEnd: {},

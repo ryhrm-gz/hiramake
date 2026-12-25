@@ -18,20 +18,11 @@ final class CommentTextView: NSTextView {
   }
 
   private func setUp() {
-    drawsBackground = false
-    isVerticallyResizable = true
-    autoresizingMask = .width
-    maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+    setUpAsTextBox()
     textContainerInset = Self.margins
-    textContainer?.lineFragmentPadding = 0
     font = Self.textFont
     textColor = NSColor(Flexoki.tx)
-    insertionPointColor = NSColor(Flexoki.tx)
     isRichText = false
-    importsGraphics = false
-    usesFontPanel = false
-    allowsUndo = true
-    keepTextAsTyped()
     setAccessibilityLabel("コメント")
   }
 

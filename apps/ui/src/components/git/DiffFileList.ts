@@ -20,7 +20,6 @@ export type DiffFileListMessage = typeof DiffFileListMessage.Type;
 export const DiffFileListEvents = UiSchema.TaggedEnum({
   SelectedFile: { file: Schema.String, scope: GitDiffScope },
 });
-export type DiffFileListEvents = typeof DiffFileListEvents.Type;
 
 type H = Html.H<DiffFileListMessage>;
 

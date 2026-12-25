@@ -134,7 +134,7 @@ private struct SuggestionRow: View {
   var body: some View {
     HStack(spacing: 8) {
       icon.image(size: 14).foregroundStyle(Flexoki.tx2)
-      Text(name).truncationMode(.tail).layoutPriority(1)
+      Text(suggestion.mention.name).truncationMode(.tail).layoutPriority(1)
       Text(description).truncationMode(.tail).foregroundStyle(Flexoki.tx2)
       Spacer(minLength: 0)
     }
@@ -151,13 +151,6 @@ private struct SuggestionRow: View {
     switch suggestion {
     case .file(let entry): entry.kind == .directory ? .folder : .file
     case .skill(let skill): skill.builtin ? .cube : .bolt
-    }
-  }
-
-  private var name: String {
-    switch suggestion {
-    case .file(let entry): entry.path.split(separator: "/").last.map(String.init) ?? entry.path
-    case .skill(let skill): skill.name
     }
   }
 

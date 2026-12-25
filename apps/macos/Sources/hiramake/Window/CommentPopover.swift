@@ -9,13 +9,12 @@ final class CommentPopovers {
   private let frame: WindowFrame
   private let page: NSView
   private var popovers: [String: CommentPopover] = [:]
-  private var following: Task<Void, Never>?
 
   /// `page` is as large as the page, whose places it goes by.
   init(frame: WindowFrame, page: NSView) {
     self.frame = frame
     self.page = page
-    following = Task { [weak self, frame] in
+    Task { [weak self, frame] in
       for await forms in Observations({ frame.commentForms }) { self?.show(forms) }
     }
   }
@@ -57,8 +56,7 @@ private final class CommentPopover {
     popover.onClose = onClose
     presses = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) {
       [weak popover] event in
-      let place = event.window?.convertPoint(toScreen: event.locationInWindow) ?? event.locationInWindow
-      if let popover, popover.isShown, draft.isEmpty, !popover.contains(place) { onClose() }
+      if let popover, popover.isShown, draft.isEmpty, !popover.contains(event) { onClose() }
       return event
     }
   }

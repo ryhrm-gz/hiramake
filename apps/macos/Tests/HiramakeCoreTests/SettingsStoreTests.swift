@@ -15,11 +15,15 @@ private actor FakeServer: SettingsServer {
   var setups: [WorktreeSetup] = []
   var refusesSetups = false
   private var duringRead: (@Sendable () async -> Void)?
-  let catalogs: [ProviderCatalog]
-
-  init(catalogs: [ProviderCatalog] = []) {
-    self.catalogs = catalogs
-  }
+  private let catalogs = [
+    ProviderCatalog(
+      provider: .claude,
+      models: [
+        ProviderModel(id: "sonnet", name: "Sonnet", supportedEfforts: [.low, .high]),
+        ProviderModel(id: "haiku", name: "Haiku", supportedEfforts: []),
+      ],
+      defaultModelId: "sonnet")
+  ]
 
   /// Has `body` run after the next answer is made up, and before it arrives.
   func duringNextRead(_ body: @escaping @Sendable () async -> Void) { duringRead = body }
@@ -61,15 +65,7 @@ private actor FakeServer: SettingsServer {
 
 @MainActor
 struct SettingsStoreTests {
-  private let server = FakeServer(catalogs: [
-    ProviderCatalog(
-      provider: .claude,
-      models: [
-        ProviderModel(id: "sonnet", name: "Sonnet", supportedEfforts: [.low, .high]),
-        ProviderModel(id: "haiku", name: "Haiku", supportedEfforts: []),
-      ],
-      defaultModelId: "sonnet")
-  ])
+  private let server = FakeServer()
   private let store = SettingsStore()
 
   private func connect() async {

@@ -1,4 +1,4 @@
-import { Clock, Context, Effect, FileSystem, Layer, Path, PubSub, Schedule, Semaphore, Stream } from "effect";
+import { Clock, Context, Effect, Layer, PubSub, Schedule, Semaphore, Stream } from "effect";
 import { GitRefsUpdated } from "@hiramake/protocol";
 import { EventStore } from "../store/EventStore";
 import { Git } from "./Git";
@@ -35,8 +35,6 @@ export class PrimaryBranchSync extends Context.Service<
     Effect.gen(function* () {
       const store = yield* EventStore;
       const git = yield* Git;
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
       const pubsub = yield* Effect.acquireRelease(PubSub.unbounded<GitRefsUpdated>(), PubSub.shutdown);
       const scope = yield* Effect.scope;
       const lock = yield* Semaphore.make(1);
@@ -50,8 +48,7 @@ export class PrimaryBranchSync extends Context.Service<
 
       /** Whether what git knows of the project's remote, or its primary branch, changed. */
       const pullProject = Effect.fnUntraced(function* (cwd: string) {
-        const isRepository = yield* fs.exists(path.join(cwd, ".git")).pipe(Effect.orElseSucceed(() => false));
-        if (!isRepository) return false;
+        if (!(yield* git.isRepository(cwd))) return false;
         const target = yield* git.primaryBranch(cwd).pipe(Effect.catch(warn(cwd, undefined)));
         if (target === undefined) return false;
         // Offline, the branch may still be behind what an earlier fetch brought.

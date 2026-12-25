@@ -43,7 +43,6 @@ const CodeText = <M>(h: Html.H<M>, line: CodeLine) =>
 export const CodeRows = <M>(
   h: Html.H<M>,
   options: {
-    readonly key: string;
     readonly testId: string;
     readonly rows: ReadonlyArray<CodeRow>;
     /** The file's path, where its lines can be commented on. */
@@ -58,7 +57,7 @@ export const CodeRows = <M>(
     if (row.number !== null) digits = Math.max(digits, String(row.number).length);
   }
   return virtualRows(h, {
-    key: options.key,
+    key: "lines",
     count: rows.length,
     rowHeight: ROW_HEIGHT,
     viewport: h.div.class("flex-1 min-h-0 overflow-auto outline-none"),

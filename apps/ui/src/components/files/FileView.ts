@@ -20,7 +20,6 @@ export const FileLines = Html.component({
   view: (h) => {
     const lines = highlightLines(splitLines(h.props.content), languageOf(h.props.file));
     return CodeRows(h, {
-      key: "lines",
       testId: "file-lines",
       rows: lines.map((code, index) => ({
         rowClass: "bg-bg",

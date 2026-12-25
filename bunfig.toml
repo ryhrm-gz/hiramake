@@ -1,6 +1,5 @@
 [fmt]
 printWidth = 120
-# Installed from elsewhere; skills-lock.json has their hashes.
 ignorePatterns = [".agents/", "skills-lock.json"]
 
 [lint]

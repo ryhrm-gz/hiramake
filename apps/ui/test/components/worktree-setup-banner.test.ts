@@ -8,8 +8,7 @@ import { WorktreeSetupBannerEvents, WorktreeSetupBannerNoDeps } from "../../src/
 import { AppNoDeps } from "../../src/components/app/App";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { CommandError, RunWorktreeSetup } from "../../src/services/Commands";
-import { sampleProviderCatalog } from "../../src/fixtures/workspace";
-import { makeProject, makeWorkspace, makeWorktree } from "./lib/builders";
+import { makeProject, makeWorkspace, makeWorktree, sampleProviderCatalog } from "../../src/fixtures/workspace";
 import { childProps } from "./lib/scene";
 
 test("WorktreeSetupBanner shows running and failed setups, stays quiet when completed, and emits rerun/dismiss", () => {

@@ -1,15 +1,7 @@
 import { Layer, Schema, Stream } from "effect";
 import { Command, Component, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "effect/ui/kit";
-import {
-  AgentSettingsMap,
-  defaultSettings,
-  GitAction,
-  ProviderCatalogEntry,
-  ProviderKind,
-  ProviderKinds,
-} from "@hiramake/protocol";
+import { AgentSettingsMap, GitAction, ProviderCatalogEntry, ProviderKind, ProviderKinds } from "@hiramake/protocol";
 import { ComposerAction, ComposerDraft, type ComposerModel, type ComposerState } from "@hiramake/protocol/window";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import { StartGitAction, StartThread } from "../../services/Commands";
@@ -20,7 +12,6 @@ import {
   resolveNewThreadModel,
   visibleModelsForProvider,
 } from "../../state/WorkspaceState";
-import { CloseIcon } from "../icon/glyphs";
 import { ComposerRoom } from "./ComposerRoom";
 import {
   addComment,
@@ -32,8 +23,9 @@ import {
   messageToSend,
 } from "./lib/composerDraft";
 import { composerEffort, composerModels } from "./lib/modelMenu";
+import { ErrorAlert } from "./ErrorAlert";
 import { ThreadFooter } from "./ThreadFooter";
-import { newThreadColumnClass, threadAlertClass, threadPaneClass } from "./lib/styles";
+import { newThreadColumnClass, threadPaneClass } from "./lib/styles";
 
 export const NewThreadPanelMessage = UiSchema.TaggedEnum({
   Acted: { action: ComposerAction },
@@ -52,8 +44,6 @@ export const NewThreadPanelEvents = UiSchema.TaggedEnum({
   Started: { threadId: Schema.String, draftLeft: Schema.Boolean },
   FailedGitAction: {},
 });
-
-type H = Html.H<typeof NewThreadPanelMessage.Type>;
 
 const NewThreadPanelModel = Schema.Struct({
   provider: ProviderKind,
@@ -79,7 +69,7 @@ const NewThreadPanelProps = Schema.Struct({
   connected: Schema.Boolean,
   /** A git action to start a thread for, with the model that is picked here. */
   gitAction: Schema.optional(Schema.NullOr(GitAction)),
-  agentsSettings: Schema.optional(AgentSettingsMap),
+  agentsSettings: AgentSettingsMap,
   providerCatalog: Schema.optional(Schema.Array(ProviderCatalogEntry)),
   modelsLoading: Schema.optional(Schema.Boolean),
 });
@@ -89,7 +79,7 @@ type NewThreadPanelProps = typeof NewThreadPanelProps.Type;
  * ```
  * section panel
  * └─ div column (centered in the window's height)
- *    ├─ NewThreadAlert (while there is an error)
+ *    ├─ ErrorAlert (while there is an error)
  *    └─ div
  *       ├─ ComposerRoom
  *       └─ ThreadFooter
@@ -199,7 +189,7 @@ export const NewThreadPanelNoDeps = Html.component({
       .class("flex-1 min-h-0 overflow-y-auto flex flex-col pb-(--toolbar-height) bg-bg", threadPaneClass)
       .children(
         h.div.class(newThreadColumnClass, "py-6 flex flex-col gap-2").children(
-          model.error !== null && NewThreadAlert(h, model.error),
+          model.error !== null && ErrorAlert(h, model.error, NewThreadPanelMessage.DismissedError()),
           // Keyed as the room itself is, for the alert that comes and goes before it.
           h.div.key("composer").children(
             ComposerRoom(h, id, {
@@ -222,7 +212,7 @@ export const NewThreadPanelNoDeps = Html.component({
 
 /** What the thread will run with: what is picked, or else the defaults of the settings and of the provider. */
 const resolveChoice = (props: NewThreadPanelProps, { provider, model: picked, effort }: NewThreadPanelModel) => {
-  const agentSettings = (props.agentsSettings ?? defaultSettings.agents)[provider];
+  const agentSettings = props.agentsSettings[provider];
   const catalog = catalogForProvider(props.providerCatalog, provider);
   const visibleModels = visibleModelsForProvider(catalog, agentSettings);
   const model = resolveNewThreadModel(picked, visibleModels, catalog, agentSettings.defaultModel);
@@ -262,23 +252,10 @@ const newThreadModel = (
 /** The models to start a thread of `provider` with, or else what stands in for them. */
 const modelsOf = (props: NewThreadPanelProps, provider: ProviderKind): ReadonlyArray<ComposerModel> => {
   const catalog = catalogForProvider(props.providerCatalog, provider);
-  const visible = visibleModelsForProvider(catalog, (props.agentsSettings ?? defaultSettings.agents)[provider]);
+  const visible = visibleModelsForProvider(catalog, props.agentsSettings[provider]);
   if (visible.length > 0) return composerModels(visible, catalog);
   return [{ value: "", label: props.modelsLoading === true ? "読み込み中…" : "デフォルト", resolved: null }];
 };
-
-/** `div`: why the thread did not start, dismissable. */
-const NewThreadAlert = (h: H, error: string) =>
-  h.div
-    .attr("role", "alert")
-    .class(threadAlertClass)
-    .children(
-      h.span.class("min-w-0 wrap-anywhere").children(error),
-      Button(h, { onPress: NewThreadPanelMessage.DismissedError() })
-        .class("shrink-0 inline-flex p-0.5 cursor-pointer")
-        .attr("aria-label", "エラーを閉じる")
-        .children(CloseIcon(h)),
-    );
 
 export const NewThreadPanel = NewThreadPanelNoDeps.pipe(
   Component.provide(Layer.mergeAll(StartThread.layer, StartGitAction.layer).pipe(Layer.provide(HiramakeClient.layer))),

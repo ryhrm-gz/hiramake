@@ -7,12 +7,6 @@ public struct ServerConnection: Sendable, Equatable {
   /// The UI's page: the server's own, or in development that of the Rsbuild dev server.
   public let uiURL: String
   public let token: String
-
-  public init(url: String, uiURL: String, token: String) {
-    self.url = url
-    self.uiURL = uiURL
-    self.token = token
-  }
 }
 
 /// The server as a child of the app (`apps/server/src/ManagedStart.ts` is the other end). It gets a new

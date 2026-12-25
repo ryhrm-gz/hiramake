@@ -6,8 +6,7 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { buildGitButtonState, GitButtonEvents, GitButtonNoDeps } from "../../src/components/app/GitButton";
 import { ShowGitButton } from "../../src/components/app/lib/windowParts";
 import { GitOperation } from "../../src/components/git/lib/gitOperations";
-import { conflictedFile, modifiedFile, untrackedFile } from "../../src/fixtures/git";
-import { makeGitStatus } from "./lib/builders";
+import { conflictedFile, makeGitStatus, modifiedFile, untrackedFile } from "../../src/fixtures/git";
 
 const path = "/Users/me/wt/feat";
 const files = [modifiedFile("a.ts", 2, 0), untrackedFile("b.ts", 3)];
@@ -18,7 +17,6 @@ type Options = Partial<Omit<Parameters<typeof buildGitButtonState>[0], "status">
 const buttonOf = (status: Partial<GitStatus>, options: Options = {}) =>
   buildGitButtonState({
     pullRequest: null,
-    connected: true,
     running: null,
     ...options,
     status: makeGitStatus(path, { branch: "feat", ...status }),
@@ -33,13 +31,12 @@ const reads = (status: Partial<GitStatus>, options?: Options) => {
 };
 
 test("there is a git button only while git can do something", () => {
-  expect(buildGitButtonState({ status: null, pullRequest: null, connected: true, running: null })).toBeNull();
+  expect(buildGitButtonState({ status: null, pullRequest: null, running: null })).toBeNull();
   expect(reads({})).toBeNull();
   expect(reads(push(0))).toBeNull();
   // The remote has commits to take in first
   expect(reads(push(1, 2))).toBeNull();
   expect(reads({ baseBranch: "main" })).toBeNull();
-  expect(reads({ files }, { connected: false })).toBeNull();
 });
 
 test("the git button commits, and pushes at once where it can", () => {
@@ -92,7 +89,7 @@ test("the git button only names the operation on its way, also when git's status
     others: [],
   };
   expect(buttonOf({ files, ...push(3) }, { running: "commit" })).toEqual(state);
-  expect(buildGitButtonState({ status: null, pullRequest: null, connected: true, running: "commit" })).toEqual(state);
+  expect(buildGitButtonState({ status: null, pullRequest: null, running: "commit" })).toEqual(state);
 });
 
 test("GitButton shows what git can do before GitHub has answered, and then the removal", () => {
@@ -101,7 +98,7 @@ test("GitButton shows what git can do before GitHub has answered, and then the r
     const status = makeGitStatus(path, { baseBranch: "main", commitsAheadOfBase: 1 });
     const pullRequest = { number: 12, headOid: status.headOid! };
     const stateWith = (merged: typeof pullRequest | null) =>
-      buildGitButtonState({ status, pullRequest: merged, connected: true, running: null })!;
+      buildGitButtonState({ status, pullRequest: merged, running: null })!;
     s.loaded("status", status).expectMount(ShowGitButton({ state: stateWith(null) }));
     s.loaded("pullRequest", pullRequest).expectMount(ShowGitButton({ state: stateWith(pullRequest) }));
     expect(stateWith(pullRequest).main.value).toBe("removeWorktree");
@@ -112,7 +109,7 @@ test("GitButton has the app show the button, and reports what is picked in it", 
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(GitButtonNoDeps, { path, connected: true, running: null });
     const status = makeGitStatus(path, { files, ...push(1) });
-    const state = buildGitButtonState({ status, pullRequest: null, connected: true, running: null });
+    const state = buildGitButtonState({ status, pullRequest: null, running: null });
     s.loaded("status", status)
       .loaded("pullRequest", null)
       .expectMount(ShowGitButton({ state: state! }));

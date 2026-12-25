@@ -1,7 +1,6 @@
 import { Layer, Schema } from "effect";
 import { Component } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "effect/ui/kit";
 import { AgentSettings, ProviderCatalogEntry, ThreadState } from "@hiramake/protocol";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import {
@@ -20,14 +19,20 @@ import { AttachmentUrl } from "../../services/Attachments";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { ApprovalCardNoDeps } from "./ApprovalCard";
 import { ThreadComposerNoDeps } from "./Composer";
+import { ErrorAlert } from "./ErrorAlert";
 import { ThreadPanelMessage, ThreadPanelModel } from "./lib/ThreadPanelModel";
 import { QueuedMessagesNoDeps } from "./QueuedMessages";
 import { ThreadFooter, threadFooterRowClass } from "./ThreadFooter";
 import { ThreadTimeline } from "./Timeline";
-import { CloseIcon } from "../icon/glyphs";
-import { threadAlertClass, threadColumnClass, threadPaneClass } from "./lib/styles";
+import { threadColumnClass, threadPaneClass } from "./lib/styles";
 
 type H = Html.H<ThreadPanelMessage>;
+
+/** What the composer, the queue and the cards tell of goes in the panel's own alert. */
+const showErrors = {
+  Failed: ({ message }: { readonly message: string }) => ThreadPanelMessage.FailedAction({ message }),
+  ClearedError: () => ThreadPanelMessage.DismissedError(),
+};
 
 const ThreadPanelDef = Html.component({
   name: "ThreadPanel",
@@ -40,8 +45,8 @@ const ThreadPanelDef = Html.component({
     connected: Schema.Boolean,
     /** Its worktree was deleted: the history stays readable, but it takes no more messages. */
     archived: Schema.optional(Schema.Boolean),
-    agentSettings: Schema.optional(AgentSettings),
-    providerCatalog: Schema.optional(Schema.NullOr(ProviderCatalogEntry)),
+    agentSettings: AgentSettings,
+    providerCatalog: Schema.NullOr(ProviderCatalogEntry),
     modelsLoading: Schema.optional(Schema.Boolean),
   }),
   model: ThreadPanelModel,
@@ -60,14 +65,11 @@ const ThreadPanelDef = Html.component({
           model: $.props.thread.model,
           effort: $.props.thread.effort,
           connected: $.props.connected,
-          ...($.props.agentSettings !== undefined ? { agentSettings: $.props.agentSettings } : {}),
-          ...($.props.providerCatalog !== undefined ? { providerCatalog: $.props.providerCatalog } : {}),
-          ...($.props.modelsLoading !== undefined ? { modelsLoading: $.props.modelsLoading } : {}),
+          agentSettings: $.props.agentSettings,
+          providerCatalog: $.props.providerCatalog,
+          modelsLoading: $.props.modelsLoading,
         },
-        onEmit: {
-          Failed: ({ message }) => ThreadPanelMessage.FailedAction({ message }),
-          ClearedError: () => ThreadPanelMessage.DismissedError(),
-        },
+        onEmit: showErrors,
       }),
     queue:
       $.props.archived !== true &&
@@ -79,10 +81,7 @@ const ThreadPanelDef = Html.component({
           running: $.props.thread.status === "running",
           connected: $.props.connected,
         },
-        onEmit: {
-          Failed: ({ message }) => ThreadPanelMessage.FailedAction({ message }),
-          ClearedError: () => ThreadPanelMessage.DismissedError(),
-        },
+        onEmit: showErrors,
       }),
     approvals: Component.childMany<typeof ApprovalCardNoDeps, ThreadPanelMessage>(ApprovalCardNoDeps, {
       keys: $.props.thread.pendingApprovals.map((a) => a.requestId),
@@ -92,10 +91,7 @@ const ThreadPanelDef = Html.component({
         approval: $.props.thread.pendingApprovals.find((a) => a.requestId === requestId)!,
         connected: $.props.connected,
       }),
-      onEmit: {
-        Failed: ({ message }) => ThreadPanelMessage.FailedAction({ message }),
-        ClearedError: () => ThreadPanelMessage.DismissedError(),
-      },
+      onEmit: showErrors,
     }),
   }),
 });
@@ -106,7 +102,7 @@ const ThreadPanelDef = Html.component({
  * ├─ ThreadTimeline
  * ├─ section approvals-panel  h.children.approvals(...) (while approvals are pending)
  * ├─ div  h.children.queue() (while messages are queued)
- * ├─ ThreadAlert (while there is an error)
+ * ├─ div  ErrorAlert (while there is an error)
  * ├─ h.children.composer() | ArchivedNotice
  * └─ ThreadFooter | ArchivedFooter
  * ```
@@ -140,7 +136,10 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
       h.props.archived !== true &&
         thread.queuedMessages.length > 0 &&
         h.div.key("queue").class("shrink-0 mb-2.5", threadColumnClass).children(h.children.queue()),
-      model.error !== null && ThreadAlert(h, model.error),
+      model.error !== null &&
+        h.div
+          .class("shrink-0 pb-2", threadColumnClass)
+          .children(ErrorAlert(h, model.error, ThreadPanelMessage.DismissedError())),
       h.props.archived === true ? ArchivedNotice(h) : h.children.composer(),
       h.div
         .class("shrink-0", threadColumnClass)
@@ -152,21 +151,6 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
     );
   },
 });
-
-/** `div`: the last action's error, dismissable. */
-const ThreadAlert = (h: H, error: string) =>
-  h.div.class("shrink-0 pb-2", threadColumnClass).children(
-    h.div
-      .attr("role", "alert")
-      .class(threadAlertClass)
-      .children(
-        h.span.class("min-w-0 wrap-anywhere").children(error),
-        Button(h, { onPress: ThreadPanelMessage.DismissedError() })
-          .class("shrink-0 inline-flex p-0.5 cursor-pointer")
-          .attr("aria-label", "エラーを閉じる")
-          .children(CloseIcon(h)),
-      ),
-  );
 
 /** Takes the composer's place once the thread's worktree is deleted. */
 const ArchivedNotice = (h: H) =>
@@ -180,11 +164,11 @@ const ArchivedNotice = (h: H) =>
     );
 
 /** `footer`: what an archived thread ran with, as it has neither a branch nor a composer any more. */
-const ArchivedFooter = (h: H, thread: ThreadState, catalog: ProviderCatalogEntry | null | undefined) =>
+const ArchivedFooter = (h: H, thread: ThreadState, catalog: ProviderCatalogEntry | null) =>
   h.footer.class("shrink-0").children(h.div.class(threadFooterRowClass).children(ThreadModel(h, thread, catalog)));
 
 /** `span`: the provider's logo, the model and its effort, as the app shows them in the composer. */
-const ThreadModel = (h: H, thread: ThreadState, catalog: ProviderCatalogEntry | null | undefined) =>
+const ThreadModel = (h: H, thread: ThreadState, catalog: ProviderCatalogEntry | null) =>
   h.span
     .class("ml-auto shrink-0 inline-flex items-center gap-1.5")
     .children(

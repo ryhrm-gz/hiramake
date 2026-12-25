@@ -7,7 +7,7 @@ import { GIT_STATUS_READS, WorktreeGitBranchChanges, WorktreeGitStatus } from ".
 import { makeGitStatus } from "../src/fixtures/git";
 import { HiramakeClient } from "../src/services/HiramakeClient";
 import { ShownWorktree } from "../src/services/ShownWorktree";
-import { testConnection } from "./connection";
+import { workbenchConnection } from "../src/fixtures/connection";
 
 /** A server that answers a request only when told to. `open` has the paths of the worktrees it is asked for now. */
 const heldServer = Effect.gen(function* () {
@@ -15,7 +15,7 @@ const heldServer = Effect.gen(function* () {
   const answers = yield* Queue.unbounded<void>();
   const layer = HiramakeClient.layer.pipe(
     Layer.provide([
-      testConnection,
+      workbenchConnection,
       Layer.succeed(
         HttpClient.HttpClient,
         HttpClient.make((req, url) => {

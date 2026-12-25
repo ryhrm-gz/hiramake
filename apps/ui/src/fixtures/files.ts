@@ -53,7 +53,7 @@ const agentsMd = `# Backward compatibility
 - ガイドは https://effect.website を見る。
 `;
 
-export const sampleFileContents: Readonly<Record<string, string>> = {
+const sampleFileContents: Readonly<Record<string, string>> = {
   ".agents/skills/effect-ui/SKILL.md": agentsMd,
   ".gitignore": "node_modules\ndist\n",
   "AGENTS.md": agentsMd,
@@ -70,10 +70,9 @@ export const sampleFileContents: Readonly<Record<string, string>> = {
   "packages/protocol/src/empty.ts": "",
 };
 
-export interface FilesFixture {
+interface FilesFixture {
   /** Content by path; the paths are the files of every worktree. */
   readonly contents?: Readonly<Record<string, string>>;
-  readonly binary?: ReadonlyArray<string>;
   readonly truncated?: ReadonlyArray<string>;
   /** Delay before each answer, to see loading states briefly. */
   readonly latency?: Duration.Input;
@@ -82,19 +81,17 @@ export interface FilesFixture {
 /** File queries that answer from `fixture`. */
 export const fileQueriesLayer = (fixture: FilesFixture = {}) => {
   const contents = fixture.contents ?? sampleFileContents;
-  const binary = fixture.binary ?? ["apps/desktop/assets/icon.png"];
   const delay = fixture.latency ?? Duration.zero;
   return Layer.mergeAll(
     WorktreeFileList.toLayer(() => Effect.succeed(Object.keys(contents)).pipe(Effect.delay(delay))),
-    WorktreeFileContent.toLayer(({ path, file }) => {
+    WorktreeFileContent.toLayer(({ file }) => {
       const content = contents[file];
       return content === undefined
         ? Effect.fail(new CommandError({ message: `ファイルが見つかりません: ${file}` }))
         : Effect.succeed({
-            path,
             file,
             content,
-            binary: binary.includes(file),
+            binary: file.endsWith(".png"),
             truncated: fixture.truncated?.includes(file) ?? false,
           }).pipe(Effect.delay(delay));
     }),

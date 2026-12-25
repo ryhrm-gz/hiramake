@@ -10,7 +10,7 @@ import { workbenchConnection } from "./connection";
 import { LiveThread } from "../state/LiveThread";
 import { LiveWorkspace } from "../state/LiveWorkspace";
 import type { TimelineItem } from "../state/Timeline";
-import { type ReplayFrame, sampleProviderCatalog, sampleTimelines } from "./workspace";
+import { type ReplayFrame, sampleTimelines } from "./workspace";
 
 /** The workspace arrives once and the stream stays open (connected). */
 export const liveWorkspaceLayer = (workspace: WorkspaceState) =>
@@ -78,10 +78,7 @@ export const liveReplayLayer = (frames: ReadonlyArray<ReplayFrame>, every: Durat
 // --- HttpClient for HiramakeClient ----------------------------------------------
 
 const json = (request: Parameters<typeof HttpClientResponse.fromWeb>[0], body: unknown) =>
-  HttpClientResponse.fromWeb(
-    request,
-    new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }),
-  );
+  HttpClientResponse.fromWeb(request, Response.json(body));
 
 /**
  * Answers the requests the App's child panels send (`ThreadPanel`,
@@ -99,9 +96,7 @@ export const fakeServerLayer = Layer.mergeAll(
           ? json(request, { threadId: "t-started" })
           : request.method === "POST" && /^\/threads\/[^/]+\/turns$/.test(path)
             ? json(request, { turnId: "turn-fake" })
-            : request.method === "GET" && path === "/providers/models"
-              ? json(request, { providers: sampleProviderCatalog })
-              : HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }));
+            : HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }));
       return Effect.succeed(response).pipe(Effect.delay(Duration.millis(600)));
     }),
   ),

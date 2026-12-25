@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { parseQuotes, ProviderKind } from "@hiramake/protocol";
-import { type ParsedToolInput, summarizeToolInput } from "../../parsers/ToolCallParser";
+import type { ParsedToolInput } from "../../parsers/ToolCallParser";
 import {
   type AssistantMessageItem,
   type ErrorNoticeItem,
@@ -22,7 +22,7 @@ import { renderMarkdown } from "./MarkdownView";
 import { ToolCallOutput } from "./ToolCallOutput";
 import { renderToolInput } from "./ToolCallView";
 import { defineIcon, type IconView } from "../icon/Icon";
-import { badgeClass } from "../kit/lib/styles";
+import { subagentBadgeClass } from "../kit/lib/styles";
 import { parsedToolCall, toolSources, toolSubject, toolVerb } from "./lib/activity";
 import {
   foldChevronMotionClass,
@@ -31,7 +31,7 @@ import {
   runningDotClass,
   userCardClass,
 } from "./lib/styles";
-import brainSvg from "../icon/svg/bulb.svg" with { type: "text" };
+import bulbSvg from "../icon/svg/bulb.svg" with { type: "text" };
 import questionSvg from "../icon/svg/question.svg" with { type: "text" };
 import pencilSvg from "../icon/svg/pencil.svg" with { type: "text" };
 import worldSvg from "../icon/svg/world.svg" with { type: "text" };
@@ -40,12 +40,12 @@ import fileSvg from "../icon/svg/file.svg" with { type: "text" };
 import searchSvg from "../icon/svg/search.svg" with { type: "text" };
 import sparklesSvg from "../icon/svg/sparkles.svg" with { type: "text" };
 import listCheckSvg from "../icon/svg/list-check.svg" with { type: "text" };
-import terminal2Svg from "../icon/svg/terminal.svg" with { type: "text" };
+import terminalSvg from "../icon/svg/terminal.svg" with { type: "text" };
 import toolSvg from "../icon/svg/tool.svg" with { type: "text" };
 
 const ChevronIcon = defineIcon(chevronRightSvg, { size: 12 });
-const ThoughtIcon = defineIcon(brainSvg, { size: 14 });
-const CommandIcon = defineIcon(terminal2Svg, { size: 14 });
+const ThoughtIcon = defineIcon(bulbSvg, { size: 14 });
+const CommandIcon = defineIcon(terminalSvg, { size: 14 });
 const EditIcon = defineIcon(pencilSvg, { size: 14 });
 const ReadIcon = defineIcon(fileSvg, { size: 14 });
 const SearchIcon = defineIcon(searchSvg, { size: 14 });
@@ -60,10 +60,10 @@ const errorNoticeClass = "py-2 px-3 rounded-xl bg-re-bg border border-re-ui text
 /** The chevron that closes a tool call's `<summary>`: shown on hover, and turned down while its `group/fold` is open. */
 const foldChevronClass = `${foldChevronMotionClass} group-hover/fold:opacity-100 group-open/fold:opacity-100 group-open/fold:rotate-90`;
 
-export const TimelineItemMessage = UiSchema.TaggedEnum({
+const TimelineItemMessage = UiSchema.TaggedEnum({
   ToggledToolCall: { open: Schema.Boolean },
 });
-export type TimelineItemMessage = typeof TimelineItemMessage.Type;
+type TimelineItemMessage = typeof TimelineItemMessage.Type;
 
 /**
  * Memoized row for a single timeline item so streaming or editing other items does not re-render it.
@@ -162,7 +162,7 @@ const UserText = <M>(h: Html.H<M>, text: string) => {
     : h.div.class("whitespace-pre-wrap wrap-anywhere leading-[1.55]").children(text);
 };
 
-/** `div`: the brain icon and the thought, marked while it streams. */
+/** `div`: the bulb icon and the thought, marked while it streams. */
 const Thought = <M>(h: Html.H<M>, item: ThinkingItem) =>
   h.div.class("flex items-start gap-2 px-2 text-sm text-tx-2").children(
     h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex h-5 items-center").children(ThoughtIcon(h)),
@@ -241,26 +241,18 @@ const ToolCallBody = <M>(h: Html.H<M>, item: ToolCallItem, parsed: ParsedToolInp
   const sources = toolSources(item, parsed, cwd);
   return h.div.class("flex flex-col gap-2 pt-1.5 pb-1 pl-5.5").children(
     parsed._tag === "Raw" && h.div.class("text-2xs text-tx-2").children("入力"),
-    h.div.attr(COMMENTABLE, sources.input).children(
-      renderToolInput(h, {
-        toolName: item.name,
-        inputJson: item.inputJson,
-        cwd,
-        parsed,
-      }),
-    ),
+    h.div.attr(COMMENTABLE, sources.input).children(renderToolInput(h, { inputJson: item.inputJson, cwd, parsed })),
     item.output !== null && h.div.attr(COMMENTABLE, sources.output).children(ToolCallOutput(h, item.output, item)),
   );
 };
 
 /** Icon, what the call does and to what, line counts, then the chevron; the status only while it runs or once it failed. */
 const ToolCallSummary = <M>(h: Html.H<M>, item: ToolCallItem, parsed: ParsedToolInput, cwd: string) => {
-  const { additions, deletions } = summarizeToolInput(parsed, cwd);
   const subject = toolSubject(item, parsed, cwd);
   return h.summary.class("flex items-center gap-2 min-h-5 cursor-pointer text-sm text-tx-2 hover:text-tx").children(
     h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex").children(toolIcon(parsed._tag)(h)),
     item.parentToolUseId !== null &&
-      h.span.attr("data-testid", "badge-subagent").class("shrink-0", badgeClass("subagent")).children("subagent"),
+      h.span.attr("data-testid", "badge-subagent").class("shrink-0", subagentBadgeClass).children("subagent"),
     h.span.class("shrink-0 text-tx").children(toolVerb(parsed._tag).done),
     subject !== null &&
       h.span
@@ -268,12 +260,12 @@ const ToolCallSummary = <M>(h: Html.H<M>, item: ToolCallItem, parsed: ParsedTool
         .attr("title", subject)
         .class("min-w-0 truncate")
         .children(subject),
-    additions !== null &&
-      additions > 0 &&
-      h.span.class("shrink-0 text-gr-tx text-xs tabular-nums").children(`+${additions}`),
-    deletions !== null &&
-      deletions > 0 &&
-      h.span.class("shrink-0 text-re-tx text-xs tabular-nums").children(`-${deletions}`),
+    parsed._tag === "Edit" &&
+      parsed.totalAdditions > 0 &&
+      h.span.class("shrink-0 text-gr-tx text-xs tabular-nums").children(`+${parsed.totalAdditions}`),
+    parsed._tag === "Edit" &&
+      parsed.totalDeletions > 0 &&
+      h.span.class("shrink-0 text-re-tx text-xs tabular-nums").children(`-${parsed.totalDeletions}`),
     h.span.attr("aria-hidden", "true").class(foldChevronClass).children(ChevronIcon(h)),
     ToolCallStatus(h, item.status),
   );

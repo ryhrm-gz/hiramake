@@ -2,7 +2,16 @@ import { describe, expect, test } from "bun:test";
 import { Effect, type Scope } from "effect";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
-import { type AnyCase, collectCases, hrefFor, parseTheme, parseWidth, select } from "../workbench/registry";
+import {
+  type AnyCase,
+  collectCases,
+  findCase,
+  hrefFor,
+  PALETTE_CASES,
+  parseTheme,
+  parseWidth,
+  select,
+} from "../workbench/registry";
 import { Sidebar } from "../workbench/Sidebar";
 
 const sourceDir = new URL("../src/", import.meta.url).pathname;
@@ -11,10 +20,13 @@ const modules = await Promise.all(files.map((file) => import(`${sourceDir}${file
 const groups = collectCases(modules);
 
 test("the workbench finds the UI's cases", () => {
-  expect(files.length).toBeGreaterThan(0);
   expect(groups.map((g) => g.component)).toEqual(
     expect.arrayContaining(["App", "GitDiffPanel", "Icon", "NewThreadPanel", "TerminalPanel", "ThreadPanel"]),
   );
+});
+
+test("the palette page's cases are there", () => {
+  expect(PALETTE_CASES.filter((name) => findCase(groups, name) === undefined)).toEqual([]);
 });
 
 // Every case mounts on TestHost, so a refactor that breaks a fixture fails here
@@ -58,7 +70,6 @@ describe("workbench selection", () => {
     expect(parseTheme(new URLSearchParams("theme=dark"))).toBe("dark");
     expect(parseTheme(new URLSearchParams("theme=sepia"))).toBe("dark");
     expect(parseTheme(new URLSearchParams(""))).toBe("dark");
-    expect(hrefFor({ case: "App/empty" }, { width: "full", theme: "dark" })).toBe("?case=App%2Fempty");
     expect(hrefFor({ case: "App/empty" }, { width: "960", theme: "light" })).toBe(
       "?case=App%2Fempty&w=960&theme=light",
     );

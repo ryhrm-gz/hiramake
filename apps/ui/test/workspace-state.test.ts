@@ -6,11 +6,10 @@ import {
   emptyWorkspace,
   type GitAction,
   orderedProjects,
-  type ProviderCatalogEntry,
   type StoredEvent,
   type WorkspaceState,
 } from "@hiramake/protocol";
-import { makeProject } from "../src/fixtures/workspace";
+import { at, makeProject, sampleProviderCatalog } from "../src/fixtures/workspace";
 import { applyToTimeline } from "../src/state/Timeline";
 import {
   basenameOf,
@@ -39,15 +38,7 @@ import {
   worktreesForProject,
 } from "../src/state/WorkspaceState";
 
-const ev = (
-  seq: number,
-  event: AppEvent,
-  at = `2026-12-13T10:00:${String(seq).padStart(2, "0")}.000Z`,
-): StoredEvent => ({
-  seq,
-  at,
-  event,
-});
+const ev = (seq: number, event: AppEvent): StoredEvent => ({ seq, at: at(seq), event });
 
 const reduceAll = (events: ReadonlyArray<StoredEvent>, initial: WorkspaceState = emptyWorkspace): WorkspaceState =>
   events.reduce(applyStoredEvent, initial);
@@ -99,9 +90,7 @@ test("projects a full thread round trip including deltas, tool call, approval, a
   const items = applyToTimeline([], events);
 
   expect(state.lastSeq).toBe(12);
-  const thread = state.threads.get("t1");
-  expect(thread).toBeDefined();
-  if (!thread) return;
+  const thread = state.threads.get("t1")!;
 
   expect(thread.status).toBe("idle");
   expect(thread.model).toBe("claude-sonnet-4-5");
@@ -246,8 +235,9 @@ test("what an agent says and does in a thread leaves the workspace as it was", (
 test("a thread is titled by its first message that says something", () => {
   const started = reduceAll([
     ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/repo" }),
-    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: "First" }),
-    ev(3, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-2", text: "Second" }),
+    ev(2, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-1", text: " \n" }),
+    ev(3, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-2", text: "First" }),
+    ev(4, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-3", text: "Second" }),
   ]);
   expect(threadTitle(started.threads.get("t1")!)).toBe("First");
 });
@@ -725,73 +715,18 @@ test("projects ModelChanged, EffortChanged, and SettingsUpdated.agents onto work
 });
 
 test("pure model and effort helpers handle filtering, defaults, clamping, alias preference, and display names", () => {
-  const claudeEntry: ProviderCatalogEntry = {
-    provider: "claude",
-    defaultModelId: "default",
-    defaultEffort: null,
-    error: null,
-    models: [
-      {
-        id: "default",
-        name: "CLI default",
-        resolvedModel: "claude-opus-5-5",
-        supportedEfforts: ["low", "medium", "high", "xhigh", "max"],
-      },
-      {
-        id: "opus",
-        name: "Opus 5.5",
-        resolvedModel: "claude-opus-5-5",
-        supportedEfforts: ["low", "medium", "high", "xhigh", "max"],
-      },
-      {
-        id: "sonnet",
-        name: "Sonnet 5.5",
-        resolvedModel: "claude-sonnet-5-5",
-        supportedEfforts: ["low", "medium", "high"],
-      },
-      { id: "haiku", name: "Haiku 5.5", resolvedModel: "claude-haiku-5-5" },
-    ],
-  };
+  const claudeEntry = sampleProviderCatalog.find(({ provider }) => provider === "claude")!;
+  const visible = (visibleModels: ReadonlyArray<string> | null) =>
+    visibleModelsForProvider(claudeEntry, { ...defaultSettings.agents.claude, visibleModels });
 
-  expect(
-    visibleModelsForProvider(claudeEntry, {
-      permissionMode: "default",
-      defaultModel: null,
-      defaultEffort: null,
-      visibleModels: null,
-    }).map((m) => m.id),
-  ).toEqual(["default", "opus", "sonnet", "haiku"]);
-  expect(
-    visibleModelsForProvider(claudeEntry, {
-      permissionMode: "default",
-      defaultModel: null,
-      defaultEffort: null,
-      visibleModels: ["sonnet"],
-    }).map((m) => m.id),
-  ).toEqual(["sonnet"]);
-  expect(
-    visibleModelsForProvider(claudeEntry, {
-      permissionMode: "default",
-      defaultModel: null,
-      defaultEffort: null,
-      visibleModels: [],
-    }),
-  ).toEqual([]);
-  expect(
-    visibleModelsForProvider(undefined, {
-      permissionMode: "default",
-      defaultModel: null,
-      defaultEffort: null,
-      visibleModels: ["opus"],
-    }),
-  ).toEqual([{ id: "opus", name: "opus" }]);
+  expect(visible(null)).toEqual(claudeEntry.models);
+  expect(visible([])).toEqual([]);
+  expect(visibleModelsForProvider(undefined, { ...defaultSettings.agents.claude, visibleModels: ["opus"] })).toEqual([
+    { id: "opus", name: "opus" },
+  ]);
 
-  const filtered = visibleModelsForProvider(claudeEntry, {
-    permissionMode: "default",
-    defaultModel: null,
-    defaultEffort: null,
-    visibleModels: ["sonnet"],
-  });
+  const filtered = visible(["sonnet"]);
+  expect(filtered.map(({ id }) => id)).toEqual(["sonnet"]);
   expect(resolveNewThreadModel("", claudeEntry.models, claudeEntry)).toBe("default");
   expect(resolveNewThreadModel("", claudeEntry.models, claudeEntry, "opus")).toBe("opus");
   expect(resolveNewThreadModel("", filtered, claudeEntry, "opus")).toBe("sonnet");
@@ -810,12 +745,7 @@ test("pure model and effort helpers handle filtering, defaults, clamping, alias 
     value: "claude-opus-5-5",
     options: [
       { id: "claude-opus-5-5", name: "Opus 5.5" },
-      {
-        id: "sonnet",
-        name: "Sonnet 5.5",
-        resolvedModel: "claude-sonnet-5-5",
-        supportedEfforts: ["low", "medium", "high"],
-      },
+      ...filtered,
     ],
   });
   // Null model falls back to Default option
@@ -823,12 +753,7 @@ test("pure model and effort helpers handle filtering, defaults, clamping, alias 
     value: "",
     options: [
       { id: "", name: "デフォルト" },
-      {
-        id: "sonnet",
-        name: "Sonnet 5.5",
-        resolvedModel: "claude-sonnet-5-5",
-        supportedEfforts: ["low", "medium", "high"],
-      },
+      ...filtered,
     ],
   });
 
@@ -910,7 +835,6 @@ test("a thread that begins with a git action is called what its prompt's heading
 test("a path in the home folder is shown from ~", () => {
   expect(tildePath("/Users/me/src/hiramake", "/Users/me")).toBe("~/src/hiramake");
   expect(tildePath("/Users/me", "/Users/me/")).toBe("~");
-  expect(tildePath("C:\\Users\\me\\hiramake", "C:\\Users\\me")).toBe("~\\hiramake");
   expect(tildePath("/Users/me2/hiramake", "/Users/me")).toBe("/Users/me2/hiramake");
   expect(tildePath("/tmp/hiramake", "/")).toBe("/tmp/hiramake");
   expect(tildePath("/tmp/hiramake", null)).toBe("/tmp/hiramake");

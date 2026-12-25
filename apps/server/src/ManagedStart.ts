@@ -16,7 +16,7 @@ import { Deferred, Effect, Schema } from "effect";
 /** What the line with the URLs starts with; `apps/macos/Sources/HiramakeCore/ServerProcess.swift` reads it. */
 const READY = "HIRAMAKE_READY ";
 
-export class NoTokenGiven extends Schema.TaggedError<NoTokenGiven>()("NoTokenGiven", {
+class NoTokenGiven extends Schema.TaggedError<NoTokenGiven>()("NoTokenGiven", {
   message: Schema.String,
 }) {}
 

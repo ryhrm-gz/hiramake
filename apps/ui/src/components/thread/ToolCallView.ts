@@ -1,12 +1,12 @@
+import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { splitLines } from "../../parsers/CodeHighlighter";
 import { type DiffLineKind, parseUnifiedDiff, signOf } from "../../parsers/DiffParser";
-import { formatToolPath, type ParsedToolInput, parseToolInput, type TextDiffRow } from "../../parsers/ToolCallParser";
+import { formatToolPath, type ParsedToolInput, type TextDiffRow } from "../../parsers/ToolCallParser";
 import { LINE_NUMBER, LINE_SIGN, UNQUOTED } from "../comment/lib/commentable";
 import { codeBlockClass } from "../kit/lib/styles";
 
 const diffCollapsedClass = "py-0.5 px-2.5 text-2xs text-tx-2 bg-bg-2 border-y border-ui select-none";
-const pillsRowClass = "flex flex-wrap items-center gap-1.5";
 const frameClass = "bg-bg border border-ui rounded-lg overflow-hidden";
 const frameHeaderClass = "flex items-center justify-between gap-2 py-1.25 px-2.5 bg-bg-2 border-b border-ui";
 const headerLeftClass = "min-w-0 flex items-center flex-wrap gap-1.5";
@@ -19,7 +19,7 @@ const inlineCodeClass = "font-mono text-xs bg-ui border border-ui-2 rounded-sm p
 const bodySectionClass = "py-2 px-2.5 flex flex-col gap-1.5";
 const promptPreClass =
   "font-sans text-xs leading-[1.45] text-tx-2 whitespace-pre-wrap wrap-anywhere max-h-45 overflow-y-auto";
-const questionOptionRowClass = "flex flex-wrap items-baseline gap-1.5 text-xs";
+const noteClass = "text-xs text-tx-2 wrap-anywhere";
 
 const diffSignClass = "shrink-0 w-5.5 text-center whitespace-pre select-none border-r border-ui";
 
@@ -45,7 +45,7 @@ const formatTimeout = (ms: number): string => {
   return `${ms}ms`;
 };
 
-const patchRowTone = (kind: DiffLineKind) => {
+const diffRowTone = (kind: DiffLineKind) => {
   switch (kind) {
     case "add":
       return "bg-gr-bg text-gr-tx";
@@ -58,7 +58,7 @@ const patchRowTone = (kind: DiffLineKind) => {
   }
 };
 
-const patchSignTone = (kind: DiffLineKind) => {
+const diffSignTone = (kind: DiffLineKind) => {
   switch (kind) {
     case "add":
       return "bg-gr-bg-2 text-gr-tx";
@@ -90,19 +90,15 @@ function renderTextDiffRow<Msg>(h: Html.H<Msg>, row: TextDiffRow, key: string) {
     return h.div.key(key).class(diffCollapsedClass).children(`⋯ 変更なし ${row.count} 行`);
   }
 
-  const rowTone =
-    row.kind === "add" ? "bg-gr-bg text-gr-tx" : row.kind === "delete" ? "bg-re-bg text-re-tx" : "text-tx-2";
-  const signTone =
-    row.kind === "add" ? "bg-gr-bg-2 text-gr-tx" : row.kind === "delete" ? "bg-re-bg-2 text-re-tx" : "text-tx-3";
   const inlineTone = row.kind === "add" ? "bg-gr-ui rounded-xs" : row.kind === "delete" ? "bg-re-ui rounded-xs" : false;
   const sign = row.kind === "add" ? "+" : row.kind === "delete" ? "-" : " ";
 
   return h.div
     .key(key)
     .attr(LINE_SIGN, sign)
-    .class("flex items-stretch", rowTone)
+    .class("flex items-stretch", diffRowTone(row.kind))
     .children(
-      h.span.class(diffSignClass, signTone).children(sign),
+      h.span.class(diffSignClass, diffSignTone(row.kind)).children(sign),
       h.pre
         .class("px-2 whitespace-pre")
         .children(
@@ -126,36 +122,26 @@ function renderTextDiffRow<Msg>(h: Html.H<Msg>, row: TextDiffRow, key: string) {
  */
 export function renderToolInput<Msg>(
   h: Html.H<Msg>,
-  options: {
-    readonly toolName: string;
-    readonly inputJson: string;
-    readonly cwd?: string | undefined;
-    readonly parsed?: ParsedToolInput | undefined;
-  },
+  { parsed, inputJson, cwd }: { readonly parsed: ParsedToolInput; readonly inputJson: string; readonly cwd: string },
 ) {
-  const parsed = options.parsed ?? parseToolInput(options.toolName, options.inputJson);
   if (parsed._tag === "Raw") {
     return h.pre.class(codeBlockClass()).children(h.code(parsed.inputJson));
   }
   return h.div
     .class("flex flex-col gap-1.5")
     .children(
-      PrimaryView(h, parsed, options.cwd),
+      PrimaryView(h, parsed, cwd),
       h.details
         .class("flex flex-col gap-1")
         .children(
           h.summary.class("text-2xs text-tx-2 cursor-pointer select-none").children("Raw JSON"),
-          h.pre.class(codeBlockClass()).children(h.code(options.inputJson)),
+          h.pre.class(codeBlockClass()).children(h.code(inputJson)),
         ),
     );
 }
 
 /** The view of a parsed tool input. */
-const PrimaryView = <Msg>(
-  h: Html.H<Msg>,
-  parsed: Exclude<ParsedToolInput, { readonly _tag: "Raw" }>,
-  cwd: string | undefined,
-) => {
+const PrimaryView = <Msg>(h: Html.H<Msg>, parsed: Exclude<ParsedToolInput, { readonly _tag: "Raw" }>, cwd: string) => {
   switch (parsed._tag) {
     case "Bash":
       return BashInput(h, parsed, cwd);
@@ -186,30 +172,26 @@ const PrimaryView = <Msg>(
   }
 };
 
-/** The command, its description, and its sandbox, background, timeout, cwd and domain pills. */
-const BashInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Bash">, cwd: string | undefined) => {
-  const hasPills =
-    parsed.dangerouslyDisableSandbox ||
-    parsed.background ||
-    parsed.timeoutMs !== null ||
-    parsed.cwd !== null ||
-    parsed.allowedDomains.length > 0;
+/** `div`: a row of pills; nothing when none of them is there. */
+const PillsRow = <Msg>(h: Html.H<Msg>, pills: ReadonlyArray<View.Input<Msg> | false>) =>
+  pills.some((pill) => pill !== false) && h.div.class("flex flex-wrap items-center gap-1.5").children(...pills);
 
+/** The command, its description, and its sandbox, background, timeout, cwd and domain pills. */
+const BashInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Bash">, cwd: string) => {
   return h.div.class("flex flex-col gap-1.5").children(
-    parsed.description !== null && h.div.class("text-xs text-tx-2 wrap-anywhere").children(parsed.description),
-    hasPills &&
-      h.div.class(pillsRowClass).children(
-        parsed.dangerouslyDisableSandbox && h.span.class(pillClass("danger")).children("no sandbox"),
-        parsed.background && h.span.class(pillClass()).children("background"),
-        parsed.timeoutMs !== null && h.span.class(pillClass()).children(`timeout ${formatTimeout(parsed.timeoutMs)}`),
-        parsed.cwd !== null &&
-          h.span
-            .attr("title", parsed.cwd)
-            .class(pillClass())
-            .children(`cwd: ${formatToolPath(parsed.cwd, cwd)}`),
-        parsed.allowedDomains.length > 0 &&
-          h.span.class(pillClass()).children(`domains: ${parsed.allowedDomains.join(", ")}`),
-      ),
+    parsed.description !== null && h.div.class(noteClass).children(parsed.description),
+    PillsRow(h, [
+      parsed.dangerouslyDisableSandbox && h.span.class(pillClass("danger")).children("no sandbox"),
+      parsed.background && h.span.class(pillClass()).children("background"),
+      parsed.timeoutMs !== null && h.span.class(pillClass()).children(`timeout ${formatTimeout(parsed.timeoutMs)}`),
+      parsed.cwd !== null &&
+        h.span
+          .attr("title", parsed.cwd)
+          .class(pillClass())
+          .children(`cwd: ${formatToolPath(parsed.cwd, cwd)}`),
+      parsed.allowedDomains.length > 0 &&
+        h.span.class(pillClass()).children(`domains: ${parsed.allowedDomains.join(", ")}`),
+    ]),
     h.div
       .attr("data-testid", "tool-bash-command")
       .class(
@@ -223,11 +205,10 @@ const BashInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Bash">, cwd: string | un
 };
 
 /** Each edit as an inline diff, with the file, replace-all and line stats in the header. */
-const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, cwd: string | undefined) => {
-  const displayPath = parsed.filePath !== null ? formatToolPath(parsed.filePath, cwd) : null;
+const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, cwd: string) => {
   const singleReplaceAll = parsed.edits.length === 1 && parsed.edits[0]?.replaceAll === true;
   const showHeader =
-    displayPath !== null ||
+    parsed.filePath !== null ||
     singleReplaceAll ||
     parsed.edits.length > 1 ||
     parsed.totalAdditions > 0 ||
@@ -245,8 +226,11 @@ const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, cwd: string | un
             h.div
               .class(headerLeftClass)
               .children(
-                displayPath !== null &&
-                  h.span.attr("title", parsed.filePath!).class(filePathClass).children(displayPath),
+                parsed.filePath !== null &&
+                  h.span
+                    .attr("title", parsed.filePath)
+                    .class(filePathClass)
+                    .children(formatToolPath(parsed.filePath, cwd)),
                 singleReplaceAll && h.span.class(pillClass("warning")).children("replace all"),
                 parsed.edits.length > 1 && h.span.class(pillClass()).children(`${parsed.edits.length} 件の編集`),
               ),
@@ -291,19 +275,20 @@ const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, cwd: string | un
 };
 
 /** A unified patch as diff rows, or the raw patch when it has no hunks. */
-const PatchInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Patch">, cwd: string | undefined) => {
+const PatchInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Patch">, cwd: string) => {
   const unified = parseUnifiedDiff(parsed.patch);
-  const displayPath = parsed.filePath !== null ? formatToolPath(parsed.filePath, cwd) : null;
 
   return h.div
     .attr("data-testid", "tool-patch-diff")
     .class(frameClass)
     .children(
-      displayPath !== null &&
+      parsed.filePath !== null &&
         h.div
           .attr(UNQUOTED, "")
           .class(frameHeaderClass)
-          .children(h.span.attr("title", parsed.filePath!).class(filePathClass).children(displayPath)),
+          .children(
+            h.span.attr("title", parsed.filePath).class(filePathClass).children(formatToolPath(parsed.filePath, cwd)),
+          ),
       unified.hunks.length > 0
         ? h.div.class("max-h-70 overflow-auto").children(
             h.div.class(diffTableClass).children(
@@ -321,11 +306,9 @@ const PatchInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Patch">, cwd: string | 
                         [LINE_SIGN]: sign,
                         [LINE_NUMBER]: number === null ? undefined : String(number),
                       })
-                      .class("flex items-stretch", patchRowTone(line.kind))
+                      .class("flex items-stretch", diffRowTone(line.kind))
                       .children(
-                        h.span
-                          .class(diffSignClass, patchSignTone(line.kind))
-                          .children(sign ?? ""),
+                        h.span.class(diffSignClass, diffSignTone(line.kind)).children(sign ?? ""),
                         h.pre.class("px-2 whitespace-pre").children(line.text),
                       );
                   }),
@@ -338,7 +321,7 @@ const PatchInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Patch">, cwd: string | 
 };
 
 /** The written file's first lines, with append / overwrite / line count pills. */
-const WriteInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Write">, cwd: string | undefined) => {
+const WriteInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Write">, cwd: string) => {
   const displayPath = formatToolPath(parsed.filePath, cwd);
   let previewText: string | null = null;
   let truncatedCount = 0;
@@ -380,7 +363,7 @@ const WriteInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Write">, cwd: string | 
 };
 
 /** The file and its line range, offset, limit or pages. */
-const ReadInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Read">, cwd: string | undefined) => {
+const ReadInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Read">, cwd: string) => {
   const displayPath = formatToolPath(parsed.filePath, cwd);
   const rangeLabel =
     parsed.startLine !== null || parsed.endLine !== null
@@ -404,14 +387,7 @@ const ReadInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Read">, cwd: string | un
 };
 
 /** The pattern, where it searches, and its glob, type and mode pills. */
-const GrepInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Grep">, cwd: string | undefined) => {
-  const hasPills =
-    parsed.glob !== null ||
-    parsed.fileType !== null ||
-    parsed.caseInsensitive ||
-    parsed.multiline ||
-    parsed.outputMode !== null;
-
+const GrepInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Grep">, cwd: string) => {
   return h.div
     .attr("data-testid", "tool-grep")
     .class(compactCardClass)
@@ -421,24 +397,21 @@ const GrepInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Grep">, cwd: string | un
         parsed.path !== null &&
           h.span
             .attr("title", parsed.path)
-            .class("text-xs text-tx-2 wrap-anywhere")
+            .class(noteClass)
             .children(`in ${formatToolPath(parsed.path, cwd)}`),
       ),
-      hasPills &&
-        h.div
-          .class(pillsRowClass)
-          .children(
-            parsed.glob !== null && h.span.class(pillClass()).children(`glob: ${parsed.glob}`),
-            parsed.fileType !== null && h.span.class(pillClass()).children(`type: ${parsed.fileType}`),
-            parsed.caseInsensitive && h.span.class(pillClass()).children("ignore case"),
-            parsed.multiline && h.span.class(pillClass()).children("multiline"),
-            parsed.outputMode !== null && h.span.class(pillClass()).children(parsed.outputMode),
-          ),
+      PillsRow(h, [
+        parsed.glob !== null && h.span.class(pillClass()).children(`glob: ${parsed.glob}`),
+        parsed.fileType !== null && h.span.class(pillClass()).children(`type: ${parsed.fileType}`),
+        parsed.caseInsensitive && h.span.class(pillClass()).children("ignore case"),
+        parsed.multiline && h.span.class(pillClass()).children("multiline"),
+        parsed.outputMode !== null && h.span.class(pillClass()).children(parsed.outputMode),
+      ]),
     );
 };
 
 /** The pattern and where it matches. */
-const GlobInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Glob">, cwd: string | undefined) => {
+const GlobInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Glob">, cwd: string) => {
   return h.div
     .attr("data-testid", "tool-glob")
     .class(compactCardClass)
@@ -448,7 +421,7 @@ const GlobInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Glob">, cwd: string | un
         parsed.path !== null &&
           h.span
             .attr("title", parsed.path)
-            .class("text-xs text-tx-2 wrap-anywhere")
+            .class(noteClass)
             .children(
               parsed.pattern !== null ? `in ${formatToolPath(parsed.path, cwd)}` : formatToolPath(parsed.path, cwd),
             ),
@@ -472,21 +445,17 @@ const WebFetchInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"WebFetch">) => {
 
 /** The query and its allowed or blocked domains. */
 const WebSearchInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"WebSearch">) => {
-  const hasDomains = parsed.allowedDomains.length > 0 || parsed.blockedDomains.length > 0;
   return h.div
     .attr("data-testid", "tool-websearch")
     .class(compactCardClass)
     .children(
       h.div.class(compactRowClass).children(h.code.class(inlineCodeClass).children(parsed.query)),
-      hasDomains &&
-        h.div
-          .class(pillsRowClass)
-          .children(
-            parsed.allowedDomains.length > 0 &&
-              h.span.class(pillClass()).children(`allow: ${parsed.allowedDomains.join(", ")}`),
-            parsed.blockedDomains.length > 0 &&
-              h.span.class(pillClass()).children(`block: ${parsed.blockedDomains.join(", ")}`),
-          ),
+      PillsRow(h, [
+        parsed.allowedDomains.length > 0 &&
+          h.span.class(pillClass()).children(`allow: ${parsed.allowedDomains.join(", ")}`),
+        parsed.blockedDomains.length > 0 &&
+          h.span.class(pillClass()).children(`block: ${parsed.blockedDomains.join(", ")}`),
+      ]),
     );
 };
 
@@ -520,14 +489,14 @@ const AgentInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Agent">) => {
       h.div
         .class(bodySectionClass)
         .children(
-          parsed.description !== null && h.div.class("text-xs text-tx-2 wrap-anywhere").children(parsed.description),
+          parsed.description !== null && h.div.class(noteClass).children(parsed.description),
           parsed.prompt !== null && h.pre.class(promptPreClass).children(parsed.prompt),
         ),
     );
 };
 
 /** The notebook, the cell edited, and its new source. */
-const NotebookEditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"NotebookEdit">, cwd: string | undefined) => {
+const NotebookEditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"NotebookEdit">, cwd: string) => {
   const displayPath = formatToolPath(parsed.notebookPath, cwd);
   return h.div
     .attr("data-testid", "tool-notebook-edit")
@@ -573,18 +542,15 @@ const TodoInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Todo">) => {
     );
 };
 
-/** Each question with its options, the chosen ones ticked, then what the user answered in their own words. */
+/** Each question with its options. The answer is not in the input. */
 const AskQuestionInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"AskQuestion">) => {
   return h.div
     .attr("data-testid", "tool-ask-question")
     .class(frameClass)
     .children(
       h.div.class("flex flex-col gap-2.5 py-2 px-2.5").children(
-        parsed.questions.map((q, qIdx) => {
-          const answerText = parsed.answers?.[q.question];
-          const answerList = answerText !== undefined ? (q.multiSelect ? answerText.split(", ") : [answerText]) : [];
-          const ownAnswer = answerList.filter((answer) => !q.options.some((o) => o.label === answer)).join(", ");
-          return h.div
+        parsed.questions.map((q, qIdx) =>
+          h.div
             .key(`q-${qIdx}`)
             .class("flex flex-col gap-1.5")
             .children(
@@ -596,26 +562,18 @@ const AskQuestionInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"AskQuestion">) =>
                   q.multiSelect && h.span.class(pillClass()).children("複数選択可"),
                 ),
               h.div.class("flex flex-col gap-1 pl-1").children(
-                q.options.map((opt, optIdx) => {
-                  const chosen = answerList.includes(opt.label);
-                  return h.div
-                    .key(`opt-${qIdx}-${optIdx}`)
-                    .class(questionOptionRowClass)
-                    .children(
-                      h.span
-                        .class(chosen && "text-gr-tx font-semibold")
-                        .children(chosen ? `✓ ${opt.label}` : `○ ${opt.label}`),
-                      opt.description !== null &&
-                        h.span.class("text-xs text-tx-2 wrap-anywhere").children(`— ${opt.description}`),
-                    );
-                }),
-                ownAnswer !== "" &&
+                q.options.map((opt, optIdx) =>
                   h.div
-                    .class(questionOptionRowClass)
-                    .children(h.span.class("text-gr-tx font-semibold").children(`✓ ${ownAnswer}`)),
+                    .key(`opt-${qIdx}-${optIdx}`)
+                    .class("flex flex-wrap items-baseline gap-1.5 text-xs")
+                    .children(
+                      h.span(`○ ${opt.label}`),
+                      opt.description !== null && h.span.class(noteClass).children(`— ${opt.description}`),
+                    ),
+                ),
               ),
-            );
-        }),
+            ),
+        ),
       ),
     );
 };

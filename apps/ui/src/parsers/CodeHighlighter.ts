@@ -1,7 +1,7 @@
 import { common, createLowlight } from "lowlight";
 
 /** A run of code in one highlight scope, such as `keyword` or `title.function`; null is plain text. */
-export interface CodeToken {
+interface CodeToken {
   readonly text: string;
   readonly scope: string | null;
 }

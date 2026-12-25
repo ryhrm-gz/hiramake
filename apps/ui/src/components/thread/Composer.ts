@@ -1,18 +1,11 @@
 import { Schema, Stream } from "effect";
 import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import {
-  AgentSettings,
-  defaultAgentSettings,
-  EffortLevel,
-  ProviderCatalogEntry,
-  ProviderKind,
-} from "@hiramake/protocol";
+import { AgentSettings, EffortLevel, isEffortLevel, ProviderCatalogEntry, ProviderKind } from "@hiramake/protocol";
 import { ComposerAction, ComposerDraft, type ComposerState } from "@hiramake/protocol/window";
 import { type CommandError, InterruptThread, SendFollowUp, SendTurn, SetEffort, SetModel } from "../../services/Commands";
 import { commentsFor, PassageComment } from "../../services/PassageComments";
 import {
-  parseEffortLevel,
   resolveEffortSelect,
   resolveThreadModelSelect,
   supportedEffortsForModel,
@@ -24,20 +17,14 @@ import { addComment, clearDraft, composerActions, editDraft, emptyDraft, message
 import { composerEffort, composerModels } from "./lib/modelMenu";
 import { threadColumnClass, TIMELINE_ID } from "./lib/styles";
 
-export const ThreadComposerModel = Schema.Struct({ draft: ComposerDraft });
-export type ThreadComposerModel = typeof ThreadComposerModel.Type;
+const ThreadComposerModel = Schema.Struct({ draft: ComposerDraft });
 
 export const ThreadComposerMessage = UiSchema.TaggedEnum({
   Acted: { action: ComposerAction },
   Commented: PassageComment.fields,
   SucceededSend: { text: Schema.String },
-  FailedSend: { message: Schema.String },
-  SucceededInterrupt: {},
-  FailedInterrupt: { message: Schema.String },
-  SucceededSetModel: {},
-  FailedSetModel: { message: Schema.String },
-  SucceededSetEffort: {},
-  FailedSetEffort: { message: Schema.String },
+  SucceededChange: {},
+  FailedAction: { message: Schema.String },
 });
 export type ThreadComposerMessage = typeof ThreadComposerMessage.Type;
 
@@ -45,7 +32,10 @@ export const ThreadComposerEvents = UiSchema.TaggedEnum({
   Failed: { message: Schema.String },
   ClearedError: {},
 });
-export type ThreadComposerEvents = typeof ThreadComposerEvents.Type;
+
+const failed = (err: CommandError) => ThreadComposerMessage.FailedAction({ message: err.message });
+
+const settled = Command.match({ onSuccess: () => ThreadComposerMessage.SucceededChange(), onFailure: failed });
 
 const ThreadComposerProps = Schema.Struct({
   threadId: Schema.String,
@@ -56,8 +46,8 @@ const ThreadComposerProps = Schema.Struct({
   model: Schema.NullOr(Schema.String),
   effort: Schema.NullOr(EffortLevel),
   connected: Schema.Boolean,
-  agentSettings: Schema.optional(AgentSettings),
-  providerCatalog: Schema.optional(Schema.NullOr(ProviderCatalogEntry)),
+  agentSettings: AgentSettings,
+  providerCatalog: Schema.NullOr(ProviderCatalogEntry),
   modelsLoading: Schema.optional(Schema.Boolean),
 });
 type ThreadComposerProps = typeof ThreadComposerProps.Type;
@@ -108,47 +98,30 @@ export const ThreadComposerNoDeps = Html.component({
         case "Submitted": {
           const message = messageToSend($.model.draft);
           if (message === null || !connected) return $.model;
-          const settled = Command.match({
+          const sent = Command.match({
             onSuccess: () => ThreadComposerMessage.SucceededSend({ text: message.text }),
-            onFailure: (err: CommandError) => ThreadComposerMessage.FailedSend({ message: err.message }),
+            onFailure: failed,
           });
           const next = $.emit(ThreadComposerEvents.ClearedError());
           return running
-            ? next.run(SendFollowUp.make({ threadId, message, followUp: action.followUp }).pipe(settled))
-            : next.run(SendTurn.make({ threadId, message }).pipe(settled));
+            ? next.run(SendFollowUp.make({ threadId, message, followUp: action.followUp }).pipe(sent))
+            : next.run(SendTurn.make({ threadId, message }).pipe(sent));
         }
         case "Interrupted":
           if (!running || !connected) return $.model;
-          return $.emit(ThreadComposerEvents.ClearedError()).run(
-            InterruptThread.make({ threadId }).pipe(
-              Command.match({
-                onSuccess: () => ThreadComposerMessage.SucceededInterrupt(),
-                onFailure: (err) => ThreadComposerMessage.FailedInterrupt({ message: err.message }),
-              }),
-            ),
-          );
+          return $.emit(ThreadComposerEvents.ClearedError()).run(InterruptThread.make({ threadId }).pipe(settled));
         case "PickedModel":
           // A thread keeps its provider.
           if (action.provider !== $.props.provider) return $.model;
           if (!connected || running || action.value === "") return $.model;
           return $.emit(ThreadComposerEvents.ClearedError()).run(
-            SetModel.make({ threadId, model: action.value }).pipe(
-              Command.match({
-                onSuccess: () => ThreadComposerMessage.SucceededSetModel(),
-                onFailure: (err) => ThreadComposerMessage.FailedSetModel({ message: err.message }),
-              }),
-            ),
+            SetModel.make({ threadId, model: action.value }).pipe(settled),
           );
         case "PickedEffort": {
-          const picked = parseEffortLevel(action.value);
-          if (!connected || running || picked === null || picked === effort) return $.model;
+          const picked = action.value;
+          if (!connected || running || !isEffortLevel(picked) || picked === effort) return $.model;
           return $.emit(ThreadComposerEvents.ClearedError()).run(
-            SetEffort.make({ threadId, effort: picked }).pipe(
-              Command.match({
-                onSuccess: () => ThreadComposerMessage.SucceededSetEffort(),
-                onFailure: (err) => ThreadComposerMessage.FailedSetEffort({ message: err.message }),
-              }),
-            ),
+            SetEffort.make({ threadId, effort: picked }).pipe(settled),
           );
         }
       }
@@ -156,13 +129,8 @@ export const ThreadComposerNoDeps = Html.component({
     // The app sends it, as it knows what becomes of a message during a turn.
     Commented: ($, comment) => $.evolve({ draft: addComment($.model.draft, comment) }),
     SucceededSend: ($, { text }) => $.evolve({ draft: clearDraft($.model.draft, text) }),
-    FailedSend: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
-    SucceededInterrupt: ($) => $.model,
-    FailedInterrupt: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
-    SucceededSetModel: ($) => $.model,
-    FailedSetModel: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
-    SucceededSetEffort: ($) => $.model,
-    FailedSetEffort: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
+    SucceededChange: ($) => $.model,
+    FailedAction: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
   },
   view: (h, { draft }) => {
     const { threadId, cwd, provider, turnStartedAt, connected } = h.props;
@@ -192,7 +160,7 @@ const threadModel = (
   changing: boolean,
 ): Pick<ComposerState, "model" | "agents" | "effort" | "modelFixed"> => {
   const { provider, providerCatalog } = props;
-  const visibleModels = visibleModelsForProvider(providerCatalog, props.agentSettings ?? defaultAgentSettings);
+  const visibleModels = visibleModelsForProvider(providerCatalog, props.agentSettings);
   const model = resolveThreadModelSelect(props.model, visibleModels, providerCatalog);
   const effort = resolveEffortSelect(props.effort, supportedEffortsForModel(props.model, providerCatalog));
   return {

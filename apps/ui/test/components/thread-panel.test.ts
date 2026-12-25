@@ -3,17 +3,18 @@ import { Effect } from "effect";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { WorktreeBranchNoDeps } from "../../src/components/git/WorktreeBranch";
-import { ApprovalCardEvents, ApprovalCardNoDeps } from "../../src/components/thread/ApprovalCard";
+import { ApprovalCardNoDeps } from "../../src/components/thread/ApprovalCard";
 import { ThreadComposerEvents, ThreadComposerNoDeps } from "../../src/components/thread/Composer";
+import { ApprovalCardEvents } from "../../src/components/thread/lib/ApprovalCardModel";
 import { ThreadPanelNoDeps } from "../../src/components/thread/ThreadPanel";
 import { ThreadTimeline } from "../../src/components/thread/Timeline";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
-import { makeThread } from "./lib/builders";
+import { approval, assistantMessage, claudeProps, makeThread } from "../../src/fixtures/workspace";
 import { childProps, hasChild } from "./lib/scene";
 
 test("ThreadPanel shows the branch of its folder", () => {
   const thread = makeThread();
-  const props = { thread, branch: "feat", homeDir: "/Users/me", connected: true };
+  const props = { thread, branch: "feat", homeDir: "/Users/me", connected: true, ...claudeProps };
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ThreadPanelNoDeps, props);
     expect(childProps(s, WorktreeBranchNoDeps, "branch")).toEqual({
@@ -35,20 +36,8 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
     turnStartedAt: "2026-12-13T10:00:01.000Z",
     title: "Inspect workspace",
     pendingApprovals: [
-      {
-        requestId: "req-1",
-        toolName: "Bash",
-        inputJson: '{\n  "command": "rm -rf tmp"\n}',
-        reason: "Needs shell permission",
-        at: "2026-12-13T10:00:02.000Z",
-      },
-      {
-        requestId: "req-2",
-        toolName: "Write",
-        inputJson: '{\n  "path": "a.txt"\n}',
-        reason: null,
-        at: "2026-12-13T10:00:03.000Z",
-      },
+      approval("Bash", { command: "rm -rf tmp" }, { requestId: "req-1" }),
+      approval("Write", { path: "a.txt" }, { requestId: "req-2" }),
     ],
   });
 
@@ -56,6 +45,7 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
     const s = yield* HtmlScene.make(ThreadPanelNoDeps, {
       thread,
       connected: true,
+      ...claudeProps,
     });
 
     s.expectBound({
@@ -77,6 +67,7 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
       model: thread.model,
       effort: thread.effort,
       connected: true,
+      ...claudeProps,
     });
 
     s.childEmit(ThreadComposerNoDeps, "composer", ThreadComposerEvents.Failed({ message: "Turn failed" }))
@@ -98,15 +89,7 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
 test("TimelineItemView names Antigravity as the one who replies", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(TimelineItemView, {
-      item: {
-        _tag: "AssistantMessage",
-        id: "seq-2",
-        turnId: "turn-1",
-        text: "Hello from Antigravity",
-        streaming: false,
-        parentToolUseId: null,
-        at: "2026-12-13T10:00:02.000Z",
-      },
+      item: assistantMessage("Hello from Antigravity"),
       provider: "antigravity",
       cwd: "/repo",
     });
@@ -121,6 +104,7 @@ test("ThreadPanel for a thread kept from a deleted worktree is read-only", () =>
       thread: archivedThread,
       connected: true,
       archived: true,
+      ...claudeProps,
     });
     s.expect(HtmlLocator.role("note")).toHaveText(/Worktree は削除されています/);
     expect(hasChild(s, ThreadComposerNoDeps, "composer")).toBe(false);

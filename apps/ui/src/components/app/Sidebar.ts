@@ -31,11 +31,10 @@ export function buildSidebarState(options: {
   const { model, workspaceResult } = options;
   const connected = isConnected(workspaceResult);
   const workspace = AsyncResult.isSuccess(workspaceResult) ? workspaceResult.value : null;
-  const ordered = workspace !== null ? orderedProjects(workspace) : [];
   const projects: Array<SidebarProjectItem> =
     workspace === null
       ? []
-      : ordered.map((project) => ({
+      : orderedProjects(workspace).map((project, _index, ordered) => ({
           cwd: project.cwd,
           name: basenameOf(project.cwd),
           disambiguator: projectDisambiguator(project, ordered),

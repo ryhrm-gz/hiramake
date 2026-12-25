@@ -14,49 +14,38 @@ import { ShowPanelButtons, ShowSidePanel, ShowWorktreeGit } from "../../src/comp
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
 import {
-  AddProject,
   CommandError,
-  ConfirmDeleteThread,
-  ConfirmRemoveProject,
   ConfirmRemoveWorktree,
-  CopyText,
-  CreateWorktree,
-  DeleteThread,
-  DiscardWorktree,
-  OpenInEditor,
-  OpenInTerminal,
-  PickDirectory,
-  RemoveProject,
   RemoveWorktree,
-  RunWorktreeSetup,
   SendGitAction,
   ShowToast,
 } from "../../src/services/Commands";
-import { testConnection } from "../connection";
-import { fileQueriesLayer } from "../../src/fixtures/files";
+import { workbenchConnection } from "../../src/fixtures/connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
-import { sampleProviderCatalog } from "../../src/fixtures/workspace";
+import {
+  makeProject,
+  makeThread,
+  makeWorkspace,
+  makeWorktree,
+  sampleProviderCatalog,
+} from "../../src/fixtures/workspace";
 import type { GitOperation } from "../../src/components/git/lib/gitOperations";
 import {
   MergeFromBase,
   MergeIntoBase,
-  PullPrimaryBranches,
   PushBranch,
   RefreshAllWorktreeGit,
   RefreshWorktreeGit,
   WorktreeGitBranchChanges,
   WorktreeGitDiff,
   WorktreeGitStatus,
-  WorktreeMergedPullRequest,
 } from "../../src/services/GitQueries";
-import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
-import { SaveLayout } from "../../src/services/LayoutStore";
+import { ProviderModels } from "../../src/services/ProviderQueries";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { ShownWorktree } from "../../src/services/ShownWorktree";
 import { defaultLayout } from "../../src/state/Layout";
-import { quietAppLayer } from "../../src/fixtures/commands";
-import { makeGitStatus, makeProject, makeThread, makeWorkspace, makeWorktree } from "./lib/builders";
-import { unusedTerminalLayers } from "./lib/layers";
+import { makeGitStatus, modifiedFile } from "../../src/fixtures/git";
+import { unusedGitLayers, unusedProjectLayers, unusedTerminalLayers } from "./lib/layers";
 import { childProps, launcherButton, togglePanel } from "./lib/scene";
 
 test("App has the agent of the shown thread carry out one git action at a time in a worktree", () => {
@@ -246,23 +235,10 @@ test("App Play integrates HiramakeClient /git/status in the sidebar and /git/dif
     upstream: "origin/main",
     ahead: 2,
     behind: 0,
-    files: [
-      {
-        path: "src/index.ts",
-        origPath: null,
-        staged: null,
-        unstaged: "modified",
-        stagedAdditions: null,
-        stagedDeletions: null,
-        unstagedAdditions: 1,
-        unstagedDeletions: 1,
-        binary: false,
-      },
-    ],
+    files: [modifiedFile("src/index.ts", 1, 1)],
   });
 
   const liveDiff: GitFileDiff = {
-    path: repoPath,
     file: "src/index.ts",
     scope: "unstaged",
     patch: [
@@ -284,67 +260,29 @@ test("App Play integrates HiramakeClient /git/status in the sidebar and /git/dif
         liveWorkspaceLayer(fakeWorkspace),
         liveThreadsLayer(() => []),
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
-        RefreshProviderModels.toLayer(() => Effect.void),
+        unusedProjectLayers,
+        unusedGitLayers,
+        // In place of those of `unusedGitLayers`.
         WorktreeGitStatus.layer.pipe(Layer.provide([HiramakeClient.layer, ShownWorktree.layer])),
         WorktreeGitBranchChanges.layer.pipe(Layer.provide(HiramakeClient.layer)),
         WorktreeGitDiff.layer.pipe(Layer.provide(HiramakeClient.layer)),
-        WorktreeMergedPullRequest.toLayer(() => Effect.succeed(null)),
-        fileQueriesLayer({ contents: {} }),
         RefreshWorktreeGit.layer,
         RefreshAllWorktreeGit.layer,
-        PullPrimaryBranches.toLayer(() => Effect.void),
-        SendGitAction.toLayer(() => Effect.die("unused")),
-        PushBranch.toLayer(() => Effect.die("unused")),
-        MergeFromBase.toLayer(() => Effect.die("unused")),
-        MergeIntoBase.toLayer(() => Effect.die("unused")),
-        AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
-        RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
-        CreateWorktree.toLayer(() => Effect.die("unused")),
-        RemoveWorktree.toLayer(() => Effect.die("unused")),
-        DiscardWorktree.toLayer(() => Effect.die("unused")),
-        RunWorktreeSetup.toLayer(() => Effect.die("unused")),
-        ConfirmRemoveProject.toLayer(() => Effect.succeed(false)),
-        ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
-        ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
-        DeleteThread.toLayer(() => Effect.die("unused")),
-        PickDirectory.toLayer(() => Effect.succeed(null)),
-        OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
-        OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
-        CopyText.toLayer(({ text }) => Effect.succeed({ text })),
-        quietAppLayer,
-        SaveOpenTabs.toLayer(() => Effect.void),
-        SaveLayout.toLayer(() => Effect.void),
         unusedTerminalLayers,
       ),
     ),
   );
 
   const PlatformTest = Layer.mergeAll(
-    testConnection,
+    workbenchConnection,
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req, url) => {
         if (req.method === "GET" && url.pathname === "/git/status") {
-          return Effect.succeed(
-            HttpClientResponse.fromWeb(
-              req,
-              new Response(JSON.stringify(liveStatus), {
-                status: 200,
-                headers: { "content-type": "application/json" },
-              }),
-            ),
-          );
+          return Effect.succeed(HttpClientResponse.fromWeb(req, Response.json(liveStatus)));
         }
         if (req.method === "GET" && url.pathname === "/git/diff") {
-          return Effect.succeed(
-            HttpClientResponse.fromWeb(
-              req,
-              new Response(JSON.stringify(liveDiff), {
-                status: 200,
-                headers: { "content-type": "application/json" },
-              }),
-            ),
-          );
+          return Effect.succeed(HttpClientResponse.fromWeb(req, Response.json(liveDiff)));
         }
         return Effect.succeed(HttpClientResponse.fromWeb(req, new Response("", { status: 204 })));
       }),

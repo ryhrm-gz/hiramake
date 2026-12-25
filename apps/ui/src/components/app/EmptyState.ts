@@ -16,6 +16,6 @@ export const EmptyState = <M>(
       h.p.class("max-w-105 text-sm").children(options.description),
     );
 
-/** The fallback a child panel shows when it fails to render: `PanelError(h, "terminal")`. */
+/** The fallback a child panel shows when it fails to render: `PanelError(h, "ターミナル")`. */
 export const PanelError = <M>(h: Html.H<M>, what: string) =>
   EmptyState(h, { heading: "パネルエラー", description: `${what}を表示できませんでした。`, alert: true });

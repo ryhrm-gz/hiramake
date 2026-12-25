@@ -88,7 +88,6 @@ export function renderMarkdown<Msg>(h: Html.H<Msg>, text: string) {
           .class("my-[0.6em] border border-ui rounded-xl overflow-hidden bg-bg first:mt-0 last:mb-0")
           .children(
             lang !== undefined &&
-              lang !== "" &&
               h.div
                 .attr("data-testid", "md-code-header")
                 .class("py-1.5 px-2.5 font-mono text-2xs text-tx-2 bg-bg-2 border-b border-ui")

@@ -3,6 +3,10 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { Effect } from "effect";
+import { signPath } from "@hiramake/protocol";
+import { isRunning } from "./processes";
+import { commit, initRepo } from "./repo";
 
 const TOKEN = "the-token";
 const bearer = { authorization: `Bearer ${TOKEN}` };
@@ -109,22 +113,53 @@ test("the menu bar app's server serves the UI, gives a page the token once for a
     }),
   );
 
+  // And with an open terminal.
+  const repo = join(home, "repo");
+  initRepo(repo);
+  commit(repo, "one");
+  await post(`${url}/projects`, { cwd: repo }, bearer);
+  const terminal = "/terminals/terminal-1";
+  const opened = await fetch(url + terminal, {
+    method: "PUT",
+    headers: { "content-type": "application/json", ...bearer },
+    body: JSON.stringify({ cwd: repo }),
+  });
+  expect(opened.status).toBe(200);
+  const signed = await Effect.runPromise(signPath(TOKEN, `${terminal}/ws`, "30 seconds"));
+  const socket = new WebSocket(url.replace("http", "ws") + signed);
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onerror = reject;
+  });
+  const terminalClosed = new Promise<number>((resolve) => {
+    socket.onclose = () => resolve(performance.now());
+  });
+
   const stoppedAt = performance.now();
   void child.stdin.end();
   await child.exited;
   // It ends them itself: only what is still open after a second is cut off.
   expect(await ends).toEqual(["ended", "ended"]);
+  expect((await terminalClosed) - stoppedAt).toBeLessThan(900);
   // The app kills it after ten.
   expect(performance.now() - stoppedAt).toBeLessThan(5_000);
 }, 20_000);
 
 test("a second server on the same port ends before it touches the data", async () => {
   const port = freePort();
-  const first = startServer(port);
+  const agent = makeAgent("waiting-agent", () => "exit 0");
+  const first = startServer(port, agent.executable);
   await first.lineWith("HIRAMAKE_READY");
+  const started = await post(`${first.url}/threads`, { provider: "antigravity", cwd: home }, bearer);
+  const { threadId } = (await started.json()) as { readonly threadId: string };
   const second = startServer(port);
   expect(await second.child.exited).not.toBe(0);
   expect((await fetch(`${first.url}/`)).status).toBe(200);
+  // As it would, on its way out, with the threads that the data has as running.
+  const db = new Database(join(home, "state/state.sqlite"), { readonly: true });
+  const events = db.query("SELECT type FROM events WHERE thread_id = ?").all(threadId);
+  expect(events).toEqual([{ type: "ThreadStarted" }]);
+  db.close();
   first.child.kill("SIGTERM");
   await first.child.exited;
 }, 20_000);
@@ -196,14 +231,6 @@ const quitWithThreads = async (agent: ReturnType<typeof makeAgent>, count: numbe
   const stopped = threadIds.filter((threadId) => lastEvent.get(threadId)?.type === "ThreadStopped");
   db.close();
   return stopped.length;
-};
-
-const isRunning = (pid: number) => {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
 };
 
 test("quitting tells all agents to end at once, and waits for each", async () => {

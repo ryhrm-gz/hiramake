@@ -1,44 +1,26 @@
 import { tmpdir } from "node:os";
-import { DateTime, Effect, Option, Schema, Stream } from "effect";
+import { DateTime, Effect, Option, Schema } from "effect";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import type { UsageWindow, UsageWindowKind } from "@hiramake/protocol";
+import { collectOutput, type CommandOutput } from "../host/collectOutput";
 import { UsageReadFailed } from "./ProviderAdapter";
-
-export interface UsageOutput {
-  readonly exitCode: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
 
 /**
  * Runs `agy usage`, which starts no conversation and uses none of the quota. Only `agy` itself may talk to Google with
  * the user's account: Antigravity's terms forbid others to use its token.
  */
 export const usageCommand = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"], command: string) =>
-  Effect.gen(function* () {
-    const handle = yield* spawner.spawn(
-      ChildProcess.make(command, ["usage", "--json"], {
-        // No project, whose settings and MCP servers it would load.
-        cwd: tmpdir(),
-        // It is asked every few minutes, and is not to update itself each time.
-        env: { AGY_CLI_DISABLE_AUTO_UPDATE: "true" },
-        extendEnv: true,
-        stdin: "ignore",
-      }),
-    );
-    const [stdout, stderr, exitCode] = yield* Effect.all(
-      [
-        Stream.mkString(Stream.decodeText(handle.stdout)),
-        Stream.mkString(Stream.decodeText(handle.stderr)),
-        handle.exitCode,
-      ],
-      { concurrency: "unbounded" },
-    );
-    return { exitCode: Number(exitCode), stdout, stderr };
-  }).pipe(
-    Effect.scoped,
-    Effect.mapError((err) => new UsageReadFailed({ message: `agy を実行できませんでした: ${String(err)}` })),
-  );
+  collectOutput(
+    spawner,
+    ChildProcess.make(command, ["usage", "--json"], {
+      // No project, whose settings and MCP servers it would load.
+      cwd: tmpdir(),
+      // It is asked every few minutes, and is not to update itself each time.
+      env: { AGY_CLI_DISABLE_AUTO_UPDATE: "true" },
+      extendEnv: true,
+      stdin: "ignore",
+    }),
+  ).pipe(Effect.mapError((err) => new UsageReadFailed({ message: `agy を実行できませんでした: ${String(err)}` })));
 
 /** What hiramake reads of the answer. */
 const AntigravityUsage = Schema.Struct({
@@ -73,7 +55,7 @@ export const antigravityUsageWindows = Effect.fnUntraced(function* ({
   exitCode,
   stdout,
   stderr,
-}: UsageOutput): Effect.fn.Return<ReadonlyArray<UsageWindow>, UsageReadFailed> {
+}: CommandOutput): Effect.fn.Return<ReadonlyArray<UsageWindow>, UsageReadFailed> {
   if (exitCode !== 0) {
     if (HAS_NO_QUOTA.test(stderr)) return [];
     return yield* new UsageReadFailed({

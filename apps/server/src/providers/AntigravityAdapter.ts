@@ -20,8 +20,10 @@ import {
   ApprovalNotFound,
   type ApprovalOption,
   type ApprovalOptionKind,
+  clampEffort,
   type EffortLevel,
   EffortLevels,
+  isEffortLevel,
   parseFileMentions,
   ProviderSkillsFailed,
   ThreadNotFound,
@@ -46,6 +48,7 @@ import {
   type ProviderAdapter,
   type ProviderModelCatalog,
   ProviderModelsFetchError,
+  settleApproval,
   type StartSessionInput,
   TextGenerationFailed,
   textGenerationTimeout,
@@ -53,7 +56,8 @@ import {
   messageSent,
   UsageReadFailed,
 } from "./ProviderAdapter";
-import { antigravityUsageWindows, type UsageOutput, usageCommand } from "./antigravityUsage";
+import type { CommandOutput } from "../host/collectOutput";
+import { antigravityUsageWindows, usageCommand } from "./antigravityUsage";
 import { findInstalled } from "./installed";
 import { sessionHistory } from "./sessionHistory";
 
@@ -74,7 +78,7 @@ interface Session {
   readonly attachmentsDirectory: string;
   readonly scope: Scope.Closeable;
   readonly modeLock: Semaphore.Semaphore;
-  readonly onUnexpectedExit: (() => Effect.Effect<void>) | undefined;
+  readonly onUnexpectedExit: () => Effect.Effect<void>;
   ready: Deferred.Deferred<ReadySession, AcpError>;
   connScope: Scope.Closeable | undefined;
   conn: AcpConnection | undefined;
@@ -85,7 +89,6 @@ interface Session {
   supportsConfigOptions: boolean;
   /** The agent takes images in a prompt, rather than only links to them. */
   supportsImages: boolean;
-  supportedEffortsForActiveModel: ReadonlyArray<EffortLevel> | undefined;
   bypassPermissions: boolean;
   turnId: string | null;
   turnStartedAt: number;
@@ -117,15 +120,7 @@ const parseCapabilities = (initialized: unknown) => {
   };
 };
 
-const argsForBypass = (baseArgs: ReadonlyArray<string>, bypass: boolean): ReadonlyArray<string> =>
-  !bypass || baseArgs.includes("--dangerously-skip-permissions")
-    ? baseArgs
-    : [...baseArgs, "--dangerously-skip-permissions"];
-
-export interface AntigravityAdapterOptions {
-  readonly command?: string;
-  readonly args?: ReadonlyArray<string>;
-}
+const acpArgs = ["acp"];
 
 /**
  * Wraps Google Antigravity CLI (`agy acp`) over ACP JSON-RPC 2.0 stdio.
@@ -136,15 +131,12 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
   /** `transportFactory` and `runUsage` are swappable so tests can run without spawning `agy`. */
   static readonly layerWith = (
     transportFactory: AcpTransportFactory,
-    options?: AntigravityAdapterOptions,
     checkInstalled: ProviderAdapter["checkInstalled"] = Effect.void,
-    runUsage: Effect.Effect<UsageOutput, UsageReadFailed> = Effect.fail(new UsageReadFailed({ message: "No agy" })),
+    runUsage: Effect.Effect<CommandOutput, UsageReadFailed> = Effect.fail(new UsageReadFailed({ message: "No agy" })),
   ) =>
     Layer.effect(
       AntigravityAdapter,
       Effect.gen(function* () {
-        const command = options?.command ?? "agy";
-        const args = options?.args ?? ["acp"];
         const store = yield* EventStore;
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -158,35 +150,12 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           return s ? Effect.succeed(s) : Effect.fail(new ThreadNotFound({ threadId }));
         };
 
-        // -------------------------------------------------------------------
-        // Approvals
-        // -------------------------------------------------------------------
-
-        const settleApproval = Effect.fnUntraced(function* (s: Session, requestId: string, answer: ApprovalAnswer) {
-          const deferred = s.approvals.get(requestId);
-          if (!deferred) return false;
-          s.approvals.delete(requestId);
-          yield* emit({
-            _tag: "ApprovalResolved",
-            threadId: s.threadId,
-            requestId,
-            decision: answer.decision,
-            ...(answer.optionId !== undefined ? { optionId: answer.optionId } : {}),
-          });
-          yield* Deferred.succeed(deferred, answer);
-          return true;
-        });
-
         const cancelAllApprovals = (s: Session) =>
           Effect.forEach(
             [...s.approvals.keys()],
-            (id) => settleApproval(s, id, { decision: "deny", cancelled: true }),
+            (id) => settleApproval(store, s, id, { decision: "deny", cancelled: true }),
             { discard: true },
           );
-
-        // -------------------------------------------------------------------
-        // Stream flushing & turn lifecycle
-        // -------------------------------------------------------------------
 
         const flushThinking = Effect.fnUntraced(function* (s: Session) {
           if (s.pendingThinking === "") return;
@@ -233,23 +202,24 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
         });
 
         const closeConnScope = Effect.fnUntraced(function* (s: Session) {
-          const conn = s.conn;
-          const connScope = s.connScope;
+          const { connScope } = s;
           s.conn = undefined;
           s.connScope = undefined;
-          if (conn) {
-            yield* Effect.ignore(conn.close);
-          }
-          if (connScope) {
-            yield* Effect.ignore(Scope.close(connScope, Exit.void));
-          }
+          if (connScope) yield* Scope.close(connScope, Exit.void);
         });
 
-        const handleUnexpectedClose = Effect.fnUntraced(function* (
-          s: Session,
-          err: AcpError,
-          onUnexpectedExit: (() => Effect.Effect<void>) | undefined,
-        ) {
+        const closeSession = (conn: AcpConnection, sessionId: string) =>
+          conn.request("session/close", { sessionId }).pipe(Effect.timeoutOption("500 millis"), Effect.ignore);
+
+        /** Tells the user that `what` was not done. */
+        const reportFailure = (threadId: string, what: string) => (err: AcpError) =>
+          emit({ _tag: "ProviderError", threadId, message: `${what}に失敗しました: ${err.message}` });
+
+        /** The session once it is ready, or null if it never will be, reported as a failure of `what`. */
+        const awaitReady = (s: Session, what: string) =>
+          Deferred.await(s.ready).pipe(Effect.catch((err) => Effect.as(reportFailure(s.threadId, what)(err), null)));
+
+        const handleUnexpectedClose = Effect.fnUntraced(function* (s: Session, err: AcpError) {
           if (s.closed) return;
           s.closed = true;
           s.generation++;
@@ -258,24 +228,73 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           yield* emit({ _tag: "ProviderError", threadId: s.threadId, message: err.message });
           yield* finishTurn(s, "error", { error: err.message });
           yield* closeConnScope(s);
-          yield* Effect.ignore(Scope.close(s.scope, Exit.void));
-          if (onUnexpectedExit) yield* onUnexpectedExit();
+          yield* Scope.close(s.scope, Exit.void);
+          yield* s.onUnexpectedExit();
         });
 
-        // -------------------------------------------------------------------
-        // ACP notifications & server-initiated requests
-        // -------------------------------------------------------------------
+        const startTool = Effect.fnUntraced(function* (
+          s: Session,
+          turnId: string,
+          toolUseId: string,
+          update: AcpObject,
+        ) {
+          if (s.startedTools.has(toolUseId)) return;
+          s.startedTools.add(toolUseId);
+          yield* emit({
+            _tag: "ToolStarted",
+            threadId: s.threadId,
+            turnId,
+            toolUseId,
+            name: toolDisplayName(update),
+            input: toolInputValue(update),
+          });
+        });
+
+        const completeTool = Effect.fnUntraced(function* (
+          s: Session,
+          turnId: string,
+          toolUseId: string,
+          update: AcpObject,
+        ) {
+          if (!isToolOver(update) || s.completedTools.has(toolUseId)) return;
+          s.completedTools.add(toolUseId);
+          yield* emit({
+            _tag: "ToolCompleted",
+            threadId: s.threadId,
+            turnId,
+            toolUseId,
+            isError: update.status === "failed",
+            output: extractToolOutput(update.rawOutput, update.content),
+          });
+        });
+
+        /** Takes in the agent's configuration, or without a word on the model or the effort, what it was `asked` for. */
+        const applyConfig = Effect.fnUntraced(function* (
+          s: Session,
+          config: AcpConfigState | undefined,
+          asked: { readonly model?: string; readonly effort?: EffortLevel } = {},
+        ) {
+          if (config?.hasModelConfig) s.supportsConfigOptions = true;
+          const model = config?.modelId ?? asked.model;
+          if (model !== undefined && model !== s.activeModel) {
+            s.activeModel = model;
+            if (s.initialized) yield* emit({ _tag: "ModelChanged", threadId: s.threadId, model });
+          }
+          const effort = config?.effort ?? asked.effort;
+          if (effort !== undefined && effort !== s.activeEffort) {
+            s.activeEffort = effort;
+            if (s.initialized) yield* emit({ _tag: "EffortChanged", threadId: s.threadId, effort });
+          } else if (effort === undefined && config?.hasEffortConfig === false) {
+            s.activeEffort = undefined;
+          }
+        });
 
         const handleNotification = Effect.fnUntraced(function* (s: Session, method: string, params: unknown) {
           if (method !== "session/update" || !Predicate.isObject(params) || !Predicate.isObject(params.update)) {
             return;
           }
           const update = params.update;
-          const sessionUpdate =
-            "sessionUpdate" in update && Predicate.isString(update.sessionUpdate) ? update.sessionUpdate : undefined;
-          if (!sessionUpdate) return;
-
-          switch (sessionUpdate) {
+          switch (update.sessionUpdate) {
             case "agent_thought_chunk": {
               const text = extractChunkText(update.content);
               if (!s.turnId || text === "") return;
@@ -294,58 +313,17 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             }
             case "tool_call": {
               if (!s.turnId || !Predicate.isString(update.toolCallId)) return;
-              const toolCallId = update.toolCallId;
               yield* flushStreams(s);
-              if (!s.startedTools.has(toolCallId)) {
-                s.startedTools.add(toolCallId);
-                yield* emit({
-                  _tag: "ToolStarted",
-                  threadId: s.threadId,
-                  turnId: s.turnId,
-                  toolUseId: toolCallId,
-                  name: toolDisplayName(update),
-                  input: toolInputValue(update),
-                });
-              }
-              if ((update.status === "completed" || update.status === "failed") && !s.completedTools.has(toolCallId)) {
-                s.completedTools.add(toolCallId);
-                yield* emit({
-                  _tag: "ToolCompleted",
-                  threadId: s.threadId,
-                  turnId: s.turnId,
-                  toolUseId: toolCallId,
-                  isError: update.status === "failed",
-                  output: extractToolOutput(update.rawOutput, update.content),
-                });
-              }
+              yield* startTool(s, s.turnId, update.toolCallId, update);
+              yield* completeTool(s, s.turnId, update.toolCallId, update);
               return;
             }
             case "tool_call_update": {
               if (!s.turnId || !Predicate.isString(update.toolCallId)) return;
-              const toolCallId = update.toolCallId;
-              if (update.status !== "completed" && update.status !== "failed") return;
-              if (s.completedTools.has(toolCallId)) return;
-              s.completedTools.add(toolCallId);
-              if (!s.startedTools.has(toolCallId)) {
-                yield* flushStreams(s);
-                s.startedTools.add(toolCallId);
-                yield* emit({
-                  _tag: "ToolStarted",
-                  threadId: s.threadId,
-                  turnId: s.turnId,
-                  toolUseId: toolCallId,
-                  name: toolDisplayName(update),
-                  input: toolInputValue(update),
-                });
-              }
-              yield* emit({
-                _tag: "ToolCompleted",
-                threadId: s.threadId,
-                turnId: s.turnId,
-                toolUseId: toolCallId,
-                isError: update.status === "failed",
-                output: extractToolOutput(update.rawOutput, update.content),
-              });
+              if (!isToolOver(update) || s.completedTools.has(update.toolCallId)) return;
+              if (!s.startedTools.has(update.toolCallId)) yield* flushStreams(s);
+              yield* startTool(s, s.turnId, update.toolCallId, update);
+              yield* completeTool(s, s.turnId, update.toolCallId, update);
               return;
             }
             case "current_mode_update": {
@@ -360,25 +338,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               return;
             }
             case "config_option_update": {
-              const next = parseAcpConfigState(update.configOptions);
-              if (next.hasModelConfig) {
-                s.supportsConfigOptions = true;
-                if (next.modelId !== undefined && next.modelId !== s.activeModel) {
-                  s.activeModel = next.modelId;
-                  if (s.initialized) {
-                    yield* emit({ _tag: "ModelChanged", threadId: s.threadId, model: next.modelId });
-                  }
-                }
-              }
-              s.supportedEffortsForActiveModel = next.hasEffortConfig ? next.effortOptions : undefined;
-              if (next.hasEffortConfig && next.effort !== undefined && next.effort !== s.activeEffort) {
-                s.activeEffort = next.effort;
-                if (s.initialized) {
-                  yield* emit({ _tag: "EffortChanged", threadId: s.threadId, effort: next.effort });
-                }
-              } else if (!next.hasEffortConfig) {
-                s.activeEffort = undefined;
-              }
+              yield* applyConfig(s, parseAcpConfigState(update.configOptions));
               return;
             }
           }
@@ -391,19 +351,9 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
 
           const paramObj = Predicate.isObject(params) ? params : {};
           const toolCall = Predicate.isObject(paramObj.toolCall) ? paramObj.toolCall : {};
-          const rawOptions = Array.isArray(paramObj.options) ? paramObj.options : [];
-          const parsedOptions = parsePermissionOptions(rawOptions);
-
-          const allowOptionId =
-            parsedOptions.find((o) => o.kind === "allow_once")?.optionId ??
-            parsedOptions.find((o) => o.kind === "allow_always")?.optionId ??
-            parsedOptions.find((o) => /allow/i.test(o.optionId))?.optionId;
-          const denyOptionId =
-            parsedOptions.find((o) => o.kind === "reject_once")?.optionId ??
-            parsedOptions.find((o) => o.kind === "reject_always")?.optionId ??
-            parsedOptions.find((o) => /deny|reject/i.test(o.optionId))?.optionId;
-
-          const approvalOptions = toApprovalOptions(parsedOptions);
+          const options = toApprovalOptions(
+            parsePermissionOptions(Array.isArray(paramObj.options) ? paramObj.options : []),
+          );
           const toolName = toolDisplayName(toolCall);
           const input = toolInputValue(toolCall);
           const reason = Predicate.isString(toolCall.title) && toolCall.title !== toolName ? toolCall.title : undefined;
@@ -419,26 +369,28 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             toolName,
             input,
             ...(reason !== undefined ? { reason } : {}),
-            ...(approvalOptions.length > 0 ? { options: approvalOptions } : {}),
+            ...(options.length > 0 ? { options } : {}),
           });
 
           const answer = yield* Deferred.await(deferred);
-          if (answer.cancelled) {
-            return { outcome: { outcome: "cancelled" } };
-          }
-          if (answer.optionId !== undefined && parsedOptions.some((o) => o.optionId === answer.optionId)) {
-            return { outcome: { outcome: "selected", optionId: answer.optionId } };
-          }
+          const cancelled = { outcome: { outcome: "cancelled" } };
+          if (answer.cancelled) return cancelled;
           // Never an option that says otherwise than the user: without a fitting one, nothing is picked.
-          const optionId = answer.decision === "allow" ? allowOptionId : denyOptionId;
-          return optionId === undefined
-            ? { outcome: { outcome: "cancelled" } }
-            : { outcome: { outcome: "selected", optionId } };
+          const [once, always] =
+            answer.decision === "allow" ? ["allow_once", "allow_always"] : ["reject_once", "reject_always"];
+          const picked =
+            options.find(({ id }) => id === answer.optionId) ??
+            options.find(({ kind }) => kind === once) ??
+            options.find(({ kind }) => kind === always);
+          return picked === undefined ? cancelled : { outcome: { outcome: "selected", optionId: picked.id } };
         });
 
-        // -------------------------------------------------------------------
-        // Connection lifecycle
-        // -------------------------------------------------------------------
+        const initialize = (conn: AcpConnection) =>
+          conn.request("initialize", {
+            protocolVersion: 1,
+            clientCapabilities: {},
+            clientInfo: { name: "hiramake", version: "0.0.1" },
+          });
 
         const openConnection = Effect.fnUntraced(function* (
           s: Session,
@@ -464,43 +416,21 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           s.connScope = connScope;
 
           return yield* Effect.gen(function* () {
-            let connAttached = false;
             const transport = yield* transportFactory({
-              command,
-              args: argsForBypass(args, opts.bypass),
+              args: opts.bypass ? [...acpArgs, "--dangerously-skip-permissions"] : acpArgs,
               cwd: s.cwd,
-            }).pipe(
-              Effect.tap((t) =>
-                Scope.addFinalizer(
-                  connScope,
-                  Effect.suspend(() => (connAttached ? Effect.void : Effect.ignore(t.close))),
-                ),
-              ),
-            );
+            }).pipe(Effect.tap((t) => Scope.addFinalizer(connScope, t.close)));
 
             const conn = yield* connectAcp({
               transport,
               onNotification: (method, params) => handleNotification(s, method, params),
               onRequest: (method, params) => handleServerRequest(s, method, params),
-              onClosed: (err) =>
-                s.closed || gen !== s.generation
-                  ? Effect.void
-                  : handleUnexpectedClose(
-                      s,
-                      err ?? new AcpError({ message: "ACP セッションが予期せず終了しました" }),
-                      s.onUnexpectedExit,
-                    ),
+              onClosed: (err) => (s.closed || gen !== s.generation ? Effect.void : handleUnexpectedClose(s, err)),
             }).pipe(Scope.provide(connScope));
 
-            connAttached = true;
             s.conn = conn;
 
-            const initialized = yield* conn.request("initialize", {
-              protocolVersion: 1,
-              clientCapabilities: {},
-              clientInfo: { name: "hiramake", version: "0.0.1" },
-            });
-            const capabilities = parseCapabilities(initialized);
+            const capabilities = parseCapabilities(yield* initialize(conn));
             s.supportsImages = capabilities.images;
 
             const sessionParams = {
@@ -529,117 +459,67 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                 )
               : yield* newSession;
 
-            if (!Predicate.isObject(sessionResult) || !Predicate.isString(sessionResult.sessionId)) {
-              return yield* new AcpError({ message: "ACP session response missing sessionId" });
-            }
-            const sessionId = sessionResult.sessionId;
+            const session = yield* requireSession(sessionResult);
+            const { sessionId } = session;
 
-            const initialConfig = parseAcpConfigState(sessionResult.configOptions);
-            const supportsModelConfig = initialConfig.hasModelConfig;
-            let supportsEffortConfig = initialConfig.hasEffortConfig;
-            let supportedEfforts = initialConfig.hasEffortConfig ? initialConfig.effortOptions : undefined;
+            let config = parseAcpConfigState(session.configOptions);
+            const supportsModelConfig = config.hasModelConfig;
+            const setConfig = (configId: string, value: string) =>
+              Effect.map(conn.request("session/set_config_option", { sessionId, configId, value }), configOf);
 
-            let activeModel = supportsModelConfig
-              ? (initialConfig.modelId ?? opts.requestedModel ?? "antigravity")
-              : Predicate.isObject(sessionResult.models) && Predicate.isString(sessionResult.models.currentModelId)
-                ? sessionResult.models.currentModelId
-                : (opts.requestedModel ?? "antigravity");
-            let activeEffort: EffortLevel | undefined = initialConfig.effort;
+            let activeModel =
+              config.modelId ??
+              (!supportsModelConfig &&
+              Predicate.isObject(session.models) &&
+              Predicate.isString(session.models.currentModelId)
+                ? session.models.currentModelId
+                : (opts.requestedModel ?? "antigravity"));
+            let activeEffort = config.effort;
 
-            const serverMode = Predicate.isObject(sessionResult.modes)
-              ? fromAcpModeId(sessionResult.modes.currentModeId)
+            const serverMode = Predicate.isObject(session.modes)
+              ? fromAcpModeId(session.modes.currentModeId)
               : undefined;
 
             if (supportsModelConfig) {
-              let targetModel = opts.requestedModel;
-              let derivedEffortFromModel: EffortLevel | undefined = undefined;
-              if (targetModel !== undefined && !initialConfig.models.some((m) => m.id === targetModel)) {
-                const split = splitLegacyCompoundModel(targetModel);
-                if (split && initialConfig.models.some((m) => m.id === split.baseModelId)) {
-                  targetModel = split.baseModelId;
-                  derivedEffortFromModel = split.effort;
-                }
+              const model = opts.requestedModel;
+              if (model && model !== activeModel) {
+                yield* setConfig("model", model).pipe(
+                  Effect.matchEffect({
+                    onSuccess: (updated) =>
+                      Effect.sync(() => {
+                        activeModel = updated?.modelId ?? model;
+                        if (updated === undefined) return;
+                        config = updated;
+                        activeEffort = updated.effort;
+                      }),
+                    onFailure: reportFailure(s.threadId, `Model「${model}」の設定`),
+                  }),
+                );
               }
 
-              if (targetModel && targetModel !== activeModel) {
-                yield* conn
-                  .request("session/set_config_option", {
-                    sessionId,
-                    configId: "model",
-                    value: targetModel,
-                  })
-                  .pipe(
+              if (opts.requestedEffort !== undefined && config.hasEffortConfig) {
+                const effort = clampEffort(opts.requestedEffort, config.effortOptions) ?? opts.requestedEffort;
+                if (effort !== activeEffort) {
+                  yield* setConfig("thought_level", effort).pipe(
                     Effect.matchEffect({
-                      onSuccess: (res) =>
+                      onSuccess: (updated) =>
                         Effect.sync(() => {
-                          const updated = Predicate.isObject(res) ? parseAcpConfigState(res.configOptions) : undefined;
-                          activeModel = updated?.modelId ?? targetModel;
-                          if (updated) {
-                            supportsEffortConfig = updated.hasEffortConfig;
-                            supportedEfforts = updated.hasEffortConfig ? updated.effortOptions : undefined;
-                            activeEffort = updated.hasEffortConfig ? updated.effort : undefined;
-                          }
+                          activeEffort = updated?.effort ?? effort;
                         }),
-                      onFailure: (err) =>
-                        emit({
-                          _tag: "ProviderError",
-                          threadId: s.threadId,
-                          message: `Model「${targetModel}」の設定に失敗しました: ${err.message}`,
-                        }),
+                      onFailure: reportFailure(s.threadId, `Effort「${effort}」の設定`),
                     }),
                   );
-              }
-
-              const desiredEffort = opts.requestedEffort ?? derivedEffortFromModel;
-              if (desiredEffort !== undefined && supportsEffortConfig) {
-                const targetEffort =
-                  supportedEfforts && supportedEfforts.length > 0 && !supportedEfforts.includes(desiredEffort)
-                    ? clampEffortToSupported(desiredEffort, supportedEfforts)
-                    : desiredEffort;
-                if (targetEffort !== undefined && targetEffort !== activeEffort) {
-                  yield* conn
-                    .request("session/set_config_option", {
-                      sessionId,
-                      configId: "thought_level",
-                      value: targetEffort,
-                    })
-                    .pipe(
-                      Effect.matchEffect({
-                        onSuccess: (res) =>
-                          Effect.sync(() => {
-                            const updated = Predicate.isObject(res)
-                              ? parseAcpConfigState(res.configOptions)
-                              : undefined;
-                            if (updated?.hasEffortConfig) {
-                              supportedEfforts = updated.effortOptions;
-                              activeEffort = updated.effort ?? targetEffort;
-                            } else {
-                              activeEffort = targetEffort;
-                            }
-                          }),
-                        onFailure: (err) =>
-                          emit({
-                            _tag: "ProviderError",
-                            threadId: s.threadId,
-                            message: `Effort「${targetEffort}」の設定に失敗しました: ${err.message}`,
-                          }),
-                      }),
-                    );
                 }
               }
             } else if (opts.requestedModel && opts.requestedModel !== activeModel) {
-              yield* conn.request("session/set_model", { sessionId, modelId: opts.requestedModel }).pipe(
+              const model = opts.requestedModel;
+              yield* conn.request("session/set_model", { sessionId, modelId: model }).pipe(
                 Effect.matchEffect({
                   onSuccess: () =>
                     Effect.sync(() => {
-                      activeModel = opts.requestedModel!;
+                      activeModel = model;
                     }),
-                  onFailure: (err) =>
-                    emit({
-                      _tag: "ProviderError",
-                      threadId: s.threadId,
-                      message: `Model「${opts.requestedModel}」の設定に失敗しました: ${err.message}`,
-                    }),
+                  onFailure: reportFailure(s.threadId, `Model「${model}」の設定`),
                 }),
               );
             }
@@ -662,12 +542,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                       Effect.sync(() => {
                         effectiveMode = opts.requestedMode!;
                       }),
-                    onFailure: (err) =>
-                      emit({
-                        _tag: "ProviderError",
-                        threadId: s.threadId,
-                        message: `権限モードの変更に失敗しました: ${err.message}`,
-                      }),
+                    onFailure: reportFailure(s.threadId, "権限モードの変更"),
                   }),
                 );
               } else {
@@ -680,7 +555,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                 s.connScope = undefined;
                 s.conn = undefined;
               }
-              yield* Effect.ignore(Scope.close(connScope, Exit.void));
+              yield* Scope.close(connScope, Exit.void);
               return null;
             }
 
@@ -688,7 +563,6 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             s.activeModel = activeModel;
             s.activeEffort = activeEffort;
             s.supportsConfigOptions = supportsModelConfig;
-            s.supportedEffortsForActiveModel = supportedEfforts;
             s.bypassPermissions = opts.bypass;
             s.currentPermissionMode = effectiveMode;
             s.initialized = true;
@@ -701,15 +575,11 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                   s.connScope = undefined;
                   s.conn = undefined;
                 }
-                yield* Effect.ignore(Scope.close(connScope, Exit.void));
+                yield* Scope.close(connScope, Exit.void);
               }),
             ),
           );
         });
-
-        // -------------------------------------------------------------------
-        // ProviderAdapter
-        // -------------------------------------------------------------------
 
         const stopSession = Effect.fn("AntigravityAdapter.stopSession")(function* (threadId: string) {
           const s = yield* get(threadId);
@@ -720,9 +590,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           yield* cancelAllApprovals(s);
           yield* finishTurn(s, "interrupted");
           if (s.conn && s.acpSessionId) {
-            yield* s.conn
-              .request("session/close", { sessionId: s.acpSessionId })
-              .pipe(Effect.timeoutOption("500 millis"), Effect.ignore);
+            yield* closeSession(s.conn, s.acpSessionId);
           }
           yield* closeConnScope(s);
           yield* Scope.close(s.scope, Exit.void);
@@ -755,7 +623,6 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             activeEffort: input.effort,
             supportsConfigOptions: false,
             supportsImages: false,
-            supportedEffortsForActiveModel: undefined,
             bypassPermissions: bypass,
             turnId: null,
             turnStartedAt: 0,
@@ -796,7 +663,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                       yield* Deferred.succeed(s.ready, { conn: opened.conn, sessionId: opened.sessionId });
                     })
                   : Effect.void,
-              onFailure: (err) => handleUnexpectedClose(s, err, input.onUnexpectedExit),
+              onFailure: (err) => handleUnexpectedClose(s, err),
             }),
           );
 
@@ -923,7 +790,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           response: ApprovalResponseInput,
         ) {
           const s = yield* get(threadId);
-          const found = yield* settleApproval(s, requestId, {
+          const found = yield* settleApproval(store, s, requestId, {
             decision: response.decision,
             optionId: response.optionId,
             cancelled: false,
@@ -955,17 +822,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                 return;
               }
 
-              const ready = yield* Deferred.await(s.ready).pipe(
-                Effect.matchEffect({
-                  onSuccess: (r) => Effect.succeed(r),
-                  onFailure: (err) =>
-                    emit({
-                      _tag: "ProviderError",
-                      threadId,
-                      message: `権限モードの変更に失敗しました: ${err.message}`,
-                    }).pipe(Effect.as(null)),
-                }),
-              );
+              const ready = yield* awaitReady(s, "権限モードの変更");
               if (!ready || s.closed) return;
 
               if (wantBypass === s.bypassPermissions) {
@@ -977,12 +834,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                       s.currentPermissionMode = permissionMode;
                       return emit({ _tag: "PermissionModeChanged", threadId, permissionMode });
                     },
-                    onFailure: (err) =>
-                      emit({
-                        _tag: "ProviderError",
-                        threadId,
-                        message: `権限モードの変更に失敗しました: ${err.message}`,
-                      }),
+                    onFailure: reportFailure(threadId, "権限モードの変更"),
                   }),
                 );
                 return;
@@ -1002,9 +854,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               s.generation++;
               s.initialized = false;
 
-              yield* ready.conn
-                .request("session/close", { sessionId: ready.sessionId })
-                .pipe(Effect.timeoutOption("500 millis"), Effect.ignore);
+              yield* closeSession(ready.conn, ready.sessionId);
               yield* closeConnScope(s);
 
               if (s.closed) {
@@ -1050,7 +900,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                   onFailure: (err) =>
                     Effect.gen(function* () {
                       yield* Deferred.fail(nextReady, err);
-                      yield* handleUnexpectedClose(s, err, s.onUnexpectedExit);
+                      yield* handleUnexpectedClose(s, err);
                     }),
                 }),
               );
@@ -1069,17 +919,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               if (s.closed) return;
               if (s.turnId !== null) return yield* new TurnInProgress({ threadId });
 
-              const ready = yield* Deferred.await(s.ready).pipe(
-                Effect.matchEffect({
-                  onSuccess: (r) => Effect.succeed(r),
-                  onFailure: (err) =>
-                    emit({
-                      _tag: "ProviderError",
-                      threadId,
-                      message: `Model の変更に失敗しました: ${err.message}`,
-                    }).pipe(Effect.as(null)),
-                }),
-              );
+              const ready = yield* awaitReady(s, "Model の変更");
               if (!ready || s.closed) return;
               if (s.activeModel === model) return;
 
@@ -1092,31 +932,8 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                   })
                   .pipe(
                     Effect.matchEffect({
-                      onSuccess: (res) =>
-                        Effect.gen(function* () {
-                          const config = Predicate.isObject(res) ? parseAcpConfigState(res.configOptions) : undefined;
-                          const resolvedModel = config?.modelId ?? model;
-                          if (resolvedModel !== s.activeModel) {
-                            s.activeModel = resolvedModel;
-                            yield* emit({ _tag: "ModelChanged", threadId, model: resolvedModel });
-                          }
-                          if (config?.hasEffortConfig) {
-                            s.supportedEffortsForActiveModel = config.effortOptions;
-                            if (config.effort !== undefined && config.effort !== s.activeEffort) {
-                              s.activeEffort = config.effort;
-                              yield* emit({ _tag: "EffortChanged", threadId, effort: config.effort });
-                            }
-                          } else if (config !== undefined) {
-                            s.supportedEffortsForActiveModel = undefined;
-                            s.activeEffort = undefined;
-                          }
-                        }),
-                      onFailure: (err) =>
-                        emit({
-                          _tag: "ProviderError",
-                          threadId,
-                          message: `Model の変更に失敗しました: ${err.message}`,
-                        }),
+                      onSuccess: (res) => applyConfig(s, configOf(res), { model }),
+                      onFailure: reportFailure(threadId, "Model の変更"),
                     }),
                   );
                 return;
@@ -1129,12 +946,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                       s.activeModel = model;
                       yield* emit({ _tag: "ModelChanged", threadId, model });
                     }),
-                  onFailure: (err) =>
-                    emit({
-                      _tag: "ProviderError",
-                      threadId,
-                      message: `Model の変更に失敗しました: ${err.message}`,
-                    }),
+                  onFailure: reportFailure(threadId, "Model の変更"),
                 }),
               );
             }),
@@ -1152,17 +964,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               if (s.closed) return;
               if (s.turnId !== null) return yield* new TurnInProgress({ threadId });
 
-              const ready = yield* Deferred.await(s.ready).pipe(
-                Effect.matchEffect({
-                  onSuccess: (r) => Effect.succeed(r),
-                  onFailure: (err) =>
-                    emit({
-                      _tag: "ProviderError",
-                      threadId,
-                      message: `Effort の変更に失敗しました: ${err.message}`,
-                    }).pipe(Effect.as(null)),
-                }),
-              );
+              const ready = yield* awaitReady(s, "Effort の変更");
               if (!ready || s.closed) return;
               if (!s.supportsConfigOptions) {
                 yield* emit({
@@ -1182,24 +984,8 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                 })
                 .pipe(
                   Effect.matchEffect({
-                    onSuccess: (res) =>
-                      Effect.gen(function* () {
-                        const config = Predicate.isObject(res) ? parseAcpConfigState(res.configOptions) : undefined;
-                        const resolvedEffort = config?.effort ?? effort;
-                        if (config?.hasEffortConfig) {
-                          s.supportedEffortsForActiveModel = config.effortOptions;
-                        }
-                        if (resolvedEffort !== s.activeEffort) {
-                          s.activeEffort = resolvedEffort;
-                          yield* emit({ _tag: "EffortChanged", threadId, effort: resolvedEffort });
-                        }
-                      }),
-                    onFailure: (err) =>
-                      emit({
-                        _tag: "ProviderError",
-                        threadId,
-                        message: `Effort の変更に失敗しました: ${err.message}`,
-                      }),
+                    onSuccess: (res) => applyConfig(s, configOf(res), { effort }),
+                    onFailure: reportFailure(threadId, "Effort の変更"),
                   }),
                 );
             }),
@@ -1217,20 +1003,14 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             readonly conn: AcpConnection;
             readonly sessionId: string;
             /** The answer to `session/new`. */
-            readonly opened: { readonly [key: string]: unknown };
+            readonly opened: AcpObject;
           }) => Effect.Effect<A, AcpError>,
         ) =>
           Effect.scoped(
             Effect.gen(function* () {
-              let connAttached = false;
-              const transport = yield* transportFactory({ command, args, cwd }).pipe(
-                Effect.tap((t) =>
-                  Effect.addFinalizer(() =>
-                    Effect.suspend(() => (connAttached ? Effect.void : Effect.ignore(t.close))),
-                  ),
-                ),
+              const transport = yield* transportFactory({ args: acpArgs, cwd }).pipe(
+                Effect.tap((t) => Effect.addFinalizer(() => t.close)),
               );
-
               const conn = yield* connectAcp({
                 transport,
                 onNotification: handlers.onNotification ?? (() => Effect.void),
@@ -1239,27 +1019,14 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                   (() => Effect.fail(new AcpError({ code: -32601, message: "Unsupported outside a thread" }))),
                 onClosed: () => Effect.void,
               });
-              connAttached = true;
-
-              yield* conn.request("initialize", {
-                protocolVersion: 1,
-                clientCapabilities: {},
-                clientInfo: { name: "hiramake", version: "0.0.1" },
-              });
-
-              const sessionResult = yield* conn.request("session/new", { cwd, mcpServers: [] });
-
-              if (!Predicate.isObject(sessionResult) || !Predicate.isString(sessionResult.sessionId)) {
-                return yield* new AcpError({ message: "ACP session response missing sessionId" });
-              }
-
-              const { sessionId } = sessionResult;
-              const result = yield* use({ conn, sessionId, opened: sessionResult });
-
-              yield* conn
-                .request("session/close", { sessionId })
-                .pipe(Effect.timeoutOption("500 millis"), Effect.ignore);
-
+              yield* initialize(conn);
+              const opened = yield* Effect.flatMap(
+                conn.request("session/new", { cwd, mcpServers: [] }),
+                requireSession,
+              );
+              const { sessionId } = opened;
+              const result = yield* use({ conn, sessionId, opened });
+              yield* closeSession(conn, sessionId);
               return result;
             }),
           );
@@ -1309,8 +1076,8 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                   yield* conn.request("session/set_model", { sessionId, modelId: model });
                 }
               }
-              const level = effort === undefined ? undefined : clampEffortToSupported(effort, config.effortOptions);
-              if (level !== undefined && level !== config.effort) {
+              const level = effort === undefined ? null : clampEffort(effort, config.effortOptions);
+              if (level !== null && level !== config.effort) {
                 yield* conn.request("session/set_config_option", {
                   sessionId,
                   configId: "thought_level",
@@ -1402,52 +1169,34 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
       }),
     );
 
-  static readonly layer = (options?: AntigravityAdapterOptions) =>
+  static readonly layer = ({ command }: { readonly command: string }) =>
     Layer.unwrap(
       Effect.gen(function* () {
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-        const transport = makeChildProcessTransport(spawner);
-        const installed = findInstalled("antigravity", "Antigravity CLI", options?.command ?? "agy");
+        const installed = findInstalled("antigravity", "Antigravity CLI", command);
         return AntigravityAdapter.layerWith(
           (input) =>
             installed.pipe(
               Effect.mapError(({ message }) => new AcpError({ message })),
-              Effect.flatMap((command) => transport({ ...input, command })),
+              Effect.flatMap((found) => makeChildProcessTransport(spawner, found)(input)),
             ),
-          options,
           Effect.asVoid(installed),
           installed.pipe(
             Effect.mapError(({ message }) => new UsageReadFailed({ message })),
-            Effect.flatMap((command) => usageCommand(spawner, command)),
+            Effect.flatMap((found) => usageCommand(spawner, found)),
           ),
         );
       }),
     );
 }
 
-function toEffortLevel(value: unknown): EffortLevel | undefined {
-  switch (value) {
-    case "low":
-    case "medium":
-    case "high":
-    case "xhigh":
-    case "max":
-      return value;
-    default:
-      return undefined;
-  }
-}
+type AcpObject = { readonly [key: string]: unknown };
 
-function clampEffortToSupported(desired: EffortLevel, supported: ReadonlyArray<EffortLevel>): EffortLevel | undefined {
-  if (supported.length === 0) return undefined;
-  if (supported.includes(desired)) return desired;
-  const desiredIdx = EffortLevels.indexOf(desired);
-  for (let i = desiredIdx - 1; i >= 0; i--) {
-    const candidate = EffortLevels[i]!;
-    if (supported.includes(candidate)) return candidate;
-  }
-  return supported[0];
-}
+/** The answer to `session/new` or `session/resume`, which has to name the session. */
+const requireSession = (answer: unknown): Effect.Effect<AcpObject & { readonly sessionId: string }, AcpError> =>
+  Predicate.isObject(answer) && Predicate.isString(answer.sessionId)
+    ? Effect.succeed({ ...answer, sessionId: answer.sessionId })
+    : Effect.fail(new AcpError({ message: "ACP session response missing sessionId" }));
 
 function splitLegacyCompoundModel(modelId: string):
   | {
@@ -1455,16 +1204,13 @@ function splitLegacyCompoundModel(modelId: string):
       readonly effort: EffortLevel;
     }
   | undefined {
-  const match = /^(.*)-(low|medium|high|xhigh|max)$/.exec(modelId);
-  if (!match || !match[1] || !match[2]) return undefined;
-  const effort = toEffortLevel(match[2]);
-  if (effort === undefined) return undefined;
-  return { baseModelId: match[1], effort };
+  const [, baseModelId, effort] = /^(.+)-([a-z]+)$/.exec(modelId) ?? [];
+  return baseModelId !== undefined && isEffortLevel(effort) ? { baseModelId, effort } : undefined;
 }
 
-function flattenConfigSelectOptions(raw: unknown): ReadonlyArray<{ readonly [key: string]: unknown }> {
+function flattenConfigSelectOptions(raw: unknown): ReadonlyArray<AcpObject> {
   if (!Array.isArray(raw)) return [];
-  const items: Array<{ readonly [key: string]: unknown }> = [];
+  const items: Array<AcpObject> = [];
   for (const entry of raw) {
     if (!Predicate.isObject(entry)) continue;
     if (Array.isArray(entry.options)) {
@@ -1487,18 +1233,17 @@ interface AcpConfigState {
   readonly effortOptions: ReadonlyArray<EffortLevel>;
 }
 
-function parseAcpConfigState(configOptions: unknown): AcpConfigState {
-  if (!Array.isArray(configOptions)) {
-    return {
-      hasModelConfig: false,
-      modelId: undefined,
-      models: [],
-      hasEffortConfig: false,
-      effort: undefined,
-      effortOptions: [],
-    };
-  }
+/** The configuration in the answer to a change of it. */
+const configOf = (answer: unknown): AcpConfigState | undefined =>
+  Predicate.isObject(answer) ? parseAcpConfigState(answer.configOptions) : undefined;
 
+const toProviderModel = (id: string, { name, description }: AcpObject): ProviderModel => ({
+  id,
+  name: Predicate.isString(name) && name.trim() !== "" ? name : id,
+  ...(Predicate.isString(description) && description.trim() !== "" ? { description } : {}),
+});
+
+function parseAcpConfigState(configOptions: unknown): AcpConfigState {
   let hasModelConfig = false;
   let modelId: string | undefined;
   const models: Array<ProviderModel> = [];
@@ -1507,7 +1252,7 @@ function parseAcpConfigState(configOptions: unknown): AcpConfigState {
   let effort: EffortLevel | undefined;
   const effortOptions: Array<EffortLevel> = [];
 
-  for (const entry of configOptions) {
+  for (const entry of Array.isArray(configOptions) ? configOptions : []) {
     if (!Predicate.isObject(entry) || !Predicate.isString(entry.id)) continue;
     if (entry.id === "model") {
       hasModelConfig = true;
@@ -1515,24 +1260,13 @@ function parseAcpConfigState(configOptions: unknown): AcpConfigState {
         modelId = entry.currentValue;
       }
       for (const opt of flattenConfigSelectOptions(entry.options)) {
-        if (!Predicate.isString(opt.value)) continue;
-        const name = Predicate.isString(opt.name) && opt.name.trim() !== "" ? opt.name : opt.value;
-        const description =
-          Predicate.isString(opt.description) && opt.description.trim() !== "" ? opt.description : undefined;
-        models.push({
-          id: opt.value,
-          name,
-          ...(description !== undefined ? { description } : {}),
-        });
+        if (Predicate.isString(opt.value)) models.push(toProviderModel(opt.value, opt));
       }
     } else if (entry.id === "thought_level") {
       hasEffortConfig = true;
-      effort = toEffortLevel(entry.currentValue);
+      effort = isEffortLevel(entry.currentValue) ? entry.currentValue : undefined;
       for (const opt of flattenConfigSelectOptions(entry.options)) {
-        const level = toEffortLevel(opt.value);
-        if (level !== undefined && !effortOptions.includes(level)) {
-          effortOptions.push(level);
-        }
+        if (isEffortLevel(opt.value) && !effortOptions.includes(opt.value)) effortOptions.push(opt.value);
       }
     }
   }
@@ -1540,7 +1274,7 @@ function parseAcpConfigState(configOptions: unknown): AcpConfigState {
   return { hasModelConfig, modelId, models, hasEffortConfig, effort, effortOptions };
 }
 
-function parseAcpCatalog(sessionResult: { readonly [key: string]: unknown }): ProviderModelCatalog {
+function parseAcpCatalog(sessionResult: AcpObject): ProviderModelCatalog {
   const config = parseAcpConfigState(sessionResult.configOptions);
   const legacy = parseAcpModels(sessionResult.models);
   if (config.hasModelConfig && config.models.length > 0) {
@@ -1559,14 +1293,14 @@ function parseAcpCatalog(sessionResult: { readonly [key: string]: unknown }): Pr
     const models: Array<ProviderModel> = config.models.map((m) => {
       const fromLegacy = effortsByBase.get(m.id);
       const derivedEfforts =
-        fromLegacy && fromLegacy.size > 0
+        fromLegacy !== undefined
           ? EffortLevels.filter((level) => fromLegacy.has(level))
           : m.id === config.modelId && config.hasEffortConfig && config.effortOptions.length > 0
             ? config.effortOptions
             : undefined;
       return {
         ...m,
-        ...(derivedEfforts && derivedEfforts.length > 0 ? { supportedEfforts: derivedEfforts } : {}),
+        ...(derivedEfforts !== undefined ? { supportedEfforts: derivedEfforts } : {}),
       };
     });
     return {
@@ -1586,15 +1320,9 @@ function parseAcpModels(modelsObj: unknown): ProviderModelCatalog {
   const rawAvailable = Array.isArray(modelsObj.availableModels) ? modelsObj.availableModels : [];
   const models: Array<ProviderModel> = [];
   for (const item of rawAvailable) {
-    if (!Predicate.isObject(item) || !Predicate.isString(item.modelId)) continue;
-    const name = Predicate.isString(item.name) && item.name.trim() !== "" ? item.name : item.modelId;
-    const description =
-      Predicate.isString(item.description) && item.description.trim() !== "" ? item.description : undefined;
-    models.push({
-      id: item.modelId,
-      name,
-      ...(description !== undefined ? { description } : {}),
-    });
+    if (Predicate.isObject(item) && Predicate.isString(item.modelId)) {
+      models.push(toProviderModel(item.modelId, item));
+    }
   }
   if (models.length === 0 && defaultModelId !== null) {
     models.push({ id: defaultModelId, name: defaultModelId });
@@ -1659,23 +1387,26 @@ function extractChunkText(content: unknown): string {
   return "";
 }
 
-function toolDisplayName(obj: { readonly [key: string]: unknown }): string {
+const isToolOver = ({ status }: AcpObject): boolean => status === "completed" || status === "failed";
+
+function toolDisplayName(obj: AcpObject): string {
   if (Predicate.isString(obj.name) && obj.name !== "") return obj.name;
   if (Predicate.isString(obj.title) && obj.title !== "") return obj.title;
   if (Predicate.isString(obj.kind) && obj.kind !== "") return obj.kind;
   return "Tool";
 }
 
-function toolInputValue(obj: { readonly [key: string]: unknown }): unknown {
-  if ("rawInput" in obj && obj.rawInput !== undefined) return obj.rawInput;
-  if ("args" in obj && obj.args !== undefined) return obj.args;
-  return {};
+const toolInputValue = ({ rawInput, args }: AcpObject): unknown =>
+  rawInput !== undefined ? rawInput : args !== undefined ? args : {};
+
+interface PermissionOption {
+  readonly optionId: string;
+  readonly name?: string;
+  readonly kind?: string;
 }
 
-function parsePermissionOptions(
-  rawOptions: ReadonlyArray<unknown>,
-): ReadonlyArray<{ readonly optionId: string; readonly name?: string; readonly kind?: string }> {
-  const result: Array<{ readonly optionId: string; readonly name?: string; readonly kind?: string }> = [];
+function parsePermissionOptions(rawOptions: ReadonlyArray<unknown>): ReadonlyArray<PermissionOption> {
+  const result: Array<PermissionOption> = [];
   for (const item of rawOptions) {
     if (!Predicate.isObject(item) || !Predicate.isString(item.optionId)) continue;
     result.push({
@@ -1687,11 +1418,7 @@ function parsePermissionOptions(
   return result;
 }
 
-function normalizeAcpOptionKind(option: {
-  readonly optionId: string;
-  readonly name?: string;
-  readonly kind?: string;
-}): ApprovalOptionKind {
+function normalizeAcpOptionKind(option: PermissionOption): ApprovalOptionKind {
   switch (option.kind) {
     case "allow_once":
     case "allow_always":
@@ -1721,9 +1448,7 @@ function defaultAcpOptionLabel(kind: ApprovalOptionKind): string {
   }
 }
 
-function toApprovalOptions(
-  parsedOptions: ReadonlyArray<{ readonly optionId: string; readonly name?: string; readonly kind?: string }>,
-): ReadonlyArray<ApprovalOption> {
+function toApprovalOptions(parsedOptions: ReadonlyArray<PermissionOption>): ReadonlyArray<ApprovalOption> {
   return parsedOptions.map((o) => {
     const kind = normalizeAcpOptionKind(o);
     const label = o.name !== undefined && o.name.trim() !== "" ? o.name : defaultAcpOptionLabel(kind);
@@ -1737,11 +1462,11 @@ function toApprovalOptions(
 
 function extractToolOutput(rawOutput: unknown, content: unknown): string {
   if (Predicate.isString(rawOutput)) return rawOutput;
-  if (Predicate.isObject(rawOutput) && "output" in rawOutput && Predicate.isString(rawOutput.output)) {
+  if (Predicate.isObject(rawOutput) && Predicate.isString(rawOutput.output)) {
     return rawOutput.output;
   }
   if (rawOutput !== undefined && rawOutput !== null) {
-    return JSON.stringify(rawOutput, null, 2) ?? String(rawOutput);
+    return JSON.stringify(rawOutput, null, 2);
   }
   if (Array.isArray(content)) {
     const parts: Array<string> = [];

@@ -6,17 +6,13 @@ import { Query } from "effect/ui";
 import {
   applyStoredEvent,
   emptyWorkspace,
+  type GitRefsUpdated,
   type StoredEvent,
   toSnapshot,
   type WorkspaceState,
 } from "@hiramake/protocol";
 import { HiramakeClient } from "../src/services/HiramakeClient";
-import {
-  EventsDisconnected,
-  type EventStreamItem,
-  type GitRefsUpdatedItem,
-  HiramakeEvents,
-} from "../src/services/HiramakeEvents";
+import { EventsDisconnected, type EventStreamItem, HiramakeEvents } from "../src/services/HiramakeEvents";
 import { ServerConnection } from "../src/services/ServerConnection";
 import { EventFeed } from "../src/services/EventFeed";
 import { LiveThread } from "../src/state/LiveThread";
@@ -25,7 +21,7 @@ import { WorktreeFileContent, WorktreeFileList } from "../src/services/FileQueri
 import { WorktreeGitStatus } from "../src/services/GitQueries";
 import { makeGitStatus } from "../src/fixtures/git";
 import type { TimelineItem } from "../src/state/Timeline";
-import { testConnection } from "./connection";
+import { workbenchConnection } from "../src/fixtures/connection";
 
 const stored1: StoredEvent = {
   seq: 1,
@@ -76,7 +72,7 @@ const eventsServer = (messages: ReadonlyArray<unknown>, status = 200) => {
 
 /** What `HiramakeEvents` gives from the server at `url` until it fails, why it did, and whether the token was refused. */
 const follow = async (url: string) => {
-  const items: Array<EventStreamItem | GitRefsUpdatedItem> = [];
+  const items: Array<EventStreamItem | GitRefsUpdated> = [];
   let refused = 0;
   const connection = Layer.succeed(ServerConnection, {
     url,
@@ -132,21 +128,20 @@ test("HiramakeEvents fails with EventsDisconnected when the server refuses or is
 });
 
 /** Stands in for the connection to the server: each connection gives its `items`, then drops, the last one excepted. */
-const connections = (...connections: ReadonlyArray<ReadonlyArray<EventStreamItem | GitRefsUpdatedItem>>) => {
+const connections = (...connections: ReadonlyArray<ReadonlyArray<EventStreamItem | GitRefsUpdated>>) => {
   let connected = 0;
-  const layer = Layer.succeed(
+  return Layer.succeed(
     HiramakeEvents,
     HiramakeEvents.of({
       stream: Stream.suspend(() => {
         const items = connections[connected++] ?? [];
         return Stream.concat(
           Stream.fromIterable(items),
-          connected < connections.length ? Stream.fail(new EventsDisconnected({ message: "dropped" })) : Stream.never,
+          connected < connections.length ? Stream.fail(new EventsDisconnected()) : Stream.never,
         );
       }),
     }),
   );
-  return { layer };
 };
 
 const workspaceLayer = (events: Layer.Layer<HiramakeEvents>) =>
@@ -166,7 +161,7 @@ const takeStates = (count: number) =>
   });
 
 test("LiveWorkspace takes the workspace as it is when it connects again", async () => {
-  const { layer } = connections([snapshot(), live(stored1)], [snapshot(stored1, stored2)]);
+  const layer = connections([snapshot(), live(stored1)], [snapshot(stored1, stored2)]);
   const states = await takeStates(3).pipe(Effect.provide(workspaceLayer(layer)), Effect.runPromise);
 
   expect(states.map(({ lastSeq }) => lastSeq)).toEqual([0, 1, 2]);
@@ -174,50 +169,17 @@ test("LiveWorkspace takes the workspace as it is when it connects again", async 
 });
 
 test("LiveWorkspace drops what is gone when it connects again", async () => {
-  const { layer } = connections([snapshot(stored1)], [snapshot()]);
+  const layer = connections([snapshot(stored1)], [snapshot()]);
   const states = await takeStates(2).pipe(Effect.provide(workspaceLayer(layer)), Effect.runPromise);
   expect(states.map(({ threads }) => threads.size)).toEqual([1, 0]);
 });
-
-test("LiveWorkspace projects ProjectAdded and ProjectRemoved events from HiramakeEvents stream", async () => {
-  const at = "2026-12-13T10:00:01.000Z";
-  const { layer } = connections([
-    snapshot(),
-    live({ seq: 1, at, event: { _tag: "ProjectAdded", projectId: "p1", cwd: "/tmp/proj-one" } }),
-    live({ seq: 2, at, event: { _tag: "ProjectRemoved", projectId: "p1" } }),
-  ]);
-  const states = await takeStates(3).pipe(Effect.provide(workspaceLayer(layer)), Effect.runPromise);
-  expect(states.map(({ projects }) => projects.get("p1")?.removed)).toEqual([undefined, false, true]);
-});
-
-test("LiveWorkspace projects a worktree's renamed branch", async () => {
-  const at = "2026-12-13T10:00:01.000Z";
-  const path = "/wt/hiramake/brave-otter-x3k9q2";
-  const { layer } = connections([
-    snapshot(),
-    live({
-      seq: 1,
-      at,
-      event: { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path, branch: "brave-otter-x3k9q2" },
-    }),
-    live({ seq: 2, at, event: { _tag: "WorktreeBranchRenamed", worktreeId: "w1", branch: "feat/export-csv" } }),
-  ]);
-  const states = await takeStates(3).pipe(Effect.provide(workspaceLayer(layer)), Effect.runPromise);
-  expect(states.map(({ worktrees }) => worktrees.get("w1")?.branch)).toEqual([
-    undefined,
-    "brave-otter-x3k9q2",
-    "feat/export-csv",
-  ]);
-});
-
-// --- LiveThread ------------------------------------------------------------
 
 /** A server whose log is `log`, which grows as a test pushes to it; `failures` requests fail first. */
 const threadServer = (log: ReadonlyArray<StoredEvent>, failures = 0) => {
   const requests: Array<string> = [];
   const layer = HiramakeClient.layer.pipe(
     Layer.provide([
-      testConnection,
+      workbenchConnection,
       Layer.succeed(
         HttpClient.HttpClient,
         HttpClient.make((req, url) => {
@@ -298,8 +260,6 @@ test("LiveThread keeps trying until the server answers", async () => {
   expect(seen).toEqual([["hello"]]);
 });
 
-// --- Git reads after what an agent did -------------------------------------
-
 const toolStarted = (seq: number, toolUseId: string, name: string, threadId = "t1"): StoredEvent => ({
   seq,
   at: "2026-12-13T10:00:04.000Z",
@@ -339,7 +299,7 @@ test("gitChangeOf finds git changed by a tool that may write, and not by one tha
 test("LiveWorkspace reads a worktree's git status once for tools that finish together, and not for reads", async () => {
   const path = "/tmp/repo";
   let fetches = 0;
-  const { layer } = connections([
+  const layer = connections([
     snapshot(stored1, stored2),
     live(toolStarted(3, "tu-read", "Read")),
     live(toolCompleted(4, "tu-read")),
@@ -372,7 +332,7 @@ test("LiveWorkspace reads a worktree's git status once for tools that finish tog
 test("LiveWorkspace reads git again when the server has pulled, with the workspace as it was", async () => {
   const path = "/tmp/repo";
   let fetches = 0;
-  const { layer } = connections([snapshot(stored1, stored2), { _tag: "GitRefsUpdated" }]);
+  const layer = connections([snapshot(stored1, stored2), { _tag: "GitRefsUpdated" }]);
   const status = WorktreeGitStatus.toLayer(({ path }) =>
     Effect.sync(() => {
       fetches++;
@@ -400,7 +360,7 @@ test("LiveWorkspace reads git again when the server has pulled, with the workspa
 test("LiveWorkspace reads the files again that a tool may have written", async () => {
   const path = "/tmp/repo";
   const read: Array<string> = [];
-  const { layer } = connections([
+  const layer = connections([
     snapshot(stored1, stored2),
     live(toolStarted(3, "tu-edit", "Edit")),
     live(toolCompleted(4, "tu-edit")),

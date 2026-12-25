@@ -107,7 +107,7 @@ export const toolVerb = (tag: ParsedToolInput["_tag"]): { readonly done: string;
 
 /** What a call was given, in a line: the name of a tool that is not known says the most about it. */
 export const toolSubject = (item: ToolCallItem, parsed: ParsedToolInput, cwd: string): string | null =>
-  parsed._tag === "Raw" ? item.name : summarizeToolInput(parsed, cwd).subtitle;
+  parsed._tag === "Raw" ? item.name : summarizeToolInput(parsed, cwd);
 
 /** Where what a call was given and what it gave back are from, for a quote of them (`COMMENTABLE`). */
 export const toolSources = (
@@ -139,8 +139,7 @@ export const currentStep = (
   items: ReadonlyArray<ActivityItem>,
   cwd: string,
 ): { readonly label: string; readonly subject: string | null } => {
-  const item = Option.getOrElse(Arr.findLast(items, isUnderWay), () => items.at(-1));
-  if (item === undefined) return { label: "", subject: null };
+  const item = Option.getOrElse(Arr.findLast(items, isUnderWay), () => items.at(-1)!);
   const underWay = isUnderWay(item);
   switch (item._tag) {
     case "Thinking":

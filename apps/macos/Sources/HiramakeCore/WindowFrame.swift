@@ -145,7 +145,7 @@ public final class WindowFrame {
       else { return }
       tabs.insert(tabs.remove(at: from), at: to)
       tabBar?.tabs = tabs
-    case .selectFullPanelTab(let tab) where tab == nil || tabBar?.panel?.tabs.items.contains(tab!) == true:
+    case .selectFullPanelTab(let tab) where tabBar?.panel?.tabs.shown.contains(tab) == true:
       tabBar?.panel?.tabs.active = tab
       tabBar?.panel?.front = true
     case .selectPanelTab(let tab?) where sidePanel?.tabs.items.contains(tab) == true:

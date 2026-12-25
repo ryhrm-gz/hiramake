@@ -60,7 +60,6 @@ export const WorktreeViewNoDeps = Html.component({
   update: { Acted: ($, { action }) => $.emit(action) },
   view: (h) =>
     h.div
-      .key(`content:${h.props.path}`)
       .class("flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden")
       .children(
         h.div

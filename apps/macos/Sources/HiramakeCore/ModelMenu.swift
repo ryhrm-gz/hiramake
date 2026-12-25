@@ -10,7 +10,7 @@ public struct ModelMenu: Equatable, Sendable {
 
     public var id: String { value }
 
-    public init(value: String, label: String, resolved: String? = nil) {
+    init(value: String, label: String, resolved: String? = nil) {
       self.value = value
       self.label = label
       self.resolved = resolved
@@ -20,11 +20,6 @@ public struct ModelMenu: Equatable, Sendable {
   public struct Agent: Decodable, Equatable, Sendable {
     public let provider: ProviderKind
     public let models: [Model]
-
-    public init(provider: ProviderKind, models: [Model]) {
-      self.provider = provider
-      self.models = models
-    }
   }
 
   public struct Effort: Decodable, Equatable, Sendable {
@@ -33,22 +28,12 @@ public struct ModelMenu: Equatable, Sendable {
       public let label: String
 
       public var id: String { value }
-
-      public init(value: String, label: String) {
-        self.value = value
-        self.label = label
-      }
     }
 
     /// Empty while the agent decides.
     public let value: String
     /// From the least to the most, after the empty one.
     public let options: [Option]
-
-    public init(value: String, options: [Option]) {
-      self.value = value
-      self.options = options
-    }
   }
 
   public enum Choice: Equatable, Sendable {
@@ -68,7 +53,7 @@ public struct ModelMenu: Equatable, Sendable {
   public let noneLabel: String?
   public let isFixed: Bool
 
-  public init(
+  init(
     provider: ProviderKind?, model: String, agents: [Agent], effort: Effort?, noneLabel: String? = nil,
     isFixed: Bool = false
   ) {

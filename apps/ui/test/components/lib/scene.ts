@@ -1,10 +1,10 @@
 import type { ProviderKind } from "@hiramake/protocol";
 import { PanelButtonsAction } from "@hiramake/protocol/window";
 import { Effect } from "effect";
-import { Component, type View } from "effect/ui";
-import { CheckboxEvents, MenuEvents, TabsEvents } from "effect/ui/kit";
+import { Component, type Mount, type View } from "effect/ui";
+import { CheckboxEvents } from "effect/ui/kit";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator } from "effect/ui/testing";
+import { Locator, Scene } from "effect/ui/testing";
 import { SelectMenu, SelectMenuEvents } from "../../../src/components/kit/SelectMenu";
 import { TimelineItemView } from "../../../src/components/thread/TimelineItem";
 import type { ToolCallItem } from "../../../src/state/Timeline";
@@ -15,47 +15,37 @@ export const nth = (locator: Locator.Locator, index: number): Locator.Locator =>
     return hit ? [hit] : [];
   });
 
-const findChildNode = (
-  node: View.Node<any, any>,
-  component: unknown,
-  key?: string,
-): View.Child<any, any> | undefined => {
-  if (node._tag === "Child") {
-    if (node.component === component && (key === undefined || node.key === key)) return node;
-    if (node.slots !== undefined) {
-      for (const slot of Object.values(node.slots)) {
-        if (!Array.isArray(slot)) continue;
-        for (const child of slot) {
-          const hit = findChildNode(child as View.Node<any, any>, component, key);
-          if (hit !== undefined) return hit;
-        }
-      }
-    }
-    return undefined;
-  }
-  if (node._tag === "Element") {
-    for (const child of node.children) {
-      const hit = findChildNode(child, component, key);
-      if (hit !== undefined) return hit;
-    }
-  }
-  return undefined;
-};
+const findChild = (view: View.Node<any, any>, component: Component.Mountable.Any, key?: string) =>
+  Scene.children(view, component).find((child) => key === undefined || child.key === key);
 
-export const childProps = <C>(
+export const childProps = <C extends Component.Mountable.Any>(
   s: { readonly view: View.Node<any, any> },
   component: C,
   key?: string,
 ): Component.Props<C> => {
-  const hit = findChildNode(s.view, component, key);
+  const hit = findChild(s.view, component, key);
   if (hit === undefined) {
     throw new Error(`Expected child ${String(key ?? "")} to exist in view`);
   }
   return hit.props as Component.Props<C>;
 };
 
-export const hasChild = (s: { readonly view: View.Node<any, any> }, component: unknown, key?: string): boolean =>
-  findChildNode(s.view, component, key) !== undefined;
+export const hasChild = (
+  s: { readonly view: View.Node<any, any> },
+  component: Component.Mountable.Any,
+  key?: string,
+): boolean => findChild(s.view, component, key) !== undefined;
+
+/** What the view gives `mount`, if an element in it has that. */
+export const mountArgs = <Args>(node: View.Node<any, any>, mount: (args: Args) => Mount.Any): Args | undefined => {
+  if (node._tag !== "Element") return undefined;
+  if (node.mount?.name === mount.name) return node.mount.args as Args;
+  for (const child of node.children) {
+    const hit = mountArgs(child, mount);
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
+};
 
 /** What the App keeps bound for the side panel of each worktree visited. */
 export const sidePanelChildren = (...paths: ReadonlyArray<string>) => ({ files: paths, changes: paths });
@@ -100,15 +90,6 @@ export const selectedValue = (s: SceneOfSelects, key: string, name: string): str
   return selected === undefined ? undefined : String(selected.attrs?.["data-value"]);
 };
 
-/** A kit select's trigger shows the picked option's label, then its chevron. */
-export const showing = (label: string) => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
-
 export const pick = (value: string) => SelectMenuEvents.Picked({ value });
 
 export const toggled = (checked: boolean) => CheckboxEvents.Toggled({ checked });
-
-export const openMenu = MenuEvents.RequestedOpen({ reason: "trigger-press", triggerId: null });
-
-export const pickItem = (value: string) => MenuEvents.Picked({ value });
-
-export const selectTab = (value: string) => TabsEvents.Selected({ value, activationDirection: "none" });

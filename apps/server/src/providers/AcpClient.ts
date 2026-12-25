@@ -15,7 +15,6 @@ export interface AcpTransport {
 }
 
 export type AcpTransportFactory = (input: {
-  readonly command: string;
   readonly args: ReadonlyArray<string>;
   readonly cwd: string;
 }) => Effect.Effect<AcpTransport, AcpError>;
@@ -23,7 +22,6 @@ export type AcpTransportFactory = (input: {
 export interface AcpConnection {
   readonly request: (method: string, params?: unknown) => Effect.Effect<unknown, AcpError>;
   readonly notify: (method: string, params?: unknown) => Effect.Effect<void, AcpError>;
-  readonly close: Effect.Effect<void>;
 }
 
 const MAX_STDERR_CHARS = 4096;
@@ -37,14 +35,15 @@ const FORCE_KILL_AFTER = Duration.seconds(3);
 
 export const makeChildProcessTransport = (
   spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
+  command: string,
 ): AcpTransportFactory =>
   Effect.fn("AcpClient.makeChildProcessTransport")(function* (input): Effect.fn.Return<AcpTransport, AcpError> {
     const scope = yield* Scope.make();
     const handle = yield* spawner
-      .spawn(ChildProcess.make(input.command, [...input.args], { cwd: input.cwd, forceKillAfter: FORCE_KILL_AFTER }))
+      .spawn(ChildProcess.make(command, [...input.args], { cwd: input.cwd, forceKillAfter: FORCE_KILL_AFTER }))
       .pipe(
         Scope.provide(scope),
-        Effect.mapError((err) => new AcpError({ message: `Failed to spawn ${input.command}: ${String(err)}` })),
+        Effect.mapError((err) => new AcpError({ message: `Failed to spawn ${command}: ${String(err)}` })),
         Effect.onError(() => Scope.close(scope, Exit.void)),
       );
 
@@ -101,7 +100,7 @@ export const connectAcp = Effect.fn("AcpClient.connectAcp")(function* (options: 
   readonly transport: AcpTransport;
   readonly onNotification: (method: string, params: unknown) => Effect.Effect<void>;
   readonly onRequest: (method: string, params: unknown) => Effect.Effect<unknown, AcpError>;
-  readonly onClosed: (error?: AcpError) => Effect.Effect<void>;
+  readonly onClosed: (error: AcpError) => Effect.Effect<void>;
 }): Effect.fn.Return<AcpConnection, never, Scope.Scope> {
   let nextId = 1;
   let closed = false;
@@ -121,14 +120,6 @@ export const connectAcp = Effect.fn("AcpClient.connectAcp")(function* (options: 
       yield* Effect.forEach(entries, (deferred) => Deferred.fail(deferred, err), { discard: true });
     });
 
-  const close = Effect.gen(function* () {
-    if (!closed) {
-      closed = true;
-      yield* failPending(new AcpError({ message: "ACP connection closed" }));
-    }
-    yield* closeTransport;
-  });
-
   const request = Effect.fn("AcpClient.request")(function* (method: string, params?: unknown) {
     if (closed) {
       return yield* new AcpError({ message: "ACP connection is closed" });
@@ -145,21 +136,9 @@ export const connectAcp = Effect.fn("AcpClient.connectAcp")(function* (options: 
       ...(params !== undefined ? { params } : {}),
     };
 
-    yield* options.transport.send(payload).pipe(
-      Effect.tapError(() =>
-        Effect.sync(() => {
-          pending.delete(key);
-        }),
-      ),
-    );
-
-    return yield* Deferred.await(deferred).pipe(
-      Effect.onInterrupt(() =>
-        Effect.sync(() => {
-          pending.delete(key);
-        }),
-      ),
-    );
+    return yield* options.transport
+      .send(payload)
+      .pipe(Effect.andThen(Deferred.await(deferred)), Effect.ensuring(Effect.sync(() => pending.delete(key))));
   });
 
   const notify = Effect.fn("AcpClient.notify")(function* (method: string, params?: unknown) {
@@ -176,31 +155,13 @@ export const connectAcp = Effect.fn("AcpClient.connectAcp")(function* (options: 
 
   const dispatchServerRequest = (id: unknown, method: string, params: unknown) =>
     options.onRequest(method, params).pipe(
-      Effect.matchEffect({
-        onSuccess: (result) =>
-          closed
-            ? Effect.void
-            : Effect.ignore(
-                options.transport.send({
-                  jsonrpc: "2.0",
-                  id,
-                  result: result === undefined ? {} : result,
-                }),
-              ),
-        onFailure: (err) =>
-          closed
-            ? Effect.void
-            : Effect.ignore(
-                options.transport.send({
-                  jsonrpc: "2.0",
-                  id,
-                  error: {
-                    code: err.code ?? -32603,
-                    message: err.message,
-                  },
-                }),
-              ),
+      Effect.match({
+        onSuccess: (result) => ({ result: result === undefined ? {} : result }),
+        onFailure: (err) => ({ error: { code: err.code ?? -32603, message: err.message } }),
       }),
+      Effect.flatMap((answer) =>
+        closed ? Effect.void : Effect.ignore(options.transport.send({ jsonrpc: "2.0", id, ...answer })),
+      ),
     );
 
   const handleMessage = Effect.fnUntraced(function* (raw: unknown) {
@@ -218,14 +179,7 @@ export const connectAcp = Effect.fn("AcpClient.connectAcp")(function* (options: 
 
       if ("error" in raw && Predicate.isObject(raw.error)) {
         const message = Predicate.isString(raw.error.message) ? raw.error.message : JSON.stringify(raw.error);
-        const code = Predicate.isNumber(raw.error.code) ? raw.error.code : undefined;
-        yield* Deferred.fail(
-          deferred,
-          new AcpError({
-            message,
-            ...(code !== undefined ? { code } : {}),
-          }),
-        );
+        yield* Deferred.fail(deferred, new AcpError({ message }));
       } else {
         yield* Deferred.succeed(deferred, "result" in raw ? raw.result : undefined);
       }
@@ -247,37 +201,34 @@ export const connectAcp = Effect.fn("AcpClient.connectAcp")(function* (options: 
     }
   });
 
+  /** Called when the agent has ended by itself. */
+  const streamEnded = Effect.fnUntraced(function* (message: string) {
+    if (closed) return;
+    closed = true;
+    const err = new AcpError({ message: withStderr(message, options.transport) });
+    yield* closeTransport;
+    yield* options.onClosed(err);
+    yield* failPending(err);
+  });
+
   yield* options.transport.incoming.pipe(
     Stream.runForEach(handleMessage),
     Effect.matchEffect({
-      onSuccess: () =>
-        closed
-          ? Effect.void
-          : Effect.gen(function* () {
-              closed = true;
-              const err = new AcpError({ message: withStderr("ACP stream closed unexpectedly", options.transport) });
-              yield* closeTransport;
-              yield* options.onClosed(err);
-              yield* failPending(err);
-            }),
-      onFailure: (err) =>
-        closed
-          ? Effect.void
-          : Effect.gen(function* () {
-              closed = true;
-              const finalErr = new AcpError({
-                message: withStderr(err.message, options.transport),
-                ...(err.code !== undefined ? { code: err.code } : {}),
-              });
-              yield* closeTransport;
-              yield* options.onClosed(finalErr);
-              yield* failPending(finalErr);
-            }),
+      onSuccess: () => streamEnded("ACP stream closed unexpectedly"),
+      onFailure: (err) => streamEnded(err.message),
     }),
     Effect.forkScoped,
   );
 
-  yield* Effect.addFinalizer(() => close);
+  yield* Effect.addFinalizer(() =>
+    Effect.gen(function* () {
+      if (!closed) {
+        closed = true;
+        yield* failPending(new AcpError({ message: "ACP connection closed" }));
+      }
+      yield* closeTransport;
+    }),
+  );
 
-  return { request, notify, close };
+  return { request, notify };
 });

@@ -14,19 +14,29 @@ import { renderToolInput } from "./ToolCallView";
 import { buttonClass, inputClass } from "../kit/lib/styles";
 import { arrivingCardClass } from "./lib/styles";
 
-export { ApprovalCardEvents, ApprovalCardMessage, ApprovalCardModel };
-
 type H = HtmlNS.H<ApprovalCardMessage>;
 
 /** What a pending approval's card reads. */
 export interface ApprovalCardState {
   readonly approval: PendingApproval;
   readonly model: ApprovalCardModel;
-  /** Its answer is being sent. */
-  readonly resolving: boolean;
   /** Its controls are disabled: resolving, or offline. */
   readonly disabled: boolean;
 }
+
+/** The card's box, which rises into place. */
+export const approvalCardClass = `border border-ui-2 bg-bg-2 rounded-2xl p-3.5 flex flex-col gap-2.5 ${arrivingCardClass}`;
+
+/** `header`: a dot, what the card asks for, and the agent's reason. */
+export const CardHeader = (h: H, title: string, dotClass: string, reason: string | null) =>
+  h.header
+    .class("flex flex-wrap items-baseline justify-between gap-2")
+    .children(
+      h.span
+        .class("inline-flex items-center gap-2 text-sm font-medium")
+        .children(h.span.attr("aria-hidden", "true").class("size-1.75 rounded-full", dotClass), title),
+      reason !== null && h.span.class("text-xs text-tx-2").children(reason),
+    );
 
 /** The note sent with a decline. */
 export const DenyReasonInput = (h: H, state: ApprovalCardState, placeholder: string) =>
@@ -40,6 +50,17 @@ export const DenyReasonInput = (h: H, state: ApprovalCardState, placeholder: str
       placeholder,
     })
     .class(inputClass, "flex-1 min-w-40");
+
+const respond = (
+  { threadId, approval }: { readonly threadId: string; readonly approval: PendingApproval },
+  answer: Omit<Parameters<typeof RespondToApproval.make>[0], "threadId" | "requestId">,
+) =>
+  RespondToApproval.make({ threadId, requestId: approval.requestId, ...answer }).pipe(
+    Command.match({
+      onSuccess: () => ApprovalCardMessage.SucceededApproval(),
+      onFailure: (err) => ApprovalCardMessage.FailedApproval({ message: err.message }),
+    }),
+  );
 
 /**
  * Isolated component for a single pending approval so editing a deny reason or
@@ -70,20 +91,7 @@ export const ApprovalCardNoDeps = Html.component({
       const message = rawReason === "" ? null : rawReason;
       return $.evolve({ resolving: true })
         .emit(ApprovalCardEvents.ClearedError())
-        .run(
-          RespondToApproval.make({
-            threadId: $.props.threadId,
-            requestId: $.props.approval.requestId,
-            decision,
-            message,
-            ...(optionId !== undefined ? { optionId } : {}),
-          }).pipe(
-            Command.match({
-              onSuccess: () => ApprovalCardMessage.SucceededApproval(),
-              onFailure: (err) => ApprovalCardMessage.FailedApproval({ message: err.message }),
-            }),
-          ),
-        );
+        .run(respond($.props, { decision, message, optionId }));
     },
     SelectedQuestionOption: ($, { questionIndex, label, multiSelect, checked }) =>
       $.evolve({
@@ -92,11 +100,7 @@ export const ApprovalCardNoDeps = Html.component({
             multiSelect
               ? {
                   ...cur,
-                  selected: checked
-                    ? cur.selected.includes(label)
-                      ? cur.selected
-                      : [...cur.selected, label]
-                    : cur.selected.filter((l) => l !== label),
+                  selected: checked ? [...cur.selected, label] : cur.selected.filter((l) => l !== label),
                 }
               : { ...cur, selected: [label], useOther: false },
           ),
@@ -121,20 +125,7 @@ export const ApprovalCardNoDeps = Html.component({
       if (!$.props.connected || $.model.resolving) return $.model;
       return $.evolve({ resolving: true })
         .emit(ApprovalCardEvents.ClearedError())
-        .run(
-          RespondToApproval.make({
-            threadId: $.props.threadId,
-            requestId: $.props.approval.requestId,
-            decision: "allow",
-            message: null,
-            answers,
-          }).pipe(
-            Command.match({
-              onSuccess: () => ApprovalCardMessage.SucceededApproval(),
-              onFailure: (err) => ApprovalCardMessage.FailedApproval({ message: err.message }),
-            }),
-          ),
-        );
+        .run(respond($.props, { decision: "allow", message: null, answers }));
     },
     // The card goes once `/events` tells of it. Until then it can't be answered again.
     SucceededApproval: ($) => $.model,
@@ -142,13 +133,7 @@ export const ApprovalCardNoDeps = Html.component({
   },
   view: (h, model) => {
     const { approval, connected, cwd } = h.props;
-    const resolving = model.resolving;
-    const state: ApprovalCardState = {
-      approval,
-      model,
-      resolving,
-      disabled: resolving || !connected,
-    };
+    const state: ApprovalCardState = { approval, model, disabled: model.resolving || !connected };
     const parsed = parseToolInput(approval.toolName, approval.inputJson);
     return parsed._tag === "AskQuestion"
       ? QuestionCard(h, state, parsed.questions)
@@ -171,24 +156,9 @@ const ToolApprovalCard = (h: H, state: ApprovalCardState, parsed: ParsedToolInpu
   const { approval } = state;
   const options = approval.options ?? [];
   const optionsWithDescriptions = options.filter((opt) => opt.description !== undefined && opt.description !== "");
-  return h.div.class("border border-ui-2 bg-bg-2 rounded-2xl p-3.5 flex flex-col gap-2.5", arrivingCardClass).children(
-    h.header
-      .class("flex flex-wrap items-baseline justify-between gap-2")
-      .children(
-        h.span
-          .class("inline-flex items-center gap-2 text-sm font-medium")
-          .children(
-            h.span.attr("aria-hidden", "true").class("size-1.75 rounded-full bg-ye"),
-            `承認が必要です: ${approval.toolName}`,
-          ),
-        approval.reason !== null && h.span.class("text-xs text-tx-2").children(approval.reason),
-      ),
-    renderToolInput(h, {
-      toolName: approval.toolName,
-      inputJson: approval.inputJson,
-      cwd,
-      parsed,
-    }),
+  return h.div.class(approvalCardClass).children(
+    CardHeader(h, `承認が必要です: ${approval.toolName}`, "bg-ye", approval.reason),
+    renderToolInput(h, { inputJson: approval.inputJson, cwd, parsed }),
     optionsWithDescriptions.length > 0 &&
       h.div
         .attr("data-testid", "approval-option-hints")
@@ -209,7 +179,7 @@ const ToolApprovalCard = (h: H, state: ApprovalCardState, parsed: ParsedToolInpu
 
 /** One button per option the agent offers, with its description as a tooltip. */
 const ApprovalOptionButtons = (h: H, state: ApprovalCardState) => {
-  const { approval, resolving, disabled } = state;
+  const { approval, model, disabled } = state;
   return (approval.options ?? []).map((opt) => {
     const decision: Decision = opt.kind === "reject_once" || opt.kind === "reject_always" ? "deny" : "allow";
     const tone = opt.kind === "allow_once" ? "primary" : opt.kind === "allow_always" ? "secondary" : "danger";
@@ -221,7 +191,7 @@ const ApprovalOptionButtons = (h: H, state: ApprovalCardState) => {
       }),
     })
       .class(buttonClass(tone))
-      .children(resolving ? "送信中…" : opt.label);
+      .children(model.resolving ? "送信中…" : opt.label);
     return opt.description === undefined || opt.description === ""
       ? button.key(opt.id)
       : withTip(h, {
@@ -235,22 +205,19 @@ const ApprovalOptionButtons = (h: H, state: ApprovalCardState) => {
 };
 
 /** Allow and Deny, for an approval that offers no options of its own. */
-const AllowDenyButtons = (h: H, state: ApprovalCardState) => {
-  const { resolving, disabled } = state;
-  return [
-    Button(h, {
-      props: { disabled },
-      onPress: ApprovalCardMessage.ClickedApproval({ decision: "allow" }),
-    })
-      .key("allow")
-      .class(buttonClass("primary"))
-      .children(resolving ? "送信中…" : "許可"),
-    Button(h, {
-      props: { disabled },
-      onPress: ApprovalCardMessage.ClickedApproval({ decision: "deny" }),
-    })
-      .key("deny")
-      .class(buttonClass("danger"))
-      .children(resolving ? "送信中…" : "拒否"),
-  ];
-};
+const AllowDenyButtons = (h: H, { model, disabled }: ApprovalCardState) => [
+  Button(h, {
+    props: { disabled },
+    onPress: ApprovalCardMessage.ClickedApproval({ decision: "allow" }),
+  })
+    .key("allow")
+    .class(buttonClass("primary"))
+    .children(model.resolving ? "送信中…" : "許可"),
+  Button(h, {
+    props: { disabled },
+    onPress: ApprovalCardMessage.ClickedApproval({ decision: "deny" }),
+  })
+    .key("deny")
+    .class(buttonClass("danger"))
+    .children(model.resolving ? "送信中…" : "拒否"),
+];

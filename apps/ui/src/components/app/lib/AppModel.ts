@@ -3,8 +3,8 @@ import { UiSchema } from "effect/ui";
 import { WorktreeUse } from "@hiramake/protocol";
 import { SidePanelTab, TerminalTab } from "@hiramake/protocol/window";
 import { PassageComment } from "../../../services/PassageComments";
-import { Layout } from "../../../state/Layout";
-import { OpenTabs } from "../../../state/OpenTabs";
+import { defaultLayout, Layout } from "../../../state/Layout";
+import { noOpenTabs, OpenTabs } from "../../../state/OpenTabs";
 import { GitOperation } from "../../git/lib/gitOperations";
 
 export const AppModel = Schema.Struct({
@@ -38,6 +38,24 @@ export const AppModel = Schema.Struct({
   error: Schema.NullOr(Schema.String),
 });
 export type AppModel = typeof AppModel.Type;
+
+/** What the App starts from, with what was saved for it. */
+export const initialModel = (openTabs: OpenTabs = noOpenTabs, layout: Layout = defaultLayout): AppModel => ({
+  selectedWorktree: null,
+  pendingSeq: null,
+  ...openTabs,
+  ...layout,
+  creatingWorktrees: [],
+  removingWorktrees: [],
+  runningSetups: [],
+  dismissedSetupErrors: [],
+  gitOperations: {},
+  lastTerminals: {},
+  sidePanelInFront: true,
+  sidePanelShown: layout.sidePanelOpen,
+  terminalTakesKeyboard: false,
+  error: null,
+});
 
 export const AppMessage = UiSchema.TaggedEnum({
   ClickedAddProject: {},
@@ -94,7 +112,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   StartedNewThread: { tabId: Schema.String, threadId: Schema.String, draftLeft: Schema.Boolean },
   /** The composer says itself why. */
   FailedStartGitAction: { tabId: Schema.String },
-  /** Another window of the app has saved them. */
   ToggledTerminal: {},
   ClickedNewTerminal: {},
   FailedCloseTerminal: { path: Schema.String, tab: TerminalTab, message: Schema.String },

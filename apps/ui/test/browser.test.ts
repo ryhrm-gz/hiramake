@@ -36,19 +36,15 @@ test("confirming and copying use the browser's own dialog and clipboard", async 
 const makeRoot = () => {
   const dataset: { openThread?: string } = {};
   setGlobal("document", { documentElement: { dataset } });
-  const root = { dataset, changed: () => {}, watched: false };
+  const root = { dataset, changed: () => {} };
   setGlobal(
     "MutationObserver",
     class {
       constructor(listener: () => void) {
         root.changed = listener;
       }
-      observe() {
-        root.watched = true;
-      }
-      disconnect() {
-        root.watched = false;
-      }
+      observe() {}
+      disconnect() {}
     },
   );
   return root;

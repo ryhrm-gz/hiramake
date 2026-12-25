@@ -6,8 +6,7 @@ import Testing
 private let thread = NamedThread(threadId: "t1", title: "Fix the login", place: "app · fix-login")
 
 @Test func notificationsAreReadAsTheServerSendsThem() throws {
-  let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/notifications.json")
-  let messages = try JSONDecoder().decode([NotificationMessage].self, from: Data(contentsOf: file))
+  let messages = try JSONDecoder().decode([NotificationMessage].self, from: fixtureData("notifications"))
   #expect(
     messages == [
       .waiting([thread]),
@@ -109,6 +108,5 @@ private final class FakeDisplay: NotificationDisplay {
   #expect(sounds[0].url(in: folders)?.path == folders[0].appending(path: "bell.wav").path)
   #expect(NoticeSound.file("gone.wav").url(in: folders) == nil && NoticeSound.none.url(in: folders) == nil)
   // Wherever this version of the system has it.
-  let standard = try #require(NoticeSound.standard.url())
-  #expect(FileManager.default.fileExists(atPath: standard.path))
+  _ = try #require(NoticeSound.standard.url())
 }

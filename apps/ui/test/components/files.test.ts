@@ -52,7 +52,6 @@ test("FileTree opens folders, finds files by name, and reports the one picked", 
 test("FilesPanel lists a worktree's files and shows the picked one's content", () => {
   const path = "/Users/me/wt/feat";
   const content = (file: string, overrides: Partial<FileContent> = {}): FileContent => ({
-    path,
     file,
     content: "",
     binary: false,

@@ -3,7 +3,7 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Subscription } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Button, Toaster, TooltipProvider } from "effect/ui/kit";
-import { type GitAction, normalizeCwd, type WorkspaceState } from "@hiramake/protocol";
+import type { GitAction, WorkspaceState } from "@hiramake/protocol";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import { HiramakeEvents } from "../../services/HiramakeEvents";
 import { EventFeed } from "../../services/EventFeed";
@@ -50,9 +50,9 @@ import { SaveOpenTabs } from "../../services/OpenTabsStore";
 import { AddPassageComment } from "../../services/PassageComments";
 import { ShownWorktree } from "../../services/ShownWorktree";
 import { ThreadsToOpen } from "../../services/ThreadsToOpen";
-import { SidePanelTab, TerminalTab } from "@hiramake/protocol/window";
-import { defaultLayout, Layout } from "../../state/Layout";
-import { noOpenTabs, OpenTabs, type Tab, type WorktreeTabs } from "../../state/OpenTabs";
+import { MIN_PANE_WIDTH, SidePanelTab, TerminalTab } from "@hiramake/protocol/window";
+import { Layout } from "../../state/Layout";
+import { OpenTabs, type Tab, type WorktreeTabs } from "../../state/OpenTabs";
 import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../../services/TerminalQueries";
 import { TerminalPanelNoDeps } from "../terminal/TerminalPanel";
 import { ThreadPanel } from "../thread/ThreadPanel";
@@ -70,19 +70,12 @@ import {
   type WorktreeEntry,
   worktreeOf,
 } from "../../state/WorkspaceState";
-import { AppMessage, AppModel } from "./lib/AppModel";
+import { AppMessage, AppModel, initialModel } from "./lib/AppModel";
 import { EmptyState, PanelError } from "./EmptyState";
 import { GitButtonNoDeps } from "./GitButton";
-import {
-  currentWorktreePath,
-  isConnected,
-  isUnusedWorktree,
-  type ResolvedMain,
-  resolveMain,
-  resolveWorktree,
-} from "./lib/selection";
+import { currentWorktreePath, isConnected, isUnusedWorktree, resolveWorktree } from "./lib/selection";
 import { buildSidebarState, SidebarNoDeps } from "./Sidebar";
-import { closePanelTab, MIN_SIDE_PANEL_WIDTH, openPanelTab, panelTabsOf } from "./lib/SidePanelModel";
+import { closePanelTab, openPanelTab, panelTabsOf } from "./lib/SidePanelModel";
 import { PanelButtonsNoDeps } from "./PanelButtons";
 import { SidePanelLauncher, SidePanelNoDeps } from "./SidePanel";
 import { buildThreadHistoryProps, ThreadHistory } from "./ThreadHistory";
@@ -100,6 +93,11 @@ import { buildTabBarState, WorktreeViewNoDeps } from "./WorktreeView";
 import { WorktreeSetupBannerNoDeps } from "./WorktreeSetupBanner";
 import { buttonClass } from "../kit/lib/styles";
 
+/** The props of a child that has no keys. */
+const unreachable = (): never => {
+  throw new Error("unreachable");
+};
+
 const AppDef = Html.component({
   name: "App",
   props: Schema.Struct({
@@ -107,7 +105,7 @@ const AppDef = Html.component({
     openTabs: Schema.optional(OpenTabs),
     layout: Schema.optional(Layout),
     /** The user's home folder, shown as `~` in paths. */
-    homeDir: Schema.optional(Schema.NullOr(Schema.String)),
+    homeDir: Schema.optional(Schema.String),
   }),
   model: AppModel,
   message: AppMessage,
@@ -121,30 +119,10 @@ const AppDef = Html.component({
     const workspaceResult = $.queries.workspace;
     if (!AsyncResult.isSuccess(workspaceResult)) {
       return {
-        panels: Component.childMany(ThreadPanel, {
-          keys: [],
-          props: () => {
-            throw new Error("unreachable");
-          },
-        }),
-        newThreads: Component.childMany(NewThreadPanel, {
-          keys: [],
-          props: () => {
-            throw new Error("unreachable");
-          },
-        }),
-        files: Component.childMany(FilesPanelNoDeps, {
-          keys: [],
-          props: () => {
-            throw new Error("unreachable");
-          },
-        }),
-        changes: Component.childMany(GitDiffPanelNoDeps, {
-          keys: [],
-          props: () => {
-            throw new Error("unreachable");
-          },
-        }),
+        panels: Component.childMany(ThreadPanel, { keys: [], props: unreachable }),
+        newThreads: Component.childMany(NewThreadPanel, { keys: [], props: unreachable }),
+        files: Component.childMany(FilesPanelNoDeps, { keys: [], props: unreachable }),
+        changes: Component.childMany(GitDiffPanelNoDeps, { keys: [], props: unreachable }),
       };
     }
     const workspace = workspaceResult.value;
@@ -206,7 +184,7 @@ const AppDef = Html.component({
             connected,
             gitAction: gitActionFor($.model, entry.path, id),
             agentsSettings: workspace.settings.agents,
-            ...(providerCatalog !== undefined ? { providerCatalog } : {}),
+            providerCatalog,
             modelsLoading,
           };
         },
@@ -305,12 +283,8 @@ const pane = AppDef.fragment((h, model: AppModel) =>
  * ```
  */
 const mainPane = AppDef.fragment((h, model: AppModel) => {
-  const workspaceResult = h.queries.workspace;
-  const main: ResolvedMain = AsyncResult.isSuccess(workspaceResult)
-    ? resolveMain(model, workspaceResult.value)
-    : { _tag: "Empty" };
   return h.main.class("flex-1 min-w-0 pt-(--toolbar-height) flex flex-col overflow-hidden").children(
-    AsyncResult.match(workspaceResult, {
+    AsyncResult.match(h.queries.workspace, {
       onInitial: () =>
         EmptyState(h, {
           heading: "サーバーに接続中",
@@ -323,14 +297,11 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
           alert: true,
         }),
       onSuccess: ({ value }) => {
-        switch (main._tag) {
-          case "Worktree":
-            return worktreePane(h, model, value, main.entry);
-          case "Loading":
-            return EmptyState(h, { heading: "読み込み中…", description: "サーバーの準備完了を待っています。" });
-          case "Empty":
-            return noProjects(h);
-        }
+        const entry = resolveWorktree(model, value);
+        if (entry === null) return noProjects(h);
+        return entry === "loading"
+          ? EmptyState(h, { heading: "読み込み中…", description: "サーバーの準備完了を待っています。" })
+          : worktreePane(h, model, value, entry);
       },
     }),
   );
@@ -410,9 +381,9 @@ const gitButton = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState
 const sidePanel = AppDef.fragment((h, model: AppModel) => {
   const workspaceResult = h.queries.workspace;
   if (!AsyncResult.isSuccess(workspaceResult)) return [];
-  const main = resolveMain(model, workspaceResult.value);
-  if (main._tag !== "Worktree") return [];
-  const { path } = main.entry;
+  const entry = resolveWorktree(model, workspaceResult.value);
+  if (entry === "loading" || entry === null) return [];
+  const { path } = entry;
   return [
     !model.sidePanelFull &&
       SidePanelNoDeps(h, {
@@ -422,7 +393,7 @@ const sidePanel = AppDef.fragment((h, model: AppModel) => {
           tabs: panelTabsOf(model.sidePanelTabs, path),
           width: model.sidePanelWidth,
         },
-        slots: { content: [sidePanelContent(h, model, workspaceResult.value, main.entry)] },
+        slots: { content: [sidePanelContent(h, model, workspaceResult.value, entry)] },
         onEmit: {
           ClickedNewTerminal: () => AppMessage.ClickedNewTerminal(),
           SelectedTab: ({ tab }) => AppMessage.SelectedSidePanelTab({ tab }),
@@ -440,7 +411,7 @@ const sidePanel = AppDef.fragment((h, model: AppModel) => {
         ToggledFull: () => AppMessage.ToggledFullSidePanel(),
       },
     }),
-    gitButton(h, model, workspaceResult.value, main.entry),
+    gitButton(h, model, workspaceResult.value, entry),
   ];
 });
 
@@ -629,27 +600,11 @@ const saveOpenTabs = ({ tabs, nextTabId }: AppModel) => SaveOpenTabs.make({ open
 const saveLayout = (model: AppModel) => SaveLayout.make({ layout: Struct.pick(model, Struct.keys(Layout.fields)) });
 
 export const AppNoDeps = AppDef.make({
-  init: ($) => ({
-    selectedWorktree: null,
-    pendingSeq: null,
-    ...($.props.openTabs ?? noOpenTabs),
-    creatingWorktrees: [],
-    removingWorktrees: [],
-    runningSetups: [],
-    dismissedSetupErrors: [],
-    gitOperations: {},
-    ...($.props.layout ?? defaultLayout),
-    lastTerminals: {},
-    sidePanelInFront: true,
-    sidePanelShown: ($.props.layout ?? defaultLayout).sidePanelOpen,
-    terminalTakesKeyboard: false,
-    error: null,
-  }),
+  init: ($) => initialModel($.props.openTabs, $.props.layout),
   subscriptions: ({ model, queries }) => {
-    const workspace = AsyncResult.isSuccess(queries.workspace) ? queries.workspace.value : null;
     const connected = isConnected(queries.workspace);
-    const main = workspace !== null ? resolveMain(model, workspace) : null;
-    const shownPath = main?._tag === "Worktree" ? main.entry.path : null;
+    const shown = AsyncResult.isSuccess(queries.workspace) ? resolveWorktree(model, queries.workspace.value) : null;
+    const shownPath = shown !== null && shown !== "loading" ? shown.path : null;
     return [
       connected && HtmlSubscription.onWindow("focus", AppMessage.FocusedWindow()),
       // Not before the workspace is there to find the thread in.
@@ -671,10 +626,7 @@ export const AppNoDeps = AppDef.make({
   },
   update: {
     ClickedAddProject: ($) => {
-      const workspaceResult = $.queries.workspace;
-      if (!AsyncResult.isSuccess(workspaceResult) || workspaceResult.waiting) {
-        return $.model;
-      }
+      if (!isConnected($.queries.workspace)) return $.model;
       return $.evolve({ error: null }).run(
         PickDirectory.make().pipe(
           Command.match({
@@ -686,7 +638,7 @@ export const AppNoDeps = AppDef.make({
     },
     CompletedPickDirectory: ($, { path }) => {
       if (path === null) return $.model;
-      return $.evolve({ error: null }).run(
+      return $.run(
         AddProject.make({ cwd: path }).pipe(
           Command.match({
             onSuccess: ({ cwd, seq }) => AppMessage.SucceededAddProject({ cwd, seq }),
@@ -696,22 +648,18 @@ export const AppNoDeps = AppDef.make({
       );
     },
     SucceededAddProject: ($, { cwd, seq }) => {
-      const normalized = normalizeCwd(cwd) || cwd;
       const current = currentWorktreePath($.model, $.queries.workspace);
       const next = $.evolve({
         tabs: (tabs) => materialize(tabs, current),
-        ...selectWorktree(normalized, seq),
-        collapsedProjects: (list) => list.filter((item) => item !== normalized),
+        ...selectWorktree(cwd, seq),
+        collapsedProjects: (list) => list.filter((item) => item !== cwd),
         error: null,
       });
       return next.run(saveLayout(next.model));
     },
     FailedAddProject: ($, { message }) => $.evolve({ error: message }),
     ClickedRemoveProject: ($, { cwd }) => {
-      const workspaceResult = $.queries.workspace;
-      if (!AsyncResult.isSuccess(workspaceResult) || workspaceResult.waiting) {
-        return $.model;
-      }
+      if (!isConnected($.queries.workspace)) return $.model;
       return $.evolve({ error: null }).run(
         Command.map(ConfirmRemoveProject.make({ name: basenameOf(cwd) }), (confirmed) =>
           AppMessage.CompletedConfirmRemoveProject({ cwd, confirmed }),
@@ -720,29 +668,28 @@ export const AppNoDeps = AppDef.make({
     },
     CompletedConfirmRemoveProject: ($, { cwd, confirmed }) => {
       if (!confirmed) return $.model;
-      return $.evolve({ error: null }).run(
+      return $.run(
         RemoveProject.make({ cwd }).pipe(
           Command.match({
-            onSuccess: (res) => AppMessage.SucceededRemoveProject({ cwd: res.cwd }),
+            onSuccess: () => AppMessage.SucceededRemoveProject({ cwd }),
             onFailure: (err) => AppMessage.FailedRemoveProject({ message: err.message }),
           }),
         ),
       );
     },
     SucceededRemoveProject: ($, { cwd }) => {
-      const normalized = normalizeCwd(cwd) || cwd;
       const workspaceResult = $.queries.workspace;
-      const belongsToProject = (path: string) => {
-        if (normalizeCwd(path) === normalized) return true;
-        return AsyncResult.isSuccess(workspaceResult) && projectCwdOf(workspaceResult.value, path) === normalized;
-      };
+      const belongsToProject = (path: string) =>
+        path === cwd || (AsyncResult.isSuccess(workspaceResult) && projectCwdOf(workspaceResult.value, path) === cwd);
+      const ofOthers = <A>(map: Readonly<Record<string, A>>) =>
+        Object.fromEntries(Object.entries(map).filter(([path]) => !belongsToProject(path)));
       const selected = $.model.selectedWorktree;
       const next = $.evolve({
-        collapsedProjects: (list) => list.filter((item) => item !== normalized),
-        tabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([path]) => !belongsToProject(path))),
-        sidePanelTabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([path]) => !belongsToProject(path))),
-        lastTerminals: (map) => Object.fromEntries(Object.entries(map).filter(([path]) => !belongsToProject(path))),
-        gitOperations: (map) => Object.fromEntries(Object.entries(map).filter(([path]) => !belongsToProject(path))),
+        collapsedProjects: (list) => list.filter((item) => item !== cwd),
+        tabs: ofOthers,
+        sidePanelTabs: ofOthers,
+        lastTerminals: ofOthers,
+        gitOperations: ofOthers,
         ...(selected !== null && belongsToProject(selected) ? selectWorktree(null) : {}),
         error: null,
       });
@@ -750,24 +697,16 @@ export const AppNoDeps = AppDef.make({
     },
     FailedRemoveProject: ($, { message }) => $.evolve({ error: message }),
     ToggledProject: ($, { cwd, open }) => {
-      const normalized = normalizeCwd(cwd) || cwd;
       const next = $.evolve({
-        collapsedProjects: (list) =>
-          open
-            ? list.filter((item) => item !== normalized)
-            : [...list.filter((item) => item !== normalized), normalized],
+        collapsedProjects: (list) => {
+          const others = list.filter((item) => item !== cwd);
+          return open ? others : [...others, cwd];
+        },
       });
       return next.run(saveLayout(next.model));
     },
     ClickedCreateWorktree: ($, { projectCwd }) => {
-      const workspaceResult = $.queries.workspace;
-      if (
-        !AsyncResult.isSuccess(workspaceResult) ||
-        workspaceResult.waiting ||
-        $.model.creatingWorktrees.includes(projectCwd)
-      ) {
-        return $.model;
-      }
+      if (!isConnected($.queries.workspace) || $.model.creatingWorktrees.includes(projectCwd)) return $.model;
       return $.evolve({
         creatingWorktrees: (list) => [...list, projectCwd],
         error: null,
@@ -781,12 +720,11 @@ export const AppNoDeps = AppDef.make({
       );
     },
     SucceededCreateWorktree: ($, { projectCwd, path, seq }) => {
-      const normalized = normalizeCwd(path) || path;
       const current = currentWorktreePath($.model, $.queries.workspace);
       const next = $.evolve({
         creatingWorktrees: (list) => list.filter((item) => item !== projectCwd),
         tabs: (tabs) => materialize(tabs, current),
-        ...selectWorktree(normalized, seq),
+        ...selectWorktree(path, seq),
         collapsedProjects: (list) => list.filter((item) => item !== projectCwd),
       });
       return next.run(saveLayout(next.model));
@@ -831,7 +769,7 @@ export const AppNoDeps = AppDef.make({
         runningSetups: (list) => list.filter((item) => item !== path),
         dismissedSetupErrors: (list) => list.filter((item) => item !== path),
         // Its tabs go with it; if it was shown, its project folder is shown instead.
-        tabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([tabPath]) => tabPath !== path)),
+        tabs: (tabs) => withoutPath(tabs, path),
         sidePanelTabs: (tabs) => withoutPath(tabs, path),
         lastTerminals: (map) => withoutPath(map, path),
         gitOperations: (operations) => withoutPath(operations, path),
@@ -975,7 +913,7 @@ export const AppNoDeps = AppDef.make({
       const next = $.evolve({ error: message, sidePanelTabs: (tabs) => openPanelTab(tabs, path, tab) });
       return next.run(saveLayout(next.model));
     },
-    ResizedSidePanel: ($, { width }) => $.evolve({ sidePanelWidth: Math.max(MIN_SIDE_PANEL_WIDTH, width) }),
+    ResizedSidePanel: ($, { width }) => $.evolve({ sidePanelWidth: Math.max(MIN_PANE_WIDTH, width) }),
     FinishedResizing: ($) => $.run(saveLayout($.model)),
     ClosedSidePanel: ($) => ($.model.sidePanelOpen ? $.model : $.evolve({ sidePanelShown: false })),
     ClickedOpenInEditor: ($, { path }) =>
@@ -1010,9 +948,7 @@ export const AppNoDeps = AppDef.make({
         ),
       ),
     SucceededCopyWorktreePath: ($, { path }) =>
-      $.evolve({ error: null }).run(
-        ShowToast.make({ id: "copied-path", title: "パスをコピーしました", description: path }),
-      ),
+      $.run(ShowToast.make({ id: "copied-path", title: "パスをコピーしました", description: path })),
     FailedCopyWorktreePath: ($, { message }) => $.evolve({ error: message }),
     PickedGitOperation: ($, { path, operation }) => {
       const workspaceResult = $.queries.workspace;
@@ -1039,7 +975,9 @@ export const AppNoDeps = AppDef.make({
       // The thread comes to the front: the agent may ask for approval there, and says in it how it went. Without one,
       // the composer has what to start it with (`gitActionFor`).
       return active._tag === "Thread"
-        ? start(null).evolve({ sidePanelInFront: false }).run(sendGitAction(path, active.threadId, operation))
+        ? start(null)
+            .evolve({ sidePanelInFront: false })
+            .run(sendGitAction(path, active.threadId, operation))
         : start(active.id).evolve({ sidePanelInFront: false });
     },
     SucceededPush: ($, { path, remote, branch }) =>
@@ -1058,8 +996,7 @@ export const AppNoDeps = AppDef.make({
           description: branch,
         }),
       ),
-    SucceededSendGitAction: ($, { path }) =>
-      $.evolve({ gitOperations: (operations) => withoutPath(operations, path) }),
+    SucceededSendGitAction: ($, { path }) => $.evolve({ gitOperations: (operations) => withoutPath(operations, path) }),
     FailedStartGitAction: ($, { tabId }) =>
       $.evolve({ gitOperations: (operations) => withoutComposer(operations, tabId) }),
     FailedGitOperation: ($, { path, message }) =>
@@ -1189,7 +1126,7 @@ export const AppNoDeps = AppDef.make({
     },
     DismissedSidebarError: ($) => $.evolve({ error: null }),
     FocusedWindow: ($) =>
-      AsyncResult.isSuccess($.queries.workspace) && !$.queries.workspace.waiting
+      isConnected($.queries.workspace)
         ? $.run(RefreshAllWorktreeGit.make(), PullPrimaryBranches.make(), RefreshProviderModels.make())
         : $.model,
   },
@@ -1220,37 +1157,39 @@ const AppDomainLive = Layer.mergeAll(
     LiveWorkspace.layer.pipe(Layer.provide(HiramakeEvents.layer)),
     LiveThread.layer.pipe(Layer.provide(HiramakeClient.layer)),
   ).pipe(Layer.provide(EventFeed.layer)),
-  ProviderModels.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  Layer.mergeAll(
+    ProviderModels.layer,
+    WorktreeGitBranchChanges.layer,
+    WorktreeGitDiff.layer,
+    WorktreeMergedPullRequest.layer,
+    WorktreeFileList.layer,
+    WorktreeFileContent.layer,
+    SendGitAction.layer,
+    PushBranch.layer,
+    MergeFromBase.layer,
+    MergeIntoBase.layer,
+    PullPrimaryBranches.layer,
+    WorktreeTerminals.layer,
+    OpenTerminal.layer,
+    CloseTerminal.layer,
+    AddProject.layer,
+    RemoveProject.layer,
+    CreateWorktree.layer,
+    RemoveWorktree.layer,
+    DiscardWorktree.layer,
+    RunWorktreeSetup.layer,
+    DeleteThread.layer,
+    PickDirectory.layer,
+    OpenInEditor.layer,
+    OpenInTerminal.layer,
+  ).pipe(Layer.provide(HiramakeClient.layer)),
   WorktreeGitStatus.layer.pipe(Layer.provide([HiramakeClient.layer, ShownWorktree.layer])),
-  WorktreeGitBranchChanges.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  WorktreeGitDiff.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  WorktreeMergedPullRequest.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  WorktreeFileList.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  WorktreeFileContent.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  SendGitAction.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  PushBranch.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  MergeFromBase.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  MergeIntoBase.layer.pipe(Layer.provide(HiramakeClient.layer)),
   RefreshWorktreeGit.layer,
   RefreshAllWorktreeGit.layer,
-  PullPrimaryBranches.layer.pipe(Layer.provide(HiramakeClient.layer)),
   RefreshProviderModels.layer,
-  WorktreeTerminals.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  OpenTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  CloseTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  AddProject.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  RemoveProject.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  CreateWorktree.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  RemoveWorktree.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  DiscardWorktree.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  RunWorktreeSetup.layer.pipe(Layer.provide(HiramakeClient.layer)),
   ConfirmRemoveProject.layer,
   ConfirmRemoveWorktree.layer,
   ConfirmDeleteThread.layer,
-  DeleteThread.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  PickDirectory.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  OpenInEditor.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  OpenInTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
   CopyText.layer,
   ThreadsToOpen.layer,
   ShownWorktree.layer,

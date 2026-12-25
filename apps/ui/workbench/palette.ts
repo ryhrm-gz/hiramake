@@ -22,42 +22,16 @@ export interface Token {
   readonly rgba: Rgba | null;
 }
 
-const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
-
-const channel = (part: string): number | null => {
-  const trimmed = part.trim();
-  const n = Number.parseFloat(trimmed);
-  if (!Number.isFinite(n)) return null;
-  return clamp(trimmed.endsWith("%") ? (n / 100) * 255 : n, 0, 255);
-};
-
-const alpha = (part: string | undefined): number | null => {
-  if (part === undefined) return 1;
-  const trimmed = part.trim();
-  const n = Number.parseFloat(trimmed);
-  if (!Number.isFinite(n)) return null;
-  return clamp(trimmed.endsWith("%") ? n / 100 : n, 0, 1);
-};
-
-/** Reads `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb(…)` and `rgba(…)` (comma or space syntax). */
+/** Reads `#rrggbb`, `#rrggbbaa`, `rgb(r, g, b)` and `rgba(r, g, b, a)`: how `theme.css` and a browser write a color. */
 export const parseColor = (input: string): Rgba | null => {
-  const text = input.trim().toLowerCase();
-  const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(text);
+  const hex = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(input);
   if (hex !== null) {
-    const digits = hex[1]!;
-    const full = digits.length <= 4 ? [...digits].map((d) => d + d).join("") : digits;
-    const at = (i: number) => Number.parseInt(full.slice(i * 2, i * 2 + 2), 16);
-    return { r: at(0), g: at(1), b: at(2), a: full.length === 8 ? at(3) / 255 : 1 };
+    const at = (i: number) => Number.parseInt(hex[1]!.slice(i, i + 2), 16);
+    return { r: at(0), g: at(2), b: at(4), a: hex[2] === undefined ? 1 : Number.parseInt(hex[2], 16) / 255 };
   }
-  const fn = /^rgba?\((.*)\)$/.exec(text);
+  const fn = /^rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)$/.exec(input);
   if (fn === null) return null;
-  const [rgb, slashAlpha] = fn[1]!.split("/");
-  const parts = rgb!.includes(",") ? rgb!.split(",") : rgb!.trim().split(/\s+/);
-  if (parts.length < 3 || parts.length > 4) return null;
-  const [r, g, b] = parts.slice(0, 3).map(channel);
-  const a = alpha(slashAlpha ?? parts[3]);
-  if (r == null || g == null || b == null || a === null) return null;
-  return { r, g, b, a };
+  return { r: Number(fn[1]), g: Number(fn[2]), b: Number(fn[3]), a: Number(fn[4] ?? 1) };
 };
 
 /** `top` painted over `bottom`; the result is as opaque as `bottom`. */
@@ -73,7 +47,7 @@ const linear = (c: number) => {
   return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 };
 
-export const luminance = ({ r, g, b }: Rgba): number => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+const luminance = ({ r, g, b }: Rgba): number => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 
 /**
  * The WCAG 2 contrast ratio of `fg` on `bg`. A translucent `fg` is painted
@@ -97,7 +71,7 @@ export const toHex = ({ r, g, b, a }: Rgba): string => {
   return `#${hex(r)}${hex(g)}${hex(b)}${a < 1 ? hex(a * 255) : ""}`;
 };
 
-export interface TokenGroup {
+interface TokenGroup {
   readonly title: string;
   readonly tokens: ReadonlyArray<Token>;
 }
@@ -161,27 +135,7 @@ export const PAIRS: ReadonlyArray<{ readonly label: string; readonly fg: string;
   { label: "diff hunk", fg: "--color-bl-tx", bg: "--color-bl-bg" },
 ];
 
-export interface ParsedColorToken {
-  readonly name: string;
-  readonly ref: string;
-  readonly property: string;
-  readonly value: string;
-}
-
-/** Extracts `--color-*` declarations from CSS source in declaration order. */
-export const parseColorTokens = (css: string): ReadonlyArray<ParsedColorToken> => {
-  const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const byProperty = new Map<string, ParsedColorToken>();
-  const re = /(--color-[\w-]+)\s*:\s*([^;{}]+)/g;
-  for (let match = re.exec(stripped); match !== null; match = re.exec(stripped)) {
-    const property = match[1]!;
-    const value = match[2]!.trim();
-    byProperty.set(property, { name: property, ref: `var(${property})`, property, value });
-  }
-  return [...byProperty.values()];
-};
-
-const collectFromRules = (rules: CSSRuleList, seen: Set<string>, out: Array<string>): void => {
+const collectFromRules = (rules: CSSRuleList, found: Set<string>): void => {
   for (let i = 0; i < rules.length; i++) {
     const rule = rules[i]!;
     // With CSS nesting a style rule has `cssRules` too, so read its own
@@ -191,23 +145,19 @@ const collectFromRules = (rules: CSSRuleList, seen: Set<string>, out: Array<stri
       if (/(?:^|,)\s*:root\s*(?:,|$)/.test(styleRule.selectorText)) {
         for (let j = 0; j < styleRule.style.length; j++) {
           const prop = styleRule.style.item(j);
-          if (prop.startsWith("--color-") && !seen.has(prop)) {
-            seen.add(prop);
-            out.push(prop);
-          }
+          if (prop.startsWith("--color-")) found.add(prop);
         }
       }
     }
-    if ("cssRules" in rule && rule.cssRules) {
-      collectFromRules(rule.cssRules as CSSRuleList, seen, out);
+    if ("cssRules" in rule) {
+      collectFromRules(rule.cssRules as CSSRuleList, found);
     }
   }
 };
 
 /** Walks loaded stylesheets (including `@layer` blocks) for `:root` `--color-*` custom properties. */
 export const collectColorProperties = (sheets: ArrayLike<CSSStyleSheet>): ReadonlyArray<string> => {
-  const seen = new Set<string>();
-  const out: Array<string> = [];
+  const found = new Set<string>();
   for (let i = 0; i < sheets.length; i++) {
     const sheet = sheets[i]!;
     let rules: CSSRuleList;
@@ -216,7 +166,7 @@ export const collectColorProperties = (sheets: ArrayLike<CSSStyleSheet>): Readon
     } catch {
       continue;
     }
-    collectFromRules(rules, seen, out);
+    collectFromRules(rules, found);
   }
-  return out;
+  return [...found];
 };

@@ -1,27 +1,18 @@
 import { expect, test } from "bun:test";
 import { Effect } from "effect";
+import { Component } from "effect/ui";
 import { Checkbox } from "effect/ui/kit";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { CommandError, RespondToApproval } from "../../src/services/Commands";
-import { ApprovalCardEvents, ApprovalCardNoDeps } from "../../src/components/thread/ApprovalCard";
+import { ApprovalCardNoDeps } from "../../src/components/thread/ApprovalCard";
+import { ApprovalCardEvents } from "../../src/components/thread/lib/ApprovalCardModel";
+import { approval } from "../../src/fixtures/workspace";
 import { nth, toggled } from "./lib/scene";
 
 test("ApprovalCard supports allow/deny with reason and emits Failed/ClearedError", () => {
-  const bashApproval = {
-    requestId: "req-1",
-    toolName: "Bash",
-    inputJson: '{\n  "command": "rm -rf tmp"\n}',
-    reason: "Needs shell permission",
-    at: "2026-12-13T10:00:02.000Z",
-  };
-  const writeApproval = {
-    requestId: "req-2",
-    toolName: "Write",
-    inputJson: '{\n  "path": "a.txt"\n}',
-    reason: null,
-    at: "2026-12-13T10:00:03.000Z",
-  };
+  const bashApproval = approval("Bash", { command: "rm -rf tmp" }, { requestId: "req-1" });
+  const writeApproval = approval("Write", { path: "a.txt" }, { requestId: "req-2" });
 
   Effect.gen(function* () {
     const denyScene = yield* HtmlScene.make(ApprovalCardNoDeps, {
@@ -42,7 +33,7 @@ test("ApprovalCard supports allow/deny with reason and emits Failed/ClearedError
       decision: "deny",
       message: "Too risky",
     });
-    denyScene.resolve(RespondToApproval, { requestId: "req-1" });
+    denyScene.resolve(RespondToApproval, Component.noop);
 
     const allowScene = yield* HtmlScene.make(ApprovalCardNoDeps, {
       threadId: "t1",
@@ -118,7 +109,7 @@ test("ApprovalCard renders choice-based permission option buttons and dispatches
       message: null,
       optionId: "allow_always",
     });
-    s1.resolve(RespondToApproval, { requestId: "req-opts-1" });
+    s1.resolve(RespondToApproval, Component.noop);
 
     const s2 = yield* HtmlScene.make(ApprovalCardNoDeps, {
       threadId: "t1",
@@ -138,7 +129,7 @@ test("ApprovalCard renders choice-based permission option buttons and dispatches
       message: "Block external curl",
       optionId: "acp-reject-always",
     });
-    s2.resolve(RespondToApproval, { requestId: "req-opts-2" });
+    s2.resolve(RespondToApproval, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -146,13 +137,7 @@ test("ApprovalCard answers once: not while an answer is on its way, nor without 
   const props = {
     threadId: "t1",
     cwd: "/repo",
-    approval: {
-      requestId: "req-1",
-      toolName: "Bash",
-      inputJson: '{"command":"ls"}',
-      reason: null,
-      at: "2026-12-13T10:00:02.000Z",
-    },
+    approval: approval("Bash", { command: "ls" }, { requestId: "req-1" }),
     connected: true,
   };
   const allow = HtmlLocator.role("button", { name: "許可" });
@@ -182,7 +167,7 @@ test("ApprovalCard answers once: not while an answer is on its way, nor without 
       // One that arrived can't, though the card is there until the server's events tell of it
       .click(allow)
       .emitted(ApprovalCardEvents.ClearedError())
-      .resolve(RespondToApproval, { requestId: "req-1" })
+      .resolve(RespondToApproval, Component.noop)
       .expect(nth(sending, 0))
       .toBeDisabled();
   }).pipe(Effect.scoped, Effect.runSync);
@@ -193,15 +178,11 @@ test("ApprovalCard needs text for an answer of the user's own, and keeps the ans
     const s = yield* HtmlScene.make(ApprovalCardNoDeps, {
       threadId: "t1",
       cwd: "/repo",
-      approval: {
-        requestId: "req-1",
-        toolName: "AskUserQuestion",
-        inputJson: JSON.stringify({
-          questions: [{ question: "Which features?", options: [{ label: "A" }, { label: "B" }], multiSelect: true }],
-        }),
-        reason: null,
-        at: "2026-12-13T10:00:02.000Z",
-      },
+      approval: approval(
+        "AskUserQuestion",
+        { questions: [{ question: "Which features?", options: [{ label: "A" }, { label: "B" }], multiSelect: true }] },
+        { requestId: "req-1" },
+      ),
       connected: true,
     });
     const submit = HtmlLocator.role("button", { name: "回答を送信" });

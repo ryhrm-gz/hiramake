@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Settings } from "@hiramake/protocol";
+import { defaultSettings, type Settings } from "@hiramake/protocol";
 import { CommentFormAction, ComposerAction, type ComposerState, GitButtonAction } from "@hiramake/protocol/window";
 import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
@@ -10,24 +10,13 @@ import { AppNoDeps } from "../../src/components/app/App";
 import { autoTabId } from "../../src/components/app/lib/tabs";
 import { ShowGitButton } from "../../src/components/app/lib/windowParts";
 import {
-  AddProject,
   CommandError,
-  ConfirmDeleteThread,
-  ConfirmRemoveProject,
-  ConfirmRemoveWorktree,
-  CreateWorktree,
-  DeleteThread,
-  DiscardWorktree,
-  PickDirectory,
-  RemoveProject,
-  RemoveWorktree,
-  RunWorktreeSetup,
   StartGitAction,
   StartThread,
 } from "../../src/services/Commands";
-import { testConnection } from "../connection";
+import { workbenchConnection } from "../../src/fixtures/connection";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../../src/fixtures/live";
-import { sampleProviderCatalog } from "../../src/fixtures/workspace";
+import { makeProject, makeWorkspace, sampleProviderCatalog } from "../../src/fixtures/workspace";
 import {
   NewThreadPanelEvents,
   NewThreadPanelMessage,
@@ -35,13 +24,13 @@ import {
 } from "../../src/components/thread/NewThreadPanel";
 import { WorktreeBranchNoDeps } from "../../src/components/git/WorktreeBranch";
 import { WorktreeGitStatus } from "../../src/services/GitQueries";
-import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
+import { ProviderModels } from "../../src/services/ProviderQueries";
 import { FollowSelection } from "../../src/components/comment/lib/FollowSelection";
 import { ShowCommentForm } from "../../src/components/comment/lib/ShowCommentForm";
 import { defaultLayout } from "../../src/state/Layout";
 import { act, shownComposer, typed } from "../composer";
-import { makeGitStatus, makeProject, makeWorkspace } from "./lib/builders";
-import { unusedGitLayers, unusedTerminalLayers } from "./lib/layers";
+import { makeGitStatus } from "../../src/fixtures/git";
+import { unusedGitLayers, unusedProjectLayers, unusedTerminalLayers } from "./lib/layers";
 import { childProps } from "./lib/scene";
 
 const agentsSettings: Settings["agents"] = {
@@ -99,7 +88,7 @@ test("NewThreadPanel offers the models and efforts of the settings and the catal
     expect(shown()).toMatchObject({ provider: "antigravity", model: "gemini-4-carbon" });
     expect(shown().effort?.value).toBe("high");
 
-    const bare = { id: "new-1", cwd: "/workspace", connected: true };
+    const bare = { id: "new-1", cwd: "/workspace", connected: true, agentsSettings: defaultSettings.agents };
     s.props({ ...bare, modelsLoading: true });
     expect(shown().model).toBe("");
     expect(shown().agents[0]?.models).toEqual([{ value: "", label: "読み込み中…", resolved: null }]);
@@ -236,18 +225,7 @@ const makeApp = () => {
         liveWorkspaceLayer(fakeWorkspace),
         liveThreadsLayer(() => []),
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
-        RefreshProviderModels.toLayer(() => Effect.void),
-        AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
-        RemoveProject.toLayer(({ cwd }) => Effect.succeed({ cwd })),
-        CreateWorktree.toLayer(() => Effect.die("unused")),
-        RemoveWorktree.toLayer(() => Effect.die("unused")),
-        DiscardWorktree.toLayer(() => Effect.die("unused")),
-        RunWorktreeSetup.toLayer(() => Effect.die("unused")),
-        ConfirmRemoveProject.toLayer(() => Effect.succeed(false)),
-        ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
-        ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
-        DeleteThread.toLayer(() => Effect.die("unused")),
-        PickDirectory.toLayer(() => Effect.succeed(null)),
+        unusedProjectLayers,
         unusedGitLayers,
         // In place of that of `unusedGitLayers`.
         WorktreeGitStatus.toLayer(({ path }) => Effect.succeed(makeGitStatus(path, { totalFiles: 1 }))),
@@ -257,7 +235,7 @@ const makeApp = () => {
   );
 
   const PlatformTest = Layer.mergeAll(
-    testConnection,
+    workbenchConnection,
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make((req, url) => {
@@ -267,15 +245,7 @@ const makeApp = () => {
             : undefined;
         requests.push({ method: req.method, url: url.toString(), body });
         if (req.method === "POST" && ["/threads", "/git/actions"].includes(url.pathname)) {
-          return Effect.succeed(
-            HttpClientResponse.fromWeb(
-              req,
-              new Response(JSON.stringify({ threadId: "t-created" }), {
-                status: 200,
-                headers: { "content-type": "application/json" },
-              }),
-            ),
-          );
+          return Effect.succeed(HttpClientResponse.fromWeb(req, Response.json({ threadId: "t-created" })));
         }
         return Effect.succeed(HttpClientResponse.fromWeb(req, new Response("", { status: 204 })));
       }),
@@ -298,7 +268,7 @@ test("App submits NewThreadPanel through HiramakeClient POST /threads with initi
     expect(requests).toEqual([
       {
         method: "POST",
-        url: "http://127.0.0.1:4100/threads",
+        url: "http://workbench.invalid/threads",
         body: {
           provider: "claude",
           cwd: "/tmp/my-app",
@@ -356,7 +326,7 @@ test("App has the shown composer start a thread for a git action, with the model
     expect(requests).toEqual([
       {
         method: "POST",
-        url: "http://127.0.0.1:4100/git/actions",
+        url: "http://workbench.invalid/git/actions",
         body: { path: "/tmp/my-app", action: "commit", provider: "claude", model: "sonnet" },
       },
     ]);

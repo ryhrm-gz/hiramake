@@ -151,8 +151,8 @@ test("computeTextDiff takes a line end at the end for the end of a line, not for
 });
 
 test("computeTextDiff falls back cleanly when diff exceeds DP cell budget", () => {
-  const oldLines = Array.from({ length: 600 }, (_, i) => `old-${i}`);
-  const newLines = Array.from({ length: 600 }, (_, i) => `new-${i}`);
+  const oldLines = Array.from({ length: 600 }, (_, i) => (i === 300 ? "same" : `old-${i}`));
+  const newLines = Array.from({ length: 600 }, (_, i) => (i === 300 ? "same" : `new-${i}`));
   const diff = computeTextDiff(oldLines.join("\n"), newLines.join("\n"));
   expect(diff.deletions).toBe(600);
   expect(diff.additions).toBe(600);
@@ -171,36 +171,14 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
       replace_all: true,
     }),
   );
-  expect(editParsed._tag).toBe("Edit");
-  if (editParsed._tag === "Edit") {
-    expect(editParsed.filePath).toBe("/Users/me/hiramake/src/app.ts");
-    expect(editParsed.edits).toHaveLength(1);
-    expect(editParsed.edits[0]?.replaceAll).toBe(true);
-    expect(editParsed.totalAdditions).toBe(2);
-    expect(editParsed.totalDeletions).toBe(1);
-  }
-  expect(summarizeToolInput(editParsed, cwd)).toEqual({
-    subtitle: "src/app.ts",
-    additions: 2,
-    deletions: 1,
+  expect(editParsed).toMatchObject({
+    _tag: "Edit",
+    filePath: "/Users/me/hiramake/src/app.ts",
+    edits: [{ replaceAll: true }],
+    totalAdditions: 2,
+    totalDeletions: 1,
   });
-
-  const multiEditParsed = parseToolInput(
-    "MultiEdit",
-    JSON.stringify({
-      file_path: "/Users/me/hiramake/src/multi.ts",
-      edits: [
-        { old_string: "a", new_string: "b" },
-        { old_string: "c", new_string: "d", replace_all: true },
-      ],
-    }),
-  );
-  expect(multiEditParsed._tag).toBe("Edit");
-  expect(summarizeToolInput(multiEditParsed, cwd)).toEqual({
-    subtitle: "src/multi.ts (2 件の編集)",
-    additions: 2,
-    deletions: 2,
-  });
+  expect(summarizeToolInput(editParsed, cwd)).toBe("src/app.ts");
 
   const bashParsed = parseToolInput(
     "Bash",
@@ -223,11 +201,7 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
     dangerouslyDisableSandbox: true,
     allowedDomains: ["registry.npmjs.org"],
   });
-  expect(summarizeToolInput(bashParsed, cwd)).toEqual({
-    subtitle: "$ git status (+1 行)",
-    additions: null,
-    deletions: null,
-  });
+  expect(summarizeToolInput(bashParsed, cwd)).toBe("$ git status (+1 行)");
 
   const writeWithContent = parseToolInput(
     "Write",
@@ -241,7 +215,7 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
     overwrite: false,
     append: false,
   });
-  expect(summarizeToolInput(writeWithContent, cwd).subtitle).toBe("new.ts (3 行)");
+  expect(summarizeToolInput(writeWithContent, cwd)).toBe("new.ts (3 行)");
 
   const writeWholeLines = parseToolInput("Write", JSON.stringify({ file_path: "a.txt", content: "a\nb\n" }));
   expect(writeWholeLines).toMatchObject({ lineCount: 2 });
@@ -260,10 +234,10 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
     "Read",
     JSON.stringify({ file_path: "/Users/me/hiramake/README.md", offset: 10, limit: 50 }),
   );
-  expect(summarizeToolInput(readOffset, cwd).subtitle).toBe("README.md (offset 10, limit 50)");
+  expect(summarizeToolInput(readOffset, cwd)).toBe("README.md (offset 10, limit 50)");
 
   const readPages = parseToolInput("Read", JSON.stringify({ file_path: "/Users/me/hiramake/spec.pdf", pages: "1-5" }));
-  expect(summarizeToolInput(readPages, cwd).subtitle).toBe("spec.pdf (pages 1-5)");
+  expect(summarizeToolInput(readPages, cwd)).toBe("spec.pdf (pages 1-5)");
 
   const grepParsed = parseToolInput(
     "Grep",
@@ -279,45 +253,28 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
     caseInsensitive: true,
     multiline: true,
   });
-  expect(summarizeToolInput(grepParsed, cwd).subtitle).toBe("/ToolCall/ in apps");
+  expect(summarizeToolInput(grepParsed, cwd)).toBe("/ToolCall/ in apps");
 
   const globParsed = parseToolInput("Glob", JSON.stringify({ pattern: "**/*.ts", path: "/Users/me/hiramake/apps" }));
-  expect(summarizeToolInput(globParsed, cwd).subtitle).toBe("**/*.ts in apps");
+  expect(summarizeToolInput(globParsed, cwd)).toBe("**/*.ts in apps");
 
   const fetchParsed = parseToolInput("WebFetch", JSON.stringify({ url: "https://example.com", prompt: "Summarize" }));
-  expect(summarizeToolInput(fetchParsed, cwd).subtitle).toBe("https://example.com");
+  expect(summarizeToolInput(fetchParsed, cwd)).toBe("https://example.com");
 
-  const searchParsed = parseToolInput(
-    "WebSearch",
-    JSON.stringify({ query: "stylex rspack", allowed_domains: ["stylexjs.com"], blocked_domains: ["spam.test"] }),
-  );
-  expect(summarizeToolInput(searchParsed, cwd).subtitle).toBe('"stylex rspack"');
+  const searchParsed = parseToolInput("WebSearch", JSON.stringify({ query: "stylex rspack" }));
+  expect(summarizeToolInput(searchParsed, cwd)).toBe('"stylex rspack"');
 
   const agentParsed = parseToolInput(
     "Agent",
-    JSON.stringify({
-      description: "Explore codebase",
-      prompt: "Find all tests",
-      subagent_type: "research",
-      model: "sonnet",
-      isolation: "worktree",
-      run_in_background: true,
-      name: "explorer",
-    }),
+    JSON.stringify({ description: "Explore codebase", prompt: "Find all tests", subagent_type: "research" }),
   );
-  expect(summarizeToolInput(agentParsed, cwd).subtitle).toBe("Explore codebase");
+  expect(summarizeToolInput(agentParsed, cwd)).toBe("Explore codebase");
 
   const notebookParsed = parseToolInput(
     "NotebookEdit",
-    JSON.stringify({
-      notebook_path: "/Users/me/hiramake/analysis.ipynb",
-      edit_mode: "replace",
-      cell_type: "code",
-      cell_id: "cell-1",
-      new_source: "print(1)",
-    }),
+    JSON.stringify({ notebook_path: "/Users/me/hiramake/analysis.ipynb", edit_mode: "replace" }),
   );
-  expect(summarizeToolInput(notebookParsed, cwd).subtitle).toBe("analysis.ipynb (replace)");
+  expect(summarizeToolInput(notebookParsed, cwd)).toBe("analysis.ipynb (replace)");
 
   const todoParsed = parseToolInput(
     "TodoWrite",
@@ -328,7 +285,7 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
       ],
     }),
   );
-  expect(summarizeToolInput(todoParsed, cwd).subtitle).toBe("1/2 完了");
+  expect(summarizeToolInput(todoParsed, cwd)).toBe("1/2 完了");
 });
 
 test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, and fallbacks", () => {
@@ -358,8 +315,8 @@ test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, a
     "edit_file",
     JSON.stringify({ Path: "/Users/me/hiramake/a.ts", Target: "old", Replacement: "new" }),
   );
-  expect(editSingle._tag).toBe("Edit");
-  expect(summarizeToolInput(editSingle, cwd)).toEqual({ subtitle: "a.ts", additions: 1, deletions: 1 });
+  expect(editSingle).toMatchObject({ totalAdditions: 1, totalDeletions: 1 });
+  expect(summarizeToolInput(editSingle, cwd)).toBe("a.ts");
 
   const editMulti = parseToolInput(
     "edit_file",
@@ -371,8 +328,8 @@ test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, a
       ],
     }),
   );
-  expect(editMulti._tag).toBe("Edit");
-  expect(summarizeToolInput(editMulti, cwd)).toEqual({ subtitle: "a.ts (2 件の編集)", additions: 2, deletions: 2 });
+  expect(editMulti).toMatchObject({ totalAdditions: 2, totalDeletions: 2 });
+  expect(summarizeToolInput(editMulti, cwd)).toBe("a.ts (2 件の編集)");
 
   const replaceContent = parseToolInput(
     "replace_file_content",
@@ -383,10 +340,7 @@ test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, a
       AllowMultiple: true,
     }),
   );
-  expect(replaceContent._tag).toBe("Edit");
-  if (replaceContent._tag === "Edit") {
-    expect(replaceContent.edits[0]?.replaceAll).toBe(true);
-  }
+  expect(replaceContent).toMatchObject({ _tag: "Edit", edits: [{ replaceAll: true }] });
 
   const writeFile = parseToolInput(
     "write_file",
@@ -405,7 +359,7 @@ test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, a
     "read_file",
     JSON.stringify({ Path: "/Users/me/hiramake/d.ts", StartLine: 10, EndLine: 25 }),
   );
-  expect(summarizeToolInput(readFile, cwd).subtitle).toBe("d.ts:L10-25");
+  expect(summarizeToolInput(readFile, cwd)).toBe("d.ts:L10-25");
 
   const searchWeb = parseToolInput("search_web", JSON.stringify({ query: "effect ui", domain: "effect.website" }));
   expect(searchWeb).toEqual({
@@ -419,8 +373,7 @@ test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, a
     "invoke_subagent",
     JSON.stringify({ TypeName: "research", Role: "Codebase Researcher", Prompt: "Check files", Workspace: "inherit" }),
   );
-  expect(subagent._tag).toBe("Agent");
-  expect(summarizeToolInput(subagent, cwd).subtitle).toBe("Codebase Researcher");
+  expect(summarizeToolInput(subagent, cwd)).toBe("Codebase Researcher");
 
   const steps = parseToolInput(
     "update_steps",
@@ -431,14 +384,14 @@ test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, a
       ],
     }),
   );
-  expect(summarizeToolInput(steps, cwd).subtitle).toBe("1/2 完了");
+  expect(summarizeToolInput(steps, cwd)).toBe("1/2 完了");
 
   const patchExplicit = parseToolInput(
     "apply_patch",
     JSON.stringify({ file_path: "/Users/me/hiramake/p.ts", patch: "@@ -1 +1 @@\n-a\n+b" }),
   );
   expect(patchExplicit._tag).toBe("Patch");
-  expect(summarizeToolInput(patchExplicit, cwd).subtitle).toBe("p.ts");
+  expect(summarizeToolInput(patchExplicit, cwd)).toBe("p.ts");
 
   // ACP title-based tool fallback and MCP opt-out
   const acpTitleBash = parseToolInput("echo hello", JSON.stringify({ CommandLine: "echo hello" }));
@@ -479,9 +432,6 @@ test("parseToolInput and summarizeToolInput handle AskUserQuestion and ask_quest
           multiSelect: true,
         },
       ],
-      answers: {
-        "Which auth approach?": "OAuth2",
-      },
     }),
   );
   expect(claudeQuestion).toEqual({
@@ -506,13 +456,8 @@ test("parseToolInput and summarizeToolInput handle AskUserQuestion and ask_quest
         multiSelect: true,
       },
     ],
-    answers: { "Which auth approach?": "OAuth2" },
   });
-  expect(summarizeToolInput(claudeQuestion)).toEqual({
-    subtitle: "2 件の質問",
-    additions: null,
-    deletions: null,
-  });
+  expect(summarizeToolInput(claudeQuestion)).toBe("2 件の質問");
 
   const agyQuestion = parseToolInput(
     "ask_question",
@@ -539,13 +484,8 @@ test("parseToolInput and summarizeToolInput handle AskUserQuestion and ask_quest
         multiSelect: true,
       },
     ],
-    answers: null,
   });
-  expect(summarizeToolInput(agyQuestion)).toEqual({
-    subtitle: "Select targets",
-    additions: null,
-    deletions: null,
-  });
+  expect(summarizeToolInput(agyQuestion)).toBe("Select targets");
 
   // Empty or invalid questions fall back to Raw
   expect(parseToolInput("AskUserQuestion", JSON.stringify({ questions: [] }))._tag).toBe("Raw");

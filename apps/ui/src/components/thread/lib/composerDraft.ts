@@ -14,7 +14,7 @@ export const isEmptyDraft = ({ text, attachments }: ComposerDraft): boolean =>
   text.trim() === "" && attachments.length === 0;
 
 /** The draft once its message is sent. A comment that was added in the meantime stays. */
-export const clearDraft = (draft: ComposerDraft, sent = draft.text.trim()): ComposerDraft => {
+export const clearDraft = (draft: ComposerDraft, sent: string): ComposerDraft => {
   const text = draft.text.trim();
   const rest = text.startsWith(sent) ? text.slice(sent.length).trim() : "";
   return {

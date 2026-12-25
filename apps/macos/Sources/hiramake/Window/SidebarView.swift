@@ -111,7 +111,9 @@ private struct ProjectRow: View, @MainActor Equatable {
 
   var body: some View {
     SidebarRow(isHovered: isHovered, action: toggle) {
-      SidebarIcon(icon: isHovered ? .chevronRight : .folder)
+      (isHovered ? PageIcon.chevronRight : .folder).image()
+        .foregroundStyle(Flexoki.tx2)
+        .accessibilityHidden(true)
         .rotationEffect(.degrees(isHovered && !project.collapsed ? 90 : 0))
       Text(project.name).truncationMode(.tail).layoutPriority(1)
       if let disambiguator = project.disambiguator {
@@ -319,14 +321,6 @@ private struct SidebarRowStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View { configuration.label }
 }
 
-private struct SidebarIcon: View {
-  let icon: PageIcon
-
-  var body: some View {
-    icon.image().foregroundStyle(Flexoki.tx2).accessibilityHidden(true)
-  }
-}
-
 private struct SidebarIconButton: View {
   let label: String
   let icon: PageIcon
@@ -335,20 +329,10 @@ private struct SidebarIconButton: View {
   /// Lit as a circle, as the button that opens a tab is. Those in a row are lit as the row.
   var isRound = false
   let action: () -> Void
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     Button(action: action) {
-      if isPulsing && !reduceMotion {
-        icon.image(size: size)
-          .phaseAnimator([1, 0.5]) {
-            $0.opacity($1)
-          } animation: { _ in
-            .easeInOut(duration: 1)
-          }
-      } else {
-        icon.image(size: size)
-      }
+      icon.image(size: size).modifier(Pulsing(isOn: isPulsing))
     }
     .buttonStyle(SidebarIconButtonStyle(isRound: isRound))
     .accessibilityLabel(label)
@@ -389,15 +373,13 @@ struct StatusDot: View {
   var isPulsing = false
 
   var body: some View {
-    // While it pulses the image only keeps the room, and what VoiceOver says of it.
-    Image(systemName: "circle.fill")
-      .font(.system(size: 7))
-      .foregroundStyle(isPulsing ? .clear : color)
+    // While it pulses this only keeps the room, and what VoiceOver says of it.
+    Circle()
+      .fill(isPulsing ? .clear : color)
+      .frame(width: 7, height: 7)
       .overlay {
         if isPulsing {
-          LoopingShape(shape: Circle(), color: color, motion: .pulse)
-            .frame(width: 7, height: 7)
-            .accessibilityHidden(true)
+          LoopingShape(shape: Circle(), color: color, motion: .pulse).accessibilityHidden(true)
         }
       }
   }

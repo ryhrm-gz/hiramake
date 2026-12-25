@@ -3,7 +3,7 @@ import { Case } from "effect/ui/testing";
 
 export type AnyCase = Case.Case<Case.AnyComponent, unknown>;
 
-export interface CaseGroup {
+interface CaseGroup {
   readonly component: string;
   readonly cases: ReadonlyArray<AnyCase>;
 }
@@ -92,7 +92,7 @@ export const PALETTE_CASES: ReadonlyArray<string> = [
   "App/approvalWaiting",
   "ActivityGroup/gallery",
   "GitDiffPanel/mixed",
-  "NewThreadPanel/drafted",
+  "NewThreadPanel/empty",
   "TerminalPanel/running",
 ];
 

@@ -72,9 +72,4 @@ extension NoticeSound: RawRepresentable {
 public struct NoticeSetting: Hashable, Sendable {
   public var isOn = true
   public var sound = NoticeSound.standard
-
-  public init(isOn: Bool = true, sound: NoticeSound = .standard) {
-    self.isOn = isOn
-    self.sound = sound
-  }
 }

@@ -4,8 +4,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { CommandError } from "../../src/services/Commands";
 import { WorktreeBranchNoDeps } from "../../src/components/git/WorktreeBranch";
-import { modifiedFile, untrackedFile } from "../../src/fixtures/git";
-import { makeGitStatus } from "./lib/builders";
+import { makeGitStatus, modifiedFile, untrackedFile } from "../../src/fixtures/git";
 
 test("WorktreeBranch shows what is checked out and the uncommitted lines, and nothing for a folder without a branch", () => {
   const path = "/Users/me/hiramake";

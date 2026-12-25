@@ -19,17 +19,21 @@ enum PasteboardFiles {
     return lines.allSatisfy { line in files.contains { $0.name == line } } ? files : []
   }
 
-  /// Calls `deliver` once for each promised file, when it is there.
-  static func dropped(from pasteboard: NSPasteboard, deliver: @escaping @MainActor ([DraftFile]) -> Void) {
+  /// Calls `deliver` once for each promised file, when it is there, and `onFailure` for one that does not come.
+  static func dropped(
+    from pasteboard: NSPasteboard, deliver: @escaping @MainActor ([DraftFile]) -> Void,
+    onFailure: @escaping @MainActor () -> Void
+  ) {
     let urls = fileURLs(in: pasteboard)
     let promises = pasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver] ?? []
     if !urls.isEmpty || promises.isEmpty { return deliver(copied(from: pasteboard)) }
     let folder = FileManager.default.temporaryDirectory.appending(path: "hiramake-\(UUID().uuidString)")
+    // Without it no file comes, which each tells.
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     for promise in promises {
       promise.receivePromisedFiles(atDestination: folder, operationQueue: .main) { url, error in
-        guard error == nil else { return }
-        MainActor.assumeIsolated { deliver([DraftFile(url)]) }
+        let isThere = error == nil
+        MainActor.assumeIsolated { if isThere { deliver([DraftFile(url)]) } else { onFailure() } }
       }
     }
   }
@@ -61,7 +65,9 @@ extension ComposerModel {
 
   func drop(_ pasteboard: NSPasteboard) -> Bool {
     isDropTarget = false
-    PasteboardFiles.dropped(from: pasteboard) { [weak self] in self?.add($0) }
+    PasteboardFiles.dropped(
+      from: pasteboard, deliver: { [weak self] in self?.add($0) },
+      onFailure: { [weak self] in self?.perform(.rejectFiles(message: "ファイルを受け取れませんでした")) })
     return true
   }
 }

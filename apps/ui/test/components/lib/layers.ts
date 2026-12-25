@@ -1,5 +1,21 @@
 import { Effect, Layer } from "effect";
-import { CopyText, OpenInEditor, OpenInTerminal, SendGitAction } from "../../../src/services/Commands";
+import {
+  AddProject,
+  ConfirmDeleteThread,
+  ConfirmRemoveProject,
+  ConfirmRemoveWorktree,
+  CopyText,
+  CreateWorktree,
+  DeleteThread,
+  DiscardWorktree,
+  OpenInEditor,
+  OpenInTerminal,
+  PickDirectory,
+  RemoveProject,
+  RemoveWorktree,
+  RunWorktreeSetup,
+  SendGitAction,
+} from "../../../src/services/Commands";
 import { fileQueriesLayer } from "../../../src/fixtures/files";
 import {
   MergeFromBase,
@@ -17,15 +33,31 @@ import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../../../src/ser
 import { SaveLayout } from "../../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../../src/services/OpenTabsStore";
 import { quietAppLayer } from "../../../src/fixtures/commands";
-import { makeGitStatus } from "./builders";
+import { makeGitStatus } from "../../../src/fixtures/git";
+import { RefreshProviderModels } from "../../../src/services/ProviderQueries";
+
+export const unusedProjectLayers = Layer.mergeAll(
+  RefreshProviderModels.toLayer(() => Effect.void),
+  AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
+  RemoveProject.toLayer(() => Effect.void),
+  CreateWorktree.toLayer(() => Effect.die("unused")),
+  RemoveWorktree.toLayer(() => Effect.die("unused")),
+  DiscardWorktree.toLayer(() => Effect.die("unused")),
+  RunWorktreeSetup.toLayer(() => Effect.die("unused")),
+  ConfirmRemoveProject.toLayer(() => Effect.succeed(false)),
+  ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
+  ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
+  DeleteThread.toLayer(() => Effect.die("unused")),
+  PickDirectory.toLayer(() => Effect.succeed(null)),
+);
 
 export const unusedGitLayers = Layer.mergeAll(
   fileQueriesLayer({ contents: {} }),
   WorktreeGitStatus.toLayer(({ path }) => Effect.succeed(makeGitStatus(path))),
   WorktreeMergedPullRequest.toLayer(() => Effect.succeed(null)),
   WorktreeGitBranchChanges.toLayer(() => Effect.die("unused")),
-  WorktreeGitDiff.toLayer(({ path, file, scope }) =>
-    Effect.succeed({ path, file, scope, patch: "", binary: false, truncated: false }),
+  WorktreeGitDiff.toLayer(({ file, scope }) =>
+    Effect.succeed({ file, scope, patch: "", binary: false, truncated: false }),
   ),
   SendGitAction.toLayer(() => Effect.die("unused")),
   PushBranch.toLayer(() => Effect.die("unused")),
@@ -34,8 +66,8 @@ export const unusedGitLayers = Layer.mergeAll(
   RefreshWorktreeGit.toLayer(() => Effect.void),
   RefreshAllWorktreeGit.toLayer(() => Effect.void),
   PullPrimaryBranches.toLayer(() => Effect.void),
-  OpenInEditor.toLayer(({ path }) => Effect.succeed({ path })),
-  OpenInTerminal.toLayer(({ path }) => Effect.succeed({ path })),
+  OpenInEditor.toLayer(() => Effect.void),
+  OpenInTerminal.toLayer(() => Effect.void),
   CopyText.toLayer(({ text }) => Effect.succeed({ text })),
   quietAppLayer,
   SaveOpenTabs.toLayer(() => Effect.void),

@@ -122,25 +122,14 @@ const make = Effect.gen(function* () {
 
   let workspace = yield* loadWorkspace;
 
-  const saveProject = (project: ProjectState) => {
-    const row = encodeProject(project);
-    return sql`INSERT INTO projects ${sql.insert(row)}
-      ON CONFLICT (project_id) DO UPDATE SET ${sql.update(row, ["projectId"])}`;
-  };
-  const saveWorktree = (worktree: WorktreeState) => {
-    const row = encodeWorktree(worktree);
-    return sql`INSERT INTO worktrees ${sql.insert(row)}
-      ON CONFLICT (worktree_id) DO UPDATE SET ${sql.update(row, ["worktreeId"])}`;
-  };
-  const saveThread = ({ status: _, ...thread }: ThreadState) => {
-    const row = encodeThread(thread);
-    return sql`INSERT INTO threads ${sql.insert(row)}
-      ON CONFLICT (thread_id) DO UPDATE SET ${sql.update(row, ["threadId"])}`;
-  };
-  const saveSettings = (settings: typeof SettingsRow.Type) => {
-    const row = encodeSettings(settings);
-    return sql`INSERT INTO settings ${sql.insert({ id: 1, ...row })} ON CONFLICT (id) DO UPDATE SET ${sql.update(row)}`;
-  };
+  const upsert = (table: string, key: string, row: Record<string, unknown>) =>
+    sql`INSERT INTO ${sql(table)} ${sql.insert(row)}
+      ON CONFLICT (${sql(key)}) DO UPDATE SET ${sql.update(row, [key])}`;
+  const saveProject = (project: ProjectState) => upsert("projects", "projectId", encodeProject(project));
+  const saveWorktree = (worktree: WorktreeState) => upsert("worktrees", "worktreeId", encodeWorktree(worktree));
+  const saveThread = ({ status: _, ...thread }: ThreadState) => upsert("threads", "threadId", encodeThread(thread));
+  const saveSettings = (settings: typeof SettingsRow.Type) =>
+    upsert("settings", "id", { id: 1, ...encodeSettings(settings) });
 
   /** Saves what is different in `next`. */
   const saveChanges = Effect.fnUntraced(function* (next: WorkspaceState) {

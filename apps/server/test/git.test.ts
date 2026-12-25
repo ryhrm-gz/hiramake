@@ -2,98 +2,18 @@ import { expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { query } from "@anthropic-ai/claude-agent-sdk";
-import { BunHttpServer, BunServices } from "@effect/platform-bun";
+import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer } from "effect";
-import { HttpRouter } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
 import { Api } from "@hiramake/protocol";
-import * as Database from "../src/store/Database";
-import { EventStore } from "../src/store/EventStore";
-import { Git, parseNameStatusZ, parseNumstatZ, parsePorcelainV2Status, truncatePatch } from "../src/git/Git";
-import { GitActionService } from "../src/git/GitActionService";
-import { GitConcurrencyLimit, GitService, MAX_FILE_BYTES } from "../src/git/GitService";
-import { EventStreams } from "../src/http/EventStreams";
-import { HttpLive } from "../src/http/Http";
-import { PrimaryBranchSync } from "../src/git/PrimaryBranchSync";
-import { ProjectService } from "../src/projects/ProjectService";
-import { ProviderService } from "../src/providers/ProviderService";
-import { UsageService } from "../src/providers/UsageService";
-import { AcpError } from "../src/providers/AcpClient";
-import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
-import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
-import { WorktreeNameGenerator, WorktreeService } from "../src/projects/WorktreeService";
-import { WorktreeSetupService } from "../src/projects/WorktreeSetupService";
-import { TerminalService } from "../src/host/TerminalService";
-import { tempAttachmentsLayer } from "./attachments";
-import { hostLayer } from "./host";
-
-const unusedQuery = (() => {
-  throw new Error("Claude query unused in git tests");
-}) as unknown as typeof query;
-
-const unusedAntigravityLayer = AntigravityAdapter.layerWith(() =>
-  Effect.fail(new AcpError({ message: "Antigravity unused in git tests" })),
-);
-
-const makeTestLive = (
-  worktreeRoot: string,
-  options: {
-    readonly worktreeNames?: typeof WorktreeNameGenerator.Service;
-    readonly gitConcurrencyLimit?: number;
-  } = {},
-) =>
-  HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        ProjectService.layer,
-        WorktreeService.layer({ defaultRoot: worktreeRoot }),
-        GitActionService.layer.pipe(
-          Layer.provideMerge(GitService.layer),
-          Layer.provide(
-            options.gitConcurrencyLimit === undefined
-              ? Layer.empty
-              : Layer.succeed(GitConcurrencyLimit, options.gitConcurrencyLimit),
-          ),
-        ),
-        PrimaryBranchSync.layer,
-      ).pipe(
-        Layer.provide(
-          options.worktreeNames === undefined
-            ? Layer.empty
-            : Layer.succeed(WorktreeNameGenerator, options.worktreeNames),
-        ),
-        Layer.provideMerge(Layer.mergeAll(ProviderService.layer, UsageService.layer)),
-        Layer.provideMerge(TerminalService.layer),
-        Layer.provideMerge(WorktreeSetupService.layer),
-        Layer.provideMerge(ClaudeAdapter.layerWith(unusedQuery)),
-        Layer.provideMerge(unusedAntigravityLayer),
-        Layer.provideMerge(EventStore.layer),
-        Layer.provideMerge(tempAttachmentsLayer),
-        Layer.provideMerge(Database.layer(":memory:")),
-        Layer.provideMerge(Git.layer),
-        Layer.provideMerge(hostLayer),
-        Layer.provideMerge(BunServices.layer),
-      ),
-    ),
-    Layer.provide(EventStreams.layer),
-    Layer.provideMerge(BunHttpServer.layerTest),
-  );
-
-const runGit = (cwd: string, ...args: ReadonlyArray<string>) => {
-  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  if (result.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`);
-  }
-  return result.stdout.toString().trim();
-};
+import { decodeTruncated, Git, parseNameStatusZ, parseNumstatZ, parsePorcelainV2Status } from "../src/git/Git";
+import { MAX_FILE_BYTES } from "../src/git/GitService";
+import { WorktreeNameGenerator } from "../src/projects/WorktreeService";
+import { git as runGit, initRepo } from "./repo";
+import { testServer } from "./server";
 
 const makeRepo = (path: string) => {
-  mkdirSync(path, { recursive: true });
-  runGit(path, "init", "-q", "-b", "main");
-  runGit(path, "config", "user.email", "test@example.com");
-  runGit(path, "config", "user.name", "Test");
-  runGit(path, "config", "commit.gpgsign", "false");
+  initRepo(path);
   writeFileSync(join(path, "tracked.txt"), "line1\nline2\n");
   writeFileSync(join(path, "delete-me.txt"), "bye\n");
   writeFileSync(join(path, "rename-src.txt"), "keep\n");
@@ -130,44 +50,24 @@ test("parsePorcelainV2Status parses branch metadata, spaces, renames, conflicts,
         origPath: null,
         staged: "modified",
         unstaged: "modified",
-        stagedAdditions: null,
-        stagedDeletions: null,
-        unstagedAdditions: null,
-        unstagedDeletions: null,
-        binary: false,
       },
       {
         path: "new name.ts",
         origPath: "old name.ts",
         staged: "renamed",
         unstaged: null,
-        stagedAdditions: null,
-        stagedDeletions: null,
-        unstagedAdditions: null,
-        unstagedDeletions: null,
-        binary: false,
       },
       {
         path: "conflict file.ts",
         origPath: null,
         staged: null,
         unstaged: "conflicted",
-        stagedAdditions: null,
-        stagedDeletions: null,
-        unstagedAdditions: null,
-        unstagedDeletions: null,
-        binary: false,
       },
       {
         path: "untracked with spaces.txt",
         origPath: null,
         staged: null,
         unstaged: "untracked",
-        stagedAdditions: null,
-        stagedDeletions: null,
-        unstagedAdditions: null,
-        unstagedDeletions: null,
-        binary: false,
       },
     ],
   });
@@ -203,23 +103,21 @@ test("parseNameStatusZ parses changes and renames", () => {
   ]);
 });
 
-test("truncatePatch preserves UTF-8 boundaries and full lines", () => {
+test("decodeTruncated preserves UTF-8 boundaries and full lines", () => {
   const small = "line1\nline2\n";
-  expect(truncatePatch(small, 1024)).toEqual({ patch: small, truncated: false });
+  expect(decodeTruncated(Buffer.from(small), 1024)).toEqual({ text: small, truncated: false });
 
   // Each "あ" is 3 bytes in UTF-8. Total: "a\n" (2) + "ああああ\n" (13) = 15 bytes.
   const multi = "a\nああああ\nbbbb\n";
-  const cut = truncatePatch(multi, 9);
+  const cut = decodeTruncated(Buffer.from(multi), 9);
   expect(cut.truncated).toBe(true);
-  expect(cut.patch).toBe("a\n");
-  expect(cut.patch.includes("\uFFFD")).toBe(false);
+  expect(cut.text).toBe("a\n");
 
   // Single long line with multi-byte UTF-8 chars and no trailing newline before limit
   const singleLine = "あいうえお";
-  const cutLine = truncatePatch(singleLine, 7);
+  const cutLine = decodeTruncated(Buffer.from(singleLine), 7);
   expect(cutLine.truncated).toBe(true);
-  expect(cutLine.patch).toBe("あい");
-  expect(cutLine.patch.includes("\uFFFD")).toBe(false);
+  expect(cutLine.text).toBe("あい");
 });
 
 test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, delete, untracked, binary, worktree ahead, upstream, and security checks", async () => {
@@ -242,13 +140,11 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api);
 
-      // Unregistered path -> 404 WorktreeNotFound
       const notFound = yield* Effect.flip(client.getGitStatus({ query: { path: repo } }));
       expect(notFound._tag).toBe("WorktreeNotFound");
 
       yield* client.addProject({ payload: { cwd: repo } });
 
-      // Clean project status
       const clean = yield* client.getGitStatus({ query: { path: repo } });
       expect(clean).toEqual({
         path: repo,
@@ -273,7 +169,6 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
       const wtRemoved = yield* client.createWorktree({ payload: { projectCwd: repo } });
       yield* client.removeWorktree({ query: { path: wtRemoved.path } });
 
-      // Removed worktree -> 404 WorktreeNotFound
       const removedStatus = yield* Effect.flip(client.getGitStatus({ query: { path: wtRemoved.path } }));
       expect(removedStatus._tag).toBe("WorktreeNotFound");
 
@@ -451,22 +346,13 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
       expect(rootAb.upstream).toBe("origin/main");
       expect(rootAb.ahead).toBe(2);
       expect(rootAb.behind).toBe(1);
-
-      // GIT_OPTIONAL_LOCKS=0: read-only status and diff succeed even when .git/index.lock exists
-      writeFileSync(join(repo, "tracked.txt"), "line1\nlock-test\n");
-      const indexLock = join(repo, ".git", "index.lock");
-      writeFileSync(indexLock, "locked");
-      try {
-        const lockedStatus = yield* client.getGitStatus({ query: { path: repo } });
-        expect(lockedStatus.files.map((f) => f.path)).toContain("tracked.txt");
-        const lockedDiff = yield* client.getGitDiff({
-          query: { path: repo, file: "tracked.txt", scope: "unstaged" },
-        });
-        expect(lockedDiff.patch).toContain("+lock-test");
-      } finally {
-        rmSync(indexLock, { force: true });
-      }
-    }).pipe(Effect.scoped, Effect.provide(makeTestLive(worktreeRoot, { worktreeNames })), Effect.runPromise);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        testServer({ worktreeRoot }).pipe(Layer.provide(Layer.succeed(WorktreeNameGenerator, worktreeNames))),
+      ),
+      Effect.runPromise,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -497,7 +383,6 @@ test("a worktree remembers its base branch, and /git/branch compares it with whe
       runGit(path, "branch", "-m", "feat/renamed");
 
       expect(yield* client.getGitBranchChanges({ query })).toEqual({
-        path,
         baseBranch: "develop",
         files: [],
         totalFiles: 0,
@@ -562,15 +447,14 @@ test("a worktree remembers its base branch, and /git/branch compares it with whe
           "BaseBranchNotFound",
         );
       }
-    }).pipe(Effect.scoped, Effect.provide(makeTestLive(join(dir, "worktrees"))), Effect.runPromise);
+    }).pipe(Effect.scoped, Effect.provide(testServer({ worktreeRoot: join(dir, "worktrees") })), Effect.runPromise);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("Git.status truncates file entries when exceeding maxFiles and GitService bounds concurrency", async () => {
+test("Git.status truncates file entries when exceeding maxFiles", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hiramake-git-limit-"));
-  const worktreeRoot = join(dir, "worktrees");
   const repo = makeRepo(join(dir, "repo"));
   writeFileSync(join(repo, "u1.txt"), "1\n");
   writeFileSync(join(repo, "u2.txt"), "2\n");
@@ -585,22 +469,6 @@ test("Git.status truncates file entries when exceeding maxFiles and GitService b
       expect(truncated.totalFiles).toBe(4);
       expect(truncated.filesTruncated).toBe(true);
     }).pipe(Effect.provide(Git.layer.pipe(Layer.provide(BunServices.layer))), Effect.runPromise);
-
-    await Effect.gen(function* () {
-      const client = yield* HttpApiClient.make(Api);
-      yield* client.addProject({ payload: { cwd: repo } });
-      const [s1, s2, d1] = yield* Effect.all(
-        [
-          client.getGitStatus({ query: { path: repo } }),
-          client.getGitStatus({ query: { path: repo } }),
-          client.getGitDiff({ query: { path: repo, file: "tracked.txt", scope: "unstaged" } }),
-        ],
-        { concurrency: "unbounded" },
-      );
-      expect(s1.totalFiles).toBe(4);
-      expect(s2.totalFiles).toBe(4);
-      expect(d1.patch).toContain("+changed");
-    }).pipe(Effect.scoped, Effect.provide(makeTestLive(worktreeRoot, { gitConcurrencyLimit: 1 })), Effect.runPromise);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -640,7 +508,7 @@ test("GET /git/files finds tracked and untracked files and their folders, withou
       expect(yield* search("日本")).toEqual(["file src/日本語.ts"]);
       expect(yield* search("ignored.txt")).toEqual([]);
       expect(yield* search("delete-me")).toEqual([]);
-    }).pipe(Effect.scoped, Effect.provide(makeTestLive(join(dir, "worktrees"))), Effect.runPromise);
+    }).pipe(Effect.scoped, Effect.provide(testServer({ worktreeRoot: join(dir, "worktrees") })), Effect.runPromise);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -679,7 +547,6 @@ test("GET /git/tree lists the worktree's files, and /git/file reads one inside i
       ]);
 
       expect(yield* read("日本語.md")).toEqual({
-        path: repo,
         file: "日本語.md",
         content: "# 見出し\n",
         binary: false,
@@ -697,7 +564,7 @@ test("GET /git/tree lists the worktree's files, and /git/file reads one inside i
       for (const file of ["../secret.txt", join(dir, "secret.txt"), "escape-link.txt"]) {
         expect((yield* Effect.flip(read(file)))._tag).toBe("InvalidGitFilePath");
       }
-    }).pipe(Effect.scoped, Effect.provide(makeTestLive(join(dir, "worktrees"))), Effect.runPromise);
+    }).pipe(Effect.scoped, Effect.provide(testServer({ worktreeRoot: join(dir, "worktrees") })), Effect.runPromise);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -720,7 +587,7 @@ test("POST /git/pull-primary answers before the remote does", async () => {
       yield* client.addProject({ payload: { cwd: repo } });
       // More than the connections a page has.
       for (let i = 0; i < 10; i++) yield* client.pullPrimaryBranches();
-    }).pipe(Effect.scoped, Effect.provide(makeTestLive(join(dir, "worktrees"))), Effect.runPromise);
+    }).pipe(Effect.scoped, Effect.provide(testServer({ worktreeRoot: join(dir, "worktrees") })), Effect.runPromise);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

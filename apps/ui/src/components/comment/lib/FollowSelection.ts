@@ -83,7 +83,7 @@ const followSelection = (element: HTMLElement, areaId: string, report: (passage:
   const read = () => {
     if (isHeld) return;
     const selection = document.getSelection();
-    const isEmpty = selection === null || selection.isCollapsed || selection.rangeCount === 0;
+    const isEmpty = selection === null || selection.isCollapsed;
     // It is not done while the pointer is down.
     if (isEmpty) follow([]);
     else if (!isPressed) follow(passagesOf(selection, document.getElementById(areaId)));

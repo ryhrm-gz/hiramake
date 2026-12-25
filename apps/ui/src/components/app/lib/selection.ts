@@ -14,13 +14,7 @@ export type WorkspaceResult = AsyncResult.AsyncResult<WorkspaceState, never>;
 /** Connected once the workspace has loaded and no reconnect is in flight. */
 export const isConnected = (result: WorkspaceResult): boolean => AsyncResult.isSuccess(result) && !result.waiting;
 
-/** What the main pane shows. */
-export type ResolvedMain =
-  | { readonly _tag: "Worktree"; readonly entry: WorktreeEntry }
-  | { readonly _tag: "Loading" }
-  | { readonly _tag: "Empty" };
-
-export interface SelectionModel {
+interface SelectionModel {
   readonly selectedWorktree: string | null;
   readonly pendingSeq: number | null;
 }
@@ -28,7 +22,7 @@ export interface SelectionModel {
 /**
  * The selected worktree, or — before the user picks one — the worktree of the most
  * recent thread, then the first project. While a just-created project or worktree
- * hasn't arrived over the event stream yet, it is Loading rather than a fallback.
+ * hasn't arrived over the event stream yet, it is "loading" rather than a fallback.
  */
 export const resolveWorktree = (model: SelectionModel, workspace: WorkspaceState): WorktreeEntry | "loading" | null => {
   if (model.selectedWorktree !== null) {
@@ -50,13 +44,6 @@ export const isUnusedWorktree = (result: WorkspaceResult, path: string): boolean
   if (!AsyncResult.isSuccess(result) || result.waiting) return false;
   const entry = findWorktree(result.value, path);
   return entry !== undefined && entry.worktreeId !== null && threadsForWorktree(result.value, entry).length === 0;
-};
-
-export const resolveMain = (model: SelectionModel, workspace: WorkspaceState): ResolvedMain => {
-  const entry = resolveWorktree(model, workspace);
-  if (entry === "loading") return { _tag: "Loading" };
-  if (entry === null) return { _tag: "Empty" };
-  return { _tag: "Worktree", entry };
 };
 
 export const currentWorktreePath = (model: SelectionModel, workspaceResult: WorkspaceResult): string | null => {

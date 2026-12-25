@@ -1,6 +1,6 @@
 export type DiffLineKind = "context" | "add" | "delete" | "meta";
 
-export interface DiffLine {
+interface DiffLine {
   readonly kind: DiffLineKind;
   readonly text: string;
   readonly oldLine: number | null;
@@ -51,83 +51,50 @@ const classifyCombinedLine = (line: string): DiffLineKind => {
   return "context";
 };
 
+/** A hunk's line count, which is left out when it is 1. */
+const countOf = (digits: string | undefined): number => (digits === undefined ? 1 : Number(digits));
+
 /** Parses unified diff text into header lines and structured hunks with line numbers. */
 export function parseUnifiedDiff(patch: string): ParsedDiff {
-  if (patch === "") {
-    return { headers: [], hunks: [], isBinary: false };
-  }
-
   const normalized = patch.replace(/\r\n/g, "\n");
   const isBinary = BINARY_MARKER_RE.test(normalized) || GIT_BINARY_RE.test(normalized);
   const rawLines = normalized.split("\n");
-  if (rawLines.length > 0 && rawLines[rawLines.length - 1] === "") {
-    rawLines.pop();
-  }
+  if (rawLines.at(-1) === "") rawLines.pop();
 
   const headers: Array<string> = [];
   const hunks: Array<DiffHunk> = [];
-
-  interface MutableHunk {
-    readonly header: string;
-    readonly oldStart: number | null;
-    readonly oldCount: number | null;
-    readonly newStart: number | null;
-    readonly newCount: number | null;
-    readonly combined: boolean;
-    readonly lines: Array<DiffLine>;
-    oldLine: number | null;
-    newLine: number | null;
-  }
-
-  let current: MutableHunk | null = null;
-
-  const flush = () => {
-    if (current === null) return;
-    hunks.push({
-      header: current.header,
-      oldStart: current.oldStart,
-      oldCount: current.oldCount,
-      newStart: current.newStart,
-      newCount: current.newCount,
-      combined: current.combined,
-      lines: current.lines,
-    });
-    current = null;
-  };
+  /** The hunk that the next line belongs to, and that line's number in the old file and in the new one. */
+  let current: (DiffHunk & { readonly lines: Array<DiffLine> }) | null = null;
+  let oldLine = 0;
+  let newLine = 0;
 
   /** Whether the hunk has all of its lines, and what follows are the names of the patch's next file. */
-  const isNextFile = (hunk: MutableHunk, index: number): boolean =>
+  const isNextFile = (hunk: DiffHunk, index: number): boolean =>
     !hunk.combined &&
-    hunk.oldLine! >= hunk.oldStart! + hunk.oldCount! &&
-    hunk.newLine! >= hunk.newStart! + hunk.newCount! &&
+    oldLine >= hunk.oldStart! + hunk.oldCount! &&
+    newLine >= hunk.newStart! + hunk.newCount! &&
     rawLines[index]!.startsWith("--- ") &&
     rawLines[index + 1]?.startsWith("+++ ") === true;
 
   for (const [index, line] of rawLines.entries()) {
     const stdMatch = STANDARD_HUNK_RE.exec(line);
     if (stdMatch) {
-      flush();
-      const oldStart = Number.parseInt(stdMatch[1]!, 10);
-      const oldCount = stdMatch[2] !== undefined ? Number.parseInt(stdMatch[2], 10) : 1;
-      const newStart = Number.parseInt(stdMatch[3]!, 10);
-      const newCount = stdMatch[4] !== undefined ? Number.parseInt(stdMatch[4], 10) : 1;
+      oldLine = Number(stdMatch[1]);
+      newLine = Number(stdMatch[3]);
       current = {
         header: line,
-        oldStart,
-        oldCount,
-        newStart,
-        newCount,
+        oldStart: oldLine,
+        oldCount: countOf(stdMatch[2]),
+        newStart: newLine,
+        newCount: countOf(stdMatch[4]),
         combined: false,
         lines: [],
-        oldLine: oldStart,
-        newLine: newStart,
       };
+      hunks.push(current);
       continue;
     }
 
-    const combMatch = COMBINED_HUNK_RE.exec(line);
-    if (combMatch) {
-      flush();
+    if (COMBINED_HUNK_RE.test(line)) {
       current = {
         header: line,
         oldStart: null,
@@ -136,70 +103,33 @@ export function parseUnifiedDiff(patch: string): ParsedDiff {
         newCount: null,
         combined: true,
         lines: [],
-        oldLine: null,
-        newLine: null,
       };
+      hunks.push(current);
       continue;
     }
 
-    if (current !== null && isNextFile(current, index)) flush();
+    if (current !== null && isNextFile(current, index)) current = null;
     if (current === null) {
       headers.push(line);
       continue;
     }
 
     if (current.combined) {
-      current.lines.push({
-        kind: classifyCombinedLine(line),
-        text: line,
-        oldLine: null,
-        newLine: null,
-      });
-      continue;
-    }
-
-    if (line.startsWith("\\")) {
-      current.lines.push({
-        kind: "meta",
-        text: line,
-        oldLine: null,
-        newLine: null,
-      });
+      current.lines.push({ kind: classifyCombinedLine(line), text: line, oldLine: null, newLine: null });
+    } else if (line.startsWith("\\")) {
+      current.lines.push({ kind: "meta", text: line, oldLine: null, newLine: null });
     } else if (line.startsWith("+")) {
-      current.lines.push({
-        kind: "add",
-        text: line.slice(1),
-        oldLine: null,
-        newLine: current.newLine !== null ? current.newLine++ : null,
-      });
+      current.lines.push({ kind: "add", text: line.slice(1), oldLine: null, newLine: newLine++ });
     } else if (line.startsWith("-")) {
-      current.lines.push({
-        kind: "delete",
-        text: line.slice(1),
-        oldLine: current.oldLine !== null ? current.oldLine++ : null,
-        newLine: null,
-      });
-    } else if (line.startsWith(" ")) {
-      current.lines.push({
-        kind: "context",
-        text: line.slice(1),
-        oldLine: current.oldLine !== null ? current.oldLine++ : null,
-        newLine: current.newLine !== null ? current.newLine++ : null,
-      });
-    } else if (line === "") {
-      current.lines.push({
-        kind: "context",
-        text: "",
-        oldLine: current.oldLine !== null ? current.oldLine++ : null,
-        newLine: current.newLine !== null ? current.newLine++ : null,
-      });
+      current.lines.push({ kind: "delete", text: line.slice(1), oldLine: oldLine++, newLine: null });
+    } else if (line === "" || line.startsWith(" ")) {
+      current.lines.push({ kind: "context", text: line.slice(1), oldLine: oldLine++, newLine: newLine++ });
     } else {
       // Unprefixed diff metadata line starts a new section outside the hunk.
-      flush();
+      current = null;
       headers.push(line);
     }
   }
 
-  flush();
   return { headers, hunks, isBinary };
 }

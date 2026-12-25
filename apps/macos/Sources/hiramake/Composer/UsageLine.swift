@@ -130,9 +130,7 @@ private struct UsageDetails: View {
     .foregroundStyle(Flexoki.tx)
     .padding(16)
     .frame(width: 260, alignment: .leading)
-    // Over the popover's own glass, as much as in the menu of a model: the card's edge, which it lies across, would
-    // otherwise show through as a line.
-    .background { Flexoki.bg2.opacity(0.6).ignoresSafeArea() }
+    .popoverGround()
   }
 }
 

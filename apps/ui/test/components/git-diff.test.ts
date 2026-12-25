@@ -9,37 +9,26 @@ import { DiffFileList, DiffFileListEvents } from "../../src/components/git/DiffF
 import { COMMENTABLE, LINE_NUMBER, LINE_SIGN } from "../../src/components/comment/lib/commentable";
 import { DiffBodyView } from "../../src/components/git/DiffView";
 import { GitDiffPanelNoDeps } from "../../src/components/git/GitDiffPanel";
-import { branchGroups, uncommittedGroups } from "../../src/components/git/lib/diffEntries";
+import { uncommittedGroups } from "../../src/components/git/lib/diffEntries";
 import { RefreshWorktreeGit } from "../../src/services/GitQueries";
 import { SelectMenu } from "../../src/components/kit/SelectMenu";
-import { makeGitStatus } from "./lib/builders";
+import { binaryFile, branchFile, makeGitStatus, stagedFile, untrackedFile } from "../../src/fixtures/git";
 import { childProps, hasChild, pick, selectValues, selectedValue } from "./lib/scene";
 
+const stagedPatch = [
+  "diff --git a/src/staged.ts b/src/staged.ts",
+  "--- a/src/staged.ts",
+  "+++ b/src/staged.ts",
+  "@@ -1,2 +1,3 @@",
+  " const keep = true",
+  "-const oldVal = 1",
+  "+const newVal = 2",
+  "+const extra = 3",
+  "",
+].join("\n");
+
 test("DiffFileList renders Staged/Changes groups, aria-current, emits SelectedFile on click, and filters files", () => {
-  const files = [
-    {
-      path: "src/staged.ts",
-      origPath: null,
-      staged: "modified",
-      unstaged: null,
-      stagedAdditions: 2,
-      stagedDeletions: 1,
-      unstagedAdditions: null,
-      unstagedDeletions: null,
-      binary: false,
-    },
-    {
-      path: "docs/notes.md",
-      origPath: null,
-      staged: null,
-      unstaged: "untracked",
-      stagedAdditions: null,
-      stagedDeletions: null,
-      unstagedAdditions: null,
-      unstagedDeletions: null,
-      binary: false,
-    },
-  ] as const;
+  const files = [stagedFile("src/staged.ts", "modified", 2, 1), untrackedFile("docs/notes.md", 1)];
 
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(DiffFileList, {
@@ -78,26 +67,14 @@ test("DiffFileList renders Staged/Changes groups, aria-current, emits SelectedFi
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("DiffBodyView renders parsed diff lines with CSS class, binary state, and zero-hunk headers", () => {
+test("DiffBodyView renders parsed diff lines, binary state, and zero-hunk headers", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(DiffBodyView, {
       file: "src/staged.ts",
-      patch: [
-        "diff --git a/src/staged.ts b/src/staged.ts",
-        "--- a/src/staged.ts",
-        "+++ b/src/staged.ts",
-        "@@ -1,2 +1,3 @@",
-        " const keep = true",
-        "-const oldVal = 1",
-        "+const newVal = 2",
-        "+const extra = 3",
-        "",
-      ].join("\n"),
+      patch: stagedPatch,
       binary: false,
     });
     s.expect(Locator.testId("diff-lines"))
-      .toHaveAttribute("class", /\S/)
-      .expect(Locator.testId("diff-lines"))
       .toHaveAttribute(COMMENTABLE, "src/staged.ts")
       .expect(Locator.text("const newVal = 2"))
       .toExist();
@@ -144,63 +121,21 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
     baseBranch: "main",
     commitsAheadOfBase: 2,
     files: [
-      {
-        path: "src/staged.ts",
-        origPath: null,
-        staged: "modified",
-        unstaged: null,
-        stagedAdditions: 2,
-        stagedDeletions: 1,
-        unstagedAdditions: null,
-        unstagedDeletions: null,
-        binary: false,
-      },
-      {
-        path: "docs/notes.md",
-        origPath: null,
-        staged: null,
-        unstaged: "untracked",
-        stagedAdditions: null,
-        stagedDeletions: null,
-        unstagedAdditions: null,
-        unstagedDeletions: null,
-        binary: false,
-      },
-      {
-        path: "assets/logo.png",
-        origPath: null,
-        staged: null,
-        unstaged: "modified",
-        stagedAdditions: null,
-        stagedDeletions: null,
-        unstagedAdditions: null,
-        unstagedDeletions: null,
-        binary: true,
-      },
+      stagedFile("src/staged.ts", "modified", 2, 1),
+      untrackedFile("docs/notes.md", 1),
+      binaryFile("assets/logo.png"),
     ],
   });
 
   const stagedDiff: GitFileDiff = {
-    path: wtPath,
     file: "src/staged.ts",
     scope: "staged",
-    patch: [
-      "diff --git a/src/staged.ts b/src/staged.ts",
-      "--- a/src/staged.ts",
-      "+++ b/src/staged.ts",
-      "@@ -1,2 +1,3 @@",
-      " const keep = true",
-      "-const oldVal = 1",
-      "+const newVal = 2",
-      "+const extra = 3",
-      "",
-    ].join("\n"),
+    patch: stagedPatch,
     binary: false,
     truncated: true,
   };
 
   const notesDiff: GitFileDiff = {
-    path: wtPath,
     file: "docs/notes.md",
     scope: "untracked",
     patch: [
@@ -217,7 +152,6 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
   };
 
   const binDiff: GitFileDiff = {
-    path: wtPath,
     file: "assets/logo.png",
     scope: "unstaged",
     patch: "Binary files a/assets/logo.png and b/assets/logo.png differ\n",
@@ -259,7 +193,48 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
       .toExist()
       .expectBound({ fileList: { key: "file-list" } });
     expect(childProps(s, DiffFileList, "file-list")).toEqual({
-      groups: uncommittedGroups(dirty.files),
+      groups: [
+        {
+          name: "staged",
+          entries: [
+            {
+              id: "staged:src/staged.ts",
+              file: "src/staged.ts",
+              origPath: null,
+              scope: "staged",
+              kind: "modified",
+              additions: 2,
+              deletions: 1,
+              binary: false,
+            },
+          ],
+        },
+        {
+          name: "unstaged",
+          entries: [
+            {
+              id: "untracked:docs/notes.md",
+              file: "docs/notes.md",
+              origPath: null,
+              scope: "untracked",
+              kind: "untracked",
+              additions: 1,
+              deletions: null,
+              binary: false,
+            },
+            {
+              id: "unstaged:assets/logo.png",
+              file: "assets/logo.png",
+              origPath: null,
+              scope: "unstaged",
+              kind: "modified",
+              additions: null,
+              deletions: null,
+              binary: true,
+            },
+          ],
+        },
+      ],
       selectedFile: "src/staged.ts",
       selectedScope: "staged",
     });
@@ -274,7 +249,7 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
       "file-list",
       DiffFileListEvents.SelectedFile({ file: "docs/notes.md", scope: "untracked" }),
     ).keepPending("diff");
-    expect(childProps(s, DiffFileList, "file-list")?.selectedFile).toBe("docs/notes.md");
+    expect(childProps(s, DiffFileList, "file-list").selectedFile).toBe("docs/notes.md");
     s.loaded("diff", notesDiff);
     expect(childProps(s, DiffBodyView)).toEqual({ file: "docs/notes.md", patch: notesDiff.patch, binary: false });
     s.click(HtmlLocator.role("button", { name: "ファイルパスをコピー" })).expectExact(CopyText);
@@ -327,10 +302,10 @@ test("GitDiffPanelNoDeps switches between uncommitted changes and the whole bran
   const path = "/Users/me/wt/feat";
   const clean = makeGitStatus(path, { branch: "feat", baseBranch: "main", commitsAheadOfBase: 3 });
   const files = [
-    { path: "src/new.ts", origPath: "src/old.ts", kind: "renamed", additions: 2, deletions: 1, binary: false },
-    { path: "docs/notes.md", origPath: null, kind: "untracked", additions: 4, deletions: 0, binary: false },
-  ] as const;
-  const changes = { path, baseBranch: "main", files, totalFiles: 2, filesTruncated: false };
+    branchFile("src/new.ts", "renamed", 2, 1, "src/old.ts"),
+    branchFile("docs/notes.md", "untracked", 4, 0),
+  ];
+  const changes = { baseBranch: "main", files, totalFiles: 2, filesTruncated: false };
   const heading = HtmlLocator.role("heading", { name: "変更はありません" });
 
   Effect.gen(function* () {
@@ -353,14 +328,36 @@ test("GitDiffPanelNoDeps switches between uncommitted changes and the whole bran
       .toExist();
     expect(selectedValue(s, "view", "表示する変更")).toBe("branch");
     expect(childProps(s, DiffFileList, "file-list")).toEqual({
-      groups: branchGroups(files),
+      groups: [
+        {
+          name: "branch",
+          entries: [
+            {
+              id: "branch:src/new.ts",
+              file: "src/new.ts",
+              origPath: "src/old.ts",
+              scope: "branch",
+              kind: "renamed",
+              additions: 2,
+              deletions: 1,
+              binary: false,
+            },
+            {
+              id: "untracked:docs/notes.md",
+              file: "docs/notes.md",
+              origPath: null,
+              scope: "untracked",
+              kind: "untracked",
+              additions: 4,
+              deletions: 0,
+              binary: false,
+            },
+          ],
+        },
+      ],
       selectedFile: "src/new.ts",
       selectedScope: "branch",
     });
-    expect(branchGroups(files)[0]?.entries.map(({ file, scope }) => `${scope} ${file}`)).toEqual([
-      "branch src/new.ts",
-      "untracked docs/notes.md",
-    ]);
     s.loaded("branchChanges", { ...changes, files: [], totalFiles: 0 })
       .expect(Locator.text("main から分岐した後の変更はありません。"))
       .toExist();

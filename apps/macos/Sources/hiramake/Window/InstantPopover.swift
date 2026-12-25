@@ -50,9 +50,10 @@ final class InstantPopover<Content: View>: NSObject, NSPopoverDelegate {
     if hadKeyboard { view?.window?.makeKey() }
   }
 
-  /// Whether the place on the screen is in it or in what opened it.
-  func contains(_ point: NSPoint) -> Bool {
+  /// Whether the event is in it or in what opened it.
+  func contains(_ event: NSEvent) -> Bool {
     guard let view, let window = view.window, let own = host.view.window else { return false }
+    let point = event.window?.convertPoint(toScreen: event.locationInWindow) ?? event.locationInWindow
     let anchor = window.convertToScreen(view.convert(popover.positioningRect, to: nil))
     return own.frame.contains(point) || anchor.contains(point)
   }
@@ -74,6 +75,10 @@ extension View {
   ) -> some View {
     background(InstantPopoverAnchor(isPresented: isPresented, edge: edge, content: content()))
   }
+
+  /// Over the popover's own glass, as much as in the menu of a model: the card's edge, which it lies across, would
+  /// otherwise show through as a line.
+  func popoverGround() -> some View { background { Flexoki.bg2.opacity(0.6).ignoresSafeArea() } }
 }
 
 private struct InstantPopoverAnchor<Content: View>: NSViewRepresentable {

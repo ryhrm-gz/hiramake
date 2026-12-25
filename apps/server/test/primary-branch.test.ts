@@ -11,44 +11,17 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BunServices } from "@effect/platform-bun";
-import { Clock, Effect, Layer, Schedule, type Scope, Stream } from "effect";
-import * as Database from "../src/store/Database";
+import { Clock, Effect, Schedule, type Scope, Stream } from "effect";
 import { EventStore } from "../src/store/EventStore";
 import { Git } from "../src/git/Git";
 import { PrimaryBranchSync } from "../src/git/PrimaryBranchSync";
 import { ProjectService } from "../src/projects/ProjectService";
-import { TerminalService } from "../src/host/TerminalService";
-import { tempAttachmentsLayer } from "./attachments";
+import { isRunning } from "./processes";
+import { commit, commitFile, git, setUser } from "./repo";
+import { testServices } from "./server";
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-primary-")));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
-
-const git = (cwd: string, ...args: ReadonlyArray<string>) => {
-  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`);
-  return result.stdout.toString().trim();
-};
-const commit = (cwd: string, message: string, file?: string) => {
-  if (file !== undefined) {
-    writeFileSync(join(cwd, file), `${message}\n`);
-    git(cwd, "add", file);
-  }
-  git(
-    cwd,
-    "-c",
-    "user.email=test@example.com",
-    "-c",
-    "user.name=test",
-    "-c",
-    "commit.gpgsign=false",
-    "commit",
-    "-q",
-    "--allow-empty",
-    "-m",
-    message,
-  );
-};
 
 let repos = 0;
 /** A remote with one commit on main, the project cloned from it, and another clone to push from. */
@@ -58,14 +31,16 @@ const makeRepos = () => {
   const seed = join(dir, `${name}-seed`);
   git(dir, "init", "-q", "--bare", "-b", "main", bare);
   git(dir, "clone", "-q", bare, seed);
-  commit(seed, "one", "a.txt");
+  setUser(seed);
+  commitFile(seed, "a.txt", "one");
   git(seed, "push", "-q", "origin", "main");
   const project = join(dir, name);
   git(dir, "clone", "-q", bare, project);
+  setUser(project);
   /** Pushes a new commit to the remote's main, as someone else would. */
   const pushUpstream = (message: string, file = "a.txt") => {
     git(seed, "pull", "-q", "--ff-only");
-    commit(seed, message, file);
+    commitFile(seed, file, message);
     git(seed, "push", "-q", "origin", "main");
     return git(seed, "rev-parse", "HEAD");
   };
@@ -92,13 +67,6 @@ const makeRepos = () => {
   return { project, pushUpstream, holdRemote };
 };
 
-const isRunning = (pid: number) => {
-  try {
-    return process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-};
 /** Waits until `condition` holds; the test's own timeout ends a wait for nothing. */
 const until = (condition: () => boolean) =>
   Effect.sync(condition).pipe(Effect.repeat({ until: (holds) => holds, schedule: Schedule.spaced("10 millis") }));
@@ -107,20 +75,7 @@ const run = <A, E>(project: string, effect: Effect.Effect<A, E, PrimaryBranchSyn
   Effect.gen(function* () {
     yield* (yield* ProjectService).addProject(project);
     return yield* effect;
-  }).pipe(
-    Effect.scoped,
-    Effect.provide(
-      Layer.mergeAll(ProjectService.layer, PrimaryBranchSync.layer).pipe(
-        Layer.provideMerge(TerminalService.layer),
-        Layer.provideMerge(EventStore.layer),
-        Layer.provideMerge(tempAttachmentsLayer),
-        Layer.provideMerge(Database.layer(":memory:")),
-        Layer.provideMerge(Git.layer),
-        Layer.provideMerge(BunServices.layer),
-      ),
-    ),
-    Effect.runPromise,
-  );
+  }).pipe(Effect.scoped, Effect.provide(testServices()), Effect.runPromise);
 
 /** Pulls `times` times, and gives the `GitRefsUpdated` that came of it. */
 const pullTimes = (times: number, between: () => void = () => {}) =>
@@ -292,7 +247,7 @@ test("fetches without asking for a password, even where an askpass program would
 
     const err = await Effect.gen(function* () {
       return yield* Effect.flip((yield* Git).fetch(repo, "origin"));
-    }).pipe(Effect.provide(Git.layer.pipe(Layer.provide(BunServices.layer))), Effect.runPromise);
+    }).pipe(Effect.scoped, Effect.provide(testServices()), Effect.runPromise);
     expect(err.message).toContain("terminal prompts disabled");
     expect(existsSync(asked)).toBe(false);
   } finally {

@@ -1,6 +1,6 @@
 import type { FileEntry } from "@hiramake/protocol";
 
-export const MAX_FILE_RESULTS = 50;
+const MAX_FILE_RESULTS = 50;
 
 /** The files and, in front of what they hold, the folders they are in. */
 export const withDirectories = (files: ReadonlyArray<string>): ReadonlyArray<FileEntry> => {
@@ -51,11 +51,7 @@ const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 
  * The entries that match `rawQuery`, best first: by name, then by path, then by its letters in
  * order. An empty query lists the top of the tree, folders first.
  */
-export const searchEntries = (
-  entries: ReadonlyArray<FileEntry>,
-  rawQuery: string,
-  limit = MAX_FILE_RESULTS,
-): ReadonlyArray<FileEntry> => {
+export const searchEntries = (entries: ReadonlyArray<FileEntry>, rawQuery: string): ReadonlyArray<FileEntry> => {
   const query = rawQuery.replace(/^\.\//, "").toLowerCase();
   if (query === "") {
     return entries
@@ -64,7 +60,7 @@ export const searchEntries = (
         (a, b) =>
           a.depth - b.depth || compareText(a.entry.kind, b.entry.kind) || compareText(a.entry.path, b.entry.path),
       )
-      .slice(0, limit)
+      .slice(0, MAX_FILE_RESULTS)
       .map(({ entry }) => entry);
   }
   return entries
@@ -76,6 +72,6 @@ export const searchEntries = (
       (a, b) =>
         a.score - b.score || a.entry.path.length - b.entry.path.length || compareText(a.entry.path, b.entry.path),
     )
-    .slice(0, limit)
+    .slice(0, MAX_FILE_RESULTS)
     .map(({ entry }) => entry);
 };

@@ -260,10 +260,7 @@ private struct TabIcon: View {
   var body: some View {
     switch icon {
     case .page(let icon): icon.image(size: 14)
-    case .provider(let provider):
-      if let logo = provider.logo {
-        Image(nsImage: logo).resizable().scaledToFit().frame(width: 13, height: 13)
-      }
+    case .provider(let provider): ProviderLogo(provider: provider, size: 13)
     }
   }
 }

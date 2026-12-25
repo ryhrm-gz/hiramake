@@ -4,6 +4,7 @@
  * only what makes it different.
  */
 import {
+  defaultSettings,
   defaultWorktreeSetup,
   emptyWorkspace,
   type PendingApproval,
@@ -128,6 +129,12 @@ export const sampleProviderCatalog: ReadonlyArray<ProviderCatalogEntry> = [
     ],
   },
 ];
+
+/** What a thread of Claude's has beside its state. */
+export const claudeProps = {
+  agentSettings: defaultSettings.agents.claude,
+  providerCatalog: sampleProviderCatalog[0]!,
+};
 
 /** In a project folder, unless `worktreeId` says otherwise. */
 export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState => ({
@@ -305,7 +312,7 @@ export const typicalTurn = (): ReadonlyArray<TimelineItem> => [
 
 // --- A whole workspace ------------------------------------------------------
 
-export const WORKTREE_ROOT = "/Users/me/.hiramake/worktrees";
+const WORKTREE_ROOT = "/Users/me/.hiramake/worktrees";
 export const FEAT_WORKTREE = `${WORKTREE_ROOT}/hiramake/k3j9x2`;
 export const FIX_WORKTREE = `${WORKTREE_ROOT}/hiramake/p7m2q8`;
 /** Not in `sampleWorkspace`: a worktree whose branch still has its folder's name. */

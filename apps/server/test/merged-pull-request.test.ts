@@ -1,36 +1,16 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer } from "effect";
-import * as Database from "../src/store/Database";
+import { Effect } from "effect";
 import { EventStore } from "../src/store/EventStore";
-import { Git } from "../src/git/Git";
 import { GitService } from "../src/git/GitService";
 import { GitHubCommand } from "../src/git/mergedPullRequest";
-import { tempAttachmentsLayer } from "./attachments";
+import { commit, git, initRepo } from "./repo";
+import { testServices } from "./server";
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-merged-pr-")));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
-
-const git = (cwd: string, ...args: ReadonlyArray<string>) => {
-  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`);
-  return result.stdout.toString().trim();
-};
-const commit = (cwd: string, message: string) => {
-  git(cwd, "commit", "-q", "--allow-empty", "-m", message);
-  return git(cwd, "rev-parse", "HEAD");
-};
-
-const Live = GitService.layer.pipe(
-  Layer.provideMerge(EventStore.layer),
-  Layer.provideMerge(tempAttachmentsLayer),
-  Layer.provideMerge(Database.layer(":memory:")),
-  Layer.provideMerge(Git.layer),
-  Layer.provideMerge(BunServices.layer),
-);
 
 let repos = 0;
 /** Runs `body` with a project and a worktree on `feat`, which has a commit, and a `gh` that answers what it is told to. */
@@ -50,14 +30,11 @@ const withWorktree = <E>(
     const base = join(dir, `${++repos}`);
     const repo = join(base, "repo");
     const path = join(base, "feat");
-    mkdirSync(repo, { recursive: true });
-    git(repo, "init", "-q", "-b", "main");
-    git(repo, "config", "user.email", "test@example.com");
-    git(repo, "config", "user.name", "Test");
-    git(repo, "config", "commit.gpgsign", "false");
+    initRepo(repo);
     commit(repo, "one");
     git(repo, "worktree", "add", "-q", "-b", "feat", path);
-    const head = commit(path, "two");
+    commit(path, "two");
+    const head = git(path, "rev-parse", "HEAD");
 
     const store = yield* EventStore;
     yield* store.append({ _tag: "ProjectAdded", projectId: "p", cwd: repo, branch: "main" });
@@ -80,7 +57,7 @@ const withWorktree = <E>(
       asked: () => (existsSync(log) ? readFileSync(log, "utf8").trim() : null),
       read: (path) => getMergedPullRequest(path).pipe(Effect.provideService(GitHubCommand, gh)),
     });
-  }).pipe(Effect.scoped, Effect.provide(Live), Effect.runPromise);
+  }).pipe(Effect.scoped, Effect.provide(testServices()), Effect.runPromise);
 
 const pullRequest = (number: number, ...oids: ReadonlyArray<string>) => ({
   number,

@@ -2,24 +2,18 @@
  * Terminal fixtures: `TerminalInfo` builders, terminal query Layers, and a
  * scripted stand-in for the PTY WebSocket, so xterm draws real output.
  */
-import type { TerminalInfo } from "@hiramake/protocol";
+import type { TerminalInfo, TerminalServerMessage } from "@hiramake/protocol";
 import { Effect, Layer } from "effect";
 import { CommandError } from "../services/Commands";
 import { workbenchConnection } from "./connection";
 import { TerminalSocket, type TerminalSocketConnection } from "../components/terminal/lib/TerminalMounts";
 import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../services/TerminalQueries";
-import { at, FIXTURE_CWD } from "./workspace";
+import { FIXTURE_CWD } from "./workspace";
 
 export const makeTerminalInfo = (terminalId: string, overrides: Partial<TerminalInfo> = {}): TerminalInfo => ({
   terminalId,
   cwd: FIXTURE_CWD,
-  shell: "/bin/zsh",
-  title: "zsh",
-  cols: 80,
-  rows: 24,
   status: "running",
-  exitCode: null,
-  createdAt: at(0),
   ...overrides,
 });
 
@@ -32,17 +26,17 @@ const red = (s: string) => `${ESC}31m${s}${ESC}0m`;
 const dim = (s: string) => `${ESC}2m${s}${ESC}0m`;
 const bold = (s: string) => `${ESC}1m${s}${ESC}0m`;
 
-export const PROMPT = `${blue("~/src/hiramake")} ${dim("main")} ${green("❯")} `;
+const PROMPT = `${blue("~/src/hiramake")} ${dim("main")} ${green("❯")} `;
 
 /** A shell session: what it printed so far. Typing `exit` ends it. */
-export interface TerminalScript {
+interface TerminalScript {
   /** Written once the socket opens, after `Ready`. Use `\r\n` for new lines. */
   readonly output?: string;
   /** Closes without opening, as when the server is gone: the panel shows "disconnected". */
   readonly refuse?: boolean;
 }
 
-export const sampleSession = [
+const sampleSession = [
   `${PROMPT}git status --short`,
   ` ${red("M")} apps/desktop/src/renderer/App.ts`,
   ` ${red("M")} apps/desktop/src/renderer/sharedStyles.ts`,
@@ -76,13 +70,9 @@ class ScriptedConnection implements TerminalSocketConnection {
   onopen: TerminalSocketConnection["onopen"] = null;
   onmessage: TerminalSocketConnection["onmessage"] = null;
   onclose: TerminalSocketConnection["onclose"] = null;
-  onerror: TerminalSocketConnection["onerror"] = null;
   private line = "";
 
-  constructor(
-    private readonly terminalId: string,
-    private readonly script: TerminalScript,
-  ) {
+  constructor(private readonly script: TerminalScript) {
     setTimeout(() => this.start(), 120);
   }
 
@@ -99,11 +89,11 @@ class ScriptedConnection implements TerminalSocketConnection {
     }
     this.readyState = WebSocket.OPEN;
     this.onopen?.call(this.self, new Event("open"));
-    this.text({ _tag: "Ready", terminalId: this.terminalId, status: "running", exitCode: null, cols: 80, rows: 24 });
+    this.text({ _tag: "Ready", status: "running" });
     if (this.script.output !== undefined) this.write(this.script.output);
   }
 
-  private text(message: unknown) {
+  private text(message: typeof TerminalServerMessage.Type) {
     this.onmessage?.call(this.self, new MessageEvent("message", { data: JSON.stringify(message) }));
   }
 
@@ -121,7 +111,7 @@ class ScriptedConnection implements TerminalSocketConnection {
         const command = this.line.trim();
         this.line = "";
         if (command === "exit") {
-          this.text({ _tag: "Exited", exitCode: 0, signal: null });
+          this.text({ _tag: "Exited" });
           return;
         }
         this.write(
@@ -154,7 +144,7 @@ export const terminalSocketLayer = (scripts: Readonly<Record<string, TerminalScr
     Layer.succeed(TerminalSocket, {
       open: (url) => {
         const id = decodeURIComponent(new URL(url).pathname.split("/").at(-2) ?? "");
-        return new ScriptedConnection(id, scripts[id] ?? { output: sampleSession });
+        return new ScriptedConnection(scripts[id] ?? { output: sampleSession });
       },
     }),
     workbenchConnection,
@@ -181,7 +171,6 @@ export const terminalsLayer = (terminals: ReadonlyArray<TerminalInfo>) =>
         CloseTerminal.toLayer(({ terminalId }) =>
           Effect.sync(() => {
             open = open.filter((t) => t.terminalId !== terminalId);
-            return { terminalId };
           }),
         ),
       );
@@ -192,7 +181,7 @@ export const terminalsLayer = (terminals: ReadonlyArray<TerminalInfo>) =>
 export const terminalsLoadingLayer = Layer.mergeAll(
   WorktreeTerminals.toLayer(() => Effect.never),
   OpenTerminal.toLayer(() => Effect.never),
-  CloseTerminal.toLayer(({ terminalId }) => Effect.succeed({ terminalId })),
+  CloseTerminal.toLayer(() => Effect.void),
 );
 
 /** Starting a terminal fails with `message`. */
@@ -200,5 +189,5 @@ export const terminalsFailingLayer = (message: string) =>
   Layer.mergeAll(
     WorktreeTerminals.toLayer(() => Effect.succeed([])),
     OpenTerminal.toLayer(() => Effect.fail(new CommandError({ message }))),
-    CloseTerminal.toLayer(({ terminalId }) => Effect.succeed({ terminalId })),
+    CloseTerminal.toLayer(() => Effect.void),
   );

@@ -12,13 +12,14 @@ import { GitDiffPanelNoDeps } from "../src/components/git/GitDiffPanel";
 import { ThreadPanelNoDeps } from "../src/components/thread/ThreadPanel";
 import { appCommandsLayer, providerModelsLayer, threadCommandsLayer } from "../src/fixtures/commands";
 import { fileQueriesLayer } from "../src/fixtures/files";
-import { gitLayer, makeGitStatus, modifiedFile, samplePatch, stagedFile } from "../src/fixtures/git";
+import { gitLayer, makeGitStatus, modifiedFile, stagedFile } from "../src/fixtures/git";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../src/fixtures/live";
 import { makeTerminalInfo, terminalsLayer, terminalSocketLayer } from "../src/fixtures/terminal";
 import {
   approval,
   assistantMessage,
   at,
+  claudeProps,
   FIXTURE_CWD,
   makeProject,
   makeThread,
@@ -27,16 +28,7 @@ import {
   sampleProviderCatalog,
   userMessage,
 } from "../src/fixtures/workspace";
-import { CommandError, CopyText, ShowToast, SendGitAction } from "../src/services/Commands";
-import {
-  MergeFromBase,
-  MergeIntoBase,
-  PushBranch,
-  RefreshWorktreeGit,
-  WorktreeGitBranchChanges,
-  WorktreeGitDiff,
-  WorktreeGitStatus,
-} from "../src/services/GitQueries";
+import { CommandError, CopyText, ShowToast } from "../src/services/Commands";
 import { LiveThread } from "../src/state/LiveThread";
 import { applyToTimeline, type TimelineItem } from "../src/state/Timeline";
 import { act, typed } from "./composer";
@@ -49,7 +41,6 @@ const mountedPath = (log: ReadonlyArray<MessageLog.Entry>, componentName: string
       entry.component.definition.name === componentName &&
       (key === undefined || entry.path.endsWith(`[${key}]`)),
   );
-  expect(match).toBeDefined();
   if (match === undefined || match._tag !== "Mounted") {
     throw new Error(`Mounted entry not found for ${componentName}${key === undefined ? "" : `[${key}]`}`);
   }
@@ -100,7 +91,7 @@ test("ThreadPanel: typing in ThreadComposer isolates ThreadPanel, ThreadTimeline
       activeTurnId: "turn-1",
       pendingApprovals: [approval("Bash", { command: "ls" }, { requestId: "req-1" })],
     });
-    const play = yield* HtmlPlay.make(ThreadPanelNoDeps, { thread, connected: true });
+    const play = yield* HtmlPlay.make(ThreadPanelNoDeps, { thread, connected: true, ...claudeProps });
     yield* play.expect(Locator.text("Working on it")).toExist();
 
     const initialLog = play.root.log();
@@ -139,7 +130,7 @@ test("ThreadPanel: a streamed MessageDelta updates only the target TimelineItemV
     });
 
     yield* Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(ThreadPanelNoDeps, { thread, connected: true });
+      const play = yield* HtmlPlay.make(ThreadPanelNoDeps, { thread, connected: true, ...claudeProps });
       yield* play.expect(Locator.text("Hello")).toExist();
 
       const initialLog = play.root.log();
@@ -175,7 +166,7 @@ test("ThreadPanel: typing in ApprovalCard[req-1] isolates sibling ApprovalCard[r
         approval("Write", { path: "a.txt" }, { requestId: "req-2" }),
       ],
     });
-    const play = yield* HtmlPlay.make(ThreadPanelNoDeps, { thread, connected: true });
+    const play = yield* HtmlPlay.make(ThreadPanelNoDeps, { thread, connected: true, ...claudeProps });
     yield* play.expect(HtmlLocator.label("Bash の拒否理由")).toExist();
 
     const initialLog = play.root.log();
@@ -206,23 +197,8 @@ test("GitDiffPanel: filter typing and CopyText failure stay isolated between Dif
     files: [stagedFile("src/staged.ts", "modified", 2, 1), modifiedFile("docs/notes.md", 3, 0)],
   });
   const diffTestLayer = Layer.mergeAll(
-    WorktreeGitStatus.toLayer(() => Effect.succeed(status)),
-    WorktreeGitBranchChanges.toLayer(() => Effect.die("unused")),
-    WorktreeGitDiff.toLayer(({ path, file, scope }) =>
-      Effect.succeed({
-        path,
-        file,
-        scope,
-        patch: samplePatch(file),
-        binary: false,
-        truncated: false,
-      }),
-    ),
-    SendGitAction.toLayer(() => Effect.die("unused")),
-    PushBranch.toLayer(() => Effect.die("unused")),
-    MergeFromBase.toLayer(() => Effect.die("unused")),
-    MergeIntoBase.toLayer(() => Effect.die("unused")),
-    RefreshWorktreeGit.toLayer(() => Effect.void),
+    gitLayer({ status }),
+    // In place of that of `gitLayer`.
     CopyText.toLayer(() => Effect.fail(new CommandError({ message: "Copy failed" }))),
     Layer.provideMerge(ShowToast.layer, Toaster.layer),
   ).pipe(Layer.provideMerge(TestHost.layer()));

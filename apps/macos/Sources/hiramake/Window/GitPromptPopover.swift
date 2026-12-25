@@ -10,7 +10,6 @@ final class GitPromptPopover {
   private let page: NSView
   private var popover: InstantPopover<GitPromptText>?
   private var shown: WindowFrame.GitPrompt?
-  private var following: Task<Void, Never>?
   private var events: Any?
   private var deactivation: Task<Void, Never>?
 
@@ -18,7 +17,7 @@ final class GitPromptPopover {
   init(frame: WindowFrame, page: NSView) {
     self.frame = frame
     self.page = page
-    following = Task { [weak self, frame] in
+    Task { [weak self, frame] in
       for await prompt in Observations({ frame.gitPrompt }) { self?.show(prompt) }
     }
   }
@@ -52,8 +51,7 @@ final class GitPromptPopover {
         popover.close()
         return nil
       }
-      let place = event.window?.convertPoint(toScreen: event.locationInWindow) ?? event.locationInWindow
-      if !popover.contains(place) { popover.close() }
+      if !popover.contains(event) { popover.close() }
       return event
     }
     deactivation = Task { [weak popover] in
@@ -99,7 +97,6 @@ private struct GitPromptText: View {
     .frame(width: 384)
     .frame(maxHeight: 320)
     .fixedSize(horizontal: false, vertical: true)
-    // As in the popover of the usage.
-    .background { Flexoki.bg2.opacity(0.6).ignoresSafeArea() }
+    .popoverGround()
   }
 }

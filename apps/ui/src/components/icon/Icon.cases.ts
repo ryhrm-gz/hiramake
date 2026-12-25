@@ -63,9 +63,9 @@ import trashSvg from "./svg/trash.svg" with { type: "text" };
 import wandSvg from "./svg/wand.svg" with { type: "text" };
 import worldSvg from "./svg/world.svg" with { type: "text" };
 import { ProviderKinds } from "@hiramake/protocol";
-import { defineIcon, Icon, type IconView } from "./Icon";
+import { defineIcon, Icon } from "./Icon";
 import { ProviderLogo } from "./ProviderLogo";
-import { buttonClass } from "../kit/lib/styles";
+import { buttonClass, iconButtonClass } from "../kit/lib/styles";
 
 const rootClass = "p-5 flex flex-col gap-4 text-tx bg-bg min-h-full";
 const labelClass = "font-mono text-2xs text-tx-2 text-center break-words";
@@ -234,16 +234,12 @@ const IconShowcase = Html.component({
               h.button
                 .attr("type", "button")
                 .attr("aria-label", "Settings")
-                .class(
-                  "inline-flex items-center justify-center rounded-md border border-ui-2 bg-ui text-tx-2 cursor-pointer size-7 hover:text-tx hover:bg-bg-2",
-                )
+                .class(iconButtonClass())
                 .children(SettingsIcon(h, { size: 16 })),
               h.button
                 .attr("type", "button")
                 .attr("aria-label", "Close")
-                .class(
-                  "inline-flex items-center justify-center rounded-md border border-ui-2 bg-ui text-tx-2 cursor-pointer size-7 hover:text-tx hover:bg-bg-2",
-                )
+                .class(iconButtonClass())
                 .children(CloseIcon(h, { size: 16 })),
             ),
           ),

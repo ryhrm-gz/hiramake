@@ -35,8 +35,7 @@ struct CommentForm: View {
     }
     .padding(12)
     .frame(width: 384)
-    // As in the popover of the usage.
-    .background { Flexoki.bg2.opacity(0.6).ignoresSafeArea() }
+    .popoverGround()
     .accessibilityElement(children: .contain)
     .accessibilityLabel("選択範囲へのコメント")
   }

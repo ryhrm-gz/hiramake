@@ -4,7 +4,7 @@ import Foundation
 // `WindowParts.swift`, and checked with them.
 
 /// A file that the server keeps for a message.
-public struct Attachment: Codable, Equatable, Sendable {
+public struct Attachment: Decodable, Equatable, Sendable {
   public let id: String
   public let name: String
   /// Empty when it is not known.

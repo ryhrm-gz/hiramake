@@ -16,6 +16,12 @@ afterEach(() => {
   replaced.clear();
 });
 
+/** Runs `load` with `saved` as what `localStorage` has under every key. */
+export const withSaved = <A>(saved: string | null, load: () => A): A => {
+  setGlobal("localStorage", { getItem: () => saved });
+  return load();
+};
+
 /** A `localStorage` in memory, set for the rest of the test. */
 export const memoryStorage = () => {
   const items = new Map<string, string>();

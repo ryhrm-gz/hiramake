@@ -10,7 +10,6 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
   private let tabs = NSToolbarItem(itemIdentifier: .tabs)
   private let panelSize = NSToolbarItem(itemIdentifier: .panelSize)
   private let panel = NSToolbarItem(itemIdentifier: .panel)
-  private var updates: Task<Void, Never>?
   private static let iconSize = 18.0
 
   init(frame: WindowFrame) {
@@ -35,7 +34,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
       item.target = self
       item.action = action
     }
-    updates = Task { [weak self] in
+    Task { [weak self] in
       for await state in Observations({ frame.panelButtons }) { self?.update(state) }
     }
   }

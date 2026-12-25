@@ -7,22 +7,8 @@ struct ModelRow: View {
   let title: String
   let description: String
   /// What no choice is called.
-  let noneLabel: String?
+  let noneLabel: String
   @Binding var choice: ModelChoice?
-
-  /// For a job that always has a model.
-  init(title: String, description: String, choice: Binding<ModelChoice>) {
-    self.init(
-      title: title, description: description, noneLabel: nil,
-      choice: Binding(get: { choice.wrappedValue }, set: { if let next = $0 { choice.wrappedValue = next } }))
-  }
-
-  init(title: String, description: String, noneLabel: String?, choice: Binding<ModelChoice?>) {
-    self.title = title
-    self.description = description
-    self.noneLabel = noneLabel
-    self._choice = choice
-  }
 
   var body: some View {
     SettingRow(title, description) {

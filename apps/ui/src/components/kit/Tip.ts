@@ -35,7 +35,7 @@ export const Tip = Html.component({
         sideOffset: 6,
         delay: 500,
         disableHoverablePopup: true,
-        ...(p.props.describesTrigger !== undefined ? { describesTrigger: p.props.describesTrigger } : {}),
+        describesTrigger: p.props.describesTrigger,
       },
       onEmit: {
         RequestedOpen: () => TipMessage.RequestedOpenTip(),
@@ -71,10 +71,7 @@ export const withTip = <M, B extends View.PartTarget<"button">>(
 ) =>
   Tip(h, {
     key: options.key,
-    props: {
-      ...(options.side !== undefined ? { side: options.side } : {}),
-      ...(options.describesTrigger !== undefined ? { describesTrigger: options.describesTrigger } : {}),
-    },
+    props: { side: options.side, describesTrigger: options.describesTrigger },
     view: (tip) =>
       h.span.class("contents").children(
         tip.trigger(options.trigger),

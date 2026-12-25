@@ -40,7 +40,6 @@
     color: var(--color-tx);
     font-size: var(--text-base);
     -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
   }
 
   #root {

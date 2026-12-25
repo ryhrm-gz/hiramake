@@ -12,12 +12,12 @@ import {
   type QueuedMessage,
   QueuedMessageNotFound,
   type ProviderSkill,
-  ProviderSkillsFailed,
-  ProviderUnavailable,
+  type ProviderSkillsFailed,
+  type ProviderUnavailable,
   ThreadArchived,
   ThreadNotFound,
   type ThreadState,
-  TurnInProgress,
+  type TurnInProgress,
   type PermissionMode,
   type ProviderKind,
   type WorkspaceState,
@@ -27,7 +27,7 @@ import { EventStore } from "../store/EventStore";
 import { projectAdded } from "../projects/ProjectService";
 import { AntigravityAdapter } from "./AntigravityAdapter";
 import { ClaudeAdapter } from "./ClaudeAdapter";
-import { type ProviderAdapter, TextGenerationFailed, type TurnInput } from "./ProviderAdapter";
+import type { ProviderAdapter, TextGenerationFailed, TurnInput } from "./ProviderAdapter";
 
 /** A message to an agent, with the git action whose prompt it is, if it is one. */
 interface OutgoingMessage extends MessageInput {
@@ -91,6 +91,13 @@ export const findWritable = (
     : Effect.succeed(thread);
 };
 
+/** The mode set for the thread's provider, if that was after the thread's own mode was chosen; else null. */
+const newerAgentMode = (
+  { settings, agentPermissionModeSeq }: WorkspaceState,
+  { provider, permissionModeSeq }: ThreadState,
+): PermissionMode | null =>
+  agentPermissionModeSeq[provider] > permissionModeSeq ? settings.agents[provider].permissionMode : null;
+
 /** Where a thread that starts in the folder `cwd` belongs, and the event that adds the folder if it is nothing yet. */
 const placeForThread = (workspace: WorkspaceState, cwd: string) => {
   const place = placeAt(workspace, cwd);
@@ -119,7 +126,6 @@ export class ProviderService extends Context.Service<
       readonly cwd: string;
       readonly model?: string | undefined;
       readonly effort?: EffortLevel | undefined;
-      readonly permissionMode?: PermissionMode | undefined;
       readonly initialMessage?: OutgoingMessage | undefined;
     }): Effect.Effect<{ threadId: string }, ProviderUnavailable | AttachmentNotFound>;
     sendTurn(threadId: string, message: OutgoingMessage): Effect.Effect<{ turnId: string }, SendError>;
@@ -169,22 +175,18 @@ export class ProviderService extends Context.Service<
       const store = yield* EventStore;
       const attachments = yield* AttachmentStore;
       const idleTimeout = yield* ThreadIdleTimeout;
-      const adapters = new Map<ProviderKind, ProviderAdapter>([
-        ["claude", yield* ClaudeAdapter],
-        ["antigravity", yield* AntigravityAdapter],
-      ]);
-      const skillLists = new Map(
-        yield* Effect.forEach(adapters, ([provider, adapter]) =>
-          Effect.map(makeSkillLists(adapter), (list) => [provider, list] as const),
-        ),
-      );
+      const adapters: Record<ProviderKind, ProviderAdapter> = {
+        claude: yield* ClaudeAdapter,
+        antigravity: yield* AntigravityAdapter,
+      };
+      const skillLists = {
+        claude: yield* makeSkillLists(adapters.claude),
+        antigravity: yield* makeSkillLists(adapters.antigravity),
+      };
       const threads = new Map<string, ProviderAdapter>();
       const idleStops = yield* FiberMap.make<string>();
       const modelCache = new Map<ProviderKind, ProviderCatalogEntry>();
-      const modelLocks = new Map<ProviderKind, Semaphore.Semaphore>([
-        ["claude", Semaphore.makeUnsafe(1)],
-        ["antigravity", Semaphore.makeUnsafe(1)],
-      ]);
+      const modelLocks = { claude: Semaphore.makeUnsafe(1), antigravity: Semaphore.makeUnsafe(1) };
 
       // Starting, stopping and sending to one thread never interleave.
       const locks = new Map<string, Semaphore.Semaphore>();
@@ -229,19 +231,10 @@ export class ProviderService extends Context.Service<
         yield* store.append({ _tag: "ThreadStopped", threadId });
       });
 
-      const noSuchProvider = (provider: ProviderKind) =>
-        new ProviderUnavailable({ provider, message: `Provider ${provider} を利用できません` });
-
-      const startThread = Effect.fn("ProviderService.startThread")(function* (input: {
-        readonly provider: ProviderKind;
-        readonly cwd: string;
-        readonly model?: string | undefined;
-        readonly effort?: EffortLevel | undefined;
-        readonly permissionMode?: PermissionMode | undefined;
-        readonly initialMessage?: OutgoingMessage | undefined;
-      }) {
-        const adapter = adapters.get(input.provider);
-        if (!adapter) return yield* noSuchProvider(input.provider);
+      const startThread = Effect.fn("ProviderService.startThread")(function* (
+        input: Parameters<ProviderService["Service"]["startThread"]>[0],
+      ) {
+        const adapter = adapters[input.provider];
         yield* adapter.checkInstalled;
         // Before the thread exists, so a missing file leaves no empty thread behind.
         const firstTurn = input.initialMessage === undefined ? null : yield* openMessage(input.initialMessage);
@@ -249,7 +242,7 @@ export class ProviderService extends Context.Service<
         const { settings } = yield* store.workspace;
         const agentSettings = settings.agents[input.provider];
         const configuredMode = agentSettings.permissionMode;
-        const permissionMode = input.permissionMode ?? (configuredMode !== "default" ? configuredMode : undefined);
+        const permissionMode = configuredMode !== "default" ? configuredMode : undefined;
         const model = input.model ?? (agentSettings.defaultModel || undefined);
         const effort = input.effort ?? agentSettings.defaultEffort ?? undefined;
         const threadId = crypto.randomUUID();
@@ -299,14 +292,9 @@ export class ProviderService extends Context.Service<
 
       const resumeSession = Effect.fnUntraced(function* (threadId: string) {
         const thread = yield* findWritable(yield* store.workspace, threadId);
-        const adapter = adapters.get(thread.provider);
-        if (!adapter) return yield* noSuchProvider(thread.provider);
+        const adapter = adapters[thread.provider];
         yield* adapter.checkInstalled;
-        const { settings, agentPermissionModeSeq } = yield* store.workspace;
-        const useAgentSetting = agentPermissionModeSeq[thread.provider] > thread.permissionModeSeq;
-        const permissionMode = useAgentSetting
-          ? settings.agents[thread.provider].permissionMode
-          : thread.permissionMode;
+        const permissionMode = newerAgentMode(yield* store.workspace, thread) ?? thread.permissionMode;
         threads.set(threadId, adapter);
         yield* store.append({ _tag: "ThreadResumed", threadId });
         if (permissionMode !== null && permissionMode !== thread.permissionMode) {
@@ -349,16 +337,10 @@ export class ProviderService extends Context.Service<
         const existing = threads.get(threadId);
         if (existing) {
           const workspace = yield* store.workspace;
-          const { settings, agentPermissionModeSeq } = workspace;
           const thread = workspace.threads.get(threadId);
-          if (
-            thread &&
-            agentPermissionModeSeq[thread.provider] > thread.permissionModeSeq &&
-            (thread.permissionMode ?? "default") !== settings.agents[thread.provider].permissionMode
-          ) {
-            yield* existing
-              .setPermissionMode(threadId, settings.agents[thread.provider].permissionMode)
-              .pipe(Effect.ignore);
+          const mode = thread === undefined ? null : newerAgentMode(workspace, thread);
+          if (mode !== null && mode !== (thread?.permissionMode ?? "default")) {
+            yield* existing.setPermissionMode(threadId, mode).pipe(Effect.ignore);
           }
           return yield* existing.sendTurn(threadId, turn);
         }
@@ -468,8 +450,7 @@ export class ProviderService extends Context.Service<
       });
 
       const setModel = Effect.fn("ProviderService.setModel")(function* (threadId: string, model: string) {
-        const thread = yield* findWritable(yield* store.workspace, threadId);
-        if (thread.activeTurnId !== null) return yield* new TurnInProgress({ threadId });
+        yield* findWritable(yield* store.workspace, threadId);
         const adapter = threads.get(threadId);
         if (adapter) {
           yield* adapter.setModel(threadId, model);
@@ -479,8 +460,7 @@ export class ProviderService extends Context.Service<
       });
 
       const setEffort = Effect.fn("ProviderService.setEffort")(function* (threadId: string, effort: EffortLevel) {
-        const thread = yield* findWritable(yield* store.workspace, threadId);
-        if (thread.activeTurnId !== null) return yield* new TurnInProgress({ threadId });
+        yield* findWritable(yield* store.workspace, threadId);
         const adapter = threads.get(threadId);
         if (adapter) {
           yield* adapter.setEffort(threadId, effort);
@@ -517,17 +497,9 @@ export class ProviderService extends Context.Service<
         effort,
         cwd,
         prompt,
-      }: {
-        readonly provider: ProviderKind;
-        readonly model: string | null;
-        readonly effort: EffortLevel | null;
-        readonly cwd: string;
-        readonly prompt: string;
-      }) {
-        const adapter = adapters.get(provider);
-        if (!adapter) return yield* new TextGenerationFailed({ message: `Provider ${provider} を利用できません` });
+      }: Parameters<ProviderService["Service"]["generateText"]>[0]) {
         const { agents } = (yield* store.workspace).settings;
-        return yield* adapter.generateText({
+        return yield* adapters[provider].generateText({
           cwd,
           model: model ?? agents[provider].defaultModel ?? undefined,
           effort: effort ?? agents[provider].defaultEffort ?? undefined,
@@ -536,19 +508,8 @@ export class ProviderService extends Context.Service<
       });
 
       const fetchProviderCatalog = (provider: ProviderKind, refresh: boolean): Effect.Effect<ProviderCatalogEntry> => {
-        const adapter = adapters.get(provider);
-        if (!adapter) {
-          return Effect.succeed({
-            provider,
-            models: [],
-            defaultModelId: null,
-            defaultEffort: null,
-            error: `Provider ${provider} を利用できません`,
-          });
-        }
-        const lock = modelLocks.get(provider)!;
         return Semaphore.withPermits(
-          lock,
+          modelLocks[provider],
           1,
         )(
           Effect.gen(function* () {
@@ -556,13 +517,11 @@ export class ProviderService extends Context.Service<
             if (!refresh && cached && cached.error === null) {
               return cached;
             }
-            const entry = yield* adapter.listModels().pipe(
+            const entry = yield* adapters[provider].listModels().pipe(
               Effect.match({
                 onSuccess: (catalog): ProviderCatalogEntry => ({
                   provider,
-                  models: catalog.models,
-                  defaultModelId: catalog.defaultModelId,
-                  defaultEffort: catalog.defaultEffort,
+                  ...catalog,
                   error: null,
                 }),
                 onFailure: (err): ProviderCatalogEntry => ({
@@ -595,11 +554,7 @@ export class ProviderService extends Context.Service<
         cwd: string,
         options?: { readonly current?: boolean | undefined },
       ) {
-        const list = skillLists.get(provider);
-        if (!list) {
-          return yield* new ProviderSkillsFailed({ provider, message: `Provider ${provider} を利用できません` });
-        }
-        return yield* list(normalizeCwd(cwd) || cwd, options?.current === true);
+        return yield* skillLists[provider](normalizeCwd(cwd) || cwd, options?.current === true);
       });
 
       const stopIfActive = Effect.fn("ProviderService.stopIfActive")(function* (threadId: string) {
@@ -633,8 +588,7 @@ export class ProviderService extends Context.Service<
         sendTurn: (threadId, message) => withThreadLock(threadId)(sendTurn(threadId, message)),
         steerTurn: (threadId, message) => withThreadLock(threadId)(steerTurn(threadId, message)),
         queueMessage: (threadId, message) => withThreadLock(threadId)(queueMessage(threadId, message)),
-        sendQueuedMessage: (threadId, messageId) =>
-          withThreadLock(threadId)(sendQueuedMessage(threadId, messageId)),
+        sendQueuedMessage: (threadId, messageId) => withThreadLock(threadId)(sendQueuedMessage(threadId, messageId)),
         removeQueuedMessage: (threadId, messageId) =>
           withThreadLock(threadId)(removeQueuedMessage(threadId, messageId)),
         interrupt,

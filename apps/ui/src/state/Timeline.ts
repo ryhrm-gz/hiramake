@@ -12,24 +12,19 @@ export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
 });
 export type UserMessageItem = typeof UserMessageItem.Type;
 
-export const ThinkingItem = Schema.TaggedStruct("Thinking", {
+const streamedFields = {
   id: Schema.String,
   turnId: Schema.String,
   text: Schema.String,
   streaming: Schema.Boolean,
   parentToolUseId: Schema.NullOr(Schema.String),
   at: Schema.String,
-});
+};
+
+export const ThinkingItem = Schema.TaggedStruct("Thinking", streamedFields);
 export type ThinkingItem = typeof ThinkingItem.Type;
 
-export const AssistantMessageItem = Schema.TaggedStruct("AssistantMessage", {
-  id: Schema.String,
-  turnId: Schema.String,
-  text: Schema.String,
-  streaming: Schema.Boolean,
-  parentToolUseId: Schema.NullOr(Schema.String),
-  at: Schema.String,
-});
+export const AssistantMessageItem = Schema.TaggedStruct("AssistantMessage", streamedFields);
 export type AssistantMessageItem = typeof AssistantMessageItem.Type;
 
 /** The rest of an output that is only a preview. `seq` is what the whole of it is asked for with. */
@@ -131,20 +126,6 @@ const isStreaming = (item: TimelineItem | undefined, source: Source, tag: Stream
   item.turnId === source.turnId &&
   item.parentToolUseId === source.parentToolUseId;
 
-/** The index of the last item that `matches`, looking back no further than an item that `stop`s it; -1 if none. */
-const findLast = (
-  items: ReadonlyArray<TimelineItem>,
-  matches: (item: TimelineItem) => boolean,
-  stop: (item: TimelineItem) => boolean = () => false,
-): number => {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const item = items[i]!;
-    if (matches(item)) return i;
-    if (stop(item)) return -1;
-  }
-  return -1;
-};
-
 /** A turn's summary comes after `closeTurn`, so nothing before one is still streaming or running. */
 const isTurnSummary = (item: TimelineItem): boolean => item._tag === "TurnSummary";
 
@@ -179,7 +160,7 @@ const closeTurn = (items: Array<TimelineItem>): void => {
 
 /** The index of what `source` is still writing; -1 if there is none. Others may have written since. */
 const findStreaming = (items: ReadonlyArray<TimelineItem>, tag: StreamedItem["_tag"], source: Source): number =>
-  findLast(items, (item) => isStreaming(item, source, tag), isTurnSummary);
+  items.findLastIndex((item) => isStreaming(item, source, tag));
 
 const otherThan = (tag: StreamedItem["_tag"]): StreamedItem["_tag"] =>
   tag === "Thinking" ? "AssistantMessage" : "Thinking";
@@ -277,7 +258,7 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
         output: event.output,
         ...(event.cut !== undefined ? { cut: { seq: stored.seq, ...event.cut } } : {}),
       };
-      const index = findLast(items, (item) => item._tag === "ToolCall" && item.toolUseId === event.toolUseId);
+      const index = items.findLastIndex((item) => item._tag === "ToolCall" && item.toolUseId === event.toolUseId);
       const existing = items[index];
       if (existing?._tag === "ToolCall") {
         items[index] = { ...existing, status, ...output, at };

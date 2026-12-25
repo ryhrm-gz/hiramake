@@ -19,7 +19,6 @@ const start = Effect.gen(function* () {
   const { homeDir } = session;
   return yield* BrowserHost.mount(App, { openTabs: loadOpenTabs(), layout: loadLayout(), homeDir }, root).pipe(
     Layer.provide(Layer.succeed(ServerConnection, session.connection)),
-    Layer.provide(FetchHttpClient.layer),
     Layer.launch,
   );
 }).pipe(Effect.provide(FetchHttpClient.layer));

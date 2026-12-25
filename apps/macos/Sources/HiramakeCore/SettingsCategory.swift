@@ -1,7 +1,7 @@
 import Observation
 
 /// The pages of the settings window.
-public enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
+public enum SettingsCategory: CaseIterable, Identifiable, Sendable {
   case general, notifications, agents, git, worktree, projects
 
   /// As the sidebar lists them.

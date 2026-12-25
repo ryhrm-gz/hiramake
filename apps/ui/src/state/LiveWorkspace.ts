@@ -4,6 +4,7 @@ import { applyStoredEvent, emptyWorkspace, type StoredEvent, WorkspaceState } fr
 import { HiramakeEvents, type EventStreamItem, reconnectSchedule } from "../services/HiramakeEvents";
 import { EventFeed } from "../services/EventFeed";
 import {
+  allWorktreeReads,
   WorktreeGitBranchChanges,
   WorktreeGitDiff,
   WorktreeGitStatus,
@@ -14,26 +15,18 @@ import { ProviderModels } from "../services/ProviderQueries";
 import { WorktreeTerminals } from "../services/TerminalQueries";
 import { isReadOnlyTool } from "../parsers/ToolCallParser";
 
-const invalidateAllGit = Effect.all(
-  [
-    WorktreeGitStatus.invalidate(),
-    WorktreeGitBranchChanges.invalidate(),
-    WorktreeGitDiff.invalidate(),
-    WorktreeFileList.invalidate(),
-    WorktreeFileContent.invalidate(),
-    WorktreeMergedPullRequest.invalidate(),
-  ],
-  { discard: true },
-);
+const invalidateAllGit = Effect.forEach([...allWorktreeReads, WorktreeMergedPullRequest], (read) => read.invalidate(), {
+  discard: true,
+});
 
 /** Where git may have changed: in one folder, or in any. */
-export type GitChange = { readonly path: string } | "anywhere";
+type GitChange = { readonly path: string } | "anywhere";
 
 /**
  * How long git changes are gathered before the worktrees are read again. An agent can finish several tools in a
  * moment, and each new read cancels the one still running.
  */
-export const GIT_REFRESH_WINDOW = "300 millis";
+const GIT_REFRESH_WINDOW = "300 millis";
 
 /** The tools that run now, by thread and tool use id, with their names. */
 export type RunningTools = Map<string, string>;

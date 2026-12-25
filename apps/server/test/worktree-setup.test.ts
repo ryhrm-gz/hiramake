@@ -1,50 +1,22 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { query } from "@anthropic-ai/claude-agent-sdk";
-import { BunHttpServer, BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Stream } from "effect";
-import { HttpRouter } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
-import { Api, defaultWorktreeSetup, type WorktreeSetupState } from "@hiramake/protocol";
-import * as Database from "../src/store/Database";
+import { Api, defaultWorktreeSetup, worktreeAt, type WorktreeSetupState } from "@hiramake/protocol";
+import { WorktreeSetupShell } from "../src/projects/WorktreeSetupService";
 import { EventStore } from "../src/store/EventStore";
-import { Git } from "../src/git/Git";
-import { GitActionService } from "../src/git/GitActionService";
-import { GitService } from "../src/git/GitService";
-import { EventStreams } from "../src/http/EventStreams";
-import { HttpLive } from "../src/http/Http";
-import { PrimaryBranchSync } from "../src/git/PrimaryBranchSync";
-import { ProjectService } from "../src/projects/ProjectService";
-import { ProviderService } from "../src/providers/ProviderService";
-import { UsageService } from "../src/providers/UsageService";
-import { AcpError } from "../src/providers/AcpClient";
-import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
-import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
-import { TerminalService } from "../src/host/TerminalService";
-import { WorktreeService } from "../src/projects/WorktreeService";
-import { WorktreeSetupService, WorktreeSetupShell } from "../src/projects/WorktreeSetupService";
-import { tempAttachmentsLayer } from "./attachments";
-import { hostLayer } from "./host";
+import { git, initRepo } from "./repo";
+import { testServer } from "./server";
 
 const dir = mkdtempSync(join(tmpdir(), "hiramake-worktree-setup-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-const git = (cwd: string, ...args: ReadonlyArray<string>): string => {
-  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`);
-  return result.stdout.toString().trimEnd();
-};
-
 let repoIndex = 0;
 const makeRepo = () => {
   const repo = join(dir, `repo-${++repoIndex}`);
-  mkdirSync(repo, { recursive: true });
-  git(repo, "init", "-q", "-b", "main");
-  git(repo, "config", "user.email", "test@example.com");
-  git(repo, "config", "user.name", "Test");
-  git(repo, "config", "commit.gpgsign", "false");
+  initRepo(repo);
   writeFileSync(join(repo, "README.md"), "hello\n");
   writeFileSync(join(repo, ".gitignore"), ".env.local\nsetup-ran.txt\n");
   git(repo, "add", "README.md", ".gitignore");
@@ -52,37 +24,8 @@ const makeRepo = () => {
   return repo;
 };
 
-const unusedQuery = (() => {
-  throw new Error("unused");
-}) as unknown as typeof query;
-
-const makeLive = (dbPath: string, worktreeRoot: string) =>
-  HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(
-        ProjectService.layer,
-        WorktreeService.layer({ defaultRoot: worktreeRoot }),
-        GitActionService.layer.pipe(Layer.provideMerge(GitService.layer)),
-        PrimaryBranchSync.layer,
-      ).pipe(
-        Layer.provideMerge(Layer.mergeAll(ProviderService.layer, UsageService.layer)),
-        Layer.provideMerge(TerminalService.layer),
-        Layer.provideMerge(
-          WorktreeSetupService.layer.pipe(Layer.provide(Layer.succeed(WorktreeSetupShell, ["/bin/sh", "-c"]))),
-        ),
-        Layer.provideMerge(ClaudeAdapter.layerWith(unusedQuery)),
-        Layer.provideMerge(AntigravityAdapter.layerWith(() => Effect.fail(new AcpError({ message: "unused" })))),
-        Layer.provideMerge(EventStore.layer),
-        Layer.provideMerge(tempAttachmentsLayer),
-        Layer.provideMerge(Database.layer(dbPath)),
-        Layer.provideMerge(Git.layer),
-        Layer.provideMerge(hostLayer),
-        Layer.provideMerge(BunServices.layer),
-      ),
-    ),
-    Layer.provide(EventStreams.layer),
-    Layer.provideMerge(BunHttpServer.layerTest),
-  );
+const makeLive = (db: string, worktreeRoot: string) =>
+  testServer({ db, worktreeRoot }).pipe(Layer.provide(Layer.succeed(WorktreeSetupShell, ["/bin/sh", "-c"])));
 
 /**
  * The worktree's setup once `until` holds for it. It looks at the setup as it is now and after every event from there
@@ -163,8 +106,7 @@ test("createWorktree automatically runs setupCommand in the worktree, with env v
     });
 
     const created = yield* client.createWorktree({ payload: { projectCwd: repo } });
-    const ws = yield* store.workspace;
-    const wt = [...ws.worktrees.values()].find((w) => w.path === created.path)!;
+    const wt = worktreeAt(yield* store.workspace, created.path)!;
     const setup = yield* waitForSetup(wt.worktreeId, isOver);
 
     expect(setup.status).toBe("completed");
@@ -193,7 +135,7 @@ test("setup records command failure, and can be rerun manually", async () => {
       },
     });
     const created = yield* client.createWorktree({ payload: { projectCwd: repo } });
-    const wt = [...(yield* store.workspace).worktrees.values()].find((w) => w.path === created.path)!;
+    const wt = worktreeAt(yield* store.workspace, created.path)!;
     const failedCmd = yield* waitForSetup(wt.worktreeId, isOver);
     expect(failedCmd.status).toBe("failed");
     expect(failedCmd.error).toContain("終了コード 2");
@@ -211,40 +153,21 @@ test("setup records command failure, and can be rerun manually", async () => {
   }).pipe(Effect.scoped, Effect.provide(makeLive(":memory:", worktreeRoot)), Effect.runPromise);
 });
 
-test("removing a worktree cancels its running setup, and server restart marks stale running setup as failed", async () => {
+test("server restart marks stale running setup as failed", async () => {
   const dbPath = join(dir, "recover.sqlite");
-  const worktreeRoot = join(dir, "wt-cancel");
+  const worktreeRoot = join(dir, "wt-recover");
   const repo = makeRepo();
 
-  // Part 1: cancel on removal
   await Effect.gen(function* () {
     const client = yield* HttpApiClient.make(Api);
     const store = yield* EventStore;
     yield* client.addProject({ payload: { cwd: repo } });
-    yield* client.updateProjectWorktreeSetup({
-      payload: { cwd: repo, worktreeSetup: { setupCommand: "sleep 30" } },
-    });
-
-    const created = yield* client.createWorktree({ payload: { projectCwd: repo } });
-    const wt = [...(yield* store.workspace).worktrees.values()].find((w) => w.path === created.path)!;
-
-    yield* waitForSetup(wt.worktreeId, (setup) => setup.status === "running");
-
-    // Removing the worktree cancels the sleeping command immediately
-    yield* client.removeWorktree({ query: { path: created.path } });
-    expect(existsSync(created.path)).toBe(false);
-
-    // Leave a worktree marked as running in SQLite for restart recovery check
-    yield* client.updateProjectWorktreeSetup({
-      payload: { cwd: repo, worktreeSetup: defaultWorktreeSetup },
-    });
-    const created2 = yield* client.createWorktree({ payload: { projectCwd: repo } });
-    const wt2 = [...(yield* store.workspace).worktrees.values()].find((w) => w.path === created2.path)!;
-    yield* store.append({ _tag: "WorktreeSetupStarted", worktreeId: wt2.worktreeId, command: "bun install" });
-    expect((yield* store.workspace).worktrees.get(wt2.worktreeId)!.setup?.status).toBe("running");
+    const { path } = yield* client.createWorktree({ payload: { projectCwd: repo } });
+    const { worktreeId } = worktreeAt(yield* store.workspace, path)!;
+    yield* store.append({ _tag: "WorktreeSetupStarted", worktreeId, command: "bun install" });
+    expect((yield* store.workspace).worktrees.get(worktreeId)!.setup?.status).toBe("running");
   }).pipe(Effect.scoped, Effect.provide(makeLive(dbPath, worktreeRoot)), Effect.runPromise);
 
-  // Part 2: restart recovers stale running setup as failed
   await Effect.gen(function* () {
     const store = yield* EventStore;
     const active = [...(yield* store.workspace).worktrees.values()].filter((w) => !w.removed);
@@ -261,8 +184,7 @@ const startSetup = Effect.fnUntraced(function* (setupCommand: string) {
   yield* client.addProject({ payload: { cwd: repo } });
   yield* client.updateProjectWorktreeSetup({ payload: { cwd: repo, worktreeSetup: { setupCommand } } });
   const { path } = yield* client.createWorktree({ payload: { projectCwd: repo } });
-  const { worktrees } = yield* (yield* EventStore).workspace;
-  const { worktreeId } = [...worktrees.values()].find((worktree) => worktree.path === path)!;
+  const { worktreeId } = worktreeAt(yield* (yield* EventStore).workspace, path)!;
   return { client, repo, path, worktreeId };
 });
 

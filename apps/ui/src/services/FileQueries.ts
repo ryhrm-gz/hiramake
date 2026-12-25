@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect";
 import { Query } from "effect/ui";
 import { FileContent } from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";
-import { CommandError, formatApiError } from "./Commands";
+import { CommandError, orCommandError } from "./Commands";
 
 /** Every file of a worktree except ignored ones. */
 export class WorktreeFileList extends Query.Service<WorktreeFileList>()("hiramake/ui/WorktreeFileList", {
@@ -17,7 +17,7 @@ export class WorktreeFileList extends Query.Service<WorktreeFileList>()("hiramak
       return ({ path }) =>
         client.listFiles({ query: { path } }).pipe(
           Effect.map(({ files }) => files),
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+          orCommandError,
         );
     }),
   );
@@ -32,10 +32,7 @@ export class WorktreeFileContent extends Query.Service<WorktreeFileContent>()("h
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ path, file }) =>
-        client
-          .readFile({ query: { path, file } })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+      return ({ path, file }) => client.readFile({ query: { path, file } }).pipe(orCommandError);
     }),
   );
 }

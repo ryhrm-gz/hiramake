@@ -1,5 +1,4 @@
-import type { WebglAddon as WebglAddonType } from "@xterm/addon-webgl";
-import type { IDisposable, Terminal as XTerm } from "@xterm/xterm";
+import type { Terminal as XTerm } from "@xterm/xterm";
 import { Context, Effect, Option, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
 import { TERMINAL_READ_BYTES, TerminalClientMessage, TerminalServerMessage } from "@hiramake/protocol";
@@ -18,24 +17,20 @@ export type TerminalMountEvent = typeof TerminalMountEvent.Type;
 const encodeClientMessage = Schema.encodeSync(Schema.fromJsonString(TerminalClientMessage));
 const decodeServerMessage = Schema.decodeUnknownOption(Schema.fromJsonString(TerminalServerMessage));
 
-const isToggleShortcut = (ev: KeyboardEvent): boolean => {
-  if (ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key === "`") return true;
-  if (ev.metaKey && !ev.ctrlKey && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === "j") return true;
-  return false;
-};
+const isToggleShortcut = (ev: KeyboardEvent): boolean =>
+  (ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key === "`") ||
+  (ev.metaKey && !ev.ctrlKey && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === "j");
 
 const isNativeClipboardShortcut = (ev: KeyboardEvent, term: XTerm): boolean => {
   if (!ev.metaKey || ev.ctrlKey || ev.altKey || ev.shiftKey) return false;
   const key = ev.key.toLowerCase();
-  if (key === "v") return true;
-  if (key === "c" && term.hasSelection()) return true;
-  return false;
+  return key === "v" || (key === "c" && term.hasSelection());
 };
 
 /** The part of a WebSocket the terminal mount uses. */
 export type TerminalSocketConnection = Pick<
   WebSocket,
-  "binaryType" | "readyState" | "send" | "close" | "onopen" | "onmessage" | "onclose" | "onerror"
+  "binaryType" | "readyState" | "send" | "close" | "onopen" | "onmessage" | "onclose"
 >;
 
 /**
@@ -77,7 +72,6 @@ export const AttachTerminal = Mount.makeStream(
         );
         const wsUrl = yield* signedSocketUrl(connection, `/terminals/${encodeURIComponent(args.terminalId)}/ws`);
 
-        let disposed = false;
         let exited = false;
         let lastCols = 0;
         let lastRows = 0;
@@ -85,8 +79,7 @@ export const AttachTerminal = Mount.makeStream(
 
         const term = new Terminal({
           cursorBlink: true,
-          fontFamily:
-            'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Hiragino Sans", "BIZ UDGothic", "Yu Gothic UI", "Noto Sans Mono CJK JP", monospace',
+          fontFamily: getComputedStyle(node).getPropertyValue("--font-mono"),
           fontSize: 13,
           lineHeight: 1.35,
           scrollback: 5000,
@@ -95,9 +88,7 @@ export const AttachTerminal = Mount.makeStream(
 
         const fitAddon = new FitAddon();
         const webLinksAddon = new WebLinksAddon((_event, uri) => {
-          if (typeof window !== "undefined") {
-            window.open(uri, "_blank", "noopener,noreferrer");
-          }
+          window.open(uri, "_blank", "noopener,noreferrer");
         });
 
         term.loadAddon(fitAddon);
@@ -108,31 +99,15 @@ export const AttachTerminal = Mount.makeStream(
           term.options.theme = terminalTheme(node);
         });
 
-        let webglAddon: WebglAddonType | null = null;
-        let contextLossSub: IDisposable | null = null;
         try {
-          const addon = new WebglAddon();
-          term.loadAddon(addon);
-          webglAddon = addon;
-          contextLossSub = addon.onContextLoss(() => {
-            contextLossSub?.dispose();
-            contextLossSub = null;
-            try {
-              webglAddon?.dispose();
-            } catch {
-              // ignore
-            }
-            webglAddon = null;
-          });
+          const webglAddon = new WebglAddon();
+          term.loadAddon(webglAddon);
+          webglAddon.onContextLoss(() => webglAddon.dispose());
         } catch {
           // WebGL2 unavailable; fall back to the default DOM renderer.
         }
 
-        term.attachCustomKeyEventHandler((ev) => {
-          if (isToggleShortcut(ev)) return false;
-          if (isNativeClipboardShortcut(ev, term)) return false;
-          return true;
-        });
+        term.attachCustomKeyEventHandler((ev) => !isToggleShortcut(ev) && !isNativeClipboardShortcut(ev, term));
 
         const ws = sockets.open(wsUrl);
         ws.binaryType = "arraybuffer";
@@ -142,7 +117,7 @@ export const AttachTerminal = Mount.makeStream(
         });
 
         const sendResize = () => {
-          if (disposed || node.clientWidth <= 0 || node.clientHeight <= 0) return;
+          if (node.clientWidth <= 0 || node.clientHeight <= 0) return;
           fitAddon.fit();
           const { cols, rows } = term;
           if (cols > 0 && rows > 0 && (cols !== lastCols || rows !== lastRows)) {
@@ -155,34 +130,23 @@ export const AttachTerminal = Mount.makeStream(
         };
 
         const scheduleFit = () => {
-          if (disposed || rafId !== null || typeof window === "undefined") return;
+          if (rafId !== null) return;
           rafId = window.requestAnimationFrame(() => {
             rafId = null;
             sendResize();
           });
         };
 
-        const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => scheduleFit()) : null;
-        ro?.observe(node);
+        const ro = new ResizeObserver(() => scheduleFit());
+        ro.observe(node);
 
         const dataSub = term.onData((data) => {
-          if (!disposed && !exited && ws.readyState === WebSocket.OPEN) {
+          if (!exited && ws.readyState === WebSocket.OPEN) {
             ws.send(encodeClientMessage({ _tag: "Input", data }));
           }
         });
 
-        const resizeSub = term.onResize(({ cols, rows }) => {
-          if (!disposed && cols > 0 && rows > 0 && (cols !== lastCols || rows !== lastRows)) {
-            lastCols = cols;
-            lastRows = rows;
-            if (ws.readyState === WebSocket.OPEN) {
-              ws.send(encodeClientMessage({ _tag: "Resize", cols, rows }));
-            }
-          }
-        });
-
         ws.onopen = () => {
-          if (disposed) return;
           lastCols = 0;
           lastRows = 0;
           sendResize();
@@ -193,7 +157,6 @@ export const AttachTerminal = Mount.makeStream(
         };
 
         ws.onmessage = (ev) => {
-          if (disposed) return;
           if (ev.data instanceof ArrayBuffer) {
             showOutput(new Uint8Array(ev.data));
             return;
@@ -212,36 +175,21 @@ export const AttachTerminal = Mount.makeStream(
         };
 
         ws.onclose = () => {
-          if (!disposed && !exited) {
-            Queue.offerUnsafe(queue, { _tag: "Disconnected" });
-          }
+          if (!exited) Queue.offerUnsafe(queue, { _tag: "Disconnected" });
         };
 
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            disposed = true;
-            if (rafId !== null && typeof window !== "undefined") {
-              window.cancelAnimationFrame(rafId);
-            }
-            ro?.disconnect();
+            if (rafId !== null) window.cancelAnimationFrame(rafId);
+            ro.disconnect();
             stopFollowingColorScheme();
             dataSub.dispose();
-            resizeSub.dispose();
             ws.onopen = null;
             ws.onmessage = null;
             ws.onclose = null;
-            ws.onerror = null;
             if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
               ws.close(1000, "Detached");
             }
-            contextLossSub?.dispose();
-            contextLossSub = null;
-            try {
-              webglAddon?.dispose();
-            } catch {
-              // ignore
-            }
-            webglAddon = null;
             term.dispose();
           }),
         );

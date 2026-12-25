@@ -107,7 +107,7 @@ export const branchFile = (
 ): GitBranchFile => ({ path, origPath, kind, additions, deletions, binary: false });
 
 /** A small unified diff of one hunk that changes a style block. */
-export const samplePatch = (file: string): string =>
+const samplePatch = (file: string): string =>
   [
     `diff --git a/${file} b/${file}`,
     "index 3b18e51..a9c4d2f 100644",
@@ -142,7 +142,7 @@ export const longPatch = (file: string, lines: number): string =>
     "",
   ].join("\n");
 
-export interface GitFixture {
+interface GitFixture {
   /** One status for every path, or one per path (the App asks for each worktree). */
   readonly status: GitStatus | ((path: string) => GitStatus);
   /** What every worktree with a base branch changed since it left that branch. */
@@ -171,7 +171,6 @@ export const gitLayer = (fixture: GitFixture) => {
     WorktreeGitBranchChanges.toLayer(({ path }) => {
       const files = fixture.branchFiles ?? [];
       return Effect.succeed({
-        path,
         baseBranch: statusOf(path).baseBranch ?? "main",
         files,
         totalFiles: files.length,
@@ -181,7 +180,6 @@ export const gitLayer = (fixture: GitFixture) => {
     WorktreeGitDiff.toLayer(({ path, file, scope }) => {
       const entry = statusOf(path).files.find((f) => f.path === file);
       return Effect.succeed({
-        path,
         file,
         scope,
         patch: entry?.binary === true ? "" : (fixture.patches?.[file] ?? samplePatch(file)),
@@ -207,8 +205,6 @@ export const gitLoadingLayer = Layer.mergeAll(
   WorktreeGitBranchChanges.toLayer(() => Effect.never),
   WorktreeGitDiff.toLayer(() => Effect.never),
   RefreshWorktreeGit.toLayer(() => Effect.void),
-  RefreshAllWorktreeGit.toLayer(() => Effect.void),
-  PullPrimaryBranches.toLayer(() => Effect.void),
   CopyText.toLayer(({ text }) => Effect.succeed({ text })),
 );
 
@@ -219,7 +215,5 @@ export const gitFailureLayer = (message: string) =>
     WorktreeGitBranchChanges.toLayer(() => Effect.fail(new CommandError({ message }))),
     WorktreeGitDiff.toLayer(() => Effect.fail(new CommandError({ message }))),
     RefreshWorktreeGit.toLayer(() => Effect.void),
-    RefreshAllWorktreeGit.toLayer(() => Effect.void),
-    PullPrimaryBranches.toLayer(() => Effect.void),
     CopyText.toLayer(({ text }) => Effect.succeed({ text })),
   );

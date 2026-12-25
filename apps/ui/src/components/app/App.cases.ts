@@ -2,7 +2,7 @@ import { Layer } from "effect";
 import { Case } from "effect/ui/testing";
 import { AppNoDeps } from "./App";
 import { autoTabId } from "./lib/tabs";
-import { appCommandsLayer, appCommandsPendingLayer, providerModelsLayer } from "../../fixtures/commands";
+import { appCommandsLayer, providerModelsLayer } from "../../fixtures/commands";
 import { fileQueriesLayer } from "../../fixtures/files";
 import { branchFile, gitLayer, makeGitStatus, modifiedFile, stagedFile, untrackedFile } from "../../fixtures/git";
 import {
@@ -27,7 +27,7 @@ import {
   sampleProviderCatalog,
   sampleWorkspace,
 } from "../../fixtures/workspace";
-import { defaultLayout } from "../../state/Layout";
+import { type AppModel, initialModel } from "./lib/AppModel";
 
 /** Git status per folder of `sampleWorkspace`. */
 const gitByPath = (path: string) => {
@@ -74,7 +74,7 @@ const platform = Layer.mergeAll(
     ],
   }),
   fileQueriesLayer(),
-  terminalsLayer([makeTerminalInfo("term-1"), makeTerminalInfo("term-2", { title: "bun run dev" })]),
+  terminalsLayer([makeTerminalInfo("terminal-1"), makeTerminalInfo("terminal-2")]),
   terminalSocketLayer(),
   providerModelsLayer(sampleProviderCatalog),
   appCommandsLayer({ pickedDirectory: "/Users/me/src/new-project", confirmRemove: true }),
@@ -84,27 +84,15 @@ const platform = Layer.mergeAll(
 const withWorkspace = (layer: Layer.Layer<any, never, any>) => Layer.mergeAll(layer, sampleThreadsLayer, platform);
 const sample = withWorkspace(liveWorkspaceLayer(sampleWorkspace()));
 
-/** The App's Model: what `init` starts from, with `overrides`. */
-const model = (overrides: Partial<Case.Case<typeof AppNoDeps>["model"] & object> = {}) => ({
-  selectedWorktree: null,
-  pendingSeq: null,
-  tabs: {},
-  nextTabId: 1,
-  creatingWorktrees: [],
-  removingWorktrees: [],
-  runningSetups: [],
-  dismissedSetupErrors: [],
-  gitOperations: {},
-  ...defaultLayout,
-  lastTerminals: {},
-  sidePanelInFront: true,
-  sidePanelShown: false,
-  terminalTakesKeyboard: false,
-  error: null,
-  ...overrides,
-});
+const model = (overrides: Partial<AppModel>): AppModel => ({ ...initialModel(), ...overrides });
 
 const threadTab = (threadId: string) => ({ _tag: "Thread" as const, threadId });
+
+/** The project's folder, on its main thread. */
+const mainThread: Partial<AppModel> = {
+  selectedWorktree: FIXTURE_CWD,
+  tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
+};
 
 const props = { homeDir: FIXTURE_HOME };
 
@@ -115,10 +103,7 @@ export const AppCases = Case.make(AppNoDeps, {
   opened: { props, layer: sample },
   thread: {
     props,
-    model: model({
-      selectedWorktree: FIXTURE_CWD,
-      tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
-    }),
+    model: model(mainThread),
     layer: sample,
   },
   approvalWaiting: {
@@ -161,8 +146,7 @@ export const AppCases = Case.make(AppNoDeps, {
   files: {
     props,
     model: model({
-      selectedWorktree: FIXTURE_CWD,
-      tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
+      ...mainThread,
       sidePanelOpen: true,
       sidePanelShown: true,
       sidePanelTabs: { [FIXTURE_CWD]: { items: ["files"], active: "files" } },
@@ -173,8 +157,7 @@ export const AppCases = Case.make(AppNoDeps, {
   sidePanelLauncher: {
     props,
     model: model({
-      selectedWorktree: FIXTURE_CWD,
-      tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
+      ...mainThread,
       sidePanelOpen: true,
       sidePanelShown: true,
     }),
@@ -184,8 +167,7 @@ export const AppCases = Case.make(AppNoDeps, {
   sidePanelFull: {
     props,
     model: model({
-      selectedWorktree: FIXTURE_CWD,
-      tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
+      ...mainThread,
       sidePanelOpen: true,
       sidePanelShown: true,
       sidePanelFull: true,
@@ -196,8 +178,7 @@ export const AppCases = Case.make(AppNoDeps, {
   changes: {
     props,
     model: model({
-      selectedWorktree: FIXTURE_CWD,
-      tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
+      ...mainThread,
       sidePanelOpen: true,
       sidePanelShown: true,
       sidePanelTabs: { [FIXTURE_CWD]: { items: ["changes", "files", "terminal-1"], active: "changes" } },
@@ -207,8 +188,7 @@ export const AppCases = Case.make(AppNoDeps, {
   terminal: {
     props,
     model: model({
-      selectedWorktree: FIXTURE_CWD,
-      tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
+      ...mainThread,
       sidePanelOpen: true,
       sidePanelShown: true,
       sidePanelTabs: { [FIXTURE_CWD]: { items: ["terminal-1", "terminal-2"], active: "terminal-1" } },
@@ -255,19 +235,13 @@ export const AppCases = Case.make(AppNoDeps, {
   },
   reconnecting: {
     props,
-    model: model({
-      selectedWorktree: FIXTURE_CWD,
-      tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
-    }),
+    model: model(mainThread),
     layer: withWorkspace(liveWorkspaceReconnectingLayer(sampleWorkspace())),
   },
   /** A turn plays out through the live streams, one frame every 1.2s. */
   replay: {
     props,
-    model: model({
-      selectedWorktree: FIXTURE_CWD,
-      tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
-    }),
+    model: model(mainThread),
     layer: Layer.mergeAll(liveReplayLayer(replayFrames(), "1200 millis"), platform),
   },
 });

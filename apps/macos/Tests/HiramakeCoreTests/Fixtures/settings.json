@@ -73,6 +73,7 @@
     { "deleteThreadsWithWorktree": false },
     { "deleteBranchWithWorktree": false },
     { "pullPrimaryBranch": false },
+    { "branchNaming": { "provider": "claude", "model": null, "effort": null } },
     { "branchNaming": null },
     { "agents": { "claude": { "permissionMode": "bypassPermissions" } } },
     { "agents": { "claude": { "defaultEffort": "medium" } } },

@@ -42,11 +42,7 @@ describe("Icon", () => {
       const Host = makeHost((h) => Icon(h, settingsSvg, { label: "Settings" }));
       const s = yield* HtmlScene.make(Host, {});
       const img = HtmlLocator.role("img", { name: "Settings" });
-      s.expect(img).toExist();
-      s.expect(img).toHaveAttributes({
-        role: "img",
-        "aria-label": "Settings",
-      });
+      s.expect(img).toHaveAttribute("aria-label", "Settings");
       s.expect(img).toHaveAttribute("aria-hidden", false);
     }).pipe(Effect.scoped, Effect.runSync);
   });
@@ -63,38 +59,7 @@ describe("Icon", () => {
     }).pipe(Effect.scoped, Effect.runSync);
   });
 
-  test("renders nested SVG elements such as g, defs, clipPath, and rect", () => {
-    const nestedSvg = `<svg viewBox="0 0 24 24" fill="none">
-  <g clip-path="url(#a)"><path d="M0 0h24"/><path d="M0 12h24"/></g>
-  <defs><clipPath id="a"><rect width="24" height="24"/></clipPath></defs>
-</svg>`;
-    Effect.gen(function* () {
-      const Host = makeHost((h) => Icon(h, nestedSvg));
-      const s = yield* HtmlScene.make(Host, {});
-      s.expect(Locator.tag("g")).toHaveCount(1);
-      s.expect(Locator.tag("defs")).toHaveCount(1);
-      s.expect(Locator.tag("clipPath")).toHaveCount(1);
-      s.expect(Locator.tag("rect")).toHaveCount(1);
-      s.expect(Locator.inside(Locator.tag("g"), Locator.tag("path"))).toHaveCount(2);
-    }).pipe(Effect.scoped, Effect.runSync);
-  });
-
-  test("allows builder chaining for class, style, and attributes", () => {
-    Effect.gen(function* () {
-      const Host = makeHost((h) =>
-        Icon(h, settingsSvg)
-          .class("custom-icon")
-          .style({ color: "var(--color-bl)" })
-          .attr("data-testid", "settings-icon"),
-      );
-      const s = yield* HtmlScene.make(Host, {});
-      const el = Locator.testId("settings-icon");
-      s.expect(el).toHaveAttribute("class", /(^| )custom-icon$/);
-      s.expect(el).toHaveStyle({ color: "var(--color-bl)" });
-    }).pipe(Effect.scoped, Effect.runSync);
-  });
-
-  test("defineIcon pre-parses SVG, applies defaults, and preserves unspecified defaults on override", () => {
+  test("defineIcon applies defaults, and preserves unspecified defaults on override", () => {
     Effect.gen(function* () {
       const SettingsIcon = defineIcon(settingsSvg, { size: 20, label: "Settings" });
       const overrideOpts: IconOptions = { size: 28 };

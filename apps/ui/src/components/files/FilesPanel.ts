@@ -2,12 +2,10 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "effect/ui/kit";
 import { CopyText, failureMessage, ShowToast } from "../../services/Commands";
 import { WorktreeFileContent, WorktreeFileList } from "../../services/FileQueries";
 import { RefreshWorktreeGit } from "../../services/GitQueries";
-import { CenterState, LoadingState } from "../kit/CenterState";
-import { buttonClass } from "../kit/lib/styles";
+import { CenterState, LoadingState, ReadFailure } from "../kit/CenterState";
 import { FileTree } from "./FileTree";
 import { FileView } from "./FileView";
 import { FilesPanelMessage, FilesPanelModel } from "./lib/FilesPanelModel";
@@ -59,7 +57,7 @@ const FilesPanelDef = Html.component({
  * section panel
  * ├─ FilesHeader
  * ├─ div copy error
- * └─ LoadingState | CenterState (failed) | browser
+ * └─ LoadingState | ReadFailure | browser
  * ```
  */
 export const FilesPanelNoDeps = FilesPanelDef.make({
@@ -67,7 +65,7 @@ export const FilesPanelNoDeps = FilesPanelDef.make({
   update: {
     SelectedFile: ($, { file }) => $.evolve({ selected: file, copyError: null }),
     ToggledTree: ($) => $.evolve({ treeOpen: (open) => !open }),
-    ClickedRefresh: ($) => ($.props.connected ? $.run(RefreshWorktreeGit.make({ path: $.props.path })) : $.model),
+    ClickedRefresh: ($) => $.run(RefreshWorktreeGit.make({ path: $.props.path })),
     ClickedCopyPath: ($, { file }) =>
       $.evolve({ copyError: null }).run(
         CopyText.make({ text: file }).pipe(
@@ -99,15 +97,12 @@ export const FilesPanelNoDeps = FilesPanelDef.make({
               ? LoadingState(h, "ファイルを読み込み中…")
               : CenterState(h, { text: "サーバー接続を待機中…" }),
           onFailure: ({ cause }) =>
-            CenterState(h, {
+            ReadFailure(h, {
               heading: "ファイルを読み込めませんでした",
               text: failureMessage(cause),
-              alert: true,
-            }).children(
-              Button(h, { props: { disabled: !h.props.connected }, onPress: FilesPanelMessage.ClickedRefresh() })
-                .class(buttonClass("secondary"))
-                .children("再試行"),
-            ),
+              connected: h.props.connected,
+              onRetry: FilesPanelMessage.ClickedRefresh(),
+            }),
           onSuccess: () => browser(h, model),
         }),
       );

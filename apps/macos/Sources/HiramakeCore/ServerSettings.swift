@@ -65,12 +65,6 @@ public struct ModelChoice: Codable, Equatable, Sendable {
   public var model: String?
   public var effort: EffortLevel?
 
-  public init(provider: ProviderKind, model: String? = nil, effort: EffortLevel? = nil) {
-    self.provider = provider
-    self.model = model
-    self.effort = effort
-  }
-
   /// The server wants the nulls written out.
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
@@ -86,8 +80,6 @@ public struct AgentSettings: Decodable, Equatable, Sendable {
   public var defaultEffort: EffortLevel?
   /// Those offered in the prompt's model menu; nil for all.
   public var visibleModels: [String]?
-
-  public init() {}
 }
 
 public struct ServerSettings: Decodable, Equatable, Sendable {
@@ -100,8 +92,6 @@ public struct ServerSettings: Decodable, Equatable, Sendable {
   public var branchNaming: ModelChoice?
   public var agents: [ProviderKind: AgentSettings] = [:]
 
-  public init() {}
-
   public func agent(_ provider: ProviderKind) -> AgentSettings {
     agents[provider] ?? AgentSettings()
   }
@@ -109,11 +99,7 @@ public struct ServerSettings: Decodable, Equatable, Sendable {
 
 /// What the server runs for a project right after it creates a worktree for it.
 public struct WorktreeSetup: Codable, Equatable, Sendable {
-  public var setupCommand: String
-
-  public init(setupCommand: String = "") {
-    self.setupCommand = setupCommand
-  }
+  public var setupCommand = ""
 }
 
 public struct Project: Decodable, Equatable, Identifiable, Sendable {
@@ -123,12 +109,6 @@ public struct Project: Decodable, Equatable, Identifiable, Sendable {
 
   public var id: String { projectId }
   public var name: String { URL(filePath: cwd).lastPathComponent }
-
-  public init(projectId: String, cwd: String, worktreeSetup: WorktreeSetup = WorktreeSetup()) {
-    self.projectId = projectId
-    self.cwd = cwd
-    self.worktreeSetup = worktreeSetup
-  }
 }
 
 public struct ProviderModel: Decodable, Equatable, Identifiable, Sendable {
@@ -137,12 +117,6 @@ public struct ProviderModel: Decodable, Equatable, Identifiable, Sendable {
   public var description: String?
   public var resolvedModel: String?
   public var supportedEfforts: [EffortLevel]?
-
-  public init(id: String, name: String, supportedEfforts: [EffortLevel]? = nil) {
-    self.id = id
-    self.name = name
-    self.supportedEfforts = supportedEfforts
-  }
 }
 
 /// The models a provider has.
@@ -152,12 +126,6 @@ public struct ProviderCatalog: Decodable, Equatable, Sendable {
   public var defaultModelId: String?
   /// Why there are none.
   public var error: String?
-
-  public init(provider: ProviderKind, models: [ProviderModel], defaultModelId: String? = nil) {
-    self.provider = provider
-    self.models = models
-    self.defaultModelId = defaultModelId
-  }
 
   /// The levels of a model, or of the default one for nil.
   public func efforts(of model: String?) -> [EffortLevel] {

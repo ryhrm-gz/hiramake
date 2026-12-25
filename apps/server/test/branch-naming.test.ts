@@ -1,43 +1,25 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Schedule, Stream } from "effect";
 import { type AppEvent, type GitAction, hasInitialBranch, type StoredEvent, worktreeAt } from "@hiramake/protocol";
 import { BranchNamingLive, firstPrompt, parseBranchName } from "../src/projects/BranchNaming";
-import * as Database from "../src/store/Database";
 import { EventStore } from "../src/store/EventStore";
-import { Git } from "../src/git/Git";
 import { ProjectService } from "../src/projects/ProjectService";
 import { ProviderService } from "../src/providers/ProviderService";
-import { AcpError } from "../src/providers/AcpClient";
-import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
-import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
-import { TerminalService } from "../src/host/TerminalService";
 import { WorktreeNameGenerator, WorktreeService } from "../src/projects/WorktreeService";
-import { WorktreeSetupService } from "../src/projects/WorktreeSetupService";
-import { tempAttachmentsLayer } from "./attachments";
+import { commit, git, initRepo } from "./repo";
+import { testServices } from "./server";
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-branch-naming-")));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-const git = (cwd: string, ...args: ReadonlyArray<string>) => {
-  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`);
-  return result.stdout.toString().trim();
-};
-const commit = (cwd: string, message: string) => git(cwd, "commit", "-q", "--allow-empty", "-m", message);
-
 let repos = 0;
 const makeRepo = () => {
   const path = join(dir, `repo-${++repos}`);
-  mkdirSync(path);
-  git(path, "init", "-q", "-b", "main");
-  git(path, "config", "user.email", "test@example.com");
-  git(path, "config", "user.name", "test");
-  git(path, "config", "commit.gpgsign", "false");
+  initRepo(path);
   commit(path, "init");
   return path;
 };
@@ -75,24 +57,12 @@ const makeClaude = (answer: (call: number) => string) => {
 const makeLive = (queryFn: typeof query, names?: ReadonlyArray<string>) => {
   const left = [...(names ?? [])];
   return BranchNamingLive.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(ProjectService.layer, WorktreeService.layer({ defaultRoot: join(dir, "worktrees") })),
-    ),
+    Layer.provideMerge(testServices({ query: queryFn, worktreeRoot: join(dir, "worktrees") })),
     Layer.provide(
       names === undefined
         ? Layer.empty
         : Layer.succeed(WorktreeNameGenerator, { generate: Effect.sync(() => left.shift() ?? "exhausted") }),
     ),
-    Layer.provideMerge(ProviderService.layer),
-    Layer.provideMerge(TerminalService.layer),
-    Layer.provideMerge(WorktreeSetupService.layer),
-    Layer.provideMerge(ClaudeAdapter.layerWith(queryFn)),
-    Layer.provideMerge(AntigravityAdapter.layerWith(() => Effect.fail(new AcpError({ message: "unused" })))),
-    Layer.provideMerge(EventStore.layer),
-    Layer.provideMerge(tempAttachmentsLayer),
-    Layer.provideMerge(Database.layer(":memory:")),
-    Layer.provideMerge(Git.layer),
-    Layer.provideMerge(BunServices.layer),
   );
 };
 
@@ -155,8 +125,7 @@ test("the first prompt names the branch while its turn still runs, and the folde
     ]);
 
     // Removing the worktree later deletes the renamed branch.
-    const removed = yield* (yield* WorktreeService).removeWorktree(path);
-    expect(removed.branchDeleted).toBe(true);
+    yield* (yield* WorktreeService).removeWorktree(path);
     expect(git(repo, "branch", "--format=%(refname:short)")).toBe("main");
   }).pipe(Effect.scoped, Effect.provide(makeLive(queryFn, ["wt-first"])), Effect.runPromise);
 });
@@ -271,8 +240,7 @@ test("discardWorktree removes only a worktree nothing was done in", async () => 
     writeFileSync(join(withFile.path, "note.txt"), "x");
     commit(withCommit.path, "work");
 
-    const removed = yield* discardWorktree(unused.path);
-    expect(removed).toMatchObject({ deletedThreadIds: [], branchDeleted: true });
+    yield* discardWorktree(unused.path);
     expect(existsSync(unused.path)).toBe(false);
     expect(git(repo, "branch", "--list", unused.branch)).toBe("");
 

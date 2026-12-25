@@ -6,9 +6,14 @@ import { AppNoDeps } from "../../src/components/app/App";
 import { AppMessage } from "../../src/components/app/lib/AppModel";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
-import { sampleProviderCatalog } from "../../src/fixtures/workspace";
+import {
+  makeProject,
+  makeThread,
+  makeWorkspace,
+  makeWorktree,
+  sampleProviderCatalog,
+} from "../../src/fixtures/workspace";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
-import { makeProject, makeThread, makeWorkspace, makeWorktree } from "./lib/builders";
 import { childProps } from "./lib/scene";
 
 test("App opens the thread picked in a notification, in whatever worktree it is", () => {

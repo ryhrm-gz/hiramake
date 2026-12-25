@@ -10,6 +10,7 @@ import {
   approval,
   assistantMessage,
   at,
+  claudeProps,
   errorNotice,
   FIXTURE_CWD,
   makeThread,
@@ -22,16 +23,22 @@ import {
   userMessage,
 } from "../../fixtures/workspace";
 import type { TimelineItem } from "../../state/Timeline";
-import { ApprovalCardMessage, ApprovalCardNoDeps } from "./ApprovalCard";
+import { ApprovalCardNoDeps } from "./ApprovalCard";
+import { ApprovalCardMessage } from "./lib/ApprovalCardModel";
+import { ThreadPanelMessage } from "./lib/ThreadPanelModel";
 import { ThreadPanelNoDeps } from "./ThreadPanel";
 
 const file = (rel: string) => `${FIXTURE_CWD}/${rel}`;
-const claudeCatalog = sampleProviderCatalog.find((e) => e.provider === "claude") ?? null;
 const antigravityCatalog = sampleProviderCatalog.find((e) => e.provider === "antigravity") ?? null;
-const claudeProps = { agentSettings: defaultSettings.agents.claude, providerCatalog: claudeCatalog };
 const antigravityProps = {
   agentSettings: defaultSettings.agents.antigravity,
   providerCatalog: antigravityCatalog,
+};
+
+const runningProps = {
+  thread: makeThread({ status: "running", activeTurnId: "turn-1" }),
+  connected: true,
+  ...claudeProps,
 };
 
 const longMarkdown = [
@@ -146,11 +153,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
     ]),
   },
   streaming: {
-    props: {
-      thread: makeThread({ status: "running", activeTurnId: "turn-1" }),
-      connected: true,
-      ...claudeProps,
-    },
+    props: runningProps,
     layer: withItems([
       userMessage("テストが落ちている原因を調べて"),
       thinking("Let me run the failing test first to see the error message.", { streaming: false }),
@@ -160,20 +163,12 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
   },
   /** An answer that is written out over some seconds, until it is longer than the timeline is high. */
   replying: {
-    props: {
-      thread: makeThread({ status: "running", activeTurnId: "turn-1" }),
-      connected: true,
-      ...claudeProps,
-    },
+    props: runningProps,
     layer: Layer.mergeAll(threadCommandsLayer, git, liveThreadsReplayLayer(replyFrames(), "80 millis")),
   },
   /** Between two messages, on its way through a run of steps. */
   working: {
-    props: {
-      thread: makeThread({ status: "running", activeTurnId: "turn-1" }),
-      connected: true,
-      ...claudeProps,
-    },
+    props: runningProps,
     layer: withItems([
       userMessage("テストが落ちている原因を調べて"),
       assistantMessage("まず失敗しているテストを確認します。"),
@@ -336,7 +331,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
   },
   sendFailed: {
     props: { thread: makeThread(), connected: true, ...claudeProps },
-    model: { error: "このスレッドではすでにターンが実行中です" },
+    messages: [ThreadPanelMessage.FailedAction({ message: "このスレッドではすでにターンが実行中です" })],
     layer: withItems(typicalTurn(), threadCommandsFailingLayer("このスレッドではすでにターンが実行中です")),
   },
   disconnected: {
@@ -357,7 +352,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
         defaultEffort: null,
         visibleModels: ["sonnet", "haiku"],
       },
-      providerCatalog: claudeCatalog,
+      providerCatalog: claudeProps.providerCatalog,
     },
     layer: withItems(typicalTurn()),
   },

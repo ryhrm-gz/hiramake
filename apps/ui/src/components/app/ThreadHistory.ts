@@ -15,7 +15,6 @@ import { defineIcon } from "../icon/Icon";
 import { CenterState } from "../kit/CenterState";
 import { iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
-import { approvalsLabel } from "./lib/labels";
 import trashSvg from "../icon/svg/trash.svg" with { type: "text" };
 
 const TrashIcon = defineIcon(trashSvg, { size: 14 });
@@ -151,7 +150,7 @@ const HistoryRowStatus = (h: H, item: HistoryThreadItem) =>
       "shrink-0 min-w-5 text-2xs group-hover/thread:opacity-0 group-has-[[data-delete]:focus-visible]/thread:opacity-0",
       item.approvalCount > 0 ? "text-ye-tx" : "text-bl-tx",
     )
-    .children(item.approvalCount > 0 ? approvalsLabel(item.approvalCount) : item.status === "running" && "実行中");
+    .children(item.approvalCount > 0 ? `承認待ち ${item.approvalCount}` : item.status === "running" && "実行中");
 
 const DeleteThreadButton = (h: H, item: HistoryThreadItem, enabled: boolean) =>
   withTip(h, {

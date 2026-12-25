@@ -29,37 +29,25 @@ export const quietIconPressClass = `${colorTransition} ${iconPress}`;
 const BUTTON_TONES = {
   primary: `border-tx bg-tx text-bg enabled:hover:opacity-85 ${fadeTransition}`,
   secondary: `border-ui-2 bg-ui text-tx enabled:hover:bg-ui-2 ${colorTransition}`,
-  quiet: `border-transparent bg-transparent text-tx-2 enabled:hover:bg-ui enabled:hover:text-tx ${colorTransition}`,
   danger: `border-re-ui bg-transparent text-re-tx enabled:hover:bg-re-bg ${colorTransition}`,
 } as const;
-export type ButtonTone = keyof typeof BUTTON_TONES;
+type ButtonTone = keyof typeof BUTTON_TONES;
 
 const BUTTON_SIZES = {
   md: "px-3 py-1.75 text-sm",
-  sm: "px-2.5 py-1 text-xs",
   xs: "px-2 py-0.75 text-2xs",
 } as const;
-export type ButtonSize = keyof typeof BUTTON_SIZES;
+type ButtonSize = keyof typeof BUTTON_SIZES;
 
 /** A button with a text label. */
 export const buttonClass = (tone: ButtonTone, size: ButtonSize = "md"): string =>
   `inline-flex items-center justify-center gap-1.5 rounded-lg border font-medium whitespace-nowrap cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${focusRing} ${textPress} ${BUTTON_TONES[tone]} ${BUTTON_SIZES[size]}`;
 
-/** A borderless button that fills on hover, for the title bar and the sidebar; `active` while what it toggles is on. */
-const quietButton = (active: boolean): string =>
-  `inline-flex items-center justify-center rounded-md leading-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${focusRing} ${quietIconPressClass} ${
-    active ? "bg-ui text-tx" : "text-tx-2 enabled:hover:bg-ui enabled:hover:text-tx"
+/** A borderless square button holding one icon, which fills on hover; `active` while what it toggles is on. */
+export const iconButtonClass = (options: { readonly active?: boolean } = {}): string =>
+  `inline-flex items-center justify-center size-7 rounded-md leading-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${focusRing} ${quietIconPressClass} ${
+    options.active === true ? "bg-ui text-tx" : "text-tx-2 enabled:hover:bg-ui enabled:hover:text-tx"
   }`;
-
-const ICON_BUTTON_SIZES = {
-  md: "size-7",
-  sm: "size-5",
-} as const;
-
-/** A square quiet button holding one icon. */
-export const iconButtonClass = (
-  options: { readonly active?: boolean; readonly size?: keyof typeof ICON_BUTTON_SIZES } = {},
-): string => `${quietButton(options.active === true)} ${ICON_BUTTON_SIZES[options.size ?? "md"]}`;
 
 /** A round button holding one icon, over what scrolls below it. */
 export const floatingIconButtonClass = `inline-flex items-center justify-center size-8 rounded-full border border-ui-2 bg-bg-2 text-tx-2 shadow-popup cursor-pointer enabled:hover:bg-ui enabled:hover:text-tx ${focusRing} ${quietIconPressClass}`;
@@ -67,20 +55,9 @@ export const floatingIconButtonClass = `inline-flex items-center justify-center 
 /** A button with an icon and a label, over what scrolls below it. */
 export const floatingButtonClass = `inline-flex items-center justify-center gap-1.5 h-8 pl-2.5 pr-3 rounded-full border border-ui-2 bg-bg-2 text-tx text-xs font-medium whitespace-nowrap shadow-popup cursor-pointer enabled:hover:bg-ui ${focusRing} ${colorTransition} ${textPress}`;
 
-const BADGE_TONES = {
-  neutral: "bg-ui text-tx-2",
-  running: "bg-bl-bg-2 text-bl-tx",
-  completed: "bg-gr-bg-2 text-gr-tx",
-  idle: "bg-gr-bg-2 text-gr-tx",
-  error: "bg-re-bg-2 text-re-tx",
-  approval: "bg-ye-bg-2 text-ye-tx",
-  subagent: "bg-pu-bg-2 text-pu-tx",
-} as const;
-export type BadgeTone = keyof typeof BADGE_TONES;
-
-/** A pill with a status word in it. */
-export const badgeClass = (tone: BadgeTone = "neutral"): string =>
-  `rounded-full px-1.75 py-0.5 text-2xs font-medium lowercase whitespace-nowrap ${BADGE_TONES[tone]}`;
+/** The pill that says a subagent did it. */
+export const subagentBadgeClass =
+  "rounded-full px-1.75 py-0.5 text-2xs font-medium lowercase whitespace-nowrap bg-pu-bg-2 text-pu-tx";
 
 /** A text input. */
 export const inputClass =

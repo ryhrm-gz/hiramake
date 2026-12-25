@@ -18,7 +18,7 @@ const CollapseIcon = defineIcon(chevronUpSvg, { size: 14 });
 const chevronClass = `${foldChevronMotionClass} group-hover/activity:opacity-100 group-open/activity:opacity-100 group-open/activity:rotate-90`;
 
 /** The line that opens the group, focused again when the button at the group's end closes it. */
-export const ActivityLine = Html.ref("ActivityLine", "summary");
+const ActivityLine = Html.ref("ActivityLine", "summary");
 
 export const ActivityGroupMessage = UiSchema.TaggedEnum({
   ToggledActivity: { open: Schema.Boolean },
@@ -77,14 +77,12 @@ export const ActivityGroup = Html.component({
             h.span.attr("aria-hidden", "true").class(chevronClass).children(ChevronIcon(h)),
           ),
         open &&
-          h.div
-            .class("flex flex-col gap-2 mt-2 ml-2 pl-1 border-l border-ui")
-            .children(
-              items
-                .filter((item) => !isWithheldThought(item))
-                .map((item) => TimelineItemView(h, { key: item.id, props: { item, provider, cwd } })),
-              CollapseButton(h),
-            ),
+          h.div.class("flex flex-col gap-2 mt-2 ml-2 pl-1 border-l border-ui").children(
+            items
+              .filter((item) => !isWithheldThought(item))
+              .map((item) => TimelineItemView(h, { key: item.id, props: { item, provider, cwd } })),
+            CollapseButton(h),
+          ),
       );
   },
 });

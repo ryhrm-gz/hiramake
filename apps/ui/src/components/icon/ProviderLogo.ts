@@ -4,7 +4,7 @@ import antigravityLogo from "./antigravity.svg";
 import claudeLogo from "./claude.svg";
 
 /** Each provider's logo file, and the class its `<img>` needs. */
-export const providerLogos: Readonly<Record<ProviderKind, { readonly src: string; readonly class: string }>> = {
+const providerLogos: Readonly<Record<ProviderKind, { readonly src: string; readonly class: string }>> = {
   claude: { src: claudeLogo, class: "shrink-0" },
   // The official file has a 12.5% margin around the mark and Claude's has none: show only the mark, so both look the same size.
   antigravity: { src: antigravityLogo, class: "shrink-0 [object-view-box:inset(12.5%)]" },

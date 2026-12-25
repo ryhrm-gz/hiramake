@@ -1,11 +1,6 @@
-import { Context, Effect, Fiber, FiberMap, FileSystem, Layer, Path } from "effect";
-import {
-  hasWorktreeSetup,
-  normalizeCwd,
-  WorktreeNotFound,
-  type WorktreeState,
-  worktreeAt,
-} from "@hiramake/protocol";
+import { Context, Effect, Fiber, FiberMap, Layer, Stream } from "effect";
+import { hasWorktreeSetup, WorktreeNotFound, type WorktreeState, worktreeAt } from "@hiramake/protocol";
+import { userShell } from "../host/userShell";
 import { EventStore } from "../store/EventStore";
 
 /** Max characters kept from a setup command's combined stdout/stderr (tail-preserving). */
@@ -22,13 +17,6 @@ export const WorktreeSetupShell = Context.Reference<ReadonlyArray<string> | unde
   "hiramake/server/WorktreeSetupShell",
   { defaultValue: () => undefined },
 );
-
-const formatError = (err: unknown): string => {
-  if (typeof err === "object" && err !== null && "message" in err && typeof err.message === "string") {
-    return err.message;
-  }
-  return String(err);
-};
 
 /** Sends `signal` to all processes of the group that `pid` leads, if there are any left. */
 const signalGroup = (pid: number, signal: NodeJS.Signals): void => {
@@ -60,16 +48,11 @@ export class WorktreeSetupService extends Context.Service<
     WorktreeSetupService,
     Effect.gen(function* () {
       const store = yield* EventStore;
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
       const shellConfig = yield* WorktreeSetupShell;
       const running = yield* FiberMap.make<string>();
 
       /** For a setup that was cut off before it could tell how it ended. */
-      const reportCutOff = Effect.fnUntraced(function* (
-        { worktreeId, removed, setup }: WorktreeState,
-        error: string,
-      ) {
+      const reportCutOff = Effect.fnUntraced(function* ({ worktreeId, removed, setup }: WorktreeState, error: string) {
         if (removed || setup?.status !== "running") return;
         yield* store.append({
           _tag: "WorktreeSetupCompleted",
@@ -87,35 +70,12 @@ export class WorktreeSetupService extends Context.Service<
         yield* reportCutOff(worktree, "サーバーの再起動によりセットアップが中断されました");
       }
 
-      const resolveShellCommand = Effect.fnUntraced(function* () {
-        if (shellConfig !== undefined && shellConfig.length > 0) {
-          return [...shellConfig];
-        }
-        const envShell = process.env.SHELL?.trim();
-        let shell = envShell && envShell !== "" ? envShell : undefined;
-        if (shell === undefined && process.platform === "darwin") {
-          if (yield* fs.exists("/bin/zsh").pipe(Effect.orElseSucceed(() => false))) {
-            shell = "/bin/zsh";
-          }
-        }
-        if (shell === undefined && (yield* fs.exists("/bin/bash").pipe(Effect.orElseSucceed(() => false)))) {
-          shell = "/bin/bash";
-        }
-        shell ??= "/bin/sh";
-
-        const base = path.basename(shell);
-        if (base === "zsh" || base === "bash" || base === "fish") {
-          return [shell, "-lc"];
-        }
-        return [shell, "-c"];
-      });
-
       const runShellCommand = Effect.fn("WorktreeSetupService.runShellCommand")(function* (
         projectCwd: string,
         worktree: WorktreeState,
         command: string,
       ) {
-        const shell = yield* resolveShellCommand();
+        const shell = shellConfig ?? userShell("-c");
         let buffer = "";
         let omitted = 0;
 
@@ -128,24 +88,12 @@ export class WorktreeSetupService extends Context.Service<
           }
         };
 
-        const drainStream = (stream: ReadableStream<Uint8Array> | null | undefined) =>
-          Effect.tryPromise(async (signal) => {
-            if (stream == null) return;
-            const reader = stream.getReader();
-            signal.addEventListener("abort", () => void reader.cancel(), { once: true });
-            const decoder = new TextDecoder();
-            try {
-              for (;;) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                if (value !== undefined) appendChunk(decoder.decode(value, { stream: true }));
-              }
-              const tail = decoder.decode();
-              if (tail !== "") appendChunk(tail);
-            } finally {
-              reader.releaseLock();
-            }
-          }).pipe(Effect.ignore);
+        const drainStream = (stream: ReadableStream<Uint8Array>) =>
+          Stream.fromReadableStream({ evaluate: () => stream, onError: (err) => err }).pipe(
+            Stream.decodeText,
+            Stream.runForEach((chunk) => Effect.sync(() => appendChunk(chunk))),
+            Effect.ignore,
+          );
 
         const exitCode = yield* Effect.scoped(
           Effect.gen(function* () {
@@ -166,7 +114,8 @@ export class WorktreeSetupService extends Context.Service<
                     // A process group of its own, so that all the command has started can be stopped with it.
                     detached: true,
                   }),
-                catch: (err) => `セットアップコマンドを起動できませんでした: ${formatError(err)}`,
+                catch: (err) =>
+                  `セットアップコマンドを起動できませんでした: ${err instanceof Error ? err.message : String(err)}`,
               }),
               (proc) =>
                 Effect.promise(async () => {
@@ -234,7 +183,7 @@ export class WorktreeSetupService extends Context.Service<
 
       const run = Effect.fn("WorktreeSetupService.run")(function* (rawPath: string) {
         const workspace = yield* store.workspace;
-        const worktree = worktreeAt(workspace, normalizeCwd(rawPath));
+        const worktree = worktreeAt(workspace, rawPath);
         if (worktree === undefined) return yield* new WorktreeNotFound({ path: rawPath });
         const project = workspace.projects.get(worktree.projectId);
         if (project === undefined || !hasWorktreeSetup(project.worktreeSetup)) return;

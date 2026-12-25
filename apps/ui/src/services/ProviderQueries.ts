@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { Command, Query } from "effect/ui";
 import { ProviderModelsResponse } from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";
-import { CommandError, formatApiError } from "./Commands";
+import { CommandError, orCommandError } from "./Commands";
 
 export class ProviderModels extends Query.Service<ProviderModels>()("hiramake/ui/ProviderModels", {
   success: ProviderModelsResponse,
@@ -12,10 +12,7 @@ export class ProviderModels extends Query.Service<ProviderModels>()("hiramake/ui
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return () =>
-        client
-          .listProviderModels({})
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+      return () => client.listProviderModels({}).pipe(orCommandError);
     }),
   );
 }

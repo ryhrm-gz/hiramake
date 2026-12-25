@@ -2,19 +2,11 @@ import type { ITheme } from "@xterm/xterm";
 
 const LIGHT_QUERY = "(prefers-color-scheme: light)";
 
-/**
- * Calls `listener` when the window's appearance changes, which the app sets, or the scheme that the workbench
- * sets on the root element. Returns the function that stops it.
- */
+/** Calls `listener` when the window's appearance changes, which the app sets. Returns the function that stops it. */
 export const onColorSchemeChange = (listener: () => void): (() => void) => {
   const media = matchMedia(LIGHT_QUERY);
-  const root = new MutationObserver(listener);
   media.addEventListener("change", listener);
-  root.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
-  return () => {
-    media.removeEventListener("change", listener);
-    root.disconnect();
-  };
+  return () => media.removeEventListener("change", listener);
 };
 
 /**

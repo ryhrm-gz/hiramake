@@ -51,8 +51,8 @@ const ends = (status: "completed" | "interrupted" | "error", error?: string): Ap
   status,
   ...(error !== undefined ? { error } : {}),
 });
-const asks = (toolName: string, input: unknown, reason?: string): AppEvent => ({
-  _tag: "ApprovalRequested",
+const asks = (toolName: string, input: unknown, reason?: string) => ({
+  _tag: "ApprovalRequested" as const,
   threadId: "t",
   requestId: `${toolName}-${JSON.stringify(input)}`,
   toolName,
@@ -64,10 +64,10 @@ const inProject = { threadId: "t", title: "Fix it", place: "app · main" };
 test("a thread waits from its first request until none is left", () => {
   const bash = asks("Bash", { command: "ls" });
   const edit = asks("Edit", { file_path: "/a.ts" });
-  const allowed = (request: AppEvent): AppEvent => ({
+  const allowed = ({ requestId }: ReturnType<typeof asks>): AppEvent => ({
     _tag: "ApprovalResolved",
     threadId: "t",
-    requestId: "requestId" in request ? request.requestId : "",
+    requestId,
     decision: "allow",
   });
   expect(heard(project, started("t"), prompt, bash, edit, allowed(bash), allowed(edit))).toEqual([

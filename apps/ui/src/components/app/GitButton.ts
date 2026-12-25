@@ -34,14 +34,13 @@ export const buildGitButtonState = (options: {
   readonly status: GitStatus | null;
   /** The merged one that has the worktree's branch. */
   readonly pullRequest: MergedPullRequest | null;
-  readonly connected: boolean;
   readonly running: GitOperation | null;
 }): GitButtonState | null => {
-  const { status, pullRequest, connected, running } = options;
+  const { status, pullRequest, running } = options;
   if (running !== null) {
     return { main: { value: running, label: RUNNING_LABELS[running], note: null }, running: true, others: [] };
   }
-  if (!connected || status === null) return null;
+  if (status === null) return null;
   const next = nextGitOperation(status, pullRequest);
   if (next === null) return null;
   return {
@@ -125,11 +124,10 @@ export const GitButtonNoDeps = Html.component({
     },
   },
   view: (h) => {
-    const { connected, running } = h.props;
     const status = AsyncResult.isSuccess(h.queries.status) ? h.queries.status.value : null;
     // Until GitHub has answered, or where it can't, nothing is known to be merged.
     const pullRequest = AsyncResult.isSuccess(h.queries.pullRequest) ? h.queries.pullRequest.value : null;
-    const state = buildGitButtonState({ status, pullRequest, connected, running });
+    const state = buildGitButtonState({ status, pullRequest, running: h.props.running });
     if (state === null) return View.text("");
     return h.div
       .class("hidden")

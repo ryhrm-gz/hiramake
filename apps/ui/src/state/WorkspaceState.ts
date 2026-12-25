@@ -1,9 +1,11 @@
 import {
   type AgentSettings,
+  clampEffort,
   type EffortLevel,
   EffortLevels,
   type GitAction,
   hasInitialBranch,
+  isEffortLevel,
   normalizeCwd,
   placeAt,
   type ProjectState,
@@ -29,19 +31,14 @@ export interface WorktreeEntry {
   readonly setup: WorktreeSetupState | null;
 }
 
-export const basenameOf = (cwd: string): string => {
-  const trimmed = cwd.replace(/[\\/]+$/, "");
-  if (trimmed === "") return cwd.startsWith("/") ? "/" : cwd;
-  const parts = trimmed.split(/[\\/]/);
-  return parts[parts.length - 1] ?? trimmed;
-};
+export const basenameOf = (path: string): string => normalizeCwd(path).split("/").at(-1) || "/";
 
 /** `path` as it is shown, with the user's home folder as `~`. */
 export const tildePath = (path: string, homeDir: string | null): string => {
   const home = homeDir === null ? "" : normalizeCwd(homeDir);
   if (home === "" || !path.startsWith(home)) return path;
   const rest = path.slice(home.length);
-  return rest === "" || /^[\\/]/.test(rest) ? `~${rest}` : path;
+  return rest === "" || rest.startsWith("/") ? `~${rest}` : path;
 };
 
 export const orderedThreads = (workspace: WorkspaceState): ReadonlyArray<ThreadState> =>
@@ -84,9 +81,7 @@ export const findWorktree = (workspace: WorkspaceState, path: string): WorktreeE
 /** The folder of the project that a folder of the app is or was in. */
 export const projectCwdOf = (workspace: WorkspaceState, path: string): string | null => {
   const key = normalizeCwd(path);
-  const worktree = Array.from(workspace.worktrees.values())
-    .filter((wt) => wt.path === key)
-    .at(-1);
+  const worktree = Array.from(workspace.worktrees.values()).findLast((wt) => wt.path === key);
   const project =
     worktree === undefined
       ? Array.from(workspace.projects.values()).find(({ cwd }) => cwd === key)
@@ -193,19 +188,6 @@ export const effortLabel = (effort: EffortLevel): string => {
   }
 };
 
-export const parseEffortLevel = (value: string): EffortLevel | null => {
-  switch (value) {
-    case "low":
-    case "medium":
-    case "high":
-    case "xhigh":
-    case "max":
-      return value;
-    default:
-      return null;
-  }
-};
-
 export const catalogForProvider = (
   catalog: ReadonlyArray<ProviderCatalogEntry> | undefined,
   provider: ProviderKind,
@@ -220,25 +202,7 @@ export const visibleModelsForProvider = (
     const allowed = new Set(agentSettings.visibleModels);
     return catalog.models.filter((model) => allowed.has(model.id));
   }
-  if (agentSettings.visibleModels !== null && agentSettings.visibleModels.length > 0) {
-    return agentSettings.visibleModels.map((id) => ({ id, name: id }));
-  }
-  return [];
-};
-
-export const defaultModelForVisible = (
-  visible: ReadonlyArray<ProviderModel>,
-  catalog: ProviderCatalogEntry | null | undefined,
-  agentDefaultModel?: string | null,
-): string => {
-  if (agentDefaultModel != null && visible.some((model) => model.id === agentDefaultModel)) {
-    return agentDefaultModel;
-  }
-  const defaultId = catalog?.defaultModelId;
-  if (defaultId != null && visible.some((model) => model.id === defaultId)) {
-    return defaultId;
-  }
-  return visible[0]?.id ?? "";
+  return (agentSettings.visibleModels ?? []).map((id) => ({ id, name: id }));
 };
 
 export const resolveNewThreadModel = (
@@ -246,12 +210,10 @@ export const resolveNewThreadModel = (
   visible: ReadonlyArray<ProviderModel>,
   catalog: ProviderCatalogEntry | null | undefined,
   agentDefaultModel?: string | null,
-): string => {
-  if (selected !== "" && visible.some((model) => model.id === selected)) {
-    return selected;
-  }
-  return defaultModelForVisible(visible, catalog, agentDefaultModel);
-};
+): string =>
+  [selected, agentDefaultModel, catalog?.defaultModelId].find((id) => visible.some((model) => model.id === id)) ??
+  visible[0]?.id ??
+  "";
 
 const findModelMatch = (modelId: string, models: ReadonlyArray<ProviderModel>): ProviderModel | undefined => {
   const exact = models.find((model) => model.id === modelId);
@@ -311,24 +273,8 @@ export const supportedEffortsForModel = (
   catalog: ProviderCatalogEntry | null | undefined,
 ): ReadonlyArray<EffortLevel> => {
   if (catalog === undefined || catalog === null || catalog.models.length === 0) return [];
-  const targetId =
-    modelId !== null && modelId !== "" ? modelId : (catalog.defaultModelId ?? catalog.models[0]?.id ?? null);
-  if (targetId === null) return [];
+  const targetId = modelId !== null && modelId !== "" ? modelId : (catalog.defaultModelId ?? catalog.models[0]!.id);
   return findModelMatch(targetId, catalog.models)?.supportedEfforts ?? [];
-};
-
-export const clampEffortToSupported = (
-  effort: EffortLevel,
-  supported: ReadonlyArray<EffortLevel>,
-): EffortLevel | null => {
-  if (supported.length === 0) return null;
-  if (supported.includes(effort)) return effort;
-  const idx = EffortLevels.indexOf(effort);
-  for (let i = idx - 1; i >= 0; i--) {
-    const candidate = EffortLevels[i]!;
-    if (supported.includes(candidate)) return candidate;
-  }
-  return supported[0] ?? null;
 };
 
 export const resolveNewThreadEffort = (
@@ -338,46 +284,16 @@ export const resolveNewThreadEffort = (
   agentDefaultEffort: EffortLevel | null,
 ): { readonly value: EffortLevel | ""; readonly options: ReadonlyArray<EffortLevel> } => {
   const supported = supportedEffortsForModel(modelId === "" ? null : modelId, catalog);
-  if (supported.length === 0) {
-    return { value: "", options: [] };
-  }
-  const parsed = parseEffortLevel(selected);
-  if (parsed !== null) {
-    const clamped = clampEffortToSupported(parsed, supported);
-    if (clamped !== null) {
-      return { value: clamped, options: supported };
-    }
-  }
-  if (agentDefaultEffort !== null) {
-    const clampedDefault = clampEffortToSupported(agentDefaultEffort, supported);
-    if (clampedDefault !== null) {
-      return { value: clampedDefault, options: supported };
-    }
-  }
-  if (catalog?.defaultEffort != null) {
-    const clampedCatalog = clampEffortToSupported(catalog.defaultEffort, supported);
-    if (clampedCatalog !== null) {
-      return { value: clampedCatalog, options: supported };
-    }
-  }
-  return { value: "", options: supported };
+  const effort = isEffortLevel(selected) ? selected : (agentDefaultEffort ?? catalog?.defaultEffort ?? null);
+  return { value: (effort === null ? null : clampEffort(effort, supported)) ?? "", options: supported };
 };
 
 export const resolveEffortSelect = (
   threadEffort: EffortLevel | null,
   supported: ReadonlyArray<EffortLevel>,
 ): { readonly value: string; readonly options: ReadonlyArray<EffortLevel> } => {
-  if (supported.length === 0) {
-    if (threadEffort !== null) {
-      return { value: threadEffort, options: [threadEffort] };
-    }
-    return { value: "", options: [] };
-  }
-  if (threadEffort === null) {
-    return { value: "", options: supported };
-  }
-  if (supported.includes(threadEffort)) {
-    return { value: threadEffort, options: supported };
+  if (threadEffort === null || supported.includes(threadEffort)) {
+    return { value: threadEffort ?? "", options: supported };
   }
   return {
     value: threadEffort,

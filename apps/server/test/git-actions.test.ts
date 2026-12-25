@@ -1,57 +1,23 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import { BunHttpServer, BunServices } from "@effect/platform-bun";
-import { Effect, Layer, Schedule, type Scope } from "effect";
-import { HttpRouter } from "effect/http";
+import { Effect, type Layer, Schedule, type Scope } from "effect";
 import { HttpApiClient } from "effect/http-api";
 import { Api, type GitAction, GitActions, type StoredEvent } from "@hiramake/protocol";
-import * as Database from "../src/store/Database";
-import { EventStore } from "../src/store/EventStore";
-import { Git } from "../src/git/Git";
-import { GitActionService } from "../src/git/GitActionService";
-import { GitService } from "../src/git/GitService";
-import { PrimaryBranchSync } from "../src/git/PrimaryBranchSync";
-import { EventStreams } from "../src/http/EventStreams";
-import { HttpLive } from "../src/http/Http";
-import { ProjectService } from "../src/projects/ProjectService";
-import { ProviderService } from "../src/providers/ProviderService";
-import { UsageService } from "../src/providers/UsageService";
-import { AcpError } from "../src/providers/AcpClient";
-import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
-import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
-import { TerminalService } from "../src/host/TerminalService";
-import { WorktreeService } from "../src/projects/WorktreeService";
-import { WorktreeSetupService } from "../src/projects/WorktreeSetupService";
-import { tempAttachmentsLayer } from "./attachments";
-import { hostLayer } from "./host";
+import { commitFile, git, initRepo } from "./repo";
+import { testServer } from "./server";
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-git-actions-")));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
-
-const git = (cwd: string, ...args: ReadonlyArray<string>) => {
-  const result = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`);
-  return result.stdout.toString().trimEnd();
-};
-const commitFile = (cwd: string, file: string, text: string) => {
-  writeFileSync(join(cwd, file), text);
-  git(cwd, "add", file);
-  git(cwd, "commit", "-q", "-m", `${file}: ${text}`);
-};
 
 let repos = 0;
 /** A repository with one commit on main, and an empty bare one as its origin. */
 const makeRepo = () => {
   const path = join(dir, `repo-${++repos}`);
   git(dir, "init", "-q", "--bare", "-b", "main", `${path}.git`);
-  mkdirSync(path);
-  git(path, "init", "-q", "-b", "main");
-  git(path, "config", "user.email", "test@example.com");
-  git(path, "config", "user.name", "Test");
-  git(path, "config", "commit.gpgsign", "false");
+  initRepo(path);
   commitFile(path, "a.txt", "one");
   git(path, "remote", "add", "origin", `${path}.git`);
   git(path, "push", "-q", "-u", "origin", "main");
@@ -91,36 +57,15 @@ const makeClaude = () => {
   return { sessions, queryFn, finish };
 };
 
-const makeLive = (queryFn: typeof query) =>
-  HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        ProjectService.layer,
-        WorktreeService.layer({ defaultRoot: join(dir, "worktrees") }),
-        GitActionService.layer.pipe(Layer.provideMerge(GitService.layer)),
-        PrimaryBranchSync.layer,
-      ).pipe(
-        Layer.provideMerge(Layer.mergeAll(ProviderService.layer, UsageService.layer)),
-        Layer.provideMerge(TerminalService.layer),
-        Layer.provideMerge(WorktreeSetupService.layer),
-        Layer.provideMerge(ClaudeAdapter.layerWith(queryFn)),
-        Layer.provideMerge(AntigravityAdapter.layerWith(() => Effect.fail(new AcpError({ message: "unused" })))),
-        Layer.provideMerge(EventStore.layer),
-        Layer.provideMerge(tempAttachmentsLayer),
-        Layer.provideMerge(Database.layer(":memory:")),
-        Layer.provideMerge(Git.layer),
-        Layer.provideMerge(hostLayer),
-        Layer.provideMerge(BunServices.layer),
-      ),
-    ),
-    Layer.provide(EventStreams.layer),
-    Layer.provideMerge(BunHttpServer.layerTest),
-  );
-
 const run = <A, E>(
   queryFn: typeof query,
-  effect: Effect.Effect<A, E, Layer.Success<ReturnType<typeof makeLive>> | Scope.Scope>,
-) => effect.pipe(Effect.scoped, Effect.provide(makeLive(queryFn)), Effect.runPromise);
+  effect: Effect.Effect<A, E, Layer.Success<ReturnType<typeof testServer>> | Scope.Scope>,
+) =>
+  effect.pipe(
+    Effect.scoped,
+    Effect.provide(testServer({ query: queryFn, worktreeRoot: join(dir, "worktrees") })),
+    Effect.runPromise,
+  );
 
 /** A client of a server that has `repo` as a project, and a worktree made from it. */
 const openWorktree = Effect.fnUntraced(function* (repo: string) {
@@ -239,7 +184,6 @@ test("the prompts name the branch, its base branch and the remote", async () => 
       expect(pullRequest).toContain("git push --set-upstream origin HEAD");
       expect(pullRequest).toContain(`upstream が \`origin/${branch}\`: \`git push\``);
       expect(pullRequest).toContain("gh pr create --base main ");
-      expect(pullRequest).toContain("\n   ## 概要\n");
     }),
   );
 });
@@ -317,7 +261,9 @@ test("starts nothing where there is nothing to do, or outside the known worktree
       // A project's own folder has no base branch.
       commitFile(repo, "b.txt", "new");
       expect(
-        yield* Effect.flip(startGitAction({ payload: { path: repo, action: "createPullRequest", provider: "claude" } })),
+        yield* Effect.flip(
+          startGitAction({ payload: { path: repo, action: "createPullRequest", provider: "claude" } }),
+        ),
       ).toMatchObject({
         _tag: "GitActionUnavailable",
       });

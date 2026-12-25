@@ -2,10 +2,7 @@ import { Effect, Schema } from "effect";
 import { Command, Query } from "effect/ui";
 import { TerminalInfo } from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";
-import { CommandError, formatApiError } from "./Commands";
-
-const isTerminalNotFound = (err: unknown): boolean =>
-  typeof err === "object" && err !== null && "_tag" in err && err._tag === "TerminalNotFound";
+import { CommandError, orCommandError } from "./Commands";
 
 export class WorktreeTerminals extends Query.Service<WorktreeTerminals>()("hiramake/ui/WorktreeTerminals", {
   args: { path: Schema.String },
@@ -19,7 +16,7 @@ export class WorktreeTerminals extends Query.Service<WorktreeTerminals>()("hiram
       return ({ path }) =>
         client.listTerminals({ query: { cwd: path } }).pipe(
           Effect.map((res) => res.terminals),
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+          orCommandError,
         );
     }),
   );
@@ -37,9 +34,7 @@ export class OpenTerminal extends Command.Service<OpenTerminal>()("hiramake/ui/O
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
       return ({ terminalId, cwd }) =>
-        client
-          .openTerminal({ params: { terminalId }, payload: { cwd } })
-          .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+        client.openTerminal({ params: { terminalId }, payload: { cwd } }).pipe(orCommandError);
     }),
   );
 }
@@ -50,7 +45,6 @@ export class CloseTerminal extends Command.Service<CloseTerminal>()("hiramake/ui
     cwd: Schema.String,
   },
   mode: "concurrent",
-  success: Schema.Struct({ terminalId: Schema.String }),
   error: CommandError,
   invalidates: ({ cwd }) => [WorktreeTerminals.entry({ path: cwd })],
 }) {
@@ -59,9 +53,8 @@ export class CloseTerminal extends Command.Service<CloseTerminal>()("hiramake/ui
       const client = yield* HiramakeClient;
       return ({ terminalId }) =>
         client.closeTerminal({ params: { terminalId } }).pipe(
-          Effect.catchIf(isTerminalNotFound, () => Effect.void),
-          Effect.as({ terminalId }),
-          Effect.mapError((err) => new CommandError({ message: formatApiError(err) })),
+          Effect.catchTag("TerminalNotFound", () => Effect.void),
+          orCommandError,
         );
     }),
   );

@@ -52,7 +52,7 @@ public final class SettingsStore {
     // The projects would come without what is on its way.
     await lastCommandsSave?.value
     guard let server else { return }
-    if catalogs.isEmpty && !isLoadingModels { Task { await loadModels(refresh: false) } }
+    if catalogs.isEmpty { Task { await loadModels(refresh: false) } }
     do {
       let answered = answeredChanges
       async let readProjects = server.projects()
@@ -229,7 +229,7 @@ extension SettingsStore {
     case .none: return nil
     case .model(let provider, let value):
       // Another provider has other levels.
-      let before = choice?.provider == provider ? choice! : ModelChoice(provider: provider)
+      let before = if let choice, choice.provider == provider { choice } else { ModelChoice(provider: provider) }
       return self.choice(before, with: value.isEmpty ? nil : value)
     case .effort(let value):
       var next = choice

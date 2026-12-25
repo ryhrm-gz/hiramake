@@ -54,13 +54,12 @@ export const closePanelTab = (tabs: TabsByWorktree, path: string, tab: SidePanel
   return { ...tabs, [path]: { items, active } };
 };
 
-export const MIN_SIDE_PANEL_WIDTH = MIN_PANE_WIDTH;
 /** What the sidebar and the narrowest chat area take, which the panel never grows into. */
 export const RESERVED_WIDTH = MAX_SIDEBAR_WIDTH + MIN_PANE_WIDTH;
 
 /** The panel's width as CSS: the one asked for, as far as the window has room, all of which the page is as wide as. */
 export const sidePanelWidthCss = (width: number): string =>
-  `max(${MIN_SIDE_PANEL_WIDTH}px, min(${width}px, 100vw - ${RESERVED_WIDTH}px))`;
+  `max(${MIN_PANE_WIDTH}px, min(${width}px, 100vw - ${RESERVED_WIDTH}px))`;
 
 export const SidePanelMessage = UiSchema.TaggedEnum({
   Acted: { action: SidePanelAction },
@@ -82,4 +81,3 @@ export const SidePanelEvents = UiSchema.TaggedEnum({
   /** The panel has slid out, and what it showed is gone from the page. */
   Closed: {},
 });
-export type SidePanelEvents = typeof SidePanelEvents.Type;

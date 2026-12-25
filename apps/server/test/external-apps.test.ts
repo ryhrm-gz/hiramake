@@ -1,10 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  type ExternalActionResult,
-  type ExternalAppsDeps,
-  openInEditor,
-  openInTerminal,
-} from "../src/host/externalApps";
+import { type ExternalAppsDeps, openInEditor, openInTerminal } from "../src/host/externalApps";
 
 interface RecordedCall {
   readonly command: string;
@@ -14,28 +9,20 @@ interface RecordedCall {
 
 const makeHarness = (
   overrides: {
-    readonly platform?: NodeJS.Platform;
     readonly env?: NodeJS.ProcessEnv;
-    readonly homeDir?: string;
     readonly existingPaths?: ReadonlyArray<string>;
-    readonly files?: ReadonlyArray<string>;
-    readonly runResult?: (call: RecordedCall) => ExternalActionResult;
   } = {},
 ) => {
   const calls: Array<RecordedCall> = [];
   const existing = new Set(overrides.existingPaths ?? []);
-  const files = new Set(overrides.files ?? []);
 
   const deps: ExternalAppsDeps = {
-    platform: overrides.platform ?? "darwin",
     env: overrides.env ?? {},
-    homeDir: overrides.homeDir ?? "/Users/me",
+    homeDir: "/Users/me",
     exists: (p) => existing.has(p),
-    statIsDirectory: (p) => existing.has(p) && !files.has(p),
     runCommand: async (command, args, options) => {
-      const call: RecordedCall = { command, args, cwd: options?.cwd };
-      calls.push(call);
-      return overrides.runResult ? overrides.runResult(call) : { ok: true };
+      calls.push({ command, args, cwd: options?.cwd });
+      return { ok: true };
     },
   };
 
@@ -63,7 +50,6 @@ test("openInEditor and openInTerminal reject relative and missing paths", async 
 test("openInEditor prefers HIRAMAKE_EDITOR with quoted flags and passes path with spaces as a single argv token", async () => {
   const target = "/Users/me/my repo/$(touch pwn)";
   const { deps, calls } = makeHarness({
-    platform: "darwin",
     env: { HIRAMAKE_EDITOR: '"/opt/Custom Editor/bin/ed" --reuse-window' },
     existingPaths: [target],
   });
@@ -82,7 +68,6 @@ test("openInEditor prefers HIRAMAKE_EDITOR with quoted flags and passes path wit
 test("openInEditor detects macOS editors in priority order and skips TTY EDITOR/VISUAL", async () => {
   const target = "/Users/me/repo";
   const { deps, calls } = makeHarness({
-    platform: "darwin",
     env: { VISUAL: "nvim", EDITOR: "vim" },
     existingPaths: [target, "/Applications/Visual Studio Code.app", "/Applications/Zed.app"],
   });
@@ -93,7 +78,6 @@ test("openInEditor detects macOS editors in priority order and skips TTY EDITOR/
 
   // Cursor takes precedence over VS Code when both exist
   const withCursor = makeHarness({
-    platform: "darwin",
     env: { EDITOR: "vi" },
     existingPaths: [target, "/Users/me/Applications/Cursor.app", "/Applications/Visual Studio Code.app"],
   });
@@ -103,7 +87,6 @@ test("openInEditor detects macOS editors in priority order and skips TTY EDITOR/
 
   // Falls back to what the system opens it with when no GUI app or CLI matches
   const fallback = makeHarness({
-    platform: "darwin",
     env: { EDITOR: "nano" },
     existingPaths: [target],
   });
@@ -112,33 +95,26 @@ test("openInEditor detects macOS editors in priority order and skips TTY EDITOR/
   expect(fallback.calls).toEqual([{ command: "/usr/bin/open", args: [target], cwd: undefined }]);
 });
 
-test("openInTerminal handles HIRAMAKE_TERMINAL, macOS terminal priority, Terminal fallback, and file dirname", async () => {
+test("openInTerminal handles HIRAMAKE_TERMINAL, macOS terminal priority, and Terminal fallback", async () => {
   const dir = "/Users/me/repo";
-  const filePath = "/Users/me/repo/src/index.ts";
 
   // Explicit HIRAMAKE_TERMINAL
   const custom = makeHarness({
-    platform: "darwin",
     env: { HIRAMAKE_TERMINAL: "iTerm" },
     existingPaths: [dir, "/Applications/iTerm.app"],
   });
   expect(await openInTerminal(dir, custom.deps)).toEqual({ ok: true });
   expect(custom.calls).toEqual([{ command: "/usr/bin/open", args: ["-a", "iTerm", dir], cwd: undefined }]);
 
-  // Priority order (Ghostty before Warp) and file path -> dirname
-  const fileCase = makeHarness({
-    platform: "darwin",
-    existingPaths: [filePath, "/Applications/Ghostty.app", "/Applications/Warp.app"],
-    files: [filePath],
+  // Priority order (Ghostty before Warp)
+  const priority = makeHarness({
+    existingPaths: [dir, "/Applications/Ghostty.app", "/Applications/Warp.app"],
   });
-  expect(await openInTerminal(filePath, fileCase.deps)).toEqual({ ok: true });
-  expect(fileCase.calls).toEqual([
-    { command: "/usr/bin/open", args: ["-a", "Ghostty", "/Users/me/repo/src"], cwd: undefined },
-  ]);
+  expect(await openInTerminal(dir, priority.deps)).toEqual({ ok: true });
+  expect(priority.calls).toEqual([{ command: "/usr/bin/open", args: ["-a", "Ghostty", dir], cwd: undefined }]);
 
   // Fallback to Terminal.app on macOS
   const fallback = makeHarness({
-    platform: "darwin",
     existingPaths: [dir],
   });
   expect(await openInTerminal(dir, fallback.deps)).toEqual({ ok: true });

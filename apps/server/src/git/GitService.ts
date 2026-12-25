@@ -44,17 +44,15 @@ const countLines = (bytes: Uint8Array): number => {
   return bytes.length > 0 && bytes[bytes.length - 1] !== 10 ? lines + 1 : lines;
 };
 
-/** Maximum concurrent git status scans across worktrees. */
-export const GitConcurrencyLimit = Context.Reference<number>("hiramake/server/GitConcurrencyLimit", {
-  defaultValue: () => 4,
-});
+/** How many worktrees are scanned for their status at once. */
+const MAX_STATUS_SCANS = 4;
 
 export type GitStatusError = WorktreeNotFound | NotAGitRepository | GitCommandFailed;
-export type GitBranchChangesError = GitStatusError | BaseBranchNotFound;
-export type GitDiffError = GitBranchChangesError | InvalidGitFilePath;
-export type PushError = GitStatusError | NothingToPush | PushRejected;
-export type MergeError = GitStatusError | NothingToMerge | MergeConflicts;
-export type ReadFileError = WorktreeNotFound | NotAGitRepository | InvalidGitFilePath | FileNotFound | FileReadFailed;
+type GitBranchChangesError = GitStatusError | BaseBranchNotFound;
+type GitDiffError = GitBranchChangesError | InvalidGitFilePath;
+type PushError = GitStatusError | NothingToPush | PushRejected;
+type MergeError = GitStatusError | NothingToMerge | MergeConflicts;
+type ReadFileError = WorktreeNotFound | NotAGitRepository | InvalidGitFilePath | FileNotFound | FileReadFailed;
 
 /** Provides git status, unified diffs, and the files of registered projects and active worktrees. */
 export class GitService extends Context.Service<
@@ -95,23 +93,17 @@ export class GitService extends Context.Service<
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const statusLimit = Math.max(1, yield* GitConcurrencyLimit);
-      const statusSemaphore = yield* Semaphore.make(statusLimit);
+      const statusSemaphore = yield* Semaphore.make(MAX_STATUS_SCANS);
       const diffSemaphore = yield* Semaphore.make(2);
       const mergeSemaphore = yield* Semaphore.make(1);
 
       const resolveTarget = Effect.fnUntraced(function* (rawPath: string) {
         const cwd = normalizeCwd(rawPath);
-        if (cwd === "") return yield* new WorktreeNotFound({ path: rawPath });
-
         const place = placeAt(yield* store.workspace, cwd);
         if (place === undefined) return yield* new WorktreeNotFound({ path: rawPath });
         const worktreeBranch = place.worktree?.branch;
 
-        const isRepository = yield* fs.exists(path.join(cwd, ".git")).pipe(Effect.orElseSucceed(() => false));
-        if (!isRepository) {
-          return yield* new NotAGitRepository({ cwd });
-        }
+        if (!(yield* git.isRepository(cwd))) return yield* new NotAGitRepository({ cwd });
         return { cwd, worktreeBranch } as const;
       });
 
@@ -215,7 +207,6 @@ export class GitService extends Context.Service<
             }),
           );
           return {
-            path: target.cwd,
             baseBranch,
             files,
             totalFiles: all.length,
@@ -265,14 +256,7 @@ export class GitService extends Context.Service<
           if (scope === "untracked") {
             const exists = yield* fs.exists(resolved).pipe(Effect.orElseSucceed(() => false));
             if (!exists) {
-              return {
-                path: target.cwd,
-                file,
-                scope,
-                patch: "",
-                binary: false,
-                truncated: false,
-              } satisfies GitFileDiff;
+              return { file, scope, patch: "", binary: false, truncated: false } satisfies GitFileDiff;
             }
             yield* realPathInside(target.cwd, file, resolved);
           }
@@ -337,8 +321,8 @@ export class GitService extends Context.Service<
             .pipe(Effect.mapError(commandFailed(cwd)));
           if (!merged) return yield* new MergeConflicts({ path: cwd, baseBranch });
           return { branch, baseBranch } satisfies GitMerge;
-          // Worktrees that merge into the same branch take turns.
         },
+        // Worktrees that merge into the same branch take turns.
         Semaphore.withPermits(mergeSemaphore, 1),
       );
 
@@ -389,7 +373,7 @@ export class GitService extends Context.Service<
         const bytes = Buffer.concat(chunks);
         const binary = isBinary(bytes);
         const { text, truncated } = binary ? { text: "", truncated: false } : decodeTruncated(bytes, MAX_FILE_BYTES);
-        return { path: cwd, file, content: text, binary, truncated } satisfies FileContent;
+        return { file, content: text, binary, truncated } satisfies FileContent;
       });
 
       return GitService.of({

@@ -20,14 +20,14 @@ export const emptyQuestionDraft: QuestionAnswerDraft = {
 /** Resolves UI draft selections into `answers` keyed by question text and reports whether all questions have answers. */
 export function buildQuestionAnswers(
   questions: ReadonlyArray<QuestionItem>,
-  drafts: Readonly<Record<string, QuestionAnswerDraft>> | undefined,
+  drafts: Readonly<Record<string, QuestionAnswerDraft>>,
 ): { readonly answers: Record<string, string>; readonly allAnswered: boolean } {
   const answers: Record<string, string> = {};
   let allAnswered = questions.length > 0;
 
   for (let i = 0; i < questions.length; i++) {
     const q = questions[i]!;
-    const draft = drafts?.[String(i)] ?? emptyQuestionDraft;
+    const draft = drafts[String(i)] ?? emptyQuestionDraft;
     let answer: string;
     if (q.multiSelect) {
       const picked = q.options.map((o) => o.label).filter((lbl) => draft.selected.includes(lbl));

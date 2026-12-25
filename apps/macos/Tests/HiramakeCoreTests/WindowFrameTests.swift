@@ -9,8 +9,7 @@ private struct Fixture {
   let actions: [[String: Any]]
 
   init() throws {
-    let url = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/window.json")
-    let json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: [[String: Any]]])
+    let json = try #require(JSONSerialization.jsonObject(with: fixtureData("window")) as? [String: [[String: Any]]])
     parts = try #require(json["parts"])
     actions = try #require(json["actions"])
   }
@@ -176,6 +175,13 @@ private func tellPrompt(_ frame: WindowFrame, _ id: String, isOpen: Bool = true)
   // `log.txt` is still on its way.
   #expect(!state.canSend("hi"))
   #expect(state.takesFiles)
+  let composer = try #require(try Fixture().parts.first { $0["part"] as? String == "Composer" })
+  var told = try #require(composer["state"] as? [String: Any])
+  var draft = try #require(told["draft"] as? [String: Any])
+  draft["attachments"] = Array(try #require(draft["attachments"] as? [Any]).dropLast())
+  told["draft"] = draft
+  let ready = try JSONDecoder().decode(ComposerState.self, from: JSONSerialization.data(withJSONObject: told))
+  #expect(ready.draft.attachments.count == 1 && ready.canSend("hi"))
 }
 
 @MainActor

@@ -5,7 +5,7 @@ import { $ } from "bun";
 
 const here = import.meta.dir;
 
-export type AppIconName = "AppIcon" | "AppIconDev";
+type AppIconName = "AppIcon" | "AppIconDev";
 
 const menuBarIcons = ["menubar.svg", "menubar-waiting.svg", "menubar-dev.svg", "menubar-dev-waiting.svg"] as const;
 

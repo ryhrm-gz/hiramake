@@ -1,7 +1,8 @@
 import { homedir } from "node:os";
-import { Context, Effect, Layer, Stream } from "effect";
+import { Context, Effect, Layer } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { HostActionFailed } from "@hiramake/protocol";
+import { collectOutput } from "./collectOutput";
 import { type ExternalActionResult, openInEditor, openInTerminal } from "./externalApps";
 
 /**
@@ -40,24 +41,15 @@ export class HostService extends Context.Service<
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
       const pickDirectory = Effect.gen(function* () {
-        if (process.platform !== "darwin") {
-          return yield* new HostActionFailed({ message: "フォルダの選択ダイアログは macOS でのみ利用できます" });
-        }
-        const handle = yield* spawner.spawn(ChildProcess.make("osascript", ["-l", "JavaScript", "-e", PICK_DIRECTORY]));
-        const [stdout, stderr, exitCode] = yield* Effect.all(
-          [
-            Stream.mkString(Stream.decodeText(handle.stdout)),
-            Stream.mkString(Stream.decodeText(handle.stderr)),
-            handle.exitCode,
-          ],
-          { concurrency: "unbounded" },
+        const { exitCode, stdout, stderr } = yield* collectOutput(
+          spawner,
+          ChildProcess.make("osascript", ["-l", "JavaScript", "-e", PICK_DIRECTORY]),
         );
-        if (Number(exitCode) !== 0) return yield* new HostActionFailed({ message: stderr.trim() });
+        if (exitCode !== 0) return yield* new HostActionFailed({ message: stderr.trim() });
         // Only the line end that osascript adds: a folder's name can end in a space.
         const path = stdout.replace(/\n$/, "");
         return path === "" ? null : path;
       }).pipe(
-        Effect.scoped,
         Effect.catchTag("PlatformError", (error) => Effect.fail(new HostActionFailed({ message: error.message }))),
       );
 

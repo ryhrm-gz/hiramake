@@ -1,0 +1,79 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { query } from "@anthropic-ai/claude-agent-sdk";
+import { BunHttpServer, BunServices } from "@effect/platform-bun";
+import { Effect, Layer } from "effect";
+import { HttpRouter } from "effect/http";
+import * as Database from "../src/store/Database";
+import { EventStore } from "../src/store/EventStore";
+import { Git } from "../src/git/Git";
+import { GitActionService } from "../src/git/GitActionService";
+import { GitService } from "../src/git/GitService";
+import { PrimaryBranchSync } from "../src/git/PrimaryBranchSync";
+import { EventStreams } from "../src/http/EventStreams";
+import { HttpLive } from "../src/http/Http";
+import { ProjectService } from "../src/projects/ProjectService";
+import { ProviderService } from "../src/providers/ProviderService";
+import { UsageService } from "../src/providers/UsageService";
+import { AcpError, type AcpTransportFactory } from "../src/providers/AcpClient";
+import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
+import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
+import type { ClaudeCli } from "../src/providers/ClaudeCli";
+import { TerminalService } from "../src/host/TerminalService";
+import { WorktreeService } from "../src/projects/WorktreeService";
+import { WorktreeSetupService } from "../src/projects/WorktreeSetupService";
+import { tempAttachmentsLayer } from "./attachments";
+import { hostLayer } from "./host";
+
+interface TestServices {
+  /** Claude's SDK. Without one, a test that runs Claude fails. */
+  readonly query?: typeof query;
+  /** Antigravity's agent. Without one, a test that runs it fails. */
+  readonly acp?: AcpTransportFactory;
+  /** Where worktrees go. A test that makes some gives a folder that it deletes. */
+  readonly worktreeRoot?: string;
+  readonly db?: string;
+  readonly sessionExists?: (sessionId: string) => Promise<boolean>;
+  readonly claudeCli?: ClaudeCli;
+}
+
+const unusedQuery = (() => {
+  throw new Error("This test has no Claude");
+}) as unknown as typeof query;
+
+/** Every service of the server, on an empty database. */
+export const testServices = (options: TestServices = {}) =>
+  Layer.mergeAll(
+    ProjectService.layer,
+    WorktreeService.layer({ defaultRoot: options.worktreeRoot ?? join(tmpdir(), "hiramake-test-worktrees") }),
+    GitActionService.layer.pipe(Layer.provideMerge(GitService.layer)),
+    PrimaryBranchSync.layer,
+  ).pipe(
+    Layer.provideMerge(Layer.mergeAll(ProviderService.layer, UsageService.layer)),
+    Layer.provideMerge(Layer.mergeAll(TerminalService.layer, WorktreeSetupService.layer)),
+    Layer.provideMerge(ClaudeAdapter.layerWith(options.query ?? unusedQuery, options.sessionExists, options.claudeCli)),
+    Layer.provideMerge(
+      AntigravityAdapter.layerWith(
+        options.acp ?? (() => Effect.fail(new AcpError({ message: "This test has no Antigravity" }))),
+      ),
+    ),
+    Layer.provideMerge(EventStore.layer),
+    Layer.provideMerge(tempAttachmentsLayer),
+    Layer.provideMerge(Database.layer(options.db ?? ":memory:")),
+    Layer.provideMerge(Git.layer),
+    Layer.provideMerge(hostLayer),
+    Layer.provideMerge(BunServices.layer),
+  );
+
+/** `testServices` behind the API, on a port of its own, with a client for it. `routes` go next to the API's. */
+export const testServer = (
+  options: TestServices = {},
+  routes: Layer.Layer<never, never, HttpRouter.HttpRouter> = Layer.empty,
+) =>
+  HttpRouter.serve(Layer.mergeAll(HttpLive, routes), { disableLogger: true, disableListenLog: true }).pipe(
+    // As `main` does.
+    Layer.tap(() => TerminalService.use((terminals) => Effect.addFinalizer(() => terminals.closeAllSockets))),
+    Layer.provideMerge(testServices(options)),
+    Layer.provide(EventStreams.layer),
+    Layer.provideMerge(BunHttpServer.layerTest),
+  );

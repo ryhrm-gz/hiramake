@@ -9,7 +9,7 @@ struct AttachmentTray: View {
   var body: some View {
     WrappingRow(spacing: 8) {
       ForEach(state.draft.attachments) { file in
-        DraftFileView(file: file, image: file.attachment.flatMap { _ in model.uploads.image(file.key) }) {
+        DraftFileView(file: file, image: model.uploads.image(file.key)) {
           model.remove(file)
         }
         .disabled(state.sending)

@@ -16,10 +16,15 @@ import {
   DiscardWorktree,
   RemoveWorktree,
 } from "../../src/services/Commands";
-import { sampleProviderCatalog } from "../../src/fixtures/workspace";
+import {
+  makeProject,
+  makeThread,
+  makeWorkspace,
+  makeWorktree,
+  sampleProviderCatalog,
+} from "../../src/fixtures/workspace";
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
-import { makeProject, makeThread, makeWorkspace, makeWorktree } from "./lib/builders";
 import { childProps } from "./lib/scene";
 
 test("App deletes a worktree after confirmation and falls back to the project folder", () => {
@@ -66,9 +71,7 @@ test("App deletes a worktree after confirmation and falls back to the project fo
       childProps(s, SidebarNoDeps).projects[0]?.worktrees.find((w) => w.path === "/Users/me/wt/feat")?.deleting,
     ).toBe(true);
 
-    s.resolve(RemoveWorktree, { deletedThreadIds: ["t1"], branchDeleted: true, seq: 6 })
-      .resolve(SaveOpenTabs, Component.noop)
-      .resolve(SaveLayout, Component.noop);
+    s.resolve(RemoveWorktree, {}).resolve(SaveOpenTabs, Component.noop).resolve(SaveLayout, Component.noop);
     expect(childProps(s, SidebarNoDeps).error).toBeNull();
     s.loaded(
       "workspace",
@@ -146,7 +149,7 @@ test("App goes on waiting for a new worktree while another one is removed", () =
       .resolve(SaveLayout, Component.noop)
       .expect(Locator.text("読み込み中…"))
       .toExist()
-      .resolve(RemoveWorktree, { deletedThreadIds: [], branchDeleted: true, seq: 4 })
+      .resolve(RemoveWorktree, {})
       .resolve(SaveOpenTabs, Component.noop)
       .resolve(SaveLayout, Component.noop)
       .expect(Locator.text("読み込み中…"))
@@ -169,10 +172,7 @@ test("App reports a branch that could not be deleted after removing its worktree
     expect(s.pending[0]?.command.args).toMatchObject({ deleteBranch: false });
     s.resolve(ConfirmRemoveWorktree, true)
       .resolve(RemoveWorktree, {
-        deletedThreadIds: [],
-        branchDeleted: false,
         branchError: "error: cannot delete branch 'feat' used by worktree at '/Users/me/hiramake'",
-        seq: 3,
       })
       .resolve(SaveOpenTabs, Component.noop)
       .resolve(SaveLayout, Component.noop);

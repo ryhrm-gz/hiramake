@@ -1,4 +1,4 @@
-import { type Effect, Schema } from "effect";
+import { Deferred, Effect, Schema } from "effect";
 import {
   ApprovalNotFound,
   type Attachment,
@@ -15,6 +15,7 @@ import {
   TurnInProgress,
   type UsageWindow,
 } from "@hiramake/protocol";
+import type { EventStore } from "../store/EventStore";
 
 export class ProviderModelsFetchError extends Schema.TaggedError<ProviderModelsFetchError>()(
   "ProviderModelsFetchError",
@@ -52,6 +53,29 @@ export interface ApprovalResponseInput {
   readonly optionId?: string | undefined;
   readonly answers?: Readonly<Record<string, string>> | undefined;
 }
+
+/** Answers a request for approval that waits in the session, and tells so in the log. False if there is none. */
+export const settleApproval = Effect.fnUntraced(function* <
+  Answer extends Pick<ApprovalResponseInput, "decision" | "optionId">,
+>(
+  store: EventStore["Service"],
+  s: { readonly threadId: string; readonly approvals: Map<string, Deferred.Deferred<Answer>> },
+  requestId: string,
+  answer: Answer,
+) {
+  const deferred = s.approvals.get(requestId);
+  if (!deferred) return false;
+  s.approvals.delete(requestId);
+  yield* store.append({
+    _tag: "ApprovalResolved",
+    threadId: s.threadId,
+    requestId,
+    decision: answer.decision,
+    ...(answer.optionId !== undefined ? { optionId: answer.optionId } : {}),
+  });
+  yield* Deferred.succeed(deferred, answer);
+  return true;
+});
 
 /** A file sent with a message, as an adapter hands it to its agent. */
 export interface AttachedFile {
@@ -93,13 +117,12 @@ export interface StartSessionInput {
   readonly resumeSessionId?: string | undefined;
   /** Where the files sent with messages are, for an agent that asks before it reads outside `cwd`. */
   readonly attachmentsDirectory: string;
-  readonly onUnexpectedExit?: (() => Effect.Effect<void>) | undefined;
+  readonly onUnexpectedExit: () => Effect.Effect<void>;
 }
 
 /**
- * One implementation per agent (Claude, Codex, ACP, ...). It owns the agent's
- * process and turns the agent's own stream into AppEvents via EventStore.
- * Nothing outside an adapter knows which agent is underneath.
+ * One implementation per agent (Claude, Antigravity). It owns the agent's process and turns the agent's own stream
+ * into AppEvents via EventStore.
  */
 export interface ProviderAdapter {
   readonly kind: ProviderKind;

@@ -18,7 +18,6 @@
     "dev": "bun apps/macos/dev.ts",
     "workbench": "bun run --filter '@hiramake/ui' workbench",
     "build": "bun run --filter '@hiramake/macos' build",
-    "build:ui": "bun run --filter '@hiramake/ui' build",
     "start": "open apps/macos/dist/hiramake.app",
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun test --parallel",
@@ -26,7 +25,6 @@
   },
   "devDependencies": {
     "@types/bun": "1.5.0",
-    "effect": "catalog:",
-    "typescript": "7.1.2"
+    "effect": "catalog:"
   }
 }

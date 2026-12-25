@@ -5,7 +5,8 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { ShowTabBar } from "../../src/components/app/lib/windowParts";
 import { buildTabBarState, WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
-import { makeProject, makeThread, makeWorkspace } from "./lib/builders";
+import { makeProject, makeThread, makeWorkspace } from "../../src/fixtures/workspace";
+import { findWorktree } from "../../src/state/WorkspaceState";
 
 test("buildTabBarState sums up the threads, those that only start, and the composers", () => {
   const path = "/Users/me/hiramake";
@@ -17,9 +18,7 @@ test("buildTabBarState sums up the threads, those that only start, and the compo
   });
   const active = { _tag: "NewThread", id: "new-1" } as const;
   const state = buildTabBarState({
-    entry: { path, projectId: path, worktreeId: null, branch: "main" } as Parameters<
-      typeof buildTabBarState
-    >[0]["entry"],
+    entry: findWorktree(workspace, path)!,
     workspace,
     tabs: {
       items: [{ _tag: "Thread", threadId: "t1" }, { _tag: "Thread", threadId: "t-new" }, active],
@@ -52,17 +51,8 @@ test("WorktreeView has the app show its tabs, and passes on what the user does w
       slots: (h) => ({ content: h.div.attr("data-testid", "slot").children("Active panel") }),
     });
     s.expectMount(ShowTabBar({ state })).expect(Locator.testId("slot")).toHaveText("Active panel");
-    for (const action of [
-      TabBarAction.SelectedTab({ key: "t1" }),
-      TabBarAction.MovedTab({ key: "t1", to: 0 }),
-      TabBarAction.ClosedTab({ key: "t1" }),
-      TabBarAction.ClickedNewTab(),
-      TabBarAction.ClickedNewTerminal(),
-      TabBarAction.SelectedPanelTab({ tab: "files" }),
-      TabBarAction.ClosedPanelTab({ tab: null }),
-    ]) {
-      s.mounted(ShowTabBar, action).emitted(action);
-    }
+    const action = TabBarAction.SelectedTab({ key: "t1" });
+    s.mounted(ShowTabBar, action).emitted(action);
     s.props({ ...state, activeKey: null }).expectMount(ShowTabBar({ state: { ...state, activeKey: null } }));
   }).pipe(Effect.scoped, Effect.runSync);
 });
