@@ -68,9 +68,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
   private func set(_ item: NSToolbarItem, _ label: String, icon: PageIcon) {
     item.label = label
     item.toolTip = label
-    let image = icon.nsImage(size: Self.iconSize)
-    image.accessibilityDescription = label
-    item.image = image
+    item.image = icon.nsImage(size: Self.iconSize, label: label)
   }
 
   @objc private func togglePanel() { frame.perform(.togglePanel) }
@@ -88,9 +86,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
   /// The sidebar's button is the system's, in its own place, but for its icon.
   func toolbarWillAddItem(_ notification: Notification) {
     guard let item = notification.userInfo?["item"] as? NSToolbarItem, item.itemIdentifier == .toggleSidebar else { return }
-    let image = PageIcon.panelLeft.nsImage(size: Self.iconSize)
-    image.accessibilityDescription = item.label
-    item.image = image
+    item.image = PageIcon.panelLeft.nsImage(size: Self.iconSize, label: item.label)
   }
 
   func toolbar(
