@@ -510,7 +510,7 @@ export class TerminalService extends Context.Service<
       yield* Effect.addFinalizer(() =>
         Effect.gen(function* () {
           yield* closeAllSockets;
-          yield* Effect.forEach([...sessions.values()], terminateSession, { discard: true });
+          yield* Effect.forEach([...sessions.values()], terminateSession, { discard: true, concurrency: "unbounded" });
         }),
       );
 

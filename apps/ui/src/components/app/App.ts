@@ -1,4 +1,4 @@
-import { Layer, Schema, Stream, Struct } from "effect";
+import { Layer, Ref, Schema, Stream, Struct } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Subscription } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
@@ -48,6 +48,7 @@ import { ProviderModels, RefreshProviderModels } from "../../services/ProviderQu
 import { SaveLayout } from "../../services/LayoutStore";
 import { SaveOpenTabs } from "../../services/OpenTabsStore";
 import { AddPassageComment } from "../../services/PassageComments";
+import { ShownWorktree } from "../../services/ShownWorktree";
 import { ThreadsToOpen } from "../../services/ThreadsToOpen";
 import { SidePanelTab, TerminalTab } from "@hiramake/protocol/window";
 import { defaultLayout, Layout } from "../../state/Layout";
@@ -633,7 +634,8 @@ export const AppNoDeps = AppDef.make({
   subscriptions: ({ model, queries }) => {
     const workspace = AsyncResult.isSuccess(queries.workspace) ? queries.workspace.value : null;
     const connected = isConnected(queries.workspace);
-    const inWorktree = workspace !== null && resolveMain(model, workspace)._tag === "Worktree";
+    const main = workspace !== null ? resolveMain(model, workspace) : null;
+    const shownPath = main?._tag === "Worktree" ? main.entry.path : null;
     return [
       connected && HtmlSubscription.onWindow("focus", AppMessage.FocusedWindow()),
       // Not before the workspace is there to find the thread in.
@@ -642,7 +644,11 @@ export const AppNoDeps = AppDef.make({
           "threads-to-open",
           Stream.unwrap(ThreadsToOpen).pipe(Stream.map((threadId) => AppMessage.PickedNotifiedThread({ threadId }))),
         ),
-      inWorktree &&
+      shownPath !== null &&
+        Subscription.make("shown-worktree", shownPath, (path) =>
+          Stream.fromEffect(ShownWorktree.use((shown) => Ref.set(shown, path))).pipe(Stream.drain),
+        ),
+      shownPath !== null &&
         HtmlSubscription.shortcuts([
           { key: "`", ctrl: true, whileTyping: true, message: AppMessage.ToggledTerminal() },
           { key: "j", meta: true, shift: false, whileTyping: true, message: AppMessage.ToggledTerminal() },
@@ -1205,7 +1211,7 @@ const AppDomainLive = Layer.mergeAll(
     LiveThread.layer.pipe(Layer.provide(HiramakeClient.layer)),
   ).pipe(Layer.provide(EventFeed.layer)),
   ProviderModels.layer.pipe(Layer.provide(HiramakeClient.layer)),
-  WorktreeGitStatus.layer.pipe(Layer.provide(HiramakeClient.layer)),
+  WorktreeGitStatus.layer.pipe(Layer.provide([HiramakeClient.layer, ShownWorktree.layer])),
   WorktreeGitBranchChanges.layer.pipe(Layer.provide(HiramakeClient.layer)),
   WorktreeGitDiff.layer.pipe(Layer.provide(HiramakeClient.layer)),
   WorktreeMergedPullRequest.layer.pipe(Layer.provide(HiramakeClient.layer)),
@@ -1237,6 +1243,7 @@ const AppDomainLive = Layer.mergeAll(
   OpenInTerminal.layer.pipe(Layer.provide(HiramakeClient.layer)),
   CopyText.layer,
   ThreadsToOpen.layer,
+  ShownWorktree.layer,
   SaveOpenTabs.layer,
   SaveLayout.layer,
 );

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { query } from "@anthropic-ai/claude-agent-sdk";
@@ -14,6 +14,7 @@ import { Git } from "../src/git/Git";
 import { GitActionService } from "../src/git/GitActionService";
 import { GitService } from "../src/git/GitService";
 import { PrimaryBranchSync } from "../src/git/PrimaryBranchSync";
+import { EventStreams } from "../src/http/EventStreams";
 import { HttpLive } from "../src/http/Http";
 import { ProjectService } from "../src/projects/ProjectService";
 import { ProviderService } from "../src/providers/ProviderService";
@@ -65,6 +66,7 @@ const makeTestLive = (
     readonly maxPerWorktree?: number;
     readonly maxScrollbackBytes?: number;
     readonly maxUnreadBytes?: number;
+    readonly shell?: ReadonlyArray<string>;
   } = {},
 ) => {
   const services = Layer.mergeAll(
@@ -77,7 +79,7 @@ const makeTestLive = (
     Layer.provideMerge(WorktreeSetupService.layer),
     Layer.provideMerge(
       TerminalService.layer.pipe(
-        Layer.provide(Layer.succeed(TerminalShellConfig, ["/bin/sh"])),
+        Layer.provide(Layer.succeed(TerminalShellConfig, options.shell ?? ["/bin/sh"])),
         Layer.provide(
           Layer.succeed(TerminalLimits, {
             maxTotal: options.maxTotal ?? 32,
@@ -108,6 +110,7 @@ const makeTestLive = (
       }),
     ),
     Layer.provideMerge(services),
+    Layer.provide(EventStreams.layer),
     Layer.provideMerge(BunHttpServer.layerTest),
   );
 };
@@ -526,3 +529,36 @@ test("server shutdown closes open terminal WebSockets promptly without hanging",
     rmSync(baseDir, { recursive: true, force: true });
   }
 });
+
+test("server shutdown ends all terminals at once, also those that ignore being hung up", async () => {
+  const baseDir = mkdtempSync(join(tmpdir(), "hiramake-term-ignore-"));
+  try {
+    const repo = makeTempGitRepo(baseDir);
+    const pidFile = join(baseDir, "pids");
+    const live = makeTestLive(join(baseDir, "worktrees"), {
+      shell: ["/bin/sh", "-c", `trap '' HUP; echo $$ >> '${pidFile}'; while :; do sleep 0.1; done`],
+    });
+    const pids = () => (existsSync(pidFile) ? readFileSync(pidFile, "utf8").split("\n").slice(0, -1).map(Number) : []);
+    let closing = 0;
+    await Effect.scoped(
+      Effect.gen(function* () {
+        const ctx = yield* Layer.build(live);
+        yield* Effect.gen(function* () {
+          const client = yield* HttpApiClient.make(Api);
+          yield* client.addProject({ payload: { cwd: repo } });
+          const terminals = yield* TerminalService;
+          for (let i = 0; i < 8; i++) yield* terminals.open({ terminalId: `terminal-${i}`, cwd: repo });
+        }).pipe(Effect.provide(ctx));
+        yield* Effect.promise(async () => {
+          while (pids().length < 8) await Bun.sleep(20);
+        });
+        closing = performance.now();
+      }),
+    ).pipe(Effect.runPromise);
+    // Each is given 300 ms.
+    expect(performance.now() - closing).toBeLessThan(2_000);
+    for (const pid of pids()) expect(() => process.kill(pid, 0)).toThrow();
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true });
+  }
+}, 20_000);

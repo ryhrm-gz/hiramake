@@ -52,6 +52,7 @@ import {
 import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
+import { ShownWorktree } from "../../src/services/ShownWorktree";
 import { defaultLayout } from "../../src/state/Layout";
 import { quietAppLayer } from "../../src/fixtures/commands";
 import { makeGitStatus, makeProject, makeThread, makeWorkspace, makeWorktree } from "./lib/builders";
@@ -284,7 +285,7 @@ test("App Play integrates HiramakeClient /git/status in the sidebar and /git/dif
         liveThreadsLayer(() => []),
         ProviderModels.toLayer(() => Effect.succeed({ providers: sampleProviderCatalog })),
         RefreshProviderModels.toLayer(() => Effect.void),
-        WorktreeGitStatus.layer.pipe(Layer.provide(HiramakeClient.layer)),
+        WorktreeGitStatus.layer.pipe(Layer.provide([HiramakeClient.layer, ShownWorktree.layer])),
         WorktreeGitBranchChanges.layer.pipe(Layer.provide(HiramakeClient.layer)),
         WorktreeGitDiff.layer.pipe(Layer.provide(HiramakeClient.layer)),
         WorktreeMergedPullRequest.toLayer(() => Effect.succeed(null)),

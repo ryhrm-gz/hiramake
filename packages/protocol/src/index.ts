@@ -1881,7 +1881,8 @@ export class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
   }),
   /**
    * Fetches each project's remote and fast-forwards its primary branch to the remote's, unless that was done a moment
-   * ago or the `pullPrimaryBranch` setting is off. What changes is told over `/events` (`GitRefsUpdated`).
+   * ago, is still being done or the `pullPrimaryBranch` setting is off. Answers before it is done: what changes is told
+   * over `/events` (`GitRefsUpdated`).
    */
   HttpApiEndpoint.post("pullPrimaryBranches", "/git/pull-primary", {
     success: HttpApiSchema.NoContent,

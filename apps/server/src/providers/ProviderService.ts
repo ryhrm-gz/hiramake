@@ -601,10 +601,11 @@ export class ProviderService extends Context.Service<
         locks.delete(threadId);
       });
 
-      // On shutdown, stop every thread so the log ends with ThreadStopped.
+      // On shutdown, stop every thread so the log ends with ThreadStopped. At once, as each waits for its agent to end.
       yield* Effect.addFinalizer(() =>
         Effect.forEach([...threads.keys()], (id) => Effect.ignore(withThreadLock(id)(stopSession(id))), {
           discard: true,
+          concurrency: "unbounded",
         }),
       );
 

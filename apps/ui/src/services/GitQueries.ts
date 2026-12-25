@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect";
+import { Effect, Option, Ref, Schema, Semaphore } from "effect";
 import { Command, Query } from "effect/ui";
 import {
   GitBranchChanges,
@@ -12,6 +12,14 @@ import {
 import { HiramakeClient } from "./HiramakeClient";
 import { CommandError, formatApiError } from "./Commands";
 import { WorktreeFileContent, WorktreeFileList } from "./FileQueries";
+import { ShownWorktree } from "./ShownWorktree";
+
+/**
+ * How many worktrees' statuses are read at once. Often all of them are read again together, and the page has only five
+ * connections besides that of `/events`: what the user does meanwhile, and the reads of the shown worktree's changes,
+ * need one that is free. The shown worktree's own status waits for no other.
+ */
+export const GIT_STATUS_READS = 3;
 
 export class WorktreeGitStatus extends Query.Service<WorktreeGitStatus>()("hiramake/ui/WorktreeGitStatus", {
   args: { path: Schema.String },
@@ -22,10 +30,20 @@ export class WorktreeGitStatus extends Query.Service<WorktreeGitStatus>()("hiram
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ path }) =>
-        client
+      const shown = yield* ShownWorktree;
+      const reads = yield* Semaphore.make(GIT_STATUS_READS);
+      return Effect.fnUntraced(function* ({ path }) {
+        const read = client
           .getGitStatus({ query: { path } })
           .pipe(Effect.mapError((err) => new CommandError({ message: formatApiError(err) })));
+        if ((yield* Ref.get(shown)) !== path) {
+          // When all are read again, the shown one takes its place first.
+          yield* Effect.yieldNow;
+          return yield* reads.withPermit(read);
+        }
+        const status = yield* reads.withPermitsIfAvailable(1)(read);
+        return Option.isSome(status) ? status.value : yield* read;
+      });
     }),
   );
 }
