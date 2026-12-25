@@ -275,12 +275,17 @@ export const ComposerPlace = Schema.Struct({
 });
 export type ComposerPlace = typeof ComposerPlace.Type;
 
-/** The prompt of a git action in the timeline, which the app shows in a popover at the button that opened it. */
-export const GitPromptState = Schema.Struct({
-  text: Schema.String,
-  /** Where the button is, in the page's own pixels. */
-  button: Schema.Struct({ x: Schema.Finite, y: Schema.Finite, width: Schema.Finite, height: Schema.Finite }),
+/** Where something of the page is, in the page's own pixels. */
+export const PagePlace = Schema.Struct({
+  x: Schema.Finite,
+  y: Schema.Finite,
+  width: Schema.Finite,
+  height: Schema.Finite,
 });
+export type PagePlace = typeof PagePlace.Type;
+
+/** The prompt of a git action in the timeline, which the app shows in a popover at the button that opened it. */
+export const GitPromptState = Schema.Struct({ text: Schema.String, button: PagePlace });
 export type GitPromptState = typeof GitPromptState.Type;
 
 export const GitPromptAction = UiSchema.TaggedEnum({ Closed: {} });

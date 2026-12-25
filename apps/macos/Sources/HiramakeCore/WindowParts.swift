@@ -178,20 +178,20 @@ public struct PanelButtonsState: Decodable, Equatable, Sendable {
   public let terminalRunning: Bool
 }
 
+/// Where something of the page is, in points from the page's own top left.
+public struct PagePlace: Decodable, Equatable, Sendable {
+  public let x: Double
+  public let y: Double
+  public let width: Double
+  public let height: Double
+
+  public var frame: CGRect { CGRect(x: x, y: y, width: width, height: height) }
+}
+
 /// The prompt of a git action in the timeline, shown at the button that opened it.
 public struct GitPromptState: Decodable, Equatable, Sendable {
-  /// In points from the page's own top left.
-  public struct Button: Decodable, Equatable, Sendable {
-    public let x: Double
-    public let y: Double
-    public let width: Double
-    public let height: Double
-
-    public var frame: CGRect { CGRect(x: x, y: y, width: width, height: height) }
-  }
-
   public let text: String
-  public let button: Button
+  public let button: PagePlace
 }
 
 /// What the user does with a part, for the page to carry out.

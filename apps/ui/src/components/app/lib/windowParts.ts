@@ -4,6 +4,7 @@ import {
   ComposerState,
   GitButtonAction,
   GitButtonState,
+  type PagePlace,
   PanelButtonsAction,
   PanelButtonsState,
   SidebarAction,
@@ -128,6 +129,28 @@ export const showActivePart = <State, Action>(
     showOwned(part, changes, "", owner),
   );
 };
+
+/** Where the element is, now and whenever that changes. Looked at in each frame, as the timeline slides when it grows. */
+export const placeChanges = (element: HTMLElement): Stream.Stream<PagePlace> =>
+  Stream.callback<PagePlace>((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        let nextFrame = 0;
+        let last: DOMRect | undefined;
+        const report = () => {
+          nextFrame = requestAnimationFrame(report);
+          const place = element.getBoundingClientRect();
+          const { x, y, width, height } = place;
+          if (last?.x === x && last.y === y && last.width === width && last.height === height) return;
+          last = place;
+          Queue.offerUnsafe(queue, { x, y, width, height });
+        };
+        report();
+        return () => cancelAnimationFrame(nextFrame);
+      }),
+      (stop) => Effect.sync(stop),
+    ),
+  );
 
 export const ShowSidebar = Mount.makeStream(
   "ShowSidebar",

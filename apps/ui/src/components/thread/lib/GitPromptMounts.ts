@@ -1,7 +1,7 @@
 import { GitPromptAction, type GitPromptState } from "@hiramake/protocol/window";
 import { Effect, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
-import { showPart, windowActions } from "../../app/lib/windowParts";
+import { placeChanges, showPart, windowActions } from "../../app/lib/windowParts";
 
 /**
  * Has the app show the prompt at the element, which is as large as the button that opened it, for as long as the element
@@ -43,28 +43,6 @@ const scrolledAway = (element: HTMLElement): Stream.Stream<GitPromptAction> =>
           listening.abort();
           observer.disconnect();
         };
-      }),
-      (stop) => Effect.sync(stop),
-    ),
-  );
-
-/** Where the element is, now and whenever that changes. Looked at in each frame, as the timeline slides when it grows. */
-const placeChanges = (element: HTMLElement): Stream.Stream<GitPromptState["button"]> =>
-  Stream.callback<GitPromptState["button"]>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        let nextFrame = 0;
-        let last: DOMRect | undefined;
-        const report = () => {
-          nextFrame = requestAnimationFrame(report);
-          const place = element.getBoundingClientRect();
-          const { x, y, width, height } = place;
-          if (last?.x === x && last.y === y && last.width === width && last.height === height) return;
-          last = place;
-          Queue.offerUnsafe(queue, { x, y, width, height });
-        };
-        report();
-        return () => cancelAnimationFrame(nextFrame);
       }),
       (stop) => Effect.sync(stop),
     ),
