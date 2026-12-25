@@ -4,7 +4,8 @@ import Observation
 /// Where the files and skills to pick from come from.
 public protocol PromptSource: Sendable {
   func files(in cwd: String, matching query: String) async throws -> [FileEntry]
-  func skills(of provider: ProviderKind, in cwd: String) async throws -> [ProviderSkill]
+  /// Those the server read last, at once and however old. `current` waits until they are read again if they are old.
+  func skills(of provider: ProviderKind, in cwd: String, current: Bool) async throws -> [ProviderSkill]
 }
 
 /// A choice in the menu.
@@ -37,20 +38,8 @@ public final class PromptCompletion {
   /// Where the trigger starts that the menu was closed on. Typing on doesn't open it again.
   @ObservationIgnored private var dismissedAt: Int?
   @ObservationIgnored private var search: Task<Void, Never>?
-  @ObservationIgnored private var skills: Skills?
-  @ObservationIgnored private let now: () -> Date
 
-  /// Each time they are read an agent starts, so they are kept for a while.
-  private struct Skills {
-    let provider: ProviderKind
-    let cwd: String
-    let readAt: Date
-    let all: [ProviderSkill]
-  }
-
-  public init(now: @escaping () -> Date = { Date() }) {
-    self.now = now
-  }
+  public init() {}
 
   public var picked: PromptSuggestion? {
     trigger != nil && suggestions.indices.contains(highlighted) ? suggestions[highlighted] : nil
@@ -108,19 +97,18 @@ public final class PromptCompletion {
     if suggestions.isEmpty { notice = "読み込み中…" }
     search = Task { [weak self] in
       do {
-        let found: [PromptSuggestion]
         switch trigger.kind {
         case .file:
-          found = try await source.files(in: cwd, matching: trigger.query).map(PromptSuggestion.file)
+          let found = try await source.files(in: cwd, matching: trigger.query)
+          self?.offer(found.map(PromptSuggestion.file), nothing: "一致するファイルやフォルダはありません")
         case .skill:
-          guard let all = try await self?.readSkills(from: source, provider: provider, cwd: cwd) else { return }
-          found = Self.match(all, trigger.query).map(PromptSuggestion.skill)
+          let known = try await source.skills(of: provider, in: cwd, current: false)
+          self?.offer(known, matching: trigger.query)
+          // If they can't be read again, those that are known stay.
+          guard let current = try? await source.skills(of: provider, in: cwd, current: true), current != known
+          else { return }
+          self?.offer(current, matching: trigger.query, keeping: self?.picked)
         }
-        guard !Task.isCancelled, let self else { return }
-        suggestions = found
-        highlighted = min(highlighted, max(found.count - 1, 0))
-        let nothing = trigger.kind == .file ? "一致するファイルやフォルダはありません" : "一致するスキルはありません"
-        notice = found.isEmpty ? nothing : nil
       } catch {
         guard !Task.isCancelled, let self else { return }
         suggestions = []
@@ -129,15 +117,18 @@ public final class PromptCompletion {
     }
   }
 
-  private func readSkills(
-    from source: any PromptSource, provider: ProviderKind, cwd: String
-  ) async throws -> [ProviderSkill] {
-    if let skills, skills.provider == provider, skills.cwd == cwd, now().timeIntervalSince(skills.readAt) < 60 {
-      return skills.all
-    }
-    let all = try await source.skills(of: provider, in: cwd)
-    skills = Skills(provider: provider, cwd: cwd, readAt: now(), all: all)
-    return all
+  private func offer(_ skills: [ProviderSkill], matching query: String, keeping picked: PromptSuggestion? = nil) {
+    let found = Self.match(skills, query).map(PromptSuggestion.skill)
+    offer(found, nothing: "一致するスキルはありません", keeping: picked)
+  }
+
+  /// Shows what a search has found, unless there is another one by now. The highlight stays on `picked` if it is there.
+  private func offer(_ found: [PromptSuggestion], nothing: String, keeping picked: PromptSuggestion? = nil) {
+    guard !Task.isCancelled else { return }
+    let kept = picked.flatMap(found.firstIndex(of:))
+    suggestions = found
+    highlighted = kept ?? min(highlighted, max(found.count - 1, 0))
+    notice = found.isEmpty ? nothing : nil
   }
 
   /// Best first: by how the name starts, then by what it has in it, then by the description.

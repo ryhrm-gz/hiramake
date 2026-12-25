@@ -1,4 +1,4 @@
-import { Context, Duration, Effect, FiberMap, Layer, Semaphore, Stream } from "effect";
+import { Cache, Context, Duration, Effect, Exit, Fiber, FiberMap, Layer, Semaphore, Stream } from "effect";
 import {
   type AttachmentNotFound,
   type EffortLevel,
@@ -40,6 +40,44 @@ export type SendError = ThreadNotFound | TurnInProgress | ProviderUnavailable | 
 /** How long a thread may sit with no turn running before its agent process is stopped. */
 export const ThreadIdleTimeout = Context.Reference<Duration.Input>("hiramake/server/ThreadIdleTimeout", {
   defaultValue: () => Duration.minutes(5),
+});
+
+/**
+ * How long the skills of a folder are taken as they are, and so how long one just added may stay unseen. As each read
+ * starts a process of the agent, it is long enough for one read to do while a `/name` is typed.
+ */
+const SKILLS_MAX_AGE = Duration.seconds(10);
+/** How many folders the skills of an agent are kept for. */
+const SKILLS_FOLDERS = 100;
+
+/**
+ * The skills of an agent by folder, read again only when they may have changed. A read belongs to the service: it goes
+ * on without the request that began it, and whoever asks meanwhile waits for the same one.
+ */
+const makeSkillLists = Effect.fnUntraced(function* (adapter: ProviderAdapter) {
+  const scope = yield* Effect.scope;
+  /** The last list of a folder, however old, with the one read last at the end. */
+  const last = new Map<string, ReadonlyArray<ProviderSkill>>();
+  const keep = (cwd: string, skills: ReadonlyArray<ProviderSkill>) => {
+    last.delete(cwd);
+    last.set(cwd, skills);
+    for (const oldest of last.keys()) {
+      if (last.size <= SKILLS_FOLDERS) break;
+      last.delete(oldest);
+    }
+  };
+  const reads = yield* Cache.makeWith(
+    (cwd: string) => Effect.tap(adapter.listSkills(cwd), (skills) => Effect.sync(() => keep(cwd, skills))),
+    {
+      capacity: SKILLS_FOLDERS,
+      timeToLive: (exit) => (Exit.isSuccess(exit) ? SKILLS_MAX_AGE : Duration.zero),
+    },
+  );
+  return Effect.fnUntraced(function* (cwd: string, current: boolean) {
+    const read = yield* Cache.get(reads, cwd).pipe(Effect.forkIn(scope, { startImmediately: true }));
+    const known = last.get(cwd);
+    return known !== undefined && !current ? known : yield* Fiber.join(read);
+  });
 });
 
 /** The thread, unless it is gone or only there to be read. */
@@ -119,9 +157,11 @@ export class ProviderService extends Context.Service<
       readonly prompt: string;
     }): Effect.Effect<string, TextGenerationFailed>;
     listProviderModels(options?: { readonly refresh?: boolean | undefined }): Effect.Effect<ProviderModelsResponse>;
+    /** The skills last read for the folder, which are read again if they are old. `current` waits for that. */
     listProviderSkills(
       provider: ProviderKind,
       cwd: string,
+      options?: { readonly current?: boolean | undefined },
     ): Effect.Effect<ReadonlyArray<ProviderSkill>, ProviderSkillsFailed>;
     /** Stops the thread's agent session if one is running; a stopped thread is left as is. */
     stopIfActive(threadId: string): Effect.Effect<void>;
@@ -139,6 +179,11 @@ export class ProviderService extends Context.Service<
         ["claude", yield* ClaudeAdapter],
         ["antigravity", yield* AntigravityAdapter],
       ]);
+      const skillLists = new Map(
+        yield* Effect.forEach(adapters, ([provider, adapter]) =>
+          Effect.map(makeSkillLists(adapter), (list) => [provider, list] as const),
+        ),
+      );
       const threads = new Map<string, ProviderAdapter>();
       const idleStops = yield* FiberMap.make<string>();
       const modelCache = new Map<ProviderKind, ProviderCatalogEntry>();
@@ -565,12 +610,13 @@ export class ProviderService extends Context.Service<
       const listProviderSkills = Effect.fn("ProviderService.listProviderSkills")(function* (
         provider: ProviderKind,
         cwd: string,
+        options?: { readonly current?: boolean | undefined },
       ) {
-        const adapter = adapters.get(provider);
-        if (!adapter) {
+        const list = skillLists.get(provider);
+        if (!list) {
           return yield* new ProviderSkillsFailed({ provider, message: `Provider ${provider} を利用できません` });
         }
-        return yield* adapter.listSkills(normalizeCwd(cwd) || cwd);
+        return yield* list(normalizeCwd(cwd) || cwd, options?.current === true);
       });
 
       const stopThread = Effect.fn("ProviderService.stopThread")(function* (threadId: string) {
