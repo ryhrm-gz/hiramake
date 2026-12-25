@@ -44,12 +44,29 @@ enum PageIcon: String {
   case wand = "wand"
 
   /// In the color of the text around it, as wide and as high as `size`.
-  func image(size: CGFloat = 16) -> some View {
+  @MainActor func image(size: CGFloat = 16) -> some View {
     Image(nsImage: nsImage()).resizable().frame(width: size, height: size)
   }
 
-  /// For what draws an image at its own size, as menus and toolbars do.
-  func nsImage(size: CGFloat = 16) -> NSImage {
+  /// For what draws an image at its own size, as menus do. It is the same one each time, so nothing may change it.
+  @MainActor func nsImage(size: CGFloat = 16) -> NSImage {
+    if let image = Self.images[self]?[size] { return image }
+    let image = load(size: size)
+    Self.images[self, default: [:]][size] = image
+    return image
+  }
+
+  /// One that no other has, with what VoiceOver is to say of it.
+  func nsImage(size: CGFloat, label: String) -> NSImage {
+    let image = load(size: size)
+    image.accessibilityDescription = label
+    return image
+  }
+
+  /// By their sizes. A list has an icon many times over, and each time the file would be read again.
+  @MainActor private static var images: [PageIcon: [CGFloat: NSImage]] = [:]
+
+  private func load(size: CGFloat) -> NSImage {
     // A copy, as the bundle hands out the same image each time.
     guard let image = Bundle.main.image(forResource: "icon-\(rawValue)")?.copy() as? NSImage else { return NSImage() }
     image.size = NSSize(width: size, height: size)
@@ -58,7 +75,7 @@ enum PageIcon: String {
   }
 }
 
-extension Label where Title == Text, Icon == Image {
+@MainActor extension Label where Title == Text, Icon == Image {
   init(_ title: String, icon: PageIcon, size: CGFloat = 16) {
     self.init {
       Text(title)
@@ -68,7 +85,7 @@ extension Label where Title == Text, Icon == Image {
   }
 }
 
-extension Button where Label == SwiftUI.Label<Text, Image> {
+@MainActor extension Button where Label == SwiftUI.Label<Text, Image> {
   init(
     _ title: String, icon: PageIcon, size: CGFloat = 16, role: ButtonRole? = nil, action: @escaping () -> Void
   ) {

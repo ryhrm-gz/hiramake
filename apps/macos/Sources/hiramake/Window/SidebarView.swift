@@ -86,11 +86,11 @@ private struct ProjectGroup: View {
 
   var body: some View {
     VStack(spacing: 1) {
-      ProjectRow(frame: frame, state: state, project: project)
+      ProjectRow(frame: frame, state: state.row(of: project)).equatable()
       if !project.collapsed {
         VStack(spacing: 1) {
           ForEach(project.worktrees) {
-            WorktreeRow(frame: frame, state: state, worktree: $0, git: frame.git[$0.path])
+            WorktreeRow(frame: frame, state: state.row(of: $0, git: frame.git[$0.path])).equatable()
           }
         }
         .transition(.opacity)
@@ -102,11 +102,12 @@ private struct ProjectGroup: View {
 }
 
 /// A folder that turns into a chevron while the pointer is on the row, the project's name, and what can be done with it.
-private struct ProjectRow: View {
+private struct ProjectRow: View, @MainActor Equatable {
   let frame: WindowFrame
-  let state: SidebarState
-  let project: SidebarState.Project
+  let state: ProjectRowState
   @State private var isHovered = false
+
+  static func == (a: Self, b: Self) -> Bool { a.frame === b.frame && a.state == b.state }
 
   var body: some View {
     SidebarRow(isHovered: isHovered, action: toggle) {
@@ -132,13 +133,13 @@ private struct ProjectRow: View {
       HStack(spacing: 0) {
         SidebarIconButton(label: "プロジェクト \(project.name) を削除", icon: .trash, size: 14, action: remove)
           .help("プロジェクトを削除")
-          .disabled(!canRemove)
+          .disabled(!state.canRemove)
         SidebarIconButton(
           label: "\(project.name) に新しい Worktree を作成", icon: .plus, size: 18, isPulsing: project.creating,
           action: createWorktree
         )
         .help(project.creating ? "Worktree を作成中…" : "新しい Worktree")
-        .disabled(!canCreate)
+        .disabled(!state.canCreate)
       }
       .padding(.trailing, 4)
       .opacity(showsActions ? 1 : 0)
@@ -147,37 +148,35 @@ private struct ProjectRow: View {
     .help(project.cwd)
     .contextMenu {
       Group {
-        Button("新しい Worktree", icon: .plus, action: createWorktree).disabled(!canCreate)
+        Button("新しい Worktree", icon: .plus, action: createWorktree).disabled(!state.canCreate)
         Divider()
-        Button("プロジェクトを削除…", icon: .trash, role: .destructive, action: remove).disabled(!canRemove)
+        Button("プロジェクトを削除…", icon: .trash, role: .destructive, action: remove).disabled(!state.canRemove)
       }
       .labelStyle(.titleAndIcon)
     }
   }
 
+  private var project: SidebarState.Project { state.project }
   private var showsActions: Bool { isHovered || project.creating }
-  private var canCreate: Bool { state.connected && !project.creating }
-  private var canRemove: Bool { state.connected && !state.removingProject && !state.confirmingRemoval }
 
   private func toggle() { frame.perform(.toggleProject(cwd: project.cwd, open: project.collapsed)) }
   private func createWorktree() { frame.perform(.createWorktree(projectCwd: project.cwd)) }
   private func remove() { frame.perform(.removeProject(cwd: project.cwd)) }
 }
 
-private struct WorktreeRow: View {
+private struct WorktreeRow: View, @MainActor Equatable {
   let frame: WindowFrame
-  let state: SidebarState
-  let worktree: SidebarState.Worktree
-  let git: WorktreeGitState?
+  let state: WorktreeRowState
   @State private var isHovered = false
 
+  static func == (a: Self, b: Self) -> Bool { a.frame === b.frame && a.state == b.state }
+
   var body: some View {
-    let isActive = state.activePath == worktree.path
-    SidebarRow(isActive: isActive, isHovered: isHovered, action: select) {
+    SidebarRow(isActive: state.isActive, isHovered: isHovered, action: select) {
       WorktreeMark(worktree: worktree).frame(width: 16, height: 16)
       HStack(spacing: 6) {
         Text(worktree.label).truncationMode(.tail).foregroundStyle(worktree.unnamed ? Flexoki.tx2 : Flexoki.tx)
-        if git?.isPrimary == true {
+        if state.git?.isPrimary == true {
           PageIcon.star.image(size: 12)
             .foregroundStyle(Flexoki.tx2)
             .accessibilityLabel("プライマリブランチ")
@@ -186,16 +185,16 @@ private struct WorktreeRow: View {
       }
       Spacer(minLength: 0)
       // It makes way for the button, but keeps its room, so the name stays as it is.
-      WorktreeNote(worktree: worktree, git: git).opacity(isHovered && canRemove ? 0 : 1)
+      WorktreeNote(worktree: worktree, git: state.git).opacity(isHovered && state.canRemove ? 0 : 1)
     }
-    .accessibilityAddTraits(isActive ? .isSelected : [])
+    .accessibilityAddTraits(state.isActive ? .isSelected : [])
     .overlay(alignment: .trailing) {
       if !worktree.isRoot {
         SidebarIconButton(label: "Worktree \(worktree.label) を削除", icon: .trash, size: 14, action: remove)
           .help("Worktree を削除")
-          .disabled(!canRemove)
+          .disabled(!state.canRemove)
           .padding(.trailing, 4)
-          .opacity(isHovered && canRemove ? 1 : 0)
+          .opacity(isHovered && state.canRemove ? 1 : 0)
       }
     }
     .onHover { isHovered = $0 }
@@ -205,27 +204,25 @@ private struct WorktreeRow: View {
         Button("エディターで開く", icon: .code) {
           frame.perform(.openInEditor(path: worktree.path))
         }
-        .disabled(!state.connected)
+        .disabled(!state.isConnected)
         Button("ターミナルで開く", icon: .terminal) { frame.perform(.openInTerminal(path: worktree.path)) }
-          .disabled(!state.connected)
+          .disabled(!state.isConnected)
         Button("パスをコピー", icon: .copy) { frame.perform(.copyPath(worktree.path)) }
         if worktree.hasSetup {
           Divider()
           Button("セットアップを実行", icon: .play) { frame.perform(.runSetup(path: worktree.path)) }
-            .disabled(!state.connected || worktree.setupStatus == .running)
+            .disabled(!state.isConnected || worktree.setupStatus == .running)
         }
         if !worktree.isRoot {
           Divider()
-          Button("Worktree を削除…", icon: .trash, role: .destructive, action: remove).disabled(!canRemove)
+          Button("Worktree を削除…", icon: .trash, role: .destructive, action: remove).disabled(!state.canRemove)
         }
       }
       .labelStyle(.titleAndIcon)
     }
   }
 
-  private var canRemove: Bool {
-    !worktree.isRoot && state.connected && !worktree.deleting && !state.confirmingRemoval
-  }
+  private var worktree: SidebarState.Worktree { state.worktree }
 
   private func select() { frame.perform(.selectWorktree(path: worktree.path)) }
   private func remove() { frame.perform(.removeWorktree(path: worktree.path)) }
