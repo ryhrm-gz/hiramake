@@ -48,20 +48,19 @@ struct Elapsed: View {
 /// Goes around a button while a turn runs.
 struct RunningRing: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var isTurning = false
+
+  private static let arc: some Shape = Circle()
+    .trim(from: 0, to: 0.25)
+    .rotation(.degrees(-90))
+    .stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round))
 
   var body: some View {
     ZStack {
       Circle().stroke(Flexoki.ui2, lineWidth: 2)
-      Circle()
-        .trim(from: 0, to: 0.25)
-        .stroke(Flexoki.bl, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-        .rotationEffect(.degrees(isTurning ? 270 : -90))
-        .animation(reduceMotion ? nil : .linear(duration: 1.6).repeatForever(autoreverses: false), value: isTurning)
+      LoopingShape(shape: Self.arc, color: Flexoki.bl, motion: reduceMotion ? nil : .turn)
     }
     .frame(width: 34, height: 34)
     .allowsHitTesting(false)
     .accessibilityHidden(true)
-    .onAppear { if !reduceMotion { isTurning = true } }
   }
 }
