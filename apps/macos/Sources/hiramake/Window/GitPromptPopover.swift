@@ -46,7 +46,9 @@ final class GitPromptPopover {
     ) { [weak popover] event in
       guard let popover, popover.isShown else { return event }
       if event.type == .keyDown {
-        guard MenuKey(event) == .close else { return event }
+        // Escape is the input method's while it composes.
+        let input = event.window?.firstResponder as? NSTextInputClient
+        guard MenuKey(event) == .close, input?.hasMarkedText() != true else { return event }
         popover.close()
         return nil
       }

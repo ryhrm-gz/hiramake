@@ -22,6 +22,8 @@ final class MainWindow: NSObject {
   private var usageReads: [Task<Void, Never>] = []
   private var background: NSKeyValueObservation?
   private var page: URL?
+  /// Whether `page` is of the server that runs now. That of one before stays in the window until the next is loaded.
+  private var isPageCurrent = false
   /// To be shown once the page is there, so that the window never opens empty.
   private var showsWhenLoaded = false
   /// To be opened once there is a page to do it.
@@ -108,6 +110,7 @@ final class MainWindow: NSObject {
   /// Loads the UI from `url` and then shows the window.
   func open(_ url: URL) {
     page = url
+    isPageCurrent = true
     showsWhenLoaded = true
     webView.load(URLRequest(url: url))
   }
@@ -124,12 +127,12 @@ final class MainWindow: NSObject {
   /// Has the page show the thread, now or as soon as it is loaded.
   func openThread(_ threadId: String) {
     threadToOpen = threadId
-    if webView.url != nil && !webView.isLoading { passThread() }
+    if !webView.isLoading { passThread() }
   }
 
   /// Names it on the page's root, where `ThreadsToOpen.ts` takes it from.
   private func passThread() {
-    guard let threadId = threadToOpen else { return }
+    guard isPageCurrent, let threadId = threadToOpen else { return }
     threadToOpen = nil
     webView.callAsyncJavaScript(
       "document.documentElement.dataset.openThread = threadId", arguments: ["threadId": threadId], in: nil, in: .page)
@@ -138,6 +141,7 @@ final class MainWindow: NSObject {
   /// The server that the composer reads files and skills from, and leaves attachments at, and that knows what is used of
   /// the user's plans. Nil while none runs.
   func connect(to client: ServerClient?) {
+    if client == nil { isPageCurrent = false }
     composer.connect(to: client)
     usage.connect(to: client)
   }
@@ -155,6 +159,7 @@ final class MainWindow: NSObject {
     // Loading again, as the page itself does for a new login, ends the load before it.
     guard showsWhenLoaded, (error as? URLError)?.code != .cancelled else { return }
     showsWhenLoaded = false
+    isPageCurrent = false
     onFailure(error)
   }
 }

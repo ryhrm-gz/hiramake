@@ -292,12 +292,13 @@ final class PromptTextView: NSTextView {
     return true
   }
 
-  /// Sends the message the other way while a turn runs. Otherwise Tab goes on to the next control.
+  /// Sends the message the other way while a turn runs, but not from the menu, where Tab picks. Otherwise it goes on to
+  /// the next control.
   private func takesTab(_ event: NSEvent) -> Bool {
-    guard event.keyCode == Key.tab, event.heldKeys.isEmpty, isEditable, composer?.state.running == true else {
-      return false
-    }
-    return model?.send(other: true) ?? false
+    guard event.keyCode == Key.tab, event.heldKeys.isEmpty, isEditable, composer?.state.running == true,
+      let model, model.completion.trigger == nil
+    else { return false }
+    return model.send(other: true)
   }
 
   override func insertTab(_ sender: Any?) { window?.selectNextKeyView(self) }

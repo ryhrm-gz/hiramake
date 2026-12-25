@@ -128,6 +128,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   private func received(_ event: ServerProcess.Event) {
+    // Quitting must not wait for one that is gone, as while the next is still to be started.
+    if case .ended = event { server = nil }
     switch (event, state) {
     case (.ready(let connection), .starting):
       state = .running(ServerClient(connection))

@@ -14,13 +14,24 @@ private actor FakeServer: SettingsServer {
   var refreshes = 0
   var setups: [WorktreeSetup] = []
   var refusesSetups = false
+  private var duringRead: (@Sendable () async -> Void)?
   let catalogs: [ProviderCatalog]
 
   init(catalogs: [ProviderCatalog] = []) {
     self.catalogs = catalogs
   }
 
-  func settings() -> ServerSettings { stored }
+  /// Has `body` run after the next answer is made up, and before it arrives.
+  func duringNextRead(_ body: @escaping @Sendable () async -> Void) { duringRead = body }
+
+  private func answer<Value>(_ value: Value) async -> Value {
+    let body = duringRead
+    duringRead = nil
+    await body?()
+    return value
+  }
+
+  func settings() async -> ServerSettings { await answer(stored) }
 
   func update(_ change: SettingsChange) throws -> ServerSettings {
     changes.append(change)
@@ -29,8 +40,8 @@ private actor FakeServer: SettingsServer {
     return stored
   }
 
-  func projects() -> [Project] {
-    [Project(projectId: "p1", cwd: "/code/app", worktreeSetup: setups.last ?? WorktreeSetup())]
+  func projects() async -> [Project] {
+    await answer([Project(projectId: "p1", cwd: "/code/app", worktreeSetup: setups.last ?? WorktreeSetup())])
   }
 
   func update(_ setup: WorktreeSetup, ofProjectAt cwd: String) throws -> WorktreeSetup {
@@ -89,6 +100,19 @@ struct SettingsStoreTests {
     // It is still to be shown when the window has read the settings again.
     await store.reload()
     #expect(store.saveError == "refused")
+  }
+
+  @Test func whatIsSavedWhileTheSettingsAreReadStays() async throws {
+    await connect()
+    let project = try #require(store.projects.first)
+    await server.duringNextRead { [store] in
+      await store.save(.pullPrimaryBranch(false))?.value
+      await store.type("make", asSetupOf: project)
+      await store.saveSetupCommands()
+    }
+    await store.reload()
+    #expect(store.settings?.pullPrimaryBranch == false)
+    #expect(store.projects.first?.worktreeSetup.setupCommand == "make")
   }
 
   @Test func nothingIsChangedWithoutAServer() async {

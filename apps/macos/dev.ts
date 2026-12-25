@@ -41,9 +41,12 @@ const devServer = Bun.spawn([join(ui, "node_modules/.bin/rsbuild"), "dev"], {
 process.on("exit", () => devServer.kill());
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => process.exit(1));
 
+/** Also by a signal, for which there is no exit code. */
+const devServerEnded = () => devServer.exitCode !== null || devServer.signalCode !== null;
+
 /** Until the page is there, which the app would otherwise fail to load. Answered after the first build. */
 const uiReady = async () => {
-  while (devServer.exitCode === null) {
+  while (!devServerEnded()) {
     if (
       await fetch(uiUrl).then(
         ({ ok }) => ok,
@@ -57,7 +60,7 @@ const uiReady = async () => {
 
 const [built] = await Promise.all([buildSwift("debug"), uiReady()]);
 // It says why itself, as when its port is taken.
-if (devServer.exitCode !== null) process.exit(1);
+if (devServerEnded()) process.exit(1);
 
 await rm(contents, { recursive: true, force: true });
 await Promise.all(["MacOS", "Helpers", "Resources"].map((dir) => mkdir(join(contents, dir), { recursive: true })));

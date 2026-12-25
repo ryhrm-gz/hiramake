@@ -11,7 +11,7 @@ final class WindowSplit: NSSplitViewController {
   /// Its width when it was last open.
   private var openWidth = 260.0
   /// The system has no width kept, as at the first start, and would make the sidebar as narrow as it gets.
-  private let hasNoKeptWidth = UserDefaults.standard.object(forKey: "NSSplitView Subview Frames main") == nil
+  private var hasNoKeptWidth = UserDefaults.standard.object(forKey: "NSSplitView Subview Frames main") == nil
   /// The slides on their way. A new one takes over from the one before, which still ends.
   private var slides = 0
 
@@ -49,6 +49,8 @@ final class WindowSplit: NSSplitViewController {
   override func viewWillAppear() {
     super.viewWillAppear()
     guard hasNoKeptWidth else { return }
+    // The window appears again each time it is opened, with the width the user has given it.
+    hasNoKeptWidth = false
     view.layoutSubtreeIfNeeded()
     splitView.setPosition(260, ofDividerAt: 0)
   }

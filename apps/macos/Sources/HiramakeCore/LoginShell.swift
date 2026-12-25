@@ -35,13 +35,34 @@ public enum LoginShell {
     let command = Command(executable: shell, arguments: ["-i", "-l", "-c", script], environment: base)
     guard let child = try? ChildProcess(command, withInput: false) else { return nil }
 
-    let deadline = DispatchWorkItem { child.killAll() }
-    DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: deadline)
-    DispatchQueue.global().async { _ = try? child.errorOutput.readToEnd() }
-    let output = (try? child.output.readToEnd()) ?? Data()
-    deadline.cancel()
-    _ = child.waitUntilExit()
-    return parse(output)
+    drain(child.errorOutput)
+    let own = answer(in: child.output, within: timeout)
+    if own == nil { child.killAll() }
+    // The shell, and what a profile left running, can go on writing.
+    drain(child.output)
+    Thread.detachNewThread { _ = child.waitUntilExit() }
+    return own
+  }
+
+  /// What the shell has told of its environment, as soon as it is there: something that a profile started can keep
+  /// `output` open for as long as it runs. Nil if it ends or `timeout` is over before.
+  private static func answer(in output: FileHandle, within timeout: TimeInterval) -> [String: String]? {
+    let deadline = Date(timeIntervalSinceNow: timeout)
+    var printed = Data()
+    while true {
+      var ready = pollfd(fd: output.fileDescriptor, events: Int16(POLLIN), revents: 0)
+      let count = poll(&ready, 1, Int32(max(deadline.timeIntervalSinceNow, 0) * 1000))
+      if count == -1 && errno == EINTR { continue }
+      guard count > 0 else { return nil }
+      let chunk = output.availableData
+      if chunk.isEmpty { return nil }
+      printed.append(chunk)
+      if let environment = parse(printed) { return environment }
+    }
+  }
+
+  private static func drain(_ output: FileHandle) {
+    Thread.detachNewThread { while !output.availableData.isEmpty {} }
   }
 
   static func parse(_ output: Data) -> [String: String]? {

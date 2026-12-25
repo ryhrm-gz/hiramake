@@ -146,6 +146,10 @@ private struct TabRow: View {
       }
     }
     .animation(.smooth(duration: 0.25), value: selection)
+    // The gesture of a tab that closes under the pointer never ends, and no other could be dragged.
+    .onChange(of: items.map(\.id)) { _, ids in
+      if let drag, !ids.contains(drag.id) { self.drag = nil }
+    }
   }
 
   private var movable: Int { items.count { $0.index != nil } }

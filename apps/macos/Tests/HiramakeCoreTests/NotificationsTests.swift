@@ -61,22 +61,21 @@ private final class FakeDisplay: NotificationDisplay {
   private func shown(isWatched: Bool = false, _ change: (Preferences) -> Void = { _ in }) async throws
     -> FakeDisplay
   {
-    let name = "hiramake-tests-\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: name))
-    defer { defaults.removePersistentDomain(forName: name) }
-    let preferences = Preferences(defaults)
-    change(preferences)
-    let display = FakeDisplay()
-    display.isWatched = isWatched
-    let feed = NotificationFeed(preferences: preferences, display: display, retryDelay: .milliseconds(1))
-    feed.connect(to: FakeSource([[.notice(request), .waiting([thread])], [.waiting([]), .notice(end), .waiting([])]]))
-    let deadline = ContinuousClock.now + .seconds(5)
-    while display.waiting.count < 3 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(1)) }
-    #expect(display.waiting == [[thread], [], []])
-    // Without a server nothing waits.
-    feed.connect(to: nil)
-    #expect(display.waiting.count == 4 && display.waiting.last == [])
-    return display
+    try await withTemporaryDefaults { defaults in
+      let preferences = Preferences(defaults)
+      change(preferences)
+      let display = FakeDisplay()
+      display.isWatched = isWatched
+      let feed = NotificationFeed(preferences: preferences, display: display, retryDelay: .milliseconds(1))
+      feed.connect(to: FakeSource([[.notice(request), .waiting([thread])], [.waiting([]), .notice(end), .waiting([])]]))
+      let deadline = ContinuousClock.now + .seconds(5)
+      while display.waiting.count < 3 && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(1)) }
+      #expect(display.waiting == [[thread], [], []])
+      // Without a server nothing waits.
+      feed.connect(to: nil)
+      #expect(display.waiting.count == 4 && display.waiting.last == [])
+      return display
+    }
   }
 
   @Test func showsWhatHappensWithItsSoundAlsoAfterALostConnection() async throws {

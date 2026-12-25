@@ -42,21 +42,20 @@ func aSearchFindsTheCategoriesWithTheSetting(search: String, groups: [[SettingsC
 }
 
 @MainActor
-@Test func preferencesAreKept() throws {
-  let name = "hiramake-tests-\(UUID().uuidString)"
-  let defaults = try #require(UserDefaults(suiteName: name))
-  defer { defaults.removePersistentDomain(forName: name) }
-  let preferences = Preferences(defaults)
-  #expect(preferences.theme == .system && preferences.sendKey == .modEnter)
-  #expect(preferences.notices == [.approval: .init(), .question: .init(), .completed: .init(), .failed: .init()])
-  var changes = 0
-  preferences.onChange = { changes += 1 }
-  preferences.theme = .dark
-  preferences.sendKey = .enter
-  preferences[.approval].sound = .file("Glass.aiff")
-  preferences[.completed] = NoticeSetting(isOn: false, sound: .none)
-  #expect(changes == 4)
-  let read = Preferences(defaults)
-  #expect(read.theme == .dark && read.sendKey == .enter)
-  #expect(read.notices == preferences.notices && read[.approval].sound == .file("Glass.aiff"))
+@Test func preferencesAreKept() async throws {
+  try await withTemporaryDefaults { defaults in
+    let preferences = Preferences(defaults)
+    #expect(preferences.theme == .system && preferences.sendKey == .modEnter)
+    #expect(preferences.notices == [.approval: .init(), .question: .init(), .completed: .init(), .failed: .init()])
+    var changes = 0
+    preferences.onChange = { changes += 1 }
+    preferences.theme = .dark
+    preferences.sendKey = .enter
+    preferences[.approval].sound = .file("Glass.aiff")
+    preferences[.completed] = NoticeSetting(isOn: false, sound: .none)
+    #expect(changes == 4)
+    let read = Preferences(defaults)
+    #expect(read.theme == .dark && read.sendKey == .enter)
+    #expect(read.notices == preferences.notices && read[.approval].sound == .file("Glass.aiff"))
+  }
 }

@@ -31,6 +31,24 @@ private func withShell(_ body: String, _ use: (String) async throws -> Void) asy
     }
   }
 
+  @Test func doesNotWaitForWhatTheProfileLeavesRunning() async throws {
+    // In a session of its own, as a daemon is, and with the shell's output still open.
+    let daemon = #"/usr/bin/perl -MPOSIX -e 'exit if fork; setsid; sleep 5'"#
+    let clock = ContinuousClock()
+    let answered = try await clock.measure {
+      try await withShell("PATH=/opt/tools; export PATH\n\(daemon)\neval \"$4\"") {
+        #expect(await LoginShell.environment(base: [:], shell: $0)["PATH"] == "/opt/tools")
+      }
+    }
+    #expect(answered < .seconds(4))
+    let gaveUp = try await clock.measure {
+      try await withShell("\(daemon)\n/bin/sleep 60") {
+        #expect(await LoginShell.environment(base: [:], shell: $0, timeout: 0.3) == [:])
+      }
+    }
+    #expect(gaveUp < .seconds(4))
+  }
+
   @Test func keepsTheBaseWhenTheShellFailsOrHangs() async throws {
     let base = ["PATH": "/usr/bin"]
     #expect(await LoginShell.environment(base: base, shell: "/no/such/shell") == base)

@@ -32,6 +32,8 @@ public final class SettingsStore {
   /// As the server has them.
   @ObservationIgnored private var saved: ServerSettings?
   @ObservationIgnored private var unsavedChanges = 0
+  /// How often the server has answered to a change, of the settings or of a project's setup.
+  @ObservationIgnored private var answeredChanges = 0
   @ObservationIgnored private var lastSave: Task<Void, any Error>?
   /// The setup commands that have been typed in and not saved yet, by project.
   private var typedCommands: [Project.ID: String] = [:]
@@ -52,9 +54,13 @@ public final class SettingsStore {
     guard let server else { return }
     if catalogs.isEmpty && !isLoadingModels { Task { await loadModels(refresh: false) } }
     do {
-      async let projects = server.projects()
+      let answered = answeredChanges
+      async let readProjects = server.projects()
       let settings = try await server.settings()
-      self.projects = try await projects
+      let projects = try await readProjects
+      // They may have been read before what has been saved in the meantime.
+      if answeredChanges != answered { return await reload() }
+      self.projects = projects
       loadError = nil
       // The answer to a change on its way will be newer.
       guard unsavedChanges == 0 else { return }
@@ -98,6 +104,7 @@ public final class SettingsStore {
       _ = await before?.result
       defer {
         unsavedChanges -= 1
+        answeredChanges += 1
         if unsavedChanges == 0 && settings != nil { settings = saved }
       }
       saved = try await server.update(change)
@@ -134,6 +141,7 @@ extension SettingsStore {
     if let project = projects.first(where: { $0.id == id }), project.worktreeSetup.setupCommand != command {
       do {
         let saved = try await server.update(WorktreeSetup(setupCommand: command), ofProjectAt: project.cwd)
+        answeredChanges += 1
         if let index = projects.firstIndex(where: { $0.id == id }) { projects[index].worktreeSetup = saved }
       } catch {
         saveError = error.localizedDescription

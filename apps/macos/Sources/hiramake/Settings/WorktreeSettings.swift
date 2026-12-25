@@ -44,7 +44,6 @@ private struct WorktreeFolder: View {
       "新しい Worktree は \(shownRoot)/<プロジェクト>/<worktree> に作成されます。既存の Worktree は移動されません。"
     ) {
       Picker("保存先", selection: choice) {
-        // The server has the actual default.
         Text("デフォルト").tag(Choice.folder(nil))
         if let root { Text(URL(filePath: root).lastPathComponent).tag(Choice.folder(root)) }
         Divider()
@@ -53,8 +52,10 @@ private struct WorktreeFolder: View {
     }
   }
 
+  /// The default is the server's (`main.ts`), which has the app's variables.
   private var shownRoot: String {
-    root.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "~/hiramake"
+    let folder = root ?? ProcessInfo.processInfo.environment["HIRAMAKE_WORKTREE_ROOT"] ?? "~/hiramake"
+    return (folder as NSString).abbreviatingWithTildeInPath
   }
 
   private func pick(_ choice: Choice) {
