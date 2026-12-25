@@ -13,6 +13,7 @@ import { Git } from "./git/Git";
 import { GitActionService } from "./git/GitActionService";
 import { GitService } from "./git/GitService";
 import { HostService } from "./host/HostService";
+import { EventStreams } from "./http/EventStreams";
 import { LoginCodes } from "./http/LoginCodes";
 import { PrimaryBranchSync } from "./git/PrimaryBranchSync";
 import { HttpLive } from "./http/Http";
@@ -83,10 +84,12 @@ const serverLayer = (token: string) =>
     Layer.tap(() =>
       Effect.gen(function* () {
         const terminals = yield* TerminalService;
-        yield* Effect.addFinalizer(() => terminals.closeAllSockets);
+        const streams = yield* EventStreams;
+        yield* Effect.addFinalizer(() => Effect.andThen(terminals.closeAllSockets, streams.closeAll));
       }),
     ),
     Layer.provide(ServicesLive),
+    Layer.provide(EventStreams.layer),
   );
 
 const program = Effect.gen(function* () {
@@ -94,8 +97,8 @@ const program = Effect.gen(function* () {
   yield* serverLayer(token).pipe(
     Layer.tap(() => HttpServer.addressFormattedWith((url) => reportReady(url, uiUrl ?? url))),
     Layer.provide(LoginCodes.layer(token)),
-    // Not the default 20 seconds for open requests: the UI's `/events` never ends by itself, and the threads are only
-    // stopped after the wait.
+    // Not the default 20 seconds for open requests: the threads are only stopped after the wait, and the app does not
+    // wait for longer than ten.
     Layer.provide(BunHttpServer.layer({ port, hostname, gracefulShutdownTimeout: "1 second" })),
     Layer.launch,
     Effect.raceFirst(closed),

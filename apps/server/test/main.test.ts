@@ -97,16 +97,22 @@ test("the menu bar app's server serves the UI, gives a page the token once for a
   const notifications = (await fetch(`${url}/notifications`, { headers: bearer })).body!.getReader();
   const { value: waiting } = await notifications.read();
   expect(new TextDecoder().decode(waiting)).toContain('data: {"_tag":"WaitingThreads","threads":[]}\n');
-  const disconnected = Promise.all(
+  const ends = Promise.all(
     [events, notifications].map(async (stream) => {
-      while (!(await stream.read()).done);
+      try {
+        while (!(await stream.read()).done);
+        return "ended";
+      } catch {
+        return "cut off";
+      }
     }),
-  ).catch(() => {});
+  );
 
   const stoppedAt = performance.now();
   void child.stdin.end();
   await child.exited;
-  await disconnected;
+  // It ends them itself: only what is still open after a second is cut off.
+  expect(await ends).toEqual(["ended", "ended"]);
   // The app kills it after ten.
   expect(performance.now() - stoppedAt).toBeLessThan(5_000);
 }, 20_000);
@@ -120,4 +126,31 @@ test("a second server on the same port ends before it touches the data", async (
   expect((await fetch(`${first.url}/`)).status).toBe(200);
   first.child.kill("SIGTERM");
   await first.child.exited;
+}, 20_000);
+
+test("an upload that is under way when the app quits is still taken in", async () => {
+  const { child, lineWith, url } = startServer();
+  await lineWith("HIRAMAKE_READY");
+  const rest = Promise.withResolvers<void>();
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      controller.enqueue(new TextEncoder().encode("the first half, "));
+      await rest.promise;
+      controller.enqueue(new TextEncoder().encode("the second half"));
+      controller.close();
+    },
+  });
+  const upload = fetch(`${url}/attachments?name=notes.txt&mimeType=text%2Fplain`, {
+    method: "POST",
+    headers: { "content-type": "application/octet-stream", ...bearer },
+    body,
+  });
+  await Bun.sleep(200);
+  void child.stdin.end();
+  await Bun.sleep(300);
+  rest.resolve();
+  const answer = await upload;
+  expect(answer.status).toBe(200);
+  expect(await answer.json()).toMatchObject({ name: "notes.txt", size: 31 });
+  expect(await child.exited).toBe(0);
 }, 20_000);

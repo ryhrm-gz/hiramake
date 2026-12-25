@@ -13,6 +13,7 @@ import { EventStore } from "../src/store/EventStore";
 import { Git, parseNameStatusZ, parseNumstatZ, parsePorcelainV2Status, truncatePatch } from "../src/git/Git";
 import { GitActionService } from "../src/git/GitActionService";
 import { GitConcurrencyLimit, GitService, MAX_FILE_BYTES } from "../src/git/GitService";
+import { EventStreams } from "../src/http/EventStreams";
 import { HttpLive } from "../src/http/Http";
 import { PrimaryBranchSync } from "../src/git/PrimaryBranchSync";
 import { ProjectService } from "../src/projects/ProjectService";
@@ -75,6 +76,7 @@ const makeTestLive = (
         Layer.provideMerge(BunServices.layer),
       ),
     ),
+    Layer.provide(EventStreams.layer),
     Layer.provideMerge(BunHttpServer.layerTest),
   );
 
