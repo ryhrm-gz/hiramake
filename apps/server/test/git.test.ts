@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { query } from "@anthropic-ai/claude-agent-sdk";
@@ -693,6 +693,29 @@ test("GET /git/tree lists the worktree's files, and /git/file reads one inside i
       for (const file of ["../secret.txt", join(dir, "secret.txt"), "escape-link.txt"]) {
         expect((yield* Effect.flip(read(file)))._tag).toBe("InvalidGitFilePath");
       }
+    }).pipe(Effect.scoped, Effect.provide(makeTestLive(join(dir, "worktrees"))), Effect.runPromise);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("POST /git/pull-primary answers before the remote does", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-git-pull-"));
+  const repo = makeRepo(join(dir, "repo"));
+  const ssh = join(dir, "ssh.sh");
+  writeFileSync(ssh, "#!/bin/sh\nexec sleep 60\n");
+  chmodSync(ssh, 0o755);
+  runGit(repo, "remote", "add", "origin", "ssh://test/repo.git");
+  runGit(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+  runGit(repo, "config", "ssh.variant", "ssh");
+  runGit(repo, "config", "core.sshCommand", ssh);
+
+  try {
+    await Effect.gen(function* () {
+      const client = yield* HttpApiClient.make(Api);
+      yield* client.addProject({ payload: { cwd: repo } });
+      // More than the connections a page has.
+      for (let i = 0; i < 10; i++) yield* client.pullPrimaryBranches();
     }).pipe(Effect.scoped, Effect.provide(makeTestLive(join(dir, "worktrees"))), Effect.runPromise);
   } finally {
     rmSync(dir, { recursive: true, force: true });
