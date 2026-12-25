@@ -8,6 +8,7 @@ import { EventStore } from "../store/EventStore";
 import { GitActionService } from "../git/GitActionService";
 import { GitService } from "../git/GitService";
 import { HostService } from "../host/HostService";
+import { EventStreams } from "./EventStreams";
 import { LoginCodes } from "./LoginCodes";
 import { PrimaryBranchSync } from "../git/PrimaryBranchSync";
 import { ProjectService } from "../projects/ProjectService";
@@ -160,7 +161,7 @@ const GitHandlers = HttpApiBuilder.group(
       pushBranch: ({ payload }) => git.push(payload.path),
       mergeIntoBase: ({ payload }) => git.mergeIntoBase(payload.path),
       mergeFromBase: ({ payload }) => git.mergeFromBase(payload.path),
-      pullPrimaryBranches: () => primaryBranches.pull,
+      pullPrimaryBranches: () => primaryBranches.startPull,
       sendGitAction: ({ params, payload }) => actions.send({ ...params, ...payload }),
       startGitAction: ({ payload }) => actions.start(payload),
     });
@@ -210,8 +211,12 @@ const AttachmentRoute = HttpRouter.use(
   }),
 );
 
-/** Each message as a Server-Sent Event with its JSON. */
-const eventStream = <A, I>(messages: Stream.Stream<A>, schema: Schema.Codec<A, I>) => {
+/** Each message as a Server-Sent Event with its JSON, until the server stops. */
+const eventStream = <A, I>(
+  streams: EventStreams["Service"],
+  messages: Stream.Stream<A>,
+  schema: Schema.Codec<A, I>,
+) => {
   const encode = Schema.encodeSync(Schema.fromJsonString(schema));
   const events = messages.pipe(
     Stream.map((message) =>
@@ -220,7 +225,7 @@ const eventStream = <A, I>(messages: Stream.Stream<A>, schema: Schema.Codec<A, I
   );
   // Comment lines keep idle connections (and Bun's idle timeout) from closing the stream.
   const keepAlive = Stream.fromEffectSchedule(Effect.succeed(": ping\n\n"), Schedule.spaced("5 seconds"));
-  return HttpServerResponse.stream(Stream.encodeText(Stream.merge(events, keepAlive)), {
+  return HttpServerResponse.stream(streams.untilClosed(Stream.encodeText(Stream.merge(events, keepAlive))), {
     contentType: "text/event-stream",
     headers: { "cache-control": "no-cache" },
   });
@@ -239,6 +244,7 @@ const EventsRoute = HttpRouter.use(
   Effect.fnUntraced(function* (router) {
     const store = yield* EventStore;
     const primaryBranches = yield* PrimaryBranchSync;
+    const streams = yield* EventStreams;
 
     yield* router.add(
       "GET",
@@ -249,7 +255,7 @@ const EventsRoute = HttpRouter.use(
           query.threadId === undefined
             ? Stream.merge(store.stream, primaryBranches.updates)
             : store.threadStream(query.threadId, query.after ?? 0);
-        return eventStream(messages, EventMessage);
+        return eventStream(streams, messages, EventMessage);
       }).pipe(
         Effect.catchTag("SchemaError", () => Effect.succeed(HttpServerResponse.text("invalid query", { status: 400 }))),
       ),
@@ -261,10 +267,11 @@ const EventsRoute = HttpRouter.use(
 const NotificationsRoute = HttpRouter.use(
   Effect.fnUntraced(function* (router) {
     const store = yield* EventStore;
+    const streams = yield* EventStreams;
     yield* router.add(
       "GET",
       "/notifications",
-      Effect.sync(() => eventStream(notifications(store.stream), NotificationMessage)),
+      Effect.sync(() => eventStream(streams, notifications(store.stream), NotificationMessage)),
     );
   }),
 );

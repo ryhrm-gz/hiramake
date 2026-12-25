@@ -65,7 +65,7 @@ export class HiramakeEvents extends Context.Service<
         ),
       ).pipe(
         Stream.mapError((err) => new EventsDisconnected({ message: errorMessage(err) })),
-        // The server never ends it by itself.
+        // The server ends it only as it stops.
         Stream.concat(Stream.fail(new EventsDisconnected({ message: "イベントストリームが切断されました" }))),
       );
 

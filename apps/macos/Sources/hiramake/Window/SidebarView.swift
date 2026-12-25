@@ -392,9 +392,16 @@ struct StatusDot: View {
   var isPulsing = false
 
   var body: some View {
+    // While it pulses the image only keeps the room, and what VoiceOver says of it.
     Image(systemName: "circle.fill")
       .font(.system(size: 7))
-      .foregroundStyle(color)
-      .symbolEffect(.pulse, isActive: isPulsing)
+      .foregroundStyle(isPulsing ? .clear : color)
+      .overlay {
+        if isPulsing {
+          LoopingShape(shape: Circle(), color: color, motion: .pulse)
+            .frame(width: 7, height: 7)
+            .accessibilityHidden(true)
+        }
+      }
   }
 }

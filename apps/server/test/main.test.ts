@@ -1,5 +1,6 @@
+import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -23,8 +24,8 @@ const freePort = () => {
   return port!;
 };
 
-/** The real server, started as the app does, with its data in a temporary folder. */
-const startServer = (port = freePort()) => {
+/** The real server, started as the app does, with its data in a temporary folder. `agy` is the agent to run. */
+const startServer = (port = freePort(), agy = "false") => {
   // Not what a server that runs these tests was itself told.
   const { HIRAMAKE_TOKEN: _token, HIRAMAKE_HOST: _host, HIRAMAKE_UI_URL: _uiUrl, ...env } = process.env;
   const child = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts"), "--ui", ui], {
@@ -33,7 +34,7 @@ const startServer = (port = freePort()) => {
       HIRAMAKE_PORT: String(port),
       HIRAMAKE_HOME: join(home, "state"),
       HIRAMAKE_WORKTREE_ROOT: join(home, "worktrees"),
-      HIRAMAKE_AGY_BIN: "false",
+      HIRAMAKE_AGY_BIN: agy,
     },
     stdin: "pipe",
     stdout: "pipe",
@@ -97,16 +98,22 @@ test("the menu bar app's server serves the UI, gives a page the token once for a
   const notifications = (await fetch(`${url}/notifications`, { headers: bearer })).body!.getReader();
   const { value: waiting } = await notifications.read();
   expect(new TextDecoder().decode(waiting)).toContain('data: {"_tag":"WaitingThreads","threads":[]}\n');
-  const disconnected = Promise.all(
+  const ends = Promise.all(
     [events, notifications].map(async (stream) => {
-      while (!(await stream.read()).done);
+      try {
+        while (!(await stream.read()).done);
+        return "ended";
+      } catch {
+        return "cut off";
+      }
     }),
-  ).catch(() => {});
+  );
 
   const stoppedAt = performance.now();
   void child.stdin.end();
   await child.exited;
-  await disconnected;
+  // It ends them itself: only what is still open after a second is cut off.
+  expect(await ends).toEqual(["ended", "ended"]);
   // The app kills it after ten.
   expect(performance.now() - stoppedAt).toBeLessThan(5_000);
 }, 20_000);
@@ -120,4 +127,98 @@ test("a second server on the same port ends before it touches the data", async (
   expect((await fetch(`${first.url}/`)).status).toBe(200);
   first.child.kill("SIGTERM");
   await first.child.exited;
+}, 20_000);
+
+test("an upload that is under way when the app quits is still taken in", async () => {
+  const { child, lineWith, url } = startServer();
+  await lineWith("HIRAMAKE_READY");
+  const rest = Promise.withResolvers<void>();
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      controller.enqueue(new TextEncoder().encode("the first half, "));
+      await rest.promise;
+      controller.enqueue(new TextEncoder().encode("the second half"));
+      controller.close();
+    },
+  });
+  const upload = fetch(`${url}/attachments?name=notes.txt&mimeType=text%2Fplain`, {
+    method: "POST",
+    headers: { "content-type": "application/octet-stream", ...bearer },
+    body,
+  });
+  await Bun.sleep(200);
+  void child.stdin.end();
+  await Bun.sleep(300);
+  rest.resolve();
+  const answer = await upload;
+  expect(answer.status).toBe(200);
+  expect(await answer.json()).toMatchObject({ name: "notes.txt", size: 31 });
+  expect(await child.exited).toBe(0);
+}, 20_000);
+
+/** An agent that says in `log` that it runs, and when it is told to end does `onTerm`. */
+const makeAgent = (name: string, onTerm: (log: string) => string) => {
+  const executable = join(home, name);
+  const log = join(home, `${name}.log`);
+  writeFileSync(
+    executable,
+    `#!/bin/sh\ntrap '${onTerm(log)}' TERM\necho "pid $$" >> "${log}"\nwhile :; do sleep 0.05; done\n`,
+    { mode: 0o755 },
+  );
+  const lines = () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").slice(0, -1) : []);
+  return {
+    executable,
+    lines,
+    pids: () =>
+      lines()
+        .flatMap((line) => /^pid (\d+)$/.exec(line)?.[1] ?? [])
+        .map(Number),
+  };
+};
+
+/** Quits a server with `count` threads of `agent`, and gives how many of them the data has as stopped. */
+const quitWithThreads = async (agent: ReturnType<typeof makeAgent>, count: number) => {
+  const { child, lineWith, url } = startServer(undefined, agent.executable);
+  await lineWith("HIRAMAKE_READY");
+  const threadIds = await Promise.all(
+    Array.from({ length: count }, async () => {
+      const started = await post(`${url}/threads`, { provider: "antigravity", cwd: home }, bearer);
+      return ((await started.json()) as { readonly threadId: string }).threadId;
+    }),
+  );
+  while (agent.pids().length < count) await Bun.sleep(20);
+  void child.stdin.end();
+  expect(await child.exited).toBe(0);
+  const db = new Database(join(home, "state/state.sqlite"), { readonly: true });
+  const lastEvent = db.query<{ type: string }, [string]>(
+    "SELECT type FROM events WHERE thread_id = ? ORDER BY seq DESC LIMIT 1",
+  );
+  const stopped = threadIds.filter((threadId) => lastEvent.get(threadId)?.type === "ThreadStopped");
+  db.close();
+  return stopped.length;
+};
+
+const isRunning = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+test("quitting tells all agents to end at once, and waits for each", async () => {
+  // Each ends only once all have been told to.
+  const agent = makeAgent(
+    "patient-agent",
+    (log) =>
+      `echo told >> "${log}"; while [ "$(grep -c told "${log}")" -lt 3 ]; do sleep 0.05; done; echo ended >> "${log}"; exit 0`,
+  );
+  expect(await quitWithThreads(agent, 3)).toBe(3);
+  expect(agent.lines().filter((line) => line === "ended")).toHaveLength(3);
+}, 20_000);
+
+test("quitting kills an agent that does not end", async () => {
+  const agent = makeAgent("stubborn-agent", () => "");
+  expect(await quitWithThreads(agent, 1)).toBe(1);
+  expect(agent.pids().filter(isRunning)).toEqual([]);
 }, 20_000);

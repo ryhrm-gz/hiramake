@@ -1,9 +1,18 @@
 import { afterAll, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer, type Scope, Stream } from "effect";
+import { Clock, Effect, Layer, Schedule, type Scope, Stream } from "effect";
 import * as Database from "../src/store/Database";
 import { EventStore } from "../src/store/EventStore";
 import { Git } from "../src/git/Git";
@@ -60,8 +69,39 @@ const makeRepos = () => {
     git(seed, "push", "-q", "origin", "main");
     return git(seed, "rev-parse", "HEAD");
   };
-  return { project, pushUpstream };
+  /** Has the project reach the remote through an ssh that says nothing until `answer`. */
+  const holdRemote = () => {
+    const asked = join(dir, `${name}-asked`);
+    const answered = join(dir, `${name}-answered`);
+    const ssh = join(dir, `${name}-ssh.sh`);
+    writeFileSync(asked, "");
+    writeFileSync(
+      ssh,
+      `#!/bin/sh\necho $$ >> '${asked}'\nwhile [ ! -e '${answered}' ]; do sleep 0.02; done\nfor last; do :; done\nexec sh -c "$last"\n`,
+    );
+    chmodSync(ssh, 0o755);
+    git(project, "remote", "set-url", "origin", `ssh://test${bare}`);
+    git(project, "config", "ssh.variant", "ssh");
+    git(project, "config", "core.sshCommand", ssh);
+    return {
+      /** The processes of the ssh so far, one for each fetch. */
+      asked: () => readFileSync(asked, "utf8").split("\n").filter(Boolean).map(Number),
+      answer: () => writeFileSync(answered, ""),
+    };
+  };
+  return { project, pushUpstream, holdRemote };
 };
+
+const isRunning = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+/** Waits until `condition` holds; the test's own timeout ends a wait for nothing. */
+const until = (condition: () => boolean) =>
+  Effect.sync(condition).pipe(Effect.repeat({ until: (holds) => holds, schedule: Schedule.spaced("10 millis") }));
 
 const run = <A, E>(project: string, effect: Effect.Effect<A, E, PrimaryBranchSync | EventStore | Scope.Scope>) =>
   Effect.gen(function* () {
@@ -181,6 +221,55 @@ test("leaves out a pull asked for right after another", async () => {
   );
   expect(received).toEqual(["GitRefsUpdated"]);
   expect(git(project, "rev-parse", "main")).toBe(first);
+});
+
+test("startPull does not wait for a remote that does not answer, and begins no other pull meanwhile", async () => {
+  const { project, pushUpstream, holdRemote } = makeRepos();
+  const head = pushUpstream("two");
+  const remote = holdRemote();
+  const received = await run(
+    project,
+    Effect.gen(function* () {
+      const sync = yield* PrimaryBranchSync;
+      const received: Array<string> = [];
+      yield* sync.updates.pipe(
+        Stream.runForEach((update) => Effect.sync(() => received.push(update._tag))),
+        Effect.forkScoped,
+      );
+      yield* Effect.sleep("10 millis");
+      yield* sync.startPull;
+      yield* until(() => remote.asked().length === 1);
+
+      // Late enough that it would pull again, had it waited for the one that runs.
+      const clock = yield* Clock.Clock;
+      const later: Clock.Clock = Object.create(clock, {
+        currentTimeMillis: { value: Effect.map(clock.currentTimeMillis, (now) => now + 60_000) },
+      });
+      yield* sync.startPull.pipe(Effect.provideService(Clock.Clock, later));
+      yield* Effect.sleep("10 millis");
+
+      remote.answer();
+      yield* until(() => received.length > 0);
+      yield* Effect.sleep("100 millis");
+      return received;
+    }),
+  );
+  expect(received).toEqual(["GitRefsUpdated"]);
+  expect(remote.asked()).toHaveLength(1);
+  expect(git(project, "rev-parse", "main")).toBe(head);
+});
+
+test("ends a started pull with the server", async () => {
+  const { project, holdRemote } = makeRepos();
+  const remote = holdRemote();
+  await run(
+    project,
+    Effect.gen(function* () {
+      yield* (yield* PrimaryBranchSync).startPull;
+      yield* until(() => remote.asked().length === 1);
+    }),
+  );
+  await Effect.runPromise(until(() => !remote.asked().some(isRunning)));
 });
 
 test("fetches without asking for a password, even where an askpass program would", async () => {
