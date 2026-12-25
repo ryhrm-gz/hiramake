@@ -48,8 +48,6 @@ export const formatApiError = (err: unknown): string => {
         return `添付ファイルを保存できませんでした: ${"message" in err ? String(err.message) : ""}`;
       case "ToolOutputNotFound":
         return "出力は残っていません";
-      case "ThreadAlreadyActive":
-        return "スレッドはすでにアクティブです";
       case "ProjectNotFound":
         return `プロジェクトが見つかりません (${"cwd" in err ? String(err.cwd) : ""})`;
       case "InvalidProjectPath":

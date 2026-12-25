@@ -1397,12 +1397,6 @@ export class AttachmentSaveFailed extends Schema.TaggedError<AttachmentSaveFaile
   { httpApiStatus: 500 },
 ) {}
 
-export class ThreadAlreadyActive extends Schema.TaggedError<ThreadAlreadyActive>()(
-  "ThreadAlreadyActive",
-  { threadId: Schema.String },
-  { httpApiStatus: 409 },
-) {}
-
 export class ProjectNotFound extends Schema.TaggedError<ProjectNotFound>()(
   "ProjectNotFound",
   { cwd: Schema.String },
@@ -1683,26 +1677,10 @@ export class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true })
     success: HttpApiSchema.NoContent,
     error: [ThreadNotFound, ApprovalNotFound],
   }),
-  HttpApiEndpoint.post("stopThread", "/threads/:threadId/stop", {
-    params: ThreadParams,
-    success: HttpApiSchema.NoContent,
-    error: ThreadNotFound,
-  }),
   /** Deletes the thread for good, with everything in the log about it and the files sent in it. */
   HttpApiEndpoint.delete("deleteThread", "/threads/:threadId", {
     params: ThreadParams,
     success: HttpApiSchema.NoContent,
-  }),
-  HttpApiEndpoint.post("resumeThread", "/threads/:threadId/resume", {
-    params: ThreadParams,
-    success: HttpApiSchema.NoContent,
-    error: [ThreadNotFound, ThreadAlreadyActive, ProviderUnavailable, ThreadArchived],
-  }),
-  HttpApiEndpoint.post("setPermissionMode", "/threads/:threadId/permission-mode", {
-    params: ThreadParams,
-    payload: Schema.Struct({ permissionMode: PermissionMode }),
-    success: HttpApiSchema.NoContent,
-    error: ThreadNotFound,
   }),
   HttpApiEndpoint.post("setModel", "/threads/:threadId/model", {
     params: ThreadParams,

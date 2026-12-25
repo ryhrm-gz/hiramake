@@ -14,7 +14,6 @@ import {
   type ProviderSkill,
   ProviderSkillsFailed,
   ProviderUnavailable,
-  ThreadAlreadyActive,
   ThreadArchived,
   ThreadNotFound,
   type ThreadState,
@@ -134,11 +133,6 @@ export class ProviderService extends Context.Service<
     removeQueuedMessage(threadId: string, messageId: string): Effect.Effect<void>;
     interrupt: ProviderAdapter["interrupt"];
     respondToApproval: ProviderAdapter["respondToApproval"];
-    stopThread: ProviderAdapter["stopSession"];
-    resumeThread(
-      threadId: string,
-    ): Effect.Effect<void, ThreadNotFound | ThreadAlreadyActive | ProviderUnavailable | ThreadArchived>;
-    setPermissionMode: ProviderAdapter["setPermissionMode"];
     setModel(threadId: string, model: string): Effect.Effect<void, ThreadNotFound | TurnInProgress | ThreadArchived>;
     setEffort(
       threadId: string,
@@ -473,17 +467,6 @@ export class ProviderService extends Context.Service<
         if (!(yield* store.workspace).threads.has(threadId)) return yield* new ThreadNotFound({ threadId });
       });
 
-      const setPermissionMode = Effect.fn("ProviderService.setPermissionMode")(function* (
-        threadId: string,
-        permissionMode: PermissionMode,
-      ) {
-        const adapter = threads.get(threadId);
-        if (adapter) return yield* adapter.setPermissionMode(threadId, permissionMode);
-        // Stopped: record the mode so the next resume starts with it.
-        if (!(yield* store.workspace).threads.has(threadId)) return yield* new ThreadNotFound({ threadId });
-        yield* store.append({ _tag: "PermissionModeChanged", threadId, permissionMode });
-      });
-
       const setModel = Effect.fn("ProviderService.setModel")(function* (threadId: string, model: string) {
         const thread = yield* findWritable(yield* store.workspace, threadId);
         if (thread.activeTurnId !== null) return yield* new TurnInProgress({ threadId });
@@ -619,16 +602,6 @@ export class ProviderService extends Context.Service<
         return yield* list(normalizeCwd(cwd) || cwd, options?.current === true);
       });
 
-      const stopThread = Effect.fn("ProviderService.stopThread")(function* (threadId: string) {
-        yield* stopSession(threadId).pipe(withThreadLock(threadId));
-        yield* FiberMap.remove(idleStops, threadId);
-      });
-
-      const resumeThread = Effect.fn("ProviderService.resumeThread")(function* (threadId: string) {
-        if (threads.has(threadId)) return yield* new ThreadAlreadyActive({ threadId });
-        yield* resumeSession(threadId);
-      });
-
       const stopIfActive = Effect.fn("ProviderService.stopIfActive")(function* (threadId: string) {
         if (threads.has(threadId)) {
           yield* stopSession(threadId).pipe(Effect.ignore, withThreadLock(threadId));
@@ -667,10 +640,6 @@ export class ProviderService extends Context.Service<
         interrupt,
         respondToApproval: (threadId, requestId, response) =>
           Effect.flatMap(adapterFor(threadId), (a) => a.respondToApproval(threadId, requestId, response)),
-        stopThread,
-        resumeThread: (threadId) => withThreadLock(threadId)(resumeThread(threadId)),
-        setPermissionMode: (threadId, permissionMode) =>
-          withThreadLock(threadId)(setPermissionMode(threadId, permissionMode)),
         setModel: (threadId, model) => withThreadLock(threadId)(setModel(threadId, model)),
         setEffort: (threadId, effort) => withThreadLock(threadId)(setEffort(threadId, effort)),
         applyAgentPermissionMode,

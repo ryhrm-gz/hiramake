@@ -8,7 +8,7 @@ import { BunHttpServer, BunServices } from "@effect/platform-bun";
 import { Cause, Effect, Layer, Predicate, Queue, Stream } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
-import { Api } from "@hiramake/protocol";
+import { Api, type PermissionMode } from "@hiramake/protocol";
 import * as Database from "../src/store/Database";
 import { EventStore } from "../src/store/EventStore";
 import { Git } from "../src/git/Git";
@@ -370,9 +370,15 @@ const makeFakeClaudeQuery = () =>
     });
   }) as unknown as typeof query;
 
+/** What stops a thread once it sat idle. */
+const stopThread = (threadId: string) => ProviderService.use((threads) => threads.stopIfActive(threadId));
+
+const setPermissionMode = (threadId: string, permissionMode: PermissionMode) =>
+  AntigravityAdapter.use((adapter) => adapter.setPermissionMode(threadId, permissionMode));
+
 const makeTestLive = (factory: AcpTransportFactory) =>
   HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
-    Layer.provide(
+    Layer.provideMerge(
       Layer.mergeAll(
         ProjectService.layer,
         WorktreeService.layer({ defaultRoot: join(tmpdir(), "hiramake-antigravity-test-worktrees") }),
@@ -526,7 +532,7 @@ test("antigravity round trip over HTTP and SSE handles thinking, message, tool c
       output: "hello\n",
     });
 
-    yield* client.stopThread({ params: { threadId } });
+    yield* stopThread(threadId);
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped"));
     expect(closedCalls).toEqual([1]);
   });
@@ -777,7 +783,7 @@ test("antigravity permissionMode maps modes, deduplicates echoed updates, reject
     expect(modeCalls).toEqual([{ call: 1, modeId: "accept-edits" }]);
 
     // Mid-session setPermissionMode("plan"): echoed current_mode_update must not duplicate PermissionModeChanged
-    yield* client.setPermissionMode({ params: { threadId }, payload: { permissionMode: "plan" } });
+    yield* setPermissionMode(threadId, "plan");
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "PermissionModeChanged"));
     // Allow microtasks and events flush so any duplicate would appear
     yield* Effect.sleep("20 millis");
@@ -804,17 +810,17 @@ test("antigravity permissionMode maps modes, deduplicates echoed updates, reject
 
     // Unsupported mode emits ProviderError
     const beforeErrIdx = feed.events.length;
-    yield* client.setPermissionMode({ params: { threadId }, payload: { permissionMode: "dontAsk" } });
+    yield* setPermissionMode(threadId, "dontAsk");
     const errEv = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ProviderError", beforeErrIdx));
     expect(errEv._tag === "ProviderError" && errEv.message).toContain("dontAsk");
 
     // Stop and resume preserves model + permissionMode ("auto") + providerSessionId
     const stopIdx = feed.events.length;
-    yield* client.stopThread({ params: { threadId } });
+    yield* stopThread(threadId);
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
 
     const resumeIdx = feed.events.length;
-    yield* client.resumeThread({ params: { threadId } });
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "go on" } });
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
     const ready2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady", resumeIdx));
 
@@ -839,7 +845,7 @@ test("antigravity permissionMode maps modes, deduplicates echoed updates, reject
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(factory))));
 });
 
-test("antigravity resumeThread before SessionReady starts fresh via session/new", async () => {
+test("an antigravity thread stopped before SessionReady starts fresh via session/new", async () => {
   let releaseFirstNew!: () => void;
   const firstNewGate = new Promise<void>((resolve) => {
     releaseFirstNew = resolve;
@@ -866,12 +872,12 @@ test("antigravity resumeThread before SessionReady starts fresh via session/new"
 
     // Wait briefly until session/new #1 is entered, then stop before SessionReady
     yield* Effect.sleep("20 millis");
-    yield* client.stopThread({ params: { threadId } });
+    yield* stopThread(threadId);
     releaseFirstNew();
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped"));
 
     const resumeIdx = feed.events.length;
-    yield* client.resumeThread({ params: { threadId } });
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "go on" } });
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
     const ready = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady", resumeIdx));
     expect(ready._tag === "SessionReady" && ready.providerSessionId).toBe("acp-sess-2");
@@ -993,11 +999,11 @@ test("antigravity starting in bypassPermissions passes --dangerously-skip-permis
 
     // Stop and resume preserves bypassPermissions and re-spawns with --dangerously-skip-permissions
     const stopIdx = feed.events.length;
-    yield* client.stopThread({ params: { threadId } });
+    yield* stopThread(threadId);
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
 
     const resumeIdx = feed.events.length;
-    yield* client.resumeThread({ params: { threadId } });
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "go on" } });
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
     const ready2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady", resumeIdx));
 
@@ -1056,7 +1062,7 @@ test("antigravity mid-session setPermissionMode restarts process to toggle bypas
 
     // Switch default -> bypassPermissions (restarts with --dangerously-skip-permissions)
     const beforeBypassIdx = feed.events.length;
-    yield* client.setPermissionMode({ params: { threadId }, payload: { permissionMode: "bypassPermissions" } });
+    yield* setPermissionMode(threadId, "bypassPermissions");
     const bypassChanged = yield* Effect.promise(() =>
       feed.waitFor((e) => e._tag === "PermissionModeChanged", beforeBypassIdx),
     );
@@ -1078,7 +1084,7 @@ test("antigravity mid-session setPermissionMode restarts process to toggle bypas
 
     // Switch bypassPermissions -> acceptEdits (restarts without --dangerously-skip-permissions and sets accept-edits)
     const beforeAcceptIdx = feed.events.length;
-    yield* client.setPermissionMode({ params: { threadId }, payload: { permissionMode: "acceptEdits" } });
+    yield* setPermissionMode(threadId, "acceptEdits");
     const acceptChanged = yield* Effect.promise(() =>
       feed.waitFor((e) => e._tag === "PermissionModeChanged", beforeAcceptIdx),
     );
@@ -1145,7 +1151,7 @@ test("antigravity toggling bypassPermissions while a turn is running emits Provi
     yield* client.sendTurn({ params: { threadId }, payload: { text: "slow turn" } });
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "MessageDelta"));
 
-    yield* client.setPermissionMode({ params: { threadId }, payload: { permissionMode: "bypassPermissions" } });
+    yield* setPermissionMode(threadId, "bypassPermissions");
     const errEv = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ProviderError"));
     expect(errEv._tag === "ProviderError" && errEv.message).toContain("ターン実行中");
     expect(spawnArgs).toEqual([["acp"]]);
@@ -1294,15 +1300,15 @@ test("antigravity mid-session setModel emits ModelChanged, blocks while running,
 
     // Restarting via bypassPermissions preserves the switched model
     const beforeBypass = feed.events.length;
-    yield* client.setPermissionMode({ params: { threadId }, payload: { permissionMode: "bypassPermissions" } });
+    yield* setPermissionMode(threadId, "bypassPermissions");
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "PermissionModeChanged", beforeBypass));
 
     // Stop and resume preserves the switched model
     const stopIdx = feed.events.length;
-    yield* client.stopThread({ params: { threadId } });
+    yield* stopThread(threadId);
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
     const resumeIdx = feed.events.length;
-    yield* client.resumeThread({ params: { threadId } });
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "go on" } });
     const ready2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady", resumeIdx));
     expect(ready2).toMatchObject({ _tag: "SessionReady", model: "gemini-pro-orchestrator-neon" });
 
@@ -1454,10 +1460,10 @@ test("antigravity configOptions separates base models and thought_level, clamps 
 
     // Stop and resume restores both switched model and effort via session/set_config_option
     const stopIdx = feed.events.length;
-    yield* client.stopThread({ params: { threadId } });
+    yield* stopThread(threadId);
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
     const resumeIdx = feed.events.length;
-    yield* client.resumeThread({ params: { threadId } });
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "go on" } });
     const ready2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "SessionReady", resumeIdx));
     expect(ready2).toMatchObject({ _tag: "SessionReady", model: "gemini-4-carbon", effort: "low" });
 
@@ -1692,7 +1698,7 @@ test("antigravity goes on in a new session that is told the conversation when it
     });
     const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
-    yield* client.stopThread({ params: { threadId } });
+    yield* stopThread(threadId);
 
     const from = feed.events.length;
     yield* client.sendTurn({ params: { threadId }, payload: { text: "second question" } });

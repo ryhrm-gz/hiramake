@@ -212,6 +212,9 @@ const unusedAntigravityLayer = AntigravityAdapter.layerWith(() =>
   Effect.fail(new AcpError({ message: "Antigravity transport not configured in Claude tests" })),
 );
 
+/** What stops a thread once it sat idle. */
+const stopThread = (threadId: string) => ProviderService.use((threads) => threads.stopIfActive(threadId));
+
 const makeTestLive = (
   queryFn: typeof query,
   dbPath = ":memory:",
@@ -224,7 +227,7 @@ const makeTestLive = (
   } = {},
 ) =>
   HttpRouter.serve(HttpLive, { disableLogger: true, disableListenLog: true }).pipe(
-    Layer.provide(
+    Layer.provideMerge(
       Layer.mergeAll(
         ProjectService.layer,
         WorktreeService.layer({ defaultRoot: options.worktreeRoot ?? join(tmpdir(), "hiramake-test-worktrees") }),
@@ -317,7 +320,7 @@ test("thread round trip over HTTP and SSE", async () => {
     const rest = yield* client.getThreadEvents({ params: { threadId }, query: { after: 11 } });
     expect(rest.events).toEqual(resumed.events.slice(1));
 
-    yield* client.stopThread({ params: { threadId } });
+    yield* stopThread(threadId);
     yield* Effect.promise(() => resumed.waitFor((e) => e._tag === "ThreadStopped"));
   });
 
@@ -351,7 +354,7 @@ test("without Claude Code a thread does not start, and one from before does not 
     const { threadId } = yield* start;
     expect(paths).toEqual([command]);
 
-    yield* client.stopThread({ params: { threadId } });
+    yield* stopThread(threadId);
     rmSync(command);
     const notResumed = yield* Effect.flip(client.sendTurn({ params: { threadId }, payload: { text: "hi" } }));
     expect(notResumed._tag).toBe("ProviderUnavailable");
@@ -498,7 +501,7 @@ test("interrupt denies pending approvals, interrupts query, and permits follow-u
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery))));
 });
 
-test("resumeThread validates errors, starts fresh if uninitialized, and resumes existing session", async () => {
+test("a stopped thread goes on with the next turn, in its session or in the first if it had none yet", async () => {
   const calls: Array<QuerySpyCall> = [];
   const spyQuery = makeFakeQuery({ onCall: (call) => calls.push(call) });
 
@@ -506,24 +509,18 @@ test("resumeThread validates errors, starts fresh if uninitialized, and resumes 
     const client = yield* HttpApiClient.make(Api);
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
-    const notFound = yield* Effect.flip(client.resumeThread({ params: { threadId: "missing" } }));
-    expect(notFound._tag).toBe("ThreadNotFound");
-
     const { threadId } = yield* client.startThread({
       payload: { provider: "claude", cwd: "/tmp/proj", model: "claude-sonnet-4-5" },
     });
     const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
 
-    const active = yield* Effect.flip(client.resumeThread({ params: { threadId } }));
-    expect(active._tag).toBe("ThreadAlreadyActive");
-
     // Stopped before any turn (no SessionReady yet) -> resume starts with sessionId, not resume
-    yield* client.stopThread({ params: { threadId } });
+    yield* stopThread(threadId);
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped"));
 
-    const afterUninitStop = feed.events.length;
-    yield* client.resumeThread({ params: { threadId } });
-    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", afterUninitStop));
+    const turn1Start = feed.events.length;
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "turn 1" } });
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", turn1Start));
     expect(calls[1]).toEqual({
       cwd: "/tmp/proj",
       model: "claude-sonnet-4-5",
@@ -534,9 +531,7 @@ test("resumeThread validates errors, starts fresh if uninitialized, and resumes 
       resume: undefined,
     });
 
-    // Run turn 1 so SessionReady stores providerSessionId, then stop and resume
-    const turn1Start = feed.events.length;
-    yield* client.sendTurn({ params: { threadId }, payload: { text: "turn 1" } });
+    // SessionReady stores providerSessionId, which the turn after a stop resumes
     const approval1 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested", turn1Start));
     if (approval1._tag !== "ApprovalRequested") throw new Error("unreachable");
     yield* client.respondToApproval({
@@ -546,12 +541,12 @@ test("resumeThread validates errors, starts fresh if uninitialized, and resumes 
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", turn1Start));
 
     const stop2Start = feed.events.length;
-    yield* client.stopThread({ params: { threadId } });
+    yield* stopThread(threadId);
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stop2Start));
 
-    const resume2Start = feed.events.length;
-    yield* client.resumeThread({ params: { threadId } });
-    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resume2Start));
+    const turn2Start = feed.events.length;
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "turn 2" } });
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", turn2Start));
     expect(calls[2]).toEqual({
       cwd: "/tmp/proj",
       model: "claude-sonnet-4-5",
@@ -562,8 +557,6 @@ test("resumeThread validates errors, starts fresh if uninitialized, and resumes 
       resume: threadId,
     });
 
-    const turn2Start = feed.events.length;
-    yield* client.sendTurn({ params: { threadId }, payload: { text: "turn 2" } });
     const approval2 = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested", turn2Start));
     if (approval2._tag !== "ApprovalRequested") throw new Error("unreachable");
     yield* client.respondToApproval({
@@ -605,7 +598,7 @@ test("a thread whose Claude session is gone goes on in a new one that is told th
     });
 
     yield* runTurn("first question");
-    yield* client.stopThread({ params: { threadId } });
+    yield* stopThread(threadId);
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped"));
     const rebuilt = yield* runTurn("second question");
 
@@ -629,7 +622,7 @@ test("a thread whose Claude session is gone goes on in a new one that is told th
 
     // The new session is the one resumed from then on, and needs no telling
     existing.add(newSessionId!);
-    yield* client.stopThread({ params: { threadId } });
+    yield* stopThread(threadId);
     const resumed = yield* runTurn("third question");
     expect(calls[2]?.resume).toBe(newSessionId);
     expect(messages[2]).toBe("third question");
@@ -707,9 +700,9 @@ test("crash recovery closes stale threads on startup and allows resuming from SQ
         error: "サーバーが再起動されました",
       });
 
-      const resumeStart = feed.events.length;
-      yield* client.resumeThread({ params: { threadId: crashedThreadId } });
-      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resumeStart));
+      const turnStart = feed.events.length;
+      yield* client.sendTurn({ params: { threadId: crashedThreadId }, payload: { text: "after restart" } });
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", turnStart));
       expect(calls[0]).toEqual({
         cwd: "/tmp/recover",
         model: "claude-opus-4-5",
@@ -720,8 +713,6 @@ test("crash recovery closes stale threads on startup and allows resuming from SQ
         resume: "ps-crash",
       });
 
-      const turnStart = feed.events.length;
-      yield* client.sendTurn({ params: { threadId: crashedThreadId }, payload: { text: "after restart" } });
       const approval = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested", turnStart));
       if (approval._tag !== "ApprovalRequested") throw new Error("unreachable");
       yield* client.respondToApproval({
@@ -813,17 +804,17 @@ test("an idle thread stops after ThreadIdleTimeout, never mid-turn, and the next
     const stopped = feed.events.length;
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stopped));
 
-    // A stopped thread still takes a permission mode (applied on resume) and ignores interrupts.
-    yield* client.setPermissionMode({ params: { threadId }, payload: { permissionMode: "acceptEdits" } });
-    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "PermissionModeChanged", stopped));
+    // A stopped thread takes the agent's permission mode once it resumes, and ignores interrupts.
+    yield* client.updateSettings({ payload: { agents: { claude: { permissionMode: "acceptEdits" } } } });
     yield* client.interrupt({ params: { threadId } });
     expect(calls).toHaveLength(1);
 
     const resumeStart = feed.events.length;
     yield* client.sendTurn({ params: { threadId }, payload: { text: "turn 2" } });
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnStarted", resumeStart));
-    expect(feed.events.slice(resumeStart, resumeStart + 2).map((s) => s.event._tag)).toEqual([
+    expect(feed.events.slice(resumeStart, resumeStart + 3).map((s) => s.event._tag)).toEqual([
       "ThreadResumed",
+      "PermissionModeChanged",
       "TurnStarted",
     ]);
     expect(calls[1]).toMatchObject({ cwd: "/tmp/idle", permissionMode: "acceptEdits", resume: threadId });
@@ -866,10 +857,7 @@ test("permissionMode can be set at start, updated mid-session, and preserved acr
     expect(calls[0]?.permissionMode).toBe("auto");
     expect(calls[0]?.allowDangerouslySkipPermissions).toBe(true);
 
-    yield* client.setPermissionMode({
-      params: { threadId },
-      payload: { permissionMode: "bypassPermissions" },
-    });
+    yield* client.updateSettings({ payload: { agents: { claude: { permissionMode: "bypassPermissions" } } } });
     const changed = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "PermissionModeChanged"));
     expect(changed).toEqual({
       _tag: "PermissionModeChanged",
@@ -879,11 +867,11 @@ test("permissionMode can be set at start, updated mid-session, and preserved acr
     expect(modeUpdates).toEqual(["bypassPermissions"]);
 
     const stopStart = feed.events.length;
-    yield* client.stopThread({ params: { threadId } });
+    yield* stopThread(threadId);
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stopStart));
 
     const resumeStart = feed.events.length;
-    yield* client.resumeThread({ params: { threadId } });
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "go on" } });
     yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resumeStart));
     expect(calls[1]?.permissionMode).toBe("bypassPermissions");
   });
@@ -1305,8 +1293,6 @@ test("removeWorktree deletes its threads and branch by default, keeps them when 
       expect(git(repo, "branch", "--list", "wt-b")).toContain("wt-b");
       const archived = yield* Effect.flip(client.sendTurn({ params: { threadId: threadB }, payload: { text: "hi" } }));
       expect(archived._tag).toBe("ThreadArchived");
-      const archivedResume = yield* Effect.flip(client.resumeThread({ params: { threadId: threadB } }));
-      expect(archivedResume._tag).toBe("ThreadArchived");
 
       // A folder deleted outside the app is still removed cleanly. Its branch, now checked out
       // in the project folder, can't be deleted: that is reported, and the worktree is gone anyway.
@@ -1693,7 +1679,7 @@ test("setModel updates active thread, rejects running turn and archived thread, 
 
       // Stopped thread records ModelChanged and resumes with it
       const stopIdx = feed.events.length;
-      yield* client.stopThread({ params: { threadId } });
+      yield* stopThread(threadId);
       yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
 
       yield* client.setModel({ params: { threadId }, payload: { model: "haiku" } });
@@ -1701,7 +1687,7 @@ test("setModel updates active thread, rejects running turn and archived thread, 
       expect(stoppedChanged).toEqual({ _tag: "ModelChanged", threadId, model: "haiku" });
 
       const resumeIdx = feed.events.length;
-      yield* client.resumeThread({ params: { threadId } });
+      yield* client.sendTurn({ params: { threadId }, payload: { text: "go on" } });
       yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
       expect(calls[1]?.model).toBe("haiku");
 
@@ -1741,7 +1727,7 @@ test("a mode, model or effort Claude refuses leaves the thread as it was, with t
     const client = yield* HttpApiClient.make(Api);
     const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } });
     const params = { threadId };
-    yield* client.setPermissionMode({ params, payload: { permissionMode: "plan" } });
+    yield* client.updateSettings({ payload: { agents: { claude: { permissionMode: "plan" } } } });
     yield* client.setModel({ params, payload: { model: "sonnet" } });
     yield* client.setEffort({ params, payload: { effort: "high" } });
 
@@ -1796,19 +1782,19 @@ test("per-agent settings validate modes, trim visibleModels, apply to new/active
 
     // New thread without explicit permissionMode inherits agent setting
     const { threadId: t1 } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp/a" } });
-    const { threadId: t2 } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp/b" } });
     expect(calls[0]?.permissionMode).toBe("acceptEdits");
-    expect(calls[1]?.permissionMode).toBe("acceptEdits");
+    // One with a mode of its own keeps that, until the setting is changed
+    const { threadId: t2 } = yield* client.startThread({
+      payload: { provider: "claude", cwd: "/tmp/b", permissionMode: "plan" },
+    });
+    expect(calls[1]?.permissionMode).toBe("plan");
 
     const feed1 = yield* openEvents(`${base}/events?threadId=${t1}`);
     const feed2 = yield* openEvents(`${base}/events?threadId=${t2}`);
 
     // Stop t2 before updating agent settings; keep t1 active
-    yield* client.stopThread({ params: { threadId: t2 } });
+    yield* stopThread(t2);
     yield* Effect.promise(() => feed2.waitFor((e) => e._tag === "ThreadStopped"));
-
-    // Explicit per-thread mode on t2 before the next settings update
-    yield* client.setPermissionMode({ params: { threadId: t2 }, payload: { permissionMode: "plan" } });
 
     // Updating agent permissionMode updates active t1 immediately
     const beforeSettingsIdx1 = feed1.events.length;
@@ -1823,19 +1809,21 @@ test("per-agent settings validate modes, trim visibleModels, apply to new/active
 
     // Stopped t2 picks up "auto" when resumed (settings update seq > t2's permissionModeSeq)
     const resumeIdx2 = feed2.events.length;
-    yield* client.resumeThread({ params: { threadId: t2 } });
+    yield* client.sendTurn({ params: { threadId: t2 }, payload: { text: "go on" } });
     yield* Effect.promise(() => feed2.waitFor((e) => e._tag === "ThreadResumed", resumeIdx2));
     expect(calls[2]?.permissionMode).toBe("auto");
 
-    // Newer per-thread override on t2 is preserved across resume when no newer agent setting happened
-    yield* client.setPermissionMode({ params: { threadId: t2 }, payload: { permissionMode: "dontAsk" } });
-    const stopIdx2 = feed2.events.length;
-    yield* client.stopThread({ params: { threadId: t2 } });
-    yield* Effect.promise(() => feed2.waitFor((e) => e._tag === "ThreadStopped", stopIdx2));
-    const resumeIdx2b = feed2.events.length;
-    yield* client.resumeThread({ params: { threadId: t2 } });
-    yield* Effect.promise(() => feed2.waitFor((e) => e._tag === "ThreadResumed", resumeIdx2b));
+    // A thread started with a mode of its own after the last change keeps it across a resume
+    const { threadId: t3 } = yield* client.startThread({
+      payload: { provider: "claude", cwd: "/tmp/c", permissionMode: "dontAsk" },
+    });
     expect(calls[3]?.permissionMode).toBe("dontAsk");
+    const feed3 = yield* openEvents(`${base}/events?threadId=${t3}`);
+    yield* stopThread(t3);
+    yield* Effect.promise(() => feed3.waitFor((e) => e._tag === "ThreadStopped"));
+    yield* client.sendTurn({ params: { threadId: t3 }, payload: { text: "go on" } });
+    yield* Effect.promise(() => feed3.waitFor((e) => e._tag === "ThreadResumed"));
+    expect(calls[4]?.permissionMode).toBe("dontAsk");
   });
 
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(makeTestLive(spyQuery))));
@@ -1888,7 +1876,7 @@ test("setEffort updates active thread, rejects running turn and archived thread,
 
       // Stopped thread records EffortChanged and resumes with it
       const stopIdx = feed.events.length;
-      yield* client.stopThread({ params: { threadId } });
+      yield* stopThread(threadId);
       yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadStopped", stopIdx));
 
       yield* client.setEffort({ params: { threadId }, payload: { effort: "max" } });
@@ -1896,7 +1884,7 @@ test("setEffort updates active thread, rejects running turn and archived thread,
       expect(stoppedChanged).toEqual({ _tag: "EffortChanged", threadId, effort: "max" });
 
       const resumeIdx = feed.events.length;
-      yield* client.resumeThread({ params: { threadId } });
+      yield* client.sendTurn({ params: { threadId }, payload: { text: "go on" } });
       yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ThreadResumed", resumeIdx));
       expect(calls[1]?.effort).toBe("max");
 
