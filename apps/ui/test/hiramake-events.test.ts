@@ -104,6 +104,21 @@ test("HiramakeEvents gives the workspace as it is, then each event and pull, and
   expect(server.requests).toEqual([{ url: "/events", accept: "text/event-stream", auth: "Bearer token" }]);
 });
 
+test("HiramakeEvents takes the workspace however large it is", async () => {
+  const output = "x".repeat(11 * 1024 * 1024);
+  const large = workspaceAfter(
+    { ...stored1, event: { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path: "/wt/a", branch: "a" } },
+    {
+      ...stored2,
+      event: { _tag: "WorktreeSetupCompleted", worktreeId: "w1", status: "failed", command: "x", output, error: null },
+    },
+  );
+  const server = eventsServer([toSnapshot(large)]);
+  const { items } = await follow(server.url);
+  await server.stop();
+  expect(items.map(({ _tag }) => _tag)).toEqual(["Snapshot"]);
+});
+
 test("HiramakeEvents fails with EventsDisconnected when the server refuses or is gone, and tells of a refused token", async () => {
   const refusing = eventsServer([], 401);
   expect(await follow(refusing.url)).toMatchObject({ items: [], error: { _tag: "EventsDisconnected" }, refused: 1 });

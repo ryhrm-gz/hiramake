@@ -885,7 +885,7 @@ export const WorktreeState = Schema.Struct({
   /** Normalized. Only one that was removed can share it with another. */
   path: Schema.String,
   branch: Schema.String,
-  /** The last automatic setup run for this worktree; null when none has run. */
+  /** The last automatic setup run for this worktree; null when none has run, and once the worktree was removed. */
   setup: Schema.NullOr(WorktreeSetupState),
   createdSeq: Schema.Int,
   createdAt: Schema.String,
@@ -1185,7 +1185,8 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
     const worktrees = new Map(state.worktrees);
     worktrees.set(event.worktreeId, {
       ...existing,
-      ...(event._tag === "WorktreeRemoved" ? { removed: true } : { branch: event.branch }),
+      // A setup's output can be long, and nobody asks for it once the folder is gone.
+      ...(event._tag === "WorktreeRemoved" ? { removed: true, setup: null } : { branch: event.branch }),
     });
     return { ...state, lastSeq: seq, worktrees };
   }
