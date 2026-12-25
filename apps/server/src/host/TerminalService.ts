@@ -5,6 +5,7 @@ import * as SocketMod from "effect/socket/Socket";
 import {
   normalizeCwd,
   placeAt,
+  TERMINAL_READ_BYTES,
   TerminalClientMessage,
   TerminalCreationFailed,
   type TerminalInfo,
@@ -14,6 +15,7 @@ import {
   WorktreeNotFound,
 } from "@hiramake/protocol";
 import { EventStore } from "../store/EventStore";
+import { TerminalHistory } from "./TerminalHistory";
 
 const DEFAULT_COLS = 80;
 const DEFAULT_ROWS = 24;
@@ -21,7 +23,10 @@ const MIN_COLS = 2;
 const MAX_COLS = 500;
 const MIN_ROWS = 1;
 const MAX_ROWS = 200;
-const MAX_SUBSCRIBER_BUFFER_BYTES = 4 * 1024 * 1024;
+/** How much of the kept output a page gets when it connects. */
+const ATTACH_BYTES = 256 * 1024;
+/** A page that was left behind goes on once it has no more than this to read. Above what it may leave untold. */
+const CAUGHT_UP_BYTES = 2 * TERMINAL_READ_BYTES;
 const PTY_FLUSH_TIMEOUT_MS = 100;
 const PTY_KILL_TIMEOUT_MS = 300;
 
@@ -39,6 +44,8 @@ export interface TerminalLimitsConfig {
   readonly maxTotal: number;
   readonly maxPerWorktree: number;
   readonly maxScrollbackBytes: number;
+  /** How much a page may have to read before it is left behind. At least `CAUGHT_UP_BYTES`. */
+  readonly maxUnreadBytes: number;
 }
 
 /** Command (argv) used to spawn terminal shells; defaults to the user's login shell. */
@@ -52,7 +59,8 @@ export const TerminalLimits = Context.Reference<TerminalLimitsConfig>("hiramake/
   defaultValue: () => ({
     maxTotal: 32,
     maxPerWorktree: 8,
-    maxScrollbackBytes: 256 * 1024,
+    maxScrollbackBytes: 1024 * 1024,
+    maxUnreadBytes: 1024 * 1024,
   }),
 });
 
@@ -64,7 +72,10 @@ type OutboundFrame =
 interface Subscriber {
   readonly queue: Queue.Queue<OutboundFrame>;
   readonly writer: Socket.Writer;
-  pendingBytes: number;
+  /** Output that was sent, and that the page has not said it read. */
+  unreadBytes: number;
+  /** Where in the output it was left, while it is behind. */
+  leftAt: number | null;
   closing: boolean;
 }
 
@@ -80,12 +91,10 @@ interface TerminalSession {
   exitCode: number | null;
   closed: boolean;
   readonly proc: Bun.Subprocess;
-  readonly scrollbackChunks: Array<Uint8Array>;
-  scrollbackBytes: number;
+  readonly history: TerminalHistory;
   readonly subscribers: Set<Subscriber>;
 }
 
-const textEncoder = new TextEncoder();
 const encodeServerMessage = Schema.encodeSync(Schema.fromJsonString(TerminalServerMessage));
 const decodeClientMessage = Schema.decodeUnknownOption(Schema.fromJsonString(TerminalClientMessage));
 
@@ -100,27 +109,6 @@ const toTerminalInfo = (s: TerminalSession): TerminalInfo => ({
   exitCode: s.exitCode,
   createdAt: s.createdAt,
 });
-
-const frameByteLength = (frame: OutboundFrame): number => {
-  switch (frame._tag) {
-    case "Binary":
-      return frame.data.byteLength;
-    case "Text":
-      return textEncoder.encode(frame.data).byteLength;
-    case "Close":
-      return 0;
-  }
-};
-
-const concatChunks = (chunks: ReadonlyArray<Uint8Array>, totalBytes: number): Uint8Array => {
-  const out = new Uint8Array(totalBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out;
-};
 
 /** Manages interactive PTY terminal sessions per project or worktree. */
 export class TerminalService extends Context.Service<
@@ -192,44 +180,34 @@ export class TerminalService extends Context.Service<
         return [shell];
       });
 
-      const enqueueFrame = (session: TerminalSession, sub: Subscriber, frame: OutboundFrame) => {
-        if (sub.closing) return;
-        const bytes = frameByteLength(frame);
-        if (frame._tag !== "Close" && sub.pendingBytes + bytes > MAX_SUBSCRIBER_BUFFER_BYTES) {
-          sub.closing = true;
-          session.subscribers.delete(sub);
-          Queue.offerUnsafe(sub.queue, { _tag: "Close", code: 1008, reason: "Slow consumer" });
-          return;
-        }
-        sub.pendingBytes += bytes;
-        Queue.offerUnsafe(sub.queue, frame);
+      const enqueueFrame = (sub: Subscriber, frame: OutboundFrame) => {
+        if (!sub.closing) Queue.offerUnsafe(sub.queue, frame);
       };
 
-      const broadcastFrame = (session: TerminalSession, frame: OutboundFrame) => {
-        for (const sub of [...session.subscribers]) {
-          enqueueFrame(session, sub, frame);
+      const enqueueOutput = (sub: Subscriber, data: Uint8Array) => {
+        sub.unreadBytes += data.byteLength;
+        enqueueFrame(sub, { _tag: "Binary", data });
+      };
+
+      const broadcastOutput = (session: TerminalSession, data: Uint8Array) => {
+        const before = session.history.end;
+        session.history.append(data);
+        for (const sub of session.subscribers) {
+          if (sub.leftAt !== null) continue;
+          if (sub.unreadBytes > limits.maxUnreadBytes) sub.leftAt = before;
+          else enqueueOutput(sub, data);
         }
       };
 
-      const appendScrollback = (session: TerminalSession, chunk: Uint8Array) => {
-        if (limits.maxScrollbackBytes <= 0 || chunk.byteLength === 0) return;
-        const kept =
-          chunk.byteLength > limits.maxScrollbackBytes
-            ? chunk.slice(chunk.byteLength - limits.maxScrollbackBytes)
-            : chunk;
-        session.scrollbackChunks.push(kept);
-        session.scrollbackBytes += kept.byteLength;
-        while (session.scrollbackBytes > limits.maxScrollbackBytes && session.scrollbackChunks.length > 0) {
-          const head = session.scrollbackChunks[0]!;
-          const excess = session.scrollbackBytes - limits.maxScrollbackBytes;
-          if (head.byteLength <= excess) {
-            session.scrollbackChunks.shift();
-            session.scrollbackBytes -= head.byteLength;
-          } else {
-            session.scrollbackChunks[0] = head.slice(excess);
-            session.scrollbackBytes -= excess;
-          }
-        }
+      /**
+       * Goes on for a page that was behind, from where it was left, or from what is still kept. That may be more than
+       * `maxUnreadBytes`, which only says when to stop: a page is never too far behind to go on.
+       */
+      const catchUp = (session: TerminalSession, sub: Subscriber) => {
+        if (sub.leftAt === null || sub.unreadBytes > CAUGHT_UP_BYTES) return;
+        const output = session.history.since(sub.leftAt) ?? session.history.tail(Infinity);
+        sub.leftAt = null;
+        enqueueOutput(sub, output);
       };
 
       const terminateSession = Effect.fn("TerminalService.terminateSession")(function* (session: TerminalSession) {
@@ -240,7 +218,7 @@ export class TerminalService extends Context.Service<
 
         for (const sub of [...session.subscribers]) {
           session.subscribers.delete(sub);
-          enqueueFrame(session, sub, { _tag: "Close", code: 1000, reason: "Terminal closed" });
+          enqueueFrame(sub, { _tag: "Close", code: 1000, reason: "Terminal closed" });
           sub.closing = true;
         }
 
@@ -344,9 +322,7 @@ export class TerminalService extends Context.Service<
                 data(_term, data) {
                   if (session === undefined || session.closed) return;
                   // Bun may reuse the backing buffer across callbacks.
-                  const copy = new Uint8Array(data);
-                  appendScrollback(session, copy);
-                  broadcastFrame(session, { _tag: "Binary", data: copy });
+                  broadcastOutput(session, new Uint8Array(data));
                 },
                 exit() {
                   resolvePtyClosed();
@@ -372,8 +348,7 @@ export class TerminalService extends Context.Service<
           exitCode: null,
           closed: false,
           proc,
-          scrollbackChunks: [],
-          scrollbackBytes: 0,
+          history: new TerminalHistory(limits.maxScrollbackBytes),
           subscribers: new Set(),
         };
         sessions.set(terminalId, session);
@@ -391,7 +366,7 @@ export class TerminalService extends Context.Service<
           }
           const signal = proc.signalCode != null ? String(proc.signalCode) : null;
           const payload = encodeServerMessage({ _tag: "Exited", exitCode, signal });
-          broadcastFrame(session, { _tag: "Text", data: payload });
+          for (const sub of session.subscribers) enqueueFrame(sub, { _tag: "Text", data: payload });
         });
 
         if (existing !== undefined) yield* terminateSession(existing);
@@ -445,7 +420,8 @@ export class TerminalService extends Context.Service<
         const sub: Subscriber = {
           queue,
           writer,
-          pendingBytes: 0,
+          unreadBytes: 0,
+          leftAt: null,
           closing: false,
         };
 
@@ -461,12 +437,8 @@ export class TerminalService extends Context.Service<
             cols: current.cols,
             rows: current.rows,
           });
-          enqueueFrame(current, sub, { _tag: "Text", data: readyJson });
-
-          if (current.scrollbackBytes > 0) {
-            const snapshot = concatChunks(current.scrollbackChunks, current.scrollbackBytes);
-            enqueueFrame(current, sub, { _tag: "Binary", data: snapshot });
-          }
+          enqueueFrame(sub, { _tag: "Text", data: readyJson });
+          if (current.history.end > 0) enqueueOutput(sub, current.history.tail(ATTACH_BYTES));
 
           current.subscribers.add(sub);
           activeWriters.add(writer);
@@ -494,7 +466,6 @@ export class TerminalService extends Context.Service<
               yield* writer.write(new SocketMod.CloseEvent(frame.code, frame.reason)).pipe(Effect.ignore);
               break;
             }
-            sub.pendingBytes = Math.max(0, sub.pendingBytes - frameByteLength(frame));
             yield* writer.write(frame.data);
           }
         }).pipe(Effect.ignore, Effect.forkScoped);
@@ -515,6 +486,9 @@ export class TerminalService extends Context.Service<
                   if (attached.status === "running" && !attached.closed) {
                     attached.proc.terminal?.write(msg.data);
                   }
+                } else if (msg._tag === "Read") {
+                  sub.unreadBytes = Math.max(0, sub.unreadBytes - msg.bytes);
+                  catchUp(attached, sub);
                 } else {
                   const cols = clampCols(msg.cols);
                   const rows = clampRows(msg.rows);

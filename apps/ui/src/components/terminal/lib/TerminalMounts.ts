@@ -2,7 +2,7 @@ import type { WebglAddon as WebglAddonType } from "@xterm/addon-webgl";
 import type { IDisposable, Terminal as XTerm } from "@xterm/xterm";
 import { Context, Effect, Option, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
-import { TerminalClientMessage, TerminalServerMessage } from "@hiramake/protocol";
+import { TERMINAL_READ_BYTES, TerminalClientMessage, TerminalServerMessage } from "@hiramake/protocol";
 import { ServerConnection, signedSocketUrl } from "../../../services/ServerConnection";
 import { onColorSchemeChange, terminalTheme } from "./terminalTheme";
 import { takeKeyboard } from "../../app/lib/windowParts";
@@ -46,6 +46,18 @@ export const TerminalSocket = Context.Reference<{ readonly open: (url: string) =
   "hiramake/ui/TerminalSocket",
   { defaultValue: () => ({ open: (url) => new WebSocket(url) }) },
 );
+
+/** Shows output in the terminal, and tells how much of it was read: xterm takes far more at once than it can draw. */
+export const outputReader = (term: Pick<XTerm, "write">, tell: (bytes: number) => void) => {
+  let untold = 0;
+  return (data: Uint8Array) =>
+    term.write(data, () => {
+      untold += data.byteLength;
+      if (untold < TERMINAL_READ_BYTES) return;
+      tell(untold);
+      untold = 0;
+    });
+};
 
 export const AttachTerminal = Mount.makeStream(
   "AttachTerminal",
@@ -125,6 +137,10 @@ export const AttachTerminal = Mount.makeStream(
         const ws = sockets.open(wsUrl);
         ws.binaryType = "arraybuffer";
 
+        const showOutput = outputReader(term, (bytes) => {
+          if (ws.readyState === WebSocket.OPEN) ws.send(encodeClientMessage({ _tag: "Read", bytes }));
+        });
+
         const sendResize = () => {
           if (disposed || node.clientWidth <= 0 || node.clientHeight <= 0) return;
           fitAddon.fit();
@@ -178,7 +194,7 @@ export const AttachTerminal = Mount.makeStream(
         ws.onmessage = (ev) => {
           if (disposed) return;
           if (ev.data instanceof ArrayBuffer) {
-            term.write(new Uint8Array(ev.data));
+            showOutput(new Uint8Array(ev.data));
             return;
           }
           if (typeof ev.data === "string") {
