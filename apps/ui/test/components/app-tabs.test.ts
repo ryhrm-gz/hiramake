@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { defaultSettings, ProviderKinds } from "@hiramake/protocol";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Ref } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
@@ -34,6 +34,7 @@ import { NewThreadPanel, NewThreadPanelEvents } from "../../src/components/threa
 import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { loadOpenTabs, SaveOpenTabs } from "../../src/services/OpenTabsStore";
+import { ShownWorktree } from "../../src/services/ShownWorktree";
 import { noOpenTabs, type OpenTabs } from "../../src/state/OpenTabs";
 import { emptyDraft } from "../../src/components/thread/lib/composerDraft";
 import { act, typed } from "../composer";
@@ -400,6 +401,8 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     ]),
   });
 
+  // Whose git status is read first.
+  const shownWorktree = Ref.makeUnsafe<string | null>(null);
   const AppTest = AppNoDeps.pipe(
     Component.provide(
       Layer.mergeAll(
@@ -419,6 +422,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
         DeleteThread.toLayer(() => Effect.die("unused")),
         PickDirectory.toLayer(() => Effect.succeed(null)),
         unusedGitLayers,
+        Layer.succeed(ShownWorktree, shownWorktree),
         unusedTerminalLayers,
       ),
     ),
@@ -464,6 +468,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     const play = yield* HtmlPlay.make(AppTest, {});
     // repo-two has the most recent thread, so its folder opens first, on a new-thread composer
     yield* play.expect(Locator.attr("title", /repo-two$/)).toExist();
+    expect(Ref.getUnsafe(shownWorktree)).toBe("/tmp/repo-two");
     const second = autoTabId("/tmp/repo-two");
     yield* act(second, typed("Composer draft in repo-two"));
 
@@ -471,6 +476,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     yield* play.mounted(ShowSidebar, SidebarAction.SelectedWorktree({ path: "/tmp/wt/repo-one/feat" }));
     const first = autoTabId("/tmp/wt/repo-one/feat");
     yield* play.expectMount(ShowComposer({ id: first, state: newThread("/tmp/wt/repo-one/feat", emptyDraft) }));
+    expect(Ref.getUnsafe(shownWorktree)).toBe("/tmp/wt/repo-one/feat");
     yield* play.mounted(ShowPanelButtons, togglePanel);
     yield* play.click(launcherButton("履歴"));
     yield* play.click(HtmlLocator.role("button", { name: /^Claude.*Work on feat/ }));
