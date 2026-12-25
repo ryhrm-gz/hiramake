@@ -33,8 +33,8 @@ const heldServer = Effect.gen(function* () {
   return { open, answer: (times: number) => Effect.repeat(answer, { times: times - 1 }), layer };
 });
 
-/** Long enough for all that can go on without an answer. */
-const settled = Effect.sleep("5 millis");
+/** Enough turns of the event loop for all that can go on without an answer, however long each takes. */
+const settled = Effect.sleep("1 millis").pipe(Effect.repeat({ times: 9 }), Effect.asVoid);
 
 const paths = Array.from({ length: GIT_STATUS_READS * 2 }, (_, i) => `/wt/${i}`);
 
