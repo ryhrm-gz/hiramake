@@ -55,7 +55,8 @@ export class HiramakeEvents extends Context.Service<
           Effect.map((response) =>
             response.stream.pipe(
               Stream.decodeText,
-              Stream.pipeThroughChannel(Sse.decodeDataSchema(EventMessage)),
+              // A `Snapshot` too large to take would be so on every try, and the page could never connect again.
+              Stream.pipeThroughChannel(Sse.decodeDataSchema(EventMessage, { maxEventSize: Infinity })),
               Stream.map(({ data }): EventStreamItem | GitRefsUpdatedItem => {
                 if (!("_tag" in data)) return { _tag: "Event", stored: data };
                 return data._tag === "Snapshot" ? { _tag: "Snapshot", workspace: fromSnapshot(data) } : data;
