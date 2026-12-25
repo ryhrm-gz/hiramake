@@ -1571,9 +1571,17 @@ export const TerminalInfo = Schema.Struct({
 });
 export type TerminalInfo = typeof TerminalInfo.Type;
 
+/** How much output a client may have read without a `Read`. */
+export const TERMINAL_READ_BYTES = 64 * 1024;
+
 export const TerminalClientMessage = Schema.Union([
   Schema.TaggedStruct("Input", { data: Schema.String }),
   Schema.TaggedStruct("Resize", { cols: Schema.Int, rows: Schema.Int }),
+  /**
+   * How much more output the client is done with. The server stops sending to one that has too much left to read, and
+   * goes on with the end of the output once it has caught up.
+   */
+  Schema.TaggedStruct("Read", { bytes: Schema.Int }),
 ]);
 export type TerminalClientMessage = typeof TerminalClientMessage.Type;
 
