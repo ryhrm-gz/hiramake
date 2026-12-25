@@ -23,6 +23,7 @@ import { Git } from "../src/git/Git";
 import { GitActionService } from "../src/git/GitActionService";
 import { GitService } from "../src/git/GitService";
 import { PrimaryBranchSync } from "../src/git/PrimaryBranchSync";
+import { EventStreams } from "../src/http/EventStreams";
 import { HttpLive } from "../src/http/Http";
 import { ProjectService } from "../src/projects/ProjectService";
 import { ProviderService, ThreadIdleTimeout } from "../src/providers/ProviderService";
@@ -246,6 +247,7 @@ const makeTestLive = (
         Layer.provideMerge(BunServices.layer),
       ),
     ),
+    Layer.provide(EventStreams.layer),
     Layer.provideMerge(BunHttpServer.layerTest),
   );
 

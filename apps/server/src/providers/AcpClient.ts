@@ -1,4 +1,4 @@
-import { type Cause, Deferred, Effect, Exit, Predicate, Queue, Schema, Scope, Stream } from "effect";
+import { type Cause, Deferred, Duration, Effect, Exit, Predicate, Queue, Schema, Scope, Stream } from "effect";
 import { Ndjson } from "effect/encoding";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 
@@ -28,16 +28,25 @@ export interface AcpConnection {
 
 const MAX_STDERR_CHARS = 4096;
 
+/**
+ * How long an agent may take to end once it is told to, before it is killed with all it started. Without a limit, one
+ * that does not end would keep the server from ending, too. It is long, as an agent that is cut off may lose what it
+ * still had to save, but not so long that the app (`ServerProcess.swift`) would kill the server first.
+ */
+const FORCE_KILL_AFTER = Duration.seconds(3);
+
 export const makeChildProcessTransport = (
   spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
 ): AcpTransportFactory =>
   Effect.fn("AcpClient.makeChildProcessTransport")(function* (input): Effect.fn.Return<AcpTransport, AcpError> {
     const scope = yield* Scope.make();
-    const handle = yield* spawner.spawn(ChildProcess.make(input.command, [...input.args], { cwd: input.cwd })).pipe(
-      Scope.provide(scope),
-      Effect.mapError((err) => new AcpError({ message: `Failed to spawn ${input.command}: ${String(err)}` })),
-      Effect.onError(() => Scope.close(scope, Exit.void)),
-    );
+    const handle = yield* spawner
+      .spawn(ChildProcess.make(input.command, [...input.args], { cwd: input.cwd, forceKillAfter: FORCE_KILL_AFTER }))
+      .pipe(
+        Scope.provide(scope),
+        Effect.mapError((err) => new AcpError({ message: `Failed to spawn ${input.command}: ${String(err)}` })),
+        Effect.onError(() => Scope.close(scope, Exit.void)),
+      );
 
     const outQueue = yield* Queue.unbounded<string, Cause.Done>();
     let stderrBuf = "";

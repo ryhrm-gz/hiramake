@@ -13,6 +13,7 @@ import { EventStore } from "../src/store/EventStore";
 import { Git } from "../src/git/Git";
 import { GitActionService } from "../src/git/GitActionService";
 import { GitService } from "../src/git/GitService";
+import { EventStreams } from "../src/http/EventStreams";
 import { HttpLive } from "../src/http/Http";
 import { PrimaryBranchSync } from "../src/git/PrimaryBranchSync";
 import { ProjectService } from "../src/projects/ProjectService";
@@ -78,6 +79,7 @@ const makeLive = (dbPath: string, worktreeRoot: string) =>
         Layer.provideMerge(BunServices.layer),
       ),
     ),
+    Layer.provide(EventStreams.layer),
     Layer.provideMerge(BunHttpServer.layerTest),
   );
 
