@@ -420,7 +420,9 @@ final class PromptTextView: NSTextView {
   }
 
   private func fit(_ width: CGFloat) {
-    let size = NSSize(width: max(width - Self.margins.left - Self.margins.right, 1), height: .greatestFiniteMagnitude)
+    // Without a width yet there is no room for a line. All of a long text would be laid out then, a letter a line.
+    let height = width > 0 ? CGFloat.greatestFiniteMagnitude : 1
+    let size = NSSize(width: max(width - Self.margins.left - Self.margins.right, 1), height: height)
     if textContainer?.size != size { textContainer?.size = size }
   }
 
