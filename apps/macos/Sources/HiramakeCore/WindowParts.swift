@@ -13,7 +13,7 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     /// A worktree is being created in it.
     public let creating: Bool
     public let approvalCount: Int
-    public let worktrees: [Worktree]
+    public internal(set) var worktrees: [Worktree]
 
     /// Not `cwd` alone, which is the path of its first worktree too.
     public var id: String { "project:\(cwd)" }
