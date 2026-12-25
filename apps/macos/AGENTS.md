@@ -42,6 +42,14 @@ Wherever a model is picked, in the composer and in the settings, it is with `Mod
 - It never takes the keyboard by opening: the user may be writing.
 - After a close `WindowFrame` leaves out what the page still tells of that prompt, until it has heard of it.
 
+# Comments on the page
+
+`CommentPopovers` (`Window/`) shows the form for a comment on a passage of the page, below the passage's end. The page finds the passage, highlights it and tells where it ends (`CommentFormState`); the form (`CommentForm.swift`) has the comment until it is added or sent (`submitComment`).
+
+- There can be one in the timeline and one beside it, so they go by their ids. Only the page closes one: the app asks for it (`closeCommentForm`) and waits until the form is gone from `WindowFrame.commentForms`.
+- It takes the keyboard as it opens, and gives it back to the window. The keys are `CommentTextView`'s, not shortcuts of the buttons, as the input method comes first while its text is marked.
+- What is written is not lost to a press elsewhere, nor to another app coming to the front: only an empty form closes by a press.
+
 # Usage
 
 In the line below the composer, at its end, is what is used of the 5 hours and the week of the user's plan with the agent that is written to (`Composer/UsageLine.swift`). A press shows every limit and when it starts over. That is an `instantPopover`, since the system's own takes half a second to open and to close. An agent that is not installed, not signed in or without limits has nothing there.

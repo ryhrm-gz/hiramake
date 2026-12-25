@@ -40,7 +40,15 @@ final class InstantPopover<Content: View>: NSObject, NSPopoverDelegate {
     }
   }
 
-  func close() { popover.close() }
+  /// Has what is typed go to it. By itself it leaves the keyboard where it is.
+  func takeKeyboard() { host.view.window?.makeKey() }
+
+  /// Gives the keyboard back if it has it.
+  func close() {
+    let hadKeyboard = host.view.window?.isKeyWindow == true
+    popover.close()
+    if hadKeyboard { view?.window?.makeKey() }
+  }
 
   /// Whether the place on the screen is in it or in what opened it.
   func contains(_ point: NSPoint) -> Bool {

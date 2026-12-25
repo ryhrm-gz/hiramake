@@ -194,6 +194,12 @@ public struct GitPromptState: Decodable, Equatable, Sendable {
   public let button: PagePlace
 }
 
+/// The form for a comment on a passage of the page, shown at the passage's end.
+public struct CommentFormState: Decodable, Equatable, Sendable {
+  public let passage: String
+  public let end: PagePlace
+}
+
 /// What the user does with a part, for the page to carry out.
 public enum WindowAction: Equatable, Sendable {
   case addProject
@@ -234,10 +240,14 @@ public enum WindowAction: Equatable, Sendable {
   /// The one with this id.
   case closeGitPrompt(id: String)
 
+  case closeCommentForm(id: String)
+  /// `send`: at once, with what is in the composer.
+  case submitComment(id: String, String, send: Bool)
+
   /// Which one it is of, of a part there are many of.
   public var id: String {
     switch self {
-    case .composer(let id, _), .closeGitPrompt(let id): id
+    case .composer(let id, _), .closeGitPrompt(let id), .closeCommentForm(let id), .submitComment(let id, _, _): id
     default: ""
     }
   }
@@ -275,6 +285,9 @@ public enum WindowAction: Equatable, Sendable {
     case .toggleFullPanel: (.panelButtons, action("ToggledFull"))
     case .composer(_, let action): (.composer, action.message)
     case .closeGitPrompt: (.gitPrompt, action("Closed"))
+    case .closeCommentForm: (.commentForm, action("Closed"))
+    case .submitComment(_, let comment, let send):
+      (.commentForm, action("Submitted", ["comment": comment, "send": send]))
     }
   }
 }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Settings } from "@hiramake/protocol";
-import { ComposerAction, type ComposerState, GitButtonAction } from "@hiramake/protocol/window";
+import { CommentFormAction, ComposerAction, type ComposerState, GitButtonAction } from "@hiramake/protocol/window";
 import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Component } from "effect/ui";
@@ -37,6 +37,7 @@ import { WorktreeBranchNoDeps } from "../../src/components/git/WorktreeBranch";
 import { WorktreeGitStatus } from "../../src/services/GitQueries";
 import { ProviderModels, RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { FollowSelection } from "../../src/components/comment/lib/FollowSelection";
+import { ShowCommentForm } from "../../src/components/comment/lib/ShowCommentForm";
 import { defaultLayout } from "../../src/state/Layout";
 import { act, shownComposer, typed } from "../composer";
 import { makeGitStatus, makeProject, makeWorkspace } from "./lib/builders";
@@ -322,16 +323,15 @@ test("App takes a comment on a diff that covers the composer into it, and shows 
       },
     });
     const panel = HtmlLocator.role("region", { name: "変更" });
-    const comment = Effect.fnUntraced(function* (passage: string, text: string, button: RegExp) {
+    const comment = Effect.fnUntraced(function* (passage: string, text: string, send: boolean) {
       yield* play.mounted(FollowSelection, passage);
       yield* play.click(HtmlLocator.role("button", { name: "コメント" }));
-      yield* play.type(HtmlLocator.role("textbox", { name: "コメント" }), text);
-      yield* play.click(HtmlLocator.role("button", { name: button }));
+      yield* play.mounted(ShowCommentForm, CommentFormAction.Submitted({ comment: text, send }));
     });
     yield* play.expect(panel).toExist();
-    yield* comment("src/a.ts:1\n+a", "why?", /^追加/);
+    yield* comment("src/a.ts:1\n+a", "why?", false);
     yield* play.expect(panel).toExist();
-    yield* comment("src/a.ts:2\n-b", "and this?", /^送信/);
+    yield* comment("src/a.ts:2\n-b", "and this?", true);
     yield* play.expect(panel).toBeAbsent();
     yield* play.expect(HtmlLocator.role("region", { name: "新しいスレッド" })).toExist();
 

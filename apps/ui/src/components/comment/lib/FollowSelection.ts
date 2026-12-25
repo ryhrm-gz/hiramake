@@ -17,11 +17,13 @@ interface Passage {
 
 /**
  * Keeps the element at the end of what the user selects in what can be commented on (`COMMENTABLE`) in the element with
- * the id `area`, and reports the text, or null once there is none. A selection that starts elsewhere is not its own. From a click in the element on, it stays with the passage, which is highlighted until `open` is false again:
- * the selection goes to the text box that has opened.
+ * the id `area`, and reports the text, or null once there is none. A selection that starts elsewhere is not its own. From
+ * a click in the element on, it stays with the passage, which is highlighted in place of the selection until `open` is
+ * false again.
  *
  * The element has `data-above` where there is no room below it in the area, and `--room` is how far it is from the
- * area's right edge. It is hidden while the end of the passage is scrolled out of view.
+ * area's right edge. While the end of the passage is scrolled out of view, it is hidden and stays at the edge of what is
+ * seen.
  */
 export const FollowSelection = Mount.makeStream(
   "FollowSelection",
@@ -55,11 +57,12 @@ const followSelection = (element: HTMLElement, areaId: string, report: (passage:
     const { right, bottom } = area.getBoundingClientRect();
     const { line } = end;
     const seen = seenAround(end.text, area);
-    const left = Math.min(Math.max(line.right, seen.left), seen.right);
+    const left = within(line.right, seen.left, seen.right);
+    const top = within(line.top, seen.top, seen.bottom);
     const { style } = element;
     style.left = `${left}px`;
-    style.top = `${line.top}px`;
-    style.height = `${line.height}px`;
+    style.top = `${top}px`;
+    style.height = `${within(line.bottom, seen.top, seen.bottom) - top}px`;
     style.visibility = line.bottom > seen.top && line.top < seen.bottom ? "" : "hidden";
     style.setProperty("--room", `${right - left}px`);
     element.toggleAttribute("data-above", line.bottom + BUTTON_ROOM > bottom);
@@ -115,6 +118,7 @@ const followSelection = (element: HTMLElement, areaId: string, report: (passage:
       if (passages.length === 0) return;
       isHeld = true;
       highlight(passages);
+      document.getSelection()?.removeAllRanges();
     },
     options,
   );
@@ -123,6 +127,8 @@ const followSelection = (element: HTMLElement, areaId: string, report: (passage:
     if (!isHeld) return;
     isHeld = false;
     unhighlight(passages);
+    // There is no button now, also for the same passage selected again.
+    reported = null;
     read();
   };
 
@@ -220,6 +226,8 @@ const endOf = (range: Range): { readonly text: Text; readonly line: DOMRect } | 
   }
   return last;
 };
+
+const within = (value: number, least: number, most: number) => Math.min(Math.max(value, least), most);
 
 /** Where `node` is seen: in `area`, and in all that scrolls by itself between the two. */
 const seenAround = (node: Node, area: Element) => {

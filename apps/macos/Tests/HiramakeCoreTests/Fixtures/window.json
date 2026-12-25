@@ -292,6 +292,19 @@
           "height": 20
         }
       }
+    },
+    {
+      "part": "CommentForm",
+      "id": "c1",
+      "state": {
+        "passage": "It works.",
+        "end": {
+          "x": 512.5,
+          "y": 240,
+          "width": 0,
+          "height": 22
+        }
+      }
     }
   ],
   "actions": [
@@ -576,6 +589,22 @@
       "id": "m1",
       "action": {
         "_tag": "Closed"
+      }
+    },
+    {
+      "part": "CommentForm",
+      "id": "c1",
+      "action": {
+        "_tag": "Closed"
+      }
+    },
+    {
+      "part": "CommentForm",
+      "id": "c1",
+      "action": {
+        "_tag": "Submitted",
+        "comment": "Does it?",
+        "send": true
       }
     }
   ]

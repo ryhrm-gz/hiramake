@@ -70,7 +70,7 @@
     text-wrap: pretty;
   }
 
-  /* The passage that a comment is written on (`FollowSelection.ts`), as the selection itself is in the text box then. */
+  /* The passage that a comment is written on (`FollowSelection.ts`), as the selection itself is given up then. */
   ::highlight(commented) {
     background-color: var(--color-ui-2);
   }

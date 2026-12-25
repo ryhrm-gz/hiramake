@@ -1,69 +1,71 @@
 import { expect, test } from "bun:test";
+import { CommentFormAction } from "@hiramake/protocol/window";
 import { Effect } from "effect";
-import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
-import { Locator, TestHost } from "effect/ui/testing";
+import type { Mount, View } from "effect/ui";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { FollowSelection } from "../../src/components/comment/lib/FollowSelection";
-import {
-  SelectionComment,
-  SelectionCommentEvents,
-  SelectionCommentMessage,
-} from "../../src/components/comment/SelectionComment";
+import { ShowCommentForm } from "../../src/components/comment/lib/ShowCommentForm";
+import { SelectionComment, SelectionCommentEvents } from "../../src/components/comment/SelectionComment";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { userMessage } from "./lib/builders";
 
 const { Commented } = SelectionCommentEvents;
-const button = (name: string | RegExp) => HtmlLocator.role("button", { name });
-const popup = HtmlLocator.role("dialog", { name: "選択範囲へのコメント" });
-const comment = HtmlLocator.role("textbox", { name: "コメント" });
+const button = HtmlLocator.role("button", { name: "コメント" });
 
-const run = <A>(effect: Effect.Effect<A, any, any>) =>
-  Effect.runPromise(effect.pipe(Effect.scoped, Effect.provide(TestHost.layer())) as Effect.Effect<A>);
+const findForm = (node: View.Node<any, any>): Parameters<typeof ShowCommentForm>[0] | undefined => {
+  if (node._tag !== "Element") return undefined;
+  if (node.mount?.name === "ShowCommentForm") return node.mount.args as ReturnType<typeof findForm>;
+  for (const child of node.children) {
+    const hit = findForm(child);
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
+};
 
-test("what is selected can be commented on, and sent or only added", () =>
-  run(
-    Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(SelectionComment, { area: "timeline" });
-      yield* play.expect(button("コメント")).toBeAbsent();
-      yield* play.mounted(FollowSelection, "It works.");
-      yield* play.click(button("コメント"));
-      yield* play.expect(popup).toHaveText(/It works\./);
-      // The selection is in the text box now.
-      yield* play.mounted(FollowSelection, null);
-      yield* play.expect(button(/^送信/)).toBeDisabled();
-      yield* play.keydown(comment, "Enter", { meta: true, shift: true });
-      expect(play.root.emitted).toEqual([]);
+/** The passage that the app shows a form for. Null while there is none. */
+const commentedPassage = (s: { readonly view: View.Node<any, any>; expectMount(mount: Mount.Any): unknown }) => {
+  const hit = findForm(s.view);
+  s.expectMount(FollowSelection({ area: "timeline", open: hit !== undefined }));
+  if (hit === undefined) return null;
+  s.expectMount(ShowCommentForm(hit));
+  return hit.passage;
+};
 
-      yield* play.type(comment, "Does it?");
-      yield* play.keydown(comment, "Enter", { meta: true });
-      yield* play.expect(popup).toBeAbsent();
-      yield* play.expect(button("コメント")).toBeAbsent();
+test("what is selected can be commented on, and sent or only added", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(SelectionComment, { area: "timeline" });
+    s.expect(button).toBeAbsent();
+    s.mounted(FollowSelection, "It works.");
+    s.click(button);
+    expect(commentedPassage(s)).toBe("It works.");
+    s.expect(button).toBeAbsent();
+    // The selection is given up for the form.
+    s.mounted(FollowSelection, null);
+    expect(commentedPassage(s)).toBe("It works.");
+    s.mounted(ShowCommentForm, CommentFormAction.Submitted({ comment: "Does it?", send: false })).emitted(
+      Commented({ passage: "It works.", comment: "Does it?", send: false }),
+    );
+    expect(commentedPassage(s)).toBeNull();
+    s.expect(button).toBeAbsent();
 
-      yield* play.mounted(FollowSelection, "It is done.");
-      yield* play.click(button("コメント"));
-      yield* play.expect(comment).toHaveValue("");
-      yield* play.type(comment, "Show me");
-      yield* play.click(button(/^送信/));
-      expect(play.root.emitted).toEqual([
-        Commented({ passage: "It works.", comment: "Does it?", send: false }),
-        Commented({ passage: "It is done.", comment: "Show me", send: true }),
-      ]);
-    }),
-  ));
+    s.mounted(FollowSelection, "It is done.");
+    s.click(button);
+    s.mounted(ShowCommentForm, CommentFormAction.Submitted({ comment: "Show me", send: true })).emitted(
+      Commented({ passage: "It is done.", comment: "Show me", send: true }),
+    );
+  }).pipe(Effect.scoped, Effect.runSync);
+});
 
-test("a comment is not lost to a click elsewhere, but can be cancelled", () =>
-  run(
-    Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(SelectionComment, { area: "timeline" });
-      yield* play.mounted(FollowSelection, "It works.");
-      yield* play.click(button("コメント"));
-      yield* play.type(comment, "Does it?");
-      play.root.send(SelectionCommentMessage.LeftComment());
-      yield* play.expect(popup).toExist();
-      yield* play.click(button("キャンセル"));
-      yield* play.expect(popup).toBeAbsent();
-      expect(play.root.emitted).toEqual([]);
-    }),
-  ));
+test("a comment can be cancelled in the app", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(SelectionComment, { area: "timeline" });
+    s.mounted(FollowSelection, "It works.");
+    s.click(button);
+    s.mounted(ShowCommentForm, CommentFormAction.Closed());
+    expect(commentedPassage(s)).toBeNull();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
 
 test("a message shows the passages it quotes apart from its comments", () => {
   Effect.gen(function* () {

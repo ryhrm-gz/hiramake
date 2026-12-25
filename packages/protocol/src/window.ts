@@ -1,8 +1,8 @@
 /**
  * What the page and the app's window tell each other. The window's frame is native: the sidebar, and the tabs and the
- * buttons in its toolbar. So are the composer, which the app lays over the page, and the popover with the prompt of a git
- * action. The page has the state of all of it. It shows a part by its state, and gets back what the user does with it as
- * an action of that part.
+ * buttons in its toolbar. So are the composer, which the app lays over the page, and the popovers with the prompt of a
+ * git action and with the form for a comment. The page has the state of all of it. It shows a part by its state, and gets
+ * back what the user does with it as an action of that part.
  *
  * The app has the same in Swift (`WindowParts.swift`, `ComposerParts.swift`), and `test/window.test.ts` in `apps/macos` holds both to one file.
  */
@@ -291,6 +291,18 @@ export type GitPromptState = typeof GitPromptState.Type;
 export const GitPromptAction = UiSchema.TaggedEnum({ Closed: {} });
 export type GitPromptAction = typeof GitPromptAction.Type;
 
+/** The form for a comment on a passage of the page, which the app shows in a popover at the passage's end. */
+export const CommentFormState = Schema.Struct({ passage: Schema.String, end: PagePlace });
+export type CommentFormState = typeof CommentFormState.Type;
+
+/** The page has nothing of a comment until it is submitted. */
+export const CommentFormAction = UiSchema.TaggedEnum({
+  Closed: {},
+  /** `send`: at once, with what is in the composer. */
+  Submitted: { comment: Schema.String, send: Schema.Boolean },
+});
+export type CommentFormAction = typeof CommentFormAction.Type;
+
 /** The state of each part, by the name the page and the app know it by. */
 export const WindowParts = {
   Sidebar: SidebarState,
@@ -302,6 +314,7 @@ export const WindowParts = {
   Composer: ComposerState,
   ComposerPlace,
   GitPrompt: GitPromptState,
+  CommentForm: CommentFormState,
 } as const;
 
 /** What the user can do with a part. `WorktreeGit` and `ComposerPlace` only tell. */
@@ -313,6 +326,7 @@ export const WindowActions = {
   PanelButtons: PanelButtonsAction,
   Composer: ComposerAction,
   GitPrompt: GitPromptAction,
+  CommentForm: CommentFormAction,
 } as const;
 
 /** The page's room at its left, under the sidebar: what `RESERVED_WIDTH` in the page counts on. */

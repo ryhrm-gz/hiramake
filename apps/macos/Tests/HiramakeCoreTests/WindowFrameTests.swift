@@ -53,6 +53,8 @@ private let actions: [WindowAction] = [
   .composer(id: "t1", .submit(.queue)),
   .composer(id: "t1", .interrupt),
   .closeGitPrompt(id: "m1"),
+  .closeCommentForm(id: "c1"),
+  .submitComment(id: "c1", "Does it?", send: true),
 ]
 
 private let shot = Attachment(id: "att-1", name: "shot.png", mimeType: "image/png", size: 2048)
@@ -91,6 +93,8 @@ private func frameWithEveryPart() throws -> WindowFrame {
   let prompt = try #require(frame.gitPrompt)
   #expect(prompt.id == "m1" && prompt.state.text == "# コミット\n\n変更をコミットする。")
   #expect(prompt.state.button.frame == CGRect(x: 276.5, y: 320, width: 20, height: 20))
+  let form = try #require(frame.commentForms["c1"])
+  #expect(form.passage == "It works." && form.end.frame == CGRect(x: 512.5, y: 240, width: 0, height: 22))
 }
 
 /// The page tells of the prompt `id`, or that it is gone.
@@ -125,6 +129,19 @@ private func tellPrompt(_ frame: WindowFrame, _ id: String, isOpen: Bool = true)
   #expect(sent == [.closeGitPrompt(id: "m1")])
   try tellPrompt(frame, "m1", isOpen: false)
   #expect(frame.gitPrompt?.id == "m2")
+}
+
+@MainActor
+@Test func aCommentFormStaysUntilThePageClosesIt() throws {
+  let frame = try frameWithEveryPart()
+  func tell(_ id: String, _ state: String) throws {
+    try frame.receive(Data(#"{ "part": "CommentForm", "id": "\#(id)", "state": \#(state) }"#.utf8))
+  }
+  try tell("c2", #"{ "passage": "+a", "end": { "x": 0, "y": 0, "width": 0, "height": 20 } }"#)
+  frame.perform(.closeCommentForm(id: "c1"))
+  #expect(frame.commentForms.keys.sorted() == ["c1", "c2"])
+  try tell("c1", "null")
+  #expect(frame.commentForms.keys.sorted() == ["c2"])
 }
 
 @MainActor
@@ -195,6 +212,7 @@ private func tellPrompt(_ frame: WindowFrame, _ id: String, isOpen: Bool = true)
   frame.reset()
   #expect(frame.sidebar == nil && frame.gitButton == nil && frame.sidePanel == nil && frame.panelButtons == nil)
   #expect(frame.composer == nil && frame.composerPlaces.isEmpty && frame.gitPrompt == nil)
+  #expect(frame.commentForms.isEmpty)
   #expect(throws: (any Error).self) { try frame.receive(Data(#"{ "part": "Footer", "id": "", "state": null }"#.utf8)) }
 }
 

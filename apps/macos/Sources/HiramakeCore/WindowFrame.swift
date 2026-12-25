@@ -16,6 +16,7 @@ public final class WindowFrame {
     case composer = "Composer"
     case composerPlace = "ComposerPlace"
     case gitPrompt = "GitPrompt"
+    case commentForm = "CommentForm"
   }
 
   /// The shown tab's composer. There is room for it once the page has told its place too.
@@ -46,6 +47,10 @@ public final class WindowFrame {
   public private(set) var gitPrompt: GitPrompt?
   /// One that was closed here, until the page has heard of it.
   @ObservationIgnored private var closedGitPrompt: String?
+
+  /// By their ids. There can be one in the timeline and one beside it, each with a comment half written. Only the page
+  /// closes one.
+  public private(set) var commentForms: [String: CommentFormState] = [:]
 
   /// By the composer's id, how often the page had asked for its message to be sent when that was last looked at.
   @ObservationIgnored private var submits: [String: Int] = [:]
@@ -83,6 +88,7 @@ public final class WindowFrame {
       }
     case .composerPlace: composerPlaces[header.id] = try state()
     case .gitPrompt: receive(try state(), ofGitPrompt: header.id)
+    case .commentForm: commentForms[header.id] = try state()
     }
   }
 
@@ -110,6 +116,7 @@ public final class WindowFrame {
     composerPlaces = [:]
     gitPrompt = nil
     closedGitPrompt = nil
+    commentForms = [:]
     submits = [:]
   }
 
