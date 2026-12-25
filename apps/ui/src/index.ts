@@ -11,8 +11,9 @@ import { followLogins, openSession } from "./services/Session";
 
 const start = Effect.gen(function* () {
   const root = document.getElementById("root")!;
-  const session = yield* openSession(HIRAMAKE_SERVER_URL ?? location.origin);
+  // First, as the app may open a new login while this waits for the server.
   yield* followLogins;
+  const session = yield* openSession(HIRAMAKE_SERVER_URL ?? location.origin);
   if (session === null) return yield* BrowserHost.mount(LoggedOut, {}, root).pipe(Layer.launch);
 
   const { homeDir } = session;

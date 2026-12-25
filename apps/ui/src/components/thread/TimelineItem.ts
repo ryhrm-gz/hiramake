@@ -279,7 +279,7 @@ const ToolCallSummary = <M>(h: Html.H<M>, item: ToolCallItem, parsed: ParsedTool
   );
 };
 
-/** A finished call needs no mark, so its status is for screen readers only. */
+/** A call that completed needs no mark, so its status is for screen readers only. */
 const ToolCallStatus = <M>(h: Html.H<M>, status: ToolCallItem["status"]) => {
   const label = toolCallStatusLabel(status);
   switch (status) {
@@ -289,6 +289,8 @@ const ToolCallStatus = <M>(h: Html.H<M>, status: ToolCallItem["status"]) => {
       return h.span.class("sr-only").children(label);
     case "error":
       return h.span.class("ml-auto shrink-0 text-xs text-re-tx").children(label);
+    case "interrupted":
+      return h.span.class("ml-auto shrink-0 text-xs text-tx-2").children(label);
   }
 };
 

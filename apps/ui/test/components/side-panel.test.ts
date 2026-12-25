@@ -67,8 +67,12 @@ test("SidePanel has the app show its tabs, and reports the drag of its edge and 
       .expect(edge)
       .toHaveAttribute("class", /border-transparent/)
       .childEmit(Collapsible, CollapsibleEvents.Settled({ open: true }))
+      // Closed by a shortcut during a drag, which then has no end
+      .mounted(DragPanelEdge, PanelEdgeDrag.Started())
       .childEmit(Collapsible, CollapsibleEvents.Settled({ open: false }))
-      .emitted(SidePanelEvents.Closed());
+      .emitted(SidePanelEvents.Closed())
+      .expect(edge)
+      .toHaveAttribute("class", /border-transparent/);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

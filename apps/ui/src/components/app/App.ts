@@ -366,10 +366,15 @@ const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceSt
 });
 
 /** One of the worktree's terminals. */
-const terminalPanel = AppDef.fragment((h, path: string, tab: TerminalTab) =>
+const terminalPanel = AppDef.fragment((h, model: AppModel, path: string, tab: TerminalTab) =>
   TerminalPanelNoDeps(h, {
     key: tab,
-    props: { terminalId: tab, cwd: path, connected: isConnected(h.queries.workspace) },
+    props: {
+      terminalId: tab,
+      cwd: path,
+      connected: isConnected(h.queries.workspace),
+      takesKeyboard: model.terminalTakesKeyboard,
+    },
     onEmit: { Exited: () => AppMessage.ClosedSidePanelTab({ path, tab }) },
     fallback: () => PanelError(h, "ターミナル"),
   }),
@@ -467,7 +472,7 @@ const sidePanelContent = AppDef.fragment((h, model: AppModel, workspace: Workspa
       });
     }
     default:
-      return terminalPanel(h, path, active);
+      return terminalPanel(h, model, path, active);
   }
 });
 
@@ -584,6 +589,13 @@ const runGitOperation = (path: string, operation: Exclude<GitOperation, GitActio
 const withoutPath = <A>(map: Readonly<Record<string, A>>, path: string): Readonly<Record<string, A>> =>
   Object.fromEntries(Object.entries(map).filter(([key]) => key !== path));
 
+/** What changes to show another worktree. `pendingSeq` is when one that was just made arrives. */
+const selectWorktree = (path: string | null, pendingSeq: number | null = null) => ({
+  selectedWorktree: path,
+  pendingSeq,
+  terminalTakesKeyboard: false,
+});
+
 const isTerminalTab = Schema.is(TerminalTab);
 
 /** What changes to have the side panel show the tab, opened if it isn't yet. */
@@ -591,6 +603,7 @@ const showPanelTab = (model: AppModel, path: string, tab: SidePanelTab): Partial
   sidePanelOpen: true,
   sidePanelShown: true,
   sidePanelInFront: true,
+  terminalTakesKeyboard: true,
   sidePanelTabs: openPanelTab(model.sidePanelTabs, path, tab),
   lastTerminals: isTerminalTab(tab) ? { ...model.lastTerminals, [path]: tab } : model.lastTerminals,
 });
@@ -629,6 +642,7 @@ export const AppNoDeps = AppDef.make({
     lastTerminals: {},
     sidePanelInFront: true,
     sidePanelShown: ($.props.layout ?? defaultLayout).sidePanelOpen,
+    terminalTakesKeyboard: false,
     error: null,
   }),
   subscriptions: ({ model, queries }) => {
@@ -686,8 +700,7 @@ export const AppNoDeps = AppDef.make({
       const current = currentWorktreePath($.model, $.queries.workspace);
       const next = $.evolve({
         tabs: (tabs) => materialize(tabs, current),
-        selectedWorktree: normalized,
-        pendingSeq: seq,
+        ...selectWorktree(normalized, seq),
         collapsedProjects: (list) => list.filter((item) => item !== normalized),
         error: null,
       });
@@ -730,8 +743,7 @@ export const AppNoDeps = AppDef.make({
         sidePanelTabs: (tabs) => Object.fromEntries(Object.entries(tabs).filter(([path]) => !belongsToProject(path))),
         lastTerminals: (map) => Object.fromEntries(Object.entries(map).filter(([path]) => !belongsToProject(path))),
         gitOperations: (map) => Object.fromEntries(Object.entries(map).filter(([path]) => !belongsToProject(path))),
-        selectedWorktree: selected !== null && belongsToProject(selected) ? null : selected,
-        pendingSeq: null,
+        ...(selected !== null && belongsToProject(selected) ? selectWorktree(null) : {}),
         error: null,
       });
       return next.run(saveOpenTabs(next.model), saveLayout(next.model));
@@ -774,8 +786,7 @@ export const AppNoDeps = AppDef.make({
       const next = $.evolve({
         creatingWorktrees: (list) => list.filter((item) => item !== projectCwd),
         tabs: (tabs) => materialize(tabs, current),
-        selectedWorktree: normalized,
-        pendingSeq: seq,
+        ...selectWorktree(normalized, seq),
         collapsedProjects: (list) => list.filter((item) => item !== projectCwd),
       });
       return next.run(saveLayout(next.model));
@@ -824,8 +835,7 @@ export const AppNoDeps = AppDef.make({
         sidePanelTabs: (tabs) => withoutPath(tabs, path),
         lastTerminals: (map) => withoutPath(map, path),
         gitOperations: (operations) => withoutPath(operations, path),
-        selectedWorktree: (selected) => (current === path || selected === path ? projectCwd : selected),
-        pendingSeq: null,
+        ...(current === path || $.model.selectedWorktree === path ? selectWorktree(projectCwd) : {}),
         error:
           branchError === null ? null : `Worktree は削除されましたが、ブランチを削除できませんでした: ${branchError}`,
       });
@@ -844,16 +854,13 @@ export const AppNoDeps = AppDef.make({
     FailedRemoveWorktree: ($, { path, message }) =>
       $.evolve({
         removingWorktrees: (list) => list.filter((item) => item !== path),
-        runningSetups: (list) => list.filter((item) => item !== path),
-        dismissedSetupErrors: (list) => list.filter((item) => item !== path),
         error: message,
       }),
     SelectedWorktree: ($, { path }) => {
       const current = currentWorktreePath($.model, $.queries.workspace);
       return $.evolve({
         tabs: (tabs) => materialize(tabs, current),
-        selectedWorktree: path,
-        pendingSeq: null,
+        ...selectWorktree(path),
       });
     },
     SelectedTab: ($, { key }) => {
@@ -919,11 +926,15 @@ export const AppNoDeps = AppDef.make({
     ToggledSidePanel: ($) => {
       const next = $.model.sidePanelOpen
         ? $.evolve({ sidePanelOpen: false })
-        : $.evolve({ sidePanelOpen: true, sidePanelShown: true });
+        : $.evolve({ sidePanelOpen: true, sidePanelShown: true, terminalTakesKeyboard: true });
       return next.run(saveLayout(next.model));
     },
     ToggledFullSidePanel: ($) => {
-      const next = $.evolve({ sidePanelFull: (full) => !full, sidePanelInFront: true });
+      const next = $.evolve({
+        sidePanelFull: (full) => !full,
+        sidePanelInFront: true,
+        terminalTakesKeyboard: true,
+      });
       return next.run(saveLayout(next.model));
     },
     SelectedSidePanelTab: ($, { tab }) => {
@@ -1095,8 +1106,7 @@ export const AppNoDeps = AppDef.make({
       const next = $.evolve({
         tabs: (tabs) => openThreadTab(current === path ? tabs : materialize(tabs, current), path, threadId),
         sidePanelInFront: false,
-        selectedWorktree: path,
-        pendingSeq: null,
+        ...selectWorktree(path),
       });
       return next.run(saveOpenTabs(next.model));
     },

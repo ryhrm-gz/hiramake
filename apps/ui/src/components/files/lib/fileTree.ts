@@ -83,6 +83,9 @@ export const treeRows = <A>(root: TreeFolder<A>, isOpen: (path: string) => boole
   return rows;
 };
 
+/** Whether what is typed in a tree's filter leaves anything out. */
+export const isFiltered = (filter: string): boolean => filter.trim() !== "";
+
 /** Adds `path` to the list, or takes it out. */
 export const togglePath = (paths: ReadonlyArray<string>, path: string): ReadonlyArray<string> =>
   paths.includes(path) ? paths.filter((item) => item !== path) : [...paths, path];

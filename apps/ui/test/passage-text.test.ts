@@ -27,6 +27,14 @@ test("code keeps its indentation", () => {
   );
 });
 
+test("code keeps its blank lines, also in a list, and what is around it doesn't", () => {
+  const code = el("PRE", el("CODE", "def a():\n  1\n\n\ndef b():\n"));
+  expect(passageText(el("DIV", el("P", "Before"), el("DIV", "\n"), code, el("P", "after")))).toBe(
+    "Before\ndef a():\n  1\n\n\ndef b():\nafter",
+  );
+  expect(passageText(el("UL", el("LI", "one", code)))).toBe("- one\n  def a():\n    1\n\n\n  def b():");
+});
+
 const withAttributes = (attributes: Readonly<Record<string, string>>, tree: TextTree): TextTree => ({
   ...tree,
   getAttribute: (name) => attributes[name] ?? null,
@@ -50,6 +58,11 @@ test("lines of a diff have their signs, below the file and the numbers they have
   expect(passageFrom("src/a.ts", lines)).toBe("src/a.ts:7-9\n if (a) {\n-  old()\n+  next()\n+");
   expect(passageFrom("src/a.ts", row("-", 30, "gone"))).toBe("src/a.ts:30\n-gone");
   expect(passageFrom("src/a.ts", el("DIV", row("-", 30, "gone"), row("+", 4, "here")))).toStartWith("src/a.ts:4\n");
+});
+
+test("a blank line of a diff is still one of its lines", () => {
+  const lines = el("DIV", row(" ", 1, "a"), row(" ", 2, ""), row(" ", 3, "b"), row("+", 4, ""));
+  expect(passageFrom("a.ts", lines)).toBe("a.ts:1-4\n a\n \n b\n+");
 });
 
 test("a source goes before the text once, and only before some text", () => {

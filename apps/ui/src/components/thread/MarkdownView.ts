@@ -18,9 +18,27 @@ const cellAlignClasses = {
   Right: "text-right",
 } as const;
 
+/** A relative URL would be one of hiramake's own server, which has no such page: an agent means a file with it. */
+const isElsewhere = (url: string): boolean => /^(https?|mailto):/i.test(url);
+
+/** A link to the user's browser, or only `content` with the URL in its tip where it leads nowhere. */
+const link = <Msg>(
+  h: Html.H<Msg>,
+  url: string,
+  title: Option.Option<string>,
+  content: Markdown.InlineContent<Msg>,
+) =>
+  isElsewhere(url)
+    ? h.a
+        .attrs({ href: url, title: Option.getOrUndefined(title), target: "_blank", rel: "noopener noreferrer" })
+        .class("text-bl underline underline-offset-2 hover:text-tx")
+        .children(content)
+    : h.span.attr("title", url).children(content);
+
 /** Renders assistant Markdown leniently so partial or raw-HTML output never throws. */
 export function renderMarkdown<Msg>(h: Html.H<Msg>, text: string) {
-  const { document } = MarkdownParser.parseMarkdownLenient(text);
+  // Without any islands to know, what looks like one stays text.
+  const { document } = MarkdownParser.parseMarkdownLenient(text, { islands: {}, inlineIslands: {} });
   return Markdown.view(h, document, {
     views: {
       Paragraph: (h, _paragraph, content) => h.p.class("my-[0.5em] first:mt-0 last:mb-0").children(content),
@@ -61,18 +79,9 @@ export function renderMarkdown<Msg>(h: Html.H<Msg>, text: string) {
           .children(content),
       InlineCode: (h, { value }) =>
         h.code.class("font-mono text-[0.88em] bg-ui rounded-md py-0.5 px-1.25").children(value),
-      Link: (h, { title, url }, content) =>
-        Markdown.isAllowedUrl(url)
-          ? h.a
-              .attrs({
-                href: url,
-                title: Option.getOrUndefined(title),
-                target: "_blank",
-                rel: "noopener noreferrer",
-              })
-              .class("text-bl underline underline-offset-2 hover:text-tx")
-              .children(content)
-          : h.span.children(content),
+      Link: (h, { title, url }, content) => link(h, url, title, content),
+      // The page may load none from elsewhere (`UiFiles.ts`).
+      Image: (h, { alt, title, url }) => link(h, url, title, [alt === "" ? url : alt]),
       CodeBlock: (h, block) => {
         const lang = Option.getOrUndefined(block.language);
         return h.div

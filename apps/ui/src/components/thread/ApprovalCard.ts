@@ -136,7 +136,8 @@ export const ApprovalCardNoDeps = Html.component({
           ),
         );
     },
-    SucceededApproval: ($) => $.evolve({ denyReason: "", questionDrafts: {}, resolving: false }),
+    // The card goes once `/events` tells of it. Until then it can't be answered again.
+    SucceededApproval: ($) => $.model,
     FailedApproval: ($, { message }) => $.evolve({ resolving: false }).emit(ApprovalCardEvents.Failed({ message })),
   },
   view: (h, model) => {

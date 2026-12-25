@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { searchField } from "../kit/SearchField";
-import { buildTree, togglePath, treeRows } from "./lib/fileTree";
+import { buildTree, isFiltered, togglePath, treeRows } from "./lib/fileTree";
 import { treePaneClass } from "./lib/styles";
 import { FileRow, FolderRow, TreeList } from "./TreeRows";
 
@@ -53,7 +53,9 @@ export const FileTree = Html.component({
   init: () => ({ filter: "", openFolders: [] }),
   update: {
     UpdatedFilter: ($, { filter }) => $.evolve({ filter }),
-    ToggledFolder: ($, { path }) => $.evolve({ openFolders: (paths) => togglePath(paths, path) }),
+    // A filter has all of them open.
+    ToggledFolder: ($, { path }) =>
+      isFiltered($.model.filter) ? $.model : $.evolve({ openFolders: (paths) => togglePath(paths, path) }),
     ClickedFile: ($, { file }) => $.emit(FileTreeEvents.SelectedFile({ file })),
   },
   view: (h, model) => {

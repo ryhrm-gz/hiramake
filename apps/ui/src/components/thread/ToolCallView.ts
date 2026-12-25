@@ -1,4 +1,5 @@
 import type { Html } from "effect/ui/html";
+import { splitLines } from "../../parsers/CodeHighlighter";
 import { type DiffLineKind, parseUnifiedDiff, signOf } from "../../parsers/DiffParser";
 import { formatToolPath, type ParsedToolInput, parseToolInput, type TextDiffRow } from "../../parsers/ToolCallParser";
 import { LINE_NUMBER, LINE_SIGN, UNQUOTED } from "../comment/lib/commentable";
@@ -65,19 +66,6 @@ const patchSignTone = (kind: DiffLineKind) => {
       return "bg-re-bg-2 text-re-tx";
     default:
       return "text-tx-3";
-  }
-};
-
-const patchLineSign = (kind: DiffLineKind): string => {
-  switch (kind) {
-    case "add":
-      return "+";
-    case "delete":
-      return "-";
-    case "meta":
-      return "\\";
-    case "context":
-      return " ";
   }
 };
 
@@ -326,17 +314,18 @@ const PatchInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Patch">, cwd: string | 
                     .children(hunk.header),
                   hunk.lines.map((line, lineIndex) => {
                     const number = line.newLine ?? line.oldLine;
+                    const sign = signOf(hunk, line);
                     return h.div
                       .key(`line-${hunkIndex}-${lineIndex}`)
                       .attrs({
-                        [LINE_SIGN]: signOf(hunk, line),
+                        [LINE_SIGN]: sign,
                         [LINE_NUMBER]: number === null ? undefined : String(number),
                       })
                       .class("flex items-stretch", patchRowTone(line.kind))
                       .children(
                         h.span
                           .class(diffSignClass, patchSignTone(line.kind))
-                          .children(hunk.combined ? "" : patchLineSign(line.kind)),
+                          .children(sign ?? ""),
                         h.pre.class("px-2 whitespace-pre").children(line.text),
                       );
                   }),
@@ -354,7 +343,7 @@ const WriteInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Write">, cwd: string | 
   let previewText: string | null = null;
   let truncatedCount = 0;
   if (parsed.content !== null) {
-    const lines = parsed.content.replace(/\r\n/g, "\n").split("\n");
+    const lines = splitLines(parsed.content);
     if (lines.length > MAX_WRITE_PREVIEW_LINES) {
       truncatedCount = lines.length - MAX_WRITE_PREVIEW_LINES;
       previewText = lines.slice(0, MAX_WRITE_PREVIEW_LINES).join("\n");

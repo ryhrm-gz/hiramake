@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { MergeConflicts, NotAGitRepository, TurnInProgress } from "@hiramake/protocol";
+import { BaseBranchNotFound, MergeConflicts, NotAGitRepository, TurnInProgress } from "@hiramake/protocol";
 import { Cause, Effect, Layer, Result } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import {
@@ -237,6 +237,7 @@ test("formatApiError explains the server's errors, and falls back to what an unk
   expect(formatApiError(new TurnInProgress({ threadId: "t1" }))).toBe("このスレッドではすでにターンが実行中です");
   expect(formatApiError(new NotAGitRepository({ cwd: "/tmp/x" }))).toContain("(/tmp/x)");
   expect(formatApiError(new MergeConflicts({ path: "/wt", baseBranch: "main" }))).toContain("main と競合するため");
+  expect(formatApiError(new BaseBranchNotFound({ path: "/wt" }))).toContain("分岐元のブランチが見つかりません");
   expect(formatApiError(new Error("socket closed"))).toBe("socket closed");
   expect(formatApiError({ _tag: "Unheard", message: "odd" })).toBe("odd");
   expect(formatApiError("plain")).toBe("plain");

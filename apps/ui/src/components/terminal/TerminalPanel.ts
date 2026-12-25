@@ -9,10 +9,10 @@ import { TerminalPanelEvents, TerminalPanelMessage, TerminalPanelModel } from ".
 
 type H = Html.H<TerminalPanelMessage>;
 
-const openTerminal = (props: { readonly terminalId: string; readonly cwd: string }) =>
+const openTerminal = (props: { readonly terminalId: string; readonly cwd: string }, takesKeyboard: boolean) =>
   OpenTerminal.make({ terminalId: props.terminalId, cwd: props.cwd }).pipe(
     Command.match({
-      onSuccess: () => TerminalPanelMessage.SucceededOpenTerminal(),
+      onSuccess: () => TerminalPanelMessage.SucceededOpenTerminal({ takesKeyboard }),
       onFailure: (err) => TerminalPanelMessage.FailedOpenTerminal({ message: err.message }),
     }),
   );
@@ -29,23 +29,31 @@ const openTerminal = (props: { readonly terminalId: string; readonly cwd: string
  */
 export const TerminalPanelNoDeps = Html.component({
   name: "TerminalPanel",
-  props: Schema.Struct({ terminalId: Schema.String, cwd: Schema.String, connected: Schema.Boolean }),
+  props: Schema.Struct({
+    terminalId: Schema.String,
+    cwd: Schema.String,
+    connected: Schema.Boolean,
+    /** Whether the user can type in it at once. Read when the panel comes into view. */
+    takesKeyboard: Schema.Boolean,
+  }),
   model: TerminalPanelModel,
   message: TerminalPanelMessage,
   events: TerminalPanelEvents,
 }).make({
   init: ($) => {
-    const closed = $.set({ opened: 0, connection: "connecting", error: null });
-    return $.props.connected ? closed.run(openTerminal($.props)) : closed;
+    const closed = $.set({ opened: 0, takesKeyboard: false, connection: "connecting", error: null });
+    return $.props.connected ? closed.run(openTerminal($.props, $.props.takesKeyboard)) : closed;
   },
   onPropsChange: (props, prev) => (props.connected && !prev.connected ? TerminalPanelMessage.FoundServer() : undefined),
   update: {
-    // A server that was started again has no shell for the tab any more, so it gets a new one.
+    // A server that was started again has no shell for the tab any more, so it gets a new one. The user may be typing
+    // elsewhere.
     FoundServer: ($) =>
-      $.model.connection === "connected" ? $.model : $.evolve({ error: null }).run(openTerminal($.props)),
-    SucceededOpenTerminal: ($) => $.evolve({ opened: (n) => n + 1, connection: "connecting", error: null }),
+      $.model.connection === "connected" ? $.model : $.evolve({ error: null }).run(openTerminal($.props, false)),
+    SucceededOpenTerminal: ($, { takesKeyboard }) =>
+      $.evolve({ opened: (n) => n + 1, takesKeyboard, connection: "connecting", error: null }),
     FailedOpenTerminal: ($, { message }) => $.evolve({ error: message }),
-    ClickedRetry: ($) => $.evolve({ error: null }).run(openTerminal($.props)),
+    ClickedRetry: ($) => $.evolve({ error: null }).run(openTerminal($.props, true)),
     TerminalMounted: ($, { event }) => {
       switch (event._tag) {
         case "Connected":
@@ -57,7 +65,7 @@ export const TerminalPanelNoDeps = Html.component({
       }
     },
   },
-  view: (h, { opened, connection, error }) => {
+  view: (h, { opened, takesKeyboard, connection, error }) => {
     const { connected, terminalId } = h.props;
     const retry = { disabled: !connected || h.isRunning(OpenTerminal) };
     return h.section
@@ -77,7 +85,7 @@ export const TerminalPanelNoDeps = Html.component({
                   .key(`xterm:${opened}`)
                   .class("flex-1 min-h-0 overflow-hidden size-full")
                   .onMount(
-                    AttachTerminal({ terminalId }).pipe(
+                    AttachTerminal({ terminalId, takesKeyboard }).pipe(
                       Mount.map((event) => TerminalPanelMessage.TerminalMounted({ event })),
                     ),
                   )

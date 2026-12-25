@@ -68,7 +68,7 @@ test("App opens each terminal in a tab of its own, and ends it with the tab", ()
     const tabs = () => childProps(s, SidePanelNoDeps).tabs;
     s.click(launcherButton("ターミナル")).resolve(SaveLayout, Component.noop);
     expect(tabs()).toEqual({ items: ["terminal-1"], active: "terminal-1" });
-    expect(childProps(s, TerminalPanelNoDeps)).toEqual({ terminalId: "terminal-1", cwd: wtPath, connected: true });
+    expect(childProps(s, TerminalPanelNoDeps)).toEqual({ terminalId: "terminal-1", cwd: wtPath, connected: true, takesKeyboard: true });
 
     s.childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.ClickedNewTerminal()).resolve(
       SaveLayout,
@@ -162,6 +162,8 @@ test("App keeps the terminals' tabs for each worktree", () => {
     const s = yield* appWithPanel;
     s.click(launcherButton("ターミナル")).resolve(SaveLayout, Component.noop);
 
+    expect(childProps(s, TerminalPanelNoDeps).takesKeyboard).toBe(true);
+
     // The panel stays open on another worktree, but without the tab, so no terminal starts there
     s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: repoPath }));
     expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tabs: { items: [], active: null } });
@@ -172,13 +174,18 @@ test("App keeps the terminals' tabs for each worktree", () => {
     expect(childProps(s, TerminalPanelNoDeps)).toMatchObject({ terminalId: "terminal-2", cwd: repoPath });
 
     s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: wtPath }));
-    expect(childProps(s, TerminalPanelNoDeps)).toMatchObject({ terminalId: "terminal-1", cwd: wtPath });
+    // One that is only there with its worktree leaves the keyboard where it is
+    expect(childProps(s, TerminalPanelNoDeps)).toMatchObject({
+      terminalId: "terminal-1",
+      cwd: wtPath,
+      takesKeyboard: false,
+    });
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-const terminalProps = { terminalId: "terminal-1", cwd: "/tmp/repo", connected: true };
+const terminalProps = { terminalId: "terminal-1", cwd: "/tmp/repo", connected: true, takesKeyboard: true };
 const opened = makeTerminalInfo("terminal-1");
-const attach = AttachTerminal({ terminalId: "terminal-1" });
+const attach = AttachTerminal({ terminalId: "terminal-1", takesKeyboard: true });
 
 test("TerminalPanel opens its terminal, connects again when asked, and tells that the shell has ended", () => {
   Effect.gen(function* () {
@@ -236,7 +243,8 @@ test("TerminalPanel waits for the server, and opens its terminal anew on one tha
       .toBeDisabled()
       .props(terminalProps)
       .resolve(OpenTerminal, opened)
-      .expectMount(attach);
+      // The user may be writing a message, which must not end up in the shell
+      .expectMount(AttachTerminal({ terminalId: "terminal-1", takesKeyboard: false }));
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -326,10 +334,10 @@ test("App starts a shell for each terminal's tab, keeps it while the panel is cl
 
     yield* play.mounted(ShowPanelButtons, togglePanel);
     yield* play.click(launcherButton("ターミナル"));
-    yield* play.expectMount(AttachTerminal({ terminalId: "terminal-1" }));
+    yield* play.expectMount(AttachTerminal({ terminalId: "terminal-1", takesKeyboard: true }));
     yield* play.expectMount(buttons({ open: true, terminalRunning: true }));
     yield* play.mounted(ShowSidePanel, SidePanelAction.ClickedNewTerminal());
-    yield* play.expectMount(AttachTerminal({ terminalId: "terminal-2" }));
+    yield* play.expectMount(AttachTerminal({ terminalId: "terminal-2", takesKeyboard: true }));
     expect(running()).toEqual(["terminal-1", "terminal-2"]);
 
     // Closing the panel leaves both running, and opening it shows the one it was on
@@ -337,11 +345,11 @@ test("App starts a shell for each terminal's tab, keeps it while the panel is cl
     yield* play.expect(HtmlLocator.role("region", { name: "ターミナル" })).toBeAbsent();
     yield* play.expectMount(buttons({ open: false, terminalRunning: true }));
     yield* play.mounted(ShowPanelButtons, togglePanel);
-    yield* play.expectMount(AttachTerminal({ terminalId: "terminal-2" }));
+    yield* play.expectMount(AttachTerminal({ terminalId: "terminal-2", takesKeyboard: true }));
     expect(running()).toEqual(["terminal-1", "terminal-2"]);
 
     yield* play.mounted(ShowSidePanel, SidePanelAction.ClosedTab({ tab: "terminal-2" }));
-    yield* play.expectMount(AttachTerminal({ terminalId: "terminal-1" }));
+    yield* play.expectMount(AttachTerminal({ terminalId: "terminal-1", takesKeyboard: true }));
     expect(running()).toEqual(["terminal-1"]);
     yield* play.mounted(ShowSidePanel, SidePanelAction.ClosedTab({ tab: "terminal-1" }));
     yield* play.expect(launcherButton("ターミナル")).toExist();

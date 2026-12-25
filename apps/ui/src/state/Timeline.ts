@@ -42,7 +42,8 @@ export const ToolCallItem = Schema.TaggedStruct("ToolCall", {
   toolUseId: Schema.String,
   name: Schema.String,
   inputJson: Schema.String,
-  status: Schema.Literals(["running", "completed", "error"]),
+  /** `interrupted`: its turn was over before it was. */
+  status: Schema.Literals(["running", "completed", "error", "interrupted"]),
   output: Schema.NullOr(Schema.String),
   cut: Schema.optional(PreviewCut),
   parentToolUseId: Schema.NullOr(Schema.String),
@@ -88,6 +89,8 @@ export type TimelineItem = typeof TimelineItem.Type;
 
 export const toolCallStatusLabel = (status: ToolCallItem["status"]): string => {
   switch (status) {
+    case "interrupted":
+      return "中断";
     case "running":
       return "実行中";
     case "completed":
@@ -142,7 +145,7 @@ const findLast = (
   return -1;
 };
 
-/** A turn's summary comes after everything it streamed is closed, so nothing before one is still streaming. */
+/** A turn's summary comes after `closeTurn`, so nothing before one is still streaming or running. */
 const isTurnSummary = (item: TimelineItem): boolean => item._tag === "TurnSummary";
 
 const closeStreaming = (items: Array<TimelineItem>, closes: (item: StreamedItem) => boolean = () => true): void => {
@@ -164,6 +167,20 @@ const closeStreamingOf = (items: Array<TimelineItem>, source: Source, tag?: Stre
       (tag === undefined || item._tag === tag),
   );
 
+/** Nothing of a turn that is over goes on, also what never told its end, as when the agent was stopped. */
+const closeTurn = (items: Array<TimelineItem>): void => {
+  closeStreaming(items);
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]!;
+    if (isTurnSummary(item)) return;
+    if (item._tag === "ToolCall" && item.status === "running") items[i] = { ...item, status: "interrupted" };
+  }
+};
+
+/** The index of what `source` is still writing; -1 if there is none. Others may have written since. */
+const findStreaming = (items: ReadonlyArray<TimelineItem>, tag: StreamedItem["_tag"], source: Source): number =>
+  findLast(items, (item) => isStreaming(item, source, tag), isTurnSummary);
+
 const otherThan = (tag: StreamedItem["_tag"]): StreamedItem["_tag"] =>
   tag === "Thinking" ? "AssistantMessage" : "Thinking";
 
@@ -183,11 +200,10 @@ const applyDelta = (
   text: string,
 ) => {
   closeStreamingOf(items, source, otherThan(tag));
-  // A message the turn is steered with does not cut off what the agent is writing.
-  const index = findLast(items, (item) => item._tag !== "UserMessage");
-  const last = items[index];
-  if (isStreaming(last, source, tag)) {
-    items[index] = { ...last, text: last.text + text, at: stored.at };
+  const index = findStreaming(items, tag, source);
+  const existing = items[index];
+  if (isStreaming(existing, source, tag)) {
+    items[index] = { ...existing, text: existing.text + text, at: stored.at };
   } else {
     items.push(streamed(tag, stored, source, text, true));
   }
@@ -201,7 +217,7 @@ const applyCompleted = (
   text: string,
 ) => {
   closeStreamingOf(items, source, otherThan(tag));
-  const index = findLast(items, (item) => isStreaming(item, source, tag), isTurnSummary);
+  const index = findStreaming(items, tag, source);
   const existing = items[index];
   if (isStreaming(existing, source, tag)) {
     items[index] = { ...existing, text, streaming: false, at: stored.at };
@@ -281,7 +297,7 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
       return true;
     }
     case "TurnCompleted":
-      closeStreaming(items);
+      closeTurn(items);
       items.push({
         _tag: "TurnSummary",
         id,
@@ -300,7 +316,7 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
       items.push({ _tag: "SessionRebuilt", id, at });
       return true;
     case "ThreadStopped":
-      closeStreaming(items);
+      closeTurn(items);
       return true;
     default:
       return false;

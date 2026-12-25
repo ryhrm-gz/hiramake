@@ -3,11 +3,19 @@ import { defaultSettings, type ThreadState, type WorkspaceState } from "@hiramak
 import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { SidebarAction, TabBarAction } from "@hiramake/protocol/window";
 import { AppNoDeps } from "../../src/components/app/App";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
+import { WorktreeSetupBannerEvents, WorktreeSetupBannerNoDeps } from "../../src/components/app/WorktreeSetupBanner";
 import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
-import { CommandError, ConfirmRemoveWorktree, DiscardWorktree, RemoveWorktree } from "../../src/services/Commands";
+import {
+  CommandError,
+  ConfirmRemoveWorktree,
+  CreateWorktree,
+  DiscardWorktree,
+  RemoveWorktree,
+} from "../../src/services/Commands";
 import { sampleProviderCatalog } from "../../src/fixtures/workspace";
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
@@ -86,16 +94,19 @@ test("App deletes a worktree after confirmation and falls back to the project fo
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("App shows a worktree deletion failure and keeps the worktree", () => {
+test("App shows a worktree deletion failure and keeps the worktree, with its banner closed", () => {
   const workspace = makeWorkspace({
     lastSeq: 2,
     projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
     worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", "/Users/me/hiramake", "feat/login")]]),
   });
+  const banner = "setup-banner:/Users/me/wt/feat";
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.loaded("workspace", workspace)
       .loaded("providerModels", { providers: sampleProviderCatalog })
+      .childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: "/Users/me/wt/feat" }))
+      .childEmit(WorktreeSetupBannerNoDeps, banner, WorktreeSetupBannerEvents.ClickedDismiss())
       .childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }));
     expect(s.pending[0]?.command.args).toEqual({
       branch: "feat/login",
@@ -109,9 +120,37 @@ test("App shows a worktree deletion failure and keeps the worktree", () => {
       new CommandError({ message: "Worktree を削除できませんでした: fatal: not a working tree" }),
     );
     expect(childProps(s, SidebarNoDeps).error).toMatch(/not a working tree/);
+    expect(childProps(s, WorktreeSetupBannerNoDeps, banner).dismissed).toBe(true);
     expect(
       childProps(s, SidebarNoDeps).projects[0]?.worktrees.find((w) => w.path === "/Users/me/wt/feat")?.deleting,
     ).toBe(false);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App goes on waiting for a new worktree while another one is removed", () => {
+  const [project, path] = ["/Users/me/hiramake", "/Users/me/wt/feat"];
+  const workspace = makeWorkspace({
+    lastSeq: 2,
+    projects: new Map([[project, makeProject(project)]]),
+    worktrees: new Map([[path, makeWorktree(path, project, "feat/login")]]),
+  });
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AppNoDeps, {});
+    s.loaded("workspace", workspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
+      .childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveWorktree({ path }))
+      .resolve(ConfirmRemoveWorktree, true)
+      .keepPending(RemoveWorktree)
+      .childEmit(SidebarNoDeps, SidebarAction.ClickedCreateWorktree({ projectCwd: project }))
+      .resolve(CreateWorktree, { path: "/Users/me/wt/new", branch: "new", seq: 3 })
+      .resolve(SaveLayout, Component.noop)
+      .expect(Locator.text("読み込み中…"))
+      .toExist()
+      .resolve(RemoveWorktree, { deletedThreadIds: [], branchDeleted: true, seq: 4 })
+      .resolve(SaveOpenTabs, Component.noop)
+      .resolve(SaveLayout, Component.noop)
+      .expect(Locator.text("読み込み中…"))
+      .toExist();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

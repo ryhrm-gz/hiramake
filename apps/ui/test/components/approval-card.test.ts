@@ -178,7 +178,13 @@ test("ApprovalCard answers once: not while an answer is on its way, nor without 
       .fail(RespondToApproval, new CommandError({ message: "down" }))
       .emitted(ApprovalCardEvents.Failed({ message: "down" }))
       .expect(allow)
-      .toBeDisabled(false);
+      .toBeDisabled(false)
+      // One that arrived can't, though the card is there until the server's events tell of it
+      .click(allow)
+      .emitted(ApprovalCardEvents.ClearedError())
+      .resolve(RespondToApproval, { requestId: "req-1" })
+      .expect(nth(sending, 0))
+      .toBeDisabled();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

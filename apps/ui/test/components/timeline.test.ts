@@ -272,6 +272,38 @@ test("TimelineItemView renders Markdown tables, lists, and blockquotes with CSS 
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
+test("TimelineItemView keeps all of a reply's text, and links only to where a browser can go", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(TimelineItemView, {
+      item: {
+        _tag: "AssistantMessage",
+        id: "seq-2",
+        turnId: "turn-1",
+        text: [
+          "See :Foo[bar] and [App.ts](src/App.ts).",
+          ":::note\nKeep this\n:::",
+          "::before",
+          "![Chart](https://example.com/chart.png) ![Local](out/local.png)",
+        ].join("\n\n"),
+        streaming: false,
+        parentToolUseId: null,
+        at: "2026-12-13T10:00:02.000Z",
+      },
+      provider: "claude",
+      cwd: "/repo",
+    });
+    for (const text of [":Foo[bar]", "App.ts", ":::note", "Keep this", "::before", "Local"]) {
+      s.expect(Locator.text(text)).toExist();
+    }
+    s.expect(HtmlLocator.role("img"))
+      .toBeAbsent()
+      .expect(HtmlLocator.role("link"))
+      .toHaveCount(1)
+      .expect(HtmlLocator.role("link", { name: "Chart" }))
+      .toHaveAttribute("href", "https://example.com/chart.png");
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
 test("TimelineItemView renders Markdown task lists, and no link that could run something", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(TimelineItemView, {

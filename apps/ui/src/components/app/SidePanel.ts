@@ -50,7 +50,8 @@ export const SidePanelNoDeps = Html.component({
     StartedDrag: ($) => $.evolve({ dragging: true }),
     DraggedEdge: ($, { width }) => $.emit(SidePanelEvents.Resized({ width })),
     EndedDrag: ($) => $.evolve({ dragging: false }).emit(SidePanelEvents.FinishedResizing()),
-    FinishedClosing: ($) => $.emit(SidePanelEvents.Closed()),
+    // The edge is gone with the panel, and a drag of it has no end then.
+    FinishedClosing: ($) => $.evolve({ dragging: false }).emit(SidePanelEvents.Closed()),
   },
   view: (h, { dragging }) => {
     const { open, tabs, width } = h.props;

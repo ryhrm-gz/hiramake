@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { GitDiffScope } from "@hiramake/protocol";
-import { buildTree, togglePath, type TreeRow, treeRows } from "../files/lib/fileTree";
+import { buildTree, isFiltered, togglePath, type TreeRow, treeRows } from "../files/lib/fileTree";
 import { treePaneClass } from "../files/lib/styles";
 import { FileRow, FolderRow, TreeList } from "../files/TreeRows";
 import { searchField } from "../kit/SearchField";
@@ -76,13 +76,15 @@ export const DiffFileList = Html.component({
   init: () => ({ filter: "", closedFolders: [] }),
   update: {
     UpdatedFilter: ($, { filter }) => $.evolve({ filter }),
-    ToggledFolder: ($, { folder }) => $.evolve({ closedFolders: (folders) => togglePath(folders, folder) }),
+    // A filter has all of them open.
+    ToggledFolder: ($, { folder }) =>
+      isFiltered($.model.filter) ? $.model : $.evolve({ closedFolders: (folders) => togglePath(folders, folder) }),
     ClickedFile: ($, { file, scope }) => $.emit(DiffFileListEvents.SelectedFile({ file, scope })),
   },
   view: (h, model) => {
     const { selectedFile, selectedScope } = h.props;
     // A filter shows every match, whatever was closed before.
-    const closed = new Set(model.filter.trim() === "" ? model.closedFolders : []);
+    const closed = new Set(isFiltered(model.filter) ? [] : model.closedFolders);
     const rows = h.props.groups.flatMap(({ name, entries }) =>
       groupRows({ name, entries: filterEntries(entries, model.filter) }, closed),
     );

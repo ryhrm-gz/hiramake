@@ -9,6 +9,13 @@ export interface TextTree {
   readonly getAttribute?: (name: string) => string | null;
 }
 
+/**
+ * What stands for a line end in code, and for the end of the code, until the text around it is tidied up: characters
+ * that Unicode keeps for such a use, and which no text has.
+ */
+const CODE_LINE_END = "\uFDD0";
+const CODE_END = "\uFDD1";
+
 const BLOCKS: ReadonlySet<string> = new Set(
   "BLOCKQUOTE DETAILS DIV H1 H2 H3 H4 H5 H6 HR OL P PRE TABLE TBODY THEAD UL".split(" "),
 );
@@ -29,13 +36,18 @@ export const passageText = (tree: TextTree): string =>
   write(tree, false)
     .replace(/[^\S\n]+$/gm, "")
     .replace(/\n{2,}/g, "\n")
-    .replace(/^\n|\n$/g, "");
+    .replace(/^\n|\n$/g, "")
+    .replaceAll(CODE_LINE_END, "\n")
+    .replaceAll(CODE_END, "");
 
 const write = (node: TextTree, isCode: boolean): string => {
-  if (node.nodeName === "#text") return isCode ? (node.nodeValue ?? "") : (node.nodeValue ?? "").replace(/\s+/g, " ");
+  if (node.nodeName === "#text") {
+    const text = node.nodeValue ?? "";
+    return isCode ? text.replaceAll("\n", CODE_LINE_END) : text.replace(/\s+/g, " ");
+  }
   if (isLeftOut(node)) return "";
   const sign = attributeOf(node, LINE_SIGN);
-  if (sign !== null) return `\n${sign}${codeOf(node)}\n`;
+  if (sign !== null) return `\n${sign}${asItIs(codeOf(node))}\n`;
   const children = Array.from(node.childNodes, (child) => write(child, isCode || node.nodeName === "PRE"));
   const text = children.join("");
   switch (node.nodeName) {
@@ -44,11 +56,20 @@ const write = (node: TextTree, isCode: boolean): string => {
     case "TR":
       return `\n${children.join(" | ")}\n`;
     case "LI":
-      return `\n- ${text.trim().replace(/\n+/g, "\n  ")}\n`;
+      return `\n- ${text.trim().replace(LINE_ENDS_IN_ITEM, "$&  ")}\n`;
+    case "PRE":
+      return isCode || text === "" ? text : `\n${asItIs(text)}\n`;
     default:
       return BLOCKS.has(node.nodeName) ? `\n${text}\n` : text;
   }
 };
+
+/** Before a line of an item's text, which goes below its mark. A blank one of its code stays blank. */
+const LINE_ENDS_IN_ITEM = new RegExp(`\\n+|${CODE_LINE_END}(?!${CODE_LINE_END}|${CODE_END})`, "g");
+
+/** Keeps the blanks of `code`, but for a line end that only closes its last line. */
+const asItIs = (code: string): string =>
+  (code.endsWith(CODE_LINE_END) ? code.slice(0, -CODE_LINE_END.length) : code) + CODE_END;
 
 const attributeOf = (node: TextTree, name: string): string | null => node.getAttribute?.(name) ?? null;
 

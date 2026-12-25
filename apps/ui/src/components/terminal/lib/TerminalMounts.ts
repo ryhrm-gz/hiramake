@@ -61,7 +61,7 @@ export const outputReader = (term: Pick<XTerm, "write">, tell: (bytes: number) =
 
 export const AttachTerminal = Mount.makeStream(
   "AttachTerminal",
-  { args: { terminalId: Schema.String } },
+  { args: { terminalId: Schema.String, takesKeyboard: Schema.Boolean } },
   (node: HTMLElement, args) =>
     Stream.callback<TerminalMountEvent, never, ServerConnection>(
       Effect.fnUntraced(function* (queue) {
@@ -187,6 +187,7 @@ export const AttachTerminal = Mount.makeStream(
           lastRows = 0;
           sendResize();
           if (lastCols === 0) scheduleFit();
+          if (!args.takesKeyboard) return;
           term.focus();
           takeKeyboard();
         };

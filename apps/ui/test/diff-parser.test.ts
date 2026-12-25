@@ -148,3 +148,16 @@ test("parseUnifiedDiff parses combined merge-conflict hunks and normalizes CRLF"
     ],
   });
 });
+
+test("parseUnifiedDiff finds the next file of a patch without git's own lines", () => {
+  const file = (name: string) => [`--- a/${name}`, `+++ b/${name}`, "@@ -1 +1 @@", "-a", "+b"];
+  const { headers, hunks } = parseUnifiedDiff([...file("x"), ...file("y")].join("\n"));
+  expect(headers).toEqual(["--- a/x", "+++ b/x", "--- a/y", "+++ b/y"]);
+  expect(hunks.map(({ lines }) => lines.map(({ text }) => text))).toEqual([
+    ["a", "b"],
+    ["a", "b"],
+  ]);
+  // Before the hunk has all of its lines, they are lines of it.
+  const { hunks: sql } = parseUnifiedDiff(["@@ -1,2 +1,2 @@", "--- old", "+++ new", " c"].join("\n"));
+  expect(sql[0]?.lines.map(({ kind, text }) => `${kind} ${text}`)).toEqual(["delete -- old", "add ++ new", "context c"]);
+});

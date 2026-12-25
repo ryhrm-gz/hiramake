@@ -1,5 +1,6 @@
 import { Option, Predicate, Schema } from "effect";
 import { normalizeCwd } from "@hiramake/protocol";
+import { splitLines } from "./CodeHighlighter";
 
 export interface InlineSegment {
   readonly text: string;
@@ -170,8 +171,11 @@ const MIN_COLLAPSE = 3;
 const MAX_DP_CELLS = 250_000;
 const MAX_INTRALINE_PAIR_COUNT = 20;
 
-const splitLines = (text: string): ReadonlyArray<string> =>
-  text === "" ? [] : text.replace(/\r\n/g, "\n").split("\n");
+const isWholeLines = (text: string): boolean => text === "" || text.endsWith("\n");
+
+/** The lines of a text in a diff. `closed`: a line end only closes its line, and does not begin an empty one. */
+const diffLines = (text: string, closed: boolean): ReadonlyArray<string> =>
+  closed || text === "" ? splitLines(text) : text.replace(/\r\n/g, "\n").split("\n");
 
 type RawDiffLine = {
   readonly _tag: "Line";
@@ -301,8 +305,10 @@ const collapseContextRows = (rows: ReadonlyArray<RawDiffLine>, hasChanges: boole
 
 /** Computes a line-level and intraline diff with collapsed unchanged context runs. */
 export const computeTextDiff = (oldText: string, newText: string): ComputedTextDiff => {
-  const oldLines = splitLines(oldText);
-  const newLines = splitLines(newText);
+  // Where only one side ends its last line, that is a change to show.
+  const closed = isWholeLines(oldText) && isWholeLines(newText);
+  const oldLines = diffLines(oldText, closed);
+  const newLines = diffLines(newText, closed);
 
   let prefixLen = 0;
   const minLen = Math.min(oldLines.length, newLines.length);
@@ -626,8 +632,6 @@ const firstNumber = (...values: ReadonlyArray<number | null | undefined>): numbe
   return null;
 };
 
-const countLines = (text: string): number => (text === "" ? 0 : text.replace(/\r\n/g, "\n").split("\n").length);
-
 const tryParseBash = (raw: Record<string, unknown>): ParsedToolInput | null => {
   const decoded = decodeBash(raw);
   if (Option.isNone(decoded)) return null;
@@ -732,7 +736,7 @@ const tryParseWrite = (raw: Record<string, unknown>, requireContent: boolean): P
     _tag: "Write",
     filePath,
     content,
-    lineCount: content !== null ? countLines(content) : null,
+    lineCount: content !== null ? splitLines(content).length : null,
     overwrite: v.Overwrite === true,
     append: v.Append === true,
   };

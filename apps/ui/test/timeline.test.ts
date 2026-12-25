@@ -95,3 +95,32 @@ test("a tool's output goes to its own call when several run at once", () => {
     { toolUseId: "tu-2", name: "Bash", status: "running" },
   ]);
 });
+
+test("what several subagents write at once stays with each of them", () => {
+  const [a, b] = [{ ...turn, parentToolUseId: "tu-a" }, { ...turn, parentToolUseId: "tu-b" }];
+  const items = applyToTimeline(
+    [],
+    log(
+      { _tag: "MessageDelta", ...a, text: "a1 " },
+      { _tag: "MessageDelta", ...b, text: "b1 " },
+      { _tag: "MessageDelta", ...a, text: "a2" },
+      { _tag: "MessageCompleted", ...a, text: "a1 a2" },
+      { _tag: "MessageDelta", ...b, text: "b2" },
+    ),
+  );
+  expect(items).toMatchObject([
+    { text: "a1 a2", streaming: false, parentToolUseId: "tu-a" },
+    { text: "b1 b2", streaming: true, parentToolUseId: "tu-b" },
+  ]);
+});
+
+test("a tool that never told its end is over with its turn, or with the thread", () => {
+  const started = { _tag: "ToolStarted", ...turn, toolUseId: "tu-1", name: "Bash", input: {} } as const;
+  const summary = { _tag: "TurnCompleted", ...turn, status: "error" } as const;
+  for (const end of [summary, { _tag: "ThreadStopped", threadId: "t1" } as const]) {
+    expect(applyToTimeline([], log(started, end))[0]).toMatchObject({ status: "interrupted" });
+  }
+  // One that goes on in the background has its output all the same
+  const late = { _tag: "ToolCompleted", ...turn, toolUseId: "tu-1", isError: false, output: "ok" } as const;
+  expect(applyToTimeline([], log(started, summary, late))[0]).toMatchObject({ status: "completed", output: "ok" });
+});

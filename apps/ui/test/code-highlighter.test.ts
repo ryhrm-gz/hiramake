@@ -18,6 +18,7 @@ test("languageOf goes by the file's name, then its extension", () => {
   expect(languageOf("bun.lock")).toBe("json");
   expect(languageOf("LICENSE")).toBeNull();
   expect(languageOf("photo.unknown")).toBeNull();
+  for (const name of ["constructor", "a.constructor", "a.__proto__"]) expect(languageOf(name)).toBeNull();
 });
 
 test("splitLines takes any line end and adds no line after the last one", () => {

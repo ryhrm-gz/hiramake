@@ -11,7 +11,7 @@ import {
 import { FIXTURE_CWD } from "../../fixtures/workspace";
 import { TerminalPanelNoDeps } from "./TerminalPanel";
 
-const props = { terminalId: "terminal-1", cwd: FIXTURE_CWD, connected: true };
+const props = { terminalId: "terminal-1", cwd: FIXTURE_CWD, connected: true, takesKeyboard: false };
 const running = terminalsLayer([makeTerminalInfo("terminal-1")]);
 
 export const TerminalPanelCases = Case.make(TerminalPanelNoDeps, {

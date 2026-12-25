@@ -68,6 +68,12 @@ test("DiffFileList renders Staged/Changes groups, aria-current, emits SelectedFi
       .toBeAbsent()
       .type(filterBox, "nonexistent")
       .expect(Locator.text("一致するファイルがありません"))
+      .toExist()
+      // A folder pressed under a filter, which has them all open, is as it was afterwards
+      .type(filterBox, "staged")
+      .click(HtmlLocator.role("button", { name: /^src/ }))
+      .type(filterBox, "")
+      .expect(HtmlLocator.role("button", { name: /staged\.ts/ }))
       .toExist();
   }).pipe(Effect.scoped, Effect.runSync);
 });

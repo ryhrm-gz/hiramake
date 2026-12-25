@@ -66,6 +66,8 @@ export const formatApiError = (err: unknown): string => {
         return `Worktree を削除できませんでした: ${"message" in err ? String(err.message) : ""}`;
       case "ThreadArchived":
         return "このスレッドの Worktree は削除されているため、メッセージを送信できません";
+      case "BaseBranchNotFound":
+        return "この Worktree の分岐元のブランチが見つかりません";
       case "InvalidGitFilePath":
         return `無効な Git ファイルパスです: ${"file" in err ? String(err.file) : ""}`;
       case "FileNotFound":

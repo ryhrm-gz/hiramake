@@ -13,36 +13,40 @@ export const MAX_HIGHLIGHT_LENGTH = 256 * 1024;
 
 const lowlight = createLowlight(common);
 
-const LANGUAGE_BY_NAME: Readonly<Record<string, string>> = {
-  makefile: "makefile",
-  gemfile: "ruby",
-  rakefile: "ruby",
-  ".bashrc": "bash",
-  ".zshrc": "bash",
-  ".gitconfig": "ini",
-  ".editorconfig": "ini",
-};
+const LANGUAGE_BY_NAME: ReadonlyMap<string, string> = new Map(
+  Object.entries({
+    makefile: "makefile",
+    gemfile: "ruby",
+    rakefile: "ruby",
+    ".bashrc": "bash",
+    ".zshrc": "bash",
+    ".gitconfig": "ini",
+    ".editorconfig": "ini",
+  }),
+);
 
 // The extensions highlight.js does not know as a language's name or alias.
-const LANGUAGE_BY_EXTENSION: Readonly<Record<string, string>> = {
-  lock: "json",
-  jsonl: "json",
-  webmanifest: "json",
-  env: "bash",
-  htm: "xml",
-  vue: "xml",
-  svelte: "xml",
-};
+const LANGUAGE_BY_EXTENSION: ReadonlyMap<string, string> = new Map(
+  Object.entries({
+    lock: "json",
+    jsonl: "json",
+    webmanifest: "json",
+    env: "bash",
+    htm: "xml",
+    vue: "xml",
+    svelte: "xml",
+  }),
+);
 
 /** The language a file is highlighted as, by its name, or null to show it plain. */
 export const languageOf = (file: string): string | null => {
   const name = file.slice(file.lastIndexOf("/") + 1).toLowerCase();
-  const byName = LANGUAGE_BY_NAME[name];
+  const byName = LANGUAGE_BY_NAME.get(name);
   if (byName !== undefined) return byName;
   const dot = name.lastIndexOf(".");
   if (dot < 0) return null;
   const extension = name.slice(dot + 1);
-  const language = LANGUAGE_BY_EXTENSION[extension] ?? extension;
+  const language = LANGUAGE_BY_EXTENSION.get(extension) ?? extension;
   return lowlight.registered(language) ? language : null;
 };
 

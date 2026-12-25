@@ -21,6 +21,7 @@ import { ServerConnection } from "../src/services/ServerConnection";
 import { EventFeed } from "../src/services/EventFeed";
 import { LiveThread } from "../src/state/LiveThread";
 import { gitChangeOf, LiveWorkspace, type RunningTools } from "../src/state/LiveWorkspace";
+import { WorktreeFileContent, WorktreeFileList } from "../src/services/FileQueries";
 import { WorktreeGitStatus } from "../src/services/GitQueries";
 import { makeGitStatus } from "../src/fixtures/git";
 import type { TimelineItem } from "../src/state/Timeline";
@@ -394,4 +395,33 @@ test("LiveWorkspace reads git again when the server has pulled, with the workspa
     expect(fetches).toBe(2);
     expect(states).toHaveLength(1);
   }).pipe(Effect.scoped, Effect.provide(Layer.merge(workspaceLayer(layer), status)), Effect.runPromise);
+});
+
+test("LiveWorkspace reads the files again that a tool may have written", async () => {
+  const path = "/tmp/repo";
+  const read: Array<string> = [];
+  const { layer } = connections([
+    snapshot(stored1, stored2),
+    live(toolStarted(3, "tu-edit", "Edit")),
+    live(toolCompleted(4, "tu-edit")),
+  ]);
+  const files = Layer.merge(
+    WorktreeFileList.toLayer(() => Effect.sync(() => (read.push("list"), ["a.ts"]))),
+    WorktreeFileContent.toLayer(({ path, file }) =>
+      Effect.sync(() => (read.push("content"), { path, file, content: "", binary: false, truncated: false })),
+    ),
+  );
+
+  await Effect.gen(function* () {
+    yield* WorktreeFileList.changes({ path }).pipe(Stream.runDrain, Effect.forkChild);
+    yield* WorktreeFileContent.changes({ path, file: "a.ts" }).pipe(Stream.runDrain, Effect.forkChild);
+    yield* WorktreeFileList.get({ path });
+    yield* WorktreeFileContent.get({ path, file: "a.ts" });
+    expect([...read].sort()).toEqual(["content", "list"]);
+
+    const workspace = yield* LiveWorkspace;
+    yield* workspace({}).pipe(Stream.runDrain, Effect.forkChild);
+    yield* Effect.repeat(TestClock.adjust("50 millis"), { times: 8 });
+    expect([...read].sort()).toEqual(["content", "content", "list", "list"]);
+  }).pipe(Effect.scoped, Effect.provide(Layer.merge(workspaceLayer(layer), files)), Effect.runPromise);
 });

@@ -399,12 +399,13 @@ test("TimelineItemView and ApprovalCard render AskUserQuestion read-only and int
       .expect(Locator.text("✓ Feat 2"))
       .toExist();
 
-    const s = yield* HtmlScene.make(ApprovalCardNoDeps, {
+    const pendingCard = HtmlScene.make(ApprovalCardNoDeps, {
       threadId: "t1",
       cwd: "/repo",
       approval: pendingApproval,
       connected: true,
     });
+    const s = yield* pendingCard;
 
     const card = Locator.testId("approval-question-card");
     const submitBtn = HtmlLocator.role("button", { name: "回答を送信" });
@@ -448,12 +449,13 @@ test("TimelineItemView and ApprovalCard render AskUserQuestion read-only and int
         "Which features?": "Feat 1, Feat 2",
       },
     });
-    // Resolving RespondToApproval clears questionDrafts, disabling submit until re-answered
-    s.resolve(RespondToApproval, { requestId: "req-q-1" }).expect(submitBtn).toBeDisabled();
+    s.resolve(RespondToApproval, { requestId: "req-q-1" });
 
     // Typing into "Other" auto-selects it and submits the custom text; Decline sends deny with note
     const customInput = HtmlLocator.label("「Which state store?」のその他の回答");
-    s.type(customInput, "Custom SQLite")
+    const other = yield* pendingCard;
+    other
+      .type(customInput, "Custom SQLite")
       .expect(nth(HtmlLocator.role("radio", { name: "その他" }).pipe(Locator.inside(card)), 0))
       .toBeChecked()
       .childEmit(Checkbox, feat(0), toggled(true))
@@ -462,7 +464,7 @@ test("TimelineItemView and ApprovalCard render AskUserQuestion read-only and int
       .click(submitBtn)
       .expectExact(RespondToApproval)
       .emitted(ApprovalCardEvents.ClearedError());
-    expect(s.pending[0]?.command.args).toEqual({
+    expect(other.pending[0]?.command.args).toEqual({
       threadId: "t1",
       requestId: "req-q-1",
       decision: "allow",
@@ -472,19 +474,21 @@ test("TimelineItemView and ApprovalCard render AskUserQuestion read-only and int
         "Which features?": "Feat 2",
       },
     });
-    s.resolve(RespondToApproval, { requestId: "req-q-1" });
+    other.resolve(RespondToApproval, { requestId: "req-q-1" });
 
-    s.type(HtmlLocator.label("AskUserQuestion の拒否理由"), "Skip questions")
+    const declined = yield* pendingCard;
+    declined
+      .type(HtmlLocator.label("AskUserQuestion の拒否理由"), "Skip questions")
       .click(HtmlLocator.role("button", { name: "辞退" }))
       .expectExact(RespondToApproval)
       .emitted(ApprovalCardEvents.ClearedError());
-    expect(s.pending[0]?.command.args).toEqual({
+    expect(declined.pending[0]?.command.args).toEqual({
       threadId: "t1",
       requestId: "req-q-1",
       decision: "deny",
       message: "Skip questions",
     });
-    s.resolve(RespondToApproval, { requestId: "req-q-1" });
+    declined.resolve(RespondToApproval, { requestId: "req-q-1" });
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -565,7 +569,10 @@ test("a patch is drawn as a diff, and as it is when it has no hunks", () => {
       .expect(Locator.text("old line"))
       .toExist()
       .expect(Locator.text("new line"))
-      .toExist();
+      .toExist()
+      // Its backslash is part of the text
+      .expect(Locator.text("\\", { exact: true }))
+      .toBeAbsent();
 
     const raw = yield* openedInput("apply_patch", { patch: "*** Begin Patch" });
     raw.expect(Locator.testId("tool-patch-diff")).toHaveText("*** Begin Patch");
@@ -575,12 +582,12 @@ test("a patch is drawn as a diff, and as it is when it has no hunks", () => {
 test("a Write call shows the start of a long file and how much is left out", () => {
   Effect.gen(function* () {
     const lines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`).join("\n");
-    const short = yield* openedInput("Write", { file_path: "/repo/a.txt", content: lines(400) });
+    const short = yield* openedInput("Write", { file_path: "/repo/a.txt", content: `${lines(400)}\n` });
     short
       .expect(Locator.text("400 行"))
       .toExist()
       .expect(Locator.testId("tool-write-preview"))
-      .toHaveText(/line 400$/);
+      .toHaveText(/line 400\n?$/);
 
     const long = yield* openedInput("Write", { file_path: "/repo/a.txt", content: lines(403) });
     long

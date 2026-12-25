@@ -99,6 +99,7 @@ const model = (overrides: Partial<Case.Case<typeof AppNoDeps>["model"] & object>
   lastTerminals: {},
   sidePanelInFront: true,
   sidePanelShown: false,
+  terminalTakesKeyboard: false,
   error: null,
   ...overrides,
 });

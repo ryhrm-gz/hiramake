@@ -39,7 +39,13 @@ test("FileTree opens folders, finds files by name, and reports the one picked", 
       .toBeAbsent()
       .type(filter, "nonexistent")
       .expect(Locator.text("一致するファイルがありません"))
-      .toExist();
+      .toExist()
+      // A folder pressed under a filter, which has them all open, is as it was afterwards
+      .type(filter, "index")
+      .click(button(/^src/))
+      .type(filter, "")
+      .expect(button(/index\.ts/))
+      .toBeAbsent();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

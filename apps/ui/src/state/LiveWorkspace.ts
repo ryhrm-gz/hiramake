@@ -9,6 +9,7 @@ import {
   WorktreeGitStatus,
   WorktreeMergedPullRequest,
 } from "../services/GitQueries";
+import { WorktreeFileContent, WorktreeFileList } from "../services/FileQueries";
 import { ProviderModels } from "../services/ProviderQueries";
 import { WorktreeTerminals } from "../services/TerminalQueries";
 import { isReadOnlyTool } from "../parsers/ToolCallParser";
@@ -18,6 +19,8 @@ const invalidateAllGit = Effect.all(
     WorktreeGitStatus.invalidate(),
     WorktreeGitBranchChanges.invalidate(),
     WorktreeGitDiff.invalidate(),
+    WorktreeFileList.invalidate(),
+    WorktreeFileContent.invalidate(),
     WorktreeMergedPullRequest.invalidate(),
   ],
   { discard: true },
@@ -79,8 +82,10 @@ const invalidateGit = (changes: ReadonlyArray<GitChange>): Effect.Effect<void, n
       ...[...paths].flatMap((path) => [
         WorktreeGitStatus.invalidate({ path }),
         WorktreeGitBranchChanges.invalidate({ path }),
+        WorktreeFileList.invalidate({ path }),
       ]),
       WorktreeGitDiff.invalidate(),
+      WorktreeFileContent.invalidate(),
     ],
     { discard: true },
   );

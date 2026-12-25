@@ -143,6 +143,13 @@ test("computeTextDiff collapses long leading, middle, and trailing context runs"
   ]);
 });
 
+test("computeTextDiff takes a line end at the end for the end of a line, not for one more", () => {
+  expect(computeTextDiff("", "a\nb\n")).toMatchObject({ additions: 2, deletions: 0 });
+  expect(computeTextDiff("a\n", "a\nb\n")).toMatchObject({ additions: 1, deletions: 0 });
+  // A line end that is added is a change
+  expect(computeTextDiff("a", "a\n")).toMatchObject({ additions: 1, deletions: 0 });
+});
+
 test("computeTextDiff falls back cleanly when diff exceeds DP cell budget", () => {
   const oldLines = Array.from({ length: 600 }, (_, i) => `old-${i}`);
   const newLines = Array.from({ length: 600 }, (_, i) => `new-${i}`);
@@ -235,6 +242,9 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
     append: false,
   });
   expect(summarizeToolInput(writeWithContent, cwd).subtitle).toBe("new.ts (3 行)");
+
+  const writeWholeLines = parseToolInput("Write", JSON.stringify({ file_path: "a.txt", content: "a\nb\n" }));
+  expect(writeWholeLines).toMatchObject({ lineCount: 2 });
 
   const writePathOnly = parseToolInput("Write", JSON.stringify({ path: "a.txt" }));
   expect(writePathOnly).toEqual({

@@ -95,7 +95,15 @@ export function parseUnifiedDiff(patch: string): ParsedDiff {
     current = null;
   };
 
-  for (const line of rawLines) {
+  /** Whether the hunk has all of its lines, and what follows are the names of the patch's next file. */
+  const isNextFile = (hunk: MutableHunk, index: number): boolean =>
+    !hunk.combined &&
+    hunk.oldLine! >= hunk.oldStart! + hunk.oldCount! &&
+    hunk.newLine! >= hunk.newStart! + hunk.newCount! &&
+    rawLines[index]!.startsWith("--- ") &&
+    rawLines[index + 1]?.startsWith("+++ ") === true;
+
+  for (const [index, line] of rawLines.entries()) {
     const stdMatch = STANDARD_HUNK_RE.exec(line);
     if (stdMatch) {
       flush();
@@ -134,6 +142,7 @@ export function parseUnifiedDiff(patch: string): ParsedDiff {
       continue;
     }
 
+    if (current !== null && isNextFile(current, index)) flush();
     if (current === null) {
       headers.push(line);
       continue;

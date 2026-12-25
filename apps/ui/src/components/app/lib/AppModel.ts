@@ -33,6 +33,8 @@ export const AppModel = Schema.Struct({
   sidePanelInFront: Schema.Boolean,
   /** Whether the side panel is on screen: it still is while it slides out. */
   sidePanelShown: Schema.Boolean,
+  /** Whether a terminal that comes into view does so for the user to type in it, and not with another worktree. */
+  terminalTakesKeyboard: Schema.Boolean,
   error: Schema.NullOr(Schema.String),
 });
 export type AppModel = typeof AppModel.Type;
