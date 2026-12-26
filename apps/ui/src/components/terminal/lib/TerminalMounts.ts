@@ -80,7 +80,8 @@ export const AttachTerminal = Mount.makeStream(
         const term = new Terminal({
           cursorBlink: true,
           fontFamily: getComputedStyle(node).getPropertyValue("--font-mono"),
-          fontSize: 13,
+          // `text-xs`, as code has everywhere in the page
+          fontSize: 12,
           lineHeight: 1.35,
           scrollback: 5000,
           theme: terminalTheme(node),
