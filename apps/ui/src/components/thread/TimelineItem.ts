@@ -22,13 +22,13 @@ import { renderMarkdown } from "./MarkdownView";
 import { ToolCallOutput } from "./ToolCallOutput";
 import { renderToolInput } from "./ToolCallView";
 import { defineIcon, type IconView } from "../icon/Icon";
+import { LoadingIcon } from "../icon/LoadingIcon";
 import { subagentBadgeClass } from "../kit/lib/styles";
 import { parsedToolCall, toolSources, toolSubject, toolVerb } from "./lib/activity";
 import {
   foldChevronMotionClass,
   foldContentClass,
   quoteClass,
-  runningDotClass,
   userCardClass,
 } from "./lib/styles";
 import bulbSvg from "../icon/svg/bulb.svg" with { type: "text" };
@@ -121,11 +121,11 @@ const SubagentIndent = <M, E extends View.Input<M, unknown>>(
   content: E,
 ) => (parentToolUseId === null ? content : h.div.class("ml-3.5 pl-2.5 border-l border-pu-ui").children(content));
 
-/** `span`: a pulsing dot and what is under way. */
+/** `span`: the loading icon and what is under way. */
 const RunningMark = <M>(h: Html.H<M>, label: string) =>
   h.span
     .class("shrink-0 inline-flex items-center gap-1.5 text-2xs text-tx-2")
-    .children(h.span.attr("aria-hidden", "true").class(runningDotClass), label);
+    .children(LoadingIcon(h, { size: 12 }).class("text-bl"), label);
 
 /** `article`: the user's message and its files, in a card at the right. */
 const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem) =>

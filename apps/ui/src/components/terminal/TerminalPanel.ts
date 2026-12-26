@@ -3,6 +3,7 @@ import { Command, Mount } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { OpenTerminal } from "../../services/TerminalQueries";
+import { CenterState, LoadingState } from "../kit/CenterState";
 import { buttonClass } from "../kit/lib/styles";
 import { AttachTerminal } from "./lib/TerminalMounts";
 import { TerminalPanelEvents, TerminalPanelMessage, TerminalPanelModel } from "./lib/TerminalPanelModel";
@@ -31,7 +32,7 @@ const scrollbarClass =
  * ```
  * section terminal-panel
  * ├─ TerminalNotice (while it could not be opened, or lost its connection)
- * └─ div body  AttachTerminal, or a line of text until it is opened
+ * └─ div body  AttachTerminal, or LoadingState | CenterState until it is opened
  * ```
  */
 export const TerminalPanelNoDeps = Html.component({
@@ -97,9 +98,9 @@ export const TerminalPanelNoDeps = Html.component({
                     ),
                   )
               : error === null &&
-                  h.div
-                    .class("flex-1 flex items-center justify-center text-tx-2 text-xs")
-                    .children(connected ? "ターミナルを起動中…" : "サーバー接続を待機中…"),
+                  (connected
+                    ? LoadingState(h, "ターミナルを起動中…")
+                    : CenterState(h, { text: "サーバー接続を待機中…" })),
           ),
       );
   },

@@ -33,6 +33,7 @@ import gitPullRequestSvg from "./svg/git-pull-request.svg" with { type: "text" }
 import historySvg from "./svg/history.svg" with { type: "text" };
 import infoSvg from "./svg/info.svg" with { type: "text" };
 import listCheckSvg from "./svg/list-check.svg" with { type: "text" };
+import loadingSvg from "./svg/loading.svg" with { type: "text" };
 import lockSvg from "./svg/lock.svg" with { type: "text" };
 import maximizeSvg from "./svg/maximize.svg" with { type: "text" };
 import messageSvg from "./svg/message.svg" with { type: "text" };
@@ -64,6 +65,7 @@ import wandSvg from "./svg/wand.svg" with { type: "text" };
 import worldSvg from "./svg/world.svg" with { type: "text" };
 import { ProviderKinds } from "@hiramake/protocol";
 import { defineIcon, Icon } from "./Icon";
+import { LoadingIcon } from "./LoadingIcon";
 import { ProviderLogo } from "./ProviderLogo";
 import { buttonClass, iconButtonClass } from "../kit/lib/styles";
 
@@ -112,6 +114,7 @@ const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly svg: string
   { name: "history", svg: historySvg },
   { name: "info", svg: infoSvg },
   { name: "list-check", svg: listCheckSvg },
+  { name: "loading", svg: loadingSvg },
   { name: "lock", svg: lockSvg },
   { name: "maximize", svg: maximizeSvg },
   { name: "message", svg: messageSvg },
@@ -146,7 +149,7 @@ const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly svg: string
 const IconShowcase = Html.component({
   name: "Icon",
   props: Schema.Struct({
-    mode: Schema.Literals(["gallery", "sizes", "colorsAndButtons", "providerLogos"]),
+    mode: Schema.Literals(["gallery", "sizes", "colorsAndButtons", "loading", "providerLogos"]),
   }),
   model: Schema.Struct({}),
   message: Schema.Never,
@@ -246,6 +249,19 @@ const IconShowcase = Html.component({
         );
       }
 
+      case "loading":
+        return h.div.class(rootClass).children(
+          h.h2.class("text-base font-semibold text-tx").children("Loading icon"),
+          h.div.class(rowClass).children(
+            ([12, 14, 16, 24, 48] as const).map((size) =>
+              h.div
+                .key(`loading-${size}`)
+                .class(chipClass)
+                .children(LoadingIcon(h, { size }).class("text-bl"), h.span.class(labelClass).children(`${size}px`)),
+            ),
+          ),
+        );
+
       case "providerLogos":
         return h.div.class(rootClass).children(
           h.h2.class("text-base font-semibold text-tx").children("Provider logos"),
@@ -274,5 +290,6 @@ export const IconCases = Case.make(IconShowcase, {
   gallery: { props: { mode: "gallery" } },
   sizes: { props: { mode: "sizes" } },
   colorsAndButtons: { props: { mode: "colorsAndButtons" } },
+  loading: { props: { mode: "loading" } },
   providerLogos: { props: { mode: "providerLogos" } },
 });

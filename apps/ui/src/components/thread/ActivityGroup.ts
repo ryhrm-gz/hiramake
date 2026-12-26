@@ -5,8 +5,9 @@ import { Button } from "effect/ui/kit";
 import { ProviderKind } from "@hiramake/protocol";
 import { AssistantMessageItem, ThinkingItem, ToolCallItem } from "../../state/Timeline";
 import { defineIcon } from "../icon/Icon";
+import { LoadingIcon } from "../icon/LoadingIcon";
 import { type ActivityItem, activityDuration, currentStep, isWithheldThought, summarizeActivity } from "./lib/activity";
-import { foldChevronMotionClass, foldContentClass, runningDotClass } from "./lib/styles";
+import { foldChevronMotionClass, foldContentClass } from "./lib/styles";
 import { TimelineItemView } from "./TimelineItem";
 import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
 import chevronUpSvg from "../icon/svg/chevron-up.svg" with { type: "text" };
@@ -70,7 +71,7 @@ export const ActivityGroup = Html.component({
           .ref(ActivityLine)
           .class("flex items-center gap-2 min-h-5 px-2 cursor-pointer text-sm text-tx-2 hover:text-tx")
           .children(
-            active && h.span.attr("aria-hidden", "true").class(runningDotClass),
+            active && LoadingIcon(h, { size: 14 }).class("text-bl"),
             active && !open
               ? CurrentStep(h, items, cwd)
               : ActivityTotals(h, items, active ? null : activityDuration(items, startedAt)),

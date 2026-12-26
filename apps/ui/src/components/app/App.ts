@@ -290,6 +290,7 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
         EmptyState(h, {
           heading: "サーバーに接続中",
           description: "hiramake サーバーに接続しています…",
+          loading: true,
         }),
       onFailure: () =>
         EmptyState(h, {
@@ -301,7 +302,7 @@ const mainPane = AppDef.fragment((h, model: AppModel) => {
         const entry = resolveWorktree(model, value);
         if (entry === null) return noProjects(h);
         return entry === "loading"
-          ? EmptyState(h, { heading: "読み込み中…", description: "サーバーの準備完了を待っています。" })
+          ? EmptyState(h, { heading: "読み込み中…", description: "サーバーの準備完了を待っています。", loading: true })
           : worktreePane(h, model, value, entry);
       },
     }),
@@ -456,7 +457,11 @@ const activePanel = AppDef.fragment((h, workspace: WorkspaceState, active: Tab |
     return h.children.newThreads(active.id, { fallback: () => PanelError(h, "新規スレッド画面") });
   }
   if (!workspace.threads.has(active.threadId)) {
-    return EmptyState(h, { heading: "スレッドを開始中…", description: "セッションの初期化を待っています。" });
+    return EmptyState(h, {
+      heading: "スレッドを開始中…",
+      description: "セッションの初期化を待っています。",
+      loading: true,
+    });
   }
   return h.children.panels(active.threadId, { fallback: () => PanelError(h, "このスレッド") });
 });

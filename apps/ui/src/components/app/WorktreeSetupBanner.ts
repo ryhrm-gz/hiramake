@@ -7,6 +7,7 @@ import refreshSvg from "../icon/svg/refresh.svg" with { type: "text" };
 import { WorktreeSetupState } from "@hiramake/protocol";
 import { CloseIcon } from "../icon/glyphs";
 import { defineIcon } from "../icon/Icon";
+import { LoadingIcon } from "../icon/LoadingIcon";
 import { buttonClass, codeBlockClass } from "../kit/lib/styles";
 
 const AlertIcon = defineIcon(alertCircleSvg, { size: 14 });
@@ -66,7 +67,7 @@ const RunningBanner = (h: H, setup: WorktreeSetupState) => {
     .attr("role", "status")
     .class("shrink-0 flex items-center gap-2 px-4 py-1.5 border-b border-ui bg-bg-2 text-xs text-tx-2")
     .children(
-      h.span.attr("aria-hidden", "true").class("shrink-0 size-1.75 rounded-full bg-bl motion-safe:animate-pulse"),
+      LoadingIcon(h, { size: 12 }).class("text-bl"),
       h.span.class("shrink-0 text-tx").children("Worktree をセットアップ中…"),
       h.span.class("min-w-0 truncate font-mono text-2xs").children(firstCommandLine(setup.command)),
     );

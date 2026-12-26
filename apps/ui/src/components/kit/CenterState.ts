@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { LoadingIcon } from "../icon/LoadingIcon";
 import { buttonClass } from "./lib/styles";
 
 /** `div` with a heading and text, centered in the pane. */
@@ -31,11 +32,11 @@ export const ReadFailure = <M>(
       .children("再試行"),
   );
 
-/** What a pane says while it loads. It appears after a moment, so a quick load does not flash. */
+/** The loading icon and what a pane loads. It appears after a moment, so a quick load does not flash. */
 export const LoadingState = <M>(h: Html.H<M>, text: string) =>
   h.div
     .attr("role", "status")
     .class(
-      "flex-1 min-w-0 min-h-0 flex items-center justify-center p-6 text-sm text-tx-2 transition-opacity duration-150 delay-300 starting:opacity-0",
+      "flex-1 min-w-0 min-h-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-tx-2 transition-opacity duration-150 delay-300 starting:opacity-0",
     )
-    .children(text);
+    .children(LoadingIcon(h, { size: 24 }), text);

@@ -41,6 +41,3 @@ export const foldContentClass =
 /** The chevron at the end of a fold's `<summary>`; the fold's own group shows and turns it. */
 export const foldChevronMotionClass =
   "shrink-0 inline-flex opacity-0 transition-[opacity,rotate] duration-[150ms,250ms] ease-smooth-out motion-reduce:transition-none";
-
-/** The dot before what is under way. */
-export const runningDotClass = "shrink-0 size-1.5 rounded-full bg-bl motion-safe:animate-pulse";
