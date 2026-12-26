@@ -24,10 +24,18 @@ struct TabItem: Identifiable, Equatable {
     if isRunning { return "\(title)、実行中" }
     return isUnread ? "\(title)、未読" : title
   }
+
+  /// How wide its tab is with the whole title and no more, also while it is selected.
+  @MainActor fileprivate var neededWidth: CGFloat {
+    let font = NSFont.systemFont(ofSize: 12, weight: .medium)
+    let text = (title as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
+    let icons = (TabTitle.iconSize + TabTitle.spacing) * (hasMark ? 2 : 1)
+    return 2 * TabButton.padding + icons + text + 1
+  }
 }
 
-/// A row of tabs that share its width evenly, down to a width at which they scroll, and a button at its end that opens
-/// another.
+/// A row of tabs that share its width, down to what their titles need, from where on they scroll (`TabStripLayout`), and
+/// a button at its end that opens another.
 struct TabStrip<NewTab: View>: View {
   let items: [TabItem]
   let selection: String?
@@ -39,14 +47,14 @@ struct TabStrip<NewTab: View>: View {
   var body: some View {
     HStack(spacing: 0) {
       GeometryReader { room in
-        let width = max(room.size.width / CGFloat(max(items.count, 1)), 120)
+        let layout = TabStripLayout(needs: items.map(\.neededWidth), room: room.size.width)
         ScrollViewReader { scroll in
           ScrollView(.horizontal) {
             TabRow(
-              items: items, selection: selection, tabWidth: width, onSelect: onSelect, onClose: onClose, onMove: onMove)
+              items: items, selection: selection, layout: layout, onSelect: onSelect, onClose: onClose, onMove: onMove)
           }
           .scrollIndicators(.never)
-          .scrollDisabled(width * CGFloat(items.count) <= room.size.width + 1)
+          .scrollDisabled(!layout.scrolls)
           .clipShape(.capsule)
           // Also where the tabs' room changes, which would leave the selected one cut off.
           .onChange(of: [selection, "\(items.count)", "\(room.size.width)"], initial: true) {
@@ -128,7 +136,7 @@ private struct TabRow: View {
 
   let items: [TabItem]
   let selection: String?
-  let tabWidth: CGFloat
+  let layout: TabStripLayout
   let onSelect: (String) -> Void
   let onClose: (String) -> Void
   let onMove: (String, Int) -> Void
@@ -137,12 +145,12 @@ private struct TabRow: View {
 
   var body: some View {
     HStack(spacing: 0) {
-      ForEach(items) { item in
+      ForEach(Array(zip(items, layout.widths)), id: \.0.id) { item, width in
         let isDragged = drag?.id == item.id
         TabButton(
-          item: item, isSelected: item.id == selection, width: tabWidth, mark: mark, onClose: { onClose(item.id) }
+          item: item, isSelected: item.id == selection, width: width, mark: mark, onClose: { onClose(item.id) }
         )
-        .frame(width: tabWidth, height: 28)
+        .frame(width: width, height: 28)
         .contentShape(.capsule)
         .gesture(press(item))
         .accessibilityAction { onSelect(item.id) }
@@ -163,18 +171,12 @@ private struct TabRow: View {
 
   /// The index the dragged tab would land at.
   private var target: Int? {
-    drag.map { min(max($0.from + Int(($0.offset / tabWidth).rounded()), 0), movable - 1) }
+    drag.map { layout.target(from: $0.from, offset: $0.offset, movable: movable) }
   }
 
-  /// The dragged tab follows the pointer, and those it passes make way for it.
   private func offset(of item: TabItem) -> CGFloat {
-    guard let drag, let target, let index = item.index else { return 0 }
-    if item.id == drag.id {
-      return min(max(drag.offset, -CGFloat(drag.from) * tabWidth), CGFloat(movable - 1 - drag.from) * tabWidth)
-    }
-    if index > drag.from && index <= target { return -tabWidth }
-    if index < drag.from && index >= target { return tabWidth }
-    return 0
+    guard let drag, let index = item.index else { return 0 }
+    return layout.offset(of: index, from: drag.from, offset: drag.offset, movable: movable)
   }
 
   /// As in the system's own tab bars, the press already picks the tab.
@@ -207,6 +209,7 @@ private struct TabButton: View {
   @State private var isHovered = false
   @State private var titleWidth: CGFloat = 0
 
+  static let padding: CGFloat = 10
   private let closeWidth: CGFloat = 28
 
   /// The title is in the middle of the tab, so a long one, or a narrow tab, begins where the close button comes.
@@ -217,7 +220,7 @@ private struct TabButton: View {
       .font(.system(size: 12, weight: isSelected ? .medium : .regular))
       .onGeometryChange(for: CGFloat.self, of: \.size.width) { titleWidth = $0 }
       .foregroundStyle(isSelected ? .primary : .secondary)
-      .padding(.horizontal, 10)
+      .padding(.horizontal, Self.padding)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background {
         if isSelected {
@@ -255,11 +258,14 @@ private struct TabTitle: View {
   /// Hides what comes first, the mark or else the icon. That is all the close button lies over.
   var isStartHidden = false
 
+  static let spacing: CGFloat = 6
+  static let iconSize: CGFloat = 14
+
   var body: some View {
-    HStack(spacing: 6) {
+    HStack(spacing: Self.spacing) {
       if item.hasMark {
         // All marks take the same room, so the title stays as it is when one follows another.
-        TabMark(item: item).frame(width: 14, height: 14).opacity(isStartHidden ? 0 : 1)
+        TabMark(item: item).frame(width: Self.iconSize, height: Self.iconSize).opacity(isStartHidden ? 0 : 1)
       }
       TabIcon(icon: item.icon).opacity(isStartHidden && !item.hasMark ? 0 : 1)
       Text(item.title).lineLimit(1).truncationMode(.tail)
@@ -287,7 +293,7 @@ private struct TabIcon: View {
 
   var body: some View {
     switch icon {
-    case .page(let icon): icon.image(size: 14)
+    case .page(let icon): icon.image(size: TabTitle.iconSize)
     case .provider(let provider): ProviderLogo(provider: provider, size: 13)
     }
   }
