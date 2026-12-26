@@ -10,11 +10,10 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Attachment, ProviderKind, WorktreeSetupStatus } from "./index";
 
-/** The project's folder itself (`isRoot`) or a worktree of it. */
+/** The project's folder itself (`isRoot`), which is its main worktree, or another worktree of it. */
 const SidebarWorktreeItem = Schema.Struct({
   path: Schema.String,
   label: Schema.String,
-  branch: Schema.NullOr(Schema.String),
   /** Its branch has no name of its own yet, so `label` only stands in for one. */
   unnamed: Schema.Boolean,
   isRoot: Schema.Boolean,
@@ -71,8 +70,6 @@ export const WorktreeGitState = Schema.Struct({
   changedFiles: Schema.Int,
   ahead: Schema.Int,
   behind: Schema.Int,
-  /** Whether it is on the project's primary branch. */
-  isPrimary: Schema.Boolean,
 });
 export type WorktreeGitState = typeof WorktreeGitState.Type;
 

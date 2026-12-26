@@ -17,7 +17,6 @@
               {
                 "path": "/code/app",
                 "label": "main",
-                "branch": "main",
                 "unnamed": false,
                 "isRoot": true,
                 "runningCount": 0,
@@ -29,7 +28,6 @@
               {
                 "path": "/wt/one",
                 "label": "新しいワークツリー",
-                "branch": null,
                 "unnamed": true,
                 "isRoot": false,
                 "runningCount": 0,
@@ -41,7 +39,6 @@
               {
                 "path": "/wt/two",
                 "label": "feat/two",
-                "branch": "feat/two",
                 "unnamed": false,
                 "isRoot": false,
                 "runningCount": 1,
@@ -53,7 +50,6 @@
               {
                 "path": "/wt/three",
                 "label": "feat/three",
-                "branch": "feat/three",
                 "unnamed": false,
                 "isRoot": false,
                 "runningCount": 0,
@@ -88,8 +84,7 @@
         "path": "/wt/two",
         "changedFiles": 3,
         "ahead": 2,
-        "behind": 1,
-        "isPrimary": false
+        "behind": 1
       }
     },
     {

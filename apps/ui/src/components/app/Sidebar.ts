@@ -46,7 +46,6 @@ export function buildSidebarState(options: {
             return {
               path: entry.path,
               label: worktreeLabel(entry),
-              branch: entry.branch,
               unnamed: isUnnamedWorktree(entry),
               isRoot: entry.worktreeId === null,
               runningCount: threads.filter((thread) => thread.status === "running").length,
@@ -95,8 +94,8 @@ export const SidebarNoDeps = Html.component({
       .onMount(ShowSidebar({ state: h.props }).pipe(Mount.map((action) => SidebarMessage.Acted({ action }))))
       .children(
         h.props.projects.flatMap((project) =>
-          project.worktrees.map(({ path, branch }) =>
-            WorktreeGitNoDeps(h, { key: path, props: { path, branch, connected: h.props.connected } }),
+          project.worktrees.map(({ path }) =>
+            WorktreeGitNoDeps(h, { key: path, props: { path, connected: h.props.connected } }),
           ),
         ),
       ),

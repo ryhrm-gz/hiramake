@@ -10,8 +10,6 @@ export const WorktreeGitNoDeps = Html.component({
   name: "WorktreeGit",
   props: Schema.Struct({
     path: Schema.String,
-    /** The branch that the sidebar names, which may be the project's primary one. */
-    branch: Schema.NullOr(Schema.String),
     connected: Schema.Boolean,
   }),
   model: Schema.Struct({}),
@@ -26,11 +24,10 @@ export const WorktreeGitNoDeps = Html.component({
   init: () => ({}),
   update: ($) => $.model,
   view: (h) => {
-    const { path, branch } = h.props;
+    const { path } = h.props;
     const result = h.queries.status;
     if (!AsyncResult.isSuccess(result)) return View.text("");
-    const { totalFiles, ahead, behind, primaryBranch } = result.value;
-    const isPrimary = branch !== null && primaryBranch === branch;
-    return h.div.onMount(ShowWorktreeGit({ state: { path, changedFiles: totalFiles, ahead, behind, isPrimary } }));
+    const { totalFiles, ahead, behind } = result.value;
+    return h.div.onMount(ShowWorktreeGit({ state: { path, changedFiles: totalFiles, ahead, behind } }));
   },
 });

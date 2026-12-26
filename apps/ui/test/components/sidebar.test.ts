@@ -22,7 +22,6 @@ test("Sidebar has the app show the projects, and passes on what the user does wi
           {
             path: "/code/app",
             label: "main",
-            branch: "main",
             unnamed: false,
             isRoot: true,
             runningCount: 0,
@@ -52,13 +51,13 @@ test("Sidebar has the app show the projects, and passes on what the user does wi
 
 test("WorktreeGit tells the sidebar what git says of a worktree, once it is read", () => {
   const path = "/Users/me/hiramake";
-  const shown = (state: { readonly changedFiles: number; readonly isPrimary: boolean }) =>
+  const shown = (state: { readonly changedFiles: number }) =>
     ShowWorktreeGit({ state: { path, ahead: 2, behind: 1, ...state } });
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(WorktreeGitNoDeps, { path, branch: "main", connected: true });
+    const s = yield* HtmlScene.make(WorktreeGitNoDeps, { path, connected: true });
     const upstream = { upstream: "origin/main", ahead: 2, behind: 1 };
-    s.loaded("status", makeGitStatus(path, { ...upstream, primaryBranch: "main" }))
-      .expectMount(shown({ changedFiles: 0, isPrimary: true }))
+    s.loaded("status", makeGitStatus(path, upstream))
+      .expectMount(shown({ changedFiles: 0 }))
       // The files listed may be fewer than there are
       .loaded(
         "status",
@@ -67,13 +66,8 @@ test("WorktreeGit tells the sidebar what git says of a worktree, once it is read
           files: [modifiedFile("a.ts", 2, 0)],
           totalFiles: 750,
           filesTruncated: true,
-          primaryBranch: "main",
         }),
       )
-      .expectMount(shown({ changedFiles: 750, isPrimary: true }))
-      .props({ path, branch: "develop", connected: true })
-      .expectMount(shown({ changedFiles: 750, isPrimary: false }))
-      .props({ path, branch: null, connected: true })
-      .expectMount(shown({ changedFiles: 750, isPrimary: false }));
+      .expectMount(shown({ changedFiles: 750 }));
   }).pipe(Effect.scoped, Effect.runSync);
 });

@@ -19,7 +19,7 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     public var id: String { "project:\(cwd)" }
   }
 
-  /// The project's folder itself (`isRoot`) or a worktree of it.
+  /// The project's folder itself (`isRoot`), which is its main worktree, or another worktree of it.
   public struct Worktree: Decodable, Equatable, Identifiable, Sendable {
     public enum SetupStatus: String, Decodable, CaseIterable, Sendable { case running, completed, failed }
 
@@ -56,8 +56,6 @@ public struct WorktreeGitState: Decodable, Equatable, Sendable {
   public let changedFiles: Int
   public let ahead: Int
   public let behind: Int
-  /// Whether it is on the project's primary branch.
-  public let isPrimary: Bool
 }
 
 /// What the side panel shows of a worktree.

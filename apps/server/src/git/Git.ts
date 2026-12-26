@@ -561,7 +561,7 @@ export class Git extends Context.Service<
           baseCandidate !== parsed.branch &&
           parsed.headOid !== null;
 
-        const [unstagedStats, stagedStats, base, push, primary] = yield* Effect.all(
+        const [unstagedStats, stagedStats, base, push] = yield* Effect.all(
           [
             hasUnstagedTracked ? numstat(cwd, []) : Effect.succeed(new Map<string, GitNumstatEntry>()),
             hasStaged ? numstat(cwd, ["--cached"]) : Effect.succeed(new Map<string, GitNumstatEntry>()),
@@ -577,7 +577,6 @@ export class Git extends Context.Service<
                 )
               : Effect.succeed(null),
             parsed.branch !== null && parsed.headOid !== null ? pushTarget(cwd, parsed.branch) : Effect.succeed(null),
-            primaryBranch(cwd),
           ],
           { concurrency: "unbounded" },
         );
@@ -603,7 +602,6 @@ export class Git extends Context.Service<
           upstream: parsed.upstream,
           ahead: parsed.ahead,
           behind: parsed.behind,
-          primaryBranch: primary?.branch ?? null,
           baseBranch: base?.branch ?? null,
           commitsAheadOfBase: base?.ahead ?? 0,
           commitsBehindBase: base?.behind ?? 0,

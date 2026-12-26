@@ -154,7 +154,6 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
         upstream: "origin/main",
         ahead: 0,
         behind: 0,
-        primaryBranch: "main",
         baseBranch: null,
         commitsAheadOfBase: 0,
         commitsBehindBase: 0,
@@ -181,7 +180,6 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
 
       const wtAheadStatus = yield* client.getGitStatus({ query: { path: wt.path } });
       expect(wtAheadStatus.branch).toBe("wt-feature");
-      expect(wtAheadStatus.primaryBranch).toBe("main");
       expect(wtAheadStatus.baseBranch).toBe("main");
       expect(wtAheadStatus.commitsAheadOfBase).toBe(2);
       expect(wtAheadStatus.commitsBehindBase).toBe(0);

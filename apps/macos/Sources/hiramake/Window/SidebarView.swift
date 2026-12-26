@@ -178,11 +178,11 @@ private struct WorktreeRow: View, @MainActor Equatable {
       WorktreeMark(worktree: worktree).frame(width: 16, height: 16)
       HStack(spacing: 6) {
         Text(worktree.label).truncationMode(.tail).foregroundStyle(worktree.unnamed ? Flexoki.tx2 : Flexoki.tx)
-        if state.git?.isPrimary == true {
+        if worktree.isRoot {
           PageIcon.star.image(size: 12)
             .foregroundStyle(Flexoki.tx2)
-            .accessibilityLabel("プライマリブランチ")
-            .help("プライマリブランチ")
+            .accessibilityLabel("メイン Worktree")
+            .help("メイン Worktree")
         }
       }
       Spacer(minLength: 0)

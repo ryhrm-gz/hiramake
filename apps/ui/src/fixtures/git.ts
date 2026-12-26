@@ -27,7 +27,6 @@ export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}):
     upstream: null,
     ahead: 0,
     behind: 0,
-    primaryBranch: null,
     baseBranch: null,
     commitsAheadOfBase: 0,
     commitsBehindBase: 0,
