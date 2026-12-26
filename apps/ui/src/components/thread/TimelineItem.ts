@@ -127,7 +127,7 @@ const RunningMark = <M>(h: Html.H<M>, label: string) =>
     .class("shrink-0 inline-flex items-center gap-1.5 text-2xs text-tx-2")
     .children(h.span.attr("aria-hidden", "true").class(runningDotClass), label);
 
-/** `article`: the user's message and its files, in a card as wide as the column. */
+/** `article`: the user's message and its files, in a card at the right. */
 const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem) =>
   h.article.class(userCardClass).children(
     h.span.attr("data-testid", "msg-role").class("sr-only").children("あなた"),

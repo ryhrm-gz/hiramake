@@ -21,7 +21,7 @@ const GitActionMessageMessage = UiSchema.TaggedEnum({
 });
 
 /**
- * A git action the user sent: only its name, in a card as wide as that. A press on the button at
+ * A git action the user sent: only its name, in a card. A press on the button at
  * the card's edge shows the prompt the agent got, and another hides it. The app draws it (`GitPromptPopover.swift`).
  *
  * ```
@@ -43,7 +43,7 @@ export const GitActionMessage = Html.component({
     ClosedPrompt: ($) => $.evolve({ open: false }),
   },
   view: (h, { open }) =>
-    h.article.class("relative w-fit max-w-full", userCardClass).children(
+    h.article.class("relative", userCardClass).children(
       h.span.attr("data-testid", "msg-role").class("sr-only").children("あなた"),
       Button(h, { onPress: GitActionMessageMessage.ClickedPrompt() })
         .attrs({

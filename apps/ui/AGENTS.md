@@ -166,7 +166,7 @@ The app follows the Agents window of Cursor / Grok Build, drawn in Flexoki. Keep
 
 - Near-monochrome: one filled action per view, in `tx` on `bg` (`buttonClass("primary")`). Color marks state, not decoration.
 - Show the selected row or tab with a fill, never a colored border or an underline.
-- A thread is one centered column (`threadColumnClass`): the user's messages are cards, the agent's replies sit straight on the page, and what it did in between is one quiet line that opens to its steps (`ActivityGroup`). Show little until the user asks for more.
+- A thread is one centered column (`threadColumnClass`): the user's messages are cards at its right, as wide as their content up to 80% (`userCardClass`), the agent's replies sit straight on the page at its full width, and what it did in between is one quiet line that opens to its steps (`ActivityGroup`). Show little until the user asks for more.
 - Say "finished" by showing nothing: mark only what runs (a pulsing blue dot), waits (a yellow dot) or failed (red text), and keep the words for screen readers with `sr-only`.
 - Toolbar and row actions are icons with a tooltip (`withTip`) and an `aria-label`; row actions appear on hover and on keyboard focus.
 - Corners: `rounded-2xl` for cards and the composer, `rounded-xl` for frames and popups, `rounded-lg` for rows, tabs, buttons and fields.
