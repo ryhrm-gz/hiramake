@@ -8,6 +8,8 @@ export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   attachments: Schema.Array(Attachment),
   /** The git action whose prompt the text is. */
   gitAction: Schema.optional(GitAction),
+  /** The thread whose agent sent it, in the user's place. */
+  fromThread: Schema.optional(Schema.String),
   at: Schema.String,
 });
 export type UserMessageItem = typeof UserMessageItem.Type;
@@ -221,6 +223,7 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
         text: event.text,
         attachments: event.attachments ?? [],
         ...(event.gitAction !== undefined ? { gitAction: event.gitAction } : {}),
+        ...(event.fromThread !== undefined ? { fromThread: event.fromThread } : {}),
         at,
       });
       return true;

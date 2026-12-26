@@ -85,7 +85,7 @@ export const QueuedMessagesNoDeps = Html.component({
 /** `li`: whether it waits for the turn or for the user, what it says, and its two buttons. */
 const QueuedRow = (
   h: H,
-  { messageId, text, attachments, gitAction }: QueuedMessage,
+  { messageId, text, attachments, gitAction, fromThread }: QueuedMessage,
   { running, disabled }: { readonly running: boolean; readonly disabled: boolean },
 ) => {
   const state = running ? "ターンの完了後に送信" : "保留中（ターンが完了しなかったため）";
@@ -101,6 +101,8 @@ const QueuedRow = (
       h.span
         .class("min-w-0 truncate")
         .children(gitAction !== undefined ? GIT_OPERATION_LABELS[gitAction] : text === "" ? files : text),
+      fromThread !== undefined &&
+        h.span.class("shrink-0 text-2xs text-tx-2").children("別のスレッドのエージェントから"),
       text !== "" &&
         attachments.length > 0 &&
         h.span.attr("title", files).class("shrink-0 text-2xs text-tx-2").children(`添付 ${attachments.length} 件`),

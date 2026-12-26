@@ -3,6 +3,7 @@ import { GitPromptAction } from "@hiramake/protocol/window";
 import { Effect } from "effect";
 import type { Mount, View } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { GitActionMessage } from "../../src/components/thread/GitActionMessage";
 import { ShowGitPrompt } from "../../src/components/thread/lib/GitPromptMounts";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
@@ -52,5 +53,17 @@ test("TimelineItemView draws a git action's message short, and any other as it w
     s.props({ ...props, item });
     expect(hasChild(s, GitActionMessage)).toBe(false);
     s.expect(HtmlLocator.role("article")).toHaveText(/## 目的/);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("a message says whether the user or another agent wrote it", () => {
+  Effect.gen(function* () {
+    const props = { provider: "claude", cwd: "/repo" } as const;
+    const item = userMessage("Review it");
+    const s = yield* HtmlScene.make(TimelineItemView, { ...props, item });
+    s.expect(Locator.testId("msg-role")).toHaveText("あなた");
+    s.props({ ...props, item: { ...item, fromThread: "t0" } })
+      .expect(Locator.testId("msg-role"))
+      .toHaveText("別のスレッドのエージェント");
   }).pipe(Effect.scoped, Effect.runSync);
 });

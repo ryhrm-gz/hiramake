@@ -151,6 +151,14 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       assistantMessage("1 件のコミットを作成し、`origin/feat` にプッシュしました。"),
     ]),
   },
+  /** A message that the agent of another thread sent. */
+  fromAgent: {
+    props: { thread: makeThread({ model: "claude-opus-5-5" }), connected: true, ...claudeProps },
+    layer: withItems([
+      userMessage("`apps/server` のログイン処理をレビューして、問題があれば報告してください。", { fromThread: "t0" }),
+      assistantMessage("確認しました。問題はありません。"),
+    ]),
+  },
   /** Comments on passages of the reply. */
   commented: {
     props: { thread: makeThread(), connected: true, ...claudeProps },

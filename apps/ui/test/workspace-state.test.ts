@@ -499,6 +499,17 @@ test("a message says which git action it is, whether it starts a turn or steers 
   ]);
 });
 
+test("a message that another agent sent keeps the thread it came from", () => {
+  const sent = { threadId: "t1", turnId: "turn-1", text: "Review it" };
+  const events = [
+    ev(1, { _tag: "TurnStarted", ...sent, fromThread: "t0" }),
+    ev(2, { _tag: "TurnSteered", ...sent, fromThread: "t0" }),
+    ev(3, { _tag: "TurnSteered", ...sent }),
+  ];
+  const senders = applyToTimeline([], events).map((item) => (item._tag === "UserMessage" ? item.fromThread : null));
+  expect(senders).toEqual(["t0", "t0", undefined]);
+});
+
 test("projectDisambiguator returns full cwd only when multiple projects share basename", () => {
   const state = reduceAll([
     ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/work/api" }),

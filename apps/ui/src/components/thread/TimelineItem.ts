@@ -128,10 +128,13 @@ const RunningMark = <M>(h: Html.H<M>, label: string) =>
     .class("shrink-0 inline-flex items-center gap-1.5 text-2xs text-tx-2")
     .children(LoadingIcon(h, { size: 12 }).class("text-bl"), label);
 
-/** `article`: the user's message and its files, in a card at the right. */
+/** `article`: the user's message and its files, in a card at the right. One that another agent sent says so. */
 const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem, provider: ProviderKind) =>
   h.article.class(userCardClass).children(
-    h.span.attr("data-testid", "msg-role").class("sr-only").children("あなた"),
+    h.span
+      .attr("data-testid", "msg-role")
+      .class(item.fromThread !== undefined ? "block mb-1 text-xs text-tx-2" : "sr-only")
+      .children(item.fromThread !== undefined ? "別のスレッドのエージェント" : "あなた"),
     item.attachments.length > 0 &&
       h.ul
         .attr("aria-label", "添付ファイル")

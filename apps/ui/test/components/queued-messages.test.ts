@@ -41,5 +41,9 @@ test("a queued message can be sent now or taken out, one change at a time", () =
     s.props({ ...props, messages: [commit] })
       .expect(HtmlLocator.role("listitem"))
       .toHaveText(/コミット$/);
+
+    s.props({ ...props, messages: [{ ...props.messages[0]!, fromThread: "t0" }] })
+      .expect(HtmlLocator.role("listitem"))
+      .toHaveText(/別のスレッドのエージェントから/);
   }).pipe(Effect.scoped, Effect.runSync);
 });
