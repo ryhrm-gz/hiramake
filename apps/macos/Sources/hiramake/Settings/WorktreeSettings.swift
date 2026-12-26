@@ -30,6 +30,14 @@ private struct WorktreeFolder: View {
   private enum Choice: Hashable {
     case folder(String?)
     case other
+
+    var label: String {
+      switch self {
+      case .folder(nil): "デフォルト"
+      case .folder(let root?): URL(filePath: root).lastPathComponent
+      case .other: "その他…"
+      }
+    }
   }
 
   var body: some View {
@@ -38,12 +46,8 @@ private struct WorktreeFolder: View {
       "保存先",
       "新しい Worktree は \(shownRoot)/<プロジェクト>/<worktree> に作成されます。既存の Worktree は移動されません。"
     ) {
-      Picker("保存先", selection: choice) {
-        Text("デフォルト").tag(Choice.folder(nil))
-        if let root { Text(URL(filePath: root).lastPathComponent).tag(Choice.folder(root)) }
-        Divider()
-        Text("その他…").tag(Choice.other)
-      }
+      OptionPicker(
+        "保存先", selection: choice, groups: [[.folder(nil)] + (root.map { [.folder($0)] } ?? []), [.other]], name: \.label)
     }
   }
 
@@ -55,7 +59,7 @@ private struct WorktreeFolder: View {
 
   private func pick(_ choice: Choice) {
     switch choice {
-    case .folder(let folder): if folder != root { store.save(.worktreeRoot(folder)) }
+    case .folder(let folder): store.save(.worktreeRoot(folder))
     case .other: pickOther()
     }
   }

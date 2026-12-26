@@ -10,25 +10,19 @@ struct GeneralSettings: View {
     Section("外観") {
       LabeledContent("テーマ") { ThemePicker(theme: $preferences.theme) }
       SettingRow("使用量の表示", "メッセージ欄の下に、プランの上限のうち使った割合か、残りの割合を表示します。") {
-        Picker("使用量の表示", selection: $preferences.usageDisplay) {
-          ForEach(UsageDisplay.allCases) { Text($0.label) }
-        }
+        OptionPicker("使用量の表示", selection: $preferences.usageDisplay, options: UsageDisplay.allCases, name: \.label)
       }
     }
     Section("動作") {
       SettingRow("送信キー", "メッセージの送信に使うキーです。改行は \(preferences.sendKey.lineBreakLabel) です。") {
-        Picker("送信キー", selection: $preferences.sendKey) {
-          ForEach(SendKey.allCases) { Text($0.label) }
-        }
+        OptionPicker("送信キー", selection: $preferences.sendKey, options: SendKey.allCases, name: \.label)
       }
       SettingRow(
         "応答中の送信",
         "エージェントの応答中に \(preferences.sendKey.shortLabel) で送ると、\(preferences.followUp.effect)。"
           + "\(preferences.followUp.other.action)には Tab を押します。"
       ) {
-        Picker("応答中の送信", selection: $preferences.followUp) {
-          ForEach(FollowUp.allCases) { Text($0.label) }
-        }
+        OptionPicker("応答中の送信", selection: $preferences.followUp, options: FollowUp.allCases, name: \.label)
       }
     }
   }

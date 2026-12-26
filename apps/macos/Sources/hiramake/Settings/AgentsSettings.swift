@@ -32,8 +32,10 @@ private struct AgentSection: View {
 
   var body: some View {
     Section {
-      Picker("権限モード", selection: store.binding(agent.permissionMode) { .permissionMode(provider, $0) }) {
-        ForEach(provider.permissionModes, id: \.self) { Text($0.label) }
+      SettingRow("権限モード", nil) {
+        OptionPicker(
+          "\(provider.label) の権限モード", selection: store.binding(agent.permissionMode) { .permissionMode(provider, $0) },
+          options: provider.permissionModes, name: \.label)
       }
       SettingRow("デフォルトのモデル", nil) {
         ModelPicker(

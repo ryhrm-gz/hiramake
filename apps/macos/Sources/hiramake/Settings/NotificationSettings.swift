@@ -51,11 +51,7 @@ private struct SoundPicker: View {
 
   var body: some View {
     HStack(spacing: 8) {
-      Picker(title, selection: $sound) {
-        ForEach([NoticeSound.none, .standard], id: \.self) { Text($0.label) }
-        Divider()
-        ForEach(listed, id: \.self) { Text($0.label) }
-      }
+      OptionPicker(title, selection: $sound, groups: [[.none, .standard], listed], name: \.label)
       Button("\(title)を再生", icon: .playCircle, size: 18, action: play)
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)

@@ -34,7 +34,7 @@ Wherever a model is picked, in the composer and in the settings, it is with `Mod
 - `ModelPicking` (`HiramakeCore`) is the open one: its rows, what is highlighted, and what the pointer and the keys do. A row for the provider is there only with more than one to pick from, so not in a thread. `ModelMenuLayout` has the cards' places, by which both the views and the pointer go.
 - `ModelPickerPopup` opens it. A provider leaves it open, to pick its model next.
 - `Sources/hiramake/GlassMenu` has what all such menus share, for any other that is to look the same: `MenuPopup` is the panel, which has the keyboard and stays until something is picked or another place is clicked, `PopupAnchor` its button, `GhostPopupButton` the ghost button, and `glassCard`, `menuText`, `MenuRow` and `MenuDivider` the look.
-- `ListMenu` is one with a single list, with a check mark at what is picked. `ListMenuLayout` (`HiramakeCore`) has its place and its rows. The git button's lists all that can be done, first what the button itself does, which is the marked one; a pick does it at once.
+- `ListMenu` is one with a single list, with a check mark at what is picked. `ListMenuLayout` (`HiramakeCore`) has its place and its rows. The git button's lists all that can be done, first what the button itself does, which is the marked one; a pick does it at once. `OptionPicker` picks an option with it, in place of the system's `Picker`, which has other colors.
 
 # The prompt of a git action
 
@@ -70,7 +70,7 @@ In the line below the composer, at its end, is what is used of the 5 hours and t
 
 - The server's settings are in Swift as well as in the protocol. For a new one, change `Settings` in `packages/protocol` and `Tests/HiramakeCoreTests/Fixtures/settings.json`, then `ServerSettings.swift`, `SettingsChange.swift` and the list in `ProtocolTests.swift`. `test/protocol.test.ts` and `ProtocolTests.swift` fail where the two sides differ, also in the providers, the permission modes and the effort levels.
 - Give a new setting words for the search in `SettingsCategory.swift`, and a new category an icon and a color in `SettingsSidebar.swift`.
-- The controls are the system's; build rows from `SettingToggle`, `SettingRow` and `SettingHeading` (`SettingsParts.swift`). The colors are Flexoki's: `tx` for text, `tx2` for descriptions, `bl` for what is on. A grouped `Form` draws its cards itself, as a veil over the page's color, and takes no other color for them.
+- The controls are the system's, but for what is picked from a menu: use `OptionPicker` (or `ModelPicker`), never a `Picker`. Build rows from `SettingToggle`, `SettingRow` and `SettingHeading` (`SettingsParts.swift`). The colors are Flexoki's: `tx` for text, `tx2` for descriptions, `bl` for what is on. A grouped `Form` draws its cards itself, as a veil over the page's color, and takes no other color for them.
 - There is no button that saves. A control saves at once (`SettingsStore.save`). What is typed in saves when the field loses the focus, the page or the window goes away, or the app quits, never while it is half typed: keep it in `SettingsStore` until then, as `typedCommands` does. Pick a folder with a menu and the system's dialog rather than a field for its path.
 - An error is never at the top of the page: what was not saved is in an alert (`saveError`), and what could not be read has a `Notice` in its place.
 - `Flexoki.swift` (the main window uses it too) is written by `flexoki.ts` from the UI's `theme.css`, on each build. Change a color there, not here.
