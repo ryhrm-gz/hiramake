@@ -230,8 +230,8 @@ private struct WorktreeRow: View, @MainActor Equatable {
   private func remove() { frame.perform(.removeWorktree(path: worktree.path)) }
 }
 
-/// A dot while the worktree waits for an approval, is at work or could not be set up. Its place is kept without one, so
-/// that the names line up with the project's.
+/// The loading icon while the worktree is at work, and a dot while it waits for an approval or could not be set up. The
+/// place is kept without either, so that the names line up with the project's.
 private struct WorktreeMark: View {
   let worktree: SidebarState.Worktree
 
@@ -239,7 +239,7 @@ private struct WorktreeMark: View {
     if worktree.approvalCount > 0 {
       StatusDot(color: Flexoki.ye)
     } else if worktree.runningCount > 0 || worktree.setupStatus == .running {
-      StatusDot(color: Flexoki.bl, isPulsing: true).accessibilityLabel("実行中")
+      LoadingIcon().accessibilityLabel("実行中")
     } else if worktree.setupStatus == .failed {
       StatusDot(color: Flexoki.re)
     } else {
@@ -370,17 +370,6 @@ private struct SidebarIconButtonStyle: ButtonStyle {
 /// Says by its color how a thread or a worktree is.
 struct StatusDot: View {
   let color: Color
-  var isPulsing = false
 
-  var body: some View {
-    // While it pulses this only keeps the room, and what VoiceOver says of it.
-    Circle()
-      .fill(isPulsing ? .clear : color)
-      .frame(width: 7, height: 7)
-      .overlay {
-        if isPulsing {
-          LoopingShape(shape: Circle(), color: color, motion: .pulse).accessibilityHidden(true)
-        }
-      }
-  }
+  var body: some View { Circle().fill(color).frame(width: 7, height: 7) }
 }

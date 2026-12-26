@@ -245,7 +245,7 @@ private struct TabButton: View {
   }
 }
 
-/// A tab's icon and title, and a dot while its thread runs or waits for an approval.
+/// A tab's icon and title, and the loading icon while its thread runs or a dot while it waits for an approval.
 private struct TabTitle: View {
   let item: TabItem
   var isIconHidden = false
@@ -257,7 +257,7 @@ private struct TabTitle: View {
       if item.approvals > 0 {
         StatusDot(color: Flexoki.ye)
       } else if item.isRunning {
-        StatusDot(color: Flexoki.bl, isPulsing: true)
+        LoadingIcon()
       }
     }
   }

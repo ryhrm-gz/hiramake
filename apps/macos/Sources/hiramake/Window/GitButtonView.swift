@@ -43,7 +43,7 @@ private struct MainLabel: View {
   var body: some View {
     HStack(spacing: 6) {
       if state.running {
-        StatusDot(color: Flexoki.bl, isPulsing: true)
+        LoadingIcon(size: 14)
       } else {
         gitIcon(state.main.value).image(size: 16)
       }
