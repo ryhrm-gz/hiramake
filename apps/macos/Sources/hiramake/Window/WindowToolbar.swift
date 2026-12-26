@@ -110,6 +110,8 @@ extension NSImage {
       NSBezierPath(ovalIn: NSRect(x: bounds.maxX - dot, y: bounds.maxY - dot, width: dot, height: dot)).fill()
       return true
     }
+    // The dot hangs over the icon's edge, and the button stays as large as without it.
+    marked.alignmentRect = NSRect(x: dot / 2, y: dot / 2, width: self.size.width, height: self.size.height)
     marked.accessibilityDescription = accessibilityDescription
     return marked
   }
