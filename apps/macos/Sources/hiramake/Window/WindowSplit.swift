@@ -20,7 +20,8 @@ final class WindowSplit: NSSplitViewController {
     onToolbarHeight: @escaping (Double) -> Void
   ) {
     self.onSidebarWidth = onSidebarWidth
-    let list = NSHostingController(rootView: view)
+    let edge = SidebarEdge()
+    let list = NSHostingController(rootView: view.overlay(alignment: .trailing) { SidebarEdgeLine(edge: edge) })
     list.sizingOptions = []
     sidebar = NSSplitViewItem(sidebarWithViewController: list)
     sidebar.minimumThickness = 220
@@ -40,6 +41,7 @@ final class WindowSplit: NSSplitViewController {
     let main = NSSplitViewItem(viewController: content)
     main.automaticallyAdjustsSafeAreaInsets = true
     super.init(nibName: nil, bundle: nil)
+    splitView = EdgeSplitView(edge: edge)
     addSplitViewItem(sidebar)
     addSplitViewItem(main)
     // The system keeps the width by it, and whether the sidebar is open.
@@ -87,6 +89,48 @@ final class WindowSplit: NSSplitViewController {
     let width = sidebar.isCollapsed ? 0 : sidebar.viewController.view.frame.width
     if width > 0 { openWidth = width }
     onSidebarWidth(width, 0)
+  }
+}
+
+/// Whether the sidebar's edge is being dragged.
+@MainActor @Observable
+private final class SidebarEdge {
+  var isDragged = false
+}
+
+/// The line between the sidebar and the page, blue while it is dragged, as the side panel's (`ResizeEdge` in
+/// `SidePanel.ts`). Not under the pointer already, or it would flash whenever that passes.
+private struct SidebarEdgeLine: View {
+  let edge: SidebarEdge
+
+  var body: some View {
+    Rectangle()
+      .fill(edge.isDragged ? Flexoki.bl : Flexoki.ui)
+      .frame(width: edge.isDragged ? 2 : 1)
+      .ignoresSafeArea()
+      .allowsHitTesting(false)
+  }
+}
+
+/// Tells while the sidebar's edge is dragged.
+private final class EdgeSplitView: NSSplitView {
+  private let edge: SidebarEdge
+
+  init(edge: SidebarEdge) {
+    self.edge = edge
+    super.init(frame: .zero)
+    isVertical = true
+    dividerStyle = .thin
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
+
+  /// The system's returns only once the drag has ended.
+  override func mouseDown(with event: NSEvent) {
+    edge.isDragged = true
+    super.mouseDown(with: event)
+    edge.isDragged = false
   }
 }
 

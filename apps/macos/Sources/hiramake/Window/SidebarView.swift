@@ -29,7 +29,6 @@ struct SidebarView: View {
     }
     .foregroundStyle(Flexoki.tx)
     .background { Flexoki.side.ignoresSafeArea() }
-    .overlay(alignment: .trailing) { Rectangle().fill(Flexoki.ui).frame(width: 1).ignoresSafeArea() }
   }
 }
 
