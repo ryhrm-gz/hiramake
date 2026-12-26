@@ -23,7 +23,11 @@ public enum SettingsCategory: CaseIterable, Identifiable, Sendable {
   /// What its settings are called, for the search.
   private var terms: [String] {
     switch self {
-    case .general: ["外観", "テーマ", "ライト", "ダーク", "システム", "動作", "送信キー", "Enter", "改行", "応答中", "追加指示", "キュー", "Tab"]
+    case .general:
+      [
+        "外観", "テーマ", "ライト", "ダーク", "システム", "使用量の表示", "使用済み", "残り", "動作", "送信キー", "Enter", "改行",
+        "応答中", "追加指示", "キュー", "Tab",
+      ]
     case .notifications: ["承認待ち", "質問", "完了", "エラー", "サウンド", "音"]
     case .agents: ["Claude", "Antigravity", "権限モード", "デフォルトのモデル", "推論レベル", "Effort", "モデル"]
     case .git: ["メイン Worktree", "ブランチ", "リモート", "取り込む"]

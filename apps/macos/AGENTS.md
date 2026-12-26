@@ -58,12 +58,13 @@ In the line below the composer, at its end, is what is used of the 5 hours and t
 - The app draws it, as nothing of the page can be over the card and there is no room to open below it. The page keeps `--usage-width` clear at the end of the line (`ThreadFooter`). Without much room only the numbers are shown.
 - `UsageStore` (`HiramakeCore/Usage.swift`) asks `GET /providers/:provider/usage` when the window comes to the front, each minute while it is there, and when the number of running threads changes. It may ask as often as it likes: `UsageService` (`apps/server/src/providers`) decides when an agent is asked again, and keeps the last values when that fails.
 - Claude's come from the Agent SDK without a prompt, by a function the SDK calls experimental, so what it returns is read with a schema (`claudeUsage.ts`). Antigravity's come from `agy usage --json` (`antigravityUsage.ts`). Never take the token of `agy` to ask Google directly: its terms forbid that.
-- It has a color only from 75% (`ye`) and 90% (`re`).
+- By `Preferences.usageDisplay` the numbers and the bars tell what is used or what is left. The line has only the number; the popover and VoiceOver say 「残り」 with what is left.
+- It has a color only from 75% used (`ye`) and 90% (`re`), whichever of the two is shown.
 - The messages are in Swift too, held to the protocol by `Fixtures/usage.json` in the same way as the settings.
 
 # Settings window
 
-`Sources/hiramake/Settings` is the settings window in SwiftUI, a page for each `SettingsCategory`. What it shows and changes is in `HiramakeCore`: `SettingsStore` for the server's settings, which it reads each time the window comes to the front, and `Preferences` (in `UserDefaults`) for the app's own: the theme, the send key and the notifications.
+`Sources/hiramake/Settings` is the settings window in SwiftUI, a page for each `SettingsCategory`. What it shows and changes is in `HiramakeCore`: `SettingsStore` for the server's settings, which it reads each time the window comes to the front, and `Preferences` (in `UserDefaults`) for the app's own: the theme, how the usage is told, the send key and the notifications.
 
 - The server's settings are in Swift as well as in the protocol. For a new one, change `Settings` in `packages/protocol` and `Tests/HiramakeCoreTests/Fixtures/settings.json`, then `ServerSettings.swift`, `SettingsChange.swift` and the list in `ProtocolTests.swift`. `test/protocol.test.ts` and `ProtocolTests.swift` fail where the two sides differ, also in the providers, the permission modes and the effort levels.
 - Give a new setting words for the search in `SettingsCategory.swift`, and a new category an icon and a color in `SettingsSidebar.swift`.

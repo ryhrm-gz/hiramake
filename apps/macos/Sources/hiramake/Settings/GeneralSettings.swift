@@ -9,6 +9,11 @@ struct GeneralSettings: View {
     @Bindable var preferences = preferences
     Section("外観") {
       LabeledContent("テーマ") { ThemePicker(theme: $preferences.theme) }
+      SettingRow("使用量の表示", "メッセージ欄の下に、プランの上限のうち使った割合か、残りの割合を表示します。") {
+        Picker("使用量の表示", selection: $preferences.usageDisplay) {
+          ForEach(UsageDisplay.allCases) { Text($0.label) }
+        }
+      }
     }
     Section("動作") {
       SettingRow("送信キー", "メッセージの送信に使うキーです。改行は \(preferences.sendKey.lineBreakLabel) です。") {

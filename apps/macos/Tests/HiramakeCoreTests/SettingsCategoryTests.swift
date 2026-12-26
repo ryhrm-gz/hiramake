@@ -7,6 +7,7 @@ import Testing
   ("", SettingsCategory.groups),
   ("  ", SettingsCategory.groups),
   ("送信キー", [[.general]]),
+  ("使用量", [[.general]]),
   ("サウンド", [[.notifications]]),
   ("メイン", [[.git]]),
   ("claude", [[.agents]]),
@@ -46,17 +47,20 @@ func aSearchFindsTheCategoriesWithTheSetting(search: String, groups: [[SettingsC
   try await withTemporaryDefaults { defaults in
     let preferences = Preferences(defaults)
     #expect(preferences.theme == .system && preferences.sendKey == .modEnter && preferences.followUp == .steer)
+    #expect(preferences.usageDisplay == .used)
     #expect(preferences.notices == [.approval: .init(), .question: .init(), .completed: .init(), .failed: .init()])
     var changes = 0
     preferences.onChange = { changes += 1 }
     preferences.theme = .dark
     preferences.sendKey = .enter
     preferences.followUp = .queue
+    preferences.usageDisplay = .remaining
     preferences[.approval].sound = .file("Glass.aiff")
     preferences[.completed] = NoticeSetting(isOn: false, sound: .none)
-    #expect(changes == 5)
+    #expect(changes == 6)
     let read = Preferences(defaults)
     #expect(read.theme == .dark && read.sendKey == .enter && read.followUp == .queue)
+    #expect(read.usageDisplay == .remaining)
     #expect(read.notices == preferences.notices && read[.approval].sound == .file("Glass.aiff"))
   }
 }

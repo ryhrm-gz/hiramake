@@ -9,6 +9,7 @@ struct UsageLine: View {
 
   let provider: ProviderKind
   let usage: ProviderUsage?
+  let display: UsageDisplay
   /// Without them only the numbers are there, as there is little room.
   let hasBars: Bool
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -16,7 +17,7 @@ struct UsageLine: View {
   var body: some View {
     ZStack {
       if let usage, !usage.isEmpty {
-        UsageButton(provider: provider, usage: usage, hasBars: hasBars).transition(.opacity)
+        UsageButton(provider: provider, usage: usage, display: display, hasBars: hasBars).transition(.opacity)
       }
     }
     .frame(height: Self.height)
@@ -27,6 +28,7 @@ struct UsageLine: View {
 private struct UsageButton: View {
   let provider: ProviderKind
   let usage: ProviderUsage
+  let display: UsageDisplay
   let hasBars: Bool
   @State private var isHovered = false
   @State private var isOpen = false
@@ -42,8 +44,9 @@ private struct UsageButton: View {
           ForEach(usage.tightest, id: \.kind) { window in
             HStack(spacing: 5) {
               Text(window.kind.label)
-              if hasBars { UsageBar(window: window).frame(width: 32) }
-              Text("\(window.usedPercent)%").monospacedDigit().foregroundStyle(window.level.textColor ?? Flexoki.tx2)
+              if hasBars { UsageBar(window: window, display: display).frame(width: 32) }
+              Text("\(display.percent(of: window))%").monospacedDigit()
+                .foregroundStyle(window.level.textColor ?? Flexoki.tx2)
             }
           }
         }
@@ -61,16 +64,19 @@ private struct UsageButton: View {
     .buttonStyle(.plain)
     .onHover { isHovered = $0 }
     .help("\(provider.label) の使用量")
-    .instantPopover(isPresented: $isOpen, edge: .maxY) { UsageDetails(provider: provider, usage: usage) }
+    .instantPopover(isPresented: $isOpen, edge: .maxY) {
+      UsageDetails(provider: provider, usage: usage, display: display)
+    }
     .accessibilityLabel("\(provider.label) の使用量")
     .accessibilityValue(
       usage.windows.isEmpty
-        ? "取得できません" : usage.tightest.map { "\($0.kind.label) \($0.usedPercent)%" }.joined(separator: "、"))
+        ? "取得できません" : usage.tightest.map { "\($0.kind.label) \(display.text(of: $0))" }.joined(separator: "、"))
   }
 }
 
 private struct UsageBar: View {
   let window: UsageWindow
+  let display: UsageDisplay
 
   var body: some View {
     Capsule()
@@ -79,7 +85,8 @@ private struct UsageBar: View {
       .overlay(alignment: .leading) {
         GeometryReader { bar in
           // Never too short to be seen as one.
-          let width = window.usedPercent == 0 ? 0 : max(3, bar.size.width * Double(window.usedPercent) / 100)
+          let percent = display.percent(of: window)
+          let width = percent == 0 ? 0 : max(3, bar.size.width * Double(percent) / 100)
           Capsule().fill(window.level.barColor).frame(width: width)
         }
       }
@@ -109,6 +116,7 @@ extension UsageWindow.Level {
 private struct UsageDetails: View {
   let provider: ProviderKind
   let usage: ProviderUsage
+  let display: UsageDisplay
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -120,7 +128,7 @@ private struct UsageDetails: View {
       .accessibilityAddTraits(.isHeader)
       ForEach(usage.groups, id: \.first?.models) { windows in
         // The time left goes on while it is open.
-        TimelineView(.everyMinute) { UsageGroup(windows: windows, now: $0.date) }
+        TimelineView(.everyMinute) { UsageGroup(windows: windows, display: display, now: $0.date) }
       }
       if let error = usage.error {
         Text(usage.windows.isEmpty ? error : "最新の値を取得できませんでした。\(error)")
@@ -140,6 +148,7 @@ private struct UsageDetails: View {
 /// The limits that some models share, under their name if they are not for all.
 private struct UsageGroup: View {
   let windows: [UsageWindow]
+  let display: UsageDisplay
   let now: Date
 
   var body: some View {
@@ -152,10 +161,10 @@ private struct UsageGroup: View {
           HStack(spacing: 4) {
             Text(window.kind.label).foregroundStyle(Flexoki.tx2)
             Spacer(minLength: 0)
-            Text("\(window.usedPercent)%").monospacedDigit().foregroundStyle(window.level.textColor ?? Flexoki.tx)
+            Text(display.text(of: window)).monospacedDigit().foregroundStyle(window.level.textColor ?? Flexoki.tx)
           }
           .font(.system(size: 12))
-          UsageBar(window: window)
+          UsageBar(window: window, display: display)
           if let reset = window.resetText(now: now) {
             Text(reset).font(.system(size: 11)).monospacedDigit().foregroundStyle(Flexoki.tx2)
           }

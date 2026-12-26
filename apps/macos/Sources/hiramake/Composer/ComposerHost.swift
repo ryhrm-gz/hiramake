@@ -75,13 +75,16 @@ struct ComposerLayer: View {
           .onChange(of: place.covered ? .zero : rect, initial: true) { model.cardRect = $1 }
           .onDisappear { model.cardRect = .zero }
         let provider = composer.state.provider
-        UsageLine(provider: provider, usage: model.usage.usage[provider], hasBars: rect.width >= 480)
-          .id(composer.id)
-          .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.up) } action: { model.usageWidth = $0 }
-          .frame(width: rect.width, alignment: .trailing)
-          .opacity(place.covered ? 0 : 1)
-          .accessibilityHidden(place.covered)
-          .offset(x: rect.minX, y: rect.maxY)
+        UsageLine(
+          provider: provider, usage: model.usage.usage[provider], display: model.preferences.usageDisplay,
+          hasBars: rect.width >= 480
+        )
+        .id(composer.id)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.up) } action: { model.usageWidth = $0 }
+        .frame(width: rect.width, alignment: .trailing)
+        .opacity(place.covered ? 0 : 1)
+        .accessibilityHidden(place.covered)
+        .offset(x: rect.minX, y: rect.maxY)
         if model.completion.trigger != nil && !place.covered {
           PromptMenu(
             model: model, card: card, window: window.size, toolbarHeight: toolbarHeight, opensUp: variant == .reply)

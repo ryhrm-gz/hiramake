@@ -36,6 +36,13 @@ import Testing
   #expect(levels == [.normal, .normal, .high, .high, .critical, .critical])
 }
 
+@Test func aLimitIsToldByWhatIsUsedOrLeft() {
+  let windows = [0, 22, 100].map { UsageWindow(kind: .weekly, usedPercent: $0) }
+  #expect(windows.map(UsageDisplay.used.text) == ["0%", "22%", "100%"])
+  #expect(windows.map(UsageDisplay.remaining.text) == ["残り 100%", "残り 78%", "残り 0%"])
+  #expect(windows.map(UsageDisplay.remaining.percent) == [100, 78, 0])
+}
+
 @Test func theResetIsToldByTheTimeLeft() {
   let now = Date(timeIntervalSince1970: 1_798_095_000)
   func text(after minutes: Double) -> String? {

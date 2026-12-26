@@ -86,6 +86,35 @@ public enum FollowUp: String, CaseIterable, Identifiable, Sendable {
   }
 }
 
+/// How the usage of a plan is told: by what is used of a limit, or by what is left of it.
+public enum UsageDisplay: String, CaseIterable, Identifiable, Sendable {
+  case used, remaining
+
+  public var id: Self { self }
+
+  public var label: String {
+    switch self {
+    case .used: "使用済み"
+    case .remaining: "残り"
+    }
+  }
+
+  public func percent(of window: UsageWindow) -> Int {
+    switch self {
+    case .used: window.usedPercent
+    case .remaining: 100 - window.usedPercent
+    }
+  }
+
+  /// The percentage where there is room to say which one it is.
+  public func text(of window: UsageWindow) -> String {
+    switch self {
+    case .used: "\(percent(of: window))%"
+    case .remaining: "残り \(percent(of: window))%"
+    }
+  }
+}
+
 /// The settings of this app rather than the server, so they are there before it runs.
 @MainActor
 @Observable
@@ -99,6 +128,10 @@ public final class Preferences {
 
   public var followUp: FollowUp {
     didSet { save(followUp.rawValue, "followUp") }
+  }
+
+  public var usageDisplay: UsageDisplay {
+    didSet { save(usageDisplay.rawValue, "usageDisplay") }
   }
 
   /// Has every kind.
@@ -126,6 +159,7 @@ public final class Preferences {
     theme = defaults.string(forKey: "theme").flatMap(Theme.init) ?? .system
     sendKey = defaults.string(forKey: "sendKey").flatMap(SendKey.init) ?? .modEnter
     followUp = defaults.string(forKey: "followUp").flatMap(FollowUp.init) ?? .steer
+    usageDisplay = defaults.string(forKey: "usageDisplay").flatMap(UsageDisplay.init) ?? .used
     notices = Dictionary(
       uniqueKeysWithValues: ThreadNotice.Kind.allCases.map { kind in
         let sound = defaults.string(forKey: "notices.\(kind.rawValue).sound").map(NoticeSound.init)
