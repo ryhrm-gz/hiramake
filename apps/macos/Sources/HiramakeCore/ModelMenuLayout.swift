@@ -14,13 +14,14 @@ public struct ModelMenuLayout: Equatable, Sendable {
   /// Around the rows of a card.
   public static let padding = 6.0
   public static let dividerHeight = 9.0
-  private static let gap = 6.0
+  /// From the button.
+  static let gap = 6.0
   public static let menuWidth = 250.0
   private static let itemsWidth = 210.0
   /// The cards lie a little over each other, so that the pointer gets from one to the other.
   private static let overlap = 4.0
   /// From the edges of the screen.
-  private static let margin = 8.0
+  static let margin = 8.0
 
   let screen: CGRect
   /// How many choices each row has.

@@ -15,6 +15,17 @@ extension View {
   }
 }
 
+/// Between two groups of rows.
+struct MenuDivider: View {
+  var body: some View {
+    Rectangle()
+      .fill(Flexoki.tx.opacity(0.15))
+      .frame(height: 1)
+      .padding(.horizontal, 10)
+      .frame(height: ModelMenuLayout.dividerHeight)
+  }
+}
+
 struct MenuRow<Content: View>: View {
   let isHighlighted: Bool
   @ViewBuilder let content: Content

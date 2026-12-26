@@ -66,7 +66,7 @@ private struct MainLabel: View {
 private struct GitMenuButton: View {
   let items: [GitButtonState.Item]
   let onPick: (String) -> Void
-  @State private var menu = GitMenu()
+  @State private var menu = ListMenu(width: ModelMenuLayout.menuWidth)
 
   var body: some View {
     // The keys and VoiceOver press this one, the pointer what lies over it.
@@ -75,13 +75,22 @@ private struct GitMenuButton: View {
     }
     .overlay { PopupAnchor(popup: menu.popup, onPress: toggle).accessibilityHidden(true) }
     .modifier(GitButtonPart(isOpen: menu.popup.isOpen))
-    .onChange(of: items) { menu.update(items, onPick: onPick) }
+    .onChange(of: items) { menu.update([rows], onPick: pick) }
     .onDisappear { menu.popup.close() }
     .help("git の操作を選ぶ")
     .accessibilityLabel("git の操作を選ぶ")
   }
 
-  private func toggle() { menu.toggle(items, onPick: onPick) }
+  /// First what the button itself does, which is marked.
+  private var rows: [ListMenu.Item] {
+    items.enumerated().map { index, item in
+      ListMenu.Item(label: item.label, note: item.note, icon: gitIcon(item.value), isPicked: index == 0)
+    }
+  }
+
+  private func toggle() { menu.toggle([rows], onPick: pick) }
+
+  private func pick(_ index: Int) { onPick(items[index].value) }
 }
 
 /// Lit while the pointer is on it, as the glass is that of both halves.
@@ -94,6 +103,21 @@ private struct GitButtonPart: ViewModifier {
       .buttonStyle(.plain)
       .background { if isHovered || isOpen { Rectangle().fill(.quaternary.opacity(0.6)) } }
       .onHover { isHovered = $0 }
+  }
+}
+
+/// The icon of an operation, by the value that the page has for it (`gitOperations.ts`).
+private func gitIcon(_ value: String) -> PageIcon {
+  switch value {
+  case "commit": .gitCommit
+  case "commitAndPush": .cloudUpload
+  case "push": .arrowUp
+  case "createPullRequest": .gitPullRequest
+  case "mergeFromBase": .arrowDown
+  case "mergeIntoBase": .gitMerge
+  case "resolveConflicts": .wand
+  case "removeWorktree": .trash
+  default: .gitCommit
   }
 }
 

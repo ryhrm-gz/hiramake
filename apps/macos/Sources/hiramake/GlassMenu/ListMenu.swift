@@ -1,0 +1,164 @@
+import AppKit
+import HiramakeCore
+import SwiftUI
+
+/// An open menu of a single list, which stays until something is picked or another place is clicked. It looks as the
+/// menu of a model does.
+@MainActor
+@Observable
+final class ListMenu {
+  struct Item: Equatable {
+    let label: String
+    var note: String?
+    var icon: PageIcon?
+    var isPicked = false
+  }
+
+  let popup = MenuPopup()
+  /// With a line between them.
+  fileprivate private(set) var groups: [[Item]] = []
+  fileprivate private(set) var highlighted: Int?
+  /// How far the list is scrolled.
+  @ObservationIgnored fileprivate var offset = 0.0
+  @ObservationIgnored private var place: MenuPopup.Place?
+  /// Nil for one as wide as its longest label asks for.
+  @ObservationIgnored private let width: CGFloat?
+  /// Gets the item's place among those of all groups.
+  @ObservationIgnored private var onPick: (Int) -> Void = { _ in }
+
+  init(width: CGFloat? = nil) { self.width = width }
+
+  fileprivate var items: [Item] { groups.flatMap(\.self) }
+
+  func toggle(_ groups: [[Item]], onPick: @escaping (Int) -> Void) {
+    if let place = popup.toggled() { open(groups, at: place, onPick: onPick) }
+  }
+
+  private func open(_ groups: [[Item]], at place: MenuPopup.Place, onPick: @escaping (Int) -> Void) {
+    self.place = place
+    self.groups = groups.filter { !$0.isEmpty }
+    self.onPick = onPick
+    highlighted = nil
+    offset = 0
+    guard let layout else { return }
+    popup.open(
+      ListMenuCard(menu: self), area: layout.card,
+      onKey: { [weak self] in self?.takes($0) ?? false },
+      onPointer: { [weak self] in if $1 { self?.pointer(at: $0) } })
+  }
+
+  func update(_ groups: [[Item]], onPick: @escaping (Int) -> Void) {
+    self.onPick = onPick
+    guard popup.isOpen else { return }
+    self.groups = groups.filter { !$0.isEmpty }
+    if let highlighted, !canPick(highlighted) { self.highlighted = nil }
+    if let layout { popup.place(layout.card) }
+  }
+
+  private func canPick(_ index: Int) -> Bool { items.indices.contains(index) }
+
+  fileprivate func pick(_ index: Int) {
+    guard popup.isOpen, canPick(index) else { return }
+    popup.close()
+    onPick(index)
+  }
+
+  private var layout: ListMenuLayout? {
+    guard let place else { return nil }
+    let width = width ?? MenuRowWidth.fitting(items.map(\.label))
+    let groups = groups.map(\.count)
+    return ListMenuLayout(button: place.button, screen: place.screen, width: width, groups: groups)
+  }
+
+  private func pointer(at point: CGPoint) {
+    let index = layout?.row(at: point, offset: offset)
+    if index != highlighted { highlighted = index }
+  }
+
+  private func takes(_ event: NSEvent) -> Bool {
+    guard let key = MenuKey(event) else { return false }
+    switch key {
+    case .up: move(by: -1)
+    case .down: move(by: 1)
+    case .left, .right: break
+    case .pick: if let highlighted { pick(highlighted) }
+    case .close: popup.close()
+    }
+    return true
+  }
+
+  /// To the next one, around the ends, and at first to the one that is picked.
+  private func move(by step: Int) {
+    let items = items
+    guard !items.isEmpty else { return }
+    highlighted =
+      highlighted.map { ($0 + step + items.count) % items.count } ?? items.firstIndex(where: \.isPicked) ?? 0
+  }
+}
+
+/// How wide a card is by the labels of its rows, as the panel has to know that before they are drawn.
+@MainActor
+private enum MenuRowWidth {
+  private static let range = 210.0...400.0
+  /// The card's edges, the row's own and what is after the label: the least space and the check mark.
+  private static let around = 2 * ModelMenuLayout.padding + 2 * 10 + 6 + 8 + 6 + 14.0
+
+  static func fitting(_ labels: [String]) -> CGFloat {
+    let font = NSFont.systemFont(ofSize: 13, weight: .medium)
+    let longest = labels.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+    return min(max(longest.rounded(.up) + around, range.lowerBound), range.upperBound)
+  }
+}
+
+private struct ListMenuCard: View {
+  let menu: ListMenu
+
+  var body: some View {
+    ScrollViewReader { list in
+      ScrollView {
+        VStack(spacing: 0) {
+          ForEach(Array(menu.groups.enumerated()), id: \.offset) { index, group in
+            if index > 0 { MenuDivider() }
+            ListMenuGroup(menu: menu, items: group, first: menu.groups[..<index].reduce(0) { $0 + $1.count })
+          }
+        }
+        .padding(.vertical, ModelMenuLayout.padding)
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      .scrollIndicators(.never)
+      .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { menu.offset = $1 }
+      .onAppear { if let picked = menu.items.firstIndex(where: \.isPicked) { list.scrollTo(picked) } }
+      .onChange(of: menu.highlighted) { _, index in if let index { list.scrollTo(index) } }
+    }
+    .glassCard()
+    .padding(MenuPopup.margin)
+    .menuText()
+  }
+}
+
+private struct ListMenuGroup: View {
+  let menu: ListMenu
+  let items: [ListMenu.Item]
+  /// The place of its first item among those of all groups.
+  let first: Int
+
+  var body: some View {
+    ForEach(Array(items.enumerated()), id: \.offset) { offset, item in
+      let index = first + offset
+      Button {
+        menu.pick(index)
+      } label: {
+        MenuRow(isHighlighted: index == menu.highlighted) {
+          if let icon = item.icon { icon.image(size: 16).padding(.trailing, 2) }
+          Text(item.label).truncationMode(.middle)
+          Spacer(minLength: 8)
+          if let note = item.note { Text(note).font(.system(size: 12)).foregroundStyle(Flexoki.tx2).fixedSize() }
+          if item.isPicked { PageIcon.check.image(size: 14) }
+        }
+      }
+      .buttonStyle(.plain)
+      .accessibilityAddTraits(item.isPicked ? .isSelected : [])
+      .id(index)
+    }
+  }
+}

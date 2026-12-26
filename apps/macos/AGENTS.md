@@ -33,7 +33,8 @@ Wherever a model is picked, in the composer and in the settings, it is with `Mod
 - `ModelMenu` (`HiramakeCore`) is what there is to pick from. The composer's comes from the page (`ComposerState.modelMenu`), those of the settings from `SettingsStore` (`menu(for:)`, `defaultsMenu(of:)`). A default has the name of the model it stands for (`resolved`), and goes by that where it is picked.
 - `ModelPicking` (`HiramakeCore`) is the open one: its rows, what is highlighted, and what the pointer and the keys do. A row for the provider is there only with more than one to pick from, so not in a thread. `ModelMenuLayout` has the cards' places, by which both the views and the pointer go.
 - `ModelPickerPopup` opens it. A provider leaves it open, to pick its model next.
-- What it has in common with the git button's menu is in `Sources/hiramake/GlassMenu`, for any other that is to look the same: `MenuPopup` is the panel, which has the keyboard and stays until something is picked or another place is clicked, `PopupAnchor` its button, and `glassCard`, `menuText` and `MenuRow` the look. That one (`GitMenu.swift`) lists all that can be done, first what the button itself does, with a check mark. A pick does it at once.
+- `Sources/hiramake/GlassMenu` has what all such menus share, for any other that is to look the same: `MenuPopup` is the panel, which has the keyboard and stays until something is picked or another place is clicked, `PopupAnchor` its button, `GhostPopupButton` the ghost button, and `glassCard`, `menuText`, `MenuRow` and `MenuDivider` the look.
+- `ListMenu` is one with a single list, with a check mark at what is picked. `ListMenuLayout` (`HiramakeCore`) has its place and its rows. The git button's lists all that can be done, first what the button itself does, which is the marked one; a pick does it at once.
 
 # The prompt of a git action
 

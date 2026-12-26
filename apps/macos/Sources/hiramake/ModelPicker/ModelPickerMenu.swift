@@ -52,13 +52,7 @@ private struct SectionRows: View {
         }
         .accessibilityElement(children: .combine)
         // The model and the effort are of the provider.
-        if section == .provider && sections.count > 1 {
-          Rectangle()
-            .fill(Flexoki.tx.opacity(0.15))
-            .frame(height: 1)
-            .padding(.horizontal, 10)
-            .frame(height: ModelMenuLayout.dividerHeight)
-        }
+        if section == .provider && sections.count > 1 { MenuDivider() }
       }
     }
     .padding(.vertical, ModelMenuLayout.padding)
