@@ -18,6 +18,13 @@ const openTerminal = (props: { readonly terminalId: string; readonly cwd: string
   );
 
 /**
+ * xterm's scrollbar as a thin pill: the slider keeps its 14px to be grabbed by, and is only filled inside its border.
+ * xterm sets its `background` in a stylesheet of its own, which would undo the clip.
+ */
+const scrollbarClass =
+  "[&_.slider]:rounded-full [&_.slider]:border-4 [&_.slider]:border-transparent [&_.slider]:bg-clip-padding!";
+
+/**
  * One terminal, in a tab of its own. Its shell starts when the tab is first shown, and runs on while another is. The
  * parent closes the tab, and ends the shell with it.
  *
@@ -78,12 +85,12 @@ export const TerminalPanelNoDeps = Html.component({
               TerminalNotice(h, { ...retry, text: "ターミナルとの接続が切れました。", action: "再接続" }),
         h.div
           .key("body")
-          .class("flex-1 min-h-0 flex flex-col overflow-hidden py-1 px-2")
+          .class("flex-1 min-h-0 flex flex-col overflow-hidden py-1 pl-2")
           .children(
             opened > 0
               ? h.div
                   .key(`xterm:${opened}`)
-                  .class("flex-1 min-h-0 overflow-hidden size-full")
+                  .class("flex-1 min-h-0 overflow-hidden size-full", scrollbarClass)
                   .onMount(
                     AttachTerminal({ terminalId, takesKeyboard }).pipe(
                       Mount.map((event) => TerminalPanelMessage.TerminalMounted({ event })),
