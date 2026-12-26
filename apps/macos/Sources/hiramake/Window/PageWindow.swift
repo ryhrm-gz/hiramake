@@ -76,20 +76,6 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
     if !hasKeyboard { run("window.dispatchEvent(new Event('focus'))", [:]) }
   }
 
-  /// Gives the page the keyboard and the key that was pressed.
-  func press(_ event: NSEvent) {
-    takeKeyboard()
-    run(
-      """
-      document.body.dispatchEvent(
-        new KeyboardEvent('keydown', { key, ctrlKey, metaKey, bubbles: true, cancelable: true }));
-      """,
-      [
-        "key": event.charactersIgnoringModifiers ?? "", "ctrlKey": event.modifierFlags.contains(.control),
-        "metaKey": event.modifierFlags.contains(.command),
-      ])
-  }
-
   private var hasKeyboard: Bool {
     guard let webView, let responder = webView.window?.firstResponder as? NSView else { return false }
     return responder.isDescendant(of: webView)

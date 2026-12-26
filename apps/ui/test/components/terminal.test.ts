@@ -98,22 +98,20 @@ test("App opens each terminal in a tab of its own, and ends it with the tab", ()
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("App's shortcuts show the terminal last shown, or a new one, and hide it", () => {
+test("the app's shortcut shows the terminal last shown, or a new one, and hides it", () => {
   const featView = `worktree:${wtPath}`;
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     const panel = () => childProps(s, SidePanelNoDeps);
-    const toggleTerminal = (key: { readonly key: string; readonly ctrl?: boolean; readonly meta?: boolean }) =>
+    const toggleTerminal = () =>
       s
-        .fireDocument("keydown", { ...key, editable: true })
-        .expectDefaultPrevented()
+        .childEmit(PanelButtonsNoDeps, "panel-buttons", PanelButtonsAction.ToggledTerminal())
         .resolve(SaveLayout, Component.noop);
     s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
 
-    // Ctrl+` and Cmd+J, even while typing
-    toggleTerminal({ key: "`", ctrl: true });
+    toggleTerminal();
     expect(panel()).toMatchObject({ open: true, tabs: { items: ["terminal-1"], active: "terminal-1" } });
-    toggleTerminal({ key: "j", meta: true });
+    toggleTerminal();
     expect(panel()).toMatchObject({ open: false, tabs: { active: "terminal-1" } });
 
     // Of several, it is the one shown last
@@ -123,7 +121,7 @@ test("App's shortcuts show the terminal last shown, or a new one, and hide it", 
       .resolve(SaveLayout, Component.noop)
       .childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.SelectedTab({ tab: "changes" }))
       .resolve(SaveLayout, Component.noop);
-    toggleTerminal({ key: "j", meta: true });
+    toggleTerminal();
     expect(panel().tabs).toEqual({ items: ["terminal-1", "terminal-2", "changes"], active: "terminal-1" });
 
     // While the panel is full, hiding it is going back to the thread
@@ -131,9 +129,9 @@ test("App's shortcuts show the terminal last shown, or a new one, and hide it", 
       SaveLayout,
       Component.noop,
     );
-    toggleTerminal({ key: "j", meta: true });
+    toggleTerminal();
     expect(childProps(s, WorktreeViewNoDeps, featView).panel?.front).toBe(false);
-    toggleTerminal({ key: "j", meta: true });
+    toggleTerminal();
     expect(childProps(s, WorktreeViewNoDeps, featView).panel?.front).toBe(true);
     s.childEmit(WorktreeViewNoDeps, featView, TabBarAction.ClickedNewTerminal()).resolve(SaveLayout, Component.noop);
     expect(childProps(s, WorktreeViewNoDeps, featView).panel?.tabs.active).toBe("terminal-3");

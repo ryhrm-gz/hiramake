@@ -12,9 +12,9 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
   private let panel = NSToolbarItem(itemIdentifier: .panel)
   private static let iconSize = 18.0
 
-  init(frame: WindowFrame) {
+  init(frame: WindowFrame, preferences: Preferences) {
     self.frame = frame
-    let view = ToolbarHost(frame: frame)
+    let view = ToolbarHost(frame: frame, preferences: preferences)
     host = view
     super.init()
     view.translatesAutoresizingMaskIntoConstraints = false
@@ -35,7 +35,9 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
       item.action = action
     }
     Task { [weak self] in
-      for await state in Observations({ frame.panelButtons }) { self?.update(state) }
+      for await (state, shortcuts) in Observations({ (frame.panelButtons, preferences.shortcuts) }) {
+        self?.update(state, shortcuts)
+      }
     }
   }
 
@@ -52,7 +54,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
     window.titlebarAppearsTransparent = true
   }
 
-  private func update(_ state: PanelButtonsState?) {
+  private func update(_ state: PanelButtonsState?, _ shortcuts: Shortcuts) {
     // While the panel is full, its size is what there is to change.
     panelSize.isHidden = state?.open != true
     panel.isHidden = state == nil || state?.full == true
@@ -62,11 +64,12 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
     let isRunning = state?.terminalRunning == true
     set(panel, isRunning ? "サイドパネル（ターミナル実行中）" : "サイドパネル", icon: .panelRight)
     if isRunning { panel.image = panel.image?.markedAsRunning }
+    panelSize.toolTip = shortcuts.tip(panelSize.label, .toggleFullPanel)
+    panel.toolTip = shortcuts.tip(panel.label, .togglePanel)
   }
 
   private func set(_ item: NSToolbarItem, _ label: String, icon: PageIcon) {
     item.label = label
-    item.toolTip = label
     item.image = icon.nsImage(size: Self.iconSize, label: label)
   }
 
@@ -138,9 +141,9 @@ private final class ToolbarHost: NSHostingView<ToolbarView> {
   /// Only in full screen, where the toolbar is in a window of its own.
   private var fullScreenBar: FullScreenBar?
 
-  init(frame: WindowFrame) {
+  init(frame: WindowFrame, preferences: Preferences) {
     room = ToolbarRoom()
-    super.init(rootView: ToolbarView(frame: frame, room: room))
+    super.init(rootView: ToolbarView(frame: frame, preferences: preferences, room: room))
     sizingOptions = []
     safeAreaRegions = []
   }

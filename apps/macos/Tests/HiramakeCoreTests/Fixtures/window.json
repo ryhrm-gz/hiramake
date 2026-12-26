@@ -507,6 +507,13 @@
       }
     },
     {
+      "part": "PanelButtons",
+      "id": "",
+      "action": {
+        "_tag": "ToggledTerminal"
+      }
+    },
+    {
       "part": "Composer",
       "id": "t1",
       "action": {

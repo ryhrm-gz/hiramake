@@ -2,10 +2,12 @@ import Observation
 
 /// The pages of the settings window.
 public enum SettingsCategory: CaseIterable, Identifiable, Sendable {
-  case general, notifications, agents, git, worktree, projects
+  case general, notifications, shortcuts, agents, git, worktree, projects
 
   /// As the sidebar lists them.
-  public static let groups: [[SettingsCategory]] = [[.general, .notifications, .agents], [.git, .worktree, .projects]]
+  public static let groups: [[SettingsCategory]] = [
+    [.general, .notifications, .shortcuts, .agents], [.git, .worktree, .projects],
+  ]
 
   public var id: Self { self }
 
@@ -13,6 +15,7 @@ public enum SettingsCategory: CaseIterable, Identifiable, Sendable {
     switch self {
     case .general: "一般"
     case .notifications: "通知"
+    case .shortcuts: "ショートカット"
     case .agents: "エージェント"
     case .git: "Git"
     case .worktree: "Worktree"
@@ -29,6 +32,7 @@ public enum SettingsCategory: CaseIterable, Identifiable, Sendable {
         "応答中", "追加指示", "キュー", "Tab",
       ]
     case .notifications: ["承認待ち", "質問", "完了", "エラー", "サウンド", "音"]
+    case .shortcuts: ["キーボード", "キー"] + ShortcutCommand.allCases.map(\.title)
     case .agents:
       [
         "Claude", "Antigravity", "権限モード", "デフォルトのモデル", "推論レベル", "Effort", "モデル", "名前の自動生成", "命名",

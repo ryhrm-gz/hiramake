@@ -134,6 +134,14 @@ public final class Preferences {
     didSet { save(usageDisplay.rawValue, "usageDisplay") }
   }
 
+  public var shortcuts: Shortcuts {
+    didSet {
+      guard shortcuts != oldValue else { return }
+      defaults.set(shortcuts.stored, forKey: "shortcuts")
+      onChange()
+    }
+  }
+
   /// Has every kind.
   public private(set) var notices: [ThreadNotice.Kind: NoticeSetting] {
     didSet {
@@ -160,6 +168,7 @@ public final class Preferences {
     sendKey = defaults.string(forKey: "sendKey").flatMap(SendKey.init) ?? .modEnter
     followUp = defaults.string(forKey: "followUp").flatMap(FollowUp.init) ?? .steer
     usageDisplay = defaults.string(forKey: "usageDisplay").flatMap(UsageDisplay.init) ?? .used
+    shortcuts = Shortcuts(stored: defaults.dictionary(forKey: "shortcuts") as? [String: [String]] ?? [:])
     notices = Dictionary(
       uniqueKeysWithValues: ThreadNotice.Kind.allCases.map { kind in
         let sound = defaults.string(forKey: "notices.\(kind.rawValue).sound").map(NoticeSound.init)

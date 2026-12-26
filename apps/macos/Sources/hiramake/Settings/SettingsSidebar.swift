@@ -54,6 +54,7 @@ extension SettingsCategory {
     switch self {
     case .general: .settings
     case .notifications: .bell
+    case .shortcuts: .keyboard
     case .agents: .sparkles
     case .git: .gitBranch
     case .worktree: .stack
@@ -65,6 +66,7 @@ extension SettingsCategory {
     switch self {
     case .general: Flexoki.tx2
     case .notifications: Flexoki.re
+    case .shortcuts: Flexoki.cy
     case .agents: Flexoki.pu
     case .git: Flexoki.or
     case .worktree: Flexoki.gr

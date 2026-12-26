@@ -128,6 +128,22 @@ public final class WindowFrame {
     return asked > submits[composer.id] ?? 0
   }
 
+  /// What the page does for a command. Nil if it can't be done now, or is not the page's to do.
+  public func action(for command: ShortcutCommand) -> WindowAction? {
+    switch command {
+    case .newTab: tabBar.map { _ in .newTab }
+    case .replaceThread: tabBar?.canReplaceThread == true ? .replaceThread : nil
+    case .closeTab: tabBar?.closesShown
+    case .nextTab: tabBar?.selects(1)
+    case .previousTab: tabBar?.selects(-1)
+    // As with the buttons: while the panel is full, its size is what there is to change.
+    case .togglePanel: panelButtons?.full == false ? .togglePanel : nil
+    case .toggleFullPanel: panelButtons?.open == true ? .toggleFullPanel : nil
+    case .toggleTerminal: panelButtons.map { _ in .toggleTerminal }
+    case .toggleSidebar, .reload, .closeWindow: nil
+    }
+  }
+
   /// Has the page do it. What only picks or moves something shows at once, as the control that did it has already
   /// changed; the page then tells the same.
   public func perform(_ action: WindowAction) {

@@ -244,10 +244,6 @@ final class PromptTextView: NSTextView {
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
     guard window?.firstResponder === self, !hasMarkedText() else { return super.performKeyEquivalent(with: event) }
-    if event.isPageShortcut {
-      model?.onPageShortcut(event)
-      return true
-    }
     return Key.enter.contains(event.keyCode) && takesEnter(event) || super.performKeyEquivalent(with: event)
   }
 
@@ -491,15 +487,6 @@ extension NSTextView {
 
 extension NSEvent {
   var heldKeys: ModifierFlags { modifierFlags.intersection([.command, .control, .option, .shift]) }
-
-  /// Opens and closes a terminal: the ones in `App.ts`.
-  fileprivate var isPageShortcut: Bool {
-    switch heldKeys {
-    case .control: charactersIgnoringModifiers == "`"
-    case .command: charactersIgnoringModifiers?.lowercased() == "j"
-    default: false
-    }
-  }
 }
 
 /// `PromptTextView`, as high as its text until it scrolls.

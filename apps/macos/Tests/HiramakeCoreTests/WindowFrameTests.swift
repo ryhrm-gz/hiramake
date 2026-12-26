@@ -42,6 +42,7 @@ private let actions: [WindowAction] = [
   .closePanelTab(nil),
   .togglePanel,
   .toggleFullPanel,
+  .toggleTerminal,
   .composer(id: "t1", .edit(text: "hi", edit: 4)),
   .composer(id: "t1", .addFile(key: "k3", name: "b.png")),
   .composer(id: "t1", .uploadedFile(key: "k3", shot)),
@@ -266,6 +267,49 @@ private func tellPrompt(_ frame: WindowFrame, _ id: String, isOpen: Bool = true)
   #expect(frame.tabBar?.canReplaceThread == false)
   frame.perform(.selectTab(key: "new-1"))
   #expect(frame.tabBar?.canReplaceThread == false)
+}
+
+@MainActor
+@Test func aCommandIsForWhatIsShown() throws {
+  let frame = try frameWithEveryPart()
+  // The files are in front, of `t1`, `t2`, `new-1`, the changes and the files.
+  frame.perform(.selectFullPanelTab(.files))
+  #expect(frame.action(for: .closeTab) == .closeFullPanelTab(.files))
+  #expect(frame.action(for: .nextTab) == .selectTab(key: "t1"))
+  #expect(frame.action(for: .previousTab) == .selectFullPanelTab(.changes))
+  #expect(frame.action(for: .replaceThread) == nil)
+
+  frame.perform(.selectTab(key: "t2"))
+  #expect(frame.action(for: .closeTab) == .closeTab(key: "t2"))
+  #expect(frame.action(for: .nextTab) == .selectTab(key: "new-1"))
+  #expect(frame.action(for: .previousTab) == .selectTab(key: "t1"))
+  #expect(frame.action(for: .replaceThread) == .replaceThread)
+  #expect(frame.action(for: .toggleTerminal) == .toggleTerminal)
+}
+
+@MainActor
+@Test func aCommandWithNothingToDoItOnIsOff() throws {
+  let frame = WindowFrame()
+  #expect(ShortcutCommand.allCases.allSatisfy { frame.action(for: $0) == nil })
+  // The only tab there is.
+  let tab = #"""
+    { "key": "t1", "title": "", "provider": "claude", "running": false, "approvals": 0, "unread": false }
+    """#
+  try frame.receive(
+    Data(
+      #"{ "part": "TabBar", "id": "", "state": { "path": "/a", "activeKey": "t1", "tabs": [\#(tab)], "panel": null } }"#.utf8))
+  #expect(frame.action(for: .newTab) == .newTab && frame.action(for: .replaceThread) == .replaceThread)
+  #expect([.closeTab, .nextTab, .previousTab].allSatisfy { frame.action(for: $0) == nil })
+}
+
+@MainActor
+@Test(arguments: [(false, false, true, false), (true, false, true, true), (true, true, false, true)])
+func theSidePanelsCommandsGoByItsButtons(open: Bool, full: Bool, canToggle: Bool, canResize: Bool) throws {
+  let frame = WindowFrame()
+  let state = #"{ "open": \#(open), "full": \#(full), "terminalRunning": false }"#
+  try frame.receive(Data(#"{ "part": "PanelButtons", "id": "", "state": \#(state) }"#.utf8))
+  #expect((frame.action(for: .togglePanel) != nil) == canToggle)
+  #expect((frame.action(for: .toggleFullPanel) != nil) == canResize)
 }
 
 @Test func aPanelWithoutTabsHasItsLauncher() {

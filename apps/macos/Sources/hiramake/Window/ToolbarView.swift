@@ -6,6 +6,7 @@ import SwiftUI
 /// under the toolbar.
 struct ToolbarView: View {
   let frame: WindowFrame
+  let preferences: Preferences
   let room: ToolbarRoom
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -18,7 +19,7 @@ struct ToolbarView: View {
       ZStack(alignment: .leading) {
         HStack(spacing: 8) {
           if let tabBar = frame.tabBar {
-            WorktreeTabs(frame: frame, state: tabBar)
+            WorktreeTabs(frame: frame, shortcuts: preferences.shortcuts, state: tabBar)
           } else {
             // Without a project there are no tabs. The window can be dragged by their place, which the toolbar's view
             // keeps from the system.
@@ -59,6 +60,7 @@ struct ToolbarView: View {
 /// The shown worktree's tabs. The only one there is has no tab bar, just its title, and can't be closed.
 private struct WorktreeTabs: View {
   let frame: WindowFrame
+  let shortcuts: Shortcuts
   let state: TabBarState
 
   var body: some View {
@@ -97,7 +99,7 @@ private struct WorktreeTabs: View {
       TabBarButtonLabel(title: "新しいスレッドに切り替える", icon: .pencil)
     }
     .modifier(TabBarButtonStyle())
-    .help("このスレッドを閉じて、新しいスレッドを始める（⌘N）")
+    .help(shortcuts.tip("このスレッドを閉じて、新しいスレッドを始める", .replaceThread))
   }
 
   @ViewBuilder private var newTab: some View {
@@ -108,7 +110,7 @@ private struct WorktreeTabs: View {
         TabBarButtonLabel(title: "新しいタブ", icon: .plus)
       }
       .modifier(TabBarButtonStyle())
-      .help("新しいタブ")
+      .help(shortcuts.tip("新しいタブ", .newTab))
     } else {
       PanelTabMenu(
         onNewThread: { frame.perform(.newTab) },

@@ -17,10 +17,6 @@ export type TerminalMountEvent = typeof TerminalMountEvent.Type;
 const encodeClientMessage = Schema.encodeSync(Schema.fromJsonString(TerminalClientMessage));
 const decodeServerMessage = Schema.decodeUnknownOption(Schema.fromJsonString(TerminalServerMessage));
 
-const isToggleShortcut = (ev: KeyboardEvent): boolean =>
-  (ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key === "`") ||
-  (ev.metaKey && !ev.ctrlKey && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === "j");
-
 const isNativeClipboardShortcut = (ev: KeyboardEvent, term: XTerm): boolean => {
   if (!ev.metaKey || ev.ctrlKey || ev.altKey || ev.shiftKey) return false;
   const key = ev.key.toLowerCase();
@@ -108,7 +104,7 @@ export const AttachTerminal = Mount.makeStream(
           // WebGL2 unavailable; fall back to the default DOM renderer.
         }
 
-        term.attachCustomKeyEventHandler((ev) => !isToggleShortcut(ev) && !isNativeClipboardShortcut(ev, term));
+        term.attachCustomKeyEventHandler((ev) => !isNativeClipboardShortcut(ev, term));
 
         const ws = sockets.open(wsUrl);
         ws.binaryType = "arraybuffer";

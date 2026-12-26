@@ -63,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// The page follows the app's appearance too (`color-scheme` in `global.css`).
   private func applyPreferences() {
     NSApp.appearance = preferences.theme.appearance
+    MainMenu.show(preferences.shortcuts)
     askForNotifications()
   }
 
@@ -156,6 +157,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     window.show()
   }
 
+  /// From the menu, while the main window is not there to take it. A window without tabs closes itself.
+  @objc func runCommand(_ sender: NSMenuItem) {
+    if sender.command == .closeTab { NSApp.keyWindow?.performClose(nil) }
+  }
+
   /// From a notification, which may have launched the app, or from the menu.
   private func openThread(_ threadId: String) {
     window.openThread(threadId)
@@ -178,6 +184,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func couldNotOpen(_ error: Error) {
     hasPage = false
     Alerts.couldNotOpen(reason: error.localizedDescription)
+  }
+}
+
+extension AppDelegate: NSMenuItemValidation {
+  func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    item.command.map { $0 == .closeTab && NSApp.keyWindow != nil } ?? true
   }
 }
 

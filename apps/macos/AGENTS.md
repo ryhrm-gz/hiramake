@@ -20,7 +20,7 @@
 - `PromptTextView` is an `NSTextView` with TextKit 1, whose attachment cells draw a file or a skill as a chip (`MentionChip`). A chip is one character there; `PromptText` (`HiramakeCore`) turns the message into text and chips and back, in the forms the server reads. Each tab has a text box of its own, made from the page's draft when the tab is shown, so undo does not go back further than that.
 - A passage that is commented on in the page, of a reply, a tool or a diff, comes in the draft's text as a Markdown quote. Those in `draft.quotes` are chips too, and any other quote is the user's own text. Once one is added the text box takes the keyboard, and when `draft.submits` goes up the message is sent as with the send key. The page may ask for that before the composer is shown, so `WindowFrame.takeSubmit` keeps what was already done, not the text box.
 - Every change goes to the page at once, with a number (`edit`). The page's text is taken only when it has the last number, or typing would be undone by its own echo.
-- Keys go to the input method first while its text is marked, then to the menu, then to the send key. Ctrl+` and ⌘J are the page's (`onPageShortcut`). What a script of the page focuses, such as a terminal, asks for the keyboard with the message handler `keyboard`.
+- Keys go to the input method first while its text is marked, then to the menu, then to the send key. The user's own shortcuts come before all of these (`Shortcuts`, below). What a script of the page focuses, such as a terminal, asks for the keyboard with the message handler `keyboard`.
 - While a turn runs, the send key does what is set for it (`Preferences.followUp`: steer, or queue), and Tab the other, but only with something to send; else Tab goes to the next control. `FollowUpTab` tells so on the card's edge, in the room the card has from the page, so what opens at the card's top goes by `tabHeight`.
 - `PromptCompletion` is the menu for `@` and `/`, and `FileUploads` hands files to the server; both use `ServerClient`. For the skills an agent has to start, so the server keeps them (`ProviderService`): the menu shows those at once, and in their place those of now when they have been read. Don't keep them here too, or they get older than the server allows. The message's files are only ids to the page, so their images are kept here.
 - Copies, cuts and drags carry the text a chip stands for, and what is pasted is always plain. `PasteboardFiles` tells a pasted file from text that an app also offers a picture of.
@@ -67,7 +67,7 @@ In the line below the composer, at its end, is what is used of the 5 hours and t
 
 # Settings window
 
-`Sources/hiramake/Settings` is the settings window in SwiftUI, a page for each `SettingsCategory`. What it shows and changes is in `HiramakeCore`: `SettingsStore` for the server's settings, which it reads each time the window comes to the front, and `Preferences` (in `UserDefaults`) for the app's own: the theme, how the usage is told, the send key and the notifications.
+`Sources/hiramake/Settings` is the settings window in SwiftUI, a page for each `SettingsCategory`. What it shows and changes is in `HiramakeCore`: `SettingsStore` for the server's settings, which it reads each time the window comes to the front, and `Preferences` (in `UserDefaults`) for the app's own: the theme, how the usage is told, the send key, the shortcuts and the notifications.
 
 - The server's settings are in Swift as well as in the protocol. For a new one, change `Settings` in `packages/protocol` and `Tests/HiramakeCoreTests/Fixtures/settings.json`, then `ServerSettings.swift`, `SettingsChange.swift` and the list in `ProtocolTests.swift`. `test/protocol.test.ts` and `ProtocolTests.swift` fail where the two sides differ, also in the providers, the permission modes and the effort levels.
 - Give a new setting words for the search in `SettingsCategory.swift`, and a new category an icon and a color in `SettingsSidebar.swift`.
@@ -75,6 +75,18 @@ In the line below the composer, at its end, is what is used of the 5 hours and t
 - There is no button that saves. A control saves at once (`SettingsStore.save`). What is typed in saves when the field loses the focus, the page or the window goes away, or the app quits, never while it is half typed: keep it in `SettingsStore` until then, as `typedCommands` does. Pick a folder with a menu and the system's dialog rather than a field for its path.
 - An error is never at the top of the page: what was not saved is in an alert (`saveError`), and what could not be read has a `Notice` in its place.
 - `Flexoki.swift` (the main window uses it too) is written by `flexoki.ts` from the UI's `theme.css`, on each build. Change a color there, not here.
+
+# Shortcuts
+
+The shortcuts of the main window are the app's own `Preferences.shortcuts`, set on the page 「ショートカット」. The page (`apps/ui`) has none that act on the window.
+
+- `ShortcutCommand` (`HiramakeCore`) is what can have one, with its title and its standard shortcuts. For a new command, give it a place in `groups`, a menu item in `MainMenu.swift`, and what it does in `WindowFrame.action(for:)`, or in `MainWindow.run` if the page has no part in it. A `WindowAction` that is new also needs the protocol.
+- `MainWindow` takes the keys before the page and the composer do (`takesShortcut`), or a terminal would get them. It goes by all shortcuts of a command, the menu shows only the first. Only the input method comes before, while its text is marked.
+- Only what differs from the standard is kept, so a new standard reaches everyone who has not changed that command.
+- A shortcut has ⌘ or ⌃, or is a function key. It is kept by what the key types without Shift. `KeyPress.matches` also takes what it types with Shift, as ⌃` is ⌃⇧@ on a Japanese keyboard.
+- ⌘W closes a tab, and the window when there is only one, or in a window without tabs (`AppDelegate.runCommand`).
+- `ShortcutRecorder` takes the next key in the settings. It refuses one that another command has, or a fixed menu item (`MainMenu.fixedTitle`), and says which.
+- A tip that names a shortcut gets it from `Shortcuts.tip`, never in its text.
 
 # Notifications
 

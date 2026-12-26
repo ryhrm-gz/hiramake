@@ -174,7 +174,12 @@ export const PanelButtonsState = Schema.Struct({
 });
 export type PanelButtonsState = typeof PanelButtonsState.Type;
 
-export const PanelButtonsAction = UiSchema.TaggedEnum({ Toggled: {}, ToggledFull: {} });
+export const PanelButtonsAction = UiSchema.TaggedEnum({
+  Toggled: {},
+  ToggledFull: {},
+  /** By its shortcut or the menu: there is no button for it. */
+  ToggledTerminal: {},
+});
 export type PanelButtonsAction = typeof PanelButtonsAction.Type;
 
 /** A message that is being written. */

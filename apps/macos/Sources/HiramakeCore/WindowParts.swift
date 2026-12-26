@@ -145,6 +145,22 @@ public struct TabBarState: Decodable, Equatable, Sendable {
   public var canReplaceThread: Bool {
     panel?.front != true && tabs.contains { $0.key == activeKey && $0.provider != nil && !$0.running }
   }
+
+  /// What closes the shown tab. The only one there is can't be closed.
+  var closesShown: WindowAction? {
+    guard tabs.count + (panel?.tabs.shown.count ?? 0) > 1 else { return nil }
+    if let panel, panel.front { return .closeFullPanelTab(panel.tabs.active) }
+    return activeKey.map { .closeTab(key: $0) }
+  }
+
+  /// What selects the tab that is as many after the shown one. The first comes after the last.
+  func selects(_ offset: Int) -> WindowAction? {
+    let threads = tabs.map { WindowAction.selectTab(key: $0.key) }
+    let all = threads + (panel?.tabs.shown ?? []).map(WindowAction.selectFullPanelTab)
+    let shown = panel.flatMap { $0.front ? .selectFullPanelTab($0.tabs.active) : nil } ?? activeKey.map(WindowAction.selectTab)
+    guard all.count > 1, let index = all.firstIndex(where: { $0 == shown }) else { return nil }
+    return all[(index + offset + all.count) % all.count]
+  }
 }
 
 /// What git can do in the shown worktree. There is none while it can do nothing.
@@ -244,6 +260,8 @@ public enum WindowAction: Equatable, Sendable {
 
   case togglePanel
   case toggleFullPanel
+  /// Shows a terminal in the side panel, or hides the one that is shown.
+  case toggleTerminal
 
   /// In the composer of the tab with this id.
   case composer(id: String, ComposerAction)
@@ -295,6 +313,7 @@ public enum WindowAction: Equatable, Sendable {
     case .closePanelTab(let item): (.sidePanel, action("ClosedTab", tab(item)))
     case .togglePanel: (.panelButtons, action("Toggled"))
     case .toggleFullPanel: (.panelButtons, action("ToggledFull"))
+    case .toggleTerminal: (.panelButtons, action("ToggledTerminal"))
     case .composer(_, let action): (.composer, action.message)
     case .closeGitPrompt: (.gitPrompt, action("Closed"))
     case .closeCommentForm: (.commentForm, action("Closed"))

@@ -1,7 +1,8 @@
 import AppKit
+import HiramakeCore
 
 /// The menus at the top of the screen while a window is open. The shortcuts for copying, pasting and the like work
-/// only because they are in here.
+/// only because they are in here. Those of the `ShortcutCommand`s are the user's own (`show`).
 @MainActor
 enum MainMenu {
   static func make() -> NSMenu {
@@ -21,7 +22,7 @@ enum MainMenu {
             .separator(),
             item("hiramake を終了", #selector(NSApplication.terminate), "q"),
           ]),
-        submenu("ファイル", [item("新しいスレッドに切り替える", #selector(MainWindow.replaceThread), "n")]),
+        submenu("ファイル", [item(.newTab), item(.replaceThread), .separator(), item(.closeTab)]),
         submenu(
           "編集",
           [
@@ -36,18 +37,37 @@ enum MainMenu {
         submenu(
           "表示",
           [
-            item("再読み込み", #selector(MainWindow.reload), "r"),
+            item(.toggleSidebar), item(.togglePanel), item(.toggleFullPanel), item(.toggleTerminal),
+            .separator(),
+            item(.reload),
             item("フルスクリーンにする", #selector(NSWindow.toggleFullScreen), "f", [.command, .control]),
           ]),
         submenu(
           "ウインドウ",
           [
-            item("閉じる", #selector(NSWindow.performClose), "w"),
+            // Every window takes this one.
+            item(.closeWindow, #selector(NSWindow.performClose)),
             item("しまう", #selector(NSWindow.performMiniaturize), "m"),
             item("拡大／縮小", #selector(NSWindow.performZoom)),
+            .separator(),
+            item(.nextTab), item(.previousTab),
           ]),
       ])
   }
+
+  /// Has the items show the shortcuts. A menu has room for one of each command; `MainWindow` takes them all.
+  static func show(_ shortcuts: Shortcuts) {
+    for item in items {
+      if let command = item.command { item.shortcut = shortcuts[command].first }
+    }
+  }
+
+  /// What a shortcut does that is not the user's to change.
+  static func fixedTitle(for press: KeyPress) -> String? {
+    items.first { $0.command == nil && $0.shortcut.map(press.matches) == true }?.title
+  }
+
+  private static var items: [NSMenuItem] { NSApp.mainMenu?.items.flatMap { $0.submenu?.items ?? [] } ?? [] }
 
   private static func menu(_ title: String, _ items: [NSMenuItem]) -> NSMenu {
     let menu = NSMenu(title: title)
@@ -68,4 +88,16 @@ enum MainMenu {
     item.keyEquivalentModifierMask = modifiers
     return item
   }
+
+  private static func item(
+    _ command: ShortcutCommand, _ action: Selector = #selector(MainWindow.runCommand)
+  ) -> NSMenuItem {
+    let item = item(command.title, action)
+    item.representedObject = command
+    return item
+  }
+}
+
+extension NSMenuItem {
+  var command: ShortcutCommand? { representedObject as? ShortcutCommand }
 }

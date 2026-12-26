@@ -9,6 +9,9 @@ import Testing
   ("送信キー", [[.general]]),
   ("使用量", [[.general]]),
   ("サウンド", [[.notifications]]),
+  ("ショートカットキー", []),
+  ("ショートカット", [[.shortcuts]]),
+  ("再読み込み", [[.shortcuts]]),
   ("メイン", [[.git]]),
   ("claude", [[.agents]]),
   ("モデル", [[.agents]]),
@@ -58,12 +61,15 @@ func aSearchFindsTheCategoriesWithTheSetting(search: String, groups: [[SettingsC
     preferences.sendKey = .enter
     preferences.followUp = .queue
     preferences.usageDisplay = .remaining
+    preferences.shortcuts[.newTab] = []
+    preferences.shortcuts[.newTab] = []
     preferences[.approval].sound = .file("Glass.aiff")
     preferences[.completed] = NoticeSetting(isOn: false, sound: .none)
-    #expect(changes == 6)
+    #expect(changes == 7)
     let read = Preferences(defaults)
     #expect(read.theme == .dark && read.sendKey == .enter && read.followUp == .queue)
     #expect(read.usageDisplay == .remaining)
+    #expect(read.shortcuts == preferences.shortcuts && read.shortcuts[.newTab].isEmpty)
     #expect(read.notices == preferences.notices && read[.approval].sound == .file("Glass.aiff"))
   }
 }

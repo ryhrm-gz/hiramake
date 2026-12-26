@@ -431,6 +431,7 @@ const sidePanel = AppDef.fragment((h, model: AppModel) => {
       onEmit: {
         Toggled: () => AppMessage.ToggledSidePanel(),
         ToggledFull: () => AppMessage.ToggledFullSidePanel(),
+        ToggledTerminal: () => AppMessage.ToggledTerminal(),
       },
     }),
     gitButton(h, model, workspaceResult.value, entry),
@@ -658,11 +659,6 @@ export const AppNoDeps = AppDef.make({
         Subscription.make("shown-worktree", shownPath, (path) =>
           Stream.fromEffect(ShownWorktree.use((shown) => Ref.set(shown, path))).pipe(Stream.drain),
         ),
-      shownPath !== null &&
-        HtmlSubscription.shortcuts([
-          { key: "`", ctrl: true, whileTyping: true, message: AppMessage.ToggledTerminal() },
-          { key: "j", meta: true, shift: false, whileTyping: true, message: AppMessage.ToggledTerminal() },
-        ]),
     ];
   },
   update: {

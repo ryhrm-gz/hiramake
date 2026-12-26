@@ -39,8 +39,6 @@ final class ComposerModel {
   @ObservationIgnored weak var textView: PromptTextView?
   @ObservationIgnored var onHeight: (Double) -> Void = { _ in }
   @ObservationIgnored var onUsageWidth: (Double) -> Void = { _ in }
-  /// Gives the page a key that is its own, though the text box has the keyboard.
-  @ObservationIgnored var onPageShortcut: (NSEvent) -> Void = { _ in }
 
   init(frame: WindowFrame, usage: UsageStore, preferences: Preferences) {
     self.frame = frame

@@ -18,6 +18,7 @@ final class MainWindow: NSObject {
   private let gitPrompt: GitPromptPopover
   private let comments: CommentPopovers
   private let usage = UsageStore()
+  private let preferences: Preferences
   private var background: NSKeyValueObservation?
   private var page: URL?
   /// Whether `page` is of the server that runs now. That of one before stays in the window until the next is loaded.
@@ -43,13 +44,13 @@ final class MainWindow: NSObject {
     self.pageWindow = pageWindow
     webView = WKWebView(frame: .zero, configuration: configuration)
     pageWindow.attach(to: webView)
-    toolbar = WindowToolbar(frame: frame)
+    self.preferences = preferences
+    toolbar = WindowToolbar(frame: frame, preferences: preferences)
     composer = ComposerModel(frame: frame, usage: usage, preferences: preferences)
     gitPrompt = GitPromptPopover(frame: frame, page: webView)
     comments = CommentPopovers(frame: frame, page: webView)
     composer.onHeight = { pageWindow.setComposerHeight($0) }
     composer.onUsageWidth = { pageWindow.setUsageWidth($0) }
-    composer.onPageShortcut = { pageWindow.press($0) }
     webView.allowsLinkPreview = false
     #if DEBUG
       webView.isInspectable = true
@@ -83,6 +84,10 @@ final class MainWindow: NSObject {
     }
     for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
       NotificationCenter.default.addObserver(self, selector: #selector(frontChanged), name: name, object: nil)
+    }
+    // Before the page and the composer, so that a terminal or a text box doesn't take them for its own.
+    NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      self?.takesShortcut(event) == true ? nil : event
     }
     Task { [weak self, frame] in
       for await error in Observations({ frame.sidebar?.error }) {
@@ -146,12 +151,42 @@ final class MainWindow: NSObject {
     usage.connect(to: client)
   }
 
-  @objc func reload(_ sender: Any?) {
-    webView.reload()
+  /// From the menu.
+  @objc func runCommand(_ sender: NSMenuItem) {
+    guard let command = sender.command else { return }
+    // Of a window over this one, such as that about the app, which has no tabs.
+    if command == .closeTab, let key = NSApp.keyWindow, key !== window, key.styleMask.contains(.closable) {
+      return key.performClose(nil)
+    }
+    run(command)
   }
 
-  @objc func replaceThread(_ sender: Any?) {
-    frame.perform(.replaceThread)
+  private func run(_ command: ShortcutCommand) {
+    switch command {
+    case .toggleSidebar: (window.contentViewController as? WindowSplit)?.toggleSidebar(nil)
+    case .reload: webView.reload()
+    case .closeWindow: window.performClose(nil)
+    // The only tab there is goes with the window, as in a browser.
+    case .closeTab where frame.action(for: .closeTab) == nil: window.performClose(nil)
+    default: if let action = frame.action(for: command) { frame.perform(action) }
+    }
+  }
+
+  private func canRun(_ command: ShortcutCommand) -> Bool {
+    switch command {
+    case .toggleSidebar, .reload, .closeTab, .closeWindow: true
+    default: frame.action(for: command) != nil
+    }
+  }
+
+  /// Also if there is nothing to do now, or the key would reach a terminal only at times.
+  private func takesShortcut(_ event: NSEvent) -> Bool {
+    // The input method has the keys until its text is settled.
+    guard event.window === window, (window.firstResponder as? NSTextView)?.hasMarkedText() != true,
+      let command = event.keyPress.flatMap(preferences.shortcuts.command)
+    else { return false }
+    if !event.isARepeat || command.repeats { run(command) }
+    return true
   }
 
   private func openElsewhere(_ url: URL) {
@@ -170,7 +205,7 @@ final class MainWindow: NSObject {
 
 extension MainWindow: NSMenuItemValidation {
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
-    item.action != #selector(replaceThread) || frame.tabBar?.canReplaceThread == true
+    item.command.map(canRun) ?? true
   }
 }
 
