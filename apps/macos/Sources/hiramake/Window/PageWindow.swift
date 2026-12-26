@@ -11,6 +11,7 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
   private var toolbarHeight = 0.0
   private var composerHeight: Double?
   private var usageWidth = 0.0
+  private var isInFront = false
 
   /// Before the web view is made, as `configuration` is copied then.
   init(frame: WindowFrame, configuration: WKWebViewConfiguration) {
@@ -32,6 +33,7 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
     sendToolbarHeight()
     sendComposerHeight()
     sendUsageWidth()
+    sendInFront()
   }
 
   /// Moves the page's content along with the sidebar, over as many seconds as that takes.
@@ -60,6 +62,13 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
     guard width != usageWidth else { return }
     usageWidth = width
     sendUsageWidth()
+  }
+
+  /// Tells the page whether the user has it before them, and so has read the thread it shows.
+  func setInFront(_ inFront: Bool) {
+    guard inFront != isInFront else { return }
+    isInFront = inFront
+    sendInFront()
   }
 
   /// The window has come to the front. The page knows by itself only while it has the keyboard.
@@ -131,6 +140,10 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
 
   private func sendUsageWidth() {
     run("document.documentElement.style.setProperty('--usage-width', `${width}px`)", ["width": usageWidth])
+  }
+
+  private func sendInFront() {
+    run("document.documentElement.dataset.inFront = inFront", ["inFront": isInFront])
   }
 
   private func run(_ script: String, _ arguments: [String: Any]) {

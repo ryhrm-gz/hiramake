@@ -164,6 +164,14 @@ export const projectDisambiguator = (
 export const projectPendingApprovalCount = (threads: ReadonlyArray<ThreadState>): number =>
   threads.reduce((total, thread) => total + thread.pendingApprovals.length, 0);
 
+/** How many of the threads have ended a turn that the user has not seen. `watched` is the one before them now. */
+export const unreadThreadCount = (threads: ReadonlyArray<ThreadState>, watched: string | null): number =>
+  threads.filter((thread) => isThreadUnread(thread, watched)).length;
+
+/** The server hears only a moment later that the user saw a turn end, so the thread before them never counts. */
+export const isThreadUnread = (thread: ThreadState, watched: string | null): boolean =>
+  thread.unread && thread.threadId !== watched;
+
 export const providerLabel = (provider: ProviderKind): string => {
   switch (provider) {
     case "claude":

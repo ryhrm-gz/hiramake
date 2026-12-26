@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { Effect, Stream } from "effect";
 import { ConfirmRemoveProject, CopyText } from "../src/services/Commands";
 import { ThreadsToOpen } from "../src/services/ThreadsToOpen";
+import { WindowInFront } from "../src/services/WindowInFront";
 import { setGlobal } from "./globals";
 
 test("confirming and copying use the browser's own dialog and clipboard", async () => {
@@ -34,7 +35,7 @@ test("confirming and copying use the browser's own dialog and clipboard", async 
 
 /** The page's root, whose attributes the app sets. */
 const makeRoot = () => {
-  const dataset: { openThread?: string } = {};
+  const dataset: { openThread?: string; inFront?: string } = {};
   setGlobal("document", { documentElement: { dataset } });
   const root = { dataset, changed: () => {} };
   setGlobal(
@@ -71,4 +72,24 @@ test("a thread that the app asks for is opened once, also one from before the pa
     );
   }).pipe(Effect.provide(ThreadsToOpen.layer), Effect.runPromise);
   expect(seen).toEqual(["t1", "t2"]);
+});
+
+test("the app tells whether its window is in front, also before the page asks", async () => {
+  const root = makeRoot();
+  root.dataset.inFront = "true";
+  const told: Array<boolean> = [];
+  await Effect.gen(function* () {
+    const inFront = yield* WindowInFront;
+    yield* inFront.pipe(
+      Stream.take(2),
+      Stream.runForEach((value) =>
+        Effect.sync(() => {
+          told.push(value);
+          root.dataset.inFront = "false";
+          root.changed();
+        }),
+      ),
+    );
+  }).pipe(Effect.provide(WindowInFront.layer), Effect.runPromise);
+  expect(told).toEqual([true, false]);
 });

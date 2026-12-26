@@ -6,6 +6,7 @@ import { ProviderKind, ThreadStatus, type WorkspaceState } from "@hiramake/proto
 import {
   archivedWorktreeOf,
   historyForWorktree,
+  isThreadUnread,
   providerLabel,
   threadTitle,
   type WorktreeEntry,
@@ -25,6 +26,7 @@ const HistoryThreadItem = Schema.Struct({
   title: Schema.String,
   removedBranch: Schema.NullOr(Schema.String),
   approvalCount: Schema.Int,
+  unread: Schema.Boolean,
   status: ThreadStatus,
 });
 type HistoryThreadItem = typeof HistoryThreadItem.Type;
@@ -54,7 +56,10 @@ type H = Html.H<ThreadHistoryMessage>;
 export const buildThreadHistoryProps = (
   workspace: WorkspaceState,
   entry: WorktreeEntry,
-  state: Pick<ThreadHistoryProps, "shownThreadId" | "canDelete">,
+  { watchedThread, ...state }: Pick<ThreadHistoryProps, "shownThreadId" | "canDelete"> & {
+    /** The thread the user has before them. */
+    readonly watchedThread: string | null;
+  },
 ): ThreadHistoryProps => ({
   items: historyForWorktree(workspace, entry).map((thread) => ({
     threadId: thread.threadId,
@@ -62,6 +67,7 @@ export const buildThreadHistoryProps = (
     title: threadTitle(thread),
     removedBranch: archivedWorktreeOf(workspace, thread)?.branch ?? null,
     approvalCount: thread.pendingApprovals.length,
+    unread: isThreadUnread(thread, watchedThread),
     status: thread.status,
   })),
   ...state,
@@ -109,7 +115,7 @@ export const ThreadHistory = Html.component({
  * ```
  * li
  * ├─ button  OpenThreadButton
- * └─ button  DeleteThreadButton, over the approvals or status on hover
+ * └─ button  DeleteThreadButton, over the status on hover
  * ```
  */
 const HistoryRow = (
@@ -122,7 +128,7 @@ const HistoryRow = (
     .class("group/thread relative flex items-center rounded-lg", shown ? "bg-ui" : "hover:bg-bg-2")
     .children(OpenThreadButton(h, item, shown), DeleteThreadButton(h, item, canDelete));
 
-/** `button`: provider logo, title, the deleted worktree it was kept from, then its approvals or that it runs. */
+/** `button`: provider logo, title, the deleted worktree it was kept from, then how it is. */
 const OpenThreadButton = (h: H, item: HistoryThreadItem, shown: boolean) =>
   Button(h, { onPress: ThreadHistoryMessage.ClickedThread({ threadId: item.threadId }) })
     .attr("aria-current", shown ? "true" : undefined)
@@ -141,16 +147,22 @@ const OpenThreadButton = (h: H, item: HistoryThreadItem, shown: boolean) =>
     );
 
 /**
- * `span`: how many approvals the thread waits for, or else that it runs, making way for the delete button on hover. It
- * keeps that button's room when there is neither.
+ * `span`: how many approvals the thread waits for, that it runs, or a dot while it is unread, making way for the delete
+ * button on hover. It keeps that button's room when there is nothing to say.
  */
 const HistoryRowStatus = (h: H, item: HistoryThreadItem) =>
   h.span
     .class(
-      "shrink-0 min-w-5 text-2xs group-hover/thread:opacity-0 group-has-[[data-delete]:focus-visible]/thread:opacity-0",
+      "shrink-0 min-w-5 flex items-center justify-center text-2xs group-hover/thread:opacity-0 group-has-[[data-delete]:focus-visible]/thread:opacity-0",
       item.approvalCount > 0 ? "text-ye-tx" : "text-bl-tx",
     )
-    .children(item.approvalCount > 0 ? `承認待ち ${item.approvalCount}` : item.status === "running" && "実行中");
+    .children(
+      item.approvalCount > 0
+        ? `承認待ち ${item.approvalCount}`
+        : item.status === "running"
+          ? "実行中"
+          : item.unread && h.span.attrs({ role: "img", "aria-label": "未読" }).class("size-1.75 rounded-full bg-ye"),
+    );
 
 const DeleteThreadButton = (h: H, item: HistoryThreadItem, enabled: boolean) =>
   withTip(h, {

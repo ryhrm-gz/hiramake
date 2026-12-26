@@ -4,21 +4,23 @@ import { Html } from "effect/ui/html";
 import type { WorkspaceState } from "@hiramake/protocol";
 import { TabBarAction, TabBarState, type WorktreeTabItem } from "@hiramake/protocol/window";
 import type { Tab, WorktreeTabs } from "../../state/OpenTabs";
-import { threadTitle, type WorktreeEntry } from "../../state/WorkspaceState";
+import { isThreadUnread, threadTitle, type WorktreeEntry } from "../../state/WorkspaceState";
 import { tabKey } from "./lib/tabs";
 import { ShowTabBar } from "./lib/windowParts";
 
-const summarizeTab = (workspace: WorkspaceState, tab: Tab): WorktreeTabItem => {
+const summarizeTab = (workspace: WorkspaceState, tab: Tab, watchedThread: string | null): WorktreeTabItem => {
   const key = tabKey(tab);
-  if (tab._tag === "NewThread") return { key, title: "新しいスレッド", provider: null, running: false, approvals: 0 };
+  const quiet = { provider: null, running: false, approvals: 0, unread: false };
+  if (tab._tag === "NewThread") return { ...quiet, key, title: "新しいスレッド" };
   const thread = workspace.threads.get(tab.threadId);
-  if (thread === undefined) return { key, title: "開始中…", provider: null, running: true, approvals: 0 };
+  if (thread === undefined) return { ...quiet, key, title: "開始中…", running: true };
   return {
     key,
     title: threadTitle(thread),
     provider: thread.provider,
     running: thread.status === "running",
     approvals: thread.pendingApprovals.length,
+    unread: isThreadUnread(thread, watchedThread),
   };
 };
 
@@ -29,10 +31,12 @@ export const buildTabBarState = (options: {
   readonly tabs: WorktreeTabs;
   readonly active: Tab | undefined;
   readonly panel: TabBarState["panel"];
+  /** The thread the user has before them. */
+  readonly watchedThread: string | null;
 }): TabBarState => ({
   path: options.entry.path,
   activeKey: options.active === undefined ? null : tabKey(options.active),
-  tabs: options.tabs.items.map((tab) => summarizeTab(options.workspace, tab)),
+  tabs: options.tabs.items.map((tab) => summarizeTab(options.workspace, tab, options.watchedThread)),
   panel: options.panel,
 });
 

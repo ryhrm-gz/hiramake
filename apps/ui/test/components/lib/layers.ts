@@ -8,6 +8,7 @@ import {
   CreateWorktree,
   DeleteThread,
   DiscardWorktree,
+  MarkThreadRead,
   OpenInEditor,
   OpenInTerminal,
   PickDirectory,
@@ -48,6 +49,7 @@ export const unusedProjectLayers = Layer.mergeAll(
   ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
   ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
   DeleteThread.toLayer(() => Effect.die("unused")),
+  MarkThreadRead.toLayer(() => Effect.die("unused")),
   PickDirectory.toLayer(() => Effect.succeed(null)),
 );
 

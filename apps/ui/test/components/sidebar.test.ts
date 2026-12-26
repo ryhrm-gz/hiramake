@@ -18,6 +18,7 @@ test("Sidebar has the app show the projects, and passes on what the user does wi
         collapsed: false,
         creating: false,
         approvalCount: 0,
+        unreadCount: 0,
         worktrees: [
           {
             path: "/code/app",
@@ -26,6 +27,7 @@ test("Sidebar has the app show the projects, and passes on what the user does wi
             isRoot: true,
             runningCount: 0,
             approvalCount: 0,
+            unreadCount: 0,
             hasSetup: false,
             setupStatus: null,
             deleting: false,

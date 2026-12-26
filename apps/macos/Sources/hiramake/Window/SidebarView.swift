@@ -120,12 +120,16 @@ private struct ProjectRow: View, @MainActor Equatable {
         Text(disambiguator).font(.system(size: 11)).foregroundStyle(Flexoki.tx2)
       }
       Spacer(minLength: 0)
-      if project.collapsed && project.approvalCount > 0 && !showsActions {
-        ApprovalsText(count: project.approvalCount)
-          .fontWeight(.medium)
-          .padding(.horizontal, 7)
-          .padding(.vertical, 2)
-          .background(Flexoki.yeBg2, in: .capsule)
+      if project.collapsed && !showsActions {
+        if project.approvalCount > 0 {
+          ApprovalsText(count: project.approvalCount)
+            .fontWeight(.medium)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Flexoki.yeBg2, in: .capsule)
+        } else if project.unreadCount > 0 {
+          UnreadDot(count: project.unreadCount)
+        }
       }
       // Room for the buttons, which are not part of the row's own.
       if showsActions { Color.clear.frame(width: 48, height: 1) }
@@ -230,8 +234,9 @@ private struct WorktreeRow: View, @MainActor Equatable {
   private func remove() { frame.perform(.removeWorktree(path: worktree.path)) }
 }
 
-/// The loading icon while the worktree is at work, a question mark while it waits for an approval, and a dot if it could
-/// not be set up. The place is kept without any, so that the names line up with the project's.
+/// How the worktree is, first what asks something of the user: an approval, then a thread to read. After that comes that
+/// it is at work or could not be set up, which its note says too. The place is kept without any, so that the names line
+/// up with the project's.
 private struct WorktreeMark: View {
   let worktree: SidebarState.Worktree
 
@@ -239,6 +244,8 @@ private struct WorktreeMark: View {
     if worktree.approvalCount > 0 {
       // The note says how many.
       WaitingIcon().accessibilityHidden(true)
+    } else if worktree.unreadCount > 0 {
+      UnreadDot(count: worktree.unreadCount)
     } else if worktree.runningCount > 0 || worktree.setupStatus == .running {
       LoadingIcon().accessibilityLabel("実行中")
     } else if worktree.setupStatus == .failed {
@@ -368,12 +375,20 @@ private struct SidebarIconButtonStyle: ButtonStyle {
   }
 }
 
+private struct UnreadDot: View {
+  let count: Int
+
+  var body: some View {
+    StatusDot(color: Flexoki.ye).accessibilityElement().accessibilityLabel("未読 \(count)").help("未読 \(count) 件")
+  }
+}
+
 /// Something waits for an answer of the user's.
 struct WaitingIcon: View {
   var body: some View { PageIcon.question.image(size: 14).foregroundStyle(Flexoki.ye) }
 }
 
-/// Says by its color how a thread or a worktree is.
+/// Says by its color how a thread or a worktree is: unread in yellow, failed in red.
 struct StatusDot: View {
   let color: Color
 

@@ -55,6 +55,13 @@ The settings are no part of the page: the app shows them in a window of its own,
 
 The user picks a thread in a notification or in the menu bar, and the app names it as `data-open-thread` on the page's root. `ThreadsToOpen` (`services/ThreadsToOpen.ts`) takes it from there, and `App` opens its tab in its worktree (`PickedNotifiedThread`). It is read with `rootAttribute`.
 
+# Unread threads
+
+A thread is unread (`unread` in `ThreadState`) from when a turn completes or fails until the user has it before them, or sends another. One the user interrupted is not. The sidebar, the tabs and the history mark it with a yellow dot; what waits for an answer has a yellow question mark. Yellow is only for what asks something of the user.
+
+- The user has a thread before them (`watchedThreadOf` in `App.ts`) while it is on screen and the app's window is in front, which the app tells (`services/WindowInFront.ts`). `App` then runs `MarkThreadRead`, and the server puts a `ThreadRead` into the log.
+- Until the server has said so, `isThreadUnread` leaves that thread out, or its mark would flash with each turn that ends.
+
 # Layout kept for the next start
 
 - `Layout` (`state/Layout.ts`) has what the app opens with again: whether the side panel is open and full, its width, its tabs in each worktree, and the collapsed projects. Its fields are part of `AppModel`. A handler in `App` that changes one also runs `saveLayout`; a drag saves once, when the edge is let go (`FinishedResizing`). The sidebar's width, and whether it is open, are the app's to keep.

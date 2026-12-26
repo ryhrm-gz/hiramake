@@ -14,6 +14,7 @@ import {
   DeleteThread,
   DiscardWorktree,
   InterruptThread,
+  MarkThreadRead,
   OpenInEditor,
   OpenInTerminal,
   PickDirectory,
@@ -35,6 +36,7 @@ import { SaveLayout } from "../services/LayoutStore";
 import { SaveOpenTabs } from "../services/OpenTabsStore";
 import { ShownWorktree } from "../services/ShownWorktree";
 import { ThreadsToOpen } from "../services/ThreadsToOpen";
+import { WindowInFront } from "../services/WindowInFront";
 import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries";
 import { attachmentsLayer } from "./attachments";
 import { toolOutputFailingLayer, toolOutputLayer } from "./toolOutputs";
@@ -99,8 +101,12 @@ export const startThreadFailingLayer = (message: string) =>
 export const providerModelsLayer = (providers: ReadonlyArray<ProviderCatalogEntry>) =>
   ProviderModels.toLayer(() => Effect.succeed({ providers }));
 
-/** The app around the page does nothing: no thread is picked in it. */
-export const quietAppLayer = Layer.merge(Layer.succeed(ThreadsToOpen, Stream.empty), ShownWorktree.layer);
+/** The app around the page does nothing: no thread is picked in it, and its window never comes to the front. */
+export const quietAppLayer = Layer.mergeAll(
+  Layer.succeed(ThreadsToOpen, Stream.empty),
+  Layer.succeed(WindowInFront, Stream.empty),
+  ShownWorktree.layer,
+);
 
 /** Saves nothing, so every case opens on its own tabs. */
 const saveOpenTabsLayer = SaveOpenTabs.toLayer(() => Effect.void);
@@ -134,6 +140,7 @@ export const appCommandsLayer = (
     ConfirmRemoveWorktree.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
     ConfirmDeleteThread.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
     DeleteThread.toLayer(() => Effect.void),
+    MarkThreadRead.toLayer(() => Effect.void),
     SendGitAction.toLayer(() => Effect.void.pipe(Effect.delay("800 millis"))),
     OpenInEditor.toLayer(() => Effect.void),
     OpenInTerminal.toLayer(() => Effect.void),

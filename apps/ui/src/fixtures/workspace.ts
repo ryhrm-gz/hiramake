@@ -363,6 +363,7 @@ export const sampleWorkspace = (overrides: Partial<WorkspaceState> = {}): Worksp
           model: "gemini-4-neon",
           effort: "high",
           title: "WebGL のコンテキストが失われたときのちらつきを直して",
+          unread: true,
         }),
       ],
       [

@@ -13,6 +13,7 @@
             "collapsed": false,
             "creating": false,
             "approvalCount": 1,
+            "unreadCount": 1,
             "worktrees": [
               {
                 "path": "/code/app",
@@ -21,6 +22,7 @@
                 "isRoot": true,
                 "runningCount": 0,
                 "approvalCount": 0,
+                "unreadCount": 1,
                 "hasSetup": false,
                 "setupStatus": null,
                 "deleting": false
@@ -32,6 +34,7 @@
                 "isRoot": false,
                 "runningCount": 0,
                 "approvalCount": 0,
+                "unreadCount": 0,
                 "hasSetup": true,
                 "setupStatus": "running",
                 "deleting": false
@@ -43,6 +46,7 @@
                 "isRoot": false,
                 "runningCount": 1,
                 "approvalCount": 1,
+                "unreadCount": 0,
                 "hasSetup": true,
                 "setupStatus": "completed",
                 "deleting": false
@@ -54,6 +58,7 @@
                 "isRoot": false,
                 "runningCount": 0,
                 "approvalCount": 0,
+                "unreadCount": 0,
                 "hasSetup": true,
                 "setupStatus": "failed",
                 "deleting": true
@@ -67,6 +72,7 @@
             "collapsed": true,
             "creating": true,
             "approvalCount": 0,
+            "unreadCount": 0,
             "worktrees": []
           }
         ],
@@ -99,21 +105,24 @@
             "title": "Task",
             "provider": "claude",
             "running": true,
-            "approvals": 0
+            "approvals": 0,
+            "unread": false
           },
           {
             "key": "t2",
             "title": "Other",
             "provider": "antigravity",
             "running": false,
-            "approvals": 2
+            "approvals": 2,
+            "unread": true
           },
           {
             "key": "new-1",
             "title": "新しいスレッド",
             "provider": null,
             "running": false,
-            "approvals": 0
+            "approvals": 0,
+            "unread": false
           }
         ],
         "panel": {

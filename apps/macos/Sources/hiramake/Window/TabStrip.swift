@@ -13,12 +13,14 @@ struct TabItem: Identifiable, Equatable {
   let icon: Icon
   var isRunning = false
   var approvals = 0
+  var isUnread = false
   /// Where it is among those that can be dragged into another order; nil for the others, which come after them.
   var index: Int?
 
   fileprivate var accessibilityLabel: String {
     if approvals > 0 { return "\(title)、承認待ち \(approvals)" }
-    return isRunning ? "\(title)、実行中" : title
+    if isRunning { return "\(title)、実行中" }
+    return isUnread ? "\(title)、未読" : title
   }
 }
 
@@ -245,7 +247,7 @@ private struct TabButton: View {
   }
 }
 
-/// A tab's icon and title, and the loading icon while its thread runs or a question mark while it waits for an approval.
+/// A tab's icon and title, and how its thread is: it waits for an approval, runs or is unread.
 private struct TabTitle: View {
   let item: TabItem
   var isIconHidden = false
@@ -258,6 +260,8 @@ private struct TabTitle: View {
         WaitingIcon()
       } else if item.isRunning {
         LoadingIcon()
+      } else if item.isUnread {
+        StatusDot(color: Flexoki.ye)
       }
     }
   }

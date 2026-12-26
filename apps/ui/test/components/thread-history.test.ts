@@ -23,6 +23,7 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
     cwd: "/Users/me/wt/old",
     createdSeq: 3,
     title: "Kept task",
+    unread: true,
   });
   const workspace = makeWorkspace({
     projects: new Map([["/Users/me/hiramake", makeProject("/Users/me/hiramake")]]),
@@ -39,12 +40,20 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(
       ThreadHistory,
-      buildThreadHistoryProps(workspace, entry, { shownThreadId: "t-recent", canDelete: true }),
+      buildThreadHistoryProps(workspace, entry, { shownThreadId: "t-recent", canDelete: true, watchedThread: null }),
     );
     s.expect(HtmlLocator.role("button", { name: /^Antigravity.*Latest task/ }))
       .toHaveAttribute("aria-current", "true")
       .expect(HtmlLocator.role("button", { name: /^Claude.*Kept task/ }))
-      .toHaveText(/削除済み Worktree old/);
+      .toHaveText(/削除済み Worktree old/)
+      .expect(HtmlLocator.role("img", { name: "未読" }))
+      .toExist();
+    // Not while the user has the thread before them.
+    s.props(
+      buildThreadHistoryProps(workspace, entry, { shownThreadId: "t-kept", canDelete: true, watchedThread: "t-kept" }),
+    )
+      .expect(HtmlLocator.role("img", { name: "未読" }))
+      .toBeAbsent();
     expect(s.all(HtmlLocator.role("listitem")).map((item) => Locator.textOf(item))).toEqual([
       "Latest task実行中",
       "Kept task削除済み Worktree old",
@@ -53,10 +62,10 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
       .emitted(ThreadHistoryEvents.OpenedThread({ threadId: "t-kept" }))
       .click(HtmlLocator.role("button", { name: "スレッド Kept task を削除" }))
       .emitted(ThreadHistoryEvents.ClickedDelete({ threadId: "t-kept" }))
-      .props(buildThreadHistoryProps(workspace, entry, { shownThreadId: null, canDelete: false }))
+      .props(buildThreadHistoryProps(workspace, entry, { shownThreadId: null, canDelete: false, watchedThread: null }))
       .expect(HtmlLocator.role("button", { name: "スレッド Kept task を削除" }))
       .toBeDisabled()
-      .props(buildThreadHistoryProps(makeWorkspace(), entry, { shownThreadId: null, canDelete: true }))
+      .props(buildThreadHistoryProps(makeWorkspace(), entry, { shownThreadId: null, canDelete: true, watchedThread: null }))
       .expect(Locator.text("この Worktree にはまだスレッドがありません"))
       .toExist();
   }).pipe(Effect.scoped, Effect.runSync);

@@ -120,7 +120,7 @@ private struct WorktreeTabs: View {
     state.tabs.enumerated().map { index, tab in
       TabItem(
         id: tab.key, title: tab.title, icon: tab.provider.map(TabItem.Icon.provider) ?? .page(.message),
-        isRunning: tab.running, approvals: tab.approvals, index: index)
+        isRunning: tab.running, approvals: tab.approvals, isUnread: tab.unread, index: index)
     }
   }
 

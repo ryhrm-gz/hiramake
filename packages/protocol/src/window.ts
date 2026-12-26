@@ -19,6 +19,8 @@ const SidebarWorktreeItem = Schema.Struct({
   isRoot: Schema.Boolean,
   runningCount: Schema.Int,
   approvalCount: Schema.Int,
+  /** The threads whose last turn ended without the user having seen it. */
+  unreadCount: Schema.Int,
   /** Whether the project has a setup to run in it. */
   hasSetup: Schema.Boolean,
   setupStatus: Schema.NullOr(WorktreeSetupStatus),
@@ -33,6 +35,7 @@ export const SidebarProjectItem = Schema.Struct({
   collapsed: Schema.Boolean,
   creating: Schema.Boolean,
   approvalCount: Schema.Int,
+  unreadCount: Schema.Int,
   worktrees: Schema.Array(SidebarWorktreeItem),
 });
 export type SidebarProjectItem = typeof SidebarProjectItem.Type;
@@ -95,6 +98,8 @@ export const WorktreeTabItem = Schema.Struct({
   provider: Schema.NullOr(ProviderKind),
   running: Schema.Boolean,
   approvals: Schema.Int,
+  /** Its last turn ended without the user having seen it. */
+  unread: Schema.Boolean,
 });
 export type WorktreeTabItem = typeof WorktreeTabItem.Type;
 

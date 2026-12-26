@@ -16,6 +16,7 @@ import {
   CreateWorktree,
   DeleteThread,
   DiscardWorktree,
+  MarkThreadRead,
   OpenInEditor,
   OpenInTerminal,
   PickDirectory,
@@ -50,6 +51,7 @@ import { SaveOpenTabs } from "../../services/OpenTabsStore";
 import { AddPassageComment } from "../../services/PassageComments";
 import { ShownWorktree } from "../../services/ShownWorktree";
 import { ThreadsToOpen } from "../../services/ThreadsToOpen";
+import { WindowInFront } from "../../services/WindowInFront";
 import { MIN_PANE_WIDTH, SidePanelTab, TerminalTab } from "@hiramake/protocol/window";
 import { Layout } from "../../state/Layout";
 import { OpenTabs, type Tab, type WorktreeTabs } from "../../state/OpenTabs";
@@ -225,6 +227,15 @@ const tabToWriteIn = (model: AppModel, workspace: WorkspaceState, path: string):
     : null;
 };
 
+/** The thread that the user has before them: on screen, in a window that is in front. */
+const watchedThreadOf = (model: AppModel, workspace: WorkspaceState): string | null => {
+  const shown = resolveWorktree(model, workspace);
+  if (!model.windowInFront || shown === null || shown === "loading") return null;
+  if (model.sidePanelOpen && model.sidePanelFull && model.sidePanelInFront) return null;
+  const active = activeTabOf(effectiveTabs(model.tabs, shown.path));
+  return active?._tag === "Thread" ? active.threadId : null;
+};
+
 /** The tab of the worktree's side panel that is on screen, if any is. */
 const panelTabShown = (model: AppModel, path: string): SidePanelTab | null =>
   model.sidePanelShown && (!model.sidePanelFull || model.sidePanelInFront)
@@ -240,6 +251,7 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
       model,
       workspaceResult,
       activePath: shown !== null && shown !== "loading" ? shown.path : null,
+      watchedThread: AsyncResult.isSuccess(workspaceResult) ? watchedThreadOf(model, workspaceResult.value) : null,
       addingProject: h.isRunning(PickDirectory) || h.isRunning(AddProject),
       removingProject: h.isRunning(RemoveProject),
       confirmingRemoval: h.isRunning(ConfirmRemoveProject) || h.isRunning(ConfirmRemoveWorktree),
@@ -319,7 +331,14 @@ const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceSt
       : null;
   return WorktreeViewNoDeps(h, {
     key: `worktree:${entry.path}`,
-    props: buildTabBarState({ entry, workspace, tabs, active, panel }),
+    props: buildTabBarState({
+      entry,
+      workspace,
+      tabs,
+      active,
+      panel,
+      watchedThread: watchedThreadOf(model, workspace),
+    }),
     slots: {
       content:
         panel?.front === true
@@ -438,6 +457,7 @@ const sidePanelContent = AppDef.fragment((h, model: AppModel, workspace: Workspa
         props: buildThreadHistoryProps(workspace, entry, {
           shownThreadId: active?._tag === "Thread" ? active.threadId : null,
           canDelete: isConnected(h.queries.workspace) && !h.isRunning(ConfirmDeleteThread),
+          watchedThread: watchedThreadOf(model, workspace),
         }),
         onEmit: {
           OpenedThread: ({ threadId }) => AppMessage.OpenedHistoryThread({ threadId }),
@@ -612,7 +632,21 @@ export const AppNoDeps = AppDef.make({
     const connected = isConnected(queries.workspace);
     const shown = AsyncResult.isSuccess(queries.workspace) ? resolveWorktree(model, queries.workspace.value) : null;
     const shownPath = shown !== null && shown !== "loading" ? shown.path : null;
+    const watched = AsyncResult.isSuccess(queries.workspace) ? watchedThreadOf(model, queries.workspace.value) : null;
+    const unread =
+      watched !== null &&
+      AsyncResult.isSuccess(queries.workspace) &&
+      queries.workspace.value.threads.get(watched)?.unread === true;
     return [
+      Subscription.make(
+        "window-in-front",
+        Stream.unwrap(WindowInFront).pipe(Stream.map((inFront) => AppMessage.ChangedWindowInFront({ inFront }))),
+      ),
+      connected &&
+        unread &&
+        Subscription.make("unread-thread-watched", watched, (threadId) =>
+          Stream.succeed(AppMessage.SawUnreadThread({ threadId })),
+        ),
       connected && HtmlSubscription.onWindow("focus", AppMessage.FocusedWindow()),
       // Not before the workspace is there to find the thread in.
       connected &&
@@ -1151,6 +1185,19 @@ export const AppNoDeps = AppDef.make({
       isConnected($.queries.workspace)
         ? $.run(RefreshAllWorktreeGit.make(), PullMainWorktrees.make(), RefreshProviderModels.make())
         : $.model,
+    ChangedWindowInFront: ($, { inFront }) => $.evolve({ windowInFront: inFront }),
+    SawUnreadThread: ($, { threadId }) =>
+      $.run(
+        MarkThreadRead.make({ threadId }).pipe(
+          Command.match({
+            onSuccess: () => AppMessage.SucceededMarkThreadRead(),
+            onFailure: () => AppMessage.FailedMarkThreadRead(),
+          }),
+        ),
+      ),
+    SucceededMarkThreadRead: ($) => $.model,
+    // It stays unread, and is told again when the user next comes to it.
+    FailedMarkThreadRead: ($) => $.model,
   },
   view: (h, model) =>
     withToasts(
@@ -1201,6 +1248,7 @@ const AppDomainLive = Layer.mergeAll(
     DiscardWorktree.layer,
     RunWorktreeSetup.layer,
     DeleteThread.layer,
+    MarkThreadRead.layer,
     PickDirectory.layer,
     OpenInEditor.layer,
     OpenInTerminal.layer,
@@ -1214,6 +1262,7 @@ const AppDomainLive = Layer.mergeAll(
   ConfirmDeleteThread.layer,
   CopyText.layer,
   ThreadsToOpen.layer,
+  WindowInFront.layer,
   ShownWorktree.layer,
   SaveOpenTabs.layer,
   SaveLayout.layer,

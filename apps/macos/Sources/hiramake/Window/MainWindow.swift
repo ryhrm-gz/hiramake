@@ -80,6 +80,9 @@ final class MainWindow: NSObject {
     background = webView.observe(\.underPageBackgroundColor, options: .initial) { [weak self] webView, _ in
       MainActor.assumeIsolated { self?.window.backgroundColor = webView.underPageBackgroundColor }
     }
+    for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+      NotificationCenter.default.addObserver(self, selector: #selector(frontChanged), name: name, object: nil)
+    }
     Task { [weak self, frame] in
       for await error in Observations({ frame.sidebar?.error }) {
         guard let error, let self else { continue }
@@ -117,6 +120,8 @@ final class MainWindow: NSObject {
 
   /// Whether the user can see it, if they look at the screen at all.
   var isInFront: Bool { NSApp.isActive && window.isVisible }
+
+  @objc private func frontChanged() { pageWindow.setInFront(isInFront) }
 
   /// Has the page show the thread, now or as soon as it is loaded.
   func openThread(_ threadId: String) {
@@ -171,10 +176,15 @@ extension MainWindow: NSMenuItemValidation {
 extension MainWindow: NSWindowDelegate {
   func windowDidBecomeKey(_ notification: Notification) {
     pageWindow.windowCameToFront()
+    frontChanged()
     usage.refresh()
   }
 
+  func windowDidMiniaturize(_ notification: Notification) { frontChanged() }
+
   func windowWillClose(_ notification: Notification) {
+    // It is still visible now.
+    pageWindow.setInFront(false)
     AppWindows.willClose(window)
   }
 }

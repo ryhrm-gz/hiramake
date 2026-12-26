@@ -35,6 +35,8 @@ export const AppModel = Schema.Struct({
   sidePanelShown: Schema.Boolean,
   /** Whether a terminal that comes into view does so for the user to type in it, and not with another worktree. */
   terminalTakesKeyboard: Schema.Boolean,
+  /** Whether the user has the app's window before them. */
+  windowInFront: Schema.Boolean,
   error: Schema.NullOr(Schema.String),
 });
 export type AppModel = typeof AppModel.Type;
@@ -54,6 +56,7 @@ export const initialModel = (openTabs: OpenTabs = noOpenTabs, layout: Layout = d
   sidePanelInFront: true,
   sidePanelShown: layout.sidePanelOpen,
   terminalTakesKeyboard: false,
+  windowInFront: false,
   error: null,
 });
 
@@ -128,5 +131,10 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClosedSidePanel: {},
   DismissedSidebarError: {},
   FocusedWindow: {},
+  ChangedWindowInFront: { inFront: Schema.Boolean },
+  /** The user has a thread before them of which they had not seen the last turn end. */
+  SawUnreadThread: { threadId: Schema.String },
+  SucceededMarkThreadRead: {},
+  FailedMarkThreadRead: {},
 });
 export type AppMessage = typeof AppMessage.Type;

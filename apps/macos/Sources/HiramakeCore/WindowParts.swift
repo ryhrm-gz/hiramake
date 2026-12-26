@@ -13,6 +13,7 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     /// A worktree is being created in it.
     public let creating: Bool
     public let approvalCount: Int
+    public let unreadCount: Int
     public internal(set) var worktrees: [Worktree]
 
     /// Not `cwd` alone, which is the path of its first worktree too.
@@ -30,6 +31,8 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     public let isRoot: Bool
     public let runningCount: Int
     public let approvalCount: Int
+    /// The threads whose last turn ended without the user having seen it.
+    public let unreadCount: Int
     /// Whether the project has a setup to run in it.
     public let hasSetup: Bool
     public let setupStatus: SetupStatus?
@@ -119,6 +122,8 @@ public struct TabBarState: Decodable, Equatable, Sendable {
     public let provider: ProviderKind?
     public let running: Bool
     public let approvals: Int
+    /// Its last turn ended without the user having seen it.
+    public let unread: Bool
 
     public var id: String { key }
   }

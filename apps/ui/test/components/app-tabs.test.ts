@@ -445,7 +445,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     state: {
       path: "/tmp/wt/repo-one/feat",
       activeKey: "t1",
-      tabs: [{ key: "t1", title: "Work on feat", provider: "claude", running: false, approvals: 0 }],
+      tabs: [{ key: "t1", title: "Work on feat", provider: "claude", running: false, approvals: 0, unread: false }],
       panel: null,
     },
   });

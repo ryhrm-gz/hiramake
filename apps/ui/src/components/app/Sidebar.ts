@@ -11,6 +11,7 @@ import {
   projectPendingApprovalCount,
   threadsForProject,
   threadsForWorktree,
+  unreadThreadCount,
   worktreeLabel,
   worktreesForProject,
 } from "../../state/WorkspaceState";
@@ -24,38 +25,45 @@ export function buildSidebarState(options: {
   readonly model: AppModel;
   readonly workspaceResult: WorkspaceResult;
   readonly activePath: string | null;
+  /** The thread the user has before them. */
+  readonly watchedThread: string | null;
   readonly addingProject: boolean;
   readonly removingProject: boolean;
   readonly confirmingRemoval: boolean;
 }): SidebarState {
-  const { model, workspaceResult } = options;
+  const { model, workspaceResult, watchedThread } = options;
   const connected = isConnected(workspaceResult);
   const workspace = AsyncResult.isSuccess(workspaceResult) ? workspaceResult.value : null;
   const projects: Array<SidebarProjectItem> =
     workspace === null
       ? []
-      : orderedProjects(workspace).map((project, _index, ordered) => ({
-          cwd: project.cwd,
-          name: basenameOf(project.cwd),
-          disambiguator: projectDisambiguator(project, ordered),
-          collapsed: model.collapsedProjects.includes(project.cwd),
-          creating: model.creatingWorktrees.includes(project.cwd),
-          approvalCount: projectPendingApprovalCount(threadsForProject(workspace, project)),
-          worktrees: worktreesForProject(workspace, project).map((entry) => {
-            const threads = threadsForWorktree(workspace, entry);
-            return {
-              path: entry.path,
-              label: worktreeLabel(entry),
-              unnamed: isUnnamedWorktree(entry),
-              isRoot: entry.worktreeId === null,
-              runningCount: threads.filter((thread) => thread.status === "running").length,
-              approvalCount: projectPendingApprovalCount(threads),
-              hasSetup: entry.worktreeId !== null && hasWorktreeSetup(project.worktreeSetup),
-              setupStatus: entry.setup?.status ?? null,
-              deleting: model.removingWorktrees.includes(entry.path),
-            };
-          }),
-        }));
+      : orderedProjects(workspace).map((project, _index, ordered) => {
+          const projectThreads = threadsForProject(workspace, project);
+          return {
+            cwd: project.cwd,
+            name: basenameOf(project.cwd),
+            disambiguator: projectDisambiguator(project, ordered),
+            collapsed: model.collapsedProjects.includes(project.cwd),
+            creating: model.creatingWorktrees.includes(project.cwd),
+            approvalCount: projectPendingApprovalCount(projectThreads),
+            unreadCount: unreadThreadCount(projectThreads, watchedThread),
+            worktrees: worktreesForProject(workspace, project).map((entry) => {
+              const threads = threadsForWorktree(workspace, entry);
+              return {
+                path: entry.path,
+                label: worktreeLabel(entry),
+                unnamed: isUnnamedWorktree(entry),
+                isRoot: entry.worktreeId === null,
+                runningCount: threads.filter((thread) => thread.status === "running").length,
+                approvalCount: projectPendingApprovalCount(threads),
+                unreadCount: unreadThreadCount(threads, watchedThread),
+                hasSetup: entry.worktreeId !== null && hasWorktreeSetup(project.worktreeSetup),
+                setupStatus: entry.setup?.status ?? null,
+                deleting: model.removingWorktrees.includes(entry.path),
+              };
+            }),
+          };
+        });
 
   return {
     connected,

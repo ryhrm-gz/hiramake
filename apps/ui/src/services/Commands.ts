@@ -380,6 +380,22 @@ export class ConfirmDeleteThread extends Command.Service<ConfirmDeleteThread>()(
   );
 }
 
+/** Tells the server that the user has seen how the thread's last turn ended. */
+export class MarkThreadRead extends Command.Service<MarkThreadRead>()("hiramake/ui/MarkThreadRead", {
+  args: {
+    threadId: Schema.String,
+  },
+  mode: "concurrent",
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return ({ threadId }) => client.markThreadRead({ params: { threadId } }).pipe(orCommandError);
+    }),
+  );
+}
+
 export class DeleteThread extends Command.Service<DeleteThread>()("hiramake/ui/DeleteThread", {
   args: {
     threadId: Schema.String,
