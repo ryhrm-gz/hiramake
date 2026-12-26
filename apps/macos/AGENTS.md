@@ -10,7 +10,7 @@
 - What moves for as long as a turn runs is moved by Core Animation: the ring around the stop button (`LoopingShape`), and the "h" of a running thread, a worktree at work and a git action under way (`LoadingIcon`), which is the page's own (`LoadingIcon.ts`). What stands still is told by its mark: yellow asks something of the user, a question mark for an answer (`WaitingIcon`) and a dot for a thread that is unread, and a red dot is for what failed (`StatusDot`). SwiftUI's own endless animations (`repeatForever`, `symbolEffect`) draw 60 frames a second on the main thread, also with the window closed.
 - Use the system's controls and glass for the toolbar, and Flexoki only where color says something: running, waiting, unread, failed, lines added and deleted.
 - The sidebar is the system's only as a pane: it folds, resizes and keeps its width. What is in it has the look of the page, not of a system list: the ground `side`, a row under the pointer `side2` and the picked one `side3`, and the sizes of the page's own rows (`SidebarRow`, 32 points high with text of 13). A row gets only its own state (`SidebarRows.swift`, in `HiramakeCore`) and is drawn again only when that changes.
-- Icons are the page's own everywhere, also in the toolbar, the menus and the settings, never the system's symbols. `PageIcon.swift` names those the app shows, and `pageIcons.ts` copies them into it. Give a menu, a toolbar or a `Label` one with `icon:` in place of `systemImage:`. From macOS 27 on, the system hides the images of a menu's items unless its content has `.labelStyle(.titleAndIcon)`. What a control of the system's draws by itself, as the search field's glass, stays.
+- Icons are the page's own everywhere, also in the toolbar, the menus and the settings, never the system's symbols. `PageIcon.swift` names those the app shows, and `pageIcons.ts` copies them into it. Give a toolbar or a `Label` one with `icon:` in place of `systemImage:`. What a control of the system's draws by itself, as the search field's glass, stays.
 
 # The composer
 
@@ -35,6 +35,7 @@ Wherever a model is picked, in the composer and in the settings, it is with `Mod
 - `ModelPickerPopup` opens it. A provider leaves it open, to pick its model next.
 - `Sources/hiramake/GlassMenu` has what all such menus share, for any other that is to look the same: `MenuPopup` is the panel, which has the keyboard and stays until something is picked or another place is clicked, `PopupAnchor` its button, `GhostPopupButton` the ghost button, and `glassCard`, `menuText`, `MenuRow` and `MenuDivider` the look.
 - `ListMenu` is one with a single list, with a check mark at what is picked. `ListMenuLayout` (`HiramakeCore`) has its place and its rows. The git button's lists all that can be done, first what the button itself does, which is the marked one; a pick does it at once. `OptionPicker` picks an option with it, in place of the system's `Picker`, which has other colors.
+- What can be done from a menu is a `MenuAction`, in groups with a line between them: `opens` is for the button that opens it (the "+" of a tab bar), `contextMenu` for a secondary click (the sidebar's rows), where it opens at the pointer. Don't use the system's `Menu` and `contextMenu` in the windows. What can't be done now is shown dimmed and is passed over.
 
 # The prompt of a git action
 

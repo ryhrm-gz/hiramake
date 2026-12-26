@@ -11,6 +11,8 @@ final class MenuPopup {
     let button: CGRect
     let window: CGRect
     let screen: CGRect
+    /// Only for a menu that opens at the pointer.
+    var pointer: CGPoint?
   }
 
   /// Around the cards, for their shadows.
@@ -22,6 +24,8 @@ final class MenuPopup {
   /// Where the button was as it opened, and the pointer when last looked at.
   @ObservationIgnored private var openedAt: NSPoint?
   @ObservationIgnored private var pointer: NSPoint?
+  /// Tells of the clicks that leave the panel the keyboard.
+  @ObservationIgnored private var clicks: Any?
   /// When the press was that took the keyboard from it. On its own button, that must not open it again.
   @ObservationIgnored private var closingEvent: TimeInterval?
 
@@ -32,6 +36,18 @@ final class MenuPopup {
       return nil
     }
     if let closingEvent, closingEvent == NSApp.currentEvent?.timestamp { return nil }
+    return place
+  }
+
+  /// For a secondary click at `point` on the screen: where the menu can be opened, also if it already is somewhere else.
+  func moved(to point: NSPoint) -> Place? {
+    close()
+    var place = place
+    place?.pointer = NSRect(origin: point, size: .zero).flipped.origin
+    return place
+  }
+
+  private var place: Place? {
     guard let anchor, let window = anchor.window, let screen = window.screen else { return nil }
     return Place(
       button: window.convertToScreen(anchor.convert(anchor.bounds, to: nil)).flipped, window: window.frame.flipped,
@@ -56,6 +72,10 @@ final class MenuPopup {
     openedAt = corner
     pointer = nil
     panel.followFrames()
+    clicks = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .otherMouseDown]) { [weak self] event in
+      if let self, event.window !== self.panel { self.close() }
+      return event
+    }
   }
 
   /// Of the button in its window. It keeps this one as another label makes it wider or narrower.
@@ -72,6 +92,8 @@ final class MenuPopup {
   func close() {
     guard let panel else { return }
     self.panel = nil
+    if let clicks { NSEvent.removeMonitor(clicks) }
+    clicks = nil
     panel.stopFollowing()
     isOpen = false
     let parent = panel.parent
@@ -197,5 +219,44 @@ struct PopupAnchor: NSViewRepresentable {
     override var mouseDownCanMoveWindow: Bool { false }
 
     override func mouseDown(with event: NSEvent) { onPress?() }
+  }
+}
+
+/// Tells the popup what its menu is for, and takes the secondary clicks on it. All else goes to what is below.
+struct ContextAnchor: NSViewRepresentable {
+  let popup: MenuPopup
+  /// Gets the place of the click on the screen.
+  let onClick: (NSPoint) -> Void
+
+  func makeNSView(context: Context) -> ClickView {
+    let view = ClickView()
+    popup.anchor = view
+    return view
+  }
+
+  func updateNSView(_ view: ClickView, context: Context) { view.onClick = onClick }
+
+  final class ClickView: NSView {
+    var onClick: (NSPoint) -> Void = { _ in }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+      guard let event = NSApp.currentEvent, event.isSecondaryClick else { return nil }
+      return super.hitTest(point)
+    }
+
+    override func rightMouseDown(with event: NSEvent) { clicked(event) }
+
+    /// With the control key.
+    override func mouseDown(with event: NSEvent) { clicked(event) }
+
+    private func clicked(_ event: NSEvent) {
+      if let window { onClick(window.convertPoint(toScreen: event.locationInWindow)) }
+    }
+  }
+}
+
+extension NSEvent {
+  fileprivate var isSecondaryClick: Bool {
+    type == .rightMouseDown || type == .leftMouseDown && modifierFlags.contains(.control)
   }
 }

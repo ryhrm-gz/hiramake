@@ -23,6 +23,16 @@ public struct ListMenuLayout: Equatable, Sendable {
       y: opensUp ? button.minY - gap - shown : button.maxY + gap, width: width, height: shown)
   }
 
+  /// The card has a corner at the pointer: its first, or that on the side where there is room.
+  public init(pointer: CGPoint, screen: CGRect, width: CGFloat, groups: [Int]) {
+    self.groups = groups
+    let room = screen.insetBy(dx: ModelMenuLayout.margin, dy: ModelMenuLayout.margin)
+    let height = min(2 * ModelMenuLayout.padding + Self.height(of: groups), room.height)
+    let x = pointer.x + width > room.maxX ? pointer.x - width : pointer.x
+    let y = pointer.y + height > room.maxY ? pointer.y - height : pointer.y
+    card = CGRect(x: max(x, room.minX), y: max(y, room.minY), width: width, height: height)
+  }
+
   private static func height(of groups: [Int]) -> CGFloat {
     CGFloat(groups.reduce(0, +)) * ModelMenuLayout.rowHeight
       + CGFloat(max(groups.count - 1, 0)) * ModelMenuLayout.dividerHeight

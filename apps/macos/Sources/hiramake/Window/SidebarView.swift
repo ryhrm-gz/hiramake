@@ -105,11 +105,12 @@ private struct ProjectRow: View, @MainActor Equatable {
   let frame: WindowFrame
   let state: ProjectRowState
   @State private var isHovered = false
+  @State private var menu = ListMenu()
 
   static func == (a: Self, b: Self) -> Bool { a.frame === b.frame && a.state == b.state }
 
   var body: some View {
-    SidebarRow(isHovered: isHovered, action: toggle) {
+    SidebarRow(isLit: isHovered || menu.popup.isOpen, action: toggle) {
       (isHovered ? PageIcon.chevronRight : .folder).image()
         .foregroundStyle(Flexoki.tx2)
         .accessibilityHidden(true)
@@ -151,14 +152,12 @@ private struct ProjectRow: View, @MainActor Equatable {
     }
     .onHover { isHovered = $0 }
     .help(project.cwd)
-    .contextMenu {
-      Group {
-        Button("新しい Worktree", icon: .plus, action: createWorktree).disabled(!state.canCreate)
-        Divider()
-        Button("プロジェクトを削除…", icon: .trash, role: .destructive, action: remove).disabled(!state.canRemove)
-      }
-      .labelStyle(.titleAndIcon)
-    }
+    .contextMenu(
+      menu,
+      [
+        [MenuAction("新しい Worktree", icon: .plus, isEnabled: state.canCreate, action: createWorktree)],
+        [MenuAction("プロジェクトを削除…", icon: .trash, isEnabled: state.canRemove, action: remove)],
+      ])
   }
 
   private var project: SidebarState.Project { state.project }
@@ -173,11 +172,12 @@ private struct WorktreeRow: View, @MainActor Equatable {
   let frame: WindowFrame
   let state: WorktreeRowState
   @State private var isHovered = false
+  @State private var menu = ListMenu()
 
   static func == (a: Self, b: Self) -> Bool { a.frame === b.frame && a.state == b.state }
 
   var body: some View {
-    SidebarRow(isActive: state.isActive, isHovered: isHovered, action: select) {
+    SidebarRow(isActive: state.isActive, isLit: isHovered || menu.popup.isOpen, action: select) {
       WorktreeMark(worktree: worktree).frame(width: 16, height: 16)
       HStack(spacing: 6) {
         Text(worktree.label).truncationMode(.tail).foregroundStyle(worktree.unnamed ? Flexoki.tx2 : Flexoki.tx)
@@ -204,27 +204,31 @@ private struct WorktreeRow: View, @MainActor Equatable {
     }
     .onHover { isHovered = $0 }
     .help(worktree.path)
-    .contextMenu {
-      Group {
-        Button("エディターで開く", icon: .code) {
+    .contextMenu(menu, actions)
+  }
+
+  private var actions: [[MenuAction]] {
+    var groups = [
+      [
+        MenuAction("エディターで開く", icon: .code, isEnabled: state.isConnected) {
           frame.perform(.openInEditor(path: worktree.path))
-        }
-        .disabled(!state.isConnected)
-        Button("ターミナルで開く", icon: .terminal) { frame.perform(.openInTerminal(path: worktree.path)) }
-          .disabled(!state.isConnected)
-        Button("パスをコピー", icon: .copy) { frame.perform(.copyPath(worktree.path)) }
-        if worktree.hasSetup {
-          Divider()
-          Button("セットアップを実行", icon: .play) { frame.perform(.runSetup(path: worktree.path)) }
-            .disabled(!state.isConnected || worktree.setupStatus == .running)
-        }
-        if !worktree.isRoot {
-          Divider()
-          Button("Worktree を削除…", icon: .trash, role: .destructive, action: remove).disabled(!state.canRemove)
-        }
-      }
-      .labelStyle(.titleAndIcon)
+        },
+        MenuAction("ターミナルで開く", icon: .terminal, isEnabled: state.isConnected) {
+          frame.perform(.openInTerminal(path: worktree.path))
+        },
+        MenuAction("パスをコピー", icon: .copy) { frame.perform(.copyPath(worktree.path)) },
+      ]
+    ]
+    if worktree.hasSetup {
+      let canRun = state.isConnected && worktree.setupStatus != .running
+      groups.append([
+        MenuAction("セットアップを実行", icon: .play, isEnabled: canRun) { frame.perform(.runSetup(path: worktree.path)) }
+      ])
     }
+    if !worktree.isRoot {
+      groups.append([MenuAction("Worktree を削除…", icon: .trash, isEnabled: state.canRemove, action: remove)])
+    }
+    return groups
   }
 
   private var worktree: SidebarState.Worktree { state.worktree }
@@ -301,11 +305,11 @@ private struct ApprovalsText: View {
   }
 }
 
-/// A row as wide as the sidebar that does one thing when pressed, filled while it is the one shown or under the pointer.
-/// That is told from outside, where the buttons over the row count as the row.
+/// A row as wide as the sidebar that does one thing when pressed, filled while it is the one shown, or is lit: under the
+/// pointer, or with its menu open. That is told from outside, where the buttons over the row count as the row.
 private struct SidebarRow<Content: View>: View {
   var isActive = false
-  let isHovered: Bool
+  let isLit: Bool
   let action: () -> Void
   @ViewBuilder let content: Content
 
@@ -316,7 +320,7 @@ private struct SidebarRow<Content: View>: View {
         .lineLimit(1)
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, minHeight: 32, maxHeight: 32, alignment: .leading)
-        .background(isActive ? Flexoki.side3 : isHovered ? Flexoki.side2 : .clear, in: .rect(cornerRadius: 8))
+        .background(isActive ? Flexoki.side3 : isLit ? Flexoki.side2 : .clear, in: .rect(cornerRadius: 8))
         .contentShape(.rect)
     }
     .buttonStyle(SidebarRowStyle())

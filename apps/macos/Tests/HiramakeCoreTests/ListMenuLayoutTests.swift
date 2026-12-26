@@ -29,6 +29,17 @@ struct ListMenuLayoutTests {
     #expect(layout(y: 600, groups: [50]).card == CGRect(x: 390, y: 8, width: 210, height: 586))
   }
 
+  @Test func theCardHasACornerAtThePointer() {
+    func card(_ x: Double, _ y: Double, groups: [Int] = [2]) -> CGRect {
+      ListMenuLayout(pointer: CGPoint(x: x, y: y), screen: screen, width: 210, groups: groups).card
+    }
+    #expect(card(100, 100) == CGRect(x: 100, y: 100, width: 210, height: 72))
+    #expect(card(900, 750) == CGRect(x: 690, y: 678, width: 210, height: 72))
+    // Neither above nor below it is there room.
+    #expect(card(100, 400, groups: [20]).minY == 8)
+    #expect(card(100, 400, groups: [50]) == CGRect(x: 100, y: 8, width: 210, height: 784))
+  }
+
   @Test func rowsAreFoundAroundTheLines() {
     let layout = layout(groups: [2, 3])
     func row(_ y: Double, offset: Double = 0) -> Int? {

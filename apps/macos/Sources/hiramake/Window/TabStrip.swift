@@ -84,19 +84,19 @@ struct OnlyTab<Buttons: View>: View {
   }
 }
 
-/// The look of a button, or a menu, at the end of a tab bar. A circle as high as a tab is under it while the pointer
-/// is on it.
+/// The look of a button at the end of a tab bar. A circle as high as a tab is under it while the pointer is on it or its
+/// menu is open.
 struct TabBarButtonStyle: ViewModifier {
+  var isOpen = false
   @State private var isHovered = false
 
   func body(content: Content) -> some View {
+    let isLit = isHovered || isOpen
     content
       .buttonStyle(.plain)
-      .menuStyle(.button)
-      .menuIndicator(.hidden)
-      .foregroundStyle(isHovered ? .primary : .secondary)
+      .foregroundStyle(isLit ? .primary : .secondary)
       .background {
-        if isHovered { Circle().fill(.quaternary.opacity(0.6)).padding(4) }
+        if isLit { Circle().fill(.quaternary.opacity(0.6)).padding(4) }
       }
       .onHover { isHovered = $0 }
   }

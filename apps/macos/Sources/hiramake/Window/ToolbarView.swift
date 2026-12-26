@@ -67,7 +67,7 @@ private struct WorktreeTabs: View {
       if items.count == 1 {
         OnlyTab(item: items[0]) {
           if state.canReplaceThread { replaceThread }
-          newTab.modifier(TabBarButtonStyle())
+          newTab
         }
       } else {
         TabStrip(
@@ -81,7 +81,7 @@ private struct WorktreeTabs: View {
           },
           onMove: { frame.perform(.moveTab(key: $0, to: $1)) }
         ) {
-          newTab.modifier(TabBarButtonStyle())
+          newTab
         }
       }
     }
@@ -107,6 +107,7 @@ private struct WorktreeTabs: View {
       } label: {
         TabBarButtonLabel(title: "新しいタブ", icon: .plus)
       }
+      .modifier(TabBarButtonStyle())
       .help("新しいタブ")
     } else {
       PanelTabMenu(
@@ -139,9 +140,7 @@ private struct SidePanelTabStrip: View {
       onClose: { id in if let tab = state.tabs.tab(id) { frame.perform(.closePanelTab(tab)) } }
     ) {
       PanelTabMenu(
-        onPick: { frame.perform(.selectPanelTab($0)) }, onNewTerminal: { frame.perform(.newPanelTerminal) }
-      )
-      .modifier(TabBarButtonStyle())
+        onPick: { frame.perform(.selectPanelTab($0)) }, onNewTerminal: { frame.perform(.newPanelTerminal) })
     }
   }
 }
@@ -152,24 +151,30 @@ private struct PanelTabMenu: View {
   var onNewThread: (() -> Void)?
   let onPick: (SidePanelTab) -> Void
   let onNewTerminal: () -> Void
+  @State private var menu = ListMenu()
 
   var body: some View {
-    Menu {
-      Group {
-        if let onNewThread {
-          Button("新しいスレッド", icon: .message, action: onNewThread)
-          Divider()
-        }
-        Button("変更", icon: SidePanelTab.changes.icon) { onPick(.changes) }
-        Button("ファイル", icon: SidePanelTab.files.icon) { onPick(.files) }
-        Button("履歴", icon: SidePanelTab.history.icon) { onPick(.history) }
-        Button("ターミナル", icon: SidePanelTab.terminalIcon, action: onNewTerminal)
-      }
-      .labelStyle(.titleAndIcon)
+    // The keys and VoiceOver press this one, the pointer what lies over it.
+    Button {
+      menu.toggle(actions)
     } label: {
       TabBarButtonLabel(title: "新しいタブ", icon: .plus)
     }
+    .opens(menu, actions)
+    .modifier(TabBarButtonStyle(isOpen: menu.popup.isOpen))
     .help("新しいタブ")
+  }
+
+  private var actions: [[MenuAction]] {
+    [
+      onNewThread.map { [MenuAction("新しいスレッド", icon: .message, action: $0)] } ?? [],
+      [
+        MenuAction("変更", icon: SidePanelTab.changes.icon) { onPick(.changes) },
+        MenuAction("ファイル", icon: SidePanelTab.files.icon) { onPick(.files) },
+        MenuAction("履歴", icon: SidePanelTab.history.icon) { onPick(.history) },
+        MenuAction("ターミナル", icon: SidePanelTab.terminalIcon, action: onNewTerminal),
+      ],
+    ]
   }
 }
 

@@ -11,6 +11,7 @@ final class ListMenu {
     let label: String
     var note: String?
     var icon: PageIcon?
+    var isEnabled = true
     var isPicked = false
   }
 
@@ -34,6 +35,11 @@ final class ListMenu {
     if let place = popup.toggled() { open(groups, at: place, onPick: onPick) }
   }
 
+  /// At a secondary click, which was at `point` on the screen.
+  func open(_ groups: [[Item]], at point: NSPoint, onPick: @escaping (Int) -> Void) {
+    if let place = popup.moved(to: point) { open(groups, at: place, onPick: onPick) }
+  }
+
   private func open(_ groups: [[Item]], at place: MenuPopup.Place, onPick: @escaping (Int) -> Void) {
     self.place = place
     self.groups = groups.filter { !$0.isEmpty }
@@ -55,7 +61,7 @@ final class ListMenu {
     if let layout { popup.place(layout.card) }
   }
 
-  private func canPick(_ index: Int) -> Bool { items.indices.contains(index) }
+  private func canPick(_ index: Int) -> Bool { items.indices.contains(index) && items[index].isEnabled }
 
   fileprivate func pick(_ index: Int) {
     guard popup.isOpen, canPick(index) else { return }
@@ -67,11 +73,15 @@ final class ListMenu {
     guard let place else { return nil }
     let width = width ?? MenuRowWidth.fitting(items.map(\.label))
     let groups = groups.map(\.count)
-    return ListMenuLayout(button: place.button, screen: place.screen, width: width, groups: groups)
+    return if let pointer = place.pointer {
+      ListMenuLayout(pointer: pointer, screen: place.screen, width: width, groups: groups)
+    } else {
+      ListMenuLayout(button: place.button, screen: place.screen, width: width, groups: groups)
+    }
   }
 
   private func pointer(at point: CGPoint) {
-    let index = layout?.row(at: point, offset: offset)
+    let index = layout?.row(at: point, offset: offset).flatMap { canPick($0) ? $0 : nil }
     if index != highlighted { highlighted = index }
   }
 
@@ -87,12 +97,16 @@ final class ListMenu {
     return true
   }
 
-  /// To the next one, around the ends, and at first to the one that is picked.
+  /// To the next one that can be picked, around the ends, and at first to the one that is picked.
   private func move(by step: Int) {
     let items = items
-    guard !items.isEmpty else { return }
-    highlighted =
-      highlighted.map { ($0 + step + items.count) % items.count } ?? items.firstIndex(where: \.isPicked) ?? 0
+    let rows = items.indices.filter { items[$0].isEnabled }
+    guard !rows.isEmpty else { return }
+    if let current = highlighted.flatMap(rows.firstIndex) {
+      highlighted = rows[(current + step + rows.count) % rows.count]
+    } else {
+      highlighted = rows.first { items[$0].isPicked } ?? rows[0]
+    }
   }
 }
 
@@ -156,7 +170,9 @@ private struct ListMenuGroup: View {
           if item.isPicked { PageIcon.check.image(size: 14) }
         }
       }
+      // Dims what is disabled.
       .buttonStyle(.plain)
+      .disabled(!item.isEnabled)
       .accessibilityAddTraits(item.isPicked ? .isSelected : [])
       .id(index)
     }

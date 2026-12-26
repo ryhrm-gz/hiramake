@@ -88,9 +88,7 @@ enum PageIcon: String {
 }
 
 @MainActor extension Button where Label == SwiftUI.Label<Text, Image> {
-  init(
-    _ title: String, icon: PageIcon, size: CGFloat = 16, role: ButtonRole? = nil, action: @escaping () -> Void
-  ) {
-    self.init(role: role, action: action) { Label(title, icon: icon, size: size) }
+  init(_ title: String, icon: PageIcon, size: CGFloat = 16, action: @escaping () -> Void) {
+    self.init(action: action) { Label(title, icon: icon, size: size) }
   }
 }
