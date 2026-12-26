@@ -17,7 +17,13 @@ struct ToolbarView: View {
       let mainWidth = isOpen ? panel.minX - 8 : bar.size.width
       ZStack(alignment: .leading) {
         HStack(spacing: 8) {
-          if let tabBar = frame.tabBar { WorktreeTabs(frame: frame, state: tabBar) } else { Spacer(minLength: 0) }
+          if let tabBar = frame.tabBar {
+            WorktreeTabs(frame: frame, state: tabBar)
+          } else {
+            // Without a project there are no tabs. The window can be dragged by their place, which the toolbar's view
+            // keeps from the system.
+            Color.clear.contentShape(.rect).gesture(WindowDragGesture())
+          }
           if let git = frame.gitButton {
             GitButtonView(state: git, isShort: mainWidth < 420) { frame.perform(.pickGitOperation($0)) }
               .transition(reduceMotion ? .opacity : .gitButton)
