@@ -88,13 +88,9 @@ public struct ComposerState: Decodable, Equatable, Sendable {
   }
 
   /// What the empty text box says.
-  public func placeholder(sendKey: SendKey, followUp: FollowUp) -> String {
-    if running {
-      return "追加の指示を入力… (\(sendKey.shortLabel) で\(followUp.title)、Tab で\(followUp.other.title))"
-    }
-    let task =
-      variant == .start ? "作業内容を入力…" : "\(provider.label) に調査・編集・コマンド実行を依頼…"
-    return "\(task) (\(sendKey.label) で送信、\(sendKey.lineBreakLabel) で改行)"
+  public var placeholder: String {
+    if running { return "追加の指示を入力…" }
+    return variant == .start ? "作業内容を入力…" : "\(provider.label) に依頼…"
   }
 }
 

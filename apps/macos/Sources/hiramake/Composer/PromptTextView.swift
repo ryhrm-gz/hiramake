@@ -528,8 +528,7 @@ struct PromptEditor: NSViewRepresentable {
 
   func updateNSView(_ scrollView: NSScrollView, context: Context) {
     guard let textView = scrollView.documentView as? PromptTextView else { return }
-    textView.placeholder = composer.state.placeholder(
-      sendKey: model.preferences.sendKey, followUp: model.preferences.followUp)
+    textView.placeholder = composer.state.placeholder
     textView.update(composer)
     // Not while the view is being updated.
     let message = textView.message

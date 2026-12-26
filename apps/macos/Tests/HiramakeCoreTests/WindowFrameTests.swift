@@ -186,9 +186,9 @@ private func tellPrompt(_ frame: WindowFrame, _ id: String, isOpen: Bool = true)
 }
 
 @MainActor
-@Test func theEmptyTextBoxSaysHowToSend() throws {
+@Test func theEmptyTextBoxSaysWhatToWrite() throws {
   let state = try #require(try frameWithEveryPart().composer?.state)
-  #expect(state.placeholder(sendKey: .enter, followUp: .steer) == "追加の指示を入力… (Enter で追加指示として送る、Tab でキューに追加)")
+  #expect(state.placeholder == "追加の指示を入力…")
 }
 
 @MainActor
