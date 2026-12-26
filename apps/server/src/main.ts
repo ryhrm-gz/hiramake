@@ -15,6 +15,7 @@ import { GitService } from "./git/GitService";
 import { HostService } from "./host/HostService";
 import { EventStreams } from "./http/EventStreams";
 import { LoginCodes } from "./http/LoginCodes";
+import { MainBranchWatchLive } from "./git/MainBranchWatch";
 import { MainWorktreeSync } from "./git/MainWorktreeSync";
 import { HttpLive } from "./http/Http";
 import { readStart, reportReady } from "./ManagedStart";
@@ -52,7 +53,12 @@ const uiUrl = process.env.HIRAMAKE_UI_URL;
 delete process.env.CLAUDE_CODE_ENTRYPOINT;
 mkdirSync(stateDir, { recursive: true });
 
-const ServicesLive = Layer.mergeAll(BranchNamingLive, GitActionService.layer, MainWorktreeSync.schedule).pipe(
+const ServicesLive = Layer.mergeAll(
+  BranchNamingLive,
+  GitActionService.layer,
+  MainBranchWatchLive,
+  MainWorktreeSync.schedule,
+).pipe(
   Layer.provideMerge(
     Layer.mergeAll(
       ProjectService.layer,

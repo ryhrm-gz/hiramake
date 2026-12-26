@@ -296,6 +296,22 @@ test("gitChangeOf finds git changed by a tool that may write, and not by one tha
   expect(running.size).toBe(1);
 });
 
+test("gitChangeOf finds git changed in the project's folder when another branch is checked out there", () => {
+  const at = "2026-12-13T10:00:01.000Z";
+  const workspace = workspaceAfter({
+    seq: 1,
+    at,
+    event: { _tag: "ProjectAdded", projectId: "p1", cwd: "/tmp/repo", branch: "main" },
+  });
+  const switched = (projectId: string): StoredEvent => ({
+    seq: 2,
+    at,
+    event: { _tag: "ProjectBranchChanged", projectId, branch: "develop" },
+  });
+  expect(gitChangeOf(workspace, switched("p1"), new Map())).toEqual({ path: "/tmp/repo" });
+  expect(gitChangeOf(workspace, switched("p2"), new Map())).toBeNull();
+});
+
 test("LiveWorkspace reads a worktree's git status once for tools that finish together, and not for reads", async () => {
   const path = "/tmp/repo";
   let fetches = 0;

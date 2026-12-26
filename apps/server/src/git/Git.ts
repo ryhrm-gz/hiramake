@@ -301,6 +301,8 @@ export class Git extends Context.Service<
     isRepository(cwd: string): Effect.Effect<boolean>;
     /** Branch checked out in `cwd`, or undefined when HEAD is detached or `cwd` isn't a repository. */
     currentBranch(cwd: string): Effect.Effect<string | undefined>;
+    /** The folder with `HEAD` of the worktree `cwd`: `.git`, or for a linked worktree its own folder in there. */
+    gitDir(cwd: string): Effect.Effect<string, GitError>;
     branchExists(cwd: string, branch: string): Effect.Effect<boolean, GitError>;
     /** Whether `branch` can't be a new branch's name: git can't have both `docs` and `docs/readme`. */
     branchNameTaken(cwd: string, branch: string): Effect.Effect<boolean, GitError>;
@@ -400,6 +402,9 @@ export class Git extends Context.Service<
           Effect.map((r) => /^refs\/heads\/(.+)$/.exec(r.stdout.trim())?.[1]),
           Effect.orElseSucceed(() => undefined),
         );
+
+      const gitDir = (cwd: string) =>
+        Effect.map(readChecked(cwd, ["rev-parse", "--absolute-git-dir"]), (stdout) => stdout.replace(/\n$/, ""));
 
       const branchExists = (cwd: string, branch: string) =>
         run(cwd, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`], { readOnly: true }).pipe(
@@ -861,6 +866,7 @@ export class Git extends Context.Service<
         run,
         isRepository,
         currentBranch,
+        gitDir,
         branchExists,
         branchNameTaken,
         addWorktree,

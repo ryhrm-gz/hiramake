@@ -56,6 +56,10 @@ export const gitChangeOf = (
       const thread = workspace.threads.get(event.threadId);
       return thread === undefined ? null : { path: thread.cwd };
     }
+    case "ProjectBranchChanged": {
+      const project = workspace.projects.get(event.projectId);
+      return project === undefined ? null : { path: project.cwd };
+    }
     case "WorktreeBranchRenamed":
     case "WorktreeSetupCompleted": {
       const worktree = workspace.worktrees.get(event.worktreeId);

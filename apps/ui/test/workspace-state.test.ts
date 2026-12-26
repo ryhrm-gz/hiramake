@@ -484,6 +484,16 @@ test("projectDisambiguator returns full cwd only when multiple projects share ba
   expect(projectDisambiguator(all[2]!, all)).toBeNull();
 });
 
+test("the project folder is named after the branch that is checked out in it, or itself without one", () => {
+  const added = ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/hiramake", branch: "main" });
+  const labelAfter = (branch: string | null) => {
+    const workspace = reduceAll([added, ev(2, { _tag: "ProjectBranchChanged", projectId: "p1", branch })]);
+    return worktreeLabel(findWorktree(workspace, "/Users/me/hiramake")!);
+  };
+  expect(labelAfter("develop")).toBe("develop");
+  expect(labelAfter(null)).toBe("hiramake");
+});
+
 test("projects worktrees under their project, assigns threads to them, and tracks settings", () => {
   const path = "/Users/me/hiramake/hiramake/k3j9x2";
   const s1 = reduceAll([

@@ -122,6 +122,7 @@ test("the workspace is the same after a restart, and the same as the events add 
       { _tag: "ProjectAdded", projectId: "p1", cwd: "/hiramake", branch: "main" },
       { _tag: "ProjectAdded", projectId: "p2", cwd: "/gone" },
       { _tag: "ProjectRemoved", projectId: "p2" },
+      { _tag: "ProjectBranchChanged", projectId: "p1", branch: "develop" },
       { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path: "/wt/a", branch: "a" },
       { _tag: "WorktreeBranchRenamed", worktreeId: "w1", branch: "feat/a" },
       { _tag: "WorktreeCreated", worktreeId: "w2", projectId: "p1", path: "/wt/b", branch: "b" },
@@ -130,6 +131,7 @@ test("the workspace is the same after a restart, and the same as the events add 
       { _tag: "WorktreeCreated", worktreeId: "w3", projectId: "p1", path: "/wt/b", branch: "b" },
       { _tag: "ProjectRemoved", projectId: "p1" },
       { _tag: "ProjectAdded", projectId: "p1", cwd: "/hiramake", branch: "main" },
+      { _tag: "ProjectBranchChanged", projectId: "p1", branch: null },
       { _tag: "SettingsUpdated", deleteThreadsWithWorktree: false },
       { _tag: "SettingsUpdated", agents: { claude: { permissionMode: "plan" } } },
       {
@@ -189,7 +191,7 @@ test("the workspace is the same after a restart, and the same as the events add 
       gitAction: "commit",
       queuedMessages: [{ gitAction: "commitAndPush" }],
     });
-    expect(before.agentPermissionModeSeq).toEqual({ claude: 12, antigravity: 0 });
+    expect(before.agentPermissionModeSeq).toEqual({ claude: 14, antigravity: 0 });
 
     await run(
       Effect.gen(function* () {
@@ -197,7 +199,7 @@ test("the workspace is the same after a restart, and the same as the events add 
         const after = yield* store.workspace;
         expect(after).toEqual(before);
         expect([...after.projects.keys()]).toEqual([...before.projects.keys()]);
-        expect(yield* store.append({ _tag: "ThreadStopped", threadId: "t1" })).toBe(23);
+        expect(yield* store.append({ _tag: "ThreadStopped", threadId: "t1" })).toBe(25);
       }),
       filename,
     );

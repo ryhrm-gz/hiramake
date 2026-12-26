@@ -407,6 +407,11 @@ export const ProjectAdded = Schema.TaggedStruct("ProjectAdded", {
 export const ProjectRemoved = Schema.TaggedStruct("ProjectRemoved", {
   projectId: Schema.String,
 });
+/** Another branch was checked out in the project's folder; null for a detached HEAD. */
+export const ProjectBranchChanged = Schema.TaggedStruct("ProjectBranchChanged", {
+  projectId: Schema.String,
+  branch: Schema.NullOr(Schema.String),
+});
 /** The project's automatic worktree setup was changed. */
 export const ProjectWorktreeSetupUpdated = Schema.TaggedStruct("ProjectWorktreeSetupUpdated", {
   projectId: Schema.String,
@@ -743,6 +748,7 @@ export const AppEvent = Schema.Union([
   EffortChanged,
   ProjectAdded,
   ProjectRemoved,
+  ProjectBranchChanged,
   ProjectWorktreeSetupUpdated,
   WorktreeCreated,
   WorktreeSetupStarted,
@@ -817,7 +823,7 @@ export const ProjectState = Schema.Struct({
   projectId: Schema.String,
   /** Normalized, and no other project's. */
   cwd: Schema.String,
-  /** Branch checked out in the project folder when it was added; null for one added by a thread started in it. */
+  /** Branch checked out in the project folder; null for a detached HEAD, and until it is known. */
   branch: Schema.NullOr(Schema.String),
   /** What to run after a worktree is created for this project. */
   worktreeSetup: WorktreeSetup,
@@ -1054,6 +1060,11 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
 
   if (event._tag === "ProjectRemoved") {
     return { ...state, lastSeq: seq, projects: changed(state.projects, event.projectId, { removed: true }) };
+  }
+
+  if (event._tag === "ProjectBranchChanged") {
+    const { projectId, branch } = event;
+    return { ...state, lastSeq: seq, projects: changed(state.projects, projectId, { branch }) };
   }
 
   if (event._tag === "ProjectWorktreeSetupUpdated") {
