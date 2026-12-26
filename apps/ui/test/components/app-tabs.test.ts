@@ -283,6 +283,38 @@ test("App opens the tabs that were open when it last ran, in their order, and sa
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
+test("App replaces the shown thread with a composer in its tab's place, and keeps a composer as it is", () => {
+  const path = "/Users/me/hiramake";
+  const threads = ["t1", "t2"].map((threadId, i) =>
+    makeThread({ threadId, cwd: path, createdSeq: i + 2, title: threadId }),
+  );
+  const workspace = makeWorkspace({
+    lastSeq: 3,
+    projects: new Map([[path, makeProject(path)]]),
+    threads: new Map(threads.map((thread) => [thread.threadId, thread])),
+  });
+  const t1 = { _tag: "Thread", threadId: "t1" } as const;
+  const t2 = { _tag: "Thread", threadId: "t2" } as const;
+  const composer = (id: string) => ({ _tag: "NewThread", id }) as const;
+  const view = `worktree:${path}`;
+
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AppNoDeps, {
+      openTabs: { tabs: { [path]: { items: [t1, t2], active: "t1" } }, nextTabId: 1 },
+    });
+    s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
+
+    s.childEmit(WorktreeViewNoDeps, view, TabBarAction.ClickedReplaceThread()).expectExact(SaveOpenTabs);
+    expect(s.pending[0]?.command.args).toEqual({
+      openTabs: { tabs: { [path]: { items: [composer("new-1"), t2], active: "new-1" } }, nextTabId: 2 },
+    });
+    s.resolve(SaveOpenTabs, Component.noop);
+
+    s.childEmit(WorktreeViewNoDeps, view, TabBarAction.ClickedReplaceThread()).expectNone();
+    expect(childProps(s, WorktreeViewNoDeps, view).activeKey).toBe("new-1");
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
 test("loadOpenTabs starts without tabs when none are saved or they don't parse", () => {
   const openTabs: OpenTabs = {
     tabs: { "/repo": { items: [{ _tag: "Thread", threadId: "t1" }], active: "t1" } },

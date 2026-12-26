@@ -45,6 +45,12 @@ export const openThreadTab = (tabs: TabsByWorktree, path: string, threadId: stri
   });
 };
 
+/** `tabs` with `next` in the place of the one at `key`, and shown. */
+export const replaceTab = (tabs: WorktreeTabs, key: string, next: Tab): WorktreeTabs => ({
+  items: tabs.items.map((tab) => (tabKey(tab) === key ? next : tab)),
+  active: tabKey(next),
+});
+
 /** `items` with the one at `from` taken out and put back at `to`. */
 export const moveItem = <A>(items: ReadonlyArray<A>, from: number, to: number): ReadonlyArray<A> => {
   const moved = [...items];

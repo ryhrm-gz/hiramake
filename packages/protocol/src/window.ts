@@ -117,6 +117,8 @@ export const TabBarAction = UiSchema.TaggedEnum({
   MovedTab: { key: Schema.String, to: Schema.Int },
   ClosedTab: { key: Schema.String },
   ClickedNewTab: {},
+  /** A composer takes the place of the thread that is shown. */
+  ClickedReplaceThread: {},
   ClickedNewTerminal: {},
   /** `null` is the launcher, here and in `ClosedPanelTab`. */
   SelectedPanelTab: { tab: Schema.NullOr(SidePanelTab) },

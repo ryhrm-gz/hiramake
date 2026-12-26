@@ -21,6 +21,7 @@ enum MainMenu {
             .separator(),
             item("hiramake を終了", #selector(NSApplication.terminate), "q"),
           ]),
+        submenu("ファイル", [item("新しいスレッドに切り替える", #selector(MainWindow.replaceThread), "n")]),
         submenu(
           "編集",
           [

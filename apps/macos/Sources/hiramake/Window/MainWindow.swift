@@ -144,6 +144,10 @@ final class MainWindow: NSObject {
     webView.reload()
   }
 
+  @objc func replaceThread(_ sender: Any?) {
+    frame.perform(.replaceThread)
+  }
+
   private func openElsewhere(_ url: URL) {
     guard let page, LinkTarget(of: url, page: page) != .nowhere else { return }
     NSWorkspace.shared.open(url)
@@ -155,6 +159,12 @@ final class MainWindow: NSObject {
     showsWhenLoaded = false
     isPageCurrent = false
     onFailure(error)
+  }
+}
+
+extension MainWindow: NSMenuItemValidation {
+  func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    item.action != #selector(replaceThread) || frame.tabBar?.canReplaceThread == true
   }
 }
 

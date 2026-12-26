@@ -65,7 +65,10 @@ private struct WorktreeTabs: View {
     let items = threadTabs + panelTabs
     Group {
       if items.count == 1 {
-        OnlyTab(item: items[0]) { newTab }
+        OnlyTab(item: items[0]) {
+          if state.canReplaceThread { replaceThread }
+          newTab.modifier(TabBarButtonStyle())
+        }
       } else {
         TabStrip(
           items: items,
@@ -77,11 +80,24 @@ private struct WorktreeTabs: View {
             frame.perform(state.panel?.tabs.tab(id).map(WindowAction.closeFullPanelTab) ?? .closeTab(key: id))
           },
           onMove: { frame.perform(.moveTab(key: $0, to: $1)) }
-        ) { newTab }
+        ) {
+          newTab.modifier(TabBarButtonStyle())
+        }
       }
     }
     // Another worktree has other tabs, which are not these moved.
     .id(state.path)
+  }
+
+  /// Only for a single tab, which has no button to close it.
+  private var replaceThread: some View {
+    Button {
+      frame.perform(.replaceThread)
+    } label: {
+      TabBarButtonLabel(title: "新しいスレッドに切り替える", icon: .pencil)
+    }
+    .modifier(TabBarButtonStyle())
+    .help("このスレッドを閉じて、新しいスレッドを始める（⌘N）")
   }
 
   @ViewBuilder private var newTab: some View {
@@ -89,7 +105,7 @@ private struct WorktreeTabs: View {
       Button {
         frame.perform(.newTab)
       } label: {
-        NewTabLabel()
+        TabBarButtonLabel(title: "新しいタブ", icon: .plus)
       }
       .help("新しいタブ")
     } else {
@@ -123,7 +139,9 @@ private struct SidePanelTabStrip: View {
       onClose: { id in if let tab = state.tabs.tab(id) { frame.perform(.closePanelTab(tab)) } }
     ) {
       PanelTabMenu(
-        onPick: { frame.perform(.selectPanelTab($0)) }, onNewTerminal: { frame.perform(.newPanelTerminal) })
+        onPick: { frame.perform(.selectPanelTab($0)) }, onNewTerminal: { frame.perform(.newPanelTerminal) }
+      )
+      .modifier(TabBarButtonStyle())
     }
   }
 }
@@ -149,7 +167,7 @@ private struct PanelTabMenu: View {
       }
       .labelStyle(.titleAndIcon)
     } label: {
-      NewTabLabel()
+      TabBarButtonLabel(title: "新しいタブ", icon: .plus)
     }
     .help("新しいタブ")
   }

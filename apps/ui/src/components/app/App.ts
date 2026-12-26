@@ -86,6 +86,7 @@ import {
   moveItem,
   openThreadTab,
   removeTab,
+  replaceTab,
   setTabs,
   tabKey,
 } from "./lib/tabs";
@@ -329,6 +330,7 @@ const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceSt
       MovedTab: ({ key, to }) => AppMessage.MovedTab({ key, to }),
       ClosedTab: ({ key }) => AppMessage.ClosedTab({ key }),
       ClickedNewTab: () => AppMessage.ClickedNewTab(),
+      ClickedReplaceThread: () => AppMessage.ClickedReplaceThread(),
       ClickedNewTerminal: () => AppMessage.ClickedNewTerminal(),
       SelectedPanelTab: ({ tab }) => AppMessage.SelectedSidePanelTab({ tab }),
       ClosedPanelTab: ({ tab }) => AppMessage.ClosedSidePanelTab({ path: entry.path, tab }),
@@ -856,6 +858,21 @@ export const AppNoDeps = AppDef.make({
           const before = effectiveTabs(tabs, current);
           return setTabs(tabs, current, { items: [...before.items, { _tag: "NewThread", id }], active: id });
         },
+        sidePanelInFront: false,
+        nextTabId: (n) => n + 1,
+      });
+      return next.run(saveOpenTabs(next.model));
+    },
+    ClickedReplaceThread: ($) => {
+      const current = currentWorktreePath($.model, $.queries.workspace);
+      if (current === null) return $.model;
+      const before = effectiveTabs($.model.tabs, current);
+      const active = activeTabOf(before);
+      // A composer is already what this is for, and may have a draft.
+      if (active?._tag !== "Thread") return $.model;
+      const composer: Tab = { _tag: "NewThread", id: `new-${$.model.nextTabId}` };
+      const next = $.evolve({
+        tabs: (tabs) => setTabs(tabs, current, replaceTab(before, tabKey(active), composer)),
         sidePanelInFront: false,
         nextTabId: (n) => n + 1,
       });

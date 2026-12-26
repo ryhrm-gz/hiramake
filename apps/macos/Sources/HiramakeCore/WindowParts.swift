@@ -136,6 +136,12 @@ public struct TabBarState: Decodable, Equatable, Sendable {
   public internal(set) var activeKey: String?
   public internal(set) var tabs: [Tab]
   public internal(set) var panel: Panel?
+
+  /// Whether a thread is shown, and not a composer that starts one or a tab of the full side panel. One that runs stays,
+  /// as it would go on unseen.
+  public var canReplaceThread: Bool {
+    panel?.front != true && tabs.contains { $0.key == activeKey && $0.provider != nil && !$0.running }
+  }
 }
 
 /// What git can do in the shown worktree. There is none while it can do nothing.
@@ -219,6 +225,8 @@ public enum WindowAction: Equatable, Sendable {
   case moveTab(key: String, to: Int)
   case closeTab(key: String)
   case newTab
+  /// A composer takes the place of the thread that is shown.
+  case replaceThread
   /// One in the full side panel.
   case newFullPanelTerminal
   /// A tab of the full side panel, which are with the threads'.
@@ -274,6 +282,7 @@ public enum WindowAction: Equatable, Sendable {
     case .moveTab(let key, let to): (.tabBar, action("MovedTab", ["key": key, "to": to]))
     case .closeTab(let key): (.tabBar, action("ClosedTab", ["key": key]))
     case .newTab: (.tabBar, action("ClickedNewTab"))
+    case .replaceThread: (.tabBar, action("ClickedReplaceThread"))
     case .newFullPanelTerminal: (.tabBar, action("ClickedNewTerminal"))
     case .selectFullPanelTab(let item): (.tabBar, action("SelectedPanelTab", tab(item)))
     case .closeFullPanelTab(let item): (.tabBar, action("ClosedPanelTab", tab(item)))

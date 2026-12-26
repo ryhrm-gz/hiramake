@@ -32,6 +32,7 @@ private let actions: [WindowAction] = [
   .moveTab(key: "t1", to: 2),
   .closeTab(key: "t1"),
   .newTab,
+  .replaceThread,
   .newFullPanelTerminal,
   .selectFullPanelTab(.changes),
   .closeFullPanelTab(nil),
@@ -251,6 +252,20 @@ private func tellPrompt(_ frame: WindowFrame, _ id: String, isOpen: Bool = true)
   #expect(frame.tabBar?.panel?.tabs.active == .changes)
   frame.perform(.moveTab(key: "gone", to: 0))
   #expect(frame.tabBar?.tabs.map(\.key) == ["t2", "new-1", "t1"])
+}
+
+@MainActor
+@Test func onlyAShownThreadThatDoesNotRunCanBeReplaced() throws {
+  let frame = try frameWithEveryPart()
+  frame.perform(.selectTab(key: "t2"))
+  #expect(frame.tabBar?.canReplaceThread == true)
+  frame.perform(.selectFullPanelTab(.changes))
+  #expect(frame.tabBar?.canReplaceThread == false)
+  // It runs.
+  frame.perform(.selectTab(key: "t1"))
+  #expect(frame.tabBar?.canReplaceThread == false)
+  frame.perform(.selectTab(key: "new-1"))
+  #expect(frame.tabBar?.canReplaceThread == false)
 }
 
 @Test func aPanelWithoutTabsHasItsLauncher() {

@@ -81,6 +81,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   MovedTab: { key: Schema.String, to: Schema.Int },
   ClosedTab: { key: Schema.String },
   ClickedNewTab: {},
+  ClickedReplaceThread: {},
   ClickedOpenInEditor: { path: Schema.String },
   SucceededOpenInEditor: {},
   FailedOpenInEditor: { message: Schema.String },

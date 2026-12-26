@@ -131,6 +131,7 @@ The worktree's changes (`git/GitDiffPanel.ts`), files (`files/FilesPanel.ts`), p
 
 The threads' tabs (`app/WorktreeView.ts`) are reordered by dragging. The app shows the drag (`TabStrip.swift`), and the page hears of it on the drop (`MovedTab`, which `App` applies). The side panel's are not reordered. A single tab has no tab bar: its title stands there, without a button to close it (`OnlyTab`).
 
+- ⌘N (`MainMenu.swift`) puts a fresh composer in the place of the thread that is shown (`ClickedReplaceThread`), which is then in the history. It does nothing while none is shown or the one shown runs (`canReplaceThread` in Swift). A single tab also has a pencil for it next to the "+", at the same times; a tab bar has none.
 - Closing the last thread's tab, which the bar allows only next to those of the full side panel, leaves a fresh composer, and in a worktree without threads (`isUnusedWorktree`) also runs `DiscardWorktree`, which removes the worktree. The server refuses if it finds a thread or changes in it (`KeptWorktree`); for changes the app then asks with the usual removal dialog.
 - The tabs are there again, in their order, when the app next starts: a handler in `App` that changes `tabs` also runs `saveOpenTabs`. Drafts are not saved.
 

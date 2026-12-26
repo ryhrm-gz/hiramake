@@ -51,18 +51,18 @@ struct TabStrip<NewTab: View>: View {
         }
       }
       .padding([.leading, .vertical], 4)
-      newTab.modifier(NewTabStyle())
+      newTab
     }
     .frame(height: 36)
     .background(.quaternary.opacity(0.7), in: .capsule)
   }
 }
 
-/// What stands in for a `TabStrip` with a single tab: its title, by which the window can be dragged, and the button that
-/// opens another. Both are where the strip has them.
-struct OnlyTab<NewTab: View>: View {
+/// What stands in for a `TabStrip` with a single tab: its title, by which the window can be dragged, and the buttons.
+/// All are where the strip has them.
+struct OnlyTab<Buttons: View>: View {
   let item: TabItem
-  @ViewBuilder let newTab: NewTab
+  @ViewBuilder let buttons: Buttons
 
   var body: some View {
     HStack(spacing: 0) {
@@ -76,15 +76,15 @@ struct OnlyTab<NewTab: View>: View {
         .accessibilityLabel(item.accessibilityLabel)
         .accessibilityAddTraits(.isStaticText)
         .help(item.title)
-      newTab.modifier(NewTabStyle())
+      buttons
     }
     .frame(height: 36)
   }
 }
 
-/// The look of the button, or the menu, that opens another tab. A circle as high as a tab is under it while the pointer
+/// The look of a button, or a menu, at the end of a tab bar. A circle as high as a tab is under it while the pointer
 /// is on it.
-private struct NewTabStyle: ViewModifier {
+struct TabBarButtonStyle: ViewModifier {
   @State private var isHovered = false
 
   func body(content: Content) -> some View {
@@ -100,11 +100,14 @@ private struct NewTabStyle: ViewModifier {
   }
 }
 
-/// The label of the button that opens another tab. It fills the strip's end, up to its edges: only what is in the label
-/// of a plain button can be pressed, not a frame around the button.
-struct NewTabLabel: View {
+/// The label of such a button. It fills the strip's height, up to its edges: only what is in the label of a plain button
+/// can be pressed, not a frame around the button.
+struct TabBarButtonLabel: View {
+  let title: String
+  let icon: PageIcon
+
   var body: some View {
-    Label("新しいタブ", icon: .plus)
+    Label(title, icon: icon)
       .labelStyle(.iconOnly)
       .frame(width: 36, height: 36)
       .contentShape(.rect)
