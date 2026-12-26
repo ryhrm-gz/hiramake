@@ -36,7 +36,7 @@ export const QuestionCard = (h: H, state: ApprovalCardState, questions: Readonly
     .attr("data-testid", "approval-question-card")
     .class(approvalCardClass)
     .children(
-      CardHeader(h, questions.length === 1 ? "質問" : `質問 (${questions.length})`, "bg-bl", approval.reason),
+      CardHeader(h, questions.length === 1 ? "質問" : `質問 (${questions.length})`, approval.reason),
       questions.map((question, index) =>
         QuestionFieldset(h, {
           card: state,

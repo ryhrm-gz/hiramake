@@ -230,14 +230,15 @@ private struct WorktreeRow: View, @MainActor Equatable {
   private func remove() { frame.perform(.removeWorktree(path: worktree.path)) }
 }
 
-/// The loading icon while the worktree is at work, and a dot while it waits for an approval or could not be set up. The
-/// place is kept without either, so that the names line up with the project's.
+/// The loading icon while the worktree is at work, a question mark while it waits for an approval, and a dot if it could
+/// not be set up. The place is kept without any, so that the names line up with the project's.
 private struct WorktreeMark: View {
   let worktree: SidebarState.Worktree
 
   var body: some View {
     if worktree.approvalCount > 0 {
-      StatusDot(color: Flexoki.ye)
+      // The note says how many.
+      WaitingIcon().accessibilityHidden(true)
     } else if worktree.runningCount > 0 || worktree.setupStatus == .running {
       LoadingIcon().accessibilityLabel("実行中")
     } else if worktree.setupStatus == .failed {
@@ -365,6 +366,11 @@ private struct SidebarIconButtonStyle: ButtonStyle {
         .onHover { isHovered = $0 }
     }
   }
+}
+
+/// Something waits for an answer of the user's.
+struct WaitingIcon: View {
+  var body: some View { PageIcon.question.image(size: 14).foregroundStyle(Flexoki.ye) }
 }
 
 /// Says by its color how a thread or a worktree is.

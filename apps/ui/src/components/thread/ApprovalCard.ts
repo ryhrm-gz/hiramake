@@ -13,6 +13,10 @@ import { QuestionCard } from "./QuestionCard";
 import { renderToolInput } from "./ToolCallView";
 import { buttonClass, inputClass } from "../kit/lib/styles";
 import { arrivingCardClass } from "./lib/styles";
+import { defineIcon } from "../icon/Icon";
+import questionSvg from "../icon/svg/question.svg" with { type: "text" };
+
+const QuestionIcon = defineIcon(questionSvg, { size: 14 });
 
 type H = HtmlNS.H<ApprovalCardMessage>;
 
@@ -27,14 +31,14 @@ export interface ApprovalCardState {
 /** The card's box, which rises into place. */
 export const approvalCardClass = `border border-ui-2 bg-bg-2 rounded-2xl p-3.5 flex flex-col gap-2.5 ${arrivingCardClass}`;
 
-/** `header`: a dot, what the card asks for, and the agent's reason. */
-export const CardHeader = (h: H, title: string, dotClass: string, reason: string | null) =>
+/** `header`: the mark of what waits for the user, what the card asks for, and the agent's reason. */
+export const CardHeader = (h: H, title: string, reason: string | null) =>
   h.header
     .class("flex flex-wrap items-baseline justify-between gap-2")
     .children(
       h.span
         .class("inline-flex items-center gap-2 text-sm font-medium")
-        .children(h.span.attr("aria-hidden", "true").class("size-1.75 rounded-full", dotClass), title),
+        .children(h.span.class("inline-flex text-ye").children(QuestionIcon(h)), title),
       reason !== null && h.span.class("text-xs text-tx-2").children(reason),
     );
 
@@ -157,7 +161,7 @@ const ToolApprovalCard = (h: H, state: ApprovalCardState, parsed: ParsedToolInpu
   const options = approval.options ?? [];
   const optionsWithDescriptions = options.filter((opt) => opt.description !== undefined && opt.description !== "");
   return h.div.class(approvalCardClass).children(
-    CardHeader(h, `承認が必要です: ${approval.toolName}`, "bg-ye", approval.reason),
+    CardHeader(h, `承認が必要です: ${approval.toolName}`, approval.reason),
     renderToolInput(h, { inputJson: approval.inputJson, cwd, parsed }),
     optionsWithDescriptions.length > 0 &&
       h.div
