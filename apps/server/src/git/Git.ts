@@ -284,10 +284,11 @@ const fetchTimeout = "2 minutes";
 const fallbackRemote = (remotes: ReadonlyArray<string>): string | undefined =>
   remotes.includes("origin") ? "origin" : remotes.length === 1 ? remotes[0] : undefined;
 
-/** A branch as both a local branch and the remote's branch it follows. */
-interface PrimaryBranch {
+/** Where the branch that is checked out in a folder is pulled from. */
+interface PullSource {
   readonly remote: string;
-  readonly branch: string;
+  /** The local branch and the remote's, as refs. None for a detached HEAD and a branch that follows no remote's. */
+  readonly refs: { readonly local: string; readonly remote: string } | undefined;
 }
 
 /** Runs the `git` CLI. */
@@ -353,18 +354,18 @@ export class Git extends Context.Service<
      */
     merge(cwd: string, input: { readonly from: string; readonly into: string }): Effect.Effect<boolean, GitError>;
     /**
-     * The branch the remote's HEAD names (`origin/HEAD`), else its `main` or `master`, if there is a local branch of
-     * that name too. The remote is `origin`, or the only one there is.
+     * What a pull in `cwd` takes in: the upstream of the branch that is checked out there or, without one, the branch
+     * of the same name on `origin` or the only remote there is. None without a remote.
      */
-    primaryBranch(cwd: string): Effect.Effect<PrimaryBranch | undefined, GitError>;
+    pullSource(cwd: string): Effect.Effect<PullSource | undefined, GitError>;
     /** Fetches `remote`, and gives whether any of its remote-tracking branches moved. */
     fetch(cwd: string, remote: string): Effect.Effect<boolean, GitError>;
     /**
-     * Moves the local branch on to the remote's, as far as git last fetched it, when only the remote's has commits the
-     * other lacks. In the worktree that has the branch checked out, if one does, and only while it has no uncommitted
-     * changes, untracked files included. Gives whether the branch moved. It and `merge` take turns.
+     * Moves the branch that is checked out in `cwd` on to the one it is pulled from (`pullSource`), as far as git last
+     * fetched that, when only the remote's has commits the other lacks. Only while `cwd` has no uncommitted changes,
+     * untracked files included. Gives whether the branch moved. It and `merge` take turns.
      */
-    fastForward(cwd: string, target: PrimaryBranch): Effect.Effect<boolean, GitError>;
+    fastForward(cwd: string): Effect.Effect<boolean, GitError>;
   }
 >()("hiramake/server/Git") {
   static readonly layer = Layer.effect(
@@ -795,22 +796,26 @@ export class Git extends Context.Service<
         Semaphore.withPermits(branchMoves, 1),
       );
 
-      const primaryBranch = Effect.fn("Git.primaryBranch")(function* (cwd: string) {
+      const pullSource = Effect.fn("Git.pullSource")(function* (cwd: string) {
         const remotes = (yield* readChecked(cwd, ["remote"])).split("\n").filter((name) => name !== "");
-        const remote = fallbackRemote(remotes);
-        if (remote === undefined) return undefined;
-        const prefix = `refs/remotes/${remote}/`;
-        const head = yield* run(cwd, ["symbolic-ref", "--quiet", `${prefix}HEAD`], { readOnly: true });
-        const named = head.stdout.trim();
-        // A clone records the remote's HEAD; a remote added to a repository of one's own has none until asked for it.
-        const candidates =
-          head.exitCode === 0 && named.startsWith(prefix) ? [named.slice(prefix.length)] : ["main", "master"];
-        for (const branch of candidates) {
-          const refs = ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`, `${prefix}${branch}`];
-          if ((yield* run(cwd, refs, { readOnly: true })).exitCode === 0)
-            return { remote, branch } satisfies PrimaryBranch;
+        const fallback = fallbackRemote(remotes);
+        const branch = yield* currentBranch(cwd);
+        if (branch === undefined) {
+          return fallback === undefined ? undefined : ({ remote: fallback, refs: undefined } satisfies PullSource);
         }
-        return undefined;
+        const local = `refs/heads/${branch}`;
+        const configured = yield* readChecked(cwd, [
+          "for-each-ref",
+          "--format=%(upstream:remotename)%00%(upstream)",
+          local,
+        ]);
+        const [name = "", upstream = ""] = configured.trim().split("\0");
+        // A branch that tracks a local one has "." for its remote. The remote's other branches are fetched all the same.
+        const remote = remotes.includes(name) ? name : fallback;
+        if (remote === undefined) return undefined;
+        const remoteRef = name === "" ? `refs/remotes/${remote}/${branch}` : upstream;
+        const refs = remoteRef.startsWith("refs/remotes/") ? { local, remote: remoteRef } : undefined;
+        return { remote, refs } satisfies PullSource;
       });
 
       const remoteRefs = (cwd: string, remote: string) =>
@@ -831,29 +836,21 @@ export class Git extends Context.Service<
       });
 
       const fastForward = Effect.fn("Git.fastForward")(
-        function* (cwd: string, { remote, branch }: PrimaryBranch) {
-          const localRef = `refs/heads/${branch}`;
-          const remoteRef = `refs/remotes/${remote}/${branch}`;
-          const counts = yield* readChecked(cwd, [
-            "rev-list",
-            "--left-right",
-            "--count",
-            `${localRef}...${remoteRef}`,
-            "--",
-          ]);
+        function* (cwd: string) {
+          // Read anew, as another branch may have been checked out during the fetch.
+          const refs = (yield* pullSource(cwd))?.refs;
+          if (refs === undefined) return false;
+          // A branch that was never pushed, or is gone from the remote, has nothing to pull.
+          const exist = ["show-ref", "--verify", "--quiet", refs.local, refs.remote];
+          if ((yield* run(cwd, exist, { readOnly: true })).exitCode !== 0) return false;
+          const range = `${refs.local}...${refs.remote}`;
+          const counts = yield* readChecked(cwd, ["rev-list", "--left-right", "--count", range, "--"]);
           const [ahead = 0, behind = 0] = counts.trim().split("\t").map(Number);
           // Commits of its own would take a merge or a rebase, which is the user's to make.
           if (behind === 0 || ahead > 0) return false;
-          const worktree = parseWorktreeOf(yield* readChecked(cwd, ["worktree", "list", "--porcelain", "-z"]), branch);
-          if (worktree !== undefined) {
-            // Not even changes the pull would leave alone: what the user is in the middle of stays as they left it.
-            const changes = yield* readChecked(worktree, ["status", "--porcelain", "--untracked-files=normal"]);
-            if (changes !== "") return false;
-            yield* runChecked(worktree, ["merge", "--ff-only", "--quiet", remoteRef]);
-          } else {
-            // Unlike update-ref, this refuses a branch that has moved on meanwhile or is being rebased.
-            yield* runChecked(cwd, ["fetch", "--quiet", "--no-write-fetch-head", ".", `${remoteRef}:${localRef}`]);
-          }
+          // Not even changes the pull would leave alone: what the user is in the middle of stays as they left it.
+          if ((yield* readChecked(cwd, ["status", "--porcelain", "--untracked-files=normal"])) !== "") return false;
+          yield* runChecked(cwd, ["merge", "--ff-only", "--quiet", refs.remote]);
           return true;
         },
         Effect.uninterruptible,
@@ -880,7 +877,7 @@ export class Git extends Context.Service<
         listFiles,
         push,
         merge,
-        primaryBranch,
+        pullSource,
         fetch,
         fastForward,
       });

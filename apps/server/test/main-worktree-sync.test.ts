@@ -14,13 +14,13 @@ import { join } from "node:path";
 import { Clock, Effect, Schedule, type Scope, Stream } from "effect";
 import { EventStore } from "../src/store/EventStore";
 import { Git } from "../src/git/Git";
-import { PrimaryBranchSync } from "../src/git/PrimaryBranchSync";
+import { MainWorktreeSync } from "../src/git/MainWorktreeSync";
 import { ProjectService } from "../src/projects/ProjectService";
 import { isRunning } from "./processes";
 import { commit, commitFile, git, setUser } from "./repo";
 import { testServices } from "./server";
 
-const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-primary-")));
+const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-main-worktree-")));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 let repos = 0;
@@ -71,7 +71,7 @@ const makeRepos = () => {
 const until = (condition: () => boolean) =>
   Effect.sync(condition).pipe(Effect.repeat({ until: (holds) => holds, schedule: Schedule.spaced("10 millis") }));
 
-const run = <A, E>(project: string, effect: Effect.Effect<A, E, PrimaryBranchSync | EventStore | Scope.Scope>) =>
+const run = <A, E>(project: string, effect: Effect.Effect<A, E, MainWorktreeSync | EventStore | Scope.Scope>) =>
   Effect.gen(function* () {
     yield* (yield* ProjectService).addProject(project);
     return yield* effect;
@@ -80,7 +80,7 @@ const run = <A, E>(project: string, effect: Effect.Effect<A, E, PrimaryBranchSyn
 /** Pulls `times` times, and gives the `GitRefsUpdated` that came of it. */
 const pullTimes = (times: number, between: () => void = () => {}) =>
   Effect.gen(function* () {
-    const sync = yield* PrimaryBranchSync;
+    const sync = yield* MainWorktreeSync;
     const received: Array<string> = [];
     yield* sync.updates.pipe(
       Stream.runForEach((update) => Effect.sync(() => received.push(update._tag))),
@@ -95,7 +95,7 @@ const pullTimes = (times: number, between: () => void = () => {}) =>
     return received;
   });
 
-test("fast-forwards the checked-out primary branch to the remote's, and tells of it", async () => {
+test("fast-forwards the main worktree to the remote's, and tells of it", async () => {
   const { project, pushUpstream } = makeRepos();
   const head = pushUpstream("two");
   expect(await run(project, pullTimes(1))).toEqual(["GitRefsUpdated"]);
@@ -110,7 +110,7 @@ test("tells nothing when the remote has nothing new", async () => {
   expect(git(project, "rev-parse", "main")).toBe(before);
 });
 
-test("leaves a primary branch with commits of its own as it is", async () => {
+test("leaves a branch with commits of its own as it is", async () => {
   const { project, pushUpstream } = makeRepos();
   pushUpstream("two");
   commit(project, "mine");
@@ -121,16 +121,44 @@ test("leaves a primary branch with commits of its own as it is", async () => {
   expect(git(project, "rev-list", "--count", "main..origin/main")).toBe("1");
 });
 
-test("moves the primary branch where no folder has it checked out", async () => {
+test("pulls the branch that is checked out, whichever it is, and no other", async () => {
   const { project, pushUpstream } = makeRepos();
   git(project, "switch", "-q", "-c", "feature");
+  git(project, "push", "-q", "-u", "origin", "feature");
+  commitFile(project, "b.txt", "feature");
+  git(project, "push", "-q");
+  const head = git(project, "rev-parse", "HEAD");
+  git(project, "reset", "-q", "--hard", "HEAD~1");
+  const main = git(project, "rev-parse", "main");
+  pushUpstream("two");
+  await run(project, pullTimes(1));
+  expect(git(project, "rev-parse", "HEAD")).toBe(head);
+  expect(git(project, "branch", "--show-current")).toBe("feature");
+  expect(git(project, "rev-parse", "main")).toBe(main);
+});
+
+test("pulls the remote's branch of the same name without an upstream", async () => {
+  const { project, pushUpstream } = makeRepos();
+  git(project, "branch", "--unset-upstream");
   const head = pushUpstream("two");
   await run(project, pullTimes(1));
   expect(git(project, "rev-parse", "main")).toBe(head);
-  expect(git(project, "branch", "--show-current")).toBe("feature");
 });
 
-test("leaves a checked-out primary branch with uncommitted changes as it is, even ones the pull would keep", async () => {
+test("only fetches for a detached HEAD, and for a branch the remote doesn't have or that follows a local one", async () => {
+  for (const args of [["--detach"], ["-c", "local"], ["-c", "local", "--track=direct", "main"]]) {
+    const { project, pushUpstream } = makeRepos();
+    git(project, "switch", "-q", ...args);
+    const before = git(project, "rev-parse", "HEAD");
+    const head = pushUpstream("two");
+    expect(await run(project, pullTimes(1))).toEqual(["GitRefsUpdated"]);
+    expect(git(project, "rev-parse", "HEAD")).toBe(before);
+    expect(git(project, "rev-parse", "main")).toBe(before);
+    expect(git(project, "rev-parse", "origin/main")).toBe(head);
+  }
+});
+
+test("leaves a main worktree with uncommitted changes as it is, even ones the pull would keep", async () => {
   const { project, pushUpstream } = makeRepos();
   const before = git(project, "rev-parse", "HEAD");
   pushUpstream("two", "c.txt");
@@ -141,7 +169,7 @@ test("leaves a checked-out primary branch with uncommitted changes as it is, eve
   expect(git(project, "diff", "--name-only")).toBe("a.txt");
 });
 
-test("leaves a checked-out primary branch with untracked files as it is", async () => {
+test("leaves a main worktree with untracked files as it is", async () => {
   const { project, pushUpstream } = makeRepos();
   const before = git(project, "rev-parse", "HEAD");
   pushUpstream("two");
@@ -157,7 +185,7 @@ test("does nothing while the setting is off", async () => {
   const received = await run(
     project,
     Effect.gen(function* () {
-      yield* (yield* EventStore).append({ _tag: "SettingsUpdated", pullPrimaryBranch: false });
+      yield* (yield* EventStore).append({ _tag: "SettingsUpdated", pullMainWorktree: false });
       return yield* pullTimes(1);
     }),
   );
@@ -185,7 +213,7 @@ test("startPull does not wait for a remote that does not answer, and begins no o
   const received = await run(
     project,
     Effect.gen(function* () {
-      const sync = yield* PrimaryBranchSync;
+      const sync = yield* MainWorktreeSync;
       const received: Array<string> = [];
       yield* sync.updates.pipe(
         Stream.runForEach((update) => Effect.sync(() => received.push(update._tag))),
@@ -220,7 +248,7 @@ test("ends a started pull with the server", async () => {
   await run(
     project,
     Effect.gen(function* () {
-      yield* (yield* PrimaryBranchSync).startPull;
+      yield* (yield* MainWorktreeSync).startPull;
       yield* until(() => remote.asked().length === 1);
     }),
   );

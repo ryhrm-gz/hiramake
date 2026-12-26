@@ -9,7 +9,7 @@ import { EventStore } from "../src/store/EventStore";
 import { Git } from "../src/git/Git";
 import { GitActionService } from "../src/git/GitActionService";
 import { GitService } from "../src/git/GitService";
-import { PrimaryBranchSync } from "../src/git/PrimaryBranchSync";
+import { MainWorktreeSync } from "../src/git/MainWorktreeSync";
 import { EventStreams } from "../src/http/EventStreams";
 import { HttpLive } from "../src/http/Http";
 import { ProjectService } from "../src/projects/ProjectService";
@@ -47,7 +47,7 @@ export const testServices = (options: TestServices = {}) =>
     ProjectService.layer,
     WorktreeService.layer({ defaultRoot: options.worktreeRoot ?? join(tmpdir(), "hiramake-test-worktrees") }),
     GitActionService.layer.pipe(Layer.provideMerge(GitService.layer)),
-    PrimaryBranchSync.layer,
+    MainWorktreeSync.layer,
   ).pipe(
     Layer.provideMerge(Layer.mergeAll(ProviderService.layer, UsageService.layer)),
     Layer.provideMerge(Layer.mergeAll(TerminalService.layer, WorktreeSetupService.layer)),

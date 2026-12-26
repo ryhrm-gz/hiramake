@@ -28,7 +28,7 @@ import {
 import { GitDiffPanelNoDeps } from "../../src/components/git/GitDiffPanel";
 import { GitDiffPanelEvents } from "../../src/components/git/lib/GitDiffPanelModel";
 import { AddPassageComment } from "../../src/services/PassageComments";
-import { PullPrimaryBranches, RefreshAllWorktreeGit } from "../../src/services/GitQueries";
+import { PullMainWorktrees, RefreshAllWorktreeGit } from "../../src/services/GitQueries";
 import { RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { TerminalPanelNoDeps } from "../../src/components/terminal/TerminalPanel";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
@@ -227,11 +227,11 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     });
     s.resolve(ShowToast, Component.noop);
 
-    // Window focus refreshes watched git queries and the models, and asks the server to pull the primary branches
+    // Window focus refreshes watched git queries and the models, and asks the server to pull the main worktrees
     s.fireWindow("focus")
-      .expectExact(RefreshAllWorktreeGit, PullPrimaryBranches, RefreshProviderModels)
+      .expectExact(RefreshAllWorktreeGit, PullMainWorktrees, RefreshProviderModels)
       .resolve(RefreshAllWorktreeGit, Component.noop)
-      .resolve(PullPrimaryBranches, Component.noop)
+      .resolve(PullMainWorktrees, Component.noop)
       .resolve(RefreshProviderModels, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync);
 });

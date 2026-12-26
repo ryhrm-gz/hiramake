@@ -76,10 +76,10 @@ struct SettingsStoreTests {
 
   @Test func aChangeShowsAtOnceAndIsSaved() async {
     await connect()
-    let save = store.save(.pullPrimaryBranch(false))
-    #expect(store.settings?.pullPrimaryBranch == false)
+    let save = store.save(.pullMainWorktree(false))
+    #expect(store.settings?.pullMainWorktree == false)
     await save?.value
-    #expect(await server.stored.pullPrimaryBranch == false)
+    #expect(await server.stored.pullMainWorktree == false)
     #expect(store.saveError == nil)
   }
 
@@ -102,12 +102,12 @@ struct SettingsStoreTests {
     await connect()
     let project = try #require(store.projects.first)
     await server.duringNextRead { [store] in
-      await store.save(.pullPrimaryBranch(false))?.value
+      await store.save(.pullMainWorktree(false))?.value
       await store.type("make", asSetupOf: project)
       await store.saveSetupCommands()
     }
     await store.reload()
-    #expect(store.settings?.pullPrimaryBranch == false)
+    #expect(store.settings?.pullMainWorktree == false)
     #expect(store.projects.first?.worktreeSetup.setupCommand == "make")
   }
 
@@ -115,7 +115,7 @@ struct SettingsStoreTests {
     await connect()
     store.connect(to: nil)
     #expect(store.settings == nil)
-    #expect(store.save(.pullPrimaryBranch(false)) == nil)
+    #expect(store.save(.pullMainWorktree(false)) == nil)
   }
 
   @Test func aSetupCommandIsSavedOnceItIsTyped() async throws {

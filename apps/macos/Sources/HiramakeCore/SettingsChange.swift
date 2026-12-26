@@ -3,7 +3,7 @@ public enum SettingsChange: Equatable, Sendable {
   case worktreeRoot(String?)
   case deleteThreadsWithWorktree(Bool)
   case deleteBranchWithWorktree(Bool)
-  case pullPrimaryBranch(Bool)
+  case pullMainWorktree(Bool)
   case branchNaming(ModelChoice?)
   case permissionMode(ProviderKind, PermissionMode)
   case defaultModel(ProviderKind, String?)
@@ -16,7 +16,7 @@ public enum SettingsChange: Equatable, Sendable {
     case .worktreeRoot(let root): settings.worktreeRoot = root
     case .deleteThreadsWithWorktree(let isOn): settings.deleteThreadsWithWorktree = isOn
     case .deleteBranchWithWorktree(let isOn): settings.deleteBranchWithWorktree = isOn
-    case .pullPrimaryBranch(let isOn): settings.pullPrimaryBranch = isOn
+    case .pullMainWorktree(let isOn): settings.pullMainWorktree = isOn
     case .branchNaming(let choice): settings.branchNaming = choice
     case .permissionMode(let provider, let mode):
       settings.agents[provider, default: AgentSettings()].permissionMode = mode
@@ -55,8 +55,8 @@ extension SettingsChange: Encodable {
       try patch.encode(isOn, forKey: Key("deleteThreadsWithWorktree"))
     case .deleteBranchWithWorktree(let isOn):
       try patch.encode(isOn, forKey: Key("deleteBranchWithWorktree"))
-    case .pullPrimaryBranch(let isOn):
-      try patch.encode(isOn, forKey: Key("pullPrimaryBranch"))
+    case .pullMainWorktree(let isOn):
+      try patch.encode(isOn, forKey: Key("pullMainWorktree"))
     case .branchNaming(let choice):
       try patch.encode(choice, forKey: Key("branchNaming"))
     case .permissionMode(let provider, let mode):

@@ -29,7 +29,7 @@ private let changes: [SettingsChange] = [
   .worktreeRoot(nil),
   .deleteThreadsWithWorktree(false),
   .deleteBranchWithWorktree(false),
-  .pullPrimaryBranch(false),
+  .pullMainWorktree(false),
   .branchNaming(ModelChoice(provider: .claude)),
   .branchNaming(nil),
   .permissionMode(.claude, .bypassPermissions),

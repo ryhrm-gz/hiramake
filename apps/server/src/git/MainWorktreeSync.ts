@@ -3,21 +3,21 @@ import { GitRefsUpdated } from "@hiramake/protocol";
 import { EventStore } from "../store/EventStore";
 import { Git } from "./Git";
 
-/** How often the server pulls the primary branches by itself. */
+/** How often the server pulls the main worktrees by itself. */
 const PULL_INTERVAL = "5 minutes";
 /** A pull asked for this soon after the last one began is left out: the app's window gets the focus often. */
 const MIN_PULL_GAP_MILLIS = 30_000;
 
 /**
- * Keeps each project's primary branch (`main`) up to date with its remote's, while the `pullPrimaryBranch` setting is
- * on: fetches the remote, and fast-forwards the local branch when only the remote's has moved on. A branch with commits
- * of its own, or checked out in a folder with uncommitted changes, is left as it is.
+ * Keeps the branch that is checked out in each project's main worktree, the project's own folder, up to date with the
+ * remote's, while the `pullMainWorktree` setting is on: fetches the remote, and fast-forwards the branch when only the
+ * remote's has moved on. A branch with commits of its own, or a folder with uncommitted changes, is left as it is.
  */
-export class PrimaryBranchSync extends Context.Service<
-  PrimaryBranchSync,
+export class MainWorktreeSync extends Context.Service<
+  MainWorktreeSync,
   {
     /**
-     * Pulls the primary branch of every listed project, once a pull that is still running is over, unless the setting
+     * Pulls the main worktree of every listed project, once a pull that is still running is over, unless the setting
      * is off or a pull began less than 30 seconds ago.
      */
     readonly pull: Effect.Effect<void>;
@@ -26,12 +26,12 @@ export class PrimaryBranchSync extends Context.Service<
      * is still running.
      */
     readonly startPull: Effect.Effect<void>;
-    /** A `GitRefsUpdated` after each pull that moved a remote-tracking branch or a primary branch. */
+    /** A `GitRefsUpdated` after each pull that moved a remote-tracking branch or a main worktree. */
     readonly updates: Stream.Stream<GitRefsUpdated>;
   }
->()("hiramake/server/PrimaryBranchSync") {
+>()("hiramake/server/MainWorktreeSync") {
   static readonly layer = Layer.effect(
-    PrimaryBranchSync,
+    MainWorktreeSync,
     Effect.gen(function* () {
       const store = yield* EventStore;
       const git = yield* Git;
@@ -44,29 +44,29 @@ export class PrimaryBranchSync extends Context.Service<
       const warn =
         <A>(cwd: string, fallback: A) =>
         (err: { readonly message: string }) =>
-          Effect.as(Effect.logWarning(`Primary branch of ${cwd} not pulled: ${err.message}`), fallback);
+          Effect.as(Effect.logWarning(`Main worktree ${cwd} not pulled: ${err.message}`), fallback);
 
-      /** Whether what git knows of the project's remote, or its primary branch, changed. */
+      /** Whether what git knows of the project's remote, or its main worktree, changed. */
       const pullProject = Effect.fnUntraced(function* (cwd: string) {
         if (!(yield* git.isRepository(cwd))) return false;
-        const target = yield* git.primaryBranch(cwd).pipe(Effect.catch(warn(cwd, undefined)));
-        if (target === undefined) return false;
+        const source = yield* git.pullSource(cwd).pipe(Effect.catch(warn(cwd, undefined)));
+        if (source === undefined) return false;
         // Offline, the branch may still be behind what an earlier fetch brought.
-        const fetched = yield* git.fetch(cwd, target.remote).pipe(Effect.catch(warn(cwd, false)));
-        const moved = yield* git.fastForward(cwd, target).pipe(Effect.catch(warn(cwd, false)));
+        const fetched = yield* git.fetch(cwd, source.remote).pipe(Effect.catch(warn(cwd, false)));
+        const moved = yield* git.fastForward(cwd).pipe(Effect.catch(warn(cwd, false)));
         return fetched || moved;
       });
 
       const pullUnlocked = Effect.gen(function* () {
         const workspace = yield* store.workspace;
-        if (!workspace.settings.pullPrimaryBranch) return;
+        if (!workspace.settings.pullMainWorktree) return;
         const now = yield* Clock.currentTimeMillis;
         if (lastPullAt !== undefined && now - lastPullAt < MIN_PULL_GAP_MILLIS) return;
         lastPullAt = now;
         const projects = [...workspace.projects.values()].filter((project) => !project.removed);
         const changed = yield* Effect.forEach(projects, (project) => pullProject(project.cwd), { concurrency: 4 });
         if (changed.includes(true)) yield* PubSub.publish(pubsub, GitRefsUpdated.make({}));
-      }).pipe(Effect.withSpan("PrimaryBranchSync.pull"));
+      }).pipe(Effect.withSpan("MainWorktreeSync.pull"));
 
       const pull = pullUnlocked.pipe(Semaphore.withPermits(lock, 1));
       const startPull = pullUnlocked.pipe(
@@ -77,14 +77,14 @@ export class PrimaryBranchSync extends Context.Service<
 
       const updates = Stream.unwrap(Effect.map(PubSub.subscribe(pubsub), Stream.fromSubscription));
 
-      return PrimaryBranchSync.of({ pull, startPull, updates });
+      return MainWorktreeSync.of({ pull, startPull, updates });
     }),
   );
 
   /** Pulls when the server starts, and every five minutes after. */
   static readonly schedule = Layer.effectDiscard(
     Effect.gen(function* () {
-      const sync = yield* PrimaryBranchSync;
+      const sync = yield* MainWorktreeSync;
       yield* sync.pull.pipe(Effect.repeat(Schedule.spaced(PULL_INTERVAL)), Effect.forkScoped);
     }),
   );

@@ -87,7 +87,7 @@ public struct ServerSettings: Decodable, Equatable, Sendable {
   public var worktreeRoot: String?
   public var deleteThreadsWithWorktree = true
   public var deleteBranchWithWorktree = true
-  public var pullPrimaryBranch = true
+  public var pullMainWorktree = true
   /// Nil leaves it to the thread's own model.
   public var branchNaming: ModelChoice?
   public var agents: [ProviderKind: AgentSettings] = [:]

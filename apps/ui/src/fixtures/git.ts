@@ -7,7 +7,7 @@ import { CommandError, CopyText } from "../services/Commands";
 import {
   MergeFromBase,
   MergeIntoBase,
-  PullPrimaryBranches,
+  PullMainWorktrees,
   PushBranch,
   RefreshAllWorktreeGit,
   RefreshWorktreeGit,
@@ -193,7 +193,7 @@ export const gitLayer = (fixture: GitFixture) => {
     MergeFromBase.toLayer(({ path }) => mergeOf(path)),
     RefreshWorktreeGit.toLayer(() => Effect.sleep("400 millis")),
     RefreshAllWorktreeGit.toLayer(() => Effect.void),
-    PullPrimaryBranches.toLayer(() => Effect.void),
+    PullMainWorktrees.toLayer(() => Effect.void),
     CopyText.toLayer(({ text }) => Effect.succeed({ text })),
   );
 };

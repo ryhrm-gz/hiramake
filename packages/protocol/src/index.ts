@@ -5,7 +5,7 @@
  *   Events:   GET /events (Server-Sent Events). The data of each is an EventMessage as JSON
  *
  * `/events` first sends a `Snapshot`, the projects, worktrees, threads and settings as they are, and then every
- * event as it happens, with a `GitRefsUpdated` when the server has pulled a primary branch or fetched a remote.
+ * event as it happens, with a `GitRefsUpdated` when the server has pulled a main worktree or fetched a remote.
  * What was said and done in one thread is at `GET /threads/:threadId/events`.
  * `/events?threadId=` has one thread's events instead: those after `after`, then each as it happens.
  *
@@ -504,7 +504,7 @@ export const SettingsUpdated = Schema.TaggedStruct("SettingsUpdated", {
   worktreeRoot: Schema.optional(Schema.NullOr(Schema.String)),
   deleteThreadsWithWorktree: Schema.optional(Schema.Boolean),
   deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
-  pullPrimaryBranch: Schema.optional(Schema.Boolean),
+  pullMainWorktree: Schema.optional(Schema.Boolean),
   branchNaming: Schema.optional(Schema.NullOr(ModelChoice)),
   agents: Schema.optional(AgentsSettingsPatch),
 });
@@ -514,8 +514,11 @@ export const Settings = Schema.Struct({
   deleteThreadsWithWorktree: Schema.Boolean,
   /** Force-deletes the worktree's local branch, unmerged commits included. */
   deleteBranchWithWorktree: Schema.Boolean,
-  /** Fast-forwards each project's primary branch to the remote's now and then, unless it has changes of its own. */
-  pullPrimaryBranch: Schema.Boolean,
+  /**
+   * Fast-forwards the branch checked out in each project's main worktree to the remote's now and then, unless it has
+   * changes of its own.
+   */
+  pullMainWorktree: Schema.Boolean,
   /** Names a worktree's branch after the first prompt sent in it; null leaves it to that prompt's own model. */
   branchNaming: Schema.NullOr(ModelChoice),
   agents: AgentSettingsMap,
@@ -526,7 +529,7 @@ export const defaultSettings: Settings = {
   worktreeRoot: null,
   deleteThreadsWithWorktree: true,
   deleteBranchWithWorktree: true,
-  pullPrimaryBranch: true,
+  pullMainWorktree: true,
   branchNaming: null,
   agents: {
     claude: defaultAgentSettings,
@@ -553,7 +556,7 @@ export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): 
   worktreeRoot: update.worktreeRoot !== undefined ? update.worktreeRoot : settings.worktreeRoot,
   deleteThreadsWithWorktree: update.deleteThreadsWithWorktree ?? settings.deleteThreadsWithWorktree,
   deleteBranchWithWorktree: update.deleteBranchWithWorktree ?? settings.deleteBranchWithWorktree,
-  pullPrimaryBranch: update.pullPrimaryBranch ?? settings.pullPrimaryBranch,
+  pullMainWorktree: update.pullMainWorktree ?? settings.pullMainWorktree,
   branchNaming: update.branchNaming !== undefined ? update.branchNaming : settings.branchNaming,
   agents: {
     claude: applyAgentSettingsUpdate(settings.agents.claude, update.agents?.claude),
@@ -1184,8 +1187,8 @@ export const fromSnapshot = (snapshot: Omit<Snapshot, "_tag">): WorkspaceState =
 });
 
 /**
- * What git knows of a project's remote, or its primary branch, changed on the server's own: it fetches and pulls the
- * primary branch now and then. It goes out over `/events` as it happens and is not in the log.
+ * What git knows of a project's remote, or its main worktree, changed on the server's own: it fetches and pulls the
+ * main worktree now and then. It goes out over `/events` as it happens and is not in the log.
  */
 export const GitRefsUpdated = Schema.TaggedStruct("GitRefsUpdated", {});
 export type GitRefsUpdated = typeof GitRefsUpdated.Type;
@@ -1722,11 +1725,11 @@ class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
     error: [WorktreeNotFound, NotAGitRepository, NothingToMerge, MergeConflicts, GitCommandFailed],
   }),
   /**
-   * Fetches each project's remote and fast-forwards its primary branch to the remote's, unless that was done a moment
-   * ago, is still being done or the `pullPrimaryBranch` setting is off. Answers before it is done: what changes is told
+   * Fetches each project's remote and fast-forwards its main worktree to the remote's, unless that was done a moment
+   * ago, is still being done or the `pullMainWorktree` setting is off. Answers before it is done: what changes is told
    * over `/events` (`GitRefsUpdated`).
    */
-  HttpApiEndpoint.post("pullPrimaryBranches", "/git/pull-primary", {
+  HttpApiEndpoint.post("pullMainWorktrees", "/git/pull-main-worktrees", {
     success: HttpApiSchema.NoContent,
   }),
   /** Has the thread's agent carry the action out, once the running turn is over if there is one. */

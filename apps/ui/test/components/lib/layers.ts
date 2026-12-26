@@ -20,7 +20,7 @@ import { fileQueriesLayer } from "../../../src/fixtures/files";
 import {
   MergeFromBase,
   MergeIntoBase,
-  PullPrimaryBranches,
+  PullMainWorktrees,
   PushBranch,
   RefreshAllWorktreeGit,
   RefreshWorktreeGit,
@@ -65,7 +65,7 @@ export const unusedGitLayers = Layer.mergeAll(
   MergeIntoBase.toLayer(() => Effect.die("unused")),
   RefreshWorktreeGit.toLayer(() => Effect.void),
   RefreshAllWorktreeGit.toLayer(() => Effect.void),
-  PullPrimaryBranches.toLayer(() => Effect.void),
+  PullMainWorktrees.toLayer(() => Effect.void),
   OpenInEditor.toLayer(() => Effect.void),
   OpenInTerminal.toLayer(() => Effect.void),
   CopyText.toLayer(({ text }) => Effect.succeed({ text })),

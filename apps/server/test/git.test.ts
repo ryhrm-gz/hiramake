@@ -568,7 +568,7 @@ test("GET /git/tree lists the worktree's files, and /git/file reads one inside i
   }
 });
 
-test("POST /git/pull-primary answers before the remote does", async () => {
+test("POST /git/pull-main-worktrees answers before the remote does", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hiramake-git-pull-"));
   const repo = makeRepo(join(dir, "repo"));
   const ssh = join(dir, "ssh.sh");
@@ -584,7 +584,7 @@ test("POST /git/pull-primary answers before the remote does", async () => {
       const client = yield* HttpApiClient.make(Api);
       yield* client.addProject({ payload: { cwd: repo } });
       // More than the connections a page has.
-      for (let i = 0; i < 10; i++) yield* client.pullPrimaryBranches();
+      for (let i = 0; i < 10; i++) yield* client.pullMainWorktrees();
     }).pipe(Effect.scoped, Effect.provide(testServer({ worktreeRoot: join(dir, "worktrees") })), Effect.runPromise);
   } finally {
     rmSync(dir, { recursive: true, force: true });

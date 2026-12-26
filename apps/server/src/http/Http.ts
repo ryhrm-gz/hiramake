@@ -10,7 +10,7 @@ import { GitService } from "../git/GitService";
 import { HostService } from "../host/HostService";
 import { EventStreams } from "./EventStreams";
 import { LoginCodes } from "./LoginCodes";
-import { PrimaryBranchSync } from "../git/PrimaryBranchSync";
+import { MainWorktreeSync } from "../git/MainWorktreeSync";
 import { ProjectService } from "../projects/ProjectService";
 import { notifications } from "../providers/notifications";
 import { ProviderService } from "../providers/ProviderService";
@@ -146,7 +146,7 @@ const GitHandlers = HttpApiBuilder.group(
   Effect.fn(function* (handlers) {
     const git = yield* GitService;
     const actions = yield* GitActionService;
-    const primaryBranches = yield* PrimaryBranchSync;
+    const mainWorktrees = yield* MainWorktreeSync;
     return handlers.handleAll({
       getGitStatus: ({ query }) => git.getStatus(query.path),
       getGitDiff: ({ query }) => git.getDiff(query),
@@ -159,7 +159,7 @@ const GitHandlers = HttpApiBuilder.group(
       pushBranch: ({ payload }) => git.push(payload.path),
       mergeIntoBase: ({ payload }) => git.mergeIntoBase(payload.path),
       mergeFromBase: ({ payload }) => git.mergeFromBase(payload.path),
-      pullPrimaryBranches: () => primaryBranches.startPull,
+      pullMainWorktrees: () => mainWorktrees.startPull,
       sendGitAction: ({ params, payload }) => actions.send({ ...params, ...payload }),
       startGitAction: ({ payload }) => actions.start(payload),
     });
@@ -241,7 +241,7 @@ const EventsQuery = Schema.Struct({
 const EventsRoute = HttpRouter.use(
   Effect.fnUntraced(function* (router) {
     const store = yield* EventStore;
-    const primaryBranches = yield* PrimaryBranchSync;
+    const mainWorktrees = yield* MainWorktreeSync;
     const streams = yield* EventStreams;
 
     yield* router.add(
@@ -251,7 +251,7 @@ const EventsRoute = HttpRouter.use(
         const query = yield* HttpServerRequest.schemaSearchParams(EventsQuery);
         const messages =
           query.threadId === undefined
-            ? Stream.merge(store.stream, primaryBranches.updates)
+            ? Stream.merge(store.stream, mainWorktrees.updates)
             : store.threadStream(query.threadId, query.after ?? 0);
         return eventStream(streams, messages, EventMessage);
       }).pipe(

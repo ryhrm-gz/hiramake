@@ -179,14 +179,14 @@ export class MergeFromBase extends Command.Service<MergeFromBase>()("hiramake/ui
 }
 
 /**
- * Asks the server to pull each project's primary branch now. What it changes comes as `GitRefsUpdated` over
+ * Asks the server to pull each project's main worktree now. What it changes comes as `GitRefsUpdated` over
  * `/events`, which reads git again; a failure is the next pull's to mend, so it shows nothing.
  */
-export class PullPrimaryBranches extends Command.Service<PullPrimaryBranches>()("hiramake/ui/PullPrimaryBranches", {}) {
+export class PullMainWorktrees extends Command.Service<PullMainWorktrees>()("hiramake/ui/PullMainWorktrees", {}) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return () => client.pullPrimaryBranches().pipe(Effect.ignore);
+      return () => client.pullMainWorktrees().pipe(Effect.ignore);
     }),
   );
 }

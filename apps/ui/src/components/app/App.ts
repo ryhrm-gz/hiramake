@@ -32,7 +32,7 @@ import { WorktreeFileContent, WorktreeFileList } from "../../services/FileQuerie
 import {
   MergeFromBase,
   MergeIntoBase,
-  PullPrimaryBranches,
+  PullMainWorktrees,
   PushBranch,
   RefreshAllWorktreeGit,
   RefreshWorktreeGit,
@@ -1144,7 +1144,7 @@ export const AppNoDeps = AppDef.make({
     DismissedSidebarError: ($) => $.evolve({ error: null }),
     FocusedWindow: ($) =>
       isConnected($.queries.workspace)
-        ? $.run(RefreshAllWorktreeGit.make(), PullPrimaryBranches.make(), RefreshProviderModels.make())
+        ? $.run(RefreshAllWorktreeGit.make(), PullMainWorktrees.make(), RefreshProviderModels.make())
         : $.model,
   },
   view: (h, model) =>
@@ -1185,7 +1185,7 @@ const AppDomainLive = Layer.mergeAll(
     PushBranch.layer,
     MergeFromBase.layer,
     MergeIntoBase.layer,
-    PullPrimaryBranches.layer,
+    PullMainWorktrees.layer,
     WorktreeTerminals.layer,
     OpenTerminal.layer,
     CloseTerminal.layer,
