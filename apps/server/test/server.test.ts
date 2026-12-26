@@ -458,6 +458,32 @@ test("interrupt denies pending approvals, interrupts query, and permits follow-u
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: spyQuery }))));
 });
 
+test("a thread that has ended a turn is read once, and one that has nothing new is left as it is", async () => {
+  const program = Effect.gen(function* () {
+    const client = yield* HttpApiClient.make(Api);
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
+    const store = yield* EventStore;
+    const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: "/tmp" } });
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    const unread = Effect.map(store.workspace, ({ threads }) => threads.get(threadId)?.unread);
+
+    yield* client.markThreadRead({ params: { threadId } });
+    yield* client.sendTurn({ params: { threadId }, payload: { text: "go" } });
+    yield* allowNext({ client, threadId, feed });
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
+    expect(yield* unread).toBe(true);
+
+    yield* client.markThreadRead({ params: { threadId } });
+    yield* client.markThreadRead({ params: { threadId } });
+    yield* client.markThreadRead({ params: { threadId: "gone" } });
+    expect(yield* unread).toBe(false);
+    const { events } = yield* client.getThreadEvents({ params: { threadId }, query: { after: 0 } });
+    expect(events.filter(({ event }) => event._tag === "ThreadRead")).toHaveLength(1);
+  });
+
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: makeFakeQuery() }))));
+});
+
 test("a stopped thread goes on with the next turn, in its session or in the first if it had none yet", async () => {
   const calls: Array<QuerySpyCall> = [];
   const spyQuery = makeFakeQuery({ onCall: (call) => calls.push(call) });

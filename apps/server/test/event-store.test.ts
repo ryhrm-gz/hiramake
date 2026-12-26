@@ -153,6 +153,7 @@ test("the workspace is the same after a restart, and the same as the events add 
       { _tag: "ApprovalRequested", threadId: "t1", requestId: "r1", toolName: "Bash", input: { command: "ls" } },
       thread("t2"),
       { _tag: "PermissionModeChanged", threadId: "t2", permissionMode: "acceptEdits" },
+      { _tag: "TurnCompleted", threadId: "t2", turnId: "turn-1", status: "completed" },
       { _tag: "ThreadStopped", threadId: "t2" },
       thread("t3"),
       { _tag: "ThreadDeleted", threadId: "t3" },
@@ -191,6 +192,7 @@ test("the workspace is the same after a restart, and the same as the events add 
       gitAction: "commit",
       queuedMessages: [{ gitAction: "commitAndPush" }],
     });
+    expect([...before.threads.values()].map(({ unread }) => unread)).toEqual([false, true]);
     expect(before.agentPermissionModeSeq).toEqual({ claude: 14, antigravity: 0 });
 
     await run(
@@ -199,7 +201,7 @@ test("the workspace is the same after a restart, and the same as the events add 
         const after = yield* store.workspace;
         expect(after).toEqual(before);
         expect([...after.projects.keys()]).toEqual([...before.projects.keys()]);
-        expect(yield* store.append({ _tag: "ThreadStopped", threadId: "t1" })).toBe(25);
+        expect(yield* store.append({ _tag: "ThreadStopped", threadId: "t1" })).toBe(26);
       }),
       filename,
     );

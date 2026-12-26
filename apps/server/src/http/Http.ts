@@ -64,6 +64,10 @@ const ThreadsHandlers = HttpApiBuilder.group(
       removeQueuedMessage: ({ params }) => threads.removeQueuedMessage(params.threadId, params.messageId),
       interrupt: ({ params }) => threads.interrupt(params.threadId),
       respondToApproval: ({ params, payload }) => threads.respondToApproval(params.threadId, params.requestId, payload),
+      markThreadRead: ({ params: { threadId } }) =>
+        store.appendFrom(({ threads }) =>
+          threads.get(threadId)?.unread === true ? [{ _tag: "ThreadRead", threadId }] : [],
+        ),
       deleteThread: ({ params }) => threads.deleteThread(params.threadId),
       setModel: ({ params, payload }) => threads.setModel(params.threadId, payload.model),
       setEffort: ({ params, payload }) => threads.setEffort(params.threadId, payload.effort),

@@ -353,6 +353,10 @@ export const ThreadStopped = Schema.TaggedStruct("ThreadStopped", {
 export const ThreadResumed = Schema.TaggedStruct("ThreadResumed", {
   threadId: Schema.String,
 });
+/** The user has seen how the thread's last turn ended. */
+export const ThreadRead = Schema.TaggedStruct("ThreadRead", {
+  threadId: Schema.String,
+});
 export const PermissionModeChanged = Schema.TaggedStruct("PermissionModeChanged", {
   threadId: Schema.String,
   permissionMode: PermissionMode,
@@ -742,6 +746,7 @@ export const AppEvent = Schema.Union([
   ProviderError,
   ThreadStopped,
   ThreadResumed,
+  ThreadRead,
   SessionRebuilt,
   PermissionModeChanged,
   ModelChanged,
@@ -814,6 +819,8 @@ export const ThreadState = Schema.Struct({
   queuedMessages: Schema.Array(QueuedMessage),
   /** No agent session is open for it. The next turn opens one again. */
   stopped: Schema.Boolean,
+  /** Its last turn completed or failed, and the user has not seen that yet. */
+  unread: Schema.Boolean,
   createdSeq: Schema.Int,
   pendingApprovals: Schema.Array(PendingApproval),
 });
@@ -951,6 +958,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         activeTurnId: event.turnId,
         turnStartedAt: at,
         gitAction: event.gitAction ?? null,
+        unread: false,
         title: thread.title ?? (event.gitAction !== undefined ? promptTitle(event) : messageTitle(event)),
       };
     case "TurnSteered":
@@ -998,7 +1006,11 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         turnStartedAt: null,
         gitAction: null,
         pendingApprovals: [],
+        // One that was interrupted is no news to the user, who did it.
+        unread: event.status !== "interrupted",
       };
+    case "ThreadRead":
+      return { ...thread, unread: false };
     // The server stops and resumes agent sessions on its own; the thread stays usable either way.
     case "ThreadStopped":
       return {
@@ -1148,6 +1160,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       turnStartedAt: null,
       queuedMessages: [],
       stopped: false,
+      unread: false,
       createdSeq: seq,
       pendingApprovals: [],
     };
@@ -1561,6 +1574,11 @@ class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true }).add(
     }),
     success: HttpApiSchema.NoContent,
     error: [ThreadNotFound, ApprovalNotFound],
+  }),
+  /** The user has the thread before them. Nothing happens if it has nothing new, or is gone. */
+  HttpApiEndpoint.post("markThreadRead", "/threads/:threadId/read", {
+    params: ThreadParams,
+    success: HttpApiSchema.NoContent,
   }),
   /** Deletes the thread for good, with everything in the log about it and the files sent in it. */
   HttpApiEndpoint.delete("deleteThread", "/threads/:threadId", {

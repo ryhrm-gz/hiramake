@@ -88,6 +88,7 @@ const WorktreeRow = Schema.Struct({
 const ThreadRow = Schema.Struct({
   ...Struct.omit(ThreadState.fields, ["status"]),
   stopped: Schema.BooleanFromBit,
+  unread: Schema.BooleanFromBit,
   queuedMessages: Schema.fromJsonString(Schema.Array(QueuedMessage)),
   pendingApprovals: Schema.fromJsonString(Schema.Array(PendingApproval)),
 });

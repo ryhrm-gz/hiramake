@@ -232,6 +232,25 @@ test("what an agent says and does in a thread leaves the workspace as it was", (
   expect(after).toBe(before);
 });
 
+test("a thread is unread from when a turn completes or fails until the user sees it or sends another", () => {
+  const turn = { threadId: "t1", turnId: "turn-1" };
+  const running = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/repo" }),
+    ev(2, { _tag: "TurnStarted", ...turn, text: "go" }),
+  ]);
+  const unread = (...events: Parameters<typeof reduceAll>[0]) => reduceAll(events, running).threads.get("t1")!.unread;
+  expect(unread()).toBe(false);
+  expect(unread(ev(3, { _tag: "TurnCompleted", ...turn, status: "interrupted" }))).toBe(false);
+  const failed = ev(3, { _tag: "TurnCompleted", ...turn, status: "error" });
+  const completed = ev(3, { _tag: "TurnCompleted", ...turn, status: "completed" });
+  expect(unread(failed)).toBe(true);
+  expect(unread(completed)).toBe(true);
+  // The server stops the session of an idle thread on its own.
+  expect(unread(completed, ev(4, { _tag: "ThreadStopped", threadId: "t1" }))).toBe(true);
+  expect(unread(completed, ev(4, { _tag: "ThreadRead", threadId: "t1" }))).toBe(false);
+  expect(unread(completed, ev(4, { _tag: "TurnStarted", ...turn, text: "more" }))).toBe(false);
+});
+
 test("a thread is titled by its first message that says something", () => {
   const started = reduceAll([
     ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/repo" }),

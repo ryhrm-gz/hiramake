@@ -46,6 +46,7 @@ const initial = Effect.gen(function* () {
     turn_started_at     TEXT,
     queued_messages     TEXT NOT NULL, -- JSON
     stopped             INTEGER NOT NULL,
+    unread              INTEGER NOT NULL,
     created_seq         INTEGER NOT NULL,
     pending_approvals   TEXT NOT NULL -- JSON
   ) STRICT`;
