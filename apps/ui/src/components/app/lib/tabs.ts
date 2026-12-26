@@ -45,6 +45,20 @@ export const openThreadTab = (tabs: TabsByWorktree, path: string, threadId: stri
   });
 };
 
+/**
+ * `tabs` with a tab for each of `threadIds`, and the first of them shown, if the user has opened none in the worktree:
+ * an agent can start a thread there (`hrmk`). The composer the worktree shows by itself stays, with its draft.
+ */
+export const openFirstTabs = (tabs: TabsByWorktree, path: string, threadIds: ReadonlyArray<string>): TabsByWorktree => {
+  const items = tabs[path]?.items ?? [];
+  const [active] = threadIds;
+  if (active === undefined || items.some((tab) => tabKey(tab) !== autoTabId(path))) return tabs;
+  return setTabs(tabs, path, {
+    items: [...items, ...threadIds.map((threadId) => ({ _tag: "Thread" as const, threadId }))],
+    active,
+  });
+};
+
 /** `tabs` with `next` in the place of the one at `key`, and shown. */
 export const replaceTab = (tabs: WorktreeTabs, key: string, next: Tab): WorktreeTabs => ({
   items: tabs.items.map((tab) => (tabKey(tab) === key ? next : tab)),

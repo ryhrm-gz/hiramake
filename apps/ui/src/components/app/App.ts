@@ -86,6 +86,7 @@ import {
   effectiveTabs,
   materialize,
   moveItem,
+  openFirstTabs,
   openThreadTab,
   removeTab,
   replaceTab,
@@ -595,6 +596,16 @@ const selectWorktree = (path: string | null, pendingSeq: number | null = null) =
   terminalTakesKeyboard: false,
 });
 
+/** The worktree's threads that run, or whose last turn ended without the user having seen it. */
+const threadsToSee = (workspace: WorkspaceState, path: string): ReadonlyArray<string> => {
+  const entry = findWorktree(workspace, path);
+  return entry === undefined
+    ? []
+    : threadsForWorktree(workspace, entry)
+        .filter((thread) => thread.status === "running" || thread.unread)
+        .map(({ threadId }) => threadId);
+};
+
 const isTerminalTab = Schema.is(TerminalTab);
 
 /** What changes to have the side panel show the tab, opened if it isn't yet. */
@@ -832,11 +843,14 @@ export const AppNoDeps = AppDef.make({
         error: message,
       }),
     SelectedWorktree: ($, { path }) => {
-      const current = currentWorktreePath($.model, $.queries.workspace);
-      return $.evolve({
-        tabs: (tabs) => materialize(tabs, current),
-        ...selectWorktree(path),
-      });
+      const workspaceResult = $.queries.workspace;
+      const current = currentWorktreePath($.model, workspaceResult);
+      const before = materialize($.model.tabs, current);
+      const tabs = AsyncResult.isSuccess(workspaceResult)
+        ? openFirstTabs(before, path, threadsToSee(workspaceResult.value, path))
+        : before;
+      const next = $.evolve({ tabs: () => tabs, ...selectWorktree(path) });
+      return tabs === before ? next : next.run(saveOpenTabs(next.model));
     },
     SelectedTab: ($, { key }) => {
       const current = currentWorktreePath($.model, $.queries.workspace);

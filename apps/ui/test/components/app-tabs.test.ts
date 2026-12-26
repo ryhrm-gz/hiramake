@@ -245,6 +245,47 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
+test("App opens the threads to see in a worktree that has no tabs yet, as when an agent started them", () => {
+  const cwd = "/Users/me/hiramake";
+  const inFeat = (threadId: string, more: Partial<Parameters<typeof makeThread>[0]>) =>
+    makeThread({ threadId, projectId: cwd, worktreeId: "/Users/me/wt/feat", cwd: "/Users/me/wt/feat", ...more });
+  const threads = [
+    makeThread({ threadId: "t-main", cwd, createdSeq: 1 }),
+    inFeat("t-seen", { createdSeq: 2 }),
+    inFeat("t-unread", { createdSeq: 3, unread: true }),
+    inFeat("t-running", { createdSeq: 4, status: "running" }),
+  ];
+  const workspace = makeWorkspace({
+    lastSeq: 4,
+    projects: new Map([[cwd, makeProject(cwd)]]),
+    worktrees: new Map([["/Users/me/wt/feat", makeWorktree("/Users/me/wt/feat", cwd, "feat")]]),
+    threads: new Map(threads.map((thread) => [thread.threadId, thread])),
+  });
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AppNoDeps, {});
+    const keys = (path: string) => childProps(s, WorktreeViewNoDeps, `worktree:${path}`).tabs.map(({ key }) => key);
+    s.loaded("workspace", workspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
+      // One with nothing to see has its composer.
+      .childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: cwd }))
+      .expectNone();
+    expect(keys(cwd)).toEqual([`auto:${cwd}`]);
+
+    s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: "/Users/me/wt/feat" })).resolve(
+      SaveOpenTabs,
+      Component.noop,
+    );
+    // Its composer stays, as it can have a draft.
+    expect(keys("/Users/me/wt/feat").toSorted()).toEqual(["auto:/Users/me/wt/feat", "t-running", "t-unread"]);
+    expect(childProps(s, WorktreeViewNoDeps, "worktree:/Users/me/wt/feat").activeKey).toStartWith("t-");
+
+    // It is done once, so what the user closes or picks there stays as it is.
+    s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: cwd }))
+      .childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: "/Users/me/wt/feat" }))
+      .expectNone();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
 test("App opens the tabs that were open when it last ran, in their order, and saves them as they move", () => {
   const path = "/Users/me/hiramake";
   const threads = ["t1", "t2"].map((threadId, i) =>
