@@ -1,0 +1,50 @@
+import { Config, Context, Effect, flow, Layer, Option, Schema } from "effect";
+import { CliError } from "effect/cli";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import { HttpApiClient } from "effect/http-api";
+import { CLI_ENV, CliApi } from "@hiramake/protocol/cli";
+
+/** It ends the command with this message on stderr, and exit code 1. */
+export class HrmkError extends Schema.TaggedError<HrmkError>()("HrmkError", { message: Schema.String }) {
+  override readonly [CliError.userMessage] = this.message;
+}
+
+const environment = Config.all({
+  url: Config.option(Config.String(CLI_ENV.url)),
+  token: Config.option(Config.String(CLI_ENV.token)),
+}).pipe(Effect.orDie);
+
+/** The server that started the agent or terminal this runs in. */
+export class Server extends Context.Service<Server, HttpApiClient.ForApi<typeof CliApi>>()("hiramake/cli/Server") {
+  static readonly layer = Layer.effect(
+    Server,
+    Effect.gen(function* () {
+      const { url, token } = yield* environment;
+      if (Option.isNone(url) || Option.isNone(token)) {
+        return yield* new HrmkError({
+          message: "hrmk は hiramake のスレッドかターミナルの中で実行してください",
+        });
+      }
+      return yield* HttpApiClient.make(CliApi, {
+        transformClient: HttpClient.mapRequest(
+          flow(HttpClientRequest.prependUrl(url.value), HttpClientRequest.bearerToken(token.value)),
+        ),
+      });
+    }),
+  ).pipe(Layer.provide(FetchHttpClient.layer));
+}
+
+type Failure = { readonly _tag: string; readonly message: string };
+
+/** Asks the server, and ends the command with the reason if that fails. */
+export const ask = <A, E extends Failure>(
+  request: (server: Server["Service"]) => Effect.Effect<A, E>,
+): Effect.Effect<A, HrmkError, Server> =>
+  Server.use(request).pipe(
+    Effect.mapError((err) => {
+      if (err._tag === "CommandFailed" || err._tag === "CallerUnknown") return new HrmkError({ message: err.message });
+      if (err._tag === "HttpClientError")
+        return new HrmkError({ message: `hiramake に接続できません: ${err.message}` });
+      return new HrmkError({ message: `hiramake の応答を読めません: ${err.message}` });
+    }),
+  );

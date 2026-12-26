@@ -1,0 +1,34 @@
+# Worktrees
+
+Read this before you create or remove a worktree.
+
+## When
+
+Create one only when the user explicitly asks for a new worktree or a new branch ("do this in a new worktree", "fix it on another branch"). A large task, parallel work or a wish to keep changes apart is no such request: work where you are, and suggest a worktree if you think one would help. Don't use `git worktree` in its place: the app would not show it or run the project's setup in it.
+
+## Two ways
+
+1. **Only the worktree.** You go on with the work yourself, in the folder it prints.
+
+       hrmk worktree create --branch fix/login-redirect
+
+   Use this when the user asks _you_ to do something in a new worktree. Your shell does not move there by itself: use the printed path in your commands and edits. Without `--branch` it gets a random name; give one that says what the work is, unless the user named it.
+
+2. **The worktree and a thread that works in it.** Another agent does the work, next to this thread.
+
+       hrmk worktree create --prompt "..."
+       hrmk worktree create --from-file task.md
+
+   Use this only when the user also asks for another thread or agent. Read `hrmk instructions thread` first: it says how to write the prompt. The branch is named after the prompt a moment later, so `hrmk worktree list` shows its final name.
+
+## What it starts from
+
+The new branch starts from the commit that is checked out in the project's main worktree, which the output names (`base`). It has neither uncommitted changes nor the commits of the branch you are on. If the work needs them, tell the user before you create it, and ask how they want it.
+
+For another project, name it: `--project <name or folder>` (`hrmk project list`). The project's setup command, if there is one, runs on its own after the creation; `hrmk worktree list` shows `setup: running` until it is done.
+
+If the creation fails, say so. Don't work in the current folder instead, and don't try other names until one works.
+
+## Removing
+
+`hrmk worktree discard <path>` removes a worktree nothing was done in, such as one created by mistake. It refuses one with a thread, uncommitted changes or commits of its own: only the user removes those, in the app.

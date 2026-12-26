@@ -1,0 +1,168 @@
+import { afterAll, beforeEach, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CLI_ENV } from "@hiramake/protocol/cli";
+
+const dir = realpathSync(mkdtempSync(join(tmpdir(), "hrmk-")));
+
+interface Asked {
+  readonly token: string | null;
+  readonly what: string;
+  readonly body: unknown;
+}
+const asked: Array<Asked> = [];
+let answer: { readonly status?: number; readonly body: unknown };
+
+/** In the server's place: it notes what it is asked, and gives `answer`. */
+const server = Bun.serve({
+  port: 0,
+  hostname: "127.0.0.1",
+  fetch: async (request) => {
+    const { pathname, search } = new URL(request.url);
+    const text = await request.text();
+    asked.push({
+      token: request.headers.get("authorization"),
+      what: `${request.method} ${pathname}${search}`,
+      // What is left out is sent as null.
+      body: text === "" ? null : JSON.parse(text, (_, value) => value ?? undefined),
+    });
+    return Response.json(answer.body, { status: answer.status ?? 200 });
+  },
+});
+beforeEach(() => void asked.splice(0));
+afterAll(async () => {
+  await server.stop(true);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const inApp = { [CLI_ENV.url]: `http://127.0.0.1:${server.port}`, [CLI_ENV.token]: "callers-token" };
+
+const hrmk = async (args: ReadonlyArray<string>, { env = inApp as Record<string, string>, stdin = "" } = {}) => {
+  const { [CLI_ENV.url]: _url, [CLI_ENV.token]: _token, ...outside } = process.env;
+  const child = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts"), ...args], {
+    cwd: dir,
+    env: { ...outside, ...env },
+    stdin: new Blob([stdin]),
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [out, err, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { out: out.trimEnd(), err, code };
+};
+
+const created = { path: "/wt/calm-fox", branch: "calm-fox", baseBranch: "main", threadId: null };
+
+test("the guides can be read anywhere, and the rest says where it works", async () => {
+  const outside = { env: {} };
+  const [overview, worktree, thread, status] = await Promise.all([
+    hrmk(["instructions"], outside),
+    hrmk(["instructions", "worktree"], outside),
+    hrmk(["instructions", "thread"], outside),
+    hrmk(["status"], outside),
+  ]);
+  expect(overview.out).toStartWith("# hrmk");
+  expect(worktree.out).toStartWith("# Worktrees");
+  expect(thread.out).toStartWith("# Threads");
+  expect(status).toMatchObject({ code: 1, out: "" });
+  expect(status.err).toContain("hiramake のスレッドかターミナルの中で");
+});
+
+test("a worktree is created with what was given, and shown as text or as JSON", async () => {
+  answer = { body: created };
+  const { out, code } = await hrmk(["worktree", "create", "--branch", "fix/login"]);
+  expect(out).toBe("worktree: /wt/calm-fox\nbranch: calm-fox\nbase: main");
+  expect(code).toBe(0);
+  expect(asked).toEqual([
+    { token: "Bearer callers-token", what: "POST /cli/worktrees", body: { branch: "fix/login" } },
+  ]);
+  expect(JSON.parse((await hrmk(["worktree", "create", "--json"])).out)).toEqual(created);
+});
+
+test("a prompt comes from the option, a file or stdin, as it was written", async () => {
+  answer = { body: created };
+  const text = 'Fix `login`: $HOME stays\n\n- and "this"\n';
+  writeFileSync(join(dir, "task.md"), text);
+  await hrmk(["worktree", "create", "--from-file", "task.md", "--provider", "claude", "--effort", "high"]);
+  await hrmk(["worktree", "create", "--prompt", "-", "--project", "../other"], { stdin: text });
+  await hrmk(["worktree", "create", "--prompt", "do it", "--project", "hiramake"]);
+  expect(asked.map(({ body }) => body)).toEqual([
+    { thread: { text, provider: "claude", effort: "high" } },
+    // The server does not know where the command ran.
+    { project: join(dir, "../other"), thread: { text } },
+    { project: "hiramake", thread: { text: "do it" } },
+  ]);
+});
+
+test("a command that can't be meant asks the server for nothing", async () => {
+  mkdirSync(join(dir, "folder"), { recursive: true });
+  const results = await Promise.all([
+    hrmk(["worktree", "create", "--prompt", "a", "--from-file", "b"]),
+    hrmk(["worktree", "create", "--model", "opus"]),
+    hrmk(["thread", "start"]),
+    hrmk(["thread", "start", "--prompt", " "]),
+    hrmk(["thread", "start", "--from-file", "folder"]),
+    hrmk(["thread", "send", "t1", "-"]),
+    hrmk(["thread", "read", "t1", "--last", "0"]),
+    hrmk(["thread", "start", "--prompt", "a", "--provider", "codex"]),
+    hrmk(["worktree", "remove", "x"]),
+  ]);
+  expect(results.map(({ code }) => code)).toEqual(results.map(() => 1));
+  expect(results.every(({ err }) => err !== "")).toBe(true);
+  expect(results[0]!.err).toContain("同時に指定できません");
+  expect(asked).toEqual([]);
+});
+
+test("why the server refused, or that it is gone, goes to stderr", async () => {
+  answer = {
+    status: 422,
+    body: { _tag: "CommandFailed", message: "スレッドがあるワークツリーは削除できません: /wt/a" },
+  };
+  const refused = await hrmk(["worktree", "discard", "/wt/a", "--json"]);
+  expect(refused).toMatchObject({ code: 1, out: "" });
+  expect(refused.err).toContain("スレッドがあるワークツリーは削除できません: /wt/a");
+  expect(refused.err).not.toContain("callers-token");
+
+  answer = { status: 401, body: { _tag: "CallerUnknown", message: "開き直してください" } };
+  expect((await hrmk(["status"])).err).toContain("開き直してください");
+
+  const gone = await hrmk(["status"], { env: { ...inApp, [CLI_ENV.url]: "http://127.0.0.1:1" } });
+  expect(gone.code).toBe(1);
+  expect(gone.err).toContain("hiramake に接続できません");
+  expect(gone.err).not.toContain("callers-token");
+});
+
+test("a thread is read with who said what", async () => {
+  const thread = {
+    id: "t1",
+    title: "Export",
+    provider: "claude",
+    model: null,
+    status: "waiting",
+    path: "/wt/a",
+    queuedMessages: 1,
+  };
+  const at = "2026-12-27T00:00:00.000Z";
+  answer = {
+    body: {
+      thread,
+      messages: [
+        { from: "user", fromThread: "t0", text: "Do it", at },
+        { from: "agent", fromThread: null, text: "Done", at },
+      ],
+    },
+  };
+  const { out } = await hrmk(["thread", "read", "t1", "--last", "2"]);
+  expect(asked[0]!.what).toBe("GET /cli/threads/t1/messages?last=2");
+  expect(out).toBe(
+    [
+      "thread: t1\ntitle: Export\nstatus: waiting\nagent: claude\npath: /wt/a\nqueued: 1",
+      `--- agent of thread t0 (${at})\nDo it`,
+      `--- agent (${at})\nDone`,
+    ].join("\n\n"),
+  );
+});
