@@ -29,7 +29,7 @@ const freePort = () => {
 };
 
 /** The real server, started as the app does, with its data in a temporary folder. `agy` is the agent to run. */
-const startServer = (port = freePort(), agy = "false") => {
+const startServer = (port = freePort(), agy = "false", more: Record<string, string> = {}) => {
   // Not what a server that runs these tests was itself told.
   const { HIRAMAKE_TOKEN: _token, HIRAMAKE_HOST: _host, HIRAMAKE_UI_URL: _uiUrl, ...env } = process.env;
   const child = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts"), "--ui", ui], {
@@ -39,6 +39,7 @@ const startServer = (port = freePort(), agy = "false") => {
       HIRAMAKE_HOME: join(home, "state"),
       HIRAMAKE_WORKTREE_ROOT: join(home, "worktrees"),
       HIRAMAKE_AGY_BIN: agy,
+      ...more,
     },
     stdin: "pipe",
     stdout: "pipe",
@@ -248,4 +249,20 @@ test("quitting kills an agent that does not end", async () => {
   const agent = makeAgent("stubborn-agent", () => "");
   expect(await quitWithThreads(agent, 1)).toBe(1);
   expect(agent.pids().filter(isRunning)).toEqual([]);
+}, 20_000);
+
+test("a session is marked as the SDK's, also when hiramake was started from another app's Claude Code", async () => {
+  const claude = join(home, "marked-claude");
+  const log = `${claude}.log`;
+  writeFileSync(claude, `#!/bin/sh\necho "$CLAUDE_CODE_ENTRYPOINT" >> "${log}"\n`, { mode: 0o755 });
+  const { child, lineWith, url } = startServer(undefined, undefined, {
+    HIRAMAKE_CLAUDE_BIN: claude,
+    CLAUDE_CODE_ENTRYPOINT: "another-app",
+  });
+  await lineWith("HIRAMAKE_READY");
+  await post(`${url}/threads`, { provider: "claude", cwd: home }, bearer);
+  while (!existsSync(log) || readFileSync(log, "utf8") === "") await Bun.sleep(20);
+  expect(readFileSync(log, "utf8").split("\n")[0]).toBe("sdk-ts");
+  void child.stdin.end();
+  await child.exited;
 }, 20_000);
