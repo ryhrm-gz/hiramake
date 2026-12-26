@@ -198,11 +198,17 @@ private struct TabButton: View {
   let mark: Namespace.ID
   let onClose: () -> Void
   @State private var isHovered = false
+  @State private var titleWidth: CGFloat = 0
+
+  private let closeWidth: CGFloat = 28
+
+  /// The title is in the middle of the tab, so a long one, or a narrow tab, has its icon where the close button comes.
+  private var isIconUnderClose: Bool { (width - titleWidth) / 2 < closeWidth }
 
   var body: some View {
-    // In a narrow tab the close button comes where the icon is.
-    TabTitle(item: item, isIconHidden: isHovered && width < 200)
+    TabTitle(item: item, isIconHidden: isHovered && isIconUnderClose)
       .font(.system(size: 12, weight: isSelected ? .medium : .regular))
+      .onGeometryChange(for: CGFloat.self, of: \.size.width) { titleWidth = $0 }
       .foregroundStyle(isSelected ? .primary : .secondary)
       .padding(.horizontal, 10)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -224,7 +230,7 @@ private struct TabButton: View {
             .foregroundStyle(.secondary)
             .frame(width: 18, height: 18)
             .background(.quaternary, in: .circle)
-            .frame(width: 28, height: 28)
+            .frame(width: closeWidth, height: 28)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
