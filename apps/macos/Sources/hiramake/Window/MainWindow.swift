@@ -38,6 +38,7 @@ final class MainWindow: NSObject {
     ])
 
     let configuration = WKWebViewConfiguration()
+    configuration.nameProcess()
     let pageWindow = PageWindow(frame: frame, configuration: configuration)
     self.pageWindow = pageWindow
     webView = WKWebView(frame: .zero, configuration: configuration)
@@ -237,5 +238,16 @@ extension MainWindow: WKUIDelegate {
     _ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo
   ) async -> Bool {
     await Alerts.confirm(message, in: window)
+  }
+}
+
+extension WKWebViewConfiguration {
+  /// Names the process of the page after the app. Without it, Activity Monitor shows the page's address there. Only WebKit's private API can do so; where it is gone, the
+  /// address stays.
+  fileprivate func nameProcess() {
+    let setter = NSSelectorFromString("_setProcessDisplayName:")
+    guard responds(to: setter) else { return }
+    let app = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "hiramake"
+    perform(setter, with: "\(app) Web Content")
   }
 }
