@@ -32,6 +32,7 @@ import gitMergeSvg from "./svg/git-merge.svg" with { type: "text" };
 import gitPullRequestSvg from "./svg/git-pull-request.svg" with { type: "text" };
 import historySvg from "./svg/history.svg" with { type: "text" };
 import infoSvg from "./svg/info.svg" with { type: "text" };
+import keyboardSvg from "./svg/keyboard.svg" with { type: "text" };
 import listCheckSvg from "./svg/list-check.svg" with { type: "text" };
 import loadingSvg from "./svg/loading.svg" with { type: "text" };
 import lockSvg from "./svg/lock.svg" with { type: "text" };
@@ -113,6 +114,7 @@ const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly svg: string
   { name: "git-pull-request", svg: gitPullRequestSvg },
   { name: "history", svg: historySvg },
   { name: "info", svg: infoSvg },
+  { name: "keyboard", svg: keyboardSvg },
   { name: "list-check", svg: listCheckSvg },
   { name: "loading", svg: loadingSvg },
   { name: "lock", svg: lockSvg },
