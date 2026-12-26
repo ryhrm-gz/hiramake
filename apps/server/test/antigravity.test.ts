@@ -335,6 +335,9 @@ const run = <A, E>(
     Effect.runPromise,
   );
 
+/** What the first message of a session also says. */
+const aboutHrmk = { type: "text", text: expect.stringContaining("hrmk instructions") };
+
 /** Starts a thread in `cwd`, and follows its events. */
 const openThread = Effect.fnUntraced(function* (
   cwd = "/tmp",
@@ -1347,6 +1350,7 @@ test("antigravity links the files and folders a message mentions that exist", as
               uri: pathToFileURL(join(dir, "src/design notes.md")).href,
               name: "src/design notes.md",
             },
+            aboutHrmk,
           ],
         ]);
       }),
@@ -1393,6 +1397,7 @@ test.each([true, false])(
               ? { type: "image", mimeType: "image/png", data: "AQID", uri: uri(image) }
               : { type: "resource_link", uri: uri(image), name: "a.png", size: 3, mimeType: "image/png" },
             { type: "resource_link", uri: uri(notes), name: "notes", size: 1 },
+            aboutHrmk,
           ],
         ]);
 
@@ -1509,10 +1514,11 @@ test("antigravity goes on in a new session that is told the conversation when it
       const prompt = recordedSessions[1]!.sent.find((m) => m.method === "session/prompt")!.params as {
         readonly prompt: ReadonlyArray<{ readonly text: string }>;
       };
-      expect(prompt.prompt).toHaveLength(2);
+      expect(prompt.prompt).toHaveLength(3);
       expect(prompt.prompt[0]?.text).toBe("second question");
-      expect(prompt.prompt[1]?.text).toContain("User: first question");
-      expect(prompt.prompt[1]?.text).not.toContain("second question");
+      expect(prompt.prompt[1]).toEqual(aboutHrmk);
+      expect(prompt.prompt[2]?.text).toContain("User: first question");
+      expect(prompt.prompt[2]?.text).not.toContain("second question");
       const ready = feed.events.filter((s) => s.event._tag === "SessionReady").at(-1)?.event;
       expect(ready).toMatchObject({ providerSessionId: "acp-sess-2" });
     }),

@@ -14,6 +14,7 @@ import {
   type TerminalStatus,
   WorktreeNotFound,
 } from "@hiramake/protocol";
+import { CliAccess } from "../cli/CliAccess";
 import { EventStore } from "../store/EventStore";
 import { TerminalHistory } from "./TerminalHistory";
 import { userShell } from "./userShell";
@@ -107,6 +108,7 @@ export class TerminalService extends Context.Service<
     TerminalService,
     Effect.gen(function* () {
       const store = yield* EventStore;
+      const cli = yield* CliAccess;
       const fs = yield* FileSystem.FileSystem;
       const shellConfig = yield* TerminalShellConfig;
       const limits = yield* TerminalLimits;
@@ -238,6 +240,7 @@ export class TerminalService extends Context.Service<
               cwd,
               env: {
                 ...process.env,
+                ...cli.environment({ _tag: "Terminal", cwd }),
                 HOME: process.env.HOME ?? homedir(),
                 TERM: "xterm-256color",
                 COLORTERM: "truecolor",

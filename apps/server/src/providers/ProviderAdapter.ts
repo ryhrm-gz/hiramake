@@ -91,14 +91,26 @@ export interface TurnInput {
   readonly files: ReadonlyArray<AttachedFile>;
   /** The git action whose prompt the text is. Only the log needs it. */
   readonly gitAction?: GitAction | undefined;
+  /** The thread whose agent sent it, in the user's place. */
+  readonly fromThread?: string | undefined;
 }
+
+/** The text as the agent gets it. One from another agent says so, or it would pass for the user's word. */
+export const textForAgent = ({ text, fromThread }: TurnInput): string =>
+  fromThread === undefined
+    ? text
+    : `${text}
+
+<sent_by_agent thread="${fromThread}">
+The agent of another hiramake thread sent this message; the user did not write it. \`hrmk thread read ${fromThread}\` shows the conversation it comes from, if you need more of it. In this turn you can't create worktrees, start threads or send messages with \`hrmk\`. Your answer stays in this thread, where the other agent can read it.
+</sent_by_agent>`;
 
 /** The event of a message sent to an agent: `TurnStarted` with a turn's first, and `TurnSteered` with any other. */
 export const messageSent = <Tag extends "TurnStarted" | "TurnSteered">(
   _tag: Tag,
   threadId: string,
   turnId: string,
-  { text, files, gitAction }: TurnInput,
+  { text, files, gitAction, fromThread }: TurnInput,
 ) => ({
   _tag,
   threadId,
@@ -106,6 +118,7 @@ export const messageSent = <Tag extends "TurnStarted" | "TurnSteered">(
   text,
   ...(files.length > 0 ? { attachments: files.map(({ attachment }) => attachment) } : {}),
   ...(gitAction !== undefined ? { gitAction } : {}),
+  ...(fromThread !== undefined ? { fromThread } : {}),
 });
 
 export interface StartSessionInput {
@@ -117,6 +130,8 @@ export interface StartSessionInput {
   readonly resumeSessionId?: string | undefined;
   /** Where the files sent with messages are, for an agent that asks before it reads outside `cwd`. */
   readonly attachmentsDirectory: string;
+  /** What the agent's process gets on top of the server's own environment. */
+  readonly environment: Readonly<Record<string, string>>;
   readonly onUnexpectedExit: () => Effect.Effect<void>;
 }
 

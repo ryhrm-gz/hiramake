@@ -221,6 +221,11 @@ test("WebSocket streams PTY I/O, handles Resize, replays scrollback, and reports
       conn1.sendInput("echo HELLO_PTY\n");
       yield* Effect.promise(() => conn1.waitForOutput("HELLO_PTY"));
 
+      // `hrmk` finds the server from there.
+      conn1.sendInput('echo "$PATH, $HRMK_URL, ${#HRMK_TOKEN}"\n');
+      yield* Effect.promise(() => conn1.waitForOutput(", http://127.0.0.1, 64"));
+      yield* Effect.promise(() => conn1.waitForOutput("/hrmk-bin:"));
+
       conn1.sendResize(111, 33);
       conn1.sendInput("stty size\n");
       yield* Effect.promise(() => conn1.waitForOutput("33 111"));

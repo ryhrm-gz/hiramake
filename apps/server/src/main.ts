@@ -6,6 +6,8 @@ import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Runtime } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import { AttachmentStore } from "./store/AttachmentStore";
+import { CliAccess } from "./cli/CliAccess";
+import { CliService } from "./cli/CliService";
 import { BranchNamingLive } from "./projects/BranchNaming";
 import * as Database from "./store/Database";
 import { EventStore } from "./store/EventStore";
@@ -35,8 +37,12 @@ const { values: args } = parseArgs({
   options: {
     /** The folder with the built UI. The app names the one in its bundle. */
     ui: { type: "string", default: join(import.meta.dir, "../../ui/dist/app") },
+    /** The folder with `hrmk`, for the agents and terminals. */
+    bin: { type: "string" },
   },
 });
+if (args.bin === undefined) throw new Error("--bin has to name the folder with hrmk");
+const { bin } = args;
 // Always the same one: what the UI keeps in `localStorage`, such as its open tabs, is kept by the port.
 const port = Number(process.env.HIRAMAKE_PORT ?? 4100);
 // This machine only: whoever has the token can run commands on it, and it goes over plain HTTP.
@@ -56,6 +62,7 @@ mkdirSync(stateDir, { recursive: true });
 
 const ServicesLive = Layer.mergeAll(
   BranchNamingLive,
+  CliService.layer,
   GitActionService.layer,
   MainBranchWatchLive,
   MainWorktreeSync.schedule,
@@ -76,6 +83,7 @@ const ServicesLive = Layer.mergeAll(
   Layer.provideMerge(AntigravityAdapter.layer({ command: agyBin })),
   Layer.provideMerge(EventStore.layer),
   Layer.provideMerge(AttachmentStore.layer(join(stateDir, "attachments"))),
+  Layer.provideMerge(CliAccess.layer({ url: `http://${hostname}:${port}`, bin })),
   Layer.provide(Database.layer(join(stateDir, "state.sqlite")).pipe(Layer.orDie)),
   Layer.provide(BunServices.layer),
 );

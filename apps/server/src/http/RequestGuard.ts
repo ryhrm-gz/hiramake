@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import { Mac } from "effect/crypto";
 import { HttpMiddleware, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { isSignedPath } from "@hiramake/protocol";
+import { CLI_PATH } from "@hiramake/protocol/cli";
 import { isUiPath } from "./UiFiles";
 
 export interface RequestGuardOptions {
@@ -24,10 +25,15 @@ const hostnameOf = (host: string | undefined): string | null => {
 
 const refuse = (status: 401 | 403, reason: string) => Effect.succeed(HttpServerResponse.text(reason, { status }));
 
-/** What a page needs before it has the token: the UI's files, and the endpoint that gives it the token for a code. */
+/**
+ * What a page needs before it has the token: the UI's files, and the endpoint that gives it the token for a code. And
+ * what `hrmk` calls, which asks for a token of its own (`CliHttp.ts`).
+ */
 const needsNoToken = ({ method, url }: HttpServerRequest.HttpServerRequest): boolean => {
   const path = url.split("?", 1)[0]!;
-  return (method === "GET" && isUiPath(path)) || (method === "POST" && path === "/login");
+  return (
+    (method === "GET" && isUiPath(path)) || (method === "POST" && path === "/login") || path.startsWith(`${CLI_PATH}/`)
+  );
 };
 
 /**
@@ -38,7 +44,7 @@ const needsNoToken = ({ method, url }: HttpServerRequest.HttpServerRequest): boo
  * - `Origin`, when there is one, is the server's own, by the name in `Host`, or `uiOrigin`. A request without one is
  *   not from another site's script.
  * - The token is in `Authorization`, or the URL is signed with it (`signPath`), which only a GET may be. Only what a
- *   page needs to get the token goes without.
+ *   page needs to get the token goes without, and what `hrmk` calls.
  *
  * A CORS preflight from `uiOrigin` is answered before any of it: it carries no token and reaches no route.
  */

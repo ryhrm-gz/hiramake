@@ -64,8 +64,10 @@ const checkModelChoice = ({ provider, model, effort }: ModelChoice) =>
 export class WorktreeService extends Context.Service<
   WorktreeService,
   {
+    /** On a new branch named `branch`, which stays its name, or one that is named after the first prompt. */
     createWorktree(
       projectCwd: string,
+      options?: { readonly branch?: string | undefined },
     ): Effect.Effect<
       { path: string; branch: string; seq: number },
       ProjectNotFound | InvalidProjectPath | NotAGitRepository | WorktreeCreationFailed
@@ -123,7 +125,7 @@ export class WorktreeService extends Context.Service<
         });
 
         const createWorktree = Effect.fn("WorktreeService.createWorktree")(
-          function* (rawCwd: string) {
+          function* (rawCwd: string, { branch: wanted }: { readonly branch?: string | undefined } = {}) {
             const workspace = yield* store.workspace;
             const { projectId, cwd: projectCwd } = yield* listedProject(workspace, rawCwd);
             if (!(yield* git.isRepository(projectCwd))) return yield* new NotAGitRepository({ cwd: projectCwd });
@@ -133,10 +135,12 @@ export class WorktreeService extends Context.Service<
 
             const baseBranch = yield* git.currentBranch(projectCwd);
             for (let attempt = 0; attempt < maxNameAttempts; attempt++) {
-              const branch = yield* names.generate;
-              const worktreePath = path.join(dir, branch);
+              // The folder never has the name that was asked for, as `hasInitialBranch` goes by that.
+              const name = yield* names.generate;
+              const branch = wanted ?? name;
+              const worktreePath = path.join(dir, name);
               const taken =
-                (yield* git.branchExists(projectCwd, branch).pipe(Effect.mapError(failed(projectCwd)))) ||
+                (yield* git.branchExists(projectCwd, name).pipe(Effect.mapError(failed(projectCwd)))) ||
                 (yield* fs.exists(worktreePath).pipe(Effect.mapError(failed(projectCwd))));
               if (taken) continue;
               yield* git

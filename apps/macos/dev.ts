@@ -22,6 +22,7 @@ const ui = join(here, "../ui");
 const contents = join(here, "dist/hiramake-dev.app/Contents");
 const executable = join(contents, "MacOS/hiramake");
 const server = join(contents, "Helpers/hiramake-server");
+const hrmk = join(contents, "Resources/bin/hrmk");
 const plist = join(contents, "Info.plist");
 
 /** Where `apps/ui/rsbuild.config.ts` has the dev server. */
@@ -64,7 +65,7 @@ const [built] = await Promise.all([buildSwift("debug"), uiReady()]);
 if (devServerEnded()) process.exit(1);
 
 await rm(contents, { recursive: true, force: true });
-await Promise.all(["MacOS", "Helpers", "Resources"].map((dir) => mkdir(join(contents, dir), { recursive: true })));
+await Promise.all(["MacOS", "Helpers", "Resources/bin"].map((dir) => mkdir(join(contents, dir), { recursive: true })));
 await Promise.all([
   cp(join(here, "Info.plist"), plist),
   copyLogos(join(contents, "Resources")),
@@ -80,8 +81,15 @@ export HIRAMAKE_TOKEN
 exec "${process.execPath}" --watch "${join(here, "../server/src/main.ts")}" "$@"
 `,
   ),
+  // Like the built one (`build.ts`), without what Bun would read in the folder it runs in.
+  Bun.write(
+    hrmk,
+    `#!/bin/sh
+exec "${process.execPath}" --no-env-file --config=/dev/null "${join(here, "../cli/src/main.ts")}" "$@"
+`,
+  ),
 ]);
-await chmod(server, 0o755);
+await Promise.all([server, hrmk].map((file) => chmod(file, 0o755)));
 // Another app than the built one, so that opening that does not bring up this.
 await $`plutil -replace CFBundleIdentifier -string app.hiramake.dev ${plist}`;
 // Its notifications, and its entry in the system's settings for them, are told from the built one's by the name.

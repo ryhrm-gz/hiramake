@@ -34,6 +34,7 @@ import {
   type ProviderModel,
   type ProviderSkill,
 } from "@hiramake/protocol";
+import { HRMK_INSTRUCTIONS } from "../cli/agentInstructions";
 import { EventStore } from "../store/EventStore";
 import {
   type AcpConnection,
@@ -49,6 +50,7 @@ import {
   type ProviderModelCatalog,
   ProviderModelsFetchError,
   settleApproval,
+  textForAgent,
   type StartSessionInput,
   TextGenerationFailed,
   textGenerationTimeout,
@@ -76,6 +78,7 @@ interface Session {
   readonly threadId: string;
   readonly cwd: string;
   readonly attachmentsDirectory: string;
+  readonly environment: Readonly<Record<string, string>>;
   readonly scope: Scope.Closeable;
   readonly modeLock: Semaphore.Semaphore;
   readonly onUnexpectedExit: () => Effect.Effect<void>;
@@ -102,6 +105,8 @@ interface Session {
   currentPermissionMode: PermissionMode | undefined;
   /** What the next message tells a new session of the conversation, when the one to resume was gone. */
   history: string | null;
+  /** The next message is the first of its session, and tells it of `hrmk`: ACP has no system prompt. */
+  isNew: boolean;
   pendingMessage: string;
   pendingThinking: string;
   readonly startedTools: Set<string>;
@@ -419,6 +424,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             const transport = yield* transportFactory({
               args: opts.bypass ? [...acpArgs, "--dangerously-skip-permissions"] : acpArgs,
               cwd: s.cwd,
+              env: s.environment,
             }).pipe(Effect.tap((t) => Scope.addFinalizer(connScope, t.close)));
 
             const conn = yield* connectAcp({
@@ -439,7 +445,9 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               // Lets the agent read attached files without asking.
               ...(capabilities.additionalDirectories ? { additionalDirectories: [s.attachmentsDirectory] } : {}),
             };
-            const newSession = conn.request("session/new", sessionParams);
+            const newSession = conn
+              .request("session/new", sessionParams)
+              .pipe(Effect.tap(() => Effect.sync(() => (s.isNew = true))));
             const sessionResult = opts.resumeSessionId
               ? yield* conn.request("session/resume", { sessionId: opts.resumeSessionId, ...sessionParams }).pipe(
                   // The agent asks for another try when it can't read a session, and gives the same
@@ -611,6 +619,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             threadId: input.threadId,
             cwd: input.cwd,
             attachmentsDirectory: input.attachmentsDirectory,
+            environment: input.environment,
             scope,
             modeLock,
             onUnexpectedExit: input.onUnexpectedExit,
@@ -633,6 +642,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             initialized: false,
             currentPermissionMode: undefined,
             history: null,
+            isNew: false,
             pendingMessage: "",
             pendingThinking: "",
             startedTools: new Set(),
@@ -672,13 +682,15 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
 
         /**
          * The message, an ACP link to each file or folder it mentions that exists, the files sent with it, and
-         * the conversation before it if the session has to be told. The message stays first, where a skill is.
+         * what else the session has to be told (`context`). The message stays first, where a skill is.
          */
         const promptBlocks = Effect.fnUntraced(function* (
           s: Session,
-          { text, files }: TurnInput,
-          history: string | null,
+          input: TurnInput,
+          context: ReadonlyArray<string>,
         ) {
+          const { files } = input;
+          const text = textForAgent(input);
           const links = yield* Effect.forEach(parseFileMentions(text), (mention) => {
             const target = path.resolve(s.cwd, mention);
             return fs.exists(target).pipe(
@@ -698,7 +710,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             ...(text !== "" ? [{ type: "text", text }] : []),
             ...links.flat(),
             ...attached,
-            ...(history !== null ? [{ type: "text", text: history }] : []),
+            ...context.map((text) => ({ type: "text", text })),
           ];
         });
 
@@ -706,10 +718,14 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
         const sendPrompt = Effect.fnUntraced(function* (s: Session, input: TurnInput) {
           const ready = yield* Deferred.await(s.ready).pipe(Effect.orElseSucceed(() => null));
           if (!ready || s.closed || s.interruptRequested) return null;
-          const { history } = s;
+          const { history, isNew } = s;
           s.history = null;
+          s.isNew = false;
           if (history !== null) yield* emit({ _tag: "SessionRebuilt", threadId: s.threadId });
-          const prompt = yield* promptBlocks(s, input, history);
+          const prompt = yield* promptBlocks(s, input, [
+            ...(isNew ? [`<hiramake>\n${HRMK_INSTRUCTIONS}\n</hiramake>`] : []),
+            ...(history !== null ? [history] : []),
+          ]);
           return yield* ready.conn
             .request("session/prompt", { sessionId: ready.sessionId, prompt })
             .pipe(Effect.forkIn(s.scope, { startImmediately: true }));

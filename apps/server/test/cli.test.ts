@@ -1,0 +1,301 @@
+import { afterAll, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import { Effect, Schedule } from "effect";
+import { HttpClient, HttpClientRequest } from "effect/http";
+import { HttpApiClient } from "effect/http-api";
+import { Api, type PermissionMode } from "@hiramake/protocol";
+import { type Caller, CLI_ENV, CliApi } from "@hiramake/protocol/cli";
+import { CliAccess } from "../src/cli/CliAccess";
+import { limitMode } from "../src/cli/permissionModes";
+import { ProjectService } from "../src/projects/ProjectService";
+import { type ClaudeCli, makeClaudeCli } from "../src/providers/ClaudeCli";
+import { ProviderService } from "../src/providers/ProviderService";
+import { EventStore } from "../src/store/EventStore";
+import { commit, commitFile, git, initRepo } from "./repo";
+import { testServer } from "./server";
+
+const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-cli-")));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+let repos = 0;
+const makeRepo = () => {
+  const path = join(dir, `repo-${++repos}`);
+  initRepo(path);
+  commit(path, "init");
+  return path;
+};
+
+interface Session {
+  readonly options: any;
+  readonly messages: Array<string>;
+}
+
+/** A Claude that answers a message with `Did: <message>`, but works on one with "slow" in it until it is stopped. */
+const makeClaude = () => {
+  const sessions: Array<Session> = [];
+  const queryFn = (({ prompt, options }: any) => {
+    const messages: Array<string> = [];
+    sessions.push({ options, messages });
+    const gen = (async function* () {
+      for await (const { message } of prompt as AsyncIterable<SDKUserMessage>) {
+        const text = message.content as string;
+        messages.push(text);
+        const permissionMode = options.permissionMode ?? "default";
+        yield { type: "system", subtype: "init", model: "fake", permissionMode, session_id: options.sessionId };
+        if (text.includes("slow")) continue;
+        const content = [{ type: "text", text: `Did: ${text.split("\n")[0]}` }];
+        yield { type: "assistant", parent_tool_use_id: null, message: { content } };
+        yield { type: "result", subtype: "success", is_error: false, total_cost_usd: 0, duration_ms: 1 };
+      }
+    })();
+    return Object.assign(gen, {
+      interrupt: async () => {},
+      setPermissionMode: async () => {},
+      close: () => void gen.return(undefined),
+    });
+  }) as unknown as typeof query;
+  return { sessions, queryFn };
+};
+
+/** `hrmk`, as `caller` has it. */
+const cliOf = Effect.fnUntraced(function* (caller: Caller) {
+  const token = (yield* CliAccess).environment(caller)[CLI_ENV.token]!;
+  return yield* HttpApiClient.make(CliApi, {
+    transformClient: HttpClient.mapRequest(HttpClientRequest.bearerToken(token)),
+  });
+});
+
+const setup = Effect.fnUntraced(function* () {
+  const repo = makeRepo();
+  yield* (yield* ProjectService).addProject(repo);
+  return repo;
+});
+
+/** A thread of the user's in `cwd`, with the `hrmk` of its agent. */
+const userThread = Effect.fnUntraced(function* (cwd: string, text = "slow work") {
+  const { threadId } = yield* (yield* ProviderService).startThread({
+    provider: "claude",
+    cwd,
+    initialMessage: { text },
+  });
+  return { threadId, cli: yield* cliOf({ _tag: "Thread", threadId }) };
+});
+
+const until = <E, R>(done: Effect.Effect<boolean, E, R>) =>
+  done.pipe(
+    Effect.repeat({ until: (value) => value, schedule: Schedule.spaced("10 millis") }),
+    Effect.timeout("5 seconds"),
+  );
+
+const isIdle = (threadId: string) =>
+  EventStore.use(({ workspace }) => workspace).pipe(
+    Effect.map(({ threads }) => threads.get(threadId)?.status === "idle"),
+  );
+
+const run = <A, E>(
+  effect: (claude: ReturnType<typeof makeClaude>) => Effect.Effect<A, E, any>,
+  services: { readonly claudeCli?: ClaudeCli } = {},
+): Promise<A> => {
+  const claude = makeClaude();
+  const layer = testServer({ query: claude.queryFn, worktreeRoot: join(dir, "worktrees"), ...services });
+  return Effect.runPromise(effect(claude).pipe(Effect.scoped, Effect.provide(layer)) as Effect.Effect<A, E>);
+};
+
+test("an agent gets hrmk with a token of its own, which opens nothing but the endpoints of hrmk", () =>
+  run(({ sessions }) =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const { threadId, cli } = yield* userThread(repo);
+      const { env, systemPrompt } = sessions[0]!.options;
+      expect(env.PATH).toStartWith("/hrmk-bin:");
+      expect(env.HOME).toBe(process.env.HOME);
+      expect(env[CLI_ENV.url]).toBe("http://127.0.0.1");
+      expect(env[CLI_ENV.token]).toMatch(/^[0-9a-f]{64}$/);
+      expect(systemPrompt).toContain("hrmk instructions worktree");
+
+      expect(yield* cli.status()).toMatchObject({
+        project: { name: basename(repo), path: repo, branch: "main" },
+        worktree: { path: repo, main: true, threads: 1 },
+        baseBranch: null,
+        thread: { id: threadId, status: "running" },
+        askedBy: null,
+      });
+      const other = yield* userThread(repo);
+      expect((yield* other.cli.status()).thread?.id).toBe(other.threadId);
+
+      const stranger = yield* HttpApiClient.make(CliApi, {
+        transformClient: HttpClient.mapRequest(HttpClientRequest.bearerToken("a-guess")),
+      });
+      expect((yield* Effect.flip(stranger.status()))._tag).toBe("CallerUnknown");
+      expect((yield* Effect.flip((yield* HttpApiClient.make(CliApi)).status()))._tag).toBe("CallerUnknown");
+    }),
+  ));
+
+test("a worktree is created on the named branch, or with a thread that is told who asked", () =>
+  run(({ sessions }) =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const { threadId, cli } = yield* userThread(repo);
+
+      const plain = yield* cli.createWorktree({ payload: { branch: "login" } });
+      expect(plain).toMatchObject({ branch: "login", baseBranch: "main", threadId: null });
+      expect(git(plain.path, "branch", "--show-current")).toBe("login");
+      // Or the first prompt in it would rename the branch.
+      expect(basename(plain.path)).not.toBe("login");
+      const taken = yield* Effect.flip(cli.createWorktree({ payload: { branch: "login" } }));
+      expect(taken.message).toContain("login");
+
+      const handedOver = yield* cli.createWorktree({ payload: { thread: { text: "slow export" } } });
+      const { worktrees } = yield* cli.listWorktrees({ query: {} });
+      expect(worktrees.map(({ path, main, threads }) => ({ path, main, threads }))).toEqual([
+        { path: repo, main: true, threads: 1 },
+        { path: plain.path, main: false, threads: 0 },
+        { path: handedOver.path, main: false, threads: 1 },
+      ]);
+      yield* until(Effect.sync(() => sessions[1]?.messages.length === 1));
+      expect(sessions[1]!.options.cwd).toBe(handedOver.path);
+      expect(sessions[1]!.messages[0]).toStartWith("slow export\n\n<sent_by_agent");
+      expect(sessions[1]!.messages[0]).toContain(threadId);
+      // The log has it as it was sent.
+      const read = yield* cli.readThread({ params: { threadId: handedOver.threadId! }, query: { last: 5 } });
+      expect(read.messages).toMatchObject([{ from: "user", fromThread: threadId, text: "slow export" }]);
+
+      const refused = yield* Effect.flip(cli.discardWorktree({ payload: { path: handedOver.path } }));
+      expect(refused.message).toContain("スレッドがある");
+      commitFile(plain.path, "a.txt", "a");
+      expect((yield* Effect.flip(cli.discardWorktree({ payload: { path: plain.path } }))).message).toContain(
+        "コミット",
+      );
+      const unused = yield* cli.createWorktree({ payload: {} });
+      yield* cli.discardWorktree({ payload: { path: unused.path } });
+      expect(existsSync(unused.path)).toBe(false);
+    }),
+  ));
+
+test("a worktree whose thread can't start is taken back", () =>
+  run(
+    () =>
+      Effect.gen(function* () {
+        const repo = yield* setup();
+        const cli = yield* cliOf({ _tag: "Terminal", cwd: repo });
+        const failed = yield* Effect.flip(cli.createWorktree({ payload: { thread: { text: "do it" } } }));
+        expect(failed.message).toContain("Claude Code");
+        expect(git(repo, "worktree", "list").split("\n")).toHaveLength(1);
+        expect((yield* cli.listWorktrees({ query: {} })).worktrees).toHaveLength(1);
+      }),
+    { claudeCli: makeClaudeCli(join(dir, "no-claude")) },
+  ));
+
+test("an agent that another agent asked can look, but not create, start, send or remove, until the user says more", () =>
+  run(() =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const { threadId: first, cli } = yield* userThread(repo);
+      const { threadId } = yield* cli.startThread({ payload: { text: "slow part" } });
+      const asked = yield* cliOf({ _tag: "Thread", threadId });
+
+      expect((yield* asked.status()).askedBy).toBe(first);
+      expect((yield* asked.listThreads({ query: {} })).threads.map(({ id }) => id)).toEqual([threadId, first]);
+      for (const attempt of [
+        asked.createWorktree({ payload: {} }),
+        asked.startThread({ payload: { text: "more" } }),
+        asked.sendMessage({ params: { threadId: first }, payload: { text: "done" } }),
+        asked.discardWorktree({ payload: { path: repo } }),
+      ]) {
+        expect((yield* Effect.flip(attempt as Effect.Effect<unknown, { message: string }>)).message).toContain(first);
+      }
+      expect(git(repo, "worktree", "list").split("\n")).toHaveLength(1);
+
+      yield* (yield* ProviderService).steerTurn(threadId, { text: "split it up as you like" });
+      expect((yield* asked.status()).askedBy).toBeNull();
+      yield* asked.startThread({ payload: { text: "slow piece" } });
+    }),
+  ));
+
+test("a message to a thread starts a turn, or waits for the one that runs and still says who sent it", () =>
+  run(({ sessions }) =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const { threadId: from, cli } = yield* userThread(repo);
+      const { threadId } = yield* userThread(repo, "quick");
+      yield* until(isIdle(threadId));
+
+      yield* cli.sendMessage({ params: { threadId }, payload: { text: "slow review" } });
+      yield* until(Effect.sync(() => sessions[1]!.messages.length === 2));
+      const { thread } = yield* cli.sendMessage({ params: { threadId }, payload: { text: "and this" } });
+      expect(thread).toMatchObject({ status: "running", queuedMessages: 1 });
+      const { threads } = yield* (yield* EventStore).workspace;
+      expect(threads.get(threadId)!.queuedMessages).toMatchObject([{ text: "and this", fromThread: from }]);
+
+      const read = yield* cli.readThread({ params: { threadId }, query: { last: 2 } });
+      expect(read.messages).toMatchObject([
+        { from: "agent", text: "Did: quick" },
+        { from: "user", fromThread: from, text: "slow review" },
+      ]);
+      const own = yield* Effect.flip(cli.sendMessage({ params: { threadId: from }, payload: { text: "go on" } }));
+      expect(own.message).toContain("自分");
+      const gone = yield* Effect.flip(cli.sendMessage({ params: { threadId: "nope" }, payload: { text: "hi" } }));
+      expect(gone.message).toContain("nope");
+    }),
+  ));
+
+test("an agent does not get around its permission mode with another thread, and the user is not held to one", () =>
+  run(({ sessions }) =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const api = yield* HttpApiClient.make(Api);
+      const allow = (permissionMode: PermissionMode) =>
+        api.updateSettings({ payload: { agents: { claude: { permissionMode } } } });
+      const store = yield* EventStore;
+
+      yield* allow("bypassPermissions");
+      const { threadId: free } = yield* userThread(repo, "quick");
+      const { threadId, cli } = yield* userThread(repo, "quick");
+      yield* Effect.all([until(isIdle(free)), until(isIdle(threadId))]);
+      // As after the user has picked it for this one thread.
+      yield* store.append({ _tag: "PermissionModeChanged", threadId, permissionMode: "default" });
+
+      yield* cli.startThread({ payload: { text: "slow" } });
+      // Named, as Claude's own settings can have another default.
+      expect(sessions.at(-1)!.options.permissionMode).toBe("default");
+      const refused = yield* Effect.flip(cli.sendMessage({ params: { threadId: free }, payload: { text: "rm" } }));
+      expect(refused.message).toContain("権限モード");
+
+      const terminal = yield* cliOf({ _tag: "Terminal", cwd: repo });
+      yield* terminal.startThread({ payload: { text: "slow" } });
+      expect(sessions.at(-1)!.options.permissionMode).toBe("bypassPermissions");
+      yield* until(Effect.sync(() => sessions.at(-1)!.messages.length === 1));
+      expect(sessions.at(-1)!.messages).toEqual(["slow"]);
+    }),
+  ));
+
+test("a mode that a provider lacks gives way to the next that is not freer", () => {
+  expect(limitMode("claude", "acceptEdits", "auto")).toBe("acceptEdits");
+  expect(limitMode("claude", "bypassPermissions", "auto")).toBe("auto");
+  expect(limitMode("antigravity", "bypassPermissions", "dontAsk")).toBe("plan");
+});
+
+test("in a terminal a project is found by name or folder, and one of two of the same name only by folder", () =>
+  run(() =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const [one, two] = [join(dir, "a/twin"), join(dir, "b/twin")];
+      for (const path of [one, two]) {
+        initRepo(path);
+        commit(path, "init");
+        yield* (yield* ProjectService).addProject(path);
+      }
+      const cli = yield* cliOf({ _tag: "Terminal", cwd: repo });
+      expect((yield* cli.status()).thread).toBeNull();
+      expect((yield* cli.listProjects()).projects.map(({ path }) => path)).toEqual([repo, one, two]);
+      const worktreesOf = (project: string) => cli.listWorktrees({ query: { project } });
+      expect((yield* worktreesOf(basename(repo))).worktrees[0]?.path).toBe(repo);
+      expect((yield* worktreesOf(two)).worktrees[0]?.path).toBe(two);
+      expect((yield* Effect.flip(worktreesOf("twin"))).message).toContain(`${one}, ${two}`);
+      const elsewhere = yield* Effect.flip(cli.startThread({ payload: { path: "/tmp", text: "hi" } }));
+      expect(elsewhere.message).toContain("/tmp");
+    }),
+  ));

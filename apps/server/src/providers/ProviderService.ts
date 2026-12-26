@@ -22,6 +22,8 @@ import {
   type ProviderKind,
   type WorkspaceState,
 } from "@hiramake/protocol";
+import { CliAccess } from "../cli/CliAccess";
+import { limitMode } from "../cli/permissionModes";
 import { AttachmentStore } from "../store/AttachmentStore";
 import { EventStore } from "../store/EventStore";
 import { projectAdded } from "../projects/ProjectService";
@@ -29,9 +31,10 @@ import { AntigravityAdapter } from "./AntigravityAdapter";
 import { ClaudeAdapter } from "./ClaudeAdapter";
 import type { ProviderAdapter, TextGenerationFailed, TurnInput } from "./ProviderAdapter";
 
-/** A message to an agent, with the git action whose prompt it is, if it is one. */
+/** A message to an agent, with the git action whose prompt it is, if it is one, and the thread whose agent sent it. */
 interface OutgoingMessage extends MessageInput {
   readonly gitAction?: GitAction | undefined;
+  readonly fromThread?: string | undefined;
 }
 
 export type SendError = ThreadNotFound | TurnInProgress | ProviderUnavailable | ThreadArchived | AttachmentNotFound;
@@ -98,6 +101,10 @@ const newerAgentMode = (
 ): PermissionMode | null =>
   agentPermissionModeSeq[provider] > permissionModeSeq ? settings.agents[provider].permissionMode : null;
 
+/** The mode the thread's next turn runs in. */
+export const permissionModeOf = (workspace: WorkspaceState, thread: ThreadState): PermissionMode =>
+  newerAgentMode(workspace, thread) ?? thread.permissionMode ?? "default";
+
 /** Where a thread that starts in the folder `cwd` belongs, and the event that adds the folder if it is nothing yet. */
 const placeForThread = (workspace: WorkspaceState, cwd: string) => {
   const place = placeAt(workspace, cwd);
@@ -127,6 +134,8 @@ export class ProviderService extends Context.Service<
       readonly model?: string | undefined;
       readonly effort?: EffortLevel | undefined;
       readonly initialMessage?: OutgoingMessage | undefined;
+      /** It gets a mode no freer than this one, whatever is set for the provider. */
+      readonly permissionModeLimit?: PermissionMode | undefined;
     }): Effect.Effect<{ threadId: string }, ProviderUnavailable | AttachmentNotFound>;
     sendTurn(threadId: string, message: OutgoingMessage): Effect.Effect<{ turnId: string }, SendError>;
     /** Gives the running turn a message, or starts one with it if none runs. */
@@ -174,6 +183,7 @@ export class ProviderService extends Context.Service<
     Effect.gen(function* () {
       const store = yield* EventStore;
       const attachments = yield* AttachmentStore;
+      const cli = yield* CliAccess;
       const idleTimeout = yield* ThreadIdleTimeout;
       const adapters: Record<ProviderKind, ProviderAdapter> = {
         claude: yield* ClaudeAdapter,
@@ -221,9 +231,9 @@ export class ProviderService extends Context.Service<
 
       yield* attachments.removeAbandoned;
 
-      const openMessage = ({ text, attachmentIds, gitAction }: OutgoingMessage) =>
+      const openMessage = ({ text, attachmentIds, gitAction, fromThread }: OutgoingMessage) =>
         Effect.forEach(attachmentIds ?? [], attachments.open).pipe(
-          Effect.map((files): TurnInput => ({ text, files, gitAction })),
+          Effect.map((files): TurnInput => ({ text, files, gitAction, fromThread })),
         );
 
       const handleUnexpectedExit = Effect.fn("ProviderService.handleUnexpectedExit")(function* (threadId: string) {
@@ -242,7 +252,9 @@ export class ProviderService extends Context.Service<
         const { settings } = yield* store.workspace;
         const agentSettings = settings.agents[input.provider];
         const configuredMode = agentSettings.permissionMode;
-        const permissionMode = configuredMode !== "default" ? configuredMode : undefined;
+        const mode = limitMode(input.provider, configuredMode, input.permissionModeLimit ?? configuredMode);
+        // "default" leaves it to the agent's own settings, which can be freer than the limit.
+        const permissionMode = mode !== "default" || mode !== configuredMode ? mode : undefined;
         const model = input.model ?? (agentSettings.defaultModel || undefined);
         const effort = input.effort ?? agentSettings.defaultEffort ?? undefined;
         const threadId = crypto.randomUUID();
@@ -271,6 +283,7 @@ export class ProviderService extends Context.Service<
           effort,
           permissionMode,
           attachmentsDirectory: attachments.directory,
+          environment: cli.environment({ _tag: "Thread", threadId }),
           onUnexpectedExit: () => handleUnexpectedExit(threadId),
         });
         yield* scheduleIdleStop(threadId);
@@ -308,6 +321,7 @@ export class ProviderService extends Context.Service<
           permissionMode: permissionMode ?? undefined,
           resumeSessionId: thread.providerSessionId ?? undefined,
           attachmentsDirectory: attachments.directory,
+          environment: cli.environment({ _tag: "Thread", threadId }),
           onUnexpectedExit: () => handleUnexpectedExit(threadId),
         });
         yield* scheduleIdleStop(threadId);
@@ -369,7 +383,7 @@ export class ProviderService extends Context.Service<
           yield* startTurn(threadId, turn);
           return;
         }
-        const { text, files, gitAction } = turn;
+        const { text, files, gitAction, fromThread } = turn;
         const attachments = files.map(({ attachment }) => attachment);
         yield* store.append({
           _tag: "MessageQueued",
@@ -379,6 +393,7 @@ export class ProviderService extends Context.Service<
             text,
             attachments,
             ...(gitAction !== undefined ? { gitAction } : {}),
+            ...(fromThread !== undefined ? { fromThread } : {}),
           },
         });
       });
@@ -392,8 +407,8 @@ export class ProviderService extends Context.Service<
 
       /** It leaves the queue only once it is sent, so that it is not lost where that fails. */
       const sendQueued = Effect.fnUntraced(function* (threadId: string, queued: QueuedMessage) {
-        const { messageId, text, attachments, gitAction } = queued;
-        yield* steerTurn(threadId, { text, attachmentIds: attachments.map(({ id }) => id), gitAction });
+        const { messageId, text, attachments, gitAction, fromThread } = queued;
+        yield* steerTurn(threadId, { text, attachmentIds: attachments.map(({ id }) => id), gitAction, fromThread });
         yield* store.append({ _tag: "MessageUnqueued", threadId, messageId });
       });
 

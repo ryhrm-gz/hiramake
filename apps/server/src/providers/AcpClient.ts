@@ -17,6 +17,8 @@ export interface AcpTransport {
 export type AcpTransportFactory = (input: {
   readonly args: ReadonlyArray<string>;
   readonly cwd: string;
+  /** What it gets on top of the server's own environment. */
+  readonly env?: Readonly<Record<string, string>> | undefined;
 }) => Effect.Effect<AcpTransport, AcpError>;
 
 export interface AcpConnection {
@@ -40,7 +42,14 @@ export const makeChildProcessTransport = (
   Effect.fn("AcpClient.makeChildProcessTransport")(function* (input): Effect.fn.Return<AcpTransport, AcpError> {
     const scope = yield* Scope.make();
     const handle = yield* spawner
-      .spawn(ChildProcess.make(command, [...input.args], { cwd: input.cwd, forceKillAfter: FORCE_KILL_AFTER }))
+      .spawn(
+        ChildProcess.make(command, [...input.args], {
+          cwd: input.cwd,
+          env: input.env,
+          extendEnv: true,
+          forceKillAfter: FORCE_KILL_AFTER,
+        }),
+      )
       .pipe(
         Scope.provide(scope),
         Effect.mapError((err) => new AcpError({ message: `Failed to spawn ${command}: ${String(err)}` })),

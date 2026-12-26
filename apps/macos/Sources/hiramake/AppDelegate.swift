@@ -217,12 +217,15 @@ extension Theme {
 }
 
 extension Bundle {
-  /// The server and the UI that `build.ts` put into the app.
+  /// The server, the UI and `hrmk` as `build.ts` put them into the app.
   fileprivate func serverCommand(environment: [String: String]) -> Command {
     let contents = bundleURL.appending(path: "Contents")
     return Command(
       executable: contents.appending(path: "Helpers/hiramake-server").path(percentEncoded: false),
-      arguments: ["--ui", contents.appending(path: "Resources/ui").path(percentEncoded: false)],
+      arguments: [
+        "--ui", contents.appending(path: "Resources/ui").path(percentEncoded: false),
+        "--bin", contents.appending(path: "Resources/bin").path(percentEncoded: false),
+      ],
       environment: environment
     )
   }

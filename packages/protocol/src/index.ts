@@ -245,6 +245,9 @@ export const SessionReady = Schema.TaggedStruct("SessionReady", {
   effort: Schema.optional(EffortLevel),
   permissionMode: Schema.optional(PermissionMode),
 });
+/** The thread whose agent sent a message with `hrmk`, in the user's place. */
+const FromThread = Schema.String;
+
 export const TurnStarted = Schema.TaggedStruct("TurnStarted", {
   threadId: Schema.String,
   turnId: Schema.String,
@@ -252,6 +255,7 @@ export const TurnStarted = Schema.TaggedStruct("TurnStarted", {
   attachments: Schema.optional(Schema.Array(Attachment)),
   /** The git action whose prompt the text is. */
   gitAction: Schema.optional(GitAction),
+  fromThread: Schema.optional(FromThread),
 });
 /** The user sent a message while the turn ran, and the agent takes it in as it goes on. */
 export const TurnSteered = Schema.TaggedStruct("TurnSteered", {
@@ -260,6 +264,7 @@ export const TurnSteered = Schema.TaggedStruct("TurnSteered", {
   text: Schema.String,
   attachments: Schema.optional(Schema.Array(Attachment)),
   gitAction: Schema.optional(GitAction),
+  fromThread: Schema.optional(FromThread),
 });
 
 /** A message that waits for the running turn to be over, and then starts one of its own. */
@@ -268,6 +273,7 @@ export const QueuedMessage = Schema.Struct({
   text: Schema.String,
   attachments: Schema.Array(Attachment),
   gitAction: Schema.optional(GitAction),
+  fromThread: Schema.optional(FromThread),
 });
 export type QueuedMessage = typeof QueuedMessage.Type;
 

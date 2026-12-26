@@ -12,12 +12,16 @@ const TOKEN = "the-token";
 const bearer = { authorization: `Bearer ${TOKEN}` };
 const home = mkdtempSync(join(tmpdir(), "hiramake-main-"));
 const ui = join(home, "ui");
+const bin = join(home, "bin");
 
 beforeAll(() => {
   mkdirSync(join(ui, "static/js"), { recursive: true });
   writeFileSync(join(ui, "index.html"), "<!doctype html><title>hiramake</title>");
   writeFileSync(join(ui, "static/js/index.js"), "export {}");
   writeFileSync(join(home, "secret.txt"), "secret");
+  mkdirSync(bin);
+  const hrmk = `exec "${process.execPath}" --no-env-file --config=/dev/null "${join(import.meta.dir, "../../cli/src/main.ts")}" "$@"`;
+  writeFileSync(join(bin, "hrmk"), `#!/bin/sh\n${hrmk}\n`, { mode: 0o755 });
 });
 afterAll(() => rmSync(home, { recursive: true, force: true }));
 
@@ -32,7 +36,7 @@ const freePort = () => {
 const startServer = (port = freePort(), agy = "false", more: Record<string, string> = {}) => {
   // Not what a server that runs these tests was itself told.
   const { HIRAMAKE_TOKEN: _token, HIRAMAKE_HOST: _host, HIRAMAKE_UI_URL: _uiUrl, ...env } = process.env;
-  const child = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts"), "--ui", ui], {
+  const child = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts"), "--ui", ui, "--bin", bin], {
     env: {
       ...env,
       HIRAMAKE_PORT: String(port),
@@ -263,6 +267,41 @@ test("a session is marked as the SDK's, also when hiramake was started from anot
   await post(`${url}/threads`, { provider: "claude", cwd: home }, bearer);
   while (!existsSync(log) || readFileSync(log, "utf8") === "") await Bun.sleep(20);
   expect(readFileSync(log, "utf8").split("\n")[0]).toBe("sdk-ts");
+  void child.stdin.end();
+  await child.exited;
+}, 20_000);
+
+test("an agent creates a worktree with hrmk, and can't do with its token what the app can", async () => {
+  const repo = join(home, "agents-repo");
+  initRepo(repo);
+  commit(repo, "one");
+  // What Bun would take in from the folder of the agent, if it was let.
+  writeFileSync(join(repo, ".env"), "HRMK_URL=http://127.0.0.1:1\n");
+  writeFileSync(join(repo, "bunfig.toml"), 'preload = ["./missing.ts"]\n');
+  const claude = join(home, "claude-with-hrmk");
+  const log = `${claude}.log`;
+  writeFileSync(
+    claude,
+    `#!/bin/sh
+[ "$1" = --version ] && exit
+{
+  hrmk worktree create --branch by-hrmk
+  hrmk status --json
+  curl -s -o /dev/null -w '%{http_code}\\n' -H "Authorization: Bearer $HRMK_TOKEN" "$HRMK_URL/host"
+  echo done
+} >> "${log}" 2>&1
+`,
+    { mode: 0o755 },
+  );
+  const { child, lineWith, url } = startServer(undefined, undefined, { HIRAMAKE_CLAUDE_BIN: claude });
+  await lineWith("HIRAMAKE_READY");
+  await post(`${url}/projects`, { cwd: repo }, bearer);
+  await post(`${url}/threads`, { provider: "claude", cwd: repo }, bearer);
+  const output = () => (existsSync(log) ? readFileSync(log, "utf8") : "");
+  while (!output().endsWith("done\n")) await Bun.sleep(20);
+  expect(output()).toContain("branch: by-hrmk\nbase: main\n");
+  expect(output()).toContain('"name": "agents-repo"');
+  expect(output()).toEndWith("}\n401\ndone\n");
   void child.stdin.end();
   await child.exited;
 }, 20_000);

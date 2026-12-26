@@ -25,6 +25,7 @@ import {
   type ProviderModel,
   type ProviderSkill,
 } from "@hiramake/protocol";
+import { HRMK_INSTRUCTIONS } from "../cli/agentInstructions";
 import { EventStore } from "../store/EventStore";
 import { type ClaudeCli, makeClaudeCli } from "./ClaudeCli";
 import {
@@ -35,6 +36,7 @@ import {
   ProviderModelsFetchError,
   settleApproval,
   type StartSessionInput,
+  textForAgent,
   TextGenerationFailed,
   textGenerationTimeout,
   type TurnInput,
@@ -360,6 +362,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           permissionMode,
           resumeSessionId,
           attachmentsDirectory,
+          environment,
           onUnexpectedExit,
         }: StartSessionInput) {
           // If that can't be told, resuming it says what is wrong.
@@ -376,6 +379,8 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               pathToClaudeCodeExecutable: executable,
               cwd,
               additionalDirectories: [attachmentsDirectory],
+              env: { ...process.env, ...environment },
+              systemPrompt: HRMK_INSTRUCTIONS,
               ...(model ? { model } : {}),
               ...(effort ? { effort } : {}),
               ...(permissionMode ? { permissionMode } : {}),
@@ -710,7 +715,9 @@ function mapClaudeModels(raw: ReadonlyArray<ModelInfo>): ProviderModelCatalog {
  * image block it scales down. Its path goes along, so Claude can also copy the file or work on it.
  * The text comes last: Claude Code looks for a skill at the start of the last block.
  */
-function messageContent({ text, files }: TurnInput, history: string | null): SDKUserMessage["message"]["content"] {
+function messageContent(input: TurnInput, history: string | null): SDKUserMessage["message"]["content"] {
+  const { files } = input;
+  const text = textForAgent(input);
   const earlier = history === null ? [] : [{ type: "text" as const, text: history }];
   if (files.length === 0) return history === null ? text : [...earlier, { type: "text", text }];
   const images = files.flatMap(({ attachment, imageData }) =>

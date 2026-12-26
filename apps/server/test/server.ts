@@ -4,6 +4,8 @@ import type { query } from "@anthropic-ai/claude-agent-sdk";
 import { BunHttpServer, BunServices } from "@effect/platform-bun";
 import { Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
+import { CliAccess } from "../src/cli/CliAccess";
+import { CliService } from "../src/cli/CliService";
 import * as Database from "../src/store/Database";
 import { EventStore } from "../src/store/EventStore";
 import { Git } from "../src/git/Git";
@@ -49,6 +51,7 @@ export const testServices = (options: TestServices = {}) =>
     GitActionService.layer.pipe(Layer.provideMerge(GitService.layer)),
     MainWorktreeSync.layer,
   ).pipe(
+    (services) => Layer.provideMerge(CliService.layer, services),
     Layer.provideMerge(Layer.mergeAll(ProviderService.layer, UsageService.layer)),
     Layer.provideMerge(Layer.mergeAll(TerminalService.layer, WorktreeSetupService.layer)),
     Layer.provideMerge(ClaudeAdapter.layerWith(options.query ?? unusedQuery, options.sessionExists, options.claudeCli)),
@@ -59,6 +62,7 @@ export const testServices = (options: TestServices = {}) =>
     ),
     Layer.provideMerge(EventStore.layer),
     Layer.provideMerge(tempAttachmentsLayer),
+    Layer.provideMerge(CliAccess.layer({ url: "http://127.0.0.1", bin: "/hrmk-bin" })),
     Layer.provideMerge(Database.layer(options.db ?? ":memory:")),
     Layer.provideMerge(Git.layer),
     Layer.provideMerge(hostLayer),

@@ -28,6 +28,7 @@ const withServer = (
     HttpRouter.add("GET", "/", route),
     HttpRouter.add("GET", "/static/*", route),
     HttpRouter.add("POST", "/login", route),
+    HttpRouter.add("GET", "/cli/status", route),
     RequestGuard.layer({ token: TOKEN, uiOrigin, hostname }),
   );
   return Effect.gen(function* () {
@@ -108,6 +109,20 @@ test("the page the server serves may call it, by any of its names, and a page on
       expect(refused.headers["access-control-allow-origin"]).toBeUndefined();
     }
     expect(calls()).toBe(2);
+  }));
+
+test("what hrmk calls is let through to ask for its own token, and nothing else with it", () =>
+  withServer(async (base, calls) => {
+    const caller = { Authorization: "Bearer a-callers-token" };
+    expect((await send(`${base}/cli/status`, "GET", caller)).status).toBe(200);
+    expect(calls()).toBe(1);
+    expect((await send(`${base}/cli/status`, "GET", { ...caller, Origin: "https://evil.example" })).status).toBe(403);
+    expect((await send(`${base}/cli/status`, "GET", { ...caller, Host: "evil.example" })).status).toBe(403);
+    for (const path of ["/cli/../files/a", "/cli/%2e%2e/files/a", "//files/a", "/cli/..%2ffiles/a"]) {
+      expect((await send(`${base}${path}`, "GET", caller)).status).not.toBe(200);
+    }
+    expect((await send(`${base}/files/a`, "GET", caller)).status).toBe(401);
+    expect(calls()).toBe(1);
   }));
 
 test("only the UI's files and the login need no token, and those too not for another site", () =>

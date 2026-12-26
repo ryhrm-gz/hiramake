@@ -8,6 +8,7 @@ import { EventStore } from "../store/EventStore";
 import { GitActionService } from "../git/GitActionService";
 import { GitService } from "../git/GitService";
 import { HostService } from "../host/HostService";
+import { CliHttpLive } from "./CliHttp";
 import { EventStreams } from "./EventStreams";
 import { LoginCodes } from "./LoginCodes";
 import { MainWorktreeSync } from "../git/MainWorktreeSync";
@@ -320,6 +321,7 @@ export const HttpLive = Layer.mergeAll(
       ),
     ),
   ),
+  CliHttpLive,
   AttachmentRoute,
   EventsRoute,
   NotificationsRoute,
