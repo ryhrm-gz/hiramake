@@ -32,6 +32,8 @@ private let changes: [SettingsChange] = [
   .pullMainWorktree(false),
   .branchNaming(ModelChoice(provider: .claude)),
   .branchNaming(nil),
+  .threadNaming(ModelChoice(provider: .claude)),
+  .threadNaming(nil),
   .permissionMode(.claude, .bypassPermissions),
   .defaultEffort(.claude, .medium),
   .visibleModels(.claude, ["haiku"], clearsDefaultModel: true),

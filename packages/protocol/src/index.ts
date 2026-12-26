@@ -357,6 +357,11 @@ export const ThreadResumed = Schema.TaggedStruct("ThreadResumed", {
 export const ThreadRead = Schema.TaggedStruct("ThreadRead", {
   threadId: Schema.String,
 });
+/** The thread got a title of its own, in place of its first message. */
+export const ThreadRenamed = Schema.TaggedStruct("ThreadRenamed", {
+  threadId: Schema.String,
+  title: Schema.String,
+});
 export const PermissionModeChanged = Schema.TaggedStruct("PermissionModeChanged", {
   threadId: Schema.String,
   permissionMode: PermissionMode,
@@ -515,6 +520,7 @@ export const SettingsUpdated = Schema.TaggedStruct("SettingsUpdated", {
   deleteBranchWithWorktree: Schema.optional(Schema.Boolean),
   pullMainWorktree: Schema.optional(Schema.Boolean),
   branchNaming: Schema.optional(Schema.NullOr(ModelChoice)),
+  threadNaming: Schema.optional(Schema.NullOr(ModelChoice)),
   agents: Schema.optional(AgentsSettingsPatch),
 });
 
@@ -530,6 +536,8 @@ export const Settings = Schema.Struct({
   pullMainWorktree: Schema.Boolean,
   /** Names a worktree's branch after the first prompt sent in it; null leaves it to that prompt's own model. */
   branchNaming: Schema.NullOr(ModelChoice),
+  /** Gives a thread its title after the first message in it; null leaves it to the thread's own model. */
+  threadNaming: Schema.NullOr(ModelChoice),
   agents: AgentSettingsMap,
 });
 export type Settings = typeof Settings.Type;
@@ -540,6 +548,7 @@ export const defaultSettings: Settings = {
   deleteBranchWithWorktree: true,
   pullMainWorktree: true,
   branchNaming: null,
+  threadNaming: null,
   agents: {
     claude: defaultAgentSettings,
     antigravity: defaultAgentSettings,
@@ -567,6 +576,7 @@ export const applySettingsUpdate = (settings: Settings, update: SettingsPatch): 
   deleteBranchWithWorktree: update.deleteBranchWithWorktree ?? settings.deleteBranchWithWorktree,
   pullMainWorktree: update.pullMainWorktree ?? settings.pullMainWorktree,
   branchNaming: update.branchNaming !== undefined ? update.branchNaming : settings.branchNaming,
+  threadNaming: update.threadNaming !== undefined ? update.threadNaming : settings.threadNaming,
   agents: {
     claude: applyAgentSettingsUpdate(settings.agents.claude, update.agents?.claude),
     antigravity: applyAgentSettingsUpdate(settings.agents.antigravity, update.agents?.antigravity),
@@ -747,6 +757,7 @@ export const AppEvent = Schema.Union([
   ThreadStopped,
   ThreadResumed,
   ThreadRead,
+  ThreadRenamed,
   SessionRebuilt,
   PermissionModeChanged,
   ModelChanged,
@@ -795,7 +806,10 @@ export const ThreadState = Schema.Struct({
   projectId: Schema.String,
   /** The worktree it runs in, which may have been removed since; null for the project's own folder. */
   worktreeId: Schema.NullOr(Schema.String),
-  /** What its first message says, or the names of the files sent with it; null until there is one. */
+  /**
+   * What its first message says, or the names of the files sent with it, until it gets one of its own (`ThreadRenamed`);
+   * null until there is a message.
+   */
   title: Schema.NullOr(Schema.String),
   provider: ProviderKind,
   cwd: Schema.String,
@@ -1011,6 +1025,8 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
       };
     case "ThreadRead":
       return { ...thread, unread: false };
+    case "ThreadRenamed":
+      return { ...thread, title: event.title };
     // The server stops and resumes agent sessions on its own; the thread stays usable either way.
     case "ThreadStopped":
       return {

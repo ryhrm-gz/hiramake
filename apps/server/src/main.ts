@@ -21,6 +21,7 @@ import { HttpLive } from "./http/Http";
 import { readStart, reportReady } from "./ManagedStart";
 import { ProjectService } from "./projects/ProjectService";
 import { ProviderService } from "./providers/ProviderService";
+import { ThreadNamingLive } from "./providers/ThreadNaming";
 import { UsageService } from "./providers/UsageService";
 import * as RequestGuard from "./http/RequestGuard";
 import { AntigravityAdapter } from "./providers/AntigravityAdapter";
@@ -58,6 +59,7 @@ const ServicesLive = Layer.mergeAll(
   GitActionService.layer,
   MainBranchWatchLive,
   MainWorktreeSync.schedule,
+  ThreadNamingLive,
 ).pipe(
   Layer.provideMerge(
     Layer.mergeAll(

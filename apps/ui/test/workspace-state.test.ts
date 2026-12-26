@@ -259,6 +259,14 @@ test("a thread is titled by its first message that says something", () => {
     ev(4, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-3", text: "Second" }),
   ]);
   expect(threadTitle(started.threads.get("t1")!)).toBe("First");
+  const renamed = reduceAll(
+    [
+      ev(5, { _tag: "ThreadRenamed", threadId: "t1", title: "Short" }),
+      ev(6, { _tag: "TurnStarted", threadId: "t1", turnId: "turn-4", text: "Third" }),
+    ],
+    started,
+  );
+  expect(threadTitle(renamed.threads.get("t1")!)).toBe("Short");
 });
 
 test("projects ThreadStarted.model and ThreadStopped -> ThreadResumed -> TurnStarted", () => {

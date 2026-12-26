@@ -52,6 +52,7 @@
     "deleteBranchWithWorktree": true,
     "pullMainWorktree": true,
     "branchNaming": { "provider": "claude", "model": null, "effort": null },
+    "threadNaming": { "provider": "claude", "model": null, "effort": null },
     "agents": {
       "claude": {
         "permissionMode": "default",
@@ -74,6 +75,8 @@
     { "pullMainWorktree": false },
     { "branchNaming": { "provider": "claude", "model": null, "effort": null } },
     { "branchNaming": null },
+    { "threadNaming": { "provider": "claude", "model": null, "effort": null } },
+    { "threadNaming": null },
     { "agents": { "claude": { "permissionMode": "bypassPermissions" } } },
     { "agents": { "claude": { "defaultEffort": "medium" } } },
     { "agents": { "claude": { "visibleModels": ["haiku"], "defaultModel": null } } },
@@ -87,6 +90,7 @@
     "deleteBranchWithWorktree": false,
     "pullMainWorktree": false,
     "branchNaming": null,
+    "threadNaming": null,
     "agents": {
       "claude": {
         "permissionMode": "bypassPermissions",

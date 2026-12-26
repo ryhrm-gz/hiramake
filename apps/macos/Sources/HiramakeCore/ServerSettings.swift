@@ -90,6 +90,8 @@ public struct ServerSettings: Decodable, Equatable, Sendable {
   public var pullMainWorktree = true
   /// Nil leaves it to the thread's own model.
   public var branchNaming: ModelChoice?
+  /// Nil leaves it to the thread's own model.
+  public var threadNaming: ModelChoice?
   public var agents: [ProviderKind: AgentSettings] = [:]
 
   public func agent(_ provider: ProviderKind) -> AgentSettings {
