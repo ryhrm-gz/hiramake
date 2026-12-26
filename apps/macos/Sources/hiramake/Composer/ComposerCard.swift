@@ -51,16 +51,15 @@ struct ComposerCard: View {
         }
         if state.running {
           Elapsed(state: state).padding(.horizontal, 4)
-          // Sending takes the place of stopping, which is still there beside it.
-          let sends = !state.isEmpty(text)
-          StopButton(tone: sends ? .quiet : .strong, isBusy: state.interrupting) { model.perform(.interrupt) }
-            .disabled(!state.connected || state.interrupting)
-            .overlay { if !sends { RunningRing() } }
-          if sends {
+          // Sending takes the place of stopping while there is something to send.
+          if state.isEmpty(text) {
+            StopButton(isBusy: state.interrupting) { model.perform(.interrupt) }
+              .disabled(!state.connected || state.interrupting)
+              .overlay { RunningRing() }
+          } else {
             SendButton(label: model.preferences.followUp.title, isBusy: state.sending) { model.send() }
               .disabled(!state.canSend(text))
               .overlay { RunningRing() }
-              .padding(.leading, 6)
           }
         } else {
           SendButton(label: "送信", isBusy: state.sending) { model.send() }.disabled(!state.canSend(text))
@@ -108,7 +107,6 @@ private struct SendButton: View {
 }
 
 private struct StopButton: View {
-  let tone: RoundButtonStyle.Tone
   let isBusy: Bool
   let action: () -> Void
 
@@ -116,7 +114,7 @@ private struct StopButton: View {
     Button(action: action) {
       RoundedRectangle(cornerRadius: 2).frame(width: 10, height: 10).modifier(Arriving())
     }
-    .buttonStyle(RoundButtonStyle(tone: tone))
+    .buttonStyle(RoundButtonStyle(tone: .strong))
     .modifier(Pulsing(isOn: isBusy))
     .accessibilityLabel("中断")
     .help("中断")
