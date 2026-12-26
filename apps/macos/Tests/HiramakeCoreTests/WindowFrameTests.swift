@@ -288,6 +288,39 @@ private func tellPrompt(_ frame: WindowFrame, _ id: String, isOpen: Bool = true)
 }
 
 @MainActor
+@Test func closingATabIsForThePaneTheUserIsIn() throws {
+  let frame = try frameWithEveryPart()
+  func tellPanel(open: Bool, active: String?) throws {
+    let tabs = active.map { #"{ "items": ["\#($0)"], "active": "\#($0)" }"# } ?? #"{ "items": [], "active": null }"#
+    try frame.receive(
+      Data(#"{ "part": "SidePanel", "id": "", "state": { "open": \#(open), "width": 520, "tabs": \#(tabs) } }"#.utf8))
+  }
+  frame.perform(.selectTab(key: "t2"))
+  try tellPanel(open: true, active: "terminal-1")
+  #expect(frame.action(for: .closeTab) == .closeTab(key: "t2"))
+  // As the page tells of a press in the terminal.
+  frame.pane = .panel
+  #expect(frame.action(for: .closeTab) == .closePanelTab(.terminal(1)))
+  // Without tabs it is the launcher's, which closes the panel.
+  try tellPanel(open: true, active: nil)
+  #expect(frame.action(for: .closeTab) == .closePanelTab(nil))
+
+  frame.perform(.composer(id: "t2", .edit(text: "hi", edit: 1)))
+  #expect(frame.action(for: .closeTab) == .closeTab(key: "t2"))
+  frame.perform(.selectPanelTab(nil))
+  #expect(frame.action(for: .closeTab) == .closePanelTab(nil))
+  // What only comes from the page, as an upload that ends, says nothing of where the user is.
+  frame.perform(.composer(id: "t2", .failedUpload(key: "k", message: "down")))
+  #expect(frame.pane == .panel)
+
+  try tellPanel(open: false, active: nil)
+  #expect(frame.action(for: .closeTab) == .closeTab(key: "t2"))
+  // Open again, it is not where the user is yet.
+  try tellPanel(open: true, active: "files")
+  #expect(frame.action(for: .closeTab) == .closeTab(key: "t2"))
+}
+
+@MainActor
 @Test func aCommandWithNothingToDoItOnIsOff() throws {
   let frame = WindowFrame()
   #expect(ShortcutCommand.allCases.allSatisfy { frame.action(for: $0) == nil })

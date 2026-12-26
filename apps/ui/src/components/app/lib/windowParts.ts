@@ -39,7 +39,11 @@ const handlers = () =>
   (
     globalThis as {
       readonly webkit?: {
-        readonly messageHandlers?: { readonly frame?: MessageHandler; readonly keyboard?: MessageHandler };
+        readonly messageHandlers?: {
+          readonly frame?: MessageHandler;
+          readonly keyboard?: MessageHandler;
+          readonly pane?: MessageHandler;
+        };
       };
     }
   ).webkit?.messageHandlers;
@@ -50,6 +54,33 @@ const post = (part: PartName, id: string, state: unknown) =>
 
 /** Has the app give the page the keyboard, for what a script focuses in it: until then the composer may have it. */
 export const takeKeyboard = () => handlers()?.keyboard?.postMessage(null);
+
+/**
+ * Tells the app each time the user goes on in the side panel or beside it, by a press, by the keyboard or by typing: a
+ * shortcut is for the pane they are in. Told anew each time, as the app also knows of what they do in its own parts.
+ */
+export const tellPane = (panel: Pick<Node, "contains">): Stream.Stream<never> =>
+  Stream.callback<never>(() =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const listening = new AbortController();
+        const tell = (event: Event) =>
+          handlers()?.pane?.postMessage(panel.contains(event.target as Node | null) ? "panel" : "main");
+        // Without a text box that has the keyboard, a key goes to the page as a whole, which says nothing. Nor does the
+        // ⌘ of a shortcut.
+        const tellTyping = (event: Event) => {
+          const { key, metaKey, ctrlKey, target } = event as KeyboardEvent;
+          if (key.length === 1 && !metaKey && !ctrlKey && panel.contains(target as Node | null)) tell(event);
+        };
+        const options = { capture: true, signal: listening.signal };
+        globalThis.addEventListener("pointerdown", tell, options);
+        globalThis.addEventListener("focusin", tell, options);
+        globalThis.addEventListener("keydown", tellTyping, options);
+        return listening;
+      }),
+      (listening) => Effect.sync(() => listening.abort()),
+    ),
+  );
 
 /** What the user does with a part, as the app tells it. `id` is which one, of a part there are many of. */
 export const windowActions = <Action>(
@@ -177,10 +208,12 @@ export const ShowGitButton = Mount.makeStream(
   (_: HTMLElement, _args, changes) => showActivePart("GitButton", changes, GitButtonAction),
 );
 
+/** On an element right in the one that holds the panel. */
 export const ShowSidePanel = Mount.makeStream(
   "ShowSidePanel",
   { args: { state: SidePanelState } },
-  (_: HTMLElement, _args, changes) => showActivePart("SidePanel", changes, SidePanelAction),
+  (element: HTMLElement, _args, changes) =>
+    Stream.merge(showActivePart("SidePanel", changes, SidePanelAction), tellPane(element.parentElement!)),
 );
 
 export const ShowPanelButtons = Mount.makeStream(

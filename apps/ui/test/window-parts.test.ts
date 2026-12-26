@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from "bun:test";
 import { ComposerAction, PanelButtonsAction } from "@hiramake/protocol/window";
 import { Effect, Fiber, Queue, Stream } from "effect";
-import { showActivePart, showPart, WINDOW_ACTION, windowActions } from "../src/components/app/lib/windowParts";
+import { showActivePart, showPart, tellPane, WINDOW_ACTION, windowActions } from "../src/components/app/lib/windowParts";
 import { setGlobal } from "./globals";
 
 interface Posted {
@@ -120,4 +120,29 @@ test("outside the app there is no one to tell", async () => {
     yield* buttons.hide;
   }).pipe(Effect.runPromise);
   expect(posted).toEqual([]);
+});
+
+test("the app is told which pane the user goes on in", async () => {
+  const told: Array<string> = [];
+  setGlobal("webkit", { messageHandlers: { pane: { postMessage: (pane: string) => told.push(pane) } } });
+  let inPanel = true;
+  const act = (type: string, fields: object = {}) =>
+    globalThis.dispatchEvent(Object.assign(new Event(type), fields));
+  const type = (key: string, metaKey = false) => act("keydown", { key, metaKey, ctrlKey: false });
+  await Effect.gen(function* () {
+    const telling = yield* tellPane({ contains: () => inPanel }).pipe(Stream.runDrain, Effect.forkChild);
+    yield* settle;
+    act("pointerdown");
+    act("focusin");
+    type("a");
+    // Of a shortcut, which is for where the user was before.
+    type("Meta", true);
+    type("w", true);
+    inPanel = false;
+    act("pointerdown");
+    type("a");
+    yield* Fiber.interrupt(telling);
+    act("pointerdown");
+  }).pipe(Effect.runPromise);
+  expect(told).toEqual(["panel", "panel", "panel", "main"]);
 });

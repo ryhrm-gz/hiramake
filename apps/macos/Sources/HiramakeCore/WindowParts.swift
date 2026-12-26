@@ -225,6 +225,9 @@ public struct CommentFormState: Decodable, Equatable, Sendable {
   public let end: PagePlace
 }
 
+/// The two sides of the window that have tabs: the chat, and the side panel beside it.
+public enum WindowPane: String, Sendable { case main, panel }
+
 /// What the user does with a part, for the page to carry out.
 public enum WindowAction: Equatable, Sendable {
   case addProject
@@ -272,6 +275,15 @@ public enum WindowAction: Equatable, Sendable {
   case closeCommentForm(id: String)
   /// `send`: at once, with what is in the composer.
   case submitComment(id: String, String, send: Bool)
+
+  /// Where the user goes on by it. Nil if that says nothing of it.
+  var pane: WindowPane? {
+    switch self {
+    case .selectWorktree, .selectTab, .moveTab, .closeTab, .newTab, .replaceThread, .composer(_, .edit): .main
+    case .newPanelTerminal, .selectPanelTab, .closePanelTab: .panel
+    default: nil
+    }
+  }
 
   /// Which one it is of, of a part there are many of.
   public var id: String {

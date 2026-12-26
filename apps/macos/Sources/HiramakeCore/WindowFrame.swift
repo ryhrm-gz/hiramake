@@ -55,6 +55,9 @@ public final class WindowFrame {
   /// By the composer's id, how often the page had asked for its message to be sent when that was last looked at.
   @ObservationIgnored private var submits: [String: Int] = [:]
 
+  /// The one the user was in last, for the shortcuts that act on a tab. The page and the composer tell of it too.
+  @ObservationIgnored public var pane = WindowPane.main
+
   /// Passes an action on to the page.
   @ObservationIgnored public var send: (WindowAction) -> Void = { _ in }
 
@@ -77,7 +80,10 @@ public final class WindowFrame {
     case .worktreeGit: git[header.id] = try state()
     case .tabBar: tabBar = try state()
     case .gitButton: gitButton = try state()
-    case .sidePanel: sidePanel = try state()
+    case .sidePanel:
+      let wasOpen = sidePanel?.open == true
+      sidePanel = try state()
+      if wasOpen && sidePanel?.open != true { pane = .main }
     case .panelButtons: panelButtons = try state()
     case .composer:
       if let state: ComposerState = try state() {
@@ -118,6 +124,7 @@ public final class WindowFrame {
     closedGitPrompt = nil
     commentForms = [:]
     submits = [:]
+    pane = .main
   }
 
   /// Whether the page has asked for the message to be sent since this was last called. It may ask before the composer is
@@ -133,7 +140,12 @@ public final class WindowFrame {
     switch command {
     case .newTab: tabBar.map { _ in .newTab }
     case .replaceThread: tabBar?.canReplaceThread == true ? .replaceThread : nil
-    case .closeTab: tabBar?.closesShown
+    case .closeTab:
+      if pane == .panel, let sidePanel, sidePanel.open {
+        .closePanelTab(sidePanel.tabs.active)
+      } else {
+        tabBar?.closesShown
+      }
     case .nextTab: tabBar?.selects(1)
     case .previousTab: tabBar?.selects(-1)
     // As with the buttons: while the panel is full, its size is what there is to change.
@@ -147,6 +159,7 @@ public final class WindowFrame {
   /// Has the page do it. What only picks or moves something shows at once, as the control that did it has already
   /// changed; the page then tells the same.
   public func perform(_ action: WindowAction) {
+    if let pane = action.pane { self.pane = pane }
     switch action {
     case .toggleProject(let cwd, let open):
       guard let index = sidebar?.projects.firstIndex(where: { $0.cwd == cwd }) else { break }

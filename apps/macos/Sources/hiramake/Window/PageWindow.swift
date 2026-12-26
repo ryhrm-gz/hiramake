@@ -19,6 +19,7 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
     super.init()
     configuration.userContentController.add(self, name: "frame")
     configuration.userContentController.add(self, name: "keyboard")
+    configuration.userContentController.add(self, name: "pane")
   }
 
   func attach(to webView: WKWebView) {
@@ -89,9 +90,13 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
     guard message.frameInfo.isMainFrame else { return }
     if message.name == "keyboard" { return takeKeyboard() }
-    guard let json = message.body as? String else { return }
+    guard let text = message.body as? String else { return }
+    if message.name == "pane" {
+      if let pane = WindowPane(rawValue: text) { frame.pane = pane }
+      return
+    }
     do {
-      try frame.receive(Data(json.utf8))
+      try frame.receive(Data(text.utf8))
     } catch {
       assertionFailure("The page told of a part that the window does not know: \(error)")
     }
