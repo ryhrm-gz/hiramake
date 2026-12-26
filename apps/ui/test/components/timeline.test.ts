@@ -170,6 +170,24 @@ test("TimelineItemView safely renders incomplete Markdown code fences during str
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
+test("TimelineItemView shows the skill a message starts with as a chip", () => {
+  const chip = Locator.testId("skill-chip");
+  const props = { provider: "claude", cwd: "/repo" } as const;
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(TimelineItemView, { ...props, item: userMessage("/review src を見て\n\n> a\n\nb") });
+    s.expect(chip)
+      .toHaveText("/review")
+      .expect(HtmlLocator.role("article"))
+      .toHaveText(/\/review src を見て/)
+      .props({ ...props, item: userMessage("run /review") })
+      .expect(chip)
+      .toBeAbsent()
+      .props({ ...props, item: userMessage("> /review\n\n/review") })
+      .expect(chip)
+      .toBeAbsent();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
 test("TimelineItemView renders Markdown tables, lists, and blockquotes with CSS classes", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(TimelineItemView, {

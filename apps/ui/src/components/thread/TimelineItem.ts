@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema, type View } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { parseQuotes, ProviderKind } from "@hiramake/protocol";
+import { parseQuotes, parseSkill, ProviderKind } from "@hiramake/protocol";
 import type { ParsedToolInput } from "../../parsers/ToolCallParser";
 import {
   type AssistantMessageItem,
@@ -23,6 +23,7 @@ import { ToolCallOutput } from "./ToolCallOutput";
 import { renderToolInput } from "./ToolCallView";
 import { defineIcon, type IconView } from "../icon/Icon";
 import { LoadingIcon } from "../icon/LoadingIcon";
+import { ProviderLogo } from "../icon/ProviderLogo";
 import { subagentBadgeClass } from "../kit/lib/styles";
 import { parsedToolCall, toolSources, toolSubject, toolVerb } from "./lib/activity";
 import {
@@ -98,7 +99,7 @@ const TimelineEntry = (
     case "UserMessage":
       return item.gitAction !== undefined
         ? GitActionMessage(h, { props: { action: item.gitAction, prompt: item.text } })
-        : UserMessage(h, item);
+        : UserMessage(h, item, provider);
     case "Thinking":
       return SubagentIndent(h, item.parentToolUseId, Thought(h, item));
     case "AssistantMessage":
@@ -128,7 +129,7 @@ const RunningMark = <M>(h: Html.H<M>, label: string) =>
     .children(LoadingIcon(h, { size: 12 }).class("text-bl"), label);
 
 /** `article`: the user's message and its files, in a card at the right. */
-const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem) =>
+const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem, provider: ProviderKind) =>
   h.article.class(userCardClass).children(
     h.span.attr("data-testid", "msg-role").class("sr-only").children("あなた"),
     item.attachments.length > 0 &&
@@ -143,24 +144,49 @@ const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem) =>
               .children(AttachmentView(h, attachment)),
           ),
         ),
-    item.text !== "" && UserText(h, item.text),
+    item.text !== "" && UserText(h, item.text, provider),
   );
 
-/** `div`: what the user wrote, with a rule beside each passage it quotes. */
-const UserText = <M>(h: Html.H<M>, text: string) => {
+/** `div`: what the user wrote, with a chip for the skill it starts with and a rule beside each passage it quotes. */
+const UserText = <M>(h: Html.H<M>, text: string, provider: ProviderKind) => {
   const parts = parseQuotes(text);
   return parts.some(({ quoted }) => quoted)
     ? h.div
         .class("flex flex-col gap-2 leading-[1.55]")
         .children(
-          parts.map(({ quoted, text }) =>
+          parts.map(({ quoted, text }, index) =>
             quoted
               ? h.blockquote.class("text-sm", quoteClass).children(text)
-              : h.div.class("whitespace-pre-wrap wrap-anywhere").children(text),
+              : h.div
+                  .class("whitespace-pre-wrap wrap-anywhere")
+                  .children(index === 0 ? SkillText(h, text, provider) : text),
           ),
         )
-    : h.div.class("whitespace-pre-wrap wrap-anywhere leading-[1.55]").children(text);
+    : h.div.class("whitespace-pre-wrap wrap-anywhere leading-[1.55]").children(SkillText(h, text, provider));
 };
+
+/** The start of a message, with the skill it runs, if any, as a chip. */
+const SkillText = <M>(h: Html.H<M>, text: string, provider: ProviderKind) => {
+  const skill = parseSkill(text);
+  return skill === null ? text : [SkillChip(h, skill.name, provider), skill.rest];
+};
+
+/**
+ * `span`: a skill as the composer draws it (`MentionChip.swift`), the provider's logo and the name. Its slash takes no
+ * room, but is there for what is copied and for screen readers.
+ */
+const SkillChip = <M>(h: Html.H<M>, name: string, provider: ProviderKind) =>
+  h.span
+    .attrs({ "data-testid": "skill-chip", title: `/${name}` })
+    .class(
+      "inline-flex items-center gap-1 h-5 max-w-full px-1.75 rounded-full border border-or-ui bg-or-bg text-or-tx text-sm leading-none align-middle",
+    )
+    .children(
+      ProviderLogo(h, provider, { size: "12px" }),
+      h.span
+        .class("min-w-0 truncate leading-normal")
+        .children(h.span.class("text-[0px]").children("/"), name),
+    );
 
 /** `div`: the bulb icon and the thought, marked while it streams. */
 const Thought = <M>(h: Html.H<M>, item: ThinkingItem) =>

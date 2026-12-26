@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { formatQuote, parseQuotes } from "@hiramake/protocol";
+import { formatQuote, parseQuotes, parseSkill } from "@hiramake/protocol";
 import { LINE_NUMBER, LINE_SIGN, UNQUOTED } from "../src/components/comment/lib/commentable";
 import { passageFrom, passageText, type TextTree } from "../src/components/comment/lib/passageText";
 
@@ -92,4 +92,10 @@ test("a message is read as the quotes and comments it was made of", () => {
     { quoted: true, text: "c" },
   ]);
   expect(parseQuotes("<div\n>\n  a > b")).toEqual([{ quoted: false, text: "<div\n>\n  a > b" }]);
+});
+
+test("a message starts with a skill only as the composer reads one", () => {
+  expect(parseSkill("/review @src/a.ts")).toEqual({ name: "review", rest: " @src/a.ts" });
+  expect(parseSkill("\n /plugin:review")).toEqual({ name: "plugin:review", rest: "" });
+  for (const text of ["", "/", "/usr/bin を見て", "run /review", "//review"]) expect(parseSkill(text)).toBeNull();
 });

@@ -131,6 +131,17 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       userMessage("", { attachments: [sampleImage] }),
     ]),
   },
+  /** Messages that start with a skill, one with a name that is longer than the card is wide. */
+  skill: {
+    props: { thread: makeThread({ model: "claude-opus-5-5" }), connected: true, ...claudeProps },
+    layer: withItems([
+      userMessage("/code-review サイドバーの変更を見て。\n特に省略表示のあたり。", { id: "skill-1" }),
+      assistantMessage("変更を確認しました。問題はありません。", { id: "skill-2" }),
+      userMessage("/simplify", { id: "skill-3" }),
+      assistantMessage("重複していた処理をまとめました。", { id: "skill-4" }),
+      userMessage(`/${"long-skill-name-".repeat(8)}end を実行`, { id: "skill-5" }),
+    ]),
+  },
   /** A git action's prompt, by its name only. */
   gitAction: {
     props: { thread: makeThread({ model: "claude-opus-5-5" }), connected: true, ...claudeProps },

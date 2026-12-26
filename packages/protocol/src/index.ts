@@ -140,6 +140,17 @@ export const normalizeCwd = (cwd: string): string => {
   return cwd.replace(/\/+$/, "") || "/";
 };
 
+// Skills
+
+/**
+ * The skill a message starts with, and the text after it, or null without one. Agents run a skill only at the start.
+ * A second slash makes it a path. The composer reads the same form (`PromptText.swift`).
+ */
+export const parseSkill = (text: string): { readonly name: string; readonly rest: string } | null => {
+  const match = /^\s*\/([^\s/／]+)(?=\s|$)/.exec(text);
+  return match === null ? null : { name: match[1]!, rest: text.slice(match[0].length) };
+};
+
 // File mentions
 
 /**
