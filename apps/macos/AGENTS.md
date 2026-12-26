@@ -53,7 +53,7 @@ Wherever a model is picked, in the composer and in the settings, it is with `Mod
 
 # Usage
 
-In the line below the composer, at its end, is what is used of the 5 hours and the week of the user's plan with the agent that is written to (`Composer/UsageLine.swift`). A press shows every limit and when it starts over. That is an `instantPopover`, since the system's own takes half a second to open and to close. An agent that is not installed, not signed in or without limits has nothing there.
+In the line below the composer, at its end, is what is used of the 5 hours and the week of the user's plan with the agent that is written to (`Composer/UsageLine.swift`). A press shows every limit and in how long it starts over (`3時間20分後`). That is an `instantPopover`, since the system's own takes half a second to open and to close. An agent that is not installed, not signed in or without limits has nothing there.
 
 - The app draws it, as nothing of the page can be over the card and there is no room to open below it. The page keeps `--usage-width` clear at the end of the line (`ThreadFooter`). Without much room only the numbers are shown.
 - `UsageStore` (`HiramakeCore/Usage.swift`) asks `GET /providers/:provider/usage` when the window comes to the front, each minute while it is there, and when the number of running threads changes. It may ask as often as it likes: `UsageService` (`apps/server/src/providers`) decides when an agent is asked again, and keeps the last values when that fails.

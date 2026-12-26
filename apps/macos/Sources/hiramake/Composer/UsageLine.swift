@@ -105,7 +105,7 @@ extension UsageWindow.Level {
   }
 }
 
-/// Every limit of the plan, with when it starts over.
+/// Every limit of the plan, with in how long it starts over.
 private struct UsageDetails: View {
   let provider: ProviderKind
   let usage: ProviderUsage
@@ -118,7 +118,10 @@ private struct UsageDetails: View {
       }
       .accessibilityElement(children: .combine)
       .accessibilityAddTraits(.isHeader)
-      ForEach(usage.groups, id: \.first?.models) { UsageGroup(windows: $0) }
+      ForEach(usage.groups, id: \.first?.models) { windows in
+        // The time left goes on while it is open.
+        TimelineView(.everyMinute) { UsageGroup(windows: windows, now: $0.date) }
+      }
       if let error = usage.error {
         Text(usage.windows.isEmpty ? error : "最新の値を取得できませんでした。\(error)")
           .font(.system(size: 12))
@@ -137,6 +140,7 @@ private struct UsageDetails: View {
 /// The limits that some models share, under their name if they are not for all.
 private struct UsageGroup: View {
   let windows: [UsageWindow]
+  let now: Date
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -152,7 +156,7 @@ private struct UsageGroup: View {
           }
           .font(.system(size: 12))
           UsageBar(window: window)
-          if let reset = window.resetText() {
+          if let reset = window.resetText(now: now) {
             Text(reset).font(.system(size: 11)).monospacedDigit().foregroundStyle(Flexoki.tx2)
           }
         }

@@ -36,16 +36,19 @@ import Testing
   #expect(levels == [.normal, .normal, .high, .high, .critical, .critical])
 }
 
-@Test func theResetIsToldWithItsDayUnlessItIsToday() throws {
-  var calendar = Calendar(identifier: .gregorian)
-  calendar.timeZone = try #require(TimeZone(identifier: "Asia/Tokyo"))
-  let now = Date(timeIntervalSince1970: 1_798_095_000)  // 2026-12-24 15:50
-  func text(after hours: Double) -> String? {
-    UsageWindow(kind: .fiveHour, usedPercent: 1, resetsAt: now + hours * 3600)
-      .resetText(now: now, calendar: calendar)
+@Test func theResetIsToldByTheTimeLeft() {
+  let now = Date(timeIntervalSince1970: 1_798_095_000)
+  func text(after minutes: Double) -> String? {
+    UsageWindow(kind: .fiveHour, usedPercent: 1, resetsAt: now + minutes * 60).resetText(now: now)
   }
-  #expect(text(after: 4) == "19:50 にリセット")
-  #expect(text(after: 17) == "12月25日(金) 08:50 にリセット")
+  #expect(text(after: -1) == "まもなく")
+  #expect(text(after: 0) == "まもなく")
+  #expect(text(after: 0.5) == "1分後")
+  #expect(text(after: 59) == "59分後")
+  #expect(text(after: 59.5) == "1時間後")
+  #expect(text(after: 3 * 60 + 20) == "3時間20分後")
+  #expect(text(after: 24 * 60) == "1日後")
+  #expect(text(after: (2 * 24 + 4) * 60 + 30) == "2日4時間後")
   #expect(UsageWindow(kind: .weekly, usedPercent: 0).resetText() == "未使用")
   #expect(UsageWindow(kind: .weekly, usedPercent: 3).resetText() == nil)
 }

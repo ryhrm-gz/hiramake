@@ -53,13 +53,15 @@ public struct UsageWindow: Decodable, Equatable, Sendable {
     }
   }
 
-  /// When it starts over, with the day unless that is today. Nil while that is not known.
-  public func resetText(now: Date = .now, calendar: Calendar = .current) -> String? {
+  /// In how long it starts over, in its two largest units at most. Nil while that is not known.
+  public func resetText(now: Date = .now) -> String? {
     guard let resetsAt else { return usedPercent == 0 ? "未使用" : nil }
-    var style = Date.FormatStyle(locale: Locale(identifier: "ja_JP"), calendar: calendar, timeZone: calendar.timeZone)
-      .hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)
-    if !calendar.isDate(resetsAt, inSameDayAs: now) { style = style.month().day().weekday() }
-    return "\(resetsAt.formatted(style)) にリセット"
+    // Rounded up, so that the last minute is still told as one.
+    let minutes = Int((resetsAt.timeIntervalSince(now) / 60).rounded(.up))
+    guard minutes > 0 else { return "まもなく" }
+    let (days, hours) = (minutes / (24 * 60), minutes / 60 % 24)
+    let parts = days > 0 ? [(days, "日"), (hours, "時間")] : [(hours, "時間"), (minutes % 60, "分")]
+    return parts.filter { $0.0 > 0 }.map { "\($0.0)\($0.1)" }.joined() + "後"
   }
 }
 
