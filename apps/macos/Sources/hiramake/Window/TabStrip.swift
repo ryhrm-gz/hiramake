@@ -17,6 +17,8 @@ struct TabItem: Identifiable, Equatable {
   /// Where it is among those that can be dragged into another order; nil for the others, which come after them.
   var index: Int?
 
+  fileprivate var hasMark: Bool { approvals > 0 || isRunning || isUnread }
+
   fileprivate var accessibilityLabel: String {
     if approvals > 0 { return "\(title)、承認待ち \(approvals)" }
     if isRunning { return "\(title)、実行中" }
@@ -207,11 +209,11 @@ private struct TabButton: View {
 
   private let closeWidth: CGFloat = 28
 
-  /// The title is in the middle of the tab, so a long one, or a narrow tab, has its icon where the close button comes.
-  private var isIconUnderClose: Bool { (width - titleWidth) / 2 < closeWidth }
+  /// The title is in the middle of the tab, so a long one, or a narrow tab, begins where the close button comes.
+  private var isStartUnderClose: Bool { (width - titleWidth) / 2 < closeWidth }
 
   var body: some View {
-    TabTitle(item: item, isIconHidden: isHovered && isIconUnderClose)
+    TabTitle(item: item, isStartHidden: isHovered && isStartUnderClose)
       .font(.system(size: 12, weight: isSelected ? .medium : .regular))
       .onGeometryChange(for: CGFloat.self, of: \.size.width) { titleWidth = $0 }
       .foregroundStyle(isSelected ? .primary : .secondary)
@@ -247,22 +249,35 @@ private struct TabButton: View {
   }
 }
 
-/// A tab's icon and title, and how its thread is: it waits for an approval, runs or is unread.
+/// How a tab's thread is, and the tab's icon and title.
 private struct TabTitle: View {
   let item: TabItem
-  var isIconHidden = false
+  /// Hides what comes first, the mark or else the icon. That is all the close button lies over.
+  var isStartHidden = false
 
   var body: some View {
     HStack(spacing: 6) {
-      TabIcon(icon: item.icon).opacity(isIconHidden ? 0 : 1)
-      Text(item.title).lineLimit(1).truncationMode(.tail)
-      if item.approvals > 0 {
-        WaitingIcon()
-      } else if item.isRunning {
-        LoadingIcon()
-      } else if item.isUnread {
-        StatusDot(color: Flexoki.ye)
+      if item.hasMark {
+        // All marks take the same room, so the title stays as it is when one follows another.
+        TabMark(item: item).frame(width: 14, height: 14).opacity(isStartHidden ? 0 : 1)
       }
+      TabIcon(icon: item.icon).opacity(isStartHidden && !item.hasMark ? 0 : 1)
+      Text(item.title).lineLimit(1).truncationMode(.tail)
+    }
+  }
+}
+
+/// The thread waits for an approval, runs or is unread.
+private struct TabMark: View {
+  let item: TabItem
+
+  var body: some View {
+    if item.approvals > 0 {
+      WaitingIcon()
+    } else if item.isRunning {
+      LoadingIcon()
+    } else if item.isUnread {
+      StatusDot(color: Flexoki.ye)
     }
   }
 }
