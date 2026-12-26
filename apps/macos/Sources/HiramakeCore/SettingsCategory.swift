@@ -29,9 +29,13 @@ public enum SettingsCategory: CaseIterable, Identifiable, Sendable {
         "応答中", "追加指示", "キュー", "Tab",
       ]
     case .notifications: ["承認待ち", "質問", "完了", "エラー", "サウンド", "音"]
-    case .agents: ["Claude", "Antigravity", "権限モード", "デフォルトのモデル", "推論レベル", "Effort", "モデル"]
+    case .agents:
+      [
+        "Claude", "Antigravity", "権限モード", "デフォルトのモデル", "推論レベル", "Effort", "モデル", "名前の自動生成", "命名",
+        "ブランチ名",
+      ]
     case .git: ["メイン Worktree", "ブランチ", "リモート", "取り込む"]
-    case .worktree: ["フォルダ", "ブランチ名の自動生成", "命名", "モデル", "削除", "スレッド", "ローカルブランチ"]
+    case .worktree: ["フォルダ", "削除", "スレッド", "ローカルブランチ"]
     case .projects: ["セットアップコマンド"]
     }
   }

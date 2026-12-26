@@ -9,11 +9,6 @@ struct WorktreeSettings: View {
     Section("Worktree フォルダ") {
       WorktreeFolder(root: settings.worktreeRoot)
     }
-    Section("ブランチ名の自動生成") {
-      ModelRow(
-        title: "命名に使うモデル", description: "最初に送ったプロンプトからブランチ名を付けます。", noneLabel: "スレッドと同じ",
-        choice: store.binding(settings.branchNaming) { .branchNaming($0) })
-    }
     Section("Worktree の削除") {
       SettingToggle(
         "Worktree のスレッドも削除する",

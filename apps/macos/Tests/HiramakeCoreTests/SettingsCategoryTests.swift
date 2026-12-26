@@ -11,8 +11,10 @@ import Testing
   ("サウンド", [[.notifications]]),
   ("メイン", [[.git]]),
   ("claude", [[.agents]]),
-  ("モデル", [[.agents], [.worktree]]),
-  ("モデル 命名", [[.worktree]]),
+  ("モデル", [[.agents]]),
+  ("モデル 命名", [[.agents]]),
+  ("ブランチ名", [[.agents]]),
+  ("ブランチ", [[.agents], [.git, .worktree]]),
   ("ないもの", []),
 ])
 func aSearchFindsTheCategoriesWithTheSetting(search: String, groups: [[SettingsCategory]]) {

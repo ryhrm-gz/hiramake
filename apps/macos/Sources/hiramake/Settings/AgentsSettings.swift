@@ -14,6 +14,11 @@ struct AgentsSettings: View {
       if let error = store.modelsError { Notice(text: error) }
     }
     ForEach(ProviderKind.allCases, id: \.self) { AgentSection(provider: $0, agent: settings.agent($0)) }
+    Section("名前の自動生成") {
+      ModelRow(
+        title: "ブランチ名", description: "最初に送ったプロンプトから、Worktree のブランチ名を付けます。", noneLabel: "スレッドと同じ",
+        choice: store.binding(settings.branchNaming) { .branchNaming($0) })
+    }
   }
 }
 
