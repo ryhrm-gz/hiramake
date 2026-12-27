@@ -61,6 +61,12 @@ import {
   UsageReadFailed,
 } from "./ProviderAdapter";
 import type { CommandOutput } from "../host/collectOutput";
+import {
+  type AntigravitySubagents,
+  antigravityConversations,
+  INVOKE_SUBAGENT,
+  makeAntigravitySubagents,
+} from "./antigravitySubagents";
 import { antigravityUsageWindows, usageCommand } from "./antigravityUsage";
 import { findInstalled } from "./installed";
 import { sessionHistory } from "./sessionHistory";
@@ -114,6 +120,7 @@ interface Session {
   pendingThinking: string;
   readonly startedTools: Set<string>;
   readonly completedTools: Set<string>;
+  readonly subagents: AntigravitySubagents;
   readonly approvals: Map<string, Deferred.Deferred<ApprovalAnswer>>;
 }
 
@@ -136,11 +143,12 @@ const acpArgs = ["acp"];
 export class AntigravityAdapter extends Context.Service<AntigravityAdapter, ProviderAdapter>()(
   "hiramake/server/providers/AntigravityAdapter",
 ) {
-  /** `transportFactory` and `runUsage` are swappable so tests can run without spawning `agy`. */
+  /** All but `transportFactory` is optional, so that tests can run without spawning `agy` or reading its files. */
   static readonly layerWith = (
     transportFactory: AcpTransportFactory,
     checkInstalled: ProviderAdapter["checkInstalled"] = Effect.void,
     runUsage: Effect.Effect<CommandOutput, UsageReadFailed> = Effect.fail(new UsageReadFailed({ message: "No agy" })),
+    conversations = "/hiramake-test-no-conversations",
   ) =>
     Layer.effect(
       AntigravityAdapter,
@@ -196,6 +204,9 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           if (!s.turnId) return;
           const turnId = s.turnId;
           yield* flushStreams(s);
+          yield* s.subagents.finish(status === "completed");
+          // It may have been ended from elsewhere meanwhile.
+          if (s.turnId !== turnId) return;
           s.turnId = null;
           s.interruptRequested = false;
           yield* cancelAllApprovals(s);
@@ -248,14 +259,13 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
         ) {
           if (s.startedTools.has(toolUseId)) return;
           s.startedTools.add(toolUseId);
-          yield* emit({
-            _tag: "ToolStarted",
-            threadId: s.threadId,
-            turnId,
-            toolUseId,
-            name: toolDisplayName(update),
-            input: toolInputValue(update),
-          });
+          const name = toolDisplayName(update);
+          const input = toolInputValue(update);
+          yield* emit({ _tag: "ToolStarted", threadId: s.threadId, turnId, toolUseId, name, input });
+          if (name === INVOKE_SUBAGENT && s.acpSessionId !== undefined) {
+            s.subagents.launch(s.acpSessionId, toolUseId, input);
+            yield* Effect.forkIn(s.subagents.follow, s.scope);
+          }
         });
 
         const completeTool = Effect.fnUntraced(function* (
@@ -266,6 +276,11 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
         ) {
           if (!isToolOver(update) || s.completedTools.has(toolUseId)) return;
           s.completedTools.add(toolUseId);
+          if (toolDisplayName(update) === INVOKE_SUBAGENT) {
+            // The subagent has only started. `subagents` tells when it is done.
+            if (update.status === "completed") return;
+            s.subagents.drop(toolUseId);
+          }
           yield* emit({
             _tag: "ToolCompleted",
             threadId: s.threadId,
@@ -321,6 +336,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             }
             case "tool_call": {
               if (!s.turnId || !Predicate.isString(update.toolCallId)) return;
+              if (s.subagents.isTold(update.toolCallId)) return;
               yield* flushStreams(s);
               yield* startTool(s, s.turnId, update.toolCallId, update);
               yield* completeTool(s, s.turnId, update.toolCallId, update);
@@ -329,6 +345,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             case "tool_call_update": {
               if (!s.turnId || !Predicate.isString(update.toolCallId)) return;
               if (!isToolOver(update) || s.completedTools.has(update.toolCallId)) return;
+              if (s.subagents.isTold(update.toolCallId)) return;
               if (!s.startedTools.has(update.toolCallId)) yield* flushStreams(s);
               yield* startTool(s, s.turnId, update.toolCallId, update);
               yield* completeTool(s, s.turnId, update.toolCallId, update);
@@ -663,6 +680,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             pendingThinking: "",
             startedTools: new Set(),
             completedTools: new Set(),
+            subagents: makeAntigravitySubagents({ fs, conversations, emit }),
             approvals: new Map(),
           };
           sessions.set(input.threadId, s);
@@ -790,6 +808,9 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           s.startedTools.clear();
           s.completedTools.clear();
           s.turnStartedAt = yield* Clock.currentTimeMillis;
+          s.subagents.begin(s.acpSessionId, { threadId, turnId, startedAt: s.turnStartedAt });
+          // It may have one from an earlier turn go on.
+          yield* Effect.forkIn(s.subagents.follow, s.scope);
 
           yield* emit(messageSent("TurnStarted", threadId, turnId, input));
           yield* Effect.forkIn(runPrompt(s, input), s.scope);
@@ -1217,6 +1238,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             Effect.mapError(({ message }) => new UsageReadFailed({ message })),
             Effect.flatMap((found) => usageCommand(spawner, found)),
           ),
+          antigravityConversations,
         );
       }),
     );

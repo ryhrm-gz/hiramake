@@ -37,6 +37,8 @@ interface TestServices {
   readonly query?: typeof query;
   /** Antigravity's agent. Without one, a test that runs it fails. */
   readonly acp?: AcpTransportFactory;
+  /** Where Antigravity has its conversations. Without it there are none. */
+  readonly conversations?: string;
   /** Where worktrees go. A test that makes some gives a folder that it deletes. */
   readonly worktreeRoot?: string;
   readonly db?: string;
@@ -68,6 +70,9 @@ export const testServices = (options: TestServices = {}) =>
     Layer.provideMerge(
       AntigravityAdapter.layerWith(
         options.acp ?? (() => Effect.fail(new AcpError({ message: "This test has no Antigravity" }))),
+        undefined,
+        undefined,
+        options.conversations,
       ),
     ),
     Layer.provideMerge(EventStore.layer),

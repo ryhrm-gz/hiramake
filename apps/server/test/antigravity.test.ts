@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -328,10 +328,17 @@ const setPermissionMode = (threadId: string, permissionMode: PermissionMode) =>
 const run = <A, E>(
   factory: AcpTransportFactory,
   effect: Effect.Effect<A, E, Layer.Success<ReturnType<typeof testServer>> | Scope.Scope>,
+  conversations?: string,
 ) =>
   effect.pipe(
     Effect.scoped,
-    Effect.provide(testServer({ acp: factory, query: makeFakeClaudeQuery() })),
+    Effect.provide(
+      testServer({
+        acp: factory,
+        query: makeFakeClaudeQuery(),
+        ...(conversations !== undefined ? { conversations } : {}),
+      }),
+    ),
     Effect.runPromise,
   );
 
@@ -1581,6 +1588,190 @@ test("antigravity goes on in a new session that is told the conversation when it
       expect(prompt.prompt[2]?.text).not.toContain("second question");
       const ready = feed.events.filter((s) => s.event._tag === "SessionReady").at(-1)?.event;
       expect(ready).toMatchObject({ providerSessionId: "acp-sess-2" });
+    }),
+  );
+});
+
+/** What Antigravity CLI writes down of its conversations, in a folder of its own. */
+const makeTranscripts = () => {
+  const root = mkdtempSync(join(tmpdir(), "hiramake-antigravity-"));
+  const steps = new Map<string, number>();
+  const write = (conversation: string, fields: Params) => {
+    const logs = join(root, conversation, ".system_generated", "logs");
+    mkdirSync(logs, { recursive: true });
+    const step_index = steps.get(conversation) ?? 0;
+    steps.set(conversation, step_index + 1);
+    const line = { step_index, source: "MODEL", status: "DONE", created_at: new Date().toISOString(), ...fields };
+    appendFileSync(join(logs, "transcript_full.jsonl"), `${JSON.stringify(line)}\n`);
+  };
+  return {
+    root,
+    says: (conversation: string, fields: Params) => write(conversation, { type: "PLANNER_RESPONSE", ...fields }),
+    gives: (conversation: string, content: string, fields: Params = {}) =>
+      write(conversation, {
+        type: "GENERIC",
+        content: `Created At: 2026-12-27T19:50:57+09:00\nCompleted At: 2026-12-27T19:51:03+09:00\n${content}`,
+        ...fields,
+      }),
+    isTold: (conversation: string, content: string) =>
+      write(conversation, { source: "SYSTEM", type: "SYSTEM_MESSAGE", content }),
+  };
+};
+
+const invocation = (role: string) => ({ Prompt: `Work of ${role}`, Role: role, TypeName: "research" });
+const created = (id: string) => `Created the following subagent:\n{\n  "conversationId":  "${id}"\n}`;
+const subagentA = "aaaaaaaa-0000-4000-8000-000000000000";
+const subagentB = "bbbbbbbb-0000-4000-8000-000000000000";
+
+/** ACP's word on a subagent that was started, which it calls completed at once. */
+const invoke = (emitUpdate: (update: Params) => void, toolCallId: string, role: string) => {
+  const call = { toolCallId, name: "invoke_subagent", rawInput: invocation(role) };
+  emitUpdate({ sessionUpdate: "tool_call", status: "in_progress", ...call });
+  emitUpdate({ sessionUpdate: "tool_call_update", status: "completed", ...call });
+};
+
+test("an antigravity subagent is at work until it is done, and what it does is under its call", async () => {
+  const transcripts = makeTranscripts();
+  const { says, gives, isTold } = transcripts;
+  const main = "acp-sess-1";
+  const step = Array.from({ length: 4 }, () => Promise.withResolvers<void>());
+  const { factory } = makeFakeAcpTransportFactory({
+    onPrompt: async ({ turnIndex, emitUpdate }) => {
+      if (turnIndex === 2) {
+        // The agent writes to one of them again.
+        isTold(subagentA, "More");
+        says(subagentA, { tool_calls: [{ name: "send_message", args: { Message: "Again", Recipient: main } }] });
+        gives(subagentA, "Message sent");
+        says(subagentA, { content: "Reported" });
+        await step[3]!.promise;
+        return { stopReason: "end_turn" };
+      }
+      says(main, {
+        tool_calls: ["A", "B"].map((role) => ({ name: "invoke_subagent", args: invocation(role) })),
+      });
+      invoke(emitUpdate, "call-a", "A");
+      invoke(emitUpdate, "call-b", "B");
+      gives(main, created(subagentA));
+      gives(main, created(subagentB));
+      isTold(subagentA, "Work of A");
+      isTold(subagentB, "Work of B");
+      says(subagentA, {
+        thinking: "Let me see",
+        tool_calls: [
+          { name: "read_file", args: { Path: "/a.txt" } },
+          { name: "run_command", args: { CommandLine: "false" } },
+        ],
+      });
+      await step[0]!.promise;
+      // ACP tells of a tool that needed an approval, too.
+      const told = { toolCallId: `${subagentA}:call_1`, name: "run_command", rawInput: { CommandLine: "false" } };
+      emitUpdate({ sessionUpdate: "tool_call", status: "pending", ...told });
+      emitUpdate({ sessionUpdate: "tool_call_update", status: "completed", ...told });
+      gives(subagentA, "hello");
+      gives(subagentA, "", { status: "ERROR", error: "Not allowed" });
+      await step[1]!.promise;
+      says(subagentA, { tool_calls: [{ name: "send_message", args: { Message: "It is hello", Recipient: main } }] });
+      gives(subagentA, "Message sent");
+      says(subagentA, { content: "Reported" });
+      await step[2]!.promise;
+      // The last word of this one comes too late.
+      says(subagentB, { tool_calls: [{ name: "send_message", args: { Message: "Nothing", Recipient: main } }] });
+      return { stopReason: "end_turn" };
+    },
+  });
+
+  await run(
+    factory,
+    Effect.gen(function* () {
+      const { client, threadId, feed } = yield* openThread();
+      const waitFor = (tag: string, toolUseId?: string, from = 0) =>
+        Effect.promise(() =>
+          feed.waitFor((e) => e._tag === tag && (toolUseId === undefined || ("toolUseId" in e && e.toolUseId === toolUseId)), from),
+        );
+      const completed = () =>
+        feed.events.flatMap(({ event }) => (event._tag === "ToolCompleted" ? [event.toolUseId] : []));
+
+      yield* client.sendTurn({ params: { threadId }, payload: { text: "go" } });
+      yield* waitFor("ToolStarted", `${subagentA}:3`);
+      expect(completed()).toEqual([]);
+
+      step[0]!.resolve();
+      yield* waitFor("ToolCompleted", `${subagentA}:3`);
+      expect(completed()).toEqual([`${subagentA}:2`, `${subagentA}:3`]);
+
+      step[1]!.resolve();
+      expect(yield* waitFor("ToolCompleted", "call-a")).toMatchObject({ isError: false, output: "It is hello" });
+      expect(completed()).not.toContain("call-b");
+
+      step[2]!.resolve();
+      yield* waitFor("TurnCompleted");
+      expect(feed.events.map(({ event }) => event).find((e) => e._tag === "ToolCompleted" && e.toolUseId === "call-b"))
+        .toMatchObject({ isError: false, output: "Nothing" });
+      expect(completed()).toEqual([`${subagentA}:2`, `${subagentA}:3`, "call-a", "call-b"]);
+      const under = feed.events.flatMap(({ event }): ReadonlyArray<unknown> => {
+        if (!("parentToolUseId" in event) || event.parentToolUseId !== "call-a") return [];
+        if (event._tag === "ToolStarted") return [[event.name, event.input]];
+        return event._tag === "ToolCompleted" ? [[event.output, event.isError]] : "text" in event ? [event.text] : [];
+      });
+      expect(under).toEqual([
+        "Let me see",
+        ["read_file", { Path: "/a.txt" }],
+        ["run_command", { CommandLine: "false" }],
+        ["hello", false],
+        ["Not allowed", true],
+        "It is hello",
+        "Reported",
+      ]);
+
+      const from = feed.events.length;
+      // The transcripts tell the time in seconds, and what is from before the turn is not part of it.
+      yield* Effect.sleep("1 second");
+      says(subagentB, { content: "Reported" });
+      yield* Effect.sleep("1 second");
+      yield* client.sendTurn({ params: { threadId }, payload: { text: "more" } });
+      yield* waitFor("SubagentResumed", "call-a", from);
+      expect(yield* waitFor("ToolCompleted", "call-a", from)).toMatchObject({ output: "Again" });
+      step[3]!.resolve();
+      yield* waitFor("TurnCompleted", undefined, from);
+      expect(feed.events.slice(from).filter(({ event }) => event._tag === "SubagentResumed")).toHaveLength(1);
+    }),
+    transcripts.root,
+  ).finally(() => rmSync(transcripts.root, { recursive: true, force: true }));
+});
+
+test("an antigravity subagent whose transcript can't be read is at work until the turn is over", async () => {
+  const answer = Promise.withResolvers<void>();
+  const { factory } = makeFakeAcpTransportFactory({
+    onPrompt: async ({ turnIndex, emitUpdate, waitForCancel }) => {
+      invoke(emitUpdate, `call-${turnIndex}`, "A");
+      emitUpdate({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Started" } });
+      if (turnIndex === 1) {
+        await answer.promise;
+        return { stopReason: "end_turn" };
+      }
+      await waitForCancel();
+      return { stopReason: "cancelled" };
+    },
+  });
+  await run(
+    factory,
+    Effect.gen(function* () {
+      const { client, threadId, feed } = yield* openThread();
+      const tags = (from = 0) => feed.events.slice(from).map(({ event }) => event._tag);
+      yield* client.sendTurn({ params: { threadId }, payload: { text: "go" } });
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "MessageDelta"));
+      expect(tags()).not.toContain("ToolCompleted");
+      answer.resolve();
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
+      expect(tags().slice(-2)).toEqual(["ToolCompleted", "TurnCompleted"]);
+
+      // One that is cut short is not completed.
+      const from = feed.events.length;
+      yield* client.sendTurn({ params: { threadId }, payload: { text: "again" } });
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "MessageDelta", from));
+      yield* client.interrupt({ params: { threadId } });
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", from));
+      expect(tags(from)).not.toContain("ToolCompleted");
     }),
   );
 });
