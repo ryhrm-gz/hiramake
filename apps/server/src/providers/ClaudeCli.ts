@@ -3,7 +3,7 @@ import type { ProviderUnavailable } from "@hiramake/protocol";
 import { findInstalled } from "./installed";
 
 /** The Claude Code that the Agent SDK in `package.json` was made for (`claudeCodeVersion` in its own). */
-export const SDK_CLAUDE_CODE_VERSION = "2.1.354";
+export const SDK_CLAUDE_CODE_VERSION = "2.1.358";
 
 /**
  * The Claude Code that the user installed. The Agent SDK brings one along as well, which hiramake never runs: it is
