@@ -6,6 +6,7 @@ import { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
 import type { ParsedToolInput } from "../../parsers/ToolCallParser";
 import {
   type AssistantMessageItem,
+  type ContextCompactedItem,
   type ErrorNoticeItem,
   type ThinkingItem,
   TimelineItem,
@@ -34,6 +35,7 @@ import { SubagentLine } from "./SubagentLine";
 import { isSubagentCall, parsedToolCall, toolSources, toolSubject, toolVerb } from "./lib/activity";
 import { ForwardedReply } from "./lib/forwarding";
 import { mentionedName } from "./lib/modelMenu";
+import { formatTokens } from "./lib/tokens";
 import {
   chipClass,
   errorNoticeClass,
@@ -173,6 +175,8 @@ const TimelineEntry = (
       return ErrorNotice(h, item);
     case "SessionRebuilt":
       return SessionRebuiltNotice(h);
+    case "ContextCompacted":
+      return CompactedDivider(h, item);
     case "Delegate":
       return DelegateLine(h, {
         props: { item, model: mentionedName(mentionable, item.delegate), cwd },
@@ -439,3 +443,15 @@ const SessionRebuiltNotice = <M>(h: Html.H<M>) =>
   h.div
     .class("px-2 text-sm text-tx-2")
     .children("エージェント側にスレッドの記録が残っていなかったため、保存済みの履歴を渡して再開しました。");
+
+/** `div`: a line across the column, where the agent began to go by a summary. */
+const CompactedDivider = <M>(h: Html.H<M>, { beforeTokens, afterTokens }: ContextCompactedItem) =>
+  h.div.class("flex items-center gap-2.5 py-1 text-xs text-tx-2").children(
+    h.div.attr("aria-hidden", "true").class(dividerLineClass),
+    h.span("会話を圧縮しました"),
+    afterTokens !== null &&
+      h.span.class("tabular-nums").children(`${formatTokens(beforeTokens)} → ${formatTokens(afterTokens)}`),
+    h.div.attr("aria-hidden", "true").class(dividerLineClass),
+  );
+
+const dividerLineClass = "flex-1 h-px bg-ui-2";

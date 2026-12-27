@@ -11,6 +11,7 @@ import {
   assistantMessage,
   at,
   claudeProps,
+  contextCompacted,
   delegateTurn,
   errorNotice,
   FIXTURE_CWD,
@@ -467,6 +468,15 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
   sessionRebuilt: {
     props: { thread: makeThread(), connected: true, ...claudeProps },
     layer: withItems([...typicalTurn(), userMessage("続きをお願い"), sessionRebuilt(), assistantMessage("続けます。")]),
+  },
+  contextCompacted: {
+    props: { thread: makeThread(), connected: true, ...claudeProps },
+    layer: withItems([
+      ...typicalTurn(),
+      userMessage("続きをお願い"),
+      contextCompacted(),
+      assistantMessage("続けます。"),
+    ]),
   },
   sendFailed: {
     props: { thread: makeThread(), connected: true, ...claudeProps },

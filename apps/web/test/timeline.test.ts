@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { AppEvent, StoredEvent } from "@hiramake/protocol";
+import { formatTokens } from "../src/components/thread/lib/tokens";
 import { at } from "../src/fixtures/workspace";
 import { applyToTimeline, type TimelineItem } from "../src/state/Timeline";
 
@@ -160,5 +161,31 @@ test("a delegate's work is a line in the thread it works for, and its report a m
     { _tag: "DelegateReport", report },
     // The second time it is another line, and leaves the first as it was.
     { _tag: "Delegate", status: "running" },
+  ]);
+});
+
+test("a compacted conversation is told in the timeline, and what the context has is not", () => {
+  const context = { usedTokens: 24_000, maxTokens: 167_000, autoCompact: true, parts: null };
+  const items = applyToTimeline(
+    [],
+    log(
+      { _tag: "TurnStarted", ...turn, text: "go" },
+      { _tag: "ContextCompacted", threadId: "t1", beforeTokens: 167_000, afterTokens: 24_000 },
+      { _tag: "ContextUpdated", threadId: "t1", context },
+    ),
+  );
+  expect(items.map(({ _tag }) => _tag)).toEqual(["UserMessage", "ContextCompacted"]);
+  expect(items[1]).toMatchObject({ beforeTokens: 167_000, afterTokens: 24_000 });
+});
+
+test("tokens are told in thousands and millions", () => {
+  expect([0, 950, 1000, 23_600, 999_600, 1_048_576, 1_260_000].map(formatTokens)).toEqual([
+    "0",
+    "950",
+    "1k",
+    "24k",
+    "1M",
+    "1M",
+    "1.3M",
   ]);
 });

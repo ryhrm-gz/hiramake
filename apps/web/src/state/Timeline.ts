@@ -76,6 +76,15 @@ export const SessionRebuiltItem = Schema.TaggedStruct("SessionRebuilt", {
 });
 export type SessionRebuiltItem = typeof SessionRebuiltItem.Type;
 
+/** The agent goes on with a summary of what was said before. */
+export const ContextCompactedItem = Schema.TaggedStruct("ContextCompacted", {
+  id: Schema.String,
+  beforeTokens: Schema.Int,
+  afterTokens: Schema.NullOr(Schema.Int),
+  at: Schema.String,
+});
+export type ContextCompactedItem = typeof ContextCompactedItem.Type;
+
 /** Another model at work for the thread's agent, in a thread of its own. */
 export const DelegateItem = Schema.TaggedStruct("Delegate", {
   id: Schema.String,
@@ -103,6 +112,7 @@ export const TimelineItem = Schema.Union([
   TurnSummaryItem,
   ErrorNoticeItem,
   SessionRebuiltItem,
+  ContextCompactedItem,
   DelegateItem,
   DelegateReportItem,
 ]);
@@ -351,6 +361,15 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
       return true;
     case "SessionRebuilt":
       items.push({ _tag: "SessionRebuilt", id, at });
+      return true;
+    case "ContextCompacted":
+      items.push({
+        _tag: "ContextCompacted",
+        id,
+        beforeTokens: event.beforeTokens,
+        afterTokens: event.afterTokens,
+        at,
+      });
       return true;
     case "ThreadStopped":
       closeTurn(items);

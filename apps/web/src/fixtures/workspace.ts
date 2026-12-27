@@ -22,6 +22,7 @@ import type {
   DelegateItem,
   ErrorNoticeItem,
   SessionRebuiltItem,
+  ContextCompactedItem,
   ThinkingItem,
   TimelineItem,
   ToolCallItem,
@@ -286,6 +287,15 @@ export const sessionRebuilt = (overrides: Partial<SessionRebuiltItem> = {}): Ses
   _tag: "SessionRebuilt",
   id: id("rebuilt"),
   at: at(4),
+  ...overrides,
+});
+
+export const contextCompacted = (overrides: Partial<ContextCompactedItem> = {}): ContextCompactedItem => ({
+  _tag: "ContextCompacted",
+  id: id("compacted"),
+  beforeTokens: 167_000,
+  afterTokens: 24_000,
+  at: at(5),
   ...overrides,
 });
 
