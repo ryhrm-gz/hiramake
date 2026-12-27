@@ -234,6 +234,8 @@ const toolIcon = (tag: ParsedToolInput["_tag"]): IconView => {
     case "Agent":
       return AgentIcon;
     case "Todo":
+    case "TaskCreate":
+    case "TaskUpdate":
       return TodoIcon;
     case "AskQuestion":
       return QuestionIcon;

@@ -98,6 +98,8 @@ export const toolVerb = (tag: ParsedToolInput["_tag"]): { readonly done: string;
     case "Agent":
       return { done: "サブエージェント", running: "サブエージェントを実行中" };
     case "Todo":
+    case "TaskCreate":
+    case "TaskUpdate":
       return { done: "ToDo", running: "ToDo を更新中" };
     case "AskQuestion":
       return { done: "質問", running: "質問中" };
@@ -200,6 +202,8 @@ export const summarizeActivity = (
         agents++;
         break;
       case "Todo":
+      case "TaskCreate":
+      case "TaskUpdate":
       case "AskQuestion":
       case "Raw":
         others++;

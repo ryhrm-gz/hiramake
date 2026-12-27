@@ -2,7 +2,13 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { splitLines } from "../../parsers/CodeHighlighter";
 import { type DiffLineKind, parseUnifiedDiff, signOf } from "../../parsers/DiffParser";
-import { formatToolPath, type ParsedToolInput, type TextDiffRow } from "../../parsers/ToolCallParser";
+import {
+  formatToolPath,
+  type ParsedToolInput,
+  summarizeToolInput,
+  type TextDiffRow,
+  type TodoStatus,
+} from "../../parsers/ToolCallParser";
 import { LINE_NUMBER, LINE_SIGN, UNQUOTED } from "../comment/lib/commentable";
 import { codeBlockClass } from "../kit/lib/styles";
 
@@ -69,18 +75,17 @@ const diffSignTone = (kind: DiffLineKind) => {
   }
 };
 
-const todoMarkerInfo = (status: string) => {
+const todoMarkerInfo = (status: TodoStatus) => {
   switch (status) {
-    case "completed":
     case "done":
       return { symbol: "✓", tone: "text-gr-tx" };
-    case "in_progress":
+    case "running":
       return { symbol: "●", tone: "text-bl-tx" };
     case "failed":
       return { symbol: "✕", tone: "text-re-tx" };
     case "skipped":
       return { symbol: "–", tone: "text-tx-2" };
-    default:
+    case "pending":
       return { symbol: "○", tone: "text-tx-2" };
   }
 };
@@ -167,6 +172,9 @@ const PrimaryView = <Msg>(h: Html.H<Msg>, parsed: Exclude<ParsedToolInput, { rea
       return NotebookEditInput(h, parsed, cwd);
     case "Todo":
       return TodoInput(h, parsed);
+    case "TaskCreate":
+    case "TaskUpdate":
+      return TaskInput(h, parsed);
     case "AskQuestion":
       return AskQuestionInput(h, parsed);
   }
@@ -541,6 +549,22 @@ const TodoInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Todo">) => {
       ),
     );
 };
+
+/** The task that is added, with what is to be done, or what changes in one. */
+const TaskInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"TaskCreate"> | Parsed<"TaskUpdate">) =>
+  h.div
+    .attr("data-testid", "tool-task")
+    .class(frameClass)
+    .children(
+      h.div
+        .class("flex flex-col gap-1 py-1.5 px-2.5 text-xs leading-[1.4]")
+        .children(
+          h.span(summarizeToolInput(parsed)),
+          parsed._tag === "TaskCreate" &&
+            parsed.description !== null &&
+            h.span.class("text-tx-2 whitespace-pre-wrap wrap-anywhere").children(parsed.description),
+        ),
+    );
 
 /** Each question with its options. The answer is not in the input. */
 const AskQuestionInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"AskQuestion">) => {

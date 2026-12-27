@@ -433,6 +433,16 @@ test("a todo list marks how far each item is", () => {
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
+test("a task that is added or changed says what it is about", () => {
+  Effect.gen(function* () {
+    const task = Locator.testId("tool-task");
+    const added = yield* openedInput("TaskCreate", { subject: "Fix the login", description: "The token expires." });
+    added.expect(task).toHaveText("Fix the loginThe token expires.");
+    const changed = yield* openedInput("TaskUpdate", { taskId: "2", status: "completed" });
+    changed.expect(task).toHaveText("#2 完了");
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
 test("a question is shown with its options", () => {
   Effect.gen(function* () {
     const s = yield* openedInput("AskUserQuestion", {

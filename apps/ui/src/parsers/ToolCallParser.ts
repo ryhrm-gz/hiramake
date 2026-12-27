@@ -27,9 +27,11 @@ interface ParsedEditEntry {
   readonly diff: ComputedTextDiff;
 }
 
+export type TodoStatus = "pending" | "running" | "done" | "failed" | "skipped";
+
 interface TodoDisplayItem {
   readonly label: string;
-  readonly status: string;
+  readonly status: TodoStatus;
 }
 
 interface QuestionChoice {
@@ -132,6 +134,18 @@ export type ParsedToolInput =
   | {
       readonly _tag: "Todo";
       readonly items: ReadonlyArray<TodoDisplayItem>;
+    }
+  | {
+      /** The id of the new task is only in the output. */
+      readonly _tag: "TaskCreate";
+      readonly subject: string;
+      readonly description: string | null;
+    }
+  | {
+      readonly _tag: "TaskUpdate";
+      readonly taskId: string;
+      readonly subject: string | null;
+      readonly status: TodoStatus | "deleted" | null;
     }
   | {
       readonly _tag: "AskQuestion";
@@ -543,6 +557,19 @@ const TodoSchema = Schema.Struct({
 });
 const decodeTodo = Schema.decodeUnknownOption(TodoSchema);
 
+const TaskCreateSchema = Schema.Struct({ subject: Schema.String, description: OptString });
+const decodeTaskCreate = Schema.decodeUnknownOption(TaskCreateSchema);
+
+// Claude Code takes the other names for the id too, and the input is as the model wrote it.
+const TaskUpdateSchema = Schema.Struct({
+  taskId: OptString,
+  task_id: OptString,
+  id: OptString,
+  subject: OptString,
+  status: OptString,
+});
+const decodeTaskUpdate = Schema.decodeUnknownOption(TaskUpdateSchema);
+
 const QuestionOptionObjSchema = Schema.Struct({
   label: Schema.String,
   description: OptString,
@@ -785,18 +812,71 @@ const tryParseNotebookEdit = (raw: Record<string, unknown>): ParsedToolInput | n
   };
 };
 
+/** Claude says `completed` for what is `done` to Antigravity. */
+const todoStatus = (status: string): TodoStatus => {
+  switch (status) {
+    case "completed":
+    case "done":
+      return "done";
+    case "in_progress":
+      return "running";
+    case "failed":
+    case "skipped":
+      return status;
+    default:
+      return "pending";
+  }
+};
+
+export const todoStatusLabel = (status: TodoStatus): string => {
+  switch (status) {
+    case "pending":
+      return "未着手";
+    case "running":
+      return "進行中";
+    case "done":
+      return "完了";
+    case "failed":
+      return "失敗";
+    case "skipped":
+      return "スキップ";
+  }
+};
+
 const tryParseTodo = (raw: Record<string, unknown>): ParsedToolInput | null => {
   const decoded = decodeTodo(raw);
   if (Option.isNone(decoded)) return null;
   const v = decoded.value;
   const items: Array<TodoDisplayItem> =
     v.todos && v.todos.length > 0
-      ? v.todos.map((t) => ({ label: t.content, status: t.status }))
+      ? v.todos.map((t) => ({ label: t.content, status: todoStatus(t.status) }))
       : v.steps && v.steps.length > 0
-        ? v.steps.map((s) => ({ label: s.title, status: s.status }))
+        ? v.steps.map((s) => ({ label: s.title, status: todoStatus(s.status) }))
         : [];
   if (items.length === 0) return null;
   return { _tag: "Todo", items };
+};
+
+const tryParseTaskCreate = (raw: Record<string, unknown>): ParsedToolInput | null => {
+  const decoded = decodeTaskCreate(raw);
+  if (Option.isNone(decoded)) return null;
+  const { subject, description } = decoded.value;
+  return { _tag: "TaskCreate", subject, description: firstNonEmpty(description) };
+};
+
+const tryParseTaskUpdate = (raw: Record<string, unknown>): ParsedToolInput | null => {
+  const decoded = decodeTaskUpdate(raw);
+  if (Option.isNone(decoded)) return null;
+  const v = decoded.value;
+  const taskId = firstNonEmpty(v.taskId, v.task_id, v.id);
+  if (taskId === null) return null;
+  const status = firstNonEmpty(v.status);
+  return {
+    _tag: "TaskUpdate",
+    taskId,
+    subject: firstNonEmpty(v.subject),
+    status: status === null || status === "deleted" ? status : todoStatus(status),
+  };
 };
 
 const tryParseAskQuestion = (raw: Record<string, unknown>): ParsedToolInput | null => {
@@ -864,6 +944,9 @@ const TOOL_KINDS: ReadonlyArray<ToolKind> = [
   { names: ["agent", "task", "invoke_subagent"], readOnly: false, parse: tryParseAgent },
   { names: ["notebookedit"], readOnly: false, parse: tryParseNotebookEdit },
   { names: ["todowrite", "update_steps"], readOnly: true, parse: tryParseTodo },
+  { names: ["taskcreate"], readOnly: true, parse: tryParseTaskCreate },
+  { names: ["taskupdate"], readOnly: true, parse: tryParseTaskUpdate },
+  { names: ["taskget", "tasklist"], readOnly: true, parse: () => null },
   { names: ["askuserquestion", "ask_question"], readOnly: true, parse: tryParseAskQuestion },
 ];
 
@@ -968,8 +1051,15 @@ export const summarizeToolInput = (parsed: ParsedToolInput, cwd?: string | undef
       return `${rel}${mode}`;
     }
     case "Todo": {
-      const doneCount = parsed.items.filter((i) => i.status === "completed" || i.status === "done").length;
+      const doneCount = parsed.items.filter((i) => i.status === "done").length;
       return `${doneCount}/${parsed.items.length} 完了`;
+    }
+    case "TaskCreate":
+      return parsed.subject;
+    case "TaskUpdate": {
+      const { taskId, subject, status } = parsed;
+      const label = status === null ? null : status === "deleted" ? "削除" : todoStatusLabel(status);
+      return [`#${taskId}`, subject, label].filter((part) => part !== null).join(" ");
     }
     case "AskQuestion":
       return parsed.questions.length === 1 ? parsed.questions[0]!.question : `${parsed.questions.length} 件の質問`;
