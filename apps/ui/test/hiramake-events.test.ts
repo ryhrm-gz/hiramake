@@ -212,15 +212,20 @@ const followThread = (
     const seen: Array<ReadonlyArray<TimelineItem>> = [];
     yield* thread({ threadId: "t1" }).pipe(
       Stream.runForEach((items) => Effect.sync(() => seen.push(items))),
-      Effect.forkChild,
+      Effect.forkChild({ startImmediately: true }),
     );
-    yield* Effect.sleep("20 millis");
+    yield* TestClock.adjust("1 millis");
     yield* during(yield* EventFeed);
-    yield* Effect.sleep("20 millis");
+    yield* TestClock.adjust("1 millis");
     return seen.map((items) => items.map((item) => ("text" in item ? item.text : item._tag)));
   }).pipe(
     Effect.provide(
-      LiveThread.layer.pipe(Layer.provide(client), Layer.provideMerge(EventFeed.layer), Layer.merge(Query.layer())),
+      LiveThread.layer.pipe(
+        Layer.provide(client),
+        Layer.provideMerge(EventFeed.layer),
+        Layer.merge(Query.layer()),
+        Layer.merge(TestClock.layer()),
+      ),
     ),
     Effect.runPromise,
   );
@@ -258,7 +263,7 @@ test("LiveThread loads what happened while there was no connection", async () =>
 
 test("LiveThread keeps trying until the server answers", async () => {
   const { layer, requests } = threadServer([stored1, stored2], 1);
-  const seen = await followThread(layer, () => Effect.sleep("700 millis"));
+  const seen = await followThread(layer, () => Effect.repeat(TestClock.adjust("100 millis"), { times: 5 }));
   expect(requests).toHaveLength(2);
   expect(seen).toEqual([["hello"]]);
 });

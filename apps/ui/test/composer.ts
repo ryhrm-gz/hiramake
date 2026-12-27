@@ -8,9 +8,9 @@ import { mountArgs } from "./components/lib/scene";
 /** The app passes on what the user does in the composer of the tab `id`. */
 export const act = Effect.fnUntraced(function* (id: string, action: ComposerAction) {
   // Until the page listens, and then until it has taken the action in.
-  yield* Effect.sleep(5);
+  yield* Effect.sleep("20 millis");
   globalThis.dispatchEvent(new CustomEvent(WINDOW_ACTION, { detail: { part: "Composer", id, action } }));
-  yield* Effect.sleep(5);
+  yield* Effect.sleep("20 millis");
 });
 
 /** The user has typed `text`, in the app's first edit unless told otherwise. */

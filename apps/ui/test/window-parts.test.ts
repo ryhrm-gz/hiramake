@@ -28,12 +28,12 @@ const showButtons = Effect.gen(function* () {
   const actions: Array<PanelButtonsAction> = [];
   const fiber = yield* showActivePart("PanelButtons", Stream.fromQueue(states), PanelButtonsAction).pipe(
     Stream.runForEach((action) => Effect.sync(() => actions.push(action))),
-    Effect.forkChild,
+    Effect.forkChild({ startImmediately: true }),
   );
   return { show: (state: string) => Queue.offer(states, { state }), actions, hide: Fiber.interrupt(fiber) };
 });
 
-const settle = Effect.sleep(5);
+const settle = Effect.sleep("20 millis");
 
 test("a part is posted by each of its states, and is gone with the mount", async () => {
   await Effect.gen(function* () {
@@ -91,11 +91,11 @@ test("a part there are many of is told by its id, and gets its own actions also 
   await Effect.gen(function* () {
     const listening = yield* windowActions("Composer", "t1", ComposerAction).pipe(
       Stream.runForEach((action) => Effect.sync(() => actions.push(action))),
-      Effect.forkChild,
+      Effect.forkChild({ startImmediately: true }),
     );
     const shown = yield* showPart("Composer", Stream.concat(Stream.succeed({ state: "one" }), Stream.never), "t1").pipe(
       Stream.runDrain,
-      Effect.forkChild,
+      Effect.forkChild({ startImmediately: true }),
     );
     yield* settle;
     yield* act("Composer", { _tag: "Submitted", followUp: "steer" }, "t2");
@@ -130,7 +130,10 @@ test("the app is told which pane the user goes on in", async () => {
     globalThis.dispatchEvent(Object.assign(new Event(type), fields));
   const type = (key: string, metaKey = false) => act("keydown", { key, metaKey, ctrlKey: false });
   await Effect.gen(function* () {
-    const telling = yield* tellPane({ contains: () => inPanel }).pipe(Stream.runDrain, Effect.forkChild);
+    const telling = yield* tellPane({ contains: () => inPanel }).pipe(
+      Stream.runDrain,
+      Effect.forkChild({ startImmediately: true }),
+    );
     yield* settle;
     act("pointerdown");
     act("focusin");
