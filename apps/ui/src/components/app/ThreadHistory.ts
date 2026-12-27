@@ -209,7 +209,7 @@ const HistoryRowStatus = (h: H, item: HistoryThreadItem, now: string) =>
       ...(item.approvalCount > 0
         ? [WaitingIcon(h).class("text-ye"), `承認待ち ${item.approvalCount}`]
         : item.running
-          ? [LoadingIcon(h, { size: 12 }).class("text-bl"), "実行中"]
+          ? [LoadingIcon(h, { size: 12 }).class("text-cy"), "実行中"]
           : [
               item.unread && h.span.attrs({ role: "img", "aria-label": "未読" }).class("size-1.75 rounded-full bg-ye"),
               h.time.attr("datetime", item.lastActiveAt).children(agoLabel(item.lastActiveAt, now)),

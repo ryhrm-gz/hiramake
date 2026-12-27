@@ -156,7 +156,7 @@ const TargetItem = <M>(
     .class("shrink-0 inline-flex items-center gap-1.5 text-xs font-normal text-tx-2 tabular-nums")
     .children(
       ...(running
-        ? [LoadingIcon(h, { size: 12 }).class("text-bl"), "実行中"]
+        ? [LoadingIcon(h, { size: 12 }).class("text-cy"), "実行中"]
         : [lastReply !== null && agoLabel(lastReply.at, now)]),
     ),
 ];

@@ -29,7 +29,7 @@ export const SubagentLine = <M>(
     .class(agentLineClass)
     .children(
       item.status === "running"
-        ? LoadingIcon(h, { size: 14 }).class("text-bl")
+        ? LoadingIcon(h, { size: 14 }).class("text-cy")
         : h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex").children(AgentIcon(h)),
       h.span.class("sr-only").children("サブエージェント"),
       h.span.attr("title", name).class("min-w-0 truncate text-tx").children(name),

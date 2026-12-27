@@ -60,7 +60,7 @@ private struct ThemeOption: View {
         .clipShape(.rect(cornerRadius: 8))
         .padding(3)
         .overlay {
-          RoundedRectangle(cornerRadius: 11).strokeBorder(isPicked ? Flexoki.bl : .clear, lineWidth: 2)
+          RoundedRectangle(cornerRadius: 11).strokeBorder(isPicked ? Flexoki.cy : .clear, lineWidth: 2)
         }
       Text(theme.label).font(.caption).foregroundStyle(isPicked ? Flexoki.tx : Flexoki.tx2)
     }

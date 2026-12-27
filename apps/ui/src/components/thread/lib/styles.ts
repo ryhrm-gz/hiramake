@@ -33,7 +33,7 @@ export const errorNoticeClass = "rounded-xl border border-re-ui bg-re-bg text-re
 
 const TAG_TONES = {
   neutral: "bg-ui border-ui-2 text-tx-2",
-  warning: "bg-ye-bg border-ye-ui text-ye-tx",
+  warning: "bg-or-bg border-or-ui text-or-tx",
   danger: "bg-re-bg border-re-ui text-re-tx",
 } as const;
 
@@ -43,7 +43,7 @@ export const tagClass = (tone: keyof typeof TAG_TONES = "neutral"): string =>
 
 const CHIP_TONES = {
   neutral: "border-ui-2 bg-ui text-tx",
-  skill: "border-or-ui bg-or-bg text-or-tx",
+  skill: "border-ma-ui bg-ma-bg text-ma-tx",
 } as const;
 
 /** What a message names, such as a model or a skill, in its text. The composer draws the same (`MentionChip.swift`). */

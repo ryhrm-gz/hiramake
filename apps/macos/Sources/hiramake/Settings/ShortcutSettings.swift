@@ -149,7 +149,7 @@ extension View {
       .padding(.horizontal, 8)
       .frame(minWidth: 28, minHeight: 24)
       .background(isRecording ? Flexoki.bg : Flexoki.ui, in: .rect(cornerRadius: 8))
-      .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(isRecording ? Flexoki.bl : .clear) }
+      .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(isRecording ? Flexoki.cy : .clear) }
       .contentShape(.rect)
   }
 }

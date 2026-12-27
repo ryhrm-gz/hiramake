@@ -46,7 +46,7 @@ export const DelegateWait = <M>(
           h.div
             .class("flex items-center gap-2 h-11 pl-4 pr-2.5 text-xs text-tx-2")
             .children(
-              LoadingIcon(h, { size: 14 }).class("shrink-0 text-bl"),
+              LoadingIcon(h, { size: 14 }).class("shrink-0 text-cy"),
               h.span.attr("title", text).class("min-w-0 truncate").children(text),
               Button(h, { props: { disabled }, onPress: onStop })
                 .class("ml-auto shrink-0", buttonClass("secondary", "xs"))

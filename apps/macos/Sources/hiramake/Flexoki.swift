@@ -37,6 +37,10 @@ enum Flexoki {
   static let grBg2 = color(light: 0xdde2b2, dark: 0x252d09)
   static let grUi = color(light: 0xbec97e, dark: 0x3d4c07)
   static let grTx = color(light: 0x3d4c07, dark: 0xbec97e)
+  static let cyBg = color(light: 0xddf1e4, dark: 0x101f1d)
+  static let cyBg2 = color(light: 0xbfe8d9, dark: 0x122f2c)
+  static let cyUi = color(light: 0x87d3c3, dark: 0x164f4a)
+  static let cyTx = color(light: 0x164f4a, dark: 0x87d3c3)
   static let blBg = color(light: 0xe1eceb, dark: 0x101a24)
   static let blBg2 = color(light: 0xc6dde8, dark: 0x12253b)
   static let blUi = color(light: 0x92bfdb, dark: 0x163b66)
@@ -45,6 +49,10 @@ enum Flexoki {
   static let puBg2 = color(light: 0xe2d9e9, dark: 0x261c39)
   static let puUi = color(light: 0xc4b9e0, dark: 0x3c2a62)
   static let puTx = color(light: 0x3c2a62, dark: 0xc4b9e0)
+  static let maBg = color(light: 0xfee4e5, dark: 0x24131d)
+  static let maBg2 = color(light: 0xfccfda, dark: 0x39172b)
+  static let maUi = color(light: 0xf4a4c2, dark: 0x641f46)
+  static let maTx = color(light: 0x641f46, dark: 0xf4a4c2)
 
   private static func color(light: Int, dark: Int) -> Color {
     Color(

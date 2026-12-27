@@ -27,7 +27,7 @@ const TOKEN_CLASSES: Readonly<Record<string, string>> = {
   attr: "text-bl",
   attribute: "text-bl",
   name: "text-bl",
-  link: "text-bl",
+  link: "text-cy",
   "selector-class": "text-bl",
   "selector-id": "text-bl",
   "selector-attr": "text-bl",

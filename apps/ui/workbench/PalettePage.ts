@@ -28,7 +28,7 @@ const thClass = "py-1 px-1.5 font-medium font-mono text-2xs text-tx-2 text-left 
 const RgbaSchema = Schema.Struct({ r: Schema.Number, g: Schema.Number, b: Schema.Number, a: Schema.Number });
 
 const gradeClass = (g: ContrastGrade) =>
-  g === "AAA" || g === "AA" ? "text-gr-tx" : g === "AA large" ? "text-ye-tx" : "text-re-tx font-semibold";
+  g === "AAA" || g === "AA" ? "text-gr-tx" : g === "AA large" ? "text-or-tx" : "text-re-tx font-semibold";
 
 /** The value as written; a value that is not hex or `rgb()` (`hsl()`, a name, …) also gets the hex it resolves to. */
 const describe = (token: Token): string =>
@@ -96,7 +96,7 @@ export const PalettePage = Html.component({
               h.div
                 .class(rowClass)
                 .children(
-                  h.a.attr("href", "#").class("text-bl hover:text-tx").children("link"),
+                  h.a.attr("href", "#").class("text-cy hover:text-tx").children("link"),
                   h.span.class(subagentBadgeClass).children("subagent"),
                 ),
             ),
@@ -142,7 +142,7 @@ export const PalettePage = Html.component({
         .children(
           h.span.children("WCAG 2: ", h.span.class("text-gr-tx").children("AAA ≥ 7")),
           h.span.class("text-gr-tx").children("AA ≥ 4.5 (body text)"),
-          h.span.class("text-ye-tx").children("AA large ≥ 3 (large text, icons, borders)"),
+          h.span.class("text-or-tx").children("AA large ≥ 3 (large text, icons, borders)"),
           h.span.class("text-re-tx font-semibold").children("✕ < 3"),
         ),
       h.div.class("overflow-x-auto").children(
@@ -230,7 +230,7 @@ export const PalettePage = Html.component({
               .class(rowClass)
               .children(
                 h.button.class(buttonClass("danger")).children("Delete"),
-                h.button.class(buttonClass("secondary"), "outline-2 outline-bl outline-offset-1").children("Focused"),
+                h.button.class(buttonClass("secondary"), "outline-2 outline-cy outline-offset-1").children("Focused"),
               ),
           ),
           Card("Badges").children(
@@ -239,14 +239,14 @@ export const PalettePage = Html.component({
               .class(rowClass)
               .children(
                 h.span.class(statusClass, "text-gr").children(h.span.class("rounded-full size-2", "bg-gr"), "success"),
-                h.span.class(statusClass, "text-ye").children(h.span.class("rounded-full size-2", "bg-ye"), "warning"),
+                h.span.class(statusClass, "text-or").children(h.span.class("rounded-full size-2", "bg-or"), "warning"),
                 h.span.class(statusClass, "text-re").children(h.span.class("rounded-full size-2", "bg-re"), "danger"),
-                h.span.class(statusClass, "text-bl").children(h.span.class("rounded-full size-2", "bg-bl"), "accent"),
+                h.span.class(statusClass, "text-cy").children(h.span.class("rounded-full size-2", "bg-cy"), "accent"),
               ),
           ),
           Card("Inputs").children(
             h.input.attr("placeholder", "Placeholder").class(inputClass),
-            h.input.value("Focused input").class(inputClass, "outline-2 outline-bl outline-offset-1"),
+            h.input.value("Focused input").class(inputClass, "outline-2 outline-cy outline-offset-1"),
             h.select.class(selectTriggerClass).children(h.option.children("Select")),
             h.select.disabled(true).class(selectTriggerClass).children(h.option.children("Disabled select")),
           ),
@@ -263,7 +263,7 @@ export const PalettePage = Html.component({
             h.p
               .class("text-tx-2")
               .children(
-                h.a.attr("href", "#").class("text-bl hover:text-tx").children("A link"),
+                h.a.attr("href", "#").class("text-cy hover:text-tx").children("A link"),
                 " · ",
                 h.a.attr("href", "#").class("text-tx").children("hovered link"),
               ),

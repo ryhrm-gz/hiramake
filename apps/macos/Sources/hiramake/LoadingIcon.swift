@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The "h" of the app's icon, which folds out of a strip and away again for as long as something is under way, in blue.
+/// The "h" of the app's icon, which folds out of a strip and away again for as long as something is under way, in cyan.
 /// It is the page's own (`loading.svg`, and its motion in `theme.css`): change both together.
 struct LoadingIcon: View {
   var size: CGFloat = 12
@@ -12,7 +12,7 @@ struct LoadingIcon: View {
       .fill(.clear)
       .frame(width: size, height: size)
       .overlay {
-        LoadingParts(size: size, color: Flexoki.bl, isMoving: !reduceMotion).accessibilityHidden(true)
+        LoadingParts(size: size, color: Flexoki.cy, isMoving: !reduceMotion).accessibilityHidden(true)
       }
   }
 }

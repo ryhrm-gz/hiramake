@@ -77,7 +77,7 @@ struct ComposerCard: View {
   }
 
   private var border: Color {
-    model.isDropTarget ? Flexoki.bl : isFocused ? Flexoki.ui3 : Flexoki.ui2
+    model.isDropTarget ? Flexoki.cy : isFocused ? Flexoki.ui3 : Flexoki.ui2
   }
 }
 

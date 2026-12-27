@@ -21,7 +21,7 @@ const mark = <M>(h: Html.H<M>, status: TodoStatus) => {
     case "done":
       return DoneIcon(h).class("text-gr");
     case "running":
-      return h.span.class("size-2.5 rounded-full bg-bl");
+      return h.span.class("size-2.5 rounded-full bg-cy");
     case "pending":
       return h.span.class("size-2.5 rounded-full border-[1.5px] border-tx-3");
     case "failed":

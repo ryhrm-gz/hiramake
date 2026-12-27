@@ -28,7 +28,7 @@ export const checkbox = <M>(
       box
         .root(
           h.button.class(
-            "shrink-0 inline-grid place-items-center mt-0.5 border border-ui-2 rounded-sm bg-bg cursor-pointer size-3.75 data-checked:bg-bl data-checked:border-bl data-disabled:cursor-not-allowed data-disabled:opacity-45",
+            "shrink-0 inline-grid place-items-center mt-0.5 border border-ui-2 rounded-sm bg-bg cursor-pointer size-3.75 data-checked:bg-cy data-checked:border-cy data-disabled:cursor-not-allowed data-disabled:opacity-45",
             focusRingClass,
           ),
         )

@@ -81,7 +81,7 @@ const CheckMark = (h: H, { status }: PullRequestCheck) => {
     default:
       return h.span
         .attrs({ role: "img", "aria-label": "実行中" })
-        .class("shrink-0 inline-flex text-bl")
+        .class("shrink-0 inline-flex text-cy")
         .children(LoadingIcon(h, { size: 14 }));
   }
 };

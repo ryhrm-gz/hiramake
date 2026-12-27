@@ -5,10 +5,10 @@
  */
 
 /** The ring around what has the keyboard's focus. */
-export const focusRingClass = "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bl";
+export const focusRingClass = "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cy";
 
 /** The same inside the element's edge, for a row as wide as what scrolls or clips it. */
-export const insetFocusRingClass = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bl";
+export const insetFocusRingClass = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cy";
 
 /**
  * A press takes 80ms and its release 150ms; a hover's color comes in over 120ms and leaves over 200ms. A button that
@@ -82,7 +82,7 @@ export const subagentBadgeClass =
 
 /** A text input. */
 export const inputClass =
-  "w-full rounded-lg border border-ui-2 bg-bg text-tx px-2.5 py-1.75 text-sm focus:outline-2 focus:outline-offset-1 focus:outline-bl";
+  "w-full rounded-lg border border-ui-2 bg-bg text-tx px-2.5 py-1.75 text-sm focus:outline-2 focus:outline-offset-1 focus:outline-cy";
 
 /** A button that opens a select: borderless and as wide as its value, as the app's `GhostPopupButton.swift`. */
 export const selectTriggerClass = `group flex items-center text-start cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 h-7 min-w-0 max-w-65 gap-1.25 rounded-lg px-2 text-sm font-medium text-tx enabled:hover:bg-ui data-popup-open:bg-ui ${focusRingClass}`;

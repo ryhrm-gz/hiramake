@@ -76,7 +76,7 @@ const DelegateEnd = <M>(h: Html.H<M>, { id, status, startedAt, at }: DelegateIte
   switch (status) {
     case "running":
       return end.children(
-        LoadingIcon(h, { size: 12 }).class("text-bl"),
+        LoadingIcon(h, { size: 12 }).class("text-cy"),
         Elapsed(h, { key: `elapsed:${id}`, props: { since: startedAt } }),
       );
     case "completed":

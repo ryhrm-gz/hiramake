@@ -50,7 +50,7 @@ const figureFor = (c: AnyCase, fill: boolean, showLink: boolean): HTMLElement =>
   const figure = el("figure", fill ? "flex flex-col gap-1.5 flex-1 min-h-0" : "flex flex-col gap-1.5 shrink-0");
   const caption = el("figcaption", "text-xs font-mono text-tx-2");
   if (showLink) {
-    const link = el("a", "text-tx-2 hover:text-bl");
+    const link = el("a", "text-tx-2 hover:text-cy");
     link.href = hrefFor({ case: c.name }, view);
     link.textContent = c.name;
     caption.append(link);

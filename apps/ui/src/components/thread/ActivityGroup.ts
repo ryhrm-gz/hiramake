@@ -72,7 +72,7 @@ export const ActivityGroup = Html.component({
           .ref(ActivityLine)
           .class("flex items-center gap-2 min-h-5 px-2 cursor-pointer text-sm text-tx-2 hover:text-tx")
           .children(
-            active && LoadingIcon(h, { size: 14 }).class("text-bl"),
+            active && LoadingIcon(h, { size: 14 }).class("text-cy"),
             active && !open
               ? CurrentStep(h, items, cwd)
               : ActivityTotals(h, items, active ? null : activityDuration(items, startedAt)),

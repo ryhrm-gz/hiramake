@@ -70,7 +70,7 @@ struct SettingSwitch: View {
   var body: some View {
     Toggle(title, isOn: $isOn)
       .toggleStyle(.switch)
-      .tint(Flexoki.bl)
+      .tint(Flexoki.cy)
       // A switch whose label is hidden does nothing by itself when VoiceOver presses it.
       .accessibilityAction { isOn.toggle() }
   }

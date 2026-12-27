@@ -21,7 +21,7 @@ struct SettingsView: View {
         .toolbar { HistoryButtons() }
     }
     .onChange(of: navigation.category, initial: true) { setTitle($1.title) }
-    // Menus and buttons; what is on, or the main thing to do, is `bl`.
+    // Menus and buttons; what is on, or the main thing to do, is `cy`.
     .tint(Flexoki.tx)
     .foregroundStyle(Flexoki.tx)
     .alert(

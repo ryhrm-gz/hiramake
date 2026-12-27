@@ -42,7 +42,7 @@ private final class MentionCell: NSTextAttachmentCell {
       string: mention.name,
       attributes: [
         .font: NSFont.systemFont(ofSize: 13), .paragraphStyle: style,
-        .foregroundColor: NSColor(mention.kind == .skill ? Flexoki.orTx : Flexoki.tx),
+        .foregroundColor: NSColor(mention.kind == .skill ? Flexoki.maTx : Flexoki.tx),
       ])
     iconSize =
       switch mention.kind {
@@ -82,9 +82,9 @@ private final class MentionCell: NSTextAttachmentCell {
       x: frame.minX + Self.margin, y: frame.minY, width: frame.width - Self.margin - trailing, height: frame.height
     ).insetBy(dx: 0.5, dy: 0.5)
     let path = NSBezierPath(roundedRect: shape, xRadius: shape.height / 2, yRadius: shape.height / 2)
-    (isSelected ? .selectedTextBackgroundColor : NSColor(isSkill ? Flexoki.orBg : Flexoki.ui)).setFill()
+    (isSelected ? .selectedTextBackgroundColor : NSColor(isSkill ? Flexoki.maBg : Flexoki.ui)).setFill()
     path.fill()
-    NSColor(isSkill ? Flexoki.orUi : Flexoki.ui2).setStroke()
+    NSColor(isSkill ? Flexoki.maUi : Flexoki.ui2).setStroke()
     path.stroke()
 
     let icon = NSRect(

@@ -99,14 +99,14 @@ private final class SidebarEdge {
   var isDragged = false
 }
 
-/// The line between the sidebar and the page, blue while it is dragged, as the side panel's (`ResizeEdge` in
+/// The line between the sidebar and the page, cyan while it is dragged, as the side panel's (`ResizeEdge` in
 /// `SidePanel.ts`). Not under the pointer already, or it would flash whenever that passes.
 private struct SidebarEdgeLine: View {
   let edge: SidebarEdge
 
   var body: some View {
     Rectangle()
-      .fill(edge.isDragged ? Flexoki.bl : Flexoki.ui)
+      .fill(edge.isDragged ? Flexoki.cy : Flexoki.ui)
       .frame(width: edge.isDragged ? 2 : 1)
       .ignoresSafeArea()
       .allowsHitTesting(false)

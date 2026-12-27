@@ -96,7 +96,7 @@ export const ThreadPlan = Html.component({
 const PlanHeader = (h: H, plan: ReadonlyArray<PlanStep>) => [
   h.span
     .key("title")
-    .class("rounded-full px-2 py-0.5 font-medium whitespace-nowrap bg-bl-bg-2 text-bl-tx")
+    .class("rounded-full px-2 py-0.5 font-medium whitespace-nowrap bg-cy-bg-2 text-cy-tx")
     .children("プランを実行中"),
   h.span
     .key("progress")

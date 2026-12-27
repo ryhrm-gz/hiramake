@@ -59,7 +59,7 @@ test("SidePanel has the app show its tabs, and reports the drag of its edge and 
       .emitted(SidePanelEvents.ClosedTab({ tab: null }))
       .mounted(DragPanelEdge, PanelEdgeDrag.Started())
       .expect(edge)
-      .toHaveAttribute("class", /(^| )border-bl/)
+      .toHaveAttribute("class", /(^| )border-cy/)
       .mounted(DragPanelEdge, PanelEdgeDrag.Moved({ width: 480 }))
       .emitted(SidePanelEvents.Resized({ width: 480 }))
       .mounted(DragPanelEdge, PanelEdgeDrag.Ended())

@@ -113,7 +113,7 @@ private struct ModelToggle: View {
       }
     }
     .toggleStyle(.checkbox)
-    .tint(Flexoki.bl)
+    .tint(Flexoki.cy)
   }
 }
 

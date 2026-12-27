@@ -33,7 +33,7 @@ const link = <Msg, R>(
   isElsewhere(url)
     ? h.a
         .attrs({ href: url, title: Option.getOrUndefined(title), target: "_blank", rel: "noopener noreferrer" })
-        .class("text-bl underline underline-offset-2 hover:text-tx")
+        .class("text-cy underline underline-offset-2 hover:text-tx")
         .children(content)
     : h.span.attr("title", url).children(content);
 
@@ -67,7 +67,7 @@ export function renderMarkdown<Msg>(h: Html.H<Msg>, text: string) {
           .children(
             Option.isSome(checked)
               ? [
-                  h.input.attr("type", "checkbox").class("me-[0.4em] accent-bl").disabled(true).checked(checked.value),
+                  h.input.attr("type", "checkbox").class("me-[0.4em] accent-cy").disabled(true).checked(checked.value),
                   ...blocks,
                 ]
               : blocks,

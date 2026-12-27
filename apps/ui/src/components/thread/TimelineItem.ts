@@ -190,7 +190,7 @@ const TimelineEntry = (
 const RunningMark = <M>(h: Html.H<M>, label: string) =>
   h.span
     .class("shrink-0 inline-flex items-center gap-1.5 text-2xs text-tx-2")
-    .children(LoadingIcon(h, { size: 12 }).class("text-bl"), label);
+    .children(LoadingIcon(h, { size: 12 }).class("text-cy"), label);
 
 /** Who sent a message in the user's place; null if they did themselves. */
 const senderLabel = ({ fromThread, delegated }: UserMessageItem): string | null => {

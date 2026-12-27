@@ -101,13 +101,13 @@ export const SidePanelNoDeps = Html.component({
   },
 });
 
-/** The drag handle on the panel's left edge, blue only while it is dragged: it would flash as the pointer passes. */
+/** The drag handle on the panel's left edge, cyan only while it is dragged: it would flash as the pointer passes. */
 const ResizeEdge = (h: H, dragging: boolean) =>
   h.div
     .attrs({ role: "separator", "aria-orientation": "vertical", "aria-label": "サイドパネルの幅を調整" })
     .class(
       "absolute inset-y-0 left-0 w-1.25 border-l-2 cursor-col-resize touch-none",
-      dragging ? "border-bl" : "border-transparent",
+      dragging ? "border-cy" : "border-transparent",
     )
     .onMount(
       DragPanelEdge().pipe(

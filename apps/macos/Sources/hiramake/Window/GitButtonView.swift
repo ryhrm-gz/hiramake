@@ -25,9 +25,9 @@ struct GitButtonView: View {
         GitMenuButton(items: [state.main] + state.others, onPick: onPick)
       }
     }
-    .foregroundStyle(hasConflicts ? AnyShapeStyle(Flexoki.yeTx) : AnyShapeStyle(.primary))
+    .foregroundStyle(hasConflicts ? AnyShapeStyle(Flexoki.orTx) : AnyShapeStyle(.primary))
     .clipShape(.capsule)
-    .glassEffect(hasConflicts ? .regular.tint(Flexoki.yeBg2).interactive() : .regular.interactive(), in: .capsule)
+    .glassEffect(hasConflicts ? .regular.tint(Flexoki.orBg2).interactive() : .regular.interactive(), in: .capsule)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Git の操作")
   }

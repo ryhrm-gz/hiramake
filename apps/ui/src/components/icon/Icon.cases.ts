@@ -208,9 +208,9 @@ const IconShowcase = Html.component({
           { label: "primary", color: "text-tx" },
           { label: "secondary", color: "text-tx-2" },
           { label: "muted", color: "text-tx-3" },
-          { label: "accent", color: "text-bl" },
+          { label: "accent", color: "text-cy" },
           { label: "success", color: "text-gr" },
-          { label: "warning", color: "text-ye" },
+          { label: "warning", color: "text-or" },
           { label: "danger", color: "text-re" },
         ] as const;
 
@@ -265,7 +265,7 @@ const IconShowcase = Html.component({
               h.div
                 .key(`loading-${size}`)
                 .class(chipClass)
-                .children(LoadingIcon(h, { size }).class("text-bl"), h.span.class(labelClass).children(`${size}px`)),
+                .children(LoadingIcon(h, { size }).class("text-cy"), h.span.class(labelClass).children(`${size}px`)),
             ),
           ),
         );

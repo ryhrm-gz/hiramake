@@ -3,7 +3,7 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { hrefFor, type Target, THEMES, WIDTHS } from "./registry";
 
-const activeLinkClass = "bg-bl-bg-2 text-bl-tx inset-shadow-[2px_0_0_var(--color-bl)]";
+const activeLinkClass = "bg-cy-bg-2 text-cy-tx inset-shadow-[2px_0_0_var(--color-cy)]";
 
 const SidebarMessage = UiSchema.TaggedEnum({
   UpdatedFilter: { filter: Schema.String },
@@ -45,7 +45,7 @@ export const Sidebar = Html.component({
         .attr("aria-current", active ? "true" : undefined)
         .class(
           "py-0.5 px-1.5 rounded-sm text-2xs font-mono",
-          active ? "bg-bl text-bg" : "bg-bg-2 text-tx-2 hover:text-tx",
+          active ? "bg-cy text-bg" : "bg-bg-2 text-tx-2 hover:text-tx",
         )
         .children(label);
     const needle = model.filter.trim().toLowerCase();
@@ -66,7 +66,7 @@ export const Sidebar = Html.component({
           .attr("type", "search")
           .attr("placeholder", "Filter cases…")
           .attr("aria-label", "Filter cases")
-          .class("w-full py-1.5 px-2 rounded-md border border-ui outline-none bg-bg text-tx text-sm focus:border-bl")
+          .class("w-full py-1.5 px-2 rounded-md border border-ui outline-none bg-bg text-tx text-sm focus:border-cy")
           .value(model.filter)
           .on("input", ({ value }) => SidebarMessage.UpdatedFilter({ filter: value })),
         h.nav

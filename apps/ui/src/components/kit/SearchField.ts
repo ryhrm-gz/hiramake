@@ -17,7 +17,7 @@ export const searchField = <M>(
 ) =>
   h.label
     .class(
-      "shrink-0 flex items-center gap-1.5 h-7 px-2 rounded-lg border border-ui-2 bg-bg text-tx-2 cursor-text focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-bl",
+      "shrink-0 flex items-center gap-1.5 h-7 px-2 rounded-lg border border-ui-2 bg-bg text-tx-2 cursor-text focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-cy",
     )
     .children(
       SearchIcon(h),

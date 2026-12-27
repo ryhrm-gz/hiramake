@@ -98,7 +98,7 @@ extension UsageWindow.Level {
   fileprivate var textColor: Color? {
     switch self {
     case .normal: nil
-    case .high: Flexoki.yeTx
+    case .high: Flexoki.orTx
     case .critical: Flexoki.reTx
     }
   }
@@ -106,7 +106,7 @@ extension UsageWindow.Level {
   fileprivate var barColor: Color {
     switch self {
     case .normal: Flexoki.tx2
-    case .high: Flexoki.ye
+    case .high: Flexoki.or
     case .critical: Flexoki.re
     }
   }

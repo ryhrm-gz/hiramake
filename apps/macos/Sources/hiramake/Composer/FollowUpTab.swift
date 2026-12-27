@@ -57,7 +57,7 @@ struct RunningRing: View {
   var body: some View {
     ZStack {
       Circle().stroke(Flexoki.ui2, lineWidth: 2)
-      LoopingShape(shape: Self.arc, color: Flexoki.bl, isTurning: !reduceMotion)
+      LoopingShape(shape: Self.arc, color: Flexoki.cy, isTurning: !reduceMotion)
     }
     .frame(width: 34, height: 34)
     .allowsHitTesting(false)

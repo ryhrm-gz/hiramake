@@ -25,7 +25,7 @@
     button { all: unset; display: flex; align-items: center; gap: 6px; padding: 1px 9px; border-radius: 7px;
       border: 1px solid var(--color-ui-2); cursor: pointer; }
     button:hover { background: var(--color-ui); }
-    button:focus-visible, svg:focus-visible { outline: 2px solid var(--color-bl); outline-offset: 1px; }
+    button:focus-visible, svg:focus-visible { outline: 2px solid var(--color-cy); outline-offset: 1px; }
     button[aria-pressed="false"] { color: var(--color-tx-2); text-decoration: line-through; }
     button[aria-pressed="false"] i { opacity: 0.3; }
     i { flex: none; width: 10px; height: 10px; border-radius: 3px; }

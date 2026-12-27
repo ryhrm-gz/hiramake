@@ -12,7 +12,7 @@ import { tagClass } from "./lib/styles";
 const questionOptionLabelClass = "flex items-center gap-2 cursor-pointer text-sm font-medium text-tx";
 
 /** A round button with a dot while picked, for the kit's `RadioGroup`. */
-const radioClass = `shrink-0 inline-grid place-items-center border border-ui-2 rounded-full bg-bg cursor-pointer size-3.75 data-checked:border-bl data-disabled:cursor-not-allowed data-disabled:opacity-45 ${focusRingClass}`;
+const radioClass = `shrink-0 inline-grid place-items-center border border-ui-2 rounded-full bg-bg cursor-pointer size-3.75 data-checked:border-cy data-disabled:cursor-not-allowed data-disabled:opacity-45 ${focusRingClass}`;
 
 type H = Html.H<ApprovalCardMessage>;
 
@@ -142,7 +142,7 @@ const RadioOptions = (h: H, q: QuestionState) =>
           QuestionOptions(h, q, (value) =>
             radios
               .radio({ element: h.button.class(radioClass), value })
-              .children(radios.indicator({ element: h.span.class("rounded-full bg-bl size-1.75"), value })),
+              .children(radios.indicator({ element: h.span.class("rounded-full bg-cy size-1.75"), value })),
           ),
         ),
   });

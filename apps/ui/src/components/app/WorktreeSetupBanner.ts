@@ -67,7 +67,7 @@ const RunningBanner = (h: H, setup: WorktreeSetupState) => {
     .attr("role", "status")
     .class("shrink-0 flex items-center gap-2 px-4 py-1.5 border-b border-ui bg-bg-2 text-xs text-tx-2")
     .children(
-      LoadingIcon(h, { size: 12 }).class("text-bl"),
+      LoadingIcon(h, { size: 12 }).class("text-cy"),
       h.span.class("shrink-0 text-tx").children("Worktree をセットアップ中…"),
       h.span.class("min-w-0 truncate font-mono text-2xs").children(firstCommandLine(setup.command)),
     );
