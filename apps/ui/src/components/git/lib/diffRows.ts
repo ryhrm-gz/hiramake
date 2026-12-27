@@ -1,5 +1,6 @@
 import { type CodeLine, highlightLines } from "../../../parsers/CodeHighlighter";
 import { type DiffHunk, type DiffLineKind, type ParsedDiff, signOf } from "../../../parsers/DiffParser";
+import type { TextDiffRow } from "../../../parsers/ToolCallParser";
 
 /** A line of the drawn diff: one of the file's, or a gap that stands for the unchanged lines left out. */
 export type DiffRow =
@@ -16,6 +17,8 @@ export type DiffRow =
 /** What git writes after a hunk's line numbers: the function or section the hunk is in. */
 const contextOf = (hunk: DiffHunk): string => hunk.header.replace(/^@@ .*? @@ ?/, "");
 
+const gapText = (lines: number): string => `変更のない ${lines} 行`;
+
 /** Unchanged lines between the end of `previous` (or the file's start) and `hunk`. */
 const hiddenLines = (previous: DiffHunk | undefined, hunk: DiffHunk): number => {
   // A side with no lines in the hunk is numbered by the line before it, so count on the other one.
@@ -29,21 +32,24 @@ const hiddenLines = (previous: DiffHunk | undefined, hunk: DiffHunk): number => 
 };
 
 /**
- * The code of each line of a hunk. Each side is highlighted as the code it was, the added lines with
- * the new file's context and the deleted ones with the old file's.
+ * The code of each of the lines, which follow each other in the file. Each side is highlighted as the code it was, the
+ * added lines with the new file's context and the deleted ones with the old file's.
  */
-const highlightHunk = (hunk: DiffHunk, language: string | null): ReadonlyArray<CodeLine> => {
+const highlightSides = (
+  lines: ReadonlyArray<{ readonly kind: DiffLineKind; readonly text: string }>,
+  language: string | null,
+): ReadonlyArray<CodeLine> => {
   const side = (skipped: DiffLineKind) => {
-    const at = hunk.lines.flatMap((line, index) => (line.kind === skipped || line.kind === "meta" ? [] : [index]));
+    const at = lines.flatMap((line, index) => (line.kind === skipped || line.kind === "meta" ? [] : [index]));
     const code = highlightLines(
-      at.map((index) => hunk.lines[index]!.text),
+      at.map((index) => lines[index]!.text),
       language,
     );
     return new Map(at.map((index, position) => [index, code[position]!]));
   };
   const before = side("add");
   const after = side("delete");
-  return hunk.lines.map(
+  return lines.map(
     (line, index) => (line.kind === "delete" ? before : after).get(index) ?? [{ text: line.text, scope: null }],
   );
 };
@@ -58,11 +64,11 @@ export const diffRows = (diff: ParsedDiff, language: string | null): ReadonlyArr
       const hidden = hiddenLines(diff.hunks[index - 1], hunk);
       const context = contextOf(hunk);
       if (hidden > 0) {
-        rows.push({ _tag: "Gap", text: `変更のない ${hidden} 行${context === "" ? "" : ` · ${context}`}` });
+        rows.push({ _tag: "Gap", text: `${gapText(hidden)}${context === "" ? "" : ` · ${context}`}` });
       }
     }
     // A merge conflict's diff has a sign per parent in front of each line, so it is not code to highlight.
-    const code = highlightHunk(hunk, hunk.combined ? null : language);
+    const code = highlightSides(hunk.lines, hunk.combined ? null : language);
     hunk.lines.forEach((line, at) =>
       rows.push({
         _tag: "Line",
@@ -74,3 +80,54 @@ export const diffRows = (diff: ParsedDiff, language: string | null): ReadonlyArr
     );
     return rows;
   });
+
+const SIGNS = { add: "+", delete: "-", context: " " } as const;
+
+/** The rows of an edit, of which only the text that it replaces is known, not where in the file that is. */
+export const textDiffRows = (rows: ReadonlyArray<TextDiffRow>, language: string | null): ReadonlyArray<DiffRow> => {
+  const out: Array<DiffRow> = [];
+  let start = 0;
+  while (start < rows.length) {
+    const row = rows[start]!;
+    if (row._tag === "Collapsed") {
+      out.push({ _tag: "Gap", text: gapText(row.count) });
+      start++;
+      continue;
+    }
+    // Up to the next gap the lines follow each other.
+    const lines = [];
+    for (let line = rows[start]; line?._tag === "Line"; line = rows[start]) {
+      lines.push(line);
+      start++;
+    }
+    const code = highlightSides(lines, language);
+    lines.forEach(({ kind, segments }, index) =>
+      out.push({
+        _tag: "Line",
+        kind,
+        number: null,
+        sign: SIGNS[kind],
+        code: segments === undefined ? code[index]! : markChanged(code[index]!, segments),
+      }),
+    );
+  }
+  return out;
+};
+
+/** The same code, cut also where a changed part of the line begins or ends. */
+const markChanged = (code: CodeLine, segments: NonNullable<Extract<TextDiffRow, { _tag: "Line" }>["segments"]>): CodeLine => {
+  const out: Array<CodeLine[number]> = [];
+  let at = 0;
+  let left = segments[0]?.text.length ?? 0;
+  for (const { text, scope } of code) {
+    let rest = text;
+    while (rest !== "") {
+      while (left === 0 && at < segments.length - 1) left = segments[++at]!.text.length;
+      const length = left === 0 ? rest.length : Math.min(left, rest.length);
+      out.push({ text: rest.slice(0, length), scope, changed: segments[at]?.changed === true });
+      rest = rest.slice(length);
+      left = Math.max(0, left - length);
+    }
+  }
+  return out;
+};

@@ -27,6 +27,7 @@ import { ToolCallOutput } from "./ToolCallOutput";
 import { renderToolInput } from "./ToolCallView";
 import { TurnFigures } from "./TurnFigures";
 import { defineIcon, type IconView } from "../icon/Icon";
+import { LineStats } from "../git/ChangeMark";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { SubagentLine } from "./SubagentLine";
@@ -34,9 +35,9 @@ import { isSubagentCall, parsedToolCall, toolSources, toolSubject, toolVerb } fr
 import { ForwardedReply } from "./lib/forwarding";
 import { mentionedName } from "./lib/modelMenu";
 import {
-  foldChevronMotionClass,
   chipClass,
   errorNoticeClass,
+  foldChevronMotionClass,
   foldContentClass,
   quoteClass,
   shownOnEntryHoverClass,
@@ -394,11 +395,7 @@ const ToolCallSummary = <M>(h: Html.H<M>, item: ToolCallItem, parsed: ParsedTool
         .class("min-w-0 truncate")
         .children(subject),
     parsed._tag === "Edit" &&
-      parsed.totalAdditions > 0 &&
-      h.span.class("shrink-0 text-gr-tx text-xs tabular-nums").children(`+${parsed.totalAdditions}`),
-    parsed._tag === "Edit" &&
-      parsed.totalDeletions > 0 &&
-      h.span.class("shrink-0 text-re-tx text-xs tabular-nums").children(`-${parsed.totalDeletions}`),
+      LineStats(h, { additions: parsed.totalAdditions, deletions: parsed.totalDeletions }),
     h.span.attr("aria-hidden", "true").class(foldChevronClass).children(ChevronIcon(h)),
     ToolCallStatus(h, item.status),
   );

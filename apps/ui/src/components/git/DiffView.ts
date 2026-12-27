@@ -3,42 +3,20 @@ import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
 import type { GitFileDiff } from "@hiramake/protocol";
 import { languageOf } from "../../parsers/CodeHighlighter";
-import { type DiffLineKind, type ParsedDiff, parseUnifiedDiff } from "../../parsers/DiffParser";
+import { type ParsedDiff, parseUnifiedDiff } from "../../parsers/DiffParser";
 import { type CommandError, failureMessage } from "../../services/Commands";
-import { type CodeRow, CodeRows } from "../code/CodeRows";
+import { CodeRows } from "../code/CodeRows";
 import { paneErrorClass, paneHeaderClass, paneNoticeClass } from "../files/lib/styles";
 import { CopyPathButton } from "../files/PaneActions";
 import { PathLabel } from "../files/PathLabel";
 import { CenterState, LoadingState } from "../kit/CenterState";
 import { ChangeLabel, LineStats } from "./ChangeMark";
 import { type DiffFileEntry, entryDisplayPath } from "./lib/diffEntries";
-import { type DiffRow, diffRows } from "./lib/diffRows";
+import { codeRowOf } from "./lib/codeRowOf";
+import { diffRows } from "./lib/diffRows";
 import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel";
 
 type H = Html.H<GitDiffPanelMessage>;
-
-/** A deleted line's bar is dashed, so it differs from an added one's by more than its color. */
-const LINE_LOOKS: Record<DiffLineKind, Pick<CodeRow, "rowClass" | "numberClass" | "barClass">> = {
-  add: { rowClass: "bg-gr-bg", numberClass: "text-gr", barClass: "bg-gr" },
-  delete: {
-    rowClass: "bg-re-bg",
-    numberClass: "text-re",
-    barClass: "bg-[repeating-linear-gradient(to_bottom,var(--color-re)_0_2px,transparent_2px_4px)]",
-  },
-  context: { rowClass: "bg-bg", numberClass: "text-tx-3", barClass: "" },
-  meta: { rowClass: "bg-bg text-tx-2 italic", numberClass: "text-tx-3", barClass: "" },
-};
-
-const codeRowOf = (row: DiffRow): CodeRow =>
-  row._tag === "Line"
-    ? { ...LINE_LOOKS[row.kind], number: row.number, sign: row.sign, code: row.code }
-    : {
-        rowClass: "bg-bg-2 text-tx-2",
-        numberClass: "",
-        barClass: "",
-        number: null,
-        code: [{ text: row.text, scope: null }],
-      };
 
 /**
  * ```

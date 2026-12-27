@@ -12,22 +12,77 @@ export interface CodeRow {
   /** The whole row: its fill. The line number repeats it, so code scrolled sideways passes under it. */
   readonly rowClass: string;
   readonly number: number | null;
-  /** What a quote has before the line, for one that is of a file. */
+  /** In a diff, `+` or `-` for a line that was added or deleted, and a space for one that was not changed. */
   readonly sign?: string | undefined;
   readonly numberClass: string;
-  /** The mark before the number, as wide as `w-0.75`. */
-  readonly barClass: string;
+  /** Its fill and color. */
+  readonly signClass?: string | undefined;
+  /** The parts of the code that differ from the line it was before. */
+  readonly changedClass?: string | undefined;
   readonly code: CodeLine;
 }
 
 /** The code of a line, each token in its color. */
-const CodeText = <M>(h: Html.H<M>, line: CodeLine) =>
+const CodeText = <M>(h: Html.H<M>, { code, changedClass }: CodeRow) =>
   h.code.class("pl-3 pr-6 font-mono whitespace-pre").children(
-    line.map(({ text, scope }) => {
-      const className = scope === null ? undefined : tokenClass(scope);
-      return className === undefined ? text : h.span.class(className).children(text);
+    code.map(({ text, scope, changed }) => {
+      const color = scope === null ? undefined : tokenClass(scope);
+      const ground = changed === true ? changedClass : undefined;
+      return color === undefined && ground === undefined ? text : h.span.class(color, ground).children(text);
     }),
   );
+
+/** How many columns the widest line takes, the largest number, and the longest sign: 0 where no line has one. */
+const measure = (rows: ReadonlyArray<CodeRow>) => {
+  let columns = 0;
+  let digits = 0;
+  let signs = 0;
+  for (const row of rows) {
+    columns = Math.max(columns, columnsOf(row.code.map((token) => token.text).join(""), TAB_SIZE));
+    if (row.number !== null) digits = Math.max(digits, 2, String(row.number).length);
+    signs = Math.max(signs, row.sign?.length ?? 0);
+  }
+  return { columns, digits, signs };
+};
+
+/**
+ * ```
+ * div row
+ * ├─ span gutter  line number, sign (each only where some line has one)
+ * └─ code
+ * ```
+ */
+const Row = <M>(h: Html.H<M>, row: CodeRow, index: number, { digits, signs }: ReturnType<typeof measure>) =>
+  h.div
+    .key(String(index))
+    .attrs({ [LINE_SIGN]: row.sign, [LINE_NUMBER]: row.number === null ? undefined : String(row.number) })
+    .class("flex", row.rowClass)
+    .children(
+      h.span
+        .class("sticky left-0 shrink-0 flex select-none", row.rowClass)
+        .attr("aria-hidden", "true")
+        .children(
+          digits > 0 &&
+            h.span
+              .class("box-content pl-3 pr-1.5 text-right tabular-nums", row.numberClass)
+              .style({ width: `${digits}ch` })
+              .children(row.number === null ? "" : String(row.number)),
+          signs > 0 &&
+            h.span
+              .class("box-content px-1.75 whitespace-pre", row.signClass)
+              .style({ width: `${signs}ch` })
+              .children(row.sign ?? ""),
+        ),
+      CodeText(h, row),
+    );
+
+const linesClass = "min-w-full font-mono text-xs leading-5 tab-4";
+
+/** `div`: a few lines, all in the DOM and as many as there are, for a frame that scrolls them. */
+export const CodeLines = <M>(h: Html.H<M>, rows: ReadonlyArray<CodeRow>) => {
+  const widths = measure(rows);
+  return h.div.class(linesClass, "w-max").children(rows.map((row, index) => Row(h, row, index, widths)));
+};
 
 /**
  * Numbered lines of code that scroll both ways; the numbers stay at the left edge.
@@ -35,9 +90,7 @@ const CodeText = <M>(h: Html.H<M>, line: CodeLine) =>
  * ```
  * div viewport
  * └─ div lines (as wide as the longest line)
- *    └─ div row
- *       ├─ span gutter  bar, line number
- *       └─ code
+ *    └─ Row
  * ```
  */
 export const CodeRows = <M>(
@@ -50,12 +103,7 @@ export const CodeRows = <M>(
   },
 ) => {
   const { rows } = options;
-  let columns = 0;
-  let digits = 2;
-  for (const row of rows) {
-    columns = Math.max(columns, columnsOf(row.code.map((token) => token.text).join(""), TAB_SIZE));
-    if (row.number !== null) digits = Math.max(digits, String(row.number).length);
-  }
+  const widths = measure(rows);
   return virtualRows(h, {
     key: "lines",
     count: rows.length,
@@ -64,27 +112,8 @@ export const CodeRows = <M>(
     // Only some rows are drawn, so the width comes from the longest line rather than the rows.
     list: h.div
       .attrs({ "data-testid": options.testId, [COMMENTABLE]: options.commentable })
-      .class("min-w-full py-1 font-mono text-xs leading-5 tab-4")
-      .style({ width: `calc(${digits + columns}ch + 60px)` }),
-    row: (index) => {
-      const row = rows[index]!;
-      return h.div
-        .key(String(index))
-        .attrs({ [LINE_SIGN]: row.sign, [LINE_NUMBER]: row.number === null ? undefined : String(row.number) })
-        .class("flex", row.rowClass)
-        .children(
-          h.span
-            .class("sticky left-0 shrink-0 flex select-none", row.rowClass)
-            .attr("aria-hidden", "true")
-            .children(
-              h.span.class("w-0.75", row.barClass),
-              h.span
-                .class("box-content pl-3 pr-1 text-right tabular-nums", row.numberClass)
-                .style({ width: `${digits}ch` })
-                .children(row.number === null ? "" : String(row.number)),
-            ),
-          CodeText(h, row.code),
-        );
-    },
+      .class(linesClass, "py-1")
+      .style({ width: `calc(${widths.digits + widths.signs + widths.columns}ch + 72px)` }),
+    row: (index) => Row(h, rows[index]!, index, widths),
   });
 };

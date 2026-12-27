@@ -25,7 +25,6 @@ export const FileLines = Html.component({
         rowClass: "bg-bg",
         number: index + 1,
         numberClass: "text-tx-3",
-        barClass: "",
         code,
       })),
     });

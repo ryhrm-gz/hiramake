@@ -204,11 +204,12 @@ The app follows the Agents window of Cursor / Grok Build, drawn in Flexoki. Keep
 - Say "finished" by showing nothing: mark only what runs (`LoadingIcon` in blue), waits (a yellow dot, or the question icon where an answer is asked for) or failed (red text), and keep the words for screen readers with `sr-only`.
 - Toolbar and row actions are icons with a tooltip (`withTip`) and an `aria-label`; row actions appear on hover and on keyboard focus.
 - In a list of threads, one that runs has the `LoadingIcon` and 「実行中」 at its end, and any other how long ago it last did: in the history, in `ForwardMenu`, and in the app's menu for `@`.
-- How far a step of a plan is shows `StepMark`, in the plan's card and in the call that set it. A step under way is a still dot there, as a call goes on saying so long after it was.
-- What a button does is short: 「PR を作成」 (`GIT_OPERATION_LABELS`). Titles and sentences say 「プルリクエスト」. What a thread holds is a 「スレッド」, never a 「会話」.
 - Corners: `rounded-2xl` for cards and the composer, `rounded-[14px]` for menus (`menuClass`), `rounded-xl` for frames (code, a tool call's, notices, enlarged images) and toasts, `rounded-lg` for rows, tabs, buttons, tips, fields and lines of text that can be pressed, `rounded-sm` for what stands in a line of text (code, `tagClass`, a checkbox), `rounded-xs` for the changed part of a diff's line, and `rounded-full` for chips, badges and floating buttons.
 - Borders: `border-ui` for the cards and frames that are part of the page, `border-ui-2` for what floats over it, for fields, and for the composer with the cards that stand on it (`onComposerCardClass`).
 - The ring of the keyboard's focus is `focusRingClass`, or `insetFocusRingClass` for a row as wide as what scrolls or clips it. A button that closes a notice is `closeButtonClass`.
+- How far a step of a plan is shows `StepMark`, in the plan's card and in the call that set it. A step under way is a still dot there, as a call goes on saying so long after it was.
+- A diff's lines look the same everywhere: a column with `+` or `-` before the code, and its number before that where it is known. `codeRowOf` gives them to `CodeRows` in the side panel, and to `CodeLines` in a tool call. How many lines were added and deleted is `LineStats`.
+- What a button does is short: 「PR を作成」 (`GIT_OPERATION_LABELS`). Titles and sentences say 「プルリクエスト」. What a thread holds is a 「スレッド」, never a 「会話」.
 
 ## Colors (Flexoki)
 

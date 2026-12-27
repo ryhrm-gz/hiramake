@@ -304,13 +304,7 @@ test("a patch is drawn as a diff, and as it is when it has no hunks", () => {
     const patch = ["@@ -1,2 +1,2 @@", " keep", "-old line", "+new line", "\\ No newline at end of file"].join("\n");
     const s = yield* openedInput("apply_patch", { path: "/repo/src/a.ts", patch });
     s.expect(Locator.testId("tool-patch-diff"))
-      .toHaveText(/src\/a\.ts/)
-      .expect(Locator.text("@@ -1,2 +1,2 @@"))
-      .toExist()
-      .expect(Locator.text("old line"))
-      .toExist()
-      .expect(Locator.text("new line"))
-      .toExist()
+      .toHaveText(/src\/a\.ts.*1 keep2-old line2\+new line/)
       // Its backslash is part of the text
       .expect(Locator.text("\\", { exact: true }))
       .toBeAbsent();

@@ -1,25 +1,26 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { splitLines } from "../../parsers/CodeHighlighter";
-import { type DiffLineKind, parseUnifiedDiff, signOf } from "../../parsers/DiffParser";
+import { languageOf, splitLines } from "../../parsers/CodeHighlighter";
+import { parseUnifiedDiff } from "../../parsers/DiffParser";
 import {
   formatToolPath,
   type ParsedToolInput,
   summarizeToolInput,
-  type TextDiffRow,
 } from "../../parsers/ToolCallParser";
-import { LINE_NUMBER, LINE_SIGN, UNQUOTED } from "../comment/lib/commentable";
+import { CodeLines } from "../code/CodeRows";
+import { UNQUOTED } from "../comment/lib/commentable";
+import { LineStats } from "../git/ChangeMark";
+import { codeRowOf } from "../git/lib/codeRowOf";
+import { diffRows, textDiffRows } from "../git/lib/diffRows";
 import { codeBlockClass } from "../kit/lib/styles";
 import { tagClass } from "./lib/styles";
 import { StepMark } from "./StepMark";
 
-const diffCollapsedClass = "py-0.5 px-2.5 text-2xs text-tx-2 bg-bg-2 border-y border-ui select-none";
 const frameClass = "bg-bg border border-ui rounded-xl overflow-hidden";
 const frameHeaderClass = "flex items-center justify-between gap-2 py-1.25 px-2.5 bg-bg-2 border-b border-ui";
 const headerLeftClass = "min-w-0 flex items-center flex-wrap gap-1.5";
 const filePathClass = "font-mono text-xs font-semibold text-tx truncate";
 const headerRightClass = "shrink-0 flex items-center gap-1.5";
-const diffTableClass = "min-w-full w-max font-mono text-xs leading-[1.45]";
 const compactCardClass = "bg-bg border border-ui rounded-xl py-1.75 px-2.5 flex flex-col gap-1.5";
 const compactRowClass = "flex flex-wrap items-center gap-1.5 min-w-0";
 const inlineCodeClass = "font-mono text-xs bg-ui border border-ui-2 rounded-sm py-px px-1.5 wrap-anywhere";
@@ -28,11 +29,22 @@ const promptPreClass =
   "font-sans text-xs leading-[1.45] text-tx-2 whitespace-pre-wrap wrap-anywhere max-h-45 overflow-y-auto";
 const noteClass = "text-xs text-tx-2 wrap-anywhere";
 
-const diffSignClass = "shrink-0 w-5.5 text-center whitespace-pre select-none border-r border-ui";
-
 type Parsed<Tag extends ParsedToolInput["_tag"]> = Extract<ParsedToolInput, { readonly _tag: Tag }>;
 
 const MAX_WRITE_PREVIEW_LINES = 400;
+
+/** A longer diff is shown plain: a card that asks for approval is drawn again with each key typed in it. */
+const MAX_HIGHLIGHTED_DIFF = 32 * 1024;
+
+/** What to highlight `code` as, a change to `file`. */
+const shownLanguage = (file: string | null, code: string): string | null =>
+  file === null || code.length > MAX_HIGHLIGHTED_DIFF ? null : languageOf(file);
+
+const languageOfEdit = ({ filePath, edits }: Parsed<"Edit">): string | null =>
+  shownLanguage(
+    filePath,
+    edits.flatMap(({ diff }) => diff.rows.map((row) => (row._tag === "Line" ? row.text : ""))).join("\n"),
+  );
 
 const formatTimeout = (ms: number): string => {
   if (ms >= 1000) {
@@ -41,56 +53,6 @@ const formatTimeout = (ms: number): string => {
   }
   return `${ms}ms`;
 };
-
-const diffRowTone = (kind: DiffLineKind) => {
-  switch (kind) {
-    case "add":
-      return "bg-gr-bg text-gr-tx";
-    case "delete":
-      return "bg-re-bg text-re-tx";
-    case "meta":
-      return "text-tx-2 italic";
-    case "context":
-      return "text-tx-2";
-  }
-};
-
-const diffSignTone = (kind: DiffLineKind) => {
-  switch (kind) {
-    case "add":
-      return "bg-gr-bg-2 text-gr-tx";
-    case "delete":
-      return "bg-re-bg-2 text-re-tx";
-    default:
-      return "text-tx-3";
-  }
-};
-
-function renderTextDiffRow<Msg>(h: Html.H<Msg>, row: TextDiffRow, key: string) {
-  if (row._tag === "Collapsed") {
-    return h.div.key(key).class(diffCollapsedClass).children(`⋯ 変更なし ${row.count} 行`);
-  }
-
-  const inlineTone = row.kind === "add" ? "bg-gr-ui rounded-xs" : row.kind === "delete" ? "bg-re-ui rounded-xs" : false;
-  const sign = row.kind === "add" ? "+" : row.kind === "delete" ? "-" : " ";
-
-  return h.div
-    .key(key)
-    .attr(LINE_SIGN, sign)
-    .class("flex items-stretch", diffRowTone(row.kind))
-    .children(
-      h.span.class(diffSignClass, diffSignTone(row.kind)).children(sign),
-      h.pre
-        .class("px-2 whitespace-pre")
-        .children(
-          row.segments !== undefined
-            ? row.segments.map((seg, segIdx) =>
-                seg.changed ? h.span.key(`seg-${segIdx}`).class(inlineTone).children(seg.text) : seg.text,
-              )
-            : row.text,
-        ),
-    );
-}
 
 /**
  * A structured view of a tool's input (diffs, commands, file paths, ...) with a raw JSON toggle.
@@ -222,12 +184,7 @@ const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, cwd: string) => 
               ),
             h.div
               .class(headerRightClass)
-              .children(
-                parsed.totalAdditions > 0 &&
-                  h.span.class("font-mono text-2xs font-semibold text-gr-tx").children(`+${parsed.totalAdditions}`),
-                parsed.totalDeletions > 0 &&
-                  h.span.class("font-mono text-2xs font-semibold text-re-tx").children(`-${parsed.totalDeletions}`),
-              ),
+              .children(LineStats(h, { additions: parsed.totalAdditions, deletions: parsed.totalDeletions })),
           ),
       h.div
         .class("max-h-70 overflow-auto")
@@ -245,15 +202,9 @@ const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, cwd: string) => 
                       h.span(`編集 ${editIndex + 1} / ${parsed.edits.length}`),
                       edit.replaceAll && h.span.class(tagClass("warning")).children("replace all"),
                     ),
-                h.div
-                  .class(diffTableClass)
-                  .children(
-                    edit.diff.rows.length === 0
-                      ? h.div.class(diffCollapsedClass).children("(変更なし)")
-                      : edit.diff.rows.map((row, rowIndex) =>
-                          renderTextDiffRow(h, row, `row-${editIndex}-${rowIndex}`),
-                        ),
-                  ),
+                edit.diff.rows.length === 0
+                  ? h.div.class("py-0.5 px-2.5 text-2xs text-tx-2").children("変更はありません")
+                  : CodeLines(h, textDiffRows(edit.diff.rows, languageOfEdit(parsed)).map(codeRowOf)),
               ),
           ),
         ),
@@ -276,32 +227,9 @@ const PatchInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Patch">, cwd: string) =
             h.span.attr("title", parsed.filePath).class(filePathClass).children(formatToolPath(parsed.filePath, cwd)),
           ),
       unified.hunks.length > 0
-        ? h.div.class("max-h-70 overflow-auto").children(
-            h.div.class(diffTableClass).children(
-              unified.hunks.map((hunk, hunkIndex) =>
-                h.div.key(`hunk-${hunkIndex}`).children(
-                  h.div
-                    .class("py-0.75 px-2.5 bg-bl-bg text-bl-tx text-2xs border-y border-ui whitespace-pre")
-                    .children(hunk.header),
-                  hunk.lines.map((line, lineIndex) => {
-                    const number = line.newLine ?? line.oldLine;
-                    const sign = signOf(hunk, line);
-                    return h.div
-                      .key(`line-${hunkIndex}-${lineIndex}`)
-                      .attrs({
-                        [LINE_SIGN]: sign,
-                        [LINE_NUMBER]: number === null ? undefined : String(number),
-                      })
-                      .class("flex items-stretch", diffRowTone(line.kind))
-                      .children(
-                        h.span.class(diffSignClass, diffSignTone(line.kind)).children(sign ?? ""),
-                        h.pre.class("px-2 whitespace-pre").children(line.text),
-                      );
-                  }),
-                ),
-              ),
-            ),
-          )
+        ? h.div
+            .class("max-h-70 overflow-auto")
+            .children(CodeLines(h, diffRows(unified, shownLanguage(parsed.filePath, parsed.patch)).map(codeRowOf)))
         : h.pre.class(codeBlockClass("embedded")).children(h.code(parsed.patch)),
     );
 };

@@ -4,6 +4,8 @@ import { common, createLowlight } from "lowlight";
 interface CodeToken {
   readonly text: string;
   readonly scope: string | null;
+  /** In a diff's line, that the line had something else there before. */
+  readonly changed?: boolean;
 }
 
 export type CodeLine = ReadonlyArray<CodeToken>;

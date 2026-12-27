@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { diffRows } from "../src/components/git/lib/diffRows";
+import { diffRows, textDiffRows } from "../src/components/git/lib/diffRows";
 import {
   type CodeLine,
   columnsOf,
@@ -89,4 +89,29 @@ test("diffRows counts right when a hunk has no lines on one side", () => {
     "add 8 new",
   ]);
   expect(rowsOf("@@ -0,0 +1 @@", "+only")).toEqual(["add 1 only"]);
+});
+
+test("textDiffRows highlights an edit and marks what changed in a line, also within a word of the code", () => {
+  const line = (kind: "add" | "delete", parts: ReadonlyArray<readonly [text: string, changed: boolean]>) => ({
+    _tag: "Line" as const,
+    kind,
+    text: parts.map(([text]) => text).join(""),
+    segments: parts.map(([text, changed]) => ({ text, changed })),
+  });
+  const rows = textDiffRows(
+    [
+      { _tag: "Collapsed", count: 3 },
+      line("delete", [["const limit = 1", false], ["0", true], [";", false]]),
+      line("add", [["const limit = 1", false], ["25", true], [";", false]]),
+    ],
+    "ts",
+  );
+  const changedIn = (row: (typeof rows)[number]) =>
+    row._tag === "Gap" ? row.text : row.code.filter(({ changed }) => changed).map(({ text }) => text);
+  expect(rows.map(changedIn)).toEqual(["変更のない 3 行", ["0"], ["25"]]);
+  const [, , added] = rows;
+  if (added?._tag !== "Line") throw new Error("no line");
+  expect(added).toMatchObject({ number: null, sign: "+" });
+  expect(textOf(added.code)).toBe("const limit = 125;");
+  expect(added.code[0]).toMatchObject({ text: "const", scope: "keyword" });
 });
