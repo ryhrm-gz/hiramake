@@ -9,6 +9,9 @@ export const threadPaneClass = "[anchor-name:--thread-pane] [anchor-scope:--thre
 
 /** Covers the thread pane it is drawn in, from the top layer, where the pane cannot clip it; without one, the window. */
 export const overThreadPaneClass = "fixed [position-anchor:--thread-pane] [inset:anchor(inside,0px)]";
+/** Marks a thread's pane, by which `HoldComposer` finds it. */
+export const THREAD_PANE = "data-thread-pane";
+
 
 /** The id of the element a thread's timeline scrolls in. Popups in it keep inside it, as the app's composer is below. */
 export const TIMELINE_ID = "timeline";

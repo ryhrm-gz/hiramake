@@ -10,6 +10,8 @@ struct AttachmentTray: View {
     WrappingRow(spacing: 8) {
       ForEach(state.draft.attachments) { file in
         DraftFileView(file: file, image: model.uploads.image(file.key)) {
+          model.enlarged = file.key
+        } onRemove: {
           model.remove(file)
         }
         .disabled(state.sending)
@@ -25,6 +27,7 @@ struct AttachmentTray: View {
 private struct DraftFileView: View {
   let file: ComposerState.Draft.File
   let image: CGImage?
+  let onEnlarge: () -> Void
   let onRemove: () -> Void
   @State private var isHovered = false
   @Environment(\.isEnabled) private var isEnabled
@@ -32,7 +35,7 @@ private struct DraftFileView: View {
   var body: some View {
     Group {
       if let image {
-        Thumbnail(name: file.name, image: image)
+        Thumbnail(name: file.name, image: image, action: onEnlarge)
       } else {
         FileChip(name: file.name)
           .modifier(Pulsing(isOn: file.attachment == nil))
@@ -91,12 +94,10 @@ private struct FileChip: View {
 private struct Thumbnail: View {
   let name: String
   let image: CGImage
-  @State private var isEnlarged = false
+  let action: () -> Void
 
   var body: some View {
-    Button {
-      isEnlarged = true
-    } label: {
+    Button(action: action) {
       Image(decorative: image, scale: 1)
         .resizable()
         .scaledToFill()
@@ -107,16 +108,8 @@ private struct Thumbnail: View {
         .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(name)
+    .accessibilityLabel("\(name) を拡大")
     .help(name)
-    .popover(isPresented: $isEnlarged) {
-      let size = CGSize(width: image.width, height: image.height)
-      let scale = min(1, 640 / size.width, 480 / size.height)
-      Image(decorative: image, scale: 1)
-        .resizable()
-        .frame(width: size.width * scale, height: size.height * scale)
-        .accessibilityLabel(name)
-    }
   }
 }
 

@@ -1,7 +1,8 @@
-import type { ComposerPlace } from "@hiramake/protocol/window";
+import type { ComposerPlace, PagePlace } from "@hiramake/protocol/window";
 import { Effect, Queue, Schema, Stream } from "effect";
 import { Mount } from "effect/ui";
 import { showPart } from "../../app/lib/windowParts";
+import { THREAD_PANE } from "./styles";
 
 /** Tells the app where the element is, which keeps the room for the composer that the app lays over the page. */
 export const HoldComposer = Mount.makeStream(
@@ -9,6 +10,11 @@ export const HoldComposer = Mount.makeStream(
   { args: { id: Schema.String } },
   (element: HTMLElement, { id }) => showPart("ComposerPlace", placeChanges(element), id),
 );
+
+const placeOf = (element: Element): PagePlace => {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  return { x, y, width, height };
+};
 
 /** Where the element is, now and whenever that changes. */
 const placeChanges = (element: HTMLElement): Stream.Stream<{ readonly state: ComposerPlace }> =>
@@ -19,8 +25,8 @@ const placeChanges = (element: HTMLElement): Stream.Stream<{ readonly state: Com
         let nextFrame = 0;
         const report = () => {
           cancelAnimationFrame(nextFrame);
-          const { x, y, width, height } = element.getBoundingClientRect();
-          const state = { x, y, width, height, covered: isCovered(element) };
+          const pane = element.closest(`[${THREAD_PANE}]`) ?? document.documentElement;
+          const state = { ...placeOf(element), covered: isCovered(element), pane: placeOf(pane) };
           // What covers it fades out, and then goes without a word.
           if (state.covered) nextFrame = requestAnimationFrame(report);
           const next = JSON.stringify(state);

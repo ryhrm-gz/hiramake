@@ -33,7 +33,7 @@ import { QueuedMessagesNoDeps } from "./QueuedMessages";
 import { ThreadFooter, threadFooterRowClass } from "./ThreadFooter";
 import { ThreadPlan } from "./ThreadPlan";
 import { ThreadTimeline } from "./Timeline";
-import { threadColumnClass, threadPaneClass } from "./lib/styles";
+import { THREAD_PANE, threadColumnClass, threadPaneClass } from "./lib/styles";
 
 type H = Html.H<ThreadPanelMessage>;
 
@@ -185,7 +185,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
     const approvals = pendingApprovals(h.props);
     const atWork = delegatesAtWork(h.props);
     const stopping = h.isRunning(InterruptThread);
-    return h.section.class("flex-1 min-h-0 flex flex-col bg-bg", threadPaneClass).children(
+    return h.section.attr(THREAD_PANE, "").class("flex-1 min-h-0 flex flex-col bg-bg", threadPaneClass).children(
       h.div
         .key("own")
         .class(delegate === undefined ? "flex-1 min-h-0 flex flex-col" : "hidden")

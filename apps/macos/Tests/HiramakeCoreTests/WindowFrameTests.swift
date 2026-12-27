@@ -103,7 +103,9 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(composer.state.mentionable.map(\.provider) == [.antigravity])
   #expect(composer.state.threads == [ThreadName(threadId: "t-2", title: "Fix the login", provider: .claude)])
   #expect(menu.modelLabel == "Opus" && menu.effortLabel == nil && !menu.isFixed)
-  #expect(frame.composerPlaces["t1"] == ComposerPlace(x: 286.5, y: 600, width: 720, height: 96, covered: false))
+  #expect(frame.composerPlaces["t1"] == ComposerPlace(
+        x: 286.5, y: 600, width: 720, height: 96, covered: false,
+        pane: PagePlace(x: 260, y: 52, width: 773, height: 660)))
   let prompt = try #require(frame.gitPrompt)
   #expect(prompt.id == "m1" && prompt.state.text == "# コミット\n\n変更をコミットする。")
   #expect(prompt.state.button.frame == CGRect(x: 276.5, y: 320, width: 20, height: 20))
@@ -224,7 +226,8 @@ private func tellPrompt(_ frame: WindowFrame, _ id: String, isOpen: Bool = true)
 }
 
 @Test func aComposerThatGrowsKeepsItsPlace() {
-  let place = ComposerPlace(x: 10, y: 500, width: 700, height: 100, covered: false)
+  let place = ComposerPlace(
+    x: 10, y: 500, width: 700, height: 100, covered: false, pane: PagePlace(x: 0, y: 0, width: 720, height: 620))
   #expect(place.frame(height: 140, variant: .reply) == CGRect(x: 10, y: 460, width: 700, height: 140))
   #expect(place.frame(height: 140, variant: .start) == CGRect(x: 10, y: 480, width: 700, height: 140))
 }

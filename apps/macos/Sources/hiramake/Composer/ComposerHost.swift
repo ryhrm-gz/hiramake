@@ -2,7 +2,8 @@ import AppKit
 import HiramakeCore
 import SwiftUI
 
-/// Lies over the whole page, but is in the way only where the card, its menu and the usage below it are.
+/// Lies over the whole page, but is in the way only where the card, its menu, the usage below it and an enlarged image
+/// are.
 final class ComposerHost: NSHostingView<ComposerLayer> {
   private let model: ComposerModel
 
@@ -21,7 +22,7 @@ final class ComposerHost: NSHostingView<ComposerLayer> {
 
   override func hitTest(_ point: NSPoint) -> NSView? {
     let place = convert(point, from: superview)
-    let isOurs = [model.cardRect, model.menuRect, model.usageRect].contains { $0.contains(place) }
+    let isOurs = [model.cardRect, model.menuRect, model.usageRect, model.enlargedRect].contains { $0.contains(place) }
     return isOurs ? super.hitTest(point) : nil
   }
 
@@ -89,6 +90,14 @@ struct ComposerLayer: View {
           PromptMenu(
             model: model, card: card, window: window.size, toolbarHeight: toolbarHeight, opensUp: variant == .reply)
         }
+        let enlarged = composer.state.draft.attachments.first { $0.key == model.enlarged }
+        ZStack(alignment: .topLeading) {
+          if let enlarged, let image = model.uploads.image(enlarged.key), !place.covered {
+            EnlargedImage(model: model, name: enlarged.name, image: image, pane: place.pane.frame)
+              .transition(.opacity)
+          }
+        }
+        .animation(.timingCurve(0.22, 1, 0.36, 1, duration: enlarged == nil ? 0.15 : 0.25), value: enlarged?.key)
       }
     }
     .coordinateSpace(.named(Self.space))

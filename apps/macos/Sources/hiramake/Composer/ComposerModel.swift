@@ -24,9 +24,12 @@ final class ComposerModel {
   }
   /// Files are dragged over the card.
   var isDropTarget = false
+  /// The key of the file whose image is shown over the thread's pane.
+  var enlarged: String?
   /// Where the pointer is the composer's rather than the page's.
   @ObservationIgnored var cardRect = CGRect.zero
   @ObservationIgnored var menuRect = CGRect.zero
+  @ObservationIgnored var enlargedRect = CGRect.zero
   var usageRect: CGRect {
     CGRect(x: cardRect.maxX - usageWidth, y: cardRect.maxY, width: usageWidth, height: UsageLine.height)
   }

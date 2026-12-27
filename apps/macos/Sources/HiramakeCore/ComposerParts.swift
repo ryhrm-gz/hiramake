@@ -113,6 +113,8 @@ public struct ComposerPlace: Decodable, Equatable, Sendable {
   public let height: Double
   /// The page shows something over all of it, such as an enlarged image.
   public let covered: Bool
+  /// The thread's pane that the room is in, which an image of the message covers once it is enlarged.
+  public let pane: PagePlace
 
   /// Where a composer that is `height` high goes. While the page still has to make room for it, it already is where it
   /// will be: a reply keeps its bottom, and the other its middle.

@@ -14,8 +14,9 @@
 
 # The composer
 
-`Sources/hiramake/Composer` is the card a message is written in, for a new thread and for a reply. `ComposerHost` lies over the whole page and takes the pointer only where the card, its menu and the usage below it are. The page keeps the draft and sends it; what it knows and does is in `apps/ui/AGENTS.md` (`The composer`).
+`Sources/hiramake/Composer` is the card a message is written in, for a new thread and for a reply. `ComposerHost` lies over the whole page and takes the pointer only where the card, its menu, the usage below it and an enlarged image are. The page keeps the draft and sends it; what it knows and does is in `apps/ui/AGENTS.md` (`The composer`).
 
+- A click on an attached image shows it over the thread's pane (`EnlargedImage`), as the page does with one in the timeline (`AttachedImage.ts`). The page tells where the pane is (`ComposerPlace.pane`).
 - The page tells the card's place (`ComposerPlace`), and gets its height (`--composer-height`). While the page still has to make room, `ComposerPlace.frame` already has the card where it will be: a reply keeps its bottom, a new thread's its middle.
 - `PromptTextView` is an `NSTextView` with TextKit 1, whose attachment cells draw a file, a skill or a model as a chip (`MentionChip`). A chip is one character there; `PromptText` (`HiramakeCore`) turns the message into text and chips and back, in the forms the server reads. Each tab has a text box of its own, made from the page's draft when the tab is shown, so undo does not go back further than that.
 - A passage that is commented on in the page, of a reply, a tool or a diff, comes in the draft's text as a Markdown quote. Those in `draft.quotes` are chips too, and any other quote is the user's own text. Once one is added the text box takes the keyboard, and when `draft.submits` goes up the message is sent as with the send key. The page may ask for that before the composer is shown, so `WindowFrame.takeSubmit` keeps what was already done, not the text box.

@@ -26,7 +26,7 @@ import { composerEffort, composerModels, mentionableModels } from "./lib/modelMe
 import { threadsNamedIn } from "./lib/threadNames";
 import { ErrorAlert } from "./ErrorAlert";
 import { ThreadFooter } from "./ThreadFooter";
-import { newThreadColumnClass, threadPaneClass } from "./lib/styles";
+import { newThreadColumnClass, THREAD_PANE, threadPaneClass } from "./lib/styles";
 
 export const NewThreadPanelMessage = UiSchema.TaggedEnum({
   Acted: { action: ComposerAction },
@@ -187,7 +187,7 @@ export const NewThreadPanelNoDeps = Html.component({
   view: (h, model) => {
     const { id, cwd, connected } = h.props;
     return h.section
-      .attr("aria-label", "新しいスレッド")
+      .attrs({ "aria-label": "新しいスレッド", [THREAD_PANE]: "" })
       // As much room below as the toolbar takes above, so that the column is in the middle of the window.
       .class("flex-1 min-h-0 overflow-y-auto flex flex-col pb-(--toolbar-height) bg-bg", threadPaneClass)
       .children(

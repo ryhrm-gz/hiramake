@@ -307,7 +307,13 @@
         "y": 600,
         "width": 720,
         "height": 96,
-        "covered": false
+        "covered": false,
+        "pane": {
+          "x": 260,
+          "y": 52,
+          "width": 773,
+          "height": 660
+        }
       }
     },
     {
