@@ -99,9 +99,21 @@ final class MainWindow: NSObject {
         frame.perform(.dismissError)
       }
     }
+    // Only the shown agent is asked, so an unused one never starts a process.
+    Task { [weak self, usage, frame] in
+      for await provider in Observations({ frame.composer?.state.provider }) {
+        guard let self else { return }
+        usage.show(provider, refresh: isInFront)
+      }
+    }
     // A turn that ends has used some of the plan.
-    Task { [usage, frame] in
-      for await _ in Observations({ frame.sidebar?.runningCount }) { usage.refresh() }
+    Task { [weak self, usage, frame] in
+      var before = frame.sidebar?.runningCount
+      for await running in Observations({ frame.sidebar?.runningCount }) {
+        guard let self else { return }
+        defer { before = running }
+        if running != before, isInFront { usage.refresh() }
+      }
     }
     // So does a long one, and what the user does elsewhere.
     Task { [weak self] in
@@ -130,7 +142,10 @@ final class MainWindow: NSObject {
   /// Whether the user can see it, if they look at the screen at all.
   var isInFront: Bool { NSApp.isActive && window.isVisible }
 
-  @objc private func frontChanged() { pageWindow.setInFront(isInFront) }
+  @objc private func frontChanged() {
+    pageWindow.setInFront(isInFront)
+    if isInFront { usage.refresh() }
+  }
 
   /// Has the page show the thread or the pull request, now or as soon as it is loaded.
   func open(_ subject: NoticeSubject) {
@@ -157,7 +172,7 @@ final class MainWindow: NSObject {
     if client == nil { isPageCurrent = false }
     server = client
     composer.connect(to: client)
-    usage.connect(to: client)
+    usage.connect(to: client, refresh: isInFront)
   }
 
   /// From the menu.

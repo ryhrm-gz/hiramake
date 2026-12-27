@@ -108,30 +108,36 @@ public final class UsageStore {
   public private(set) var usage: [ProviderKind: ProviderUsage] = [:]
 
   @ObservationIgnored private var source: (any UsageSource)?
+  @ObservationIgnored private var shown: ProviderKind?
   @ObservationIgnored private var reads: [ProviderKind: Task<Void, Never>] = [:]
 
   public init() {}
 
   /// Nil while no server runs.
-  public func connect(to source: (any UsageSource)?) {
+  public func connect(to source: (any UsageSource)?, refresh shouldRefresh: Bool = true) {
     for read in reads.values { read.cancel() }
     reads = [:]
     self.source = source
-    if source == nil { usage = [:] } else { refresh() }
+    if source == nil { usage = [:] } else if shouldRefresh { refresh() }
   }
 
-  /// Each agent answers in its own time, and none is asked again before it has.
+  /// The agent whose usage the composer shows now. Only that one is asked, so unused agents never start a process.
+  public func show(_ provider: ProviderKind?, refresh shouldRefresh: Bool = true) {
+    guard provider != shown else { return }
+    shown = provider
+    if shouldRefresh { refresh() }
+  }
+
+  /// Asks for the shown agent's usage, unless a read for it is already on its way.
   public func refresh() {
-    guard let source else { return }
-    for provider in ProviderKind.allCases where reads[provider] == nil {
-      reads[provider] = Task {
-        let answer = try? await source.usage(of: provider)
-        // Of a server that is gone.
-        if Task.isCancelled { return }
-        reads[provider] = nil
-        // What was last known stays while the server can't be asked, as while it starts anew in development.
-        if let answer, usage[provider] != answer { usage[provider] = answer }
-      }
+    guard let source, let provider = shown, reads[provider] == nil else { return }
+    reads[provider] = Task {
+      let answer = try? await source.usage(of: provider)
+      // Of a server that is gone.
+      if Task.isCancelled { return }
+      reads[provider] = nil
+      // What was last known stays while the server can't be asked, as while it starts anew in development.
+      if let answer, usage[provider] != answer { usage[provider] = answer }
     }
   }
 

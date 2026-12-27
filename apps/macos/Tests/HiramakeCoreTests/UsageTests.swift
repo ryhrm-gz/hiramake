@@ -79,31 +79,66 @@ private actor FakeSource: UsageSource {
 @Suite struct UsageStoreTests {
   private let used = ProviderUsage(windows: [UsageWindow(kind: .weekly, usedPercent: 22)])
 
-  @Test func whatIsKnownStaysUntilThereIsSomethingNewer() async {
+  @Test func onlyTheShownAgentIsAskedAndWhatIsKnownStays() async {
     let source = FakeSource([.claude: used])
     let store = UsageStore()
     store.connect(to: source)
-    // They are on their way already.
+    store.refresh()
+    await store.settle()
+    #expect(await source.reads.isEmpty)
+
+    store.show(.claude)
+    // Already on its way, and showing the same agent again does not ask twice.
+    store.show(.claude)
     store.refresh()
     await store.settle()
     #expect(store.usage == [.claude: used])
-    #expect(await source.reads.count == ProviderKind.allCases.count)
+    #expect(await source.reads == [.claude])
 
     await source.set(nil, for: .claude)
     await source.set(ProviderUsage(windows: []), for: .antigravity)
     store.refresh()
     await store.settle()
+    #expect(store.usage == [.claude: used])
+    #expect(await source.reads == [.claude, .claude])
+
+    store.show(.antigravity)
+    await store.settle()
     #expect(store.usage == [.claude: used, .antigravity: ProviderUsage(windows: [])])
     #expect(store.usage[.antigravity]?.isEmpty == true)
+    #expect(await source.reads == [.claude, .claude, .antigravity])
   }
 
-  @Test func withoutAServerNothingIsKnown() async {
+  @Test func showingInTheBackgroundWaitsForARefresh() async {
+    let source = FakeSource([.claude: used])
     let store = UsageStore()
-    store.connect(to: FakeSource([.claude: used]))
+    store.connect(to: source, refresh: false)
+    store.show(.claude, refresh: false)
     await store.settle()
+    #expect(await source.reads.isEmpty)
+
+    store.refresh()
+    await store.settle()
+    #expect(store.usage == [.claude: used])
+    #expect(await source.reads == [.claude])
+  }
+
+  @Test func withoutAServerNothingIsKnownAndReconnectAsksTheShownAgent() async {
+    let source = FakeSource([.claude: used])
+    let store = UsageStore()
+    store.show(.claude)
+    store.connect(to: source)
+    await store.settle()
+    #expect(store.usage == [.claude: used])
+
     store.connect(to: nil)
     store.refresh()
     await store.settle()
     #expect(store.usage.isEmpty)
+
+    store.connect(to: source)
+    await store.settle()
+    #expect(store.usage == [.claude: used])
+    #expect(await source.reads == [.claude, .claude])
   }
 }
