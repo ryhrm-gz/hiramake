@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer, Queue, Stream } from "effect";
+import { Effect, Fiber, Layer, Queue, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import { emptyWorkspace, ProviderUnavailable, type StoredEvent, type UsageWindow } from "@hiramake/protocol";
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
@@ -205,4 +205,198 @@ test("an agent is asked again only when its usage may have changed", async () =>
       expect((yield* usage.read("claude")).error).toBeNull();
     }).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped, Effect.provide(TestClock.layer()), Effect.runPromise);
+});
+
+test("repeated usage failures back off exponentially up to 15 minutes and reset on success", async () => {
+  let reads = 0;
+  let error: string | null = "rate limited";
+
+  await Effect.gen(function* () {
+    const events = yield* Queue.unbounded<StoredEvent>();
+    const turnEnds = () =>
+      Queue.offer(events, {
+        seq: 1,
+        at: "",
+        event: { _tag: "TurnCompleted", threadId: "claude-thread", turnId: "turn", status: "completed" },
+      }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow));
+    const layer = UsageService.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.mock(EventStore, {
+            live: Stream.fromQueue(events),
+            workspace: Effect.succeed({
+              ...emptyWorkspace,
+              threads: new Map([["claude-thread", { provider: "claude" } as any]]),
+            }),
+          }),
+          Layer.mock(ClaudeAdapter, {
+            kind: "claude",
+            checkInstalled: Effect.void,
+            readUsage: Effect.suspend(() => {
+              reads++;
+              return error === null
+                ? Effect.succeed([{ kind: "fiveHour", models: null, usedPercent: 10, resetsAt: null } satisfies UsageWindow])
+                : Effect.fail(new UsageReadFailed({ message: error }));
+            }),
+          }),
+          Layer.mock(AntigravityAdapter, {
+            kind: "antigravity",
+            checkInstalled: Effect.fail(new ProviderUnavailable({ provider: "antigravity", message: "missing" })),
+          }),
+        ),
+      ),
+    );
+
+    yield* Effect.gen(function* () {
+      const usage = yield* UsageService;
+      const readAfter = (time: `${number} ${"seconds" | "minute" | "minutes"}`) =>
+        TestClock.adjust(time).pipe(
+          Effect.andThen(usage.read("claude")),
+          Effect.map(() => reads),
+        );
+
+      yield* TestClock.adjust("1 second");
+      // Failure 1 -> wait 1m; 2 -> 2m; 3 -> 4m; 4 -> 8m; 5 -> 15m; 6 -> 15m.
+      expect(yield* readAfter("0 seconds")).toBe(1);
+      expect(yield* readAfter("59 seconds")).toBe(1);
+      expect(yield* readAfter("1 seconds")).toBe(2);
+
+      // Even a completed turn does not bypass backoff while failing.
+      yield* turnEnds();
+      expect(yield* readAfter("1 minute")).toBe(2);
+      expect(yield* readAfter("1 minute")).toBe(3);
+
+      expect(yield* readAfter("3 minutes")).toBe(3);
+      expect(yield* readAfter("1 minute")).toBe(4);
+
+      expect(yield* readAfter("7 minutes")).toBe(4);
+      expect(yield* readAfter("1 minute")).toBe(5);
+
+      expect(yield* readAfter("14 minutes")).toBe(5);
+      expect(yield* readAfter("1 minute")).toBe(6);
+
+      expect(yield* readAfter("14 minutes")).toBe(6);
+      error = null;
+      expect(yield* readAfter("1 minute")).toBe(7);
+
+      // A successful read resets backoff to the normal 1-minute floor.
+      error = "transient";
+      yield* turnEnds();
+      expect(yield* readAfter("1 minute")).toBe(8);
+      expect(yield* readAfter("1 minute")).toBe(9);
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.scoped, Effect.provide(TestClock.layer()), Effect.runPromise);
+});
+
+test("backoff wait starts from when a slow read finishes, not when it began", async () => {
+  let reads = 0;
+
+  await Effect.gen(function* () {
+    const layer = UsageService.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.mock(EventStore, { live: Stream.empty, workspace: Effect.succeed(emptyWorkspace) }),
+          Layer.mock(ClaudeAdapter, {
+            kind: "claude",
+            checkInstalled: Effect.void,
+            readUsage: Effect.sleep("30 seconds").pipe(
+              Effect.andThen(
+                Effect.suspend(() => {
+                  reads++;
+                  return Effect.fail(new UsageReadFailed({ message: "timeout" }));
+                }),
+              ),
+            ),
+          }),
+          Layer.mock(AntigravityAdapter, {
+            kind: "antigravity",
+            checkInstalled: Effect.fail(new ProviderUnavailable({ provider: "antigravity", message: "missing" })),
+          }),
+        ),
+      ),
+    );
+
+    yield* Effect.gen(function* () {
+      const usage = yield* UsageService;
+      const first = yield* Effect.forkChild(usage.read("claude"));
+      yield* TestClock.adjust("30 seconds");
+      yield* Fiber.await(first);
+      expect(reads).toBe(1);
+
+      // 30s after completion is still within the 1m wait even though 60s have passed since start.
+      yield* TestClock.adjust("30 seconds");
+      yield* usage.read("claude");
+      expect(reads).toBe(1);
+
+      yield* TestClock.adjust("29 seconds");
+      yield* usage.read("claude");
+      expect(reads).toBe(1);
+
+      // 60s after completion (t=90s): it retries.
+      yield* TestClock.adjust("1 second");
+      const second = yield* Effect.forkChild(usage.read("claude"));
+      yield* TestClock.adjust("30 seconds");
+      yield* Fiber.await(second);
+      expect(reads).toBe(2);
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.scoped, Effect.provide(TestClock.layer()), Effect.runPromise);
+});
+
+test("ClaudeAdapter reuses an open session for usage without spawning another process", async () => {
+  let spawned = 0;
+  let usageError: Error | null = null;
+  let percent = 25;
+
+  const fakeQuery = ((_args: unknown) => {
+    spawned++;
+    let finish!: () => void;
+    const done = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const gen = (async function* () {
+      await done;
+    })();
+    return Object.assign(gen, {
+      close: () => finish(),
+      usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => {
+        if (usageError !== null) throw usageError;
+        return { rate_limits: { five_hour: { utilization: percent, resets_at: null } } };
+      },
+    });
+  }) as any;
+
+  await Effect.gen(function* () {
+    const adapter = yield* ClaudeAdapter;
+    yield* adapter.startSession({
+      threadId: "t1",
+      cwd: dir,
+      attachmentsDirectory: dir,
+      environment: {},
+      mcp: { url: "http://127.0.0.1", authorization: "Bearer test" },
+      onUnexpectedExit: () => Effect.void,
+    });
+    expect(spawned).toBe(1);
+
+    expect(yield* adapter.readUsage).toEqual([{ kind: "fiveHour", models: null, usedPercent: 25, resetsAt: null }]);
+    expect(spawned).toBe(1);
+
+    // An error from a live session does not spawn a second probe request.
+    usageError = new Error("429");
+    const err = yield* Effect.flip(adapter.readUsage);
+    expect(err.message).toContain("429");
+    expect(spawned).toBe(1);
+
+    // Once the session is stopped, readUsage falls back to a probe process.
+    yield* adapter.stopSession("t1");
+    usageError = null;
+    percent = 40;
+    expect(yield* adapter.readUsage).toEqual([{ kind: "fiveHour", models: null, usedPercent: 40, resetsAt: null }]);
+    expect(spawned).toBe(2);
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      ClaudeAdapter.layerWith(fakeQuery).pipe(Layer.provide(Layer.mock(EventStore, { append: () => Effect.succeed(1) }))),
+    ),
+    Effect.runPromise,
+  );
 });

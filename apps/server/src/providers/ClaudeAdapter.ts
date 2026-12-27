@@ -809,16 +809,32 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
         });
 
         const usageFailed = (message: string) => new UsageReadFailed({ message });
-        const readUsage = withProbe(
-          process.cwd(),
-          "使用量",
-          usageFailed,
-          (query) => query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }),
-          signInOnly,
-        ).pipe(
-          Effect.flatMap((answer) => claudeUsageWindows(answer).pipe(explained(usageFailed))),
-          Effect.withSpan("ClaudeAdapter.readUsage"),
-        );
+        const askUsage = (query: Query) =>
+          query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true });
+        const probeUsage = withProbe(process.cwd(), "使用量", usageFailed, askUsage, signInOnly);
+        const readUsage = Effect.gen(function* () {
+          // Reuse a running Claude process when one is open rather than spawning another.
+          const open = [...sessions.values()].filter((s) => !s.closed);
+          const existing = open.find((s) => s.turnId === null) ?? open[0];
+          const raw =
+            existing !== undefined
+              ? yield* Effect.tryPromise({
+                  try: () => askUsage(existing.query),
+                  catch: (err) => usageFailed(`Claude の使用量を取得できませんでした: ${String(err)}`),
+                }).pipe(
+                  explained(usageFailed),
+                  Effect.timeoutOrElse({
+                    duration: "15 seconds",
+                    orElse: () => Effect.fail(usageFailed("Claude の使用量の取得がタイムアウトしました")),
+                  }),
+                  Effect.catchIf(
+                    () => existing.closed,
+                    () => probeUsage,
+                  ),
+                )
+              : yield* probeUsage;
+          return yield* claudeUsageWindows(raw).pipe(explained(usageFailed));
+        }).pipe(Effect.withSpan("ClaudeAdapter.readUsage"));
 
         return ClaudeAdapter.of({
           kind: "claude",

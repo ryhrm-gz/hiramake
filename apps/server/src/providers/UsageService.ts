@@ -5,18 +5,24 @@ import { AntigravityAdapter } from "./AntigravityAdapter";
 import { ClaudeAdapter } from "./ClaudeAdapter";
 import type { ProviderAdapter } from "./ProviderAdapter";
 
-/** Each read starts a process of the agent, so there is at most one in this time. */
+/** Each read may start a process of the agent, so there is at most one in this time. */
 const MIN_AGE = Duration.toMillis("1 minute");
 /** The user may also use the agent elsewhere, and a turn uses more while it runs. */
 const MAX_AGE = Duration.toMillis("5 minutes");
+/** Longest wait between retries while reads keep failing. */
+const MAX_RETRY = Duration.toMillis("15 minutes");
 
 const nothing: ProviderUsage = { windows: [], error: null };
 
 interface Reading {
   readonly usage: ProviderUsage;
-  /** When it was asked for. */
+  /** When the read finished. */
   readonly at: number;
+  /** How many reads in a row failed. */
+  readonly failures: number;
 }
+
+const retryWait = (failures: number) => Math.min(MIN_AGE * 2 ** (failures - 1), MAX_RETRY);
 
 /** What is used of the user's plan with each agent, read again only when it may have changed. */
 export class UsageService extends Context.Service<
@@ -49,25 +55,33 @@ export class UsageService extends Context.Service<
         Effect.forkScoped({ startImmediately: true }),
       );
 
-      const isCurrent = (provider: ProviderKind, { usage, at }: Reading, now: number) => {
+      const isCurrent = (provider: ProviderKind, { failures, at }: Reading, now: number) => {
         const age = now - at;
+        if (failures > 0) return age < retryWait(failures);
         if (age < MIN_AGE) return true;
-        return age < MAX_AGE && usage.error === null && (lastTurnEnds.get(provider) ?? 0) < at;
+        return age < MAX_AGE && (lastTurnEnds.get(provider) ?? 0) < at;
       };
 
-      const ask = (provider: ProviderKind, before: ProviderUsage, now: number): Effect.Effect<ProviderUsage> => {
+      const ask = (provider: ProviderKind, before: ProviderUsage): Effect.Effect<ProviderUsage> => {
         const adapter = adapters[provider];
         return adapter.checkInstalled.pipe(
           Effect.matchEffect({
             onFailure: () => Effect.succeed(nothing),
             onSuccess: () =>
               adapter.readUsage.pipe(
-                Effect.match({
-                  onSuccess: (windows): ProviderUsage => ({ windows, error: null }),
-                  onFailure: ({ message }): ProviderUsage => ({
-                    windows: before.windows.filter(({ resetsAt }) => resetsAt === null || Date.parse(resetsAt) > now),
-                    error: message,
-                  }),
+                Effect.matchEffect({
+                  onSuccess: (windows) => Effect.succeed<ProviderUsage>({ windows, error: null }),
+                  onFailure: ({ message }) =>
+                    Clock.currentTimeMillis.pipe(
+                      Effect.map(
+                        (now): ProviderUsage => ({
+                          windows: before.windows.filter(
+                            ({ resetsAt }) => resetsAt === null || Date.parse(resetsAt) > now,
+                          ),
+                          error: message,
+                        }),
+                      ),
+                    ),
                 }),
               ),
           }),
@@ -78,8 +92,10 @@ export class UsageService extends Context.Service<
         const now = yield* Clock.currentTimeMillis;
         const last = readings.get(provider);
         if (last !== undefined && isCurrent(provider, last, now)) return last.usage;
-        const usage = yield* ask(provider, last?.usage ?? nothing, now);
-        readings.set(provider, { usage, at: now });
+        const usage = yield* ask(provider, last?.usage ?? nothing);
+        const at = yield* Clock.currentTimeMillis;
+        const failures = usage.error === null ? 0 : (last?.failures ?? 0) + 1;
+        readings.set(provider, { usage, at, failures });
         return usage;
       });
 
