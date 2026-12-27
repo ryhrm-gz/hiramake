@@ -379,7 +379,8 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               pathToClaudeCodeExecutable: executable,
               cwd,
               additionalDirectories: [attachmentsDirectory],
-              env: { ...process.env, ...environment },
+              // Newer models get no tools to keep a plan with, unless asked for; the page shows what they put in it.
+              env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1", ...process.env, ...environment },
               systemPrompt: HRMK_INSTRUCTIONS,
               ...(model ? { model } : {}),
               ...(effort ? { effort } : {}),
