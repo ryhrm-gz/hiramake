@@ -16,5 +16,5 @@ The command that agents (in a thread) and the user (in a terminal of the app) st
 
 - What an agent can do for the user, it can do only in a turn the user asked for. In one that another agent asked for (`fromThread` on the message) the server refuses everything but looking. A new command that changes something calls `askedByUser` too.
 - An agent never gets around its permission mode through another thread (`permissionModes.ts`).
-- Help, errors and what the user reads are in Japanese. Guides, and the names of the fields in the output, are in English.
+- Help, errors, guides and output are all in English.
 - With a new command, or another way for one to work, change the guide that tells of it.

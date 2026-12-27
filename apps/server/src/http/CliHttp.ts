@@ -13,7 +13,7 @@ const AuthorizationLive = Layer.effect(
         const caller = access.callerOf(Redacted.value(credential));
         if (caller === undefined) {
           return yield* new CallerUnknown({
-            message: "hiramake が再起動されました。スレッドまたはターミナルを開き直してください",
+            message: "hiramake was restarted. Reopen the thread or terminal",
           });
         }
         return yield* Effect.provideService(httpEffect, CurrentCaller, caller);

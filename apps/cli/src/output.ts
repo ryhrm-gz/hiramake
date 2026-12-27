@@ -33,7 +33,7 @@ export const showStatus = ({ project, worktree, baseBranch, thread, askedBy }: C
 export const showProjects = (projects: ReadonlyArray<CliProject>): string =>
   list(
     projects.map(({ name, path, branch }) => fields({ project: name, path, branch: branch ?? DETACHED })),
-    "プロジェクトはありません",
+    "No projects",
   );
 
 export const showWorktrees = (worktrees: ReadonlyArray<CliWorktree>): string =>
@@ -41,7 +41,7 @@ export const showWorktrees = (worktrees: ReadonlyArray<CliWorktree>): string =>
     worktrees.map(({ path, branch, main, setup, threads }) =>
       fields({ worktree: `${path}${main ? " (main worktree)" : ""}`, branch: branch ?? DETACHED, setup, threads }),
     ),
-    "Worktree はありません",
+    "No worktrees",
   );
 
 export const showCreated = ({ path, branch, baseBranch, threadId }: CreatedWorktree): string =>
@@ -59,7 +59,7 @@ const threadFields = ({ id, title, provider, model, status, path, queuedMessages
 export const showThreads = (threads: ReadonlyArray<CliThread>): string =>
   list(
     threads.map((thread) => fields(threadFields(thread))),
-    "スレッドはありません",
+    "No threads",
   );
 
 export const showConversation = (thread: CliThread, messages: ReadonlyArray<CliMessage>): string =>

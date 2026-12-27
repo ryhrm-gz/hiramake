@@ -43,26 +43,29 @@ const reasonOf = (err: ServiceError): string => {
   switch (err._tag) {
     case "ProjectNotFound":
     case "InvalidProjectPath":
-      return `プロジェクトが見つかりません: ${err.cwd}`;
+      return `Project not found: ${err.cwd}`;
     case "NotAGitRepository":
-      return `Git リポジトリではありません: ${err.cwd}`;
+      return `Not a Git repository: ${err.cwd}`;
     case "WorktreeNotFound":
-      return `Worktree が見つかりません: ${err.path}`;
+      return `Worktree not found: ${err.path}`;
     case "WorktreeInUse":
       return err.use === "threads"
-        ? `スレッドがある Worktree は削除できません: ${err.path}`
-        : `未コミットの変更または独自のコミットがある Worktree は削除できません: ${err.path}`;
+        ? `Cannot remove a worktree that has threads: ${err.path}`
+        : `Cannot remove a worktree with uncommitted changes or its own commits: ${err.path}`;
     case "ThreadNotFound":
-      return `スレッドが見つかりません: ${err.threadId}`;
+      return `Thread not found: ${err.threadId}`;
     case "ThreadArchived":
-      return `Worktree が削除されたスレッドには送信できません: ${err.threadId}`;
+      return `Cannot send to a thread whose worktree was removed: ${err.threadId}`;
     case "TurnInProgress":
-      return `スレッドは実行中です: ${err.threadId}`;
+      return `Thread is already running: ${err.threadId}`;
     case "AttachmentNotFound":
-      return `添付ファイルが見つかりません: ${err.id}`;
+      return `Attachment not found: ${err.id}`;
+    case "ProviderUnavailable": {
+      const name = err.provider === "claude" ? "Claude Code" : "Antigravity CLI";
+      return `${name} is not installed`;
+    }
     case "WorktreeCreationFailed":
     case "WorktreeRemovalFailed":
-    case "ProviderUnavailable":
       return err.message;
   }
 };
@@ -138,7 +141,7 @@ export class CliService extends Context.Service<
       const findThread = (workspace: WorkspaceState, threadId: string) => {
         const thread = workspace.threads.get(threadId);
         return thread === undefined
-          ? Effect.fail(failed(`スレッドが見つかりません: ${threadId}`))
+          ? Effect.fail(failed(`Thread not found: ${threadId}`))
           : Effect.succeed(thread);
       };
 
@@ -157,16 +160,16 @@ export class CliService extends Context.Service<
         if (named === undefined) {
           const place = yield* placeOf(workspace, caller);
           return (
-            place?.project ?? (yield* failed("プロジェクトのフォルダ内ではありません。--project で指定してください"))
+            place?.project ?? (yield* failed("Not inside a project directory. Specify --project"))
           );
         }
         const at = placeAt(workspace, named);
         if (at !== undefined) return at.project;
         const [project, ...others] = orderedProjects(workspace).filter(({ cwd }) => basename(cwd) === named);
-        if (project === undefined) return yield* failed(`プロジェクトが見つかりません: ${named}`);
+        if (project === undefined) return yield* failed(`Project not found: ${named}`);
         if (others.length === 0) return project;
         const paths = [project, ...others].map(({ cwd }) => cwd).join(", ");
-        return yield* failed(`「${named}」というプロジェクトが複数あります。パスで指定してください: ${paths}`);
+        return yield* failed(`Multiple projects named "${named}". Specify a path: ${paths}`);
       });
 
       const askedBy = (threadId: string) =>
@@ -182,7 +185,7 @@ export class CliService extends Context.Service<
         const other = yield* askedBy(caller.threadId);
         if (other === null) return thread;
         return yield* failed(
-          `このターンはユーザーではなく別のスレッド（${other}）のエージェントから依頼されたものであるため、作成・送信・削除はできません。必要であればユーザーに伝えてください`,
+          `This turn was requested by the agent of another thread (${other}), not by the user, so creating, sending, and removing are not allowed. Tell the user if needed`,
         );
       });
 
@@ -271,7 +274,7 @@ export class CliService extends Context.Service<
         const workspace = yield* store.workspace;
         const place = path === undefined ? yield* placeOf(workspace, caller) : placeAt(workspace, path);
         if (place === undefined) {
-          return yield* failed(`プロジェクトのフォルダでも Worktree でもありません: ${path ?? "現在の場所"}`);
+          return yield* failed(`Not a project or worktree directory: ${path ?? "current location"}`);
         }
         const cwd = place.worktree?.path ?? place.project.cwd;
         return { threadId: yield* start(from, cwd, thread), path: cwd };
@@ -283,12 +286,12 @@ export class CliService extends Context.Service<
         text: string,
       ) {
         const from = yield* askedByUser(caller);
-        if (from?.threadId === threadId) return yield* failed("自分のスレッドには送信できません");
+        if (from?.threadId === threadId) return yield* failed("Cannot send a message to your own thread");
         const workspace = yield* store.workspace;
         const to = yield* findWritable(workspace, threadId).pipe(explained);
         if (from !== null && isFreer(permissionModeOf(workspace, to), permissionModeOf(workspace, from))) {
           return yield* failed(
-            "送信先のスレッドは、このスレッドより広い権限モードで動いているため送信できません。ユーザーに伝えてください",
+            "Cannot send to a thread running in a freer permission mode than this thread. Tell the user",
           );
         }
         yield* providers.queueMessage(threadId, { text, fromThread: from?.threadId }).pipe(explained);

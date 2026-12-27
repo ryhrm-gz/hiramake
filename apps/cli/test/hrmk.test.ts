@@ -69,7 +69,7 @@ test("the guides can be read anywhere, and the rest says where it works", async 
   expect(worktree.out).toStartWith("# Worktrees");
   expect(thread.out).toStartWith("# Threads");
   expect(status).toMatchObject({ code: 1, out: "" });
-  expect(status.err).toContain("hiramake のスレッドかターミナルの中で");
+  expect(status.err).toContain("inside a hiramake thread or terminal");
 });
 
 test("a worktree is created with what was given, and shown as text or as JSON", async () => {
@@ -113,26 +113,26 @@ test("a command that can't be meant asks the server for nothing", async () => {
   ]);
   expect(results.map(({ code }) => code)).toEqual(results.map(() => 1));
   expect(results.every(({ err }) => err !== "")).toBe(true);
-  expect(results[0]!.err).toContain("同時に指定できません");
+  expect(results[0]!.err).toContain("Cannot specify both --prompt and --from-file");
   expect(asked).toEqual([]);
 });
 
 test("why the server refused, or that it is gone, goes to stderr", async () => {
   answer = {
     status: 422,
-    body: { _tag: "CommandFailed", message: "スレッドがあるワークツリーは削除できません: /wt/a" },
+    body: { _tag: "CommandFailed", message: "Cannot remove a worktree that has threads: /wt/a" },
   };
   const refused = await hrmk(["worktree", "discard", "/wt/a", "--json"]);
   expect(refused).toMatchObject({ code: 1, out: "" });
-  expect(refused.err).toContain("スレッドがあるワークツリーは削除できません: /wt/a");
+  expect(refused.err).toContain("Cannot remove a worktree that has threads: /wt/a");
   expect(refused.err).not.toContain("callers-token");
 
-  answer = { status: 401, body: { _tag: "CallerUnknown", message: "開き直してください" } };
-  expect((await hrmk(["status"])).err).toContain("開き直してください");
+  answer = { status: 401, body: { _tag: "CallerUnknown", message: "Reopen the thread or terminal" } };
+  expect((await hrmk(["status"])).err).toContain("Reopen the thread or terminal");
 
   const gone = await hrmk(["status"], { env: { ...inApp, [CLI_ENV.url]: "http://127.0.0.1:1" } });
   expect(gone.code).toBe(1);
-  expect(gone.err).toContain("hiramake に接続できません");
+  expect(gone.err).toContain("Cannot connect to hiramake");
   expect(gone.err).not.toContain("callers-token");
 });
 

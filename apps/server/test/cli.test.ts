@@ -165,10 +165,10 @@ test("a worktree is created on the named branch, or with a thread that is told w
       expect(read.messages).toMatchObject([{ from: "user", fromThread: threadId, text: "slow export" }]);
 
       const refused = yield* Effect.flip(cli.discardWorktree({ payload: { path: handedOver.path } }));
-      expect(refused.message).toContain("スレッドがある");
+      expect(refused.message).toContain("has threads");
       commitFile(plain.path, "a.txt", "a");
       expect((yield* Effect.flip(cli.discardWorktree({ payload: { path: plain.path } }))).message).toContain(
-        "コミット",
+        "commits",
       );
       const unused = yield* cli.createWorktree({ payload: {} });
       yield* cli.discardWorktree({ payload: { path: unused.path } });
@@ -237,7 +237,7 @@ test("a message to a thread starts a turn, or waits for the one that runs and st
         { from: "user", fromThread: from, text: "slow review" },
       ]);
       const own = yield* Effect.flip(cli.sendMessage({ params: { threadId: from }, payload: { text: "go on" } }));
-      expect(own.message).toContain("自分");
+      expect(own.message).toContain("your own thread");
       const gone = yield* Effect.flip(cli.sendMessage({ params: { threadId: "nope" }, payload: { text: "hi" } }));
       expect(gone.message).toContain("nope");
     }),
@@ -263,7 +263,7 @@ test("an agent does not get around its permission mode with another thread, and 
       // Named, as Claude's own settings can have another default.
       expect(sessions.at(-1)!.options.permissionMode).toBe("default");
       const refused = yield* Effect.flip(cli.sendMessage({ params: { threadId: free }, payload: { text: "rm" } }));
-      expect(refused.message).toContain("権限モード");
+      expect(refused.message).toContain("permission mode");
 
       const terminal = yield* cliOf({ _tag: "Terminal", cwd: repo });
       yield* terminal.startThread({ payload: { text: "slow" } });

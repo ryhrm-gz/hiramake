@@ -1,7 +1,7 @@
 import thread from "./thread.md" with { type: "text" };
 import worktree from "./worktree.md" with { type: "text" };
 
-/** What an agent reads before it does something with `hrmk`. They are in English, as all that only agents read. */
+/** What an agent reads before it does something with `hrmk`. */
 export const guides = { worktree, thread } as const;
 export const topics = ["worktree", "thread"] as const satisfies ReadonlyArray<keyof typeof guides>;
 

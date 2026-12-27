@@ -22,7 +22,7 @@ export class Server extends Context.Service<Server, HttpApiClient.ForApi<typeof 
       const { url, token } = yield* environment;
       if (Option.isNone(url) || Option.isNone(token)) {
         return yield* new HrmkError({
-          message: "hrmk は hiramake のスレッドかターミナルの中で実行してください",
+          message: "Run hrmk inside a hiramake thread or terminal",
         });
       }
       return yield* HttpApiClient.make(CliApi, {
@@ -44,7 +44,7 @@ export const ask = <A, E extends Failure>(
     Effect.mapError((err) => {
       if (err._tag === "CommandFailed" || err._tag === "CallerUnknown") return new HrmkError({ message: err.message });
       if (err._tag === "HttpClientError")
-        return new HrmkError({ message: `hiramake に接続できません: ${err.message}` });
-      return new HrmkError({ message: `hiramake の応答を読めません: ${err.message}` });
+        return new HrmkError({ message: `Cannot connect to hiramake: ${err.message}` });
+      return new HrmkError({ message: `Cannot read response from hiramake: ${err.message}` });
     }),
   );
