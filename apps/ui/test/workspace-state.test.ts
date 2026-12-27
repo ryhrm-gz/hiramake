@@ -245,6 +245,30 @@ test("what an agent says and does in a thread leaves the workspace as it was", (
   expect(after).toBe(before);
 });
 
+test("a thread was last active when it was started, written to, or ended a turn", () => {
+  const turn = { threadId: "t1", turnId: "turn-1" };
+  const started = reduceAll([
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/repo" }),
+    ev(2, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/repo" }),
+  ]);
+  const last = (...events: Parameters<typeof reduceAll>[0]) =>
+    reduceAll(events, started).threads.get("t1")!.lastActiveAt;
+  const begun = ev(3, { _tag: "TurnStarted", ...turn, text: "go" });
+  const steered = ev(4, { _tag: "TurnSteered", ...turn, text: "and" });
+  const completed = ev(5, { _tag: "TurnCompleted", ...turn, status: "completed" });
+  expect([last(), last(begun), last(begun, steered), last(begun, steered, completed)]).toEqual([2, 3, 4, 5].map(at));
+  // The user only looked at it, and the server closed its session.
+  expect(
+    last(
+      begun,
+      completed,
+      ev(6, { _tag: "ThreadRead", threadId: "t1" }),
+      ev(7, { _tag: "ThreadRenamed", threadId: "t1", title: "New" }),
+      ev(8, { _tag: "ThreadStopped", threadId: "t1" }),
+    ),
+  ).toBe(at(5));
+});
+
 test("a thread is unread from when a turn completes or fails until the user sees it or sends another", () => {
   const turn = { threadId: "t1", turnId: "turn-1" };
   const running = reduceAll([

@@ -193,6 +193,7 @@ export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState =>
   queuedMessages: [],
   stopped: false,
   unread: false,
+  lastActiveAt: at(0),
   createdSeq: 1,
   pendingApprovals: [],
   delegatedBy: null,

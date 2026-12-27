@@ -1101,6 +1101,8 @@ export const ThreadState = Schema.Struct({
   stopped: Schema.Boolean,
   /** Its last turn completed or failed, and the user has not seen that yet. */
   unread: Schema.Boolean,
+  /** When it was started, was last written to, or last ended a turn, whichever came last. */
+  lastActiveAt: Schema.String,
   createdSeq: Schema.Int,
   pendingApprovals: Schema.Array(PendingApproval),
   /** The thread that this one works for, in which it is shown; null for a thread of its own. */
@@ -1243,12 +1245,13 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         status: "running",
         activeTurnId: event.turnId,
         turnStartedAt: at,
+        lastActiveAt: at,
         gitAction: event.gitAction ?? null,
         unread: false,
         title: thread.title ?? (event.gitAction !== undefined ? promptTitle(event) : messageTitle(event)),
       };
     case "TurnSteered":
-      return { ...thread, gitAction: event.gitAction ?? thread.gitAction };
+      return { ...thread, lastActiveAt: at, gitAction: event.gitAction ?? thread.gitAction };
     case "MessageQueued":
       return {
         ...thread,
@@ -1292,6 +1295,7 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         turnStartedAt: null,
         gitAction: null,
         pendingApprovals: [],
+        lastActiveAt: at,
         // One that was interrupted is no news to the user, who did it. Nor is what an agent does for another, or that
         // it only waits for one.
         unread:
@@ -1344,7 +1348,7 @@ const changed = <A extends { readonly removed: boolean }>(
 export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): WorkspaceState => {
   if (stored.seq <= state.lastSeq) return state;
 
-  const { event, seq } = stored;
+  const { event, seq, at } = stored;
   if (event._tag === "ProjectAdded") {
     const { projectId, cwd, branch = null } = event;
     const previous = state.projects.get(projectId);
@@ -1462,6 +1466,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       queuedMessages: [],
       stopped: false,
       unread: false,
+      lastActiveAt: at,
       createdSeq: seq,
       pendingApprovals: [],
       delegatedBy: event.delegatedBy ?? null,
