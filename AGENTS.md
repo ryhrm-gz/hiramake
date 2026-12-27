@@ -8,7 +8,7 @@
   - `host/`: このマシンでの操作（ターミナル、フォルダの選択、外部アプリ）と、プロセスごとの CPU とメモリの計測。
   - `cli/`: `hrmk` からの操作。呼び出し元ごとのトークン（`CliAccess`）、できることと断ること（`CliService`）、エージェントに `hrmk` を知らせる文（`agentInstructions.ts`）。
 - `apps/cli`: スレッドのエージェントとターミナルが使うコマンド `hrmk`。先に `apps/cli/AGENTS.md` を読む。
-- `apps/ui`: UI。メニューバーアプリのウィンドウ（WKWebView）で開くページ。開発でも同じで、ブラウザーでは開けない（サーバーとの接続とトークンの決まりは `apps/ui/AGENTS.md`）。
+- `apps/web`: web で書いた部分。メニューバーアプリのウィンドウ（WKWebView）で開くページで、チャット・差分・ファイル・ターミナルを描く。開発でも同じで、ブラウザーでは開けない（サーバーとの接続とトークンの決まりは `apps/web/AGENTS.md`）。
 - `apps/macos`: Swift のメニューバーアプリ。サーバーを子として起動・終了し、UI を自分のウィンドウ（`Window/`）で開く。サイドバーとツールバー（タブとボタン）はネイティブで、その状態はページが持つ。設定画面は SwiftUI で作ってある（`Settings/`。設定を足すときは先に `apps/macos/AGENTS.md` を読む）。`HiramakeCore` は画面のない部分で、テストはここに書く。
 - `packages/protocol`: サーバーとクライアントが共有する API とイベント。`window.ts` は、ページとアプリのウィンドウの間のやりとり。`cli.ts` は、`hrmk` とサーバーの間の API。`artifact.ts` は、エージェントが返信の中に見せるページ（artifact）の決まり。
 
@@ -38,10 +38,10 @@ Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
   guide doesn't cover, search through the source code in `node_modules/effect/src`
   (and `node_modules/effect/src/ui` for Effect UI).
 
-# UI (`@hiramake/ui`)
+# ページ (`@hiramake/web`)
 
-`apps/ui`（`src/`・`workbench/`・`test/`）を扱うときは、先に `apps/ui/AGENTS.md` を読む（レイアウト・Tailwind CSS と Flexoki カラー・アイコン・UI workbench の規約）。
+`apps/web`（`src/`・`workbench/`・`test/`）を扱うときは、先に `apps/web/AGENTS.md` を読む（レイアウト・Tailwind CSS と Flexoki カラー・アイコン・UI workbench の規約）。
 
 # アイコン
 
-ページとアプリのアイコンは自前のもので、`apps/ui/src/components/icon/svg` にある。足すときや直すときは `draw-icons` スキルに従い、先に `ICONS.md` を読む。
+ページとアプリのアイコンは自前のもので、`apps/web/src/components/icon/svg` にある。足すときや直すときは `draw-icons` スキルに従い、先に `ICONS.md` を読む。

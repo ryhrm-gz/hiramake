@@ -106,7 +106,7 @@ const HEAD = `<meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}
 const dataUrl = (html: string): string => `data:text/html;charset=utf-8;base64,${Buffer.from(html).toString("base64")}`;
 
 /**
- * What stands for the UI. The frames are as those of `ArtifactFrame` in `apps/ui`, and can only be at `data:` URLs, so
+ * What stands for the UI. The frames are as those of `ArtifactFrame` in `apps/web`, and can only be at `data:` URLs, so
  * that a page can't go elsewhere with what it knows. It is not `srcdoc`, in which an error doesn't say what it is.
  */
 const AROUND = dataUrl(`<!doctype html><meta charset="utf-8">

@@ -1,7 +1,7 @@
 import HiramakeCore
 import WebKit
 
-/// The page's side of the window's frame. It tells what the frame shows (`lib/windowParts.ts` in `apps/ui`), and is told
+/// The page's side of the window's frame. It tells what the frame shows (`lib/windowParts.ts` in `apps/web`), and is told
 /// what the user does there, how much of it the sidebar and the toolbar cover and how high the composer over it is.
 @MainActor
 final class PageWindow: NSObject, WKScriptMessageHandler {

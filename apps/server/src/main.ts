@@ -34,14 +34,14 @@ import * as RequestGuard from "./http/RequestGuard";
 import { AntigravityAdapter } from "./providers/AntigravityAdapter";
 import { ClaudeAdapter } from "./providers/ClaudeAdapter";
 import { TerminalService } from "./host/TerminalService";
-import * as UiFiles from "./http/UiFiles";
+import * as WebFiles from "./http/WebFiles";
 import { WorktreeService } from "./projects/WorktreeService";
 import { WorktreeSetupService } from "./projects/WorktreeSetupService";
 
 const { values: args } = parseArgs({
   options: {
-    /** The folder with the built UI. The app names the one in its bundle. */
-    ui: { type: "string", default: join(import.meta.dir, "../../ui/dist/app") },
+    /** The folder with the built page. The app names the one in its bundle. */
+    web: { type: "string", default: join(import.meta.dir, "../../web/dist/app") },
     /** The folder with `hrmk`, for the agents and terminals. */
     bin: { type: "string" },
   },
@@ -59,7 +59,7 @@ const worktreeRoot = process.env.HIRAMAKE_WORKTREE_ROOT ?? join(homedir(), "hira
 const claudeBin = process.env.HIRAMAKE_CLAUDE_BIN ?? "claude";
 const agyBin = process.env.HIRAMAKE_AGY_BIN ?? "agy";
 // Where the UI is when the server does not serve it: in development, the Rsbuild dev server.
-const uiUrl = process.env.HIRAMAKE_UI_URL;
+const webUrl = process.env.HIRAMAKE_WEB_URL;
 // Set when hiramake was started from an app that runs Claude Code. Claude Code saves it with each session, and the Claude
 // app lists the sessions of apps it does not know, but not those of the Agent SDK, which names itself if this is unset.
 delete process.env.CLAUDE_CODE_ENTRYPOINT;
@@ -98,14 +98,14 @@ const ServicesLive = Layer.mergeAll(
   Layer.provide(BunServices.layer),
 );
 
-const UiLive = uiUrl === undefined ? UiFiles.layer(args.ui) : Layer.empty;
+const WebLive = webUrl === undefined ? WebFiles.layer(args.web) : Layer.empty;
 
 const serverLayer = (token: string) =>
   HttpRouter.serve(
     Layer.mergeAll(
       HttpLive,
-      UiLive,
-      RequestGuard.layer({ token, uiOrigin: uiUrl === undefined ? undefined : new URL(uiUrl).origin, hostname }),
+      WebLive,
+      RequestGuard.layer({ token, webOrigin: webUrl === undefined ? undefined : new URL(webUrl).origin, hostname }),
     ),
     // The app shows the end of the output when the server fails, which each request's line would push out.
     { disableLogger: true },
@@ -124,7 +124,7 @@ const serverLayer = (token: string) =>
 const program = Effect.gen(function* () {
   const { token, closed } = yield* readStart;
   yield* serverLayer(token).pipe(
-    Layer.tap(() => HttpServer.addressFormattedWith((url) => reportReady(url, uiUrl ?? url))),
+    Layer.tap(() => HttpServer.addressFormattedWith((url) => reportReady(url, webUrl ?? url))),
     Layer.provide(LoginCodes.layer(token)),
     // Not the default 20 seconds for open requests: the threads are only stopped after the wait, and the app does not
     // wait for longer than ten.

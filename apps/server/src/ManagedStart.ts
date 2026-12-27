@@ -35,5 +35,5 @@ export const readStart = Effect.gen(function* () {
   return { token: given ?? (yield* Deferred.await(token)), closed: Deferred.await(closed) };
 });
 
-export const reportReady = (url: string, uiUrl: string) =>
-  Effect.sync(() => process.stdout.write(`${READY}${url} ${uiUrl}\n`));
+export const reportReady = (url: string, webUrl: string) =>
+  Effect.sync(() => process.stdout.write(`${READY}${url} ${webUrl}\n`));

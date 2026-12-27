@@ -18,25 +18,25 @@ import { copyPageIcons } from "./pageIcons";
 import { buildSwift } from "./swift";
 
 const here = import.meta.dir;
-const ui = join(here, "../ui");
+const web = join(here, "../web");
 const contents = join(here, "dist/hiramake-dev.app/Contents");
 const executable = join(contents, "MacOS/hiramake");
 const server = join(contents, "Helpers/hiramake-server");
 const hrmk = join(contents, "Resources/bin/hrmk");
 const plist = join(contents, "Info.plist");
 
-/** Where `apps/ui/rsbuild.config.ts` has the dev server. */
-const uiUrl = "http://localhost:3000";
+/** Where `apps/web/rsbuild.config.ts` has the dev server. */
+const webUrl = "http://localhost:3000";
 const env = {
   HIRAMAKE_HOME: join(homedir(), ".hiramake-dev"),
   HIRAMAKE_PORT: "4101",
   HIRAMAKE_WORKTREE_ROOT: join(homedir(), "hiramake-dev"),
   ...process.env,
-  HIRAMAKE_UI_URL: uiUrl,
+  HIRAMAKE_WEB_URL: webUrl,
 };
 
-const devServer = Bun.spawn([join(ui, "node_modules/.bin/rsbuild"), "dev"], {
-  cwd: ui,
+const devServer = Bun.spawn([join(web, "node_modules/.bin/rsbuild"), "dev"], {
+  cwd: web,
   env: { ...env, HIRAMAKE_SERVER_URL: `http://127.0.0.1:${env.HIRAMAKE_PORT}` },
   stdio: ["ignore", "inherit", "inherit"],
 });
@@ -47,10 +47,10 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal
 const devServerEnded = () => devServer.exitCode !== null || devServer.signalCode !== null;
 
 /** Until the page is there, which the app would otherwise fail to load. Answered after the first build. */
-const uiReady = async () => {
+const webReady = async () => {
   while (!devServerEnded()) {
     if (
-      await fetch(uiUrl).then(
+      await fetch(webUrl).then(
         ({ ok }) => ok,
         () => false,
       )
@@ -60,7 +60,7 @@ const uiReady = async () => {
   }
 };
 
-const [built] = await Promise.all([buildSwift("debug"), uiReady()]);
+const [built] = await Promise.all([buildSwift("debug"), webReady()]);
 // It says why itself, as when its port is taken.
 if (devServerEnded()) process.exit(1);
 

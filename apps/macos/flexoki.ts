@@ -4,7 +4,7 @@
  */
 import { join } from "node:path";
 
-const theme = join(import.meta.dir, "../ui/src/styles/theme.css");
+const theme = join(import.meta.dir, "../web/src/styles/theme.css");
 export const target = join(import.meta.dir, "Sources/hiramake/Flexoki.swift");
 
 /** `re-bg-2` is `reBg2`. */
@@ -19,7 +19,7 @@ export const flexokiSwift = (css: string): string => {
     if (l === undefined || d === undefined) throw new Error(`--color-${name} is not of the palette`);
     return `  static let ${swiftName(name!)} = color(light: 0x${l}, dark: 0x${d})`;
   });
-  return `// Written by \`flexoki.ts\` from \`apps/ui/src/styles/theme.css\`, which says what each color is for.
+  return `// Written by \`flexoki.ts\` from \`apps/web/src/styles/theme.css\`, which says what each color is for.
 import SwiftUI
 
 enum Flexoki {

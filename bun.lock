@@ -34,8 +34,8 @@
         "effect": "catalog:",
       },
     },
-    "apps/ui": {
-      "name": "@hiramake/ui",
+    "apps/web": {
+      "name": "@hiramake/web",
       "dependencies": {
         "@hiramake/protocol": "workspace:*",
         "@xterm/addon-fit": "0.11.0",
@@ -108,7 +108,7 @@
 
     "@hiramake/server": ["@hiramake/server@workspace:apps/server"],
 
-    "@hiramake/ui": ["@hiramake/ui@workspace:apps/ui"],
+    "@hiramake/web": ["@hiramake/web@workspace:apps/web"],
 
     "@hono/node-server": ["@hono/node-server@2.1.11", "", { "peerDependencies": { "hono": "^4 || ^5.0.0-0" } }, "sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog=="],
 

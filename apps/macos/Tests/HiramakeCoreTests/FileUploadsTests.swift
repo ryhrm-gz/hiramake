@@ -98,7 +98,7 @@ private func png() throws -> Data {
 }
 
 @Test func aNameGoesIntoAnAddressWhole() throws {
-  let client = ServerClient(ServerConnection(url: "http://127.0.0.1:1", uiURL: "", token: "t"))
+  let client = ServerClient(ServerConnection(url: "http://127.0.0.1:1", webURL: "", token: "t"))
   let url = try #require(client.request("/attachments", query: ["name": "a+b &=図.png"], timeout: 1).url)
   let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
   #expect(items == [URLQueryItem(name: "name", value: "a+b &=図.png")])

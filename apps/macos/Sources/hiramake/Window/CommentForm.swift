@@ -74,7 +74,7 @@ private struct KeyedLabel: View {
   }
 }
 
-/// The page's buttons (`buttonClass` in `apps/ui`).
+/// The page's buttons (`buttonClass` in `apps/web`).
 private struct CommentButtonStyle: ButtonStyle {
   enum Tone { case quiet, secondary, primary }
 

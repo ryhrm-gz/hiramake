@@ -223,7 +223,7 @@ extension Bundle {
     return Command(
       executable: contents.appending(path: "Helpers/hiramake-server").path(percentEncoded: false),
       arguments: [
-        "--ui", contents.appending(path: "Resources/ui").path(percentEncoded: false),
+        "--web", contents.appending(path: "Resources/web").path(percentEncoded: false),
         "--bin", contents.appending(path: "Resources/bin").path(percentEncoded: false),
       ],
       environment: environment

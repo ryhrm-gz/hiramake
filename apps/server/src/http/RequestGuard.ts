@@ -5,13 +5,13 @@ import { HttpMiddleware, HttpRouter, HttpServerRequest, HttpServerResponse } fro
 import { isSignedPath } from "@hiramake/protocol";
 import { CLI_PATH } from "@hiramake/protocol/cli";
 import { MCP_PATH } from "../cli/CliAccess";
-import { isUiPath } from "./UiFiles";
+import { isWebPath } from "./WebFiles";
 
 export interface RequestGuardOptions {
   /** What a request has to show: whoever has it can run commands as the user. */
   readonly token: string;
   /** Where the UI's pages come from when the server does not serve them itself, as in development. */
-  readonly uiOrigin: string | undefined;
+  readonly webOrigin: string | undefined;
   /** The host the server listens on. */
   readonly hostname: string;
 }
@@ -33,7 +33,7 @@ const refuse = (status: 401 | 403, reason: string) => Effect.succeed(HttpServerR
 const needsNoToken = ({ method, url }: HttpServerRequest.HttpServerRequest): boolean => {
   const path = url.split("?", 1)[0]!;
   return (
-    (method === "GET" && isUiPath(path)) ||
+    (method === "GET" && isWebPath(path)) ||
     (method === "POST" && path === "/login") ||
     path.startsWith(`${CLI_PATH}/`) ||
     path === MCP_PATH
@@ -45,14 +45,14 @@ const needsNoToken = ({ method, url }: HttpServerRequest.HttpServerRequest): boo
  *
  * - `Host` is an address or a name of this machine. Another site can point its own name here (DNS rebinding), and
  *   its pages would then count as the server's own.
- * - `Origin`, when there is one, is the server's own, by the name in `Host`, or `uiOrigin`. A request without one is
+ * - `Origin`, when there is one, is the server's own, by the name in `Host`, or `webOrigin`. A request without one is
  *   not from another site's script.
  * - The token is in `Authorization`, or the URL is signed with it (`signPath`), which only a GET may be. Only what a
  *   page needs to get the token goes without, and what `hrmk` and the agents call.
  *
- * A CORS preflight from `uiOrigin` is answered before any of it: it carries no token and reaches no route.
+ * A CORS preflight from `webOrigin` is answered before any of it: it carries no token and reaches no route.
  */
-export const layer = ({ token, uiOrigin, hostname }: RequestGuardOptions) => {
+export const layer = ({ token, webOrigin, hostname }: RequestGuardOptions) => {
   const expected = new TextEncoder().encode(token);
   const hasToken = (authorization: string | undefined) =>
     authorization !== undefined &&
@@ -68,7 +68,7 @@ export const layer = ({ token, uiOrigin, hostname }: RequestGuardOptions) => {
       if (name === null || (name !== "localhost" && name !== hostname && isIP(name) === 0)) {
         return yield* refuse(403, "Forbidden host");
       }
-      if (origin !== undefined && origin !== `http://${host}` && origin !== uiOrigin) {
+      if (origin !== undefined && origin !== `http://${host}` && origin !== webOrigin) {
         return yield* refuse(403, "Forbidden origin");
       }
 
@@ -80,6 +80,6 @@ export const layer = ({ token, uiOrigin, hostname }: RequestGuardOptions) => {
     });
 
   // Without allowed origins, `cors` would allow every one.
-  const cors = uiOrigin === undefined ? undefined : HttpMiddleware.cors({ allowedOrigins: [uiOrigin] });
+  const cors = webOrigin === undefined ? undefined : HttpMiddleware.cors({ allowedOrigins: [webOrigin] });
   return HttpRouter.middleware((route) => (cors === undefined ? guard(route) : cors(guard(route))), { global: true });
 };

@@ -39,7 +39,7 @@ private func ends(_ pid: pid_t) async throws -> Bool {
     guard case .ready(let connection) = await events.next() else { return #expect(Bool(false), "not ready") }
     #expect(connection.token.count == 64)
     #expect(connection.url == "http://127.0.0.1:1/\(connection.token)")
-    #expect(connection.uiURL == "http://localhost:2")
+    #expect(connection.webURL == "http://localhost:2")
 
     server.stop()
     #expect(await events.next() == .ended(reason: "終了コード 0\nsome log\nstdin closed"))

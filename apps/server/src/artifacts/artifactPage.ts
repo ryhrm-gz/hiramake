@@ -1,5 +1,5 @@
 import type { ArtifactResized } from "@hiramake/protocol/artifact";
-import theme from "../../../ui/src/styles/theme.css" with { type: "text" };
+import theme from "../../../web/src/styles/theme.css" with { type: "text" };
 import chart from "./chart.js" with { type: "text" };
 
 /**

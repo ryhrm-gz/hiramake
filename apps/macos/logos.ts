@@ -9,6 +9,6 @@ const here = import.meta.dir;
  */
 export const copyLogos = (resources: string) =>
   Promise.all([
-    cp(join(here, "../ui/src/components/icon/claude.svg"), join(resources, "claude.svg")),
+    cp(join(here, "../web/src/components/icon/claude.svg"), join(resources, "claude.svg")),
     cp(join(here, "Resources/antigravity.png"), join(resources, "antigravity.png")),
   ]);

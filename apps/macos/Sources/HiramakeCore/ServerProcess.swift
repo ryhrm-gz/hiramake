@@ -5,7 +5,7 @@ import Security
 public struct ServerConnection: Sendable, Equatable {
   public let url: String
   /// The UI's page: the server's own, or in development that of the Rsbuild dev server.
-  public let uiURL: String
+  public let webURL: String
   public let token: String
 }
 
@@ -95,7 +95,7 @@ public final class ServerProcess: @unchecked Sendable {
   private func received(_ line: String) {
     if line.hasPrefix(Self.ready) {
       let urls = line.dropFirst(Self.ready.count).split(separator: " ").map(String.init)
-      if urls.count == 2 { return report(.ready(ServerConnection(url: urls[0], uiURL: urls[1], token: token))) }
+      if urls.count == 2 { return report(.ready(ServerConnection(url: urls[0], webURL: urls[1], token: token))) }
     }
     lines.append(line)
     if lines.count > Self.keptLines { lines.removeFirst() }

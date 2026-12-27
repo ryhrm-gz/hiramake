@@ -3,7 +3,7 @@
  *
  *   Contents/MacOS/hiramake            the menu bar app (this package)
  *   Contents/Helpers/hiramake-server   the server, with Bun in it (`apps/server`)
- *   Contents/Resources/ui/             the UI the server serves (`apps/ui`)
+ *   Contents/Resources/web/            the page the server serves (`apps/web`)
  *   Contents/Resources/bin/hrmk        the command for agents and terminals (`apps/cli`), which runs `hrmk.js` next to
  *                                      `bin` with the server's Bun
  *   Contents/Resources/                the providers' logos and the page's icons
@@ -30,7 +30,7 @@ const [built] = await Promise.all([
   $`bun build --compile --minify --outfile ${server} ${join(here, "../server/src/main.ts")}`.quiet(),
   $`bun build --target bun --minify --outfile ${join(contents, "Resources/hrmk.js")} ${join(here, "../cli/src/main.ts")}`.quiet(),
   // Without what an earlier build left: everything in the folder goes into the app.
-  $`rm -rf dist/app && bun run build`.cwd(join(here, "../ui")).quiet(),
+  $`rm -rf dist/app && bun run build`.cwd(join(here, "../web")).quiet(),
 ]);
 
 await Promise.all([
@@ -39,7 +39,7 @@ await Promise.all([
   copyPageIcons(join(contents, "Resources")),
   compileIcons("AppIcon", join(contents, "Resources")),
   cp(built, join(contents, "MacOS/hiramake")),
-  cp(join(here, "../ui/dist/app"), join(contents, "Resources/ui"), { recursive: true }),
+  cp(join(here, "../web/dist/app"), join(contents, "Resources/web"), { recursive: true }),
   // It runs in the user's projects, so without what Bun would read there: an `.env`, and scripts that a `bunfig.toml`
   // has it load first.
   Bun.write(

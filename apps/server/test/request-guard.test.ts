@@ -15,7 +15,7 @@ const bearer = { Authorization: `Bearer ${TOKEN}` };
 /** Runs `use` with the URL of a server that has a route for reading and one for writing, and counts their calls. */
 const withServer = (
   use: (base: string, calls: () => number) => Promise<void>,
-  { hostname = "127.0.0.1", uiOrigin }: { readonly hostname?: string; readonly uiOrigin?: string } = {},
+  { hostname = "127.0.0.1", webOrigin }: { readonly hostname?: string; readonly webOrigin?: string } = {},
 ) => {
   let calls = 0;
   const route = Effect.sync(() => {
@@ -30,7 +30,7 @@ const withServer = (
     HttpRouter.add("POST", "/login", route),
     HttpRouter.add("GET", "/cli/status", route),
     HttpRouter.add("POST", "/mcp", route),
-    RequestGuard.layer({ token: TOKEN, uiOrigin, hostname }),
+    RequestGuard.layer({ token: TOKEN, webOrigin, hostname }),
   );
   return Effect.gen(function* () {
     const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
@@ -181,7 +181,7 @@ test("the development UI's page passes the CORS preflight and can read what is r
       expect(refused.headers["access-control-allow-origin"]).toBe(DEV_UI);
       expect((await send(`${base}/threads`, "POST", { Origin: DEV_UI, ...bearer }, "{}")).status).toBe(200);
     },
-    { uiOrigin: DEV_UI },
+    { webOrigin: DEV_UI },
   ));
 
 test("a signed path opens that path alone, and only to read", () =>

@@ -11,13 +11,13 @@ import { commit, initRepo } from "./repo";
 const TOKEN = "the-token";
 const bearer = { authorization: `Bearer ${TOKEN}` };
 const home = mkdtempSync(join(tmpdir(), "hiramake-main-"));
-const ui = join(home, "ui");
+const web = join(home, "web");
 const bin = join(home, "bin");
 
 beforeAll(() => {
-  mkdirSync(join(ui, "static/js"), { recursive: true });
-  writeFileSync(join(ui, "index.html"), "<!doctype html><title>hiramake</title>");
-  writeFileSync(join(ui, "static/js/index.js"), "export {}");
+  mkdirSync(join(web, "static/js"), { recursive: true });
+  writeFileSync(join(web, "index.html"), "<!doctype html><title>hiramake</title>");
+  writeFileSync(join(web, "static/js/index.js"), "export {}");
   writeFileSync(join(home, "secret.txt"), "secret");
   mkdirSync(bin);
   const hrmk = `exec "${process.execPath}" --no-env-file --config=/dev/null "${join(import.meta.dir, "../../cli/src/main.ts")}" "$@"`;
@@ -35,8 +35,8 @@ const freePort = () => {
 /** The real server, started as the app does, with its data in a temporary folder. `agy` is the agent to run. */
 const startServer = (port = freePort(), agy = "false", more: Record<string, string> = {}) => {
   // Not what a server that runs these tests was itself told.
-  const { HIRAMAKE_TOKEN: _token, HIRAMAKE_HOST: _host, HIRAMAKE_UI_URL: _uiUrl, ...env } = process.env;
-  const child = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts"), "--ui", ui, "--bin", bin], {
+  const { HIRAMAKE_TOKEN: _token, HIRAMAKE_HOST: _host, HIRAMAKE_WEB_URL: _webUrl, ...env } = process.env;
+  const child = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts"), "--web", web, "--bin", bin], {
     env: {
       ...env,
       HIRAMAKE_PORT: String(port),

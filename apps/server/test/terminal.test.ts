@@ -330,7 +330,7 @@ test("a terminal's WebSocket opens with a signed path, and not without one or fr
   const baseDir = mkdtempSync(join(tmpdir(), "hiramake-term-guard-"));
   try {
     const repo = makeTempGitRepo(baseDir);
-    const guard = { token: "the-token", uiOrigin: "http://localhost:3000", hostname: "127.0.0.1" };
+    const guard = { token: "the-token", webOrigin: "http://localhost:3000", hostname: "127.0.0.1" };
 
     await Effect.gen(function* () {
       const client = yield* HttpApiClient.make(Api, {
@@ -347,11 +347,11 @@ test("a terminal's WebSocket opens with a signed path, and not without one or fr
         Effect.promise(() =>
           fetch(`${base}${url}`, { headers: { Origin: origin, Upgrade: "websocket", Connection: "Upgrade" } }),
         ).pipe(Effect.map((res) => res.status));
-      expect(yield* upgrade(path, guard.uiOrigin)).toBe(401);
+      expect(yield* upgrade(path, guard.webOrigin)).toBe(401);
       expect(yield* upgrade(signed, "https://evil.example")).toBe(403);
 
       const conn = yield* Effect.promise(() =>
-        connectTerminalWs(`${base.replace(/^http/, "ws")}${signed}`, { Origin: guard.uiOrigin }),
+        connectTerminalWs(`${base.replace(/^http/, "ws")}${signed}`, { Origin: guard.webOrigin }),
       );
       yield* Effect.promise(() => conn.waitForServerMsg((m) => m._tag === "Ready"));
       conn.close();

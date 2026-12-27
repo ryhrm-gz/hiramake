@@ -2,7 +2,7 @@ import { cp } from "node:fs/promises";
 import { join } from "node:path";
 
 const here = import.meta.dir;
-const files = join(here, "../ui/src/components/icon/svg");
+const files = join(here, "../web/src/components/icon/svg");
 
 /** The icons that `PageIcon.swift` names, as `folder-plus`. */
 const pageIcons = async () => {

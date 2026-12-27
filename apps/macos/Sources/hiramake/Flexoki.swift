@@ -1,4 +1,4 @@
-// Written by `flexoki.ts` from `apps/ui/src/styles/theme.css`, which says what each color is for.
+// Written by `flexoki.ts` from `apps/web/src/styles/theme.css`, which says what each color is for.
 import SwiftUI
 
 enum Flexoki {
