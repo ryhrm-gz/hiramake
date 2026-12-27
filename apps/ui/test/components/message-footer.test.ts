@@ -104,6 +104,6 @@ test("a turn that did not complete still says so", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(TimelineItemView, { ...props, item: turnSummary({ status: "interrupted" }) });
     s.expect(Locator.text("中断")).toExist().props({ ...props, item: turnSummary() });
-    s.expect(Locator.text("完了")).toBeAbsent().expect(Locator.text("18.4s")).toExist();
+    s.expect(Locator.text("完了", { exact: false })).toBeAbsent().expect(Locator.text("18.4s")).toExist();
   }).pipe(Effect.scoped, Effect.runSync);
 });

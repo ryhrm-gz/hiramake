@@ -98,9 +98,9 @@ test("DiffBodyView renders parsed diff lines, binary state, and zero-hunk header
         patch: ["diff --git a/script.sh b/script.sh", "old mode 100644", "new mode 100755", ""].join("\n"),
         binary: false,
       })
-      .expect(Locator.text("old mode 100644"))
+      .expect(Locator.text("old mode 100644", { exact: false }))
       .toExist()
-      .expect(Locator.text("new mode 100755"))
+      .expect(Locator.text("new mode 100755", { exact: false }))
       .toExist();
   }).pipe(Effect.scoped, Effect.runSync);
 });

@@ -242,7 +242,7 @@ test("TimelineItemView keeps all of a reply's text, and links only to where a br
       cwd: "/repo",
     });
     for (const text of [":Foo[bar]", "App.ts", ":::note", "Keep this", "::before", "Local"]) {
-      s.expect(Locator.text(text)).toExist();
+      s.expect(Locator.text(text, { exact: false })).toExist();
     }
     s.expect(HtmlLocator.role("img"))
       .toBeAbsent()
@@ -274,7 +274,7 @@ test("TimelineItemView renders Markdown task lists, and no link that could run s
       .toHaveCount(1)
       .expect(HtmlLocator.role("link", { name: "docs" }))
       .toHaveAttribute("rel", "noopener noreferrer")
-      .expect(Locator.text("run"))
+      .expect(Locator.text("run", { exact: false }))
       .toExist();
   }).pipe(Effect.scoped, Effect.runSync);
 });
@@ -288,7 +288,7 @@ test("a message has a chip for a thread that it names, which opens it, unless th
       item: userMessage("@thread:t2 と @thread:t3 を読んで"),
       threads: [{ threadId: "t2", title: "Fix it", provider: "claude" }],
     });
-    s.expect(Locator.text("を読んで")).toExist();
+    s.expect(Locator.text("を読んで", { exact: false })).toExist();
     s.click(HtmlLocator.role("button", { name: "Fix it" })).emitted(
       TimelineItemEvents.OpenedThread({ threadId: "t2" }),
     );

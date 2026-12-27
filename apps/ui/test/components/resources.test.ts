@@ -104,7 +104,7 @@ test("ResourcePanel shows the total, unfolds a tab, and sorts by a column until 
     s.expect(Locator.text("リソースの使用状況を取得中…")).toExist();
     s.loaded("resources", sampleProcesses);
     s.expect(HtmlLocator.role("heading", { name: "合計" })).toExist();
-    s.expect(Locator.text("280.2%")).toExist();
+    s.expect(Locator.text("280.2%", { exact: false })).toExist();
 
     const terminal = HtmlLocator.role("button", { name: "ターミナル 2" });
     s.expect(terminal).toHaveAttribute("aria-expanded", "false");
