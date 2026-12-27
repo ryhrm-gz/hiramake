@@ -10,6 +10,7 @@ import {
 } from "@hiramake/protocol";
 import type { PullRequestMerge } from "../../../services/PullRequestQueries";
 import { canRunGitOperation } from "../../git/lib/gitOperations";
+import { clockTime } from "../../kit/lib/clockTime";
 
 /** How the pull request is merged by the method that was picked, or by the one the user used last. */
 export const mergeOf = (
@@ -113,8 +114,6 @@ const PROBLEMS = {
   },
 } as const satisfies Record<Exclude<PullRequestProblem, "rateLimited">, unknown>;
 
-const clockTime = new Intl.DateTimeFormat("ja-JP", { hour: "numeric", minute: "2-digit" });
-
 /** Why nothing, or nothing new, is known of a pull request, and what the user can do about it. */
 export const problemTextOf = ({
   problem,
@@ -122,7 +121,7 @@ export const problemTextOf = ({
 }: Pick<WorktreePullRequest, "problem" | "retryAt">): { readonly heading: string; readonly text: string } | null => {
   if (problem === null) return null;
   if (problem !== "rateLimited") return PROBLEMS[problem];
-  const until = retryAt === undefined ? "しばらく" : `${clockTime.format(retryAt)} まで`;
+  const until = retryAt === undefined ? "しばらく" : `${clockTime(retryAt)} まで`;
   return {
     heading: `GitHub API の利用上限に近いため、${until}自動更新を止めています`,
     text: "利用上限はエージェントやターミナルで使う gh と共通です。",
