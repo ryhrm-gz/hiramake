@@ -94,7 +94,7 @@ import {
   worktreeOf,
 } from "../../state/WorkspaceState";
 import { AppMessage, AppModel, initialModel } from "./lib/AppModel";
-import { EmptyState, PanelError } from "./EmptyState";
+import { CenterState, LoadingState, PanelError } from "../kit/CenterState";
 import { GitButtonNoDeps } from "./GitButton";
 import { currentWorktreePath, isConnected, isUnusedWorktree, resolveWorktree, type WorkspaceResult } from "./lib/selection";
 import { buildSidebarState, SidebarNoDeps } from "./Sidebar";
@@ -345,29 +345,24 @@ const pane = AppDef.fragment((h, model: AppModel) =>
 /**
  * ```
  * main main-pane
- * └─ worktreePane | EmptyState (connecting, offline, loading) | noProjects
+ * └─ worktreePane | LoadingState | CenterState (offline) | noProjects
  * ```
  */
 const mainPane = AppDef.fragment((h, model: AppModel) => {
   return h.main.class("flex-1 min-w-0 pt-(--toolbar-height) flex flex-col overflow-hidden").children(
     AsyncResult.match(h.queries.workspace, {
-      onInitial: () =>
-        EmptyState(h, {
-          heading: "サーバーに接続中…",
-          description: "hiramake サーバーに接続しています…",
-          loading: true,
-        }),
+      onInitial: () => LoadingState(h, "サーバーに接続中…"),
       onFailure: () =>
-        EmptyState(h, {
+        CenterState(h, {
           heading: "サーバーに接続できません",
-          description: "hiramake を終了して、もう一度開いてください。",
+          text: "hiramake を終了して、もう一度開いてください。",
           alert: true,
         }),
       onSuccess: ({ value }) => {
         const entry = resolveWorktree(model, value);
         if (entry === null) return noProjects(h);
         return entry === "loading"
-          ? EmptyState(h, { heading: "読み込み中…", description: "サーバーの準備を待っています。", loading: true })
+          ? LoadingState(h, "読み込み中…")
           : worktreePane(h, model, value, entry);
       },
     }),
@@ -543,11 +538,7 @@ const activePanel = AppDef.fragment((h, workspace: WorkspaceState, active: Tab |
     return h.children.newThreads(active.id, { fallback: () => PanelError(h, "新しいスレッド") });
   }
   if (!workspace.threads.has(active.threadId)) {
-    return EmptyState(h, {
-      heading: "スレッドを開始中…",
-      description: "セッションの初期化を待っています。",
-      loading: true,
-    });
+    return LoadingState(h, "スレッドを開始中…");
   }
   return h.children.panels(active.threadId, { fallback: () => PanelError(h, "このスレッド") });
 });
@@ -555,12 +546,12 @@ const activePanel = AppDef.fragment((h, workspace: WorkspaceState, active: Tab |
 /** The empty workspace, with the ways to add the first project. */
 const noProjects = AppDef.fragment((h) => {
   const disabled = !isConnected(h.queries.workspace) || isAddingProject(h);
-  return EmptyState(h, {
+  return CenterState(h, {
     heading: "プロジェクトがまだありません",
-    description: "プロジェクトを作成するか、既存のフォルダを選択して、スレッドを始めましょう。",
+    text: "プロジェクトを作成するか、既存のフォルダを選択して、スレッドを始めましょう。",
   }).children(
     h.div
-      .class("mt-4 flex flex-wrap justify-center gap-2")
+      .class("mt-2 flex flex-wrap justify-center gap-2")
       .children(
         Button(h, { props: { disabled }, onPress: AppMessage.ClickedCreateProject() })
           .class(buttonClass("primary"))

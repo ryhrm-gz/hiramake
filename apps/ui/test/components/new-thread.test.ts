@@ -5,7 +5,7 @@ import { Effect, Layer } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
-import { TestHost } from "effect/ui/testing";
+import { Locator, TestHost } from "effect/ui/testing";
 import { AppNoDeps } from "../../src/components/app/App";
 import { autoTabId } from "../../src/components/app/lib/tabs";
 import { ShowGitButton } from "../../src/components/app/lib/windowParts";
@@ -263,7 +263,7 @@ test("App submits NewThreadPanel through HiramakeClient POST /threads with initi
     yield* act(composer, ComposerAction.PickedModel({ provider: "claude", value: "sonnet" }));
     yield* act(composer, typed("Build sidebar"));
     yield* act(composer, ComposerAction.Submitted({ followUp: "steer" }));
-    yield* play.expect(HtmlLocator.role("heading", { name: "スレッドを開始中…" })).toExist();
+    yield* play.expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("スレッドを開始中…")))).toExist();
 
     expect(requests).toEqual([
       {
@@ -307,7 +307,7 @@ test("App takes a comment on a diff that covers the composer into it, and shows 
 
     // As the app does once it has been asked.
     yield* act(autoTabId(path), ComposerAction.Submitted({ followUp: "steer" }));
-    yield* play.expect(HtmlLocator.role("heading", { name: "スレッドを開始中…" })).toExist();
+    yield* play.expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("スレッドを開始中…")))).toExist();
     expect(requests).toMatchObject([
       { body: { initialMessage: { text: "> src/a.ts:1\n> +a\n\nwhy?\n\n> src/a.ts:2\n> -b\n\nand this?" } } },
     ]);
@@ -321,7 +321,7 @@ test("App has the shown composer start a thread for a git action, with the model
     yield* play.expect(HtmlLocator.role("region", { name: "新しいスレッド" })).toExist();
     yield* act(autoTabId("/tmp/my-app"), ComposerAction.PickedModel({ provider: "claude", value: "sonnet" }));
     yield* play.mounted(ShowGitButton, GitButtonAction.PickedItem({ value: "commit" }));
-    yield* play.expect(HtmlLocator.role("heading", { name: "スレッドを開始中…" })).toExist();
+    yield* play.expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("スレッドを開始中…")))).toExist();
 
     expect(requests).toEqual([
       {

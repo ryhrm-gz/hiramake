@@ -3,6 +3,7 @@ import { emptyWorkspace } from "@hiramake/protocol";
 import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { SidebarAction } from "@hiramake/protocol/window";
 import { AppNoDeps } from "../../src/components/app/App";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
@@ -61,7 +62,7 @@ test("App shows empty state when connected with no projects, and adds a project 
 
     s.resolve(AddProject, AddProjectResult.Added({ cwd: "/Users/me/project", seq: 1 }))
       .resolve(SaveLayout, Component.noop)
-      .expect(HtmlLocator.role("heading", { name: "読み込み中…" }))
+      .expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("読み込み中…"))))
       .toExist();
 
     const updatedWorkspace = makeWorkspace({
@@ -107,7 +108,7 @@ test("App creates a project in a new folder", () => {
       .resolve(PickNewFolder, "/Users/me/new")
       .resolve(CreateProject, { cwd: "/Users/me/new", seq: 1 })
       .resolve(SaveLayout, Component.noop)
-      .expect(HtmlLocator.role("heading", { name: "読み込み中…" }))
+      .expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("読み込み中…"))))
       .toExist();
     expect(childProps(s, SidebarNoDeps).error).toBeNull();
   }).pipe(Effect.scoped, Effect.runSync);
@@ -221,7 +222,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
 
     s.resolve(CreateWorktree, { path: "/Users/me/hiramake/hiramake/new1", branch: "new1", seq: 6 })
       .resolve(SaveLayout, Component.noop)
-      .expect(HtmlLocator.role("heading", { name: "読み込み中…" }))
+      .expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("読み込み中…"))))
       .toExist()
       .loaded(
         "workspace",
@@ -293,7 +294,7 @@ test("App asks nothing of the server before it is connected", () => {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.keepPending("workspace")
       .keepPending("providerModels")
-      .expect(HtmlLocator.role("heading", { name: "サーバーに接続中…" }))
+      .expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("サーバーに接続中…"))))
       .toExist();
     expect(childProps(s, SidebarNoDeps)).toMatchObject({ connected: false, addingProject: false, projects: [] });
     s.childEmit(SidebarNoDeps, SidebarAction.ClickedCreateProject())

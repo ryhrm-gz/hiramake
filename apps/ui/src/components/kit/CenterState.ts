@@ -3,7 +3,10 @@ import { Button } from "effect/ui/kit";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { buttonClass } from "./lib/styles";
 
-/** `div` with a heading and text, centered in the pane. */
+/**
+ * `div` with a heading and text, centered in a pane with nothing else to show. It is the builder, so a caller can add an
+ * action: `CenterState(h, { … }).children(button)`.
+ */
 export const CenterState = <M>(
   h: Html.H<M>,
   options: { readonly heading?: string; readonly text: string; readonly alert?: boolean },
@@ -12,9 +15,13 @@ export const CenterState = <M>(
     .attr("role", options.alert === true ? "alert" : undefined)
     .class("flex-1 min-w-0 min-h-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-tx-2")
     .children(
-      options.heading !== undefined && h.h3.class("text-md font-semibold text-tx").children(options.heading),
+      options.heading !== undefined && h.h2.class("text-md font-semibold text-tx").children(options.heading),
       h.p.class("text-sm max-w-115 wrap-anywhere").children(options.text),
     );
+
+/** The fallback a child panel shows when it fails to render: `PanelError(h, "ターミナル")`. */
+export const PanelError = <M>(h: Html.H<M>, what: string) =>
+  CenterState(h, { heading: "表示エラー", text: `${what}を表示できませんでした。`, alert: true });
 
 /** What a pane could not read, and a button to try again. */
 export const ReadFailure = <M>(
