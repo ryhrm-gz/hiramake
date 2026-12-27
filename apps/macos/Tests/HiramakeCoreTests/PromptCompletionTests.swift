@@ -157,7 +157,7 @@ private func thread(_ id: String, _ title: String, running: Bool = false, at: St
 func aThreadSaysWhenItWasLastAtWork(at: String, label: String) throws {
   let now = try Date("2026-12-27T10:00:00.000Z", strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
   #expect(thread("t-1", "a", at: at).activity(at: now) == label)
-  #expect(thread("t-1", "a", running: true, at: at).activity(at: now) == "応答中")
+  #expect(thread("t-1", "a", running: true, at: at).activity(at: now) == "実行中")
   #expect(thread("t-1", "a").activity(at: now) == nil)
 }
 

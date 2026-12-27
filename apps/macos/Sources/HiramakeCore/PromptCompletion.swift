@@ -37,7 +37,7 @@ public struct FoundThread: Decodable, Hashable, Sendable {
 
   /// Whether it is at work, or how long before `now` it last was, as `12 分前`.
   public func activity(at now: Date) -> String? {
-    if running { return "応答中" }
+    if running { return "実行中" }
     guard let lastReply,
       let date = try? Date(lastReply.at, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
     else { return nil }

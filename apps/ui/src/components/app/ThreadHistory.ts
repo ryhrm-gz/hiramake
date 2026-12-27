@@ -15,13 +15,16 @@ import {
 } from "../../state/WorkspaceState";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { defineIcon } from "../icon/Icon";
+import { LoadingIcon } from "../icon/LoadingIcon";
 import { CenterState } from "../kit/CenterState";
 import { agoLabel } from "../kit/lib/agoLabel";
 import { iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import { type DayGroup, groupByDay } from "./lib/dayGroups";
+import questionSvg from "../icon/svg/question.svg" with { type: "text" };
 import trashSvg from "../icon/svg/trash.svg" with { type: "text" };
 
+const WaitingIcon = defineIcon(questionSvg, { size: 12 });
 const TrashIcon = defineIcon(trashSvg, { size: 14 });
 
 const HistoryThreadItem = Schema.Struct({
@@ -199,13 +202,13 @@ const HistoryRowStatus = (h: H, item: HistoryThreadItem, now: string) =>
   h.span
     .class(
       "shrink-0 min-w-5 flex items-center justify-end gap-1.5 text-2xs tabular-nums group-hover/thread:opacity-0 group-has-[[data-delete]:focus-visible]/thread:opacity-0",
-      item.approvalCount > 0 ? "text-ye-tx" : item.running ? "text-bl-tx" : "text-tx-2",
+      item.approvalCount > 0 ? "text-ye-tx" : "text-tx-2",
     )
     .children(
       ...(item.approvalCount > 0
-        ? [`承認待ち ${item.approvalCount}`]
+        ? [WaitingIcon(h).class("text-ye"), `承認待ち ${item.approvalCount}`]
         : item.running
-          ? ["実行中"]
+          ? [LoadingIcon(h, { size: 12 }).class("text-bl"), "実行中"]
           : [
               item.unread && h.span.attrs({ role: "img", "aria-label": "未読" }).class("size-1.75 rounded-full bg-ye"),
               h.time.attr("datetime", item.lastActiveAt).children(agoLabel(item.lastActiveAt, now)),

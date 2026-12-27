@@ -55,7 +55,7 @@ test("ForwardMenu lists the threads by what tells them apart, and a new one", ()
   Effect.gen(function* () {
     const p = yield* HtmlPlay.make(ForwardMenu.pipe(Component.provide(threadCommandsLayer)), { from: "t1" });
     yield* p.click(forward);
-    yield* p.expect(target(/サイドバーの長い/)).toHaveText(/hiramake · feat\/sidebar-ellipsis応答中$/);
+    yield* p.expect(target(/サイドバーの長い/)).toHaveText(/hiramake · feat\/sidebar-ellipsis実行中$/);
     yield* p.expect(target(/WebGL/)).toHaveText(/12 分前$/);
     yield* p.expect(target(/README/)).toHaveText(/sidebar2 日前$/);
     yield* p.click(target(/WebGL/));
