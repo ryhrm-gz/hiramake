@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { Console, Effect, FileSystem, Option, Stdio, Stream } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { EffortLevels, ProviderKinds } from "@hiramake/protocol";
+import { EffortLevels, formatModelMention, parseModelMentions, ProviderKinds } from "@hiramake/protocol";
 import { guides, overview, topics } from "./guides";
 import { showConversation, showCreated, showProjects, showStatus, showThreads, showWorktrees } from "./output";
 import { ask, HrmkError, Server } from "./Server";
@@ -202,6 +202,46 @@ const threadStart = Command.make(
   }),
 ).pipe(Command.withDescription("Start a thread"));
 
+/** `provider/model`, or the whole mention as it stands in the user's message. */
+const readModel = (value: string) => {
+  const name = value.replace(/^@model:/, "");
+  const [mention] = parseModelMentions(`@model:${name}`);
+  return mention === undefined || formatModelMention(mention) !== `@model:${name}`
+    ? Effect.fail(new HrmkError({ message: `Not a model: ${value}. Expected <provider>/<model>` }))
+    : Effect.succeed(mention);
+};
+
+const threadDelegate = Command.make(
+  "delegate",
+  {
+    to: Flag.String("to").pipe(
+      Flag.withDescription("Model to hand the work to, as the user mentioned it"),
+      Flag.withMetavar("provider/model"),
+    ),
+    title: Flag.String("title").pipe(
+      Flag.withDescription("What it is to do, in a few words and in the user's language"),
+    ),
+    ...promptFlags,
+    effort: agentFlags.effort,
+    json,
+  },
+  Effect.fnUntraced(function* ({ to, title, prompt, file, effort, json }) {
+    if (title.trim() === "") return yield* new HrmkError({ message: "Title is empty" });
+    const mention = yield* readModel(to);
+    const text = yield* readPrompt({ prompt, file });
+    if (text === null) return yield* new HrmkError({ message: "Specify --prompt or --from-file" });
+    const started = yield* ask((server) =>
+      server.delegate({ payload: { to: mention, title, text, effort: Option.getOrUndefined(effort) } }),
+    );
+    yield* print(
+      started,
+      json,
+      ({ threadId }) =>
+        `thread: ${threadId}\nIts report comes to you as a message. Once you have nothing else to do, end your turn: don't wait for it.`,
+    );
+  }),
+).pipe(Command.withDescription("Have a model that the user mentioned do a part of the work, and report back"));
+
 const threadSend = Command.make(
   "send",
   {
@@ -250,7 +290,7 @@ export const hrmk = Command.make("hrmk").pipe(
     ),
     Command.make("thread").pipe(
       Command.withDescription("Manage threads"),
-      Command.withSubcommands([threadList, threadStart, threadSend, threadRead]),
+      Command.withSubcommands([threadList, threadStart, threadDelegate, threadSend, threadRead]),
       Command.provide(Server.layer),
     ),
   ]),

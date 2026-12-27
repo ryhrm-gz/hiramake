@@ -1,7 +1,10 @@
 import { basename } from "node:path";
 import { Context, Effect, Layer } from "effect";
 import {
+  type AppEvent,
   type EffortLevel,
+  formatModelMention,
+  type ModelMention,
   normalizeCwd,
   orderedProjects,
   placeAt,
@@ -33,6 +36,9 @@ interface NewThread {
   readonly model?: string | undefined;
   readonly effort?: EffortLevel | undefined;
 }
+
+/** How often the agents may hand work to each other on one message of the user's, or they could go on forever. */
+const MAX_DELEGATIONS = 10;
 
 type ServiceError =
   | SendError
@@ -69,6 +75,8 @@ const reasonOf = (err: ServiceError): string => {
       return err.message;
   }
 };
+
+const isMessage = (event: AppEvent) => event._tag === "TurnStarted" || event._tag === "TurnSteered";
 
 const failed = (message: string) => new CommandFailed({ message });
 const explained = Effect.mapError((err: ServiceError) => failed(reasonOf(err)));
@@ -123,6 +131,16 @@ export class CliService extends Context.Service<
       caller: Caller,
       input: NewThread & { readonly path?: string | undefined },
     ): Effect.Effect<{ threadId: string; path: string }, CommandFailed>;
+    /** Has the model do a part of the work in a thread that is shown in the caller's, and report to the caller. */
+    delegate(
+      caller: Caller,
+      input: {
+        readonly to: ModelMention;
+        readonly title: string;
+        readonly text: string;
+        readonly effort?: EffortLevel | undefined;
+      },
+    ): Effect.Effect<{ threadId: string }, CommandFailed>;
     sendMessage(caller: Caller, threadId: string, text: string): Effect.Effect<{ thread: CliThread }, CommandFailed>;
     readThread(
       threadId: string,
@@ -172,11 +190,20 @@ export class CliService extends Context.Service<
         return yield* failed(`Multiple projects named "${named}". Specify a path: ${paths}`);
       });
 
-      const askedBy = (threadId: string) =>
+      /**
+       * What the thread's agent works on: the last message to it, and what came after that. A delegate's report only has it
+       * go on.
+       */
+      const sinceMessage = (threadId: string) =>
         Effect.map(store.threadEvents(threadId, 0), (events) => {
-          const message = events.findLast(({ event }) => event._tag === "TurnStarted" || event._tag === "TurnSteered");
-          return message !== undefined && "fromThread" in message.event ? (message.event.fromThread ?? null) : null;
+          const start = events.findLastIndex(({ event }) => isMessage(event) && event.report === undefined);
+          return events.slice(Math.max(start, 0)).map(({ event }) => event);
         });
+
+      const askedBy = (threadId: string) =>
+        Effect.map(sinceMessage(threadId), ([message]) =>
+          message !== undefined && isMessage(message) ? (message.fromThread ?? null) : null,
+        );
 
       /** The caller's thread, if it is one, once it is known that the user asked for what it does. */
       const askedByUser = Effect.fnUntraced(function* (caller: Caller) {
@@ -280,6 +307,46 @@ export class CliService extends Context.Service<
         return { threadId: yield* start(from, cwd, thread), path: cwd };
       });
 
+      const checkDelegations = Effect.fnUntraced(function* (threadId: string) {
+        const count = (yield* sinceMessage(threadId)).filter(({ _tag }) => _tag === "DelegateStarted").length;
+        if (count < MAX_DELEGATIONS) return;
+        return yield* failed(
+          `Work was already handed over ${MAX_DELEGATIONS} times since the user's last message. Tell the user how far it is and ask how to go on`,
+        );
+      });
+
+      /** Fails for a model that the provider does not have, if it can tell which it has. */
+      const checkModel = Effect.fnUntraced(function* (to: ModelMention) {
+        const { providers: catalog } = yield* providers.listProviderModels();
+        const models = catalog.find(({ provider }) => provider === to.provider)?.models ?? [];
+        if (models.length === 0 || models.some(({ id }) => id === to.model)) return;
+        const known = models.map(({ id }) => formatModelMention({ provider: to.provider, model: id })).join(", ");
+        return yield* failed(`Model not found: ${formatModelMention(to)}. Available: ${known}`);
+      });
+
+      const delegate = Effect.fn("CliService.delegate")(function* (
+        caller: Caller,
+        { to, title, text, effort }: Parameters<CliService["Service"]["delegate"]>[1],
+      ) {
+        const from = yield* askedByUser(caller);
+        if (from === null) return yield* failed("Only the agent of a thread can delegate. Use `hrmk thread start`");
+        if (from.delegatedBy !== null) return yield* failed("Work that was handed over to you can't be handed on");
+        yield* checkDelegations(from.threadId);
+        yield* checkModel(to);
+        const { threadId } = yield* providers
+          .startThread({
+            provider: to.provider,
+            cwd: from.cwd,
+            model: to.model,
+            effort,
+            initialMessage: { text, fromThread: from.threadId },
+            permissionModeLimit: permissionModeOf(yield* store.workspace, from),
+            delegation: { by: from.threadId, title: title.trim() },
+          })
+          .pipe(explained);
+        return { threadId };
+      });
+
       const sendMessage = Effect.fn("CliService.sendMessage")(function* (
         caller: Caller,
         threadId: string,
@@ -294,7 +361,12 @@ export class CliService extends Context.Service<
             "Cannot send to a thread running in a freer permission mode than this thread. Tell the user",
           );
         }
-        yield* providers.queueMessage(threadId, { text, fromThread: from?.threadId }).pipe(explained);
+        if (from !== null && to.delegatedBy === from.threadId) {
+          yield* checkDelegations(from.threadId);
+          yield* providers.delegateAgain(to, from.threadId, text).pipe(explained);
+        } else {
+          yield* providers.queueMessage(threadId, { text, fromThread: from?.threadId }).pipe(explained);
+        }
         return { thread: toThread(yield* findThread(yield* store.workspace, threadId)) };
       });
 
@@ -304,7 +376,9 @@ export class CliService extends Context.Service<
           switch (event._tag) {
             case "TurnStarted":
             case "TurnSteered":
-              return [{ from: "user", fromThread: event.fromThread ?? null, text: event.text, at }];
+              return [
+                { from: "user", fromThread: event.fromThread ?? event.report?.threadId ?? null, text: event.text, at },
+              ];
             case "MessageCompleted":
               return event.parentToolUseId === undefined && event.text !== ""
                 ? [{ from: "agent", fromThread: null, text: event.text, at }]
@@ -324,6 +398,7 @@ export class CliService extends Context.Service<
         discardWorktree,
         listThreads,
         startThread,
+        delegate,
         sendMessage,
         readThread,
       });

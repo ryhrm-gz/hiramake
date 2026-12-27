@@ -74,6 +74,9 @@ export const ThreadNamingLive = Layer.effectDiscard(
     const follow = Effect.fnUntraced(function* ({ event }: StoredEvent) {
       if (event._tag === "ThreadStarted") {
         unnamed.set(event.threadId, "");
+      } else if (event._tag === "ThreadRenamed") {
+        // Such as a delegate, whose title comes with what it is to do.
+        unnamed.delete(event.threadId);
       } else if (event._tag === "ThreadDeleted") {
         unnamed.delete(event.threadId);
         yield* FiberMap.remove(running, event.threadId);

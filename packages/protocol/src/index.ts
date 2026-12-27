@@ -159,6 +159,52 @@ export const parseSkill = (text: string): { readonly name: string; readonly rest
   return match === null ? null : { name: match[1]!, rest: text.slice(match[0].length) };
 };
 
+// Model mentions
+
+/** A model that a message names, for the agent to have it do a part of the work. */
+export const ModelMention = Schema.Struct({ provider: ProviderKind, model: Schema.String });
+export type ModelMention = typeof ModelMention.Type;
+
+/** How a message names a model. The composer writes and reads the same form (`PromptText.swift`). */
+export const formatModelMention = ({ provider, model }: ModelMention): string => `@model:${provider}/${model}`;
+
+/** What is written right after one, such as a comma, is not of it. */
+const MODEL_MENTION = new RegExp(
+  String.raw`(?<=^|\s)@model:(${ProviderKinds.join("|")})/([\w.:/\[\]-]*[\w\]])`,
+  "g",
+);
+
+/** A message's text with the models it names, in order. */
+export const splitModelMentions = (text: string): ReadonlyArray<string | ModelMention> => {
+  const parts: Array<string | ModelMention> = [];
+  let end = 0;
+  for (const match of text.matchAll(MODEL_MENTION)) {
+    if (match.index > end) parts.push(text.slice(end, match.index));
+    parts.push({ provider: match[1] as ProviderKind, model: match[2]! });
+    end = match.index + match[0].length;
+  }
+  if (end < text.length) parts.push(text.slice(end));
+  return parts;
+};
+
+/** Whether a message can name the model: its id has only what a mention can have. */
+export const isMentionable = (model: ModelMention): boolean => {
+  const [part] = splitModelMentions(formatModelMention(model));
+  return typeof part === "object" && part.model === model.model;
+};
+
+/** The text where it is only shown in a line, with each model's id for its mention. */
+export const shortenModelMentions = (text: string): string =>
+  splitModelMentions(text)
+    .map((part) => (typeof part === "string" ? part : `@${part.model}`))
+    .join("");
+
+/** The models a message names, once each. */
+export const parseModelMentions = (text: string): ReadonlyArray<ModelMention> => {
+  const mentions = splitModelMentions(text).filter((part) => typeof part !== "string");
+  return [...new Map(mentions.map((mention) => [formatModelMention(mention), mention])).values()];
+};
+
 // File mentions
 
 /**
@@ -168,7 +214,7 @@ export const parseSkill = (text: string): { readonly name: string; readonly rest
  */
 export const parseFileMentions = (text: string): ReadonlyArray<string> => {
   const paths = new Set<string>();
-  for (const match of text.matchAll(/(?<=^|\s)@(?:"([^"\n]+)"|([^\s"]+))/g)) {
+  for (const match of text.replace(MODEL_MENTION, "").matchAll(/(?<=^|\s)@(?:"([^"\n]+)"|([^\s"]+))/g)) {
     paths.add((match[1] ?? match[2])!);
   }
   return [...paths];
@@ -245,6 +291,8 @@ export const ThreadStarted = Schema.TaggedStruct("ThreadStarted", {
   model: Schema.optional(Schema.String),
   effort: Schema.optional(EffortLevel),
   permissionMode: Schema.optional(PermissionMode),
+  /** The thread whose agent handed a part of its work to this one. */
+  delegatedBy: Schema.optional(Schema.String),
 });
 export const SessionReady = Schema.TaggedStruct("SessionReady", {
   threadId: Schema.String,
@@ -256,6 +304,36 @@ export const SessionReady = Schema.TaggedStruct("SessionReady", {
 /** The thread whose agent sent a message with `hrmk`, in the user's place. */
 const FromThread = Schema.String;
 
+/** A thread that an agent has do a part of its work, with a model that the user named (`ModelMention`). */
+export const Delegate = Schema.Struct({
+  threadId: Schema.String,
+  /** What it is to do, in a few words. */
+  title: Schema.String,
+  provider: ProviderKind,
+  /** As it was asked for; null for the provider's default. */
+  model: Schema.NullOr(Schema.String),
+});
+export type Delegate = typeof Delegate.Type;
+
+/** The message that is the last word of a delegate, or why it failed. The server sends it, and nobody wrote it to the agent. */
+export const DelegateReport = Schema.Struct({
+  ...Delegate.fields,
+  status: Schema.Literals(["completed", "error"]),
+});
+export type DelegateReport = typeof DelegateReport.Type;
+
+/** `delegate` went to work for the thread's agent, for the first time or once more. */
+export const DelegateStarted = Schema.TaggedStruct("DelegateStarted", {
+  threadId: Schema.String,
+  delegate: Delegate,
+});
+/** The delegate is done. Unless it was interrupted, its report follows. */
+export const DelegateEnded = Schema.TaggedStruct("DelegateEnded", {
+  threadId: Schema.String,
+  delegateId: Schema.String,
+  status: Schema.Literals(["completed", "error", "interrupted"]),
+});
+
 export const TurnStarted = Schema.TaggedStruct("TurnStarted", {
   threadId: Schema.String,
   turnId: Schema.String,
@@ -264,6 +342,8 @@ export const TurnStarted = Schema.TaggedStruct("TurnStarted", {
   /** The git action whose prompt the text is. */
   gitAction: Schema.optional(GitAction),
   fromThread: Schema.optional(FromThread),
+  /** The text is what this delegate reports. */
+  report: Schema.optional(DelegateReport),
 });
 /** The user sent a message while the turn ran, and the agent takes it in as it goes on. */
 export const TurnSteered = Schema.TaggedStruct("TurnSteered", {
@@ -273,6 +353,7 @@ export const TurnSteered = Schema.TaggedStruct("TurnSteered", {
   attachments: Schema.optional(Schema.Array(Attachment)),
   gitAction: Schema.optional(GitAction),
   fromThread: Schema.optional(FromThread),
+  report: Schema.optional(DelegateReport),
 });
 
 /** A message that waits for the running turn to be over, and then starts one of its own. */
@@ -892,6 +973,8 @@ export const AppEvent = Schema.Union([
   ToolStarted,
   ToolCompleted,
   SubagentResumed,
+  DelegateStarted,
+  DelegateEnded,
   ApprovalRequested,
   ApprovalResolved,
   TurnCompleted,
@@ -979,6 +1062,10 @@ export const ThreadState = Schema.Struct({
   unread: Schema.Boolean,
   createdSeq: Schema.Int,
   pendingApprovals: Schema.Array(PendingApproval),
+  /** The thread that this one works for, in which it is shown; null for a thread of its own. */
+  delegatedBy: Schema.NullOr(Schema.String),
+  /** The threads that work for this one now. Its agent goes on once one of them is done. */
+  delegates: Schema.Array(Schema.String),
 });
 export type ThreadState = typeof ThreadState.Type;
 
@@ -1067,7 +1154,7 @@ export const placeAt = (
 const MAX_TITLE_CHARS = 200;
 
 const messageTitle = ({ text, attachments }: typeof TurnStarted.Type): string | null =>
-  text
+  shortenModelMentions(text)
     .trim()
     .replace(/\s+/g, " ")
     .slice(0, MAX_TITLE_CHARS)
@@ -1078,6 +1165,8 @@ const messageTitle = ({ text, attachments }: typeof TurnStarted.Type): string | 
 
 /** The heading that a git action's prompt, written in Markdown, begins with. */
 const promptTitle = ({ text }: typeof TurnStarted.Type): string => text.split("\n", 1)[0]!.replace(/^#+\s*/, "");
+
+const without = (ids: ReadonlyArray<string>, id: string): ReadonlyArray<string> => ids.filter((other) => other !== id);
 
 /** What was said and done in a thread leaves it as it is. */
 const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState => {
@@ -1162,9 +1251,16 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         turnStartedAt: null,
         gitAction: null,
         pendingApprovals: [],
-        // One that was interrupted is no news to the user, who did it.
-        unread: event.status !== "interrupted",
+        // One that was interrupted is no news to the user, who did it. Nor is what an agent does for another, or that
+        // it only waits for one.
+        unread:
+          thread.delegatedBy === null &&
+          (event.status === "error" || (event.status === "completed" && thread.delegates.length === 0)),
       };
+    case "DelegateStarted":
+      return { ...thread, delegates: [...without(thread.delegates, event.delegate.threadId), event.delegate.threadId] };
+    case "DelegateEnded":
+      return { ...thread, delegates: without(thread.delegates, event.delegateId) };
     case "ThreadRead":
       return { ...thread, unread: false };
     case "ThreadRenamed":
@@ -1284,7 +1380,13 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       return { ...state, lastSeq: seq };
     }
     const threads = new Map(state.threads);
+    const { delegatedBy } = threads.get(event.threadId)!;
     threads.delete(event.threadId);
+    // Nothing more comes from it.
+    const by = delegatedBy === null ? undefined : threads.get(delegatedBy);
+    if (by?.delegates.includes(event.threadId)) {
+      threads.set(by.threadId, { ...by, delegates: without(by.delegates, event.threadId) });
+    }
     return { ...state, lastSeq: seq, threads };
   }
 
@@ -1321,6 +1423,8 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       unread: false,
       createdSeq: seq,
       pendingApprovals: [],
+      delegatedBy: event.delegatedBy ?? null,
+      delegates: [],
     };
     const threads = new Map(state.threads);
     threads.set(event.threadId, nextThread);

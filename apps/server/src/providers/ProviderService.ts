@@ -1,6 +1,9 @@
 import { Cache, Context, Duration, Effect, Exit, Fiber, FiberMap, Layer, Semaphore, Stream } from "effect";
 import {
+  type AppEvent,
   type AttachmentNotFound,
+  type Delegate,
+  type DelegateReport,
   type EffortLevel,
   type GitAction,
   type MessageInput,
@@ -31,10 +34,14 @@ import { AntigravityAdapter } from "./AntigravityAdapter";
 import { ClaudeAdapter } from "./ClaudeAdapter";
 import type { ProviderAdapter, TextGenerationFailed, TurnInput } from "./ProviderAdapter";
 
-/** A message to an agent, with the git action whose prompt it is, if it is one, and the thread whose agent sent it. */
+/**
+ * A message to an agent, with the git action whose prompt it is, if it is one, and the thread whose agent sent it or the
+ * delegate that it is the report of.
+ */
 interface OutgoingMessage extends MessageInput {
   readonly gitAction?: GitAction | undefined;
   readonly fromThread?: string | undefined;
+  readonly report?: DelegateReport | undefined;
 }
 
 export type SendError = ThreadNotFound | TurnInProgress | ProviderUnavailable | ThreadArchived | AttachmentNotFound;
@@ -118,6 +125,12 @@ const placeForThread = (workspace: WorkspaceState, cwd: string) => {
   return { added: [added], projectId: added.projectId, worktreeId: null };
 };
 
+/** What starts a delegate: the title it was given, and the word of it in the thread it works for. */
+const delegated = (by: string, delegate: Delegate): ReadonlyArray<AppEvent> => [
+  { _tag: "ThreadRenamed", threadId: delegate.threadId, title: delegate.title },
+  { _tag: "DelegateStarted", threadId: by, delegate },
+];
+
 /**
  * Single entry point for thread operations: routes each thread to its adapter.
  *
@@ -136,12 +149,16 @@ export class ProviderService extends Context.Service<
       readonly initialMessage?: OutgoingMessage | undefined;
       /** It gets a mode no freer than this one, whatever is set for the provider. */
       readonly permissionModeLimit?: PermissionMode | undefined;
+      /** The thread it works for, whose agent gets its report, and what it is to do. */
+      readonly delegation?: { readonly by: string; readonly title: string } | undefined;
     }): Effect.Effect<{ threadId: string }, ProviderUnavailable | AttachmentNotFound>;
     sendTurn(threadId: string, message: OutgoingMessage): Effect.Effect<{ turnId: string }, SendError>;
     /** Gives the running turn a message, or starts one with it if none runs. */
     steerTurn(threadId: string, message: OutgoingMessage): Effect.Effect<void, SendError>;
     /** Keeps a message until the running turn completes, or starts one with it if none runs. */
     queueMessage(threadId: string, message: OutgoingMessage): Effect.Effect<void, SendError>;
+    /** `queueMessage` to a delegate, from the agent of the thread it works for, which gets another report. */
+    delegateAgain(delegate: ThreadState, by: string, text: string): Effect.Effect<void, SendError>;
     /** Sends a queued message now, as `steerTurn` does. */
     sendQueuedMessage(threadId: string, messageId: string): Effect.Effect<void, SendError | QueuedMessageNotFound>;
     /** Drops a queued message and its files. Nothing happens if there is no such message. */
@@ -174,7 +191,10 @@ export class ProviderService extends Context.Service<
     ): Effect.Effect<ReadonlyArray<ProviderSkill>, ProviderSkillsFailed>;
     /** Stops the thread's agent session if one is running; a stopped thread is left as is. */
     stopIfActive(threadId: string): Effect.Effect<void>;
-    /** Stops the thread if needed and drops its events and attachments. Nothing happens if there is no such thread. */
+    /**
+     * Stops the thread if needed and drops its events and attachments, and so with its delegates. Nothing happens if there
+     * is no such thread.
+     */
     deleteThread(threadId: string): Effect.Effect<void>;
   }
 >()("hiramake/server/ProviderService") {
@@ -185,6 +205,7 @@ export class ProviderService extends Context.Service<
       const attachments = yield* AttachmentStore;
       const cli = yield* CliAccess;
       const idleTimeout = yield* ThreadIdleTimeout;
+      const scope = yield* Effect.scope;
       const adapters: Record<ProviderKind, ProviderAdapter> = {
         claude: yield* ClaudeAdapter,
         antigravity: yield* AntigravityAdapter,
@@ -228,12 +249,20 @@ export class ProviderService extends Context.Service<
         }
         yield* store.append({ _tag: "ThreadStopped", threadId: thread.threadId });
       }
+      // No delegate is at work any more. As after any turn that was cut short, it is the user who has the agent go on.
+      yield* store.appendFrom(({ threads }) =>
+        [...threads.values()].flatMap(({ threadId, delegates }) =>
+          delegates.map(
+            (delegateId): AppEvent => ({ _tag: "DelegateEnded", threadId, delegateId, status: "interrupted" }),
+          ),
+        ),
+      );
 
       yield* attachments.removeAbandoned;
 
-      const openMessage = ({ text, attachmentIds, gitAction, fromThread }: OutgoingMessage) =>
+      const openMessage = ({ text, attachmentIds, gitAction, fromThread, report }: OutgoingMessage) =>
         Effect.forEach(attachmentIds ?? [], attachments.open).pipe(
-          Effect.map((files): TurnInput => ({ text, files, gitAction, fromThread })),
+          Effect.map((files): TurnInput => ({ text, files, gitAction, fromThread, report })),
         );
 
       const handleUnexpectedExit = Effect.fn("ProviderService.handleUnexpectedExit")(function* (threadId: string) {
@@ -261,6 +290,7 @@ export class ProviderService extends Context.Service<
         threads.set(threadId, adapter);
         yield* store.appendFrom((workspace) => {
           const { added, projectId, worktreeId } = placeForThread(workspace, cwd);
+          const { delegation } = input;
           return [
             ...added,
             {
@@ -273,7 +303,16 @@ export class ProviderService extends Context.Service<
               ...(model !== undefined ? { model } : {}),
               ...(effort !== undefined ? { effort } : {}),
               ...(permissionMode !== undefined ? { permissionMode } : {}),
+              ...(delegation !== undefined ? { delegatedBy: delegation.by } : {}),
             },
+            ...(delegation === undefined
+              ? []
+              : delegated(delegation.by, {
+                  threadId,
+                  title: delegation.title,
+                  provider: input.provider,
+                  model: input.model ?? null,
+                })),
           ];
         });
         yield* adapter.startSession({
@@ -400,6 +439,84 @@ export class ProviderService extends Context.Service<
         });
       });
 
+      /** The delegate as it was asked for. Its thread names its model as the provider does, which can be another name. */
+      const delegateOf = Effect.fnUntraced(function* ({ threadId, title, provider, model }: ThreadState, by: string) {
+        const started = (yield* store.threadEvents(by, 0)).findLast(
+          ({ event }) => event._tag === "DelegateStarted" && event.delegate.threadId === threadId,
+        );
+        if (started?.event._tag === "DelegateStarted") return started.event.delegate;
+        return { threadId, title: title ?? "", provider, model } satisfies Delegate;
+      });
+
+      const delegateAgain = Effect.fn("ProviderService.delegateAgain")(function* (
+        delegate: ThreadState,
+        by: string,
+        text: string,
+      ) {
+        const { threadId } = delegate;
+        const asked = yield* delegateOf(delegate, by);
+        // Before the message, so that its report finds who waits for it.
+        yield* store.appendFrom(({ threads }) =>
+          threads.get(by)?.delegates.includes(threadId) === false
+            ? [{ _tag: "DelegateStarted", threadId: by, delegate: asked }]
+            : [],
+        );
+        yield* queueMessage(threadId, { text, fromThread: by }).pipe(
+          Effect.tapError(() =>
+            store.append({ _tag: "DelegateEnded", threadId: by, delegateId: threadId, status: "error" }),
+          ),
+        );
+      });
+
+      /** What the delegate said last in the turn, which is its report. */
+      const lastWords = Effect.fnUntraced(function* (threadId: string, turnId: string | null) {
+        const said = (yield* store.threadEvents(threadId, 0)).findLast(
+          ({ event }) =>
+            event._tag === "MessageCompleted" &&
+            event.turnId === turnId &&
+            event.parentToolUseId === undefined &&
+            event.text.trim() !== "",
+        );
+        return said?.event._tag === "MessageCompleted" ? said.event.text : "(It ended without a word.)";
+      });
+
+      /**
+       * A turn of a delegate is over: the agent it works for gets its report, in the running turn or in one of its own.
+       * One that was interrupted has none, as it was the user who stopped it.
+       */
+      const endDelegate = Effect.fnUntraced(function* ({
+        threadId,
+        turnId,
+        status,
+        error,
+      }: {
+        readonly threadId: string;
+        /** Null if it could not go on with its next message. */
+        readonly turnId: string | null;
+        readonly status: "completed" | "interrupted" | "error";
+        readonly error?: string | undefined;
+      }) {
+        const { threads } = yield* store.workspace;
+        const delegate = threads.get(threadId);
+        const by = delegate?.delegatedBy == null ? undefined : threads.get(delegate.delegatedBy);
+        if (delegate === undefined || by === undefined || !by.delegates.includes(threadId)) return;
+        // It goes on with the next message.
+        if (status === "completed" && delegate.queuedMessages.length > 0) return;
+        yield* store.append({ _tag: "DelegateEnded", threadId: by.threadId, delegateId: threadId, status });
+        if (status === "interrupted") return;
+        const text = status === "error" ? (error ?? "Unknown error") : yield* lastWords(threadId, turnId);
+        const report = { ...(yield* delegateOf(delegate, by.threadId)), status };
+        yield* steerTurn(by.threadId, { text, report }).pipe(
+          Effect.catch((err) => {
+            const reason = err._tag === "ProviderUnavailable" ? err.message : err._tag;
+            const message = `依頼の結果をエージェントに渡せませんでした: ${reason}`;
+            return store.append({ _tag: "ProviderError", threadId: by.threadId, message });
+          }),
+          withThreadLock(by.threadId),
+          Effect.forkIn(scope),
+        );
+      });
+
       const findQueued = (threadId: string, messageId: string) =>
         store.workspace.pipe(
           Effect.map(({ threads }) =>
@@ -441,16 +558,19 @@ export class ProviderService extends Context.Service<
           Effect.catch((err) => {
             const reason = err._tag === "ProviderUnavailable" ? err.message : err._tag;
             const message = `キューのメッセージを送信できませんでした: ${reason}`;
-            return store.append({ _tag: "ProviderError", threadId, message });
+            return store
+              .append({ _tag: "ProviderError", threadId, message })
+              .pipe(Effect.andThen(endDelegate({ threadId, turnId: null, status: "error", error: message })));
           }),
         );
       });
 
-      const scope = yield* Effect.scope;
       yield* store.live.pipe(
         Stream.runForEach(
           Effect.fnUntraced(function* ({ event }) {
-            if (event._tag !== "TurnCompleted" || !threads.has(event.threadId)) return;
+            if (event._tag !== "TurnCompleted") return;
+            yield* endDelegate(event);
+            if (!threads.has(event.threadId)) return;
             yield* scheduleIdleStop(event.threadId);
             if (event.status !== "completed") return;
             yield* sendNextQueued(event.threadId).pipe(withThreadLock(event.threadId), Effect.forkIn(scope));
@@ -581,16 +701,21 @@ export class ProviderService extends Context.Service<
         yield* FiberMap.remove(idleStops, threadId);
       });
 
-      const deleteThread = Effect.fn("ProviderService.deleteThread")(function* (threadId: string) {
-        yield* stopIfActive(threadId);
-        yield* Effect.gen(function* () {
-          if (!(yield* store.workspace).threads.has(threadId)) return;
-          const files = yield* attachments.ofThread(threadId);
-          yield* store.append({ _tag: "ThreadDeleted", threadId });
-          yield* attachments.remove(files);
-        }).pipe(withThreadLock(threadId));
-        locks.delete(threadId);
-      });
+      const deleteThread: ProviderService["Service"]["deleteThread"] = Effect.fn("ProviderService.deleteThread")(
+        function* (threadId) {
+          yield* stopIfActive(threadId);
+          // They are only shown in it.
+          const delegates = [...(yield* store.workspace).threads.values()].filter((t) => t.delegatedBy === threadId);
+          yield* Effect.forEach(delegates, (delegate) => deleteThread(delegate.threadId), { discard: true });
+          yield* Effect.gen(function* () {
+            if (!(yield* store.workspace).threads.has(threadId)) return;
+            const files = yield* attachments.ofThread(threadId);
+            yield* store.append({ _tag: "ThreadDeleted", threadId });
+            yield* attachments.remove(files);
+          }).pipe(withThreadLock(threadId));
+          locks.delete(threadId);
+        },
+      );
 
       // On shutdown, stop every thread so the log ends with ThreadStopped. At once, as each waits for its agent to end.
       yield* Effect.addFinalizer(() =>
@@ -605,6 +730,7 @@ export class ProviderService extends Context.Service<
         sendTurn: (threadId, message) => withThreadLock(threadId)(sendTurn(threadId, message)),
         steerTurn: (threadId, message) => withThreadLock(threadId)(steerTurn(threadId, message)),
         queueMessage: (threadId, message) => withThreadLock(threadId)(queueMessage(threadId, message)),
+        delegateAgain: (delegate, by, text) => withThreadLock(delegate.threadId)(delegateAgain(delegate, by, text)),
         sendQueuedMessage: (threadId, messageId) => withThreadLock(threadId)(sendQueuedMessage(threadId, messageId)),
         removeQueuedMessage: (threadId, messageId) =>
           withThreadLock(threadId)(removeQueuedMessage(threadId, messageId)),

@@ -41,6 +41,7 @@ const CliHandlers = HttpApiBuilder.group(
           Effect.map((threads) => ({ threads })),
         ),
       startThread: ({ payload }) => CurrentCaller.use((caller) => cli.startThread(caller, payload)),
+      delegate: ({ payload }) => CurrentCaller.use((caller) => cli.delegate(caller, payload)),
       sendMessage: ({ params, payload }) =>
         CurrentCaller.use((caller) => cli.sendMessage(caller, params.threadId, payload.text)),
       readThread: ({ params, query }) => cli.readThread(params.threadId, query.last),

@@ -7,7 +7,7 @@
  */
 import { Context, Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSecurity } from "effect/http-api";
-import { EffortLevel, ProviderKind, WorktreeSetupStatus } from "./index";
+import { EffortLevel, ModelMention, ProviderKind, WorktreeSetupStatus } from "./index";
 
 /** The variables `hrmk` finds the server with. */
 export const CLI_ENV = { url: "HRMK_URL", token: "HRMK_TOKEN" } as const;
@@ -156,6 +156,18 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
       ...NewThread,
     }),
     success: Schema.Struct({ threadId: Schema.String, path: Schema.String }),
+    error: CommandFailed,
+  }),
+  /** Has another model do a part of the work, in a thread of its own, whose last message comes back to the caller. */
+  HttpApiEndpoint.post("delegate", "/delegates", {
+    payload: Schema.Struct({
+      to: ModelMention,
+      /** What it is to do, in a few words. */
+      title: Text,
+      text: Text,
+      effort: Schema.optional(EffortLevel),
+    }),
+    success: Schema.Struct({ threadId: Schema.String }),
     error: CommandFailed,
   }),
   /** Starts a turn with the message, once the running one is over if there is one. */

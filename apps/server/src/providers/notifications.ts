@@ -52,13 +52,17 @@ const waitingThreads = (workspace: WorkspaceState): WaitingThreads["threads"] =>
   [...workspace.threads.values()]
     .filter((thread) => thread.pendingApprovals.length > 0 && isListed(workspace, thread))
     .sort((a, b) => a.pendingApprovals[0]!.at.localeCompare(b.pendingApprovals[0]!.at))
-    .map((thread) => named(workspace, thread));
+    .map((thread) => named(workspace, thread))
+    // More than one can wait in the same thread, with those that work for it.
+    .filter(({ threadId }, i, all) => all.findIndex((other) => other.threadId === threadId) === i);
 
 /** Whether the thread's project is still there for the user to open it in. */
 const isListed = (workspace: WorkspaceState, { projectId }: ThreadState): boolean =>
   workspace.projects.get(projectId)?.removed === false;
 
-const named = (workspace: WorkspaceState, { threadId, title, projectId, worktreeId }: ThreadState) => {
+const named = (workspace: WorkspaceState, thread: ThreadState) => {
+  // A delegate goes by the thread that it is shown in.
+  const { threadId, title, projectId, worktreeId } = workspace.threads.get(thread.delegatedBy ?? "") ?? thread;
   const project = workspace.projects.get(projectId);
   const worktree = worktreeId === null ? undefined : workspace.worktrees.get(worktreeId);
   const branch =
@@ -103,8 +107,11 @@ const noticeOf = (event: AppEvent, workspace: WorkspaceState, lastWords: State["
     const question = questionOf(event.input);
     return question === null ? notice("approval", requestText(event)) : notice("question", question);
   }
+  // The agent it works for hears of it, and the user of that one once nothing is under way for it any more.
+  if (thread.delegatedBy !== null) return null;
   switch (event.status) {
     case "completed":
+      if (thread.delegates.length > 0) return null;
       return notice("completed", lastWords.get(event.threadId) ?? "");
     case "error":
       return notice("failed", event.error ?? "");

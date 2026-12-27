@@ -273,6 +273,94 @@ test("an agent does not get around its permission mode with another thread, and 
     }),
   ));
 
+/** The thread as the server has it now. */
+const stateOf = (threadId: string) =>
+  EventStore.use(({ workspace }) => workspace).pipe(Effect.map(({ threads }) => threads.get(threadId)!));
+
+/** Not one that is only asked for the models. */
+const isAgent = ({ options }: Session) => options.persistSession !== false;
+
+const opus = { provider: "claude", model: "opus" } as const;
+
+test("a delegate works in its thread's folder and in no freer mode, and its report has the agent go on", () =>
+  run((claude) =>
+    Effect.gen(function* () {
+      const agents = () => claude.sessions.filter(isAgent);
+      const repo = yield* setup();
+      const { threadId, cli } = yield* userThread(repo, "quick, then @model:claude/opus checks it");
+      yield* until(isIdle(threadId));
+      expect(agents()[0]!.messages[0]).toContain("<mentioned_models>");
+      expect(agents()[0]!.messages[0]).toContain("--to @model:claude/opus");
+      yield* (yield* EventStore).append({ _tag: "PermissionModeChanged", threadId, permissionMode: "plan" });
+
+      const { threadId: delegateId } = yield* cli.delegate({
+        payload: { to: opus, title: "Check it", text: "check the copy" },
+      });
+      yield* until(Effect.sync(() => agents()[0]!.messages.length === 2));
+      expect(agents()[1]!.options).toMatchObject({ cwd: repo, model: "opus", permissionMode: "plan" });
+      expect(agents()[1]!.messages[0]).toContain(`<sent_by_agent thread="${threadId}">`);
+      expect(agents()[0]!.messages[1]).toStartWith(
+        `<delegate_report thread="${delegateId}" model="opus" status="completed">\nDid: check the copy\n`,
+      );
+      yield* until(isIdle(threadId));
+
+      expect(yield* stateOf(delegateId)).toMatchObject({ title: "Check it", delegatedBy: threadId, unread: false });
+      expect(yield* stateOf(threadId)).toMatchObject({ delegates: [], unread: true });
+      const read = yield* cli.readThread({ params: { threadId }, query: { last: 2 } });
+      expect(read.messages[0]).toMatchObject({ from: "user", fromThread: delegateId, text: "Did: check the copy" });
+      // The report is not a request of the delegate's, so it is still the user that the agent works for.
+      expect((yield* cli.status()).askedBy).toBeNull();
+
+      // A correction gets a report of its own.
+      yield* cli.sendMessage({ params: { threadId: delegateId }, payload: { text: "once more" } });
+      yield* until(Effect.sync(() => agents()[0]!.messages.length === 3));
+      expect(agents()[0]!.messages[2]).toContain("Did: once more");
+
+      yield* (yield* ProviderService).deleteThread(threadId);
+      expect((yield* (yield* EventStore).workspace).threads.size).toBe(0);
+    }),
+  ));
+
+test("the thread waits for its delegate until that is stopped, which has nobody go on", () =>
+  run((claude) =>
+    Effect.gen(function* () {
+      const agents = () => claude.sessions.filter(isAgent);
+      const repo = yield* setup();
+      const { threadId, cli } = yield* userThread(repo, "quick");
+      yield* until(isIdle(threadId));
+      const { threadId: delegateId } = yield* cli.delegate({ payload: { to: opus, title: "Look", text: "slow look" } });
+      yield* until(Effect.sync(() => agents()[1]?.messages.length === 1));
+      expect((yield* stateOf(threadId)).delegates).toEqual([delegateId]);
+
+      yield* (yield* ProviderService).stopIfActive(delegateId);
+      yield* until(stateOf(threadId).pipe(Effect.map(({ delegates }) => delegates.length === 0)));
+      yield* Effect.sleep("50 millis");
+      expect(agents()[0]!.messages).toHaveLength(1);
+    }),
+  ));
+
+test("work is not handed on, nor from a terminal, nor without end", () =>
+  run(() =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const { threadId, cli } = yield* userThread(repo);
+      const work = { payload: { to: opus, title: "Look", text: "slow look" } };
+      const reason = (by: typeof cli) => Effect.map(Effect.flip(by.delegate(work)), ({ message }) => message);
+
+      const { threadId: delegateId } = yield* cli.delegate(work);
+      expect(yield* reason(yield* cliOf({ _tag: "Thread", threadId: delegateId }))).toContain(threadId);
+      // Not even if the user wrote to it.
+      yield* (yield* ProviderService).steerTurn(delegateId, { text: "go on" });
+      expect(yield* reason(yield* cliOf({ _tag: "Thread", threadId: delegateId }))).toContain("can't be handed on");
+      expect(yield* reason(yield* cliOf({ _tag: "Terminal", cwd: repo }))).toContain("Only the agent of a thread");
+
+      yield* Effect.forEach(Array.from({ length: 9 }), () => cli.delegate(work));
+      expect(yield* reason(cli)).toContain("10 times");
+      yield* (yield* ProviderService).steerTurn(threadId, { text: "go on" });
+      yield* cli.delegate(work);
+    }),
+  ));
+
 test("a mode that a provider lacks gives way to the next that is not freer", () => {
   expect(limitMode("claude", "acceptEdits", "auto")).toBe("acceptEdits");
   expect(limitMode("claude", "bypassPermissions", "auto")).toBe("auto");

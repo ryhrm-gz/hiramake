@@ -11,9 +11,12 @@ const historyEntry = ({ event }: StoredEvent): string | null => {
   switch (event._tag) {
     case "TurnStarted":
     case "TurnSteered": {
+      if (event.report !== undefined) return `Report on "${event.report.title}": ${event.text}`;
       const files = (event.attachments ?? []).map(({ name }) => name);
       return [`User: ${event.text}`, ...(files.length > 0 ? [`(attached: ${files.join(", ")})`] : [])].join("\n");
     }
+    case "DelegateStarted":
+      return `(handed over to another model: ${event.delegate.title})`;
     // What a subagent said or did is in the answer it gave.
     case "MessageCompleted":
       return event.parentToolUseId === undefined && event.text !== "" ? `Assistant: ${event.text}` : null;

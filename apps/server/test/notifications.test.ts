@@ -121,3 +121,22 @@ test("a thread is named with its branch, also once that has a name of its own", 
   expect(messages.at(0)).toMatchObject({ threads: [{ place: "app · 新しい Worktree" }] });
   expect(messages.at(-1)).toMatchObject({ threads: [{ place: "app · fix-it" }] });
 });
+
+test("a delegate is heard of in its thread, which has news only once nothing is under way for it", () => {
+  const delegate = { threadId: "d", title: "Check", provider: "claude" as const, model: "opus" };
+  const of = (event: AppEvent) => ({ ...event, threadId: "d" }) as AppEvent;
+  const begun = [project, started("t"), prompt, { ...started("d"), delegatedBy: "t" } as AppEvent];
+  const handsOver: AppEvent = { _tag: "DelegateStarted", threadId: "t", delegate };
+  const over: AppEvent = { _tag: "DelegateEnded", threadId: "t", delegateId: "d", status: "completed" };
+  expect(heard(...begun, handsOver, of(prompt), ends("completed"), of(ends("completed")), of(ends("error", "x")))).toEqual(
+    [],
+  );
+  expect(heard(...begun, handsOver, over, says("Done"), ends("completed"))).toMatchObject([{ kind: "completed" }]);
+
+  const bash = asks("Bash", { command: "ls" });
+  expect(heard(...begun, handsOver, bash, of(bash))).toEqual([
+    { _tag: "WaitingThreads", threads: [inProject] },
+    { _tag: "ThreadNotice", ...inProject, kind: "approval", text: "Bash: ls" },
+    { _tag: "ThreadNotice", ...inProject, kind: "approval", text: "Bash: ls" },
+  ]);
+});

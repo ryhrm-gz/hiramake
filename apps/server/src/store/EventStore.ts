@@ -91,6 +91,7 @@ const ThreadRow = Schema.Struct({
   unread: Schema.BooleanFromBit,
   queuedMessages: Schema.fromJsonString(Schema.Array(QueuedMessage)),
   pendingApprovals: Schema.fromJsonString(Schema.Array(PendingApproval)),
+  delegates: Schema.fromJsonString(Schema.Array(Schema.String)),
 });
 
 const SettingsRow = Schema.Struct({

@@ -28,6 +28,23 @@ The new thread has the same kind of agent as this one unless you give `--provide
 
 The command returns once the thread has started, not when it is done. Tell the user what you started, and don't wait for it unless they asked for the result.
 
+## Handing work to a model the user mentioned
+
+A model in the user's message, such as `@model:antigravity/gemini-4-neon`, is their request to have that model do the part of the work that the message has for it.
+
+    hrmk thread delegate --to antigravity/gemini-4-neon --title "Check the UI copy" --from-file task.md
+
+- Do your own part first where the message has an order ("when you are done, have ... check it").
+- Write the prompt as for any new thread (above). Say also what it may change, and what to report.
+- The title is shown to the user: a few words, in their language.
+- It works in this folder, at the same time as you if you go on. Don't edit the same files meanwhile.
+- The command returns at once. When nothing is left for you to do until the report, say what you handed over and end your turn. Don't poll. The report comes as a message, and you go on with the request then. If the user stops the model, there is none.
+- Check what was reported and changed before you tell the user that it is done.
+- For a correction, send it a message with `hrmk thread send <id>`. You get another report.
+- With several models, each reports on its own. If you need all of the reports, end your turn again until the last one is there.
+
+Only use models that the user mentioned or named. Whoever was handed work can't hand it on.
+
 ## Following one
 
     hrmk thread list

@@ -14,7 +14,8 @@ The command that agents (in a thread) and the user (in a terminal of the app) st
 
 # Rules
 
-- What an agent can do for the user, it can do only in a turn the user asked for. In one that another agent asked for (`fromThread` on the message) the server refuses everything but looking. A new command that changes something calls `askedByUser` too.
+- What an agent can do for the user, it can do only in a turn the user asked for. In one that another agent asked for (`fromThread` on the message) the server refuses everything but looking. A new command that changes something calls `askedByUser` too. A delegate's report (`report` on the message) is no such request: the turn is still the user's.
+- `thread delegate` is for a model that the user named in a message (`@model:<provider>/<id>`). The server tells the agent so in that message (`textForAgent`), starts the delegate, and gives its last words to the agent when it is done (`endDelegate` in `ProviderService`), so nothing here waits. A delegate can't delegate, and there are at most ten on one message of the user's (`MAX_DELEGATIONS`).
 - An agent never gets around its permission mode through another thread (`permissionModes.ts`).
 - Help, errors, guides and output are all in English.
 - With a new command, or another way for one to work, change the guide that tells of it.

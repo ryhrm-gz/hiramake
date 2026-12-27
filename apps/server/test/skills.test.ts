@@ -46,7 +46,11 @@ const run = (
     const context = yield* ProviderService.layer.pipe(
       Layer.provide(
         Layer.mergeAll(
-          Layer.mock(EventStore, { live: Stream.never, workspace: Effect.succeed(emptyWorkspace) }),
+          Layer.mock(EventStore, {
+            live: Stream.never,
+            workspace: Effect.succeed(emptyWorkspace),
+            appendFrom: () => Effect.void,
+          }),
           CliAccess.layer({ url: "", bin: "" }),
           Layer.mock(AttachmentStore, { directory: "", removeAbandoned: Effect.void }),
           Layer.mock(ClaudeAdapter, { kind: "claude", listSkills: agent.listSkills }),

@@ -166,3 +166,21 @@ test("a thread is read with who said what", async () => {
     ].join("\n\n"),
   );
 });
+
+test("work is handed to a model by its name or as the user mentioned it", async () => {
+  answer = { body: { threadId: "t2" } };
+  const delegate = (to: string) => hrmk(["thread", "delegate", "--to", to, "--title", "UI copy", "--prompt", "check"]);
+  expect((await delegate("antigravity/gemini-4-neon")).out).toStartWith("thread: t2\n");
+  await delegate("@model:antigravity/gemini-4-neon");
+  const to = { provider: "antigravity", model: "gemini-4-neon" };
+  const body = { to, title: "UI copy", text: "check" };
+  const sent = { token: "Bearer callers-token", what: "POST /cli/delegates", body };
+  expect(asked.splice(0)).toEqual([sent, sent]);
+
+  for (const wrong of ["gemini-4-neon", "codex/gpt", "claude/"]) {
+    expect((await delegate(wrong)).err).toContain(`Not a model: ${wrong}`);
+  }
+  expect((await hrmk(["thread", "delegate", "--to", "claude/opus", "--title", " ", "--prompt", "a"])).code).toBe(1);
+  expect((await hrmk(["thread", "delegate", "--to", "claude/opus", "--title", "a"])).code).toBe(1);
+  expect(asked).toEqual([]);
+});
