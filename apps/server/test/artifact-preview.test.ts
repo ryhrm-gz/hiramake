@@ -98,9 +98,89 @@ test("a long page is only pictured as far as it can be read", () =>
   ));
 
 test("what is before a page is on one line, or an error would name another than the agent wrote", () => {
-  const page = artifactPage("<p>Hi</p>");
-  expect(page.slice(0, page.indexOf("<p>Hi"))).not.toContain("\n");
+  for (const html of ["<p>Hi</p>", "<p>Hi</p><script>chart(1)</script>"]) {
+    const page = artifactPage(html);
+    expect(page.slice(0, page.indexOf("<p>Hi"))).not.toContain("\n");
+    expect(page.includes("globalThis.chart")).toBe(html.includes("chart("));
+  }
 });
+
+test(
+  "chart() draws what it is given, and is used by pointer, keyboard and legend",
+  () =>
+    withPreviews((previews) =>
+      Effect.gen(function* () {
+        const page = (
+          script: string,
+        ) => `<style>svg, button { display: none }</style><p>Hi</p><div id="c"></div><script>
+        const x = ["Mon", "Tue", "Wed"];
+        const series = [{ name: "Build", data: [1200, 95, 40.5] }, { name: "Test", data: [80, null, -30] }];
+        const root = () => c.shadowRoot;
+        const all = (selector) => [...root().querySelectorAll(selector)];
+        const texts = (selector) => all(selector).map((element) => element.textContent).join(" ");
+        ${script}
+      </script>`;
+        const said = (script: string) =>
+          previews
+            .take(page(script))
+            .pipe(
+              Effect.map((preview) => [
+                ...new Set(problemsOf(preview).map((text) => text.replace(/ \(\d+px wide\)$/, ""))),
+              ]),
+            );
+
+        for (const options of [
+          `type: "bar"`,
+          `type: "bar", stacked: true`,
+          `type: "bar", horizontal: true, unit: "%"`,
+          `type: "line", unit: "ms", height: 100`,
+          `type: "area"`,
+        ]) {
+          const drawn = yield* said(`
+          chart("#c", { x, series, ${options} });
+          if (all("path").length < 2 || all("path").some((path) => /NaN|undefined|Infinity/.test(path.getAttribute("d")))) {
+            console.error("not drawn");
+          }`);
+          expect(drawn).toEqual([]);
+        }
+
+        const used = yield* said(`
+        chart("#c", { type: "line", unit: "ms", x, series });
+        const svg = all("svg")[0];
+        const box = svg.getBoundingClientRect();
+        svg.dispatchEvent(new PointerEvent("pointermove", { clientX: box.left + box.width / 2, clientY: box.top + 50 }));
+        const pointed = texts(".tip > *");
+        svg.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+        const moved = texts(".tip > *");
+        all("button")[0].click();
+        const pressed = all("button").map((button) => button.getAttribute("aria-pressed"));
+        const lines = all("path").length;
+        all("button")[1].click();
+        console.error([pointed, moved, pressed, lines, all('[aria-pressed="true"]').length].join(" | "));`);
+        expect(used).toEqual([
+          "console.error: Tue  Build 95 ms  Test – | Wed  Build 40.5 ms  Test -30 ms | false,true | 2 | 1",
+        ]);
+
+        const refused = (target: string, options: string) => said(`chart(${target}, ${options})`);
+        expect(yield* refused(`"#d"`, `{ type: "bar", x, series }`)).toEqual([
+          "Error: chart(#d): there is no such element, or not yet: call it after the element",
+        ]);
+        expect(yield* refused("c", `{ type: "pie", x, series }`)).toEqual([
+          'Error: chart(#c): type must be one of bar, line, area, not "pie"',
+        ]);
+        expect(yield* refused("c", `{ type: "bar", x, series, labels: x }`)).toEqual([
+          `Error: chart(#c): the options can't have "labels", only type, x, series, unit, stacked, horizontal, height`,
+        ]);
+        expect(yield* refused("c", `{ type: "bar", x, series: [{ name: "A", data: [1] }] }`)).toEqual([
+          'Error: chart(#c): "A" has 1 values for 3 labels in x',
+        ]);
+        expect(yield* refused("c", `{ type: "bar", x, series: [{ name: "A", data: [1, "2", 3] }] }`)).toEqual([
+          'Error: chart(#c): "A" has "2" at 1, neither a number nor null',
+        ]);
+      }),
+    ),
+  20_000,
+);
 
 const hits: Array<string> = [];
 let site: Bun.Server<undefined>;

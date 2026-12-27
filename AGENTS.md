@@ -3,7 +3,7 @@
 - `apps/server`: Bun のサーバー。エージェント・git・ターミナルを動かし、UI も配信する。`src/` は領域ごとに分ける。
   - `main.ts`（起動と Layer の組み立て）と `ManagedStart.ts`（アプリの子としての起動）だけを直下に置く。
   - `http/`: ルート、トークンの検査、ログイン、UI の配信、エージェントに渡す MCP のツール（`McpHttp.ts`）。`store/`: DB、イベントログ、添付、artifact。
-  - `artifacts/`: エージェントが返信の中に見せるページ（artifact）の組み立てと、見せる前の試し描き。
+  - `artifacts/`: エージェントが返信の中に見せるページ（artifact）の組み立て、ページで使える自前のグラフ（`chart.js`）、見せる前の試し描き。
   - `projects/`: プロジェクトとワークツリー。`git/`: git の操作。`providers/`: スレッドと各エージェントのアダプター。
   - `host/`: このマシンでの操作（ターミナル、フォルダの選択、外部アプリ）と、プロセスごとの CPU とメモリの計測。
   - `cli/`: `hrmk` からの操作。呼び出し元ごとのトークン（`CliAccess`）、できることと断ること（`CliService`）、エージェントに `hrmk` を知らせる文（`agentInstructions.ts`）。

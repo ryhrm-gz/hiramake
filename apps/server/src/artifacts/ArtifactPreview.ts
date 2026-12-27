@@ -57,7 +57,8 @@ const REPORT = `<script>(() => {
   const problem = (text) => tell({ _tag: "Problem", text: String(text).slice(0, 500) });
   addEventListener("error", (event) => {
     if (!(event instanceof ErrorEvent) || event.message.startsWith("ResizeObserver loop")) return;
-    const placed = event.filename === location.href && event.lineno > 0;
+    /* What chart() refuses is thrown before the page's own lines, and names the element instead. */
+    const placed = event.filename === location.href && event.lineno > 0 && !event.message.startsWith("Error: chart(");
     problem(event.message + (placed ? " (line " + event.lineno + ")" : ""));
   });
   addEventListener("unhandledrejection", ({ reason }) => problem("Unhandled rejection: " + (reason?.message ?? reason)));

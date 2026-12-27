@@ -1,5 +1,6 @@
 import type { ArtifactResized } from "@hiramake/protocol/artifact";
 import theme from "../../../ui/src/styles/theme.css" with { type: "text" };
+import chart from "./chart.js" with { type: "text" };
 
 /**
  * The page may run scripts, but as one of no site: it reaches neither the UI around it, which has the token, nor what
@@ -48,12 +49,16 @@ const REPORT_HEIGHT = onOneLine(`(() => {
   }).observe(root);
 })();`);
 
+/** Our own `chart()`, for the pages that call it. One that has a function of this name itself gets its own. */
+const CALLS_CHART = /\bchart\s*\(/;
+const CHART = `<script>${onOneLine(chart)}</script>`;
+
 /**
  * The document for a page's frame, with `head` in it before the page's own. What is put before the page opens the
  * document, and a parser then takes the page's own `<html>` and `<head>` as part of that, and passes over its doctype.
  */
 export const artifactPage = (html: string, head = ""): string =>
-  `<!doctype html><meta charset="utf-8">${head}<style>${PAGE_STYLES}</style><script>${REPORT_HEIGHT}</script>${html}`;
+  `<!doctype html><meta charset="utf-8">${head}<style>${PAGE_STYLES}</style><script>${REPORT_HEIGHT}</script>${CALLS_CHART.test(html) ? CHART : ""}${html}`;
 
 /** What a frame shows whose page is gone, as when another thread's was named. */
 export const MISSING_ARTIFACT = artifactPage(
