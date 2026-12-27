@@ -84,14 +84,13 @@ const pullTimes = (times: number, between: () => void = () => {}) =>
     const received: Array<string> = [];
     yield* sync.updates.pipe(
       Stream.runForEach((update) => Effect.sync(() => received.push(update._tag))),
-      Effect.forkScoped,
+      Effect.forkScoped({ startImmediately: true }),
     );
-    yield* Effect.sleep("10 millis");
     for (let i = 0; i < times; i++) {
       if (i > 0) between();
       yield* sync.pull;
     }
-    yield* Effect.sleep("10 millis");
+    yield* Effect.sleep("20 millis");
     return received;
   });
 
@@ -145,17 +144,19 @@ test("pulls the remote's branch of the same name without an upstream", async () 
   expect(git(project, "rev-parse", "main")).toBe(head);
 });
 
-test("only fetches for a detached HEAD, and for a branch the remote doesn't have or that follows a local one", async () => {
-  for (const args of [["--detach"], ["-c", "local"], ["-c", "local", "--track=direct", "main"]]) {
-    const { project, pushUpstream } = makeRepos();
-    git(project, "switch", "-q", ...args);
-    const before = git(project, "rev-parse", "HEAD");
-    const head = pushUpstream("two");
-    expect(await run(project, pullTimes(1))).toEqual(["GitRefsUpdated"]);
-    expect(git(project, "rev-parse", "HEAD")).toBe(before);
-    expect(git(project, "rev-parse", "main")).toBe(before);
-    expect(git(project, "rev-parse", "origin/main")).toBe(head);
-  }
+test.each([
+  ["a detached HEAD", ["--detach"]],
+  ["a branch the remote doesn't have", ["-c", "local"]],
+  ["a branch that follows a local one", ["-c", "local", "--track=direct", "main"]],
+] as const)("only fetches for %s", async (_, args) => {
+  const { project, pushUpstream } = makeRepos();
+  git(project, "switch", "-q", ...args);
+  const before = git(project, "rev-parse", "HEAD");
+  const head = pushUpstream("two");
+  expect(await run(project, pullTimes(1))).toEqual(["GitRefsUpdated"]);
+  expect(git(project, "rev-parse", "HEAD")).toBe(before);
+  expect(git(project, "rev-parse", "main")).toBe(before);
+  expect(git(project, "rev-parse", "origin/main")).toBe(head);
 });
 
 test("leaves a main worktree with uncommitted changes as it is, even ones the pull would keep", async () => {
@@ -217,9 +218,8 @@ test("startPull does not wait for a remote that does not answer, and begins no o
       const received: Array<string> = [];
       yield* sync.updates.pipe(
         Stream.runForEach((update) => Effect.sync(() => received.push(update._tag))),
-        Effect.forkScoped,
+        Effect.forkScoped({ startImmediately: true }),
       );
-      yield* Effect.sleep("10 millis");
       yield* sync.startPull;
       yield* until(() => remote.asked().length === 1);
 

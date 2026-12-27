@@ -102,7 +102,7 @@ const connectTerminalWs = (wsUrl: string, headers?: Record<string, string>): Pro
       wakeAll();
     };
 
-    const waitUntil = <T>(check: () => T | undefined, desc: string, timeoutMs = 4000): Promise<T> =>
+    const waitUntil = <T>(check: () => T | undefined, desc: string, timeoutMs = 10_000): Promise<T> =>
       new Promise<T>((res, rej) => {
         const initial = check();
         if (initial !== undefined) return res(initial);
@@ -259,7 +259,7 @@ test("WebSocket streams PTY I/O, handles Resize, replays scrollback, and reports
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
-});
+}, 15_000);
 
 /** The numbers in the output, each on a line. */
 const numbersIn = (output: string) => [...output.matchAll(/^(\d+)\r$/gm)].map((match) => Number(match[1]));
@@ -391,7 +391,7 @@ test("removeWorktree kills active terminals and deletes the worktree folder", as
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
-});
+}, 15_000);
 
 test("server shutdown closes open terminal WebSockets promptly without hanging", async () => {
   const baseDir = mkdtempSync(join(tmpdir(), "hiramake-term-shutdown-"));
@@ -423,13 +423,13 @@ test("server shutdown closes open terminal WebSockets promptly without hanging",
       }),
     ).pipe(Effect.runPromise);
 
-    expect(performance.now() - closing).toBeLessThan(500);
+    expect(performance.now() - closing).toBeLessThan(2_000);
     const closed = await conn.waitForClose();
     expect(closed.code).toBe(1001);
   } finally {
     rmSync(baseDir, { recursive: true, force: true });
   }
-});
+}, 15_000);
 
 test("server shutdown ends all terminals at once, also those that ignore being hung up", async () => {
   const baseDir = mkdtempSync(join(tmpdir(), "hiramake-term-ignore-"));

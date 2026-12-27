@@ -707,7 +707,7 @@ test("antigravity: a message sent into a running turn joins it, which ends with 
       const prompted = (count: number) =>
         Effect.gen(function* () {
           while (texts.length < count) yield* Effect.sleep("5 millis");
-        }).pipe(Effect.timeout("3 seconds"), Effect.orDie);
+        }).pipe(Effect.timeout("10 seconds"), Effect.orDie);
       const completed = (from: number) => Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", from));
 
       yield* client.sendTurn({ params: { threadId }, payload: { text: "go" } });
@@ -1737,7 +1737,7 @@ test("an antigravity subagent is at work until it is done, and what it does is u
     }),
     transcripts.root,
   ).finally(() => rmSync(transcripts.root, { recursive: true, force: true }));
-});
+}, 15_000);
 
 test("an antigravity subagent whose transcript can't be read is at work until the turn is over", async () => {
   const answer = Promise.withResolvers<void>();

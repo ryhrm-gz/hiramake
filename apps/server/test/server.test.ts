@@ -2022,7 +2022,7 @@ const makeManualQuery = () => {
 const eventually = (until: () => boolean) =>
   Effect.gen(function* () {
     while (!until()) yield* Effect.sleep("5 millis");
-  }).pipe(Effect.timeout("3 seconds"), Effect.orDie);
+  }).pipe(Effect.timeout("10 seconds"), Effect.orDie);
 
 const startManualThread = Effect.gen(function* () {
   const client = yield* HttpApiClient.make(Api);

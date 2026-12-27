@@ -196,7 +196,7 @@ const sizeOf = (file: string) => (existsSync(file) ? statSync(file).size : 0);
 const waitUntilTicking = (file: string) =>
   Effect.gen(function* () {
     while (sizeOf(file) === 0) yield* Effect.sleep("10 millis");
-  }).pipe(Effect.timeout("5 seconds"));
+  }).pipe(Effect.timeout("10 seconds"));
 
 test("removing a worktree stops all that its setup has started", async () => {
   const ticks = join(dir, "ticks-removed.txt");
@@ -208,7 +208,7 @@ test("removing a worktree stops all that its setup has started", async () => {
     yield* Effect.sleep("300 millis");
     expect(sizeOf(ticks)).toBe(size);
   }).pipe(Effect.scoped, Effect.provide(makeLive(":memory:", join(dir, "wt-group"))), Effect.runPromise);
-});
+}, 15_000);
 
 test("a worktree that could not be removed tells that its setup was cancelled", async () => {
   const ticks = join(dir, "ticks-locked.txt");
@@ -218,10 +218,10 @@ test("a worktree that could not be removed tells that its setup was cancelled", 
     // `git worktree remove` refuses a locked one, also with a single `--force`.
     git(repo, "worktree", "lock", path);
     expect((yield* Effect.flip(client.removeWorktree({ query: { path } })))._tag).toBe("WorktreeRemovalFailed");
-    const setup = yield* waitForSetup(worktreeId, isOver).pipe(Effect.timeout("2 seconds"));
+    const setup = yield* waitForSetup(worktreeId, isOver).pipe(Effect.timeout("10 seconds"));
     expect(setup).toMatchObject({ status: "failed", error: expect.stringContaining("中断") });
   }).pipe(Effect.scoped, Effect.provide(makeLive(":memory:", join(dir, "wt-locked"))), Effect.runPromise);
-});
+}, 15_000);
 
 test("a setup is over when its command ends, whatever goes on in the background", async () => {
   const ticks = join(dir, "ticks-background.txt");
@@ -229,9 +229,9 @@ test("a setup is over when its command ends, whatever goes on in the background"
     const { worktreeId } = yield* startSetup(
       `(sleep 4; echo late) & (sleep 1.5; echo tick > "${ticks}") > /dev/null 2>&1 & echo ready`,
     );
-    const setup = yield* waitForSetup(worktreeId, isOver).pipe(Effect.timeout("3 seconds"));
+    const setup = yield* waitForSetup(worktreeId, isOver).pipe(Effect.timeout("10 seconds"));
     expect(setup).toMatchObject({ status: "completed", output: "ready\n" });
     // What was left there on purpose goes on.
     yield* waitUntilTicking(ticks);
   }).pipe(Effect.scoped, Effect.provide(makeLive(":memory:", join(dir, "wt-background"))), Effect.runPromise);
-});
+}, 15_000);

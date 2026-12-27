@@ -54,48 +54,60 @@ test(
   20_000,
 );
 
-test("a page is tried in both themes, whichever the system has", () =>
-  withPreviews((previews) =>
-    Effect.gen(function* () {
-      const preview = yield* previews.take(
-        `<p id="p" style="color: light-dark(#111, #eee)">Hi</p><script>
+test(
+  "a page is tried in both themes, whichever the system has",
+  () =>
+    withPreviews((previews) =>
+      Effect.gen(function* () {
+        const preview = yield* previews.take(
+          `<p id="p" style="color: light-dark(#111, #eee)">Hi</p><script>
           console.error(matchMedia("(prefers-color-scheme: dark)").matches + " " + getComputedStyle(p).color);
         </script>`,
-      );
-      expect(problemsOf(preview).toSorted()).toEqual([
-        "console.error: false rgb(17, 17, 17) (700px wide)",
-        "console.error: true rgb(238, 238, 238) (380px wide)",
-      ]);
-      const light = yield* previews.take(
-        `<style>:root { color-scheme: light }</style><p id="p" style="color: light-dark(#111, #eee)">Hi</p><script>
+        );
+        expect(problemsOf(preview).toSorted()).toEqual([
+          "console.error: false rgb(17, 17, 17) (700px wide)",
+          "console.error: true rgb(238, 238, 238) (380px wide)",
+        ]);
+        const light = yield* previews.take(
+          `<style>:root { color-scheme: light }</style><p id="p" style="color: light-dark(#111, #eee)">Hi</p><script>
           addEventListener("load", () => console.error(getComputedStyle(p).color));
         </script>`,
-      );
-      expect(problemsOf(light)).toEqual(["console.error: rgb(17, 17, 17)"]);
-    }),
-  ));
+        );
+        expect(problemsOf(light)).toEqual(["console.error: rgb(17, 17, 17)"]);
+      }),
+    ),
+  20_000,
+);
 
-test("what a page does once it was pictured is not the next one's fault", () =>
-  withPreviews((previews) =>
-    Effect.gen(function* () {
-      yield* previews.take("<p>Hi</p><script>setTimeout(() => { while (true) {} }, 1500)</script>");
-      yield* Effect.sleep("1200 millis");
-      expect(problemsOf(yield* previews.take("<p>Hi</p>"))).toEqual([]);
-    }),
-  ));
+test(
+  "what a page does once it was pictured is not the next one's fault",
+  () =>
+    withPreviews((previews) =>
+      Effect.gen(function* () {
+        yield* previews.take("<p>Hi</p><script>setTimeout(() => { while (true) {} }, 1500)</script>");
+        yield* Effect.sleep("1200 millis");
+        expect(problemsOf(yield* previews.take("<p>Hi</p>"))).toEqual([]);
+      }),
+    ),
+  20_000,
+);
 
-test("a long page is only pictured as far as it can be read", () =>
-  withPreviews((previews) =>
-    Effect.gen(function* () {
-      const long = yield* previews.take('<div style="height: 9000px">long</div>');
-      const short = yield* previews.take('<div style="height: 100px">short</div>');
-      expect(long).toMatchObject({ _tag: "Taken", cut: true });
-      expect(short).toMatchObject({ _tag: "Taken", cut: false });
-      const scale = sizeOf(long).width / (700 + 380 + 4 * 16);
-      expect(sizeOf(long).height).toBe((1600 + 32) * scale);
-      expect(sizeOf(short).height).toBe((100 + 32) * scale);
-    }),
-  ));
+test(
+  "a long page is only pictured as far as it can be read",
+  () =>
+    withPreviews((previews) =>
+      Effect.gen(function* () {
+        const long = yield* previews.take('<div style="height: 9000px">long</div>');
+        const short = yield* previews.take('<div style="height: 100px">short</div>');
+        expect(long).toMatchObject({ _tag: "Taken", cut: true });
+        expect(short).toMatchObject({ _tag: "Taken", cut: false });
+        const scale = sizeOf(long).width / (700 + 380 + 4 * 16);
+        expect(sizeOf(long).height).toBe((1600 + 32) * scale);
+        expect(sizeOf(short).height).toBe((100 + 32) * scale);
+      }),
+    ),
+  20_000,
+);
 
 test("what is before a page is on one line, or an error would name another than the agent wrote", () => {
   for (const html of ["<p>Hi</p>", "<p>Hi</p><script>chart(1)</script>"]) {

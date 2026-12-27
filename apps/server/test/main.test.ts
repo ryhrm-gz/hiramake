@@ -172,10 +172,16 @@ test("a second server on the same port ends before it touches the data", async (
 test("an upload that is under way when the app quits is still taken in", async () => {
   const { child, lineWith, url } = startServer();
   await lineWith("HIRAMAKE_READY");
+  const firstChunkSent = Promise.withResolvers<void>();
   const rest = Promise.withResolvers<void>();
+  let part = 0;
   const body = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      controller.enqueue(new TextEncoder().encode("the first half, "));
+    async pull(controller) {
+      if (part++ === 0) {
+        controller.enqueue(new TextEncoder().encode("the first half, "));
+        return;
+      }
+      firstChunkSent.resolve();
       await rest.promise;
       controller.enqueue(new TextEncoder().encode("the second half"));
       controller.close();
@@ -186,7 +192,8 @@ test("an upload that is under way when the app quits is still taken in", async (
     headers: { "content-type": "application/octet-stream", ...bearer },
     body,
   });
-  await Bun.sleep(200);
+  await firstChunkSent.promise;
+  await Bun.sleep(100);
   void child.stdin.end();
   await Bun.sleep(300);
   rest.resolve();

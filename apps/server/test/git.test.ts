@@ -9,7 +9,7 @@ import { Api } from "@hiramake/protocol";
 import { decodeTruncated, Git, parseNameStatusZ, parseNumstatZ, parsePorcelainV2Status } from "../src/git/Git";
 import { MAX_FILE_BYTES } from "../src/git/GitService";
 import { WorktreeNameGenerator } from "../src/projects/WorktreeService";
-import { git as runGit, initRepo } from "./repo";
+import { git as runGit, initRepo, setUser } from "./repo";
 import { testServer } from "./server";
 
 const makeRepo = (path: string) => {
@@ -133,7 +133,7 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
 
   try {
     // Configure bare remote so upstream ahead/behind is real
-    runGit(dir, "init", "--bare", "-q", remoteDir);
+    runGit(dir, "init", "--bare", "-q", "-b", "main", remoteDir);
     runGit(repo, "remote", "add", "origin", remoteDir);
     runGit(repo, "push", "-q", "-u", "origin", "main");
 
@@ -324,9 +324,7 @@ test("GET /git/status and /git/diff handle clean, staged, unstaged, MM, rename, 
       // Upstream ahead/behind on project root: push one commit from another clone, commit locally
       const peerClone = join(dir, "peer");
       runGit(dir, "clone", "-q", remoteDir, peerClone);
-      runGit(peerClone, "config", "user.email", "peer@example.com");
-      runGit(peerClone, "config", "user.name", "Peer");
-      runGit(peerClone, "config", "commit.gpgsign", "false");
+      setUser(peerClone);
       writeFileSync(join(peerClone, "peer.txt"), "peer\n");
       runGit(peerClone, "add", "peer.txt");
       runGit(peerClone, "commit", "-q", "-m", "peer commit");

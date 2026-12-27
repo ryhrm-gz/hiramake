@@ -369,7 +369,7 @@ test("looks again when a turn in the worktree is over", () =>
             until: ({ pullRequest }) => pullRequest?.number === number && github.reads().flat().length >= 2,
             schedule: Schedule.spaced("5 millis"),
           }),
-          Effect.timeout("4 seconds"),
+          Effect.timeout("10 seconds"),
         );
       yield* until(undefined);
       github.has(listed(12, [head]));

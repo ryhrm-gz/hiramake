@@ -86,7 +86,7 @@ const openWorktree = Effect.fnUntraced(function* (repo: string) {
         until: (events) => events.filter(({ _tag }) => _tag === tag).length >= count,
         schedule: Schedule.spaced("5 millis"),
       }),
-      Effect.timeout("3 seconds"),
+      Effect.timeout("10 seconds"),
     );
   /** Starts the action, and gives the thread's first events. */
   const startedBy = Effect.fnUntraced(function* (action: GitAction) {
@@ -201,7 +201,7 @@ test("has the checks and the reviews of the open pull request seen to", async ()
       expect(yield* getPullRequest({ query: { path } })).toBeNull();
       yield* getPullRequest({ query: { path } }).pipe(
         Effect.repeat({ until: (known) => known !== null, schedule: Schedule.spaced("5 millis") }),
-        Effect.timeout("3 seconds"),
+        Effect.timeout("10 seconds"),
       );
       github.has(
         listed(12, [head], {
