@@ -1559,8 +1559,8 @@ test("a mode, model or effort Claude refuses leaves the thread as it was, with t
     const { events } = yield* client.getThreadEvents({ params, query: { after: 0 } });
     expect(events.map(({ event }) => event).filter((event) => event._tag !== "ThreadStarted")).toEqual([
       { _tag: "ProviderError", threadId, message: "権限モードの変更に失敗しました: mode not allowed" },
-      { _tag: "ProviderError", threadId, message: "Model の変更に失敗しました: no such model" },
-      { _tag: "ProviderError", threadId, message: "Effort の変更に失敗しました: no such effort" },
+      { _tag: "ProviderError", threadId, message: "モデルの変更に失敗しました: no such model" },
+      { _tag: "ProviderError", threadId, message: "推論レベルの変更に失敗しました: no such effort" },
     ]);
   });
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: refusingQuery }))));

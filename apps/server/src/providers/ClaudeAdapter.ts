@@ -496,7 +496,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             Effect.matchEffect({
               onSuccess: () => emit({ _tag: "ModelChanged", threadId, model }),
               onFailure: (reason) =>
-                emit({ _tag: "ProviderError", threadId, message: `Model の変更に失敗しました: ${reason}` }),
+                emit({ _tag: "ProviderError", threadId, message: `モデルの変更に失敗しました: ${reason}` }),
             }),
           );
         });
@@ -511,7 +511,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                 emit({
                   _tag: "ProviderError",
                   threadId,
-                  message: `Effort の変更に失敗しました: ${reason}`,
+                  message: `推論レベルの変更に失敗しました: ${reason}`,
                 }),
             }),
           );

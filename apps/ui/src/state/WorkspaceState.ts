@@ -94,7 +94,7 @@ export const isUnnamedWorktree = ({ path, branch, worktreeId }: WorktreeEntry): 
   worktreeId !== null && branch !== null && hasInitialBranch({ path, branch });
 
 export const worktreeLabel = (entry: WorktreeEntry): string =>
-  isUnnamedWorktree(entry) ? "新しいワークツリー" : (entry.branch ?? basenameOf(entry.path));
+  isUnnamedWorktree(entry) ? "新しい Worktree" : (entry.branch ?? basenameOf(entry.path));
 
 const isIn = (thread: ThreadState, { projectId, worktreeId }: WorktreeEntry): boolean =>
   thread.projectId === projectId && thread.worktreeId === worktreeId;

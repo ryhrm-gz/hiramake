@@ -83,10 +83,10 @@ extension NoticeKind {
 
   fileprivate var description: String {
     switch self {
-    case .approval: "エージェントがツールを使う許可を待っているとき。"
-    case .question: "エージェントが質問の答えを待っているとき。"
-    case .completed: "エージェントの応答が終わったとき。"
-    case .failed: "エージェントの応答がエラーで止まったとき。"
+    case .approval: "エージェントがツール実行の承認を待っているとき。"
+    case .question: "エージェントが質問への回答を待っているとき。"
+    case .completed: "エージェントの応答が完了したとき。"
+    case .failed: "エージェントの応答がエラーで停止したとき。"
     case .checksPassed: "プルリクエストの CI がすべて成功したとき。"
     case .checksFailed: "プルリクエストの CI が失敗したとき。"
     }

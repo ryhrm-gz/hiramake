@@ -34,7 +34,7 @@ type Row =
 const folderKey = (group: string, path: string) => `${group}:${path}`;
 
 const headingOf = (group: DiffGroup["name"], count: number): string =>
-  group === "staged" ? `ステージ済み ${count} 件` : `${count} 件のファイルを変更`;
+  group === "staged" ? `ステージ済み ${count} 件` : `変更 ${count} 件`;
 
 /** A group's heading and its tree, or nothing when it has no files. */
 const groupRows = ({ name: group, entries }: DiffGroup, closed: ReadonlySet<string>): ReadonlyArray<Row> =>
@@ -94,7 +94,7 @@ export const DiffFileList = Html.component({
         h.div.class("shrink-0 p-2").children(
           searchField(h, {
             label: "変更ファイルを絞り込み",
-            placeholder: "ファイルを検索",
+            placeholder: "ファイルを絞り込み",
             value: model.filter,
             onUpdate: (filter) => DiffFileListMessage.UpdatedFilter({ filter }),
           }),

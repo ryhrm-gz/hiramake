@@ -94,7 +94,7 @@ describe("confirmations", () => {
     const everything = await ask({ threadCount: 2, deleteThreads: true, deleteBranch: true });
     expect(everything.message).toBe("Worktree「feat/login」を削除しますか？");
     expect(everything.detail).toContain("未コミットの変更を含めて削除されます");
-    expect(everything.detail).toContain("ローカルブランチ「feat/login」も削除されます");
+    expect(everything.detail).toContain("ローカルブランチ「feat/login」も未マージのコミットを含めて削除されます");
     expect(everything.detail).toContain("2 件のスレッドも削除されます");
 
     const merged = await ask({ threadCount: 2, deleteThreads: true, deleteBranch: true, merged: true });
@@ -216,7 +216,7 @@ describe("requests to the server", () => {
       ),
     );
     expect(await Effect.runPromise(Effect.flip(send))).toEqual(
-      new CommandError({ message: "このスレッドではすでにターンが実行中です" }),
+      new CommandError({ message: "このスレッドはすでに実行中です" }),
     );
 
     const add = AddProject.make({ cwd: "/tmp/x" }).effect.pipe(
@@ -230,7 +230,7 @@ describe("requests to the server", () => {
 
 test("formatApiError explains the server's errors", () => {
   expect(formatApiError(new MergeConflicts({ path: "/wt", baseBranch: "main" }))).toContain("main と競合するため");
-  expect(formatApiError(new BaseBranchNotFound({ path: "/wt" }))).toContain("分岐元のブランチが見つかりません");
+  expect(formatApiError(new BaseBranchNotFound({ path: "/wt" }))).toContain("分岐元ブランチが見つかりません");
 });
 
 test("failureMessage shows a CommandError's message, and a defect as it is", () => {

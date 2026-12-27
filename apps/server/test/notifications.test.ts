@@ -118,6 +118,6 @@ test("a thread is named with its branch, also once that has a name of its own", 
     worktreeId: "w",
     branch: "fix-it",
   });
-  expect(messages.at(0)).toMatchObject({ threads: [{ place: "app · 新しいワークツリー" }] });
+  expect(messages.at(0)).toMatchObject({ threads: [{ place: "app · 新しい Worktree" }] });
   expect(messages.at(-1)).toMatchObject({ threads: [{ place: "app · fix-it" }] });
 });

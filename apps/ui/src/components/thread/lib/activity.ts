@@ -96,7 +96,7 @@ export const toolVerb = (tag: ParsedToolInput["_tag"]): { readonly done: string;
     case "WebSearch":
       return { done: "Web 検索", running: "Web 検索中" };
     case "Agent":
-      return { done: "Subagent", running: "Subagent を実行中" };
+      return { done: "サブエージェント", running: "サブエージェントを実行中" };
     case "Todo":
       return { done: "ToDo", running: "ToDo を更新中" };
     case "AskQuestion":
@@ -146,7 +146,7 @@ export const currentStep = (
     case "Thinking":
       return { label: underWay ? "思考中" : "思考", subject: null };
     case "AssistantMessage":
-      return { label: underWay ? "Subagent が応答中" : "Subagent の応答", subject: null };
+      return { label: underWay ? "サブエージェントが応答中" : "サブエージェントの応答", subject: null };
     case "ToolCall": {
       const parsed = parsedToolCall(item);
       const verb = toolVerb(parsed._tag);
@@ -207,13 +207,13 @@ export const summarizeActivity = (
     }
   }
   const parts = [
-    commands > 0 && `コマンドを ${commands} 件実行`,
+    commands > 0 && `コマンドを ${commands} 回実行`,
     edited.size > 0 && `ファイルを ${edited.size} 件編集`,
     read.size > 0 && `ファイルを ${read.size} 件読み取り`,
     searches > 0 && `${searches} 回検索`,
     pages > 0 && `ページを ${pages} 件取得`,
-    agents > 0 && `Subagent を ${agents} 件実行`,
-    others > 0 && `ツールを ${others} 件使用`,
+    agents > 0 && `サブエージェントを ${agents} 回実行`,
+    others > 0 && `ツールを ${others} 回使用`,
   ].filter((part) => part !== false);
   return { text: parts.length > 0 ? parts.join("、") : "思考", failed };
 };

@@ -77,8 +77,8 @@ private struct GitMenuButton: View {
     .modifier(GitButtonPart(isOpen: menu.popup.isOpen))
     .onChange(of: items) { menu.update([rows], onPick: pick) }
     .onDisappear { menu.popup.close() }
-    .help("git の操作を選ぶ")
-    .accessibilityLabel("git の操作を選ぶ")
+    .help("Git の操作を選ぶ")
+    .accessibilityLabel("Git の操作を選ぶ")
   }
 
   /// First what the button itself does, which is marked.

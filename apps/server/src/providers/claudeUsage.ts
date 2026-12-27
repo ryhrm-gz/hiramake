@@ -36,7 +36,7 @@ const window = (
 /** The limits of a claude.ai plan; none for an API key or a cloud provider. */
 export const claudeUsageWindows = (answer: unknown): Effect.Effect<ReadonlyArray<UsageWindow>, UsageReadFailed> =>
   decode(answer).pipe(
-    Effect.mapError(() => new UsageReadFailed({ message: "Claude の使用量の形式が変わったため、読み取れません" })),
+    Effect.mapError(() => new UsageReadFailed({ message: "Claude の使用量データの形式が変わったため、読み取れません" })),
     Effect.map(({ rate_limits: limits }) => {
       if (limits === null) return [];
       const scoped = (limits.model_scoped ?? []).flatMap((limit) => window("weekly", limit.display_name, limit));

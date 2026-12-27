@@ -48,14 +48,14 @@ import Testing
   func text(after minutes: Double) -> String? {
     UsageWindow(kind: .fiveHour, usedPercent: 1, resetsAt: now + minutes * 60).resetText(now: now)
   }
-  #expect(text(after: -1) == "まもなく")
-  #expect(text(after: 0) == "まもなく")
-  #expect(text(after: 0.5) == "1分後")
-  #expect(text(after: 59) == "59分後")
-  #expect(text(after: 59.5) == "1時間後")
-  #expect(text(after: 3 * 60 + 20) == "3時間20分後")
-  #expect(text(after: 24 * 60) == "1日後")
-  #expect(text(after: (2 * 24 + 4) * 60 + 30) == "2日4時間後")
+  #expect(text(after: -1) == "まもなくリセット")
+  #expect(text(after: 0) == "まもなくリセット")
+  #expect(text(after: 0.5) == "1分後にリセット")
+  #expect(text(after: 59) == "59分後にリセット")
+  #expect(text(after: 59.5) == "1時間後にリセット")
+  #expect(text(after: 3 * 60 + 20) == "3時間20分後にリセット")
+  #expect(text(after: 24 * 60) == "1日後にリセット")
+  #expect(text(after: (2 * 24 + 4) * 60 + 30) == "2日4時間後にリセット")
   #expect(UsageWindow(kind: .weekly, usedPercent: 0).resetText() == "未使用")
   #expect(UsageWindow(kind: .weekly, usedPercent: 3).resetText() == nil)
 }

@@ -358,7 +358,7 @@ const WriteInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Write">, cwd: string) =
       truncatedCount > 0 &&
         h.div
           .class("py-1.25 px-2.5 text-2xs text-tx-2 border-t border-ui bg-bg-2")
-          .children(`… 他 ${truncatedCount} 行`),
+          .children(`… ほか ${truncatedCount} 行`),
     );
 };
 

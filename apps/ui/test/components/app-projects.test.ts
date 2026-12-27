@@ -200,7 +200,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
     expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/hiramake/hiramake/new1");
     expect(childProps(s, SidebarNoDeps).projects[0]?.creating).toBe(false);
     expect(childProps(s, SidebarNoDeps).projects[0]?.worktrees[1]).toMatchObject({
-      label: "新しいワークツリー",
+      label: "新しい Worktree",
       unnamed: true,
     });
     expect(childProps(s, WorktreeViewNoDeps, "worktree:/Users/me/hiramake/hiramake/new1")).toMatchObject({
@@ -248,7 +248,7 @@ test("App asks nothing of the server before it is connected", () => {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.keepPending("workspace")
       .keepPending("providerModels")
-      .expect(HtmlLocator.role("heading", { name: "サーバーに接続中" }))
+      .expect(HtmlLocator.role("heading", { name: "サーバーに接続中…" }))
       .toExist();
     expect(childProps(s, SidebarNoDeps)).toMatchObject({ connected: false, addingProject: false, projects: [] });
     s.childEmit(SidebarNoDeps, SidebarAction.ClickedAddProject())

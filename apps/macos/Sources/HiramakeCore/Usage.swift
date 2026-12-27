@@ -58,10 +58,10 @@ public struct UsageWindow: Decodable, Equatable, Sendable {
     guard let resetsAt else { return usedPercent == 0 ? "未使用" : nil }
     // Rounded up, so that the last minute is still told as one.
     let minutes = Int((resetsAt.timeIntervalSince(now) / 60).rounded(.up))
-    guard minutes > 0 else { return "まもなく" }
+    guard minutes > 0 else { return "まもなくリセット" }
     let (days, hours) = (minutes / (24 * 60), minutes / 60 % 24)
     let parts = days > 0 ? [(days, "日"), (hours, "時間")] : [(hours, "時間"), (minutes % 60, "分")]
-    return parts.filter { $0.0 > 0 }.map { "\($0.0)\($0.1)" }.joined() + "後"
+    return parts.filter { $0.0 > 0 }.map { "\($0.0)\($0.1)" }.joined() + "後にリセット"
   }
 }
 

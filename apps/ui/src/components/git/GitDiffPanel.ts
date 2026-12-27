@@ -239,7 +239,7 @@ const changedFiles = GitDiffPanelDef.fragment(
           .key("files-truncated")
           .class(paneNoticeClass)
           .children(
-            `変更ファイル ${changes.totalFiles} 件のうち先頭 ${changes.files.length} 件を表示しています。.gitignore を確認するか、Worktree をエディタで開いてください。`,
+            `変更ファイル ${changes.totalFiles} 件のうち先頭 ${changes.files.length} 件を表示しています。.gitignore を確認するか、Worktree をエディターで開いてください。`,
           ),
       h.div
         .key("split")

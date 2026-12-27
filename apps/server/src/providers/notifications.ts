@@ -62,7 +62,7 @@ const named = (workspace: WorkspaceState, { threadId, title, projectId, worktree
   const project = workspace.projects.get(projectId);
   const worktree = worktreeId === null ? undefined : workspace.worktrees.get(worktreeId);
   const branch =
-    worktree === undefined ? project?.branch : hasInitialBranch(worktree) ? "新しいワークツリー" : worktree.branch;
+    worktree === undefined ? project?.branch : hasInitialBranch(worktree) ? "新しい Worktree" : worktree.branch;
   const name = project === undefined ? null : basename(project.cwd);
   return {
     threadId,

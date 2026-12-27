@@ -47,15 +47,15 @@ const reasonOf = (err: ServiceError): string => {
     case "NotAGitRepository":
       return `Git リポジトリではありません: ${err.cwd}`;
     case "WorktreeNotFound":
-      return `ワークツリーが見つかりません: ${err.path}`;
+      return `Worktree が見つかりません: ${err.path}`;
     case "WorktreeInUse":
       return err.use === "threads"
-        ? `スレッドがあるワークツリーは削除できません: ${err.path}`
-        : `未コミットの変更か独自のコミットがあるワークツリーは削除できません: ${err.path}`;
+        ? `スレッドがある Worktree は削除できません: ${err.path}`
+        : `未コミットの変更または独自のコミットがある Worktree は削除できません: ${err.path}`;
     case "ThreadNotFound":
       return `スレッドが見つかりません: ${err.threadId}`;
     case "ThreadArchived":
-      return `ワークツリーが削除されたスレッドには送信できません: ${err.threadId}`;
+      return `Worktree が削除されたスレッドには送信できません: ${err.threadId}`;
     case "TurnInProgress":
       return `スレッドは実行中です: ${err.threadId}`;
     case "AttachmentNotFound":
@@ -157,7 +157,7 @@ export class CliService extends Context.Service<
         if (named === undefined) {
           const place = yield* placeOf(workspace, caller);
           return (
-            place?.project ?? (yield* failed("ここはプロジェクトの中ではありません。--project で指定してください"))
+            place?.project ?? (yield* failed("プロジェクトのフォルダ内ではありません。--project で指定してください"))
           );
         }
         const at = placeAt(workspace, named);
@@ -182,7 +182,7 @@ export class CliService extends Context.Service<
         const other = yield* askedBy(caller.threadId);
         if (other === null) return thread;
         return yield* failed(
-          `このターンはユーザーではなく別のスレッド（${other}）のエージェントに頼まれたものなので、作成や送信、削除はできません。必要なら、ユーザーにそう伝えてください`,
+          `このターンはユーザーではなく別のスレッド（${other}）のエージェントから依頼されたものであるため、作成・送信・削除はできません。必要であればユーザーに伝えてください`,
         );
       });
 
@@ -271,7 +271,7 @@ export class CliService extends Context.Service<
         const workspace = yield* store.workspace;
         const place = path === undefined ? yield* placeOf(workspace, caller) : placeAt(workspace, path);
         if (place === undefined) {
-          return yield* failed(`プロジェクトのフォルダでもワークツリーでもありません: ${path ?? "現在の場所"}`);
+          return yield* failed(`プロジェクトのフォルダでも Worktree でもありません: ${path ?? "現在の場所"}`);
         }
         const cwd = place.worktree?.path ?? place.project.cwd;
         return { threadId: yield* start(from, cwd, thread), path: cwd };

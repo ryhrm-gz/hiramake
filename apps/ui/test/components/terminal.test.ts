@@ -200,7 +200,7 @@ test("TerminalPanel says why its terminal could not be opened, and tries again w
     s.fail(OpenTerminal, new CommandError({ message: "no pty" }))
       .expect(HtmlLocator.role("alert"))
       .toHaveText(/no pty/)
-      .click(HtmlLocator.role("button", { name: "もう一度試す" }))
+      .click(HtmlLocator.role("button", { name: "再試行" }))
       .expect(HtmlLocator.role("alert"))
       .toBeAbsent()
       .resolve(OpenTerminal, opened)

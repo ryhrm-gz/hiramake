@@ -65,7 +65,7 @@ test("FilesPanel lists a worktree's files and shows the picked one's content", (
       .toExist()
       .childEmit(FileTree, "file-tree", FileTreeEvents.SelectedFile({ file: "src/index.ts" }))
       .loaded("content", content("src/index.ts", { content: "const a = 1\nconst b = 2\n", truncated: true }))
-      .expect(Locator.text("大きなファイルのため、先頭の 512 KB だけを表示しています。"))
+      .expect(Locator.text("ファイルが大きいため、先頭の 512 KB のみ表示しています。"))
       .toExist();
     expect(childProps(s, FileLines)).toEqual({ file: "src/index.ts", content: "const a = 1\nconst b = 2\n" });
     expect(childProps(s, FileTree).selected).toBe("src/index.ts");

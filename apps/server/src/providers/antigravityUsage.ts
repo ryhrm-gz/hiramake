@@ -61,11 +61,11 @@ export const antigravityUsageWindows = Effect.fnUntraced(function* ({
     return yield* new UsageReadFailed({
       message: /unexpected argument "usage"/.test(stderr)
         ? "使用量の表示には Antigravity CLI 1.5.22 以降が必要です。更新してください（agy update）"
-        : `Antigravity の使用量を取得できませんでした: ${stderr.trim() || `exit code ${exitCode}`}`,
+        : `Antigravity の使用量を取得できませんでした: ${stderr.trim() || `終了コード ${exitCode}`}`,
     });
   }
   const { command } = yield* decode(stdout).pipe(
-    Effect.mapError(() => new UsageReadFailed({ message: "Antigravity の使用量の形式が変わったため、読み取れません" })),
+    Effect.mapError(() => new UsageReadFailed({ message: "Antigravity の使用量データの形式が変わったため、読み取れません" })),
   );
   return command.data.groups.flatMap(({ name, buckets }) =>
     (buckets ?? []).flatMap(({ window, remaining_fraction: remaining, reset_time }): ReadonlyArray<UsageWindow> => {

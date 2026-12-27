@@ -16,7 +16,7 @@ const asProject = (project: string) =>
   project.includes("/") || project === "." || project === ".." ? resolve(project) : project;
 
 const project = Flag.String("project").pipe(
-  Flag.withDescription("プロジェクトの名前かフォルダ（省略すると、いまのプロジェクト）"),
+  Flag.withDescription("プロジェクト名またはフォルダ（省略時は現在のプロジェクト）"),
   Flag.map(asProject),
   Flag.optional,
 );
@@ -26,7 +26,7 @@ const last = (description: string, count: number) =>
     Flag.withDescription(description),
     Flag.filter(
       (count) => count >= 1,
-      (count) => `Expected at least 1, got ${count}`,
+      (count) => `1 以上を指定してください（指定値: ${count}）`,
     ),
     Flag.withDefault(count),
   );
@@ -38,11 +38,11 @@ const readStdin = Effect.gen(function* () {
 
 const promptFlags = {
   prompt: Flag.String("prompt").pipe(
-    Flag.withDescription("エージェントに頼むこと（- なら標準入力から読む）"),
+    Flag.withDescription("エージェントへの指示（- で標準入力から読み込む）"),
     Flag.optional,
   ),
   file: Flag.String("from-file").pipe(
-    Flag.withDescription("エージェントに頼むことを書いたファイル"),
+    Flag.withDescription("エージェントへの指示を書いたファイル"),
     Flag.withMetavar("path"),
     Flag.optional,
   ),
@@ -66,18 +66,18 @@ const readPrompt = Effect.fnUntraced(function* ({ prompt, file }: Prompt) {
     : Option.getOrThrow(prompt) === "-"
       ? yield* readStdin
       : Option.getOrThrow(prompt);
-  if (text.trim() === "") return yield* new HrmkError({ message: "エージェントに頼むことが空です" });
+  if (text.trim() === "") return yield* new HrmkError({ message: "エージェントへの指示が空です" });
   return text;
 });
 
 const agentFlags = {
   provider: Flag.Literals("provider", ProviderKinds).pipe(
-    Flag.withDescription("エージェント（省略すると、いまのスレッドと同じもの）"),
+    Flag.withDescription("エージェント（省略時は現在のスレッドと同じ）"),
     Flag.optional,
   ),
-  model: Flag.String("model").pipe(Flag.withDescription("モデル（省略すると、設定の既定）"), Flag.optional),
+  model: Flag.String("model").pipe(Flag.withDescription("モデル（省略時はデフォルト設定）"), Flag.optional),
   effort: Flag.Literals("effort", EffortLevels).pipe(
-    Flag.withDescription("Effort（省略すると、設定の既定）"),
+    Flag.withDescription("推論レベル（省略時はデフォルト設定）"),
     Flag.optional,
   ),
 };
@@ -105,7 +105,7 @@ const status = Command.make("status", { json }, ({ json }) =>
     ask((server) => server.status()),
     (status) => print(status, json, showStatus),
   ),
-).pipe(Command.withDescription("いまのプロジェクト、ワークツリー、スレッドを表示する"), Command.provide(Server.layer));
+).pipe(Command.withDescription("現在のプロジェクト、Worktree、スレッドを表示する"), Command.provide(Server.layer));
 
 const projectList = Command.make("list", { json }, ({ json }) =>
   Effect.flatMap(
@@ -119,14 +119,14 @@ const worktreeList = Command.make("list", { project, json }, ({ project, json })
     ask((server) => server.listWorktrees({ query: { project: Option.getOrUndefined(project) } })),
     ({ worktrees }) => print(worktrees, json, showWorktrees),
   ),
-).pipe(Command.withDescription("プロジェクトのワークツリーの一覧を表示する"));
+).pipe(Command.withDescription("プロジェクトの Worktree 一覧を表示する"));
 
 const worktreeCreate = Command.make(
   "create",
   {
     project,
     branch: Flag.String("branch").pipe(
-      Flag.withDescription("新しいブランチの名前（省略すると自動で付ける）"),
+      Flag.withDescription("新しいブランチ名（省略時は自動で命名）"),
       Flag.optional,
     ),
     ...promptFlags,
@@ -151,17 +151,17 @@ const worktreeCreate = Command.make(
     );
     yield* print(created, json, showCreated);
   }),
-).pipe(Command.withDescription("ワークツリーを作る。--prompt か --from-file があれば、そこでスレッドも始める"));
+).pipe(Command.withDescription("Worktree を作成する。--prompt または --from-file があればスレッドも開始する"));
 
 const worktreeDiscard = Command.make(
   "discard",
-  { path: Argument.String("path").pipe(Argument.withDescription("ワークツリーのフォルダ")), json },
+  { path: Argument.String("path").pipe(Argument.withDescription("Worktree のフォルダ")), json },
   ({ path, json }) =>
     Effect.flatMap(
       ask((server) => server.discardWorktree({ payload: { path: resolve(path) } })),
       (removed) => print(removed, json, ({ path }) => `removed: ${path}`),
     ),
-).pipe(Command.withDescription("使われていないワークツリーを削除する"));
+).pipe(Command.withDescription("未使用の Worktree を削除する"));
 
 const threadList = Command.make(
   "list",
@@ -175,7 +175,7 @@ const threadList = Command.make(
       ask((server) => server.listThreads({ query: { project: Option.getOrUndefined(project) } })),
       ({ threads }) => print(threads.slice(0, last), json, showThreads),
     ),
-).pipe(Command.withDescription("プロジェクトのスレッドの一覧を表示する"));
+).pipe(Command.withDescription("プロジェクトのスレッド一覧を表示する"));
 
 const threadId = Argument.String("thread").pipe(Argument.withDescription("スレッドの ID"));
 
@@ -183,7 +183,7 @@ const threadStart = Command.make(
   "start",
   {
     path: Flag.String("path").pipe(
-      Flag.withDescription("プロジェクトのフォルダかワークツリー（省略すると、いまの場所）"),
+      Flag.withDescription("プロジェクトのフォルダまたは Worktree（省略時は現在の場所）"),
       Flag.optional,
     ),
     ...promptFlags,
@@ -200,13 +200,13 @@ const threadStart = Command.make(
     );
     yield* print(started, json, ({ threadId, path }) => `thread: ${threadId}\npath: ${path}`);
   }),
-).pipe(Command.withDescription("スレッドを始める"));
+).pipe(Command.withDescription("スレッドを開始する"));
 
 const threadSend = Command.make(
   "send",
   {
     thread: threadId,
-    text: Argument.String("text").pipe(Argument.withDescription("メッセージ（- なら標準入力から読む）")),
+    text: Argument.String("text").pipe(Argument.withDescription("メッセージ（- で標準入力から読み込む）")),
     json,
   },
   Effect.fnUntraced(function* ({ thread, text, json }) {
@@ -217,7 +217,7 @@ const threadSend = Command.make(
     );
     yield* print(sent, json, ({ thread }) => showThreads([thread]));
   }),
-).pipe(Command.withDescription("スレッドにメッセージを送る。実行中なら、そのターンが終わるまでキューで待つ"));
+).pipe(Command.withDescription("スレッドにメッセージを送る。実行中の場合は、現在の応答が終わるまでキューで待機する"));
 
 const threadRead = Command.make(
   "read",
@@ -234,7 +234,7 @@ const threadRead = Command.make(
 ).pipe(Command.withDescription("スレッドの最近のメッセージを表示する"));
 
 export const hrmk = Command.make("hrmk").pipe(
-  Command.withDescription("hiramake のプロジェクト、ワークツリー、スレッドを操作する"),
+  Command.withDescription("hiramake のプロジェクト、Worktree、スレッドを操作する"),
   Command.withSubcommands([
     instructions,
     status,
@@ -244,7 +244,7 @@ export const hrmk = Command.make("hrmk").pipe(
       Command.provide(Server.layer),
     ),
     Command.make("worktree").pipe(
-      Command.withDescription("ワークツリー"),
+      Command.withDescription("Worktree"),
       Command.withSubcommands([worktreeList, worktreeCreate, worktreeDiscard]),
       Command.provide(Server.layer),
     ),

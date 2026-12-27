@@ -99,7 +99,7 @@ export const DiffBodyView = Html.component({
     if (h.props.binary || parsed.isBinary) {
       return CenterState(h, {
         heading: "バイナリファイルが変更されています",
-        text: "バイナリファイルのテキスト Diff は表示できません。",
+        text: "バイナリファイルの差分は表示できません。",
       });
     }
     if (parsed.hunks.length === 0) return NoLineChanges(h, parsed);
@@ -114,14 +114,14 @@ export const DiffBodyView = Html.component({
 /** The loaded diff: a truncation warning, then the parsed diff body. */
 const DiffBody = (h: H, diff: AsyncResult.AsyncResult<GitFileDiff, CommandError>) =>
   AsyncResult.match(diff, {
-    onInitial: () => LoadingState(h, "Diff を読み込み中…"),
+    onInitial: () => LoadingState(h, "差分を読み込み中…"),
     onFailure: ({ cause }) =>
-      CenterState(h, { heading: "Diff を読み込めませんでした", text: failureMessage(cause), alert: true }),
+      CenterState(h, { heading: "差分を読み込めませんでした", text: failureMessage(cause), alert: true }),
     onSuccess: ({ value }) => [
       value.truncated &&
         h.div
           .class(paneNoticeClass)
-          .children("Diff は 256 KB で省略されました。変更全体を確認するにはエディタで開いてください。"),
+          .children("差分が大きいため、先頭の 256 KB のみ表示しています。全体の変更を確認するにはエディターで開いてください。"),
       DiffBodyView(h, {
         key: `${value.scope}:${value.file}`,
         props: { file: value.file, patch: value.patch, binary: value.binary },
@@ -135,6 +135,6 @@ const NoLineChanges = <M>(h: Html.H<M>, parsed: ParsedDiff) =>
     parsed.headers.length > 0 &&
       h.pre.class("py-3 px-3 font-mono text-xs text-tx-2 whitespace-pre-wrap").children(parsed.headers.join("\n")),
     CenterState(h, {
-      text: parsed.headers.length > 0 ? "テキスト行の変更はありません。" : "表示できる Diff がありません。",
+      text: parsed.headers.length > 0 ? "テキストの変更はありません。" : "表示できる差分がありません。",
     }),
   );

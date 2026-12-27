@@ -75,7 +75,7 @@ private struct VisibleModels: View {
         VStack(alignment: .leading, spacing: 8) {
           HStack {
             Button("すべて選択") { store.setVisibleModels(nil, of: provider) }.disabled(agent.visibleModels == nil)
-            Button("クリア") { store.setVisibleModels([], of: provider) }.disabled(agent.visibleModels == [])
+            Button("すべて解除") { store.setVisibleModels([], of: provider) }.disabled(agent.visibleModels == [])
           }
           ForEach(models) { ModelToggle(provider: provider, model: $0) }
         }

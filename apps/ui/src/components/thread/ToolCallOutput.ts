@@ -66,10 +66,10 @@ export const CutToolOutput = Html.component({
         h.p
           .attr("role", "alert")
           .class("mb-1 text-xs text-re-tx wrap-anywhere")
-          .children(`出力の全体を読み込めませんでした: ${error.message}`),
+          .children(`出力全体を読み込めませんでした: ${error.message}`),
       full === null
         ? OutputText(h, { output, cut, isError }, "を省略")
-        : OutputText(h, { ...full, isError }, "は長すぎるため保存されていません"),
+        : OutputText(h, { ...full, isError }, "省略（出力が長すぎるため保存されていません）"),
     );
   },
 });

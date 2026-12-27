@@ -195,7 +195,7 @@ const SkillChip = <M>(h: Html.H<M>, name: string, provider: ProviderKind) =>
 const Thought = <M>(h: Html.H<M>, item: ThinkingItem) =>
   h.div.class("flex items-start gap-2 px-2 text-sm text-tx-2").children(
     h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex h-5 items-center").children(ThoughtIcon(h)),
-    h.span.class("sr-only").children(item.parentToolUseId !== null ? "Subagent の思考" : "思考プロセス"),
+    h.span.class("sr-only").children(item.parentToolUseId !== null ? "サブエージェントの思考" : "思考プロセス"),
     item.text !== "" && h.div.class("min-w-0 leading-5 whitespace-pre-wrap wrap-anywhere").children(item.text),
     item.streaming && h.span.class("ml-auto shrink-0 inline-flex h-5").children(RunningMark(h, "思考中")),
   );
@@ -207,7 +207,7 @@ const AssistantMessage = <M>(h: Html.H<M>, item: AssistantMessageItem, provider:
     h.span
       .attr("data-testid", "msg-role")
       .class(isSubagent ? "block mb-1 text-xs text-pu-tx" : "sr-only")
-      .children(isSubagent ? "Subagent" : providerLabel(provider)),
+      .children(isSubagent ? "サブエージェント" : providerLabel(provider)),
     item.text !== "" && renderMarkdown(h, item.text).attr(COMMENTABLE, ""),
     item.streaming && h.div.class("mt-1.5 flex").children(RunningMark(h, "出力中")),
   );

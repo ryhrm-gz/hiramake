@@ -43,7 +43,7 @@ enum MainMenu {
             item("フルスクリーンにする", #selector(NSWindow.toggleFullScreen), "f", [.command, .control]),
           ]),
         submenu(
-          "ウインドウ",
+          "ウィンドウ",
           [
             // Every window takes this one.
             item(.closeWindow, #selector(NSWindow.performClose)),

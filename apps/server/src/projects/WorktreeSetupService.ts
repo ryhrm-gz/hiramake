@@ -201,7 +201,7 @@ export class WorktreeSetupService extends Context.Service<
         const worktree = (yield* store.workspace).worktrees.get(worktreeId);
         // The user can have started it again since.
         if (worktree === undefined || (yield* FiberMap.has(running, worktreeId))) return;
-        yield* reportCutOff(worktree, "Worktree の削除のためにセットアップを中断しました");
+        yield* reportCutOff(worktree, "Worktree の削除によりセットアップを中断しました");
       });
 
       return WorktreeSetupService.of({ run, cancel, reportCancelled });

@@ -108,7 +108,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
       status.title = "起動中…"
       return
     }
-    status.title = "実行中のスレッド: …"
+    status.title = "実行中のスレッドを確認中…"
     Task {
       let count = await countRunningThreads()
       status.title = count.map { "実行中のスレッド: \($0) 件" } ?? "サーバーが応答していません"

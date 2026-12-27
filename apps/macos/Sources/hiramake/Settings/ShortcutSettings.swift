@@ -9,7 +9,7 @@ struct ShortcutSettings: View {
 
   var body: some View {
     Section {
-      Text("キーをクリックしてから、新しいキーを押します。Delete で削除、Esc でキャンセルします。")
+      Text("ショートカットをクリックしてから、新しいキーを押します。Delete で削除、Esc でキャンセルできます。")
         .font(.subheadline)
         .foregroundStyle(Flexoki.tx2)
     }

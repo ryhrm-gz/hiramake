@@ -45,7 +45,7 @@ export const FileView = <M>(h: Html.H<M>, result: AsyncResult.AsyncResult<FileCo
       if (value.content === "") return CenterState(h, { text: "空のファイルです。" });
       return [
         value.truncated &&
-          h.div.class(paneNoticeClass).children("大きなファイルのため、先頭の 512 KB だけを表示しています。"),
+          h.div.class(paneNoticeClass).children("ファイルが大きいため、先頭の 512 KB のみ表示しています。"),
         FileLines(h, { key: value.file, props: { file: value.file, content: value.content } }),
       ];
     },

@@ -572,8 +572,8 @@ test("projects worktrees under their project, assigns threads to them, and track
   const entries = worktreesForProject(s1, project);
   expect(entries.map((e) => [worktreeLabel(e), e.worktreeId])).toEqual([
     ["main", null],
-    ["新しいワークツリー", "w2"],
-    ["新しいワークツリー", "w1"],
+    ["新しい Worktree", "w2"],
+    ["新しい Worktree", "w1"],
   ]);
   expect(threadsForWorktree(s1, entries[0]!).map((t) => t.threadId)).toEqual(["t-root"]);
   expect(threadsForWorktree(s1, entries[2]!).map((t) => t.threadId)).toEqual(["t-wt"]);
@@ -613,7 +613,7 @@ test("a worktree has no name until its branch is renamed", () => {
     ev(2, { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path, branch: "brave-otter-x3k9q2" }),
   ]);
   const created = findWorktree(s1, path)!;
-  expect([worktreeLabel(created), isUnnamedWorktree(created)]).toEqual(["新しいワークツリー", true]);
+  expect([worktreeLabel(created), isUnnamedWorktree(created)]).toEqual(["新しい Worktree", true]);
 
   const s2 = applyStoredEvent(
     s1,

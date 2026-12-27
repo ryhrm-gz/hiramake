@@ -19,7 +19,7 @@ export const composerEffort = (
     : {
         value,
         options: [
-          ...(hasDefault ? [{ value: "", label: "Default" }] : []),
+          ...(hasDefault ? [{ value: "", label: "デフォルト" }] : []),
           ...options.map((level) => ({ value: level, label: effortLabel(level) })),
         ],
       };

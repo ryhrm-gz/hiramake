@@ -9,7 +9,7 @@ struct GeneralSettings: View {
     @Bindable var preferences = preferences
     Section("外観") {
       LabeledContent("テーマ") { ThemePicker(theme: $preferences.theme) }
-      SettingRow("使用量の表示", "メッセージ欄の下に、プランの上限のうち使った割合か、残りの割合を表示します。") {
+      SettingRow("使用量の表示", "入力欄の下に、プランの上限に対する使用済みまたは残りの割合を表示します。") {
         OptionPicker("使用量の表示", selection: $preferences.usageDisplay, options: UsageDisplay.allCases, name: \.label)
       }
     }
@@ -19,7 +19,7 @@ struct GeneralSettings: View {
       }
       SettingRow(
         "応答中の送信",
-        "エージェントの応答中に \(preferences.sendKey.shortLabel) で送ると、\(preferences.followUp.effect)。"
+        "エージェントの応答中に \(preferences.sendKey.shortLabel) を押すと、\(preferences.followUp.effect)。"
           + "\(preferences.followUp.other.action)には Tab を押します。"
       ) {
         OptionPicker("応答中の送信", selection: $preferences.followUp, options: FollowUp.allCases, name: \.label)

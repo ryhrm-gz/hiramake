@@ -276,8 +276,8 @@ private struct WorktreeNote: View {
       }
       if let git {
         HStack(spacing: 4) {
-          if git.ahead > 0 { Text("↑\(git.ahead)").help("Upstream より先のコミット") }
-          if git.behind > 0 { Text("↓\(git.behind)").help("Upstream より遅れているコミット") }
+          if git.ahead > 0 { Text("↑\(git.ahead)").help("リモートより \(git.ahead) コミット進んでいます") }
+          if git.behind > 0 { Text("↓\(git.behind)").help("リモートより \(git.behind) コミット遅れています") }
           if git.changedFiles > 0 {
             Text("\(git.changedFiles)")
               .font(.system(size: 10))
@@ -416,7 +416,7 @@ private struct UnreadDot: View {
   let count: Int
 
   var body: some View {
-    StatusDot(color: Flexoki.ye).accessibilityElement().accessibilityLabel("未読 \(count)").help("未読 \(count) 件")
+    StatusDot(color: Flexoki.ye).accessibilityElement().accessibilityLabel("未読 \(count) 件").help("未読 \(count) 件")
   }
 }
 

@@ -88,7 +88,7 @@ const QueuedRow = (
   { messageId, text, attachments, gitAction, fromThread }: QueuedMessage,
   { running, disabled }: { readonly running: boolean; readonly disabled: boolean },
 ) => {
-  const state = running ? "ターンの完了後に送信" : "保留中（ターンが完了しなかったため）";
+  const state = running ? "応答の完了後に送信" : "保留中（前回の応答が完了しなかったため）";
   const files = attachments.map(({ name }) => name).join(", ");
   return h.li
     .key(messageId)

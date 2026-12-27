@@ -29,7 +29,7 @@
               },
               {
                 "path": "/wt/one",
-                "label": "新しいワークツリー",
+                "label": "新しい Worktree",
                 "unnamed": true,
                 "isRoot": false,
                 "runningCount": 0,
@@ -264,7 +264,7 @@
           "options": [
             {
               "value": "",
-              "label": "Default"
+              "label": "デフォルト"
             },
             {
               "value": "high",

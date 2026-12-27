@@ -102,7 +102,7 @@ The sidebar, and the tabs, the git button and the panel's buttons in the toolbar
 `app/Sidebar.ts` tells the window's sidebar the projects and their worktrees.
 
 - What acts on a worktree as a whole, other than git, is in the context menu of its row: opening it in the editor or an external terminal, copying its path, its setup and its removal. The toolbar's git button is not always there.
-- A worktree is created with one random name for its folder and its branch, and the server renames the branch after the first prompt sent in it. Until then (`isUnnamedWorktree`) `worktreeLabel` is 「新しいワークツリー」, dimmed in the sidebar. Where the branch itself matters, as in the removal dialog, use `entry.branch`.
+- A worktree is created with one random name for its folder and its branch, and the server renames the branch after the first prompt sent in it. Until then (`isUnnamedWorktree`) `worktreeLabel` is 「新しい Worktree」, dimmed in the sidebar. Where the branch itself matters, as in the removal dialog, use `entry.branch`.
 - A star marks the main worktree, the project's own folder (`isRoot`), whatever branch is checked out there.
 - `model.error` is shown by the app in an alert, and is gone once that is dismissed.
 

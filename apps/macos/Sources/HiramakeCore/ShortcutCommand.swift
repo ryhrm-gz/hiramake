@@ -23,7 +23,7 @@ public enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case .toggleFullPanel: "サイドパネルを全体に広げる／戻す"
     case .toggleTerminal: "ターミナルを開く／閉じる"
     case .reload: "再読み込み"
-    case .closeWindow: "ウインドウを閉じる"
+    case .closeWindow: "ウィンドウを閉じる"
     }
   }
 

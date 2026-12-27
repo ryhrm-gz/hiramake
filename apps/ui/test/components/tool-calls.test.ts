@@ -336,10 +336,10 @@ test("a Write call shows the start of a long file and how much is left out", () 
     long
       .expect(Locator.text("403 行"))
       .toExist()
-      .expect(Locator.text("… 他 3 行"))
+      .expect(Locator.text("… ほか 3 行"))
       .toExist()
       .expect(Locator.testId("tool-write-preview"))
-      .toHaveText(/line 400… 他 3 行$/);
+      .toHaveText(/line 400… ほか 3 行$/);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

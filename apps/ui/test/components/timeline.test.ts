@@ -133,7 +133,7 @@ test("TimelineItemView renders Markdown, thinking cards, and who a subagent's me
       provider: "claude",
       cwd: "/repo",
     });
-    subagentMsgScene.expect(Locator.testId("msg-role")).toHaveText("Subagent");
+    subagentMsgScene.expect(Locator.testId("msg-role")).toHaveText("サブエージェント");
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

@@ -62,7 +62,7 @@ test("the totals count files once and name every kind of work", () => {
       toolCall("mcp__linear__get_issue", { id: "1" }),
     ]),
   ).toEqual({
-    text: "コマンドを 2 件実行、ファイルを 1 件編集、ファイルを 2 件読み取り、2 回検索、ページを 1 件取得、Subagent を 1 件実行、ツールを 1 件使用",
+    text: "コマンドを 2 回実行、ファイルを 1 件編集、ファイルを 2 件読み取り、2 回検索、ページを 1 件取得、サブエージェントを 1 回実行、ツールを 1 回使用",
     failed: 1,
   });
   expect(summarizeActivity([thinking("Hm")])).toEqual({ text: "思考", failed: 0 });

@@ -24,7 +24,7 @@ test("an activity is a line until it is opened: the step it is on, then what was
 
     s.props({ ...props, items: [thought, done], active: false })
       .expect(fold)
-      .toHaveText("コマンドを 1 件実行1m 2s失敗 1 件");
+      .toHaveText("コマンドを 1 回実行1m 2s失敗 1 件");
 
     s.fire(fold, "toggle", { open: true });
     expect(hasChild(s, TimelineItemView, thought.id)).toBe(true);
@@ -39,7 +39,7 @@ test("an open activity stays open as it grows, and leaves out thoughts without t
     s.fire(fold, "toggle", { open: true }).props({ ...props, items: [thought, withheld, command] });
     expect(hasChild(s, TimelineItemView, command.id)).toBe(true);
     expect(hasChild(s, TimelineItemView, withheld.id)).toBe(false);
-    s.expect(fold).toHaveText(/^コマンドを 1 件実行/);
+    s.expect(fold).toHaveText(/^コマンドを 1 回実行/);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

@@ -81,7 +81,7 @@ export const TerminalPanelNoDeps = Html.component({
       .class("flex-1 min-h-0 flex flex-col bg-bg overflow-hidden")
       .children(
         error !== null
-          ? TerminalNotice(h, { ...retry, text: error, action: "もう一度試す" })
+          ? TerminalNotice(h, { ...retry, text: error, action: "再試行" })
           : connection === "disconnected" &&
               TerminalNotice(h, { ...retry, text: "ターミナルとの接続が切れました。", action: "再接続" }),
         h.div

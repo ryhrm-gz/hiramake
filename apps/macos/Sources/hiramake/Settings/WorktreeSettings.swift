@@ -16,7 +16,7 @@ struct WorktreeSettings: View {
         isOn: store.binding(settings.deleteThreadsWithWorktree) { .deleteThreadsWithWorktree($0) })
       SettingToggle(
         "Worktree のローカルブランチも削除する",
-        "他のブランチにマージ・プッシュされていないコミットを含め、ブランチは強制削除されます。",
+        "未マージや未プッシュのコミットがある場合も、ブランチは強制削除されます。",
         isOn: store.binding(settings.deleteBranchWithWorktree) { .deleteBranchWithWorktree($0) })
     }
   }

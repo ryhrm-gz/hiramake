@@ -50,7 +50,7 @@ const toProjectDirName = (name: string): string => {
 const maxNameAttempts = 10;
 
 const unsupportedEffort = (provider: ProviderKind, effort: EffortLevel) =>
-  new InvalidSettings({ message: `Effort「${effort}」は ${provider} ではサポートされていません` });
+  new InvalidSettings({ message: `推論レベル「${effort}」は ${provider} ではサポートされていません` });
 
 const checkModelChoice = ({ provider, model, effort }: ModelChoice) =>
   effort !== null && !ProviderEffortLevels[provider].includes(effort)

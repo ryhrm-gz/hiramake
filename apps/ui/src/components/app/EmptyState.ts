@@ -26,4 +26,4 @@ export const EmptyState = <M>(
 
 /** The fallback a child panel shows when it fails to render: `PanelError(h, "ターミナル")`. */
 export const PanelError = <M>(h: Html.H<M>, what: string) =>
-  EmptyState(h, { heading: "パネルエラー", description: `${what}を表示できませんでした。`, alert: true });
+  EmptyState(h, { heading: "表示エラー", description: `${what}を表示できませんでした。`, alert: true });

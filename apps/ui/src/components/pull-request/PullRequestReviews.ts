@@ -12,7 +12,7 @@ import { PanelSection } from "./PanelSection";
 
 const VERDICTS = {
   approved: { label: "承認", icon: defineIcon(checkSvg, { size: 14 }), className: "text-gr" },
-  changesRequested: { label: "変更を依頼", icon: defineIcon(alertCircleSvg, { size: 14 }), className: "text-re" },
+  changesRequested: { label: "変更依頼", icon: defineIcon(alertCircleSvg, { size: 14 }), className: "text-re" },
   commented: { label: "コメント", icon: defineIcon(messageSvg, { size: 14 }), className: "text-tx-2" },
 } as const satisfies Record<PullRequestReview["verdict"], unknown>;
 

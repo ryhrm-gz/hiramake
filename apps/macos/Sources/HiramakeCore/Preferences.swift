@@ -80,7 +80,7 @@ public enum FollowUp: String, CaseIterable, Identifiable, Sendable {
 
   public var title: String {
     switch self {
-    case .steer: "追加指示として送る"
+    case .steer: "追加指示として送信"
     case .queue: "キューに追加"
     }
   }

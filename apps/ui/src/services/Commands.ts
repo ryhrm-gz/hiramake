@@ -36,7 +36,7 @@ export const formatApiError = (err: ApiError): string => {
     case "ThreadNotFound":
       return `スレッドが見つかりません (${err.threadId})`;
     case "TurnInProgress":
-      return "このスレッドではすでにターンが実行中です";
+      return "このスレッドはすでに実行中です";
     case "QueuedMessageNotFound":
       return "このメッセージはすでに送信または削除されています";
     case "ApprovalNotFound":
@@ -60,7 +60,7 @@ export const formatApiError = (err: ApiError): string => {
     case "ThreadArchived":
       return "このスレッドの Worktree は削除されているため、メッセージを送信できません";
     case "BaseBranchNotFound":
-      return "この Worktree の分岐元のブランチが見つかりません";
+      return "この Worktree の分岐元ブランチが見つかりません";
     case "InvalidGitFilePath":
       return `無効な Git ファイルパスです: ${err.file}`;
     case "FileNotFound":
@@ -74,9 +74,9 @@ export const formatApiError = (err: ApiError): string => {
     case "NothingToMerge":
       return "マージするコミットがありません";
     case "MergeConflicts":
-      return `${err.baseBranch} と競合するためマージできません。git ボタンのメニューの「競合を解決」で、${err.baseBranch} を取り込んで解決できます`;
+      return `${err.baseBranch} と競合するためマージできません。Git ボタンのメニューから「競合を解決」を選ぶと、${err.baseBranch} を取り込んで解決できます`;
     case "GitActionUnavailable":
-      return "いまの Worktree の状態では、この Git 操作を実行できません";
+      return "現在の Worktree の状態では、この Git 操作を実行できません";
     case "PullRequestNotFound":
       return `PR #${err.number} はすでにマージ・クローズされたか、この Worktree の PR ではありません`;
     case "GitHubFailed":
@@ -151,7 +151,7 @@ export class ConfirmRemoveProject extends Command.Service<ConfirmRemoveProject>(
         dialog.ask({
           message: `プロジェクト「${name}」を削除しますか？`,
           detail:
-            "一覧から外れ、開いているターミナルは終了します。フォルダ、Worktree、スレッドは削除されず、もう一度追加すると元に戻ります。",
+            "一覧から削除され、開いているターミナルは終了します。フォルダ、Worktree、スレッドは残るため、もう一度追加すると元に戻ります。",
         });
     }),
   );
@@ -230,7 +230,7 @@ export class ConfirmRemoveWorktree extends Command.Service<ConfirmRemoveWorktree
           ? "プルリクエストはマージ済みです。Worktree のフォルダは削除されます。"
           : "Worktree のフォルダは未コミットの変更を含めて削除されます。";
         const branchNote = deleteBranch
-          ? `ローカルブランチ「${branch}」も削除されます${merged ? "" : "（未マージのコミットも含まれます）"}。`
+          ? `ローカルブランチ「${branch}」も${merged ? "" : "未マージのコミットを含めて"}削除されます。`
           : `ブランチ「${branch}」は残ります。`;
         return dialog.ask({
           message: `Worktree「${branch}」を削除しますか？`,

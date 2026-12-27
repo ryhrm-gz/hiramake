@@ -27,7 +27,7 @@ export const GitButtonEvents = UiSchema.TaggedEnum({
 
 const RUNNING_LABELS = {
   commit: "コミット中…",
-  commitAndPush: "コミットとプッシュ中…",
+  commitAndPush: "コミット・プッシュ中…",
   push: "プッシュ中…",
   createPullRequest: "PR を作成中…",
   openPullRequest: "PR を表示中…",

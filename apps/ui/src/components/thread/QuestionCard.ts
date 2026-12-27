@@ -47,7 +47,7 @@ export const QuestionCard = (h: H, state: ApprovalCardState, questions: Readonly
         }),
       ),
       h.div.class("flex flex-wrap items-center gap-2").children(
-        DenyReasonInput(h, state, "または理由を添えて辞退…"),
+        DenyReasonInput(h, state, "辞退理由（任意）…"),
         Button(h, {
           props: { disabled: disabled || !allAnswered },
           onPress: ApprovalCardMessage.SubmittedQuestionAnswers({ answers }),

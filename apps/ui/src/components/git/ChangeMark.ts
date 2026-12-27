@@ -15,11 +15,11 @@ const ModifiedIcon = defineIcon(squareDotSvg, { size: 14 });
 
 const MARKS = {
   modified: { label: "変更", icon: ModifiedIcon, className: "text-ye" },
-  typechange: { label: "種類を変更", icon: ModifiedIcon, className: "text-ye" },
-  added: { label: "作成", icon: AddedIcon, className: "text-gr" },
-  untracked: { label: "作成", icon: AddedIcon, className: "text-gr" },
+  typechange: { label: "種類変更", icon: ModifiedIcon, className: "text-ye" },
+  added: { label: "追加", icon: AddedIcon, className: "text-gr" },
+  untracked: { label: "追加", icon: AddedIcon, className: "text-gr" },
   deleted: { label: "削除", icon: DeletedIcon, className: "text-re" },
-  renamed: { label: "名前を変更", icon: MovedIcon, className: "text-bl" },
+  renamed: { label: "名前変更", icon: MovedIcon, className: "text-bl" },
   copied: { label: "コピー", icon: MovedIcon, className: "text-bl" },
   conflicted: { label: "競合", icon: ConflictIcon, className: "text-re" },
 } as const satisfies Record<GitFileChangeKind, unknown>;

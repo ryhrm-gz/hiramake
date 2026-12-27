@@ -131,7 +131,7 @@ private struct UsageDetails: View {
         TimelineView(.everyMinute) { UsageGroup(windows: windows, display: display, now: $0.date) }
       }
       if let error = usage.error {
-        Text(usage.windows.isEmpty ? error : "最新の値を取得できませんでした。\(error)")
+        Text(usage.windows.isEmpty ? error : "最新の使用量を取得できませんでした。\(error)")
           .font(.system(size: 12))
           .foregroundStyle(Flexoki.reTx)
           .fixedSize(horizontal: false, vertical: true)

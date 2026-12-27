@@ -220,7 +220,7 @@ extension SettingsStore {
   private static func menuEffort(_ effort: EffortLevel?, of levels: [EffortLevel]) -> ModelMenu.Effort? {
     if levels.isEmpty { return nil }
     let options = levels.map { ModelMenu.Effort.Option(value: $0.rawValue, label: $0.label) }
-    return ModelMenu.Effort(value: effort?.rawValue ?? "", options: [.init(value: "", label: "Default")] + options)
+    return ModelMenu.Effort(value: effort?.rawValue ?? "", options: [.init(value: "", label: "デフォルト")] + options)
   }
 
   /// `choice` after a pick in its menu.

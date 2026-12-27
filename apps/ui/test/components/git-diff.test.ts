@@ -38,7 +38,7 @@ test("DiffFileList renders Staged/Changes groups, aria-current, emits SelectedFi
     });
     s.expect(Locator.text("ステージ済み 1 件"))
       .toExist()
-      .expect(Locator.text("1 件のファイルを変更"))
+      .expect(Locator.text("変更 1 件"))
       .toExist()
       .expect(HtmlLocator.role("button", { name: /staged\.ts/ }))
       .toHaveAttribute("aria-current", "true")
@@ -189,7 +189,7 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
     // Dirty state: auto-selects first staged file, binds DiffFileList, and passes patch to DiffBodyView
     s.loaded("status", dirty)
       .keepPending("diff")
-      .expect(Locator.text("Diff を読み込み中…"))
+      .expect(Locator.text("差分を読み込み中…"))
       .toExist()
       .expectBound({ fileList: { key: "file-list" } });
     expect(childProps(s, DiffFileList, "file-list")).toEqual({
@@ -239,7 +239,7 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
       selectedScope: "staged",
     });
     s.loaded("diff", stagedDiff)
-      .expect(Locator.text("Diff は 256 KB で省略されました。変更全体を確認するにはエディタで開いてください。"))
+      .expect(Locator.text("差分が大きいため、先頭の 256 KB のみ表示しています。全体の変更を確認するにはエディターで開いてください。"))
       .toExist();
     expect(childProps(s, DiffBodyView)).toEqual({ file: "src/staged.ts", patch: stagedDiff.patch, binary: false });
 
@@ -286,7 +286,7 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
     )
       .expect(
         Locator.text(
-          "変更ファイル 750 件のうち先頭 3 件を表示しています。.gitignore を確認するか、Worktree をエディタで開いてください。",
+          "変更ファイル 750 件のうち先頭 3 件を表示しています。.gitignore を確認するか、Worktree をエディターで開いてください。",
         ),
       )
       .toExist();

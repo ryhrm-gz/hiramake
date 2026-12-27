@@ -41,7 +41,7 @@ export const showWorktrees = (worktrees: ReadonlyArray<CliWorktree>): string =>
     worktrees.map(({ path, branch, main, setup, threads }) =>
       fields({ worktree: `${path}${main ? " (main worktree)" : ""}`, branch: branch ?? DETACHED, setup, threads }),
     ),
-    "ワークツリーはありません",
+    "Worktree はありません",
   );
 
 export const showCreated = ({ path, branch, baseBranch, threadId }: CreatedWorktree): string =>

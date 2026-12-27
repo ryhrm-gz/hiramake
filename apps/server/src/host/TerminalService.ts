@@ -216,13 +216,13 @@ export class TerminalService extends Context.Service<
         if (others.length >= limits.maxTotal) {
           return yield* new TerminalCreationFailed({
             cwd,
-            message: `ターミナルの最大数（合計 ${limits.maxTotal} 個）に達しました`,
+            message: `ターミナルの上限（合計 ${limits.maxTotal} 個）に達しました`,
           });
         }
         if (others.filter((s) => s.cwd === cwd).length >= limits.maxPerWorktree) {
           return yield* new TerminalCreationFailed({
             cwd,
-            message: `この Worktree のターミナル最大数（${limits.maxPerWorktree} 個）に達しました`,
+            message: `この Worktree のターミナルの上限（${limits.maxPerWorktree} 個）に達しました`,
           });
         }
 

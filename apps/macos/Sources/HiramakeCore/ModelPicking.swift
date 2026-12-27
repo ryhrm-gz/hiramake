@@ -12,9 +12,9 @@ public final class ModelPicking {
 
     public var label: String {
       switch self {
-      case .provider: "Provider"
-      case .model: "Model"
-      case .effort: "Effort"
+      case .provider: "エージェント"
+      case .model: "モデル"
+      case .effort: "推論レベル"
       }
     }
   }
@@ -110,7 +110,7 @@ public final class ModelPicking {
   public func value(of section: Section) -> String {
     switch section {
     case .provider: menu.provider?.label ?? menu.noneLabel ?? ""
-    case .effort: menu.effortLabel ?? "Default"
+    case .effort: menu.effortLabel ?? "デフォルト"
     case .model: menu.modelLabel
     }
   }
