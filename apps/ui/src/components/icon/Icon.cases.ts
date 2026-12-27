@@ -5,6 +5,7 @@ import alertCircleSvg from "./svg/alert-circle.svg" with { type: "text" };
 import alertSquareSvg from "./svg/alert-square.svg" with { type: "text" };
 import alertTriangleSvg from "./svg/alert-triangle.svg" with { type: "text" };
 import arrowDownSvg from "./svg/arrow-down.svg" with { type: "text" };
+import arrowForwardSvg from "./svg/arrow-forward.svg" with { type: "text" };
 import arrowUpSvg from "./svg/arrow-up.svg" with { type: "text" };
 import bellSvg from "./svg/bell.svg" with { type: "text" };
 import boltSvg from "./svg/bolt.svg" with { type: "text" };
@@ -89,6 +90,7 @@ const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly svg: string
   { name: "alert-square", svg: alertSquareSvg },
   { name: "alert-triangle", svg: alertTriangleSvg },
   { name: "arrow-down", svg: arrowDownSvg },
+  { name: "arrow-forward", svg: arrowForwardSvg },
   { name: "arrow-up", svg: arrowUpSvg },
   { name: "bell", svg: bellSvg },
   { name: "bolt", svg: boltSvg },
