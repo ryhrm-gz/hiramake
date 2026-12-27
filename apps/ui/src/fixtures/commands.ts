@@ -45,15 +45,19 @@ import { PullRequestsToOpen } from "../services/PullRequestsToOpen";
 import { ThreadsToOpen } from "../services/ThreadsToOpen";
 import { WindowInFront } from "../services/WindowInFront";
 import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries";
+import { ForwardTargets } from "../services/ThreadQueries";
 import { artifactsLayer } from "./artifacts";
 import { attachmentsLayer } from "./attachments";
 import { toolOutputFailingLayer, toolOutputLayer } from "./toolOutputs";
+import { forwardTargets } from "./workspace";
 
 /** Copies nothing, and shows no notice of it. */
 const copyLayer = Layer.mergeAll(
   CopyText.toLayer(({ text }) => Effect.succeed({ text })),
   ShowToast.toLayer(() => Effect.void),
 );
+
+const forwardTargetsLayer = ForwardTargets.toLayer(() => Effect.succeed(forwardTargets));
 
 /** Thread Commands that succeed after a short delay, so the busy labels flash. */
 export const threadCommandsLayer = Layer.mergeAll(
@@ -66,6 +70,7 @@ export const threadCommandsLayer = Layer.mergeAll(
   SetModel.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
   SetEffort.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
   copyLayer,
+  forwardTargetsLayer,
   artifactsLayer,
   attachmentsLayer,
   toolOutputLayer(),
@@ -82,6 +87,7 @@ export const threadCommandsPendingLayer = Layer.mergeAll(
   SetModel.toLayer(() => Effect.never),
   SetEffort.toLayer(() => Effect.never),
   copyLayer,
+  ForwardTargets.toLayer(() => Effect.never),
   artifactsLayer,
   attachmentsLayer,
   toolOutputLayer(),
@@ -99,6 +105,7 @@ export const threadCommandsFailingLayer = (message: string) =>
     SetModel.toLayer(() => Effect.fail(new CommandError({ message }))),
     SetEffort.toLayer(() => Effect.fail(new CommandError({ message }))),
     copyLayer,
+    ForwardTargets.toLayer(() => Effect.fail(new CommandError({ message }))),
     artifactsLayer,
     attachmentsLayer,
     toolOutputFailingLayer(message),

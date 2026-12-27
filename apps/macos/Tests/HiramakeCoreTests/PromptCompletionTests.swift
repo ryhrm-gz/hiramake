@@ -20,6 +20,16 @@ private final class Source: PromptSource {
     held = nil
   }
 
+  var threads: [FoundThread] = []
+  /// The thread that was not to be found last.
+  var own: String?
+
+  func threads(matching query: String, except own: String) async throws -> [FoundThread] {
+    self.own = own
+    if fails { throw Failure() }
+    return threads.filter { query.isEmpty || $0.title.contains(query) }
+  }
+
   func files(in cwd: String, matching query: String) async throws -> [FileEntry] {
     if fails { throw Failure() }
     if holds { await withCheckedContinuation { held = $0 } }
@@ -55,7 +65,7 @@ private final class Menu {
   }
 
   func type(_ text: String?) async {
-    completion.typed(before: text, provider: .claude, cwd: "/repo", models: models)
+    completion.typed(before: text, in: "own", provider: .claude, cwd: "/repo", models: models)
     await settle()
   }
 
@@ -99,7 +109,7 @@ private let models = [
   await menu.settle()
   #expect(menu.picks == ["@model:antigravity/src-1", "@src/a.ts", "@src/b.ts", "@docs/c.md"])
   await menu.type("@zzz")
-  #expect(menu.completion.notice == "一致するモデル、ファイル、フォルダはありません")
+  #expect(menu.completion.notice == "一致するスレッド、モデル、ファイル、フォルダはありません")
   await menu.type("/")
   #expect(menu.picks.allSatisfy { $0.hasPrefix("/") })
 
@@ -107,6 +117,48 @@ private let models = [
   failing.source.fails = true
   await failing.type("@op")
   #expect(failing.picks == ["@model:claude/opus"] && failing.completion.notice == nil)
+}
+
+private func thread(_ id: String, _ title: String, running: Bool = false, at: String? = nil) -> FoundThread {
+  FoundThread(
+    threadId: id, title: title, provider: .claude, project: "app", branch: "main", running: running,
+    lastReply: at.map { FoundThread.Reply(text: "Done", at: $0) })
+}
+
+@MainActor
+@Test func threadsComeFirstAndOnlyAFewBeforeAnythingIsTyped() async {
+  let menu = Menu(models: models)
+  menu.source.threads = (1...7).map { thread("t-\($0)", "src \($0)") }
+  await menu.type("@")
+  #expect(menu.picks.prefix(4) == ["@thread:t-1", "@thread:t-2", "@thread:t-3", "@model:claude/opus"])
+  #expect(menu.source.own == "own")
+  await menu.type("@src")
+  #expect(menu.picks.prefix(6).suffix(2) == ["@thread:t-5", "@model:antigravity/src-1"])
+  #expect(menu.picks.suffix(2) == ["@src/a.ts", "@src/b.ts"])
+}
+
+@MainActor
+@Test func theHighlightStaysOnTheModelThatThreadsComeInAbove() async {
+  let menu = Menu(models: models)
+  menu.source.threads = [thread("t-1", "Fix it")]
+  menu.source.holds = true
+  await menu.type("@")
+  menu.completion.move(by: 1)
+  menu.source.release()
+  await menu.settle()
+  #expect(menu.picks.first == "@thread:t-1")
+  #expect(menu.completion.picked?.mention.text == "@model:antigravity/gemini-4-neon")
+}
+
+@Test(arguments: [
+  ("2026-12-27T09:59:30.000Z", "たった今"), ("2026-12-27T09:48:00.000Z", "12 分前"), ("2026-12-27T07:00:00.000Z", "3 時間前"),
+  ("2026-12-25T09:00:00.000Z", "2 日前"), ("2026-12-10T12:00:00.000Z", "12/10"),
+])
+func aThreadSaysWhenItWasLastAtWork(at: String, label: String) throws {
+  let now = try Date("2026-12-27T10:00:00.000Z", strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+  #expect(thread("t-1", "a", at: at).activity(at: now) == label)
+  #expect(thread("t-1", "a", running: true, at: at).activity(at: now) == "応答中")
+  #expect(thread("t-1", "a").activity(at: now) == nil)
 }
 
 @MainActor
@@ -139,7 +191,7 @@ func aModelIsFoundByTheStartOfAWord(query: String, count: Int) {
 @Test func aMenuWithoutSuggestionsSaysWhy() async {
   let menu = Menu()
   await menu.type("@zzz")
-  #expect(menu.completion.notice == "一致するファイルやフォルダはありません" && menu.completion.picked == nil)
+  #expect(menu.completion.notice == "一致するスレッド、モデル、ファイル、フォルダはありません" && menu.completion.picked == nil)
   await menu.type("/zzz")
   #expect(menu.completion.notice == "一致するスキルはありません")
 

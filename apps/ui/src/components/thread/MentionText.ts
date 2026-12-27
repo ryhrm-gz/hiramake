@@ -1,0 +1,116 @@
+import type { Html } from "effect/ui/html";
+import { Button } from "effect/ui/kit";
+import {
+  formatModelMention,
+  formatThreadMention,
+  type ModelMention,
+  splitModelMentions,
+  splitThreadMentions,
+} from "@hiramake/protocol";
+import type { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
+import { defineIcon } from "../icon/Icon";
+import { ProviderLogo } from "../icon/ProviderLogo";
+import { mentionedName } from "./lib/modelMenu";
+import { quoteClass } from "./lib/styles";
+import { renderMarkdown } from "./MarkdownView";
+import arrowForwardSvg from "../icon/svg/arrow-forward.svg" with { type: "text" };
+import messageSvg from "../icon/svg/message.svg" with { type: "text" };
+
+const ForwardIcon = defineIcon(arrowForwardSvg, { size: 12 });
+const ThreadIcon = defineIcon(messageSvg, { size: 12 });
+
+/** What the models and threads that a message names are called, and what a press on a thread does. */
+export interface Names<M> {
+  readonly mentionable: ReadonlyArray<ComposerAgent>;
+  readonly threads: ReadonlyArray<ThreadName>;
+  readonly onOpenThread: (threadId: string) => M;
+}
+
+type MentionPart = string | ModelMention | { readonly threadId: string };
+
+/** The text with a chip for each model and thread that it names. */
+export const MentionText = <M>(h: Html.H<M>, text: string, names: Names<M>) =>
+  splitThreadMentions(text)
+    .flatMap((part): ReadonlyArray<MentionPart> => (typeof part === "string" ? splitModelMentions(part) : [part]))
+    .map((part, index) => {
+      if (typeof part === "string") return part;
+      return "threadId" in part
+        ? ThreadChip(h, part.threadId, names).key(`thread-${index}`)
+        : ModelChip(h, part, names.mentionable).key(`model-${index}`);
+    });
+
+const chipClass =
+  "inline-flex items-center gap-1 h-5 max-w-full px-1.75 rounded-full border border-ui-2 bg-ui text-tx text-sm leading-none align-middle";
+
+/** `span`s: what a chip says. The mention itself takes no room, but is what is copied. */
+const chipText = <M>(h: Html.H<M>, mention: string, name: string) => [
+  h.span.attr("aria-hidden", "true").class("text-[0px]").children(mention),
+  h.span.class("min-w-0 truncate leading-normal select-none").children(name),
+];
+
+/** `span`: a model as the composer draws it (`MentionChip.swift`), its provider's logo and its name. */
+const ModelChip = <M>(h: Html.H<M>, mention: ModelMention, mentionable: ReadonlyArray<ComposerAgent>) =>
+  h.span
+    .attrs({ "data-testid": "model-chip", title: mention.model })
+    .class(chipClass)
+    .children(
+      ProviderLogo(h, mention.provider, { size: "12px" }),
+      ...chipText(h, formatModelMention(mention), mentionedName(mentionable, mention)),
+    );
+
+/** `button`: a thread as the composer draws it, its provider's logo and its title. A `span` once the thread is gone. */
+const ThreadChip = <M>(h: Html.H<M>, threadId: string, { threads, onOpenThread }: Names<M>) => {
+  const thread = threads.find((other) => other.threadId === threadId);
+  if (thread === undefined) {
+    return h.span
+      .attrs({ "data-testid": "thread-chip", title: "このスレッドはもうありません" })
+      .class(chipClass)
+      .children(
+        h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex text-tx-2").children(ThreadIcon(h)),
+        ...chipText(h, formatThreadMention(threadId), "スレッド"),
+      );
+  }
+  return Button(h, { onPress: onOpenThread(threadId) })
+    .attrs({ "data-testid": "thread-chip", title: thread.title })
+    .class(chipClass, "cursor-pointer hover:bg-ui-2 focus-visible:outline-2 focus-visible:outline-bl")
+    .children(
+      ProviderLogo(h, thread.provider, { size: "12px" }),
+      ...chipText(h, formatThreadMention(threadId), thread.title),
+    );
+};
+
+/**
+ * A reply that was forwarded from another thread. A long one scrolls, so that what the user wrote about it is near.
+ *
+ * ```
+ * div forwarded-reply
+ * ├─ button | span  the thread it is from
+ * └─ blockquote
+ * ```
+ */
+export const ForwardedQuote = <M>(
+  h: Html.H<M>,
+  { threadId, reply }: { readonly threadId: string; readonly reply: string },
+  names: Names<M>,
+) =>
+  h.div
+    .attr("data-testid", "forwarded-reply")
+    .class("flex flex-col items-start gap-1.5 text-sm")
+    .children(
+      ForwardSource(h, threadId, names),
+      h.blockquote
+        .class("w-full max-h-60 overflow-y-auto wrap-anywhere", quoteClass)
+        .children(renderMarkdown(h, reply)),
+    );
+
+/** `button`: which thread a reply is from, and opens it. A `span` once the thread is gone. */
+const ForwardSource = <M>(h: Html.H<M>, threadId: string, { threads, onOpenThread }: Names<M>) => {
+  const thread = threads.find((other) => other.threadId === threadId);
+  const rowClass = "inline-flex items-center gap-1.5 max-w-full text-xs text-tx-2";
+  const icon = h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex").children(ForwardIcon(h));
+  if (thread === undefined) return h.span.class(rowClass).children(icon, "別のスレッドから転送");
+  return Button(h, { onPress: onOpenThread(threadId) })
+    .attr("title", thread.title)
+    .class(rowClass, "rounded-md cursor-pointer hover:text-tx focus-visible:outline-2 focus-visible:outline-bl")
+    .children(icon, h.span.class("min-w-0 truncate").children(`「${thread.title}」から転送`));
+};

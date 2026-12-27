@@ -1,9 +1,9 @@
 import { Layer, Schema } from "effect";
-import { Command, Component } from "effect/ui";
+import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { AgentSettings, ProviderCatalogEntry, ThreadState } from "@hiramake/protocol";
-import { ComposerAgent } from "@hiramake/protocol/window";
+import { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import {
   InterruptThread,
@@ -19,12 +19,14 @@ import { effortLabel, modelDisplayName, providerLabel, threadTitle } from "../..
 import { FullToolOutput } from "../../services/ToolOutputs";
 import { ArtifactUrl } from "../../services/Artifacts";
 import { AttachmentUrl } from "../../services/Attachments";
+import { ForwardTargets } from "../../services/ThreadQueries";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { buttonClass, subagentBadgeClass } from "../kit/lib/styles";
 import { ApprovalCardNoDeps } from "./ApprovalCard";
 import { ThreadComposerNoDeps } from "./Composer";
 import { DelegateWait } from "./DelegateWait";
 import { ErrorAlert } from "./ErrorAlert";
+import { ForwardedReply } from "./lib/forwarding";
 import { mentionedName } from "./lib/modelMenu";
 import { ThreadPanelMessage, ThreadPanelModel } from "./lib/ThreadPanelModel";
 import { QueuedMessagesNoDeps } from "./QueuedMessages";
@@ -40,6 +42,12 @@ const showErrors = {
   Failed: ({ message }: { readonly message: string }) => ThreadPanelMessage.FailedAction({ message }),
   ClearedError: () => ThreadPanelMessage.DismissedError(),
 };
+
+export const ThreadPanelEvents = UiSchema.TaggedEnum({
+  /** One that a message names, or has a reply of. */
+  OpenedThread: { threadId: Schema.String },
+  Forwarded: ForwardedReply.fields,
+});
 
 const ThreadPanelDef = Html.component({
   name: "ThreadPanel",
@@ -57,11 +65,14 @@ const ThreadPanelDef = Html.component({
     modelsLoading: Schema.optional(Schema.Boolean),
     /** The models that a message can name. */
     mentionable: Schema.Array(ComposerAgent),
+    /** The threads that a message can name. */
+    threads: Schema.optional(Schema.Array(ThreadName)),
     /** The threads that work or have worked for this one's agent (`delegatesOf`). */
     delegates: Schema.optional(Schema.Array(ThreadState)),
   }),
   model: ThreadPanelModel,
   message: ThreadPanelMessage,
+  events: ThreadPanelEvents,
   children: ($) => ({
     // Bound so drafts, question answers, and in-flight Commands survive tab/worktree switches.
     composer:
@@ -80,6 +91,7 @@ const ThreadPanelDef = Html.component({
           providerCatalog: $.props.providerCatalog,
           modelsLoading: $.props.modelsLoading,
           mentionable: $.props.mentionable,
+          threads: $.props.threads,
         },
         onEmit: { ...showErrors, Commented: () => ThreadPanelMessage.ReturnedToThread() },
       }),
@@ -162,9 +174,11 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
           .map((delegate) => stopDelegate(delegate.threadId)),
       ),
     StoppedDelegate: ($) => $.model,
+    ClickedThread: ($, { threadId }) => $.emit(ThreadPanelEvents.OpenedThread({ threadId })),
+    Forwarded: ($, reply) => $.emit(ThreadPanelEvents.Forwarded(reply)),
   },
   view: (h, model) => {
-    const { thread, mentionable } = h.props;
+    const { thread, mentionable, threads } = h.props;
     const { subagent } = model;
     const delegate = h.props.delegates?.find(({ threadId }) => threadId === model.delegate);
     const own = delegate === undefined && subagent === null;
@@ -182,16 +196,17 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
               ...timelineProps(thread),
               subagent: delegate === undefined ? subagent : null,
               mentionable,
+              threads,
               shown: delegate === undefined,
             },
-            onEmit: openThreads,
+            onEmit: timelineEvents,
           }),
         ),
       delegate !== undefined &&
         ThreadTimeline(h, {
           key: `delegate:${delegate.threadId}`,
-          props: { ...timelineProps(delegate), subagent, mentionable, shown: true },
-          onEmit: openThreads,
+          props: { ...timelineProps(delegate), subagent, mentionable, threads, shown: true },
+          onEmit: timelineEvents,
         }),
       approvals.length > 0 &&
         h.section
@@ -258,9 +273,11 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
   },
 });
 
-const openThreads = {
+const timelineEvents = {
   OpenedSubagent: ({ toolUseId }: { readonly toolUseId: string }) => ThreadPanelMessage.OpenedSubagent({ toolUseId }),
   OpenedDelegate: ({ threadId }: { readonly threadId: string }) => ThreadPanelMessage.OpenedDelegate({ threadId }),
+  OpenedThread: ({ threadId }: { readonly threadId: string }) => ThreadPanelMessage.ClickedThread({ threadId }),
+  Forwarded: (reply: ForwardedReply) => ThreadPanelMessage.Forwarded(reply),
 };
 
 const timelineProps = ({ threadId, provider, cwd, activeTurnId }: ThreadState) => ({
@@ -373,6 +390,7 @@ export const ThreadPanel = ThreadPanelNoDeps.pipe(
       FullToolOutput.layer,
       ArtifactUrl.layer,
       AttachmentUrl.layer,
+      ForwardTargets.layer,
     ).pipe(Layer.provide(HiramakeClient.layer)),
   ),
 );

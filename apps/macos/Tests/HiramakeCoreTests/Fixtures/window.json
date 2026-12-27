@@ -272,6 +272,13 @@
             ]
           }
         ],
+        "threads": [
+          {
+            "threadId": "t-2",
+            "title": "Fix the login",
+            "provider": "claude"
+          }
+        ],
         "effort": {
           "value": "",
           "options": [

@@ -7,6 +7,7 @@ import { PassageComment } from "../../../services/PassageComments";
 import { defaultLayout, Layout } from "../../../state/Layout";
 import { noOpenTabs, OpenTabs } from "../../../state/OpenTabs";
 import { GitOperation } from "../../git/lib/gitOperations";
+import { ForwardedReply } from "../../thread/lib/forwarding";
 
 export const AppModel = Schema.Struct({
   selectedWorktree: Schema.NullOr(Schema.String),
@@ -115,6 +116,9 @@ export const AppMessage = UiSchema.TaggedEnum({
   FailedRunWorktreeSetup: { path: Schema.String, message: Schema.String },
   DismissedWorktreeSetupBanner: { path: Schema.String },
   OpenedHistoryThread: { threadId: Schema.String },
+  /** One that a message names, in whatever worktree it is. */
+  OpenedMentionedThread: { threadId: Schema.String },
+  ForwardedReply: ForwardedReply.fields,
   /** From outside the page, in whatever worktree the thread is. */
   PickedNotifiedThread: { threadId: Schema.String },
   /** From a notification: the one of the worktree at `path`. */

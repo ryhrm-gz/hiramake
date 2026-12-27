@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
+import { ForwardedReply } from "./forwarding";
 
 export const ThreadPanelModel = Schema.Struct({
   error: Schema.NullOr(Schema.String),
@@ -24,5 +25,7 @@ export const ThreadPanelMessage = UiSchema.TaggedEnum({
   /** Null for all that are at work. */
   ClickedStopDelegate: { threadId: Schema.NullOr(Schema.String) },
   StoppedDelegate: {},
+  ClickedThread: { threadId: Schema.String },
+  Forwarded: ForwardedReply.fields,
 });
 export type ThreadPanelMessage = typeof ThreadPanelMessage.Type;

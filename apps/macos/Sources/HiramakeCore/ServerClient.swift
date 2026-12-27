@@ -142,6 +142,11 @@ extension ServerClient: UsageSource {
 }
 
 extension ServerClient: PromptSource {
+  public func threads(matching query: String, except own: String) async throws -> [FoundThread] {
+    struct Answer: Decodable { let threads: [FoundThread] }
+    return try await send("GET", "/threads/search", query: ["query": query, "except": own], as: Answer.self).threads
+  }
+
   public func files(in cwd: String, matching query: String) async throws -> [FileEntry] {
     struct Answer: Decodable { let entries: [FileEntry] }
     return try await send("GET", "/git/files", query: ["path": cwd, "query": query], as: Answer.self).entries

@@ -1,8 +1,8 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { parseQuotes, parseSkill, ProviderKind } from "@hiramake/protocol";
-import { ComposerAgent } from "@hiramake/protocol/window";
+import { parseForwardedReply, parseQuotes, parseSkill, ProviderKind } from "@hiramake/protocol";
+import { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
 import type { ParsedToolInput } from "../../parsers/ToolCallParser";
 import {
   type AssistantMessageItem,
@@ -22,7 +22,7 @@ import { DelegateLine, DelegateReportLine } from "./DelegateLine";
 import { GitActionMessage } from "./GitActionMessage";
 import { renderMarkdown } from "./MarkdownView";
 import { MessageFooter } from "./MessageFooter";
-import { MentionText } from "./ModelChip";
+import { ForwardedQuote, MentionText, type Names } from "./MentionText";
 import { ToolCallOutput } from "./ToolCallOutput";
 import { renderToolInput } from "./ToolCallView";
 import { TurnFigures } from "./TurnFigures";
@@ -31,6 +31,7 @@ import { LoadingIcon } from "../icon/LoadingIcon";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { SubagentLine } from "./SubagentLine";
 import { isSubagentCall, parsedToolCall, toolSources, toolSubject, toolVerb } from "./lib/activity";
+import { ForwardedReply } from "./lib/forwarding";
 import { mentionedName } from "./lib/modelMenu";
 import {
   foldChevronMotionClass,
@@ -74,12 +75,17 @@ const TimelineItemMessage = UiSchema.TaggedEnum({
   ToggledToolCall: { open: Schema.Boolean },
   ClickedSubagent: { toolUseId: Schema.String },
   ClickedDelegate: { threadId: Schema.String },
+  ClickedThread: { threadId: Schema.String },
+  Forwarded: ForwardedReply.fields,
 });
 type TimelineItemMessage = typeof TimelineItemMessage.Type;
 
 export const TimelineItemEvents = UiSchema.TaggedEnum({
   OpenedSubagent: { toolUseId: Schema.String },
   OpenedDelegate: { threadId: Schema.String },
+  /** One that a message names, or has a reply of. */
+  OpenedThread: { threadId: Schema.String },
+  Forwarded: ForwardedReply.fields,
 });
 
 /**
@@ -99,6 +105,10 @@ export const TimelineItemView = Html.component({
     summary: Schema.optional(TurnSummaryItem),
     /** The models that a message can name. */
     mentionable: Schema.Array(ComposerAgent),
+    /** The threads that the item names. */
+    threads: Schema.optional(Schema.Array(ThreadName)),
+    /** The thread that the item is in. Without one, a reply can't be forwarded. */
+    threadId: Schema.optional(Schema.String),
   }),
   model: Schema.Struct({ toolCallOpen: Schema.Boolean }),
   message: TimelineItemMessage,
@@ -109,6 +119,8 @@ export const TimelineItemView = Html.component({
     ToggledToolCall: ($, { open }) => $.evolve({ toolCallOpen: open }),
     ClickedSubagent: ($, { toolUseId }) => $.emit(TimelineItemEvents.OpenedSubagent({ toolUseId })),
     ClickedDelegate: ($, { threadId }) => $.emit(TimelineItemEvents.OpenedDelegate({ threadId })),
+    ClickedThread: ($, { threadId }) => $.emit(TimelineItemEvents.OpenedThread({ threadId })),
+    Forwarded: ($, reply) => $.emit(TimelineItemEvents.Forwarded(reply)),
   },
   view: (h, { toolCallOpen }) => TimelineEntry(h, h.props, toolCallOpen),
 });
@@ -122,6 +134,8 @@ const TimelineEntry = (
     step,
     summary,
     mentionable,
+    threads = [],
+    threadId,
   }: {
     readonly item: TimelineItem;
     readonly provider: ProviderKind;
@@ -129,6 +143,8 @@ const TimelineEntry = (
     readonly step?: string | undefined;
     readonly summary?: TurnSummaryItem | undefined;
     readonly mentionable: ReadonlyArray<ComposerAgent>;
+    readonly threads?: ReadonlyArray<ThreadName> | undefined;
+    readonly threadId?: string | undefined;
   },
   toolCallOpen: boolean,
 ) => {
@@ -136,11 +152,15 @@ const TimelineEntry = (
     case "UserMessage":
       return item.gitAction !== undefined
         ? GitActionMessage(h, { props: { action: item.gitAction, prompt: item.text } })
-        : UserMessage(h, item, provider, mentionable);
+        : UserMessage(h, item, provider, {
+            mentionable,
+            threads,
+            onOpenThread: (threadId) => TimelineItemMessage.ClickedThread({ threadId }),
+          });
     case "Thinking":
       return Thought(h, item);
     case "AssistantMessage":
-      return AssistantMessage(h, item, provider, summary);
+      return AssistantMessage(h, item, { provider, summary, threadId });
     case "ToolCall":
       return isSubagentCall(item)
         ? SubagentLine(h, { item, step, onPress: TimelineItemMessage.ClickedSubagent({ toolUseId: item.toolUseId }) })
@@ -181,7 +201,7 @@ const UserMessage = <M>(
   h: Html.H<M>,
   item: UserMessageItem,
   provider: ProviderKind,
-  mentionable: ReadonlyArray<ComposerAgent>,
+  names: Names<M>,
 ) =>
   h.article.class(userCardClass).children(
     h.span
@@ -200,19 +220,14 @@ const UserMessage = <M>(
               .children(AttachmentView(h, attachment)),
           ),
         ),
-    item.text !== "" && UserText(h, item.text, provider, mentionable),
+    item.text !== "" && UserText(h, item.text, provider, names),
   );
 
 /**
- * `div`: what the user wrote, with a chip for the skill it starts with and for each model it names, and a rule beside
- * each passage it quotes.
+ * `div`: what the user wrote, with a chip for the skill it starts with and for each model and thread it names, and a
+ * rule beside each passage it quotes.
  */
-const UserText = <M>(
-  h: Html.H<M>,
-  text: string,
-  provider: ProviderKind,
-  mentionable: ReadonlyArray<ComposerAgent>,
-) => {
+const UserText = <M>(h: Html.H<M>, text: string, provider: ProviderKind, names: Names<M>) => {
   const parts = parseQuotes(text);
   return parts.some(({ quoted }) => quoted)
     ? h.div
@@ -220,26 +235,29 @@ const UserText = <M>(
         .children(
           parts.map(({ quoted, text }, index) =>
             quoted
-              ? h.blockquote.class("text-sm", quoteClass).children(text)
+              ? Quote(h, text, names)
               : h.div
                   .class("whitespace-pre-wrap wrap-anywhere")
-                  .children(index === 0 ? SkillText(h, text, provider, mentionable) : MentionText(h, text, mentionable)),
+                  .children(index === 0 ? SkillText(h, text, provider, names) : MentionText(h, text, names)),
           ),
         )
-    : h.div.class("whitespace-pre-wrap wrap-anywhere leading-[1.55]").children(SkillText(h, text, provider, mentionable));
+    : h.div.class("whitespace-pre-wrap wrap-anywhere leading-[1.55]").children(SkillText(h, text, provider, names));
+};
+
+/** A passage that a message quotes, which may be a reply that was forwarded from another thread. */
+const Quote = <M>(h: Html.H<M>, passage: string, names: Names<M>) => {
+  const forwarded = parseForwardedReply(passage);
+  return forwarded === null
+    ? h.blockquote.class("text-sm whitespace-pre-wrap wrap-anywhere", quoteClass).children(passage)
+    : ForwardedQuote(h, forwarded, names);
 };
 
 /** The start of a message, with the skill it runs, if any, as a chip. */
-const SkillText = <M>(
-  h: Html.H<M>,
-  text: string,
-  provider: ProviderKind,
-  mentionable: ReadonlyArray<ComposerAgent>,
-) => {
+const SkillText = <M>(h: Html.H<M>, text: string, provider: ProviderKind, names: Names<M>) => {
   const skill = parseSkill(text);
   return skill === null
-    ? MentionText(h, text, mentionable)
-    : [SkillChip(h, skill.name, provider), ...MentionText(h, skill.rest, mentionable)];
+    ? MentionText(h, text, names)
+    : [SkillChip(h, skill.name, provider), ...MentionText(h, skill.rest, names)];
 };
 
 /**
@@ -269,11 +287,18 @@ const Thought = <M>(h: Html.H<M>, item: ThinkingItem) =>
   );
 
 /** `article`: the agent's (or a subagent's) reply as Markdown, straight on the page, and its footer once it is written. */
-const AssistantMessage = <M>(
-  h: Html.H<M>,
+const AssistantMessage = (
+  h: Html.H<TimelineItemMessage>,
   item: AssistantMessageItem,
-  provider: ProviderKind,
-  summary: TurnSummaryItem | undefined,
+  {
+    provider,
+    summary,
+    threadId,
+  }: {
+    readonly provider: ProviderKind;
+    readonly summary: TurnSummaryItem | undefined;
+    readonly threadId: string | undefined;
+  },
 ) =>
   h.article.class("group/entry px-2 py-1").children(
     h.span
@@ -284,7 +309,11 @@ const AssistantMessage = <M>(
     item.streaming && h.div.class("mt-1.5 flex").children(RunningMark(h, "出力中")),
     !item.streaming &&
       item.text !== "" &&
-      MessageFooter(h, { key: "footer", props: { text: item.text, at: item.at, summary } }),
+      MessageFooter(h, {
+        key: "footer",
+        props: { text: item.text, at: item.at, threadId, summary },
+        onEmit: { Forwarded: (reply) => TimelineItemMessage.Forwarded(reply) },
+      }),
   );
 
 /** The icon of a tool call, by what it does. */

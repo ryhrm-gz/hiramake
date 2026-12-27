@@ -1,15 +1,65 @@
 import Foundation
 import Observation
 
-/// Where the files and skills to pick from come from.
+/// Where the files, threads and skills to pick from come from.
 public protocol PromptSource: Sendable {
+  /// Those with `query` in their title, project or branch, the one that last got a reply first, but not that with the id
+  /// `own`.
+  func threads(matching query: String, except own: String) async throws -> [FoundThread]
   func files(in cwd: String, matching query: String) async throws -> [FileEntry]
   /// Those the server read last, at once and however old. `current` waits until they are read again if they are old.
   func skills(of provider: ProviderKind, in cwd: String, current: Bool) async throws -> [ProviderSkill]
 }
 
+/// A thread to name in a message, with what tells it from others.
+public struct FoundThread: Decodable, Hashable, Sendable {
+  public struct Reply: Decodable, Hashable, Sendable {
+    /// Its start, in Markdown.
+    public let text: String
+    /// In ISO 8601.
+    public let at: String
+  }
+
+  public let threadId: String
+  public let title: String
+  public let provider: ProviderKind
+  /// The name of its project's folder.
+  public let project: String
+  public let branch: String?
+  public let running: Bool
+  /// Nil before its agent has said anything.
+  public let lastReply: Reply?
+
+  public var name: ThreadName { ThreadName(threadId: threadId, title: title, provider: provider) }
+
+  /// Where it runs.
+  public var place: String { [project, branch].compactMap(\.self).joined(separator: " · ") }
+
+  /// Whether it is at work, or how long before `now` it last was, as `12 分前`.
+  public func activity(at now: Date) -> String? {
+    if running { return "応答中" }
+    guard let lastReply,
+      let date = try? Date(lastReply.at, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+    else { return nil }
+    return agoLabel(date, now: now)
+  }
+}
+
+/// As the page has it (`agoLabel.ts`): the time since `date`, or its day once that is over a week.
+func agoLabel(_ date: Date, now: Date) -> String {
+  let minutes = Int(now.timeIntervalSince(date)) / 60
+  let (hours, days) = (minutes / 60, minutes / (24 * 60))
+  if minutes < 1 { return "たった今" }
+  if hours < 1 { return "\(minutes) 分前" }
+  if days < 1 { return "\(hours) 時間前" }
+  if days < 7 { return "\(days) 日前" }
+  let day = Calendar.current.dateComponents([.month, .day], from: date)
+  return "\(day.month!)/\(day.day!)"
+}
+
 /// A choice in the menu.
 public enum PromptSuggestion: Hashable, Sendable {
+  case thread(FoundThread)
   case model(ProviderKind, ModelMenu.Model)
   case file(FileEntry)
   case skill(ProviderSkill)
@@ -17,6 +67,7 @@ public enum PromptSuggestion: Hashable, Sendable {
   /// What picking it writes.
   public var mention: PromptMention {
     switch self {
+    case .thread(let thread): PromptMention(thread.name)
     case .model(let provider, let model): PromptMention(model, of: provider)
     case .file(let entry): PromptMention(entry)
     case .skill(let skill): PromptMention(skill)
@@ -24,8 +75,8 @@ public enum PromptSuggestion: Hashable, Sendable {
   }
 }
 
-/// The menu of the text box. Typing `@` offers the models to hand work to and the folder's files, and `/` at the start of the message the agent's
-/// skills. It is open while `trigger` is there.
+/// The menu of the text box. Typing `@` offers the threads to refer to, the models to hand work to and the folder's
+/// files, and `/` at the start of the message the agent's skills. It is open while `trigger` is there.
 @MainActor
 @Observable
 public final class PromptCompletion {
@@ -47,14 +98,17 @@ public final class PromptCompletion {
     trigger != nil && suggestions.indices.contains(highlighted) ? suggestions[highlighted] : nil
   }
 
-  /// The text has changed. `before` is what is before the caret, nil while text is selected.
-  public func typed(before: String?, provider: ProviderKind, cwd: String, models: [ModelMenu.Agent] = []) {
+  /// The text has changed. `before` is what is before the caret, nil while text is selected. The message is written in
+  /// the thread with the id `own`, which is not offered.
+  public func typed(
+    before: String?, in own: String, provider: ProviderKind, cwd: String, models: [ModelMenu.Agent] = []
+  ) {
     let next = before.flatMap(PromptTrigger.init(before:))
     if let next, next.range.location == dismissedAt { return show(nil) }
     dismissedAt = nil
     show(next)
     guard let next else { return }
-    find(next, provider: provider, cwd: cwd, models: models)
+    find(next, in: own, provider: provider, cwd: cwd, models: models)
   }
 
   /// The caret has moved. Out of the trigger it closes the menu, and into one it doesn't open it.
@@ -92,8 +146,10 @@ public final class PromptCompletion {
     if highlighted != 0 { highlighted = 0 }
   }
 
-  /// Until they are found, those of the text before stay. The models are known, and there before the files.
-  private func find(_ trigger: PromptTrigger, provider: ProviderKind, cwd: String, models: [ModelMenu.Agent]) {
+  /// Until they are found, those of the text before stay. The models are known, and there before the rest.
+  private func find(
+    _ trigger: PromptTrigger, in own: String, provider: ProviderKind, cwd: String, models: [ModelMenu.Agent]
+  ) {
     search?.cancel()
     guard let source else { return }
     let named = trigger.kind == .file ? Self.match(models, trigger.query) : []
@@ -102,26 +158,31 @@ public final class PromptCompletion {
       notice = named.isEmpty ? "読み込み中…" : nil
     }
     search = Task { [weak self] in
+      var known = named
       do {
         switch trigger.kind {
         case .file:
-          let found = try await source.files(in: cwd, matching: trigger.query)
+          async let files = source.files(in: cwd, matching: trigger.query)
+          // Without them, the rest is still there to pick from.
+          let threads = (try? await source.threads(matching: trigger.query, except: own)) ?? []
+          let count = trigger.query.isEmpty ? Self.threadsAtFirst : Self.maxThreads
+          known = threads.prefix(count).map(PromptSuggestion.thread) + named
           self?.offer(
-            named + found.map(PromptSuggestion.file),
-            nothing: models.isEmpty ? "一致するファイルやフォルダはありません" : "一致するモデル、ファイル、フォルダはありません")
+            known + (try await files).map(PromptSuggestion.file),
+            nothing: "一致するスレッド、モデル、ファイル、フォルダはありません", keeping: self?.moved)
         case .skill:
-          let known = try await source.skills(of: provider, in: cwd, current: false)
-          self?.offer(known, matching: trigger.query)
+          let skills = try await source.skills(of: provider, in: cwd, current: false)
+          self?.offer(skills, matching: trigger.query)
           // If they can't be read again, those that are known stay.
-          guard let current = try? await source.skills(of: provider, in: cwd, current: true), current != known
+          guard let current = try? await source.skills(of: provider, in: cwd, current: true), current != skills
           else { return }
           self?.offer(current, matching: trigger.query, keeping: self?.picked)
         }
       } catch {
         guard !Task.isCancelled, let self else { return }
-        suggestions = named
-        notice = named.isEmpty ? error.localizedDescription : nil
-        highlighted = min(highlighted, max(named.count - 1, 0))
+        suggestions = known
+        notice = known.isEmpty ? error.localizedDescription : nil
+        highlighted = min(highlighted, max(known.count - 1, 0))
       }
     }
   }
@@ -140,8 +201,14 @@ public final class PromptCompletion {
     notice = found.isEmpty ? nothing : nil
   }
 
-  /// How many models of each provider are offered before anything is typed, so that there is room for files below them.
+  /// The one the user has moved to: threads that come in above the models leave the highlight on it.
+  private var moved: PromptSuggestion? { highlighted == 0 ? nil : picked }
+
+  /// How many threads, and models of each provider, are offered before anything is typed, so that there is room for files
+  /// below them.
+  private static let threadsAtFirst = 3
   private static let modelsAtFirst = 2
+  private static let maxThreads = 5
 
   /// The models that `query` is the start of, of a word in the name or the id, of the name without its spaces, or of the
   /// whole mention.

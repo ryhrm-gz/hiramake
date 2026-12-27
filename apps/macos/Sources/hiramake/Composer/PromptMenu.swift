@@ -129,11 +129,12 @@ private struct SuggestionList: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityLabel(
-      completion.trigger?.kind == .skill ? "スキル" : headings.isEmpty ? "ファイルとフォルダ" : "モデル、ファイル、フォルダ")
+      completion.trigger?.kind == .skill
+        ? "スキル" : headings.isEmpty ? "ファイルとフォルダ" : "スレッド、モデル、ファイル、フォルダ")
   }
 }
 
-/// What the rows below it are, where the menu has models beside the files.
+/// What the rows below it are, where the menu has threads or models beside the files.
 private struct SuggestionHeading: View {
   static let height = 26.0
 
@@ -149,11 +150,18 @@ private struct SuggestionHeading: View {
       .accessibilityAddTraits(.isHeader)
   }
 
-  /// By the index of the row that each is above. None without models.
+  /// By the index of the row that each is above. None if all are files, or skills.
   static func all(in suggestions: [PromptSuggestion]) -> [Int: String] {
-    let models = suggestions.prefix { if case .model = $0 { true } else { false } }.count
-    guard models > 0 else { return [:] }
-    return models < suggestions.count ? [0: "モデル", models: "ファイルとフォルダ"] : [0: "モデル"]
+    let groups = suggestions.map { suggestion in
+      switch suggestion {
+      case .thread: "スレッド"
+      case .model: "モデル"
+      case .file, .skill: "ファイルとフォルダ"
+      }
+    }
+    var headings: [Int: String] = [:]
+    for (index, group) in groups.enumerated() where index == 0 || groups[index - 1] != group { headings[index] = group }
+    return headings.values.allSatisfy { $0 == "ファイルとフォルダ" } ? [:] : headings
   }
 }
 
@@ -164,14 +172,15 @@ private struct SuggestionRow: View {
 
   var body: some View {
     HStack(spacing: 8) {
-      if case .model(let provider, _) = suggestion {
-        ProviderLogo(provider: provider, size: 14)
-      } else {
-        icon.image(size: 14).foregroundStyle(Flexoki.tx2)
+      switch suggestion {
+      case .model(let provider, _): ProviderLogo(provider: provider, size: 14)
+      case .thread(let thread): ProviderLogo(provider: thread.provider, size: 14)
+      case .file, .skill: icon.image(size: 14).foregroundStyle(Flexoki.tx2)
       }
       Text(suggestion.mention.name).truncationMode(.tail).layoutPriority(1)
       Text(description).truncationMode(.tail).foregroundStyle(Flexoki.tx2)
       Spacer(minLength: 0)
+      if case .thread(let thread) = suggestion { ThreadActivity(thread: thread).layoutPriority(2) }
     }
     .lineLimit(1)
     .padding(.horizontal, 8)
@@ -186,13 +195,14 @@ private struct SuggestionRow: View {
     switch suggestion {
     case .file(let entry): entry.kind == .directory ? .folder : .file
     case .skill(let skill): skill.builtin ? .cube : .bolt
-    // It has its provider's logo.
-    case .model: .cube
+    // They have their provider's logo.
+    case .thread, .model: .cube
     }
   }
 
   private var description: String {
     switch suggestion {
+    case .thread(let thread): thread.place
     case .model(let provider, _): provider.label
     case .file(let entry): entry.path.split(separator: "/").dropLast().joined(separator: "/")
     // One line of it.
@@ -207,12 +217,50 @@ private struct SuggestionDetail: View {
   var body: some View {
     Group {
       switch suggestion {
+      case .thread(let thread): ThreadDetail(thread: thread)
       case .model(let provider, let model): ModelDetail(provider: provider, model: model)
       case .file(let entry): PathTree(entry: entry)
       case .skill(let skill): SkillDetail(skill: skill)
       }
     }
     .padding(12)
+  }
+}
+
+/// Whether a thread is at work, or when it last was.
+private struct ThreadActivity: View {
+  let thread: FoundThread
+
+  var body: some View {
+    if let activity = thread.activity(at: .now) {
+      Text(activity)
+        .font(.system(size: 12))
+        .monospacedDigit()
+        .foregroundStyle(thread.running ? Flexoki.blTx : Flexoki.tx2)
+    }
+  }
+}
+
+/// A thread's title, where it runs, and the start of the last thing its agent said.
+private struct ThreadDetail: View {
+  let thread: FoundThread
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(thread.title).fontWeight(.medium).lineLimit(3)
+      HStack(spacing: 6) {
+        ProviderLogo(provider: thread.provider, size: 14)
+        Text(thread.place).truncationMode(.middle)
+        Spacer(minLength: 0)
+        ThreadActivity(thread: thread).layoutPriority(1)
+      }
+      .lineLimit(1)
+      .font(.system(size: 12))
+      .foregroundStyle(Flexoki.tx2)
+      if let reply = thread.lastReply {
+        Text(PromptText.shorten(MarkdownText.plain(reply.text))).lineSpacing(3).lineLimit(8).foregroundStyle(Flexoki.tx2)
+      }
+    }
   }
 }
 

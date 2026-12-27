@@ -1,12 +1,24 @@
 import Foundation
 
-/// A file, folder, skill or model that a message names, or a passage that it quotes. `text` is what the agent reads, such
-/// as `@src/a.ts`, `/review`, `@model:claude/opus` or `> It works.`.
+/// A file, folder, skill, model or thread that a message names, or a passage that it quotes. `text` is what the agent
+/// reads, such as `@src/a.ts`, `/review`, `@model:claude/opus`, `@thread:1a2b` or `> It works.`.
 public struct PromptMention: Hashable, Sendable {
   public enum Kind: Hashable, Sendable {
     case file, directory, skill, quote
     /// By its name, or its id if that is not known.
     case model(ProviderKind, name: String)
+    /// Nil if it is not known, as once it was deleted.
+    case thread(ThreadName?)
+    /// A quote of what another thread's agent said, which was forwarded from there.
+    case reply(of: ThreadName?)
+
+    /// It stands by itself, with blank lines around it.
+    public var isQuote: Bool {
+      switch self {
+      case .quote, .reply: true
+      case .file, .directory, .skill, .model, .thread: false
+      }
+    }
   }
 
   public let kind: Kind
@@ -33,14 +45,31 @@ public struct PromptMention: Hashable, Sendable {
     self.init(.model(provider, name: model.label), "\(Self.model)\(provider.rawValue)/\(model.value)")
   }
 
-  static let model = "@model:"
+  /// A thread, as the server reads it (`formatThreadMention` in the protocol).
+  init(_ thread: ThreadName) {
+    self.init(.thread(thread), Self.thread + thread.threadId)
+  }
 
-  /// The whole path, skill, model or passage behind the name.
+  static let model = "@model:"
+  static let thread = "@thread:"
+
+  /// What a quote is of, without the marks of its lines.
+  private var passage: String {
+    text.split(separator: "\n").map { $0.dropFirst($0.hasPrefix("> ") ? 2 : 1) }.joined(separator: "\n")
+  }
+
+  /// Without the line that says where it is from (`formatForwardedReply` in the protocol).
+  private var reply: String { passage.split(separator: "\n", maxSplits: 1).dropFirst().joined() }
+
+  private static func title(of thread: ThreadName?) -> String { thread?.title ?? "スレッド" }
+
+  /// The whole path, skill, model, thread or passage behind the name.
   public var title: String {
     switch kind {
     case .skill: text
-    case .quote:
-      text.split(separator: "\n").map { $0.dropFirst($0.hasPrefix("> ") ? 2 : 1) }.joined(separator: "\n")
+    case .quote: passage
+    case .thread(let thread): Self.title(of: thread)
+    case .reply(let thread): "「\(Self.title(of: thread))」から転送\n\n\(PromptText.shorten(reply))"
     case .model(let provider, let name): "\(name)（\(provider.label)）"
     case .file, .directory: text.dropFirst().trimmingCharacters(in: ["\""])
     }
@@ -50,10 +79,15 @@ public struct PromptMention: Hashable, Sendable {
   public var name: String {
     switch kind {
     case .skill: String(text.dropFirst())
-    case .quote: "“\(title.split(whereSeparator: \.isWhitespace).joined(separator: " "))”"
+    case .quote: "“\(Self.line(passage))”"
+    case .thread(let thread), .reply(let thread): Self.title(of: thread)
     case .model(_, let name): name
     case .file, .directory: title.split(separator: "/").last.map(String.init) ?? title
     }
+  }
+
+  private static func line(_ text: String) -> String {
+    text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
   }
 }
 
@@ -71,16 +105,27 @@ public enum PromptPart: Hashable, Sendable {
 
   var isMention: Bool { if case .mention = self { true } else { false } }
 
-  var isQuote: Bool { if case .mention(let mention) = self { mention.kind == .quote } else { false } }
+  var isQuote: Bool { if case .mention(let mention) = self { mention.kind.isQuote } else { false } }
 }
 
 public enum PromptText {
+  /// For reading only: models by their short names, and no ids of threads (`shortenMentions` in the protocol). Also
+  /// those in code or brackets, which name nothing to the server.
+  public static func shorten(_ text: String) -> String {
+    text.replacing(/@model:[a-z]+\/([A-Za-z0-9_.:\/\[\]-]*[A-Za-z0-9_\]])/) { "@\($0.output.1)" }
+      .replacing(/@thread:[A-Za-z0-9_-]*[A-Za-z0-9_]/, with: "スレッド")
+  }
+
   // The forms the server reads, as whole words (`parseFileMentions` in the protocol).
   private static let fileMention = regex(#"(?<=^|\s)@(?:"[^"\n]+"|[^\s"]+)(?=\s|\z)"#)
   // `splitModelMentions` in the protocol. What is written right after one, such as a comma, is not of it.
   private static let modelMention = regex(
     #"(?<=^|\s)@model:(\#(ProviderKind.allCases.map(\.rawValue).joined(separator: "|")))/([A-Za-z0-9_.:/\[\]-]*[A-Za-z0-9_\]])"#
   )
+  // `splitThreadMentions` in the protocol.
+  private static let threadMention = regex(#"(?<=^|\s)@thread:([A-Za-z0-9_-]*[A-Za-z0-9_])"#)
+  // The start of a quote that is a forwarded reply (`parseForwardedReply` in the protocol).
+  private static let replySource = regex(#"\A> @thread:([A-Za-z0-9_-]*[A-Za-z0-9_])\n"#)
   // Agents run a skill only at the start of the message. A second slash makes it a path.
   private static let skillMention = regex(#"^\s*(/[^\s/／]+)(?=\s|\z)"#)
   // A passage with blank lines around it (`formatQuote` in the protocol).
@@ -95,14 +140,15 @@ public enum PromptText {
   }
 
   /// Splits a message into text and mentions. A file that doesn't look like a path is one only when in `picked`, and so
-  /// is a quote, which may be of the user's own. The blank line after a quote is part of it. `models` has the names of
-  /// the models.
+  /// is a quote, which may be of the user's own. The blank line after a quote is part of it. `models` and
+  /// `threads` have the names of those.
   public static func parse(
-    _ value: String, picked: Set<String> = [], models: [ModelMenu.Agent] = []
+    _ value: String, picked: Set<String> = [], models: [ModelMenu.Agent] = [], threads: [ThreadName] = []
   ) -> [PromptPart] {
     let string = value as NSString
     let all = NSRange(location: 0, length: string.length)
     var mentions: [(range: NSRange, mention: PromptMention)] = []
+    let thread = { (id: String) in threads.first { $0.threadId == id } }
     if let skill = skillMention.firstMatch(in: value, range: all)?.range(at: 1) {
       mentions.append((skill, PromptMention(.skill, string.substring(with: skill))))
     }
@@ -111,7 +157,12 @@ public enum PromptText {
       guard picked.contains(text) else { continue }
       let isLast = NSMaxRange(match.range) == string.length
       let length = match.range.length + (isLast ? 0 : quoteGap.utf16.count)
-      mentions.append((NSRange(location: match.range.location, length: length), PromptMention(.quote, text)))
+      let source = replySource.firstMatch(in: text, range: NSRange(location: 0, length: match.range.length))
+      let kind = source.map {
+        PromptMention.Kind.reply(of: thread((text as NSString).substring(with: $0.range(at: 1))))
+      }
+      let range = NSRange(location: match.range.location, length: length)
+      mentions.append((range, PromptMention(kind ?? .quote, text)))
     }
     let isFree = { (range: NSRange) in !mentions.contains { NSIntersectionRange($0.range, range).length > 0 } }
     for match in modelMention.matches(in: value, range: all) where isFree(match.range) {
@@ -119,6 +170,10 @@ public enum PromptText {
       let id = string.substring(with: match.range(at: 2))
       let known = models.first { $0.provider == provider }?.models.first { $0.value == id }
       mentions.append((match.range, PromptMention(known ?? ModelMenu.Model(value: id, label: id), of: provider)))
+    }
+    for match in threadMention.matches(in: value, range: all) where isFree(match.range) {
+      let known = thread(string.substring(with: match.range(at: 1)))
+      mentions.append((match.range, PromptMention(.thread(known), string.substring(with: match.range))))
     }
     for match in fileMention.matches(in: value, range: all) where isFree(match.range) {
       let text = string.substring(with: match.range)
@@ -157,9 +212,9 @@ public enum PromptText {
   }
 }
 
-/// What is typed before the caret that a menu can complete: a file or a model after `@`, or a skill after `/`.
+/// What is typed before the caret that a menu can complete: a thread, a model or a file after `@`, or a skill after `/`.
 public struct PromptTrigger: Equatable, Sendable {
-  /// `file` is for models too.
+  /// `file` is for threads and models too.
   public enum Kind: Sendable { case file, skill }
 
   public let kind: Kind

@@ -9,6 +9,8 @@ import { clockTime } from "../kit/lib/clockTime";
 import { iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import { shownOnEntryHoverClass } from "./lib/styles";
+import { ForwardedReply } from "./lib/forwarding";
+import { ForwardMenu } from "./ForwardMenu";
 import { TurnFigures } from "./TurnFigures";
 import copySvg from "../icon/svg/copy.svg" with { type: "text" };
 
@@ -18,8 +20,13 @@ const MessageFooterMessage = UiSchema.TaggedEnum({
   ClickedCopy: {},
   SucceededCopy: {},
   FailedCopy: { message: Schema.String },
+  PickedTarget: { to: Schema.NullOr(Schema.String) },
 });
 type MessageFooterMessage = typeof MessageFooterMessage.Type;
+
+export const MessageFooterEvents = UiSchema.TaggedEnum({
+  Forwarded: ForwardedReply.fields,
+});
 
 /**
  * What the pointer on a reply shows below it. Its room is always kept, so that nothing moves, and it is out of what is
@@ -28,6 +35,7 @@ type MessageFooterMessage = typeof MessageFooterMessage.Type;
  * ```
  * div message-footer
  * ├─ CopyButton
+ * ├─ ForwardMenu
  * ├─ time
  * └─ TurnFigures (below the last reply of a turn that completed)
  * ```
@@ -38,11 +46,14 @@ export const MessageFooter = Html.component({
     /** The message as it was written, in Markdown. */
     text: Schema.String,
     at: Schema.String,
+    /** The thread it is in. Without one, the message can't be forwarded. */
+    threadId: Schema.optional(Schema.String),
     /** The turn that the message ended. */
     summary: Schema.optional(TurnSummaryItem),
   }),
   model: Schema.Null,
   message: MessageFooterMessage,
+  events: MessageFooterEvents,
 }).make({
   init: () => null,
   update: {
@@ -57,14 +68,24 @@ export const MessageFooter = Html.component({
       ),
     SucceededCopy: ($) => $.run(ShowToast.make({ id: "copied-message", title: "メッセージをコピーしました" })),
     FailedCopy: ($, { message }) => $.run(ShowToast.make({ id: "copied-message", title: message })),
+    PickedTarget: ($, { to }) => {
+      const { threadId, text } = $.props;
+      return threadId === undefined ? $.model : $.emit(MessageFooterEvents.Forwarded({ from: threadId, to, text }));
+    },
   },
   view: (h) => {
-    const { at, summary } = h.props;
+    const { at, threadId, summary } = h.props;
     return h.div
       .attr("data-testid", "message-footer")
       .class("flex items-center gap-2.5 -ml-1.75 -mb-2 text-xs text-tx-2 tabular-nums select-none", shownOnEntryHoverClass)
       .children(
         CopyButton(h),
+        threadId !== undefined &&
+          ForwardMenu(h, {
+            key: "forward",
+            props: { from: threadId },
+            onEmit: { Picked: ({ to }) => MessageFooterMessage.PickedTarget({ to }) },
+          }),
         h.time.attr("datetime", at).children(clockTime(new Date(at))),
         summary !== undefined && TurnFigures(h, summary),
       );

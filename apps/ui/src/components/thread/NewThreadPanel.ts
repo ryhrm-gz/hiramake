@@ -2,7 +2,7 @@ import { Layer, Schema, Stream } from "effect";
 import { Command, Component, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { AgentSettingsMap, GitAction, ProviderCatalogEntry, ProviderKind, ProviderKinds } from "@hiramake/protocol";
-import { ComposerAction, ComposerDraft, type ComposerModel, type ComposerState } from "@hiramake/protocol/window";
+import { ComposerAction, ComposerDraft, type ComposerModel, type ComposerState, ThreadName } from "@hiramake/protocol/window";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import { StartGitAction, StartThread } from "../../services/Commands";
 import { commentsFor, PassageComment } from "../../services/PassageComments";
@@ -23,6 +23,7 @@ import {
   messageToSend,
 } from "./lib/composerDraft";
 import { composerEffort, composerModels, mentionableModels } from "./lib/modelMenu";
+import { threadsNamedIn } from "./lib/threadNames";
 import { ErrorAlert } from "./ErrorAlert";
 import { ThreadFooter } from "./ThreadFooter";
 import { newThreadColumnClass, threadPaneClass } from "./lib/styles";
@@ -72,6 +73,8 @@ const NewThreadPanelProps = Schema.Struct({
   agentsSettings: AgentSettingsMap,
   providerCatalog: Schema.optional(Schema.Array(ProviderCatalogEntry)),
   modelsLoading: Schema.optional(Schema.Boolean),
+  /** The threads that the draft can name. */
+  threads: Schema.optional(Schema.Array(ThreadName)),
 });
 type NewThreadPanelProps = typeof NewThreadPanelProps.Type;
 
@@ -199,6 +202,7 @@ export const NewThreadPanelNoDeps = Html.component({
               draft: model.draft,
               ...newThreadModel(h.props, model),
               mentionable: mentionableModels(h.props.agentsSettings, h.props.providerCatalog),
+              threads: threadsNamedIn(model.draft.text, h.props.threads ?? []),
               connected,
               sending: model.starting,
               turnStartedAt: null,

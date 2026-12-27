@@ -101,6 +101,7 @@ private func frameWithEveryPart() throws -> WindowFrame {
   let menu = composer.state.modelMenu
   #expect(menu.agents.map(\.provider) == ProviderKind.allCases)
   #expect(composer.state.mentionable.map(\.provider) == [.antigravity])
+  #expect(composer.state.threads == [ThreadName(threadId: "t-2", title: "Fix the login", provider: .claude)])
   #expect(menu.modelLabel == "Opus" && menu.effortLabel == nil && !menu.isFixed)
   #expect(frame.composerPlaces["t1"] == ComposerPlace(x: 286.5, y: 600, width: 720, height: 96, covered: false))
   let prompt = try #require(frame.gitPrompt)
@@ -181,6 +182,14 @@ private func tellPrompt(_ frame: WindowFrame, _ id: String, isOpen: Bool = true)
   // The page starts over once it is loaded anew.
   frame.reset()
   #expect(frame.takeSubmit(of: shown))
+}
+
+@MainActor
+@Test func aPassageThatThePageAddsIsToldOfOnce() throws {
+  let frame = try frameWithEveryPart()
+  let shown = try #require(frame.composer)
+  #expect(!shown.state.draft.quotes.isEmpty && frame.takeQuote(of: shown))
+  #expect(!frame.takeQuote(of: shown))
 }
 
 @MainActor

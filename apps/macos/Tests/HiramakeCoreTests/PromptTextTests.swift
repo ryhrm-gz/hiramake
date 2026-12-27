@@ -44,6 +44,30 @@ func whatIsNoMentionStaysText(value: String) {
   #expect(PromptText.parse("@model:other/x x@model:claude/opus") == [.text("@model:other/x x@model:claude/opus")])
 }
 
+private let login = ThreadName(threadId: "t-1", title: "Fix the login", provider: .claude)
+
+@Test func aThreadIsAMentionByItsTitle() {
+  let parts = PromptText.parse("@thread:t-1を見て、 @thread:t-2, x@thread:t-1", threads: [login])
+  let (known, gone) = (PromptMention(login), PromptMention(.thread(nil), "@thread:t-2"))
+  #expect(parts == [.mention(known), .text("を見て、 "), .mention(gone), .text(", x@thread:t-1")])
+  #expect(known.text == "@thread:t-1" && known.name == "Fix the login" && gone.name == "スレッド")
+}
+
+@Test func aForwardedReplyIsAQuoteThatSaysWhereItIsFrom() {
+  let quote = "> @thread:t-1\n> Done.\n>\n> See @thread:t-2"
+  let value = "\(quote)\n\nこれで合ってる？"
+  let parts = PromptText.parse(value, picked: [quote], threads: [login])
+  let reply = PromptMention(.reply(of: login), quote)
+  #expect(parts == [.mention(reply), .text("これで合ってる？")])
+  #expect(PromptText.format(parts) == value)
+  #expect(reply.name == "Fix the login")
+  #expect(reply.title == "「Fix the login」から転送\n\nDone.\n\nSee スレッド")
+}
+
+@Test func mentionsAreShortToRead() {
+  #expect(PromptText.shorten("`@model:claude/opus` と @thread:t-1 で") == "`@opus` と スレッド で")
+}
+
 @Test func aMessageIsWrittenAsItWasRead() {
   let value = "/review @src/a.ts と\n@src/ "
   #expect(PromptText.format(PromptText.parse(value)) == value)

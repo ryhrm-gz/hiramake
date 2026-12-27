@@ -4,7 +4,7 @@ import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { ProviderKind } from "@hiramake/protocol";
-import { ComposerAgent } from "@hiramake/protocol/window";
+import { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
 import { LiveThread } from "../../state/LiveThread";
 import { TimelineItem } from "../../state/Timeline";
 import { defineIcon } from "../icon/Icon";
@@ -13,9 +13,11 @@ import { floatingIconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import { ActivityGroup } from "./ActivityGroup";
 import { isActiveEntry, type TimelineEntry, timelineEntries } from "./lib/activity";
+import { ForwardedReply } from "./lib/forwarding";
 import { KeepAtEnd } from "./lib/KeepAtEnd";
 import { ownItems, subagentItems, subagentSteps } from "./lib/subagents";
 import { arrivingCardClass, risingEntriesClass, threadColumnClass, TIMELINE_ID } from "./lib/styles";
+import { threadsNamedIn } from "./lib/threadNames";
 import { TimelineItemView } from "./TimelineItem";
 import arrowDownSvg from "../icon/svg/arrow-down.svg" with { type: "text" };
 
@@ -29,12 +31,17 @@ const TimelineListMessage = UiSchema.TaggedEnum({
   ClickedLatest: {},
   ClickedSubagent: { toolUseId: Schema.String },
   ClickedDelegate: { threadId: Schema.String },
+  ClickedThread: { threadId: Schema.String },
+  Forwarded: ForwardedReply.fields,
 });
 type TimelineListMessage = typeof TimelineListMessage.Type;
 
 export const TimelineEvents = UiSchema.TaggedEnum({
   OpenedSubagent: { toolUseId: Schema.String },
   OpenedDelegate: { threadId: Schema.String },
+  /** One that a message names, or has a reply of. */
+  OpenedThread: { threadId: Schema.String },
+  Forwarded: ForwardedReply.fields,
 });
 
 const countSent = (items: ReadonlyArray<TimelineItem>): number =>
@@ -57,6 +64,8 @@ const countSent = (items: ReadonlyArray<TimelineItem>): number =>
 export const TimelineList = Html.component({
   name: "TimelineList",
   props: Schema.Struct({
+    /** The thread they are in. Without one, a reply can't be forwarded. */
+    threadId: Schema.optional(Schema.String),
     items: Schema.Array(TimelineItem),
     /** What each subagent at work does right now (`subagentSteps`). */
     steps: Schema.Record(Schema.String, Schema.String),
@@ -66,6 +75,8 @@ export const TimelineList = Html.component({
     activeTurnId: Schema.NullOr(Schema.String),
     /** The models that a message can name. */
     mentionable: Schema.Array(ComposerAgent),
+    /** The threads that a message can name. */
+    threads: Schema.optional(Schema.Array(ThreadName)),
     /** Whether it is the one on screen, which alone has `TIMELINE_ID`. */
     shown: Schema.Boolean,
   }),
@@ -92,6 +103,8 @@ export const TimelineList = Html.component({
     ClickedLatest: ($) => $.evolve({ returns: $.model.returns + 1 }),
     ClickedSubagent: ($, { toolUseId }) => $.emit(TimelineEvents.OpenedSubagent({ toolUseId })),
     ClickedDelegate: ($, { threadId }) => $.emit(TimelineEvents.OpenedDelegate({ threadId })),
+    ClickedThread: ($, { threadId }) => $.emit(TimelineEvents.OpenedThread({ threadId })),
+    Forwarded: ($, reply) => $.emit(TimelineEvents.Forwarded(reply)),
   },
   view: (h, { rising, atEnd, returns }) =>
     h.div.class("relative flex-1 min-h-0 flex flex-col").children(
@@ -122,6 +135,8 @@ export const TimelineList = Html.component({
                         provider: h.props.provider,
                         cwd: h.props.cwd,
                         mentionable: h.props.mentionable,
+                        threads: h.props.threads ?? [],
+                        threadId: h.props.threadId,
                         active: isActiveEntry(entry, index === entries.length - 1, h.props.activeTurnId),
                       }),
                     ),
@@ -152,12 +167,16 @@ const LatestButton = (h: Html.H<TimelineListMessage>) =>
 const ThreadTimelineMessage = UiSchema.TaggedEnum({
   ClickedSubagent: { toolUseId: Schema.String },
   ClickedDelegate: { threadId: Schema.String },
+  ClickedThread: { threadId: Schema.String },
+  Forwarded: ForwardedReply.fields,
 });
 
-const openThreads = {
+const passOn = {
   OpenedSubagent: ({ toolUseId }: { readonly toolUseId: string }) =>
     ThreadTimelineMessage.ClickedSubagent({ toolUseId }),
   OpenedDelegate: ({ threadId }: { readonly threadId: string }) => ThreadTimelineMessage.ClickedDelegate({ threadId }),
+  OpenedThread: ({ threadId }: { readonly threadId: string }) => ThreadTimelineMessage.ClickedThread({ threadId }),
+  Forwarded: (reply: ForwardedReply) => ThreadTimelineMessage.Forwarded(reply),
 };
 
 /**
@@ -182,6 +201,8 @@ export const ThreadTimeline = Html.component({
     subagent: Schema.NullOr(Schema.String),
     /** The models that a message can name. */
     mentionable: Schema.Array(ComposerAgent),
+    /** The threads that a message can name. */
+    threads: Schema.optional(Schema.Array(ThreadName)),
     /** Whether the thread is on screen, and not hidden while that of a delegate is shown. */
     shown: Schema.Boolean,
   }),
@@ -196,14 +217,17 @@ export const ThreadTimeline = Html.component({
   update: {
     ClickedSubagent: ($, { toolUseId }) => $.emit(TimelineEvents.OpenedSubagent({ toolUseId })),
     ClickedDelegate: ($, { threadId }) => $.emit(TimelineEvents.OpenedDelegate({ threadId })),
+    ClickedThread: ($, { threadId }) => $.emit(TimelineEvents.OpenedThread({ threadId })),
+    Forwarded: ($, reply) => $.emit(TimelineEvents.Forwarded(reply)),
   },
   view: (h) =>
     AsyncResult.match(h.queries.items, {
       onInitial: () => LoadingState(h, "会話を読み込み中…"),
       onFailure: () => CenterState(h, { text: "会話を読み込めませんでした。", alert: true }),
       onSuccess: ({ value: items }) => {
-        const { provider, cwd, activeTurnId, subagent, mentionable, shown } = h.props;
-        const shared = { steps: subagentSteps(items, cwd), provider, cwd, activeTurnId, mentionable };
+        const { threadId, provider, cwd, activeTurnId, subagent, mentionable, threads, shown } = h.props;
+        const steps = subagentSteps(items, cwd);
+        const shared = { threadId, steps, provider, cwd, activeTurnId, mentionable, threads };
         const inSubagent = subagent === null ? null : subagentItems(items, subagent);
         return h.div.class("flex-1 min-h-0 flex flex-col").children(
           h.div
@@ -213,14 +237,14 @@ export const ThreadTimeline = Html.component({
               TimelineList(h, {
                 key: "own",
                 props: { ...shared, items: ownItems(items), shown: shown && inSubagent === null },
-                onEmit: openThreads,
+                onEmit: passOn,
               }),
             ),
           inSubagent !== null &&
             TimelineList(h, {
               key: `subagent:${subagent}`,
               props: { ...shared, items: inSubagent, shown },
-              onEmit: openThreads,
+              onEmit: passOn,
             }),
         );
       },
@@ -239,12 +263,16 @@ const TimelineEntryView = (
     provider,
     cwd,
     mentionable,
+    threads,
+    threadId,
     active,
   }: {
     readonly steps: { readonly [toolUseId: string]: string };
     readonly provider: ProviderKind;
     readonly cwd: string;
     readonly mentionable: ReadonlyArray<ComposerAgent>;
+    readonly threads: ReadonlyArray<ThreadName>;
+    readonly threadId: string | undefined;
     readonly active: boolean;
   },
 ) =>
@@ -258,10 +286,15 @@ const TimelineEntryView = (
           step: stepOf(entry.item, steps),
           summary: entry.summary,
           mentionable,
+          // Only those, or a thread that gets a title would have every item drawn again.
+          threads: entry.item._tag === "UserMessage" ? threadsNamedIn(entry.item.text, threads) : undefined,
+          threadId,
         },
         onEmit: {
           OpenedSubagent: ({ toolUseId }) => TimelineListMessage.ClickedSubagent({ toolUseId }),
           OpenedDelegate: ({ threadId }) => TimelineListMessage.ClickedDelegate({ threadId }),
+          OpenedThread: ({ threadId }) => TimelineListMessage.ClickedThread({ threadId }),
+          Forwarded: (reply) => TimelineListMessage.Forwarded(reply),
         },
       })
     : ActivityGroup(h, {

@@ -54,6 +54,8 @@ public final class WindowFrame {
 
   /// By the composer's id, how often the page had asked for its message to be sent when that was last looked at.
   @ObservationIgnored private var submits: [String: Int] = [:]
+  /// By the composer's id, how many passages its message quoted when that was last looked at.
+  @ObservationIgnored private var quotes: [String: Int] = [:]
 
   /// The one the user was in last, for the shortcuts that act on a tab. The page and the composer tell of it too.
   @ObservationIgnored public var pane = WindowPane.main
@@ -124,6 +126,7 @@ public final class WindowFrame {
     closedGitPrompt = nil
     commentForms = [:]
     submits = [:]
+    quotes = [:]
     pane = .main
   }
 
@@ -133,6 +136,14 @@ public final class WindowFrame {
     let asked = composer.state.draft.submits
     defer { submits[composer.id] = asked }
     return asked > submits[composer.id] ?? 0
+  }
+
+  /// Whether the page has added a passage to the message since this was last called, which the user goes on to write
+  /// about. It may do so before the composer is shown, as with a reply that is forwarded to it.
+  public func takeQuote(of composer: Composer) -> Bool {
+    let count = composer.state.draft.quotes.count
+    defer { quotes[composer.id] = count }
+    return count > quotes[composer.id] ?? 0
   }
 
   /// What the page does for a command. Nil if it can't be done now, or is not the page's to do.

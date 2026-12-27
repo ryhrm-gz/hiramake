@@ -2,7 +2,7 @@ import { Schema, Stream } from "effect";
 import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { AgentSettings, EffortLevel, isEffortLevel, ProviderCatalogEntry, ProviderKind } from "@hiramake/protocol";
-import { ComposerAction, ComposerAgent, ComposerDraft, type ComposerState } from "@hiramake/protocol/window";
+import { ComposerAction, ComposerAgent, ComposerDraft, type ComposerState, ThreadName } from "@hiramake/protocol/window";
 import { type CommandError, InterruptThread, SendFollowUp, SendTurn, SetEffort, SetModel } from "../../services/Commands";
 import { commentsFor, PassageComment } from "../../services/PassageComments";
 import {
@@ -15,6 +15,7 @@ import { SelectionComment } from "../comment/SelectionComment";
 import { ComposerRoom } from "./ComposerRoom";
 import { addComment, clearDraft, composerActions, editDraft, emptyDraft, messageToSend } from "./lib/composerDraft";
 import { composerEffort, composerModels } from "./lib/modelMenu";
+import { threadsNamedIn } from "./lib/threadNames";
 import { threadColumnClass, TIMELINE_ID } from "./lib/styles";
 
 const ThreadComposerModel = Schema.Struct({ draft: ComposerDraft });
@@ -53,6 +54,8 @@ const ThreadComposerProps = Schema.Struct({
   modelsLoading: Schema.optional(Schema.Boolean),
   /** The models that a message can name. */
   mentionable: Schema.Array(ComposerAgent),
+  /** The threads that the draft can name. */
+  threads: Schema.optional(Schema.Array(ThreadName)),
 });
 type ThreadComposerProps = typeof ThreadComposerProps.Type;
 
@@ -138,7 +141,7 @@ export const ThreadComposerNoDeps = Html.component({
     FailedAction: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
   },
   view: (h, { draft }) => {
-    const { threadId, cwd, provider, turnStartedAt, connected, mentionable } = h.props;
+    const { threadId, cwd, provider, turnStartedAt, connected, mentionable, threads = [] } = h.props;
     return h.div.class("shrink-0", threadColumnClass).children(
       SelectionComment(h, {
         props: { area: TIMELINE_ID },
@@ -151,6 +154,7 @@ export const ThreadComposerNoDeps = Html.component({
         draft,
         ...threadModel(h.props, h.isRunning(SetModel) || h.isRunning(SetEffort)),
         mentionable,
+        threads: threadsNamedIn(draft.text, threads),
         connected,
         sending: h.isRunning(SendTurn) || h.isRunning(SendFollowUp),
         turnStartedAt,

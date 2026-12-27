@@ -231,6 +231,10 @@ export type ComposerModel = typeof ComposerModel.Type;
 export const ComposerAgent = Schema.Struct({ provider: ProviderKind, models: Schema.Array(ComposerModel) });
 export type ComposerAgent = typeof ComposerAgent.Type;
 
+/** A thread by its title, for a message that names it (`formatThreadMention`). */
+export const ThreadName = Schema.Struct({ threadId: Schema.String, title: Schema.String, provider: ProviderKind });
+export type ThreadName = typeof ThreadName.Type;
+
 /** The levels from the least to the most, after an empty one while the agent decides. */
 export const ComposerEffort = Schema.Struct({
   value: Schema.String,
@@ -256,6 +260,8 @@ export const ComposerState = Schema.Struct({
   agents: Schema.Array(ComposerAgent),
   /** The models that a message can name (`ModelMention`), of every provider. */
   mentionable: Schema.Array(ComposerAgent),
+  /** The threads that the draft names. The app asks the server for those to pick from. */
+  threads: Schema.Array(ThreadName),
   /** Null for a model without levels. */
   effort: Schema.NullOr(ComposerEffort),
   /** The model and the effort can't be changed now. */

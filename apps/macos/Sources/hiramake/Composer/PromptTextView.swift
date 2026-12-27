@@ -26,6 +26,8 @@ final class PromptTextView: NSTextView {
   private var edit = 0
   /// The text changes, and the caret with it.
   private var isChanging = false
+  /// The page has added a quote, and the user goes on here once this is in the window.
+  private var wantsKeyboard = false
   private let ownUndoManager = UndoManager()
 
   var provider: ProviderKind { composer?.state.provider ?? .claude }
@@ -49,6 +51,7 @@ final class PromptTextView: NSTextView {
     view.setUp()
     view.show(composer.state.draft)
     model.textView = view
+    view.wantsKeyboard = model.frame.takeQuote(of: composer)
     view.sendIfAsked()
     return view
   }
@@ -76,17 +79,24 @@ final class PromptTextView: NSTextView {
   /// the message was sent, or a comment was added in the page. The user goes on here after that.
   func update(_ composer: WindowFrame.Composer) {
     let isOtherProvider = composer.state.provider != provider
-    let before = self.composer?.state.draft
     self.composer = composer
     let isLocked = composer.state.sending
     if isEditable == isLocked { isEditable = !isLocked }
     let draft = composer.state.draft
     if draft.edit == edit, draft.text != message { show(draft) }
     if isOtherProvider { needsDisplay = true }
-    let isCommented = draft.quotes.count > before?.quotes.count ?? 0
-    // Not while the view is being updated.
-    if isCommented { Task { self.window?.makeFirstResponder(self) } }
+    if model?.frame.takeQuote(of: composer) == true {
+      wantsKeyboard = true
+      // Not while the view is being updated.
+      Task { self.takeKeyboardIfWanted() }
+    }
     sendIfAsked()
+  }
+
+  private func takeKeyboardIfWanted() {
+    guard wantsKeyboard, let window else { return }
+    wantsKeyboard = false
+    window.makeFirstResponder(self)
   }
 
   /// As with the send key, if the page asks for it.
@@ -108,7 +118,9 @@ final class PromptTextView: NSTextView {
   }
 
   private func parse(_ text: String) -> [PromptPart] {
-    PromptText.parse(text, picked: model?.picked ?? [], models: composer?.state.mentionable ?? [])
+    PromptText.parse(
+      text, picked: model?.picked ?? [], models: composer?.state.mentionable ?? [],
+      threads: composer?.state.threads ?? [])
   }
 
   private func parts(in range: NSRange) -> [PromptPart] {
@@ -178,9 +190,10 @@ final class PromptTextView: NSTextView {
     resized()
     onChange()
     model?.perform(.edit(text: message, edit: edit))
-    if let state = composer?.state {
+    if let composer {
+      let state = composer.state
       model?.completion.typed(
-        before: textBeforeCaret, provider: state.provider, cwd: state.cwd, models: state.mentionable)
+        before: textBeforeCaret, in: composer.id, provider: state.provider, cwd: state.cwd, models: state.mentionable)
     }
   }
 
@@ -329,6 +342,7 @@ final class PromptTextView: NSTextView {
     // Once it has its size.
     Task {
       self.scrollRangeToVisible(self.selectedRange())
+      self.takeKeyboardIfWanted()
       self.model?.passKeyboard()
     }
   }

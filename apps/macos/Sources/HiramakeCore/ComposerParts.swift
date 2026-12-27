@@ -12,6 +12,13 @@ public struct Attachment: Decodable, Equatable, Sendable {
   public let size: Int
 }
 
+/// A thread by its title, for a message that names it.
+public struct ThreadName: Decodable, Hashable, Sendable {
+  public let threadId: String
+  public let title: String
+  public let provider: ProviderKind
+}
+
 public struct ComposerState: Decodable, Equatable, Sendable {
   public enum Variant: String, Decodable, Sendable {
     /// Follows up in a thread.
@@ -51,6 +58,8 @@ public struct ComposerState: Decodable, Equatable, Sendable {
   public let agents: [ModelMenu.Agent]
   /// The models that a message can name, of every provider.
   public let mentionable: [ModelMenu.Agent]
+  /// The threads that the draft names.
+  public let threads: [ThreadName]
   /// Nil for a model without levels.
   public let effort: ModelMenu.Effort?
   /// The model and the effort can't be changed now.

@@ -3,7 +3,7 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Subscription } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Button, Toaster, TooltipProvider } from "effect/ui/kit";
-import type { GitAction, WorkspaceState } from "@hiramake/protocol";
+import { formatForwardedReply, type GitAction, type WorkspaceState } from "@hiramake/protocol";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import { HiramakeEvents } from "../../services/HiramakeEvents";
 import { EventFeed } from "../../services/EventFeed";
@@ -96,7 +96,7 @@ import {
 import { AppMessage, AppModel, initialModel } from "./lib/AppModel";
 import { EmptyState, PanelError } from "./EmptyState";
 import { GitButtonNoDeps } from "./GitButton";
-import { currentWorktreePath, isConnected, isUnusedWorktree, resolveWorktree } from "./lib/selection";
+import { currentWorktreePath, isConnected, isUnusedWorktree, resolveWorktree, type WorkspaceResult } from "./lib/selection";
 import { buildSidebarState, SidebarNoDeps } from "./Sidebar";
 import { closePanelTab, openPanelTab, panelTabsOf } from "./lib/SidePanelModel";
 import { PanelButtonsNoDeps } from "./PanelButtons";
@@ -119,6 +119,7 @@ import { buildTabBarState, WorktreeViewNoDeps } from "./WorktreeView";
 import { WorktreeSetupBannerNoDeps } from "./WorktreeSetupBanner";
 import { buttonClass } from "../kit/lib/styles";
 import { mentionableModels } from "../thread/lib/modelMenu";
+import { threadNames } from "../thread/lib/threadNames";
 
 /** The props of a child that has no keys. */
 const unreachable = (): never => {
@@ -161,6 +162,7 @@ const AppDef = Html.component({
       : undefined;
     const modelsLoading = AsyncResult.isInitial(providerModelsResult) || providerModelsResult.waiting;
     const mentionable = mentionableModels(workspace.settings.agents, providerCatalog);
+    const threads = threadNames(workspace);
     const current = resolveWorktree($.model, workspace);
     const tabsByPath: Record<string, WorktreeTabs> = { ...$.model.tabs };
     if (current !== null && current !== "loading") {
@@ -185,7 +187,7 @@ const AppDef = Html.component({
     const shownPath = current !== null && current !== "loading" ? current.path : null;
     const shownPanelTab = shownPath === null ? null : panelTabShown($.model, shownPath);
     return {
-      panels: Component.childMany(ThreadPanel, {
+      panels: Component.childMany<typeof ThreadPanel, AppMessage>(ThreadPanel, {
         keys: threadKeys,
         props: (id) => {
           const thread = workspace.threads.get(id)!;
@@ -199,8 +201,13 @@ const AppDef = Html.component({
             providerCatalog: catalogForProvider(providerCatalog, thread.provider) ?? null,
             modelsLoading,
             mentionable,
+            threads,
             delegates: delegatesOf(workspace, thread),
           };
+        },
+        onEmit: {
+          OpenedThread: ({ threadId }) => AppMessage.OpenedMentionedThread({ threadId }),
+          Forwarded: (reply) => AppMessage.ForwardedReply(reply),
         },
       }),
       newThreads: Component.childMany<typeof NewThreadPanel, AppMessage>(NewThreadPanel, {
@@ -217,6 +224,7 @@ const AppDef = Html.component({
             agentsSettings: workspace.settings.agents,
             providerCatalog,
             modelsLoading,
+            threads,
           };
         },
         onEmit: {
@@ -689,6 +697,41 @@ const selectWorktree = (path: string | null, pendingSeq: number | null = null) =
   terminalTakesKeyboard: false,
 });
 
+/** What changes to show the thread, in whatever worktree it is; null once it is gone. */
+const showThread = (
+  model: AppModel,
+  workspaceResult: WorkspaceResult,
+  threadId: string,
+): Partial<AppModel> | null => {
+  if (!AsyncResult.isSuccess(workspaceResult)) return null;
+  const workspace = workspaceResult.value;
+  const thread = workspace.threads.get(threadId);
+  // It may have been deleted since, or its project removed.
+  if (thread === undefined || !isThreadVisible(workspace, thread)) return null;
+  // One kept from a removed worktree is in the history of the project's folder.
+  const path = worktreeOf(workspace, thread)?.path ?? workspace.projects.get(thread.projectId)!.cwd;
+  const current = currentWorktreePath(model, workspaceResult);
+  return {
+    tabs: openThreadTab(current === path ? model.tabs : materialize(model.tabs, current), path, threadId),
+    sidePanelInFront: false,
+    ...selectWorktree(path),
+  };
+};
+
+/** What changes to open a tab at the worktree's end where a thread is to be started. */
+const showNewTab = (model: AppModel, path: string): { readonly id: string; readonly changes: Partial<AppModel> } => {
+  const id = `new-${model.nextTabId}`;
+  const { items } = effectiveTabs(model.tabs, path);
+  return {
+    id,
+    changes: {
+      tabs: setTabs(model.tabs, path, { items: [...items, { _tag: "NewThread", id }], active: id }),
+      sidePanelInFront: false,
+      nextTabId: model.nextTabId + 1,
+    },
+  };
+};
+
 /** The worktree's threads that run, or whose last turn ended without the user having seen it. */
 const threadsToSee = (workspace: WorkspaceState, path: string): ReadonlyArray<string> => {
   const entry = findWorktree(workspace, path);
@@ -1024,15 +1067,7 @@ export const AppNoDeps = AppDef.make({
     ClickedNewTab: ($) => {
       const current = currentWorktreePath($.model, $.queries.workspace);
       if (current === null) return $.model;
-      const id = `new-${$.model.nextTabId}`;
-      const next = $.evolve({
-        tabs: (tabs) => {
-          const before = effectiveTabs(tabs, current);
-          return setTabs(tabs, current, { items: [...before.items, { _tag: "NewThread", id }], active: id });
-        },
-        sidePanelInFront: false,
-        nextTabId: (n) => n + 1,
-      });
+      const next = $.evolve(showNewTab($.model, current).changes);
       return next.run(saveOpenTabs(next.model));
     },
     ClickedReplaceThread: ($) => {
@@ -1250,21 +1285,38 @@ export const AppNoDeps = AppDef.make({
       return next.run(saveOpenTabs(next.model));
     },
     PickedNotifiedThread: ($, { threadId }) => {
+      const changes = showThread($.model, $.queries.workspace, threadId);
+      if (changes === null) return $.model;
+      const next = $.evolve(changes);
+      return next.run(saveOpenTabs(next.model));
+    },
+    OpenedMentionedThread: ($, { threadId }) => {
       const workspaceResult = $.queries.workspace;
       if (!AsyncResult.isSuccess(workspaceResult)) return $.model;
-      const workspace = workspaceResult.value;
-      const thread = workspace.threads.get(threadId);
-      // It may have been deleted since, or its project removed.
-      if (thread === undefined || !isThreadVisible(workspace, thread)) return $.model;
-      // One kept from a removed worktree is in the history of the project's folder.
-      const path = worktreeOf(workspace, thread)?.path ?? workspace.projects.get(thread.projectId)!.cwd;
-      const current = currentWorktreePath($.model, workspaceResult);
-      const next = $.evolve({
-        tabs: (tabs) => openThreadTab(current === path ? tabs : materialize(tabs, current), path, threadId),
-        sidePanelInFront: false,
-        ...selectWorktree(path),
-      });
+      // A delegate has no tab: it is in the thread that it works for.
+      const shown = workspaceResult.value.threads.get(threadId)?.delegatedBy ?? threadId;
+      const changes = showThread($.model, workspaceResult, shown);
+      if (changes === null) return $.model;
+      const next = $.evolve(changes);
       return next.run(saveOpenTabs(next.model));
+    },
+    // It waits in the draft there for what the user has to say about it.
+    ForwardedReply: ($, { from, to, text }) => {
+      const comment = { passage: formatForwardedReply(from, text), comment: "", send: false };
+      const quoteIn = (tabId: string, changes: Partial<AppModel>) => {
+        const next = $.evolve(changes);
+        return next.run(saveOpenTabs(next.model), AddPassageComment.make({ tabId, comment }));
+      };
+      if (to === null) {
+        const current = currentWorktreePath($.model, $.queries.workspace);
+        if (current === null) return $.model;
+        const { id, changes } = showNewTab($.model, current);
+        return quoteIn(id, changes);
+      }
+      const changes = showThread($.model, $.queries.workspace, to);
+      return changes === null
+        ? $.evolve({ error: "転送先のスレッドが見つかりませんでした。" })
+        : quoteIn(to, changes);
     },
     PickedNotifiedPullRequest: ($, { path }) => {
       const workspaceResult = $.queries.workspace;

@@ -1,4 +1,4 @@
-import { defaultSettings } from "@hiramake/protocol";
+import { defaultSettings, formatForwardedReply, formatQuote } from "@hiramake/protocol";
 import { Layer } from "effect";
 import { Case } from "effect/ui/testing";
 import { sampleImage, sampleLog } from "../../fixtures/attachments";
@@ -16,6 +16,7 @@ import {
   FIXTURE_CWD,
   makeThread,
   sampleProviderCatalog,
+  sampleWorkspace,
   sessionRebuilt,
   subagentTurn,
   thinking,
@@ -28,6 +29,7 @@ import type { TimelineItem } from "../../state/Timeline";
 import { ApprovalCardNoDeps } from "./ApprovalCard";
 import { ApprovalCardMessage } from "./lib/ApprovalCardModel";
 import { ThreadPanelMessage } from "./lib/ThreadPanelModel";
+import { threadNames } from "./lib/threadNames";
 import { ThreadPanelNoDeps } from "./ThreadPanel";
 
 const file = (rel: string) => `${FIXTURE_CWD}/${rel}`;
@@ -176,6 +178,19 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
     layer: withItems([
       userMessage("`apps/server` のログイン処理をレビューして、問題があれば報告してください。", { fromThread: "t0" }),
       assistantMessage("確認しました。問題はありません。"),
+    ]),
+  },
+  /** Threads that messages name, one of them gone, and a reply that was forwarded from one. */
+  threads: {
+    props: { thread: makeThread(), connected: true, ...claudeProps, threads: threadNames(sampleWorkspace()) },
+    layer: withItems([
+      userMessage("@thread:t-feat と @thread:t-deleted の方針に合わせて、 @model:claude/opus にレビューしてもらって"),
+      assistantMessage("2 つのスレッドを読みました。"),
+      userMessage(
+        `${formatQuote(formatForwardedReply("t-fix", "## 原因\n\n`webglcontextlost` を無視していました。\n\n- コンテキストを作り直す\n- その間は最後の画面を残す"))}\n\nこの直し方で、こちらのブランチにも影響はありますか？`,
+      ),
+      assistantMessage("影響はありません。こちらでは描画の順番だけを変えています。"),
+      userMessage(formatQuote(formatForwardedReply("t-deleted", longMarkdown))),
     ]),
   },
   /** Comments on passages of the reply. */

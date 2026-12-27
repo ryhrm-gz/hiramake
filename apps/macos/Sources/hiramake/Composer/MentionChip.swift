@@ -2,7 +2,8 @@ import AppKit
 import HiramakeCore
 import SwiftUI
 
-/// A mention in the text box: one character, drawn as a chip with the name of the file, skill or model, or the start of a quote.
+/// A mention in the text box: one character, drawn as a chip with the name of the file, skill, model or thread, or
+/// the start of a quote.
 final class MentionChip: NSTextAttachment {
   let mention: PromptMention
 
@@ -22,8 +23,8 @@ private final class MentionCell: NSTextAttachmentCell {
   private nonisolated static let margin = 1.0
   private nonisolated static let padding = 7.0
   private nonisolated static let gap = 4.0
-  /// Of a quote, which would else leave no room for the comment on it.
-  private nonisolated static let maxQuoteWidth = 320.0
+  /// Of a quote or a thread's title, which would else leave no room for what is written about it.
+  private nonisolated static let maxWidth = 320.0
 
   private let mention: PromptMention
   private let name: NSAttributedString
@@ -45,13 +46,17 @@ private final class MentionCell: NSTextAttachmentCell {
       ])
     iconSize =
       switch mention.kind {
-      case .skill, .model: 12
-      case .file, .directory, .quote: 14
+      case .skill, .model, .thread(.some), .reply(.some): 12
+      case .file, .directory, .quote, .thread(nil), .reply(nil): 14
       }
-    trailing = mention.kind == .quote ? 5 : Self.margin
+    trailing = mention.kind.isQuote ? 5 : Self.margin
     let sides = Self.margin + 2 * Self.padding + trailing
     let whole = sides + iconSize + Self.gap + name.size().width.rounded(.up)
-    width = mention.kind == .quote ? min(whole, Self.maxQuoteWidth) : whole
+    width =
+      switch mention.kind {
+      case .quote, .reply, .thread: min(whole, Self.maxWidth)
+      case .file, .directory, .skill, .model: whole
+      }
     super.init(textCell: "")
     setAccessibilityLabel(mention.title)
   }
@@ -100,6 +105,8 @@ private final class MentionCell: NSTextAttachmentCell {
     switch mention.kind {
     case .skill: textView?.provider.logo
     case .model(let provider, _): provider.logo
+    case .thread(let thread?), .reply(let thread?): thread.provider.logo
+    case .thread(nil), .reply(nil): PageIcon.message.nsImage().tinted(NSColor(Flexoki.tx2))
     case .directory: PageIcon.folder.nsImage().tinted(NSColor(Flexoki.tx2))
     case .quote: PageIcon.quote.nsImage().tinted(NSColor(Flexoki.tx2))
     case .file: PageIcon.file.nsImage().tinted(NSColor(Flexoki.tx2))

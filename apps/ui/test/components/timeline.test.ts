@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { ThreadTimeline, TimelineList } from "../../src/components/thread/Timeline";
-import { TimelineItemView } from "../../src/components/thread/TimelineItem";
+import { TimelineItemEvents, TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { KeepAtEnd } from "../../src/components/thread/lib/KeepAtEnd";
 import { assistantMessage, thinking, toolCall, userMessage } from "../../src/fixtures/workspace";
 import { childProps, hasChild, nth, toolCallFold } from "./lib/scene";
@@ -87,6 +87,7 @@ test("ThreadTimeline loads the thread's items, and draws the list once they are 
     const items = [userMessage("First prompt")];
     s.loaded("items", items).expect(HtmlLocator.role("status")).toBeAbsent();
     expect(childProps(s, TimelineList)).toEqual({
+      threadId: "t1",
       items,
       provider: "claude",
       mentionable: [],
@@ -275,5 +276,39 @@ test("TimelineItemView renders Markdown task lists, and no link that could run s
       .toHaveAttribute("rel", "noopener noreferrer")
       .expect(Locator.text("run"))
       .toExist();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+const itemProps = { provider: "claude", cwd: "/repo", mentionable: [] } as const;
+
+test("a message has a chip for a thread that it names, which opens it, unless that is gone", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(TimelineItemView, {
+      ...itemProps,
+      item: userMessage("@thread:t2 と @thread:t3 を読んで"),
+      threads: [{ threadId: "t2", title: "Fix it", provider: "claude" }],
+    });
+    s.expect(Locator.text("を読んで")).toExist();
+    s.click(HtmlLocator.role("button", { name: "Fix it" })).emitted(
+      TimelineItemEvents.OpenedThread({ threadId: "t2" }),
+    );
+    expect(s.all(Locator.testId("thread-chip"))).toHaveLength(2);
+    expect(s.all(HtmlLocator.role("button"))).toHaveLength(1);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("a message shows which thread a forwarded reply is from, and the reply as Markdown", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(TimelineItemView, {
+      ...itemProps,
+      item: userMessage("> @thread:t2\n> ## Done\n>\n> - one\n\nCheck it"),
+      threads: [{ threadId: "t2", title: "Fix it", provider: "claude" }],
+    });
+    s.expect(HtmlLocator.role("heading", { name: "Done" })).toExist();
+    s.click(HtmlLocator.role("button", { name: "「Fix it」から転送" })).emitted(
+      TimelineItemEvents.OpenedThread({ threadId: "t2" }),
+    );
+    s.props({ ...itemProps, item: userMessage("> @thread:t2\n> Done") });
+    s.expect(Locator.text("別のスレッドから転送")).toExist().expect(HtmlLocator.role("button")).toBeAbsent();
   }).pipe(Effect.scoped, Effect.runSync);
 });
