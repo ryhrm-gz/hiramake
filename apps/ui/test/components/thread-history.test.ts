@@ -1,11 +1,19 @@
 import { expect, test } from "bun:test";
 import { defaultSettings } from "@hiramake/protocol";
 import { Effect } from "effect";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator } from "effect/ui/testing";
-import { buildThreadHistoryProps, ThreadHistory, ThreadHistoryEvents } from "../../src/components/app/ThreadHistory";
+import { TestClock } from "effect/testing";
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
+import { Locator, TestHost } from "effect/ui/testing";
+import {
+  buildThreadHistoryProps,
+  ThreadHistory,
+  ThreadHistoryEvents,
+  ThreadHistoryMessage,
+} from "../../src/components/app/ThreadHistory";
 import { worktreesForProject } from "../../src/state/WorkspaceState";
-import { makeProject, makeThread, makeWorkspace, makeWorktree } from "../../src/fixtures/workspace";
+import { dayGroupLabel } from "../../src/components/app/lib/dayGroups";
+import { agoLabel } from "../../src/components/kit/lib/agoLabel";
+import { at, makeProject, makeThread, makeWorkspace, makeWorktree } from "../../src/fixtures/workspace";
 
 test("ThreadHistory lists the worktree's threads, marks the one shown, and reports the one clicked", () => {
   const latest = makeThread({
@@ -42,6 +50,7 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
       ThreadHistory,
       buildThreadHistoryProps(workspace, entry, { shownThreadId: "t-recent", canDelete: true, watchedThread: null }),
     );
+    s.subscription("clock", ThreadHistoryMessage.Ticked({ now: at(12 * 60) }));
     s.expect(HtmlLocator.role("button", { name: /^Antigravity.*Latest task/ }))
       .toHaveAttribute("aria-current", "true")
       .expect(HtmlLocator.role("button", { name: /^Claude.*Kept task/ }))
@@ -56,7 +65,7 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
       .toBeAbsent();
     expect(s.all(HtmlLocator.role("listitem")).map((item) => Locator.textOf(item))).toEqual([
       "Latest task実行中",
-      "Kept task削除済み Worktree old",
+      "Kept task削除済み Worktree old12 分前",
     ]);
     s.click(HtmlLocator.role("button", { name: /^Claude.*Kept task/ }))
       .emitted(ThreadHistoryEvents.OpenedThread({ threadId: "t-kept" }))
@@ -70,3 +79,50 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
       .toExist();
   }).pipe(Effect.scoped, Effect.runSync);
 });
+
+const NOW = "2026-12-27T10:00:00.000Z";
+
+test.each([
+  ["2026-12-27T10:00:30.000Z", "今日", "たった今"],
+  ["2026-12-27T00:00:00.000Z", "今日", "10 時間前"],
+  ["2026-12-26T23:59:00.000Z", "昨日", "10 時間前"],
+  ["2026-12-26T00:00:00.000Z", "昨日", "1 日前"],
+  // Less than 48 hours, but two days of the calendar.
+  ["2026-12-25T23:00:00.000Z", "過去 7 日間", "2 日前"],
+  ["2026-12-21T00:00:00.000Z", "過去 7 日間", "6 日前"],
+  ["2026-12-20T23:59:00.000Z", "過去 30 日間", "12/20"],
+  ["2026-11-28T00:00:00.000Z", "過去 30 日間", "11/28"],
+  ["2026-11-27T23:59:00.000Z", "11月", "11/27"],
+  ["2025-12-27T10:00:00.000Z", "2025年12月", "12/27"],
+])("a thread of %s is under %s, as %s", (time, group, ago) => {
+  expect([dayGroupLabel(time, NOW), agoLabel(time, NOW)]).toEqual([group, ago]);
+});
+
+test("ThreadHistory groups the threads by day, those at work today, and goes on with the clock", () =>
+  Effect.gen(function* () {
+    const cwd = "/Users/me/hiramake";
+    const thread = (threadId: string, lastActiveAt: string, overrides = {}) =>
+      [threadId, makeThread({ threadId, title: threadId, projectId: cwd, cwd, lastActiveAt, ...overrides })] as const;
+    const workspace = makeWorkspace({
+      projects: new Map([[cwd, makeProject(cwd)]]),
+      threads: new Map([
+        // Started last, but not at work for the longest.
+        thread("old", "2026-11-02T09:00:00.000Z", { createdSeq: 9 }),
+        thread("yesterday", "2026-12-26T09:00:00.000Z"),
+        thread("today", "2026-12-27T09:58:00.000Z"),
+        thread("running", "2026-12-25T09:00:00.000Z", { status: "running" }),
+      ]),
+    });
+    const entry = worktreesForProject(workspace, makeProject(cwd))[0]!;
+    yield* TestClock.setTime(Date.parse(NOW));
+    const p = yield* HtmlPlay.make(
+      ThreadHistory,
+      buildThreadHistoryProps(workspace, entry, { shownThreadId: null, canDelete: true, watchedThread: null }),
+    );
+    const group = (name: string) => HtmlLocator.role("region", { name });
+    yield* p.expect(group("今日")).toHaveText("今日running実行中today2 分前");
+    yield* p.expect(group("昨日")).toHaveText("昨日yesterday1 日前");
+    yield* p.expect(group("11月")).toHaveText("11月old11/2");
+    yield* TestClock.adjust("3 minutes");
+    yield* p.expect(group("今日")).toHaveText("今日running実行中today5 分前");
+  }).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.provide(TestClock.layer()), Effect.runPromise));

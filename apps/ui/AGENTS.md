@@ -75,6 +75,10 @@ A thread is unread (`unread` in `ThreadState`) from when a turn completes or fai
 - The user has a thread before them (`watchedThreadOf` in `App.ts`) while it is on screen and the app's window is in front, which the app tells (`services/WindowInFront.ts`). `App` then runs `MarkThreadRead`, and the server puts a `ThreadRead` into the log.
 - Until the server has said so, `isThreadUnread` leaves that thread out, or its mark would flash with each turn that ends.
 
+# History
+
+`ThreadHistory` lists the worktree's threads by `lastActiveAt` of `ThreadState`, which a new thread, a message and the end of a turn move on, but not reading or renaming one. Those at work come first, as of today. `groupByDay` (`app/lib/dayGroups.ts`) puts them under 「今日」, 「昨日」, 「過去 7 日間」, 「過去 30 日間」 and then a heading for each month, by the user's calendar. Each row ends with how long ago that was (`agoLabel`, which Swift has too), unless it runs or waits.
+
 # Layout kept for the next start
 
 - `Layout` (`state/Layout.ts`) has what the app opens with again: whether the side panel is open and full, its width, its tabs in each worktree, and the collapsed projects. Its fields are part of `AppModel`. A handler in `App` that changes one also runs `saveLayout`; a drag saves once, when the edge is let go (`FinishedResizing`). The sidebar's width, and whether it is open, are the app's to keep.

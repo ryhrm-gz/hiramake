@@ -138,17 +138,23 @@ export const isThreadArchived = (workspace: WorkspaceState, thread: ThreadState)
 export const isThreadVisible = (workspace: WorkspaceState, thread: ThreadState): boolean =>
   workspace.projects.get(thread.projectId)?.removed === false;
 
+/** Those at work first, then the one that last was. */
+const byActivity = (a: ThreadState, b: ThreadState): number =>
+  Number(isAtWork(b)) - Number(isAtWork(a)) || b.lastActiveAt.localeCompare(a.lastActiveAt);
+
 /**
- * The threads a worktree's history lists: its own, and for the project folder
+ * The threads a worktree's history lists, by when they were last at work: its own, and for the project folder
  * also those kept from the project's removed worktrees. A delegate is only in the thread it works for.
  */
 export const historyForWorktree = (workspace: WorkspaceState, entry: WorktreeEntry): ReadonlyArray<ThreadState> =>
-  orderedThreads(workspace).filter(
-    (thread) =>
-      thread.delegatedBy === null &&
-      (isIn(thread, entry) ||
-        (entry.worktreeId === null && archivedWorktreeOf(workspace, thread)?.projectId === entry.projectId)),
-  );
+  orderedThreads(workspace)
+    .filter(
+      (thread) =>
+        thread.delegatedBy === null &&
+        (isIn(thread, entry) ||
+          (entry.worktreeId === null && archivedWorktreeOf(workspace, thread)?.projectId === entry.projectId)),
+    )
+    .sort(byActivity);
 
 /** Threads in the project folder and in every worktree of the project that still exists. */
 export const threadsForProject = (workspace: WorkspaceState, { projectId }: ProjectState): ReadonlyArray<ThreadState> =>
