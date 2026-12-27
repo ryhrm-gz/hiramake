@@ -142,6 +142,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   FinishedResizing: {},
   ClosedSidePanel: {},
   DismissedSidebarError: {},
+  /** The workspace is there for the first time since the app started. */
+  LoadedWorkspace: {},
   FocusedWindow: {},
   ChangedWindowInFront: { inFront: Schema.Boolean },
   /** The user has a thread before them of which they had not seen the last turn end. */

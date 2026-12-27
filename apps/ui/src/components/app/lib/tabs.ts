@@ -32,6 +32,14 @@ export const removeTab = (tabs: WorktreeTabs, key: string): WorktreeTabs => {
   return { items, active: tabs.active === key || tabs.active === null ? tabKey(neighbor) : tabs.active };
 };
 
+/** `tabs` without those of threads that `exists` says are gone, or the same `tabs` if there are none. */
+export const withoutLostThreads = (tabs: TabsByWorktree, exists: (threadId: string) => boolean): TabsByWorktree => {
+  const lost = Object.entries(tabs).flatMap(([path, { items }]) =>
+    items.flatMap((tab) => (tab._tag === "Thread" && !exists(tab.threadId) ? [{ path, key: tab.threadId }] : [])),
+  );
+  return lost.reduce((kept, { path, key }) => setTabs(kept, path, removeTab(kept[path]!, key)), tabs);
+};
+
 /**
  * The worktree's tabs with the thread's shown, opened if it isn't yet. It takes the place of the composer the worktree
  * shows before any tab is stored for it.

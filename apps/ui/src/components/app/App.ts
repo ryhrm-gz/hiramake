@@ -111,6 +111,7 @@ import {
   replaceTab,
   setTabs,
   tabKey,
+  withoutLostThreads,
 } from "./lib/tabs";
 import { buildTabBarState, WorktreeViewNoDeps } from "./WorktreeView";
 import { WorktreeSetupBannerNoDeps } from "./WorktreeSetupBanner";
@@ -745,6 +746,9 @@ export const AppNoDeps = AppDef.make({
         Subscription.make("unread-thread-watched", watched, (threadId) =>
           Stream.succeed(AppMessage.SawUnreadThread({ threadId })),
         ),
+      // It stays there while the server is connected to again, so this is once.
+      AsyncResult.isSuccess(queries.workspace) &&
+        Subscription.make("workspace-loaded", Stream.succeed(AppMessage.LoadedWorkspace())),
       connected && HtmlSubscription.onWindow("focus", AppMessage.FocusedWindow()),
       // Not before the workspace is there to find the thread in.
       connected &&
@@ -1348,6 +1352,16 @@ export const AppNoDeps = AppDef.make({
       return next.run(saveLayout(next.model));
     },
     DismissedSidebarError: ($) => $.evolve({ error: null }),
+    LoadedWorkspace: ($) => {
+      if (!AsyncResult.isSuccess($.queries.workspace)) return $.model;
+      const { threads } = $.queries.workspace.value;
+      // The tabs kept from the last start can be of threads that are gone, as with another database, and would wait for
+      // them forever. Only one that is started from now on may be missing for a moment.
+      const tabs = withoutLostThreads($.model.tabs, (threadId) => threads.has(threadId));
+      if (tabs === $.model.tabs) return $.model;
+      const next = $.evolve({ tabs });
+      return next.run(saveOpenTabs(next.model));
+    },
     FocusedWindow: ($) => {
       if (!isConnected($.queries.workspace)) return $.model;
       const next = $.run(

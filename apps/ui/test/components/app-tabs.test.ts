@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import { type ComposerDraft, type ComposerState, SidebarAction, TabBarAction } from "@hiramake/protocol/window";
 import { AppNoDeps } from "../../src/components/app/App";
+import { AppMessage } from "../../src/components/app/lib/AppModel";
 import { autoTabId } from "../../src/components/app/lib/tabs";
 import { PanelButtonsNoDeps } from "../../src/components/app/PanelButtons";
 import { ShowComposer, ShowPanelButtons, ShowSidebar, ShowTabBar } from "../../src/components/app/lib/windowParts";
@@ -321,6 +322,50 @@ test("App opens the tabs that were open when it last ran, in their order, and sa
       .childEmit(WorktreeViewNoDeps, view, TabBarAction.ClickedNewTab())
       .resolve(SaveOpenTabs, Component.noop);
     expect(childProps(s, WorktreeViewNoDeps, view).tabs.map((tab) => tab.key)).toEqual(["t1", "t2", "new-3", "new-4"]);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App closes the kept tabs of threads that are gone, but not of one that is being started", () => {
+  const path = "/Users/me/hiramake";
+  const gone = "/Users/me/again";
+  const workspace = makeWorkspace({
+    lastSeq: 2,
+    projects: new Map([path, gone].map((cwd) => [cwd, makeProject(cwd)])),
+    threads: new Map([["t1", makeThread({ threadId: "t1", projectId: path, cwd: path, title: "t1" })]]),
+  });
+  const thread = (threadId: string) => ({ _tag: "Thread", threadId }) as const;
+
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AppNoDeps, {
+      openTabs: {
+        tabs: {
+          [path]: { items: [thread("t1"), thread("lost-1")], active: "lost-1" },
+          [gone]: { items: [thread("lost-2")], active: "lost-2" },
+        },
+        nextTabId: 1,
+      },
+    });
+    s.loaded("workspace", workspace)
+      .loaded("providerModels", { providers: sampleProviderCatalog })
+      .subscription("workspace-loaded", AppMessage.LoadedWorkspace())
+      .expectExact(SaveOpenTabs);
+    expect(s.pending[0]?.command.args).toEqual({
+      openTabs: {
+        tabs: { [path]: { items: [thread("t1")], active: "t1" }, [gone]: { items: [], active: null } },
+        nextTabId: 1,
+      },
+    });
+    s.resolve(SaveOpenTabs, Component.noop);
+
+    // The project that was added again opens to a composer.
+    s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: gone }));
+    const view = `worktree:${gone}`;
+    expect(childProps(s, WorktreeViewNoDeps, view)).toMatchObject({ tabs: [{ title: "新しいスレッド" }] });
+
+    // The server's event of a thread started there comes after its answer.
+    s.childEmit(NewThreadPanel, autoTabId(gone), NewThreadPanelEvents.Started({ threadId: "t-new", draftLeft: false }))
+      .resolve(SaveOpenTabs, Component.noop);
+    expect(childProps(s, WorktreeViewNoDeps, view)).toMatchObject({ tabs: [{ key: "t-new", title: "開始中…" }] });
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

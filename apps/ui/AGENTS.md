@@ -156,7 +156,7 @@ The threads' tabs (`app/WorktreeView.ts`) are reordered by dragging. The app sho
 - A thread's title is its first message until a model has made a short one of it (`ThreadNaming.ts` on the server, which appends a `ThreadRenamed`). The model is the thread's own, or the one picked under 「エージェント」 in the settings (`threadNaming`). If that fails, the next message tries again.
 - ⌘N (`MainMenu.swift`) puts a fresh composer in the place of the thread that is shown (`ClickedReplaceThread`), which is then in the history. It does nothing while none is shown or the one shown runs (`canReplaceThread` in Swift). A single tab also has a pencil for it next to the "+", at the same times; a tab bar has none.
 - Closing the last thread's tab, which the bar allows only next to those of the full side panel, leaves a fresh composer, and in a worktree without threads (`isUnusedWorktree`) also runs `DiscardWorktree`, which removes the worktree. The server refuses if it finds a thread or changes in it (`KeptWorktree`); for changes the app then asks with the usual removal dialog.
-- The tabs are there again, in their order, when the app next starts: a handler in `App` that changes `tabs` also runs `saveOpenTabs`. Drafts are not saved.
+- The tabs are there again, in their order, when the app next starts: a handler in `App` that changes `tabs` also runs `saveOpenTabs`. Drafts are not saved. A kept tab whose thread is gone, as with another database, is closed once the workspace is first there (`LoadedWorkspace`); a tab without its thread is otherwise one that is being started.
 
 # Splitting components
 
