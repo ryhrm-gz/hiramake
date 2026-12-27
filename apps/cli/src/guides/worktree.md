@@ -25,6 +25,8 @@ Create one only when the user explicitly asks for a new worktree or a new branch
 
 The new branch starts from the commit that is checked out in the project's main worktree, which the output names (`base`). It has neither uncommitted changes nor the commits of the branch you are on. If the work needs them, tell the user before you create it, and ask how they want it.
 
+All worktrees of a repository share one `git stash`. In a worktree, set work aside with a commit and not with the stash, and never `git stash pop` or `drop` an entry that is not yours.
+
 For another project, name it: `--project <name or folder>` (`hrmk project list`). The project's setup command, if there is one, runs on its own after the creation; `hrmk worktree list` shows `setup: running` until it is done.
 
 If the creation fails, say so. Don't work in the current folder instead, and don't try other names until one works.

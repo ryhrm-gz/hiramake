@@ -64,10 +64,13 @@ const checkModelChoice = ({ provider, model, effort }: ModelChoice) =>
 export class WorktreeService extends Context.Service<
   WorktreeService,
   {
-    /** On a new branch named `branch`, which stays its name, or one that is named after the first prompt. */
+    /**
+     * On a new branch named `branch`, which stays its name, or one that is named after the first prompt. It starts from
+     * what is checked out in the project's own folder, or in `from`, a folder or worktree of the project.
+     */
     createWorktree(
       projectCwd: string,
-      options?: { readonly branch?: string | undefined },
+      options?: { readonly branch?: string | undefined; readonly from?: string | undefined },
     ): Effect.Effect<
       { path: string; branch: string; seq: number },
       ProjectNotFound | InvalidProjectPath | NotAGitRepository | WorktreeCreationFailed
@@ -125,7 +128,10 @@ export class WorktreeService extends Context.Service<
         });
 
         const createWorktree = Effect.fn("WorktreeService.createWorktree")(
-          function* (rawCwd: string, { branch: wanted }: { readonly branch?: string | undefined } = {}) {
+          function* (
+            rawCwd: string,
+            { branch: wanted, from }: Parameters<WorktreeService["Service"]["createWorktree"]>[1] = {},
+          ) {
             const workspace = yield* store.workspace;
             const { projectId, cwd: projectCwd } = yield* listedProject(workspace, rawCwd);
             if (!(yield* git.isRepository(projectCwd))) return yield* new NotAGitRepository({ cwd: projectCwd });
@@ -133,7 +139,9 @@ export class WorktreeService extends Context.Service<
             const root = workspace.settings.worktreeRoot ?? options.defaultRoot;
             const dir = yield* projectDir(root, projectCwd).pipe(Effect.mapError(failed(projectCwd)));
 
-            const baseBranch = yield* git.currentBranch(projectCwd);
+            const baseBranch = yield* git.currentBranch(from ?? projectCwd);
+            const startPoint =
+              from === undefined ? undefined : yield* git.head(from).pipe(Effect.mapError(failed(projectCwd)));
             for (let attempt = 0; attempt < maxNameAttempts; attempt++) {
               // The folder never has the name that was asked for, as `hasInitialBranch` goes by that.
               const name = yield* names.generate;
@@ -144,7 +152,7 @@ export class WorktreeService extends Context.Service<
                 (yield* fs.exists(worktreePath).pipe(Effect.mapError(failed(projectCwd))));
               if (taken) continue;
               yield* git
-                .addWorktree({ repoCwd: projectCwd, path: worktreePath, branch, baseBranch })
+                .addWorktree({ repoCwd: projectCwd, path: worktreePath, branch, baseBranch, startPoint })
                 .pipe(Effect.mapError(failed(projectCwd)));
               const seq = yield* store.append({
                 _tag: "WorktreeCreated",

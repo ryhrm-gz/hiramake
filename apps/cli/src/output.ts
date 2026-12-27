@@ -5,6 +5,7 @@ import type {
   CliThread,
   CliWorktree,
   CreatedWorktree,
+  Delegated,
 } from "@hiramake/protocol/cli";
 
 /** `name: value` lines, without those that have no value. */
@@ -46,6 +47,12 @@ export const showWorktrees = (worktrees: ReadonlyArray<CliWorktree>): string =>
 
 export const showCreated = ({ path, branch, baseBranch, threadId }: CreatedWorktree): string =>
   fields({ worktree: path, branch, base: baseBranch, thread: threadId });
+
+export const showDelegated = ({ threadId, worktree }: Delegated): string =>
+  [
+    fields({ thread: threadId, worktree: worktree?.path ?? null, branch: worktree?.branch ?? null }),
+    "Its report comes to you as a message. Once you have nothing else to do, end your turn: don't wait for it.",
+  ].join("\n");
 
 const threadFields = ({ id, title, provider, model, status, path, queuedMessages }: CliThread) => ({
   thread: id,

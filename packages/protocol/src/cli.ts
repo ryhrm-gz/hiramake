@@ -118,6 +118,13 @@ export const CreatedWorktree = Schema.Struct({
 });
 export type CreatedWorktree = typeof CreatedWorktree.Type;
 
+export const Delegated = Schema.Struct({
+  threadId: Schema.String,
+  /** The worktree it works in; null if that is the caller's folder. */
+  worktree: Schema.NullOr(Schema.Struct({ path: Schema.String, branch: Schema.String })),
+});
+export type Delegated = typeof Delegated.Type;
+
 class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
   HttpApiEndpoint.get("status", "/status", { success: CliStatus, error: CommandFailed }),
   HttpApiEndpoint.get("listProjects", "/projects", {
@@ -166,8 +173,10 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
       title: Text,
       text: Text,
       effort: Schema.optional(EffortLevel),
+      /** In a new worktree, which starts from the commit that is checked out in the caller's folder. */
+      worktree: Schema.optional(Schema.Boolean),
     }),
-    success: Schema.Struct({ threadId: Schema.String }),
+    success: Delegated,
     error: CommandFailed,
   }),
   /** Starts a turn with the message, once the running one is over if there is one. */

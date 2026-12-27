@@ -23,6 +23,7 @@ import {
   type CliWorktree,
   CommandFailed,
   type CreatedWorktree,
+  type Delegated,
 } from "@hiramake/protocol/cli";
 import { Git } from "../git/Git";
 import { WorktreeService } from "../projects/WorktreeService";
@@ -131,7 +132,10 @@ export class CliService extends Context.Service<
       caller: Caller,
       input: NewThread & { readonly path?: string | undefined },
     ): Effect.Effect<{ threadId: string; path: string }, CommandFailed>;
-    /** Has the model do a part of the work in a thread that is shown in the caller's, and report to the caller. */
+    /**
+     * Has the model do a part of the work in a thread that is shown in the caller's, and report to the caller. It works
+     * in the caller's folder, or with `worktree` in a new one that starts from what is checked out there.
+     */
     delegate(
       caller: Caller,
       input: {
@@ -139,8 +143,9 @@ export class CliService extends Context.Service<
         readonly title: string;
         readonly text: string;
         readonly effort?: EffortLevel | undefined;
+        readonly worktree?: boolean | undefined;
       },
-    ): Effect.Effect<{ threadId: string }, CommandFailed>;
+    ): Effect.Effect<Delegated, CommandFailed>;
     sendMessage(caller: Caller, threadId: string, text: string): Effect.Effect<{ thread: CliThread }, CommandFailed>;
     readThread(
       threadId: string,
@@ -315,6 +320,14 @@ export class CliService extends Context.Service<
         );
       });
 
+      /** A worktree for a delegate of `from`, which starts from what is checked out in the folder of `from`. */
+      const ownWorktree = Effect.fnUntraced(function* (from: ThreadState) {
+        const place = placeAt(yield* store.workspace, from.cwd);
+        if (place === undefined) return yield* failed("Not inside a project directory: no worktree can be created");
+        const { path, branch } = yield* worktrees.createWorktree(place.project.cwd, { from: from.cwd }).pipe(explained);
+        return { path, branch };
+      });
+
       /** Fails for a model that the provider does not have, if it can tell which it has. */
       const checkModel = Effect.fnUntraced(function* (to: ModelMention) {
         const { providers: catalog } = yield* providers.listProviderModels();
@@ -326,25 +339,30 @@ export class CliService extends Context.Service<
 
       const delegate = Effect.fn("CliService.delegate")(function* (
         caller: Caller,
-        { to, title, text, effort }: Parameters<CliService["Service"]["delegate"]>[1],
+        { to, title, text, effort, worktree = false }: Parameters<CliService["Service"]["delegate"]>[1],
       ) {
         const from = yield* askedByUser(caller);
         if (from === null) return yield* failed("Only the agent of a thread can delegate. Use `hrmk thread start`");
         if (from.delegatedBy !== null) return yield* failed("Work that was handed over to you can't be handed on");
         yield* checkDelegations(from.threadId);
         yield* checkModel(to);
+        const own = worktree ? yield* ownWorktree(from) : null;
         const { threadId } = yield* providers
           .startThread({
             provider: to.provider,
-            cwd: from.cwd,
+            cwd: own?.path ?? from.cwd,
             model: to.model,
             effort,
             initialMessage: { text, fromThread: from.threadId },
             permissionModeLimit: permissionModeOf(yield* store.workspace, from),
             delegation: { by: from.threadId, title: title.trim() },
           })
-          .pipe(explained);
-        return { threadId };
+          .pipe(
+            explained,
+            // Nothing was done in it yet, and whoever asked again would get a second one.
+            Effect.tapError(() => (own === null ? Effect.void : Effect.ignore(worktrees.discardWorktree(own.path)))),
+          );
+        return { threadId, worktree: own };
       });
 
       const sendMessage = Effect.fn("CliService.sendMessage")(function* (

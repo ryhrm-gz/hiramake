@@ -168,14 +168,21 @@ test("a thread is read with who said what", async () => {
 });
 
 test("work is handed to a model by its name or as the user mentioned it", async () => {
-  answer = { body: { threadId: "t2" } };
-  const delegate = (to: string) => hrmk(["thread", "delegate", "--to", to, "--title", "UI copy", "--prompt", "check"]);
-  expect((await delegate("antigravity/gemini-4-neon")).out).toStartWith("thread: t2\n");
+  answer = { body: { threadId: "t2", worktree: null } };
+  const delegate = (to: string, ...more: ReadonlyArray<string>) =>
+    hrmk(["thread", "delegate", "--to", to, "--title", "UI copy", "--prompt", "check", ...more]);
+  expect((await delegate("antigravity/gemini-4-neon")).out).toStartWith("thread: t2\nIts report comes");
   await delegate("@model:antigravity/gemini-4-neon");
   const to = { provider: "antigravity", model: "gemini-4-neon" };
-  const body = { to, title: "UI copy", text: "check" };
+  const body = { to, title: "UI copy", text: "check", worktree: false };
   const sent = { token: "Bearer callers-token", what: "POST /cli/delegates", body };
   expect(asked.splice(0)).toEqual([sent, sent]);
+
+  answer = { body: { threadId: "t3", worktree: { path: "/wt/calm-fox", branch: "calm-fox" } } };
+  expect((await delegate("antigravity/gemini-4-neon", "--worktree")).out).toStartWith(
+    "thread: t3\nworktree: /wt/calm-fox\nbranch: calm-fox\nIts report comes",
+  );
+  expect(asked.splice(0)).toEqual([{ ...sent, body: { ...body, worktree: true } }]);
 
   const wrongModels = ["gemini-4-neon", "codex/gpt", "claude/"];
   const [wrongResults, blankTitle, missingPrompt] = await Promise.all([

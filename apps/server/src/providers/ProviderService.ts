@@ -276,9 +276,11 @@ export class ProviderService extends Context.Service<
         const { threads } = yield* store.workspace;
         const thread = threads.get(threadId);
         if (thread === undefined) return turn;
+        const by = message.fromThread === undefined ? undefined : threads.get(message.fromThread);
         return {
           ...turn,
-          delegated: message.fromThread !== undefined && message.fromThread === thread.delegatedBy,
+          delegated:
+            by !== undefined && by.threadId === thread.delegatedBy ? { ownWorktree: by.cwd !== thread.cwd } : undefined,
         } satisfies TurnInput;
       });
 
@@ -303,8 +305,10 @@ export class ProviderService extends Context.Service<
         // Before the thread exists, so a missing file leaves no empty thread behind.
         const opened = input.initialMessage === undefined ? null : yield* openFiles(input.initialMessage);
         const cwd = normalizeCwd(input.cwd);
-        const { settings } = yield* store.workspace;
-        const firstTurn = opened === null ? null : { ...opened, delegated: input.delegation !== undefined };
+        const { settings, threads: others } = yield* store.workspace;
+        const by = input.delegation === undefined ? undefined : others.get(input.delegation.by);
+        const firstTurn =
+          opened === null || by === undefined ? opened : { ...opened, delegated: { ownWorktree: by.cwd !== cwd } };
         const agentSettings = settings.agents[input.provider];
         const configuredMode = agentSettings.permissionMode;
         const mode = limitMode(input.provider, configuredMode, input.permissionModeLimit ?? configuredMode);
@@ -498,14 +502,20 @@ export class ProviderService extends Context.Service<
       });
 
       /** What the delegate left behind, which is no longer kept for it. */
-      const outcomeOf = Effect.fnUntraced(function* (delegate: ThreadState) {
+      const outcomeOf = Effect.fnUntraced(function* (delegate: ThreadState, by: ThreadState) {
         const before = handedOver.get(delegate.threadId);
         handedOver.delete(delegate.threadId);
         const changes =
           before === undefined
             ? null
             : yield* git.changesSinceSnapshot(delegate.cwd, before).pipe(Effect.orElseSucceed(() => null));
-        return { changes } satisfies DelegateOutcome;
+        const own = delegate.worktreeId === null || delegate.worktreeId === by.worktreeId ? null : delegate.worktreeId;
+        const worktree = own === null ? undefined : (yield* store.workspace).worktrees.get(own);
+        return {
+          changes,
+          worktree:
+            worktree === undefined || worktree.removed ? null : { path: worktree.path, branch: worktree.branch },
+        } satisfies DelegateOutcome;
       });
 
       /** What the delegate said last in the turn, which is its report. */
@@ -549,7 +559,7 @@ export class ProviderService extends Context.Service<
         }
         const text = status === "error" ? (error ?? "Unknown error") : yield* lastWords(threadId, turnId);
         const report = { ...(yield* delegateOf(delegate, by.threadId)), status };
-        yield* outcomeOf(delegate).pipe(
+        yield* outcomeOf(delegate, by).pipe(
           Effect.flatMap((outcome) =>
             steerTurn(by.threadId, { text, report, outcome }).pipe(
               Effect.catch((err) => {

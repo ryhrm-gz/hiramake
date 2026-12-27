@@ -3,7 +3,15 @@ import { Console, Effect, FileSystem, Option, Stdio, Stream } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { EffortLevels, formatModelMention, parseModelMentions, ProviderKinds } from "@hiramake/protocol";
 import { guides, overview, topics } from "./guides";
-import { showConversation, showCreated, showProjects, showStatus, showThreads, showWorktrees } from "./output";
+import {
+  showConversation,
+  showCreated,
+  showDelegated,
+  showProjects,
+  showStatus,
+  showThreads,
+  showWorktrees,
+} from "./output";
 import { ask, HrmkError, Server } from "./Server";
 
 const json = Flag.Boolean("json").pipe(Flag.withDescription("Output as JSON"), Flag.withDefault(false));
@@ -223,22 +231,21 @@ const threadDelegate = Command.make(
     ),
     ...promptFlags,
     effort: agentFlags.effort,
+    worktree: Flag.Boolean("worktree").pipe(
+      Flag.withDescription("Have it work in a new worktree, which starts from the commit checked out here"),
+      Flag.withDefault(false),
+    ),
     json,
   },
-  Effect.fnUntraced(function* ({ to, title, prompt, file, effort, json }) {
+  Effect.fnUntraced(function* ({ to, title, prompt, file, effort, worktree, json }) {
     if (title.trim() === "") return yield* new HrmkError({ message: "Title is empty" });
     const mention = yield* readModel(to);
     const text = yield* readPrompt({ prompt, file });
     if (text === null) return yield* new HrmkError({ message: "Specify --prompt or --from-file" });
     const started = yield* ask((server) =>
-      server.delegate({ payload: { to: mention, title, text, effort: Option.getOrUndefined(effort) } }),
+      server.delegate({ payload: { to: mention, title, text, effort: Option.getOrUndefined(effort), worktree } }),
     );
-    yield* print(
-      started,
-      json,
-      ({ threadId }) =>
-        `thread: ${threadId}\nIts report comes to you as a message. Once you have nothing else to do, end your turn: don't wait for it.`,
-    );
+    yield* print(started, json, showDelegated);
   }),
 ).pipe(Command.withDescription("Have a model that the user mentioned do a part of the work, and report back"));
 

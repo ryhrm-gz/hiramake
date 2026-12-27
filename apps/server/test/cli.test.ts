@@ -349,6 +349,7 @@ test("a delegate works in its thread's folder and in no freer mode, and its repo
       });
       expect(agents()[1]!.messages[0]).toContain(`<sent_by_agent thread="${threadId}">`);
       expect(agents()[1]!.messages[0]).toContain("Your last message in this turn is your report.");
+      expect(agents()[1]!.messages[0]).not.toContain("worktree of your own");
       expect(agents()[0]!.messages[1]).toStartWith(
         `<delegate_report thread="${delegateId}" model="opus" status="completed">\nDid: check the copy\n`,
       );
@@ -406,6 +407,7 @@ test("a report names the files that differ since the work was handed over, and n
 
       const work = { to: opus, title: "Notes", text: "write a.txt notes.md" };
       const delegated = yield* cli.delegate({ payload: work });
+      expect(delegated.worktree).toBeNull();
       yield* until(Effect.sync(() => agents()[0]!.messages.length === 2));
       expect(agents()[0]!.messages[1]).toContain(
         "<changed_files>\nmodified a.txt (+1 -1)\nuntracked notes.md\n</changed_files>\n\nhiramake found that these files in this folder differ",
@@ -417,6 +419,41 @@ test("a report names the files that differ since the work was handed over, and n
       yield* cli.sendMessage({ params: { threadId: delegated.threadId }, payload: { text: "write more.md" } });
       yield* until(Effect.sync(() => agents()[0]!.messages.length === 3));
       expect(agents()[0]!.messages[2]).toContain("<changed_files>\nuntracked more.md\n</changed_files>");
+    }),
+  ));
+
+test("a delegate in a worktree of its own starts from the agent's commit, and its report says where its work is", () =>
+  run((claude) =>
+    Effect.gen(function* () {
+      const agents = () => claude.sessions.filter(isAgent);
+      const repo = yield* setup();
+      const user = yield* cliOf({ _tag: "Terminal", cwd: repo });
+      const feature = yield* user.createWorktree({ payload: { branch: "feature" } });
+      commitFile(feature.path, "a.txt", "a");
+      writeFileSync(join(feature.path, "uncommitted.txt"), "the agent's own\n");
+      const { threadId, cli } = yield* userThread(feature.path, "quick");
+      yield* until(isIdle(threadId));
+
+      const work = { to: opus, title: "Notes", text: "write notes.md", worktree: true };
+      const { threadId: delegateId, worktree } = yield* cli.delegate({ payload: work });
+      const { path, branch } = worktree!;
+      expect(path).not.toBe(feature.path);
+      expect(git(path, "rev-parse", "HEAD")).toBe(git(feature.path, "rev-parse", "HEAD"));
+      expect(git(path, "branch", "--show-current")).toBe(branch);
+      expect(git(repo, "config", `branch.${branch}.hiramake-base`)).toBe("feature");
+      expect(existsSync(join(path, "uncommitted.txt"))).toBe(false);
+
+      yield* until(Effect.sync(() => agents()[0]!.messages.length === 2));
+      expect(agents()[1]!.options.cwd).toBe(path);
+      expect(agents()[1]!.messages[0]).toContain("You work in a worktree of your own.");
+      const report = agents()[0]!.messages[1]!;
+      expect(report).toContain("<changed_files>\nuntracked notes.md\n</changed_files>");
+      expect(report).toContain(`It worked in a worktree of its own, \`${path}\`, on the branch \`${branch}\``);
+      expect(report).toContain(`\`git merge ${branch}\``);
+      expect(report).toContain("look at what was changed in its worktree");
+      expect(report).not.toContain("What you changed yourself");
+      expect(existsSync(join(feature.path, "notes.md"))).toBe(false);
+      expect(yield* stateOf(delegateId)).toMatchObject({ delegatedBy: threadId, cwd: path });
     }),
   ));
 

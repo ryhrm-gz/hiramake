@@ -326,6 +326,8 @@ export class Git extends Context.Service<
       readonly path: string;
       readonly branch: string;
       readonly baseBranch: string | undefined;
+      /** The commit the branch starts from; the one checked out in `repoCwd` if it is left out. */
+      readonly startPoint?: string | undefined;
     }): Effect.Effect<void, GitError>;
     /** The branch `branch` was created from, if `addWorktree` recorded one. It follows a rename of `branch`. */
     baseBranch(cwd: string, branch: string): Effect.Effect<string | undefined, GitError>;
@@ -476,8 +478,10 @@ export class Git extends Context.Service<
         readonly path: string;
         readonly branch: string;
         readonly baseBranch: string | undefined;
+        readonly startPoint?: string | undefined;
       }) {
-        yield* runChecked(input.repoCwd, ["worktree", "add", "-b", input.branch, input.path]);
+        const from = input.startPoint === undefined ? [] : [input.startPoint];
+        yield* runChecked(input.repoCwd, ["worktree", "add", "-b", input.branch, input.path, ...from]);
         if (input.baseBranch === undefined) return;
         // The worktree is usable without it, so a config that can't be written doesn't fail its creation.
         yield* runChecked(input.repoCwd, ["config", baseBranchKey(input.branch), input.baseBranch]).pipe(
