@@ -86,7 +86,8 @@ final class WindowSplit: NSSplitViewController {
 
   private func reportWidth() {
     guard slides == 0 else { return }
-    let width = sidebar.isCollapsed ? 0 : sidebar.viewController.view.frame.width
+    // Up to the divider. The sidebar's own view follows only later, without a word, as when the kept width comes back.
+    let width = sidebar.isCollapsed ? 0 : splitView.arrangedSubviews.first?.frame.width ?? 0
     if width > 0 { openWidth = width }
     onSidebarWidth(width, 0)
   }
