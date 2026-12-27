@@ -2015,7 +2015,7 @@ const makeManualQuery = () => {
       user_message_uuids: read.map((index) => received[index]!.uuid),
       ...extra,
     });
-  return { queryFn, received, init, result, interrupts: () => interrupts };
+  return { queryFn, received, say, init, result, interrupts: () => interrupts };
 };
 
 /** Waits for what `until` looks at to become true. */
@@ -2119,6 +2119,136 @@ test("an interrupt also stops what Claude goes on with for a message it had not 
     claude.result([1], { subtype: "error_during_execution", is_error: true, errors: ["aborted"] });
     expect(yield* waitFor("TurnCompleted")).toMatchObject({ status: "interrupted" });
     expect(tags()).not.toContain("ProviderError");
+  });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: claude.queryFn }))));
+});
+
+/** What Claude Code says of a subagent that it starts in the background, in the order it does. */
+const inBackground = (claude: ReturnType<typeof makeManualQuery>) => {
+  const system = (subtype: string, fields: Record<string, unknown>) => ({ type: "system", subtype, ...fields });
+  const from = (parent: string | null, type: "assistant" | "user", ...content: ReadonlyArray<unknown>) => ({
+    type,
+    parent_tool_use_id: parent,
+    message: { role: type, content },
+  });
+  return {
+    state: (state: "running" | "idle") => claude.say(system("session_state_changed", { state })),
+    says: (parent: string | null, text: string) => claude.say(from(parent, "assistant", { type: "text", text })),
+    /** `call` is what starts it, or has it go on: what it says is always under its first. */
+    starts: (task: string, call: string, name = "Agent") =>
+      claude.say(
+        from(null, "assistant", { type: "tool_use", id: call, name, input: { description: task } }),
+        system("task_started", {
+          task_id: task,
+          tool_use_id: call,
+          description: task,
+          task_type: "local_agent",
+          is_backgrounded: true,
+        }),
+        from(null, "user", { type: "tool_result", tool_use_id: call, content: "Launched", is_error: false }),
+      ),
+    ends: (task: string, call: string, status: "completed" | "failed" | "stopped", summary: string) =>
+      claude.say(system("task_notification", { task_id: task, tool_use_id: call, status, summary })),
+  };
+};
+
+test("a turn goes on until the subagents in the background are done, and Claude has answered to them", async () => {
+  const claude = makeManualQuery();
+  const agents = inBackground(claude);
+  const program = Effect.gen(function* () {
+    const { feed, waitFor, tags } = yield* startManualThread;
+    const completed = (toolUseId: string) =>
+      feed.events.flatMap(({ event }) =>
+        event._tag === "ToolCompleted" && event.toolUseId === toolUseId ? [event] : [],
+      );
+    yield* eventually(() => claude.received.length === 1);
+    agents.state("running");
+    claude.init();
+    agents.starts("a", "tu-a");
+    agents.starts("b", "tu-b");
+    agents.says(null, "Launched both");
+    claude.result([0]);
+
+    // Claude's own reply is over, but not what they do.
+    agents.says("tu-a", "Found it");
+    agents.ends("a", "tu-a", "completed", "Found it");
+    yield* eventually(() => completed("tu-a").length > 0);
+    expect(completed("tu-a")).toMatchObject([{ isError: false, output: "Found it" }]);
+    expect(completed("tu-b")).toEqual([]);
+    expect(feed.events.map(({ event }) => event)).toContainEqual(
+      expect.objectContaining({ _tag: "MessageCompleted", text: "Found it", parentToolUseId: "tu-a" }),
+    );
+    claude.init();
+    agents.says(null, "One is done");
+    claude.result([], { total_cost_usd: 0.02 });
+
+    agents.ends("b", "tu-b", "failed", "No access");
+    claude.init();
+    agents.says(null, "Both are done");
+    claude.result([], { total_cost_usd: 0.03 });
+    yield* eventually(() => tags().filter((tag) => tag === "SessionReady").length === 3);
+    expect(tags()).not.toContain("TurnCompleted");
+    expect(completed("tu-b")).toMatchObject([{ isError: true, output: "No access" }]);
+
+    agents.state("idle");
+    expect(yield* waitFor("TurnCompleted")).toMatchObject({ status: "completed", costUsd: 0.03, durationMs: 3000 });
+    const said = feed.events.flatMap(({ event }) =>
+      event._tag === "MessageCompleted" && event.parentToolUseId === undefined ? [event.text] : [],
+    );
+    expect(said).toEqual(["Launched both", "One is done", "Both are done"]);
+    expect(tags().filter((tag) => tag === "TurnCompleted")).toHaveLength(1);
+  });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: claude.queryFn }))));
+});
+
+test("an interrupt ends a turn in which only subagents were at work", async () => {
+  const claude = makeManualQuery();
+  const agents = inBackground(claude);
+  const program = Effect.gen(function* () {
+    const { client, params, feed, waitFor } = yield* startManualThread;
+    yield* eventually(() => claude.received.length === 1);
+    agents.state("running");
+    claude.init();
+    agents.starts("a", "tu-a");
+    claude.result([0]);
+    yield* waitFor("ToolStarted");
+    yield* client.interrupt({ params });
+    expect(claude.interrupts()).toBe(1);
+
+    // Nothing of Claude's own was cut short, so there is no other result.
+    agents.ends("a", "tu-a", "stopped", "a");
+    agents.state("idle");
+    expect(yield* waitFor("TurnCompleted")).toMatchObject({ status: "interrupted" });
+    expect(feed.events.map(({ event }) => event._tag)).not.toContain("ToolCompleted");
+  });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: claude.queryFn }))));
+});
+
+test("a subagent that Claude writes to again goes on under the call it was started with", async () => {
+  const claude = makeManualQuery();
+  const agents = inBackground(claude);
+  const program = Effect.gen(function* () {
+    const { feed, waitFor } = yield* startManualThread;
+    yield* eventually(() => claude.received.length === 1);
+    agents.state("running");
+    claude.init();
+    agents.starts("a", "tu-a");
+    agents.ends("a", "tu-a", "completed", "One");
+    agents.starts("a", "tu-message", "SendMessage");
+    agents.ends("a", "tu-message", "completed", "Two");
+    claude.result([0]);
+    agents.state("idle");
+    yield* waitFor("TurnCompleted");
+    const calls = feed.events.flatMap(({ event }) => {
+      if (event._tag === "ToolCompleted") return [[event.toolUseId, event.output]];
+      return event._tag === "SubagentResumed" ? [[event.toolUseId, "resumed"]] : [];
+    });
+    expect(calls).toEqual([
+      ["tu-a", "One"],
+      ["tu-a", "resumed"],
+      ["tu-message", "Launched"],
+      ["tu-a", "Two"],
+    ]);
   });
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: claude.queryFn }))));
 });

@@ -9,6 +9,9 @@ import {
   type PermissionUpdate,
   type Query,
   type SDKMessage,
+  type SDKTaskNotificationMessage,
+  type SDKTaskStartedMessage,
+  type SDKTaskUpdatedMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { type Cause, Context, Deferred, Effect, FiberMap, Layer, Queue, Schema, Stream } from "effect";
@@ -51,6 +54,13 @@ class ClaudeStreamError extends Schema.TaggedError<ClaudeStreamError>()("ClaudeS
   message: Schema.String,
 }) {}
 
+interface Subagent {
+  /** The call it was started with, which all that it says and does is told under. */
+  readonly toolUseId: string;
+  /** It works on by itself, so what its call gave back only says that it was started. */
+  background: boolean;
+}
+
 interface Session {
   readonly threadId: string;
   /** What the SDK takes the user's messages from. */
@@ -59,6 +69,12 @@ interface Session {
   turnId: string | null;
   /** The messages the turn was steered with that Claude has not taken in, by their uuids. */
   readonly unread: Set<string>;
+  /** By the ids that Claude Code gives them. One that is over stays, as Claude can have it go on. */
+  readonly subagents: Map<string, Subagent>;
+  /** How Claude's last run in the turn ended. It goes on by itself once a subagent in the background is done. */
+  lastRun: { readonly error: string | undefined; readonly totalCostUsd: number } | null;
+  /** It says when it is idle. An older Claude Code does not, and is taken to be after each run. */
+  tellsIdle: boolean;
   /** How long Claude has worked on the turn, but for what it does now. */
   durationMs: number;
   /** What the session has cost up to the last turn, of which the SDK only tells the total. Null when not known. */
@@ -69,6 +85,9 @@ interface Session {
   history: string | null;
   readonly approvals: Map<string, Deferred.Deferred<ApprovalResponseInput>>;
 }
+
+/** What Claude Code tells of a subagent's start and end, and of whether it is in the background. */
+type SubagentMessage = SDKTaskStartedMessage | SDKTaskUpdatedMessage | SDKTaskNotificationMessage;
 
 const isPermissionMode = Schema.is(PermissionMode);
 
@@ -194,6 +213,16 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           yield* emit({ _tag: "TurnCompleted", threadId: s.threadId, turnId, status, ...extra });
         });
 
+        /** Ends the turn if nothing is left to do in it: no run, no subagent, and no message that is unread. */
+        const endTurn = Effect.fnUntraced(function* (s: Session) {
+          const { lastRun } = s;
+          if (s.unread.size > 0 || (lastRun === null && !s.interruptRequested)) return;
+          const error = lastRun?.error;
+          const status = s.interruptRequested ? "interrupted" : error === undefined ? "completed" : "error";
+          const costUsd = lastRun === null ? undefined : turnCost(s, lastRun.totalCostUsd);
+          yield* finishTurn(s, status, { error, costUsd, durationMs: s.durationMs });
+        });
+
         /** What a turn has cost, from the session's new total. */
         const turnCost = (s: Session, total: number): number | undefined => {
           // An error at the start or a crash can come without one.
@@ -205,6 +234,50 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           // `/clear` starts over from zero.
           return total < before ? total : total - before;
         };
+
+        const followSubagent = Effect.fnUntraced(function* (s: Session, msg: SubagentMessage) {
+          const { threadId, turnId } = s;
+          const known = s.subagents.get(msg.task_id);
+          switch (msg.subtype) {
+            case "task_started": {
+              if (msg.task_type !== "local_agent" || msg.skip_transcript === true) return;
+              if (known !== undefined) {
+                // Claude wrote to one that was done. Its first call is over, and that of the message is another one.
+                known.background = true;
+                if (turnId === null) return;
+                yield* emit({ _tag: "SubagentResumed", threadId, turnId, toolUseId: known.toolUseId });
+              } else if (msg.tool_use_id !== undefined) {
+                s.subagents.set(msg.task_id, {
+                  toolUseId: msg.tool_use_id,
+                  background: msg.is_backgrounded === true,
+                });
+              }
+              return;
+            }
+            case "task_updated":
+              if (known !== undefined && msg.patch.is_backgrounded === true) known.background = true;
+              return;
+            case "task_notification": {
+              if (known === undefined || !known.background) return;
+              known.background = false;
+              // What the user interrupts ends with the turn.
+              if (turnId === null || (msg.status === "stopped" && s.interruptRequested)) return;
+              yield* emit({
+                _tag: "ToolCompleted",
+                threadId,
+                turnId,
+                toolUseId: known.toolUseId,
+                isError: msg.status !== "completed",
+                output: msg.summary,
+              });
+              return;
+            }
+          }
+        });
+
+        /** Whether what the call gave back only says that a subagent was started. */
+        const startedInBackground = (s: Session, toolUseId: string): boolean =>
+          [...s.subagents.values()].some((subagent) => subagent.background && subagent.toolUseId === toolUseId);
 
         const interruptQuery = (s: Session) => Effect.ignore(Effect.tryPromise(() => s.query.interrupt()));
 
@@ -219,7 +292,21 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
 
           switch (msg.type) {
             case "system": {
-              if (msg.subtype === "init") {
+              if (
+                msg.subtype === "task_started" ||
+                msg.subtype === "task_updated" ||
+                msg.subtype === "task_notification"
+              ) {
+                yield* followSubagent(s, msg);
+              } else if (msg.subtype === "session_state_changed") {
+                s.tellsIdle = true;
+                if (msg.state === "idle") yield* endTurn(s);
+              } else if (msg.subtype === "init") {
+                // Claude goes on, so the run that failed was not the end.
+                if (s.lastRun?.error !== undefined && !s.interruptRequested) {
+                  yield* emit({ _tag: "ProviderError", threadId, message: s.lastRun.error });
+                }
+                s.lastRun = null;
                 yield* emit({
                   _tag: "SessionReady",
                   threadId,
@@ -285,7 +372,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               const content = msg.message.content;
               if (!s.turnId || typeof content === "string") return;
               for (const block of content) {
-                if (block.type !== "tool_result") continue;
+                if (block.type !== "tool_result" || startedInBackground(s, block.tool_use_id)) continue;
                 yield* emit({
                   _tag: "ToolCompleted",
                   threadId,
@@ -317,9 +404,9 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                 }
                 return;
               }
-              const status = s.interruptRequested ? "interrupted" : error === undefined ? "completed" : "error";
-              const costUsd = turnCost(s, msg.total_cost_usd);
-              yield* finishTurn(s, status, { error, costUsd, durationMs: s.durationMs });
+              s.lastRun = { error, totalCostUsd: msg.total_cost_usd };
+              // Subagents in the background may still be at work, and Claude goes on once they are done.
+              if (!s.tellsIdle) yield* endTurn(s);
               return;
             }
           }
@@ -382,7 +469,13 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               cwd,
               additionalDirectories: [attachmentsDirectory],
               // Newer models get no tools to keep a plan with, unless asked for; the page shows what they put in it.
-              env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1", ...process.env, ...environment },
+              // The session's state tells when a turn is over, which its result does not with subagents in the background.
+              env: {
+                CLAUDE_CODE_ENABLE_TODO_TOOLS: "1",
+                ...process.env,
+                CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
+                ...environment,
+              },
               systemPrompt: HRMK_INSTRUCTIONS,
               mcpServers: {
                 [MCP_SERVER_NAME]: {
@@ -417,6 +510,9 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             query,
             turnId: null,
             unread: new Set(),
+            subagents: new Map(),
+            lastRun: null,
+            tellsIdle: false,
             durationMs: 0,
             costUsd: resumeSessionId === undefined || lost ? 0 : null,
             interruptRequested: false,
@@ -441,6 +537,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           if (s.turnId) return yield* new TurnInProgress({ threadId });
           const turnId = crypto.randomUUID();
           s.turnId = turnId;
+          s.lastRun = null;
           s.durationMs = 0;
           s.interruptRequested = false;
           yield* emit(messageSent("TurnStarted", threadId, turnId, input));

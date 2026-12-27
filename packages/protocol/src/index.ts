@@ -346,6 +346,12 @@ export const ToolCompleted = Schema.TaggedStruct("ToolCompleted", {
   ...ToolOutput.fields,
   parentToolUseId: Schema.optional(Schema.String),
 });
+/** The agent had a subagent go on that was done. `toolUseId` is the call it was started with, which completes again. */
+export const SubagentResumed = Schema.TaggedStruct("SubagentResumed", {
+  threadId: Schema.String,
+  turnId: Schema.String,
+  toolUseId: Schema.String,
+});
 export const ApprovalRequested = Schema.TaggedStruct("ApprovalRequested", {
   threadId: Schema.String,
   requestId: Schema.String,
@@ -885,6 +891,7 @@ export const AppEvent = Schema.Union([
   MessageCompleted,
   ToolStarted,
   ToolCompleted,
+  SubagentResumed,
   ApprovalRequested,
   ApprovalResolved,
   TurnCompleted,
