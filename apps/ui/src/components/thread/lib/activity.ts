@@ -6,6 +6,7 @@ import {
   summarizeToolInput,
 } from "../../../parsers/ToolCallParser";
 import type { AssistantMessageItem, ThinkingItem, TimelineItem, ToolCallItem } from "../../../state/Timeline";
+import { durationLabel } from "../../kit/lib/durationLabel";
 
 /** What the agent does on its way to an answer: its thoughts, its tool calls, and all that its subagents do and say. */
 export type ActivityItem = ThinkingItem | ToolCallItem | AssistantMessageItem;
@@ -225,9 +226,5 @@ export const activityDuration = (items: ReadonlyArray<ActivityItem>, startedAt: 
   // Calls that ran side by side don't end in the order they are listed.
   const endedAt = items.reduce((latest, { at }) => Math.max(latest, epochMillis(at)), 0);
   const total = Math.floor((endedAt - epochMillis(startedAt)) / 1000);
-  if (total < 1) return null;
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  return minutes > 0 ? `${minutes}m ${total % 60}s` : `${total}s`;
+  return total < 1 ? null : durationLabel(total);
 };
