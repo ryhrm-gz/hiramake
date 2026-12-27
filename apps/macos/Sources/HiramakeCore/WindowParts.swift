@@ -84,7 +84,7 @@ public struct WorktreeGitState: Decodable, Equatable, Sendable {
 
 /// What the side panel shows of a worktree.
 public enum SidePanelTab: RawRepresentable, Decodable, Hashable, Sendable {
-  case changes, pullRequest, files, history
+  case changes, pullRequest, files, history, resources
   /// The tab of one terminal, by its number. There can be many.
   case terminal(Int)
 
@@ -94,6 +94,7 @@ public enum SidePanelTab: RawRepresentable, Decodable, Hashable, Sendable {
     case "pullRequest": self = .pullRequest
     case "files": self = .files
     case "history": self = .history
+    case "resources": self = .resources
     default:
       guard rawValue.hasPrefix(Self.terminalPrefix), let number = Int(rawValue.dropFirst(Self.terminalPrefix.count))
       else { return nil }
@@ -107,6 +108,7 @@ public enum SidePanelTab: RawRepresentable, Decodable, Hashable, Sendable {
     case .pullRequest: "pullRequest"
     case .files: "files"
     case .history: "history"
+    case .resources: "resources"
     case .terminal(let number): "\(Self.terminalPrefix)\(number)"
     }
   }
@@ -130,6 +132,7 @@ public struct SidePanelTabs: Decodable, Equatable, Sendable {
     case .pullRequest: return "プルリクエスト"
     case .files: return "ファイル"
     case .history: return "履歴"
+    case .resources: return "リソース"
     case .terminal:
       let terminals = items.filter { if case .terminal = $0 { true } else { false } }
       let index = terminals.firstIndex { $0 == tab } ?? 0

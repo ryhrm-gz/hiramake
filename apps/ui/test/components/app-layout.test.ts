@@ -124,7 +124,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
       tabs: { items: [], active: null },
       width: defaultLayout.sidePanelWidth,
     });
-    for (const name of ["変更", "プルリクエスト", "ファイル", "履歴", "ターミナル"]) s.expect(launcherButton(name)).toExist();
+    for (const name of ["変更", "プルリクエスト", "ファイル", "履歴", "リソース", "ターミナル"]) s.expect(launcherButton(name)).toExist();
 
     // What is picked there opens in a tab
     s.click(launcherButton("ファイル")).resolve(SaveLayout, Component.noop);

@@ -13,6 +13,7 @@ import {
   liveWorkspaceReconnectingLayer,
   sampleThreadsLayer,
 } from "../../fixtures/live";
+import { resourcesLayer } from "../../fixtures/resources";
 import { makeTerminalInfo, terminalsLayer, terminalSocketLayer } from "../../fixtures/terminal";
 import {
   FEAT_WORKTREE,
@@ -73,6 +74,7 @@ const platform = Layer.mergeAll(
   fileQueriesLayer(),
   terminalsLayer([makeTerminalInfo("terminal-1"), makeTerminalInfo("terminal-2")]),
   terminalSocketLayer(),
+  resourcesLayer(),
   providerModelsLayer(sampleProviderCatalog),
   appCommandsLayer({ pickedDirectory: "/Users/me/src/new-project", confirmRemove: true }),
   fakeServerLayer,
@@ -189,6 +191,16 @@ export const AppCases = Case.make(AppNoDeps, {
       sidePanelOpen: true,
       sidePanelShown: true,
       sidePanelTabs: { [FIXTURE_CWD]: { items: ["terminal-1", "terminal-2"], active: "terminal-1" } },
+    }),
+    layer: sample,
+  },
+  resources: {
+    props,
+    model: model({
+      ...mainThread,
+      sidePanelOpen: true,
+      sidePanelShown: true,
+      sidePanelTabs: { [FIXTURE_CWD]: { items: ["terminal-1", "resources"], active: "resources" } },
     }),
     layer: sample,
   },

@@ -14,6 +14,7 @@ import { appCommandsLayer, providerModelsLayer, threadCommandsLayer } from "../s
 import { fileQueriesLayer } from "../src/fixtures/files";
 import { gitLayer, makeGitStatus, modifiedFile, stagedFile } from "../src/fixtures/git";
 import { liveThreadsLayer, liveWorkspaceLayer } from "../src/fixtures/live";
+import { resourcesLayer } from "../src/fixtures/resources";
 import { makeTerminalInfo, terminalsLayer, terminalSocketLayer } from "../src/fixtures/terminal";
 import {
   approval,
@@ -266,6 +267,7 @@ test("App: live MessageDelta stream and ResizedSidePanel isolate unrelated panel
       fileQueriesLayer({ contents: {} }),
       terminalsLayer([makeTerminalInfo("terminal-1", { cwd: wtPath })]),
       terminalSocketLayer(),
+      resourcesLayer([]),
       appCommandsLayer({}),
       emptyHttpClientLayer,
     ).pipe(Layer.provideMerge(TestHost.layer()));

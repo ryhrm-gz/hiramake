@@ -31,6 +31,7 @@ import {
 } from "../../../src/services/GitQueries";
 import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../../../src/services/TerminalQueries";
 import { SaveLayout } from "../../../src/services/LayoutStore";
+import { LiveResources } from "../../../src/services/ResourceQueries";
 import { SaveOpenTabs } from "../../../src/services/OpenTabsStore";
 import { quietAppLayer } from "../../../src/fixtures/commands";
 import { pullRequestLayer } from "../../../src/fixtures/pullRequest";
@@ -71,6 +72,7 @@ export const unusedGitLayers = Layer.mergeAll(
   OpenInEditor.toLayer(() => Effect.void),
   OpenInTerminal.toLayer(() => Effect.void),
   CopyText.toLayer(({ text }) => Effect.succeed({ text })),
+  LiveResources.toLayer(() => Effect.succeed([])),
   quietAppLayer,
   SaveOpenTabs.toLayer(() => Effect.void),
   SaveLayout.toLayer(() => Effect.void),

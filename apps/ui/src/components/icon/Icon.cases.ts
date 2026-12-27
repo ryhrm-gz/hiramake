@@ -48,6 +48,7 @@ import photoSvg from "./svg/photo.svg" with { type: "text" };
 import playSvg from "./svg/play.svg" with { type: "text" };
 import playCircleSvg from "./svg/play-circle.svg" with { type: "text" };
 import plusSvg from "./svg/plus.svg" with { type: "text" };
+import pulseSvg from "./svg/pulse.svg" with { type: "text" };
 import questionSvg from "./svg/question.svg" with { type: "text" };
 import quoteSvg from "./svg/quote.svg" with { type: "text" };
 import refreshSvg from "./svg/refresh.svg" with { type: "text" };
@@ -131,6 +132,7 @@ const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly svg: string
   { name: "play", svg: playSvg },
   { name: "play-circle", svg: playCircleSvg },
   { name: "plus", svg: plusSvg },
+  { name: "pulse", svg: pulseSvg },
   { name: "question", svg: questionSvg },
   { name: "quote", svg: quoteSvg },
   { name: "refresh", svg: refreshSvg },

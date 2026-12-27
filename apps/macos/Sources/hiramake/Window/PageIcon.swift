@@ -37,6 +37,7 @@ enum PageIcon: String {
   case play = "play"
   case playCircle = "play-circle"
   case plus = "plus"
+  case pulse = "pulse"
   case question = "question"
   case quote = "quote"
   case refresh = "refresh"

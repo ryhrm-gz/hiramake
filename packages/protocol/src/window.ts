@@ -89,8 +89,11 @@ export type WorktreeGitState = typeof WorktreeGitState.Type;
 export const TerminalTab = Schema.TemplateLiteral(["terminal-", Schema.Int]);
 export type TerminalTab = typeof TerminalTab.Type;
 
-/** What the side panel shows of a worktree. */
-export const SidePanelTab = Schema.Union([Schema.Literals(["changes", "pullRequest", "files", "history"]), TerminalTab]);
+/** What the side panel shows of a worktree. `resources` is the same in each: what all of hiramake uses. */
+export const SidePanelTab = Schema.Union([
+  Schema.Literals(["changes", "pullRequest", "files", "history", "resources"]),
+  TerminalTab,
+]);
 export type SidePanelTab = typeof SidePanelTab.Type;
 
 /** The tabs open in a worktree's side panel. Only without any is none of them active. */

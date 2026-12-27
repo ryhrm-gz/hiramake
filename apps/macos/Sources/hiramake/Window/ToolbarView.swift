@@ -175,6 +175,7 @@ private struct PanelTabMenu: View {
         MenuAction("プルリクエスト", icon: SidePanelTab.pullRequest.icon) { onPick(.pullRequest) },
         MenuAction("ファイル", icon: SidePanelTab.files.icon) { onPick(.files) },
         MenuAction("履歴", icon: SidePanelTab.history.icon) { onPick(.history) },
+        MenuAction("リソース", icon: SidePanelTab.resources.icon) { onPick(.resources) },
         MenuAction("ターミナル", icon: SidePanelTab.terminalIcon, action: onNewTerminal),
       ],
     ]
@@ -202,6 +203,7 @@ extension SidePanelTab {
     case .pullRequest: .gitPullRequest
     case .files: .folder
     case .history: .history
+    case .resources: .pulse
     case .terminal: Self.terminalIcon
     }
   }
