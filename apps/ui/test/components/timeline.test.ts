@@ -83,7 +83,7 @@ test("ThreadTimeline loads the thread's items, and draws the list once they are 
       subagent: null,
       shown: true,
     });
-    s.expect(HtmlLocator.role("status")).toHaveText("会話を読み込み中…");
+    s.expect(HtmlLocator.role("status")).toHaveText("スレッドを読み込み中…");
     const items = [userMessage("First prompt")];
     s.loaded("items", items).expect(HtmlLocator.role("status")).toBeAbsent();
     expect(childProps(s, TimelineList)).toEqual({

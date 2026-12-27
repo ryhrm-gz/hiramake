@@ -456,7 +456,7 @@ export class ConfirmDeleteThread extends Command.Service<ConfirmDeleteThread>()(
           characters.length > DIALOG_TITLE_LENGTH ? `${characters.slice(0, DIALOG_TITLE_LENGTH).join("")}…` : title;
         return dialog.ask({
           message: `スレッド「${shown}」を削除しますか？`,
-          detail: `${running ? "実行中の処理は中断されます。" : ""}会話の履歴と添付ファイルが削除され、元に戻せません。`,
+          detail: `${running ? "実行中の処理は中断されます。" : ""}履歴と添付ファイルが削除され、元に戻せません。`,
         });
       };
     }),

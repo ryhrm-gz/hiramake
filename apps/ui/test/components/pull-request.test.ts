@@ -47,14 +47,14 @@ test("offers to create a pull request, and says why nothing is known of one", ()
     Effect.gen(function* () {
       const none = yield* openPanel({ pullRequest: null, problem: null });
       none
-        .click(button("プルリクエストを作成"))
+        .click(button("PR を作成"))
         .emitted(PullRequestPanelEvents.PickedOperation({ operation: "createPullRequest" }));
 
       // Not of the branch that is checked out now.
       const other = yield* openWith({ branch: "old" });
-      other.expect(button("プルリクエストを作成")).toExist();
+      other.expect(button("PR を作成")).toExist();
       const unchanged = yield* openPanel({ pullRequest: null, problem: null }, { commitsAheadOfBase: 0 });
-      unchanged.expect(button("プルリクエストを作成")).toBeAbsent();
+      unchanged.expect(button("PR を作成")).toBeAbsent();
 
       const loggedOut = yield* openPanel({ pullRequest: null, problem: "loggedOut" });
       loggedOut.expect(Locator.text("GitHub にログインしていません")).toExist();

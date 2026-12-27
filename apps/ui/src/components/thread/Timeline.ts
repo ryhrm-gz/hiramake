@@ -222,8 +222,8 @@ export const ThreadTimeline = Html.component({
   },
   view: (h) =>
     AsyncResult.match(h.queries.items, {
-      onInitial: () => LoadingState(h, "会話を読み込み中…"),
-      onFailure: () => CenterState(h, { text: "会話を読み込めませんでした。", alert: true }),
+      onInitial: () => LoadingState(h, "スレッドを読み込み中…"),
+      onFailure: () => CenterState(h, { text: "スレッドを読み込めませんでした。", alert: true }),
       onSuccess: ({ value: items }) => {
         const { threadId, provider, cwd, activeTurnId, subagent, mentionable, threads, shown } = h.props;
         const steps = subagentSteps(items, cwd);

@@ -14,7 +14,7 @@ import {
   RerunFailedChecks,
 } from "../../services/PullRequestQueries";
 import { paneErrorClass, paneNoticeClass } from "../files/lib/styles";
-import { canRunGitOperation, GitOperation, pullRequestOf } from "../git/lib/gitOperations";
+import { canRunGitOperation, GIT_OPERATION_LABELS, GitOperation, pullRequestOf } from "../git/lib/gitOperations";
 import { CenterState, LoadingState, ReadFailure } from "../kit/CenterState";
 import { buttonClass } from "../kit/lib/styles";
 import { PullRequestPanelEvents, PullRequestPanelMessage, PullRequestPanelModel } from "./lib/PullRequestPanelModel";
@@ -176,7 +176,7 @@ const NoPullRequest = (
           onPress: PullRequestPanelMessage.ClickedOperation({ operation: "createPullRequest" }),
         })
           .class(buttonClass("primary"))
-          .children("プルリクエストを作成")
+          .children(GIT_OPERATION_LABELS.createPullRequest)
       : problem !== null &&
           problem !== "noRemote" &&
           Button(h, { props: { disabled: busy }, onPress: PullRequestPanelMessage.ClickedRefresh() })

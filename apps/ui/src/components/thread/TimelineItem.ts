@@ -442,4 +442,4 @@ const ErrorNotice = <M>(h: Html.H<M>, item: ErrorNoticeItem) =>
 const SessionRebuiltNotice = <M>(h: Html.H<M>) =>
   h.div
     .class("px-2 text-sm text-tx-2")
-    .children("エージェント側に会話の記録が残っていなかったため、保存済みの履歴を渡して再開しました。");
+    .children("エージェント側にスレッドの記録が残っていなかったため、保存済みの履歴を渡して再開しました。");
