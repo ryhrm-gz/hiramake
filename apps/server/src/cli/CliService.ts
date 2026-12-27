@@ -146,6 +146,8 @@ export class CliService extends Context.Service<
         readonly worktree?: boolean | undefined;
       },
     ): Effect.Effect<Delegated, CommandFailed>;
+    /** Ends the turn of a thread, and for an agent only that of one that works for it. False if none ran. */
+    stopThread(caller: Caller, threadId: string): Effect.Effect<{ stopped: boolean }, CommandFailed>;
     sendMessage(caller: Caller, threadId: string, text: string): Effect.Effect<{ thread: CliThread }, CommandFailed>;
     readThread(
       threadId: string,
@@ -365,6 +367,19 @@ export class CliService extends Context.Service<
         return { threadId, worktree: own };
       });
 
+      const stopThread = Effect.fn("CliService.stopThread")(function* (caller: Caller, threadId: string) {
+        const from = yield* askedByUser(caller);
+        const thread = yield* findThread(yield* store.workspace, threadId);
+        if (from !== null && thread.delegatedBy !== from.threadId) {
+          return yield* failed(
+            "You can only stop a thread that you handed work to with `hrmk thread delegate`. Tell the user, who can stop any thread in the app",
+          );
+        }
+        if (thread.activeTurnId === null) return { stopped: false };
+        yield* providers.interrupt(threadId).pipe(explained);
+        return { stopped: true };
+      });
+
       const sendMessage = Effect.fn("CliService.sendMessage")(function* (
         caller: Caller,
         threadId: string,
@@ -417,6 +432,7 @@ export class CliService extends Context.Service<
         listThreads,
         startThread,
         delegate,
+        stopThread,
         sendMessage,
         readThread,
       });

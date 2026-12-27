@@ -9,6 +9,7 @@ import {
   showDelegated,
   showProjects,
   showStatus,
+  showStopped,
   showThreads,
   showWorktrees,
 } from "./output";
@@ -249,6 +250,13 @@ const threadDelegate = Command.make(
   }),
 ).pipe(Command.withDescription("Have a model that the user mentioned do a part of the work, and report back"));
 
+const threadStop = Command.make("stop", { thread: threadId, json }, ({ thread, json }) =>
+  Effect.flatMap(
+    ask((server) => server.stopThread({ params: { threadId: thread } })),
+    (stopped) => print(stopped, json, showStopped),
+  ),
+).pipe(Command.withDescription("Stop the work that you handed over to a thread"));
+
 const threadSend = Command.make(
   "send",
   {
@@ -297,7 +305,7 @@ export const hrmk = Command.make("hrmk").pipe(
     ),
     Command.make("thread").pipe(
       Command.withDescription("Manage threads"),
-      Command.withSubcommands([threadList, threadStart, threadDelegate, threadSend, threadRead]),
+      Command.withSubcommands([threadList, threadStart, threadDelegate, threadStop, threadSend, threadRead]),
       Command.provide(Server.layer),
     ),
   ]),

@@ -39,7 +39,7 @@ A model in the user's message, such as `@model:antigravity/gemini-4-neon`, is th
 - Write the prompt as for any new thread (above).
 - The title is shown to the user: a few words, in their language.
 - Give `--effort` (`low`, `medium`, `high`, `xhigh` or `max`) if the user said how hard that model should think, as in "have @model:antigravity/gemini-4-neon check it on high". With several models, give each only what was said for it. Otherwise leave it out, and don't choose one by how hard the work looks: the default in the user's settings applies, not the effort of this thread. A model that doesn't have the level uses the nearest one it has.
-- The command returns at once. When nothing is left for you to do until the report, say what you handed over and end your turn. Don't poll. The report comes as a message, and you go on with the request then. If the user stops the model, there is none.
+- The command returns at once. When nothing is left for you to do until the report, say what you handed over and end your turn. Don't poll. The report comes as a message, and you go on with the request then.
 - The report is the model's last message. Below it hiramake lists the files that differ from when you handed the work over. Check both before you tell the user that it is done. A check that failed is a finding to act on, not a failure of the model to do the work.
 - For a correction, send it a message with `hrmk thread send <id>`. You get another report.
 - With several models, each reports on its own. If you need all of the reports, end your turn again until the last one is there.
@@ -58,6 +58,12 @@ With `--worktree` it works in a new worktree of its own:
 - The worktree starts from the commit that is checked out here. Your uncommitted changes are not in it: commit what it needs first, or leave `--worktree` out.
 - Its work is not in your folder. The report names the worktree and its branch: `git merge <branch>` brings over what it committed, and you can read its files there.
 - The user sees the worktree in the app and removes it there. Don't remove it yourself.
+
+### Stopping it
+
+    hrmk thread stop <id>
+
+Stop a model whose work is no longer needed, such as when the user changed the request. No report comes from one that was stopped, by you or by the user or because the app was restarted: your next message says which were, so that you don't wait for them. Don't hand that work over again unless the user asks for it.
 
 ## A thread the user mentioned
 

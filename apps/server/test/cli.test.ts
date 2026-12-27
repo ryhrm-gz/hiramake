@@ -457,6 +457,41 @@ test("a delegate in a worktree of its own starts from the agent's commit, and it
     }),
   ));
 
+test("an agent stops only what it handed over, and hears with its next message of work that was stopped", () =>
+  run((claude) =>
+    Effect.gen(function* () {
+      const agents = () => claude.sessions.filter(isAgent);
+      const providers = yield* ProviderService;
+      const repo = yield* setup();
+      const { threadId, cli } = yield* userThread(repo, "quick");
+      yield* until(isIdle(threadId));
+      const other = yield* userThread(repo);
+      const refused = yield* Effect.flip(cli.stopThread({ params: { threadId: other.threadId } }));
+      expect(refused.message).toContain("You can only stop a thread that you handed work to");
+
+      const { threadId: delegateId } = yield* cli.delegate({ payload: { to: opus, title: "Look", text: "slow look" } });
+      yield* until(Effect.sync(() => agents()[2]?.messages.length === 1));
+      expect(yield* cli.stopThread({ params: { threadId: delegateId } })).toEqual({ stopped: true });
+      yield* until(stateOf(threadId).pipe(Effect.map(({ delegates }) => delegates.length === 0)));
+      yield* until(isIdle(delegateId));
+      expect(yield* cli.stopThread({ params: { threadId: delegateId } })).toEqual({ stopped: false });
+      // The user stops any.
+      const user = yield* cliOf({ _tag: "Terminal", cwd: repo });
+      expect(yield* user.stopThread({ params: { threadId: other.threadId } })).toEqual({ stopped: true });
+
+      yield* providers.steerTurn(threadId, { text: "go on" });
+      yield* until(Effect.sync(() => agents()[0]!.messages.length === 2));
+      expect(agents()[0]!.messages[1]).toStartWith(
+        `go on\n\n<stopped_delegates>\n"Look" (opus, thread ${delegateId})\n</stopped_delegates>\n\nThis work that you handed over was stopped`,
+      );
+      // Once is enough.
+      yield* until(isIdle(threadId));
+      yield* providers.steerTurn(threadId, { text: "and on" });
+      yield* until(Effect.sync(() => agents()[0]!.messages.length === 3));
+      expect(agents()[0]!.messages[2]).toBe("and on");
+    }),
+  ));
+
 test("work is not handed on, nor from a terminal, nor without end", () =>
   run(() =>
     Effect.gen(function* () {

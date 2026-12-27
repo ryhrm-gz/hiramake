@@ -12,7 +12,7 @@ The command line tool of hiramake, the app that runs coding agents in git worktr
 Read the guide before you act:
 
 - \`hrmk instructions worktree\`: create or remove a worktree or a branch
-- \`hrmk instructions thread\`: start another agent, follow it, or send it a message
+- \`hrmk instructions thread\`: start another agent, hand work to a model, follow it, send it a message, or stop it
 
 Creating, starting and sending need an explicit request of the user's. To look is always fine:
 

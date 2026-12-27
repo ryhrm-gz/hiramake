@@ -54,6 +54,11 @@ export const showDelegated = ({ threadId, worktree }: Delegated): string =>
     "Its report comes to you as a message. Once you have nothing else to do, end your turn: don't wait for it.",
   ].join("\n");
 
+export const showStopped = ({ stopped }: { readonly stopped: boolean }): string =>
+  stopped
+    ? "stopped\nNo report comes from it. What it did until now is in its folder."
+    : "It was not at work, so there was nothing to stop.";
+
 const threadFields = ({ id, title, provider, model, status, path, queuedMessages }: CliThread) => ({
   thread: id,
   title,

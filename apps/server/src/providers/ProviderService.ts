@@ -254,7 +254,8 @@ export class ProviderService extends Context.Service<
         }
         yield* store.append({ _tag: "ThreadStopped", threadId: thread.threadId });
       }
-      // No delegate is at work any more. As after any turn that was cut short, it is the user who has the agent go on.
+      // No delegate is at work any more. As after any turn that was cut short, it is the user who has the agent go on,
+      // and the agent hears of it with that message (`stoppedDelegates`).
       yield* store.appendFrom(({ threads }) =>
         [...threads.values()].flatMap(({ threadId, delegates }) =>
           delegates.map(
@@ -270,6 +271,32 @@ export class ProviderService extends Context.Service<
           Effect.map((files): TurnInput => ({ text, files, gitAction, fromThread, report, outcome })),
         );
 
+      /**
+       * The delegates of the thread that ended without a report since the last message to its agent, which knows
+       * nothing of that yet.
+       */
+      const stoppedDelegates = Effect.fnUntraced(function* ({ threadId, delegatedBy, delegates }: ThreadState) {
+        // Whoever was handed work has none to hand on.
+        if (delegatedBy !== null) return [];
+        const events = (yield* store.threadEvents(threadId, 0)).map(({ event }) => event);
+        const last = events.findLastIndex(({ _tag }) => _tag === "TurnStarted" || _tag === "TurnSteered");
+        const stopped = new Set(
+          events
+            .slice(last + 1)
+            .flatMap((event) =>
+              event._tag === "DelegateEnded" && event.status === "interrupted" ? [event.delegateId] : [],
+            ),
+        );
+        return [...stopped]
+          .filter((delegateId) => !delegates.includes(delegateId))
+          .flatMap((delegateId) => {
+            const started = events.findLast(
+              (event) => event._tag === "DelegateStarted" && event.delegate.threadId === delegateId,
+            );
+            return started?._tag === "DelegateStarted" ? [started.delegate] : [];
+          });
+      });
+
       /** The message as the thread's adapter takes it, with what its agent is to know with it. */
       const openMessage = Effect.fnUntraced(function* (threadId: string, message: OutgoingMessage) {
         const turn = yield* openFiles(message);
@@ -281,6 +308,7 @@ export class ProviderService extends Context.Service<
           ...turn,
           delegated:
             by !== undefined && by.threadId === thread.delegatedBy ? { ownWorktree: by.cwd !== thread.cwd } : undefined,
+          stopped: yield* stoppedDelegates(thread),
         } satisfies TurnInput;
       });
 

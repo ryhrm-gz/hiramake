@@ -179,6 +179,15 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
     success: Delegated,
     error: CommandFailed,
   }),
+  /** Ends the turn that runs in a thread. An agent may only stop what works for it. */
+  HttpApiEndpoint.post("stopThread", "/threads/:threadId/stop", {
+    params: { threadId: Schema.String },
+    success: Schema.Struct({
+      /** False if no turn ran in it. */
+      stopped: Schema.Boolean,
+    }),
+    error: CommandFailed,
+  }),
   /** Starts a turn with the message, once the running one is over if there is one. */
   HttpApiEndpoint.post("sendMessage", "/threads/:threadId/messages", {
     params: { threadId: Schema.String },

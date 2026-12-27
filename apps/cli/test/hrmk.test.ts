@@ -197,3 +197,12 @@ test("work is handed to a model by its name or as the user mentioned it", async 
   expect(missingPrompt.code).toBe(1);
   expect(asked).toEqual([]);
 });
+
+test("the work of a thread is stopped, and it says if there was none", async () => {
+  answer = { body: { stopped: true } };
+  expect((await hrmk(["thread", "stop", "t2"])).out).toStartWith("stopped\nNo report comes from it.");
+  expect(asked.splice(0)).toEqual([{ token: "Bearer callers-token", what: "POST /cli/threads/t2/stop", body: null }]);
+  answer = { body: { stopped: false } };
+  expect((await hrmk(["thread", "stop", "t2"])).out).toBe("It was not at work, so there was nothing to stop.");
+  expect((await hrmk(["thread", "stop", "t2", "--json"])).out).toBe('{\n  "stopped": false\n}');
+});

@@ -3,6 +3,7 @@ import {
   ApprovalNotFound,
   type Attachment,
   type Decision,
+  type Delegate,
   type DelegateReport,
   type EffortLevel,
   EffortLevels,
@@ -109,6 +110,8 @@ export interface TurnInput {
   readonly report?: DelegateReport | undefined;
   /** What the server found of the work that `report` is about. */
   readonly outcome?: DelegateOutcome | undefined;
+  /** The delegates of the thread that were stopped since its last message, of which its agent has not heard. */
+  readonly stopped?: ReadonlyArray<Delegate> | undefined;
 }
 
 /** What a delegate did, as the server finds it without the delegate's word for it. */
@@ -119,13 +122,19 @@ export interface DelegateOutcome {
   readonly worktree: { readonly path: string; readonly branch: string } | null;
 }
 
-/** The text as the agent gets it. What the user did not write says so, or it would pass for the user's word. */
-export const textForAgent = ({ text, fromThread, delegated, report, outcome }: TurnInput): string =>
-  report !== undefined
-    ? reportText(text, report, outcome)
-    : fromThread !== undefined
-      ? textFromAgent(text, fromThread, delegated)
-      : textWithMentions(text);
+/**
+ * The text as the agent gets it. What the user did not write says so, or it would pass for the user's word. With it
+ * comes the word of delegates that will not report.
+ */
+export const textForAgent = ({ text, fromThread, delegated, report, outcome, stopped = [] }: TurnInput): string => {
+  const message =
+    report !== undefined
+      ? reportText(text, report, outcome)
+      : fromThread !== undefined
+        ? textFromAgent(text, fromThread, delegated)
+        : textWithMentions(text);
+  return stopped.length === 0 ? message : `${message}\n\n${stoppedNote(stopped)}`;
+};
 
 /**
  * The text, and after it what to do about the models and threads that it names. What it quotes names none: an agent may
@@ -245,6 +254,19 @@ The agent of another hiramake thread ${delegated === undefined ? "sent this mess
       : `\n\n${delegateNote(delegated.ownWorktree)}`
   }
 </sent_by_agent>`;
+
+/** That nothing more comes from delegates that were stopped, or the agent would wait for them, or think them done. */
+const stoppedNote = (stopped: ReadonlyArray<Delegate>): string => {
+  const one = stopped.length === 1;
+  const names = stopped.map(
+    ({ threadId, title, provider, model }) => `"${title}" (${model ?? provider}, thread ${threadId})`,
+  );
+  return `<stopped_delegates>
+${names.join("\n")}
+</stopped_delegates>
+
+${one ? "This work that you handed over was" : "These pieces of work that you handed over were"} stopped before ${one ? "it was" : "they were"} done: the user stopped ${one ? "it" : "them"}, or you did, or the app was restarted. No report comes, so don't wait for one. What was done until then is in its folder and in \`hrmk thread read ${stopped[0]!.threadId}\`. Don't hand ${one ? "it" : "them"} over again unless the user asks for that.`;
+};
 
 /** The event of a message sent to an agent: `TurnStarted` with a turn's first, and `TurnSteered` with any other. */
 export const messageSent = <Tag extends "TurnStarted" | "TurnSteered">(
