@@ -3,6 +3,7 @@ import { SqlClient, SqlSchema } from "effect/sql";
 import {
   AgentPermissionModeSeq,
   AppEvent,
+  ContextUsage,
   applyStoredEvent,
   emptyWorkspace,
   type EventMessage,
@@ -100,6 +101,7 @@ const ThreadRow = Schema.Struct({
   queuedMessages: Schema.fromJsonString(Schema.Array(QueuedMessage)),
   pendingApprovals: Schema.fromJsonString(Schema.Array(PendingApproval)),
   delegates: Schema.fromJsonString(Schema.Array(Schema.String)),
+  context: Schema.NullOr(Schema.fromJsonString(ContextUsage)),
 });
 
 const SettingsRow = Schema.Struct({
@@ -152,8 +154,14 @@ const make = Effect.gen(function* () {
     if (next.settings !== workspace.settings) yield* saveSettings(next);
   });
 
-  /** Only deltas of what is still streaming are in the log, so going by type finds them at once. */
-  const deleteDeltas = (event: typeof AppEvent.Type) => {
+  /**
+   * Deletes what the event takes the place of. Only deltas of what is still streaming and one `ContextUpdated` for each
+   * thread are in the log, so going by type finds them at once.
+   */
+  const deleteSuperseded = (event: typeof AppEvent.Type) => {
+    if (event._tag === "ContextUpdated") {
+      return sql`DELETE FROM events INDEXED BY events_type WHERE type = ${event._tag} AND thread_id = ${event.threadId}`;
+    }
     if (event._tag !== "MessageCompleted" && event._tag !== "ThinkingCompleted") return Effect.void;
     const deltas = event._tag === "MessageCompleted" ? "MessageDelta" : "ThinkingDelta";
     return sql`DELETE FROM events INDEXED BY events_type WHERE type = ${deltas} AND thread_id = ${event.threadId}
@@ -187,7 +195,7 @@ const make = Effect.gen(function* () {
       const at = DateTime.formatIso(yield* DateTime.now);
       const { stored, next } = yield* sql.withTransaction(
         Effect.gen(function* () {
-          yield* deleteDeltas(event);
+          yield* deleteSuperseded(event);
           const [inserted] = yield* sql<{ readonly seq: number }>`INSERT INTO events ${sql.insert({
             threadId: event._tag === "ThreadDeleted" ? null : threadId,
             type: event._tag,

@@ -639,6 +639,29 @@ test("antigravity approval deny selects reject_once, handles failed tools, and r
   );
 });
 
+test("antigravity tells how much of the context a thread takes, once it takes any", async () => {
+  const { factory } = makeFakeAcpTransportFactory({
+    onPrompt: async ({ emitUpdate }) => {
+      emitUpdate({ sessionUpdate: "usage_update", used: 0, size: 1_048_576 });
+      emitUpdate({ sessionUpdate: "usage_update", used: 11_950, size: 1_048_576 });
+      emitUpdate({ sessionUpdate: "usage_update", used: 11_950, size: 1_048_576 });
+      emitUpdate({ sessionUpdate: "usage_update", used: "many" });
+      return { stopReason: "end_turn" };
+    },
+  });
+  await run(
+    factory,
+    Effect.gen(function* () {
+      const { client, threadId, feed } = yield* openThread();
+      yield* client.sendTurn({ params: { threadId }, payload: { text: "go" } });
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
+      expect(feed.events.flatMap(({ event }) => (event._tag === "ContextUpdated" ? [event.context] : []))).toEqual([
+        { usedTokens: 11_950, maxTokens: 1_048_576, autoCompact: null, parts: null },
+      ]);
+    }),
+  );
+});
+
 test("antigravity interrupt cancels pending approval, notifies session/cancel, and permits follow-up turns", async () => {
   const cancels: Array<number> = [];
   const outcomes: Array<unknown> = [];

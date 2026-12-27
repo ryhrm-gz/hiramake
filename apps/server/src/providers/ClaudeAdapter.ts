@@ -22,6 +22,7 @@ import {
   ThreadNotFound,
   TurnInProgress,
   type AppEvent,
+  ContextUsage,
   type EffortLevel,
   isEffortLevel,
   PermissionMode,
@@ -47,6 +48,7 @@ import {
   messageSent,
   UsageReadFailed,
 } from "./ProviderAdapter";
+import { claudeContextUsage } from "./claudeContext";
 import { claudeUsageWindows } from "./claudeUsage";
 import { sessionHistory } from "./sessionHistory";
 
@@ -66,6 +68,10 @@ interface Session {
   /** What the SDK takes the user's messages from. */
   readonly input: Queue.Queue<SDKUserMessage, Cause.Done>;
   readonly query: Query;
+  /** Asks for the context to be read. One that waits stands for all that come before it is done. */
+  readonly contextReads: Queue.Queue<void, Cause.Done>;
+  /** What was read last. */
+  context: ContextUsage | null;
   turnId: string | null;
   /** The messages the turn was steered with that Claude has not taken in, by their uuids. */
   readonly unread: Set<string>;
@@ -90,6 +96,7 @@ interface Session {
 type SubagentMessage = SDKTaskStartedMessage | SDKTaskUpdatedMessage | SDKTaskNotificationMessage;
 
 const isPermissionMode = Schema.is(PermissionMode);
+const isSameContext = Schema.toEquivalence(Schema.NullOr(ContextUsage));
 
 /** Asks the SDK for a change, and fails with the reason it gives. */
 const request = (call: () => Promise<unknown>): Effect.Effect<unknown, string> =>
@@ -298,6 +305,19 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                 msg.subtype === "task_notification"
               ) {
                 yield* followSubagent(s, msg);
+              } else if (msg.subtype === "compact_boundary") {
+                const { pre_tokens, post_tokens } = msg.compact_metadata;
+                yield* emit({
+                  _tag: "ContextCompacted",
+                  threadId,
+                  beforeTokens: pre_tokens,
+                  afterTokens: post_tokens ?? null,
+                });
+                readContext(s);
+              } else if (msg.subtype === "status") {
+                if (msg.compact_result !== "failed") return;
+                const reason = msg.compact_error === undefined ? "" : `: ${msg.compact_error}`;
+                yield* emit({ _tag: "ProviderError", threadId, message: `会話を圧縮できませんでした${reason}` });
               } else if (msg.subtype === "session_state_changed") {
                 s.tellsIdle = true;
                 if (msg.state === "idle") yield* endTurn(s);
@@ -321,6 +341,8 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             }
             case "stream_event": {
               const ev = msg.event;
+              // A subagent has a context of its own.
+              if (ev.type === "message_stop" && parentToolUseId === undefined) readContext(s);
               if (!s.turnId || ev.type !== "content_block_delta") return;
               if (ev.delta.type === "text_delta") {
                 yield* emit({ _tag: "MessageDelta", threadId, turnId: s.turnId, text: ev.delta.text, ...parentField });
@@ -386,6 +408,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               return;
             }
             case "result": {
+              readContext(s);
               const error =
                 msg.subtype !== "success"
                   ? msg.errors.join("\n") || msg.subtype
@@ -434,8 +457,30 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           );
         };
 
+        const readContext = (s: Session) => {
+          Queue.offerUnsafe(s.contextReads, undefined);
+        };
+
+        /** Tells what the thread takes of the context whenever that was asked for and is not as before. */
+        const followContext = (s: Session) =>
+          Stream.fromQueue(s.contextReads).pipe(
+            Stream.runForEach(() =>
+              Effect.gen(function* () {
+                // Without the details, which would each be counted by a request to the API.
+                const context = yield* Effect.tryPromise(async () =>
+                  claudeContextUsage(await s.query.getContextUsage({ detail: "summary" })),
+                );
+                if (s.closed || context.usedTokens === 0 || isSameContext(s.context, context)) return;
+                s.context = context;
+                yield* emit({ _tag: "ContextUpdated", threadId: s.threadId, context });
+                // Nothing depends on it, and an older Claude Code can't tell.
+              }).pipe(Effect.timeout("10 seconds"), Effect.ignore),
+            ),
+          );
+
         const close = (s: Session) => {
           s.closed = true;
+          Queue.endUnsafe(s.contextReads);
           Queue.endUnsafe(s.input);
           s.query.close();
         };
@@ -508,6 +553,8 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             threadId,
             input,
             query,
+            contextReads: yield* Queue.sliding<void, Cause.Done>(1),
+            context: null,
             turnId: null,
             unread: new Set(),
             subagents: new Map(),
@@ -522,6 +569,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           };
           sessions.set(threadId, s);
           yield* FiberMap.run(fibers, threadId)(consume(s, onUnexpectedExit));
+          yield* FiberMap.run(fibers, `${threadId}:context`)(followContext(s));
         });
 
         const push = (s: Session, input: TurnInput, uuid: UUID, history: string | null) =>
@@ -605,7 +653,9 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           if (s.turnId !== null) return yield* new TurnInProgress({ threadId });
           yield* request(() => s.query.setModel(model)).pipe(
             Effect.matchEffect({
-              onSuccess: () => emit({ _tag: "ModelChanged", threadId, model }),
+              // Another model may take more, or less.
+              onSuccess: () =>
+                emit({ _tag: "ModelChanged", threadId, model }).pipe(Effect.tap(() => Effect.sync(() => readContext(s)))),
               onFailure: (reason) =>
                 emit({ _tag: "ProviderError", threadId, message: `モデルの変更に失敗しました: ${reason}` }),
             }),

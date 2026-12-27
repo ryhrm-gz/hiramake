@@ -232,6 +232,33 @@ test("a worktree's setup is kept until the worktree is removed", () =>
     expect(await run(setups, filename)).toEqual([null, setup]);
   }));
 
+test("only the last of what a thread takes of the context is in the log, and it is there after a restart", () =>
+  withFile(async (filename) => {
+    const context = (usedTokens: number) => ({
+      usedTokens,
+      maxTokens: 167_000,
+      autoCompact: true,
+      parts: { tools: 0, conversation: usedTokens, system: 0, memory: 0 },
+    });
+    const updated = (threadId: string, usedTokens: number): AppEvent => ({
+      _tag: "ContextUpdated",
+      threadId,
+      context: context(usedTokens),
+    });
+    await run(
+      Effect.gen(function* () {
+        const store = yield* EventStore;
+        const events = [thread("t1"), thread("t2"), updated("t1", 1000), updated("t2", 5), updated("t1", 2000)];
+        yield* Effect.forEach(events, store.append, { discard: true });
+        expect(yield* threadSeqs("t1")).toEqual([1, 5]);
+        expect(yield* threadSeqs("t2")).toEqual([2, 4]);
+      }),
+      filename,
+    );
+    const { threads } = await run(Effect.flatMap(EventStore, (store) => store.workspace), filename);
+    expect(threads.get("t1")?.context).toEqual(context(2000));
+  }));
+
 test("nothing is left of a deleted thread, and what comes of it later is left out", () =>
   withFile(async (filename) => {
     await run(

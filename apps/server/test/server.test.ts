@@ -1972,7 +1972,7 @@ test("files uploaded a day ago for a message that was never sent are removed", a
 });
 
 /** A Claude that says and does only what the test makes it, and takes down what it is sent. */
-const makeManualQuery = () => {
+const makeManualQuery = (contextUsage?: () => Promise<unknown>) => {
   const received: Array<{ readonly uuid: string; readonly text: unknown }> = [];
   const waiting: Array<unknown> = [];
   let wake = () => {};
@@ -1999,6 +1999,7 @@ const makeManualQuery = () => {
       setModel: async () => {},
       applyFlagSettings: async () => {},
       supportedModels: async () => [],
+      ...(contextUsage !== undefined ? { getContextUsage: contextUsage } : {}),
       close: () => {},
     });
   }) as unknown as typeof query;
@@ -2098,6 +2099,66 @@ test("a turn costs what it adds to the session's total, which a resumed session 
     // `/clear` starts over.
     yield* nextTurn;
     expect(yield* costAt(0.125)).toBe(0.125);
+  });
+  await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: claude.queryFn }))));
+});
+
+test("what a thread takes of Claude's context is told as it grows, and so is that it was compacted", async () => {
+  let usedTokens = 32_000;
+  let reads = 0;
+  const claude = makeManualQuery(async () => {
+    reads++;
+    return {
+      categories: [
+        { id: "system_prompt", name: "", color: "", tokens: 2000, kind: "used" },
+        { id: "memory_files", name: "", color: "", tokens: 1000, kind: "used" },
+        { id: "messages", name: "", color: "", tokens: usedTokens - 3000, kind: "used" },
+        { id: "free_space", name: "", color: "", tokens: 500, kind: "free" },
+      ],
+      totalTokens: usedTokens,
+      rawMaxTokens: 200_000,
+      autoCompactThreshold: 167_000,
+      isAutoCompactEnabled: true,
+    };
+  });
+  const streamed = (type: string, parent_tool_use_id: string | null = null) =>
+    claude.say({ type: "stream_event", event: { type }, parent_tool_use_id });
+  const program = Effect.gen(function* () {
+    const { feed, waitFor, tags } = yield* startManualThread;
+    const known = () => feed.events.flatMap(({ event }) => (event._tag === "ContextUpdated" ? [event.context] : []));
+    claude.init();
+    // That of a subagent is not the thread's.
+    streamed("message_stop", "call-1");
+    streamed("message_stop");
+    yield* waitFor("ContextUpdated");
+    expect(reads).toBe(1);
+    expect(known()).toEqual([
+      {
+        usedTokens: 32_000,
+        maxTokens: 167_000,
+        autoCompact: true,
+        parts: { tools: 0, conversation: 29_000, system: 2000, memory: 1000 },
+      },
+    ]);
+
+    // What is as before is not told again.
+    streamed("message_stop");
+    yield* eventually(() => reads === 2);
+    usedTokens = 24_000;
+    claude.say({
+      type: "system",
+      subtype: "compact_boundary",
+      compact_metadata: { trigger: "auto", pre_tokens: 167_000, post_tokens: 24_000 },
+    });
+    expect(yield* waitFor("ContextCompacted")).toMatchObject({ beforeTokens: 167_000, afterTokens: 24_000 });
+    yield* eventually(() => known().length === 2);
+    expect(known()[1]).toMatchObject({ usedTokens: 24_000 });
+
+    claude.say({ type: "system", subtype: "status", status: null, compact_result: "failed", compact_error: "too short" });
+    expect(yield* waitFor("ProviderError")).toMatchObject({ message: "会話を圧縮できませんでした: too short" });
+    claude.result([0]);
+    yield* waitFor("TurnCompleted");
+    expect(tags().filter((tag) => tag === "ContextUpdated")).toHaveLength(2);
   });
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: claude.queryFn }))));
 });

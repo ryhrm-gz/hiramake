@@ -198,6 +198,7 @@ export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState =>
   pendingApprovals: [],
   delegatedBy: null,
   delegates: [],
+  context: null,
   ...overrides,
 });
 

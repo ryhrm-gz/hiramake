@@ -534,6 +534,42 @@ export const EffortChanged = Schema.TaggedStruct("EffortChanged", {
   threadId: Schema.String,
   effort: EffortLevel,
 });
+
+/** How much of what an agent can keep in mind of a thread is taken, in tokens. */
+export const ContextUsage = Schema.Struct({
+  usedTokens: Schema.Int,
+  /** Where the agent compacts the conversation, if it says so, and else all that the model takes. */
+  maxTokens: Schema.Int,
+  /** Whether the conversation is compacted by itself at `maxTokens`. Null for an agent that does not say when it does. */
+  autoCompact: Schema.NullOr(Schema.Boolean),
+  /** What `usedTokens` is made up of; null for an agent that only tells the total. */
+  parts: Schema.NullOr(
+    Schema.Struct({
+      /** The calls of tools and what they gave back. */
+      tools: Schema.Int,
+      conversation: Schema.Int,
+      /** The system prompt, and what tells the agent of its tools and subagents. */
+      system: Schema.Int,
+      /** Memory files, such as CLAUDE.md, and the list of skills. */
+      memory: Schema.Int,
+    }),
+  ),
+});
+export type ContextUsage = typeof ContextUsage.Type;
+
+/** Takes the place of the one before, which is then no longer in the log. */
+export const ContextUpdated = Schema.TaggedStruct("ContextUpdated", {
+  threadId: Schema.String,
+  context: ContextUsage,
+});
+/** The agent goes on with a summary in place of the conversation so far. */
+export const ContextCompacted = Schema.TaggedStruct("ContextCompacted", {
+  threadId: Schema.String,
+  beforeTokens: Schema.Int,
+  /** Null if the agent does not say. */
+  afterTokens: Schema.NullOr(Schema.Int),
+});
+
 /** What the server runs for a project right after it creates a worktree for it. */
 export const WorktreeSetup = Schema.Struct({
   /** Shell command (may be multi-line) run in the new worktree. Empty for none. */
@@ -1028,6 +1064,8 @@ export const AppEvent = Schema.Union([
   PermissionModeChanged,
   ModelChanged,
   EffortChanged,
+  ContextUpdated,
+  ContextCompacted,
   ProjectAdded,
   ProjectRemoved,
   ProjectBranchChanged,
@@ -1109,6 +1147,8 @@ export const ThreadState = Schema.Struct({
   delegatedBy: Schema.NullOr(Schema.String),
   /** The threads that work for this one now. Its agent goes on once one of them is done. */
   delegates: Schema.Array(Schema.String),
+  /** Null until the agent has told. */
+  context: Schema.NullOr(ContextUsage),
 });
 export type ThreadState = typeof ThreadState.Type;
 
@@ -1239,6 +1279,8 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
         ...thread,
         effort: event.effort,
       };
+    case "ContextUpdated":
+      return { ...thread, context: event.context };
     case "TurnStarted":
       return {
         ...thread,
@@ -1471,6 +1513,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       pendingApprovals: [],
       delegatedBy: event.delegatedBy ?? null,
       delegates: [],
+      context: null,
     };
     const threads = new Map(state.threads);
     threads.set(event.threadId, nextThread);

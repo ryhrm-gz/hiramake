@@ -9,9 +9,11 @@ import {
   FiberMap,
   FileSystem,
   Layer,
+  Option,
   Path,
   Predicate,
   Result,
+  Schema,
   Scope,
   Semaphore,
 } from "effect";
@@ -29,6 +31,7 @@ import {
   ThreadNotFound,
   TurnInProgress,
   type AppEvent,
+  type ContextUsage,
   type Decision,
   type PermissionMode,
   type ProviderModel,
@@ -112,6 +115,8 @@ interface Session {
   closed: boolean;
   initialized: boolean;
   currentPermissionMode: PermissionMode | undefined;
+  /** What the agent told last of the context. */
+  context: ContextUsage | null;
   /** What the next message tells a new session of the conversation, when the one to resume was gone. */
   history: string | null;
   /** The next message is the first of its session, and tells it of `hrmk`: ACP has no system prompt. */
@@ -123,6 +128,9 @@ interface Session {
   readonly subagents: AntigravitySubagents;
   readonly approvals: Map<string, Deferred.Deferred<ApprovalAnswer>>;
 }
+
+/** How much of what the model takes is used, in tokens. */
+const decodeUsageUpdate = Schema.decodeUnknownOption(Schema.Struct({ used: Schema.Int, size: Schema.Int }));
 
 /** What the answer to `initialize` says the agent can take. */
 const parseCapabilities = (initialized: unknown) => {
@@ -312,6 +320,17 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           }
         });
 
+        /** The agent tells the total and what the model takes, but not where it compacts the conversation. */
+        const updateContext = Effect.fnUntraced(function* (s: Session, update: unknown) {
+          const usage = Option.getOrUndefined(decodeUsageUpdate(update));
+          // A session that has just started tells 0, also one that is only resumed.
+          if (usage === undefined || usage.used === 0 || usage.size === 0) return;
+          const { used: usedTokens, size: maxTokens } = usage;
+          if (s.context?.usedTokens === usedTokens && s.context.maxTokens === maxTokens) return;
+          s.context = { usedTokens, maxTokens, autoCompact: null, parts: null };
+          yield* emit({ _tag: "ContextUpdated", threadId: s.threadId, context: s.context });
+        });
+
         const handleNotification = Effect.fnUntraced(function* (s: Session, method: string, params: unknown) {
           if (method !== "session/update" || !Predicate.isObject(params) || !Predicate.isObject(params.update)) {
             return;
@@ -364,6 +383,10 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             }
             case "config_option_update": {
               yield* applyConfig(s, parseAcpConfigState(update.configOptions));
+              return;
+            }
+            case "usage_update": {
+              yield* updateContext(s, update);
               return;
             }
           }
@@ -674,6 +697,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             closed: false,
             initialized: false,
             currentPermissionMode: undefined,
+            context: null,
             history: null,
             isNew: false,
             pendingMessage: "",
