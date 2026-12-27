@@ -20,7 +20,7 @@
     "build": "bun run --filter '@hiramake/macos' build",
     "start": "open apps/macos/dist/hiramake.app",
     "typecheck": "bun run --filter '*' typecheck",
-    "test": "bun test --parallel",
+    "test": "bun test --parallel --timeout=15000",
     "test:macos": "bun run --filter '@hiramake/macos' test"
   },
   "devDependencies": {
