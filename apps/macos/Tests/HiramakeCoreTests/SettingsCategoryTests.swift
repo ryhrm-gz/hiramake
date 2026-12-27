@@ -9,6 +9,8 @@ import Testing
   ("送信キー", [[.general]]),
   ("使用量", [[.general]]),
   ("サウンド", [[.notifications]]),
+  ("CI", [[.notifications]]),
+  ("プルリクエスト", [[.notifications]]),
   ("ショートカットキー", []),
   ("ショートカット", [[.shortcuts]]),
   ("再読み込み", [[.shortcuts]]),
@@ -54,7 +56,7 @@ func aSearchFindsTheCategoriesWithTheSetting(search: String, groups: [[SettingsC
     let preferences = Preferences(defaults)
     #expect(preferences.theme == .system && preferences.sendKey == .modEnter && preferences.followUp == .steer)
     #expect(preferences.usageDisplay == .used)
-    #expect(preferences.notices == [.approval: .init(), .question: .init(), .completed: .init(), .failed: .init()])
+    #expect(preferences.notices == Dictionary(uniqueKeysWithValues: NoticeKind.allCases.map { ($0, .init()) }))
     var changes = 0
     preferences.onChange = { changes += 1 }
     preferences.theme = .dark

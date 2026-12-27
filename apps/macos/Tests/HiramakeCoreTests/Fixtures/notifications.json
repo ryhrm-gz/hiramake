@@ -34,5 +34,21 @@
     "place": "app · fix-login",
     "kind": "failed",
     "text": "offline"
+  },
+  {
+    "_tag": "PullRequestNotice",
+    "path": "/wt/fix-login",
+    "title": "Fix the login",
+    "place": "app · fix-login",
+    "kind": "checksPassed",
+    "text": ""
+  },
+  {
+    "_tag": "PullRequestNotice",
+    "path": "/wt/fix-login",
+    "title": "Fix the login",
+    "place": "app · fix-login",
+    "kind": "checksFailed",
+    "text": "test, lint"
   }
 ]

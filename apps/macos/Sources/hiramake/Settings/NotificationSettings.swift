@@ -16,9 +16,14 @@ struct NotificationSettings: View {
       }
     }
     Section {
-      ForEach(ThreadNotice.Kind.allCases, id: \.self) { NoticeRow(kind: $0, sounds: sounds) }
+      ForEach(NoticeKind.ofThreads, id: \.self) { NoticeRow(kind: $0, sounds: sounds) }
     } header: {
       SettingHeading("スレッドの通知", "hiramake のウィンドウを見ていないときだけ届きます。")
+    }
+    Section {
+      ForEach(NoticeKind.ofPullRequests, id: \.self) { NoticeRow(kind: $0, sounds: sounds) }
+    } header: {
+      SettingHeading("プルリクエストの通知", "hiramake のウィンドウを見ていないときだけ届きます。")
     }
     .onAppear { sounds = NoticeSound.files() }
   }
@@ -26,7 +31,7 @@ struct NotificationSettings: View {
 
 private struct NoticeRow: View {
   @Environment(Preferences.self) private var preferences
-  let kind: ThreadNotice.Kind
+  let kind: NoticeKind
   let sounds: [NoticeSound]
 
   var body: some View {
@@ -72,13 +77,18 @@ private struct SoundPicker: View {
   }
 }
 
-extension ThreadNotice.Kind {
+extension NoticeKind {
+  fileprivate static let ofPullRequests: [NoticeKind] = [.checksPassed, .checksFailed]
+  fileprivate static let ofThreads = allCases.filter { !ofPullRequests.contains($0) }
+
   fileprivate var description: String {
     switch self {
     case .approval: "エージェントがツールを使う許可を待っているとき。"
     case .question: "エージェントが質問の答えを待っているとき。"
     case .completed: "エージェントの応答が終わったとき。"
     case .failed: "エージェントの応答がエラーで止まったとき。"
+    case .checksPassed: "プルリクエストの CI がすべて成功したとき。"
+    case .checksFailed: "プルリクエストの CI が失敗したとき。"
     }
   }
 }

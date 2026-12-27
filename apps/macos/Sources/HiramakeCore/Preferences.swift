@@ -143,7 +143,7 @@ public final class Preferences {
   }
 
   /// Has every kind.
-  public private(set) var notices: [ThreadNotice.Kind: NoticeSetting] {
+  public private(set) var notices: [NoticeKind: NoticeSetting] {
     didSet {
       for (kind, setting) in notices where setting != oldValue[kind] {
         defaults.set(setting.isOn, forKey: "notices.\(kind.rawValue).isOn")
@@ -153,7 +153,7 @@ public final class Preferences {
     }
   }
 
-  public subscript(kind: ThreadNotice.Kind) -> NoticeSetting {
+  public subscript(kind: NoticeKind) -> NoticeSetting {
     get { notices[kind] ?? NoticeSetting() }
     set { notices[kind] = newValue }
   }
@@ -170,7 +170,7 @@ public final class Preferences {
     usageDisplay = defaults.string(forKey: "usageDisplay").flatMap(UsageDisplay.init) ?? .used
     shortcuts = Shortcuts(stored: defaults.dictionary(forKey: "shortcuts") as? [String: [String]] ?? [:])
     notices = Dictionary(
-      uniqueKeysWithValues: ThreadNotice.Kind.allCases.map { kind in
+      uniqueKeysWithValues: NoticeKind.allCases.map { kind in
         let sound = defaults.string(forKey: "notices.\(kind.rawValue).sound").map(NoticeSound.init)
         let isOn = defaults.object(forKey: "notices.\(kind.rawValue).isOn") as? Bool
         return (kind, NoticeSetting(isOn: isOn ?? true, sound: sound ?? .standard))

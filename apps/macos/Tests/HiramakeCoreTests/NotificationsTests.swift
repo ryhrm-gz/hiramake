@@ -5,17 +5,30 @@ import Testing
 
 private let thread = NamedThread(threadId: "t1", title: "Fix the login", place: "app · fix-login")
 
+private func notice(_ kind: NoticeKind, _ text: String, of subject: NoticeSubject = .thread("t1")) -> UserNotice {
+  UserNotice(subject: subject, title: "Fix the login", place: "app · fix-login", kind: kind, text: text)
+}
+
 @Test func notificationsAreReadAsTheServerSendsThem() throws {
   let messages = try JSONDecoder().decode([NotificationMessage].self, from: fixtureData("notifications"))
   #expect(
     messages == [
       .waiting([thread]),
-      .notice(ThreadNotice(thread: thread, kind: .approval, text: "Bash: bun test")),
-      .notice(ThreadNotice(thread: thread, kind: .question, text: "Which one?")),
-      .notice(ThreadNotice(thread: thread, kind: .completed, text: "")),
-      .notice(ThreadNotice(thread: thread, kind: .failed, text: "offline")),
+      .notice(notice(.approval, "Bash: bun test")),
+      .notice(notice(.question, "Which one?")),
+      .notice(notice(.completed, "")),
+      .notice(notice(.failed, "offline")),
+      .notice(notice(.checksPassed, "", of: .pullRequest("/wt/fix-login"))),
+      .notice(notice(.checksFailed, "test, lint", of: .pullRequest("/wt/fix-login"))),
     ])
-  #expect(messages.count == ThreadNotice.Kind.allCases.count + 1)
+  #expect(messages.count == NoticeKind.allCases.count + 1)
+}
+
+@Test func aNotificationKeepsWhatItIsAbout() {
+  for subject in [NoticeSubject.thread("t1"), .pullRequest("/wt/fix-login")] {
+    #expect(NoticeSubject(identifier: subject.identifier) == subject)
+  }
+  #expect(NoticeSubject(identifier: "t1") == nil)
 }
 
 /// Gives the messages of one connection after another, and then stays connected.
@@ -40,11 +53,11 @@ private actor FakeSource: NotificationSource {
 @MainActor
 private final class FakeDisplay: NotificationDisplay {
   var isWatched = false
-  var notices: [ThreadNotice] = []
+  var notices: [UserNotice] = []
   var sounds: [NoticeSound] = []
   var waiting: [[NamedThread]] = []
 
-  func show(_ notice: ThreadNotice, sound: NoticeSound) {
+  func show(_ notice: UserNotice, sound: NoticeSound) {
     notices.append(notice)
     sounds.append(sound)
   }
@@ -53,8 +66,8 @@ private final class FakeDisplay: NotificationDisplay {
 
 @MainActor
 @Suite struct NotificationFeedTests {
-  private let request = ThreadNotice(thread: thread, kind: .question, text: "Which one?")
-  private let end = ThreadNotice(thread: thread, kind: .completed, text: "Done")
+  private let request = notice(.question, "Which one?")
+  private let end = notice(.completed, "Done")
 
   /// What is shown of a request and an end, with a waiting thread in between and none after a lost connection.
   private func shown(isWatched: Bool = false, _ change: (Preferences) -> Void = { _ in }) async throws

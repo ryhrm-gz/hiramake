@@ -8,6 +8,7 @@ import {
   ProviderModelsResponse,
   ProviderPermissionModes,
   ProviderUsage,
+  PullRequestNotice,
   Settings,
   SettingsUpdated,
   ThreadNotice,
@@ -45,8 +46,9 @@ test("the fixture has every choice of the protocol", () => {
 
 test("the notifications in the fixture are the protocol's, with one of each kind", () => {
   const messages = strictly(Schema.Array(NotificationMessage), notifications);
-  expect(messages.flatMap((message) => (message._tag === "ThreadNotice" ? [message.kind] : []))).toEqual([
+  expect(messages.flatMap((message) => ("kind" in message ? [message.kind] : []))).toEqual([
     ...ThreadNotice.fields.kind.literals,
+    ...PullRequestNotice.fields.kind.literals,
   ]);
 });
 

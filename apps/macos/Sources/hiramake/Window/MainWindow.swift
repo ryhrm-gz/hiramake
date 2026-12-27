@@ -26,7 +26,7 @@ final class MainWindow: NSObject {
   /// To be shown once the page is there, so that the window never opens empty.
   private var showsWhenLoaded = false
   /// To be opened once there is a page to do it.
-  private var threadToOpen: String?
+  private var subjectToOpen: NoticeSubject?
 
   init(preferences: Preferences, onFailure: @escaping (Error) -> Void, onOpenSettings: @escaping () -> Void) {
     self.onFailure = onFailure
@@ -129,18 +129,23 @@ final class MainWindow: NSObject {
 
   @objc private func frontChanged() { pageWindow.setInFront(isInFront) }
 
-  /// Has the page show the thread, now or as soon as it is loaded.
-  func openThread(_ threadId: String) {
-    threadToOpen = threadId
-    if !webView.isLoading { passThread() }
+  /// Has the page show the thread or the pull request, now or as soon as it is loaded.
+  func open(_ subject: NoticeSubject) {
+    subjectToOpen = subject
+    if !webView.isLoading { passSubject() }
   }
 
-  /// Names it on the page's root, where `ThreadsToOpen.ts` takes it from.
-  private func passThread() {
-    guard isPageCurrent, let threadId = threadToOpen else { return }
-    threadToOpen = nil
+  /// Names it on the page's root, where `ThreadsToOpen.ts` and `PullRequestsToOpen.ts` take it from.
+  private func passSubject() {
+    guard isPageCurrent, let subject = subjectToOpen else { return }
+    subjectToOpen = nil
+    let (key, value) =
+      switch subject {
+      case .thread(let id): ("openThread", id)
+      case .pullRequest(let path): ("openPullRequest", path)
+      }
     webView.callAsyncJavaScript(
-      "document.documentElement.dataset.openThread = threadId", arguments: ["threadId": threadId], in: nil, in: .page)
+      "document.documentElement.dataset[key] = value", arguments: ["key": key, "value": value], in: nil, in: .page)
   }
 
   /// The server that the composer reads files and skills from, and leaves attachments at, and that knows what is used of
@@ -238,7 +243,7 @@ extension MainWindow: WKNavigationDelegate {
   }
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-    passThread()
+    passSubject()
     guard showsWhenLoaded else { return }
     showsWhenLoaded = false
     show()

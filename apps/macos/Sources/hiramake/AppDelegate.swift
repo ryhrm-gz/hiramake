@@ -26,13 +26,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private lazy var menu = StatusMenu(
     onOpen: { [weak self] in self?.openUI() },
     onOpenSettings: { [weak self] in self?.openSettings(nil) },
-    onOpenThread: { [weak self] in self?.openThread($0) },
+    onOpenThread: { [weak self] in self?.open(.thread($0)) },
     countRunningThreads: { [weak self] in try? await self?.client?.runningThreads() }
   )
 
   private let preferences = Preferences()
   private let settings = SettingsStore()
-  private lazy var notifications = UserNotifications { [weak self] in self?.openThread($0) }
+  private lazy var notifications = UserNotifications { [weak self] in self?.open($0) }
   private lazy var feed = NotificationFeed(preferences: preferences, display: self)
   /// Nil until it is first opened.
   private var settingsWindow: SettingsWindow?
@@ -163,8 +163,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   /// From a notification, which may have launched the app, or from the menu.
-  private func openThread(_ threadId: String) {
-    window.openThread(threadId)
+  private func open(_ subject: NoticeSubject) {
+    window.open(subject)
     openUI()
   }
 
@@ -196,7 +196,7 @@ extension AppDelegate: NSMenuItemValidation {
 extension AppDelegate: NotificationDisplay {
   var isWatched: Bool { window.isInFront }
 
-  func show(_ notice: ThreadNotice, sound: NoticeSound) {
+  func show(_ notice: UserNotice, sound: NoticeSound) {
     notifications.show(notice, sound: sound)
   }
 

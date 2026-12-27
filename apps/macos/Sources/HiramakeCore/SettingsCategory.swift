@@ -31,7 +31,8 @@ public enum SettingsCategory: CaseIterable, Identifiable, Sendable {
         "外観", "テーマ", "ライト", "ダーク", "システム", "使用量の表示", "使用済み", "残り", "動作", "送信キー", "Enter", "改行",
         "応答中", "追加指示", "キュー", "Tab",
       ]
-    case .notifications: ["承認待ち", "質問", "完了", "エラー", "サウンド", "音"]
+    case .notifications:
+      NoticeKind.allCases.map(\.label) + ["スレッド", "プルリクエスト", "PR", "CI", "サウンド", "音"]
     case .shortcuts: ["キーボード", "キー"] + ShortcutCommand.allCases.map(\.title)
     case .agents:
       [

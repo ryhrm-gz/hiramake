@@ -13,54 +13,89 @@ public struct NamedThread: Decodable, Equatable, Identifiable, Sendable {
   public var id: String { threadId }
 }
 
-/// Something just happened in a thread that the user may be waiting for.
-public struct ThreadNotice: Decodable, Equatable, Sendable {
-  public enum Kind: String, Decodable, CaseIterable, Sendable {
-    case approval, question, completed, failed
+/// What the user can be notified of.
+public enum NoticeKind: String, Decodable, CaseIterable, Sendable {
+  case approval, question, completed, failed
+  case checksPassed, checksFailed
 
-    public var label: String {
-      switch self {
-      case .approval: "承認待ち"
-      case .question: "質問"
-      case .completed: "完了"
-      case .failed: "エラー"
-      }
+  public var label: String {
+    switch self {
+    case .approval: "承認待ち"
+    case .question: "質問"
+    case .completed: "完了"
+    case .failed: "エラー"
+    case .checksPassed: "CI 成功"
+    case .checksFailed: "CI 失敗"
     }
-
-    /// Whether the thread goes on only once the user answers.
-    public var isRequest: Bool { self == .approval || self == .question }
   }
 
-  public let thread: NamedThread
-  public let kind: Kind
-  /// What the agent asks for or said last, or why it failed; it may be empty.
-  public let text: String
+  /// Whether a thread goes on only once the user answers.
+  public var isRequest: Bool { self == .approval || self == .question }
 }
 
-extension ThreadNotice {
-  private enum CodingKeys: CodingKey { case kind, text }
+/// What a notification is about, which it opens when it is picked.
+public enum NoticeSubject: Hashable, Sendable {
+  case thread(String)
+  /// The one of the worktree in this folder.
+  case pullRequest(String)
 
-  public init(from decoder: any Decoder) throws {
-    thread = try NamedThread(from: decoder)
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    kind = try container.decode(Kind.self, forKey: .kind)
-    text = try container.decode(String.self, forKey: .text)
+  private static let threadPrefix = "thread:"
+  private static let pullRequestPrefix = "pullRequest:"
+
+  /// Kept with the notification, which may outlive this run of the app.
+  public var identifier: String {
+    switch self {
+    case .thread(let id): Self.threadPrefix + id
+    case .pullRequest(let path): Self.pullRequestPrefix + path
+    }
   }
+
+  public init?(identifier: String) {
+    if identifier.hasPrefix(Self.threadPrefix) {
+      self = .thread(String(identifier.dropFirst(Self.threadPrefix.count)))
+    } else if identifier.hasPrefix(Self.pullRequestPrefix) {
+      self = .pullRequest(String(identifier.dropFirst(Self.pullRequestPrefix.count)))
+    } else {
+      return nil
+    }
+  }
+}
+
+/// Something just happened that the user may be waiting for.
+public struct UserNotice: Equatable, Sendable {
+  public let subject: NoticeSubject
+  public let title: String
+  /// The project and the branch.
+  public let place: String
+  public let kind: NoticeKind
+  /// What the agent asks for or said last, why it failed, or which checks did; it may be empty.
+  public let text: String
 }
 
 public enum NotificationMessage: Decodable, Equatable, Sendable {
   /// All the threads that wait for an answer now, those that have waited longest first.
   case waiting([NamedThread])
-  case notice(ThreadNotice)
+  case notice(UserNotice)
 
-  private enum CodingKeys: String, CodingKey { case tag = "_tag", threads }
-  private enum Tag: String, Decodable { case waiting = "WaitingThreads", notice = "ThreadNotice" }
+  private enum CodingKeys: String, CodingKey { case tag = "_tag", threads, threadId, path, title, place, kind, text }
+  private enum Tag: String, Decodable {
+    case waiting = "WaitingThreads", thread = "ThreadNotice", pullRequest = "PullRequestNotice"
+  }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
+    func notice(of subject: NoticeSubject) throws -> UserNotice {
+      UserNotice(
+        subject: subject,
+        title: try container.decode(String.self, forKey: .title),
+        place: try container.decode(String.self, forKey: .place),
+        kind: try container.decode(NoticeKind.self, forKey: .kind),
+        text: try container.decode(String.self, forKey: .text))
+    }
     switch try container.decode(Tag.self, forKey: .tag) {
     case .waiting: self = .waiting(try container.decode([NamedThread].self, forKey: .threads))
-    case .notice: self = .notice(try ThreadNotice(from: decoder))
+    case .thread: self = .notice(try notice(of: .thread(try container.decode(String.self, forKey: .threadId))))
+    case .pullRequest: self = .notice(try notice(of: .pullRequest(try container.decode(String.self, forKey: .path))))
     }
   }
 }
@@ -76,7 +111,7 @@ public protocol NotificationSource: Sendable {
 public protocol NotificationDisplay: AnyObject {
   /// Whether the user has the threads before them, and so sees for themselves what happens.
   var isWatched: Bool { get }
-  func show(_ notice: ThreadNotice, sound: NoticeSound)
+  func show(_ notice: UserNotice, sound: NoticeSound)
   /// These and no others wait. What was shown of any other's request is out of date.
   func showWaiting(_ threads: [NamedThread])
 }
