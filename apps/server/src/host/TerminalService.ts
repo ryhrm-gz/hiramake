@@ -100,6 +100,8 @@ export class TerminalService extends Context.Service<
     close(terminalId: string): Effect.Effect<void, TerminalNotFound>;
     closeByCwd(cwd: string): Effect.Effect<void>;
     has(terminalId: string): Effect.Effect<boolean>;
+    /** The shells that run, by their process ids. */
+    readonly shells: Effect.Effect<ReadonlyMap<number, { readonly terminalId: string; readonly cwd: string }>>;
     attach(terminalId: string, socket: Socket.Socket): Effect.Effect<void, TerminalNotFound>;
     readonly closeAllSockets: Effect.Effect<void>;
   }
@@ -306,6 +308,15 @@ export class TerminalService extends Context.Service<
 
       const has = (terminalId: string) => Effect.sync(() => sessions.has(terminalId));
 
+      const shells = Effect.sync(
+        () =>
+          new Map(
+            [...sessions.values()]
+              .filter(({ status }) => status === "running")
+              .map(({ proc, terminalId, cwd }) => [proc.pid, { terminalId, cwd }]),
+          ),
+      );
+
       const closeAllSockets = Effect.suspend(() =>
         Effect.forEach(
           [...activeWriters],
@@ -411,6 +422,7 @@ export class TerminalService extends Context.Service<
         close,
         closeByCwd,
         has,
+        shells,
         attach,
         closeAllSockets,
       });

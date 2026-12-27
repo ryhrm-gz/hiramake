@@ -16,6 +16,7 @@ import { GitActionService } from "./git/GitActionService";
 import { GitHub } from "./git/GitHub";
 import { GitService } from "./git/GitService";
 import { HostService } from "./host/HostService";
+import { ResourceMonitor } from "./host/ResourceMonitor";
 import { EventStreams } from "./http/EventStreams";
 import { LoginCodes } from "./http/LoginCodes";
 import { MainBranchWatchLive } from "./git/MainBranchWatch";
@@ -69,6 +70,7 @@ const ServicesLive = Layer.mergeAll(
   MainBranchWatchLive,
   MainWorktreeSync.schedule,
   PullRequestService.watch,
+  ResourceMonitor.layer({ appPid: process.ppid }),
   ThreadNamingLive,
 ).pipe(
   Layer.provideMerge(

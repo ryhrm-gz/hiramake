@@ -1679,6 +1679,40 @@ export const TerminalServerMessage = Schema.Union([
   Schema.TaggedStruct("Exited", {}),
 ]);
 
+// Resources
+
+/** What a process works for: a tab, else the worktree it runs in, else hiramake itself. */
+export const ResourceOwner = Schema.Union([
+  Schema.TaggedStruct("Thread", { threadId: Schema.String }),
+  Schema.TaggedStruct("Terminal", { terminalId: Schema.String, cwd: Schema.String }),
+  /** No tab's, as the worktree's setup, or what is left of a terminal that was closed. */
+  Schema.TaggedStruct("Worktree", { path: Schema.String }),
+  /** The app, its server, and what either has others do, as the system's processes that draw the page. */
+  Schema.TaggedStruct("App", { part: Schema.Literals(["window", "server", "helper"]) }),
+]);
+export type ResourceOwner = typeof ResourceOwner.Type;
+
+export const ResourceUsage = Schema.Struct({
+  /** Of one core, so that it can be over 100, since the last time it was asked for. */
+  cpuPercent: Schema.Finite,
+  /** What the Activity Monitor calls memory. */
+  memoryBytes: Schema.Int,
+});
+export type ResourceUsage = typeof ResourceUsage.Type;
+
+export const ResourceProcess = Schema.Struct({
+  pid: Schema.Int,
+  /** The process that started it, if that is one of these too. */
+  parentPid: Schema.NullOr(Schema.Int),
+  name: Schema.String,
+  /** What it was started with after its name; the start of it if that is long. */
+  args: Schema.String,
+  owner: ResourceOwner,
+  /** Null where the system does not tell, as for a process of another user. */
+  usage: Schema.NullOr(ResourceUsage),
+});
+export type ResourceProcess = typeof ResourceProcess.Type;
+
 // HTTP API (commands)
 
 const ThreadParams = { threadId: Schema.String };
@@ -2067,6 +2101,10 @@ class LoginApi extends HttpApiGroup.make("login", { topLevel: true }).add(
 class HostApi extends HttpApiGroup.make("host", { topLevel: true }).add(
   HttpApiEndpoint.get("getHost", "/host", {
     success: Schema.Struct({ homeDir: Schema.String }),
+  }),
+  /** Every process of hiramake and of what runs in it, with what each uses. */
+  HttpApiEndpoint.get("getResources", "/host/resources", {
+    success: Schema.Struct({ processes: Schema.Array(ResourceProcess) }),
   }),
   /** Shows the system's dialog to pick a folder, and answers when it is closed: null if nothing was picked. */
   HttpApiEndpoint.post("pickDirectory", "/host/pick-directory", {

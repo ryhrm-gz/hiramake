@@ -23,6 +23,7 @@ import { AcpError, type AcpTransportFactory } from "../src/providers/AcpClient";
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
 import type { ClaudeCli } from "../src/providers/ClaudeCli";
+import { ResourceMonitor } from "../src/host/ResourceMonitor";
 import { TerminalService } from "../src/host/TerminalService";
 import { WorktreeService } from "../src/projects/WorktreeService";
 import { WorktreeSetupService } from "../src/projects/WorktreeSetupService";
@@ -58,6 +59,7 @@ export const testServices = (options: TestServices = {}) =>
     Layer.provideMerge(MainWorktreeSync.layer),
     Layer.provide(GitHub.layer.pipe(Layer.provide(Layer.succeed(GitHubCommand, options.gh ?? "hiramake-test-no-gh")))),
     (services) => Layer.provideMerge(CliService.layer, services),
+    (services) => Layer.provideMerge(ResourceMonitor.layer({ appPid: process.pid }), services),
     Layer.provideMerge(Layer.mergeAll(ProviderService.layer, UsageService.layer)),
     Layer.provideMerge(Layer.mergeAll(TerminalService.layer, WorktreeSetupService.layer)),
     Layer.provideMerge(ClaudeAdapter.layerWith(options.query ?? unusedQuery, options.sessionExists, options.claudeCli)),

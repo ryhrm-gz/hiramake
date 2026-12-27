@@ -8,6 +8,7 @@ import { EventStore } from "../store/EventStore";
 import { GitActionService } from "../git/GitActionService";
 import { GitService } from "../git/GitService";
 import { HostService } from "../host/HostService";
+import { ResourceMonitor } from "../host/ResourceMonitor";
 import { CliHttpLive } from "./CliHttp";
 import { EventStreams } from "./EventStreams";
 import { LoginCodes } from "./LoginCodes";
@@ -38,8 +39,10 @@ const HostHandlers = HttpApiBuilder.group(
   "host",
   Effect.fn(function* (handlers) {
     const host = yield* HostService;
+    const resources = yield* ResourceMonitor;
     return handlers.handleAll({
       getHost: () => Effect.succeed({ homeDir: host.homeDir }),
+      getResources: () => resources.read.pipe(Effect.map((processes) => ({ processes }))),
       pickDirectory: () => host.pickDirectory.pipe(Effect.map((path) => ({ path }))),
       openInEditor: ({ payload }) => host.openInEditor(payload.path),
       openInTerminal: ({ payload }) => host.openInTerminal(payload.path),
