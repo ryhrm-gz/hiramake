@@ -3,6 +3,7 @@ import { Mount } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button, Collapsible } from "effect/ui/kit";
 import { SidePanelTabs } from "@hiramake/protocol/window";
+import { focusRingClass } from "../kit/lib/styles";
 import { DragPanelEdge } from "./lib/DragPanelEdge";
 import {
   SidePanelEvents,
@@ -133,7 +134,8 @@ export const SidePanelLauncher = <M>(h: Html.H<M>, onPick: (kind: SidePanelKind)
         Button(h, { onPress: onPick(value) })
           .key(value)
           .class(
-            "w-full max-w-52 h-9 px-3 flex items-center gap-2.5 rounded-lg text-sm text-tx cursor-pointer hover:bg-bg-2 focus-visible:outline-2 focus-visible:outline-bl",
+            "w-full max-w-52 h-9 px-3 flex items-center gap-2.5 rounded-lg text-sm text-tx cursor-pointer hover:bg-bg-2",
+            focusRingClass,
           )
           .children(icon(h).class("shrink-0 text-tx-2"), label),
       ),

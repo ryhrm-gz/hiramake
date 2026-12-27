@@ -10,16 +10,17 @@ import {
 } from "../../parsers/ToolCallParser";
 import { LINE_NUMBER, LINE_SIGN, UNQUOTED } from "../comment/lib/commentable";
 import { codeBlockClass } from "../kit/lib/styles";
+import { tagClass } from "./lib/styles";
 import { StepMark } from "./StepMark";
 
 const diffCollapsedClass = "py-0.5 px-2.5 text-2xs text-tx-2 bg-bg-2 border-y border-ui select-none";
-const frameClass = "bg-bg border border-ui rounded-lg overflow-hidden";
+const frameClass = "bg-bg border border-ui rounded-xl overflow-hidden";
 const frameHeaderClass = "flex items-center justify-between gap-2 py-1.25 px-2.5 bg-bg-2 border-b border-ui";
 const headerLeftClass = "min-w-0 flex items-center flex-wrap gap-1.5";
 const filePathClass = "font-mono text-xs font-semibold text-tx truncate";
 const headerRightClass = "shrink-0 flex items-center gap-1.5";
 const diffTableClass = "min-w-full w-max font-mono text-xs leading-[1.45]";
-const compactCardClass = "bg-bg border border-ui rounded-lg py-1.75 px-2.5 flex flex-col gap-1.5";
+const compactCardClass = "bg-bg border border-ui rounded-xl py-1.75 px-2.5 flex flex-col gap-1.5";
 const compactRowClass = "flex flex-wrap items-center gap-1.5 min-w-0";
 const inlineCodeClass = "font-mono text-xs bg-ui border border-ui-2 rounded-sm py-px px-1.5 wrap-anywhere";
 const bodySectionClass = "py-2 px-2.5 flex flex-col gap-1.5";
@@ -28,16 +29,6 @@ const promptPreClass =
 const noteClass = "text-xs text-tx-2 wrap-anywhere";
 
 const diffSignClass = "shrink-0 w-5.5 text-center whitespace-pre select-none border-r border-ui";
-
-const PILL_TONES = {
-  neutral: "bg-ui border-ui-2 text-tx-2",
-  warning: "bg-ye-bg border-ye-ui text-ye-tx",
-  danger: "bg-re-bg border-re-ui text-re-tx",
-} as const;
-
-/** A small monospace tag for one of a tool call's options. */
-const pillClass = (tone: keyof typeof PILL_TONES = "neutral") =>
-  `font-mono text-2xs py-px px-1.5 rounded-sm border whitespace-nowrap ${PILL_TONES[tone]}`;
 
 type Parsed<Tag extends ParsedToolInput["_tag"]> = Extract<ParsedToolInput, { readonly _tag: Tag }>;
 
@@ -176,21 +167,21 @@ const BashInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Bash">, cwd: string) => 
   return h.div.class("flex flex-col gap-1.5").children(
     parsed.description !== null && h.div.class(noteClass).children(parsed.description),
     PillsRow(h, [
-      parsed.dangerouslyDisableSandbox && h.span.class(pillClass("danger")).children("no sandbox"),
-      parsed.background && h.span.class(pillClass()).children("background"),
-      parsed.timeoutMs !== null && h.span.class(pillClass()).children(`timeout ${formatTimeout(parsed.timeoutMs)}`),
+      parsed.dangerouslyDisableSandbox && h.span.class(tagClass("danger")).children("no sandbox"),
+      parsed.background && h.span.class(tagClass()).children("background"),
+      parsed.timeoutMs !== null && h.span.class(tagClass()).children(`timeout ${formatTimeout(parsed.timeoutMs)}`),
       parsed.cwd !== null &&
         h.span
           .attr("title", parsed.cwd)
-          .class(pillClass())
+          .class(tagClass())
           .children(`cwd: ${formatToolPath(parsed.cwd, cwd)}`),
       parsed.allowedDomains.length > 0 &&
-        h.span.class(pillClass()).children(`domains: ${parsed.allowedDomains.join(", ")}`),
+        h.span.class(tagClass()).children(`domains: ${parsed.allowedDomains.join(", ")}`),
     ]),
     h.div
       .attr("data-testid", "tool-bash-command")
       .class(
-        "bg-bg border border-ui rounded-lg py-2 px-2.5 flex items-start gap-2 font-mono text-xs leading-[1.45] max-h-65 overflow-y-auto",
+        "bg-bg border border-ui rounded-xl py-2 px-2.5 flex items-start gap-2 font-mono text-xs leading-[1.45] max-h-65 overflow-y-auto",
       )
       .children(
         h.span.attr("aria-hidden", "true").class("text-tx-2 select-none shrink-0").children("$"),
@@ -226,8 +217,8 @@ const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, cwd: string) => 
                     .attr("title", parsed.filePath)
                     .class(filePathClass)
                     .children(formatToolPath(parsed.filePath, cwd)),
-                singleReplaceAll && h.span.class(pillClass("warning")).children("replace all"),
-                parsed.edits.length > 1 && h.span.class(pillClass()).children(`${parsed.edits.length} 件の編集`),
+                singleReplaceAll && h.span.class(tagClass("warning")).children("replace all"),
+                parsed.edits.length > 1 && h.span.class(tagClass()).children(`${parsed.edits.length} 件の編集`),
               ),
             h.div
               .class(headerRightClass)
@@ -252,7 +243,7 @@ const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, cwd: string) => 
                     )
                     .children(
                       h.span(`編集 ${editIndex + 1} / ${parsed.edits.length}`),
-                      edit.replaceAll && h.span.class(pillClass("warning")).children("replace all"),
+                      edit.replaceAll && h.span.class(tagClass("warning")).children("replace all"),
                     ),
                 h.div
                   .class(diffTableClass)
@@ -344,9 +335,9 @@ const WriteInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Write">, cwd: string) =
           h.div
             .class(headerRightClass)
             .children(
-              parsed.append && h.span.class(pillClass("warning")).children("append"),
-              parsed.overwrite && h.span.class(pillClass("warning")).children("overwrite"),
-              parsed.lineCount !== null && h.span.class(pillClass()).children(`${parsed.lineCount} 行`),
+              parsed.append && h.span.class(tagClass("warning")).children("append"),
+              parsed.overwrite && h.span.class(tagClass("warning")).children("overwrite"),
+              parsed.lineCount !== null && h.span.class(tagClass()).children(`${parsed.lineCount} 行`),
             ),
         ),
       previewText !== null && h.pre.class(codeBlockClass("embedded")).children(h.code(previewText)),
@@ -373,10 +364,10 @@ const ReadInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Read">, cwd: string) => 
         .class(compactRowClass)
         .children(
           h.span.attr("title", parsed.filePath).class(inlineCodeClass).children(displayPath),
-          rangeLabel !== null && h.span.class(pillClass()).children(rangeLabel),
-          parsed.offset !== null && h.span.class(pillClass()).children(`offset ${parsed.offset}`),
-          parsed.limit !== null && h.span.class(pillClass()).children(`limit ${parsed.limit}`),
-          parsed.pages !== null && h.span.class(pillClass()).children(`pages ${parsed.pages}`),
+          rangeLabel !== null && h.span.class(tagClass()).children(rangeLabel),
+          parsed.offset !== null && h.span.class(tagClass()).children(`offset ${parsed.offset}`),
+          parsed.limit !== null && h.span.class(tagClass()).children(`limit ${parsed.limit}`),
+          parsed.pages !== null && h.span.class(tagClass()).children(`pages ${parsed.pages}`),
         ),
     );
 };
@@ -396,11 +387,11 @@ const GrepInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Grep">, cwd: string) => 
             .children(`in ${formatToolPath(parsed.path, cwd)}`),
       ),
       PillsRow(h, [
-        parsed.glob !== null && h.span.class(pillClass()).children(`glob: ${parsed.glob}`),
-        parsed.fileType !== null && h.span.class(pillClass()).children(`type: ${parsed.fileType}`),
-        parsed.caseInsensitive && h.span.class(pillClass()).children("ignore case"),
-        parsed.multiline && h.span.class(pillClass()).children("multiline"),
-        parsed.outputMode !== null && h.span.class(pillClass()).children(parsed.outputMode),
+        parsed.glob !== null && h.span.class(tagClass()).children(`glob: ${parsed.glob}`),
+        parsed.fileType !== null && h.span.class(tagClass()).children(`type: ${parsed.fileType}`),
+        parsed.caseInsensitive && h.span.class(tagClass()).children("ignore case"),
+        parsed.multiline && h.span.class(tagClass()).children("multiline"),
+        parsed.outputMode !== null && h.span.class(tagClass()).children(parsed.outputMode),
       ]),
     );
 };
@@ -447,9 +438,9 @@ const WebSearchInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"WebSearch">) => {
       h.div.class(compactRowClass).children(h.code.class(inlineCodeClass).children(parsed.query)),
       PillsRow(h, [
         parsed.allowedDomains.length > 0 &&
-          h.span.class(pillClass()).children(`allow: ${parsed.allowedDomains.join(", ")}`),
+          h.span.class(tagClass()).children(`allow: ${parsed.allowedDomains.join(", ")}`),
         parsed.blockedDomains.length > 0 &&
-          h.span.class(pillClass()).children(`block: ${parsed.blockedDomains.join(", ")}`),
+          h.span.class(tagClass()).children(`block: ${parsed.blockedDomains.join(", ")}`),
       ]),
     );
 };
@@ -474,11 +465,11 @@ const AgentInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Agent">) => {
             h.div
               .class(headerLeftClass)
               .children(
-                parsed.subagentType !== null && h.span.class(pillClass()).children(parsed.subagentType),
-                parsed.name !== null && h.span.class(pillClass()).children(parsed.name),
-                parsed.model !== null && h.span.class(pillClass()).children(parsed.model),
-                parsed.isolation !== null && h.span.class(pillClass()).children(parsed.isolation),
-                parsed.background && h.span.class(pillClass()).children("background"),
+                parsed.subagentType !== null && h.span.class(tagClass()).children(parsed.subagentType),
+                parsed.name !== null && h.span.class(tagClass()).children(parsed.name),
+                parsed.model !== null && h.span.class(tagClass()).children(parsed.model),
+                parsed.isolation !== null && h.span.class(tagClass()).children(parsed.isolation),
+                parsed.background && h.span.class(tagClass()).children("background"),
               ),
           ),
       h.div
@@ -507,9 +498,9 @@ const NotebookEditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"NotebookEdit">, 
           h.div
             .class(headerRightClass)
             .children(
-              parsed.editMode !== null && h.span.class(pillClass()).children(parsed.editMode),
-              parsed.cellType !== null && h.span.class(pillClass()).children(parsed.cellType),
-              parsed.cellId !== null && h.span.class(pillClass()).children(`#${parsed.cellId}`),
+              parsed.editMode !== null && h.span.class(tagClass()).children(parsed.editMode),
+              parsed.cellType !== null && h.span.class(tagClass()).children(parsed.cellType),
+              parsed.cellId !== null && h.span.class(tagClass()).children(`#${parsed.cellId}`),
             ),
         ),
       parsed.newSource !== null && h.pre.class(codeBlockClass("embedded")).children(h.code(parsed.newSource)),
@@ -567,9 +558,9 @@ const AskQuestionInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"AskQuestion">) =>
               h.div
                 .class("flex flex-wrap items-center gap-1.5")
                 .children(
-                  q.header !== null && h.span.class(pillClass()).children(q.header),
+                  q.header !== null && h.span.class(tagClass()).children(q.header),
                   h.span.class("text-xs font-semibold text-tx").children(q.question),
-                  q.multiSelect && h.span.class(pillClass()).children("複数選択可"),
+                  q.multiSelect && h.span.class(tagClass()).children("複数選択可"),
                 ),
               h.div.class("flex flex-col gap-1 pl-1").children(
                 q.options.map((opt, optIdx) =>

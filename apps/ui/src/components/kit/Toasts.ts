@@ -1,4 +1,5 @@
 import { CloseIcon } from "../icon/glyphs";
+import { closeButtonClass } from "./lib/styles";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { ToasterRelay, ToastProvider } from "effect/ui/kit";
@@ -47,7 +48,7 @@ export const withToasts = <M, R>(h: Html.H<M>, content: View.Node<M, R>) =>
               toasts
                 .close({
                   element: h.button
-                    .class("shrink-0 inline-flex p-1 rounded-md text-tx-2 cursor-pointer hover:bg-ui")
+                    .class(closeButtonClass())
                     .attr("aria-label", "閉じる"),
                   toast,
                 })

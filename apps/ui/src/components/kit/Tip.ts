@@ -55,11 +55,11 @@ export const Tip = Html.component({
 });
 
 /**
- * Puts a tooltip on a button: `withTip(h, { key, label, trigger: Button(h, { onPress }).children("+") })`.
+ * Puts a tooltip on a button or a link: `withTip(h, { key, label, trigger: Button(h, { onPress }).children("+") })`.
  * The tooltip is a visual label only, so the trigger keeps its own accessible name (`aria-label`
  * or text) unless `describesTrigger` makes the tip its description.
  */
-export const withTip = <M, B extends View.PartTarget<"button">>(
+export const withTip = <M, B extends View.PartTarget<"button" | "a">>(
   h: Html.H<M>,
   options: {
     readonly key: string;

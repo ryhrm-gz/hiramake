@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 import { Attachment } from "@hiramake/protocol";
 import { AttachmentUrl } from "../../services/Attachments";
-import { fadeClass } from "../kit/lib/styles";
+import { fadeClass, focusRingClass } from "../kit/lib/styles";
 import { overThreadPaneClass } from "./lib/styles";
 
 export const AttachedImageMessage = UiSchema.TaggedEnum({
@@ -54,7 +54,7 @@ export const AttachedImage = Html.component({
           dialog
             .trigger(h.button)
             .attrs({ type: "button", "aria-label": `${name} を拡大` })
-            .class("block max-w-full rounded-lg cursor-zoom-in focus-visible:outline-2 focus-visible:outline-bl")
+            .class("block max-w-full rounded-lg cursor-zoom-in", focusRingClass)
             .children(
               h.img
                 .attrs({ src: url, alt: name, title: name })
@@ -74,7 +74,7 @@ export const AttachedImage = Html.component({
                   dialog
                     .close(h.button)
                     .attrs({ type: "button", "aria-label": "拡大表示を閉じる" })
-                    .class("block rounded-xl cursor-zoom-out focus-visible:outline-2 focus-visible:outline-bl")
+                    .class("block rounded-xl cursor-zoom-out", focusRingClass)
                     .children(EnlargedImage(h, name, url)),
                 ),
               ),

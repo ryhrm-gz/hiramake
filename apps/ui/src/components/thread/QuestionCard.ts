@@ -6,14 +6,13 @@ import { checkbox } from "../kit/Check";
 import { approvalCardClass, type ApprovalCardState, CardHeader, DenyReasonInput } from "./ApprovalCard";
 import { ApprovalCardMessage } from "./lib/ApprovalCardModel";
 import { buildQuestionAnswers, emptyQuestionDraft, OTHER_OPTION, type QuestionAnswerDraft } from "./lib/questionDrafts";
-import { buttonClass, codeBlockClass, inputClass } from "../kit/lib/styles";
+import { buttonClass, codeBlockClass, focusRingClass, inputClass } from "../kit/lib/styles";
+import { tagClass } from "./lib/styles";
 
-const questionPillClass = "font-mono text-2xs font-medium py-px px-1.5 rounded-sm bg-ui border border-ui-2 text-tx-2";
 const questionOptionLabelClass = "flex items-center gap-2 cursor-pointer text-sm font-medium text-tx";
 
 /** A round button with a dot while picked, for the kit's `RadioGroup`. */
-const radioClass =
-  "shrink-0 inline-grid place-items-center border border-ui rounded-full bg-bg cursor-pointer size-3.75 data-checked:border-bl focus-visible:outline-2 focus-visible:outline-bl focus-visible:outline-offset-1 data-disabled:cursor-not-allowed data-disabled:opacity-45";
+const radioClass = `shrink-0 inline-grid place-items-center border border-ui-2 rounded-full bg-bg cursor-pointer size-3.75 data-checked:border-bl data-disabled:cursor-not-allowed data-disabled:opacity-45 ${focusRingClass}`;
 
 type H = Html.H<ApprovalCardMessage>;
 
@@ -104,9 +103,9 @@ const QuestionFieldset = (h: H, q: QuestionState) =>
       h.legend
         .class("px-1.5 flex flex-wrap items-center gap-1.5 text-sm font-semibold text-tx")
         .children(
-          q.question.header !== null && h.span.class(questionPillClass).children(q.question.header),
+          q.question.header !== null && h.span.class(tagClass()).children(q.question.header),
           h.span(q.question.question),
-          q.question.multiSelect && h.span.class(questionPillClass).children("複数選択可"),
+          q.question.multiSelect && h.span.class(tagClass()).children("複数選択可"),
         ),
       q.question.multiSelect ? CheckboxOptions(h, q) : RadioOptions(h, q),
     );
@@ -159,7 +158,7 @@ const QuestionOptions = (h: H, q: QuestionState, control: OptionControl) => [
       .key(`opt-${q.index}-${optIdx}`)
       .class(
         "flex flex-col gap-1 py-1.5 px-2 rounded-lg border",
-        isSelected ? "border-bl bg-bl-bg-2" : "border-ui bg-bg-2",
+        isSelected ? "border-ui-2 bg-ui" : "border-ui bg-bg-2",
       )
       .children(
         h.label
@@ -183,7 +182,7 @@ const OtherAnswerRow = (h: H, q: QuestionState, control: OptionControl) =>
     .key(`other-${q.index}`)
     .class(
       "flex flex-wrap items-center gap-2 py-1.5 px-2 rounded-lg border",
-      q.draft.useOther ? "border-bl bg-bl-bg-2" : "border-ui bg-bg-2",
+      q.draft.useOther ? "border-ui-2 bg-ui" : "border-ui bg-bg-2",
     )
     .children(
       h.label

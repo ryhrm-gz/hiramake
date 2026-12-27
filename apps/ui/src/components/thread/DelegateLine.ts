@@ -9,7 +9,7 @@ import { providerLabel } from "../../state/WorkspaceState";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { durationLabel } from "../kit/lib/durationLabel";
-import { subagentBadgeClass } from "../kit/lib/styles";
+import { focusRingClass, subagentBadgeClass } from "../kit/lib/styles";
 import { Elapsed } from "./Elapsed";
 import { secondsBetween } from "./lib/activity";
 import { agentLineClass } from "./lib/styles";
@@ -110,7 +110,8 @@ export const DelegateReportLine = <M>(
     .children(
       Button(h, { onPress })
         .class(
-          "min-w-0 inline-flex items-center gap-2 rounded-md cursor-pointer hover:text-tx focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bl",
+          "min-w-0 inline-flex items-center gap-2 px-1 rounded-lg cursor-pointer hover:text-tx",
+          focusRingClass,
         )
         .children(
           ProviderLogo(h, provider, { size: "14px", label: providerLabel(provider) }),

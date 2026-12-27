@@ -9,6 +9,7 @@ import { RefreshButton } from "../files/PaneActions";
 import { LineStats } from "../git/ChangeMark";
 import { defineIcon } from "../icon/Icon";
 import { iconButtonClass } from "../kit/lib/styles";
+import { withTip } from "../kit/Tip";
 import { PullRequestPanelMessage } from "./lib/PullRequestPanelModel";
 
 const PullRequestIcon = defineIcon(gitPullRequestSvg, { size: 14 });
@@ -49,29 +50,28 @@ export const PullRequestHeader = (
 };
 
 const STATES = {
-  open: { label: "オープン", icon: PullRequestIcon, className: "text-gr-tx" },
-  draft: { label: "ドラフト", icon: DraftIcon, className: "text-tx-2" },
-  merged: { label: "マージ済み", icon: MergedIcon, className: "text-pu-tx" },
+  open: { label: "オープン", icon: PullRequestIcon, iconClass: "text-gr", className: "text-gr-tx" },
+  draft: { label: "ドラフト", icon: DraftIcon, iconClass: undefined, className: "text-tx-2" },
+  merged: { label: "マージ済み", icon: MergedIcon, iconClass: "text-pu", className: "text-pu-tx" },
 } as const;
 
 /** `span`: whether it is open, still a draft, or merged, in GitHub's colors. */
 const StateBadge = (h: H, { state, isDraft }: PullRequest) => {
-  const { label, icon, className } = STATES[state === "open" && isDraft ? "draft" : state];
-  return h.span.class("inline-flex items-center gap-1 text-2xs", className).children(icon(h), label);
+  const { label, icon, iconClass, className } = STATES[state === "open" && isDraft ? "draft" : state];
+  return h.span.class("inline-flex items-center gap-1 text-2xs", className).children(icon(h).class(iconClass), label);
 };
 
 /** `a`: the pull request's page, in the user's browser. */
 const OpenOnGitHub = (h: H, { url }: PullRequest) =>
-  h.a
-    .attrs({
-      href: url,
-      target: "_blank",
-      rel: "noopener noreferrer",
-      title: "GitHub で開く",
-      "aria-label": "GitHub で開く",
-    })
-    .class(iconButtonClass(), "shrink-0 hover:bg-ui hover:text-tx")
-    .children(WorldIcon(h));
+  withTip(h, {
+    key: "open-on-github",
+    label: "GitHub で開く",
+    trigger: h.a
+      .attrs({ href: url, target: "_blank", rel: "noopener noreferrer", "aria-label": "GitHub で開く" })
+      // A link is never `enabled`, which the hover of a button asks for.
+      .class(iconButtonClass(), "shrink-0 hover:bg-ui hover:text-tx")
+      .children(WorldIcon(h)),
+  });
 
 /** `div`: the title, then which branch goes into which and how much that changes. */
 export const PullRequestSummary = (h: H, pullRequest: PullRequest) => {

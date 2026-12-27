@@ -10,8 +10,9 @@ import {
 import type { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
 import { defineIcon } from "../icon/Icon";
 import { ProviderLogo } from "../icon/ProviderLogo";
+import { focusRingClass } from "../kit/lib/styles";
 import { mentionedName } from "./lib/modelMenu";
-import { quoteClass } from "./lib/styles";
+import { chipClass, quoteClass } from "./lib/styles";
 import { renderMarkdown } from "./MarkdownView";
 import arrowForwardSvg from "../icon/svg/arrow-forward.svg" with { type: "text" };
 import messageSvg from "../icon/svg/message.svg" with { type: "text" };
@@ -39,9 +40,6 @@ export const MentionText = <M>(h: Html.H<M>, text: string, names: Names<M>) =>
         : ModelChip(h, part, names.mentionable).key(`model-${index}`);
     });
 
-const chipClass =
-  "inline-flex items-center gap-1 h-5 max-w-full px-1.75 rounded-full border border-ui-2 bg-ui text-tx text-sm leading-none align-middle";
-
 /** `span`s: what a chip says. The mention itself takes no room, but is what is copied. */
 const chipText = <M>(h: Html.H<M>, mention: string, name: string) => [
   h.span.attr("aria-hidden", "true").class("text-[0px]").children(mention),
@@ -52,7 +50,7 @@ const chipText = <M>(h: Html.H<M>, mention: string, name: string) => [
 const ModelChip = <M>(h: Html.H<M>, mention: ModelMention, mentionable: ReadonlyArray<ComposerAgent>) =>
   h.span
     .attrs({ "data-testid": "model-chip", title: mention.model })
-    .class(chipClass)
+    .class(chipClass())
     .children(
       ProviderLogo(h, mention.provider, { size: "12px" }),
       ...chipText(h, formatModelMention(mention), mentionedName(mentionable, mention)),
@@ -64,7 +62,7 @@ const ThreadChip = <M>(h: Html.H<M>, threadId: string, { threads, onOpenThread }
   if (thread === undefined) {
     return h.span
       .attrs({ "data-testid": "thread-chip", title: "このスレッドはもうありません" })
-      .class(chipClass)
+      .class(chipClass())
       .children(
         h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex text-tx-2").children(ThreadIcon(h)),
         ...chipText(h, formatThreadMention(threadId), "スレッド"),
@@ -72,7 +70,7 @@ const ThreadChip = <M>(h: Html.H<M>, threadId: string, { threads, onOpenThread }
   }
   return Button(h, { onPress: onOpenThread(threadId) })
     .attrs({ "data-testid": "thread-chip", title: thread.title })
-    .class(chipClass, "cursor-pointer hover:bg-ui-2 focus-visible:outline-2 focus-visible:outline-bl")
+    .class(chipClass(), "cursor-pointer hover:bg-ui-2", focusRingClass)
     .children(
       ProviderLogo(h, thread.provider, { size: "12px" }),
       ...chipText(h, formatThreadMention(threadId), thread.title),
@@ -111,6 +109,6 @@ const ForwardSource = <M>(h: Html.H<M>, threadId: string, { threads, onOpenThrea
   if (thread === undefined) return h.span.class(rowClass).children(icon, "別のスレッドから転送");
   return Button(h, { onPress: onOpenThread(threadId) })
     .attr("title", thread.title)
-    .class(rowClass, "rounded-md cursor-pointer hover:text-tx focus-visible:outline-2 focus-visible:outline-bl")
+    .class(rowClass, "rounded-lg cursor-pointer hover:text-tx", focusRingClass)
     .children(icon, h.span.class("min-w-0 truncate").children(`「${thread.title}」から転送`));
 };

@@ -2,6 +2,7 @@ import type { Html } from "effect/ui/html";
 import { Checkbox } from "effect/ui/kit";
 import checkSvg from "../icon/svg/check.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
+import { focusRingClass } from "./lib/styles";
 
 const CheckIcon = defineIcon(checkSvg, { size: 12 });
 
@@ -27,7 +28,8 @@ export const checkbox = <M>(
       box
         .root(
           h.button.class(
-            "shrink-0 inline-grid place-items-center mt-0.5 border border-ui rounded-sm bg-bg cursor-pointer size-3.75 data-checked:bg-bl data-checked:border-bl focus-visible:outline-2 focus-visible:outline-bl focus-visible:outline-offset-1 data-disabled:cursor-not-allowed data-disabled:opacity-45",
+            "shrink-0 inline-grid place-items-center mt-0.5 border border-ui-2 rounded-sm bg-bg cursor-pointer size-3.75 data-checked:bg-bl data-checked:border-bl data-disabled:cursor-not-allowed data-disabled:opacity-45",
+            focusRingClass,
           ),
         )
         .children(

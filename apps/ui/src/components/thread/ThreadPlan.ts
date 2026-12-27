@@ -5,6 +5,7 @@ import { Html } from "effect/ui/html";
 import { Collapsible } from "effect/ui/kit";
 import { LiveThread } from "../../state/LiveThread";
 import { defineIcon } from "../icon/Icon";
+import { insetFocusRingClass } from "../kit/lib/styles";
 import { activePlan, type PlanStep } from "./lib/plan";
 import { ShowStep } from "./lib/ShowStep";
 import { arrivingCardClass, onComposerCardClass, threadColumnClass } from "./lib/styles";
@@ -24,8 +25,7 @@ export const ThreadPlanEvents = UiSchema.TaggedEnum({
 
 type H = Html.H<ThreadPlanMessage>;
 
-const headerClass =
-  "group/plan flex items-center gap-2 w-full h-11 px-4 rounded-t-2xl text-xs text-tx-2 cursor-pointer hover:text-tx focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bl";
+const headerClass = `group/plan flex items-center gap-2 w-full h-11 px-4 rounded-t-2xl text-xs text-tx-2 cursor-pointer hover:text-tx ${insetFocusRingClass}`;
 
 const stepsPanelClass =
   "h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-250 ease-smooth-out motion-reduce:transition-none data-starting-style:h-0 data-ending-style:h-0";

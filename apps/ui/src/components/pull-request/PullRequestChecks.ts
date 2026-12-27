@@ -7,7 +7,7 @@ import { canRunGitOperation } from "../git/lib/gitOperations";
 import { defineIcon } from "../icon/Icon";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { durationLabel } from "../kit/lib/durationLabel";
-import { buttonClass } from "../kit/lib/styles";
+import { buttonClass, insetFocusRingClass } from "../kit/lib/styles";
 import { PullRequestPanelMessage } from "./lib/PullRequestPanelModel";
 import { canRerun, checksSummary, countChecks, listedChecks } from "./lib/pullRequestState";
 import { PanelSection } from "./PanelSection";
@@ -67,7 +67,7 @@ const CheckRow = (h: H, check: PullRequestCheck, index: number) => {
         ? h.div.class(rowClass).children(...content)
         : h.a
             .attrs({ href: url, target: "_blank", rel: "noopener noreferrer" })
-            .class(rowClass, "hover:bg-bg-2 focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-bl")
+            .class(rowClass, "hover:bg-bg-2", insetFocusRingClass)
             .children(...content),
     );
 };

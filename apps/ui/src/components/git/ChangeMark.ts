@@ -14,14 +14,14 @@ const ConflictIcon = defineIcon(alertSquareSvg, { size: 14 });
 const ModifiedIcon = defineIcon(squareDotSvg, { size: 14 });
 
 const MARKS = {
-  modified: { label: "変更", icon: ModifiedIcon, className: "text-ye" },
-  typechange: { label: "種類変更", icon: ModifiedIcon, className: "text-ye" },
-  added: { label: "追加", icon: AddedIcon, className: "text-gr" },
-  untracked: { label: "追加", icon: AddedIcon, className: "text-gr" },
-  deleted: { label: "削除", icon: DeletedIcon, className: "text-re" },
-  renamed: { label: "名前変更", icon: MovedIcon, className: "text-bl" },
-  copied: { label: "コピー", icon: MovedIcon, className: "text-bl" },
-  conflicted: { label: "競合", icon: ConflictIcon, className: "text-re" },
+  modified: { label: "変更", icon: ModifiedIcon, className: "text-ye", textClass: "text-ye-tx" },
+  typechange: { label: "種類変更", icon: ModifiedIcon, className: "text-ye", textClass: "text-ye-tx" },
+  added: { label: "追加", icon: AddedIcon, className: "text-gr", textClass: "text-gr-tx" },
+  untracked: { label: "追加", icon: AddedIcon, className: "text-gr", textClass: "text-gr-tx" },
+  deleted: { label: "削除", icon: DeletedIcon, className: "text-re", textClass: "text-re-tx" },
+  renamed: { label: "名前変更", icon: MovedIcon, className: "text-bl", textClass: "text-bl-tx" },
+  copied: { label: "コピー", icon: MovedIcon, className: "text-bl", textClass: "text-bl-tx" },
+  conflicted: { label: "競合", icon: ConflictIcon, className: "text-re", textClass: "text-re-tx" },
 } as const satisfies Record<GitFileChangeKind, unknown>;
 
 /** What happened to a file, as a small square icon. */
@@ -32,8 +32,8 @@ export const ChangeMark = <M>(h: Html.H<M>, kind: GitFileChangeKind) => {
 
 /** What happened to a file, in a word. */
 export const ChangeLabel = <M>(h: Html.H<M>, kind: GitFileChangeKind) => {
-  const { label, className } = MARKS[kind];
-  return h.span.class("shrink-0 text-xs", className).children(label);
+  const { label, textClass } = MARKS[kind];
+  return h.span.class("shrink-0 text-xs", textClass).children(label);
 };
 
 /** Lines added and deleted; a zero is left out. */
@@ -44,6 +44,6 @@ export const LineStats = <M>(
   h.span
     .class("shrink-0 inline-flex items-center gap-1 text-2xs tabular-nums")
     .children(
-      (stats.additions ?? 0) > 0 && h.span.class("text-gr").children(`+${stats.additions}`),
-      (stats.deletions ?? 0) > 0 && h.span.class("text-re").children(`-${stats.deletions}`),
+      (stats.additions ?? 0) > 0 && h.span.class("text-gr-tx").children(`+${stats.additions}`),
+      (stats.deletions ?? 0) > 0 && h.span.class("text-re-tx").children(`-${stats.deletions}`),
     );

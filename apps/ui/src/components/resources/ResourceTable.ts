@@ -9,6 +9,7 @@ import stackSvg from "../icon/svg/stack.svg" with { type: "text" };
 import terminalSvg from "../icon/svg/terminal.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
 import { ProviderLogo } from "../icon/ProviderLogo";
+import { insetFocusRingClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import { ResourcePanelMessage, type ResourceSort } from "./lib/ResourcePanelModel";
 import { cpuLabel, memoryLabel, type ResourceRow } from "./lib/resourceRows";
@@ -25,7 +26,6 @@ const AppIcon = defineIcon(cubeSvg, { size: 14 });
 /** The ground of a row under the pointer, with round ends. */
 const cellClass = "group-hover/row:bg-bg-2 first:rounded-l-lg last:rounded-r-lg";
 const amountClass = "py-0 pl-0 pr-2 text-right tabular-nums";
-const focusClass = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bl";
 
 /**
  * ```
@@ -81,8 +81,8 @@ const SortHeading = (
         describesTrigger: true,
         trigger: Button(h, { onPress: ResourcePanelMessage.ClickedSort({ sort: options.sort }) })
           .class(
-            "w-full h-6 pr-2 flex items-center justify-end gap-0.5 rounded-md cursor-pointer hover:text-tx",
-            focusClass,
+            "w-full h-6 pr-2 flex items-center justify-end gap-0.5 rounded-lg cursor-pointer hover:text-tx",
+            insetFocusRingClass,
             options.active ? "text-tx" : "text-tx-2",
           )
           .children(options.active && SortIcon(h), options.label),
@@ -121,7 +121,7 @@ const RowName = (h: H, row: ResourceRow) => {
     ? h.div.attr("title", title).class(nameClass).style(indent).children(texts)
     : Button(h, { onPress: ResourcePanelMessage.ToggledRow({ key: row.key }) })
         .attrs({ "aria-expanded": open ? "true" : "false", title })
-        .class(nameClass, "rounded-lg cursor-pointer", focusClass)
+        .class(nameClass, "rounded-lg cursor-pointer", insetFocusRingClass)
         .style(indent)
         .children(
           ChevronIcon(h).class(

@@ -29,7 +29,7 @@ export interface ApprovalCardState {
 }
 
 /** The card's box, which rises into place. */
-export const approvalCardClass = `border border-ui-2 bg-bg-2 rounded-2xl p-3.5 flex flex-col gap-2.5 ${arrivingCardClass}`;
+export const approvalCardClass = `border border-ui bg-bg-2 rounded-2xl p-3.5 flex flex-col gap-2.5 ${arrivingCardClass}`;
 
 /** `header`: the mark of what waits for the user, what the card asks for, and the agent's reason. */
 export const CardHeader = (h: H, title: string, reason: string | null) =>

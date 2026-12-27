@@ -1,6 +1,7 @@
 import { Option, Schema } from "effect";
 import { type Html, Markdown, MarkdownParser } from "effect/ui/html";
 import { codeBlockClass } from "../kit/lib/styles";
+import { quoteClass } from "./lib/styles";
 import { ArtifactFrame } from "./ArtifactFrame";
 
 const headingSizeClasses = {
@@ -73,7 +74,7 @@ export function renderMarkdown<Msg>(h: Html.H<Msg>, text: string) {
           ),
       Blockquote: (h, _blockquote, blocks) =>
         h.blockquote
-          .class("my-[0.6em] py-0.5 px-3 border-l-2 border-ui-3 text-tx-2 first:mt-0 last:mb-0")
+          .class("my-[0.6em] py-0.5 first:mt-0 last:mb-0", quoteClass)
           .children(blocks),
       ThematicBreak: (h) => h.hr.class("border-t border-ui my-[0.9em] first:mt-0 last:mb-0"),
       Table: (h, _table, headerRow, bodyRows) =>
@@ -85,7 +86,7 @@ export function renderMarkdown<Msg>(h: Html.H<Msg>, text: string) {
           .class("border border-ui-2 py-1.5 px-2.5", isHeader && "bg-ui font-semibold", cellAlignClasses[alignment])
           .children(content),
       InlineCode: (h, { value }) =>
-        h.code.class("font-mono text-[0.88em] bg-ui rounded-md py-0.5 px-1.25").children(value),
+        h.code.class("font-mono text-[0.88em] bg-ui rounded-sm py-0.5 px-1.25").children(value),
       Link: (h, { title, url }, content) => link(h, url, title, content),
       // The page may load none from elsewhere (`UiFiles.ts`).
       Image: (h, { alt, title, url }) => link(h, url, title, [alt === "" ? url : alt]),

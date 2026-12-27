@@ -1,3 +1,5 @@
+import { focusRingClass } from "../../kit/lib/styles";
+
 /** The centered column a thread's messages, approvals and composer share. */
 export const threadColumnClass = "w-full mx-auto px-6.5 max-w-193";
 
@@ -7,11 +9,11 @@ export const newThreadColumnClass = "w-full mx-auto px-6.5 max-w-173 my-auto";
 /** A thread's pane, which `overThreadPaneClass` covers. */
 export const threadPaneClass = "[anchor-name:--thread-pane] [anchor-scope:--thread-pane]";
 
-/** Covers the thread pane it is drawn in, from the top layer, where the pane cannot clip it; without one, the window. */
-export const overThreadPaneClass = "fixed [position-anchor:--thread-pane] [inset:anchor(inside,0px)]";
 /** Marks a thread's pane, by which `HoldComposer` finds it. */
 export const THREAD_PANE = "data-thread-pane";
 
+/** Covers the thread pane it is drawn in, from the top layer, where the pane cannot clip it; without one, the window. */
+export const overThreadPaneClass = "fixed [position-anchor:--thread-pane] [inset:anchor(inside,0px)]";
 
 /** The id of the element a thread's timeline scrolls in. Popups in it keep inside it, as the app's composer is below. */
 export const TIMELINE_ID = "timeline";
@@ -23,19 +25,44 @@ export const quoteClass = "border-l-2 border-ui-3 pl-2.5 text-tx-2";
 export const userCardClass =
   "ml-auto w-fit max-w-[80%] mt-4 first:mt-0 mb-1 rounded-2xl py-2.5 px-4 border border-ui bg-bg-2";
 
+/** The card in the composer's place, where a thread takes no messages. */
+export const noticeCardClass = "rounded-2xl border border-ui bg-bg-2 text-tx-2 text-sm";
+
+/** What went wrong, in red among what is said. */
+export const errorNoticeClass = "rounded-xl border border-re-ui bg-re-bg text-re-tx text-sm";
+
+const TAG_TONES = {
+  neutral: "bg-ui border-ui-2 text-tx-2",
+  warning: "bg-ye-bg border-ye-ui text-ye-tx",
+  danger: "bg-re-bg border-re-ui text-re-tx",
+} as const;
+
+/** A small monospace tag, such as for one of a tool call's options. */
+export const tagClass = (tone: keyof typeof TAG_TONES = "neutral"): string =>
+  `shrink-0 font-mono text-2xs py-px px-1.5 rounded-sm border whitespace-nowrap ${TAG_TONES[tone]}`;
+
+const CHIP_TONES = {
+  neutral: "border-ui-2 bg-ui text-tx",
+  skill: "border-or-ui bg-or-bg text-or-tx",
+} as const;
+
+/** What a message names, such as a model or a skill, in its text. The composer draws the same (`MentionChip.swift`). */
+export const chipClass = (tone: keyof typeof CHIP_TONES = "neutral"): string =>
+  `inline-flex items-center gap-1 h-5 max-w-full px-1.75 rounded-full border text-sm leading-none align-middle ${CHIP_TONES[tone]}`;
+
 /** What an entry of the timeline (`group/entry`) shows only while the pointer or the keyboard is on it, or a menu of it is open. */
 export const shownOnEntryHoverClass =
   "opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/entry:opacity-100 has-focus-visible:opacity-100 has-data-popup-open:opacity-100";
 
 /** The line of an agent that works for the thread's own, such as a subagent. */
-export const agentLineClass =
-  "group/agent flex items-center gap-2 w-full min-h-5 px-2 rounded-md text-start text-sm text-tx-2 cursor-pointer hover:text-tx focus-visible:outline-2 focus-visible:outline-bl";
+export const agentLineClass = `group/agent flex items-center gap-2 w-full min-h-5 px-2 rounded-lg text-start text-sm text-tx-2 cursor-pointer hover:text-tx ${focusRingClass}`;
 
 /**
  * The card stands on the composer and goes on behind it, narrower than that one. It reaches down far enough to be
  * behind the composer's round corners, also when the tab over the composer's edge (`FollowUpTab.swift`) pushes them down.
+ * Its border is the composer's.
  */
-export const onComposerCardClass = "mx-5.5 -mb-10 pb-10 rounded-t-2xl border border-b-0 border-ui bg-bg-2";
+export const onComposerCardClass = "mx-5.5 -mb-10 pb-10 rounded-t-2xl border border-b-0 border-ui-2 bg-bg-2";
 
 /** What rises into place as it arrives, such as an approval or question card: the thread now waits for the user. */
 export const arrivingCardClass =

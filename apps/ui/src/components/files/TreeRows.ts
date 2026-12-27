@@ -5,6 +5,7 @@ import folderSvg from "../icon/svg/folder.svg" with { type: "text" };
 import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
 import { FileIcon } from "../icon/FileIcon";
 import { defineIcon } from "../icon/Icon";
+import { insetFocusRingClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import { virtualRows } from "../kit/VirtualRows";
 import type { TreeRow } from "./lib/fileTree";
@@ -14,8 +15,7 @@ const ChevronIcon = defineIcon(chevronRightSvg, { size: 14 });
 
 const ROW_HEIGHT = 28;
 
-const rowClass =
-  "flex-1 min-w-0 h-full flex items-center gap-1.5 pr-2 rounded-lg text-left text-xs cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bl";
+const rowClass = `flex-1 min-w-0 h-full flex items-center gap-1.5 pr-2 rounded-lg text-left text-xs cursor-pointer ${insetFocusRingClass}`;
 
 /** Steps shorter than an icon, so names keep room in deep folders. */
 const indent = (depth: number) => ({ "padding-left": `${8 + depth * 10}px` });

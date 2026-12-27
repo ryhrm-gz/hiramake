@@ -33,7 +33,7 @@ import { QueuedMessagesNoDeps } from "./QueuedMessages";
 import { ThreadFooter, threadFooterRowClass } from "./ThreadFooter";
 import { ThreadPlan } from "./ThreadPlan";
 import { ThreadTimeline } from "./Timeline";
-import { THREAD_PANE, threadColumnClass, threadPaneClass } from "./lib/styles";
+import { noticeCardClass, THREAD_PANE, threadColumnClass, threadPaneClass } from "./lib/styles";
 
 type H = Html.H<ThreadPanelMessage>;
 
@@ -310,7 +310,7 @@ const DelegateNotice = (
     .children(
       h.div
         .attr("role", "note")
-        .class("flex items-center gap-2 py-2.5 pl-4 pr-3 rounded-2xl border border-ui bg-bg-2 text-tx-2 text-sm")
+        .class("flex items-center gap-2 py-2.5 pl-4 pr-3", noticeCardClass)
         .children(
           ProviderLogo(h, delegate.provider, { size: "14px", label: providerLabel(delegate.provider) }),
           h.span.attr("title", threadTitle(delegate)).class("min-w-0 truncate text-tx").children(threadTitle(delegate)),
@@ -342,7 +342,7 @@ const SubagentNotice = (h: H) =>
     .children(
       h.div
         .attr("role", "note")
-        .class("flex items-center gap-3 py-2.5 pl-4 pr-3 rounded-2xl border border-ui bg-bg-2 text-tx-2 text-sm")
+        .class("flex items-center gap-3 py-2.5 pl-4 pr-3", noticeCardClass)
         .children(
           h.span.class("min-w-0").children("サブエージェントには返信できません。"),
           Button(h, { onPress: ThreadPanelMessage.ClosedSubagent() })
@@ -358,7 +358,7 @@ const ArchivedNotice = (h: H) =>
     .children(
       h.p
         .attr("role", "note")
-        .class("py-3 px-4 rounded-2xl border border-ui bg-bg-2 text-tx-2 text-sm")
+        .class("py-3 px-4", noticeCardClass)
         .children("このスレッドの Worktree は削除されています。履歴は読み取り専用です。"),
     );
 

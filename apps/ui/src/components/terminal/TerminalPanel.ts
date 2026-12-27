@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { OpenTerminal } from "../../services/TerminalQueries";
 import { CenterState, LoadingState } from "../kit/CenterState";
+import { paneErrorClass } from "../files/lib/styles";
 import { buttonClass } from "../kit/lib/styles";
 import { AttachTerminal } from "./lib/TerminalMounts";
 import { TerminalPanelEvents, TerminalPanelMessage, TerminalPanelModel } from "./lib/TerminalPanelModel";
@@ -114,9 +115,7 @@ const TerminalNotice = (
   h.div
     .key("notice")
     .attr("role", "alert")
-    .class(
-      "shrink-0 flex items-center justify-between gap-2 px-3 py-1.5 border-b border-re-ui bg-re-bg text-xs text-re-tx",
-    )
+    .class("flex items-center justify-between gap-2", paneErrorClass)
     .children(
       h.span.class("min-w-0").children(text),
       Button(h, { props: { disabled }, onPress: TerminalPanelMessage.ClickedRetry() })

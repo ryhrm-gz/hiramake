@@ -7,6 +7,7 @@ import { ThinkingItem, ToolCallItem } from "../../state/Timeline";
 import { defineIcon } from "../icon/Icon";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { type ActivityItem, activityDuration, currentStep, isWithheldThought, summarizeActivity } from "./lib/activity";
+import { focusRingClass } from "../kit/lib/styles";
 import { foldChevronMotionClass, foldContentClass } from "./lib/styles";
 import { TimelineItemView } from "./TimelineItem";
 import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
@@ -111,6 +112,7 @@ const ActivityTotals = <M>(h: Html.H<M>, items: ReadonlyArray<ActivityItem>, dur
 const CollapseButton = (h: Html.H<ActivityGroupMessage>) =>
   Button(h, { onPress: ActivityGroupMessage.ClickedCollapse() })
     .class(
-      "self-start inline-flex items-center gap-2 min-h-5 px-2 rounded-md text-sm text-tx-2 cursor-pointer hover:text-tx focus-visible:outline-2 focus-visible:outline-bl",
+      "self-start inline-flex items-center gap-2 min-h-5 px-2 rounded-lg text-sm text-tx-2 cursor-pointer hover:text-tx",
+      focusRingClass,
     )
     .children(CollapseIcon(h), "折りたたむ");

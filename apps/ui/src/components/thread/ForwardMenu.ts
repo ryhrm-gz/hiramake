@@ -10,7 +10,7 @@ import { defineIcon } from "../icon/Icon";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { agoLabel } from "../kit/lib/agoLabel";
-import { iconButtonClass, popupMotionClass } from "../kit/lib/styles";
+import { iconButtonClass, menuClass, menuDividerClass, menuItemClass, popupMotionClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import { TIMELINE_ID } from "./lib/styles";
 import arrowForwardSvg from "../icon/svg/arrow-forward.svg" with { type: "text" };
@@ -108,7 +108,8 @@ export const ForwardMenu = Html.component({
               menu
                 .popup(h.div)
                 .class(
-                  "flex flex-col w-86 max-w-(--available-width) max-h-[min(360px,var(--available-height))] p-1 border border-ui-2 rounded-xl bg-bg-2 shadow-popup text-sm text-tx outline-none",
+                  menuClass,
+                  "flex flex-col w-86 max-w-(--available-width) max-h-[min(360px,var(--available-height))]",
                   popupMotionClass,
                 )
                 .children(
@@ -120,13 +121,13 @@ export const ForwardMenu = Html.component({
                         .children(
                           threads.map((thread) =>
                             menu
-                              .item({ element: h.div.key(thread.threadId).class(itemClass), value: thread.threadId })
+                              .item({ element: h.div.key(thread.threadId).class("py-1.5", menuItemClass), value: thread.threadId })
                               .children(...TargetItem(h, thread, now)),
                           ),
                         ),
-                  menu.separator(h.div.key("separator").class("shrink-0 h-px my-1 mx-2 bg-ui")),
+                  menu.separator(h.div.key("separator").class(menuDividerClass)),
                   menu
-                    .item({ element: h.div.key(NEW_THREAD).class("shrink-0", itemClass), value: NEW_THREAD })
+                    .item({ element: h.div.key(NEW_THREAD).class("shrink-0 h-7.5", menuItemClass), value: NEW_THREAD })
                     .children(
                       h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex text-tx-2").children(NewIcon(h)),
                       "新しいスレッド",
@@ -138,9 +139,6 @@ export const ForwardMenu = Html.component({
   },
 });
 
-const itemClass =
-  "flex items-center gap-2 py-1.5 px-2 rounded-lg cursor-pointer select-none outline-none data-highlighted:bg-ui";
-
 /** The provider's logo, the thread's title above where it runs, and at the end whether it is at work or when it last was. */
 const TargetItem = <M>(
   h: Html.H<M>,
@@ -151,11 +149,11 @@ const TargetItem = <M>(
   h.span.class("flex-1 min-w-0 flex flex-col").children(
     h.span.attr("title", title).class("truncate").children(title),
     h.span
-      .class("truncate text-xs text-tx-2")
+      .class("truncate text-xs font-normal text-tx-2")
       .children(branch === null ? project : `${project} · ${branch}`),
   ),
   h.span
-    .class("shrink-0 inline-flex items-center gap-1.5 text-xs text-tx-2 tabular-nums")
+    .class("shrink-0 inline-flex items-center gap-1.5 text-xs font-normal text-tx-2 tabular-nums")
     .children(
       ...(running
         ? [LoadingIcon(h, { size: 12 }).class("text-bl"), "実行中"]
@@ -168,7 +166,7 @@ const TargetsNotice = <M>(h: Html.H<M>, targets: AsyncResult.AsyncResult<unknown
   h.div
     .key("notice")
     .attr("role", "status")
-    .class("py-1.5 px-2 text-tx-2")
+    .class("py-1.5 px-2.5 text-xs font-normal text-tx-2")
     .children(
       AsyncResult.match(targets, {
         onInitial: () => "スレッドを読み込み中…",

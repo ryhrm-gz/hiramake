@@ -5,7 +5,7 @@ import { Select } from "effect/ui/kit";
 import checkSvg from "../icon/svg/check.svg" with { type: "text" };
 import chevronDownSvg from "../icon/svg/chevron-down.svg" with { type: "text" };
 import { defineIcon } from "../icon/Icon";
-import { popupMotionClass, selectTriggerClass } from "./lib/styles";
+import { menuClass, menuItemClass, popupMotionClass, selectTriggerClass } from "./lib/styles";
 
 const ChevronIcon = defineIcon(chevronDownSvg, { size: 14 });
 const CheckIcon = defineIcon(checkSvg, { size: 14 });
@@ -64,11 +64,12 @@ export const SelectMenu = Html.component({
         label: select.label,
         trigger: select.trigger,
         value: p.part(select.value, (b) => b.class("flex-1 min-w-0 truncate group-data-placeholder:opacity-70")),
-        icon: p.part(select.icon, (b) => b.class("shrink-0 inline-flex text-tx-3")),
+        icon: p.part(select.icon, (b) => b.class("shrink-0 inline-flex")),
         positioner: p.part(select.positioner, (b) => b.class("z-50")),
         popup: p.part(select.popup, (b) =>
           b.class(
-            "min-w-(--anchor-width) max-h-[min(320px,var(--available-height))] overflow-y-auto p-1 border border-ui-2 rounded-xl bg-bg-2 shadow-popup text-sm",
+            menuClass,
+            "min-w-(--anchor-width) max-h-[min(320px,var(--available-height))] overflow-y-auto",
             popupMotionClass,
           ),
         ),
@@ -110,11 +111,7 @@ export const selectMenu = <M>(
             options.options.map((option) =>
               select
                 .item({
-                  element: h.div
-                    .class(
-                      "flex items-center gap-2 py-1.5 px-2 rounded-lg cursor-pointer outline-none data-highlighted:bg-ui data-disabled:opacity-50 data-disabled:cursor-not-allowed text-tx",
-                    )
-                    .attr("data-value", option.value),
+                  element: h.div.class("h-7.5", menuItemClass).attr("data-value", option.value),
                   value: option.value,
                 })
                 .children(

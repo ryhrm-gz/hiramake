@@ -35,6 +35,8 @@ import { ForwardedReply } from "./lib/forwarding";
 import { mentionedName } from "./lib/modelMenu";
 import {
   foldChevronMotionClass,
+  chipClass,
+  errorNoticeClass,
   foldContentClass,
   quoteClass,
   shownOnEntryHoverClass,
@@ -66,7 +68,6 @@ const QuestionIcon = defineIcon(questionSvg, { size: 14 });
 const ArtifactIcon = defineIcon(photoSvg, { size: 14 });
 const ToolIcon = defineIcon(toolSvg, { size: 14 });
 
-const errorNoticeClass = "py-2 px-3 rounded-xl bg-re-bg border border-re-ui text-re-tx text-sm wrap-anywhere";
 
 /** The chevron that closes a tool call's `<summary>`: shown on hover, and turned down while its `group/fold` is open. */
 const foldChevronClass = `${foldChevronMotionClass} group-hover/fold:opacity-100 group-open/fold:opacity-100 group-open/fold:rotate-90`;
@@ -267,9 +268,7 @@ const SkillText = <M>(h: Html.H<M>, text: string, provider: ProviderKind, names:
 const SkillChip = <M>(h: Html.H<M>, name: string, provider: ProviderKind) =>
   h.span
     .attrs({ "data-testid": "skill-chip", title: `/${name}` })
-    .class(
-      "inline-flex items-center gap-1 h-5 max-w-full px-1.75 rounded-full border border-or-ui bg-or-bg text-or-tx text-sm leading-none align-middle",
-    )
+    .class(chipClass("skill"))
     .children(
       ProviderLogo(h, provider, { size: "12px" }),
       h.span
@@ -432,11 +431,11 @@ const TurnSummary = <M>(h: Html.H<M>, item: TurnSummaryItem) =>
         .class("inline-flex items-center gap-2.5 text-xs tabular-nums", shownOnEntryHoverClass)
         .children(TurnFigures(h, item)),
     ),
-    item.error !== null && h.p.attr("role", "alert").class("mt-2", errorNoticeClass).children(item.error),
+    item.error !== null && h.p.attr("role", "alert").class("mt-2 py-2 px-3 wrap-anywhere", errorNoticeClass).children(item.error),
   );
 
 const ErrorNotice = <M>(h: Html.H<M>, item: ErrorNoticeItem) =>
-  h.div.attr("role", "alert").class(errorNoticeClass).children(item.message);
+  h.div.attr("role", "alert").class("py-2 px-3 wrap-anywhere", errorNoticeClass).children(item.message);
 
 /** `div`: the agent was given the conversation again, so it may have lost some of the details. */
 const SessionRebuiltNotice = <M>(h: Html.H<M>) =>

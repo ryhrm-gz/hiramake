@@ -18,7 +18,7 @@ import { defineIcon } from "../icon/Icon";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { CenterState } from "../kit/CenterState";
 import { agoLabel } from "../kit/lib/agoLabel";
-import { iconButtonClass } from "../kit/lib/styles";
+import { iconButtonClass, insetFocusRingClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import { type DayGroup, groupByDay } from "./lib/dayGroups";
 import questionSvg from "../icon/svg/question.svg" with { type: "text" };
@@ -181,7 +181,8 @@ const OpenThreadButton = (h: H, item: HistoryThreadItem, shown: boolean, now: st
   Button(h, { onPress: ThreadHistoryMessage.ClickedThread({ threadId: item.threadId }) })
     .attr("aria-current", shown ? "true" : undefined)
     .class(
-      "flex-1 min-w-0 h-8 flex items-center gap-2 px-2.5 rounded-lg text-left text-sm text-tx cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-bl",
+      "flex-1 min-w-0 h-8 flex items-center gap-2 px-2.5 rounded-lg text-left text-sm text-tx cursor-pointer",
+      insetFocusRingClass,
     )
     .children(
       ProviderLogo(h, item.provider, { size: "14px", label: providerLabel(item.provider) }),

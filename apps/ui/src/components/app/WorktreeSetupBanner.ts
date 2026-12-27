@@ -8,7 +8,7 @@ import { WorktreeSetupState } from "@hiramake/protocol";
 import { CloseIcon } from "../icon/glyphs";
 import { defineIcon } from "../icon/Icon";
 import { LoadingIcon } from "../icon/LoadingIcon";
-import { buttonClass, codeBlockClass } from "../kit/lib/styles";
+import { buttonClass, closeButtonClass, codeBlockClass } from "../kit/lib/styles";
 
 const AlertIcon = defineIcon(alertCircleSvg, { size: 14 });
 const RefreshIcon = defineIcon(refreshSvg, { size: 12 });
@@ -103,7 +103,7 @@ const FailedBanner = (
             .class(buttonClass("secondary", "xs"))
             .children(RefreshIcon(h), options.rerunning ? "再実行中…" : "再実行"),
           Button(h, { onPress: WorktreeSetupBannerMessage.ClickedDismiss() })
-            .class("inline-flex p-0.5 cursor-pointer rounded-md hover:bg-re-bg-2")
+            .class(closeButtonClass("danger"))
             .attr("aria-label", "セットアップのエラーを閉じる")
             .children(CloseIcon(h)),
         ),

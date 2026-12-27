@@ -4,7 +4,11 @@
  * of the class names, so add a variant here rather than overriding one from a caller.
  */
 
-const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bl";
+/** The ring around what has the keyboard's focus. */
+export const focusRingClass = "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bl";
+
+/** The same inside the element's edge, for a row as wide as what scrolls or clips it. */
+export const insetFocusRingClass = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bl";
 
 /**
  * A press takes 80ms and its release 150ms; a hover's color comes in over 120ms and leaves over 200ms. A button that
@@ -24,7 +28,7 @@ const textPress = "motion-safe:enabled:active:scale-97";
 const iconPress = "motion-safe:enabled:active:scale-95";
 
 /** The press and hover of a quiet button holding one icon. */
-export const quietIconPressClass = `${colorTransition} ${iconPress}`;
+const quietIconPress = `${colorTransition} ${iconPress}`;
 
 const BUTTON_TONES = {
   primary: `border-tx bg-tx text-bg enabled:hover:opacity-85 ${fadeTransition}`,
@@ -41,19 +45,36 @@ type ButtonSize = keyof typeof BUTTON_SIZES;
 
 /** A button with a text label. */
 export const buttonClass = (tone: ButtonTone, size: ButtonSize = "md"): string =>
-  `inline-flex items-center justify-center gap-1.5 rounded-lg border font-medium whitespace-nowrap cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${focusRing} ${textPress} ${BUTTON_TONES[tone]} ${BUTTON_SIZES[size]}`;
+  `inline-flex items-center justify-center gap-1.5 rounded-lg border font-medium whitespace-nowrap cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${focusRingClass} ${textPress} ${BUTTON_TONES[tone]} ${BUTTON_SIZES[size]}`;
+
+const iconButtonBase = `inline-flex items-center justify-center rounded-lg leading-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${focusRingClass} ${quietIconPress}`;
 
 /** A borderless square button holding one icon, which fills on hover; `active` while what it toggles is on. */
 export const iconButtonClass = (options: { readonly active?: boolean } = {}): string =>
-  `inline-flex items-center justify-center size-7 rounded-md leading-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${focusRing} ${quietIconPressClass} ${
+  `${iconButtonBase} size-7 ${
     options.active === true ? "bg-ui text-tx" : "text-tx-2 enabled:hover:bg-ui enabled:hover:text-tx"
   }`;
 
+const CLOSE_TONES = {
+  quiet: "text-tx-2 enabled:hover:bg-ui enabled:hover:text-tx",
+  /** On a red notice. */
+  danger: "text-re-tx enabled:hover:bg-re-bg-2",
+} as const;
+
+/** The button at the end of a notice that closes it. It is no higher than a line of text, so the notice isn't either. */
+export const closeButtonClass = (tone: keyof typeof CLOSE_TONES = "quiet"): string =>
+  `${iconButtonBase} shrink-0 size-6 -my-0.5 ${CLOSE_TONES[tone]}`;
+
+const roundIconButtonBase = `inline-flex items-center justify-center rounded-full border border-ui-2 bg-bg-2 text-tx-2 cursor-pointer enabled:hover:bg-ui enabled:hover:text-tx ${focusRingClass} ${quietIconPress}`;
+
 /** A round button holding one icon, over what scrolls below it. */
-export const floatingIconButtonClass = `inline-flex items-center justify-center size-8 rounded-full border border-ui-2 bg-bg-2 text-tx-2 shadow-popup cursor-pointer enabled:hover:bg-ui enabled:hover:text-tx ${focusRing} ${quietIconPressClass}`;
+export const floatingIconButtonClass = `${roundIconButtonBase} size-8 shadow-popup`;
+
+/** A small one on the edge of a card. */
+export const edgeIconButtonClass = `${roundIconButtonBase} size-5`;
 
 /** A button with an icon and a label, over what scrolls below it. */
-export const floatingButtonClass = `inline-flex items-center justify-center gap-1.5 h-8 pl-2.5 pr-3 rounded-full border border-ui-2 bg-bg-2 text-tx text-xs font-medium whitespace-nowrap shadow-popup cursor-pointer enabled:hover:bg-ui ${focusRing} ${colorTransition} ${textPress}`;
+export const floatingButtonClass = `inline-flex items-center justify-center gap-1.5 h-8 pl-2.5 pr-3 rounded-full border border-ui-2 bg-bg-2 text-tx text-xs font-medium whitespace-nowrap shadow-popup cursor-pointer enabled:hover:bg-ui ${focusRingClass} ${colorTransition} ${textPress}`;
 
 /** The pill with the kind of a subagent. */
 export const subagentBadgeClass =
@@ -63,13 +84,23 @@ export const subagentBadgeClass =
 export const inputClass =
   "w-full rounded-lg border border-ui-2 bg-bg text-tx px-2.5 py-1.75 text-sm focus:outline-2 focus:outline-offset-1 focus:outline-bl";
 
-/** A button that opens a select: borderless and as wide as its value. */
-export const selectTriggerClass = `group flex items-center text-start cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 h-7 min-w-0 max-w-65 gap-1 rounded-md px-2 text-xs text-tx-2 enabled:hover:bg-ui enabled:hover:text-tx ${focusRing}`;
+/** A button that opens a select: borderless and as wide as its value, as the app's `GhostPopupButton.swift`. */
+export const selectTriggerClass = `group flex items-center text-start cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 h-7 min-w-0 max-w-65 gap-1.25 rounded-lg px-2 text-sm font-medium text-tx enabled:hover:bg-ui data-popup-open:bg-ui ${focusRingClass}`;
+
+/**
+ * The card of a menu, its rows and the line between two groups of them. They look as the app's own menus do
+ * (`GlassMenu/MenuParts.swift`, with the measures of `ModelMenuLayout.swift`), but for the glass: change both together.
+ */
+export const menuClass =
+  "p-1.5 border border-ui-2 rounded-[14px] bg-bg-2 shadow-popup text-sm font-medium text-tx outline-none";
+export const menuItemClass =
+  "flex items-center gap-2 px-2.5 rounded-lg cursor-pointer select-none outline-none data-highlighted:bg-tx/14 data-disabled:opacity-45 data-disabled:cursor-not-allowed";
+export const menuDividerClass = "shrink-0 h-px my-1 mx-2.5 bg-tx/15";
 
 const CODE_BLOCKS = {
-  card: "max-h-65 rounded-lg border border-ui",
-  preview: "max-h-40 rounded-lg border border-ui",
-  error: "max-h-65 rounded-lg border border-re-ui text-re-tx",
+  card: "max-h-65 rounded-xl border border-ui",
+  preview: "max-h-40 rounded-xl border border-ui",
+  error: "max-h-65 rounded-xl border border-re-ui text-re-tx",
   /** Inside a frame that draws its own border. */
   embedded: "max-h-65",
 } as const;
