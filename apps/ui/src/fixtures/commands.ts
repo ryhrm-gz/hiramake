@@ -12,6 +12,7 @@ import {
   ConfirmInitGit,
   ConfirmRemoveProject,
   ConfirmRemoveWorktree,
+  CopyText,
   CreateProject,
   CreateWorktree,
   DeleteThread,
@@ -33,6 +34,7 @@ import {
   SetEffort,
   SetModel,
   SendGitAction,
+  ShowToast,
   StartGitAction,
   StartThread,
 } from "../services/Commands";
@@ -47,6 +49,12 @@ import { artifactsLayer } from "./artifacts";
 import { attachmentsLayer } from "./attachments";
 import { toolOutputFailingLayer, toolOutputLayer } from "./toolOutputs";
 
+/** Copies nothing, and shows no notice of it. */
+const copyLayer = Layer.mergeAll(
+  CopyText.toLayer(({ text }) => Effect.succeed({ text })),
+  ShowToast.toLayer(() => Effect.void),
+);
+
 /** Thread Commands that succeed after a short delay, so the busy labels flash. */
 export const threadCommandsLayer = Layer.mergeAll(
   SendTurn.toLayer(() => Effect.succeed({ turnId: "turn-fake" }).pipe(Effect.delay("700 millis"))),
@@ -57,6 +65,7 @@ export const threadCommandsLayer = Layer.mergeAll(
   RespondToApproval.toLayer(() => Effect.void.pipe(Effect.delay("700 millis"))),
   SetModel.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
   SetEffort.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
+  copyLayer,
   artifactsLayer,
   attachmentsLayer,
   toolOutputLayer(),
@@ -72,6 +81,7 @@ export const threadCommandsPendingLayer = Layer.mergeAll(
   RespondToApproval.toLayer(() => Effect.never),
   SetModel.toLayer(() => Effect.never),
   SetEffort.toLayer(() => Effect.never),
+  copyLayer,
   artifactsLayer,
   attachmentsLayer,
   toolOutputLayer(),
@@ -88,6 +98,7 @@ export const threadCommandsFailingLayer = (message: string) =>
     RespondToApproval.toLayer(() => Effect.fail(new CommandError({ message }))),
     SetModel.toLayer(() => Effect.fail(new CommandError({ message }))),
     SetEffort.toLayer(() => Effect.fail(new CommandError({ message }))),
+    copyLayer,
     artifactsLayer,
     attachmentsLayer,
     toolOutputFailingLayer(message),

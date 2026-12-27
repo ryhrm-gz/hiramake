@@ -5,7 +5,13 @@ import {
   parseToolInput,
   summarizeToolInput,
 } from "../../../parsers/ToolCallParser";
-import type { AssistantMessageItem, ThinkingItem, TimelineItem, ToolCallItem } from "../../../state/Timeline";
+import type {
+  AssistantMessageItem,
+  ThinkingItem,
+  TimelineItem,
+  ToolCallItem,
+  TurnSummaryItem,
+} from "../../../state/Timeline";
 import { durationLabel } from "../../kit/lib/durationLabel";
 
 /** What the agent does on its way to an answer: its thoughts, and its tool calls but for those of subagents. */
@@ -13,7 +19,13 @@ export type ActivityItem = ThinkingItem | ToolCallItem;
 
 /** What the timeline shows as one: an item, or the run of activity between two of them. */
 export type TimelineEntry =
-  | { readonly _tag: "Single"; readonly id: string; readonly item: TimelineItem }
+  | {
+      readonly _tag: "Single";
+      readonly id: string;
+      readonly item: TimelineItem;
+      /** The summary of the completed turn whose last reply the item is. */
+      readonly summary?: TurnSummaryItem;
+    }
   | {
       readonly _tag: "Activity";
       readonly id: string;
@@ -49,13 +61,28 @@ const startOf = (before: TimelineItem | undefined, first: ActivityItem): string 
   }
 };
 
-/** Gathers each run of activity into one entry, named after its first item, so it stays the same as it grows. */
+/**
+ * Gathers each run of activity into one entry, named after its first item, so it stays the same as it grows. The
+ * summary of a turn that completed goes with the turn's last reply, and is an entry by itself only without one.
+ */
 export const timelineEntries = (items: ReadonlyArray<TimelineItem>): ReadonlyArray<TimelineEntry> => {
   const entries: Array<TimelineEntry> = [];
+  /** Where the last reply of each turn is in `entries`. */
+  const replies = new Map<string, number>();
   let i = 0;
   while (i < items.length) {
     const first = items[i]!;
+    if (first._tag === "TurnSummary" && first.status === "completed") {
+      const index = replies.get(first.turnId);
+      const reply = index === undefined ? undefined : entries[index];
+      if (index !== undefined && reply?._tag === "Single") {
+        entries[index] = { ...reply, summary: first };
+        i++;
+        continue;
+      }
+    }
     if (!isActivity(first)) {
+      if (first._tag === "AssistantMessage" && first.text !== "") replies.set(first.turnId, entries.length);
       entries.push({ _tag: "Single", id: first.id, item: first });
       i++;
       continue;

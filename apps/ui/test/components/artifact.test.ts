@@ -26,7 +26,7 @@ test("a reply shows an artifact where its line is, in a frame that is of no site
       const reply = yield* play(assistantMessage(`Before\n\n${artifactDirective("a-1")}\n\nAfter`));
       yield* reply.expect(frame).toHaveAttribute("sandbox", "allow-scripts");
       yield* reply.expect(frame).toHaveAttribute("src", /^data:text\/html/);
-      yield* reply.expect(HtmlLocator.role("article")).toHaveText(/Before\s*After$/);
+      yield* reply.expect(HtmlLocator.role("article")).toHaveText(/Before\s*After/);
     }),
   ));
 

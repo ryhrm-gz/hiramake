@@ -11,7 +11,7 @@ import {
   TimelineItem,
   type ToolCallItem,
   toolCallStatusLabel,
-  type TurnSummaryItem,
+  TurnSummaryItem,
   turnStatusLabel,
   type UserMessageItem,
 } from "../../state/Timeline";
@@ -21,9 +21,11 @@ import { AttachmentView } from "./AttachmentView";
 import { DelegateLine, DelegateReportLine } from "./DelegateLine";
 import { GitActionMessage } from "./GitActionMessage";
 import { renderMarkdown } from "./MarkdownView";
+import { MessageFooter } from "./MessageFooter";
 import { MentionText } from "./ModelChip";
 import { ToolCallOutput } from "./ToolCallOutput";
 import { renderToolInput } from "./ToolCallView";
+import { TurnFigures } from "./TurnFigures";
 import { defineIcon, type IconView } from "../icon/Icon";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { ProviderLogo } from "../icon/ProviderLogo";
@@ -34,6 +36,7 @@ import {
   foldChevronMotionClass,
   foldContentClass,
   quoteClass,
+  shownOnEntryHoverClass,
   userCardClass,
 } from "./lib/styles";
 import bulbSvg from "../icon/svg/bulb.svg" with { type: "text" };
@@ -92,6 +95,8 @@ export const TimelineItemView = Html.component({
     cwd: Schema.String,
     /** What the subagent that the item started does right now. */
     step: Schema.optional(Schema.String),
+    /** The summary of the completed turn whose last reply the item is. */
+    summary: Schema.optional(TurnSummaryItem),
     /** The models that a message can name. */
     mentionable: Schema.Array(ComposerAgent),
   }),
@@ -115,12 +120,14 @@ const TimelineEntry = (
     provider,
     cwd,
     step,
+    summary,
     mentionable,
   }: {
     readonly item: TimelineItem;
     readonly provider: ProviderKind;
     readonly cwd: string;
     readonly step?: string | undefined;
+    readonly summary?: TurnSummaryItem | undefined;
     readonly mentionable: ReadonlyArray<ComposerAgent>;
   },
   toolCallOpen: boolean,
@@ -133,7 +140,7 @@ const TimelineEntry = (
     case "Thinking":
       return Thought(h, item);
     case "AssistantMessage":
-      return AssistantMessage(h, item, provider);
+      return AssistantMessage(h, item, provider, summary);
     case "ToolCall":
       return isSubagentCall(item)
         ? SubagentLine(h, { item, step, onPress: TimelineItemMessage.ClickedSubagent({ toolUseId: item.toolUseId }) })
@@ -261,15 +268,23 @@ const Thought = <M>(h: Html.H<M>, item: ThinkingItem) =>
     item.streaming && h.span.class("ml-auto shrink-0 inline-flex h-5").children(RunningMark(h, "思考中")),
   );
 
-/** `article`: the agent's (or a subagent's) reply as Markdown, straight on the page. */
-const AssistantMessage = <M>(h: Html.H<M>, item: AssistantMessageItem, provider: ProviderKind) =>
-  h.article.class("px-2 py-1").children(
+/** `article`: the agent's (or a subagent's) reply as Markdown, straight on the page, and its footer once it is written. */
+const AssistantMessage = <M>(
+  h: Html.H<M>,
+  item: AssistantMessageItem,
+  provider: ProviderKind,
+  summary: TurnSummaryItem | undefined,
+) =>
+  h.article.class("group/entry px-2 py-1").children(
     h.span
       .attr("data-testid", "msg-role")
       .class("sr-only")
       .children(item.parentToolUseId !== null ? "サブエージェント" : providerLabel(provider)),
     item.text !== "" && renderMarkdown(h, item.text).attr(COMMENTABLE, ""),
     item.streaming && h.div.class("mt-1.5 flex").children(RunningMark(h, "出力中")),
+    !item.streaming &&
+      item.text !== "" &&
+      MessageFooter(h, { key: "footer", props: { text: item.text, at: item.at, summary } }),
   );
 
 /** The icon of a tool call, by what it does. */
@@ -376,18 +391,20 @@ const ToolCallStatus = <M>(h: Html.H<M>, status: ToolCallItem["status"]) => {
   }
 };
 
-/** `div`: status · duration · cost, and the turn's error. */
-const TurnSummary = <M>(h: Html.H<M>, item: TurnSummaryItem) => {
-  const parts: Array<string> = [turnStatusLabel(item.status)];
-  if (item.durationMs !== null) parts.push(`${(item.durationMs / 1000).toFixed(1)}s`);
-  if (item.costUsd !== null) parts.push(`$${item.costUsd.toFixed(4)}`);
-  return h.div
-    .class("px-2 text-sm text-tx-2 tabular-nums")
-    .children(
-      h.span(parts.join(" · ")),
-      item.error !== null && h.p.attr("role", "alert").class("mt-2", errorNoticeClass).children(item.error),
-    );
-};
+/**
+ * `div`: how the turn ended, unless it completed, with its figures while the pointer is on it, and its error. A turn that
+ * completed with a reply has its figures in the reply's `MessageFooter` instead.
+ */
+const TurnSummary = <M>(h: Html.H<M>, item: TurnSummaryItem) =>
+  h.div.class("group/entry px-2 text-sm text-tx-2").children(
+    h.div.class("flex items-center gap-2.5 min-h-5").children(
+      item.status !== "completed" && h.span(turnStatusLabel(item.status)),
+      h.span
+        .class("inline-flex items-center gap-2.5 text-xs tabular-nums", shownOnEntryHoverClass)
+        .children(TurnFigures(h, item)),
+    ),
+    item.error !== null && h.p.attr("role", "alert").class("mt-2", errorNoticeClass).children(item.error),
+  );
 
 const ErrorNotice = <M>(h: Html.H<M>, item: ErrorNoticeItem) =>
   h.div.attr("role", "alert").class(errorNoticeClass).children(item.message);

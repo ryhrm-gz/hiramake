@@ -251,7 +251,14 @@ const TimelineEntryView = (
   entry._tag === "Single"
     ? TimelineItemView(h, {
         key: entry.id,
-        props: { item: entry.item, provider, cwd, step: stepOf(entry.item, steps), mentionable },
+        props: {
+          item: entry.item,
+          provider,
+          cwd,
+          step: stepOf(entry.item, steps),
+          summary: entry.summary,
+          mentionable,
+        },
         onEmit: {
           OpenedSubagent: ({ toolUseId }) => TimelineListMessage.ClickedSubagent({ toolUseId }),
           OpenedDelegate: ({ threadId }) => TimelineListMessage.ClickedDelegate({ threadId }),

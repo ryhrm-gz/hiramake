@@ -23,10 +23,25 @@ test("what the agent does between two messages is one entry, and each subagent o
     { _tag: "Activity", id: steps[0]!.id, items: steps, startedAt: at(3) },
     { _tag: "Single", id: agent.id, item: agent },
     { _tag: "Activity", id: meanwhile[0]!.id, items: meanwhile, startedAt: at(8) },
-    { _tag: "Single", id: reply.id, item: reply },
+    { _tag: "Single", id: reply.id, item: reply, summary },
     { _tag: "Activity", id: more[0]!.id, items: more, startedAt: at(20) },
-    { _tag: "Single", id: summary.id, item: summary },
   ]);
+});
+
+test("a turn's summary goes with its last reply, unless there is none or the turn did not complete", () => {
+  const [first, last] = [assistantMessage("First"), assistantMessage("Last")];
+  const summary = turnSummary();
+  expect(timelineEntries([first, last, summary])).toEqual([
+    { _tag: "Single", id: first.id, item: first },
+    { _tag: "Single", id: last.id, item: last, summary },
+  ]);
+  const interrupted = turnSummary({ status: "interrupted" });
+  expect(timelineEntries([last, interrupted])).toEqual([
+    { _tag: "Single", id: last.id, item: last },
+    { _tag: "Single", id: interrupted.id, item: interrupted },
+  ]);
+  const other = turnSummary({ turnId: "turn-2" });
+  expect(timelineEntries([last, other]).map(({ id }) => id)).toEqual([last.id, other.id]);
 });
 
 test("a run's start is known only from a message of its own turn", () => {

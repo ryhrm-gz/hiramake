@@ -20,6 +20,10 @@ export const quoteClass = "border-l-2 border-ui-3 pl-2.5 text-tx-2 whitespace-pr
 export const userCardClass =
   "ml-auto w-fit max-w-[80%] mt-4 first:mt-0 mb-1 rounded-2xl py-2.5 px-4 border border-ui bg-bg-2";
 
+/** What an entry of the timeline (`group/entry`) shows only while the pointer is on it, or the keyboard in it. */
+export const shownOnEntryHoverClass =
+  "opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/entry:opacity-100 has-focus-visible:opacity-100";
+
 /** The line of an agent that works for the thread's own, such as a subagent. */
 export const agentLineClass =
   "group/agent flex items-center gap-2 w-full min-h-5 px-2 rounded-md text-start text-sm text-tx-2 cursor-pointer hover:text-tx focus-visible:outline-2 focus-visible:outline-bl";

@@ -122,10 +122,9 @@ export const toolCallStatusLabel = (status: ToolCallItem["status"]): string => {
   }
 };
 
-export const turnStatusLabel = (status: TurnSummaryItem["status"]): string => {
+/** How a turn ended that did not complete: one that did says nothing. */
+export const turnStatusLabel = (status: Exclude<TurnSummaryItem["status"], "completed">): string => {
   switch (status) {
-    case "completed":
-      return "完了";
     case "interrupted":
       return "中断";
     case "error":
