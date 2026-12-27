@@ -7,6 +7,7 @@ import { durationLabel } from "../kit/lib/durationLabel";
 import { subagentBadgeClass } from "../kit/lib/styles";
 import { Elapsed } from "./Elapsed";
 import { secondsBetween } from "./lib/activity";
+import { agentLineClass } from "./lib/styles";
 import { subagentOf } from "./lib/subagents";
 import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
 import sparklesSvg from "../icon/svg/sparkles.svg" with { type: "text" };
@@ -25,9 +26,7 @@ export const SubagentLine = <M>(
   const { name, type } = subagentOf(item);
   return Button(h, { onPress })
     .attr("data-testid", "subagent")
-    .class(
-      "group/subagent flex items-center gap-2 w-full min-h-5 px-2 rounded-md text-start text-sm text-tx-2 cursor-pointer hover:text-tx focus-visible:outline-2 focus-visible:outline-bl",
-    )
+    .class(agentLineClass)
     .children(
       item.status === "running"
         ? LoadingIcon(h, { size: 14 }).class("text-bl")
@@ -36,15 +35,19 @@ export const SubagentLine = <M>(
       h.span.attr("title", name).class("min-w-0 truncate text-tx").children(name),
       type !== null && h.span.class("shrink-0", subagentBadgeClass).children(type),
       step !== undefined && h.span.attr("title", step).class("flex-1 min-w-0 truncate text-xs").children(step),
-      h.span
-        .attr("aria-hidden", "true")
-        .class(
-          "shrink-0 inline-flex opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/subagent:opacity-100 group-focus-visible/subagent:opacity-100",
-        )
-        .children(OpenIcon(h)),
+      AgentLineChevron(h),
       SubagentEnd(h, item),
     );
 };
+
+/** `span`: the chevron of a line that opens a thread, shown on hover. */
+export const AgentLineChevron = <M>(h: Html.H<M>) =>
+  h.span
+    .attr("aria-hidden", "true")
+    .class(
+      "shrink-0 inline-flex opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/agent:opacity-100 group-focus-visible/agent:opacity-100",
+    )
+    .children(OpenIcon(h));
 
 /** `span`: how long it took, or has been at work, or that it failed or was cut short. */
 const SubagentEnd = <M>(h: Html.H<M>, { toolUseId, status, startedAt, at }: ToolCallItem) => {

@@ -2,7 +2,7 @@ import { Schema, Stream } from "effect";
 import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { AgentSettings, EffortLevel, isEffortLevel, ProviderCatalogEntry, ProviderKind } from "@hiramake/protocol";
-import { ComposerAction, ComposerDraft, type ComposerState } from "@hiramake/protocol/window";
+import { ComposerAction, ComposerAgent, ComposerDraft, type ComposerState } from "@hiramake/protocol/window";
 import { type CommandError, InterruptThread, SendFollowUp, SendTurn, SetEffort, SetModel } from "../../services/Commands";
 import { commentsFor, PassageComment } from "../../services/PassageComments";
 import {
@@ -51,6 +51,8 @@ const ThreadComposerProps = Schema.Struct({
   agentSettings: AgentSettings,
   providerCatalog: Schema.NullOr(ProviderCatalogEntry),
   modelsLoading: Schema.optional(Schema.Boolean),
+  /** The models that a message can name. */
+  mentionable: Schema.Array(ComposerAgent),
 });
 type ThreadComposerProps = typeof ThreadComposerProps.Type;
 
@@ -136,7 +138,7 @@ export const ThreadComposerNoDeps = Html.component({
     FailedAction: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
   },
   view: (h, { draft }) => {
-    const { threadId, cwd, provider, turnStartedAt, connected } = h.props;
+    const { threadId, cwd, provider, turnStartedAt, connected, mentionable } = h.props;
     return h.div.class("shrink-0", threadColumnClass).children(
       SelectionComment(h, {
         props: { area: TIMELINE_ID },
@@ -148,6 +150,7 @@ export const ThreadComposerNoDeps = Html.component({
         provider,
         draft,
         ...threadModel(h.props, h.isRunning(SetModel) || h.isRunning(SetEffort)),
+        mentionable,
         connected,
         sending: h.isRunning(SendTurn) || h.isRunning(SendFollowUp),
         turnStartedAt,

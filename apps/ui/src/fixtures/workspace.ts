@@ -6,6 +6,7 @@
 import {
   defaultSettings,
   defaultWorktreeSetup,
+  type Delegate,
   emptyWorkspace,
   type PendingApproval,
   type ProjectState,
@@ -14,8 +15,10 @@ import {
   type WorkspaceState,
   type WorktreeState,
 } from "@hiramake/protocol";
+import { mentionableModels } from "../components/thread/lib/modelMenu";
 import type {
   AssistantMessageItem,
+  DelegateItem,
   ErrorNoticeItem,
   SessionRebuiltItem,
   ThinkingItem,
@@ -132,6 +135,7 @@ export const sampleProviderCatalog: ReadonlyArray<ProviderCatalogEntry> = [
 export const claudeProps = {
   agentSettings: defaultSettings.agents.claude,
   providerCatalog: sampleProviderCatalog[0]!,
+  mentionable: mentionableModels(defaultSettings.agents, sampleProviderCatalog),
 };
 
 /** In a project folder, unless `worktreeId` says otherwise. */
@@ -156,6 +160,8 @@ export const makeThread = (overrides: Partial<ThreadState> = {}): ThreadState =>
   unread: false,
   createdSeq: 1,
   pendingApprovals: [],
+  delegatedBy: null,
+  delegates: [],
   ...overrides,
 });
 
@@ -350,6 +356,60 @@ export const subagentTurn = (): ReadonlyArray<TimelineItem> => {
     toolCall("Read", { file_path: file("apps/ui/src/state/WorkspaceState.ts") }, { ...draws, status: "running" }),
     thinking("The tab bar's state is defined in the protocol.", { ...state, streaming: true }),
   ];
+};
+
+/** A thread whose agent handed work to other models: the threads that work for it, and the timelines of all. */
+export const delegateTurn = (): {
+  readonly threads: ReadonlyArray<ThreadState>;
+  readonly timelines: Readonly<Record<string, ReadonlyArray<TimelineItem>>>;
+} => {
+  const [neon, opus] = [
+    { provider: "antigravity", model: "gemini-4-neon" },
+    { provider: "claude", model: "opus" },
+  ] as const;
+  const copy = { threadId: "d1", title: "UI の文体を確認して修正", ...neon };
+  const docs = { threadId: "d2", title: "README の説明を見直し", ...opus };
+  const done = { threadId: "d3", title: "設定画面の文言を確認", ...neon };
+  const line = (delegate: Delegate, status: DelegateItem["status"], to = 90): DelegateItem => ({
+    _tag: "Delegate",
+    id: id("delegate"),
+    delegate,
+    status,
+    startedAt: at(30),
+    at: at(to),
+  });
+  const thread = ({ threadId, title, provider, model }: Delegate, running: boolean) =>
+    makeThread({
+      threadId,
+      title,
+      provider,
+      model,
+      delegatedBy: "t1",
+      ...(running ? { status: "running", activeTurnId: "turn-d", turnStartedAt: at(30) } : {}),
+    });
+  return {
+    threads: [thread(copy, true), thread(docs, true), thread(done, false)],
+    timelines: {
+      t1: [
+        userMessage(
+          "メンションの表示を実装して、完了したら UI の文体などは @model:antigravity/gemini-4-neon に確認と修正をしてもらって。README は @model:claude/opus に。",
+        ),
+        assistantMessage("実装が終わりました。設定画面の文言から確認を任せます。"),
+        line(done, "completed"),
+        { _tag: "DelegateReport", id: id("report"), turnId: "turn-1", report: { ...done, status: "completed" }, at: at(90) },
+        assistantMessage("設定画面は問題ありませんでした。残りの確認を任せました。"),
+        line({ ...docs, threadId: "d4" }, "error"),
+        line({ ...docs, threadId: "d5" }, "interrupted"),
+        line(copy, "running"),
+        line(docs, "running"),
+      ],
+      d1: [
+        userMessage("UI の文言を確認し、必要なら直してください。", { fromThread: "t1", turnId: "turn-d" }),
+        toolCall("Read", { file_path: `${FIXTURE_CWD}/apps/ui/src/App.ts` }, { turnId: "turn-d", status: "running" }),
+      ],
+      d2: [userMessage("README を見直してください。", { fromThread: "t1", turnId: "turn-d" })],
+    },
+  };
 };
 
 // --- A whole workspace ------------------------------------------------------

@@ -22,7 +22,7 @@ import {
   isEmptyDraft,
   messageToSend,
 } from "./lib/composerDraft";
-import { composerEffort, composerModels } from "./lib/modelMenu";
+import { composerEffort, composerModels, mentionableModels } from "./lib/modelMenu";
 import { ErrorAlert } from "./ErrorAlert";
 import { ThreadFooter } from "./ThreadFooter";
 import { newThreadColumnClass, threadPaneClass } from "./lib/styles";
@@ -198,6 +198,7 @@ export const NewThreadPanelNoDeps = Html.component({
               provider: model.provider,
               draft: model.draft,
               ...newThreadModel(h.props, model),
+              mentionable: mentionableModels(h.props.agentsSettings, h.props.providerCatalog),
               connected,
               sending: model.starting,
               turnStartedAt: null,

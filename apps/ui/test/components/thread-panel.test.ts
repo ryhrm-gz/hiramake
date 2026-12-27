@@ -53,12 +53,14 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
       queue: { key: "queue" },
       approvals: ["req-1", "req-2"],
     });
-    expect(childProps(s, ThreadTimeline)).toEqual({
+    expect(childProps(s, ThreadTimeline, "own")).toEqual({
       threadId: thread.threadId,
       provider: thread.provider,
       cwd: thread.cwd,
       activeTurnId: "turn-1",
       subagent: null,
+      mentionable: claudeProps.mentionable,
+      shown: true,
     });
     expect(childProps(s, ThreadComposerNoDeps, "composer")).toEqual({
       threadId: "t1",
@@ -93,6 +95,7 @@ test("TimelineItemView names Antigravity as the one who replies", () => {
       item: assistantMessage("Hello from Antigravity"),
       provider: "antigravity",
       cwd: "/repo",
+      mentionable: [],
     });
     s.expect(Locator.testId("msg-role")).toHaveText("Antigravity");
   }).pipe(Effect.scoped, Effect.runSync);

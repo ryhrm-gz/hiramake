@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { parseQuotes, parseSkill, ProviderKind } from "@hiramake/protocol";
+import { ComposerAgent } from "@hiramake/protocol/window";
 import type { ParsedToolInput } from "../../parsers/ToolCallParser";
 import {
   type AssistantMessageItem,
@@ -17,8 +18,10 @@ import {
 import { providerLabel } from "../../state/WorkspaceState";
 import { COMMENTABLE } from "../comment/lib/commentable";
 import { AttachmentView } from "./AttachmentView";
+import { DelegateLine, DelegateReportLine } from "./DelegateLine";
 import { GitActionMessage } from "./GitActionMessage";
 import { renderMarkdown } from "./MarkdownView";
+import { MentionText } from "./ModelChip";
 import { ToolCallOutput } from "./ToolCallOutput";
 import { renderToolInput } from "./ToolCallView";
 import { defineIcon, type IconView } from "../icon/Icon";
@@ -26,6 +29,7 @@ import { LoadingIcon } from "../icon/LoadingIcon";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { SubagentLine } from "./SubagentLine";
 import { isSubagentCall, parsedToolCall, toolSources, toolSubject, toolVerb } from "./lib/activity";
+import { mentionedName } from "./lib/modelMenu";
 import {
   foldChevronMotionClass,
   foldContentClass,
@@ -66,11 +70,13 @@ const foldChevronClass = `${foldChevronMotionClass} group-hover/fold:opacity-100
 const TimelineItemMessage = UiSchema.TaggedEnum({
   ToggledToolCall: { open: Schema.Boolean },
   ClickedSubagent: { toolUseId: Schema.String },
+  ClickedDelegate: { threadId: Schema.String },
 });
 type TimelineItemMessage = typeof TimelineItemMessage.Type;
 
 export const TimelineItemEvents = UiSchema.TaggedEnum({
   OpenedSubagent: { toolUseId: Schema.String },
+  OpenedDelegate: { threadId: Schema.String },
 });
 
 /**
@@ -86,6 +92,8 @@ export const TimelineItemView = Html.component({
     cwd: Schema.String,
     /** What the subagent that the item started does right now. */
     step: Schema.optional(Schema.String),
+    /** The models that a message can name. */
+    mentionable: Schema.Array(ComposerAgent),
   }),
   model: Schema.Struct({ toolCallOpen: Schema.Boolean }),
   message: TimelineItemMessage,
@@ -95,6 +103,7 @@ export const TimelineItemView = Html.component({
   update: {
     ToggledToolCall: ($, { open }) => $.evolve({ toolCallOpen: open }),
     ClickedSubagent: ($, { toolUseId }) => $.emit(TimelineItemEvents.OpenedSubagent({ toolUseId })),
+    ClickedDelegate: ($, { threadId }) => $.emit(TimelineItemEvents.OpenedDelegate({ threadId })),
   },
   view: (h, { toolCallOpen }) => TimelineEntry(h, h.props, toolCallOpen),
 });
@@ -106,11 +115,13 @@ const TimelineEntry = (
     provider,
     cwd,
     step,
+    mentionable,
   }: {
     readonly item: TimelineItem;
     readonly provider: ProviderKind;
     readonly cwd: string;
     readonly step?: string | undefined;
+    readonly mentionable: ReadonlyArray<ComposerAgent>;
   },
   toolCallOpen: boolean,
 ) => {
@@ -118,7 +129,7 @@ const TimelineEntry = (
     case "UserMessage":
       return item.gitAction !== undefined
         ? GitActionMessage(h, { props: { action: item.gitAction, prompt: item.text } })
-        : UserMessage(h, item, provider);
+        : UserMessage(h, item, provider, mentionable);
     case "Thinking":
       return Thought(h, item);
     case "AssistantMessage":
@@ -133,6 +144,16 @@ const TimelineEntry = (
       return ErrorNotice(h, item);
     case "SessionRebuilt":
       return SessionRebuiltNotice(h);
+    case "Delegate":
+      return DelegateLine(h, {
+        props: { item, model: mentionedName(mentionable, item.delegate), cwd },
+        onEmit: { Opened: ({ threadId }) => TimelineItemMessage.ClickedDelegate({ threadId }) },
+      });
+    case "DelegateReport":
+      return DelegateReportLine(h, {
+        item,
+        onPress: TimelineItemMessage.ClickedDelegate({ threadId: item.report.threadId }),
+      });
   }
 };
 
@@ -149,7 +170,12 @@ const senderLabel = ({ fromThread, delegated }: UserMessageItem): string | null 
 };
 
 /** `article`: the user's message and its files, in a card at the right. One that an agent sent says so. */
-const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem, provider: ProviderKind) =>
+const UserMessage = <M>(
+  h: Html.H<M>,
+  item: UserMessageItem,
+  provider: ProviderKind,
+  mentionable: ReadonlyArray<ComposerAgent>,
+) =>
   h.article.class(userCardClass).children(
     h.span
       .attr("data-testid", "msg-role")
@@ -167,11 +193,19 @@ const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem, provider: ProviderK
               .children(AttachmentView(h, attachment)),
           ),
         ),
-    item.text !== "" && UserText(h, item.text, provider),
+    item.text !== "" && UserText(h, item.text, provider, mentionable),
   );
 
-/** `div`: what the user wrote, with a chip for the skill it starts with and a rule beside each passage it quotes. */
-const UserText = <M>(h: Html.H<M>, text: string, provider: ProviderKind) => {
+/**
+ * `div`: what the user wrote, with a chip for the skill it starts with and for each model it names, and a rule beside
+ * each passage it quotes.
+ */
+const UserText = <M>(
+  h: Html.H<M>,
+  text: string,
+  provider: ProviderKind,
+  mentionable: ReadonlyArray<ComposerAgent>,
+) => {
   const parts = parseQuotes(text);
   return parts.some(({ quoted }) => quoted)
     ? h.div
@@ -182,16 +216,23 @@ const UserText = <M>(h: Html.H<M>, text: string, provider: ProviderKind) => {
               ? h.blockquote.class("text-sm", quoteClass).children(text)
               : h.div
                   .class("whitespace-pre-wrap wrap-anywhere")
-                  .children(index === 0 ? SkillText(h, text, provider) : text),
+                  .children(index === 0 ? SkillText(h, text, provider, mentionable) : MentionText(h, text, mentionable)),
           ),
         )
-    : h.div.class("whitespace-pre-wrap wrap-anywhere leading-[1.55]").children(SkillText(h, text, provider));
+    : h.div.class("whitespace-pre-wrap wrap-anywhere leading-[1.55]").children(SkillText(h, text, provider, mentionable));
 };
 
 /** The start of a message, with the skill it runs, if any, as a chip. */
-const SkillText = <M>(h: Html.H<M>, text: string, provider: ProviderKind) => {
+const SkillText = <M>(
+  h: Html.H<M>,
+  text: string,
+  provider: ProviderKind,
+  mentionable: ReadonlyArray<ComposerAgent>,
+) => {
   const skill = parseSkill(text);
-  return skill === null ? text : [SkillChip(h, skill.name, provider), skill.rest];
+  return skill === null
+    ? MentionText(h, text, mentionable)
+    : [SkillChip(h, skill.name, provider), ...MentionText(h, skill.rest, mentionable)];
 };
 
 /**

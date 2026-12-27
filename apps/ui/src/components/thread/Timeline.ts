@@ -4,6 +4,7 @@ import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { ProviderKind } from "@hiramake/protocol";
+import { ComposerAgent } from "@hiramake/protocol/window";
 import { LiveThread } from "../../state/LiveThread";
 import { TimelineItem } from "../../state/Timeline";
 import { defineIcon } from "../icon/Icon";
@@ -27,11 +28,13 @@ const TimelineListMessage = UiSchema.TaggedEnum({
   LeftEnd: {},
   ClickedLatest: {},
   ClickedSubagent: { toolUseId: Schema.String },
+  ClickedDelegate: { threadId: Schema.String },
 });
 type TimelineListMessage = typeof TimelineListMessage.Type;
 
 export const TimelineEvents = UiSchema.TaggedEnum({
   OpenedSubagent: { toolUseId: Schema.String },
+  OpenedDelegate: { threadId: Schema.String },
 });
 
 const countSent = (items: ReadonlyArray<TimelineItem>): number =>
@@ -61,6 +64,8 @@ export const TimelineList = Html.component({
     cwd: Schema.String,
     /** The turn that runs in the thread, if one does. */
     activeTurnId: Schema.NullOr(Schema.String),
+    /** The models that a message can name. */
+    mentionable: Schema.Array(ComposerAgent),
     /** Whether it is the one on screen, which alone has `TIMELINE_ID`. */
     shown: Schema.Boolean,
   }),
@@ -86,6 +91,7 @@ export const TimelineList = Html.component({
     LeftEnd: ($) => $.evolve({ atEnd: false }),
     ClickedLatest: ($) => $.evolve({ returns: $.model.returns + 1 }),
     ClickedSubagent: ($, { toolUseId }) => $.emit(TimelineEvents.OpenedSubagent({ toolUseId })),
+    ClickedDelegate: ($, { threadId }) => $.emit(TimelineEvents.OpenedDelegate({ threadId })),
   },
   view: (h, { rising, atEnd, returns }) =>
     h.div.class("relative flex-1 min-h-0 flex flex-col").children(
@@ -115,6 +121,7 @@ export const TimelineList = Html.component({
                         steps: h.props.steps,
                         provider: h.props.provider,
                         cwd: h.props.cwd,
+                        mentionable: h.props.mentionable,
                         active: isActiveEntry(entry, index === entries.length - 1, h.props.activeTurnId),
                       }),
                     ),
@@ -144,11 +151,13 @@ const LatestButton = (h: Html.H<TimelineListMessage>) =>
 
 const ThreadTimelineMessage = UiSchema.TaggedEnum({
   ClickedSubagent: { toolUseId: Schema.String },
+  ClickedDelegate: { threadId: Schema.String },
 });
 
-const openSubagent = {
+const openThreads = {
   OpenedSubagent: ({ toolUseId }: { readonly toolUseId: string }) =>
     ThreadTimelineMessage.ClickedSubagent({ toolUseId }),
+  OpenedDelegate: ({ threadId }: { readonly threadId: string }) => ThreadTimelineMessage.ClickedDelegate({ threadId }),
 };
 
 /**
@@ -171,6 +180,10 @@ export const ThreadTimeline = Html.component({
     activeTurnId: Schema.NullOr(Schema.String),
     /** The subagent whose thread is shown in place of the thread's own. */
     subagent: Schema.NullOr(Schema.String),
+    /** The models that a message can name. */
+    mentionable: Schema.Array(ComposerAgent),
+    /** Whether the thread is on screen, and not hidden while that of a delegate is shown. */
+    shown: Schema.Boolean,
   }),
   model: Schema.Null,
   message: ThreadTimelineMessage,
@@ -182,14 +195,15 @@ export const ThreadTimeline = Html.component({
   init: () => null,
   update: {
     ClickedSubagent: ($, { toolUseId }) => $.emit(TimelineEvents.OpenedSubagent({ toolUseId })),
+    ClickedDelegate: ($, { threadId }) => $.emit(TimelineEvents.OpenedDelegate({ threadId })),
   },
   view: (h) =>
     AsyncResult.match(h.queries.items, {
       onInitial: () => LoadingState(h, "会話を読み込み中…"),
       onFailure: () => CenterState(h, { text: "会話を読み込めませんでした。", alert: true }),
       onSuccess: ({ value: items }) => {
-        const { provider, cwd, activeTurnId, subagent } = h.props;
-        const steps = subagentSteps(items, cwd);
+        const { provider, cwd, activeTurnId, subagent, mentionable, shown } = h.props;
+        const shared = { steps: subagentSteps(items, cwd), provider, cwd, activeTurnId, mentionable };
         const inSubagent = subagent === null ? null : subagentItems(items, subagent);
         return h.div.class("flex-1 min-h-0 flex flex-col").children(
           h.div
@@ -198,15 +212,15 @@ export const ThreadTimeline = Html.component({
             .children(
               TimelineList(h, {
                 key: "own",
-                props: { items: ownItems(items), steps, provider, cwd, activeTurnId, shown: inSubagent === null },
-                onEmit: openSubagent,
+                props: { ...shared, items: ownItems(items), shown: shown && inSubagent === null },
+                onEmit: openThreads,
               }),
             ),
           inSubagent !== null &&
             TimelineList(h, {
               key: `subagent:${subagent}`,
-              props: { items: inSubagent, steps, provider, cwd, activeTurnId, shown: true },
-              onEmit: openSubagent,
+              props: { ...shared, items: inSubagent, shown },
+              onEmit: openThreads,
             }),
         );
       },
@@ -224,19 +238,24 @@ const TimelineEntryView = (
     steps,
     provider,
     cwd,
+    mentionable,
     active,
   }: {
     readonly steps: { readonly [toolUseId: string]: string };
     readonly provider: ProviderKind;
     readonly cwd: string;
+    readonly mentionable: ReadonlyArray<ComposerAgent>;
     readonly active: boolean;
   },
 ) =>
   entry._tag === "Single"
     ? TimelineItemView(h, {
         key: entry.id,
-        props: { item: entry.item, provider, cwd, step: stepOf(entry.item, steps) },
-        onEmit: { OpenedSubagent: ({ toolUseId }) => TimelineListMessage.ClickedSubagent({ toolUseId }) },
+        props: { item: entry.item, provider, cwd, step: stepOf(entry.item, steps), mentionable },
+        onEmit: {
+          OpenedSubagent: ({ toolUseId }) => TimelineListMessage.ClickedSubagent({ toolUseId }),
+          OpenedDelegate: ({ threadId }) => TimelineListMessage.ClickedDelegate({ threadId }),
+        },
       })
     : ActivityGroup(h, {
         key: entry.id,

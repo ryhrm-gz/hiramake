@@ -61,7 +61,7 @@ test("a comment can be cancelled in the app", () => {
 test("a message shows the passages it quotes apart from its comments", () => {
   Effect.gen(function* () {
     const item = userMessage("> It works.\n\nDoes it?");
-    const s = yield* HtmlScene.make(TimelineItemView, { item, provider: "claude", cwd: "/repo" });
+    const s = yield* HtmlScene.make(TimelineItemView, { item, provider: "claude", cwd: "/repo", mentionable: [] });
     s.expect(Locator.tag("blockquote")).toHaveText("It works.");
     s.expect(HtmlLocator.role("article")).toHaveText(/It works\.Does it\?$/);
   }).pipe(Effect.scoped, Effect.runSync);

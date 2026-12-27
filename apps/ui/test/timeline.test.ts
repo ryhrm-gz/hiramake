@@ -139,3 +139,26 @@ test("a tool that never told its end is over with its turn, or with the thread",
   const late = { _tag: "ToolCompleted", ...turn, toolUseId: "tu-1", isError: false, output: "ok" } as const;
   expect(applyToTimeline([], log(started, summary, late))[0]).toMatchObject({ status: "completed", output: "ok" });
 });
+
+test("a delegate's work is a line in the thread it works for, and its report a mark where the agent goes on", () => {
+  const delegate = { threadId: "d1", title: "Check", provider: "antigravity", model: "gemini-4-neon" } as const;
+  const ended = { _tag: "DelegateEnded", threadId: "t1", delegateId: "d1", status: "completed" } as const;
+  const report = { ...delegate, status: "completed" } as const;
+  const items = applyToTimeline(
+    [],
+    log(
+      { _tag: "DelegateStarted", threadId: "t1", delegate },
+      { _tag: "TurnCompleted", ...turn, status: "completed" },
+      ended,
+      { _tag: "TurnStarted", ...turn, turnId: "turn-2", text: "All good", report },
+      { _tag: "DelegateStarted", threadId: "t1", delegate },
+    ),
+  );
+  expect(items).toMatchObject([
+    { _tag: "Delegate", status: "completed", startedAt: at(1), at: at(3) },
+    { _tag: "TurnSummary" },
+    { _tag: "DelegateReport", report },
+    // The second time it is another line, and leaves the first as it was.
+    { _tag: "Delegate", status: "running" },
+  ]);
+});

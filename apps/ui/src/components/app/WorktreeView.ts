@@ -4,7 +4,13 @@ import { Html } from "effect/ui/html";
 import type { WorkspaceState } from "@hiramake/protocol";
 import { TabBarAction, TabBarState, type WorktreeTabItem } from "@hiramake/protocol/window";
 import type { Tab, WorktreeTabs } from "../../state/OpenTabs";
-import { isThreadUnread, threadTitle, type WorktreeEntry } from "../../state/WorkspaceState";
+import {
+  isAtWork,
+  isThreadUnread,
+  pendingApprovalCount,
+  threadTitle,
+  type WorktreeEntry,
+} from "../../state/WorkspaceState";
 import { tabKey } from "./lib/tabs";
 import { ShowTabBar } from "./lib/windowParts";
 
@@ -18,8 +24,8 @@ const summarizeTab = (workspace: WorkspaceState, tab: Tab, watchedThread: string
     key,
     title: threadTitle(thread),
     provider: thread.provider,
-    running: thread.status === "running",
-    approvals: thread.pendingApprovals.length,
+    running: isAtWork(thread),
+    approvals: pendingApprovalCount(workspace, thread),
     unread: isThreadUnread(thread, watchedThread),
   };
 };

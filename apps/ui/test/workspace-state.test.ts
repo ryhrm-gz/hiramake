@@ -6,6 +6,8 @@ import {
   emptyWorkspace,
   type GitAction,
   orderedProjects,
+  parseFileMentions,
+  parseModelMentions,
   type StoredEvent,
   type WorkspaceState,
 } from "@hiramake/protocol";
@@ -13,14 +15,17 @@ import { at, makeProject, sampleProviderCatalog } from "../src/fixtures/workspac
 import { applyToTimeline } from "../src/state/Timeline";
 import {
   basenameOf,
+  delegatesOf,
   findWorktree,
   historyForWorktree,
+  isAtWork,
   isThreadArchived,
   isThreadVisible,
   isUnnamedWorktree,
   modelDisplayName,
   orderedThreads,
   orderedVisibleThreads,
+  pendingApprovalCount,
   projectCwdOf,
   projectDisambiguator,
   projectPendingApprovalCount,
@@ -967,4 +972,48 @@ test("projects per-project worktree setup and worktree setup lifecycle events", 
   expect(s3.projects.get("p1")?.worktreeSetup).toEqual({
     setupCommand: "bun install",
   });
+});
+
+test("a delegate is in the thread it works for, which is at work until its delegates are done", () => {
+  const delegate = { threadId: "d1", title: "Check", provider: "claude", model: "opus" } as const;
+  const thread = { projectId: "p1", provider: "claude", cwd: "/repo" } as const;
+  const base = reduceAll([
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/repo", branch: "main" }),
+    ev(2, { _tag: "ThreadStarted", threadId: "t1", ...thread }),
+    ev(3, { _tag: "TurnStarted", threadId: "t1", turnId: "a", text: "Fix it, @model:claude/opus checks" }),
+    ev(4, { _tag: "ThreadStarted", threadId: "d1", ...thread, delegatedBy: "t1" }),
+    ev(5, { _tag: "DelegateStarted", threadId: "t1", delegate }),
+    ev(6, { _tag: "TurnStarted", threadId: "d1", turnId: "b", text: "Check it" }),
+    ev(7, { _tag: "ApprovalRequested", threadId: "d1", requestId: "r", toolName: "Bash", input: {} }),
+    ev(8, { _tag: "TurnCompleted", threadId: "t1", turnId: "a", status: "completed" }),
+  ]);
+  const own = (state: WorkspaceState) => state.threads.get("t1")!;
+  expect(threadTitle(own(base))).toBe("Fix it, @opus checks");
+  expect(historyForWorktree(base, findWorktree(base, "/repo")!).map(({ threadId }) => threadId)).toEqual(["t1"]);
+  expect(delegatesOf(base, own(base)).map(({ threadId }) => threadId)).toEqual(["d1"]);
+  expect(pendingApprovalCount(base, own(base))).toBe(1);
+  expect([isAtWork(own(base)), own(base).unread]).toEqual([true, false]);
+
+  const done = reduceAll(
+    [
+      ev(9, { _tag: "TurnCompleted", threadId: "d1", turnId: "b", status: "completed" }),
+      ev(10, { _tag: "DelegateEnded", threadId: "t1", delegateId: "d1", status: "completed" }),
+    ],
+    base,
+  );
+  expect([isAtWork(own(done)), done.threads.get("d1")!.unread]).toEqual([false, false]);
+  const deleted = reduceAll([ev(9, { _tag: "ThreadDeleted", threadId: "d1" })], base);
+  expect(own(deleted).delegates).toEqual([]);
+});
+
+test("a model is named by a whole word, and is no file", () => {
+  const text = "@model:claude/opus and @model:antigravity/gemini-4-neon, @model:codex/x @src/a.ts @model:claude/opus";
+  expect(parseModelMentions(text)).toEqual([
+    { provider: "claude", model: "opus" },
+    { provider: "antigravity", model: "gemini-4-neon" },
+  ]);
+  expect(parseModelMentions("@model:claude/opus[1m]、次に x@model:claude/opus")).toEqual([
+    { provider: "claude", model: "opus[1m]" },
+  ]);
+  expect(parseFileMentions("a @model:claude/opus @src/a.ts")).toEqual(["src/a.ts"]);
 });

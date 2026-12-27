@@ -2,11 +2,13 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
-import { ProviderKind, ThreadStatus, type WorkspaceState } from "@hiramake/protocol";
+import { ProviderKind, type WorkspaceState } from "@hiramake/protocol";
 import {
   archivedWorktreeOf,
   historyForWorktree,
+  isAtWork,
   isThreadUnread,
+  pendingApprovalCount,
   providerLabel,
   threadTitle,
   type WorktreeEntry,
@@ -27,7 +29,7 @@ const HistoryThreadItem = Schema.Struct({
   removedBranch: Schema.NullOr(Schema.String),
   approvalCount: Schema.Int,
   unread: Schema.Boolean,
-  status: ThreadStatus,
+  running: Schema.Boolean,
 });
 type HistoryThreadItem = typeof HistoryThreadItem.Type;
 
@@ -66,9 +68,9 @@ export const buildThreadHistoryProps = (
     provider: thread.provider,
     title: threadTitle(thread),
     removedBranch: archivedWorktreeOf(workspace, thread)?.branch ?? null,
-    approvalCount: thread.pendingApprovals.length,
+    approvalCount: pendingApprovalCount(workspace, thread),
     unread: isThreadUnread(thread, watchedThread),
-    status: thread.status,
+    running: isAtWork(thread),
   })),
   ...state,
 });
@@ -159,7 +161,7 @@ const HistoryRowStatus = (h: H, item: HistoryThreadItem) =>
     .children(
       item.approvalCount > 0
         ? `承認待ち ${item.approvalCount}`
-        : item.status === "running"
+        : item.running
           ? "実行中"
           : item.unread && h.span.attrs({ role: "img", "aria-label": "未読" }).class("size-1.75 rounded-full bg-ye"),
     );

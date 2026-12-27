@@ -9,7 +9,7 @@ import { defineIcon } from "../icon/Icon";
 import { CloseIcon } from "../icon/glyphs";
 import { activePlan, type PlanStep } from "./lib/plan";
 import { ShowStep } from "./lib/ShowStep";
-import { arrivingCardClass, threadColumnClass } from "./lib/styles";
+import { arrivingCardClass, onComposerCardClass, threadColumnClass } from "./lib/styles";
 import checkSvg from "../icon/svg/check.svg" with { type: "text" };
 import chevronDownSvg from "../icon/svg/chevron-down.svg" with { type: "text" };
 
@@ -26,12 +26,6 @@ export const ThreadPlanEvents = UiSchema.TaggedEnum({
 });
 
 type H = Html.H<ThreadPlanMessage>;
-
-/**
- * The card stands on the composer and goes on behind it, narrower than that one. It reaches down far enough to be
- * behind the composer's round corners, also when the tab over the composer's edge (`FollowUpTab.swift`) pushes them down.
- */
-const cardClass = "mx-5.5 -mb-10 pb-10 rounded-t-2xl border border-b-0 border-ui bg-bg-2";
 
 const headerClass =
   "group/plan flex items-center gap-2 w-full h-11 px-4 rounded-t-2xl text-xs text-tx-2 cursor-pointer hover:text-tx focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bl";
@@ -87,7 +81,7 @@ export const ThreadPlan = Html.component({
             Settled: () => undefined,
           },
           view: (fold) =>
-            fold.root(h.section.attr("aria-label", "プラン").class(cardClass, arrivingCardClass)).children(
+            fold.root(h.section.attr("aria-label", "プラン").class(onComposerCardClass, arrivingCardClass)).children(
               fold.trigger(h.button.class(headerClass)).children(...PlanHeader(h, plan)),
               fold.panel(h.div.class(stepsPanelClass))?.children(
                 h.ul

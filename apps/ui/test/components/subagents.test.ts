@@ -55,8 +55,8 @@ test("a subagent's line says what it does right now, and opens its thread, which
 test("ThreadPanel goes back to the thread for a comment, which only a composer on the screen can send", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ThreadPanelNoDeps, { thread, connected: true, ...claudeProps });
-    const shown = () => childProps(s, ThreadTimeline).subagent;
-    s.childEmit(ThreadTimeline, TimelineEvents.OpenedSubagent({ toolUseId: "agent-draws" }));
+    const shown = () => childProps(s, ThreadTimeline, "own").subagent;
+    s.childEmit(ThreadTimeline, "own", TimelineEvents.OpenedSubagent({ toolUseId: "agent-draws" }));
     expect(shown()).toBe("agent-draws");
     expect(hasChild(s, ThreadComposerNoDeps, "composer")).toBe(false);
     s.childEmit(ThreadComposerNoDeps, "composer", ThreadComposerEvents.Commented());

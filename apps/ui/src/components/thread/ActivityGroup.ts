@@ -81,7 +81,7 @@ export const ActivityGroup = Html.component({
           h.div.class("flex flex-col gap-2 mt-2 ml-2 pl-1 border-l border-ui").children(
             items
               .filter((item) => !isWithheldThought(item))
-              .map((item) => TimelineItemView(h, { key: item.id, props: { item, provider, cwd } })),
+              .map((item) => TimelineItemView(h, { key: item.id, props: { item, provider, cwd, mentionable: [] } })),
             CollapseButton(h),
           ),
       );

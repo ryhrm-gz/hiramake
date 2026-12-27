@@ -20,6 +20,16 @@ export const quoteClass = "border-l-2 border-ui-3 pl-2.5 text-tx-2 whitespace-pr
 export const userCardClass =
   "ml-auto w-fit max-w-[80%] mt-4 first:mt-0 mb-1 rounded-2xl py-2.5 px-4 border border-ui bg-bg-2";
 
+/** The line of an agent that works for the thread's own, such as a subagent. */
+export const agentLineClass =
+  "group/agent flex items-center gap-2 w-full min-h-5 px-2 rounded-md text-start text-sm text-tx-2 cursor-pointer hover:text-tx focus-visible:outline-2 focus-visible:outline-bl";
+
+/**
+ * The card stands on the composer and goes on behind it, narrower than that one. It reaches down far enough to be
+ * behind the composer's round corners, also when the tab over the composer's edge (`FollowUpTab.swift`) pushes them down.
+ */
+export const onComposerCardClass = "mx-5.5 -mb-10 pb-10 rounded-t-2xl border border-b-0 border-ui bg-bg-2";
+
 /** What rises into place as it arrives, such as an approval or question card: the thread now waits for the user. */
 export const arrivingCardClass =
   "transition-[opacity,translate] duration-250 ease-smooth-out motion-reduce:transition-none starting:opacity-0 starting:translate-y-1";

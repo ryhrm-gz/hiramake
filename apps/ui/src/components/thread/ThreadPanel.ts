@@ -1,8 +1,9 @@
 import { Layer, Schema } from "effect";
-import { Component } from "effect/ui";
+import { Command, Component } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { AgentSettings, ProviderCatalogEntry, ThreadState } from "@hiramake/protocol";
+import { ComposerAgent } from "@hiramake/protocol/window";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import {
   InterruptThread,
@@ -14,15 +15,17 @@ import {
   SetEffort,
   SetModel,
 } from "../../services/Commands";
-import { effortLabel, modelDisplayName, providerLabel } from "../../state/WorkspaceState";
+import { effortLabel, modelDisplayName, providerLabel, threadTitle } from "../../state/WorkspaceState";
 import { FullToolOutput } from "../../services/ToolOutputs";
 import { ArtifactUrl } from "../../services/Artifacts";
 import { AttachmentUrl } from "../../services/Attachments";
 import { ProviderLogo } from "../icon/ProviderLogo";
-import { buttonClass } from "../kit/lib/styles";
+import { buttonClass, subagentBadgeClass } from "../kit/lib/styles";
 import { ApprovalCardNoDeps } from "./ApprovalCard";
 import { ThreadComposerNoDeps } from "./Composer";
+import { DelegateWait } from "./DelegateWait";
 import { ErrorAlert } from "./ErrorAlert";
+import { mentionedName } from "./lib/modelMenu";
 import { ThreadPanelMessage, ThreadPanelModel } from "./lib/ThreadPanelModel";
 import { QueuedMessagesNoDeps } from "./QueuedMessages";
 import { ThreadFooter, threadFooterRowClass } from "./ThreadFooter";
@@ -52,6 +55,10 @@ const ThreadPanelDef = Html.component({
     agentSettings: AgentSettings,
     providerCatalog: Schema.NullOr(ProviderCatalogEntry),
     modelsLoading: Schema.optional(Schema.Boolean),
+    /** The models that a message can name. */
+    mentionable: Schema.Array(ComposerAgent),
+    /** The threads that work or have worked for this one's agent (`delegatesOf`). */
+    delegates: Schema.optional(Schema.Array(ThreadState)),
   }),
   model: ThreadPanelModel,
   message: ThreadPanelMessage,
@@ -72,8 +79,9 @@ const ThreadPanelDef = Html.component({
           agentSettings: $.props.agentSettings,
           providerCatalog: $.props.providerCatalog,
           modelsLoading: $.props.modelsLoading,
+          mentionable: $.props.mentionable,
         },
-        onEmit: { ...showErrors, Commented: () => ThreadPanelMessage.ClosedSubagent() },
+        onEmit: { ...showErrors, Commented: () => ThreadPanelMessage.ReturnedToThread() },
       }),
     queue:
       $.props.archived !== true &&
@@ -88,66 +96,123 @@ const ThreadPanelDef = Html.component({
         onEmit: showErrors,
       }),
     approvals: Component.childMany<typeof ApprovalCardNoDeps, ThreadPanelMessage>(ApprovalCardNoDeps, {
-      keys: $.props.thread.pendingApprovals.map((a) => a.requestId),
-      props: (requestId) => ({
-        threadId: $.props.thread.threadId,
-        cwd: $.props.thread.cwd,
-        approval: $.props.thread.pendingApprovals.find((a) => a.requestId === requestId)!,
-        connected: $.props.connected,
-      }),
+      keys: pendingApprovals($.props).map(({ approval }) => approval.requestId),
+      props: (requestId) => {
+        const { thread, approval } = pendingApprovals($.props).find(({ approval }) => approval.requestId === requestId)!;
+        return { threadId: thread.threadId, cwd: thread.cwd, approval, connected: $.props.connected };
+      },
       onEmit: showErrors,
     }),
   }),
 });
 
+interface Threads {
+  readonly thread: ThreadState;
+  readonly delegates?: ReadonlyArray<ThreadState> | undefined;
+}
+
+/** What the thread and its delegates wait for the user to allow, each with the thread that asks. */
+const pendingApprovals = ({ thread, delegates = [] }: Threads) =>
+  [thread, ...delegates].flatMap((asker) => asker.pendingApprovals.map((approval) => ({ thread: asker, approval })));
+
+/** The delegates that the thread's agent waits for. */
+const delegatesAtWork = ({ thread, delegates = [] }: Threads) =>
+  delegates.filter(({ threadId }) => thread.delegates.includes(threadId));
+
+const stopDelegate = (threadId: string) =>
+  InterruptThread.make({ threadId }).pipe(
+    Command.match({
+      onSuccess: () => ThreadPanelMessage.StoppedDelegate(),
+      onFailure: (err) => ThreadPanelMessage.FailedAction({ message: err.message }),
+    }),
+  );
+
 /**
  * ```
  * section panel
- * ├─ ThreadTimeline
+ * ├─ div  ThreadTimeline (hidden while a delegate's is shown)
+ * ├─ ThreadTimeline (of `delegate`)
  * ├─ section approvals-panel  h.children.approvals(...) (while approvals are pending)
  * ├─ div  h.children.queue() (while messages are queued)
  * ├─ div  ErrorAlert (while there is an error)
  * ├─ ThreadPlan
+ * ├─ DelegateWait (while the agent only waits for delegates)
  * ├─ h.children.composer() | ArchivedNotice
  * └─ ThreadFooter | ArchivedFooter
  * ```
  *
- * While the thread of a subagent is shown, `SubagentNotice` is there in place of the queue, the plan, the composer and
- * the footer, which are all for the thread itself.
+ * While the thread of a subagent or a delegate is shown, `SubagentNotice` or `DelegateNotice` is there in place of the
+ * queue, the plan, the composer and the footer, which are all for the thread itself.
  */
 export const ThreadPanelNoDeps = ThreadPanelDef.make({
-  init: () => ({ error: null, planOpen: true, subagent: null }),
+  init: () => ({ error: null, planOpen: true, delegate: null, subagent: null }),
   update: {
     FailedAction: ($, { message }) => $.evolve({ error: message }),
     DismissedError: ($) => ($.model.error === null ? $.model : $.evolve({ error: null })),
     ToggledPlan: ($, { open }) => $.evolve({ planOpen: open }),
     OpenedSubagent: ($, { toolUseId }) => $.evolve({ subagent: toolUseId }),
-    ClosedSubagent: ($) => ($.model.subagent === null ? $.model : $.evolve({ subagent: null })),
+    ClosedSubagent: ($) => $.evolve({ subagent: null }),
+    OpenedDelegate: ($, { threadId }) => $.evolve({ delegate: threadId, subagent: null }),
+    ReturnedToThread: ($) =>
+      $.model.delegate === null && $.model.subagent === null ? $.model : $.evolve({ delegate: null, subagent: null }),
+    ClickedStopDelegate: ($, { threadId }) =>
+      $.evolve({ error: null }).run(
+        ...delegatesAtWork($.props)
+          .filter((delegate) => threadId === null || delegate.threadId === threadId)
+          .map((delegate) => stopDelegate(delegate.threadId)),
+      ),
+    StoppedDelegate: ($) => $.model,
   },
   view: (h, model) => {
-    const { thread } = h.props;
+    const { thread, mentionable } = h.props;
     const { subagent } = model;
+    const delegate = h.props.delegates?.find(({ threadId }) => threadId === model.delegate);
+    const own = delegate === undefined && subagent === null;
+    const approvals = pendingApprovals(h.props);
+    const atWork = delegatesAtWork(h.props);
+    const stopping = h.isRunning(InterruptThread);
     return h.section.class("flex-1 min-h-0 flex flex-col bg-bg", threadPaneClass).children(
-      ThreadTimeline(h, {
-        props: {
-          threadId: thread.threadId,
-          provider: thread.provider,
-          cwd: thread.cwd,
-          activeTurnId: thread.activeTurnId,
-          subagent,
-        },
-        onEmit: { OpenedSubagent: ({ toolUseId }) => ThreadPanelMessage.OpenedSubagent({ toolUseId }) },
-      }),
-      thread.pendingApprovals.length > 0 &&
+      h.div
+        .key("own")
+        .class(delegate === undefined ? "flex-1 min-h-0 flex flex-col" : "hidden")
+        .children(
+          ThreadTimeline(h, {
+            key: "own",
+            props: {
+              ...timelineProps(thread),
+              subagent: delegate === undefined ? subagent : null,
+              mentionable,
+              shown: delegate === undefined,
+            },
+            onEmit: openThreads,
+          }),
+        ),
+      delegate !== undefined &&
+        ThreadTimeline(h, {
+          key: `delegate:${delegate.threadId}`,
+          props: { ...timelineProps(delegate), subagent, mentionable, shown: true },
+          onEmit: openThreads,
+        }),
+      approvals.length > 0 &&
         h.section
           .attr("aria-label", "承認待ち")
           .class("shrink-0 mb-2.5 max-h-[55vh] overflow-y-auto")
           .children(
             h.div
               .class("flex flex-col gap-2.5", threadColumnClass)
-              .children(thread.pendingApprovals.map((a) => h.children.approvals(a.requestId))),
+              .children(
+                approvals.map(({ thread: asker, approval }) =>
+                  h.div
+                    .key(approval.requestId)
+                    .class("flex flex-col gap-1.5")
+                    .children(
+                      asker !== thread && DelegateAsks(h, asker, mentionable),
+                      h.children.approvals(approval.requestId),
+                    ),
+                ),
+              ),
           ),
-      subagent === null &&
+      own &&
         h.props.archived !== true &&
         thread.queuedMessages.length > 0 &&
         h.div.key("queue").class("shrink-0 mb-2.5", threadColumnClass).children(h.children.queue()),
@@ -155,16 +220,33 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
         h.div
           .class("shrink-0 pb-2", threadColumnClass)
           .children(ErrorAlert(h, model.error, ThreadPanelMessage.DismissedError())),
-      subagent !== null && SubagentNotice(h),
+      subagent !== null
+        ? SubagentNotice(h)
+        : delegate !== undefined &&
+          DelegateNotice(h, delegate, {
+            model: mentionedName(mentionable, delegate),
+            atWork: atWork.includes(delegate),
+            disabled: stopping || !h.props.connected,
+          }),
       // Right before the composer, which it goes on behind.
-      subagent === null &&
+      own &&
         ThreadPlan(h, {
           key: "plan",
           props: { threadId: thread.threadId, activeTurnId: thread.activeTurnId, open: model.planOpen },
           onEmit: { Toggled: ({ open }) => ThreadPanelMessage.ToggledPlan({ open }) },
         }),
-      subagent === null && (h.props.archived === true ? ArchivedNotice(h) : h.children.composer()),
-      subagent === null &&
+      own &&
+        h.props.archived !== true &&
+        thread.status === "idle" &&
+        atWork.length > 0 &&
+        DelegateWait(h, {
+          models: atWork.map((other) => mentionedName(mentionable, other)),
+          agent: modelDisplayName(thread.model, h.props.providerCatalog) ?? providerLabel(thread.provider),
+          disabled: stopping || !h.props.connected,
+          onStop: ThreadPanelMessage.ClickedStopDelegate({ threadId: null }),
+        }),
+      own && (h.props.archived === true ? ArchivedNotice(h) : h.children.composer()),
+      own &&
         h.div
           .class("shrink-0", threadColumnClass)
           .children(
@@ -175,6 +257,65 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
     );
   },
 });
+
+const openThreads = {
+  OpenedSubagent: ({ toolUseId }: { readonly toolUseId: string }) => ThreadPanelMessage.OpenedSubagent({ toolUseId }),
+  OpenedDelegate: ({ threadId }: { readonly threadId: string }) => ThreadPanelMessage.OpenedDelegate({ threadId }),
+};
+
+const timelineProps = ({ threadId, provider, cwd, activeTurnId }: ThreadState) => ({
+  threadId,
+  provider,
+  cwd,
+  activeTurnId,
+});
+
+/** `div`: which delegate asks for what the card below it says. */
+const DelegateAsks = (h: H, delegate: ThreadState, mentionable: ReadonlyArray<ComposerAgent>) =>
+  h.div
+    .class("flex items-center gap-2 px-2 text-xs text-tx-2")
+    .children(
+      ProviderLogo(h, delegate.provider, { size: "12px", label: providerLabel(delegate.provider) }),
+      h.span
+        .class("min-w-0 truncate")
+        .children(`${mentionedName(mentionable, delegate)} · ${threadTitle(delegate)}`),
+    );
+
+/** Takes the composer's place while the thread of a delegate is shown, which only the agent writes to. */
+const DelegateNotice = (
+  h: H,
+  delegate: ThreadState,
+  { model, atWork, disabled }: { readonly model: string; readonly atWork: boolean; readonly disabled: boolean },
+) =>
+  h.div
+    .key("delegate-notice")
+    .class("shrink-0 pb-4", threadColumnClass)
+    .children(
+      h.div
+        .attr("role", "note")
+        .class("flex items-center gap-2 py-2.5 pl-4 pr-3 rounded-2xl border border-ui bg-bg-2 text-tx-2 text-sm")
+        .children(
+          ProviderLogo(h, delegate.provider, { size: "14px", label: providerLabel(delegate.provider) }),
+          h.span.attr("title", threadTitle(delegate)).class("min-w-0 truncate text-tx").children(threadTitle(delegate)),
+          h.span.class("shrink-0", subagentBadgeClass).children(model),
+          h.span
+            .class("ml-auto shrink-0 inline-flex gap-2")
+            .children(
+              atWork &&
+                Button(h, {
+                  props: { disabled },
+                  onPress: ThreadPanelMessage.ClickedStopDelegate({ threadId: delegate.threadId }),
+                })
+                  .key("stop")
+                  .class(buttonClass("secondary", "xs"))
+                  .children("停止"),
+              Button(h, { onPress: ThreadPanelMessage.ReturnedToThread() })
+                .key("return")
+                .class(buttonClass("secondary", "xs"))
+                .children("元のスレッドに戻る"),
+            ),
+        ),
+    );
 
 /** Takes the composer's place while the thread of a subagent is shown, which only the agent writes to. */
 const SubagentNotice = (h: H) =>

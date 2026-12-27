@@ -61,7 +61,7 @@ export const openedToolCall = (props: {
   readonly item: ToolCallItem;
   readonly provider: ProviderKind;
   readonly cwd: string;
-}) => Effect.map(HtmlScene.make(TimelineItemView, props), (s) => s.fire(toolCallFold, "toggle", { open: true }));
+}) => Effect.map(HtmlScene.make(TimelineItemView, { ...props, mentionable: [] }), (s) => s.fire(toolCallFold, "toggle", { open: true }));
 
 export const toolCallFold = Locator.testId("tool-call");
 

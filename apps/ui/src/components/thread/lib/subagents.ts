@@ -1,5 +1,5 @@
 import type { TimelineItem, ToolCallItem } from "../../../state/Timeline";
-import { currentStep, isSubagentCall, parsedToolCall, type StepItem } from "./activity";
+import { currentStep, isActivity, isSubagentCall, parsedToolCall, type StepItem } from "./activity";
 
 /** A subagent, named by the call it was started with (`ToolCallItem.toolUseId`). */
 export interface Subagent {
@@ -38,11 +38,27 @@ export const subagentSteps = (items: ReadonlyArray<TimelineItem>, cwd: string): 
   Object.fromEntries(
     items.filter(isSubagentCall).flatMap(({ toolUseId, status }) => {
       const steps = status === "running" ? items.filter((item) => isStepOf(item, toolUseId)) : [];
-      if (steps.length === 0) return [];
-      const { label, subject } = currentStep(steps, cwd);
-      return [[toolUseId, subject === null ? label : `${label} ${subject}`]];
+      const text = stepText(steps, cwd);
+      return text === undefined ? [] : [[toolUseId, text]];
     }),
   );
+
+/** The step in a line; undefined before the first. */
+const stepText = (steps: ReadonlyArray<StepItem>, cwd: string): string | undefined => {
+  if (steps.length === 0) return undefined;
+  const { label, subject } = currentStep(steps, cwd);
+  return subject === null ? label : `${label} ${subject}`;
+};
+
+/** What the thread's own agent does right now, since the last message to it. */
+export const threadStep = (items: ReadonlyArray<TimelineItem>, cwd: string): string | undefined => {
+  const own = ownItems(items);
+  const since = own.slice(own.findLastIndex(({ _tag }) => _tag === "UserMessage") + 1);
+  return stepText(
+    since.filter((item) => isActivity(item) || item._tag === "AssistantMessage"),
+    cwd,
+  );
+};
 
 /** The thread's own timeline: what its subagents do and say is in theirs. */
 export const ownItems = (items: ReadonlyArray<TimelineItem>): ReadonlyArray<TimelineItem> =>

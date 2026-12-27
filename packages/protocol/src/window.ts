@@ -228,7 +228,8 @@ export const ComposerModel = Schema.Struct({
 });
 export type ComposerModel = typeof ComposerModel.Type;
 
-const ComposerAgent = Schema.Struct({ provider: ProviderKind, models: Schema.Array(ComposerModel) });
+export const ComposerAgent = Schema.Struct({ provider: ProviderKind, models: Schema.Array(ComposerModel) });
+export type ComposerAgent = typeof ComposerAgent.Type;
 
 /** The levels from the least to the most, after an empty one while the agent decides. */
 export const ComposerEffort = Schema.Struct({
@@ -253,6 +254,8 @@ export const ComposerState = Schema.Struct({
   model: Schema.String,
   /** The providers to pick a model of: a thread has only its own. */
   agents: Schema.Array(ComposerAgent),
+  /** The models that a message can name (`ModelMention`), of every provider. */
+  mentionable: Schema.Array(ComposerAgent),
   /** Null for a model without levels. */
   effort: Schema.NullOr(ComposerEffort),
   /** The model and the effort can't be changed now. */

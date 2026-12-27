@@ -23,6 +23,7 @@ import {
   makeWorkspace,
   makeWorktree,
   sampleProviderCatalog,
+  claudeProps,
 } from "../../src/fixtures/workspace";
 import { NewThreadPanel, NewThreadPanelEvents } from "../../src/components/thread/NewThreadPanel";
 import { ProviderModels } from "../../src/services/ProviderQueries";
@@ -463,6 +464,8 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
               agentSettings: defaultSettings.agents.claude,
               providerCatalog: sampleProviderCatalog[0]!,
               modelsLoading: false,
+              mentionable: claudeProps.mentionable,
+              delegates: [],
             },
           },
         ],
@@ -546,6 +549,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
       provider,
       models: [{ value: "", label: "読み込み中…", resolved: null }],
     })),
+    mentionable: [],
     effort: null,
     modelFixed: false,
     connected: true,

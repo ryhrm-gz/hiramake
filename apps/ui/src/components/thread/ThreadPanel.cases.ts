@@ -11,6 +11,7 @@ import {
   assistantMessage,
   at,
   claudeProps,
+  delegateTurn,
   errorNotice,
   FIXTURE_CWD,
   makeThread,
@@ -32,6 +33,7 @@ import { ThreadPanelNoDeps } from "./ThreadPanel";
 const file = (rel: string) => `${FIXTURE_CWD}/${rel}`;
 const antigravityCatalog = sampleProviderCatalog.find((e) => e.provider === "antigravity") ?? null;
 const antigravityProps = {
+  ...claudeProps,
   agentSettings: defaultSettings.agents.antigravity,
   providerCatalog: antigravityCatalog,
 };
@@ -106,6 +108,22 @@ const withItems = (items: ReadonlyArray<TimelineItem>, commands: typeof threadCo
     liveThreadsLayer(() => items),
     git,
   );
+
+const delegateThreads = delegateTurn().threads;
+
+const delegatesProps = {
+  ...claudeProps,
+  connected: true,
+  thread: makeThread({ model: "opus", delegates: ["d1", "d2"] }),
+  delegates: delegateThreads,
+};
+
+/** Each delegate's timeline, and that of the thread they work for. */
+const withDelegates = Layer.mergeAll(
+  threadCommandsLayer,
+  liveThreadsLayer((threadId) => delegateTurn().timelines[threadId] ?? []),
+  git,
+);
 
 export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
   empty: {
@@ -226,6 +244,27 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
         toolCall("Agent", { description: `${i + 1} 番目の調査。`.repeat(6), subagent_type: "general-purpose" }, { status: "running" }),
       ),
     ]),
+  },
+  /** Two delegates at work, for whom the agent's turn is over, one that is done, one that failed and one stopped. */
+  delegates: {
+    props: delegatesProps,
+    layer: withDelegates,
+  },
+  /** One delegate at work, which asks for approval. */
+  delegateAsks: {
+    props: {
+      ...claudeProps,
+      connected: true,
+      thread: makeThread({ model: "opus", delegates: ["d1"] }),
+      delegates: [{ ...delegateThreads[0]!, pendingApprovals: [approval("Bash", { command: "bun run test" })] }],
+    },
+    layer: withDelegates,
+  },
+  /** The thread of a delegate, in place of the thread's own. */
+  delegateThread: {
+    props: delegatesProps,
+    messages: [ThreadPanelMessage.OpenedDelegate({ threadId: "d1" })],
+    layer: withDelegates,
   },
   /** On the second step of its plan. */
   plan: {
@@ -431,6 +470,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
     props: {
       thread: makeThread({ model: "claude-opus-5-5" }),
       connected: true,
+      ...claudeProps,
       agentSettings: {
         permissionMode: "default",
         defaultModel: null,

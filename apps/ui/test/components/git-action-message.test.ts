@@ -46,7 +46,7 @@ test("a git action's prompt that was closed in the app opens again with one pres
 
 test("TimelineItemView draws a git action's message short, and any other as it was written", () => {
   Effect.gen(function* () {
-    const props = { provider: "claude", cwd: "/repo" } as const;
+    const props = { provider: "claude", cwd: "/repo", mentionable: [] } as const;
     const item = userMessage(prompt);
     const s = yield* HtmlScene.make(TimelineItemView, { ...props, item: { ...item, gitAction: "commitAndPush" } });
     expect(childProps(s, GitActionMessage)).toEqual({ action: "commitAndPush", prompt });
@@ -58,7 +58,7 @@ test("TimelineItemView draws a git action's message short, and any other as it w
 
 test("a message says whether the user or another agent wrote it", () => {
   Effect.gen(function* () {
-    const props = { provider: "claude", cwd: "/repo" } as const;
+    const props = { provider: "claude", cwd: "/repo", mentionable: [] } as const;
     const item = userMessage("Review it");
     const s = yield* HtmlScene.make(TimelineItemView, { ...props, item });
     s.expect(Locator.testId("msg-role")).toHaveText("あなた");

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Effect, type Scope } from "effect";
+import { Effect, Layer, type Scope } from "effect";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
@@ -9,6 +9,7 @@ import { FollowArtifactHeight } from "../../src/components/thread/lib/FollowArti
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { threadCommandsLayer } from "../../src/fixtures/commands";
 import { artifactsLayer } from "../../src/fixtures/artifacts";
+import { liveThreadsLayer } from "../../src/fixtures/live";
 import { assistantMessage, toolCall, userMessage } from "../../src/fixtures/workspace";
 import type { TimelineItem } from "../../src/state/Timeline";
 
@@ -16,8 +17,8 @@ const run = <A, E>(effect: Effect.Effect<A, E, Scope.Scope | TestHost.TestHost>)
   effect.pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise);
 
 const frame = Locator.tag("iframe");
-const Item = TimelineItemView.pipe(Component.provide(threadCommandsLayer));
-const play = (item: TimelineItem) => HtmlPlay.make(Item, { item, provider: "claude", cwd: "/repo" });
+const Item = TimelineItemView.pipe(Component.provide(Layer.merge(threadCommandsLayer, liveThreadsLayer(() => []))));
+const play = (item: TimelineItem) => HtmlPlay.make(Item, { item, provider: "claude", cwd: "/repo", mentionable: [] });
 
 test("a reply shows an artifact where its line is, in a frame that is of no site", () =>
   run(
@@ -65,7 +66,7 @@ test("the frame gets as high as its page says, within limits", () =>
 test("the call that makes a page is named by its title", () => {
   Effect.gen(function* () {
     const item = toolCall(SHOW_ARTIFACT_CALL, { title: "ビルド時間", html: "<p>1</p>" });
-    const s = yield* HtmlScene.make(TimelineItemView, { item, provider: "claude", cwd: "/repo" });
+    const s = yield* HtmlScene.make(TimelineItemView, { item, provider: "claude", cwd: "/repo", mentionable: [] });
     s.expect(Locator.text("表示を作成")).toExist().expect(Locator.text("ビルド時間")).toExist();
   }).pipe(Effect.scoped, Effect.runSync);
   expect(SHOW_ARTIFACT_CALL).toBe("mcp__hiramake__show_artifact");

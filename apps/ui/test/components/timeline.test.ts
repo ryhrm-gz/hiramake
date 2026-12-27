@@ -8,7 +8,7 @@ import { KeepAtEnd } from "../../src/components/thread/lib/KeepAtEnd";
 import { assistantMessage, thinking, toolCall, userMessage } from "../../src/fixtures/workspace";
 import { childProps, hasChild, nth, toolCallFold } from "./lib/scene";
 
-const list = { provider: "claude", cwd: "/repo", activeTurnId: null, steps: {}, shown: true } as const;
+const list = { provider: "claude", cwd: "/repo", mentionable: [], activeTurnId: null, steps: {}, shown: true } as const;
 const latest = HtmlLocator.role("button", { name: "最新へ移動" });
 
 test("TimelineList shows what to do in an empty thread, until its first message", () => {
@@ -77,9 +77,11 @@ test("ThreadTimeline loads the thread's items, and draws the list once they are 
     const s = yield* HtmlScene.make(ThreadTimeline, {
       threadId: "t1",
       provider: "claude",
+      mentionable: [],
       cwd: "/repo",
       activeTurnId: null,
       subagent: null,
+      shown: true,
     });
     s.expect(HtmlLocator.role("status")).toHaveText("会話を読み込み中…");
     const items = [userMessage("First prompt")];
@@ -87,6 +89,7 @@ test("ThreadTimeline loads the thread's items, and draws the list once they are 
     expect(childProps(s, TimelineList)).toEqual({
       items,
       provider: "claude",
+      mentionable: [],
       cwd: "/repo",
       activeTurnId: null,
       steps: {}, shown: true,
@@ -105,6 +108,7 @@ test("TimelineItemView renders Markdown, thinking cards, and who a subagent's me
     const thinkingScene = yield* HtmlScene.make(TimelineItemView, {
       item: items[0],
       provider: "claude",
+      mentionable: [],
       cwd: "/repo",
     });
     thinkingScene
@@ -116,6 +120,7 @@ test("TimelineItemView renders Markdown, thinking cards, and who a subagent's me
     const assistantScene = yield* HtmlScene.make(TimelineItemView, {
       item: items[1],
       provider: "claude",
+      mentionable: [],
       cwd: "/repo",
     });
     assistantScene
@@ -133,6 +138,7 @@ test("TimelineItemView renders Markdown, thinking cards, and who a subagent's me
     const subagentMsgScene = yield* HtmlScene.make(TimelineItemView, {
       item: items[2],
       provider: "claude",
+      mentionable: [],
       cwd: "/repo",
     });
     subagentMsgScene.expect(Locator.testId("msg-role")).toHaveText("サブエージェント");
@@ -143,7 +149,7 @@ test("TimelineItemView draws a tool call's input and output only while its fold 
   const item = toolCall("Bash", { command: "bun test" }, { output: "12 pass" });
 
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(TimelineItemView, { item, provider: "claude", cwd: "/repo" });
+    const s = yield* HtmlScene.make(TimelineItemView, { item, provider: "claude", cwd: "/repo", mentionable: [] });
     s.expect(Locator.testId("tool-summary-preview"))
       .toHaveText("$ bun test")
       .expect(Locator.testId("tool-bash-command"))
@@ -166,6 +172,7 @@ test("TimelineItemView safely renders incomplete Markdown code fences during str
     const s = yield* HtmlScene.make(TimelineItemView, {
       item: assistantMessage("Here is partial code:\n```ts\nconst partial = 42", { streaming: true }),
       provider: "claude",
+      mentionable: [],
       cwd: "/repo",
     });
     s.expect(Locator.text("const partial = 42")).toExist();
@@ -174,7 +181,7 @@ test("TimelineItemView safely renders incomplete Markdown code fences during str
 
 test("TimelineItemView shows the skill a message starts with as a chip", () => {
   const chip = Locator.testId("skill-chip");
-  const props = { provider: "claude", cwd: "/repo" } as const;
+  const props = { provider: "claude", cwd: "/repo", mentionable: [] } as const;
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(TimelineItemView, { ...props, item: userMessage("/review src を見て\n\n> a\n\nb") });
     s.expect(chip)
@@ -204,6 +211,7 @@ test("TimelineItemView renders Markdown tables, lists, and blockquotes with CSS 
           "| build | ok |",
         ].join("\n")),
       provider: "claude",
+      mentionable: [],
       cwd: "/repo",
     });
     s.expect(HtmlLocator.role("blockquote"))
@@ -229,6 +237,7 @@ test("TimelineItemView keeps all of a reply's text, and links only to where a br
           "![Chart](https://example.com/chart.png) ![Local](out/local.png)",
         ].join("\n\n")),
       provider: "claude",
+      mentionable: [],
       cwd: "/repo",
     });
     for (const text of [":Foo[bar]", "App.ts", ":::note", "Keep this", "::before", "Local"]) {
@@ -248,6 +257,7 @@ test("TimelineItemView renders Markdown task lists, and no link that could run s
     const s = yield* HtmlScene.make(TimelineItemView, {
       item: assistantMessage("- [x] Done\n- [ ] Open\n\n[docs](https://effect.website) and [run](javascript:run)"),
       provider: "claude",
+      mentionable: [],
       cwd: "/repo",
     });
     const checkbox = HtmlLocator.role("checkbox");

@@ -102,6 +102,19 @@ const isIn = (thread: ThreadState, { projectId, worktreeId }: WorktreeEntry): bo
 export const threadsForWorktree = (workspace: WorkspaceState, entry: WorktreeEntry): ReadonlyArray<ThreadState> =>
   orderedThreads(workspace).filter((thread) => isIn(thread, entry));
 
+/** The threads that work or have worked for the thread's agent, and are only shown in it, oldest first. */
+export const delegatesOf = (workspace: WorkspaceState, { threadId }: ThreadState): ReadonlyArray<ThreadState> =>
+  orderedThreads(workspace)
+    .filter(({ delegatedBy }) => delegatedBy === threadId)
+    .reverse();
+
+/** Whether something is under way in the thread: its agent runs, or waits for another that it handed work to. */
+export const isAtWork = ({ status, delegates }: ThreadState): boolean => status === "running" || delegates.length > 0;
+
+/** How many approvals the thread shows, with those that its delegates wait for. */
+export const pendingApprovalCount = (workspace: WorkspaceState, thread: ThreadState): number =>
+  projectPendingApprovalCount([thread, ...delegatesOf(workspace, thread)]);
+
 /** The entry a thread runs in, unless its project or worktree was removed. */
 export const worktreeOf = (workspace: WorkspaceState, thread: ThreadState): WorktreeEntry | undefined => {
   const project = workspace.projects.get(thread.projectId);
@@ -127,13 +140,14 @@ export const isThreadVisible = (workspace: WorkspaceState, thread: ThreadState):
 
 /**
  * The threads a worktree's history lists: its own, and for the project folder
- * also those kept from the project's removed worktrees.
+ * also those kept from the project's removed worktrees. A delegate is only in the thread it works for.
  */
 export const historyForWorktree = (workspace: WorkspaceState, entry: WorktreeEntry): ReadonlyArray<ThreadState> =>
   orderedThreads(workspace).filter(
     (thread) =>
-      isIn(thread, entry) ||
-      (entry.worktreeId === null && archivedWorktreeOf(workspace, thread)?.projectId === entry.projectId),
+      thread.delegatedBy === null &&
+      (isIn(thread, entry) ||
+        (entry.worktreeId === null && archivedWorktreeOf(workspace, thread)?.projectId === entry.projectId)),
   );
 
 /** Threads in the project folder and in every worktree of the project that still exists. */

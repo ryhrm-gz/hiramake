@@ -86,6 +86,8 @@ import {
   isThreadVisible,
   projectCwdOf,
   runningGitAction,
+  delegatesOf,
+  isAtWork,
   threadsForWorktree,
   threadTitle,
   type WorktreeEntry,
@@ -116,6 +118,7 @@ import {
 import { buildTabBarState, WorktreeViewNoDeps } from "./WorktreeView";
 import { WorktreeSetupBannerNoDeps } from "./WorktreeSetupBanner";
 import { buttonClass } from "../kit/lib/styles";
+import { mentionableModels } from "../thread/lib/modelMenu";
 
 /** The props of a child that has no keys. */
 const unreachable = (): never => {
@@ -157,6 +160,7 @@ const AppDef = Html.component({
       ? providerModelsResult.value.providers
       : undefined;
     const modelsLoading = AsyncResult.isInitial(providerModelsResult) || providerModelsResult.waiting;
+    const mentionable = mentionableModels(workspace.settings.agents, providerCatalog);
     const current = resolveWorktree($.model, workspace);
     const tabsByPath: Record<string, WorktreeTabs> = { ...$.model.tabs };
     if (current !== null && current !== "loading") {
@@ -194,6 +198,8 @@ const AppDef = Html.component({
             agentSettings: workspace.settings.agents[thread.provider],
             providerCatalog: catalogForProvider(providerCatalog, thread.provider) ?? null,
             modelsLoading,
+            mentionable,
+            delegates: delegatesOf(workspace, thread),
           };
         },
       }),
@@ -689,7 +695,7 @@ const threadsToSee = (workspace: WorkspaceState, path: string): ReadonlyArray<st
   return entry === undefined
     ? []
     : threadsForWorktree(workspace, entry)
-        .filter((thread) => thread.status === "running" || thread.unread)
+        .filter((thread) => thread.delegatedBy === null && (isAtWork(thread) || thread.unread))
         .map(({ threadId }) => threadId);
 };
 
@@ -1281,7 +1287,7 @@ export const AppNoDeps = AppDef.make({
       if (thread === undefined) return $.model;
       return $.evolve({ error: null }).run(
         Command.map(
-          ConfirmDeleteThread.make({ title: threadTitle(thread), running: thread.status === "running" }),
+          ConfirmDeleteThread.make({ title: threadTitle(thread), running: isAtWork(thread) }),
           (confirmed) => AppMessage.CompletedConfirmDeleteThread({ threadId, confirmed }),
         ),
       );

@@ -18,7 +18,7 @@ export type TimelineEntry =
       readonly _tag: "Activity";
       readonly id: string;
       readonly items: ReadonlyArray<ActivityItem>;
-      /** When the message before it was sent or finished, or the subagent before it started; null without one in its turn. */
+      /** When the message before it was sent or finished, or the subagent or delegate before it started; null without one in its turn. */
       readonly startedAt: string | null;
     };
 
@@ -26,7 +26,7 @@ export type TimelineEntry =
 export const isSubagentCall = (item: TimelineItem): item is ToolCallItem =>
   item._tag === "ToolCall" && parsedToolCall(item)._tag === "Agent";
 
-const isActivity = (item: TimelineItem): item is ActivityItem =>
+export const isActivity = (item: TimelineItem): item is ActivityItem =>
   item._tag === "Thinking" || (item._tag === "ToolCall" && !isSubagentCall(item));
 
 /** A thought that is over and whose text the provider kept to itself: there is nothing of it to show. */
@@ -36,11 +36,14 @@ export const isWithheldThought = (item: TimelineItem): boolean =>
 const startOf = (before: TimelineItem | undefined, first: ActivityItem): string | null => {
   switch (before?._tag) {
     case "UserMessage":
+    case "DelegateReport":
     case "AssistantMessage":
       return before.turnId === first.turnId ? before.at : null;
     // The agent did not wait for the subagent, or that would be over later than what came after it.
     case "ToolCall":
       return before.turnId === first.turnId ? before.startedAt : null;
+    case "Delegate":
+      return before.startedAt;
     default:
       return null;
   }

@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { Attachment, formatJson, GitAction, OutputCut, type StoredEvent } from "@hiramake/protocol";
+import { Attachment, Delegate, DelegateReport, formatJson, GitAction, OutputCut, type StoredEvent } from "@hiramake/protocol";
 
 export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   id: Schema.String,
@@ -76,6 +76,25 @@ export const SessionRebuiltItem = Schema.TaggedStruct("SessionRebuilt", {
 });
 export type SessionRebuiltItem = typeof SessionRebuiltItem.Type;
 
+/** Another model at work for the thread's agent, in a thread of its own. */
+export const DelegateItem = Schema.TaggedStruct("Delegate", {
+  id: Schema.String,
+  delegate: Delegate,
+  status: Schema.Literals(["running", "completed", "error", "interrupted"]),
+  startedAt: Schema.String,
+  at: Schema.String,
+});
+export type DelegateItem = typeof DelegateItem.Type;
+
+/** The agent was given what a delegate reports, and goes on with it. */
+export const DelegateReportItem = Schema.TaggedStruct("DelegateReport", {
+  id: Schema.String,
+  turnId: Schema.String,
+  report: DelegateReport,
+  at: Schema.String,
+});
+export type DelegateReportItem = typeof DelegateReportItem.Type;
+
 export const TimelineItem = Schema.Union([
   UserMessageItem,
   ThinkingItem,
@@ -84,9 +103,12 @@ export const TimelineItem = Schema.Union([
   TurnSummaryItem,
   ErrorNoticeItem,
   SessionRebuiltItem,
+  DelegateItem,
+  DelegateReportItem,
 ]);
 export type TimelineItem = typeof TimelineItem.Type;
 
+/** How a tool call, or a delegate's work, is. */
 export const toolCallStatusLabel = (status: ToolCallItem["status"]): string => {
   switch (status) {
     case "interrupted":
@@ -222,6 +244,10 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
   switch (event._tag) {
     case "TurnStarted":
     case "TurnSteered":
+      if (event.report !== undefined) {
+        items.push({ _tag: "DelegateReport", id, turnId: event.turnId, report: event.report, at });
+        return true;
+      }
       items.push({
         _tag: "UserMessage",
         id,
@@ -309,6 +335,18 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
         at,
       });
       return true;
+    case "DelegateStarted":
+      items.push({ _tag: "Delegate", id, delegate: event.delegate, status: "running", startedAt: at, at });
+      return true;
+    case "DelegateEnded": {
+      const index = items.findLastIndex(
+        (item) => item._tag === "Delegate" && item.delegate.threadId === event.delegateId,
+      );
+      const existing = items[index];
+      if (existing?._tag !== "Delegate") return false;
+      items[index] = { ...existing, status: event.status, at };
+      return true;
+    }
     case "ProviderError":
       items.push({ _tag: "ErrorNotice", id, message: event.message, at });
       return true;

@@ -67,6 +67,7 @@ const props = {
   threadId: "t1",
   cwd: "/repo",
   provider: "claude",
+  mentionable: [],
   turnStartedAt: null,
   model: "claude-opus-5-5",
   effort: "high",
