@@ -198,6 +198,43 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       toolCall("Bash", { command: "bun test apps/desktop/test/ui/timeline.test.ts" }, { status: "running" }),
     ]),
   },
+  /** On the second step of its plan. */
+  plan: {
+    props: runningProps,
+    layer: withItems([
+      userMessage("アプリ全体の日本語の文言を見直して"),
+      assistantMessage("画面ごとに順番に直していきます。"),
+      toolCall("TodoWrite", {
+        todos: [
+          { content: "Update Japanese copy in macOS app", status: "completed" },
+          { content: "Update Japanese copy in web UI", status: "in_progress" },
+          { content: "Update Japanese copy in server and CLI", status: "pending" },
+          { content: "Update tests and run test suites", status: "pending" },
+        ],
+      }),
+      toolCall("Read", { file_path: file("apps/ui/src/components/app/Sidebar.ts") }, { status: "running" }),
+    ]),
+  },
+  /** A plan with every kind of step, and more of them than there is room for. */
+  planLong: {
+    props: {
+      ...runningProps,
+      thread: makeThread({ provider: "antigravity", status: "running", activeTurnId: "turn-1", queuedMessages }),
+    },
+    layer: withItems([
+      userMessage("ログイン処理を作り直して"),
+      toolCall("update_steps", {
+        steps: [
+          ...Array.from({ length: 8 }, (_, i) => ({ title: `API ${i + 1} を移す`, status: "done" })),
+          { title: "古いセッションを移す", status: "skipped" },
+          { title: "外部サービスの設定を確かめる", status: "failed" },
+          { title: "トークンの検査を新しいサービスに分ける。".repeat(8), status: "in_progress" },
+          ...Array.from({ length: 6 }, (_, i) => ({ title: `画面 ${i + 1} を移す`, status: "pending" })),
+        ],
+      }),
+      toolCall("run_command", { CommandLine: "bun test" }, { status: "running" }),
+    ]),
+  },
   longContent: {
     props: { thread: makeThread(), connected: true, ...claudeProps },
     layer: withItems([

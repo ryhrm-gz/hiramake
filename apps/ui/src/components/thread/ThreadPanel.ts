@@ -23,6 +23,7 @@ import { ErrorAlert } from "./ErrorAlert";
 import { ThreadPanelMessage, ThreadPanelModel } from "./lib/ThreadPanelModel";
 import { QueuedMessagesNoDeps } from "./QueuedMessages";
 import { ThreadFooter, threadFooterRowClass } from "./ThreadFooter";
+import { ThreadPlan } from "./ThreadPlan";
 import { ThreadTimeline } from "./Timeline";
 import { threadColumnClass, threadPaneClass } from "./lib/styles";
 
@@ -103,15 +104,17 @@ const ThreadPanelDef = Html.component({
  * ├─ section approvals-panel  h.children.approvals(...) (while approvals are pending)
  * ├─ div  h.children.queue() (while messages are queued)
  * ├─ div  ErrorAlert (while there is an error)
+ * ├─ ThreadPlan
  * ├─ h.children.composer() | ArchivedNotice
  * └─ ThreadFooter | ArchivedFooter
  * ```
  */
 export const ThreadPanelNoDeps = ThreadPanelDef.make({
-  init: () => ({ error: null }),
+  init: () => ({ error: null, planOpen: true }),
   update: {
     FailedAction: ($, { message }) => $.evolve({ error: message }),
     DismissedError: ($) => ($.model.error === null ? $.model : $.evolve({ error: null })),
+    ToggledPlan: ($, { open }) => $.evolve({ planOpen: open }),
   },
   view: (h, model) => {
     const { thread } = h.props;
@@ -140,6 +143,12 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
         h.div
           .class("shrink-0 pb-2", threadColumnClass)
           .children(ErrorAlert(h, model.error, ThreadPanelMessage.DismissedError())),
+      // Right before the composer, which it goes on behind.
+      ThreadPlan(h, {
+        key: "plan",
+        props: { threadId: thread.threadId, activeTurnId: thread.activeTurnId, open: model.planOpen },
+        onEmit: { Toggled: ({ open }) => ThreadPanelMessage.ToggledPlan({ open }) },
+      }),
       h.props.archived === true ? ArchivedNotice(h) : h.children.composer(),
       h.div
         .class("shrink-0", threadColumnClass)
