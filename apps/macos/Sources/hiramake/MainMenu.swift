@@ -30,7 +30,7 @@ enum MainMenu {
             item("やり直す", #selector(PromptTextView.redo), "z", [.command, .shift]),
             .separator(),
             item("カット", #selector(NSText.cut), "x"),
-            item("コピー", #selector(NSText.copy), "c"),
+            item("コピー", #selector(NSText.copy(_:)), "c"),
             item("ペースト", #selector(NSText.paste), "v"),
             item("すべてを選択", #selector(NSText.selectAll), "a"),
           ]),
