@@ -177,10 +177,16 @@ test("work is handed to a model by its name or as the user mentioned it", async 
   const sent = { token: "Bearer callers-token", what: "POST /cli/delegates", body };
   expect(asked.splice(0)).toEqual([sent, sent]);
 
-  for (const wrong of ["gemini-4-neon", "codex/gpt", "claude/"]) {
-    expect((await delegate(wrong)).err).toContain(`Not a model: ${wrong}`);
+  const wrongModels = ["gemini-4-neon", "codex/gpt", "claude/"];
+  const [wrongResults, blankTitle, missingPrompt] = await Promise.all([
+    Promise.all(wrongModels.map((wrong) => delegate(wrong))),
+    hrmk(["thread", "delegate", "--to", "claude/opus", "--title", " ", "--prompt", "a"]),
+    hrmk(["thread", "delegate", "--to", "claude/opus", "--title", "a"]),
+  ]);
+  for (const [i, wrong] of wrongModels.entries()) {
+    expect(wrongResults[i]!.err).toContain(`Not a model: ${wrong}`);
   }
-  expect((await hrmk(["thread", "delegate", "--to", "claude/opus", "--title", " ", "--prompt", "a"])).code).toBe(1);
-  expect((await hrmk(["thread", "delegate", "--to", "claude/opus", "--title", "a"])).code).toBe(1);
+  expect(blankTitle.code).toBe(1);
+  expect(missingPrompt.code).toBe(1);
   expect(asked).toEqual([]);
 });
