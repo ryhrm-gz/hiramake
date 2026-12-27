@@ -86,6 +86,7 @@ const ThreadPanelDef = Html.component({
           turnStartedAt: $.props.thread.turnStartedAt,
           model: $.props.thread.model,
           effort: $.props.thread.effort,
+          context: $.props.thread.context,
           connected: $.props.connected,
           agentSettings: $.props.agentSettings,
           providerCatalog: $.props.providerCatalog,

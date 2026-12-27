@@ -42,6 +42,9 @@ struct ComposerCard: View {
       HStack(spacing: 4) {
         AttachButton(action: model.pickFiles).disabled(!state.takesFiles)
         Spacer(minLength: 0)
+        if let context = state.context {
+          ContextRing(context: context, canCompact: state.canCompact) { model.perform(.compact) }
+        }
         ModelPicker(label: "モデル", menu: state.modelMenu) {
           switch $0 {
           case .model(let provider, let value): model.perform(.pickModel(provider, value))

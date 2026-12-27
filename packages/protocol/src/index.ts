@@ -569,6 +569,8 @@ export const ContextCompacted = Schema.TaggedStruct("ContextCompacted", {
   /** Null if the agent does not say. */
   afterTokens: Schema.NullOr(Schema.Int),
 });
+/** The message that has an agent compact the conversation. Each takes it as a command. */
+export const COMPACT_COMMAND = "/compact";
 
 /** What the server runs for a project right after it creates a worktree for it. */
 export const WorktreeSetup = Schema.Struct({

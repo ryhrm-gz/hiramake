@@ -8,7 +8,7 @@
  */
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Attachment, ProviderKind, WorktreeSetupStatus } from "./index";
+import { Attachment, ContextUsage, ProviderKind, WorktreeSetupStatus } from "./index";
 
 /** The project's folder itself (`isRoot`), which is its main worktree, or another worktree of it. */
 const SidebarWorktreeItem = Schema.Struct({
@@ -266,6 +266,8 @@ export const ComposerState = Schema.Struct({
   effort: Schema.NullOr(ComposerEffort),
   /** The model and the effort can't be changed now. */
   modelFixed: Schema.Boolean,
+  /** What the thread takes of the agent's context; null for a new thread, and until the agent has told. */
+  context: Schema.NullOr(ContextUsage),
   connected: Schema.Boolean,
   /** The message is on its way, and can't be changed. */
   sending: Schema.Boolean,
@@ -288,6 +290,8 @@ export const ComposerAction = UiSchema.TaggedEnum({
   PickedEffort: { value: Schema.String },
   Submitted: { followUp: FollowUp },
   Interrupted: {},
+  /** Has the agent compact the conversation now. */
+  ClickedCompact: {},
 });
 export type ComposerAction = typeof ComposerAction.Type;
 

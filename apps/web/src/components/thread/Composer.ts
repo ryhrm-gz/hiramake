@@ -1,7 +1,15 @@
 import { Schema, Stream } from "effect";
 import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { AgentSettings, EffortLevel, isEffortLevel, ProviderCatalogEntry, ProviderKind } from "@hiramake/protocol";
+import {
+  AgentSettings,
+  COMPACT_COMMAND,
+  ContextUsage,
+  EffortLevel,
+  isEffortLevel,
+  ProviderCatalogEntry,
+  ProviderKind,
+} from "@hiramake/protocol";
 import { ComposerAction, ComposerAgent, ComposerDraft, type ComposerState, ThreadName } from "@hiramake/protocol/window";
 import { type CommandError, InterruptThread, SendFollowUp, SendTurn, SetEffort, SetModel } from "../../services/Commands";
 import { commentsFor, PassageComment } from "../../services/PassageComments";
@@ -48,6 +56,7 @@ const ThreadComposerProps = Schema.Struct({
   turnStartedAt: Schema.NullOr(Schema.String),
   model: Schema.NullOr(Schema.String),
   effort: Schema.NullOr(EffortLevel),
+  context: Schema.NullOr(ContextUsage),
   connected: Schema.Boolean,
   agentSettings: AgentSettings,
   providerCatalog: Schema.NullOr(ProviderCatalogEntry),
@@ -131,6 +140,12 @@ export const ThreadComposerNoDeps = Html.component({
             SetEffort.make({ threadId, effort: picked }).pipe(settled),
           );
         }
+        case "ClickedCompact":
+          if (!connected || running) return $.model;
+          // The draft stays as it is.
+          return $.emit(ThreadComposerEvents.ClearedError()).run(
+            SendTurn.make({ threadId, message: { text: COMPACT_COMMAND } }).pipe(settled),
+          );
       }
     },
     // The app sends it, as it knows what becomes of a message during a turn.
@@ -141,7 +156,7 @@ export const ThreadComposerNoDeps = Html.component({
     FailedAction: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),
   },
   view: (h, { draft }) => {
-    const { threadId, cwd, provider, turnStartedAt, connected, mentionable, threads = [] } = h.props;
+    const { threadId, cwd, provider, turnStartedAt, context, connected, mentionable, threads = [] } = h.props;
     return h.div.class("shrink-0", threadColumnClass).children(
       SelectionComment(h, {
         props: { area: TIMELINE_ID },
@@ -155,6 +170,7 @@ export const ThreadComposerNoDeps = Html.component({
         ...threadModel(h.props, h.isRunning(SetModel) || h.isRunning(SetEffort)),
         mentionable,
         threads: threadsNamedIn(draft.text, threads),
+        context,
         connected,
         sending: h.isRunning(SendTurn) || h.isRunning(SendFollowUp),
         turnStartedAt,

@@ -69,6 +69,7 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
       turnStartedAt: "2026-12-13T10:00:01.000Z",
       model: thread.model,
       effort: thread.effort,
+      context: thread.context,
       connected: true,
       ...claudeProps,
     });

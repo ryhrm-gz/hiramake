@@ -293,6 +293,17 @@
           ]
         },
         "modelFixed": false,
+        "context": {
+          "usedTokens": 103540,
+          "maxTokens": 167000,
+          "autoCompact": true,
+          "parts": {
+            "tools": 55500,
+            "conversation": 34040,
+            "system": 8000,
+            "memory": 6000
+          }
+        },
         "connected": true,
         "sending": false,
         "turnStartedAt": "2026-12-24T09:00:00.000Z",
@@ -639,6 +650,13 @@
       "id": "t1",
       "action": {
         "_tag": "Interrupted"
+      }
+    },
+    {
+      "part": "Composer",
+      "id": "t1",
+      "action": {
+        "_tag": "ClickedCompact"
       }
     },
     {

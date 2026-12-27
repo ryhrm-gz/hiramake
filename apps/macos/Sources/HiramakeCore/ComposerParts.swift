@@ -64,6 +64,8 @@ public struct ComposerState: Decodable, Equatable, Sendable {
   public let effort: ModelMenu.Effort?
   /// The model and the effort can't be changed now.
   public let modelFixed: Bool
+  /// Nil for a new thread, and until the agent has told.
+  public let context: ContextUsage?
   public let connected: Bool
   /// The message is on its way, and can't be changed.
   public let sending: Bool
@@ -85,6 +87,9 @@ public struct ComposerState: Decodable, Equatable, Sendable {
   }
 
   public var takesFiles: Bool { connected && !sending }
+
+  /// Whether the agent can be asked to compact the conversation now.
+  public var canCompact: Bool { connected && !sending && !running }
 
   public var modelMenu: ModelMenu {
     ModelMenu(provider: provider, model: model, agents: agents, effort: effort, isFixed: modelFixed)
@@ -138,6 +143,8 @@ public enum ComposerAction: Equatable, Sendable {
   /// `FollowUp` is for while a turn runs.
   case submit(FollowUp)
   case interrupt
+  /// Has the agent compact the conversation.
+  case compact
 
   /// As the page takes it.
   var message: [String: Any] {
@@ -157,6 +164,7 @@ public enum ComposerAction: Equatable, Sendable {
     case .pickEffort(let value): ["_tag": "PickedEffort", "value": value]
     case .submit(let followUp): ["_tag": "Submitted", "followUp": followUp.rawValue]
     case .interrupt: ["_tag": "Interrupted"]
+    case .compact: ["_tag": "ClickedCompact"]
     }
   }
 }

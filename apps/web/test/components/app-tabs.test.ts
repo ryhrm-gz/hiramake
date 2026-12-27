@@ -554,6 +554,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     threads: [],
     effort: null,
     modelFixed: false,
+    context: null,
     connected: true,
     sending: false,
     turnStartedAt: null,

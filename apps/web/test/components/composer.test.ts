@@ -71,6 +71,7 @@ const props = {
   turnStartedAt: null,
   model: "claude-opus-5-5",
   effort: "high",
+  context: null,
   connected: true,
   agentSettings: defaultSettings.agents.claude,
   providerCatalog: claudeCatalog,
@@ -194,6 +195,22 @@ test("ThreadComposer interrupts a turn, and only while one runs", () =>
         ThreadComposerEvents.Failed({ message: "gone" }),
       );
       expect(shown().interrupting).toBe(false);
+    }),
+  ));
+
+test("ThreadComposer has the conversation compacted, but not during a turn, and keeps the draft", () =>
+  run(
+    Effect.gen(function* () {
+      const context = { usedTokens: 90_000, maxTokens: 167_000, autoCompact: true, parts: null };
+      const { s, act, shown } = yield* makeScene({ ...props, context });
+      expect(shown().context).toEqual(context);
+      act(typed("/compact", 2));
+      act(ComposerAction.ClickedCompact()).emitted(ThreadComposerEvents.ClearedError()).expectExact(SendTurn);
+      expect(s.pending[0]?.command.args).toEqual({ threadId: "t1", message: { text: "/compact" } });
+      s.resolve(SendTurn, { turnId: "turn-1" });
+      expect(shown().draft.text).toBe("/compact");
+      s.props({ ...props, context, turnStartedAt });
+      act(ComposerAction.ClickedCompact()).expectNone();
     }),
   ));
 

@@ -66,6 +66,16 @@ In the line below the composer, at its end, is what is used of the 5 hours and t
 - It has a color only from 75% used (`or`) and 90% (`re`), whichever of the two is shown.
 - The messages are in Swift too, held to the protocol by `Fixtures/usage.json` in the same way as the settings.
 
+# Context
+
+Left of the model in the composer is a ring with how much of the agent's context the thread takes (`Composer/ContextRing.swift`), for a thread whose agent has told it. A press shows what takes it, with a button that has the conversation compacted.
+
+- It is a ring and not a bar, and not in the line below the card, so that it is not taken for the plan's usage: the one is the thread's, the other the user's. `Preferences.usageDisplay` is only for the plan.
+- 100% is where Claude compacts the conversation by itself, not what the model takes. Antigravity does not say when it does, so there it is what the model takes (`autoCompact` is null).
+- The number is there from 75%, and a color from 90%: `or`, and `re` only if the conversation is not compacted by itself. A thread goes on after it was.
+- It comes with the composer's state (`ComposerState.context`), from the thread's last `ContextUpdated`, so it is there without an agent running. The parts are in shades of the text's color.
+- Claude's is asked of the Agent SDK after each of its answers (`getContextUsage`, in `summary`: the details would be counted by requests to the API), and Antigravity's comes over ACP (`usage_update`), without parts.
+
 # Settings window
 
 `Sources/hiramake/Settings` is the settings window in SwiftUI, a page for each `SettingsCategory`. What it shows and changes is in `HiramakeCore`: `SettingsStore` for the server's settings, which it reads each time the window comes to the front, and `Preferences` (in `UserDefaults`) for the app's own: the theme, how the usage is told, the send key, the shortcuts and the notifications.

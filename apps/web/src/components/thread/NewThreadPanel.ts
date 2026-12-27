@@ -151,8 +151,9 @@ export const NewThreadPanelNoDeps = Html.component({
             ),
           );
         }
-        // No turn runs yet.
+        // No turn runs yet, and nothing was said.
         case "Interrupted":
+        case "ClickedCompact":
           return $.model;
       }
     },
@@ -203,6 +204,7 @@ export const NewThreadPanelNoDeps = Html.component({
               ...newThreadModel(h.props, model),
               mentionable: mentionableModels(h.props.agentsSettings, h.props.providerCatalog),
               threads: threadsNamedIn(model.draft.text, h.props.threads ?? []),
+              context: null,
               connected,
               sending: model.starting,
               turnStartedAt: null,

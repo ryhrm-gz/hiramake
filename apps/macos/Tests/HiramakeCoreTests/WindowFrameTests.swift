@@ -54,6 +54,7 @@ private let actions: [WindowAction] = [
   .composer(id: "t1", .pickEffort("high")),
   .composer(id: "t1", .submit(.queue)),
   .composer(id: "t1", .interrupt),
+  .composer(id: "t1", .compact),
   .closeGitPrompt(id: "m1"),
   .closeCommentForm(id: "c1"),
   .submitComment(id: "c1", "Does it?", send: true),
@@ -100,6 +101,9 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(composer.state.draft.attachments.map(\.attachment) == [shot, nil])
   let menu = composer.state.modelMenu
   #expect(menu.agents.map(\.provider) == ProviderKind.allCases)
+  #expect(composer.state.context == ContextUsage(
+    usedTokens: 103_540, maxTokens: 167_000, autoCompact: true,
+    parts: .init(tools: 55_500, conversation: 34_040, system: 8_000, memory: 6_000)))
   #expect(composer.state.mentionable.map(\.provider) == [.antigravity])
   #expect(composer.state.threads == [ThreadName(threadId: "t-2", title: "Fix the login", provider: .claude)])
   #expect(menu.modelLabel == "Opus" && menu.effortLabel == nil && !menu.isFixed)
