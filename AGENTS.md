@@ -38,7 +38,7 @@ Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
   guide doesn't cover, search through the source code in `node_modules/effect/src`
   (and `node_modules/effect/src/ui` for Effect UI).
 
-# ページ (`@hiramake/web`)
+# web (`@hiramake/web`)
 
 `apps/web`（`src/`・`workbench/`・`test/`）を扱うときは、先に `apps/web/AGENTS.md` を読む（レイアウト・Tailwind CSS と Flexoki カラー・アイコン・UI workbench の規約）。
 
