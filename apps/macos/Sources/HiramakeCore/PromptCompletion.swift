@@ -45,15 +45,18 @@ public struct FoundThread: Decodable, Hashable, Sendable {
   }
 }
 
-/// As the page has it (`agoLabel.ts`): the time since `date`, or its day once that is over a week.
+/// As the page has it (`agoLabel.ts`): the time since `date`, in days of the calendar from 24 hours on, or its
+/// day once that is a week ago.
 func agoLabel(_ date: Date, now: Date) -> String {
   let minutes = Int(now.timeIntervalSince(date)) / 60
-  let (hours, days) = (minutes / 60, minutes / (24 * 60))
+  let hours = minutes / 60
   if minutes < 1 { return "たった今" }
   if hours < 1 { return "\(minutes) 分前" }
-  if days < 1 { return "\(hours) 時間前" }
+  if hours < 24 { return "\(hours) 時間前" }
+  let calendar = Calendar.current
+  let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day!
   if days < 7 { return "\(days) 日前" }
-  let day = Calendar.current.dateComponents([.month, .day], from: date)
+  let day = calendar.dateComponents([.month, .day], from: date)
   return "\(day.month!)/\(day.day!)"
 }
 
