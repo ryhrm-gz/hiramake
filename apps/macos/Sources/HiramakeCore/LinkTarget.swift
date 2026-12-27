@@ -20,3 +20,10 @@ public enum LinkTarget: Sendable, Equatable {
     }
   }
 }
+
+/// Whether a frame in the UI may go to `url`: only to a page that an agent made, on the server at `server`
+/// (`artifactPage.ts`). Such a page can load nothing, but it could still take what it knows to an address elsewhere by
+/// going there, on its own or behind a link. So it is not opened in the user's browser either.
+public func canOpenInFrame(_ url: URL, server: URL) -> Bool {
+  LinkTarget(of: url, page: server) == .window && url.path().hasPrefix("/artifacts/")
+}

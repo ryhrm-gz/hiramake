@@ -21,6 +21,7 @@ final class MainWindow: NSObject {
   private let preferences: Preferences
   private var background: NSKeyValueObservation?
   private var page: URL?
+  private var server: ServerClient?
   /// Whether `page` is of the server that runs now. That of one before stays in the window until the next is loaded.
   private var isPageCurrent = false
   /// To be shown once the page is there, so that the window never opens empty.
@@ -152,6 +153,7 @@ final class MainWindow: NSObject {
   /// the user's plans. Nil while none runs.
   func connect(to client: ServerClient?) {
     if client == nil { isPageCurrent = false }
+    server = client
     composer.connect(to: client)
     usage.connect(to: client)
   }
@@ -233,6 +235,9 @@ extension MainWindow: NSWindowDelegate {
 extension MainWindow: WKNavigationDelegate {
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
     guard let url = action.request.url, let page else { return .cancel }
+    if let frame = action.targetFrame, !frame.isMainFrame {
+      return server?.canOpenInFrame(url) == true ? .allow : .cancel
+    }
     if LinkTarget(of: url, page: page) == .window { return .allow }
     openElsewhere(url)
     return .cancel

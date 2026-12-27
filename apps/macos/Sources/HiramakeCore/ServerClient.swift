@@ -13,6 +13,11 @@ public struct ServerClient: Sendable {
     session = URLSession(configuration: configuration)
   }
 
+  /// Whether a frame in the UI may show `url`.
+  public func canOpenInFrame(_ url: URL) -> Bool {
+    URL(string: connection.url).map { HiramakeCore.canOpenInFrame(url, server: $0) } ?? false
+  }
+
   /// How many threads have a turn running.
   public func runningThreads() async throws -> Int {
     struct Answer: Decodable { let count: Int }
