@@ -323,7 +323,14 @@
       "part": "Sidebar",
       "id": "",
       "action": {
-        "_tag": "ClickedAddProject"
+        "_tag": "ClickedCreateProject"
+      }
+    },
+    {
+      "part": "Sidebar",
+      "id": "",
+      "action": {
+        "_tag": "ClickedAddExistingProject"
       }
     },
     {

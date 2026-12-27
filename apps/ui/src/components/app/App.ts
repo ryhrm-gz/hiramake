@@ -9,10 +9,13 @@ import { HiramakeEvents } from "../../services/HiramakeEvents";
 import { EventFeed } from "../../services/EventFeed";
 import {
   AddProject,
+  AddProjectResult,
   ConfirmDeleteThread,
+  ConfirmInitGit,
   ConfirmRemoveProject,
   ConfirmRemoveWorktree,
   CopyText,
+  CreateProject,
   CreateWorktree,
   DeleteThread,
   DiscardWorktree,
@@ -20,6 +23,7 @@ import {
   OpenInEditor,
   OpenInTerminal,
   PickDirectory,
+  PickNewFolder,
   RemoveProject,
   RemoveWorktree,
   RunWorktreeSetup,
@@ -267,6 +271,14 @@ const panelTabShown = (model: AppModel, path: string): SidePanelTab | null =>
     ? panelTabsOf(model.sidePanelTabs, path).active
     : null;
 
+/** Whether a project is on its way, from its folder's dialog until it is on the list. */
+const isAddingProject = (h: Pick<Html.H<AppMessage>, "isRunning">): boolean =>
+  h.isRunning(PickNewFolder) ||
+  h.isRunning(CreateProject) ||
+  h.isRunning(PickDirectory) ||
+  h.isRunning(ConfirmInitGit) ||
+  h.isRunning(AddProject);
+
 /** The window's sidebar. The page only makes room for it (`--sidebar-width`). */
 const sidebar = AppDef.fragment((h, model: AppModel) => {
   const workspaceResult = h.queries.workspace;
@@ -277,12 +289,13 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
       workspaceResult,
       activePath: shown !== null && shown !== "loading" ? shown.path : null,
       watchedThread: AsyncResult.isSuccess(workspaceResult) ? watchedThreadOf(model, workspaceResult.value) : null,
-      addingProject: h.isRunning(PickDirectory) || h.isRunning(AddProject),
+      addingProject: isAddingProject(h),
       removingProject: h.isRunning(RemoveProject),
       confirmingRemoval: h.isRunning(ConfirmRemoveProject) || h.isRunning(ConfirmRemoveWorktree),
     }),
     onEmit: {
-      ClickedAddProject: () => AppMessage.ClickedAddProject(),
+      ClickedCreateProject: () => AppMessage.ClickedCreateProject(),
+      ClickedAddExistingProject: () => AppMessage.ClickedAddExistingProject(),
       DismissedError: () => AppMessage.DismissedSidebarError(),
       ToggledProject: ({ cwd, open }) => AppMessage.ToggledProject({ cwd, open }),
       ClickedCreateWorktree: ({ projectCwd }) => AppMessage.ClickedCreateWorktree({ projectCwd }),
@@ -524,21 +537,37 @@ const activePanel = AppDef.fragment((h, workspace: WorkspaceState, active: Tab |
   return h.children.panels(active.threadId, { fallback: () => PanelError(h, "このスレッド") });
 });
 
-/** The empty workspace, with a button that picks the first project's folder. */
+/** The empty workspace, with the ways to add the first project. */
 const noProjects = AppDef.fragment((h) => {
-  const adding = h.isRunning(PickDirectory) || h.isRunning(AddProject);
+  const disabled = !isConnected(h.queries.workspace) || isAddingProject(h);
   return EmptyState(h, {
     heading: "プロジェクトがまだありません",
-    description: "Git リポジトリのフォルダを選択してスレッドを始めましょう。",
+    description: "プロジェクトを作成するか、既存のフォルダを選択して、スレッドを始めましょう。",
   }).children(
-    Button(h, {
-      props: { disabled: !isConnected(h.queries.workspace) || adding },
-      onPress: AppMessage.ClickedAddProject(),
-    })
-      .class(buttonClass("primary"), "mt-4")
-      .children(adding ? "追加中…" : "フォルダを選択…"),
+    h.div
+      .class("mt-4 flex flex-wrap justify-center gap-2")
+      .children(
+        Button(h, { props: { disabled }, onPress: AppMessage.ClickedCreateProject() })
+          .class(buttonClass("primary"))
+          .children("プロジェクトを作成…"),
+        Button(h, { props: { disabled }, onPress: AppMessage.ClickedAddExistingProject() })
+          .class(buttonClass("secondary"))
+          .children("既存のフォルダを選択…"),
+      ),
   );
 });
+
+/** Adds the folder, or tells that it has no repository of its own. */
+const addProject = (cwd: string, options: { readonly initGit: boolean }) =>
+  AddProject.make({ cwd, ...options }).pipe(
+    Command.match({
+      onSuccess: AddProjectResult.match({
+        Added: ({ cwd, seq }) => AppMessage.SucceededAddProject({ cwd, seq }),
+        NeedsGit: ({ cwd, outerRepository }) => AppMessage.FoundFolderWithoutGit({ cwd, outerRepository }),
+      }),
+      onFailure: (err) => AppMessage.FailedAddProject({ message: err.message }),
+    }),
+  );
 
 /** Asks whether to remove a worktree and what goes with it. `merged` says that a merged pull request has all its work. */
 const confirmRemoveWorktree = (workspace: WorkspaceState, entry: WorktreeEntry, { merged }: { merged: boolean }) =>
@@ -737,7 +766,29 @@ export const AppNoDeps = AppDef.make({
     ];
   },
   update: {
-    ClickedAddProject: ($) => {
+    ClickedCreateProject: ($) => {
+      if (!isConnected($.queries.workspace)) return $.model;
+      return $.evolve({ error: null }).run(
+        PickNewFolder.make().pipe(
+          Command.match({
+            onSuccess: (path) => AppMessage.CompletedPickNewFolder({ path }),
+            onFailure: (err) => AppMessage.FailedAddProject({ message: err.message }),
+          }),
+        ),
+      );
+    },
+    CompletedPickNewFolder: ($, { path }) => {
+      if (path === null) return $.model;
+      return $.run(
+        CreateProject.make({ cwd: path }).pipe(
+          Command.match({
+            onSuccess: ({ cwd, seq }) => AppMessage.SucceededAddProject({ cwd, seq }),
+            onFailure: (err) => AppMessage.FailedAddProject({ message: err.message }),
+          }),
+        ),
+      );
+    },
+    ClickedAddExistingProject: ($) => {
       if (!isConnected($.queries.workspace)) return $.model;
       return $.evolve({ error: null }).run(
         PickDirectory.make().pipe(
@@ -748,17 +799,15 @@ export const AppNoDeps = AppDef.make({
         ),
       );
     },
-    CompletedPickDirectory: ($, { path }) => {
-      if (path === null) return $.model;
-      return $.run(
-        AddProject.make({ cwd: path }).pipe(
-          Command.match({
-            onSuccess: ({ cwd, seq }) => AppMessage.SucceededAddProject({ cwd, seq }),
-            onFailure: (err) => AppMessage.FailedAddProject({ message: err.message }),
-          }),
+    CompletedPickDirectory: ($, { path }) => (path === null ? $.model : $.run(addProject(path, { initGit: false }))),
+    FoundFolderWithoutGit: ($, { cwd, outerRepository }) =>
+      $.run(
+        Command.map(ConfirmInitGit.make({ name: basenameOf(cwd), outerRepository }), (confirmed) =>
+          AppMessage.CompletedConfirmInitGit({ cwd, confirmed }),
         ),
-      );
-    },
+      ),
+    CompletedConfirmInitGit: ($, { cwd, confirmed }) =>
+      confirmed ? $.run(addProject(cwd, { initGit: true })) : $.model,
     SucceededAddProject: ($, { cwd, seq }) => {
       const current = currentWorktreePath($.model, $.queries.workspace);
       const next = $.evolve({
@@ -1374,6 +1423,7 @@ const AppDomainLive = Layer.mergeAll(
     OpenTerminal.layer,
     CloseTerminal.layer,
     AddProject.layer,
+    CreateProject.layer,
     RemoveProject.layer,
     CreateWorktree.layer,
     RemoveWorktree.layer,
@@ -1382,6 +1432,7 @@ const AppDomainLive = Layer.mergeAll(
     DeleteThread.layer,
     MarkThreadRead.layer,
     PickDirectory.layer,
+    PickNewFolder.layer,
     OpenInEditor.layer,
     OpenInTerminal.layer,
   ).pipe(Layer.provide(HiramakeClient.layer)),
@@ -1390,6 +1441,7 @@ const AppDomainLive = Layer.mergeAll(
   RefreshAllWorktreeGit.layer,
   RefreshAllPullRequests.layer,
   RefreshProviderModels.layer,
+  ConfirmInitGit.layer,
   ConfirmRemoveProject.layer,
   ConfirmRemoveWorktree.layer,
   ConfirmDeleteThread.layer,

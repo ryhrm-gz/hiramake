@@ -6,23 +6,38 @@ import { collectOutput } from "./collectOutput";
 import { type ExternalActionResult, openInEditor, openInTerminal } from "./externalApps";
 
 /**
- * Shows the folder dialog and prints what was picked, or nothing. A script has no window or Dock icon of its own, so
- * it comes to the front as an accessory, with a dialog that stays above the window that asked for it.
+ * Shows the dialog that `panel` makes and prints the path that was picked, or nothing. A script has no window or Dock
+ * icon of its own, so it comes to the front as an accessory, with a dialog that stays above the window that asked for it.
  */
-const PICK_DIRECTORY = `
+const pickScript = (panel: string) => `
   ObjC.import("AppKit");
   const app = $.NSApplication.sharedApplication;
   app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
-  const panel = $.NSOpenPanel.openPanel;
-  panel.canChooseFiles = false;
-  panel.canChooseDirectories = true;
+  ${panel}
   panel.canCreateDirectories = true;
-  panel.prompt = "選択";
-  panel.message = "フォルダを選択してください";
   panel.level = $.NSModalPanelWindowLevel;
   app.activateIgnoringOtherApps(true);
   panel.runModal == $.NSModalResponseOK ? panel.URL.path.js : "";
 `;
+
+const PICK_DIRECTORY = pickScript(`
+  const panel = $.NSOpenPanel.openPanel;
+  panel.canChooseFiles = false;
+  panel.canChooseDirectories = true;
+  panel.prompt = "選択";
+  panel.message = "フォルダを選択してください";
+`);
+
+/** The dialog to save a file asks for a name and a place in one, and here both are those of a folder. */
+const PICK_NEW_FOLDER = pickScript(`
+  const panel = $.NSSavePanel.savePanel;
+  panel.title = "プロジェクトを作成";
+  panel.message = "プロジェクトの名前と作成場所を指定してください";
+  panel.nameFieldLabel = "プロジェクト名:";
+  panel.nameFieldStringValue = "";
+  panel.showsTagField = false;
+  panel.prompt = "作成";
+`);
 
 /** What the machine the server runs on does for the UI, which is a page. */
 export class HostService extends Context.Service<
@@ -31,6 +46,8 @@ export class HostService extends Context.Service<
     readonly homeDir: string;
     /** The folder the user picks in the system's dialog, or null when they close it. */
     readonly pickDirectory: Effect.Effect<string | null, HostActionFailed>;
+    /** Where the user wants a new folder, by the system's dialog, or null when they close it. */
+    readonly pickNewFolder: Effect.Effect<string | null, HostActionFailed>;
     openInEditor(path: string): Effect.Effect<void, HostActionFailed>;
     openInTerminal(path: string): Effect.Effect<void, HostActionFailed>;
   }
@@ -40,18 +57,16 @@ export class HostService extends Context.Service<
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-      const pickDirectory = Effect.gen(function* () {
+      const pick = Effect.fnUntraced(function* (script: string) {
         const { exitCode, stdout, stderr } = yield* collectOutput(
           spawner,
-          ChildProcess.make("osascript", ["-l", "JavaScript", "-e", PICK_DIRECTORY]),
+          ChildProcess.make("osascript", ["-l", "JavaScript", "-e", script]),
         );
         if (exitCode !== 0) return yield* new HostActionFailed({ message: stderr.trim() });
         // Only the line end that osascript adds: a folder's name can end in a space.
         const path = stdout.replace(/\n$/, "");
         return path === "" ? null : path;
-      }).pipe(
-        Effect.catchTag("PlatformError", (error) => Effect.fail(new HostActionFailed({ message: error.message }))),
-      );
+      }, Effect.catchTag("PlatformError", (error) => Effect.fail(new HostActionFailed({ message: error.message }))));
 
       const open = (action: () => Promise<ExternalActionResult>) =>
         Effect.promise(action).pipe(
@@ -62,7 +77,8 @@ export class HostService extends Context.Service<
 
       return HostService.of({
         homeDir: homedir(),
-        pickDirectory,
+        pickDirectory: pick(PICK_DIRECTORY),
+        pickNewFolder: pick(PICK_NEW_FOLDER),
         openInEditor: (path) => open(() => openInEditor(path)),
         openInTerminal: (path) => open(() => openInTerminal(path)),
       });

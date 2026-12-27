@@ -4,18 +4,22 @@ import { Cause, Effect, Layer, Result } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import {
   AddProject,
+  AddProjectResult,
   CommandError,
   ConfirmDeleteThread,
   ConfirmDialog,
+  ConfirmInitGit,
   type ConfirmOptions,
   ConfirmRemoveProject,
   ConfirmRemoveWorktree,
+  CreateProject,
   DiscardWorktree,
   failureMessage,
   formatApiError,
   OpenInEditor,
   OpenInTerminal,
   PickDirectory,
+  PickNewFolder,
   RespondToApproval,
   SendTurn,
   StartThread,
@@ -127,6 +131,18 @@ describe("confirmations", () => {
     expect(running.detail).toContain("実行中の処理は中断されます");
   });
 
+  test("making a folder a repository names the one it is in", async () => {
+    const ask = (outerRepository: string | null) =>
+      asked((dialog) =>
+        ConfirmInitGit.make({ name: "app", outerRepository }).effect.pipe(
+          Effect.provide(ConfirmInitGit.layer.pipe(Layer.provide(dialog))),
+        ),
+      );
+    expect((await ask(null)).message).toContain("「app」");
+    expect((await ask(null)).detail).not.toContain("別の Git リポジトリ");
+    expect((await ask("/repo")).detail).toContain("/repo");
+  });
+
   test("removing a project gives back that the user declined", async () => {
     const options = await asked(
       (dialog) =>
@@ -143,26 +159,30 @@ test("what the server's machine does is asked of the server, which tells why it 
   const run = (server: ReturnType<typeof fakeServer>) =>
     Effect.all([
       Effect.result(PickDirectory.make().effect),
+      Effect.result(PickNewFolder.make().effect),
       Effect.result(OpenInEditor.make({ path: "/repo" }).effect),
       Effect.result(OpenInTerminal.make({ path: "/repo" }).effect),
     ]).pipe(
       Effect.provide(
-        Layer.mergeAll(PickDirectory.layer, OpenInEditor.layer, OpenInTerminal.layer).pipe(Layer.provide(server.layer)),
+        Layer.mergeAll(PickDirectory.layer, PickNewFolder.layer, OpenInEditor.layer, OpenInTerminal.layer).pipe(
+          Layer.provide(server.layer),
+        ),
       ),
       Effect.runPromise,
     );
 
   const picking = fakeServer(200, { path: "/repo" });
-  expect((await run(picking))[0]).toEqual(Result.succeed("/repo"));
+  expect((await run(picking)).slice(0, 2)).toEqual([Result.succeed("/repo"), Result.succeed("/repo")]);
   expect(picking.requests).toMatchObject([
     { method: "POST", path: "/host/pick-directory" },
+    { method: "POST", path: "/host/pick-new-folder" },
     { method: "POST", path: "/host/open-in-editor", body: { path: "/repo" } },
     { method: "POST", path: "/host/open-in-terminal", body: { path: "/repo" } },
   ]);
 
   const failure = Result.fail(new CommandError({ message: "not installed" }));
   const failing = fakeServer(500, { _tag: "HostActionFailed", message: "not installed" });
-  expect(await run(failing)).toEqual([failure, failure, failure]);
+  expect(await run(failing)).toEqual([failure, failure, failure, failure]);
 });
 
 describe("requests to the server", () => {
@@ -219,12 +239,25 @@ describe("requests to the server", () => {
       new CommandError({ message: "このスレッドはすでに実行中です" }),
     );
 
-    const add = AddProject.make({ cwd: "/tmp/x" }).effect.pipe(
+    const create = CreateProject.make({ cwd: "/tmp/x" }).effect.pipe(
       Effect.provide(
-        AddProject.layer.pipe(Layer.provide(fakeServer(422, { _tag: "NotAGitRepository", cwd: "/tmp/x" }).layer)),
+        CreateProject.layer.pipe(Layer.provide(fakeServer(409, { _tag: "ProjectFolderExists", cwd: "/tmp/x" }).layer)),
       ),
     );
-    expect((await Effect.runPromise(Effect.flip(add))).message).toContain("`git init` を実行してください (/tmp/x)");
+    expect((await Effect.runPromise(Effect.flip(create))).message).toContain("すでにあります");
+  });
+
+  test("AddProject tells a folder without git from one that could not be added", async () => {
+    const add = (server: ReturnType<typeof fakeServer>) =>
+      AddProject.make({ cwd: "/x", initGit: false }).effect.pipe(
+        Effect.provide(AddProject.layer.pipe(Layer.provide(server.layer))),
+      );
+    const needsGit = fakeServer(422, { _tag: "ProjectNeedsGit", cwd: "/x", outerRepository: null });
+    expect(await Effect.runPromise(add(needsGit))).toEqual(
+      AddProjectResult.NeedsGit({ cwd: "/x", outerRepository: null }),
+    );
+    const failed = fakeServer(500, { _tag: "ProjectSetupFailed", cwd: "/x", message: "disk full" });
+    expect((await Effect.runPromise(Effect.flip(add(failed)))).message).toContain("disk full");
   });
 });
 

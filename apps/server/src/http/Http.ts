@@ -47,6 +47,7 @@ const HostHandlers = HttpApiBuilder.group(
       getHost: () => Effect.succeed({ homeDir: host.homeDir }),
       getResources: () => resources.read.pipe(Effect.map((processes) => ({ processes }))),
       pickDirectory: () => host.pickDirectory.pipe(Effect.map((path) => ({ path }))),
+      pickNewFolder: () => host.pickNewFolder.pipe(Effect.map((path) => ({ path }))),
       openInEditor: ({ payload }) => host.openInEditor(payload.path),
       openInTerminal: ({ payload }) => host.openInTerminal(payload.path),
     });
@@ -110,7 +111,8 @@ const ProjectsHandlers = HttpApiBuilder.group(
     const setup = yield* WorktreeSetupService;
     return handlers.handleAll({
       listProjects: () => store.workspace.pipe(Effect.map((workspace) => ({ projects: orderedProjects(workspace) }))),
-      addProject: ({ payload }) => projects.addProject(payload.cwd),
+      addProject: ({ payload }) => projects.addProject(payload.cwd, { initGit: payload.initGit }),
+      createProject: ({ payload }) => projects.createProject(payload.cwd),
       removeProject: ({ query }) => projects.removeProject(query.cwd),
       updateProjectWorktreeSetup: ({ payload }) => projects.updateWorktreeSetup(payload.cwd, payload.worktreeSetup),
       createWorktree: ({ payload }) => worktrees.createWorktree(payload.projectCwd),

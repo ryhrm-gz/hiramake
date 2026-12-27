@@ -1502,6 +1502,31 @@ export class NotAGitRepository extends Schema.TaggedError<NotAGitRepository>()(
   { httpApiStatus: 422 },
 ) {}
 
+/** The folder has to become a repository before it can be a project, which the user is asked first. */
+export class ProjectNeedsGit extends Schema.TaggedError<ProjectNeedsGit>()(
+  "ProjectNeedsGit",
+  {
+    cwd: Schema.String,
+    /** The root of the repository that the folder is somewhere inside of, if it is. */
+    outerRepository: Schema.NullOr(Schema.String),
+  },
+  { httpApiStatus: 422 },
+) {}
+
+/** There is something already where a new project's folder was to be made. */
+export class ProjectFolderExists extends Schema.TaggedError<ProjectFolderExists>()(
+  "ProjectFolderExists",
+  { cwd: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
+/** A project's folder or its repository could not be made. */
+export class ProjectSetupFailed extends Schema.TaggedError<ProjectSetupFailed>()(
+  "ProjectSetupFailed",
+  { cwd: Schema.String, message: Schema.String },
+  { httpApiStatus: 500 },
+) {}
+
 export class WorktreeCreationFailed extends Schema.TaggedError<WorktreeCreationFailed>()(
   "WorktreeCreationFailed",
   { projectCwd: Schema.String, message: Schema.String },
@@ -1839,10 +1864,17 @@ class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true }).add(
   HttpApiEndpoint.get("listProjects", "/projects", {
     success: Schema.Struct({ projects: Schema.Array(ProjectState) }),
   }),
+  /** Adds a folder that is there. With `initGit` it is made a repository first if it is none. */
   HttpApiEndpoint.post("addProject", "/projects", {
+    payload: Schema.Struct({ cwd: Schema.NonEmptyString, initGit: Schema.optionalKey(Schema.Boolean) }),
+    success: Schema.Struct({ cwd: Schema.String, seq: Schema.Int }),
+    error: [InvalidProjectPath, ProjectNeedsGit, ProjectSetupFailed],
+  }),
+  /** Makes the folder `cwd`, with a repository in it, and adds it. */
+  HttpApiEndpoint.post("createProject", "/projects/new", {
     payload: Schema.Struct({ cwd: Schema.NonEmptyString }),
     success: Schema.Struct({ cwd: Schema.String, seq: Schema.Int }),
-    error: [InvalidProjectPath, NotAGitRepository],
+    error: [InvalidProjectPath, ProjectFolderExists, ProjectSetupFailed],
   }),
   HttpApiEndpoint.delete("removeProject", "/projects", {
     query: { cwd: Schema.NonEmptyString },
@@ -2108,6 +2140,11 @@ class HostApi extends HttpApiGroup.make("host", { topLevel: true }).add(
   }),
   /** Shows the system's dialog to pick a folder, and answers when it is closed: null if nothing was picked. */
   HttpApiEndpoint.post("pickDirectory", "/host/pick-directory", {
+    success: Schema.Struct({ path: Schema.NullOr(Schema.String) }),
+    error: HostActionFailed,
+  }),
+  /** Shows the system's dialog to name a new folder and pick where it goes. It makes none. */
+  HttpApiEndpoint.post("pickNewFolder", "/host/pick-new-folder", {
     success: Schema.Struct({ path: Schema.NullOr(Schema.String) }),
     error: HostActionFailed,
   }),

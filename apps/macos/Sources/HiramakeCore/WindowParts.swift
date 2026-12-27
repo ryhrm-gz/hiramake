@@ -257,7 +257,9 @@ public enum WindowPane: String, Sendable { case main, panel }
 
 /// What the user does with a part, for the page to carry out.
 public enum WindowAction: Equatable, Sendable {
-  case addProject
+  /// Makes a new folder for it.
+  case createProject
+  case addExistingProject
   case dismissError
   case toggleProject(cwd: String, open: Bool)
   case createWorktree(projectCwd: String)
@@ -327,7 +329,8 @@ public enum WindowAction: Equatable, Sendable {
     }
     func tab(_ tab: SidePanelTab?) -> [String: Any] { ["tab": tab?.rawValue ?? NSNull()] }
     return switch self {
-    case .addProject: (.sidebar, action("ClickedAddProject"))
+    case .createProject: (.sidebar, action("ClickedCreateProject"))
+    case .addExistingProject: (.sidebar, action("ClickedAddExistingProject"))
     case .dismissError: (.sidebar, action("DismissedError"))
     case .toggleProject(let cwd, let open): (.sidebar, action("ToggledProject", ["cwd": cwd, "open": open]))
     case .createWorktree(let cwd): (.sidebar, action("ClickedCreateWorktree", ["projectCwd": cwd]))

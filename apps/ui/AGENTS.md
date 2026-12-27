@@ -22,7 +22,7 @@ The UI is a page that the server also serves (`apps/server/src/http/UiFiles.ts`)
 - Every request needs the token (`apps/server/src/http/RequestGuard.ts`), but for the UI's files and `POST /login`, and an `Origin` and a `Host` of ours on every route: any page in the user's browser can reach the port too, and whoever gets through can run commands. `HiramakeClient` sends it as a bearer token.
 - Never put the token into a URL or a log. Where only a URL can be given (a WebSocket, an `<img>`), sign the path with `signedSocketUrl` or `signedUrl` (`services/ServerConnection.ts`), for as short a time as will do.
 - The page may load nothing from elsewhere, and no other page may frame it (the Content-Security-Policy in `UiFiles.ts`): with the token in it, a foreign script could do whatever the user can.
-- What a page cannot do itself, the server does on its machine (`HostApi`, `HostService.ts`): showing the dialog to pick a folder, and opening a folder in the editor or a terminal.
+- What a page cannot do itself, the server does on its machine (`HostApi`, `HostService.ts`): showing the dialogs to pick a folder or a place for a new one, and opening a folder in the editor or a terminal.
 - `/events` is a stream of Server-Sent Events, read with `fetch`, so it carries the token like any request and a refusal has its status. Only terminals, which also send, use a WebSocket. A stream counts against WebKit's limit of six connections to one host, so keep to this one.
 - What a browser does by itself, the app has to do for its web view (`MainWindow.swift`): links and `window.open` go to the user's browser (`LinkTarget.swift`), `confirm()` and picking files show the system's dialogs, and the shortcuts for editing come from `MainMenu.swift`. A page that uses another such feature (`alert()`, `prompt()`, downloads) needs it added there. Notifications are the app's own (see `apps/macos/AGENTS.md`).
 - The window's frame is the app's own (see `The window's frame`): the page has no title bar, sidebar or tabs.
@@ -105,6 +105,8 @@ The sidebar, and the tabs, the git button and the panel's buttons in the toolbar
 
 `app/Sidebar.ts` tells the window's sidebar the projects and their worktrees.
 
+- A project is a repository, and hiramake makes one where there is none. The button that adds a project opens a menu, and the empty workspace has a button for each of its two ways. 「プロジェクトを作成」 asks for a name and a place in one dialog (`PickNewFolder`), and the server makes the folder (`CreateProject`), never where something is already. 「既存のフォルダを選択」 (`PickDirectory`, `AddProject`) asks before a folder without git becomes a repository (`ConfirmInitGit`), and names the repository it is inside of, if any.
+- `Git.init` makes an empty first commit, as a worktree needs one to branch from. The files that are there are left uncommitted, so a new worktree has them only once the user has committed them.
 - What acts on a worktree as a whole, other than git, is in the context menu of its row: opening it in the editor or an external terminal, copying its path, its setup and its removal. The toolbar's git button is not always there.
 - A worktree is created with one random name for its folder and its branch, and the server renames the branch after the first prompt sent in it. Until then (`isUnnamedWorktree`) `worktreeLabel` is 「新しい Worktree」, dimmed in the sidebar. Where the branch itself matters, as in the removal dialog, use `entry.branch`.
 - A star marks the main worktree, the project's own folder (`isRoot`), whatever branch is checked out there.

@@ -50,13 +50,11 @@ private struct SidebarFooter: View {
   let onOpenSettings: () -> Void
 
   var body: some View {
-    let isAdding = state?.addingProject ?? false
     HStack {
       SidebarIconButton(label: "設定", icon: .settings, isRound: true, action: onOpenSettings).help("設定")
       Spacer()
-      SidebarIconButton(label: "プロジェクトを追加", icon: .folderPlus, isRound: true) { frame.perform(.addProject) }
-        .help(isAdding ? "プロジェクトを追加中…" : "プロジェクトを追加")
-        .disabled(isAdding || state?.connected != true)
+      AddProjectButton(frame: frame, isAdding: state?.addingProject ?? false)
+        .disabled(state?.addingProject == true || state?.connected != true)
     }
     // The icons are in line with those of the rows.
     .padding(.horizontal, 12)
@@ -64,11 +62,36 @@ private struct SidebarFooter: View {
   }
 }
 
+/// Opens a menu of the ways to add a project.
+private struct AddProjectButton: View {
+  let frame: WindowFrame
+  let isAdding: Bool
+  @State private var menu = ListMenu()
+
+  var body: some View {
+    // The keys and VoiceOver press this one, the pointer what lies over it.
+    SidebarIconButton(label: "プロジェクトを追加", icon: .folderPlus, isRound: true, isOpen: menu.popup.isOpen) {
+      menu.toggle(actions)
+    }
+    .opens(menu, actions)
+    .help(isAdding ? "プロジェクトを追加中…" : "プロジェクトを追加")
+  }
+
+  private var actions: [[MenuAction]] {
+    [
+      [
+        MenuAction("プロジェクトを作成…", icon: .folderPlus) { frame.perform(.createProject) },
+        MenuAction("既存のフォルダを選択…", icon: .folder) { frame.perform(.addExistingProject) },
+      ]
+    ]
+  }
+}
+
 private struct NoProjects: View {
   let isConnected: Bool
 
   var body: some View {
-    Text(isConnected ? "プロジェクトがまだありません。Git リポジトリのフォルダを選択して追加してください。" : "サーバー接続を待機中…")
+    Text(isConnected ? "プロジェクトがまだありません。下のボタンから作成するか、既存のフォルダを選択してください。" : "サーバー接続を待機中…")
       .font(.system(size: 12))
       .foregroundStyle(Flexoki.tx2)
       .padding(.vertical, 4)
@@ -373,13 +396,15 @@ private struct SidebarIconButton: View {
   var isPulsing = false
   /// Lit as a circle, as the button that opens a tab is. Those in a row are lit as the row.
   var isRound = false
+  /// Stays lit while the menu it opens is there.
+  var isOpen = false
   let action: () -> Void
 
   var body: some View {
     Button(action: action) {
       icon.image(size: size).modifier(Pulsing(isOn: isPulsing))
     }
-    .buttonStyle(SidebarIconButtonStyle(isRound: isRound))
+    .buttonStyle(SidebarIconButtonStyle(isRound: isRound, isOpen: isOpen))
     .accessibilityLabel(label)
   }
 }
@@ -387,18 +412,22 @@ private struct SidebarIconButton: View {
 /// As `iconButtonClass` in the page.
 private struct SidebarIconButtonStyle: ButtonStyle {
   let isRound: Bool
+  let isOpen: Bool
 
-  func makeBody(configuration: Configuration) -> some View { Icon(configuration: configuration, isRound: isRound) }
+  func makeBody(configuration: Configuration) -> some View {
+    Icon(configuration: configuration, isRound: isRound, isOpen: isOpen)
+  }
 
   private struct Icon: View {
     let configuration: Configuration
     let isRound: Bool
+    let isOpen: Bool
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
     var body: some View {
-      let isLit = isHovered && isEnabled
+      let isLit = (isHovered || isOpen) && isEnabled
       configuration.label
         .foregroundStyle(isLit ? Flexoki.tx : Flexoki.tx2)
         .frame(width: 28, height: 28)

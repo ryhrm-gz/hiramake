@@ -53,7 +53,9 @@ export const SidebarState = Schema.Struct({
 export type SidebarState = typeof SidebarState.Type;
 
 export const SidebarAction = UiSchema.TaggedEnum({
-  ClickedAddProject: {},
+  /** Makes a new folder for it. */
+  ClickedCreateProject: {},
+  ClickedAddExistingProject: {},
   DismissedError: {},
   ToggledProject: { cwd: Schema.String, open: Schema.Boolean },
   ClickedCreateWorktree: { projectCwd: Schema.String },

@@ -62,8 +62,13 @@ export const initialModel = (openTabs: OpenTabs = noOpenTabs, layout: Layout = d
 });
 
 export const AppMessage = UiSchema.TaggedEnum({
-  ClickedAddProject: {},
+  ClickedCreateProject: {},
+  CompletedPickNewFolder: { path: Schema.NullOr(Schema.String) },
+  ClickedAddExistingProject: {},
   CompletedPickDirectory: { path: Schema.NullOr(Schema.String) },
+  /** The picked folder has no repository of its own. */
+  FoundFolderWithoutGit: { cwd: Schema.String, outerRepository: Schema.NullOr(Schema.String) },
+  CompletedConfirmInitGit: { cwd: Schema.String, confirmed: Schema.Boolean },
   SucceededAddProject: { cwd: Schema.String, seq: Schema.Int },
   FailedAddProject: { message: Schema.String },
   ClickedRemoveProject: { cwd: Schema.String },

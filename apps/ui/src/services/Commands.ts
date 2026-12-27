@@ -1,5 +1,5 @@
 import { Cause, Context, Effect, Option, Schema } from "effect";
-import { Command } from "effect/ui";
+import { Command, UiSchema } from "effect/ui";
 import { Toaster } from "effect/ui/kit";
 import {
   Decision,
@@ -51,6 +51,12 @@ export const formatApiError = (err: ApiError): string => {
       return `無効なプロジェクトフォルダです (${err.cwd})`;
     case "NotAGitRepository":
       return `Git リポジトリではありません — 先に \`git init\` を実行してください (${err.cwd})`;
+    case "ProjectNeedsGit":
+      return `Git リポジトリではありません (${err.cwd})`;
+    case "ProjectFolderExists":
+      return `同じ名前のフォルダかファイルがすでにあります。別の名前にするか、「既存のフォルダを選択」から追加してください (${err.cwd})`;
+    case "ProjectSetupFailed":
+      return `プロジェクトを追加できませんでした: ${err.message}`;
     case "WorktreeCreationFailed":
       return `Worktree を作成できませんでした: ${err.message}`;
     case "WorktreeNotFound":
@@ -108,7 +114,55 @@ export class PickDirectory extends Command.Service<PickDirectory>()("hiramake/ui
   );
 }
 
+/** Shows the system's dialog to name a new folder and pick where it goes. */
+export class PickNewFolder extends Command.Service<PickNewFolder>()("hiramake/ui/PickNewFolder", {
+  success: Schema.NullOr(Schema.String),
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return () =>
+        client.pickNewFolder().pipe(
+          Effect.map(({ path }) => path),
+          orCommandError,
+        );
+    }),
+  );
+}
+
+export const AddProjectResult = UiSchema.TaggedEnum({
+  Added: { cwd: Schema.String, seq: Schema.Int },
+  /** `outerRepository` is the root of the repository the folder is somewhere inside of, if it is. */
+  NeedsGit: { cwd: Schema.String, outerRepository: Schema.NullOr(Schema.String) },
+});
+
+/** Adds a folder that is there. One without a repository gets it with `initGit`, and is otherwise not added. */
 export class AddProject extends Command.Service<AddProject>()("hiramake/ui/AddProject", {
+  args: {
+    cwd: Schema.String,
+    initGit: Schema.Boolean,
+  },
+  success: AddProjectResult,
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return ({ cwd, initGit }) =>
+        client.addProject({ payload: { cwd, initGit } }).pipe(
+          Effect.map((added) => AddProjectResult.Added(added)),
+          Effect.catchTag("ProjectNeedsGit", ({ cwd, outerRepository }) =>
+            Effect.succeed(AddProjectResult.NeedsGit({ cwd, outerRepository })),
+          ),
+          orCommandError,
+        );
+    }),
+  );
+}
+
+/** Makes the folder with a repository in it, and adds it. */
+export class CreateProject extends Command.Service<CreateProject>()("hiramake/ui/CreateProject", {
   args: {
     cwd: Schema.String,
   },
@@ -118,7 +172,7 @@ export class AddProject extends Command.Service<AddProject>()("hiramake/ui/AddPr
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ cwd }) => client.addProject({ payload: { cwd } }).pipe(orCommandError);
+      return ({ cwd }) => client.createProject({ payload: { cwd } }).pipe(orCommandError);
     }),
   );
 }
@@ -137,6 +191,31 @@ export const ConfirmDialog = Context.Reference<{ readonly ask: (options: Confirm
     }),
   },
 );
+
+/** Asks whether to make a folder a repository, which puts a `.git` into it. */
+export class ConfirmInitGit extends Command.Service<ConfirmInitGit>()("hiramake/ui/ConfirmInitGit", {
+  args: {
+    name: Schema.String,
+    outerRepository: Schema.NullOr(Schema.String),
+  },
+  success: Schema.Boolean,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const dialog = yield* ConfirmDialog;
+      return ({ name, outerRepository }) => {
+        const outerNote =
+          outerRepository === null
+            ? ""
+            : `\nこのフォルダは別の Git リポジトリ（${outerRepository}）の中にあります。このまま進めると、その中に独立したリポジトリが作成されます。`;
+        return dialog.ask({
+          message: `フォルダ「${name}」を Git リポジトリにしますか？`,
+          detail: `プロジェクトとして追加するには Git リポジトリが必要です。空のコミットを 1 つ作成しますが、フォルダ内のファイルは変更されず、未コミットのまま残ります。${outerNote}`,
+        });
+      };
+    }),
+  );
+}
 
 export class ConfirmRemoveProject extends Command.Service<ConfirmRemoveProject>()("hiramake/ui/ConfirmRemoveProject", {
   args: {

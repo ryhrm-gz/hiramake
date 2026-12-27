@@ -9,7 +9,7 @@ struct ProjectsSettings: View {
       ContentUnavailableView {
         Label("プロジェクトがまだありません", icon: .folder, size: 32)
       } description: {
-        Text("メインウィンドウのサイドバーから Git リポジトリを追加すると、Worktree を作成した直後の自動セットアップをここで設定できます。")
+        Text("メインウィンドウのサイドバーからプロジェクトを追加すると、Worktree を作成した直後の自動セットアップをここで設定できます。")
           .foregroundStyle(Flexoki.tx2)
       }
       .frame(maxWidth: .infinity)

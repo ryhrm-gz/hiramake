@@ -1,10 +1,13 @@
 import { Effect, Layer } from "effect";
 import {
   AddProject,
+  AddProjectResult,
   ConfirmDeleteThread,
+  ConfirmInitGit,
   ConfirmRemoveProject,
   ConfirmRemoveWorktree,
   CopyText,
+  CreateProject,
   CreateWorktree,
   DeleteThread,
   DiscardWorktree,
@@ -12,6 +15,7 @@ import {
   OpenInEditor,
   OpenInTerminal,
   PickDirectory,
+  PickNewFolder,
   RemoveProject,
   RemoveWorktree,
   RunWorktreeSetup,
@@ -40,7 +44,9 @@ import { RefreshProviderModels } from "../../../src/services/ProviderQueries";
 
 export const unusedProjectLayers = Layer.mergeAll(
   RefreshProviderModels.toLayer(() => Effect.void),
-  AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
+  AddProject.toLayer(({ cwd }) => Effect.succeed(AddProjectResult.Added({ cwd, seq: 1 }))),
+  CreateProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
+  ConfirmInitGit.toLayer(() => Effect.succeed(false)),
   RemoveProject.toLayer(() => Effect.void),
   CreateWorktree.toLayer(() => Effect.die("unused")),
   RemoveWorktree.toLayer(() => Effect.die("unused")),
@@ -52,6 +58,7 @@ export const unusedProjectLayers = Layer.mergeAll(
   DeleteThread.toLayer(() => Effect.die("unused")),
   MarkThreadRead.toLayer(() => Effect.die("unused")),
   PickDirectory.toLayer(() => Effect.succeed(null)),
+  PickNewFolder.toLayer(() => Effect.succeed(null)),
 );
 
 export const unusedGitLayers = Layer.mergeAll(

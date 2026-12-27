@@ -9,10 +9,14 @@ import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
 import {
   AddProject,
+  AddProjectResult,
   CommandError,
+  ConfirmInitGit,
   ConfirmRemoveProject,
+  CreateProject,
   CreateWorktree,
   PickDirectory,
+  PickNewFolder,
   RemoveProject,
 } from "../../src/services/Commands";
 import {
@@ -27,28 +31,35 @@ import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { defaultLayout } from "../../src/state/Layout";
 import { childProps, sidePanelChildren } from "./lib/scene";
 
+const createButton = HtmlLocator.role("button", { name: "プロジェクトを作成…" });
+const addExistingButton = HtmlLocator.role("button", { name: "既存のフォルダを選択…" });
+
+/** The App without a project, and with a server. */
+const emptyApp = Effect.gen(function* () {
+  const s = yield* HtmlScene.make(AppNoDeps, {});
+  return s.loaded("workspace", emptyWorkspace).loaded("providerModels", { providers: sampleProviderCatalog });
+});
+
 test("App shows empty state when connected with no projects, and adds a project via folder picker", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(AppNoDeps, {});
-    const selectFolderBtn = HtmlLocator.role("button", { name: "フォルダを選択…" });
-
-    s.loaded("workspace", emptyWorkspace)
-      .loaded("providerModels", { providers: sampleProviderCatalog })
-      .expect(HtmlLocator.role("heading", { name: "プロジェクトがまだありません" }))
+    const s = yield* emptyApp;
+    s.expect(HtmlLocator.role("heading", { name: "プロジェクトがまだありません" }))
       .toExist()
-      .expect(selectFolderBtn)
+      .expect(addExistingButton)
       .toBeDisabled(false)
-      .click(selectFolderBtn)
+      .click(addExistingButton)
       .expectExact(PickDirectory)
+      .expect(createButton)
+      .toBeDisabled(true)
       .resolve(PickDirectory, null)
       .expectNone()
-      .childEmit(SidebarNoDeps, SidebarAction.ClickedAddProject())
+      .childEmit(SidebarNoDeps, SidebarAction.ClickedAddExistingProject())
       .expectExact(PickDirectory)
       .resolve(PickDirectory, "/Users/me/project")
       .expectExact(AddProject);
-    expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/project" });
+    expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/project", initGit: false });
 
-    s.resolve(AddProject, { cwd: "/Users/me/project", seq: 1 })
+    s.resolve(AddProject, AddProjectResult.Added({ cwd: "/Users/me/project", seq: 1 }))
       .resolve(SaveLayout, Component.noop)
       .expect(HtmlLocator.role("heading", { name: "読み込み中…" }))
       .toExist();
@@ -73,20 +84,54 @@ test("App shows empty state when connected with no projects, and adds a project 
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("App shows a git error when the picked folder is not a repository", () => {
+test("App creates a project in a new folder", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(AppNoDeps, {});
-    s.loaded("workspace", emptyWorkspace)
-      .loaded("providerModels", { providers: sampleProviderCatalog })
-      .childEmit(SidebarNoDeps, SidebarAction.ClickedAddProject())
-      .resolve(PickDirectory, "/Users/me/plain")
-      .fail(
-        AddProject,
-        new CommandError({
-          message: "Git リポジトリではありません — 先に `git init` を実行してください (/Users/me/plain)",
-        }),
-      );
-    expect(childProps(s, SidebarNoDeps).error).toMatch(/Git リポジトリではありません/);
+    const s = yield* emptyApp;
+    s.click(createButton)
+      .expectExact(PickNewFolder)
+      .resolve(PickNewFolder, null)
+      .expectNone()
+      .childEmit(SidebarNoDeps, SidebarAction.ClickedCreateProject())
+      .resolve(PickNewFolder, "/Users/me/new")
+      .expectExact(CreateProject);
+    expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/new" });
+    expect(childProps(s, SidebarNoDeps).addingProject).toBe(true);
+
+    s.fail(CreateProject, new CommandError({ message: "同じ名前のフォルダがあります" }));
+    expect(childProps(s, SidebarNoDeps)).toMatchObject({
+      addingProject: false,
+      error: "同じ名前のフォルダがあります",
+    });
+
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedCreateProject())
+      .resolve(PickNewFolder, "/Users/me/new")
+      .resolve(CreateProject, { cwd: "/Users/me/new", seq: 1 })
+      .resolve(SaveLayout, Component.noop)
+      .expect(HtmlLocator.role("heading", { name: "読み込み中…" }))
+      .toExist();
+    expect(childProps(s, SidebarNoDeps).error).toBeNull();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App makes a picked folder a repository only once the user agrees", () => {
+  Effect.gen(function* () {
+    const s = yield* emptyApp;
+    const pick = () =>
+      s
+        .childEmit(SidebarNoDeps, SidebarAction.ClickedAddExistingProject())
+        .resolve(PickDirectory, "/Users/me/plain")
+        .resolve(AddProject, AddProjectResult.NeedsGit({ cwd: "/Users/me/plain", outerRepository: "/Users/me" }))
+        .expectExact(ConfirmInitGit);
+    pick();
+    expect(s.pending[0]?.command.args).toEqual({ name: "plain", outerRepository: "/Users/me" });
+    expect(childProps(s, SidebarNoDeps).addingProject).toBe(true);
+    s.resolve(ConfirmInitGit, false).expectNone();
+    expect(childProps(s, SidebarNoDeps)).toMatchObject({ addingProject: false, error: null });
+
+    pick().resolve(ConfirmInitGit, true).expectExact(AddProject);
+    expect(s.pending[0]?.command.args).toEqual({ cwd: "/Users/me/plain", initGit: true });
+    s.fail(AddProject, new CommandError({ message: "git: command not found" }));
+    expect(childProps(s, SidebarNoDeps).error).toBe("git: command not found");
     s.childEmit(SidebarNoDeps, SidebarAction.DismissedError());
     expect(childProps(s, SidebarNoDeps).error).toBeNull();
   }).pipe(Effect.scoped, Effect.runSync);
@@ -251,7 +296,8 @@ test("App asks nothing of the server before it is connected", () => {
       .expect(HtmlLocator.role("heading", { name: "サーバーに接続中…" }))
       .toExist();
     expect(childProps(s, SidebarNoDeps)).toMatchObject({ connected: false, addingProject: false, projects: [] });
-    s.childEmit(SidebarNoDeps, SidebarAction.ClickedAddProject())
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedCreateProject())
+      .childEmit(SidebarNoDeps, SidebarAction.ClickedAddExistingProject())
       .childEmit(SidebarNoDeps, SidebarAction.ClickedCreateWorktree({ projectCwd: "/Users/me/hiramake" }))
       .childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveProject({ cwd: "/Users/me/hiramake" }))
       .childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }))

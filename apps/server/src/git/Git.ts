@@ -299,6 +299,13 @@ export class Git extends Context.Service<
     run(cwd: string, args: ReadonlyArray<string>, options?: GitRunOptions): Effect.Effect<CommandOutput, GitError>;
     /** Whether `cwd` is the root of a repository or of a worktree. */
     isRepository(cwd: string): Effect.Effect<boolean>;
+    /** The root of the repository or worktree that `cwd` is somewhere inside of, or undefined when it is in none. */
+    repositoryRoot(cwd: string): Effect.Effect<string | undefined>;
+    /**
+     * Makes the folder `cwd` a repository with an empty first commit, as worktrees need one to branch from. The files
+     * that are there stay uncommitted.
+     */
+    init(cwd: string): Effect.Effect<void, GitError>;
     /** Branch checked out in `cwd`, or undefined when HEAD is detached or `cwd` isn't a repository. */
     currentBranch(cwd: string): Effect.Effect<string | undefined>;
     /** The folder with `HEAD` of the worktree `cwd`: `.git`, or for a linked worktree its own folder in there. */
@@ -402,6 +409,33 @@ export class Git extends Context.Service<
           Effect.map((r) => /^refs\/heads\/(.+)$/.exec(r.stdout.trim())?.[1]),
           Effect.orElseSucceed(() => undefined),
         );
+
+      const repositoryRoot = (cwd: string) =>
+        run(cwd, ["rev-parse", "--show-toplevel"], { readOnly: true }).pipe(
+          Effect.map((r) => (r.exitCode === 0 ? r.stdout.replace(/\n$/, "") : "") || undefined),
+          Effect.orElseSucceed(() => undefined),
+        );
+
+      const init = Effect.fn("Git.init")(function* (cwd: string) {
+        const configured = yield* run(cwd, ["config", "--get", "init.defaultBranch"], { readOnly: true });
+        yield* runChecked(cwd, ["init", "--quiet", ...(configured.exitCode === 0 ? [] : ["--initial-branch=main"])]);
+        // Git refuses to commit for a user it can't name, who may never have used it.
+        const author = yield* run(cwd, ["var", "GIT_AUTHOR_IDENT"], { readOnly: true });
+        const committer = yield* run(cwd, ["var", "GIT_COMMITTER_IDENT"], { readOnly: true });
+        const named = author.exitCode === 0 && committer.exitCode === 0;
+        yield* runChecked(cwd, [
+          ...(named ? [] : ["-c", "user.name=hiramake", "-c", "user.email=hiramake@localhost"]),
+          // The user's hooks are for their own commits.
+          "-c",
+          "core.hooksPath=/dev/null",
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          // A signature may ask for a password.
+          "--no-gpg-sign",
+          "--message=Initial commit",
+        ]);
+      });
 
       const gitDir = (cwd: string) =>
         Effect.map(readChecked(cwd, ["rev-parse", "--absolute-git-dir"]), (stdout) => stdout.replace(/\n$/, ""));
@@ -865,6 +899,8 @@ export class Git extends Context.Service<
       return Git.of({
         run,
         isRepository,
+        repositoryRoot,
+        init,
         currentBranch,
         gitDir,
         branchExists,

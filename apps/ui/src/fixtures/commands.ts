@@ -6,10 +6,13 @@ import type { ProviderCatalogEntry } from "@hiramake/protocol";
 import { Effect, Layer, Stream } from "effect";
 import {
   AddProject,
+  AddProjectResult,
   CommandError,
   ConfirmDeleteThread,
+  ConfirmInitGit,
   ConfirmRemoveProject,
   ConfirmRemoveWorktree,
+  CreateProject,
   CreateWorktree,
   DeleteThread,
   DiscardWorktree,
@@ -18,6 +21,7 @@ import {
   OpenInEditor,
   OpenInTerminal,
   PickDirectory,
+  PickNewFolder,
   RemoveProject,
   RemoveQueuedMessage,
   RemoveWorktree,
@@ -123,8 +127,8 @@ const saveLayoutLayer = SaveLayout.toLayer(() => Effect.void);
 // --- App -------------------------------------------------------------------
 
 /**
- * The App's own Commands. Picking a folder answers `pickedDirectory`, and the
- * dialogs that remove a project, a worktree or a thread answer `confirmRemove`.
+ * The App's own Commands. Picking a folder, or where a new one goes, answers `pickedDirectory`,
+ * and the dialogs that remove a project, a worktree or a thread answer `confirmRemove`.
  */
 export const appCommandsLayer = (
   options: {
@@ -134,7 +138,12 @@ export const appCommandsLayer = (
 ) =>
   Layer.mergeAll(
     PickDirectory.toLayer(() => Effect.succeed(options.pickedDirectory ?? null).pipe(Effect.delay("300 millis"))),
-    AddProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1000 }).pipe(Effect.delay("500 millis"))),
+    PickNewFolder.toLayer(() => Effect.succeed(options.pickedDirectory ?? null).pipe(Effect.delay("300 millis"))),
+    AddProject.toLayer(({ cwd }) =>
+      Effect.succeed(AddProjectResult.Added({ cwd, seq: 1000 })).pipe(Effect.delay("500 millis")),
+    ),
+    CreateProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1000 }).pipe(Effect.delay("500 millis"))),
+    ConfirmInitGit.toLayer(() => Effect.succeed(true)),
     RemoveProject.toLayer(() => Effect.void),
     CreateWorktree.toLayer(({ projectCwd }) =>
       Effect.succeed({ path: `${projectCwd}-wt/new`, branch: "new", seq: 1000 }).pipe(Effect.delay("800 millis")),

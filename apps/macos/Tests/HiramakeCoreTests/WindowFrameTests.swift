@@ -17,7 +17,8 @@ private struct Fixture {
 
 /// Every action, in the order of the fixture.
 private let actions: [WindowAction] = [
-  .addProject,
+  .createProject,
+  .addExistingProject,
   .dismissError,
   .toggleProject(cwd: "/code/app", open: false),
   .createWorktree(projectCwd: "/code/app"),

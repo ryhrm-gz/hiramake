@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -986,8 +986,6 @@ test("projects endpoints manage normalized folders, the events of them, none for
   const projA = makeRepo(join(dir, "proj-a"));
   const projB = join(dir, "proj-b");
   const projC = makeRepo(join(dir, "proj-c"));
-  const plain = join(dir, "plain");
-  mkdirSync(plain);
 
   try {
     // Phase 1: add, idempotently re-add, validate errors, filter events, and remove
@@ -999,11 +997,8 @@ test("projects endpoints manage normalized folders, the events of them, none for
       const invalidAdd = yield* Effect.flip(client.addProject({ payload: { cwd: "   " } }));
       expect(invalidAdd._tag).toBe("InvalidProjectPath");
 
-      // A folder without .git can't be a project
-      const notGit = yield* Effect.flip(client.addProject({ payload: { cwd: plain } }));
-      expect(notGit._tag).toBe("NotAGitRepository");
-      const missing = yield* Effect.flip(client.addProject({ payload: { cwd: join(dir, "missing") } }));
-      expect(missing._tag).toBe("NotAGitRepository");
+      const missing = yield* Effect.flip(client.addProject({ payload: { cwd: join(dir, "missing"), initGit: true } }));
+      expect(missing._tag).toBe("InvalidProjectPath");
 
       const added1 = yield* client.addProject({ payload: { cwd: `${projA}/` } });
       expect(added1).toEqual({ cwd: projA, seq: 1 });
@@ -1066,6 +1061,66 @@ test("projects endpoints manage normalized folders, the events of them, none for
       // proj-c survived restart and can now be removed
       yield* client.removeProject({ query: { cwd: projC } });
     }).pipe(Effect.scoped, Effect.provide(testServer({ query: fakeQuery, db: dbPath })), Effect.runPromise);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a folder without git becomes a repository only when asked, and keeps its files uncommitted", async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-init-test-")));
+  try {
+    const plain = join(dir, "plain");
+    mkdirSync(plain);
+    writeFileSync(join(plain, "notes.txt"), "mine");
+    const outer = makeRepo(join(dir, "outer"));
+    const inner = join(outer, "packages", "inner");
+    mkdirSync(inner, { recursive: true });
+
+    await Effect.gen(function* () {
+      const client = yield* HttpApiClient.make(Api);
+      const refused = (cwd: string) => Effect.flip(client.addProject({ payload: { cwd } }));
+      expect(yield* refused(plain)).toMatchObject({ _tag: "ProjectNeedsGit", cwd: plain, outerRepository: null });
+      expect(yield* refused(inner)).toMatchObject({ _tag: "ProjectNeedsGit", cwd: inner, outerRepository: outer });
+      expect(existsSync(join(plain, ".git"))).toBe(false);
+
+      expect((yield* client.addProject({ payload: { cwd: plain, initGit: true } })).cwd).toBe(plain);
+      expect(git(plain, "status", "--porcelain")).toBe("?? notes.txt");
+      // There is a commit for a worktree to start from.
+      const worktree = yield* client.createWorktree({ payload: { projectCwd: plain } });
+      expect(existsSync(worktree.path)).toBe(true);
+
+      // A repository stays as it is.
+      yield* client.addProject({ payload: { cwd: outer, initGit: true } });
+      expect(git(outer, "log", "--format=%s")).toBe("init");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(testServer({ query: fakeQuery, worktreeRoot: join(dir, "worktrees") })),
+      Effect.runPromise,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("createProject makes a folder with a repository, and touches nothing that is there", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-create-test-"));
+  try {
+    await Effect.gen(function* () {
+      const client = yield* HttpApiClient.make(Api);
+      const cwd = join(dir, "新しい project");
+      expect((yield* client.createProject({ payload: { cwd } })).cwd).toBe(cwd);
+      expect(git(cwd, "log", "--format=%s")).toBe("Initial commit");
+      expect((yield* client.listProjects()).projects.map((project) => project.cwd)).toEqual([cwd]);
+
+      const again = yield* Effect.flip(client.createProject({ payload: { cwd } }));
+      expect(again).toMatchObject({ _tag: "ProjectFolderExists", cwd });
+      expect(existsSync(join(cwd, ".git"))).toBe(true);
+
+      const nowhere = yield* Effect.flip(client.createProject({ payload: { cwd: join(dir, "missing", "new") } }));
+      expect(nowhere._tag).toBe("ProjectSetupFailed");
+      const blank = yield* Effect.flip(client.createProject({ payload: { cwd: "  " } }));
+      expect(blank._tag).toBe("InvalidProjectPath");
+    }).pipe(Effect.scoped, Effect.provide(testServer({ query: fakeQuery })), Effect.runPromise);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
