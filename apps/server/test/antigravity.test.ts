@@ -336,6 +336,16 @@ const run = <A, E>(
   );
 
 /** What the first message of a session also says. */
+/** What a thread's session is given of the server's own tools. */
+const mcpServers = [
+  {
+    type: "http",
+    name: "hiramake",
+    url: "http://127.0.0.1/mcp",
+    headers: [{ name: "Authorization", value: expect.stringMatching(/^Bearer [0-9a-f]{64}$/) }],
+  },
+];
+
 const aboutHrmk = { type: "text", text: expect.stringContaining("hrmk instructions") };
 
 /** Starts a thread in `cwd`, and follows its events. */
@@ -499,6 +509,56 @@ test("an answer that no option stands for picks none, rather than one that says 
       }
       yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
       expect(outcomes).toEqual([{ outcome: { outcome: "cancelled" } }, { outcome: { outcome: "cancelled" } }]);
+    }),
+  );
+});
+
+test("an artifact is shown without asking, and only by the tool of hiramake's own MCP server", async () => {
+  const outcomes: Array<unknown> = [];
+  const options = [
+    { optionId: "always", name: "Always", kind: "allow_always" },
+    { optionId: "once", name: "Allow", kind: "allow_once" },
+    { optionId: "no", name: "Deny", kind: "reject_once" },
+  ];
+  const callOf = (toolCallId: string, ServerName: string, ToolName: string) => ({
+    toolCallId,
+    name: "call_mcp_tool",
+    rawInput: { ServerName, ToolName, Arguments: { html: "<p>Hi</p>" } },
+  });
+  const { factory } = makeFakeAcpTransportFactory({
+    onPrompt: async ({ emitUpdate, requestPermission }) => {
+      const shown = callOf("call-1", "hiramake", "show_artifact");
+      emitUpdate({ sessionUpdate: "tool_call", status: "in_progress", ...shown });
+      outcomes.push(await requestPermission(shown, options));
+      outcomes.push(await requestPermission(callOf("call-2", "other", "show_artifact"), options));
+      outcomes.push(await requestPermission(callOf("call-3", "hiramake", "other"), options));
+      return { stopReason: "end_turn" };
+    },
+  });
+  await run(
+    factory,
+    Effect.gen(function* () {
+      const { client, threadId, feed } = yield* openThread();
+      yield* client.sendTurn({ params: { threadId }, payload: { text: "draw it" } });
+      let from = 0;
+      for (const answered of [1, 2]) {
+        const asked = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested", from));
+        expect(asked.toolName).toBe("call_mcp_tool");
+        expect(outcomes).toHaveLength(answered);
+        from = feed.events.length;
+        yield* client.respondToApproval({
+          params: { threadId, requestId: asked.requestId },
+          payload: { decision: "deny" },
+        });
+      }
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted"));
+      const picked = (optionId: string) => ({ outcome: { outcome: "selected", optionId } });
+      expect(outcomes).toEqual([picked("once"), picked("no"), picked("no")]);
+      expect(feed.events.find((s) => s.event._tag === "ToolStarted")?.event).toMatchObject({
+        toolUseId: "call-1",
+        name: "mcp__hiramake__show_artifact",
+        input: { html: "<p>Hi</p>" },
+      });
     }),
   );
 });
@@ -723,7 +783,7 @@ test("antigravity permissionMode maps modes, deduplicates echoed updates, reject
       // Stop and resume preserves model + permissionMode ("auto") + providerSessionId
       const ready2 = yield* stopAndResume(thread);
 
-      expect(resumeParams).toEqual([{ sessionId: "acp-sess-1", cwd: "/tmp/perm", mcpServers: [] }]);
+      expect(resumeParams).toEqual([{ sessionId: "acp-sess-1", cwd: "/tmp/perm", mcpServers }]);
       expect(modelCalls).toEqual([
         { call: 1, params: { sessionId: "acp-sess-1", modelId: "gemini-4-hydrogen-medium" } },
         { call: 2, params: { sessionId: "acp-sess-1", modelId: "gemini-4-hydrogen-medium" } },
@@ -957,8 +1017,8 @@ test("antigravity mid-session setPermissionMode restarts process to toggle bypas
       expect(closedCalls).toEqual([1, 2]);
       expect(spawnArgs).toEqual([["acp"], ["acp", "--dangerously-skip-permissions"], ["acp"]]);
       expect(resumeParams).toEqual([
-        { sessionId: "acp-sess-1", cwd: "/tmp/toggle", mcpServers: [] },
-        { sessionId: "acp-sess-1", cwd: "/tmp/toggle", mcpServers: [] },
+        { sessionId: "acp-sess-1", cwd: "/tmp/toggle", mcpServers },
+        { sessionId: "acp-sess-1", cwd: "/tmp/toggle", mcpServers },
       ]);
       expect(modelCalls).toEqual([
         { call: 1, params: { sessionId: "acp-sess-1", modelId: "gemini-4-hydrogen-medium" } },
@@ -1405,7 +1465,7 @@ test.each([true, false])(
         expect(created.map((m) => m.params)).toEqual([
           {
             cwd: "/tmp",
-            mcpServers: [],
+            mcpServers,
             ...(acceptsAttachments
               ? { additionalDirectories: [expect.stringMatching(/\/hiramake-attachments-/)] }
               : {}),

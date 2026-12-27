@@ -2,14 +2,15 @@
 
 - `apps/server`: Bun のサーバー。エージェント・git・ターミナルを動かし、UI も配信する。`src/` は領域ごとに分ける。
   - `main.ts`（起動と Layer の組み立て）と `ManagedStart.ts`（アプリの子としての起動）だけを直下に置く。
-  - `http/`: ルート、トークンの検査、ログイン、UI の配信。`store/`: DB、イベントログ、添付。
+  - `http/`: ルート、トークンの検査、ログイン、UI の配信、エージェントに渡す MCP のツール（`McpHttp.ts`）。`store/`: DB、イベントログ、添付、artifact。
+  - `artifacts/`: エージェントが返信の中に見せるページ（artifact）の組み立てと、見せる前の試し描き。
   - `projects/`: プロジェクトとワークツリー。`git/`: git の操作。`providers/`: スレッドと各エージェントのアダプター。
   - `host/`: このマシンでの操作（ターミナル、フォルダの選択、外部アプリ）と、プロセスごとの CPU とメモリの計測。
   - `cli/`: `hrmk` からの操作。呼び出し元ごとのトークン（`CliAccess`）、できることと断ること（`CliService`）、エージェントに `hrmk` を知らせる文（`agentInstructions.ts`）。
 - `apps/cli`: スレッドのエージェントとターミナルが使うコマンド `hrmk`。先に `apps/cli/AGENTS.md` を読む。
 - `apps/ui`: UI。メニューバーアプリのウィンドウ（WKWebView）で開くページ。開発でも同じで、ブラウザーでは開けない（サーバーとの接続とトークンの決まりは `apps/ui/AGENTS.md`）。
 - `apps/macos`: Swift のメニューバーアプリ。サーバーを子として起動・終了し、UI を自分のウィンドウ（`Window/`）で開く。サイドバーとツールバー（タブとボタン）はネイティブで、その状態はページが持つ。設定画面は SwiftUI で作ってある（`Settings/`。設定を足すときは先に `apps/macos/AGENTS.md` を読む）。`HiramakeCore` は画面のない部分で、テストはここに書く。
-- `packages/protocol`: サーバーとクライアントが共有する API とイベント。`window.ts` は、ページとアプリのウィンドウの間のやりとり。`cli.ts` は、`hrmk` とサーバーの間の API。
+- `packages/protocol`: サーバーとクライアントが共有する API とイベント。`window.ts` は、ページとアプリのウィンドウの間のやりとり。`cli.ts` は、`hrmk` とサーバーの間の API。`artifact.ts` は、エージェントが返信の中に見せるページ（artifact）の決まり。
 
 `bun run dev` はソースから動かすメニューバーアプリ（`apps/macos/dev.ts`。データとポートは本番のアプリとは別で、UI とサーバーの変更は自動で反映され、Swift の変更だけは起動し直す）、`bun run build` は `apps/macos/dist/hiramake.app`、`bun run start` はそのアプリの起動。テストは `bun run test` と `bun run test:macos`（Swift）。
 

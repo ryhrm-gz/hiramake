@@ -1,3 +1,5 @@
+import { MCP_SERVER_NAME, SHOW_ARTIFACT } from "@hiramake/protocol/artifact";
+
 /**
  * What every agent is told of `hrmk` when its session starts. It is short, as it is in the context of every thread: how
  * to do something is in `hrmk instructions`, which the agent reads when it needs it.
@@ -7,4 +9,5 @@ export const HRMK_INSTRUCTIONS = `You are running in hiramake, an app that runs 
 - Create a worktree, start a thread or send a message to another thread only when the user explicitly asks for that. Never conclude it from the size of a task, from work that could run in parallel, or from a wish to keep changes apart. Otherwise work where you are.
 - Before you do one of these, read its guide: \`hrmk instructions worktree\` or \`hrmk instructions thread\`.
 - For a new worktree use \`hrmk\`, not \`git worktree\`: the app only shows and sets up those it created.
-- To look is always fine: \`hrmk status\`, \`hrmk project list\`, \`hrmk worktree list\`, \`hrmk thread list\`, \`hrmk thread read\`.`;
+- To look is always fine: \`hrmk status\`, \`hrmk project list\`, \`hrmk worktree list\`, \`hrmk thread list\`, \`hrmk thread read\`.
+- When the user is better served by seeing something than by reading about it, such as a chart, a diagram or a mockup, show it in your reply with the \`${SHOW_ARTIFACT}\` tool of the \`${MCP_SERVER_NAME}\` MCP server.`;

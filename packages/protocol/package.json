@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./artifact": "./src/artifact.ts",
     "./cli": "./src/cli.ts",
     "./window": "./src/window.ts"
   },

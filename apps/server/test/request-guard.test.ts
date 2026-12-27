@@ -29,6 +29,7 @@ const withServer = (
     HttpRouter.add("GET", "/static/*", route),
     HttpRouter.add("POST", "/login", route),
     HttpRouter.add("GET", "/cli/status", route),
+    HttpRouter.add("POST", "/mcp", route),
     RequestGuard.layer({ token: TOKEN, uiOrigin, hostname }),
   );
   return Effect.gen(function* () {
@@ -122,6 +123,19 @@ test("what hrmk calls is let through to ask for its own token, and nothing else 
       expect((await send(`${base}${path}`, "GET", caller)).status).not.toBe(200);
     }
     expect((await send(`${base}/files/a`, "GET", caller)).status).toBe(401);
+    expect(calls()).toBe(1);
+  }));
+
+test("what an agent calls over MCP is let through to ask for its own token, but not from another site", () =>
+  withServer(async (base, calls) => {
+    const caller = { Authorization: "Bearer a-callers-token" };
+    expect((await send(`${base}/mcp`, "POST", caller, "{}")).status).toBe(200);
+    expect(calls()).toBe(1);
+    expect((await send(`${base}/mcp`, "POST", { ...caller, Origin: "https://evil.example" }, "{}")).status).toBe(403);
+    expect((await send(`${base}/mcp`, "POST", { ...caller, Host: "evil.example" }, "{}")).status).toBe(403);
+    for (const path of ["/mcp/../files/a", "/mcp/%2e%2e/files/a", "/mcp/files/a"]) {
+      expect((await send(`${base}${path}`, "GET", caller)).status).not.toBe(200);
+    }
     expect(calls()).toBe(1);
   }));
 

@@ -25,6 +25,7 @@ import {
   type ProviderModel,
   type ProviderSkill,
 } from "@hiramake/protocol";
+import { MCP_SERVER_NAME, SHOW_ARTIFACT_CALL } from "@hiramake/protocol/artifact";
 import { HRMK_INSTRUCTIONS } from "../cli/agentInstructions";
 import { EventStore } from "../store/EventStore";
 import { type ClaudeCli, makeClaudeCli } from "./ClaudeCli";
@@ -363,6 +364,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           resumeSessionId,
           attachmentsDirectory,
           environment,
+          mcp,
           onUnexpectedExit,
         }: StartSessionInput) {
           // If that can't be told, resuming it says what is wrong.
@@ -382,6 +384,17 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               // Newer models get no tools to keep a plan with, unless asked for; the page shows what they put in it.
               env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: "1", ...process.env, ...environment },
               systemPrompt: HRMK_INSTRUCTIONS,
+              mcpServers: {
+                [MCP_SERVER_NAME]: {
+                  type: "http",
+                  url: mcp.url,
+                  headers: { Authorization: mcp.authorization },
+                  // There is only the one tool, which Claude would seldom look for.
+                  alwaysLoad: true,
+                },
+              },
+              // It only shows something in the reply, in a frame that reaches nothing.
+              allowedTools: [SHOW_ARTIFACT_CALL],
               ...(model ? { model } : {}),
               ...(effort ? { effort } : {}),
               ...(permissionMode ? { permissionMode } : {}),

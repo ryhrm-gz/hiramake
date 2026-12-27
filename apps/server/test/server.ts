@@ -6,7 +6,9 @@ import { Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 import { CliAccess } from "../src/cli/CliAccess";
 import { CliService } from "../src/cli/CliService";
+import { ArtifactPreview } from "../src/artifacts/ArtifactPreview";
 import * as Database from "../src/store/Database";
+import { ArtifactStore } from "../src/store/ArtifactStore";
 import { EventStore } from "../src/store/EventStore";
 import { Git } from "../src/git/Git";
 import { GitActionService } from "../src/git/GitActionService";
@@ -69,6 +71,7 @@ export const testServices = (options: TestServices = {}) =>
       ),
     ),
     Layer.provideMerge(EventStore.layer),
+    Layer.provideMerge(Layer.mergeAll(ArtifactPreview.layer, ArtifactStore.layer)),
     Layer.provideMerge(tempAttachmentsLayer),
     Layer.provideMerge(CliAccess.layer({ url: "http://127.0.0.1", bin: "/hrmk-bin" })),
     Layer.provideMerge(Database.layer(options.db ?? ":memory:")),

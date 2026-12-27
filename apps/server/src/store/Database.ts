@@ -63,6 +63,15 @@ const initial = Effect.gen(function* () {
   ) STRICT`;
   yield* sql`CREATE INDEX attachments_thread ON attachments (thread_id)`;
 
+  // The pages that agents show in their replies. Each is kept as it was given, for as long as its thread.
+  yield* sql`CREATE TABLE artifacts (
+    id         TEXT PRIMARY KEY,
+    thread_id  TEXT NOT NULL REFERENCES threads (thread_id) ON DELETE CASCADE,
+    html       TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  ) STRICT`;
+  yield* sql`CREATE INDEX artifacts_thread ON artifacts (thread_id)`;
+
   // One row.
   yield* sql`CREATE TABLE settings (
     id                        INTEGER PRIMARY KEY CHECK (id = 1),

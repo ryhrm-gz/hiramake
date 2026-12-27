@@ -2,7 +2,8 @@
  * What `hrmk` (`apps/cli`) and the server say to each other, under `/cli`.
  *
  * It has a token of its own, which the server gives to each agent session and terminal it starts (`CLI_ENV`). That
- * token opens nothing but these endpoints, and tells the server who calls, so that it decides what they may do.
+ * token opens nothing but these endpoints and the server's MCP server (`McpHttp.ts`), and tells the server who calls, so
+ * that it decides what they may do.
  */
 import { Context, Schema } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSecurity } from "effect/http-api";

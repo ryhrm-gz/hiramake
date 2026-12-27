@@ -284,6 +284,7 @@ export class ProviderService extends Context.Service<
           permissionMode,
           attachmentsDirectory: attachments.directory,
           environment: cli.environment({ _tag: "Thread", threadId }),
+          mcp: cli.mcp(threadId),
           onUnexpectedExit: () => handleUnexpectedExit(threadId),
         });
         yield* scheduleIdleStop(threadId);
@@ -322,6 +323,7 @@ export class ProviderService extends Context.Service<
           resumeSessionId: thread.providerSessionId ?? undefined,
           attachmentsDirectory: attachments.directory,
           environment: cli.environment({ _tag: "Thread", threadId }),
+          mcp: cli.mcp(threadId),
           onUnexpectedExit: () => handleUnexpectedExit(threadId),
         });
         yield* scheduleIdleStop(threadId);

@@ -5,6 +5,8 @@ import { parseArgs } from "node:util";
 import { BunHttpServer, BunRuntime, BunServices } from "@effect/platform-bun";
 import { Effect, Layer, Runtime } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
+import { ArtifactPreview } from "./artifacts/ArtifactPreview";
+import { ArtifactStore } from "./store/ArtifactStore";
 import { AttachmentStore } from "./store/AttachmentStore";
 import { CliAccess } from "./cli/CliAccess";
 import { CliService } from "./cli/CliService";
@@ -89,6 +91,7 @@ const ServicesLive = Layer.mergeAll(
   Layer.provideMerge(ClaudeAdapter.layer({ command: claudeBin })),
   Layer.provideMerge(AntigravityAdapter.layer({ command: agyBin })),
   Layer.provideMerge(EventStore.layer),
+  Layer.provideMerge(Layer.mergeAll(ArtifactPreview.layer, ArtifactStore.layer)),
   Layer.provideMerge(AttachmentStore.layer(join(stateDir, "attachments"))),
   Layer.provideMerge(CliAccess.layer({ url: `http://${hostname}:${port}`, bin })),
   Layer.provide(Database.layer(join(stateDir, "state.sqlite")).pipe(Layer.orDie)),

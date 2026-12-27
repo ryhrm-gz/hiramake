@@ -3,6 +3,8 @@ import { Sse } from "effect/encoding";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { Api, EventMessage, isImageAttachment, NotificationMessage, orderedProjects } from "@hiramake/protocol";
+import { ARTIFACT_HEADERS, artifactPage, MISSING_ARTIFACT } from "../artifacts/artifactPage";
+import { ArtifactStore } from "../store/ArtifactStore";
 import { AttachmentStore } from "../store/AttachmentStore";
 import { EventStore } from "../store/EventStore";
 import { GitActionService } from "../git/GitActionService";
@@ -12,6 +14,7 @@ import { ResourceMonitor } from "../host/ResourceMonitor";
 import { CliHttpLive } from "./CliHttp";
 import { EventStreams } from "./EventStreams";
 import { LoginCodes } from "./LoginCodes";
+import { McpHttpLive } from "./McpHttp";
 import { MainWorktreeSync } from "../git/MainWorktreeSync";
 import { PullRequestService } from "../git/PullRequestService";
 import { ProjectService } from "../projects/ProjectService";
@@ -234,6 +237,31 @@ const AttachmentRoute = HttpRouter.use(
   }),
 );
 
+/** GET /artifacts/:id — a page an agent made, for its frame in the UI. */
+const ArtifactRoute = HttpRouter.use(
+  Effect.fnUntraced(function* (router) {
+    const artifacts = yield* ArtifactStore;
+    yield* router.add(
+      "GET",
+      "/artifacts/:id",
+      Effect.gen(function* () {
+        const { id } = yield* HttpRouter.params;
+        const html = yield* artifacts.read(id ?? "");
+        return HttpServerResponse.html(artifactPage(html)).pipe(HttpServerResponse.setHeaders(ARTIFACT_HEADERS));
+      }).pipe(
+        Effect.catchTag("ArtifactNotFound", () =>
+          Effect.succeed(
+            HttpServerResponse.html(MISSING_ARTIFACT).pipe(
+              HttpServerResponse.setHeaders({ ...ARTIFACT_HEADERS, "cache-control": "no-store" }),
+              HttpServerResponse.setStatus(404),
+            ),
+          ),
+        ),
+      ),
+    );
+  }),
+);
+
 /** Each message as a Server-Sent Event with its JSON, until the server stops. */
 const eventStream = <A, I>(
   streams: EventStreams["Service"],
@@ -350,6 +378,8 @@ export const HttpLive = Layer.mergeAll(
     ),
   ),
   CliHttpLive,
+  McpHttpLive,
+  ArtifactRoute,
   AttachmentRoute,
   EventsRoute,
   NotificationsRoute,

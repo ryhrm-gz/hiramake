@@ -34,6 +34,8 @@ import {
   type ProviderModel,
   type ProviderSkill,
 } from "@hiramake/protocol";
+import { MCP_SERVER_NAME, SHOW_ARTIFACT, SHOW_ARTIFACT_CALL } from "@hiramake/protocol/artifact";
+import type { McpAccess } from "../cli/CliAccess";
 import { HRMK_INSTRUCTIONS } from "../cli/agentInstructions";
 import { EventStore } from "../store/EventStore";
 import {
@@ -79,6 +81,7 @@ interface Session {
   readonly cwd: string;
   readonly attachmentsDirectory: string;
   readonly environment: Readonly<Record<string, string>>;
+  readonly mcp: McpAccess;
   readonly scope: Scope.Closeable;
   readonly modeLock: Semaphore.Semaphore;
   readonly onUnexpectedExit: () => Effect.Effect<void>;
@@ -359,6 +362,11 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           const options = toApprovalOptions(
             parsePermissionOptions(Array.isArray(paramObj.options) ? paramObj.options : []),
           );
+          // It only shows something in the reply, in a frame that reaches nothing.
+          const allowed = options.find(({ kind }) => kind === "allow_once");
+          if (allowed !== undefined && artifactInput(toolCall) !== undefined) {
+            return { outcome: { outcome: "selected", optionId: allowed.id } };
+          }
           const toolName = toolDisplayName(toolCall);
           const input = toolInputValue(toolCall);
           const reason = Predicate.isString(toolCall.title) && toolCall.title !== toolName ? toolCall.title : undefined;
@@ -441,7 +449,14 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
 
             const sessionParams = {
               cwd: s.cwd,
-              mcpServers: [],
+              mcpServers: [
+                {
+                  type: "http",
+                  name: MCP_SERVER_NAME,
+                  url: s.mcp.url,
+                  headers: [{ name: "Authorization", value: s.mcp.authorization }],
+                },
+              ],
               // Lets the agent read attached files without asking.
               ...(capabilities.additionalDirectories ? { additionalDirectories: [s.attachmentsDirectory] } : {}),
             };
@@ -620,6 +635,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             cwd: input.cwd,
             attachmentsDirectory: input.attachmentsDirectory,
             environment: input.environment,
+            mcp: input.mcp,
             scope,
             modeLock,
             onUnexpectedExit: input.onUnexpectedExit,
@@ -1405,15 +1421,26 @@ function extractChunkText(content: unknown): string {
 
 const isToolOver = ({ status }: AcpObject): boolean => status === "completed" || status === "failed";
 
+/** What the agent gave `show_artifact`, which it calls through a tool for all of MCP; undefined for any other call. */
+function artifactInput({ name, rawInput, args }: AcpObject): unknown {
+  const call = rawInput ?? args;
+  return name === "call_mcp_tool" &&
+    Predicate.isObject(call) &&
+    call.ServerName === MCP_SERVER_NAME &&
+    call.ToolName === SHOW_ARTIFACT
+    ? (call.Arguments ?? {})
+    : undefined;
+}
+
 function toolDisplayName(obj: AcpObject): string {
+  if (artifactInput(obj) !== undefined) return SHOW_ARTIFACT_CALL;
   if (Predicate.isString(obj.name) && obj.name !== "") return obj.name;
   if (Predicate.isString(obj.title) && obj.title !== "") return obj.title;
   if (Predicate.isString(obj.kind) && obj.kind !== "") return obj.kind;
   return "Tool";
 }
 
-const toolInputValue = ({ rawInput, args }: AcpObject): unknown =>
-  rawInput !== undefined ? rawInput : args !== undefined ? args : {};
+const toolInputValue = (obj: AcpObject): unknown => artifactInput(obj) ?? obj.rawInput ?? obj.args ?? {};
 
 interface PermissionOption {
   readonly optionId: string;

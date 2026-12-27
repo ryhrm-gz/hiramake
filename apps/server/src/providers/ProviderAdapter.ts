@@ -15,6 +15,7 @@ import {
   TurnInProgress,
   type UsageWindow,
 } from "@hiramake/protocol";
+import type { McpAccess } from "../cli/CliAccess";
 import type { EventStore } from "../store/EventStore";
 
 export class ProviderModelsFetchError extends Schema.TaggedError<ProviderModelsFetchError>()(
@@ -132,6 +133,8 @@ export interface StartSessionInput {
   readonly attachmentsDirectory: string;
   /** What the agent's process gets on top of the server's own environment. */
   readonly environment: Readonly<Record<string, string>>;
+  /** The server's own tools, for this thread. */
+  readonly mcp: McpAccess;
   readonly onUnexpectedExit: () => Effect.Effect<void>;
 }
 
