@@ -37,6 +37,7 @@ A model in the user's message, such as `@model:antigravity/gemini-4-neon`, is th
 - Do your own part first where the message has an order ("when you are done, have ... check it").
 - Write the prompt as for any new thread (above). Say also what it may change, and what to report.
 - The title is shown to the user: a few words, in their language.
+- Give `--effort` (`low`, `medium`, `high`, `xhigh` or `max`) if the user said how hard that model should think, as in "have @model:antigravity/gemini-4-neon check it on high". With several models, give each only what was said for it. Otherwise leave it out, and don't choose one by how hard the work looks: the default in the user's settings applies, not the effort of this thread. A model that doesn't have the level uses the nearest one it has.
 - It works in this folder, at the same time as you if you go on. Don't edit the same files meanwhile.
 - The command returns at once. When nothing is left for you to do until the report, say what you handed over and end your turn. Don't poll. The report comes as a message, and you go on with the request then. If the user stops the model, there is none.
 - Check what was reported and changed before you tell the user that it is done.

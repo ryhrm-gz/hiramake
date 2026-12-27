@@ -5,6 +5,7 @@ import {
   type Decision,
   type DelegateReport,
   type EffortLevel,
+  EffortLevels,
   formatModelMention,
   formatThreadMention,
   type GitAction,
@@ -132,6 +133,8 @@ const modelsNote = (text: string): string | null => {
 ${names.map((name) => `\`${name}\``).join(", ")} in the message above ${names.length === 1 ? "is a model, not a file" : "are models, not files"}. The user wants the part of the work that the message has for ${names.length === 1 ? "it" : "each of them"} done by that model, and not by you. Hand it over when the work has come to that point:
 
     hrmk thread delegate --to ${names[0]} --title "a few words" --from-file task.md
+
+If the user says how hard ${names.length === 1 ? "it" : "one of them"} should think, such as "on high", add \`--effort\` with that level (${EffortLevels.join(", ")}). Otherwise leave it out: the user's settings then decide, and your own effort is not passed on.
 
 It works in this folder and knows nothing of this conversation, so tell it all that it needs. Read \`hrmk instructions thread\` first. The command returns at once: once you have nothing else to do, end your turn and say what you handed over. Don't wait or poll. You get its report as a message, and go on from there.
 </mentioned_models>`;

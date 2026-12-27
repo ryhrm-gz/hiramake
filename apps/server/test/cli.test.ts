@@ -311,13 +311,19 @@ test("a delegate works in its thread's folder and in no freer mode, and its repo
       yield* until(isIdle(threadId));
       expect(agents()[0]!.messages[0]).toContain("<mentioned_models>");
       expect(agents()[0]!.messages[0]).toContain("--to @model:claude/opus");
+      expect(agents()[0]!.messages[0]).toContain("add `--effort` with that level (low, medium, high, xhigh, max)");
       yield* (yield* EventStore).append({ _tag: "PermissionModeChanged", threadId, permissionMode: "plan" });
 
       const { threadId: delegateId } = yield* cli.delegate({
-        payload: { to: opus, title: "Check it", text: "check the copy" },
+        payload: { to: opus, title: "Check it", text: "check the copy", effort: "high" },
       });
       yield* until(Effect.sync(() => agents()[0]!.messages.length === 2));
-      expect(agents()[1]!.options).toMatchObject({ cwd: repo, model: "opus", permissionMode: "plan" });
+      expect(agents()[1]!.options).toMatchObject({
+        cwd: repo,
+        model: "opus",
+        effort: "high",
+        permissionMode: "plan",
+      });
       expect(agents()[1]!.messages[0]).toContain(`<sent_by_agent thread="${threadId}">`);
       expect(agents()[0]!.messages[1]).toStartWith(
         `<delegate_report thread="${delegateId}" model="opus" status="completed">\nDid: check the copy\n`,
@@ -348,8 +354,11 @@ test("the thread waits for its delegate until that is stopped, which has nobody 
       const repo = yield* setup();
       const { threadId, cli } = yield* userThread(repo, "quick");
       yield* until(isIdle(threadId));
+      yield* (yield* EventStore).append({ _tag: "EffortChanged", threadId, effort: "max" });
       const { threadId: delegateId } = yield* cli.delegate({ payload: { to: opus, title: "Look", text: "slow look" } });
       yield* until(Effect.sync(() => agents()[1]?.messages.length === 1));
+      // The effort of the thread is its own.
+      expect(agents()[1]!.options.effort).toBeUndefined();
       expect((yield* stateOf(threadId)).delegates).toEqual([delegateId]);
 
       yield* (yield* ProviderService).stopIfActive(delegateId);
