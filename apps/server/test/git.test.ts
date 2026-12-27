@@ -657,3 +657,35 @@ test("diff takes a file's name as it is, and fails for a repository inside the r
       expect((yield* git.diff({ cwd: repo, file: "empty.txt", scope: "untracked" })).patch).toContain("new file mode");
     }),
   ));
+
+test("a snapshot tells what was changed since, whatever was uncommitted or untracked before, and changes nothing", () =>
+  withGit((git, repo) =>
+    Effect.gen(function* () {
+      writeFileSync(join(repo, "tracked.txt"), "line1\nmine\n");
+      writeFileSync(join(repo, "old-notes.txt"), "old\n");
+      const status = runGit(repo, "status", "--porcelain");
+      const before = yield* git.snapshot(repo);
+      expect(runGit(repo, "status", "--porcelain")).toBe(status);
+      expect(runGit(repo, "stash", "list")).toBe("");
+      expect(yield* git.changesSinceSnapshot(repo, before)).toEqual([]);
+
+      writeFileSync(join(repo, "tracked.txt"), "line1\nmine\ntheirs\n");
+      rmSync(join(repo, "delete-me.txt"));
+      writeFileSync(join(repo, "new.txt"), "new\n");
+      writeFileSync(join(repo, "committed.txt"), "c\n");
+      runGit(repo, "add", "committed.txt");
+      runGit(repo, "commit", "-q", "-m", "theirs", "--", "committed.txt");
+      const changes = yield* git.changesSinceSnapshot(repo, before);
+      expect(changes.map(({ kind, path, additions, deletions }) => [kind, path, additions, deletions])).toEqual([
+        ["added", "committed.txt", 1, 0],
+        ["deleted", "delete-me.txt", 0, 1],
+        ["modified", "tracked.txt", 1, 0],
+        ["untracked", "new.txt", null, null],
+      ]);
+
+      // Nothing differs from the commit, so the commit is the snapshot.
+      runGit(repo, "add", ".");
+      runGit(repo, "commit", "-q", "-m", "all");
+      expect((yield* git.snapshot(repo)).commit).toBe(yield* git.head(repo));
+    }),
+  ));

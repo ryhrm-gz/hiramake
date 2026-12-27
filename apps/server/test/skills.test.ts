@@ -3,6 +3,7 @@ import { Deferred, Effect, Exit, Fiber, Layer, Scope, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import { emptyWorkspace, type ProviderSkill, ProviderSkillsFailed } from "@hiramake/protocol";
 import { CliAccess } from "../src/cli/CliAccess";
+import { Git } from "../src/git/Git";
 import { AntigravityAdapter } from "../src/providers/AntigravityAdapter";
 import { ClaudeAdapter } from "../src/providers/ClaudeAdapter";
 import { ProviderService } from "../src/providers/ProviderService";
@@ -53,6 +54,7 @@ const run = (
           }),
           CliAccess.layer({ url: "", bin: "" }),
           Layer.mock(AttachmentStore, { directory: "", removeAbandoned: Effect.void }),
+          Layer.mock(Git, {}),
           Layer.mock(ClaudeAdapter, { kind: "claude", listSkills: agent.listSkills }),
           Layer.mock(AntigravityAdapter, { kind: "antigravity", listSkills: () => Effect.succeed([skill("agy")]) }),
         ),

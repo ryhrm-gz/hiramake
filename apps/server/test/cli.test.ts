@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -33,28 +33,51 @@ interface Session {
   readonly messages: Array<string>;
 }
 
-/** A Claude that answers a message with `Did: <message>`, but works on one with "slow" in it until it is stopped. */
+/**
+ * A Claude that answers a message with `Did: <message>`, but works on one with "slow" in it until it is stopped. Told to
+ * `write` files, it writes them in its folder.
+ */
 const makeClaude = () => {
   const sessions: Array<Session> = [];
   const queryFn = (({ prompt, options }: any) => {
     const messages: Array<string> = [];
     sessions.push({ options, messages });
-    const gen = (async function* () {
+    const said: Array<unknown> = [];
+    let closed = false;
+    let wake = () => {};
+    const say = (...output: ReadonlyArray<unknown>) => {
+      said.push(...output);
+      wake();
+    };
+    const result = { type: "result", subtype: "success", is_error: false, total_cost_usd: 0, duration_ms: 1 };
+    void (async () => {
       for await (const { message } of prompt as AsyncIterable<SDKUserMessage>) {
         const text = message.content as string;
         messages.push(text);
         const permissionMode = options.permissionMode ?? "default";
-        yield { type: "system", subtype: "init", model: "fake", permissionMode, session_id: options.sessionId };
+        say({ type: "system", subtype: "init", model: "fake", permissionMode, session_id: options.sessionId });
         if (text.includes("slow")) continue;
-        const content = [{ type: "text", text: `Did: ${text.split("\n")[0]}` }];
-        yield { type: "assistant", parent_tool_use_id: null, message: { content } };
-        yield { type: "result", subtype: "success", is_error: false, total_cost_usd: 0, duration_ms: 1 };
+        const [request = ""] = text.split("\n");
+        const files = request.startsWith("write ") ? request.split(" ").slice(1) : [];
+        for (const file of files) writeFileSync(join(options.cwd, file), `${file}\n`);
+        const content = [{ type: "text", text: `Did: ${request}` }];
+        say({ type: "assistant", parent_tool_use_id: null, message: { content } }, result);
+      }
+    })();
+    const gen = (async function* () {
+      while (!closed) {
+        while (said.length > 0) yield said.shift();
+        await new Promise<void>((resolve) => void (wake = resolve));
       }
     })();
     return Object.assign(gen, {
-      interrupt: async () => {},
+      // As Claude ends a turn that is stopped.
+      interrupt: async () => say(result),
       setPermissionMode: async () => {},
-      close: () => void gen.return(undefined),
+      close: () => {
+        closed = true;
+        wake();
+      },
     });
   }) as unknown as typeof query;
   return { sessions, queryFn };
@@ -325,9 +348,11 @@ test("a delegate works in its thread's folder and in no freer mode, and its repo
         permissionMode: "plan",
       });
       expect(agents()[1]!.messages[0]).toContain(`<sent_by_agent thread="${threadId}">`);
+      expect(agents()[1]!.messages[0]).toContain("Your last message in this turn is your report.");
       expect(agents()[0]!.messages[1]).toStartWith(
         `<delegate_report thread="${delegateId}" model="opus" status="completed">\nDid: check the copy\n`,
       );
+      expect(agents()[0]!.messages[1]).toContain("No file in this folder differs from when you handed the work over.");
       yield* until(isIdle(threadId));
 
       expect(yield* stateOf(delegateId)).toMatchObject({ title: "Check it", delegatedBy: threadId, unread: false });
@@ -365,6 +390,33 @@ test("the thread waits for its delegate until that is stopped, which has nobody 
       yield* until(stateOf(threadId).pipe(Effect.map(({ delegates }) => delegates.length === 0)));
       yield* Effect.sleep("50 millis");
       expect(agents()[0]!.messages).toHaveLength(1);
+    }),
+  ));
+
+test("a report names the files that differ since the work was handed over, and not those that did before", () =>
+  run((claude) =>
+    Effect.gen(function* () {
+      const agents = () => claude.sessions.filter(isAgent);
+      const repo = yield* setup();
+      commitFile(repo, "a.txt", "a");
+      writeFileSync(join(repo, "a.txt"), "the agent's own\n");
+      writeFileSync(join(repo, "mine.txt"), "the agent's own\n");
+      const { threadId, cli } = yield* userThread(repo, "quick");
+      yield* until(isIdle(threadId));
+
+      const work = { to: opus, title: "Notes", text: "write a.txt notes.md" };
+      const delegated = yield* cli.delegate({ payload: work });
+      yield* until(Effect.sync(() => agents()[0]!.messages.length === 2));
+      expect(agents()[0]!.messages[1]).toContain(
+        "<changed_files>\nmodified a.txt (+1 -1)\nuntracked notes.md\n</changed_files>\n\nhiramake found that these files in this folder differ",
+      );
+      expect(agents()[0]!.messages[1]).toContain("What you changed yourself since then is among them.");
+
+      // A correction is compared with the folder as it is then.
+      yield* until(isIdle(threadId));
+      yield* cli.sendMessage({ params: { threadId: delegated.threadId }, payload: { text: "write more.md" } });
+      yield* until(Effect.sync(() => agents()[0]!.messages.length === 3));
+      expect(agents()[0]!.messages[2]).toContain("<changed_files>\nuntracked more.md\n</changed_files>");
     }),
   ));
 

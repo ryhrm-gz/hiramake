@@ -20,7 +20,8 @@ The new agent knows nothing of this conversation. Write the prompt so that it ca
 
 - what to do and why, and what is part of it and what is not
 - the files, commands, decisions and findings that matter, spelled out
-- how to tell that it is done, and what to report
+- what it may change, and what it must leave as it is
+- how to tell that it is done: the command or the check that shows it, and what to report
 
 Use `--from-file` for anything longer than a line, so that the shell does not change it. `--prompt -` reads it from stdin.
 
@@ -35,12 +36,12 @@ A model in the user's message, such as `@model:antigravity/gemini-4-neon`, is th
     hrmk thread delegate --to antigravity/gemini-4-neon --title "Check the UI copy" --from-file task.md
 
 - Do your own part first where the message has an order ("when you are done, have ... check it").
-- Write the prompt as for any new thread (above). Say also what it may change, and what to report.
+- Write the prompt as for any new thread (above).
 - The title is shown to the user: a few words, in their language.
 - Give `--effort` (`low`, `medium`, `high`, `xhigh` or `max`) if the user said how hard that model should think, as in "have @model:antigravity/gemini-4-neon check it on high". With several models, give each only what was said for it. Otherwise leave it out, and don't choose one by how hard the work looks: the default in the user's settings applies, not the effort of this thread. A model that doesn't have the level uses the nearest one it has.
 - It works in this folder, at the same time as you if you go on. Don't edit the same files meanwhile.
 - The command returns at once. When nothing is left for you to do until the report, say what you handed over and end your turn. Don't poll. The report comes as a message, and you go on with the request then. If the user stops the model, there is none.
-- Check what was reported and changed before you tell the user that it is done.
+- The report is the model's last message. Below it hiramake lists the files that differ from when you handed the work over. Check both before you tell the user that it is done. A check that failed is a finding to act on, not a failure of the model to do the work.
 - For a correction, send it a message with `hrmk thread send <id>`. You get another report.
 - With several models, each reports on its own. If you need all of the reports, end your turn again until the last one is there.
 

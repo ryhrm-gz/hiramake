@@ -27,12 +27,13 @@ import {
 } from "@hiramake/protocol";
 import { CliAccess } from "../cli/CliAccess";
 import { limitMode } from "../cli/permissionModes";
+import { Git, type WorkingTreeSnapshot } from "../git/Git";
 import { AttachmentStore } from "../store/AttachmentStore";
 import { EventStore } from "../store/EventStore";
 import { projectAdded } from "../projects/ProjectService";
 import { AntigravityAdapter } from "./AntigravityAdapter";
 import { ClaudeAdapter } from "./ClaudeAdapter";
-import type { ProviderAdapter, TextGenerationFailed, TurnInput } from "./ProviderAdapter";
+import type { DelegateOutcome, ProviderAdapter, TextGenerationFailed, TurnInput } from "./ProviderAdapter";
 
 /**
  * A message to an agent, with the git action whose prompt it is, if it is one, and the thread whose agent sent it or the
@@ -42,6 +43,7 @@ interface OutgoingMessage extends MessageInput {
   readonly gitAction?: GitAction | undefined;
   readonly fromThread?: string | undefined;
   readonly report?: DelegateReport | undefined;
+  readonly outcome?: DelegateOutcome | undefined;
 }
 
 export type SendError = ThreadNotFound | TurnInProgress | ProviderUnavailable | ThreadArchived | AttachmentNotFound;
@@ -204,6 +206,7 @@ export class ProviderService extends Context.Service<
       const store = yield* EventStore;
       const attachments = yield* AttachmentStore;
       const cli = yield* CliAccess;
+      const git = yield* Git;
       const idleTimeout = yield* ThreadIdleTimeout;
       const scope = yield* Effect.scope;
       const adapters: Record<ProviderKind, ProviderAdapter> = {
@@ -218,6 +221,8 @@ export class ProviderService extends Context.Service<
       const idleStops = yield* FiberMap.make<string>();
       const modelCache = new Map<ProviderKind, ProviderCatalogEntry>();
       const modelLocks = { claude: Semaphore.makeUnsafe(1), antigravity: Semaphore.makeUnsafe(1) };
+      /** What the folder of each delegate at work was when its work was handed over, by its thread. */
+      const handedOver = new Map<string, WorkingTreeSnapshot>();
 
       // Starting, stopping and sending to one thread never interleave.
       const locks = new Map<string, Semaphore.Semaphore>();
@@ -260,10 +265,30 @@ export class ProviderService extends Context.Service<
 
       yield* attachments.removeAbandoned;
 
-      const openMessage = ({ text, attachmentIds, gitAction, fromThread, report }: OutgoingMessage) =>
+      const openFiles = ({ text, attachmentIds, gitAction, fromThread, report, outcome }: OutgoingMessage) =>
         Effect.forEach(attachmentIds ?? [], attachments.open).pipe(
-          Effect.map((files): TurnInput => ({ text, files, gitAction, fromThread, report })),
+          Effect.map((files): TurnInput => ({ text, files, gitAction, fromThread, report, outcome })),
         );
+
+      /** The message as the thread's adapter takes it, with what its agent is to know with it. */
+      const openMessage = Effect.fnUntraced(function* (threadId: string, message: OutgoingMessage) {
+        const turn = yield* openFiles(message);
+        const { threads } = yield* store.workspace;
+        const thread = threads.get(threadId);
+        if (thread === undefined) return turn;
+        return {
+          ...turn,
+          delegated: message.fromThread !== undefined && message.fromThread === thread.delegatedBy,
+        } satisfies TurnInput;
+      });
+
+      /** Keeps what the folder of a delegate is now, unless it is at work already, to tell later what it changed. */
+      const rememberFolder = Effect.fnUntraced(function* (threadId: string, cwd: string) {
+        if (handedOver.has(threadId)) return;
+        // A folder that is no repository, or one without a commit, has nothing to compare with.
+        const snapshot = yield* git.snapshot(cwd).pipe(Effect.orElseSucceed(() => undefined));
+        if (snapshot !== undefined) handedOver.set(threadId, snapshot);
+      });
 
       const handleUnexpectedExit = Effect.fn("ProviderService.handleUnexpectedExit")(function* (threadId: string) {
         if (!threads.delete(threadId)) return;
@@ -276,9 +301,10 @@ export class ProviderService extends Context.Service<
         const adapter = adapters[input.provider];
         yield* adapter.checkInstalled;
         // Before the thread exists, so a missing file leaves no empty thread behind.
-        const firstTurn = input.initialMessage === undefined ? null : yield* openMessage(input.initialMessage);
+        const opened = input.initialMessage === undefined ? null : yield* openFiles(input.initialMessage);
         const cwd = normalizeCwd(input.cwd);
         const { settings } = yield* store.workspace;
+        const firstTurn = opened === null ? null : { ...opened, delegated: input.delegation !== undefined };
         const agentSettings = settings.agents[input.provider];
         const configuredMode = agentSettings.permissionMode;
         const mode = limitMode(input.provider, configuredMode, input.permissionModeLimit ?? configuredMode);
@@ -327,6 +353,7 @@ export class ProviderService extends Context.Service<
           onUnexpectedExit: () => handleUnexpectedExit(threadId),
         });
         yield* scheduleIdleStop(threadId);
+        if (input.delegation !== undefined) yield* rememberFolder(threadId, cwd);
         if (firstTurn !== null) {
           const text = firstTurn.text.trim();
           if (text !== "" || firstTurn.files.length > 0) {
@@ -404,11 +431,11 @@ export class ProviderService extends Context.Service<
       });
 
       const sendTurn = Effect.fn("ProviderService.sendTurn")(function* (threadId: string, message: OutgoingMessage) {
-        return yield* startTurn(threadId, yield* openMessage(message));
+        return yield* startTurn(threadId, yield* openMessage(threadId, message));
       });
 
       const steerTurn = Effect.fn("ProviderService.steerTurn")(function* (threadId: string, message: OutgoingMessage) {
-        const turn = yield* openMessage(message);
+        const turn = yield* openMessage(threadId, message);
         const adapter = threads.get(threadId);
         if (adapter !== undefined && (yield* adapter.steer(threadId, turn))) return;
         yield* startTurn(threadId, turn);
@@ -418,7 +445,7 @@ export class ProviderService extends Context.Service<
         threadId: string,
         message: OutgoingMessage,
       ) {
-        const turn = yield* openMessage(message);
+        const turn = yield* openMessage(threadId, message);
         const thread = yield* findWritable(yield* store.workspace, threadId);
         if (thread.activeTurnId === null) {
           yield* startTurn(threadId, turn);
@@ -461,11 +488,24 @@ export class ProviderService extends Context.Service<
             ? [{ _tag: "DelegateStarted", threadId: by, delegate: asked }]
             : [],
         );
+        yield* rememberFolder(threadId, delegate.cwd);
         yield* queueMessage(threadId, { text, fromThread: by }).pipe(
-          Effect.tapError(() =>
-            store.append({ _tag: "DelegateEnded", threadId: by, delegateId: threadId, status: "error" }),
-          ),
+          Effect.tapError(() => {
+            handedOver.delete(threadId);
+            return store.append({ _tag: "DelegateEnded", threadId: by, delegateId: threadId, status: "error" });
+          }),
         );
+      });
+
+      /** What the delegate left behind, which is no longer kept for it. */
+      const outcomeOf = Effect.fnUntraced(function* (delegate: ThreadState) {
+        const before = handedOver.get(delegate.threadId);
+        handedOver.delete(delegate.threadId);
+        const changes =
+          before === undefined
+            ? null
+            : yield* git.changesSinceSnapshot(delegate.cwd, before).pipe(Effect.orElseSucceed(() => null));
+        return { changes } satisfies DelegateOutcome;
       });
 
       /** What the delegate said last in the turn, which is its report. */
@@ -503,16 +543,23 @@ export class ProviderService extends Context.Service<
         // It goes on with the next message.
         if (status === "completed" && delegate.queuedMessages.length > 0) return;
         yield* store.append({ _tag: "DelegateEnded", threadId: by.threadId, delegateId: threadId, status });
-        if (status === "interrupted") return;
+        if (status === "interrupted") {
+          handedOver.delete(threadId);
+          return;
+        }
         const text = status === "error" ? (error ?? "Unknown error") : yield* lastWords(threadId, turnId);
         const report = { ...(yield* delegateOf(delegate, by.threadId)), status };
-        yield* steerTurn(by.threadId, { text, report }).pipe(
-          Effect.catch((err) => {
-            const reason = err._tag === "ProviderUnavailable" ? err.message : err._tag;
-            const message = `依頼の結果をエージェントに渡せませんでした: ${reason}`;
-            return store.append({ _tag: "ProviderError", threadId: by.threadId, message });
-          }),
-          withThreadLock(by.threadId),
+        yield* outcomeOf(delegate).pipe(
+          Effect.flatMap((outcome) =>
+            steerTurn(by.threadId, { text, report, outcome }).pipe(
+              Effect.catch((err) => {
+                const reason = err._tag === "ProviderUnavailable" ? err.message : err._tag;
+                const message = `依頼の結果をエージェントに渡せませんでした: ${reason}`;
+                return store.append({ _tag: "ProviderError", threadId: by.threadId, message });
+              }),
+              withThreadLock(by.threadId),
+            ),
+          ),
           Effect.forkIn(scope),
         );
       });
@@ -704,6 +751,7 @@ export class ProviderService extends Context.Service<
       const deleteThread: ProviderService["Service"]["deleteThread"] = Effect.fn("ProviderService.deleteThread")(
         function* (threadId) {
           yield* stopIfActive(threadId);
+          handedOver.delete(threadId);
           // They are only shown in it.
           const delegates = [...(yield* store.workspace).threads.values()].filter((t) => t.delegatedBy === threadId);
           yield* Effect.forEach(delegates, (delegate) => deleteThread(delegate.threadId), { discard: true });

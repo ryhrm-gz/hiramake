@@ -280,6 +280,13 @@ const pushTimeout = "5 minutes";
 /** How long `fetch` may take. */
 const fetchTimeout = "2 minutes";
 
+/** A working tree at one moment, to tell later what was changed in it since (`Git.snapshot`). */
+export interface WorkingTreeSnapshot {
+  /** The tracked files as they were, uncommitted changes included. No branch has it. */
+  readonly commit: string;
+  readonly untracked: ReadonlyArray<string>;
+}
+
 /** The remote git goes to when nothing names one: `origin`, or the only one there is. */
 const fallbackRemote = (remotes: ReadonlyArray<string>): string | undefined =>
   remotes.includes("origin") ? "origin" : remotes.length === 1 ? remotes[0] : undefined;
@@ -340,6 +347,18 @@ export class Git extends Context.Service<
     ): Effect.Effect<GitStatus, GitError>;
     /** Files of `cwd`'s working tree that differ from `commit`, then untracked ones, which have no line counts. */
     changesSince(cwd: string, commit: string): Effect.Effect<ReadonlyArray<GitBranchFile>, GitError>;
+    /** The commit that is checked out in `cwd`. */
+    head(cwd: string): Effect.Effect<string, GitError>;
+    /** What is in `cwd`'s working tree now. Neither the working tree nor a branch is changed. */
+    snapshot(cwd: string): Effect.Effect<WorkingTreeSnapshot, GitError>;
+    /**
+     * Files of `cwd`'s working tree that differ from what they were at `snapshot`, then the untracked ones that were
+     * not there, which have no line counts.
+     */
+    changesSinceSnapshot(
+      cwd: string,
+      snapshot: WorkingTreeSnapshot,
+    ): Effect.Effect<ReadonlyArray<GitBranchFile>, GitError>;
     diff(input: {
       readonly cwd: string;
       readonly file: string;
@@ -751,6 +770,69 @@ export class Git extends Context.Service<
         ];
       });
 
+      const head = (cwd: string) =>
+        Effect.map(readChecked(cwd, ["rev-parse", "--verify", "HEAD^{commit}"]), (stdout) => stdout.trim());
+
+      const snapshot = Effect.fn("Git.snapshot")(function* (cwd: string) {
+        // Nothing keeps the commit, so whose it is does not matter, and a user that git can't name is no reason to fail.
+        const author = ["-c", "user.name=hiramake", "-c", "user.email=hiramake@localhost"];
+        const args = [...author, "stash", "create"];
+        const [stash, untracked] = yield* Effect.all(
+          [Effect.tap(run(cwd, args), check(args)), lsFiles(cwd, ["--others", "--exclude-standard"])],
+          { concurrency: "unbounded" },
+        );
+        // It says nothing where no tracked file differs from the commit that is checked out.
+        const commit = stash.stdout.trim() || (yield* head(cwd));
+        return { commit, untracked } satisfies WorkingTreeSnapshot;
+      });
+
+      const changesSinceSnapshot = Effect.fn("Git.changesSinceSnapshot")(function* (
+        cwd: string,
+        before: WorkingTreeSnapshot,
+      ) {
+        const now = yield* snapshot(cwd);
+        const [tracked, stats] = yield* Effect.all(
+          [
+            readChecked(cwd, [
+              "-c",
+              "core.quotepath=false",
+              "diff",
+              "--name-status",
+              "-z",
+              "--no-ext-diff",
+              "-M",
+              before.commit,
+              now.commit,
+              "--",
+            ]).pipe(Effect.map(parseNameStatusZ)),
+            numstat(cwd, ["-M", before.commit, now.commit, "--"]),
+          ],
+          { concurrency: "unbounded" },
+        );
+        const known = new Set(before.untracked);
+        return [
+          ...tracked.map((file): GitBranchFile => {
+            const stat = stats.get(file.path);
+            return {
+              ...file,
+              additions: stat?.additions ?? null,
+              deletions: stat?.deletions ?? null,
+              binary: stat?.binary ?? false,
+            };
+          }),
+          ...now.untracked
+            .filter((path) => !known.has(path))
+            .map((path): GitBranchFile => ({
+              path,
+              origPath: null,
+              kind: "untracked",
+              additions: null,
+              deletions: null,
+              binary: false,
+            })),
+        ];
+      });
+
       const listFiles = Effect.fn("Git.listFiles")(function* (cwd: string) {
         const [present, deleted] = yield* Effect.all(
           [lsFiles(cwd, ["--cached", "--others", "--exclude-standard"]), lsFiles(cwd, ["--deleted"])],
@@ -915,6 +997,9 @@ export class Git extends Context.Service<
         pruneWorktrees,
         status,
         changesSince,
+        head,
+        snapshot,
+        changesSinceSnapshot,
         diff,
         listFiles,
         push,
