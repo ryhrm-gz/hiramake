@@ -1,5 +1,6 @@
 import { Option, Predicate, Schema } from "effect";
 import { normalizeCwd } from "@hiramake/protocol";
+import { SHOW_ARTIFACT_CALL } from "@hiramake/protocol/artifact";
 import { splitLines } from "./CodeHighlighter";
 
 interface InlineSegment {
@@ -150,6 +151,12 @@ export type ParsedToolInput =
   | {
       readonly _tag: "AskQuestion";
       readonly questions: ReadonlyArray<QuestionItem>;
+    }
+  | {
+      /** A page shown in the reply. */
+      readonly _tag: "Artifact";
+      readonly title: string;
+      readonly html: string;
     }
   | {
       readonly _tag: "Raw";
@@ -914,6 +921,11 @@ const tryParseAskQuestion = (raw: Record<string, unknown>): ParsedToolInput | nu
   return { _tag: "AskQuestion", questions };
 };
 
+const decodeArtifact = Schema.decodeUnknownOption(Schema.Struct({ title: Schema.String, html: Schema.String }));
+
+const tryParseArtifact = (raw: Record<string, unknown>): ParsedToolInput | null =>
+  Option.getOrNull(Option.map(decodeArtifact(raw), ({ title, html }) => ({ _tag: "Artifact", title, html }) as const));
+
 interface ToolKind {
   /** What either provider calls such a tool, in lower case. */
   readonly names: ReadonlyArray<string>;
@@ -948,6 +960,7 @@ const TOOL_KINDS: ReadonlyArray<ToolKind> = [
   { names: ["taskupdate"], readOnly: true, parse: tryParseTaskUpdate },
   { names: ["taskget", "tasklist"], readOnly: true, parse: () => null },
   { names: ["askuserquestion", "ask_question"], readOnly: true, parse: tryParseAskQuestion },
+  { names: [SHOW_ARTIFACT_CALL], readOnly: true, parse: tryParseArtifact },
 ];
 
 const kindByName = new Map(TOOL_KINDS.flatMap((kind) => kind.names.map((name) => [name, kind] as const)));
@@ -1063,6 +1076,8 @@ export const summarizeToolInput = (parsed: ParsedToolInput, cwd?: string | undef
     }
     case "AskQuestion":
       return parsed.questions.length === 1 ? parsed.questions[0]!.question : `${parsed.questions.length} 件の質問`;
+    case "Artifact":
+      return parsed.title;
     case "Raw":
       return null;
   }

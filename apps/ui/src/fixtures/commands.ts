@@ -39,6 +39,7 @@ import { PullRequestsToOpen } from "../services/PullRequestsToOpen";
 import { ThreadsToOpen } from "../services/ThreadsToOpen";
 import { WindowInFront } from "../services/WindowInFront";
 import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries";
+import { artifactsLayer } from "./artifacts";
 import { attachmentsLayer } from "./attachments";
 import { toolOutputFailingLayer, toolOutputLayer } from "./toolOutputs";
 
@@ -52,6 +53,7 @@ export const threadCommandsLayer = Layer.mergeAll(
   RespondToApproval.toLayer(() => Effect.void.pipe(Effect.delay("700 millis"))),
   SetModel.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
   SetEffort.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
+  artifactsLayer,
   attachmentsLayer,
   toolOutputLayer(),
 );
@@ -66,6 +68,7 @@ export const threadCommandsPendingLayer = Layer.mergeAll(
   RespondToApproval.toLayer(() => Effect.never),
   SetModel.toLayer(() => Effect.never),
   SetEffort.toLayer(() => Effect.never),
+  artifactsLayer,
   attachmentsLayer,
   toolOutputLayer(),
 );
@@ -81,6 +84,7 @@ export const threadCommandsFailingLayer = (message: string) =>
     RespondToApproval.toLayer(() => Effect.fail(new CommandError({ message }))),
     SetModel.toLayer(() => Effect.fail(new CommandError({ message }))),
     SetEffort.toLayer(() => Effect.fail(new CommandError({ message }))),
+    artifactsLayer,
     attachmentsLayer,
     toolOutputFailingLayer(message),
   );

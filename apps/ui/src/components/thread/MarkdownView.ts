@@ -1,6 +1,7 @@
-import { Option } from "effect";
+import { Option, Schema } from "effect";
 import { type Html, Markdown, MarkdownParser } from "effect/ui/html";
 import { codeBlockClass } from "../kit/lib/styles";
+import { ArtifactFrame } from "./ArtifactFrame";
 
 const headingSizeClasses = {
   1: "text-[1.25em]",
@@ -22,11 +23,11 @@ const cellAlignClasses = {
 const isElsewhere = (url: string): boolean => /^(https?|mailto):/i.test(url);
 
 /** A link to the user's browser, or only `content` with the URL in its tip where it leads nowhere. */
-const link = <Msg>(
+const link = <Msg, R>(
   h: Html.H<Msg>,
   url: string,
   title: Option.Option<string>,
-  content: Markdown.InlineContent<Msg>,
+  content: Markdown.InlineContent<Msg, R>,
 ) =>
   isElsewhere(url)
     ? h.a
@@ -35,11 +36,17 @@ const link = <Msg>(
         .children(content)
     : h.span.attr("title", url).children(content);
 
+/** What a line such as `::artifact{id="…"}` can stand for (`artifactDirective`). Any other stays text. */
+const Islands = { artifact: Schema.Struct({ id: Schema.NonEmptyString }) };
+
 /** Renders assistant Markdown leniently so partial or raw-HTML output never throws. */
 export function renderMarkdown<Msg>(h: Html.H<Msg>, text: string) {
-  // Without any islands to know, what looks like one stays text.
-  const { document } = MarkdownParser.parseMarkdownLenient(text, { islands: {}, inlineIslands: {} });
+  const { document } = MarkdownParser.parseMarkdownLenient(text, { islands: Islands, inlineIslands: {} });
   return Markdown.view(h, document, {
+    islands: Markdown.islandsFor(Islands, {
+      artifact: (h: Html.H<Msg>, { id }, _content, occurrence) =>
+        ArtifactFrame(h, { key: `artifact-${occurrence}-${id}`, props: { id } }),
+    }),
     views: {
       Paragraph: (h, _paragraph, content) => h.p.class("my-[0.5em] first:mt-0 last:mb-0").children(content),
       Heading: (h, { level }, content) =>

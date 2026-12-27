@@ -40,6 +40,7 @@ import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" 
 import fileSvg from "../icon/svg/file.svg" with { type: "text" };
 import searchSvg from "../icon/svg/search.svg" with { type: "text" };
 import sparklesSvg from "../icon/svg/sparkles.svg" with { type: "text" };
+import photoSvg from "../icon/svg/photo.svg" with { type: "text" };
 import listCheckSvg from "../icon/svg/list-check.svg" with { type: "text" };
 import terminalSvg from "../icon/svg/terminal.svg" with { type: "text" };
 import toolSvg from "../icon/svg/tool.svg" with { type: "text" };
@@ -54,6 +55,7 @@ const WebIcon = defineIcon(worldSvg, { size: 14 });
 const AgentIcon = defineIcon(sparklesSvg, { size: 14 });
 const TodoIcon = defineIcon(listCheckSvg, { size: 14 });
 const QuestionIcon = defineIcon(questionSvg, { size: 14 });
+const ArtifactIcon = defineIcon(photoSvg, { size: 14 });
 const ToolIcon = defineIcon(toolSvg, { size: 14 });
 
 const errorNoticeClass = "py-2 px-3 rounded-xl bg-re-bg border border-re-ui text-re-tx text-sm wrap-anywhere";
@@ -239,6 +241,8 @@ const toolIcon = (tag: ParsedToolInput["_tag"]): IconView => {
       return TodoIcon;
     case "AskQuestion":
       return QuestionIcon;
+    case "Artifact":
+      return ArtifactIcon;
     case "Raw":
       return ToolIcon;
   }

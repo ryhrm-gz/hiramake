@@ -177,6 +177,8 @@ const PrimaryView = <Msg>(h: Html.H<Msg>, parsed: Exclude<ParsedToolInput, { rea
       return TaskInput(h, parsed);
     case "AskQuestion":
       return AskQuestionInput(h, parsed);
+    case "Artifact":
+      return ArtifactInput(h, parsed);
   }
 };
 
@@ -601,3 +603,7 @@ const AskQuestionInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"AskQuestion">) =>
       ),
     );
 };
+
+/** The source of the page, which itself is in the reply. */
+const ArtifactInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Artifact">) =>
+  h.pre.class(codeBlockClass()).children(h.code(parsed.html));

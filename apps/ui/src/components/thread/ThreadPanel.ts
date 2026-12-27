@@ -15,6 +15,7 @@ import {
 } from "../../services/Commands";
 import { effortLabel, modelDisplayName, providerLabel } from "../../state/WorkspaceState";
 import { FullToolOutput } from "../../services/ToolOutputs";
+import { ArtifactUrl } from "../../services/Artifacts";
 import { AttachmentUrl } from "../../services/Attachments";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { ApprovalCardNoDeps } from "./ApprovalCard";
@@ -198,6 +199,7 @@ export const ThreadPanel = ThreadPanelNoDeps.pipe(
       SetModel.layer,
       SetEffort.layer,
       FullToolOutput.layer,
+      ArtifactUrl.layer,
       AttachmentUrl.layer,
     ).pipe(Layer.provide(HiramakeClient.layer)),
   ),
