@@ -29,7 +29,7 @@ struct GeneralSettings: View {
 }
 
 /// The themes as small pictures of the app, as the system's settings have them.
-private struct ThemePicker: View {
+struct ThemePicker: View {
   @Binding var theme: Theme
 
   var body: some View {

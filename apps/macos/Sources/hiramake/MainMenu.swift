@@ -15,6 +15,7 @@ enum MainMenu {
             item("hiramake について", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
             .separator(),
             item("設定…", #selector(AppDelegate.openSettings), ","),
+            item("はじめの設定…", #selector(AppDelegate.openOnboarding)),
             .separator(),
             item("hiramake を隠す", #selector(NSApplication.hide), "h"),
             item("ほかを隠す", #selector(NSApplication.hideOtherApplications), "h", [.command, .option]),

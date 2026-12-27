@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       settings.connect(to: client)
       feed.connect(to: client)
       window.connect(to: client)
-      askForNotifications()
+      onboarding?.connect(to: client)
     }
   }
   private var server: ServerProcess?
@@ -36,6 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private lazy var feed = NotificationFeed(preferences: preferences, display: self)
   /// Nil until it is first opened.
   private var settingsWindow: SettingsWindow?
+  /// Only while it is open. Until then the main window waits.
+  private var onboarding: OnboardingWindow?
   private lazy var window = MainWindow(
     preferences: preferences,
     onFailure: { [weak self] error in self?.couldNotOpen(error) },
@@ -57,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     preferences.onChange = { [weak self] in self?.applyPreferences() }
     applyPreferences()
     menu.show()
+    if !preferences.hasOnboarded { openOnboarding(nil) }
     startServer()
   }
 
@@ -67,9 +70,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     askForNotifications()
   }
 
-  /// Not before the app is up, whose window the question would come over.
+  /// Not before the app is up, whose window the question would come over. The onboarding asks by itself.
   private func askForNotifications() {
-    guard client != nil, preferences.notices.values.contains(where: \.isOn) else { return }
+    guard client != nil, onboarding == nil, preferences.isNotifying else { return }
     notifications.askPermission()
   }
 
@@ -168,22 +171,74 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     openUI()
   }
 
+  /// Shows the main window, or the onboarding with the main window's page behind it.
   private func openUI() {
+    if let onboarding { onboarding.show() }
     guard let client else { return }
-    if hasPage { return window.show() }
+    if !hasPage {
+      loadPage(from: client)
+    } else if onboarding == nil {
+      window.show()
+    }
+    askForNotifications()
+  }
+
+  private func loadPage(from client: ServerClient) {
     hasPage = true
     Task {
       do {
-        window.open(try await client.loginURL())
+        window.load(try await client.loginURL())
+        if onboarding == nil { window.show() }
       } catch {
         couldNotOpen(error)
       }
     }
   }
 
+  /// Once the onboarding is through, the page is asked for again.
   private func couldNotOpen(_ error: Error) {
     hasPage = false
-    Alerts.couldNotOpen(reason: error.localizedDescription)
+    if onboarding == nil { Alerts.couldNotOpen(reason: error.localizedDescription) }
+  }
+}
+
+/// The onboarding, on the first launch and from the menu.
+extension AppDelegate {
+  @objc func openOnboarding(_ sender: Any?) {
+    if onboarding == nil {
+      onboarding = OnboardingWindow(
+        store: settings, preferences: preferences,
+        askForNotifications: { [weak self] in self?.notifications.askPermission() },
+        onOpen: { [weak self] in self?.finishOnboarding() },
+        // The user wants no window now. All settings have a value. Wait to drop the window until it finishes closing.
+        onClose: { [weak self] in Task { self?.endOnboarding() } })
+      onboarding?.connect(to: client)
+    }
+    onboarding?.show()
+  }
+
+  private func endOnboarding() {
+    preferences.hasOnboarded = true
+    onboarding = nil
+  }
+
+  /// The main window takes the onboarding's place, and its "h" goes to the menu bar.
+  private func finishOnboarding() {
+    guard let onboarding else { return }
+    endOnboarding()
+    openUI()
+    let place = menu.iconPlace
+    Task {
+      if !PaperStage.isStill, let place, let taken = onboarding.takeIcon(), taken.screen.frame.contains(place) {
+        menu.dimIcon(true)
+        onboarding.leave()
+        await IconFlight.fly(taken.icon, from: taken.place, to: place, on: taken.screen)
+        menu.dimIcon(false)
+      } else {
+        onboarding.leave()
+      }
+      menu.showHint()
+    }
   }
 }
 

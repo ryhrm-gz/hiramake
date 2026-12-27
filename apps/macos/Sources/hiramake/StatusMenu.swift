@@ -1,5 +1,6 @@
 import AppKit
 import HiramakeCore
+import SwiftUI
 
 /// The icon in the menu bar, with the number of threads that wait for the user, and its menu:
 ///
@@ -30,6 +31,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
   private lazy var quit = NSMenuItem(
     title: "\(appName) を終了", action: #selector(NSApplication.terminate), keyEquivalent: "q")
   private let menu = NSMenu()
+  /// Tells where the app is, after the onboarding.
+  private var hint: NSPopover?
 
   /// Whether the server takes requests.
   var isRunning = false {
@@ -102,6 +105,39 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     item.representedObject = thread.id
     return item
   }
+
+  /// Where the "h" is on the screen, as large as the app's icon would be around it. Nil if there is no room for it in
+  /// the menu bar, or that is hidden.
+  var iconPlace: NSRect? {
+    guard let window = item.button?.window, window.occlusionState.contains(.visible),
+      NSScreen.screens.contains(where: { $0.frame.contains(window.frame) })
+    else { return nil }
+    let side: CGFloat = 20
+    return NSRect(x: window.frame.midX - side / 2, y: window.frame.midY - side / 2, width: side, height: side)
+  }
+
+  /// Dimmed while the "h" is still on its way there.
+  func dimIcon(_ isDimmed: Bool) { item.button?.alphaValue = isDimmed ? 0.35 : 1 }
+
+  /// Points at the icon for a moment.
+  func showHint() {
+    guard iconPlace != nil, let button = item.button else { return }
+    let popover = NSPopover()
+    let content = NSHostingController(
+      rootView: Text("ウィンドウを閉じても、ここから開けます").padding(.horizontal, 14).padding(.vertical, 10))
+    popover.contentViewController = content
+    // It would be placed by another size than it gets, far below the icon.
+    popover.contentSize = content.view.fittingSize
+    popover.behavior = .applicationDefined
+    popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+    hint = popover
+    Task {
+      try? await Task.sleep(for: .seconds(6))
+      popover.close()
+    }
+  }
+
+  func menuWillOpen(_ menu: NSMenu) { hint?.close() }
 
   func menuNeedsUpdate(_ menu: NSMenu) {
     guard isRunning else {

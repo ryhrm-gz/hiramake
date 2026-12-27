@@ -1,0 +1,7 @@
+[
+  { "_tag": "InvalidProjectPath", "cwd": "/code/app" },
+  { "_tag": "ProjectNeedsGit", "cwd": "/code/app", "outerRepository": null },
+  { "_tag": "ProjectNeedsGit", "cwd": "/code/app", "outerRepository": "/code" },
+  { "_tag": "ProjectFolderExists", "cwd": "/code/app" },
+  { "_tag": "ProjectSetupFailed", "cwd": "/code/app", "message": "no space left" }
+]

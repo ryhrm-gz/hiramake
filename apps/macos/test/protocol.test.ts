@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
 import {
   applySettingsUpdate,
+  InvalidProjectPath,
   NotificationMessage,
+  ProjectFolderExists,
+  ProjectNeedsGit,
+  ProjectSetupFailed,
   ProjectState,
   ProviderEffortLevels,
   ProviderKinds,
@@ -16,6 +20,7 @@ import {
 } from "@hiramake/protocol";
 import { Schema } from "effect";
 import notifications from "../Tests/HiramakeCoreTests/Fixtures/notifications.json";
+import projectErrors from "../Tests/HiramakeCoreTests/Fixtures/projectErrors.json";
 import fixture from "../Tests/HiramakeCoreTests/Fixtures/settings.json";
 import usage from "../Tests/HiramakeCoreTests/Fixtures/usage.json";
 
@@ -55,4 +60,10 @@ test("the notifications in the fixture are the protocol's, with one of each kind
 test("the usage in the fixture is the protocol's, with a window of each kind", () => {
   const [first] = strictly(Schema.Array(ProviderUsage), usage);
   expect(first?.windows.map(({ kind }) => kind)).toEqual([...UsageWindowKinds]);
+});
+
+test("the errors of adding a project in the fixture are the protocol's, with each of them", () => {
+  const kinds = [InvalidProjectPath, ProjectNeedsGit, ProjectFolderExists, ProjectSetupFailed];
+  const errors = strictly(Schema.Array(Schema.Union(kinds)), projectErrors);
+  expect(new Set(errors.map(({ _tag }) => _tag)).size).toBe(kinds.length);
 });

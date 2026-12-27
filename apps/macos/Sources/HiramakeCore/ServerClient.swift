@@ -34,7 +34,7 @@ public struct ServerClient: Sendable {
 
   private func send<Answer: Decodable>(
     _ method: String, _ path: String, query: KeyValuePairs<String, String> = [:], _ body: (any Encodable)? = nil,
-    timeout: TimeInterval = 10, as: Answer.Type
+    timeout: TimeInterval = 10, refusal: any (Error & Decodable).Type = Refusal.self, as: Answer.Type
   ) async throws -> Answer {
     var request = try request(path, query: query, timeout: timeout)
     request.httpMethod = method
@@ -42,13 +42,15 @@ public struct ServerClient: Sendable {
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
       request.httpBody = try JSONEncoder().encode(body)
     }
-    return try await answer(to: request, as: Answer.self)
+    return try await answer(to: request, refusal: refusal, as: Answer.self)
   }
 
-  private func answer<Answer: Decodable>(to request: URLRequest, as: Answer.Type) async throws -> Answer {
+  private func answer<Answer: Decodable>(
+    to request: URLRequest, refusal: any (Error & Decodable).Type = Refusal.self, as: Answer.Type
+  ) async throws -> Answer {
     let (data, response) = try await session.data(for: request)
     guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-      throw (try? JSONDecoder().decode(Refusal.self, from: data)) ?? URLError(.badServerResponse)
+      throw (try? JSONDecoder().decode(refusal, from: data)) ?? URLError(.badServerResponse)
     }
     return try JSONDecoder().decode(Answer.self, from: data)
   }
@@ -131,6 +133,26 @@ extension ServerClient: SettingsServer {
     let (method, path) = refresh ? ("POST", "/providers/models/refresh") : ("GET", "/providers/models")
     // The server starts each agent for them.
     return try await send(method, path, timeout: 60, as: Answer.self).providers
+  }
+}
+
+extension ServerClient: ProjectServer {
+  public func addProject(at path: String, initGit: Bool) async throws {
+    struct Body: Encodable {
+      let cwd: String
+      let initGit: Bool
+    }
+    try await sendProject("/projects", Body(cwd: path, initGit: initGit))
+  }
+
+  public func createProject(at path: String) async throws {
+    try await sendProject("/projects/new", ["cwd": path])
+  }
+
+  private func sendProject(_ path: String, _ body: any Encodable) async throws {
+    struct Answer: Decodable {}
+    // Git may take its time with a large folder.
+    _ = try await send("POST", path, body, timeout: 60, refusal: ProjectError.self, as: Answer.self)
   }
 }
 

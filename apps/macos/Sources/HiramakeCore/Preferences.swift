@@ -158,12 +158,27 @@ public final class Preferences {
     set { notices[kind] = newValue }
   }
 
-  /// Called after each change.
+  /// Whether the user wants to be told of anything at all. A change is for every kind.
+  public var isNotifying: Bool {
+    get { notices.values.contains(where: \.isOn) }
+    set {
+      guard newValue != isNotifying else { return }
+      notices = notices.mapValues { NoticeSetting(isOn: newValue, sound: $0.sound) }
+    }
+  }
+
+  /// Whether the user has been through the onboarding, or has closed it.
+  public var hasOnboarded: Bool {
+    didSet { defaults.set(hasOnboarded, forKey: "hasOnboarded") }
+  }
+
+  /// Called after each change of a setting.
   @ObservationIgnored public var onChange: () -> Void = {}
   @ObservationIgnored private let defaults: UserDefaults
 
   public init(_ defaults: UserDefaults = .standard) {
     self.defaults = defaults
+    hasOnboarded = defaults.bool(forKey: "hasOnboarded")
     theme = defaults.string(forKey: "theme").flatMap(Theme.init) ?? .system
     sendKey = defaults.string(forKey: "sendKey").flatMap(SendKey.init) ?? .modEnter
     followUp = defaults.string(forKey: "followUp").flatMap(FollowUp.init) ?? .steer

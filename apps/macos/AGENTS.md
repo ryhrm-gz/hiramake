@@ -76,6 +76,18 @@ Left of the model in the composer is a ring with how much of the agent's context
 - It comes with the composer's state (`ComposerState.context`), from the thread's last `ContextUpdated`, so it is there without an agent running. The parts are in shades of the text's color.
 - Claude's is asked of the Agent SDK after each of its answers (`getContextUsage`, in `summary`: the details would be counted by requests to the API), and Antigravity's comes over ACP (`usage_update`), without parts.
 
+# Onboarding
+
+On the first launch `OnboardingWindow` (`Sources/hiramake/Onboarding`) has the user set the theme, the notifications and a first project. Each step that is done folds a strip of paper once, and after the third it is the "h" of the app's icon. It is shown until `Preferences.hasOnboarded`, which closing it sets too, and again with 「はじめの設定…」 in the app's menu.
+
+- It is native, so it is there while the server and the page still start. `AppDelegate` loads the page behind it (`MainWindow.load`) and shows the main window only at its end. Whatever would open the main window brings the onboarding to the front until then.
+- `Onboarding` (`HiramakeCore`) has the step and adds the project. All else is a setting with a value, so any step can be passed over. Whether an agent can be used comes from `SettingsStore.catalogs`, asked for as soon as the server runs, and again when the user comes back to the window.
+- The system's question for notifications comes when the second step is left, not over the window as it opens. Don't ask for it elsewhere while the onboarding is open.
+- `PaperStrip` (`HiramakeCore`) has the strip's places for any moment of the folds, in the icon's own measures, and `PaperStripView` draws them. `PaperStage` moves it, one movement after the other, however fast the user goes on. The colors are the icon's, in both themes. `PaperTile` is drawn over all of the window, above the steps, so it must let clicks through.
+- At the end the "h" flies to the menu bar (`IconFlight`), and a hint there says that the app stays (`StatusMenu.showHint`). Without room for the icon in the menu bar, or on another screen, it does not fly.
+- With the system's 「視差効果を減らす」 nothing moves (`PaperStage.isStill`): each step just shows the strip as folded.
+- The errors of adding a project are in Swift too (`ProjectError`), held to the protocol by `Fixtures/projectErrors.json`, with the words of the page (`Commands.ts`). The dialogs are those of `HostService.ts` and `Commands.ts`: change both together.
+
 # Settings window
 
 `Sources/hiramake/Settings` is the settings window in SwiftUI, a page for each `SettingsCategory`. What it shows and changes is in `HiramakeCore`: `SettingsStore` for the server's settings, which it reads each time the window comes to the front, and `Preferences` (in `UserDefaults`) for the app's own: the theme, how the usage is told, the send key, the shortcuts and the notifications.

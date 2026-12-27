@@ -24,6 +24,8 @@ final class MainWindow: NSObject {
   private var server: ServerClient?
   /// Whether `page` is of the server that runs now. That of one before stays in the window until the next is loaded.
   private var isPageCurrent = false
+  /// Whether the page is on its way for the first time.
+  private var isOpening = false
   /// To be shown once the page is there, so that the window never opens empty.
   private var showsWhenLoaded = false
   /// To be opened once there is a page to do it.
@@ -111,18 +113,18 @@ final class MainWindow: NSObject {
     }
   }
 
-  /// Loads the UI from `url` and then shows the window.
-  func open(_ url: URL) {
+  /// Loads the UI from `url`, and leaves the window as it is.
+  func load(_ url: URL) {
     page = url
     isPageCurrent = true
-    showsWhenLoaded = true
+    isOpening = true
     webView.load(URLRequest(url: url))
   }
 
+  /// Brings the window to the front, as soon as it has the page.
   func show() {
-    // It comes to the front by itself when it is loaded.
-    if showsWhenLoaded { return }
-    AppWindows.show(window)
+    showsWhenLoaded = isOpening
+    if !isOpening { AppWindows.show(window) }
   }
 
   /// Whether the user can see it, if they look at the screen at all.
@@ -203,7 +205,8 @@ final class MainWindow: NSObject {
 
   private func failed(_ error: Error) {
     // Loading again, as the page itself does for a new login, ends the load before it.
-    guard showsWhenLoaded, (error as? URLError)?.code != .cancelled else { return }
+    guard isOpening, (error as? URLError)?.code != .cancelled else { return }
+    isOpening = false
     showsWhenLoaded = false
     isPageCurrent = false
     onFailure(error)
@@ -249,9 +252,8 @@ extension MainWindow: WKNavigationDelegate {
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     passSubject()
-    guard showsWhenLoaded else { return }
-    showsWhenLoaded = false
-    show()
+    isOpening = false
+    if showsWhenLoaded { show() }
   }
 
   func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
