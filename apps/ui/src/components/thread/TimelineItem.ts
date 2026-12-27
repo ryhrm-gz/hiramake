@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { UiSchema, type View } from "effect/ui";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { parseQuotes, parseSkill, ProviderKind } from "@hiramake/protocol";
 import type { ParsedToolInput } from "../../parsers/ToolCallParser";
@@ -24,8 +24,8 @@ import { renderToolInput } from "./ToolCallView";
 import { defineIcon, type IconView } from "../icon/Icon";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { ProviderLogo } from "../icon/ProviderLogo";
-import { subagentBadgeClass } from "../kit/lib/styles";
-import { parsedToolCall, toolSources, toolSubject, toolVerb } from "./lib/activity";
+import { SubagentLine } from "./SubagentLine";
+import { isSubagentCall, parsedToolCall, toolSources, toolSubject, toolVerb } from "./lib/activity";
 import {
   foldChevronMotionClass,
   foldContentClass,
@@ -65,8 +65,13 @@ const foldChevronClass = `${foldChevronMotionClass} group-hover/fold:opacity-100
 
 const TimelineItemMessage = UiSchema.TaggedEnum({
   ToggledToolCall: { open: Schema.Boolean },
+  ClickedSubagent: { toolUseId: Schema.String },
 });
 type TimelineItemMessage = typeof TimelineItemMessage.Type;
+
+export const TimelineItemEvents = UiSchema.TaggedEnum({
+  OpenedSubagent: { toolUseId: Schema.String },
+});
 
 /**
  * Memoized row for a single timeline item so streaming or editing other items does not re-render it.
@@ -79,22 +84,34 @@ export const TimelineItemView = Html.component({
     item: TimelineItem,
     provider: ProviderKind,
     cwd: Schema.String,
+    /** What the subagent that the item started does right now. */
+    step: Schema.optional(Schema.String),
   }),
   model: Schema.Struct({ toolCallOpen: Schema.Boolean }),
   message: TimelineItemMessage,
+  events: TimelineItemEvents,
 }).make({
   init: () => ({ toolCallOpen: false }),
   update: {
     ToggledToolCall: ($, { open }) => $.evolve({ toolCallOpen: open }),
+    ClickedSubagent: ($, { toolUseId }) => $.emit(TimelineItemEvents.OpenedSubagent({ toolUseId })),
   },
-  view: (h, { toolCallOpen }) => TimelineEntry(h, h.props.item, h.props.provider, h.props.cwd, toolCallOpen),
+  view: (h, { toolCallOpen }) => TimelineEntry(h, h.props, toolCallOpen),
 });
 
 const TimelineEntry = (
   h: Html.H<TimelineItemMessage>,
-  item: TimelineItem,
-  provider: ProviderKind,
-  cwd: string,
+  {
+    item,
+    provider,
+    cwd,
+    step,
+  }: {
+    readonly item: TimelineItem;
+    readonly provider: ProviderKind;
+    readonly cwd: string;
+    readonly step?: string | undefined;
+  },
   toolCallOpen: boolean,
 ) => {
   switch (item._tag) {
@@ -103,11 +120,13 @@ const TimelineEntry = (
         ? GitActionMessage(h, { props: { action: item.gitAction, prompt: item.text } })
         : UserMessage(h, item, provider);
     case "Thinking":
-      return SubagentIndent(h, item.parentToolUseId, Thought(h, item));
+      return Thought(h, item);
     case "AssistantMessage":
-      return SubagentIndent(h, item.parentToolUseId, AssistantMessage(h, item, provider));
+      return AssistantMessage(h, item, provider);
     case "ToolCall":
-      return SubagentIndent(h, item.parentToolUseId, ToolCallFold(h, item, cwd, toolCallOpen));
+      return isSubagentCall(item)
+        ? SubagentLine(h, { item, step, onPress: TimelineItemMessage.ClickedSubagent({ toolUseId: item.toolUseId }) })
+        : ToolCallFold(h, item, cwd, toolCallOpen);
     case "TurnSummary":
       return TurnSummary(h, item);
     case "ErrorNotice":
@@ -117,26 +136,25 @@ const TimelineEntry = (
   }
 };
 
-/** Indents what a subagent did behind a purple rule; the agent's own work stays as it is. */
-const SubagentIndent = <M, E extends View.Input<M, unknown>>(
-  h: Html.H<M>,
-  parentToolUseId: string | null,
-  content: E,
-) => (parentToolUseId === null ? content : h.div.class("ml-3.5 pl-2.5 border-l border-pu-ui").children(content));
-
 /** `span`: the loading icon and what is under way. */
 const RunningMark = <M>(h: Html.H<M>, label: string) =>
   h.span
     .class("shrink-0 inline-flex items-center gap-1.5 text-2xs text-tx-2")
     .children(LoadingIcon(h, { size: 12 }).class("text-bl"), label);
 
-/** `article`: the user's message and its files, in a card at the right. One that another agent sent says so. */
+/** Who sent a message in the user's place; null if they did themselves. */
+const senderLabel = ({ fromThread, delegated }: UserMessageItem): string | null => {
+  if (delegated === true) return "エージェントからの依頼";
+  return fromThread !== undefined ? "別のスレッドのエージェント" : null;
+};
+
+/** `article`: the user's message and its files, in a card at the right. One that an agent sent says so. */
 const UserMessage = <M>(h: Html.H<M>, item: UserMessageItem, provider: ProviderKind) =>
   h.article.class(userCardClass).children(
     h.span
       .attr("data-testid", "msg-role")
-      .class(item.fromThread !== undefined ? "block mb-1 text-xs text-tx-2" : "sr-only")
-      .children(item.fromThread !== undefined ? "別のスレッドのエージェント" : "あなた"),
+      .class(senderLabel(item) !== null ? "block mb-1 text-xs text-tx-2" : "sr-only")
+      .children(senderLabel(item) ?? "あなた"),
     item.attachments.length > 0 &&
       h.ul
         .attr("aria-label", "添付ファイル")
@@ -197,23 +215,21 @@ const SkillChip = <M>(h: Html.H<M>, name: string, provider: ProviderKind) =>
 const Thought = <M>(h: Html.H<M>, item: ThinkingItem) =>
   h.div.class("flex items-start gap-2 px-2 text-sm text-tx-2").children(
     h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex h-5 items-center").children(ThoughtIcon(h)),
-    h.span.class("sr-only").children(item.parentToolUseId !== null ? "サブエージェントの思考" : "思考プロセス"),
+    h.span.class("sr-only").children("思考プロセス"),
     item.text !== "" && h.div.class("min-w-0 leading-5 whitespace-pre-wrap wrap-anywhere").children(item.text),
     item.streaming && h.span.class("ml-auto shrink-0 inline-flex h-5").children(RunningMark(h, "思考中")),
   );
 
 /** `article`: the agent's (or a subagent's) reply as Markdown, straight on the page. */
-const AssistantMessage = <M>(h: Html.H<M>, item: AssistantMessageItem, provider: ProviderKind) => {
-  const isSubagent = item.parentToolUseId !== null;
-  return h.article.class("px-2 py-1").children(
+const AssistantMessage = <M>(h: Html.H<M>, item: AssistantMessageItem, provider: ProviderKind) =>
+  h.article.class("px-2 py-1").children(
     h.span
       .attr("data-testid", "msg-role")
-      .class(isSubagent ? "block mb-1 text-xs text-pu-tx" : "sr-only")
-      .children(isSubagent ? "サブエージェント" : providerLabel(provider)),
+      .class("sr-only")
+      .children(item.parentToolUseId !== null ? "サブエージェント" : providerLabel(provider)),
     item.text !== "" && renderMarkdown(h, item.text).attr(COMMENTABLE, ""),
     item.streaming && h.div.class("mt-1.5 flex").children(RunningMark(h, "出力中")),
   );
-};
 
 /** The icon of a tool call, by what it does. */
 const toolIcon = (tag: ParsedToolInput["_tag"]): IconView => {
@@ -286,8 +302,6 @@ const ToolCallSummary = <M>(h: Html.H<M>, item: ToolCallItem, parsed: ParsedTool
   const subject = toolSubject(item, parsed, cwd);
   return h.summary.class("flex items-center gap-2 min-h-5 cursor-pointer text-sm text-tx-2 hover:text-tx").children(
     h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex").children(toolIcon(parsed._tag)(h)),
-    item.parentToolUseId !== null &&
-      h.span.attr("data-testid", "badge-subagent").class("shrink-0", subagentBadgeClass).children("subagent"),
     h.span.class("shrink-0 text-tx").children(toolVerb(parsed._tag).done),
     subject !== null &&
       h.span

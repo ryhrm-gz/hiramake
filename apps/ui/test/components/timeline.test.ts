@@ -8,7 +8,7 @@ import { KeepAtEnd } from "../../src/components/thread/lib/KeepAtEnd";
 import { assistantMessage, thinking, toolCall, userMessage } from "../../src/fixtures/workspace";
 import { childProps, hasChild, nth, toolCallFold } from "./lib/scene";
 
-const list = { provider: "claude", cwd: "/repo", activeTurnId: null } as const;
+const list = { provider: "claude", cwd: "/repo", activeTurnId: null, steps: {}, shown: true } as const;
 const latest = HtmlLocator.role("button", { name: "最新へ移動" });
 
 test("TimelineList shows what to do in an empty thread, until its first message", () => {
@@ -79,6 +79,7 @@ test("ThreadTimeline loads the thread's items, and draws the list once they are 
       provider: "claude",
       cwd: "/repo",
       activeTurnId: null,
+      subagent: null,
     });
     s.expect(HtmlLocator.role("status")).toHaveText("会話を読み込み中…");
     const items = [userMessage("First prompt")];
@@ -88,6 +89,7 @@ test("ThreadTimeline loads the thread's items, and draws the list once they are 
       provider: "claude",
       cwd: "/repo",
       activeTurnId: null,
+      steps: {}, shown: true,
     });
   }).pipe(Effect.scoped, Effect.runSync);
 });

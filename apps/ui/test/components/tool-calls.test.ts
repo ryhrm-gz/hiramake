@@ -21,7 +21,7 @@ test("TimelineItemView and ApprovalCard render rich Edit diffs and Bash commands
       new_string: "const count = 2\nconst ready = true",
       replace_all: true,
     },
-    { output: "Updated /Users/me/hiramake/src/app.ts", parentToolUseId: "tu-agent" },
+    { output: "Updated /Users/me/hiramake/src/app.ts" },
   );
   const bashItem = toolCall(
     "Bash",
@@ -43,8 +43,6 @@ test("TimelineItemView and ApprovalCard render rich Edit diffs and Bash commands
     editItemScene
       .expect(Locator.testId("tool-summary-preview"))
       .toHaveText("src/app.ts")
-      .expect(Locator.testId("badge-subagent"))
-      .toHaveText("subagent")
       .expect(Locator.testId("tool-edit-diff"))
       .toHaveAttribute("class", /\S/)
       .expect(Locator.text("src/app.ts"))
@@ -390,7 +388,8 @@ test("calls that read and search show what they look for, and where", () => {
 
 test("subagent and notebook calls show their options and what they are given", () => {
   Effect.gen(function* () {
-    const agent = yield* openedInput("Agent", {
+    // The timeline has a line for a subagent instead of its call.
+    const request = approval("Agent", {
       description: "Find the bug",
       prompt: "Look in src",
       subagent_type: "Explore",
@@ -398,6 +397,12 @@ test("subagent and notebook calls show their options and what they are given", (
       model: "haiku",
       isolation: "worktree",
       run_in_background: true,
+    });
+    const agent = yield* HtmlScene.make(ApprovalCardNoDeps, {
+      threadId: "t1",
+      cwd: "/repo",
+      approval: request,
+      connected: true,
     });
     for (const text of ["Explore", "scout", "haiku", "worktree", "background", "Find the bug", "Look in src"]) {
       agent.expect(Locator.text(text).pipe(Locator.inside(Locator.testId("tool-agent")))).toExist();

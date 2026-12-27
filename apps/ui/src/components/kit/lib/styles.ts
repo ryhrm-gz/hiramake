@@ -55,9 +55,9 @@ export const floatingIconButtonClass = `inline-flex items-center justify-center 
 /** A button with an icon and a label, over what scrolls below it. */
 export const floatingButtonClass = `inline-flex items-center justify-center gap-1.5 h-8 pl-2.5 pr-3 rounded-full border border-ui-2 bg-bg-2 text-tx text-xs font-medium whitespace-nowrap shadow-popup cursor-pointer enabled:hover:bg-ui ${focusRing} ${colorTransition} ${textPress}`;
 
-/** The pill that says a subagent did it. */
+/** The pill with the kind of a subagent. */
 export const subagentBadgeClass =
-  "rounded-full px-1.75 py-0.5 text-2xs font-medium lowercase whitespace-nowrap bg-pu-bg-2 text-pu-tx";
+  "rounded-full px-1.75 py-0.5 text-2xs font-medium whitespace-nowrap bg-pu-bg-2 text-pu-tx";
 
 /** A text input. */
 export const inputClass =

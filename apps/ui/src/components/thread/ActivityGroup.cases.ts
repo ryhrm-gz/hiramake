@@ -1,6 +1,6 @@
 import { Case } from "effect/ui/testing";
 import { threadCommandsLayer } from "../../fixtures/commands";
-import { assistantMessage, at, FIXTURE_CWD, thinking, toolCall } from "../../fixtures/workspace";
+import { at, FIXTURE_CWD, thinking, toolCall } from "../../fixtures/workspace";
 import { ActivityGroup, ActivityGroupMessage } from "./ActivityGroup";
 
 const file = (rel: string) => `${FIXTURE_CWD}/${rel}`;
@@ -64,24 +64,6 @@ const toolGallery = [
       { content: "Run the tests", status: "pending" },
     ],
   }),
-  toolCall(
-    "Task",
-    {
-      description: "Find every place that renders a branch name",
-      subagent_type: "Explore",
-      prompt: "Search apps/desktop for branch labels.",
-    },
-    { toolUseId: "toolu-task", output: "Found 3 places: App.ts, WorktreeGitBadge.ts, GitDiffPanel.ts" },
-  ),
-  assistantMessage("ブランチ名を描画している箇所を探します。", { parentToolUseId: "toolu-task" }),
-  toolCall(
-    "Grep",
-    { pattern: "branch", path: file("apps/desktop/src") },
-    {
-      parentToolUseId: "toolu-task",
-      output: "App.ts\nWorktreeGitBadge.ts\nGitDiffPanel.ts",
-    },
-  ),
   toolCall("NotebookEdit", { notebook_path: file("analysis.ipynb"), cell_id: "c3", new_source: "df.describe()" }),
   toolCall("mcp__linear__get_issue", { id: "HIRAMAKE-42" }, { output: '{"title":"Sidebar labels overflow"}' }),
 ];

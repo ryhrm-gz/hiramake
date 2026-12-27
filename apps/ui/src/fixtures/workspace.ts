@@ -213,6 +213,7 @@ export const toolCall = (
     status: "completed",
     output: null,
     parentToolUseId: null,
+    startedAt: at(6),
     at: at(6),
     ...overrides,
   };
@@ -305,6 +306,51 @@ export const typicalTurn = (): ReadonlyArray<TimelineItem> => [
   ),
   turnSummary(),
 ];
+
+/**
+ * A turn that has the agent's subagents at work: two that run, one of them on its first step, one that is done, and one
+ * that failed.
+ */
+export const subagentTurn = (): ReadonlyArray<TimelineItem> => {
+  const start = (toolUseId: string, input: object, overrides: Partial<Omit<ToolCallItem, "inputJson">> = {}) =>
+    toolCall("Agent", input, { id: toolUseId, toolUseId, status: "running", startedAt: at(6), ...overrides });
+  const file = (rel: string) => `${FIXTURE_CWD}/${rel}`;
+  const [draws, state, history] = [
+    { parentToolUseId: "agent-draws" },
+    { parentToolUseId: "agent-state" },
+    { parentToolUseId: "agent-history" },
+  ];
+  return [
+    userMessage("ツールバーのタブにブランチ名も出したい。どこを変えればいいか調べて。", { id: "subagents-ask" }),
+    assistantMessage("画面、アプリとの受け渡し、過去の変更に分けて、並行して調べます。", { id: "subagents-plan" }),
+    start("agent-draws", {
+      description: "ブランチ名の描画箇所を調査",
+      subagent_type: "Explore",
+      prompt: "ブランチ名を画面に描いている箇所をすべて探し、どの状態から値を受け取っているかをまとめてください。",
+    }),
+    start("agent-state", {
+      description: "タブの状態の受け渡しを調査",
+      subagent_type: "general-purpose",
+      prompt: "ページからツールバーのタブへ、どの状態が渡っているかを調べてください。",
+    }),
+    start(
+      "agent-history",
+      { description: "過去の似た変更を確認", subagent_type: "Explore", prompt: "タブの表示を変えた過去のコミットを探してください。" },
+      { status: "completed", output: "4 か所を一緒に変えています。", at: at(54) },
+    ),
+    start(
+      "agent-docs",
+      { description: "外部の資料を確認", prompt: "関連する資料を探してください。" },
+      { status: "error", output: "ネットワークに接続できませんでした。", at: at(12) },
+    ),
+    toolCall("Grep", { pattern: "WorktreeBranch", path: file("apps/ui/src") }, { ...draws, output: "ThreadFooter.ts" }),
+    toolCall("Bash", { command: "git log --oneline -- WorktreeView.ts" }, { ...history, output: "2a6a87e" }),
+    assistantMessage("描画は `ThreadFooter` の下段だけです。値の出どころを続けて確認します。", draws),
+    assistantMessage("4 か所を一緒に変えています。", history),
+    toolCall("Read", { file_path: file("apps/ui/src/state/WorkspaceState.ts") }, { ...draws, status: "running" }),
+    thinking("The tab bar's state is defined in the protocol.", { ...state, streaming: true }),
+  ];
+};
 
 // --- A whole workspace ------------------------------------------------------
 

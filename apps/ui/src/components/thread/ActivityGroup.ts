@@ -3,7 +3,7 @@ import { Command, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { ProviderKind } from "@hiramake/protocol";
-import { AssistantMessageItem, ThinkingItem, ToolCallItem } from "../../state/Timeline";
+import { ThinkingItem, ToolCallItem } from "../../state/Timeline";
 import { defineIcon } from "../icon/Icon";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { type ActivityItem, activityDuration, currentStep, isWithheldThought, summarizeActivity } from "./lib/activity";
@@ -45,7 +45,7 @@ const returnToLine = Command.asNoop(HtmlCommand.Focus.make({ ref: ActivityLine }
 export const ActivityGroup = Html.component({
   name: "ActivityGroup",
   props: Schema.Struct({
-    items: Schema.Array(Schema.Union([ThinkingItem, ToolCallItem, AssistantMessageItem])),
+    items: Schema.Array(Schema.Union([ThinkingItem, ToolCallItem])),
     startedAt: Schema.NullOr(Schema.String),
     active: Schema.Boolean,
     provider: ProviderKind,

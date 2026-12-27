@@ -30,6 +30,8 @@ export type ThreadComposerMessage = typeof ThreadComposerMessage.Type;
 
 export const ThreadComposerEvents = UiSchema.TaggedEnum({
   Failed: { message: Schema.String },
+  /** With a comment, which may be to be sent at once: only a composer on the screen can do that. */
+  Commented: {},
   ClearedError: {},
 });
 
@@ -127,7 +129,8 @@ export const ThreadComposerNoDeps = Html.component({
       }
     },
     // The app sends it, as it knows what becomes of a message during a turn.
-    Commented: ($, comment) => $.evolve({ draft: addComment($.model.draft, comment) }),
+    Commented: ($, comment) =>
+      $.evolve({ draft: addComment($.model.draft, comment) }).emit(ThreadComposerEvents.Commented()),
     SucceededSend: ($, { text }) => $.evolve({ draft: clearDraft($.model.draft, text) }),
     SucceededChange: ($) => $.model,
     FailedAction: ($, { message }) => $.emit(ThreadComposerEvents.Failed({ message })),

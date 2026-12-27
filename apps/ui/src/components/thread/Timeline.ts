@@ -13,6 +13,7 @@ import { withTip } from "../kit/Tip";
 import { ActivityGroup } from "./ActivityGroup";
 import { isActiveEntry, type TimelineEntry, timelineEntries } from "./lib/activity";
 import { KeepAtEnd } from "./lib/KeepAtEnd";
+import { ownItems, subagentItems, subagentSteps } from "./lib/subagents";
 import { arrivingCardClass, risingEntriesClass, threadColumnClass, TIMELINE_ID } from "./lib/styles";
 import { TimelineItemView } from "./TimelineItem";
 import arrowDownSvg from "../icon/svg/arrow-down.svg" with { type: "text" };
@@ -25,8 +26,13 @@ const TimelineListMessage = UiSchema.TaggedEnum({
   ReachedEnd: {},
   LeftEnd: {},
   ClickedLatest: {},
+  ClickedSubagent: { toolUseId: Schema.String },
 });
 type TimelineListMessage = typeof TimelineListMessage.Type;
+
+export const TimelineEvents = UiSchema.TaggedEnum({
+  OpenedSubagent: { toolUseId: Schema.String },
+});
 
 const countSent = (items: ReadonlyArray<TimelineItem>): number =>
   items.reduce((count, item) => (item._tag === "UserMessage" ? count + 1 : count), 0);
@@ -49,10 +55,14 @@ export const TimelineList = Html.component({
   name: "TimelineList",
   props: Schema.Struct({
     items: Schema.Array(TimelineItem),
+    /** What each subagent at work does right now (`subagentSteps`). */
+    steps: Schema.Record(Schema.String, Schema.String),
     provider: ProviderKind,
     cwd: Schema.String,
     /** The turn that runs in the thread, if one does. */
     activeTurnId: Schema.NullOr(Schema.String),
+    /** Whether it is the one on screen, which alone has `TIMELINE_ID`. */
+    shown: Schema.Boolean,
   }),
   model: Schema.Struct({
     /** Whether entries rise into place as they are drawn: not those of a conversation that is only opened. */
@@ -62,6 +72,7 @@ export const TimelineList = Html.component({
     returns: Schema.Int,
   }),
   message: TimelineListMessage,
+  events: TimelineEvents,
 }).make({
   // A thread is first shown once its first message is sent, so that one has only just arrived.
   init: ($) => ({ rising: timelineEntries($.props.items).length <= 1, atEnd: true, returns: 0 }),
@@ -74,11 +85,12 @@ export const TimelineList = Html.component({
     ReachedEnd: ($) => $.evolve({ atEnd: true }),
     LeftEnd: ($) => $.evolve({ atEnd: false }),
     ClickedLatest: ($) => $.evolve({ returns: $.model.returns + 1 }),
+    ClickedSubagent: ($, { toolUseId }) => $.emit(TimelineEvents.OpenedSubagent({ toolUseId })),
   },
   view: (h, { rising, atEnd, returns }) =>
     h.div.class("relative flex-1 min-h-0 flex flex-col").children(
       h.div
-        .attr("id", TIMELINE_ID)
+        .attrs({ id: h.props.shown ? TIMELINE_ID : undefined })
         .class("relative flex-1 min-h-0 flex flex-col overflow-y-auto mask-y-from-[calc(100%-20px)]")
         .onMount(
           KeepAtEnd({ returns }).pipe(
@@ -100,6 +112,7 @@ export const TimelineList = Html.component({
                       .children("下の入力欄からメッセージを送って作業を開始してください。")
                   : timelineEntries(h.props.items).map((entry, index, entries) =>
                       TimelineEntryView(h, entry, {
+                        steps: h.props.steps,
                         provider: h.props.provider,
                         cwd: h.props.cwd,
                         active: isActiveEntry(entry, index === entries.length - 1, h.props.activeTurnId),
@@ -129,7 +142,25 @@ const LatestButton = (h: Html.H<TimelineListMessage>) =>
       }),
     );
 
-/** Follows the thread while it is on screen: `TimelineList` once its items are loaded. */
+const ThreadTimelineMessage = UiSchema.TaggedEnum({
+  ClickedSubagent: { toolUseId: Schema.String },
+});
+
+const openSubagent = {
+  OpenedSubagent: ({ toolUseId }: { readonly toolUseId: string }) =>
+    ThreadTimelineMessage.ClickedSubagent({ toolUseId }),
+};
+
+/**
+ * Follows the thread while it is on screen, once its items are loaded. The thread's own timeline is only hidden while
+ * that of a subagent is shown, so that the user comes back to where they were in it.
+ *
+ * ```
+ * div
+ * ├─ div  TimelineList (hidden while a subagent's is shown)
+ * └─ TimelineList (of `subagent`)
+ * ```
+ */
 export const ThreadTimeline = Html.component({
   name: "ThreadTimeline",
   props: Schema.Struct({
@@ -138,39 +169,75 @@ export const ThreadTimeline = Html.component({
     cwd: Schema.String,
     /** The turn that runs in the thread, if one does. */
     activeTurnId: Schema.NullOr(Schema.String),
+    /** The subagent whose thread is shown in place of the thread's own. */
+    subagent: Schema.NullOr(Schema.String),
   }),
   model: Schema.Null,
-  message: Schema.Never,
+  message: ThreadTimelineMessage,
+  events: TimelineEvents,
   queries: {
     items: { query: LiveThread, args: ({ props }) => ({ threadId: props.threadId }) },
   },
 }).make({
   init: () => null,
-  update: ($) => $.model,
+  update: {
+    ClickedSubagent: ($, { toolUseId }) => $.emit(TimelineEvents.OpenedSubagent({ toolUseId })),
+  },
   view: (h) =>
     AsyncResult.match(h.queries.items, {
       onInitial: () => LoadingState(h, "会話を読み込み中…"),
       onFailure: () => CenterState(h, { text: "会話を読み込めませんでした。", alert: true }),
-      onSuccess: ({ value: items }) =>
-        TimelineList(h, {
-          props: {
-            items,
-            provider: h.props.provider,
-            cwd: h.props.cwd,
-            activeTurnId: h.props.activeTurnId,
-          },
-        }),
+      onSuccess: ({ value: items }) => {
+        const { provider, cwd, activeTurnId, subagent } = h.props;
+        const steps = subagentSteps(items, cwd);
+        const inSubagent = subagent === null ? null : subagentItems(items, subagent);
+        return h.div.class("flex-1 min-h-0 flex flex-col").children(
+          h.div
+            .key("own")
+            .class(inSubagent === null ? "flex-1 min-h-0 flex flex-col" : "hidden")
+            .children(
+              TimelineList(h, {
+                key: "own",
+                props: { items: ownItems(items), steps, provider, cwd, activeTurnId, shown: inSubagent === null },
+                onEmit: openSubagent,
+              }),
+            ),
+          inSubagent !== null &&
+            TimelineList(h, {
+              key: `subagent:${subagent}`,
+              props: { items: inSubagent, steps, provider, cwd, activeTurnId, shown: true },
+              onEmit: openSubagent,
+            }),
+        );
+      },
     }),
 });
 
+const stepOf = (item: TimelineItem, steps: { readonly [toolUseId: string]: string }): string | undefined =>
+  item._tag === "ToolCall" ? steps[item.toolUseId] : undefined;
+
 /** An item by itself, or a run of activity folded into a line. */
-const TimelineEntryView = <M>(
-  h: Html.H<M>,
+const TimelineEntryView = (
+  h: Html.H<TimelineListMessage>,
   entry: TimelineEntry,
-  { provider, cwd, active }: { readonly provider: ProviderKind; readonly cwd: string; readonly active: boolean },
+  {
+    steps,
+    provider,
+    cwd,
+    active,
+  }: {
+    readonly steps: { readonly [toolUseId: string]: string };
+    readonly provider: ProviderKind;
+    readonly cwd: string;
+    readonly active: boolean;
+  },
 ) =>
   entry._tag === "Single"
-    ? TimelineItemView(h, { key: entry.id, props: { item: entry.item, provider, cwd } })
+    ? TimelineItemView(h, {
+        key: entry.id,
+        props: { item: entry.item, provider, cwd, step: stepOf(entry.item, steps) },
+        onEmit: { OpenedSubagent: ({ toolUseId }) => TimelineListMessage.ClickedSubagent({ toolUseId }) },
+      })
     : ActivityGroup(h, {
         key: entry.id,
         props: { items: entry.items, startedAt: entry.startedAt, active, provider, cwd },

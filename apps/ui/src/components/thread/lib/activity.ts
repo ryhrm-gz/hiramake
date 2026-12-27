@@ -8,8 +8,8 @@ import {
 import type { AssistantMessageItem, ThinkingItem, TimelineItem, ToolCallItem } from "../../../state/Timeline";
 import { durationLabel } from "../../kit/lib/durationLabel";
 
-/** What the agent does on its way to an answer: its thoughts, its tool calls, and all that its subagents do and say. */
-export type ActivityItem = ThinkingItem | ToolCallItem | AssistantMessageItem;
+/** What the agent does on its way to an answer: its thoughts, and its tool calls but for those of subagents. */
+export type ActivityItem = ThinkingItem | ToolCallItem;
 
 /** What the timeline shows as one: an item, or the run of activity between two of them. */
 export type TimelineEntry =
@@ -18,23 +18,33 @@ export type TimelineEntry =
       readonly _tag: "Activity";
       readonly id: string;
       readonly items: ReadonlyArray<ActivityItem>;
-      /** When the message before it was sent or finished; null if no message of its turn is right before it. */
+      /** When the message before it was sent or finished, or the subagent before it started; null without one in its turn. */
       readonly startedAt: string | null;
     };
 
+/** A call that starts a subagent. It is an entry of its own, which opens the subagent's thread. */
+export const isSubagentCall = (item: TimelineItem): item is ToolCallItem =>
+  item._tag === "ToolCall" && parsedToolCall(item)._tag === "Agent";
+
 const isActivity = (item: TimelineItem): item is ActivityItem =>
-  item._tag === "Thinking" ||
-  item._tag === "ToolCall" ||
-  (item._tag === "AssistantMessage" && item.parentToolUseId !== null);
+  item._tag === "Thinking" || (item._tag === "ToolCall" && !isSubagentCall(item));
 
 /** A thought that is over and whose text the provider kept to itself: there is nothing of it to show. */
 export const isWithheldThought = (item: TimelineItem): boolean =>
   item._tag === "Thinking" && !item.streaming && item.text.trim() === "";
 
-const startOf = (before: TimelineItem | undefined, first: ActivityItem): string | null =>
-  (before?._tag === "UserMessage" || before?._tag === "AssistantMessage") && before.turnId === first.turnId
-    ? before.at
-    : null;
+const startOf = (before: TimelineItem | undefined, first: ActivityItem): string | null => {
+  switch (before?._tag) {
+    case "UserMessage":
+    case "AssistantMessage":
+      return before.turnId === first.turnId ? before.at : null;
+    // The agent did not wait for the subagent, or that would be over later than what came after it.
+    case "ToolCall":
+      return before.turnId === first.turnId ? before.startedAt : null;
+    default:
+      return null;
+  }
+};
 
 /** Gathers each run of activity into one entry, named after its first item, so it stays the same as it grows. */
 export const timelineEntries = (items: ReadonlyArray<TimelineItem>): ReadonlyArray<TimelineEntry> => {
@@ -55,7 +65,10 @@ export const timelineEntries = (items: ReadonlyArray<TimelineItem>): ReadonlyArr
   return entries;
 };
 
-const isUnderWay = (item: ActivityItem): boolean =>
+/** What a subagent does and says, one of which is the step it is on. */
+export type StepItem = ActivityItem | AssistantMessageItem;
+
+const isUnderWay = (item: StepItem): boolean =>
   item._tag === "ToolCall" ? item.status === "running" : item.streaming;
 
 /** Whether the running turn is at work in `entry`: it is the last there is, or something in it is not over yet. */
@@ -141,7 +154,7 @@ export const toolSources = (
 
 /** The step the agent is on, or was on last: what still runs goes before what came after it. */
 export const currentStep = (
-  items: ReadonlyArray<ActivityItem>,
+  items: ReadonlyArray<StepItem>,
   cwd: string,
 ): { readonly label: string; readonly subject: string | null } => {
   const item = Option.getOrElse(Arr.findLast(items, isUnderWay), () => items.at(-1)!);
@@ -150,7 +163,7 @@ export const currentStep = (
     case "Thinking":
       return { label: underWay ? "思考中" : "思考", subject: null };
     case "AssistantMessage":
-      return { label: underWay ? "サブエージェントが応答中" : "サブエージェントの応答", subject: null };
+      return { label: underWay ? "応答中" : "応答", subject: null };
     case "ToolCall": {
       const parsed = parsedToolCall(item);
       const verb = toolVerb(parsed._tag);
@@ -168,7 +181,6 @@ export const summarizeActivity = (
   let commands = 0;
   let searches = 0;
   let pages = 0;
-  let agents = 0;
   let others = 0;
   let failed = 0;
   for (const item of items) {
@@ -201,8 +213,6 @@ export const summarizeActivity = (
         pages++;
         break;
       case "Agent":
-        agents++;
-        break;
       case "Todo":
       case "TaskCreate":
       case "TaskUpdate":
@@ -219,11 +229,14 @@ export const summarizeActivity = (
     read.size > 0 && `ファイルを ${read.size} 件読み取り`,
     searches > 0 && `${searches} 回検索`,
     pages > 0 && `ページを ${pages} 件取得`,
-    agents > 0 && `サブエージェントを ${agents} 回実行`,
     others > 0 && `ツールを ${others} 回使用`,
   ].filter((part) => part !== false);
   return { text: parts.length > 0 ? parts.join("、") : "思考", failed };
 };
+
+/** The whole seconds from one time to another. */
+export const secondsBetween = (from: string, to: string): number =>
+  Math.floor((epochMillis(to) - epochMillis(from)) / 1000);
 
 const epochMillis = (at: string): number => DateTime.toEpochMillis(DateTime.makeUnsafe(at));
 

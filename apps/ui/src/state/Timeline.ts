@@ -10,6 +10,8 @@ export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   gitAction: Schema.optional(GitAction),
   /** The thread whose agent sent it, in the user's place. */
   fromThread: Schema.optional(Schema.String),
+  /** The agent gave it to a subagent, whose thread it is the first message of. */
+  delegated: Schema.optional(Schema.Boolean),
   at: Schema.String,
 });
 export type UserMessageItem = typeof UserMessageItem.Type;
@@ -44,6 +46,7 @@ export const ToolCallItem = Schema.TaggedStruct("ToolCall", {
   output: Schema.NullOr(Schema.String),
   cut: Schema.optional(PreviewCut),
   parentToolUseId: Schema.NullOr(Schema.String),
+  startedAt: Schema.String,
   at: Schema.String,
 });
 export type ToolCallItem = typeof ToolCallItem.Type;
@@ -164,6 +167,9 @@ const closeTurn = (items: Array<TimelineItem>): void => {
 const findStreaming = (items: ReadonlyArray<TimelineItem>, tag: StreamedItem["_tag"], source: Source): number =>
   items.findLastIndex((item) => isStreaming(item, source, tag));
 
+const findToolCall = (items: ReadonlyArray<TimelineItem>, toolUseId: string): number =>
+  items.findLastIndex((item) => item._tag === "ToolCall" && item.toolUseId === toolUseId);
+
 const otherThan = (tag: StreamedItem["_tag"]): StreamedItem["_tag"] =>
   tag === "Thinking" ? "AssistantMessage" : "Thinking";
 
@@ -251,8 +257,17 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
         inputJson: formatJson(event.input),
         status: "running",
         output: null,
+        startedAt: at,
         at,
       });
+      return true;
+    }
+    case "SubagentResumed": {
+      const index = findToolCall(items, event.toolUseId);
+      const existing = items[index];
+      if (existing?._tag !== "ToolCall") return false;
+      const { cut: _, ...call } = existing;
+      items[index] = { ...call, status: "running", output: null, startedAt: at, at };
       return true;
     }
     case "ToolCompleted": {
@@ -261,7 +276,7 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
         output: event.output,
         ...(event.cut !== undefined ? { cut: { seq: stored.seq, ...event.cut } } : {}),
       };
-      const index = items.findLastIndex((item) => item._tag === "ToolCall" && item.toolUseId === event.toolUseId);
+      const index = findToolCall(items, event.toolUseId);
       const existing = items[index];
       if (existing?._tag === "ToolCall") {
         items[index] = { ...existing, status, ...output, at };
@@ -275,6 +290,7 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
           inputJson: "{}",
           status,
           ...output,
+          startedAt: at,
           at,
         });
       }

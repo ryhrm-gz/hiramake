@@ -10,19 +10,19 @@ import { assistantMessage, at, thinking, toolCall, turnSummary, userMessage } fr
 
 const read = (path: string) => toolCall("Read", { file_path: path });
 
-test("what the agent does between two messages is one entry, with all of its subagents' work", () => {
+test("what the agent does between two messages is one entry, and each subagent one of its own", () => {
   const ask = userMessage("go", { at: at(3) });
-  const steps = [
-    thinking("Hm"),
-    toolCall("Task", { description: "Look" }),
-    assistantMessage("Found it", { parentToolUseId: "tu-agent" }),
-  ];
+  const steps = [thinking("Hm"), read("/repo/b.ts")];
+  const agent = toolCall("Task", { description: "Look" }, { startedAt: at(8), at: at(15) });
+  const meanwhile = [read("/repo/c.ts")];
   const reply = assistantMessage("Halfway", { at: at(20) });
   const more = [read("/repo/a.ts")];
   const summary = turnSummary();
-  expect(timelineEntries([ask, ...steps, reply, ...more, summary])).toEqual([
+  expect(timelineEntries([ask, ...steps, agent, ...meanwhile, reply, ...more, summary])).toEqual([
     { _tag: "Single", id: ask.id, item: ask },
     { _tag: "Activity", id: steps[0]!.id, items: steps, startedAt: at(3) },
+    { _tag: "Single", id: agent.id, item: agent },
+    { _tag: "Activity", id: meanwhile[0]!.id, items: meanwhile, startedAt: at(8) },
     { _tag: "Single", id: reply.id, item: reply },
     { _tag: "Activity", id: more[0]!.id, items: more, startedAt: at(20) },
     { _tag: "Single", id: summary.id, item: summary },
@@ -58,11 +58,10 @@ test("the totals count files once and name every kind of work", () => {
       toolCall("Grep", { pattern: "x" }),
       toolCall("WebSearch", { query: "x" }),
       toolCall("WebFetch", { url: "https://effect.website" }),
-      toolCall("Task", { description: "Look" }),
       toolCall("mcp__linear__get_issue", { id: "1" }),
     ]),
   ).toEqual({
-    text: "コマンドを 2 回実行、ファイルを 1 件編集、ファイルを 2 件読み取り、2 回検索、ページを 1 件取得、サブエージェントを 1 回実行、ツールを 1 回使用",
+    text: "コマンドを 2 回実行、ファイルを 1 件編集、ファイルを 2 件読み取り、2 回検索、ページを 1 件取得、ツールを 1 回使用",
     failed: 1,
   });
   expect(summarizeActivity([thinking("Hm")])).toEqual({ text: "思考", failed: 0 });
@@ -82,7 +81,7 @@ test("the current step is the last one that still runs, or else the last one", (
 
 test("an entry is active while its turn runs and is at work in it", () => {
   const [done] = timelineEntries([read("/repo/a.ts")]);
-  const [running] = timelineEntries([toolCall("Task", { description: "Look" }, { status: "running" })]);
+  const [running] = timelineEntries([toolCall("Bash", { command: "ls" }, { status: "running" })]);
   expect(isActiveEntry(done!, true, "turn-1")).toBe(true);
   expect(isActiveEntry(done!, false, "turn-1")).toBe(false);
   expect(isActiveEntry(running!, false, "turn-1")).toBe(true);

@@ -165,9 +165,13 @@ test("ThreadComposer takes a comment into the draft, and has the app send it", (
     Effect.gen(function* () {
       const { s, shown } = yield* makeScene();
       const passage = "It works.";
-      s.childEmit(SelectionComment, SelectionCommentEvents.Commented({ passage, comment: "Does it?", send: false }));
+      s.childEmit(SelectionComment, SelectionCommentEvents.Commented({ passage, comment: "Does it?", send: false })).emitted(
+        ThreadComposerEvents.Commented(),
+      );
       expect(shown().draft).toMatchObject({ text: "> It works.\n\nDoes it?", quotes: ["> It works."], submits: 0 });
-      s.childEmit(SelectionComment, SelectionCommentEvents.Commented({ passage, comment: "Show me", send: true }));
+      s.childEmit(SelectionComment, SelectionCommentEvents.Commented({ passage, comment: "Show me", send: true })).emitted(
+        ThreadComposerEvents.Commented(),
+      );
       s.expectNone();
       expect(shown().draft).toMatchObject({
         text: "> It works.\n\nDoes it?\n\n> It works.\n\nShow me",

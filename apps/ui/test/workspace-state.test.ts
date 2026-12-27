@@ -125,6 +125,7 @@ test("projects a full thread round trip including deltas, tool call, approval, a
       status: "completed",
       output: "a.txt\nb.txt",
       parentToolUseId: null,
+      startedAt: "2026-12-13T10:00:07.000Z",
       at: "2026-12-13T10:00:10.000Z",
     },
     {

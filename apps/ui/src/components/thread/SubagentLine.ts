@@ -1,0 +1,61 @@
+import type { Html } from "effect/ui/html";
+import { Button } from "effect/ui/kit";
+import { type ToolCallItem, toolCallStatusLabel } from "../../state/Timeline";
+import { defineIcon } from "../icon/Icon";
+import { LoadingIcon } from "../icon/LoadingIcon";
+import { durationLabel } from "../kit/lib/durationLabel";
+import { subagentBadgeClass } from "../kit/lib/styles";
+import { Elapsed } from "./Elapsed";
+import { secondsBetween } from "./lib/activity";
+import { subagentOf } from "./lib/subagents";
+import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
+import sparklesSvg from "../icon/svg/sparkles.svg" with { type: "text" };
+
+const AgentIcon = defineIcon(sparklesSvg, { size: 14 });
+const OpenIcon = defineIcon(chevronRightSvg, { size: 12 });
+
+/**
+ * `button`: a subagent in the timeline of the agent that started it, which opens its thread. While it is at work, it
+ * says what the subagent does right now.
+ */
+export const SubagentLine = <M>(
+  h: Html.H<M>,
+  { item, step, onPress }: { readonly item: ToolCallItem; readonly step: string | undefined; readonly onPress: M },
+) => {
+  const { name, type } = subagentOf(item);
+  return Button(h, { onPress })
+    .attr("data-testid", "subagent")
+    .class(
+      "group/subagent flex items-center gap-2 w-full min-h-5 px-2 rounded-md text-start text-sm text-tx-2 cursor-pointer hover:text-tx focus-visible:outline-2 focus-visible:outline-bl",
+    )
+    .children(
+      item.status === "running"
+        ? LoadingIcon(h, { size: 14 }).class("text-bl")
+        : h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex").children(AgentIcon(h)),
+      h.span.class("sr-only").children("サブエージェント"),
+      h.span.attr("title", name).class("min-w-0 truncate text-tx").children(name),
+      type !== null && h.span.class("shrink-0", subagentBadgeClass).children(type),
+      step !== undefined && h.span.attr("title", step).class("flex-1 min-w-0 truncate text-xs").children(step),
+      h.span
+        .attr("aria-hidden", "true")
+        .class(
+          "shrink-0 inline-flex opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/subagent:opacity-100 group-focus-visible/subagent:opacity-100",
+        )
+        .children(OpenIcon(h)),
+      SubagentEnd(h, item),
+    );
+};
+
+/** `span`: how long it took, or has been at work, or that it failed or was cut short. */
+const SubagentEnd = <M>(h: Html.H<M>, { toolUseId, status, startedAt, at }: ToolCallItem) => {
+  const end = h.span.class("ml-auto shrink-0 text-xs tabular-nums", status === "error" && "text-re-tx");
+  switch (status) {
+    case "running":
+      return end.children(Elapsed(h, { key: `elapsed:${toolUseId}`, props: { since: startedAt } }));
+    case "completed":
+      return end.children(durationLabel(secondsBetween(startedAt, at)));
+    case "error":
+    case "interrupted":
+      return end.children(toolCallStatusLabel(status));
+  }
+};

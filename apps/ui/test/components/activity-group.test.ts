@@ -56,7 +56,7 @@ test("the button at an activity's end closes it and goes back to its line", () =
 
 test("TimelineList folds activity into one entry, and stays where it is as it grows", () => {
   Effect.gen(function* () {
-    const list = { provider: "claude", cwd: "/repo", activeTurnId: "turn-1" } as const;
+    const list = { provider: "claude", cwd: "/repo", activeTurnId: "turn-1", steps: {}, shown: true } as const;
     const ask = userMessage("go", { at: at(3) });
     const s = yield* HtmlScene.make(TimelineList, { ...list, items: [ask] });
     s.expectMount(KeepAtEnd({ returns: 0 }))

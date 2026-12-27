@@ -114,6 +114,21 @@ test("what several subagents write at once stays with each of them", () => {
   ]);
 });
 
+test("a subagent that goes on after it was done runs again, and is done again", () => {
+  const call = { ...turn, toolUseId: "tu-1" };
+  const events = [
+    { _tag: "ToolStarted", ...call, name: "Agent", input: {} },
+    { _tag: "ToolCompleted", ...call, isError: false, output: "One", cut: { tail: "e", omittedChars: 1 } },
+    { _tag: "SubagentResumed", ...call },
+  ] as const;
+  const [resumed] = applyToTimeline([], log(...events));
+  expect(resumed).toMatchObject({ id: "seq-1", status: "running", output: null });
+  expect(resumed).not.toHaveProperty("cut");
+  const done = { _tag: "ToolCompleted", ...call, isError: false, output: "Two" } as const;
+  expect(applyToTimeline([], log(...events, done))).toMatchObject([{ status: "completed", output: "Two" }]);
+  expect(applyToTimeline([], log({ _tag: "SubagentResumed", ...call }))).toEqual([]);
+});
+
 test("a tool that never told its end is over with its turn, or with the thread", () => {
   const started = { _tag: "ToolStarted", ...turn, toolUseId: "tu-1", name: "Bash", input: {} } as const;
   const summary = { _tag: "TurnCompleted", ...turn, status: "error" } as const;

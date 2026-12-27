@@ -16,6 +16,7 @@ import {
   makeThread,
   sampleProviderCatalog,
   sessionRebuilt,
+  subagentTurn,
   thinking,
   toolCall,
   turnSummary,
@@ -196,6 +197,34 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       assistantMessage("原因の見当がついたので、もう一度実行します。", { at: at(20) }),
       thinking("The fixture's clock is off by one second.", { at: at(22) }),
       toolCall("Bash", { command: "bun test apps/desktop/test/ui/timeline.test.ts" }, { status: "running" }),
+    ]),
+  },
+  /** Subagents at work, one that is done and one that failed. */
+  subagents: { props: runningProps, layer: withItems(subagentTurn()) },
+  /** The thread of a subagent, in place of the thread's own. */
+  subagentThread: {
+    props: runningProps,
+    messages: [ThreadPanelMessage.OpenedSubagent({ toolUseId: "agent-draws" })],
+    layer: withItems(subagentTurn()),
+  },
+  /** The thread of one that failed, once its turn is over. */
+  subagentFailed: {
+    props: { thread: makeThread(), connected: true, ...claudeProps },
+    messages: [ThreadPanelMessage.OpenedSubagent({ toolUseId: "agent-docs" })],
+    layer: withItems([
+      ...subagentTurn().map((item) => (item._tag === "ToolCall" && item.status === "running" ? { ...item, status: "interrupted" as const } : item)),
+      turnSummary({ status: "interrupted" }),
+    ]),
+  },
+  /** More subagents than there is room for, with long names, next to a plan. */
+  subagentsMany: {
+    props: runningProps,
+    layer: withItems([
+      ...subagentTurn(),
+      toolCall("TodoWrite", { todos: [{ content: "調査の結果をまとめる", status: "in_progress" }] }),
+      ...Array.from({ length: 12 }, (_, i) =>
+        toolCall("Agent", { description: `${i + 1} 番目の調査。`.repeat(6), subagent_type: "general-purpose" }, { status: "running" }),
+      ),
     ]),
   },
   /** On the second step of its plan. */
