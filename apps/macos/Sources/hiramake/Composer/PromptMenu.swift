@@ -55,17 +55,13 @@ struct PromptMenu: View {
   }
 }
 
+/// The card of any other menu (`GlassMenu`).
 private struct Popup: ViewModifier {
   func body(content: Content) -> some View {
     content
       .frame(maxWidth: .infinity, alignment: .leading)
-      .clipShape(.rect(cornerRadius: 12))
-      .background {
-        RoundedRectangle(cornerRadius: 12)
-          .fill(Flexoki.bg2)
-          .strokeBorder(Flexoki.ui2)
-          .shadow(color: .black.opacity(0.24), radius: 12, y: 8)
-      }
+      .clipShape(.rect(cornerRadius: 14))
+      .glassCard()
   }
 }
 
@@ -77,7 +73,7 @@ private struct MenuNotice: View {
     Text(text)
       .foregroundStyle(Flexoki.tx2)
       .fixedSize(horizontal: false, vertical: true)
-      .padding(.horizontal, 12)
+      .padding(.horizontal, ModelMenuLayout.padding + 10)
       .padding(.vertical, 10)
   }
 }
@@ -93,8 +89,6 @@ private struct SuggestionList: View {
   /// Where the pointer was when it last picked a row. A list that scrolls under a resting one keeps the keys' row.
   @State private var pointer = NSEvent.mouseLocation
 
-  private static let rowHeight = 32.0
-
   var body: some View {
     let completion = model.completion
     let headings = SuggestionHeading.all(in: completion.suggestions)
@@ -105,7 +99,6 @@ private struct SuggestionList: View {
             let isHighlighted = index == completion.highlighted
             if let heading = headings[index] { SuggestionHeading(text: heading) }
             SuggestionRow(suggestion: suggestion, isHighlighted: isHighlighted)
-              .frame(height: Self.rowHeight)
               .anchorPreference(key: HighlightedRow.self, value: .bounds) { isHighlighted ? $0 : nil }
               .onContinuousHover { phase in
                 guard case .active = phase, NSEvent.mouseLocation != pointer else { return }
@@ -115,13 +108,13 @@ private struct SuggestionList: View {
               .onTapGesture { model.textView?.pick(suggestion) }
           }
         }
-        .padding(4)
+        .padding(.vertical, ModelMenuLayout.padding)
       }
       .scrollBounceBehavior(.basedOnSize)
       .frame(
         height: min(
-          CGFloat(completion.suggestions.count) * Self.rowHeight + CGFloat(headings.count) * SuggestionHeading.height
-            + 8, maxHeight)
+          CGFloat(completion.suggestions.count) * ModelMenuLayout.rowHeight
+            + CGFloat(headings.count) * SuggestionHeading.height + 2 * ModelMenuLayout.padding, maxHeight)
       )
       .onChange(of: completion.picked) { _, picked in
         if let picked { list.scrollTo(picked) }
@@ -144,7 +137,7 @@ private struct SuggestionHeading: View {
     Text(text)
       .font(.system(size: 11, weight: .medium))
       .foregroundStyle(Flexoki.tx2)
-      .padding(.horizontal, 8)
+      .padding(.horizontal, ModelMenuLayout.padding + 10)
       .frame(maxWidth: .infinity, alignment: .leading)
       .frame(height: Self.height)
       .accessibilityAddTraits(.isHeader)
@@ -171,22 +164,18 @@ private struct SuggestionRow: View {
   let isHighlighted: Bool
 
   var body: some View {
-    HStack(spacing: 8) {
+    MenuRow(isHighlighted: isHighlighted) {
       switch suggestion {
       case .model(let provider, _): ProviderLogo(provider: provider, size: 14)
       case .thread(let thread): ProviderLogo(provider: thread.provider, size: 14)
       case .file, .skill: icon.image(size: 14).foregroundStyle(Flexoki.tx2)
       }
       Text(suggestion.mention.name).truncationMode(.tail).layoutPriority(1)
-      Text(description).truncationMode(.tail).foregroundStyle(Flexoki.tx2)
+      Text(description).font(.system(size: 12)).truncationMode(.tail).foregroundStyle(Flexoki.tx2)
       Spacer(minLength: 0)
       if case .thread(let thread) = suggestion { ThreadActivity(thread: thread).layoutPriority(2) }
     }
-    .lineLimit(1)
-    .padding(.horizontal, 8)
-    .frame(maxHeight: .infinity)
-    .background(isHighlighted ? Flexoki.ui : .clear, in: .rect(cornerRadius: 8))
-    .contentShape(.rect)
+    .menuText()
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(isHighlighted ? [.isButton, .isSelected] : .isButton)
   }

@@ -80,8 +80,8 @@ extension View {
   /// The box around text to type.
   func fieldBox() -> some View {
     padding(6)
-      .background(Flexoki.bg, in: .rect(cornerRadius: 6))
-      .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Flexoki.ui2) }
+      .background(Flexoki.bg, in: .rect(cornerRadius: 8))
+      .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Flexoki.ui2) }
   }
 }
 

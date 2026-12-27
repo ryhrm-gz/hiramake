@@ -145,11 +145,11 @@ private struct ProjectRow: View, @MainActor Equatable {
       Spacer(minLength: 0)
       if project.collapsed && !showsActions {
         if project.approvalCount > 0 {
-          ApprovalsText(count: project.approvalCount)
-            .fontWeight(.medium)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(Flexoki.yeBg2, in: .capsule)
+          // As in the row of a worktree, which is folded away.
+          HStack(spacing: 6) {
+            WaitingIcon().accessibilityHidden(true)
+            ApprovalsText(count: project.approvalCount)
+          }
         } else if project.unreadCount > 0 {
           UnreadDot(count: project.unreadCount)
         }
@@ -431,7 +431,7 @@ private struct SidebarIconButtonStyle: ButtonStyle {
       configuration.label
         .foregroundStyle(isLit ? Flexoki.tx : Flexoki.tx2)
         .frame(width: 28, height: 28)
-        .background(isLit ? Flexoki.ui : .clear, in: .rect(cornerRadius: isRound ? 14 : 6))
+        .background(isLit ? Flexoki.ui : .clear, in: .rect(cornerRadius: isRound ? 14 : 8))
         .contentShape(.rect)
         .opacity(isEnabled ? 1 : 0.45)
         .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1)

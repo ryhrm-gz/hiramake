@@ -74,7 +74,7 @@ private struct KeyedLabel: View {
   }
 }
 
-/// The page's small buttons (`buttonClass` in `apps/ui`).
+/// The page's buttons (`buttonClass` in `apps/ui`).
 private struct CommentButtonStyle: ButtonStyle {
   enum Tone { case quiet, secondary, primary }
 
@@ -91,12 +91,12 @@ private struct CommentButtonStyle: ButtonStyle {
     var body: some View {
       let isLit = isHovered && isEnabled
       configuration.label
-        .font(.system(size: 12, weight: .medium))
+        .font(.system(size: 13, weight: .medium))
         .foregroundStyle(tone == .primary ? Flexoki.bg : tone == .secondary || isLit ? Flexoki.tx : Flexoki.tx2)
-        .padding(.horizontal, 10)
-        .frame(height: 26)
+        .padding(.horizontal, 12)
+        .frame(height: 36)
         .background(ground(isLit: isLit), in: .rect(cornerRadius: 8))
-        .overlay { if tone == .secondary { RoundedRectangle(cornerRadius: 8).strokeBorder(Flexoki.ui3) } }
+        .overlay { if tone == .secondary { RoundedRectangle(cornerRadius: 8).strokeBorder(Flexoki.ui2) } }
         .contentShape(.rect(cornerRadius: 8))
         .opacity(!isEnabled ? 0.45 : tone == .primary && isLit ? 0.85 : 1)
         .onHover { isHovered = $0 }
