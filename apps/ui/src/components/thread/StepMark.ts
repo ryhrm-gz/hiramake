@@ -1,0 +1,32 @@
+import type { Html } from "effect/ui/html";
+import { type TodoStatus, todoStatusLabel } from "../../parsers/ToolCallParser";
+import { CloseIcon } from "../icon/glyphs";
+import { defineIcon } from "../icon/Icon";
+import checkSvg from "../icon/svg/check.svg" with { type: "text" };
+
+const DoneIcon = defineIcon(checkSvg, { size: 14 });
+
+/** `span`: how far a step of a plan is, in the plan's card and in the call that set it. */
+export const StepMark = <M>(h: Html.H<M>, status: TodoStatus) =>
+  h.span
+    .class("shrink-0 inline-flex items-center justify-center size-3.5")
+    .children(mark(h, status), h.span.class("sr-only").children(todoStatusLabel(status)));
+
+/**
+ * A check once the step is done, a dot while the agent is on it, and a ring before. The dot stands still, as a call goes
+ * on saying that a step is under way long after it was.
+ */
+const mark = <M>(h: Html.H<M>, status: TodoStatus) => {
+  switch (status) {
+    case "done":
+      return DoneIcon(h).class("text-gr");
+    case "running":
+      return h.span.class("size-2.5 rounded-full bg-bl");
+    case "pending":
+      return h.span.class("size-2.5 rounded-full border-[1.5px] border-tx-3");
+    case "failed":
+      return CloseIcon(h).class("text-re");
+    case "skipped":
+      return h.span.class("w-2.5 h-0.5 bg-tx-3");
+  }
+};

@@ -3,17 +3,14 @@ import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Collapsible } from "effect/ui/kit";
-import { type TodoStatus, todoStatusLabel } from "../../parsers/ToolCallParser";
 import { LiveThread } from "../../state/LiveThread";
 import { defineIcon } from "../icon/Icon";
-import { CloseIcon } from "../icon/glyphs";
 import { activePlan, type PlanStep } from "./lib/plan";
 import { ShowStep } from "./lib/ShowStep";
 import { arrivingCardClass, onComposerCardClass, threadColumnClass } from "./lib/styles";
-import checkSvg from "../icon/svg/check.svg" with { type: "text" };
+import { StepMark } from "./StepMark";
 import chevronDownSvg from "../icon/svg/chevron-down.svg" with { type: "text" };
 
-const DoneIcon = defineIcon(checkSvg, { size: 14 });
 const ChevronIcon = defineIcon(chevronDownSvg, { size: 14 });
 
 const ThreadPlanMessage = UiSchema.TaggedEnum({
@@ -127,24 +124,6 @@ const PlanStepRow = (h: H, { label, status }: PlanStep, index: number) =>
     .attrs({ "aria-current": status === "running" ? "step" : undefined })
     .class("flex items-center gap-2.5 h-8 text-sm", status === "running" ? "font-medium text-tx" : "text-tx-2")
     .children(
-      h.span
-        .class("shrink-0 inline-flex items-center justify-center size-3.5")
-        .children(StepMark(h, status), h.span.class("sr-only").children(todoStatusLabel(status))),
+      StepMark(h, status),
       h.span.attr("title", label).class("min-w-0 truncate").children(label),
     );
-
-/** A check once the step is done, a dot while the agent is on it, and a ring before. */
-const StepMark = (h: H, status: TodoStatus) => {
-  switch (status) {
-    case "done":
-      return DoneIcon(h).class("text-gr");
-    case "running":
-      return h.span.class("size-2.5 rounded-full bg-bl");
-    case "pending":
-      return h.span.class("size-2.5 rounded-full border-[1.5px] border-tx-3");
-    case "failed":
-      return CloseIcon(h).class("text-re");
-    case "skipped":
-      return h.span.class("w-2.5 h-0.5 bg-tx-3");
-  }
-};

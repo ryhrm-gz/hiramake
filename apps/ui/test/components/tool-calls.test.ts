@@ -424,17 +424,17 @@ test("subagent and notebook calls show their options and what they are given", (
 test("a todo list marks how far each item is", () => {
   Effect.gen(function* () {
     const statuses = [
-      ["completed", "✓"],
-      ["in_progress", "●"],
-      ["failed", "✕"],
-      ["skipped", "–"],
-      ["pending", "○"],
+      ["completed", "完了"],
+      ["in_progress", "進行中"],
+      ["failed", "失敗"],
+      ["skipped", "スキップ"],
+      ["pending", "未着手"],
     ] as const;
     const s = yield* openedInput("TodoWrite", {
       todos: statuses.map(([status]) => ({ content: `Item ${status}`, status })),
     });
     const rows = s.all(HtmlLocator.role("listitem").pipe(Locator.inside(Locator.testId("tool-todo-list"))));
-    expect(rows.map(Locator.textOf)).toEqual(statuses.map(([status, symbol]) => `${symbol}Item ${status}`));
+    expect(rows.map(Locator.textOf)).toEqual(statuses.map(([status, label]) => `${label}Item ${status}`));
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

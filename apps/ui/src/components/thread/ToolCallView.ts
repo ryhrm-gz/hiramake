@@ -7,10 +7,10 @@ import {
   type ParsedToolInput,
   summarizeToolInput,
   type TextDiffRow,
-  type TodoStatus,
 } from "../../parsers/ToolCallParser";
 import { LINE_NUMBER, LINE_SIGN, UNQUOTED } from "../comment/lib/commentable";
 import { codeBlockClass } from "../kit/lib/styles";
+import { StepMark } from "./StepMark";
 
 const diffCollapsedClass = "py-0.5 px-2.5 text-2xs text-tx-2 bg-bg-2 border-y border-ui select-none";
 const frameClass = "bg-bg border border-ui rounded-lg overflow-hidden";
@@ -72,21 +72,6 @@ const diffSignTone = (kind: DiffLineKind) => {
       return "bg-re-bg-2 text-re-tx";
     default:
       return "text-tx-3";
-  }
-};
-
-const todoMarkerInfo = (status: TodoStatus) => {
-  switch (status) {
-    case "done":
-      return { symbol: "✓", tone: "text-gr-tx" };
-    case "running":
-      return { symbol: "●", tone: "text-bl-tx" };
-    case "failed":
-      return { symbol: "✕", tone: "text-re-tx" };
-    case "skipped":
-      return { symbol: "–", tone: "text-tx-2" };
-    case "pending":
-      return { symbol: "○", tone: "text-tx-2" };
   }
 };
 
@@ -531,23 +516,22 @@ const NotebookEditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"NotebookEdit">, 
     );
 };
 
-/** The todo list with each item's status marker. */
+/** The todo list with how far each item is. */
 const TodoInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Todo">) => {
   return h.div
     .attr("data-testid", "tool-todo-list")
     .class(frameClass)
     .children(
       h.ul.class("py-1.5 px-2.5 list-none flex flex-col gap-1").children(
-        parsed.items.map((item, idx) => {
-          const marker = todoMarkerInfo(item.status);
-          return h.li
+        parsed.items.map(({ label, status }, idx) =>
+          h.li
             .key(`todo-${idx}`)
-            .class("flex items-baseline gap-2 text-xs leading-[1.4]")
+            .class("flex items-start gap-2 text-xs leading-[1.4]")
             .children(
-              h.span.class("shrink-0 w-3.5 text-center font-mono font-bold", marker.tone).children(marker.symbol),
-              h.span(item.label),
-            );
-        }),
+              h.span.class("shrink-0 inline-flex items-center h-[1.4em]").children(StepMark(h, status)),
+              h.span.class("min-w-0 wrap-anywhere").children(label),
+            ),
+        ),
       ),
     );
 };
