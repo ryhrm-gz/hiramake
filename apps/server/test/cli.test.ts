@@ -273,6 +273,26 @@ test("an agent does not get around its permission mode with another thread, and 
     }),
   ));
 
+test("the user's threads are found over HTTP, but for the one that asks", () =>
+  run(() =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const api = yield* HttpApiClient.make(Api);
+      const { threadId: first } = yield* userThread(repo, "ログインを直して quick");
+      const { threadId: second } = yield* userThread(repo, "quick");
+      yield* Effect.all([until(isIdle(first)), until(isIdle(second))]);
+      const search = (query: string, except?: string) =>
+        Effect.map(
+          api.searchThreads({ query: { query, writable: "true", ...(except === undefined ? {} : { except }) } }),
+          ({ threads }) => threads,
+        );
+      expect(yield* search("ログイン")).toMatchObject([
+        { threadId: first, project: basename(repo), branch: "main", lastReply: { text: "Did: ログインを直して quick" } },
+      ]);
+      expect((yield* search("", second)).map(({ threadId }) => threadId)).toEqual([first]);
+    }),
+  ));
+
 /** The thread as the server has it now. */
 const stateOf = (threadId: string) =>
   EventStore.use(({ workspace }) => workspace).pipe(Effect.map(({ threads }) => threads.get(threadId)!));

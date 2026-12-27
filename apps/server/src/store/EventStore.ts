@@ -50,6 +50,8 @@ export class EventStore extends Context.Service<
     readonly stream: Stream.Stream<EventMessage>;
     /** What is in the log about a thread after `afterSeq`, oldest first. */
     threadEvents(threadId: string, afterSeq: number): Effect.Effect<ReadonlyArray<StoredEvent>>;
+    /** The last thing the thread's own agent said, if it has said any. */
+    lastReply(threadId: string): Effect.Effect<LastReply | undefined>;
     /** `threadEvents`, then the thread's events as they happen, with no gap and no duplicates. */
     threadStream(threadId: string, afterSeq: number): Stream.Stream<StoredEvent>;
     /** An output that its ToolCompleted, the event `seq`, has only a preview of. */
@@ -63,6 +65,12 @@ export class EventStore extends Context.Service<
     EventStore,
     Effect.suspend(() => make),
   ).pipe(Layer.orDie);
+}
+
+export interface LastReply {
+  readonly seq: number;
+  readonly at: string;
+  readonly text: string;
 }
 
 interface EventRow {
@@ -235,6 +243,16 @@ const make = Effect.gen(function* () {
     return yield* decodeEvents(rows);
   }, Effect.orDie);
 
+  // By its thread, from the end of the log: going by the type would read the replies of all threads.
+  const lastReply = Effect.fn("EventStore.lastReply")(function* (threadId: string) {
+    const [row] = yield* sql<LastReply>`SELECT seq, at, payload ->> '$.text' AS text
+      FROM events INDEXED BY events_thread
+      WHERE thread_id = ${threadId} AND type = 'MessageCompleted'
+        AND payload ->> '$.parentToolUseId' IS NULL AND payload ->> '$.text' <> ''
+      ORDER BY seq DESC LIMIT 1`;
+    return row;
+  }, Effect.orDie);
+
   const toolOutput = Effect.fn("EventStore.toolOutput")(function* (seq: number) {
     const [row] = yield* sql<{ readonly data: Uint8Array<ArrayBuffer> }>`SELECT data FROM tool_outputs
       WHERE seq = ${seq}`.pipe(Effect.orDie);
@@ -298,6 +316,7 @@ const make = Effect.gen(function* () {
     workspace: Effect.sync(() => workspace),
     stream,
     threadEvents,
+    lastReply,
     threadStream,
     toolOutput,
     live,

@@ -20,6 +20,7 @@ import { PullRequestService } from "../git/PullRequestService";
 import { ProjectService } from "../projects/ProjectService";
 import { notifications } from "../providers/notifications";
 import { ProviderService } from "../providers/ProviderService";
+import { searchThreads } from "../providers/threadSearch";
 import { UsageService } from "../providers/UsageService";
 import { TerminalService } from "../host/TerminalService";
 import { WorktreeService } from "../projects/WorktreeService";
@@ -64,6 +65,8 @@ const ThreadsHandlers = HttpApiBuilder.group(
     return handlers.handleAll({
       getThreadEvents: ({ params, query }) =>
         store.threadEvents(params.threadId, query.after).pipe(Effect.map((events) => ({ events }))),
+      searchThreads: ({ query: { writable, ...search } }) =>
+        searchThreads(store, { ...search, writable: writable === "true" }).pipe(Effect.map((threads) => ({ threads }))),
       getToolOutput: ({ params }) => store.toolOutput(params.seq),
       startThread: ({ payload }) => threads.startThread(payload),
       sendTurn: ({ params, payload }) => threads.sendTurn(params.threadId, payload),

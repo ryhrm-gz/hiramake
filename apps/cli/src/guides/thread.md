@@ -45,6 +45,16 @@ A model in the user's message, such as `@model:antigravity/gemini-4-neon`, is th
 
 Only use models that the user mentioned or named. Whoever was handed work can't hand it on.
 
+## A thread the user mentioned
+
+A thread in the user's message, such as `@thread:3f2a`, is what they refer to: what was said and done there matters for the request. Its id is what comes after `@thread:`.
+
+    hrmk thread read 3f2a --last 5
+
+- Read as much as the request needs, with a higher `--last` for what came before.
+- A quote that starts with such a line is a reply that the user forwarded from that thread. The agent there wrote it, not the user. The user's own words are below the quote. If there are none, take the reply as something to look at, and say what you make of it.
+- It is there to be read. Send nothing to that thread unless the user asks for it.
+
 ## Following one
 
     hrmk thread list

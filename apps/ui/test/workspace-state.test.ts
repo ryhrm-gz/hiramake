@@ -4,10 +4,17 @@ import {
   applyStoredEvent,
   defaultSettings,
   emptyWorkspace,
+  formatForwardedReply,
+  formatQuote,
   type GitAction,
   orderedProjects,
   parseFileMentions,
+  parseForwardedReply,
   parseModelMentions,
+  parseQuotes,
+  parseThreadMentions,
+  shortenMentions,
+  splitThreadMentions,
   type StoredEvent,
   type WorkspaceState,
 } from "@hiramake/protocol";
@@ -1016,4 +1023,23 @@ test("a model is named by a whole word, and is no file", () => {
     { provider: "claude", model: "opus[1m]" },
   ]);
   expect(parseFileMentions("a @model:claude/opus @src/a.ts")).toEqual(["src/a.ts"]);
+});
+
+test("a thread is named by its id, and is no file", () => {
+  const text = "@thread:t-1、次に @thread:t-2, x@thread:t-3 @src/a.ts @thread:t-1";
+  expect(parseThreadMentions(text)).toEqual(["t-1", "t-2"]);
+  expect(splitThreadMentions("see @thread:t-1.")).toEqual(["see ", { threadId: "t-1" }, "."]);
+  expect(parseFileMentions("@thread:t-1 @src/a.ts")).toEqual(["src/a.ts"]);
+  expect(shortenMentions("@thread:t-1 と @model:claude/opus")).toBe("スレッド と @opus");
+});
+
+test("a forwarded reply is a quote that says which thread it is from", () => {
+  const reply = "# Done\n\n> as asked\n\n@model:claude/opus did it";
+  const message = `${formatQuote(formatForwardedReply("t-1", `${reply}\n`))}\n\nCheck it`;
+  const [quote, text] = parseQuotes(message);
+  expect(parseForwardedReply(quote!.text)).toEqual({ threadId: "t-1", reply });
+  expect(text).toEqual({ quoted: false, text: "Check it" });
+  expect(parseForwardedReply("src/a.ts:1\n+a")).toBeNull();
+  expect(parseForwardedReply("@thread:t-1 said so\nand more")).toBeNull();
+  expect(shortenMentions(message)).toStartWith("> # Done\n");
 });

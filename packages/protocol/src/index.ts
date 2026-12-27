@@ -193,17 +193,58 @@ export const isMentionable = (model: ModelMention): boolean => {
   return typeof part === "object" && part.model === model.model;
 };
 
-/** The text where it is only shown in a line, with each model's id for its mention. */
-export const shortenModelMentions = (text: string): string =>
-  splitModelMentions(text)
-    .map((part) => (typeof part === "string" ? part : `@${part.model}`))
-    .join("");
-
 /** The models a message names, once each. */
 export const parseModelMentions = (text: string): ReadonlyArray<ModelMention> => {
   const mentions = splitModelMentions(text).filter((part) => typeof part !== "string");
   return [...new Map(mentions.map((mention) => [formatModelMention(mention), mention])).values()];
 };
+
+// Thread mentions
+
+/** How a message names a thread. The composer writes and reads the same form (`PromptText.swift`). */
+export const formatThreadMention = (threadId: string): string => `@thread:${threadId}`;
+
+/** What is written right after one, such as a comma, is not of it. */
+const THREAD_MENTION = /(?<=^|\s)@thread:([\w-]*\w)/g;
+
+/** A message's text with the threads it names (`threadId`), in order. */
+export const splitThreadMentions = (text: string): ReadonlyArray<string | { readonly threadId: string }> => {
+  const parts: Array<string | { readonly threadId: string }> = [];
+  let end = 0;
+  for (const match of text.matchAll(THREAD_MENTION)) {
+    if (match.index > end) parts.push(text.slice(end, match.index));
+    parts.push({ threadId: match[1]! });
+    end = match.index + match[0].length;
+  }
+  if (end < text.length) parts.push(text.slice(end));
+  return parts;
+};
+
+/** The ids of the threads a text names, also as the source of a quote, once each. */
+export const parseThreadMentions = (text: string): ReadonlyArray<string> => [
+  ...new Set(splitThreadMentions(text).flatMap((part) => (typeof part === "string" ? [] : [part.threadId]))),
+];
+
+/** A reply that is forwarded to another thread, as the passage to quote there: the thread it is from, then the reply. */
+export const formatForwardedReply = (threadId: string, reply: string): string =>
+  `${formatThreadMention(threadId)}\n${reply.trim()}`;
+
+/** The thread that a quoted passage is a reply of, and the reply; null for any other passage. */
+export const parseForwardedReply = (
+  passage: string,
+): { readonly threadId: string; readonly reply: string } | null => {
+  const [, threadId, reply] = /^@thread:([\w-]*\w)\n([^]*)$/.exec(passage) ?? [];
+  return threadId === undefined || reply === undefined ? null : { threadId, reply };
+};
+
+/**
+ * The text where it is only shown in a line: a model by its id, and a thread without its own, which says nothing. The
+ * source of a forwarded reply is left out.
+ */
+export const shortenMentions = (text: string): string =>
+  splitModelMentions(text.replace(/^> @thread:[\w-]*\w\n/gm, "").replace(THREAD_MENTION, "スレッド"))
+    .map((part) => (typeof part === "string" ? part : `@${part.model}`))
+    .join("");
 
 // File mentions
 
@@ -214,7 +255,7 @@ export const parseModelMentions = (text: string): ReadonlyArray<ModelMention> =>
  */
 export const parseFileMentions = (text: string): ReadonlyArray<string> => {
   const paths = new Set<string>();
-  for (const match of text.replace(MODEL_MENTION, "").matchAll(/(?<=^|\s)@(?:"([^"\n]+)"|([^\s"]+))/g)) {
+  for (const match of text.replace(MODEL_MENTION, "").replace(THREAD_MENTION, "").matchAll(/(?<=^|\s)@(?:"([^"\n]+)"|([^\s"]+))/g)) {
     paths.add((match[1] ?? match[2])!);
   }
   return [...paths];
@@ -1154,7 +1195,7 @@ export const placeAt = (
 const MAX_TITLE_CHARS = 200;
 
 const messageTitle = ({ text, attachments }: typeof TurnStarted.Type): string | null =>
-  shortenModelMentions(text)
+  shortenMentions(text)
     .trim()
     .replace(/\s+/g, " ")
     .slice(0, MAX_TITLE_CHARS)
@@ -1851,6 +1892,21 @@ export type ResourceProcess = typeof ResourceProcess.Type;
 
 // HTTP API (commands)
 
+/** A thread to name in a message or to forward a reply to, with what tells it from others. */
+export const FoundThread = Schema.Struct({
+  threadId: Schema.String,
+  title: Schema.String,
+  provider: ProviderKind,
+  /** The name of its project's folder. */
+  project: Schema.String,
+  /** That of the worktree it runs in, or what is checked out in the project's own folder. */
+  branch: Schema.NullOr(Schema.String),
+  running: Schema.Boolean,
+  /** The last thing its agent said, cut short; null before it has said anything. */
+  lastReply: Schema.NullOr(Schema.Struct({ text: Schema.String, at: Schema.String })),
+});
+export type FoundThread = typeof FoundThread.Type;
+
 const ThreadParams = { threadId: Schema.String };
 const QueuedMessageParams = { ...ThreadParams, messageId: Schema.String };
 const SendErrors = [ThreadNotFound, TurnInProgress, ProviderUnavailable, ThreadArchived, AttachmentNotFound] as const;
@@ -1897,6 +1953,18 @@ class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true }).add(
   HttpApiEndpoint.delete("removeQueuedMessage", "/threads/:threadId/queue/:messageId", {
     params: QueuedMessageParams,
     success: HttpApiSchema.NoContent,
+  }),
+  /**
+   * The threads whose title, project or branch has `query` in it, the one that last got a reply first. A delegate is
+   * none of them. `except` is the thread that asks, and `writable` leaves out those that take no more messages.
+   */
+  HttpApiEndpoint.get("searchThreads", "/threads/search", {
+    query: {
+      query: Schema.String,
+      except: Schema.optional(Schema.String),
+      writable: Schema.optional(Schema.Literal("true")),
+    },
+    success: Schema.Struct({ threads: Schema.Array(FoundThread) }),
   }),
   /** Everything in the log about one thread after `after`, oldest first. */
   HttpApiEndpoint.get("getThreadEvents", "/threads/:threadId/events", {

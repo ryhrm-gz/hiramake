@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
-import { QueuedMessage, shortenModelMentions } from "@hiramake/protocol";
+import { QueuedMessage, shortenMentions } from "@hiramake/protocol";
 import { RemoveQueuedMessage, SendQueuedMessage } from "../../services/Commands";
 import { GIT_OPERATION_LABELS } from "../git/lib/gitOperations";
 import { defineIcon } from "../icon/Icon";
@@ -100,7 +100,7 @@ const QueuedRow = (
         .children((running ? WaitingIcon : HeldIcon)(h), h.span.class("sr-only").children(state)),
       h.span
         .class("min-w-0 truncate")
-        .children(gitAction !== undefined ? GIT_OPERATION_LABELS[gitAction] : text === "" ? files : shortenModelMentions(text)),
+        .children(gitAction !== undefined ? GIT_OPERATION_LABELS[gitAction] : text === "" ? files : shortenMentions(text)),
       fromThread !== undefined &&
         h.span.class("shrink-0 text-2xs text-tx-2").children("別のスレッドのエージェントから"),
       text !== "" &&
