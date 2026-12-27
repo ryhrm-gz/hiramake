@@ -21,6 +21,7 @@ private final class Source: PromptSource {
   }
 
   func files(in cwd: String, matching query: String) async throws -> [FileEntry] {
+    if fails { throw Failure() }
     if holds { await withCheckedContinuation { held = $0 } }
     return ["src/a.ts", "src/b.ts", "docs/c.md"].filter { query.isEmpty || $0.contains(query) }
       .map { FileEntry(path: $0, kind: .file) }
@@ -46,10 +47,15 @@ private final class Menu {
   let source = Source()
   let completion = PromptCompletion()
 
-  init() { completion.source = source }
+  let models: [ModelMenu.Agent]
+
+  init(models: [ModelMenu.Agent] = []) {
+    self.models = models
+    completion.source = source
+  }
 
   func type(_ text: String?) async {
-    completion.typed(before: text, provider: .claude, cwd: "/repo")
+    completion.typed(before: text, provider: .claude, cwd: "/repo", models: models)
     await settle()
   }
 
@@ -70,6 +76,45 @@ private final class Menu {
   #expect(menu.completion.highlighted == 0)
   await menu.type("見て @src ")
   #expect(menu.completion.trigger == nil && menu.completion.picked == nil)
+}
+
+private let models = [
+  ModelMenu.Agent(provider: .claude, models: [ModelMenu.Model(value: "opus", label: "Opus 5.5")]),
+  ModelMenu.Agent(
+    provider: .antigravity,
+    models: [
+      ModelMenu.Model(value: "gemini-4-neon", label: "Gemini 4 Neon"),
+      ModelMenu.Model(value: "src-1", label: "Source"),
+      ModelMenu.Model(value: "last", label: "Last"),
+    ]),
+]
+
+@MainActor
+@Test func modelsComeBeforeTheFilesAndDoNotWaitForThem() async {
+  let menu = Menu(models: models)
+  menu.source.holds = true
+  await menu.type("@s")
+  #expect(menu.picks == ["@model:antigravity/src-1"] && menu.completion.notice == nil)
+  menu.source.release()
+  await menu.settle()
+  #expect(menu.picks == ["@model:antigravity/src-1", "@src/a.ts", "@src/b.ts", "@docs/c.md"])
+  await menu.type("@zzz")
+  #expect(menu.completion.notice == "一致するモデル、ファイル、フォルダはありません")
+  await menu.type("/")
+  #expect(menu.picks.allSatisfy { $0.hasPrefix("/") })
+
+  let failing = Menu(models: models)
+  failing.source.fails = true
+  await failing.type("@op")
+  #expect(failing.picks == ["@model:claude/opus"] && failing.completion.notice == nil)
+}
+
+@MainActor
+@Test(arguments: [
+  ("", 3), ("GEM", 1), ("neon", 1), ("4", 1), ("gemini4n", 1), ("gemini-4-n", 1), ("model:claude/op", 1), ("emini", 0),
+])
+func aModelIsFoundByTheStartOfAWord(query: String, count: Int) {
+  #expect(PromptCompletion.match(models, query).count == count)
 }
 
 @MainActor

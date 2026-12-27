@@ -49,6 +49,8 @@ public struct ComposerState: Decodable, Equatable, Sendable {
   public let model: String
   /// The providers to pick a model of: a thread has only its own.
   public let agents: [ModelMenu.Agent]
+  /// The models that a message can name, of every provider.
+  public let mentionable: [ModelMenu.Agent]
   /// Nil for a model without levels.
   public let effort: ModelMenu.Effort?
   /// The model and the effort can't be changed now.

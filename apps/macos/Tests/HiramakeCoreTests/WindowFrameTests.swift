@@ -100,6 +100,7 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(composer.state.draft.attachments.map(\.attachment) == [shot, nil])
   let menu = composer.state.modelMenu
   #expect(menu.agents.map(\.provider) == ProviderKind.allCases)
+  #expect(composer.state.mentionable.map(\.provider) == [.antigravity])
   #expect(menu.modelLabel == "Opus" && menu.effortLabel == nil && !menu.isFixed)
   #expect(frame.composerPlaces["t1"] == ComposerPlace(x: 286.5, y: 600, width: 720, height: 96, covered: false))
   let prompt = try #require(frame.gitPrompt)

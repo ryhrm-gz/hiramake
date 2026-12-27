@@ -1,7 +1,7 @@
 /// What there is to pick from where a model is picked, and what is picked: a provider, one of its models and, when that
 /// has levels, its effort.
 public struct ModelMenu: Equatable, Sendable {
-  public struct Model: Decodable, Equatable, Identifiable, Sendable {
+  public struct Model: Decodable, Hashable, Identifiable, Sendable {
     /// Empty to leave it to the agent.
     public let value: String
     public let label: String

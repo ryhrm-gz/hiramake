@@ -32,6 +32,18 @@ func whatIsNoMentionStaysText(value: String) {
   #expect(PromptText.parse("@Makefile を", picked: ["@Makefile"]) == [file("@Makefile"), .text(" を")])
 }
 
+@Test func aModelIsAMentionByItsNameOrElseItsId() {
+  let models = [ModelMenu.Agent(provider: .antigravity, models: [ModelMenu.Model(value: "gemini-4", label: "Gemini 4")])]
+  let value = "次に @model:antigravity/gemini-4 と @model:claude/opus[1m]、@a.ts"
+  let parts = PromptText.parse(value, models: models)
+  let named = PromptMention(.model(.antigravity, name: "Gemini 4"), "@model:antigravity/gemini-4")
+  let unknown = PromptMention(.model(.claude, name: "opus[1m]"), "@model:claude/opus[1m]")
+  #expect(parts == [.text("次に "), .mention(named), .text(" と "), .mention(unknown), .text("、@a.ts")])
+  #expect(named.name == "Gemini 4" && named.title == "Gemini 4（Antigravity）")
+  #expect(PromptText.format([.text("次に"), .mention(named), .text("が")]) == "次に @model:antigravity/gemini-4 が")
+  #expect(PromptText.parse("@model:other/x x@model:claude/opus") == [.text("@model:other/x x@model:claude/opus")])
+}
+
 @Test func aMessageIsWrittenAsItWasRead() {
   let value = "/review @src/a.ts と\n@src/ "
   #expect(PromptText.format(PromptText.parse(value)) == value)

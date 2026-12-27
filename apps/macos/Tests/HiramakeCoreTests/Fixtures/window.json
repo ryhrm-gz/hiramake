@@ -260,6 +260,18 @@
             ]
           }
         ],
+        "mentionable": [
+          {
+            "provider": "antigravity",
+            "models": [
+              {
+                "value": "gemini",
+                "label": "Gemini",
+                "resolved": null
+              }
+            ]
+          }
+        ],
         "effort": {
           "value": "",
           "options": [

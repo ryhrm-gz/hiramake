@@ -1,9 +1,13 @@
 import Foundation
 
-/// A file, folder or skill that a message names, or a passage that it quotes. `text` is what the agent reads, such as
-/// `@src/a.ts`, `/review` or `> It works.`.
+/// A file, folder, skill or model that a message names, or a passage that it quotes. `text` is what the agent reads, such
+/// as `@src/a.ts`, `/review`, `@model:claude/opus` or `> It works.`.
 public struct PromptMention: Hashable, Sendable {
-  public enum Kind: Sendable { case file, directory, skill, quote }
+  public enum Kind: Hashable, Sendable {
+    case file, directory, skill, quote
+    /// By its name, or its id if that is not known.
+    case model(ProviderKind, name: String)
+  }
 
   public let kind: Kind
   public let text: String
@@ -24,12 +28,20 @@ public struct PromptMention: Hashable, Sendable {
     self.init(.skill, "/\(skill.name)")
   }
 
-  /// The whole path, skill or passage behind the name.
+  /// A model, as the server reads it (`formatModelMention` in the protocol).
+  init(_ model: ModelMenu.Model, of provider: ProviderKind) {
+    self.init(.model(provider, name: model.label), "\(Self.model)\(provider.rawValue)/\(model.value)")
+  }
+
+  static let model = "@model:"
+
+  /// The whole path, skill, model or passage behind the name.
   public var title: String {
     switch kind {
     case .skill: text
     case .quote:
       text.split(separator: "\n").map { $0.dropFirst($0.hasPrefix("> ") ? 2 : 1) }.joined(separator: "\n")
+    case .model(let provider, let name): "\(name)（\(provider.label)）"
     case .file, .directory: text.dropFirst().trimmingCharacters(in: ["\""])
     }
   }
@@ -39,6 +51,7 @@ public struct PromptMention: Hashable, Sendable {
     switch kind {
     case .skill: String(text.dropFirst())
     case .quote: "“\(title.split(whereSeparator: \.isWhitespace).joined(separator: " "))”"
+    case .model(_, let name): name
     case .file, .directory: title.split(separator: "/").last.map(String.init) ?? title
     }
   }
@@ -64,6 +77,10 @@ public enum PromptPart: Hashable, Sendable {
 public enum PromptText {
   // The forms the server reads, as whole words (`parseFileMentions` in the protocol).
   private static let fileMention = regex(#"(?<=^|\s)@(?:"[^"\n]+"|[^\s"]+)(?=\s|\z)"#)
+  // `splitModelMentions` in the protocol. What is written right after one, such as a comma, is not of it.
+  private static let modelMention = regex(
+    #"(?<=^|\s)@model:(\#(ProviderKind.allCases.map(\.rawValue).joined(separator: "|")))/([A-Za-z0-9_.:/\[\]-]*[A-Za-z0-9_\]])"#
+  )
   // Agents run a skill only at the start of the message. A second slash makes it a path.
   private static let skillMention = regex(#"^\s*(/[^\s/／]+)(?=\s|\z)"#)
   // A passage with blank lines around it (`formatQuote` in the protocol).
@@ -78,8 +95,11 @@ public enum PromptText {
   }
 
   /// Splits a message into text and mentions. A file that doesn't look like a path is one only when in `picked`, and so
-  /// is a quote, which may be of the user's own. The blank line after a quote is part of it.
-  public static func parse(_ value: String, picked: Set<String> = []) -> [PromptPart] {
+  /// is a quote, which may be of the user's own. The blank line after a quote is part of it. `models` has the names of
+  /// the models.
+  public static func parse(
+    _ value: String, picked: Set<String> = [], models: [ModelMenu.Agent] = []
+  ) -> [PromptPart] {
     let string = value as NSString
     let all = NSRange(location: 0, length: string.length)
     var mentions: [(range: NSRange, mention: PromptMention)] = []
@@ -93,8 +113,14 @@ public enum PromptText {
       let length = match.range.length + (isLast ? 0 : quoteGap.utf16.count)
       mentions.append((NSRange(location: match.range.location, length: length), PromptMention(.quote, text)))
     }
-    for match in fileMention.matches(in: value, range: all)
-    where !mentions.contains(where: { NSIntersectionRange($0.range, match.range).length > 0 }) {
+    let isFree = { (range: NSRange) in !mentions.contains { NSIntersectionRange($0.range, range).length > 0 } }
+    for match in modelMention.matches(in: value, range: all) where isFree(match.range) {
+      guard let provider = ProviderKind(rawValue: string.substring(with: match.range(at: 1))) else { continue }
+      let id = string.substring(with: match.range(at: 2))
+      let known = models.first { $0.provider == provider }?.models.first { $0.value == id }
+      mentions.append((match.range, PromptMention(known ?? ModelMenu.Model(value: id, label: id), of: provider)))
+    }
+    for match in fileMention.matches(in: value, range: all) where isFree(match.range) {
       let text = string.substring(with: match.range)
       let path = PromptMention(.file, text).title
       let isPath = pathLike.firstMatch(in: path, range: NSRange(location: 0, length: path.utf16.count)) != nil
@@ -131,8 +157,9 @@ public enum PromptText {
   }
 }
 
-/// What is typed before the caret that a menu can complete: a file after `@`, or a skill after `/`.
+/// What is typed before the caret that a menu can complete: a file or a model after `@`, or a skill after `/`.
 public struct PromptTrigger: Equatable, Sendable {
+  /// `file` is for models too.
   public enum Kind: Sendable { case file, skill }
 
   public let kind: Kind

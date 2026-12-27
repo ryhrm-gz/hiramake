@@ -98,13 +98,17 @@ final class PromptTextView: NSTextView {
   private func show(_ draft: ComposerState.Draft) {
     edit = draft.edit
     model?.picked.formUnion(draft.quotes)
-    let text = attributed(PromptText.parse(draft.text, picked: model?.picked ?? []))
+    let text = attributed(parse(draft.text))
     isChanging = true
     textStorage?.setAttributedString(text)
     setSelectedRange(NSRange(location: text.length, length: 0))
     isChanging = false
     ownUndoManager.removeAllActions()
     resized()
+  }
+
+  private func parse(_ text: String) -> [PromptPart] {
+    PromptText.parse(text, picked: model?.picked ?? [], models: composer?.state.mentionable ?? [])
   }
 
   private func parts(in range: NSRange) -> [PromptPart] {
@@ -144,7 +148,7 @@ final class PromptTextView: NSTextView {
   private func insert(_ text: String) {
     let lines = text.replacing("\r\n", with: "\n").replacing("\r", with: "\n")
     breakUndoCoalescing()
-    replace(selectedRange(), with: attributed(PromptText.parse(lines, picked: model?.picked ?? [])))
+    replace(selectedRange(), with: attributed(parse(lines)))
   }
 
   func pick(_ suggestion: PromptSuggestion) {
@@ -174,8 +178,9 @@ final class PromptTextView: NSTextView {
     resized()
     onChange()
     model?.perform(.edit(text: message, edit: edit))
-    if let composer {
-      model?.completion.typed(before: textBeforeCaret, provider: composer.state.provider, cwd: composer.state.cwd)
+    if let state = composer?.state {
+      model?.completion.typed(
+        before: textBeforeCaret, provider: state.provider, cwd: state.cwd, models: state.mentionable)
     }
   }
 

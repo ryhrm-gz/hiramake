@@ -10,19 +10,21 @@ public protocol PromptSource: Sendable {
 
 /// A choice in the menu.
 public enum PromptSuggestion: Hashable, Sendable {
+  case model(ProviderKind, ModelMenu.Model)
   case file(FileEntry)
   case skill(ProviderSkill)
 
   /// What picking it writes.
   public var mention: PromptMention {
     switch self {
+    case .model(let provider, let model): PromptMention(model, of: provider)
     case .file(let entry): PromptMention(entry)
     case .skill(let skill): PromptMention(skill)
     }
   }
 }
 
-/// The menu of the text box. Typing `@` offers the folder's files, and `/` at the start of the message the agent's
+/// The menu of the text box. Typing `@` offers the models to hand work to and the folder's files, and `/` at the start of the message the agent's
 /// skills. It is open while `trigger` is there.
 @MainActor
 @Observable
@@ -46,13 +48,13 @@ public final class PromptCompletion {
   }
 
   /// The text has changed. `before` is what is before the caret, nil while text is selected.
-  public func typed(before: String?, provider: ProviderKind, cwd: String) {
+  public func typed(before: String?, provider: ProviderKind, cwd: String, models: [ModelMenu.Agent] = []) {
     let next = before.flatMap(PromptTrigger.init(before:))
     if let next, next.range.location == dismissedAt { return show(nil) }
     dismissedAt = nil
     show(next)
     guard let next else { return }
-    find(next, provider: provider, cwd: cwd)
+    find(next, provider: provider, cwd: cwd, models: models)
   }
 
   /// The caret has moved. Out of the trigger it closes the menu, and into one it doesn't open it.
@@ -90,17 +92,23 @@ public final class PromptCompletion {
     if highlighted != 0 { highlighted = 0 }
   }
 
-  /// Until they are found, those of the text before stay.
-  private func find(_ trigger: PromptTrigger, provider: ProviderKind, cwd: String) {
+  /// Until they are found, those of the text before stay. The models are known, and there before the files.
+  private func find(_ trigger: PromptTrigger, provider: ProviderKind, cwd: String, models: [ModelMenu.Agent]) {
     search?.cancel()
     guard let source else { return }
-    if suggestions.isEmpty { notice = "読み込み中…" }
+    let named = trigger.kind == .file ? Self.match(models, trigger.query) : []
+    if suggestions.isEmpty {
+      suggestions = named
+      notice = named.isEmpty ? "読み込み中…" : nil
+    }
     search = Task { [weak self] in
       do {
         switch trigger.kind {
         case .file:
           let found = try await source.files(in: cwd, matching: trigger.query)
-          self?.offer(found.map(PromptSuggestion.file), nothing: "一致するファイルやフォルダはありません")
+          self?.offer(
+            named + found.map(PromptSuggestion.file),
+            nothing: models.isEmpty ? "一致するファイルやフォルダはありません" : "一致するモデル、ファイル、フォルダはありません")
         case .skill:
           let known = try await source.skills(of: provider, in: cwd, current: false)
           self?.offer(known, matching: trigger.query)
@@ -111,8 +119,9 @@ public final class PromptCompletion {
         }
       } catch {
         guard !Task.isCancelled, let self else { return }
-        suggestions = []
-        notice = error.localizedDescription
+        suggestions = named
+        notice = named.isEmpty ? error.localizedDescription : nil
+        highlighted = min(highlighted, max(named.count - 1, 0))
       }
     }
   }
@@ -129,6 +138,25 @@ public final class PromptCompletion {
     suggestions = found
     highlighted = kept ?? min(highlighted, max(found.count - 1, 0))
     notice = found.isEmpty ? nothing : nil
+  }
+
+  /// How many models of each provider are offered before anything is typed, so that there is room for files below them.
+  private static let modelsAtFirst = 2
+
+  /// The models that `query` is the start of, of a word in the name or the id, of the name without its spaces, or of the
+  /// whole mention.
+  static func match(_ agents: [ModelMenu.Agent], _ query: String) -> [PromptSuggestion] {
+    let query = query.lowercased()
+    return agents.flatMap { agent in
+      let offered = query.isEmpty ? agent.models.prefix(modelsAtFirst) : agent.models[...]
+      return offered.filter { model in
+        let mention = PromptMention(model, of: agent.provider).text
+        let name = model.label.lowercased()
+        let words = name.split(separator: " ") + model.value.lowercased().split { "-/".contains($0) }
+        let whole = [name.filter { $0 != " " }, model.value.lowercased(), String(mention.dropFirst())]
+        return words.contains { $0.hasPrefix(query) } || whole.contains { $0.hasPrefix(query) }
+      }.map { PromptSuggestion.model(agent.provider, $0) }
+    }
   }
 
   /// Best first: by how the name starts, then by what it has in it, then by the description.

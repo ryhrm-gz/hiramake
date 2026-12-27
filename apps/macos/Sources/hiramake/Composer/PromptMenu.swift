@@ -97,11 +97,13 @@ private struct SuggestionList: View {
 
   var body: some View {
     let completion = model.completion
+    let headings = SuggestionHeading.all(in: completion.suggestions)
     ScrollViewReader { list in
       ScrollView {
         VStack(spacing: 0) {
           ForEach(Array(completion.suggestions.enumerated()), id: \.element) { index, suggestion in
             let isHighlighted = index == completion.highlighted
+            if let heading = headings[index] { SuggestionHeading(text: heading) }
             SuggestionRow(suggestion: suggestion, isHighlighted: isHighlighted)
               .frame(height: Self.rowHeight)
               .anchorPreference(key: HighlightedRow.self, value: .bounds) { isHighlighted ? $0 : nil }
@@ -116,13 +118,42 @@ private struct SuggestionList: View {
         .padding(4)
       }
       .scrollBounceBehavior(.basedOnSize)
-      .frame(height: min(CGFloat(completion.suggestions.count) * Self.rowHeight + 8, maxHeight))
+      .frame(
+        height: min(
+          CGFloat(completion.suggestions.count) * Self.rowHeight + CGFloat(headings.count) * SuggestionHeading.height
+            + 8, maxHeight)
+      )
       .onChange(of: completion.picked) { _, picked in
         if let picked { list.scrollTo(picked) }
       }
     }
     .accessibilityElement(children: .contain)
-    .accessibilityLabel(completion.trigger?.kind == .skill ? "スキル" : "ファイルとフォルダ")
+    .accessibilityLabel(
+      completion.trigger?.kind == .skill ? "スキル" : headings.isEmpty ? "ファイルとフォルダ" : "モデル、ファイル、フォルダ")
+  }
+}
+
+/// What the rows below it are, where the menu has models beside the files.
+private struct SuggestionHeading: View {
+  static let height = 26.0
+
+  let text: String
+
+  var body: some View {
+    Text(text)
+      .font(.system(size: 11, weight: .medium))
+      .foregroundStyle(Flexoki.tx2)
+      .padding(.horizontal, 8)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(height: Self.height)
+      .accessibilityAddTraits(.isHeader)
+  }
+
+  /// By the index of the row that each is above. None without models.
+  static func all(in suggestions: [PromptSuggestion]) -> [Int: String] {
+    let models = suggestions.prefix { if case .model = $0 { true } else { false } }.count
+    guard models > 0 else { return [:] }
+    return models < suggestions.count ? [0: "モデル", models: "ファイルとフォルダ"] : [0: "モデル"]
   }
 }
 
@@ -133,7 +164,11 @@ private struct SuggestionRow: View {
 
   var body: some View {
     HStack(spacing: 8) {
-      icon.image(size: 14).foregroundStyle(Flexoki.tx2)
+      if case .model(let provider, _) = suggestion {
+        ProviderLogo(provider: provider, size: 14)
+      } else {
+        icon.image(size: 14).foregroundStyle(Flexoki.tx2)
+      }
       Text(suggestion.mention.name).truncationMode(.tail).layoutPriority(1)
       Text(description).truncationMode(.tail).foregroundStyle(Flexoki.tx2)
       Spacer(minLength: 0)
@@ -151,11 +186,14 @@ private struct SuggestionRow: View {
     switch suggestion {
     case .file(let entry): entry.kind == .directory ? .folder : .file
     case .skill(let skill): skill.builtin ? .cube : .bolt
+    // It has its provider's logo.
+    case .model: .cube
     }
   }
 
   private var description: String {
     switch suggestion {
+    case .model(let provider, _): provider.label
     case .file(let entry): entry.path.split(separator: "/").dropLast().joined(separator: "/")
     // One line of it.
     case .skill(let skill): skill.description.replacing(/\s+/, with: " ")
@@ -169,11 +207,33 @@ private struct SuggestionDetail: View {
   var body: some View {
     Group {
       switch suggestion {
+      case .model(let provider, let model): ModelDetail(provider: provider, model: model)
       case .file(let entry): PathTree(entry: entry)
       case .skill(let skill): SkillDetail(skill: skill)
       }
     }
     .padding(12)
+  }
+}
+
+/// A model's name, whose it is, and what naming it does.
+private struct ModelDetail: View {
+  let provider: ProviderKind
+  let model: ModelMenu.Model
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(model.label).fontWeight(.medium)
+      HStack(spacing: 6) {
+        ProviderLogo(provider: provider, size: 14)
+        Text(provider.label)
+      }
+      .font(.system(size: 12))
+      .foregroundStyle(Flexoki.tx2)
+      Text("依頼した部分の作業をこのモデルにまかせます。終わると、元のエージェントが結果を受け取って続けます。")
+        .lineSpacing(3)
+        .foregroundStyle(Flexoki.tx2)
+    }
   }
 }
 

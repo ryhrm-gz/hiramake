@@ -2,7 +2,7 @@ import AppKit
 import HiramakeCore
 import SwiftUI
 
-/// A mention in the text box: one character, drawn as a chip with the file's or skill's name, or the start of a quote.
+/// A mention in the text box: one character, drawn as a chip with the name of the file, skill or model, or the start of a quote.
 final class MentionChip: NSTextAttachment {
   let mention: PromptMention
 
@@ -43,7 +43,11 @@ private final class MentionCell: NSTextAttachmentCell {
         .font: NSFont.systemFont(ofSize: 13), .paragraphStyle: style,
         .foregroundColor: NSColor(mention.kind == .skill ? Flexoki.orTx : Flexoki.tx),
       ])
-    iconSize = mention.kind == .skill ? 12 : 14
+    iconSize =
+      switch mention.kind {
+      case .skill, .model: 12
+      case .file, .directory, .quote: 14
+      }
     trailing = mention.kind == .quote ? 5 : Self.margin
     let sides = Self.margin + 2 * Self.padding + trailing
     let whole = sides + iconSize + Self.gap + name.size().width.rounded(.up)
@@ -95,6 +99,7 @@ private final class MentionCell: NSTextAttachmentCell {
   private func image(_ textView: PromptTextView?) -> NSImage? {
     switch mention.kind {
     case .skill: textView?.provider.logo
+    case .model(let provider, _): provider.logo
     case .directory: PageIcon.folder.nsImage().tinted(NSColor(Flexoki.tx2))
     case .quote: PageIcon.quote.nsImage().tinted(NSColor(Flexoki.tx2))
     case .file: PageIcon.file.nsImage().tinted(NSColor(Flexoki.tx2))
