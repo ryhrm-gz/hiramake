@@ -25,6 +25,7 @@ enum PageIcon: String {
   case gitCommit = "git-commit"
   case gitMerge = "git-merge"
   case gitPullRequest = "git-pull-request"
+  case gitPullRequestDraft = "git-pull-request-draft"
   case history = "history"
   case keyboard = "keyboard"
   case maximize = "maximize"

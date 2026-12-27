@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { WorktreeUse } from "@hiramake/protocol";
 import { SidePanelTab, TerminalTab } from "@hiramake/protocol/window";
+import { PullRequestMerge } from "../../../services/PullRequestQueries";
 import { PassageComment } from "../../../services/PassageComments";
 import { defaultLayout, Layout } from "../../../state/Layout";
 import { noOpenTabs, OpenTabs } from "../../../state/OpenTabs";
@@ -95,6 +96,10 @@ export const AppMessage = UiSchema.TaggedEnum({
   SucceededCopyWorktreePath: { path: Schema.String },
   FailedCopyWorktreePath: { message: Schema.String },
   PickedGitOperation: { path: Schema.String, operation: GitOperation },
+  /** Of `mergePullRequest`, with which one is meant. */
+  PickedMergePullRequest: { path: Schema.String, merge: PullRequestMerge },
+  CompletedConfirmMergePullRequest: { path: Schema.String, merge: PullRequestMerge, confirmed: Schema.Boolean },
+  SucceededMergePullRequest: { path: Schema.String, merge: PullRequestMerge, merged: Schema.Boolean },
   SucceededSendGitAction: { path: Schema.String },
   SucceededPush: { path: Schema.String, remote: Schema.String, branch: Schema.String },
   SucceededMerge: { path: Schema.String, branch: Schema.String, baseBranch: Schema.String },
@@ -107,6 +112,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   OpenedHistoryThread: { threadId: Schema.String },
   /** From outside the page, in whatever worktree the thread is. */
   PickedNotifiedThread: { threadId: Schema.String },
+  /** From a notification: the one of the worktree at `path`. */
+  PickedNotifiedPullRequest: { path: Schema.String },
   ClickedDeleteThread: { threadId: Schema.String },
   CompletedConfirmDeleteThread: { threadId: Schema.String, confirmed: Schema.Boolean },
   SucceededDeleteThread: {},

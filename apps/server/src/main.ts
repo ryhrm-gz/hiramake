@@ -13,12 +13,14 @@ import * as Database from "./store/Database";
 import { EventStore } from "./store/EventStore";
 import { Git } from "./git/Git";
 import { GitActionService } from "./git/GitActionService";
+import { GitHub } from "./git/GitHub";
 import { GitService } from "./git/GitService";
 import { HostService } from "./host/HostService";
 import { EventStreams } from "./http/EventStreams";
 import { LoginCodes } from "./http/LoginCodes";
 import { MainBranchWatchLive } from "./git/MainBranchWatch";
 import { MainWorktreeSync } from "./git/MainWorktreeSync";
+import { PullRequestService } from "./git/PullRequestService";
 import { HttpLive } from "./http/Http";
 import { readStart, reportReady } from "./ManagedStart";
 import { ProjectService } from "./projects/ProjectService";
@@ -66,6 +68,7 @@ const ServicesLive = Layer.mergeAll(
   GitActionService.layer,
   MainBranchWatchLive,
   MainWorktreeSync.schedule,
+  PullRequestService.watch,
   ThreadNamingLive,
 ).pipe(
   Layer.provideMerge(
@@ -73,9 +76,11 @@ const ServicesLive = Layer.mergeAll(
       ProjectService.layer,
       WorktreeService.layer({ defaultRoot: worktreeRoot }),
       GitService.layer,
-      MainWorktreeSync.layer,
+      PullRequestService.layer,
     ),
   ),
+  Layer.provideMerge(MainWorktreeSync.layer),
+  Layer.provide(GitHub.layer),
   Layer.provideMerge(Layer.mergeAll(TerminalService.layer, WorktreeSetupService.layer, HostService.layer)),
   Layer.provideMerge(Layer.mergeAll(ProviderService.layer, UsageService.layer)),
   Layer.provideMerge(Git.layer),

@@ -172,6 +172,7 @@ private struct PanelTabMenu: View {
       onNewThread.map { [MenuAction("新しいスレッド", icon: .message, action: $0)] } ?? [],
       [
         MenuAction("変更", icon: SidePanelTab.changes.icon) { onPick(.changes) },
+        MenuAction("プルリクエスト", icon: SidePanelTab.pullRequest.icon) { onPick(.pullRequest) },
         MenuAction("ファイル", icon: SidePanelTab.files.icon) { onPick(.files) },
         MenuAction("履歴", icon: SidePanelTab.history.icon) { onPick(.history) },
         MenuAction("ターミナル", icon: SidePanelTab.terminalIcon, action: onNewTerminal),
@@ -198,6 +199,7 @@ extension SidePanelTab {
   fileprivate var icon: PageIcon {
     switch self {
     case .changes: .fileDiff
+    case .pullRequest: .gitPullRequest
     case .files: .folder
     case .history: .history
     case .terminal: Self.terminalIcon

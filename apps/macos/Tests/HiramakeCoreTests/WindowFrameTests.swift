@@ -67,6 +67,15 @@ private func frameWithEveryPart() throws -> WindowFrame {
   return frame
 }
 
+@Test func aPullRequestIsNamedWithItsState() {
+  func label(_ state: WorktreeGitState.PullRequest.State) -> String {
+    WorktreeGitState.PullRequest(number: 12, state: state, checksFailed: true).label
+  }
+  #expect(label(.open) == "プルリクエスト #12")
+  #expect(label(.draft) == "プルリクエスト #12（ドラフト）")
+  #expect(label(.merged) == "プルリクエスト #12（マージ済み）")
+}
+
 @MainActor
 @Test func thePageTellsEachPart() throws {
   let frame = try frameWithEveryPart()
@@ -76,10 +85,11 @@ private func frameWithEveryPart() throws -> WindowFrame {
   // A project's own worktree has its path.
   #expect(sidebar.projects[0].id != sidebar.projects[0].worktrees[0].id)
   #expect(frame.git["/wt/two"]?.changedFiles == 3)
+  #expect(frame.git["/wt/two"]?.pullRequest?.checksFailed == true)
   #expect(frame.tabBar?.tabs.map(\.provider) == [.claude, .antigravity, nil])
   #expect(frame.tabBar?.panel?.tabs.active == .files)
   #expect(frame.gitButton?.main.value == "commitAndPush")
-  #expect(frame.sidePanel?.tabs.items == [.changes, .files, .history, .terminal(1), .terminal(12)])
+  #expect(frame.sidePanel?.tabs.items == [.changes, .pullRequest, .files, .history, .terminal(1), .terminal(12)])
   #expect(frame.panelButtons?.terminalRunning == true)
   let composer = try #require(frame.composer)
   #expect(composer.id == "t1" && composer.state.variant == .start && composer.state.provider == .claude)

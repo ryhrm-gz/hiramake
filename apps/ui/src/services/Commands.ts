@@ -77,6 +77,10 @@ export const formatApiError = (err: ApiError): string => {
       return `${err.baseBranch} と競合するためマージできません。git ボタンのメニューの「競合を解決」で、${err.baseBranch} を取り込んで解決できます`;
     case "GitActionUnavailable":
       return "いまの Worktree の状態では、この Git 操作を実行できません";
+    case "PullRequestNotFound":
+      return `PR #${err.number} はすでにマージ・クローズされたか、この Worktree の PR ではありません`;
+    case "GitHubFailed":
+      return `GitHub の操作に失敗しました: ${err.message}`;
     case "TerminalCreationFailed":
       return `ターミナルを起動できませんでした: ${err.message}`;
     default:

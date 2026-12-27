@@ -28,12 +28,12 @@ import {
   WorktreeGitBranchChanges,
   WorktreeGitDiff,
   WorktreeGitStatus,
-  WorktreeMergedPullRequest,
 } from "../../../src/services/GitQueries";
 import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../../../src/services/TerminalQueries";
 import { SaveLayout } from "../../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../../src/services/OpenTabsStore";
 import { quietAppLayer } from "../../../src/fixtures/commands";
+import { pullRequestLayer } from "../../../src/fixtures/pullRequest";
 import { makeGitStatus } from "../../../src/fixtures/git";
 import { RefreshProviderModels } from "../../../src/services/ProviderQueries";
 
@@ -56,7 +56,7 @@ export const unusedProjectLayers = Layer.mergeAll(
 export const unusedGitLayers = Layer.mergeAll(
   fileQueriesLayer({ contents: {} }),
   WorktreeGitStatus.toLayer(({ path }) => Effect.succeed(makeGitStatus(path))),
-  WorktreeMergedPullRequest.toLayer(() => Effect.succeed(null)),
+  pullRequestLayer({ pullRequest: null, problem: null }),
   WorktreeGitBranchChanges.toLayer(() => Effect.die("unused")),
   WorktreeGitDiff.toLayer(({ file, scope }) =>
     Effect.succeed({ file, scope, patch: "", binary: false, truncated: false }),

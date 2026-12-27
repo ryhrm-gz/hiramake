@@ -147,7 +147,7 @@ const MAX_TEXT_CHARS = 300;
  * Without the Markdown that would only be in the way, on one line. A character cut in half would make the JSON one that
  * the app cannot read, hence `toWellFormed`, for the title too.
  */
-const plain = (text: string): string =>
+export const plain = (text: string): string =>
   text
     .replace(/^\s*(#+|>|```.*$)\s*/gm, "")
     .replace(/\*\*|`/g, "")

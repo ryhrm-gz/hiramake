@@ -40,11 +40,23 @@ import {
   WorktreeGitBranchChanges,
   WorktreeGitDiff,
   WorktreeGitStatus,
-  WorktreeMergedPullRequest,
 } from "../../services/GitQueries";
+import {
+  CancelAutoMerge,
+  ConfirmMergePullRequest,
+  LivePullRequest,
+  MarkPullRequestReady,
+  MergePullRequest,
+  type PullRequestMerge,
+  RefreshAllPullRequests,
+  RefreshPullRequest,
+  RerunFailedChecks,
+} from "../../services/PullRequestQueries";
+import { PullRequestsToOpen } from "../../services/PullRequestsToOpen";
 import { LiveThread } from "../../state/LiveThread";
 import { LiveWorkspace } from "../../state/LiveWorkspace";
 import { NewThreadPanel } from "../thread/NewThreadPanel";
+import { PullRequestPanelNoDeps } from "../pull-request/PullRequestPanel";
 import { ProviderModels, RefreshProviderModels } from "../../services/ProviderQueries";
 import { SaveLayout } from "../../services/LayoutStore";
 import { SaveOpenTabs } from "../../services/OpenTabsStore";
@@ -127,6 +139,7 @@ const AppDef = Html.component({
         newThreads: Component.childMany(NewThreadPanel, { keys: [], props: unreachable }),
         files: Component.childMany(FilesPanelNoDeps, { keys: [], props: unreachable }),
         changes: Component.childMany(GitDiffPanelNoDeps, { keys: [], props: unreachable }),
+        pullRequests: Component.childMany(PullRequestPanelNoDeps, { keys: [], props: unreachable }),
       };
     }
     const workspace = workspaceResult.value;
@@ -212,6 +225,14 @@ const AppDef = Html.component({
         onEmit: {
           Commented: ({ passage, comment, send }, path) =>
             AppMessage.CommentedOnChanges({ path, comment: { passage, comment, send } }),
+        },
+      }),
+      pullRequests: Component.childMany<typeof PullRequestPanelNoDeps, AppMessage>(PullRequestPanelNoDeps, {
+        keys: worktreePaths,
+        props: (path) => ({ path, connected, running: gitOperationIn($.model, workspace, path) }),
+        onEmit: {
+          PickedOperation: ({ operation }, path) => AppMessage.PickedGitOperation({ path, operation }),
+          PickedMerge: ({ merge }, path) => AppMessage.PickedMergePullRequest({ path, merge }),
         },
       }),
     };
@@ -396,7 +417,10 @@ const gitButton = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState
   GitButtonNoDeps(h, {
     key: `git:${path}`,
     props: { path, connected: isConnected(h.queries.workspace), running: gitOperationIn(model, workspace, path) },
-    onEmit: { PickedOperation: ({ operation }) => AppMessage.PickedGitOperation({ path, operation }) },
+    onEmit: {
+      PickedOperation: ({ operation }) => AppMessage.PickedGitOperation({ path, operation }),
+      PickedMerge: ({ merge }) => AppMessage.PickedMergePullRequest({ path, merge }),
+    },
   }),
 );
 
@@ -450,6 +474,8 @@ const sidePanelContent = AppDef.fragment((h, model: AppModel, workspace: Workspa
       );
     case "changes":
       return h.children.changes(path, { fallback: () => PanelError(h, "変更") });
+    case "pullRequest":
+      return h.children.pullRequests(path, { fallback: () => PanelError(h, "プルリクエスト") });
     case "files":
       return h.children.files(path, { fallback: () => PanelError(h, "ファイル") });
     case "history": {
@@ -535,6 +561,14 @@ const gitOperationIn = (model: AppModel, workspace: WorkspaceState, path: string
     ? "removeWorktree"
     : (model.gitOperations[path]?.operation ?? runningGitAction(workspace, path));
 
+/** Whether a git operation can begin in the worktree at `path`: none is on its way there, and the server is. */
+const canStartGitOperation = (
+  model: AppModel,
+  workspace: AsyncResult.AsyncResult<WorkspaceState, unknown>,
+  path: string,
+): workspace is AsyncResult.Success<WorkspaceState, never> =>
+  AsyncResult.isSuccess(workspace) && !workspace.waiting && gitOperationIn(model, workspace.value, path) === null;
+
 /** The git action that the composer of the tab `tabId` is to start a thread for. */
 const gitActionFor = (model: AppModel, path: string, tabId: string): GitAction | null => {
   const picked = model.gitOperations[path];
@@ -553,8 +587,11 @@ const sendGitAction = (path: string, threadId: string, action: GitAction) =>
     }),
   );
 
+/** Those that need nothing but git and the worktree's path. */
+type LocalOperation = "push" | "mergeIntoBase" | "mergeFromBase";
+
 /** A push and the merges run git as it is. */
-const runGitOperation = (path: string, operation: Exclude<GitOperation, GitAction | "removeWorktree">) => {
+const runGitOperation = (path: string, operation: LocalOperation) => {
   const onFailure = (err: { readonly message: string }) =>
     AppMessage.FailedGitOperation({ path, message: err.message });
   switch (operation) {
@@ -585,6 +622,16 @@ const runGitOperation = (path: string, operation: Exclude<GitOperation, GitActio
       );
   }
 };
+
+const mergePullRequest = (path: string, merge: PullRequestMerge) =>
+  MergePullRequest.make({ path, merge }).pipe(
+    Command.match({
+      onSuccess: ({ merged }) => AppMessage.SucceededMergePullRequest({ path, merge, merged }),
+      onFailure: (err) => AppMessage.FailedGitOperation({ path, message: err.message }),
+    }),
+    // Until it is read again, it would look as if it could be merged once more.
+    Command.afterRefetch("5 seconds"),
+  );
 
 const withoutPath = <A>(map: Readonly<Record<string, A>>, path: string): Readonly<Record<string, A>> =>
   Object.fromEntries(Object.entries(map).filter(([key]) => key !== path));
@@ -665,6 +712,13 @@ export const AppNoDeps = AppDef.make({
         Subscription.make(
           "threads-to-open",
           Stream.unwrap(ThreadsToOpen).pipe(Stream.map((threadId) => AppMessage.PickedNotifiedThread({ threadId }))),
+        ),
+      connected &&
+        Subscription.make(
+          "pull-requests-to-open",
+          Stream.unwrap(PullRequestsToOpen).pipe(
+            Stream.map((path) => AppMessage.PickedNotifiedPullRequest({ path })),
+          ),
         ),
       shownPath !== null &&
         Subscription.make("shown-worktree", shownPath, (path) =>
@@ -949,7 +1003,10 @@ export const AppNoDeps = AppDef.make({
           ? { sidePanelOpen: true, sidePanelShown: true, sidePanelInFront: true }
           : showPanelTab($.model, current, tab),
       );
-      return next.run(saveLayout(next.model));
+      const saved = next.run(saveLayout(next.model));
+      return tab === "pullRequest" && isConnected($.queries.workspace)
+        ? saved.run(RefreshPullRequest.make({ path: current }))
+        : saved;
     },
     ClickedNewTerminal: ($) => {
       const current = currentWorktreePath($.model, $.queries.workspace);
@@ -1018,18 +1075,18 @@ export const AppNoDeps = AppDef.make({
     FailedCopyWorktreePath: ($, { message }) => $.evolve({ error: message }),
     PickedGitOperation: ($, { path, operation }) => {
       const workspaceResult = $.queries.workspace;
-      if (
-        !AsyncResult.isSuccess(workspaceResult) ||
-        workspaceResult.waiting ||
-        gitOperationIn($.model, workspaceResult.value, path) !== null
-      ) {
-        return $.model;
-      }
+      if (!canStartGitOperation($.model, workspaceResult, path)) return $.model;
       if (operation === "removeWorktree") {
         const entry = findWorktree(workspaceResult.value, path);
         if (entry === undefined || entry.worktreeId === null) return $.model;
         return $.evolve({ error: null }).run(confirmRemoveWorktree(workspaceResult.value, entry, { merged: true }));
       }
+      if (operation === "openPullRequest") {
+        const next = $.evolve({ error: null, ...showPanelTab($.model, path, "pullRequest") });
+        return next.run(saveLayout(next.model));
+      }
+      // It comes with the pull request that is meant (`PickedMergePullRequest`).
+      if (operation === "mergePullRequest") return $.model;
       const start = (tabId: string | null) =>
         $.evolve({
           gitOperations: (operations) => ({ ...operations, [path]: { operation, tabId } }),
@@ -1046,6 +1103,33 @@ export const AppNoDeps = AppDef.make({
             .run(sendGitAction(path, active.threadId, operation))
         : start(active.id).evolve({ sidePanelInFront: false });
     },
+    PickedMergePullRequest: ($, { path, merge }) => {
+      const workspaceResult = $.queries.workspace;
+      if (!canStartGitOperation($.model, workspaceResult, path)) return $.model;
+      return $.evolve({ error: null }).run(
+        Command.map(ConfirmMergePullRequest.make(merge), (confirmed) =>
+          AppMessage.CompletedConfirmMergePullRequest({ path, merge, confirmed }),
+        ),
+      );
+    },
+    CompletedConfirmMergePullRequest: ($, { path, merge, confirmed }) => {
+      if (!confirmed || !canStartGitOperation($.model, $.queries.workspace, path)) return $.model;
+      return $.evolve({
+        gitOperations: (operations) => ({ ...operations, [path]: { operation: "mergePullRequest", tabId: null } }),
+      }).run(mergePullRequest(path, merge));
+    },
+    SucceededMergePullRequest: ($, { path, merge: { number, title, auto }, merged }) =>
+      $.evolve({ gitOperations: (operations) => withoutPath(operations, path) }).run(
+        ShowToast.make({
+          id: `merged-pull-request:${path}`,
+          title: merged
+            ? `PR #${number} をマージしました`
+            : auto
+              ? `PR #${number} の自動マージを有効にしました`
+              : `PR #${number} のマージをリクエストしました`,
+          description: title,
+        }),
+      ),
     SucceededPush: ($, { path, remote, branch }) =>
       $.evolve({ gitOperations: (operations) => withoutPath(operations, path) }).run(
         ShowToast.make({ id: `pushed:${path}`, title: "プッシュしました", description: `${remote}/${branch}` }),
@@ -1112,6 +1196,20 @@ export const AppNoDeps = AppDef.make({
         ...selectWorktree(path),
       });
       return next.run(saveOpenTabs(next.model));
+    },
+    PickedNotifiedPullRequest: ($, { path }) => {
+      const workspaceResult = $.queries.workspace;
+      // The worktree may have been removed since.
+      if (!AsyncResult.isSuccess(workspaceResult) || findWorktree(workspaceResult.value, path) === undefined) {
+        return $.model;
+      }
+      const current = currentWorktreePath($.model, workspaceResult);
+      const next = $.evolve({
+        tabs: (tabs) => (current === path ? tabs : materialize(tabs, current)),
+        ...showPanelTab($.model, path, "pullRequest"),
+        ...selectWorktree(path),
+      });
+      return next.run(saveLayout(next.model));
     },
     ClickedDeleteThread: ($, { threadId }) => {
       const workspaceResult = $.queries.workspace;
@@ -1191,10 +1289,18 @@ export const AppNoDeps = AppDef.make({
       return next.run(saveLayout(next.model));
     },
     DismissedSidebarError: ($) => $.evolve({ error: null }),
-    FocusedWindow: ($) =>
-      isConnected($.queries.workspace)
-        ? $.run(RefreshAllWorktreeGit.make(), PullMainWorktrees.make(), RefreshProviderModels.make())
-        : $.model,
+    FocusedWindow: ($) => {
+      if (!isConnected($.queries.workspace)) return $.model;
+      const next = $.run(
+        RefreshAllWorktreeGit.make(),
+        RefreshAllPullRequests.make(),
+        PullMainWorktrees.make(),
+        RefreshProviderModels.make(),
+      );
+      const shown = currentWorktreePath($.model, $.queries.workspace);
+      // The user may just have been to its page, so also if it was read a moment ago.
+      return shown === null ? next : next.run(RefreshPullRequest.make({ path: shown }));
+    },
     ChangedWindowInFront: ($, { inFront }) => $.evolve({ windowInFront: inFront }),
     SawUnreadThread: ($, { threadId }) =>
       $.run(
@@ -1240,7 +1346,12 @@ const AppDomainLive = Layer.mergeAll(
     ProviderModels.layer,
     WorktreeGitBranchChanges.layer,
     WorktreeGitDiff.layer,
-    WorktreeMergedPullRequest.layer,
+    LivePullRequest.layer,
+    RefreshPullRequest.layer,
+    MergePullRequest.layer,
+    CancelAutoMerge.layer,
+    MarkPullRequestReady.layer,
+    RerunFailedChecks.layer,
     WorktreeFileList.layer,
     WorktreeFileContent.layer,
     SendGitAction.layer,
@@ -1266,12 +1377,15 @@ const AppDomainLive = Layer.mergeAll(
   WorktreeGitStatus.layer.pipe(Layer.provide([HiramakeClient.layer, ShownWorktree.layer])),
   RefreshWorktreeGit.layer,
   RefreshAllWorktreeGit.layer,
+  RefreshAllPullRequests.layer,
   RefreshProviderModels.layer,
   ConfirmRemoveProject.layer,
   ConfirmRemoveWorktree.layer,
   ConfirmDeleteThread.layer,
+  ConfirmMergePullRequest.layer,
   CopyText.layer,
   ThreadsToOpen.layer,
+  PullRequestsToOpen.layer,
   WindowInFront.layer,
   ShownWorktree.layer,
   SaveOpenTabs.layer,

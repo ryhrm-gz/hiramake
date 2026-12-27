@@ -6,6 +6,7 @@ import type { query, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { Effect, type Layer, Schedule, type Scope } from "effect";
 import { HttpApiClient } from "effect/http-api";
 import { Api, type GitAction, GitActions, type StoredEvent } from "@hiramake/protocol";
+import { checkRun, fakeGitHub, listed, rollup } from "./github";
 import { commitFile, git, initRepo } from "./repo";
 import { testServer } from "./server";
 
@@ -60,10 +61,11 @@ const makeClaude = () => {
 const run = <A, E>(
   queryFn: typeof query,
   effect: Effect.Effect<A, E, Layer.Success<ReturnType<typeof testServer>> | Scope.Scope>,
+  gh?: string,
 ) =>
   effect.pipe(
     Effect.scoped,
-    Effect.provide(testServer({ query: queryFn, worktreeRoot: join(dir, "worktrees") })),
+    Effect.provide(testServer({ query: queryFn, worktreeRoot: join(dir, "worktrees"), ...(gh !== undefined ? { gh } : {}) })),
     Effect.runPromise,
   );
 
@@ -185,6 +187,47 @@ test("the prompts name the branch, its base branch and the remote", async () => 
       expect(pullRequest).toContain(`upstream が \`origin/${branch}\`: \`git push\``);
       expect(pullRequest).toContain("gh pr create --base main ");
     }),
+  );
+});
+
+test("has the checks and the reviews of the open pull request seen to", async () => {
+  const github = fakeGitHub(join(dir, "gh"));
+  await run(
+    makeClaude().queryFn,
+    Effect.gen(function* () {
+      const { branch, path, getPullRequest, refreshPullRequest, start, startedBy } = yield* openWorktree(makeRepo());
+      commitFile(path, "b.txt", "new");
+      const head = git(path, "rev-parse", "HEAD");
+      expect(yield* getPullRequest({ query: { path } })).toBeNull();
+      yield* getPullRequest({ query: { path } }).pipe(
+        Effect.repeat({ until: (known) => known !== null, schedule: Schedule.spaced("5 millis") }),
+        Effect.timeout("3 seconds"),
+      );
+      github.has(
+        listed(12, [head], {
+          headRefName: branch,
+          ...rollup(checkRun("test", "FAILURE")),
+          latestReviews: { nodes: [{ author: { login: "alice" }, state: "COMMENTED", body: "Why?" }] },
+        }),
+      );
+      yield* refreshPullRequest({ payload: { path } });
+      const url = "https://github.com/acme/app/pull/12";
+      const checks = (yield* startedBy("fixChecks")).prompt;
+      expect(checks).toStartWith("# CI の失敗を修正\n");
+      expect(checks).toContain(`\`gh pr checks ${url}\``);
+      expect(checks).toContain("git push --set-upstream origin HEAD");
+      const review = (yield* startedBy("addressReview")).prompt;
+      expect(review).toStartWith("# レビューに対応\n");
+      expect(review).toContain(`\`gh pr view ${url} --json reviews,comments\``);
+      // There is one already.
+      expect(yield* Effect.flip(start("createPullRequest"))).toMatchObject({ _tag: "GitActionUnavailable" });
+
+      github.has(listed(12, [head], { headRefName: branch }));
+      yield* refreshPullRequest({ payload: { path } });
+      expect(yield* Effect.flip(start("fixChecks"))).toMatchObject({ _tag: "GitActionUnavailable" });
+      expect(yield* Effect.flip(start("addressReview"))).toMatchObject({ _tag: "GitActionUnavailable" });
+    }),
+    github.command,
   );
 });
 

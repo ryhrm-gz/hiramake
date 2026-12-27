@@ -67,12 +67,13 @@ private struct Sidebar {
   }
 }
 
-/// Another value of the same kind.
+/// Another value of the same kind; none in place of an object.
 private func other(than value: Any?) throws -> Any {
   switch value {
   case let flag as NSNumber where CFGetTypeID(flag) == CFBooleanGetTypeID(): !flag.boolValue
   case let number as NSNumber: number.intValue + 1
   case let text as String: text + "x"
+  case is Fields: NSNull()
   default: throw CocoaError(.featureUnsupported)
   }
 }

@@ -5,7 +5,8 @@
  *   Events:   GET /events (Server-Sent Events). The data of each is an EventMessage as JSON
  *
  * `/events` first sends a `Snapshot`, the projects, worktrees, threads and settings as they are, and then every
- * event as it happens, with a `GitRefsUpdated` when the server has pulled a main worktree or fetched a remote.
+ * event as it happens, with a `GitRefsUpdated` when the server has pulled a main worktree or fetched a remote, and a
+ * `PullRequestUpdated` when GitHub tells something new of a worktree's pull request.
  * What was said and done in one thread is at `GET /threads/:threadId/events`.
  * `/events?threadId=` has one thread's events instead: those after `after`, then each as it happens.
  *
@@ -130,7 +131,14 @@ export const ProviderPermissionModes: Record<ProviderKind, ReadonlyArray<Permiss
  * A push and a merge take no judgement, so the server runs git for them itself (`pushBranch`,
  * `mergeFromBase`, `mergeIntoBase`).
  */
-export const GitActions = ["commit", "commitAndPush", "createPullRequest", "resolveConflicts"] as const;
+export const GitActions = [
+  "commit",
+  "commitAndPush",
+  "createPullRequest",
+  "resolveConflicts",
+  "fixChecks",
+  "addressReview",
+] as const;
 export const GitAction = Schema.Literals(GitActions);
 export type GitAction = typeof GitAction.Type;
 
@@ -664,13 +672,120 @@ export type GitStatus = typeof GitStatus.Type;
 
 export const hasConflicts = (status: GitStatus): boolean => status.files.some((file) => file.unstaged === "conflicted");
 
-/** Whether there is something to do for `action` in a worktree with this status. */
-export const canRunGitAction = (status: GitStatus, action: GitAction): boolean => {
+// Pull requests, which the server reads from GitHub with the user's `gh`
+
+/** `skipped` is also one that ended without a verdict. */
+export const PullRequestCheckStatus = Schema.Literals(["pending", "passed", "failed", "skipped"]);
+export type PullRequestCheckStatus = typeof PullRequestCheckStatus.Type;
+
+/** A job of GitHub Actions, or what another service says of the pull request's last commit. */
+export const PullRequestCheck = Schema.Struct({
+  name: Schema.String,
+  /** The workflow a job is of. */
+  workflow: Schema.NullOr(Schema.String),
+  status: PullRequestCheckStatus,
+  /** The page with its log. */
+  url: Schema.NullOr(Schema.String),
+  /** How long it took, once it has passed or failed. */
+  seconds: Schema.NullOr(Schema.Int),
+});
+export type PullRequestCheck = typeof PullRequestCheck.Type;
+
+/** What a reviewer said last. */
+export const PullRequestReview = Schema.Struct({
+  author: Schema.String,
+  verdict: Schema.Literals(["approved", "changesRequested", "commented"]),
+  /** The start of it, as plain text on one line. It may be empty. */
+  text: Schema.String,
+});
+export type PullRequestReview = typeof PullRequestReview.Type;
+
+export const MergeMethod = Schema.Literals(["merge", "squash", "rebase"]);
+export type MergeMethod = typeof MergeMethod.Type;
+
+/**
+ * Whether GitHub would merge it now. `ready` says nothing of checks that the base branch does not require. `behind`:
+ * the base branch requires that what is new in it is taken in first. `blocked`: a required check or review is missing.
+ * `unknown`: GitHub still works it out.
+ */
+export const PullRequestMergeState = Schema.Literals(["ready", "conflicts", "behind", "blocked", "unknown"]);
+export type PullRequestMergeState = typeof PullRequestMergeState.Type;
+
+/** The open pull request of the branch checked out in a worktree, or the merged one that has its last commit. */
+export const PullRequest = Schema.Struct({
+  number: Schema.Int,
+  title: Schema.String,
+  url: Schema.String,
+  state: Schema.Literals(["open", "merged"]),
+  isDraft: Schema.Boolean,
+  branch: Schema.String,
+  baseBranch: Schema.String,
+  /** Its last commit on GitHub. */
+  headOid: Schema.String,
+  /** The commit the worktree was at when this was read. One made since is not in a merged pull request. */
+  localOid: Schema.String,
+  /** Whether it is of the worktree's own branch, which goes with the worktree. False for a project's own folder. */
+  ofWorktree: Schema.Boolean,
+  additions: Schema.Int,
+  deletions: Schema.Int,
+  changedFiles: Schema.Int,
+  /** Those of its last commit. */
+  checks: Schema.Array(PullRequestCheck),
+  /** What GitHub makes of all reviews; null where none is required. */
+  review: Schema.NullOr(Schema.Literals(["approved", "changesRequested", "required"])),
+  reviews: Schema.Array(PullRequestReview),
+  mergeState: PullRequestMergeState,
+  /** Those the repository allows, the one the user used last first. */
+  mergeMethods: Schema.Array(MergeMethod),
+  /** Whether the repository lets GitHub merge it by itself, once nothing blocks it. */
+  canAutoMerge: Schema.Boolean,
+  /** Whether GitHub will do so. */
+  autoMerge: Schema.Boolean,
+});
+export type PullRequest = typeof PullRequest.Type;
+
+/**
+ * Why nothing, or nothing new, is known: `gh` is missing or logged out, no remote is on GitHub, or it did not answer.
+ * `rateLimited`: the user's account has asked it for so much that it refuses, or that the rest is left to the user.
+ */
+export const PullRequestProblem = Schema.Literals([
+  "notInstalled",
+  "loggedOut",
+  "noRemote",
+  "unreachable",
+  "rateLimited",
+]);
+export type PullRequestProblem = typeof PullRequestProblem.Type;
+
+/** What is known of a worktree's pull request. While GitHub can't be reached, that is what it told last. */
+export const WorktreePullRequest = Schema.Struct({
+  pullRequest: Schema.NullOr(PullRequest),
+  problem: Schema.NullOr(PullRequestProblem),
+  /** When the server asks GitHub again by itself, in milliseconds since 1970. Only while `rateLimited`. */
+  retryAt: Schema.optional(Schema.Number),
+});
+export type WorktreePullRequest = typeof WorktreePullRequest.Type;
+
+/** All the checks as one: failed as soon as one is, and passed only once none runs. `none` also if all were skipped. */
+export type ChecksState = "none" | "pending" | "passed" | "failed";
+export const checksState = ({ checks }: Pick<PullRequest, "checks">): ChecksState => {
+  const has = (status: PullRequestCheckStatus) => checks.some((check) => check.status === status);
+  return has("failed") ? "failed" : has("pending") ? "pending" : has("passed") ? "passed" : "none";
+};
+
+/** The run of GitHub Actions that the check is a job of, which can be run again. Null for one of another service. */
+export const actionsRunOf = ({ url }: PullRequestCheck): string | null =>
+  /\/actions\/runs\/(\d+)(\/|$)/.exec(url ?? "")?.[1] ?? null;
+
+/** Whether there is something to do for `action` in a worktree with this status and pull request. */
+export const canRunGitAction = (status: GitStatus, pullRequest: PullRequest | null, action: GitAction): boolean => {
   const { branch, baseBranch, commitsAheadOfBase, push, totalFiles } = status;
   const conflicted = hasConflicts(status);
   const canCommit = totalFiles > 0 && !conflicted;
   // The remote would refuse a push while it has commits to take in first.
   const acceptsPush = branch !== null && push !== null && push.behind === 0;
+  // One read before another branch was checked out is not of this one.
+  const isOpen = pullRequest?.state === "open" && pullRequest.branch === status.branch;
   switch (action) {
     case "commit":
       return canCommit;
@@ -678,20 +793,23 @@ export const canRunGitAction = (status: GitStatus, action: GitAction): boolean =
       return canCommit && acceptsPush;
     case "createPullRequest":
       // What is uncommitted is committed on the way.
-      return acceptsPush && baseBranch !== null && !conflicted && (commitsAheadOfBase > 0 || totalFiles > 0);
+      return (
+        !isOpen && acceptsPush && baseBranch !== null && !conflicted && (commitsAheadOfBase > 0 || totalFiles > 0)
+      );
     case "resolveConflicts":
       // Without conflicts so far, the base branch is taken in, which brings out those a merge into it would meet.
       return conflicted || (branch !== null && baseBranch !== null && commitsAheadOfBase > 0);
+    case "fixChecks":
+      return isOpen && acceptsPush && !conflicted && checksState(pullRequest) === "failed";
+    case "addressReview":
+      return (
+        isOpen &&
+        acceptsPush &&
+        !conflicted &&
+        (pullRequest.review === "changesRequested" || pullRequest.reviews.some(({ verdict }) => verdict !== "approved"))
+      );
   }
 };
-
-/** A merged pull request that has every commit of a worktree's branch. */
-export const MergedPullRequest = Schema.Struct({
-  number: Schema.Int,
-  /** The commit the branch was at when this was read. One made since is not in the pull request. */
-  headOid: Schema.String,
-});
-export type MergedPullRequest = typeof MergedPullRequest.Type;
 
 /** A file that differs from the commit where the branch left its base branch. */
 export const GitBranchFile = Schema.Struct({
@@ -1250,8 +1368,12 @@ export const fromSnapshot = (snapshot: Omit<Snapshot, "_tag">): WorkspaceState =
 export const GitRefsUpdated = Schema.TaggedStruct("GitRefsUpdated", {});
 export type GitRefsUpdated = typeof GitRefsUpdated.Type;
 
+/** Something else is known of the pull request of the worktree at `path`. It is not in the log either. */
+export const PullRequestUpdated = Schema.TaggedStruct("PullRequestUpdated", { path: Schema.String });
+export type PullRequestUpdated = typeof PullRequestUpdated.Type;
+
 /** What each message of `/events` carries. */
-export const EventMessage = Schema.Union([StoredEvent, Snapshot, GitRefsUpdated]);
+export const EventMessage = Schema.Union([StoredEvent, Snapshot, GitRefsUpdated, PullRequestUpdated]);
 export type EventMessage = typeof EventMessage.Type;
 
 // Notifications: what the app tells the user of while they look elsewhere
@@ -1281,8 +1403,20 @@ export const ThreadNotice = Schema.TaggedStruct("ThreadNotice", {
 });
 export type ThreadNotice = typeof ThreadNotice.Type;
 
+/** All the checks of a pull request have passed, or the first one has failed. */
+export const PullRequestNotice = Schema.TaggedStruct("PullRequestNotice", {
+  /** The worktree's folder. */
+  path: Schema.String,
+  title: Schema.String,
+  /** The project and the branch. */
+  place: Schema.String,
+  kind: Schema.Literals(["checksPassed", "checksFailed"]),
+  text: Schema.String,
+});
+export type PullRequestNotice = typeof PullRequestNotice.Type;
+
 /** What each message of `/notifications` carries. The app reads them in Swift (`Notifications.swift`). */
-export const NotificationMessage = Schema.Union([WaitingThreads, ThreadNotice]);
+export const NotificationMessage = Schema.Union([WaitingThreads, ThreadNotice, PullRequestNotice]);
 export type NotificationMessage = typeof NotificationMessage.Type;
 
 // Errors (the status code travels with the error)
@@ -1473,6 +1607,20 @@ export class GitActionUnavailable extends Schema.TaggedError<GitActionUnavailabl
   "GitActionUnavailable",
   { path: Schema.String, action: GitAction },
   { httpApiStatus: 409 },
+) {}
+
+/** The worktree's open pull request is not, or no longer, the one that was meant. */
+export class PullRequestNotFound extends Schema.TaggedError<PullRequestNotFound>()(
+  "PullRequestNotFound",
+  { path: Schema.String, number: Schema.Int },
+  { httpApiStatus: 404 },
+) {}
+
+/** GitHub, or the user's `gh`, refused; `message` is what it said. */
+export class GitHubFailed extends Schema.TaggedError<GitHubFailed>()(
+  "GitHubFailed",
+  { message: Schema.String },
+  { httpApiStatus: 502 },
 ) {}
 
 export class TerminalNotFound extends Schema.TaggedError<TerminalNotFound>()(
@@ -1759,15 +1907,6 @@ class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
     success: GitBranchChanges,
     error: [WorktreeNotFound, NotAGitRepository, BaseBranchNotFound, GitCommandFailed],
   }),
-  /**
-   * The merged pull request that has all of a worktree's branch, which GitHub is asked for with the user's `gh`. Null
-   * also where that can't tell, as without `gh` or a remote on GitHub, and for a project's own folder.
-   */
-  HttpApiEndpoint.get("getMergedPullRequest", "/git/merged-pull-request", {
-    query: { path: Schema.NonEmptyString },
-    success: Schema.Struct({ pullRequest: Schema.NullOr(MergedPullRequest) }),
-    error: [WorktreeNotFound, NotAGitRepository, GitCommandFailed],
-  }),
   /** Pushes the checked-out branch to the branch of the same name on its remote, and never by force. */
   HttpApiEndpoint.post("pushBranch", "/git/push", {
     payload: Schema.Struct({ path: Schema.NonEmptyString }),
@@ -1828,6 +1967,59 @@ class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
     query: { path: Schema.NonEmptyString, file: Schema.NonEmptyString },
     success: FileContent,
     error: [WorktreeNotFound, NotAGitRepository, InvalidGitFilePath, FileNotFound, FileReadFailed],
+  }),
+) {}
+
+/** Which pull request is meant, so that nothing is done to another one that the page does not know of yet. */
+const PullRequestTarget = { path: Schema.NonEmptyString, number: Schema.Int };
+const PullRequestErrors = [WorktreeNotFound, PullRequestNotFound, GitHubFailed] as const;
+
+/** The pull request of a worktree's branch. What changes is told over `/events` (`PullRequestUpdated`). */
+class PullRequestsApi extends HttpApiGroup.make("pullRequests", { topLevel: true }).add(
+  /**
+   * What is known, without waiting for GitHub, which the server asks by itself, also now if that is old. Null if
+   * nothing is yet: a `PullRequestUpdated` tells when.
+   */
+  HttpApiEndpoint.get("getPullRequest", "/pull-request", {
+    query: { path: Schema.NonEmptyString },
+    success: Schema.NullOr(WorktreePullRequest),
+    error: WorktreeNotFound,
+  }),
+  /** Asks GitHub now. */
+  HttpApiEndpoint.post("refreshPullRequest", "/pull-request/refresh", {
+    payload: Schema.Struct({ path: Schema.NonEmptyString }),
+    success: WorktreePullRequest,
+    error: WorktreeNotFound,
+  }),
+  HttpApiEndpoint.post("mergePullRequest", "/pull-request/merge", {
+    payload: Schema.Struct({
+      ...PullRequestTarget,
+      /** The last commit the user knows of. GitHub refuses if there is another. */
+      headOid: Schema.String,
+      method: MergeMethod,
+      /** Has GitHub merge it once nothing blocks it. */
+      auto: Schema.Boolean,
+    }),
+    /** Not merged yet: as when `auto`, or where the repository has a queue for it. */
+    success: Schema.Struct({ merged: Schema.Boolean }),
+    error: PullRequestErrors,
+  }),
+  HttpApiEndpoint.post("cancelAutoMerge", "/pull-request/cancel-auto-merge", {
+    payload: Schema.Struct(PullRequestTarget),
+    success: HttpApiSchema.NoContent,
+    error: PullRequestErrors,
+  }),
+  /** Takes the draft for ready to be reviewed. */
+  HttpApiEndpoint.post("markPullRequestReady", "/pull-request/ready", {
+    payload: Schema.Struct(PullRequestTarget),
+    success: HttpApiSchema.NoContent,
+    error: PullRequestErrors,
+  }),
+  /** Runs the failed jobs of GitHub Actions again. */
+  HttpApiEndpoint.post("rerunFailedChecks", "/pull-request/rerun-checks", {
+    payload: Schema.Struct(PullRequestTarget),
+    success: HttpApiSchema.NoContent,
+    error: PullRequestErrors,
   }),
 ) {}
 
@@ -1902,5 +2094,6 @@ export class Api extends HttpApi.make("hiramake").add(
   SettingsApi,
   ProvidersApi,
   GitApi,
+  PullRequestsApi,
   TerminalsApi,
 ) {}

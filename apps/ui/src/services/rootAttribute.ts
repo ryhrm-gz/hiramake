@@ -14,3 +14,15 @@ export const rootAttribute = <A>(name: `data-${string}`, read: () => A): Stream.
       (observer) => Effect.sync(() => observer.disconnect()),
     ),
   );
+
+/**
+ * Each value the app gives the attribute, by its name in `dataset`. It is taken from there, so that the page does not
+ * follow it once more when it is loaded anew.
+ */
+export const takenAttribute = (key: "openThread" | "openPullRequest"): Stream.Stream<string> =>
+  rootAttribute(`data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`, () => {
+    const { dataset } = document.documentElement;
+    const value = dataset[key] ?? null;
+    delete dataset[key];
+    return value;
+  }).pipe(Stream.filter((value) => value !== null));

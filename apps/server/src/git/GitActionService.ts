@@ -11,7 +11,11 @@ import {
 import { EventStore } from "../store/EventStore";
 import { gitActionPrompt } from "./gitActionPrompts";
 import { GitService, type GitStatusError } from "./GitService";
+import { PullRequestService } from "./PullRequestService";
 import { findWritable, ProviderService, type SendError } from "../providers/ProviderService";
+
+/** The actions that hang on what is known of the branch's pull request. */
+const NEEDS_PULL_REQUEST: ReadonlySet<GitAction> = new Set(["createPullRequest", "fixChecks", "addressReview"]);
 
 /**
  * Has an agent commit, open a pull request and the like in a project or worktree. The thread's permission mode applies,
@@ -41,12 +45,17 @@ export class GitActionService extends Context.Service<
       const store = yield* EventStore;
       const git = yield* GitService;
       const providers = yield* ProviderService;
+      const pullRequests = yield* PullRequestService;
 
       /** The folder, and the message that has an agent carry the action out there. */
       const prepare = Effect.fnUntraced(function* (path: string, action: GitAction) {
         const status = yield* git.getStatus(path);
-        if (!canRunGitAction(status, action)) return yield* new GitActionUnavailable({ path: status.path, action });
-        return { cwd: status.path, message: { text: gitActionPrompt(action, status), gitAction: action } };
+        // Not for the others: GitHub may take its time to answer, or be out of reach.
+        const { pullRequest } = NEEDS_PULL_REQUEST.has(action) ? yield* pullRequests.get(path) : { pullRequest: null };
+        if (!canRunGitAction(status, pullRequest, action)) {
+          return yield* new GitActionUnavailable({ path: status.path, action });
+        }
+        return { cwd: status.path, message: { text: gitActionPrompt(action, status, pullRequest), gitAction: action } };
       });
 
       const send: GitActionService["Service"]["send"] = Effect.fn("GitActionService.send")(

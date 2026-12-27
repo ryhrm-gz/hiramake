@@ -90,7 +90,12 @@
         "path": "/wt/two",
         "changedFiles": 3,
         "ahead": 2,
-        "behind": 1
+        "behind": 1,
+        "pullRequest": {
+          "number": 12,
+          "state": "open",
+          "checksFailed": true
+        }
       }
     },
     {
@@ -170,6 +175,7 @@
         "tabs": {
           "items": [
             "changes",
+            "pullRequest",
             "files",
             "history",
             "terminal-1",

@@ -10,8 +10,10 @@ import * as Database from "../src/store/Database";
 import { EventStore } from "../src/store/EventStore";
 import { Git } from "../src/git/Git";
 import { GitActionService } from "../src/git/GitActionService";
+import { GitHub, GitHubCommand } from "../src/git/GitHub";
 import { GitService } from "../src/git/GitService";
 import { MainWorktreeSync } from "../src/git/MainWorktreeSync";
+import { PullRequestService } from "../src/git/PullRequestService";
 import { EventStreams } from "../src/http/EventStreams";
 import { HttpLive } from "../src/http/Http";
 import { ProjectService } from "../src/projects/ProjectService";
@@ -37,6 +39,8 @@ interface TestServices {
   readonly db?: string;
   readonly sessionExists?: (sessionId: string) => Promise<boolean>;
   readonly claudeCli?: ClaudeCli;
+  /** GitHub's CLI. Without one it is as if it were not installed. */
+  readonly gh?: string;
 }
 
 const unusedQuery = (() => {
@@ -49,8 +53,10 @@ export const testServices = (options: TestServices = {}) =>
     ProjectService.layer,
     WorktreeService.layer({ defaultRoot: options.worktreeRoot ?? join(tmpdir(), "hiramake-test-worktrees") }),
     GitActionService.layer.pipe(Layer.provideMerge(GitService.layer)),
-    MainWorktreeSync.layer,
   ).pipe(
+    Layer.provideMerge(PullRequestService.layer),
+    Layer.provideMerge(MainWorktreeSync.layer),
+    Layer.provide(GitHub.layer.pipe(Layer.provide(Layer.succeed(GitHubCommand, options.gh ?? "hiramake-test-no-gh")))),
     (services) => Layer.provideMerge(CliService.layer, services),
     Layer.provideMerge(Layer.mergeAll(ProviderService.layer, UsageService.layer)),
     Layer.provideMerge(Layer.mergeAll(TerminalService.layer, WorktreeSetupService.layer)),

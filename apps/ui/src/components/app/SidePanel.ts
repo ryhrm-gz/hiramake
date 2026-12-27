@@ -16,8 +16,8 @@ import { ShowSidePanel } from "./lib/windowParts";
 type H = Html.H<SidePanelMessage>;
 
 /**
- * The panel at the window's right edge: the worktree's changes, files, past threads and terminals, each in a tab the
- * user opens and closes. It goes up to the window's top, so that the line at its edge is one, but keeps its content
+ * The panel at the window's right edge: the worktree's changes, pull request, files, past threads and terminals, each
+ * in a tab the user opens and closes. It goes up to the window's top, so that the line at its edge is one, but keeps its content
  * below the toolbar. There the app draws the tabs (`ToolbarView.swift`) and slides them along. It takes its width from
  * the main pane; closed, it is outside the window. What it holds is there until it has slid out, and keeps its width
  * on the way, so only the chat area is laid out again. While the panel is full it is not drawn: its content is in

@@ -1,11 +1,12 @@
 import { test } from "bun:test";
-import { SidebarAction, type SidebarState } from "@hiramake/protocol/window";
+import { SidebarAction, type SidebarState, type WorktreeGitState } from "@hiramake/protocol/window";
 import { Effect } from "effect";
 import { HtmlScene } from "effect/ui/html/testing";
 import { ShowSidebar, ShowWorktreeGit } from "../../src/components/app/lib/windowParts";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { WorktreeGitNoDeps } from "../../src/components/app/WorktreeGit";
 import { makeGitStatus, modifiedFile } from "../../src/fixtures/git";
+import { makeCheck, makePullRequest } from "../../src/fixtures/pullRequest";
 
 test("Sidebar has the app show the projects, and passes on what the user does with them", () => {
   const state: SidebarState = {
@@ -53,8 +54,8 @@ test("Sidebar has the app show the projects, and passes on what the user does wi
 
 test("WorktreeGit tells the sidebar what git says of a worktree, once it is read", () => {
   const path = "/Users/me/hiramake";
-  const shown = (state: { readonly changedFiles: number }) =>
-    ShowWorktreeGit({ state: { path, ahead: 2, behind: 1, ...state } });
+  const shown = (state: { readonly changedFiles: number } & Partial<WorktreeGitState>) =>
+    ShowWorktreeGit({ state: { path, ahead: 2, behind: 1, pullRequest: null, ...state } });
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(WorktreeGitNoDeps, { path, connected: true });
     const upstream = { upstream: "origin/main", ahead: 2, behind: 1 };
@@ -71,5 +72,9 @@ test("WorktreeGit tells the sidebar what git says of a worktree, once it is read
         }),
       )
       .expectMount(shown({ changedFiles: 750 }));
+    const pullRequest = makePullRequest({ branch: "main", checks: [makeCheck("test", "failed")] });
+    s.loaded("pullRequest", { pullRequest, problem: null }).expectMount(
+      shown({ changedFiles: 750, pullRequest: { number: 12, state: "open", checksFailed: true } }),
+    );
   }).pipe(Effect.scoped, Effect.runSync);
 });

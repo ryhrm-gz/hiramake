@@ -28,6 +28,7 @@ import {
 import { GitDiffPanelNoDeps } from "../../src/components/git/GitDiffPanel";
 import { GitDiffPanelEvents } from "../../src/components/git/lib/GitDiffPanelModel";
 import { AddPassageComment } from "../../src/services/PassageComments";
+import { RefreshAllPullRequests, RefreshPullRequest } from "../../src/services/PullRequestQueries";
 import { PullMainWorktrees, RefreshAllWorktreeGit } from "../../src/services/GitQueries";
 import { RefreshProviderModels } from "../../src/services/ProviderQueries";
 import { TerminalPanelNoDeps } from "../../src/components/terminal/TerminalPanel";
@@ -123,7 +124,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
       tabs: { items: [], active: null },
       width: defaultLayout.sidePanelWidth,
     });
-    for (const name of ["変更", "ファイル", "履歴", "ターミナル"]) s.expect(launcherButton(name)).toExist();
+    for (const name of ["変更", "プルリクエスト", "ファイル", "履歴", "ターミナル"]) s.expect(launcherButton(name)).toExist();
 
     // What is picked there opens in a tab
     s.click(launcherButton("ファイル")).resolve(SaveLayout, Component.noop);
@@ -227,12 +228,20 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     });
     s.resolve(ShowToast, Component.noop);
 
-    // Window focus refreshes watched git queries and the models, and asks the server to pull the main worktrees
+    // Window focus refreshes watched git queries, the models and the pull requests, and asks the server to pull the main worktrees
     s.fireWindow("focus")
-      .expectExact(RefreshAllWorktreeGit, PullMainWorktrees, RefreshProviderModels)
+      .expectExact(
+        RefreshAllWorktreeGit,
+        RefreshAllPullRequests,
+        PullMainWorktrees,
+        RefreshProviderModels,
+        RefreshPullRequest,
+      )
       .resolve(RefreshAllWorktreeGit, Component.noop)
+      .resolve(RefreshAllPullRequests, Component.noop)
       .resolve(PullMainWorktrees, Component.noop)
-      .resolve(RefreshProviderModels, Component.noop);
+      .resolve(RefreshProviderModels, Component.noop)
+      .resolve(RefreshPullRequest, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

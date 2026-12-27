@@ -35,6 +35,7 @@ import {
 import { SaveLayout } from "../services/LayoutStore";
 import { SaveOpenTabs } from "../services/OpenTabsStore";
 import { ShownWorktree } from "../services/ShownWorktree";
+import { PullRequestsToOpen } from "../services/PullRequestsToOpen";
 import { ThreadsToOpen } from "../services/ThreadsToOpen";
 import { WindowInFront } from "../services/WindowInFront";
 import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries";
@@ -101,9 +102,10 @@ export const startThreadFailingLayer = (message: string) =>
 export const providerModelsLayer = (providers: ReadonlyArray<ProviderCatalogEntry>) =>
   ProviderModels.toLayer(() => Effect.succeed({ providers }));
 
-/** The app around the page does nothing: no thread is picked in it, and its window never comes to the front. */
+/** The app around the page does nothing: no thread or pull request is picked in it, and its window never comes to the front. */
 export const quietAppLayer = Layer.mergeAll(
   Layer.succeed(ThreadsToOpen, Stream.empty),
+  Layer.succeed(PullRequestsToOpen, Stream.empty),
   Layer.succeed(WindowInFront, Stream.empty),
   ShownWorktree.layer,
 );

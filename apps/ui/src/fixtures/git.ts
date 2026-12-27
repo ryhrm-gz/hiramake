@@ -1,7 +1,7 @@
 /**
  * Git status and diff fixtures, and fake query Layers that answer from them.
  */
-import type { GitBranchFile, GitFileStatus, GitStatus } from "@hiramake/protocol";
+import type { GitBranchFile, GitFileStatus, GitStatus, WorktreePullRequest } from "@hiramake/protocol";
 import { Duration, Effect, Layer } from "effect";
 import { CommandError, CopyText } from "../services/Commands";
 import {
@@ -14,8 +14,8 @@ import {
   WorktreeGitBranchChanges,
   WorktreeGitDiff,
   WorktreeGitStatus,
-  WorktreeMergedPullRequest,
 } from "../services/GitQueries";
+import { pullRequestLayer } from "./pullRequest";
 
 export const makeGitStatus = (path: string, overrides: Partial<GitStatus> = {}): GitStatus => {
   const files = overrides.files ?? [];
@@ -146,6 +146,8 @@ interface GitFixture {
   readonly status: GitStatus | ((path: string) => GitStatus);
   /** What every worktree with a base branch changed since it left that branch. */
   readonly branchFiles?: ReadonlyArray<GitBranchFile>;
+  /** What is known of every worktree's pull request; none unless given. Null is while GitHub has not answered. */
+  readonly pullRequest?: WorktreePullRequest | null;
   /** Patch text per file; files without one get `samplePatch`. */
   readonly patches?: Readonly<Record<string, string>>;
   readonly truncated?: ReadonlyArray<string>;
@@ -166,7 +168,7 @@ export const gitLayer = (fixture: GitFixture) => {
   };
   return Layer.mergeAll(
     WorktreeGitStatus.toLayer(({ path }) => Effect.succeed(statusOf(path)).pipe(Effect.delay(delay))),
-    WorktreeMergedPullRequest.toLayer(() => Effect.succeed(null)),
+    pullRequestLayer(fixture.pullRequest === undefined ? { pullRequest: null, problem: null } : fixture.pullRequest),
     WorktreeGitBranchChanges.toLayer(({ path }) => {
       const files = fixture.branchFiles ?? [];
       return Effect.succeed({

@@ -48,7 +48,7 @@ export const mountArgs = <Args>(node: View.Node<any, any>, mount: (args: Args) =
 };
 
 /** What the App keeps bound for the side panel of each worktree visited. */
-export const sidePanelChildren = (...paths: ReadonlyArray<string>) => ({ files: paths, changes: paths });
+export const sidePanelChildren = (...paths: ReadonlyArray<string>) => ({ files: paths, changes: paths, pullRequests: paths });
 
 /** The button at the window's top right, which opens and closes the side panel, is pressed. */
 export const togglePanel = PanelButtonsAction.Toggled();

@@ -26,6 +26,8 @@ export class MainWorktreeSync extends Context.Service<
      * is still running.
      */
     readonly startPull: Effect.Effect<void>;
+    /** Begins a pull, once one that is still running is over, however short ago that was: the remote has just changed. */
+    readonly startPullAnew: Effect.Effect<void>;
     /** A `GitRefsUpdated` after each pull that moved a remote-tracking branch or a main worktree. */
     readonly updates: Stream.Stream<GitRefsUpdated>;
   }
@@ -57,19 +59,24 @@ export class MainWorktreeSync extends Context.Service<
         return fetched || moved;
       });
 
-      const pullUnlocked = Effect.gen(function* () {
+      const pullUnlocked = Effect.fn("MainWorktreeSync.pull")(function* ({ anew }: { readonly anew: boolean }) {
         const workspace = yield* store.workspace;
         if (!workspace.settings.pullMainWorktree) return;
         const now = yield* Clock.currentTimeMillis;
-        if (lastPullAt !== undefined && now - lastPullAt < MIN_PULL_GAP_MILLIS) return;
+        if (!anew && lastPullAt !== undefined && now - lastPullAt < MIN_PULL_GAP_MILLIS) return;
         lastPullAt = now;
         const projects = [...workspace.projects.values()].filter((project) => !project.removed);
         const changed = yield* Effect.forEach(projects, (project) => pullProject(project.cwd), { concurrency: 4 });
         if (changed.includes(true)) yield* PubSub.publish(pubsub, GitRefsUpdated.make({}));
-      }).pipe(Effect.withSpan("MainWorktreeSync.pull"));
+      });
 
-      const pull = pullUnlocked.pipe(Semaphore.withPermits(lock, 1));
-      const startPull = pullUnlocked.pipe(
+      const pull = pullUnlocked({ anew: false }).pipe(Semaphore.withPermits(lock, 1));
+      const startPullAnew = pullUnlocked({ anew: true }).pipe(
+        Semaphore.withPermits(lock, 1),
+        Effect.forkIn(scope),
+        Effect.asVoid,
+      );
+      const startPull = pullUnlocked({ anew: false }).pipe(
         Semaphore.withPermitsIfAvailable(lock, 1),
         Effect.forkIn(scope),
         Effect.asVoid,
@@ -77,7 +84,7 @@ export class MainWorktreeSync extends Context.Service<
 
       const updates = Stream.unwrap(Effect.map(PubSub.subscribe(pubsub), Stream.fromSubscription));
 
-      return MainWorktreeSync.of({ pull, startPull, updates });
+      return MainWorktreeSync.of({ pull, startPull, startPullAnew, updates });
     }),
   );
 

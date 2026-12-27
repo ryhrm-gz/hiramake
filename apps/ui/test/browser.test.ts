@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Effect, Stream } from "effect";
 import { ConfirmRemoveProject, CopyText } from "../src/services/Commands";
+import { PullRequestsToOpen } from "../src/services/PullRequestsToOpen";
 import { ThreadsToOpen } from "../src/services/ThreadsToOpen";
 import { WindowInFront } from "../src/services/WindowInFront";
 import { setGlobal } from "./globals";
@@ -35,7 +36,7 @@ test("confirming and copying use the browser's own dialog and clipboard", async 
 
 /** The page's root, whose attributes the app sets. */
 const makeRoot = () => {
-  const dataset: { openThread?: string; inFront?: string } = {};
+  const dataset: { openThread?: string; openPullRequest?: string; inFront?: string } = {};
   setGlobal("document", { documentElement: { dataset } });
   const root = { dataset, changed: () => {} };
   setGlobal(
@@ -50,6 +51,17 @@ const makeRoot = () => {
   );
   return root;
 };
+
+test("the pull request that the app asks for is that of the worktree it names", async () => {
+  const root = makeRoot();
+  root.dataset.openPullRequest = "/wt/feat";
+  const taken = PullRequestsToOpen.pipe(
+    Effect.flatMap((paths) => paths.pipe(Stream.take(1), Stream.runCollect)),
+    Effect.provide(PullRequestsToOpen.layer),
+  );
+  expect([...(await Effect.runPromise(taken))]).toEqual(["/wt/feat"]);
+  expect(root.dataset).toEqual({});
+});
 
 test("a thread that the app asks for is opened once, also one from before the page was there", async () => {
   const root = makeRoot();

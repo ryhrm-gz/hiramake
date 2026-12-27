@@ -30,6 +30,7 @@ import gitBranchSvg from "./svg/git-branch.svg" with { type: "text" };
 import gitCommitSvg from "./svg/git-commit.svg" with { type: "text" };
 import gitMergeSvg from "./svg/git-merge.svg" with { type: "text" };
 import gitPullRequestSvg from "./svg/git-pull-request.svg" with { type: "text" };
+import gitPullRequestDraftSvg from "./svg/git-pull-request-draft.svg" with { type: "text" };
 import historySvg from "./svg/history.svg" with { type: "text" };
 import infoSvg from "./svg/info.svg" with { type: "text" };
 import keyboardSvg from "./svg/keyboard.svg" with { type: "text" };
@@ -112,6 +113,7 @@ const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly svg: string
   { name: "git-commit", svg: gitCommitSvg },
   { name: "git-merge", svg: gitMergeSvg },
   { name: "git-pull-request", svg: gitPullRequestSvg },
+  { name: "git-pull-request-draft", svg: gitPullRequestDraftSvg },
   { name: "history", svg: historySvg },
   { name: "info", svg: infoSvg },
   { name: "keyboard", svg: keyboardSvg },

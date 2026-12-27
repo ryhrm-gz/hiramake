@@ -7,7 +7,6 @@ import {
   GitMerge,
   GitPush,
   GitStatus,
-  MergedPullRequest,
 } from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";
 import { CommandError, orCommandError } from "./Commands";
@@ -42,32 +41,6 @@ export class WorktreeGitStatus extends Query.Service<WorktreeGitStatus>()("hiram
         const status = yield* reads.withPermitsIfAvailable(1)(read);
         return Option.isSome(status) ? status.value : yield* read;
       });
-    }),
-  );
-}
-
-/**
- * The merged pull request that has all of a worktree's branch, if there is one. The server asks GitHub for it, which
- * tells nothing by itself, so it is asked again now and then while the worktree is shown.
- */
-export class WorktreeMergedPullRequest extends Query.Service<WorktreeMergedPullRequest>()(
-  "hiramake/ui/WorktreeMergedPullRequest",
-  {
-    args: { path: Schema.String },
-    success: Schema.NullOr(MergedPullRequest),
-    error: CommandError,
-    staleTime: "30 seconds",
-    refetchInterval: "1 minute",
-  },
-) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const client = yield* HiramakeClient;
-      return ({ path }) =>
-        client.getMergedPullRequest({ query: { path } }).pipe(
-          Effect.map(({ pullRequest }) => pullRequest),
-          orCommandError,
-        );
     }),
   );
 }
@@ -199,11 +172,11 @@ export class RefreshWorktreeGit extends Command.Service<RefreshWorktreeGit>()("h
   static readonly layer = this.toLayer(() => Effect.void);
 }
 
-/** Reads every worktree again, and asks GitHub, where the user may just have merged a pull request. */
+/** Reads every worktree again. */
 export class RefreshAllWorktreeGit extends Command.Service<RefreshAllWorktreeGit>()(
   "hiramake/ui/RefreshAllWorktreeGit",
   {
-    invalidates: () => [...allWorktreeReads, WorktreeMergedPullRequest],
+    invalidates: () => allWorktreeReads,
   },
 ) {
   static readonly layer = this.toLayer(() => Effect.void);

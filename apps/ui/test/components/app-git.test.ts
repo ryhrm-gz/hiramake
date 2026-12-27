@@ -45,6 +45,13 @@ import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { ShownWorktree } from "../../src/services/ShownWorktree";
 import { defaultLayout } from "../../src/state/Layout";
 import { makeGitStatus, modifiedFile } from "../../src/fixtures/git";
+import { makePullRequest } from "../../src/fixtures/pullRequest";
+import { ConfirmMergePullRequest, MergePullRequest } from "../../src/services/PullRequestQueries";
+import { PullRequestPanelEvents } from "../../src/components/pull-request/lib/PullRequestPanelModel";
+import { PullRequestPanelNoDeps } from "../../src/components/pull-request/PullRequestPanel";
+import { mergeOf } from "../../src/components/pull-request/lib/pullRequestState";
+import { SaveLayout } from "../../src/services/LayoutStore";
+import { AppMessage } from "../../src/components/app/lib/AppModel";
 import { unusedGitLayers, unusedProjectLayers, unusedTerminalLayers } from "./lib/layers";
 import { childProps, launcherButton, togglePanel } from "./lib/scene";
 
@@ -223,6 +230,92 @@ test("App asks before it removes a worktree whose pull request is merged, and sh
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
+test("App asks before it merges a pull request, and tells whether it is merged", () => {
+  const cwd = "/Users/me/hiramake";
+  const button = `git:${cwd}`;
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AppNoDeps, {});
+    s.loaded(
+      "workspace",
+      makeWorkspace({ lastSeq: 1, projects: new Map([[cwd, makeProject(cwd, { addedSeq: 1 })]]) }),
+    ).loaded("providerModels", { providers: sampleProviderCatalog });
+    const running = () => childProps(s, GitButtonNoDeps, button).running;
+    const pullRequest = makePullRequest();
+    const merge = mergeOf(pullRequest)!;
+    const pickMerge = (auto = false) =>
+      s.childEmit(GitButtonNoDeps, button, GitButtonEvents.PickedMerge({ merge: { ...merge, auto } }));
+    const toastTitle = () => {
+      const title = (s.pending[0]?.command.args as { readonly title: string }).title;
+      s.resolve(ShowToast, Component.noop);
+      return title;
+    };
+
+    pickMerge().expectExact(ConfirmMergePullRequest);
+    expect(s.pending[0]?.command.args).toEqual(merge);
+    s.resolve(ConfirmMergePullRequest, false).expectNone();
+    expect(running()).toBeNull();
+
+    pickMerge().resolve(ConfirmMergePullRequest, true).expectExact(MergePullRequest);
+    expect(s.pending[0]?.command.args).toEqual({ path: cwd, merge });
+    expect(running()).toBe("mergePullRequest");
+    s.resolve(MergePullRequest, { merged: true }).expectExact(ShowToast);
+    expect(toastTitle()).toBe("PR #12 をマージしました");
+    expect(running()).toBeNull();
+
+    // As where the repository has a queue.
+    pickMerge().resolve(ConfirmMergePullRequest, true).resolve(MergePullRequest, { merged: false });
+    expect(toastTitle()).toBe("PR #12 のマージをリクエストしました");
+    pickMerge(true).resolve(ConfirmMergePullRequest, true).resolve(MergePullRequest, { merged: false });
+    expect(toastTitle()).toBe("PR #12 の自動マージを有効にしました");
+
+    pickMerge()
+      .resolve(ConfirmMergePullRequest, true)
+      .fail(MergePullRequest, new CommandError({ message: "not mergeable" }))
+      .expectNone();
+    expect(running()).toBeNull();
+    expect(childProps(s, SidebarNoDeps).error).toBe("not mergeable");
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App shows the pull request in the side panel, from the git button and from a notification", () => {
+  const cwd = "/Users/me/hiramake";
+  const path = "/Users/me/wt/feat";
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AppNoDeps, {});
+    s.loaded(
+      "workspace",
+      makeWorkspace({
+        lastSeq: 2,
+        projects: new Map([[cwd, makeProject(cwd)]]),
+        worktrees: new Map([[path, makeWorktree(path, cwd, "feat")]]),
+      }),
+    ).loaded("providerModels", { providers: sampleProviderCatalog });
+    const panelOf = (path: string) => childProps(s, PullRequestPanelNoDeps, path);
+
+    s.childEmit(GitButtonNoDeps, `git:${cwd}`, GitButtonEvents.PickedOperation({ operation: "openPullRequest" }))
+      .resolve(SaveLayout, Component.noop)
+      .expectNone();
+    expect(panelOf(cwd)).toEqual({ path: cwd, connected: true, running: null });
+
+    // What is picked in it goes the same way as from the button.
+    s.childEmit(PullRequestPanelNoDeps, cwd, PullRequestPanelEvents.PickedMerge({ merge: mergeOf(makePullRequest())! }))
+      .resolve(ConfirmMergePullRequest, true)
+      .expectExact(MergePullRequest);
+    expect(panelOf(cwd).running).toBe("mergePullRequest");
+    s.resolve(MergePullRequest, { merged: true }).resolve(ShowToast, Component.noop);
+
+    s.subscription("pull-requests-to-open", AppMessage.PickedNotifiedPullRequest({ path }))
+      .resolve(SaveLayout, Component.noop)
+      .expectNone();
+    expect(childProps(s, SidebarNoDeps).activePath).toBe(path);
+    expect(panelOf(path).path).toBe(path);
+    s.subscription(
+      "pull-requests-to-open",
+      AppMessage.PickedNotifiedPullRequest({ path: "/Users/me/wt/gone" }),
+    ).expectNone();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
 test("App Play integrates HiramakeClient /git/status in the sidebar and /git/diff view", async () => {
   const repoPath = "/tmp/git-app";
   const fakeWorkspace = makeWorkspace({
@@ -291,7 +384,7 @@ test("App Play integrates HiramakeClient /git/status in the sidebar and /git/dif
 
   await Effect.gen(function* () {
     const play = yield* HtmlPlay.make(AppLiveGit, {});
-    yield* play.expectMount(ShowWorktreeGit({ state: { path: repoPath, changedFiles: 1, ahead: 2, behind: 0 } }));
+    yield* play.expectMount(ShowWorktreeGit({ state: { path: repoPath, changedFiles: 1, ahead: 2, behind: 0, pullRequest: null } }));
 
     yield* play.mounted(ShowPanelButtons, togglePanel);
     yield* play.click(launcherButton("変更"));

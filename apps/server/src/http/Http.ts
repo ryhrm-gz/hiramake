@@ -12,6 +12,7 @@ import { CliHttpLive } from "./CliHttp";
 import { EventStreams } from "./EventStreams";
 import { LoginCodes } from "./LoginCodes";
 import { MainWorktreeSync } from "../git/MainWorktreeSync";
+import { PullRequestService } from "../git/PullRequestService";
 import { ProjectService } from "../projects/ProjectService";
 import { notifications } from "../providers/notifications";
 import { ProviderService } from "../providers/ProviderService";
@@ -152,6 +153,7 @@ const GitHandlers = HttpApiBuilder.group(
     const git = yield* GitService;
     const actions = yield* GitActionService;
     const mainWorktrees = yield* MainWorktreeSync;
+    const pullRequests = yield* PullRequestService;
     return handlers.handleAll({
       getGitStatus: ({ query }) => git.getStatus(query.path),
       getGitDiff: ({ query }) => git.getDiff(query),
@@ -159,14 +161,29 @@ const GitHandlers = HttpApiBuilder.group(
       searchFiles: ({ query }) => git.searchFiles(query.path, query.query).pipe(Effect.map((entries) => ({ entries }))),
       listFiles: ({ query }) => git.listFiles(query.path).pipe(Effect.map((files) => ({ files }))),
       readFile: ({ query }) => git.readFile(query.path, query.file),
-      getMergedPullRequest: ({ query }) =>
-        git.getMergedPullRequest(query.path).pipe(Effect.map((pullRequest) => ({ pullRequest }))),
-      pushBranch: ({ payload }) => git.push(payload.path),
+      pushBranch: ({ payload }) =>
+        git.push(payload.path).pipe(Effect.tap(() => pullRequests.startRefresh(payload.path))),
       mergeIntoBase: ({ payload }) => git.mergeIntoBase(payload.path),
       mergeFromBase: ({ payload }) => git.mergeFromBase(payload.path),
       pullMainWorktrees: () => mainWorktrees.startPull,
       sendGitAction: ({ params, payload }) => actions.send({ ...params, ...payload }),
       startGitAction: ({ payload }) => actions.start(payload),
+    });
+  }),
+);
+
+const PullRequestsHandlers = HttpApiBuilder.group(
+  Api,
+  "pullRequests",
+  Effect.fn(function* (handlers) {
+    const pullRequests = yield* PullRequestService;
+    return handlers.handleAll({
+      getPullRequest: ({ query }) => pullRequests.peek(query.path),
+      refreshPullRequest: ({ payload }) => pullRequests.refresh(payload.path),
+      mergePullRequest: ({ payload }) => pullRequests.merge(payload),
+      cancelAutoMerge: ({ payload }) => pullRequests.cancelAutoMerge(payload),
+      markPullRequestReady: ({ payload }) => pullRequests.markReady(payload),
+      rerunFailedChecks: ({ payload }) => pullRequests.rerunFailedChecks(payload),
     });
   }),
 );
@@ -240,13 +257,14 @@ const EventsQuery = Schema.Struct({
 });
 
 /**
- * Events as Server-Sent Events: GET /events, with a `GitRefsUpdated` when a pull changed git, or
- * GET /events?threadId=...&after=<seq> for one thread's.
+ * Events as Server-Sent Events: GET /events, with a `GitRefsUpdated` when a pull changed git and a `PullRequestUpdated`
+ * when GitHub told something new, or GET /events?threadId=...&after=<seq> for one thread's.
  */
 const EventsRoute = HttpRouter.use(
   Effect.fnUntraced(function* (router) {
     const store = yield* EventStore;
     const mainWorktrees = yield* MainWorktreeSync;
+    const pullRequests = yield* PullRequestService;
     const streams = yield* EventStreams;
 
     yield* router.add(
@@ -256,7 +274,7 @@ const EventsRoute = HttpRouter.use(
         const query = yield* HttpServerRequest.schemaSearchParams(EventsQuery);
         const messages =
           query.threadId === undefined
-            ? Stream.merge(store.stream, mainWorktrees.updates)
+            ? Stream.merge(store.stream, Stream.merge(mainWorktrees.updates, pullRequests.updates))
             : store.threadStream(query.threadId, query.after ?? 0);
         return eventStream(streams, messages, EventMessage);
       }).pipe(
@@ -266,15 +284,21 @@ const EventsRoute = HttpRouter.use(
   }),
 );
 
-/** GET /notifications — for the app: the threads that wait for the user, and what happens in any thread from now on. */
+/**
+ * GET /notifications — for the app: the threads that wait for the user, and what happens in any thread and pull request
+ * from now on.
+ */
 const NotificationsRoute = HttpRouter.use(
   Effect.fnUntraced(function* (router) {
     const store = yield* EventStore;
+    const pullRequests = yield* PullRequestService;
     const streams = yield* EventStreams;
     yield* router.add(
       "GET",
       "/notifications",
-      Effect.sync(() => eventStream(streams, notifications(store.stream), NotificationMessage)),
+      Effect.sync(() =>
+        eventStream(streams, Stream.merge(notifications(store.stream), pullRequests.notices), NotificationMessage),
+      ),
     );
   }),
 );
@@ -317,6 +341,7 @@ export const HttpLive = Layer.mergeAll(
         SettingsHandlers,
         ProvidersHandlers,
         GitHandlers,
+        PullRequestsHandlers,
         TerminalsHandlers,
       ),
     ),

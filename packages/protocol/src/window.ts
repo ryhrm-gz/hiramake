@@ -67,12 +67,21 @@ export const SidebarAction = UiSchema.TaggedEnum({
 });
 export type SidebarAction = typeof SidebarAction.Type;
 
-/** What git says of a worktree in the sidebar. Not part of `SidebarState`, as each worktree's is read on its own. */
+/** What git and GitHub say of a worktree in the sidebar. Not part of `SidebarState`, as each worktree's is read on its own. */
 export const WorktreeGitState = Schema.Struct({
   path: Schema.String,
   changedFiles: Schema.Int,
   ahead: Schema.Int,
   behind: Schema.Int,
+  /** That of its branch. */
+  pullRequest: Schema.NullOr(
+    Schema.Struct({
+      number: Schema.Int,
+      state: Schema.Literals(["open", "draft", "merged"]),
+      /** Only while it can still be merged. */
+      checksFailed: Schema.Boolean,
+    }),
+  ),
 });
 export type WorktreeGitState = typeof WorktreeGitState.Type;
 
@@ -81,7 +90,7 @@ export const TerminalTab = Schema.TemplateLiteral(["terminal-", Schema.Int]);
 export type TerminalTab = typeof TerminalTab.Type;
 
 /** What the side panel shows of a worktree. */
-export const SidePanelTab = Schema.Union([Schema.Literals(["changes", "files", "history"]), TerminalTab]);
+export const SidePanelTab = Schema.Union([Schema.Literals(["changes", "pullRequest", "files", "history"]), TerminalTab]);
 export type SidePanelTab = typeof SidePanelTab.Type;
 
 /** The tabs open in a worktree's side panel. Only without any is none of them active. */

@@ -1,23 +1,21 @@
 import { Effect, Queue, Stream } from "effect";
 import { Query } from "effect/ui";
 import { applyStoredEvent, emptyWorkspace, type StoredEvent, WorkspaceState } from "@hiramake/protocol";
-import { HiramakeEvents, type EventStreamItem, reconnectSchedule } from "../services/HiramakeEvents";
+import { HiramakeEvents, type EventStreamItem, reconnectSchedule, type RepositoryUpdate } from "../services/HiramakeEvents";
 import { EventFeed } from "../services/EventFeed";
 import {
   allWorktreeReads,
   WorktreeGitBranchChanges,
   WorktreeGitDiff,
   WorktreeGitStatus,
-  WorktreeMergedPullRequest,
 } from "../services/GitQueries";
 import { WorktreeFileContent, WorktreeFileList } from "../services/FileQueries";
+import { LivePullRequest } from "../services/PullRequestQueries";
 import { ProviderModels } from "../services/ProviderQueries";
 import { WorktreeTerminals } from "../services/TerminalQueries";
 import { isReadOnlyTool } from "../parsers/ToolCallParser";
 
-const invalidateAllGit = Effect.forEach([...allWorktreeReads, WorktreeMergedPullRequest], (read) => read.invalidate(), {
-  discard: true,
-});
+const invalidateAllGit = Effect.forEach(allWorktreeReads, (read) => read.invalidate(), { discard: true });
 
 /** Where git may have changed: in one folder, or in any. */
 type GitChange = { readonly path: string } | "anywhere";
@@ -89,9 +87,13 @@ const invalidateGit = (changes: ReadonlyArray<GitChange>): Effect.Effect<void, n
 };
 
 /** Everything that may have changed on the server while there was no connection to it. */
-const invalidateAll = Effect.all([WorktreeTerminals.invalidate(), ProviderModels.invalidate(), invalidateAllGit], {
-  discard: true,
-});
+const invalidateAll = Effect.all(
+  [WorktreeTerminals.invalidate(), ProviderModels.invalidate(), LivePullRequest.invalidate(), invalidateAllGit],
+  { discard: true },
+);
+
+const isWorkspaceItem = (item: EventStreamItem | RepositoryUpdate): item is EventStreamItem =>
+  item._tag === "Snapshot" || item._tag === "Event";
 
 /**
  * The projects, worktrees, threads and settings, live over the server's `/events`. What was said and done in a
@@ -139,11 +141,14 @@ export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("hiramak
               ),
               Stream.retry(reconnectSchedule),
               Stream.orDie,
-              // Not an event of the workspace or a thread: only git is read again.
-              Stream.tap((item) =>
-                item._tag === "GitRefsUpdated" ? Queue.offer(gitChanges, "anywhere") : Effect.void,
-              ),
-              Stream.filter((item): item is EventStreamItem => item._tag !== "GitRefsUpdated"),
+              // Not an event of the workspace or a thread: only git, or the pull request, is read again.
+              Stream.tap((item) => {
+                if (item._tag === "GitRefsUpdated") return Queue.offer(gitChanges, "anywhere");
+                return item._tag === "PullRequestUpdated"
+                  ? LivePullRequest.invalidate({ path: item.path })
+                  : Effect.void;
+              }),
+              Stream.filter(isWorkspaceItem),
               Stream.mapEffect((item) =>
                 Effect.suspend(() => receive(item)).pipe(
                   Effect.andThen(feed.publish(item)),

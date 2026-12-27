@@ -56,20 +56,42 @@ public struct SidebarState: Decodable, Equatable, Sendable {
 
 /// What git says of a worktree in the sidebar.
 public struct WorktreeGitState: Decodable, Equatable, Sendable {
+  /// The one on GitHub from its branch.
+  public struct PullRequest: Decodable, Equatable, Sendable {
+    public enum State: String, Decodable, Sendable { case open, draft, merged }
+
+    public let number: Int
+    public let state: State
+    /// Only while it can still be merged.
+    public let checksFailed: Bool
+
+    /// Said of its icon.
+    public var label: String {
+      let name = "プルリクエスト #\(number)"
+      return switch state {
+      case .open: name
+      case .draft: "\(name)（ドラフト）"
+      case .merged: "\(name)（マージ済み）"
+      }
+    }
+  }
+
   public let changedFiles: Int
   public let ahead: Int
   public let behind: Int
+  public let pullRequest: PullRequest?
 }
 
 /// What the side panel shows of a worktree.
 public enum SidePanelTab: RawRepresentable, Decodable, Hashable, Sendable {
-  case changes, files, history
+  case changes, pullRequest, files, history
   /// The tab of one terminal, by its number. There can be many.
   case terminal(Int)
 
   public init?(rawValue: String) {
     switch rawValue {
     case "changes": self = .changes
+    case "pullRequest": self = .pullRequest
     case "files": self = .files
     case "history": self = .history
     default:
@@ -82,6 +104,7 @@ public enum SidePanelTab: RawRepresentable, Decodable, Hashable, Sendable {
   public var rawValue: String {
     switch self {
     case .changes: "changes"
+    case .pullRequest: "pullRequest"
     case .files: "files"
     case .history: "history"
     case .terminal(let number): "\(Self.terminalPrefix)\(number)"
@@ -104,6 +127,7 @@ public struct SidePanelTabs: Decodable, Equatable, Sendable {
     switch tab {
     case nil: return "新しいタブ"
     case .changes: return "変更"
+    case .pullRequest: return "プルリクエスト"
     case .files: return "ファイル"
     case .history: return "履歴"
     case .terminal:

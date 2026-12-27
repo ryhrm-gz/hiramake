@@ -112,10 +112,11 @@ private func gitIcon(_ value: String) -> PageIcon {
   case "commit": .gitCommit
   case "commitAndPush": .cloudUpload
   case "push": .arrowUp
-  case "createPullRequest": .gitPullRequest
+  case "createPullRequest", "openPullRequest": .gitPullRequest
   case "mergeFromBase": .arrowDown
-  case "mergeIntoBase": .gitMerge
-  case "resolveConflicts": .wand
+  case "mergeIntoBase", "mergePullRequest": .gitMerge
+  case "resolveConflicts", "fixChecks": .wand
+  case "addressReview": .message
   case "removeWorktree": .trash
   default: .gitCommit
   }

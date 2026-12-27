@@ -287,6 +287,11 @@ private struct WorktreeNote: View {
               .help("変更ファイル \(git.changedFiles) 件")
               .accessibilityLabel("変更ファイル \(git.changedFiles) 件")
           }
+          // At the end, so that they line up from row to row.
+          if let pullRequest = git.pullRequest {
+            if pullRequest.checksFailed { ChecksFailedIcon() }
+            PullRequestIcon(pullRequest: pullRequest)
+          }
         }
       }
     }
@@ -294,6 +299,35 @@ private struct WorktreeNote: View {
     .monospacedDigit()
     .foregroundStyle(Flexoki.tx2)
     .fixedSize()
+  }
+}
+
+/// Whether the worktree's pull request is open, a draft or merged, in the colors that GitHub has for it. Red is one that
+/// was closed there, so failed checks have a mark of their own.
+private struct PullRequestIcon: View {
+  let pullRequest: WorktreeGitState.PullRequest
+
+  var body: some View {
+    let (icon, color) = look
+    icon.image(size: 14)
+      .foregroundStyle(color)
+      .help(pullRequest.label)
+      .accessibilityLabel(pullRequest.label)
+  }
+
+  private var look: (PageIcon, Color) {
+    switch pullRequest.state {
+    case .open: (.gitPullRequest, Flexoki.gr)
+    case .draft: (.gitPullRequestDraft, Flexoki.tx2)
+    case .merged: (.gitMerge, Flexoki.pu)
+    }
+  }
+}
+
+/// That CI has failed. While it runs or once it has passed there is nothing to do about it, and so no mark.
+private struct ChecksFailedIcon: View {
+  var body: some View {
+    PageIcon.close.image(size: 12).foregroundStyle(Flexoki.re).help("CI 失敗").accessibilityLabel("CI 失敗")
   }
 }
 
