@@ -45,6 +45,7 @@ enum PageIcon: String {
   case sparkles = "sparkles"
   case stack = "stack"
   case star = "star"
+  case stop = "stop"
   case terminal = "terminal"
   case trash = "trash"
   case wand = "wand"

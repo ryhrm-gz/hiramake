@@ -63,6 +63,7 @@ import squareMinusSvg from "./svg/square-minus.svg" with { type: "text" };
 import squarePlusSvg from "./svg/square-plus.svg" with { type: "text" };
 import stackSvg from "./svg/stack.svg" with { type: "text" };
 import starSvg from "./svg/star.svg" with { type: "text" };
+import stopSvg from "./svg/stop.svg" with { type: "text" };
 import terminalSvg from "./svg/terminal.svg" with { type: "text" };
 import toolSvg from "./svg/tool.svg" with { type: "text" };
 import trashSvg from "./svg/trash.svg" with { type: "text" };
@@ -149,6 +150,7 @@ const GALLERY_ITEMS: ReadonlyArray<{ readonly name: string; readonly svg: string
   { name: "square-plus", svg: squarePlusSvg },
   { name: "stack", svg: stackSvg },
   { name: "star", svg: starSvg },
+  { name: "stop", svg: stopSvg },
   { name: "terminal", svg: terminalSvg },
   { name: "tool", svg: toolSvg },
   { name: "trash", svg: trashSvg },
