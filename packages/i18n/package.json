@@ -1,0 +1,12 @@
+{
+  "name": "@hiramake/i18n",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "bun generate.ts",
+    "typecheck": "bun check"
+  }
+}

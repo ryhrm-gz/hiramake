@@ -8,6 +8,7 @@
     "typecheck": "bun check"
   },
   "devDependencies": {
+    "@hiramake/i18n": "workspace:*",
     "@hiramake/protocol": "workspace:*",
     "effect": "catalog:"
   }

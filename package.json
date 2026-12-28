@@ -16,6 +16,7 @@
   },
   "scripts": {
     "dev": "bun apps/macos/dev.ts",
+    "i18n": "bun packages/i18n/generate.ts",
     "workbench": "bun run --filter '@hiramake/web' workbench",
     "build": "bun run --filter '@hiramake/macos' build",
     "start": "open apps/macos/dist/hiramake.app",

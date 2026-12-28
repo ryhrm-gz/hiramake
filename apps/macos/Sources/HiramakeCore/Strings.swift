@@ -1,0 +1,3186 @@
+// Written by `packages/i18n/generate.ts` from `packages/i18n/locales/`. Do not edit by hand.
+import Foundation
+
+public enum AppLanguage: String, CaseIterable, Identifiable, Codable, Sendable {
+  case en = "en"
+  case ja = "ja"
+
+  public static let fallback: AppLanguage = .en
+
+  public var id: Self { self }
+
+  /// Each language in its own script, so the user can always recognize it.
+  public var name: String {
+    switch self {
+    case .en: "English"
+    case .ja: "日本語"
+    }
+  }
+
+  /// BCP-47 locale identifier for Foundation formatters.
+  public var localeIdentifier: String {
+    switch self {
+    case .en: "en-US"
+    case .ja: "ja-JP"
+    }
+  }
+
+  public var locale: Locale { Locale(identifier: localeIdentifier) }
+
+  public var strings: Strings { Strings(self) }
+
+  /// Picks the first supported language from `preferred`, falling back to English.
+  public static func resolve(_ preferred: [String]) -> AppLanguage {
+    for tag in preferred {
+      let normalized = tag.lowercased().replacingOccurrences(of: "_", with: "-")
+      if let exact = allCases.first(where: { $0.rawValue.lowercased() == normalized }) { return exact }
+      let primary = normalized.split(separator: "-").first.map(String.init) ?? normalized
+      if let match = allCases.first(where: { $0.rawValue.lowercased() == primary }) { return match }
+    }
+    return fallback
+  }
+
+  public static var systemDefault: AppLanguage { resolve(Locale.preferredLanguages) }
+
+  enum PluralCategory { case zero, one, two, few, many, other }
+
+  func pluralCategory(for count: Int) -> PluralCategory {
+    switch self {
+    case .en: count == 1 ? .one : .other
+    case .ja: .other
+    }
+  }
+}
+
+public struct Strings: Sendable {
+  public let language: AppLanguage
+
+  public init(_ language: AppLanguage) {
+    self.language = language
+  }
+
+  public var agentCli: AgentCli { AgentCli(language) }
+  public var alerts: Alerts { Alerts(language) }
+  public var comment: Comment { Comment(language) }
+  public var common: Common { Common(language) }
+  public var composer: Composer { Composer(language) }
+  public var context: Context { Context(language) }
+  public var git: Git { Git(language) }
+  public var menu: Menu { Menu(language) }
+  public var modelPicker: ModelPicker { ModelPicker(language) }
+  public var notices: Notices { Notices(language) }
+  public var onboarding: Onboarding { Onboarding(language) }
+  public var preferences: Preferences { Preferences(language) }
+  public var project: Project { Project(language) }
+  public var projectIcon: ProjectIcon { ProjectIcon(language) }
+  public var resources: Resources { Resources(language) }
+  public var server: Server { Server(language) }
+  public var settings: Settings { Settings(language) }
+  public var shortcuts: Shortcuts { Shortcuts(language) }
+  public var sidebar: Sidebar { Sidebar(language) }
+  public var statusMenu: StatusMenu { StatusMenu(language) }
+  public var tabs: Tabs { Tabs(language) }
+  public var time: Time { Time(language) }
+  public var toolbar: Toolbar { Toolbar(language) }
+  public var usage: Usage { Usage(language) }
+
+  public struct AgentCli: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var unchanged: String {
+      switch _language {
+      case .en: "Version did not change."
+      case .ja: "バージョンは変わりませんでした。"
+      }
+    }
+
+    public var updated: String {
+      switch _language {
+      case .en: "Updated."
+      case .ja: "更新しました。"
+      }
+    }
+
+    public func updatedFrom(from: String) -> String {
+      switch _language {
+      case .en: "Updated from \(from)."
+      case .ja: "\(from) から更新しました。"
+      }
+    }
+  }
+
+  public struct Alerts: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var agentsRunningTitle: String {
+      switch _language {
+      case .en: "Agents are running"
+      case .ja: "エージェントが実行中です"
+      }
+    }
+
+    public var couldNotOpen: String {
+      switch _language {
+      case .en: "Could not open hiramake"
+      case .ja: "hiramake を開けませんでした"
+      }
+    }
+
+    public var quit: String {
+      switch _language {
+      case .en: "Quit"
+      case .ja: "終了"
+      }
+    }
+
+    public func quitMessage(count: Int) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "Quitting hiramake will interrupt \(count) running thread."
+        default: "Quitting hiramake will interrupt \(count) running threads."
+        }
+      case .ja: "hiramake を終了すると、実行中の \(count) 件のスレッドが中断されます。"
+      }
+    }
+
+    public var restart: String {
+      switch _language {
+      case .en: "Restart"
+      case .ja: "再起動"
+      }
+    }
+
+    public var serverDidNotStart: String {
+      switch _language {
+      case .en: "Could not start server"
+      case .ja: "サーバーを起動できませんでした"
+      }
+    }
+
+    public var serverStopped: String {
+      switch _language {
+      case .en: "Server stopped"
+      case .ja: "サーバーが停止しました"
+      }
+    }
+  }
+
+  public struct Comment: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var accessibilityLabel: String {
+      switch _language {
+      case .en: "Comment on selection"
+      case .ja: "選択範囲へのコメント"
+      }
+    }
+
+    public var add: String {
+      switch _language {
+      case .en: "Add"
+      case .ja: "追加"
+      }
+    }
+
+    public var inputLabel: String {
+      switch _language {
+      case .en: "Comment"
+      case .ja: "コメント"
+      }
+    }
+
+    public var placeholder: String {
+      switch _language {
+      case .en: "Comment on this selection…"
+      case .ja: "この選択範囲にコメント…"
+      }
+    }
+  }
+
+  public struct Common: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var cancel: String {
+      switch _language {
+      case .en: "Cancel"
+      case .ja: "キャンセル"
+      }
+    }
+
+    public var close: String {
+      switch _language {
+      case .en: "Close"
+      case .ja: "閉じる"
+      }
+    }
+
+    public var copy: String {
+      switch _language {
+      case .en: "Copy"
+      case .ja: "コピー"
+      }
+    }
+
+    public var `default`: String {
+      switch _language {
+      case .en: "Default"
+      case .ja: "デフォルト"
+      }
+    }
+
+    public var delete: String {
+      switch _language {
+      case .en: "Delete"
+      case .ja: "削除"
+      }
+    }
+
+    public var loading: String {
+      switch _language {
+      case .en: "Loading…"
+      case .ja: "読み込み中…"
+      }
+    }
+
+    public var newThread: String {
+      switch _language {
+      case .en: "New Thread"
+      case .ja: "新しいスレッド"
+      }
+    }
+
+    public var newWorktree: String {
+      switch _language {
+      case .en: "New Worktree"
+      case .ja: "新しい Worktree"
+      }
+    }
+
+    public var ok: String {
+      switch _language {
+      case .en: "OK"
+      case .ja: "OK"
+      }
+    }
+
+    public var other: String {
+      switch _language {
+      case .en: "Other"
+      case .ja: "その他"
+      }
+    }
+
+    public var refresh: String {
+      switch _language {
+      case .en: "Refresh"
+      case .ja: "更新"
+      }
+    }
+
+    public var retry: String {
+      switch _language {
+      case .en: "Retry"
+      case .ja: "再試行"
+      }
+    }
+
+    public var run: String {
+      switch _language {
+      case .en: "Run"
+      case .ja: "実行"
+      }
+    }
+
+    public var running: String {
+      switch _language {
+      case .en: "Running"
+      case .ja: "実行中"
+      }
+    }
+
+    public var send: String {
+      switch _language {
+      case .en: "Send"
+      case .ja: "送信"
+      }
+    }
+
+    public var stop: String {
+      switch _language {
+      case .en: "Stop"
+      case .ja: "停止"
+      }
+    }
+
+    public var thread: String {
+      switch _language {
+      case .en: "Thread"
+      case .ja: "スレッド"
+      }
+    }
+
+    public var toolChanges: String {
+      switch _language {
+      case .en: "Changes"
+      case .ja: "変更"
+      }
+    }
+
+    public var toolFiles: String {
+      switch _language {
+      case .en: "Files"
+      case .ja: "ファイル"
+      }
+    }
+
+    public var toolHistory: String {
+      switch _language {
+      case .en: "History"
+      case .ja: "履歴"
+      }
+    }
+
+    public var toolPullRequest: String {
+      switch _language {
+      case .en: "Pull Request"
+      case .ja: "プルリクエスト"
+      }
+    }
+
+    public var toolRun: String {
+      switch _language {
+      case .en: "Run"
+      case .ja: "実行"
+      }
+    }
+
+    public var toolTerminal: String {
+      switch _language {
+      case .en: "Terminal"
+      case .ja: "ターミナル"
+      }
+    }
+
+    public var waitingForServer: String {
+      switch _language {
+      case .en: "Waiting for server connection…"
+      case .ja: "サーバー接続を待機中…"
+      }
+    }
+  }
+
+  public struct Composer: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var attachFiles: String {
+      switch _language {
+      case .en: "Attach files"
+      case .ja: "ファイルを添付"
+      }
+    }
+
+    public var attachments: String {
+      switch _language {
+      case .en: "Attachments"
+      case .ja: "添付ファイル"
+      }
+    }
+
+    public var builtin: String {
+      switch _language {
+      case .en: "Built-in"
+      case .ja: "組み込み"
+      }
+    }
+
+    public func closeEnlargedImage(name: String) -> String {
+      switch _language {
+      case .en: "Close enlarged \(name)"
+      case .ja: "\(name) の拡大表示を閉じる"
+      }
+    }
+
+    public var delegateHint: String {
+      switch _language {
+      case .en: "Hands off part of the work to this model. Once done, the main agent receives the result and continues."
+      case .ja: "依頼した部分の作業をこのモデルにまかせます。終わると、元のエージェントが結果を受け取って続けます。"
+      }
+    }
+
+    public var elapsed: String {
+      switch _language {
+      case .en: "Elapsed time"
+      case .ja: "経過時間"
+      }
+    }
+
+    public func enlargeImage(name: String) -> String {
+      switch _language {
+      case .en: "Enlarge \(name)"
+      case .ja: "\(name) を拡大"
+      }
+    }
+
+    public func fileReadFailed(name: String) -> String {
+      switch _language {
+      case .en: "Could not read \(name)"
+      case .ja: "\(name) を読み込めませんでした"
+      }
+    }
+
+    public func fileSaveFailed(error: String) -> String {
+      switch _language {
+      case .en: "Could not save attachment: \(error)"
+      case .ja: "添付ファイルを保存できませんでした: \(error)"
+      }
+    }
+
+    public func fileTooLarge(limit: String, names: String) -> String {
+      switch _language {
+      case .en: "Cannot attach files over \(limit) MB: \(names)"
+      case .ja: "\(limit)MB を超えるファイルは添付できません: \(names)"
+      }
+    }
+
+    public func followUpHint(action: String) -> String {
+      switch _language {
+      case .en: "to \(action)"
+      case .ja: "で\(action)"
+      }
+    }
+
+    public func forwardedFrom(reply: String, title: String) -> String {
+      switch _language {
+      case .en: "Forwarded from \"\(title)\"\n\n\(reply)"
+      case .ja: "「\(title)」から転送\n\n\(reply)"
+      }
+    }
+
+    public var inputLabel: String {
+      switch _language {
+      case .en: "Message input"
+      case .ja: "メッセージの入力欄"
+      }
+    }
+
+    public var interrupt: String {
+      switch _language {
+      case .en: "Stop"
+      case .ja: "中断"
+      }
+    }
+
+    public var menuAll: String {
+      switch _language {
+      case .en: "Threads, Models, Files & Folders"
+      case .ja: "スレッド、モデル、ファイル、フォルダ"
+      }
+    }
+
+    public var menuFilesAndFolders: String {
+      switch _language {
+      case .en: "Files & Folders"
+      case .ja: "ファイルとフォルダ"
+      }
+    }
+
+    public var menuModels: String {
+      switch _language {
+      case .en: "Models"
+      case .ja: "モデル"
+      }
+    }
+
+    public var menuSkills: String {
+      switch _language {
+      case .en: "Skills"
+      case .ja: "スキル"
+      }
+    }
+
+    public var menuThreads: String {
+      switch _language {
+      case .en: "Threads"
+      case .ja: "スレッド"
+      }
+    }
+
+    public var messageLabel: String {
+      switch _language {
+      case .en: "Message"
+      case .ja: "メッセージ"
+      }
+    }
+
+    public var model: String {
+      switch _language {
+      case .en: "Model"
+      case .ja: "モデル"
+      }
+    }
+
+    public var noSkills: String {
+      switch _language {
+      case .en: "No matching skills"
+      case .ja: "一致するスキルはありません"
+      }
+    }
+
+    public var noSuggestions: String {
+      switch _language {
+      case .en: "No matching threads, models, files, or folders"
+      case .ja: "一致するスレッド、モデル、ファイル、フォルダはありません"
+      }
+    }
+
+    public var pasteFailed: String {
+      switch _language {
+      case .en: "Could not receive files"
+      case .ja: "ファイルを受け取れませんでした"
+      }
+    }
+
+    public func placeholderReply(provider: String) -> String {
+      switch _language {
+      case .en: "Ask \(provider)…"
+      case .ja: "\(provider) に依頼…"
+      }
+    }
+
+    public var placeholderRunning: String {
+      switch _language {
+      case .en: "Send a follow-up…"
+      case .ja: "追加の指示を入力…"
+      }
+    }
+
+    public var placeholderStart: String {
+      switch _language {
+      case .en: "Describe your task…"
+      case .ja: "作業内容を入力…"
+      }
+    }
+
+    public var remove: String {
+      switch _language {
+      case .en: "Remove"
+      case .ja: "外す"
+      }
+    }
+
+    public func removeAttachment(name: String) -> String {
+      switch _language {
+      case .en: "Remove \(name)"
+      case .ja: "\(name) を外す"
+      }
+    }
+
+    public var uploading: String {
+      switch _language {
+      case .en: "Uploading"
+      case .ja: "アップロード中"
+      }
+    }
+  }
+
+  public struct Context: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public func autoCompactAt(amount: String) -> String {
+      switch _language {
+      case .en: "Auto-compacts at \(amount)"
+      case .ja: "\(amount) で自動圧縮"
+      }
+    }
+
+    public func autoCompactOff(amount: String) -> String {
+      switch _language {
+      case .en: "\(amount) (auto-compact off)"
+      case .ja: "\(amount)（自動圧縮はオフ）"
+      }
+    }
+
+    public var compactDisabledHint: String {
+      switch _language {
+      case .en: "Cannot compact while responding"
+      case .ja: "応答中は圧縮できません"
+      }
+    }
+
+    public var compactHint: String {
+      switch _language {
+      case .en: "Replace the conversation so far with a summary"
+      case .ja: "これまでの会話を要約に置き換えます"
+      }
+    }
+
+    public var compactNow: String {
+      switch _language {
+      case .en: "Compact Now"
+      case .ja: "今すぐ圧縮"
+      }
+    }
+
+    public var label: String {
+      switch _language {
+      case .en: "Context"
+      case .ja: "コンテキスト"
+      }
+    }
+
+    public var partConversation: String {
+      switch _language {
+      case .en: "Conversation"
+      case .ja: "会話"
+      }
+    }
+
+    public var partMemory: String {
+      switch _language {
+      case .en: "Memory & skills"
+      case .ja: "メモリとスキル"
+      }
+    }
+
+    public var partSystem: String {
+      switch _language {
+      case .en: "System & tool definitions"
+      case .ja: "システムとツールの定義"
+      }
+    }
+
+    public var partTools: String {
+      switch _language {
+      case .en: "Tool results"
+      case .ja: "ツールの結果"
+      }
+    }
+
+    public func percent(percent: String) -> String {
+      switch _language {
+      case .en: "Context \(percent)%"
+      case .ja: "コンテキスト \(percent)%"
+      }
+    }
+
+    public func tokens(amount: String) -> String {
+      switch _language {
+      case .en: "\(amount) tokens"
+      case .ja: "\(amount) トークン"
+      }
+    }
+  }
+
+  public struct Git: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var actions: String {
+      switch _language {
+      case .en: "Git actions"
+      case .ja: "Git の操作"
+      }
+    }
+
+    public var chooseAction: String {
+      switch _language {
+      case .en: "Choose Git action"
+      case .ja: "Git の操作を選ぶ"
+      }
+    }
+
+    public var systemPrompt: String {
+      switch _language {
+      case .en: "System Prompt"
+      case .ja: "システム指示"
+      }
+    }
+  }
+
+  public struct Menu: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var about: String {
+      switch _language {
+      case .en: "About hiramake"
+      case .ja: "hiramake について"
+      }
+    }
+
+    public var cut: String {
+      switch _language {
+      case .en: "Cut"
+      case .ja: "カット"
+      }
+    }
+
+    public var edit: String {
+      switch _language {
+      case .en: "Edit"
+      case .ja: "編集"
+      }
+    }
+
+    public var file: String {
+      switch _language {
+      case .en: "File"
+      case .ja: "ファイル"
+      }
+    }
+
+    public var fullScreen: String {
+      switch _language {
+      case .en: "Enter Full Screen"
+      case .ja: "フルスクリーンにする"
+      }
+    }
+
+    public var hide: String {
+      switch _language {
+      case .en: "Hide hiramake"
+      case .ja: "hiramake を隠す"
+      }
+    }
+
+    public var hideOthers: String {
+      switch _language {
+      case .en: "Hide Others"
+      case .ja: "ほかを隠す"
+      }
+    }
+
+    public var minimize: String {
+      switch _language {
+      case .en: "Minimize"
+      case .ja: "しまう"
+      }
+    }
+
+    public var onboarding: String {
+      switch _language {
+      case .en: "Welcome Setup…"
+      case .ja: "はじめの設定…"
+      }
+    }
+
+    public var paste: String {
+      switch _language {
+      case .en: "Paste"
+      case .ja: "ペースト"
+      }
+    }
+
+    public var quit: String {
+      switch _language {
+      case .en: "Quit hiramake"
+      case .ja: "hiramake を終了"
+      }
+    }
+
+    public var redo: String {
+      switch _language {
+      case .en: "Redo"
+      case .ja: "やり直す"
+      }
+    }
+
+    public var selectAll: String {
+      switch _language {
+      case .en: "Select All"
+      case .ja: "すべてを選択"
+      }
+    }
+
+    public var settings: String {
+      switch _language {
+      case .en: "Settings…"
+      case .ja: "設定…"
+      }
+    }
+
+    public var showAll: String {
+      switch _language {
+      case .en: "Show All"
+      case .ja: "すべてを表示"
+      }
+    }
+
+    public var undo: String {
+      switch _language {
+      case .en: "Undo"
+      case .ja: "取り消す"
+      }
+    }
+
+    public var view: String {
+      switch _language {
+      case .en: "View"
+      case .ja: "表示"
+      }
+    }
+
+    public var window: String {
+      switch _language {
+      case .en: "Window"
+      case .ja: "ウィンドウ"
+      }
+    }
+
+    public var zoom: String {
+      switch _language {
+      case .en: "Zoom"
+      case .ja: "拡大／縮小"
+      }
+    }
+  }
+
+  public struct ModelPicker: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var defaultModel: String {
+      switch _language {
+      case .en: "Default Model"
+      case .ja: "デフォルトのモデル"
+      }
+    }
+
+    public var effort: String {
+      switch _language {
+      case .en: "Effort"
+      case .ja: "推論レベル"
+      }
+    }
+
+    public var model: String {
+      switch _language {
+      case .en: "Model"
+      case .ja: "モデル"
+      }
+    }
+
+    public var provider: String {
+      switch _language {
+      case .en: "Agent"
+      case .ja: "エージェント"
+      }
+    }
+  }
+
+  public struct Notices: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var approval: String {
+      switch _language {
+      case .en: "Approval Required"
+      case .ja: "承認待ち"
+      }
+    }
+
+    public var approvalDescription: String {
+      switch _language {
+      case .en: "When an agent is waiting for tool approval."
+      case .ja: "エージェントがツール実行の承認を待っているとき。"
+      }
+    }
+
+    public var checksFailed: String {
+      switch _language {
+      case .en: "CI Failed"
+      case .ja: "CI 失敗"
+      }
+    }
+
+    public var checksFailedDescription: String {
+      switch _language {
+      case .en: "When a pull request CI check fails."
+      case .ja: "プルリクエストの CI が失敗したとき。"
+      }
+    }
+
+    public var checksPassed: String {
+      switch _language {
+      case .en: "CI Passed"
+      case .ja: "CI 成功"
+      }
+    }
+
+    public var checksPassedDescription: String {
+      switch _language {
+      case .en: "When all pull request CI checks pass."
+      case .ja: "プルリクエストの CI がすべて成功したとき。"
+      }
+    }
+
+    public var completed: String {
+      switch _language {
+      case .en: "Completed"
+      case .ja: "完了"
+      }
+    }
+
+    public var completedDescription: String {
+      switch _language {
+      case .en: "When an agent finishes responding."
+      case .ja: "エージェントの応答が完了したとき。"
+      }
+    }
+
+    public var failed: String {
+      switch _language {
+      case .en: "Error"
+      case .ja: "エラー"
+      }
+    }
+
+    public var failedDescription: String {
+      switch _language {
+      case .en: "When an agent stops with an error."
+      case .ja: "エージェントの応答がエラーで停止したとき。"
+      }
+    }
+
+    public var question: String {
+      switch _language {
+      case .en: "Question"
+      case .ja: "質問"
+      }
+    }
+
+    public var questionDescription: String {
+      switch _language {
+      case .en: "When an agent is waiting for an answer."
+      case .ja: "エージェントが質問への回答を待っているとき。"
+      }
+    }
+
+    public var soundNone: String {
+      switch _language {
+      case .en: "None"
+      case .ja: "なし"
+      }
+    }
+  }
+
+  public struct Onboarding: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var addProjectDescription: String {
+      switch _language {
+      case .en: "Add an existing local repository."
+      case .ja: "手元のリポジトリを追加します。"
+      }
+    }
+
+    public var agentAvailable: String {
+      switch _language {
+      case .en: "Available"
+      case .ja: "使えます"
+      }
+    }
+
+    public var agentCheckFailed: String {
+      switch _language {
+      case .en: "Could not check"
+      case .ja: "確認できませんでした"
+      }
+    }
+
+    public var agentChecking: String {
+      switch _language {
+      case .en: "Checking…"
+      case .ja: "確認中…"
+      }
+    }
+
+    public var agentUnavailable: String {
+      switch _language {
+      case .en: "Unavailable"
+      case .ja: "使えません"
+      }
+    }
+
+    public var agentsDescription: String {
+      switch _language {
+      case .en: "Uses the agents installed on this Mac."
+      case .ja: "この Mac に入っているものを使います。"
+      }
+    }
+
+    public var agentsTitle: String {
+      switch _language {
+      case .en: "Agents"
+      case .ja: "エージェント"
+      }
+    }
+
+    public var appearance: String {
+      switch _language {
+      case .en: "Appearance"
+      case .ja: "外観"
+      }
+    }
+
+    public var createProjectDescription: String {
+      switch _language {
+      case .en: "Start from a new folder."
+      case .ja: "新しいフォルダから始めます。"
+      }
+    }
+
+    public var language: String {
+      switch _language {
+      case .en: "Language"
+      case .ja: "言語"
+      }
+    }
+
+    public var later: String {
+      switch _language {
+      case .en: "Later"
+      case .ja: "あとで"
+      }
+    }
+
+    public var next: String {
+      switch _language {
+      case .en: "Next"
+      case .ja: "次へ"
+      }
+    }
+
+    public var notify: String {
+      switch _language {
+      case .en: "Notifications"
+      case .ja: "通知する"
+      }
+    }
+
+    public var notifyDescription: String {
+      switch _language {
+      case .en: "Notify when waiting for approval or when a response finishes."
+      case .ja: "承認待ちや応答の完了を知らせます。"
+      }
+    }
+
+    public var openApp: String {
+      switch _language {
+      case .en: "Open hiramake"
+      case .ja: "hiramake を開く"
+      }
+    }
+
+    public var projectDescription: String {
+      switch _language {
+      case .en: "You can add more anytime later."
+      case .ja: "あとから、いくつでも追加できます。"
+      }
+    }
+
+    public var projectTitle: String {
+      switch _language {
+      case .en: "First Project"
+      case .ja: "最初のプロジェクト"
+      }
+    }
+
+    public var readyDescription: String {
+      switch _language {
+      case .en: "Even if you close the window, hiramake stays in the menu bar."
+      case .ja: "ウィンドウを閉じても、hiramake はメニューバーにいます。"
+      }
+    }
+
+    public var readyTitle: String {
+      switch _language {
+      case .en: "All Set"
+      case .ja: "準備ができました"
+      }
+    }
+
+    public var welcomeTitle: String {
+      switch _language {
+      case .en: "Welcome"
+      case .ja: "ようこそ"
+      }
+    }
+
+    public var windowTitle: String {
+      switch _language {
+      case .en: "Welcome to hiramake"
+      case .ja: "hiramake へようこそ"
+      }
+    }
+  }
+
+  public struct Preferences: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var followUpQueue: String {
+      switch _language {
+      case .en: "Queue"
+      case .ja: "キュー"
+      }
+    }
+
+    public var followUpQueueAction: String {
+      switch _language {
+      case .en: "add to the queue"
+      case .ja: "キューに追加する"
+      }
+    }
+
+    public var followUpQueueEffect: String {
+      switch _language {
+      case .en: "adds to the queue"
+      case .ja: "キューに追加します"
+      }
+    }
+
+    public var followUpQueueTitle: String {
+      switch _language {
+      case .en: "queue"
+      case .ja: "キューに追加"
+      }
+    }
+
+    public var followUpSteer: String {
+      switch _language {
+      case .en: "Steer"
+      case .ja: "追加指示"
+      }
+    }
+
+    public var followUpSteerAction: String {
+      switch _language {
+      case .en: "send as a steer"
+      case .ja: "追加指示として送る"
+      }
+    }
+
+    public var followUpSteerEffect: String {
+      switch _language {
+      case .en: "sends as a steer"
+      case .ja: "追加指示として送ります"
+      }
+    }
+
+    public var followUpSteerTitle: String {
+      switch _language {
+      case .en: "steer"
+      case .ja: "追加指示として送信"
+      }
+    }
+
+    public var themeDark: String {
+      switch _language {
+      case .en: "Dark"
+      case .ja: "ダーク"
+      }
+    }
+
+    public var themeLight: String {
+      switch _language {
+      case .en: "Light"
+      case .ja: "ライト"
+      }
+    }
+
+    public var themeSystem: String {
+      switch _language {
+      case .en: "System"
+      case .ja: "システム"
+      }
+    }
+
+    public var usageRemaining: String {
+      switch _language {
+      case .en: "Remaining"
+      case .ja: "残り"
+      }
+    }
+
+    public func usageRemainingText(percent: String) -> String {
+      switch _language {
+      case .en: "\(percent)% left"
+      case .ja: "残り \(percent)%"
+      }
+    }
+
+    public var usageUsed: String {
+      switch _language {
+      case .en: "Used"
+      case .ja: "使用済み"
+      }
+    }
+  }
+
+  public struct Project: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var addExisting: String {
+      switch _language {
+      case .en: "Select Existing Folder…"
+      case .ja: "既存のフォルダを選択…"
+      }
+    }
+
+    public func confirmInitGitDetail(outerNote: String) -> String {
+      switch _language {
+      case .en: "A Git repository is required to add a project. One empty commit will be created; existing files in the folder will remain untouched and uncommitted.\(outerNote)"
+      case .ja: "プロジェクトとして追加するには Git リポジトリが必要です。空のコミットを 1 つ作成しますが、フォルダ内のファイルは変更されず、未コミットのまま残ります。\(outerNote)"
+      }
+    }
+
+    public func confirmInitGitOuterNote(outerRepository: String) -> String {
+      switch _language {
+      case .en: "\nThis folder is inside another Git repository (\(outerRepository)). Continuing will create an independent repository inside it."
+      case .ja: "\nこのフォルダは別の Git リポジトリ（\(outerRepository)）の中にあります。このまま進めると、その中に独立したリポジトリが作成されます。"
+      }
+    }
+
+    public func confirmInitGitTitle(name: String) -> String {
+      switch _language {
+      case .en: "Initialize \"\(name)\" as a Git repository?"
+      case .ja: "フォルダ「\(name)」を Git リポジトリにしますか？"
+      }
+    }
+
+    public var create: String {
+      switch _language {
+      case .en: "Create Project…"
+      case .ja: "プロジェクトを作成…"
+      }
+    }
+
+    public var createDialogMessage: String {
+      switch _language {
+      case .en: "Choose a name and location for the project"
+      case .ja: "プロジェクトの名前と作成場所を指定してください"
+      }
+    }
+
+    public var createDialogNameLabel: String {
+      switch _language {
+      case .en: "Project Name:"
+      case .ja: "プロジェクト名:"
+      }
+    }
+
+    public var createDialogPrompt: String {
+      switch _language {
+      case .en: "Create"
+      case .ja: "作成"
+      }
+    }
+
+    public var createDialogTitle: String {
+      switch _language {
+      case .en: "Create Project"
+      case .ja: "プロジェクトを作成"
+      }
+    }
+
+    public func errorFolderExists(cwd: String) -> String {
+      switch _language {
+      case .en: "A folder or file with this name already exists. Choose another name or use \"Select Existing Folder\" (\(cwd))"
+      case .ja: "同じ名前のフォルダかファイルがすでにあります。別の名前にするか、「既存のフォルダを選択」から追加してください (\(cwd))"
+      }
+    }
+
+    public func errorInvalidPath(cwd: String) -> String {
+      switch _language {
+      case .en: "Invalid project folder (\(cwd))"
+      case .ja: "無効なプロジェクトフォルダです (\(cwd))"
+      }
+    }
+
+    public func errorNeedsGit(cwd: String) -> String {
+      switch _language {
+      case .en: "Not a Git repository (\(cwd))"
+      case .ja: "Git リポジトリではありません (\(cwd))"
+      }
+    }
+
+    public func errorSetupFailed(message: String) -> String {
+      switch _language {
+      case .en: "Could not add project: \(message)"
+      case .ja: "プロジェクトを追加できませんでした: \(message)"
+      }
+    }
+
+    public var pickFolderMessage: String {
+      switch _language {
+      case .en: "Choose a folder"
+      case .ja: "フォルダを選択してください"
+      }
+    }
+
+    public var pickFolderPrompt: String {
+      switch _language {
+      case .en: "Choose"
+      case .ja: "選択"
+      }
+    }
+  }
+
+  public struct ProjectIcon: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var chooseImage: String {
+      switch _language {
+      case .en: "Choose Image…"
+      case .ja: "画像を選択…"
+      }
+    }
+
+    public var emoji: String {
+      switch _language {
+      case .en: "Emoji"
+      case .ja: "絵文字"
+      }
+    }
+
+    public var emojiPrompt: String {
+      switch _language {
+      case .en: "Enter emoji"
+      case .ja: "絵文字を入力"
+      }
+    }
+
+    public var loadFailed: String {
+      switch _language {
+      case .en: "Could not load this image."
+      case .ja: "この画像は読み込めませんでした。"
+      }
+    }
+
+    public var picker: String {
+      switch _language {
+      case .en: "Browse…"
+      case .ja: "一覧…"
+      }
+    }
+
+    public var pickerHelp: String {
+      switch _language {
+      case .en: "Emoji & Symbols"
+      case .ja: "絵文字と記号"
+      }
+    }
+
+    public var reset: String {
+      switch _language {
+      case .en: "Reset to Folder"
+      case .ja: "フォルダに戻す"
+      }
+    }
+  }
+
+  public struct Resources: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var agentIdle: String {
+      switch _language {
+      case .en: "Idle"
+      case .ja: "待機中"
+      }
+    }
+
+    public var agentRunning: String {
+      switch _language {
+      case .en: "Responding"
+      case .ja: "応答中"
+      }
+    }
+
+    public var agentStopped: String {
+      switch _language {
+      case .en: "Remaining processes"
+      case .ja: "残ったプロセス"
+      }
+    }
+
+    public var appSelf: String {
+      switch _language {
+      case .en: "hiramake"
+      case .ja: "hiramake 本体"
+      }
+    }
+
+    public var appSelfDetail: String {
+      switch _language {
+      case .en: "App, server, and web rendering"
+      case .ja: "アプリ、サーバー、画面の描画"
+      }
+    }
+
+    public var appServer: String {
+      switch _language {
+      case .en: "Server"
+      case .ja: "サーバー"
+      }
+    }
+
+    public var appWindow: String {
+      switch _language {
+      case .en: "App"
+      case .ja: "アプリ"
+      }
+    }
+
+    public var axisSeries: String {
+      switch _language {
+      case .en: "Target"
+      case .ja: "対象"
+      }
+    }
+
+    public var axisTime: String {
+      switch _language {
+      case .en: "Time"
+      case .ja: "時刻"
+      }
+    }
+
+    public func chartLabel(metric: String) -> String {
+      switch _language {
+      case .en: "\(metric) over the last 5 minutes"
+      case .ja: "過去5分の\(metric)"
+      }
+    }
+
+    public var colName: String {
+      switch _language {
+      case .en: "Name"
+      case .ja: "名前"
+      }
+    }
+
+    public var confirmStopAgentBody: String {
+      switch _language {
+      case .en: "Processes started by the agent will also terminate. Sending another message will resume where it left off."
+      case .ja: "エージェントが起動したプロセスも終了します。次にメッセージを送ると、続きから再開します。"
+      }
+    }
+
+    public var confirmStopAgentRunningBody: String {
+      switch _language {
+      case .en: "The current response will be interrupted. Processes started by the agent will also terminate. Sending another message will resume where it left off."
+      case .ja: "応答は中断されます。エージェントが起動したプロセスも終了します。次にメッセージを送ると、続きから再開します。"
+      }
+    }
+
+    public func confirmStopAgentTitle(label: String) -> String {
+      switch _language {
+      case .en: "Stop agent for \"\(label)\"?"
+      case .ja: "「\(label)」のエージェントを停止しますか？"
+      }
+    }
+
+    public var confirmStopTerminalBody: String {
+      switch _language {
+      case .en: "Commands running inside will also terminate."
+      case .ja: "中で動いているコマンドも終了します。"
+      }
+    }
+
+    public func confirmStopTerminalTitle(label: String) -> String {
+      switch _language {
+      case .en: "Stop \"\(label)\"?"
+      case .ja: "「\(label)」を停止しますか？"
+      }
+    }
+
+    public var confirmTerminateBody: String {
+      switch _language {
+      case .en: "Child processes will also terminate. Unsaved work may be lost."
+      case .ja: "起動したプロセスも一緒に終了します。保存していない内容は失われることがあります。"
+      }
+    }
+
+    public func confirmTerminateTitle(label: String) -> String {
+      switch _language {
+      case .en: "Terminate \"\(label)\"?"
+      case .ja: "「\(label)」を終了しますか？"
+      }
+    }
+
+    public func cores(cores: String) -> String {
+      switch _language {
+      case .en: "\(cores) cores"
+      case .ja: "コア \(cores) 個分"
+      }
+    }
+
+    public var cpuHelp: String {
+      switch _language {
+      case .en: "100% equals one full CPU core"
+      case .ja: "コア 1 つを使い切ると 100% です"
+      }
+    }
+
+    public var fiveMinAgo: String {
+      switch _language {
+      case .en: "5m ago"
+      case .ja: "5分前"
+      }
+    }
+
+    public var gpuProcess: String {
+      switch _language {
+      case .en: "GPU Rendering"
+      case .ja: "GPU 描画"
+      }
+    }
+
+    public var loadFailed: String {
+      switch _language {
+      case .en: "Could not load resource usage"
+      case .ja: "リソースの使用状況を取得できませんでした"
+      }
+    }
+
+    public var loading: String {
+      switch _language {
+      case .en: "Loading resource usage…"
+      case .ja: "リソースの使用状況を取得中…"
+      }
+    }
+
+    public var memory: String {
+      switch _language {
+      case .en: "Memory"
+      case .ja: "メモリ"
+      }
+    }
+
+    public var memoryHelp: String {
+      switch _language {
+      case .en: "Matches \"Memory\" in Activity Monitor"
+      case .ja: "アクティビティモニタの「メモリ」と同じ値です"
+      }
+    }
+
+    public func minutesAgo(minutes: String) -> String {
+      switch _language {
+      case .en: "\(minutes)m ago"
+      case .ja: "\(minutes)分前"
+      }
+    }
+
+    public func minutesSecondsAgo(minutes: String, seconds: String) -> String {
+      switch _language {
+      case .en: "\(minutes)m \(seconds)s ago"
+      case .ja: "\(minutes)分\(seconds)秒前"
+      }
+    }
+
+    public var networking: String {
+      switch _language {
+      case .en: "Networking"
+      case .ja: "ネットワーク"
+      }
+    }
+
+    public var now: String {
+      switch _language {
+      case .en: "Now"
+      case .ja: "今"
+      }
+    }
+
+    public var otherProcesses: String {
+      switch _language {
+      case .en: "Other Processes"
+      case .ja: "その他のプロセス"
+      }
+    }
+
+    public var otherWorktrees: String {
+      switch _language {
+      case .en: "Other Worktrees"
+      case .ja: "その他の Worktree"
+      }
+    }
+
+    public func secondsAgo(seconds: String) -> String {
+      switch _language {
+      case .en: "\(seconds)s ago"
+      case .ja: "\(seconds)秒前"
+      }
+    }
+
+    public var selected: String {
+      switch _language {
+      case .en: "Selected"
+      case .ja: "選択中"
+      }
+    }
+
+    public func sortHelp(tip: String) -> String {
+      switch _language {
+      case .en: "\(tip). Click to sort descending"
+      case .ja: "\(tip)。クリックで多い順に並べます"
+      }
+    }
+
+    public func sortLabel(metric: String) -> String {
+      switch _language {
+      case .en: "Sort by \(metric) descending"
+      case .ja: "\(metric)の多い順に並べる"
+      }
+    }
+
+    public func stopRowLabel(action: String, label: String) -> String {
+      switch _language {
+      case .en: "\(action) \(label)"
+      case .ja: "\(label)を\(action)"
+      }
+    }
+
+    public var terminate: String {
+      switch _language {
+      case .en: "Terminate"
+      case .ja: "終了"
+      }
+    }
+
+    public var terminateFailed: String {
+      switch _language {
+      case .en: "Could not terminate"
+      case .ja: "終了できませんでした"
+      }
+    }
+
+    public var total: String {
+      switch _language {
+      case .en: "Total"
+      case .ja: "全体"
+      }
+    }
+
+    public var unavailableHelp: String {
+      switch _language {
+      case .en: "Unavailable (e.g., process owned by another user)"
+      case .ja: "取得できません（別のユーザーのプロセスなど）"
+      }
+    }
+
+    public var usageUnknown: String {
+      switch _language {
+      case .en: "Usage unknown"
+      case .ja: "使用量は不明"
+      }
+    }
+
+    public var waitingForExit: String {
+      switch _language {
+      case .en: "Waiting to terminate…"
+      case .ja: "終了を待っています…"
+      }
+    }
+
+    public var webContent: String {
+      switch _language {
+      case .en: "Web Content"
+      case .ja: "Web コンテンツ"
+      }
+    }
+
+    public var windowTitle: String {
+      switch _language {
+      case .en: "Resources"
+      case .ja: "リソース"
+      }
+    }
+  }
+
+  public struct Server: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public func exitCode(code: String) -> String {
+      switch _language {
+      case .en: "Exit code \(code)"
+      case .ja: "終了コード \(code)"
+      }
+    }
+
+    public var terminatedBySignal: String {
+      switch _language {
+      case .en: "Terminated by signal"
+      case .ja: "シグナルで終了しました"
+      }
+    }
+  }
+
+  public struct Settings: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var agentsChecking: String {
+      switch _language {
+      case .en: "Checking…"
+      case .ja: "確認中…"
+      }
+    }
+
+    public var agentsCliVersion: String {
+      switch _language {
+      case .en: "CLI Version"
+      case .ja: "CLI のバージョン"
+      }
+    }
+
+    public var agentsDefaultModel: String {
+      switch _language {
+      case .en: "Default Model"
+      case .ja: "デフォルトのモデル"
+      }
+    }
+
+    public var agentsDeselectAll: String {
+      switch _language {
+      case .en: "Deselect All"
+      case .ja: "すべて解除"
+      }
+    }
+
+    public var agentsModelsList: String {
+      switch _language {
+      case .en: "Models & Permission Modes"
+      case .ja: "モデルと権限モードの一覧"
+      }
+    }
+
+    public var agentsModelsListDescription: String {
+      switch _language {
+      case .en: "Reload available models and permission modes from each agent."
+      case .ja: "各エージェントで使えるモデルと権限モードを読み込み直します。"
+      }
+    }
+
+    public var agentsNamingModel: String {
+      switch _language {
+      case .en: "Naming Model"
+      case .ja: "命名モデル"
+      }
+    }
+
+    public var agentsNamingModelDescription: String {
+      switch _language {
+      case .en: "Automatically names thread titles and worktree branches from your first prompt. Titles appear in tabs and history, and the first title in a worktree also appears in the sidebar."
+      case .ja: "最初に送ったプロンプトから、スレッドのタイトルと Worktree のブランチ名を自動で付けます。タイトルはタブと履歴に、Worktree で最初に付いたものはサイドバーにも表示します。"
+      }
+    }
+
+    public var agentsNoModels: String {
+      switch _language {
+      case .en: "No models available"
+      case .ja: "利用可能なモデルがありません"
+      }
+    }
+
+    public var agentsNoneSelectedDescription: String {
+      switch _language {
+      case .en: "None selected; the agent's default will be used."
+      case .ja: "選択されていないため、エージェントのデフォルトが使われます。"
+      }
+    }
+
+    public var agentsPermissionMode: String {
+      switch _language {
+      case .en: "Permission Mode"
+      case .ja: "権限モード"
+      }
+    }
+
+    public func agentsProviderDefaultModel(provider: String) -> String {
+      switch _language {
+      case .en: "\(provider) Default Model"
+      case .ja: "\(provider) のデフォルトのモデル"
+      }
+    }
+
+    public func agentsProviderPermissionMode(provider: String) -> String {
+      switch _language {
+      case .en: "\(provider) Permission Mode"
+      case .ja: "\(provider) の権限モード"
+      }
+    }
+
+    public var agentsRefreshing: String {
+      switch _language {
+      case .en: "Refreshing…"
+      case .ja: "更新中…"
+      }
+    }
+
+    public var agentsSameAsThread: String {
+      switch _language {
+      case .en: "Same as thread"
+      case .ja: "スレッドと同じ"
+      }
+    }
+
+    public var agentsSelectAll: String {
+      switch _language {
+      case .en: "Select All"
+      case .ja: "すべて選択"
+      }
+    }
+
+    public func agentsSelectedCount(selected: String, total: String) -> String {
+      switch _language {
+      case .en: "\(selected) / \(total)"
+      case .ja: "\(selected) / \(total) 件"
+      }
+    }
+
+    public var agentsUpdate: String {
+      switch _language {
+      case .en: "Update"
+      case .ja: "アップデート"
+      }
+    }
+
+    public func agentsUpdateCliLabel(provider: String) -> String {
+      switch _language {
+      case .en: "Update \(provider) CLI"
+      case .ja: "\(provider) の CLI をアップデート"
+      }
+    }
+
+    public var agentsUpdating: String {
+      switch _language {
+      case .en: "Updating…"
+      case .ja: "アップデート中…"
+      }
+    }
+
+    public var agentsVisibleModels: String {
+      switch _language {
+      case .en: "Models Shown in Composer"
+      case .ja: "入力欄に表示するモデル"
+      }
+    }
+
+    public var back: String {
+      switch _language {
+      case .en: "Back"
+      case .ja: "戻る"
+      }
+    }
+
+    public var categoryAgents: String {
+      switch _language {
+      case .en: "Agents"
+      case .ja: "エージェント"
+      }
+    }
+
+    public var categoryGeneral: String {
+      switch _language {
+      case .en: "General"
+      case .ja: "一般"
+      }
+    }
+
+    public var categoryGit: String {
+      switch _language {
+      case .en: "Git"
+      case .ja: "Git"
+      }
+    }
+
+    public var categoryNotifications: String {
+      switch _language {
+      case .en: "Notifications"
+      case .ja: "通知"
+      }
+    }
+
+    public var categoryProjects: String {
+      switch _language {
+      case .en: "Projects"
+      case .ja: "プロジェクト"
+      }
+    }
+
+    public var categoryShortcuts: String {
+      switch _language {
+      case .en: "Shortcuts"
+      case .ja: "ショートカット"
+      }
+    }
+
+    public var categoryWorktree: String {
+      switch _language {
+      case .en: "Worktree"
+      case .ja: "Worktree"
+      }
+    }
+
+    public var connecting: String {
+      switch _language {
+      case .en: "Connecting to server…"
+      case .ja: "サーバーに接続しています…"
+      }
+    }
+
+    public var forward: String {
+      switch _language {
+      case .en: "Forward"
+      case .ja: "進む"
+      }
+    }
+
+    public var generalAppearance: String {
+      switch _language {
+      case .en: "Appearance"
+      case .ja: "外観"
+      }
+    }
+
+    public var generalBehavior: String {
+      switch _language {
+      case .en: "Behavior"
+      case .ja: "動作"
+      }
+    }
+
+    public var generalFollowUp: String {
+      switch _language {
+      case .en: "Send While Responding"
+      case .ja: "応答中の送信"
+      }
+    }
+
+    public func generalFollowUpDescription(effect: String, otherAction: String, sendKey: String) -> String {
+      switch _language {
+      case .en: "Pressing \(sendKey) while an agent is responding \(effect). Press Tab to \(otherAction)."
+      case .ja: "エージェントの応答中に \(sendKey) を押すと、\(effect)。\(otherAction)には Tab を押します。"
+      }
+    }
+
+    public var generalLanguage: String {
+      switch _language {
+      case .en: "Language"
+      case .ja: "言語"
+      }
+    }
+
+    public var generalLanguageDescription: String {
+      switch _language {
+      case .en: "Display language for menus, settings, UI, and Git action prompts."
+      case .ja: "メニュー、設定、画面表示、および Git 操作のプロンプトに使う言語です。"
+      }
+    }
+
+    public var generalSendKey: String {
+      switch _language {
+      case .en: "Send Key"
+      case .ja: "送信キー"
+      }
+    }
+
+    public func generalSendKeyDescription(lineBreak: String) -> String {
+      switch _language {
+      case .en: "Key used to send messages. Use \(lineBreak) for a new line."
+      case .ja: "メッセージの送信に使うキーです。改行は \(lineBreak) です。"
+      }
+    }
+
+    public var generalTheme: String {
+      switch _language {
+      case .en: "Theme"
+      case .ja: "テーマ"
+      }
+    }
+
+    public var generalUsageDescription: String {
+      switch _language {
+      case .en: "Show used or remaining percentage of your plan limits below the composer."
+      case .ja: "入力欄の下に、プランの上限に対する使用済みまたは残りの割合を表示します。"
+      }
+    }
+
+    public var generalUsageDisplay: String {
+      switch _language {
+      case .en: "Usage Display"
+      case .ja: "使用量の表示"
+      }
+    }
+
+    public var gitBranchPrefix: String {
+      switch _language {
+      case .en: "Branch Prefix"
+      case .ja: "ブランチ名のプレフィックス"
+      }
+    }
+
+    public var gitBranchPrefixDescription: String {
+      switch _language {
+      case .en: "Prepended to auto-generated branch names. For example, \"hiramake\" produces hiramake/feat/export-csv."
+      case .ja: "自動で付けるブランチ名の先頭に入れます。「hiramake」なら hiramake/feat/export-csv のようになります。"
+      }
+    }
+
+    public var gitBranchPrefixNone: String {
+      switch _language {
+      case .en: "None"
+      case .ja: "なし"
+      }
+    }
+
+    public var gitBranchSection: String {
+      switch _language {
+      case .en: "Branches"
+      case .ja: "ブランチ"
+      }
+    }
+
+    public var gitCoAuthor: String {
+      switch _language {
+      case .en: "Include hiramake as Co-Author"
+      case .ja: "hiramake を Co-Author に入れる"
+      }
+    }
+
+    public var gitCoAuthorDescription: String {
+      switch _language {
+      case .en: "Adds a hiramake Co-Authored-By line to agent commits. When off, the agent's own name is omitted too. Applies to new threads."
+      case .ja: "エージェントが作るコミットのメッセージに、hiramake の Co-Authored-By の行を付けます。オフのときは、エージェント自身の名前も入れません。変更は新しいスレッドから反映されます。"
+      }
+    }
+
+    public var gitCommitSection: String {
+      switch _language {
+      case .en: "Commits"
+      case .ja: "コミット"
+      }
+    }
+
+    public var gitMainWorktreeSection: String {
+      switch _language {
+      case .en: "Main Worktree"
+      case .ja: "メイン Worktree"
+      }
+    }
+
+    public var gitPullMainWorktree: String {
+      switch _language {
+      case .en: "Auto-pull remote changes"
+      case .ja: "リモートの変更を自動で取り込む"
+      }
+    }
+
+    public var gitPullMainWorktreeDescription: String {
+      switch _language {
+      case .en: "Fast-forwards the branch checked out in each project's main worktree on launch, every 5 minutes, and when returning to the window. Skipped if there are local commits or uncommitted changes."
+      case .ja: "起動時や 5 分ごと、ウィンドウに戻ったときに、各プロジェクトのメイン Worktree（追加したフォルダ自体）で開いているブランチを、リモートに合わせて fast-forward で更新します。ローカルのみのコミットや未コミットの変更がある場合は取り込みません。"
+      }
+    }
+
+    public var loadFailed: String {
+      switch _language {
+      case .en: "Could not load settings"
+      case .ja: "設定を読み込めませんでした"
+      }
+    }
+
+    public var noMatchingSettings: String {
+      switch _language {
+      case .en: "No matching settings"
+      case .ja: "一致する設定がありません"
+      }
+    }
+
+    public var notificationsBackgroundHint: String {
+      switch _language {
+      case .en: "Only delivered while you are not looking at the hiramake window."
+      case .ja: "hiramake のウィンドウを見ていないときだけ届きます。"
+      }
+    }
+
+    public var notificationsDeniedDescription: String {
+      switch _language {
+      case .en: "Allow notifications for hiramake in macOS System Settings."
+      case .ja: "macOS のシステム設定で hiramake の通知を許可してください。"
+      }
+    }
+
+    public var notificationsDeniedTitle: String {
+      switch _language {
+      case .en: "Notifications are disabled"
+      case .ja: "通知が許可されていません"
+      }
+    }
+
+    public var notificationsOpenSystemSettings: String {
+      switch _language {
+      case .en: "Open System Settings"
+      case .ja: "システム設定を開く"
+      }
+    }
+
+    public var notificationsPlay: String {
+      switch _language {
+      case .en: "Play"
+      case .ja: "再生"
+      }
+    }
+
+    public func notificationsPlaySound(title: String) -> String {
+      switch _language {
+      case .en: "Play \(title)"
+      case .ja: "\(title)を再生"
+      }
+    }
+
+    public var notificationsPullRequestHeading: String {
+      switch _language {
+      case .en: "Pull Request Notifications"
+      case .ja: "プルリクエストの通知"
+      }
+    }
+
+    public func notificationsSoundLabel(kind: String) -> String {
+      switch _language {
+      case .en: "\(kind) sound"
+      case .ja: "\(kind)のサウンド"
+      }
+    }
+
+    public var notificationsThreadHeading: String {
+      switch _language {
+      case .en: "Thread Notifications"
+      case .ja: "スレッドの通知"
+      }
+    }
+
+    public var projectsAddRun: String {
+      switch _language {
+      case .en: "Add Run Command"
+      case .ja: "実行コマンドを追加"
+      }
+    }
+
+    public var projectsDeleteRun: String {
+      switch _language {
+      case .en: "Delete run command"
+      case .ja: "実行コマンドを削除"
+      }
+    }
+
+    public var projectsEmptyDescription: String {
+      switch _language {
+      case .en: "Add a project from the main window's sidebar to configure setup, run, and cleanup commands for its worktrees."
+      case .ja: "メインウィンドウのサイドバーからプロジェクトを追加すると、Worktree のセットアップ・実行・クリーンアップのコマンドをここで設定できます。"
+      }
+    }
+
+    public var projectsEmptyTitle: String {
+      switch _language {
+      case .en: "No projects yet"
+      case .ja: "プロジェクトがまだありません"
+      }
+    }
+
+    public var projectsRunCommandLabel: String {
+      switch _language {
+      case .en: "Run command"
+      case .ja: "実行コマンド"
+      }
+    }
+
+    public var projectsRunCommands: String {
+      switch _language {
+      case .en: "Run Commands"
+      case .ja: "実行コマンド"
+      }
+    }
+
+    public var projectsRunDescription: String {
+      switch _language {
+      case .en: "For starting dev servers and similar tasks. Add as many as you like and start or stop each from the toolbar's Run button. Output appears in the Run tab."
+      case .ja: "開発サーバーの起動などに使います。いくつでも設定でき、ツールバーの実行ボタンで 1 つずつ開始・停止します。出力は「実行」タブに表示されます。"
+      }
+    }
+
+    public var projectsRunNameLabel: String {
+      switch _language {
+      case .en: "Run command name"
+      case .ja: "実行コマンドの名前"
+      }
+    }
+
+    public var projectsRunNamePrompt: String {
+      switch _language {
+      case .en: "Name (optional; defaults to command)"
+      case .ja: "名前（省略するとコマンドを表示）"
+      }
+    }
+
+    public var projectsSetupCommand: String {
+      switch _language {
+      case .en: "Setup Command"
+      case .ja: "セットアップコマンド"
+      }
+    }
+
+    public var projectsSetupDescription: String {
+      switch _language {
+      case .en: "Runs in the folder right after a worktree is created. Environment variables HIRAMAKE_PROJECT_DIR, HIRAMAKE_WORKTREE_DIR, and HIRAMAKE_WORKTREE_BRANCH are available in all commands."
+      case .ja: "Worktree を作成した直後に、そのフォルダで実行します。環境変数 HIRAMAKE_PROJECT_DIR・HIRAMAKE_WORKTREE_DIR・HIRAMAKE_WORKTREE_BRANCH は、どのコマンドでも使えます。"
+      }
+    }
+
+    public var projectsTeardownCommand: String {
+      switch _language {
+      case .en: "Cleanup Command"
+      case .ja: "クリーンアップコマンド"
+      }
+    }
+
+    public var projectsTeardownDescription: String {
+      switch _language {
+      case .en: "Runs in the folder right before a worktree is deleted. If it fails or takes over 5 minutes, you'll be asked whether to delete anyway."
+      case .ja: "Worktree を削除する直前に、そのフォルダで実行します。失敗したときや 5 分以内に終わらないときは、そのまま削除するかを確認します。"
+      }
+    }
+
+    public var saveFailed: String {
+      switch _language {
+      case .en: "Could not save settings"
+      case .ja: "設定を保存できませんでした"
+      }
+    }
+
+    public var searchAgents: [String] {
+      switch _language {
+      case .en: ["Claude", "Antigravity", "Permission Mode", "Default Model", "Effort", "Model", "Naming Model", "Name", "Tab Name", "Worktree Name", "Thread", "Title", "Branch Name", "CLI", "Version", "Update"]
+      case .ja: ["Claude", "Antigravity", "権限モード", "デフォルトのモデル", "推論レベル", "Effort", "モデル", "命名モデル", "名前", "タブ名", "Worktree 名", "スレッド", "タイトル", "ブランチ名", "CLI", "バージョン", "アップデート", "更新"]
+      }
+    }
+
+    public var searchGeneral: [String] {
+      switch _language {
+      case .en: ["Appearance", "Theme", "Light", "Dark", "System", "Language", "English", "Japanese", "Usage Display", "Used", "Remaining", "Behavior", "Send Key", "Enter", "New Line", "Follow-up", "Steer", "Queue", "Tab"]
+      case .ja: ["外観", "テーマ", "ライト", "ダーク", "システム", "言語", "英語", "日本語", "Language", "使用量の表示", "使用済み", "残り", "動作", "送信キー", "Enter", "改行", "応答中", "追加指示", "キュー", "Tab"]
+      }
+    }
+
+    public var searchGit: [String] {
+      switch _language {
+      case .en: ["Commit", "Co-Author", "Co-Authored-By", "Branch Name", "Prefix", "Main Worktree", "Worktree", "Remote", "Pull"]
+      case .ja: ["コミット", "Co-Author", "Co-Authored-By", "共同作成者", "ブランチ名", "プレフィックス", "prefix", "メイン Worktree", "ワークツリー", "リモート", "取り込む"]
+      }
+    }
+
+    public var searchNotifications: [String] {
+      switch _language {
+      case .en: ["Thread", "Pull Request", "PR", "CI", "Sound", "Audio", "Notification"]
+      case .ja: ["スレッド", "プルリクエスト", "PR", "CI", "サウンド", "音"]
+      }
+    }
+
+    public var searchProjects: [String] {
+      switch _language {
+      case .en: ["Setup Command", "Run Command", "Cleanup Command", "Teardown", "Script", "Run", "Setup"]
+      case .ja: ["セットアップコマンド", "実行コマンド", "クリーンアップコマンド", "スクリプト", "Run", "Setup", "Teardown"]
+      }
+    }
+
+    public var searchPrompt: String {
+      switch _language {
+      case .en: "Search Settings"
+      case .ja: "設定を検索"
+      }
+    }
+
+    public var searchShortcuts: [String] {
+      switch _language {
+      case .en: ["Keyboard", "Key", "Shortcut"]
+      case .ja: ["キーボード", "キー"]
+      }
+    }
+
+    public var searchWorktree: [String] {
+      switch _language {
+      case .en: ["Worktree", "Folder", "Delete", "Thread", "Local Branch"]
+      case .ja: ["ワークツリー", "フォルダ", "削除", "スレッド", "ローカルブランチ"]
+      }
+    }
+
+    public var shortcutsAdd: String {
+      switch _language {
+      case .en: "Add shortcut"
+      case .ja: "ショートカットを追加"
+      }
+    }
+
+    public func shortcutsAddForCommand(command: String) -> String {
+      switch _language {
+      case .en: "Add shortcut for \(command)"
+      case .ja: "\(command)のショートカットを追加"
+      }
+    }
+
+    public var shortcutsAll: String {
+      switch _language {
+      case .en: "All Shortcuts"
+      case .ja: "すべてのショートカット"
+      }
+    }
+
+    public var shortcutsClickToChange: String {
+      switch _language {
+      case .en: "Click to change"
+      case .ja: "クリックして変更"
+      }
+    }
+
+    public func shortcutsCommandShortcut(command: String) -> String {
+      switch _language {
+      case .en: "Shortcut for \(command)"
+      case .ja: "\(command)のショートカット"
+      }
+    }
+
+    public func shortcutsConflict(owner: String, shortcut: String) -> String {
+      switch _language {
+      case .en: "\(shortcut) is already used by \"\(owner)\"."
+      case .ja: "\(shortcut) は「\(owner)」に使われています。"
+      }
+    }
+
+    public func shortcutsConflictReset(owner: String, shortcut: String) -> String {
+      switch _language {
+      case .en: "Cannot reset to default because \(shortcut) is used by \"\(owner)\"."
+      case .ja: "\(shortcut) は「\(owner)」に使われているため、デフォルトに戻せません。"
+      }
+    }
+
+    public var shortcutsHint: String {
+      switch _language {
+      case .en: "Click a shortcut, then press a new key combination. Press Delete to remove, or Esc to cancel."
+      case .ja: "ショートカットをクリックしてから、新しいキーを押します。Delete で削除、Esc でキャンセルできます。"
+      }
+    }
+
+    public var shortcutsNeedModifier: String {
+      switch _language {
+      case .en: "Combine with ⌘ or ⌃."
+      case .ja: "⌘ か ⌃ と組み合わせてください。"
+      }
+    }
+
+    public var shortcutsRemove: String {
+      switch _language {
+      case .en: "Remove shortcut"
+      case .ja: "ショートカットを削除"
+      }
+    }
+
+    public var shortcutsReset: String {
+      switch _language {
+      case .en: "Reset to default"
+      case .ja: "デフォルトに戻す"
+      }
+    }
+
+    public var shortcutsResetAll: String {
+      switch _language {
+      case .en: "Reset to Defaults"
+      case .ja: "デフォルトに戻す"
+      }
+    }
+
+    public var shortcutsResetAllConfirm: String {
+      switch _language {
+      case .en: "Reset all shortcuts to their defaults?"
+      case .ja: "すべてのショートカットをデフォルトに戻しますか？"
+      }
+    }
+
+    public var shortcutsResetAllPrompt: String {
+      switch _language {
+      case .en: "Reset to Defaults…"
+      case .ja: "デフォルトに戻す…"
+      }
+    }
+
+    public func shortcutsResetForCommand(command: String) -> String {
+      switch _language {
+      case .en: "Reset shortcut for \(command)"
+      case .ja: "\(command)のショートカットをデフォルトに戻す"
+      }
+    }
+
+    public var shortcutsTypeKey: String {
+      switch _language {
+      case .en: "Type shortcut…"
+      case .ja: "キーを入力…"
+      }
+    }
+
+    public var shortcutsUnsupportedKey: String {
+      switch _language {
+      case .en: "This key cannot be used."
+      case .ja: "このキーは使えません。"
+      }
+    }
+
+    public var worktreeDeleteBranch: String {
+      switch _language {
+      case .en: "Also delete local worktree branch"
+      case .ja: "Worktree のローカルブランチも削除する"
+      }
+    }
+
+    public var worktreeDeleteBranchDescription: String {
+      switch _language {
+      case .en: "Force-deletes the branch even if it has unmerged or unpushed commits."
+      case .ja: "未マージや未プッシュのコミットがある場合も、ブランチは強制削除されます。"
+      }
+    }
+
+    public var worktreeDeleteSection: String {
+      switch _language {
+      case .en: "Deleting Worktrees"
+      case .ja: "Worktree の削除"
+      }
+    }
+
+    public var worktreeDeleteThreads: String {
+      switch _language {
+      case .en: "Also delete worktree threads"
+      case .ja: "Worktree のスレッドも削除する"
+      }
+    }
+
+    public var worktreeDeleteThreadsDescription: String {
+      switch _language {
+      case .en: "When off, threads from deleted worktrees remain read-only in the project folder's history."
+      case .ja: "オフのときは、削除した Worktree のスレッドはプロジェクトフォルダの履歴に読み取り専用として残ります。"
+      }
+    }
+
+    public var worktreeFolderSection: String {
+      switch _language {
+      case .en: "Worktree Folder"
+      case .ja: "Worktree フォルダ"
+      }
+    }
+
+    public var worktreeLocation: String {
+      switch _language {
+      case .en: "Location"
+      case .ja: "保存先"
+      }
+    }
+
+    public func worktreeLocationDescription(root: String) -> String {
+      switch _language {
+      case .en: "New worktrees are created in \(root)/<project>/<worktree>. Existing worktrees are not moved."
+      case .ja: "新しい Worktree は \(root)/<プロジェクト>/<worktree> に作成されます。既存の Worktree は移動されません。"
+      }
+    }
+
+    public var worktreeOtherFolder: String {
+      switch _language {
+      case .en: "Other…"
+      case .ja: "その他…"
+      }
+    }
+  }
+
+  public struct Shortcuts: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var closeTab: String {
+      switch _language {
+      case .en: "Close Tab"
+      case .ja: "タブを閉じる"
+      }
+    }
+
+    public var closeWindow: String {
+      switch _language {
+      case .en: "Close Window"
+      case .ja: "ウィンドウを閉じる"
+      }
+    }
+
+    public var groupTabs: String {
+      switch _language {
+      case .en: "Tabs"
+      case .ja: "タブ"
+      }
+    }
+
+    public var groupView: String {
+      switch _language {
+      case .en: "View"
+      case .ja: "表示"
+      }
+    }
+
+    public var newTab: String {
+      switch _language {
+      case .en: "New Tab"
+      case .ja: "新しいタブ"
+      }
+    }
+
+    public var nextTab: String {
+      switch _language {
+      case .en: "Next Tab"
+      case .ja: "次のタブ"
+      }
+    }
+
+    public var previousTab: String {
+      switch _language {
+      case .en: "Previous Tab"
+      case .ja: "前のタブ"
+      }
+    }
+
+    public var reload: String {
+      switch _language {
+      case .en: "Reload"
+      case .ja: "再読み込み"
+      }
+    }
+
+    public var replaceThread: String {
+      switch _language {
+      case .en: "Switch to New Thread"
+      case .ja: "新しいスレッドに切り替える"
+      }
+    }
+
+    public func tipFormat(shortcut: String, title: String) -> String {
+      switch _language {
+      case .en: "\(title) (\(shortcut))"
+      case .ja: "\(title)（\(shortcut)）"
+      }
+    }
+
+    public var toggleRun: String {
+      switch _language {
+      case .en: "Start / Stop Run Command"
+      case .ja: "実行コマンドを開始／停止する"
+      }
+    }
+
+    public var toggleSidebar: String {
+      switch _language {
+      case .en: "Toggle Sidebar"
+      case .ja: "サイドバーを開く／閉じる"
+      }
+    }
+
+    public var toggleTerminal: String {
+      switch _language {
+      case .en: "Toggle Terminal"
+      case .ja: "ターミナルを開く／閉じる"
+      }
+    }
+  }
+
+  public struct Sidebar: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var addProject: String {
+      switch _language {
+      case .en: "Add Project"
+      case .ja: "プロジェクトを追加"
+      }
+    }
+
+    public var addingProject: String {
+      switch _language {
+      case .en: "Adding project…"
+      case .ja: "プロジェクトを追加中…"
+      }
+    }
+
+    public var changeIcon: String {
+      switch _language {
+      case .en: "Change Icon…"
+      case .ja: "アイコンを変更…"
+      }
+    }
+
+    public func changedFiles(count: Int) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "\(count) changed file"
+        default: "\(count) changed files"
+        }
+      case .ja: "変更ファイル \(count) 件"
+      }
+    }
+
+    public var ciFailed: String {
+      switch _language {
+      case .en: "CI failed"
+      case .ja: "CI 失敗"
+      }
+    }
+
+    public var collapsed: String {
+      switch _language {
+      case .en: "Collapsed"
+      case .ja: "閉じています"
+      }
+    }
+
+    public func commitsAhead(count: Int) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "\(count) commit ahead of remote"
+        default: "\(count) commits ahead of remote"
+        }
+      case .ja: "リモートより \(count) コミット進んでいます"
+      }
+    }
+
+    public func commitsBehind(count: Int) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "\(count) commit behind remote"
+        default: "\(count) commits behind remote"
+        }
+      case .ja: "リモートより \(count) コミット遅れています"
+      }
+    }
+
+    public var copyPath: String {
+      switch _language {
+      case .en: "Copy Path"
+      case .ja: "パスをコピー"
+      }
+    }
+
+    public var creatingWorktree: String {
+      switch _language {
+      case .en: "Creating worktree…"
+      case .ja: "Worktree を作成中…"
+      }
+    }
+
+    public var deleting: String {
+      switch _language {
+      case .en: "Deleting…"
+      case .ja: "削除中…"
+      }
+    }
+
+    public var empty: String {
+      switch _language {
+      case .en: "No projects yet. Create one below or select an existing folder."
+      case .ja: "プロジェクトがまだありません。下のボタンから作成するか、既存のフォルダを選択してください。"
+      }
+    }
+
+    public var expanded: String {
+      switch _language {
+      case .en: "Expanded"
+      case .ja: "開いています"
+      }
+    }
+
+    public var mainWorktree: String {
+      switch _language {
+      case .en: "Main Worktree"
+      case .ja: "メイン Worktree"
+      }
+    }
+
+    public func newWorktreeForProject(name: String) -> String {
+      switch _language {
+      case .en: "Create new worktree in \(name)"
+      case .ja: "\(name) に新しい Worktree を作成"
+      }
+    }
+
+    public var openInEditor: String {
+      switch _language {
+      case .en: "Open in Editor"
+      case .ja: "エディターで開く"
+      }
+    }
+
+    public var openInTerminal: String {
+      switch _language {
+      case .en: "Open in Terminal"
+      case .ja: "ターミナルで開く"
+      }
+    }
+
+    public func prDraft(number: String) -> String {
+      switch _language {
+      case .en: "Pull Request #\(number) (Draft)"
+      case .ja: "プルリクエスト #\(number)（ドラフト）"
+      }
+    }
+
+    public func prLabel(number: String) -> String {
+      switch _language {
+      case .en: "Pull Request #\(number)"
+      case .ja: "プルリクエスト #\(number)"
+      }
+    }
+
+    public func prMerged(number: String) -> String {
+      switch _language {
+      case .en: "Pull Request #\(number) (Merged)"
+      case .ja: "プルリクエスト #\(number)（マージ済み）"
+      }
+    }
+
+    public var projectName: String {
+      switch _language {
+      case .en: "Project Name"
+      case .ja: "プロジェクト名"
+      }
+    }
+
+    public var projectNamePrompt: String {
+      switch _language {
+      case .en: "Use folder name"
+      case .ja: "フォルダ名を使用"
+      }
+    }
+
+    public var projects: String {
+      switch _language {
+      case .en: "Projects"
+      case .ja: "プロジェクト"
+      }
+    }
+
+    public var removeProject: String {
+      switch _language {
+      case .en: "Remove Project"
+      case .ja: "プロジェクトを削除"
+      }
+    }
+
+    public var removeProjectEllipsis: String {
+      switch _language {
+      case .en: "Remove Project…"
+      case .ja: "プロジェクトを削除…"
+      }
+    }
+
+    public func removeProjectLabel(name: String) -> String {
+      switch _language {
+      case .en: "Remove project \(name)"
+      case .ja: "プロジェクト \(name) を削除"
+      }
+    }
+
+    public var removeWorktree: String {
+      switch _language {
+      case .en: "Delete Worktree"
+      case .ja: "Worktree を削除"
+      }
+    }
+
+    public var removeWorktreeEllipsis: String {
+      switch _language {
+      case .en: "Delete Worktree…"
+      case .ja: "Worktree を削除…"
+      }
+    }
+
+    public func removeWorktreeLabel(name: String) -> String {
+      switch _language {
+      case .en: "Delete worktree \(name)"
+      case .ja: "Worktree \(name) を削除"
+      }
+    }
+
+    public var rename: String {
+      switch _language {
+      case .en: "Rename"
+      case .ja: "名前を変更"
+      }
+    }
+
+    public var resources: String {
+      switch _language {
+      case .en: "Resources"
+      case .ja: "リソース"
+      }
+    }
+
+    public var runSetup: String {
+      switch _language {
+      case .en: "Run Setup"
+      case .ja: "セットアップを実行"
+      }
+    }
+
+    public var settingUp: String {
+      switch _language {
+      case .en: "Setting up…"
+      case .ja: "セットアップ中…"
+      }
+    }
+
+    public var settings: String {
+      switch _language {
+      case .en: "Settings"
+      case .ja: "設定"
+      }
+    }
+
+    public var setupFailed: String {
+      switch _language {
+      case .en: "Setup failed"
+      case .ja: "セットアップ失敗"
+      }
+    }
+
+    public func unreadCount(count: Int) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "\(count) unread"
+        default: "\(count) unread"
+        }
+      case .ja: "未読 \(count) 件"
+      }
+    }
+
+    public func waitingApproval(count: String) -> String {
+      switch _language {
+      case .en: "Approval \(count)"
+      case .ja: "承認待ち \(count)"
+      }
+    }
+  }
+
+  public struct StatusMenu: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var checkingThreads: String {
+      switch _language {
+      case .en: "Checking running threads…"
+      case .ja: "実行中のスレッドを確認中…"
+      }
+    }
+
+    public var hint: String {
+      switch _language {
+      case .en: "You can reopen the window from here anytime"
+      case .ja: "ウィンドウを閉じても、ここから開けます"
+      }
+    }
+
+    public func `open`(appName: String) -> String {
+      switch _language {
+      case .en: "Open \(appName)"
+      case .ja: "\(appName) を開く"
+      }
+    }
+
+    public func quit(appName: String) -> String {
+      switch _language {
+      case .en: "Quit \(appName)"
+      case .ja: "\(appName) を終了"
+      }
+    }
+
+    public func runningThreads(count: Int) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "Running threads: \(count)"
+        default: "Running threads: \(count)"
+        }
+      case .ja: "実行中のスレッド: \(count) 件"
+      }
+    }
+
+    public var serverUnresponsive: String {
+      switch _language {
+      case .en: "Server is not responding"
+      case .ja: "サーバーが応答していません"
+      }
+    }
+
+    public var starting: String {
+      switch _language {
+      case .en: "Starting…"
+      case .ja: "起動中…"
+      }
+    }
+
+    public var waitingHeader: String {
+      switch _language {
+      case .en: "Waiting for Approval"
+      case .ja: "承認待ち"
+      }
+    }
+
+    public func waitingLabel(count: Int, appName: String) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "\(appName), \(count) waiting for approval"
+        default: "\(appName), \(count) waiting for approval"
+        }
+      case .ja: "\(appName)、承認待ち \(count) 件"
+      }
+    }
+  }
+
+  public struct Tabs: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public func accessibilityApprovals(count: String, title: String) -> String {
+      switch _language {
+      case .en: "\(title), \(count) waiting for approval"
+      case .ja: "\(title)、承認待ち \(count)"
+      }
+    }
+
+    public func accessibilityRunning(title: String) -> String {
+      switch _language {
+      case .en: "\(title), running"
+      case .ja: "\(title)、実行中"
+      }
+    }
+
+    public func accessibilityUnread(title: String) -> String {
+      switch _language {
+      case .en: "\(title), unread"
+      case .ja: "\(title)、未読"
+      }
+    }
+
+    public var replaceThreadTip: String {
+      switch _language {
+      case .en: "Close this thread and start a new one"
+      case .ja: "このスレッドを閉じて、新しいスレッドを始める"
+      }
+    }
+  }
+
+  public struct Time: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public func daysAgo(count: Int) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "\(count) day ago"
+        default: "\(count) days ago"
+        }
+      case .ja: "\(count) 日前"
+      }
+    }
+
+    public func hoursAgo(count: Int) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "\(count) hr ago"
+        default: "\(count) hr ago"
+        }
+      case .ja: "\(count) 時間前"
+      }
+    }
+
+    public var justNow: String {
+      switch _language {
+      case .en: "Just now"
+      case .ja: "たった今"
+      }
+    }
+
+    public func minutesAgo(count: Int) -> String {
+      switch _language {
+      case .en:
+        switch _language.pluralCategory(for: count) {
+        case .one: "\(count) min ago"
+        default: "\(count) min ago"
+        }
+      case .ja: "\(count) 分前"
+      }
+    }
+  }
+
+  public struct Toolbar: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public var runCommands: String {
+      switch _language {
+      case .en: "Run Commands"
+      case .ja: "実行コマンド"
+      }
+    }
+
+    public var runCommandsRunning: String {
+      switch _language {
+      case .en: "Run Commands (Running)"
+      case .ja: "実行コマンド（実行中）"
+      }
+    }
+
+    public func startRun(name: String) -> String {
+      switch _language {
+      case .en: "Run \"\(name)\""
+      case .ja: "「\(name)」を実行"
+      }
+    }
+
+    public func stopRun(name: String) -> String {
+      switch _language {
+      case .en: "Stop \"\(name)\""
+      case .ja: "「\(name)」を停止"
+      }
+    }
+  }
+
+  public struct Usage: Sendable {
+    let _language: AppLanguage
+    init(_ language: AppLanguage) { self._language = language }
+
+    public func daysHours(days: String, hours: String) -> String {
+      switch _language {
+      case .en: "\(days)d \(hours)h"
+      case .ja: "\(days)日\(hours)時間"
+      }
+    }
+
+    public func daysOnly(days: String) -> String {
+      switch _language {
+      case .en: "\(days)d"
+      case .ja: "\(days)日"
+      }
+    }
+
+    public var fiveHour: String {
+      switch _language {
+      case .en: "5h"
+      case .ja: "5時間"
+      }
+    }
+
+    public func hoursMinutes(hours: String, minutes: String) -> String {
+      switch _language {
+      case .en: "\(hours)h \(minutes)m"
+      case .ja: "\(hours)時間\(minutes)分"
+      }
+    }
+
+    public func hoursOnly(hours: String) -> String {
+      switch _language {
+      case .en: "\(hours)h"
+      case .ja: "\(hours)時間"
+      }
+    }
+
+    public var listSeparator: String {
+      switch _language {
+      case .en: ", "
+      case .ja: "、"
+      }
+    }
+
+    public func minutesOnly(minutes: String) -> String {
+      switch _language {
+      case .en: "\(minutes)m"
+      case .ja: "\(minutes)分"
+      }
+    }
+
+    public func providerUsage(provider: String) -> String {
+      switch _language {
+      case .en: "\(provider) Usage"
+      case .ja: "\(provider) の使用量"
+      }
+    }
+
+    public func resetsIn(duration: String) -> String {
+      switch _language {
+      case .en: "Resets in \(duration)"
+      case .ja: "\(duration)後にリセット"
+      }
+    }
+
+    public var resetsSoon: String {
+      switch _language {
+      case .en: "Resets soon"
+      case .ja: "まもなくリセット"
+      }
+    }
+
+    public func staleError(error: String) -> String {
+      switch _language {
+      case .en: "Could not fetch latest usage. \(error)"
+      case .ja: "最新の使用量を取得できませんでした。\(error)"
+      }
+    }
+
+    public var unavailable: String {
+      switch _language {
+      case .en: "Usage unavailable"
+      case .ja: "使用量を取得できません"
+      }
+    }
+
+    public var unavailableShort: String {
+      switch _language {
+      case .en: "Unavailable"
+      case .ja: "取得できません"
+      }
+    }
+
+    public var unused: String {
+      switch _language {
+      case .en: "Unused"
+      case .ja: "未使用"
+      }
+    }
+
+    public var weekly: String {
+      switch _language {
+      case .en: "Weekly"
+      case .ja: "週間"
+      }
+    }
+  }
+}

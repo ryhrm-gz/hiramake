@@ -12,6 +12,7 @@
     "typecheck": "bun check"
   },
   "dependencies": {
+    "@hiramake/i18n": "workspace:*",
     "effect": "catalog:"
   }
 }

@@ -11,6 +11,7 @@
 - `apps/web`: web で書いた部分。メニューバーアプリのウィンドウ（WKWebView）で開くページで、チャット・差分・ファイル・ターミナルを描く。開発でも同じで、ブラウザーでは開けない（サーバーとの接続とトークンの決まりは `apps/web/AGENTS.md`）。
 - `apps/macos`: Swift のメニューバーアプリ。サーバーを子として起動・終了し、UI を自分のウィンドウ（`Window/`）で開く。サイドバーとツールバー（タブとボタン）はネイティブで、その状態はページが持つ。設定画面は SwiftUI で作ってある（`Settings/`。設定を足すときは先に `apps/macos/AGENTS.md` を読む）。アプリ全体の CPU とメモリを見るウィンドウは `Resources/`。初回だけ出る画面は `Onboarding/`。`HiramakeCore` は画面のない部分で、テストはここに書く。
 - `packages/protocol`: サーバーとクライアントが共有する API とイベント。`window.ts` は、ページとアプリのウィンドウの間のやりとり。`cli.ts` は、`hrmk` とサーバーの間の API。`artifact.ts` は、エージェントが返信の中に見せるページ（artifact）の決まり。
+- `packages/i18n`: アプリ全体（macOS・web・server）の文言カタログとコード生成。文言は `locales/<lang>/*.json` に置き、変更・言語追加時は `bun run i18n` で TypeScript カタログと `apps/macos/Sources/HiramakeCore/Strings.swift` を再生成する（詳細は `packages/i18n/README.md`）。
 
 `bun run dev` はソースから動かすメニューバーアプリ（`apps/macos/dev.ts`。データとポートは本番のアプリとは別で、UI とサーバーの変更は自動で反映され、Swift の変更だけは起動し直す）、`bun run build` は `apps/macos/dist/hiramake.app`、`bun run start` はそのアプリの起動。テストは `bun run test` と `bun run test:macos`（Swift）。
 

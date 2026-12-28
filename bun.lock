@@ -20,6 +20,7 @@
     "apps/macos": {
       "name": "@hiramake/macos",
       "devDependencies": {
+        "@hiramake/i18n": "workspace:*",
         "@hiramake/protocol": "workspace:*",
         "effect": "catalog:",
       },
@@ -30,6 +31,7 @@
         "@anthropic-ai/claude-agent-sdk": "0.3.358",
         "@effect/platform-bun": "catalog:",
         "@effect/sql-sqlite-bun": "catalog:",
+        "@hiramake/i18n": "workspace:*",
         "@hiramake/protocol": "workspace:*",
         "effect": "catalog:",
       },
@@ -37,6 +39,7 @@
     "apps/web": {
       "name": "@hiramake/web",
       "dependencies": {
+        "@hiramake/i18n": "workspace:*",
         "@hiramake/protocol": "workspace:*",
         "@xterm/addon-fit": "0.11.0",
         "@xterm/addon-web-links": "0.12.0",
@@ -51,9 +54,13 @@
         "tailwindcss": "4.3.5",
       },
     },
+    "packages/i18n": {
+      "name": "@hiramake/i18n",
+    },
     "packages/protocol": {
       "name": "@hiramake/protocol",
       "dependencies": {
+        "@hiramake/i18n": "workspace:*",
         "effect": "catalog:",
       },
     },
@@ -101,6 +108,8 @@
     "@emnapi/wasi-threads": ["@emnapi/wasi-threads@2.2.0", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-JP7OYH38Q7+pyTAe14raZHLQIK7BDKbdwji+Xi3pcd/6QkJYQH3SX4wu6EplGrGJWRepoNzedfm0G3B9Z4e9Rw=="],
 
     "@hiramake/cli": ["@hiramake/cli@workspace:apps/cli"],
+
+    "@hiramake/i18n": ["@hiramake/i18n@workspace:packages/i18n"],
 
     "@hiramake/macos": ["@hiramake/macos@workspace:apps/macos"],
 

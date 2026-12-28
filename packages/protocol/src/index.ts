@@ -16,10 +16,14 @@
  */
 import { Schema, Struct } from "effect";
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api";
+import { commonT, DEFAULT_LANGUAGE, type Language as I18nLanguage, LanguageCodes } from "@hiramake/i18n";
 
 export * from "./signedPath";
 
 // Basics
+
+export const Language = Schema.Literals(LanguageCodes);
+export type Language = I18nLanguage;
 
 export const ProviderKinds = ["claude", "antigravity"] as const;
 export const ProviderKind = Schema.Literals(ProviderKinds);
@@ -263,8 +267,11 @@ export const parseForwardedReply = (
  * The text where it is only shown in a line: a model by its id, and a thread without its own, which says nothing. The
  * source of a forwarded reply is left out.
  */
-export const shortenMentions = (text: string): string =>
-  splitModelMentions(text.replace(/^> @thread:[\w-]*\w\n/gm, "").replace(THREAD_MENTION, "スレッド"))
+export const shortenMentions = (
+  text: string,
+  threadLabel: string = commonT(DEFAULT_LANGUAGE)("common.thread"),
+): string =>
+  splitModelMentions(text.replace(/^> @thread:[\w-]*\w\n/gm, "").replace(THREAD_MENTION, threadLabel))
     .map((part) => (typeof part === "string" ? part : `@${part.model}`))
     .join("");
 
@@ -2729,6 +2736,11 @@ class HostApi extends HttpApiGroup.make("host", { topLevel: true }).add(
     payload: Schema.Struct({ path: Schema.NonEmptyString }),
     success: HttpApiSchema.NoContent,
     error: HostActionFailed,
+  }),
+  /** Sets the display language the server uses for dialogs, errors, notifications, and Git action prompts. */
+  HttpApiEndpoint.put("setLanguage", "/host/language", {
+    payload: Schema.Struct({ language: Language }),
+    success: HttpApiSchema.NoContent,
   }),
 ) {}
 
