@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { Button } from "effect/ui/kit";
 import { parseForwardedReply, parseQuotes, parseSkill, ProviderKind } from "@hiramake/protocol";
 import { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
 import type { ParsedToolInput } from "../../parsers/ToolCallParser";
@@ -36,6 +37,8 @@ import { isSubagentCall, parsedToolCall, toolSources, toolSubject, toolVerb } fr
 import { ForwardedReply } from "./lib/forwarding";
 import { mentionedName } from "./lib/modelMenu";
 import { formatTokens } from "./lib/tokens";
+import { edgeIconButtonClass } from "../kit/lib/styles";
+import { withTip } from "../kit/Tip";
 import {
   chipClass,
   errorNoticeClass,
@@ -45,6 +48,7 @@ import {
   shownOnEntryHoverClass,
   userCardClass,
 } from "./lib/styles";
+import arrowBackSvg from "../icon/svg/arrow-back.svg" with { type: "text" };
 import bulbSvg from "../icon/svg/bulb.svg" with { type: "text" };
 import questionSvg from "../icon/svg/question.svg" with { type: "text" };
 import pencilSvg from "../icon/svg/pencil.svg" with { type: "text" };
@@ -70,6 +74,7 @@ const TodoIcon = defineIcon(listCheckSvg, { size: 14 });
 const QuestionIcon = defineIcon(questionSvg, { size: 14 });
 const ArtifactIcon = defineIcon(photoSvg, { size: 14 });
 const ToolIcon = defineIcon(toolSvg, { size: 14 });
+const BackIcon = defineIcon(arrowBackSvg, { size: 12 });
 
 
 /** The chevron that closes a tool call's `<summary>`: shown on hover, and turned down while its `group/fold` is open. */
@@ -81,6 +86,7 @@ const TimelineItemMessage = UiSchema.TaggedEnum({
   ClickedDelegate: { threadId: Schema.String },
   ClickedThread: { threadId: Schema.String },
   Forwarded: ForwardedReply.fields,
+  ClickedRewind: {},
 });
 type TimelineItemMessage = typeof TimelineItemMessage.Type;
 
@@ -90,6 +96,8 @@ export const TimelineItemEvents = UiSchema.TaggedEnum({
   /** One that a message names, or has a reply of. */
   OpenedThread: { threadId: Schema.String },
   Forwarded: ForwardedReply.fields,
+  /** The thread is to go back to before the turn `turnId`, which began with the message `text`. */
+  RequestedRewind: { turnId: Schema.String, text: Schema.String },
 });
 
 /**
@@ -113,6 +121,8 @@ export const TimelineItemView = Html.component({
     threads: Schema.optional(Schema.Array(ThreadName)),
     /** The thread that the item is in. Without one, a reply can't be forwarded. */
     threadId: Schema.optional(Schema.String),
+    /** Whether the thread can go back to before the item, which is a message that began a turn. */
+    rewindable: Schema.optional(Schema.Boolean),
   }),
   model: Schema.Struct({ toolCallOpen: Schema.Boolean }),
   message: TimelineItemMessage,
@@ -125,6 +135,12 @@ export const TimelineItemView = Html.component({
     ClickedDelegate: ($, { threadId }) => $.emit(TimelineItemEvents.OpenedDelegate({ threadId })),
     ClickedThread: ($, { threadId }) => $.emit(TimelineItemEvents.OpenedThread({ threadId })),
     Forwarded: ($, reply) => $.emit(TimelineItemEvents.Forwarded(reply)),
+    ClickedRewind: ($) => {
+      const { item } = $.props;
+      return item._tag === "UserMessage"
+        ? $.emit(TimelineItemEvents.RequestedRewind({ turnId: item.turnId, text: item.text }))
+        : $.model;
+    },
   },
   view: (h, { toolCallOpen }) => TimelineEntry(h, h.props, toolCallOpen),
 });
@@ -140,6 +156,7 @@ const TimelineEntry = (
     mentionable,
     threads = [],
     threadId,
+    rewindable,
   }: {
     readonly item: TimelineItem;
     readonly provider: ProviderKind;
@@ -149,6 +166,7 @@ const TimelineEntry = (
     readonly mentionable: ReadonlyArray<ComposerAgent>;
     readonly threads?: ReadonlyArray<ThreadName> | undefined;
     readonly threadId?: string | undefined;
+    readonly rewindable?: boolean | undefined;
   },
   toolCallOpen: boolean,
 ) => {
@@ -160,6 +178,7 @@ const TimelineEntry = (
             mentionable,
             threads,
             onOpenThread: (threadId) => TimelineItemMessage.ClickedThread({ threadId }),
+            onRewind: rewindable === true ? TimelineItemMessage.ClickedRewind() : undefined,
           });
     case "Thinking":
       return Thought(h, item);
@@ -202,14 +221,18 @@ const senderLabel = ({ fromThread, delegated }: UserMessageItem): string | null 
   return fromThread !== undefined ? "別のスレッドのエージェント" : null;
 };
 
-/** `article`: the user's message and its files, in a card at the right. One that an agent sent says so. */
+/**
+ * `article`: the user's message and its files, in a card at the right. One that an agent sent says so. With `onRewind`,
+ * the card has a button on its edge that takes the thread back to before the message.
+ */
 const UserMessage = <M>(
   h: Html.H<M>,
   item: UserMessageItem,
   provider: ProviderKind,
-  names: Names<M>,
+  { onRewind, ...names }: Names<M> & { readonly onRewind?: M | undefined },
 ) =>
-  h.article.class(userCardClass).children(
+  h.article.class("group/entry relative", userCardClass).children(
+    onRewind !== undefined && RewindButton(h, onRewind),
     h.span
       .attr("data-testid", "msg-role")
       .class(senderLabel(item) !== null ? "block mb-1 text-xs text-tx-2" : "sr-only")
@@ -228,6 +251,23 @@ const UserMessage = <M>(
         ),
     item.text !== "" && UserText(h, item.text, provider, names),
   );
+
+/** `span`: the button on the edge of a message's card, there while the pointer or the keyboard is on the card. */
+const RewindButton = <M>(h: Html.H<M>, onPress: M) =>
+  h.span
+    .key("rewind")
+    .class("absolute -left-2.5 inset-y-0 my-auto size-5 flex", shownOnEntryHoverClass)
+    .children(
+      withTip(h, {
+        key: "rewind",
+        label: "ここまで巻き戻す",
+        side: "top",
+        trigger: Button(h, { onPress })
+          .attr("aria-label", "ここまで巻き戻す")
+          .class(edgeIconButtonClass)
+          .children(BackIcon(h)),
+      }),
+    );
 
 /**
  * `div`: what the user wrote, with a chip for the skill it starts with and for each model and thread it names, and a

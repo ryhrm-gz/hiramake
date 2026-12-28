@@ -37,8 +37,9 @@ export class EventStore extends Context.Service<
   {
     /**
      * Gives the seq of the event. A completed message or thought also takes the place of the deltas it was streamed
-     * in, and a ThreadDeleted that of everything in its thread. An event of a thread that is already gone, such as
-     * the last words of an agent being stopped, is left out.
+     * in, a ThreadRewound that of its turn's first message and all after it in the thread, and a ThreadDeleted that of
+     * everything in its thread. An event of a thread that is already gone, such as the last words of an agent being
+     * stopped, is left out.
      *
      * A long tool output is put aside for `toolOutput`, and only a preview of it goes into the log and to clients.
      */
@@ -156,11 +157,16 @@ const make = Effect.gen(function* () {
 
   /**
    * Deletes what the event takes the place of. Only deltas of what is still streaming and one `ContextUpdated` for each
-   * thread are in the log, so going by type finds them at once.
+   * thread are in the log, so going by type finds them at once. The outputs kept for deleted events go with them.
    */
   const deleteSuperseded = (event: typeof AppEvent.Type) => {
     if (event._tag === "ContextUpdated") {
       return sql`DELETE FROM events INDEXED BY events_type WHERE type = ${event._tag} AND thread_id = ${event.threadId}`;
+    }
+    if (event._tag === "ThreadRewound") {
+      return sql`DELETE FROM events WHERE thread_id = ${event.threadId} AND seq >= (
+        SELECT seq FROM events WHERE thread_id = ${event.threadId} AND type = 'TurnStarted'
+          AND payload ->> '$.turnId' = ${event.turnId})`;
     }
     if (event._tag !== "MessageCompleted" && event._tag !== "ThinkingCompleted") return Effect.void;
     const deltas = event._tag === "MessageCompleted" ? "MessageDelta" : "ThinkingDelta";

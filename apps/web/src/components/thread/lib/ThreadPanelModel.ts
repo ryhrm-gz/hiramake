@@ -27,5 +27,9 @@ export const ThreadPanelMessage = UiSchema.TaggedEnum({
   StoppedDelegate: {},
   ClickedThread: { threadId: Schema.String },
   Forwarded: ForwardedReply.fields,
+  /** Back to before the turn `turnId`, which began with the message `text`. */
+  ClickedRewind: { turnId: Schema.String, text: Schema.String },
+  AnsweredRewind: { turnId: Schema.String, text: Schema.String, confirmed: Schema.Boolean },
+  SucceededRewind: { text: Schema.String },
 });
 export type ThreadPanelMessage = typeof ThreadPanelMessage.Type;

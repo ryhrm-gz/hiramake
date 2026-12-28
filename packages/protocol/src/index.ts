@@ -511,6 +511,14 @@ export const ProviderError = Schema.TaggedStruct("ProviderError", {
   threadId: Schema.String,
   message: Schema.String,
 });
+/**
+ * The thread is back at before the turn `turnId`: that turn's first message and all that came after it in the thread are
+ * no longer in the log. Its agent goes on in a new session, with what the log still has of the conversation.
+ */
+export const ThreadRewound = Schema.TaggedStruct("ThreadRewound", {
+  threadId: Schema.String,
+  turnId: Schema.String,
+});
 export const ThreadStopped = Schema.TaggedStruct("ThreadStopped", {
   threadId: Schema.String,
 });
@@ -1025,6 +1033,16 @@ export const GitTurnChanges = Schema.Struct({
 });
 export type GitTurnChanges = typeof GitTurnChanges.Type;
 
+/** What going back to before a turn does to the thread's folder. */
+export const RewindOutlook = Schema.Struct({
+  /**
+   * How many files are put back to what they were when the turn began. Null where the folder stays as it is: nothing
+   * was kept of it then, as it was no repository.
+   */
+  changedFiles: Schema.NullOr(Schema.Int),
+});
+export type RewindOutlook = typeof RewindOutlook.Type;
+
 export const GitFileDiff = Schema.Struct({
   file: Schema.String,
   scope: GitDiffScope,
@@ -1087,6 +1105,7 @@ export const AppEvent = Schema.Union([
   TurnCompleted,
   TurnFilesChanged,
   ProviderError,
+  ThreadRewound,
   ThreadStopped,
   ThreadResumed,
   ThreadRead,
@@ -1381,6 +1400,9 @@ const applyToThread = (thread: ThreadState, stored: StoredEvent): ThreadState =>
       return { ...thread, delegates: without(thread.delegates, event.delegateId) };
     case "ThreadRead":
       return { ...thread, unread: false };
+    // The agent's session has more in it than the thread now, and so has what was told of its context.
+    case "ThreadRewound":
+      return { ...thread, providerSessionId: null, context: null, unread: false };
     case "ThreadRenamed":
       return { ...thread, title: event.title };
     // The server stops and resumes agent sessions on its own; the thread stays usable either way.
@@ -1813,6 +1835,13 @@ export class TurnNotRecorded extends Schema.TaggedError<TurnNotRecorded>()(
   { httpApiStatus: 404 },
 ) {}
 
+/** The thread has no turn `turnId`. */
+export class TurnNotFound extends Schema.TaggedError<TurnNotFound>()(
+  "TurnNotFound",
+  { threadId: Schema.String, turnId: Schema.String },
+  { httpApiStatus: 404 },
+) {}
+
 export class InvalidGitFilePath extends Schema.TaggedError<InvalidGitFilePath>()(
   "InvalidGitFilePath",
   { path: Schema.String, file: Schema.String },
@@ -2084,6 +2113,25 @@ class ThreadsApi extends HttpApiGroup.make("threads", { topLevel: true }).add(
   HttpApiEndpoint.post("markThreadRead", "/threads/:threadId/read", {
     params: ThreadParams,
     success: HttpApiSchema.NoContent,
+  }),
+  /** What `rewindThread` would do to the thread's folder. */
+  HttpApiEndpoint.get("getRewindOutlook", "/threads/:threadId/rewind", {
+    params: ThreadParams,
+    query: { turnId: Schema.String },
+    success: RewindOutlook,
+    error: [ThreadNotFound, TurnNotFound, GitCommandFailed],
+  }),
+  /**
+   * Takes the thread back to before the turn `turnId`: the message it began with and all that came after it are
+   * deleted for good, with the files sent in them and the delegates started since. The thread's folder is put back to
+   * what it was when the turn began, whoever changed it since, if a checkpoint of that was kept (`RewindOutlook`).
+   * Commits and branches stay as they are.
+   */
+  HttpApiEndpoint.post("rewindThread", "/threads/:threadId/rewind", {
+    params: ThreadParams,
+    payload: Schema.Struct({ turnId: Schema.String }),
+    success: HttpApiSchema.NoContent,
+    error: [ThreadNotFound, ThreadArchived, TurnInProgress, TurnNotFound, GitCommandFailed],
   }),
   /** Deletes the thread for good, with everything in the log about it and the files sent in it. */
   HttpApiEndpoint.delete("deleteThread", "/threads/:threadId", {

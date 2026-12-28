@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { Effect } from "effect";
+import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { WorktreeBranchNoDeps } from "../../src/components/git/WorktreeBranch";
@@ -7,9 +8,11 @@ import { ApprovalCardNoDeps } from "../../src/components/thread/ApprovalCard";
 import { ThreadComposerEvents, ThreadComposerNoDeps } from "../../src/components/thread/Composer";
 import { ApprovalCardEvents } from "../../src/components/thread/lib/ApprovalCardModel";
 import { ThreadPanelNoDeps } from "../../src/components/thread/ThreadPanel";
-import { ThreadTimeline } from "../../src/components/thread/Timeline";
+import { ThreadTimeline, TimelineEvents } from "../../src/components/thread/Timeline";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { approval, assistantMessage, claudeProps, makeThread } from "../../src/fixtures/workspace";
+import { CommandError, ConfirmRewindThread, RewindThread } from "../../src/services/Commands";
+import { AddPassageComment } from "../../src/services/PassageComments";
 import { childProps, hasChild } from "./lib/scene";
 
 test("ThreadPanel shows the branch of its folder", () => {
@@ -61,6 +64,7 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
       subagent: null,
       mentionable: claudeProps.mentionable,
       shown: true,
+      rewindable: true,
     });
     expect(childProps(s, ThreadComposerNoDeps, "composer")).toEqual({
       threadId: "t1",
@@ -114,5 +118,49 @@ test("ThreadPanel for a thread kept from a deleted worktree is read-only", () =>
     s.expect(HtmlLocator.role("note")).toHaveText(/Worktree は削除されています/);
     expect(hasChild(s, ThreadComposerNoDeps, "composer")).toBe(false);
     expect(childProps(s, ThreadTimeline).threadId).toBe(archivedThread.threadId);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("ThreadPanel takes its thread back to before a message once the user agrees, and gives them its text again", () => {
+  const thread = makeThread();
+  const props = { thread, connected: true, ...claudeProps };
+  const turn = { turnId: "turn-2", text: "Fix the bug" };
+  const rewindable = (s: Parameters<typeof childProps>[0]) => childProps(s, ThreadTimeline, "own").rewindable;
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(ThreadPanelNoDeps, props);
+    expect(rewindable(s)).toBe(true);
+
+    // Declined: nothing happens.
+    s.childEmit(ThreadTimeline, "own", TimelineEvents.RequestedRewind(turn)).expectExact(ConfirmRewindThread);
+    expect(s.pending[0]?.command.args).toEqual({ threadId: thread.threadId, turnId: "turn-2" });
+    expect(rewindable(s)).toBe(false);
+    s.resolve(ConfirmRewindThread, false).expectExact();
+    expect(rewindable(s)).toBe(true);
+
+    // Agreed: the server takes it back, and the message's text is the draft's.
+    s.childEmit(ThreadTimeline, "own", TimelineEvents.RequestedRewind(turn))
+      .resolve(ConfirmRewindThread, true)
+      .expectExact(RewindThread);
+    expect(s.pending[0]?.command.args).toEqual({ threadId: thread.threadId, turnId: "turn-2" });
+    expect(rewindable(s)).toBe(false);
+    s.resolve(RewindThread, Component.noop).expectExact(AddPassageComment);
+    expect(s.pending[0]?.command.args).toEqual({
+      tabId: thread.threadId,
+      comment: { passage: "", comment: "Fix the bug", send: false },
+    });
+    s.resolve(AddPassageComment, Component.noop);
+
+    // Refused by the server: it says why, and the thread is as it was.
+    s.childEmit(ThreadTimeline, "own", TimelineEvents.RequestedRewind(turn))
+      .resolve(ConfirmRewindThread, true)
+      .fail(RewindThread, new CommandError({ message: "ターンの実行中です" }))
+      .expect(HtmlLocator.role("alert"))
+      .toHaveText(/ターンの実行中です/);
+
+    // Not where nothing can be sent either.
+    s.props({ ...props, connected: false });
+    expect(rewindable(s)).toBe(false);
+    s.props({ ...props, archived: true });
+    expect(rewindable(s)).toBe(false);
   }).pipe(Effect.scoped, Effect.runSync);
 });

@@ -26,13 +26,13 @@ export const clearDraft = (draft: ComposerDraft, sent: string): ComposerDraft =>
   };
 };
 
-/** The draft with a comment on `passage` after what is written, and to be sent at once if `send`. */
+/** The draft with a comment on `passage`, if there is one, after what is written, and to be sent at once if `send`. */
 export const addComment = (draft: ComposerDraft, { passage, comment, send }: PassageComment): ComposerDraft => {
-  const quote = formatQuote(passage);
+  const quote = passage === "" ? null : formatQuote(passage);
   return {
     ...draft,
-    text: [draft.text.trimEnd(), quote, comment.trim()].filter((part) => part !== "").join("\n\n"),
-    quotes: [...draft.quotes, quote],
+    text: [draft.text.trimEnd(), quote, comment.trim()].filter((part) => part !== null && part !== "").join("\n\n"),
+    quotes: quote === null ? draft.quotes : [...draft.quotes, quote],
     submits: draft.submits + (send ? 1 : 0),
   };
 };

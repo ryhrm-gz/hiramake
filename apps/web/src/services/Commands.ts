@@ -65,6 +65,8 @@ export const formatApiError = (err: ApiError): string => {
       return `Worktree を削除できませんでした: ${err.message}`;
     case "ThreadArchived":
       return "このスレッドの Worktree は削除されているため、メッセージを送信できません";
+    case "TurnNotFound":
+      return "このメッセージはすでにスレッドにありません";
     case "TurnNotRecorded":
       return "このターンの変更は記録されていません";
     case "BaseBranchNotFound":
@@ -461,6 +463,58 @@ export class ConfirmDeleteThread extends Command.Service<ConfirmDeleteThread>()(
           detail: `${running ? "実行中の処理は中断されます。" : ""}履歴と添付ファイルが削除され、元に戻せません。`,
         });
       };
+    }),
+  );
+}
+
+/** What going back does to the thread and to its folder, of which `changedFiles` would change (`RewindOutlook`). */
+const rewindDetail = (changedFiles: number | null): string => {
+  const folder =
+    changedFiles === null
+      ? "フォルダのファイルは、このときの状態が記録されていないため、いまのまま残ります。"
+      : changedFiles === 0
+        ? "フォルダのファイルは、このメッセージを送ったときから変わっていません。"
+        : `フォルダの ${changedFiles} 個のファイルが、このメッセージを送ったときの状態に戻ります。その後の変更は、自分で加えたものも含めて失われます。コミットとブランチはそのままです。`;
+  return `このメッセージと、それより後のやりとりがスレッドから削除されます。メッセージの文面は入力欄に戻ります。${folder}元に戻せません。`;
+};
+
+/** Asks whether to take a thread back to before a turn, and says what that does to its folder, as the server tells. */
+export class ConfirmRewindThread extends Command.Service<ConfirmRewindThread>()("hiramake/web/ConfirmRewindThread", {
+  args: {
+    threadId: Schema.String,
+    turnId: Schema.String,
+  },
+  success: Schema.Boolean,
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      const dialog = yield* ConfirmDialog;
+      return ({ threadId, turnId }) =>
+        client.getRewindOutlook({ params: { threadId }, query: { turnId } }).pipe(
+          orCommandError,
+          Effect.flatMap(({ changedFiles }) =>
+            dialog.ask({ message: "このメッセージの前まで巻き戻しますか？", detail: rewindDetail(changedFiles) }),
+          ),
+        );
+    }),
+  );
+}
+
+/** Takes the thread back to before the turn: its messages from there on are gone, and its folder is as it was then. */
+export class RewindThread extends Command.Service<RewindThread>()("hiramake/web/RewindThread", {
+  args: {
+    threadId: Schema.String,
+    turnId: Schema.String,
+  },
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return ({ threadId, turnId }) =>
+        client.rewindThread({ params: { threadId }, payload: { turnId } }).pipe(orCommandError);
     }),
   );
 }

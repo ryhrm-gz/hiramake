@@ -189,3 +189,34 @@ test("tokens are told in thousands and millions", () => {
     "1.3M",
   ]);
 });
+
+test("a rewound thread has nothing left of the turn it went back to, nor of those after it", () => {
+  const items = applyToTimeline(
+    [],
+    log(
+      { _tag: "TurnStarted", ...turn, text: "go" },
+      { _tag: "MessageCompleted", ...turn, text: "Done." },
+      { _tag: "TurnCompleted", ...turn, status: "completed" },
+      { _tag: "TurnStarted", ...turn, turnId: "turn-2", text: "again" },
+      { _tag: "TurnSteered", ...turn, turnId: "turn-2", text: "and this" },
+      { _tag: "TurnCompleted", ...turn, turnId: "turn-2", status: "completed" },
+      { _tag: "TurnStarted", ...turn, turnId: "turn-3", text: "more" },
+    ),
+  );
+  expect(items.flatMap((item) => (item._tag === "UserMessage" ? [[item.text, item.steered === true]] : []))).toEqual([
+    ["go", false],
+    ["again", false],
+    ["and this", true],
+    ["more", false],
+  ]);
+  const rewound = (turnId: string) =>
+    applyToTimeline(items, [{ seq: 20, at: at(20), event: { _tag: "ThreadRewound", threadId: "t1", turnId } }]);
+  expect(rewound("turn-2").map((item) => ("text" in item ? item.text : item._tag))).toEqual([
+    "go",
+    "Done.",
+    "TurnSummary",
+  ]);
+  expect(rewound("turn-1")).toEqual([]);
+  // One that this timeline never had, as when the thread was loaded after it went back.
+  expect(rewound("turn-9")).toBe(items);
+});

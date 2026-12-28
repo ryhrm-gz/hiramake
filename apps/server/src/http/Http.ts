@@ -8,6 +8,7 @@ import {
   isImageAttachment,
   NotificationMessage,
   orderedProjects,
+  TurnNotFound,
   TurnNotRecorded,
 } from "@hiramake/protocol";
 import { ARTIFACT_HEADERS, artifactPage, MISSING_ARTIFACT } from "../artifacts/artifactPage";
@@ -70,6 +71,7 @@ const ThreadsHandlers = HttpApiBuilder.group(
   Effect.fn(function* (handlers) {
     const threads = yield* ProviderService;
     const store = yield* EventStore;
+    const turns = yield* TurnCheckpoints;
     return handlers.handleAll({
       getThreadEvents: ({ params, query }) =>
         store.threadEvents(params.threadId, query.after).pipe(Effect.map((events) => ({ events }))),
@@ -88,6 +90,15 @@ const ThreadsHandlers = HttpApiBuilder.group(
         store.appendFrom(({ threads }) =>
           threads.get(threadId)?.unread === true ? [{ _tag: "ThreadRead", threadId }] : [],
         ),
+      getRewindOutlook: ({ params: { threadId }, query: { turnId } }) =>
+        Effect.gen(function* () {
+          const events = yield* store.threadEvents(threadId, 0);
+          if (!events.some(({ event }) => event._tag === "TurnStarted" && event.turnId === turnId)) {
+            return yield* new TurnNotFound({ threadId, turnId });
+          }
+          return yield* turns.outlook({ threadId, turnId });
+        }),
+      rewindThread: ({ params, payload }) => threads.rewindThread(params.threadId, payload.turnId),
       deleteThread: ({ params }) => threads.deleteThread(params.threadId),
       setModel: ({ params, payload }) => threads.setModel(params.threadId, payload.model),
       setEffort: ({ params, payload }) => threads.setEffort(params.threadId, payload.effort),

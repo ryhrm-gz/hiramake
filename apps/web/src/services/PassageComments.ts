@@ -1,7 +1,10 @@
 import { Context, Effect, Queue, Schema, Stream } from "effect";
 import { Command } from "effect/ui";
 
-/** What the user says about a passage they have selected. An empty `comment` only quotes it. */
+/**
+ * What the user says about a passage they have selected. An empty `comment` only quotes it. Without a `passage` it is
+ * only text for the draft, as that of a message that was taken back.
+ */
 export const PassageComment = Schema.Struct({
   passage: Schema.String,
   comment: Schema.String,

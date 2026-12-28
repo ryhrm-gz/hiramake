@@ -12,6 +12,8 @@ export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
   fromThread: Schema.optional(Schema.String),
   /** The agent gave it to a subagent, whose thread it is the first message of. */
   delegated: Schema.optional(Schema.Boolean),
+  /** It was sent while its turn ran, which another message had begun. */
+  steered: Schema.optional(Schema.Boolean),
   at: Schema.String,
 });
 export type UserMessageItem = typeof UserMessageItem.Type;
@@ -267,9 +269,17 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
         attachments: event.attachments ?? [],
         ...(event.gitAction !== undefined ? { gitAction: event.gitAction } : {}),
         ...(event.fromThread !== undefined ? { fromThread: event.fromThread } : {}),
+        ...(event._tag === "TurnSteered" ? { steered: true } : {}),
         at,
       });
       return true;
+    // The message that the turn began with is the first of the turn here, and all after it is gone with it.
+    case "ThreadRewound": {
+      const index = items.findIndex((item) => "turnId" in item && item.turnId === event.turnId);
+      if (index < 0) return false;
+      items.length = index;
+      return true;
+    }
     case "ThinkingDelta":
       applyDelta(items, "Thinking", stored, sourceOf(event), event.text);
       return true;

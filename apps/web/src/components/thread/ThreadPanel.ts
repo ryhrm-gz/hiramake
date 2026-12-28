@@ -6,9 +6,11 @@ import { AgentSettings, ProviderCatalogEntry, ThreadState } from "@hiramake/prot
 import { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import {
+  ConfirmRewindThread,
   InterruptThread,
   RemoveQueuedMessage,
   RespondToApproval,
+  RewindThread,
   SendFollowUp,
   SendQueuedMessage,
   SendTurn,
@@ -20,6 +22,7 @@ import { FullToolOutput } from "../../services/ToolOutputs";
 import { ArtifactUrl } from "../../services/Artifacts";
 import { AttachmentUrl } from "../../services/Attachments";
 import { ForwardTargets } from "../../services/ThreadQueries";
+import { AddPassageComment } from "../../services/PassageComments";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { buttonClass, subagentBadgeClass } from "../kit/lib/styles";
 import { ApprovalCardNoDeps } from "./ApprovalCard";
@@ -177,6 +180,37 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
     StoppedDelegate: ($) => $.model,
     ClickedThread: ($, { threadId }) => $.emit(ThreadPanelEvents.OpenedThread({ threadId })),
     Forwarded: ($, reply) => $.emit(ThreadPanelEvents.Forwarded(reply)),
+    // The panel runs it, as the message that was pressed is gone before the server has answered.
+    ClickedRewind: ($, { turnId, text }) =>
+      $.evolve({ error: null }).run(
+        ConfirmRewindThread.make({ threadId: $.props.thread.threadId, turnId }).pipe(
+          Command.match({
+            onSuccess: (confirmed) => ThreadPanelMessage.AnsweredRewind({ turnId, text, confirmed }),
+            onFailure: (err) => ThreadPanelMessage.FailedAction({ message: err.message }),
+          }),
+        ),
+      ),
+    AnsweredRewind: ($, { turnId, text, confirmed }) =>
+      confirmed
+        ? $.run(
+            RewindThread.make({ threadId: $.props.thread.threadId, turnId }).pipe(
+              Command.match({
+                onSuccess: () => ThreadPanelMessage.SucceededRewind({ text }),
+                onFailure: (err) => ThreadPanelMessage.FailedAction({ message: err.message }),
+              }),
+            ),
+          )
+        : $.model,
+    // The message is the composer's again, to be changed and sent once more.
+    SucceededRewind: ($, { text }) =>
+      text.trim() === ""
+        ? $.model
+        : $.run(
+            AddPassageComment.make({
+              tabId: $.props.thread.threadId,
+              comment: { passage: "", comment: text, send: false },
+            }),
+          ),
   },
   view: (h, model) => {
     const { thread, mentionable, threads } = h.props;
@@ -199,6 +233,11 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
               mentionable,
               threads,
               shown: delegate === undefined,
+              rewindable:
+                h.props.archived !== true &&
+                h.props.connected &&
+                !h.isRunning(ConfirmRewindThread) &&
+                !h.isRunning(RewindThread),
             },
             onEmit: timelineEvents,
           }),
@@ -279,6 +318,7 @@ const timelineEvents = {
   OpenedDelegate: ({ threadId }: { readonly threadId: string }) => ThreadPanelMessage.OpenedDelegate({ threadId }),
   OpenedThread: ({ threadId }: { readonly threadId: string }) => ThreadPanelMessage.ClickedThread({ threadId }),
   Forwarded: (reply: ForwardedReply) => ThreadPanelMessage.Forwarded(reply),
+  RequestedRewind: (turn: { readonly turnId: string; readonly text: string }) => ThreadPanelMessage.ClickedRewind(turn),
 };
 
 const timelineProps = ({ threadId, provider, cwd, activeTurnId }: ThreadState) => ({
@@ -386,6 +426,8 @@ export const ThreadPanel = ThreadPanelNoDeps.pipe(
       RemoveQueuedMessage.layer,
       InterruptThread.layer,
       RespondToApproval.layer,
+      ConfirmRewindThread.layer,
+      RewindThread.layer,
       SetModel.layer,
       SetEffort.layer,
       FullToolOutput.layer,

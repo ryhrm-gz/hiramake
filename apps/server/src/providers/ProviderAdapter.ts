@@ -292,6 +292,11 @@ export interface StartSessionInput {
   readonly effort?: EffortLevel | undefined;
   readonly permissionMode?: PermissionMode | undefined;
   readonly resumeSessionId?: string | undefined;
+  /**
+   * The thread had a session that is not to go on, as the thread went back to before some of what is in it
+   * (`ThreadRewound`). The agent gets a new one, with what the log has of the conversation.
+   */
+  readonly rebuild?: boolean | undefined;
   /** Where the files sent with messages are, for an agent that asks before it reads outside `cwd`. */
   readonly attachmentsDirectory: string;
   /** What the agent's process gets on top of the server's own environment. */

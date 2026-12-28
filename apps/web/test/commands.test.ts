@@ -12,6 +12,7 @@ import {
   type ConfirmOptions,
   ConfirmRemoveProject,
   ConfirmRemoveWorktree,
+  ConfirmRewindThread,
   CreateProject,
   DiscardWorktree,
   failureMessage,
@@ -21,6 +22,7 @@ import {
   PickDirectory,
   PickNewFolder,
   RespondToApproval,
+  RewindThread,
   SendTurn,
   StartThread,
 } from "../src/services/Commands";
@@ -131,6 +133,27 @@ describe("confirmations", () => {
     expect(running.detail).toContain("実行中の処理は中断されます");
   });
 
+  test("going back in a thread says what becomes of the folder, as the server tells", async () => {
+    const ask = (changedFiles: number | null) => {
+      const server = fakeServer(200, { changedFiles });
+      return asked((dialog) =>
+        ConfirmRewindThread.make({ threadId: "t1", turnId: "turn-2" }).effect.pipe(
+          Effect.provide(ConfirmRewindThread.layer.pipe(Layer.provide(Layer.merge(dialog, server.layer)))),
+          Effect.orDie,
+        ),
+      ).then((options) => ({ ...options, requests: server.requests }));
+    };
+    const changed = await ask(3);
+    expect(changed.requests).toMatchObject([{ method: "GET", path: "/threads/t1/rewind" }]);
+    expect(changed.message).toBe("このメッセージの前まで巻き戻しますか？");
+    expect(changed.detail).toContain("スレッドから削除されます");
+    expect(changed.detail).toContain("フォルダの 3 個のファイルが、このメッセージを送ったときの状態に戻ります");
+    expect(changed.detail).toContain("元に戻せません");
+    expect((await ask(0)).detail).toContain("このメッセージを送ったときから変わっていません");
+    expect((await ask(null)).detail).toContain("記録されていないため、いまのまま残ります");
+    expect(`${changed.message}${changed.detail}`).not.toContain("会話");
+  });
+
   test("making a folder a repository names the one it is in", async () => {
     const ask = (outerRepository: string | null) =>
       asked((dialog) =>
@@ -197,6 +220,23 @@ describe("requests to the server", () => {
     const defaults = { provider: "claude", cwd: "/repo", initialMessage: { text: "go" } };
     expect(server.requests.map(({ body }) => body)).toEqual([defaults, { ...defaults, model: "opus", effort: "high" }]);
     expect(server.requests[0]).toMatchObject({ method: "POST", path: "/threads", auth: "Bearer token" });
+  });
+
+  test("RewindThread names the turn to go back to, and no question is asked where the server can't tell", async () => {
+    const server = fakeServer(204);
+    await RewindThread.make({ threadId: "t1", turnId: "turn-2" }).effect.pipe(
+      Effect.provide(RewindThread.layer.pipe(Layer.provide(server.layer))),
+      Effect.runPromise,
+    );
+    expect(server.requests).toMatchObject([{ method: "POST", path: "/threads/t1/rewind", body: { turnId: "turn-2" } }]);
+
+    const gone = fakeServer(404, { _tag: "TurnNotFound", threadId: "t1", turnId: "turn-2" });
+    const refused = await ConfirmRewindThread.make({ threadId: "t1", turnId: "turn-2" }).effect.pipe(
+      Effect.provide(ConfirmRewindThread.layer.pipe(Layer.provide(gone.layer))),
+      Effect.flip,
+      Effect.runPromise,
+    );
+    expect(refused.message).toBe("このメッセージはすでにスレッドにありません");
   });
 
   test("RespondToApproval sends the reason, option and answers only when there are any", async () => {

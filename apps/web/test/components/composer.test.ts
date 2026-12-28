@@ -48,6 +48,11 @@ describe("a draft", () => {
     expect(second).toMatchObject({ text: `${first.text}\n\n> c`, quotes: [...first.quotes, "> c"], submits: 1 });
   });
 
+  test("text without a passage, as of a message that was taken back, is no quote", () => {
+    const back = addComment(edited(typed("draft", 1)), { passage: "", comment: "fix the bug\n", send: false });
+    expect(back).toMatchObject({ text: "draft\n\nfix the bug", quotes: [], submits: 0 });
+  });
+
   test("a comment that is added while the message is on its way stays", () => {
     const draft = edited(typed(" hi ", 2));
     const commented = addComment(draft, { passage: "a", comment: "why?", send: true });

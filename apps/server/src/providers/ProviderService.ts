@@ -6,6 +6,7 @@ import {
   type DelegateReport,
   type EffortLevel,
   type GitAction,
+  type GitCommandFailed,
   type MessageInput,
   normalizeCwd,
   placeAt,
@@ -20,7 +21,8 @@ import {
   ThreadArchived,
   ThreadNotFound,
   type ThreadState,
-  type TurnInProgress,
+  TurnInProgress,
+  TurnNotFound,
   type PermissionMode,
   type ProviderKind,
   type WorkspaceState,
@@ -28,6 +30,7 @@ import {
 import { CliAccess } from "../cli/CliAccess";
 import { limitMode } from "../cli/permissionModes";
 import { Git, type WorkingTreeSnapshot } from "../git/Git";
+import { TurnCheckpoints } from "../git/TurnCheckpoints";
 import { AttachmentStore } from "../store/AttachmentStore";
 import { EventStore } from "../store/EventStore";
 import { projectAdded } from "../projects/ProjectService";
@@ -191,6 +194,16 @@ export class ProviderService extends Context.Service<
       cwd: string,
       options?: { readonly current?: boolean | undefined },
     ): Effect.Effect<ReadonlyArray<ProviderSkill>, ProviderSkillsFailed>;
+    /**
+     * Takes the thread back to before the turn `turnId`. Its folder is first put back to what it was when the turn
+     * began, where a checkpoint of that was kept. Then the turn's first message and all after it leave the log, with
+     * their files and the delegates that only they started, and the agent's session ends: its next one is told what
+     * is left of the conversation.
+     */
+    rewindThread(
+      threadId: string,
+      turnId: string,
+    ): Effect.Effect<void, ThreadNotFound | ThreadArchived | TurnInProgress | TurnNotFound | GitCommandFailed>;
     /** Stops the thread's agent session if one is running; a stopped thread is left as is. */
     stopIfActive(threadId: string): Effect.Effect<void>;
     /**
@@ -207,6 +220,7 @@ export class ProviderService extends Context.Service<
       const attachments = yield* AttachmentStore;
       const cli = yield* CliAccess;
       const git = yield* Git;
+      const checkpoints = yield* TurnCheckpoints;
       const idleTimeout = yield* ThreadIdleTimeout;
       const scope = yield* Effect.scope;
       const adapters: Record<ProviderKind, ProviderAdapter> = {
@@ -407,6 +421,10 @@ export class ProviderService extends Context.Service<
         const adapter = adapters[thread.provider];
         yield* adapter.checkInstalled;
         const permissionMode = newerAgentMode(yield* store.workspace, thread) ?? thread.permissionMode;
+        // A thread without a session has said nothing yet, or went back to before some of what its session has.
+        const rebuild =
+          thread.providerSessionId === null &&
+          (yield* store.threadEvents(threadId, 0)).some(({ event }) => event._tag === "ThreadRewound");
         threads.set(threadId, adapter);
         yield* store.append({ _tag: "ThreadResumed", threadId });
         if (permissionMode !== null && permissionMode !== thread.permissionMode) {
@@ -419,6 +437,7 @@ export class ProviderService extends Context.Service<
           effort: thread.effort ?? undefined,
           permissionMode: permissionMode ?? undefined,
           resumeSessionId: thread.providerSessionId ?? undefined,
+          rebuild,
           attachmentsDirectory: attachments.directory,
           environment: cli.environment({ _tag: "Thread", threadId }),
           mcp: cli.mcp(threadId),
@@ -803,6 +822,39 @@ export class ProviderService extends Context.Service<
         },
       );
 
+      const rewindThread = Effect.fn("ProviderService.rewindThread")(function* (threadId: string, turnId: string) {
+        const thread = yield* findWritable(yield* store.workspace, threadId);
+        if (thread.activeTurnId !== null) return yield* new TurnInProgress({ threadId });
+        const events = (yield* store.threadEvents(threadId, 0)).map(({ event }) => event);
+        const from = events.findIndex((event) => event._tag === "TurnStarted" && event.turnId === turnId);
+        if (from < 0) return yield* new TurnNotFound({ threadId, turnId });
+        const kept = events.slice(0, from);
+        const gone = events.slice(from);
+        const startedIn = (part: ReadonlyArray<AppEvent>) =>
+          new Set(part.flatMap((event) => (event._tag === "DelegateStarted" ? [event.delegate.threadId] : [])));
+        const stillThere = startedIn(kept);
+        const orphans = [...startedIn(gone)].filter((delegateId) => !stillThere.has(delegateId));
+        // Nobody writes to the folder while it is put back. That is what can fail, so it comes before anything is gone.
+        yield* Effect.forEach(orphans, stopIfActive, { discard: true });
+        yield* checkpoints.restore({ threadId, turnId });
+        if (threads.has(threadId)) yield* Effect.ignore(stopSession(threadId));
+        yield* FiberMap.remove(idleStops, threadId);
+        // Before the turn leaves the log, so that their last words leave it too.
+        yield* Effect.forEach(orphans, deleteThread, { discard: true });
+        yield* store.append({ _tag: "ThreadRewound", threadId, turnId });
+        yield* checkpoints.keepOnly(
+          threadId,
+          new Set(kept.flatMap((event) => (event._tag === "TurnStarted" ? [event.turnId] : []))),
+        );
+        yield* attachments.remove(
+          gone.flatMap((event) =>
+            event._tag === "TurnStarted" || event._tag === "TurnSteered"
+              ? (event.attachments ?? []).map(({ id }) => id)
+              : [],
+          ),
+        );
+      });
+
       // On shutdown, stop every thread so the log ends with ThreadStopped. At once, as each waits for its agent to end.
       yield* Effect.addFinalizer(() =>
         Effect.forEach([...threads.keys()], (id) => Effect.ignore(withThreadLock(id)(stopSession(id))), {
@@ -829,6 +881,7 @@ export class ProviderService extends Context.Service<
         generateText,
         listProviderModels,
         listProviderSkills,
+        rewindThread: (threadId, turnId) => withThreadLock(threadId)(rewindThread(threadId, turnId)),
         stopIfActive,
         deleteThread,
       });

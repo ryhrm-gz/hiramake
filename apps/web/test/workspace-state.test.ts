@@ -302,6 +302,19 @@ test("a thread is unread from when a turn completes or fails until the user sees
   expect(unread(completed, ev(4, { _tag: "TurnStarted", ...turn, text: "more" }))).toBe(false);
 });
 
+test("a rewound thread has no session to go on with, and nothing unread", () => {
+  const turn = { threadId: "t1", turnId: "turn-1" };
+  const done = reduceAll([
+    ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/repo" }),
+    ev(2, { _tag: "SessionReady", threadId: "t1", model: "opus", providerSessionId: "s1" }),
+    ev(3, { _tag: "TurnStarted", ...turn, text: "go" }),
+    ev(4, { _tag: "TurnCompleted", ...turn, status: "completed" }),
+  ]);
+  expect(done.threads.get("t1")).toMatchObject({ providerSessionId: "s1", unread: true });
+  const rewound = reduceAll([ev(5, { _tag: "ThreadRewound", ...turn })], done);
+  expect(rewound.threads.get("t1")).toMatchObject({ providerSessionId: null, context: null, unread: false });
+});
+
 test("a thread is titled by its first message that says something", () => {
   const started = reduceAll([
     ev(1, { _tag: "ThreadStarted", threadId: "t1", projectId: "p1", provider: "claude", cwd: "/repo" }),

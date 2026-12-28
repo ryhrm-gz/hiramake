@@ -9,6 +9,7 @@ import {
   AddProjectResult,
   CommandError,
   ConfirmDeleteThread,
+  ConfirmRewindThread,
   ConfirmInitGit,
   ConfirmRemoveProject,
   ConfirmRemoveWorktree,
@@ -18,6 +19,7 @@ import {
   DeleteThread,
   DiscardWorktree,
   InterruptThread,
+  RewindThread,
   MarkThreadRead,
   OpenInEditor,
   OpenInTerminal,
@@ -45,6 +47,7 @@ import { PullRequestsToOpen } from "../services/PullRequestsToOpen";
 import { ThreadsToOpen } from "../services/ThreadsToOpen";
 import { WindowInFront } from "../services/WindowInFront";
 import { ProviderModels, RefreshProviderModels } from "../services/ProviderQueries";
+import { AddPassageComment } from "../services/PassageComments";
 import { ForwardTargets } from "../services/ThreadQueries";
 import { artifactsLayer } from "./artifacts";
 import { attachmentsLayer } from "./attachments";
@@ -57,6 +60,13 @@ const copyLayer = Layer.mergeAll(
   ShowToast.toLayer(() => Effect.void),
 );
 
+/** A thread goes back without a question. Nothing leaves the timeline, which no server follows. */
+const rewindLayer = Layer.mergeAll(
+  ConfirmRewindThread.toLayer(() => Effect.succeed(true)),
+  RewindThread.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
+  AddPassageComment.layer,
+);
+
 const forwardTargetsLayer = ForwardTargets.toLayer(() => Effect.succeed(forwardTargets));
 
 /** Thread Commands that succeed after a short delay, so the busy labels flash. */
@@ -67,6 +77,7 @@ export const threadCommandsLayer = Layer.mergeAll(
   RemoveQueuedMessage.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
   InterruptThread.toLayer(() => Effect.void.pipe(Effect.delay("700 millis"))),
   RespondToApproval.toLayer(() => Effect.void.pipe(Effect.delay("700 millis"))),
+  rewindLayer,
   SetModel.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
   SetEffort.toLayer(() => Effect.void.pipe(Effect.delay("400 millis"))),
   copyLayer,
@@ -84,6 +95,7 @@ export const threadCommandsPendingLayer = Layer.mergeAll(
   RemoveQueuedMessage.toLayer(() => Effect.never),
   InterruptThread.toLayer(() => Effect.never),
   RespondToApproval.toLayer(() => Effect.never),
+  rewindLayer,
   SetModel.toLayer(() => Effect.never),
   SetEffort.toLayer(() => Effect.never),
   copyLayer,
@@ -102,6 +114,9 @@ export const threadCommandsFailingLayer = (message: string) =>
     RemoveQueuedMessage.toLayer(() => Effect.fail(new CommandError({ message }))),
     InterruptThread.toLayer(() => Effect.fail(new CommandError({ message }))),
     RespondToApproval.toLayer(() => Effect.fail(new CommandError({ message }))),
+    ConfirmRewindThread.toLayer(() => Effect.succeed(true)),
+    RewindThread.toLayer(() => Effect.fail(new CommandError({ message }))),
+    AddPassageComment.layer,
     SetModel.toLayer(() => Effect.fail(new CommandError({ message }))),
     SetEffort.toLayer(() => Effect.fail(new CommandError({ message }))),
     copyLayer,

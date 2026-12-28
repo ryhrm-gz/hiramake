@@ -3,6 +3,7 @@ import {
   GitCommandFailed,
   type GitFileDiff,
   type GitTurnChanges,
+  type RewindOutlook,
   type StoredEvent,
   ThreadNotFound,
   TurnNotRecorded,
@@ -16,6 +17,9 @@ import { Git, MAX_STATUS_FILES } from "./Git";
  */
 const TURN_REFS = "refs/hiramake/turns";
 
+/** `<thread>`: what the thread's folder was right before it was last put back, should that have been a mistake. */
+const REWOUND_REFS = "refs/hiramake/rewound";
+
 /** The thread that a ref below `prefix` is of. */
 const threadOf = (ref: string, prefix: string) => ref.slice(prefix.length + 1).split("/", 1)[0]!;
 
@@ -27,6 +31,11 @@ const turnRef = (threadId: string, turnId: string, moment: Moment) => `${TURN_RE
 const isRefPart = (part: string) => /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(part);
 
 type TurnError = ThreadNotFound | TurnNotRecorded | GitCommandFailed;
+
+interface TurnOfThread {
+  readonly threadId: string;
+  readonly turnId: string;
+}
 
 /**
  * Keeps what each thread's folder is when a turn starts and when it ends, as checkpoints in the folder's repository,
@@ -47,6 +56,15 @@ export class TurnCheckpoints extends Context.Service<
       readonly file: string;
       readonly origPath?: string | undefined;
     }): Effect.Effect<GitFileDiff, TurnError>;
+    /** What `restore` would do to the thread's folder. */
+    outlook(turn: TurnOfThread): Effect.Effect<RewindOutlook, ThreadNotFound | GitCommandFailed>;
+    /**
+     * Puts the thread's folder back to what it was when the turn began, whoever changed it since. Ignored files, the
+     * index and every branch stay as they are. False where nothing was kept of the folder then, which is left alone.
+     */
+    restore(turn: TurnOfThread): Effect.Effect<boolean, ThreadNotFound | GitCommandFailed>;
+    /** Drops the checkpoints of the thread's turns but those of `turnIds`. */
+    keepOnly(threadId: string, turnIds: ReadonlySet<string>): Effect.Effect<void>;
   }
 >()("hiramake/server/TurnCheckpoints") {
   static readonly layer = Layer.effect(
@@ -109,11 +127,12 @@ export class TurnCheckpoints extends Context.Service<
         const { projects, threads } = yield* store.workspace;
         for (const { cwd } of projects.values()) {
           yield* Effect.gen(function* () {
-            const refs = yield* git.listRefs(cwd, `${TURN_REFS}/`);
-            yield* git.deleteRefs(
-              cwd,
-              refs.filter((ref) => !threads.has(threadOf(ref, TURN_REFS))),
+            const gone = yield* Effect.forEach([TURN_REFS, REWOUND_REFS], (prefix) =>
+              Effect.map(git.listRefs(cwd, `${prefix}/`), (refs) =>
+                refs.filter((ref) => !threads.has(threadOf(ref, prefix))),
+              ),
             );
+            yield* git.deleteRefs(cwd, gone.flat());
           }).pipe(Effect.ignore);
         }
       }).pipe(Semaphore.withPermits(Semaphore.makeUnsafe(1), 1));
@@ -193,7 +212,57 @@ export class TurnCheckpoints extends Context.Service<
         return { ...patch, scope: "turn" } satisfies GitFileDiff;
       });
 
-      return TurnCheckpoints.of({ changes, diff });
+      const failedIn = (cwd: string) => (err: { readonly message: string }) =>
+        new GitCommandFailed({ path: cwd, message: err.message });
+
+      /** The thread's folder, and the checkpoint of the turn's start if there is one. */
+      const startOf = Effect.fnUntraced(function* ({ threadId, turnId }: TurnOfThread) {
+        const thread = (yield* store.workspace).threads.get(threadId);
+        if (thread === undefined) return yield* new ThreadNotFound({ threadId });
+        const { cwd } = thread;
+        if (!isRefPart(threadId) || !isRefPart(turnId) || !(yield* git.isRepository(cwd))) {
+          return { cwd, start: undefined };
+        }
+        const start = yield* git.resolveRef(cwd, turnRef(threadId, turnId, "start")).pipe(Effect.mapError(failedIn(cwd)));
+        return { cwd, start };
+      });
+
+      const outlook = Effect.fn("TurnCheckpoints.outlook")(function* (turn: TurnOfThread) {
+        const { cwd, start } = yield* startOf(turn);
+        if (start === undefined) return { changedFiles: null } satisfies RewindOutlook;
+        return yield* Effect.gen(function* () {
+          const now = yield* git.checkpoint(cwd);
+          return { changedFiles: (yield* git.changesBetween(cwd, now, start)).length } satisfies RewindOutlook;
+        }).pipe(Effect.mapError(failedIn(cwd)));
+      });
+
+      const restore = (turn: TurnOfThread) =>
+        Effect.gen(function* () {
+          const { cwd, start } = yield* startOf(turn);
+          if (start === undefined) return false;
+          yield* Effect.gen(function* () {
+            const before = yield* git.restoreCheckpoint(cwd, start);
+            yield* git.setRef(cwd, `${REWOUND_REFS}/${turn.threadId}`, before);
+          }).pipe(Effect.mapError(failedIn(cwd)));
+          return true;
+        }).pipe(withThreadLock(turn.threadId), Effect.withSpan("TurnCheckpoints.restore"));
+
+      const keepOnly = (threadId: string, turnIds: ReadonlySet<string>) =>
+        Effect.gen(function* () {
+          const thread = (yield* store.workspace).threads.get(threadId);
+          if (thread === undefined || !isRefPart(threadId)) return;
+          const refs = yield* git.listRefs(thread.cwd, `${TURN_REFS}/${threadId}/`);
+          yield* git.deleteRefs(
+            thread.cwd,
+            refs.filter((ref) => !turnIds.has(ref.split("/").at(-2)!)),
+          );
+        }).pipe(
+          Effect.catch((err) => Effect.logWarning(`Kept the checkpoints of turns that are gone: ${err.message}`)),
+          withThreadLock(threadId),
+          Effect.withSpan("TurnCheckpoints.keepOnly"),
+        );
+
+      return TurnCheckpoints.of({ changes, diff, outlook, restore, keepOnly });
     }),
   );
 }

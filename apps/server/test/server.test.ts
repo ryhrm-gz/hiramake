@@ -23,7 +23,7 @@ import { ProviderService, ThreadIdleTimeout } from "../src/providers/ProviderSer
 import { makeClaudeCli } from "../src/providers/ClaudeCli";
 import { projectMarkerFile, WorktreeNameGenerator } from "../src/projects/WorktreeService";
 import { openEvents } from "./events";
-import { commit, git, initRepo } from "./repo";
+import { commit, commitFile, git, initRepo } from "./repo";
 import { testServer } from "./server";
 
 interface QuerySpyCall {
@@ -605,6 +605,96 @@ test("a thread whose Claude session is gone goes on in a new one that is told th
       Effect.provide(testServer({ query: queryFn, sessionExists: async (id) => existing.has(id) })),
     ),
   );
+});
+
+test("a rewound thread loses the turn and all after it, has its folder put back, and tells the agent what is left", async () => {
+  const repo = realpathSync(mkdtempSync(join(tmpdir(), "hiramake-rewind-")));
+  initRepo(repo);
+  commitFile(repo, "a.txt", "one\n");
+  const calls: Array<QuerySpyCall> = [];
+  const messages: Array<SDKUserMessage["message"]["content"]> = [];
+  const queryFn = makeFakeQuery({
+    onCall: (call) => calls.push(call),
+    onMessage: (m) => messages.push(m.message.content),
+  });
+  const checkpoints = () =>
+    git(repo, "for-each-ref", "--format=%(refname)", "refs/hiramake/turns/").split("\n").filter(Boolean);
+
+  const program = Effect.gen(function* () {
+    const client = yield* HttpApiClient.make(Api);
+    const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
+    const { threadId } = yield* client.startThread({ payload: { provider: "claude", cwd: repo } });
+    const params = { threadId };
+    const feed = yield* openEvents(`${base}/events?threadId=${threadId}`);
+    /** Gives the turn's id once both of its checkpoints are taken. */
+    const runTurn = Effect.fnUntraced(function* (text: string) {
+      const from = feed.events.length;
+      const { turnId } = yield* client.sendTurn({ params, payload: { text } });
+      yield* allowNext({ client, threadId, feed }, from);
+      yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", from));
+      yield* eventually(() => checkpoints().some((ref) => ref.endsWith(`${turnId}/end`)));
+      return turnId;
+    });
+
+    const first = yield* runTurn("first question");
+    writeFileSync(join(repo, "kept.txt"), "kept\n");
+    const second = yield* runTurn("second question");
+    writeFileSync(join(repo, "a.txt"), "one\ntwo\n");
+    writeFileSync(join(repo, "later.txt"), "later\n");
+    yield* runTurn("third question");
+
+    const unknown = { turnId: "no-such-turn" };
+    expect((yield* Effect.flip(client.getRewindOutlook({ params, query: unknown })))._tag).toBe("TurnNotFound");
+    expect((yield* Effect.flip(client.rewindThread({ params, payload: unknown })))._tag).toBe("TurnNotFound");
+    expect(yield* client.getRewindOutlook({ params, query: { turnId: second } })).toEqual({ changedFiles: 2 });
+
+    yield* client.rewindThread({ params, payload: { turnId: second } });
+
+    // The folder is what it was when the second turn began. Nothing is staged or committed.
+    expect(readFileSync(join(repo, "a.txt"), "utf8")).toBe("one\n");
+    expect(existsSync(join(repo, "later.txt"))).toBe(false);
+    expect(git(repo, "status", "--porcelain")).toBe("?? kept.txt");
+    // What it was right before is not lost.
+    expect(git(repo, "show", `refs/hiramake/rewound/${threadId}:later.txt`)).toBe("later");
+    expect(checkpoints().sort()).toEqual([
+      `refs/hiramake/turns/${threadId}/${first}/end`,
+      `refs/hiramake/turns/${threadId}/${first}/start`,
+    ]);
+
+    const { events } = yield* client.getThreadEvents({ params, query: { after: 0 } });
+    expect(events.flatMap(({ event }) => (event._tag === "TurnStarted" ? [event.text] : []))).toEqual([
+      "first question",
+    ]);
+    expect(events.at(-1)?.event).toEqual({ _tag: "ThreadRewound", threadId, turnId: second });
+    const store = yield* EventStore;
+    expect((yield* store.workspace).threads.get(threadId)).toMatchObject({ providerSessionId: null, stopped: true });
+
+    // The agent's old session has the turns that are gone, so it gets a new one and what is left.
+    const from = feed.events.length;
+    yield* runTurn("another question");
+    expect(calls.at(-1)?.resume).toBeUndefined();
+    expect(calls.at(-1)?.sessionId).not.toBe(threadId);
+    const [history, text] = messages.at(-1) as ReadonlyArray<{ readonly type: string; readonly text: string }>;
+    expect(history?.text).toContain("User: first question");
+    expect(history?.text).not.toContain("second question");
+    expect(history?.text).not.toContain("third question");
+    expect(text).toEqual({ type: "text", text: "another question" });
+    expect(feed.events.slice(from).some(({ event }) => event._tag === "SessionRebuilt")).toBe(true);
+
+    const running = feed.events.length;
+    yield* client.sendTurn({ params, payload: { text: "one more" } });
+    expect((yield* Effect.flip(client.rewindThread({ params, payload: { turnId: first } })))._tag).toBe(
+      "TurnInProgress",
+    );
+    yield* allowNext({ client, threadId, feed }, running);
+    yield* Effect.promise(() => feed.waitFor((e) => e._tag === "TurnCompleted", running));
+  });
+
+  try {
+    await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: queryFn }))));
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });
 
 test("crash recovery closes stale threads on startup and allows resuming from SQLite", async () => {

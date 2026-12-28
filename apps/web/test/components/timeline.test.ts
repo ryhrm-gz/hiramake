@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Effect } from "effect";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
-import { ThreadTimeline, TimelineList } from "../../src/components/thread/Timeline";
+import { ThreadTimeline, TimelineEvents, TimelineList } from "../../src/components/thread/Timeline";
 import { TimelineItemEvents, TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { KeepAtEnd } from "../../src/components/thread/lib/KeepAtEnd";
 import { assistantMessage, thinking, toolCall, userMessage } from "../../src/fixtures/workspace";
@@ -310,5 +310,51 @@ test("a message shows which thread a forwarded reply is from, and the reply as M
     );
     s.props({ ...itemProps, item: userMessage("> @thread:t2\n> Done") });
     s.expect(Locator.text("別のスレッドから転送")).toExist().expect(HtmlLocator.role("button")).toBeAbsent();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+const rewind = HtmlLocator.role("button", { name: "ここまで巻き戻す" });
+
+test("a message has a button that takes the thread back to before it, where that can be done", () => {
+  Effect.gen(function* () {
+    const props = { provider: "claude", cwd: "/repo", mentionable: [] } as const;
+    const item = userMessage("Fix the bug", { turnId: "turn-2" });
+    const s = yield* HtmlScene.make(TimelineItemView, { ...props, item });
+    s.expect(rewind)
+      .toBeAbsent()
+      .props({ ...props, item, rewindable: true })
+      .click(rewind)
+      .emitted(TimelineItemEvents.RequestedRewind({ turnId: "turn-2", text: "Fix the bug" }));
+    // Only a message can be gone back to.
+    s.props({ ...props, item: assistantMessage("Done"), rewindable: true })
+      .expect(rewind)
+      .toBeAbsent();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("TimelineList lets the thread go back only to a message that began a turn, and not while one runs", () => {
+  const began = userMessage("First");
+  const others = [
+    userMessage("and this", { steered: true }),
+    userMessage("from another", { fromThread: "t0" }),
+    userMessage("for a delegate", { delegated: true }),
+    userMessage("# コミット", { gitAction: "commit" }),
+  ];
+  const rewindableOf = (s: Parameters<typeof childProps>[0], id: string) =>
+    childProps(s, TimelineItemView, id).rewindable === true;
+  Effect.gen(function* () {
+    const items = [began, ...others];
+    const s = yield* HtmlScene.make(TimelineList, { ...list, items, rewindable: true });
+    expect(items.map(({ id }) => rewindableOf(s, id))).toEqual([true, false, false, false, false]);
+    s.expectMount(KeepAtEnd({ returns: 0 })).childEmit(
+      TimelineItemView,
+      began.id,
+      TimelineItemEvents.RequestedRewind({ turnId: began.turnId, text: "First" }),
+    ).emitted(TimelineEvents.RequestedRewind({ turnId: began.turnId, text: "First" }));
+
+    s.props({ ...list, items, rewindable: true, activeTurnId: "turn-1" });
+    expect(rewindableOf(s, began.id)).toBe(false);
+    s.props({ ...list, items });
+    expect(rewindableOf(s, began.id)).toBe(false);
   }).pipe(Effect.scoped, Effect.runSync);
 });

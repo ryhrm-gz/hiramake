@@ -449,6 +449,8 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           s: Session,
           opts: {
             readonly resumeSessionId?: string | undefined;
+            /** A new session, which is told what the log has of the conversation. */
+            readonly rebuild?: boolean | undefined;
             readonly requestedModel?: string | undefined;
             readonly requestedEffort?: EffortLevel | undefined;
             readonly requestedMode?: PermissionMode | undefined;
@@ -503,24 +505,26 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             const newSession = conn
               .request("session/new", sessionParams)
               .pipe(Effect.tap(() => Effect.sync(() => (s.isNew = true))));
-            const sessionResult = opts.resumeSessionId
-              ? yield* conn.request("session/resume", { sessionId: opts.resumeSessionId, ...sessionParams }).pipe(
-                  // The agent asks for another try when it can't read a session, and gives the same
-                  // answer for one that is gone.
-                  Effect.retry({ times: 1 }),
-                  Effect.catch(() =>
-                    Effect.gen(function* () {
-                      const result = yield* newSession;
-                      // The message that waits for this session is in the log already, and is sent itself.
-                      const earlier = (yield* store.threadEvents(s.threadId, 0)).filter(
-                        ({ event }) => !("turnId" in event) || event.turnId !== s.turnId,
-                      );
-                      s.history = sessionHistory(earlier);
-                      return result;
-                    }),
-                  ),
-                )
-              : yield* newSession;
+            const rebuiltSession = Effect.gen(function* () {
+              const result = yield* newSession;
+              // The message that waits for this session is in the log already, and is sent itself.
+              const earlier = (yield* store.threadEvents(s.threadId, 0)).filter(
+                ({ event }) => !("turnId" in event) || event.turnId !== s.turnId,
+              );
+              s.history = sessionHistory(earlier);
+              return result;
+            });
+            const sessionResult =
+              opts.rebuild === true
+                ? yield* rebuiltSession
+                : opts.resumeSessionId
+                  ? yield* conn.request("session/resume", { sessionId: opts.resumeSessionId, ...sessionParams }).pipe(
+                      // The agent asks for another try when it can't read a session, and gives the same
+                      // answer for one that is gone.
+                      Effect.retry({ times: 1 }),
+                      Effect.catch(() => rebuiltSession),
+                    )
+                  : yield* newSession;
 
             const session = yield* requireSession(sessionResult);
             const { sessionId } = session;
@@ -711,6 +715,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
 
           const startup = openConnection(s, {
             resumeSessionId: input.resumeSessionId,
+            rebuild: input.rebuild,
             requestedModel: input.model,
             requestedEffort: input.effort,
             requestedMode: input.permissionMode,

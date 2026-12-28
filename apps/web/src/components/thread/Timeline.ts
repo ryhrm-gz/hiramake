@@ -6,7 +6,7 @@ import { Button } from "effect/ui/kit";
 import { ProviderKind } from "@hiramake/protocol";
 import { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
 import { LiveThread } from "../../state/LiveThread";
-import { TimelineItem } from "../../state/Timeline";
+import { TimelineItem, type UserMessageItem } from "../../state/Timeline";
 import { defineIcon } from "../icon/Icon";
 import { CenterState, LoadingState } from "../kit/CenterState";
 import { floatingIconButtonClass } from "../kit/lib/styles";
@@ -33,6 +33,7 @@ const TimelineListMessage = UiSchema.TaggedEnum({
   ClickedDelegate: { threadId: Schema.String },
   ClickedThread: { threadId: Schema.String },
   Forwarded: ForwardedReply.fields,
+  ClickedRewind: { turnId: Schema.String, text: Schema.String },
 });
 type TimelineListMessage = typeof TimelineListMessage.Type;
 
@@ -42,7 +43,16 @@ export const TimelineEvents = UiSchema.TaggedEnum({
   /** One that a message names, or has a reply of. */
   OpenedThread: { threadId: Schema.String },
   Forwarded: ForwardedReply.fields,
+  /** The thread is to go back to before the turn `turnId`, which began with the message `text`. */
+  RequestedRewind: { turnId: Schema.String, text: Schema.String },
 });
+
+/**
+ * Whether a thread can go back to before the message: one that the user wrote, and that began its turn. The server
+ * keeps what the folder was only then.
+ */
+const beganTurn = ({ steered, fromThread, delegated, gitAction }: UserMessageItem): boolean =>
+  steered !== true && fromThread === undefined && delegated !== true && gitAction === undefined;
 
 const countSent = (items: ReadonlyArray<TimelineItem>): number =>
   items.reduce((count, item) => (item._tag === "UserMessage" ? count + 1 : count), 0);
@@ -79,6 +89,8 @@ export const TimelineList = Html.component({
     threads: Schema.optional(Schema.Array(ThreadName)),
     /** Whether it is the one on screen, which alone has `TIMELINE_ID`. */
     shown: Schema.Boolean,
+    /** Whether the thread can go back to before one of its messages, while no turn runs. */
+    rewindable: Schema.optional(Schema.Boolean),
   }),
   model: Schema.Struct({
     /** Whether entries rise into place as they are drawn: not those of a conversation that is only opened. */
@@ -105,6 +117,7 @@ export const TimelineList = Html.component({
     ClickedDelegate: ($, { threadId }) => $.emit(TimelineEvents.OpenedDelegate({ threadId })),
     ClickedThread: ($, { threadId }) => $.emit(TimelineEvents.OpenedThread({ threadId })),
     Forwarded: ($, reply) => $.emit(TimelineEvents.Forwarded(reply)),
+    ClickedRewind: ($, turn) => $.emit(TimelineEvents.RequestedRewind(turn)),
   },
   view: (h, { rising, atEnd, returns }) =>
     h.div.class("relative flex-1 min-h-0 flex flex-col").children(
@@ -137,6 +150,7 @@ export const TimelineList = Html.component({
                         mentionable: h.props.mentionable,
                         threads: h.props.threads ?? [],
                         threadId: h.props.threadId,
+                        rewindable: h.props.rewindable === true && h.props.activeTurnId === null,
                         active: isActiveEntry(entry, index === entries.length - 1, h.props.activeTurnId),
                       }),
                     ),
@@ -169,6 +183,7 @@ const ThreadTimelineMessage = UiSchema.TaggedEnum({
   ClickedDelegate: { threadId: Schema.String },
   ClickedThread: { threadId: Schema.String },
   Forwarded: ForwardedReply.fields,
+  ClickedRewind: { turnId: Schema.String, text: Schema.String },
 });
 
 const passOn = {
@@ -177,6 +192,8 @@ const passOn = {
   OpenedDelegate: ({ threadId }: { readonly threadId: string }) => ThreadTimelineMessage.ClickedDelegate({ threadId }),
   OpenedThread: ({ threadId }: { readonly threadId: string }) => ThreadTimelineMessage.ClickedThread({ threadId }),
   Forwarded: (reply: ForwardedReply) => ThreadTimelineMessage.Forwarded(reply),
+  RequestedRewind: (turn: { readonly turnId: string; readonly text: string }) =>
+    ThreadTimelineMessage.ClickedRewind(turn),
 };
 
 /**
@@ -205,6 +222,8 @@ export const ThreadTimeline = Html.component({
     threads: Schema.optional(Schema.Array(ThreadName)),
     /** Whether the thread is on screen, and not hidden while that of a delegate is shown. */
     shown: Schema.Boolean,
+    /** Whether the thread can go back to before one of its messages. */
+    rewindable: Schema.optional(Schema.Boolean),
   }),
   model: Schema.Null,
   message: ThreadTimelineMessage,
@@ -219,13 +238,14 @@ export const ThreadTimeline = Html.component({
     ClickedDelegate: ($, { threadId }) => $.emit(TimelineEvents.OpenedDelegate({ threadId })),
     ClickedThread: ($, { threadId }) => $.emit(TimelineEvents.OpenedThread({ threadId })),
     Forwarded: ($, reply) => $.emit(TimelineEvents.Forwarded(reply)),
+    ClickedRewind: ($, turn) => $.emit(TimelineEvents.RequestedRewind(turn)),
   },
   view: (h) =>
     AsyncResult.match(h.queries.items, {
       onInitial: () => LoadingState(h, "スレッドを読み込み中…"),
       onFailure: () => CenterState(h, { text: "スレッドを読み込めませんでした。", alert: true }),
       onSuccess: ({ value: items }) => {
-        const { threadId, provider, cwd, activeTurnId, subagent, mentionable, threads, shown } = h.props;
+        const { threadId, provider, cwd, activeTurnId, subagent, mentionable, threads, shown, rewindable } = h.props;
         const steps = subagentSteps(items, cwd);
         const shared = { threadId, steps, provider, cwd, activeTurnId, mentionable, threads };
         const inSubagent = subagent === null ? null : subagentItems(items, subagent);
@@ -236,7 +256,7 @@ export const ThreadTimeline = Html.component({
             .children(
               TimelineList(h, {
                 key: "own",
-                props: { ...shared, items: ownItems(items), shown: shown && inSubagent === null },
+                props: { ...shared, items: ownItems(items), shown: shown && inSubagent === null, rewindable },
                 onEmit: passOn,
               }),
             ),
@@ -265,6 +285,7 @@ const TimelineEntryView = (
     mentionable,
     threads,
     threadId,
+    rewindable,
     active,
   }: {
     readonly steps: { readonly [toolUseId: string]: string };
@@ -273,6 +294,7 @@ const TimelineEntryView = (
     readonly mentionable: ReadonlyArray<ComposerAgent>;
     readonly threads: ReadonlyArray<ThreadName>;
     readonly threadId: string | undefined;
+    readonly rewindable: boolean;
     readonly active: boolean;
   },
 ) =>
@@ -289,12 +311,15 @@ const TimelineEntryView = (
           // Only those, or a thread that gets a title would have every item drawn again.
           threads: entry.item._tag === "UserMessage" ? threadsNamedIn(entry.item.text, threads) : undefined,
           threadId,
+          // Only where it shows, or the end of a turn would have every item drawn again.
+          rewindable: entry.item._tag === "UserMessage" && beganTurn(entry.item) ? rewindable : undefined,
         },
         onEmit: {
           OpenedSubagent: ({ toolUseId }) => TimelineListMessage.ClickedSubagent({ toolUseId }),
           OpenedDelegate: ({ threadId }) => TimelineListMessage.ClickedDelegate({ threadId }),
           OpenedThread: ({ threadId }) => TimelineListMessage.ClickedThread({ threadId }),
           Forwarded: (reply) => TimelineListMessage.Forwarded(reply),
+          RequestedRewind: (turn) => TimelineListMessage.ClickedRewind(turn),
         },
       })
     : ActivityGroup(h, {

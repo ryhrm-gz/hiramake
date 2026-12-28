@@ -309,6 +309,14 @@ test("gitChangeOf finds git changed by a tool that may write, and not by one tha
       event: { _tag: "TurnStarted", threadId: "t1", turnId: "turn-2", text: "go on" },
     }),
   ).toEqual({ path: "/tmp/repo" });
+  // A thread that went back had its folder put back too.
+  expect(
+    changeOf({
+      seq: 12,
+      at: "2026-12-13T10:00:08.000Z",
+      event: { _tag: "ThreadRewound", threadId: "t1", turnId: "turn-2" },
+    }),
+  ).toEqual({ path: "/tmp/repo" });
   expect(running.size).toBe(1);
 });
 

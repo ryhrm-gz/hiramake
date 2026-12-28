@@ -43,8 +43,9 @@ export const gitChangeOf = (
     // What the agent did may have reached other worktrees, as a push does.
     case "TurnCompleted":
       return "anywhere";
-    // Nothing has changed yet, but the thread's last turn is another one now.
-    case "TurnStarted": {
+    // Nothing has changed yet, but the thread's last turn is another one now. A rewound thread's folder was put back.
+    case "TurnStarted":
+    case "ThreadRewound": {
       const thread = workspace.threads.get(event.threadId);
       return thread === undefined ? null : { path: thread.cwd };
     }

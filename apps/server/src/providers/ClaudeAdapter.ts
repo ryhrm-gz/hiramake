@@ -494,6 +494,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           effort,
           permissionMode,
           resumeSessionId,
+          rebuild = false,
           attachmentsDirectory,
           environment,
           mcp,
@@ -501,8 +502,9 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
         }: StartSessionInput) {
           // If that can't be told, resuming it says what is wrong.
           const lost =
-            resumeSessionId !== undefined &&
-            !(yield* Effect.tryPromise(() => sessionExists(resumeSessionId)).pipe(Effect.orElseSucceed(() => true)));
+            rebuild ||
+            (resumeSessionId !== undefined &&
+              !(yield* Effect.tryPromise(() => sessionExists(resumeSessionId)).pipe(Effect.orElseSucceed(() => true))));
           const history = lost ? sessionHistory(yield* store.threadEvents(threadId, 0)) : null;
           // It was there for `checkInstalled`. If it has gone since, the SDK says that there is nothing at this path.
           const executable = yield* cli.find.pipe(Effect.orElseSucceed(() => "claude"));
