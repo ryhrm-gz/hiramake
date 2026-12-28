@@ -48,9 +48,15 @@ const CHIP_TONES = {
   skill: "border-ma-ui bg-ma-bg text-ma-tx",
 } as const;
 
-/** What a message names, such as a model or a skill, in its text. The composer draws the same (`MentionChip.swift`). */
+/**
+ * What a message names, such as a model or a skill, in its text. The composer draws the same (`MentionChip.swift`). Its
+ * name is a `chipNameClass`, which is on the baseline of the text around the chip.
+ */
 export const chipClass = (tone: keyof typeof CHIP_TONES = "neutral"): string =>
-  `inline-flex items-center gap-1 h-5 max-w-full px-1.75 rounded-full border text-sm leading-none align-middle ${CHIP_TONES[tone]}`;
+  `inline-flex items-center gap-1 h-5 max-w-full px-1.75 rounded-full border text-sm leading-none align-baseline ${CHIP_TONES[tone]}`;
+
+/** The name in a chip. It gives the chip its baseline, and its line is as high as the chip within its border. */
+export const chipNameClass = "self-baseline min-w-0 truncate leading-4.5";
 
 /** What an entry of the timeline (`group/entry`) shows only while the pointer or the keyboard is on it, or a menu of it is open. */
 export const shownOnEntryHoverClass =

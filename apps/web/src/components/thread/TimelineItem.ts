@@ -43,6 +43,7 @@ import { iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import {
   chipClass,
+  chipNameClass,
   errorNoticeClass,
   foldChevronMotionClass,
   foldContentClass,
@@ -347,8 +348,8 @@ const SkillChip = <M>(h: Html.H<M>, name: string, provider: ProviderKind) =>
     .children(
       ProviderLogo(h, provider, { size: "12px" }),
       h.span
-        .class("min-w-0 truncate leading-normal")
-        .children(h.span.class("text-[0px]").children("/"), name),
+        .class(chipNameClass)
+        .children(h.span.class("text-[0px] leading-none").children("/"), name),
     );
 
 /** `div`: the bulb icon and the thought, marked while it streams. */

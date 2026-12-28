@@ -12,7 +12,7 @@ import { defineIcon } from "../icon/Icon";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { focusRingClass } from "../kit/lib/styles";
 import { mentionedName } from "./lib/modelMenu";
-import { chipClass, quoteClass } from "./lib/styles";
+import { chipClass, chipNameClass, quoteClass } from "./lib/styles";
 import { renderMarkdown } from "./MarkdownView";
 import arrowForwardSvg from "../icon/svg/arrow-forward.svg" with { type: "text" };
 import messageSvg from "../icon/svg/message.svg" with { type: "text" };
@@ -43,7 +43,7 @@ export const MentionText = <M>(h: Html.H<M>, text: string, names: Names<M>) =>
 /** `span`s: what a chip says. The mention itself takes no room, but is what is copied. */
 const chipText = <M>(h: Html.H<M>, mention: string, name: string) => [
   h.span.attr("aria-hidden", "true").class("text-[0px]").children(mention),
-  h.span.class("min-w-0 truncate leading-normal select-none").children(name),
+  h.span.class(chipNameClass, "select-none").children(name),
 ];
 
 /** `span`: a model as the composer draws it (`MentionChip.swift`), its provider's logo and its name. */
