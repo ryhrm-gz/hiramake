@@ -202,6 +202,12 @@ export const currentStep = (
   }
 };
 
+/** The step the agent is on, in a line. */
+export const stepLine = (items: ReadonlyArray<StepItem>, cwd: string): string => {
+  const { label, subject } = currentStep(items, cwd);
+  return subject === null ? label : `${label} ${subject}`;
+};
+
 /** What was done in all, such as 「コマンドを 7 件実行、ファイルを 45 件読み取り」, and how many calls failed. */
 export const summarizeActivity = (
   items: ReadonlyArray<ActivityItem>,

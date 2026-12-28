@@ -1,5 +1,5 @@
 import type { TimelineItem, ToolCallItem } from "../../../state/Timeline";
-import { currentStep, isActivity, isSubagentCall, parsedToolCall, type StepItem } from "./activity";
+import { isActivity, isSubagentCall, parsedToolCall, type StepItem, stepLine } from "./activity";
 
 /** A subagent, named by the call it was started with (`ToolCallItem.toolUseId`). */
 export interface Subagent {
@@ -44,11 +44,8 @@ export const subagentSteps = (items: ReadonlyArray<TimelineItem>, cwd: string): 
   );
 
 /** The step in a line; undefined before the first. */
-const stepText = (steps: ReadonlyArray<StepItem>, cwd: string): string | undefined => {
-  if (steps.length === 0) return undefined;
-  const { label, subject } = currentStep(steps, cwd);
-  return subject === null ? label : `${label} ${subject}`;
-};
+const stepText = (steps: ReadonlyArray<StepItem>, cwd: string): string | undefined =>
+  steps.length === 0 ? undefined : stepLine(steps, cwd);
 
 /** What the thread's own agent does right now, since the last message to it. */
 export const threadStep = (items: ReadonlyArray<TimelineItem>, cwd: string): string | undefined => {

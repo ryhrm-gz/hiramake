@@ -3,7 +3,8 @@ import { Effect } from "effect";
 import { HtmlCommand } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
-import { ActivityGroup } from "../../src/components/thread/ActivityGroup";
+import { ActivityGroup, ActivityGroupMessage } from "../../src/components/thread/ActivityGroup";
+import { StepText } from "../../src/components/thread/StepText";
 import { TimelineList } from "../../src/components/thread/Timeline";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { KeepAtEnd } from "../../src/components/thread/lib/KeepAtEnd";
@@ -11,6 +12,7 @@ import { at, thinking, toolCall, userMessage } from "../../src/fixtures/workspac
 import { childProps, hasChild } from "./lib/scene";
 
 const fold = Locator.testId("activity");
+const leaving = Locator.text("実行中 $ bun test");
 const thought = thinking("Let me look", { at: at(5) });
 const command = toolCall("Bash", { command: "bun test" }, { status: "running", at: at(6) });
 const done = { ...command, status: "error" as const, output: "1 fail", at: at(65) };
@@ -19,10 +21,15 @@ const props = { startedAt: at(3), active: true, provider: "claude", cwd: "/repo"
 test("an activity is a line until it is opened: the step it is on, then what was done in all", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ActivityGroup, { ...props, items: [thought, command] });
-    s.expect(fold).toHaveText("実行中$ bun test");
+    expect(childProps(s, StepText, "step")).toEqual({ text: "実行中 $ bun test" });
     expect(hasChild(s, TimelineItemView)).toBe(false);
 
     s.props({ ...props, items: [thought, done], active: false })
+      .expect(leaving)
+      .toExist()
+      .subscription("reveal", ActivityGroupMessage.FinishedReveal())
+      .expect(leaving)
+      .toBeAbsent()
       .expect(fold)
       .toHaveText("コマンドを 1 回実行1m 2s失敗 1 件");
 
@@ -40,6 +47,16 @@ test("an open activity stays open as it grows, and leaves out thoughts without t
     expect(hasChild(s, TimelineItemView, command.id)).toBe(true);
     expect(hasChild(s, TimelineItemView, withheld.id)).toBe(false);
     s.expect(fold).toHaveText(/^コマンドを 1 回実行/);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("an open activity's line has no step for its totals to take the place of", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(ActivityGroup, { ...props, items: [thought, command] });
+    s.fire(fold, "toggle", { open: true })
+      .props({ ...props, items: [thought, done], active: false })
+      .expect(leaving)
+      .toBeAbsent();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

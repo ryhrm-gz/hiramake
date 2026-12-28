@@ -1,9 +1,8 @@
 import { Effect, Schema, Stream } from "effect";
 import { Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { afterReveal, SlitText } from "./SlitText";
 
-/** How long the last slit takes, as `name-reveal` does in `global.css`. */
-const REVEAL = "750 millis";
 /** How long after the naming a name may still come: a branch's is only shown once git was read again. */
 const NAME_DELAY = "2 seconds";
 
@@ -13,9 +12,6 @@ export const NameTextMessage = UiSchema.TaggedEnum({
   FinishedReveal: {},
   StoppedExpecting: {},
 });
-
-const after = (delay: typeof REVEAL | typeof NAME_DELAY, message: typeof NameTextMessage.Type) =>
-  Stream.fromEffect(Effect.as(Effect.sleep(delay), message));
 
 /**
  * `span`: a title or a branch, cut off where there is no room. While a model makes a name for what it stands for
@@ -42,10 +38,13 @@ export const NameText = Html.component({
         : undefined,
   subscriptions: ({ model, props }) => [
     model.leaving !== null &&
-      Subscription.make(`reveal ${props.text}`, after(REVEAL, NameTextMessage.FinishedReveal())),
+      Subscription.make(`reveal ${props.text}`, afterReveal(NameTextMessage.FinishedReveal())),
     model.expecting &&
       !props.naming &&
-      Subscription.make("expect", after(NAME_DELAY, NameTextMessage.StoppedExpecting())),
+      Subscription.make(
+        "expect",
+        Stream.fromEffect(Effect.as(Effect.sleep(NAME_DELAY), NameTextMessage.StoppedExpecting())),
+      ),
   ],
   update: {
     StartedNaming: ($) => $.evolve({ expecting: true }),
@@ -54,14 +53,5 @@ export const NameText = Html.component({
     FinishedReveal: ($) => $.evolve({ leaving: null }),
     StoppedExpecting: ($) => $.evolve({ expecting: false }),
   },
-  view: (h, { leaving }) =>
-    h.span.class("min-w-0 grid grid-cols-[minmax(0,max-content)]").children(
-      h.span
-        .class(textClass, leaving !== null ? "name-arriving" : h.props.naming && "name-in-making")
-        .children(h.props.text),
-      leaving !== null && h.span.attr("aria-hidden", "true").class(textClass, "name-leaving").children(leaving),
-    ),
+  view: (h, { leaving }) => SlitText(h, { text: h.props.text, leaving, moving: h.props.naming }),
 });
-
-/** Both texts are in one place, so that the slit is too. */
-const textClass = "col-start-1 row-start-1 truncate";

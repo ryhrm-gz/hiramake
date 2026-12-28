@@ -87,6 +87,11 @@ export const ActivityGroupCases = Case.make(ActivityGroup, {
   closed: { props: { ...props, items: steps }, layer: threadCommandsLayer },
   open: { props: { ...props, items: steps }, messages: opened, layer: threadCommandsLayer },
   running: { props: { ...props, items: running, active: true }, layer: threadCommandsLayer },
+  finishing: {
+    props: { ...props, items: steps },
+    messages: [ActivityGroupMessage.FinishedActivity({ step: "編集中 src/App.ts" })],
+    layer: threadCommandsLayer,
+  },
   runningOpen: { props: { ...props, items: running, active: true }, messages: opened, layer: threadCommandsLayer },
   thinking: {
     props: { ...props, items: [thinking("Hm", { streaming: true })], active: true },

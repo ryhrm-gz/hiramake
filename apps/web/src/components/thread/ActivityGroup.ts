@@ -1,14 +1,16 @@
 import { Schema } from "effect";
-import { Command, UiSchema } from "effect/ui";
+import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { ProviderKind } from "@hiramake/protocol";
 import { ThinkingItem, ToolCallItem } from "../../state/Timeline";
 import { defineIcon } from "../icon/Icon";
 import { LoadingIcon } from "../icon/LoadingIcon";
-import { type ActivityItem, activityDuration, currentStep, isWithheldThought, summarizeActivity } from "./lib/activity";
+import { type ActivityItem, activityDuration, isWithheldThought, stepLine, summarizeActivity } from "./lib/activity";
 import { focusRingClass } from "../kit/lib/styles";
+import { afterReveal, LeavingText, slitPlaceClass } from "../kit/SlitText";
 import { foldChevronMotionClass, foldContentClass } from "./lib/styles";
+import { StepText } from "./StepText";
 import { TimelineItemView } from "./TimelineItem";
 import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
 import chevronUpSvg from "../icon/svg/chevron-up.svg" with { type: "text" };
@@ -25,6 +27,9 @@ const ActivityLine = Html.ref("ActivityLine", "summary");
 export const ActivityGroupMessage = UiSchema.TaggedEnum({
   ToggledActivity: { open: Schema.Boolean },
   ClickedCollapse: {},
+  /** `step`: the one the agent was on last. */
+  FinishedActivity: { step: Schema.String },
+  FinishedReveal: {},
 });
 export type ActivityGroupMessage = typeof ActivityGroupMessage.Type;
 
@@ -52,15 +57,29 @@ export const ActivityGroup = Html.component({
     provider: ProviderKind,
     cwd: Schema.String,
   }),
-  model: Schema.Struct({ open: Schema.Boolean }),
+  model: Schema.Struct({
+    open: Schema.Boolean,
+    /** The last step, while a slit takes it away and leaves what was done in all. */
+    leaving: Schema.NullOr(Schema.String),
+  }),
   message: ActivityGroupMessage,
 }).make({
-  init: () => ({ open: false }),
+  init: () => ({ open: false, leaving: null }),
+  onPropsChange: (props, previous) =>
+    previous.active && !props.active
+      ? ActivityGroupMessage.FinishedActivity({ step: stepLine(previous.items, previous.cwd) })
+      : undefined,
+  subscriptions: ({ model }) => [
+    model.leaving !== null && Subscription.make("reveal", afterReveal(ActivityGroupMessage.FinishedReveal())),
+  ],
   update: {
-    ToggledActivity: ($, { open }) => $.evolve({ open }),
+    ToggledActivity: ($, { open }) => $.evolve({ open, leaving: null }),
     ClickedCollapse: ($) => $.evolve({ open: false }).run(returnToLine),
+    // An open group's line has said what was done in all along.
+    FinishedActivity: ($, { step }) => $.evolve({ leaving: $.model.open ? null : step }),
+    FinishedReveal: ($) => $.evolve({ leaving: null }),
   },
-  view: (h, { open }) => {
+  view: (h, { open, leaving }) => {
     const { items, startedAt, active, provider, cwd } = h.props;
     return h.details
       .attr("data-testid", "activity")
@@ -75,7 +94,10 @@ export const ActivityGroup = Html.component({
             active && LoadingIcon(h, { size: 14 }).class("text-cy"),
             active && !open
               ? CurrentStep(h, items, cwd)
-              : ActivityTotals(h, items, active ? null : activityDuration(items, startedAt)),
+              : ActivityTotals(h, items, {
+                  duration: active ? null : activityDuration(items, startedAt),
+                  leaving: active ? null : leaving,
+                }),
             h.span.attr("aria-hidden", "true").class(chevronClass).children(ChevronIcon(h)),
           ),
         open &&
@@ -89,23 +111,48 @@ export const ActivityGroup = Html.component({
   },
 });
 
-/** `span`s: what the agent does right now, and to what. */
+/** `span`: what the agent does right now, and to what. */
 const CurrentStep = <M>(h: Html.H<M>, items: ReadonlyArray<ActivityItem>, cwd: string) => {
-  const { label, subject } = currentStep(items, cwd);
-  return [
-    h.span.key("label").class("shrink-0").children(label),
-    subject !== null && h.span.key("subject").attr("title", subject).class("min-w-0 truncate").children(subject),
-  ];
+  const text = stepLine(items, cwd);
+  return h.span
+    .key("step")
+    .attr("title", text)
+    .class("min-w-0")
+    .children(StepText(h, { key: "step", props: { text } }));
 };
 
-/** `span`s: how much was done, how long it took, and how many calls failed. */
-const ActivityTotals = <M>(h: Html.H<M>, items: ReadonlyArray<ActivityItem>, duration: string | null) => {
+/**
+ * How much was done, how long it took, and how many calls failed, all of which a slit leaves behind it in the place of
+ * the last step (`leaving`).
+ *
+ * ```
+ * span totals
+ * ├─ span
+ * │  ├─ span  (how much)
+ * │  ├─ span  (how long)
+ * │  └─ span  (how many failed)
+ * └─ LeavingText
+ * ```
+ */
+const ActivityTotals = <M>(
+  h: Html.H<M>,
+  items: ReadonlyArray<ActivityItem>,
+  { duration, leaving }: { readonly duration: string | null; readonly leaving: string | null },
+) => {
   const { text, failed } = summarizeActivity(items);
-  return [
-    h.span.key("totals").class("min-w-0").children(text),
-    duration !== null && h.span.key("duration").class("shrink-0 text-xs tabular-nums").children(duration),
-    failed > 0 && h.span.key("failed").class("shrink-0 text-xs text-re-tx").children(`失敗 ${failed} 件`),
-  ];
+  return h.span
+    .key("totals")
+    .class("min-w-0 grid grid-cols-[minmax(0,max-content)]")
+    .children(
+      h.span
+        .class("min-w-0 flex items-center gap-2", slitPlaceClass, leaving !== null && "slit-arriving")
+        .children(
+          h.span.class("min-w-0").children(text),
+          duration !== null && h.span.class("shrink-0 text-xs tabular-nums").children(duration),
+          failed > 0 && h.span.class("shrink-0 text-xs text-re-tx").children(`失敗 ${failed} 件`),
+        ),
+      leaving !== null && LeavingText(h, leaving),
+    );
 };
 
 /** Closes the group from its end, without the way back up to its line. */

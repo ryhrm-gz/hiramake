@@ -14,6 +14,7 @@ import { Elapsed } from "./Elapsed";
 import { secondsBetween } from "./lib/activity";
 import { agentLineClass } from "./lib/styles";
 import { threadStep } from "./lib/subagents";
+import { StepText } from "./StepText";
 import { AgentLineChevron } from "./SubagentLine";
 
 const DelegateLineMessage = UiSchema.TaggedEnum({ Clicked: {} });
@@ -62,7 +63,11 @@ export const DelegateLine = Html.component({
         ProviderLogo(h, provider, { size: "14px", label: providerLabel(provider) }),
         h.span.attr("title", title).class("min-w-0 truncate text-tx").children(title),
         h.span.class("shrink-0", subagentBadgeClass).children(model),
-        step !== undefined && h.span.attr("title", step).class("flex-1 min-w-0 truncate text-xs").children(step),
+        step !== undefined &&
+          h.span
+            .attr("title", step)
+            .class("flex-1 min-w-0 text-xs")
+            .children(StepText(h, { key: `step:${item.id}`, props: { text: step } })),
         AgentLineChevron(h),
         DelegateEnd(h, item),
       );

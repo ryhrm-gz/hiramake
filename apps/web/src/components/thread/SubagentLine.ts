@@ -9,6 +9,7 @@ import { Elapsed } from "./Elapsed";
 import { secondsBetween } from "./lib/activity";
 import { agentLineClass } from "./lib/styles";
 import { subagentOf } from "./lib/subagents";
+import { StepText } from "./StepText";
 import chevronRightSvg from "../icon/svg/chevron-right.svg" with { type: "text" };
 import sparklesSvg from "../icon/svg/sparkles.svg" with { type: "text" };
 
@@ -34,7 +35,11 @@ export const SubagentLine = <M>(
       h.span.class("sr-only").children("サブエージェント"),
       h.span.attr("title", name).class("min-w-0 truncate text-tx").children(name),
       type !== null && h.span.class("shrink-0", subagentBadgeClass).children(type),
-      step !== undefined && h.span.attr("title", step).class("flex-1 min-w-0 truncate text-xs").children(step),
+      step !== undefined &&
+        h.span
+          .attr("title", step)
+          .class("flex-1 min-w-0 text-xs")
+          .children(StepText(h, { key: `step:${item.toolUseId}`, props: { text: step } })),
       AgentLineChevron(h),
       SubagentEnd(h, item),
     );
