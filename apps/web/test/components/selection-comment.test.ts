@@ -63,6 +63,6 @@ test("a message shows the passages it quotes apart from its comments", () => {
     const item = userMessage("> It works.\n\nDoes it?");
     const s = yield* HtmlScene.make(TimelineItemView, { item, provider: "claude", cwd: "/repo", mentionable: [] });
     s.expect(Locator.tag("blockquote")).toHaveText("It works.");
-    s.expect(HtmlLocator.role("article")).toHaveText(/It works\.Does it\?$/);
+    s.expect(HtmlLocator.role("article")).toHaveText(/It works\.Does it\?\d{1,2}:\d{2}$/);
   }).pipe(Effect.scoped, Effect.runSync);
 });

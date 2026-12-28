@@ -7,7 +7,7 @@ import { GIT_OPERATION_LABELS } from "../git/lib/gitOperations";
 import { defineIcon } from "../icon/Icon";
 import { edgeIconButtonClass } from "../kit/lib/styles";
 import { ShowGitPrompt } from "./lib/GitPromptMounts";
-import { userCardClass } from "./lib/styles";
+import { userCardClass, userEntryClass } from "./lib/styles";
 import infoSvg from "../icon/svg/info.svg" with { type: "text" };
 
 const InfoIcon = defineIcon(infoSvg, { size: 16 });
@@ -43,7 +43,7 @@ export const GitActionMessage = Html.component({
     ClosedPrompt: ($) => $.evolve({ open: false }),
   },
   view: (h, { open }) =>
-    h.article.class("relative", userCardClass).children(
+    h.article.class("relative mb-1", userEntryClass, userCardClass).children(
       h.span.attr("data-testid", "msg-role").class("sr-only").children("あなた"),
       Button(h, { onPress: GitActionMessageMessage.ClickedPrompt() })
         .attrs({

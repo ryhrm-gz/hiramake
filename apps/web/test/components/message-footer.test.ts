@@ -5,21 +5,22 @@ import { Component, type Mount, type View } from "effect/ui";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import { menuItem, ShowMenu } from "../../src/components/kit/lib/ShowMenu";
+import { CopyMessageButton } from "../../src/components/thread/CopyMessageButton";
 import { ForwardMenu, ForwardMenuEvents } from "../../src/components/thread/ForwardMenu";
 import { MessageFooter, MessageFooterEvents } from "../../src/components/thread/MessageFooter";
 import { TimelineItemView } from "../../src/components/thread/TimelineItem";
 import { threadCommandsLayer } from "../../src/fixtures/commands";
 import { liveThreadsLayer } from "../../src/fixtures/live";
-import { assistantMessage, at, forwardTargets, turnSummary } from "../../src/fixtures/workspace";
+import { assistantMessage, at, forwardTargets, turnSummary, userMessage } from "../../src/fixtures/workspace";
 import { CommandError, CopyText, ShowToast } from "../../src/services/Commands";
 import { childProps, hasChild, mountArgs } from "./lib/scene";
 
 const copy = HtmlLocator.role("button", { name: "メッセージをコピー" });
 const props = { provider: "claude", cwd: "/repo", mentionable: [] } as const;
 
-test("MessageFooter copies the message as it was written, and tells whether it did", () => {
+test("CopyMessageButton copies the message as it was written, and tells whether it did", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(MessageFooter, { text: "**Done**", at: at(5) });
+    const s = yield* HtmlScene.make(CopyMessageButton, { text: "**Done**" });
     s.click(copy).expectExact(CopyText);
     expect(s.pending[0]?.command.args).toEqual({ text: "**Done**" });
     s.resolve(CopyText, { text: "**Done**" }).expectExact(ShowToast);
@@ -110,6 +111,15 @@ test("a reply has its footer once it is written, with the figures of the turn it
     expect(childProps(s, MessageFooter, "footer")).toEqual({ text: "Done", at: item.at, summary });
   }).pipe(Effect.scoped, Effect.runSync);
 });
+
+test("a message of the user has the time and a button that copies it, but no button without any text", () =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(TimelineItemView, { ...props, item: userMessage("**Fix** the bug") });
+    expect(childProps(s, CopyMessageButton, "copy")).toEqual({ text: "**Fix** the bug" });
+    s.expect(Locator.testId("user-message-footer")).toHaveText(/^\d{1,2}:\d{2}$/);
+    s.props({ ...props, item: userMessage("") });
+    expect(hasChild(s, CopyMessageButton)).toBe(false);
+  }).pipe(Effect.scoped, Effect.runPromise));
 
 test("the footer shows the time, and the turn's duration and cost but not that it completed", () =>
   Effect.gen(function* () {

@@ -21,9 +21,11 @@ export const TIMELINE_ID = "timeline";
 /** A passage that a message quotes. */
 export const quoteClass = "border-l-2 border-ui-3 pl-2.5 text-tx-2";
 
-/** The card of a message the user sent: at the column's right, as wide as what is in it, and never as wide as a reply. */
-export const userCardClass =
-  "ml-auto w-fit max-w-[80%] mt-4 first:mt-0 mb-1 rounded-2xl py-2.5 px-4 border border-ui bg-bg-2";
+/** A message the user sent: at the column's right, as wide as what is in it, and never as wide as a reply. */
+export const userEntryClass = "ml-auto w-fit max-w-[80%] mt-4 first:mt-0";
+
+/** The card of such a message. */
+export const userCardClass = "rounded-2xl py-2.5 px-4 border border-ui bg-bg-2";
 
 /** The card in the composer's place, where a thread takes no messages. */
 export const noticeCardClass = "rounded-2xl border border-ui bg-bg-2 text-tx-2 text-sm";
@@ -53,6 +55,9 @@ export const chipClass = (tone: keyof typeof CHIP_TONES = "neutral"): string =>
 /** What an entry of the timeline (`group/entry`) shows only while the pointer or the keyboard is on it, or a menu of it is open. */
 export const shownOnEntryHoverClass =
   "opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover/entry:opacity-100 has-focus-visible:opacity-100 has-aria-expanded:opacity-100";
+
+/** The line below a message with what can be done with it. Its room is always kept, so that nothing moves. */
+export const messageFooterClass = `flex items-center gap-2.5 -mb-2 text-xs text-tx-2 tabular-nums select-none ${shownOnEntryHoverClass}`;
 
 /** The line of an agent that works for the thread's own, such as a subagent. */
 export const agentLineClass = `group/agent flex items-center gap-2 w-full min-h-5 px-2 rounded-lg text-start text-sm text-tx-2 cursor-pointer hover:text-tx ${focusRingClass}`;

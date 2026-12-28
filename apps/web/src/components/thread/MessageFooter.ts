@@ -1,28 +1,17 @@
 import { Schema } from "effect";
-import { Command, UiSchema } from "effect/ui";
+import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Button } from "effect/ui/kit";
-import { CopyText, ShowToast } from "../../services/Commands";
 import { TurnSummaryItem } from "../../state/Timeline";
-import { defineIcon } from "../icon/Icon";
 import { clockTime } from "../kit/lib/clockTime";
-import { iconButtonClass } from "../kit/lib/styles";
-import { withTip } from "../kit/Tip";
-import { shownOnEntryHoverClass } from "./lib/styles";
+import { messageFooterClass } from "./lib/styles";
 import { ForwardedReply } from "./lib/forwarding";
+import { CopyMessageButton } from "./CopyMessageButton";
 import { ForwardMenu } from "./ForwardMenu";
 import { TurnFigures } from "./TurnFigures";
-import copySvg from "../icon/svg/copy.svg" with { type: "text" };
-
-const CopyIcon = defineIcon(copySvg, { size: 14 });
 
 const MessageFooterMessage = UiSchema.TaggedEnum({
-  ClickedCopy: {},
-  SucceededCopy: {},
-  FailedCopy: { message: Schema.String },
   PickedTarget: { to: Schema.NullOr(Schema.String) },
 });
-type MessageFooterMessage = typeof MessageFooterMessage.Type;
 
 export const MessageFooterEvents = UiSchema.TaggedEnum({
   Forwarded: ForwardedReply.fields,
@@ -34,7 +23,7 @@ export const MessageFooterEvents = UiSchema.TaggedEnum({
  *
  * ```
  * div message-footer
- * ├─ CopyButton
+ * ├─ CopyMessageButton
  * ├─ ForwardMenu
  * ├─ time
  * └─ TurnFigures (below the last reply of a turn that completed)
@@ -57,17 +46,6 @@ export const MessageFooter = Html.component({
 }).make({
   init: () => null,
   update: {
-    ClickedCopy: ($) =>
-      $.run(
-        CopyText.make({ text: $.props.text }).pipe(
-          Command.match({
-            onSuccess: () => MessageFooterMessage.SucceededCopy(),
-            onFailure: ({ message }) => MessageFooterMessage.FailedCopy({ message }),
-          }),
-        ),
-      ),
-    SucceededCopy: ($) => $.run(ShowToast.make({ id: "copied-message", title: "メッセージをコピーしました" })),
-    FailedCopy: ($, { message }) => $.run(ShowToast.make({ id: "copied-message", title: message })),
     PickedTarget: ($, { to }) => {
       const { threadId, text } = $.props;
       return threadId === undefined ? $.model : $.emit(MessageFooterEvents.Forwarded({ from: threadId, to, text }));
@@ -77,9 +55,9 @@ export const MessageFooter = Html.component({
     const { at, threadId, summary } = h.props;
     return h.div
       .attr("data-testid", "message-footer")
-      .class("flex items-center gap-2.5 -ml-1.75 -mb-2 text-xs text-tx-2 tabular-nums select-none", shownOnEntryHoverClass)
+      .class("-ml-1.75", messageFooterClass)
       .children(
-        CopyButton(h),
+        h.span.class("inline-flex -mr-1.5").children(CopyMessageButton(h, { key: "copy", props: { text: h.props.text } })),
         threadId !== undefined &&
           ForwardMenu(h, {
             key: "forward",
@@ -91,15 +69,3 @@ export const MessageFooter = Html.component({
       );
   },
 });
-
-const CopyButton = (h: Html.H<MessageFooterMessage>) =>
-  withTip(h, {
-    key: "copy-message",
-    label: "メッセージをコピー",
-    // The app draws the composer over the page, right below the last reply.
-    side: "top",
-    trigger: Button(h, { onPress: MessageFooterMessage.ClickedCopy() })
-      .attr("aria-label", "メッセージをコピー")
-      .class(iconButtonClass(), "shrink-0 -mr-1.5")
-      .children(CopyIcon(h)),
-  });

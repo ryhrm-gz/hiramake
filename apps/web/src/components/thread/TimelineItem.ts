@@ -20,6 +20,7 @@ import {
 import { providerLabel } from "../../state/WorkspaceState";
 import { COMMENTABLE } from "../comment/lib/commentable";
 import { AttachmentView } from "./AttachmentView";
+import { CopyMessageButton } from "./CopyMessageButton";
 import { DelegateLine, DelegateReportLine } from "./DelegateLine";
 import { GitActionMessage } from "./GitActionMessage";
 import { renderMarkdown } from "./MarkdownView";
@@ -37,16 +38,19 @@ import { isSubagentCall, parsedToolCall, toolSources, toolSubject, toolVerb } fr
 import { ForwardedReply } from "./lib/forwarding";
 import { mentionedName } from "./lib/modelMenu";
 import { formatTokens } from "./lib/tokens";
-import { edgeIconButtonClass } from "../kit/lib/styles";
+import { clockTime } from "../kit/lib/clockTime";
+import { iconButtonClass } from "../kit/lib/styles";
 import { withTip } from "../kit/Tip";
 import {
   chipClass,
   errorNoticeClass,
   foldChevronMotionClass,
   foldContentClass,
+  messageFooterClass,
   quoteClass,
   shownOnEntryHoverClass,
   userCardClass,
+  userEntryClass,
 } from "./lib/styles";
 import arrowBackSvg from "../icon/svg/arrow-back.svg" with { type: "text" };
 import bulbSvg from "../icon/svg/bulb.svg" with { type: "text" };
@@ -74,8 +78,7 @@ const TodoIcon = defineIcon(listCheckSvg, { size: 14 });
 const QuestionIcon = defineIcon(questionSvg, { size: 14 });
 const ArtifactIcon = defineIcon(photoSvg, { size: 14 });
 const ToolIcon = defineIcon(toolSvg, { size: 14 });
-const BackIcon = defineIcon(arrowBackSvg, { size: 12 });
-
+const BackIcon = defineIcon(arrowBackSvg, { size: 14 });
 
 /** The chevron that closes a tool call's `<summary>`: shown on hover, and turned down while its `group/fold` is open. */
 const foldChevronClass = `${foldChevronMotionClass} group-hover/fold:opacity-100 group-open/fold:opacity-100 group-open/fold:rotate-90`;
@@ -222,8 +225,13 @@ const senderLabel = ({ fromThread, delegated }: UserMessageItem): string | null 
 };
 
 /**
- * `article`: the user's message and its files, in a card at the right. One that an agent sent says so. With `onRewind`,
- * the card has a button on its edge that takes the thread back to before the message.
+ * The user's message and its files, in a card at the right. One that an agent sent says so.
+ *
+ * ```
+ * article
+ * ├─ div card
+ * └─ UserMessageFooter
+ * ```
  */
 const UserMessage = <M>(
   h: Html.H<M>,
@@ -231,43 +239,65 @@ const UserMessage = <M>(
   provider: ProviderKind,
   { onRewind, ...names }: Names<M> & { readonly onRewind?: M | undefined },
 ) =>
-  h.article.class("group/entry relative", userCardClass).children(
-    onRewind !== undefined && RewindButton(h, onRewind),
-    h.span
-      .attr("data-testid", "msg-role")
-      .class(senderLabel(item) !== null ? "block mb-1 text-xs text-tx-2" : "sr-only")
-      .children(senderLabel(item) ?? "あなた"),
-    item.attachments.length > 0 &&
-      h.ul
-        .attr("aria-label", "添付ファイル")
-        .class("flex flex-wrap items-end gap-2 pt-1 pb-1.5")
-        .children(
-          item.attachments.map((attachment) =>
-            h.li
-              .key(attachment.id)
-              .class("max-w-full")
-              .children(AttachmentView(h, attachment)),
+  h.article.class("group/entry flex flex-col items-end", userEntryClass).children(
+    h.div.class("max-w-full", userCardClass).children(
+      h.span
+        .attr("data-testid", "msg-role")
+        .class(senderLabel(item) !== null ? "block mb-1 text-xs text-tx-2" : "sr-only")
+        .children(senderLabel(item) ?? "あなた"),
+      item.attachments.length > 0 &&
+        h.ul
+          .attr("aria-label", "添付ファイル")
+          .class("flex flex-wrap items-end gap-2 pt-1 pb-1.5")
+          .children(
+            item.attachments.map((attachment) =>
+              h.li
+                .key(attachment.id)
+                .class("max-w-full")
+                .children(AttachmentView(h, attachment)),
+            ),
           ),
-        ),
-    item.text !== "" && UserText(h, item.text, provider, names),
+      item.text !== "" && UserText(h, item.text, provider, names),
+    ),
+    UserMessageFooter(h, item, onRewind),
   );
 
-/** `span`: the button on the edge of a message's card, there while the pointer or the keyboard is on the card. */
-const RewindButton = <M>(h: Html.H<M>, onPress: M) =>
-  h.span
-    .key("rewind")
-    .class("absolute -left-2.5 inset-y-0 my-auto size-5 flex", shownOnEntryHoverClass)
+/**
+ * What the pointer on a user's message shows below its card. The buttons are at the card's end, as those of a reply are
+ * at its start. With `onRewind`, one of them takes the thread back to before the message.
+ *
+ * ```
+ * div user-message-footer
+ * ├─ time
+ * └─ span
+ *    ├─ RewindButton
+ *    └─ CopyMessageButton (with any text)
+ * ```
+ */
+const UserMessageFooter = <M>(h: Html.H<M>, { text, at }: UserMessageItem, onRewind: M | undefined) =>
+  h.div
+    .attr("data-testid", "user-message-footer")
+    .class("min-h-7", messageFooterClass)
     .children(
-      withTip(h, {
-        key: "rewind",
-        label: "ここまで巻き戻す",
-        side: "top",
-        trigger: Button(h, { onPress })
-          .attr("aria-label", "ここまで巻き戻す")
-          .class(edgeIconButtonClass)
-          .children(BackIcon(h)),
-      }),
+      h.time.attr("datetime", at).children(clockTime(new Date(at))),
+      h.span
+        .class("inline-flex gap-1 -mx-1.75")
+        .children(
+          onRewind !== undefined && RewindButton(h, onRewind),
+          text !== "" && CopyMessageButton(h, { key: "copy", props: { text } }),
+        ),
     );
+
+const RewindButton = <M>(h: Html.H<M>, onPress: M) =>
+  withTip(h, {
+    key: "rewind",
+    label: "ここまで巻き戻す",
+    side: "top",
+    trigger: Button(h, { onPress })
+      .attr("aria-label", "ここまで巻き戻す")
+      .class(iconButtonClass(), "shrink-0")
+      .children(BackIcon(h)),
+  });
 
 /**
  * `div`: what the user wrote, with a chip for the skill it starts with and for each model and thread it names, and a
