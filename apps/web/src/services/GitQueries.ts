@@ -7,6 +7,7 @@ import {
   GitMerge,
   GitPush,
   GitStatus,
+  GitTurnChanges,
 } from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";
 import { CommandError, orCommandError } from "./Commands";
@@ -63,12 +64,40 @@ export class WorktreeGitBranchChanges extends Query.Service<WorktreeGitBranchCha
   );
 }
 
+/**
+ * What changed in a thread's folder during its last turn, until now while that runs. Null where nothing was kept of the
+ * folder at the turn's start: before the thread's first turn, and outside a repository.
+ */
+export class ThreadTurnChanges extends Query.Service<ThreadTurnChanges>()("hiramake/web/ThreadTurnChanges", {
+  args: { threadId: Schema.String },
+  success: Schema.NullOr(GitTurnChanges),
+  error: CommandError,
+  staleTime: "3 seconds",
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return ({ threadId }) =>
+        client.getGitTurnChanges({ query: { threadId } }).pipe(
+          Effect.catchTag("TurnNotRecorded", () => Effect.succeed(null)),
+          orCommandError,
+        );
+    }),
+  );
+}
+
+/** A turn of a thread. */
+export const TurnRef = Schema.Struct({ threadId: Schema.String, turnId: Schema.String });
+export type TurnRef = typeof TurnRef.Type;
+
 export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("hiramake/web/WorktreeGitDiff", {
   args: {
     path: Schema.String,
     file: Schema.String,
     origPath: Schema.NullOr(Schema.String),
     scope: GitDiffScope,
+    /** The turn whose changes the file is among, for `turn`. */
+    turn: Schema.NullOr(TurnRef),
   },
   success: GitFileDiff,
   error: CommandError,
@@ -77,18 +106,19 @@ export class WorktreeGitDiff extends Query.Service<WorktreeGitDiff>()("hiramake/
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ path, file, origPath, scope }) =>
+      return ({ path, file, origPath, scope, turn }) =>
         client
-          .getGitDiff({ query: { path, file, scope, ...(origPath !== null ? { origPath } : {}) } })
+          .getGitDiff({ query: { path, file, scope, ...(origPath !== null ? { origPath } : {}), ...turn } })
           .pipe(orCommandError);
     }),
   );
 }
 
-/** Everything read of one worktree: its git status, diffs and files. */
+/** Everything read of one worktree: its git status, diffs and files. A turn's changes are read by its thread. */
 const worktreeReads = (path: string) => [
   WorktreeGitStatus.entry({ path }),
   WorktreeGitBranchChanges.entry({ path }),
+  ThreadTurnChanges,
   WorktreeGitDiff,
   WorktreeFileList.entry({ path }),
   WorktreeFileContent,
@@ -98,6 +128,7 @@ const worktreeReads = (path: string) => [
 export const allWorktreeReads = [
   WorktreeGitStatus,
   WorktreeGitBranchChanges,
+  ThreadTurnChanges,
   WorktreeGitDiff,
   WorktreeFileList,
   WorktreeFileContent,

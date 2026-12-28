@@ -41,6 +41,7 @@ import {
   PushBranch,
   RefreshAllWorktreeGit,
   RefreshWorktreeGit,
+  ThreadTurnChanges,
   WorktreeGitBranchChanges,
   WorktreeGitDiff,
   WorktreeGitStatus,
@@ -243,6 +244,7 @@ const AppDef = Html.component({
           connected,
           active: path === shownPath && shownPanelTab === "changes",
           commentable: tabToWriteIn($.model, workspace, path) !== null,
+          threadId: shownThreadIn($.model, path),
         }),
         onEmit: {
           Commented: ({ passage, comment, send }, path) =>
@@ -262,6 +264,12 @@ const AppDef = Html.component({
 });
 
 /** The worktree's active tab, if a message can be written in it. */
+/** The thread in the worktree's active tab, or null where that is a composer for a new one. */
+const shownThreadIn = (model: AppModel, path: string): string | null => {
+  const active = activeTabOf(effectiveTabs(model.tabs, path));
+  return active?._tag === "Thread" ? active.threadId : null;
+};
+
 const tabToWriteIn = (model: AppModel, workspace: WorkspaceState, path: string): Tab | null => {
   const active = activeTabOf(effectiveTabs(model.tabs, path));
   if (active === undefined || active._tag === "NewThread") return active ?? null;
@@ -1467,6 +1475,7 @@ const AppDomainLive = Layer.mergeAll(
   Layer.mergeAll(
     ProviderModels.layer,
     WorktreeGitBranchChanges.layer,
+    ThreadTurnChanges.layer,
     WorktreeGitDiff.layer,
     LivePullRequest.layer,
     RefreshPullRequest.layer,

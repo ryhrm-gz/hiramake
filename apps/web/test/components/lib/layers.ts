@@ -29,6 +29,7 @@ import {
   PushBranch,
   RefreshAllWorktreeGit,
   RefreshWorktreeGit,
+  ThreadTurnChanges,
   WorktreeGitBranchChanges,
   WorktreeGitDiff,
   WorktreeGitStatus,
@@ -66,6 +67,7 @@ export const unusedGitLayers = Layer.mergeAll(
   WorktreeGitStatus.toLayer(({ path }) => Effect.succeed(makeGitStatus(path))),
   pullRequestLayer({ pullRequest: null, problem: null }),
   WorktreeGitBranchChanges.toLayer(() => Effect.die("unused")),
+  ThreadTurnChanges.toLayer(() => Effect.die("unused")),
   WorktreeGitDiff.toLayer(({ file, scope }) =>
     Effect.succeed({ file, scope, patch: "", binary: false, truncated: false }),
   ),

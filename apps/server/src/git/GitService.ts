@@ -62,7 +62,7 @@ export class GitService extends Context.Service<
       readonly path: string;
       readonly file: string;
       readonly origPath?: string | undefined;
-      readonly scope: GitDiffScope;
+      readonly scope: Exclude<GitDiffScope, "turn">;
     }): Effect.Effect<GitFileDiff, GitDiffError>;
     /** Pushes the checked-out branch to the branch of the same name on its remote, and never by force. */
     push(path: string): Effect.Effect<GitPush, PushError>;
@@ -237,7 +237,7 @@ export class GitService extends Context.Service<
           readonly path: string;
           readonly file: string;
           readonly origPath?: string | undefined;
-          readonly scope: GitDiffScope;
+          readonly scope: Exclude<GitDiffScope, "turn">;
         }) {
           const target = yield* resolveTarget(input.path);
           const { file, origPath, scope } = input;

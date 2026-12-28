@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BunServices } from "@effect/platform-bun";
@@ -655,6 +664,77 @@ test("diff takes a file's name as it is, and fails for a repository inside the r
       expect((yield* Effect.flip(git.diff({ cwd: repo, file: "nested/", scope: "untracked" })))._tag).toBe("GitError");
       writeFileSync(join(repo, "empty.txt"), "");
       expect((yield* git.diff({ cwd: repo, file: "empty.txt", scope: "untracked" })).patch).toContain("new file mode");
+    }),
+  ));
+
+test("a checkpoint has the untracked files too, changes nothing, and can be gone back to", () =>
+  withGit((git, repo) =>
+    Effect.gen(function* () {
+      writeFileSync(join(repo, ".gitignore"), "ignored.txt\n");
+      writeFileSync(join(repo, "tracked.txt"), "line1\nmine\n");
+      writeFileSync(join(repo, "notes.txt"), "old\n");
+      writeFileSync(join(repo, "ignored.txt"), "kept\n");
+      runGit(repo, "add", "tracked.txt");
+      const status = runGit(repo, "status", "--porcelain");
+      const before = yield* git.checkpoint(repo);
+      expect(runGit(repo, "status", "--porcelain")).toBe(status);
+      expect(runGit(repo, "ls-tree", "-r", "--name-only", before).split("\n")).toEqual([
+        ".gitignore",
+        "delete-me.txt",
+        "notes.txt",
+        "rename-src.txt",
+        "tracked.txt",
+      ]);
+      expect(yield* git.changesBetween(repo, before, yield* git.checkpoint(repo))).toEqual([]);
+
+      writeFileSync(join(repo, "tracked.txt"), "line1\nmine\ntheirs\n");
+      writeFileSync(join(repo, "notes.txt"), "new\n");
+      rmSync(join(repo, "delete-me.txt"));
+      mkdirSync(join(repo, "made"));
+      writeFileSync(join(repo, "made/new.txt"), "new\n");
+      writeFileSync(join(repo, "ignored.txt"), "changed\n");
+      runGit(repo, "add", "notes.txt");
+      runGit(repo, "commit", "-q", "-m", "theirs", "--", "notes.txt");
+      const after = yield* git.checkpoint(repo);
+      const changes = yield* git.changesBetween(repo, before, after);
+      expect(changes.map(({ kind, path, additions, deletions }) => [kind, path, additions, deletions])).toEqual([
+        ["deleted", "delete-me.txt", 0, 1],
+        ["added", "made/new.txt", 1, 0],
+        ["modified", "notes.txt", 1, 1],
+        ["modified", "tracked.txt", 1, 0],
+      ]);
+      const { patch } = yield* git.diff({ cwd: repo, file: "notes.txt", scope: { since: before, until: after } });
+      expect(patch).toContain("-old\n+new");
+
+      const head = runGit(repo, "rev-parse", "HEAD");
+      const staged = runGit(repo, "diff", "--cached", "--name-only");
+      const undone = yield* git.restoreCheckpoint(repo, before);
+      expect(yield* git.changesBetween(repo, after, undone)).toEqual([]);
+      expect(readFileSync(join(repo, "tracked.txt"), "utf8")).toBe("line1\nmine\n");
+      expect(readFileSync(join(repo, "notes.txt"), "utf8")).toBe("old\n");
+      expect(readFileSync(join(repo, "delete-me.txt"), "utf8")).toBe("bye\n");
+      expect(existsSync(join(repo, "made/new.txt"))).toBe(false);
+      expect(readFileSync(join(repo, "ignored.txt"), "utf8")).toBe("changed\n");
+      // Neither the commits nor what is staged went with it.
+      expect(runGit(repo, "rev-parse", "HEAD")).toBe(head);
+      expect(runGit(repo, "diff", "--cached", "--name-only")).toBe(staged);
+      expect(yield* git.changesBetween(repo, before, yield* git.checkpoint(repo))).toEqual([]);
+    }),
+  ));
+
+test("refs keep checkpoints, the newest first, until they are deleted", () =>
+  withGit((git, repo) =>
+    Effect.gen(function* () {
+      const first = yield* git.checkpoint(repo);
+      yield* git.setRef(repo, "refs/hiramake/turns/t1/a/start", first);
+      yield* git.setRef(repo, "refs/hiramake/turns/t2/b/start", first);
+      expect(yield* git.resolveRef(repo, "refs/hiramake/turns/t1/a/start")).toBe(first);
+      expect(yield* git.resolveRef(repo, "refs/hiramake/turns/t1/a/end")).toBeUndefined();
+      expect([...(yield* git.listRefs(repo, "refs/hiramake/turns/t1/"))]).toEqual(["refs/hiramake/turns/t1/a/start"]);
+      // No branch or tag is made, so nothing of it is pushed or listed.
+      expect(runGit(repo, "branch", "--list")).toBe("* main");
+      yield* git.deleteRefs(repo, yield* git.listRefs(repo, "refs/hiramake/turns/"));
+      expect(yield* git.listRefs(repo, "refs/hiramake/")).toEqual([]);
     }),
   ));
 

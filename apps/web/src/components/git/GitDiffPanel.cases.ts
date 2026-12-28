@@ -19,7 +19,7 @@ import { GitDiffPanelNoDeps } from "./GitDiffPanel";
 import { uncommittedGroups } from "./lib/diffEntries";
 import { GitDiffPanelMessage } from "./lib/GitDiffPanelModel";
 
-const props = { path: FIXTURE_CWD, connected: true, active: true, commentable: true };
+const props = { path: FIXTURE_CWD, connected: true, active: true, commentable: true, threadId: null };
 
 const mixedFiles = [
   modifiedFile("apps/desktop/src/renderer/App.ts", 5, 2),
@@ -74,6 +74,21 @@ export const GitDiffPanelCases = Case.make(GitDiffPanelNoDeps, {
     props,
     messages: [GitDiffPanelMessage.PickedView({ view: "branch" })],
     layer: gitLayer({ status: branchStatus, branchFiles }),
+  },
+  turn: {
+    props: { ...props, threadId: "thread-1" },
+    messages: [GitDiffPanelMessage.PickedView({ view: "turn" })],
+    layer: gitLayer({ status: branchStatus, turn: { running: false, files: branchFiles.slice(0, 3) } }),
+  },
+  turnUnchanged: {
+    props: { ...props, threadId: "thread-1" },
+    messages: [GitDiffPanelMessage.PickedView({ view: "turn" })],
+    layer: gitLayer({ status: branchStatus, turn: { running: true, files: [] } }),
+  },
+  turnNotRecorded: {
+    props: { ...props, threadId: "thread-1" },
+    messages: [GitDiffPanelMessage.PickedView({ view: "turn" })],
+    layer: gitLayer({ status: branchStatus }),
   },
   branchUnchanged: {
     props,

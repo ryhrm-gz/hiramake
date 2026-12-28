@@ -28,6 +28,8 @@ export const DiffHeader = (
   options: {
     readonly status: GitStatus | null;
     readonly view: DiffView;
+    /** Whether a thread is shown whose last turn can be picked. */
+    readonly hasThread: boolean;
     /** The files shown; null while they load. */
     readonly entries: ReadonlyArray<DiffFileEntry> | null;
     readonly connected: boolean;
@@ -39,7 +41,7 @@ export const DiffHeader = (
     h.div
       .class("min-w-0 flex items-center gap-2 text-xs")
       .children(
-        ViewPicker(h, options.view, options.status?.baseBranch ?? null),
+        ViewPicker(h, options.view, options.hasThread, options.status?.baseBranch ?? null),
         options.entries !== null && LineStats(h, totalStats(options.entries)),
         options.status !== null && Branch(h, options.status),
       ),
@@ -53,22 +55,25 @@ export const DiffHeader = (
     ),
   );
 
-/** Picks which changes to show, or just names them when there is no base branch to compare with. */
-const ViewPicker = (h: H, view: DiffView, baseBranch: string | null) =>
-  baseBranch === null
-    ? h.h2.class("shrink-0").children("未コミット")
-    : selectMenu(h, {
-        key: "view",
-        label: "表示する変更",
-        labelClass: "sr-only",
-        fieldClass: "shrink-0 max-w-1/2 -ml-2 flex",
-        value: view,
-        options: [
-          { value: "uncommitted", label: "未コミット" },
-          { value: "branch", label: `${baseBranch} との差分` },
-        ],
-        onPick: (value) => GitDiffPanelMessage.PickedView({ view: value === "branch" ? "branch" : "uncommitted" }),
-      });
+/** Picks which changes to show, or just names them when there is nothing else to pick. */
+const ViewPicker = (h: H, view: DiffView, hasThread: boolean, baseBranch: string | null) => {
+  const options: ReadonlyArray<{ readonly value: DiffView; readonly label: string }> = [
+    ...(hasThread ? [{ value: "turn" as const, label: "このターン" }] : []),
+    { value: "uncommitted", label: "未コミット" },
+    ...(baseBranch !== null ? [{ value: "branch" as const, label: `${baseBranch} との差分` }] : []),
+  ];
+  if (options.length === 1) return h.h2.class("shrink-0").children("未コミット");
+  return selectMenu(h, {
+    key: "view",
+    label: "表示する変更",
+    labelClass: "sr-only",
+    fieldClass: "shrink-0 max-w-1/2 -ml-2 flex",
+    value: view,
+    options,
+    onPick: (value) =>
+      GitDiffPanelMessage.PickedView({ view: options.find((option) => option.value === value)?.value ?? "uncommitted" }),
+  });
+};
 
 /** `span`: the branch (or detached HEAD), its distance from upstream, and its commits ahead of the base branch. */
 const Branch = (h: H, status: GitStatus) => {

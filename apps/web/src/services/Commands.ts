@@ -65,6 +65,8 @@ export const formatApiError = (err: ApiError): string => {
       return `Worktree を削除できませんでした: ${err.message}`;
     case "ThreadArchived":
       return "このスレッドの Worktree は削除されているため、メッセージを送信できません";
+    case "TurnNotRecorded":
+      return "このターンの変更は記録されていません";
     case "BaseBranchNotFound":
       return "この Worktree の分岐元ブランチが見つかりません";
     case "InvalidGitFilePath":

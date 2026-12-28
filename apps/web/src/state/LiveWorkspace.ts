@@ -5,6 +5,7 @@ import { HiramakeEvents, type EventStreamItem, reconnectSchedule, type Repositor
 import { EventFeed } from "../services/EventFeed";
 import {
   allWorktreeReads,
+  ThreadTurnChanges,
   WorktreeGitBranchChanges,
   WorktreeGitDiff,
   WorktreeGitStatus,
@@ -42,6 +43,11 @@ export const gitChangeOf = (
     // What the agent did may have reached other worktrees, as a push does.
     case "TurnCompleted":
       return "anywhere";
+    // Nothing has changed yet, but the thread's last turn is another one now.
+    case "TurnStarted": {
+      const thread = workspace.threads.get(event.threadId);
+      return thread === undefined ? null : { path: thread.cwd };
+    }
     case "ToolStarted":
       running.set(`${event.threadId}:${event.toolUseId}`, event.name);
       return null;
@@ -79,6 +85,8 @@ const invalidateGit = (changes: ReadonlyArray<GitChange>): Effect.Effect<void, n
         WorktreeGitBranchChanges.invalidate({ path }),
         WorktreeFileList.invalidate({ path }),
       ]),
+      // By thread, not by folder: there are few of them.
+      ThreadTurnChanges.invalidate(),
       WorktreeGitDiff.invalidate(),
       WorktreeFileContent.invalidate(),
     ],

@@ -327,7 +327,7 @@ export const ThreadPanelCases = Case.make(ThreadPanelNoDeps, {
       ),
       toolCall("Bash", { command: "git log --oneline -n 2000" }, sampleOutputPreview),
       assistantMessage(longMarkdown),
-      turnSummary({ costUsd: 1.2345, durationMs: 312_000 }),
+      turnSummary({ costUsd: 1.2345, durationMs: 312_000, changes: { files: 4, additions: 128, deletions: 36 } }),
     ]),
   },
   /** Two messages wait for the turn that runs. */

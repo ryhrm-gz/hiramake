@@ -2,13 +2,21 @@ import { Effect, Layer, Schedule, Schema, Stream } from "effect";
 import { Sse } from "effect/encoding";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
-import { Api, EventMessage, isImageAttachment, NotificationMessage, orderedProjects } from "@hiramake/protocol";
+import {
+  Api,
+  EventMessage,
+  isImageAttachment,
+  NotificationMessage,
+  orderedProjects,
+  TurnNotRecorded,
+} from "@hiramake/protocol";
 import { ARTIFACT_HEADERS, artifactPage, MISSING_ARTIFACT } from "../artifacts/artifactPage";
 import { ArtifactStore } from "../store/ArtifactStore";
 import { AttachmentStore } from "../store/AttachmentStore";
 import { EventStore } from "../store/EventStore";
 import { GitActionService } from "../git/GitActionService";
 import { GitService } from "../git/GitService";
+import { TurnCheckpoints } from "../git/TurnCheckpoints";
 import { HostService } from "../host/HostService";
 import { ResourceMonitor } from "../host/ResourceMonitor";
 import { CliHttpLive } from "./CliHttp";
@@ -162,13 +170,20 @@ const GitHandlers = HttpApiBuilder.group(
   "git",
   Effect.fn(function* (handlers) {
     const git = yield* GitService;
+    const turns = yield* TurnCheckpoints;
     const actions = yield* GitActionService;
     const mainWorktrees = yield* MainWorktreeSync;
     const pullRequests = yield* PullRequestService;
     return handlers.handleAll({
       getGitStatus: ({ query }) => git.getStatus(query.path),
-      getGitDiff: ({ query }) => git.getDiff(query),
+      getGitDiff: ({ query: { scope, threadId, turnId, ...query } }) =>
+        scope !== "turn"
+          ? git.getDiff({ ...query, scope })
+          : threadId === undefined || turnId === undefined
+            ? Effect.fail(new TurnNotRecorded({ threadId: threadId ?? "" }))
+            : turns.diff({ threadId, turnId, file: query.file, origPath: query.origPath }),
       getGitBranchChanges: ({ query }) => git.getBranchChanges(query.path),
+      getGitTurnChanges: ({ query }) => turns.changes(query),
       searchFiles: ({ query }) => git.searchFiles(query.path, query.query).pipe(Effect.map((entries) => ({ entries }))),
       listFiles: ({ query }) => git.listFiles(query.path).pipe(Effect.map((files) => ({ files }))),
       readFile: ({ query }) => git.readFile(query.path, query.file),

@@ -1,16 +1,24 @@
 import { expect, test } from "bun:test";
 import type { GitFileDiff } from "@hiramake/protocol";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
 import { Component } from "effect/ui";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator } from "effect/ui/testing";
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
+import { Toaster } from "effect/ui/kit";
+import { Case, Locator, TestHost } from "effect/ui/testing";
 import { CommandError, CopyText, ShowToast } from "../../src/services/Commands";
 import { DiffFileList, DiffFileListEvents } from "../../src/components/git/DiffFileList";
 import { COMMENTABLE, LINE_NUMBER, LINE_SIGN } from "../../src/components/comment/lib/commentable";
 import { DiffBodyView } from "../../src/components/git/DiffView";
 import { GitDiffPanelNoDeps } from "../../src/components/git/GitDiffPanel";
 import { uncommittedGroups } from "../../src/components/git/lib/diffEntries";
-import { RefreshWorktreeGit } from "../../src/services/GitQueries";
+import {
+  RefreshWorktreeGit,
+  ThreadTurnChanges,
+  WorktreeGitBranchChanges,
+  WorktreeGitDiff,
+  WorktreeGitStatus,
+} from "../../src/services/GitQueries";
+import { GitDiffPanelMessage } from "../../src/components/git/lib/GitDiffPanelModel";
 import { SelectMenu } from "../../src/components/kit/SelectMenu";
 import { binaryFile, branchFile, makeGitStatus, stagedFile, untrackedFile } from "../../src/fixtures/git";
 import { childProps, hasChild, pick, selectValues, selectedValue } from "./lib/scene";
@@ -165,6 +173,7 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
       connected: true,
       active: true,
       commentable: true,
+      threadId: null,
     });
 
     // Initial loading, then clean state
@@ -309,7 +318,13 @@ test("GitDiffPanelNoDeps switches between uncommitted changes and the whole bran
   const heading = HtmlLocator.role("heading", { name: "変更はありません" });
 
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(GitDiffPanelNoDeps, { path, connected: true, active: true, commentable: true });
+    const s = yield* HtmlScene.make(GitDiffPanelNoDeps, {
+      path,
+      connected: true,
+      active: true,
+      commentable: true,
+      threadId: null,
+    });
     s.loaded("status", clean).expect(heading).toExist();
     expect(selectValues(s, "view", "表示する変更")).toEqual(["uncommitted", "branch"]);
     expect(selectedValue(s, "view", "表示する変更")).toBe("uncommitted");
@@ -376,4 +391,85 @@ test("GitDiffPanelNoDeps switches between uncommitted changes and the whole bran
       .expect(HtmlLocator.role("combobox", { name: "表示する変更" }))
       .toBeAbsent();
   }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("GitDiffPanelNoDeps shows what the last turn of the shown thread changed", () => {
+  const path = "/Users/me/wt/feat";
+  const status = makeGitStatus(path, { branch: "feat", baseBranch: "main" });
+  const files = [branchFile("src/app.ts", "modified", 3, 1), branchFile("src/new.ts", "added", 4, 0)];
+  const turn = { threadId: "t1", turnId: "turn-7", running: false, files, totalFiles: 2, filesTruncated: false };
+  const props = { path, connected: true, active: true, commentable: true };
+
+  Effect.gen(function* () {
+    // Without a thread there is no turn to pick.
+    const none = yield* HtmlScene.make(GitDiffPanelNoDeps, { ...props, threadId: null });
+    none.loaded("status", status);
+    expect(selectValues(none, "view", "表示する変更")).toEqual(["uncommitted", "branch"]);
+
+    const s = yield* HtmlScene.make(GitDiffPanelNoDeps, { ...props, threadId: "t1" });
+    s.loaded("status", status);
+    expect(selectValues(s, "view", "表示する変更")).toEqual(["turn", "uncommitted", "branch"]);
+    expect(selectedValue(s, "view", "表示する変更")).toBe("uncommitted");
+
+    s.childEmit(SelectMenu, "view", pick("turn"))
+      .keepPending("turnChanges")
+      .expect(Locator.text("このターンの変更を読み込み中…"))
+      .toExist()
+      .loaded("turnChanges", null)
+      .expect(HtmlLocator.role("heading", { name: "ターンの記録はありません" }))
+      .toExist()
+      .loaded("turnChanges", { ...turn, running: true, files: [], totalFiles: 0 })
+      .expect(Locator.text("このターンでは、まだファイルが変更されていません。"))
+      .toExist()
+      .loaded("turnChanges", turn)
+      .keepPending("diff")
+      .expect(Locator.text("+7"))
+      .toExist();
+    expect(selectedValue(s, "view", "表示する変更")).toBe("turn");
+    expect(childProps(s, DiffFileList, "file-list").groups.map(({ name, entries }) => [name, entries.map(({ id }) => id)])).toEqual([
+      ["turn", ["turn:src/app.ts", "turn:src/new.ts"]],
+    ]);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("GitDiffPanelNoDeps reads a file's diff of the turn, not of the working tree", async () => {
+  const path = "/Users/me/wt/feat";
+  const asked: Array<unknown> = [];
+  const layer = Layer.mergeAll(
+    WorktreeGitStatus.toLayer(() => Effect.succeed(makeGitStatus(path, { branch: "feat" }))),
+    WorktreeGitBranchChanges.toLayer(() => Effect.die("unused")),
+    ThreadTurnChanges.toLayer(({ threadId }) =>
+      Effect.succeed({
+        threadId,
+        turnId: "turn-7",
+        running: false,
+        files: [branchFile("src/app.ts", "modified", 3, 1)],
+        totalFiles: 1,
+        filesTruncated: false,
+      }),
+    ),
+    WorktreeGitDiff.toLayer((args) => {
+      asked.push(args);
+      return Effect.succeed({ file: args.file, scope: args.scope, patch: stagedPatch, binary: false, truncated: false });
+    }),
+    RefreshWorktreeGit.toLayer(() => Effect.void),
+    CopyText.toLayer(({ text }) => Effect.succeed({ text })),
+    Layer.provideMerge(ShowToast.layer, Toaster.layer),
+  );
+
+  const { turn } = Case.make(GitDiffPanelNoDeps, {
+    turn: {
+      props: { path, connected: true, active: true, commentable: false, threadId: "t1" },
+      messages: [GitDiffPanelMessage.PickedView({ view: "turn" })],
+      layer,
+    },
+  });
+
+  await Effect.gen(function* () {
+    const play = yield* HtmlPlay.fromCase(turn);
+    yield* play.expect(Locator.testId("diff-lines")).toExist();
+    expect(asked).toEqual([
+      { path, file: "src/app.ts", origPath: null, scope: "turn", turn: { threadId: "t1", turnId: "turn-7" } },
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise);
 });

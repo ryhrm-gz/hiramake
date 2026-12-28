@@ -1,4 +1,4 @@
-import { Context, Effect, FileSystem, Layer, Path, Schema, Semaphore } from "effect";
+import { Context, Effect, FileSystem, Layer, Path, Schema, Semaphore, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type {
   GitBranchFile,
@@ -259,6 +259,8 @@ interface GitRunOptions {
    * has, in a window of its own; `nobody`, no one, for what runs without the user asking. Where they would ask, they fail.
    */
   readonly prompt?: "askpass" | "nobody" | undefined;
+  /** The file git takes for the index, in place of the folder's own. */
+  readonly index?: string | undefined;
 }
 
 /** The environment that keeps git, ssh and Git Credential Manager from asking anyone. */
@@ -361,12 +363,36 @@ export class Git extends Context.Service<
       cwd: string,
       snapshot: WorkingTreeSnapshot,
     ): Effect.Effect<ReadonlyArray<GitBranchFile>, GitError>;
+    /**
+     * Keeps what is in `cwd`'s working tree now, untracked files included and ignored ones not, as a commit of its own,
+     * and gives that. No branch has it, and neither the working tree nor the index is changed. Git may drop it in time
+     * unless a ref names it (`setRef`).
+     */
+    checkpoint(cwd: string): Effect.Effect<string, GitError>;
+    /**
+     * Makes `cwd`'s working tree what it was at the checkpoint `commit`: files changed since are as they were, and those
+     * that were not there are gone. Ignored files, the index and every branch stay as they are. Gives a checkpoint of
+     * what was there before.
+     */
+    restoreCheckpoint(cwd: string, commit: string): Effect.Effect<string, GitError>;
+    /** Has `ref` name `commit`, which git then keeps. */
+    setRef(cwd: string, ref: string, commit: string): Effect.Effect<void, GitError>;
+    /** The commit that `ref` names, or undefined without such a ref. */
+    resolveRef(cwd: string, ref: string): Effect.Effect<string | undefined, GitError>;
+    /** The refs below `prefix`, the one with the newest commit first. */
+    listRefs(cwd: string, prefix: string): Effect.Effect<ReadonlyArray<string>, GitError>;
+    deleteRefs(cwd: string, refs: ReadonlyArray<string>): Effect.Effect<void, GitError>;
+    /** Files that differ between the commits `from` and `to`. */
+    changesBetween(cwd: string, from: string, to: string): Effect.Effect<ReadonlyArray<GitBranchFile>, GitError>;
     diff(input: {
       readonly cwd: string;
       readonly file: string;
       /** A renamed file's earlier path. */
       readonly origPath?: string | undefined;
-      readonly scope: Exclude<GitDiffScope, "branch"> | { readonly since: string };
+      /** With `until`, what differs between the two commits, and else between `since` and the working tree. */
+      readonly scope:
+        | Exclude<GitDiffScope, "branch" | "turn">
+        | { readonly since: string; readonly until?: string | undefined };
     }): Effect.Effect<Omit<GitFileDiff, "scope">, GitError>;
     /** Files in `cwd`'s working tree, tracked or not, except ignored ones. */
     listFiles(cwd: string): Effect.Effect<ReadonlyArray<string>, GitError>;
@@ -413,6 +439,7 @@ export class Git extends Context.Service<
           env: {
             ...(options?.readOnly === true ? { GIT_OPTIONAL_LOCKS: "0" } : {}),
             ...(options?.prompt !== undefined ? promptEnv[options.prompt] : {}),
+            ...(options?.index !== undefined ? { GIT_INDEX_FILE: options.index } : {}),
           },
           extendEnv: true,
         });
@@ -679,7 +706,9 @@ export class Git extends Context.Service<
         readonly cwd: string;
         readonly file: string;
         readonly origPath?: string | undefined;
-        readonly scope: Exclude<GitDiffScope, "branch"> | { readonly since: string };
+        readonly scope:
+          | Exclude<GitDiffScope, "branch" | "turn">
+          | { readonly since: string; readonly until?: string | undefined };
       }) {
         const args =
           input.scope === "untracked"
@@ -708,7 +737,9 @@ export class Git extends Context.Service<
                 "--no-textconv",
                 "--src-prefix=a/",
                 "--dst-prefix=b/",
-                ...(typeof input.scope === "object" ? [input.scope.since] : []),
+                ...(typeof input.scope === "object"
+                  ? [input.scope.since, ...(input.scope.until !== undefined ? [input.scope.until] : [])]
+                  : []),
                 "--",
                 ...(input.origPath !== undefined ? [input.origPath] : []),
                 input.file,
@@ -835,6 +866,128 @@ export class Git extends Context.Service<
               binary: false,
             })),
         ];
+      });
+
+      const changesBetween = Effect.fn("Git.changesBetween")(function* (cwd: string, from: string, to: string) {
+        const [files, stats] = yield* Effect.all(
+          [
+            readChecked(cwd, [
+              "-c",
+              "core.quotepath=false",
+              "diff",
+              "--name-status",
+              "-z",
+              "--no-ext-diff",
+              "-M",
+              from,
+              to,
+              "--",
+            ]).pipe(Effect.map(parseNameStatusZ)),
+            numstat(cwd, ["-M", from, to, "--"]),
+          ],
+          { concurrency: "unbounded" },
+        );
+        return files.map((file): GitBranchFile => {
+          const stat = stats.get(file.path);
+          return {
+            ...file,
+            additions: stat?.additions ?? null,
+            deletions: stat?.deletions ?? null,
+            binary: stat?.binary ?? false,
+          };
+        });
+      });
+
+      /**
+       * Runs `use` with an index of its own that has all of `cwd`'s working tree, and the tree that is. It starts as a
+       * copy of the folder's index, which knows the files that have not changed since, so only the others are read.
+       */
+      const withWorkingTreeIndex = Effect.fnUntraced(
+        function* <A, E>(cwd: string, use: (index: string, tree: string) => Effect.Effect<A, E>) {
+          const failed = (err: { readonly message: string }) => new GitError({ message: err.message });
+          const directory = yield* fs
+            .makeTempDirectoryScoped({ prefix: "hiramake-index-" })
+            .pipe(Effect.mapError(failed));
+          const index = path.join(directory, "index");
+          const own = (yield* readChecked(cwd, ["rev-parse", "--path-format=absolute", "--git-path", "index"])).replace(
+            /\n$/,
+            "",
+          );
+          // A repository without a commit or anything staged has none yet.
+          if (yield* fs.exists(own).pipe(Effect.orElseSucceed(() => false))) {
+            yield* fs.copyFile(own, index).pipe(Effect.mapError(failed));
+          }
+          // A file that can't be read is left out, with an exit code that says so.
+          const added = yield* run(cwd, ["add", "--all", "--ignore-errors"], { index });
+          const tree = yield* run(cwd, ["write-tree"], { index });
+          if (tree.exitCode !== 0) {
+            const detail = tree.stderr.trim() || added.stderr.trim() || `git write-tree: exit code ${tree.exitCode}`;
+            return yield* new GitError({ message: detail });
+          }
+          return yield* use(index, tree.stdout.trim());
+        },
+        Effect.scoped,
+      );
+
+      const commitTree = (cwd: string, tree: string) =>
+        // Whose it is does not matter, and a user that git can't name is no reason to fail.
+        Effect.map(
+          readChecked(cwd, [
+            "-c",
+            "user.name=hiramake",
+            "-c",
+            "user.email=hiramake@localhost",
+            "commit-tree",
+            tree,
+            "-m",
+            "hiramake checkpoint",
+          ]),
+          (stdout) => stdout.trim(),
+        );
+
+      const checkpoint = Effect.fn("Git.checkpoint")(function* (cwd: string) {
+        return yield* withWorkingTreeIndex(cwd, (_, tree) => commitTree(cwd, tree));
+      });
+
+      const restoreCheckpoint = Effect.fn("Git.restoreCheckpoint")(function* (cwd: string, commit: string) {
+        return yield* withWorkingTreeIndex(
+          cwd,
+          Effect.fnUntraced(function* (index, tree) {
+            const before = yield* commitTree(cwd, tree);
+            // The index is the working tree to the file, so git takes every file from one tree to the other, and leaves
+            // alone what both have alike.
+            const args = ["read-tree", "-m", "-u", tree, `${commit}^{tree}`];
+            yield* Effect.tap(run(cwd, args, { index }), check(args));
+            return before;
+          }),
+        );
+      });
+
+      const setRef = (cwd: string, ref: string, commit: string) => runChecked(cwd, ["update-ref", ref, commit]);
+
+      const resolveRef = (cwd: string, ref: string) =>
+        run(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { readOnly: true }).pipe(
+          Effect.map((r) => (r.exitCode === 0 ? r.stdout.trim() : undefined)),
+        );
+
+      const listRefs = (cwd: string, prefix: string) =>
+        Effect.map(
+          readChecked(cwd, ["for-each-ref", "--sort=-committerdate", "--format=%(refname)", prefix]),
+          (stdout) => stdout.split("\n").filter((ref) => ref !== ""),
+        );
+
+      const deleteRefs = Effect.fn("Git.deleteRefs")(function* (cwd: string, refs: ReadonlyArray<string>) {
+        if (refs.length === 0) return;
+        const args = ["update-ref", "--stdin"];
+        const command = ChildProcess.make("git", args, {
+          cwd,
+          extendEnv: true,
+          stdin: Stream.make(new TextEncoder().encode(refs.map((ref) => `delete ${ref}\n`).join(""))),
+        });
+        yield* collectOutput(spawner, command).pipe(
+          Effect.mapError((cause) => new GitError({ message: `git ${args.join(" ")}: ${String(cause)}` })),
+          Effect.flatMap(check(args)),
+        );
       });
 
       const listFiles = Effect.fn("Git.listFiles")(function* (cwd: string) {
@@ -1004,6 +1157,13 @@ export class Git extends Context.Service<
         head,
         snapshot,
         changesSinceSnapshot,
+        checkpoint,
+        restoreCheckpoint,
+        setRef,
+        resolveRef,
+        listRefs,
+        deleteRefs,
+        changesBetween,
         diff,
         listFiles,
         push,

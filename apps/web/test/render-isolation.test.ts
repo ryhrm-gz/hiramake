@@ -210,6 +210,7 @@ test("GitDiffPanel: filter typing and CopyText failure stay isolated between Dif
       connected: true,
       active: true,
       commentable: true,
+      threadId: null,
     });
     yield* play.expect(Locator.testId("diff-lines")).toExist();
 

@@ -143,6 +143,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
       connected: true,
       active: true,
       commentable: true,
+      threadId: null,
     });
     expect(hasChild(s, FilesPanelNoDeps)).toBe(false);
     expect(childProps(s, WorktreeViewNoDeps, featView)).toMatchObject({

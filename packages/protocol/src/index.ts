@@ -496,6 +496,17 @@ export const TurnCompleted = Schema.TaggedStruct("TurnCompleted", {
   costUsd: Schema.optional(Schema.Number),
   durationMs: Schema.optional(Schema.Number),
 });
+/**
+ * What a turn that is over changed in its thread's folder, by anyone meanwhile: the files that differ between the
+ * checkpoints of its start and its end. There is none for a turn that changed nothing, or outside a repository.
+ */
+export const TurnFilesChanged = Schema.TaggedStruct("TurnFilesChanged", {
+  threadId: Schema.String,
+  turnId: Schema.String,
+  files: Schema.Int,
+  additions: Schema.Int,
+  deletions: Schema.Int,
+});
 export const ProviderError = Schema.TaggedStruct("ProviderError", {
   threadId: Schema.String,
   message: Schema.String,
@@ -788,8 +799,11 @@ export const GitFileChangeKind = Schema.Literals([
 ]);
 export type GitFileChangeKind = typeof GitFileChangeKind.Type;
 
-/** `branch` compares the working tree with the commit where its branch left the base branch. */
-export const GitDiffScope = Schema.Literals(["unstaged", "staged", "untracked", "branch"]);
+/**
+ * `branch` compares the working tree with the commit where its branch left the base branch, and `turn` what the folder
+ * was when a turn started with what it was when that ended.
+ */
+export const GitDiffScope = Schema.Literals(["unstaged", "staged", "untracked", "branch", "turn"]);
 export type GitDiffScope = typeof GitDiffScope.Type;
 
 export const GitFileStatus = Schema.Struct({
@@ -997,6 +1011,20 @@ export const GitBranchChanges = Schema.Struct({
 });
 export type GitBranchChanges = typeof GitBranchChanges.Type;
 
+/**
+ * What changed in a thread's folder during one of its turns, whoever did it: the agent, another thread in the same
+ * folder, or the user. Of a turn that still runs it is what has changed until now.
+ */
+export const GitTurnChanges = Schema.Struct({
+  threadId: Schema.String,
+  turnId: Schema.String,
+  running: Schema.Boolean,
+  files: Schema.Array(GitBranchFile),
+  totalFiles: Schema.Int,
+  filesTruncated: Schema.Boolean,
+});
+export type GitTurnChanges = typeof GitTurnChanges.Type;
+
 export const GitFileDiff = Schema.Struct({
   file: Schema.String,
   scope: GitDiffScope,
@@ -1057,6 +1085,7 @@ export const AppEvent = Schema.Union([
   ApprovalRequested,
   ApprovalResolved,
   TurnCompleted,
+  TurnFilesChanged,
   ProviderError,
   ThreadStopped,
   ThreadResumed,
@@ -1777,6 +1806,13 @@ export class BaseBranchNotFound extends Schema.TaggedError<BaseBranchNotFound>()
   { httpApiStatus: 404 },
 ) {}
 
+/** Nothing was kept of the folder at the turn's start: there is no such turn, or the folder was no repository then. */
+export class TurnNotRecorded extends Schema.TaggedError<TurnNotRecorded>()(
+  "TurnNotRecorded",
+  { threadId: Schema.String },
+  { httpApiStatus: 404 },
+) {}
+
 export class InvalidGitFilePath extends Schema.TaggedError<InvalidGitFilePath>()(
   "InvalidGitFilePath",
   { path: Schema.String, file: Schema.String },
@@ -2193,9 +2229,26 @@ class GitApi extends HttpApiGroup.make("git", { topLevel: true }).add(
       /** A renamed file's earlier path, so the diff is what changed in it rather than all of it. */
       origPath: Schema.optional(Schema.NonEmptyString),
       scope: GitDiffScope,
+      /** The turn, for `turn`. */
+      threadId: Schema.optional(Schema.NonEmptyString),
+      turnId: Schema.optional(Schema.NonEmptyString),
     },
     success: GitFileDiff,
-    error: [WorktreeNotFound, NotAGitRepository, BaseBranchNotFound, InvalidGitFilePath, GitCommandFailed],
+    error: [
+      WorktreeNotFound,
+      NotAGitRepository,
+      BaseBranchNotFound,
+      InvalidGitFilePath,
+      ThreadNotFound,
+      TurnNotRecorded,
+      GitCommandFailed,
+    ],
+  }),
+  /** Without `turnId`, the thread's last turn. */
+  HttpApiEndpoint.get("getGitTurnChanges", "/git/turn", {
+    query: { threadId: Schema.NonEmptyString, turnId: Schema.optional(Schema.NonEmptyString) },
+    success: GitTurnChanges,
+    error: [ThreadNotFound, TurnNotRecorded, GitCommandFailed],
   }),
   HttpApiEndpoint.get("getGitBranchChanges", "/git/branch", {
     query: { path: Schema.NonEmptyString },

@@ -58,6 +58,8 @@ export const TurnSummaryItem = Schema.TaggedStruct("TurnSummary", {
   error: Schema.NullOr(Schema.String),
   costUsd: Schema.NullOr(Schema.Number),
   durationMs: Schema.NullOr(Schema.Number),
+  /** What changed in the thread's folder during the turn; null if nothing did, and until the server has told. */
+  changes: Schema.NullOr(Schema.Struct({ files: Schema.Int, additions: Schema.Int, deletions: Schema.Int })),
   at: Schema.String,
 });
 export type TurnSummaryItem = typeof TurnSummaryItem.Type;
@@ -341,9 +343,18 @@ const applyEvent = (items: Array<TimelineItem>, stored: StoredEvent): boolean =>
         error: event.error ?? null,
         costUsd: event.costUsd ?? null,
         durationMs: event.durationMs ?? null,
+        changes: null,
         at,
       });
       return true;
+    case "TurnFilesChanged": {
+      const index = items.findLastIndex((item) => item._tag === "TurnSummary" && item.turnId === event.turnId);
+      const summary = items[index];
+      if (summary?._tag !== "TurnSummary") return false;
+      const { files, additions, deletions } = event;
+      items[index] = { ...summary, changes: { files, additions, deletions } };
+      return true;
+    }
     case "DelegateStarted":
       items.push({ _tag: "Delegate", id, delegate: event.delegate, status: "running", startedAt: at, at });
       return true;

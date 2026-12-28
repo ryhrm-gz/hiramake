@@ -301,6 +301,14 @@ test("gitChangeOf finds git changed by a tool that may write, and not by one tha
       event: { _tag: "TurnCompleted", threadId: "t1", turnId: "turn-1", status: "completed" },
     }),
   ).toBe("anywhere");
+  // A new turn is the thread's last one from now on, which the changes of "this turn" are read by.
+  expect(
+    changeOf({
+      seq: 11,
+      at: "2026-12-13T10:00:07.000Z",
+      event: { _tag: "TurnStarted", threadId: "t1", turnId: "turn-2", text: "go on" },
+    }),
+  ).toEqual({ path: "/tmp/repo" });
   expect(running.size).toBe(1);
 });
 

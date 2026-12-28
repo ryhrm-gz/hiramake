@@ -148,6 +148,7 @@ test("projects a full thread round trip including deltas, tool call, approval, a
       error: null,
       costUsd: 0.01,
       durationMs: 1200,
+      changes: null,
       at: "2026-12-13T10:00:11.000Z",
     },
   ]);
@@ -205,6 +206,19 @@ test("closes streaming text and clears pending approvals on interrupted turn and
   expect(items[1]).toMatchObject({ _tag: "AssistantMessage", streaming: false, text: "Partial" });
   expect(items[2]).toMatchObject({ _tag: "ErrorNotice", message: "Stream crashed" });
   expect(items[3]).toMatchObject({ _tag: "TurnSummary", status: "interrupted", error: "Aborted" });
+});
+
+test("a turn's summary gets what changed in the folder meanwhile, once the server has told", () => {
+  const completed = ev(1, { _tag: "TurnCompleted", threadId: "t1", turnId: "turn-1", status: "completed" });
+  const changed = (seq: number, turnId: string) =>
+    ev(seq, { _tag: "TurnFilesChanged", threadId: "t1", turnId, files: 2, additions: 7, deletions: 1 });
+
+  const before = applyToTimeline([], [completed]);
+  expect(before[0]).toMatchObject({ _tag: "TurnSummary", changes: null });
+  const after = applyToTimeline(before, [changed(2, "turn-1")]);
+  expect(after[0]).toMatchObject({ _tag: "TurnSummary", changes: { files: 2, additions: 7, deletions: 1 } });
+  // Of a turn that is not there, as with events that are only partly loaded, nothing is made.
+  expect(applyToTimeline(before, [changed(2, "turn-0")])).toEqual(before);
 });
 
 test("ignores duplicate or older seq numbers and preserves untouched thread references", () => {

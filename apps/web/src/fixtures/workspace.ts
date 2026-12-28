@@ -271,6 +271,7 @@ export const turnSummary = (overrides: Partial<TurnSummaryItem> = {}): TurnSumma
   error: null,
   costUsd: 0.0421,
   durationMs: 18_400,
+  changes: null,
   at: at(30),
   ...overrides,
 });

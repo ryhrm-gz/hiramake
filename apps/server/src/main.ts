@@ -17,6 +17,7 @@ import { Git } from "./git/Git";
 import { GitActionService } from "./git/GitActionService";
 import { GitHub } from "./git/GitHub";
 import { GitService } from "./git/GitService";
+import { TurnCheckpoints } from "./git/TurnCheckpoints";
 import { HostService } from "./host/HostService";
 import { ResourceMonitor } from "./host/ResourceMonitor";
 import { EventStreams } from "./http/EventStreams";
@@ -87,6 +88,7 @@ const ServicesLive = Layer.mergeAll(
   Layer.provide(GitHub.layer),
   Layer.provideMerge(Layer.mergeAll(TerminalService.layer, WorktreeSetupService.layer, HostService.layer)),
   Layer.provideMerge(Layer.mergeAll(ProviderService.layer, UsageService.layer)),
+  Layer.provideMerge(TurnCheckpoints.layer),
   Layer.provideMerge(Git.layer),
   Layer.provideMerge(ClaudeAdapter.layer({ command: claudeBin })),
   Layer.provideMerge(AntigravityAdapter.layer({ command: agyBin })),

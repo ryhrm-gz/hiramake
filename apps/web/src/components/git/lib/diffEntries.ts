@@ -7,13 +7,19 @@ import {
   type GitStatus,
 } from "@hiramake/protocol";
 
-/** Which changes the panel shows: those not committed yet, or all since the branch left its base branch. */
-export const DiffView = Schema.Literals(["uncommitted", "branch"]);
+/**
+ * Which changes the panel shows: those of the last turn of the thread that is shown, those not committed yet, or all
+ * since the branch left its base branch.
+ */
+export const DiffView = Schema.Literals(["turn", "uncommitted", "branch"]);
 export type DiffView = typeof DiffView.Type;
 
-/** The view to show: without a base branch to compare with, only what is uncommitted. */
-export const availableView = (view: DiffView, status: GitStatus): DiffView =>
-  status.baseBranch === null ? "uncommitted" : view;
+/**
+ * The view to show: what is uncommitted where there is no thread whose turn could be shown, or no base branch to compare
+ * with.
+ */
+export const availableView = (view: DiffView, status: GitStatus, threadId: string | null): DiffView =>
+  (view === "turn" && threadId === null) || (view === "branch" && status.baseBranch === null) ? "uncommitted" : view;
 
 export const SelectedDiffFile = Schema.Struct({
   file: Schema.String,
@@ -35,7 +41,7 @@ export type DiffFileEntry = typeof DiffFileEntry.Type;
 
 /** Changed files listed together under one heading. */
 export const DiffGroup = Schema.Struct({
-  name: Schema.Literals(["staged", "unstaged", "branch"]),
+  name: Schema.Literals(["staged", "unstaged", "branch", "turn"]),
   entries: Schema.Array(DiffFileEntry),
 });
 export type DiffGroup = typeof DiffGroup.Type;
@@ -92,6 +98,17 @@ export const branchGroups = (files: ReadonlyArray<GitBranchFile>): ReadonlyArray
             const scope: GitDiffScope = file.kind === "untracked" ? "untracked" : "branch";
             return { ...file, id: `${scope}:${path}`, file: path, scope };
           }),
+        },
+      ];
+
+/** What changed during a turn, in one group; none without files. */
+export const turnGroups = (files: ReadonlyArray<GitBranchFile>): ReadonlyArray<DiffGroup> =>
+  files.length === 0
+    ? []
+    : [
+        {
+          name: "turn",
+          entries: files.map(({ path, ...file }) => ({ ...file, id: `turn:${path}`, file: path, scope: "turn" as const })),
         },
       ];
 
