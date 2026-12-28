@@ -38,7 +38,7 @@ enum MainMenu {
         submenu(
           "表示",
           [
-            item(.toggleSidebar), item(.togglePanel), item(.toggleFullPanel), item(.toggleTerminal),
+            item(.toggleSidebar), item(.toggleTerminal),
             .separator(),
             item(.toggleRun),
             .separator(),

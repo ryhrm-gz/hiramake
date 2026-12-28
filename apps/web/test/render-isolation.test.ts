@@ -235,7 +235,7 @@ test("GitDiffPanel: filter typing and CopyText failure stay isolated between Dif
   }).pipe(Effect.scoped, Effect.provide(diffTestLayer), Effect.runPromise);
 });
 
-test("App: live MessageDelta stream and ResizedSidePanel isolate unrelated panels and shells", async () => {
+test("App: live MessageDelta stream and ResizedPanes isolate unrelated panels and shells", async () => {
   const repoPath = "/Users/me/hiramake";
   const wtPath = "/Users/me/wt/feat";
   const initialThread = makeThread({
@@ -282,9 +282,10 @@ test("App: live MessageDelta stream and ResizedSidePanel isolate unrelated panel
 
       const settledLog = play.root.log();
       const sidebarPath = mountedPath(settledLog, "Sidebar");
-      const worktreeViewPath = mountedPath(settledLog, "WorktreeView", `worktree:${wtPath}`);
+      const threadPanePath = mountedPath(settledLog, "PaneView", `pane-view:${wtPath}:pane-0`);
       const gitButtonPath = mountedPath(settledLog, "GitButton", `git:${wtPath}`);
-      const sidePanelPath = mountedPath(settledLog, "SidePanel", "side-panel");
+      const terminalPanePath = mountedPath(settledLog, "PaneView", `pane-view:${wtPath}:pane-1`);
+      const edgePath = mountedPath(settledLog, "PaneEdge", "edge::0");
       const terminalPath = mountedPath(settledLog, "TerminalPanel", "terminal-1");
       const threadPanelPath = mountedPath(settledLog, "ThreadPanel", "t1");
       const composerPath = mountedPath(settledLog, "ThreadComposer", "composer");
@@ -300,25 +301,24 @@ test("App: live MessageDelta stream and ResizedSidePanel isolate unrelated panel
       const afterDeltaLog = play.root.log();
       expect(activitySince(afterDeltaLog, sinceDelta, item2Path).some((e) => e._tag === "PropsChanged")).toBe(true);
       expect(activitySince(afterDeltaLog, sinceDelta, sidebarPath)).toHaveLength(0);
-      expect(activitySince(afterDeltaLog, sinceDelta, worktreeViewPath)).toHaveLength(0);
+      expect(activitySince(afterDeltaLog, sinceDelta, threadPanePath)).toHaveLength(0);
       expect(activitySince(afterDeltaLog, sinceDelta, gitButtonPath)).toHaveLength(0);
       expect(activitySince(afterDeltaLog, sinceDelta, terminalPath)).toHaveLength(0);
       expect(activitySince(afterDeltaLog, sinceDelta, threadPanelPath)).toHaveLength(0);
       expect(activitySince(afterDeltaLog, sinceDelta, composerPath)).toHaveLength(0);
       expect(activitySince(afterDeltaLog, sinceDelta, item1Path)).toHaveLength(0);
 
-      // Part B: resize the side panel via AppMessage.ResizedSidePanel
+      // Part B: give the thread's pane room of the terminal's via AppMessage.ResizedPanes
       const sinceResize = afterDeltaLog.length;
-      play.root.send(AppMessage.ResizedSidePanel({ width: 700 }));
+      play.root.send(AppMessage.ResizedPanes({ path: [], index: 0, share: 0.7 }));
       yield* play.expect(HtmlLocator.role("region", { name: "ターミナル" })).toExist();
 
       const afterResizeLog = play.root.log();
-      expect(activitySince(afterResizeLog, sinceResize, sidePanelPath).some((e) => e._tag === "PropsChanged")).toBe(
-        true,
-      );
+      expect(activitySince(afterResizeLog, sinceResize, edgePath).some((e) => e._tag === "PropsChanged")).toBe(true);
+      expect(activitySince(afterResizeLog, sinceResize, terminalPanePath)).toHaveLength(0);
       expect(activitySince(afterResizeLog, sinceResize, terminalPath)).toHaveLength(0);
       expect(activitySince(afterResizeLog, sinceResize, sidebarPath)).toHaveLength(0);
-      expect(activitySince(afterResizeLog, sinceResize, worktreeViewPath)).toHaveLength(0);
+      expect(activitySince(afterResizeLog, sinceResize, threadPanePath)).toHaveLength(0);
       expect(activitySince(afterResizeLog, sinceResize, threadPanelPath)).toHaveLength(0);
     }).pipe(Effect.scoped, Effect.provide(appTestLayer));
   }).pipe(Effect.runPromise);

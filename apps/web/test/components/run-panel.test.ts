@@ -4,20 +4,20 @@ import { Component } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import { defaultProjectCommands } from "@hiramake/protocol";
+import { PaneAction } from "@hiramake/protocol/window";
 import { AppNoDeps } from "../../src/components/app/App";
-import { PanelButtonsEvents, PanelButtonsNoDeps } from "../../src/components/app/PanelButtons";
+import { PaneViewNoDeps } from "../../src/components/app/PaneView";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
-import { SidePanelEvents } from "../../src/components/app/lib/SidePanelModel";
-import { SidePanelNoDeps } from "../../src/components/app/SidePanel";
+import { ToolbarButtonsEvents, ToolbarButtonsNoDeps } from "../../src/components/app/ToolbarButtons";
 import { SelectMenu, SelectMenuEvents } from "../../src/components/kit/SelectMenu";
 import { AttachTerminal } from "../../src/components/terminal/lib/TerminalMounts";
 import { RunPanelEvents, RunPanelNoDeps } from "../../src/components/terminal/RunPanel";
 import { makeTerminalInfo } from "../../src/fixtures/terminal";
 import { makeProject, makeWorkspace, sampleProviderCatalog } from "../../src/fixtures/workspace";
 import { CommandError } from "../../src/services/Commands";
-import { SaveLayout } from "../../src/services/LayoutStore";
+import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { StartRun, StopRun } from "../../src/services/TerminalQueries";
-import { childProps } from "./lib/scene";
+import { childProps, paneKey, paneState, shownPaneIds } from "./lib/scene";
 
 const path = "/Users/me/hiramake";
 const dev = { runId: "dev", name: "Dev" };
@@ -100,7 +100,7 @@ test("RunPanel picks among several commands, the first that runs unless told, an
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("App shows the run's tab when it starts, and lets it go on without the tab", () => {
+test("App shows the run's tab when it starts, beside what the user is in, and lets it go on without the tab", () => {
   const runs = [
     { ...dev, command: "bun dev" },
     { runId: "tests", name: "", command: "bun test\n" },
@@ -111,16 +111,18 @@ test("App shows the run's tab when it starts, and lets it go on without the tab"
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
-    expect(childProps(s, PanelButtonsNoDeps).commands).toEqual([dev, tests]);
+    expect(childProps(s, ToolbarButtonsNoDeps).commands).toEqual([dev, tests]);
 
     const start = () =>
       s
-        .childEmit(PanelButtonsNoDeps, "panel-buttons", PanelButtonsEvents.ClickedStartRun({ runId: "dev" }))
-        .resolve(SaveLayout, Component.noop)
+        .childEmit(ToolbarButtonsNoDeps, "toolbar-buttons", ToolbarButtonsEvents.ClickedStartRun({ runId: "dev" }))
+        .resolve(SaveOpenTabs, Component.noop)
         .expectExact(StartRun);
     start();
     expect(s.pending[0]?.command.args).toEqual({ cwd: path, runId: "dev" });
-    expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tabs: { items: ["run"], active: "run" } });
+    // The user stays in the composer
+    expect(paneState(s, path)).toMatchObject({ focused: true, alone: false });
+    expect(paneState(s, path, "pane-1")).toMatchObject({ activeKey: "run", tabs: [{ key: "run", title: "実行" }] });
     expect(childProps(s, RunPanelNoDeps)).toEqual({
       ...props,
       commands: [dev, tests],
@@ -132,18 +134,19 @@ test("App shows the run's tab when it starts, and lets it go on without the tab"
     s.childEmit(RunPanelNoDeps, `run:${path}`, RunPanelEvents.Picked({ runId: "tests" })).expectNone();
     expect(childProps(s, RunPanelNoDeps).picked).toBe("tests");
 
-    s.childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.ClosedTab({ tab: "run" }))
-      .resolve(SaveLayout, Component.noop)
+    s.childEmit(PaneViewNoDeps, paneKey(path, "pane-1"), PaneAction.ClosedTab({ key: "run" }))
+      .resolve(SaveOpenTabs, Component.noop)
       .expectNone();
+    expect(shownPaneIds(s)).toEqual(["pane-0"]);
 
     s.childEmit(
-      PanelButtonsNoDeps,
-      "panel-buttons",
-      PanelButtonsEvents.ClickedStopRun({ terminalId: "run-1" }),
+      ToolbarButtonsNoDeps,
+      "toolbar-buttons",
+      ToolbarButtonsEvents.ClickedStopRun({ terminalId: "run-1" }),
     ).expectExact(StopRun);
     expect(s.pending[0]?.command.args).toEqual({ cwd: path, terminalId: "run-1" });
     s.resolve(StopRun, Component.noop).expectNone();
-    expect(childProps(s, SidePanelNoDeps).tabs.items).toEqual([]);
+    expect(shownPaneIds(s)).toEqual(["pane-0"]);
 
     start();
     s.fail(StartRun, new CommandError({ message: "no such folder" }));

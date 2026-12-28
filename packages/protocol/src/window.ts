@@ -1,6 +1,6 @@
 /**
- * What the page and the app's window tell each other. The window's frame is native: the sidebar, and the tabs and the
- * buttons in its toolbar. So are the composer, which the app lays over the page, the popovers with the prompt of a git
+ * What the page and the app's window tell each other. The window's frame is native: the sidebar, the tabs of each pane
+ * and the buttons in its toolbar. So are the composers, which the app lays over the page, the popovers with the prompt of a git
  * action and with the form for a comment, and the menus of the page's buttons. The page has the state of all of it. It
  * shows a part by its state, and gets back what the user does with it as an action of that part.
  *
@@ -97,66 +97,73 @@ export type WorktreeGitState = typeof WorktreeGitState.Type;
 export const TerminalTab = Schema.TemplateLiteral(["terminal-", Schema.Int]);
 export type TerminalTab = typeof TerminalTab.Type;
 
-/** What the side panel shows of a worktree. `run` is the output of the project's run commands. */
-export const SidePanelTab = Schema.Union([
+/**
+ * What a tab shows of a worktree, where it is not a thread: its changes, pull request, files, past threads, the output
+ * of the project's run commands (`run`), or a terminal. It is also the tab's key.
+ */
+export const ToolTab = Schema.Union([
   Schema.Literals(["changes", "pullRequest", "files", "history", "run"]),
   TerminalTab,
 ]);
-export type SidePanelTab = typeof SidePanelTab.Type;
+export type ToolTab = typeof ToolTab.Type;
 
-/** The tabs open in a worktree's side panel. Only without any is none of them active. */
-export const SidePanelTabs = Schema.Struct({
-  items: Schema.Array(SidePanelTab),
-  active: Schema.NullOr(SidePanelTab),
-});
-export type SidePanelTabs = typeof SidePanelTabs.Type;
+/** What can be opened in a tab beside the threads. A terminal is a new one each time. */
+export const ToolKind = Schema.Literals(["changes", "pullRequest", "files", "history", "run", "terminal"]);
+export type ToolKind = typeof ToolKind.Type;
 
-export const WorktreeTabItem = Schema.Struct({
+export const PaneTabItem = Schema.Struct({
   key: Schema.String,
   title: Schema.String,
   /** A model is making a title to take the place of this one. */
   naming: Schema.Boolean,
-  /** The provider whose logo the tab shows before its title. */
+  /** What it shows of the worktree, by which the app picks its icon. Null for a thread, and a composer that starts one. */
+  tool: Schema.NullOr(ToolTab),
+  /** The provider whose logo a thread's tab shows before its title. */
   provider: Schema.NullOr(ProviderKind),
   running: Schema.Boolean,
   approvals: Schema.Int,
   /** Its last turn ended without the user having seen it. */
   unread: Schema.Boolean,
 });
-export type WorktreeTabItem = typeof WorktreeTabItem.Type;
+export type PaneTabItem = typeof PaneTabItem.Type;
 
-/** The tabs of the shown worktree. */
-export const TabBarState = Schema.Struct({
+/**
+ * One of the panes that the shown worktree's tabs are in, by its id. They lie side by side and one above the other, and
+ * the page tells where each is (`PanePlace`).
+ */
+export const PaneState = Schema.Struct({
+  /** The worktree's folder. */
   path: Schema.String,
   activeKey: Schema.NullOr(Schema.String),
-  tabs: Schema.Array(WorktreeTabItem),
-  /** The side panel's tabs while it is full, which are in one bar with the threads'. */
-  panel: Schema.NullOr(
-    Schema.Struct({
-      tabs: SidePanelTabs,
-      /** One of them is the one shown, and not a thread's. */
-      front: Schema.Boolean,
-      /** The bar from its start: the threads' tabs by their keys and the panel's by their ids, without the launcher. */
-      order: Schema.Array(Schema.String),
-    }),
-  ),
+  tabs: Schema.Array(PaneTabItem),
+  /** The user is in this one: what is not said of a pane, as a shortcut, is for it. */
+  focused: Schema.Boolean,
+  /** It begins at the page's top, so its tabs are in the toolbar. Those of any other are drawn at its own top. */
+  top: Schema.Boolean,
+  /** The worktree has no other. */
+  alone: Schema.Boolean,
 });
-export type TabBarState = typeof TabBarState.Type;
+export type PaneState = typeof PaneState.Type;
 
-export const TabBarAction = UiSchema.TaggedEnum({
+/** A side of a pane, where a tab that is dropped there gets a pane of its own. */
+export const PaneSide = Schema.Literals(["left", "right", "top", "bottom"]);
+export type PaneSide = typeof PaneSide.Type;
+
+export const PaneAction = UiSchema.TaggedEnum({
+  /** The user goes on in it, in what the app draws of it: the page knows of its own part. */
+  Focused: {},
   SelectedTab: { key: Schema.String },
-  /** `key` is also the id of a tab of the full side panel. `to` is the tab's index in the bar once it has moved. */
+  /** `to` is the tab's index among the pane's once it has moved. */
   MovedTab: { key: Schema.String, to: Schema.Int },
+  /** A tab of any pane was dropped on this one: at a `side` of it, or among its tabs (`null`). */
+  DroppedTab: { key: Schema.String, side: Schema.NullOr(PaneSide) },
   ClosedTab: { key: Schema.String },
-  ClickedNewTab: {},
+  ClickedNewThread: {},
   /** A composer takes the place of the thread that is shown. */
   ClickedReplaceThread: {},
-  ClickedNewTerminal: {},
-  /** `null` is the launcher, here and in `ClosedPanelTab`. */
-  SelectedPanelTab: { tab: Schema.NullOr(SidePanelTab) },
-  ClosedPanelTab: { tab: Schema.NullOr(SidePanelTab) },
+  PickedTool: { kind: ToolKind },
 });
-export type TabBarAction = typeof TabBarAction.Type;
+export type PaneAction = typeof PaneAction.Type;
 
 export const GitButtonItem = Schema.Struct({
   value: Schema.String,
@@ -179,42 +186,20 @@ export type GitButtonState = typeof GitButtonState.Type;
 export const GitButtonAction = UiSchema.TaggedEnum({ PickedItem: { value: Schema.String } });
 export type GitButtonAction = typeof GitButtonAction.Type;
 
-/** The side panel beside the chat, which the page slides in and out: `open` tells where it is going. */
-export const SidePanelState = Schema.Struct({
-  open: Schema.Boolean,
-  /** The width asked for. The window may have no room for it. */
-  width: Schema.Int,
-  tabs: SidePanelTabs,
-});
-export type SidePanelState = typeof SidePanelState.Type;
-
-export const SidePanelAction = UiSchema.TaggedEnum({
-  ClickedNewTerminal: {},
-  SelectedTab: { tab: Schema.NullOr(SidePanelTab) },
-  ClosedTab: { tab: Schema.NullOr(SidePanelTab) },
-});
-export type SidePanelAction = typeof SidePanelAction.Type;
-
 /** The buttons at the end of the toolbar. */
-export const PanelButtonsState = Schema.Struct({
-  open: Schema.Boolean,
-  full: Schema.Boolean,
-  /** Whether a terminal runs in the worktree. */
-  terminalRunning: Schema.Boolean,
+export const ToolbarButtonsState = Schema.Struct({
   /** The project's run commands, and any other that still runs in the worktree. */
   runs: Schema.Array(Schema.Struct({ ...RunName.fields, running: Schema.Boolean })),
 });
-export type PanelButtonsState = typeof PanelButtonsState.Type;
+export type ToolbarButtonsState = typeof ToolbarButtonsState.Type;
 
-export const PanelButtonsAction = UiSchema.TaggedEnum({
-  Toggled: {},
-  ToggledFull: {},
+export const ToolbarButtonsAction = UiSchema.TaggedEnum({
   /** By its shortcut or the menu: there is no button for it. */
   ToggledTerminal: {},
   /** Starts one of the run commands, or stops it. */
   ToggledRun: { runId: Schema.String },
 });
-export type PanelButtonsAction = typeof PanelButtonsAction.Type;
+export type ToolbarButtonsAction = typeof ToolbarButtonsAction.Type;
 
 /** A message that is being written. */
 export const ComposerDraft = Schema.Struct({
@@ -324,6 +309,10 @@ export const PagePlace = Schema.Struct({
 });
 export type PagePlace = typeof PagePlace.Type;
 
+/** Where the pane of the same id is: all of it, with the room at its top that its tabs are drawn in. */
+export const PanePlace = PagePlace;
+export type PanePlace = typeof PanePlace.Type;
+
 /**
  * The room the page keeps for the composer of the same id, in its own pixels. The app says how high it has to be
  * (`--composer-height`), and lays the composer there.
@@ -397,10 +386,10 @@ export type MenuAction = typeof MenuAction.Type;
 export const WindowParts = {
   Sidebar: SidebarState,
   WorktreeGit: WorktreeGitState,
-  TabBar: TabBarState,
+  Pane: PaneState,
+  PanePlace,
   GitButton: GitButtonState,
-  SidePanel: SidePanelState,
-  PanelButtons: PanelButtonsState,
+  ToolbarButtons: ToolbarButtonsState,
   Composer: ComposerState,
   ComposerPlace,
   GitPrompt: GitPromptState,
@@ -408,20 +397,14 @@ export const WindowParts = {
   Menu: MenuState,
 } as const;
 
-/** What the user can do with a part. `WorktreeGit` and `ComposerPlace` only tell. */
+/** What the user can do with a part. `WorktreeGit`, `PanePlace` and `ComposerPlace` only tell. */
 export const WindowActions = {
   Sidebar: SidebarAction,
-  TabBar: TabBarAction,
+  Pane: PaneAction,
   GitButton: GitButtonAction,
-  SidePanel: SidePanelAction,
-  PanelButtons: PanelButtonsAction,
+  ToolbarButtons: ToolbarButtonsAction,
   Composer: ComposerAction,
   GitPrompt: GitPromptAction,
   CommentForm: CommentFormAction,
   Menu: MenuAction,
 } as const;
-
-/** The page's room at its left, under the sidebar: what `RESERVED_WIDTH` in the page counts on. */
-export const MAX_SIDEBAR_WIDTH = 320;
-/** The narrowest the side panel and the chat beside it get. */
-export const MIN_PANE_WIDTH = 340;

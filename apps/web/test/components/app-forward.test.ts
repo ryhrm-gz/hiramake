@@ -5,23 +5,20 @@ import { Component } from "effect/ui";
 import { HtmlScene } from "effect/ui/html/testing";
 import { AppNoDeps } from "../../src/components/app/App";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
-import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
 import { ThreadPanel, ThreadPanelEvents } from "../../src/components/thread/ThreadPanel";
 import { FEAT_WORKTREE, FIXTURE_CWD, makeThread, sampleProviderCatalog, sampleWorkspace } from "../../src/fixtures/workspace";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { AddPassageComment } from "../../src/services/PassageComments";
-import { childProps } from "./lib/scene";
+import { makePane, makePanes, threadTab } from "../../src/fixtures/panes";
+import { noOpenTabs } from "../../src/state/OpenTabs";
+import { paneState } from "./lib/scene";
 
 /** The app with the thread of the project's folder on screen, and one of its delegates there too. */
 const makeScene = Effect.fnUntraced(function* () {
   const workspace = sampleWorkspace();
   const delegate = makeThread({ threadId: "d1", delegatedBy: "t-feat", projectId: FIXTURE_CWD, worktreeId: FEAT_WORKTREE });
   const s = yield* HtmlScene.make(AppNoDeps, {
-    openTabs: {
-      tabs: { [FIXTURE_CWD]: { items: [{ _tag: "Thread", threadId: "t-main" }], active: "t-main" } },
-      nextTabId: 1,
-      fullTabOrders: {},
-    },
+    openTabs: { ...noOpenTabs, panes: { [FIXTURE_CWD]: makePanes(makePane("pane-0", [threadTab("t-main")])) } },
   });
   s.loaded("workspace", { ...workspace, threads: new Map([...workspace.threads, ["d1", delegate]]) }).loaded(
     "providerModels",
@@ -31,7 +28,7 @@ const makeScene = Effect.fnUntraced(function* () {
   return s;
 });
 
-const tabs = (s: Parameters<typeof childProps>[0], path: string) => childProps(s, WorktreeViewNoDeps, `worktree:${path}`);
+const tabs = paneState;
 
 test("App quotes a forwarded reply in the draft of the thread it is for, and shows that", () => {
   Effect.gen(function* () {

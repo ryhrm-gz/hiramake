@@ -87,9 +87,9 @@ private actor FakeSource: UsageSource {
     await store.settle()
     #expect(await source.reads.isEmpty)
 
-    store.show(.claude)
+    store.show([.claude])
     // Already on its way, and showing the same agent again does not ask twice.
-    store.show(.claude)
+    store.show([.claude])
     store.refresh()
     await store.settle()
     #expect(store.usage == [.claude: used])
@@ -102,7 +102,7 @@ private actor FakeSource: UsageSource {
     #expect(store.usage == [.claude: used])
     #expect(await source.reads == [.claude, .claude])
 
-    store.show(.antigravity)
+    store.show([.antigravity])
     await store.settle()
     #expect(store.usage == [.claude: used, .antigravity: ProviderUsage(windows: [])])
     #expect(store.usage[.antigravity]?.isEmpty == true)
@@ -113,7 +113,7 @@ private actor FakeSource: UsageSource {
     let source = FakeSource([.claude: used])
     let store = UsageStore()
     store.connect(to: source, refresh: false)
-    store.show(.claude, refresh: false)
+    store.show([.claude], refresh: false)
     await store.settle()
     #expect(await source.reads.isEmpty)
 
@@ -126,7 +126,7 @@ private actor FakeSource: UsageSource {
   @Test func withoutAServerNothingIsKnownAndReconnectAsksTheShownAgent() async {
     let source = FakeSource([.claude: used])
     let store = UsageStore()
-    store.show(.claude)
+    store.show([.claude])
     store.connect(to: source)
     await store.settle()
     #expect(store.usage == [.claude: used])

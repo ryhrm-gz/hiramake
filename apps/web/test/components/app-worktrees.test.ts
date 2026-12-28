@@ -4,11 +4,11 @@ import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
-import { SidebarAction, TabBarAction } from "@hiramake/protocol/window";
+import { SidebarAction, PaneAction } from "@hiramake/protocol/window";
 import { AppNoDeps } from "../../src/components/app/App";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
 import { WorktreeSetupBannerEvents, WorktreeSetupBannerNoDeps } from "../../src/components/app/WorktreeSetupBanner";
-import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
+import { PaneViewNoDeps } from "../../src/components/app/PaneView";
 import {
   CommandError,
   ConfirmRemoveWorktree,
@@ -27,7 +27,7 @@ import {
 } from "../../src/fixtures/workspace";
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
-import { childProps } from "./lib/scene";
+import { childProps, paneKey, paneState } from "./lib/scene";
 
 const removed = WorktreeRemovalResult.Removed({ branchError: null });
 
@@ -76,7 +76,7 @@ test("App deletes a worktree after confirmation and falls back to the project fo
       childProps(s, SidebarNoDeps).projects[0]?.worktrees.find((w) => w.path === "/Users/me/wt/feat")?.deleting,
     ).toBe(true);
 
-    s.resolve(RemoveWorktree, removed).resolve(SaveOpenTabs, Component.noop).resolve(SaveLayout, Component.noop);
+    s.resolve(RemoveWorktree, removed).resolve(SaveOpenTabs, Component.noop);
     expect(childProps(s, SidebarNoDeps).error).toBeNull();
     s.loaded(
       "workspace",
@@ -96,7 +96,7 @@ test("App deletes a worktree after confirmation and falls back to the project fo
       activePath: "/Users/me/hiramake",
       projects: [{ worktrees: [{ path: "/Users/me/hiramake", label: "main" }] }],
     });
-    expect(childProps(s, WorktreeViewNoDeps, "worktree:/Users/me/hiramake")).toMatchObject({
+    expect(paneState(s, "/Users/me/hiramake")).toMatchObject({
       activeKey: "auto:/Users/me/hiramake",
     });
   }).pipe(Effect.scoped, Effect.runSync);
@@ -156,7 +156,6 @@ test("App goes on waiting for a new worktree while another one is removed", () =
       .toExist()
       .resolve(RemoveWorktree, removed)
       .resolve(SaveOpenTabs, Component.noop)
-      .resolve(SaveLayout, Component.noop)
       .expect(Locator.text("読み込み中…"))
       .toExist();
   }).pipe(Effect.scoped, Effect.runSync);
@@ -182,8 +181,7 @@ test("App reports a branch that could not be deleted after removing its worktree
           branchError: "error: cannot delete branch 'feat' used by worktree at '/Users/me/hiramake'",
         }),
       )
-      .resolve(SaveOpenTabs, Component.noop)
-      .resolve(SaveLayout, Component.noop);
+      .resolve(SaveOpenTabs, Component.noop);
     expect(childProps(s, SidebarNoDeps).error).toMatch(
       /Worktree は削除されましたが、ブランチを削除できませんでした: .*cannot delete branch 'feat'/,
     );
@@ -206,7 +204,7 @@ const closeLastTab = Effect.fnUntraced(function* (workspace: WorkspaceState, pat
   s.loaded("workspace", workspace)
     .loaded("providerModels", { providers: sampleProviderCatalog })
     .childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path }))
-    .childEmit(WorktreeViewNoDeps, `worktree:${path}`, TabBarAction.ClosedTab({ key: `auto:${path}` }))
+    .childEmit(PaneViewNoDeps, paneKey(path), PaneAction.ClosedTab({ key: `auto:${path}` }))
     .resolve(SaveOpenTabs, Component.noop);
   const isDeleting = () => childProps(s, SidebarNoDeps).projects[0]?.worktrees.find((w) => w.path === path)?.deleting;
   return { s, isDeleting };
@@ -221,7 +219,6 @@ test("App removes a worktree whose last tab closes before any message was sent i
 
     s.resolve(DiscardWorktree, removed)
       .resolve(SaveOpenTabs, Component.noop)
-      .resolve(SaveLayout, Component.noop)
       .expectNone();
     expect(childProps(s, SidebarNoDeps)).toMatchObject({ activePath: "/Users/me/hiramake", error: null });
   }).pipe(Effect.scoped, Effect.runSync);
@@ -262,7 +259,7 @@ test("App keeps a worktree with a thread, and the project folder, when their las
       const { s, isDeleting } = yield* closeLastTab(workspaceWithNewWorktree([thread]), path);
       s.expectNone();
       expect(isDeleting()).toBe(false);
-      expect(childProps(s, WorktreeViewNoDeps, `worktree:${path}`).tabs).toMatchObject([{ title: "新しいスレッド" }]);
+      expect(paneState(s, path).tabs).toMatchObject([{ title: "新しいスレッド" }]);
     }
   }).pipe(Effect.scoped, Effect.runSync);
 });
@@ -284,7 +281,7 @@ test("App asks whether to remove a worktree whose teardown failed, and does so w
       .expectExact(RemoveWorktree);
     expect(s.pending[0]?.command.args).toEqual({ path: newWorktree, skipTeardown: true });
     expect(isDeleting()).toBe(true);
-    s.resolve(RemoveWorktree, removed).resolve(SaveOpenTabs, Component.noop).resolve(SaveLayout, Component.noop);
+    s.resolve(RemoveWorktree, removed).resolve(SaveOpenTabs, Component.noop);
     expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/hiramake");
   }).pipe(Effect.scoped, Effect.runSync);
 });

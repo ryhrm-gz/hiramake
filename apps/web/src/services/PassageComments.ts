@@ -48,7 +48,7 @@ const listenTo = (tabId: string) =>
     }),
   );
 
-/** The comments for the composer of the tab `tabId` that are made outside of it, as on a diff in the side panel. */
+/** The comments for the composer of the tab `tabId` that are made outside of it, as on a diff in another tab. */
 export const commentsFor = (tabId: string): Stream.Stream<PassageComment> =>
   Stream.unwrap(Effect.map(listenTo(tabId), ({ comments }) => Stream.fromQueue(comments)));
 

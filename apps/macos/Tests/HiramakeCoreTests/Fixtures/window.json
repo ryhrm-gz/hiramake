@@ -105,8 +105,8 @@
       }
     },
     {
-      "part": "TabBar",
-      "id": "",
+      "part": "Pane",
+      "id": "pane-0",
       "state": {
         "path": "/code/app",
         "activeKey": "t1",
@@ -115,6 +115,7 @@
             "key": "t1",
             "title": "Task",
             "naming": true,
+            "tool": null,
             "provider": "claude",
             "running": true,
             "approvals": 0,
@@ -124,6 +125,7 @@
             "key": "t2",
             "title": "Other",
             "naming": false,
+            "tool": null,
             "provider": "antigravity",
             "running": false,
             "approvals": 2,
@@ -133,29 +135,96 @@
             "key": "new-1",
             "title": "新しいスレッド",
             "naming": false,
+            "tool": null,
+            "provider": null,
+            "running": false,
+            "approvals": 0,
+            "unread": false
+          },
+          {
+            "key": "changes",
+            "title": "変更",
+            "naming": false,
+            "tool": "changes",
+            "provider": null,
+            "running": false,
+            "approvals": 0,
+            "unread": false
+          },
+          {
+            "key": "pullRequest",
+            "title": "プルリクエスト",
+            "naming": false,
+            "tool": "pullRequest",
+            "provider": null,
+            "running": false,
+            "approvals": 0,
+            "unread": false
+          },
+          {
+            "key": "files",
+            "title": "ファイル",
+            "naming": false,
+            "tool": "files",
+            "provider": null,
+            "running": false,
+            "approvals": 0,
+            "unread": false
+          },
+          {
+            "key": "history",
+            "title": "履歴",
+            "naming": false,
+            "tool": "history",
+            "provider": null,
+            "running": false,
+            "approvals": 0,
+            "unread": false
+          },
+          {
+            "key": "run",
+            "title": "実行",
+            "naming": false,
+            "tool": "run",
+            "provider": null,
+            "running": false,
+            "approvals": 0,
+            "unread": false
+          },
+          {
+            "key": "terminal-1",
+            "title": "ターミナル",
+            "naming": false,
+            "tool": "terminal-1",
+            "provider": null,
+            "running": false,
+            "approvals": 0,
+            "unread": false
+          },
+          {
+            "key": "terminal-12",
+            "title": "ターミナル 2",
+            "naming": false,
+            "tool": "terminal-12",
             "provider": null,
             "running": false,
             "approvals": 0,
             "unread": false
           }
         ],
-        "panel": {
-          "tabs": {
-            "items": [
-              "changes",
-              "files"
-            ],
-            "active": "files"
-          },
-          "front": false,
-          "order": [
-            "t1",
-            "changes",
-            "t2",
-            "new-1",
-            "files"
-          ]
-        }
+        "focused": true,
+        "top": true,
+        "alone": false
+      }
+    },
+    {
+      "part": "PanePlace",
+      "id": "pane-0",
+      "state": {
+        "x": 260,
+        "y": 0,
+        "width": 773,
+        "height": 712
       }
     },
     {
@@ -183,35 +252,20 @@
       }
     },
     {
-      "part": "SidePanel",
+      "part": "ToolbarButtons",
       "id": "",
       "state": {
-        "open": true,
-        "width": 520,
-        "tabs": {
-          "items": [
-            "changes",
-            "pullRequest",
-            "files",
-            "history",
-            "run",
-            "terminal-1",
-            "terminal-12"
-          ],
-          "active": "terminal-12"
-        }
-      }
-    },
-    {
-      "part": "PanelButtons",
-      "id": "",
-      "state": {
-        "open": true,
-        "full": false,
-        "terminalRunning": true,
         "runs": [
-          { "runId": "r1", "name": "Dev", "running": true },
-          { "runId": "r2", "name": "bun test", "running": false }
+          {
+            "runId": "r1",
+            "name": "Dev",
+            "running": true
+          },
+          {
+            "runId": "r2",
+            "name": "bun test",
+            "running": false
+          }
         ]
       }
     },
@@ -552,16 +606,23 @@
       }
     },
     {
-      "part": "TabBar",
-      "id": "",
+      "part": "Pane",
+      "id": "pane-0",
+      "action": {
+        "_tag": "Focused"
+      }
+    },
+    {
+      "part": "Pane",
+      "id": "pane-0",
       "action": {
         "_tag": "SelectedTab",
         "key": "t2"
       }
     },
     {
-      "part": "TabBar",
-      "id": "",
+      "part": "Pane",
+      "id": "pane-0",
       "action": {
         "_tag": "MovedTab",
         "key": "t1",
@@ -569,48 +630,42 @@
       }
     },
     {
-      "part": "TabBar",
-      "id": "",
+      "part": "Pane",
+      "id": "pane-0",
+      "action": {
+        "_tag": "DroppedTab",
+        "key": "files",
+        "side": "right"
+      }
+    },
+    {
+      "part": "Pane",
+      "id": "pane-0",
       "action": {
         "_tag": "ClosedTab",
         "key": "t1"
       }
     },
     {
-      "part": "TabBar",
-      "id": "",
+      "part": "Pane",
+      "id": "pane-0",
       "action": {
-        "_tag": "ClickedNewTab"
+        "_tag": "ClickedNewThread"
       }
     },
     {
-      "part": "TabBar",
-      "id": "",
+      "part": "Pane",
+      "id": "pane-0",
       "action": {
         "_tag": "ClickedReplaceThread"
       }
     },
     {
-      "part": "TabBar",
-      "id": "",
+      "part": "Pane",
+      "id": "pane-0",
       "action": {
-        "_tag": "ClickedNewTerminal"
-      }
-    },
-    {
-      "part": "TabBar",
-      "id": "",
-      "action": {
-        "_tag": "SelectedPanelTab",
-        "tab": "changes"
-      }
-    },
-    {
-      "part": "TabBar",
-      "id": "",
-      "action": {
-        "_tag": "ClosedPanelTab",
-        "tab": null
+        "_tag": "PickedTool",
+        "kind": "terminal"
       }
     },
     {
@@ -622,51 +677,14 @@
       }
     },
     {
-      "part": "SidePanel",
-      "id": "",
-      "action": {
-        "_tag": "ClickedNewTerminal"
-      }
-    },
-    {
-      "part": "SidePanel",
-      "id": "",
-      "action": {
-        "_tag": "SelectedTab",
-        "tab": "files"
-      }
-    },
-    {
-      "part": "SidePanel",
-      "id": "",
-      "action": {
-        "_tag": "ClosedTab",
-        "tab": null
-      }
-    },
-    {
-      "part": "PanelButtons",
-      "id": "",
-      "action": {
-        "_tag": "Toggled"
-      }
-    },
-    {
-      "part": "PanelButtons",
-      "id": "",
-      "action": {
-        "_tag": "ToggledFull"
-      }
-    },
-    {
-      "part": "PanelButtons",
+      "part": "ToolbarButtons",
       "id": "",
       "action": {
         "_tag": "ToggledTerminal"
       }
     },
     {
-      "part": "PanelButtons",
+      "part": "ToolbarButtons",
       "id": "",
       "action": {
         "_tag": "ToggledRun",

@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { ProjectIcon, WorktreeUse } from "@hiramake/protocol";
-import { SidePanelTab, TerminalTab } from "@hiramake/protocol/window";
+import { PaneAction, TerminalTab } from "@hiramake/protocol/window";
 import { PullRequestMerge } from "../../../services/PullRequestQueries";
 import { PassageComment } from "../../../services/PassageComments";
 import { defaultLayout, Layout } from "../../../state/Layout";
@@ -33,10 +33,6 @@ export const AppModel = Schema.Struct({
   lastTerminals: Schema.Record(Schema.String, TerminalTab),
   /** The run command picked or started last in each worktree, whose output is shown. */
   pickedRuns: Schema.Record(Schema.String, Schema.String),
-  /** While the side panel is full: whether one of its tabs is shown, and not a thread's. */
-  sidePanelInFront: Schema.Boolean,
-  /** Whether the side panel is on screen: it still is while it slides out. */
-  sidePanelShown: Schema.Boolean,
   /** Whether a terminal that comes into view does so for the user to type in it, and not with another worktree. */
   terminalTakesKeyboard: Schema.Boolean,
   /** Whether the user has the app's window before them. */
@@ -58,8 +54,6 @@ export const initialModel = (openTabs: OpenTabs = noOpenTabs, layout: Layout = d
   gitOperations: {},
   lastTerminals: {},
   pickedRuns: {},
-  sidePanelInFront: true,
-  sidePanelShown: layout.sidePanelOpen,
   terminalTakesKeyboard: false,
   windowInFront: false,
   error: null,
@@ -99,11 +93,12 @@ export const AppMessage = UiSchema.TaggedEnum({
   KeptWorktree: { path: Schema.String, use: WorktreeUse },
   FailedRemoveWorktree: { path: Schema.String, message: Schema.String },
   SelectedWorktree: { path: Schema.String },
-  SelectedTab: { key: Schema.String },
-  MovedTab: { key: Schema.String, to: Schema.Int },
-  ClosedTab: { key: Schema.String },
-  ClickedNewTab: {},
-  ClickedReplaceThread: {},
+  /** What the user did with the pane `pane` of the shown worktree, or with its tabs. */
+  ActedInPane: { pane: Schema.String, action: PaneAction },
+  /** The edge between two panes is dragged: the part before it takes `share` of the room that both have. */
+  ResizedPanes: { path: Schema.Array(Schema.Int), index: Schema.Int, share: Schema.Finite },
+  /** The edge was let go. */
+  FinishedResizing: {},
   ClickedOpenInEditor: { path: Schema.String },
   SucceededOpenInEditor: {},
   FailedOpenInEditor: { message: Schema.String },
@@ -139,7 +134,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   CompletedConfirmDeleteThread: { threadId: Schema.String, confirmed: Schema.Boolean },
   SucceededDeleteThread: {},
   FailedDeleteThread: { message: Schema.String },
-  /** On a diff in the worktree's side panel. */
+  /** On a diff of the worktree's changes. */
   CommentedOnChanges: { path: Schema.String, comment: PassageComment },
   StartedNewThread: { tabId: Schema.String, threadId: Schema.String, draftLeft: Schema.Boolean },
   /** The composer says itself why. */
@@ -151,18 +146,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedStopRun: { path: Schema.String, terminalId: Schema.String },
   SucceededStopRun: {},
   FailedRun: { message: Schema.String },
-  ClickedNewTerminal: {},
   FailedCloseTerminal: { path: Schema.String, tab: TerminalTab, message: Schema.String },
   SucceededCloseTerminal: {},
-  ToggledSidePanel: {},
-  ToggledFullSidePanel: {},
-  /** Shows the tab, and opens it, and the panel, if they are not. `null` is the launcher. */
-  SelectedSidePanelTab: { tab: Schema.NullOr(SidePanelTab) },
-  ClosedSidePanelTab: { path: Schema.String, tab: Schema.NullOr(SidePanelTab) },
-  ResizedSidePanel: { width: Schema.Int },
-  /** The edge of the side panel was let go. */
-  FinishedResizing: {},
-  ClosedSidePanel: {},
   DismissedSidebarError: {},
   /** The workspace is there for the first time since the app started. */
   LoadedWorkspace: {},

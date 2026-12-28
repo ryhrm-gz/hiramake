@@ -5,7 +5,6 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { AppNoDeps } from "../../src/components/app/App";
 import { AppMessage } from "../../src/components/app/lib/AppModel";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
-import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
 import {
   makeProject,
   makeThread,
@@ -14,7 +13,7 @@ import {
   sampleProviderCatalog,
 } from "../../src/fixtures/workspace";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
-import { childProps } from "./lib/scene";
+import { childProps, paneState } from "./lib/scene";
 
 test("App opens the thread picked in a notification, in whatever worktree it is", () => {
   const app = "/code/app";
@@ -50,7 +49,7 @@ test("App opens the thread picked in a notification, in whatever worktree it is"
 
     pick("t-feature").resolve(SaveOpenTabs, Component.noop);
     expect(childProps(s, SidebarNoDeps).activePath).toBe(feature);
-    expect(childProps(s, WorktreeViewNoDeps, `worktree:${feature}`)).toMatchObject({
+    expect(paneState(s, feature)).toMatchObject({
       activeKey: "t-feature",
       tabs: [{ key: "t-feature" }],
     });
@@ -58,13 +57,13 @@ test("App opens the thread picked in a notification, in whatever worktree it is"
     // The worktree is no longer there, so the thread is with the project's own. What was being written there stays.
     pick("t-kept").resolve(SaveOpenTabs, Component.noop);
     expect(childProps(s, SidebarNoDeps).activePath).toBe(app);
-    expect(childProps(s, WorktreeViewNoDeps, `worktree:${app}`)).toMatchObject({
+    expect(paneState(s, app)).toMatchObject({
       activeKey: "t-kept",
       tabs: [{ key: `auto:${app}` }, { key: "t-kept" }],
     });
 
     pick("t-gone").expectNone();
     pick("t-deleted").expectNone();
-    expect(childProps(s, WorktreeViewNoDeps, `worktree:${app}`).activeKey).toBe("t-kept");
+    expect(paneState(s, app).activeKey).toBe("t-kept");
   }).pipe(Effect.scoped, Effect.runSync);
 });

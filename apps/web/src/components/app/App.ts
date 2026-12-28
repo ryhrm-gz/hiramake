@@ -1,6 +1,6 @@
 import { Layer, Ref, Schema, Stream, Struct } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { Command, Component, Subscription } from "effect/ui";
+import { Command, Component, Subscription, type View } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Button, Toaster, TooltipProvider } from "effect/ui/kit";
 import {
@@ -82,9 +82,9 @@ import { AddPassageComment } from "../../services/PassageComments";
 import { ShownWorktree } from "../../services/ShownWorktree";
 import { ThreadsToOpen } from "../../services/ThreadsToOpen";
 import { WindowInFront } from "../../services/WindowInFront";
-import { MIN_PANE_WIDTH, SidePanelTab, TerminalTab } from "@hiramake/protocol/window";
+import { PaneAction, TerminalTab, type ToolKind, type ToolTab } from "@hiramake/protocol/window";
 import { Layout } from "../../state/Layout";
-import { OpenTabs, type Tab, type WorktreeTabs } from "../../state/OpenTabs";
+import { OpenTabs, type Pane, type Tab, type WorktreePanes } from "../../state/OpenTabs";
 import { CloseTerminal, OpenTerminal, StartRun, StopRun, WorktreeTerminals } from "../../services/TerminalQueries";
 import { RunPanelNoDeps } from "../terminal/RunPanel";
 import { TerminalPanelNoDeps } from "../terminal/TerminalPanel";
@@ -111,26 +111,42 @@ import { CenterState, LoadingState, PanelError } from "../kit/CenterState";
 import { GitButtonNoDeps } from "./GitButton";
 import { currentWorktreePath, isConnected, isUnusedWorktree, resolveWorktree, type WorkspaceResult } from "./lib/selection";
 import { buildSidebarState, SidebarNoDeps } from "./Sidebar";
-import { closePanelTab, openPanelTab, panelTabsOf } from "./lib/SidePanelModel";
-import { PanelButtonsNoDeps } from "./PanelButtons";
-import { SidePanelLauncher, SidePanelNoDeps } from "./SidePanel";
+import { ToolbarButtonsNoDeps } from "./ToolbarButtons";
 import { buildThreadHistoryProps, ThreadHistory } from "./ThreadHistory";
 import {
   activeTabOf,
-  effectiveTabs,
-  fullTabOrder,
+  addTab,
+  closeEverywhere,
+  closeTab,
+  dropTab,
+  effectivePanes,
+  focusedPane,
+  focusPane,
   materialize,
-  moveItem,
+  moveTab,
   openFirstTabs,
-  openThreadTab,
-  removeTab,
-  replaceInOrder,
+  openThreadIn,
+  openTools,
+  type PaneEdge,
+  paneEdges,
+  paneOfTab,
+  type PaneRect,
+  paneRects,
+  panesOf,
   replaceTab,
-  setTabs,
+  resizeAt,
+  selectTab,
+  setPanes,
+  shownTabs,
+  showTool,
   tabKey,
+  type ThreadTab,
+  threadTabOf,
   withoutLostThreads,
-} from "./lib/tabs";
-import { buildTabBarState, WorktreeViewNoDeps } from "./WorktreeView";
+  worktreeOfTab,
+} from "./lib/panes";
+import { PaneEdgeNoDeps } from "./PaneEdge";
+import { buildPaneState, PaneViewNoDeps } from "./PaneView";
 import { WorktreeSetupBannerNoDeps } from "./WorktreeSetupBanner";
 import { buttonClass } from "../kit/lib/styles";
 import { mentionableModels } from "../thread/lib/modelMenu";
@@ -157,7 +173,7 @@ const AppDef = Html.component({
     providerModels: { query: ProviderModels, args: () => ({}) },
   },
   // Every open tab of every worktree stays bound, so drafts and running turns survive switching, and so
-  // do its side panel's tabs, which keep what was picked in them.
+  // do the worktree's files, changes and pull request, which keep what was picked in them.
   children: ($) => {
     const workspaceResult = $.queries.workspace;
     if (!AsyncResult.isSuccess(workspaceResult)) {
@@ -179,28 +195,28 @@ const AppDef = Html.component({
     const mentionable = mentionableModels(workspace.settings.agents, providerCatalog);
     const threads = threadNames(workspace);
     const current = resolveWorktree($.model, workspace);
-    const tabsByPath: Record<string, WorktreeTabs> = { ...$.model.tabs };
+    const panesByPath: Record<string, WorktreePanes> = { ...$.model.panes };
     if (current !== null && current !== "loading") {
-      tabsByPath[current.path] = effectiveTabs($.model.tabs, current.path);
+      panesByPath[current.path] = effectivePanes($.model.panes, current.path);
     }
     const threadKeys: Array<string> = [];
     const composers = new Map<string, WorktreeEntry>();
     const worktreePaths: Array<string> = [];
-    for (const [path, worktreeTabs] of Object.entries(tabsByPath)) {
+    for (const [path, layout] of Object.entries(panesByPath)) {
       const entry = findWorktree(workspace, path);
       if (entry === undefined) continue;
       worktreePaths.push(entry.path);
-      for (const tab of worktreeTabs.items) {
+      for (const tab of panesOf(layout.root).flatMap((pane) => pane.tabs)) {
         if (tab._tag === "Thread") {
           const thread = workspace.threads.get(tab.threadId);
           if (thread !== undefined && isThreadVisible(workspace, thread)) threadKeys.push(tab.threadId);
-        } else {
+        } else if (tab._tag === "NewThread") {
           composers.set(tab.id, entry);
         }
       }
     }
     const shownPath = current !== null && current !== "loading" ? current.path : null;
-    const shownPanelTab = shownPath === null ? null : panelTabShown($.model, shownPath);
+    const isShown = (path: string, tool: ToolTab) => path === shownPath && isToolShown($.model, path, tool);
     return {
       panels: Component.childMany<typeof ThreadPanel, AppMessage>(ThreadPanel, {
         keys: threadKeys,
@@ -251,7 +267,7 @@ const AppDef = Html.component({
       }),
       files: Component.childMany(FilesPanelNoDeps, {
         keys: worktreePaths,
-        props: (path) => ({ path, connected, active: path === shownPath && shownPanelTab === "files" }),
+        props: (path) => ({ path, connected, active: isShown(path, "files") }),
       }),
       changes: Component.childMany<typeof GitDiffPanelNoDeps, AppMessage>(GitDiffPanelNoDeps, {
         keys: worktreePaths,
@@ -260,7 +276,7 @@ const AppDef = Html.component({
           return {
             path,
             connected,
-            active: path === shownPath && shownPanelTab === "changes",
+            active: isShown(path, "changes"),
             composer: tab === null ? null : tabKey(tab),
             threadId: shownThreadIn($.model, path),
           };
@@ -282,47 +298,32 @@ const AppDef = Html.component({
   },
 });
 
-/** The worktree's active tab, if a message can be written in it. */
-/** The thread in the worktree's active tab, or null where that is a composer for a new one. */
+const panesIn = (model: AppModel, path: string): WorktreePanes => effectivePanes(model.panes, path);
+
+/** The thread that the user is in, in the worktree, or was in last. Null where that is a composer for a new one. */
 const shownThreadIn = (model: AppModel, path: string): string | null => {
-  const active = activeTabOf(effectiveTabs(model.tabs, path));
-  return active?._tag === "Thread" ? active.threadId : null;
+  const tab = threadTabOf(panesIn(model, path));
+  return tab?._tag === "Thread" ? tab.threadId : null;
 };
 
+/** The tab of the worktree that what comes from elsewhere is written in, if a message can be written there. */
 const tabToWriteIn = (model: AppModel, workspace: WorkspaceState, path: string): Tab | null => {
-  const active = activeTabOf(effectiveTabs(model.tabs, path));
-  if (active === undefined || active._tag === "NewThread") return active ?? null;
-  const thread = workspace.threads.get(active.threadId);
-  return thread !== undefined && isThreadVisible(workspace, thread) && !isThreadArchived(workspace, thread)
-    ? active
-    : null;
+  const tab = threadTabOf(panesIn(model, path));
+  if (tab === null || tab._tag === "NewThread") return tab;
+  const thread = workspace.threads.get(tab.threadId);
+  return thread !== undefined && isThreadVisible(workspace, thread) && !isThreadArchived(workspace, thread) ? tab : null;
 };
 
-/** Whether the side panel has the whole pane, and its tabs are in one bar with the threads'. */
-const isPanelFull = (model: AppModel): boolean => model.sidePanelOpen && model.sidePanelFull;
-
-/** The keys of all tabs in that bar, from its start. */
-const fullTabOrderOf = (model: AppModel, path: string): ReadonlyArray<string> =>
-  fullTabOrder(
-    model.fullTabOrders[path],
-    effectiveTabs(model.tabs, path).items.map(tabKey),
-    panelTabsOf(model.sidePanelTabs, path).items,
-  );
-
-/** The thread that the user has before them: on screen, in a window that is in front. */
-const watchedThreadOf = (model: AppModel, workspace: WorkspaceState): string | null => {
+/** The threads that the user has before them: on screen, in a window that is in front. */
+const watchedThreadsOf = (model: AppModel, workspace: WorkspaceState): ReadonlyArray<string> => {
   const shown = resolveWorktree(model, workspace);
-  if (!model.windowInFront || shown === null || shown === "loading") return null;
-  if (isPanelFull(model) && model.sidePanelInFront) return null;
-  const active = activeTabOf(effectiveTabs(model.tabs, shown.path));
-  return active?._tag === "Thread" ? active.threadId : null;
+  if (!model.windowInFront || shown === null || shown === "loading") return [];
+  return shownTabs(panesIn(model, shown.path)).flatMap((tab) => (tab._tag === "Thread" ? [tab.threadId] : []));
 };
 
-/** The tab of the worktree's side panel that is on screen, if any is. */
-const panelTabShown = (model: AppModel, path: string): SidePanelTab | null =>
-  model.sidePanelShown && (!model.sidePanelFull || model.sidePanelInFront)
-    ? panelTabsOf(model.sidePanelTabs, path).active
-    : null;
+/** Whether the tool's tab is on screen once the worktree is. */
+const isToolShown = (model: AppModel, path: string, tool: ToolTab): boolean =>
+  shownTabs(panesIn(model, path)).some((tab) => tab._tag === "Tool" && tab.tool === tool);
 
 /** The run commands that can be started in the worktree. */
 const runCommandsOf = (workspace: WorkspaceState, path: string): ReadonlyArray<RunName> =>
@@ -345,7 +346,7 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
       model,
       workspaceResult,
       activePath: shown !== null && shown !== "loading" ? shown.path : null,
-      watchedThread: AsyncResult.isSuccess(workspaceResult) ? watchedThreadOf(model, workspaceResult.value) : null,
+      watchedThreads: AsyncResult.isSuccess(workspaceResult) ? watchedThreadsOf(model, workspaceResult.value) : [],
       addingProject: isAddingProject(h),
       removingProject: h.isRunning(RemoveProject),
       confirmingRemoval:
@@ -370,92 +371,136 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
   });
 });
 
+/** Where a pane or an edge is among the panes, as CSS. */
+const share = (value: number): string => `${value * 100}%`;
+
+const rectStyle = ({ x, y, width, height }: PaneRect) => ({
+  left: share(x),
+  top: share(y),
+  width: share(width),
+  height: share(height),
+});
+
 /**
- * What is right of the sidebar, up to the window's top. Each part keeps its content below the toolbar
- * (`--toolbar-height`).
+ * What is right of the sidebar, up to the window's top: the shown worktree's panes. Each keeps its content below the
+ * room for its tabs, which is the toolbar's for those at the top (`--toolbar-height`).
  *
  * ```
- * div pane
- * ├─ mainPane
- * └─ sidePanel
+ * main panes
+ * └─ worktreePanes | Unpaned (LoadingState | CenterState (offline) | noProjects)
  * ```
  */
-const pane = AppDef.fragment((h, model: AppModel) =>
-  h.div
-    .key("pane")
-    .class("relative flex-1 min-w-0 flex")
-    .children(mainPane(h, model), ...sidePanel(h, model)),
+const panes = AppDef.fragment((h, model: AppModel) =>
+  h.main
+    .key("panes")
+    .class("relative flex-1 min-w-0 overflow-hidden")
+    .children(
+      AsyncResult.match(h.queries.workspace, {
+        onInitial: () => [Unpaned(h, LoadingState(h, "サーバーに接続中…"))],
+        onFailure: () => [
+          Unpaned(
+            h,
+            CenterState(h, {
+              heading: "サーバーに接続できません",
+              text: "hiramake を終了して、もう一度開いてください。",
+              alert: true,
+            }),
+          ),
+        ],
+        onSuccess: ({ value }) => {
+          const entry = resolveWorktree(model, value);
+          if (entry === null) return [Unpaned(h, noProjects(h))];
+          return entry === "loading"
+            ? [Unpaned(h, LoadingState(h, "読み込み中…"))]
+            : worktreePanes(h, model, value, entry);
+        },
+      }),
+    ),
 );
 
+/** `div`: what is shown in the place of the panes while there are none, below the toolbar. */
+const Unpaned = <R>(h: Html.H<AppMessage>, content: View.Content<AppMessage, R>) =>
+  h.div.key("unpaned").class("size-full pt-(--toolbar-height) flex flex-col overflow-hidden").children(content);
+
 /**
+ * The shown worktree's panes, each where the layout has it, and the edges between them. They are siblings in the order
+ * they were made in, whatever is beside what, so that none is drawn anew when another comes or goes.
+ *
  * ```
- * main main-pane
- * └─ worktreePane | LoadingState | CenterState (offline) | noProjects
+ * div pane-place (one for each pane)
+ * └─ PaneView
+ *    └─ toolPanel | worktreeSetupBanner + threadPanel
+ * PaneEdge (one for each edge)
+ * ToolbarButtons
+ * gitButton
  * ```
  */
-const mainPane = AppDef.fragment((h, model: AppModel) => {
-  return h.main.class("flex-1 min-w-0 pt-(--toolbar-height) flex flex-col overflow-hidden").children(
-    AsyncResult.match(h.queries.workspace, {
-      onInitial: () => LoadingState(h, "サーバーに接続中…"),
-      onFailure: () =>
-        CenterState(h, {
-          heading: "サーバーに接続できません",
-          text: "hiramake を終了して、もう一度開いてください。",
-          alert: true,
-        }),
-      onSuccess: ({ value }) => {
-        const entry = resolveWorktree(model, value);
-        if (entry === null) return noProjects(h);
-        return entry === "loading"
-          ? LoadingState(h, "読み込み中…")
-          : worktreePane(h, model, value, entry);
+const worktreePanes = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, entry: WorktreeEntry) => {
+  const { path } = entry;
+  const layout = panesIn(model, path);
+  const watchedThreads = watchedThreadsOf(model, workspace);
+  // The setup is the worktree's, so only one pane tells of it.
+  const bannerPane = panesOf(layout.root).find((pane) => activeTabOf(pane)?._tag !== "Tool")?.id;
+  const places = paneRects(layout).toSorted((a, b) => a.pane.id.localeCompare(b.pane.id, "en", { numeric: true }));
+  return [
+    ...places.map(({ pane, rect }) =>
+      h.div
+        .key(`pane:${path}:${pane.id}`)
+        .class("absolute border-ui", rect.x > 0 && "border-l", rect.y > 0 && "border-t")
+        .style(rectStyle(rect))
+        .children(
+          PaneViewNoDeps(h, {
+            key: `pane-view:${path}:${pane.id}`,
+            props: {
+              id: pane.id,
+              state: buildPaneState({ path, workspace, layout, pane, top: rect.y === 0, watchedThreads }),
+            },
+            slots: { content: paneContent(h, model, workspace, entry, pane, pane.id === bannerPane) },
+            onEmit: (action) => AppMessage.ActedInPane({ pane: pane.id, action }),
+          }),
+        ),
+    ),
+    ...paneEdges(layout).map((edge) => paneEdge(h, edge)),
+    ToolbarButtonsNoDeps(h, {
+      key: "toolbar-buttons",
+      props: {
+        path,
+        connected: isConnected(h.queries.workspace),
+        commands: runCommandsOf(workspace, path),
+      },
+      onEmit: {
+        ToggledTerminal: () => AppMessage.ToggledTerminal(),
+        ClickedStartRun: ({ runId }) => AppMessage.ClickedStartRun({ path, runId }),
+        ClickedStopRun: ({ terminalId }) => AppMessage.ClickedStopRun({ path, terminalId }),
       },
     }),
-  );
+    gitButton(h, model, workspace, entry),
+  ];
 });
 
-/** The shown worktree: its tabs, and the active one's panel, also of the side panel's while it is full. */
-const worktreePane = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, entry: WorktreeEntry) => {
-  const tabs = effectiveTabs(model.tabs, entry.path);
-  const active = activeTabOf(tabs);
-  const panel = isPanelFull(model)
-    ? {
-        tabs: panelTabsOf(model.sidePanelTabs, entry.path),
-        front: model.sidePanelInFront,
-        order: fullTabOrderOf(model, entry.path),
-      }
-    : null;
-  return WorktreeViewNoDeps(h, {
-    key: `worktree:${entry.path}`,
-    props: buildTabBarState({
-      entry,
-      workspace,
-      tabs,
-      active,
-      panel,
-      watchedThread: watchedThreadOf(model, workspace),
-    }),
-    slots: {
-      content:
-        panel?.front === true
-          ? [sidePanelContent(h, model, workspace, entry)]
-          : [worktreeSetupBanner(h, model, entry), activePanel(h, workspace, active)],
-    },
+/** `PaneEdge`: the handle on an edge between two panes. */
+const paneEdge = (h: Html.H<AppMessage>, edge: PaneEdge) =>
+  PaneEdgeNoDeps(h, {
+    key: `edge:${edge.path.join(".")}:${edge.index}`,
+    props: Struct.pick(edge, ["direction", "from", "at", "to", "start", "length"]),
     onEmit: {
-      SelectedTab: ({ key }) => AppMessage.SelectedTab({ key }),
-      MovedTab: ({ key, to }) => AppMessage.MovedTab({ key, to }),
-      ClosedTab: ({ key }) => AppMessage.ClosedTab({ key }),
-      ClickedNewTab: () => AppMessage.ClickedNewTab(),
-      ClickedReplaceThread: () => AppMessage.ClickedReplaceThread(),
-      ClickedNewTerminal: () => AppMessage.ClickedNewTerminal(),
-      SelectedPanelTab: ({ tab }) => AppMessage.SelectedSidePanelTab({ tab }),
-      ClosedPanelTab: ({ tab }) => AppMessage.ClosedSidePanelTab({ path: entry.path, tab }),
+      Resized: ({ share }) => AppMessage.ResizedPanes({ path: edge.path, index: edge.index, share }),
+      FinishedResizing: () => AppMessage.FinishedResizing(),
     },
   });
-});
+
+/** What the pane shows: its active tab's panel. */
+const paneContent = AppDef.fragment(
+  (h, model: AppModel, workspace: WorkspaceState, entry: WorktreeEntry, pane: Pane, hasBanner: boolean) => {
+    const active = activeTabOf(pane);
+    if (active === undefined) return [];
+    if (active._tag === "Tool") return [toolPanel(h, model, workspace, entry, pane, active.tool)];
+    return [hasBanner && worktreeSetupBanner(h, model, entry), threadPanel(h, workspace, active)];
+  },
+);
 
 /** One of the worktree's terminals. */
-const terminalPanel = AppDef.fragment((h, model: AppModel, path: string, tab: TerminalTab) =>
+const terminalPanel = AppDef.fragment((h, model: AppModel, path: string, pane: Pane, tab: TerminalTab) =>
   TerminalPanelNoDeps(h, {
     key: tab,
     props: {
@@ -464,7 +509,8 @@ const terminalPanel = AppDef.fragment((h, model: AppModel, path: string, tab: Te
       connected: isConnected(h.queries.workspace),
       takesKeyboard: model.terminalTakesKeyboard,
     },
-    onEmit: { Exited: () => AppMessage.ClosedSidePanelTab({ path, tab }) },
+    // The tab closes when the shell ends.
+    onEmit: { Exited: () => AppMessage.ActedInPane({ pane: pane.id, action: PaneAction.ClosedTab({ key: tab }) }) },
     fallback: () => PanelError(h, "ターミナル"),
   }),
 );
@@ -519,100 +565,47 @@ const gitButton = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState
   }),
 );
 
-/** The side panel right of the main pane, unless it is full. With no worktree there is none. */
-const sidePanel = AppDef.fragment((h, model: AppModel) => {
-  const workspaceResult = h.queries.workspace;
-  if (!AsyncResult.isSuccess(workspaceResult)) return [];
-  const entry = resolveWorktree(model, workspaceResult.value);
-  if (entry === "loading" || entry === null) return [];
-  const { path } = entry;
-  return [
-    !model.sidePanelFull &&
-      SidePanelNoDeps(h, {
-        key: "side-panel",
-        props: {
-          open: model.sidePanelOpen,
-          tabs: panelTabsOf(model.sidePanelTabs, path),
-          width: model.sidePanelWidth,
-        },
-        slots: { content: [sidePanelContent(h, model, workspaceResult.value, entry)] },
-        onEmit: {
-          ClickedNewTerminal: () => AppMessage.ClickedNewTerminal(),
-          SelectedTab: ({ tab }) => AppMessage.SelectedSidePanelTab({ tab }),
-          ClosedTab: ({ tab }) => AppMessage.ClosedSidePanelTab({ path, tab }),
-          Resized: ({ width }) => AppMessage.ResizedSidePanel({ width }),
-          FinishedResizing: () => AppMessage.FinishedResizing(),
-          Closed: () => AppMessage.ClosedSidePanel(),
-        },
-      }),
-    PanelButtonsNoDeps(h, {
-      key: "panel-buttons",
-      props: {
-        open: model.sidePanelOpen,
-        full: model.sidePanelFull,
-        path,
-        connected: isConnected(workspaceResult),
-        commands: runCommandsOf(workspaceResult.value, path),
-      },
-      onEmit: {
-        Toggled: () => AppMessage.ToggledSidePanel(),
-        ToggledFull: () => AppMessage.ToggledFullSidePanel(),
-        ToggledTerminal: () => AppMessage.ToggledTerminal(),
-        ClickedStartRun: ({ runId }) => AppMessage.ClickedStartRun({ path, runId }),
-        ClickedStopRun: ({ terminalId }) => AppMessage.ClickedStopRun({ path, terminalId }),
-      },
-    }),
-    gitButton(h, model, workspaceResult.value, entry),
-  ];
-});
-
-/** What the side panel's tab shows of the worktree. */
-const sidePanelContent = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, entry: WorktreeEntry) => {
-  const { path } = entry;
-  const { active } = panelTabsOf(model.sidePanelTabs, path);
-  switch (active) {
-    case null:
-      return SidePanelLauncher(h, (kind) =>
-        kind === "terminal" ? AppMessage.ClickedNewTerminal() : AppMessage.SelectedSidePanelTab({ tab: kind }),
-      );
-    case "changes":
-      return h.children.changes(path, { fallback: () => PanelError(h, "変更") });
-    case "pullRequest":
-      return h.children.pullRequests(path, { fallback: () => PanelError(h, "プルリクエスト") });
-    case "files":
-      return h.children.files(path, { fallback: () => PanelError(h, "ファイル") });
-    case "history": {
-      const active = activeTabOf(effectiveTabs(model.tabs, path));
-      return ThreadHistory(h, {
-        key: `history:${path}`,
-        props: buildThreadHistoryProps(workspace, entry, {
-          shownThreadId: active?._tag === "Thread" ? active.threadId : null,
-          canDelete: isConnected(h.queries.workspace) && !h.isRunning(ConfirmDeleteThread),
-          watchedThread: watchedThreadOf(model, workspace),
-        }),
-        onEmit: {
-          OpenedThread: ({ threadId }) => AppMessage.OpenedHistoryThread({ threadId }),
-          ClickedDelete: ({ threadId }) => AppMessage.ClickedDeleteThread({ threadId }),
-        },
-      });
+/** What a tool's tab shows of the worktree. */
+const toolPanel = AppDef.fragment(
+  (h, model: AppModel, workspace: WorkspaceState, entry: WorktreeEntry, pane: Pane, tool: ToolTab) => {
+    const { path } = entry;
+    switch (tool) {
+      case "changes":
+        return h.children.changes(path, { fallback: () => PanelError(h, "変更") });
+      case "pullRequest":
+        return h.children.pullRequests(path, { fallback: () => PanelError(h, "プルリクエスト") });
+      case "files":
+        return h.children.files(path, { fallback: () => PanelError(h, "ファイル") });
+      case "history":
+        return ThreadHistory(h, {
+          key: `history:${path}`,
+          props: buildThreadHistoryProps(workspace, entry, {
+            shownThreadId: shownThreadIn(model, path),
+            canDelete: isConnected(h.queries.workspace) && !h.isRunning(ConfirmDeleteThread),
+            watchedThreads: watchedThreadsOf(model, workspace),
+          }),
+          onEmit: {
+            OpenedThread: ({ threadId }) => AppMessage.OpenedHistoryThread({ threadId }),
+            ClickedDelete: ({ threadId }) => AppMessage.ClickedDeleteThread({ threadId }),
+          },
+        });
+      case "run":
+        return runPanel(h, model, workspace, path);
+      default:
+        return terminalPanel(h, model, path, pane, tool);
     }
-    case "run":
-      return runPanel(h, model, workspace, path);
-    default:
-      return terminalPanel(h, model, path, active);
-  }
-});
+  },
+);
 
-/** The bound child panel of the active tab: a thread or a new-thread composer. */
-const activePanel = AppDef.fragment((h, workspace: WorkspaceState, active: Tab | undefined) => {
-  if (active === undefined) return null;
-  if (active._tag === "NewThread") {
-    return h.children.newThreads(active.id, { fallback: () => PanelError(h, "新しいスレッド") });
+/** The bound child panel of a thread's tab, or of a composer's that starts one. */
+const threadPanel = AppDef.fragment((h, workspace: WorkspaceState, tab: ThreadTab) => {
+  if (tab._tag === "NewThread") {
+    return h.children.newThreads(tab.id, { fallback: () => PanelError(h, "新しいスレッド") });
   }
-  if (!workspace.threads.has(active.threadId)) {
+  if (!workspace.threads.has(tab.threadId)) {
     return LoadingState(h, "スレッドを開始中…");
   }
-  return h.children.panels(active.threadId, { fallback: () => PanelError(h, "このスレッド") });
+  return h.children.panels(tab.threadId, { fallback: () => PanelError(h, "このスレッド") });
 });
 
 /** The empty workspace, with the ways to add the first project. */
@@ -781,25 +774,39 @@ const showThread = (
   const path = worktreeOf(workspace, thread)?.path ?? workspace.projects.get(thread.projectId)!.cwd;
   const current = currentWorktreePath(model, workspaceResult);
   return {
-    tabs: openThreadTab(current === path ? model.tabs : materialize(model.tabs, current), path, threadId),
-    sidePanelInFront: false,
+    panes: openThreadIn(current === path ? model.panes : materialize(model.panes, current), path, threadId),
     ...selectWorktree(path),
   };
 };
 
-/** What changes to open a tab at the worktree's end where a thread is to be started. */
-const showNewTab = (model: AppModel, path: string): { readonly id: string; readonly changes: Partial<AppModel> } => {
+/**
+ * What changes to open a tab where a thread is to be started: after the tabs of the pane `paneId`, or of the one the
+ * user was last in a thread in.
+ */
+const showNewTab = (
+  model: AppModel,
+  path: string,
+  paneId?: string,
+): { readonly id: string; readonly changes: Partial<AppModel> } => {
   const id = `new-${model.nextTabId}`;
-  const { items } = effectiveTabs(model.tabs, path);
+  const layout = panesIn(model, path);
+  const last = threadTabOf(layout);
+  const pane = paneId ?? (last === null ? undefined : paneOfTab(layout, tabKey(last))?.id) ?? focusedPane(layout).id;
   return {
     id,
     changes: {
-      tabs: setTabs(model.tabs, path, { items: [...items, { _tag: "NewThread", id }], active: id }),
-      sidePanelInFront: false,
+      panes: setPanes(model.panes, path, addTab(layout, pane, { _tag: "NewThread", id })),
       nextTabId: model.nextTabId + 1,
     },
   };
 };
+
+/** A worktree with nothing but a fresh composer, which takes the place of its last tab. */
+const freshPanes = (id: string, paneId: string): WorktreePanes => ({
+  root: { _tag: "Pane", id: paneId, tabs: [{ _tag: "NewThread", id }], active: id },
+  focused: paneId,
+  lastThread: id,
+});
 
 /** The worktree's threads that run, or whose last turn ended without the user having seen it. */
 const threadsToSee = (workspace: WorkspaceState, path: string): ReadonlyArray<string> => {
@@ -813,21 +820,62 @@ const threadsToSee = (workspace: WorkspaceState, path: string): ReadonlyArray<st
 
 const isTerminalTab = Schema.is(TerminalTab);
 
-/** What changes to have the side panel show the tab, opened if it isn't yet. */
-const showPanelTab = (model: AppModel, path: string, tab: SidePanelTab): Partial<AppModel> => ({
-  sidePanelOpen: true,
-  sidePanelShown: true,
-  sidePanelInFront: true,
+/** What changes once the user has a tool's tab before them, however it came to be shown. */
+const toolShown = (model: AppModel, path: string, tool: ToolTab): Partial<AppModel> => ({
   terminalTakesKeyboard: true,
-  sidePanelTabs: openPanelTab(model.sidePanelTabs, path, tab),
-  lastTerminals: isTerminalTab(tab) ? { ...model.lastTerminals, [path]: tab } : model.lastTerminals,
+  lastTerminals: isTerminalTab(tool) ? { ...model.lastTerminals, [path]: tool } : model.lastTerminals,
 });
 
-/** `showPanelTab` for a terminal that is new. Its shell starts once the tab is there (`TerminalPanel`). */
+/**
+ * What changes to have the worktree show the tool's tab, opened if it isn't yet, beside what the user is in
+ * (`showTool`). With `focus` they are in it then.
+ */
+const showToolIn = (model: AppModel, path: string, tool: ToolTab, focus = true): Partial<AppModel> => ({
+  panes: setPanes(model.panes, path, showTool(panesIn(model, path), tool, `pane-${model.nextPaneId}`, { focus })),
+  nextPaneId: model.nextPaneId + 1,
+  ...toolShown(model, path, tool),
+});
+
+/** `showToolIn` for a terminal that is new. Its shell starts once the tab is there (`TerminalPanel`). */
 const showNewTerminal = (model: AppModel, path: string): Partial<AppModel> => ({
-  ...showPanelTab(model, path, `terminal-${model.nextTerminal}`),
+  ...showToolIn(model, path, `terminal-${model.nextTerminal}`),
   nextTerminal: model.nextTerminal + 1,
 });
+
+/** The tool's tab that a pick of `kind` opens or shows, and what changes for a terminal, which is a new one. */
+const toolOfKind = (model: AppModel, kind: ToolKind): { readonly tool: ToolTab; readonly changes: Partial<AppModel> } =>
+  kind === "terminal"
+    ? { tool: `terminal-${model.nextTerminal}`, changes: { nextTerminal: model.nextTerminal + 1 } }
+    : { tool: kind, changes: {} };
+
+/**
+ * What closing the worktree's tab at `key` changes, and what is to be done with it. Its pane goes with its last tab.
+ * Null if it can't be closed now.
+ */
+const closingTab = (model: AppModel, workspace: WorkspaceResult, path: string, key: string) => {
+  const layout = panesIn(model, path);
+  const pane = paneOfTab(layout, key);
+  if (pane === undefined) return null;
+  const terminal = isTerminalTab(key) ? key : null;
+  // Its shell would go on without a tab.
+  if (terminal !== null && !isConnected(workspace)) return null;
+  const after = closeTab(layout, key);
+  const gitOperations = withoutComposer(model.gitOperations, key);
+  if (after !== null) {
+    return { changes: { panes: setPanes(model.panes, path, after), gitOperations }, discards: false, terminal };
+  }
+  // Closing the worktree's last tab leaves a fresh composer, not the closed one's draft. A worktree that no message
+  // was sent in goes with it.
+  return {
+    changes: {
+      panes: setPanes(model.panes, path, freshPanes(`new-${model.nextTabId}`, pane.id)),
+      nextTabId: model.nextTabId + 1,
+      gitOperations,
+    },
+    discards: isUnusedWorktree(workspace, path) && !model.removingWorktrees.includes(path),
+    terminal,
+  };
+};
 
 const closeTerminal = (path: string, tab: TerminalTab) =>
   CloseTerminal.make({ terminalId: tab, cwd: path }).pipe(
@@ -837,7 +885,7 @@ const closeTerminal = (path: string, tab: TerminalTab) =>
     }),
   );
 
-/** Keeps the Model's tabs for the next start. Run it wherever the user opens, closes, picks or moves one. */
+/** Keeps the Model's tabs and panes for the next start. Run it wherever the user opens, closes, picks or moves one. */
 const saveOpenTabs = (model: AppModel) =>
   SaveOpenTabs.make({ openTabs: Struct.pick(model, Struct.keys(OpenTabs.fields)) });
 
@@ -850,21 +898,20 @@ export const AppNoDeps = AppDef.make({
     const connected = isConnected(queries.workspace);
     const shown = AsyncResult.isSuccess(queries.workspace) ? resolveWorktree(model, queries.workspace.value) : null;
     const shownPath = shown !== null && shown !== "loading" ? shown.path : null;
-    const watched = AsyncResult.isSuccess(queries.workspace) ? watchedThreadOf(model, queries.workspace.value) : null;
-    const unread =
-      watched !== null &&
-      AsyncResult.isSuccess(queries.workspace) &&
-      queries.workspace.value.threads.get(watched)?.unread === true;
+    const { workspace } = queries;
+    const unread = AsyncResult.isSuccess(workspace)
+      ? watchedThreadsOf(model, workspace.value).filter((id) => workspace.value.threads.get(id)?.unread === true)
+      : [];
     return [
       Subscription.make(
         "window-in-front",
         Stream.unwrap(WindowInFront).pipe(Stream.map((inFront) => AppMessage.ChangedWindowInFront({ inFront }))),
       ),
-      connected &&
-        unread &&
-        Subscription.make("unread-thread-watched", watched, (threadId) =>
+      ...(connected ? unread : []).map((id) =>
+        Subscription.make("unread-thread-watched", id, (threadId) =>
           Stream.succeed(AppMessage.SawUnreadThread({ threadId })),
         ),
+      ),
       // It stays there while the server is connected to again, so this is once.
       AsyncResult.isSuccess(queries.workspace) &&
         Subscription.make("workspace-loaded", Stream.succeed(AppMessage.LoadedWorkspace())),
@@ -934,7 +981,7 @@ export const AppNoDeps = AppDef.make({
     SucceededAddProject: ($, { cwd, seq }) => {
       const current = currentWorktreePath($.model, $.queries.workspace);
       const next = $.evolve({
-        tabs: (tabs) => materialize(tabs, current),
+        panes: (panes) => materialize(panes, current),
         ...selectWorktree(cwd, seq),
         collapsedProjects: (list) => list.filter((item) => item !== cwd),
         error: null,
@@ -973,9 +1020,7 @@ export const AppNoDeps = AppDef.make({
       const selected = $.model.selectedWorktree;
       const next = $.evolve({
         collapsedProjects: (list) => list.filter((item) => item !== cwd),
-        tabs: ofOthers,
-        fullTabOrders: ofOthers,
-        sidePanelTabs: ofOthers,
+        panes: ofOthers,
         lastTerminals: ofOthers,
         pickedRuns: ofOthers,
         gitOperations: ofOthers,
@@ -1034,7 +1079,7 @@ export const AppNoDeps = AppDef.make({
       const current = currentWorktreePath($.model, $.queries.workspace);
       const next = $.evolve({
         creatingWorktrees: (list) => list.filter((item) => item !== projectCwd),
-        tabs: (tabs) => materialize(tabs, current),
+        panes: (panes) => materialize(panes, current),
         ...selectWorktree(path, seq),
         collapsedProjects: (list) => list.filter((item) => item !== projectCwd),
       });
@@ -1094,9 +1139,7 @@ export const AppNoDeps = AppDef.make({
         runningSetups: (list) => list.filter((item) => item !== path),
         dismissedSetupErrors: (list) => list.filter((item) => item !== path),
         // Its tabs go with it; if it was shown, its project folder is shown instead.
-        tabs: (tabs) => withoutPath(tabs, path),
-        fullTabOrders: (orders) => withoutPath(orders, path),
-        sidePanelTabs: (tabs) => withoutPath(tabs, path),
+        panes: (panes) => withoutPath(panes, path),
         lastTerminals: (map) => withoutPath(map, path),
         pickedRuns: (map) => withoutPath(map, path),
         gitOperations: (operations) => withoutPath(operations, path),
@@ -1104,7 +1147,7 @@ export const AppNoDeps = AppDef.make({
         error:
           branchError === null ? null : `Worktree は削除されましたが、ブランチを削除できませんでした: ${branchError}`,
       });
-      return next.run(saveOpenTabs(next.model), saveLayout(next.model));
+      return next.run(saveOpenTabs(next.model));
     },
     KeptWorktree: ($, { path, use }) => {
       const next = $.evolve({ removingWorktrees: (list) => list.filter((item) => item !== path) });
@@ -1124,163 +1167,101 @@ export const AppNoDeps = AppDef.make({
     SelectedWorktree: ($, { path }) => {
       const workspaceResult = $.queries.workspace;
       const current = currentWorktreePath($.model, workspaceResult);
-      const before = materialize($.model.tabs, current);
-      const tabs = AsyncResult.isSuccess(workspaceResult)
+      const before = materialize($.model.panes, current);
+      const panes = AsyncResult.isSuccess(workspaceResult)
         ? openFirstTabs(before, path, threadsToSee(workspaceResult.value, path))
         : before;
-      const next = $.evolve({ tabs: () => tabs, ...selectWorktree(path) });
-      return tabs === before ? next : next.run(saveOpenTabs(next.model));
+      const next = $.evolve({ panes: () => panes, ...selectWorktree(path) });
+      return panes === before ? next : next.run(saveOpenTabs(next.model));
     },
-    SelectedTab: ($, { key }) => {
-      const current = currentWorktreePath($.model, $.queries.workspace);
-      if (current === null) return $.model;
-      const next = $.evolve({
-        tabs: (tabs) => setTabs(tabs, current, { ...effectiveTabs(tabs, current), active: key }),
-        sidePanelInFront: false,
-      });
-      return next.run(saveOpenTabs(next.model));
-    },
-    MovedTab: ($, { key, to }) => {
-      const current = currentWorktreePath($.model, $.queries.workspace);
-      if (current === null) return $.model;
-      const before = effectiveTabs($.model.tabs, current);
-      const isFull = isPanelFull($.model);
-      const shown = isFull ? fullTabOrderOf($.model, current) : before.items.map(tabKey);
-      const from = shown.indexOf(key);
-      if (from < 0) return $.model;
-      const order = moveItem(shown, from, to);
-      const moved = $.evolve({
-        tabs: (tabs) =>
-          setTabs(tabs, current, {
-            ...before,
-            items: before.items.toSorted((a, b) => order.indexOf(tabKey(a)) - order.indexOf(tabKey(b))),
-          }),
-      });
-      if (!isFull) return moved.run(saveOpenTabs(moved.model));
-      const panelTabs = panelTabsOf($.model.sidePanelTabs, current);
-      const next = moved.evolve({
-        fullTabOrders: (orders) => ({ ...orders, [current]: order }),
-        // Beside the chat the panel has them in the same order.
-        sidePanelTabs: (tabs) => ({
-          ...tabs,
-          [current]: { ...panelTabs, items: panelTabs.items.toSorted((a, b) => order.indexOf(a) - order.indexOf(b)) },
-        }),
-      });
-      return next.run(saveOpenTabs(next.model), saveLayout(next.model));
-    },
-    ClosedTab: ($, { key }) => {
-      const current = currentWorktreePath($.model, $.queries.workspace);
-      if (current === null) return $.model;
-      const before = effectiveTabs($.model.tabs, current);
-      if (!before.items.some((tab) => tabKey(tab) === key)) return $.model;
-      const after = removeTab(before, key);
-      // Closing the last tab leaves a fresh composer, not the closed one's draft.
-      if (after.items.length === 0) {
-        const id = `new-${$.model.nextTabId}`;
-        const next = $.evolve({
-          tabs: (tabs) => setTabs(tabs, current, { items: [{ _tag: "NewThread", id }], active: id }),
-          fullTabOrders: (orders) => replaceInOrder(orders, current, key, [id]),
-          nextTabId: (n) => n + 1,
-          gitOperations: (operations) => withoutComposer(operations, key),
-        });
-        if (!isUnusedWorktree($.queries.workspace, current) || $.model.removingWorktrees.includes(current)) {
-          return next.run(saveOpenTabs(next.model));
+    ActedInPane: ($, { pane, action }) => {
+      const path = currentWorktreePath($.model, $.queries.workspace);
+      if (path === null) return $.model;
+      const layout = panesIn($.model, path);
+      const shows = (changes: Partial<AppModel>) => {
+        const next = $.evolve(changes);
+        return next.run(saveOpenTabs(next.model));
+      };
+      const showsTool = (tool: ToolTab, changes: Partial<AppModel>) => {
+        const shown = shows({ ...changes, ...toolShown($.model, path, tool) });
+        return tool === "pullRequest" && isConnected($.queries.workspace)
+          ? shown.run(RefreshPullRequest.make({ path }))
+          : shown;
+      };
+      switch (action._tag) {
+        case "Focused":
+          return layout.focused === pane ? $.model : shows({ panes: setPanes($.model.panes, path, focusPane(layout, pane)) });
+        case "SelectedTab": {
+          const tab = panesOf(layout.root)
+            .flatMap(({ tabs }) => tabs)
+            .find((tab) => tabKey(tab) === action.key);
+          if (tab === undefined) return $.model;
+          const changes = { panes: setPanes($.model.panes, path, selectTab(layout, action.key)) };
+          return tab._tag === "Tool" ? showsTool(tab.tool, changes) : shows(changes);
         }
-        const removing = next.evolve({ removingWorktrees: (list) => [...list, current], error: null });
-        return removing.run(saveOpenTabs(removing.model), discardWorktree(current));
+        case "MovedTab":
+          return shows({ panes: setPanes($.model.panes, path, moveTab(layout, action.key, action.to)) });
+        case "DroppedTab": {
+          const dropped = dropTab(layout, action.key, pane, action.side, `pane-${$.model.nextPaneId}`);
+          return dropped === layout
+            ? $.model
+            : shows({ panes: setPanes($.model.panes, path, dropped), nextPaneId: $.model.nextPaneId + 1 });
+        }
+        case "ClosedTab": {
+          const closing = closingTab($.model, $.queries.workspace, path, action.key);
+          if (closing === null) return $.model;
+          const next = $.evolve({
+            ...closing.changes,
+            ...(closing.discards ? { removingWorktrees: [...$.model.removingWorktrees, path], error: null } : {}),
+          });
+          return next.run(
+            saveOpenTabs(next.model),
+            ...(closing.discards ? [discardWorktree(path)] : []),
+            ...(closing.terminal === null ? [] : [closeTerminal(path, closing.terminal)]),
+          );
+        }
+        case "ClickedNewThread":
+          return shows(showNewTab($.model, path, pane).changes);
+        case "ClickedReplaceThread": {
+          const active = panesOf(layout.root)
+            .filter(({ id }) => id === pane)
+            .flatMap((pane) => activeTabOf(pane) ?? [])[0];
+          // A composer is already what this is for, and may have a draft.
+          if (active?._tag !== "Thread") return $.model;
+          const id = `new-${$.model.nextTabId}`;
+          return shows({
+            panes: setPanes(
+              $.model.panes,
+              path,
+              focusPane(replaceTab(layout, active.threadId, [{ _tag: "NewThread", id }], id), pane),
+            ),
+            nextTabId: $.model.nextTabId + 1,
+          });
+        }
+        case "PickedTool": {
+          const { tool, changes } = toolOfKind($.model, action.kind);
+          // There is one of each but for the terminals: it is shown where it is.
+          const shown =
+            paneOfTab(layout, tool) === undefined ? addTab(layout, pane, { _tag: "Tool", tool }) : selectTab(layout, tool);
+          return showsTool(tool, { ...changes, panes: setPanes($.model.panes, path, shown) });
+        }
       }
-      const next = $.evolve({
-        tabs: (tabs) => setTabs(tabs, current, after),
-        fullTabOrders: (orders) => replaceInOrder(orders, current, key, []),
-        gitOperations: (operations) => withoutComposer(operations, key),
+    },
+    ResizedPanes: ($, { path, index, share }) => {
+      const current = currentWorktreePath($.model, $.queries.workspace);
+      if (current === null) return $.model;
+      return $.evolve({
+        panes: (panes) => setPanes(panes, current, resizeAt(effectivePanes(panes, current), { path, index }, share)),
       });
-      return next.run(saveOpenTabs(next.model));
     },
-    ClickedNewTab: ($) => {
-      const current = currentWorktreePath($.model, $.queries.workspace);
-      if (current === null) return $.model;
-      const next = $.evolve(showNewTab($.model, current).changes);
-      return next.run(saveOpenTabs(next.model));
-    },
-    ClickedReplaceThread: ($) => {
-      const current = currentWorktreePath($.model, $.queries.workspace);
-      if (current === null) return $.model;
-      const before = effectiveTabs($.model.tabs, current);
-      const active = activeTabOf(before);
-      // A composer is already what this is for, and may have a draft.
-      if (active?._tag !== "Thread") return $.model;
-      const composer: Tab = { _tag: "NewThread", id: `new-${$.model.nextTabId}` };
-      const next = $.evolve({
-        tabs: (tabs) => setTabs(tabs, current, replaceTab(before, tabKey(active), composer)),
-        fullTabOrders: (orders) => replaceInOrder(orders, current, tabKey(active), [composer.id]),
-        sidePanelInFront: false,
-        nextTabId: (n) => n + 1,
-      });
-      return next.run(saveOpenTabs(next.model));
-    },
-    ToggledSidePanel: ($) => {
-      const next = $.model.sidePanelOpen
-        ? $.evolve({ sidePanelOpen: false })
-        : $.evolve({ sidePanelOpen: true, sidePanelShown: true, terminalTakesKeyboard: true });
-      return next.run(saveLayout(next.model));
-    },
-    ToggledFullSidePanel: ($) => {
-      const next = $.evolve({
-        sidePanelFull: (full) => !full,
-        sidePanelInFront: true,
-        terminalTakesKeyboard: true,
-      });
-      return next.run(saveLayout(next.model));
-    },
-    SelectedSidePanelTab: ($, { tab }) => {
-      const current = currentWorktreePath($.model, $.queries.workspace);
-      if (current === null) return $.model;
-      const next = $.evolve(
-        tab === null
-          ? { sidePanelOpen: true, sidePanelShown: true, sidePanelInFront: true }
-          : showPanelTab($.model, current, tab),
-      );
-      const saved = next.run(saveLayout(next.model));
-      return tab === "pullRequest" && isConnected($.queries.workspace)
-        ? saved.run(RefreshPullRequest.make({ path: current }))
-        : saved;
-    },
-    ClickedNewTerminal: ($) => {
-      const current = currentWorktreePath($.model, $.queries.workspace);
-      if (current === null) return $.model;
-      const next = $.evolve(showNewTerminal($.model, current));
-      return next.run(saveLayout(next.model));
-    },
-    ClosedSidePanelTab: ($, { path, tab }) => {
-      const isTerminal = isTerminalTab(tab);
-      // Its shell would go on without a tab.
-      if (isTerminal && !isConnected($.queries.workspace)) return $.model;
-      // The launcher is there because nothing else is, so the panel closes with it. Full, it has no slide to wait for.
-      const next =
-        tab === null
-          ? $.evolve({
-              sidePanelOpen: false,
-              sidePanelFull: false,
-              sidePanelShown: (shown) => shown && !$.model.sidePanelFull,
-            })
-          : $.evolve({
-              sidePanelTabs: (tabs) => closePanelTab(tabs, path, tab),
-              // Opened again, it comes last like any other.
-              fullTabOrders: (orders) => replaceInOrder(orders, path, tab, []),
-            });
-      const hasLeftOrder = next.model.fullTabOrders !== $.model.fullTabOrders;
-      const saved = next.run(saveLayout(next.model), ...(hasLeftOrder ? [saveOpenTabs(next.model)] : []));
-      return isTerminal ? saved.run(closeTerminal(path, tab)) : saved;
-    },
+    // Saved once, not at each step of the drag.
+    FinishedResizing: ($) => $.run(saveOpenTabs($.model)),
     SucceededCloseTerminal: ($) => $.model,
     // It still runs, so its tab is back.
     FailedCloseTerminal: ($, { path, tab, message }) => {
-      const next = $.evolve({ error: message, sidePanelTabs: (tabs) => openPanelTab(tabs, path, tab) });
-      return next.run(saveLayout(next.model));
+      const next = $.evolve({ error: message, ...showToolIn($.model, path, tab, false) });
+      return next.run(saveOpenTabs(next.model));
     },
-    ResizedSidePanel: ($, { width }) => $.evolve({ sidePanelWidth: Math.max(MIN_PANE_WIDTH, width) }),
-    FinishedResizing: ($) => $.run(saveLayout($.model)),
-    ClosedSidePanel: ($) => ($.model.sidePanelOpen ? $.model : $.evolve({ sidePanelShown: false })),
     ClickedOpenInEditor: ($, { path }) =>
       $.evolve({ error: null }).run(
         OpenInEditor.make({ path }).pipe(
@@ -1324,8 +1305,8 @@ export const AppNoDeps = AppDef.make({
         return $.evolve({ error: null }).run(confirmRemoveWorktree(workspaceResult.value, entry, { merged: true }));
       }
       if (operation === "openPullRequest") {
-        const next = $.evolve({ error: null, ...showPanelTab($.model, path, "pullRequest") });
-        return next.run(saveLayout(next.model));
+        const next = $.evolve({ error: null, ...showToolIn($.model, path, "pullRequest") });
+        return next.run(saveOpenTabs(next.model));
       }
       // It comes with the pull request that is meant (`PickedMergePullRequest`).
       if (operation === "mergePullRequest") return $.model;
@@ -1335,15 +1316,21 @@ export const AppNoDeps = AppDef.make({
           error: null,
         });
       if (!isGitAction(operation)) return start(null).run(runGitOperation(path, operation));
-      const active = activeTabOf(effectiveTabs($.model.tabs, path));
-      if (active === undefined) return $.model;
       // The thread comes to the front: the agent may ask for approval there, and says in it how it went. Without one,
-      // the composer has what to start it with (`gitActionFor`).
-      return active._tag === "Thread"
-        ? start(null)
-            .evolve({ sidePanelInFront: false })
-            .run(sendGitAction(path, active.threadId, operation))
-        : start(active.id).evolve({ sidePanelInFront: false });
+      // a composer has what to start it with (`gitActionFor`), which is opened where only tools are.
+      const layout = panesIn($.model, path);
+      const tab = threadTabOf(layout);
+      if (tab === null) {
+        const { id, changes } = showNewTab($.model, path);
+        const next = start(id).evolve(changes);
+        return next.run(saveOpenTabs(next.model));
+      }
+      const key = tabKey(tab);
+      const send = tab._tag === "Thread" ? [sendGitAction(path, tab.threadId, operation)] : [];
+      const started = start(tab._tag === "Thread" ? null : key);
+      if (shownTabs(layout).some((shown) => tabKey(shown) === key)) return started.run(...send);
+      const next = started.evolve({ panes: (panes) => setPanes(panes, path, selectTab(layout, key)) });
+      return next.run(saveOpenTabs(next.model), ...send);
     },
     PickedMergePullRequest: ($, { path, merge }) => {
       const workspaceResult = $.queries.workspace;
@@ -1419,7 +1406,7 @@ export const AppNoDeps = AppDef.make({
     OpenedHistoryThread: ($, { threadId }) => {
       const current = currentWorktreePath($.model, $.queries.workspace);
       if (current === null) return $.model;
-      const next = $.evolve({ tabs: (tabs) => openThreadTab(tabs, current, threadId), sidePanelInFront: false });
+      const next = $.evolve({ panes: (panes) => openThreadIn(panes, current, threadId) });
       return next.run(saveOpenTabs(next.model));
     },
     PickedNotifiedThread: ($, { threadId }) => {
@@ -1463,12 +1450,9 @@ export const AppNoDeps = AppDef.make({
         return $.model;
       }
       const current = currentWorktreePath($.model, workspaceResult);
-      const next = $.evolve({
-        tabs: (tabs) => (current === path ? tabs : materialize(tabs, current)),
-        ...showPanelTab($.model, path, "pullRequest"),
-        ...selectWorktree(path),
-      });
-      return next.run(saveLayout(next.model));
+      const kept = $.evolve({ panes: (panes) => (current === path ? panes : materialize(panes, current)) });
+      const next = kept.evolve({ ...selectWorktree(path), ...showToolIn(kept.model, path, "pullRequest") });
+      return next.run(saveOpenTabs(next.model));
     },
     ClickedDeleteThread: ($, { threadId }) => {
       const workspaceResult = $.queries.workspace;
@@ -1485,10 +1469,7 @@ export const AppNoDeps = AppDef.make({
     CompletedConfirmDeleteThread: ($, { threadId, confirmed }) => {
       if (!confirmed) return $.model;
       // Its tabs close first, so none is left showing a thread that is gone.
-      const next = $.evolve({
-        tabs: (tabs) =>
-          Object.fromEntries(Object.entries(tabs).map(([path, open]) => [path, removeTab(open, threadId)])),
-      });
+      const next = $.evolve({ panes: (panes) => closeEverywhere(panes, threadId) });
       return next.run(
         saveOpenTabs(next.model),
         DeleteThread.make({ threadId }).pipe(
@@ -1505,61 +1486,54 @@ export const AppNoDeps = AppDef.make({
       if (!AsyncResult.isSuccess($.queries.workspace)) return $.model;
       const tab = tabToWriteIn($.model, $.queries.workspace.value, path);
       if (tab === null) return $.model;
-      const add = AddPassageComment.make({ tabId: tabKey(tab), comment });
-      const isComposerShown = !$.model.sidePanelFull || !$.model.sidePanelInFront;
-      if (isComposerShown) return $.run(add);
+      const key = tabKey(tab);
+      const add = AddPassageComment.make({ tabId: key, comment });
+      const layout = panesIn($.model, path);
+      if (shownTabs(layout).some((shown) => tabKey(shown) === key)) return $.run(add);
       // The app sends what is in a composer it shows. A comment that is only added leaves the user at the diff.
-      return comment.send
-        ? $.evolve({ sidePanelInFront: false }).run(add)
-        : $.run(add, ShowToast.make({ id: "commented", title: "コメントを入力欄に追加しました" }));
+      if (!comment.send) return $.run(add, ShowToast.make({ id: "commented", title: "コメントを入力欄に追加しました" }));
+      const next = $.evolve({ panes: (panes) => setPanes(panes, path, selectTab(layout, key)) });
+      return next.run(saveOpenTabs(next.model), add);
     },
     StartedNewThread: ($, { tabId, threadId, draftLeft }) => {
       const composerGone = $.evolve({ gitOperations: (operations) => withoutComposer(operations, tabId) });
       const current = currentWorktreePath($.model, $.queries.workspace);
-      const all = current === null ? $.model.tabs : materialize($.model.tabs, current);
-      const entry = Object.entries(all).find(([, { items }]) => items.some((tab) => tabKey(tab) === tabId));
-      if (entry === undefined) return composerGone.run(saveOpenTabs(composerGone.model));
-      const [path, worktreeTabs] = entry;
+      const all = current === null ? $.model.panes : materialize($.model.panes, current);
+      const path = worktreeOfTab(all, tabId);
+      if (path === undefined) return composerGone.run(saveOpenTabs(composerGone.model));
       const thread: Tab = { _tag: "Thread", threadId };
-      const next = composerGone.evolve({
-        tabs: () =>
-          setTabs(all, path, {
-            // The thread takes the composer's place, or the one after it while something is written there.
-            items: worktreeTabs.items.flatMap((tab): ReadonlyArray<Tab> => {
-              if (tabKey(tab) !== tabId) return [tab];
-              return draftLeft ? [tab, thread] : [thread];
-            }),
-            active: worktreeTabs.active === tabId ? threadId : worktreeTabs.active,
-          }),
-        fullTabOrders: (orders) => replaceInOrder(orders, path, tabId, draftLeft ? [tabId, threadId] : [threadId]),
-      });
+      // The thread takes the composer's place, or the one after it while something is written there.
+      const tabs: ReadonlyArray<Tab> = draftLeft ? [{ _tag: "NewThread", id: tabId }, thread] : [thread];
+      const next = composerGone.evolve({ panes: () => setPanes(all, path, replaceTab(all[path]!, tabId, tabs, threadId)) });
       return next.run(saveOpenTabs(next.model));
     },
     ToggledTerminal: ($) => {
       const current = currentWorktreePath($.model, $.queries.workspace);
       if (current === null) return $.model;
-      const shown = $.model.sidePanelOpen && isTerminalTab(panelTabShown($.model, current));
-      const open = panelTabsOf($.model.sidePanelTabs, current).items.filter(isTerminalTab);
+      const layout = panesIn($.model, current);
+      const here = activeTabOf(focusedPane(layout));
+      const open = openTools(layout).filter(isTerminalTab);
       const last = open.find((tab) => tab === $.model.lastTerminals[current]) ?? open.at(-1);
-      const next = !shown
-        ? $.evolve(last === undefined ? showNewTerminal($.model, current) : showPanelTab($.model, current, last))
-        : $.model.sidePanelFull
-          ? $.evolve({ sidePanelInFront: false })
-          : $.evolve({ sidePanelOpen: false });
-      return next.run(saveLayout(next.model));
+      // From a terminal the user goes back to the thread they were in, which may be behind it.
+      const back = here?._tag === "Tool" && isTerminalTab(here.tool);
+      if (back && layout.lastThread === null) return $.model;
+      const next = back
+        ? $.evolve({ panes: (panes) => setPanes(panes, current, selectTab(layout, layout.lastThread!)) })
+        : $.evolve(last === undefined ? showNewTerminal($.model, current) : showToolIn($.model, current, last));
+      return next.run(saveOpenTabs(next.model));
     },
     PickedRun: ($, { path, runId }) => $.evolve({ pickedRuns: (map) => ({ ...map, [path]: runId }) }),
     // The keyboard stays where it is: the output is to be watched.
     ClickedStartRun: ($, { path, runId }) => {
       if (!isConnected($.queries.workspace)) return $.model;
       const next = $.evolve({
-        ...showPanelTab($.model, path, "run"),
+        ...showToolIn($.model, path, "run", false),
         pickedRuns: (map) => ({ ...map, [path]: runId }),
         terminalTakesKeyboard: false,
         error: null,
       });
       return next.run(
-        saveLayout(next.model),
+        saveOpenTabs(next.model),
         StartRun.make({ cwd: path, runId }).pipe(
           Command.match({
             onSuccess: () => AppMessage.SucceededStartRun(),
@@ -1586,9 +1560,9 @@ export const AppNoDeps = AppDef.make({
       const { threads } = $.queries.workspace.value;
       // The tabs kept from the last start can be of threads that are gone, as with another database, and would wait for
       // them forever. Only one that is started from now on may be missing for a moment.
-      const tabs = withoutLostThreads($.model.tabs, (threadId) => threads.has(threadId));
-      if (tabs === $.model.tabs) return $.model;
-      const next = $.evolve({ tabs });
+      const panes = withoutLostThreads($.model.panes, (threadId) => threads.has(threadId));
+      if (panes === $.model.panes) return $.model;
+      const next = $.evolve({ panes });
       return next.run(saveOpenTabs(next.model));
     },
     FocusedWindow: ($) => {
@@ -1629,7 +1603,7 @@ export const AppNoDeps = AppDef.make({
             .class(
               "relative @container flex h-full pl-(--sidebar-width) overflow-clip bg-bg transition-[padding] duration-(--sidebar-duration) ease-smooth-out",
             )
-            .children(sidebar(h, model), pane(h, model)),
+            .children(sidebar(h, model), panes(h, model)),
       }),
     ),
 }).pipe(

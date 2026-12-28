@@ -7,7 +7,7 @@ import { Component } from "effect/ui";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import { AppNoDeps } from "../../src/components/app/App";
-import { autoTabId } from "../../src/components/app/lib/tabs";
+import { autoTabId } from "../../src/components/app/lib/panes";
 import { ShowGitButton } from "../../src/components/app/lib/windowParts";
 import {
   CommandError,
@@ -27,7 +27,8 @@ import { WorktreeGitStatus } from "../../src/services/GitQueries";
 import { ProviderModels } from "../../src/services/ProviderQueries";
 import { FollowSelection } from "../../src/components/comment/lib/FollowSelection";
 import { ShowCommentForm } from "../../src/components/comment/lib/ShowCommentForm";
-import { defaultLayout } from "../../src/state/Layout";
+import { makePane, makePanes, newThreadTab, toolTab } from "../../src/fixtures/panes";
+import { noOpenTabs } from "../../src/state/OpenTabs";
 import { act, shownComposer, typed } from "../composer";
 import { makeGitStatus } from "../../src/fixtures/git";
 import { unusedGitLayers, unusedProjectLayers, unusedTerminalLayers } from "./lib/layers";
@@ -284,13 +285,10 @@ test("App takes a comment on a diff that covers the composer into it, and shows 
   const { AppTest, PlatformTest, requests } = makeApp();
   const path = "/tmp/my-app";
   await Effect.gen(function* () {
+    // The diff is in front of the composer, among the tabs of one pane.
+    const tabs = makePane("pane-0", [newThreadTab(autoTabId(path)), toolTab("changes")], "changes");
     const play = yield* HtmlPlay.make(AppTest, {
-      layout: {
-        ...defaultLayout,
-        sidePanelOpen: true,
-        sidePanelFull: true,
-        sidePanelTabs: { [path]: { items: ["changes"], active: "changes" } },
-      },
+      openTabs: { ...noOpenTabs, panes: { [path]: makePanes(tabs, { lastThread: autoTabId(path) }) } },
     });
     const panel = HtmlLocator.role("region", { name: "変更" });
     const comment = Effect.fnUntraced(function* (passage: string, text: string, send: boolean) {

@@ -69,7 +69,7 @@ private struct RunSettings: View {
     VStack(alignment: .leading, spacing: 8) {
       SettingHeading(
         "実行コマンド",
-        "開発サーバーの起動などに使います。いくつでも設定でき、ツールバーの実行ボタンで 1 つずつ開始・停止します。出力はサイドパネルの「実行」に表示されます。")
+        "開発サーバーの起動などに使います。いくつでも設定でき、ツールバーの実行ボタンで 1 つずつ開始・停止します。出力は「実行」タブに表示されます。")
       ForEach(store.commands(of: project).runs) { run in
         RunEditor(project: project, run: run)
       }

@@ -5,15 +5,14 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import { Component } from "effect/ui";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
-import { PanelButtonsAction, SidebarAction, SidePanelAction, TabBarAction } from "@hiramake/protocol/window";
+import { PaneAction, SidebarAction } from "@hiramake/protocol/window";
 import { HiramakeClient } from "../../src/services/HiramakeClient";
 import { AppNoDeps } from "../../src/components/app/App";
-import { PanelButtonsNoDeps } from "../../src/components/app/PanelButtons";
-import { ShowPanelButtons, ShowSidePanel } from "../../src/components/app/lib/windowParts";
+import { autoTabId } from "../../src/components/app/lib/panes";
+import { ShowPane } from "../../src/components/app/lib/windowParts";
+import { PaneViewNoDeps } from "../../src/components/app/PaneView";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
-import { SidePanelNoDeps } from "../../src/components/app/SidePanel";
-import { SidePanelEvents } from "../../src/components/app/lib/SidePanelModel";
-import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
+import { ToolbarButtonsEvents, ToolbarButtonsNoDeps } from "../../src/components/app/ToolbarButtons";
 import {
   CommandError,
   OpenInTerminal,
@@ -26,10 +25,10 @@ import { AttachTerminal } from "../../src/components/terminal/lib/TerminalMounts
 import { TerminalPanelNoDeps } from "../../src/components/terminal/TerminalPanel";
 import { TerminalPanelEvents } from "../../src/components/terminal/lib/TerminalPanelModel";
 import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../../src/services/TerminalQueries";
-import { SaveLayout } from "../../src/services/LayoutStore";
+import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { makeTerminalInfo } from "../../src/fixtures/terminal";
 import { unusedGitLayers, unusedProjectLayers } from "./lib/layers";
-import { childProps, hasChild, launcherButton, togglePanel } from "./lib/scene";
+import { childProps, hasChild, paneKey, paneState, pickTool, tabKeys } from "./lib/scene";
 
 const repoPath = "/Users/me/hiramake";
 const wtPath = "/Users/me/wt/feat";
@@ -40,101 +39,91 @@ const workspace = makeWorkspace({
   threads: new Map([["t1", makeThread({ projectId: repoPath, worktreeId: wtPath, cwd: wtPath })]]),
 });
 
-/** App with the side panel open, on its launcher. */
-const appWithPanel = Effect.gen(function* () {
+/** The App on the worktree, with what the user does in one of its panes. */
+const app = Effect.gen(function* () {
   const s = yield* HtmlScene.make(AppNoDeps, {});
-  return s
-    .loaded("workspace", workspace)
-    .loaded("providerModels", { providers: sampleProviderCatalog })
-    .childEmit(PanelButtonsNoDeps, "panel-buttons", togglePanel)
-    .resolve(SaveLayout, Component.noop);
+  s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
+  const inPane = (action: PaneAction, pane = "pane-0", path = wtPath) =>
+    s.childEmit(PaneViewNoDeps, paneKey(path, pane), action).resolve(SaveOpenTabs, Component.noop);
+  return { s, inPane };
 });
+
+const auto = autoTabId(wtPath);
 
 test("App opens each terminal in a tab of its own, and ends it with the tab", () => {
   Effect.gen(function* () {
-    const s = yield* appWithPanel;
-    const tabs = () => childProps(s, SidePanelNoDeps).tabs;
-    s.click(launcherButton("ターミナル")).resolve(SaveLayout, Component.noop);
-    expect(tabs()).toEqual({ items: ["terminal-1"], active: "terminal-1" });
+    const { s, inPane } = yield* app;
+    const tabs = () => paneState(s, wtPath);
+    inPane(pickTool("terminal"));
+    expect(tabs()).toMatchObject({ activeKey: "terminal-1", tabs: [{ key: auto }, { key: "terminal-1", title: "ターミナル" }] });
     expect(childProps(s, TerminalPanelNoDeps)).toEqual({ terminalId: "terminal-1", cwd: wtPath, connected: true, takesKeyboard: true });
 
-    s.childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.ClickedNewTerminal()).resolve(
-      SaveLayout,
-      Component.noop,
-    );
-    expect(tabs()).toEqual({ items: ["terminal-1", "terminal-2"], active: "terminal-2" });
+    inPane(pickTool("terminal"));
+    expect(tabs()).toMatchObject({ activeKey: "terminal-2", tabs: [{}, {}, { key: "terminal-2", title: "ターミナル 2" }] });
     expect(childProps(s, TerminalPanelNoDeps).terminalId).toBe("terminal-2");
 
     // Closing a tab ends its shell; one that could not be ended has its tab back
-    const close = () =>
-      s
-        .childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.ClosedTab({ tab: "terminal-1" }))
-        .resolve(SaveLayout, Component.noop)
-        .expectExact(CloseTerminal);
+    const close = () => inPane(PaneAction.ClosedTab({ key: "terminal-1" })).expectExact(CloseTerminal);
     close();
     expect(s.pending[0]?.command.args).toEqual({ terminalId: "terminal-1", cwd: wtPath });
-    expect(tabs()).toEqual({ items: ["terminal-2"], active: "terminal-2" });
-    s.fail(CloseTerminal, new CommandError({ message: "still busy" })).resolve(SaveLayout, Component.noop);
-    expect(tabs()).toEqual({ items: ["terminal-2", "terminal-1"], active: "terminal-1" });
+    expect(tabKeys(s, wtPath)).toEqual([auto, "terminal-2"]);
+    s.fail(CloseTerminal, new CommandError({ message: "still busy" })).resolve(SaveOpenTabs, Component.noop);
+    expect(tabs()).toMatchObject({ activeKey: "terminal-1", tabs: [{ key: auto }, { key: "terminal-2" }, { key: "terminal-1" }] });
     expect(childProps(s, SidebarNoDeps).error).toBe("still busy");
     close();
     s.resolve(CloseTerminal, Component.noop);
 
     // The tab of a shell that has ended closes too. The next terminal is not taken for it
     s.childEmit(TerminalPanelNoDeps, "terminal-2", TerminalPanelEvents.Exited())
-      .resolve(SaveLayout, Component.noop)
+      .resolve(SaveOpenTabs, Component.noop)
       .resolve(CloseTerminal, Component.noop);
-    expect(tabs()).toEqual({ items: [], active: null });
-    s.click(launcherButton("ターミナル")).resolve(SaveLayout, Component.noop);
-    expect(tabs()).toEqual({ items: ["terminal-3"], active: "terminal-3" });
+    expect(tabKeys(s, wtPath)).toEqual([auto]);
+    inPane(pickTool("terminal"));
+    expect(tabKeys(s, wtPath)).toEqual([auto, "terminal-3"]);
 
     // Without the server, the shell would go on without its tab
-    s.loaded("workspace", workspace, { waiting: true }).childEmit(
-      SidePanelNoDeps,
-      "side-panel",
-      SidePanelEvents.ClosedTab({ tab: "terminal-3" }),
-    );
-    expect(tabs().items).toEqual(["terminal-3"]);
+    s.loaded("workspace", workspace, { waiting: true })
+      .childEmit(PaneViewNoDeps, paneKey(wtPath), PaneAction.ClosedTab({ key: "terminal-3" }))
+      .expectNone();
+    expect(tabKeys(s, wtPath)).toEqual([auto, "terminal-3"]);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("the app's shortcut shows the terminal last shown, or a new one, and hides it", () => {
-  const featView = `worktree:${wtPath}`;
+test("the app's shortcut shows the terminal last shown, or a new one, and goes back to the thread from it", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(AppNoDeps, {});
-    const panel = () => childProps(s, SidePanelNoDeps);
+    const { s, inPane } = yield* app;
     const toggleTerminal = () =>
       s
-        .childEmit(PanelButtonsNoDeps, "panel-buttons", PanelButtonsAction.ToggledTerminal())
-        .resolve(SaveLayout, Component.noop);
-    s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
+        .childEmit(ToolbarButtonsNoDeps, "toolbar-buttons", ToolbarButtonsEvents.ToggledTerminal())
+        .resolve(SaveOpenTabs, Component.noop);
 
+    // The first one gets a pane of its own, beside the composer
     toggleTerminal();
-    expect(panel()).toMatchObject({ open: true, tabs: { items: ["terminal-1"], active: "terminal-1" } });
+    expect(paneState(s, wtPath, "pane-1")).toMatchObject({ activeKey: "terminal-1", focused: true, tabs: [{ key: "terminal-1" }] });
+    expect(childProps(s, TerminalPanelNoDeps).takesKeyboard).toBe(true);
     toggleTerminal();
-    expect(panel()).toMatchObject({ open: false, tabs: { active: "terminal-1" } });
+    expect(paneState(s, wtPath)).toMatchObject({ activeKey: auto, focused: true });
+    expect(paneState(s, wtPath, "pane-1").focused).toBe(false);
 
     // Of several, it is the one shown last
-    s.childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.ClickedNewTerminal())
-      .resolve(SaveLayout, Component.noop)
-      .childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.SelectedTab({ tab: "terminal-1" }))
-      .resolve(SaveLayout, Component.noop)
-      .childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.SelectedTab({ tab: "changes" }))
-      .resolve(SaveLayout, Component.noop);
+    inPane(pickTool("terminal"), "pane-1");
+    inPane(PaneAction.SelectedTab({ key: "terminal-1" }), "pane-1");
+    inPane(pickTool("changes"), "pane-1");
+    inPane(PaneAction.Focused());
     toggleTerminal();
-    expect(panel().tabs).toEqual({ items: ["terminal-1", "terminal-2", "changes"], active: "terminal-1" });
+    expect(paneState(s, wtPath, "pane-1")).toMatchObject({
+      activeKey: "terminal-1",
+      focused: true,
+      tabs: [{ key: "terminal-1" }, { key: "terminal-2" }, { key: "changes" }],
+    });
 
-    // While the panel is full, hiding it is going back to the thread
-    s.childEmit(PanelButtonsNoDeps, "panel-buttons", PanelButtonsAction.ToggledFull()).resolve(
-      SaveLayout,
-      Component.noop,
-    );
+    // Among the thread's own tabs, it comes in front of the thread and goes behind it again
+    inPane(PaneAction.DroppedTab({ key: "terminal-1", side: null }));
+    expect(paneState(s, wtPath)).toMatchObject({ activeKey: "terminal-1", focused: true });
     toggleTerminal();
-    expect(childProps(s, WorktreeViewNoDeps, featView).panel?.front).toBe(false);
+    expect(paneState(s, wtPath).activeKey).toBe(auto);
     toggleTerminal();
-    expect(childProps(s, WorktreeViewNoDeps, featView).panel?.front).toBe(true);
-    s.childEmit(WorktreeViewNoDeps, featView, TabBarAction.ClickedNewTerminal()).resolve(SaveLayout, Component.noop);
-    expect(childProps(s, WorktreeViewNoDeps, featView).panel?.tabs.active).toBe("terminal-3");
+    expect(paneState(s, wtPath).activeKey).toBe("terminal-1");
 
     // The terminal in the sidebar's menu is an app of its own
     s.childEmit(SidebarNoDeps, SidebarAction.ClickedOpenInTerminal({ path: wtPath })).expectExact(OpenInTerminal);
@@ -145,18 +134,17 @@ test("the app's shortcut shows the terminal last shown, or a new one, and hides 
 
 test("App keeps the terminals' tabs for each worktree", () => {
   Effect.gen(function* () {
-    const s = yield* appWithPanel;
-    s.click(launcherButton("ターミナル")).resolve(SaveLayout, Component.noop);
-
+    const { s, inPane } = yield* app;
+    inPane(pickTool("terminal"));
     expect(childProps(s, TerminalPanelNoDeps).takesKeyboard).toBe(true);
 
-    // The panel stays open on another worktree, but without the tab, so no terminal starts there
+    // Another worktree has its own tabs, so no terminal starts there
     s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: repoPath }));
-    expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tabs: { items: [], active: null } });
+    expect(tabKeys(s, repoPath)).toEqual([autoTabId(repoPath)]);
     expect(hasChild(s, TerminalPanelNoDeps)).toBe(false);
 
     // No two have the same id, in whatever worktree they are
-    s.click(launcherButton("ターミナル")).resolve(SaveLayout, Component.noop);
+    inPane(pickTool("terminal"), "pane-0", repoPath);
     expect(childProps(s, TerminalPanelNoDeps)).toMatchObject({ terminalId: "terminal-2", cwd: repoPath });
 
     s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: wtPath }));
@@ -234,7 +222,7 @@ test("TerminalPanel waits for the server, and opens its terminal anew on one tha
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("App starts a shell for each terminal's tab, keeps it while the panel is closed, and ends it with the tab", async () => {
+test("App starts a shell for each terminal's tab, keeps it while another tab is shown, and ends it with the tab", async () => {
   const repoPath = "/tmp/term-app";
   const fakeWorkspace = makeWorkspace({
     lastSeq: 1,
@@ -286,32 +274,25 @@ test("App starts a shell for each terminal's tab, keeps it while the panel is cl
 
   await Effect.gen(function* () {
     const play = yield* HtmlPlay.make(AppLiveTerm, {});
-    const buttons = (state: { readonly open: boolean; readonly terminalRunning: boolean }) =>
-      ShowPanelButtons({ state: { full: false, runs: [], ...state } });
-    yield* play.expectMount(buttons({ open: false, terminalRunning: false }));
-
-    yield* play.mounted(ShowPanelButtons, togglePanel);
-    yield* play.click(launcherButton("ターミナル"));
+    const terminal = HtmlLocator.role("region", { name: "ターミナル" });
+    yield* play.mounted(ShowPane, pickTool("terminal"));
     yield* play.expectMount(AttachTerminal({ terminalId: "terminal-1", takesKeyboard: true }));
-    yield* play.expectMount(buttons({ open: true, terminalRunning: true }));
-    yield* play.mounted(ShowSidePanel, SidePanelAction.ClickedNewTerminal());
+    yield* play.mounted(ShowPane, pickTool("terminal"));
     yield* play.expectMount(AttachTerminal({ terminalId: "terminal-2", takesKeyboard: true }));
     expect(running()).toEqual(["terminal-1", "terminal-2"]);
 
-    // Closing the panel leaves both running, and opening it shows the one it was on
-    yield* play.mounted(ShowPanelButtons, togglePanel);
-    yield* play.expect(HtmlLocator.role("region", { name: "ターミナル" })).toBeAbsent();
-    yield* play.expectMount(buttons({ open: false, terminalRunning: true }));
-    yield* play.mounted(ShowPanelButtons, togglePanel);
+    // Behind another tab both go on, and the one that is picked is shown again
+    yield* play.mounted(ShowPane, PaneAction.SelectedTab({ key: autoTabId(repoPath) }));
+    yield* play.expect(terminal).toBeAbsent();
+    yield* play.mounted(ShowPane, PaneAction.SelectedTab({ key: "terminal-2" }));
     yield* play.expectMount(AttachTerminal({ terminalId: "terminal-2", takesKeyboard: true }));
     expect(running()).toEqual(["terminal-1", "terminal-2"]);
 
-    yield* play.mounted(ShowSidePanel, SidePanelAction.ClosedTab({ tab: "terminal-2" }));
+    yield* play.mounted(ShowPane, PaneAction.ClosedTab({ key: "terminal-2" }));
     yield* play.expectMount(AttachTerminal({ terminalId: "terminal-1", takesKeyboard: true }));
     expect(running()).toEqual(["terminal-1"]);
-    yield* play.mounted(ShowSidePanel, SidePanelAction.ClosedTab({ tab: "terminal-1" }));
-    yield* play.expect(launcherButton("ターミナル")).toExist();
-    yield* play.expectMount(buttons({ open: true, terminalRunning: false }));
+    yield* play.mounted(ShowPane, PaneAction.ClosedTab({ key: "terminal-1" }));
+    yield* play.expect(terminal).toBeAbsent();
     expect(running()).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(PlatformTest), Effect.runPromise);
 });

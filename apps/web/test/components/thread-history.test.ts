@@ -49,7 +49,7 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(
       ThreadHistory,
-      buildThreadHistoryProps(workspace, entry, { shownThreadId: "t-recent", canDelete: true, watchedThread: null }),
+      buildThreadHistoryProps(workspace, entry, { shownThreadId: "t-recent", canDelete: true, watchedThreads: [] }),
     );
     s.subscription("clock", ThreadHistoryMessage.Ticked({ now: at(12 * 60) }));
     s.expect(HtmlLocator.role("button", { name: /^Antigravity/ }))
@@ -60,7 +60,7 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
       .toExist();
     // Not while the user has the thread before them.
     s.props(
-      buildThreadHistoryProps(workspace, entry, { shownThreadId: "t-kept", canDelete: true, watchedThread: "t-kept" }),
+      buildThreadHistoryProps(workspace, entry, { shownThreadId: "t-kept", canDelete: true, watchedThreads: ["t-kept"] }),
     )
       .expect(HtmlLocator.role("img", { name: "未読" }))
       .toBeAbsent();
@@ -74,10 +74,10 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
       .emitted(ThreadHistoryEvents.OpenedThread({ threadId: "t-kept" }))
       .click(HtmlLocator.role("button", { name: "スレッド Kept task を削除" }))
       .emitted(ThreadHistoryEvents.ClickedDelete({ threadId: "t-kept" }))
-      .props(buildThreadHistoryProps(workspace, entry, { shownThreadId: null, canDelete: false, watchedThread: null }))
+      .props(buildThreadHistoryProps(workspace, entry, { shownThreadId: null, canDelete: false, watchedThreads: [] }))
       .expect(HtmlLocator.role("button", { name: "スレッド Kept task を削除" }))
       .toBeDisabled()
-      .props(buildThreadHistoryProps(makeWorkspace(), entry, { shownThreadId: null, canDelete: true, watchedThread: null }))
+      .props(buildThreadHistoryProps(makeWorkspace(), entry, { shownThreadId: null, canDelete: true, watchedThreads: [] }))
       .expect(Locator.text("この Worktree にはまだスレッドがありません"))
       .toExist();
   }).pipe(Effect.scoped, Effect.runSync);
@@ -120,7 +120,7 @@ test("ThreadHistory groups the threads by day, those at work today, and goes on 
     yield* TestClock.setTime(Date.parse(NOW));
     const p = yield* HtmlPlay.make(
       ThreadHistory,
-      buildThreadHistoryProps(workspace, entry, { shownThreadId: null, canDelete: true, watchedThread: null }),
+      buildThreadHistoryProps(workspace, entry, { shownThreadId: null, canDelete: true, watchedThreads: [] }),
     );
     const group = (name: string) => HtmlLocator.role("region", { name });
     yield* p.expect(group("今日")).toHaveText("今日running実行中today2 分前");

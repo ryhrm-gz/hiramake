@@ -1,13 +1,6 @@
 import { expect, test } from "bun:test";
 import { WorktreeSetupStatus } from "@hiramake/protocol";
-import {
-  MAX_SIDEBAR_WIDTH,
-  MIN_PANE_WIDTH,
-  SidePanelTab,
-  TerminalTab,
-  WindowActions,
-  WindowParts,
-} from "@hiramake/protocol/window";
+import { PaneSide, TerminalTab, ToolKind, ToolTab, WindowActions, WindowParts } from "@hiramake/protocol/window";
 import { Schema } from "effect";
 import swift from "../Sources/HiramakeCore/WindowParts.swift" with { type: "text" };
 import fixture from "../Tests/HiramakeCoreTests/Fixtures/window.json";
@@ -32,16 +25,17 @@ test("the fixture has each action, as the protocol has it", () => {
 });
 
 test("the fixture has every choice of the protocol", () => {
-  const sidePanel = fixture.parts.find(({ part }) => part === "SidePanel")!.state as { tabs: { items: string[] } };
-  const terminals = sidePanel.tabs.items.filter((tab) => Schema.is(TerminalTab)(tab));
-  expect(sidePanel.tabs.items).toEqual([...SidePanelTab.members[0].literals, ...terminals]);
+  const pane = fixture.parts.find(({ part }) => part === "Pane")!.state as { tabs: Array<{ tool: string | null }> };
+  const tools = pane.tabs.flatMap(({ tool }) => (tool === null ? [] : [tool]));
+  const terminals = tools.filter((tool) => Schema.is(TerminalTab)(tool));
+  expect(tools).toEqual([...ToolTab.members[0].literals, ...terminals]);
   expect(terminals).toHaveLength(2);
   const sidebar = fixture.parts[0]!.state as { projects: Array<{ worktrees: Array<{ setupStatus: string | null }> }> };
   const statuses = sidebar.projects.flatMap(({ worktrees }) => worktrees.map(({ setupStatus }) => setupStatus));
   expect(statuses.filter((status) => status !== null)).toEqual([...WorktreeSetupStatus.literals]);
 });
 
-test("the app and the page have the same limits for the widths", () => {
-  expect(swift).toContain(`static let maxSidebarWidth = ${MAX_SIDEBAR_WIDTH}.0`);
-  expect(swift).toContain(`static let minWidth = ${MIN_PANE_WIDTH}.0`);
+test("the app has the protocol's choices of what a pane opens and of its sides", () => {
+  expect(swift).toContain(`case ${ToolKind.literals.join(", ")}\n`);
+  expect(swift).toContain(`enum PaneSide: String, CaseIterable, Sendable { case ${PaneSide.literals.join(", ")} }`);
 });

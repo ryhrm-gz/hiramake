@@ -1,0 +1,199 @@
+import { expect, test } from "bun:test";
+import { Effect } from "effect";
+import { Component } from "effect/ui";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { PaneAction } from "@hiramake/protocol/window";
+import { AppNoDeps } from "../../src/components/app/App";
+import { DragPaneEdge, PaneEdgeDrag } from "../../src/components/app/lib/DragPaneEdge";
+import { autoTabId } from "../../src/components/app/lib/panes";
+import { PaneEdgeEvents, PaneEdgeNoDeps } from "../../src/components/app/PaneEdge";
+import { PaneViewNoDeps } from "../../src/components/app/PaneView";
+import { FilesPanelNoDeps } from "../../src/components/files/FilesPanel";
+import { GitDiffPanelNoDeps } from "../../src/components/git/GitDiffPanel";
+import { GitDiffPanelEvents } from "../../src/components/git/lib/GitDiffPanelModel";
+import { makePane, makePanes, makeSplit, threadBesideTools, threadTab, toolTab } from "../../src/fixtures/panes";
+import { makeProject, makeThread, makeWorkspace, sampleProviderCatalog } from "../../src/fixtures/workspace";
+import { ShowToast } from "../../src/services/Commands";
+import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
+import { AddPassageComment } from "../../src/services/PassageComments";
+import { RefreshPullRequest } from "../../src/services/PullRequestQueries";
+import { noOpenTabs, type OpenTabs, type WorktreePanes } from "../../src/state/OpenTabs";
+import { childProps, hasChild, paneKey, paneState, pickTool, shownPaneIds, tabKeys, worktreeChildren } from "./lib/scene";
+
+const path = "/Users/me/hiramake";
+const threads = ["t1", "t2"].map((threadId, i) => makeThread({ threadId, cwd: path, createdSeq: i + 2, title: threadId }));
+const workspace = makeWorkspace({
+  lastSeq: 3,
+  projects: new Map([[path, makeProject(path, { addedSeq: 1 })]]),
+  threads: new Map(threads.map((thread) => [thread.threadId, thread])),
+});
+
+const saved = (panes: WorktreePanes, counters: Partial<OpenTabs> = {}): OpenTabs => ({
+  ...noOpenTabs,
+  panes: { [path]: panes },
+  ...counters,
+});
+
+/** The App on the project's folder with `openTabs`, and what the user does in one of its panes. */
+const app = Effect.fnUntraced(function* (openTabs?: OpenTabs) {
+  const s = yield* HtmlScene.make(AppNoDeps, openTabs === undefined ? {} : { openTabs });
+  s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
+  const act = (action: PaneAction, pane = "pane-0") => s.childEmit(PaneViewNoDeps, paneKey(path, pane), action);
+  const inPane = (action: PaneAction, pane = "pane-0") => act(action, pane).resolve(SaveOpenTabs, Component.noop);
+  return { s, act, inPane };
+});
+
+test("App opens what is picked from a pane's menu among its tabs, and only what is on screen reads", () => {
+  Effect.gen(function* () {
+    const { s, inPane } = yield* app();
+    const auto = autoTabId(path);
+    s.expectBound({ newThreads: [auto], ...worktreeChildren(path) });
+    expect(hasChild(s, FilesPanelNoDeps)).toBe(false);
+
+    inPane(pickTool("files"));
+    expect(paneState(s, path)).toMatchObject({
+      activeKey: "files",
+      tabs: [{ key: auto }, { key: "files", title: "ファイル", tool: "files" }],
+      alone: true,
+    });
+    expect(childProps(s, FilesPanelNoDeps, path)).toEqual({ path, connected: true, active: true });
+    expect(hasChild(s, GitDiffPanelNoDeps)).toBe(false);
+
+    // What comes from a diff is written in the composer behind it
+    inPane(pickTool("changes"));
+    expect(childProps(s, GitDiffPanelNoDeps, path)).toEqual({
+      path,
+      connected: true,
+      active: true,
+      composer: auto,
+      threadId: null,
+    });
+    expect(hasChild(s, FilesPanelNoDeps)).toBe(false);
+
+    // There is one of each, which is shown where it is
+    inPane(pickTool("files"));
+    expect(paneState(s, path).activeKey).toBe("files");
+    expect(tabKeys(s, path)).toEqual([auto, "files", "changes"]);
+
+    // The pull request is read again when its tab comes in front
+    inPane(pickTool("pullRequest")).resolve(RefreshPullRequest, Component.noop);
+    inPane(PaneAction.SelectedTab({ key: auto }));
+    inPane(PaneAction.SelectedTab({ key: "pullRequest" })).resolve(RefreshPullRequest, Component.noop);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App gives a tab that is dropped at a pane's side a pane of its own, and moves one that is dropped on another's tabs", () => {
+  const [t1, t2, changes] = [threadTab("t1"), threadTab("t2"), toolTab("changes")];
+  Effect.gen(function* () {
+    const { s, act, inPane } = yield* app(saved(makePanes(makePane("pane-0", [t1, t2, changes]))));
+    expect(paneState(s, path)).toMatchObject({ focused: true, top: true, alone: true });
+
+    act(PaneAction.DroppedTab({ key: "changes", side: "right" })).expectExact(SaveOpenTabs);
+    expect(s.pending[0]?.command.args).toEqual({
+      openTabs: saved(
+        makePanes(makeSplit("row", [makePane("pane-0", [t1, t2]), makePane("pane-1", [changes])]), {
+          focused: "pane-1",
+          lastThread: "t1",
+        }),
+        { nextPaneId: 2 },
+      ),
+    });
+    s.resolve(SaveOpenTabs, Component.noop);
+    expect(paneState(s, path)).toMatchObject({ activeKey: "t1", focused: false, top: true, alone: false });
+    expect(paneState(s, path, "pane-1")).toMatchObject({ activeKey: "changes", focused: true, top: true });
+    expect(childProps(s, PaneEdgeNoDeps, "edge::0")).toEqual({
+      direction: "row",
+      from: 0,
+      at: 0.5,
+      to: 1,
+      start: 0,
+      length: 1,
+    });
+
+    // Below another, it is not at the page's top, so its tabs are not in the toolbar
+    inPane(PaneAction.DroppedTab({ key: "t2", side: "bottom" }), "pane-1");
+    expect(shownPaneIds(s)).toEqual(["pane-0", "pane-1", "pane-2"]);
+    expect(paneState(s, path, "pane-2")).toMatchObject({ activeKey: "t2", focused: true, top: false });
+    expect(childProps(s, PaneEdgeNoDeps, "edge:1:0")).toMatchObject({ direction: "column", start: 0.5, length: 0.5 });
+
+    // Both threads are before the user, and the diff's comments go to the one they are in
+    expect(childProps(s, GitDiffPanelNoDeps, path)).toMatchObject({ composer: "t2", threadId: "t2" });
+    inPane(PaneAction.Focused());
+    expect(childProps(s, GitDiffPanelNoDeps, path)).toMatchObject({ composer: "t1", threadId: "t1" });
+    act(PaneAction.Focused()).expectNone();
+
+    // Where it is already, nothing changes
+    act(PaneAction.DroppedTab({ key: "t2", side: null }), "pane-2").expectNone();
+    act(PaneAction.DroppedTab({ key: "t2", side: "left" }), "pane-2").expectNone();
+
+    // On another pane's tabs it joins them, and the pane it leaves empty is gone
+    inPane(PaneAction.DroppedTab({ key: "t2", side: null }));
+    expect(shownPaneIds(s)).toEqual(["pane-0", "pane-1"]);
+    expect(paneState(s, path)).toMatchObject({ activeKey: "t2", focused: true, tabs: [{ key: "t1" }, { key: "t2" }] });
+    expect(hasChild(s, PaneEdgeNoDeps, "edge:1:0")).toBe(false);
+
+    // A pane goes with its last tab
+    inPane(PaneAction.ClosedTab({ key: "changes" }), "pane-1");
+    expect(shownPaneIds(s)).toEqual(["pane-0"]);
+    expect(paneState(s, path).alone).toBe(true);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App gives room of one pane to another as the edge between them is dragged, and saves once it is let go", () => {
+  Effect.gen(function* () {
+    const { s } = yield* app(saved(threadBesideTools([threadTab("t1")], ["changes"]), { nextPaneId: 2 }));
+    const edge = () => childProps(s, PaneEdgeNoDeps, "edge::0");
+    s.childEmit(PaneEdgeNoDeps, "edge::0", PaneEdgeEvents.Resized({ share: 0.25 })).expectNone();
+    expect(edge()).toMatchObject({ from: 0, at: 0.25, to: 1 });
+    s.childEmit(PaneEdgeNoDeps, "edge::0", PaneEdgeEvents.Resized({ share: 0.75 })).expectNone();
+    expect(edge().at).toBe(0.75);
+
+    s.childEmit(PaneEdgeNoDeps, "edge::0", PaneEdgeEvents.FinishedResizing()).expectExact(SaveOpenTabs);
+    expect(s.pending[0]?.command.args).toMatchObject({
+      openTabs: { panes: { [path]: { root: { parts: [{ size: 1.5 }, { size: 0.5 }] } } } },
+    });
+    s.resolve(SaveOpenTabs, Component.noop);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("PaneEdge reports its drag, and is marked while it is dragged", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(PaneEdgeNoDeps, { direction: "row", from: 0, at: 0.5, to: 1, start: 0, length: 1 });
+    const edge = HtmlLocator.role("separator", { name: "ペインの大きさを調整" });
+    s.expectMount(DragPaneEdge({ direction: "row" }))
+      .expect(edge)
+      .toHaveAttribute("class", /border-transparent/)
+      .mounted(DragPaneEdge, PaneEdgeDrag.Moved({ share: 0.3 }))
+      .emitted(PaneEdgeEvents.Resized({ share: 0.3 }))
+      .expect(edge)
+      .toHaveAttribute("class", /(^| )border-cy/)
+      .mounted(DragPaneEdge, PaneEdgeDrag.Ended())
+      .emitted(PaneEdgeEvents.FinishedResizing())
+      .expect(edge)
+      .toHaveAttribute("class", /border-transparent/);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App writes a comment on a diff in the thread behind it, and shows that one only to send it", () => {
+  const comment = { passage: "src/a.ts:1\n+a", comment: "why?", send: false };
+  const commented = (send: boolean) => GitDiffPanelEvents.Commented({ ...comment, send });
+  Effect.gen(function* () {
+    // With both on screen the comment needs no word about where it went
+    const beside = yield* app(saved(threadBesideTools([threadTab("t1")], ["changes"], { focused: "pane-1" })));
+    beside.s.childEmit(GitDiffPanelNoDeps, path, commented(false)).expectExact(AddPassageComment);
+    expect(beside.s.pending[0]?.command.args).toEqual({ tabId: "t1", comment });
+    beside.s.resolve(AddPassageComment, Component.noop);
+
+    // A comment that is only added leaves the user at the diff, and one that is sent shows the thread
+    const { s } = yield* app(
+      saved(makePanes(makePane("pane-0", [threadTab("t1"), toolTab("changes")], "changes"), { lastThread: "t1" })),
+    );
+    s.childEmit(GitDiffPanelNoDeps, path, commented(false)).expectExact(AddPassageComment, ShowToast);
+    expect(s.pending[0]?.command.args).toEqual({ tabId: "t1", comment });
+    s.resolve(AddPassageComment, Component.noop).resolve(ShowToast, Component.noop);
+    expect(paneState(s, path).activeKey).toBe("changes");
+    s.childEmit(GitDiffPanelNoDeps, path, commented(true)).expectExact(SaveOpenTabs, AddPassageComment);
+    s.resolve(SaveOpenTabs, Component.noop).resolve(AddPassageComment, Component.noop);
+    expect(paneState(s, path).activeKey).toBe("t1");
+  }).pipe(Effect.scoped, Effect.runSync);
+});

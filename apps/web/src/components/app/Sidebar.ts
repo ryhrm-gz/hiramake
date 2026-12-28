@@ -26,12 +26,12 @@ export function buildSidebarState(options: {
   readonly workspaceResult: WorkspaceResult;
   readonly activePath: string | null;
   /** The thread the user has before them. */
-  readonly watchedThread: string | null;
+  readonly watchedThreads: ReadonlyArray<string>;
   readonly addingProject: boolean;
   readonly removingProject: boolean;
   readonly confirmingRemoval: boolean;
 }): SidebarState {
-  const { model, workspaceResult, watchedThread } = options;
+  const { model, workspaceResult, watchedThreads } = options;
   const connected = isConnected(workspaceResult);
   const workspace = AsyncResult.isSuccess(workspaceResult) ? workspaceResult.value : null;
   const projects: Array<SidebarProjectItem> =
@@ -47,7 +47,7 @@ export function buildSidebarState(options: {
             collapsed: model.collapsedProjects.includes(project.cwd),
             creating: model.creatingWorktrees.includes(project.cwd),
             approvalCount: projectPendingApprovalCount(projectThreads),
-            unreadCount: unreadThreadCount(projectThreads, watchedThread),
+            unreadCount: unreadThreadCount(projectThreads, watchedThreads),
             worktrees: worktreesForProject(workspace, project).map((entry) => {
               const threads = threadsForWorktree(workspace, entry);
               return {
@@ -58,7 +58,7 @@ export function buildSidebarState(options: {
                 isRoot: entry.worktreeId === null,
                 runningCount: threads.filter((thread) => thread.status === "running").length,
                 approvalCount: projectPendingApprovalCount(threads),
-                unreadCount: unreadThreadCount(threads, watchedThread),
+                unreadCount: unreadThreadCount(threads, watchedThreads),
                 hasSetup: entry.worktreeId !== null && project.commands.setup !== "",
                 setupStatus: entry.setup?.status ?? null,
                 deleting: model.removingWorktrees.includes(entry.path),

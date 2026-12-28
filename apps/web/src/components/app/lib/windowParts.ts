@@ -5,14 +5,12 @@ import {
   GitButtonAction,
   GitButtonState,
   type PagePlace,
-  PanelButtonsAction,
-  PanelButtonsState,
+  PaneAction,
+  PaneState,
   SidebarAction,
   SidebarState,
-  SidePanelAction,
-  SidePanelState,
-  TabBarAction,
-  TabBarState,
+  ToolbarButtonsAction,
+  ToolbarButtonsState,
   type WindowActions,
   type WindowParts,
   WorktreeGitState,
@@ -42,7 +40,6 @@ const handlers = () =>
         readonly messageHandlers?: {
           readonly frame?: MessageHandler;
           readonly keyboard?: MessageHandler;
-          readonly pane?: MessageHandler;
         };
       };
     }
@@ -54,33 +51,6 @@ const post = (part: PartName, id: string, state: unknown) =>
 
 /** Has the app give the page the keyboard, for what a script focuses in it: until then the composer may have it. */
 export const takeKeyboard = () => handlers()?.keyboard?.postMessage(null);
-
-/**
- * Tells the app each time the user goes on in the side panel or beside it, by a press, by the keyboard or by typing: a
- * shortcut is for the pane they are in. Told anew each time, as the app also knows of what they do in its own parts.
- */
-export const tellPane = (panel: Pick<Node, "contains">): Stream.Stream<never> =>
-  Stream.callback<never>(() =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const listening = new AbortController();
-        const tell = (event: Event) =>
-          handlers()?.pane?.postMessage(panel.contains(event.target as Node | null) ? "panel" : "main");
-        // Without a text box that has the keyboard, a key goes to the page as a whole, which says nothing. Nor does the
-        // ⌘ of a shortcut.
-        const tellTyping = (event: Event) => {
-          const { key, metaKey, ctrlKey, target } = event as KeyboardEvent;
-          if (key.length === 1 && !metaKey && !ctrlKey && panel.contains(target as Node | null)) tell(event);
-        };
-        const options = { capture: true, signal: listening.signal };
-        globalThis.addEventListener("pointerdown", tell, options);
-        globalThis.addEventListener("focusin", tell, options);
-        globalThis.addEventListener("keydown", tellTyping, options);
-        return listening;
-      }),
-      (listening) => Effect.sync(() => listening.abort()),
-    ),
-  );
 
 /** What the user does with a part, as the app tells it. `id` is which one, of a part there are many of. */
 export const windowActions = <Action>(
@@ -111,7 +81,7 @@ export const windowActions = <Action>(
   );
 };
 
-/** Who has each part now. A worktree's tab bar may be there before the last one's is gone, which then leaves it alone. */
+/** Who has each part now. A worktree's panes may be there before the last one's are gone, which then leave them alone. */
 const owners = new Map<string, symbol>();
 
 /** Shows a part by each state in `changes`, until it is interrupted. */
@@ -153,11 +123,12 @@ export const showActivePart = <State, Action>(
   part: PartName & keyof typeof WindowActions,
   changes: Stream.Stream<{ readonly state: State }>,
   action: Schema.ConstraintDecoder<Action>,
+  id = "",
 ): Stream.Stream<Action> => {
   const owner = Symbol(part);
   return Stream.merge(
-    windowActions(part, "", action).pipe(Stream.filter(() => owners.get(`${part}:`) === owner)),
-    showOwned(part, changes, "", owner),
+    windowActions(part, id, action).pipe(Stream.filter(() => owners.get(`${part}:${id}`) === owner)),
+    showOwned(part, changes, id, owner),
   );
 };
 
@@ -196,10 +167,36 @@ export const ShowWorktreeGit = Mount.makeStream(
   (_: HTMLElement, { state }, changes) => showPart("WorktreeGit", changes, state.path),
 );
 
-export const ShowTabBar = Mount.makeStream(
-  "ShowTabBar",
-  { args: { state: TabBarState } },
-  (_: HTMLElement, _args, changes) => showActivePart("TabBar", changes, TabBarAction),
+/** One for each pane of the shown worktree, by its id. */
+export const ShowPane = Mount.makeStream(
+  "ShowPane",
+  { args: { id: Schema.String, state: PaneState } },
+  (_: HTMLElement, { id }, changes) => showActivePart("Pane", changes, PaneAction, id),
+);
+
+/** Tells the app where the pane of this id is: the element, with the room at its top for the tabs. */
+export const HoldPane = Mount.makeStream("HoldPane", { args: { id: Schema.String } }, (element: HTMLElement, { id }) =>
+  showPart("PanePlace", placeChanges(element).pipe(Stream.map((state) => ({ state }))), id),
+);
+
+/**
+ * Tells each time the user goes on in the element, by a press or by the keyboard. What they do in the parts of it that
+ * the app draws, the app tells (`PaneAction.Focused`).
+ */
+export const FollowFocus = Mount.makeStream("FollowFocus", {}, (element: HTMLElement) =>
+  Stream.callback<void>((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const listening = new AbortController();
+        const tell = () => Queue.offerUnsafe(queue, undefined);
+        const options = { capture: true, signal: listening.signal };
+        element.addEventListener("pointerdown", tell, options);
+        element.addEventListener("focusin", tell, options);
+        return listening;
+      }),
+      (listening) => Effect.sync(() => listening.abort()),
+    ),
+  ),
 );
 
 export const ShowGitButton = Mount.makeStream(
@@ -208,18 +205,10 @@ export const ShowGitButton = Mount.makeStream(
   (_: HTMLElement, _args, changes) => showActivePart("GitButton", changes, GitButtonAction),
 );
 
-/** On an element right in the one that holds the panel. */
-export const ShowSidePanel = Mount.makeStream(
-  "ShowSidePanel",
-  { args: { state: SidePanelState } },
-  (element: HTMLElement, _args, changes) =>
-    Stream.merge(showActivePart("SidePanel", changes, SidePanelAction), tellPane(element.parentElement!)),
-);
-
-export const ShowPanelButtons = Mount.makeStream(
-  "ShowPanelButtons",
-  { args: { state: PanelButtonsState } },
-  (_: HTMLElement, _args, changes) => showActivePart("PanelButtons", changes, PanelButtonsAction),
+export const ShowToolbarButtons = Mount.makeStream(
+  "ShowToolbarButtons",
+  { args: { state: ToolbarButtonsState } },
+  (_: HTMLElement, _args, changes) => showActivePart("ToolbarButtons", changes, ToolbarButtonsAction),
 );
 
 /** By the id of its tab. What the user does in it comes from `windowActions`, also while another tab is shown. */

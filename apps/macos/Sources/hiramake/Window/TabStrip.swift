@@ -36,14 +36,79 @@ struct TabItem: Identifiable, Equatable {
   }
 }
 
+/// A tab that is dragged out of its strip, and where it would land (`PaneDrop`). The strips tell of it, and
+/// `TabDragMarks` marks the place over the page.
+@MainActor
+@Observable
+final class TabDrag {
+  struct Dragged: Equatable {
+    /// The pane it is of.
+    let pane: String
+    let item: TabItem
+    /// Where the pointer is, in the page.
+    var pointer: CGPoint
+  }
+
+  private let frame: WindowFrame
+  private(set) var dragged: Dragged?
+  private(set) var drop: PaneDrop?
+  /// Where a point of the screen is in the page.
+  @ObservationIgnored var pagePoint: (CGPoint) -> CGPoint? = { _ in nil }
+  @ObservationIgnored var toolbarHeight = 0.0
+
+  init(frame: WindowFrame) { self.frame = frame }
+
+  /// The tab is outside its strip, and has moved: the pointer is at this point of the screen.
+  func move(_ item: TabItem, of pane: String, to screen: CGPoint?) {
+    guard let pointer = screen.flatMap(pagePoint) else { return cancel() }
+    dragged = Dragged(pane: pane, item: item, pointer: pointer)
+    let drop = PaneDrop(
+      at: pointer, from: pane, panes: frame.panes, places: frame.panePlaces, toolbarHeight: toolbarHeight)
+    if drop != self.drop { self.drop = drop }
+  }
+
+  /// It is back in its strip.
+  func cancel() {
+    dragged = nil
+    drop = nil
+  }
+
+  /// It was let go. Gives where it lands, if anywhere.
+  func end() -> PaneDrop? {
+    defer { cancel() }
+    return drop
+  }
+}
+
+/// Where the points of a hosting view's window are on the screen, which its SwiftUI views can't tell. The tabs are in
+/// two such views, and in full screen the toolbar's is in a window of its own.
+@MainActor
+@Observable
+final class HostSpace {
+  @ObservationIgnored weak var view: NSView?
+
+  /// `point` is in SwiftUI's `.global` space: the window's, from its top.
+  func screen(_ point: CGPoint) -> CGPoint? {
+    guard let window = view?.window else { return nil }
+    return window.convertPoint(toScreen: CGPoint(x: point.x, y: window.frame.height - point.y))
+  }
+}
+
 /// A row of tabs that share its width, down to what their titles need, from where on they scroll (`TabStripLayout`), and
-/// a button at its end that opens another.
+/// a button at its end that opens another. A tab is dragged along the row into another order, and out of it to another
+/// pane or to a pane of its own.
 struct TabStrip<NewTab: View>: View {
   let items: [TabItem]
   let selection: String?
+  /// The pane is not the one the user is in.
+  var isDimmed = false
+  /// The pane the tabs are of.
+  let pane: String
+  let drag: TabDrag
   let onSelect: (String) -> Void
   let onClose: (String) -> Void
-  var onMove: (String, Int) -> Void = { _, _ in }
+  let onMove: (String, Int) -> Void
+  let onDrop: (String, PaneDrop) -> Void
   @ViewBuilder let newTab: NewTab
 
   var body: some View {
@@ -53,7 +118,8 @@ struct TabStrip<NewTab: View>: View {
         ScrollViewReader { scroll in
           ScrollView(.horizontal) {
             TabRow(
-              items: items, selection: selection, layout: layout, onSelect: onSelect, onClose: onClose, onMove: onMove)
+              items: items, selection: selection, isDimmed: isDimmed, layout: layout, pane: pane, tabDrag: drag,
+              strip: room.frame(in: .global), onSelect: onSelect, onClose: onClose, onMove: onMove, onDrop: onDrop)
           }
           .scrollIndicators(.never)
           .scrollDisabled(!layout.scrolls)
@@ -134,23 +200,33 @@ private struct TabRow: View {
     let id: String
     let from: Int
     var offset: CGFloat = 0
+    /// It has left the strip, for another pane.
+    var isOut = false
   }
 
   let items: [TabItem]
   let selection: String?
+  let isDimmed: Bool
   let layout: TabStripLayout
+  let pane: String
+  let tabDrag: TabDrag
+  /// Where the strip is, as the gesture tells the pointer.
+  let strip: CGRect
   let onSelect: (String) -> Void
   let onClose: (String) -> Void
   let onMove: (String, Int) -> Void
+  let onDrop: (String, PaneDrop) -> Void
   @State private var drag: Drag?
   @Namespace private var mark
+  @Environment(HostSpace.self) private var space
 
   var body: some View {
     HStack(spacing: 0) {
       ForEach(Array(zip(items, layout.widths)), id: \.0.id) { item, width in
         let isDragged = drag?.id == item.id
         TabButton(
-          item: item, isSelected: item.id == selection, width: width, mark: mark, onClose: { onClose(item.id) }
+          item: item, isSelected: item.id == selection, isDimmed: isDimmed, width: width, mark: mark,
+          onClose: { onClose(item.id) }
         )
         .frame(width: width, height: 28)
         .contentShape(.capsule)
@@ -158,6 +234,7 @@ private struct TabRow: View {
         .accessibilityAction { onSelect(item.id) }
         .accessibilityAction(named: "タブを閉じる") { onClose(item.id) }
         .offset(x: offset(of: item))
+        .opacity(isDragged && drag?.isOut == true ? 0.4 : 1)
         .animation(isDragged ? nil : .smooth(duration: 0.22), value: target)
         .zIndex(isDragged ? 1 : 0)
       }
@@ -165,7 +242,9 @@ private struct TabRow: View {
     .animation(.smooth(duration: 0.25), value: selection)
     // The gesture of a tab that closes under the pointer never ends, and no other could be dragged.
     .onChange(of: items.map(\.id)) { _, ids in
-      if let drag, !ids.contains(drag.id) { self.drag = nil }
+      guard let drag, !ids.contains(drag.id) else { return }
+      if drag.isOut { tabDrag.cancel() }
+      self.drag = nil
     }
   }
 
@@ -186,25 +265,58 @@ private struct TabRow: View {
     DragGesture(minimumDistance: 0, coordinateSpace: .global)
       .onChanged { value in
         if drag == nil && item.id != selection { onSelect(item.id) }
-        guard let index = item.index, movable > 1 else { return }
+        guard let index = item.index else { return }
         if drag == nil {
-          guard abs(value.translation.width) > 4 else { return }
+          guard max(abs(value.translation.width), abs(value.translation.height)) > 4 else { return }
           drag = Drag(id: item.id, from: index)
         }
-        drag?.offset = value.translation.width
+        // With some room around the strip, so that a hand that wavers does not take the tab out.
+        let isOut = !strip.insetBy(dx: -8, dy: -12).contains(value.location)
+        if isOut {
+          tabDrag.move(item, of: pane, to: space.screen(value.location))
+        } else if drag?.isOut == true {
+          tabDrag.cancel()
+        }
+        drag?.isOut = isOut
+        // Outside, it stays where it was.
+        drag?.offset = isOut ? 0 : value.translation.width
       }
       .onEnded { _ in
         guard let drag, let target else { return }
         // The order changes just as the tabs lose their offsets, so none of them jumps.
         self.drag = nil
-        if target != drag.from { onMove(drag.id, target) }
+        if drag.isOut {
+          if let drop = tabDrag.end() { onDrop(drag.id, drop) }
+        } else if target != drag.from {
+          onMove(drag.id, target)
+        }
       }
+  }
+}
+
+/// A tab on its way to another pane, as it follows the pointer.
+struct TabGhost: View {
+  let item: TabItem
+
+  var body: some View {
+    TabTitle(item: item)
+      .font(.system(size: 12, weight: .medium))
+      .lineLimit(1)
+      .padding(.horizontal, TabButton.padding)
+      .frame(height: 28)
+      .frame(maxWidth: 200)
+      .fixedSize()
+      .background(Flexoki.bg2, in: .capsule)
+      .overlay { Capsule().strokeBorder(Flexoki.ui2) }
+      .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
+      .accessibilityHidden(true)
   }
 }
 
 private struct TabButton: View {
   let item: TabItem
   let isSelected: Bool
+  let isDimmed: Bool
   let width: CGFloat
   let mark: Namespace.ID
   let onClose: () -> Void
@@ -218,10 +330,11 @@ private struct TabButton: View {
   private var isStartUnderClose: Bool { (width - titleWidth) / 2 < closeWidth }
 
   var body: some View {
-    TabTitle(item: item, isSelected: isSelected, isStartHidden: isHovered && isStartUnderClose)
+    // The shown tab of a pane the user is not in is no brighter than the others.
+    TabTitle(item: item, isSelected: isSelected && !isDimmed, isStartHidden: isHovered && isStartUnderClose)
       .font(.system(size: 12, weight: isSelected ? .medium : .regular))
       .onGeometryChange(for: CGFloat.self, of: \.size.width) { titleWidth = $0 }
-      .foregroundStyle(isSelected ? .primary : .secondary)
+      .foregroundStyle(isSelected && !isDimmed ? .primary : .secondary)
       .padding(.horizontal, Self.padding)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background {

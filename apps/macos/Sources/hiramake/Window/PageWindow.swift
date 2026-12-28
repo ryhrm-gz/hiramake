@@ -2,15 +2,16 @@ import HiramakeCore
 import WebKit
 
 /// The page's side of the window's frame. It tells what the frame shows (`lib/windowParts.ts` in `apps/web`), and is told
-/// what the user does there, how much of it the sidebar and the toolbar cover and how high the composer over it is.
+/// what the user does there, how much of it the sidebar and the toolbar cover and how high each composer over it is.
 @MainActor
 final class PageWindow: NSObject, WKScriptMessageHandler {
   private let frame: WindowFrame
   private weak var webView: WKWebView?
   private var sidebarWidth = 0.0
   private var toolbarHeight = 0.0
-  private var composerHeight: Double?
-  private var usageWidth = 0.0
+  /// By the composer's id.
+  private var composerHeights: [String: Double] = [:]
+  private var usageWidths: [String: Double] = [:]
   private var isInFront = false
 
   /// Before the web view is made, as `configuration` is copied then.
@@ -19,7 +20,6 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
     super.init()
     configuration.userContentController.add(self, name: "frame")
     configuration.userContentController.add(self, name: "keyboard")
-    configuration.userContentController.add(self, name: "pane")
   }
 
   func attach(to webView: WKWebView) {
@@ -32,8 +32,9 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
     frame.reset()
     sendSidebarWidth(over: 0)
     sendToolbarHeight()
-    sendComposerHeight()
-    sendUsageWidth()
+    for (id, height) in composerHeights { sendComposerRoom("composer-height", of: id, height) }
+    for (id, width) in usageWidths { sendComposerRoom("usage-width", of: id, width) }
+    sendTallestComposer()
     sendInFront()
   }
 
@@ -51,18 +52,19 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
     sendToolbarHeight()
   }
 
-  /// Has the page keep as much room for the composer.
-  func setComposerHeight(_ height: Double) {
-    guard height != composerHeight else { return }
-    composerHeight = height
-    sendComposerHeight()
+  /// Has the page keep as much room for the composer with this id (`composerRoom.ts`). Nil once that one is gone.
+  func setComposerHeight(_ height: Double?, of id: String) {
+    guard height != composerHeights[id] else { return }
+    composerHeights[id] = height
+    sendComposerRoom("composer-height", of: id, height)
+    sendTallestComposer()
   }
 
-  /// Has the page keep as much clear at the end of the line below the composer.
-  func setUsageWidth(_ width: Double) {
-    guard width != usageWidth else { return }
-    usageWidth = width
-    sendUsageWidth()
+  /// Has the page keep as much clear at the end of the line below that composer.
+  func setUsageWidth(_ width: Double?, of id: String) {
+    guard width != usageWidths[id] else { return }
+    usageWidths[id] = width
+    sendComposerRoom("usage-width", of: id, width)
   }
 
   /// Tells the page whether the user has it before them, and so has read the thread it shows.
@@ -91,10 +93,6 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
     guard message.frameInfo.isMainFrame else { return }
     if message.name == "keyboard" { return takeKeyboard() }
     guard let text = message.body as? String else { return }
-    if message.name == "pane" {
-      if let pane = WindowPane(rawValue: text) { frame.pane = pane }
-      return
-    }
     do {
       try frame.receive(Data(text.utf8))
     } catch {
@@ -124,13 +122,24 @@ final class PageWindow: NSObject, WKScriptMessageHandler {
     run("document.documentElement.style.setProperty('--toolbar-height', `${height}px`)", ["height": toolbarHeight])
   }
 
-  private func sendComposerHeight() {
-    guard let composerHeight else { return }
-    run("document.documentElement.style.setProperty('--composer-height', `${height}px`)", ["height": composerHeight])
+  /// The variable's name ends with the id's bytes in hex, as an id can have anything in it.
+  private func sendComposerRoom(_ name: String, of id: String, _ value: Double?) {
+    let suffix = id.utf8.map { String(format: "%02x", $0) }.joined()
+    run(
+      """
+      const { style } = document.documentElement;
+      if (value === null) style.removeProperty(name);
+      else style.setProperty(name, `${value}px`);
+      """,
+      ["name": "--\(name)-\(suffix)", "value": value.map { $0 as Any } ?? NSNull()])
   }
 
-  private func sendUsageWidth() {
-    run("document.documentElement.style.setProperty('--usage-width', `${width}px`)", ["width": usageWidth])
+  /// What stays clear of every composer, as the toasts, goes by the highest. A composer that the app has not measured
+  /// yet is taken to be as high.
+  private func sendTallestComposer() {
+    let shown = frame.composers.compactMap { composerHeights[$0.id] }
+    guard let height = shown.max() ?? composerHeights.values.max() else { return }
+    run("document.documentElement.style.setProperty('--composer-height', `${height}px`)", ["height": height])
   }
 
   private func sendInFront() {

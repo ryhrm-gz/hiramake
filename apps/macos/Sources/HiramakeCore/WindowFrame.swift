@@ -9,10 +9,10 @@ public final class WindowFrame {
   public enum Part: String, Decodable, CaseIterable, Sendable {
     case sidebar = "Sidebar"
     case worktreeGit = "WorktreeGit"
-    case tabBar = "TabBar"
+    case pane = "Pane"
+    case panePlace = "PanePlace"
     case gitButton = "GitButton"
-    case sidePanel = "SidePanel"
-    case panelButtons = "PanelButtons"
+    case toolbarButtons = "ToolbarButtons"
     case composer = "Composer"
     case composerPlace = "ComposerPlace"
     case gitPrompt = "GitPrompt"
@@ -20,8 +20,14 @@ public final class WindowFrame {
     case menu = "Menu"
   }
 
-  /// The shown tab's composer. There is room for it once the page has told its place too.
-  public struct Composer: Equatable, Sendable {
+  /// One of the shown worktree's panes.
+  public struct Pane: Equatable, Identifiable, Sendable {
+    public let id: String
+    public let state: PaneState
+  }
+
+  /// The composer of a tab that is shown. There is room for it once the page has told its place too.
+  public struct Composer: Equatable, Identifiable, Sendable {
     /// The tab's.
     public let id: String
     public let state: ComposerState
@@ -64,13 +70,39 @@ public final class WindowFrame {
   public private(set) var sidebar: SidebarState?
   /// By the worktree's path.
   public private(set) var git: [String: WorktreeGitState] = [:]
-  public private(set) var tabBar: TabBarState?
+  /// The shown worktree's, by their ids.
+  public private(set) var paneStates: [String: PaneState] = [:]
+  /// Where each pane is, with the room at its top for its tabs. By the pane's id.
+  public private(set) var panePlaces: [String: PagePlace] = [:]
   public private(set) var gitButton: GitButtonState?
-  public private(set) var sidePanel: SidePanelState?
-  public private(set) var panelButtons: PanelButtonsState?
-  public private(set) var composer: Composer?
+  public private(set) var toolbarButtons: ToolbarButtonsState?
+  /// Those of the tabs that are shown, by their ids: one in each pane at most.
+  public private(set) var composerStates: [String: ComposerState] = [:]
   /// By the composer's id.
   public private(set) var composerPlaces: [String: ComposerPlace] = [:]
+
+  /// The panes, in an order that stays the same.
+  public var panes: [Pane] {
+    paneStates.map { Pane(id: $0.key, state: $0.value) }.sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
+  }
+
+  public func pane(_ id: String) -> Pane? { paneStates[id].map { Pane(id: id, state: $0) } }
+
+  /// The pane the user is in, for the shortcuts that act on a tab.
+  public var focusedPane: Pane? {
+    let panes = panes
+    return panes.first { $0.state.focused } ?? panes.first
+  }
+
+  /// The shown composers, in an order that stays the same.
+  public var composers: [Composer] {
+    composerStates.map { Composer(id: $0.key, state: $0.value) }.sorted { $0.id < $1.id }
+  }
+
+  public func composer(_ id: String) -> Composer? { composerStates[id].map { Composer(id: id, state: $0) } }
+
+  /// The pane whose shown tab is this one.
+  public func pane(showing key: String) -> Pane? { panes.first { $0.state.activeKey == key } }
 
   private var gitPrompts = Opened<GitPromptState>()
   /// The prompt of a git action that is open.
@@ -88,9 +120,6 @@ public final class WindowFrame {
   @ObservationIgnored private var submits: [String: Int] = [:]
   /// By the composer's id, how many passages its message quoted when that was last looked at.
   @ObservationIgnored private var quotes: [String: Int] = [:]
-
-  /// The one the user was in last, for the shortcuts that act on a tab. The page and the composer tell of it too.
-  @ObservationIgnored public var pane = WindowPane.main
 
   /// Passes an action on to the page.
   @ObservationIgnored public var send: (WindowAction) -> Void = { _ in }
@@ -112,20 +141,11 @@ public final class WindowFrame {
     switch header.part {
     case .sidebar: sidebar = try state()
     case .worktreeGit: git[header.id] = try state()
-    case .tabBar: tabBar = try state()
+    case .pane: paneStates[header.id] = try state()
+    case .panePlace: panePlaces[header.id] = try state()
     case .gitButton: gitButton = try state()
-    case .sidePanel:
-      let wasOpen = sidePanel?.open == true
-      sidePanel = try state()
-      if wasOpen && sidePanel?.open != true { pane = .main }
-    case .panelButtons: panelButtons = try state()
-    case .composer:
-      if let state: ComposerState = try state() {
-        composer = Composer(id: header.id, state: state)
-      } else if composer?.id == header.id {
-        // Another tab's may have come before this one is gone.
-        composer = nil
-      }
+    case .toolbarButtons: toolbarButtons = try state()
+    case .composer: composerStates[header.id] = try state()
     case .composerPlace: composerPlaces[header.id] = try state()
     case .gitPrompt:
       if let before = gitPrompts.receive(try state(), of: header.id) { send(.closeGitPrompt(id: before)) }
@@ -139,18 +159,17 @@ public final class WindowFrame {
   public func reset() {
     sidebar = nil
     git = [:]
-    tabBar = nil
+    paneStates = [:]
+    panePlaces = [:]
     gitButton = nil
-    sidePanel = nil
-    panelButtons = nil
-    composer = nil
+    toolbarButtons = nil
+    composerStates = [:]
     composerPlaces = [:]
     gitPrompts = Opened()
     commentForms = [:]
     menus = Opened()
     submits = [:]
     quotes = [:]
-    pane = .main
   }
 
   /// Whether the page has asked for the message to be sent since this was last called. It may ask before the composer is
@@ -171,23 +190,23 @@ public final class WindowFrame {
 
   /// What the page does for a command. Nil if it can't be done now, or is not the page's to do.
   public func action(for command: ShortcutCommand) -> WindowAction? {
-    switch command {
-    case .newTab: tabBar.map { _ in .newTab }
-    case .replaceThread: tabBar?.canReplaceThread == true ? .replaceThread : nil
+    let pane = focusedPane
+    func select(_ offset: Int) -> WindowAction? {
+      pane.flatMap { pane in pane.state.tab(after: offset).map { .selectTab(pane: pane.id, key: $0) } }
+    }
+    return switch command {
+    case .newTab: pane.map { .newThread(pane: $0.id) }
+    case .replaceThread: pane.flatMap { $0.state.canReplaceThread ? .replaceThread(pane: $0.id) : nil }
+    // The worktree's only tab stays, and the window closes instead.
     case .closeTab:
-      if pane == .panel, let sidePanel, sidePanel.open {
-        .closePanelTab(sidePanel.tabs.active)
-      } else {
-        tabBar?.closesShown
+      pane.flatMap { pane in
+        pane.state.hasOnlyTab ? nil : pane.state.activeKey.map { .closeTab(pane: pane.id, key: $0) }
       }
-    case .nextTab: tabBar?.selects(1)
-    case .previousTab: tabBar?.selects(-1)
-    // As with the buttons: while the panel is full, its size is what there is to change.
-    case .togglePanel: panelButtons?.full == false ? .togglePanel : nil
-    case .toggleFullPanel: panelButtons?.open == true ? .toggleFullPanel : nil
-    case .toggleTerminal: panelButtons.map { _ in .toggleTerminal }
+    case .nextTab: select(1)
+    case .previousTab: select(-1)
+    case .toggleTerminal: toolbarButtons.map { _ in .toggleTerminal }
     // With several the user picks one from the toolbar's menu.
-    case .toggleRun: panelButtons.flatMap { $0.runs.count == 1 ? .toggleRun(id: $0.runs[0].runId) : nil }
+    case .toggleRun: toolbarButtons.flatMap { $0.runs.count == 1 ? .toggleRun(id: $0.runs[0].runId) : nil }
     case .toggleSidebar, .reload, .closeWindow: nil
     }
   }
@@ -195,7 +214,6 @@ public final class WindowFrame {
   /// Has the page do it. What only picks or moves something shows at once, as the control that did it has already
   /// changed; the page then tells the same.
   public func perform(_ action: WindowAction) {
-    if let pane = action.pane { self.pane = pane }
     switch action {
     case .toggleProject(let cwd, let open):
       guard let index = sidebar?.projects.firstIndex(where: { $0.cwd == cwd }) else { break }
@@ -209,21 +227,25 @@ public final class WindowFrame {
     case .pickProjectIcon(let cwd, let icon):
       guard let index = sidebar?.projects.firstIndex(where: { $0.cwd == cwd }) else { break }
       sidebar?.projects[index].icon = icon
-    case .selectTab(let key):
-      tabBar?.activeKey = key
-      tabBar?.panel?.front = false
-    case .moveTab(let key, let to):
-      guard tabBar?.move(key, to: to) == true else { return }
-    case .selectFullPanelTab(let tab) where tabBar?.panel?.tabs.shown.contains(tab) == true:
-      tabBar?.panel?.tabs.active = tab
-      tabBar?.panel?.front = true
-    case .selectPanelTab(let tab?) where sidePanel?.tabs.items.contains(tab) == true:
-      sidePanel?.tabs.active = tab
+    case .focusPane(let pane):
+      // The page has heard of it already.
+      guard paneStates[pane]?.focused == false else { return }
+      focus(pane)
+    case .selectTab(let pane, let key):
+      guard paneStates[pane]?.tabs.contains(where: { $0.key == key }) == true else { break }
+      paneStates[pane]?.activeKey = key
+      focus(pane)
+    case .moveTab(let pane, let key, let to):
+      guard paneStates[pane]?.move(key, to: to) == true else { return }
     case .closeGitPrompt(let id): gitPrompts.close(id)
     case .closeMenu(let id), .pickMenuItem(let id, _): menus.close(id)
     default:
       break
     }
     send(action)
+  }
+
+  private func focus(_ pane: String) {
+    for id in paneStates.keys { paneStates[id]?.focused = id == pane }
   }
 }

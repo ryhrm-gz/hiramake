@@ -1,7 +1,6 @@
 import { Layer } from "effect";
 import { Case } from "effect/ui/testing";
 import { AppNoDeps } from "./App";
-import { autoTabId } from "./lib/tabs";
 import { appCommandsLayer, providerModelsLayer } from "../../fixtures/commands";
 import { fileQueriesLayer } from "../../fixtures/files";
 import { branchFile, gitLayer, makeGitStatus, modifiedFile, stagedFile, untrackedFile } from "../../fixtures/git";
@@ -13,6 +12,7 @@ import {
   liveWorkspaceReconnectingLayer,
   sampleThreadsLayer,
 } from "../../fixtures/live";
+import { makePane, makePanes, makeSplit, newThreadTab, threadBesideTools, threadTab, toolTab } from "../../fixtures/panes";
 import { makeTerminalInfo, terminalsLayer, terminalSocketLayer } from "../../fixtures/terminal";
 import {
   FEAT_WORKTREE,
@@ -83,13 +83,21 @@ const sample = withWorkspace(liveWorkspaceLayer(sampleWorkspace()));
 
 const model = (overrides: Partial<AppModel>): AppModel => ({ ...initialModel(), ...overrides });
 
-const threadTab = (threadId: string) => ({ _tag: "Thread" as const, threadId });
+/** A worktree with one pane of threads, the first of which is shown. */
+const onThreads = (...threadIds: ReadonlyArray<string>) => makePanes(makePane("pane-0", threadIds.map(threadTab)));
 
 /** The project's folder, on its main thread. */
 const mainThread: Partial<AppModel> = {
   selectedWorktree: FIXTURE_CWD,
-  tabs: { [FIXTURE_CWD]: { items: [threadTab("t-main")], active: "t-main" } },
+  panes: { [FIXTURE_CWD]: onThreads("t-main") },
 };
+
+/** The same with tools in a pane right of the thread. */
+const besideMainThread = (...tools: Parameters<typeof threadBesideTools>[1]): Partial<AppModel> => ({
+  selectedWorktree: FIXTURE_CWD,
+  nextPaneId: 2,
+  panes: { [FIXTURE_CWD]: threadBesideTools([threadTab("t-main")], tools) },
+});
 
 const props = { homeDir: FIXTURE_HOME };
 
@@ -105,10 +113,7 @@ export const AppCases = Case.make(AppNoDeps, {
   },
   approvalWaiting: {
     props,
-    model: model({
-      selectedWorktree: FEAT_WORKTREE,
-      tabs: { [FEAT_WORKTREE]: { items: [threadTab("t-feat")], active: "t-feat" } },
-    }),
+    model: model({ selectedWorktree: FEAT_WORKTREE, panes: { [FEAT_WORKTREE]: onThreads("t-feat") } }),
     layer: sample,
   },
   /** A worktree as it is created: its branch has no name yet, and closing its only tab removes it. */
@@ -131,65 +136,45 @@ export const AppCases = Case.make(AppNoDeps, {
     model: model({
       selectedWorktree: FIXTURE_CWD,
       nextTabId: 2,
-      fullTabOrders: {},
-      tabs: {
-        [FIXTURE_CWD]: {
-          items: [threadTab("t-main"), threadTab("t-long"), { _tag: "NewThread", id: "new-1" }],
-          active: "t-main",
-        },
+      panes: {
+        [FIXTURE_CWD]: makePanes(
+          makePane("pane-0", [threadTab("t-main"), threadTab("t-long"), newThreadTab("new-1")]),
+        ),
       },
     }),
     layer: sample,
   },
-  files: {
+  files: { props, model: model(besideMainThread("files")), layer: sample },
+  changes: { props, model: model(besideMainThread("changes", "files", "terminal-1")), layer: sample },
+  terminal: { props, model: model(besideMainThread("terminal-1", "terminal-2")), layer: sample },
+  /** Threads and tools among the tabs of one pane. */
+  mixedTabs: {
     props,
     model: model({
-      ...mainThread,
-      sidePanelOpen: true,
-      sidePanelShown: true,
-      sidePanelTabs: { [FIXTURE_CWD]: { items: ["files"], active: "files" } },
+      selectedWorktree: FIXTURE_CWD,
+      panes: {
+        [FIXTURE_CWD]: makePanes(makePane("pane-0", [threadTab("t-main"), toolTab("changes"), toolTab("files")])),
+      },
     }),
     layer: sample,
   },
-  /** The side panel before anything is opened in it. */
-  sidePanelLauncher: {
+  /** Two threads side by side, and a terminal below the second. */
+  splitThreads: {
     props,
     model: model({
-      ...mainThread,
-      sidePanelOpen: true,
-      sidePanelShown: true,
-    }),
-    layer: sample,
-  },
-  /** The side panel over the whole pane, with its tabs after the thread's. */
-  sidePanelFull: {
-    props,
-    model: model({
-      ...mainThread,
-      sidePanelOpen: true,
-      sidePanelShown: true,
-      sidePanelFull: true,
-      sidePanelTabs: { [FIXTURE_CWD]: { items: ["changes", "files"], active: "changes" } },
-    }),
-    layer: sample,
-  },
-  changes: {
-    props,
-    model: model({
-      ...mainThread,
-      sidePanelOpen: true,
-      sidePanelShown: true,
-      sidePanelTabs: { [FIXTURE_CWD]: { items: ["changes", "files", "terminal-1"], active: "changes" } },
-    }),
-    layer: sample,
-  },
-  terminal: {
-    props,
-    model: model({
-      ...mainThread,
-      sidePanelOpen: true,
-      sidePanelShown: true,
-      sidePanelTabs: { [FIXTURE_CWD]: { items: ["terminal-1", "terminal-2"], active: "terminal-1" } },
+      selectedWorktree: FIXTURE_CWD,
+      nextPaneId: 3,
+      panes: {
+        [FIXTURE_CWD]: makePanes(
+          makeSplit("row", [
+            makePane("pane-0", [threadTab("t-main")]),
+            makeSplit("column", [
+              makePane("pane-1", [threadTab("t-long")]),
+              makePane("pane-2", [toolTab("terminal-1"), toolTab("changes")]),
+            ]),
+          ]),
+        ),
+      },
     }),
     layer: sample,
   },
@@ -197,10 +182,9 @@ export const AppCases = Case.make(AppNoDeps, {
     props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
-      tabs: { [FIXTURE_CWD]: { items: [{ _tag: "NewThread", id: autoTabId(FIXTURE_CWD) }], active: null } },
-      sidePanelOpen: true,
-      sidePanelShown: true,
-      sidePanelTabs: { [FIXTURE_CWD]: { items: ["history"], active: "history" } },
+      nextPaneId: 2,
+      panes: { [FIXTURE_CWD]: threadBesideTools([newThreadTab("new-1")], ["history"]) },
+      nextTabId: 2,
     }),
     layer: sample,
   },
@@ -209,10 +193,8 @@ export const AppCases = Case.make(AppNoDeps, {
     props,
     model: model({
       selectedWorktree: FIXTURE_CWD,
-      tabs: { [FIXTURE_CWD]: { items: [threadTab("t-fix")], active: "t-fix" } },
-      sidePanelOpen: true,
-      sidePanelShown: true,
-      sidePanelTabs: { [FIXTURE_CWD]: { items: ["history"], active: "history" } },
+      nextPaneId: 2,
+      panes: { [FIXTURE_CWD]: threadBesideTools([threadTab("t-fix")], ["history"]) },
     }),
     layer: withWorkspace(
       liveWorkspaceLayer(

@@ -55,7 +55,7 @@ const PullRequestPanelDef = Html.component({
 });
 
 /**
- * The pull request of the worktree's branch in the side panel: its checks, its reviews and the way to merge it.
+ * The pull request of the worktree's branch, in a tab of its own: its checks, its reviews and the way to merge it.
  *
  * ```
  * section panel

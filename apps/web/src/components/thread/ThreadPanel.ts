@@ -309,7 +309,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
           .children(
             h.props.archived === true
               ? ArchivedFooter(h, thread, h.props.providerCatalog)
-              : ThreadFooter(h, { ...h.props, path: thread.cwd }),
+              : ThreadFooter(h, { ...h.props, composer: thread.threadId, path: thread.cwd }),
           ),
     );
   },

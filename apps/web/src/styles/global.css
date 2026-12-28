@@ -17,10 +17,14 @@
     /* How much of the page's top the window's toolbar covers (`PageWindow.swift`). */
     --toolbar-height: 0px;
 
-    /* How high the composer is that the app lays over the page (`PageWindow.swift`). */
+    /* The room at the top of a pane for its tabs, which the app draws (`PaneView.ts`). */
+    --pane-head: 0px;
+
+    /*
+     * How high a composer is that the app lays over the page: the highest of those shown. Each has a variable of its
+     * own too, as the room for what is used of the user's plan at the end of the line below it has (`composerRoom.ts`).
+     */
     --composer-height: 96px;
-    /* How much the app takes at the end of the line below it, for what is used of the user's plan. */
-    --usage-width: 0px;
     /* The app draws over the page, so toasts stay above a thread's composer and the 32px of its footer. */
     --toast-lift: 0px;
   }

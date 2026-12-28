@@ -10,9 +10,9 @@ import { HiramakeClient } from "../../src/services/HiramakeClient";
 import { AppNoDeps } from "../../src/components/app/App";
 import { GitButtonEvents, GitButtonNoDeps } from "../../src/components/app/GitButton";
 import { NewThreadPanel, NewThreadPanelEvents } from "../../src/components/thread/NewThreadPanel";
-import { ShowPanelButtons, ShowSidePanel, ShowWorktreeGit } from "../../src/components/app/lib/windowParts";
+import { autoTabId } from "../../src/components/app/lib/panes";
+import { ShowPane, ShowWorktreeGit } from "../../src/components/app/lib/windowParts";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
-import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
 import {
   CommandError,
   ConfirmRemoveWorktree,
@@ -43,17 +43,17 @@ import {
 import { ProviderModels } from "../../src/services/ProviderQueries";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { ShownWorktree } from "../../src/services/ShownWorktree";
-import { defaultLayout } from "../../src/state/Layout";
+import { makePane, makePanes, threadTab } from "../../src/fixtures/panes";
+import { noOpenTabs } from "../../src/state/OpenTabs";
 import { makeGitStatus, modifiedFile } from "../../src/fixtures/git";
 import { makePullRequest } from "../../src/fixtures/pullRequest";
 import { ConfirmMergePullRequest, MergePullRequest } from "../../src/services/PullRequestQueries";
 import { PullRequestPanelEvents } from "../../src/components/pull-request/lib/PullRequestPanelModel";
 import { PullRequestPanelNoDeps } from "../../src/components/pull-request/PullRequestPanel";
 import { mergeOf } from "../../src/components/pull-request/lib/pullRequestState";
-import { SaveLayout } from "../../src/services/LayoutStore";
 import { AppMessage } from "../../src/components/app/lib/AppModel";
 import { unusedGitLayers, unusedProjectLayers, unusedTerminalLayers } from "./lib/layers";
-import { childProps, launcherButton, togglePanel } from "./lib/scene";
+import { childProps, paneState, pickTool, tabKeys } from "./lib/scene";
 
 test("App has the agent of the shown thread carry out one git action at a time in a worktree", () => {
   const cwd = "/Users/me/hiramake";
@@ -65,11 +65,7 @@ test("App has the agent of the shown thread carry out one git action at a time i
       projects: new Map([[cwd, makeProject(cwd, { addedSeq: 1 })]]),
       threads: new Map([[thread.threadId, thread]]),
     });
-  const openTabs = {
-    tabs: { [cwd]: { items: [{ _tag: "Thread" as const, threadId: "t1" }], active: "t1" } },
-    nextTabId: 1,
-    fullTabOrders: {},
-  };
+  const openTabs = { ...noOpenTabs, panes: { [cwd]: makePanes(makePane("pane-0", [threadTab("t1")])) } };
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AppNoDeps, { openTabs });
     s.loaded("workspace", workspace(thread)).loaded("providerModels", { providers: sampleProviderCatalog });
@@ -94,7 +90,7 @@ test("App has the agent of the shown thread carry out one git action at a time i
     s.loaded("workspace", workspace({ ...thread, status: "running", gitAction: "commit" }));
     expect(running()).toBe("commit");
     pickOperation("push").expectNone();
-    expect(childProps(s, WorktreeViewNoDeps, `worktree:${cwd}`).tabs.map(({ key }) => key)).toEqual(["t1"]);
+    expect(paneState(s, cwd).tabs.map(({ key }) => key)).toEqual(["t1"]);
     s.loaded("workspace", workspace(thread));
     expect(running()).toBeNull();
   }).pipe(Effect.scoped, Effect.runSync);
@@ -114,7 +110,7 @@ test("App has the shown composer start the thread for a git action where no thre
     const pickCommit = () =>
       s.childEmit(GitButtonNoDeps, button, GitButtonEvents.PickedOperation({ operation: "commit" })).expectNone();
     const tabs = () => {
-      const { tabs, activeKey } = childProps(s, WorktreeViewNoDeps, `worktree:${cwd}`);
+      const { tabs, activeKey } = paneState(s, cwd);
       return { keys: tabs.map(({ key }) => key), activeKey };
     };
 
@@ -278,7 +274,7 @@ test("App asks before it merges a pull request, and tells whether it is merged",
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-test("App shows the pull request in the side panel, from the git button and from a notification", () => {
+test("App shows the pull request in a pane beside the thread, from the git button and from a notification", () => {
   const cwd = "/Users/me/hiramake";
   const path = "/Users/me/wt/feat";
   Effect.gen(function* () {
@@ -294,9 +290,11 @@ test("App shows the pull request in the side panel, from the git button and from
     const panelOf = (path: string) => childProps(s, PullRequestPanelNoDeps, path);
 
     s.childEmit(GitButtonNoDeps, `git:${cwd}`, GitButtonEvents.PickedOperation({ operation: "openPullRequest" }))
-      .resolve(SaveLayout, Component.noop)
+      .resolve(SaveOpenTabs, Component.noop)
       .expectNone();
     expect(panelOf(cwd)).toEqual({ path: cwd, connected: true, running: null });
+    expect(tabKeys(s, cwd)).toEqual([autoTabId(cwd)]);
+    expect(paneState(s, cwd, "pane-1")).toMatchObject({ activeKey: "pullRequest", focused: true });
 
     // What is picked in it goes the same way as from the button.
     s.childEmit(PullRequestPanelNoDeps, cwd, PullRequestPanelEvents.PickedMerge({ merge: mergeOf(makePullRequest())! }))
@@ -306,7 +304,7 @@ test("App shows the pull request in the side panel, from the git button and from
     s.resolve(MergePullRequest, { merged: true }).resolve(ShowToast, Component.noop);
 
     s.subscription("pull-requests-to-open", AppMessage.PickedNotifiedPullRequest({ path }))
-      .resolve(SaveLayout, Component.noop)
+      .resolve(SaveOpenTabs, Component.noop)
       .expectNone();
     expect(childProps(s, SidebarNoDeps).activePath).toBe(path);
     expect(panelOf(path).path).toBe(path);
@@ -387,14 +385,21 @@ test("App Play integrates HiramakeClient /git/status in the sidebar and /git/dif
     const play = yield* HtmlPlay.make(AppLiveGit, {});
     yield* play.expectMount(ShowWorktreeGit({ state: { path: repoPath, changedFiles: 1, ahead: 2, behind: 0, pullRequest: null } }));
 
-    yield* play.mounted(ShowPanelButtons, togglePanel);
-    yield* play.click(launcherButton("変更"));
+    yield* play.mounted(ShowPane, pickTool("changes"));
+    const quiet = { naming: false, tool: null, provider: null, running: false, approvals: 0, unread: false };
     yield* play.expectMount(
-      ShowSidePanel({
+      ShowPane({
+        id: "pane-0",
         state: {
-          open: true,
-          width: defaultLayout.sidePanelWidth,
-          tabs: { items: ["changes"], active: "changes" },
+          path: repoPath,
+          activeKey: "changes",
+          tabs: [
+            { ...quiet, key: autoTabId(repoPath), title: "新しいスレッド" },
+            { ...quiet, key: "changes", title: "変更", tool: "changes" },
+          ],
+          focused: true,
+          top: true,
+          alone: true,
         },
       }),
     );

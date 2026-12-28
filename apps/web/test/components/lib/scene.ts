@@ -1,10 +1,11 @@
 import type { ProviderKind } from "@hiramake/protocol";
-import { PanelButtonsAction } from "@hiramake/protocol/window";
+import { PaneAction, type PaneState, type ToolKind } from "@hiramake/protocol/window";
 import { Effect } from "effect";
 import { Component, type Mount, type View } from "effect/ui";
 import { CheckboxEvents } from "effect/ui/kit";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { HtmlScene } from "effect/ui/html/testing";
 import { Locator, Scene } from "effect/ui/testing";
+import { PaneViewNoDeps } from "../../../src/components/app/PaneView";
 import { SelectMenu, SelectMenuEvents } from "../../../src/components/kit/SelectMenu";
 import { TimelineItemView } from "../../../src/components/thread/TimelineItem";
 import type { ToolCallItem } from "../../../src/state/Timeline";
@@ -47,14 +48,26 @@ export const mountArgs = <Args>(node: View.Node<any, any>, mount: (args: Args) =
   return undefined;
 };
 
-/** What the App keeps bound for the side panel of each worktree visited. */
-export const sidePanelChildren = (...paths: ReadonlyArray<string>) => ({ files: paths, changes: paths, pullRequests: paths });
+/** What the App keeps bound of each worktree visited, besides its threads and composers. */
+export const worktreeChildren = (...paths: ReadonlyArray<string>) => ({ files: paths, changes: paths, pullRequests: paths });
 
-/** The button at the window's top right, which opens and closes the side panel, is pressed. */
-export const togglePanel = PanelButtonsAction.Toggled();
+/** The key of a pane's view in the App. A worktree's first pane is `pane-0`. */
+export const paneKey = (path: string, pane = "pane-0"): string => `pane-view:${path}:${pane}`;
 
-/** A button of the launcher, which the side panel shows while no tab is open in it. */
-export const launcherButton = (name: string) => HtmlLocator.role("button", { name });
+/** What the App has the window show of a pane's tabs. */
+export const paneState = (s: { readonly view: View.Node<any, any> }, path: string, pane = "pane-0"): PaneState =>
+  childProps(s, PaneViewNoDeps, paneKey(path, pane)).state;
+
+/** The panes on screen, by their ids. */
+export const shownPaneIds = (s: { readonly view: View.Node<any, any> }): ReadonlyArray<string> =>
+  Scene.children(s.view, PaneViewNoDeps).map((child) => (child.props as Component.Props<typeof PaneViewNoDeps>).id);
+
+/** The keys of a pane's tabs, in their order. */
+export const tabKeys = (s: { readonly view: View.Node<any, any> }, path: string, pane = "pane-0"): ReadonlyArray<string> =>
+  paneState(s, path, pane).tabs.map(({ key }) => key);
+
+/** Something of the worktree is picked from the "+" of a pane's tabs. */
+export const pickTool = (kind: ToolKind) => PaneAction.PickedTool({ kind });
 
 /** A timeline row with its tool call opened: only then is the call's body drawn. */
 export const openedToolCall = (props: {

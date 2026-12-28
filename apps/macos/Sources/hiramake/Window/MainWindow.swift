@@ -14,7 +14,7 @@ final class MainWindow: NSObject {
   private let frame = WindowFrame()
   private let pageWindow: PageWindow
   private let toolbar: WindowToolbar
-  private let composer: ComposerModel
+  private let composers: Composers
   private let gitPrompt: GitPromptPopover
   private let comments: CommentPopovers
   private let menu: PageMenu
@@ -52,13 +52,14 @@ final class MainWindow: NSObject {
     webView = WKWebView(frame: .zero, configuration: configuration)
     pageWindow.attach(to: webView)
     self.preferences = preferences
-    toolbar = WindowToolbar(frame: frame, preferences: preferences)
-    composer = ComposerModel(frame: frame, usage: usage, preferences: preferences)
+    let drag = TabDrag(frame: frame)
+    toolbar = WindowToolbar(frame: frame, preferences: preferences, drag: drag)
+    composers = Composers(frame: frame, usage: usage, preferences: preferences)
     gitPrompt = GitPromptPopover(frame: frame, page: webView)
     comments = CommentPopovers(frame: frame, page: webView)
     menu = PageMenu(frame: frame, page: webView)
-    composer.onHeight = { pageWindow.setComposerHeight($0) }
-    composer.onUsageWidth = { pageWindow.setUsageWidth($0) }
+    composers.onHeight = { pageWindow.setComposerHeight($1, of: $0) }
+    composers.onUsageWidth = { pageWindow.setUsageWidth($1, of: $0) }
     webView.allowsLinkPreview = false
     #if DEBUG
       webView.isInspectable = true
@@ -73,13 +74,24 @@ final class MainWindow: NSObject {
     window.contentViewController = WindowSplit(
       sidebar: SidebarView(frame: frame, onOpenSettings: onOpenSettings, onOpenResources: onOpenResources),
       page: webView,
-      composer: ComposerHost(model: composer),
+      over: [
+        PaneBarsHost(frame: frame, preferences: preferences, drag: drag), ComposerHost(composers: composers),
+        TabDragMarksHost(drag: drag),
+      ],
       onSidebarWidth: { pageWindow.setSidebarWidth($0, over: $1) },
-      onToolbarHeight: { pageWindow.setToolbarHeight($0) })
+      onToolbarHeight: {
+        pageWindow.setToolbarHeight($0)
+        drag.toolbarHeight = $0
+      })
+    // The page's view is flipped, so this is where the page itself has the point.
+    drag.pagePoint = { [weak webView] screen in
+      guard let webView, let window = webView.window else { return nil }
+      return webView.convert(window.convertPoint(fromScreen: screen), from: nil)
+    }
     toolbar.install(in: window)
     window.setContentSize(NSSize(width: 1200, height: 800))
     window.title = "hiramake"
-    // Room for the sidebar and the side panel at once, with some of the chat between them.
+    // Room for the sidebar and two panes side by side.
     window.contentMinSize = NSSize(width: 900, height: 400)
     window.isReleasedWhenClosed = false
     window.isRestorable = false
@@ -105,11 +117,11 @@ final class MainWindow: NSObject {
         frame.perform(.dismissError)
       }
     }
-    // Only the shown agent is asked, so an unused one never starts a process.
+    // Only the shown agents are asked, so an unused one never starts a process.
     Task { [weak self, usage, frame] in
-      for await provider in Observations({ frame.composer?.state.provider }) {
+      for await providers in Observations({ Set(frame.composerStates.values.map(\.provider)) }) {
         guard let self else { return }
-        usage.show(provider, refresh: isInFront)
+        usage.show(providers, refresh: isInFront)
       }
     }
     // A turn that ends has used some of the plan.
@@ -177,7 +189,7 @@ final class MainWindow: NSObject {
   func connect(to client: ServerClient?) {
     if client == nil { isPageCurrent = false }
     server = client
-    composer.connect(to: client)
+    composers.connect(to: client)
     usage.connect(to: client, refresh: isInFront)
   }
 
@@ -206,7 +218,7 @@ final class MainWindow: NSObject {
   private func canRun(_ command: ShortcutCommand) -> Bool {
     switch command {
     case .toggleSidebar, .reload, .closeTab, .closeWindow: true
-    case .toggleRun: frame.panelButtons?.runs.isEmpty == false
+    case .toggleRun: frame.toolbarButtons?.runs.isEmpty == false
     default: frame.action(for: command) != nil
     }
   }

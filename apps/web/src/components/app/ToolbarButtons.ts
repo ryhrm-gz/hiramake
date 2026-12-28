@@ -3,34 +3,29 @@ import { AsyncResult } from "effect/reactivity";
 import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { RunName, type TerminalInfo } from "@hiramake/protocol";
-import { PanelButtonsAction } from "@hiramake/protocol/window";
+import { ToolbarButtonsAction } from "@hiramake/protocol/window";
 import { WorktreeTerminals } from "../../services/TerminalQueries";
 import { isRunning, runsIn } from "../terminal/lib/runs";
-import { ShowPanelButtons } from "./lib/windowParts";
+import { ShowToolbarButtons } from "./lib/windowParts";
 
-const PanelButtonsMessage = UiSchema.TaggedEnum({ Acted: { action: PanelButtonsAction } });
+const ToolbarButtonsMessage = UiSchema.TaggedEnum({ Acted: { action: ToolbarButtonsAction } });
 
 const known = (terminals: AsyncResult.AsyncResult<ReadonlyArray<TerminalInfo>, unknown>) =>
   AsyncResult.isSuccess(terminals) ? terminals.value : [];
 
-export const PanelButtonsEvents = UiSchema.TaggedEnum({
-  Toggled: {},
-  ToggledFull: {},
+export const ToolbarButtonsEvents = UiSchema.TaggedEnum({
   ToggledTerminal: {},
   ClickedStartRun: { runId: Schema.String },
   ClickedStopRun: { terminalId: Schema.String },
 });
 
 /**
- * The buttons at the end of the window's toolbar that open and close the side panel, and make it full, after
- * the one that starts and stops the project's run commands, if it has any. The panel's is marked while a terminal runs
- * in the worktree, whether or not it is shown.
+ * The button at the end of the window's toolbar that starts and stops the project's run commands, if it has any. The
+ * app's shortcut for the terminal comes by here too.
  */
-export const PanelButtonsNoDeps = Html.component({
-  name: "PanelButtons",
+export const ToolbarButtonsNoDeps = Html.component({
+  name: "ToolbarButtons",
   props: Schema.Struct({
-    open: Schema.Boolean,
-    full: Schema.Boolean,
     /** The shown worktree's folder. */
     path: Schema.String,
     connected: Schema.Boolean,
@@ -38,8 +33,8 @@ export const PanelButtonsNoDeps = Html.component({
     commands: Schema.Array(RunName),
   }),
   model: Schema.Null,
-  message: PanelButtonsMessage,
-  events: PanelButtonsEvents,
+  message: ToolbarButtonsMessage,
+  events: ToolbarButtonsEvents,
   queries: {
     terminals: {
       query: WorktreeTerminals,
@@ -55,25 +50,21 @@ export const PanelButtonsNoDeps = Html.component({
       const { runId } = action;
       const run = runsIn($.props.commands, known($.queries.terminals)).find((item) => item.runId === runId);
       if (run?.terminal?.status === "running") {
-        return $.emit(PanelButtonsEvents.ClickedStopRun({ terminalId: run.terminal.terminalId }));
+        return $.emit(ToolbarButtonsEvents.ClickedStopRun({ terminalId: run.terminal.terminalId }));
       }
-      return run?.startable === true ? $.emit(PanelButtonsEvents.ClickedStartRun({ runId })) : $.model;
+      return run?.startable === true ? $.emit(ToolbarButtonsEvents.ClickedStartRun({ runId })) : $.model;
     },
   },
   view: (h) => {
-    const { open, full, commands } = h.props;
-    const terminals = known(h.queries.terminals);
-    const terminalRunning = terminals.some(({ run, status }) => run === null && status === "running");
+    const { commands } = h.props;
     // One goes on when its command is taken out of the settings.
-    const runs = runsIn(commands, terminals)
+    const runs = runsIn(commands, known(h.queries.terminals))
       .filter((run) => run.startable || isRunning(run))
       .map((run) => ({ runId: run.runId, name: run.name, running: isRunning(run) }));
     return h.div
       .class("hidden")
       .onMount(
-        ShowPanelButtons({ state: { open, full, terminalRunning, runs } }).pipe(
-          Mount.map((action) => PanelButtonsMessage.Acted({ action })),
-        ),
+        ShowToolbarButtons({ state: { runs } }).pipe(Mount.map((action) => ToolbarButtonsMessage.Acted({ action }))),
       );
   },
 });

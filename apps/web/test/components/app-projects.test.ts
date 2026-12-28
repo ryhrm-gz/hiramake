@@ -7,7 +7,6 @@ import { Locator } from "effect/ui/testing";
 import { SidebarAction } from "@hiramake/protocol/window";
 import { AppNoDeps } from "../../src/components/app/App";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
-import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
 import {
   AddProject,
   AddProjectResult,
@@ -32,7 +31,7 @@ import {
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { defaultLayout } from "../../src/state/Layout";
-import { childProps, sidePanelChildren } from "./lib/scene";
+import { childProps, paneState, worktreeChildren } from "./lib/scene";
 
 const createButton = HtmlLocator.role("button", { name: "プロジェクトを作成…" });
 const addExistingButton = HtmlLocator.role("button", { name: "既存のフォルダを選択…" });
@@ -74,13 +73,13 @@ test("App shows empty state when connected with no projects, and adds a project 
     // The new project's folder is selected and opens to a new-thread tab
     s.loaded("workspace", updatedWorkspace).expectBound({
       newThreads: ["auto:/Users/me/project"],
-      ...sidePanelChildren("/Users/me/project"),
+      ...worktreeChildren("/Users/me/project"),
     });
     expect(childProps(s, SidebarNoDeps)).toMatchObject({
       connected: true,
       activePath: "/Users/me/project",
     });
-    expect(childProps(s, WorktreeViewNoDeps, "worktree:/Users/me/project")).toMatchObject({
+    expect(paneState(s, "/Users/me/project")).toMatchObject({
       activeKey: "auto:/Users/me/project",
       tabs: [{ key: "auto:/Users/me/project", title: "新しいスレッド" }],
     });
@@ -243,7 +242,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
       // The worktree shown before keeps its composer bound, so its draft survives
       .expectBound({
         newThreads: ["auto:/Users/me/hiramake/hiramake/k3j9x2", "auto:/Users/me/hiramake/hiramake/new1"],
-        ...sidePanelChildren("/Users/me/hiramake/hiramake/k3j9x2", "/Users/me/hiramake/hiramake/new1"),
+        ...worktreeChildren("/Users/me/hiramake/hiramake/k3j9x2", "/Users/me/hiramake/hiramake/new1"),
       });
     expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/hiramake/hiramake/new1");
     expect(childProps(s, SidebarNoDeps).projects[0]?.creating).toBe(false);
@@ -251,7 +250,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
       label: "新しい Worktree",
       unnamed: true,
     });
-    expect(childProps(s, WorktreeViewNoDeps, "worktree:/Users/me/hiramake/hiramake/new1")).toMatchObject({
+    expect(paneState(s, "/Users/me/hiramake/hiramake/new1")).toMatchObject({
       activeKey: "auto:/Users/me/hiramake/hiramake/new1",
     });
 

@@ -3,7 +3,8 @@ import HiramakeCore
 import SwiftUI
 
 /// The sidebar and the page, which goes on under it: the page is always as wide as the window, and is told what the
-/// sidebar and the toolbar cover of it. The composer lies over all of it.
+/// sidebar and the toolbar cover of it. The tabs of the lower panes, the composers and the marks of a dragged tab lie
+/// over all of it, in that order.
 final class WindowSplit: NSSplitViewController {
   /// The sidebar's width, 0 while it is closed, and the seconds it takes to get there.
   private let onSidebarWidth: (Double, Double) -> Void
@@ -16,7 +17,7 @@ final class WindowSplit: NSSplitViewController {
   private var slides = 0
 
   init(
-    sidebar view: some View, page: NSView, composer: NSView, onSidebarWidth: @escaping (Double, Double) -> Void,
+    sidebar view: some View, page: NSView, over: [NSView], onSidebarWidth: @escaping (Double, Double) -> Void,
     onToolbarHeight: @escaping (Double) -> Void
   ) {
     self.onSidebarWidth = onSidebarWidth
@@ -25,10 +26,10 @@ final class WindowSplit: NSSplitViewController {
     list.sizingOptions = []
     sidebar = NSSplitViewItem(sidebarWithViewController: list)
     sidebar.minimumThickness = 220
-    sidebar.maximumThickness = SidePanelState.maxSidebarWidth
+    sidebar.maximumThickness = SidebarState.maxWidth
     let content = NSViewController()
     content.view = ContentView(onToolbarHeight: onToolbarHeight)
-    for view in [page, composer] {
+    for view in [page] + over {
       view.translatesAutoresizingMaskIntoConstraints = false
       content.view.addSubview(view)
       NSLayoutConstraint.activate([
@@ -99,8 +100,8 @@ private final class SidebarEdge {
   var isDragged = false
 }
 
-/// The line between the sidebar and the page, cyan while it is dragged, as the side panel's (`ResizeEdge` in
-/// `SidePanel.ts`). Not under the pointer already, or it would flash whenever that passes.
+/// The line between the sidebar and the page, cyan while it is dragged, as those between the panes (`PaneEdge.ts`). Not
+/// under the pointer already, or it would flash whenever that passes.
 private struct SidebarEdgeLine: View {
   let edge: SidebarEdge
 

@@ -3,7 +3,7 @@ import HiramakeCore
 import SwiftUI
 
 /// The window's toolbar: the sidebar's button above the sidebar, the tabs, and at the end the button for the project's
-/// run commands and those of the side panel.
+/// run commands.
 @MainActor
 final class WindowToolbar: NSObject, NSToolbarDelegate {
   private let frame: WindowFrame
@@ -11,13 +11,11 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
   private let runMenu = ListMenu()
   private let tabs = NSToolbarItem(itemIdentifier: .tabs)
   private let run = NSToolbarItem(itemIdentifier: .run)
-  private let panelSize = NSToolbarItem(itemIdentifier: .panelSize)
-  private let panel = NSToolbarItem(itemIdentifier: .panel)
   private static let iconSize = 18.0
 
-  init(frame: WindowFrame, preferences: Preferences) {
+  init(frame: WindowFrame, preferences: Preferences, drag: TabDrag) {
     self.frame = frame
-    let view = ToolbarHost(frame: frame, preferences: preferences, runMenu: runMenu)
+    let view = ToolbarHost(frame: frame, preferences: preferences, runMenu: runMenu, drag: drag)
     host = view
     super.init()
     view.translatesAutoresizingMaskIntoConstraints = false
@@ -32,15 +30,11 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
     tabs.isBordered = false
     tabs.visibilityPriority = .high
 
-    for (item, action) in [
-      (run, #selector(toggleRun)), (panelSize, #selector(toggleFullPanel)), (panel, #selector(togglePanel)),
-    ] {
-      item.isBordered = true
-      item.target = self
-      item.action = action
-    }
+    run.isBordered = true
+    run.target = self
+    run.action = #selector(toggleRun)
     Task { [weak self] in
-      for await (state, shortcuts) in Observations({ (frame.panelButtons, preferences.shortcuts) }) {
+      for await (state, shortcuts) in Observations({ (frame.toolbarButtons, preferences.shortcuts) }) {
         self?.update(state, shortcuts)
       }
     }
@@ -59,7 +53,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
     window.titlebarAppearsTransparent = true
   }
 
-  private func update(_ state: PanelButtonsState?, _ shortcuts: Shortcuts) {
+  private func update(_ state: ToolbarButtonsState?, _ shortcuts: Shortcuts) {
     let runs = state?.runs ?? []
     run.isHidden = runs.isEmpty
     if runs.count == 1 {
@@ -70,17 +64,6 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
       if isRunning { run.image = run.image?.markedAsRunning }
     }
     run.toolTip = shortcuts.tip(run.label, .toggleRun)
-    // While the panel is full, its size is what there is to change.
-    panelSize.isHidden = state?.open != true
-    panel.isHidden = state == nil || state?.full == true
-    set(
-      panelSize, state?.full == true ? "元のサイズに戻す" : "全体に広げる",
-      icon: state?.full == true ? .minimize : .maximize)
-    let isRunning = state?.terminalRunning == true
-    set(panel, isRunning ? "サイドパネル（ターミナル実行中）" : "サイドパネル", icon: .panelRight)
-    if isRunning { panel.image = panel.image?.markedAsRunning }
-    panelSize.toolTip = shortcuts.tip(panelSize.label, .toggleFullPanel)
-    panel.toolTip = shortcuts.tip(panel.label, .togglePanel)
   }
 
   private func set(_ item: NSToolbarItem, _ label: String, icon: PageIcon) {
@@ -91,15 +74,11 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
   /// Starts or stops the only run command there is, or opens a menu to pick from.
   @objc func toggleRun() {
     if let action = frame.action(for: .toggleRun) { return frame.perform(action) }
-    if frame.panelButtons?.runs.isEmpty == false { runMenu.toggle(frame.runActions) }
+    if frame.toolbarButtons?.runs.isEmpty == false { runMenu.toggle(frame.runActions) }
   }
 
-  @objc private func togglePanel() { frame.perform(.togglePanel) }
-
-  @objc private func toggleFullPanel() { frame.perform(.toggleFullPanel) }
-
   func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [.toggleSidebar, .sidebarTrackingSeparator, .tabs, .run, .panelSize, .panel]
+    [.toggleSidebar, .sidebarTrackingSeparator, .tabs, .run]
   }
 
   func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -116,7 +95,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
     _ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
     willBeInsertedIntoToolbar flag: Bool
   ) -> NSToolbarItem? {
-    [tabs, run, panelSize, panel].first { $0.itemIdentifier == identifier }
+    [tabs, run].first { $0.itemIdentifier == identifier }
   }
 }
 
@@ -144,8 +123,6 @@ extension NSImage {
 extension NSToolbarItem.Identifier {
   fileprivate static let tabs = Self("tabs")
   fileprivate static let run = Self("run")
-  fileprivate static let panelSize = Self("panelSize")
-  fileprivate static let panel = Self("panel")
 }
 
 /// Where the toolbar's view is in the window, which SwiftUI does not know.
@@ -163,9 +140,13 @@ private final class ToolbarHost: NSHostingView<ToolbarView> {
   /// Only in full screen, where the toolbar is in a window of its own.
   private var fullScreenBar: FullScreenBar?
 
-  init(frame: WindowFrame, preferences: Preferences, runMenu: ListMenu) {
+  init(frame: WindowFrame, preferences: Preferences, runMenu: ListMenu, drag: TabDrag) {
     room = ToolbarRoom()
-    super.init(rootView: ToolbarView(frame: frame, preferences: preferences, room: room, runMenu: runMenu))
+    let space = HostSpace()
+    super.init(
+      rootView: ToolbarView(
+        frame: frame, preferences: preferences, room: room, runMenu: runMenu, drag: drag, space: space))
+    space.view = self
     sizingOptions = []
     safeAreaRegions = []
   }

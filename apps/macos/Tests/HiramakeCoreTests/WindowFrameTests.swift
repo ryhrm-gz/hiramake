@@ -31,20 +31,15 @@ private let actions: [WindowAction] = [
   .openInTerminal(path: "/wt/two"),
   .copyPath("/wt/two"),
   .runSetup(path: "/wt/two"),
-  .selectTab(key: "t2"),
-  .moveTab(key: "t1", to: 2),
-  .closeTab(key: "t1"),
-  .newTab,
-  .replaceThread,
-  .newFullPanelTerminal,
-  .selectFullPanelTab(.changes),
-  .closeFullPanelTab(nil),
+  .focusPane(pane: "pane-0"),
+  .selectTab(pane: "pane-0", key: "t2"),
+  .moveTab(pane: "pane-0", key: "t1", to: 2),
+  .dropTab(pane: "pane-0", key: "files", side: .right),
+  .closeTab(pane: "pane-0", key: "t1"),
+  .newThread(pane: "pane-0"),
+  .replaceThread(pane: "pane-0"),
+  .pickTool(pane: "pane-0", .terminal),
   .pickGitOperation("commit"),
-  .newPanelTerminal,
-  .selectPanelTab(.files),
-  .closePanelTab(nil),
-  .togglePanel,
-  .toggleFullPanel,
   .toggleTerminal,
   .toggleRun(id: "r1"),
   .composer(id: "t1", .edit(text: "hi", edit: 4)),
@@ -93,12 +88,14 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(sidebar.projects[0].id != sidebar.projects[0].worktrees[0].id)
   #expect(frame.git["/wt/two"]?.changedFiles == 3)
   #expect(frame.git["/wt/two"]?.pullRequest?.checksFailed == true)
-  #expect(frame.tabBar?.tabs.map(\.provider) == [.claude, .antigravity, nil])
-  #expect(frame.tabBar?.panel?.tabs.active == .files)
+  let pane = try #require(frame.pane("pane-0")?.state)
+  #expect(pane.tabs.prefix(3).map(\.provider) == [.claude, .antigravity, nil])
+  #expect(pane.tabs.compactMap(\.tool) == [.changes, .pullRequest, .files, .history, .run, .terminal(1), .terminal(12)])
+  #expect(pane.activeKey == "t1" && pane.focused && pane.top && !pane.alone)
+  #expect(frame.panePlaces["pane-0"]?.frame == CGRect(x: 260, y: 0, width: 773, height: 712))
   #expect(frame.gitButton?.main.value == "commitAndPush")
-  #expect(frame.sidePanel?.tabs.items == [.changes, .pullRequest, .files, .history, .run, .terminal(1), .terminal(12)])
-  #expect(frame.panelButtons?.terminalRunning == true && frame.panelButtons?.runs.map(\.running) == [true, false])
-  let composer = try #require(frame.composer)
+  #expect(frame.toolbarButtons?.runs.map(\.running) == [true, false])
+  let composer = try #require(frame.composer("t1"))
   #expect(composer.id == "t1" && composer.state.variant == .start && composer.state.provider == .claude)
   let draft = composer.state.draft
   #expect(draft.text == "/review @src/a.ts\n\n> It works.\n\nDoes it?" && draft.edit == 3)
@@ -201,15 +198,16 @@ func aMenuIsGoneAtOnceAndUntilThePageOpensItAgain(action: WindowAction) throws {
 }
 
 @MainActor
-@Test func theComposerOfTheTabBeforeDoesNotTakeAwayTheNext() throws {
+@Test func eachPaneCanShowAComposer() throws {
   let frame = try frameWithEveryPart()
   let part = try #require(Fixture().parts.first { $0["part"] as? String == "Composer" })
   let next = part.merging(["id": "t2"]) { $1 }
   try frame.receive(JSONSerialization.data(withJSONObject: next))
+  #expect(frame.composers.map(\.id) == ["t1", "t2"])
   try frame.receive(Data(#"{ "part": "Composer", "id": "t1", "state": null }"#.utf8))
-  #expect(frame.composer?.id == "t2")
+  #expect(frame.composers.map(\.id) == ["t2"] && frame.composer("t1") == nil)
   try frame.receive(Data(#"{ "part": "Composer", "id": "t2", "state": null }"#.utf8))
-  #expect(frame.composer == nil)
+  #expect(frame.composers.isEmpty)
   try frame.receive(Data(#"{ "part": "ComposerPlace", "id": "t1", "state": null }"#.utf8))
   #expect(frame.composerPlaces.isEmpty)
 }
@@ -217,7 +215,7 @@ func aMenuIsGoneAtOnceAndUntilThePageOpensItAgain(action: WindowAction) throws {
 @MainActor
 @Test func thePageHasAMessageSentOnceForEachTimeItAsks() throws {
   let frame = try frameWithEveryPart()
-  let shown = try #require(frame.composer)
+  let shown = try #require(frame.composer("t1"))
   // Also if it has asked before the composer was there.
   #expect(shown.state.draft.submits == 1 && frame.takeSubmit(of: shown))
   #expect(!frame.takeSubmit(of: shown))
@@ -229,14 +227,14 @@ func aMenuIsGoneAtOnceAndUntilThePageOpensItAgain(action: WindowAction) throws {
 @MainActor
 @Test func aPassageThatThePageAddsIsToldOfOnce() throws {
   let frame = try frameWithEveryPart()
-  let shown = try #require(frame.composer)
+  let shown = try #require(frame.composer("t1"))
   #expect(!shown.state.draft.quotes.isEmpty && frame.takeQuote(of: shown))
   #expect(!frame.takeQuote(of: shown))
 }
 
 @MainActor
 @Test func aMessageIsSentOnceItsFilesAreThere() throws {
-  let state = try #require(try frameWithEveryPart().composer?.state)
+  let state = try #require(try frameWithEveryPart().composer("t1")?.state)
   // `log.txt` is still on its way.
   #expect(!state.canSend("hi"))
   #expect(state.takesFiles)
@@ -251,13 +249,13 @@ func aMenuIsGoneAtOnceAndUntilThePageOpensItAgain(action: WindowAction) throws {
 
 @MainActor
 @Test func theEmptyTextBoxSaysWhatToWrite() throws {
-  let state = try #require(try frameWithEveryPart().composer?.state)
+  let state = try #require(try frameWithEveryPart().composer("t1")?.state)
   #expect(state.placeholder == "追加の指示を入力…")
 }
 
 @MainActor
 @Test func theRunningTurnTellsItsTime() throws {
-  let state = try #require(try frameWithEveryPart().composer?.state)
+  let state = try #require(try frameWithEveryPart().composer("t1")?.state)
   let start = try Date("2026-12-24T09:00:00Z", strategy: .iso8601)
   #expect(state.running)
   #expect(state.elapsed(at: start.addingTimeInterval(139.9)) == "2:19")
@@ -277,13 +275,13 @@ func aMenuIsGoneAtOnceAndUntilThePageOpensItAgain(action: WindowAction) throws {
   let frame = try frameWithEveryPart()
   try frame.receive(Data(#"{ "part": "WorktreeGit", "id": "/wt/two", "state": null }"#.utf8))
   #expect(frame.git.isEmpty)
-  try frame.receive(Data(#"{ "part": "TabBar", "id": "", "state": null }"#.utf8))
-  #expect(frame.tabBar == nil)
+  try frame.receive(Data(#"{ "part": "Pane", "id": "pane-0", "state": null }"#.utf8))
+  #expect(frame.panes.isEmpty && frame.focusedPane == nil)
   #expect(frame.sidebar != nil)
 
   frame.reset()
-  #expect(frame.sidebar == nil && frame.gitButton == nil && frame.sidePanel == nil && frame.panelButtons == nil)
-  #expect(frame.composer == nil && frame.composerPlaces.isEmpty && frame.gitPrompt == nil)
+  #expect(frame.sidebar == nil && frame.gitButton == nil && frame.toolbarButtons == nil && frame.panePlaces.isEmpty)
+  #expect(frame.composers.isEmpty && frame.composerPlaces.isEmpty && frame.gitPrompt == nil)
   #expect(frame.commentForms.isEmpty && frame.menu == nil)
   #expect(throws: (any Error).self) { try frame.receive(Data(#"{ "part": "Footer", "id": "", "state": null }"#.utf8)) }
 }
@@ -298,118 +296,119 @@ func aMenuIsGoneAtOnceAndUntilThePageOpensItAgain(action: WindowAction) throws {
   }
 }
 
+/// The page tells of a pane with these tabs, of threads that don't run.
+@MainActor
+private func tellPane(
+  _ frame: WindowFrame, _ id: String, tabs: [String], active: String?, focused: Bool = true, top: Bool = true,
+  alone: Bool = false
+) throws {
+  let items = tabs.map { key in
+    let tool = ToolTab(rawValue: key).map { #""\#($0.rawValue)""# } ?? "null"
+    let provider = tool == "null" && !key.hasPrefix("new-") ? #""claude""# : "null"
+    return #"""
+      { "key": "\#(key)", "title": "", "naming": false, "tool": \#(tool), "provider": \#(provider), "running": false,
+        "approvals": 0, "unread": false }
+      """#
+  }.joined(separator: ",")
+  let state = #"""
+    { "path": "/a", "activeKey": \#(active.map { #""\#($0)""# } ?? "null"), "tabs": [\#(items)], "focused": \#(focused),
+      "top": \#(top), "alone": \#(alone) }
+    """#
+  try frame.receive(Data(#"{ "part": "Pane", "id": "\#(id)", "state": \#(state) }"#.utf8))
+}
+
+@MainActor
+private func tellPlace(_ frame: WindowFrame, _ id: String, _ place: CGRect) throws {
+  let state = #"{ "x": \#(place.minX), "y": \#(place.minY), "width": \#(place.width), "height": \#(place.height) }"#
+  try frame.receive(Data(#"{ "part": "PanePlace", "id": "\#(id)", "state": \#(state) }"#.utf8))
+}
+
 @MainActor
 @Test func whatIsPickedOrMovedShowsAtOnce() throws {
   let frame = try frameWithEveryPart()
   var sent: [WindowAction] = []
   frame.send = { sent.append($0) }
+  // The pane is the one the user is in already, which the page knows.
+  let told = actions.filter { $0 != .focusPane(pane: "pane-0") }
   for action in actions { frame.perform(action) }
-  #expect(sent == actions)
+  #expect(sent == told)
   #expect(frame.sidebar?.projects[0].collapsed == true)
   #expect(frame.sidebar?.activePath == "/wt/two")
-  #expect(frame.tabBar?.activeKey == "t2")
-  #expect(frame.tabBar?.panel == .init(
-    tabs: .init(items: [.changes, .files], active: .changes), front: true,
-    order: ["changes", "t2", "t1", "new-1", "files"]))
-  #expect(frame.sidePanel?.tabs.active == .files)
+  let pane = try #require(frame.pane("pane-0")?.state)
+  #expect(pane.activeKey == "t2")
+  // What is closed, opened or dropped is the page's to show.
+  #expect(pane.tabs.prefix(4).map(\.key) == ["t2", "new-1", "t1", "changes"] && pane.tabs.count == 10)
 
-  // A tab that is not open yet is the page's to open, and one that is gone stays gone.
-  frame.perform(.selectFullPanelTab(.terminal(1)))
-  #expect(frame.tabBar?.panel?.tabs.active == .changes)
-  frame.perform(.moveTab(key: "gone", to: 0))
-  #expect(frame.tabBar?.panel?.order == ["changes", "t2", "t1", "new-1", "files"])
-  // Those of the side panel move among the threads' too.
-  frame.perform(.moveTab(key: "files", to: 1))
-  #expect(frame.tabBar?.panel?.order == ["changes", "files", "t2", "t1", "new-1"])
+  // A tab that is not open is the page's to open, and one that is gone stays gone.
+  frame.perform(.selectTab(pane: "pane-0", key: "terminal-3"))
+  #expect(frame.pane("pane-0")?.state.activeKey == "t2")
+  sent = []
+  frame.perform(.moveTab(pane: "pane-0", key: "gone", to: 0))
+  frame.perform(.moveTab(pane: "pane-1", key: "t1", to: 0))
+  #expect(sent.isEmpty && frame.pane("pane-0")?.state.tabs.map(\.key) == pane.tabs.map(\.key))
 }
 
 @MainActor
-@Test func theThreadsTabsMoveAndTheLauncherStaysLast() throws {
+@Test func theUserIsInThePaneWhoseTabOrComposerTheyPicked() throws {
   let frame = WindowFrame()
-  func tell(panel: String) throws {
-    let tabs = ["t1", "t2"].map {
-      #"{ "key": "\#($0)", "title": "", "naming": false, "provider": null, "running": false, "approvals": 0, "unread": false }"#
-    }.joined(separator: ",")
-    let state = #"{ "path": "/a", "activeKey": "t1", "tabs": [\#(tabs)], "panel": \#(panel) }"#
-    try frame.receive(Data(#"{ "part": "TabBar", "id": "", "state": \#(state) }"#.utf8))
-  }
-  try tell(panel: "null")
-  frame.perform(.moveTab(key: "t1", to: 1))
-  #expect(frame.tabBar?.tabs.map(\.key) == ["t2", "t1"])
+  var sent: [WindowAction] = []
+  frame.send = { sent.append($0) }
+  try tellPane(frame, "pane-0", tabs: ["t1", "t2"], active: "t1")
+  try tellPane(frame, "pane-1", tabs: ["files", "terminal-1"], active: "files", focused: false)
+  #expect(frame.panes.map(\.id) == ["pane-0", "pane-1"] && frame.focusedPane?.id == "pane-0")
+  #expect(frame.pane(showing: "files")?.id == "pane-1" && frame.pane(showing: "t2") == nil)
 
-  try tell(panel: #"{ "tabs": { "items": [], "active": null }, "front": true, "order": ["t1", "t2"] }"#)
-  frame.perform(.moveTab(key: "t1", to: 1))
-  let bar = try #require(frame.tabBar)
-  #expect(bar.items.last == .panel(nil) && bar.items.count == 3 && bar.panel?.order == ["t2", "t1"])
-  frame.perform(.moveTab(key: "t1", to: 2))
-  #expect(frame.tabBar?.panel?.order == ["t2", "t1"])
+  frame.perform(.focusPane(pane: "pane-1"))
+  #expect(frame.focusedPane?.id == "pane-1" && sent == [.focusPane(pane: "pane-1")])
+  // Again says nothing new, nor does a pane that is gone.
+  frame.perform(.focusPane(pane: "pane-1"))
+  frame.perform(.focusPane(pane: "pane-9"))
+  #expect(sent.count == 1 && frame.focusedPane?.id == "pane-1")
+
+  frame.perform(.selectTab(pane: "pane-0", key: "t2"))
+  #expect(frame.focusedPane?.id == "pane-0" && frame.focusedPane?.state.activeKey == "t2")
+  #expect(frame.panes.map(\.state.focused) == [true, false])
 }
 
 @MainActor
 @Test func onlyAShownThreadThatDoesNotRunCanBeReplaced() throws {
   let frame = try frameWithEveryPart()
-  frame.perform(.selectTab(key: "t2"))
-  #expect(frame.tabBar?.canReplaceThread == true)
-  frame.perform(.selectFullPanelTab(.changes))
-  #expect(frame.tabBar?.canReplaceThread == false)
+  func canReplace() -> Bool { frame.pane("pane-0")?.state.canReplaceThread == true }
+  frame.perform(.selectTab(pane: "pane-0", key: "t2"))
+  #expect(canReplace())
+  frame.perform(.selectTab(pane: "pane-0", key: "changes"))
+  #expect(!canReplace())
   // It runs.
-  frame.perform(.selectTab(key: "t1"))
-  #expect(frame.tabBar?.canReplaceThread == false)
-  frame.perform(.selectTab(key: "new-1"))
-  #expect(frame.tabBar?.canReplaceThread == false)
+  frame.perform(.selectTab(pane: "pane-0", key: "t1"))
+  #expect(!canReplace())
+  frame.perform(.selectTab(pane: "pane-0", key: "new-1"))
+  #expect(!canReplace())
 }
 
 @MainActor
-@Test func aCommandIsForWhatIsShown() throws {
-  let frame = try frameWithEveryPart()
-  // The files are in front, of `t1`, the changes, `t2`, `new-1` and the files.
-  frame.perform(.selectFullPanelTab(.files))
-  #expect(frame.action(for: .closeTab) == .closeFullPanelTab(.files))
-  #expect(frame.action(for: .nextTab) == .selectTab(key: "t1"))
-  #expect(frame.action(for: .previousTab) == .selectTab(key: "new-1"))
+@Test func aCommandIsForThePaneTheUserIsIn() throws {
+  let frame = WindowFrame()
+  try tellPane(frame, "pane-0", tabs: ["t1", "t2", "new-1"], active: "t2")
+  try tellPane(frame, "pane-1", tabs: ["files", "terminal-1"], active: "terminal-1", focused: false)
+  #expect(frame.action(for: .closeTab) == .closeTab(pane: "pane-0", key: "t2"))
+  #expect(frame.action(for: .nextTab) == .selectTab(pane: "pane-0", key: "new-1"))
+  #expect(frame.action(for: .previousTab) == .selectTab(pane: "pane-0", key: "t1"))
+  #expect(frame.action(for: .newTab) == .newThread(pane: "pane-0"))
+  #expect(frame.action(for: .replaceThread) == .replaceThread(pane: "pane-0"))
+
+  // As the page tells of a press in the terminal.
+  try tellPane(frame, "pane-0", tabs: ["t1", "t2", "new-1"], active: "t2", focused: false)
+  try tellPane(frame, "pane-1", tabs: ["files", "terminal-1"], active: "terminal-1")
+  #expect(frame.action(for: .closeTab) == .closeTab(pane: "pane-1", key: "terminal-1"))
+  // The first comes after the last.
+  #expect(frame.action(for: .nextTab) == .selectTab(pane: "pane-1", key: "files"))
+  #expect(frame.action(for: .newTab) == .newThread(pane: "pane-1"))
   #expect(frame.action(for: .replaceThread) == nil)
 
-  frame.perform(.selectTab(key: "t2"))
-  #expect(frame.action(for: .closeTab) == .closeTab(key: "t2"))
-  #expect(frame.action(for: .nextTab) == .selectTab(key: "new-1"))
-  #expect(frame.action(for: .previousTab) == .selectFullPanelTab(.changes))
-  #expect(frame.action(for: .replaceThread) == .replaceThread)
-  #expect(frame.action(for: .toggleTerminal) == .toggleTerminal)
-  // Which of the two is for the user to pick.
-  #expect(frame.action(for: .toggleRun) == nil)
-}
-
-@MainActor
-@Test func closingATabIsForThePaneTheUserIsIn() throws {
-  let frame = try frameWithEveryPart()
-  func tellPanel(open: Bool, active: String?) throws {
-    let tabs = active.map { #"{ "items": ["\#($0)"], "active": "\#($0)" }"# } ?? #"{ "items": [], "active": null }"#
-    try frame.receive(
-      Data(#"{ "part": "SidePanel", "id": "", "state": { "open": \#(open), "width": 520, "tabs": \#(tabs) } }"#.utf8))
-  }
-  frame.perform(.selectTab(key: "t2"))
-  try tellPanel(open: true, active: "terminal-1")
-  #expect(frame.action(for: .closeTab) == .closeTab(key: "t2"))
-  // As the page tells of a press in the terminal.
-  frame.pane = .panel
-  #expect(frame.action(for: .closeTab) == .closePanelTab(.terminal(1)))
-  // Without tabs it is the launcher's, which closes the panel.
-  try tellPanel(open: true, active: nil)
-  #expect(frame.action(for: .closeTab) == .closePanelTab(nil))
-
-  frame.perform(.composer(id: "t2", .edit(text: "hi", edit: 1)))
-  #expect(frame.action(for: .closeTab) == .closeTab(key: "t2"))
-  frame.perform(.selectPanelTab(nil))
-  #expect(frame.action(for: .closeTab) == .closePanelTab(nil))
-  // What only comes from the page, as an upload that ends, says nothing of where the user is.
-  frame.perform(.composer(id: "t2", .failedUpload(key: "k", message: "down")))
-  #expect(frame.pane == .panel)
-
-  try tellPanel(open: false, active: nil)
-  #expect(frame.action(for: .closeTab) == .closeTab(key: "t2"))
-  // Open again, it is not where the user is yet.
-  try tellPanel(open: true, active: "files")
-  #expect(frame.action(for: .closeTab) == .closeTab(key: "t2"))
+  // Its only tab can be closed, as the pane goes with it.
+  try tellPane(frame, "pane-1", tabs: ["terminal-1"], active: "terminal-1")
+  #expect(frame.action(for: .closeTab) == .closeTab(pane: "pane-1", key: "terminal-1"))
+  #expect(frame.action(for: .nextTab) == nil && frame.action(for: .previousTab) == nil)
 }
 
 @MainActor
@@ -417,50 +416,89 @@ func aMenuIsGoneAtOnceAndUntilThePageOpensItAgain(action: WindowAction) throws {
   let frame = WindowFrame()
   #expect(ShortcutCommand.allCases.allSatisfy { frame.action(for: $0) == nil })
   // The only tab there is.
-  let tab = #"""
-    { "key": "t1", "title": "", "naming": false, "provider": "claude", "running": false, "approvals": 0, "unread": false }
-    """#
-  try frame.receive(
-    Data(
-      #"{ "part": "TabBar", "id": "", "state": { "path": "/a", "activeKey": "t1", "tabs": [\#(tab)], "panel": null } }"#.utf8))
-  #expect(frame.action(for: .newTab) == .newTab && frame.action(for: .replaceThread) == .replaceThread)
+  try tellPane(frame, "pane-0", tabs: ["t1"], active: "t1", alone: true)
+  #expect(frame.pane("pane-0")?.state.hasOnlyTab == true)
+  #expect(frame.action(for: .newTab) == .newThread(pane: "pane-0"))
+  #expect(frame.action(for: .replaceThread) == .replaceThread(pane: "pane-0"))
   #expect([.closeTab, .nextTab, .previousTab].allSatisfy { frame.action(for: $0) == nil })
 }
 
 @MainActor
-@Test(arguments: [(false, false, true, false), (true, false, true, true), (true, true, false, true)])
-func theSidePanelsCommandsGoByItsButtons(open: Bool, full: Bool, canToggle: Bool, canResize: Bool) throws {
+@Test func theTerminalIsShownByItsShortcutOnceTheButtonsAreThere() throws {
   let frame = WindowFrame()
-  let state = #"{ "open": \#(open), "full": \#(full), "terminalRunning": false, "runs": [] }"#
-  try frame.receive(Data(#"{ "part": "PanelButtons", "id": "", "state": \#(state) }"#.utf8))
-  #expect((frame.action(for: .togglePanel) != nil) == canToggle)
-  #expect((frame.action(for: .toggleFullPanel) != nil) == canResize)
+  #expect(frame.action(for: .toggleTerminal) == nil)
+  try frame.receive(Data(#"{ "part": "ToolbarButtons", "id": "", "state": { "runs": [] } }"#.utf8))
+  #expect(frame.action(for: .toggleTerminal) == .toggleTerminal)
   // The project has no command to run.
   #expect(frame.action(for: .toggleRun) == nil)
 }
 
 @MainActor
 @Test func theOnlyRunCommandIsStartedByItsShortcut() throws {
-  let frame = WindowFrame()
+  let frame = try frameWithEveryPart()
+  // Which of the two is for the user to pick.
+  #expect(frame.action(for: .toggleRun) == nil)
   let run = #"{ "runId": "r1", "name": "Dev", "running": false }"#
-  let state = #"{ "open": false, "full": false, "terminalRunning": false, "runs": [\#(run)] }"#
-  try frame.receive(Data(#"{ "part": "PanelButtons", "id": "", "state": \#(state) }"#.utf8))
+  let state = #"{ "runs": [\#(run)] }"#
+  try frame.receive(Data(#"{ "part": "ToolbarButtons", "id": "", "state": \#(state) }"#.utf8))
   #expect(frame.action(for: .toggleRun) == .toggleRun(id: "r1"))
 }
 
-@Test func aPanelWithoutTabsHasItsLauncher() {
-  #expect(SidePanelTabs(items: [], active: nil).shown == [nil])
-  #expect(SidePanelTabs(items: [.files], active: .files).shown == [.files])
+@Test func aTerminalGoesByItsNumber() {
+  #expect(ToolTab(rawValue: "terminal-12") == .terminal(12) && ToolTab.terminal(12).rawValue == "terminal-12")
+  #expect(["terminal-", "terminal-x", "tasks"].allSatisfy { ToolTab(rawValue: $0) == nil })
+  #expect(ToolTab.terminal(3).kind == .terminal && ToolTab.pullRequest.kind == .pullRequest)
 }
 
-@Test func theTerminalsAreToldApartByTheOrderTheyWereOpenedIn() {
-  let tabs = SidePanelTabs(items: [.terminal(7), .files, .terminal(3)], active: .files)
-  #expect(tabs.items.map(tabs.title) == ["ターミナル 2", "ファイル", "ターミナル"])
-  #expect(["terminal-", "terminal-x", "tasks"].allSatisfy { SidePanelTab(rawValue: $0) == nil })
+/// Two panes side by side below the toolbar, and a third below the second.
+@MainActor
+private func frameWithThreePanes() throws -> WindowFrame {
+  let frame = WindowFrame()
+  try tellPane(frame, "pane-0", tabs: ["t1", "t2"], active: "t1")
+  try tellPane(frame, "pane-1", tabs: ["files"], active: "files", focused: false)
+  try tellPane(frame, "pane-2", tabs: ["terminal-1"], active: "terminal-1", focused: false, top: false)
+  try tellPlace(frame, "pane-0", CGRect(x: 0, y: 0, width: 600, height: 852))
+  try tellPlace(frame, "pane-1", CGRect(x: 600, y: 0, width: 600, height: 452))
+  try tellPlace(frame, "pane-2", CGRect(x: 600, y: 452, width: 600, height: 400))
+  return frame
 }
 
-@Test(arguments: [(520.0, 1400.0, 520.0), (900, 1200, 540), (520, 700, 340), (100, 1400, 340)])
-func theSidePanelLeavesRoomForTheChat(width: Double, window: Double, expected: Double) {
-  let state = SidePanelState(open: true, width: width, tabs: .init(items: [], active: nil))
-  #expect(state.width(inWindowOf: window) == expected)
+@MainActor
+private func drop(_ frame: WindowFrame, at point: CGPoint, from source: String) -> PaneDrop? {
+  PaneDrop(at: point, from: source, panes: frame.panes, places: frame.panePlaces, toolbarHeight: 52)
+}
+
+@MainActor
+@Test func aDraggedTabLandsAmongAPanesTabsOrAtASideOfIt() throws {
+  let frame = try frameWithThreePanes()
+  // In the middle of another pane, and on its tabs: in the toolbar, or at the pane's own top.
+  let body = CGRect(x: 600, y: 52, width: 600, height: 400)
+  #expect(drop(frame, at: CGPoint(x: 900, y: 250), from: "pane-0") == PaneDrop(pane: "pane-1", side: nil, frame: body))
+  #expect(drop(frame, at: CGPoint(x: 900, y: 20), from: "pane-0")?.side == nil)
+  let lower = CGRect(x: 600, y: 496, width: 600, height: 356)
+  #expect(drop(frame, at: CGPoint(x: 620, y: 470), from: "pane-0") == PaneDrop(pane: "pane-2", side: nil, frame: lower))
+
+  // Near an edge it gets that half, in a pane of its own.
+  #expect(
+    drop(frame, at: CGPoint(x: 1150, y: 250), from: "pane-0")
+      == PaneDrop(pane: "pane-1", side: .right, frame: CGRect(x: 900, y: 52, width: 300, height: 400)))
+  #expect(drop(frame, at: CGPoint(x: 900, y: 90), from: "pane-0")?.side == .top)
+  #expect(
+    drop(frame, at: CGPoint(x: 900, y: 830), from: "pane-0")
+      == PaneDrop(pane: "pane-2", side: .bottom, frame: CGRect(x: 600, y: 674, width: 600, height: 178)))
+  #expect(drop(frame, at: CGPoint(x: 640, y: 700), from: "pane-0")?.side == .left)
+}
+
+@MainActor
+@Test func aTabThatWouldStayWhereItIsLandsNowhere() throws {
+  let frame = try frameWithThreePanes()
+  // Among its own pane's tabs.
+  #expect(drop(frame, at: CGPoint(x: 300, y: 400), from: "pane-0") == nil)
+  #expect(drop(frame, at: CGPoint(x: 300, y: 20), from: "pane-0") == nil)
+  // One of several splits its own pane.
+  #expect(drop(frame, at: CGPoint(x: 560, y: 400), from: "pane-0")?.side == .right)
+  // A pane's only tab has all of it already.
+  #expect(drop(frame, at: CGPoint(x: 1150, y: 250), from: "pane-1") == nil)
+  // Outside the page.
+  #expect(drop(frame, at: CGPoint(x: 1300, y: 400), from: "pane-0") == nil)
 }

@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { WorktreeBranchNoDeps } from "../git/WorktreeBranch";
+import { usageWidthCss } from "./lib/composerRoom";
 
 /**
  * `footer`: the line below a composer, for a new thread and for a reply: the branch of its folder with what is
@@ -8,6 +9,8 @@ import { WorktreeBranchNoDeps } from "../git/WorktreeBranch";
 export const ThreadFooter = <M>(
   h: Html.H<M>,
   props: {
+    /** The tab of the composer it is below. */
+    readonly composer: string;
     readonly path: string;
     readonly branch?: string | null | undefined;
     readonly branchNaming?: boolean | undefined;
@@ -30,7 +33,7 @@ export const ThreadFooter = <M>(
           },
         }),
       ),
-      h.div.class("ml-auto shrink-0 w-(--usage-width)"),
+      h.div.class("ml-auto shrink-0").style({ width: usageWidthCss(props.composer) }),
     ),
   );
 

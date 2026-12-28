@@ -32,7 +32,7 @@ const props = (shown: ReadonlyArray<(typeof threads)[number]>) => {
   return buildThreadHistoryProps(workspace, worktreesForProject(workspace, project)[0]!, {
     shownThreadId: "t2",
     canDelete: true,
-    watchedThread: null,
+    watchedThreads: [],
   });
 };
 

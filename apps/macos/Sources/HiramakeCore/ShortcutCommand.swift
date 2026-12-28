@@ -1,12 +1,12 @@
 /// What the user can do in the main window with a shortcut of their own choice.
 public enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
   case newTab, replaceThread, closeTab, nextTab, previousTab
-  case toggleSidebar, togglePanel, toggleFullPanel, toggleTerminal, toggleRun, reload, closeWindow
+  case toggleSidebar, toggleTerminal, toggleRun, reload, closeWindow
 
   /// As the settings list them.
   public static let groups: [(title: String, commands: [ShortcutCommand])] = [
     ("タブ", [.newTab, .replaceThread, .closeTab, .nextTab, .previousTab]),
-    ("表示", [.toggleSidebar, .togglePanel, .toggleFullPanel, .toggleTerminal, .toggleRun, .reload, .closeWindow]),
+    ("表示", [.toggleSidebar, .toggleTerminal, .toggleRun, .reload, .closeWindow]),
   ]
 
   public var id: Self { self }
@@ -19,8 +19,6 @@ public enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
     case .nextTab: "次のタブ"
     case .previousTab: "前のタブ"
     case .toggleSidebar: "サイドバーを開く／閉じる"
-    case .togglePanel: "サイドパネルを開く／閉じる"
-    case .toggleFullPanel: "サイドパネルを全体に広げる／戻す"
     case .toggleTerminal: "ターミナルを開く／閉じる"
     case .toggleRun: "実行コマンドを開始／停止する"
     case .reload: "再読み込み"
@@ -41,7 +39,6 @@ public enum ShortcutCommand: String, CaseIterable, Identifiable, Sendable {
       case .reload: ["command+r"]
       case .closeTab: ["command+w"]
       case .closeWindow: ["shift+command+w"]
-      case .togglePanel, .toggleFullPanel: []
       }
     return keys.compactMap(Shortcut.init(rawValue:))
   }

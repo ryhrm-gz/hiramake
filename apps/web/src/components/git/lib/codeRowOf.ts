@@ -19,7 +19,7 @@ const LINE_LOOKS: Record<DiffLineKind, Pick<CodeRow, "rowClass" | "numberClass" 
   meta: { rowClass: "bg-bg text-tx-2 italic", numberClass: "text-tx-3" },
 };
 
-/** How a row of a diff is drawn, wherever there is one: in the side panel, and in a tool call. */
+/** How a row of a diff is drawn, wherever there is one: in the changes' tab, and in a tool call. */
 export const codeRowOf = (row: DiffRow): CodeRow =>
   row._tag === "Line"
     ? { ...LINE_LOOKS[row.kind], number: row.number, sign: row.sign, code: row.code }

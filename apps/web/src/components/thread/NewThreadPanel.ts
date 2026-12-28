@@ -193,8 +193,8 @@ export const NewThreadPanelNoDeps = Html.component({
     const { id, cwd, connected } = h.props;
     return h.section
       .attrs({ "aria-label": "新しいスレッド", [THREAD_PANE]: "" })
-      // As much room below as the toolbar takes above, so that the column is in the middle of the window.
-      .class("flex-1 min-h-0 overflow-y-auto flex flex-col pb-(--toolbar-height) bg-bg", threadPaneClass)
+      // As much room below as the pane's tabs take above, so that the column is in the middle of the pane.
+      .class("flex-1 min-h-0 overflow-y-auto flex flex-col pb-(--pane-head) bg-bg", threadPaneClass)
       .children(
         h.div.class(newThreadColumnClass, "py-6 flex flex-col gap-2").children(
           model.error !== null && ErrorAlert(h, model.error, NewThreadPanelMessage.DismissedError()),
@@ -214,7 +214,7 @@ export const NewThreadPanelNoDeps = Html.component({
               turnStartedAt: null,
               interrupting: false,
             }),
-            ThreadFooter(h, { ...h.props, path: cwd }),
+            ThreadFooter(h, { ...h.props, composer: id, path: cwd }),
           ),
         ),
       );

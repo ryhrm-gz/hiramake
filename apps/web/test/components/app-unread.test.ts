@@ -2,11 +2,11 @@ import { expect, test } from "bun:test";
 import { Effect } from "effect";
 import { Component } from "effect/ui";
 import { HtmlScene } from "effect/ui/html/testing";
-import { SidebarAction, TabBarAction } from "@hiramake/protocol/window";
+import { SidebarAction, PaneAction } from "@hiramake/protocol/window";
 import { AppNoDeps } from "../../src/components/app/App";
 import { AppMessage } from "../../src/components/app/lib/AppModel";
 import { SidebarNoDeps } from "../../src/components/app/Sidebar";
-import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
+import { PaneViewNoDeps } from "../../src/components/app/PaneView";
 import {
   makeProject,
   makeThread,
@@ -16,7 +16,9 @@ import {
 } from "../../src/fixtures/workspace";
 import { CommandError, MarkThreadRead } from "../../src/services/Commands";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
-import { childProps } from "./lib/scene";
+import { makePane, makePanes, threadTab } from "../../src/fixtures/panes";
+import { noOpenTabs } from "../../src/state/OpenTabs";
+import { childProps, paneKey, paneState } from "./lib/scene";
 
 const app = "/code/app";
 const feature = "/wt/feature";
@@ -38,18 +40,11 @@ const workspaceWith = (lastSeq: number, ...unread: ReadonlyArray<string>) => {
 };
 
 const openTabs = {
-  tabs: {
-    [app]: {
-      items: [
-        { _tag: "Thread" as const, threadId: "t1" },
-        { _tag: "Thread" as const, threadId: "t2" },
-      ],
-      active: "t1",
-    },
-    [feature]: { items: [{ _tag: "Thread" as const, threadId: "t3" }], active: "t3" },
+  ...noOpenTabs,
+  panes: {
+    [app]: makePanes(makePane("pane-0", [threadTab("t1"), threadTab("t2")])),
+    [feature]: makePanes(makePane("pane-0", [threadTab("t3")])),
   },
-  nextTabId: 1,
-  fullTabOrders: {},
 };
 
 test("App marks the unread threads, and reads the one shown once the window is in front", () => {
@@ -65,7 +60,7 @@ test("App marks the unread threads, and reads the one shown once the window is i
       return [project!.unreadCount, ...project!.worktrees.map(({ unreadCount }) => unreadCount)];
     };
     const marked = () =>
-      childProps(s, WorktreeViewNoDeps, `worktree:${app}`)
+      paneState(s, app)
         .tabs.filter(({ unread }) => unread)
         .map(({ key }) => key);
     const inFront = (inFront: boolean) =>
@@ -85,7 +80,7 @@ test("App marks the unread threads, and reads the one shown once the window is i
     expect(s.pending[0]?.command.args).toEqual({ threadId: "t1" });
     s.resolve(MarkThreadRead, Component.noop).loaded("workspace", workspaceWith(2, "t2", "t3"));
 
-    s.childEmit(WorktreeViewNoDeps, `worktree:${app}`, TabBarAction.SelectedTab({ key: "t2" })).resolve(
+    s.childEmit(PaneViewNoDeps, paneKey(app), PaneAction.SelectedTab({ key: "t2" })).resolve(
       SaveOpenTabs,
       Component.noop,
     );

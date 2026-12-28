@@ -316,8 +316,7 @@ final class PromptTextView: NSTextView {
   override func becomeFirstResponder() -> Bool {
     let isFirst = super.becomeFirstResponder()
     if isFirst {
-      model?.hasKeyboard = true
-      model?.frame.pane = .main
+      model?.tookKeyboard()
       onChange()
     }
     return isFirst

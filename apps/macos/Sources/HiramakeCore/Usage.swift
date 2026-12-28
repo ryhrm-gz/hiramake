@@ -108,7 +108,7 @@ public final class UsageStore {
   public private(set) var usage: [ProviderKind: ProviderUsage] = [:]
 
   @ObservationIgnored private var source: (any UsageSource)?
-  @ObservationIgnored private var shown: ProviderKind?
+  @ObservationIgnored private var shown: Set<ProviderKind> = []
   @ObservationIgnored private var reads: [ProviderKind: Task<Void, Never>] = [:]
 
   public init() {}
@@ -121,16 +121,20 @@ public final class UsageStore {
     if source == nil { usage = [:] } else if shouldRefresh { refresh() }
   }
 
-  /// The agent whose usage the composer shows now. Only that one is asked, so unused agents never start a process.
-  public func show(_ provider: ProviderKind?, refresh shouldRefresh: Bool = true) {
-    guard provider != shown else { return }
-    shown = provider
+  /// The agents whose usage the composers show now. Only those are asked, so unused agents never start a process.
+  public func show(_ providers: Set<ProviderKind>, refresh shouldRefresh: Bool = true) {
+    guard providers != shown else { return }
+    shown = providers
     if shouldRefresh { refresh() }
   }
 
-  /// Asks for the shown agent's usage, unless a read for it is already on its way.
+  /// Asks for the shown agents' usage, unless a read for one is already on its way.
   public func refresh() {
-    guard let source, let provider = shown, reads[provider] == nil else { return }
+    guard let source else { return }
+    for provider in shown where reads[provider] == nil { read(provider, from: source) }
+  }
+
+  private func read(_ provider: ProviderKind, from source: any UsageSource) {
     reads[provider] = Task {
       let answer = try? await source.usage(of: provider)
       // Of a server that is gone.

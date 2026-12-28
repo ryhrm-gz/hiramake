@@ -69,9 +69,9 @@ type H = Html.H<ThreadHistoryMessage>;
 export const buildThreadHistoryProps = (
   workspace: WorkspaceState,
   entry: WorktreeEntry,
-  { watchedThread, ...state }: Pick<ThreadHistoryProps, "shownThreadId" | "canDelete"> & {
+  { watchedThreads, ...state }: Pick<ThreadHistoryProps, "shownThreadId" | "canDelete"> & {
     /** The thread the user has before them. */
-    readonly watchedThread: string | null;
+    readonly watchedThreads: ReadonlyArray<string>;
   },
 ): ThreadHistoryProps => ({
   items: historyForWorktree(workspace, entry).map((thread) => ({
@@ -81,7 +81,7 @@ export const buildThreadHistoryProps = (
     naming: isThreadBeingNamed(workspace, thread),
     removedBranch: archivedWorktreeOf(workspace, thread)?.branch ?? null,
     approvalCount: pendingApprovalCount(workspace, thread),
-    unread: isThreadUnread(thread, watchedThread),
+    unread: isThreadUnread(thread, watchedThreads),
     running: isAtWork(thread),
     lastActiveAt: thread.lastActiveAt,
   })),
