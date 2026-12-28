@@ -43,6 +43,7 @@
       "name": null,
       "branch": "main",
       "commands": { "setup": "bun install", "runs": [{ "runId": "r1", "name": "Dev", "command": "bun dev" }], "teardown": "docker compose down" },
+      "icon": null,
       "addedSeq": 1,
       "removed": false
     },
@@ -52,6 +53,7 @@
       "name": "Website",
       "branch": null,
       "commands": { "setup": "", "runs": [], "teardown": "" },
+      "icon": "🌐",
       "addedSeq": 2,
       "removed": false
     }

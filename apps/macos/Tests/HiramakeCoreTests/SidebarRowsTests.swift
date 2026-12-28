@@ -151,4 +151,7 @@ private func other(than value: Any?) throws -> Any {
   }
   let removing = try tell(["removingProject": true])
   #expect(!removing.projects.contains { removing.row(of: $0).canRemove } && canRemove(removing).contains(true))
+  #expect(sidebar.projects.map { sidebar.row(of: $0).canChangeIcon } == [true, true])
+  let unconnected = try tell(["connected": false])
+  #expect(!unconnected.projects.contains { unconnected.row(of: $0).canChangeIcon })
 }

@@ -6,6 +6,7 @@ import {
   EffortLevel,
   GitAction,
   MessageInput,
+  ProjectIcon,
   ProviderKind,
   type WorktreeRemoval,
   type WorktreeTeardownFailed,
@@ -282,6 +283,22 @@ export class RunWorktreeSetup extends Command.Service<RunWorktreeSetup>()("hiram
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
       return ({ path }) => client.runWorktreeSetup({ payload: { path } }).pipe(orCommandError);
+    }),
+  );
+}
+
+export class ChangeProjectIcon extends Command.Service<ChangeProjectIcon>()("hiramake/web/ChangeProjectIcon", {
+  args: {
+    cwd: Schema.String,
+    icon: ProjectIcon,
+  },
+  mode: "concurrent",
+  error: CommandError,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HiramakeClient;
+      return (payload) => client.changeProjectIcon({ payload }).pipe(orCommandError);
     }),
   );
 }

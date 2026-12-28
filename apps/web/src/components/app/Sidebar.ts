@@ -42,6 +42,7 @@ export function buildSidebarState(options: {
             cwd: project.cwd,
             name: projectName(project),
             disambiguator: projectDisambiguator(project, ordered),
+            icon: project.icon,
             collapsed: model.collapsedProjects.includes(project.cwd),
             creating: model.creatingWorktrees.includes(project.cwd),
             approvalCount: projectPendingApprovalCount(projectThreads),

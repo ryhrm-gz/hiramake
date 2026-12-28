@@ -26,6 +26,7 @@ const withProject = Layer.effectDiscard(
         name: null,
         branch: null,
         commands: JSON.stringify(defaultProjectCommands),
+        icon: null,
         addedSeq: 0,
         removed: 0,
       })}`,

@@ -49,6 +49,7 @@ export const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}):
   name: null,
   branch: "main",
   commands: defaultProjectCommands,
+  icon: null,
   addedSeq: 1,
   removed: false,
   ...overrides,

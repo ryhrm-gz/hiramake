@@ -139,6 +139,7 @@ const ProjectsHandlers = HttpApiBuilder.group(
       removeProject: ({ query }) => projects.removeProject(query.cwd),
       renameProject: ({ payload }) => projects.renameProject(payload.cwd, payload.name),
       updateProjectCommands: ({ payload }) => projects.updateCommands(payload.cwd, payload.commands),
+      changeProjectIcon: ({ payload }) => projects.changeIcon(payload.cwd, payload.icon),
       createWorktree: ({ payload }) => worktrees.createWorktree(payload.projectCwd),
       runWorktreeSetup: ({ payload }) => setup.run(payload.path),
       removeWorktree: ({ query }) =>

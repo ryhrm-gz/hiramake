@@ -1251,6 +1251,39 @@ test("createProject makes a folder with a repository, and touches nothing that i
   }
 });
 
+test("changeProjectIcon takes a character or a small PNG, which the project keeps when it is added again", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hiramake-icon-test-"));
+  try {
+    await Effect.gen(function* () {
+      const client = yield* HttpApiClient.make(Api);
+      const cwd = join(dir, "app");
+      yield* client.createProject({ payload: { cwd } });
+      const icon = client.listProjects().pipe(Effect.map(({ projects }) => projects[0]?.icon));
+      const change = (icon: string | null) => client.changeProjectIcon({ payload: { cwd, icon } });
+      expect(yield* icon).toBeNull();
+
+      const pngUrl = (bytes: ReadonlyArray<number>) =>
+        `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...bytes]).toString("base64")}`;
+      for (const valid of ["🚀", "👨‍👩‍👧‍👦", "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "A", pngUrl([1, 2, 3])]) {
+        yield* change(valid);
+        expect(yield* icon).toBe(valid);
+      }
+      const large = pngUrl(new Array<number>(80_000).fill(0));
+      for (const invalid of ["", " ", "🚀🚀", "app", "data:image/png;base64,AAAA", "data:text/html,x", large]) {
+        expect(yield* Effect.flip(change(invalid))).toMatchObject({ _tag: "InvalidProjectIcon" });
+      }
+      yield* client.removeProject({ query: { cwd } });
+      expect(yield* Effect.flip(change("🚀"))).toMatchObject({ _tag: "ProjectNotFound" });
+      yield* client.addProject({ payload: { cwd } });
+      expect(yield* icon).toBe(pngUrl([1, 2, 3]));
+      yield* change(null);
+      expect(yield* icon).toBeNull();
+    }).pipe(Effect.scoped, Effect.provide(testServer({ query: fakeQuery })), Effect.runPromise);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("createWorktree lays out <root>/<project>/<worktree>, separates same-named projects, and follows the worktree root setting", async () => {
   const dir = mkdtempSync(join(tmpdir(), "hiramake-worktree-test-"));
   const root = join(dir, "worktrees");

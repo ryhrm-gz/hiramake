@@ -183,6 +183,9 @@ public final class WindowFrame {
       if !name.allSatisfy(\.isWhitespace) { sidebar?.projects[index].name = name }
     case .selectWorktree(let path):
       sidebar?.activePath = path
+    case .pickProjectIcon(let cwd, let icon):
+      guard let index = sidebar?.projects.firstIndex(where: { $0.cwd == cwd }) else { break }
+      sidebar?.projects[index].icon = icon
     case .selectTab(let key):
       tabBar?.activeKey = key
       tabBar?.panel?.front = false

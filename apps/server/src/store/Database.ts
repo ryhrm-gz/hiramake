@@ -15,6 +15,7 @@ const initial = Effect.gen(function* () {
     name       TEXT,
     branch     TEXT,
     commands   TEXT NOT NULL, -- JSON
+    icon       TEXT,
     added_seq  INTEGER NOT NULL,
     removed    INTEGER NOT NULL
   ) STRICT`;

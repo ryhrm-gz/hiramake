@@ -11,6 +11,7 @@ import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
 import {
   AddProject,
   AddProjectResult,
+  ChangeProjectIcon,
   CommandError,
   ConfirmInitGit,
   ConfirmRemoveProject,
@@ -309,6 +310,27 @@ test("App shows a worktree creation failure in the sidebar", () => {
       );
     expect(childProps(s, SidebarNoDeps).error).toMatch(/invalid reference/);
     expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/hiramake");
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App gives a project the icon that is picked in the sidebar", () => {
+  const cwd = "/Users/me/hiramake";
+  const withIcon = (icon: string | null) =>
+    makeWorkspace({ lastSeq: icon === null ? 1 : 2, projects: new Map([[cwd, makeProject(cwd, { icon })]]) });
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AppNoDeps, {});
+    s.loaded("workspace", withIcon(null)).loaded("providerModels", { providers: sampleProviderCatalog });
+    expect(childProps(s, SidebarNoDeps).projects[0]?.icon).toBeNull();
+
+    s.childEmit(SidebarNoDeps, SidebarAction.PickedProjectIcon({ cwd, icon: "🚀" })).expectExact(ChangeProjectIcon);
+    expect(s.pending[0]?.command.args).toEqual({ cwd, icon: "🚀" });
+    s.resolve(ChangeProjectIcon, Component.noop).loaded("workspace", withIcon("🚀"));
+    expect(childProps(s, SidebarNoDeps).projects[0]?.icon).toBe("🚀");
+    s.childEmit(SidebarNoDeps, SidebarAction.PickedProjectIcon({ cwd, icon: null })).fail(
+      ChangeProjectIcon,
+      new CommandError({ message: "no server" }),
+    );
+    expect(childProps(s, SidebarNoDeps).error).toBe("no server");
   }).pipe(Effect.scoped, Effect.runSync);
 });
 

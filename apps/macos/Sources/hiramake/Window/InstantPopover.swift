@@ -69,11 +69,12 @@ final class InstantPopover<Content: View>: NSObject, NSPopoverDelegate {
 }
 
 extension View {
-  /// An `InstantPopover` at the `edge` of the view.
+  /// An `InstantPopover` at the `edge` of the view. One with something to type in takes the keyboard.
   func instantPopover(
-    isPresented: Binding<Bool>, edge: NSRectEdge, @ViewBuilder content: () -> some View
+    isPresented: Binding<Bool>, edge: NSRectEdge, takesKeyboard: Bool = false, @ViewBuilder content: () -> some View
   ) -> some View {
-    background(InstantPopoverAnchor(isPresented: isPresented, edge: edge, content: content()))
+    background(
+      InstantPopoverAnchor(isPresented: isPresented, edge: edge, takesKeyboard: takesKeyboard, content: content()))
   }
 
   /// Over the popover's own glass, as much as in the menu of a model: the card's edge, which it lies across, would
@@ -84,6 +85,7 @@ extension View {
 private struct InstantPopoverAnchor<Content: View>: NSViewRepresentable {
   @Binding var isPresented: Bool
   let edge: NSRectEdge
+  let takesKeyboard: Bool
   let content: Content
 
   func makeCoordinator() -> InstantPopover<Content> { InstantPopover(content) }
@@ -95,7 +97,9 @@ private struct InstantPopoverAnchor<Content: View>: NSViewRepresentable {
     popover.onClose = { isPresented = false }
     popover.content = content
     if isPresented {
+      let isNew = !popover.isShown
       popover.show(at: anchor.bounds, of: anchor, edge: edge)
+      if isNew && takesKeyboard { popover.takeKeyboard() }
     } else if popover.isShown {
       popover.close()
     }

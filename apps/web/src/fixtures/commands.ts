@@ -7,6 +7,7 @@ import { Effect, Layer, Stream } from "effect";
 import {
   AddProject,
   AddProjectResult,
+  ChangeProjectIcon,
   CommandError,
   ConfirmDeleteThread,
   ConfirmRewindThread,
@@ -181,6 +182,7 @@ export const appCommandsLayer = (
       Effect.succeed(AddProjectResult.Added({ cwd, seq: 1000 })).pipe(Effect.delay("500 millis")),
     ),
     CreateProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1000 }).pipe(Effect.delay("500 millis"))),
+    ChangeProjectIcon.toLayer(() => Effect.void),
     ConfirmInitGit.toLayer(() => Effect.succeed(true)),
     RemoveProject.toLayer(() => Effect.void),
     RenameProject.toLayer(() => Effect.void),

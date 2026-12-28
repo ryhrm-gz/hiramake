@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { WorktreeUse } from "@hiramake/protocol";
+import { ProjectIcon, WorktreeUse } from "@hiramake/protocol";
 import { SidePanelTab, TerminalTab } from "@hiramake/protocol/window";
 import { PullRequestMerge } from "../../../services/PullRequestQueries";
 import { PassageComment } from "../../../services/PassageComments";
@@ -83,6 +83,9 @@ export const AppMessage = UiSchema.TaggedEnum({
   SucceededRenameProject: {},
   FailedRenameProject: { message: Schema.String },
   ToggledProject: { cwd: Schema.String, open: Schema.Boolean },
+  PickedProjectIcon: { cwd: Schema.String, icon: ProjectIcon },
+  SucceededChangeProjectIcon: {},
+  FailedChangeProjectIcon: { message: Schema.String },
   ClickedCreateWorktree: { projectCwd: Schema.String },
   SucceededCreateWorktree: { projectCwd: Schema.String, path: Schema.String, seq: Schema.Int },
   FailedCreateWorktree: { projectCwd: Schema.String, message: Schema.String },

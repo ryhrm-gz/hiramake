@@ -2,6 +2,7 @@ import { Effect, Layer } from "effect";
 import {
   AddProject,
   AddProjectResult,
+  ChangeProjectIcon,
   ConfirmDeleteThread,
   ConfirmInitGit,
   ConfirmRemoveProject,
@@ -55,6 +56,7 @@ export const unusedProjectLayers = Layer.mergeAll(
   RefreshProviderModels.toLayer(() => Effect.void),
   AddProject.toLayer(({ cwd }) => Effect.succeed(AddProjectResult.Added({ cwd, seq: 1 }))),
   CreateProject.toLayer(({ cwd }) => Effect.succeed({ cwd, seq: 1 })),
+  ChangeProjectIcon.toLayer(() => Effect.void),
   ConfirmInitGit.toLayer(() => Effect.succeed(false)),
   RemoveProject.toLayer(() => Effect.void),
   RenameProject.toLayer(() => Effect.void),

@@ -123,10 +123,12 @@ private struct ProjectGroup: View {
   }
 }
 
-/// A folder that turns into a chevron while the pointer is on the row, the project's name, and what can be done with it.
+/// The project's icon, which turns into a chevron while the pointer is on the row, its name, and what can be done with
+/// it.
 private struct ProjectRow: View, @MainActor Equatable {
   let frame: WindowFrame
   let state: ProjectRowState
+  @State private var isPickingIcon = false
   @State private var isHovered = false
   @State private var isRenaming = false
   @State private var menu = ListMenu()
@@ -135,7 +137,7 @@ private struct ProjectRow: View, @MainActor Equatable {
 
   var body: some View {
     if isRenaming {
-      ProjectNameField(name: project.name) { name in
+      ProjectNameField(icon: project.icon, name: project.name) { name in
         isRenaming = false
         if let name, name != project.name { frame.perform(.renameProject(cwd: project.cwd, name: name)) }
       }
@@ -145,11 +147,16 @@ private struct ProjectRow: View, @MainActor Equatable {
   }
 
   private var row: some View {
-    SidebarRow(isLit: isHovered || menu.popup.isOpen, action: toggle) {
-      (isHovered ? PageIcon.chevronRight : .folder).image()
-        .foregroundStyle(Flexoki.tx2)
-        .accessibilityHidden(true)
-        .rotationEffect(.degrees(isHovered && !project.collapsed ? 90 : 0))
+    SidebarRow(isLit: isHovered || menu.popup.isOpen || isPickingIcon, action: toggle) {
+      Group {
+        if isHovered {
+          PageIcon.chevronRight.image().rotationEffect(.degrees(project.collapsed ? 0 : 90))
+        } else {
+          ProjectIconView(icon: project.icon)
+        }
+      }
+      .foregroundStyle(Flexoki.tx2)
+      .accessibilityHidden(true)
       Text(project.name).truncationMode(.tail).layoutPriority(1)
       if let disambiguator = project.disambiguator {
         Text(disambiguator).font(.system(size: 11)).foregroundStyle(Flexoki.tx2)
@@ -187,11 +194,18 @@ private struct ProjectRow: View, @MainActor Equatable {
     }
     .onHover { isHovered = $0 }
     .help(project.cwd)
+    .instantPopover(isPresented: $isPickingIcon, edge: .maxX, takesKeyboard: true) {
+      ProjectIconPicker(icon: project.icon) {
+        isPickingIcon = false
+        pickIcon($0)
+      }
+    }
     .contextMenu(
       menu,
       [
         [MenuAction("新しい Worktree", icon: .plus, isEnabled: state.canCreate, action: createWorktree)],
         [MenuAction("名前を変更", icon: .pencil, isEnabled: state.canRename) { isRenaming = true }],
+        [MenuAction("アイコンを変更…", icon: .photo, isEnabled: state.canChangeIcon) { isPickingIcon = true }],
         [MenuAction("プロジェクトを削除…", icon: .trash, isEnabled: state.canRemove, action: remove)],
       ])
   }
@@ -202,25 +216,38 @@ private struct ProjectRow: View, @MainActor Equatable {
   private func toggle() { frame.perform(.toggleProject(cwd: project.cwd, open: project.collapsed)) }
   private func createWorktree() { frame.perform(.createWorktree(projectCwd: project.cwd)) }
   private func remove() { frame.perform(.removeProject(cwd: project.cwd)) }
+
+  private func pickIcon(_ pick: ProjectIconPicker.Pick) {
+    switch pick {
+    case .icon(let icon): frame.perform(.pickProjectIcon(cwd: project.cwd, icon: icon?.text))
+    case .file:
+      Task {
+        guard let icon = await ProjectIcon.fromFile() else { return }
+        frame.perform(.pickProjectIcon(cwd: project.cwd, icon: icon.text))
+      }
+    }
+  }
 }
 
 /// In place of the project's row while the user types a name for it. Enter or going elsewhere keeps what is typed, Esc
 /// does not.
 private struct ProjectNameField: View {
+  let icon: String?
   /// Gets nil if the name is to stay.
   let onEnd: (String?) -> Void
   @State private var name: String
   @State private var hasEnded = false
   @FocusState private var isTyping: Bool
 
-  init(name: String, onEnd: @escaping (String?) -> Void) {
+  init(icon: String?, name: String, onEnd: @escaping (String?) -> Void) {
+    self.icon = icon
     self.onEnd = onEnd
     _name = State(initialValue: name)
   }
 
   var body: some View {
     HStack(spacing: 10) {
-      PageIcon.folder.image().foregroundStyle(Flexoki.tx2).accessibilityHidden(true)
+      ProjectIconView(icon: icon).foregroundStyle(Flexoki.tx2).accessibilityHidden(true)
       TextField("プロジェクト名", text: $name, prompt: Text("フォルダ名を使用").foregroundStyle(Flexoki.tx3))
         .labelsHidden()
         .textFieldStyle(.plain)

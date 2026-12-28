@@ -16,6 +16,7 @@ test("Sidebar has the app show the projects, and passes on what the user does wi
         cwd: "/code/app",
         name: "app",
         disambiguator: null,
+        icon: null,
         collapsed: false,
         creating: false,
         approvalCount: 0,

@@ -9,6 +9,8 @@ public struct SidebarState: Decodable, Equatable, Sendable {
     public internal(set) var name: String
     /// Tells it from another of the same name.
     public let disambiguator: String?
+    /// See `ProjectIcon`.
+    public internal(set) var icon: String?
     public internal(set) var collapsed: Bool
     /// A worktree is being created in it.
     public let creating: Bool
@@ -316,6 +318,8 @@ public enum WindowAction: Equatable, Sendable {
   /// A blank name is the folder's.
   case renameProject(cwd: String, name: String)
   case removeProject(cwd: String)
+  /// Nil is the folder.
+  case pickProjectIcon(cwd: String, icon: String?)
   case selectWorktree(path: String)
   case removeWorktree(path: String)
   case openInEditor(path: String)
@@ -390,6 +394,8 @@ public enum WindowAction: Equatable, Sendable {
     case .createWorktree(let cwd): (.sidebar, action("ClickedCreateWorktree", ["projectCwd": cwd]))
     case .renameProject(let cwd, let name): (.sidebar, action("RenamedProject", ["cwd": cwd, "name": name]))
     case .removeProject(let cwd): (.sidebar, action("ClickedRemoveProject", ["cwd": cwd]))
+    case .pickProjectIcon(let cwd, let icon):
+      (.sidebar, action("PickedProjectIcon", ["cwd": cwd, "icon": icon ?? NSNull()]))
     case .selectWorktree(let path): (.sidebar, action("SelectedWorktree", ["path": path]))
     case .removeWorktree(let path): (.sidebar, action("ClickedRemoveWorktree", ["path": path]))
     case .openInEditor(let path): (.sidebar, action("ClickedOpenInEditor", ["path": path]))

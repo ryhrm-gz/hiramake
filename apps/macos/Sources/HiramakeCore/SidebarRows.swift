@@ -7,6 +7,7 @@ public struct ProjectRowState: Equatable, Sendable {
   public let canCreate: Bool
   public let canRename: Bool
   public let canRemove: Bool
+  public let canChangeIcon: Bool
 }
 
 public struct WorktreeRowState: Equatable, Sendable {
@@ -23,7 +24,7 @@ extension SidebarState {
     alone.worktrees = []
     return ProjectRowState(
       project: alone, canCreate: connected && !project.creating, canRename: connected,
-      canRemove: connected && !removingProject && !confirmingRemoval)
+      canRemove: connected && !removingProject && !confirmingRemoval, canChangeIcon: connected)
   }
 
   public func row(of worktree: Worktree, git: WorktreeGitState?) -> WorktreeRowState {

@@ -10,6 +10,7 @@
             "cwd": "/code/app",
             "name": "app",
             "disambiguator": "code",
+            "icon": "🚀",
             "collapsed": false,
             "creating": false,
             "approvalCount": 1,
@@ -69,6 +70,7 @@
             "cwd": "/other/app",
             "name": "app",
             "disambiguator": null,
+            "icon": null,
             "collapsed": true,
             "creating": true,
             "approvalCount": 0,
@@ -420,6 +422,15 @@
       "action": {
         "_tag": "ClickedRemoveProject",
         "cwd": "/code/app"
+      }
+    },
+    {
+      "part": "Sidebar",
+      "id": "",
+      "action": {
+        "_tag": "PickedProjectIcon",
+        "cwd": "/code/app",
+        "icon": null
       }
     },
     {

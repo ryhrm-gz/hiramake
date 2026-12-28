@@ -8,7 +8,7 @@
  */
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Attachment, ContextUsage, ProviderKind, RunName, WorktreeSetupStatus } from "./index";
+import { Attachment, ContextUsage, ProjectIcon, ProviderKind, RunName, WorktreeSetupStatus } from "./index";
 
 /** The project's folder itself (`isRoot`), which is its main worktree, or another worktree of it. */
 const SidebarWorktreeItem = Schema.Struct({
@@ -32,6 +32,7 @@ export const SidebarProjectItem = Schema.Struct({
   name: Schema.String,
   /** Tells it from another of the same name. */
   disambiguator: Schema.NullOr(Schema.String),
+  icon: ProjectIcon,
   collapsed: Schema.Boolean,
   creating: Schema.Boolean,
   approvalCount: Schema.Int,
@@ -62,6 +63,7 @@ export const SidebarAction = UiSchema.TaggedEnum({
   /** A blank name is the folder's. */
   RenamedProject: { cwd: Schema.String, name: Schema.String },
   ClickedRemoveProject: { cwd: Schema.String },
+  PickedProjectIcon: { cwd: Schema.String, icon: ProjectIcon },
   SelectedWorktree: { path: Schema.String },
   ClickedRemoveWorktree: { path: Schema.String },
   ClickedOpenInEditor: { path: Schema.String },

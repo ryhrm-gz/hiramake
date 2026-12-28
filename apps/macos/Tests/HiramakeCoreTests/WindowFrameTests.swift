@@ -24,6 +24,7 @@ private let actions: [WindowAction] = [
   .createWorktree(projectCwd: "/code/app"),
   .renameProject(cwd: "/code/app", name: "App"),
   .removeProject(cwd: "/code/app"),
+  .pickProjectIcon(cwd: "/code/app", icon: nil),
   .selectWorktree(path: "/wt/two"),
   .removeWorktree(path: "/wt/two"),
   .openInEditor(path: "/wt/two"),

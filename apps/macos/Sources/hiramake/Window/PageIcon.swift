@@ -34,6 +34,7 @@ enum PageIcon: String {
   case panelLeft = "panel-left"
   case panelRight = "panel-right"
   case pencil = "pencil"
+  case photo = "photo"
   case play = "play"
   case playCircle = "play-circle"
   case plus = "plus"

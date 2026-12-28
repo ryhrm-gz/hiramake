@@ -18,6 +18,7 @@ import { EventFeed } from "../../services/EventFeed";
 import {
   AddProject,
   AddProjectResult,
+  ChangeProjectIcon,
   type CommandError,
   ConfirmDeleteThread,
   ConfirmInitGit,
@@ -355,6 +356,7 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
       ClickedCreateWorktree: ({ projectCwd }) => AppMessage.ClickedCreateWorktree({ projectCwd }),
       RenamedProject: ({ cwd, name }) => AppMessage.RenamedProject({ cwd, name }),
       ClickedRemoveProject: ({ cwd }) => AppMessage.ClickedRemoveProject({ cwd }),
+      PickedProjectIcon: ({ cwd, icon }) => AppMessage.PickedProjectIcon({ cwd, icon }),
       SelectedWorktree: ({ path }) => AppMessage.SelectedWorktree({ path }),
       ClickedRemoveWorktree: ({ path }) => AppMessage.ClickedRemoveWorktree({ path }),
       ClickedOpenInEditor: ({ path }) => AppMessage.ClickedOpenInEditor({ path }),
@@ -1007,6 +1009,17 @@ export const AppNoDeps = AppDef.make({
       });
       return next.run(saveLayout(next.model));
     },
+    PickedProjectIcon: ($, { cwd, icon }) =>
+      $.evolve({ error: null }).run(
+        ChangeProjectIcon.make({ cwd, icon }).pipe(
+          Command.match({
+            onSuccess: () => AppMessage.SucceededChangeProjectIcon(),
+            onFailure: (err) => AppMessage.FailedChangeProjectIcon({ message: err.message }),
+          }),
+        ),
+      ),
+    SucceededChangeProjectIcon: ($) => $.model,
+    FailedChangeProjectIcon: ($, { message }) => $.evolve({ error: message }),
     ClickedCreateWorktree: ($, { projectCwd }) => {
       if (!isConnected($.queries.workspace) || $.model.creatingWorktrees.includes(projectCwd)) return $.model;
       return $.evolve({
@@ -1664,6 +1677,7 @@ const AppDomainLive = Layer.mergeAll(
     RemoveProject.layer,
     RenameProject.layer,
     CreateWorktree.layer,
+    ChangeProjectIcon.layer,
     RemoveWorktree.layer,
     DiscardWorktree.layer,
     RunWorktreeSetup.layer,

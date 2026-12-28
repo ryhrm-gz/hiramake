@@ -1,11 +1,13 @@
 import { Context, Effect, FileSystem, Layer, Semaphore } from "effect";
 import {
   type AppEvent,
+  InvalidProjectIcon,
   InvalidProjectPath,
   normalizeCwd,
   placeAt,
   type ProjectCommands,
   ProjectFolderExists,
+  type ProjectIcon,
   ProjectNeedsGit,
   ProjectNotFound,
   ProjectSetupFailed,
@@ -15,6 +17,7 @@ import {
 import { EventStore } from "../store/EventStore";
 import { Git } from "../git/Git";
 import { TerminalService } from "../host/TerminalService";
+import { isProjectIcon } from "./projectIcon";
 
 /** Adds the folder `cwd`, normalized and no listed project's, as a project: the one it was before, if it was one. */
 export const projectAdded = (workspace: WorkspaceState, cwd: string, branch?: string) => {
@@ -57,6 +60,10 @@ export class ProjectService extends Context.Service<
       cwd: string,
       commands: ProjectCommands,
     ): Effect.Effect<{ commands: ProjectCommands }, ProjectNotFound | InvalidProjectPath>;
+    changeIcon(
+      cwd: string,
+      icon: ProjectIcon,
+    ): Effect.Effect<void, ProjectNotFound | InvalidProjectPath | InvalidProjectIcon>;
   }
 >()("hiramake/server/ProjectService") {
   static readonly layer = Layer.effect(
@@ -165,7 +172,18 @@ export class ProjectService extends Context.Service<
         Semaphore.withPermits(lock, 1),
       );
 
-      return ProjectService.of({ addProject, createProject, removeProject, renameProject, updateCommands });
+      const changeIcon = Effect.fn("ProjectService.changeIcon")(
+        function* (rawCwd: string, icon: ProjectIcon) {
+          const { projectId, icon: before } = yield* listedProject(yield* store.workspace, rawCwd);
+          if (icon !== null && !isProjectIcon(icon)) {
+            return yield* new InvalidProjectIcon({ message: "アイコンには 1 文字か小さな PNG 画像を指定してください" });
+          }
+          if (icon !== before) yield* store.append({ _tag: "ProjectIconChanged", projectId, icon });
+        },
+        Semaphore.withPermits(lock, 1),
+      );
+
+      return ProjectService.of({ addProject, createProject, removeProject, renameProject, updateCommands, changeIcon });
     }),
   );
 }

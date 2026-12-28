@@ -682,6 +682,18 @@ export const ProjectCommandsUpdated = Schema.TaggedStruct("ProjectCommandsUpdate
   projectId: Schema.String,
   commands: ProjectCommands,
 });
+/**
+ * What stands for the project in the sidebar: one character, which is mostly an emoji, or a small PNG as a data URL.
+ * Null is the folder that a project has by itself.
+ */
+export const ProjectIcon = Schema.NullOr(Schema.String);
+export type ProjectIcon = typeof ProjectIcon.Type;
+
+/** The user picked another icon for the project. */
+export const ProjectIconChanged = Schema.TaggedStruct("ProjectIconChanged", {
+  projectId: Schema.String,
+  icon: ProjectIcon,
+});
 
 /** A git worktree created for a project. */
 export const WorktreeCreated = Schema.TaggedStruct("WorktreeCreated", {
@@ -1177,6 +1189,7 @@ export const AppEvent = Schema.Union([
   ProjectBranchChanged,
   ProjectRenamed,
   ProjectCommandsUpdated,
+  ProjectIconChanged,
   WorktreeCreated,
   WorktreeSetupStarted,
   WorktreeSetupCompleted,
@@ -1268,6 +1281,7 @@ export const ProjectState = Schema.Struct({
   /** Branch checked out in the project folder; null for a detached HEAD, and until it is known. */
   branch: Schema.NullOr(Schema.String),
   commands: ProjectCommands,
+  icon: ProjectIcon,
   addedSeq: Schema.Int,
   /** Not listed, but kept for its threads and worktrees, which come back with it. */
   removed: Schema.Boolean,
@@ -1528,6 +1542,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       name: previous?.name ?? null,
       branch,
       commands: previous?.commands ?? defaultProjectCommands,
+      icon: previous?.icon ?? null,
       addedSeq: seq,
       removed: false,
     });
@@ -1551,6 +1566,11 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
   if (event._tag === "ProjectCommandsUpdated") {
     const { projectId, commands } = event;
     return { ...state, lastSeq: seq, projects: changed(state.projects, projectId, { commands }) };
+  }
+
+  if (event._tag === "ProjectIconChanged") {
+    const { projectId, icon } = event;
+    return { ...state, lastSeq: seq, projects: changed(state.projects, projectId, { icon }) };
   }
 
   if (event._tag === "WorktreeCreated") {
@@ -1862,6 +1882,13 @@ export class ProjectFolderExists extends Schema.TaggedError<ProjectFolderExists>
   "ProjectFolderExists",
   { cwd: Schema.String },
   { httpApiStatus: 409 },
+) {}
+
+/** Neither one character nor a small PNG. */
+export class InvalidProjectIcon extends Schema.TaggedError<InvalidProjectIcon>()(
+  "InvalidProjectIcon",
+  { message: Schema.String },
+  { httpApiStatus: 400 },
 ) {}
 
 /** A project's folder or its repository could not be made. */
@@ -2315,6 +2342,11 @@ class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true }).add(
     }),
     success: Schema.Struct({ commands: ProjectCommands }),
     error: [ProjectNotFound, InvalidProjectPath],
+  }),
+  HttpApiEndpoint.put("changeProjectIcon", "/projects/icon", {
+    payload: Schema.Struct({ cwd: Schema.NonEmptyString, icon: ProjectIcon }),
+    success: HttpApiSchema.NoContent,
+    error: [ProjectNotFound, InvalidProjectPath, InvalidProjectIcon],
   }),
   HttpApiEndpoint.post("createWorktree", "/projects/worktrees", {
     payload: Schema.Struct({ projectCwd: Schema.NonEmptyString }),
