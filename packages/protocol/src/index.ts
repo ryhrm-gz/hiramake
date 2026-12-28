@@ -1306,6 +1306,11 @@ export const WorktreeState = Schema.Struct({
   /** Normalized. Only one that was removed can share it with another. */
   path: Schema.String,
   branch: Schema.String,
+  /**
+   * What it is for, by which it is listed: the first title that a thread in it got (`ThreadRenamed`), which stays when
+   * the thread is deleted. Null until then.
+   */
+  title: Schema.NullOr(Schema.String),
   /** The last automatic setup run for this worktree; null when none has run, and once the worktree was removed. */
   setup: Schema.NullOr(WorktreeSetupState),
   createdSeq: Schema.Int,
@@ -1522,6 +1527,18 @@ const changed = <A extends { readonly removed: boolean }>(
   return item === undefined || item.removed ? items : new Map(items).set(id, { ...item, ...change });
 };
 
+/** The worktrees after a thread got a title, which is also that of its worktree if that has none yet. */
+const titledWorktrees = (
+  { worktrees, threads }: WorkspaceState,
+  { worktreeId, delegatedBy }: ThreadState,
+  title: string,
+): WorkspaceState["worktrees"] => {
+  if (worktreeId === null || worktrees.get(worktreeId)?.title !== null) return worktrees;
+  // A delegate in the folder of the thread it works for has only a part of the work there.
+  if (delegatedBy !== null && threads.get(delegatedBy)?.worktreeId === worktreeId) return worktrees;
+  return changed(worktrees, worktreeId, { title });
+};
+
 /** `state` after the event; the same object when the event changes nothing in it. */
 export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): WorkspaceState => {
   if (stored.seq <= state.lastSeq) return state;
@@ -1581,6 +1598,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       projectId,
       path,
       branch,
+      title: null,
       setup: null,
       createdSeq: seq,
       removed: false,
@@ -1676,7 +1694,8 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
   if (nextThread === existing) return state;
   const threads = new Map(state.threads);
   threads.set(event.threadId, nextThread);
-  return { ...state, lastSeq: seq, threads };
+  const worktrees = event._tag === "ThreadRenamed" ? titledWorktrees(state, existing, event.title) : state.worktrees;
+  return { ...state, lastSeq: seq, worktrees, threads };
 };
 
 /** The whole workspace as of `lastSeq`, as it goes over the wire. */

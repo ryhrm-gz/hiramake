@@ -66,6 +66,7 @@ export const makeWorktree = (
   projectId,
   path,
   branch,
+  title: null,
   setup: null,
   createdSeq: 2,
   removed: false,

@@ -14,7 +14,7 @@ import { Attachment, ContextUsage, ProjectIcon, ProviderKind, RunName, WorktreeS
 const SidebarWorktreeItem = Schema.Struct({
   path: Schema.String,
   label: Schema.String,
-  /** Its branch has no name of its own yet, so `label` only stands in for one. */
+  /** Neither it nor its branch has a name of its own yet, so `label` only stands in for one. */
   unnamed: Schema.Boolean,
   isRoot: Schema.Boolean,
   runningCount: Schema.Int,

@@ -146,6 +146,7 @@ test("the workspace is the same after a restart, and the same as the events add 
         effort: "high",
       },
       { _tag: "SessionReady", threadId: "t1", model: "opus", providerSessionId: "ps-1" },
+      { _tag: "ThreadRenamed", threadId: "t1", title: "Commit" },
       { _tag: "TurnStarted", ...turn, text: "# Commit\nAll of it.", gitAction: "commit" },
       {
         _tag: "MessageQueued",
@@ -181,10 +182,10 @@ test("the workspace is the same after a restart, and the same as the events add 
       ["/gone", true],
       ["/hiramake", false],
     ]);
-    expect([...before.worktrees.values()].map(({ path, removed }) => [path, removed])).toEqual([
-      ["/wt/a", false],
-      ["/wt/b", true],
-      ["/wt/b", false],
+    expect([...before.worktrees.values()].map(({ path, title, removed }) => [path, title, removed])).toEqual([
+      ["/wt/a", "Commit", false],
+      ["/wt/b", null, true],
+      ["/wt/b", null, false],
     ]);
     expect([...before.threads.keys()]).toEqual(["t1", "t2"]);
     expect(before.threads.get("t1")).toMatchObject({
@@ -203,7 +204,7 @@ test("the workspace is the same after a restart, and the same as the events add 
         const after = yield* store.workspace;
         expect(after).toEqual(before);
         expect([...after.projects.keys()]).toEqual([...before.projects.keys()]);
-        expect(yield* store.append({ _tag: "ThreadStopped", threadId: "t1" })).toBe(26);
+        expect(yield* store.append({ _tag: "ThreadStopped", threadId: "t1" })).toBe(27);
       }),
       filename,
     );

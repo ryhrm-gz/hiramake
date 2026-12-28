@@ -29,6 +29,8 @@ export interface WorktreeEntry {
   readonly path: string;
   readonly projectCwd: string;
   readonly branch: string | null;
+  /** Only that of a worktree, and null until it has one. */
+  readonly title: string | null;
   readonly setup: WorktreeSetupState | null;
 }
 
@@ -51,15 +53,20 @@ const rootEntry = ({ projectId, cwd, branch }: ProjectState): WorktreeEntry => (
   path: cwd,
   projectCwd: cwd,
   branch,
+  title: null,
   setup: null,
 });
 
-const worktreeEntry = (project: ProjectState, { worktreeId, path, branch, setup }: WorktreeState): WorktreeEntry => ({
+const worktreeEntry = (
+  project: ProjectState,
+  { worktreeId, path, branch, title, setup }: WorktreeState,
+): WorktreeEntry => ({
   projectId: project.projectId,
   worktreeId,
   path,
   projectCwd: project.cwd,
   branch,
+  title,
   setup,
 });
 
@@ -90,12 +97,13 @@ export const projectCwdOf = (workspace: WorkspaceState, path: string): string | 
   return project?.cwd ?? null;
 };
 
-/** Whether a worktree's branch still has the name it was created with, so the worktree has no name of its own. */
-export const isUnnamedWorktree = ({ path, branch, worktreeId }: WorktreeEntry): boolean =>
-  worktreeId !== null && branch !== null && hasInitialBranch({ path, branch });
+/** Whether a worktree has no title yet, and its branch still the name it was created with. */
+export const isUnnamedWorktree = ({ path, branch, title, worktreeId }: WorktreeEntry): boolean =>
+  worktreeId !== null && title === null && branch !== null && hasInitialBranch({ path, branch });
 
+/** The worktree's title, or its branch for one without, such as the project folder. */
 export const worktreeLabel = (entry: WorktreeEntry): string =>
-  isUnnamedWorktree(entry) ? "新しい Worktree" : (entry.branch ?? basenameOf(entry.path));
+  isUnnamedWorktree(entry) ? "新しい Worktree" : (entry.title ?? entry.branch ?? basenameOf(entry.path));
 
 const isIn = (thread: ThreadState, { projectId, worktreeId }: WorktreeEntry): boolean =>
   thread.projectId === projectId && thread.worktreeId === worktreeId;

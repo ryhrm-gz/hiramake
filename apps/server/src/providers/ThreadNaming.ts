@@ -42,6 +42,8 @@ export const parseTitle = (answer: string): string | null => {
  * Gives a thread a short title after the first text sent in it, while the agent works on that. Until then, and if it
  * fails, the message itself is the title, and the next message tries again. A thread that begins with a git action
  * keeps that one's title.
+ *
+ * The first title in a worktree is also the worktree's own (`WorktreeState.title`).
  */
 export const ThreadNamingLive = Layer.effectDiscard(
   Effect.gen(function* () {

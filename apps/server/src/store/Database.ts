@@ -25,6 +25,7 @@ const initial = Effect.gen(function* () {
     project_id  TEXT NOT NULL REFERENCES projects (project_id),
     path        TEXT NOT NULL,
     branch      TEXT NOT NULL,
+    title       TEXT,
     setup       TEXT, -- JSON
     created_seq INTEGER NOT NULL,
     removed     INTEGER NOT NULL

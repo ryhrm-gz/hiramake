@@ -648,6 +648,7 @@ test("projects worktrees under their project, assigns threads to them, and track
     path,
     projectCwd: "/Users/me/hiramake",
     branch: "k3j9x2",
+    title: null,
     setup: null,
   });
   expect([path, "/Users/me/hiramake", "/elsewhere"].map((folder) => projectCwdOf(s1, folder))).toEqual([
@@ -693,6 +694,55 @@ test("a worktree has no name until its branch is renamed", () => {
     ev(4, { _tag: "ProjectAdded", projectId: "p2", cwd: "/Users/me/main", branch: "main" }),
   );
   expect(worktreeLabel(findWorktree(s3, "/Users/me/main")!)).toBe("main");
+});
+
+test("a worktree goes by the first title of a thread in it, which outlives the thread", () => {
+  const path = "/wt/hiramake/brave-otter-x3k9q2";
+  const branch = "brave-otter-x3k9q2";
+  const start = (threadId: string, delegatedBy?: string) =>
+    ({
+      _tag: "ThreadStarted",
+      threadId,
+      projectId: "p1",
+      worktreeId: "w1",
+      provider: "claude",
+      cwd: path,
+      ...(delegatedBy === undefined ? {} : { delegatedBy }),
+    }) as const;
+  const s1 = reduceAll([
+    ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/hiramake", branch: "main" }),
+    ev(2, { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path, branch }),
+    ev(3, start("t1")),
+    ev(4, { _tag: "TurnStarted", threadId: "t1", turnId: "r1", text: "一覧を CSV で書き出せるようにして" }),
+    ev(5, start("t2", "t1")),
+    // It has only a part of the first thread's work.
+    ev(6, { _tag: "ThreadRenamed", threadId: "t2", title: "テストの追加" }),
+  ]);
+  const named = (workspace: typeof s1) => {
+    const entry = findWorktree(workspace, path)!;
+    return [worktreeLabel(entry), isUnnamedWorktree(entry)];
+  };
+  expect(named(s1)).toEqual(["新しい Worktree", true]);
+
+  const s2 = applyStoredEvent(s1, ev(7, { _tag: "ThreadRenamed", threadId: "t1", title: "CSV 書き出し" }));
+  expect(named(s2)).toEqual(["CSV 書き出し", false]);
+
+  const s3 = [
+    ev(8, { _tag: "WorktreeBranchRenamed", worktreeId: "w1", branch: "feat/export-csv" }),
+    ev(9, start("t3")),
+    ev(10, { _tag: "ThreadRenamed", threadId: "t3", title: "README の更新" }),
+    ev(11, { _tag: "ThreadDeleted", threadId: "t1" }),
+  ].reduce(applyStoredEvent, s2);
+  expect(named(s3)).toEqual(["CSV 書き出し", false]);
+  expect(findWorktree(s3, path)?.branch).toBe("feat/export-csv");
+
+  // A delegate with a worktree of its own names that one.
+  const s4 = [
+    ev(12, { _tag: "WorktreeCreated", worktreeId: "w2", projectId: "p1", path: "/wt/hiramake/b", branch: "b" }),
+    ev(13, { ...start("t4", "t3"), worktreeId: "w2", cwd: "/wt/hiramake/b" }),
+    ev(14, { _tag: "ThreadRenamed", threadId: "t4", title: "リンク切れの修正" }),
+  ].reduce(applyStoredEvent, s3);
+  expect(worktreeLabel(findWorktree(s4, "/wt/hiramake/b")!)).toBe("リンク切れの修正");
 });
 
 test("projects worktree removal: deleted threads vanish, kept threads are archived into the project folder's history", () => {
