@@ -57,8 +57,8 @@ test("says why an agent has no version or could not be updated", async () => {
     Effect.gen(function* () {
       const { listAgentClis, updateAgentCli } = yield* HttpApiClient.make(Api);
       expect((yield* listAgentClis()).clis).toEqual([
-        { provider: "claude", version: null, error: "バージョンを確認できませんでした" },
-        { provider: "antigravity", version: null, error: expect.stringContaining("Antigravity CLI が見つかりません") },
+        { provider: "claude", version: null, error: "Could not determine version" },
+        { provider: "antigravity", version: null, error: expect.stringContaining("Antigravity CLI was not found") },
       ]);
       expect(yield* Effect.flip(updateAgentCli({ params: { provider: "claude" } }))).toMatchObject({
         _tag: "AgentCliUpdateFailed",
@@ -87,7 +87,7 @@ test("an update goes on when nobody waits for it, and there is one at a time", a
         );
       yield* until(() => existsSync(started));
       waiting.interruptUnsafe();
-      expect(yield* Effect.flip(update)).toMatchObject({ message: "すでにアップデートを始めています" });
+      expect(yield* Effect.flip(update)).toMatchObject({ message: "An update is already in progress" });
       yield* until(() => readFileSync(`${claude}.version`, "utf8") === "2.1.0\n");
       expect(readFileSync(started, "utf8")).toBe("x\n");
     }),

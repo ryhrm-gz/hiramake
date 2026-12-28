@@ -204,10 +204,10 @@ test("the worktrees go by the names of the sidebar, and only threads with proces
     worktrees: [
       { path: "/code/app", label: "app", project: "app" },
       { path: "/wt/titled", label: "検索を直す", project: "app" },
-      { path: "/wt/new", label: "新しい Worktree", project: "app" },
+      { path: "/wt/new", label: "New Worktree", project: "app" },
     ],
     threads: [
-      { threadId: "t2", title: "新しいスレッド", provider: "claude", path: null, status: "stopped" },
+      { threadId: "t2", title: "New Thread", provider: "claude", path: null, status: "stopped" },
       { threadId: "t1", title: "一つ目", provider: "claude", path: "/wt/titled", status: "running" },
     ],
   });

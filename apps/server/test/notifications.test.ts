@@ -91,7 +91,7 @@ test("a request says what it is for", () => {
   expect(text(asks("AskUserQuestion", { questions: [question] }))).toEqual(["question", "Which one?"]);
   expect(text(asks("Shell", {}, "Run ls"))).toEqual(["approval", "Shell: Run ls"]);
   expect(text(asks("Mystery", null))).toEqual(["approval", "Mystery"]);
-  expect(text(asks("ExitPlanMode", { plan: "# Plan" }))).toEqual(["approval", "プランの確認"]);
+  expect(text(asks("ExitPlanMode", { plan: "# Plan" }))).toEqual(["approval", "Review plan"]);
 });
 
 test("the end of a turn comes with the agent's last words, unless the user ended it", () => {
@@ -118,7 +118,7 @@ test("a thread is named with its branch, also once that has a name of its own", 
     worktreeId: "w",
     branch: "fix-it",
   });
-  expect(messages.at(0)).toMatchObject({ threads: [{ place: "app · 新しい Worktree" }] });
+  expect(messages.at(0)).toMatchObject({ threads: [{ place: "app · New Worktree" }] });
   expect(messages.at(-1)).toMatchObject({ threads: [{ place: "app · fix-it" }] });
 });
 

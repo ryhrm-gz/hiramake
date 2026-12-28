@@ -1145,7 +1145,7 @@ test("antigravity toggling --dangerously-skip-permissions while a turn is runnin
 
       yield* setPermissionMode(threadId, SKIP_PERMISSIONS);
       const errEv = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ProviderError"));
-      expect(errEv.message).toContain("応答の実行中");
+      expect(errEv.message).toContain("while a turn is running");
       expect(spawnArgs).toEqual([["acp"]]);
 
       turn.resolve();

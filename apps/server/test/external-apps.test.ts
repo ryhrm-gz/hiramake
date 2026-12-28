@@ -33,10 +33,10 @@ test("openInEditor and openInTerminal reject relative and missing paths", async 
   const { deps, calls } = makeHarness({ existingPaths: ["/Users/me/repo"] });
 
   const relEditor = await openInEditor("relative/path", deps);
-  expect(relEditor).toEqual({ ok: false, error: expect.stringContaining("絶対パス") });
+  expect(relEditor).toEqual({ ok: false, error: expect.stringContaining("must be absolute") });
 
   const missingEditor = await openInEditor("/Users/me/missing", deps);
-  expect(missingEditor).toEqual({ ok: false, error: expect.stringContaining("存在しません") });
+  expect(missingEditor).toEqual({ ok: false, error: expect.stringContaining("does not exist") });
 
   const relTerm = await openInTerminal("relative/path", deps);
   expect(relTerm.ok).toBe(false);

@@ -4,6 +4,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { HostActionFailed } from "@hiramake/protocol";
 import { collectOutput } from "./collectOutput";
 import { type ExternalActionResult, openInEditor, openInTerminal } from "./externalApps";
+import { serverMessages } from "./ServerLanguage";
 
 /**
  * Shows the dialog that `panel` makes and prints the path that was picked, or nothing. A script has no window or Dock
@@ -20,24 +21,30 @@ const pickScript = (panel: string) => `
   panel.runModal == $.NSModalResponseOK ? panel.URL.path.js : "";
 `;
 
-const PICK_DIRECTORY = pickScript(`
+const pickDirectoryScript = () => {
+  const t = serverMessages();
+  return pickScript(`
   const panel = $.NSOpenPanel.openPanel;
   panel.canChooseFiles = false;
   panel.canChooseDirectories = true;
-  panel.prompt = "選択";
-  panel.message = "フォルダを選択してください";
+  panel.prompt = ${JSON.stringify(t("project.pickFolderPrompt"))};
+  panel.message = ${JSON.stringify(t("project.pickFolderMessage"))};
 `);
+};
 
 /** The dialog to save a file asks for a name and a place in one, and here both are those of a folder. */
-const PICK_NEW_FOLDER = pickScript(`
+const pickNewFolderScript = () => {
+  const t = serverMessages();
+  return pickScript(`
   const panel = $.NSSavePanel.savePanel;
-  panel.title = "プロジェクトを作成";
-  panel.message = "プロジェクトの名前と作成場所を指定してください";
-  panel.nameFieldLabel = "プロジェクト名:";
+  panel.title = ${JSON.stringify(t("project.createDialogTitle"))};
+  panel.message = ${JSON.stringify(t("project.createDialogMessage"))};
+  panel.nameFieldLabel = ${JSON.stringify(t("project.createDialogNameLabel"))};
   panel.nameFieldStringValue = "";
   panel.showsTagField = false;
-  panel.prompt = "作成";
+  panel.prompt = ${JSON.stringify(t("project.createDialogPrompt"))};
 `);
+};
 
 /** What the machine the server runs on does for the UI, which is a page. */
 export class HostService extends Context.Service<
@@ -77,8 +84,8 @@ export class HostService extends Context.Service<
 
       return HostService.of({
         homeDir: homedir(),
-        pickDirectory: pick(PICK_DIRECTORY),
-        pickNewFolder: pick(PICK_NEW_FOLDER),
+        pickDirectory: Effect.suspend(() => pick(pickDirectoryScript())),
+        pickNewFolder: Effect.suspend(() => pick(pickNewFolderScript())),
         openInEditor: (path) => open(() => openInEditor(path)),
         openInTerminal: (path) => open(() => openInTerminal(path)),
       });

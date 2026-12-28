@@ -11,7 +11,7 @@ import {
   TurnNotFound,
   TurnNotRecorded,
 } from "@hiramake/protocol";
-import { ARTIFACT_HEADERS, artifactPage, MISSING_ARTIFACT } from "../artifacts/artifactPage";
+import { ARTIFACT_HEADERS, artifactPage, missingArtifactPage } from "../artifacts/artifactPage";
 import { ArtifactStore } from "../store/ArtifactStore";
 import { AttachmentStore } from "../store/AttachmentStore";
 import { EventStore } from "../store/EventStore";
@@ -20,6 +20,7 @@ import { GitService } from "../git/GitService";
 import { TurnCheckpoints } from "../git/TurnCheckpoints";
 import { HostService } from "../host/HostService";
 import { ResourceMonitor } from "../host/ResourceMonitor";
+import { setServerLanguage } from "../host/ServerLanguage";
 import { CliHttpLive } from "./CliHttp";
 import { EventStreams } from "./EventStreams";
 import { LoginCodes } from "./LoginCodes";
@@ -63,6 +64,7 @@ const HostHandlers = HttpApiBuilder.group(
       pickNewFolder: () => host.pickNewFolder.pipe(Effect.map((path) => ({ path }))),
       openInEditor: ({ payload }) => host.openInEditor(payload.path),
       openInTerminal: ({ payload }) => host.openInTerminal(payload.path),
+      setLanguage: ({ payload }) => Effect.sync(() => setServerLanguage(payload.language)),
     });
   }),
 );
@@ -293,7 +295,7 @@ const ArtifactRoute = HttpRouter.use(
       }).pipe(
         Effect.catchTag("ArtifactNotFound", () =>
           Effect.succeed(
-            HttpServerResponse.html(MISSING_ARTIFACT).pipe(
+            HttpServerResponse.html(missingArtifactPage()).pipe(
               HttpServerResponse.setHeaders({ ...ARTIFACT_HEADERS, "cache-control": "no-store" }),
               HttpServerResponse.setStatus(404),
             ),

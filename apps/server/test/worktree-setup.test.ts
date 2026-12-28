@@ -143,7 +143,7 @@ test("setup records command failure, and can be rerun manually", async () => {
     const wt = worktreeAt(yield* store.workspace, created.path)!;
     const failedCmd = yield* waitForSetup(wt.worktreeId, isOver);
     expect(failedCmd.status).toBe("failed");
-    expect(failedCmd.error).toContain("終了コード 2");
+    expect(failedCmd.error).toContain("exit code 2");
     expect(failedCmd.output).toContain("boom");
 
     const setup = "echo fixed > setup-ran.txt && echo ok";
@@ -178,7 +178,7 @@ test("server restart marks stale running setup as failed", async () => {
     const active = [...(yield* store.workspace).worktrees.values()].filter((w) => !w.removed);
     expect(active).toHaveLength(1);
     expect(active[0]!.setup?.status).toBe("failed");
-    expect(active[0]!.setup?.error).toContain("再起動");
+    expect(active[0]!.setup?.error).toContain("restart");
   }).pipe(Effect.scoped, Effect.provide(makeLive(dbPath, worktreeRoot)), Effect.runPromise);
 });
 
@@ -224,7 +224,7 @@ test("a worktree that could not be removed tells that its setup was cancelled", 
     git(repo, "worktree", "lock", path);
     expect((yield* Effect.flip(client.removeWorktree({ query: { path } })))._tag).toBe("WorktreeRemovalFailed");
     const setup = yield* waitForSetup(worktreeId, isOver).pipe(Effect.timeout("10 seconds"));
-    expect(setup).toMatchObject({ status: "failed", error: expect.stringContaining("中断") });
+    expect(setup).toMatchObject({ status: "failed", error: expect.stringContaining("interrupted") });
   }).pipe(Effect.scoped, Effect.provide(makeLive(":memory:", join(dir, "wt-locked"))), Effect.runPromise);
 }, 15_000);
 
@@ -286,7 +286,7 @@ test("a worktree stays when its teardown fails, and can be removed without it", 
     const failed = {
       _tag: "WorktreeTeardownFailed",
       path,
-      message: expect.stringContaining("終了コード 4"),
+      message: expect.stringContaining("exit code 4"),
       output: "in use\n",
     };
     expect(yield* Effect.flip(client.removeWorktree({ query: { path } }))).toMatchObject(failed);
@@ -303,7 +303,7 @@ test("a teardown that takes too long is stopped, and has failed", async () => {
     const { client, path } = yield* withTeardown(`echo begun; ${ticking(ticks)}`);
     expect(yield* Effect.flip(client.removeWorktree({ query: { path } }))).toMatchObject({
       _tag: "WorktreeTeardownFailed",
-      message: expect.stringContaining("1 秒以内"),
+      message: expect.stringContaining("within 1 seconds"),
       output: "begun\n",
     });
     const size = sizeOf(ticks);
@@ -331,7 +331,7 @@ test("a removal goes on without the one who asked for it, holds up nothing else,
     yield* waitUntilTicking(ticks);
     expect(yield* Effect.flip(client.removeWorktree({ query: { path } }))).toMatchObject({
       _tag: "WorktreeRemovalFailed",
-      message: "すでに削除を始めています",
+      message: "Removal is already in progress",
     });
     yield* client.createWorktree({ payload: { projectCwd: repo } }).pipe(Effect.timeout("5 seconds"));
     yield* Fiber.interrupt(asking);

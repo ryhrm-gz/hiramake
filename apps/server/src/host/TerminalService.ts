@@ -18,6 +18,7 @@ import {
   WorktreeNotFound,
 } from "@hiramake/protocol";
 import { CliAccess } from "../cli/CliAccess";
+import { serverMessages } from "./ServerLanguage";
 import { placeVariables, signalGroup, WorktreeShell } from "../projects/worktreeCommand";
 import { EventStore } from "../store/EventStore";
 import { TerminalHistory } from "./TerminalHistory";
@@ -210,7 +211,7 @@ export class TerminalService extends Context.Service<
 
         const stat = yield* fs.stat(cwd).pipe(Effect.option);
         if (Option.isNone(stat) || stat.value.type !== "Directory") {
-          return yield* new TerminalCreationFailed({ cwd, message: `ディレクトリが存在しません: ${cwd}` });
+          return yield* new TerminalCreationFailed({ cwd, message: serverMessages()("terminal.directoryMissing", { cwd }) });
         }
 
         return cwd;
@@ -363,20 +364,20 @@ export class TerminalService extends Context.Service<
 
         const existing = sessions.get(terminalId);
         if (existing !== undefined && existing.run !== null) {
-          return yield* new TerminalCreationFailed({ cwd, message: `「${terminalId}」は実行コマンドが使っています` });
+          return yield* new TerminalCreationFailed({ cwd, message: serverMessages()("terminal.usedByRun", { terminalId }) });
         }
         if (existing?.status === "running" && existing.cwd === cwd) return toTerminalInfo(existing);
         const others = [...sessions.values()].filter((s) => s !== existing && s.run === null);
         if (others.length >= limits.maxTotal) {
           return yield* new TerminalCreationFailed({
             cwd,
-            message: `ターミナルの上限（合計 ${limits.maxTotal} 個）に達しました`,
+            message: serverMessages()("terminal.limitTotal", { maxTotal: limits.maxTotal }),
           });
         }
         if (others.filter((s) => s.cwd === cwd).length >= limits.maxPerWorktree) {
           return yield* new TerminalCreationFailed({
             cwd,
-            message: `この Worktree のターミナルの上限（${limits.maxPerWorktree} 個）に達しました`,
+            message: serverMessages()("terminal.limitWorktree", { maxPerWorktree: limits.maxPerWorktree }),
           });
         }
 
@@ -400,7 +401,7 @@ export class TerminalService extends Context.Service<
         if (previous?.status === "running") return toTerminalInfo(previous);
         const command = project.commands.runs.find((run) => run.runId === runId);
         if (command === undefined || command.command === "") {
-          return yield* new TerminalCreationFailed({ cwd, message: "実行コマンドが設定されていません" });
+          return yield* new TerminalCreationFailed({ cwd, message: serverMessages()("terminal.noRunCommand") });
         }
 
         const session = yield* spawn({

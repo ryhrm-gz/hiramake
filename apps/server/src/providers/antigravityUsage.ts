@@ -3,6 +3,7 @@ import { DateTime, Effect, Option, Schema } from "effect";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import type { UsageWindow, UsageWindowKind } from "@hiramake/protocol";
 import { collectOutput, type CommandOutput } from "../host/collectOutput";
+import { serverMessages } from "../host/ServerLanguage";
 import { UsageReadFailed } from "./ProviderAdapter";
 
 /**
@@ -20,7 +21,9 @@ export const usageCommand = (spawner: ChildProcessSpawner.ChildProcessSpawner["S
       extendEnv: true,
       stdin: "ignore",
     }),
-  ).pipe(Effect.mapError((err) => new UsageReadFailed({ message: `agy を実行できませんでした: ${String(err)}` })));
+  ).pipe(
+    Effect.mapError((err) => new UsageReadFailed({ message: serverMessages()("usage.agyExecFailed", { error: String(err) }) })),
+  );
 
 /** What hiramake reads of the answer. */
 const AntigravityUsage = Schema.Struct({
@@ -60,12 +63,14 @@ export const antigravityUsageWindows = Effect.fnUntraced(function* ({
     if (HAS_NO_QUOTA.test(stderr)) return [];
     return yield* new UsageReadFailed({
       message: /unexpected argument "usage"/.test(stderr)
-        ? "使用量の表示には Antigravity CLI 1.5.22 以降が必要です。更新してください（agy update）"
-        : `Antigravity の使用量を取得できませんでした: ${stderr.trim() || `終了コード ${exitCode}`}`,
+        ? serverMessages()("usage.agyOutdated")
+        : serverMessages()("usage.agyReadFailed", {
+            detail: stderr.trim() || serverMessages()("usage.exitCode", { code: exitCode }),
+          }),
     });
   }
   const { command } = yield* decode(stdout).pipe(
-    Effect.mapError(() => new UsageReadFailed({ message: "Antigravity の使用量データの形式が変わったため、読み取れません" })),
+    Effect.mapError(() => new UsageReadFailed({ message: serverMessages()("usage.agyFormatChanged") })),
   );
   return command.data.groups.flatMap(({ name, buckets }) =>
     (buckets ?? []).flatMap(({ window, remaining_fraction: remaining, reset_time }): ReadonlyArray<UsageWindow> => {

@@ -16,6 +16,7 @@ import {
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { type Cause, Context, Deferred, Effect, FiberMap, Layer, Queue, Schema, Stream } from "effect";
+import { serverMessages } from "../host/ServerLanguage";
 import {
   ApprovalNotFound,
   type ApprovalOption,
@@ -335,7 +336,11 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               } else if (msg.subtype === "status") {
                 if (msg.compact_result !== "failed") return;
                 const reason = msg.compact_error === undefined ? "" : `: ${msg.compact_error}`;
-                yield* emit({ _tag: "ProviderError", threadId, message: `会話を圧縮できませんでした${reason}` });
+                yield* emit({
+                  _tag: "ProviderError",
+                  threadId,
+                  message: serverMessages()("adapter.claudeCompactFailed", { reason }),
+                });
               } else if (msg.subtype === "session_state_changed") {
                 s.tellsIdle = true;
                 if (msg.state === "idle") yield* endTurn(s);
@@ -463,7 +468,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           return Stream.fromAsyncIterable(s.query, (e) => new ClaudeStreamError({ message: String(e) })).pipe(
             Stream.runForEach((msg) => handle(s, msg)),
             Effect.matchEffect({
-              onSuccess: () => (s.closed ? Effect.void : ended("セッションが予期せず終了しました")),
+              onSuccess: () => (s.closed ? Effect.void : ended(serverMessages()("adapter.claudeSessionEnded"))),
               onFailure: (err) =>
                 s.closed
                   ? Effect.void
@@ -669,7 +674,11 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             Effect.matchEffect({
               onSuccess: () => emit({ _tag: "PermissionModeChanged", threadId, permissionMode }),
               onFailure: (reason) =>
-                emit({ _tag: "ProviderError", threadId, message: `権限モードの変更に失敗しました: ${reason}` }),
+                emit({
+                  _tag: "ProviderError",
+                  threadId,
+                  message: serverMessages()("adapter.claudePermissionFailed", { reason }),
+                }),
             }),
           );
         });
@@ -683,7 +692,11 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               onSuccess: () =>
                 emit({ _tag: "ModelChanged", threadId, model }).pipe(Effect.tap(() => Effect.sync(() => readContext(s)))),
               onFailure: (reason) =>
-                emit({ _tag: "ProviderError", threadId, message: `モデルの変更に失敗しました: ${reason}` }),
+                emit({
+                  _tag: "ProviderError",
+                  threadId,
+                  message: serverMessages()("adapter.claudeModelFailed", { reason }),
+                }),
             }),
           );
         });
@@ -698,7 +711,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                 emit({
                   _tag: "ProviderError",
                   threadId,
-                  message: `推論レベルの変更に失敗しました: ${reason}`,
+                  message: serverMessages()("adapter.claudeEffortFailed", { reason }),
                 }),
             }),
           );
@@ -737,7 +750,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                       if (msg.subtype === "success" && !msg.is_error) return msg.result;
                       throw new Error(msg.subtype === "success" ? msg.result : msg.errors.join("\n") || msg.subtype);
                     }
-                    throw new Error("Claude が応答せずに終了しました");
+                    throw new Error(serverMessages()("adapter.claudeNoResponse"));
                   },
                   catch: (err) => new TextGenerationFailed({ message: String(err) }),
                 }),
@@ -747,14 +760,14 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           explained((message) => new TextGenerationFailed({ message })),
           Effect.timeoutOrElse({
             duration: textGenerationTimeout,
-            orElse: () => Effect.fail(new TextGenerationFailed({ message: "Claude の応答がタイムアウトしました" })),
+            orElse: () => Effect.fail(new TextGenerationFailed({ message: serverMessages()("adapter.claudeTimeout") })),
           }),
         );
 
         /** Asks a Claude process that gets no prompt, so it saves no session and costs nothing. */
         const withProbe = <A, E extends { readonly message: string }>(
           cwd: string,
-          what: string,
+          what: () => string,
           failed: (message: string) => E,
           ask: (query: Query) => Promise<A>,
           options: Options = {},
@@ -772,7 +785,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
               ({ query }) =>
                 Effect.tryPromise({
                   try: () => ask(query),
-                  catch: (err) => failed(`Claude の${what}を取得できませんでした: ${String(err)}`),
+                  catch: (err) => failed(serverMessages()("adapter.claudeFetchFailed", { what: what(), error: String(err) })),
                 }),
               ({ input, query }) =>
                 Effect.sync(() => {
@@ -784,7 +797,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             explained(failed),
             Effect.timeoutOrElse({
               duration: "15 seconds",
-              orElse: () => Effect.fail(failed(`Claude の${what}の取得がタイムアウトしました`)),
+              orElse: () => Effect.fail(failed(serverMessages()("adapter.claudeFetchTimeout", { what: what() }))),
             }),
           );
 
@@ -803,7 +816,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
 
           const raw = yield* withProbe(
             process.cwd(),
-            "モデル一覧",
+            () => serverMessages()("adapter.whatModels"),
             (message) => new ProviderModelsFetchError({ message }),
             (query) => query.supportedModels(),
             signInOnly,
@@ -816,7 +829,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
           // may run, which `supportedCommands` leaves out.
           const { commands, skills } = yield* withProbe(
             cwd,
-            "スキル一覧",
+            () => serverMessages()("adapter.whatSkills"),
             (message) => new ProviderSkillsFailed({ provider: "claude", message }),
             async (query) => ({
               commands: await query.supportedCommands(),
@@ -837,7 +850,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
         const usageFailed = (message: string) => new UsageReadFailed({ message });
         const askUsage = (query: Query) =>
           query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true });
-        const probeUsage = withProbe(process.cwd(), "使用量", usageFailed, askUsage, signInOnly);
+        const probeUsage = withProbe(process.cwd(), () => serverMessages()("adapter.whatUsage"), usageFailed, askUsage, signInOnly);
         const readUsage = Effect.gen(function* () {
           // Reuse a running Claude process when one is open rather than spawning another.
           const open = [...sessions.values()].filter((s) => !s.closed);
@@ -846,12 +859,12 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
             existing !== undefined
               ? yield* Effect.tryPromise({
                   try: () => askUsage(existing.query),
-                  catch: (err) => usageFailed(`Claude の使用量を取得できませんでした: ${String(err)}`),
+                  catch: (err) => usageFailed(serverMessages()("adapter.claudeUsageFailed", { error: String(err) })),
                 }).pipe(
                   explained(usageFailed),
                   Effect.timeoutOrElse({
                     duration: "15 seconds",
-                    orElse: () => Effect.fail(usageFailed("Claude の使用量の取得がタイムアウトしました")),
+                    orElse: () => Effect.fail(usageFailed(serverMessages()("adapter.claudeUsageTimeout"))),
                   }),
                   Effect.catchIf(
                     () => existing.closed,
@@ -969,11 +982,12 @@ function buildClaudeApprovalOptions(
     return undefined;
   }
 
-  let allowAlwaysLabel = "常に許可";
+  const t = serverMessages();
+  let allowAlwaysLabel = t("approval.allowAlways");
   if (suggestions.every((u) => u.destination === "session")) {
-    allowAlwaysLabel = "このセッションで許可";
+    allowAlwaysLabel = t("approval.allowSession");
   } else if (suggestions.length === 1 && suggestions[0]?.type === "setMode") {
-    allowAlwaysLabel = `許可 (${suggestions[0].mode})`;
+    allowAlwaysLabel = t("approval.allowMode", { mode: suggestions[0].mode });
   }
 
   const parts: Array<string> = [];
@@ -986,21 +1000,21 @@ function buildClaudeApprovalOptions(
         .join(", ");
       if (rules !== "") parts.push(rules);
     } else if (u.type === "setMode") {
-      parts.push(`モードを ${u.mode} に切り替え`);
+      parts.push(t("approval.switchMode", { mode: u.mode }));
     } else if (u.type === "addDirectories" && u.directories.length > 0) {
-      parts.push(`ディレクトリを追加: ${u.directories.join(", ")}`);
+      parts.push(t("approval.addDirectories", { directories: u.directories.join(", ") }));
     }
   }
   const description = parts.length > 0 ? parts.join("; ") : undefined;
 
   return [
-    { id: "allow_once", label: "今回のみ許可", kind: "allow_once" },
+    { id: "allow_once", label: t("approval.allowOnce"), kind: "allow_once" },
     {
       id: "allow_always",
       label: allowAlwaysLabel,
       kind: "allow_always",
       ...(description !== undefined ? { description } : {}),
     },
-    { id: "deny", label: "拒否", kind: "reject_once" },
+    { id: "deny", label: t("approval.rejectOnce"), kind: "reject_once" },
   ];
 }

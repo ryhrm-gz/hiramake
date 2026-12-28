@@ -1,5 +1,6 @@
 import { Context, Effect, FileSystem, Layer, Path, Schema, Semaphore, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { serverMessages } from "../host/ServerLanguage";
 import type {
   GitBranchFile,
   GitDiffScope,
@@ -1032,7 +1033,7 @@ export class Git extends Context.Service<
         const result = yield* run(cwd, args, { prompt: "askpass" }).pipe(
           Effect.timeoutOrElse({
             duration: pushTimeout,
-            orElse: () => Effect.fail(new GitError({ message: "プッシュがタイムアウトしました" })),
+            orElse: () => Effect.fail(new GitError({ message: serverMessages()("git.pushTimeout") })),
           }),
         );
         // What a hook or the server refuses reads "[remote rejected]" instead.
@@ -1054,7 +1055,7 @@ export class Git extends Context.Service<
               if (!hadMerge && (yield* inMerge)) yield* runChecked(cwd, ["merge", "--abort"]);
             }).pipe(Effect.catch((err) => Effect.logWarning(`Could not abort the merge in ${cwd}: ${err.message}`))),
           ),
-          Effect.mapError((err) => new GitError({ message: `${cwd} でマージできませんでした: ${err.message}` })),
+          Effect.mapError((err) => new GitError({ message: serverMessages()("git.mergeFailed", { cwd, message: err.message }) })),
         );
       });
 
@@ -1120,7 +1121,7 @@ export class Git extends Context.Service<
         const result = yield* run(cwd, args, { prompt: "nobody" }).pipe(
           Effect.timeoutOrElse({
             duration: fetchTimeout,
-            orElse: () => Effect.fail(new GitError({ message: "フェッチがタイムアウトしました" })),
+            orElse: () => Effect.fail(new GitError({ message: serverMessages()("git.fetchTimeout") })),
           }),
         );
         yield* check(args)(result);

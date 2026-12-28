@@ -312,9 +312,9 @@ test("without Claude Code a thread does not start, and one from before does not 
 
     const refused = yield* Effect.flip(start);
     expect(refused).toMatchObject({ _tag: "ProviderUnavailable", provider: "claude" });
-    expect(refused.message).toContain("Claude Code が見つかりません");
+    expect(refused.message).toContain("Claude Code was not found");
     const { providers } = yield* client.listProviderModels();
-    expect(providers.find((p) => p.provider === "claude")?.error).toContain("Claude Code が見つかりません");
+    expect(providers.find((p) => p.provider === "claude")?.error).toContain("Claude Code was not found");
     expect(paths).toEqual([]);
 
     // Once it is there no restart is needed, and it is the one that runs.
@@ -758,7 +758,7 @@ test("crash recovery closes stale threads on startup and allows resuming from SQ
         threadId: crashedThreadId,
         turnId: "turn-crash",
         status: "interrupted",
-        error: "サーバーが再起動されました",
+        error: "Server was restarted",
       });
 
       const turnStart = feed.events.length;
@@ -1493,14 +1493,14 @@ test("claude suggestions emit ApprovalRequested.options and return updatedPermis
     yield* client.sendTurn({ params: { threadId }, payload: { text: "check git" } });
     const approval = yield* Effect.promise(() => feed.waitFor((e) => e._tag === "ApprovalRequested"));
     expect(approval.options).toEqual([
-      { id: "allow_once", label: "今回のみ許可", kind: "allow_once" },
+      { id: "allow_once", label: "Allow once", kind: "allow_once" },
       {
         id: "allow_always",
-        label: "このセッションで許可",
+        label: "Allow for this session",
         kind: "allow_always",
         description: "Bash(git:*)",
       },
-      { id: "deny", label: "拒否", kind: "reject_once" },
+      { id: "deny", label: "Deny", kind: "reject_once" },
     ]);
 
     yield* client.respondToApproval({
@@ -1781,9 +1781,9 @@ test("a mode, model or effort Claude refuses leaves the thread as it was, with t
 
     const { events } = yield* client.getThreadEvents({ params, query: { after: 0 } });
     expect(events.map(({ event }) => event).filter((event) => event._tag !== "ThreadStarted")).toEqual([
-      { _tag: "ProviderError", threadId, message: "権限モードの変更に失敗しました: mode not allowed" },
-      { _tag: "ProviderError", threadId, message: "モデルの変更に失敗しました: no such model" },
-      { _tag: "ProviderError", threadId, message: "推論レベルの変更に失敗しました: no such effort" },
+      { _tag: "ProviderError", threadId, message: "Failed to change permission mode: mode not allowed" },
+      { _tag: "ProviderError", threadId, message: "Failed to change model: no such model" },
+      { _tag: "ProviderError", threadId, message: "Failed to change effort level: no such effort" },
     ]);
   });
   await Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(testServer({ query: refusingQuery }))));
@@ -2316,7 +2316,7 @@ test("what a thread takes of Claude's context is told as it grows, and so is tha
     expect(known()[1]).toMatchObject({ usedTokens: 24_000 });
 
     claude.say({ type: "system", subtype: "status", status: null, compact_result: "failed", compact_error: "too short" });
-    expect(yield* waitFor("ProviderError")).toMatchObject({ message: "会話を圧縮できませんでした: too short" });
+    expect(yield* waitFor("ProviderError")).toMatchObject({ message: "Could not compact conversation: too short" });
     claude.result([0]);
     yield* waitFor("TurnCompleted");
     expect(tags().filter((tag) => tag === "ContextUpdated")).toHaveLength(2);

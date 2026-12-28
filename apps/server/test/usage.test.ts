@@ -47,7 +47,7 @@ test("Claude's limits are read, with those of single models", async () => {
 
 test("an answer of Claude's in another form is an error, not no usage", async () => {
   const error = await Effect.runPromise(Effect.flip(claudeUsageWindows({ rate_limits: { five_hour: 12 } })));
-  expect(error.message).toContain("形式が変わった");
+  expect(error.message).toContain("data format changed");
 });
 
 const answer = {
@@ -102,7 +102,7 @@ test("without a quota Antigravity has no limits, and otherwise says why they can
     (await Effect.runPromise(Effect.flip(read))).message;
   expect(await message(failing('Error: unexpected argument "usage"'))).toContain("agy update");
   expect(await message(failing("offline\n"))).toEndWith(": offline");
-  expect(await message(antigravityUsageWindows({ exitCode: 0, stdout: "hello", stderr: "" }))).toContain("形式");
+  expect(await message(antigravityUsageWindows({ exitCode: 0, stdout: "hello", stderr: "" }))).toContain("format");
 });
 
 test("Antigravity's limits are asked of the user's own agy", async () => {

@@ -22,6 +22,7 @@ import {
   type PullRequestReview,
 } from "@hiramake/protocol";
 import { type CommandOutput, collectOutput } from "../host/collectOutput";
+import { serverMessages } from "../host/ServerLanguage";
 import { plain } from "../providers/notifications";
 import { Git } from "./Git";
 
@@ -432,7 +433,7 @@ export class GitHub extends Context.Service<
       const collect = Effect.fn("GitHub.collect")(
         function* (args: ReadonlyArray<string>, { cwd, input }: { readonly cwd?: string; readonly input?: string }) {
           if (Bun.which(gh) === null) {
-            return yield* new GitHubError({ problem: "notInstalled", message: `${gh} が見つかりません` });
+            return yield* new GitHubError({ problem: "notInstalled", message: serverMessages()("github.notInstalled", { gh }) });
           }
           return yield* collectOutput(
             spawner,
@@ -445,7 +446,7 @@ export class GitHub extends Context.Service<
           ).pipe(Effect.timeout(TIMEOUT));
         },
         Effect.catchTag("TimeoutError", () =>
-          Effect.fail(new GitHubError({ problem: "unreachable", message: "GitHub から応答がありません" })),
+          Effect.fail(new GitHubError({ problem: "unreachable", message: serverMessages()("github.unreachable") })),
         ),
         Effect.catchTag("PlatformError", ({ message }) =>
           Effect.fail(new GitHubError({ problem: "unreachable", message })),
@@ -466,7 +467,7 @@ export class GitHub extends Context.Service<
       });
 
       const unreadable = (err: { readonly message: string }) =>
-        new GitHubError({ problem: "unreachable", message: `gh の出力を読めませんでした: ${err.message}` });
+        new GitHubError({ problem: "unreachable", message: serverMessages()("github.parseFailed", { message: err.message }) });
 
       /** Takes from an answer whether `host` is still to be asked. Returns until when it is not, if it has refused. */
       const pace = Effect.fnUntraced(function* (host: string, headers: ReadonlyMap<string, string>, refused: boolean) {
@@ -570,7 +571,7 @@ export class GitHub extends Context.Service<
         if (background && until > (yield* Clock.currentTimeMillis)) {
           return yield* new GitHubError({
             problem: "rateLimited",
-            message: "GitHub への問い合わせを控えています",
+            message: serverMessages()("github.rateLimited"),
             retryAt: until,
           });
         }

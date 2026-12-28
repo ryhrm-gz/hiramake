@@ -7,6 +7,7 @@ import {
   type Resources,
   type WorkspaceState,
 } from "@hiramake/protocol";
+import { serverMessages } from "./ServerLanguage";
 
 /** What the owners of the processes are called, as the sidebar and the tabs have it. */
 export const resourceNames = (
@@ -24,7 +25,7 @@ export const resourceNames = (
         .sort((a, b) => b.createdSeq - a.createdSeq)
         .map((worktree) => ({
           path: worktree.path,
-          label: worktree.title ?? (hasInitialBranch(worktree) ? "新しい Worktree" : worktree.branch),
+          label: worktree.title ?? (hasInitialBranch(worktree) ? serverMessages()("common.newWorktree") : worktree.branch),
           project: projectName(project),
         })),
     ]),
@@ -36,7 +37,7 @@ export const resourceNames = (
         const path = worktreeId === null ? listed.get(projectId)?.cwd : worktree?.path;
         return {
           threadId,
-          title: (title ?? "新しいスレッド").toWellFormed(),
+          title: (title ?? serverMessages()("common.newThread")).toWellFormed(),
           provider,
           path: path === undefined || worktree?.removed === true || !listed.has(projectId) ? null : path,
           status: stopped ? "stopped" : status,

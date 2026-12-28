@@ -1,4 +1,6 @@
+import type { Language } from "@hiramake/i18n";
 import type { ArtifactResized } from "@hiramake/protocol/artifact";
+import { serverMessages } from "../host/ServerLanguage";
 import theme from "../../../web/src/styles/theme.css" with { type: "text" };
 import chart from "./chart.js" with { type: "text" };
 
@@ -61,6 +63,5 @@ export const artifactPage = (html: string, head = ""): string =>
   `<!doctype html><meta charset="utf-8">${head}<style>${PAGE_STYLES}</style><script>${REPORT_HEIGHT}</script>${CALLS_CHART.test(html) ? CHART : ""}${html}`;
 
 /** What a frame shows whose page is gone, as when another thread's was named. */
-export const MISSING_ARTIFACT = artifactPage(
-  '<p style="margin:0;color:var(--color-tx-2)">この表示はもうありません。</p>',
-);
+export const missingArtifactPage = (lang?: Language): string =>
+  artifactPage(`<p style="margin:0;color:var(--color-tx-2)">${serverMessages(lang)("artifact.expired")}</p>`);

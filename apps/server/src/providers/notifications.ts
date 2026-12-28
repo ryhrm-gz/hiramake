@@ -13,6 +13,7 @@ import {
   type WaitingThreads,
   type WorkspaceState,
 } from "@hiramake/protocol";
+import { serverMessages } from "../host/ServerLanguage";
 
 interface State {
   readonly workspace: WorkspaceState;
@@ -66,11 +67,15 @@ const named = (workspace: WorkspaceState, thread: ThreadState) => {
   const project = workspace.projects.get(projectId);
   const worktree = worktreeId === null ? undefined : workspace.worktrees.get(worktreeId);
   const branch =
-    worktree === undefined ? project?.branch : hasInitialBranch(worktree) ? "新しい Worktree" : worktree.branch;
+    worktree === undefined
+      ? project?.branch
+      : hasInitialBranch(worktree)
+        ? serverMessages()("common.newWorktree")
+        : worktree.branch;
   const name = project === undefined ? null : projectName(project);
   return {
     threadId,
-    title: (title ?? "新しいスレッド").toWellFormed(),
+    title: (title ?? serverMessages()("common.newThread")).toWellFormed(),
     place: [name, branch].filter((part) => part != null).join(" · "),
   };
 };
@@ -141,7 +146,7 @@ const requestText = ({
   input,
   reason,
 }: Extract<AppEvent, { readonly _tag: "ApprovalRequested" }>): string => {
-  if (toolName === "ExitPlanMode") return "プランの確認";
+  if (toolName === "ExitPlanMode") return serverMessages()("notification.reviewPlan");
   const target = Option.map(decodeTarget(input), (found) => Object.values(found)[0]);
   const detail = Option.getOrElse(target, () => reason);
   return detail === undefined ? toolName : `${toolName}: ${detail}`;

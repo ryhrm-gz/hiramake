@@ -305,7 +305,7 @@ test("tells once how the checks went", () =>
       expect(yield* see(passed)).toEqual([]);
       expect(yield* see(passed, running)).toEqual([]);
       expect(yield* see(passed)).toEqual([]);
-      expect(yield* see(passed)).toEqual(["checksPassed: 1 件のチェックが成功しました"]);
+      expect(yield* see(passed)).toEqual(["checksPassed: 1 check passed"]);
       expect(yield* see(passed)).toEqual([]);
 
       expect(yield* see(passed, running)).toEqual([]);

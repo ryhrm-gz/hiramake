@@ -1,4 +1,5 @@
 import { Clock, Context, Effect, Equal, Layer, PubSub, Schedule, Semaphore, Stream } from "effect";
+import { serverMessages } from "../host/ServerLanguage";
 import {
   actionsRunOf,
   checksState,
@@ -375,5 +376,7 @@ const noticeText = ({ checks }: PullRequest): string => {
   const failed = checks.filter(({ status }) => status === "failed");
   return failed.length > 0
     ? plain(failed.map(({ name }) => name).join(", "))
-    : `${checks.filter(({ status }) => status === "passed").length} 件のチェックが成功しました`;
+    : serverMessages()("notification.checksPassed", {
+        count: checks.filter(({ status }) => status === "passed").length,
+      });
 };

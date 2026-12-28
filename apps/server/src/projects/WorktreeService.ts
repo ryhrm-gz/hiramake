@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { Context, type Duration, Effect, Fiber, FileSystem, Layer, Path, Scope, Semaphore } from "effect";
+import { serverMessages } from "../host/ServerLanguage";
 import {
   type AgentSettingsPatch,
   type EffortLevel,
@@ -56,7 +57,7 @@ const toProjectDirName = (name: string): string => {
 const maxNameAttempts = 10;
 
 const unsupportedEffort = (provider: ProviderKind, effort: EffortLevel) =>
-  new InvalidSettings({ message: `推論レベル「${effort}」は ${provider} ではサポートされていません` });
+  new InvalidSettings({ message: serverMessages()("settings.unsupportedEffort", { effort, provider }) });
 
 const checkModelChoice = ({ provider, model, effort }: ModelChoice) =>
   effort !== null && !ProviderEffortLevels[provider].includes(effort)
@@ -190,7 +191,7 @@ export class WorktreeService extends Context.Service<
             }
             return yield* new WorktreeCreationFailed({
               projectCwd,
-              message: "未使用の Worktree 名を生成できませんでした",
+              message: serverMessages()("worktree.noUnusedName"),
             });
           },
           Semaphore.withPermits(lock, 1),
@@ -243,7 +244,7 @@ export class WorktreeService extends Context.Service<
             const { worktreeId, path: worktreePath } = worktree;
             if (removing.has(worktreeId)) {
               return Effect.fail(
-                new WorktreeRemovalFailed({ path: worktreePath, message: "すでに削除を始めています" }),
+                new WorktreeRemovalFailed({ path: worktreePath, message: serverMessages()("worktree.alreadyRemoving") }),
               );
             }
             removing.add(worktreeId);
@@ -383,7 +384,7 @@ export class WorktreeService extends Context.Service<
                   raw === "~" ? homedir() : raw.startsWith("~/") ? path.join(homedir(), raw.slice(2)) : raw;
                 if (!path.isAbsolute(expanded)) {
                   return yield* new InvalidSettings({
-                    message: "絶対パスか ~/ で始まるパスを入力してください。",
+                    message: serverMessages()("settings.invalidWorktreeRoot"),
                   });
                 }
                 worktreeRoot = normalizeCwd(path.normalize(expanded));
@@ -397,7 +398,7 @@ export class WorktreeService extends Context.Service<
               !branchPrefix || (yield* git.isBranchName(`${branchPrefix}x`).pipe(Effect.orElseSucceed(() => false)));
             if (!isUsable) {
               return yield* new InvalidSettings({
-                message: `「${branchPrefix}」はブランチ名の先頭に使えません。空白や ~ ^ : ? * [ \\ などの文字は使えません。`,
+                message: serverMessages()("settings.invalidBranchPrefix", { branchPrefix: branchPrefix ?? "" }),
               });
             }
 

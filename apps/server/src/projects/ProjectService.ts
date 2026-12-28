@@ -15,6 +15,7 @@ import {
   type WorkspaceState,
 } from "@hiramake/protocol";
 import { EventStore } from "../store/EventStore";
+import { serverMessages } from "../host/ServerLanguage";
 import { Git } from "../git/Git";
 import { TerminalService } from "../host/TerminalService";
 import { isProjectIcon } from "./projectIcon";
@@ -176,7 +177,7 @@ export class ProjectService extends Context.Service<
         function* (rawCwd: string, icon: ProjectIcon) {
           const { projectId, icon: before } = yield* listedProject(yield* store.workspace, rawCwd);
           if (icon !== null && !isProjectIcon(icon)) {
-            return yield* new InvalidProjectIcon({ message: "アイコンには 1 文字か小さな PNG 画像を指定してください" });
+            return yield* new InvalidProjectIcon({ message: serverMessages()("project.invalidIcon") });
           }
           if (icon !== before) yield* store.append({ _tag: "ProjectIconChanged", projectId, icon });
         },

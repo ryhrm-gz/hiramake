@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
+import { serverMessages } from "./ServerLanguage";
 
 export type ExternalActionResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
 
@@ -113,7 +114,13 @@ const runCommand = (
           const detail = stderr.trim();
           resolve({
             ok: false,
-            error: detail !== "" ? detail : `${command} が終了コード ${code ?? "不明"} で終了しました`,
+            error:
+              detail !== ""
+                ? detail
+                : serverMessages()("externalApp.exitedWithCode", {
+                    command,
+                    code: code ?? serverMessages()("externalApp.unknownCode"),
+                  }),
           });
         }
       });
@@ -139,10 +146,10 @@ const hasMacApp = (appName: string, deps: ExternalAppsDeps): boolean => {
 const validateTargetPath = (targetPath: string, deps: ExternalAppsDeps): string | ExternalActionResult => {
   // As it is: a folder's name can end in a space.
   if (!isAbsolute(targetPath)) {
-    return { ok: false, error: `パスは絶対パスで指定してください: ${targetPath}` };
+    return { ok: false, error: serverMessages()("externalApp.pathMustBeAbsolute", { targetPath }) };
   }
   if (!deps.exists(targetPath)) {
-    return { ok: false, error: `パスが存在しません: ${targetPath}` };
+    return { ok: false, error: serverMessages()("externalApp.pathMissing", { targetPath }) };
   }
   return targetPath;
 };

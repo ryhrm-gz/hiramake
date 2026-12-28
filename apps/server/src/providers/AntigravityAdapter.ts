@@ -18,6 +18,7 @@ import {
   Semaphore,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
+import { serverMessages } from "../host/ServerLanguage";
 import {
   ApprovalNotFound,
   type ApprovalOption,
@@ -241,11 +242,15 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           conn.request("session/close", { sessionId }).pipe(Effect.timeoutOption("500 millis"), Effect.ignore);
 
         /** Tells the user that `what` was not done. */
-        const reportFailure = (threadId: string, what: string) => (err: AcpError) =>
-          emit({ _tag: "ProviderError", threadId, message: `${what}に失敗しました: ${err.message}` });
+        const reportFailure = (threadId: string, what: () => string) => (err: AcpError) =>
+          emit({
+            _tag: "ProviderError",
+            threadId,
+            message: serverMessages()("adapter.actionFailed", { what: what(), message: err.message }),
+          });
 
         /** The session once it is ready, or null if it never will be, reported as a failure of `what`. */
-        const awaitReady = (s: Session, what: string) =>
+        const awaitReady = (s: Session, what: () => string) =>
           Deferred.await(s.ready).pipe(Effect.catch((err) => Effect.as(reportFailure(s.threadId, what)(err), null)));
 
         const handleUnexpectedClose = Effect.fnUntraced(function* (s: Session, err: AcpError) {
@@ -559,7 +564,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                         config = updated;
                         activeEffort = updated.effort;
                       }),
-                    onFailure: reportFailure(s.threadId, `モデル「${model}」の設定`),
+                    onFailure: reportFailure(s.threadId, () => serverMessages()("adapter.setModel", { model })),
                   }),
                 );
               }
@@ -573,7 +578,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                         Effect.sync(() => {
                           activeEffort = updated?.effort ?? effort;
                         }),
-                      onFailure: reportFailure(s.threadId, `推論レベル「${effort}」の設定`),
+                      onFailure: reportFailure(s.threadId, () => serverMessages()("adapter.setEffort", { effort })),
                     }),
                   );
                 }
@@ -586,7 +591,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                     Effect.sync(() => {
                       activeModel = model;
                     }),
-                  onFailure: reportFailure(s.threadId, `モデル「${model}」の設定`),
+                  onFailure: reportFailure(s.threadId, () => serverMessages()("adapter.setModel", { model })),
                 }),
               );
             }
@@ -602,7 +607,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                     Effect.sync(() => {
                       effectiveMode = modeId;
                     }),
-                  onFailure: reportFailure(s.threadId, "権限モードの変更"),
+                  onFailure: reportFailure(s.threadId, () => serverMessages()("adapter.changePermissionMode")),
                 }),
               );
             }
@@ -804,7 +809,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           if (!isLast) return;
           const stopReason = Predicate.isObject(result?.success) ? result.success.stopReason : undefined;
           if (s.interruptRequested || stopReason === "cancelled") yield* finishPrompts(s, "interrupted");
-          else if (stopReason === "refusal") yield* finishPrompts(s, "error", "リクエストが拒否されました");
+          else if (stopReason === "refusal") yield* finishPrompts(s, "error", serverMessages()("adapter.requestRefused"));
           else yield* finishPrompts(s, "completed");
         });
 
@@ -886,7 +891,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               if (s.closed) return;
 
               const wantBypass = permissionMode === SKIP_PERMISSIONS;
-              const ready = yield* awaitReady(s, "権限モードの変更");
+              const ready = yield* awaitReady(s, () => serverMessages()("adapter.changePermissionMode"));
               if (!ready || s.closed) return;
 
               if (wantBypass === s.skipsPermissions) {
@@ -899,7 +904,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                       s.currentPermissionMode = permissionMode;
                       return emit({ _tag: "PermissionModeChanged", threadId, permissionMode });
                     },
-                    onFailure: reportFailure(threadId, "権限モードの変更"),
+                    onFailure: reportFailure(threadId, () => serverMessages()("adapter.changePermissionMode")),
                   }),
                 );
                 return;
@@ -909,7 +914,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                 yield* emit({
                   _tag: "ProviderError",
                   threadId,
-                  message: `応答の実行中は ${SKIP_PERMISSIONS} を切り替えられません`,
+                  message: serverMessages()("adapter.cannotToggleSkipRunning", { flag: SKIP_PERMISSIONS }),
                 });
                 return;
               }
@@ -984,7 +989,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               if (s.closed) return;
               if (s.turnId !== null) return yield* new TurnInProgress({ threadId });
 
-              const ready = yield* awaitReady(s, "モデルの変更");
+              const ready = yield* awaitReady(s, () => serverMessages()("adapter.changeModel"));
               if (!ready || s.closed) return;
               if (s.activeModel === model) return;
 
@@ -998,7 +1003,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                   .pipe(
                     Effect.matchEffect({
                       onSuccess: (res) => applyConfig(s, configOf(res), { model }),
-                      onFailure: reportFailure(threadId, "モデルの変更"),
+                      onFailure: reportFailure(threadId, () => serverMessages()("adapter.changeModel")),
                     }),
                   );
                 return;
@@ -1011,7 +1016,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                       s.activeModel = model;
                       yield* emit({ _tag: "ModelChanged", threadId, model });
                     }),
-                  onFailure: reportFailure(threadId, "モデルの変更"),
+                  onFailure: reportFailure(threadId, () => serverMessages()("adapter.changeModel")),
                 }),
               );
             }),
@@ -1029,13 +1034,13 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               if (s.closed) return;
               if (s.turnId !== null) return yield* new TurnInProgress({ threadId });
 
-              const ready = yield* awaitReady(s, "推論レベルの変更");
+              const ready = yield* awaitReady(s, () => serverMessages()("adapter.changeEffort"));
               if (!ready || s.closed) return;
               if (!s.supportsConfigOptions) {
                 yield* emit({
                   _tag: "ProviderError",
                   threadId,
-                  message: "Antigravity ACP サーバーは推論レベルの変更に対応していません",
+                  message: serverMessages()("adapter.antigravityNoEffortChange"),
                 });
                 return;
               }
@@ -1050,7 +1055,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
                 .pipe(
                   Effect.matchEffect({
                     onSuccess: (res) => applyConfig(s, configOf(res), { effort }),
-                    onFailure: reportFailure(threadId, "推論レベルの変更"),
+                    onFailure: reportFailure(threadId, () => serverMessages()("adapter.changeEffort")),
                   }),
                 );
             }),
@@ -1155,7 +1160,9 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               });
               const stopReason = Predicate.isObject(result) ? result.stopReason : undefined;
               if (stopReason !== "end_turn") {
-                return yield* new AcpError({ message: `Antigravity が応答を中断しました: ${String(stopReason)}` });
+                return yield* new AcpError({
+                  message: serverMessages()("adapter.antigravityInterrupted", { stopReason: String(stopReason) }),
+                });
               }
               return text;
             }),
@@ -1164,7 +1171,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             Effect.timeoutOrElse({
               duration: textGenerationTimeout,
               orElse: () =>
-                Effect.fail(new TextGenerationFailed({ message: "Antigravity の応答がタイムアウトしました" })),
+                Effect.fail(new TextGenerationFailed({ message: serverMessages()("adapter.antigravityTimeout") })),
             }),
           );
         });
@@ -1178,7 +1185,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
               duration: "20 seconds",
               orElse: () =>
                 Effect.fail(
-                  new ProviderModelsFetchError({ message: "Antigravity のモデル一覧の取得がタイムアウトしました" }),
+                  new ProviderModelsFetchError({ message: serverMessages()("adapter.antigravityModelsTimeout") }),
                 ),
             }),
           );
@@ -1201,7 +1208,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
             Effect.mapError((err) => failed(err.message)),
             Effect.timeoutOrElse({
               duration: "20 seconds",
-              orElse: () => Effect.fail(failed("Antigravity のスキル一覧の取得がタイムアウトしました")),
+              orElse: () => Effect.fail(failed(serverMessages()("adapter.antigravitySkillsTimeout"))),
             }),
           );
         });
@@ -1211,7 +1218,7 @@ export class AntigravityAdapter extends Context.Service<AntigravityAdapter, Prov
           Effect.timeoutOrElse({
             duration: "30 seconds",
             orElse: () =>
-              Effect.fail(new UsageReadFailed({ message: "Antigravity の使用量の取得がタイムアウトしました" })),
+              Effect.fail(new UsageReadFailed({ message: serverMessages()("adapter.antigravityUsageTimeout") })),
           }),
           Effect.withSpan("AntigravityAdapter.readUsage"),
         );
@@ -1486,15 +1493,16 @@ function normalizeAcpOptionKind(option: PermissionOption): ApprovalOptionKind {
 }
 
 function defaultAcpOptionLabel(kind: ApprovalOptionKind): string {
+  const t = serverMessages();
   switch (kind) {
     case "allow_once":
-      return "今回のみ許可";
+      return t("approval.allowOnce");
     case "allow_always":
-      return "常に許可";
+      return t("approval.allowAlways");
     case "reject_once":
-      return "拒否";
+      return t("approval.rejectOnce");
     case "reject_always":
-      return "常に拒否";
+      return t("approval.rejectAlways");
   }
 }
 

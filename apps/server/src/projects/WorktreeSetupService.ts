@@ -1,6 +1,7 @@
 import { Context, Effect, FiberMap, Layer } from "effect";
 import { WorktreeNotFound, type WorktreeState, worktreeAt } from "@hiramake/protocol";
 import { EventStore } from "../store/EventStore";
+import { serverMessages } from "../host/ServerLanguage";
 import { makeCommandRunner } from "./worktreeCommand";
 
 /**
@@ -43,7 +44,7 @@ export class WorktreeSetupService extends Context.Service<
       // Any setup marked running before a restart was interrupted when the previous server stopped.
       const initialWorkspace = yield* store.workspace;
       for (const worktree of initialWorkspace.worktrees.values()) {
-        yield* reportCutOff(worktree, "サーバーの再起動によりセットアップが中断されました");
+        yield* reportCutOff(worktree, serverMessages()("worktree.setupInterruptedRestart"));
       }
 
       const execute = Effect.fn("WorktreeSetupService.execute")(function* (
@@ -91,7 +92,7 @@ export class WorktreeSetupService extends Context.Service<
         const worktree = (yield* store.workspace).worktrees.get(worktreeId);
         // The user can have started it again since.
         if (worktree === undefined || (yield* FiberMap.has(running, worktreeId))) return;
-        yield* reportCutOff(worktree, "Worktree の削除によりセットアップを中断しました");
+        yield* reportCutOff(worktree, serverMessages()("worktree.setupInterruptedRemoval"));
       });
 
       return WorktreeSetupService.of({ run, cancel, reportCancelled });

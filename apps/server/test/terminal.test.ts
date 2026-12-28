@@ -660,7 +660,7 @@ test(
         const client = yield* apiClient;
         expect(yield* Effect.flip(client.startRun({ payload: { cwd: repo, runId: "dev" } }))).toMatchObject({
           _tag: "TerminalCreationFailed",
-          message: "実行コマンドが設定されていません",
+          message: "No run command is configured",
         });
         const updates = yield* (yield* TerminalService).updates.pipe(
           Stream.take(2),

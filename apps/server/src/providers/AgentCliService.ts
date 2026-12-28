@@ -10,6 +10,7 @@ import {
   ProviderKinds,
   type ProviderUnavailable,
 } from "@hiramake/protocol";
+import { serverMessages } from "../host/ServerLanguage";
 import { CLI_NAMES, findInstalled, readVersion } from "./installed";
 
 /** The first start after an update can be slow, as macOS checks the new file. */
@@ -59,7 +60,7 @@ export class AgentCliService extends Context.Service<
               onSuccess: (version) => ({
                 provider,
                 version: version ?? null,
-                error: version === undefined ? "バージョンを確認できませんでした" : null,
+                error: version === undefined ? serverMessages()("cli.versionUnknown") : null,
               }),
               onFailure: ({ message }) => ({ provider, version: null, error: message }),
             }),
@@ -91,14 +92,16 @@ export class AgentCliService extends Context.Service<
           const executable = yield* find(provider);
           const { version: from } = yield* read(provider);
           const { exitCode, output } = yield* run(executable).pipe(
-            Effect.mapError((err) => failed(`${CLI_NAMES[provider]} を実行できませんでした: ${err.message}`)),
+            Effect.mapError((err) =>
+              failed(serverMessages()("cli.execFailed", { name: CLI_NAMES[provider], message: err.message })),
+            ),
             Effect.timeoutOrElse({
               duration: UPDATE_TIMEOUT,
-              orElse: () => Effect.fail(failed("10 分以内に終わらなかったため、アップデートを中止しました")),
+              orElse: () => Effect.fail(failed(serverMessages()("cli.updateTimedOut"))),
             }),
           );
           if (exitCode !== 0) {
-            return yield* failed(output || `アップデートが終了コード ${exitCode} で失敗しました`);
+            return yield* failed(output || serverMessages()("cli.updateFailed", { code: exitCode }));
           }
           return { from, cli: yield* read(provider), output };
         });
@@ -106,7 +109,7 @@ export class AgentCliService extends Context.Service<
         const update = Effect.fn("AgentCliService.update")((provider: ProviderKind) =>
           Effect.suspend((): Effect.Effect<AgentCliUpdate, ProviderUnavailable | AgentCliUpdateFailed> => {
             if (updating.has(provider)) {
-              return Effect.fail(new AgentCliUpdateFailed({ provider, message: "すでにアップデートを始めています" }));
+              return Effect.fail(new AgentCliUpdateFailed({ provider, message: serverMessages()("cli.updateInProgress") }));
             }
             updating.add(provider);
             return updateNow(provider).pipe(

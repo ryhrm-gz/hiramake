@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { type ProviderKind, ProviderUnavailable } from "@hiramake/protocol";
+import { serverMessages } from "../host/ServerLanguage";
 
 /** What the commands of the agents are called. */
 export const CLI_NAMES: Readonly<Record<ProviderKind, string>> = {
@@ -19,7 +20,7 @@ export const findInstalled = (provider: ProviderKind, command: string) =>
       : Effect.fail(
           new ProviderUnavailable({
             provider,
-            message: `${CLI_NAMES[provider]} が見つかりません（${command}）。インストールしてから、もう一度お試しください`,
+            message: serverMessages()("cli.notFound", { name: CLI_NAMES[provider], command }),
           }),
         );
   });

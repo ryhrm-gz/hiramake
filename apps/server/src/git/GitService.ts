@@ -1,4 +1,5 @@
 import { Cache, Context, Duration, Effect, Exit, FileSystem, Layer, Path, Semaphore, Stream } from "effect";
+import { serverMessages } from "../host/ServerLanguage";
 import {
   BaseBranchNotFound,
   type FileContent,
@@ -339,7 +340,7 @@ export class GitService extends Context.Service<
         // A submodule is listed like a file, and reading a pipe or a device would never end.
         const info = yield* fs.stat(realFile).pipe(Effect.mapError(failed));
         if (info.type !== "File") {
-          return yield* new FileReadFailed({ path: cwd, file, message: "通常のファイルではありません" });
+          return yield* new FileReadFailed({ path: cwd, file, message: serverMessages()("git.notRegularFile") });
         }
         const chunks = yield* fs
           .stream(realFile, { bytesToRead: MAX_FILE_BYTES + 1 })

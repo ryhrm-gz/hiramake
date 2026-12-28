@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { ProviderUnavailable } from "@hiramake/protocol";
+import { serverMessages } from "../host/ServerLanguage";
 import { findInstalled, readVersion } from "./installed";
 
 /** The Claude Code that the Agent SDK in `package.json` was made for (`claudeCodeVersion` in its own). */
@@ -25,7 +26,7 @@ export const makeClaudeCli = (command = "claude"): ClaudeCli => {
         Effect.flatMap((executable) => readVersion(executable, 5_000)),
         Effect.map((version) =>
           version !== undefined && Bun.semver.order(version, SDK_CLAUDE_CODE_VERSION) < 0
-            ? `${message}\nClaude Code ${version} が古いためかもしれません。${SDK_CLAUDE_CODE_VERSION} 以降に更新してください（claude update）`
+            ? serverMessages()("cli.claudeOutdated", { message, version, minVersion: SDK_CLAUDE_CODE_VERSION })
             : message,
         ),
         Effect.orElseSucceed(() => message),

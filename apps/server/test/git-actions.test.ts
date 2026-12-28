@@ -114,7 +114,7 @@ test("starts a thread in the worktree with the action's prompt and the model tha
       expect(sessions).toEqual([{ cwd: path, model: "sonnet", effort: "low" }]);
 
       const commit = (yield* startedBy("commit")).prompt;
-      expect(commit).toStartWith("# コミット\n\n## 目的\n");
+      expect(commit).toStartWith("# Commit\n\n## Goal\n");
       expect(commit).not.toContain("git push -");
       const both = yield* startedBy("commitAndPush");
       expect(both.started.model).toBeUndefined();
@@ -146,7 +146,7 @@ test("sends the prompt in a thread, after the running turn if there is one", asy
       finish();
       const started = (yield* eventsWith(threadId, "TurnStarted", 2)).filter((event) => event._tag === "TurnStarted");
       expect(started[0]?.gitAction).toBeUndefined();
-      expect(started[1]).toMatchObject({ gitAction: "commit", text: expect.stringMatching(/^# コミット\n/) });
+      expect(started[1]).toMatchObject({ gitAction: "commit", text: expect.stringMatching(/^# Commit\n/) });
 
       // With no turn to wait for, it starts one at once.
       finish();
@@ -194,9 +194,9 @@ test("the prompts name the branch, its base branch and the remote", async () => 
       // Changes that aren't committed yet are enough for a pull request.
       writeFileSync(join(path, "b.txt"), "new");
       const pullRequest = (yield* startedBy("createPullRequest")).prompt;
-      expect(pullRequest).toStartWith(`# PR を作成\n\n## 目的\n\`${branch}\` を公開し、\`main\` への`);
+      expect(pullRequest).toStartWith(`# Create PR\n\n## Goal\nPublish \`${branch}\` and create a pull request`);
       expect(pullRequest).toContain("git push --set-upstream origin HEAD");
-      expect(pullRequest).toContain(`upstream が \`origin/${branch}\`: \`git push\``);
+      expect(pullRequest).toContain(`Upstream is \`origin/${branch}\`: \`git push\``);
       expect(pullRequest).toContain("gh pr create --base main ");
     }),
   );
@@ -225,11 +225,11 @@ test("has the checks and the reviews of the open pull request seen to", async ()
       yield* refreshPullRequest({ payload: { path } });
       const url = "https://github.com/acme/app/pull/12";
       const checks = (yield* startedBy("fixChecks")).prompt;
-      expect(checks).toStartWith("# CI の失敗を修正\n");
+      expect(checks).toStartWith("# Fix CI Failures\n");
       expect(checks).toContain(`\`gh pr checks ${url}\``);
       expect(checks).toContain("git push --set-upstream origin HEAD");
       const review = (yield* startedBy("addressReview")).prompt;
-      expect(review).toStartWith("# レビューに対応\n");
+      expect(review).toStartWith("# Address Review\n");
       expect(review).toContain(`\`gh pr view ${url} --json reviews,comments\``);
       // There is one already.
       expect(yield* Effect.flip(start("createPullRequest"))).toMatchObject({ _tag: "GitActionUnavailable" });
@@ -277,7 +277,7 @@ test("takes in the base branch to resolve conflicts with it, and pushes only whe
       git(repo, "remote", "remove", "origin");
       const local = (yield* startedBy("resolveConflicts")).prompt;
       expect(local).toContain("git merge --no-edit main");
-      expect(local).toContain("- プッシュはしない。");
+      expect(local).toContain("- Do not push.");
       expect(local).not.toContain("origin");
     }),
   );
@@ -296,7 +296,7 @@ test("offers only the resolution while there are conflicts", async () => {
         expect(yield* Effect.flip(start(action))).toMatchObject({ _tag: "GitActionUnavailable", path, action });
       }
       const { prompt } = yield* startedBy("resolveConflicts");
-      expect(prompt).toStartWith("# 競合を解決\n");
+      expect(prompt).toStartWith("# Resolve Conflicts\n");
       // The merge is under way already.
       expect(prompt).not.toContain("git merge");
     }),

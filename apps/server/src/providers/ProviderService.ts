@@ -1,4 +1,5 @@
 import { Cache, Context, Duration, Effect, Exit, Fiber, FiberMap, Layer, Semaphore, Stream } from "effect";
+import { serverMessages } from "../host/ServerLanguage";
 import {
   type AppEvent,
   type AttachmentNotFound,
@@ -266,7 +267,7 @@ export class ProviderService extends Context.Service<
             threadId: thread.threadId,
             turnId: thread.activeTurnId,
             status: "interrupted",
-            error: "サーバーが再起動されました",
+            error: serverMessages()("provider.serverRestarted"),
           });
         }
         yield* store.append({ _tag: "ThreadStopped", threadId: thread.threadId });
@@ -615,7 +616,7 @@ export class ProviderService extends Context.Service<
             steerTurn(by.threadId, { text, report, outcome }).pipe(
               Effect.catch((err) => {
                 const reason = err._tag === "ProviderUnavailable" ? err.message : err._tag;
-                const message = `依頼の結果をエージェントに渡せませんでした: ${reason}`;
+                const message = serverMessages()("provider.delegateReportFailed", { reason });
                 return store.append({ _tag: "ProviderError", threadId: by.threadId, message });
               }),
               withThreadLock(by.threadId),
@@ -665,7 +666,7 @@ export class ProviderService extends Context.Service<
         yield* sendQueued(threadId, next).pipe(
           Effect.catch((err) => {
             const reason = err._tag === "ProviderUnavailable" ? err.message : err._tag;
-            const message = `キューのメッセージを送信できませんでした: ${reason}`;
+            const message = serverMessages()("provider.queueSendFailed", { reason });
             return store
               .append({ _tag: "ProviderError", threadId, message })
               .pipe(Effect.andThen(endDelegate({ threadId, turnId: null, status: "error", error: message })));

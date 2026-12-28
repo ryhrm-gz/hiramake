@@ -1,4 +1,5 @@
 import { Context, Duration, Effect, Fiber, Option, Stream } from "effect";
+import { serverMessages } from "../host/ServerLanguage";
 import { userShell } from "../host/userShell";
 
 /** Max characters kept of a command's combined stdout/stderr (tail-preserving). */
@@ -91,7 +92,10 @@ export const makeCommandRunner = Effect.gen(function* () {
               // A process group of its own, so that all the command has started can be stopped with it.
               detached: true,
             }),
-          catch: (err) => `コマンドを起動できませんでした: ${err instanceof Error ? err.message : String(err)}`,
+          catch: (err) =>
+            serverMessages()("worktree.commandSpawnFailed", {
+              message: err instanceof Error ? err.message : String(err),
+            }),
         }),
         (proc) =>
           Effect.promise(async () => {
@@ -108,16 +112,19 @@ export const makeCommandRunner = Effect.gen(function* () {
       }).pipe(Effect.forkScoped);
       const exitCode = yield* Effect.promise(() => proc.exited).pipe(Effect.timeoutOption(limit));
       if (Option.isNone(exitCode)) {
-        return `${Duration.toSeconds(limit)} 秒以内に終わらなかったため、コマンドを停止しました`;
+        return serverMessages()("worktree.commandTimedOut", { seconds: Duration.toSeconds(limit) });
       }
       yield* Fiber.join(reading).pipe(Effect.timeoutOption(OUTPUT_GRACE));
-      return exitCode.value === 0 ? null : `コマンドが終了コード ${exitCode.value} で失敗しました`;
+      return exitCode.value === 0 ? null : serverMessages()("worktree.commandFailed", { code: exitCode.value });
     }).pipe(
       Effect.scoped,
       Effect.catch((message) => Effect.succeed(message)),
     );
 
     if (buffer.length > MAX_OUTPUT_CHARS) trim();
-    return { output: omitted > 0 ? `… (先頭 ${omitted} 文字を省略)\n${buffer}` : buffer, error };
+    return {
+      output: omitted > 0 ? serverMessages()("worktree.commandOmitted", { omitted, buffer }) : buffer,
+      error,
+    };
   });
 });
