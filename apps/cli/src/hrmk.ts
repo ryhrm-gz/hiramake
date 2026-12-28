@@ -138,11 +138,18 @@ const worktreeCreate = Command.make(
       Flag.withDescription("New branch name (generated automatically if omitted)"),
       Flag.optional,
     ),
+    title: Flag.String("title").pipe(
+      Flag.withDescription(
+        "What it is for, in a few words and in the user's language (required for an agent without a prompt)",
+      ),
+      Flag.optional,
+    ),
     ...promptFlags,
     ...agentFlags,
     json,
   },
-  Effect.fnUntraced(function* ({ project, branch, prompt, file, json, ...agent }) {
+  Effect.fnUntraced(function* ({ project, branch, title, prompt, file, json, ...agent }) {
+    if (Option.isSome(title) && title.value.trim() === "") return yield* new HrmkError({ message: "Title is empty" });
     const text = yield* readPrompt({ prompt, file });
     if (text === null && Object.values(agent).some(Option.isSome)) {
       return yield* new HrmkError({
@@ -154,6 +161,7 @@ const worktreeCreate = Command.make(
         payload: {
           project: Option.getOrUndefined(project),
           branch: Option.getOrUndefined(branch),
+          title: Option.getOrUndefined(title),
           thread: text === null ? undefined : { text, ...agentOf(agent) },
         },
       }),

@@ -179,12 +179,12 @@ test("a worktree is created on the named branch, or with a thread that is told w
       const repo = yield* setup();
       const { threadId, cli } = yield* userThread(repo);
 
-      const plain = yield* cli.createWorktree({ payload: { branch: "login" } });
+      const plain = yield* cli.createWorktree({ payload: { branch: "login", title: " Login " } });
       expect(plain).toMatchObject({ branch: "login", baseBranch: "main", threadId: null });
       expect(git(plain.path, "branch", "--show-current")).toBe("login");
       // Or the first prompt in it would rename the branch.
       expect(basename(plain.path)).not.toBe("login");
-      const taken = yield* Effect.flip(cli.createWorktree({ payload: { branch: "login" } }));
+      const taken = yield* Effect.flip(cli.createWorktree({ payload: { branch: "login", title: "Login" } }));
       expect(taken.message).toContain("login");
 
       const handedOver = yield* cli.createWorktree({ payload: { thread: { text: "slow export" } } });
@@ -208,9 +208,35 @@ test("a worktree is created on the named branch, or with a thread that is told w
       expect((yield* Effect.flip(cli.discardWorktree({ payload: { path: plain.path } }))).message).toContain(
         "commits",
       );
-      const unused = yield* cli.createWorktree({ payload: {} });
+      const unused = yield* cli.createWorktree({ payload: { title: "Nothing" } });
       yield* cli.discardWorktree({ payload: { path: unused.path } });
       expect(existsSync(unused.path)).toBe(false);
+    }),
+  ));
+
+test("a worktree goes by the title it was created with, which an agent has to give if no thread will", () =>
+  run(() =>
+    Effect.gen(function* () {
+      const repo = yield* setup();
+      const { cli } = yield* userThread(repo);
+      const titleOf = (path: string) =>
+        EventStore.use(({ workspace }) => workspace).pipe(
+          Effect.map(({ worktrees }) => [...worktrees.values()].find((worktree) => worktree.path === path)?.title),
+        );
+
+      const refused = yield* Effect.flip(cli.createWorktree({ payload: { branch: "login" } }));
+      expect(refused.message).toContain("--title");
+      expect(git(repo, "worktree", "list").split("\n")).toHaveLength(1);
+
+      const { path } = yield* cli.createWorktree({ payload: { branch: "login", title: " Fix the login " } });
+      expect(yield* titleOf(path)).toBe("Fix the login");
+      const { threadId } = yield* userThread(path);
+      yield* (yield* EventStore).append({ _tag: "ThreadRenamed", threadId, title: "Something else" });
+      expect(yield* titleOf(path)).toBe("Fix the login");
+
+      // The user may start a thread in it later.
+      const user = yield* cliOf({ _tag: "Terminal", cwd: repo });
+      expect(yield* titleOf((yield* user.createWorktree({ payload: {} })).path)).toBeNull();
     }),
   ));
 

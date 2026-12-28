@@ -72,11 +72,16 @@ export class WorktreeService extends Context.Service<
   {
     /**
      * On a new branch named `branch`, which stays its name, or one that is named after the first prompt. It starts from
-     * what is checked out in the project's own folder, or in `from`, a folder or worktree of the project.
+     * what is checked out in the project's own folder, or in `from`, a folder or worktree of the project. Without a
+     * `title` it gets that of the first thread in it.
      */
     createWorktree(
       projectCwd: string,
-      options?: { readonly branch?: string | undefined; readonly from?: string | undefined },
+      options?: {
+        readonly branch?: string | undefined;
+        readonly title?: string | undefined;
+        readonly from?: string | undefined;
+      },
     ): Effect.Effect<
       { path: string; branch: string; seq: number },
       ProjectNotFound | InvalidProjectPath | NotAGitRepository | WorktreeCreationFailed
@@ -148,7 +153,7 @@ export class WorktreeService extends Context.Service<
         const createWorktree = Effect.fn("WorktreeService.createWorktree")(
           function* (
             rawCwd: string,
-            { branch: wanted, from }: Parameters<WorktreeService["Service"]["createWorktree"]>[1] = {},
+            { branch: wanted, title, from }: Parameters<WorktreeService["Service"]["createWorktree"]>[1] = {},
           ) {
             const workspace = yield* store.workspace;
             const { projectId, cwd: projectCwd } = yield* listedProject(workspace, rawCwd);
@@ -178,6 +183,7 @@ export class WorktreeService extends Context.Service<
                 projectId,
                 path: normalizeCwd(worktreePath),
                 branch,
+                title,
               });
               yield* setup.run(worktreePath).pipe(Effect.ignore);
               return { path: worktreePath, branch, seq };

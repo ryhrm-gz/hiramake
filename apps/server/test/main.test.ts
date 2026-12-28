@@ -292,7 +292,7 @@ test("an agent creates a worktree with hrmk, and can't do with its token what th
     `#!/bin/sh
 [ "$1" = --version ] && exit
 {
-  hrmk worktree create --branch by-hrmk
+  hrmk worktree create --branch by-hrmk --title 'By hrmk'
   hrmk status --json
   curl -s -o /dev/null -w '%{http_code}\\n' -H "Authorization: Bearer $HRMK_TOKEN" "$HRMK_URL/host"
   echo done

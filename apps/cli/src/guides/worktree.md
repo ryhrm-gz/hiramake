@@ -10,16 +10,16 @@ Create one only when the user explicitly asks for a new worktree or a new branch
 
 1. **Only the worktree.** You go on with the work yourself, in the folder it prints.
 
-       hrmk worktree create --branch fix/login-redirect
+       hrmk worktree create --branch fix/login-redirect --title "Fix the login redirect"
 
-   Use this when the user asks _you_ to do something in a new worktree. Your shell does not move there by itself: use the printed path in your commands and edits. Without `--branch` it gets a random name; give one that says what the work is, unless the user named it.
+   Use this when the user asks _you_ to do something in a new worktree. Your shell does not move there by itself: use the printed path in your commands and edits. Without `--branch` it gets a random name; give one that says what the work is, unless the user named it. The title is what the app lists the worktree by: a few words that say what the work is, in the user's language. It is required here.
 
 2. **The worktree and a thread that works in it.** Another agent does the work, next to this thread.
 
        hrmk worktree create --prompt "..."
        hrmk worktree create --from-file task.md
 
-   Use this only when the user also asks for another thread or agent. Read `hrmk instructions thread` first: it says how to write the prompt. The branch is named after the prompt a moment later, so `hrmk worktree list` shows its final name.
+   Use this only when the user also asks for another thread or agent. Read `hrmk instructions thread` first: it says how to write the prompt. The branch is named after the prompt a moment later, so `hrmk worktree list` shows its final name. The worktree goes by the title of that thread, so leave `--title` out.
 
 ## What it starts from
 

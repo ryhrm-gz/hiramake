@@ -80,7 +80,8 @@ test("a worktree is created with what was given, and shown as text or as JSON", 
   expect(asked).toEqual([
     { token: "Bearer callers-token", what: "POST /cli/worktrees", body: { branch: "fix/login" } },
   ]);
-  expect(JSON.parse((await hrmk(["worktree", "create", "--json"])).out)).toEqual(created);
+  expect(JSON.parse((await hrmk(["worktree", "create", "--title", "Login", "--json"])).out)).toEqual(created);
+  expect(asked[1]!.body).toEqual({ title: "Login" });
 });
 
 test("a prompt comes from the option, a file or stdin, as it was written", async () => {
@@ -103,6 +104,7 @@ test("a command that can't be meant asks the server for nothing", async () => {
   const results = await Promise.all([
     hrmk(["worktree", "create", "--prompt", "a", "--from-file", "b"]),
     hrmk(["worktree", "create", "--model", "opus"]),
+    hrmk(["worktree", "create", "--title", " "]),
     hrmk(["thread", "start"]),
     hrmk(["thread", "start", "--prompt", " "]),
     hrmk(["thread", "start", "--from-file", "folder"]),

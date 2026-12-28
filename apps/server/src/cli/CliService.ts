@@ -134,6 +134,7 @@ export class CliService extends Context.Service<
       input: {
         readonly project?: string | undefined;
         readonly branch?: string | undefined;
+        readonly title?: string | undefined;
         readonly thread?: NewThread | undefined;
       },
     ): Effect.Effect<CreatedWorktree, CommandFailed>;
@@ -281,11 +282,19 @@ export class CliService extends Context.Service<
 
       const createWorktree = Effect.fn("CliService.createWorktree")(function* (
         caller: Caller,
-        { project: named, branch, thread }: Parameters<CliService["Service"]["createWorktree"]>[1],
+        { project: named, branch, title, thread }: Parameters<CliService["Service"]["createWorktree"]>[1],
       ) {
         const from = yield* askedByUser(caller);
+        // The agent goes on in its own thread, so none in the worktree would give it a title.
+        if (from !== null && title === undefined && thread === undefined) {
+          return yield* failed(
+            "Say what the worktree is for with --title, in a few words and in the user's language: the app lists it by that",
+          );
+        }
         const project = yield* findProject(yield* store.workspace, caller, named);
-        const created = yield* worktrees.createWorktree(project.cwd, { branch }).pipe(explained);
+        const created = yield* worktrees
+          .createWorktree(project.cwd, { branch, title: title?.trim() })
+          .pipe(explained);
         const base = yield* git.baseBranch(project.cwd, created.branch).pipe(Effect.orElseSucceed(() => undefined));
         const threadId =
           thread === undefined

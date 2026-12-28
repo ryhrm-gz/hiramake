@@ -702,6 +702,8 @@ export const WorktreeCreated = Schema.TaggedStruct("WorktreeCreated", {
   projectId: Schema.String,
   path: Schema.String,
   branch: Schema.String,
+  /** What it is for, if whoever created it said so. */
+  title: Schema.optional(Schema.String),
 });
 /** The server began running the project's worktree setup in this worktree. */
 export const WorktreeSetupStarted = Schema.TaggedStruct("WorktreeSetupStarted", {
@@ -1306,8 +1308,8 @@ export const WorktreeState = Schema.Struct({
   path: Schema.String,
   branch: Schema.String,
   /**
-   * What it is for, by which it is listed: the first title that a thread in it got (`ThreadRenamed`), which stays when
-   * the thread is deleted. Null until then.
+   * What it is for, by which it is listed: the title it was created with, or else the first that a thread in it got
+   * (`ThreadRenamed`), which stays when the thread is deleted. Null until then.
    */
   title: Schema.NullOr(Schema.String),
   /** The last automatic setup run for this worktree; null when none has run, and once the worktree was removed. */
@@ -1596,14 +1598,14 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
   }
 
   if (event._tag === "WorktreeCreated") {
-    const { worktreeId, projectId, path, branch } = event;
+    const { worktreeId, projectId, path, branch, title = null } = event;
     const worktrees = new Map(state.worktrees);
     worktrees.set(worktreeId, {
       worktreeId,
       projectId,
       path,
       branch,
-      title: null,
+      title,
       setup: null,
       createdSeq: seq,
       removed: false,

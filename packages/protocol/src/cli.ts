@@ -139,6 +139,8 @@ class CliCommands extends HttpApiGroup.make("cli", { topLevel: true }).add(
     payload: Schema.Struct({
       project: Project,
       branch: Schema.optional(Schema.NonEmptyString),
+      /** What it is for, in a few words. An agent has to give one, unless a thread is started, whose title it gets. */
+      title: Schema.optional(Text),
       /** Also starts a thread in it. */
       thread: Schema.optional(Schema.Struct(NewThread)),
     }),
