@@ -31,8 +31,8 @@ test("buildPaneState sums up the threads, those that only start, the composers a
     activeKey: "new-1",
     tabs: [
       { ...quiet, key: "t1", title: "Task", provider: "antigravity", running: true },
-      { ...quiet, key: "t-new", title: "開始中…", running: true },
-      { ...quiet, key: "new-1", title: "新しいスレッド" },
+      { ...quiet, key: "t-new", title: "Starting…", running: true },
+      { ...quiet, key: "new-1", title: "New Thread" },
     ],
     focused: true,
     top: true,
@@ -42,9 +42,9 @@ test("buildPaneState sums up the threads, those that only start, the composers a
     path,
     activeKey: "changes",
     tabs: [
-      { ...quiet, key: "terminal-2", title: "ターミナル", tool: "terminal-2" },
-      { ...quiet, key: "changes", title: "変更", tool: "changes" },
-      { ...quiet, key: "terminal-5", title: "ターミナル 2", tool: "terminal-5" },
+      { ...quiet, key: "terminal-2", title: "Terminal", tool: "terminal-2" },
+      { ...quiet, key: "changes", title: "Changes", tool: "changes" },
+      { ...quiet, key: "terminal-5", title: "Terminal 2", tool: "terminal-5" },
     ],
     focused: false,
     top: false,

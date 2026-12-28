@@ -1,6 +1,8 @@
+import { type Language } from "@hiramake/i18n";
 import { type CodeLine, highlightLines } from "../../../parsers/CodeHighlighter";
 import { type DiffHunk, type DiffLineKind, type ParsedDiff, signOf } from "../../../parsers/DiffParser";
 import type { TextDiffRow } from "../../../parsers/ToolCallParser";
+import { currentLanguage, t } from "../../../services/AppLanguage";
 
 /** A line of the drawn diff: one of the file's, or a gap that stands for the unchanged lines left out. */
 export type DiffRow =
@@ -17,7 +19,8 @@ export type DiffRow =
 /** What git writes after a hunk's line numbers: the function or section the hunk is in. */
 const contextOf = (hunk: DiffHunk): string => hunk.header.replace(/^@@ .*? @@ ?/, "");
 
-const gapText = (lines: number): string => `変更のない ${lines} 行`;
+const gapText = (lines: number, uiLanguage: Language): string =>
+  t(uiLanguage)("diff.unchangedLines", { count: lines });
 
 /** Unchanged lines between the end of `previous` (or the file's start) and `hunk`. */
 const hiddenLines = (previous: DiffHunk | undefined, hunk: DiffHunk): number => {
@@ -55,7 +58,11 @@ const highlightSides = (
 };
 
 /** The rows of a whole diff, its code highlighted as `language`. */
-export const diffRows = (diff: ParsedDiff, language: string | null): ReadonlyArray<DiffRow> =>
+export const diffRows = (
+  diff: ParsedDiff,
+  language: string | null,
+  uiLanguage: Language = currentLanguage(),
+): ReadonlyArray<DiffRow> =>
   diff.hunks.flatMap((hunk, index) => {
     const rows: Array<DiffRow> = [];
     if (hunk.combined) {
@@ -64,7 +71,7 @@ export const diffRows = (diff: ParsedDiff, language: string | null): ReadonlyArr
       const hidden = hiddenLines(diff.hunks[index - 1], hunk);
       const context = contextOf(hunk);
       if (hidden > 0) {
-        rows.push({ _tag: "Gap", text: `${gapText(hidden)}${context === "" ? "" : ` · ${context}`}` });
+        rows.push({ _tag: "Gap", text: `${gapText(hidden, uiLanguage)}${context === "" ? "" : ` · ${context}`}` });
       }
     }
     // A merge conflict's diff has a sign per parent in front of each line, so it is not code to highlight.
@@ -84,13 +91,17 @@ export const diffRows = (diff: ParsedDiff, language: string | null): ReadonlyArr
 const SIGNS = { add: "+", delete: "-", context: " " } as const;
 
 /** The rows of an edit, of which only the text that it replaces is known, not where in the file that is. */
-export const textDiffRows = (rows: ReadonlyArray<TextDiffRow>, language: string | null): ReadonlyArray<DiffRow> => {
+export const textDiffRows = (
+  rows: ReadonlyArray<TextDiffRow>,
+  language: string | null,
+  uiLanguage: Language = currentLanguage(),
+): ReadonlyArray<DiffRow> => {
   const out: Array<DiffRow> = [];
   let start = 0;
   while (start < rows.length) {
     const row = rows[start]!;
     if (row._tag === "Collapsed") {
-      out.push({ _tag: "Gap", text: gapText(row.count) });
+      out.push({ _tag: "Gap", text: gapText(row.count, uiLanguage) });
       start++;
       continue;
     }

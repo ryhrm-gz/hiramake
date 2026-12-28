@@ -3,8 +3,10 @@ import { AsyncResult } from "effect/reactivity";
 import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
 import { ProviderKind } from "@hiramake/protocol";
 import { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { LiveThread } from "../../state/LiveThread";
 import { TimelineItem, type UserMessageItem } from "../../state/Timeline";
 import { defineIcon } from "../icon/Icon";
@@ -101,6 +103,7 @@ export const TimelineList = Html.component({
   }),
   message: TimelineListMessage,
   events: TimelineEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   // A thread is first shown once its first message is sent, so that one has only just arrived.
   init: ($) => ({ rising: timelineEntries($.props.items).length <= 1, atEnd: true, returns: 0 }),
@@ -119,8 +122,9 @@ export const TimelineList = Html.component({
     Forwarded: ($, reply) => $.emit(TimelineEvents.Forwarded(reply)),
     ClickedRewind: ($, turn) => $.emit(TimelineEvents.RequestedRewind(turn)),
   },
-  view: (h, { rising, atEnd, returns }) =>
-    h.div.class("relative flex-1 min-h-0 flex flex-col").children(
+  view: (h, { rising, atEnd, returns }) => {
+    const lang = h.reads.lang;
+    return h.div.class("relative flex-1 min-h-0 flex flex-col").children(
       h.div
         .attrs({ id: h.props.shown ? TIMELINE_ID : undefined })
         .class("relative flex-1 min-h-0 flex flex-col overflow-y-auto mask-y-from-[calc(100%-20px)]")
@@ -139,9 +143,7 @@ export const TimelineList = Html.component({
               )
               .children(
                 h.props.items.length === 0
-                  ? h.div
-                      .class("px-2 py-6 text-sm text-tx-2")
-                      .children("下の入力欄からメッセージを送って作業を開始してください。")
+                  ? h.div.class("px-2 py-6 text-sm text-tx-2").children(t(lang)("thread.emptyHint"))
                   : timelineEntries(h.props.items).map((entry, index, entries) =>
                       TimelineEntryView(h, entry, {
                         steps: h.props.steps,
@@ -157,26 +159,29 @@ export const TimelineList = Html.component({
               ),
           ),
         ),
-      !atEnd && LatestButton(h),
-    ),
+      !atEnd && LatestButton(h, lang),
+    );
+  },
 });
 
 /** `div`: the button over the timeline's end that goes back there. */
-const LatestButton = (h: Html.H<TimelineListMessage>) =>
-  h.div
+const LatestButton = (h: Html.H<TimelineListMessage>, language?: Language) => {
+  const label = t(language)("thread.scrollToLatest");
+  return h.div
     .key("latest")
     .class("absolute bottom-3 inset-x-0 mx-auto w-fit", arrivingCardClass)
     .children(
       withTip(h, {
         key: "latest",
-        label: "最新へ移動",
+        label,
         side: "top",
         trigger: Button(h, { onPress: TimelineListMessage.ClickedLatest() })
-          .attr("aria-label", "最新へ移動")
+          .attr("aria-label", label)
           .class(floatingIconButtonClass)
           .children(DownIcon(h)),
       }),
     );
+};
 
 const ThreadTimelineMessage = UiSchema.TaggedEnum({
   ClickedSubagent: { toolUseId: Schema.String },
@@ -228,6 +233,7 @@ export const ThreadTimeline = Html.component({
   model: Schema.Null,
   message: ThreadTimelineMessage,
   events: TimelineEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
   queries: {
     items: { query: LiveThread, args: ({ props }) => ({ threadId: props.threadId }) },
   },
@@ -240,15 +246,17 @@ export const ThreadTimeline = Html.component({
     Forwarded: ($, reply) => $.emit(TimelineEvents.Forwarded(reply)),
     ClickedRewind: ($, turn) => $.emit(TimelineEvents.RequestedRewind(turn)),
   },
-  view: (h) =>
-    AsyncResult.match(h.queries.items, {
-      onInitial: () => LoadingState(h, "スレッドを読み込み中…"),
-      onFailure: () => CenterState(h, { text: "スレッドを読み込めませんでした。", alert: true }),
+  view: (h) => {
+    const lang = h.reads.lang;
+    const tr = t(lang);
+    return AsyncResult.match(h.queries.items, {
+      onInitial: () => LoadingState(h, tr("thread.loading")),
+      onFailure: () => CenterState(h, { text: tr("thread.loadFailed"), alert: true }),
       onSuccess: ({ value: items }) => {
         const { threadId, provider, cwd, activeTurnId, subagent, mentionable, threads, shown, rewindable } = h.props;
-        const steps = subagentSteps(items, cwd);
+        const steps = subagentSteps(items, cwd, lang);
         const shared = { threadId, steps, provider, cwd, activeTurnId, mentionable, threads };
-        const inSubagent = subagent === null ? null : subagentItems(items, subagent);
+        const inSubagent = subagent === null ? null : subagentItems(items, subagent, lang);
         return h.div.class("flex-1 min-h-0 flex flex-col").children(
           h.div
             .key("own")
@@ -268,7 +276,8 @@ export const ThreadTimeline = Html.component({
             }),
         );
       },
-    }),
+    });
+  },
 });
 
 const stepOf = (item: TimelineItem, steps: { readonly [toolUseId: string]: string }): string | undefined =>

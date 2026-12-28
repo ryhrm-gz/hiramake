@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect";
 import { Command, Query } from "effect/ui";
 import { TerminalInfo } from "@hiramake/protocol";
 import { HiramakeClient } from "./HiramakeClient";
+import { t } from "./AppLanguage";
 import { CommandError, formatApiError, orCommandError } from "./Commands";
 
 export class WorktreeTerminals extends Query.Service<WorktreeTerminals>()("hiramake/web/WorktreeTerminals", {
@@ -58,7 +59,7 @@ export class StartRun extends Command.Service<StartRun>()("hiramake/web/StartRun
               new CommandError({
                 message:
                   err._tag === "TerminalCreationFailed"
-                    ? `実行コマンドを開始できませんでした: ${err.message}`
+                    ? t()("run.startFailed", { message: err.message })
                     : formatApiError(err),
               }),
           ),

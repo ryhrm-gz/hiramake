@@ -26,7 +26,7 @@ test("WorktreeSetupBanner shows running and failed setups, stays quiet when comp
     });
     running
       .expect(HtmlLocator.role("status"))
-      .toHaveText(/Worktree をセットアップ中…/)
+      .toHaveText(/Setting up worktree…/)
       .expect(HtmlLocator.role("status"))
       .toHaveText(/bun install/);
 
@@ -59,9 +59,9 @@ test("WorktreeSetupBanner shows running and failed setups, stays quiet when comp
       .toHaveText(/コマンドが終了コード 1 で失敗しました/)
       .expect(Locator.text("error: missing package"))
       .toExist()
-      .click(HtmlLocator.role("button", { name: "再実行" }))
+      .click(HtmlLocator.role("button", { name: "Re-run" }))
       .emitted(WorktreeSetupBannerEvents.ClickedRerun())
-      .click(HtmlLocator.role("button", { name: "セットアップのエラーを閉じる" }))
+      .click(HtmlLocator.role("button", { name: "Dismiss setup error" }))
       .emitted(WorktreeSetupBannerEvents.ClickedDismiss());
   }).pipe(Effect.scoped, Effect.runSync);
 });

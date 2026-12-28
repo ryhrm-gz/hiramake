@@ -55,30 +55,30 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
     s.expect(HtmlLocator.role("button", { name: /^Antigravity/ }))
       .toHaveAttribute("aria-current", "true")
       .expect(HtmlLocator.role("button", { name: /^Claude/ }))
-      .toHaveText(/削除済み Worktree old/)
-      .expect(HtmlLocator.role("img", { name: "未読" }))
+      .toHaveText(/Deleted worktree old/)
+      .expect(HtmlLocator.role("img", { name: "Unread" }))
       .toExist();
     // Not while the user has the thread before them.
     s.props(
       buildThreadHistoryProps(workspace, entry, { shownThreadId: "t-kept", canDelete: true, watchedThreads: ["t-kept"] }),
     )
-      .expect(HtmlLocator.role("img", { name: "未読" }))
+      .expect(HtmlLocator.role("img", { name: "Unread" }))
       .toBeAbsent();
     expect(s.all(HtmlLocator.role("listitem")).map((item) => Locator.textOf(item))).toEqual([
-      "実行中",
-      "削除済み Worktree old12 分前",
+      "Running",
+      "Deleted worktree old12 min ago",
     ]);
     expect(childProps(s, NameText, "t-recent")).toEqual({ text: "Latest task", naming: true });
     expect(childProps(s, NameText, "t-kept")).toEqual({ text: "Kept task", naming: false });
     s.click(HtmlLocator.role("button", { name: /^Claude/ }))
       .emitted(ThreadHistoryEvents.OpenedThread({ threadId: "t-kept" }))
-      .click(HtmlLocator.role("button", { name: "スレッド Kept task を削除" }))
+      .click(HtmlLocator.role("button", { name: "Delete thread Kept task" }))
       .emitted(ThreadHistoryEvents.ClickedDelete({ threadId: "t-kept" }))
       .props(buildThreadHistoryProps(workspace, entry, { shownThreadId: null, canDelete: false, watchedThreads: [] }))
-      .expect(HtmlLocator.role("button", { name: "スレッド Kept task を削除" }))
+      .expect(HtmlLocator.role("button", { name: "Delete thread Kept task" }))
       .toBeDisabled()
       .props(buildThreadHistoryProps(makeWorkspace(), entry, { shownThreadId: null, canDelete: true, watchedThreads: [] }))
-      .expect(Locator.text("この Worktree にはまだスレッドがありません"))
+      .expect(Locator.text("No threads in this worktree yet"))
       .toExist();
   }).pipe(Effect.scoped, Effect.runSync);
 });
@@ -86,19 +86,20 @@ test("ThreadHistory lists the worktree's threads, marks the one shown, and repor
 const NOW = "2026-12-27T10:00:00.000Z";
 
 test.each([
-  ["2026-12-27T10:00:30.000Z", "今日", "たった今"],
-  ["2026-12-27T00:00:00.000Z", "今日", "10 時間前"],
-  ["2026-12-26T23:59:00.000Z", "昨日", "10 時間前"],
-  ["2026-12-26T00:00:00.000Z", "昨日", "1 日前"],
+  ["2026-12-27T10:00:30.000Z", "Today", "Just now", "今日", "たった今"],
+  ["2026-12-27T00:00:00.000Z", "Today", "10 hr ago", "今日", "10 時間前"],
+  ["2026-12-26T23:59:00.000Z", "Yesterday", "10 hr ago", "昨日", "10 時間前"],
+  ["2026-12-26T00:00:00.000Z", "Yesterday", "1 day ago", "昨日", "1 日前"],
   // Less than 48 hours, but two days of the calendar.
-  ["2026-12-25T23:00:00.000Z", "過去 7 日間", "2 日前"],
-  ["2026-12-21T00:00:00.000Z", "過去 7 日間", "6 日前"],
-  ["2026-12-20T23:59:00.000Z", "過去 30 日間", "12/20"],
-  ["2026-11-28T00:00:00.000Z", "過去 30 日間", "11/28"],
-  ["2026-11-27T23:59:00.000Z", "11月", "11/27"],
-  ["2025-12-27T10:00:00.000Z", "2025年12月", "12/27"],
-])("a thread of %s is under %s, as %s", (time, group, ago) => {
+  ["2026-12-25T23:00:00.000Z", "Past 7 Days", "2 days ago", "過去 7 日間", "2 日前"],
+  ["2026-12-21T00:00:00.000Z", "Past 7 Days", "6 days ago", "過去 7 日間", "6 日前"],
+  ["2026-12-20T23:59:00.000Z", "Past 30 Days", "12/20", "過去 30 日間", "12/20"],
+  ["2026-11-28T00:00:00.000Z", "Past 30 Days", "11/28", "過去 30 日間", "11/28"],
+  ["2026-11-27T23:59:00.000Z", "November", "11/27", "11月", "11/27"],
+  ["2025-12-27T10:00:00.000Z", "December 2025", "12/27", "2025年12月", "12/27"],
+])("a thread of %s is under %s, as %s", (time, group, ago, jaGroup, jaAgo) => {
   expect([dayGroupLabel(time, NOW), agoLabel(time, NOW)]).toEqual([group, ago]);
+  expect([dayGroupLabel(time, NOW, "ja"), agoLabel(time, NOW, "ja")]).toEqual([jaGroup, jaAgo]);
 });
 
 test("ThreadHistory groups the threads by day, those at work today, and goes on with the clock", () =>
@@ -123,9 +124,9 @@ test("ThreadHistory groups the threads by day, those at work today, and goes on 
       buildThreadHistoryProps(workspace, entry, { shownThreadId: null, canDelete: true, watchedThreads: [] }),
     );
     const group = (name: string) => HtmlLocator.role("region", { name });
-    yield* p.expect(group("今日")).toHaveText("今日running実行中today2 分前");
-    yield* p.expect(group("昨日")).toHaveText("昨日yesterday1 日前");
-    yield* p.expect(group("11月")).toHaveText("11月old11/2");
+    yield* p.expect(group("Today")).toHaveText("TodayrunningRunningtoday2 min ago");
+    yield* p.expect(group("Yesterday")).toHaveText("Yesterdayyesterday1 day ago");
+    yield* p.expect(group("November")).toHaveText("Novemberold11/2");
     yield* TestClock.adjust("3 minutes");
-    yield* p.expect(group("今日")).toHaveText("今日running実行中today5 分前");
+    yield* p.expect(group("Today")).toHaveText("TodayrunningRunningtoday5 min ago");
   }).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.provide(TestClock.layer()), Effect.runPromise));

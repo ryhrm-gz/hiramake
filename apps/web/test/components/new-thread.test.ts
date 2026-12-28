@@ -92,9 +92,9 @@ test("NewThreadPanel offers the models and efforts of the settings and the catal
     const bare = { id: "new-1", cwd: "/workspace", connected: true, agentsSettings: defaultSettings.agents };
     s.props({ ...bare, modelsLoading: true });
     expect(shown().model).toBe("");
-    expect(shown().agents[0]?.models).toEqual([{ value: "", label: "読み込み中…", resolved: null }]);
+    expect(shown().agents[0]?.models).toEqual([{ value: "", label: "Loading…", resolved: null }]);
     s.props({ ...bare, modelsLoading: false });
-    expect(shown().agents[0]?.models).toEqual([{ value: "", label: "デフォルト", resolved: null }]);
+    expect(shown().agents[0]?.models).toEqual([{ value: "", label: "Default", resolved: null }]);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -194,7 +194,7 @@ test("NewThreadPanel keeps the draft and its files when the thread does not star
     });
     s.fail(StartThread, new CommandError({ message: "Provider down" })).expect(alert).toHaveText(/Provider down/);
     expect(shown().draft).toMatchObject({ text: "First line", attachments: [{ key: "a" }] });
-    s.click(HtmlLocator.role("button", { name: "エラーを閉じる" })).expect(alert).toBeAbsent();
+    s.click(HtmlLocator.role("button", { name: "Dismiss error" })).expect(alert).toBeAbsent();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -259,12 +259,12 @@ test("App submits NewThreadPanel through HiramakeClient POST /threads with initi
   const { AppTest, PlatformTest, requests } = makeApp();
   await Effect.gen(function* () {
     const play = yield* HtmlPlay.make(AppTest, {});
-    yield* play.expect(HtmlLocator.role("region", { name: "新しいスレッド" })).toExist();
+    yield* play.expect(HtmlLocator.role("region", { name: "New Thread" })).toExist();
     const composer = autoTabId("/tmp/my-app");
     yield* act(composer, ComposerAction.PickedModel({ provider: "claude", value: "sonnet" }));
     yield* act(composer, typed("Build sidebar"));
     yield* act(composer, ComposerAction.Submitted({ followUp: "steer" }));
-    yield* play.expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("スレッドを開始中…")))).toExist();
+    yield* play.expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("Starting thread…")))).toExist();
 
     expect(requests).toEqual([
       {
@@ -290,10 +290,10 @@ test("App takes a comment on a diff that covers the composer into it, and shows 
     const play = yield* HtmlPlay.make(AppTest, {
       openTabs: { ...noOpenTabs, panes: { [path]: makePanes(tabs, { lastThread: autoTabId(path) }) } },
     });
-    const panel = HtmlLocator.role("region", { name: "変更" });
+    const panel = HtmlLocator.role("region", { name: "Changes" });
     const comment = Effect.fnUntraced(function* (passage: string, text: string, send: boolean) {
       yield* play.mounted(FollowSelection, passage);
-      yield* play.click(HtmlLocator.role("button", { name: "コメント" }));
+      yield* play.click(HtmlLocator.role("button", { name: "Comment" }));
       yield* play.mounted(ShowCommentForm, CommentFormAction.Submitted({ comment: text, send }));
     });
     yield* play.expect(panel).toExist();
@@ -301,11 +301,11 @@ test("App takes a comment on a diff that covers the composer into it, and shows 
     yield* play.expect(panel).toExist();
     yield* comment("src/a.ts:2\n-b", "and this?", true);
     yield* play.expect(panel).toBeAbsent();
-    yield* play.expect(HtmlLocator.role("region", { name: "新しいスレッド" })).toExist();
+    yield* play.expect(HtmlLocator.role("region", { name: "New Thread" })).toExist();
 
     // As the app does once it has been asked.
     yield* act(autoTabId(path), ComposerAction.Submitted({ followUp: "steer" }));
-    yield* play.expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("スレッドを開始中…")))).toExist();
+    yield* play.expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("Starting thread…")))).toExist();
     expect(requests).toMatchObject([
       { body: { initialMessage: { text: "> src/a.ts:1\n> +a\n\nwhy?\n\n> src/a.ts:2\n> -b\n\nand this?" } } },
     ]);
@@ -316,10 +316,10 @@ test("App has the shown composer start a thread for a git action, with the model
   const { AppTest, PlatformTest, requests } = makeApp();
   await Effect.gen(function* () {
     const play = yield* HtmlPlay.make(AppTest, {});
-    yield* play.expect(HtmlLocator.role("region", { name: "新しいスレッド" })).toExist();
+    yield* play.expect(HtmlLocator.role("region", { name: "New Thread" })).toExist();
     yield* act(autoTabId("/tmp/my-app"), ComposerAction.PickedModel({ provider: "claude", value: "sonnet" }));
     yield* play.mounted(ShowGitButton, GitButtonAction.PickedItem({ value: "commit" }));
-    yield* play.expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("スレッドを開始中…")))).toExist();
+    yield* play.expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("Starting thread…")))).toExist();
 
     expect(requests).toEqual([
       {

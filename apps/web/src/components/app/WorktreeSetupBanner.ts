@@ -4,7 +4,9 @@ import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import alertCircleSvg from "../icon/svg/alert-circle.svg" with { type: "text" };
 import refreshSvg from "../icon/svg/refresh.svg" with { type: "text" };
+import { type Language } from "@hiramake/i18n";
 import { WorktreeSetupState } from "@hiramake/protocol";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { CloseIcon } from "../icon/glyphs";
 import { defineIcon } from "../icon/Icon";
 import { LoadingIcon } from "../icon/LoadingIcon";
@@ -44,6 +46,7 @@ export const WorktreeSetupBannerNoDeps = Html.component({
   model: Schema.Null,
   message: WorktreeSetupBannerMessage,
   events: WorktreeSetupBannerEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   init: () => null,
   update: {
@@ -51,24 +54,25 @@ export const WorktreeSetupBannerNoDeps = Html.component({
     ClickedDismiss: ($) => $.emit(WorktreeSetupBannerEvents.ClickedDismiss()),
   },
   view: (h) => {
+    const lang = h.reads.lang;
     const { setup, connected, rerunning, dismissed } = h.props;
     if (setup === null || setup.status === "completed") return View.text("");
-    if (setup.status === "running") return RunningBanner(h, setup);
+    if (setup.status === "running") return RunningBanner(h, setup, lang);
     if (dismissed) return View.text("");
-    return FailedBanner(h, setup, { connected, rerunning });
+    return FailedBanner(h, setup, { connected, rerunning }, lang);
   },
 });
 
 type H = Html.H<typeof WorktreeSetupBannerMessage.Type>;
 
 /** `div`: quiet one-line bar while the setup command runs. */
-const RunningBanner = (h: H, setup: WorktreeSetupState) => {
+const RunningBanner = (h: H, setup: WorktreeSetupState, lang?: Language) => {
   return h.div
     .attr("role", "status")
     .class("shrink-0 flex items-center gap-2 px-4 py-1.5 border-b border-ui bg-bg-2 text-xs text-tx-2")
     .children(
       LoadingIcon(h, { size: 12 }).class("text-cy"),
-      h.span.class("shrink-0 text-tx").children("Worktree をセットアップ中…"),
+      h.span.class("shrink-0 text-tx").children(t(lang)("setup.running")),
       h.span.class("min-w-0 truncate font-mono text-2xs").children(firstCommandLine(setup.command)),
     );
 };
@@ -78,8 +82,10 @@ const FailedBanner = (
   h: H,
   setup: WorktreeSetupState,
   options: { readonly connected: boolean; readonly rerunning: boolean },
-) =>
-  h.div
+  lang?: Language,
+) => {
+  const tr = t(lang);
+  return h.div
     .attr("role", "alert")
     .class("shrink-0 flex flex-col gap-2 px-4 py-2.5 border-b border-re-ui bg-re-bg text-xs text-re-tx")
     .children(
@@ -91,7 +97,7 @@ const FailedBanner = (
             h.div
               .class("min-w-0 flex flex-col gap-0.5")
               .children(
-                h.span.class("font-medium").children("Worktree のセットアップに失敗しました"),
+                h.span.class("font-medium").children(tr("setup.failed")),
                 setup.error !== null && h.span.class("wrap-anywhere").children(setup.error),
               ),
           ),
@@ -101,16 +107,17 @@ const FailedBanner = (
             onPress: WorktreeSetupBannerMessage.ClickedRerun(),
           })
             .class(buttonClass("secondary", "xs"))
-            .children(RefreshIcon(h), options.rerunning ? "再実行中…" : "再実行"),
+            .children(RefreshIcon(h), options.rerunning ? tr("setup.rerunning") : tr("setup.rerun")),
           Button(h, { onPress: WorktreeSetupBannerMessage.ClickedDismiss() })
             .class(closeButtonClass("danger"))
-            .attr("aria-label", "セットアップのエラーを閉じる")
+            .attr("aria-label", tr("setup.dismissError"))
             .children(CloseIcon(h)),
         ),
       ),
       setup.output.trim() !== "" &&
         h.details.children(
-          h.summary.class("cursor-pointer select-none underline-offset-2 hover:underline").children("出力を表示"),
+          h.summary.class("cursor-pointer select-none underline-offset-2 hover:underline").children(tr("setup.showOutput")),
           h.pre.class("mt-1.5", codeBlockClass("error")).children(setup.output),
         ),
     );
+};

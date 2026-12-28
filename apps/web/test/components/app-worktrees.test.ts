@@ -152,11 +152,11 @@ test("App goes on waiting for a new worktree while another one is removed", () =
       .childEmit(SidebarNoDeps, SidebarAction.ClickedCreateWorktree({ projectCwd: project }))
       .resolve(CreateWorktree, { path: "/Users/me/wt/new", branch: "new", seq: 3 })
       .resolve(SaveLayout, Component.noop)
-      .expect(Locator.text("読み込み中…"))
+      .expect(Locator.text("Loading…"))
       .toExist()
       .resolve(RemoveWorktree, removed)
       .resolve(SaveOpenTabs, Component.noop)
-      .expect(Locator.text("読み込み中…"))
+      .expect(Locator.text("Loading…"))
       .toExist();
   }).pipe(Effect.scoped, Effect.runSync);
 });
@@ -183,7 +183,7 @@ test("App reports a branch that could not be deleted after removing its worktree
       )
       .resolve(SaveOpenTabs, Component.noop);
     expect(childProps(s, SidebarNoDeps).error).toMatch(
-      /Worktree は削除されましたが、ブランチを削除できませんでした: .*cannot delete branch 'feat'/,
+      /Worktree was deleted, but its branch could not be deleted: .*cannot delete branch 'feat'/,
     );
   }).pipe(Effect.scoped, Effect.runSync);
 });
@@ -259,7 +259,7 @@ test("App keeps a worktree with a thread, and the project folder, when their las
       const { s, isDeleting } = yield* closeLastTab(workspaceWithNewWorktree([thread]), path);
       s.expectNone();
       expect(isDeleting()).toBe(false);
-      expect(paneState(s, path).tabs).toMatchObject([{ title: "新しいスレッド" }]);
+      expect(paneState(s, path).tabs).toMatchObject([{ title: "New Thread" }]);
     }
   }).pipe(Effect.scoped, Effect.runSync);
 });

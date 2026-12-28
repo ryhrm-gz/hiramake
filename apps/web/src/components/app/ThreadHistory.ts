@@ -2,7 +2,9 @@ import { DateTime, Effect, Schema, Stream } from "effect";
 import { Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
 import { ProviderKind, type WorkspaceState } from "@hiramake/protocol";
+import { AppLocale, t } from "../../services/AppLanguage";
 import {
   archivedWorktreeOf,
   historyForWorktree,
@@ -69,15 +71,16 @@ type H = Html.H<ThreadHistoryMessage>;
 export const buildThreadHistoryProps = (
   workspace: WorkspaceState,
   entry: WorktreeEntry,
-  { watchedThreads, ...state }: Pick<ThreadHistoryProps, "shownThreadId" | "canDelete"> & {
+  { watchedThreads, language, ...state }: Pick<ThreadHistoryProps, "shownThreadId" | "canDelete"> & {
     /** The thread the user has before them. */
     readonly watchedThreads: ReadonlyArray<string>;
+    readonly language?: Language | undefined;
   },
 ): ThreadHistoryProps => ({
   items: historyForWorktree(workspace, entry).map((thread) => ({
     threadId: thread.threadId,
     provider: thread.provider,
-    title: threadTitle(thread),
+    title: threadTitle(thread, language),
     naming: isThreadBeingNamed(workspace, thread),
     removedBranch: archivedWorktreeOf(workspace, thread)?.branch ?? null,
     approvalCount: pendingApprovalCount(workspace, thread),
@@ -105,6 +108,7 @@ export const ThreadHistory = Html.component({
   model: Schema.Struct({ now: Schema.NullOr(Schema.String) }),
   message: ThreadHistoryMessage,
   events: ThreadHistoryEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   init: () => ({ now: null }),
   subscriptions: () => [
@@ -123,20 +127,22 @@ export const ThreadHistory = Html.component({
     ClickedDeleteThread: ($, { threadId }) => $.emit(ThreadHistoryEvents.ClickedDelete({ threadId })),
   },
   view: (h, { now }) => {
+    const lang = h.reads.lang;
+    const tr = t(lang);
     const { items, shownThreadId, canDelete } = h.props;
     return h.section
-      .attr("aria-label", "スレッド履歴")
+      .attr("aria-label", tr("history.label"))
       .class("flex-1 min-h-0 flex flex-col overflow-hidden")
       .children(
         items.length === 0
-          ? CenterState(h, { text: "この Worktree にはまだスレッドがありません" })
+          ? CenterState(h, { text: tr("history.empty") })
           : now !== null &&
               h.div
                 .class("flex-1 min-h-0 overflow-y-auto px-2 pb-2")
                 .children(
                   // What is at work is so today, whenever it began.
-                  groupByDay(items, (item) => (item.running ? now : item.lastActiveAt), now).map((group) =>
-                    HistoryGroup(h, group, { now, shownThreadId, canDelete }),
+                  groupByDay(items, (item) => (item.running ? now : item.lastActiveAt), now, lang).map((group) =>
+                    HistoryGroup(h, group, { now, shownThreadId, canDelete, lang }),
                   ),
                 ),
       );
@@ -147,6 +153,7 @@ interface RowContext {
   readonly now: string;
   readonly shownThreadId: string | null;
   readonly canDelete: boolean;
+  readonly lang: Language | undefined;
 }
 
 /**
@@ -173,17 +180,18 @@ const HistoryGroup = (h: H, { label, items }: DayGroup<HistoryThreadItem>, conte
  * └─ button  DeleteThreadButton, over the status on hover
  * ```
  */
-const HistoryRow = (h: H, item: HistoryThreadItem, { now, shownThreadId, canDelete }: RowContext) => {
+const HistoryRow = (h: H, item: HistoryThreadItem, { now, shownThreadId, canDelete, lang }: RowContext) => {
   const shown = item.threadId === shownThreadId;
   return h.li
     .key(item.threadId)
     .class("group/thread relative flex items-center rounded-lg", shown ? "bg-ui" : "hover:bg-bg-2")
-    .children(OpenThreadButton(h, item, shown, now), DeleteThreadButton(h, item, canDelete));
+    .children(OpenThreadButton(h, item, shown, now, lang), DeleteThreadButton(h, item, canDelete, lang));
 };
 
 /** `button`: provider logo, title, the deleted worktree it was kept from, then how it is. */
-const OpenThreadButton = (h: H, item: HistoryThreadItem, shown: boolean, now: string) =>
-  Button(h, { onPress: ThreadHistoryMessage.ClickedThread({ threadId: item.threadId }) })
+const OpenThreadButton = (h: H, item: HistoryThreadItem, shown: boolean, now: string, lang: Language | undefined) => {
+  const tr = t(lang);
+  return Button(h, { onPress: ThreadHistoryMessage.ClickedThread({ threadId: item.threadId }) })
     .attr("aria-current", shown ? "true" : undefined)
     .class(
       "flex-1 min-w-0 h-8 flex items-center gap-2 px-2.5 rounded-lg text-left text-sm text-tx cursor-pointer",
@@ -196,43 +204,49 @@ const OpenThreadButton = (h: H, item: HistoryThreadItem, shown: boolean, now: st
         .children(NameText(h, { key: item.threadId, props: { text: item.title, naming: item.naming } })),
       item.removedBranch !== null &&
         h.span
-          .attr("title", "削除された Worktree の履歴（読み取り専用）")
+          .attr("title", tr("history.removedTooltip"))
           .class("min-w-0 truncate text-2xs text-tx-2")
-          .children(`削除済み Worktree ${item.removedBranch}`),
-      HistoryRowStatus(h, item, now),
+          .children(tr("history.removedBranch", { branch: item.removedBranch })),
+      HistoryRowStatus(h, item, now, lang),
     );
+};
 
 /**
  * `span`: how many approvals the thread waits for, that it runs, or how long ago it last did, after a dot while it is
  * unread. It makes way for the delete button on hover.
  */
-const HistoryRowStatus = (h: H, item: HistoryThreadItem, now: string) =>
-  h.span
+const HistoryRowStatus = (h: H, item: HistoryThreadItem, now: string, lang: Language | undefined) => {
+  const tr = t(lang);
+  return h.span
     .class(
       "shrink-0 min-w-5 flex items-center justify-end gap-1.5 text-2xs tabular-nums group-hover/thread:opacity-0 group-has-[[data-delete]:focus-visible]/thread:opacity-0",
       item.approvalCount > 0 ? "text-ye-tx" : "text-tx-2",
     )
     .children(
       ...(item.approvalCount > 0
-        ? [WaitingIcon(h).class("text-ye"), `承認待ち ${item.approvalCount}`]
+        ? [WaitingIcon(h).class("text-ye"), tr("history.waitingApproval", { count: item.approvalCount })]
         : item.running
-          ? [LoadingIcon(h, { size: 12 }).class("text-cy"), "実行中"]
+          ? [LoadingIcon(h, { size: 12 }).class("text-cy"), tr("common.running")]
           : [
-              item.unread && h.span.attrs({ role: "img", "aria-label": "未読" }).class("size-1.75 rounded-full bg-ye"),
-              h.time.attr("datetime", item.lastActiveAt).children(agoLabel(item.lastActiveAt, now)),
+              item.unread &&
+                h.span.attrs({ role: "img", "aria-label": tr("history.unread") }).class("size-1.75 rounded-full bg-ye"),
+              h.time.attr("datetime", item.lastActiveAt).children(agoLabel(item.lastActiveAt, now, lang)),
             ]),
     );
+};
 
-const DeleteThreadButton = (h: H, item: HistoryThreadItem, enabled: boolean) =>
-  withTip(h, {
+const DeleteThreadButton = (h: H, item: HistoryThreadItem, enabled: boolean, lang: Language | undefined) => {
+  const tr = t(lang);
+  return withTip(h, {
     key: `delete:${item.threadId}`,
-    label: "スレッドを削除",
+    label: tr("history.deleteThread"),
     trigger: Button(h, {
       props: { disabled: !enabled },
       onPress: ThreadHistoryMessage.ClickedDeleteThread({ threadId: item.threadId }),
     })
-      .attr("aria-label", `スレッド ${item.title} を削除`)
+      .attr("aria-label", tr("history.deleteThreadNamed", { title: item.title }))
       .attr("data-delete", "")
       .class(iconButtonClass(), "absolute right-1 opacity-0 focus-visible:opacity-100 group-hover/thread:opacity-100")
       .children(TrashIcon(h)),
   });
+};

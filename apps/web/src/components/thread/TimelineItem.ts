@@ -2,9 +2,11 @@ import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
 import { parseForwardedReply, parseQuotes, parseSkill, ProviderKind } from "@hiramake/protocol";
 import { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
 import type { ParsedToolInput } from "../../parsers/ToolCallParser";
+import { AppLocale, t } from "../../services/AppLanguage";
 import {
   type AssistantMessageItem,
   type ContextCompactedItem,
@@ -131,6 +133,7 @@ export const TimelineItemView = Html.component({
   model: Schema.Struct({ toolCallOpen: Schema.Boolean }),
   message: TimelineItemMessage,
   events: TimelineItemEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   init: () => ({ toolCallOpen: false }),
   update: {
@@ -146,7 +149,7 @@ export const TimelineItemView = Html.component({
         : $.model;
     },
   },
-  view: (h, { toolCallOpen }) => TimelineEntry(h, h.props, toolCallOpen),
+  view: (h, { toolCallOpen }) => TimelineEntry(h, h.props, toolCallOpen, h.reads.lang),
 });
 
 const TimelineEntry = (
@@ -173,6 +176,7 @@ const TimelineEntry = (
     readonly rewindable?: boolean | undefined;
   },
   toolCallOpen: boolean,
+  language?: Language,
 ) => {
   switch (item._tag) {
     case "UserMessage":
@@ -183,23 +187,29 @@ const TimelineEntry = (
             threads,
             onOpenThread: (threadId) => TimelineItemMessage.ClickedThread({ threadId }),
             onRewind: rewindable === true ? TimelineItemMessage.ClickedRewind() : undefined,
+            language,
           });
     case "Thinking":
-      return Thought(h, item);
+      return Thought(h, item, language);
     case "AssistantMessage":
-      return AssistantMessage(h, item, { provider, summary, threadId });
+      return AssistantMessage(h, item, { provider, summary, threadId, language });
     case "ToolCall":
       return isSubagentCall(item)
-        ? SubagentLine(h, { item, step, onPress: TimelineItemMessage.ClickedSubagent({ toolUseId: item.toolUseId }) })
-        : ToolCallFold(h, item, cwd, toolCallOpen);
+        ? SubagentLine(h, {
+            item,
+            step,
+            onPress: TimelineItemMessage.ClickedSubagent({ toolUseId: item.toolUseId }),
+            language,
+          })
+        : ToolCallFold(h, item, cwd, toolCallOpen, language);
     case "TurnSummary":
-      return TurnSummary(h, item);
+      return TurnSummary(h, item, language);
     case "ErrorNotice":
       return ErrorNotice(h, item);
     case "SessionRebuilt":
-      return SessionRebuiltNotice(h);
+      return SessionRebuiltNotice(h, language);
     case "ContextCompacted":
-      return CompactedDivider(h, item);
+      return CompactedDivider(h, item, language);
     case "Delegate":
       return DelegateLine(h, {
         props: { item, model: mentionedName(mentionable, item.delegate), cwd },
@@ -209,6 +219,7 @@ const TimelineEntry = (
       return DelegateReportLine(h, {
         item,
         onPress: TimelineItemMessage.ClickedDelegate({ threadId: item.report.threadId }),
+        language,
       });
   }
 };
@@ -220,9 +231,10 @@ const RunningMark = <M>(h: Html.H<M>, label: string) =>
     .children(LoadingIcon(h, { size: 12 }).class("text-cy"), label);
 
 /** Who sent a message in the user's place; null if they did themselves. */
-const senderLabel = ({ fromThread, delegated }: UserMessageItem): string | null => {
-  if (delegated === true) return "エージェントからの依頼";
-  return fromThread !== undefined ? "別のスレッドのエージェント" : null;
+const senderLabel = ({ fromThread, delegated }: UserMessageItem, language?: Language): string | null => {
+  const tr = t(language);
+  if (delegated === true) return tr("thread.delegatedRequest");
+  return fromThread !== undefined ? tr("thread.otherAgent") : null;
 };
 
 /**
@@ -239,16 +251,18 @@ const UserMessage = <M>(
   item: UserMessageItem,
   provider: ProviderKind,
   { onRewind, ...names }: Names<M> & { readonly onRewind?: M | undefined },
-) =>
-  h.article.class("group/entry flex flex-col items-end", userEntryClass).children(
+) => {
+  const tr = t(names.language);
+  const sender = senderLabel(item, names.language);
+  return h.article.class("group/entry flex flex-col items-end", userEntryClass).children(
     h.div.class("max-w-full", userCardClass).children(
       h.span
         .attr("data-testid", "msg-role")
-        .class(senderLabel(item) !== null ? "block mb-1 text-xs text-tx-2" : "sr-only")
-        .children(senderLabel(item) ?? "あなた"),
+        .class(sender !== null ? "block mb-1 text-xs text-tx-2" : "sr-only")
+        .children(sender ?? tr("thread.you")),
       item.attachments.length > 0 &&
         h.ul
-          .attr("aria-label", "添付ファイル")
+          .attr("aria-label", tr("thread.attachmentsLabel"))
           .class("flex flex-wrap items-end gap-2 pt-1 pb-1.5")
           .children(
             item.attachments.map((attachment) =>
@@ -260,8 +274,9 @@ const UserMessage = <M>(
           ),
       item.text !== "" && UserText(h, item.text, provider, names),
     ),
-    UserMessageFooter(h, item, onRewind),
+    UserMessageFooter(h, item, onRewind, names.language),
   );
+};
 
 /**
  * What the pointer on a user's message shows below its card. The buttons are at the card's end, as those of a reply are
@@ -275,30 +290,37 @@ const UserMessage = <M>(
  *    └─ CopyMessageButton (with any text)
  * ```
  */
-const UserMessageFooter = <M>(h: Html.H<M>, { text, at }: UserMessageItem, onRewind: M | undefined) =>
+const UserMessageFooter = <M>(
+  h: Html.H<M>,
+  { text, at }: UserMessageItem,
+  onRewind: M | undefined,
+  language?: Language,
+) =>
   h.div
     .attr("data-testid", "user-message-footer")
     .class("min-h-7", messageFooterClass)
     .children(
-      h.time.attr("datetime", at).children(clockTime(new Date(at))),
+      h.time.attr("datetime", at).children(clockTime(new Date(at), language)),
       h.span
         .class("inline-flex gap-1 -mx-1.75")
         .children(
-          onRewind !== undefined && RewindButton(h, onRewind),
+          onRewind !== undefined && RewindButton(h, onRewind, language),
           text !== "" && CopyMessageButton(h, { key: "copy", props: { text } }),
         ),
     );
 
-const RewindButton = <M>(h: Html.H<M>, onPress: M) =>
-  withTip(h, {
+const RewindButton = <M>(h: Html.H<M>, onPress: M, language?: Language) => {
+  const label = t(language)("thread.rewindHere");
+  return withTip(h, {
     key: "rewind",
-    label: "ここまで巻き戻す",
+    label,
     side: "top",
     trigger: Button(h, { onPress })
-      .attr("aria-label", "ここまで巻き戻す")
+      .attr("aria-label", label)
       .class(iconButtonClass(), "shrink-0")
       .children(BackIcon(h)),
   });
+};
 
 /**
  * `div`: what the user wrote, with a chip for the skill it starts with and for each model and thread it names, and a
@@ -353,13 +375,16 @@ const SkillChip = <M>(h: Html.H<M>, name: string, provider: ProviderKind) =>
     );
 
 /** `div`: the bulb icon and the thought, marked while it streams. */
-const Thought = <M>(h: Html.H<M>, item: ThinkingItem) =>
-  h.div.class("flex items-start gap-2 px-2 text-sm text-tx-2").children(
+const Thought = <M>(h: Html.H<M>, item: ThinkingItem, language?: Language) => {
+  const tr = t(language);
+  return h.div.class("flex items-start gap-2 px-2 text-sm text-tx-2").children(
     h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex h-5 items-center").children(ThoughtIcon(h)),
-    h.span.class("sr-only").children("思考プロセス"),
+    h.span.class("sr-only").children(tr("thread.thoughtProcess")),
     item.text !== "" && h.div.class("min-w-0 leading-5 whitespace-pre-wrap wrap-anywhere").children(item.text),
-    item.streaming && h.span.class("ml-auto shrink-0 inline-flex h-5").children(RunningMark(h, "思考中")),
+    item.streaming &&
+      h.span.class("ml-auto shrink-0 inline-flex h-5").children(RunningMark(h, tr("activity.thinkingRunning"))),
   );
+};
 
 /** `article`: the agent's (or a subagent's) reply as Markdown, straight on the page, and its footer once it is written. */
 const AssistantMessage = (
@@ -369,19 +394,22 @@ const AssistantMessage = (
     provider,
     summary,
     threadId,
+    language,
   }: {
     readonly provider: ProviderKind;
     readonly summary: TurnSummaryItem | undefined;
     readonly threadId: string | undefined;
+    readonly language?: Language | undefined;
   },
-) =>
-  h.article.class("group/entry px-2 py-1").children(
+) => {
+  const tr = t(language);
+  return h.article.class("group/entry px-2 py-1").children(
     h.span
       .attr("data-testid", "msg-role")
       .class("sr-only")
-      .children(item.parentToolUseId !== null ? "サブエージェント" : providerLabel(provider)),
+      .children(item.parentToolUseId !== null ? tr("thread.subagent") : providerLabel(provider)),
     item.text !== "" && renderMarkdown(h, item.text).attr(COMMENTABLE, ""),
-    item.streaming && h.div.class("mt-1.5 flex").children(RunningMark(h, "出力中")),
+    item.streaming && h.div.class("mt-1.5 flex").children(RunningMark(h, tr("thread.streamingOutput"))),
     !item.streaming &&
       item.text !== "" &&
       MessageFooter(h, {
@@ -390,6 +418,7 @@ const AssistantMessage = (
         onEmit: { Forwarded: (reply) => TimelineItemMessage.Forwarded(reply) },
       }),
   );
+};
 
 /** The icon of a tool call, by what it does. */
 const toolIcon = (tag: ParsedToolInput["_tag"]): IconView => {
@@ -431,14 +460,20 @@ const toolIcon = (tag: ParsedToolInput["_tag"]): IconView => {
  * └─ ToolCallBody (while open)
  * ```
  */
-const ToolCallFold = (h: Html.H<TimelineItemMessage>, item: ToolCallItem, cwd: string, open: boolean) => {
+const ToolCallFold = (
+  h: Html.H<TimelineItemMessage>,
+  item: ToolCallItem,
+  cwd: string,
+  open: boolean,
+  language?: Language,
+) => {
   const parsed = parsedToolCall(item);
   return h.details
     .attr("data-testid", "tool-call")
     .class("group/fold px-2", foldContentClass)
     .open(open)
     .on("toggle", ({ open }) => TimelineItemMessage.ToggledToolCall({ open }))
-    .children(ToolCallSummary(h, item, parsed, cwd), open && ToolCallBody(h, item, parsed, cwd));
+    .children(ToolCallSummary(h, item, parsed, cwd, language), open && ToolCallBody(h, item, parsed, cwd, language));
 };
 
 /**
@@ -448,21 +483,36 @@ const ToolCallFold = (h: Html.H<TimelineItemMessage>, item: ToolCallItem, cwd: s
  * └─ div output  ToolCallOutput
  * ```
  */
-const ToolCallBody = <M>(h: Html.H<M>, item: ToolCallItem, parsed: ParsedToolInput, cwd: string) => {
-  const sources = toolSources(item, parsed, cwd);
+const ToolCallBody = <M>(
+  h: Html.H<M>,
+  item: ToolCallItem,
+  parsed: ParsedToolInput,
+  cwd: string,
+  language?: Language,
+) => {
+  const sources = toolSources(item, parsed, cwd, language);
   return h.div.class("flex flex-col gap-2 pt-1.5 pb-1 pl-5.5").children(
-    parsed._tag === "Raw" && h.div.class("text-2xs text-tx-2").children("入力"),
-    h.div.attr(COMMENTABLE, sources.input).children(renderToolInput(h, { inputJson: item.inputJson, cwd, parsed })),
-    item.output !== null && h.div.attr(COMMENTABLE, sources.output).children(ToolCallOutput(h, item.output, item)),
+    parsed._tag === "Raw" && h.div.class("text-2xs text-tx-2").children(t(language)("thread.input")),
+    h.div
+      .attr(COMMENTABLE, sources.input)
+      .children(renderToolInput(h, { inputJson: item.inputJson, cwd, parsed, language })),
+    item.output !== null &&
+      h.div.attr(COMMENTABLE, sources.output).children(ToolCallOutput(h, item.output, item, language)),
   );
 };
 
 /** Icon, what the call does and to what, line counts, then the chevron; the status only while it runs or once it failed. */
-const ToolCallSummary = <M>(h: Html.H<M>, item: ToolCallItem, parsed: ParsedToolInput, cwd: string) => {
-  const subject = toolSubject(item, parsed, cwd);
+const ToolCallSummary = <M>(
+  h: Html.H<M>,
+  item: ToolCallItem,
+  parsed: ParsedToolInput,
+  cwd: string,
+  language?: Language,
+) => {
+  const subject = toolSubject(item, parsed, cwd, language);
   return h.summary.class("flex items-center gap-2 min-h-5 cursor-pointer text-sm text-tx-2 hover:text-tx").children(
     h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex").children(toolIcon(parsed._tag)(h)),
-    h.span.class("shrink-0 text-tx").children(toolVerb(parsed._tag).done),
+    h.span.class("shrink-0 text-tx").children(toolVerb(parsed._tag, language).done),
     subject !== null &&
       h.span
         .attr("data-testid", "tool-summary-preview")
@@ -472,13 +522,13 @@ const ToolCallSummary = <M>(h: Html.H<M>, item: ToolCallItem, parsed: ParsedTool
     parsed._tag === "Edit" &&
       LineStats(h, { additions: parsed.totalAdditions, deletions: parsed.totalDeletions }),
     h.span.attr("aria-hidden", "true").class(foldChevronClass).children(ChevronIcon(h)),
-    ToolCallStatus(h, item.status),
+    ToolCallStatus(h, item.status, language),
   );
 };
 
 /** A call that completed needs no mark, so its status is for screen readers only. */
-const ToolCallStatus = <M>(h: Html.H<M>, status: ToolCallItem["status"]) => {
-  const label = toolCallStatusLabel(status);
+const ToolCallStatus = <M>(h: Html.H<M>, status: ToolCallItem["status"], language?: Language) => {
+  const label = toolCallStatusLabel(status, language);
   switch (status) {
     case "running":
       return h.span.class("ml-auto shrink-0 inline-flex").children(RunningMark(h, label));
@@ -495,31 +545,30 @@ const ToolCallStatus = <M>(h: Html.H<M>, status: ToolCallItem["status"]) => {
  * `div`: how the turn ended, unless it completed, with its figures while the pointer is on it, and its error. A turn that
  * completed with a reply has its figures in the reply's `MessageFooter` instead.
  */
-const TurnSummary = <M>(h: Html.H<M>, item: TurnSummaryItem) =>
+const TurnSummary = <M>(h: Html.H<M>, item: TurnSummaryItem, language?: Language) =>
   h.div.class("group/entry px-2 text-sm text-tx-2").children(
     h.div.class("flex items-center gap-2.5 min-h-5").children(
-      item.status !== "completed" && h.span(turnStatusLabel(item.status)),
+      item.status !== "completed" && h.span(turnStatusLabel(item.status, language)),
       h.span
         .class("inline-flex items-center gap-2.5 text-xs tabular-nums", shownOnEntryHoverClass)
-        .children(TurnFigures(h, item)),
+        .children(TurnFigures(h, item, language)),
     ),
-    item.error !== null && h.p.attr("role", "alert").class("mt-2 py-2 px-3 wrap-anywhere", errorNoticeClass).children(item.error),
+    item.error !== null &&
+      h.p.attr("role", "alert").class("mt-2 py-2 px-3 wrap-anywhere", errorNoticeClass).children(item.error),
   );
 
 const ErrorNotice = <M>(h: Html.H<M>, item: ErrorNoticeItem) =>
   h.div.attr("role", "alert").class("py-2 px-3 wrap-anywhere", errorNoticeClass).children(item.message);
 
 /** `div`: the agent was given the conversation again, so it may have lost some of the details. */
-const SessionRebuiltNotice = <M>(h: Html.H<M>) =>
-  h.div
-    .class("px-2 text-sm text-tx-2")
-    .children("エージェント側にスレッドの記録が残っていなかったため、保存済みの履歴を渡して再開しました。");
+const SessionRebuiltNotice = <M>(h: Html.H<M>, language?: Language) =>
+  h.div.class("px-2 text-sm text-tx-2").children(t(language)("thread.sessionRebuilt"));
 
 /** `div`: a line across the column, where the agent began to go by a summary. */
-const CompactedDivider = <M>(h: Html.H<M>, { beforeTokens, afterTokens }: ContextCompactedItem) =>
+const CompactedDivider = <M>(h: Html.H<M>, { beforeTokens, afterTokens }: ContextCompactedItem, language?: Language) =>
   h.div.class("flex items-center gap-2.5 py-1 text-xs text-tx-2").children(
     h.div.attr("aria-hidden", "true").class(dividerLineClass),
-    h.span("会話を圧縮しました"),
+    h.span(t(language)("thread.compacted")),
     afterTokens !== null &&
       h.span.class("tabular-nums").children(`${formatTokens(beforeTokens)} → ${formatTokens(afterTokens)}`),
     h.div.attr("aria-hidden", "true").class(dividerLineClass),

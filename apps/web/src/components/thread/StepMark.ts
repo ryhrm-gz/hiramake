@@ -1,4 +1,5 @@
 import type { Html } from "effect/ui/html";
+import { type Language } from "@hiramake/i18n";
 import { type TodoStatus, todoStatusLabel } from "../../parsers/ToolCallParser";
 import { CloseIcon } from "../icon/glyphs";
 import { defineIcon } from "../icon/Icon";
@@ -7,10 +8,10 @@ import checkSvg from "../icon/svg/check.svg" with { type: "text" };
 const DoneIcon = defineIcon(checkSvg, { size: 14 });
 
 /** `span`: how far a step of a plan is, in the plan's card and in the call that set it. */
-export const StepMark = <M>(h: Html.H<M>, status: TodoStatus) =>
+export const StepMark = <M>(h: Html.H<M>, status: TodoStatus, language?: Language) =>
   h.span
     .class("shrink-0 inline-flex items-center justify-center size-3.5")
-    .children(mark(h, status), h.span.class("sr-only").children(todoStatusLabel(status)));
+    .children(mark(h, status), h.span.class("sr-only").children(todoStatusLabel(status, language)));
 
 /**
  * A check once the step is done, a dot while the agent is on it, and a ring before. The dot stands still, as a call goes

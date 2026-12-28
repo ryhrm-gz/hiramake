@@ -1,3 +1,5 @@
+import { type Language } from "@hiramake/i18n";
+import { currentLanguage, t } from "../services/AppLanguage";
 import {
   type AgentSettings,
   clampEffort,
@@ -102,8 +104,8 @@ export const isUnnamedWorktree = ({ path, branch, title, worktreeId }: WorktreeE
   worktreeId !== null && title === null && branch !== null && hasInitialBranch({ path, branch });
 
 /** The worktree's title, or its branch for one without, such as the project folder. */
-export const worktreeLabel = (entry: WorktreeEntry): string =>
-  isUnnamedWorktree(entry) ? "新しい Worktree" : (entry.title ?? entry.branch ?? basenameOf(entry.path));
+export const worktreeLabel = (entry: WorktreeEntry, language: Language = currentLanguage()): string =>
+  isUnnamedWorktree(entry) ? t(language)("common.newWorktree") : (entry.title ?? entry.branch ?? basenameOf(entry.path));
 
 /** Whether a model is making a title for the thread. */
 export const isThreadBeingNamed = ({ naming }: WorkspaceState, { threadId }: ThreadState): boolean =>
@@ -194,7 +196,8 @@ export const runningGitAction = (workspace: WorkspaceState, path: string): GitAc
   return threadsForWorktree(workspace, entry).find((thread) => thread.gitAction !== null)?.gitAction ?? null;
 };
 
-export const threadTitle = (thread: ThreadState): string => thread.title ?? "新しいスレッド";
+export const threadTitle = (thread: ThreadState, language: Language = currentLanguage()): string =>
+  thread.title ?? t(language)("common.newThread");
 
 export const projectDisambiguator = (
   project: ProjectState,
@@ -279,11 +282,12 @@ export const resolveThreadModelSelect = (
   threadModel: string | null,
   visible: ReadonlyArray<ProviderModel>,
   catalog: ProviderCatalogEntry | null | undefined,
+  language: Language = currentLanguage(),
 ): { readonly value: string; readonly options: ReadonlyArray<ProviderModel> } => {
   if (threadModel === null) {
     return {
       value: "",
-      options: [{ id: "", name: "デフォルト" }, ...visible],
+      options: [{ id: "", name: t(language)("common.default") }, ...visible],
     };
   }
   const match = findModelMatch(threadModel, visible);

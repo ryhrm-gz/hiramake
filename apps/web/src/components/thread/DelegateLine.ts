@@ -3,6 +3,8 @@ import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { LiveThread } from "../../state/LiveThread";
 import { DelegateItem, type DelegateReportItem, toolCallStatusLabel } from "../../state/Timeline";
 import { providerLabel } from "../../state/WorkspaceState";
@@ -38,6 +40,7 @@ export const DelegateLine = Html.component({
   model: Schema.Null,
   message: DelegateLineMessage,
   events: DelegateLineEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
   queries: {
     items: {
       query: LiveThread,
@@ -51,11 +54,12 @@ export const DelegateLine = Html.component({
     Clicked: ($) => $.emit(DelegateLineEvents.Opened({ threadId: $.props.item.delegate.threadId })),
   },
   view: (h) => {
+    const lang = h.reads.lang;
     const { item, model, cwd } = h.props;
     const { title, provider } = item.delegate;
     const running = item.status === "running";
     const { items } = h.queries;
-    const step = running && AsyncResult.isSuccess(items) ? threadStep(items.value, cwd) : undefined;
+    const step = running && AsyncResult.isSuccess(items) ? threadStep(items.value, cwd, lang) : undefined;
     return Button(h, { onPress: DelegateLineMessage.Clicked() })
       .attr("data-testid", "delegate")
       .class(agentLineClass)
@@ -69,13 +73,13 @@ export const DelegateLine = Html.component({
             .class("flex-1 min-w-0 text-xs")
             .children(StepText(h, { key: `step:${item.id}`, props: { text: step } })),
         AgentLineChevron(h),
-        DelegateEnd(h, item),
+        DelegateEnd(h, item, lang),
       );
   },
 });
 
 /** `span`: how long it took, or has been at work, or that it failed or was stopped. */
-const DelegateEnd = <M>(h: Html.H<M>, { id, status, startedAt, at }: DelegateItem) => {
+const DelegateEnd = <M>(h: Html.H<M>, { id, status, startedAt, at }: DelegateItem, language?: Language) => {
   const end = h.span
     .class("ml-auto shrink-0 inline-flex items-center gap-1.5 text-xs tabular-nums", status === "error" && "text-re-tx");
   switch (status) {
@@ -88,7 +92,7 @@ const DelegateEnd = <M>(h: Html.H<M>, { id, status, startedAt, at }: DelegateIte
       return end.children(durationLabel(secondsBetween(startedAt, at)));
     case "error":
     case "interrupted":
-      return end.children(toolCallStatusLabel(status));
+      return end.children(toolCallStatusLabel(status, language));
   }
 };
 
@@ -104,8 +108,9 @@ const DelegateEnd = <M>(h: Html.H<M>, { id, status, startedAt, at }: DelegateIte
  */
 export const DelegateReportLine = <M>(
   h: Html.H<M>,
-  { item, onPress }: { readonly item: DelegateReportItem; readonly onPress: M },
+  { item, onPress, language }: { readonly item: DelegateReportItem; readonly onPress: M; readonly language?: Language | undefined },
 ) => {
+  const tr = t(language);
   const { title, provider, status } = item.report;
   return h.div
     .attr("data-testid", "delegate-report")
@@ -121,7 +126,9 @@ export const DelegateReportLine = <M>(
         .children(
           ProviderLogo(h, provider, { size: "14px", label: providerLabel(provider) }),
           h.span.attr("title", title).class("min-w-0 truncate font-medium text-tx").children(title),
-          h.span.class("shrink-0").children(status === "completed" ? "が完了しました" : "が失敗しました"),
+          h.span
+            .class("shrink-0")
+            .children(status === "completed" ? tr("thread.delegateCompleted") : tr("thread.delegateFailed")),
         ),
     );
 };

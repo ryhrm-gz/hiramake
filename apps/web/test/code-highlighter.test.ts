@@ -67,13 +67,13 @@ test("diffRows numbers lines by their own side and counts the unchanged ones bet
       "+new",
     ),
   ).toEqual([
-    "変更のない 2 行 · function run() {",
+    "2 unchanged lines · function run() {",
     "context 3 const a = 1",
     "delete 4 const b = 2",
     "add 4 const b = 3",
     "add 5 const c = 4",
     "context 6 return a",
-    "変更のない 4 行",
+    "4 unchanged lines",
     "delete 10 old",
     "add 11 new",
   ]);
@@ -82,9 +82,9 @@ test("diffRows numbers lines by their own side and counts the unchanged ones bet
 test("diffRows counts right when a hunk has no lines on one side", () => {
   // Line 5 is deleted, then line 9 of the old file (8 of the new) is changed
   expect(rowsOf("@@ -5 +4,0 @@", "-gone", "@@ -9 +8 @@", "-old", "+new")).toEqual([
-    "変更のない 4 行",
+    "4 unchanged lines",
     "delete 5 gone",
-    "変更のない 3 行",
+    "3 unchanged lines",
     "delete 9 old",
     "add 8 new",
   ]);
@@ -108,7 +108,7 @@ test("textDiffRows highlights an edit and marks what changed in a line, also wit
   );
   const changedIn = (row: (typeof rows)[number]) =>
     row._tag === "Gap" ? row.text : row.code.filter(({ changed }) => changed).map(({ text }) => text);
-  expect(rows.map(changedIn)).toEqual(["変更のない 3 行", ["0"], ["25"]]);
+  expect(rows.map(changedIn)).toEqual(["3 unchanged lines", ["0"], ["25"]]);
   const [, , added] = rows;
   if (added?._tag !== "Line") throw new Error("no line");
   expect(added).toMatchObject({ number: null, sign: "+" });

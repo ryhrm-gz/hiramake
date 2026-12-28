@@ -103,22 +103,22 @@ describe("confirmations", () => {
       );
 
     const everything = await ask({ threadCount: 2, deleteThreads: true, deleteBranch: true });
-    expect(everything.message).toBe("Worktree「feat/login」を削除しますか？");
-    expect(everything.detail).toContain("未コミットの変更を含めて削除されます");
-    expect(everything.detail).toContain("ローカルブランチ「feat/login」も未マージのコミットを含めて削除されます");
-    expect(everything.detail).toContain("2 件のスレッドも削除されます");
+    expect(everything.message).toBe('Delete worktree "feat/login"?');
+    expect(everything.detail).toContain("along with any uncommitted changes");
+    expect(everything.detail).toContain('Local branch "feat/login" will also be deleted, including any unmerged commits.');
+    expect(everything.detail).toContain("2 threads will also be deleted.");
 
     const merged = await ask({ threadCount: 2, deleteThreads: true, deleteBranch: true, merged: true });
     expect(merged.detail).toBe(
-      "プルリクエストはマージ済みです。Worktree のフォルダは削除されます。ローカルブランチ「feat/login」も削除されます。2 件のスレッドも削除されます。",
+      'The pull request is merged. The worktree folder will be deleted. Local branch "feat/login" will also be deleted. 2 threads will also be deleted.',
     );
 
     const kept = await ask({ threadCount: 1, deleteThreads: false, deleteBranch: false });
-    expect(kept.detail).toContain("ブランチ「feat/login」は残ります");
-    expect(kept.detail).toContain("1 件のスレッドはプロジェクトフォルダの履歴に読み取り専用として残ります");
+    expect(kept.detail).toContain('Branch "feat/login" will be kept.');
+    expect(kept.detail).toContain("1 thread will remain read-only in the project folder's history.");
 
     const empty = await ask({ threadCount: 0, deleteThreads: true, deleteBranch: true });
-    expect(empty.detail).not.toContain("スレッド");
+    expect(empty.detail).not.toContain("thread");
   });
 
   test("a failed teardown is shown with the end of its output", async () => {
@@ -129,10 +129,10 @@ describe("confirmations", () => {
         ),
       );
     const { message, detail } = await ask(Array.from({ length: 20 }, (_, i) => `line ${i}\n`).join(""));
-    expect(message).toBe("クリーンアップに失敗しました。このまま Worktree「feat/login」を削除しますか？");
+    expect(message).toBe('Cleanup failed. Delete worktree "feat/login" anyway?');
     expect(detail).toStartWith("終了コード 1\n\nline 12\n");
-    expect(detail).toEndWith("line 19\n\n続けると、クリーンアップを実行せずに削除します。");
-    expect((await ask("")).detail).toBe("終了コード 1\n\n続けると、クリーンアップを実行せずに削除します。");
+    expect(detail).toEndWith("line 19\n\nContinuing will delete the worktree without running cleanup.");
+    expect((await ask("")).detail).toBe("終了コード 1\n\nContinuing will delete the worktree without running cleanup.");
   });
 
   test("deleting a thread shortens a long title by characters, and warns of a running turn", async () => {
@@ -144,12 +144,12 @@ describe("confirmations", () => {
       );
 
     const idle = await ask("𠮷".repeat(60), false);
-    expect(idle.message).toBe(`スレッド「${"𠮷".repeat(60)}」を削除しますか？`);
-    expect(idle.detail).not.toContain("中断");
+    expect(idle.message).toBe(`Delete thread "${"𠮷".repeat(60)}"?`);
+    expect(idle.detail).not.toContain("interrupted");
 
     const running = await ask("𠮷".repeat(61), true);
-    expect(running.message).toBe(`スレッド「${"𠮷".repeat(60)}…」を削除しますか？`);
-    expect(running.detail).toContain("実行中の処理は中断されます");
+    expect(running.message).toBe(`Delete thread "${"𠮷".repeat(60)}…"?`);
+    expect(running.detail).toContain("The running turn will be interrupted");
   });
 
   test("going back in a thread says what becomes of the folder, as the server tells", async () => {
@@ -164,13 +164,13 @@ describe("confirmations", () => {
     };
     const changed = await ask(3);
     expect(changed.requests).toMatchObject([{ method: "GET", path: "/threads/t1/rewind" }]);
-    expect(changed.message).toBe("このメッセージの前まで巻き戻しますか？");
-    expect(changed.detail).toContain("スレッドから削除されます");
-    expect(changed.detail).toContain("フォルダの 3 個のファイルが、このメッセージを送ったときの状態に戻ります");
-    expect(changed.detail).toContain("元に戻せません");
-    expect((await ask(0)).detail).toContain("このメッセージを送ったときから変わっていません");
-    expect((await ask(null)).detail).toContain("記録されていないため、いまのまま残ります");
-    expect(`${changed.message}${changed.detail}`).not.toContain("会話");
+    expect(changed.message).toBe("Rewind to before this message?");
+    expect(changed.detail).toContain("removed from the thread");
+    expect(changed.detail).toContain("3 files in the folder will be restored to their state when this message was sent");
+    expect(changed.detail).toContain("cannot be undone");
+    expect((await ask(0)).detail).toContain("have not changed since this message was sent");
+    expect((await ask(null)).detail).toContain("no checkpoint was recorded at that time");
+    expect(`${changed.message}${changed.detail}`).not.toContain("conversation");
   });
 
   test("making a folder a repository names the one it is in", async () => {
@@ -180,8 +180,8 @@ describe("confirmations", () => {
           Effect.provide(ConfirmInitGit.layer.pipe(Layer.provide(dialog))),
         ),
       );
-    expect((await ask(null)).message).toContain("「app」");
-    expect((await ask(null)).detail).not.toContain("別の Git リポジトリ");
+    expect((await ask(null)).message).toContain('"app"');
+    expect((await ask(null)).detail).not.toContain("another Git repository");
     expect((await ask("/repo")).detail).toContain("/repo");
   });
 
@@ -193,7 +193,7 @@ describe("confirmations", () => {
         ),
       false,
     );
-    expect(options.message).toBe("プロジェクト「hiramake」を削除しますか？");
+    expect(options.message).toBe('Remove project "hiramake"?');
   });
 });
 
@@ -255,7 +255,7 @@ describe("requests to the server", () => {
       Effect.flip,
       Effect.runPromise,
     );
-    expect(refused.message).toBe("このメッセージはすでにスレッドにありません");
+    expect(refused.message).toBe("This message is no longer in the thread");
   });
 
   test("RespondToApproval sends the reason, option and answers only when there are any", async () => {
@@ -303,7 +303,7 @@ describe("requests to the server", () => {
     ).toEqual(WorktreeRemovalResult.InUse({ use: "changes" }));
     const failed = fakeServer(500, { _tag: "WorktreeRemovalFailed", path: "/wt", message: "fatal: locked" });
     expect((await Effect.runPromise(Effect.flip(discard(failed)))).message).toBe(
-      "Worktree を削除できませんでした: fatal: locked",
+      "Could not delete worktree: fatal: locked",
     );
   });
 
@@ -314,7 +314,7 @@ describe("requests to the server", () => {
       ),
     );
     expect(await Effect.runPromise(Effect.flip(send))).toEqual(
-      new CommandError({ message: "このスレッドはすでに実行中です" }),
+      new CommandError({ message: "This thread is already running" }),
     );
 
     const create = CreateProject.make({ cwd: "/tmp/x" }).effect.pipe(
@@ -322,7 +322,7 @@ describe("requests to the server", () => {
         CreateProject.layer.pipe(Layer.provide(fakeServer(409, { _tag: "ProjectFolderExists", cwd: "/tmp/x" }).layer)),
       ),
     );
-    expect((await Effect.runPromise(Effect.flip(create))).message).toContain("すでにあります");
+    expect((await Effect.runPromise(Effect.flip(create))).message).toContain("already exists");
   });
 
   test("AddProject tells a folder without git from one that could not be added", async () => {
@@ -340,8 +340,10 @@ describe("requests to the server", () => {
 });
 
 test("formatApiError explains the server's errors", () => {
-  expect(formatApiError(new MergeConflicts({ path: "/wt", baseBranch: "main" }))).toContain("main と競合するため");
-  expect(formatApiError(new BaseBranchNotFound({ path: "/wt" }))).toContain("分岐元ブランチが見つかりません");
+  expect(formatApiError(new MergeConflicts({ path: "/wt", baseBranch: "main" }))).toContain("conflicts with main");
+  expect(formatApiError(new BaseBranchNotFound({ path: "/wt" }))).toContain("Base branch for this worktree was not found");
+  expect(formatApiError(new MergeConflicts({ path: "/wt", baseBranch: "main" }), "ja")).toContain("main と競合するため");
+  expect(formatApiError(new BaseBranchNotFound({ path: "/wt" }), "ja")).toContain("分岐元ブランチが見つかりません");
 });
 
 test("failureMessage shows a CommandError's message, and a defect as it is", () => {

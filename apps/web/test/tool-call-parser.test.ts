@@ -201,7 +201,7 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
     dangerouslyDisableSandbox: true,
     allowedDomains: ["registry.npmjs.org"],
   });
-  expect(summarizeToolInput(bashParsed, cwd)).toBe("$ git status (+1 行)");
+  expect(summarizeToolInput(bashParsed, cwd)).toBe("$ git status (+1 lines)");
 
   const writeWithContent = parseToolInput(
     "Write",
@@ -215,7 +215,7 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
     overwrite: false,
     append: false,
   });
-  expect(summarizeToolInput(writeWithContent, cwd)).toBe("new.ts (3 行)");
+  expect(summarizeToolInput(writeWithContent, cwd)).toBe("new.ts (3 lines)");
 
   const writeWholeLines = parseToolInput("Write", JSON.stringify({ file_path: "a.txt", content: "a\nb\n" }));
   expect(writeWholeLines).toMatchObject({ lineCount: 2 });
@@ -285,7 +285,7 @@ test("parseToolInput and summarizeToolInput handle Claude tools", () => {
       ],
     }),
   );
-  expect(summarizeToolInput(todoParsed, cwd)).toBe("1/2 完了");
+  expect(summarizeToolInput(todoParsed, cwd)).toBe("1/2 done");
 });
 
 test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, and fallbacks", () => {
@@ -329,7 +329,7 @@ test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, a
     }),
   );
   expect(editMulti).toMatchObject({ totalAdditions: 2, totalDeletions: 2 });
-  expect(summarizeToolInput(editMulti, cwd)).toBe("a.ts (2 件の編集)");
+  expect(summarizeToolInput(editMulti, cwd)).toBe("a.ts (2 edits)");
 
   const replaceContent = parseToolInput(
     "replace_file_content",
@@ -384,7 +384,7 @@ test("parseToolInput and summarizeToolInput handle Antigravity tools, patches, a
       ],
     }),
   );
-  expect(summarizeToolInput(steps, cwd)).toBe("1/2 完了");
+  expect(summarizeToolInput(steps, cwd)).toBe("1/2 done");
 
   const patchExplicit = parseToolInput(
     "apply_patch",
@@ -457,7 +457,7 @@ test("parseToolInput and summarizeToolInput handle AskUserQuestion and ask_quest
       },
     ],
   });
-  expect(summarizeToolInput(claudeQuestion)).toBe("2 件の質問");
+  expect(summarizeToolInput(claudeQuestion)).toBe("2 questions");
 
   const agyQuestion = parseToolInput(
     "ask_question",

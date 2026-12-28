@@ -2,6 +2,8 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Command, Component } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { type Language } from "@hiramake/i18n";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { CopyText, failureMessage, ShowToast } from "../../services/Commands";
 import { WorktreeFileContent, WorktreeFileList } from "../../services/FileQueries";
 import { RefreshWorktreeGit } from "../../services/GitQueries";
@@ -23,6 +25,7 @@ const FilesPanelDef = Html.component({
   }),
   model: FilesPanelModel,
   message: FilesPanelMessage,
+  reads: { lang: { provider: AppLocale, optional: true } },
   queries: {
     files: {
       query: WorktreeFileList,
@@ -76,32 +79,36 @@ export const FilesPanelNoDeps = FilesPanelDef.make({
         ),
       ),
     SucceededCopyPath: ($, { file }) =>
-      $.run(ShowToast.make({ id: "copied-path", title: "パスをコピーしました", description: file })),
+      $.run(ShowToast.make({ id: "copied-path", title: t()("app.copiedPath"), description: file })),
     FailedCopyPath: ($, { message }) => $.evolve({ copyError: message }),
   },
   view: (h, model) => {
+    const lang = h.reads.lang;
+    const tr = t(lang);
     const { files } = h.queries;
     return h.section
-      .attr("aria-label", "ファイル")
+      .attr("aria-label", tr("common.toolFiles"))
       .class("flex-1 min-h-0 flex flex-col overflow-hidden")
       .children(
         FilesHeader(h, {
           model,
           connected: h.props.connected,
           refreshing: h.isRunning(RefreshWorktreeGit) || (AsyncResult.isSuccess(files) && files.waiting),
+          language: lang,
         }),
         model.copyError !== null && h.div.attr("role", "alert").class(paneErrorClass).children(model.copyError),
         AsyncResult.match(files, {
           onInitial: () =>
             h.props.connected
-              ? LoadingState(h, "ファイルを読み込み中…")
-              : CenterState(h, { text: "サーバー接続を待機中…" }),
+              ? LoadingState(h, tr("files.loading"))
+              : CenterState(h, { text: tr("common.waitingForServer") }),
           onFailure: ({ cause }) =>
             ReadFailure(h, {
-              heading: "ファイルを読み込めませんでした",
+              heading: tr("files.loadFailed"),
               text: failureMessage(cause),
               connected: h.props.connected,
               onRetry: FilesPanelMessage.ClickedRefresh(),
+              language: lang,
             }),
           onSuccess: () => browser(h, model),
         }),
@@ -116,21 +123,24 @@ const FilesHeader = (
     readonly model: FilesPanelModel;
     readonly connected: boolean;
     readonly refreshing: boolean;
+    readonly language: Language | undefined;
   },
 ) => {
   const { selected, treeOpen } = options.model;
+  const { language } = options;
   return h.header.class(paneHeaderClass).children(
     selected === null
-      ? h.span.class("min-w-0 truncate text-xs text-tx-2").children("ファイルが選択されていません")
+      ? h.span.class("min-w-0 truncate text-xs text-tx-2").children(t(language)("files.noneSelected"))
       : PathLabel(h, selected),
     h.div.class("shrink-0 flex items-center gap-0.5").children(
-      selected !== null && CopyPathButton(h, FilesPanelMessage.ClickedCopyPath({ file: selected })),
+      selected !== null && CopyPathButton(h, FilesPanelMessage.ClickedCopyPath({ file: selected }), language),
       RefreshButton(h, {
         disabled: !options.connected || options.refreshing,
         refreshing: options.refreshing,
         onPress: FilesPanelMessage.ClickedRefresh(),
+        language,
       }),
-      TreeToggle(h, { open: treeOpen, onPress: FilesPanelMessage.ToggledTree() }),
+      TreeToggle(h, { open: treeOpen, onPress: FilesPanelMessage.ToggledTree(), language }),
     ),
   );
 };
@@ -142,17 +152,18 @@ const FilesHeader = (
  * └─ h.children.tree()
  * ```
  */
-const browser = FilesPanelDef.fragment((h, model: FilesPanelModel) =>
-  h.div
+const browser = FilesPanelDef.fragment((h, model: FilesPanelModel) => {
+  const lang = h.reads.lang;
+  return h.div
     .class("flex-1 min-h-0 flex overflow-hidden")
     .children(
       h.div
         .class("flex-1 min-w-0 flex flex-col overflow-hidden")
         .children(
           model.selected === null
-            ? CenterState(h, { text: "ファイルを選択すると内容を表示します。" })
-            : FileView(h, h.queries.content),
+            ? CenterState(h, { text: t(lang)("files.selectPrompt") })
+            : FileView(h, h.queries.content, lang),
         ),
       model.treeOpen && h.children.tree(),
-    ),
-);
+    );
+});

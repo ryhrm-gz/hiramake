@@ -1,7 +1,9 @@
 import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Html } from "effect/ui/html";
+import { type Language } from "@hiramake/i18n";
 import type { FileContent } from "@hiramake/protocol";
+import { t } from "../../services/AppLanguage";
 import { highlightLines, languageOf, splitLines } from "../../parsers/CodeHighlighter";
 import { type CommandError, failureMessage } from "../../services/Commands";
 import { CodeRows } from "../code/CodeRows";
@@ -32,20 +34,25 @@ export const FileLines = Html.component({
 });
 
 /** The loaded file: a notice if it was cut short, then its lines. */
-export const FileView = <M>(h: Html.H<M>, result: AsyncResult.AsyncResult<FileContent, CommandError>) =>
-  AsyncResult.match(result, {
-    onInitial: () => LoadingState(h, "ファイルを読み込み中…"),
+export const FileView = <M>(
+  h: Html.H<M>,
+  result: AsyncResult.AsyncResult<FileContent, CommandError>,
+  language?: Language,
+) => {
+  const tr = t(language);
+  return AsyncResult.match(result, {
+    onInitial: () => LoadingState(h, tr("files.loading")),
     onFailure: ({ cause }) =>
-      CenterState(h, { heading: "ファイルを読み込めませんでした", text: failureMessage(cause), alert: true }),
+      CenterState(h, { heading: tr("files.loadFailed"), text: failureMessage(cause), alert: true }),
     onSuccess: ({ value }) => {
       if (value.binary) {
-        return CenterState(h, { heading: "バイナリファイル", text: "バイナリファイルの内容は表示できません。" });
+        return CenterState(h, { heading: tr("files.binaryHeading"), text: tr("files.binaryText") });
       }
-      if (value.content === "") return CenterState(h, { text: "空のファイルです。" });
+      if (value.content === "") return CenterState(h, { text: tr("files.emptyFile") });
       return [
-        value.truncated &&
-          h.div.class(paneNoticeClass).children("ファイルが大きいため、先頭の 512 KB のみ表示しています。"),
+        value.truncated && h.div.class(paneNoticeClass).children(tr("files.truncatedNotice")),
         FileLines(h, { key: value.file, props: { file: value.file, content: value.content } }),
       ];
     },
   });
+};

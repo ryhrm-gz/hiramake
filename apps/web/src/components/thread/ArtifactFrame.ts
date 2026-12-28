@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { ArtifactUrl } from "../../services/Artifacts";
 import { FollowArtifactHeight } from "./lib/FollowArtifactHeight";
 
@@ -31,6 +32,7 @@ export const ArtifactFrame = Html.component({
     height: Schema.NullOr(Schema.Finite),
   }),
   message: ArtifactFrameMessage,
+  reads: { lang: { provider: AppLocale, optional: true } },
   queries: {
     url: { query: ArtifactUrl, args: ({ props }) => ({ id: props.id }) },
   },
@@ -47,7 +49,7 @@ export const ArtifactFrame = Html.component({
       .children(
         url !== undefined &&
           h.iframe
-            .attrs({ src: url, sandbox: "allow-scripts", title: "エージェントが作成した表示" })
+            .attrs({ src: url, sandbox: "allow-scripts", title: t(h.reads.lang)("artifact.frameTitle") })
             .class("block size-full border-0")
             .onMount(
               FollowArtifactHeight().pipe(Mount.map((height) => ArtifactFrameMessage.ResizedArtifact({ height }))),

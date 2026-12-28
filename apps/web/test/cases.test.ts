@@ -61,26 +61,36 @@ describe("workbench selection", () => {
   test("keeps only known widths and drops the default from links", () => {
     expect(parseWidth(new URLSearchParams("w=480"))).toBe("480");
     expect(parseWidth(new URLSearchParams("w=123"))).toBe("full");
-    expect(hrefFor({ case: "ThreadPanel/empty" }, { width: "full", theme: "dark" })).toBe("?case=ThreadPanel%2Fempty");
-    expect(hrefFor({ component: "ThreadPanel" }, { width: "720", theme: "dark" })).toBe("?component=ThreadPanel&w=720");
+    expect(hrefFor({ case: "ThreadPanel/empty" }, { width: "full", theme: "dark", lang: "en" })).toBe(
+      "?case=ThreadPanel%2Fempty",
+    );
+    expect(hrefFor({ component: "ThreadPanel" }, { width: "720", theme: "dark", lang: "en" })).toBe(
+      "?component=ThreadPanel&w=720",
+    );
   });
 
-  test("keeps only known themes and drops the default from links", () => {
+  test("keeps only known themes and languages and drops the defaults from links", () => {
     expect(parseTheme(new URLSearchParams("theme=light"))).toBe("light");
     expect(parseTheme(new URLSearchParams("theme=dark"))).toBe("dark");
     expect(parseTheme(new URLSearchParams("theme=sepia"))).toBe("dark");
     expect(parseTheme(new URLSearchParams(""))).toBe("dark");
-    expect(hrefFor({ case: "App/empty" }, { width: "960", theme: "light" })).toBe(
+    expect(hrefFor({ case: "App/empty" }, { width: "960", theme: "light", lang: "en" })).toBe(
       "?case=App%2Fempty&w=960&theme=light",
+    );
+    expect(hrefFor({ case: "App/empty" }, { width: "full", theme: "dark", lang: "ja" })).toBe(
+      "?case=App%2Fempty&lang=ja",
     );
   });
 });
 
 describe("workbench sidebar", () => {
-  test("renders Theme links, marks the active theme, and keeps theme in links", () => {
+  test("renders Theme and Language links, marks active ones, and keeps them in links", () => {
     const themeNav = HtmlLocator.role("navigation", { name: "Theme" });
     const lightLink = HtmlLocator.role("link", { name: "light" }).pipe(Locator.inside(themeNav));
     const darkLink = HtmlLocator.role("link", { name: "dark" }).pipe(Locator.inside(themeNav));
+    const langNav = HtmlLocator.role("navigation", { name: "Language" });
+    const enLink = HtmlLocator.role("link", { name: "English" }).pipe(Locator.inside(langNav));
+    const jaLink = HtmlLocator.role("link", { name: "日本語" }).pipe(Locator.inside(langNav));
     const paletteLink = HtmlLocator.role("link", { name: "Palette" });
 
     Effect.gen(function* () {
@@ -90,14 +100,19 @@ describe("workbench sidebar", () => {
         palette: false,
         width: "full",
         theme: "dark",
+        lang: "en",
       });
       darkScene
         .expect(darkLink)
+        .toHaveAttribute("aria-current", "true")
+        .expect(enLink)
         .toHaveAttribute("aria-current", "true")
         .expect(darkLink)
         .toHaveAttribute("href", "?case=App%2Fempty")
         .expect(lightLink)
         .toHaveAttribute("href", "?case=App%2Fempty&theme=light")
+        .expect(jaLink)
+        .toHaveAttribute("href", "?case=App%2Fempty&lang=ja")
         .expect(paletteLink)
         .toHaveAttribute("href", "?page=palette");
 
@@ -107,16 +122,19 @@ describe("workbench sidebar", () => {
         palette: false,
         width: "full",
         theme: "light",
+        lang: "ja",
       });
       lightScene
         .expect(lightLink)
         .toHaveAttribute("aria-current", "true")
+        .expect(jaLink)
+        .toHaveAttribute("aria-current", "true")
         .expect(darkLink)
-        .toHaveAttribute("href", "?case=App%2Fempty")
+        .toHaveAttribute("href", "?case=App%2Fempty&lang=ja")
         .expect(lightLink)
-        .toHaveAttribute("href", "?case=App%2Fempty&theme=light")
+        .toHaveAttribute("href", "?case=App%2Fempty&theme=light&lang=ja")
         .expect(paletteLink)
-        .toHaveAttribute("href", "?page=palette&theme=light");
+        .toHaveAttribute("href", "?page=palette&theme=light&lang=ja");
     }).pipe(Effect.scoped, Effect.runSync);
   });
 });

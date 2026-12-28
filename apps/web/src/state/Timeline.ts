@@ -1,4 +1,6 @@
 import { Schema } from "effect";
+import { type Language } from "@hiramake/i18n";
+import { currentLanguage, t } from "../services/AppLanguage";
 import { Attachment, Delegate, DelegateReport, formatJson, GitAction, OutputCut, type StoredEvent } from "@hiramake/protocol";
 
 export const UserMessageItem = Schema.TaggedStruct("UserMessage", {
@@ -123,26 +125,31 @@ export const TimelineItem = Schema.Union([
 export type TimelineItem = typeof TimelineItem.Type;
 
 /** How a tool call, or a delegate's work, is. */
-export const toolCallStatusLabel = (status: ToolCallItem["status"]): string => {
+export const toolCallStatusLabel = (status: ToolCallItem["status"], language: Language = currentLanguage()): string => {
+  const tr = t(language);
   switch (status) {
     case "interrupted":
-      return "中断";
+      return tr("thread.turnInterrupted");
     case "running":
-      return "実行中";
+      return tr("common.running");
     case "completed":
-      return "完了";
+      return tr("thread.turnCompleted");
     case "error":
-      return "エラー";
+      return tr("thread.turnError");
   }
 };
 
 /** How a turn ended that did not complete: one that did says nothing. */
-export const turnStatusLabel = (status: Exclude<TurnSummaryItem["status"], "completed">): string => {
+export const turnStatusLabel = (
+  status: Exclude<TurnSummaryItem["status"], "completed">,
+  language: Language = currentLanguage(),
+): string => {
+  const tr = t(language);
   switch (status) {
     case "interrupted":
-      return "中断";
+      return tr("thread.turnInterrupted");
     case "error":
-      return "エラー";
+      return tr("thread.turnError");
   }
 };
 

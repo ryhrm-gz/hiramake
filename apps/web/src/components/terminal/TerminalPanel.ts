@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { Command, Mount } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { OpenTerminal } from "../../services/TerminalQueries";
 import { CenterState, LoadingState } from "../kit/CenterState";
 import { paneErrorClass } from "../files/lib/styles";
@@ -42,6 +43,7 @@ export const TerminalPanelNoDeps = Html.component({
   model: TerminalPanelModel,
   message: TerminalPanelMessage,
   events: TerminalPanelEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   init: ($) => {
     const closed = $.set({ opened: 0, takesKeyboard: false, connection: "connecting", error: null });
@@ -69,16 +71,17 @@ export const TerminalPanelNoDeps = Html.component({
     },
   },
   view: (h, { opened, takesKeyboard, connection, error }) => {
+    const tr = t(h.reads.lang);
     const { connected, terminalId } = h.props;
     const retry = { disabled: !connected || h.isRunning(OpenTerminal) };
     return h.section
-      .attr("aria-label", "ターミナル")
+      .attr("aria-label", tr("common.toolTerminal"))
       .class("flex-1 min-h-0 flex flex-col bg-bg overflow-hidden")
       .children(
         error !== null
-          ? TerminalNotice(h, { ...retry, text: error, action: "再試行" })
+          ? TerminalNotice(h, { ...retry, text: error, action: tr("common.retry") })
           : connection === "disconnected" &&
-              TerminalNotice(h, { ...retry, text: "ターミナルとの接続が切れました。", action: "再接続" }),
+              TerminalNotice(h, { ...retry, text: tr("terminal.disconnected"), action: tr("run.reconnect") }),
         h.div
           .key("body")
           .class("flex-1 min-h-0 flex flex-col overflow-hidden py-1 pl-2")
@@ -94,8 +97,8 @@ export const TerminalPanelNoDeps = Html.component({
                   )
               : error === null &&
                   (connected
-                    ? LoadingState(h, "ターミナルを起動中…")
-                    : CenterState(h, { text: "サーバー接続を待機中…" })),
+                    ? LoadingState(h, tr("terminal.starting"))
+                    : CenterState(h, { text: tr("common.waitingForServer") })),
           ),
       );
   },

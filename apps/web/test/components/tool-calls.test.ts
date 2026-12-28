@@ -164,10 +164,10 @@ test("ApprovalCard asks the questions of AskUserQuestion, and sends the answers"
     const s = yield* pendingCard;
 
     const card = Locator.testId("approval-question-card");
-    const submitBtn = HtmlLocator.role("button", { name: "回答を送信" });
+    const submitBtn = HtmlLocator.role("button", { name: "Submit Answer" });
     s.expect(card)
       .toExist()
-      .expect(Locator.text("質問 (2)"))
+      .expect(Locator.text("Questions (2)"))
       .toExist()
       .expect(Locator.text("const store = create()"))
       .toExist()
@@ -208,11 +208,11 @@ test("ApprovalCard asks the questions of AskUserQuestion, and sends the answers"
     s.resolve(RespondToApproval, Component.noop);
 
     // Typing into "Other" auto-selects it and submits the custom text; Decline sends deny with note
-    const customInput = HtmlLocator.label("「Which state store?」のその他の回答");
+    const customInput = HtmlLocator.label('Other answer for "Which state store?"');
     const other = yield* pendingCard;
     other
       .type(customInput, "Custom SQLite")
-      .expect(nth(HtmlLocator.role("radio", { name: "その他" }).pipe(Locator.inside(card)), 0))
+      .expect(nth(HtmlLocator.role("radio", { name: "Other" }).pipe(Locator.inside(card)), 0))
       .toBeChecked()
       .childEmit(Checkbox, feat(0), toggled(true))
       .childEmit(Checkbox, feat(1), toggled(true))
@@ -234,8 +234,8 @@ test("ApprovalCard asks the questions of AskUserQuestion, and sends the answers"
 
     const declined = yield* pendingCard;
     declined
-      .type(HtmlLocator.label("AskUserQuestion の拒否理由"), "Skip questions")
-      .click(HtmlLocator.role("button", { name: "辞退" }))
+      .type(HtmlLocator.label("Reason for denying AskUserQuestion"), "Skip questions")
+      .click(HtmlLocator.role("button", { name: "Decline" }))
       .expectExact(RespondToApproval)
       .emitted(ApprovalCardEvents.ClearedError());
     expect(declined.pending[0]?.command.args).toEqual({
@@ -284,11 +284,11 @@ test("an Edit call numbers its edits, and says which replace all and which chang
         { TargetContent: "same", ReplacementContent: "same" },
       ],
     });
-    s.expect(Locator.text("2 件の編集"))
+    s.expect(Locator.text("2 edits"))
       .toExist()
-      .expect(Locator.text("編集 1 / 2"))
+      .expect(Locator.text("Edit 1 / 2"))
       .toExist()
-      .expect(Locator.text("編集 2 / 2"))
+      .expect(Locator.text("Edit 2 / 2"))
       .toExist()
       .expect(Locator.text("replace all"))
       .toHaveCount(1)
@@ -319,19 +319,19 @@ test("a Write call shows the start of a long file and how much is left out", () 
     const lines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`).join("\n");
     const short = yield* openedInput("Write", { file_path: "/repo/a.txt", content: `${lines(400)}\n` });
     short
-      .expect(Locator.text("400 行"))
+      .expect(Locator.text("400 lines"))
       .toExist()
       .expect(Locator.testId("tool-write-preview"))
       .toHaveText(/line 400\n?$/);
 
     const long = yield* openedInput("Write", { file_path: "/repo/a.txt", content: lines(403) });
     long
-      .expect(Locator.text("403 行"))
+      .expect(Locator.text("403 lines"))
       .toExist()
-      .expect(Locator.text("… ほか 3 行"))
+      .expect(Locator.text("… 3 more lines"))
       .toExist()
       .expect(Locator.testId("tool-write-preview"))
-      .toHaveText(/line 400… ほか 3 行$/);
+      .toHaveText(/line 400… 3 more lines$/);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -418,11 +418,11 @@ test("subagent and notebook calls show their options and what they are given", (
 test("a todo list marks how far each item is", () => {
   Effect.gen(function* () {
     const statuses = [
-      ["completed", "完了"],
-      ["in_progress", "進行中"],
-      ["failed", "失敗"],
-      ["skipped", "スキップ"],
-      ["pending", "未着手"],
+      ["completed", "Done"],
+      ["in_progress", "In progress"],
+      ["failed", "Failed"],
+      ["skipped", "Skipped"],
+      ["pending", "Pending"],
     ] as const;
     const s = yield* openedInput("TodoWrite", {
       todos: statuses.map(([status]) => ({ content: `Item ${status}`, status })),
@@ -438,7 +438,7 @@ test("a task that is added or changed says what it is about", () => {
     const added = yield* openedInput("TaskCreate", { subject: "Fix the login", description: "The token expires." });
     added.expect(task).toHaveText("Fix the loginThe token expires.");
     const changed = yield* openedInput("TaskUpdate", { taskId: "2", status: "completed" });
-    changed.expect(task).toHaveText("#2 完了");
+    changed.expect(task).toHaveText("#2 Done");
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -454,6 +454,6 @@ test("a question is shown with its options", () => {
         },
       ],
     });
-    s.expect(Locator.testId("tool-ask-question")).toHaveText("StoreWhich store?複数選択可○ A— In memory○ B");
+    s.expect(Locator.testId("tool-ask-question")).toHaveText("StoreWhich store?Multi-select○ A— In memory○ B");
   }).pipe(Effect.scoped, Effect.runSync);
 });

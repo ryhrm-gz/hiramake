@@ -1,5 +1,6 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
+import { type Language } from "@hiramake/i18n";
 import { languageOf, splitLines } from "../../parsers/CodeHighlighter";
 import { parseUnifiedDiff } from "../../parsers/DiffParser";
 import {
@@ -7,6 +8,7 @@ import {
   type ParsedToolInput,
   summarizeToolInput,
 } from "../../parsers/ToolCallParser";
+import { t } from "../../services/AppLanguage";
 import { CodeLines } from "../code/CodeRows";
 import { UNQUOTED } from "../comment/lib/commentable";
 import { LineStats } from "../git/ChangeMark";
@@ -65,7 +67,17 @@ const formatTimeout = (ms: number): string => {
  */
 export function renderToolInput<Msg>(
   h: Html.H<Msg>,
-  { parsed, inputJson, cwd }: { readonly parsed: ParsedToolInput; readonly inputJson: string; readonly cwd: string },
+  {
+    parsed,
+    inputJson,
+    cwd,
+    language,
+  }: {
+    readonly parsed: ParsedToolInput;
+    readonly inputJson: string;
+    readonly cwd: string;
+    readonly language?: Language | undefined;
+  },
 ) {
   if (parsed._tag === "Raw") {
     return h.pre.class(codeBlockClass()).children(h.code(parsed.inputJson));
@@ -73,7 +85,7 @@ export function renderToolInput<Msg>(
   return h.div
     .class("flex flex-col gap-1.5")
     .children(
-      PrimaryView(h, parsed, cwd),
+      PrimaryView(h, parsed, cwd, language),
       h.details
         .class("flex flex-col gap-1")
         .children(
@@ -84,16 +96,21 @@ export function renderToolInput<Msg>(
 }
 
 /** The view of a parsed tool input. */
-const PrimaryView = <Msg>(h: Html.H<Msg>, parsed: Exclude<ParsedToolInput, { readonly _tag: "Raw" }>, cwd: string) => {
+const PrimaryView = <Msg>(
+  h: Html.H<Msg>,
+  parsed: Exclude<ParsedToolInput, { readonly _tag: "Raw" }>,
+  cwd: string,
+  language?: Language,
+) => {
   switch (parsed._tag) {
     case "Bash":
       return BashInput(h, parsed, cwd);
     case "Edit":
-      return EditInput(h, parsed, cwd);
+      return EditInput(h, parsed, cwd, language);
     case "Patch":
-      return PatchInput(h, parsed, cwd);
+      return PatchInput(h, parsed, cwd, language);
     case "Write":
-      return WriteInput(h, parsed, cwd);
+      return WriteInput(h, parsed, cwd, language);
     case "Read":
       return ReadInput(h, parsed, cwd);
     case "Grep":
@@ -109,12 +126,12 @@ const PrimaryView = <Msg>(h: Html.H<Msg>, parsed: Exclude<ParsedToolInput, { rea
     case "NotebookEdit":
       return NotebookEditInput(h, parsed, cwd);
     case "Todo":
-      return TodoInput(h, parsed);
+      return TodoInput(h, parsed, language);
     case "TaskCreate":
     case "TaskUpdate":
-      return TaskInput(h, parsed);
+      return TaskInput(h, parsed, language);
     case "AskQuestion":
-      return AskQuestionInput(h, parsed);
+      return AskQuestionInput(h, parsed, language);
     case "Artifact":
       return ArtifactInput(h, parsed);
   }
@@ -153,7 +170,8 @@ const BashInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Bash">, cwd: string) => 
 };
 
 /** Each edit as an inline diff, with the file, replace-all and line stats in the header. */
-const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, cwd: string) => {
+const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, cwd: string, language?: Language) => {
+  const tr = t(language);
   const singleReplaceAll = parsed.edits.length === 1 && parsed.edits[0]?.replaceAll === true;
   const showHeader =
     parsed.filePath !== null ||
@@ -180,7 +198,8 @@ const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, cwd: string) => 
                     .class(filePathClass)
                     .children(formatToolPath(parsed.filePath, cwd)),
                 singleReplaceAll && h.span.class(tagClass("warning")).children("replace all"),
-                parsed.edits.length > 1 && h.span.class(tagClass()).children(`${parsed.edits.length} 件の編集`),
+                parsed.edits.length > 1 &&
+                  h.span.class(tagClass()).children(tr("tool.editsCount", { count: parsed.edits.length })),
               ),
             h.div
               .class(headerRightClass)
@@ -199,12 +218,12 @@ const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, cwd: string) => 
                       "flex items-center gap-1.5 py-0.75 px-2.5 font-mono text-2xs text-tx-2 bg-bg-2 border-y border-ui",
                     )
                     .children(
-                      h.span(`編集 ${editIndex + 1} / ${parsed.edits.length}`),
+                      h.span(tr("tool.editIndex", { index: editIndex + 1, total: parsed.edits.length })),
                       edit.replaceAll && h.span.class(tagClass("warning")).children("replace all"),
                     ),
                 edit.diff.rows.length === 0
-                  ? h.div.class("py-0.5 px-2.5 text-2xs text-tx-2").children("変更はありません")
-                  : CodeLines(h, textDiffRows(edit.diff.rows, languageOfEdit(parsed)).map(codeRowOf)),
+                  ? h.div.class("py-0.5 px-2.5 text-2xs text-tx-2").children(tr("tool.noChanges"))
+                  : CodeLines(h, textDiffRows(edit.diff.rows, languageOfEdit(parsed), language).map(codeRowOf)),
               ),
           ),
         ),
@@ -212,7 +231,7 @@ const EditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Edit">, cwd: string) => 
 };
 
 /** A unified patch as diff rows, or the raw patch when it has no hunks. */
-const PatchInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Patch">, cwd: string) => {
+const PatchInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Patch">, cwd: string, language?: Language) => {
   const unified = parseUnifiedDiff(parsed.patch);
 
   return h.div
@@ -229,13 +248,16 @@ const PatchInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Patch">, cwd: string) =
       unified.hunks.length > 0
         ? h.div
             .class("max-h-70 overflow-auto")
-            .children(CodeLines(h, diffRows(unified, shownLanguage(parsed.filePath, parsed.patch)).map(codeRowOf)))
+            .children(
+              CodeLines(h, diffRows(unified, shownLanguage(parsed.filePath, parsed.patch), language).map(codeRowOf)),
+            )
         : h.pre.class(codeBlockClass("embedded")).children(h.code(parsed.patch)),
     );
 };
 
 /** The written file's first lines, with append / overwrite / line count pills. */
-const WriteInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Write">, cwd: string) => {
+const WriteInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Write">, cwd: string, language?: Language) => {
+  const tr = t(language);
   const displayPath = formatToolPath(parsed.filePath, cwd);
   let previewText: string | null = null;
   let truncatedCount = 0;
@@ -265,14 +287,15 @@ const WriteInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Write">, cwd: string) =
             .children(
               parsed.append && h.span.class(tagClass("warning")).children("append"),
               parsed.overwrite && h.span.class(tagClass("warning")).children("overwrite"),
-              parsed.lineCount !== null && h.span.class(tagClass()).children(`${parsed.lineCount} 行`),
+              parsed.lineCount !== null &&
+                h.span.class(tagClass()).children(tr("tool.linesCount", { count: parsed.lineCount })),
             ),
         ),
       previewText !== null && h.pre.class(codeBlockClass("embedded")).children(h.code(previewText)),
       truncatedCount > 0 &&
         h.div
           .class("py-1.25 px-2.5 text-2xs text-tx-2 border-t border-ui bg-bg-2")
-          .children(`… ほか ${truncatedCount} 行`),
+          .children(tr("tool.moreLines", { count: truncatedCount })),
     );
 };
 
@@ -436,7 +459,7 @@ const NotebookEditInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"NotebookEdit">, 
 };
 
 /** The todo list with how far each item is. */
-const TodoInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Todo">) => {
+const TodoInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Todo">, language?: Language) => {
   return h.div
     .attr("data-testid", "tool-todo-list")
     .class(frameClass)
@@ -447,7 +470,7 @@ const TodoInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Todo">) => {
             .key(`todo-${idx}`)
             .class("flex items-start gap-2 text-xs leading-[1.4]")
             .children(
-              h.span.class("shrink-0 inline-flex items-center h-[1.4em]").children(StepMark(h, status)),
+              h.span.class("shrink-0 inline-flex items-center h-[1.4em]").children(StepMark(h, status, language)),
               h.span.class("min-w-0 wrap-anywhere").children(label),
             ),
         ),
@@ -456,7 +479,7 @@ const TodoInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"Todo">) => {
 };
 
 /** The task that is added, with what is to be done, or what changes in one. */
-const TaskInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"TaskCreate"> | Parsed<"TaskUpdate">) =>
+const TaskInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"TaskCreate"> | Parsed<"TaskUpdate">, language?: Language) =>
   h.div
     .attr("data-testid", "tool-task")
     .class(frameClass)
@@ -464,7 +487,7 @@ const TaskInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"TaskCreate"> | Parsed<"T
       h.div
         .class("flex flex-col gap-1 py-1.5 px-2.5 text-xs leading-[1.4]")
         .children(
-          h.span(summarizeToolInput(parsed)),
+          h.span(summarizeToolInput(parsed, undefined, language)),
           parsed._tag === "TaskCreate" &&
             parsed.description !== null &&
             h.span.class("text-tx-2 whitespace-pre-wrap wrap-anywhere").children(parsed.description),
@@ -472,7 +495,8 @@ const TaskInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"TaskCreate"> | Parsed<"T
     );
 
 /** Each question with its options. The answer is not in the input. */
-const AskQuestionInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"AskQuestion">) => {
+const AskQuestionInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"AskQuestion">, language?: Language) => {
+  const tr = t(language);
   return h.div
     .attr("data-testid", "tool-ask-question")
     .class(frameClass)
@@ -488,7 +512,7 @@ const AskQuestionInput = <Msg>(h: Html.H<Msg>, parsed: Parsed<"AskQuestion">) =>
                 .children(
                   q.header !== null && h.span.class(tagClass()).children(q.header),
                   h.span.class("text-xs font-semibold text-tx").children(q.question),
-                  q.multiSelect && h.span.class(tagClass()).children("複数選択可"),
+                  q.multiSelect && h.span.class(tagClass()).children(tr("question.multiSelect")),
                 ),
               h.div.class("flex flex-col gap-1 pl-1").children(
                 q.options.map((opt, optIdx) =>

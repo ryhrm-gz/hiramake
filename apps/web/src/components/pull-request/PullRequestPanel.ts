@@ -3,7 +3,9 @@ import { AsyncResult } from "effect/reactivity";
 import { Command } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
 import { type GitStatus, MergeMethod, type WorktreePullRequest } from "@hiramake/protocol";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { failureMessage } from "../../services/Commands";
 import { WorktreeGitStatus } from "../../services/GitQueries";
 import {
@@ -14,7 +16,7 @@ import {
   RerunFailedChecks,
 } from "../../services/PullRequestQueries";
 import { paneErrorClass, paneNoticeClass } from "../files/lib/styles";
-import { canRunGitOperation, GIT_OPERATION_LABELS, GitOperation, pullRequestOf } from "../git/lib/gitOperations";
+import { canRunGitOperation, GitOperation, gitOperationLabel, pullRequestOf } from "../git/lib/gitOperations";
 import { CenterState, LoadingState, ReadFailure } from "../kit/CenterState";
 import { buttonClass } from "../kit/lib/styles";
 import { PullRequestPanelEvents, PullRequestPanelMessage, PullRequestPanelModel } from "./lib/PullRequestPanelModel";
@@ -42,6 +44,7 @@ const PullRequestPanelDef = Html.component({
   model: PullRequestPanelModel,
   message: PullRequestPanelMessage,
   events: PullRequestPanelEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
   queries: {
     status: {
       query: WorktreeGitStatus,
@@ -88,10 +91,12 @@ export const PullRequestPanelNoDeps = PullRequestPanelDef.make({
     FailedRequest: ($, { message }) => $.evolve({ error: message }),
   },
   view: (h, model) => {
+    const lang = h.reads.lang;
+    const tr = t(lang);
     const { connected, running } = h.props;
     const { status, pullRequest: result } = h.queries;
     const known = AsyncResult.isSuccess(result) ? result.value : null;
-    const problem = known === null ? null : problemTextOf(known);
+    const problem = known === null ? null : problemTextOf(known, lang);
     const pullRequest = AsyncResult.isSuccess(status) ? pullRequestOf(status.value, known) : null;
     const busy =
       !connected ||
@@ -100,10 +105,10 @@ export const PullRequestPanelNoDeps = PullRequestPanelDef.make({
       h.isRunning(MarkPullRequestReady) ||
       h.isRunning(RerunFailedChecks);
     return h.section
-      .attr("aria-label", "プルリクエスト")
+      .attr("aria-label", tr("common.toolPullRequest"))
       .class("flex-1 min-h-0 flex flex-col overflow-hidden")
       .children(
-        PullRequestHeader(h, { pullRequest, connected, refreshing: h.isRunning(RefreshPullRequest) }),
+        PullRequestHeader(h, { pullRequest, connected, refreshing: h.isRunning(RefreshPullRequest), language: lang }),
         model.error !== null &&
           h.div.key("error").attr("role", "alert").class(paneErrorClass, "wrap-anywhere").children(model.error),
         pullRequest !== null &&
@@ -111,7 +116,7 @@ export const PullRequestPanelNoDeps = PullRequestPanelDef.make({
           h.div
             .key("stale")
             .class(paneNoticeClass)
-            .children(`${problem.heading}。最後に取得した内容を表示しています。`),
+            .children(tr("pr.staleNotice", { heading: problem.heading })),
         ...body(),
       );
 
@@ -120,31 +125,32 @@ export const PullRequestPanelNoDeps = PullRequestPanelDef.make({
       if (failure !== null) {
         return [
           ReadFailure(h, {
-            heading: "プルリクエストを読み込めませんでした",
+            heading: tr("pr.loadFailed"),
             text: failureMessage(failure.cause),
             connected,
             onRetry: PullRequestPanelMessage.ClickedRefresh(),
+            language: lang,
           }),
         ];
       }
       if (!AsyncResult.isSuccess(status) || known === null) {
         return [
-          connected ? LoadingState(h, "プルリクエストを読み込み中…") : CenterState(h, { text: "サーバー接続を待機中…" }),
+          connected ? LoadingState(h, tr("pr.loading")) : CenterState(h, { text: tr("common.waitingForServer") }),
         ];
       }
       if (pullRequest === null) {
-        return [NoPullRequest(h, { status: status.value, known, busy })];
+        return [NoPullRequest(h, { status: status.value, known, busy, language: lang })];
       }
       return [
         h.div
           .key("detail")
           .class("flex-1 min-h-0 overflow-y-auto flex flex-col gap-5 p-4")
           .children(
-            PullRequestSummary(h, pullRequest),
-            PullRequestChecks(h, { status: status.value, pullRequest, busy }),
-            PullRequestReviews(h, { status: status.value, pullRequest, busy }),
+            PullRequestSummary(h, pullRequest, lang),
+            PullRequestChecks(h, { status: status.value, pullRequest, busy, language: lang }),
+            PullRequestReviews(h, { status: status.value, pullRequest, busy, language: lang }),
           ),
-        MergeBox(h, { status: status.value, pullRequest, method: model.method, busy }),
+        MergeBox(h, { status: status.value, pullRequest, method: model.method, busy, language: lang }),
       ];
     }
   },
@@ -157,15 +163,20 @@ const NoPullRequest = (
     status,
     known,
     busy,
-  }: { readonly status: GitStatus; readonly known: WorktreePullRequest; readonly busy: boolean },
+    language,
+  }: {
+    readonly status: GitStatus;
+    readonly known: WorktreePullRequest;
+    readonly busy: boolean;
+    readonly language: Language | undefined;
+  },
 ) => {
+  const tr = t(language);
   const { problem } = known;
   const canCreate = canRunGitOperation(status, null, "createPullRequest");
-  const { heading, text } = problemTextOf(known) ?? {
-    heading: "プルリクエストはまだありません",
-    text: canCreate
-      ? "エージェントがプルリクエストを作成します。未コミットの変更があればコミットしてプッシュします。"
-      : "このブランチに変更を加えると、ここからプルリクエストを作成できます。",
+  const { heading, text } = problemTextOf(known, language) ?? {
+    heading: tr("pr.emptyHeading"),
+    text: canCreate ? tr("pr.emptyCanCreate") : tr("pr.emptyNoChanges"),
   };
   // `glab` and the like may do where the remote is not on GitHub.
   const offersCreation = canCreate && (problem === null || problem === "noRemote");
@@ -176,11 +187,11 @@ const NoPullRequest = (
           onPress: PullRequestPanelMessage.ClickedOperation({ operation: "createPullRequest" }),
         })
           .class(buttonClass("primary"))
-          .children(GIT_OPERATION_LABELS.createPullRequest)
+          .children(gitOperationLabel("createPullRequest", language))
       : problem !== null &&
           problem !== "noRemote" &&
           Button(h, { props: { disabled: busy }, onPress: PullRequestPanelMessage.ClickedRefresh() })
             .class(buttonClass("secondary"))
-            .children("再試行"),
+            .children(tr("common.retry")),
   );
 };

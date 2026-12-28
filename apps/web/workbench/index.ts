@@ -2,6 +2,7 @@ import "./workbench.css";
 import { Cause, Effect } from "effect";
 import { BrowserHost } from "effect/ui/html";
 import { BrowserCase } from "effect/ui/html/testing";
+import { setDocumentLanguage } from "../src/services/AppLanguage";
 import { collectColorProperties, parseColor, type Token } from "./palette";
 import { PalettePage } from "./PalettePage";
 import {
@@ -12,6 +13,7 @@ import {
   hrefFor,
   isPalettePage,
   PALETTE_CASES,
+  parseLanguage,
   parseTheme,
   parseWidth,
   select,
@@ -33,8 +35,10 @@ const groups = collectCases(context.keys().map((key) => context(key)));
 const search = new URLSearchParams(location.search);
 const width = parseWidth(search);
 const theme = parseTheme(search);
+const lang = parseLanguage(search);
 document.documentElement.style.colorScheme = theme;
-const view = { width, theme };
+setDocumentLanguage(lang);
+const view = { width, theme, lang };
 const palette = isPalettePage(search);
 const selection = select(groups, search);
 const cssWidth = width === "full" ? "100%" : `${width}px`;
@@ -137,6 +141,7 @@ Effect.gen(function* () {
       palette,
       width,
       theme,
+      lang,
     },
     sidebarHost,
   );

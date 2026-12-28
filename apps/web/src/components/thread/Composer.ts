@@ -1,6 +1,7 @@
 import { Schema, Stream } from "effect";
 import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { type Language } from "@hiramake/i18n";
 import {
   AgentSettings,
   COMPACT_COMMAND,
@@ -11,6 +12,7 @@ import {
   ProviderKind,
 } from "@hiramake/protocol";
 import { ComposerAction, ComposerAgent, ComposerDraft, type ComposerState, ThreadName } from "@hiramake/protocol/window";
+import { AppLocale } from "../../services/AppLanguage";
 import { type CommandError, InterruptThread, SendFollowUp, SendTurn, SetEffort, SetModel } from "../../services/Commands";
 import { commentsFor, PassageComment } from "../../services/PassageComments";
 import { tellWritten } from "../../services/WrittenDrafts";
@@ -93,6 +95,7 @@ export const ThreadComposerNoDeps = Html.component({
   model: ThreadComposerModel,
   message: ThreadComposerMessage,
   events: ThreadComposerEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   init: () => ({ draft: emptyDraft }),
   subscriptions: ({ props, model }) => [
@@ -177,7 +180,7 @@ export const ThreadComposerNoDeps = Html.component({
         cwd,
         provider,
         draft,
-        ...threadModel(h.props, h.isRunning(SetModel) || h.isRunning(SetEffort)),
+        ...threadModel(h.props, h.isRunning(SetModel) || h.isRunning(SetEffort), h.reads.lang),
         mentionable,
         threads: threadsNamedIn(draft.text, threads),
         context,
@@ -194,15 +197,16 @@ export const ThreadComposerNoDeps = Html.component({
 const threadModel = (
   props: ThreadComposerProps,
   changing: boolean,
+  language?: Language,
 ): Pick<ComposerState, "model" | "agents" | "effort" | "modelFixed"> => {
   const { provider, providerCatalog } = props;
   const visibleModels = visibleModelsForProvider(providerCatalog, props.agentSettings);
-  const model = resolveThreadModelSelect(props.model, visibleModels, providerCatalog);
+  const model = resolveThreadModelSelect(props.model, visibleModels, providerCatalog, language);
   const effort = resolveEffortSelect(props.effort, supportedEffortsForModel(props.model, providerCatalog));
   return {
     model: model.value,
     agents: [{ provider, models: composerModels(model.options, providerCatalog) }],
-    effort: composerEffort(effort, effort.value === ""),
+    effort: composerEffort(effort, effort.value === "", language),
     modelFixed:
       !props.connected ||
       changing ||

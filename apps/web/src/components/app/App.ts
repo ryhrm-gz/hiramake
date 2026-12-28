@@ -12,6 +12,7 @@ import {
   runNameOf,
   type WorkspaceState,
 } from "@hiramake/protocol";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import { HiramakeEvents } from "../../services/HiramakeEvents";
 import { EventFeed } from "../../services/EventFeed";
@@ -168,6 +169,7 @@ const AppDef = Html.component({
   }),
   model: AppModel,
   message: AppMessage,
+  reads: { lang: { provider: AppLocale, optional: true } },
   queries: {
     workspace: { query: LiveWorkspace, args: () => ({}) },
     providerModels: { query: ProviderModels, args: () => ({}) },
@@ -351,6 +353,7 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
       removingProject: h.isRunning(RemoveProject),
       confirmingRemoval:
         h.isRunning(ConfirmRemoveProject) || h.isRunning(ConfirmRemoveWorktree) || h.isRunning(ConfirmSkipTeardown),
+      language: h.reads.lang,
     }),
     onEmit: {
       ClickedCreateProject: () => AppMessage.ClickedCreateProject(),
@@ -390,19 +393,20 @@ const rectStyle = ({ x, y, width, height }: PaneRect) => ({
  * └─ worktreePanes | Unpaned (LoadingState | CenterState (offline) | noProjects)
  * ```
  */
-const panes = AppDef.fragment((h, model: AppModel) =>
-  h.main
+const panes = AppDef.fragment((h, model: AppModel) => {
+  const tr = t(h.reads.lang);
+  return h.main
     .key("panes")
     .class("relative flex-1 min-w-0 overflow-hidden")
     .children(
       AsyncResult.match(h.queries.workspace, {
-        onInitial: () => [Unpaned(h, LoadingState(h, "サーバーに接続中…"))],
+        onInitial: () => [Unpaned(h, LoadingState(h, tr("app.connecting")))],
         onFailure: () => [
           Unpaned(
             h,
             CenterState(h, {
-              heading: "サーバーに接続できません",
-              text: "hiramake を終了して、もう一度開いてください。",
+              heading: tr("app.connectionFailedTitle"),
+              text: tr("app.connectionFailedText"),
               alert: true,
             }),
           ),
@@ -411,12 +415,12 @@ const panes = AppDef.fragment((h, model: AppModel) =>
           const entry = resolveWorktree(model, value);
           if (entry === null) return [Unpaned(h, noProjects(h))];
           return entry === "loading"
-            ? [Unpaned(h, LoadingState(h, "読み込み中…"))]
+            ? [Unpaned(h, LoadingState(h, tr("common.loading")))]
             : worktreePanes(h, model, value, entry);
         },
       }),
-    ),
-);
+    );
+});
 
 /** `div`: what is shown in the place of the panes while there are none, below the toolbar. */
 const Unpaned = <R>(h: Html.H<AppMessage>, content: View.Content<AppMessage, R>) =>
@@ -453,7 +457,15 @@ const worktreePanes = AppDef.fragment((h, model: AppModel, workspace: WorkspaceS
             key: `pane-view:${path}:${pane.id}`,
             props: {
               id: pane.id,
-              state: buildPaneState({ path, workspace, layout, pane, top: rect.y === 0, watchedThreads }),
+              state: buildPaneState({
+                path,
+                workspace,
+                layout,
+                pane,
+                top: rect.y === 0,
+                watchedThreads,
+                language: h.reads.lang,
+              }),
             },
             slots: { content: paneContent(h, model, workspace, entry, pane, pane.id === bannerPane) },
             onEmit: (action) => AppMessage.ActedInPane({ pane: pane.id, action }),
@@ -511,7 +523,7 @@ const terminalPanel = AppDef.fragment((h, model: AppModel, path: string, pane: P
     },
     // The tab closes when the shell ends.
     onEmit: { Exited: () => AppMessage.ActedInPane({ pane: pane.id, action: PaneAction.ClosedTab({ key: tab }) }) },
-    fallback: () => PanelError(h, "ターミナル"),
+    fallback: () => PanelError(h, t(h.reads.lang)("common.toolTerminal"), h.reads.lang),
   }),
 );
 
@@ -532,7 +544,7 @@ const runPanel = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState,
       ClickedStart: ({ runId }) => AppMessage.ClickedStartRun({ path, runId }),
       ClickedStop: ({ terminalId }) => AppMessage.ClickedStopRun({ path, terminalId }),
     },
-    fallback: () => PanelError(h, "実行"),
+    fallback: () => PanelError(h, t(h.reads.lang)("common.toolRun"), h.reads.lang),
   });
 });
 
@@ -568,14 +580,16 @@ const gitButton = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState
 /** What a tool's tab shows of the worktree. */
 const toolPanel = AppDef.fragment(
   (h, model: AppModel, workspace: WorkspaceState, entry: WorktreeEntry, pane: Pane, tool: ToolTab) => {
+    const lang = h.reads.lang;
+    const tr = t(lang);
     const { path } = entry;
     switch (tool) {
       case "changes":
-        return h.children.changes(path, { fallback: () => PanelError(h, "変更") });
+        return h.children.changes(path, { fallback: () => PanelError(h, tr("common.toolChanges"), lang) });
       case "pullRequest":
-        return h.children.pullRequests(path, { fallback: () => PanelError(h, "プルリクエスト") });
+        return h.children.pullRequests(path, { fallback: () => PanelError(h, tr("common.toolPullRequest"), lang) });
       case "files":
-        return h.children.files(path, { fallback: () => PanelError(h, "ファイル") });
+        return h.children.files(path, { fallback: () => PanelError(h, tr("common.toolFiles"), lang) });
       case "history":
         return ThreadHistory(h, {
           key: `history:${path}`,
@@ -583,6 +597,7 @@ const toolPanel = AppDef.fragment(
             shownThreadId: shownThreadIn(model, path),
             canDelete: isConnected(h.queries.workspace) && !h.isRunning(ConfirmDeleteThread),
             watchedThreads: watchedThreadsOf(model, workspace),
+            language: lang,
           }),
           onEmit: {
             OpenedThread: ({ threadId }) => AppMessage.OpenedHistoryThread({ threadId }),
@@ -599,31 +614,34 @@ const toolPanel = AppDef.fragment(
 
 /** The bound child panel of a thread's tab, or of a composer's that starts one. */
 const threadPanel = AppDef.fragment((h, workspace: WorkspaceState, tab: ThreadTab) => {
+  const lang = h.reads.lang;
+  const tr = t(lang);
   if (tab._tag === "NewThread") {
-    return h.children.newThreads(tab.id, { fallback: () => PanelError(h, "新しいスレッド") });
+    return h.children.newThreads(tab.id, { fallback: () => PanelError(h, tr("common.newThread"), lang) });
   }
   if (!workspace.threads.has(tab.threadId)) {
-    return LoadingState(h, "スレッドを開始中…");
+    return LoadingState(h, tr("app.startingThread"));
   }
-  return h.children.panels(tab.threadId, { fallback: () => PanelError(h, "このスレッド") });
+  return h.children.panels(tab.threadId, { fallback: () => PanelError(h, tr("app.thisThread"), lang) });
 });
 
 /** The empty workspace, with the ways to add the first project. */
 const noProjects = AppDef.fragment((h) => {
+  const tr = t(h.reads.lang);
   const disabled = !isConnected(h.queries.workspace) || isAddingProject(h);
   return CenterState(h, {
-    heading: "プロジェクトがまだありません",
-    text: "プロジェクトを作成するか、既存のフォルダを選択して、スレッドを始めましょう。",
+    heading: tr("app.noProjectsTitle"),
+    text: tr("app.noProjectsText"),
   }).children(
     h.div
       .class("mt-2 flex flex-wrap justify-center gap-2")
       .children(
         Button(h, { props: { disabled }, onPress: AppMessage.ClickedCreateProject() })
           .class(buttonClass("primary"))
-          .children("プロジェクトを作成…"),
+          .children(tr("project.create")),
         Button(h, { props: { disabled }, onPress: AppMessage.ClickedAddExistingProject() })
           .class(buttonClass("secondary"))
-          .children("既存のフォルダを選択…"),
+          .children(tr("project.addExisting")),
       ),
   );
 });
@@ -1144,8 +1162,7 @@ export const AppNoDeps = AppDef.make({
         pickedRuns: (map) => withoutPath(map, path),
         gitOperations: (operations) => withoutPath(operations, path),
         ...(current === path || $.model.selectedWorktree === path ? selectWorktree(projectCwd) : {}),
-        error:
-          branchError === null ? null : `Worktree は削除されましたが、ブランチを削除できませんでした: ${branchError}`,
+        error: branchError === null ? null : t()("app.branchDeleteFailed", { error: branchError }),
       });
       return next.run(saveOpenTabs(next.model));
     },
@@ -1294,7 +1311,7 @@ export const AppNoDeps = AppDef.make({
         ),
       ),
     SucceededCopyWorktreePath: ($, { path }) =>
-      $.run(ShowToast.make({ id: "copied-path", title: "パスをコピーしました", description: path })),
+      $.run(ShowToast.make({ id: "copied-path", title: t()("app.copiedPath"), description: path })),
     FailedCopyWorktreePath: ($, { message }) => $.evolve({ error: message }),
     PickedGitOperation: ($, { path, operation }) => {
       const workspaceResult = $.queries.workspace;
@@ -1352,26 +1369,26 @@ export const AppNoDeps = AppDef.make({
         ShowToast.make({
           id: `merged-pull-request:${path}`,
           title: merged
-            ? `PR #${number} をマージしました`
+            ? t()("app.prMerged", { number })
             : auto
-              ? `PR #${number} の自動マージを有効にしました`
-              : `PR #${number} のマージをリクエストしました`,
+              ? t()("app.prAutoMergeEnabled", { number })
+              : t()("app.prMergeRequested", { number }),
           description: title,
         }),
       ),
     SucceededPush: ($, { path, remote, branch }) =>
       $.evolve({ gitOperations: (operations) => withoutPath(operations, path) }).run(
-        ShowToast.make({ id: `pushed:${path}`, title: "プッシュしました", description: `${remote}/${branch}` }),
+        ShowToast.make({ id: `pushed:${path}`, title: t()("app.pushed"), description: `${remote}/${branch}` }),
       ),
     SucceededMerge: ($, { path, branch, baseBranch }) =>
       $.evolve({ gitOperations: (operations) => withoutPath(operations, path) }).run(
-        ShowToast.make({ id: `merged:${path}`, title: `${baseBranch} にマージしました`, description: branch }),
+        ShowToast.make({ id: `merged:${path}`, title: t()("app.mergedInto", { baseBranch }), description: branch }),
       ),
     SucceededMergeFromBase: ($, { path, branch, baseBranch }) =>
       $.evolve({ gitOperations: (operations) => withoutPath(operations, path) }).run(
         ShowToast.make({
           id: `merged-from-base:${path}`,
-          title: `${baseBranch} を取り込みました`,
+          title: t()("app.mergedFrom", { baseBranch }),
           description: branch,
         }),
       ),
@@ -1440,7 +1457,7 @@ export const AppNoDeps = AppDef.make({
       }
       const changes = showThread($.model, $.queries.workspace, to);
       return changes === null
-        ? $.evolve({ error: "転送先のスレッドが見つかりませんでした。" })
+        ? $.evolve({ error: t()("app.forwardTargetMissing") })
         : quoteIn(to, changes);
     },
     PickedNotifiedPullRequest: ($, { path }) => {
@@ -1481,7 +1498,7 @@ export const AppNoDeps = AppDef.make({
       );
     },
     SucceededDeleteThread: ($) => $.model,
-    FailedDeleteThread: ($, { message }) => $.evolve({ error: `スレッドを削除できませんでした: ${message}` }),
+    FailedDeleteThread: ($, { message }) => $.evolve({ error: t()("app.deleteThreadFailed", { message }) }),
     CommentedOnChanges: ($, { path, comment }) => {
       if (!AsyncResult.isSuccess($.queries.workspace)) return $.model;
       const tab = tabToWriteIn($.model, $.queries.workspace.value, path);
@@ -1491,7 +1508,7 @@ export const AppNoDeps = AppDef.make({
       const layout = panesIn($.model, path);
       if (shownTabs(layout).some((shown) => tabKey(shown) === key)) return $.run(add);
       // The app sends what is in a composer it shows. A comment that is only added leaves the user at the diff.
-      if (!comment.send) return $.run(add, ShowToast.make({ id: "commented", title: "コメントを入力欄に追加しました" }));
+      if (!comment.send) return $.run(add, ShowToast.make({ id: "commented", title: t()("app.commentAdded") }));
       const next = $.evolve({ panes: (panes) => setPanes(panes, path, selectTab(layout, key)) });
       return next.run(saveOpenTabs(next.model), add);
     },
@@ -1605,11 +1622,15 @@ export const AppNoDeps = AppDef.make({
             )
             .children(sidebar(h, model), panes(h, model)),
       }),
+      h.reads.lang,
     ),
 }).pipe(
   // The toast stack and what goes between the panels are the app's own UI, not a domain service: every mount of the app
   // gets them.
-  Component.provide(Layer.mergeAll(Layer.provideMerge(ShowToast.layer, Toaster.layer), AddPassageComment.layer)),
+  Component.provide([
+    AppLocale,
+    Layer.mergeAll(Layer.provideMerge(ShowToast.layer, Toaster.layer), AddPassageComment.layer),
+  ]),
 );
 
 const AppDomainLive = Layer.mergeAll(

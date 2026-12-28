@@ -1,5 +1,7 @@
 import type { Html } from "effect/ui/html";
+import { type Language } from "@hiramake/i18n";
 import type { GitStatus } from "@hiramake/protocol";
+import { t } from "../../services/AppLanguage";
 import gitBranchSvg from "../icon/svg/git-branch.svg" with { type: "text" };
 import { paneHeaderClass } from "../files/lib/styles";
 import { RefreshButton, TreeToggle } from "../files/PaneActions";
@@ -35,37 +37,46 @@ export const DiffHeader = (
     readonly connected: boolean;
     readonly refreshing: boolean;
     readonly treeOpen: boolean;
+    readonly language?: Language | undefined;
   },
 ) =>
   h.header.class(paneHeaderClass).children(
     h.div
       .class("min-w-0 flex items-center gap-2 text-xs")
       .children(
-        ViewPicker(h, options.view, options.hasThread, options.status?.baseBranch ?? null),
+        ViewPicker(h, options.view, options.hasThread, options.status?.baseBranch ?? null, options.language),
         options.entries !== null && LineStats(h, totalStats(options.entries)),
-        options.status !== null && Branch(h, options.status),
+        options.status !== null && Branch(h, options.status, options.language),
       ),
     h.div.class("shrink-0 flex items-center gap-0.5").children(
       RefreshButton(h, {
         disabled: !options.connected || options.refreshing,
         refreshing: options.refreshing,
         onPress: GitDiffPanelMessage.ClickedRefresh(),
+        language: options.language,
       }),
-      TreeToggle(h, { open: options.treeOpen, onPress: GitDiffPanelMessage.ToggledTree() }),
+      TreeToggle(h, { open: options.treeOpen, onPress: GitDiffPanelMessage.ToggledTree(), language: options.language }),
     ),
   );
 
 /** Picks which changes to show, or just names them when there is nothing else to pick. */
-const ViewPicker = (h: H, view: DiffView, hasThread: boolean, baseBranch: string | null) => {
+const ViewPicker = (
+  h: H,
+  view: DiffView,
+  hasThread: boolean,
+  baseBranch: string | null,
+  language?: Language,
+) => {
+  const tr = t(language);
   const options: ReadonlyArray<{ readonly value: DiffView; readonly label: string }> = [
-    ...(hasThread ? [{ value: "turn" as const, label: "このターン" }] : []),
-    { value: "uncommitted", label: "未コミット" },
-    ...(baseBranch !== null ? [{ value: "branch" as const, label: `${baseBranch} との差分` }] : []),
+    ...(hasThread ? [{ value: "turn" as const, label: tr("diff.viewTurn") }] : []),
+    { value: "uncommitted", label: tr("diff.viewUncommitted") },
+    ...(baseBranch !== null ? [{ value: "branch" as const, label: tr("diff.viewBranch", { baseBranch }) }] : []),
   ];
-  if (options.length === 1) return h.h2.class("shrink-0").children("未コミット");
+  if (options.length === 1) return h.h2.class("shrink-0").children(tr("diff.viewUncommitted"));
   return selectMenu(h, {
     key: "view",
-    label: "表示する変更",
+    label: tr("diff.viewSelectorLabel"),
     fieldClass: "shrink-0 max-w-1/2 -ml-2 flex",
     value: view,
     options,
@@ -75,7 +86,8 @@ const ViewPicker = (h: H, view: DiffView, hasThread: boolean, baseBranch: string
 };
 
 /** `span`: the branch (or detached HEAD), its distance from upstream, and its commits ahead of the base branch. */
-const Branch = (h: H, status: GitStatus) => {
+const Branch = (h: H, status: GitStatus, language?: Language) => {
+  const tr = t(language);
   const label = headLabel(status);
   return h.span.class("min-w-0 flex items-center gap-2").children(
     h.span
@@ -94,7 +106,10 @@ const Branch = (h: H, status: GitStatus) => {
     status.baseBranch !== null &&
       status.commitsAheadOfBase > 0 &&
       h.span
-        .attr("title", `${status.baseBranch} より ${status.commitsAheadOfBase} コミット進んでいます`)
+        .attr(
+          "title",
+          tr("diff.commitsAheadTitle", { baseBranch: status.baseBranch, count: status.commitsAheadOfBase }),
+        )
         .class(pillClass)
         .children(`${status.baseBranch} +${status.commitsAheadOfBase}`),
   );

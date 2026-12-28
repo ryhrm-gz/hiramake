@@ -29,22 +29,22 @@ test("a subagent's line says what it does right now, and opens its thread, which
       connected: true,
       ...claudeProps,
     });
-    const request = Locator.text("エージェントからの依頼");
+    const request = Locator.text("Delegated by agent");
     const composer = Locator.attr("data-composer");
     const notice = HtmlLocator.role("note");
     yield* p.expect(composer).toExist();
     yield* p.expect(Locator.text("描画は", { exact: false })).toBeAbsent();
-    yield* p.expect(line(0)).toHaveText(/ブランチ名の描画箇所を調査Explore読み取り中 apps\/web\/src\/state\/WorkspaceState\.ts/);
-    yield* p.expect(line(1)).toHaveText(/思考中/);
+    yield* p.expect(line(0)).toHaveText(/ブランチ名の描画箇所を調査ExploreReading apps\/web\/src\/state\/WorkspaceState\.ts/);
+    yield* p.expect(line(1)).toHaveText(/Thinking/);
     yield* p.expect(line(2)).toHaveText(/過去の似た変更を確認Explore48s$/);
-    yield* p.expect(line(3)).toHaveText(/外部の資料を確認エラー$/);
+    yield* p.expect(line(3)).toHaveText(/外部の資料を確認Error$/);
 
     yield* p.click(line(0));
     yield* p.expect(request).toExist();
     yield* p.expect(composer).toBeAbsent();
     yield* p.expect(notice).toExist();
 
-    yield* p.click(HtmlLocator.role("button", { name: "元のスレッドに戻る" }));
+    yield* p.click(HtmlLocator.role("button", { name: "Back to Original Thread" }));
     yield* p.expect(request).toBeAbsent();
     yield* p.expect(composer).toExist();
 

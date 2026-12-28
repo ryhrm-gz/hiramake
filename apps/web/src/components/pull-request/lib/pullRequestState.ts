@@ -1,3 +1,4 @@
+import { type Language } from "@hiramake/i18n";
 import {
   actionsRunOf,
   type GitStatus,
@@ -5,9 +6,9 @@ import {
   type PullRequest,
   type PullRequestCheck,
   type PullRequestCheckStatus,
-  type PullRequestProblem,
   type WorktreePullRequest,
 } from "@hiramake/protocol";
+import { currentLanguage, t } from "../../../services/AppLanguage";
 import type { PullRequestMerge } from "../../../services/PullRequestQueries";
 import { canRunGitOperation } from "../../git/lib/gitOperations";
 import { clockTime } from "../../kit/lib/clockTime";
@@ -33,15 +34,16 @@ export const countChecks = ({ checks }: PullRequest, status: PullRequestCheckSta
   checks.filter((check) => check.status === status).length;
 
 /** How the checks are, in a few words. */
-export const checksSummary = (pullRequest: PullRequest): string => {
+export const checksSummary = (pullRequest: PullRequest, language: Language = currentLanguage()): string => {
+  const tr = t(language);
   const count = (status: PullRequestCheckStatus) => countChecks(pullRequest, status);
   const [failed, pending, passed] = [count("failed"), count("pending"), count("passed")];
   const parts = [
-    failed > 0 ? `${failed} 件失敗` : null,
-    pending > 0 ? `${pending} 件実行中` : null,
-    passed > 0 ? `${passed} 件成功` : null,
+    failed > 0 ? tr("pr.summaryFailed", { count: failed }) : null,
+    pending > 0 ? tr("pr.summaryPending", { count: pending }) : null,
+    passed > 0 ? tr("pr.summaryPassed", { count: passed }) : null,
   ];
-  return parts.filter((part) => part !== null).join(" · ") || "実行されたチェックはありません";
+  return parts.filter((part) => part !== null).join(" · ") || tr("pr.summaryNone");
 };
 
 /** Whether GitHub would run the failed jobs again: not while others of the same run go on. */
@@ -59,30 +61,35 @@ export interface MergeOutlook {
   readonly text: string;
 }
 
-export const mergeOutlook = (status: GitStatus, pullRequest: PullRequest): MergeOutlook => {
+export const mergeOutlook = (
+  status: GitStatus,
+  pullRequest: PullRequest,
+  language: Language = currentLanguage(),
+): MergeOutlook => {
+  const tr = t(language);
   const { baseBranch, isDraft, mergeState, autoMerge, review } = pullRequest;
   const unpushed = status.push?.ahead ?? 0;
-  if (mergeState === "conflicts") return { tone: "blocked", text: `${baseBranch} と競合しています` };
-  if (isDraft) return { tone: "waiting", text: "まだドラフトです" };
-  if (autoMerge) return { tone: "waiting", text: "必要な条件がそろうと、GitHub が自動でマージします" };
-  if (unpushed > 0) return { tone: "waiting", text: `プッシュしていないコミットが ${unpushed} 件あります` };
+  if (mergeState === "conflicts") return { tone: "blocked", text: tr("pr.outlookConflicts", { baseBranch }) };
+  if (isDraft) return { tone: "waiting", text: tr("pr.outlookDraft") };
+  if (autoMerge) return { tone: "waiting", text: tr("pr.outlookAutoMerge") };
+  if (unpushed > 0) return { tone: "waiting", text: tr("pr.outlookUnpushed", { count: unpushed }) };
   const failed = countChecks(pullRequest, "failed");
   const pending = countChecks(pullRequest, "pending");
   switch (mergeState) {
     case "behind":
-      return { tone: "waiting", text: `先に ${baseBranch} の新しい変更を取り込む必要があります` };
+      return { tone: "waiting", text: tr("pr.outlookBehind", { baseBranch }) };
     case "blocked":
-      if (failed > 0) return { tone: "blocked", text: "必要なチェックが失敗しています" };
-      if (pending > 0) return { tone: "waiting", text: "必要なチェックの完了を待っています" };
-      if (review === "changesRequested") return { tone: "blocked", text: "レビューで変更を求められています" };
-      if (review === "required") return { tone: "waiting", text: "レビューの承認を待っています" };
-      return { tone: "blocked", text: "リポジトリのルールにより、まだマージできません" };
+      if (failed > 0) return { tone: "blocked", text: tr("pr.outlookRequiredChecksFailed") };
+      if (pending > 0) return { tone: "waiting", text: tr("pr.outlookRequiredChecksPending") };
+      if (review === "changesRequested") return { tone: "blocked", text: tr("pr.outlookChangesRequested") };
+      if (review === "required") return { tone: "waiting", text: tr("pr.outlookReviewRequired") };
+      return { tone: "blocked", text: tr("pr.outlookBlockedByRules") };
     case "unknown":
-      return { tone: "waiting", text: "マージできるか GitHub で確認しています…" };
+      return { tone: "waiting", text: tr("pr.outlookChecking") };
     case "ready":
-      if (failed > 0) return { tone: "waiting", text: "失敗したチェックがありますが、マージできます" };
-      if (pending > 0) return { tone: "waiting", text: "実行中のチェックがありますが、マージできます" };
-      return { tone: "ready", text: "マージできます" };
+      if (failed > 0) return { tone: "waiting", text: tr("pr.outlookReadyWithFailed") };
+      if (pending > 0) return { tone: "waiting", text: tr("pr.outlookReadyWithPending") };
+      return { tone: "ready", text: tr("pr.outlookReady") };
   }
 };
 
@@ -95,35 +102,31 @@ export const canLeaveToGitHub = (status: GitStatus, pullRequest: PullRequest): b
   (status.push?.ahead ?? 0) === 0 &&
   !canRunGitOperation(status, pullRequest, "mergePullRequest");
 
-const PROBLEMS = {
-  notInstalled: {
-    heading: "GitHub CLI がインストールされていません",
-    text: "プルリクエストと CI の状態は GitHub CLI（gh）で取得します。ターミナルで「brew install gh」を実行し、「gh auth login」でログインしてください。",
-  },
-  loggedOut: {
-    heading: "GitHub にログインしていません",
-    text: "ターミナルで「gh auth login」を実行してください。",
-  },
-  noRemote: {
-    heading: "GitHub のリポジトリではありません",
-    text: "このリポジトリには GitHub のリモートがありません。",
-  },
-  unreachable: {
-    heading: "GitHub から取得できませんでした",
-    text: "ネットワーク接続とリポジトリへのアクセス権を確認してください。",
-  },
-} as const satisfies Record<Exclude<PullRequestProblem, "rateLimited">, unknown>;
-
 /** Why nothing, or nothing new, is known of a pull request, and what the user can do about it. */
-export const problemTextOf = ({
-  problem,
-  retryAt,
-}: Pick<WorktreePullRequest, "problem" | "retryAt">): { readonly heading: string; readonly text: string } | null => {
+export const problemTextOf = (
+  { problem, retryAt }: Pick<WorktreePullRequest, "problem" | "retryAt">,
+  language: Language = currentLanguage(),
+): { readonly heading: string; readonly text: string } | null => {
   if (problem === null) return null;
-  if (problem !== "rateLimited") return PROBLEMS[problem];
-  const until = retryAt === undefined ? "しばらく" : `${clockTime(retryAt)} まで`;
-  return {
-    heading: `GitHub API の利用上限に近いため、${until}自動更新を止めています`,
-    text: "利用上限はエージェントやターミナルで使う gh と共通です。",
-  };
+  const tr = t(language);
+  switch (problem) {
+    case "notInstalled":
+      return { heading: tr("pr.problemNotInstalledHeading"), text: tr("pr.problemNotInstalledText") };
+    case "loggedOut":
+      return { heading: tr("pr.problemNotLoggedInHeading"), text: tr("pr.problemNotLoggedInText") };
+    case "noRemote":
+      return { heading: tr("pr.problemNotGitHubHeading"), text: tr("pr.problemNotGitHubText") };
+    case "unreachable":
+      return { heading: tr("pr.problemUnreachableHeading"), text: tr("pr.problemUnreachableText") };
+    case "rateLimited": {
+      const until =
+        retryAt === undefined
+          ? tr("pr.problemRateLimitUntilSoon")
+          : tr("pr.problemRateLimitUntilTime", { time: clockTime(retryAt, language) });
+      return {
+        heading: tr("pr.problemRateLimitHeading", { until }),
+        text: tr("pr.problemRateLimitText"),
+      };
+    }
+  }
 };

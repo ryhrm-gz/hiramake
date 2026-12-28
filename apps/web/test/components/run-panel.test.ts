@@ -31,9 +31,9 @@ test("RunPanel shows the output of the run while it goes on and after it has end
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(RunPanelNoDeps, props);
     s.loaded("terminals", [makeTerminalInfo("terminal-1", { cwd: path })])
-      .expect(Locator.text("実行コマンドはまだ実行されていません。"))
+      .expect(Locator.text("This run command has not been started yet."))
       .toExist()
-      .click(button("実行"))
+      .click(button("Run"))
       .emitted(RunPanelEvents.ClickedStart({ runId: "dev" }))
       .loaded("terminals", [run])
       .expectMount(output("run-1"))
@@ -42,13 +42,13 @@ test("RunPanel shows the output of the run while it goes on and after it has end
 
     s.loaded("terminals", [{ ...run, status: "exited", exitCode: 1 }])
       .expectMount(output("run-1"))
-      .expect(Locator.text("終了しました（終了コード 1）"))
+      .expect(Locator.text("Exited (code 1)"))
       .toExist()
-      .click(button("再実行"))
+      .click(button("Run Again"))
       .emitted(RunPanelEvents.ClickedStart({ runId: "dev" }))
       .loaded("terminals", [{ ...run, terminalId: "run-2", status: "exited" }])
       .expectMount(output("run-2"))
-      .expect(Locator.text("停止しました"))
+      .expect(Locator.text("Stopped"))
       .toExist();
   }).pipe(Effect.scoped, Effect.runSync);
 });
@@ -58,15 +58,15 @@ test("RunPanel connects again when asked, and says that there is no command", ()
     const s = yield* HtmlScene.make(RunPanelNoDeps, props);
     s.loaded("terminals", [run])
       .mounted(AttachTerminal, { _tag: "Disconnected" })
-      .click(button("再接続"))
+      .click(button("Reconnect"))
       .expectMount(output("run-1"))
-      .expect(button("再接続"))
+      .expect(button("Reconnect"))
       .toBeAbsent();
     s.props({ ...props, commands: [] })
       .loaded("terminals", [])
-      .expect(Locator.text("実行コマンドが設定されていません"))
+      .expect(Locator.text("No run commands configured"))
       .toExist()
-      .expect(button("実行"))
+      .expect(button("Run"))
       .toBeAbsent();
   }).pipe(Effect.scoped, Effect.runSync);
 });
@@ -79,23 +79,23 @@ test("RunPanel picks among several commands, the first that runs unless told, an
     s.loaded("terminals", [run]).expectMount(output("run-1"));
     expect(childProps(s, SelectMenu, "run")).toMatchObject({
       value: "dev",
-      options: [{ label: "bun test" }, { label: "Dev（実行中）" }],
+      options: [{ label: "bun test" }, { label: "Dev (Running)" }],
     });
-    s.click(button("停止"))
+    s.click(button("Stop"))
       .emitted(RunPanelEvents.ClickedStop({ terminalId: "run-1" }))
       .childEmit(SelectMenu, "run", SelectMenuEvents.Picked({ value: "tests" }))
       .emitted(RunPanelEvents.Picked({ runId: "tests" }))
       .props({ ...several, picked: "tests" })
-      .expect(button("停止"))
+      .expect(button("Stop"))
       .toBeAbsent()
-      .click(button("実行"))
+      .click(button("Run"))
       .emitted(RunPanelEvents.ClickedStart({ runId: "tests" }));
     // Its command was taken out of the settings
     s.props({ ...props, picked: "gone" })
       .expectMount(output("run-1"))
       .loaded("terminals", [run, { ...gone, status: "exited" }])
       .expectMount(output("run-2"))
-      .expect(button("再実行"))
+      .expect(button("Run Again"))
       .toBeDisabled(true);
   }).pipe(Effect.scoped, Effect.runSync);
 });
@@ -122,7 +122,7 @@ test("App shows the run's tab when it starts, beside what the user is in, and le
     expect(s.pending[0]?.command.args).toEqual({ cwd: path, runId: "dev" });
     // The user stays in the composer
     expect(paneState(s, path)).toMatchObject({ focused: true, alone: false });
-    expect(paneState(s, path, "pane-1")).toMatchObject({ activeKey: "run", tabs: [{ key: "run", title: "実行" }] });
+    expect(paneState(s, path, "pane-1")).toMatchObject({ activeKey: "run", tabs: [{ key: "run", title: "Run" }] });
     expect(childProps(s, RunPanelNoDeps)).toEqual({
       ...props,
       commands: [dev, tests],

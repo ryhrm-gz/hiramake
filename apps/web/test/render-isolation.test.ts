@@ -167,7 +167,7 @@ test("ThreadPanel: typing in ApprovalCard[req-1] isolates sibling ApprovalCard[r
       ],
     });
     const play = yield* HtmlPlay.make(ThreadPanelNoDeps, { thread, connected: true, ...claudeProps });
-    yield* play.expect(HtmlLocator.label("Bash の拒否理由")).toExist();
+    yield* play.expect(HtmlLocator.label("Reason for denying Bash")).toExist();
 
     const initialLog = play.root.log();
     const panelPath = mountedPath(initialLog, "ThreadPanel");
@@ -178,7 +178,7 @@ test("ThreadPanel: typing in ApprovalCard[req-1] isolates sibling ApprovalCard[r
     const card2Path = mountedPath(initialLog, "ApprovalCard", "req-2");
     const since = initialLog.length;
 
-    yield* play.type(HtmlLocator.label("Bash の拒否理由"), "Too risky");
+    yield* play.type(HtmlLocator.label("Reason for denying Bash"), "Too risky");
 
     const afterLog = play.root.log();
     expect(activitySince(afterLog, since, card1Path).some((e) => e._tag === "Update")).toBe(true);
@@ -219,14 +219,14 @@ test("GitDiffPanel: filter typing and CopyText failure stay isolated between Dif
     const diffBodyPath = mountedPath(initialLog, "DiffBodyView");
 
     const since1 = initialLog.length;
-    yield* play.type(HtmlLocator.role("searchbox", { name: "変更ファイルを絞り込み" }), "notes");
+    yield* play.type(HtmlLocator.role("searchbox", { name: "Filter changed files" }), "notes");
     const logAfterFilter = play.root.log();
     expect(activitySince(logAfterFilter, since1, fileListPath).some((e) => e._tag === "Update")).toBe(true);
     expect(activitySince(logAfterFilter, since1, panelPath)).toHaveLength(0);
     expect(activitySince(logAfterFilter, since1, diffBodyPath)).toHaveLength(0);
 
     const since2 = logAfterFilter.length;
-    yield* play.click(HtmlLocator.role("button", { name: "ファイルパスをコピー" }));
+    yield* play.click(HtmlLocator.role("button", { name: "Copy file path" }));
     yield* play.expect(HtmlLocator.role("alert")).toHaveText(/Copy failed/);
     const logAfterCopyFail = play.root.log();
     expect(activitySince(logAfterCopyFail, since2, panelPath).some((e) => e._tag === "Update")).toBe(true);
@@ -273,12 +273,12 @@ test("App: live MessageDelta stream and ResizedPanes isolate unrelated panels an
 
     yield* Effect.gen(function* () {
       const play = yield* HtmlPlay.make(AppNoDeps, {});
-      yield* play.expect(HtmlLocator.role("region", { name: "新しいスレッド" })).toExist();
+      yield* play.expect(HtmlLocator.role("region", { name: "New Thread" })).toExist();
 
       play.root.send(AppMessage.OpenedHistoryThread({ threadId: "t1" }));
       play.root.send(AppMessage.ToggledTerminal());
       yield* play.expect(Locator.text("Hello")).toExist();
-      yield* play.expect(HtmlLocator.role("region", { name: "ターミナル" })).toExist();
+      yield* play.expect(HtmlLocator.role("region", { name: "Terminal" })).toExist();
 
       const settledLog = play.root.log();
       const sidebarPath = mountedPath(settledLog, "Sidebar");
@@ -311,7 +311,7 @@ test("App: live MessageDelta stream and ResizedPanes isolate unrelated panels an
       // Part B: give the thread's pane room of the terminal's via AppMessage.ResizedPanes
       const sinceResize = afterDeltaLog.length;
       play.root.send(AppMessage.ResizedPanes({ path: [], index: 0, share: 0.7 }));
-      yield* play.expect(HtmlLocator.role("region", { name: "ターミナル" })).toExist();
+      yield* play.expect(HtmlLocator.role("region", { name: "Terminal" })).toExist();
 
       const afterResizeLog = play.root.log();
       expect(activitySince(afterResizeLog, sinceResize, edgePath).some((e) => e._tag === "PropsChanged")).toBe(true);

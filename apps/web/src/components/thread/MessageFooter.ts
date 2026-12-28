@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { AppLocale } from "../../services/AppLanguage";
 import { TurnSummaryItem } from "../../state/Timeline";
 import { clockTime } from "../kit/lib/clockTime";
 import { messageFooterClass } from "./lib/styles";
@@ -43,6 +44,7 @@ export const MessageFooter = Html.component({
   model: Schema.Null,
   message: MessageFooterMessage,
   events: MessageFooterEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   init: () => null,
   update: {
@@ -52,6 +54,7 @@ export const MessageFooter = Html.component({
     },
   },
   view: (h) => {
+    const lang = h.reads.lang;
     const { at, threadId, summary } = h.props;
     return h.div
       .attr("data-testid", "message-footer")
@@ -64,8 +67,8 @@ export const MessageFooter = Html.component({
             props: { from: threadId },
             onEmit: { Picked: ({ to }) => MessageFooterMessage.PickedTarget({ to }) },
           }),
-        h.time.attr("datetime", at).children(clockTime(new Date(at))),
-        summary !== undefined && TurnFigures(h, summary),
+        h.time.attr("datetime", at).children(clockTime(new Date(at), lang)),
+        summary !== undefined && TurnFigures(h, summary, lang),
       );
   },
 });

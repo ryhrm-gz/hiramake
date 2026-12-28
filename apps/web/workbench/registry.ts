@@ -1,5 +1,6 @@
 import { Predicate } from "effect";
 import { Case } from "effect/ui/testing";
+import { DEFAULT_LANGUAGE, isLanguage, type Language } from "@hiramake/i18n";
 
 export type AnyCase = Case.Case<Case.AnyComponent, unknown>;
 
@@ -73,10 +74,16 @@ export const parseTheme = (search: URLSearchParams): Theme => {
   return (THEMES as ReadonlyArray<string>).includes(theme ?? "") ? (theme as Theme) : "dark";
 };
 
+export const parseLanguage = (search: URLSearchParams): Language => {
+  const lang = search.get("lang");
+  return lang !== null && isLanguage(lang) ? lang : DEFAULT_LANGUAGE;
+};
+
 /** How the stage draws cases; kept across links. */
 export interface View {
   readonly width: string;
   readonly theme: Theme;
+  readonly lang: Language;
 }
 
 export type Target = { readonly case: string } | { readonly component: string } | { readonly page: "palette" };
@@ -104,13 +111,14 @@ export const findCase = (groups: ReadonlyArray<CaseGroup>, name: string): AnyCas
   return undefined;
 };
 
-/** A workbench URL that keeps the current width and theme. */
-export const hrefFor = (target: Target, { width, theme }: View): string => {
+/** A workbench URL that keeps the current width, theme and language. */
+export const hrefFor = (target: Target, { width, theme, lang }: View): string => {
   const params = new URLSearchParams();
   if ("case" in target) params.set("case", target.case);
   else if ("component" in target) params.set("component", target.component);
   else params.set("page", target.page);
   if (width !== "full") params.set("w", width);
   if (theme !== "dark") params.set("theme", theme);
+  if (lang !== DEFAULT_LANGUAGE) params.set("lang", lang);
   return `?${params.toString()}`;
 };

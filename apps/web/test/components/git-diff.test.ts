@@ -44,9 +44,9 @@ test("DiffFileList renders Staged/Changes groups, aria-current, emits SelectedFi
       selectedFile: "src/staged.ts",
       selectedScope: "staged",
     });
-    s.expect(Locator.text("ステージ済み 1 件"))
+    s.expect(Locator.text("Staged (1)"))
       .toExist()
-      .expect(Locator.text("変更 1 件"))
+      .expect(Locator.text("Changes (1)"))
       .toExist()
       .expect(HtmlLocator.role("button", { name: /staged\.ts/ }))
       .toHaveAttribute("aria-current", "true")
@@ -57,14 +57,14 @@ test("DiffFileList renders Staged/Changes groups, aria-current, emits SelectedFi
       .expect(HtmlLocator.role("button", { name: /notes\.md/ }))
       .toBeAbsent();
 
-    const filterBox = HtmlLocator.role("searchbox", { name: "変更ファイルを絞り込み" });
+    const filterBox = HtmlLocator.role("searchbox", { name: "Filter changed files" });
     s.type(filterBox, "notes")
       .expect(HtmlLocator.role("button", { name: /notes\.md/ }))
       .toExist()
       .expect(HtmlLocator.role("button", { name: /staged\.ts/ }))
       .toBeAbsent()
       .type(filterBox, "nonexistent")
-      .expect(Locator.text("一致するファイルがありません"))
+      .expect(Locator.text("No matching files"))
       .toExist()
       // A folder pressed under a filter, which has them all open, is as it was afterwards
       .type(filterBox, "staged")
@@ -99,7 +99,7 @@ test("DiffBodyView renders parsed diff lines, binary state, and zero-hunk header
       patch: "Binary files a/assets/logo.png and b/assets/logo.png differ\n",
       binary: true,
     })
-      .expect(HtmlLocator.role("heading", { name: "バイナリファイルが変更されています" }))
+      .expect(HtmlLocator.role("heading", { name: "Binary file changed" }))
       .toExist()
       .props({
         file: "script.sh",
@@ -178,19 +178,19 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
 
     // Initial loading, then clean state
     s.keepPending("status")
-      .expect(Locator.text("Git ステータスを読み込み中…"))
+      .expect(Locator.text("Loading Git status…"))
       .toExist()
       .loaded("status", clean)
-      .expect(HtmlLocator.role("heading", { name: "変更はありません" }))
+      .expect(HtmlLocator.role("heading", { name: "No changes" }))
       .toExist()
-      .expect(Locator.text("main より 3 コミット進んでいます（未コミットの変更はありません）。"))
+      .expect(Locator.text("3 commits ahead of main (no uncommitted changes)."))
       .toExist();
 
     // Error state
     s.loadFailed("status", new CommandError({ message: "git failed" }))
       .expect(HtmlLocator.role("alert"))
       .toHaveText(/git failed/)
-      .click(HtmlLocator.role("button", { name: "再試行" }))
+      .click(HtmlLocator.role("button", { name: "Retry" }))
       .expectExact(RefreshWorktreeGit);
     expect(s.pending[0]?.command.args).toEqual({ path: wtPath });
     s.resolve(RefreshWorktreeGit, Component.noop);
@@ -198,7 +198,7 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
     // Dirty state: auto-selects first staged file, binds DiffFileList, and passes patch to DiffBodyView
     s.loaded("status", dirty)
       .keepPending("diff")
-      .expect(Locator.text("差分を読み込み中…"))
+      .expect(Locator.text("Loading diff…"))
       .toExist()
       .expectBound({ fileList: { key: "file-list" } });
     expect(childProps(s, DiffFileList, "file-list")).toEqual({
@@ -248,7 +248,7 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
       selectedScope: "staged",
     });
     s.loaded("diff", stagedDiff)
-      .expect(Locator.text("差分が大きいため、先頭の 256 KB のみ表示しています。全体の変更を確認するにはエディターで開いてください。"))
+      .expect(Locator.text("Diff is too large; showing only the first 256 KB. Open in your editor to view all changes."))
       .toExist();
     expect(childProps(s, DiffBodyView)).toEqual({ file: "src/staged.ts", patch: stagedDiff.patch, binary: false });
 
@@ -261,17 +261,17 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
     expect(childProps(s, DiffFileList, "file-list").selectedFile).toBe("docs/notes.md");
     s.loaded("diff", notesDiff);
     expect(childProps(s, DiffBodyView)).toEqual({ file: "docs/notes.md", patch: notesDiff.patch, binary: false });
-    s.click(HtmlLocator.role("button", { name: "ファイルパスをコピー" })).expectExact(CopyText);
+    s.click(HtmlLocator.role("button", { name: "Copy file path" })).expectExact(CopyText);
     expect(s.pending[0]?.command.args).toEqual({ text: "docs/notes.md" });
     s.resolve(CopyText, { text: "docs/notes.md" }).expectExact(ShowToast);
     expect(s.pending[0]?.command.args).toEqual({
       id: "copied-path",
-      title: "パスをコピーしました",
+      title: "Copied path",
       description: "docs/notes.md",
     });
     s.resolve(ShowToast, Component.noop);
 
-    s.click(HtmlLocator.role("button", { name: "ファイルパスをコピー" }))
+    s.click(HtmlLocator.role("button", { name: "Copy file path" }))
       .fail(CopyText, new CommandError({ message: "Clipboard unavailable" }))
       .expect(HtmlLocator.role("alert"))
       .toHaveText("Clipboard unavailable");
@@ -295,13 +295,13 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
     )
       .expect(
         Locator.text(
-          "変更ファイル 750 件のうち先頭 3 件を表示しています。.gitignore を確認するか、Worktree をエディターで開いてください。",
+          "Showing the first 3 of 750 changed files. Check .gitignore or open the worktree in your editor.",
         ),
       )
       .toExist();
 
     // The list can be put away
-    s.click(HtmlLocator.role("button", { name: "ファイルツリー" }));
+    s.click(HtmlLocator.role("button", { name: "File tree" }));
     expect(hasChild(s, DiffFileList)).toBe(false);
     expect(hasChild(s, DiffBodyView)).toBe(true);
   }).pipe(Effect.scoped, Effect.runSync);
@@ -315,7 +315,7 @@ test("GitDiffPanelNoDeps switches between uncommitted changes and the whole bran
     branchFile("docs/notes.md", "untracked", 4, 0),
   ];
   const changes = { baseBranch: "main", files, totalFiles: 2, filesTruncated: false };
-  const heading = HtmlLocator.role("heading", { name: "変更はありません" });
+  const heading = HtmlLocator.role("heading", { name: "No changes" });
 
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(GitDiffPanelNoDeps, {
@@ -330,13 +330,13 @@ test("GitDiffPanelNoDeps switches between uncommitted changes and the whole bran
     expect(selectedValue(s, "view")).toBe("uncommitted");
 
     // What is committed is one press away from the clean state
-    s.click(HtmlLocator.role("button", { name: "main との差分を表示" }))
+    s.click(HtmlLocator.role("button", { name: "Show diff with main" }))
       .keepPending("branchChanges")
-      .expect(Locator.text("main との差分を読み込み中…"))
+      .expect(Locator.text("Loading diff with main…"))
       .toExist()
       .loadFailed("branchChanges", new CommandError({ message: "git failed" }))
       .expect(HtmlLocator.role("alert"))
-      .toHaveText(/main との差分を読み込めませんでした.*git failed/)
+      .toHaveText(/Could not load diff with main.*git failed/)
       .loaded("branchChanges", changes)
       .keepPending("diff")
       .expect(Locator.text("+6"))
@@ -374,17 +374,17 @@ test("GitDiffPanelNoDeps switches between uncommitted changes and the whole bran
       selectedScope: "branch",
     });
     s.loaded("branchChanges", { ...changes, files: [], totalFiles: 0 })
-      .expect(Locator.text("main から分岐した後の変更はありません。"))
+      .expect(Locator.text("No changes since branching from main."))
       .toExist();
 
     s.childEmit(SelectMenu, "view", pick("uncommitted"))
-      .expect(Locator.text("main より 3 コミット進んでいます（未コミットの変更はありません）。"))
+      .expect(Locator.text("3 commits ahead of main (no uncommitted changes)."))
       .toExist();
 
     // Without a base branch there is nothing to pick, whatever was picked before
     s.childEmit(SelectMenu, "view", pick("branch"))
       .loaded("status", makeGitStatus(path, { branch: "feat" }))
-      .expect(HtmlLocator.role("heading", { name: "未コミット" }))
+      .expect(HtmlLocator.role("heading", { name: "Uncommitted" }))
       .toExist()
       .expect(heading)
       .toExist();
@@ -412,13 +412,13 @@ test("GitDiffPanelNoDeps shows what the last turn of the shown thread changed", 
 
     s.childEmit(SelectMenu, "view", pick("turn"))
       .keepPending("turnChanges")
-      .expect(Locator.text("このターンの変更を読み込み中…"))
+      .expect(Locator.text("Loading changes in this turn…"))
       .toExist()
       .loaded("turnChanges", null)
-      .expect(HtmlLocator.role("heading", { name: "ターンの記録はありません" }))
+      .expect(HtmlLocator.role("heading", { name: "No turn changes recorded" }))
       .toExist()
       .loaded("turnChanges", { ...turn, running: true, files: [], totalFiles: 0 })
-      .expect(Locator.text("このターンでは、まだファイルが変更されていません。"))
+      .expect(Locator.text("No files have been changed in this turn yet."))
       .toExist()
       .loaded("turnChanges", turn)
       .keepPending("diff")

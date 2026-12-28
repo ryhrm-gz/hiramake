@@ -2,7 +2,9 @@ import { Schema } from "effect";
 import { Command, Subscription, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
 import { ProviderKind } from "@hiramake/protocol";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { ThinkingItem, ToolCallItem } from "../../state/Timeline";
 import { defineIcon } from "../icon/Icon";
 import { LoadingIcon } from "../icon/LoadingIcon";
@@ -63,6 +65,7 @@ export const ActivityGroup = Html.component({
     leaving: Schema.NullOr(Schema.String),
   }),
   message: ActivityGroupMessage,
+  reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   init: () => ({ open: false, leaving: null }),
   onPropsChange: (props, previous) =>
@@ -80,6 +83,7 @@ export const ActivityGroup = Html.component({
     FinishedReveal: ($) => $.evolve({ leaving: null }),
   },
   view: (h, { open, leaving }) => {
+    const lang = h.reads.lang;
     const { items, startedAt, active, provider, cwd } = h.props;
     return h.details
       .attr("data-testid", "activity")
@@ -93,10 +97,11 @@ export const ActivityGroup = Html.component({
           .children(
             active && LoadingIcon(h, { size: 14 }).class("text-cy"),
             active && !open
-              ? CurrentStep(h, items, cwd)
+              ? CurrentStep(h, items, cwd, lang)
               : ActivityTotals(h, items, {
                   duration: active ? null : activityDuration(items, startedAt),
                   leaving: active ? null : leaving,
+                  language: lang,
                 }),
             h.span.attr("aria-hidden", "true").class(chevronClass).children(ChevronIcon(h)),
           ),
@@ -105,15 +110,15 @@ export const ActivityGroup = Html.component({
             items
               .filter((item) => !isWithheldThought(item))
               .map((item) => TimelineItemView(h, { key: item.id, props: { item, provider, cwd, mentionable: [] } })),
-            CollapseButton(h),
+            CollapseButton(h, lang),
           ),
       );
   },
 });
 
 /** `span`: what the agent does right now, and to what. */
-const CurrentStep = <M>(h: Html.H<M>, items: ReadonlyArray<ActivityItem>, cwd: string) => {
-  const text = stepLine(items, cwd);
+const CurrentStep = <M>(h: Html.H<M>, items: ReadonlyArray<ActivityItem>, cwd: string, language?: Language) => {
+  const text = stepLine(items, cwd, language);
   return h.span
     .key("step")
     .attr("title", text)
@@ -137,9 +142,14 @@ const CurrentStep = <M>(h: Html.H<M>, items: ReadonlyArray<ActivityItem>, cwd: s
 const ActivityTotals = <M>(
   h: Html.H<M>,
   items: ReadonlyArray<ActivityItem>,
-  { duration, leaving }: { readonly duration: string | null; readonly leaving: string | null },
+  {
+    duration,
+    leaving,
+    language,
+  }: { readonly duration: string | null; readonly leaving: string | null; readonly language?: Language | undefined },
 ) => {
-  const { text, failed } = summarizeActivity(items);
+  const tr = t(language);
+  const { text, failed } = summarizeActivity(items, language);
   return h.span
     .key("totals")
     .class("min-w-0 grid grid-cols-[minmax(0,max-content)]")
@@ -149,17 +159,17 @@ const ActivityTotals = <M>(
         .children(
           h.span.class("min-w-0").children(text),
           duration !== null && h.span.class("shrink-0 text-xs tabular-nums").children(duration),
-          failed > 0 && h.span.class("shrink-0 text-xs text-re-tx").children(`失敗 ${failed} 件`),
+          failed > 0 && h.span.class("shrink-0 text-xs text-re-tx").children(tr("activity.failedCount", { count: failed })),
         ),
       leaving !== null && LeavingText(h, leaving),
     );
 };
 
 /** Closes the group from its end, without the way back up to its line. */
-const CollapseButton = (h: Html.H<ActivityGroupMessage>) =>
+const CollapseButton = (h: Html.H<ActivityGroupMessage>, language?: Language) =>
   Button(h, { onPress: ActivityGroupMessage.ClickedCollapse() })
     .class(
       "self-start inline-flex items-center gap-2 min-h-5 px-2 rounded-lg text-sm text-tx-2 cursor-pointer hover:text-tx",
       focusRingClass,
     )
-    .children(CollapseIcon(h), "折りたたむ");
+    .children(CollapseIcon(h), t(language)("activity.collapse"));

@@ -7,8 +7,8 @@ const agent = (toolUseId: string, overrides: Parameters<typeof toolCall>[2] = {}
 
 test("what a subagent does right now is told while it is at work", () => {
   expect(subagentSteps(subagentTurn(), FIXTURE_CWD)).toEqual({
-    "agent-draws": "読み取り中 apps/web/src/state/WorkspaceState.ts",
-    "agent-state": "思考中",
+    "agent-draws": "Reading apps/web/src/state/WorkspaceState.ts",
+    "agent-state": "Thinking",
   });
   expect(subagentSteps([agent("a", { status: "running" })], FIXTURE_CWD)).toEqual({});
 });
@@ -31,7 +31,7 @@ test("a subagent's answer stands in for what its agent does not tell of it, and 
   const ending = (overrides: Parameters<typeof toolCall>[2]) => subagentItems([agent("a", overrides)], "a")!.slice(1);
   expect(ending({ output: "Found" })).toMatchObject([{ _tag: "AssistantMessage", text: "Found" }]);
   expect(ending({ output: "Start", cut: { seq: 1, tail: "End", omittedChars: 9 } })).toMatchObject([
-    { text: "Start\n\n…（9 文字を省略）…\n\nEnd" },
+    { text: "Start\n\n… (9 chars omitted) …\n\nEnd" },
   ]);
   expect(ending({ output: "No access", status: "error" })).toMatchObject([
     { _tag: "ErrorNotice", message: "No access" },

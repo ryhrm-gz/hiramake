@@ -20,13 +20,13 @@ test("confirming and copying use the browser's own dialog and clipboard", async 
     Effect.runPromise,
   );
   expect(await confirm).toBe(true);
-  expect(asked).toEqual([expect.stringMatching(/^プロジェクト「hiramake」を削除しますか？\n\n/)]);
+  expect(asked).toEqual([expect.stringMatching(/^Remove project "hiramake"\?\n\n/)]);
 
   const copy = CopyText.make({ text: "/repo" }).effect.pipe(Effect.provide(CopyText.layer));
   expect(await Effect.runPromise(copy)).toEqual({ text: "/repo" });
   expect(copied).toEqual(["/repo"]);
 
-  const failure = { _tag: "CommandError", message: "テキストをコピーできませんでした" };
+  const failure = { _tag: "CommandError", message: "Could not copy text" };
   setGlobal("navigator", { clipboard: { writeText: () => Promise.reject(new Error("not allowed")) } });
   expect(await Effect.runPromise(Effect.flip(copy))).toMatchObject(failure);
   // Over plain HTTP, other than from this machine, a browser has no clipboard.

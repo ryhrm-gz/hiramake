@@ -9,12 +9,12 @@ import { assistantMessage, thinking, toolCall, userMessage } from "../../src/fix
 import { childProps, hasChild, nth, toolCallFold } from "./lib/scene";
 
 const list = { provider: "claude", cwd: "/repo", mentionable: [], activeTurnId: null, steps: {}, shown: true } as const;
-const latest = HtmlLocator.role("button", { name: "最新へ移動" });
+const latest = HtmlLocator.role("button", { name: "Scroll to latest" });
 
 test("TimelineList shows what to do in an empty thread, until its first message", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(TimelineList, { ...list, items: [] });
-    const hint = Locator.text("下の入力欄からメッセージを送って作業を開始してください。");
+    const hint = Locator.text("Send a message below to get started.");
     s.expectMount(KeepAtEnd({ returns: 0 })).expect(hint).toExist();
     const first = userMessage("First prompt");
     s.props({ ...list, items: [first] })
@@ -83,7 +83,7 @@ test("ThreadTimeline loads the thread's items, and draws the list once they are 
       subagent: null,
       shown: true,
     });
-    s.expect(HtmlLocator.role("status")).toHaveText("スレッドを読み込み中…");
+    s.expect(HtmlLocator.role("status")).toHaveText("Loading thread…");
     const items = [userMessage("First prompt")];
     s.loaded("items", items).expect(HtmlLocator.role("status")).toBeAbsent();
     expect(childProps(s, TimelineList)).toEqual({
@@ -113,7 +113,7 @@ test("TimelineItemView renders Markdown, thinking cards, and who a subagent's me
       cwd: "/repo",
     });
     thinkingScene
-      .expect(Locator.text("思考プロセス"))
+      .expect(Locator.text("Thinking process"))
       .toExist()
       .expect(Locator.text("Inspecting workspace first"))
       .toExist();
@@ -142,7 +142,7 @@ test("TimelineItemView renders Markdown, thinking cards, and who a subagent's me
       mentionable: [],
       cwd: "/repo",
     });
-    subagentMsgScene.expect(Locator.testId("msg-role")).toHaveText("サブエージェント");
+    subagentMsgScene.expect(Locator.testId("msg-role")).toHaveText("Subagent");
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -305,15 +305,15 @@ test("a message shows which thread a forwarded reply is from, and the reply as M
       threads: [{ threadId: "t2", title: "Fix it", provider: "claude" }],
     });
     s.expect(HtmlLocator.role("heading", { name: "Done" })).toExist();
-    s.click(HtmlLocator.role("button", { name: "「Fix it」から転送" })).emitted(
+    s.click(HtmlLocator.role("button", { name: 'Forwarded from "Fix it"' })).emitted(
       TimelineItemEvents.OpenedThread({ threadId: "t2" }),
     );
     s.props({ ...itemProps, item: userMessage("> @thread:t2\n> Done") });
-    s.expect(Locator.text("別のスレッドから転送")).toExist().expect(HtmlLocator.role("button")).toBeAbsent();
+    s.expect(Locator.text("Forwarded from another thread")).toExist().expect(HtmlLocator.role("button")).toBeAbsent();
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-const rewind = HtmlLocator.role("button", { name: "ここまで巻き戻す" });
+const rewind = HtmlLocator.role("button", { name: "Rewind to here" });
 
 test("a message has a button that takes the thread back to before it, where that can be done", () => {
   Effect.gen(function* () {

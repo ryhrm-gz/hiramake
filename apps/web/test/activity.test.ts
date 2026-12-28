@@ -76,20 +76,20 @@ test("the totals count files once and name every kind of work", () => {
       toolCall("mcp__linear__get_issue", { id: "1" }),
     ]),
   ).toEqual({
-    text: "コマンドを 2 回実行、ファイルを 1 件編集、ファイルを 2 件読み取り、2 回検索、ページを 1 件取得、ツールを 1 回使用",
+    text: "Ran 2 commands, Edited 1 file, Read 2 files, 2 searches, Fetched 1 page, Used 1 tool",
     failed: 1,
   });
-  expect(summarizeActivity([thinking("Hm")])).toEqual({ text: "思考", failed: 0 });
+  expect(summarizeActivity([thinking("Hm")])).toEqual({ text: "Thought", failed: 0 });
 });
 
 test("the current step is the last one that still runs, or else the last one", () => {
   const command = toolCall("Bash", { command: "bun test" }, { status: "running" });
   const done = read("/repo/a.ts");
-  expect(currentStep([command, done], "/repo")).toEqual({ label: "実行中", subject: "$ bun test" });
-  expect(currentStep([thinking("Hm"), done], "/repo")).toEqual({ label: "読み取り", subject: "a.ts" });
-  expect(currentStep([done, thinking("", { streaming: true })], "/repo")).toEqual({ label: "思考中", subject: null });
+  expect(currentStep([command, done], "/repo")).toEqual({ label: "Running", subject: "$ bun test" });
+  expect(currentStep([thinking("Hm"), done], "/repo")).toEqual({ label: "Read", subject: "a.ts" });
+  expect(currentStep([done, thinking("", { streaming: true })], "/repo")).toEqual({ label: "Thinking", subject: null });
   expect(currentStep([toolCall("mcp__x__ping", {}, { status: "running" })], "/repo")).toEqual({
-    label: "ツールを実行中",
+    label: "Running tool",
     subject: "mcp__x__ping",
   });
 });

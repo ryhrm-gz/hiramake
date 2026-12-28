@@ -5,6 +5,7 @@ import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { defineIcon } from "../icon/Icon";
 import { floatingButtonClass } from "../kit/lib/styles";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { PassageComment } from "../../services/PassageComments";
 import { FollowSelection } from "./lib/FollowSelection";
 import { ShowCommentForm } from "./lib/ShowCommentForm";
@@ -48,6 +49,7 @@ export const SelectionComment = Html.component({
   }),
   message: SelectionCommentMessage,
   events: SelectionCommentEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   init: () => ({ passage: "", shown: "nothing" }),
   update: {
@@ -82,7 +84,7 @@ export const SelectionComment = Html.component({
               "absolute left-0 translate-x-[min(0px,calc(var(--room)-100%-8px))] group-not-data-above/anchor:top-full group-not-data-above/anchor:mt-1.5 group-data-above/anchor:bottom-full group-data-above/anchor:mb-1.5",
               floatingButtonClass,
             )
-            .children(CommentIcon(h), "コメント"),
+            .children(CommentIcon(h), t(h.reads.lang)("comment.button")),
         shown === "form" &&
           h.div
             .class("absolute inset-0")

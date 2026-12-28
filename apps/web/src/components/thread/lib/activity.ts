@@ -1,10 +1,12 @@
 import { Array as Arr, DateTime, Option } from "effect";
+import { type Language } from "@hiramake/i18n";
 import {
   formatToolPath,
   type ParsedToolInput,
   parseToolInput,
   summarizeToolInput,
 } from "../../../parsers/ToolCallParser";
+import { currentLanguage, t } from "../../../services/AppLanguage";
 import type {
   AssistantMessageItem,
   ThinkingItem,
@@ -119,51 +121,60 @@ export const parsedToolCall = (item: ToolCallItem): ParsedToolInput => {
 };
 
 /** What a call does, in a word: once it is over, and while it runs. */
-export const toolVerb = (tag: ParsedToolInput["_tag"]): { readonly done: string; readonly running: string } => {
+export const toolVerb = (
+  tag: ParsedToolInput["_tag"],
+  language: Language = currentLanguage(),
+): { readonly done: string; readonly running: string } => {
+  const tr = t(language);
   switch (tag) {
     case "Bash":
-      return { done: "実行", running: "実行中" };
+      return { done: tr("activity.runDone"), running: tr("activity.runRunning") };
     case "Edit":
     case "Patch":
     case "NotebookEdit":
-      return { done: "編集", running: "編集中" };
+      return { done: tr("activity.editDone"), running: tr("activity.editRunning") };
     case "Write":
-      return { done: "書き込み", running: "書き込み中" };
+      return { done: tr("activity.writeDone"), running: tr("activity.writeRunning") };
     case "Read":
-      return { done: "読み取り", running: "読み取り中" };
+      return { done: tr("activity.readDone"), running: tr("activity.readRunning") };
     case "Grep":
     case "Glob":
-      return { done: "検索", running: "検索中" };
+      return { done: tr("activity.searchDone"), running: tr("activity.searchRunning") };
     case "WebFetch":
-      return { done: "取得", running: "取得中" };
+      return { done: tr("activity.fetchDone"), running: tr("activity.fetchRunning") };
     case "WebSearch":
-      return { done: "Web 検索", running: "Web 検索中" };
+      return { done: tr("activity.webSearchDone"), running: tr("activity.webSearchRunning") };
     case "Agent":
-      return { done: "サブエージェント", running: "サブエージェントを実行中" };
+      return { done: tr("activity.subagentDone"), running: tr("activity.subagentRunning") };
     case "Todo":
     case "TaskCreate":
     case "TaskUpdate":
-      return { done: "ToDo", running: "ToDo を更新中" };
+      return { done: tr("activity.todoDone"), running: tr("activity.todoRunning") };
     case "AskQuestion":
-      return { done: "質問", running: "質問中" };
+      return { done: tr("activity.questionDone"), running: tr("activity.questionRunning") };
     case "Artifact":
-      return { done: "表示を作成", running: "表示を作成中" };
+      return { done: tr("activity.artifactDone"), running: tr("activity.artifactRunning") };
     case "Raw":
-      return { done: "ツール", running: "ツールを実行中" };
+      return { done: tr("activity.toolDone"), running: tr("activity.toolRunning") };
   }
 };
 
 /** What a call was given, in a line: the name of a tool that is not known says the most about it. */
-export const toolSubject = (item: ToolCallItem, parsed: ParsedToolInput, cwd: string): string | null =>
-  parsed._tag === "Raw" ? item.name : summarizeToolInput(parsed, cwd);
+export const toolSubject = (
+  item: ToolCallItem,
+  parsed: ParsedToolInput,
+  cwd: string,
+  language: Language = currentLanguage(),
+): string | null => (parsed._tag === "Raw" ? item.name : summarizeToolInput(parsed, cwd, language));
 
 /** Where what a call was given and what it gave back are from, for a quote of them (`COMMENTABLE`). */
 export const toolSources = (
   item: ToolCallItem,
   parsed: ParsedToolInput,
   cwd: string,
+  language: Language = currentLanguage(),
 ): { readonly input: string; readonly output: string } => {
-  const subject = toolSubject(item, parsed, cwd) ?? "";
+  const subject = toolSubject(item, parsed, cwd, language) ?? "";
   switch (parsed._tag) {
     case "Edit":
     case "Patch":
@@ -186,32 +197,40 @@ export const toolSources = (
 export const currentStep = (
   items: ReadonlyArray<StepItem>,
   cwd: string,
+  language: Language = currentLanguage(),
 ): { readonly label: string; readonly subject: string | null } => {
+  const tr = t(language);
   const item = Option.getOrElse(Arr.findLast(items, isUnderWay), () => items.at(-1)!);
   const underWay = isUnderWay(item);
   switch (item._tag) {
     case "Thinking":
-      return { label: underWay ? "思考中" : "思考", subject: null };
+      return { label: underWay ? tr("activity.thinkingRunning") : tr("activity.thinkingDone"), subject: null };
     case "AssistantMessage":
-      return { label: underWay ? "応答中" : "応答", subject: null };
+      return { label: underWay ? tr("activity.respondingRunning") : tr("activity.respondingDone"), subject: null };
     case "ToolCall": {
       const parsed = parsedToolCall(item);
-      const verb = toolVerb(parsed._tag);
-      return { label: underWay ? verb.running : verb.done, subject: toolSubject(item, parsed, cwd) };
+      const verb = toolVerb(parsed._tag, language);
+      return { label: underWay ? verb.running : verb.done, subject: toolSubject(item, parsed, cwd, language) };
     }
   }
 };
 
 /** The step the agent is on, in a line. */
-export const stepLine = (items: ReadonlyArray<StepItem>, cwd: string): string => {
-  const { label, subject } = currentStep(items, cwd);
+export const stepLine = (
+  items: ReadonlyArray<StepItem>,
+  cwd: string,
+  language: Language = currentLanguage(),
+): string => {
+  const { label, subject } = currentStep(items, cwd, language);
   return subject === null ? label : `${label} ${subject}`;
 };
 
-/** What was done in all, such as 「コマンドを 7 件実行、ファイルを 45 件読み取り」, and how many calls failed. */
+/** What was done in all, and how many calls failed. */
 export const summarizeActivity = (
   items: ReadonlyArray<ActivityItem>,
+  language: Language = currentLanguage(),
 ): { readonly text: string; readonly failed: number } => {
+  const tr = t(language);
   const edited = new Set<string>();
   const read = new Set<string>();
   let commands = 0;
@@ -260,14 +279,14 @@ export const summarizeActivity = (
     }
   }
   const parts = [
-    commands > 0 && `コマンドを ${commands} 回実行`,
-    edited.size > 0 && `ファイルを ${edited.size} 件編集`,
-    read.size > 0 && `ファイルを ${read.size} 件読み取り`,
-    searches > 0 && `${searches} 回検索`,
-    pages > 0 && `ページを ${pages} 件取得`,
-    others > 0 && `ツールを ${others} 回使用`,
+    commands > 0 && tr("activity.summaryCommands", { count: commands }),
+    edited.size > 0 && tr("activity.summaryEdited", { count: edited.size }),
+    read.size > 0 && tr("activity.summaryRead", { count: read.size }),
+    searches > 0 && tr("activity.summarySearches", { count: searches }),
+    pages > 0 && tr("activity.summaryPages", { count: pages }),
+    others > 0 && tr("activity.summaryOthers", { count: others }),
   ].filter((part) => part !== false);
-  return { text: parts.length > 0 ? parts.join("、") : "思考", failed };
+  return { text: parts.length > 0 ? parts.join(tr("activity.summarySeparator")) : tr("activity.thinkingDone"), failed };
 };
 
 /** The whole seconds from one time to another. */

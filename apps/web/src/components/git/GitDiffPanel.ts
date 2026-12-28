@@ -3,7 +3,9 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
 import type { GitBranchChanges, GitStatus, GitTurnChanges } from "@hiramake/protocol";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { type CommandError, CopyText, failureMessage, ShowToast } from "../../services/Commands";
 import {
   RefreshWorktreeGit,
@@ -76,6 +78,7 @@ const GitDiffPanelDef = Html.component({
   model: GitDiffPanelModel,
   message: GitDiffPanelMessage,
   events: GitDiffPanelEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
   queries: {
     status: {
       query: WorktreeGitStatus,
@@ -174,17 +177,19 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
         ),
       ),
     SucceededCopyFilePath: ($, { file }) =>
-      $.run(ShowToast.make({ id: "copied-path", title: "パスをコピーしました", description: file })),
+      $.run(ShowToast.make({ id: "copied-path", title: t()("app.copiedPath"), description: file })),
     FailedCopyFilePath: ($, { message }) => $.evolve({ copyError: message }),
     Commented: ($, comment) => $.emit(GitDiffPanelEvents.Commented(comment)),
   },
   view: (h, model) => {
+    const lang = h.reads.lang;
+    const tr = t(lang);
     const statusResult = h.queries.status;
     const status = AsyncResult.isSuccess(statusResult) ? statusResult.value : null;
     const view = status === null ? model.view : availableView(model.view, status, h.props.threadId);
     const groups = shownGroups({ props: h.props, model, queries: h.queries });
     return h.section
-      .attrs({ id: CHANGES_ID, "aria-label": "変更" })
+      .attrs({ id: CHANGES_ID, "aria-label": tr("common.toolChanges") })
       .class("flex-1 min-h-0 flex flex-col overflow-hidden")
       .children(
         h.props.composer !== null &&
@@ -205,18 +210,20 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
             isRereading(h.queries.branchChanges) ||
             isRereading(h.queries.turnChanges),
           treeOpen: model.treeOpen,
+          language: lang,
         }),
         AsyncResult.match(statusResult, {
           onInitial: () =>
             h.props.connected
-              ? LoadingState(h, "Git ステータスを読み込み中…")
-              : CenterState(h, { text: "サーバー接続を待機中…" }),
+              ? LoadingState(h, tr("diff.loadingStatus"))
+              : CenterState(h, { text: tr("common.waitingForServer") }),
           onFailure: ({ cause }) =>
             ReadFailure(h, {
-              heading: "Git ステータスを読み込めませんでした",
+              heading: tr("diff.statusLoadFailed"),
               text: failureMessage(cause),
               connected: h.props.connected,
               onRetry: GitDiffPanelMessage.ClickedRefresh(),
+              language: lang,
             }),
           onSuccess: ({ value }) =>
             view === "turn"
@@ -224,7 +231,7 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
               : view === "branch" && value.baseBranch !== null
                 ? branchChanges(h, { baseBranch: value.baseBranch, model })
                 : groups === null || groups.length === 0
-                  ? CleanTree(h, value)
+                  ? CleanTree(h, value, lang)
                   : changedFiles(h, { changes: value, groups, model }),
         }),
       );
@@ -232,18 +239,19 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
 });
 
 /** A worktree with nothing to commit, and the way to what it already committed. */
-const CleanTree = (h: H, { baseBranch, commitsAheadOfBase }: GitStatus) => {
-  const heading = "変更はありません";
+const CleanTree = (h: H, { baseBranch, commitsAheadOfBase }: GitStatus, language?: Language) => {
+  const tr = t(language);
+  const heading = tr("diff.noChangesHeading");
   if (baseBranch === null || commitsAheadOfBase === 0) {
-    return CenterState(h, { heading, text: "この Worktree にはステージ済み・変更・未追跡のファイルがありません。" });
+    return CenterState(h, { heading, text: tr("diff.noUncommittedText") });
   }
   return CenterState(h, {
     heading,
-    text: `${baseBranch} より ${commitsAheadOfBase} コミット進んでいます（未コミットの変更はありません）。`,
+    text: tr("diff.aheadUncommittedText", { baseBranch, count: commitsAheadOfBase }),
   }).children(
     Button(h, { onPress: GitDiffPanelMessage.PickedView({ view: "branch" }) })
       .class(buttonClass("secondary"))
-      .children(`${baseBranch} との差分を表示`),
+      .children(tr("diff.showBranchDiff", { baseBranch })),
   );
 };
 
@@ -264,6 +272,7 @@ const changedFiles = GitDiffPanelDef.fragment(
       readonly model: GitDiffPanelModel;
     },
   ) => {
+    const lang = h.reads.lang;
     const { changes, groups, model } = options;
     const active = resolveSelectedEntry(model.selected, entriesOf(groups));
     return [
@@ -271,14 +280,13 @@ const changedFiles = GitDiffPanelDef.fragment(
         h.div
           .key("files-truncated")
           .class(paneNoticeClass)
-          .children(
-            `変更ファイル ${changes.totalFiles} 件のうち先頭 ${changes.files.length} 件を表示しています。.gitignore を確認するか、Worktree をエディターで開いてください。`,
-          ),
+          .children(t(lang)("diff.truncatedFilesNotice", { total: changes.totalFiles, shown: changes.files.length })),
       h.div
         .key("split")
         .class("flex-1 min-h-0 flex overflow-hidden")
         .children(
-          active !== undefined && DiffPane(h, { active, copyError: model.copyError, diff: h.queries.diff }),
+          active !== undefined &&
+            DiffPane(h, { active, copyError: model.copyError, diff: h.queries.diff, language: lang }),
           model.treeOpen && h.children.fileList(),
         ),
     ];
@@ -296,50 +304,55 @@ const branchChanges = GitDiffPanelDef.fragment(
       readonly baseBranch: string;
       readonly model: GitDiffPanelModel;
     },
-  ) =>
-    AsyncResult.match(h.queries.branchChanges, {
-      onInitial: () => LoadingState(h, `${baseBranch} との差分を読み込み中…`),
+  ) => {
+    const lang = h.reads.lang;
+    const tr = t(lang);
+    return AsyncResult.match(h.queries.branchChanges, {
+      onInitial: () => LoadingState(h, tr("diff.loadingBranch", { baseBranch })),
       onFailure: ({ cause }) =>
         ReadFailure(h, {
-          heading: `${baseBranch} との差分を読み込めませんでした`,
+          heading: tr("diff.branchLoadFailed", { baseBranch }),
           text: failureMessage(cause),
           connected: h.props.connected,
           onRetry: GitDiffPanelMessage.ClickedRefresh(),
+          language: lang,
         }),
       onSuccess: ({ value }) =>
         value.files.length === 0
           ? CenterState(h, {
-              heading: "変更はありません",
-              text: `${value.baseBranch} から分岐した後の変更はありません。`,
+              heading: tr("diff.noChangesHeading"),
+              text: tr("diff.noBranchChangesText", { baseBranch: value.baseBranch }),
             })
           : changedFiles(h, { changes: value, groups: branchGroups(value.files), model }),
-    }),
+    });
+  },
 );
 
 /** What changed during the last turn of the thread that is shown, once it is read: until now while the turn runs. */
-const turnChanges = GitDiffPanelDef.fragment((h, { model }: { readonly model: GitDiffPanelModel }) =>
-  AsyncResult.match(h.queries.turnChanges, {
-    onInitial: () => LoadingState(h, "このターンの変更を読み込み中…"),
+const turnChanges = GitDiffPanelDef.fragment((h, { model }: { readonly model: GitDiffPanelModel }) => {
+  const lang = h.reads.lang;
+  const tr = t(lang);
+  return AsyncResult.match(h.queries.turnChanges, {
+    onInitial: () => LoadingState(h, tr("diff.loadingTurn")),
     onFailure: ({ cause }) =>
       ReadFailure(h, {
-        heading: "このターンの変更を読み込めませんでした",
+        heading: tr("diff.turnLoadFailed"),
         text: failureMessage(cause),
         connected: h.props.connected,
         onRetry: GitDiffPanelMessage.ClickedRefresh(),
+        language: lang,
       }),
     onSuccess: ({ value }) =>
       value === null
         ? CenterState(h, {
-            heading: "ターンの記録はありません",
-            text: "このスレッドで次にメッセージを送ると、そのターンで変わったファイルがここに表示されます。",
+            heading: tr("diff.noTurnRecordHeading"),
+            text: tr("diff.noTurnRecordText"),
           })
         : value.files.length === 0
           ? CenterState(h, {
-              heading: "変更はありません",
-              text: value.running
-                ? "このターンでは、まだファイルが変更されていません。"
-                : "このターンでは、ファイルは変更されませんでした。",
+              heading: tr("diff.noChangesHeading"),
+              text: value.running ? tr("diff.noTurnChangesRunning") : tr("diff.noTurnChangesDone"),
             })
           : changedFiles(h, { changes: value, groups: turnGroups(value.files), model }),
-  }),
-);
+  });
+});

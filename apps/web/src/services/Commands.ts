@@ -12,7 +12,9 @@ import {
   type WorktreeTeardownFailed,
   WorktreeUse,
 } from "@hiramake/protocol";
+import { type Language } from "@hiramake/i18n";
 import { FollowUp } from "@hiramake/protocol/window";
+import { currentLanguage, t } from "./AppLanguage";
 import { HiramakeClient } from "./HiramakeClient";
 
 export class CommandError extends Schema.TaggedError<CommandError>()("CommandError", {
@@ -33,68 +35,69 @@ type ApiError = {
   [Name in keyof Client]: Client[Name] extends (...args: never) => Effect.Effect<infer _, infer E> ? E : never;
 }[keyof Client];
 
-export const formatApiError = (err: ApiError): string => {
+export const formatApiError = (err: ApiError, language: Language = currentLanguage()): string => {
+  const tr = t(language);
   switch (err._tag) {
     case "ThreadNotFound":
-      return `スレッドが見つかりません (${err.threadId})`;
+      return tr("apiError.threadNotFound", { threadId: err.threadId });
     case "TurnInProgress":
-      return "このスレッドはすでに実行中です";
+      return tr("apiError.turnInProgress");
     case "QueuedMessageNotFound":
-      return "このメッセージはすでに送信または削除されています";
+      return tr("apiError.queuedMessageNotFound");
     case "ApprovalNotFound":
-      return "承認リクエストはすでに処理されています";
+      return tr("apiError.approvalNotFound");
     case "AttachmentNotFound":
-      return "添付ファイルが見つかりません。外してから添付し直してください";
+      return tr("apiError.attachmentNotFound");
     case "ToolOutputNotFound":
-      return "出力は残っていません";
+      return tr("apiError.toolOutputNotFound");
     case "ProjectNotFound":
-      return `プロジェクトが見つかりません (${err.cwd})`;
+      return tr("apiError.projectNotFound", { cwd: err.cwd });
     case "InvalidProjectPath":
-      return `無効なプロジェクトフォルダです (${err.cwd})`;
+      return tr("project.errorInvalidPath", { cwd: err.cwd });
     case "NotAGitRepository":
-      return `Git リポジトリではありません — 先に \`git init\` を実行してください (${err.cwd})`;
+      return tr("apiError.notAGitRepository", { cwd: err.cwd });
     case "ProjectNeedsGit":
-      return `Git リポジトリではありません (${err.cwd})`;
+      return tr("project.errorNeedsGit", { cwd: err.cwd });
     case "ProjectFolderExists":
-      return `同じ名前のフォルダかファイルがすでにあります。別の名前にするか、「既存のフォルダを選択」から追加してください (${err.cwd})`;
+      return tr("project.errorFolderExists", { cwd: err.cwd });
     case "ProjectSetupFailed":
-      return `プロジェクトを追加できませんでした: ${err.message}`;
+      return tr("project.errorSetupFailed", { message: err.message });
     case "WorktreeCreationFailed":
-      return `Worktree を作成できませんでした: ${err.message}`;
+      return tr("apiError.worktreeCreationFailed", { message: err.message });
     case "WorktreeNotFound":
-      return `Worktree が見つかりません (${err.path})`;
+      return tr("apiError.worktreeNotFound", { path: err.path });
     case "WorktreeRemovalFailed":
-      return `Worktree を削除できませんでした: ${err.message}`;
+      return tr("apiError.worktreeRemovalFailed", { message: err.message });
     case "ThreadArchived":
-      return "このスレッドの Worktree は削除されているため、メッセージを送信できません";
+      return tr("apiError.threadArchived");
     case "TurnNotFound":
-      return "このメッセージはすでにスレッドにありません";
+      return tr("apiError.turnNotFound");
     case "TurnNotRecorded":
-      return "このターンの変更は記録されていません";
+      return tr("apiError.turnNotRecorded");
     case "BaseBranchNotFound":
-      return "この Worktree の分岐元ブランチが見つかりません";
+      return tr("apiError.baseBranchNotFound");
     case "InvalidGitFilePath":
-      return `無効な Git ファイルパスです: ${err.file}`;
+      return tr("apiError.invalidGitFilePath", { file: err.file });
     case "FileNotFound":
-      return `ファイルが見つかりません: ${err.file}`;
+      return tr("apiError.fileNotFound", { file: err.file });
     case "FileReadFailed":
-      return `ファイルを読み込めませんでした: ${err.message}`;
+      return tr("apiError.fileReadFailed", { message: err.message });
     case "NothingToPush":
-      return "プッシュするコミットがありません";
+      return tr("apiError.nothingToPush");
     case "PushRejected":
-      return "リモートのブランチに、まだ取り込んでいないコミットがあります。取り込んでからプッシュしてください";
+      return tr("apiError.pushRejected");
     case "NothingToMerge":
-      return "マージするコミットがありません";
+      return tr("apiError.nothingToMerge");
     case "MergeConflicts":
-      return `${err.baseBranch} と競合するためマージできません。Git ボタンのメニューから「競合を解決」を選ぶと、${err.baseBranch} を取り込んで解決できます`;
+      return tr("apiError.mergeConflicts", { baseBranch: err.baseBranch });
     case "GitActionUnavailable":
-      return "現在の Worktree の状態では、この Git 操作を実行できません";
+      return tr("apiError.gitActionUnavailable");
     case "PullRequestNotFound":
-      return `PR #${err.number} はすでにマージ・クローズされたか、この Worktree の PR ではありません`;
+      return tr("apiError.pullRequestNotFound", { number: err.number });
     case "GitHubFailed":
-      return `GitHub の操作に失敗しました: ${err.message}`;
+      return tr("apiError.gitHubFailed", { message: err.message });
     case "TerminalCreationFailed":
-      return `ターミナルを起動できませんでした: ${err.message}`;
+      return tr("apiError.terminalCreationFailed", { message: err.message });
     default:
       return err.message;
   }
@@ -210,13 +213,12 @@ export class ConfirmInitGit extends Command.Service<ConfirmInitGit>()("hiramake/
     Effect.gen(function* () {
       const dialog = yield* ConfirmDialog;
       return ({ name, outerRepository }) => {
+        const tr = t();
         const outerNote =
-          outerRepository === null
-            ? ""
-            : `\nこのフォルダは別の Git リポジトリ（${outerRepository}）の中にあります。このまま進めると、その中に独立したリポジトリが作成されます。`;
+          outerRepository === null ? "" : tr("project.confirmInitGitOuterNote", { outerRepository });
         return dialog.ask({
-          message: `フォルダ「${name}」を Git リポジトリにしますか？`,
-          detail: `プロジェクトとして追加するには Git リポジトリが必要です。空のコミットを 1 つ作成しますが、フォルダ内のファイルは変更されず、未コミットのまま残ります。${outerNote}`,
+          message: tr("project.confirmInitGitTitle", { name }),
+          detail: tr("project.confirmInitGitDetail", { outerNote }),
         });
       };
     }),
@@ -232,12 +234,13 @@ export class ConfirmRemoveProject extends Command.Service<ConfirmRemoveProject>(
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const dialog = yield* ConfirmDialog;
-      return ({ name }) =>
-        dialog.ask({
-          message: `プロジェクト「${name}」を削除しますか？`,
-          detail:
-            "一覧から削除され、開いているターミナルは終了します。フォルダ、Worktree、スレッドは残るため、もう一度追加すると元に戻ります。",
+      return ({ name }) => {
+        const tr = t();
+        return dialog.ask({
+          message: tr("confirm.removeProjectTitle", { name }),
+          detail: tr("confirm.removeProjectDetail"),
         });
+      };
     }),
   );
 }
@@ -337,21 +340,23 @@ export class ConfirmRemoveWorktree extends Command.Service<ConfirmRemoveWorktree
     Effect.gen(function* () {
       const dialog = yield* ConfirmDialog;
       return ({ branch, threadCount, deleteThreads, deleteBranch, merged }) => {
+        const tr = t();
+        const sep = currentLanguage() === "ja" ? "" : " ";
         const threadNote =
           threadCount === 0
             ? ""
             : deleteThreads
-              ? `${threadCount} 件のスレッドも削除されます。`
-              : `${threadCount} 件のスレッドはプロジェクトフォルダの履歴に読み取り専用として残ります。`;
-        const folderNote = merged
-          ? "プルリクエストはマージ済みです。Worktree のフォルダは削除されます。"
-          : "Worktree のフォルダは未コミットの変更を含めて削除されます。";
+              ? tr("confirm.removeWorktreeThreadsDeleted", { count: threadCount })
+              : tr("confirm.removeWorktreeThreadsKept", { count: threadCount });
+        const folderNote = merged ? tr("confirm.removeWorktreeMerged") : tr("confirm.removeWorktreeUnmerged");
         const branchNote = deleteBranch
-          ? `ローカルブランチ「${branch}」も${merged ? "" : "未マージのコミットを含めて"}削除されます。`
-          : `ブランチ「${branch}」は残ります。`;
+          ? merged
+            ? tr("confirm.removeWorktreeBranchDeletedMerged", { branch })
+            : tr("confirm.removeWorktreeBranchDeletedUnmerged", { branch })
+          : tr("confirm.removeWorktreeBranchKept", { branch });
         return dialog.ask({
-          message: `Worktree「${branch}」を削除しますか？`,
-          detail: `${folderNote}${branchNote}${threadNote}`,
+          message: tr("confirm.removeWorktreeTitle", { branch }),
+          detail: [folderNote, branchNote, threadNote].filter((s) => s !== "").join(sep),
         });
       };
     }),
@@ -375,10 +380,12 @@ export class ConfirmSkipTeardown extends Command.Service<ConfirmSkipTeardown>()(
     Effect.gen(function* () {
       const dialog = yield* ConfirmDialog;
       return ({ branch, message, output }) => {
+        const tr = t();
         const end = output.trim().split("\n").slice(-DIALOG_OUTPUT_LINES).join("\n").slice(-DIALOG_OUTPUT_LENGTH);
+        const body = `${message}${end === "" ? "" : `\n\n${end}`}`;
         return dialog.ask({
-          message: `クリーンアップに失敗しました。このまま Worktree「${branch}」を削除しますか？`,
-          detail: `${message}${end === "" ? "" : `\n\n${end}`}\n\n続けると、クリーンアップを実行せずに削除します。`,
+          message: tr("confirm.skipTeardownTitle", { branch }),
+          detail: tr("confirm.skipTeardownDetail", { body }),
         });
       };
     }),
@@ -532,12 +539,13 @@ export class ConfirmDeleteThread extends Command.Service<ConfirmDeleteThread>()(
     Effect.gen(function* () {
       const dialog = yield* ConfirmDialog;
       return ({ title, running }) => {
+        const tr = t();
         const characters = [...title];
         const shown =
           characters.length > DIALOG_TITLE_LENGTH ? `${characters.slice(0, DIALOG_TITLE_LENGTH).join("")}…` : title;
         return dialog.ask({
-          message: `スレッド「${shown}」を削除しますか？`,
-          detail: `${running ? "実行中の処理は中断されます。" : ""}履歴と添付ファイルが削除され、元に戻せません。`,
+          message: tr("confirm.deleteThreadTitle", { title: shown }),
+          detail: running ? tr("confirm.deleteThreadRunningDetail") : tr("confirm.deleteThreadDetail"),
         });
       };
     }),
@@ -545,14 +553,15 @@ export class ConfirmDeleteThread extends Command.Service<ConfirmDeleteThread>()(
 }
 
 /** What going back does to the thread and to its folder, of which `changedFiles` would change (`RewindOutlook`). */
-const rewindDetail = (changedFiles: number | null): string => {
+const rewindDetail = (changedFiles: number | null, language: Language = currentLanguage()): string => {
+  const tr = t(language);
   const folder =
     changedFiles === null
-      ? "フォルダのファイルは、このときの状態が記録されていないため、いまのまま残ります。"
+      ? tr("confirm.rewindNoCheckpoint")
       : changedFiles === 0
-        ? "フォルダのファイルは、このメッセージを送ったときから変わっていません。"
-        : `フォルダの ${changedFiles} 個のファイルが、このメッセージを送ったときの状態に戻ります。その後の変更は、自分で加えたものも含めて失われます。コミットとブランチはそのままです。`;
-  return `このメッセージと、それより後のやりとりがスレッドから削除されます。メッセージの文面は入力欄に戻ります。${folder}元に戻せません。`;
+        ? tr("confirm.rewindNoChanges")
+        : tr("confirm.rewindChangedFiles", { count: changedFiles });
+  return tr("confirm.rewindDetail", { folder });
 };
 
 /** Asks whether to take a thread back to before a turn, and says what that does to its folder, as the server tells. */
@@ -572,7 +581,7 @@ export class ConfirmRewindThread extends Command.Service<ConfirmRewindThread>()(
         client.getRewindOutlook({ params: { threadId }, query: { turnId } }).pipe(
           orCommandError,
           Effect.flatMap(({ changedFiles }) =>
-            dialog.ask({ message: "このメッセージの前まで巻き戻しますか？", detail: rewindDetail(changedFiles) }),
+            dialog.ask({ message: t()("confirm.rewindTitle"), detail: rewindDetail(changedFiles) }),
           ),
         );
     }),
@@ -822,7 +831,7 @@ export class CopyText extends Command.Service<CopyText>()("hiramake/web/CopyText
   static readonly layer = this.toLayer(({ text }) =>
     Effect.tryPromise({
       try: () => navigator.clipboard.writeText(text),
-      catch: () => new CommandError({ message: "テキストをコピーできませんでした" }),
+      catch: () => new CommandError({ message: t()("apiError.copyFailed") }),
     }).pipe(Effect.as({ text })),
   );
 }

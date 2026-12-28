@@ -7,7 +7,7 @@ import { CutToolOutput } from "../src/components/thread/ToolCallOutput";
 import { sampleOutputPreview, toolOutputFailingLayer } from "../src/fixtures/toolOutputs";
 import { FullToolOutput } from "../src/services/ToolOutputs";
 
-const showAll = HtmlLocator.role("button", { name: "すべて表示" });
+const showAll = HtmlLocator.role("button", { name: "Show all" });
 const props = { ...sampleOutputPreview, isError: false };
 
 const play = (layer: Layer.Layer<FullToolOutput>) => HtmlPlay.make(CutToolOutput.pipe(Component.provide(layer)), props);
@@ -23,11 +23,11 @@ test("the whole of a cut output is loaded only once it is asked for", () =>
         }),
       ),
     );
-    yield* p.expect(Locator.text("文字を省略", { exact: false })).toExist();
+    yield* p.expect(Locator.text("chars omitted", { exact: false })).toExist();
     expect(asked).toEqual([]);
     yield* p.click(showAll);
     yield* p.expect(Locator.text("all of it")).toExist();
-    yield* p.expect(Locator.text("文字を省略", { exact: false })).toBeAbsent();
+    yield* p.expect(Locator.text("chars omitted", { exact: false })).toBeAbsent();
     yield* p.expect(showAll).toBeAbsent();
     expect(asked).toEqual([sampleOutputPreview.cut.seq]);
   }).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise));
@@ -37,5 +37,5 @@ test("the preview stays, with the reason, when the whole output can't be loaded"
     const p = yield* play(toolOutputFailingLayer("down"));
     yield* p.click(showAll);
     yield* p.expect(HtmlLocator.role("alert")).toHaveText(/down/);
-    yield* p.expect(Locator.text("文字を省略", { exact: false })).toExist();
+    yield* p.expect(Locator.text("chars omitted", { exact: false })).toExist();
   }).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise));

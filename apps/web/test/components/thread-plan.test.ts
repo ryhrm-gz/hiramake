@@ -12,8 +12,8 @@ import { liveThreadsLayer } from "../../src/fixtures/live";
 import { claudeProps, FIXTURE_CWD, makeThread, toolCall } from "../../src/fixtures/workspace";
 import { childProps } from "./lib/scene";
 
-const plan = HtmlLocator.role("region", { name: "プラン" });
-const header = HtmlLocator.role("button", { name: /プランを実行中/ });
+const plan = HtmlLocator.role("region", { name: "Plan" });
+const header = HtmlLocator.role("button", { name: /Working through plan/ });
 
 const steps = toolCall("TodoWrite", {
   todos: [
@@ -28,9 +28,9 @@ test("the plan of the running turn is shown with how far each step is, until it 
     const component = ThreadPlan.pipe(Component.provide(liveThreadsLayer(() => [steps])));
     const props = { threadId: "t1", activeTurnId: "turn-1", open: true };
     const p = yield* HtmlPlay.make(component, props);
-    yield* p.expect(header).toHaveText("プランを実行中1/3");
+    yield* p.expect(header).toHaveText("Working through plan1/3");
     yield* p.expect(header).toHaveAttribute("aria-expanded", "true");
-    yield* p.expect(HtmlLocator.role("list")).toHaveText("完了Read進行中Write未着手Test");
+    yield* p.expect(HtmlLocator.role("list")).toHaveText("DoneReadIn progressWritePendingTest");
 
     const folded = yield* HtmlPlay.make(component, { ...props, open: false });
     yield* folded.expect(header).toHaveAttribute("aria-expanded", "false");

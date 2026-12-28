@@ -1,6 +1,8 @@
 import { Option, Predicate, Schema } from "effect";
+import { type Language } from "@hiramake/i18n";
 import { normalizeCwd } from "@hiramake/protocol";
 import { SHOW_ARTIFACT_CALL } from "@hiramake/protocol/artifact";
+import { currentLanguage, t } from "../services/AppLanguage";
 import { splitLines } from "./CodeHighlighter";
 
 interface InlineSegment {
@@ -835,18 +837,19 @@ const todoStatus = (status: string): TodoStatus => {
   }
 };
 
-export const todoStatusLabel = (status: TodoStatus): string => {
+export const todoStatusLabel = (status: TodoStatus, language: Language = currentLanguage()): string => {
+  const tr = t(language);
   switch (status) {
     case "pending":
-      return "未着手";
+      return tr("tool.todoPending");
     case "running":
-      return "進行中";
+      return tr("tool.todoInProgress");
     case "done":
-      return "完了";
+      return tr("tool.todoCompleted");
     case "failed":
-      return "失敗";
+      return tr("tool.todoFailed");
     case "skipped":
-      return "スキップ";
+      return tr("tool.todoSkipped");
   }
 };
 
@@ -993,31 +996,37 @@ export const parseToolInput = (toolName: string, inputJson: string): ParsedToolI
 const compactLine = (text: string): string => text.trim().replace(/\s+/g, " ");
 
 /** Produces a concise one-line summary for collapsed tool headers. */
-export const summarizeToolInput = (parsed: ParsedToolInput, cwd?: string | undefined): string | null => {
+export const summarizeToolInput = (
+  parsed: ParsedToolInput,
+  cwd?: string | undefined,
+  language: Language = currentLanguage(),
+): string | null => {
+  const tr = t(language);
   switch (parsed._tag) {
     case "Bash": {
       const lines = parsed.command.trim().split(/\r?\n/);
       const firstLine = compactLine(lines[0]!);
       const extra = lines.length - 1;
-      const suffix = extra > 0 ? ` (+${extra} 行)` : "";
+      const suffix = extra > 0 ? ` (${tr("tool.extraLines", { count: extra })})` : "";
       return `$ ${firstLine}${suffix}`;
     }
     case "Edit": {
       const pathLabel = parsed.filePath !== null ? formatToolPath(parsed.filePath, cwd) : null;
       const editCount = parsed.edits.length;
+      const editsLabel = tr("tool.editsCount", { count: editCount });
       return pathLabel !== null
         ? editCount > 1
-          ? `${pathLabel} (${editCount} 件の編集)`
+          ? `${pathLabel} (${editsLabel})`
           : pathLabel
         : editCount > 1
-          ? `${editCount} 件の編集`
+          ? editsLabel
           : null;
     }
     case "Patch":
       return parsed.filePath !== null ? formatToolPath(parsed.filePath, cwd) : "patch";
     case "Write": {
       const rel = formatToolPath(parsed.filePath, cwd);
-      const linesSuffix = parsed.lineCount !== null ? ` (${parsed.lineCount} 行)` : "";
+      const linesSuffix = parsed.lineCount !== null ? ` (${tr("tool.linesCount", { count: parsed.lineCount })})` : "";
       return `${rel}${linesSuffix}`;
     }
     case "Read": {
@@ -1065,17 +1074,20 @@ export const summarizeToolInput = (parsed: ParsedToolInput, cwd?: string | undef
     }
     case "Todo": {
       const doneCount = parsed.items.filter((i) => i.status === "done").length;
-      return `${doneCount}/${parsed.items.length} 完了`;
+      return tr("tool.todoProgress", { done: doneCount, total: parsed.items.length });
     }
     case "TaskCreate":
       return parsed.subject;
     case "TaskUpdate": {
       const { taskId, subject, status } = parsed;
-      const label = status === null ? null : status === "deleted" ? "削除" : todoStatusLabel(status);
+      const label =
+        status === null ? null : status === "deleted" ? tr("tool.todoDeleted") : todoStatusLabel(status, language);
       return [`#${taskId}`, subject, label].filter((part) => part !== null).join(" ");
     }
     case "AskQuestion":
-      return parsed.questions.length === 1 ? parsed.questions[0]!.question : `${parsed.questions.length} 件の質問`;
+      return parsed.questions.length === 1
+        ? parsed.questions[0]!.question
+        : tr("tool.questionsCount", { count: parsed.questions.length });
     case "Artifact":
       return parsed.title;
     case "Raw":

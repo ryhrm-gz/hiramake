@@ -1,8 +1,10 @@
 import { Layer, Schema, Stream } from "effect";
 import { Command, Component, Subscription, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { type Language } from "@hiramake/i18n";
 import { AgentSettingsMap, GitAction, ProviderCatalogEntry, ProviderKind, ProviderKinds } from "@hiramake/protocol";
 import { ComposerAction, ComposerDraft, type ComposerModel, type ComposerState, ThreadName } from "@hiramake/protocol/window";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import { StartGitAction, StartThread } from "../../services/Commands";
 import { commentsFor, PassageComment } from "../../services/PassageComments";
@@ -97,6 +99,7 @@ export const NewThreadPanelNoDeps = Html.component({
   model: NewThreadPanelModel,
   message: NewThreadPanelMessage,
   events: NewThreadPanelEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   init: () => ({
     provider: "claude" as const,
@@ -190,14 +193,15 @@ export const NewThreadPanelNoDeps = Html.component({
       $.evolve({ starting: false, error: message }).emit(NewThreadPanelEvents.FailedGitAction()),
   },
   view: (h, model) => {
+    const lang = h.reads.lang;
     const { id, cwd, connected } = h.props;
     return h.section
-      .attrs({ "aria-label": "新しいスレッド", [THREAD_PANE]: "" })
+      .attrs({ "aria-label": t(lang)("common.newThread"), [THREAD_PANE]: "" })
       // As much room below as the pane's tabs take above, so that the column is in the middle of the pane.
       .class("flex-1 min-h-0 overflow-y-auto flex flex-col pb-(--pane-head) bg-bg", threadPaneClass)
       .children(
         h.div.class(newThreadColumnClass, "py-6 flex flex-col gap-2").children(
-          model.error !== null && ErrorAlert(h, model.error, NewThreadPanelMessage.DismissedError()),
+          model.error !== null && ErrorAlert(h, model.error, NewThreadPanelMessage.DismissedError(), lang),
           // Keyed as the room itself is, for the alert that comes and goes before it.
           h.div.key("composer").children(
             ComposerRoom(h, id, {
@@ -205,7 +209,7 @@ export const NewThreadPanelNoDeps = Html.component({
               cwd,
               provider: model.provider,
               draft: model.draft,
-              ...newThreadModel(h.props, model),
+              ...newThreadModel(h.props, model, lang),
               mentionable: mentionableModels(h.props.agentsSettings, h.props.providerCatalog),
               threads: threadsNamedIn(model.draft.text, h.props.threads ?? []),
               context: null,
@@ -250,22 +254,28 @@ const modelToStart = (props: NewThreadPanelProps, state: NewThreadPanelModel) =>
 const newThreadModel = (
   props: NewThreadPanelProps,
   state: NewThreadPanelModel,
+  language?: Language,
 ): Pick<ComposerState, "model" | "agents" | "effort" | "modelFixed"> => {
   const { agentSettings, catalog, model, effort } = resolveChoice(props, state);
   return {
     model,
-    agents: ProviderKinds.map((provider) => ({ provider, models: modelsOf(props, provider) })),
-    effort: composerEffort(effort, agentSettings.defaultEffort === null && catalog?.defaultEffort == null),
+    agents: ProviderKinds.map((provider) => ({ provider, models: modelsOf(props, provider, language) })),
+    effort: composerEffort(effort, agentSettings.defaultEffort === null && catalog?.defaultEffort == null, language),
     modelFixed: state.starting,
   };
 };
 
 /** The models to start a thread of `provider` with, or else what stands in for them. */
-const modelsOf = (props: NewThreadPanelProps, provider: ProviderKind): ReadonlyArray<ComposerModel> => {
+const modelsOf = (
+  props: NewThreadPanelProps,
+  provider: ProviderKind,
+  language?: Language,
+): ReadonlyArray<ComposerModel> => {
   const catalog = catalogForProvider(props.providerCatalog, provider);
   const visible = visibleModelsForProvider(catalog, props.agentsSettings[provider]);
   if (visible.length > 0) return composerModels(visible, catalog);
-  return [{ value: "", label: props.modelsLoading === true ? "読み込み中…" : "デフォルト", resolved: null }];
+  const tr = t(language);
+  return [{ value: "", label: props.modelsLoading === true ? tr("common.loading") : tr("common.default"), resolved: null }];
 };
 
 export const NewThreadPanel = NewThreadPanelNoDeps.pipe(

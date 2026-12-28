@@ -1,3 +1,5 @@
+import { type Language } from "@hiramake/i18n";
+import { t } from "../../services/AppLanguage";
 import { CloseIcon } from "../icon/glyphs";
 import { closeButtonClass } from "./lib/styles";
 import type { View } from "effect/ui";
@@ -21,7 +23,7 @@ const toastClass = [
  * Draws `content` with the app's toast stack beside it. Toasts come from the `Toaster` service
  * (`ShowToast` posts to it), so the component drawing this provides `Toaster.layer`.
  */
-export const withToasts = <M, R>(h: Html.H<M>, content: View.Node<M, R>) =>
+export const withToasts = <M, R>(h: Html.H<M>, content: View.Node<M, R>, language?: Language) =>
   ToastProvider(h, {
     props: { limit: 3, timeout: 3000, swipeDirections: ["right"] },
     view: (toasts) =>
@@ -49,7 +51,7 @@ export const withToasts = <M, R>(h: Html.H<M>, content: View.Node<M, R>) =>
                 .close({
                   element: h.button
                     .class(closeButtonClass())
-                    .attr("aria-label", "閉じる"),
+                    .attr("aria-label", t(language)("common.close")),
                   toast,
                 })
                 .children(CloseIcon(h)),

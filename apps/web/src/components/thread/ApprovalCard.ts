@@ -3,8 +3,10 @@ import { Command } from "effect/ui";
 import type { Html as HtmlNS } from "effect/ui/html";
 import { Html } from "effect/ui/html";
 import { Button, Input } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
 import { type Decision, PendingApproval } from "@hiramake/protocol";
 import { type ParsedToolInput, parseToolInput } from "../../parsers/ToolCallParser";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { RespondToApproval } from "../../services/Commands";
 import { withTip } from "../kit/Tip";
 import { ApprovalCardEvents, ApprovalCardMessage, ApprovalCardModel } from "./lib/ApprovalCardModel";
@@ -26,6 +28,7 @@ export interface ApprovalCardState {
   readonly model: ApprovalCardModel;
   /** Its controls are disabled: resolving, or offline. */
   readonly disabled: boolean;
+  readonly language?: Language | undefined;
 }
 
 /** The card's box, which rises into place. */
@@ -50,7 +53,7 @@ export const DenyReasonInput = (h: H, state: ApprovalCardState, placeholder: str
   })
     .attrs({
       type: "text",
-      "aria-label": `${state.approval.toolName} の拒否理由`,
+      "aria-label": t(state.language)("approval.denyReasonLabel", { toolName: state.approval.toolName }),
       placeholder,
     })
     .class(inputClass, "flex-1 min-w-40");
@@ -81,6 +84,7 @@ export const ApprovalCardNoDeps = Html.component({
   model: ApprovalCardModel,
   message: ApprovalCardMessage,
   events: ApprovalCardEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   init: () => ({
     denyReason: "",
@@ -136,8 +140,9 @@ export const ApprovalCardNoDeps = Html.component({
     FailedApproval: ($, { message }) => $.evolve({ resolving: false }).emit(ApprovalCardEvents.Failed({ message })),
   },
   view: (h, model) => {
+    const lang = h.reads.lang;
     const { approval, connected, cwd } = h.props;
-    const state: ApprovalCardState = { approval, model, disabled: model.resolving || !connected };
+    const state: ApprovalCardState = { approval, model, disabled: model.resolving || !connected, language: lang };
     const parsed = parseToolInput(approval.toolName, approval.inputJson);
     return parsed._tag === "AskQuestion"
       ? QuestionCard(h, state, parsed.questions)
@@ -157,12 +162,13 @@ export const ApprovalCardNoDeps = Html.component({
  * ```
  */
 const ToolApprovalCard = (h: H, state: ApprovalCardState, parsed: ParsedToolInput, cwd: string) => {
-  const { approval } = state;
+  const { approval, language } = state;
+  const tr = t(language);
   const options = approval.options ?? [];
   const optionsWithDescriptions = options.filter((opt) => opt.description !== undefined && opt.description !== "");
   return h.div.class(approvalCardClass).children(
-    CardHeader(h, `承認が必要です: ${approval.toolName}`, approval.reason),
-    renderToolInput(h, { inputJson: approval.inputJson, cwd, parsed }),
+    CardHeader(h, tr("approval.title", { toolName: approval.toolName }), approval.reason),
+    renderToolInput(h, { inputJson: approval.inputJson, cwd, parsed, language }),
     optionsWithDescriptions.length > 0 &&
       h.div
         .attr("data-testid", "approval-option-hints")
@@ -175,7 +181,7 @@ const ToolApprovalCard = (h: H, state: ApprovalCardState, parsed: ParsedToolInpu
     h.div
       .class("flex flex-wrap items-center gap-2")
       .children(
-        DenyReasonInput(h, state, "拒否理由（任意）…"),
+        DenyReasonInput(h, state, tr("approval.denyReasonPlaceholder")),
         options.length > 0 ? ApprovalOptionButtons(h, state) : AllowDenyButtons(h, state),
       ),
   );
@@ -183,7 +189,8 @@ const ToolApprovalCard = (h: H, state: ApprovalCardState, parsed: ParsedToolInpu
 
 /** One button per option the agent offers, with its description as a tooltip. */
 const ApprovalOptionButtons = (h: H, state: ApprovalCardState) => {
-  const { approval, model, disabled } = state;
+  const { approval, model, disabled, language } = state;
+  const tr = t(language);
   return (approval.options ?? []).map((opt) => {
     const decision: Decision = opt.kind === "reject_once" || opt.kind === "reject_always" ? "deny" : "allow";
     const tone = opt.kind === "allow_once" ? "primary" : opt.kind === "allow_always" ? "secondary" : "danger";
@@ -195,7 +202,7 @@ const ApprovalOptionButtons = (h: H, state: ApprovalCardState) => {
       }),
     })
       .class(buttonClass(tone))
-      .children(model.resolving ? "送信中…" : opt.label);
+      .children(model.resolving ? tr("approval.sending") : opt.label);
     return opt.description === undefined || opt.description === ""
       ? button.key(opt.id)
       : withTip(h, {
@@ -209,19 +216,22 @@ const ApprovalOptionButtons = (h: H, state: ApprovalCardState) => {
 };
 
 /** Allow and Deny, for an approval that offers no options of its own. */
-const AllowDenyButtons = (h: H, { model, disabled }: ApprovalCardState) => [
-  Button(h, {
-    props: { disabled },
-    onPress: ApprovalCardMessage.ClickedApproval({ decision: "allow" }),
-  })
-    .key("allow")
-    .class(buttonClass("primary"))
-    .children(model.resolving ? "送信中…" : "許可"),
-  Button(h, {
-    props: { disabled },
-    onPress: ApprovalCardMessage.ClickedApproval({ decision: "deny" }),
-  })
-    .key("deny")
-    .class(buttonClass("danger"))
-    .children(model.resolving ? "送信中…" : "拒否"),
-];
+const AllowDenyButtons = (h: H, { model, disabled, language }: ApprovalCardState) => {
+  const tr = t(language);
+  return [
+    Button(h, {
+      props: { disabled },
+      onPress: ApprovalCardMessage.ClickedApproval({ decision: "allow" }),
+    })
+      .key("allow")
+      .class(buttonClass("primary"))
+      .children(model.resolving ? tr("approval.sending") : tr("approval.allow")),
+    Button(h, {
+      props: { disabled },
+      onPress: ApprovalCardMessage.ClickedApproval({ decision: "deny" }),
+    })
+      .key("deny")
+      .class(buttonClass("danger"))
+      .children(model.resolving ? tr("approval.sending") : tr("approval.deny")),
+  ];
+};

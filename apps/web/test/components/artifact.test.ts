@@ -67,7 +67,7 @@ test("the call that makes a page is named by its title", () => {
   Effect.gen(function* () {
     const item = toolCall(SHOW_ARTIFACT_CALL, { title: "ビルド時間", html: "<p>1</p>" });
     const s = yield* HtmlScene.make(TimelineItemView, { item, provider: "claude", cwd: "/repo", mentionable: [] });
-    s.expect(Locator.text("表示を作成")).toExist().expect(Locator.text("ビルド時間")).toExist();
+    s.expect(Locator.text("Created view")).toExist().expect(Locator.text("ビルド時間")).toExist();
   }).pipe(Effect.scoped, Effect.runSync);
   expect(SHOW_ARTIFACT_CALL).toBe("mcp__hiramake__show_artifact");
 });

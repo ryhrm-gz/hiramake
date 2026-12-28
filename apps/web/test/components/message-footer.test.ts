@@ -15,7 +15,7 @@ import { assistantMessage, at, forwardTargets, turnSummary, userMessage } from "
 import { CommandError, CopyText, ShowToast } from "../../src/services/Commands";
 import { childProps, hasChild, mountArgs } from "./lib/scene";
 
-const copy = HtmlLocator.role("button", { name: "メッセージをコピー" });
+const copy = HtmlLocator.role("button", { name: "Copy message" });
 const props = { provider: "claude", cwd: "/repo", mentionable: [] } as const;
 
 test("CopyMessageButton copies the message as it was written, and tells whether it did", () => {
@@ -24,7 +24,7 @@ test("CopyMessageButton copies the message as it was written, and tells whether 
     s.click(copy).expectExact(CopyText);
     expect(s.pending[0]?.command.args).toEqual({ text: "**Done**" });
     s.resolve(CopyText, { text: "**Done**" }).expectExact(ShowToast);
-    expect(s.pending[0]?.command.args).toEqual({ id: "copied-message", title: "メッセージをコピーしました" });
+    expect(s.pending[0]?.command.args).toEqual({ id: "copied-message", title: "Copied message" });
     s.resolve(ShowToast, Component.noop);
 
     s.click(copy)
@@ -50,7 +50,7 @@ test("MessageFooter forwards the message from its thread, to another or a new on
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
-const forward = HtmlLocator.role("button", { name: "別のスレッドに転送" });
+const forward = HtmlLocator.role("button", { name: "Forward to another thread" });
 
 /** What the app is given to show in the menu, a list for each group. Null while it is closed. */
 const shownMenu = (s: { readonly view: View.Node<any, any>; expectMount(mount: Mount.Any): unknown }) => {
@@ -60,7 +60,7 @@ const shownMenu = (s: { readonly view: View.Node<any, any>; expectMount(mount: M
   return hit.menu.groups;
 };
 
-const newThread = menuItem({ value: "new-thread", label: "新しいスレッド", icon: "plus" });
+const newThread = menuItem({ value: "new-thread", label: "New Thread", icon: "plus" });
 const notice = (label: string) => [menuItem({ value: "notice", label, enabled: false })];
 
 test("ForwardMenu has the app list a new thread and the others from one press to the next", () => {
@@ -68,7 +68,7 @@ test("ForwardMenu has the app list a new thread and the others from one press to
     const s = yield* HtmlScene.make(ForwardMenu, { from: "t1" });
     expect(shownMenu(s)).toBeNull();
     s.click(forward);
-    expect(shownMenu(s)).toEqual([[newThread], notice("スレッドを読み込み中…")]);
+    expect(shownMenu(s)).toEqual([[newThread], notice("Loading threads…")]);
     s.loaded("targets", forwardTargets);
     expect(shownMenu(s)).toEqual([
       [newThread],
@@ -95,9 +95,9 @@ test("a new thread is still there to forward to without any others", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ForwardMenu, { from: "t1" });
     s.click(forward).loaded("targets", []);
-    expect(shownMenu(s)).toEqual([[newThread], notice("ほかのスレッドはありません。")]);
+    expect(shownMenu(s)).toEqual([[newThread], notice("No other threads.")]);
     s.loadFailed("targets", new CommandError({ message: "down" }));
-    expect(shownMenu(s)).toEqual([[newThread], notice("スレッドを読み込めませんでした。")]);
+    expect(shownMenu(s)).toEqual([[newThread], notice("Could not load threads.")]);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -116,7 +116,7 @@ test("a message of the user has the time and a button that copies it, but no but
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(TimelineItemView, { ...props, item: userMessage("**Fix** the bug") });
     expect(childProps(s, CopyMessageButton, "copy")).toEqual({ text: "**Fix** the bug" });
-    s.expect(Locator.testId("user-message-footer")).toHaveText(/^\d{1,2}:\d{2}$/);
+    s.expect(Locator.testId("user-message-footer")).toHaveText(/^\d{1,2}:\d{2}\s?[AP]M$/);
     s.props({ ...props, item: userMessage("") });
     expect(hasChild(s, CopyMessageButton)).toBe(false);
   }).pipe(Effect.scoped, Effect.runPromise));
@@ -125,7 +125,7 @@ test("the footer shows the time, and the turn's duration and cost but not that i
   Effect.gen(function* () {
     const Item = TimelineItemView.pipe(Component.provide(Layer.merge(threadCommandsLayer, liveThreadsLayer(() => []))));
     const p = yield* HtmlPlay.make(Item, { ...props, item: assistantMessage("Done"), summary: turnSummary() });
-    yield* p.expect(Locator.testId("message-footer")).toHaveText(/^\d{1,2}:\d{2}18\.4s\$0\.0421$/);
+    yield* p.expect(Locator.testId("message-footer")).toHaveText(/^\d{1,2}:\d{2}\s?[AP]M18\.4s\$0\.0421$/);
   }).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise));
 
 test("the footer says how much changed in the folder during the turn", () =>
@@ -133,13 +133,13 @@ test("the footer says how much changed in the folder during the turn", () =>
     const Item = TimelineItemView.pipe(Component.provide(Layer.merge(threadCommandsLayer, liveThreadsLayer(() => []))));
     const summary = turnSummary({ changes: { files: 3, additions: 42, deletions: 7 } });
     const p = yield* HtmlPlay.make(Item, { ...props, item: assistantMessage("Done"), summary });
-    yield* p.expect(Locator.testId("message-footer")).toHaveText(/18\.4s\$0\.04213 ファイル\+42-7$/);
+    yield* p.expect(Locator.testId("message-footer")).toHaveText(/18\.4s\$0\.04213 files\+42-7$/);
   }).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise));
 
 test("a turn that did not complete still says so", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(TimelineItemView, { ...props, item: turnSummary({ status: "interrupted" }) });
-    s.expect(Locator.text("中断")).toExist().props({ ...props, item: turnSummary() });
-    s.expect(Locator.text("完了", { exact: false })).toBeAbsent().expect(Locator.text("18.4s")).toExist();
+    s.expect(Locator.text("Interrupted")).toExist().props({ ...props, item: turnSummary() });
+    s.expect(Locator.text("Completed", { exact: false })).toBeAbsent().expect(Locator.text("18.4s")).toExist();
   }).pipe(Effect.scoped, Effect.runSync);
 });

@@ -4,6 +4,7 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 import { Attachment } from "@hiramake/protocol";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { AttachmentUrl } from "../../services/Attachments";
 import { fadeClass, focusRingClass } from "../kit/lib/styles";
 import { overThreadPaneClass } from "./lib/styles";
@@ -30,6 +31,7 @@ export const AttachedImage = Html.component({
   props: Schema.Struct({ attachment: Attachment }),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: AttachedImageMessage,
+  reads: { lang: { provider: AppLocale, optional: true } },
   queries: {
     url: { query: AttachmentUrl, args: ({ props }) => ({ id: props.attachment.id }) },
   },
@@ -40,6 +42,7 @@ export const AttachedImage = Html.component({
     RequestedClose: ($) => $.evolve({ open: false }),
   },
   view: (h, { open }) => {
+    const tr = t(h.reads.lang);
     const { name } = h.props.attachment;
     const url = AsyncResult.getOrElse(h.queries.url, () => undefined);
     return Dialog(h, {
@@ -53,7 +56,7 @@ export const AttachedImage = Html.component({
         h.div.class("contents").children(
           dialog
             .trigger(h.button)
-            .attrs({ type: "button", "aria-label": `${name} を拡大` })
+            .attrs({ type: "button", "aria-label": tr("thread.enlargeImage", { name }) })
             .class("block max-w-full rounded-lg cursor-zoom-in", focusRingClass)
             .children(
               h.img
@@ -73,7 +76,7 @@ export const AttachedImage = Html.component({
                 dialog.popup(h.div.attr("aria-label", name).class("outline-none", fadeClass)).children(
                   dialog
                     .close(h.button)
-                    .attrs({ type: "button", "aria-label": "拡大表示を閉じる" })
+                    .attrs({ type: "button", "aria-label": tr("thread.closeEnlarged") })
                     .class("block rounded-xl cursor-zoom-out", focusRingClass)
                     .children(EnlargedImage(h, name, url)),
                 ),

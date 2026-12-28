@@ -523,7 +523,7 @@ test("a removed project takes its threads out of sight, and brings them back whe
   expect(threadsForProject(s1, alpha).map((t) => t.threadId)).toEqual(["t1"]);
   expect(orderedVisibleThreads(s1).map((t) => t.threadId)).toEqual(["t2", "t1"]);
   expect(threadTitle(s1.threads.get("t1")!)).toBe("Fix build error");
-  expect(threadTitle(s1.threads.get("t2")!)).toBe("新しいスレッド");
+  expect(threadTitle(s1.threads.get("t2")!)).toBe("New Thread");
   expect(projectPendingApprovalCount(threadsForProject(s1, alpha))).toBe(1);
 
   const s2 = applyStoredEvent(s1, ev(8, { _tag: "ProjectRemoved", projectId: "p1" }));
@@ -637,8 +637,8 @@ test("projects worktrees under their project, assigns threads to them, and track
   const entries = worktreesForProject(s1, project);
   expect(entries.map((e) => [worktreeLabel(e), e.worktreeId])).toEqual([
     ["main", null],
-    ["新しい Worktree", "w2"],
-    ["新しい Worktree", "w1"],
+    ["New Worktree", "w2"],
+    ["New Worktree", "w1"],
   ]);
   expect(threadsForWorktree(s1, entries[0]!).map((t) => t.threadId)).toEqual(["t-root"]);
   expect(threadsForWorktree(s1, entries[2]!).map((t) => t.threadId)).toEqual(["t-wt"]);
@@ -679,7 +679,7 @@ test("a worktree has no name until its branch is renamed", () => {
     ev(2, { _tag: "WorktreeCreated", worktreeId: "w1", projectId: "p1", path, branch: "brave-otter-x3k9q2" }),
   ]);
   const created = findWorktree(s1, path)!;
-  expect([worktreeLabel(created), isUnnamedWorktree(created)]).toEqual(["新しい Worktree", true]);
+  expect([worktreeLabel(created), isUnnamedWorktree(created)]).toEqual(["New Worktree", true]);
 
   const s2 = applyStoredEvent(
     s1,
@@ -723,7 +723,7 @@ test("a worktree goes by the first title of a thread in it, which outlives the t
     const entry = findWorktree(workspace, path)!;
     return [worktreeLabel(entry), isUnnamedWorktree(entry)];
   };
-  expect(named(s1)).toEqual(["新しい Worktree", true]);
+  expect(named(s1)).toEqual(["New Worktree", true]);
 
   const s2 = applyStoredEvent(s1, ev(7, { _tag: "ThreadRenamed", threadId: "t1", title: "CSV 書き出し" }));
   expect(named(s2)).toEqual(["CSV 書き出し", false]);
@@ -806,7 +806,7 @@ test("projects worktree removal: deleted threads vanish, kept threads are archiv
     deleteThreadsWithWorktree: true,
   });
   const project = s1.projects.get("p1")!;
-  expect(worktreesForProject(s1, project).map(worktreeLabel)).toEqual(["main"]);
+  expect(worktreesForProject(s1, project).map((e) => worktreeLabel(e))).toEqual(["main"]);
   expect(findWorktree(s1, "/wt/hiramake/a")).toBeUndefined();
 
   const kept = s1.threads.get("t-a")!;
@@ -933,7 +933,7 @@ test("pure model and effort helpers handle filtering, defaults, clamping, alias 
   expect(resolveThreadModelSelect(null, filtered, claudeEntry)).toEqual({
     value: "",
     options: [
-      { id: "", name: "デフォルト" },
+      { id: "", name: "Default" },
       ...filtered,
     ],
   });
@@ -1148,7 +1148,7 @@ test("a thread is named by its id, and is no file", () => {
   expect(parseThreadMentions(text)).toEqual(["t-1", "t-2"]);
   expect(splitThreadMentions("see @thread:t-1.")).toEqual(["see ", { threadId: "t-1" }, "."]);
   expect(parseFileMentions("@thread:t-1 @src/a.ts")).toEqual(["src/a.ts"]);
-  expect(shortenMentions("@thread:t-1 と @model:claude/opus")).toBe("スレッド と @opus");
+  expect(shortenMentions("@thread:t-1 と @model:claude/opus")).toBe("Thread と @opus");
 });
 
 test("a forwarded reply is a quote that says which thread it is from", () => {

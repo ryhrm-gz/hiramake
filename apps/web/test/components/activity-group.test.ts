@@ -12,7 +12,7 @@ import { at, thinking, toolCall, userMessage } from "../../src/fixtures/workspac
 import { childProps, hasChild } from "./lib/scene";
 
 const fold = Locator.testId("activity");
-const leaving = Locator.text("実行中 $ bun test");
+const leaving = Locator.text("Running $ bun test");
 const thought = thinking("Let me look", { at: at(5) });
 const command = toolCall("Bash", { command: "bun test" }, { status: "running", at: at(6) });
 const done = { ...command, status: "error" as const, output: "1 fail", at: at(65) };
@@ -21,7 +21,7 @@ const props = { startedAt: at(3), active: true, provider: "claude", cwd: "/repo"
 test("an activity is a line until it is opened: the step it is on, then what was done in all", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ActivityGroup, { ...props, items: [thought, command] });
-    expect(childProps(s, StepText, "step")).toEqual({ text: "実行中 $ bun test" });
+    expect(childProps(s, StepText, "step")).toEqual({ text: "Running $ bun test" });
     expect(hasChild(s, TimelineItemView)).toBe(false);
 
     s.props({ ...props, items: [thought, done], active: false })
@@ -31,7 +31,7 @@ test("an activity is a line until it is opened: the step it is on, then what was
       .expect(leaving)
       .toBeAbsent()
       .expect(fold)
-      .toHaveText("コマンドを 1 回実行1m 2s失敗 1 件");
+      .toHaveText("Ran 1 command1m 2s1 failed");
 
     s.fire(fold, "toggle", { open: true });
     expect(hasChild(s, TimelineItemView, thought.id)).toBe(true);
@@ -46,7 +46,7 @@ test("an open activity stays open as it grows, and leaves out thoughts without t
     s.fire(fold, "toggle", { open: true }).props({ ...props, items: [thought, withheld, command] });
     expect(hasChild(s, TimelineItemView, command.id)).toBe(true);
     expect(hasChild(s, TimelineItemView, withheld.id)).toBe(false);
-    s.expect(fold).toHaveText(/^コマンドを 1 回実行/);
+    s.expect(fold).toHaveText(/^Ran 1 command/);
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -64,7 +64,7 @@ test("the button at an activity's end closes it and goes back to its line", () =
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ActivityGroup, { ...props, items: [thought, done], active: false });
     s.fire(fold, "toggle", { open: true })
-      .click(HtmlLocator.role("button", { name: "折りたたむ" }))
+      .click(HtmlLocator.role("button", { name: "Collapse" }))
       .expectExact(HtmlCommand.Focus)
       .resolve(HtmlCommand.Focus, { found: true });
     expect(hasChild(s, TimelineItemView)).toBe(false);

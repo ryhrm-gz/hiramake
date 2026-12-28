@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { CopyText, ShowToast } from "../../services/Commands";
 import { defineIcon } from "../icon/Icon";
 import { iconButtonClass } from "../kit/lib/styles";
@@ -22,6 +23,7 @@ export const CopyMessageButton = Html.component({
   props: Schema.Struct({ text: Schema.String }),
   model: Schema.Null,
   message: CopyMessageButtonMessage,
+  reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   init: () => null,
   update: {
@@ -34,18 +36,20 @@ export const CopyMessageButton = Html.component({
           }),
         ),
       ),
-    SucceededCopy: ($) => $.run(ShowToast.make({ id: "copied-message", title: "メッセージをコピーしました" })),
+    SucceededCopy: ($) => $.run(ShowToast.make({ id: "copied-message", title: t()("thread.copiedMessage") })),
     FailedCopy: ($, { message }) => $.run(ShowToast.make({ id: "copied-message", title: message })),
   },
-  view: (h) =>
-    withTip(h, {
+  view: (h) => {
+    const label = t(h.reads.lang)("thread.copyMessage");
+    return withTip(h, {
       key: "copy-message",
-      label: "メッセージをコピー",
+      label,
       // The app draws the composer over the page, right below the last message.
       side: "top",
       trigger: Button(h, { onPress: CopyMessageButtonMessage.ClickedCopy() })
-        .attr("aria-label", "メッセージをコピー")
+        .attr("aria-label", label)
         .class(iconButtonClass(), "shrink-0")
         .children(CopyIcon(h)),
-    }),
+    });
+  },
 });

@@ -1,5 +1,7 @@
 import type { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
+import { t } from "../../services/AppLanguage";
 import { type ToolCallItem, toolCallStatusLabel } from "../../state/Timeline";
 import { defineIcon } from "../icon/Icon";
 import { LoadingIcon } from "../icon/LoadingIcon";
@@ -22,9 +24,19 @@ const OpenIcon = defineIcon(chevronRightSvg, { size: 12 });
  */
 export const SubagentLine = <M>(
   h: Html.H<M>,
-  { item, step, onPress }: { readonly item: ToolCallItem; readonly step: string | undefined; readonly onPress: M },
+  {
+    item,
+    step,
+    onPress,
+    language,
+  }: {
+    readonly item: ToolCallItem;
+    readonly step: string | undefined;
+    readonly onPress: M;
+    readonly language?: Language | undefined;
+  },
 ) => {
-  const { name, type } = subagentOf(item);
+  const { name, type } = subagentOf(item, language);
   return Button(h, { onPress })
     .attr("data-testid", "subagent")
     .class(agentLineClass)
@@ -32,7 +44,7 @@ export const SubagentLine = <M>(
       item.status === "running"
         ? LoadingIcon(h, { size: 14 }).class("text-cy")
         : h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex").children(AgentIcon(h)),
-      h.span.class("sr-only").children("サブエージェント"),
+      h.span.class("sr-only").children(t(language)("thread.subagent")),
       h.span.attr("title", name).class("min-w-0 truncate text-tx").children(name),
       type !== null && h.span.class("shrink-0", subagentBadgeClass).children(type),
       step !== undefined &&
@@ -41,7 +53,7 @@ export const SubagentLine = <M>(
           .class("flex-1 min-w-0 text-xs")
           .children(StepText(h, { key: `step:${item.toolUseId}`, props: { text: step } })),
       AgentLineChevron(h),
-      SubagentEnd(h, item),
+      SubagentEnd(h, item, language),
     );
 };
 
@@ -55,7 +67,7 @@ export const AgentLineChevron = <M>(h: Html.H<M>) =>
     .children(OpenIcon(h));
 
 /** `span`: how long it took, or has been at work, or that it failed or was cut short. */
-const SubagentEnd = <M>(h: Html.H<M>, { toolUseId, status, startedAt, at }: ToolCallItem) => {
+const SubagentEnd = <M>(h: Html.H<M>, { toolUseId, status, startedAt, at }: ToolCallItem, language?: Language) => {
   const end = h.span.class("ml-auto shrink-0 text-xs tabular-nums", status === "error" && "text-re-tx");
   switch (status) {
     case "running":
@@ -64,6 +76,6 @@ const SubagentEnd = <M>(h: Html.H<M>, { toolUseId, status, startedAt, at }: Tool
       return end.children(durationLabel(secondsBetween(startedAt, at)));
     case "error":
     case "interrupted":
-      return end.children(toolCallStatusLabel(status));
+      return end.children(toolCallStatusLabel(status, language));
   }
 };

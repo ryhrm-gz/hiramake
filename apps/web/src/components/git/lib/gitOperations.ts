@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { type Language } from "@hiramake/i18n";
 import {
   canRunGitAction,
   checksState,
@@ -8,6 +9,7 @@ import {
   type PullRequest,
   type WorktreePullRequest,
 } from "@hiramake/protocol";
+import { currentLanguage, t } from "../../../services/AppLanguage";
 
 /**
  * What the toolbar's button does with git: what an agent carries out, and what needs none: a push, the merges, the
@@ -32,20 +34,35 @@ export type GitOperation = typeof GitOperation.Type;
 /** Whether an agent carries it out. */
 export const isGitAction: (operation: GitOperation) => operation is GitAction = Schema.is(GitAction);
 
-export const GIT_OPERATION_LABELS = {
-  commit: "コミット",
-  commitAndPush: "コミットしてプッシュ",
-  push: "プッシュ",
-  createPullRequest: "PR を作成",
-  openPullRequest: "PR を表示",
-  fixChecks: "CI の失敗を修正",
-  addressReview: "レビューに対応",
-  mergePullRequest: "PR をマージ",
-  mergeFromBase: "取り込む",
-  mergeIntoBase: "マージ",
-  resolveConflicts: "競合を解決",
-  removeWorktree: "削除",
-} as const satisfies Record<GitOperation, string>;
+export const gitOperationLabel = (operation: GitOperation, language: Language = currentLanguage()): string => {
+  const tr = t(language);
+  switch (operation) {
+    case "commit":
+      return tr("gitOp.commit");
+    case "commitAndPush":
+      return tr("gitOp.commitAndPush");
+    case "push":
+      return tr("gitOp.push");
+    case "createPullRequest":
+      return tr("gitOp.createPullRequest");
+    case "openPullRequest":
+      return tr("gitOp.openPullRequest");
+    case "fixChecks":
+      return tr("gitOp.fixChecks");
+    case "addressReview":
+      return tr("gitOp.addressReview");
+    case "mergePullRequest":
+      return tr("gitOp.mergePullRequest");
+    case "mergeFromBase":
+      return tr("gitOp.mergeFromBase");
+    case "mergeIntoBase":
+      return tr("gitOp.mergeIntoBase");
+    case "resolveConflicts":
+      return tr("gitOp.resolveConflicts");
+    case "removeWorktree":
+      return tr("gitOp.removeWorktree");
+  }
+};
 
 export const conflictedFiles = (status: GitStatus): number =>
   status.files.filter((file) => file.unstaged === "conflicted").length;

@@ -1,4 +1,6 @@
 import type { Html } from "effect/ui/html";
+import { type Language } from "@hiramake/i18n";
+import { t } from "../../services/AppLanguage";
 import type { TurnSummaryItem } from "../../state/Timeline";
 import { LineStats } from "../git/ChangeMark";
 
@@ -9,6 +11,7 @@ import { LineStats } from "../git/ChangeMark";
 export const TurnFigures = <M>(
   h: Html.H<M>,
   { durationMs, costUsd, changes }: Pick<TurnSummaryItem, "durationMs" | "costUsd" | "changes">,
+  language?: Language,
 ) => [
   durationMs !== null && h.span.key("duration").children(`${(durationMs / 1000).toFixed(1)}s`),
   costUsd !== null && h.span.key("cost").children(`$${costUsd.toFixed(4)}`),
@@ -16,5 +19,5 @@ export const TurnFigures = <M>(
     h.span
       .key("changes")
       .class("inline-flex items-center gap-1.5")
-      .children(`${changes.files} ファイル`, LineStats(h, changes)),
+      .children(t(language)("thread.filesChanged", { count: changes.files }), LineStats(h, changes)),
 ];

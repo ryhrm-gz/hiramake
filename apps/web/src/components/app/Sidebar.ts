@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { type Language } from "@hiramake/i18n";
 import { orderedProjects, projectName } from "@hiramake/protocol";
 import { SidebarAction, type SidebarProjectItem, SidebarState } from "@hiramake/protocol/window";
 import {
@@ -30,6 +31,7 @@ export function buildSidebarState(options: {
   readonly addingProject: boolean;
   readonly removingProject: boolean;
   readonly confirmingRemoval: boolean;
+  readonly language?: Language | undefined;
 }): SidebarState {
   const { model, workspaceResult, watchedThreads } = options;
   const connected = isConnected(workspaceResult);
@@ -52,7 +54,7 @@ export function buildSidebarState(options: {
               const threads = threadsForWorktree(workspace, entry);
               return {
                 path: entry.path,
-                label: worktreeLabel(entry),
+                label: worktreeLabel(entry, options.language),
                 unnamed: isUnnamedWorktree(entry),
                 naming: isWorktreeBeingNamed(workspace, entry),
                 isRoot: entry.worktreeId === null,

@@ -1,7 +1,9 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { type Language } from "@hiramake/i18n";
 import { GitDiffScope } from "@hiramake/protocol";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { buildTree, isFiltered, togglePath, type TreeRow, treeRows } from "../files/lib/fileTree";
 import { treePaneClass } from "../files/lib/styles";
 import { FileRow, FolderRow, TreeList } from "../files/TreeRows";
@@ -33,15 +35,21 @@ type Row =
 
 const folderKey = (group: string, path: string) => `${group}:${path}`;
 
-const headingOf = (group: DiffGroup["name"], count: number): string =>
-  group === "staged" ? `ステージ済み ${count} 件` : `変更 ${count} 件`;
+const headingOf = (group: DiffGroup["name"], count: number, language?: Language): string => {
+  const tr = t(language);
+  return group === "staged" ? tr("diff.stagedGroup", { count }) : tr("diff.changesGroup", { count });
+};
 
 /** A group's heading and its tree, or nothing when it has no files. */
-const groupRows = ({ name: group, entries }: DiffGroup, closed: ReadonlySet<string>): ReadonlyArray<Row> =>
+const groupRows = (
+  { name: group, entries }: DiffGroup,
+  closed: ReadonlySet<string>,
+  language?: Language,
+): ReadonlyArray<Row> =>
   entries.length === 0
     ? []
     : [
-        { _tag: "Heading", text: headingOf(group, entries.length) },
+        { _tag: "Heading", text: headingOf(group, entries.length, language) },
         ...treeRows(
           buildTree(entries, (entry) => entry.file),
           (path) => !closed.has(folderKey(group, path)),
@@ -71,6 +79,7 @@ export const DiffFileList = Html.component({
   }),
   message: DiffFileListMessage,
   events: DiffFileListEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   init: () => ({ filter: "", closedFolders: [] }),
   update: {
@@ -81,35 +90,37 @@ export const DiffFileList = Html.component({
     ClickedFile: ($, { file, scope }) => $.emit(DiffFileListEvents.SelectedFile({ file, scope })),
   },
   view: (h, model) => {
+    const lang = h.reads.lang;
+    const tr = t(lang);
     const { selectedFile, selectedScope } = h.props;
     // A filter shows every match, whatever was closed before.
     const closed = new Set(isFiltered(model.filter) ? [] : model.closedFolders);
     const rows = h.props.groups.flatMap(({ name, entries }) =>
-      groupRows({ name, entries: filterEntries(entries, model.filter) }, closed),
+      groupRows({ name, entries: filterEntries(entries, model.filter) }, closed, lang),
     );
     return h.aside
-      .attr("aria-label", "変更されたファイル")
+      .attr("aria-label", tr("diff.changedFilesLabel"))
       .class(treePaneClass)
       .children(
         h.div.class("shrink-0 p-2").children(
           searchField(h, {
-            label: "変更ファイルを絞り込み",
-            placeholder: "ファイルを絞り込み",
+            label: tr("diff.filterChangedLabel"),
+            placeholder: tr("diff.filterChangedPlaceholder"),
             value: model.filter,
             onUpdate: (filter) => DiffFileListMessage.UpdatedFilter({ filter }),
           }),
         ),
         rows.length === 0
-          ? h.p.class("my-1 mx-3 text-xs text-tx-2").children("一致するファイルがありません")
+          ? h.p.class("my-1 mx-3 text-xs text-tx-2").children(tr("diff.noMatchingFiles"))
           : TreeList(h, {
-              label: "変更されたファイル",
+              label: tr("diff.changedFilesLabel"),
               count: rows.length,
               row: (index) => {
                 const item = rows[index]!;
                 if (item._tag === "Heading") return GroupHeading(h, item.text);
                 const { group, row } = item;
                 if (row._tag === "File") {
-                  return ChangedFileRow(h, row, row.path === selectedFile && row.item.scope === selectedScope);
+                  return ChangedFileRow(h, row, row.path === selectedFile && row.item.scope === selectedScope, lang);
                 }
                 const folder = folderKey(group, row.path);
                 return FolderRow(h, {
@@ -129,7 +140,12 @@ const GroupHeading = (h: H, text: string) =>
   h.div.key(`heading:${text}`).class("flex items-center px-2 text-xs text-tx-2").children(text);
 
 /** A changed file: its lines added and deleted (or that it is binary), and what happened to it. */
-const ChangedFileRow = (h: H, row: Extract<TreeRow<DiffFileEntry>, { readonly _tag: "File" }>, selected: boolean) => {
+const ChangedFileRow = (
+  h: H,
+  row: Extract<TreeRow<DiffFileEntry>, { readonly _tag: "File" }>,
+  selected: boolean,
+  language?: Language,
+) => {
   const entry = row.item;
   return FileRow(h, {
     key: entry.id,
@@ -143,7 +159,7 @@ const ChangedFileRow = (h: H, row: Extract<TreeRow<DiffFileEntry>, { readonly _t
       h.span
         .class("shrink-0 inline-flex @max-[220px]/tree:hidden")
         .children(entry.binary ? h.span.class("text-2xs text-tx-2").children("bin") : LineStats(h, entry)),
-      ChangeMark(h, entry.kind),
+      ChangeMark(h, entry.kind, language),
     ],
     onPress: DiffFileListMessage.ClickedFile({ file: entry.file, scope: entry.scope }),
   });

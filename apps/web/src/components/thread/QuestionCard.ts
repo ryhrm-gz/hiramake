@@ -2,6 +2,7 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Button, Input, RadioGroup } from "effect/ui/kit";
 import type { QuestionItem } from "../../parsers/ToolCallParser";
+import { t } from "../../services/AppLanguage";
 import { checkbox } from "../kit/Check";
 import { approvalCardClass, type ApprovalCardState, CardHeader, DenyReasonInput } from "./ApprovalCard";
 import { ApprovalCardMessage } from "./lib/ApprovalCardModel";
@@ -28,6 +29,7 @@ type H = Html.H<ApprovalCardMessage>;
  * ```
  */
 export const QuestionCard = (h: H, state: ApprovalCardState, questions: ReadonlyArray<QuestionItem>) => {
+  const tr = t(state.language);
   const { approval, disabled } = state;
   const { questionDrafts: drafts, resolving } = state.model;
   const { answers, allAnswered } = buildQuestionAnswers(questions, drafts);
@@ -35,7 +37,11 @@ export const QuestionCard = (h: H, state: ApprovalCardState, questions: Readonly
     .attr("data-testid", "approval-question-card")
     .class(approvalCardClass)
     .children(
-      CardHeader(h, questions.length === 1 ? "質問" : `質問 (${questions.length})`, approval.reason),
+      CardHeader(
+        h,
+        questions.length === 1 ? tr("question.singleTitle") : tr("question.multiTitle", { count: questions.length }),
+        approval.reason,
+      ),
       questions.map((question, index) =>
         QuestionFieldset(h, {
           card: state,
@@ -46,19 +52,19 @@ export const QuestionCard = (h: H, state: ApprovalCardState, questions: Readonly
         }),
       ),
       h.div.class("flex flex-wrap items-center gap-2").children(
-        DenyReasonInput(h, state, "辞退理由（任意）…"),
+        DenyReasonInput(h, state, tr("question.declineReasonPlaceholder")),
         Button(h, {
           props: { disabled: disabled || !allAnswered },
           onPress: ApprovalCardMessage.SubmittedQuestionAnswers({ answers }),
         })
           .class(buttonClass("primary"))
-          .children(resolving ? "送信中…" : "回答を送信"),
+          .children(resolving ? tr("approval.sending") : tr("question.submit")),
         Button(h, {
           props: { disabled },
           onPress: ApprovalCardMessage.ClickedApproval({ decision: "deny" }),
         })
           .class(buttonClass("danger"))
-          .children(resolving ? "送信中…" : "辞退"),
+          .children(resolving ? tr("approval.sending") : tr("question.decline")),
       ),
     );
 };
@@ -105,7 +111,7 @@ const QuestionFieldset = (h: H, q: QuestionState) =>
         .children(
           q.question.header !== null && h.span.class(tagClass()).children(q.question.header),
           h.span(q.question.question),
-          q.question.multiSelect && h.span.class(tagClass()).children("複数選択可"),
+          q.question.multiSelect && h.span.class(tagClass()).children(t(q.card.language)("question.multiSelect")),
         ),
       q.question.multiSelect ? CheckboxOptions(h, q) : RadioOptions(h, q),
     );
@@ -177,8 +183,9 @@ const QuestionOptions = (h: H, q: QuestionState, control: OptionControl) => [
 ];
 
 /** `div`: the "Other" control and its free-text answer. */
-const OtherAnswerRow = (h: H, q: QuestionState, control: OptionControl) =>
-  h.div
+const OtherAnswerRow = (h: H, q: QuestionState, control: OptionControl) => {
+  const tr = t(q.card.language);
+  return h.div
     .key(`other-${q.index}`)
     .class(
       "flex flex-wrap items-center gap-2 py-1.5 px-2 rounded-lg border",
@@ -187,7 +194,7 @@ const OtherAnswerRow = (h: H, q: QuestionState, control: OptionControl) =>
     .children(
       h.label
         .class(questionOptionLabelClass)
-        .children(control(OTHER_OPTION, q.draft.useOther, `${q.groupName}:other`), h.span("その他")),
+        .children(control(OTHER_OPTION, q.draft.useOther, `${q.groupName}:other`), h.span(tr("common.other"))),
       Input(h, {
         props: { value: q.draft.otherText, disabled: q.card.disabled },
         onUpdate: ({ value }) =>
@@ -199,8 +206,9 @@ const OtherAnswerRow = (h: H, q: QuestionState, control: OptionControl) =>
       })
         .attrs({
           type: "text",
-          "aria-label": `「${q.question.question}」のその他の回答`,
-          placeholder: "自由入力…",
+          "aria-label": tr("question.otherInputLabel", { question: q.question.question }),
+          placeholder: tr("question.otherPlaceholder"),
         })
         .class(inputClass, "flex-1 min-w-45"),
     );
+};

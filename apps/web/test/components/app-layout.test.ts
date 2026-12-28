@@ -125,7 +125,7 @@ test("App triggers external editor, terminal, and copy path actions, and reads a
     s.resolve(CopyText, { text: wtPath }).expectExact(ShowToast);
     expect(s.pending[0]?.command.args).toEqual({
       id: "copied-path",
-      title: "パスをコピーしました",
+      title: "Copied path",
       description: wtPath,
     });
     s.resolve(ShowToast, Component.noop);

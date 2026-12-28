@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { searchField } from "../kit/SearchField";
 import { buildTree, isFiltered, togglePath, treeRows } from "./lib/fileTree";
 import { treePaneClass } from "./lib/styles";
@@ -48,6 +49,7 @@ export const FileTree = Html.component({
   }),
   message: FileTreeMessage,
   events: FileTreeEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   init: () => ({ filter: "", openFolders: [] }),
   update: {
@@ -58,6 +60,7 @@ export const FileTree = Html.component({
     ClickedFile: ($, { file }) => $.emit(FileTreeEvents.SelectedFile({ file })),
   },
   view: (h, model) => {
+    const tr = t(h.reads.lang);
     const { files, selected } = h.props;
     const query = model.filter.trim().toLowerCase();
     const open = new Set(model.openFolders);
@@ -66,13 +69,13 @@ export const FileTree = Html.component({
         ? treeRows(cachedTreeOf(files), (path) => open.has(path))
         : treeRows(treeOf(files.filter((file) => file.toLowerCase().includes(query))), () => true);
     return h.aside
-      .attr("aria-label", "ファイルツリー")
+      .attr("aria-label", tr("files.treeLabel"))
       .class(treePaneClass)
       .children(
         h.div.class("shrink-0 p-2").children(
           searchField(h, {
-            label: "ファイルを絞り込み",
-            placeholder: "ファイルを絞り込み",
+            label: tr("files.filterLabel"),
+            placeholder: tr("files.filterPlaceholder"),
             value: model.filter,
             onUpdate: (filter) => FileTreeMessage.UpdatedFilter({ filter }),
           }),
@@ -80,9 +83,9 @@ export const FileTree = Html.component({
         rows.length === 0
           ? h.p
               .class("my-1 mx-3 text-xs text-tx-2")
-              .children(query === "" ? "ファイルがありません" : "一致するファイルがありません")
+              .children(query === "" ? tr("files.noFiles") : tr("diff.noMatchingFiles"))
           : TreeList(h, {
-              label: "ファイル",
+              label: tr("common.toolFiles"),
               count: rows.length,
               row: (index) => {
                 const row = rows[index]!;

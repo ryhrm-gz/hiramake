@@ -22,8 +22,8 @@ const waiting = {
   delegates: threads,
   connected: true,
 };
-const wait = HtmlLocator.role("region", { name: "待機中" });
-const stop = HtmlLocator.role("button", { name: "停止" });
+const wait = HtmlLocator.role("region", { name: "Waiting" });
+const stop = HtmlLocator.role("button", { name: "Stop" });
 
 test("a delegate's line says what it does right now, and it and its report open its thread, which takes the composer's place", () =>
   Effect.gen(function* () {
@@ -35,11 +35,11 @@ test("a delegate's line says what it does right now, and it and its report open 
     const p = yield* HtmlPlay.make(ThreadPanelNoDeps.pipe(Component.provide(layer)), waiting);
     const line = (index: number) => nth(Locator.testId("delegate"), index);
     yield* p.expect(line(0)).toHaveText(/設定画面の文言を確認Gemini 4 Neon1m 0s$/);
-    yield* p.expect(line(1)).toHaveText(/Opus 5\.5エラー$/);
-    yield* p.expect(line(2)).toHaveText(/Opus 5\.5中断$/);
-    yield* p.expect(line(3)).toHaveText(/UI の文体を確認して修正Gemini 4 Neon読み取り中 apps\/web\/src\/App\.ts/);
-    yield* p.expect(Locator.testId("delegate-report")).toHaveText("設定画面の文言を確認が完了しました");
-    yield* p.expect(wait).toHaveText(/2 件の作業を待っています。終わると Opus 5\.5 が続けます/);
+    yield* p.expect(line(1)).toHaveText(/Opus 5\.5Error$/);
+    yield* p.expect(line(2)).toHaveText(/Opus 5\.5Interrupted$/);
+    yield* p.expect(line(3)).toHaveText(/UI の文体を確認して修正Gemini 4 NeonReading apps\/web\/src\/App\.ts/);
+    yield* p.expect(Locator.testId("delegate-report")).toHaveText("設定画面の文言を確認completed");
+    yield* p.expect(wait).toHaveText(/Waiting for 2 models\. Opus 5\.5 will continue once done/);
 
     const request = Locator.text("UI の文言を確認し、必要なら直してください。");
     const composer = Locator.attr("data-composer");
@@ -47,13 +47,13 @@ test("a delegate's line says what it does right now, and it and its report open 
     yield* p.click(line(3));
     yield* p.expect(request).toExist();
     yield* p.expect(composer).toBeAbsent();
-    yield* p.expect(HtmlLocator.role("note")).toHaveText(/UI の文体を確認して修正Gemini 4 Neon停止元のスレッドに戻る/);
+    yield* p.expect(HtmlLocator.role("note")).toHaveText(/UI の文体を確認して修正Gemini 4 NeonStopBack to Original Thread/);
 
-    yield* p.click(HtmlLocator.role("button", { name: "元のスレッドに戻る" }));
+    yield* p.click(HtmlLocator.role("button", { name: "Back to Original Thread" }));
     yield* p.expect(request).toBeAbsent();
     yield* p.expect(composer).toExist();
 
-    yield* p.click(HtmlLocator.role("button", { name: /設定画面の文言を確認 ?が完了しました/ }));
+    yield* p.click(HtmlLocator.role("button", { name: /設定画面の文言を確認 ?completed/ }));
     yield* p.expect(HtmlLocator.role("note")).toHaveText(/設定画面の文言を確認Gemini 4 Neon/);
     yield* p.expect(composer).toBeAbsent();
   }).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise));
@@ -68,7 +68,7 @@ test("the thread waits only while its turn is over, and stops all it waits for, 
 
     s.props({ ...waiting, thread: { ...waiting.thread, delegates: ["d2"] } })
       .expect(wait)
-      .toHaveText(/^Opus 5\.5 の作業を待っています/);
+      .toHaveText(/^Waiting for Opus 5\.5/);
     s.props({ ...waiting, thread: { ...waiting.thread, status: "running", activeTurnId: "turn-2" } })
       .expect(wait)
       .toBeAbsent();
@@ -84,7 +84,7 @@ test("a delegate asks in the thread it works for, and a comment on what it said 
     const delegates = [{ ...threads[0]!, cwd: "/elsewhere", pendingApprovals: [asks] }];
     const s = yield* HtmlScene.make(ThreadPanelNoDeps, { ...waiting, delegates });
     expect(childProps(s, ApprovalCardNoDeps, "req-d")).toMatchObject({ threadId: "d1", cwd: "/elsewhere" });
-    s.expect(HtmlLocator.role("region", { name: "承認待ち" })).toHaveText("Gemini 4 Neon · UI の文体を確認して修正");
+    s.expect(HtmlLocator.role("region", { name: "Waiting for approval" })).toHaveText("Gemini 4 Neon · UI の文体を確認して修正");
 
     s.childEmit(ThreadTimeline, "own", TimelineEvents.OpenedDelegate({ threadId: "d1" }));
     expect(childProps(s, ThreadTimeline, "own").shown).toBe(false);

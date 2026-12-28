@@ -31,14 +31,14 @@ test("FileTree opens folders, finds files by name, and reports the one picked", 
       .expect(button(/App\.ts/))
       .toBeAbsent();
 
-    const filter = HtmlLocator.role("searchbox", { name: "ファイルを絞り込み" });
+    const filter = HtmlLocator.role("searchbox", { name: "Filter files" });
     s.type(filter, "side")
       .expect(button(/Sidebar\.ts/))
       .toExist()
       .expect(button(/README\.md/))
       .toBeAbsent()
       .type(filter, "nonexistent")
-      .expect(Locator.text("一致するファイルがありません"))
+      .expect(Locator.text("No matching files"))
       .toExist()
       // A folder pressed under a filter, which has them all open, is as it was afterwards
       .type(filter, "index")
@@ -61,28 +61,28 @@ test("FilesPanel lists a worktree's files and shows the picked one's content", (
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(FilesPanelNoDeps, { path, connected: true, active: true });
     s.loaded("files", ["README.md", "logo.png", "src/index.ts"])
-      .expect(Locator.text("ファイルを選択すると内容を表示します。"))
+      .expect(Locator.text("Select a file to view its contents."))
       .toExist()
       .childEmit(FileTree, "file-tree", FileTreeEvents.SelectedFile({ file: "src/index.ts" }))
       .loaded("content", content("src/index.ts", { content: "const a = 1\nconst b = 2\n", truncated: true }))
-      .expect(Locator.text("ファイルが大きいため、先頭の 512 KB のみ表示しています。"))
+      .expect(Locator.text("File is too large; showing only the first 512 KB."))
       .toExist();
     expect(childProps(s, FileLines)).toEqual({ file: "src/index.ts", content: "const a = 1\nconst b = 2\n" });
     expect(childProps(s, FileTree).selected).toBe("src/index.ts");
 
     s.childEmit(FileTree, "file-tree", FileTreeEvents.SelectedFile({ file: "logo.png" }))
       .loaded("content", content("logo.png", { binary: true }))
-      .expect(Locator.text("バイナリファイルの内容は表示できません。"))
+      .expect(Locator.text("Binary file contents cannot be displayed."))
       .toExist()
       .loadFailed("content", new CommandError({ message: "ファイルが見つかりません: logo.png" }))
       .expect(HtmlLocator.role("alert"))
       .toHaveText(/logo\.png/)
-      .click(HtmlLocator.role("button", { name: "ファイルパスをコピー" }))
+      .click(HtmlLocator.role("button", { name: "Copy file path" }))
       .expectExact(CopyText);
     expect(s.pending[0]?.command.args).toEqual({ text: "logo.png" });
     s.resolve(CopyText, { text: "logo.png" }).resolve(ShowToast, Component.noop);
 
-    s.click(HtmlLocator.role("button", { name: "ファイルツリー" }));
+    s.click(HtmlLocator.role("button", { name: "File tree" }));
     expect(hasChild(s, FileTree)).toBe(false);
 
     // The tree stays bound while the panel is off screen, so its filter and open folders survive

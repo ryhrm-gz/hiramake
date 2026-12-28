@@ -3,7 +3,8 @@ import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
 import { GitAction } from "@hiramake/protocol";
-import { GIT_OPERATION_LABELS } from "../git/lib/gitOperations";
+import { AppLocale, t } from "../../services/AppLanguage";
+import { gitOperationLabel } from "../git/lib/gitOperations";
 import { defineIcon } from "../icon/Icon";
 import { edgeIconButtonClass } from "../kit/lib/styles";
 import { ShowGitPrompt } from "./lib/GitPromptMounts";
@@ -36,18 +37,21 @@ export const GitActionMessage = Html.component({
   props: Schema.Struct({ action: GitAction, prompt: Schema.String }),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: GitActionMessageMessage,
+  reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   init: () => ({ open: false }),
   update: {
     ClickedPrompt: ($) => $.evolve({ open: !$.model.open }),
     ClosedPrompt: ($) => $.evolve({ open: false }),
   },
-  view: (h, { open }) =>
-    h.article.class("relative mb-1", userEntryClass, userCardClass).children(
-      h.span.attr("data-testid", "msg-role").class("sr-only").children("あなた"),
+  view: (h, { open }) => {
+    const lang = h.reads.lang;
+    const tr = t(lang);
+    return h.article.class("relative mb-1", userEntryClass, userCardClass).children(
+      h.span.attr("data-testid", "msg-role").class("sr-only").children(tr("thread.you")),
       Button(h, { onPress: GitActionMessageMessage.ClickedPrompt() })
         .attrs({
-          "aria-label": "システム指示を表示",
+          "aria-label": tr("thread.showSystemPrompt"),
           "aria-haspopup": "dialog",
           "aria-expanded": open ? "true" : "false",
         })
@@ -62,6 +66,7 @@ export const GitActionMessage = Html.component({
               Mount.map(() => GitActionMessageMessage.ClosedPrompt()),
             ),
           ),
-      GIT_OPERATION_LABELS[h.props.action],
-    ),
+      gitOperationLabel(h.props.action, lang),
+    );
+  },
 });

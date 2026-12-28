@@ -2,15 +2,17 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Mount, UiSchema, View } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { type Language } from "@hiramake/i18n";
 import { checksState, type GitStatus, hasConflicts, type PullRequest, type WorktreePullRequest } from "@hiramake/protocol";
 import { GitButtonAction, type GitButtonItem, type GitButtonState } from "@hiramake/protocol/window";
+import { AppLocale, currentLanguage, t } from "../../services/AppLanguage";
 import { WorktreeGitStatus } from "../../services/GitQueries";
 import { LivePullRequest, PullRequestMerge } from "../../services/PullRequestQueries";
 import {
   availableGitOperations,
   conflictedFiles,
-  GIT_OPERATION_LABELS,
   GitOperation,
+  gitOperationLabel,
   nextGitOperation,
   pullRequestOf,
 } from "../git/lib/gitOperations";
@@ -25,20 +27,35 @@ export const GitButtonEvents = UiSchema.TaggedEnum({
   PickedMerge: { merge: PullRequestMerge },
 });
 
-const RUNNING_LABELS = {
-  commit: "コミット中…",
-  commitAndPush: "コミット・プッシュ中…",
-  push: "プッシュ中…",
-  createPullRequest: "PR を作成中…",
-  openPullRequest: "PR を表示中…",
-  fixChecks: "CI の失敗を修正中…",
-  addressReview: "レビューに対応中…",
-  mergePullRequest: "PR をマージ中…",
-  mergeFromBase: "取り込み中…",
-  mergeIntoBase: "マージ中…",
-  resolveConflicts: "競合を解決中…",
-  removeWorktree: "削除中…",
-} as const satisfies Record<GitOperation, string>;
+const runningOperationLabel = (operation: GitOperation, language: Language): string => {
+  const tr = t(language);
+  switch (operation) {
+    case "commit":
+      return tr("gitOp.runningCommit");
+    case "commitAndPush":
+      return tr("gitOp.runningCommitAndPush");
+    case "push":
+      return tr("gitOp.runningPush");
+    case "createPullRequest":
+      return tr("gitOp.runningCreatePullRequest");
+    case "openPullRequest":
+      return tr("gitOp.runningOpenPullRequest");
+    case "fixChecks":
+      return tr("gitOp.runningFixChecks");
+    case "addressReview":
+      return tr("gitOp.runningAddressReview");
+    case "mergePullRequest":
+      return tr("gitOp.runningMergePullRequest");
+    case "mergeFromBase":
+      return tr("gitOp.runningMergeFromBase");
+    case "mergeIntoBase":
+      return tr("gitOp.runningMergeIntoBase");
+    case "resolveConflicts":
+      return tr("gitOp.runningResolveConflicts");
+    case "removeWorktree":
+      return tr("gitOp.runningRemoveWorktree");
+  }
+};
 
 /** Null while there is nothing git can do in the worktree, and then there is no button. */
 export const buildGitButtonState = (options: {
@@ -46,27 +63,38 @@ export const buildGitButtonState = (options: {
   /** That of the worktree's branch. */
   readonly pullRequest: PullRequest | null;
   readonly running: GitOperation | null;
+  readonly language?: Language | undefined;
 }): GitButtonState | null => {
   const { status, pullRequest, running } = options;
+  const language = options.language ?? currentLanguage();
   if (running !== null) {
-    return { main: { value: running, label: RUNNING_LABELS[running], note: null }, running: true, others: [] };
+    return {
+      main: { value: running, label: runningOperationLabel(running, language), note: null },
+      running: true,
+      others: [],
+    };
   }
   if (status === null) return null;
   const next = nextGitOperation(status, pullRequest);
   if (next === null) return null;
   return {
-    main: itemOf(next, status, pullRequest),
+    main: itemOf(next, status, pullRequest, language),
     running: false,
     others: availableGitOperations(status, pullRequest)
       .filter((operation) => operation !== next)
-      .map((operation) => itemOf(operation, status, pullRequest)),
+      .map((operation) => itemOf(operation, status, pullRequest, language)),
   };
 };
 
-const itemOf = (operation: GitOperation, status: GitStatus, pullRequest: PullRequest | null): GitButtonItem => ({
+const itemOf = (
+  operation: GitOperation,
+  status: GitStatus,
+  pullRequest: PullRequest | null,
+  language: Language,
+): GitButtonItem => ({
   value: operation,
-  label: operationLabel(operation, status, pullRequest),
-  note: noteOf(operation, status, pullRequest),
+  label: operationLabel(operation, status, pullRequest, language),
+  note: noteOf(operation, status, pullRequest, language),
 });
 
 /** A merge names its base branch, and the pull request that is shown its number. */
@@ -74,36 +102,44 @@ const operationLabel = (
   operation: GitOperation,
   { baseBranch }: GitStatus,
   pullRequest: PullRequest | null,
+  language: Language,
 ): string => {
+  const tr = t(language);
   switch (operation) {
     case "openPullRequest":
       return `PR #${pullRequest?.number}`;
     case "mergeFromBase":
-      return `${baseBranch} を取り込む`;
+      return tr("gitOp.pullBase", { baseBranch: baseBranch ?? "" });
     case "mergeIntoBase":
-      return `${baseBranch} にマージ`;
+      return tr("gitOp.mergeIntoBaseNamed", { baseBranch: baseBranch ?? "" });
     default:
-      return GIT_OPERATION_LABELS[operation];
+      return gitOperationLabel(operation, language);
   }
 };
 
 /** How much the operation takes, what is waited for, or for a removal, what makes it safe. */
-const noteOf = (operation: GitOperation, status: GitStatus, pullRequest: PullRequest | null): string | null => {
+const noteOf = (
+  operation: GitOperation,
+  status: GitStatus,
+  pullRequest: PullRequest | null,
+  language: Language,
+): string | null => {
+  const tr = t(language);
   switch (operation) {
     case "push":
       return status.push === null ? null : `↑${status.push.ahead}`;
     case "mergeFromBase":
       return `↓${status.commitsBehindBase}`;
     case "mergeIntoBase":
-      return `${status.commitsAheadOfBase} コミット`;
+      return tr("gitOp.commitsCount", { count: status.commitsAheadOfBase });
     case "resolveConflicts":
-      return hasConflicts(status) ? `${conflictedFiles(status)} 件` : null;
+      return hasConflicts(status) ? tr("gitOp.conflictsCount", { count: conflictedFiles(status) }) : null;
     case "removeWorktree":
-      return pullRequest === null ? null : `PR #${pullRequest.number} マージ済み`;
+      return pullRequest === null ? null : tr("gitOp.prMergedBadge", { number: pullRequest.number });
     case "openPullRequest":
-      return pullRequest === null ? null : waitingFor(pullRequest);
+      return pullRequest === null ? null : waitingFor(pullRequest, language);
     case "fixChecks":
-      return pullRequest === null ? null : `${countOf(pullRequest, "failed")} 件`;
+      return pullRequest === null ? null : tr("gitOp.failedChecksCount", { count: countOf(pullRequest, "failed") });
     case "mergePullRequest":
       return pullRequest === null ? null : `#${pullRequest.number}`;
     case "addressReview":
@@ -118,14 +154,15 @@ const countOf = ({ checks }: PullRequest, status: PullRequest["checks"][number][
   checks.filter((check) => check.status === status).length;
 
 /** Why the open pull request can't be merged yet, if there is something to wait for. */
-const waitingFor = (pullRequest: PullRequest): string | null => {
+const waitingFor = (pullRequest: PullRequest, language: Language): string | null => {
+  const tr = t(language);
   if (checksState(pullRequest) === "pending") {
     const total = pullRequest.checks.length - countOf(pullRequest, "skipped");
     return `CI ${total - countOf(pullRequest, "pending")}/${total}`;
   }
-  if (pullRequest.autoMerge) return "自動マージ待ち";
-  if (pullRequest.isDraft) return "ドラフト";
-  return pullRequest.review === "required" ? "レビュー待ち" : null;
+  if (pullRequest.autoMerge) return tr("gitOp.autoMergeWaiting");
+  if (pullRequest.isDraft) return tr("gitOp.draft");
+  return pullRequest.review === "required" ? tr("gitOp.reviewRequired") : null;
 };
 
 /** That of the branch git says is checked out. Null also until GitHub has answered, or where it can't. */
@@ -152,6 +189,7 @@ export const GitButtonNoDeps = Html.component({
   model: Schema.Null,
   message: GitButtonMessage,
   events: GitButtonEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
   queries: {
     status: {
       query: WorktreeGitStatus,
@@ -176,7 +214,7 @@ export const GitButtonNoDeps = Html.component({
   view: (h) => {
     const status = AsyncResult.isSuccess(h.queries.status) ? h.queries.status.value : null;
     const pullRequest = shownPullRequest(h.queries);
-    const state = buildGitButtonState({ status, pullRequest, running: h.props.running });
+    const state = buildGitButtonState({ status, pullRequest, running: h.props.running, language: h.reads.lang });
     if (state === null) return View.text("");
     return h.div
       .class("hidden")

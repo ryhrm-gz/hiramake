@@ -12,7 +12,7 @@ import { userMessage } from "../../src/fixtures/workspace";
 import { mountArgs } from "./lib/scene";
 
 const { Commented } = SelectionCommentEvents;
-const button = HtmlLocator.role("button", { name: "コメント" });
+const button = HtmlLocator.role("button", { name: "Comment" });
 
 /** The passage that the app shows a form for. Null while there is none. */
 const commentedPassage = (s: { readonly view: View.Node<any, any>; expectMount(mount: Mount.Any): unknown }) => {
@@ -63,6 +63,6 @@ test("a message shows the passages it quotes apart from its comments", () => {
     const item = userMessage("> It works.\n\nDoes it?");
     const s = yield* HtmlScene.make(TimelineItemView, { item, provider: "claude", cwd: "/repo", mentionable: [] });
     s.expect(Locator.tag("blockquote")).toHaveText("It works.");
-    s.expect(HtmlLocator.role("article")).toHaveText(/It works\.Does it\?\d{1,2}:\d{2}$/);
+    s.expect(HtmlLocator.role("article")).toHaveText(/It works\.Does it\?\d{1,2}:\d{2}\s?[AP]M$/);
   }).pipe(Effect.scoped, Effect.runSync);
 });

@@ -53,7 +53,7 @@ test("App opens what is picked from a pane's menu among its tabs, and only what 
     inPane(pickTool("files"));
     expect(paneState(s, path)).toMatchObject({
       activeKey: "files",
-      tabs: [{ key: auto }, { key: "files", title: "ファイル", tool: "files" }],
+      tabs: [{ key: auto }, { key: "files", title: "Files", tool: "files" }],
       alone: true,
     });
     expect(childProps(s, FilesPanelNoDeps, path)).toEqual({ path, connected: true, active: true });
@@ -159,7 +159,7 @@ test("App gives room of one pane to another as the edge between them is dragged,
 test("PaneEdge reports its drag, and is marked while it is dragged", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(PaneEdgeNoDeps, { direction: "row", from: 0, at: 0.5, to: 1, start: 0, length: 1 });
-    const edge = HtmlLocator.role("separator", { name: "ペインの大きさを調整" });
+    const edge = HtmlLocator.role("separator", { name: "Resize pane" });
     s.expectMount(DragPaneEdge({ direction: "row" }))
       .expect(edge)
       .toHaveAttribute("class", /border-transparent/)

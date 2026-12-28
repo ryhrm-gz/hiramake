@@ -151,7 +151,7 @@ test("App pushes and merges without an agent, one git operation at a time, and t
     s.resolve(PushBranch, { remote: "origin", branch: "main" }).expectExact(ShowToast);
     expect(s.pending[0]?.command.args).toEqual({
       id: `pushed:${cwd}`,
-      title: "プッシュしました",
+      title: "Pushed",
       description: "origin/main",
     });
     s.resolve(ShowToast, Component.noop);
@@ -163,7 +163,7 @@ test("App pushes and merges without an agent, one git operation at a time, and t
     s.resolve(MergeIntoBase, { branch: "feat", baseBranch: "main" }).expectExact(ShowToast);
     expect(s.pending[0]?.command.args).toEqual({
       id: `merged:${cwd}`,
-      title: "main にマージしました",
+      title: "Merged into main",
       description: "feat",
     });
     s.resolve(ShowToast, Component.noop);
@@ -175,7 +175,7 @@ test("App pushes and merges without an agent, one git operation at a time, and t
     s.resolve(MergeFromBase, { branch: "feat", baseBranch: "main" }).expectExact(ShowToast);
     expect(s.pending[0]?.command.args).toEqual({
       id: `merged-from-base:${cwd}`,
-      title: "main を取り込みました",
+      title: "Pulled main",
       description: "feat",
     });
     s.resolve(ShowToast, Component.noop);
@@ -256,14 +256,14 @@ test("App asks before it merges a pull request, and tells whether it is merged",
     expect(s.pending[0]?.command.args).toEqual({ path: cwd, merge });
     expect(running()).toBe("mergePullRequest");
     s.resolve(MergePullRequest, { merged: true }).expectExact(ShowToast);
-    expect(toastTitle()).toBe("PR #12 をマージしました");
+    expect(toastTitle()).toBe("Merged PR #12");
     expect(running()).toBeNull();
 
     // As where the repository has a queue.
     pickMerge().resolve(ConfirmMergePullRequest, true).resolve(MergePullRequest, { merged: false });
-    expect(toastTitle()).toBe("PR #12 のマージをリクエストしました");
+    expect(toastTitle()).toBe("Requested merge for PR #12");
     pickMerge(true).resolve(ConfirmMergePullRequest, true).resolve(MergePullRequest, { merged: false });
-    expect(toastTitle()).toBe("PR #12 の自動マージを有効にしました");
+    expect(toastTitle()).toBe("Enabled auto-merge for PR #12");
 
     pickMerge()
       .resolve(ConfirmMergePullRequest, true)
@@ -394,8 +394,8 @@ test("App Play integrates HiramakeClient /git/status in the sidebar and /git/dif
           path: repoPath,
           activeKey: "changes",
           tabs: [
-            { ...quiet, key: autoTabId(repoPath), title: "新しいスレッド" },
-            { ...quiet, key: "changes", title: "変更", tool: "changes" },
+            { ...quiet, key: autoTabId(repoPath), title: "New Thread" },
+            { ...quiet, key: "changes", title: "Changes", tool: "changes" },
           ],
           focused: true,
           top: true,

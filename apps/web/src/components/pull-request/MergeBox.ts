@@ -1,8 +1,10 @@
 import type { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
 import type { GitStatus, MergeMethod, PullRequest } from "@hiramake/protocol";
-import { MERGE_METHOD_LABELS } from "../../services/PullRequestQueries";
-import { canRunGitOperation, type GitOperation } from "../git/lib/gitOperations";
+import { t } from "../../services/AppLanguage";
+import { mergeMethodLabel } from "../../services/PullRequestQueries";
+import { canRunGitOperation, type GitOperation, gitOperationLabel } from "../git/lib/gitOperations";
 import { buttonClass } from "../kit/lib/styles";
 import { selectMenu } from "../kit/SelectMenu";
 import { PullRequestPanelMessage } from "./lib/PullRequestPanelModel";
@@ -16,6 +18,7 @@ interface Options {
   /** The one the user picked. */
   readonly method: MergeMethod | null;
   readonly busy: boolean;
+  readonly language?: Language | undefined;
 }
 
 const TONE_CLASSES = {
@@ -34,11 +37,12 @@ const TONE_CLASSES = {
  * ```
  */
 export const MergeBox = (h: H, options: Options) => {
-  const { status, pullRequest, method, busy } = options;
+  const { status, pullRequest, method, busy, language } = options;
+  const tr = t(language);
   const { tone, text } =
     pullRequest.state === "merged"
-      ? { tone: "waiting" as const, text: `${pullRequest.baseBranch} にマージ済みです` }
-      : mergeOutlook(status, pullRequest);
+      ? { tone: "waiting" as const, text: tr("pr.mergedIntoBase", { baseBranch: pullRequest.baseBranch }) }
+      : mergeOutlook(status, pullRequest, language);
   return h.footer
     .key("merge")
     .class("shrink-0 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3 px-4 border-t border-ui")
@@ -60,24 +64,24 @@ export const MergeBox = (h: H, options: Options) => {
 
   function actions() {
     const { number, baseBranch, mergeState } = pullRequest;
-    if (pullRequest.state === "merged") return [operation("removeWorktree", "Worktree を削除")];
-    if (mergeState === "conflicts") return [operation("resolveConflicts", "競合を解決")];
+    if (pullRequest.state === "merged") return [operation("removeWorktree", tr("pr.deleteWorktree"))];
+    if (mergeState === "conflicts") return [operation("resolveConflicts", gitOperationLabel("resolveConflicts", language))];
     if (pullRequest.isDraft) {
-      return [SecondaryButton(h, "レビュー可能にする", PullRequestPanelMessage.ClickedMarkReady({ number }), busy)];
+      return [SecondaryButton(h, tr("pr.markReady"), PullRequestPanelMessage.ClickedMarkReady({ number }), busy)];
     }
     if (pullRequest.autoMerge) {
       return [
-        SecondaryButton(h, "自動マージを解除", PullRequestPanelMessage.ClickedCancelAutoMerge({ number }), busy),
+        SecondaryButton(h, tr("pr.cancelAutoMerge"), PullRequestPanelMessage.ClickedCancelAutoMerge({ number }), busy),
       ];
     }
-    if ((status.push?.ahead ?? 0) > 0) return [operation("push", "プッシュ")];
+    if ((status.push?.ahead ?? 0) > 0) return [operation("push", gitOperationLabel("push", language))];
     const auto = canLeaveToGitHub(status, pullRequest);
     const merge = mergeOf(pullRequest, { method, auto });
     if (merge === null) return [];
     return [
-      (auto || mergeState === "ready") && MethodPicker(h, pullRequest, merge.method),
+      (auto || mergeState === "ready") && MethodPicker(h, pullRequest, merge.method, language),
       auto
-        ? SecondaryButton(h, "自動マージを有効にする", PullRequestPanelMessage.ClickedMerge({ merge }), busy)
+        ? SecondaryButton(h, tr("pr.enableAutoMerge"), PullRequestPanelMessage.ClickedMerge({ merge }), busy)
         : mergeState !== "behind" &&
           Button(h, {
             props: { disabled: busy || !canRunGitOperation(status, pullRequest, "mergePullRequest") },
@@ -85,8 +89,8 @@ export const MergeBox = (h: H, options: Options) => {
           })
             .key("merge")
             .class(buttonClass("primary"))
-            .children("マージ"),
-      mergeState === "behind" && operation("mergeFromBase", `${baseBranch} を取り込む`),
+            .children(tr("pr.merge")),
+      mergeState === "behind" && operation("mergeFromBase", tr("gitOp.pullBase", { baseBranch })),
     ];
   }
 };
@@ -95,13 +99,13 @@ const SecondaryButton = (h: H, label: string, onPress: PullRequestPanelMessage, 
   Button(h, { props: { disabled }, onPress }).key(label).class(buttonClass("secondary")).children(label);
 
 /** Picks how to merge, where the repository allows more than one way. */
-const MethodPicker = (h: H, { mergeMethods }: PullRequest, method: MergeMethod) =>
+const MethodPicker = (h: H, { mergeMethods }: PullRequest, method: MergeMethod, language?: Language) =>
   mergeMethods.length > 1 &&
   selectMenu(h, {
     key: "method",
-    label: "マージ方法",
+    label: t(language)("pr.mergeMethodLabel"),
     fieldClass: "flex",
     value: method,
-    options: mergeMethods.map((value) => ({ value, label: MERGE_METHOD_LABELS[value] })),
+    options: mergeMethods.map((value) => ({ value, label: mergeMethodLabel(value, language) })),
     onPick: (value) => PullRequestPanelMessage.PickedMethod({ method: value }),
   });

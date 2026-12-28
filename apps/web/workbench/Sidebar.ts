@@ -1,6 +1,8 @@
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { LANGUAGES } from "@hiramake/i18n";
+import { Language } from "@hiramake/protocol";
 import { hrefFor, type Target, THEMES, WIDTHS } from "./registry";
 
 const activeLinkClass = "bg-cy-bg-2 text-cy-tx inset-shadow-[2px_0_0_var(--color-cy)]";
@@ -20,6 +22,7 @@ export const Sidebar = Html.component({
     palette: Schema.Boolean,
     width: Schema.String,
     theme: Schema.Literals(THEMES),
+    lang: Language,
   }),
   model: Schema.Struct({ filter: Schema.String }),
   message: SidebarMessage,
@@ -29,8 +32,8 @@ export const Sidebar = Html.component({
     UpdatedFilter: ($, { filter }) => $.evolve({ filter }),
   },
   view: (h, model) => {
-    const { groups, selected, palette, width, theme } = h.props;
-    const view = { width, theme };
+    const { groups, selected, palette, width, theme, lang } = h.props;
+    const view = { width, theme, lang };
     const current: Target | null = palette
       ? { page: "palette" }
       : selected === null
@@ -88,6 +91,14 @@ export const Sidebar = Html.component({
           .children(
             THEMES.map((t) =>
               optionLink(t, current === null ? "?" : hrefFor(current, { ...view, theme: t }), t === theme, t),
+            ),
+          ),
+        h.nav
+          .attr("aria-label", "Language")
+          .class("flex flex-wrap gap-1")
+          .children(
+            LANGUAGES.map(({ code, name }) =>
+              optionLink(code, current === null ? "?" : hrefFor(current, { ...view, lang: code }), code === lang, name),
             ),
           ),
       ),

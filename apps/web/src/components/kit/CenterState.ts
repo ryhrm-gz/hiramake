@@ -1,5 +1,7 @@
 import type { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
+import { t } from "../../services/AppLanguage";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { buttonClass } from "./lib/styles";
 
@@ -19,9 +21,11 @@ export const CenterState = <M>(
       h.p.class("text-sm max-w-115 wrap-anywhere").children(options.text),
     );
 
-/** The fallback a child panel shows when it fails to render: `PanelError(h, "ターミナル")`. */
-export const PanelError = <M>(h: Html.H<M>, what: string) =>
-  CenterState(h, { heading: "表示エラー", text: `${what}を表示できませんでした。`, alert: true });
+/** The fallback a child panel shows when it fails to render: `PanelError(h, tr("common.toolTerminal"), lang)`. */
+export const PanelError = <M>(h: Html.H<M>, what: string, language?: Language) => {
+  const tr = t(language);
+  return CenterState(h, { heading: tr("app.renderErrorTitle"), text: tr("app.renderErrorText", { what }), alert: true });
+};
 
 /** What a pane could not read, and a button to try again. */
 export const ReadFailure = <M>(
@@ -31,12 +35,13 @@ export const ReadFailure = <M>(
     readonly text: string;
     readonly connected: boolean;
     readonly onRetry: M;
+    readonly language?: Language | undefined;
   },
 ) =>
   CenterState(h, { heading: options.heading, text: options.text, alert: true }).children(
     Button(h, { props: { disabled: !options.connected }, onPress: options.onRetry })
       .class(buttonClass("secondary"))
-      .children("再試行"),
+      .children(t(options.language)("common.retry")),
   );
 
 /** The loading icon and what a pane loads. It appears after a moment, so a quick load does not flash. */

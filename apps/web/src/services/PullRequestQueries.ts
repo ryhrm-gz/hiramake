@@ -1,6 +1,8 @@
 import { Effect, Schema } from "effect";
 import { Command, Query } from "effect/ui";
+import { type Language } from "@hiramake/i18n";
 import { MergeMethod, WorktreePullRequest } from "@hiramake/protocol";
+import { currentLanguage, t } from "./AppLanguage";
 import { CommandError, ConfirmDialog, orCommandError } from "./Commands";
 import { HiramakeClient } from "./HiramakeClient";
 
@@ -54,11 +56,17 @@ export const PullRequestMerge = Schema.Struct({
 });
 export type PullRequestMerge = typeof PullRequestMerge.Type;
 
-export const MERGE_METHOD_LABELS = {
-  squash: "スカッシュしてマージ",
-  merge: "マージコミットを作成",
-  rebase: "リベースしてマージ",
-} as const satisfies Record<MergeMethod, string>;
+export const mergeMethodLabel = (method: MergeMethod, language: Language = currentLanguage()): string => {
+  const tr = t(language);
+  switch (method) {
+    case "squash":
+      return tr("pr.mergeSquash");
+    case "merge":
+      return tr("pr.mergeCommit");
+    case "rebase":
+      return tr("pr.mergeRebase");
+  }
+};
 
 export class ConfirmMergePullRequest extends Command.Service<ConfirmMergePullRequest>()(
   "hiramake/web/ConfirmMergePullRequest",
@@ -67,13 +75,16 @@ export class ConfirmMergePullRequest extends Command.Service<ConfirmMergePullReq
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const dialog = yield* ConfirmDialog;
-      return ({ number, title, baseBranch, method, auto }) =>
-        dialog.ask({
-          message: auto ? `PR #${number} の自動マージを有効にしますか？` : `PR #${number} をマージしますか？`,
+      return ({ number, title, baseBranch, method, auto }) => {
+        const tr = t();
+        const methodLabel = mergeMethodLabel(method);
+        return dialog.ask({
+          message: auto ? tr("confirm.autoMergePrTitle", { number }) : tr("confirm.mergePrTitle", { number }),
           detail: auto
-            ? `${title}\n必要なチェックとレビューがそろうと、GitHub が ${baseBranch} にマージします（${MERGE_METHOD_LABELS[method]}）。`
-            : `${title}\n${baseBranch} にマージします（${MERGE_METHOD_LABELS[method]}）。`,
+            ? tr("confirm.autoMergePrDetail", { title, baseBranch, method: methodLabel })
+            : tr("confirm.mergePrDetail", { title, baseBranch, method: methodLabel }),
         });
+      };
     }),
   );
 }

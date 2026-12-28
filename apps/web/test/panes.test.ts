@@ -184,9 +184,9 @@ test("a thread that is gone is closed in whatever worktree it is", () => {
 test("terminals are told apart by the order they were opened in", () => {
   const layout = threadBesideTools([threadTab("t1"), toolTab("terminal-7")], ["terminal-3", "files", "terminal-12"]);
   expect((["terminal-3", "terminal-7", "terminal-12", "files"] as const).map((tool) => toolTitle(layout, tool))).toEqual([
-    "ターミナル",
-    "ターミナル 2",
-    "ターミナル 3",
-    "ファイル",
+    "Terminal",
+    "Terminal 2",
+    "Terminal 3",
+    "Files",
   ]);
 });

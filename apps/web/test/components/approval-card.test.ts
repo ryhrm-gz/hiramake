@@ -21,10 +21,10 @@ test("ApprovalCard supports allow/deny with reason and emits Failed/ClearedError
       approval: bashApproval,
       connected: true,
     });
-    const denyInput = HtmlLocator.label("Bash の拒否理由");
+    const denyInput = HtmlLocator.label("Reason for denying Bash");
     denyScene
       .type(denyInput, "Too risky")
-      .click(HtmlLocator.role("button", { name: "拒否" }))
+      .click(HtmlLocator.role("button", { name: "Deny" }))
       .expectExact(RespondToApproval)
       .emitted(ApprovalCardEvents.ClearedError());
     expect(denyScene.pending[0]?.command.args).toEqual({
@@ -42,7 +42,7 @@ test("ApprovalCard supports allow/deny with reason and emits Failed/ClearedError
       connected: true,
     });
     allowScene
-      .click(HtmlLocator.role("button", { name: "許可" }))
+      .click(HtmlLocator.role("button", { name: "Allow" }))
       .expectExact(RespondToApproval)
       .emitted(ApprovalCardEvents.ClearedError());
     expect(allowScene.pending[0]?.command.args).toEqual({
@@ -118,7 +118,7 @@ test("ApprovalCard renders choice-based permission option buttons and dispatches
       connected: true,
     });
 
-    s2.type(HtmlLocator.label("run_command の拒否理由"), "Block external curl")
+    s2.type(HtmlLocator.label("Reason for denying run_command"), "Block external curl")
       .click(HtmlLocator.role("button", { name: "常に拒否" }))
       .expectExact(RespondToApproval)
       .emitted(ApprovalCardEvents.ClearedError());
@@ -140,7 +140,7 @@ test("ApprovalCard answers once: not while an answer is on its way, nor without 
     approval: approval("Bash", { command: "ls" }, { requestId: "req-1" }),
     connected: true,
   };
-  const allow = HtmlLocator.role("button", { name: "許可" });
+  const allow = HtmlLocator.role("button", { name: "Allow" });
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ApprovalCardNoDeps, { ...props, connected: false });
     s.expect(allow)
@@ -150,7 +150,7 @@ test("ApprovalCard answers once: not while an answer is on its way, nor without 
       .emitted(ApprovalCardEvents.ClearedError())
       .expectExact(RespondToApproval);
     // Both buttons say so while it is sent
-    const sending = HtmlLocator.role("button", { name: "送信中…" });
+    const sending = HtmlLocator.role("button", { name: "Sending…" });
     s.expect(sending)
       .toHaveCount(2)
       .expect(nth(sending, 0))
@@ -185,8 +185,8 @@ test("ApprovalCard needs text for an answer of the user's own, and keeps the ans
       ),
       connected: true,
     });
-    const submit = HtmlLocator.role("button", { name: "回答を送信" });
-    const other = HtmlLocator.label("「Which features?」のその他の回答");
+    const submit = HtmlLocator.role("button", { name: "Submit Answer" });
+    const other = HtmlLocator.label('Other answer for "Which features?"');
     s.type(other, "  ")
       .expect(submit)
       .toBeDisabled()

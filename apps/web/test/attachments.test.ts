@@ -26,7 +26,7 @@ test("a sent message shows its images and names its other files", () =>
         cwd: "/repo",
       });
       yield* play.expect(HtmlLocator.role("img", { name: sampleImage.name })).toHaveAttribute("src", /^data:image/);
-      yield* play.expect(HtmlLocator.role("list", { name: "添付ファイル" })).toHaveText(new RegExp(sampleLog.name));
+      yield* play.expect(HtmlLocator.role("list", { name: "Attachments" })).toHaveText(new RegExp(sampleLog.name));
     }),
   ));
 
@@ -37,9 +37,9 @@ test("clicking an attached image enlarges it, and another click closes it", () =
       const play = yield* HtmlPlay.make(Image, { attachment: sampleImage });
       const enlarged = HtmlLocator.role("dialog", { name: sampleImage.name });
       yield* play.expect(enlarged).toBeAbsent();
-      yield* play.click(HtmlLocator.role("button", { name: `${sampleImage.name} を拡大` }));
+      yield* play.click(HtmlLocator.role("button", { name: `Enlarge ${sampleImage.name}` }));
       yield* play.expect(enlarged).toExist();
-      yield* play.click(HtmlLocator.role("button", { name: "拡大表示を閉じる" }));
+      yield* play.click(HtmlLocator.role("button", { name: "Close enlarged image" }));
       yield* play.expect(enlarged).toBeAbsent();
     }),
   ));

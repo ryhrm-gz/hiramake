@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { DragPaneEdge, EDGE_FROM, EDGE_TO, PaneEdgeDrag } from "./lib/DragPaneEdge";
 
 export const PaneEdgeEvents = UiSchema.TaggedEnum({
@@ -34,6 +35,7 @@ export const PaneEdgeNoDeps = Html.component({
   model: Schema.Struct({ dragging: Schema.Boolean }),
   message: PaneEdgeMessage,
   events: PaneEdgeEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   init: () => ({ dragging: false }),
   update: {
@@ -49,7 +51,7 @@ export const PaneEdgeNoDeps = Html.component({
       .attrs({
         role: "separator",
         "aria-orientation": isRow ? "vertical" : "horizontal",
-        "aria-label": "ペインの大きさを調整",
+        "aria-label": t(h.reads.lang)("app.resizePane"),
         [EDGE_FROM]: String(from),
         [EDGE_TO]: String(to),
       })

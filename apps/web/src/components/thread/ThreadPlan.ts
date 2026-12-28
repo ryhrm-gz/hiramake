@@ -3,6 +3,8 @@ import { AsyncResult } from "effect/reactivity";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Collapsible } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { LiveThread } from "../../state/LiveThread";
 import { defineIcon } from "../icon/Icon";
 import { insetFocusRingClass } from "../kit/lib/styles";
@@ -55,6 +57,7 @@ export const ThreadPlan = Html.component({
   model: Schema.Null,
   message: ThreadPlanMessage,
   events: ThreadPlanEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
   queries: {
     items: {
       query: LiveThread,
@@ -67,6 +70,7 @@ export const ThreadPlan = Html.component({
     ToggledSteps: ($, { open }) => $.emit(ThreadPlanEvents.Toggled({ open })),
   },
   view: (h) => {
+    const lang = h.reads.lang;
     const { items } = h.queries;
     const plan = AsyncResult.isSuccess(items) ? activePlan(items.value, h.props.activeTurnId) : null;
     return h.div.class("shrink-0", threadColumnClass).children(
@@ -78,26 +82,28 @@ export const ThreadPlan = Html.component({
             Settled: () => undefined,
           },
           view: (fold) =>
-            fold.root(h.section.attr("aria-label", "プラン").class(onComposerCardClass, arrivingCardClass)).children(
-              fold.trigger(h.button.class(headerClass)).children(...PlanHeader(h, plan)),
-              fold.panel(h.div.class(stepsPanelClass))?.children(
-                h.ul
-                  .class("max-h-[30vh] overflow-y-auto px-4 pb-3")
-                  .onMount(ShowStep({ index: runningStep(plan) }))
-                  .children(plan.map((step, index) => PlanStepRow(h, step, index))),
+            fold
+              .root(h.section.attr("aria-label", t(lang)("thread.planLabel")).class(onComposerCardClass, arrivingCardClass))
+              .children(
+                fold.trigger(h.button.class(headerClass)).children(...PlanHeader(h, plan, lang)),
+                fold.panel(h.div.class(stepsPanelClass))?.children(
+                  h.ul
+                    .class("max-h-[30vh] overflow-y-auto px-4 pb-3")
+                    .onMount(ShowStep({ index: runningStep(plan) }))
+                    .children(plan.map((step, index) => PlanStepRow(h, step, index, lang))),
+                ),
               ),
-            ),
         }),
     );
   },
 });
 
 /** `span`s: that the plan is under way, how many of its steps are done, and the chevron. */
-const PlanHeader = (h: H, plan: ReadonlyArray<PlanStep>) => [
+const PlanHeader = (h: H, plan: ReadonlyArray<PlanStep>, language?: Language) => [
   h.span
     .key("title")
     .class("rounded-full px-2 py-0.5 font-medium whitespace-nowrap bg-cy-bg-2 text-cy-tx")
-    .children("プランを実行中"),
+    .children(t(language)("thread.planRunning")),
   h.span
     .key("progress")
     .class("ml-auto tabular-nums")
@@ -118,12 +124,12 @@ const runningStep = (plan: ReadonlyArray<PlanStep>): number | null => {
 };
 
 /** `li`: the mark of how far the step is, and what it is. */
-const PlanStepRow = (h: H, { label, status }: PlanStep, index: number) =>
+const PlanStepRow = (h: H, { label, status }: PlanStep, index: number, language?: Language) =>
   h.li
     .key(`step-${index}`)
     .attrs({ "aria-current": status === "running" ? "step" : undefined })
     .class("flex items-center gap-2.5 h-8 text-sm", status === "running" ? "font-medium text-tx" : "text-tx-2")
     .children(
-      StepMark(h, status),
+      StepMark(h, status, language),
       h.span.attr("title", label).class("min-w-0 truncate").children(label),
     );

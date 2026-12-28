@@ -1,3 +1,4 @@
+import { type Language } from "@hiramake/i18n";
 import {
   type AgentSettingsMap,
   type EffortLevel,
@@ -8,6 +9,7 @@ import {
   type ProviderModel,
 } from "@hiramake/protocol";
 import type { ComposerAgent, ComposerEffort, ComposerModel } from "@hiramake/protocol/window";
+import { currentLanguage, t } from "../../../services/AppLanguage";
 import {
   catalogForProvider,
   effortLabel,
@@ -52,13 +54,14 @@ export const mentionedName = (
 export const composerEffort = (
   { value, options }: { readonly value: string; readonly options: ReadonlyArray<EffortLevel> },
   hasDefault: boolean,
+  language: Language = currentLanguage(),
 ): ComposerEffort | null =>
   options.length === 0
     ? null
     : {
         value,
         options: [
-          ...(hasDefault ? [{ value: "", label: "デフォルト" }] : []),
+          ...(hasDefault ? [{ value: "", label: t(language)("common.default") }] : []),
           ...options.map((level) => ({ value: level, label: effortLabel(level) })),
         ],
       };

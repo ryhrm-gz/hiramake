@@ -1,5 +1,7 @@
 import type { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
+import { t } from "../../services/AppLanguage";
 import { LoadingIcon } from "../icon/LoadingIcon";
 import { buttonClass } from "../kit/lib/styles";
 import { arrivingCardClass, onComposerCardClass, threadColumnClass } from "./lib/styles";
@@ -24,6 +26,7 @@ export const DelegateWait = <M>(
     agent,
     disabled,
     onStop,
+    language,
   }: {
     /** The names of the delegates' models, one for each that is at work. */
     readonly models: ReadonlyArray<string>;
@@ -31,16 +34,20 @@ export const DelegateWait = <M>(
     readonly agent: string;
     readonly disabled: boolean;
     readonly onStop: M;
+    readonly language?: Language | undefined;
   },
 ) => {
-  const whom = models.length === 1 ? `${models[0]} ` : `${models.length} 件`;
-  const text = `${whom}の作業を待っています。終わると ${agent} が続けます`;
+  const tr = t(language);
+  const text =
+    models.length === 1
+      ? tr("thread.delegateWaitingOne", { model: models[0]!, agent })
+      : tr("thread.delegateWaitingMany", { count: models.length, agent });
   return h.div
     .key("delegate-wait")
     .class("shrink-0", threadColumnClass)
     .children(
       h.section
-        .attr("aria-label", "待機中")
+        .attr("aria-label", tr("thread.waiting"))
         .class(onComposerCardClass, arrivingCardClass)
         .children(
           h.div
@@ -50,7 +57,7 @@ export const DelegateWait = <M>(
               h.span.attr("title", text).class("min-w-0 truncate").children(text),
               Button(h, { props: { disabled }, onPress: onStop })
                 .class("ml-auto shrink-0", buttonClass("secondary", "xs"))
-                .children("停止"),
+                .children(tr("common.stop")),
             ),
         ),
     );

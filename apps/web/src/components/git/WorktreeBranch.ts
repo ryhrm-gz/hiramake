@@ -3,6 +3,7 @@ import { AsyncResult } from "effect/reactivity";
 import { View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import gitBranchSvg from "../icon/svg/git-branch.svg" with { type: "text" };
+import { AppLocale, t } from "../../services/AppLanguage";
 import { WorktreeGitStatus } from "../../services/GitQueries";
 import { tildePath } from "../../state/WorkspaceState";
 import { defineIcon } from "../icon/Icon";
@@ -31,6 +32,7 @@ export const WorktreeBranchNoDeps = Html.component({
   }),
   model: Schema.Struct({}),
   message: Schema.Never,
+  reads: { lang: { provider: AppLocale, optional: true } },
   queries: {
     status: {
       query: WorktreeGitStatus,
@@ -49,7 +51,7 @@ export const WorktreeBranchNoDeps = Html.component({
       .attr("title", `${label}\n${tildePath(h.props.path, h.props.homeDir)}`)
       .class("min-w-0 flex items-center gap-1.5")
       .children(
-        BranchIcon(h, { label: "ブランチ" }).class("shrink-0"),
+        BranchIcon(h, { label: t(h.reads.lang)("diff.branchIconLabel") }).class("shrink-0"),
         NameText(h, { key: "name", props: { text: label, naming: h.props.naming } }),
         lines.additions + lines.deletions > 0 && LineStats(h, lines),
       );

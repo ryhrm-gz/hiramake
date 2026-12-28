@@ -3,7 +3,9 @@ import { AsyncResult } from "effect/reactivity";
 import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
 import { RunName } from "@hiramake/protocol";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { WorktreeTerminals } from "../../services/TerminalQueries";
 import { paneErrorClass, paneHeaderClass } from "../files/lib/styles";
 import { CenterState, LoadingState } from "../kit/CenterState";
@@ -62,6 +64,7 @@ export const RunPanelNoDeps = Html.component({
   }),
   message: RunPanelMessage,
   events: RunPanelEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
   queries: {
     terminals: {
       query: WorktreeTerminals,
@@ -80,66 +83,75 @@ export const RunPanelNoDeps = Html.component({
       $.evolve({ lost: event._tag === "Disconnected" ? terminalId : null }),
   },
   view: (h, { lost, reconnects }) => {
+    const lang = h.reads.lang;
+    const tr = t(lang);
     const { connected, commands, picked, starting } = h.props;
     const { terminals } = h.queries;
     const runs = runsIn(commands, AsyncResult.isSuccess(terminals) ? terminals.value : []);
     const run = runs.find(({ runId }) => runId === picked) ?? runs.find(isRunning) ?? runs[0];
     const isStarting = run !== undefined && starting.includes(run.runId);
     return h.section
-      .attr("aria-label", "実行")
+      .attr("aria-label", tr("common.toolRun"))
       .class("flex-1 min-h-0 flex flex-col bg-bg overflow-hidden")
       .children(
-        run !== undefined && runs.length > 1 && RunHeader(h, runs, run),
+        run !== undefined && runs.length > 1 && RunHeader(h, runs, run, lang),
         ...(run?.terminal != null
           ? [
               lost === run.terminal.terminalId
-                ? LostConnection(h)
-                : !isRunning(run) && EndedNotice(h, run, { canStart: run.startable && !isStarting }),
+                ? LostConnection(h, lang)
+                : !isRunning(run) && EndedNotice(h, run, { canStart: run.startable && !isStarting }, lang),
               Output(h, run.terminal.terminalId, reconnects),
             ]
           : [
               !connected
-                ? CenterState(h, { text: "サーバー接続を待機中…" })
+                ? CenterState(h, { text: tr("common.waitingForServer") })
                 : AsyncResult.isFailure(terminals)
-                  ? CenterState(h, { text: "実行の状態を取得できませんでした。", alert: true })
+                  ? CenterState(h, { text: tr("run.statusLoadFailed"), alert: true })
                   : !AsyncResult.isSuccess(terminals) || isStarting
-                    ? LoadingState(h, "読み込み中…")
-                    : NotStarted(h, run),
+                    ? LoadingState(h, tr("common.loading"))
+                    : NotStarted(h, run, lang),
             ]),
       );
   },
 });
 
 /** Picks the run command that is shown, and stops it. What starts it is below, with how it ended. */
-const RunHeader = (h: H, runs: ReadonlyArray<Run>, shown: Run) =>
-  h.header
+const RunHeader = (h: H, runs: ReadonlyArray<Run>, shown: Run, lang?: Language) => {
+  const tr = t(lang);
+  return h.header
     .key("header")
     .class(paneHeaderClass, "text-xs")
     .children(
       selectMenu(h, {
         key: "run",
-        label: "表示する実行コマンド",
+        label: tr("run.selectorLabel"),
         fieldClass: "min-w-0 -ml-2 flex",
         value: shown.runId,
-        options: runs.map((run) => ({ value: run.runId, label: isRunning(run) ? `${run.name}（実行中）` : run.name })),
+        options: runs.map((run) => ({
+          value: run.runId,
+          label: isRunning(run) ? tr("run.optionRunning", { name: run.name }) : run.name,
+        })),
         onPick: (runId) => RunPanelMessage.PickedRun({ runId }),
       }),
       shown.terminal !== null &&
         isRunning(shown) &&
         Button(h, { onPress: RunPanelMessage.ClickedStop({ terminalId: shown.terminal.terminalId }) })
           .class(buttonClass("secondary", "xs"), "shrink-0")
-          .children("停止"),
+          .children(tr("common.stop")),
     );
+};
 
-const NotStarted = (h: H, run: Run | undefined) =>
-  run === undefined
+const NotStarted = (h: H, run: Run | undefined, lang?: Language) => {
+  const tr = t(lang);
+  return run === undefined
     ? CenterState(h, {
-        heading: "実行コマンドが設定されていません",
-        text: "設定の「プロジェクト」で、開発サーバーの起動などのコマンドを設定できます。",
+        heading: tr("run.emptyHeading"),
+        text: tr("run.emptyText"),
       })
-    : CenterState(h, { text: "実行コマンドはまだ実行されていません。" }).children(
-        StartButton(h, run, { label: "実行", disabled: false }),
+    : CenterState(h, { text: tr("run.notStarted") }).children(
+        StartButton(h, run, { label: tr("common.run"), disabled: false }),
       );
+};
 
 const StartButton = (
   h: H,
@@ -151,7 +163,8 @@ const StartButton = (
     .children(label);
 
 /** How the run ended, with the button to start it again. */
-const EndedNotice = (h: H, run: Run, { canStart }: { readonly canStart: boolean }) => {
+const EndedNotice = (h: H, run: Run, { canStart }: { readonly canStart: boolean }, lang?: Language) => {
+  const tr = t(lang);
   const exitCode = run.terminal?.exitCode ?? null;
   return h.div
     .key("ended")
@@ -160,22 +173,24 @@ const EndedNotice = (h: H, run: Run, { canStart }: { readonly canStart: boolean 
     .children(
       h.span
         .class("min-w-0", (exitCode ?? 0) !== 0 && "text-re-tx")
-        .children(exitCode === null ? "停止しました" : `終了しました（終了コード ${exitCode}）`),
-      StartButton(h, run, { label: "再実行", disabled: !canStart }),
+        .children(exitCode === null ? tr("run.stopped") : tr("run.exited", { code: exitCode })),
+      StartButton(h, run, { label: tr("run.rerun"), disabled: !canStart }),
     );
 };
 
-const LostConnection = (h: H) =>
-  h.div
+const LostConnection = (h: H, lang?: Language) => {
+  const tr = t(lang);
+  return h.div
     .key("lost")
     .attr("role", "alert")
     .class("flex items-center justify-between gap-2", paneErrorClass)
     .children(
-      h.span.class("min-w-0").children("出力との接続が切れました。"),
+      h.span.class("min-w-0").children(tr("run.disconnected")),
       Button(h, { onPress: RunPanelMessage.ClickedReconnect() })
         .class(buttonClass("secondary", "xs"), "shrink-0")
-        .children("再接続"),
+        .children(tr("run.reconnect")),
     );
+};
 
 /** The terminal the command runs in, which also takes what is typed. */
 const Output = (h: H, terminalId: string, reconnects: number) =>

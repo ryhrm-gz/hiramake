@@ -33,8 +33,8 @@ import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { defaultLayout } from "../../src/state/Layout";
 import { childProps, paneState, worktreeChildren } from "./lib/scene";
 
-const createButton = HtmlLocator.role("button", { name: "プロジェクトを作成…" });
-const addExistingButton = HtmlLocator.role("button", { name: "既存のフォルダを選択…" });
+const createButton = HtmlLocator.role("button", { name: "Create Project…" });
+const addExistingButton = HtmlLocator.role("button", { name: "Select Existing Folder…" });
 
 /** The App without a project, and with a server. */
 const emptyApp = Effect.gen(function* () {
@@ -45,7 +45,7 @@ const emptyApp = Effect.gen(function* () {
 test("App shows empty state when connected with no projects, and adds a project via folder picker", () => {
   Effect.gen(function* () {
     const s = yield* emptyApp;
-    s.expect(HtmlLocator.role("heading", { name: "プロジェクトがまだありません" }))
+    s.expect(HtmlLocator.role("heading", { name: "No projects yet" }))
       .toExist()
       .expect(addExistingButton)
       .toBeDisabled(false)
@@ -63,7 +63,7 @@ test("App shows empty state when connected with no projects, and adds a project 
 
     s.resolve(AddProject, AddProjectResult.Added({ cwd: "/Users/me/project", seq: 1 }))
       .resolve(SaveLayout, Component.noop)
-      .expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("読み込み中…"))))
+      .expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("Loading…"))))
       .toExist();
 
     const updatedWorkspace = makeWorkspace({
@@ -81,7 +81,7 @@ test("App shows empty state when connected with no projects, and adds a project 
     });
     expect(paneState(s, "/Users/me/project")).toMatchObject({
       activeKey: "auto:/Users/me/project",
-      tabs: [{ key: "auto:/Users/me/project", title: "新しいスレッド" }],
+      tabs: [{ key: "auto:/Users/me/project", title: "New Thread" }],
     });
   }).pipe(Effect.scoped, Effect.runSync);
 });
@@ -109,7 +109,7 @@ test("App creates a project in a new folder", () => {
       .resolve(PickNewFolder, "/Users/me/new")
       .resolve(CreateProject, { cwd: "/Users/me/new", seq: 1 })
       .resolve(SaveLayout, Component.noop)
-      .expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("読み込み中…"))))
+      .expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("Loading…"))))
       .toExist();
     expect(childProps(s, SidebarNoDeps).error).toBeNull();
   }).pipe(Effect.scoped, Effect.runSync);
@@ -223,7 +223,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
 
     s.resolve(CreateWorktree, { path: "/Users/me/hiramake/hiramake/new1", branch: "new1", seq: 6 })
       .resolve(SaveLayout, Component.noop)
-      .expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("読み込み中…"))))
+      .expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("Loading…"))))
       .toExist()
       .loaded(
         "workspace",
@@ -247,7 +247,7 @@ test("App lists worktrees under projects, creates one with '+', collapses, and r
     expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/hiramake/hiramake/new1");
     expect(childProps(s, SidebarNoDeps).projects[0]?.creating).toBe(false);
     expect(childProps(s, SidebarNoDeps).projects[0]?.worktrees[1]).toMatchObject({
-      label: "新しい Worktree",
+      label: "New Worktree",
       unnamed: true,
     });
     expect(paneState(s, "/Users/me/hiramake/hiramake/new1")).toMatchObject({
@@ -338,7 +338,7 @@ test("App asks nothing of the server before it is connected", () => {
     const s = yield* HtmlScene.make(AppNoDeps, {});
     s.keepPending("workspace")
       .keepPending("providerModels")
-      .expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("サーバーに接続中…"))))
+      .expect(HtmlLocator.role("status").pipe(Locator.and(Locator.text("Connecting to server…"))))
       .toExist();
     expect(childProps(s, SidebarNoDeps)).toMatchObject({ connected: false, addingProject: false, projects: [] });
     s.childEmit(SidebarNoDeps, SidebarAction.ClickedCreateProject())

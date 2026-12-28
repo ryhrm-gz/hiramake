@@ -1,8 +1,10 @@
 import { Schema } from "effect";
 import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
+import { type Language } from "@hiramake/i18n";
 import type { WorkspaceState } from "@hiramake/protocol";
 import { PaneAction, type PaneTabItem, PaneState } from "@hiramake/protocol/window";
+import { currentLanguage, t } from "../../services/AppLanguage";
 import type { Pane, Tab, WorktreePanes } from "../../state/OpenTabs";
 import {
   isAtWork,
@@ -19,16 +21,18 @@ const summarizeTab = (
   layout: WorktreePanes,
   tab: Tab,
   watchedThreads: ReadonlyArray<string>,
+  language: Language,
 ): PaneTabItem => {
+  const tr = t(language);
   const key = tabKey(tab);
   const quiet = { naming: false, tool: null, provider: null, running: false, approvals: 0, unread: false };
-  if (tab._tag === "Tool") return { ...quiet, key, title: toolTitle(layout, tab.tool), tool: tab.tool };
-  if (tab._tag === "NewThread") return { ...quiet, key, title: "新しいスレッド" };
+  if (tab._tag === "Tool") return { ...quiet, key, title: toolTitle(layout, tab.tool, language), tool: tab.tool };
+  if (tab._tag === "NewThread") return { ...quiet, key, title: tr("common.newThread") };
   const thread = workspace.threads.get(tab.threadId);
-  if (thread === undefined) return { ...quiet, key, title: "開始中…", running: true };
+  if (thread === undefined) return { ...quiet, key, title: tr("app.starting"), running: true };
   return {
     key,
-    title: threadTitle(thread),
+    title: threadTitle(thread, language),
     naming: isThreadBeingNamed(workspace, thread),
     tool: null,
     provider: thread.provider,
@@ -48,13 +52,15 @@ export const buildPaneState = (options: {
   readonly top: boolean;
   /** The threads the user has before them. */
   readonly watchedThreads: ReadonlyArray<string>;
+  readonly language?: Language | undefined;
 }): PaneState => {
   const { layout, pane } = options;
+  const language = options.language ?? currentLanguage();
   const active = activeTabOf(pane);
   return {
     path: options.path,
     activeKey: active === undefined ? null : tabKey(active),
-    tabs: pane.tabs.map((tab) => summarizeTab(options.workspace, layout, tab, options.watchedThreads)),
+    tabs: pane.tabs.map((tab) => summarizeTab(options.workspace, layout, tab, options.watchedThreads, language)),
     focused: layout.focused === pane.id,
     top: options.top,
     alone: panesOf(layout.root).length === 1,

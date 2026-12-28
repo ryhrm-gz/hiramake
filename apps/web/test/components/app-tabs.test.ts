@@ -96,7 +96,7 @@ test("App deletes a thread from the history once confirmed, closing its tab firs
       .resolve(SaveOpenTabs, Component.noop)
       .fail(DeleteThread, new CommandError({ message: "offline" }));
     expect(paneState(s, cwd)).toMatchObject({ activeKey: auto, tabs: [{ key: auto }] });
-    expect(childProps(s, SidebarNoDeps).error).toBe("スレッドを削除できませんでした: offline");
+    expect(childProps(s, SidebarNoDeps).error).toBe("Could not delete thread: offline");
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -195,7 +195,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     });
     expect(paneState(s, feat)).toMatchObject({
       activeKey: "new-1",
-      tabs: [{ key: "t-old" }, { key: "t-recent" }, { key: "new-1", title: "新しいスレッド" }],
+      tabs: [{ key: "t-old" }, { key: "t-recent" }, { key: "new-1", title: "New Thread" }],
     });
 
     s.childEmit(NewThreadPanel, "new-1", NewThreadPanelEvents.Started({ threadId: "t-new", draftLeft: false })).resolve(
@@ -204,7 +204,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     );
     expect(paneState(s, feat)).toMatchObject({
       activeKey: "t-new",
-      tabs: [{ key: "t-old" }, { key: "t-recent" }, { key: "t-new", title: "開始中…" }],
+      tabs: [{ key: "t-old" }, { key: "t-recent" }, { key: "t-new", title: "Starting…" }],
     });
 
     // A dragged tab moves, and the active one stays active
@@ -227,7 +227,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: "/Users/me/hiramake" }));
     expect(paneState(s, root)).toMatchObject({
       activeKey: "auto:/Users/me/hiramake",
-      tabs: [{ key: "auto:/Users/me/hiramake", title: "新しいスレッド" }],
+      tabs: [{ key: "auto:/Users/me/hiramake", title: "New Thread" }],
       alone: true,
     });
     s.childEmit(PaneViewNoDeps, paneKey(root), pickTool("history")).resolve(SaveOpenTabs, Component.noop);
@@ -243,7 +243,7 @@ test("App opens past threads from the worktree history as tabs, adds and closes 
     inPane(PaneAction.ClosedTab({ key: "history" }), "pane-1");
     expect(paneState(s, feat, "pane-1")).toMatchObject({
       activeKey: "new-2",
-      tabs: [{ key: "new-2", title: "新しいスレッド" }],
+      tabs: [{ key: "new-2", title: "New Thread" }],
       alone: true,
     });
   }).pipe(Effect.scoped, Effect.runSync);
@@ -353,12 +353,12 @@ test("App closes the kept tabs of threads that are gone, but not of one that is 
 
     // The project that was added again opens to a composer.
     s.childEmit(SidebarNoDeps, SidebarAction.SelectedWorktree({ path: gone }));
-    expect(paneState(s, gone)).toMatchObject({ tabs: [{ title: "新しいスレッド" }] });
+    expect(paneState(s, gone)).toMatchObject({ tabs: [{ title: "New Thread" }] });
 
     // The server's event of a thread started there comes after its answer.
     s.childEmit(NewThreadPanel, autoTabId(gone), NewThreadPanelEvents.Started({ threadId: "t-new", draftLeft: false }))
       .resolve(SaveOpenTabs, Component.noop);
-    expect(paneState(s, gone)).toMatchObject({ tabs: [{ key: "t-new", title: "開始中…" }] });
+    expect(paneState(s, gone)).toMatchObject({ tabs: [{ key: "t-new", title: "Starting…" }] });
   }).pipe(Effect.scoped, Effect.runSync);
 });
 
@@ -457,7 +457,7 @@ test("App lists threads kept from deleted worktrees in the project folder's hist
     // It comes in front of the history
     expect(paneState(s, root)).toMatchObject({
       activeKey: "t-kept",
-      tabs: [{ key: autoTabId(root) }, { key: "history", title: "履歴" }, { key: "t-kept", title: "Kept task" }],
+      tabs: [{ key: autoTabId(root) }, { key: "history", title: "History" }, { key: "t-kept", title: "Kept task" }],
     });
   }).pipe(Effect.scoped, Effect.runSync);
 });
@@ -522,8 +522,8 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
       path: "/tmp/wt/repo-one/feat",
       activeKey: "t1",
       tabs: [
-        { ...quiet, key: autoTabId("/tmp/wt/repo-one/feat"), title: "新しいスレッド" },
-        { ...quiet, key: "history", title: "履歴", tool: "history" },
+        { ...quiet, key: autoTabId("/tmp/wt/repo-one/feat"), title: "New Thread" },
+        { ...quiet, key: "history", title: "History", tool: "history" },
         { ...quiet, key: "t1", title: "Work on feat", provider: "claude" },
       ],
       focused: true,
@@ -540,7 +540,7 @@ test("App keeps each worktree's tabs and drafts across worktree switches via bou
     model: "",
     agents: ProviderKinds.map((provider) => ({
       provider,
-      models: [{ value: "", label: "読み込み中…", resolved: null }],
+      models: [{ value: "", label: "Loading…", resolved: null }],
     })),
     mentionable: [],
     threads: [],

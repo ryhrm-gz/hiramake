@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
 import {
   formatModelMention,
   formatThreadMention,
@@ -8,6 +9,7 @@ import {
   splitThreadMentions,
 } from "@hiramake/protocol";
 import type { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
+import { t } from "../../services/AppLanguage";
 import { defineIcon } from "../icon/Icon";
 import { ProviderLogo } from "../icon/ProviderLogo";
 import { focusRingClass } from "../kit/lib/styles";
@@ -25,6 +27,7 @@ export interface Names<M> {
   readonly mentionable: ReadonlyArray<ComposerAgent>;
   readonly threads: ReadonlyArray<ThreadName>;
   readonly onOpenThread: (threadId: string) => M;
+  readonly language?: Language | undefined;
 }
 
 type MentionPart = string | ModelMention | { readonly threadId: string };
@@ -57,15 +60,16 @@ const ModelChip = <M>(h: Html.H<M>, mention: ModelMention, mentionable: Readonly
     );
 
 /** `button`: a thread as the composer draws it, its provider's logo and its title. A `span` once the thread is gone. */
-const ThreadChip = <M>(h: Html.H<M>, threadId: string, { threads, onOpenThread }: Names<M>) => {
+const ThreadChip = <M>(h: Html.H<M>, threadId: string, { threads, onOpenThread, language }: Names<M>) => {
   const thread = threads.find((other) => other.threadId === threadId);
   if (thread === undefined) {
+    const tr = t(language);
     return h.span
-      .attrs({ "data-testid": "thread-chip", title: "このスレッドはもうありません" })
+      .attrs({ "data-testid": "thread-chip", title: tr("thread.missingThreadTooltip") })
       .class(chipClass())
       .children(
         h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex text-tx-2").children(ThreadIcon(h)),
-        ...chipText(h, formatThreadMention(threadId), "スレッド"),
+        ...chipText(h, formatThreadMention(threadId), tr("common.thread")),
       );
   }
   return Button(h, { onPress: onOpenThread(threadId) })
@@ -102,13 +106,14 @@ export const ForwardedQuote = <M>(
     );
 
 /** `button`: which thread a reply is from, and opens it. A `span` once the thread is gone. */
-const ForwardSource = <M>(h: Html.H<M>, threadId: string, { threads, onOpenThread }: Names<M>) => {
+const ForwardSource = <M>(h: Html.H<M>, threadId: string, { threads, onOpenThread, language }: Names<M>) => {
+  const tr = t(language);
   const thread = threads.find((other) => other.threadId === threadId);
   const rowClass = "inline-flex items-center gap-1.5 max-w-full text-xs text-tx-2";
   const icon = h.span.attr("aria-hidden", "true").class("shrink-0 inline-flex").children(ForwardIcon(h));
-  if (thread === undefined) return h.span.class(rowClass).children(icon, "別のスレッドから転送");
+  if (thread === undefined) return h.span.class(rowClass).children(icon, tr("thread.forwardedFromOther"));
   return Button(h, { onPress: onOpenThread(threadId) })
     .attr("title", thread.title)
     .class(rowClass, "rounded-lg cursor-pointer hover:text-tx", focusRingClass)
-    .children(icon, h.span.class("min-w-0 truncate").children(`「${thread.title}」から転送`));
+    .children(icon, h.span.class("min-w-0 truncate").children(tr("thread.forwardedFromNamed", { title: thread.title })));
 };

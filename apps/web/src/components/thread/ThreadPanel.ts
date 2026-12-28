@@ -2,8 +2,10 @@ import { Layer, Schema } from "effect";
 import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
 import { AgentSettings, ProviderCatalogEntry, ThreadState } from "@hiramake/protocol";
 import { ComposerAgent, ThreadName } from "@hiramake/protocol/window";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import {
   ConfirmRewindThread,
@@ -78,6 +80,7 @@ const ThreadPanelDef = Html.component({
   model: ThreadPanelModel,
   message: ThreadPanelMessage,
   events: ThreadPanelEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
   children: ($) => ({
     // Bound so drafts, question answers, and in-flight Commands survive tab/worktree switches.
     composer:
@@ -215,6 +218,8 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
           ),
   },
   view: (h, model) => {
+    const lang = h.reads.lang;
+    const tr = t(lang);
     const { thread, mentionable, threads } = h.props;
     const { subagent } = model;
     const delegate = h.props.delegates?.find(({ threadId }) => threadId === model.delegate);
@@ -252,7 +257,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
         }),
       approvals.length > 0 &&
         h.section
-          .attr("aria-label", "承認待ち")
+          .attr("aria-label", tr("approval.waitingLabel"))
           .class("shrink-0 mb-2.5 max-h-[55vh] overflow-y-auto")
           .children(
             h.div
@@ -263,7 +268,7 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
                     .key(approval.requestId)
                     .class("flex flex-col gap-1.5")
                     .children(
-                      asker !== thread && DelegateAsks(h, asker, mentionable),
+                      asker !== thread && DelegateAsks(h, asker, mentionable, lang),
                       h.children.approvals(approval.requestId),
                     ),
                 ),
@@ -276,14 +281,15 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
       model.error !== null &&
         h.div
           .class("shrink-0 pb-2", threadColumnClass)
-          .children(ErrorAlert(h, model.error, ThreadPanelMessage.DismissedError())),
+          .children(ErrorAlert(h, model.error, ThreadPanelMessage.DismissedError(), lang)),
       subagent !== null
-        ? SubagentNotice(h)
+        ? SubagentNotice(h, lang)
         : delegate !== undefined &&
           DelegateNotice(h, delegate, {
             model: mentionedName(mentionable, delegate),
             atWork: atWork.includes(delegate),
             disabled: stopping || !h.props.connected,
+            language: lang,
           }),
       // Right before the composer, which it goes on behind.
       own &&
@@ -301,14 +307,15 @@ export const ThreadPanelNoDeps = ThreadPanelDef.make({
           agent: modelDisplayName(thread.model, h.props.providerCatalog) ?? providerLabel(thread.provider),
           disabled: stopping || !h.props.connected,
           onStop: ThreadPanelMessage.ClickedStopDelegate({ threadId: null }),
+          language: lang,
         }),
-      own && (h.props.archived === true ? ArchivedNotice(h) : h.children.composer()),
+      own && (h.props.archived === true ? ArchivedNotice(h, lang) : h.children.composer()),
       own &&
         h.div
           .class("shrink-0", threadColumnClass)
           .children(
             h.props.archived === true
-              ? ArchivedFooter(h, thread, h.props.providerCatalog)
+              ? ArchivedFooter(h, thread, h.props.providerCatalog, lang)
               : ThreadFooter(h, { ...h.props, composer: thread.threadId, path: thread.cwd }),
           ),
     );
@@ -331,23 +338,30 @@ const timelineProps = ({ threadId, provider, cwd, activeTurnId }: ThreadState) =
 });
 
 /** `div`: which delegate asks for what the card below it says. */
-const DelegateAsks = (h: H, delegate: ThreadState, mentionable: ReadonlyArray<ComposerAgent>) =>
+const DelegateAsks = (h: H, delegate: ThreadState, mentionable: ReadonlyArray<ComposerAgent>, language?: Language) =>
   h.div
     .class("flex items-center gap-2 px-2 text-xs text-tx-2")
     .children(
       ProviderLogo(h, delegate.provider, { size: "12px", label: providerLabel(delegate.provider) }),
       h.span
         .class("min-w-0 truncate")
-        .children(`${mentionedName(mentionable, delegate)} · ${threadTitle(delegate)}`),
+        .children(`${mentionedName(mentionable, delegate)} · ${threadTitle(delegate, language)}`),
     );
 
 /** Takes the composer's place while the thread of a delegate is shown, which only the agent writes to. */
 const DelegateNotice = (
   h: H,
   delegate: ThreadState,
-  { model, atWork, disabled }: { readonly model: string; readonly atWork: boolean; readonly disabled: boolean },
-) =>
-  h.div
+  {
+    model,
+    atWork,
+    disabled,
+    language,
+  }: { readonly model: string; readonly atWork: boolean; readonly disabled: boolean; readonly language?: Language | undefined },
+) => {
+  const tr = t(language);
+  const title = threadTitle(delegate, language);
+  return h.div
     .key("delegate-notice")
     .class("shrink-0 pb-4", threadColumnClass)
     .children(
@@ -356,7 +370,7 @@ const DelegateNotice = (
         .class("flex items-center gap-2 py-2.5 pl-4 pr-3", noticeCardClass)
         .children(
           ProviderLogo(h, delegate.provider, { size: "14px", label: providerLabel(delegate.provider) }),
-          h.span.attr("title", threadTitle(delegate)).class("min-w-0 truncate text-tx").children(threadTitle(delegate)),
+          h.span.attr("title", title).class("min-w-0 truncate text-tx").children(title),
           h.span.class("shrink-0", subagentBadgeClass).children(model),
           h.span
             .class("ml-auto shrink-0 inline-flex gap-2")
@@ -368,18 +382,20 @@ const DelegateNotice = (
                 })
                   .key("stop")
                   .class(buttonClass("secondary", "xs"))
-                  .children("停止"),
+                  .children(tr("common.stop")),
               Button(h, { onPress: ThreadPanelMessage.ReturnedToThread() })
                 .key("return")
                 .class(buttonClass("secondary", "xs"))
-                .children("元のスレッドに戻る"),
+                .children(tr("thread.backToOriginal")),
             ),
         ),
     );
+};
 
 /** Takes the composer's place while the thread of a subagent is shown, which only the agent writes to. */
-const SubagentNotice = (h: H) =>
-  h.div
+const SubagentNotice = (h: H, language?: Language) => {
+  const tr = t(language);
+  return h.div
     .key("subagent-notice")
     .class("shrink-0 pb-4", threadColumnClass)
     .children(
@@ -387,35 +403,38 @@ const SubagentNotice = (h: H) =>
         .attr("role", "note")
         .class("flex items-center gap-3 py-2.5 pl-4 pr-3", noticeCardClass)
         .children(
-          h.span.class("min-w-0").children("サブエージェントには返信できません。"),
+          h.span.class("min-w-0").children(tr("thread.subagentReadOnly")),
           Button(h, { onPress: ThreadPanelMessage.ClosedSubagent() })
             .class("ml-auto", buttonClass("secondary", "xs"))
-            .children("元のスレッドに戻る"),
+            .children(tr("thread.backToOriginal")),
         ),
     );
+};
 
 /** Takes the composer's place once the thread's worktree is deleted. */
-const ArchivedNotice = (h: H) =>
+const ArchivedNotice = (h: H, language?: Language) =>
   h.div
     .class("shrink-0", threadColumnClass)
     .children(
       h.p
         .attr("role", "note")
         .class("py-3 px-4", noticeCardClass)
-        .children("このスレッドの Worktree は削除されています。履歴は読み取り専用です。"),
+        .children(t(language)("thread.archivedReadOnly")),
     );
 
 /** `footer`: what an archived thread ran with, as it has neither a branch nor a composer any more. */
-const ArchivedFooter = (h: H, thread: ThreadState, catalog: ProviderCatalogEntry | null) =>
-  h.footer.class("shrink-0").children(h.div.class(threadFooterRowClass).children(ThreadModel(h, thread, catalog)));
+const ArchivedFooter = (h: H, thread: ThreadState, catalog: ProviderCatalogEntry | null, language?: Language) =>
+  h.footer
+    .class("shrink-0")
+    .children(h.div.class(threadFooterRowClass).children(ThreadModel(h, thread, catalog, language)));
 
 /** `span`: the provider's logo, the model and its effort, as the app shows them in the composer. */
-const ThreadModel = (h: H, thread: ThreadState, catalog: ProviderCatalogEntry | null) =>
+const ThreadModel = (h: H, thread: ThreadState, catalog: ProviderCatalogEntry | null, language?: Language) =>
   h.span
     .class("ml-auto shrink-0 inline-flex items-center gap-1.5")
     .children(
       ProviderLogo(h, thread.provider, { size: "1.2em", label: providerLabel(thread.provider) }),
-      h.span.class("text-tx").children(modelDisplayName(thread.model, catalog) ?? "モデル不明"),
+      h.span.class("text-tx").children(modelDisplayName(thread.model, catalog) ?? t(language)("thread.unknownModel")),
       thread.effort !== null && h.span(effortLabel(thread.effort)),
     );
 

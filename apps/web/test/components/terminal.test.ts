@@ -55,11 +55,11 @@ test("App opens each terminal in a tab of its own, and ends it with the tab", ()
     const { s, inPane } = yield* app;
     const tabs = () => paneState(s, wtPath);
     inPane(pickTool("terminal"));
-    expect(tabs()).toMatchObject({ activeKey: "terminal-1", tabs: [{ key: auto }, { key: "terminal-1", title: "ターミナル" }] });
+    expect(tabs()).toMatchObject({ activeKey: "terminal-1", tabs: [{ key: auto }, { key: "terminal-1", title: "Terminal" }] });
     expect(childProps(s, TerminalPanelNoDeps)).toEqual({ terminalId: "terminal-1", cwd: wtPath, connected: true, takesKeyboard: true });
 
     inPane(pickTool("terminal"));
-    expect(tabs()).toMatchObject({ activeKey: "terminal-2", tabs: [{}, {}, { key: "terminal-2", title: "ターミナル 2" }] });
+    expect(tabs()).toMatchObject({ activeKey: "terminal-2", tabs: [{}, {}, { key: "terminal-2", title: "Terminal 2" }] });
     expect(childProps(s, TerminalPanelNoDeps).terminalId).toBe("terminal-2");
 
     // Closing a tab ends its shell; one that could not be ended has its tab back
@@ -165,14 +165,14 @@ test("TerminalPanel opens its terminal, connects again when asked, and tells tha
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(TerminalPanelNoDeps, terminalProps);
     const alert = HtmlLocator.role("alert");
-    s.expectExact(OpenTerminal).expect(Locator.text("ターミナルを起動中…")).toExist();
+    s.expectExact(OpenTerminal).expect(Locator.text("Starting terminal…")).toExist();
     expect(s.pending[0]?.command.args).toEqual({ terminalId: "terminal-1", cwd: "/tmp/repo" });
     s.resolve(OpenTerminal, opened).expectMount(attach).mounted(AttachTerminal, { _tag: "Connected" });
 
     s.mounted(AttachTerminal, { _tag: "Disconnected" })
       .expect(alert)
-      .toHaveText(/接続が切れました/)
-      .click(HtmlLocator.role("button", { name: "再接続" }))
+      .toHaveText(/Disconnected from terminal\./)
+      .click(HtmlLocator.role("button", { name: "Reconnect" }))
       .resolve(OpenTerminal, opened)
       .expectMount(attach)
       .expect(alert)
@@ -188,7 +188,7 @@ test("TerminalPanel says why its terminal could not be opened, and tries again w
     s.fail(OpenTerminal, new CommandError({ message: "no pty" }))
       .expect(HtmlLocator.role("alert"))
       .toHaveText(/no pty/)
-      .click(HtmlLocator.role("button", { name: "再試行" }))
+      .click(HtmlLocator.role("button", { name: "Retry" }))
       .expect(HtmlLocator.role("alert"))
       .toBeAbsent()
       .resolve(OpenTerminal, opened)
@@ -199,7 +199,7 @@ test("TerminalPanel says why its terminal could not be opened, and tries again w
 test("TerminalPanel waits for the server, and opens its terminal anew on one that was started again", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(TerminalPanelNoDeps, { ...terminalProps, connected: false });
-    s.expect(Locator.text("サーバー接続を待機中…"))
+    s.expect(Locator.text("Waiting for server connection…"))
       .toExist()
       .expectNone()
       .props(terminalProps)
@@ -213,7 +213,7 @@ test("TerminalPanel waits for the server, and opens its terminal anew on one tha
 
     s.mounted(AttachTerminal, { _tag: "Disconnected" })
       .props({ ...terminalProps, connected: false })
-      .expect(HtmlLocator.role("button", { name: "再接続" }))
+      .expect(HtmlLocator.role("button", { name: "Reconnect" }))
       .toBeDisabled()
       .props(terminalProps)
       .resolve(OpenTerminal, opened)
@@ -274,7 +274,7 @@ test("App starts a shell for each terminal's tab, keeps it while another tab is 
 
   await Effect.gen(function* () {
     const play = yield* HtmlPlay.make(AppLiveTerm, {});
-    const terminal = HtmlLocator.role("region", { name: "ターミナル" });
+    const terminal = HtmlLocator.role("region", { name: "Terminal" });
     yield* play.mounted(ShowPane, pickTool("terminal"));
     yield* play.expectMount(AttachTerminal({ terminalId: "terminal-1", takesKeyboard: true }));
     yield* play.mounted(ShowPane, pickTool("terminal"));

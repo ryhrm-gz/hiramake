@@ -89,7 +89,7 @@ test("ThreadPanel binds composer and approvals, routes failed/cleared error even
     s.childEmit(ApprovalCardNoDeps, "req-1", ApprovalCardEvents.Failed({ message: "Approval failed" }))
       .expect(HtmlLocator.role("alert"))
       .toHaveText(/Approval failed/)
-      .click(HtmlLocator.role("button", { name: "エラーを閉じる" }))
+      .click(HtmlLocator.role("button", { name: "Dismiss error" }))
       .expect(HtmlLocator.role("alert"))
       .toBeAbsent();
   }).pipe(Effect.scoped, Effect.runSync);
@@ -116,7 +116,7 @@ test("ThreadPanel for a thread kept from a deleted worktree is read-only", () =>
       archived: true,
       ...claudeProps,
     });
-    s.expect(HtmlLocator.role("note")).toHaveText(/Worktree は削除されています/);
+    s.expect(HtmlLocator.role("note")).toHaveText(/worktree was deleted/);
     expect(hasChild(s, ThreadComposerNoDeps, "composer")).toBe(false);
     expect(childProps(s, ThreadTimeline).threadId).toBe(archivedThread.threadId);
   }).pipe(Effect.scoped, Effect.runSync);

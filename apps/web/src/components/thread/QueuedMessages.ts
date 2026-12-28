@@ -2,9 +2,11 @@ import { Schema } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
 import { QueuedMessage, shortenMentions } from "@hiramake/protocol";
+import { AppLocale, t } from "../../services/AppLanguage";
 import { RemoveQueuedMessage, SendQueuedMessage } from "../../services/Commands";
-import { GIT_OPERATION_LABELS } from "../git/lib/gitOperations";
+import { gitOperationLabel } from "../git/lib/gitOperations";
 import { defineIcon } from "../icon/Icon";
 import { CloseIcon } from "../icon/glyphs";
 import { iconButtonClass } from "../kit/lib/styles";
@@ -58,6 +60,7 @@ export const QueuedMessagesNoDeps = Html.component({
   model: Schema.Null,
   message: QueuedMessagesMessage,
   events: QueuedMessagesEvents,
+  reads: { lang: { provider: AppLocale, optional: true } },
 }).make({
   init: () => null,
   update: {
@@ -73,12 +76,13 @@ export const QueuedMessagesNoDeps = Html.component({
     FailedChange: ($, { message }) => $.emit(QueuedMessagesEvents.Failed({ message })),
   },
   view: (h) => {
+    const lang = h.reads.lang;
     const { messages, running, connected } = h.props;
     const disabled = !connected || h.isRunning(SendQueuedMessage) || h.isRunning(RemoveQueuedMessage);
     return h.ul
-      .attr("aria-label", "キュー")
+      .attr("aria-label", t(lang)("queue.label"))
       .class("max-h-40 overflow-y-auto p-1 rounded-2xl border border-ui bg-bg-2", arrivingCardClass)
-      .children(messages.map((message) => QueuedRow(h, message, { running, disabled })));
+      .children(messages.map((message) => QueuedRow(h, message, { running, disabled, language: lang })));
   },
 });
 
@@ -86,10 +90,13 @@ export const QueuedMessagesNoDeps = Html.component({
 const QueuedRow = (
   h: H,
   { messageId, text, attachments, gitAction, fromThread }: QueuedMessage,
-  { running, disabled }: { readonly running: boolean; readonly disabled: boolean },
+  { running, disabled, language }: { readonly running: boolean; readonly disabled: boolean; readonly language?: Language | undefined },
 ) => {
-  const state = running ? "応答の完了後に送信" : "保留中（前回の応答が完了しなかったため）";
+  const tr = t(language);
+  const state = running ? tr("queue.stateRunning") : tr("queue.statePaused");
   const files = attachments.map(({ name }) => name).join(", ");
+  const sendLabel = running ? tr("queue.steerNow") : tr("common.send");
+  const removeLabel = tr("queue.remove");
   return h.li
     .key(messageId)
     .class("flex items-center gap-2 h-8 pl-2.5 pr-1 text-sm")
@@ -100,28 +107,37 @@ const QueuedRow = (
         .children((running ? WaitingIcon : HeldIcon)(h), h.span.class("sr-only").children(state)),
       h.span
         .class("min-w-0 truncate")
-        .children(gitAction !== undefined ? GIT_OPERATION_LABELS[gitAction] : text === "" ? files : shortenMentions(text)),
+        .children(
+          gitAction !== undefined
+            ? gitOperationLabel(gitAction, language)
+            : text === ""
+              ? files
+              : shortenMentions(text, tr("common.thread")),
+        ),
       fromThread !== undefined &&
-        h.span.class("shrink-0 text-2xs text-tx-2").children("別のスレッドのエージェントから"),
+        h.span.class("shrink-0 text-2xs text-tx-2").children(tr("queue.fromOtherAgent")),
       text !== "" &&
         attachments.length > 0 &&
-        h.span.attr("title", files).class("shrink-0 text-2xs text-tx-2").children(`添付 ${attachments.length} 件`),
+        h.span
+          .attr("title", files)
+          .class("shrink-0 text-2xs text-tx-2")
+          .children(tr("queue.attachmentsCount", { count: attachments.length })),
       h.span.class("ml-auto shrink-0 inline-flex").children(
         withTip(h, {
           key: `send:${messageId}`,
-          label: running ? "追加指示として今すぐ送る" : "送信",
+          label: sendLabel,
           side: "top",
           trigger: Button(h, { props: { disabled }, onPress: QueuedMessagesMessage.ClickedSend({ messageId }) })
-            .attr("aria-label", running ? "追加指示として今すぐ送る" : "送信")
+            .attr("aria-label", sendLabel)
             .class(iconButtonClass())
             .children(SendIcon(h)),
         }),
         withTip(h, {
           key: `remove:${messageId}`,
-          label: "キューから削除",
+          label: removeLabel,
           side: "top",
           trigger: Button(h, { props: { disabled }, onPress: QueuedMessagesMessage.ClickedRemove({ messageId }) })
-            .attr("aria-label", "キューから削除")
+            .attr("aria-label", removeLabel)
             .class(iconButtonClass())
             .children(CloseIcon(h)),
         }),

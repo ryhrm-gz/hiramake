@@ -1,4 +1,6 @@
+import { type Language } from "@hiramake/i18n";
 import type { PaneSide, ToolTab } from "@hiramake/protocol/window";
+import { currentLanguage, t } from "../../../services/AppLanguage";
 import type { OpenTabs, Pane, PaneNode, Tab, WorktreePanes } from "../../../state/OpenTabs";
 
 type PanesByWorktree = OpenTabs["panes"];
@@ -469,22 +471,23 @@ export const openTools = (layout: WorktreePanes): ReadonlyArray<ToolTab> =>
  * What a tool's tab is called. The terminals are told apart by the order they were opened in, from the second on, so
  * a tab keeps its title wherever it is dragged.
  */
-export const toolTitle = (layout: WorktreePanes, tool: ToolTab): string => {
+export const toolTitle = (layout: WorktreePanes, tool: ToolTab, language: Language = currentLanguage()): string => {
+  const tr = t(language);
   switch (tool) {
     case "changes":
-      return "変更";
+      return tr("common.toolChanges");
     case "pullRequest":
-      return "プルリクエスト";
+      return tr("common.toolPullRequest");
     case "files":
-      return "ファイル";
+      return tr("common.toolFiles");
     case "history":
-      return "履歴";
+      return tr("common.toolHistory");
     case "run":
-      return "実行";
+      return tr("common.toolRun");
     default: {
       const number = Number(TERMINAL.exec(tool)?.[1]);
       const earlier = openTools(layout).filter((other) => Number(TERMINAL.exec(other)?.[1]) < number).length;
-      return earlier === 0 ? "ターミナル" : `ターミナル ${earlier + 1}`;
+      return earlier === 0 ? tr("common.toolTerminal") : tr("terminal.numbered", { number: earlier + 1 });
     }
   }
 };

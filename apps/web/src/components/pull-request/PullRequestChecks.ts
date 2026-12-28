@@ -1,6 +1,8 @@
 import type { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
+import { type Language } from "@hiramake/i18n";
 import type { GitStatus, PullRequest, PullRequestCheck } from "@hiramake/protocol";
+import { t } from "../../services/AppLanguage";
 import checkSvg from "../icon/svg/check.svg" with { type: "text" };
 import closeSvg from "../icon/svg/close.svg" with { type: "text" };
 import { canRunGitOperation } from "../git/lib/gitOperations";
@@ -12,8 +14,8 @@ import { PullRequestPanelMessage } from "./lib/PullRequestPanelModel";
 import { canRerun, checksSummary, countChecks, listedChecks } from "./lib/pullRequestState";
 import { PanelSection } from "./PanelSection";
 
-const FailedIcon = defineIcon(closeSvg, { size: 14, label: "失敗" });
-const PassedIcon = defineIcon(checkSvg, { size: 14, label: "成功" });
+const FailedIcon = defineIcon(closeSvg, { size: 14 });
+const PassedIcon = defineIcon(checkSvg, { size: 14 });
 
 type H = Html.H<PullRequestPanelMessage>;
 
@@ -21,6 +23,7 @@ interface Options {
   readonly status: GitStatus;
   readonly pullRequest: PullRequest;
   readonly busy: boolean;
+  readonly language?: Language | undefined;
 }
 
 /**
@@ -35,24 +38,34 @@ interface Options {
  * ```
  */
 export const PullRequestChecks = (h: H, options: Options) => {
-  const { pullRequest } = options;
+  const { pullRequest, language } = options;
+  const tr = t(language);
   const checks = listedChecks(pullRequest);
   const skipped = countChecks(pullRequest, "skipped");
-  return PanelSection(h, { key: "checks", heading: "チェック", summary: checksSummary(pullRequest) }).children(
-    checks.length > 0 && h.ul.class("flex flex-col").children(checks.map((check, index) => CheckRow(h, check, index))),
+  return PanelSection(h, {
+    key: "checks",
+    heading: tr("pr.checksHeading"),
+    summary: checksSummary(pullRequest, language),
+  }).children(
+    checks.length > 0 &&
+      h.ul.class("flex flex-col").children(checks.map((check, index) => CheckRow(h, check, index, language))),
     skipped > 0 &&
       h.p
         .class("text-2xs text-tx-2")
-        .children(checks.length > 0 ? `ほかに ${skipped} 件がスキップされました` : `${skipped} 件がスキップされました`),
+        .children(
+          checks.length > 0
+            ? tr("pr.checksSkippedMore", { count: skipped })
+            : tr("pr.checksSkippedOnly", { count: skipped }),
+        ),
     countChecks(pullRequest, "failed") > 0 && FailedActions(h, options),
   );
 };
 
 /** `li`: how the check went, its name and how long it took. It leads to its log. */
-const CheckRow = (h: H, check: PullRequestCheck, index: number) => {
+const CheckRow = (h: H, check: PullRequestCheck, index: number, language?: Language) => {
   const { name, workflow, url, seconds } = check;
   const content = [
-    CheckMark(h, check),
+    CheckMark(h, check, language),
     h.span
       .class("flex-1 min-w-0 truncate text-tx")
       .children(name, workflow !== null && h.span.class("text-tx-2").children(` · ${workflow}`)),
@@ -72,35 +85,38 @@ const CheckRow = (h: H, check: PullRequestCheck, index: number) => {
     );
 };
 
-const CheckMark = (h: H, { status }: PullRequestCheck) => {
+const CheckMark = (h: H, { status }: PullRequestCheck, language?: Language) => {
+  const tr = t(language);
   switch (status) {
     case "failed":
-      return FailedIcon(h).class("text-re");
+      return FailedIcon(h, { label: tr("pr.checkFailed") }).class("text-re");
     case "passed":
-      return PassedIcon(h).class("text-gr");
+      return PassedIcon(h, { label: tr("pr.checkPassed") }).class("text-gr");
     default:
       return h.span
-        .attrs({ role: "img", "aria-label": "実行中" })
+        .attrs({ role: "img", "aria-label": tr("common.running") })
         .class("shrink-0 inline-flex text-cy")
         .children(LoadingIcon(h, { size: 14 }));
   }
 };
 
 /** `div`: has an agent look into it, or runs it again. */
-const FailedActions = (h: H, { status, pullRequest, busy }: Options) =>
-  h.div.class("flex flex-wrap gap-2").children(
+const FailedActions = (h: H, { status, pullRequest, busy, language }: Options) => {
+  const tr = t(language);
+  return h.div.class("flex flex-wrap gap-2").children(
     canRunGitOperation(status, pullRequest, "fixChecks") &&
       Button(h, {
         props: { disabled: busy },
         onPress: PullRequestPanelMessage.ClickedOperation({ operation: "fixChecks" }),
       })
         .class(buttonClass("secondary", "xs"))
-        .children("エージェントに修正を依頼"),
+        .children(tr("pr.askAgentFixChecks")),
     canRerun(pullRequest) &&
       Button(h, {
         props: { disabled: busy },
         onPress: PullRequestPanelMessage.ClickedRerun({ number: pullRequest.number }),
       })
         .class(buttonClass("secondary", "xs"))
-        .children("失敗したジョブを再実行"),
+        .children(tr("pr.rerunFailedJobs")),
   );
+};

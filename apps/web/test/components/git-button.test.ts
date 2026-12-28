@@ -41,31 +41,31 @@ test("there is a git button only while git can do something", () => {
 });
 
 test("the git button commits, and pushes at once where it can", () => {
-  expect(reads({ files })).toEqual(["コミット"]);
-  expect(reads({ files, ...push(0, 1) })).toEqual(["コミット"]);
-  expect(reads({ files, ...push(0) })).toEqual(["コミットしてプッシュ", "コミット"]);
-  expect(reads({ files, ...push(3) })).toEqual(["コミットしてプッシュ", "コミット", "プッシュ ↑3"]);
+  expect(reads({ files })).toEqual(["Commit"]);
+  expect(reads({ files, ...push(0, 1) })).toEqual(["Commit"]);
+  expect(reads({ files, ...push(0) })).toEqual(["Commit & Push", "Commit"]);
+  expect(reads({ files, ...push(3) })).toEqual(["Commit & Push", "Commit", "Push ↑3"]);
 });
 
 test("the git button pushes, merges and takes in the base branch once there is nothing to commit", () => {
-  expect(reads(push(3))).toEqual(["プッシュ ↑3"]);
+  expect(reads(push(3))).toEqual(["Push ↑3"]);
   const ahead = { baseBranch: "main", commitsAheadOfBase: 2 };
   expect(reads({ ...ahead, commitsBehindBase: 1, ...push(2) })).toEqual([
-    "プッシュ ↑2",
-    "PR を作成",
-    "main を取り込む ↓1",
-    "main にマージ 2 コミット",
-    "競合を解決",
+    "Push ↑2",
+    "Create PR",
+    "Pull main ↓1",
+    "Merge into main 2 commits",
+    "Resolve Conflicts",
   ]);
-  expect(reads({ ...ahead, ...push(0) })).toEqual(["main にマージ 2 コミット", "PR を作成", "競合を解決"]);
-  expect(reads({ baseBranch: "main", commitsBehindBase: 3 })).toEqual(["main を取り込む ↓3"]);
+  expect(reads({ ...ahead, ...push(0) })).toEqual(["Merge into main 2 commits", "Create PR", "Resolve Conflicts"]);
+  expect(reads({ baseBranch: "main", commitsBehindBase: 3 })).toEqual(["Pull main ↓3"]);
 });
 
 test("the git button has conflicts resolved before anything else", () => {
   const conflicts = { files: [modifiedFile("a.ts", 2, 0), conflictedFile("b.ts"), conflictedFile("c.ts")] };
-  expect(reads(conflicts)).toEqual(["競合を解決 2 件"]);
+  expect(reads(conflicts)).toEqual(["Resolve Conflicts 2 conflicts"]);
   expect(reads({ ...conflicts, baseBranch: "main", commitsAheadOfBase: 2, commitsBehindBase: 1 })).toEqual([
-    "競合を解決 2 件",
+    "Resolve Conflicts 2 conflicts",
   ]);
 });
 
@@ -73,9 +73,9 @@ test("the git button removes a worktree once a merged pull request has all of it
   // As after a squash, which leaves the commits out of the base branch, with the remote's branch deleted.
   const squashed = { headOid: "abc", baseBranch: "main", commitsAheadOfBase: 2, ...push(2) };
   const merged = { pullRequest: makePullRequest({ state: "merged" }) };
-  const removal = "削除 PR #12 マージ済み";
+  const removal = "Delete PR #12 merged";
   expect(reads(squashed, merged)).toEqual([removal]);
-  expect(reads({ ...squashed, commitsBehindBase: 1 }, merged)).toEqual([removal, "main を取り込む ↓1"]);
+  expect(reads({ ...squashed, commitsBehindBase: 1 }, merged)).toEqual([removal, "Pull main ↓1"]);
 
   // What was done since would be lost.
   expect(reads({ ...squashed, files }, merged)).toEqual(reads({ ...squashed, files }));
@@ -92,30 +92,30 @@ test("the git button has the open pull request merged once nothing is in its way
     reads(status, { pullRequest: makePullRequest(pullRequest) })?.[0];
 
   // It goes into the base branch by the pull request alone.
-  expect(reads(pushed, { pullRequest: makePullRequest() })).toEqual(["PR をマージ #12", "PR #12", "競合を解決"]);
-  expect(first({}, { ...pushed, files })).toBe("コミットしてプッシュ");
-  expect(first({}, { ...pushed, ...push(1) })).toBe("プッシュ ↑1");
+  expect(reads(pushed, { pullRequest: makePullRequest() })).toEqual(["Merge PR #12", "PR #12", "Resolve Conflicts"]);
+  expect(first({}, { ...pushed, files })).toBe("Commit & Push");
+  expect(first({}, { ...pushed, ...push(1) })).toBe("Push ↑1");
 
   const [passed, failed, running, skipped] = (["passed", "failed", "pending", "skipped"] as const).map((status) =>
     makeCheck(status, status),
   );
   expect(first({ checks: [passed!, running!, skipped!] })).toBe("PR #12 CI 1/2");
-  expect(first({ checks: [passed!, running!, failed!] })).toBe("CI の失敗を修正 1 件");
-  expect(first({ checks: [passed!, skipped!] })).toBe("PR をマージ #12");
+  expect(first({ checks: [passed!, running!, failed!] })).toBe("Fix CI Failures 1 failed");
+  expect(first({ checks: [passed!, skipped!] })).toBe("Merge PR #12");
 
   const reviews = [makeReview("alice", "changesRequested", "Rename it")];
-  expect(first({ review: "changesRequested", reviews })).toBe("レビューに対応");
-  expect(first({ review: "required", mergeState: "blocked" })).toBe("PR #12 レビュー待ち");
-  expect(first({ isDraft: true, mergeState: "blocked" })).toBe("PR #12 ドラフト");
-  expect(first({ autoMerge: true, mergeState: "blocked" })).toBe("PR #12 自動マージ待ち");
-  expect(first({ mergeState: "conflicts" })).toBe("競合を解決");
-  expect(first({ mergeState: "behind" }, { ...pushed, commitsBehindBase: 1 })).toBe("main を取り込む ↓1");
+  expect(first({ review: "changesRequested", reviews })).toBe("Address Review");
+  expect(first({ review: "required", mergeState: "blocked" })).toBe("PR #12 Review needed");
+  expect(first({ isDraft: true, mergeState: "blocked" })).toBe("PR #12 Draft");
+  expect(first({ autoMerge: true, mergeState: "blocked" })).toBe("PR #12 Auto-merge");
+  expect(first({ mergeState: "conflicts" })).toBe("Resolve Conflicts");
+  expect(first({ mergeState: "behind" }, { ...pushed, commitsBehindBase: 1 })).toBe("Pull main ↓1");
   expect(first({ mergeState: "behind" })).toBe("PR #12");
 });
 
 test("the git button only names the operation on its way, also when git's status is not read", () => {
   const state = {
-    main: { value: "commit", label: "コミット中…", note: null },
+    main: { value: "commit", label: "Committing…", note: null },
     running: true,
     others: [],
   };

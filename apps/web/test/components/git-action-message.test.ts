@@ -11,7 +11,7 @@ import { childProps, hasChild, mountArgs } from "./lib/scene";
 import { userMessage } from "../../src/fixtures/workspace";
 
 const prompt = "# コミットしてプッシュ\n\n## 目的\nプッシュする。";
-const button = HtmlLocator.role("button", { name: "システム指示を表示" });
+const button = HtmlLocator.role("button", { name: "Show system prompt" });
 
 /** What the app is given to show in the popover. Null while it is closed. */
 const shownPrompt = (s: { readonly view: View.Node<any, any>; expectMount(mount: Mount.Any): unknown }) => {
@@ -24,7 +24,7 @@ const shownPrompt = (s: { readonly view: View.Node<any, any>; expectMount(mount:
 test("a git action is shown by its name, and the app shows its prompt from one press to the next", () => {
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(GitActionMessage, { action: "commitAndPush", prompt });
-    s.expect(HtmlLocator.role("article")).toHaveText(/コミットしてプッシュ$/);
+    s.expect(HtmlLocator.role("article")).toHaveText(/Commit & Push$/);
     expect(shownPrompt(s)).toBeNull();
     s.click(button);
     expect(shownPrompt(s)).toBe(prompt);
@@ -61,9 +61,9 @@ test("a message says whether the user or another agent wrote it", () => {
     const props = { provider: "claude", cwd: "/repo", mentionable: [] } as const;
     const item = userMessage("Review it");
     const s = yield* HtmlScene.make(TimelineItemView, { ...props, item });
-    s.expect(Locator.testId("msg-role")).toHaveText("あなた");
+    s.expect(Locator.testId("msg-role")).toHaveText("You");
     s.props({ ...props, item: { ...item, fromThread: "t0" } })
       .expect(Locator.testId("msg-role"))
-      .toHaveText("別のスレッドのエージェント");
+      .toHaveText("Agent from another thread");
   }).pipe(Effect.scoped, Effect.runSync);
 });

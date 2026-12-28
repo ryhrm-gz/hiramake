@@ -1,3 +1,5 @@
+import { type Language } from "@hiramake/i18n";
+import { currentLanguage, t } from "../../../services/AppLanguage";
 import type { TimelineItem, ToolCallItem } from "../../../state/Timeline";
 import { isActivity, isSubagentCall, parsedToolCall, type StepItem, stepLine } from "./activity";
 
@@ -13,13 +15,13 @@ export interface Subagent {
   readonly at: string;
 }
 
-export const subagentOf = (item: ToolCallItem): Subagent => {
+export const subagentOf = (item: ToolCallItem, language: Language = currentLanguage()): Subagent => {
   const parsed = parsedToolCall(item);
   const { description = null, subagentType = null, name = null } = parsed._tag === "Agent" ? parsed : {};
   return {
     toolUseId: item.toolUseId,
     turnId: item.turnId,
-    name: description ?? name ?? subagentType ?? "サブエージェント",
+    name: description ?? name ?? subagentType ?? t(language)("thread.subagent"),
     type: subagentType,
     status: item.status,
     startedAt: item.startedAt,
@@ -34,26 +36,35 @@ const isStepOf = (item: TimelineItem, toolUseId: string): item is StepItem =>
   "parentToolUseId" in item && item.parentToolUseId === toolUseId;
 
 /** What each subagent that is at work does right now, by the call that started it, once it does anything. */
-export const subagentSteps = (items: ReadonlyArray<TimelineItem>, cwd: string): { readonly [toolUseId: string]: string } =>
+export const subagentSteps = (
+  items: ReadonlyArray<TimelineItem>,
+  cwd: string,
+  language: Language = currentLanguage(),
+): { readonly [toolUseId: string]: string } =>
   Object.fromEntries(
     items.filter(isSubagentCall).flatMap(({ toolUseId, status }) => {
       const steps = status === "running" ? items.filter((item) => isStepOf(item, toolUseId)) : [];
-      const text = stepText(steps, cwd);
+      const text = stepText(steps, cwd, language);
       return text === undefined ? [] : [[toolUseId, text]];
     }),
   );
 
 /** The step in a line; undefined before the first. */
-const stepText = (steps: ReadonlyArray<StepItem>, cwd: string): string | undefined =>
-  steps.length === 0 ? undefined : stepLine(steps, cwd);
+const stepText = (steps: ReadonlyArray<StepItem>, cwd: string, language: Language): string | undefined =>
+  steps.length === 0 ? undefined : stepLine(steps, cwd, language);
 
 /** What the thread's own agent does right now, since the last message to it. */
-export const threadStep = (items: ReadonlyArray<TimelineItem>, cwd: string): string | undefined => {
+export const threadStep = (
+  items: ReadonlyArray<TimelineItem>,
+  cwd: string,
+  language: Language = currentLanguage(),
+): string | undefined => {
   const own = ownItems(items);
   const since = own.slice(own.findLastIndex(({ _tag }) => _tag === "UserMessage") + 1);
   return stepText(
     since.filter((item) => isActivity(item) || item._tag === "AssistantMessage"),
     cwd,
+    language,
   );
 };
 
@@ -62,8 +73,10 @@ export const ownItems = (items: ReadonlyArray<TimelineItem>): ReadonlyArray<Time
   items.filter((item) => !("parentToolUseId" in item) || item.parentToolUseId === null);
 
 /** What a call gave back, with a mark where the middle of a long one was left out. */
-const answerOf = ({ output, cut }: ToolCallItem): string =>
-  cut === undefined ? (output ?? "") : `${output}\n\n…（${cut.omittedChars} 文字を省略）…\n\n${cut.tail}`;
+const answerOf = ({ output, cut }: ToolCallItem, language: Language): string =>
+  cut === undefined
+    ? (output ?? "")
+    : `${output}\n\n${t(language)("tool.omittedInline", { chars: cut.omittedChars })}\n\n${cut.tail}`;
 
 /**
  * A subagent's thread: what the agent asked of it, then all that it did and said. Not every agent tells that, so the
@@ -72,13 +85,14 @@ const answerOf = ({ output, cut }: ToolCallItem): string =>
 export const subagentItems = (
   items: ReadonlyArray<TimelineItem>,
   toolUseId: string,
+  language: Language = currentLanguage(),
 ): ReadonlyArray<TimelineItem> | null => {
   const call = findCall(items, toolUseId);
   if (call === undefined) return null;
   const parsed = parsedToolCall(call);
   const { id, turnId, status, startedAt, at } = call;
   const steps = items.filter((item) => isStepOf(item, toolUseId));
-  const answer = answerOf(call);
+  const answer = answerOf(call, language);
   const ending: ReadonlyArray<TimelineItem> =
     answer === "" || status === "running"
       ? []
@@ -102,7 +116,7 @@ export const subagentItems = (
       _tag: "UserMessage",
       id: `${id}-request`,
       turnId,
-      text: (parsed._tag === "Agent" ? parsed.prompt : null) ?? subagentOf(call).name,
+      text: (parsed._tag === "Agent" ? parsed.prompt : null) ?? subagentOf(call, language).name,
       attachments: [],
       delegated: true,
       at: startedAt,
