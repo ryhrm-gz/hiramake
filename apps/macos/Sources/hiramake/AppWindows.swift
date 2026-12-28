@@ -8,6 +8,8 @@ enum AppWindows {
   /// Brings the window to the front.
   static func show(_ window: NSWindow) {
     open.insert(window)
+    // Else a secondary click on the toolbar offers to show its icons with text, which it is not made for.
+    window.toolbar?.allowsDisplayModeCustomization = false
     NSApp.setActivationPolicy(.regular)
     if window.isMiniaturized { window.deminiaturize(nil) }
     window.makeKeyAndOrderFront(nil)
