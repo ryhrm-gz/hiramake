@@ -806,7 +806,7 @@ export const Settings = Schema.Struct({
   pullMainWorktree: Schema.Boolean,
   /** Whether an agent names itself in the commits it makes, as their co-author. */
   coAuthor: Schema.Boolean,
-  /** Put before the name that a worktree's branch gets after the first prompt, such as `me/`. */
+  /** Put before the name that a worktree's branch gets after the first prompt. It ends with a slash, or is empty for none. */
   branchPrefix: Schema.String,
   /** Names a worktree's branch after the first prompt sent in it; null leaves it to that prompt's own model. */
   branchNaming: Schema.NullOr(ModelChoice),
@@ -822,7 +822,7 @@ export const defaultSettings: Settings = {
   deleteBranchWithWorktree: true,
   pullMainWorktree: true,
   coAuthor: true,
-  branchPrefix: "",
+  branchPrefix: "hiramake/",
   branchNaming: null,
   threadNaming: null,
   agents: {

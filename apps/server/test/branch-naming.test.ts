@@ -109,9 +109,9 @@ test("the first prompt names the branch while its turn still runs, and the folde
     });
     expect(yield* branchRenamed).toMatchObject({
       path,
-      branch: "feat/export-csv",
+      branch: "hiramake/feat/export-csv",
     });
-    expect(git(path, "branch", "--show-current")).toBe("feat/export-csv");
+    expect(git(path, "branch", "--show-current")).toBe("hiramake/feat/export-csv");
     expect(basename(path)).toBe("wt-first");
     expect(git(repo, "branch", "--list", "wt-first")).toBe("");
     // With nothing chosen in the settings, the thread's own model does it.
@@ -158,7 +158,7 @@ test("the model chosen in the settings names the branch, and a failure is tried 
     expect(worktreeAt(yield* store.workspace, path)?.branch).toBe("wt-retry");
 
     yield* store.append({ _tag: "TurnStarted", threadId, turnId: "t2", text: "次の依頼" });
-    expect((yield* branchRenamed).branch).toBe("fix/login");
+    expect((yield* branchRenamed).branch).toBe("hiramake/fix/login");
     expect(calls.map(({ model, effort }) => [model, effort])).toEqual([
       ["sonnet", "low"],
       ["sonnet", "low"],
@@ -180,7 +180,9 @@ test("the prefix of the settings is put before the name, and has to make a branc
     for (const branchPrefix of ["my name/", "/me/", "-", "me//", "a..", "x.lock/"]) {
       expect((yield* Effect.flip(updateSettings({ branchPrefix }))).message).toContain(branchPrefix);
     }
-    expect((yield* updateSettings({ branchPrefix: " me/ " })).settings.branchPrefix).toBe("me/");
+    for (const branchPrefix of [" me/ ", "me"]) {
+      expect((yield* updateSettings({ branchPrefix })).settings.branchPrefix).toBe("me/");
+    }
     const { path, branch } = yield* addWorktree(repo);
     // Until there is something to name it after.
     expect(branch).toBe("wt-prefix");
@@ -201,7 +203,7 @@ test("a git action's prompt names no branch", async () => {
       startThread({ provider: "claude", cwd: path, initialMessage: { text, gitAction } });
     yield* start("変更をコミットしてください。", "commit");
     yield* start("CSV で書き出せるようにして");
-    expect((yield* branchRenamed).branch).toBe("feat/export-csv");
+    expect((yield* branchRenamed).branch).toBe("hiramake/feat/export-csv");
     expect(calls.length).toBe(1);
     expect(calls[0]?.prompt).toContain("CSV で書き出せるようにして");
   }).pipe(Effect.scoped, Effect.provide(makeLive(queryFn, ["wt-git-action"])), Effect.runPromise);

@@ -385,7 +385,8 @@ export class WorktreeService extends Context.Service<
               }
             }
 
-            const branchPrefix = input.branchPrefix?.trim();
+            // The slash at its end can be left out.
+            const branchPrefix = input.branchPrefix?.trim().replace(/[^/]$/, "$&/");
             // With a letter for the name that follows.
             const isUsable =
               !branchPrefix || (yield* git.isBranchName(`${branchPrefix}x`).pipe(Effect.orElseSucceed(() => false)));

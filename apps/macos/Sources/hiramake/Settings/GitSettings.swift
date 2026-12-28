@@ -34,7 +34,7 @@ private struct BranchPrefix: View {
   var body: some View {
     SettingRow(
       "ブランチ名のプレフィックス",
-      "自動で付けるブランチ名の先頭に入れます。「me/」なら me/feat/export-csv のようになります。"
+      "自動で付けるブランチ名の先頭に入れます。「hiramake」なら hiramake/feat/export-csv のようになります。"
     ) {
       TextField(
         "ブランチ名のプレフィックス", text: Binding(get: { typed ?? prefix }, set: { typed = $0 }),
