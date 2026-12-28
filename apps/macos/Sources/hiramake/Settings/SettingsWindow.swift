@@ -48,14 +48,14 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     Task { await notifications.readPermission() }
   }
 
-  /// The user may go on to create a worktree, which needs the setup as it is typed. A sheet also takes the key, and
-  /// saving again under the alert about what was not saved would only bring up another.
+  /// The user may go on to create a worktree or start a run command, which needs the commands as they are typed. A sheet
+  /// also takes the key, and saving again under the alert about what was not saved would only bring up another.
   func windowDidResignKey(_ notification: Notification) {
     if window.attachedSheet == nil { saveTyped() }
   }
 
   private func saveTyped() {
-    Task { await store.saveSetupCommands() }
+    Task { await store.saveCommands() }
   }
 
   func windowWillClose(_ notification: Notification) {

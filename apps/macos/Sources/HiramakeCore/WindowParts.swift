@@ -84,7 +84,10 @@ public struct WorktreeGitState: Decodable, Equatable, Sendable {
 
 /// What the side panel shows of a worktree.
 public enum SidePanelTab: RawRepresentable, Decodable, Hashable, Sendable {
-  case changes, pullRequest, files, history, resources
+  case changes, pullRequest, files, history
+  /// The output of the project's run commands.
+  case run
+  case resources
   /// The tab of one terminal, by its number. There can be many.
   case terminal(Int)
 
@@ -94,6 +97,7 @@ public enum SidePanelTab: RawRepresentable, Decodable, Hashable, Sendable {
     case "pullRequest": self = .pullRequest
     case "files": self = .files
     case "history": self = .history
+    case "run": self = .run
     case "resources": self = .resources
     default:
       guard rawValue.hasPrefix(Self.terminalPrefix), let number = Int(rawValue.dropFirst(Self.terminalPrefix.count))
@@ -108,6 +112,7 @@ public enum SidePanelTab: RawRepresentable, Decodable, Hashable, Sendable {
     case .pullRequest: "pullRequest"
     case .files: "files"
     case .history: "history"
+    case .run: "run"
     case .resources: "resources"
     case .terminal(let number): "\(Self.terminalPrefix)\(number)"
     }
@@ -132,6 +137,7 @@ public struct SidePanelTabs: Decodable, Equatable, Sendable {
     case .pullRequest: return "プルリクエスト"
     case .files: return "ファイル"
     case .history: return "履歴"
+    case .run: return "実行"
     case .resources: return "リソース"
     case .terminal:
       let terminals = items.filter { if case .terminal = $0 { true } else { false } }
@@ -228,6 +234,14 @@ public struct PanelButtonsState: Decodable, Equatable, Sendable {
   public let open: Bool
   public let full: Bool
   public let terminalRunning: Bool
+  /// The project's run commands, and any other that still runs in the worktree.
+  public let runs: [Run]
+
+  public struct Run: Decodable, Equatable, Sendable {
+    public let runId: String
+    public let name: String
+    public let running: Bool
+  }
 }
 
 /// Where something of the page is, in points from the page's own top left.
@@ -294,6 +308,8 @@ public enum WindowAction: Equatable, Sendable {
   case toggleFullPanel
   /// Shows a terminal in the side panel, or hides the one that is shown.
   case toggleTerminal
+  /// Starts one of the project's run commands, or stops it.
+  case toggleRun(id: String)
 
   /// In the composer of the tab with this id.
   case composer(id: String, ComposerAction)
@@ -356,6 +372,7 @@ public enum WindowAction: Equatable, Sendable {
     case .togglePanel: (.panelButtons, action("Toggled"))
     case .toggleFullPanel: (.panelButtons, action("ToggledFull"))
     case .toggleTerminal: (.panelButtons, action("ToggledTerminal"))
+    case .toggleRun(let id): (.panelButtons, action("ToggledRun", ["runId": id]))
     case .composer(_, let action): (.composer, action.message)
     case .closeGitPrompt: (.gitPrompt, action("Closed"))
     case .closeCommentForm: (.commentForm, action("Closed"))

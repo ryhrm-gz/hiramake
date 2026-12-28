@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Fiber, Layer, Schedule, Stream } from "effect";
 import { SqlClient } from "effect/sql";
-import { type AppEvent, applyStoredEvent, defaultWorktreeSetup, type StoredEvent } from "@hiramake/protocol";
+import { type AppEvent, applyStoredEvent, defaultProjectCommands, type StoredEvent } from "@hiramake/protocol";
 import * as Database from "../src/store/Database";
 import { EventStore } from "../src/store/EventStore";
 import { sessionHistory } from "../src/providers/sessionHistory";
@@ -24,7 +24,7 @@ const withProject = Layer.effectDiscard(
         projectId: "p-tmp",
         cwd: "/tmp",
         branch: null,
-        worktreeSetup: JSON.stringify(defaultWorktreeSetup),
+        commands: JSON.stringify(defaultProjectCommands),
         addedSeq: 0,
         removed: 0,
       })}`,

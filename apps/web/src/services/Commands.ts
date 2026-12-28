@@ -7,7 +7,8 @@ import {
   GitAction,
   MessageInput,
   ProviderKind,
-  WorktreeRemoval,
+  type WorktreeRemoval,
+  type WorktreeTeardownFailed,
   WorktreeUse,
 } from "@hiramake/protocol";
 import { FollowUp } from "@hiramake/protocol/window";
@@ -324,32 +325,74 @@ export class ConfirmRemoveWorktree extends Command.Service<ConfirmRemoveWorktree
   );
 }
 
+/** How much of a failed teardown's output a dialog shows, from its end. */
+const DIALOG_OUTPUT_LINES = 8;
+const DIALOG_OUTPUT_LENGTH = 600;
+
+/** Asks whether to remove a worktree although its teardown has failed. */
+export class ConfirmSkipTeardown extends Command.Service<ConfirmSkipTeardown>()("hiramake/web/ConfirmSkipTeardown", {
+  args: {
+    branch: Schema.String,
+    message: Schema.String,
+    output: Schema.String,
+  },
+  success: Schema.Boolean,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const dialog = yield* ConfirmDialog;
+      return ({ branch, message, output }) => {
+        const end = output.trim().split("\n").slice(-DIALOG_OUTPUT_LINES).join("\n").slice(-DIALOG_OUTPUT_LENGTH);
+        return dialog.ask({
+          message: `クリーンアップに失敗しました。このまま Worktree「${branch}」を削除しますか？`,
+          detail: `${message}${end === "" ? "" : `\n\n${end}`}\n\n続けると、クリーンアップを実行せずに削除します。`,
+        });
+      };
+    }),
+  );
+}
+
+export const WorktreeRemovalResult = UiSchema.TaggedEnum({
+  Removed: { branchError: Schema.NullOr(Schema.String) },
+  /** Something was done in it, so it is still there. Only of `DiscardWorktree`. */
+  InUse: { use: WorktreeUse },
+  /** It is still there. */
+  TeardownFailed: { message: Schema.String, output: Schema.String },
+});
+
+const removed = ({ branchError }: WorktreeRemoval) =>
+  WorktreeRemovalResult.Removed({ branchError: branchError ?? null });
+
+const teardownFailed = ({ message, output }: WorktreeTeardownFailed) =>
+  Effect.succeed(WorktreeRemovalResult.TeardownFailed({ message, output }));
+
 export class RemoveWorktree extends Command.Service<RemoveWorktree>()("hiramake/web/RemoveWorktree", {
   args: {
     path: Schema.String,
+    skipTeardown: Schema.Boolean,
   },
   mode: "concurrent",
-  success: WorktreeRemoval,
+  success: WorktreeRemovalResult,
   error: CommandError,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* HiramakeClient;
-      return ({ path }) => client.removeWorktree({ query: { path } }).pipe(orCommandError);
+      return ({ path, skipTeardown }) =>
+        client
+          .removeWorktree({ query: { path, ...(skipTeardown ? { skipTeardown: "true" } : {}) } })
+          .pipe(Effect.map(removed), Effect.catchTag("WorktreeTeardownFailed", teardownFailed), orCommandError);
     }),
   );
 }
 
-/** Removes a worktree nothing was done in. `kept` says what was, when the worktree is therefore still there. */
+/** Removes a worktree nothing was done in, and leaves any other. */
 export class DiscardWorktree extends Command.Service<DiscardWorktree>()("hiramake/web/DiscardWorktree", {
   args: {
     path: Schema.String,
   },
   mode: "concurrent",
-  success: Schema.Struct({
-    kept: Schema.NullOr(WorktreeUse),
-    branchError: Schema.NullOr(Schema.String),
-  }),
+  success: WorktreeRemovalResult,
   error: CommandError,
 }) {
   static readonly layer = this.toLayer(
@@ -357,8 +400,9 @@ export class DiscardWorktree extends Command.Service<DiscardWorktree>()("hiramak
       const client = yield* HiramakeClient;
       return ({ path }) =>
         client.discardWorktree({ payload: { path } }).pipe(
-          Effect.map(({ branchError }) => ({ kept: null, branchError: branchError ?? null })),
-          Effect.catchTag("WorktreeInUse", ({ use }) => Effect.succeed({ kept: use, branchError: null })),
+          Effect.map(removed),
+          Effect.catchTag("WorktreeInUse", ({ use }) => Effect.succeed(WorktreeRemovalResult.InUse({ use }))),
+          Effect.catchTag("WorktreeTeardownFailed", teardownFailed),
           orCommandError,
         );
     }),

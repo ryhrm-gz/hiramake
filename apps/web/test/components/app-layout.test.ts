@@ -115,7 +115,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
     // The button at the top right opens it, on the list of what it can show
     const toggle = () =>
       s.childEmit(PanelButtonsNoDeps, "panel-buttons", togglePanel).resolve(SaveLayout, Component.noop);
-    const buttons = { path: wtPath, connected: true, full: false };
+    const buttons = { path: wtPath, connected: true, full: false, commands: [] };
     expect(childProps(s, PanelButtonsNoDeps)).toEqual({ ...buttons, open: false });
     toggle();
     expect(childProps(s, PanelButtonsNoDeps)).toEqual({ ...buttons, open: true });

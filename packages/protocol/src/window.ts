@@ -8,7 +8,7 @@
  */
 import { Schema } from "effect";
 import { UiSchema } from "effect/ui";
-import { Attachment, ContextUsage, ProviderKind, WorktreeSetupStatus } from "./index";
+import { Attachment, ContextUsage, ProviderKind, RunName, WorktreeSetupStatus } from "./index";
 
 /** The project's folder itself (`isRoot`), which is its main worktree, or another worktree of it. */
 const SidebarWorktreeItem = Schema.Struct({
@@ -91,9 +91,12 @@ export type WorktreeGitState = typeof WorktreeGitState.Type;
 export const TerminalTab = Schema.TemplateLiteral(["terminal-", Schema.Int]);
 export type TerminalTab = typeof TerminalTab.Type;
 
-/** What the side panel shows of a worktree. `resources` is the same in each: what all of hiramake uses. */
+/**
+ * What the side panel shows of a worktree. `run` is the output of the project's run commands. `resources` is the same in
+ * each: what all of hiramake uses.
+ */
 export const SidePanelTab = Schema.Union([
-  Schema.Literals(["changes", "pullRequest", "files", "history", "resources"]),
+  Schema.Literals(["changes", "pullRequest", "files", "history", "run", "resources"]),
   TerminalTab,
 ]);
 export type SidePanelTab = typeof SidePanelTab.Type;
@@ -185,6 +188,8 @@ export const PanelButtonsState = Schema.Struct({
   full: Schema.Boolean,
   /** Whether a terminal runs in the worktree. */
   terminalRunning: Schema.Boolean,
+  /** The project's run commands, and any other that still runs in the worktree. */
+  runs: Schema.Array(Schema.Struct({ ...RunName.fields, running: Schema.Boolean })),
 });
 export type PanelButtonsState = typeof PanelButtonsState.Type;
 
@@ -193,6 +198,8 @@ export const PanelButtonsAction = UiSchema.TaggedEnum({
   ToggledFull: {},
   /** By its shortcut or the menu: there is no button for it. */
   ToggledTerminal: {},
+  /** Starts one of the run commands, or stops it. */
+  ToggledRun: { runId: Schema.String },
 });
 export type PanelButtonsAction = typeof PanelButtonsAction.Type;
 

@@ -192,6 +192,7 @@ final class MainWindow: NSObject {
     case .closeWindow: window.performClose(nil)
     // The only tab there is goes with the window, as in a browser.
     case .closeTab where frame.action(for: .closeTab) == nil: window.performClose(nil)
+    case .toggleRun: toolbar.toggleRun()
     default: if let action = frame.action(for: command) { frame.perform(action) }
     }
   }
@@ -199,6 +200,7 @@ final class MainWindow: NSObject {
   private func canRun(_ command: ShortcutCommand) -> Bool {
     switch command {
     case .toggleSidebar, .reload, .closeTab, .closeWindow: true
+    case .toggleRun: frame.panelButtons?.runs.isEmpty == false
     default: frame.action(for: command) != nil
     }
   }

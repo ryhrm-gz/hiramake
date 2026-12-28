@@ -2,10 +2,17 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect, Layer, Option, Schema } from "effect";
+import { Effect, Fiber, Layer, Option, Schema, Stream } from "effect";
 import { HttpClient, HttpClientRequest, HttpServer } from "effect/http";
 import { HttpApiClient } from "effect/http-api";
-import { Api, signPath, TerminalClientMessage, TerminalServerMessage } from "@hiramake/protocol";
+import {
+  Api,
+  defaultProjectCommands,
+  signPath,
+  TerminalClientMessage,
+  TerminalServerMessage,
+} from "@hiramake/protocol";
+import { WorktreeShell } from "../src/projects/worktreeCommand";
 import * as RequestGuard from "../src/http/RequestGuard";
 import { TerminalLimits, TerminalService, TerminalShellConfig } from "../src/host/TerminalService";
 import { isRunning } from "./processes";
@@ -33,6 +40,7 @@ const makeTestLive = (
 ) =>
   testServer({ worktreeRoot }, options.guard && RequestGuard.layer(options.guard)).pipe(
     Layer.provide(Layer.succeed(TerminalShellConfig, options.shell ?? ["/bin/sh"])),
+    Layer.provide(Layer.succeed(WorktreeShell, ["/bin/sh", "-c"])),
     Layer.provide(
       Layer.succeed(TerminalLimits, {
         maxTotal: 32,
@@ -176,7 +184,7 @@ test("HTTP terminal lifecycle validates targets, lists by cwd, and deletes termi
       });
       const t2 = yield* client.openTerminal({ params: { terminalId: "terminal-2" }, payload: { cwd: wt.path } });
 
-      expect(t1).toEqual({ terminalId: "terminal-1", cwd: repo, status: "running" });
+      expect(t1).toEqual({ terminalId: "terminal-1", cwd: repo, run: null, status: "running", exitCode: null });
 
       const all = yield* client.listTerminals({ query: {} });
       expect(all.terminals.map((t) => t.terminalId)).toEqual([t1.terminalId, t2.terminalId]);
@@ -463,3 +471,209 @@ test("server shutdown ends all terminals at once, also those that ignore being h
     rmSync(baseDir, { recursive: true, force: true });
   }
 }, 20_000);
+
+const apiClient = HttpApiClient.make(Api);
+
+/** A second run command, which goes by its first line. */
+const tests = { runId: "tests", name: " ", command: "sleep 30\nexit 1" };
+
+/** A folder with a repository as a project, whose first run command is `run`, and what a test needs of the server. */
+const withRun =
+  (
+    run: (baseDir: string) => string,
+    body: (input: {
+      readonly baseDir: string;
+      readonly repo: string;
+      readonly setRun: (command: string) => Effect.Effect<void>;
+      readonly attach: (terminalId: string) => Effect.Effect<WsHarness>;
+    }) => Effect.Effect<void, unknown, Effect.Services<typeof apiClient> | TerminalService>,
+  ) =>
+  async () => {
+    const baseDir = mkdtempSync(join(tmpdir(), "hiramake-run-"));
+    try {
+      const repo = makeTempGitRepo(baseDir);
+      await Effect.gen(function* () {
+        const client = yield* apiClient;
+        const base = yield* HttpServer.addressFormattedWith(Effect.succeed);
+        yield* client.addProject({ payload: { cwd: repo } });
+        const setRun = (command: string) =>
+          client
+            .updateProjectCommands({
+              payload: {
+                cwd: repo,
+                commands: { ...defaultProjectCommands, runs: [{ runId: "dev", name: "Server", command }, tests] },
+              },
+            })
+            .pipe(Effect.asVoid, Effect.orDie);
+        yield* setRun(run(baseDir));
+        const attach = (id: string) =>
+          Effect.promise(() => connectTerminalWs(`${base.replace(/^http/, "ws")}/terminals/${id}/ws`));
+        yield* body({ baseDir, repo, setRun, attach });
+      }).pipe(Effect.provide(makeTestLive(join(baseDir, "worktrees"))), Effect.runPromise);
+    } finally {
+      rmSync(baseDir, { recursive: true, force: true });
+    }
+  };
+
+const until = (check: () => boolean) =>
+  Effect.gen(function* () {
+    while (!check()) yield* Effect.sleep("10 millis");
+  }).pipe(Effect.timeout("10 seconds"), Effect.orDie);
+
+const listedIn = (cwd: string) =>
+  Effect.gen(function* () {
+    return (yield* (yield* apiClient).listTerminals({ query: { cwd } })).terminals;
+  });
+
+test(
+  "a run has the place in its environment, is one per folder, and keeps its output when it ends by itself",
+  withRun(
+    () =>
+      'printf "%s|%s|%s\\n" "$HIRAMAKE_PROJECT_DIR" "$HIRAMAKE_WORKTREE_DIR" "$HIRAMAKE_WORKTREE_BRANCH"; read line; exit 3',
+    ({ repo, attach }) =>
+      Effect.gen(function* () {
+        const client = yield* apiClient;
+        const wt = yield* client.createWorktree({ payload: { projectCwd: repo } });
+        const inRepo = yield* client.startRun({ payload: { cwd: repo, runId: "dev" } });
+        const inWorktree = yield* client.startRun({ payload: { cwd: wt.path, runId: "dev" } });
+        expect(inWorktree).toMatchObject({
+          cwd: wt.path,
+          run: { runId: "dev", name: "Server" },
+          status: "running",
+          exitCode: null,
+        });
+        expect(inWorktree.terminalId).not.toBe(inRepo.terminalId);
+        // Started again, it is the one that runs
+        expect(yield* client.startRun({ payload: { cwd: repo, runId: "dev" } })).toEqual(inRepo);
+
+        yield* Effect.flatMap(attach(inRepo.terminalId), (conn) =>
+          Effect.promise(() => conn.waitForOutput(`${repo}|${repo}|main`)),
+        );
+        const conn = yield* attach(inWorktree.terminalId);
+        yield* Effect.promise(() => conn.waitForOutput(`${repo}|${wt.path}|${wt.branch}`));
+        conn.sendInput("\n");
+        yield* Effect.promise(() => conn.waitForServerMsg((m) => m._tag === "Exited"));
+        expect(yield* listedIn(wt.path)).toEqual([{ ...inWorktree, status: "exited", exitCode: 3 }]);
+        const later = yield* attach(inWorktree.terminalId);
+        yield* Effect.promise(() => later.waitForOutput(wt.branch));
+
+        // Another run takes its place
+        const again = yield* client.startRun({ payload: { cwd: wt.path, runId: "dev" } });
+        expect(again.terminalId).not.toBe(inWorktree.terminalId);
+        expect(yield* listedIn(wt.path)).toEqual([again]);
+      }),
+  ),
+  15_000,
+);
+
+test(
+  "a run that is stopped has the time to clean up, and another waits for it to end",
+  withRun(
+    (dir) =>
+      `/bin/sh -c 'trap "sleep 0.5; echo stopped >> ${dir}/log; exit 1" INT; echo started >> ${dir}/log; while :; do sleep 0.05; done'`,
+    ({ baseDir, repo }) =>
+      Effect.gen(function* () {
+        const client = yield* apiClient;
+        const log = () => (existsSync(join(baseDir, "log")) ? readFileSync(join(baseDir, "log"), "utf8") : "");
+        const first = yield* client.startRun({ payload: { cwd: repo, runId: "dev" } });
+        yield* until(() => log() === "started\n");
+        const params = { terminalId: first.terminalId };
+        const [, , second] = yield* Effect.all(
+          [
+            client.stopTerminal({ params }),
+            client.closeTerminal({ params }).pipe(Effect.delay("50 millis")),
+            client.startRun({ payload: { cwd: repo, runId: "dev" } }).pipe(Effect.delay("100 millis")),
+          ],
+          { concurrency: "unbounded" },
+        );
+        yield* until(() => log().endsWith("stopped\nstarted\n"));
+        expect(log()).toBe("started\nstopped\nstarted\n");
+
+        // It says nothing of how one ended that was stopped
+        yield* client.stopTerminal({ params: { terminalId: second.terminalId } });
+        expect(yield* listedIn(repo)).toEqual([{ ...second, status: "exited" }]);
+        yield* client.stopTerminal({ params: { terminalId: second.terminalId } });
+        expect((yield* Effect.flip(client.stopTerminal({ params })))._tag).toBe("TerminalNotFound");
+      }),
+  ),
+  15_000,
+);
+
+test(
+  "the run commands of a project run next to each other, each once",
+  withRun(
+    () => "sleep 30",
+    ({ repo }) =>
+      Effect.gen(function* () {
+        const client = yield* apiClient;
+        const start = (runId: string) => client.startRun({ payload: { cwd: repo, runId } });
+        const [first, second] = yield* Effect.all([start("dev"), start("tests")], { concurrency: "unbounded" });
+        expect(second.run).toEqual({ runId: "tests", name: "sleep 30" });
+        expect(yield* start("tests")).toEqual(second);
+        expect((yield* listedIn(repo)).map(({ terminalId }) => terminalId).sort()).toEqual(
+          [first.terminalId, second.terminalId].sort(),
+        );
+        expect([...(yield* (yield* TerminalService).shells).values()].map(({ run }) => run).sort()).toEqual([
+          "Server",
+          "sleep 30",
+        ]);
+        yield* client.stopTerminal({ params: { terminalId: first.terminalId } });
+        expect(yield* listedIn(repo)).toContainEqual(second);
+        expect((yield* Effect.flip(start("gone")))._tag).toBe("TerminalCreationFailed");
+      }),
+  ),
+  15_000,
+);
+
+test(
+  "stopping a run ends what it has put in the background, and what ignores being stopped",
+  withRun(
+    (dir) => `(while :; do echo tick >> ${dir}/background; sleep 0.05; done) & echo $! > ${dir}/pid; wait`,
+    ({ baseDir, repo, setRun }) =>
+      Effect.gen(function* () {
+        const client = yield* apiClient;
+        const pid = () => Number(existsSync(join(baseDir, "pid")) ? readFileSync(join(baseDir, "pid"), "utf8") : 0);
+        const first = yield* client.startRun({ payload: { cwd: repo, runId: "dev" } });
+        yield* until(() => pid() > 0);
+        const background = pid();
+        yield* client.stopTerminal({ params: { terminalId: first.terminalId } });
+        yield* until(() => !isRunning(background));
+
+        rmSync(join(baseDir, "pid"));
+        yield* setRun(`trap '' INT TERM HUP; echo $$ > ${baseDir}/pid; while :; do sleep 0.05; done`);
+        const second = yield* client.startRun({ payload: { cwd: repo, runId: "dev" } });
+        yield* until(() => pid() > 0);
+        yield* client.closeTerminal({ params: { terminalId: second.terminalId } });
+        expect(isRunning(pid())).toBe(false);
+        expect(yield* listedIn(repo)).toEqual([]);
+      }),
+  ),
+  20_000,
+);
+
+test(
+  "a run needs a command, and each that starts or ends is told of",
+  withRun(
+    () => "",
+    ({ repo, setRun }) =>
+      Effect.gen(function* () {
+        const client = yield* apiClient;
+        expect(yield* Effect.flip(client.startRun({ payload: { cwd: repo, runId: "dev" } }))).toMatchObject({
+          _tag: "TerminalCreationFailed",
+          message: "実行コマンドが設定されていません",
+        });
+        const updates = yield* (yield* TerminalService).updates.pipe(
+          Stream.take(2),
+          Stream.runCollect,
+          Effect.forkChild({ startImmediately: true }),
+        );
+        yield* Effect.sleep("20 millis");
+        yield* setRun("true");
+        yield* client.startRun({ payload: { cwd: repo, runId: "dev" } });
+        const update = { _tag: "TerminalsUpdated", cwd: repo } as const;
+        expect(yield* Fiber.join(updates).pipe(Effect.timeout("5 seconds"))).toEqual([update, update]);
+        expect(yield* listedIn(repo)).toMatchObject([{ status: "exited", exitCode: 0 }]);
+      }),
+  ),
+  15_000,
+);

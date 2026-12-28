@@ -14,6 +14,9 @@ const environment = Config.all({
   token: Config.option(Config.String(CLI_ENV.token)),
 }).pipe(Effect.orDie);
 
+/** Bun gives up on an answer after five minutes, which the teardown of a worktree alone may take. */
+const withoutTimeout: BunFetchRequestInit = { timeout: false };
+
 /** The server that started the agent or terminal this runs in. */
 export class Server extends Context.Service<Server, HttpApiClient.ForApi<typeof CliApi>>()("hiramake/cli/Server") {
   static readonly layer = Layer.effect(
@@ -31,7 +34,10 @@ export class Server extends Context.Service<Server, HttpApiClient.ForApi<typeof 
         ),
       });
     }),
-  ).pipe(Layer.provide(FetchHttpClient.layer));
+  ).pipe(
+    Layer.provide(FetchHttpClient.layer),
+    Layer.provideMerge(Layer.succeed(FetchHttpClient.RequestInit, withoutTimeout)),
+  );
 }
 
 type Failure = { readonly _tag: string; readonly message: string };

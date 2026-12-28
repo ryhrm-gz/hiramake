@@ -5,7 +5,7 @@
  */
 import {
   defaultSettings,
-  defaultWorktreeSetup,
+  defaultProjectCommands,
   type Delegate,
   emptyWorkspace,
   type FoundThread,
@@ -47,7 +47,7 @@ export const makeProject = (cwd: string, overrides: Partial<ProjectState> = {}):
   projectId: cwd,
   cwd,
   branch: "main",
-  worktreeSetup: defaultWorktreeSetup,
+  commands: defaultProjectCommands,
   addedSeq: 1,
   removed: false,
   ...overrides,

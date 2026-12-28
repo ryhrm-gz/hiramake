@@ -287,7 +287,7 @@ test("App starts a shell for each terminal's tab, keeps it while the panel is cl
   await Effect.gen(function* () {
     const play = yield* HtmlPlay.make(AppLiveTerm, {});
     const buttons = (state: { readonly open: boolean; readonly terminalRunning: boolean }) =>
-      ShowPanelButtons({ state: { full: false, ...state } });
+      ShowPanelButtons({ state: { full: false, runs: [], ...state } });
     yield* play.expectMount(buttons({ open: false, terminalRunning: false }));
 
     yield* play.mounted(ShowPanelButtons, togglePanel);

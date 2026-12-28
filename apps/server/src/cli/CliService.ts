@@ -71,6 +71,14 @@ const reasonOf = (err: ServiceError): string => {
       const name = err.provider === "claude" ? "Claude Code" : "Antigravity CLI";
       return `${name} is not installed`;
     }
+    case "WorktreeTeardownFailed":
+      return [
+        `The project's teardown command failed, so the worktree was not removed: ${err.path}`,
+        err.message,
+        err.output.trim(),
+      ]
+        .filter((line) => line !== "")
+        .join("\n");
     case "WorktreeCreationFailed":
     case "WorktreeRemovalFailed":
       return err.message;

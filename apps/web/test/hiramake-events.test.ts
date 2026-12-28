@@ -11,7 +11,7 @@ import {
   type WorkspaceState,
 } from "@hiramake/protocol";
 import { HiramakeClient } from "../src/services/HiramakeClient";
-import { EventsDisconnected, type EventStreamItem, HiramakeEvents, type RepositoryUpdate } from "../src/services/HiramakeEvents";
+import { EventsDisconnected, type EventStreamItem, HiramakeEvents, type FolderUpdate } from "../src/services/HiramakeEvents";
 import { ServerConnection } from "../src/services/ServerConnection";
 import { EventFeed } from "../src/services/EventFeed";
 import { LiveThread } from "../src/state/LiveThread";
@@ -19,12 +19,14 @@ import { gitChangeOf, LiveWorkspace, type RunningTools } from "../src/state/Live
 import { WorktreeFileContent, WorktreeFileList } from "../src/services/FileQueries";
 import { WorktreeGitStatus } from "../src/services/GitQueries";
 import { LivePullRequest } from "../src/services/PullRequestQueries";
+import { WorktreeTerminals } from "../src/services/TerminalQueries";
 import { makeGitStatus } from "../src/fixtures/git";
 import type { TimelineItem } from "../src/state/Timeline";
 import { workbenchConnection } from "../src/fixtures/connection";
 
 const pulled = { _tag: "GitRefsUpdated" } as const;
 const pullRequestUpdated = { _tag: "PullRequestUpdated", path: "/tmp/repo" } as const;
+const terminalsUpdated = { _tag: "TerminalsUpdated", cwd: "/tmp/repo" } as const;
 
 const stored1: StoredEvent = {
   seq: 1,
@@ -75,7 +77,7 @@ const eventsServer = (messages: ReadonlyArray<unknown>, status = 200) => {
 
 /** What `HiramakeEvents` gives from the server at `url` until it fails, why it did, and whether the token was refused. */
 const follow = async (url: string) => {
-  const items: Array<EventStreamItem | RepositoryUpdate> = [];
+  const items: Array<EventStreamItem | FolderUpdate> = [];
   let refused = 0;
   const connection = Layer.succeed(ServerConnection, {
     url,
@@ -131,7 +133,7 @@ test("HiramakeEvents fails with EventsDisconnected when the server refuses or is
 });
 
 /** Stands in for the connection to the server: each connection gives its `items`, then drops, the last one excepted. */
-const connections = (...connections: ReadonlyArray<ReadonlyArray<EventStreamItem | RepositoryUpdate>>) => {
+const connections = (...connections: ReadonlyArray<ReadonlyArray<EventStreamItem | FolderUpdate>>) => {
   let connected = 0;
   return Layer.succeed(
     HiramakeEvents,
@@ -413,6 +415,24 @@ test("LiveWorkspace reads the pull request again that the server tells of", asyn
     yield* Effect.repeat(TestClock.adjust("50 millis"), { times: 2 });
     expect(reads).toEqual(["/tmp/repo", "/tmp/other", "/tmp/repo"]);
   }).pipe(Effect.scoped, Effect.provide(Layer.merge(workspaceLayer(layer), pullRequests)), Effect.runPromise);
+});
+
+test("LiveWorkspace reads the terminals again of the folder that the server tells of", async () => {
+  const reads: Array<string> = [];
+  const layer = connections([snapshot(stored1, stored2), terminalsUpdated]);
+  const terminals = WorktreeTerminals.toLayer(({ path }) => Effect.sync(() => (reads.push(path), [])));
+
+  await Effect.gen(function* () {
+    for (const path of ["/tmp/repo", "/tmp/other"]) {
+      yield* WorktreeTerminals.changes({ path }).pipe(Stream.runDrain, Effect.forkChild);
+      yield* WorktreeTerminals.get({ path });
+    }
+    expect(reads).toEqual(["/tmp/repo", "/tmp/other"]);
+    const workspace = yield* LiveWorkspace;
+    yield* workspace({}).pipe(Stream.runDrain, Effect.forkChild);
+    yield* Effect.repeat(TestClock.adjust("50 millis"), { times: 2 });
+    expect(reads).toEqual(["/tmp/repo", "/tmp/other", "/tmp/repo"]);
+  }).pipe(Effect.scoped, Effect.provide(Layer.merge(workspaceLayer(layer), terminals)), Effect.runPromise);
 });
 
 test("LiveWorkspace reads the files again that a tool may have written", async () => {

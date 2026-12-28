@@ -67,7 +67,7 @@ const ownersOf = (processes: ReadonlyArray<FakeProcess>) => {
     samples: table.list(),
     appPid: APP,
     serverPid: SERVER,
-    shells: new Map([[300, { terminalId: "terminal-1", cwd: "/repo" }]]),
+    shells: new Map([[300, { terminalId: "terminal-1", cwd: "/repo", run: null }]]),
     callerOf: (token) => callers[token],
     workspace,
   });
@@ -97,7 +97,7 @@ test("a process belongs to the tab it was started in, else to the worktree it ru
     { pid: 600, parentPid: SERVER, name: "claude", token: "thread-gone", cwd: "/repo" },
   ]);
   const thread = { _tag: "Thread", threadId: "t1" } as const;
-  const terminal = { _tag: "Terminal", terminalId: "terminal-1", cwd: "/repo" } as const;
+  const terminal = { _tag: "Terminal", terminalId: "terminal-1", cwd: "/repo", run: null } as const;
   expect(owners).toEqual({
     [APP]: { _tag: "App", part: "window" },
     [SERVER]: { _tag: "App", part: "server" },
@@ -135,8 +135,7 @@ test("what was left behind and WebKit's processes are found by the app that is r
 });
 
 test("the arguments and the environment of a process are told apart, also with empty ones", () => {
-  const block = (count: number, text: string) =>
-    new Uint8Array([count, 0, 0, 0, ...new TextEncoder().encode(text)]);
+  const block = (count: number, text: string) => new Uint8Array([count, 0, 0, 0, ...new TextEncoder().encode(text)]);
   expect(parseProcessArgs(block(3, "/bin/node\0\0\0\0node\0\0--x=é\0A=1\0B=2\0\0junk\0"))).toEqual({
     args: ["node", "", "--x=é"],
     env: ["A=1", "B=2"],
@@ -145,7 +144,9 @@ test("the arguments and the environment of a process are told apart, also with e
   expect(parseProcessArgs(new Uint8Array())).toEqual({ args: [], env: [] });
 
   expect(processName("/bin/zsh", ["-zsh"], "zsh")).toBe("zsh");
-  expect(processName("/Users/me/.local/share/claude/versions/2.1.354", ["/Users/me/bin/claude"], "2.1.354")).toBe("claude");
+  expect(processName("/Users/me/.local/share/claude/versions/2.1.354", ["/Users/me/bin/claude"], "2.1.354")).toBe(
+    "claude",
+  );
   expect(processName("", [], "sudo")).toBe("sudo");
 });
 
@@ -196,7 +197,7 @@ test("the server tells what a terminal and what an agent left behind use", async
           Effect.tap(({ pid }) => Effect.sync(() => started.push(pid))),
         );
       const inTerminal = yield* processWith("busy", ({ usage }) => usage !== null && usage.cpuPercent > 5);
-      expect(inTerminal.owner).toEqual({ _tag: "Terminal", terminalId: "terminal-1", cwd: repo });
+      expect(inTerminal.owner).toEqual({ _tag: "Terminal", terminalId: "terminal-1", cwd: repo, run: null });
       expect(inTerminal.parentPid).not.toBeNull();
       const left = yield* processWith("left", ({ parentPid }) => parentPid === null);
       expect(left.owner).toEqual({ _tag: "Worktree", path: repo });

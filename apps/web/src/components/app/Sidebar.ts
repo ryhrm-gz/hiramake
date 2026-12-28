@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Mount, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { hasWorktreeSetup, orderedProjects } from "@hiramake/protocol";
+import { orderedProjects } from "@hiramake/protocol";
 import { SidebarAction, type SidebarProjectItem, SidebarState } from "@hiramake/protocol/window";
 import {
   basenameOf,
@@ -57,7 +57,7 @@ export function buildSidebarState(options: {
                 runningCount: threads.filter((thread) => thread.status === "running").length,
                 approvalCount: projectPendingApprovalCount(threads),
                 unreadCount: unreadThreadCount(threads, watchedThread),
-                hasSetup: entry.worktreeId !== null && hasWorktreeSetup(project.worktreeSetup),
+                hasSetup: entry.worktreeId !== null && project.commands.setup !== "",
                 setupStatus: entry.setup?.status ?? null,
                 deleting: model.removingWorktrees.includes(entry.path),
               };

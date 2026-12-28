@@ -1,17 +1,15 @@
 import { Context, Effect, FileSystem, Layer, Semaphore } from "effect";
 import {
   type AppEvent,
-  defaultWorktreeSetup,
-  hasWorktreeSetup,
   InvalidProjectPath,
   normalizeCwd,
   placeAt,
+  type ProjectCommands,
   ProjectFolderExists,
   ProjectNeedsGit,
   ProjectNotFound,
   ProjectSetupFailed,
   type WorkspaceState,
-  type WorktreeSetup,
 } from "@hiramake/protocol";
 import { EventStore } from "../store/EventStore";
 import { Git } from "../git/Git";
@@ -51,10 +49,11 @@ export class ProjectService extends Context.Service<
       cwd: string,
     ): Effect.Effect<{ cwd: string; seq: number }, InvalidProjectPath | ProjectFolderExists | ProjectSetupFailed>;
     removeProject(cwd: string): Effect.Effect<void, ProjectNotFound | InvalidProjectPath>;
-    updateWorktreeSetup(
+    /** A command of only blanks is saved as none. */
+    updateCommands(
       cwd: string,
-      worktreeSetup: WorktreeSetup,
-    ): Effect.Effect<{ worktreeSetup: WorktreeSetup }, ProjectNotFound | InvalidProjectPath>;
+      commands: ProjectCommands,
+    ): Effect.Effect<{ commands: ProjectCommands }, ProjectNotFound | InvalidProjectPath>;
   }
 >()("hiramake/server/ProjectService") {
   static readonly layer = Layer.effect(
@@ -139,17 +138,22 @@ export class ProjectService extends Context.Service<
         Semaphore.withPermits(lock, 1),
       );
 
-      const updateWorktreeSetup = Effect.fn("ProjectService.updateWorktreeSetup")(
-        function* (rawCwd: string, rawSetup: WorktreeSetup) {
+      const updateCommands = Effect.fn("ProjectService.updateCommands")(
+        function* (rawCwd: string, { setup, runs, teardown }: ProjectCommands) {
           const { projectId } = yield* listedProject(yield* store.workspace, rawCwd);
-          const worktreeSetup = hasWorktreeSetup(rawSetup) ? rawSetup : defaultWorktreeSetup;
-          yield* store.append({ _tag: "ProjectWorktreeSetupUpdated", projectId, worktreeSetup });
-          return { worktreeSetup };
+          const orNone = (command: string) => (command.trim() === "" ? "" : command);
+          const commands = {
+            setup: orNone(setup),
+            runs: runs.map((run) => ({ ...run, command: orNone(run.command) })),
+            teardown: orNone(teardown),
+          };
+          yield* store.append({ _tag: "ProjectCommandsUpdated", projectId, commands });
+          return { commands };
         },
         Semaphore.withPermits(lock, 1),
       );
 
-      return ProjectService.of({ addProject, createProject, removeProject, updateWorktreeSetup });
+      return ProjectService.of({ addProject, createProject, removeProject, updateCommands });
     }),
   );
 }

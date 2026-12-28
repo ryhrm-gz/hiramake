@@ -6,6 +6,7 @@ import { OpenTerminal } from "../../services/TerminalQueries";
 import { CenterState, LoadingState } from "../kit/CenterState";
 import { paneErrorClass } from "../files/lib/styles";
 import { buttonClass } from "../kit/lib/styles";
+import { terminalScrollbarClass } from "./lib/styles";
 import { AttachTerminal } from "./lib/TerminalMounts";
 import { TerminalPanelEvents, TerminalPanelMessage, TerminalPanelModel } from "./lib/TerminalPanelModel";
 
@@ -18,13 +19,6 @@ const openTerminal = (props: { readonly terminalId: string; readonly cwd: string
       onFailure: (err) => TerminalPanelMessage.FailedOpenTerminal({ message: err.message }),
     }),
   );
-
-/**
- * xterm's scrollbar as a thin pill: the slider keeps its 14px to be grabbed by, and is only filled inside its border.
- * xterm sets its `background` in a stylesheet of its own, which would undo the clip.
- */
-const scrollbarClass =
-  "[&_.slider]:rounded-full [&_.slider]:border-4 [&_.slider]:border-transparent [&_.slider]:bg-clip-padding!";
 
 /**
  * One terminal, in a tab of its own. Its shell starts when the tab is first shown, and runs on while another is. The
@@ -92,7 +86,7 @@ export const TerminalPanelNoDeps = Html.component({
             opened > 0
               ? h.div
                   .key(`xterm:${opened}`)
-                  .class("flex-1 min-h-0 overflow-hidden size-full", scrollbarClass)
+                  .class("flex-1 min-h-0 overflow-hidden size-full", terminalScrollbarClass)
                   .onMount(
                     AttachTerminal({ terminalId, takesKeyboard }).pipe(
                       Mount.map((event) => TerminalPanelMessage.TerminalMounted({ event })),

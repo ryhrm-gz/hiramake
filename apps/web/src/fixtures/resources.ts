@@ -23,7 +23,7 @@ export const makeProcess = (
 const app = (part: "window" | "server" | "helper") => ({ _tag: "App", part }) as const;
 const feat = { _tag: "Thread", threadId: "t-feat" } as const;
 const main = { _tag: "Thread", threadId: "t-main" } as const;
-const terminal = { _tag: "Terminal", terminalId: "terminal-1", cwd: FIXTURE_CWD } as const;
+const terminal = { _tag: "Terminal", terminalId: "terminal-1", cwd: FIXTURE_CWD, run: null } as const;
 
 export const sampleProcesses: ReadonlyArray<ResourceProcess> = [
   makeProcess(100, "hiramake", app("window"), { cpu: 1.4, mb: 96 }),

@@ -40,6 +40,8 @@ enum MainMenu {
           [
             item(.toggleSidebar), item(.togglePanel), item(.toggleFullPanel), item(.toggleTerminal),
             .separator(),
+            item(.toggleRun),
+            .separator(),
             item(.reload),
             item("フルスクリーンにする", #selector(NSWindow.toggleFullScreen), "f", [.command, .control]),
           ]),

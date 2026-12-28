@@ -12,9 +12,12 @@ import {
   type ConfirmOptions,
   ConfirmRemoveProject,
   ConfirmRemoveWorktree,
+  ConfirmSkipTeardown,
   ConfirmRewindThread,
   CreateProject,
   DiscardWorktree,
+  RemoveWorktree,
+  WorktreeRemovalResult,
   failureMessage,
   formatApiError,
   OpenInEditor,
@@ -34,6 +37,7 @@ const fakeServer = (status: number, body?: unknown) => {
   const requests: Array<{
     readonly method: string;
     readonly path: string;
+    readonly search: string;
     readonly auth: string | undefined;
     readonly body: unknown;
   }> = [];
@@ -47,6 +51,7 @@ const fakeServer = (status: number, body?: unknown) => {
             requests.push({
               method: req.method,
               path: url.pathname,
+              search: url.search,
               auth: req.headers["authorization"],
               body: req.body._tag === "Uint8Array" ? JSON.parse(new TextDecoder().decode(req.body.body)) : undefined,
             });
@@ -114,6 +119,20 @@ describe("confirmations", () => {
 
     const empty = await ask({ threadCount: 0, deleteThreads: true, deleteBranch: true });
     expect(empty.detail).not.toContain("スレッド");
+  });
+
+  test("a failed teardown is shown with the end of its output", async () => {
+    const ask = (output: string) =>
+      asked((dialog) =>
+        ConfirmSkipTeardown.make({ branch: "feat/login", message: "終了コード 1", output }).effect.pipe(
+          Effect.provide(ConfirmSkipTeardown.layer.pipe(Layer.provide(dialog))),
+        ),
+      );
+    const { message, detail } = await ask(Array.from({ length: 20 }, (_, i) => `line ${i}\n`).join(""));
+    expect(message).toBe("クリーンアップに失敗しました。このまま Worktree「feat/login」を削除しますか？");
+    expect(detail).toStartWith("終了コード 1\n\nline 12\n");
+    expect(detail).toEndWith("line 19\n\n続けると、クリーンアップを実行せずに削除します。");
+    expect((await ask("")).detail).toBe("終了コード 1\n\n続けると、クリーンアップを実行せずに削除します。");
   });
 
   test("deleting a thread shortens a long title by characters, and warns of a running turn", async () => {
@@ -255,6 +274,25 @@ describe("requests to the server", () => {
     ]);
   });
 
+  test("RemoveWorktree tells of a teardown that failed, and leaves it out when told to", async () => {
+    const remove = (server: ReturnType<typeof fakeServer>, skipTeardown: boolean) =>
+      Effect.runPromise(
+        RemoveWorktree.make({ path: "/wt", skipTeardown }).effect.pipe(
+          Effect.provide(RemoveWorktree.layer.pipe(Layer.provide(server.layer))),
+        ),
+      );
+    const failing = fakeServer(500, { _tag: "WorktreeTeardownFailed", path: "/wt", message: "exit 1", output: "busy" });
+    expect(await remove(failing, false)).toEqual(
+      WorktreeRemovalResult.TeardownFailed({ message: "exit 1", output: "busy" }),
+    );
+    const removing = fakeServer(200, {});
+    expect(await remove(removing, true)).toEqual(WorktreeRemovalResult.Removed({ branchError: null }));
+    expect([failing, removing].map(({ requests }) => requests[0]?.search)).toEqual([
+      "?path=%2Fwt",
+      "?path=%2Fwt&skipTeardown=true",
+    ]);
+  });
+
   test("DiscardWorktree tells a worktree in use from one that could not be removed", async () => {
     const discard = (server: ReturnType<typeof fakeServer>) =>
       DiscardWorktree.make({ path: "/wt" }).effect.pipe(
@@ -262,7 +300,7 @@ describe("requests to the server", () => {
       );
     expect(
       await Effect.runPromise(discard(fakeServer(409, { _tag: "WorktreeInUse", path: "/wt", use: "changes" }))),
-    ).toEqual({ kept: "changes", branchError: null });
+    ).toEqual(WorktreeRemovalResult.InUse({ use: "changes" }));
     const failed = fakeServer(500, { _tag: "WorktreeRemovalFailed", path: "/wt", message: "fatal: locked" });
     expect((await Effect.runPromise(Effect.flip(discard(failed)))).message).toBe(
       "Worktree を削除できませんでした: fatal: locked",

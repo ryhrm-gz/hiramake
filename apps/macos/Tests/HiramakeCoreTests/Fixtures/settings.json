@@ -41,7 +41,7 @@
       "projectId": "p1",
       "cwd": "/code/app",
       "branch": "main",
-      "worktreeSetup": { "setupCommand": "bun install" },
+      "commands": { "setup": "bun install", "runs": [{ "runId": "r1", "name": "Dev", "command": "bun dev" }], "teardown": "docker compose down" },
       "addedSeq": 1,
       "removed": false
     }

@@ -5,8 +5,9 @@
  *   Events:   GET /events (Server-Sent Events). The data of each is an EventMessage as JSON
  *
  * `/events` first sends a `Snapshot`, the projects, worktrees, threads and settings as they are, and then every
- * event as it happens, with a `GitRefsUpdated` when the server has pulled a main worktree or fetched a remote, and a
- * `PullRequestUpdated` when GitHub tells something new of a worktree's pull request.
+ * event as it happens, with a `GitRefsUpdated` when the server has pulled a main worktree or fetched a remote, a
+ * `PullRequestUpdated` when GitHub tells something new of a worktree's pull request, and a `TerminalsUpdated` when a
+ * terminal or a run has started or ended.
  * What was said and done in one thread is at `GET /threads/:threadId/events`.
  * `/events?threadId=` has one thread's events instead: those after `after`, then each as it happens.
  *
@@ -591,18 +592,38 @@ export const ContextCompacted = Schema.TaggedStruct("ContextCompacted", {
 /** The message that has an agent compact the conversation. Each takes it as a command. */
 export const COMPACT_COMMAND = "/compact";
 
-/** What the server runs for a project right after it creates a worktree for it. */
-export const WorktreeSetup = Schema.Struct({
-  /** Shell command (may be multi-line) run in the new worktree. Empty for none. */
-  setupCommand: Schema.String,
+/** One of a project's run commands, which the user starts and stops, as a development server. */
+export const RunCommand = Schema.Struct({
+  /** Stays the same when the rest is changed. */
+  runId: Schema.NonEmptyString,
+  /** Empty for one that goes by its command. */
+  name: Schema.String,
+  /** Empty while there is none yet, which can't be started. */
+  command: Schema.String,
 });
-export type WorktreeSetup = typeof WorktreeSetup.Type;
+export type RunCommand = typeof RunCommand.Type;
 
-export const defaultWorktreeSetup: WorktreeSetup = {
-  setupCommand: "",
-};
+/** What the user calls a run command. */
+export const RunName = Schema.Struct({ runId: Schema.String, name: Schema.String });
+export type RunName = typeof RunName.Type;
 
-export const hasWorktreeSetup = ({ setupCommand }: WorktreeSetup): boolean => setupCommand.trim() !== "";
+export const runNameOf = ({ runId, name, command }: RunCommand): RunName => ({
+  runId,
+  name: name.trim() || (command.trim().split("\n")[0] ?? ""),
+});
+
+/** The shell commands of a project, each of which may have many lines. Empty for none. */
+export const ProjectCommands = Schema.Struct({
+  /** Run in a worktree right after it is created. */
+  setup: Schema.String,
+  /** Each run in a worktree or the project's folder when the user starts it, in the order they are shown. */
+  runs: Schema.Array(RunCommand),
+  /** Run in a worktree right before it is removed. */
+  teardown: Schema.String,
+});
+export type ProjectCommands = typeof ProjectCommands.Type;
+
+export const defaultProjectCommands: ProjectCommands = { setup: "", runs: [], teardown: "" };
 
 export const WorktreeSetupStatus = Schema.Literals(["running", "completed", "failed"]);
 
@@ -631,10 +652,10 @@ export const ProjectBranchChanged = Schema.TaggedStruct("ProjectBranchChanged", 
   projectId: Schema.String,
   branch: Schema.NullOr(Schema.String),
 });
-/** The project's automatic worktree setup was changed. */
-export const ProjectWorktreeSetupUpdated = Schema.TaggedStruct("ProjectWorktreeSetupUpdated", {
+/** The commands of the project were changed. */
+export const ProjectCommandsUpdated = Schema.TaggedStruct("ProjectCommandsUpdated", {
   projectId: Schema.String,
-  worktreeSetup: WorktreeSetup,
+  commands: ProjectCommands,
 });
 
 /** A git worktree created for a project. */
@@ -1119,7 +1140,7 @@ export const AppEvent = Schema.Union([
   ProjectAdded,
   ProjectRemoved,
   ProjectBranchChanged,
-  ProjectWorktreeSetupUpdated,
+  ProjectCommandsUpdated,
   WorktreeCreated,
   WorktreeSetupStarted,
   WorktreeSetupCompleted,
@@ -1208,8 +1229,7 @@ export const ProjectState = Schema.Struct({
   cwd: Schema.String,
   /** Branch checked out in the project folder; null for a detached HEAD, and until it is known. */
   branch: Schema.NullOr(Schema.String),
-  /** What to run after a worktree is created for this project. */
-  worktreeSetup: WorktreeSetup,
+  commands: ProjectCommands,
   addedSeq: Schema.Int,
   /** Not listed, but kept for its threads and worktrees, which come back with it. */
   removed: Schema.Boolean,
@@ -1457,7 +1477,7 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
       projectId,
       cwd,
       branch,
-      worktreeSetup: previous?.worktreeSetup ?? defaultWorktreeSetup,
+      commands: previous?.commands ?? defaultProjectCommands,
       addedSeq: seq,
       removed: false,
     });
@@ -1473,9 +1493,9 @@ export const applyStoredEvent = (state: WorkspaceState, stored: StoredEvent): Wo
     return { ...state, lastSeq: seq, projects: changed(state.projects, projectId, { branch }) };
   }
 
-  if (event._tag === "ProjectWorktreeSetupUpdated") {
-    const { projectId, worktreeSetup } = event;
-    return { ...state, lastSeq: seq, projects: changed(state.projects, projectId, { worktreeSetup }) };
+  if (event._tag === "ProjectCommandsUpdated") {
+    const { projectId, commands } = event;
+    return { ...state, lastSeq: seq, projects: changed(state.projects, projectId, { commands }) };
   }
 
   if (event._tag === "WorktreeCreated") {
@@ -1625,8 +1645,18 @@ export type GitRefsUpdated = typeof GitRefsUpdated.Type;
 export const PullRequestUpdated = Schema.TaggedStruct("PullRequestUpdated", { path: Schema.String });
 export type PullRequestUpdated = typeof PullRequestUpdated.Type;
 
+/** A terminal or a run in the folder `cwd` has started or ended. Not in the log, as they end with the server. */
+export const TerminalsUpdated = Schema.TaggedStruct("TerminalsUpdated", { cwd: Schema.String });
+export type TerminalsUpdated = typeof TerminalsUpdated.Type;
+
 /** What each message of `/events` carries. */
-export const EventMessage = Schema.Union([StoredEvent, Snapshot, GitRefsUpdated, PullRequestUpdated]);
+export const EventMessage = Schema.Union([
+  StoredEvent,
+  Snapshot,
+  GitRefsUpdated,
+  PullRequestUpdated,
+  TerminalsUpdated,
+]);
 export type EventMessage = typeof EventMessage.Type;
 
 // Notifications: what the app tells the user of while they look elsewhere
@@ -1798,6 +1828,13 @@ export class WorktreeRemovalFailed extends Schema.TaggedError<WorktreeRemovalFai
   { httpApiStatus: 500 },
 ) {}
 
+/** The project's teardown command did not end well in the worktree, which is therefore still there. */
+export class WorktreeTeardownFailed extends Schema.TaggedError<WorktreeTeardownFailed>()(
+  "WorktreeTeardownFailed",
+  { path: Schema.String, message: Schema.String, output: Schema.String },
+  { httpApiStatus: 500 },
+) {}
+
 /** Why a worktree is not an unused one: it has threads, or uncommitted changes or commits of its own. */
 export const WorktreeUse = Schema.Literals(["threads", "changes"]);
 export type WorktreeUse = typeof WorktreeUse.Type;
@@ -1949,7 +1986,11 @@ export type TerminalStatus = typeof TerminalStatus.Type;
 export const TerminalInfo = Schema.Struct({
   terminalId: Schema.String,
   cwd: Schema.String,
+  /** The run command that runs in it, instead of a shell, as it was called then. A folder has one of each at most. */
+  run: Schema.NullOr(RunName),
   status: TerminalStatus,
+  /** Null while it runs, and if a signal ended it, as when it was stopped. */
+  exitCode: Schema.NullOr(Schema.Int),
 });
 export type TerminalInfo = typeof TerminalInfo.Type;
 
@@ -1976,7 +2017,12 @@ export const TerminalServerMessage = Schema.Union([
 /** What a process works for: a tab, else the worktree it runs in, else hiramake itself. */
 export const ResourceOwner = Schema.Union([
   Schema.TaggedStruct("Thread", { threadId: Schema.String }),
-  Schema.TaggedStruct("Terminal", { terminalId: Schema.String, cwd: Schema.String }),
+  /** `run`: what the run command is called that runs in it, instead of a shell. */
+  Schema.TaggedStruct("Terminal", {
+    terminalId: Schema.String,
+    cwd: Schema.String,
+    run: Schema.NullOr(Schema.String),
+  }),
   /** No tab's, as the worktree's setup, or what is left of a terminal that was closed. */
   Schema.TaggedStruct("Worktree", { path: Schema.String }),
   /** The app, its server, and what either has others do, as the system's processes that draw the page. */
@@ -2194,13 +2240,13 @@ class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true }).add(
     success: HttpApiSchema.NoContent,
     error: [ProjectNotFound, InvalidProjectPath],
   }),
-  /** Sets the command run right after a worktree is created for the project. */
-  HttpApiEndpoint.put("updateProjectWorktreeSetup", "/projects/worktree-setup", {
+  /** Sets the project's commands. One of only blanks is none. */
+  HttpApiEndpoint.put("updateProjectCommands", "/projects/commands", {
     payload: Schema.Struct({
       cwd: Schema.NonEmptyString,
-      worktreeSetup: WorktreeSetup,
+      commands: ProjectCommands,
     }),
-    success: Schema.Struct({ worktreeSetup: WorktreeSetup }),
+    success: Schema.Struct({ commands: ProjectCommands }),
     error: [ProjectNotFound, InvalidProjectPath],
   }),
   HttpApiEndpoint.post("createWorktree", "/projects/worktrees", {
@@ -2214,16 +2260,17 @@ class ProjectsApi extends HttpApiGroup.make("projects", { topLevel: true }).add(
     success: HttpApiSchema.NoContent,
     error: [WorktreeNotFound],
   }),
+  /** Runs the project's teardown command first, unless told not to, and removes nothing if that fails. */
   HttpApiEndpoint.delete("removeWorktree", "/projects/worktrees", {
-    query: { path: Schema.NonEmptyString },
+    query: { path: Schema.NonEmptyString, skipTeardown: Schema.optional(Schema.Literal("true")) },
     success: WorktreeRemoval,
-    error: [WorktreeNotFound, WorktreeRemovalFailed],
+    error: [WorktreeNotFound, WorktreeTeardownFailed, WorktreeRemovalFailed],
   }),
-  /** Removes a worktree nothing was done in, and refuses any other. */
+  /** Removes a worktree nothing was done in, after its teardown, and refuses any other. */
   HttpApiEndpoint.post("discardWorktree", "/projects/worktrees/discard", {
     payload: Schema.Struct({ path: Schema.NonEmptyString }),
     success: WorktreeRemoval,
-    error: [WorktreeNotFound, WorktreeInUse, WorktreeRemovalFailed],
+    error: [WorktreeNotFound, WorktreeInUse, WorktreeTeardownFailed, WorktreeRemovalFailed],
   }),
 ) {}
 
@@ -2432,6 +2479,18 @@ class TerminalsApi extends HttpApiGroup.make("terminals", { topLevel: true }).ad
     }),
     success: TerminalInfo,
     error: [WorktreeNotFound, TerminalCreationFailed],
+  }),
+  /** Starts one of the project's run commands in the folder, unless it already runs there. */
+  HttpApiEndpoint.post("startRun", "/terminals/run", {
+    payload: Schema.Struct({ cwd: Schema.NonEmptyString, runId: Schema.NonEmptyString }),
+    success: TerminalInfo,
+    error: [WorktreeNotFound, TerminalCreationFailed],
+  }),
+  /** Ends what runs in it, as Ctrl+C does, and answers once it has. Its output stays until it is closed. */
+  HttpApiEndpoint.post("stopTerminal", "/terminals/:terminalId/stop", {
+    params: { terminalId: Schema.String },
+    success: HttpApiSchema.NoContent,
+    error: TerminalNotFound,
   }),
   HttpApiEndpoint.delete("closeTerminal", "/terminals/:terminalId", {
     params: { terminalId: Schema.String },

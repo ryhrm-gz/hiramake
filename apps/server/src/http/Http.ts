@@ -136,10 +136,11 @@ const ProjectsHandlers = HttpApiBuilder.group(
       addProject: ({ payload }) => projects.addProject(payload.cwd, { initGit: payload.initGit }),
       createProject: ({ payload }) => projects.createProject(payload.cwd),
       removeProject: ({ query }) => projects.removeProject(query.cwd),
-      updateProjectWorktreeSetup: ({ payload }) => projects.updateWorktreeSetup(payload.cwd, payload.worktreeSetup),
+      updateProjectCommands: ({ payload }) => projects.updateCommands(payload.cwd, payload.commands),
       createWorktree: ({ payload }) => worktrees.createWorktree(payload.projectCwd),
       runWorktreeSetup: ({ payload }) => setup.run(payload.path),
-      removeWorktree: ({ query }) => worktrees.removeWorktree(query.path),
+      removeWorktree: ({ query }) =>
+        worktrees.removeWorktree(query.path, { skipTeardown: query.skipTeardown === "true" }),
       discardWorktree: ({ payload }) => worktrees.discardWorktree(payload.path),
     });
   }),
@@ -233,6 +234,8 @@ const TerminalsHandlers = HttpApiBuilder.group(
     return handlers.handleAll({
       listTerminals: ({ query }) => terminals.list(query.cwd).pipe(Effect.map((list) => ({ terminals: list }))),
       openTerminal: ({ params, payload }) => terminals.open({ ...params, ...payload }),
+      startRun: ({ payload }) => terminals.run(payload.cwd, payload.runId),
+      stopTerminal: ({ params }) => terminals.stop(params.terminalId),
       closeTerminal: ({ params }) => terminals.close(params.terminalId),
     });
   }),
@@ -319,14 +322,16 @@ const EventsQuery = Schema.Struct({
 });
 
 /**
- * Events as Server-Sent Events: GET /events, with a `GitRefsUpdated` when a pull changed git and a `PullRequestUpdated`
- * when GitHub told something new, or GET /events?threadId=...&after=<seq> for one thread's.
+ * Events as Server-Sent Events: GET /events, with a `GitRefsUpdated` when a pull changed git, a `PullRequestUpdated`
+ * when GitHub told something new and a `TerminalsUpdated` when a terminal started or ended, or
+ * GET /events?threadId=...&after=<seq> for one thread's.
  */
 const EventsRoute = HttpRouter.use(
   Effect.fnUntraced(function* (router) {
     const store = yield* EventStore;
     const mainWorktrees = yield* MainWorktreeSync;
     const pullRequests = yield* PullRequestService;
+    const terminals = yield* TerminalService;
     const streams = yield* EventStreams;
 
     yield* router.add(
@@ -336,7 +341,11 @@ const EventsRoute = HttpRouter.use(
         const query = yield* HttpServerRequest.schemaSearchParams(EventsQuery);
         const messages =
           query.threadId === undefined
-            ? Stream.merge(store.stream, Stream.merge(mainWorktrees.updates, pullRequests.updates))
+            ? store.stream.pipe(
+                Stream.merge(mainWorktrees.updates),
+                Stream.merge(pullRequests.updates),
+                Stream.merge(terminals.updates),
+              )
             : store.threadStream(query.threadId, query.after ?? 0);
         return eventStream(streams, messages, EventMessage);
       }).pipe(

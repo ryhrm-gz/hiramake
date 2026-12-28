@@ -1,10 +1,12 @@
 import { homedir } from "node:os";
-import { Context, Effect, FileSystem, Layer, Option, Predicate, Queue, Schema, Scope } from "effect";
+import { Context, Effect, FileSystem, Layer, Option, Predicate, PubSub, Queue, Schema, Scope, Stream } from "effect";
 import type { Socket } from "effect/socket";
 import * as SocketMod from "effect/socket/Socket";
 import {
   normalizeCwd,
   placeAt,
+  type RunName,
+  runNameOf,
   TERMINAL_READ_BYTES,
   TerminalClientMessage,
   TerminalCreationFailed,
@@ -12,9 +14,11 @@ import {
   TerminalNotFound,
   TerminalServerMessage,
   type TerminalStatus,
+  TerminalsUpdated,
   WorktreeNotFound,
 } from "@hiramake/protocol";
 import { CliAccess } from "../cli/CliAccess";
+import { placeVariables, signalGroup, WorktreeShell } from "../projects/worktreeCommand";
 import { EventStore } from "../store/EventStore";
 import { TerminalHistory } from "./TerminalHistory";
 import { userShell } from "./userShell";
@@ -31,9 +35,12 @@ const ATTACH_BYTES = 256 * 1024;
 const CAUGHT_UP_BYTES = 2 * TERMINAL_READ_BYTES;
 const PTY_FLUSH_TIMEOUT_MS = 100;
 const PTY_KILL_TIMEOUT_MS = 300;
+/** How long a run may take to end once it is stopped. The app does not wait for the server for longer than ten seconds. */
+const RUN_KILL_TIMEOUT_MS = 3_000;
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
+/** Of the terminals with a shell: a folder has one of each run command at most. */
 interface TerminalLimitsConfig {
   readonly maxTotal: number;
   readonly maxPerWorktree: number;
@@ -75,9 +82,15 @@ interface Subscriber {
 interface TerminalSession {
   readonly terminalId: string;
   readonly cwd: string;
+  readonly run: RunName | null;
   status: TerminalStatus;
+  exitCode: number | null;
+  /** The user has ended the run. */
+  stopped: boolean;
   closed: boolean;
   readonly proc: Bun.Subprocess;
+  /** Once `status` tells that it has ended, or it was closed. */
+  readonly ended: Promise<void>;
   readonly history: TerminalHistory;
   readonly subscribers: Set<Subscriber>;
 }
@@ -85,9 +98,56 @@ interface TerminalSession {
 const encodeServerMessage = Schema.encodeSync(Schema.fromJsonString(TerminalServerMessage));
 const decodeClientMessage = Schema.decodeUnknownOption(Schema.fromJsonString(TerminalClientMessage));
 
-const toTerminalInfo = ({ terminalId, cwd, status }: TerminalSession): TerminalInfo => ({ terminalId, cwd, status });
+const toTerminalInfo = ({ terminalId, cwd, run, status, exitCode }: TerminalSession): TerminalInfo => ({
+  terminalId,
+  cwd,
+  run,
+  status,
+  exitCode,
+});
 
-/** Manages interactive PTY terminal sessions per project or worktree. */
+const kill = (proc: Bun.Subprocess, signal: NodeJS.Signals): void => {
+  try {
+    proc.kill(signal);
+  } catch {
+    // It has ended.
+  }
+};
+
+const endsWithin = (proc: Bun.Subprocess, ms: number): Promise<boolean> =>
+  Promise.race([proc.exited.then(() => true), Bun.sleep(ms).then(() => false)]);
+
+/** Ends a shell, whose terminal is gone. */
+const hangUp = async (proc: Bun.Subprocess): Promise<void> => {
+  kill(proc, "SIGHUP");
+  if (await endsWithin(proc, PTY_KILL_TIMEOUT_MS)) return;
+  kill(proc, "SIGKILL");
+  await proc.exited;
+};
+
+/**
+ * Ends all that the run command has started, as Ctrl+C does: with that, unlike with SIGTERM, a shell waits for the
+ * command it runs to end.
+ */
+const interruptRun = async (proc: Bun.Subprocess): Promise<void> => {
+  signalGroup(proc.pid, "SIGINT");
+  if (await endsWithin(proc, RUN_KILL_TIMEOUT_MS)) {
+    // What a script has put in the background ignores SIGINT.
+    signalGroup(proc.pid, "SIGTERM");
+    return;
+  }
+  signalGroup(proc.pid, "SIGKILL");
+  await proc.exited;
+};
+
+/** What a shell runs for: a terminal, and the name of the run command in it, if it is not the user's. */
+export interface TerminalShell {
+  readonly terminalId: string;
+  readonly cwd: string;
+  readonly run: string | null;
+}
+
+/** Manages interactive PTY terminal sessions per project or worktree, and the runs of the projects' run commands. */
 export class TerminalService extends Context.Service<
   TerminalService,
   {
@@ -97,13 +157,19 @@ export class TerminalService extends Context.Service<
       readonly terminalId: string;
       readonly cwd: string;
     }): Effect.Effect<TerminalInfo, WorktreeNotFound | TerminalCreationFailed>;
+    /** One of the project's run commands in the folder, started unless it already runs there. */
+    run(cwd: string, runId: string): Effect.Effect<TerminalInfo, WorktreeNotFound | TerminalCreationFailed>;
+    /** Ends what runs in it, and keeps its output. */
+    stop(terminalId: string): Effect.Effect<void, TerminalNotFound>;
     close(terminalId: string): Effect.Effect<void, TerminalNotFound>;
     closeByCwd(cwd: string): Effect.Effect<void>;
     has(terminalId: string): Effect.Effect<boolean>;
-    /** The shells that run, by their process ids. */
-    readonly shells: Effect.Effect<ReadonlyMap<number, { readonly terminalId: string; readonly cwd: string }>>;
+    /** The shells that run, those of the run commands included, by their process ids. */
+    readonly shells: Effect.Effect<ReadonlyMap<number, TerminalShell>>;
     attach(terminalId: string, socket: Socket.Socket): Effect.Effect<void, TerminalNotFound>;
     readonly closeAllSockets: Effect.Effect<void>;
+    /** Tells of each terminal and run that starts or ends from now on. */
+    readonly updates: Stream.Stream<TerminalsUpdated>;
   }
 >()("hiramake/server/TerminalService") {
   static readonly layer = Layer.effect(
@@ -113,10 +179,28 @@ export class TerminalService extends Context.Service<
       const cli = yield* CliAccess;
       const fs = yield* FileSystem.FileSystem;
       const shellConfig = yield* TerminalShellConfig;
+      const runShell = yield* WorktreeShell;
       const limits = yield* TerminalLimits;
+      const pubsub = yield* Effect.acquireRelease(PubSub.unbounded<TerminalsUpdated>(), PubSub.shutdown);
 
       const sessions = new Map<string, TerminalSession>();
       const activeWriters = new Set<Socket.Writer>();
+      /** The runs that are being ended, by `runKey`: until then the same command is not started there again. */
+      const endingRuns = new Map<string, Promise<void>>();
+      const runKey = (cwd: string, runId: string) => `${runId}\n${cwd}`;
+
+      const tellOf = (cwd: string) => PubSub.publishUnsafe(pubsub, TerminalsUpdated.make({ cwd }));
+
+      const endRun = (cwd: string, { runId }: RunName, proc: Bun.Subprocess): Promise<void> => {
+        const key = runKey(cwd, runId);
+        const ending = endingRuns.get(key) ?? interruptRun(proc).finally(() => endingRuns.delete(key));
+        endingRuns.set(key, ending);
+        return ending;
+      };
+
+      /** Ends what runs in the terminal. */
+      const end = ({ cwd, run, proc }: TerminalSession): Promise<void> =>
+        run === null ? hangUp(proc) : endRun(cwd, run, proc);
 
       const resolveTarget = Effect.fnUntraced(function* (rawCwd: string) {
         const cwd = normalizeCwd(rawCwd);
@@ -174,29 +258,11 @@ export class TerminalService extends Context.Service<
           sub.closing = true;
         }
 
+        // Of a run only then, as it may still say something while it ends.
+        if (session.run !== null && session.status === "running") yield* Effect.promise(() => end(session));
         session.proc.terminal?.close();
-
-        if (session.status === "running") {
-          try {
-            session.proc.kill("SIGHUP");
-          } catch {
-            // ignore
-          }
-          yield* Effect.promise(async () => {
-            const outcome = await Promise.race([
-              session.proc.exited.then(() => "exited" as const),
-              Bun.sleep(PTY_KILL_TIMEOUT_MS).then(() => "timeout" as const),
-            ]);
-            if (outcome === "timeout") {
-              try {
-                session.proc.kill("SIGKILL");
-              } catch {
-                // ignore
-              }
-              await session.proc.exited;
-            }
-          });
-        }
+        if (session.run === null && session.status === "running") yield* Effect.promise(() => end(session));
+        tellOf(session.cwd);
       });
 
       const list = (rawCwd?: string) =>
@@ -205,29 +271,19 @@ export class TerminalService extends Context.Service<
           return [...sessions.values()].filter((s) => cwd === undefined || s.cwd === cwd).map(toTerminalInfo);
         });
 
-      const open = Effect.fn("TerminalService.open")(function* (input: {
+      const spawn = Effect.fnUntraced(function* ({
+        terminalId,
+        cwd,
+        run,
+        argv,
+        env,
+      }: {
         readonly terminalId: string;
         readonly cwd: string;
+        readonly run: RunName | null;
+        readonly argv: ReadonlyArray<string>;
+        readonly env?: Readonly<Record<string, string>>;
       }) {
-        const { terminalId } = input;
-        const cwd = yield* resolveTarget(input.cwd);
-
-        const existing = sessions.get(terminalId);
-        if (existing?.status === "running" && existing.cwd === cwd) return toTerminalInfo(existing);
-        const others = [...sessions.values()].filter((s) => s !== existing);
-        if (others.length >= limits.maxTotal) {
-          return yield* new TerminalCreationFailed({
-            cwd,
-            message: `ターミナルの上限（合計 ${limits.maxTotal} 個）に達しました`,
-          });
-        }
-        if (others.filter((s) => s.cwd === cwd).length >= limits.maxPerWorktree) {
-          return yield* new TerminalCreationFailed({
-            cwd,
-            message: `この Worktree のターミナルの上限（${limits.maxPerWorktree} 個）に達しました`,
-          });
-        }
-
         let resolvePtyClosed!: () => void;
         const ptyClosed = new Promise<void>((resolve) => {
           resolvePtyClosed = resolve;
@@ -238,7 +294,7 @@ export class TerminalService extends Context.Service<
 
         const proc = yield* Effect.try({
           try: () =>
-            Bun.spawn([...(shellConfig ?? userShell())], {
+            Bun.spawn([...argv], {
               cwd,
               env: {
                 ...process.env,
@@ -247,6 +303,7 @@ export class TerminalService extends Context.Service<
                 TERM: "xterm-256color",
                 COLORTERM: "truecolor",
                 TERM_PROGRAM: "hiramake",
+                ...env,
               },
               terminal: {
                 ...INITIAL_SIZE,
@@ -268,28 +325,104 @@ export class TerminalService extends Context.Service<
             }),
         });
 
+        const ended = proc.exited.then(async () => {
+          await Promise.race([ptyClosed, Bun.sleep(PTY_FLUSH_TIMEOUT_MS)]);
+          if (session.closed) return;
+          session.status = "exited";
+          session.exitCode = session.stopped ? null : proc.exitCode;
+          session.proc.terminal?.close();
+          const payload = encodeServerMessage({ _tag: "Exited" });
+          for (const sub of session.subscribers) enqueueFrame(sub, { _tag: "Text", data: payload });
+          tellOf(cwd);
+        });
+
         session = {
           terminalId,
           cwd,
+          run,
           status: "running",
+          exitCode: null,
+          stopped: false,
           closed: false,
           proc,
+          ended,
           history: new TerminalHistory(limits.maxScrollbackBytes),
           subscribers: new Set(),
         };
         sessions.set(terminalId, session);
+        tellOf(cwd);
+        return session;
+      });
 
-        void proc.exited.then(async () => {
-          await Promise.race([ptyClosed, Bun.sleep(PTY_FLUSH_TIMEOUT_MS)]);
-          if (session.closed) return;
-          session.status = "exited";
-          session.proc.terminal?.close();
-          const payload = encodeServerMessage({ _tag: "Exited" });
-          for (const sub of session.subscribers) enqueueFrame(sub, { _tag: "Text", data: payload });
-        });
+      const open = Effect.fn("TerminalService.open")(function* (input: {
+        readonly terminalId: string;
+        readonly cwd: string;
+      }) {
+        const { terminalId } = input;
+        const cwd = yield* resolveTarget(input.cwd);
 
+        const existing = sessions.get(terminalId);
+        if (existing !== undefined && existing.run !== null) {
+          return yield* new TerminalCreationFailed({ cwd, message: `「${terminalId}」は実行コマンドが使っています` });
+        }
+        if (existing?.status === "running" && existing.cwd === cwd) return toTerminalInfo(existing);
+        const others = [...sessions.values()].filter((s) => s !== existing && s.run === null);
+        if (others.length >= limits.maxTotal) {
+          return yield* new TerminalCreationFailed({
+            cwd,
+            message: `ターミナルの上限（合計 ${limits.maxTotal} 個）に達しました`,
+          });
+        }
+        if (others.filter((s) => s.cwd === cwd).length >= limits.maxPerWorktree) {
+          return yield* new TerminalCreationFailed({
+            cwd,
+            message: `この Worktree のターミナルの上限（${limits.maxPerWorktree} 個）に達しました`,
+          });
+        }
+
+        const session = yield* spawn({ terminalId, cwd, run: null, argv: shellConfig ?? userShell() });
         if (existing !== undefined) yield* terminateSession(existing);
         return toTerminalInfo(session);
+      });
+
+      const run = Effect.fn("TerminalService.run")(function* (rawCwd: string, runId: string) {
+        const cwd = yield* resolveTarget(rawCwd);
+        // Two at once would want the same port.
+        const key = runKey(cwd, runId);
+        for (let ending = endingRuns.get(key); ending !== undefined; ending = endingRuns.get(key)) {
+          yield* Effect.promise(() => ending!);
+        }
+
+        const place = placeAt(yield* store.workspace, cwd);
+        if (place === undefined) return yield* new WorktreeNotFound({ path: rawCwd });
+        const { project, worktree } = place;
+        const previous = [...sessions.values()].find((session) => session.run?.runId === runId && session.cwd === cwd);
+        if (previous?.status === "running") return toTerminalInfo(previous);
+        const command = project.commands.runs.find((run) => run.runId === runId);
+        if (command === undefined || command.command === "") {
+          return yield* new TerminalCreationFailed({ cwd, message: "実行コマンドが設定されていません" });
+        }
+
+        const session = yield* spawn({
+          terminalId: `run-${crypto.randomUUID()}`,
+          cwd,
+          run: runNameOf(command),
+          argv: [...(runShell ?? userShell("-c")), command.command],
+          env: placeVariables({ projectCwd: project.cwd, path: cwd, branch: (worktree ?? project).branch }),
+        });
+        if (previous !== undefined) yield* terminateSession(previous);
+        return toTerminalInfo(session);
+      });
+
+      const stop = Effect.fn("TerminalService.stop")(function* (terminalId: string) {
+        const session = sessions.get(terminalId);
+        if (session === undefined) return yield* new TerminalNotFound({ terminalId });
+        if (session.status === "exited") return;
+        session.stopped = true;
+        yield* Effect.promise(async () => {
+          await end(session);
+          await session.ended;
+        });
       });
 
       const close = Effect.fn("TerminalService.close")(function* (terminalId: string) {
@@ -303,7 +436,8 @@ export class TerminalService extends Context.Service<
       const closeByCwd = Effect.fn("TerminalService.closeByCwd")(function* (rawCwd: string) {
         const cwd = normalizeCwd(rawCwd);
         const targets = Array.from(sessions.values()).filter((s) => s.cwd === cwd);
-        yield* Effect.forEach(targets, terminateSession, { discard: true });
+        // Each run may take seconds to end.
+        yield* Effect.forEach(targets, terminateSession, { discard: true, concurrency: "unbounded" });
       });
 
       const has = (terminalId: string) => Effect.sync(() => sessions.has(terminalId));
@@ -313,7 +447,7 @@ export class TerminalService extends Context.Service<
           new Map(
             [...sessions.values()]
               .filter(({ status }) => status === "running")
-              .map(({ proc, terminalId, cwd }) => [proc.pid, { terminalId, cwd }]),
+              .map(({ proc, terminalId, cwd, run }) => [proc.pid, { terminalId, cwd, run: run?.name ?? null }]),
           ),
       );
 
@@ -419,12 +553,15 @@ export class TerminalService extends Context.Service<
       return TerminalService.of({
         list,
         open,
+        run,
+        stop,
         close,
         closeByCwd,
         has,
         shells,
         attach,
         closeAllSockets,
+        updates: Stream.unwrap(Effect.map(PubSub.subscribe(pubsub), Stream.fromSubscription)),
       });
     }),
   );

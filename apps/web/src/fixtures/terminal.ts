@@ -7,13 +7,15 @@ import { Effect, Layer } from "effect";
 import { CommandError } from "../services/Commands";
 import { workbenchConnection } from "./connection";
 import { TerminalSocket, type TerminalSocketConnection } from "../components/terminal/lib/TerminalMounts";
-import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../services/TerminalQueries";
+import { CloseTerminal, OpenTerminal, StartRun, StopRun, WorktreeTerminals } from "../services/TerminalQueries";
 import { FIXTURE_CWD } from "./workspace";
 
 export const makeTerminalInfo = (terminalId: string, overrides: Partial<TerminalInfo> = {}): TerminalInfo => ({
   terminalId,
   cwd: FIXTURE_CWD,
+  run: null,
   status: "running",
+  exitCode: null,
   ...overrides,
 });
 
@@ -173,6 +175,18 @@ export const terminalsLayer = (terminals: ReadonlyArray<TerminalInfo>) =>
             open = open.filter((t) => t.terminalId !== terminalId);
           }),
         ),
+        StartRun.toLayer(({ cwd, runId }) =>
+          Effect.sync(() => {
+            const run = makeTerminalInfo(`run-${open.length}`, { cwd, run: { runId, name: runId } });
+            open = [...open.filter((t) => t.run?.runId !== runId), run];
+            return run;
+          }),
+        ),
+        StopRun.toLayer(({ terminalId }) =>
+          Effect.sync(() => {
+            open = open.map((t) => (t.terminalId === terminalId ? { ...t, status: "exited" } : t));
+          }),
+        ),
       );
     }),
   );
@@ -182,6 +196,8 @@ export const terminalsLoadingLayer = Layer.mergeAll(
   WorktreeTerminals.toLayer(() => Effect.never),
   OpenTerminal.toLayer(() => Effect.never),
   CloseTerminal.toLayer(() => Effect.void),
+  StartRun.toLayer(() => Effect.never),
+  StopRun.toLayer(() => Effect.never),
 );
 
 /** Starting a terminal fails with `message`. */
@@ -190,4 +206,6 @@ export const terminalsFailingLayer = (message: string) =>
     WorktreeTerminals.toLayer(() => Effect.succeed([])),
     OpenTerminal.toLayer(() => Effect.fail(new CommandError({ message }))),
     CloseTerminal.toLayer(() => Effect.void),
+    StartRun.toLayer(() => Effect.fail(new CommandError({ message }))),
+    StopRun.toLayer(() => Effect.void),
   );

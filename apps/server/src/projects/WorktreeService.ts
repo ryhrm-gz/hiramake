@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { Context, Effect, FileSystem, Layer, Path, Semaphore } from "effect";
+import { Context, type Duration, Effect, Fiber, FileSystem, Layer, Path, Scope, Semaphore } from "effect";
 import {
   type AgentSettingsPatch,
   type EffortLevel,
@@ -23,12 +23,14 @@ import {
   WorktreeRemovalFailed,
   worktreeAt,
   type WorktreeState,
+  WorktreeTeardownFailed,
 } from "@hiramake/protocol";
 import { EventStore } from "../store/EventStore";
 import { Git, type GitError } from "../git/Git";
 import { ProviderService } from "../providers/ProviderService";
 import { TerminalService } from "../host/TerminalService";
 import { listedProject } from "./ProjectService";
+import { makeCommandRunner } from "./worktreeCommand";
 import { WorktreeSetupService } from "./WorktreeSetupService";
 import { randomWorktreeName } from "./worktreeName";
 
@@ -37,6 +39,11 @@ export const WorktreeNameGenerator = Context.Reference<{
   readonly generate: Effect.Effect<string>;
 }>("hiramake/server/WorktreeNameGenerator", {
   defaultValue: () => ({ generate: Effect.sync(randomWorktreeName) }),
+});
+
+/** How long a project's teardown command may take, after which it is stopped and has failed. */
+export const WorktreeTeardownLimit = Context.Reference<Duration.Input>("hiramake/server/WorktreeTeardownLimit", {
+  defaultValue: () => "5 minutes",
 });
 
 /** Marks a folder under the worktree root as belonging to one project, so same-named projects get separate folders. */
@@ -76,15 +83,22 @@ export class WorktreeService extends Context.Service<
       ProjectNotFound | InvalidProjectPath | NotAGitRepository | WorktreeCreationFailed
     >;
     /**
-     * Stops the worktree's threads and removes its folder, uncommitted changes included.
+     * Stops the worktree's threads, runs the project's teardown command in it, unless told not to, and removes its folder,
+     * uncommitted changes included. The worktree stays if the teardown fails.
      * Per the settings, also deletes its threads and force-deletes its local branch;
      * a branch that can't be deleted is reported, not a failure.
      */
-    removeWorktree(path: string): Effect.Effect<WorktreeRemoval, WorktreeNotFound | WorktreeRemovalFailed>;
-    /** Removes a worktree without threads, uncommitted changes or commits of its own, and refuses any other. */
+    removeWorktree(
+      path: string,
+      options?: { readonly skipTeardown?: boolean },
+    ): Effect.Effect<WorktreeRemoval, WorktreeNotFound | WorktreeTeardownFailed | WorktreeRemovalFailed>;
+    /** Removes, after its teardown, a worktree without threads, uncommitted changes or commits of its own, and refuses any other. */
     discardWorktree(
       path: string,
-    ): Effect.Effect<WorktreeRemoval, WorktreeNotFound | WorktreeInUse | WorktreeRemovalFailed>;
+    ): Effect.Effect<
+      WorktreeRemoval,
+      WorktreeNotFound | WorktreeInUse | WorktreeTeardownFailed | WorktreeRemovalFailed
+    >;
     /**
      * Names the branch of a worktree that still has its initial one, with a number after `name` if it is
      * taken. A branch the user or an agent renamed meanwhile keeps that name.
@@ -105,7 +119,12 @@ export class WorktreeService extends Context.Service<
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const names = yield* WorktreeNameGenerator;
+        const runCommand = yield* makeCommandRunner;
+        const teardownLimit = yield* WorktreeTeardownLimit;
+        const scope = yield* Scope.Scope;
         const lock = yield* Semaphore.make(1);
+        /** The worktrees that are being removed, by their ids. */
+        const removing = new Set<string>();
 
         const failed = (projectCwd: string) => (cause: { readonly message: string }) =>
           new WorktreeCreationFailed({ projectCwd, message: cause.message });
@@ -185,6 +204,51 @@ export class WorktreeService extends Context.Service<
             [...threads.values()].filter((thread) => thread.worktreeId === worktreeId).map((thread) => thread.threadId),
           );
 
+        /** Agents, terminals and any running setup must not keep touching a folder that is about to disappear. */
+        const stopAllIn = Effect.fnUntraced(function* (worktree: WorktreeState) {
+          yield* setup.cancel(worktree.worktreeId);
+          yield* Effect.forEach(yield* threadIdsIn(worktree), providers.stopIfActive, { discard: true });
+          yield* terminals.closeByCwd(worktree.path);
+        });
+
+        const tearDown = Effect.fnUntraced(function* (
+          worktree: WorktreeState,
+        ): Effect.fn.Return<void, WorktreeTeardownFailed> {
+          const { cwd, commands } = (yield* store.workspace).projects.get(worktree.projectId)!;
+          if (commands.teardown === "") return;
+          // Already deleted by hand: there is nowhere to run it.
+          if (!(yield* fs.exists(worktree.path).pipe(Effect.orElseSucceed(() => true)))) return;
+          yield* stopAllIn(worktree);
+          const { output, error } = yield* runCommand(
+            { ...worktree, projectCwd: cwd },
+            commands.teardown,
+            teardownLimit,
+          );
+          if (error === null) return;
+          yield* setup.reportCancelled(worktree.worktreeId);
+          return yield* new WorktreeTeardownFailed({ path: worktree.path, message: error, output });
+        });
+
+        /**
+         * Does what removes a worktree, unless that is being done. It goes on when the one who asked has gone away, so that
+         * no teardown is cut off halfway.
+         */
+        const removal = <E>(worktree: WorktreeState, run: Effect.Effect<WorktreeRemoval, E>) =>
+          Effect.suspend((): Effect.Effect<WorktreeRemoval, E | WorktreeRemovalFailed> => {
+            const { worktreeId, path: worktreePath } = worktree;
+            if (removing.has(worktreeId)) {
+              return Effect.fail(
+                new WorktreeRemovalFailed({ path: worktreePath, message: "すでに削除を始めています" }),
+              );
+            }
+            removing.add(worktreeId);
+            return run.pipe(
+              Effect.ensuring(Effect.sync(() => removing.delete(worktreeId))),
+              Effect.forkIn(scope, { startImmediately: true }),
+              Effect.flatMap(Fiber.join),
+            );
+          });
+
         const remove = Effect.fnUntraced(function* (
           worktree: WorktreeState,
         ): Effect.fn.Return<WorktreeRemoval, WorktreeRemovalFailed> {
@@ -193,11 +257,7 @@ export class WorktreeService extends Context.Service<
           const removalFailed = (cause: { readonly message: string }) =>
             new WorktreeRemovalFailed({ path: worktreePath, message: cause.message });
 
-          // Agents, terminals and any running setup must not keep touching a folder that is about to disappear.
-          yield* setup.cancel(worktreeId);
-          const threadIds = yield* threadIdsIn(worktree);
-          yield* Effect.forEach(threadIds, providers.stopIfActive, { discard: true });
-          yield* terminals.closeByCwd(worktreePath);
+          yield* stopAllIn(worktree);
 
           if (yield* fs.exists(worktreePath).pipe(Effect.orElseSucceed(() => true))) {
             yield* git.removeWorktree({ repoCwd, path: worktreePath }).pipe(
@@ -211,7 +271,9 @@ export class WorktreeService extends Context.Service<
           }
 
           const { deleteThreadsWithWorktree, deleteBranchWithWorktree } = (yield* store.workspace).settings;
-          if (deleteThreadsWithWorktree) yield* Effect.forEach(threadIds, providers.deleteThread, { discard: true });
+          if (deleteThreadsWithWorktree) {
+            yield* Effect.forEach(yield* threadIdsIn(worktree), providers.deleteThread, { discard: true });
+          }
           yield* store.append({ _tag: "WorktreeRemoved", worktreeId });
 
           // After the folder is gone, so git no longer sees the branch as checked out there.
@@ -221,32 +283,57 @@ export class WorktreeService extends Context.Service<
             .pipe(Effect.match({ onSuccess: () => ({}), onFailure: ({ message }) => ({ branchError: message }) }));
         });
 
-        const removeWorktree = Effect.fn("WorktreeService.removeWorktree")(
-          function* (rawPath: string) {
-            return yield* remove(yield* findWorktree(rawPath));
-          },
-          Semaphore.withPermits(lock, 1),
-        );
+        const removeWorktree = Effect.fn("WorktreeService.removeWorktree")(function* (
+          rawPath: string,
+          { skipTeardown = false }: { readonly skipTeardown?: boolean } = {},
+        ) {
+          const worktree = yield* findWorktree(rawPath);
+          return yield* removal(
+            worktree,
+            Effect.gen(function* () {
+              // Not under the lock: it can take minutes.
+              if (!skipTeardown) yield* tearDown(worktree);
+              // Its branch may have another name by now.
+              return yield* findWorktree(rawPath).pipe(Effect.flatMap(remove), Semaphore.withPermit(lock));
+            }),
+          );
+        });
 
-        const discardWorktree = Effect.fn("WorktreeService.discardWorktree")(
-          function* (rawPath: string) {
-            const worktree = yield* findWorktree(rawPath);
-            if ((yield* threadIdsIn(worktree)).length > 0) {
-              return yield* new WorktreeInUse({ path: worktree.path, use: "threads" });
-            }
-            // What git can't tell counts as changes, so nothing is lost without a word.
-            const changed = yield* Effect.all([
-              git.status(worktree.path, { maxFiles: 1 }).pipe(Effect.map((status) => status.totalFiles > 0)),
-              git.hasOwnCommits(worktree.path, worktree.branch),
-            ]).pipe(
-              Effect.map((found) => found.includes(true)),
-              Effect.orElseSucceed(() => true),
-            );
-            if (changed) return yield* new WorktreeInUse({ path: worktree.path, use: "changes" });
-            return yield* remove(worktree);
-          },
-          Semaphore.withPermits(lock, 1),
-        );
+        const refuseWithThreads = Effect.fnUntraced(function* (worktree: WorktreeState) {
+          if ((yield* threadIdsIn(worktree)).length > 0) {
+            return yield* new WorktreeInUse({ path: worktree.path, use: "threads" });
+          }
+        });
+
+        const refuseInUse = Effect.fnUntraced(function* (worktree: WorktreeState) {
+          yield* refuseWithThreads(worktree);
+          // What git can't tell counts as changes, so nothing is lost without a word.
+          const changed = yield* Effect.all([
+            git.status(worktree.path, { maxFiles: 1 }).pipe(Effect.map((status) => status.totalFiles > 0)),
+            git.hasOwnCommits(worktree.path, worktree.branch),
+          ]).pipe(
+            Effect.map((found) => found.includes(true)),
+            Effect.orElseSucceed(() => true),
+          );
+          if (changed) return yield* new WorktreeInUse({ path: worktree.path, use: "changes" });
+        });
+
+        const discardWorktree = Effect.fn("WorktreeService.discardWorktree")(function* (rawPath: string) {
+          const found = yield* findWorktree(rawPath);
+          return yield* removal(
+            found,
+            Effect.gen(function* () {
+              yield* refuseInUse(found);
+              yield* tearDown(found);
+              return yield* Effect.gen(function* () {
+                const worktree = yield* findWorktree(rawPath);
+                // Not what has changed, which can be the teardown's own doing.
+                yield* refuseWithThreads(worktree);
+                return yield* remove(worktree);
+              }).pipe(Semaphore.withPermit(lock));
+            }),
+          );
+        });
 
         const nameBranch = Effect.fn("WorktreeService.nameBranch")(
           function* (rawPath: string, name: string) {

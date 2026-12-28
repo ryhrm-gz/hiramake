@@ -31,6 +31,8 @@ export const AppModel = Schema.Struct({
   ),
   /** The terminal last shown in each worktree, which the shortcuts bring back. */
   lastTerminals: Schema.Record(Schema.String, TerminalTab),
+  /** The run command picked or started last in each worktree, whose output is shown. */
+  pickedRuns: Schema.Record(Schema.String, Schema.String),
   /** While the side panel is full: whether one of its tabs is shown, and not a thread's. */
   sidePanelInFront: Schema.Boolean,
   /** Whether the side panel is on screen: it still is while it slides out. */
@@ -55,6 +57,7 @@ export const initialModel = (openTabs: OpenTabs = noOpenTabs, layout: Layout = d
   dismissedSetupErrors: [],
   gitOperations: {},
   lastTerminals: {},
+  pickedRuns: {},
   sidePanelInFront: true,
   sidePanelShown: layout.sidePanelOpen,
   terminalTakesKeyboard: false,
@@ -82,6 +85,9 @@ export const AppMessage = UiSchema.TaggedEnum({
   FailedCreateWorktree: { projectCwd: Schema.String, message: Schema.String },
   ClickedRemoveWorktree: { path: Schema.String },
   CompletedConfirmRemoveWorktree: { path: Schema.String, confirmed: Schema.Boolean },
+  /** The worktree is still there. */
+  FailedTeardown: { path: Schema.String, message: Schema.String, output: Schema.String },
+  CompletedConfirmSkipTeardown: { path: Schema.String, confirmed: Schema.Boolean },
   SucceededRemoveWorktree: { path: Schema.String, branchError: Schema.NullOr(Schema.String) },
   /** A worktree that was to go with its last tab is still there, because it has been used. */
   KeptWorktree: { path: Schema.String, use: WorktreeUse },
@@ -133,6 +139,12 @@ export const AppMessage = UiSchema.TaggedEnum({
   /** The composer says itself why. */
   FailedStartGitAction: { tabId: Schema.String },
   ToggledTerminal: {},
+  PickedRun: { path: Schema.String, runId: Schema.String },
+  ClickedStartRun: { path: Schema.String, runId: Schema.String },
+  SucceededStartRun: {},
+  ClickedStopRun: { path: Schema.String, terminalId: Schema.String },
+  SucceededStopRun: {},
+  FailedRun: { message: Schema.String },
   ClickedNewTerminal: {},
   FailedCloseTerminal: { path: Schema.String, tab: TerminalTab, message: Schema.String },
   SucceededCloseTerminal: {},

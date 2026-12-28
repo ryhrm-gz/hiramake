@@ -41,7 +41,7 @@ public enum SettingsCategory: CaseIterable, Identifiable, Sendable {
       ]
     case .git: ["メイン Worktree", "ワークツリー", "ブランチ", "リモート", "取り込む"]
     case .worktree: ["ワークツリー", "フォルダ", "削除", "スレッド", "ローカルブランチ"]
-    case .projects: ["セットアップコマンド"]
+    case .projects: ["セットアップコマンド", "実行コマンド", "クリーンアップコマンド", "スクリプト", "Run", "Setup", "Teardown"]
     }
   }
 

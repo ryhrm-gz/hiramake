@@ -118,14 +118,14 @@ extension ServerClient: SettingsServer {
     return try await send("GET", "/projects", as: Answer.self).projects
   }
 
-  public func update(_ setup: WorktreeSetup, ofProjectAt cwd: String) async throws -> WorktreeSetup {
+  public func update(_ commands: ProjectCommands, ofProjectAt cwd: String) async throws -> ProjectCommands {
     struct Body: Encodable {
       let cwd: String
-      let worktreeSetup: WorktreeSetup
+      let commands: ProjectCommands
     }
-    struct Answer: Decodable { let worktreeSetup: WorktreeSetup }
-    let body = Body(cwd: cwd, worktreeSetup: setup)
-    return try await send("PUT", "/projects/worktree-setup", body, as: Answer.self).worktreeSetup
+    struct Answer: Decodable { let commands: ProjectCommands }
+    let body = Body(cwd: cwd, commands: commands)
+    return try await send("PUT", "/projects/commands", body, as: Answer.self).commands
   }
 
   public func models(refresh: Bool) async throws -> [ProviderCatalog] {

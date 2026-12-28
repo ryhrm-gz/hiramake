@@ -44,6 +44,7 @@ private let actions: [WindowAction] = [
   .togglePanel,
   .toggleFullPanel,
   .toggleTerminal,
+  .toggleRun(id: "r1"),
   .composer(id: "t1", .edit(text: "hi", edit: 4)),
   .composer(id: "t1", .addFile(key: "k3", name: "b.png")),
   .composer(id: "t1", .uploadedFile(key: "k3", shot)),
@@ -91,8 +92,8 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(frame.tabBar?.tabs.map(\.provider) == [.claude, .antigravity, nil])
   #expect(frame.tabBar?.panel?.tabs.active == .files)
   #expect(frame.gitButton?.main.value == "commitAndPush")
-  #expect(frame.sidePanel?.tabs.items == [.changes, .pullRequest, .files, .history, .resources, .terminal(1), .terminal(12)])
-  #expect(frame.panelButtons?.terminalRunning == true)
+  #expect(frame.sidePanel?.tabs.items == [.changes, .pullRequest, .files, .history, .run, .resources, .terminal(1), .terminal(12)])
+  #expect(frame.panelButtons?.terminalRunning == true && frame.panelButtons?.runs.map(\.running) == [true, false])
   let composer = try #require(frame.composer)
   #expect(composer.id == "t1" && composer.state.variant == .start && composer.state.provider == .claude)
   let draft = composer.state.draft
@@ -313,6 +314,8 @@ private func tellPrompt(_ frame: WindowFrame, _ id: String, isOpen: Bool = true)
   #expect(frame.action(for: .previousTab) == .selectTab(key: "t1"))
   #expect(frame.action(for: .replaceThread) == .replaceThread)
   #expect(frame.action(for: .toggleTerminal) == .toggleTerminal)
+  // Which of the two is for the user to pick.
+  #expect(frame.action(for: .toggleRun) == nil)
 }
 
 @MainActor
@@ -367,10 +370,21 @@ private func tellPrompt(_ frame: WindowFrame, _ id: String, isOpen: Bool = true)
 @Test(arguments: [(false, false, true, false), (true, false, true, true), (true, true, false, true)])
 func theSidePanelsCommandsGoByItsButtons(open: Bool, full: Bool, canToggle: Bool, canResize: Bool) throws {
   let frame = WindowFrame()
-  let state = #"{ "open": \#(open), "full": \#(full), "terminalRunning": false }"#
+  let state = #"{ "open": \#(open), "full": \#(full), "terminalRunning": false, "runs": [] }"#
   try frame.receive(Data(#"{ "part": "PanelButtons", "id": "", "state": \#(state) }"#.utf8))
   #expect((frame.action(for: .togglePanel) != nil) == canToggle)
   #expect((frame.action(for: .toggleFullPanel) != nil) == canResize)
+  // The project has no command to run.
+  #expect(frame.action(for: .toggleRun) == nil)
+}
+
+@MainActor
+@Test func theOnlyRunCommandIsStartedByItsShortcut() throws {
+  let frame = WindowFrame()
+  let run = #"{ "runId": "r1", "name": "Dev", "running": false }"#
+  let state = #"{ "open": false, "full": false, "terminalRunning": false, "runs": [\#(run)] }"#
+  try frame.receive(Data(#"{ "part": "PanelButtons", "id": "", "state": \#(state) }"#.utf8))
+  #expect(frame.action(for: .toggleRun) == .toggleRun(id: "r1"))
 }
 
 @Test func aPanelWithoutTabsHasItsLauncher() {

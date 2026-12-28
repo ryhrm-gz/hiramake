@@ -1,0 +1,151 @@
+import { expect, test } from "bun:test";
+import { Effect } from "effect";
+import { Component } from "effect/ui";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
+import { defaultProjectCommands } from "@hiramake/protocol";
+import { AppNoDeps } from "../../src/components/app/App";
+import { PanelButtonsEvents, PanelButtonsNoDeps } from "../../src/components/app/PanelButtons";
+import { SidebarNoDeps } from "../../src/components/app/Sidebar";
+import { SidePanelEvents } from "../../src/components/app/lib/SidePanelModel";
+import { SidePanelNoDeps } from "../../src/components/app/SidePanel";
+import { SelectMenu, SelectMenuEvents } from "../../src/components/kit/SelectMenu";
+import { AttachTerminal } from "../../src/components/terminal/lib/TerminalMounts";
+import { RunPanelEvents, RunPanelNoDeps } from "../../src/components/terminal/RunPanel";
+import { makeTerminalInfo } from "../../src/fixtures/terminal";
+import { makeProject, makeWorkspace, sampleProviderCatalog } from "../../src/fixtures/workspace";
+import { CommandError } from "../../src/services/Commands";
+import { SaveLayout } from "../../src/services/LayoutStore";
+import { StartRun, StopRun } from "../../src/services/TerminalQueries";
+import { childProps } from "./lib/scene";
+
+const path = "/Users/me/hiramake";
+const dev = { runId: "dev", name: "Dev" };
+const tests = { runId: "tests", name: "bun test" };
+const props = { path, connected: true, commands: [dev], picked: null, starting: [] };
+const button = (name: string) => HtmlLocator.role("button", { name });
+const run = makeTerminalInfo("run-1", { cwd: path, run: dev });
+const output = (terminalId: string) => AttachTerminal({ terminalId, takesKeyboard: false });
+
+test("RunPanel shows the output of the run while it goes on and after it has ended", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(RunPanelNoDeps, props);
+    s.loaded("terminals", [makeTerminalInfo("terminal-1", { cwd: path })])
+      .expect(Locator.text("実行コマンドはまだ実行されていません。"))
+      .toExist()
+      .click(button("実行"))
+      .emitted(RunPanelEvents.ClickedStart({ runId: "dev" }))
+      .loaded("terminals", [run])
+      .expectMount(output("run-1"))
+      .expect(HtmlLocator.role("status"))
+      .toBeAbsent();
+
+    s.loaded("terminals", [{ ...run, status: "exited", exitCode: 1 }])
+      .expectMount(output("run-1"))
+      .expect(Locator.text("終了しました（終了コード 1）"))
+      .toExist()
+      .click(button("再実行"))
+      .emitted(RunPanelEvents.ClickedStart({ runId: "dev" }))
+      .loaded("terminals", [{ ...run, terminalId: "run-2", status: "exited" }])
+      .expectMount(output("run-2"))
+      .expect(Locator.text("停止しました"))
+      .toExist();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("RunPanel connects again when asked, and says that there is no command", () => {
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(RunPanelNoDeps, props);
+    s.loaded("terminals", [run])
+      .mounted(AttachTerminal, { _tag: "Disconnected" })
+      .click(button("再接続"))
+      .expectMount(output("run-1"))
+      .expect(button("再接続"))
+      .toBeAbsent();
+    s.props({ ...props, commands: [] })
+      .loaded("terminals", [])
+      .expect(Locator.text("実行コマンドが設定されていません"))
+      .toExist()
+      .expect(button("実行"))
+      .toBeAbsent();
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("RunPanel picks among several commands, the first that runs unless told, and stops the one shown", () => {
+  const several = { ...props, commands: [tests, dev] };
+  const gone = { ...run, terminalId: "run-2", run: { runId: "gone", name: "Gone" } };
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(RunPanelNoDeps, several);
+    s.loaded("terminals", [run])
+      .expectMount(output("run-1"))
+      .expect(HtmlLocator.role("combobox", { name: "表示する実行コマンド" }))
+      .toHaveText("Dev（実行中）");
+    s.click(button("停止"))
+      .emitted(RunPanelEvents.ClickedStop({ terminalId: "run-1" }))
+      .childEmit(SelectMenu, "run", SelectMenuEvents.Picked({ value: "tests" }))
+      .emitted(RunPanelEvents.Picked({ runId: "tests" }))
+      .props({ ...several, picked: "tests" })
+      .expect(button("停止"))
+      .toBeAbsent()
+      .click(button("実行"))
+      .emitted(RunPanelEvents.ClickedStart({ runId: "tests" }));
+    // Its command was taken out of the settings
+    s.props({ ...props, picked: "gone" })
+      .expectMount(output("run-1"))
+      .loaded("terminals", [run, { ...gone, status: "exited" }])
+      .expectMount(output("run-2"))
+      .expect(button("再実行"))
+      .toBeDisabled(true);
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App shows the run's tab when it starts, and lets it go on without the tab", () => {
+  const runs = [
+    { ...dev, command: "bun dev" },
+    { runId: "tests", name: "", command: "bun test\n" },
+    { runId: "empty", name: "Not typed yet", command: "" },
+  ];
+  const commands = { ...defaultProjectCommands, runs };
+  const workspace = makeWorkspace({ projects: new Map([[path, makeProject(path, { commands })]]) });
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AppNoDeps, {});
+    s.loaded("workspace", workspace).loaded("providerModels", { providers: sampleProviderCatalog });
+    expect(childProps(s, PanelButtonsNoDeps).commands).toEqual([dev, tests]);
+
+    const start = () =>
+      s
+        .childEmit(PanelButtonsNoDeps, "panel-buttons", PanelButtonsEvents.ClickedStartRun({ runId: "dev" }))
+        .resolve(SaveLayout, Component.noop)
+        .expectExact(StartRun);
+    start();
+    expect(s.pending[0]?.command.args).toEqual({ cwd: path, runId: "dev" });
+    expect(childProps(s, SidePanelNoDeps)).toMatchObject({ open: true, tabs: { items: ["run"], active: "run" } });
+    expect(childProps(s, RunPanelNoDeps)).toEqual({
+      ...props,
+      commands: [dev, tests],
+      picked: "dev",
+      starting: ["dev"],
+    });
+    s.resolve(StartRun, run);
+    expect(childProps(s, RunPanelNoDeps).starting).toEqual([]);
+    s.childEmit(RunPanelNoDeps, `run:${path}`, RunPanelEvents.Picked({ runId: "tests" })).expectNone();
+    expect(childProps(s, RunPanelNoDeps).picked).toBe("tests");
+
+    s.childEmit(SidePanelNoDeps, "side-panel", SidePanelEvents.ClosedTab({ tab: "run" }))
+      .resolve(SaveLayout, Component.noop)
+      .expectNone();
+
+    s.childEmit(
+      PanelButtonsNoDeps,
+      "panel-buttons",
+      PanelButtonsEvents.ClickedStopRun({ terminalId: "run-1" }),
+    ).expectExact(StopRun);
+    expect(s.pending[0]?.command.args).toEqual({ cwd: path, terminalId: "run-1" });
+    s.resolve(StopRun, Component.noop).expectNone();
+    expect(childProps(s, SidePanelNoDeps).tabs.items).toEqual([]);
+
+    start();
+    s.fail(StartRun, new CommandError({ message: "no such folder" }));
+    expect(childProps(s, SidebarNoDeps).error).toBe("no such folder");
+  }).pipe(Effect.scoped, Effect.runSync);
+});

@@ -34,3 +34,5 @@ If the creation fails, say so. Don't work in the current folder instead, and don
 ## Removing
 
 `hrmk worktree discard <path>` removes a worktree nothing was done in, such as one created by mistake. It refuses one with a thread, uncommitted changes or commits of its own: only the user removes those, in the app.
+
+If the project has a teardown command, it runs in the worktree first, which can take up to five minutes. If it fails, the worktree stays and the output says why. Tell the user then, and don't remove the folder in another way.

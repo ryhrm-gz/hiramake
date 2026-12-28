@@ -8,6 +8,7 @@ struct ToolbarView: View {
   let frame: WindowFrame
   let preferences: Preferences
   let room: ToolbarRoom
+  let runMenu: ListMenu
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
@@ -48,12 +49,44 @@ struct ToolbarView: View {
     .frame(height: 36)
     // The panel's tabs slide out under the buttons, not over them. The glass grows under a press.
     .clipShape(.rect.inset(by: -8))
+    .overlay(alignment: .trailing) { RunMenuPlace(frame: frame, menu: runMenu) }
   }
 
   /// The side panel's part of the bar, which ends before the buttons.
   private func panelPlace(inBarOf barWidth: CGFloat) -> (minX: CGFloat, width: CGFloat) {
     let width = (frame.sidePanel?.width(inWindowOf: room.windowWidth) ?? 0) - room.trailing
     return (barWidth - width, width)
+  }
+}
+
+/// Where the menu of the run commands opens: at their button, which is the system's and comes right after this view.
+private struct RunMenuPlace: View {
+  let frame: WindowFrame
+  let menu: ListMenu
+  private static let size = 36.0
+  private static let gap = 4.0
+
+  var body: some View {
+    Color.clear
+      .frame(width: Self.size, height: Self.size)
+      .opens(menu, frame.runActions)
+      .offset(x: Self.size + Self.gap)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+  }
+}
+
+extension WindowFrame {
+  /// To start each of the run commands, or to stop it if it runs.
+  var runActions: [[MenuAction]] {
+    let runs = panelButtons?.runs ?? []
+    return [
+      runs.map { run in
+        MenuAction(run.name, note: run.running ? "実行中" : nil) {
+          self.perform(.toggleRun(id: run.runId))
+        }
+      }
+    ]
   }
 }
 
@@ -175,6 +208,7 @@ private struct PanelTabMenu: View {
         MenuAction("プルリクエスト", icon: SidePanelTab.pullRequest.icon) { onPick(.pullRequest) },
         MenuAction("ファイル", icon: SidePanelTab.files.icon) { onPick(.files) },
         MenuAction("履歴", icon: SidePanelTab.history.icon) { onPick(.history) },
+        MenuAction("実行", icon: SidePanelTab.run.icon) { onPick(.run) },
         MenuAction("リソース", icon: SidePanelTab.resources.icon) { onPick(.resources) },
         MenuAction("ターミナル", icon: SidePanelTab.terminalIcon, action: onNewTerminal),
       ],
@@ -203,6 +237,7 @@ extension SidePanelTab {
     case .pullRequest: .gitPullRequest
     case .files: .folder
     case .history: .history
+    case .run: .play
     case .resources: .pulse
     case .terminal: Self.terminalIcon
     }

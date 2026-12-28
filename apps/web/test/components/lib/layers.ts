@@ -6,6 +6,7 @@ import {
   ConfirmInitGit,
   ConfirmRemoveProject,
   ConfirmRemoveWorktree,
+  ConfirmSkipTeardown,
   CopyText,
   CreateProject,
   CreateWorktree,
@@ -34,7 +35,13 @@ import {
   WorktreeGitDiff,
   WorktreeGitStatus,
 } from "../../../src/services/GitQueries";
-import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../../../src/services/TerminalQueries";
+import {
+  CloseTerminal,
+  OpenTerminal,
+  StartRun,
+  StopRun,
+  WorktreeTerminals,
+} from "../../../src/services/TerminalQueries";
 import { SaveLayout } from "../../../src/services/LayoutStore";
 import { LiveResources } from "../../../src/services/ResourceQueries";
 import { SaveOpenTabs } from "../../../src/services/OpenTabsStore";
@@ -55,6 +62,9 @@ export const unusedProjectLayers = Layer.mergeAll(
   RunWorktreeSetup.toLayer(() => Effect.die("unused")),
   ConfirmRemoveProject.toLayer(() => Effect.succeed(false)),
   ConfirmRemoveWorktree.toLayer(() => Effect.succeed(false)),
+  ConfirmSkipTeardown.toLayer(() => Effect.succeed(false)),
+  StartRun.toLayer(() => Effect.die("unused")),
+  StopRun.toLayer(() => Effect.die("unused")),
   ConfirmDeleteThread.toLayer(() => Effect.succeed(false)),
   DeleteThread.toLayer(() => Effect.die("unused")),
   MarkThreadRead.toLayer(() => Effect.die("unused")),

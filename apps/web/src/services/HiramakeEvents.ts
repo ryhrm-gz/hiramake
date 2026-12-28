@@ -7,6 +7,7 @@ import {
   type GitRefsUpdated,
   type PullRequestUpdated,
   type StoredEvent,
+  type TerminalsUpdated,
   type WorkspaceState,
 } from "@hiramake/protocol";
 import { ServerConnection } from "./ServerConnection";
@@ -21,14 +22,14 @@ export class EventsDisconnected extends Schema.TaggedError<EventsDisconnected>()
 /** How long to wait between attempts to reach the server again; it never gives up. */
 export const reconnectSchedule = Schedule.min([Schedule.exponential("500 millis"), Schedule.spaced("10 seconds")]);
 
-/** What is told of a repository rather than of the workspace or a thread. */
-export type RepositoryUpdate = GitRefsUpdated | PullRequestUpdated;
+/** What is told of a folder, as its repository and its terminals, rather than of the workspace or a thread. */
+export type FolderUpdate = GitRefsUpdated | PullRequestUpdated | TerminalsUpdated;
 
-/** Live client of the server's `/events`: one `Snapshot`, then each event and `RepositoryUpdate` as it happens. */
+/** Live client of the server's `/events`: one `Snapshot`, then each event and `FolderUpdate` as it happens. */
 export class HiramakeEvents extends Context.Service<
   HiramakeEvents,
   {
-    readonly stream: Stream.Stream<EventStreamItem | RepositoryUpdate, EventsDisconnected>;
+    readonly stream: Stream.Stream<EventStreamItem | FolderUpdate, EventsDisconnected>;
   }
 >()("hiramake/web/HiramakeEvents") {
   static readonly layer = Layer.effect(
@@ -52,7 +53,7 @@ export class HiramakeEvents extends Context.Service<
               Stream.decodeText,
               // A `Snapshot` too large to take would be so on every try, and the page could never connect again.
               Stream.pipeThroughChannel(Sse.decodeDataSchema(EventMessage, { maxEventSize: Infinity })),
-              Stream.map(({ data }): EventStreamItem | RepositoryUpdate => {
+              Stream.map(({ data }): EventStreamItem | FolderUpdate => {
                 if (!("_tag" in data)) return { _tag: "Event", stored: data };
                 return data._tag === "Snapshot" ? { _tag: "Snapshot", workspace: fromSnapshot(data) } : data;
               }),

@@ -20,6 +20,8 @@ import Testing
   ("モデル 命名", [[.agents]]),
   ("タブ名", [[.agents]]),
   ("ブランチ名", [[.agents]]),
+  ("run", [[.projects]]),
+  ("クリーンアップ", [[.projects]]),
   ("ブランチ", [[.agents], [.git, .worktree]]),
   ("ないもの", []),
 ])

@@ -163,6 +163,8 @@ public final class WindowFrame {
     case .togglePanel: panelButtons?.full == false ? .togglePanel : nil
     case .toggleFullPanel: panelButtons?.open == true ? .toggleFullPanel : nil
     case .toggleTerminal: panelButtons.map { _ in .toggleTerminal }
+    // With several the user picks one from the toolbar's menu.
+    case .toggleRun: panelButtons.flatMap { $0.runs.count == 1 ? .toggleRun(id: $0.runs[0].runId) : nil }
     case .toggleSidebar, .reload, .closeWindow: nil
     }
   }

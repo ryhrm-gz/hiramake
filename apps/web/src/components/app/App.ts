@@ -3,17 +3,19 @@ import { AsyncResult } from "effect/reactivity";
 import { Command, Component, Subscription } from "effect/ui";
 import { Html, HtmlSubscription } from "effect/ui/html";
 import { Button, Toaster, TooltipProvider } from "effect/ui/kit";
-import { formatForwardedReply, type GitAction, type WorkspaceState } from "@hiramake/protocol";
+import { formatForwardedReply, type GitAction, placeAt, type RunName, runNameOf, type WorkspaceState } from "@hiramake/protocol";
 import { HiramakeClient } from "../../services/HiramakeClient";
 import { HiramakeEvents } from "../../services/HiramakeEvents";
 import { EventFeed } from "../../services/EventFeed";
 import {
   AddProject,
   AddProjectResult,
+  type CommandError,
   ConfirmDeleteThread,
   ConfirmInitGit,
   ConfirmRemoveProject,
   ConfirmRemoveWorktree,
+  ConfirmSkipTeardown,
   CopyText,
   CreateProject,
   CreateWorktree,
@@ -29,6 +31,7 @@ import {
   RunWorktreeSetup,
   SendGitAction,
   ShowToast,
+  WorktreeRemovalResult,
 } from "../../services/Commands";
 import { FilesPanelNoDeps } from "../files/FilesPanel";
 import { GitDiffPanelNoDeps } from "../git/GitDiffPanel";
@@ -75,7 +78,8 @@ import { WindowInFront } from "../../services/WindowInFront";
 import { MIN_PANE_WIDTH, SidePanelTab, TerminalTab } from "@hiramake/protocol/window";
 import { Layout } from "../../state/Layout";
 import { OpenTabs, type Tab, type WorktreeTabs } from "../../state/OpenTabs";
-import { CloseTerminal, OpenTerminal, WorktreeTerminals } from "../../services/TerminalQueries";
+import { CloseTerminal, OpenTerminal, StartRun, StopRun, WorktreeTerminals } from "../../services/TerminalQueries";
+import { RunPanelNoDeps } from "../terminal/RunPanel";
 import { TerminalPanelNoDeps } from "../terminal/TerminalPanel";
 import { ThreadPanel } from "../thread/ThreadPanel";
 import { withToasts } from "../kit/Toasts";
@@ -294,6 +298,10 @@ const panelTabShown = (model: AppModel, path: string): SidePanelTab | null =>
     ? panelTabsOf(model.sidePanelTabs, path).active
     : null;
 
+/** The run commands that can be started in the worktree. */
+const runCommandsOf = (workspace: WorkspaceState, path: string): ReadonlyArray<RunName> =>
+  (placeAt(workspace, path)?.project.commands.runs ?? []).filter(({ command }) => command !== "").map(runNameOf);
+
 /** Whether a project is on its way, from its folder's dialog until it is on the list. */
 const isAddingProject = (h: Pick<Html.H<AppMessage>, "isRunning">): boolean =>
   h.isRunning(PickNewFolder) ||
@@ -314,7 +322,8 @@ const sidebar = AppDef.fragment((h, model: AppModel) => {
       watchedThread: AsyncResult.isSuccess(workspaceResult) ? watchedThreadOf(model, workspaceResult.value) : null,
       addingProject: isAddingProject(h),
       removingProject: h.isRunning(RemoveProject),
-      confirmingRemoval: h.isRunning(ConfirmRemoveProject) || h.isRunning(ConfirmRemoveWorktree),
+      confirmingRemoval:
+        h.isRunning(ConfirmRemoveProject) || h.isRunning(ConfirmRemoveWorktree) || h.isRunning(ConfirmSkipTeardown),
     }),
     onEmit: {
       ClickedCreateProject: () => AppMessage.ClickedCreateProject(),
@@ -429,6 +438,27 @@ const terminalPanel = AppDef.fragment((h, model: AppModel, path: string, tab: Te
   }),
 );
 
+/** The output of the project's run commands in the worktree. */
+const runPanel = AppDef.fragment((h, model: AppModel, workspace: WorkspaceState, path: string) => {
+  const commands = runCommandsOf(workspace, path);
+  return RunPanelNoDeps(h, {
+    key: `run:${path}`,
+    props: {
+      path,
+      connected: isConnected(h.queries.workspace),
+      commands,
+      picked: model.pickedRuns[path] ?? null,
+      starting: commands.flatMap(({ runId }) => (h.isRunning(StartRun, { cwd: path, runId }) ? [runId] : [])),
+    },
+    onEmit: {
+      Picked: ({ runId }) => AppMessage.PickedRun({ path, runId }),
+      ClickedStart: ({ runId }) => AppMessage.ClickedStartRun({ path, runId }),
+      ClickedStop: ({ terminalId }) => AppMessage.ClickedStopRun({ path, terminalId }),
+    },
+    fallback: () => PanelError(h, "実行"),
+  });
+});
+
 /** The worktree's setup status banner (while running or after failure). */
 const worktreeSetupBanner = AppDef.fragment((h, model: AppModel, entry: WorktreeEntry) =>
   WorktreeSetupBannerNoDeps(h, {
@@ -486,11 +516,19 @@ const sidePanel = AppDef.fragment((h, model: AppModel) => {
       }),
     PanelButtonsNoDeps(h, {
       key: "panel-buttons",
-      props: { open: model.sidePanelOpen, full: model.sidePanelFull, path, connected: isConnected(workspaceResult) },
+      props: {
+        open: model.sidePanelOpen,
+        full: model.sidePanelFull,
+        path,
+        connected: isConnected(workspaceResult),
+        commands: runCommandsOf(workspaceResult.value, path),
+      },
       onEmit: {
         Toggled: () => AppMessage.ToggledSidePanel(),
         ToggledFull: () => AppMessage.ToggledFullSidePanel(),
         ToggledTerminal: () => AppMessage.ToggledTerminal(),
+        ClickedStartRun: ({ runId }) => AppMessage.ClickedStartRun({ path, runId }),
+        ClickedStopRun: ({ terminalId }) => AppMessage.ClickedStopRun({ path, terminalId }),
       },
     }),
     gitButton(h, model, workspaceResult.value, entry),
@@ -527,6 +565,8 @@ const sidePanelContent = AppDef.fragment((h, model: AppModel, workspace: Workspa
         },
       });
     }
+    case "run":
+      return runPanel(h, model, workspace, path);
     case "resources":
       // One for all worktrees, so that it stays as it is when another is shown.
       return ResourcePanelNoDeps(h, {
@@ -596,17 +636,23 @@ const confirmRemoveWorktree = (workspace: WorkspaceState, entry: WorktreeEntry, 
     (confirmed) => AppMessage.CompletedConfirmRemoveWorktree({ path: entry.path, confirmed }),
   );
 
+/** What becomes of the worktree at `path` once its removal is over. */
+const removalOver = (path: string) =>
+  Command.match({
+    onSuccess: WorktreeRemovalResult.match({
+      Removed: ({ branchError }) => AppMessage.SucceededRemoveWorktree({ path, branchError }),
+      InUse: ({ use }) => AppMessage.KeptWorktree({ path, use }),
+      TeardownFailed: ({ message, output }) => AppMessage.FailedTeardown({ path, message, output }),
+    }),
+    onFailure: (err: CommandError) => AppMessage.FailedRemoveWorktree({ path, message: err.message }),
+  });
+
+const removeWorktree = (path: string, options: { readonly skipTeardown: boolean }) =>
+  RemoveWorktree.make({ path, ...options }).pipe(removalOver(path));
+
 /** Removes a worktree that was closed before any message was sent in it, unless the server finds work in it. */
 const discardWorktree = (path: string) =>
-  DiscardWorktree.make({ path }).pipe(
-    Command.match({
-      onSuccess: ({ kept, branchError }) =>
-        kept === null
-          ? AppMessage.SucceededRemoveWorktree({ path, branchError })
-          : AppMessage.KeptWorktree({ path, use: kept }),
-      onFailure: (err) => AppMessage.FailedRemoveWorktree({ path, message: err.message }),
-    }),
-  );
+  DiscardWorktree.make({ path }).pipe(removalOver(path));
 
 /** The git operation on its way in the worktree at `path`. Only one is at a time. */
 const gitOperationIn = (model: AppModel, workspace: WorkspaceState, path: string): GitOperation | null =>
@@ -902,6 +948,7 @@ export const AppNoDeps = AppDef.make({
         tabs: ofOthers,
         sidePanelTabs: ofOthers,
         lastTerminals: ofOthers,
+        pickedRuns: ofOthers,
         gitOperations: ofOthers,
         ...(selected !== null && belongsToProject(selected) ? selectWorktree(null) : {}),
         error: null,
@@ -964,13 +1011,27 @@ export const AppNoDeps = AppDef.make({
     CompletedConfirmRemoveWorktree: ($, { path, confirmed }) => {
       if (!confirmed || $.model.removingWorktrees.includes(path)) return $.model;
       return $.evolve({ removingWorktrees: (list) => [...list, path], error: null }).run(
-        RemoveWorktree.make({ path }).pipe(
-          Command.match({
-            onSuccess: ({ branchError }) =>
-              AppMessage.SucceededRemoveWorktree({ path, branchError: branchError ?? null }),
-            onFailure: (err) => AppMessage.FailedRemoveWorktree({ path, message: err.message }),
-          }),
-        ),
+        removeWorktree(path, { skipTeardown: false }),
+      );
+    },
+    FailedTeardown: ($, { path, message, output }) => {
+      const next = $.evolve({ removingWorktrees: (list) => list.filter((item) => item !== path) });
+      const workspaceResult = $.queries.workspace;
+      if (!AsyncResult.isSuccess(workspaceResult)) return next;
+      const entry = findWorktree(workspaceResult.value, path);
+      return entry === undefined
+        ? next
+        : next.run(
+            Command.map(
+              ConfirmSkipTeardown.make({ branch: entry.branch ?? basenameOf(path), message, output }),
+              (confirmed) => AppMessage.CompletedConfirmSkipTeardown({ path, confirmed }),
+            ),
+          );
+    },
+    CompletedConfirmSkipTeardown: ($, { path, confirmed }) => {
+      if (!confirmed || $.model.removingWorktrees.includes(path)) return $.model;
+      return $.evolve({ removingWorktrees: (list) => [...list, path], error: null }).run(
+        removeWorktree(path, { skipTeardown: true }),
       );
     },
     SucceededRemoveWorktree: ($, { path, branchError }) => {
@@ -985,6 +1046,7 @@ export const AppNoDeps = AppDef.make({
         tabs: (tabs) => withoutPath(tabs, path),
         sidePanelTabs: (tabs) => withoutPath(tabs, path),
         lastTerminals: (map) => withoutPath(map, path),
+        pickedRuns: (map) => withoutPath(map, path),
         gitOperations: (operations) => withoutPath(operations, path),
         ...(current === path || $.model.selectedWorktree === path ? selectWorktree(projectCwd) : {}),
         error:
@@ -1408,6 +1470,38 @@ export const AppNoDeps = AppDef.make({
           : $.evolve({ sidePanelOpen: false });
       return next.run(saveLayout(next.model));
     },
+    PickedRun: ($, { path, runId }) => $.evolve({ pickedRuns: (map) => ({ ...map, [path]: runId }) }),
+    // The keyboard stays where it is: the output is to be watched.
+    ClickedStartRun: ($, { path, runId }) => {
+      if (!isConnected($.queries.workspace)) return $.model;
+      const next = $.evolve({
+        ...showPanelTab($.model, path, "run"),
+        pickedRuns: (map) => ({ ...map, [path]: runId }),
+        terminalTakesKeyboard: false,
+        error: null,
+      });
+      return next.run(
+        saveLayout(next.model),
+        StartRun.make({ cwd: path, runId }).pipe(
+          Command.match({
+            onSuccess: () => AppMessage.SucceededStartRun(),
+            onFailure: (err) => AppMessage.FailedRun({ message: err.message }),
+          }),
+        ),
+      );
+    },
+    SucceededStartRun: ($) => $.model,
+    ClickedStopRun: ($, { path, terminalId }) =>
+      $.run(
+        StopRun.make({ cwd: path, terminalId }).pipe(
+          Command.match({
+            onSuccess: () => AppMessage.SucceededStopRun(),
+            onFailure: (err) => AppMessage.FailedRun({ message: err.message }),
+          }),
+        ),
+      ),
+    SucceededStopRun: ($) => $.model,
+    FailedRun: ($, { message }) => $.evolve({ error: message }),
     DismissedSidebarError: ($) => $.evolve({ error: null }),
     LoadedWorkspace: ($) => {
       if (!AsyncResult.isSuccess($.queries.workspace)) return $.model;
@@ -1494,6 +1588,8 @@ const AppDomainLive = Layer.mergeAll(
     WorktreeTerminals.layer,
     OpenTerminal.layer,
     CloseTerminal.layer,
+    StartRun.layer,
+    StopRun.layer,
     AddProject.layer,
     CreateProject.layer,
     RemoveProject.layer,
@@ -1516,6 +1612,7 @@ const AppDomainLive = Layer.mergeAll(
   ConfirmInitGit.layer,
   ConfirmRemoveProject.layer,
   ConfirmRemoveWorktree.layer,
+  ConfirmSkipTeardown.layer,
   ConfirmDeleteThread.layer,
   ConfirmMergePullRequest.layer,
   CopyText.layer,

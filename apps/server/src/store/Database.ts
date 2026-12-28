@@ -10,12 +10,12 @@ const initial = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
 
   yield* sql`CREATE TABLE projects (
-    project_id     TEXT PRIMARY KEY,
-    cwd            TEXT NOT NULL UNIQUE,
-    branch         TEXT,
-    worktree_setup TEXT NOT NULL, -- JSON
-    added_seq      INTEGER NOT NULL,
-    removed        INTEGER NOT NULL
+    project_id TEXT PRIMARY KEY,
+    cwd        TEXT NOT NULL UNIQUE,
+    branch     TEXT,
+    commands   TEXT NOT NULL, -- JSON
+    added_seq  INTEGER NOT NULL,
+    removed    INTEGER NOT NULL
   ) STRICT`;
 
   yield* sql`CREATE TABLE worktrees (

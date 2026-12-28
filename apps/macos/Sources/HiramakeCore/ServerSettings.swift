@@ -99,15 +99,40 @@ public struct ServerSettings: Decodable, Equatable, Sendable {
   }
 }
 
-/// What the server runs for a project right after it creates a worktree for it.
-public struct WorktreeSetup: Codable, Equatable, Sendable {
-  public var setupCommand = ""
+/// The shell commands of a project. An empty one is none.
+public struct ProjectCommands: Codable, Equatable, Sendable {
+  /// Run in a worktree right after it is created.
+  public var setup = ""
+  /// Each run in a worktree when the user starts it.
+  public var runs: [RunCommand] = []
+  /// Run in a worktree right before it is removed.
+  public var teardown = ""
+}
+
+/// One of a project's run commands.
+public struct RunCommand: Codable, Equatable, Identifiable, Sendable {
+  /// Stays the same when the rest is changed.
+  public let runId: String
+  /// Empty for one that goes by its command.
+  public var name = ""
+  public var command = ""
+
+  public var id: String { runId }
+
+  /// A new one, to be typed in.
+  public init() { runId = UUID().uuidString.lowercased() }
+
+  init(runId: String, name: String = "", command: String = "") {
+    self.runId = runId
+    self.name = name
+    self.command = command
+  }
 }
 
 public struct Project: Decodable, Equatable, Identifiable, Sendable {
   public let projectId: String
   public let cwd: String
-  public var worktreeSetup: WorktreeSetup
+  public var commands: ProjectCommands
 
   public var id: String { projectId }
   public var name: String { URL(filePath: cwd).lastPathComponent }

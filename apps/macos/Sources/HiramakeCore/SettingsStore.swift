@@ -6,8 +6,8 @@ public protocol SettingsServer: Sendable {
   func settings() async throws -> ServerSettings
   func update(_ change: SettingsChange) async throws -> ServerSettings
   func projects() async throws -> [Project]
-  /// Answers with the setup as the server has it, where a blank command is none.
-  func update(_ setup: WorktreeSetup, ofProjectAt cwd: String) async throws -> WorktreeSetup
+  /// Answers with the commands as the server has them, where a blank one is none.
+  func update(_ commands: ProjectCommands, ofProjectAt cwd: String) async throws -> ProjectCommands
   /// `refresh` has the server ask the agents anew.
   func models(refresh: Bool) async throws -> [ProviderCatalog]
 }
@@ -32,11 +32,11 @@ public final class SettingsStore {
   /// As the server has them.
   @ObservationIgnored private var saved: ServerSettings?
   @ObservationIgnored private var unsavedChanges = 0
-  /// How often the server has answered to a change, of the settings or of a project's setup.
+  /// How often the server has answered to a change, of the settings or of a project's commands.
   @ObservationIgnored private var answeredChanges = 0
   @ObservationIgnored private var lastSave: Task<Void, any Error>?
-  /// The setup commands that have been typed in and not saved yet, by project.
-  private var typedCommands: [Project.ID: String] = [:]
+  /// The commands of each project in which something has been typed and not saved yet.
+  private var typedCommands: [Project.ID: ProjectCommands] = [:]
   @ObservationIgnored private var lastCommandsSave: Task<Void, Never>?
 
   public init() {}
@@ -114,42 +114,45 @@ public final class SettingsStore {
   }
 }
 
-/// The projects' setup commands. One that is half typed must not run in a new worktree, so it is saved only once the
-/// user turns to something else.
+/// The projects' commands. One that is half typed must not run in a worktree, so it is saved only once the user turns to
+/// something else.
 extension SettingsStore {
-  public func setupCommand(of project: Project) -> String {
-    typedCommands[project.id] ?? project.worktreeSetup.setupCommand
+  public func commands(of project: Project) -> ProjectCommands {
+    typedCommands[project.id] ?? project.commands
   }
 
-  public func type(_ command: String, asSetupOf project: Project) {
-    typedCommands[project.id] = command
+  /// As the user types, until `saveCommands`.
+  public func editCommands(of project: Project, _ edit: (inout ProjectCommands) -> Void) {
+    var commands = commands(of: project)
+    edit(&commands)
+    typedCommands[project.id] = commands
   }
 
   /// Saves what has been typed in. What cannot be saved stays as it was typed, for the next time.
-  public func saveSetupCommands() async {
+  public func saveCommands() async {
     let before = lastCommandsSave
     let save = Task {
       await before?.value
-      for (id, command) in typedCommands { await save(command, asSetupOf: id) }
+      for (id, commands) in typedCommands { await save(commands, of: id) }
     }
     lastCommandsSave = save
     await save.value
   }
 
-  private func save(_ command: String, asSetupOf id: Project.ID) async {
+  private func save(_ commands: ProjectCommands, of id: Project.ID) async {
     guard let server else { return }
-    if let project = projects.first(where: { $0.id == id }), project.worktreeSetup.setupCommand != command {
+    if let project = projects.first(where: { $0.id == id }), project.commands != commands {
       do {
-        let saved = try await server.update(WorktreeSetup(setupCommand: command), ofProjectAt: project.cwd)
+        let saved = try await server.update(commands, ofProjectAt: project.cwd)
         answeredChanges += 1
-        if let index = projects.firstIndex(where: { $0.id == id }) { projects[index].worktreeSetup = saved }
+        if let index = projects.firstIndex(where: { $0.id == id }) { projects[index].commands = saved }
       } catch {
         saveError = error.localizedDescription
         return
       }
     }
     // Unless the user has typed on in the meantime.
-    if typedCommands[id] == command { typedCommands[id] = nil }
+    if typedCommands[id] == commands { typedCommands[id] = nil }
   }
 }
 

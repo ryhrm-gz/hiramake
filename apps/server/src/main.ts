@@ -129,8 +129,8 @@ const program = Effect.gen(function* () {
     Layer.tap(() => HttpServer.addressFormattedWith((url) => reportReady(url, webUrl ?? url))),
     Layer.provide(LoginCodes.layer(token)),
     // Not the default 20 seconds for open requests: the threads are only stopped after the wait, and the app does not
-    // wait for longer than ten.
-    Layer.provide(BunHttpServer.layer({ port, hostname, gracefulShutdownTimeout: "1 second" })),
+    // wait for longer than ten. A request that takes long is not cut off either, as one that waits for a teardown.
+    Layer.provide(BunHttpServer.layer({ port, hostname, gracefulShutdownTimeout: "1 second", idleTimeout: 0 })),
     Layer.launch,
     Effect.raceFirst(closed),
   );

@@ -50,7 +50,7 @@ func whatIsNoShortcutIsNotRead(raw: String) {
 
 @Test func theStandardShortcutsAreAllThere() {
   let counts = ShortcutCommand.allCases.map(\.standard.count)
-  #expect(counts == [1, 1, 1, 1, 1, 1, 0, 0, 2, 1, 1])
+  #expect(counts == [1, 1, 1, 1, 1, 1, 0, 0, 2, 1, 1, 1])
 }
 
 @Test func shortcutsAreChanged() throws {

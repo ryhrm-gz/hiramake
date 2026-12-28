@@ -115,10 +115,11 @@ const resourceTree = (
       }),
       ...[...byTab].flatMap(([id, own]) => {
         if (id === "") return [];
-        const { _tag } = own[0]!.owner;
+        const { owner } = own[0]!;
         // One that the page has yet to hear of has no title.
-        if (_tag === "Thread") return threadsById.has(id) ? [] : [tab(`thread:${id}`, { _tag: "Processes" }, "スレッド", own)];
-        return [tab(`terminal:${id}`, { _tag: "Terminal" }, terminals[id] ?? "ターミナル", own)];
+        if (owner._tag === "Thread") return threadsById.has(id) ? [] : [tab(`thread:${id}`, { _tag: "Processes" }, "スレッド", own)];
+        const run = owner._tag === "Terminal" ? owner.run : null;
+        return [tab(`terminal:${id}`, { _tag: "Terminal" }, run ?? terminals[id] ?? "ターミナル", own)];
       }),
       ...[...byTab].flatMap(([id, own]) =>
         id === "" ? [tab(`other:${path}`, { _tag: "Processes" }, "その他のプロセス", own)] : [],

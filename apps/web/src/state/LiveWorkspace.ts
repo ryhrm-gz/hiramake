@@ -1,7 +1,7 @@
 import { Effect, Queue, Stream } from "effect";
 import { Query } from "effect/ui";
 import { applyStoredEvent, emptyWorkspace, type StoredEvent, WorkspaceState } from "@hiramake/protocol";
-import { HiramakeEvents, type EventStreamItem, reconnectSchedule, type RepositoryUpdate } from "../services/HiramakeEvents";
+import { HiramakeEvents, type EventStreamItem, reconnectSchedule, type FolderUpdate } from "../services/HiramakeEvents";
 import { EventFeed } from "../services/EventFeed";
 import {
   allWorktreeReads,
@@ -101,7 +101,7 @@ const invalidateAll = Effect.all(
   { discard: true },
 );
 
-const isWorkspaceItem = (item: EventStreamItem | RepositoryUpdate): item is EventStreamItem =>
+const isWorkspaceItem = (item: EventStreamItem | FolderUpdate): item is EventStreamItem =>
   item._tag === "Snapshot" || item._tag === "Event";
 
 /**
@@ -150,12 +150,18 @@ export class LiveWorkspace extends Query.StreamService<LiveWorkspace>()("hiramak
               ),
               Stream.retry(reconnectSchedule),
               Stream.orDie,
-              // Not an event of the workspace or a thread: only git, or the pull request, is read again.
+              // Not an event of the workspace or a thread: only what it is about is read again.
               Stream.tap((item) => {
-                if (item._tag === "GitRefsUpdated") return Queue.offer(gitChanges, "anywhere");
-                return item._tag === "PullRequestUpdated"
-                  ? LivePullRequest.invalidate({ path: item.path })
-                  : Effect.void;
+                switch (item._tag) {
+                  case "GitRefsUpdated":
+                    return Queue.offer(gitChanges, "anywhere");
+                  case "PullRequestUpdated":
+                    return LivePullRequest.invalidate({ path: item.path });
+                  case "TerminalsUpdated":
+                    return WorktreeTerminals.invalidate({ path: item.cwd });
+                  default:
+                    return Effect.void;
+                }
               }),
               Stream.filter(isWorkspaceItem),
               Stream.mapEffect((item) =>

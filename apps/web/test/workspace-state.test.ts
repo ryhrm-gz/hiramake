@@ -972,13 +972,15 @@ test("an output the log has only a preview of is in the timeline with what the w
   expect(items).toMatchObject([{ _tag: "ToolCall", id: "seq-1", output: "the start", cut: { seq: 2, ...cut } }]);
 });
 
-test("projects per-project worktree setup and worktree setup lifecycle events", () => {
+test("projects a project's commands and worktree setup lifecycle events", () => {
+  const runs = [{ runId: "r1", name: "Dev", command: "bun dev" }];
+  const commands = { setup: "bun install", runs, teardown: "docker compose down" };
   const s1 = reduceAll([
     ev(1, { _tag: "ProjectAdded", projectId: "p1", cwd: "/Users/me/app", branch: "main" }),
     ev(2, {
-      _tag: "ProjectWorktreeSetupUpdated",
+      _tag: "ProjectCommandsUpdated",
       projectId: "p1",
-      worktreeSetup: { setupCommand: "bun install" },
+      commands,
     }),
     ev(3, {
       _tag: "WorktreeCreated",
@@ -990,9 +992,7 @@ test("projects per-project worktree setup and worktree setup lifecycle events", 
     ev(4, { _tag: "WorktreeSetupStarted", worktreeId: "w1", command: "bun install" }),
   ]);
 
-  expect(s1.projects.get("p1")?.worktreeSetup).toEqual({
-    setupCommand: "bun install",
-  });
+  expect(s1.projects.get("p1")?.commands).toEqual(commands);
   expect(s1.worktrees.get("w1")?.setup).toEqual({
     status: "running",
     command: "bun install",
@@ -1019,7 +1019,7 @@ test("projects per-project worktree setup and worktree setup lifecycle events", 
     error: null,
   });
 
-  // Removing and re-adding the project preserves its worktree setup
+  // Removing and re-adding the project preserves its commands
   const s3 = reduceAll(
     [
       ev(6, { _tag: "ProjectRemoved", projectId: "p1" }),
@@ -1027,9 +1027,7 @@ test("projects per-project worktree setup and worktree setup lifecycle events", 
     ],
     s2,
   );
-  expect(s3.projects.get("p1")?.worktreeSetup).toEqual({
-    setupCommand: "bun install",
-  });
+  expect(s3.projects.get("p1")?.commands).toEqual(commands);
 });
 
 test("a delegate is in the thread it works for, which is at work until its delegates are done", () => {

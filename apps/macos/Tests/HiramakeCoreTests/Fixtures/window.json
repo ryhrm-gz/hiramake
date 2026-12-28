@@ -178,6 +178,7 @@
             "pullRequest",
             "files",
             "history",
+            "run",
             "resources",
             "terminal-1",
             "terminal-12"
@@ -192,7 +193,11 @@
       "state": {
         "open": true,
         "full": false,
-        "terminalRunning": true
+        "terminalRunning": true,
+        "runs": [
+          { "runId": "r1", "name": "Dev", "running": true },
+          { "runId": "r2", "name": "bun test", "running": false }
+        ]
       }
     },
     {
@@ -561,6 +566,14 @@
       "id": "",
       "action": {
         "_tag": "ToggledTerminal"
+      }
+    },
+    {
+      "part": "PanelButtons",
+      "id": "",
+      "action": {
+        "_tag": "ToggledRun",
+        "runId": "r1"
       }
     },
     {

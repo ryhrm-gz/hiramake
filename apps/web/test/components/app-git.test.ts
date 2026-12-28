@@ -222,7 +222,7 @@ test("App asks before it removes a worktree whose pull request is merged, and sh
     expect(running()).toBeNull();
 
     pickRemoval().resolve(ConfirmRemoveWorktree, true).expectExact(RemoveWorktree);
-    expect(s.pending[0]?.command.args).toEqual({ path });
+    expect(s.pending[0]?.command.args).toEqual({ path, skipTeardown: false });
     expect(running()).toBe("removeWorktree");
     s.fail(RemoveWorktree, new CommandError({ message: "locked" })).expectNone();
     expect(running()).toBeNull();

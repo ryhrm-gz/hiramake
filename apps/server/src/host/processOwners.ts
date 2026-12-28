@@ -1,6 +1,7 @@
 import { orderedProjects, type ResourceOwner, type WorkspaceState } from "@hiramake/protocol";
 import type { Caller } from "@hiramake/protocol/cli";
 import type { ProcessCommand, ProcessSample, ProcessTable } from "./processTable";
+import type { TerminalShell } from "./TerminalService";
 
 export interface OwnedProcess {
   readonly sample: ProcessSample;
@@ -38,7 +39,7 @@ export const findOwnProcesses = ({
   readonly samples: ReadonlyArray<ProcessSample>;
   readonly appPid: number;
   readonly serverPid: number;
-  readonly shells: ReadonlyMap<number, { readonly terminalId: string; readonly cwd: string }>;
+  readonly shells: ReadonlyMap<number, TerminalShell>;
   readonly callerOf: (token: string) => Caller | undefined;
   readonly workspace: WorkspaceState;
 }): ReadonlyArray<OwnedProcess> => {

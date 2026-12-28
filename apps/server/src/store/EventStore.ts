@@ -9,6 +9,7 @@ import {
   type EventMessage,
   fromSnapshot,
   PendingApproval,
+  ProjectCommands,
   ProjectState,
   QueuedMessage,
   Settings,
@@ -18,7 +19,6 @@ import {
   ToolOutputNotFound,
   toSnapshot,
   type WorkspaceState,
-  WorktreeSetup,
   WorktreeSetupState,
   WorktreeState,
 } from "@hiramake/protocol";
@@ -85,7 +85,7 @@ const EventJson = Schema.fromJsonString(AppEvent);
 
 const ProjectRow = Schema.Struct({
   ...ProjectState.fields,
-  worktreeSetup: Schema.fromJsonString(WorktreeSetup),
+  commands: Schema.fromJsonString(ProjectCommands),
   removed: Schema.BooleanFromBit,
 });
 const WorktreeRow = Schema.Struct({

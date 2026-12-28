@@ -13,6 +13,7 @@ import {
   ConfirmInitGit,
   ConfirmRemoveProject,
   ConfirmRemoveWorktree,
+  ConfirmSkipTeardown,
   CopyText,
   CreateProject,
   CreateWorktree,
@@ -39,6 +40,7 @@ import {
   ShowToast,
   StartGitAction,
   StartThread,
+  WorktreeRemovalResult,
 } from "../services/Commands";
 import { SaveLayout } from "../services/LayoutStore";
 import { SaveOpenTabs } from "../services/OpenTabsStore";
@@ -157,6 +159,8 @@ const saveOpenTabsLayer = SaveOpenTabs.toLayer(() => Effect.void);
 /** Saves nothing, so every case opens in its own layout. */
 const saveLayoutLayer = SaveLayout.toLayer(() => Effect.void);
 
+const removedWorktree = Effect.succeed(WorktreeRemovalResult.Removed({ branchError: null }));
+
 // --- App -------------------------------------------------------------------
 
 /**
@@ -181,11 +185,12 @@ export const appCommandsLayer = (
     CreateWorktree.toLayer(({ projectCwd }) =>
       Effect.succeed({ path: `${projectCwd}-wt/new`, branch: "new", seq: 1000 }).pipe(Effect.delay("800 millis")),
     ),
-    RemoveWorktree.toLayer(() => Effect.succeed({}).pipe(Effect.delay("800 millis"))),
-    DiscardWorktree.toLayer(() => Effect.succeed({ kept: null, branchError: null }).pipe(Effect.delay("800 millis"))),
+    RemoveWorktree.toLayer(() => removedWorktree.pipe(Effect.delay("800 millis"))),
+    DiscardWorktree.toLayer(() => removedWorktree.pipe(Effect.delay("800 millis"))),
     RunWorktreeSetup.toLayer(() => Effect.void.pipe(Effect.delay("500 millis"))),
     ConfirmRemoveProject.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
     ConfirmRemoveWorktree.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
+    ConfirmSkipTeardown.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
     ConfirmDeleteThread.toLayer(() => Effect.succeed(options.confirmRemove ?? false)),
     DeleteThread.toLayer(() => Effect.void),
     MarkThreadRead.toLayer(() => Effect.void),

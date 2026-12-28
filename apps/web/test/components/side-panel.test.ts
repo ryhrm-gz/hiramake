@@ -7,7 +7,7 @@ import { Locator } from "effect/ui/testing";
 import { DragPanelEdge, PanelEdgeDrag } from "../../src/components/app/lib/DragPanelEdge";
 import { closePanelTab, openPanelTab, SidePanelEvents } from "../../src/components/app/lib/SidePanelModel";
 import { ShowPanelButtons, ShowSidePanel } from "../../src/components/app/lib/windowParts";
-import { PanelButtonsNoDeps } from "../../src/components/app/PanelButtons";
+import { PanelButtonsEvents, PanelButtonsNoDeps } from "../../src/components/app/PanelButtons";
 import { SidePanelNoDeps } from "../../src/components/app/SidePanel";
 import { makeTerminalInfo } from "../../src/fixtures/terminal";
 
@@ -77,9 +77,9 @@ test("SidePanel has the app show its tabs, and reports the drag of its edge and 
 });
 
 test("PanelButtons tells whether a terminal runs in the worktree", () => {
-  const props = { open: false, full: false, path: "/repo", connected: true };
+  const props = { open: false, full: false, path: "/repo", connected: true, commands: [] };
   const shown = (terminalRunning: boolean) =>
-    ShowPanelButtons({ state: { open: false, full: false, terminalRunning } });
+    ShowPanelButtons({ state: { open: false, full: false, terminalRunning, runs: [] } });
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(PanelButtonsNoDeps, props);
     s.expectMount(shown(false))
@@ -90,5 +90,33 @@ test("PanelButtons tells whether a terminal runs in the worktree", () => {
     for (const action of [PanelButtonsAction.Toggled(), PanelButtonsAction.ToggledFull()]) {
       s.mounted(ShowPanelButtons, action).emitted(action);
     }
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("PanelButtons starts a run command, or stops it if it runs, and takes it for no terminal", () => {
+  const dev = { runId: "dev", name: "Dev" };
+  const tests = { runId: "tests", name: "Tests" };
+  const props = { open: false, full: false, path: "/repo", connected: true, commands: [dev, tests] };
+  const shown = (...runs: ReadonlyArray<{ runId: string; name: string; running: boolean }>) =>
+    ShowPanelButtons({ state: { open: false, full: false, terminalRunning: false, runs } });
+  const run = makeTerminalInfo("run-1", { cwd: "/repo", run: dev });
+  const toggle = (runId: string) => PanelButtonsAction.ToggledRun({ runId });
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(PanelButtonsNoDeps, props);
+    s.loaded("terminals", [])
+      .expectMount(shown({ ...dev, running: false }, { ...tests, running: false }))
+      .mounted(ShowPanelButtons, toggle("dev"))
+      .emitted(PanelButtonsEvents.ClickedStartRun({ runId: "dev" }))
+      .loaded("terminals", [run])
+      .expectMount(shown({ ...dev, running: true }, { ...tests, running: false }))
+      .mounted(ShowPanelButtons, toggle("tests"))
+      .emitted(PanelButtonsEvents.ClickedStartRun({ runId: "tests" }))
+      .mounted(ShowPanelButtons, toggle("dev"))
+      .emitted(PanelButtonsEvents.ClickedStopRun({ terminalId: "run-1" }))
+      // One that still runs can be stopped without its command
+      .props({ ...props, commands: [tests] })
+      .expectMount(shown({ ...tests, running: false }, { ...dev, running: true }))
+      .loaded("terminals", [{ ...run, status: "exited", exitCode: 1 }])
+      .expectMount(shown({ ...tests, running: false }));
   }).pipe(Effect.scoped, Effect.runSync);
 });

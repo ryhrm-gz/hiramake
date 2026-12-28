@@ -12,9 +12,11 @@ import { WorktreeViewNoDeps } from "../../src/components/app/WorktreeView";
 import {
   CommandError,
   ConfirmRemoveWorktree,
+  ConfirmSkipTeardown,
   CreateWorktree,
   DiscardWorktree,
   RemoveWorktree,
+  WorktreeRemovalResult,
 } from "../../src/services/Commands";
 import {
   makeProject,
@@ -26,6 +28,8 @@ import {
 import { SaveLayout } from "../../src/services/LayoutStore";
 import { SaveOpenTabs } from "../../src/services/OpenTabsStore";
 import { childProps } from "./lib/scene";
+
+const removed = WorktreeRemovalResult.Removed({ branchError: null });
 
 test("App deletes a worktree after confirmation and falls back to the project folder", () => {
   const thread = makeThread({
@@ -66,12 +70,12 @@ test("App deletes a worktree after confirmation and falls back to the project fo
       .childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }))
       .resolve(ConfirmRemoveWorktree, true)
       .expectExact(RemoveWorktree);
-    expect(s.pending[0]?.command.args).toEqual({ path: "/Users/me/wt/feat" });
+    expect(s.pending[0]?.command.args).toEqual({ path: "/Users/me/wt/feat", skipTeardown: false });
     expect(
       childProps(s, SidebarNoDeps).projects[0]?.worktrees.find((w) => w.path === "/Users/me/wt/feat")?.deleting,
     ).toBe(true);
 
-    s.resolve(RemoveWorktree, {}).resolve(SaveOpenTabs, Component.noop).resolve(SaveLayout, Component.noop);
+    s.resolve(RemoveWorktree, removed).resolve(SaveOpenTabs, Component.noop).resolve(SaveLayout, Component.noop);
     expect(childProps(s, SidebarNoDeps).error).toBeNull();
     s.loaded(
       "workspace",
@@ -149,7 +153,7 @@ test("App goes on waiting for a new worktree while another one is removed", () =
       .resolve(SaveLayout, Component.noop)
       .expect(Locator.text("読み込み中…"))
       .toExist()
-      .resolve(RemoveWorktree, {})
+      .resolve(RemoveWorktree, removed)
       .resolve(SaveOpenTabs, Component.noop)
       .resolve(SaveLayout, Component.noop)
       .expect(Locator.text("読み込み中…"))
@@ -171,9 +175,12 @@ test("App reports a branch that could not be deleted after removing its worktree
       .childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveWorktree({ path: "/Users/me/wt/feat" }));
     expect(s.pending[0]?.command.args).toMatchObject({ deleteBranch: false });
     s.resolve(ConfirmRemoveWorktree, true)
-      .resolve(RemoveWorktree, {
-        branchError: "error: cannot delete branch 'feat' used by worktree at '/Users/me/hiramake'",
-      })
+      .resolve(
+        RemoveWorktree,
+        WorktreeRemovalResult.Removed({
+          branchError: "error: cannot delete branch 'feat' used by worktree at '/Users/me/hiramake'",
+        }),
+      )
       .resolve(SaveOpenTabs, Component.noop)
       .resolve(SaveLayout, Component.noop);
     expect(childProps(s, SidebarNoDeps).error).toMatch(
@@ -211,7 +218,7 @@ test("App removes a worktree whose last tab closes before any message was sent i
     expect(s.pending[0]?.command.args).toEqual({ path: newWorktree });
     expect(isDeleting()).toBe(true);
 
-    s.resolve(DiscardWorktree, { kept: null, branchError: null })
+    s.resolve(DiscardWorktree, removed)
       .resolve(SaveOpenTabs, Component.noop)
       .resolve(SaveLayout, Component.noop)
       .expectNone();
@@ -222,13 +229,15 @@ test("App removes a worktree whose last tab closes before any message was sent i
 test("App asks before removing a closed worktree that has changes, and keeps one a thread was started in", () => {
   Effect.gen(function* () {
     const changed = yield* closeLastTab(workspaceWithNewWorktree(), newWorktree);
-    changed.s.resolve(DiscardWorktree, { kept: "changes", branchError: null }).expectExact(ConfirmRemoveWorktree);
+    changed.s
+      .resolve(DiscardWorktree, WorktreeRemovalResult.InUse({ use: "changes" }))
+      .expectExact(ConfirmRemoveWorktree);
     expect(changed.s.pending[0]?.command.args).toMatchObject({ branch: "brave-otter-x3k9q2", threadCount: 0 });
     expect(changed.isDeleting()).toBe(false);
     changed.s.resolve(ConfirmRemoveWorktree, false).expectNone();
 
     const started = yield* closeLastTab(workspaceWithNewWorktree(), newWorktree);
-    started.s.resolve(DiscardWorktree, { kept: "threads", branchError: null }).expectNone();
+    started.s.resolve(DiscardWorktree, WorktreeRemovalResult.InUse({ use: "threads" })).expectNone();
     expect(started.isDeleting()).toBe(false);
 
     const failed = yield* closeLastTab(workspaceWithNewWorktree(), newWorktree);
@@ -254,5 +263,27 @@ test("App keeps a worktree with a thread, and the project folder, when their las
       expect(isDeleting()).toBe(false);
       expect(childProps(s, WorktreeViewNoDeps, `worktree:${path}`).tabs).toMatchObject([{ title: "新しいスレッド" }]);
     }
+  }).pipe(Effect.scoped, Effect.runSync);
+});
+
+test("App asks whether to remove a worktree whose teardown failed, and does so without it", () => {
+  const failed = WorktreeRemovalResult.TeardownFailed({ message: "exit 1", output: "busy" });
+  Effect.gen(function* () {
+    const { s, isDeleting } = yield* closeLastTab(workspaceWithNewWorktree(), newWorktree);
+    s.resolve(DiscardWorktree, failed).expectExact(ConfirmSkipTeardown);
+    expect(s.pending[0]?.command.args).toEqual({ branch: "brave-otter-x3k9q2", message: "exit 1", output: "busy" });
+    expect(isDeleting()).toBe(false);
+    expect(childProps(s, SidebarNoDeps).confirmingRemoval).toBe(true);
+    s.resolve(ConfirmSkipTeardown, false).expectNone();
+
+    s.childEmit(SidebarNoDeps, SidebarAction.ClickedRemoveWorktree({ path: newWorktree }))
+      .resolve(ConfirmRemoveWorktree, true)
+      .resolve(RemoveWorktree, failed)
+      .resolve(ConfirmSkipTeardown, true)
+      .expectExact(RemoveWorktree);
+    expect(s.pending[0]?.command.args).toEqual({ path: newWorktree, skipTeardown: true });
+    expect(isDeleting()).toBe(true);
+    s.resolve(RemoveWorktree, removed).resolve(SaveOpenTabs, Component.noop).resolve(SaveLayout, Component.noop);
+    expect(childProps(s, SidebarNoDeps).activePath).toBe("/Users/me/hiramake");
   }).pipe(Effect.scoped, Effect.runSync);
 });
