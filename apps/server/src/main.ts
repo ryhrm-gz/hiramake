@@ -98,7 +98,7 @@ const ServicesLive = Layer.mergeAll(
   ),
   Layer.provideMerge(TurnCheckpoints.layer),
   Layer.provideMerge(Git.layer),
-  Layer.provideMerge(ClaudeAdapter.layer({ command: claudeBin })),
+  Layer.provideMerge(ClaudeAdapter.layer({ command: claudeBin, stateDir })),
   Layer.provideMerge(AntigravityAdapter.layer({ command: agyBin })),
   Layer.provideMerge(EventStore.layer),
   Layer.provideMerge(Layer.mergeAll(ArtifactPreview.layer, ArtifactStore.layer)),

@@ -312,3 +312,29 @@ test("an agent creates a worktree with hrmk, and can't do with its token what th
   void child.stdin.end();
   await child.exited;
 }, 20_000);
+
+test("Claude's commands run in zsh as they would in bash, with the user's own file for them after that", async () => {
+  const claude = join(home, "claude-with-zsh");
+  const log = `${claude}.log`;
+  // As Claude Code does with the file.
+  writeFileSync(
+    claude,
+    `#!/bin/sh
+[ "$1" = --version ] && exit
+/bin/zsh -fc '. "$CLAUDE_ENV_FILE"; files="a b"; printf "[%s]" $files --include=*.none "$FROM_USER"; echo' >> "${log}" 2>&1
+`,
+    { mode: 0o755 },
+  );
+  const userFile = join(home, "user's env.sh");
+  writeFileSync(userFile, "export FROM_USER=yes\n");
+  const { child, lineWith, url } = startServer(undefined, undefined, {
+    HIRAMAKE_CLAUDE_BIN: claude,
+    CLAUDE_ENV_FILE: userFile,
+  });
+  await lineWith("HIRAMAKE_READY");
+  await post(`${url}/threads`, { provider: "claude", cwd: home }, bearer);
+  while (!existsSync(log) || !readFileSync(log, "utf8").includes("\n")) await Bun.sleep(20);
+  expect(readFileSync(log, "utf8").split("\n")[0]).toBe("[a][b][--include=*.none][yes]");
+  void child.stdin.end();
+  await child.exited;
+}, 20_000);

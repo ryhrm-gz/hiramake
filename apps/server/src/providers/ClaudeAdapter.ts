@@ -49,6 +49,7 @@ import {
   UsageReadFailed,
 } from "./ProviderAdapter";
 import { claudeContextUsage } from "./claudeContext";
+import { writeClaudeShellScript } from "./claudeShell";
 import { claudeUsageWindows } from "./claudeUsage";
 import { sessionHistory } from "./sessionHistory";
 
@@ -130,12 +131,13 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
   /**
    * `queryFn` is swappable so tests can run without credentials, `cli` so they need no Claude Code, and
    * `sessionExists` so they need no session files. Claude Code deletes a session `cleanupPeriodDays` (30 by
-   * default) after its last use.
+   * default) after its last use. `shellScript` is the file that Claude Code runs before each command.
    */
   static readonly layerWith = (
     queryFn: typeof sdkQuery,
     sessionExists: (sessionId: string) => Promise<boolean> = () => Promise.resolve(true),
     cli: ClaudeCli = unusedCli,
+    shellScript?: string,
   ) =>
     Layer.effect(
       ClaudeAdapter,
@@ -522,6 +524,7 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
                 CLAUDE_CODE_ENABLE_TODO_TOOLS: "1",
                 ...process.env,
                 CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1",
+                ...(shellScript === undefined ? {} : { CLAUDE_ENV_FILE: shellScript }),
                 ...environment,
               },
               systemPrompt: HRMK_INSTRUCTIONS,
@@ -863,9 +866,19 @@ export class ClaudeAdapter extends Context.Service<ClaudeAdapter, ProviderAdapte
       }),
     );
 
-  /** `command` is the user's Claude Code: `claude` on the PATH unless it is given. */
-  static readonly layer = (options?: { readonly command?: string }) =>
-    ClaudeAdapter.layerWith(sdkQuery, claudeSessionExists, makeClaudeCli(options?.command));
+  /**
+   * `command` is the user's Claude Code: `claude` on the PATH unless it is given. `stateDir` is where hiramake has its
+   * data, and has to exist.
+   */
+  static readonly layer = (options: { readonly command?: string; readonly stateDir: string }) =>
+    Layer.unwrap(
+      writeClaudeShellScript(options.stateDir).pipe(
+        Effect.orDie,
+        Effect.map((shellScript) =>
+          ClaudeAdapter.layerWith(sdkQuery, claudeSessionExists, makeClaudeCli(options.command), shellScript),
+        ),
+      ),
+    );
 }
 
 /** `getSessionInfo` also has nothing to say about a session it finds no summary in. */
