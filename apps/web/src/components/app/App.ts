@@ -258,13 +258,16 @@ const AppDef = Html.component({
       }),
       changes: Component.childMany<typeof GitDiffPanelNoDeps, AppMessage>(GitDiffPanelNoDeps, {
         keys: worktreePaths,
-        props: (path) => ({
-          path,
-          connected,
-          active: path === shownPath && shownPanelTab === "changes",
-          commentable: tabToWriteIn($.model, workspace, path) !== null,
-          threadId: shownThreadIn($.model, path),
-        }),
+        props: (path) => {
+          const tab = tabToWriteIn($.model, workspace, path);
+          return {
+            path,
+            connected,
+            active: path === shownPath && shownPanelTab === "changes",
+            composer: tab === null ? null : tabKey(tab),
+            threadId: shownThreadIn($.model, path),
+          };
+        },
         onEmit: {
           Commented: ({ passage, comment, send }, path) =>
             AppMessage.CommentedOnChanges({ path, comment: { passage, comment, send } }),

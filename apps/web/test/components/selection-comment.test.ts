@@ -25,7 +25,7 @@ const commentedPassage = (s: { readonly view: View.Node<any, any>; expectMount(m
 
 test("what is selected can be commented on, and sent or only added", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(SelectionComment, { area: "timeline" });
+    const s = yield* HtmlScene.make(SelectionComment, { area: "timeline", composer: "t1" });
     s.expect(button).toBeAbsent();
     s.mounted(FollowSelection, "It works.");
     s.click(button);
@@ -50,7 +50,7 @@ test("what is selected can be commented on, and sent or only added", () => {
 
 test("a comment can be cancelled in the app", () => {
   Effect.gen(function* () {
-    const s = yield* HtmlScene.make(SelectionComment, { area: "timeline" });
+    const s = yield* HtmlScene.make(SelectionComment, { area: "timeline", composer: "t1" });
     s.mounted(FollowSelection, "It works.");
     s.click(button);
     s.mounted(ShowCommentForm, CommentFormAction.Closed());

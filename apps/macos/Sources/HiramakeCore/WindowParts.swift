@@ -306,6 +306,8 @@ public struct GitPromptState: Decodable, Equatable, Sendable {
 public struct CommentFormState: Decodable, Equatable, Sendable {
   public let passage: String
   public let end: PagePlace
+  /// Nothing is in the composer yet. Else the comment can only be added to what is there.
+  public let canSend: Bool
 }
 
 /// The open menu of a button in the page, shown at the button.

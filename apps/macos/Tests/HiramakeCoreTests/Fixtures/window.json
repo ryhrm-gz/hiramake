@@ -371,7 +371,8 @@
           "y": 240,
           "width": 0,
           "height": 22
-        }
+        },
+        "canSend": true
       }
     },
     {

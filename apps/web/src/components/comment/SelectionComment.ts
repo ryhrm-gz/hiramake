@@ -38,6 +38,8 @@ export const SelectionComment = Html.component({
   props: Schema.Struct({
     /** The id of the element that has what can be commented on (`COMMENTABLE`). The button stays inside it. */
     area: Schema.String,
+    /** The tab whose composer gets the comment. */
+    composer: Schema.String,
   }),
   model: Schema.Struct({
     /** What is selected, or was when the form was opened. */
@@ -85,7 +87,7 @@ export const SelectionComment = Html.component({
           h.div
             .class("absolute inset-0")
             .onMount(
-              ShowCommentForm({ id: h.id("form"), passage }).pipe(
+              ShowCommentForm({ id: h.id("form"), passage, composer: h.props.composer }).pipe(
                 Mount.map((action) => SelectionCommentMessage.Acted({ action })),
               ),
             ),

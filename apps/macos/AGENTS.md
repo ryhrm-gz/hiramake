@@ -50,7 +50,7 @@ Wherever a model is picked, in the composer and in the settings, it is with `Mod
 
 # Comments on the page
 
-`CommentPopovers` (`Window/`) shows the form for a comment on a passage of the page, below the passage's end. The page finds the passage, highlights it and tells where it ends (`CommentFormState`); the form (`CommentForm.swift`) has the comment until it is added or sent (`submitComment`).
+`CommentPopovers` (`Window/`) shows the form for a comment on a passage of the page, below the passage's end. The page finds the passage, highlights it and tells where it ends (`CommentFormState`); the form (`CommentForm.swift`) has the comment until it is added or sent (`submitComment`). It can be sent only while nothing is in the composer (`canSend`), and otherwise has neither the button nor the key for it.
 
 - There can be one in the timeline and one beside it, so they go by their ids. Only the page closes one: the app asks for it (`closeCommentForm`) and waits until the form is gone from `WindowFrame.commentForms`.
 - It takes the keyboard as it opens, and gives it back to the window. The keys are `CommentTextView`'s, not shortcuts of the buttons, as the input method comes first while its text is marked.

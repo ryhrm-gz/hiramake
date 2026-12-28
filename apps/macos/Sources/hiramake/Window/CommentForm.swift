@@ -10,11 +10,13 @@ final class CommentDraft {
   var isEmpty: Bool { text.allSatisfy(\.isWhitespace) }
 }
 
-/// What is commented on, the text box, and the buttons that put the comment into the composer, or also send what is
-/// there, or neither.
+/// What is commented on, the text box, and the buttons that put the comment into the composer, or also send it, or
+/// neither.
 struct CommentForm: View {
   let passage: String
   let draft: CommentDraft
+  /// Not while something else is in the composer, which would go with the comment.
+  var canSend: Bool
   /// The comment, and whether to send it at once.
   let onSubmit: (String, Bool) -> Void
   let onClose: () -> Void
@@ -28,9 +30,11 @@ struct CommentForm: View {
         Button("キャンセル", action: onClose).buttonStyle(TextButtonStyle(tone: .quiet))
         Button { submit(send: false) } label: { KeyedLabel(title: "追加", keys: "⌘↵") }
           .buttonStyle(TextButtonStyle(tone: .secondary))
-        Button { submit(send: true) } label: { KeyedLabel(title: "送信", keys: "⇧⌘↵") }
-          .buttonStyle(TextButtonStyle(tone: .primary))
-          .disabled(draft.isEmpty)
+        if canSend {
+          Button { submit(send: true) } label: { KeyedLabel(title: "送信", keys: "⇧⌘↵") }
+            .buttonStyle(TextButtonStyle(tone: .primary))
+            .disabled(draft.isEmpty)
+        }
       }
     }
     .padding(12)
@@ -42,7 +46,7 @@ struct CommentForm: View {
 
   /// Without a comment the passage can only be quoted.
   private func submit(send: Bool) {
-    if !send || !draft.isEmpty { onSubmit(draft.text, send) }
+    if !send || (canSend && !draft.isEmpty) { onSubmit(draft.text, send) }
   }
 }
 

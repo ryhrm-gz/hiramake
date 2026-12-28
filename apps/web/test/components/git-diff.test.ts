@@ -172,7 +172,7 @@ test("GitDiffPanelNoDeps shows clean state, grouped files, delegates to DiffFile
       path: wtPath,
       connected: true,
       active: true,
-      commentable: true,
+      composer: "t1",
       threadId: null,
     });
 
@@ -322,7 +322,7 @@ test("GitDiffPanelNoDeps switches between uncommitted changes and the whole bran
       path,
       connected: true,
       active: true,
-      commentable: true,
+      composer: "t1",
       threadId: null,
     });
     s.loaded("status", clean).expect(heading).toExist();
@@ -397,7 +397,7 @@ test("GitDiffPanelNoDeps shows what the last turn of the shown thread changed", 
   const status = makeGitStatus(path, { branch: "feat", baseBranch: "main" });
   const files = [branchFile("src/app.ts", "modified", 3, 1), branchFile("src/new.ts", "added", 4, 0)];
   const turn = { threadId: "t1", turnId: "turn-7", running: false, files, totalFiles: 2, filesTruncated: false };
-  const props = { path, connected: true, active: true, commentable: true };
+  const props = { path, connected: true, active: true, composer: "t1" };
 
   Effect.gen(function* () {
     // Without a thread there is no turn to pick.
@@ -458,7 +458,7 @@ test("GitDiffPanelNoDeps reads a file's diff of the turn, not of the working tre
 
   const { turn } = Case.make(GitDiffPanelNoDeps, {
     turn: {
-      props: { path, connected: true, active: true, commentable: false, threadId: "t1" },
+      props: { path, connected: true, active: true, composer: null, threadId: "t1" },
       messages: [GitDiffPanelMessage.PickedView({ view: "turn" })],
       layer,
     },

@@ -119,7 +119,7 @@ private func frameWithEveryPart() throws -> WindowFrame {
   #expect(prompt.id == "m1" && prompt.state.text == "# コミット\n\n変更をコミットする。")
   #expect(prompt.state.button.frame == CGRect(x: 276.5, y: 320, width: 20, height: 20))
   let form = try #require(frame.commentForms["c1"])
-  #expect(form.passage == "It works." && form.end.frame == CGRect(x: 512.5, y: 240, width: 0, height: 22))
+  #expect(form.passage == "It works." && form.end.frame == CGRect(x: 512.5, y: 240, width: 0, height: 22) && form.canSend)
   let open = try #require(frame.menu)
   #expect(open.id == "s1" && open.state.side == .top && open.state.width == 344)
   #expect(open.state.groups.map { $0.map(\.value) } == [["new-thread"], ["t-2", "b", "notice"]])
@@ -193,7 +193,7 @@ func aMenuIsGoneAtOnceAndUntilThePageOpensItAgain(action: WindowAction) throws {
   func tell(_ id: String, _ state: String) throws {
     try frame.receive(Data(#"{ "part": "CommentForm", "id": "\#(id)", "state": \#(state) }"#.utf8))
   }
-  try tell("c2", #"{ "passage": "+a", "end": { "x": 0, "y": 0, "width": 0, "height": 20 } }"#)
+  try tell("c2", #"{ "passage": "+a", "end": { "x": 0, "y": 0, "width": 0, "height": 20 }, "canSend": false }"#)
   frame.perform(.closeCommentForm(id: "c1"))
   #expect(frame.commentForms.keys.sorted() == ["c1", "c2"])
   try tell("c1", "null")

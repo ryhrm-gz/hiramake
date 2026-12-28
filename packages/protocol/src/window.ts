@@ -348,13 +348,18 @@ export const GitPromptAction = UiSchema.TaggedEnum({ Closed: {} });
 export type GitPromptAction = typeof GitPromptAction.Type;
 
 /** The form for a comment on a passage of the page, which the app shows in a popover at the passage's end. */
-export const CommentFormState = Schema.Struct({ passage: Schema.String, end: PagePlace });
+export const CommentFormState = Schema.Struct({
+  passage: Schema.String,
+  end: PagePlace,
+  /** Nothing is in the composer yet. Else the comment can only be added to what is there. */
+  canSend: Schema.Boolean,
+});
 export type CommentFormState = typeof CommentFormState.Type;
 
 /** The page has nothing of a comment until it is submitted. */
 export const CommentFormAction = UiSchema.TaggedEnum({
   Closed: {},
-  /** `send`: at once, with what is in the composer. */
+  /** `send`: at once. */
   Submitted: { comment: Schema.String, send: Schema.Boolean },
 });
 export type CommentFormAction = typeof CommentFormAction.Type;

@@ -13,6 +13,7 @@ import {
 import { ComposerAction, ComposerAgent, ComposerDraft, type ComposerState, ThreadName } from "@hiramake/protocol/window";
 import { type CommandError, InterruptThread, SendFollowUp, SendTurn, SetEffort, SetModel } from "../../services/Commands";
 import { commentsFor, PassageComment } from "../../services/PassageComments";
+import { tellWritten } from "../../services/WrittenDrafts";
 import {
   resolveEffortSelect,
   resolveThreadModelSelect,
@@ -21,7 +22,15 @@ import {
 } from "../../state/WorkspaceState";
 import { SelectionComment } from "../comment/SelectionComment";
 import { ComposerRoom } from "./ComposerRoom";
-import { addComment, clearDraft, composerActions, editDraft, emptyDraft, messageToSend } from "./lib/composerDraft";
+import {
+  addComment,
+  clearDraft,
+  composerActions,
+  editDraft,
+  emptyDraft,
+  isEmptyDraft,
+  messageToSend,
+} from "./lib/composerDraft";
 import { composerEffort, composerModels } from "./lib/modelMenu";
 import { threadsNamedIn } from "./lib/threadNames";
 import { threadColumnClass, TIMELINE_ID } from "./lib/styles";
@@ -86,13 +95,14 @@ export const ThreadComposerNoDeps = Html.component({
   events: ThreadComposerEvents,
 }).make({
   init: () => ({ draft: emptyDraft }),
-  subscriptions: ({ props }) => [
+  subscriptions: ({ props, model }) => [
     Subscription.make("composer", props.threadId, (threadId) =>
       composerActions(threadId).pipe(Stream.map((action) => ThreadComposerMessage.Acted({ action }))),
     ),
     Subscription.make("comments", props.threadId, (threadId) =>
       commentsFor(threadId).pipe(Stream.map((comment) => ThreadComposerMessage.Commented(comment))),
     ),
+    !isEmptyDraft(model.draft) && Subscription.make("written", props.threadId, tellWritten),
   ],
   update: {
     Acted: ($, { action }) => {
@@ -159,7 +169,7 @@ export const ThreadComposerNoDeps = Html.component({
     const { threadId, cwd, provider, turnStartedAt, context, connected, mentionable, threads = [] } = h.props;
     return h.div.class("shrink-0", threadColumnClass).children(
       SelectionComment(h, {
-        props: { area: TIMELINE_ID },
+        props: { area: TIMELINE_ID, composer: threadId },
         onEmit: { Commented: (comment) => ThreadComposerMessage.Commented(comment) },
       }),
       ComposerRoom(h, threadId, {

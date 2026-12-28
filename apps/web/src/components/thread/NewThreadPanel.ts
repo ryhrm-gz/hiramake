@@ -6,6 +6,7 @@ import { ComposerAction, ComposerDraft, type ComposerModel, type ComposerState, 
 import { HiramakeClient } from "../../services/HiramakeClient";
 import { StartGitAction, StartThread } from "../../services/Commands";
 import { commentsFor, PassageComment } from "../../services/PassageComments";
+import { tellWritten } from "../../services/WrittenDrafts";
 import {
   catalogForProvider,
   resolveNewThreadEffort,
@@ -110,13 +111,14 @@ export const NewThreadPanelNoDeps = Html.component({
     gitAction !== null && gitAction !== (previous.gitAction ?? null)
       ? NewThreadPanelMessage.RequestedGitAction({ action: gitAction })
       : undefined,
-  subscriptions: ({ props }) => [
+  subscriptions: ({ props, model }) => [
     Subscription.make("composer", props.id, (id) =>
       composerActions(id).pipe(Stream.map((action) => NewThreadPanelMessage.Acted({ action }))),
     ),
     Subscription.make("comments", props.id, (id) =>
       commentsFor(id).pipe(Stream.map((comment) => NewThreadPanelMessage.Commented(comment))),
     ),
+    !isEmptyDraft(model.draft) && Subscription.make("written", props.id, tellWritten),
   ],
   update: {
     Acted: ($, { action }) => {

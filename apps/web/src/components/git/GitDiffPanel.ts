@@ -68,8 +68,8 @@ const GitDiffPanelDef = Html.component({
     connected: Schema.Boolean,
     /** Whether the panel is on screen: it reads no diff while it is not. */
     active: Schema.Boolean,
-    /** Whether there is a composer to take a comment. */
-    commentable: Schema.Boolean,
+    /** The tab whose composer gets the comments; null without one. */
+    composer: Schema.NullOr(Schema.String),
     /** The thread shown in the worktree, whose last turn's changes can be picked; null without one. */
     threadId: Schema.NullOr(Schema.String),
   }),
@@ -187,10 +187,10 @@ export const GitDiffPanelNoDeps = GitDiffPanelDef.make({
       .attrs({ id: CHANGES_ID, "aria-label": "変更" })
       .class("flex-1 min-h-0 flex flex-col overflow-hidden")
       .children(
-        h.props.commentable &&
+        h.props.composer !== null &&
           SelectionComment(h, {
             key: "comment",
-            props: { area: CHANGES_ID },
+            props: { area: CHANGES_ID, composer: h.props.composer },
             onEmit: { Commented: (comment) => GitDiffPanelMessage.Commented(comment) },
           }),
         DiffHeader(h, {

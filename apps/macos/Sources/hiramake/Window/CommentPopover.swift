@@ -26,10 +26,12 @@ final class CommentPopovers {
     }
     for (id, form) in forms {
       if let popover = popovers[id] {
+        popover.canSend = form.canSend
         popover.show(at: form.end, of: page)
       } else {
         let popover = CommentPopover(
           passage: form.passage,
+          canSend: form.canSend,
           onSubmit: { [frame] in frame.perform(.submitComment(id: id, $0, send: $1)) },
           onClose: { [frame] in frame.perform(.closeCommentForm(id: id)) })
         popovers[id] = popover
@@ -47,10 +49,15 @@ private final class CommentPopover {
   private let popover: InstantPopover<CommentForm>
   private var presses: Any?
 
-  init(passage: String, onSubmit: @escaping (String, Bool) -> Void, onClose: @escaping () -> Void) {
+  var canSend: Bool {
+    get { popover.content.canSend }
+    set { if newValue != canSend { popover.content.canSend = newValue } }
+  }
+
+  init(passage: String, canSend: Bool, onSubmit: @escaping (String, Bool) -> Void, onClose: @escaping () -> Void) {
     let draft = CommentDraft()
     popover = InstantPopover(
-      CommentForm(passage: passage, draft: draft, onSubmit: onSubmit, onClose: onClose),
+      CommentForm(passage: passage, draft: draft, canSend: canSend, onSubmit: onSubmit, onClose: onClose),
       behavior: .applicationDefined)
     // The system does so along with the window.
     popover.onClose = onClose

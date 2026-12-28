@@ -143,7 +143,7 @@ test("App opens the side panel beside the chat, resizes and closes it, and trigg
       path: wtPath,
       connected: true,
       active: true,
-      commentable: true,
+      composer: `auto:${wtPath}`,
       threadId: null,
     });
     expect(hasChild(s, FilesPanelNoDeps)).toBe(false);
